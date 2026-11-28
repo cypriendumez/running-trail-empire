@@ -30,6 +30,7 @@ import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe,
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
 import { ajouter } from "../scripts/parcours-traces-ajouter";
 import { raisonEcart, nomRelation } from "../scripts/parcours-ecart-osm";
+import { defauts } from "../scripts/parcours-auditer-ajouts";
 import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr, geojsonRepare, citeFfrandonnee, kmDesTroncons, typePr } from "../scripts/parcours-sources-ouvertes";
 import { lambert93, coniqueConforme, versWgs84, systemeDe, projectionDuPrj, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
@@ -734,6 +735,23 @@ test("doublons : la grille connaît TOUT le catalogue du moment (une seconde pas
   assert.equal(g.doublon(boucle), "cat-2", "« Promenade des eaux secrètes – boucle n°10 » entrait deux fois (eure-et-loir-velo puis perche-velo)");
   assert.equal(g.doublon(autre), "cat-3", "le tracé porté par la fiche (IGN, Métropole) est ignoré");
   assert.ok(g.contient("cat-1"));
+});
+
+test("audit des ajouts : distance, départ, type, relief remesuré, difficulté et marques contrôlés un par un", () => {
+  const boucle = Array.from({ length: 120 }, (_, k) => [2 + 0.02 * Math.cos((2 * Math.PI * k) / 119), 47 + 0.02 * Math.sin((2 * Math.PI * k) / 119)] as [number, number]);
+  const km = longueurKm(boucle);
+  const ch = champsDuRelief({ sport: "Randonnée", distance_km: km }, { dp: 120, dm: 120, min: 0, max: 0, pente: 0 });
+  const P = { osm_id: 9_000_000_123, osm_type: "ouvert", nom: "Boucle des étangs", sport: "Randonnée", distance_km: Math.round(km * 100) / 100, lat: boucle[0][1], lng: boucle[0][0],
+    type_parcours: "Boucle", denivele_positif_m: 120, denivele_negatif_m: 120, difficulte: ch.difficulte };
+  assert.deepEqual(defauts(P, boucle, { dp: 118, dm: 125 }), [], "une fiche juste a des défauts");
+  assert.deepEqual(defauts(P, null), ["tracé absent"]);
+  assert.match(defauts({ ...P, distance_km: P.distance_km * 1.3 }, boucle).join(" "), /distance/);
+  assert.match(defauts({ ...P, lat: P.lat + 0.01 }, boucle).join(" "), /point de la fiche/);
+  assert.match(defauts({ ...P, type_parcours: "Aller simple" }, boucle).join(" "), /Aller simple/);
+  assert.match(defauts(P, boucle, { dp: 400, dm: 400 }).join(" "), /remesuré D\+400/, "un relief faux n'est pas vu");
+  assert.match(defauts({ ...P, difficulte: "Difficile" }, boucle).join(" "), /difficulté/);
+  assert.match(defauts({ ...P, nom: "La Vélodyssée®" }, boucle).join(" "), /marque déposée/);
+  assert.match(defauts({ ...P, nom: "PR 12 Le moulin" }, boucle).join(" "), /GR®\/GRP®\/PR®/);
 });
 
 test("tracés gardés : les nouveaux parcours s'AJOUTENT, aucun tracé existant n'est remplacé ni perdu", () => {
