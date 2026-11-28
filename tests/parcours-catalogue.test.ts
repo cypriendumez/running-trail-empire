@@ -32,6 +32,7 @@ import { indiceDePratique, SOURCES_OUVERTES } from "../scripts/parcours-sources-
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
 import { pointsDeMesure, reliefDepuisAltitudes, type LL } from "../scripts/parcours-importer";
 import { champsDuRelief, sourceAvecRelief, MESURE_RELIEF_V } from "../scripts/parcours-denivele-remesurer";
+import { aOrienterEnMontee, ficheRetournee, nomDitCeSens, type Fiche } from "../scripts/parcours-orienter-montee";
 import { chargerProfil } from "../src/lib/trail/altitude";
 
 let ok = 0;
@@ -632,8 +633,10 @@ test("en vrai : le relief du catalogue est celui de son tracé (Citadelle plate,
   const complet = JSON.parse(readFileSync("data/parcours_certifies.json", "utf8")) as P[];
   const citadelle = complet.find((p) => p.nom === "Autour de la Citadelle")!;
   assert.ok(citadelle.denivele_positif_m <= 50, `Citadelle : ${citadelle.denivele_positif_m} m de D+ (Cyprien : « maximum 50 m »)`);
+  // « La Gittaz » : 1 030 m de D+ à la fiche pour un tracé gardé qui descendait ; remesurée puis
+  // remise dans le sens de la montée (le tracé gardé a suivi) : environ 1 030 m de D+, 30 de D−.
   const gittaz = complet.find((p) => p.nom === "La Gittaz - Le Daillait")!;
-  assert.ok(gittaz.denivele_positif_m < 100 && gittaz.denivele_negatif_m > 900, `Gittaz : D+ ${gittaz.denivele_positif_m}, D− ${gittaz.denivele_negatif_m} — le tracé gardé DESCEND`);
+  assert.ok(gittaz.denivele_positif_m > 900 && gittaz.denivele_negatif_m < 100, `Gittaz : D+ ${gittaz.denivele_positif_m}, D− ${gittaz.denivele_negatif_m}`);
   const nonMesures = complet.filter((p) => p.mesure_relief_v !== MESURE_RELIEF_V);
   assert.ok(nonMesures.length <= 50, `${nonMesures.length} parcours gardent un relief d'une autre méthode (28/11/2026 : 33, altitude incomplète)`);
   // Chaque fiche : difficulté et durée tirées de SON relief, descente comprise (même les non remesurées).
@@ -641,6 +644,49 @@ test("en vrai : le relief du catalogue est celui de son tracé (Citadelle plate,
     .filter((p) => champsDuRelief(p, { dp: p.denivele_positif_m, dm: Math.abs(p.denivele_negatif_m), min: 0, max: 0, pente: 0 }).difficulte !== p.difficulte);
   assert.equal(incoherents.length, 0, `${incoherents.length} fiches dont la difficulté ne suit pas leur relief (ex. ${incoherents.slice(0, 3).map((p) => p.nom).join(", ")})`);
   assert.ok(!complet.some((p) => p.osm_type === "relation" && p.mesure_relief_v === MESURE_RELIEF_V && !/dénivelé IGN RGE ALTI/.test(p.source ?? "")), "un relief IGN sans l'attribution de l'IGN");
+});
+
+test("un aller simple se présente dans le sens de la MONTÉE (sauf VTT et descentes nommées)", () => {
+  // 28/11/2026 : « Ascension du Mont-Ventoux depuis Malaucène » affichait +0 m (tracé gardé en descente).
+  const f = (o: Partial<Fiche>) => ({ osm_id: 1, nom: "Aiguillettes - Col de Bramousse", sport: "Randonnée", type_parcours: "Aller simple", distance_km: 3, denivele_positif_m: 0, denivele_negatif_m: 232, ...o }) as Fiche;
+  assert.equal(aOrienterEnMontee(f({})), true);
+  assert.equal(aOrienterEnMontee(f({ type_parcours: "Boucle" })), false, "une boucle n'a pas de sens à corriger");
+  assert.equal(aOrienterEnMontee(f({ denivele_positif_m: 150, denivele_negatif_m: 232 })), false, "un tracé vallonné n'est pas « en descente »");
+  assert.equal(aOrienterEnMontee(f({ sport: "VTT", nom: "À la Ramasse" })), false, "une piste VTT se descend");
+  assert.equal(aOrienterEnMontee(f({ sport: "VTT", nom: "Montée enduro d'Aussois" })), true, "une montée VTT se monte");
+  assert.equal(aOrienterEnMontee(f({ nom: "Descente de la Ménoge" })), false, "une descente nommée reste une descente");
+  assert.equal(aOrienterEnMontee(f({ nom: "De Montrottier à Sain-Bel", depart: "Montrottier", arrivee: "Sain-Bel" })), false, "un nom « De A à B » déjà de A vers B a été retourné");
+  assert.equal(nomDitCeSens({ nom: "Liaison Val d'Allos - Le Seignus", depart: "Val-d'Allos", arrivee: "Le Seignus" }), true, "tirets et apostrophes");
+  assert.equal(nomDitCeSens({ nom: "De Sain-Bel à Montrottier", depart: "Montrottier", arrivee: "Sain-Bel" }), false, "un nom qui dit le sens INVERSE ne protège pas le tracé");
+  assert.equal(aOrienterEnMontee(f({ sport: "Vélo (Route)", nom: "Loire à Vélo 8c" })), false, "un itinéraire vélo se fait dans les deux sens");
+  assert.equal(aOrienterEnMontee(f({ sport: "Vélo (Route)", nom: "Ascension du Mont-Ventoux depuis Malaucène" })), true, "une ascension à vélo se monte");
+  // Retourner : D+ et D− échangés, départ et arrivée aussi, point de départ déplacé s'il était au début.
+  const trace: [number, number][] = [[6.0, 45.0], [6.01, 45.01], [6.02, 45.02]];
+  const r = ficheRetournee(f({ depart: "Bas", arrivee: "Haut", lat: 45.0, lng: 6.0 }), trace);
+  assert.deepEqual([r.denivele_positif_m, r.denivele_negatif_m, r.depart, r.arrivee, r.lat, r.lng], [232, 0, "Haut", "Bas", 45.02, 6.02]);
+  assert.ok(!("montee_max_m" in ficheRetournee(f({ montee_max_m: 12 } as Partial<Fiche>), trace)), "un champ de l'ancien sens reste sur la fiche retournée");
+  const sansArrivee = ficheRetournee(f({ depart: "Arette", arrivee: null }), trace);
+  assert.deepEqual([sansArrivee.depart, sansArrivee.arrivee], [null, "Arette"], "une arrivée inconnue a été inventée en recopiant le départ");
+  const loin = ficheRetournee(f({ lat: 44.5, lng: 6.5 }), trace);
+  assert.deepEqual([loin.lat, loin.lng], [44.5, 6.5], "un point de fiche qui n'était PAS le début du tracé a été déplacé à tort");
+});
+
+test("en vrai : plus aucun aller simple de randonnée, trail, course ou vélo gardé en descente", () => {
+  type P = Fiche & { mesure_relief_v?: number };
+  const complet = JSON.parse(readFileSync("data/parcours_certifies.json", "utf8")) as P[];
+  const restants = complet.filter(aOrienterEnMontee);
+  assert.equal(restants.length, 0, `${restants.length} allers simples encore en descente (ex. ${restants.slice(0, 3).map((p) => p.nom).join(", ")})`);
+  const ventoux = complet.find((p) => p.nom === "Ascension du Mont-Ventoux depuis Malaucène")!;
+  assert.ok((ventoux.denivele_positif_m ?? 0) > 1000, `Ventoux depuis Malaucène : D+ ${ventoux.denivele_positif_m}`);
+  // Le tracé GARDÉ (celui que la carte dessine) a suivi : il part de Malaucène (≈ 5,13° E, en bas) et
+  // finit au sommet (≈ 5,278° E, 44,174° N). Sur l'ancien tracé, c'était l'inverse.
+  const t = traceStockee(ventoux.osm_id)!;
+  const [debut, fin] = [t[0], t[t.length - 1]];
+  assert.ok(debut[0] < 5.2 && Math.abs(fin[0] - 5.278) < 0.01 && Math.abs(fin[1] - 44.174) < 0.01,
+    `tracé gardé du Ventoux : de ${debut} à ${fin} — la fiche dit « montée », la carte dessinerait la descente`);
+  const gTrace = traceStockee(complet.find((p) => p.nom === "La Gittaz - Le Daillait")!.osm_id)!;
+  assert.ok(Math.abs(gTrace[gTrace.length - 1][0] - 6.4674) < 0.002 && Math.abs(gTrace[gTrace.length - 1][1] - 45.3958) < 0.002,
+    "le tracé gardé de la Gittaz ne finit pas en haut (lac de la Gittaz, 2 133 m)");
 });
 
 (async () => {
