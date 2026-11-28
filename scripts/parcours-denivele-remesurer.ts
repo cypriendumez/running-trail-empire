@@ -27,7 +27,7 @@
  */
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
 import { traceStockee } from "../src/lib/parcours/tracesStockees";
-import { pointsDeMesure, reliefDepuisAltitudes, altitudes, SPEED, CLIMB, KCAL, fmtDuree, type LL } from "./parcours-importer";
+import { pointsDeMesure, reliefDepuisAltitudes, altitudes, SPEED, CLIMB, KCAL, fmtDuree, reliefQuiCoute, type LL } from "./parcours-importer";
 import { POINTS_MAX } from "../src/lib/trail/altitude";
 import { arreterSiDepasse, seuil } from "./garde-fous";
 
@@ -42,12 +42,18 @@ type Brut = Record<string, unknown> & {
 };
 export type Relief = { dp: number; dm: number; min: number; max: number; pente: number };
 
-/** Les champs qui découlent du relief, par les formules de l'import (`mesurer`). */
+/**
+ * Les champs qui découlent du relief, par les formules de l'import (`mesurer`). Le relief qui coûte
+ * est la plus grande des deux, montée ou DESCENTE (`reliefQuiCoute`) : une fois le sens des tracés
+ * corrigé (28/11/2026), « La Gittaz » (4,6 km, 1 031 m de descente) sortait « Facile, 35 min ».
+ * Pour une boucle, montée et descente sont égales : rien ne change.
+ */
 export function champsDuRelief(p: { sport: string; distance_km: number }, r: Relief) {
   const km = p.distance_km;
-  const duree = Math.round((km / (SPEED[p.sport] ?? SPEED["Randonnée"])) * 60 + (r.dp / 100) * (CLIMB[p.sport] ?? CLIMB["Randonnée"]));
+  const relief = reliefQuiCoute(r.dp, r.dm);
+  const duree = Math.round((km / (SPEED[p.sport] ?? SPEED["Randonnée"])) * 60 + (relief / 100) * (CLIMB[p.sport] ?? CLIMB["Randonnée"]));
   const w = p.sport === "Trail" || p.sport === "Randonnée" || p.sport === "VTT" ? 1.3 : 1;
-  const effort = km + (r.dp / 100) * w;
+  const effort = km + (relief / 100) * w;
   return {
     denivele_positif_m: r.dp, denivele_negatif_m: r.dm, altitude_min_m: r.min, altitude_max_m: r.max, pente_max_pct: r.pente,
     difficulte: effort < 12 ? "Facile" : effort < 28 ? "Moyen" : "Difficile",
@@ -67,7 +73,17 @@ async function principal() {
   const ecrire = process.argv.includes("--ecrire");
   const catalogue = JSON.parse(readFileSync(SOURCE, "utf8")) as Brut[];
   const faits = new Map<number, Relief | "manque">();
-  const nbPoints = (id: number) => (traceStockee(id) as LL[] | null)?.length ?? 0;
+  // Le tracé AFFICHÉ : le tracé gardé (data/traces), sinon celui que la fiche porte elle-même
+  // (`coordinates`, parcours IGN et Métropole de Rouen) — 42 parcours restaient non remesurés faute
+  // de regarder là (relecture du 28/11/2026).
+  const parId = new Map(catalogue.map((p) => [p.osm_id, p]));
+  const traceDe = (id: number): LL[] | null => {
+    const g = traceStockee(id) as LL[] | null;
+    if (g && g.length >= 2) return g;
+    const c = parId.get(id)?.coordinates;
+    return Array.isArray(c) && c.length >= 2 ? (c as LL[]) : null;
+  };
+  const nbPoints = (id: number) => traceDe(id)?.length ?? 0;
   const sansTraceIds = new Set(catalogue.filter((p) => nbPoints(p.osm_id) < 2).map((p) => p.osm_id));
   if (existsSync(CACHE)) for (const l of readFileSync(CACHE, "utf8").split("\n")) {
     if (!l.trim()) continue;
@@ -90,7 +106,7 @@ async function principal() {
     const lot: Lot = { parcours: [], n: 0 };
     while (suivant < reste.length) {
       const p = reste[suivant];
-      const c = traceStockee(p.osm_id) as LL[] | null;
+      const c = traceDe(p.osm_id);
       if (!c || c.length < 2) { sansTrace++; suivant++; continue; }
       const ll = pointsDeMesure(c);
       if (lot.n + ll.length > POINTS_MAX && lot.parcours.length) break;
@@ -157,9 +173,15 @@ async function principal() {
 
   for (const p of catalogue) {
     const r = faits.get(p.osm_id);
-    // Pas de nouvelle mesure : l'ancienne valeur reste, mais la fiche dit qu'elle n'est pas
-    // de la même méthode (relecture du 28/11/2026).
-    if (!r || r === "manque") { p.confiance_denivele = "non remesuré"; continue; }
+    // Pas de nouvelle mesure (altitude incomplète : frontière, mer) : l'ancien relief reste, marqué
+    // « non remesuré », mais difficulté et durée sont recalculées comme les autres (la plus grande
+    // de la montée et de la descente) : « Via Francigena » gardait « Moyen » pour 1 598 m de D−.
+    if (!r || r === "manque") {
+      const ancien = { dp: Number(p.denivele_positif_m) || 0, dm: Math.abs(Number(p.denivele_negatif_m) || 0) };
+      const { difficulte, temps_estime, duree_min } = champsDuRelief(p, { ...ancien, min: 0, max: 0, pente: 0 });
+      Object.assign(p, { difficulte, temps_estime, duree_min, confiance_denivele: "non remesuré" });
+      continue;
+    }
     Object.assign(p, champsDuRelief(p, r));
     const s = sourceAvecRelief(p.source, p.osm_type);
     if (s) p.source = s;

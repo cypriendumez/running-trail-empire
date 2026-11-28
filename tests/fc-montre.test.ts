@@ -241,7 +241,8 @@ test("le coach et les envois lisent la météo de sa position, avant les cibles 
   assert.match(c, /\}\), picsDeSaison, airFroid\(forecast\)\),/, "le coach ignore l'air froid");
   assert.ok(c.indexOf("const forecast = weather.days;") > 0 && c.indexOf("const forecast = weather.days;") < c.indexOf("const ciblesFc: CiblesFc"), "les prévisions doivent être lues avant les cibles");
   const srv = code("src/lib/coach/ciblesFcServeur.ts");
-  assert.match(srv, /const froid = lat != null && lon != null \? airFroid\(await forecastWeek\(lat, lon\)\.catch\(\(\) => \[\]\)\) : false;/);
+  // 28/11/2026 : la météo passe par `previsionsServeur` (MET Norway, pannes journalisées).
+  assert.match(srv, /const froid = lat != null && lon != null \? airFroid\(\(await previsionsServeur\(lat, lon, \{ userId, url: "ciblesFc" \}\)\)\.days\) : false;/);
   assert.match(srv, /const refs = avecSaison\(refs0, await picsSaison\(sb, userId, maintenant\), froid\);/);
 });
 
