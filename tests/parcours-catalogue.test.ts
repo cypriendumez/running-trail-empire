@@ -799,7 +799,8 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
     "orange-velo", "lorient", "chatellerault", "gers-velo", "dordogne", "grand-chambord"].every((c) => !SOURCES_OUVERTES.some((x) => x.cle === c)),
     "un jeu dont les lignes sont produites par des tiers (offices de tourisme, intercommunalités, comité) : la Licence Ouverte de l'éditeur ne les couvre pas");
   assert.deepEqual(noms("cotes-darmor", [o({ id_local: 9, nom_itineraire: "Coproduit", producteur: "LTC,CDRP", pratique: "Pédestre" }), o({ id_local: 10, nom_itineraire: "D'une commune", producteur: "Commune", pratique: "Pédestre" })]), [], "un comité, ou une commune, parmi les producteurs passe");
-  assert.deepEqual(noms("lyon-ens", [o({ identifiant: 1, nom: "Le Bois de Serres", type: "boucle" }), o({ identifiant: 2, nom: "Bout", type: "portion" }), o({ identifiant: 3, nom: "Lien", type: "liaison" })]), ["Le Bois de Serres"]);
+  assert.deepEqual(noms("lyon-ens", [o({ identifiant: 1, nom: "Le Bois de Serres", type: "boucle", gestionnaire: "ENS Vallons de Serres" }), o({ identifiant: 2, nom: "Bout", type: "portion", gestionnaire: "ENS Vallons de Serres" }),
+    o({ identifiant: 3, nom: "Lien", type: "liaison", gestionnaire: "ENS Vallons de Serres" }), o({ identifiant: 4, nom: "Sans gestionnaire", type: "boucle" })]), ["Le Bois de Serres"]);
   assert.deepEqual(noms("nevers", [o({ nom: "Sentier du Castor" }), o({ nom: "Projet de continuité sentier du Castor" }), o({ nom: "CD 58" })]), ["Sentier du Castor"]);
   assert.deepEqual(noms("clermont-escapad", [o({ id_local: 1, nom_itineraire: "Autour de Chatrat", balisage: "Ronds jaunes" }), o({ id_local: 2, nom_itineraire: "Puy", balisage: "Ronds jaunes dans les deux sens et GR" })]), ["Autour de Chatrat"]);
   assert.ok(!SOURCES_OUVERTES.some((s) => s.cle === "m2a"), "le jeu coproduit par le Club Vosgien est écarté en attendant la décision de Cyprien");
@@ -808,7 +809,6 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
     o({ id_local: 3, nom_itineraire: "Marais PR", producteur: "Département des Côtes d'Armor", pratique: "Pédestre", balisage: "PR" })]), ["Marais"]);
   assert.ok(!SOURCES_OUVERTES.some((s) => s.cle === "gard" || /pic-saint-loup/.test(s.url)), "des PR® possiblement homologués par la FFRandonnée (Gard), ou dits agréés par elle (Grand Pic Saint-Loup)");
   assert.deepEqual(noms("lannion", [o({ iti_id: 1, nom: "Les sentiers de Ploumanac'h", organisme: "LTC" }), o({ iti_id: 2, nom: "Communal", organisme: "Communal" }), o({ iti_id: 3, nom: "Du département", organisme: "Conseil Départemental" })]), ["Les sentiers de Ploumanac'h"]);
-  assert.deepEqual(noms("saint-lo", [o({ nom: "Promenade du CAUE", type: "Pédestre", gestionnai: "Saint-Lô Agglo" }), o({ nom: "D'Attitude Manche", type: "Pédestre", gestionnai: "Attitude Manche" })]), ["Promenade du CAUE"]);
   assert.deepEqual(noms("herault-pdesi", [o({ nom: "PR LE DEVOIS", gestion: "CD34" }), o({ nom: "RESEAU VERT 18 CABREROLLES", discipline: "VTT", gestion: "CD34" }), o({ nom: "Fermé", etat: "non", gestion: "CD34" }),
     o({ nom: "RESEAU VERT 20 D'UNE INTERCO", discipline: "VTT", gestion: "CCLL" })]), ["Réseau vert 18 · CABREROLLES"]);
 
@@ -855,7 +855,7 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.ok(!longueurCoherente(14.2, 19.4), "un quart du tracé manque : il est écarté");
   assert.ok(longueurCoherente(1.4, 1.6), "300 m d'écart permis sur une petite boucle (arrondis de la source)");
   assert.ok(longueurCoherente(8, null) && longueurCoherente(8, 0), "sans longueur annoncée, rien à comparer");
-  assert.equal(src("lyon-ens").lire([o({ identifiant: 7, nom: "Boucle", type: "boucle", longueur: "12,3" })])[0].longueurKm, 12.3, "la virgule décimale de la source");
+  assert.equal(src("lyon-ens").lire([o({ identifiant: 7, nom: "Boucle", type: "boucle", longueur: "12,3", gestionnaire: "ENS Monts d'Or" })])[0].longueurKm, 12.3, "la virgule décimale de la source");
   assert.equal(src("lannion").lire([o({ iti_id: 1, nom: "Ploumanac'h", organisme: "LTC", longueur: 8915.862 })])[0].longueurKm, 8.916, "Lannion donne des MÈTRES");
   assert.equal(src("capatlantique").lire([o({ nom: "Guérande", kilometre: 11692.68, gestion: "Intercommunalité" })])[0].longueurKm, 11.693, "Cap Atlantique : « kilometre » en mètres");
   // Itinérances écartées des ajouts : Compostelle, Via Francigena, Grandes Traversées (GR® ou marques probables).
@@ -882,12 +882,21 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
     ["Jardin Jegaden", "Autre boucle d'ID 0"], "la boucle d'un tiers (office du tourisme, exposition), ou deux ID 0 confondus");
   assert.deepEqual(noms("lyon-ens", [o({ identifiant: 1, nom: "Vallon", type: "boucle", gestionnaire: "SMPMO" }), o({ identifiant: 2, nom: "Bois", type: "boucle", gestionnaire: "ENS Les Deux Vallons" })]), ["Bois"], "un sentier géré par un syndicat mixte");
   assert.deepEqual(noms("capatlantique", [o({ nom: "Communal", gestion: "Commune" }), o({ nom: "Intercommunal", gestion: "Intercommunalité" })]), ["Intercommunal"]);
-  assert.ok(["ain", "grand-paris-sud-velo", "capatlantique-velo", "saint-nazaire", "veloroutes-eure-et-loir"].every((c) => !SOURCES_OUVERTES.some((x) => x.cle === c)), "retraits du second visa");
+  assert.deepEqual(noms("roumois-seine", [o({ id: 1, nom: "CIRCUIT DE LA SAUSSAYE", entretien: "COMMUNE" }), o({ id: 2, nom: "CIRCUIT DES SOURCES", entretien: "CCRS" })]), ["CIRCUIT DES SOURCES"]);
+  assert.deepEqual(noms("clermont-escapad", [o({ id_local: 1, nom_itineraire: "Tour par Champeaux", balisage: "Ronds jaunes et « Salamandre » (balisage Ceyrando)" })]), [], "le balisage d'une association");
+  assert.deepEqual(noms("haute-garonne", [o({ nom_itineraire: "CR des Mortiers", type_itineraire: "CR" }), o({ nom_itineraire: "Liaison vers Bazus", type_itineraire: "AUTRE" }), o({ nom_itineraire: "Boucle de la Saune", type_itineraire: "RPV" })]), ["Boucle de la Saune"]);
+  const brest = src("brest-pietons").lire([o({ ID: 0, NOM: "Mer et International", TYPE_PARC: "Boucle urbaine" }, 0), o({ ID: 0, NOM: "Mer et International", TYPE_PARC: "Boucle urbaine" }, 0.01),
+    o({ ID: 5, NOM: "Balade du patronage laïque de Saint-Marc", TYPE_PARC: "Balade urbaine" })]);
+  assert.deepEqual(brest.map((c) => [c.nom, c.segments.length]), [["Mer et International", 2]], "les fragments de même nom réunis, la balade d'une association écartée");
+  assert.match(refusDAjout(M("Parcours mouche Kernansquillec", 2), { nom: "Parcours mouche Kernansquillec" }) ?? "", /pêche/);
+  assert.match(refusDAjout(M("Perros-Guirec 1-Trail", 12), { nom: "Perros-Guirec 1-Trail", source: "ouvert" }) ?? "", /réseau de trail/);
+  assert.match(refusDAjout(M("Trois chapelles (parcours trail n°1)", 12), { nom: "Trois chapelles (parcours trail n°1)", source: "ouvert" }) ?? "", /réseau de trail/);
+  assert.ok(["ain", "grand-paris-sud-velo", "capatlantique-velo", "saint-nazaire", "veloroutes-eure-et-loir", "toulon-littoral", "saint-lo", "aude-velo"].every((c) => !SOURCES_OUVERTES.some((x) => x.cle === c)), "retraits du second visa");
+  const vr = lireSource(src("doubs-velo"), [o({ nom: "Voie verte X", numero: "V50" }), o({ nom: "Voie verte du Chemin du Train" })]);
+  assert.deepEqual(vr.candidats.map((c) => c.nom), ["Voie verte du Chemin du Train"], "un tronçon de V50 dont seul le champ « numero » le dit");
   for (const n of ["Eurovélo 6", "Liaison EV6-V50", "Véloscénie", "Vélocéan", "FrancoVéloSuisse", "Jalonnement CD 25 EV6-Salines", "La Loire à Vélo"])
     assert.match(refusDAjout(M(n, 20), { nom: n, source: "ouvert" }) ?? "", /véloroute/, n);
   assert.equal(refusDAjout(M("Voie verte Le Chemin du Train", 20), { nom: "Voie verte Le Chemin du Train", source: "ouvert" }), null);
-  const vr = lireSource(src("aude-velo"), [o({ n_iti: "3", numero: "V81", nom: "Du Tarn à Couiza" }), o({ n_iti: "5", nom: "Puivert à Puilaurens" })]);
-  assert.deepEqual(vr.candidats.map((c) => c.nom), ["Puivert à Puilaurens"], "un tronçon de V81 dont seul le champ « numero » le dit");
   assert.match(refusDAjout(M("V42_Arzal - Dinan via Rennes", 10.8), { nom: "V42_Arzal - Dinan via Rennes", source: "ouvert" }) ?? "", /tronçon local/);
   assert.equal(refusDAjout(M("EV3 France 03, Hirson - Étréaupont", 16.2), { nom: "EV3 France 03, Hirson - Étréaupont", source: "osm" }), null, "une étape OSM d'EuroVelo est un vrai parcours");
   assert.match(refusDAjout(M("Sentier Nature - Martres-Tolosane", 1.91), { nom: "x", longueurSourceKm: 7.44 }) ?? "", /longueur/, "un chaînage qui perd les trois quarts des tronçons");

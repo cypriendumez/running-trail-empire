@@ -366,7 +366,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     page: "https://www.data.gouv.fr/datasets/plan-departemental-des-itineraires-de-promenade-et-de-randonnee-pdipr-2",
     // Des TRONÇONS (2 425) : un itinéraire = ses tronçons de même nom, chaînés à la mesure (un tracé
     // troué est refusé). Les tronçons des GR® ne sont pas repris.
-    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_itineraire), (o) => !/^GR/i.test(txt(o.properties.type_itineraire)))]
+    // Un chemin rural seul (« CR des Mortiers ») ou une « Liaison vers … » n'est pas un parcours.
+    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_itineraire), (o) => !/^GR/i.test(txt(o.properties.type_itineraire)) && !/^(CR|VC)\s|^liaison/i.test(txt(o.properties.nom_itineraire)))]
       .map(([n, e]) => ({ id: n, nom: n, indice: indiceDuNom(n, "à pied"), segments: e.segments, longueurKm: e.longueurKm })),
     charger: geojson(4326) },
   // eure-et-loir-vtt : retiré le 29/11/2026 (visa de @Trésorier) — coédité avec Eure-et-Loir Tourisme, textes de l'agence : même prudence que Mulhouse.
@@ -408,7 +409,7 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     charger: geojsonDansZip(/\.geojson$/i) },
   // lunel-vtt : retiré le 28/11/2026 (visa de @Trésorier) — produit par l'office de tourisme du Pays de Lunel, pas par l'agglomération qui le publie.
   { cle: "alpes-haute-provence", url: "https://www.datasud.fr/geoserver/conseil-departemental-des-alpes-de-haute-provence/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=conseil-departemental-des-alpes-de-haute-provence:cd04_selection-parcours_pdipr__2018.zip&outputFormat=application/json&srsName=EPSG:4326",
-    attribution: "Département des Alpes-de-Haute-Provence, parcours du PDIPR (02/2021)", licence: "Licence Ouverte 2.0",
+    attribution: "Département des Alpes-de-Haute-Provence, parcours du PDIPR (02/2024)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/selection-parcours-randonnee-plan-departemental-des-itineraires-promenade-et-randonnee",
     // Le réseau dit GR®/GRP® n'importe où dans la liste (« VTT, GR® ») : écarté.
     lire: (os) => os.filter((o) => !/GR/i.test(txt(o.properties.reseaux)) && !balisageGr(txt(o.properties.reseaux))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), reseau: txt(o.properties.reseaux), longueurKm: km(o.properties.longueur_3, 0.001) })),
@@ -428,23 +429,7 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   // ne le sont pas. Dans le doute, rien.
   // Mulhouse Alsace Agglomération : jeu COPRODUIT avec le Club Vosgien, fédération de randonnée
   // proche de la FFRandonnée — écarté par prudence en attendant la décision de Cyprien (28/11/2026).
-  { cle: "aude-velo", url: ODS("opendata.aude.fr", "cd11-veloroutes-voies-vertes"),
-    attribution: "Département de l'Aude, véloroutes et voies vertes (08/2023)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/veloroutes-et-voies-vertes-du-departement-de-laude",
-    // Les tronçons d'un même itinéraire (`n_iti` + nom) réunis.
-    lire: (os) => [...regrouper(os, (o) => `${txt(o.properties.n_iti)}|${txt(o.properties.nom)}`)]
-      .map(([k, e]) => ({ id: k, nom: k.split("|")[1], indice: "Vélo (Route)" as const, segments: e.segments, longueurKm: e.longueurKm })) },
-  { cle: "saint-lo", url: "https://dcat-server.azurewebsites.net/7b195c828aa74577afec7d6c223cddaa/ZwfwKQP3yKYIY2i9paULtVkWRypC0/download/cc9869d3b1a544ddbadad5b3beb6f532/601a3709e18549ea9868df9cde123e7d",
-    attribution: "Saint-Lô Agglo, circuits de randonnée (08/2023)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnees-direction-du-developpement-economique-et-de-la-promotion-du-territoire-saint-lo-agglo-attitude-manche-2023",
-    // Un circuit à plusieurs usages (« Equestre / VTT / Pédestre ») : le premier usage RETENU (à pied, puis VTT, puis vélo).
-    // Les circuits gérés par Saint-Lô Agglo seulement (ceux d'« Attitude Manche », l'agence départementale, sont à elle).
-    lire: (os) => os.flatMap((o, i) => /^Saint-L[ôo] Agglo$/i.test(txt(o.properties.gestionnai)) ? [o] : []).map((o, i) => {
-      const usages = txt(o.properties.type).split("/").map((u) => indiceDePratique(u.trim()));
-      const indice = (["à pied", "Running", "Trail", "VTT", "Vélo (Route)"] as const).find((x) => usages.includes(x)) ?? null;
-      return { id: String(i), nom: txt(o.properties.nom), indice, segments: lignes(o.geometry), longueurKm: km(o.properties.distance) };
-    }),
-    charger: shpDansZip(/\.shp$/i) },
+  // aude-velo : retiré le 29/11/2026 — « Axe Littoral - La Narbonnaise » porte le numéro d'itinéraire de l'EV8 : les tronçons de véloroutes ne se distinguent pas des boucles (troisième visa).
   { cle: "frontonnais", url: "https://static.data.gouv.fr/resources/sentiers-de-randonnees-dans-le-frontonnais/20250516-110719/ccf-sentiersrandonnee.zip",
     attribution: "Communauté de communes du Frontonnais, sentiers de randonnée (05/2025)", licence: "Licence Ouverte 1.0",
     page: "https://www.data.gouv.fr/datasets/sentiers-de-randonnees-dans-le-frontonnais",
@@ -461,8 +446,12 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     // Une « boucle office du tourisme » est celle d'un tiers.
     // « ID » vaut 0 pour 88 objets : l'identifiant est l'ID ET la place dans le fichier. Une ligne qui renvoie à
     // l'exposition d'un tiers (Cinémathèque de Bretagne, champ TEXTE) est écartée (second visa de @Trésorier).
-    lire: (os) => os.flatMap((o, i) => txt(o.properties.A_SUPPR) !== "OUI" && !/office du tourisme/i.test(txt(o.properties.TYPE_PARC))
-      && !/exposition|cin[ée]math[èe]que/i.test(`${txt(o.properties.TEXTE)} ${txt(o.properties.NOM)}`) ? [{ o, i }] : []).map(({ o, i }) => ({ id: `${txt(o.properties.ID)}-${i}`, nom: txt(o.properties.NOM), indice: /training|course|running/i.test(txt(o.properties.TYPE_PARC)) ? "Running" as const : "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.LONGUEURKM) })),
+    // Une balade d'association (« patronage laïque ») est à elle. Les fragments de même nom (« Mer et International »
+    // ×15) sont réunis en un parcours, chaîné à la mesure (un tracé troué est refusé).
+    lire: (os) => [...regrouper(os, (o) => txt(o.properties.NOM), (o) => txt(o.properties.A_SUPPR) !== "OUI" && !/office du tourisme/i.test(txt(o.properties.TYPE_PARC))
+      && !/exposition|cin[ée]math[èe]que|patronage|association|amicale|club/i.test(`${txt(o.properties.TEXTE)} ${txt(o.properties.NOM)} ${txt(o.properties.TYPE_PARC)}`))]
+      .map(([n, e]) => ({ id: n, nom: n, indice: /training|course|running/i.test(txt(e.objets[0].properties.TYPE_PARC)) ? "Running" as const : "à pied" as const, segments: e.segments,
+        longueurKm: e.objets.length === 1 ? km(e.objets[0].properties.LONGUEURKM) ?? e.longueurKm : e.longueurKm })),
     charger: shpDansZip(/\.shp$/i) },
   // grand-paris-sud-velo : retiré le 29/11/2026 — balades « élaborées avec l'association Provélo 91 » : coproduction, comme Mulhouse — en attendant la décision de Cyprien.
   { cle: "lisieres-oise", url: "https://geo.compiegnois.fr/documents/metiers/mob/itinerairerandonnee_CC_des_Lisi%C3%A8res_de_l'Oise.gpkg",
@@ -471,13 +460,15 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     charger: gpkg("itinerairerandonnee_CC_des_Lisières_de_l'Oise") },
   { cle: "clermont-escapad", url: ODS("opendata.clermontmetropole.eu", "liste-des-randonnees-de-lescapad"),
     attribution: "Clermont Auvergne Métropole, randonnées de l'Escapad' (04/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/liste-des-randonnees-de-lescapad",
-    lire: (os) => os.filter((o) => !balisageGr(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id_local"), nom: txt(o.properties.nom_itineraire), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
+    // Un balisage qui nomme un autre organisme (« Salamandre » de Ceyrando, une association) : écarté.
+    lire: (os) => os.filter((o) => !balisageGr(txt(o.properties.balisage)) && !/ceyrando|association|club|«/i.test(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id_local"), nom: txt(o.properties.nom_itineraire), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
     charger: geojson(4326) },
   { cle: "lyon-ens", url: "https://data.grandlyon.com/geoserver/metropole-de-lyon/ows?SERVICE=WFS&VERSION=2.0.0&request=GetFeature&typename=metropole-de-lyon:eco_ecologie.sentier_nature&outputFormat=application/json&SRSNAME=EPSG:4326",
     attribution: "Métropole de Lyon, sentiers nature des espaces naturels sensibles (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/sentiers-nature-des-espaces-naturels-sensibles-de-la-metropole-de-lyon",
     // Une « portion » ou une « liaison » n'est pas un parcours en soi.
     // Les sentiers gérés par un syndicat mixte (SMPMO, SMIRIL) sont à lui (règle de l'Hérault).
-    lire: (os) => os.filter((o) => !/portion|liaison/i.test(txt(o.properties.type)) && !/^SM/i.test(txt(o.properties.gestionnaire))).map((o, i) => ({ id: parObjet(o, i, "identifiant"), nom: txt(o.properties.nom) + (/variante/i.test(txt(o.properties.type)) && txt(o.properties.commentaire) ? ` (${txt(o.properties.commentaire)})` : ""), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur) })),
+    // Producteur PROUVÉ (troisième visa) : un gestionnaire « ENS … » de la Métropole ; vide ou syndicat mixte = écarté.
+    lire: (os) => os.filter((o) => !/portion|liaison/i.test(txt(o.properties.type)) && /^ENS\s/.test(txt(o.properties.gestionnaire))).map((o, i) => ({ id: parObjet(o, i, "identifiant"), nom: txt(o.properties.nom) + (/variante/i.test(txt(o.properties.type)) && txt(o.properties.commentaire) ? ` (${txt(o.properties.commentaire)})` : ""), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur) })),
     charger: geojson(4326) },
   // orange-velo : retiré le 29/11/2026 (visa de @Trésorier) — boucles « créées par l'ADTHV et les services de la CCPOP », certaines hors de son territoire : les lignes d'un tiers ne se distinguent pas.
   { cle: "douaisis", url: "https://static.data.gouv.fr/resources/chemin-de-randonnee-du-douaisis/20180329-103501/CAD_Boucles_GPX.zip",
@@ -500,16 +491,7 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     attribution: "Communauté d'agglomération de l'Albigeois, balades et randonnées (11/2018)", licence: "ODbL 1.0", page: "https://www.data.gouv.fr/datasets/ballades-et-randonnees-en-albigeois",
     lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.NOM), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(txt(o.properties.LONGUEUR).replace(/\s*km$/i, "")) })),
     charger: shpSepare() },
-  { cle: "toulon-littoral", url: "https://psig-opendata-mtpm.hub.arcgis.com/api/download/v1/items/7151982b18774860bdd69d81b5e243a3/geojson?layers=18",
-    attribution: "Métropole Toulon Provence Méditerranée, sentiers du littoral (08/2026)", licence: "ODbL 1.0", page: "https://www.data.gouv.fr/datasets/sentiers-du-littoral-de-la-metropole-tpm",
-    // Les tronçons d'un même circuit réunis ; un itinéraire FERMÉ n'est pas repris.
-    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_circuit), (o) => !/ferm/i.test(txt(o.properties.type_sl)))]
-      .map(([n, e]) => ({ id: n, nom: n, indice: "à pied" as const, segments: e.segments, longueurKm: e.longueurKm })),
-    charger: geojson(4326) },
-  // ══ Troisième lot du 28/11/2026 (nuit), trouvé par le catalogue fédéré Opendatasoft, lu et téléchargé sur le PORTAIL DU PRODUCTEUR ══
-  // Licence ET description relues : une description peut restreindre ce que la licence permet
-  // (Pyrénées-Atlantiques : « les tracés GR® sont utilisables uniquement dans un but personnel et non commercial »).
-  // pyrenees-atlantiques : retiré le 28/11/2026 (visa de @Trésorier) — les itinéraires sont produits par des offices de tourisme, des syndicats, l'agence départementale du tourisme et le comité de randonnée (`source_nom`), pas par le Département.
+  // toulon-littoral : retiré le 29/11/2026 — des tronçons d'un même circuit ont d'autres gestionnaires (Mairie de Toulon, Conservatoire du Littoral, « Domaine public ») : la part d'un tiers ne se distingue pas circuit par circuit (troisième visa de @Trésorier).
   { cle: "herault-velo", url: "https://www.herault-data.fr/api/explore/v2.1/catalog/datasets/boucles-cyclotouristiquesde-lherault/exports/geojson",
     attribution: "Département de l'Hérault, boucles cyclotouristiques (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.herault-data.fr/explore/dataset/boucles-cyclotouristiquesde-lherault/information/",
     lire: (os) => os.map((o, i) => ({ id: txt(o.properties.numero) || String(i), nom: txt(o.properties.nom_complet) || txt(o.properties.nom), indice: "Vélo (Route)" as const, segments: lignes(o.geometry) })),
@@ -544,7 +526,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     charger: geojson(4326) },
   { cle: "roumois-seine", url: "https://opendata.roumoiseine.fr/api/explore/v2.1/catalog/datasets/circuit-de-randonnee-en-roumois-seine/exports/geojson",
     attribution: "Communauté de communes Roumois Seine, circuits de randonnée (11/2025)", licence: "ODbL 1.0", page: "https://opendata.roumoiseine.fr/explore/dataset/circuit-de-randonnee-en-roumois-seine/information/",
-    lire: (os) => os.filter((o) => !balisageGr(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.km) })),
+    // Les circuits entretenus par la communauté de communes (CCRS) seulement ; ceux d'une commune sont à elle.
+    lire: (os) => os.filter((o) => txt(o.properties.entretien) === "CCRS" && !balisageGr(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.km) })),
     charger: geojson(4326) },
   { cle: "aev-ile-de-france", url: "https://data.iledefrance.fr/api/explore/v2.1/catalog/datasets/itineraire_balade/exports/geojson",
     attribution: "Agence des espaces verts d'Île-de-France, itinéraires de balade (06/2013)", licence: "ODbL 1.0", page: "https://data.iledefrance.fr/explore/dataset/itineraire_balade/information/",

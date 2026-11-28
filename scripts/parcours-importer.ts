@@ -604,6 +604,11 @@ export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: u
   // Un nom qui porte une marque déposée (« EV1 – La Vélodyssée® ») : pas la FFRandonnée, mais la même
   // prudence pour une application vendue (relecture du 28/11/2026).
   if (/[®™]/.test(String(m.nom ?? "")) || /[®™]/.test(c.nom)) return "nom portant une marque déposée (®)";
+  // Un parcours de pêche (« Parcours mouche Kernansquillec ») n'est pas un parcours à courir ni à pédaler.
+  if (/parcours\s+(de\s+)?(p[êe]che|mouche)/iu.test(`${String(m.nom ?? "")} ${c.nom}`)) return "parcours de pêche";
+  // « 2-Trail », « parcours trail n°1 » : la numérotation d'un réseau de trail balisé, dont l'exploitant n'est pas
+  // prouvé (Besançon était un réseau commercial) — écarté par prudence (troisième visa).
+  if (c.source === "ouvert" && /(?<![\p{L}])\d+\s*-\s*trail(?![\p{L}])|parcours\s+trail\s+n/iu.test(c.nom)) return "parcours d'un réseau de trail numéroté (exploitant non prouvé)";
   // Rien qui laisse croire à un partenariat (« officiel »), ni un réseau commercial de trail balisé (visa de @Trésorier).
   if (/(?<![\p{L}])officiel(le)?s?(?![\p{L}])|stations?\s+(de\s+)?trail|trail\s+running\s+station|espaces?\s+(trail|running)(?![\p{L}])/iu.test(`${String(m.nom ?? "")} ${c.nom}`)) return "nom laissant croire à un partenariat ou citant un réseau commercial";
   return null;

@@ -66,11 +66,9 @@ dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 - **Département des Côtes-d'Armor, itinéraires du PDIPR (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee-inscrits-au-pdipr-du-departement-des-cotes-darmor).
 - **Cap Atlantique, circuits de randonnée (09/2025)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-pour-le-territoire-de-cap-atlantique).
 - **Lunel Agglo, circuits de randonnée pédestre (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnee-pedestre).
-- **Département des Alpes-de-Haute-Provence, parcours du PDIPR (02/2021)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/selection-parcours-randonnee-plan-departemental-des-itineraires-promenade-et-randonnee).
+- **Département des Alpes-de-Haute-Provence, parcours du PDIPR (02/2024)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/selection-parcours-randonnee-plan-departemental-des-itineraires-promenade-et-randonnee).
 - **Parc national de Port-Cros, itinéraires pédestres (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-pedestres-du-parc-national-de-port-cros).
 - **Parc national de Port-Cros, itinéraires vélo (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-velo-du-parc-national-de-port-cros).
-- **Département de l'Aude, véloroutes et voies vertes (08/2023)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/veloroutes-et-voies-vertes-du-departement-de-laude).
-- **Saint-Lô Agglo, circuits de randonnée (08/2023)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-direction-du-developpement-economique-et-de-la-promotion-du-territoire-saint-lo-agglo-attitude-manche-2023).
 - **Communauté de communes du Frontonnais, sentiers de randonnée (05/2025)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/sentiers-de-randonnees-dans-le-frontonnais).
 
 ### Deuxième lot du 28/11/2026 (course en ville, VTT, vélo), licences relues le même jour
@@ -84,7 +82,6 @@ dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 - **Ville de Nevers, promenades piétonnes (06/2017)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/promenades-pietonnes).
 - **Ville de Saint-Malo, balades Chlorophylle (06/2015)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/traces-des-balades-chlorophylle).
 - **Communauté d'agglomération de l'Albigeois, balades et randonnées (11/2018)** — ODbL 1.0 (https://www.data.gouv.fr/datasets/ballades-et-randonnees-en-albigeois).
-- **Métropole Toulon Provence Méditerranée, sentiers du littoral (08/2026)** — ODbL 1.0 (https://www.data.gouv.fr/datasets/sentiers-du-littoral-de-la-metropole-tpm).
 
 ### Troisième lot du 28/11/2026 (portails Opendatasoft), licence et description relues le même jour
 
