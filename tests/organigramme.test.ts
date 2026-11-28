@@ -281,6 +281,13 @@ test("@Cartographe (n°82) : sa fiche, sa méthode et sa routine gardent les rè
   exige("routine", routine, "RETIRE de la branche les parcours et tracés des sources non visées AVANT tout push");
   exige("méthode", methode, "**Le producteur, et lui seul.** Un jeu n'est recevable que si l'organisation qui le PUBLIE est celle qui le PRODUIT");
   exige("méthode", methode, "un jeu où ces lignes ne se distinguent pas est refusé en entier.");
+  // Second visa légal : des PREUVES brutes (le directeur n'a pas le web), rien de commité avant le visa, pas de contrat.
+  exige("méthode", methode, "Sans dossier, son visa est BLOQUÉ.");
+  exige("routine", routine, "sans dossier de preuves, son visa est BLOQUÉ.");
+  exige("méthode", methode, "**Rien n'est commité dans `data/` avant le VISA ACCORDÉ de `@Trésorier`**");
+  exige("méthode", methode, "`git rev-list --count origin/main..HEAD` vaut 1");
+  exige("méthode (section 3)", jamais, "- Créer un compte ou une clé d'API, « créer une application », accepter des conditions d'utilisation chez un tiers");
+  exige("méthode", methode, "**Un producteur qui ne publie aucune date de mise à jour** : pas d'import");
   assert.ok(existsSync("ops/parcours/SOURCES.md") && existsSync("ops/parcours/JOURNAL.md"), "registre ou journal absents : l'agent ne garde plus la mémoire de ses passages");
 });
 

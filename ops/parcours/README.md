@@ -104,6 +104,11 @@ question précise à poser, et le passage continue avec la source suivante.
   contrôle « équivalent » : l'étape 5 n'a de sens qu'avec l'audit complet.
 
 ### 2. Revérifier les licences déjà acceptées (rotation)
+**D'abord, les dates manquantes** : toute source marquée « **manque** » dans `SOURCES.md` (date de mise à jour
+exigée par la Licence Ouverte) passe en premier. La date se lit chez le producteur et se reporte dans
+`data/LICENCE.md`, dans l'attribution de l'adaptateur et dans le champ `source` des fiches. Cela touche
+`data/` : seulement quand aucune autre PR de parcours n'est ouverte ; sinon, le compte-rendu le signale.
+
 Une licence peut changer. Chaque semaine, relis à sa source **un quart** des sources de `data/LICENCE.md`
 (celles dont la date de vérification est la plus ancienne dans `SOURCES.md`). Licence devenue
 incompatible, jeu retiré, producteur qui demande l'arrêt : PR qui **retire** ces parcours (script de
@@ -126,7 +131,15 @@ Dans cet ordre :
    `route=hiking|foot|running|bicycle|mtb` nommées, en France, absentes du catalogue (GR® cachés,
    « points-nœuds » et tronçons sans nom écartés).
 
-Pour CHAQUE jeu candidat, une ligne dans `SOURCES.md` (acceptée, refusée ou piste), avec : producteur,
+**Conditions des API d'abord** : au premier appel d'un service de `SOURCES.md` section 4 (Overpass, Géoplateforme,
+API Géo, data.gouv.fr), ses conditions se relisent et se notent (page, date) ; une ligne sans page ni date = aucun
+appel de données à ce service.
+
+**Un producteur qui ne publie aucune date de mise à jour** : pas d'import (la Licence Ouverte exige la date dans
+l'attribution, et on ne la fabrique pas) ; la source va en « Pistes » avec la question à lui poser.
+
+Pour CHAQUE jeu candidat, une ligne dans `SOURCES.md` (« en attente de visa », refusée ou piste ; « acceptée »
+seulement après le VISA ACCORDÉ de `@Trésorier`), avec : producteur,
 titre, adresse de la page où la licence est écrite, licence, date de mise à jour, date de ta vérification,
 nombre d'itinéraires annoncé, format, et la raison d'un refus. Une source vue et refusée ne se réexamine pas
 la semaine suivante (sauf si sa page a changé).
@@ -170,9 +183,18 @@ la semaine suivante (sauf si sa page a changé).
   (code de sortie 1).
 - Double relecture (`.claude/skills/double-relecture/SKILL.md`) des scripts modifiés : `relecteur-independant`
   et `chasseur-echecs-muets`, en parallèle, sans ton avis.
-- Visa légal de `@Trésorier` sur la liste des sources NOUVELLES (licence, page, date, producteur), puis
-  visa données de `@Oracle` sur l'ensemble (méthode, contrôles, compteurs). Texte exact :
-  `ops/direction/routines/cartographe.md`.
+- **Dossier de preuves** (hors dépôt, dans `/tmp/cartographe-preuves/<clé de la source>/`), un par source
+  NOUVELLE, constitué au moment où tu lis la source : la réponse BRUTE de la page ou de l'API du producteur
+  (champ de licence, organisation et badge certifié, date de dernière modification, adresse du fichier sur le
+  domaine du producteur), le passage exact de la licence, l'empreinte SHA-256 du fichier téléchargé
+  (`shasum -a 256`) et la date et l'heure de lecture. `@Trésorier` n'a pas accès au web : il juge sur ces
+  preuves, jamais sur ta parole. Sans dossier, son visa est BLOQUÉ.
+- Visa légal de `@Trésorier` sur les sources NOUVELLES (dossiers de preuves + diff), puis visa données de
+  `@Oracle` sur l'ensemble (méthode, contrôles, compteurs). Texte exact : `ops/direction/routines/cartographe.md`.
+- **Rien n'est commité dans `data/` avant le VISA ACCORDÉ de `@Trésorier`** : il juge le diff de l'ARBRE DE
+  TRAVAIL (`git diff -- data/ scripts/`). Les sources refusées sont retirées de l'arbre, puis UN commit est fait.
+  Avant tout push, prouve-le : `git rev-list --count origin/main..HEAD` vaut 1, et
+  `git log -p origin/main..HEAD` ne contient aucun fichier ni aucune clé d'une source non visée.
 - **Aucune donnée d'une source sans VISA ACCORDÉ de `@Trésorier` ne quitte la machine.** Le dépôt est PUBLIC :
   pousser, c'est rediffuser, et l'historique git garde la donnée même retirée ensuite. Au second RENVOYÉ, en
   BLOQUÉ ou sans sous-agent disponible, les parcours et les tracés de ces sources sont RETIRÉS de la branche
@@ -204,6 +226,8 @@ la semaine suivante (sauf si sa page a changé).
   dans son compte-rendu (sans adresse personnelle), Cyprien l'envoie s'il le veut.
 - Contourner un refus : identifiant, CAPTCHA, limite de débit, `robots.txt`, page réservée aux membres.
 - Inventer : un dénivelé, une commune, une distance, une licence. Donnée manquante = on le dit.
+- Créer un compte ou une clé d'API, « créer une application », accepter des conditions d'utilisation chez un
+  tiers : c'est un contrat (Niveau 3, leçon du 16/11/2026), Cyprien seul.
 - Recopier une donnée personnelle (nom d'un agent public, adresse de contact) dans le dépôt PUBLIC.
 
 Rien ne part sans le GO de Cyprien Dumez.

@@ -7,7 +7,7 @@ Une ligne par jeu de données VU, accepté, refusé ou en attente : la semaine s
 « Vérifié le » = la dernière fois que la licence a été relue SUR LA PAGE DU PRODUCTEUR. Tout décompte de ce
 fichier se recompte sur le fichier ou le catalogue qu'il cite, jamais de « ≈ » recopié.
 
-## 1. Acceptées (l'attribution fait foi dans `data/LICENCE.md`, que ce tableau suit ligne à ligne)
+## 1. Acceptées (après VISA ACCORDÉ de `@Trésorier` ; avant, « en attente de visa ») ; l'attribution fait foi dans `data/LICENCE.md`, que ce tableau suit ligne à ligne
 
 ### Grandes sources
 
