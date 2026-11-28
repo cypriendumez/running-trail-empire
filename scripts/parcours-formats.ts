@@ -66,6 +66,21 @@ export function versWgs84(srid: number | null): (p: [number, number]) => LL {
   throw new Error(srid == null ? "système de coordonnées inconnu" : `système de coordonnées non lu : EPSG:${srid}`);
 }
 
+/**
+ * La conversion qu'un fichier .prj décrit. Un « Lambert_Conformal_Conic » sur GRS 80 se lit d'après
+ * SES paramètres (Nevers : « RGF_1993_Lambert_Zone_6 », c'est-à-dire le CC47, sous un autre nom) ;
+ * sinon le système reconnu par `systemeDe` ; sinon une erreur (rien n'est deviné).
+ */
+export function projectionDuPrj(prj: string): (p: [number, number]) => LL {
+  const param = (n: string) => Number(new RegExp(`PARAMETER\\["${n}",\\s*(-?[\\d.]+)\\]`, "i").exec(prj)?.[1]);
+  // Sur l'ellipsoïde GRS 80, en mètres : le seul cas que `lambertInverse` sait inverser.
+  if (/Lambert_Conformal_Conic/i.test(prj) && /GRS_?1980|GRS 1980/i.test(prj) && /UNIT\["Meter",\s*1(\.0+)?\]\s*\]\s*$/i.test(prj.trim())) {
+    const v = ["Latitude_Of_Origin", "Standard_Parallel_1", "Standard_Parallel_2", "Central_Meridian", "False_Easting", "False_Northing"].map(param);
+    if (v.every(Number.isFinite)) return lambertInverse(v[0], v[1], v[2], v[3], v[4], v[5]);
+  }
+  return versWgs84(systemeDe(prj));
+}
+
 // ── WKB / EWKB / GeoPackage ───────────────────────────────────────────────────────────────
 export type Lignes = { lignes: [number, number][][]; srid: number | null };
 

@@ -30,8 +30,8 @@ import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe,
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
 import { ajouter } from "../scripts/parcours-traces-ajouter";
 import { raisonEcart, nomRelation } from "../scripts/parcours-ecart-osm";
-import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr } from "../scripts/parcours-sources-ouvertes";
-import { lambert93, coniqueConforme, versWgs84, systemeDe, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
+import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr, geojsonRepare } from "../scripts/parcours-sources-ouvertes";
+import { lambert93, coniqueConforme, versWgs84, systemeDe, projectionDuPrj, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
 import { pointsDeMesure, reliefDepuisAltitudes, type LL } from "../scripts/parcours-importer";
 import { champsDuRelief, sourceAvecRelief, MESURE_RELIEF_V } from "../scripts/parcours-denivele-remesurer";
@@ -678,6 +678,16 @@ test("formats : Lambert 93, coniques CC, WKB, GeoPackage, Shapefile, GPX, CSV et
   assert.deepEqual(lireWkt("MULTILINESTRING((0 0,1 1),(2 2,3 3))"), [[[0, 0], [1, 1]], [[2, 2], [3, 3]]]);
   assert.deepEqual(lireWkt("LINESTRING Z (0 0 5, 1 1 6)"), [[[0, 0], [1, 1]]]);
   assert.deepEqual(lireWkt("POINT(1 2)"), []);
+  // Un .prj « Lambert conique conforme » se lit d'après SES paramètres (Nevers : le CC47 sous le nom « RGF_1993_Lambert_Zone_6 »).
+  const prjNevers = 'PROJCS["RGF_1993_Lambert_Zone_6",GEOGCS["GCS_RGF_1993",DATUM["D_RGF_1993",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Lambert_Conformal_Conic"],PARAMETER["False_Easting",1700000.0],PARAMETER["False_Northing",6200000.0],PARAMETER["Central_Meridian",3.0],PARAMETER["Standard_Parallel_1",46.25],PARAMETER["Standard_Parallel_2",47.75],PARAMETER["Latitude_Of_Origin",47.0],UNIT["Meter",1.0]]';
+  proche(projectionDuPrj(prjNevers)([1700000, 6200000]), [3, 47]);
+  proche(projectionDuPrj(prjNevers)([1720000, 6230000]), coniqueConforme(47)([1720000, 6230000]), 1e-9);
+  const prjLambertII = 'PROJCS["NTF_Paris_Lambert_II_etendu",GEOGCS["GCS_NTF_Paris",DATUM["D_NTF",SPHEROID["Clarke_1880_IGN",6378249.2,293.46602]],PRIMEM["Paris",2.33722917],UNIT["Grad",0.0157079632679489]],PROJECTION["Lambert_Conformal_Conic"],PARAMETER["False_Easting",600000.0],PARAMETER["False_Northing",2200000.0],PARAMETER["Central_Meridian",0.0],PARAMETER["Standard_Parallel_1",45.898918964419],PARAMETER["Standard_Parallel_2",47.696014502038],PARAMETER["Latitude_Of_Origin",46.8],UNIT["Meter",1.0]]';
+  assert.throws(() => projectionDuPrj(prjLambertII), /inconnu/, "un Lambert II (ellipsoïde de Clarke, méridien de Paris) lu comme du RGF93");
+  // Lorient : une géométrie vide mal écrite ne fait plus échouer tout le fichier.
+  const dossier = mkdtempSync(join(tmpdir(), "pacevo-geojson-"));
+  writeFileSync(join(dossier, "l.json"), '{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"MultiLineString",},"properties":{"nom_iti":"A"}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[1,45],[1.1,45]]},"properties":{"nom_iti":"B"}}]}');
+  assert.deepEqual(geojsonRepare(join(dossier, "l.json")).map((o) => o.properties.nom_iti), ["A", "B"]);
   assert.deepEqual(lireCsv('a,b\n"x, ""y""","l1\nl2"\r\nz,\n'), [{ a: 'x, "y"', b: "l1\nl2" }, { a: "z", b: "" }]);
 });
 
@@ -747,6 +757,10 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
     o({ globalid: "d", g_nom_iti: "Sur un GR", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Pr (jaune) + Gr (blanc et rouge)" })]), ["Diffusé"]);
   assert.deepEqual(noms("nievre", [o({ id_local: 1, nom_itineraire: "Sans producteur", pratique: "Pédestre", balisage: "PR" }), o({ id_local: 2, nom_itineraire: "PR GR", producteur: "CC X", pratique: "Pédestre", balisage: "PR GR" })]), [], "producteur inconnu ou balisage GR® gardés");
   assert.deepEqual(noms("cotes-darmor", [o({ id_local: 9, nom_itineraire: "Coproduit", producteur: "LTC,CDRP", pratique: "Pédestre" })]), [], "un comité parmi plusieurs producteurs passe");
+  assert.deepEqual(noms("lyon-ens", [o({ identifiant: 1, nom: "Le Bois de Serres", type: "boucle" }), o({ identifiant: 2, nom: "Bout", type: "portion" }), o({ identifiant: 3, nom: "Lien", type: "liaison" })]), ["Le Bois de Serres"]);
+  assert.deepEqual(noms("lorient", [o({ nom_iti: "Circuit des rives du Ter", l_label: "Petite randonnée" }), o({ nom_iti: "Inconnu", l_label: "Non renseigné" }), o({ nom_iti: "Non concerné", l_label: "Petite randonnée" })]), ["Circuit des rives du Ter"]);
+  assert.deepEqual(noms("nevers", [o({ nom: "Sentier du Castor" }), o({ nom: "Projet de continuité sentier du Castor" }), o({ nom: "CD 58" })]), ["Sentier du Castor"]);
+  assert.deepEqual(noms("clermont-escapad", [o({ id_local: 1, nom_itineraire: "Autour de Chatrat", balisage: "Ronds jaunes" }), o({ id_local: 2, nom_itineraire: "Puy", balisage: "Ronds jaunes dans les deux sens et GR" })]), ["Autour de Chatrat"]);
   assert.ok(!SOURCES_OUVERTES.some((s) => s.cle === "m2a"), "le jeu coproduit par le Club Vosgien est écarté en attendant la décision de Cyprien");
   assert.deepEqual(noms("alpes-haute-provence", [o({ id: 1, nom: "Avec un GR", reseaux: "VTT, GR®", pratique: "Randonnée VTT" }), o({ id: 2, nom: "Local", reseaux: "PR", pratique: "Randonnée pédestre" })]), ["Local"]);
   assert.deepEqual(noms("cotes-darmor", [o({ id_local: 1, nom_itineraire: "Comité", producteur: "CDRP", pratique: "Pédestre" }), o({ id_local: 2, nom_itineraire: "Sur un GR", producteur: "Commune", pratique: "Pédestre", balisage: "GR®" }),

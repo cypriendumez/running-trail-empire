@@ -15,7 +15,7 @@
 import { readFileSync, readdirSync, existsSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { versWgs84, systemeDe, lireWkb, hexEnOctets, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "./parcours-formats";
+import { versWgs84, systemeDe, projectionDuPrj, lireWkb, hexEnOctets, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "./parcours-formats";
 
 type LL = [number, number];
 type Geometrie = { type: string; coordinates?: unknown; geometries?: Geometrie[] };
@@ -39,6 +39,8 @@ export type SourceOuverte = {
    * Lambert 93…) : `charger` le lit en objets GeoJSON en [longitude, latitude].
    */
   charger?: (fichier: string) => Objet[];
+  /** Fichiers voisins publiés à part (le .dbf et le .prj d'un Shapefile) : gardés en `<fichier>.<extension>`. */
+  complements?: string[];
 };
 
 /** Toutes les lignes d'une géométrie (LineString, MultiLineString, GeometryCollection). */
@@ -87,7 +89,9 @@ export const geojson = (srid: number, encodage: BufferEncoding = "utf8") => (fic
 /** L'archive décompressée UNE fois à côté du fichier (`<fichier>.x/`) ; ses fichiers, par chemin. */
 function archive(fichier: string): string[] {
   const d = `${fichier}.x`;
-  if (!existsSync(d)) { mkdirSync(d, { recursive: true }); execFileSync("unzip", ["-o", "-q", fichier, "-d", d]); }
+  // Python et non `unzip` : un nom de fichier accentué en CP437 (« petite_randonnée.shp ») fait
+  // échouer `unzip` sur macOS (« Illegal byte sequence »).
+  if (!existsSync(d)) { mkdirSync(d, { recursive: true }); execFileSync("python3", ["-I", "-c", "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", fichier, d]); }
   return (readdirSync(d, { recursive: true }) as string[]).map((x) => path.join(d, x));
 }
 const unSeul = (fichiers: string[], motif: RegExp, quoi: string) => {
@@ -104,11 +108,28 @@ export const shpDansZip = (motif: RegExp) => (fichier: string): Objet[] => {
   const base = shp.slice(0, -4);
   const voisin = (ext: string) => [base + ext, base + ext.toUpperCase()].find(existsSync);
   const prj = voisin(".prj"), cpg = voisin(".cpg");
-  const f = versWgs84(prj ? systemeDe(readFileSync(prj, "utf8")) : null);
+  if (!prj) throw new Error(`${shp} : pas de .prj, système de coordonnées inconnu`);
+  const f = projectionDuPrj(readFileSync(prj, "utf8"));
   const enc = cpg && /utf-?8/i.test(readFileSync(cpg, "utf8")) ? "utf-8" : "latin1";
   const geo = lireShp(readFileSync(shp)), table = lireDbf(readFileSync(voisin(".dbf")!), enc);
   if (geo.length !== table.length) throw new Error(`${shp} : ${geo.length} formes pour ${table.length} lignes`);
   return geo.map((l, i) => ({ properties: table[i], geometry: multi(l.map((x) => x.map(f))) }));
+};
+
+/** Un Shapefile publié fichier par fichier (`complements`) : `<fichier>` est le .shp, `<fichier>.dbf` et `<fichier>.prj` ses voisins. */
+export const shpSepare = () => (fichier: string): Objet[] => {
+  const prj = `${fichier}.prj`;
+  if (!existsSync(prj)) throw new Error(`${fichier} : pas de .prj, système de coordonnées inconnu`);
+  const f = projectionDuPrj(readFileSync(prj, "utf8"));
+  const geo = lireShp(readFileSync(fichier)), table = lireDbf(readFileSync(`${fichier}.dbf`), "latin1");
+  if (geo.length !== table.length) throw new Error(`${fichier} : ${geo.length} formes pour ${table.length} lignes`);
+  return geo.map((l, i) => ({ properties: table[i], geometry: multi(l.map((x) => x.map(f))) }));
+};
+
+/** Un GeoJSON dont des objets ont une géométrie VIDE mal écrite (`"type":"MultiLineString",}`, Lorient) : réparée en géométrie vide. */
+export const geojsonRepare = (fichier: string): Objet[] => {
+  const t = readFileSync(fichier, "utf8").replace(/"type":"(Multi)?LineString",\}/g, (_, m) => `"type":"${m ?? ""}LineString","coordinates":[]}`);
+  return ((JSON.parse(t) as { features?: Objet[] }).features ?? []).map((o) => ({ properties: o.properties ?? {}, geometry: o.geometry }));
 };
 
 /** Une table d'un GeoPackage (lue par sqlite3 en JSON, géométrie en hexadécimal). */
@@ -440,4 +461,65 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     // `code` n'est pas unique (deux « A7 » de longueurs différentes) : l'identifiant est `id`.
     lire: (os) => os.map((o, i) => ({ id: String(Math.round(Number(o.properties.id)) || i), nom: txt(o.properties.nom_rando), indice: "à pied", segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
     charger: shpDansZip(/^circuits\.shp$/i) },
+  // ══ Deuxième lot du 28/11/2026 (nuit) : course en ville, VTT, vélo — licences relues le même jour ══
+  { cle: "isere-vtt", url: ODS("opendata.isere.fr", "pdesi_vtt"),
+    attribution: "Département de l'Isère, PDESI VTT (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/pdesi-vtt",
+    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom_parcours).replace(/^VTT\s*-\s*/i, "VTT "), indice: "VTT" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.distance_parcours) })) },
+  { cle: "lorient", url: "https://carto.lorient-agglo.bzh/server/services/Service_WMS_ISOGEO/MapServer/WFSServer?request=GetFeature&service=WFS&typeName=Service_WFS_ISOGEO:PDIPR&version=2.0.0&srsname=urn:ogc:def:crs:EPSG::4326&outputFormat=GEOJSON",
+    attribution: "Lorient Agglomération, chemins de randonnée (06/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/chemins-de-randonnee-de-lorient-agglomeration",
+    // Des TRONÇONS (3 954) : un itinéraire = ses tronçons de même nom ; label autre que « Petite randonnée » (inconnu) écarté.
+    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_iti), (o) => txt(o.properties.l_label) === "Petite randonnée" && !/non concern/i.test(txt(o.properties.nom_iti)))]
+      .map(([n, e]) => ({ id: n, nom: n, indice: /vtt/i.test(txt(e.objets[0].properties.l_vocation)) && !/p[ée]destre/i.test(txt(e.objets[0].properties.l_vocation)) ? "VTT" as const : "à pied" as const, segments: e.segments })),
+    charger: geojsonRepare },
+  { cle: "brest-pietons", url: "https://echanges.brest-metropole.fr/VIPDU72/GPB/PTL_TOU_BaladesAxes.zip",
+    attribution: "Brest métropole, parcours piétons urbains (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/circuits-des-parcours-pietons-urbains",
+    lire: (os) => os.filter((o) => txt(o.properties.A_SUPPR) !== "OUI").map((o, i) => ({ id: parObjet(o, i, "ID"), nom: txt(o.properties.NOM), indice: /training|course|running/i.test(txt(o.properties.TYPE_PARC)) ? "Running" as const : "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.LONGUEURKM) })),
+    charger: shpDansZip(/\.shp$/i) },
+  { cle: "grand-paris-sud-velo", url: ODS("data.grandparissud.fr", "gps-balades-en-velo"),
+    attribution: "Grand Paris Sud, balades à vélo (09/2020)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/gps-balades-a-velo-1",
+    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "numero"), nom: txt(o.properties.nom), indice: /vtt/i.test(txt(o.properties.type)) ? "VTT" as const : "Vélo (Route)" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.distance_km) })),
+    charger: geojson(4326) },
+  { cle: "lisieres-oise", url: "https://geo.compiegnois.fr/documents/metiers/mob/itinerairerandonnee_CC_des_Lisi%C3%A8res_de_l'Oise.gpkg",
+    attribution: "Communauté de communes des Lisières de l'Oise, itinéraires de randonnée (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/itineraire-de-randonnees-sur-la-communaute-de-communes-des-lisieres-de-loise",
+    lire: (os) => os.filter((o) => !producteurFfrandonnee(txt(o.properties.producteur)) && !balisageGr(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id_local"), nom: txt(o.properties.nom_itineraire), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
+    charger: gpkg("itinerairerandonnee_CC_des_Lisières_de_l'Oise") },
+  { cle: "clermont-escapad", url: ODS("opendata.clermontmetropole.eu", "liste-des-randonnees-de-lescapad"),
+    attribution: "Clermont Auvergne Métropole, randonnées de l'Escapad' (04/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/liste-des-randonnees-de-lescapad",
+    lire: (os) => os.filter((o) => !balisageGr(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id_local"), nom: txt(o.properties.nom_itineraire), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
+    charger: geojson(4326) },
+  { cle: "lyon-ens", url: "https://data.grandlyon.com/geoserver/metropole-de-lyon/ows?SERVICE=WFS&VERSION=2.0.0&request=GetFeature&typename=metropole-de-lyon:eco_ecologie.sentier_nature&outputFormat=application/json&SRSNAME=EPSG:4326",
+    attribution: "Métropole de Lyon, sentiers nature des espaces naturels sensibles (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/sentiers-nature-des-espaces-naturels-sensibles-de-la-metropole-de-lyon",
+    // Une « portion » ou une « liaison » n'est pas un parcours en soi.
+    lire: (os) => os.filter((o) => !/portion|liaison/i.test(txt(o.properties.type))).map((o, i) => ({ id: parObjet(o, i, "identifiant"), nom: txt(o.properties.nom) + (/variante/i.test(txt(o.properties.type)) && txt(o.properties.commentaire) ? ` (${txt(o.properties.commentaire)})` : ""), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur) })),
+    charger: geojson(4326) },
+  { cle: "orange-velo", url: "https://www.datasud.fr/fr/dataset/datasets/3310/resource/4460/download/",
+    attribution: "Communauté de communes du Pays d'Orange en Provence, boucles vélo (05/2019)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/velotourisme-boucles-locales-ccpop",
+    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "objectid"), nom: txt(o.properties.nom_circui), indice: "Vélo (Route)" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.distance_k) })),
+    charger: shpDansZip(/\.shp$/i) },
+  { cle: "douaisis", url: "https://static.data.gouv.fr/resources/chemin-de-randonnee-du-douaisis/20180329-103501/CAD_Boucles_GPX.zip",
+    attribution: "Douaisis Agglo, chemins de randonnée (03/2018)", licence: "Licence Ouverte 1.0", page: "https://www.data.gouv.fr/datasets/chemins-de-randonnee-du-douaisis",
+    lire: (os) => os.map((o) => ({ id: txt(o.properties.fichier), nom: txt(o.properties.nom) || txt(o.properties.fichier).replace(/^CAD_/, "").replace(/_/g, " "), indice: "à pied" as const, segments: lignes(o.geometry) })),
+    charger: gpxDansZip() },
+  { cle: "nevers", url: "https://static.data.gouv.fr/resources/promenades-pietonnes/20170627-173222/PROMENADES_PIETONNES.zip",
+    attribution: "Ville de Nevers, promenades piétonnes (06/2017)", licence: "Licence Ouverte 1.0", page: "https://www.data.gouv.fr/datasets/promenades-pietonnes",
+    // Des tronçons : une promenade = ses tronçons de même nom.
+    // Un « Projet de… » n'est pas encore un sentier ; « CD 58 » est le nom d'une route départementale.
+    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom), (o) => !/projet/i.test(txt(o.properties.nom)) && !/^(CD|RD|D|N|VC|CR)\s?\d+$/i.test(txt(o.properties.nom)))].map(([n, e]) => ({ id: n, nom: n, indice: "à pied" as const, segments: e.segments })),
+    charger: shpDansZip(/\.shp$/i) },
+  { cle: "saint-malo", url: "https://static.data.gouv.fr/resources/traces-des-balades-chlorophylle/20150601-093833/35288-STMALO-BALADE-CHLOROPHYLLE-2015.gpx",
+    attribution: "Ville de Saint-Malo, balades Chlorophylle (06/2015)", licence: "Licence Ouverte 1.0", page: "https://www.data.gouv.fr/datasets/traces-des-balades-chlorophylle",
+    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.nom).replace(/^Balade Chlorophylle 2015 - /, "Balade Chlorophylle · "), indice: "à pied" as const, segments: lignes(o.geometry) })),
+    charger: (f) => lireGpx(readFileSync(f, "utf8")).map((t) => ({ properties: { nom: t.nom }, geometry: multi(t.lignes) })) },
+  { cle: "albi", url: "https://static.data.gouv.fr/resources/deplacements-doux-ballades-et-randonnees-en-albigeois/20181130-135123/balades-en-albigeois-actu.shp",
+    complements: ["https://static.data.gouv.fr/resources/deplacements-doux-ballades-et-randonnees-en-albigeois/20181130-135123/balades-en-albigeois-actu.dbf",
+      "https://static.data.gouv.fr/resources/deplacements-doux-ballades-et-randonnees-en-albigeois/20181130-135124/balades-en-albigeois-actu.prj"],
+    attribution: "Communauté d'agglomération de l'Albigeois, balades et randonnées (11/2018)", licence: "ODbL 1.0", page: "https://www.data.gouv.fr/datasets/ballades-et-randonnees-en-albigeois",
+    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.NOM), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(txt(o.properties.LONGUEUR).replace(/\s*km$/i, "")) })),
+    charger: shpSepare() },
+  { cle: "toulon-littoral", url: "https://psig-opendata-mtpm.hub.arcgis.com/api/download/v1/items/7151982b18774860bdd69d81b5e243a3/geojson?layers=18",
+    attribution: "Métropole Toulon Provence Méditerranée, sentiers du littoral (08/2026)", licence: "ODbL 1.0", page: "https://www.data.gouv.fr/datasets/sentiers-du-littoral-de-la-metropole-tpm",
+    // Les tronçons d'un même circuit réunis ; un itinéraire FERMÉ n'est pas repris.
+    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_circuit), (o) => !/ferm/i.test(txt(o.properties.type_sl)))]
+      .map(([n, e]) => ({ id: n, nom: n, indice: "à pied" as const, segments: e.segments })),
+    charger: geojson(4326) },
 ];

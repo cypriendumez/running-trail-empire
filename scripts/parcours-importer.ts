@@ -353,6 +353,13 @@ async function candidatsOuverts(dossier: string, seules?: string[]): Promise<{ c
       if (!r.ok) throw new Error(`${src.cle} : ${r.status}`);
       writeFileSync(f, Buffer.from(await r.arrayBuffer()));
     }
+    for (const u of src.complements ?? []) {
+      const g = `${f}.${u.split(".").pop()}`;
+      if (existsSync(g)) continue;
+      const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(180000) });
+      if (!r.ok) throw new Error(`${src.cle} : ${r.status} (${u})`);
+      writeFileSync(g, Buffer.from(await r.arrayBuffer()));
+    }
     const objets = src.charger ? src.charger(f) : (JSON.parse(readFileSync(f, "utf8")) as { features?: never[] }).features ?? [];
     const lus = src.lire(objets);
     const vues = new Set<string>();

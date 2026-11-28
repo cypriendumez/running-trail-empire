@@ -75,6 +75,22 @@ dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 - **Saint-Lô Agglo, circuits de randonnée (08/2023)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-direction-du-developpement-economique-et-de-la-promotion-du-territoire-saint-lo-agglo-attitude-manche-2023).
 - **Communauté de communes du Frontonnais, sentiers de randonnée (05/2025)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/sentiers-de-randonnees-dans-le-frontonnais).
 
+### Deuxième lot du 28/11/2026 (course en ville, VTT, vélo), licences relues le même jour
+
+- **Département de l'Isère, PDESI VTT (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/pdesi-vtt).
+- **Lorient Agglomération, chemins de randonnée (06/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/chemins-de-randonnee-de-lorient-agglomeration).
+- **Brest métropole, parcours piétons urbains (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-des-parcours-pietons-urbains).
+- **Grand Paris Sud, balades à vélo (09/2020)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/gps-balades-a-velo-1).
+- **Communauté de communes des Lisières de l'Oise, itinéraires de randonnée (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraire-de-randonnees-sur-la-communaute-de-communes-des-lisieres-de-loise).
+- **Clermont Auvergne Métropole, randonnées de l'Escapad' (04/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/liste-des-randonnees-de-lescapad).
+- **Métropole de Lyon, sentiers nature des espaces naturels sensibles (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/sentiers-nature-des-espaces-naturels-sensibles-de-la-metropole-de-lyon).
+- **Communauté de communes du Pays d'Orange en Provence, boucles vélo (05/2019)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/velotourisme-boucles-locales-ccpop).
+- **Douaisis Agglo, chemins de randonnée (03/2018)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/chemins-de-randonnee-du-douaisis).
+- **Ville de Nevers, promenades piétonnes (06/2017)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/promenades-pietonnes).
+- **Ville de Saint-Malo, balades Chlorophylle (06/2015)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/traces-des-balades-chlorophylle).
+- **Communauté d'agglomération de l'Albigeois, balades et randonnées (11/2018)** — ODbL 1.0 (https://www.data.gouv.fr/datasets/ballades-et-randonnees-en-albigeois).
+- **Métropole Toulon Provence Méditerranée, sentiers du littoral (08/2026)** — ODbL 1.0 (https://www.data.gouv.fr/datasets/sentiers-du-littoral-de-la-metropole-tpm).
+
 La Licence Ouverte (versions 1.0 et 2.0) autorise la réutilisation, y compris commerciale et sous une
 autre licence, à condition de citer la source et sa date de mise à jour, ce que fait ce fichier.
 
