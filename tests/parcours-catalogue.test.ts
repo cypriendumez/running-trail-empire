@@ -882,6 +882,7 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   for (const n of ["Parcours officiel du marathon", "Station de Trail du Vercors - parcours 3", "Trail Running Station - noir", "Espace Trail des Monts"])
     assert.match(refusDAjout(M(n, 10), { nom: n }) ?? "", /partenariat|réseau commercial/, n);
   assert.equal(refusDAjout(M("Sentier des officines", 10), { nom: "Sentier des officines" }), null);
+  assert.deepEqual(noms("brest-pietons", [o({ ID: 1, NOM: "Jardin Jegaden", TYPE_PARC: "Boucle urbaine" }), o({ ID: 2, NOM: "Boucle de l'office", TYPE_PARC: "Boucle office du tourisme" })]), ["Jardin Jegaden"], "la boucle d'un tiers (office du tourisme)");
   for (const n of ["Eurovélo 6", "Liaison EV6-V50", "Véloscénie", "Vélocéan", "FrancoVéloSuisse", "Jalonnement CD 25 EV6-Salines", "La Loire à Vélo"])
     assert.match(refusDAjout(M(n, 20), { nom: n, source: "ouvert" }) ?? "", /véloroute/, n);
   assert.equal(refusDAjout(M("Voie verte Le Chemin du Train", 20), { nom: "Voie verte Le Chemin du Train", source: "ouvert" }), null);
