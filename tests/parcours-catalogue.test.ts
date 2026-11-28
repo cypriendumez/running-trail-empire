@@ -31,6 +31,7 @@ import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
 import { ajouter } from "../scripts/parcours-traces-ajouter";
 import { raisonEcart, nomRelation } from "../scripts/parcours-ecart-osm";
 import { defauts } from "../scripts/parcours-auditer-ajouts";
+import { attributionDatee } from "../scripts/parcours-attributions-dater";
 import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr, geojsonRepare, citeFfrandonnee, kmDesTroncons, typePr } from "../scripts/parcours-sources-ouvertes";
 import { lambert93, coniqueConforme, versWgs84, systemeDe, projectionDuPrj, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
@@ -735,6 +736,16 @@ test("doublons : la grille connaît TOUT le catalogue du moment (une seconde pas
   assert.equal(g.doublon(boucle), "cat-2", "« Promenade des eaux secrètes – boucle n°10 » entrait deux fois (eure-et-loir-velo puis perche-velo)");
   assert.equal(g.doublon(autre), "cat-3", "le tracé porté par la fiche (IGN, Métropole) est ignoré");
   assert.ok(g.contient("cat-1"));
+});
+
+test("Licence Ouverte : CHAQUE source ouverte cite son producteur et sa date ; les fiches anciennes reçoivent la date", () => {
+  for (const x of SOURCES_OUVERTES) assert.match(x.attribution, /\((0[1-9]|1[0-2])\/20\d\d\)$/, `${x.cle} : date de mise à jour absente de l'attribution`);
+  const a = ["Eurométropole de Strasbourg, boucles sportives Vitaboucle (10/2026)", "Ville de Rennes, parcours pédestres (11/2018)"];
+  assert.equal(attributionDatee("Eurométropole de Strasbourg, boucles sportives Vitaboucle", a), a[0]);
+  assert.equal(attributionDatee("Ville de Rennes, parcours pédestres (2018)", a), a[1], "l'année seule devient le mois et l'année");
+  assert.equal(attributionDatee("IGN, BD TOPO® (11/2026)", a), null);
+  assert.equal(attributionDatee("X", ["X (01/2020)", "X (02/2021)"]), null, "deux sources de même texte : on ne choisit pas");
+  assert.equal(SOURCES_OUVERTES.find((x) => x.cle === "cannes-sp")!.page, "https://www.data.gouv.fr/datasets/parcours-sportifs-super-parcours", "la page du Super Parcours pointait vers l'Urban Trail");
 });
 
 test("audit des ajouts : distance, départ, type, relief remesuré, difficulté et marques contrôlés un par un", () => {
