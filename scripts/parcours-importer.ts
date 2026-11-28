@@ -464,16 +464,18 @@ async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure
   if (km < 1) return { refus: `trop court (${km} km)` };
   if (km > 400) return { refus: `trop long (${km} km)` };
 
-  const relief = await mesurerRelief(coords);
-  if (!relief) return { refus: "altitude IGN indisponible" };                 // passager : remesuré
-  if ("manque" in relief) return { refus: "altitude IGN incomplète (bord de couverture)" };   // définitif
-  const dn = relief;
-
+  // La commune AVANT le relief (28/11/2026) : un appel léger qui écarte d'emblée un parcours parti
+  // de Suisse ou d'Espagne (recensement par tuiles), sans dépenser des centaines d'appels à l'IGN.
   const debut = coords[0], fin = coords[coords.length - 1];
   let lieuDebut: Lieu, lieuFin: Lieu;
   try { [lieuDebut, lieuFin] = [await lieu(debut), await lieu(fin)]; }
   catch { return { refus: "API Géo injoignable (à remesurer)" }; }
   if (!lieuDebut) return { refus: "hors de France (aucune commune au départ)" };
+
+  const relief = await mesurerRelief(coords);
+  if (!relief) return { refus: "altitude IGN indisponible" };                 // passager : remesuré
+  if ("manque" in relief) return { refus: "altitude IGN incomplète (bord de couverture)" };   // définitif
+  const dn = relief;
 
   const sport = sportDuCandidat(c, km, dn.dp);
   if (!sport) return { refus: `activité non retenue (${c.nature || c.osm?.route})` };

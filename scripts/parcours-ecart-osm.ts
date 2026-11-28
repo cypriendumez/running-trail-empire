@@ -3,7 +3,7 @@
  *
  *   npx tsx scripts/parcours-ecart-osm.ts <dossier du recensement> <cache de l'import>
  *
- * Le recensement (`dep-XX.json`, une réponse Overpass `out tags center` par département) liste les
+ * Le recensement (`dep-XX.json` par département, `tuile-LAT_LON.json` par carré de 1°, réponses Overpass `out tags`) liste les
  * relations `type=route` sportives et les super-relations de France métropolitaine. Ce script les
  * range par RAISON (déjà au catalogue, sans nom, projet, GR® de la FFRandonnée, super-relation…) et
  * écrit les candidats restants dans le cache de l'import (`osm-region-recensement.json`), que
@@ -55,7 +55,7 @@ if (process.argv[1]?.endsWith("parcours-ecart-osm.ts")) {
   const [dossier, cache] = process.argv.slice(2);
   const catalogue = JSON.parse(readFileSync("data/parcours_certifies.json", "utf8")) as { osm_id: number; osm_type?: string }[];
   const connus = new Set(catalogue.filter((p) => p.osm_type === "relation").map((p) => p.osm_id));
-  const fichiers = readdirSync(dossier).filter((f) => /^dep-.+\.json$/.test(f)).sort();
+  const fichiers = readdirSync(dossier).filter((f) => /^(dep|tuile)-.+\.json$/.test(f)).sort();
   const vus = new Map<string, Element>();
   for (const f of fichiers) for (const e of JSON.parse(readFileSync(path.join(dossier, f), "utf8")) as Element[]) vus.set(`${e.type}/${e.id}`, e);
   const raisons: Record<string, number> = {};
