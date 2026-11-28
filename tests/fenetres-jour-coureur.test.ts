@@ -219,33 +219,29 @@ async function main() {
     }
   });
 
-  await test("acclimatation à la chaleur (météo passée des 21 jours) : la veille comptée à toute heure", async () => {
-    // L'archive Open-Meteo se lit de J-21 à la VEILLE. Bornée à l'heure du serveur, elle s'arrêtait la
-    // nuit à l'avant-veille : la sortie de la veille sous la chaleur ne comptait pas (relecture du 17/11).
+  await test("acclimatation à la chaleur (séances chaudes des 30 jours) : le même compte à toute heure", async () => {
+    // Depuis le 28/11/2026, l'acclimatation se lit sur la température ENREGISTRÉE avec chaque séance
+    // (`joursChaudsDesSeances`, la même source que la VMA affichée) : l'archive d'open-meteo est
+    // interdite en usage commercial. Ce qui reste à garder : la fenêtre se compte depuis la fin du
+    // JOUR DU COUREUR, pas depuis l'heure du serveur — à 0 h 30 comme à 16 h, le même compte.
     const J = "2026-07-15";
     const vraiFetch = globalThis.fetch;
-    const archives: string[] = [];
+    let archive = 0;
     globalThis.fetch = (async (adresse: unknown) => {
-      const u = new URL(String(adresse));
-      if (u.hostname.startsWith("archive-api")) {
-        const debut = u.searchParams.get("start_date") ?? "", fin = u.searchParams.get("end_date") ?? "";
-        archives.push(`${debut}…${fin}`);
-        const time: string[] = [];
-        for (let d = debut; d && d <= fin; d = jourMoins(d, -1)) time.push(d);
-        return { ok: true, json: async () => ({ daily: { time, temperature_2m_max: time.map(() => 30) } }) } as unknown as Response;
-      }
-      return { ok: false, json: async () => ({}) } as unknown as Response;   // prévisions : aucune
+      if (String(adresse).includes("archive-api")) archive++;
+      return { ok: false, status: 503, json: async () => ({}) } as unknown as Response;   // prévisions : aucune
     }) as typeof fetch;
     try {
+      const chaude = (n: number) => ({ ...sortie(J, n, "easy", 8), weather_temp_c: 30 });
       const tables = { profiles: [profil(5, { last_lat: 48.85, last_lon: 2.35 })], performance_baselines: base(J),
-        workouts: nn(30).filter((n) => n % 7 !== 3).map((n) => sortie(J, n, "easy", 8)) };
-      const attendu = nn(20).filter((n) => n % 7 !== 3).length;   // sorties de J-1 à J-20, toutes à 30 °C
+        workouts: [...nn(40).filter((n) => n % 7 !== 3).map(chaude), { ...sortie(J, 3, "easy", 8), weather_temp_c: null }] };
+      // Sorties chaudes de J-1 à J-29 (J-30 et au-delà sortent de la fenêtre de 30 jours) ; J-3 sans température.
+      const attendu = nn(29).filter((n) => n % 7 !== 3).length;
       for (const [h, m] of [[0, 30], [1, 30], [9, 0], [16, 0]]) {
         const ctx = await aLInstant(aParis(J, h, m), () => buildAthleteContext(fauxClient(tables), "u"));
-        assert.equal(ctx.heatAcclim.hotDays, attendu, `${h} h ${m} : ${ctx.heatAcclim.hotDays} jours chauds courus (attendu ${attendu}, de J-1 à J-20)`);
+        assert.equal(ctx.heatAcclim.hotDays, attendu, `${h} h ${m} : ${ctx.heatAcclim.hotDays} jours chauds courus (attendu ${attendu}, de J-1 à J-29)`);
       }
-      assert.ok(archives.length >= 4 && archives.every((a) => a === `${jourMoins(J, 21)}…${jourMoins(J, 1)}`),
-        `précondition : l'archive doit être lue de J-21 à la veille à chaque fois (${archives.join(", ")})`);
+      assert.equal(archive, 0, "l'archive d'open-meteo (non commerciale) est de nouveau lue");
     } finally { globalThis.fetch = vraiFetch; }
   });
 
