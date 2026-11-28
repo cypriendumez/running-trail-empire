@@ -36,11 +36,11 @@ const DIRECTEURS: Array<[number, string, string]> = [
 
 type Ligne = { numero: number | null; agent: string; pole: string; rendCompteA: string; statut: string; ou: string };
 
-/** Le tableau des 81 numéros + @Vigie, tel que le README l'écrit. Une colonne de plus ou de moins = défaut. */
+/** Le tableau des 82 numéros + @Vigie, tel que le README l'écrit. Une colonne de plus ou de moins = défaut. */
 function lireTableau(): Ligne[] {
   const lignes = README.split("\n");
   const debut = lignes.indexOf(EN_TETE);
-  assert.ok(debut >= 0, "l'en-tête du tableau des 81 numéros a changé : ce test ne le lit plus");
+  assert.ok(debut >= 0, "l'en-tête du tableau des numéros a changé : ce test ne le lit plus");
   const out: Ligne[] = [];
   for (let i = debut + 2; i < lignes.length && lignes[i].startsWith("|"); i++) {
     const c = lignes[i].split("|").slice(1, -1).map((s) => s.trim());
@@ -60,9 +60,9 @@ const lettre = (pole: string) => (pole === "Direction" ? "Direction" : pole[0]);
 const slug = (handle: string) => handle.replace("@", "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const nomme = (texte: string, handle: string) => new RegExp(`${handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9À-ÿ])`).test(texte);
 
-test("81 numéros, de 1 à 81, chacun une fois, et aucun handle en double", () => {
+test("82 numéros, de 1 à 82, chacun une fois, et aucun handle en double", () => {
   const nums = numerotees.map((l) => l.numero as number).sort((a, b) => a - b);
-  assert.deepEqual(nums, Array.from({ length: 81 }, (_, i) => i + 1), "numérotation incomplète ou en double");
+  assert.deepEqual(nums, Array.from({ length: 82 }, (_, i) => i + 1), "numérotation incomplète ou en double");
   const handles = TABLEAU.map((l) => l.agent);
   assert.equal(new Set(handles).size, handles.length, "un agent apparaît deux fois");
 });
@@ -122,13 +122,13 @@ test("tout agent numéroté rend compte au directeur de son pôle, et à lui seu
   let verifies = 0;
   for (const l of numerotees) {
     const n = l.numero as number;
-    if (n === 1 || n >= 71 || l.statut.startsWith("FUSIONNÉ")) continue;
+    if (n === 1 || (n >= 71 && n <= 81) || l.statut.startsWith("FUSIONNÉ")) continue;
     const attendu = directeurParPole.get(lettre(l.pole));
     assert.ok(attendu, `${l.agent} : pôle « ${l.pole} » sans directeur`);
     assert.equal(l.rendCompteA, attendu, `${l.agent} (n°${n}) rend compte à ${l.rendCompteA}, pas à ${attendu}`);
     verifies++;
   }
-  assert.equal(verifies, 63, `${verifies} agents vérifiés au lieu de 63 (64 postes moins @Nexus)`);
+  assert.equal(verifies, 64, `${verifies} agents vérifiés au lieu de 64 (64 postes moins @Nexus, plus @Cartographe n°82)`);
 });
 
 test("@Vigie, hors numérotation, rend compte à @Architect dans le pôle D", () => {
@@ -211,6 +211,32 @@ test("l'état et la constitution renvoient à l'organigramme du dépôt", () => 
   assert.ok(readFileSync("ops/STATE.md", "utf8").includes("ops/direction/README.md"), "ops/STATE.md ne renvoie pas à ops/direction/README.md");
   assert.ok(CONSTITUTION.includes("15. **Direction (09/11/2026)**"), "la correction en vigueur n°15 a disparu de la constitution");
   assert.ok(CONSTITUTION.includes("ops/direction/README.md"), "la constitution ne renvoie pas à ops/direction/README.md");
+});
+
+test("@Cartographe (n°82) : sa fiche, sa méthode et sa routine gardent les règles d'une application VENDUE", () => {
+  // Demandé par Cyprien le 28/11/2026 : « chercher les parcours sur tous les sites où on a le droit et qui sont
+  // légaux ; n'oublie jamais que je vais commercialiser mon application ». Une exclusion qui disparaît de la
+  // fiche, de la méthode ou du texte de la routine laisse entrer une source interdite sans que rien ne rougisse.
+  const l = parNumero.get(82)!;
+  assert.equal(l.agent, "@Cartographe");
+  assert.equal(lettre(l.pole), "I", "@Cartographe est dans le pôle I (données)");
+  assert.equal(l.rendCompteA, "@Oracle");
+  const fiche = readFileSync(".claude/agents/cartographe.md", "utf8");
+  assert.match(fiche.split("\n---\n")[0], /^name: cartographe$/m, "fiche : name ≠ cartographe");
+  assert.ok(fiche.includes("n°82") && fiche.includes(SENTINELLE), "fiche : numéro ou règle d'arrêt absents");
+  const methode = readFileSync("ops/parcours/README.md", "utf8");
+  const routine = readFileSync("ops/direction/routines/cartographe.md", "utf8");
+  for (const [nom, texte] of [["fiche", fiche], ["méthode", methode], ["routine", routine]] as const) {
+    for (const exclu of ["FFRandonnée", "Visorando", "AllTrails", "Strava", "Komoot", "Wikiloc", "OpenRunner", "Cirkwi", "Apidae", "Geotrek", "open-meteo"]) {
+      assert.ok(texte.includes(exclu), `${nom} : l'exclusion « ${exclu} » a disparu`);
+    }
+    assert.match(texte, /usage commercial/, `${nom} : la condition d'usage commercial a disparu`);
+    assert.match(texte, /IGN RGE ALTI/, `${nom} : la seule source d'altitude permise n'est plus écrite`);
+    assert.match(texte, /ne d[ée]ploies? jamais|déployer/, `${nom} : l'interdiction de déployer a disparu`);
+  }
+  assert.match(routine, /`subagent_type` `tresorier`/, "routine : le visa légal de @Trésorier n'est plus demandé");
+  assert.match(routine, /`subagent_type` `oracle`/, "routine : le visa de @Oracle n'est plus demandé");
+  assert.ok(existsSync("ops/parcours/SOURCES.md") && existsSync("ops/parcours/JOURNAL.md"), "registre ou journal absents : l'agent ne garde plus la mémoire de ses passages");
 });
 
 console.log(`\n${passed} test(s) de l'organigramme passé(s), ${fails.length} échec(s)`);

@@ -37,6 +37,7 @@ les premières à tomber quand les sessions de la semaine ont consommé la limit
 | Direction Pacevo | `@Nexus`, `@PostMortem`, `@Greffier` (+ `@Atlas`, `@Strategos`, `@Trésorier`, appelés le 13/11) | vendredi 6 h | Sonnet 5.5 |
 | Gazette Pacevo, édition de la lettre (demandée le 10/11, 1er passage le 15/11 à prouver) | `@Gazette` (+ visa `@Maestro`) : une PR, Cyprien fusionne | dimanche 22 h 30 | Opus 5.5 |
 | Sécurité et veille Pacevo | `@Bunker`, `@Vault`, `@Radar` (+ contrôle de la sauvegarde publique ; + visas `@Architect` et `@Mercator` depuis le 09/11, à prouver) | le 5 du mois, 4 h | Sonnet 5.5 |
+| Cartographe Pacevo (créée le 28/11/2026, 1er passage le 02/12 à prouver) | `@Cartographe` n°82 (+ visas `@Trésorier` et `@Oracle`) : parcours de sources à licence ouverte en PR, Cyprien fusionne | mercredi 2 h | Fable 5.2 |
 
 **Tâches locales (Mac de Cyprien, app Claude)** : elles écrivent dans `~/Desktop/Pacevo/`, ce
 qu'une routine cloud ne peut pas faire. Leur état n'est pas visible depuis le cloud.
@@ -116,6 +117,7 @@ toutes les autres viennent de sessions de Cyprien, qui ne sont pas tenues au vis
 | 79 | `@Trésorier` | pôle H, finance et juridique | DÉFINI, branché le 09/11 ; appelé le 13/11 (RENVOYÉ sur `API-MONTRES.md`) | Direction ; ACTIF après lecture du journal du 13/11 |
 | 80 | `@Oracle` | pôle I, données | DÉFINI | avec son pôle (en attente) ; à la demande |
 | 81 | `@Conductor` | pôle J, fonctions de l'application | DÉFINI | avec la Vague 2 (audit des 6 fonctions) ; à la demande |
+| 82 | `@Cartographe` | pôle I, veille hebdomadaire des parcours légaux (créé le 28/11/2026) | DÉFINI, routine créée le 28/11 | Cartographe (mercredi 2 h) ; méthode `ops/parcours/README.md`, registre `ops/parcours/SOURCES.md` |
 
 ## Unités en Vague 2 (22) et en attente (24)
 
