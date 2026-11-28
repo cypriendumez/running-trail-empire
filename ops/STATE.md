@@ -115,7 +115,7 @@ toutes les autres viennent de sessions de Cyprien, qui ne sont pas tenues au vis
 | 77 | `@Mercator` | pôle F, marketing | ACTIF (Blog) : visa dans la PR #50 (15/11) et dans le journal des sujets du 16/11, lu le 19/11 (RENVOYÉ puis VISA ACCORDÉ) | Blog (le 1er et le 15, lundi) et Sécurité et veille (rapport de `@Radar`, le 5/12) |
 | 78 | `@Alliance` | pôle G, commercial et partenariats | DÉFINI | avec son pôle (en attente) ; à la demande |
 | 79 | `@Trésorier` | pôle H, finance et juridique | DÉFINI, branché le 09/11 ; appelé le 13/11 (RENVOYÉ sur `API-MONTRES.md`) | Direction ; ACTIF après lecture du journal du 13/11 |
-| 80 | `@Oracle` | pôle I, données | DÉFINI | avec son pôle (en attente) ; à la demande |
+| 80 | `@Oracle` | pôle I, données | DÉFINI, branché le 28/11 dans Cartographe | Cartographe (mercredi 2 h), visa données avant la PR ; à la demande |
 | 81 | `@Conductor` | pôle J, fonctions de l'application | DÉFINI | avec la Vague 2 (audit des 6 fonctions) ; à la demande |
 | 82 | `@Cartographe` | pôle I, veille hebdomadaire des parcours légaux (créé le 28/11/2026) | DÉFINI, routine créée le 28/11 | Cartographe (mercredi 2 h) ; méthode `ops/parcours/README.md`, registre `ops/parcours/SOURCES.md` |
 

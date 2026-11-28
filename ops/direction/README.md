@@ -136,7 +136,7 @@ Contrôle du décompte : 12 actifs + 11 de direction (définis) + 22 en Vague 2 
 l'application + 6 numéros fusionnés = 81 numéros, + @Cartographe (n°82, défini le 28/11/2026, routine à prouver) =
 82 numéros, sans trou, + @Vigie.
 
-## Où chaque directeur s'exécute (aucune routine nouvelle)
+## Où chaque directeur s'exécute (aucune routine nouvelle, sauf Cartographe : voir plus bas)
 
 | Directeur | Sous-agent | Appelé par | Quand | Texte à ajouter |
 |---|---|---|---|---|

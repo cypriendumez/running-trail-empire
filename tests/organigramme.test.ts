@@ -245,7 +245,7 @@ test("@Cartographe (n°82) : sa fiche, sa méthode et sa routine gardent les rè
     "| Aucune licence écrite, « tous droits réservés », CGU qui interdisent l'extraction ou la réutilisation | **refusée** |",
     "| API sans licence de réutilisation (Geotrek compris) | **refusée** tant qu'un accord écrit n'est pas arrivé |",
     "| Jeu republié par un tiers (demande CADA, agrégateur, « miroir ») | **refusée** : seul le producteur fait foi |",
-    "piste + visa `@Trésorier`, jamais d'import sans |",
+    "piste + visa `@Trésorier`, jamais d'import sans ; même règle d'attente que la CC BY 4.0 |",
     "**Jamais de collecte par aspiration** d'un site",
     "Un fichier `robots.txt` qui refuse s'applique.",
     "Le doute ne profite jamais à l'import",
@@ -284,10 +284,20 @@ test("@Cartographe (n°82) : sa fiche, sa méthode et sa routine gardent les rè
   // Second visa légal : des PREUVES brutes (le directeur n'a pas le web), rien de commité avant le visa, pas de contrat.
   exige("méthode", methode, "Sans dossier, son visa est BLOQUÉ.");
   exige("routine", routine, "sans dossier de preuves, son visa est BLOQUÉ.");
-  exige("méthode", methode, "**Rien n'est commité dans `data/` avant le VISA ACCORDÉ de `@Trésorier`**");
+  exige("méthode", methode, "**Rien n'est commité dans `data/` avant le VISA ACCORDÉ de `@Trésorier`.**");
   exige("méthode", methode, "`git rev-list --count origin/main..HEAD` vaut 1");
   exige("méthode (section 3)", jamais, "- Créer un compte ou une clé d'API, « créer une application », accepter des conditions d'utilisation chez un tiers");
   exige("méthode", methode, "**Un producteur qui ne publie aucune date de mise à jour** : pas d'import");
+  // Troisième visa : empreinte du diff visé comparée au commit ; CC BY en attente d'une décision de Cyprien.
+  exige("méthode", methode, "(les deux vont dans la PR ; si elles diffèrent, rien ne part)");
+  exige("méthode", methode, "piste seulement, jamais importée** |");
+  exige("méthode", methode, "Tu peux AJOUTER une règle ou une étape ; tu n'en retires ni n'en assouplis aucune de la section 1");
+  exige("méthode", methode, "| Licence Ouverte / Etalab 1.0 ou 2.0 | acceptée (citer le producteur ET la date de mise à jour) |");
+  // Garde négative : aucune consigne de fusionner ni de déployer, à l'impératif, dans les trois textes.
+  for (const [nom, texte] of [["fiche", ficheP], ["méthode", methode], ["routine", routine]] as const) {
+    assert.doesNotMatch(texte, /\b(fusionne|d[ée]ploie|merge)(-la| la PR| les PR)\b/i, `${nom} : une consigne de fusionner ou de déployer`);
+    assert.doesNotMatch(texte, /gh pr merge|npm run deploie(?!` \(le push ne déploie pas\))|vercel deploy/i, `${nom} : une commande de fusion ou de déploiement`);
+  }
   assert.ok(existsSync("ops/parcours/SOURCES.md") && existsSync("ops/parcours/JOURNAL.md"), "registre ou journal absents : l'agent ne garde plus la mémoire de ses passages");
 });
 

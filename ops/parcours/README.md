@@ -27,17 +27,19 @@ que si sa source autorise, **par écrit, sur sa propre page**, les quatre usages
 | Licence Ouverte / Etalab 1.0 ou 2.0 | acceptée (citer le producteur ET la date de mise à jour) |
 | ODbL 1.0 (OpenStreetMap, collectivités) | acceptée (attribution, catalogue sous ODbL) |
 | CC0, domaine public déclaré par le producteur | acceptée |
-| CC BY 4.0 | à faire viser par `@Trésorier` avant tout import : il juge la compatibilité avec l'ODbL du catalogue ; attribution reprise sur la fiche |
+| CC BY 4.0 | à faire viser par `@Trésorier` avant tout import ; **jusqu'à une décision écrite de Cyprien inscrite ici (après avis de `@LegalWatch` sur le texte intégral), piste seulement, jamais importée** |
 | CC BY-SA, CC BY-ND, CC BY-NC (et toute clause « non commercial ») | **refusée** |
 | Aucune licence écrite, « tous droits réservés », CGU qui interdisent l'extraction ou la réutilisation | **refusée** |
 | API sans licence de réutilisation (Geotrek compris) | **refusée** tant qu'un accord écrit n'est pas arrivé |
 | Jeu republié par un tiers (demande CADA, agrégateur, « miroir ») | **refusée** : seul le producteur fait foi |
-| Toute autre licence (CC BY 2.0/3.0, ODC-By, PDDL, NLOD, OGL, licence propre à une collectivité…) | piste + visa `@Trésorier`, jamais d'import sans |
+| Toute autre licence (CC BY 2.0/3.0, ODC-By, PDDL, NLOD, OGL, licence propre à une collectivité…) | piste + visa `@Trésorier`, jamais d'import sans ; même règle d'attente que la CC BY 4.0 |
 
 **Le producteur, et lui seul.** Un jeu n'est recevable que si l'organisation qui le PUBLIE est celle qui le
 PRODUIT (organisation identifiée et certifiée sur data.gouv.fr, portail de la collectivité ou du parc ; jamais
 un compte personnel). Les catalogues fédérés (data.opendatasoft.com, recherches data.gouv.fr) servent à
-DÉCOUVRIR un jeu : sa licence se lit et son fichier se télécharge sur le portail du producteur.
+DÉCOUVRIR un jeu : sa licence se lit et son fichier se télécharge sur le portail du producteur. Un jeu publié
+SUR data.gouv.fr par l'organisation certifiée qui le produit a data.gouv.fr pour portail : son fichier peut être
+servi par `static.data.gouv.fr` (à confirmer par Cyprien ; d'ici là, le noter dans la PR).
 
 **Les droits de tiers dans un jeu ouvert.** Une Licence Ouverte ne couvre pas ce qui appartient à un autre
 (un PDIPR qui contient des PR® de la FFRandonnée : le Gard, 28/11/2026). Avant tout import, lis les champs de
@@ -184,17 +186,27 @@ la semaine suivante (sauf si sa page a changé).
 - Double relecture (`.claude/skills/double-relecture/SKILL.md`) des scripts modifiés : `relecteur-independant`
   et `chasseur-echecs-muets`, en parallèle, sans ton avis.
 - **Dossier de preuves** (hors dépôt, dans `/tmp/cartographe-preuves/<clé de la source>/`), un par source
-  NOUVELLE, constitué au moment où tu lis la source : la réponse BRUTE de la page ou de l'API du producteur
-  (champ de licence, organisation et badge certifié, date de dernière modification, adresse du fichier sur le
-  domaine du producteur), le passage exact de la licence, l'empreinte SHA-256 du fichier téléchargé
-  (`shasum -a 256`) et la date et l'heure de lecture. `@Trésorier` n'a pas accès au web : il juge sur ces
+  NOUVELLE et un par source revérifiée à l'étape 2, constitué au moment où tu lis la source : la commande exacte,
+  le JSON BRUT complet du jeu (champ de licence, organisation et badge certifié, date de dernière modification,
+  adresse et somme de contrôle des ressources), les en-têtes HTTP bruts (`curl -sS -D entetes.txt -o <fichier>`,
+  avec `Date` et `ETag`), le FICHIER téléchargé lui-même (pour que l'empreinte soit recalculée), son empreinte
+  SHA-256 (`shasum -a 256`), le passage exact de la licence et la date et l'heure de lecture. La PR reprend de
+  chaque dossier un extrait public (adresse du jeu, champ de licence, organisation, date de modification,
+  adresse du fichier, SHA-256, heure de lecture), sans contact du producteur : `/tmp` disparaît, la PR reste. `@Trésorier` n'a pas accès au web : il juge sur ces
   preuves, jamais sur ta parole. Sans dossier, son visa est BLOQUÉ.
 - Visa légal de `@Trésorier` sur les sources NOUVELLES (dossiers de preuves + diff), puis visa données de
   `@Oracle` sur l'ensemble (méthode, contrôles, compteurs). Texte exact : `ops/direction/routines/cartographe.md`.
-- **Rien n'est commité dans `data/` avant le VISA ACCORDÉ de `@Trésorier`** : il juge le diff de l'ARBRE DE
-  TRAVAIL (`git diff -- data/ scripts/`). Les sources refusées sont retirées de l'arbre, puis UN commit est fait.
-  Avant tout push, prouve-le : `git rev-list --count origin/main..HEAD` vaut 1, et
-  `git log -p origin/main..HEAD` ne contient aucun fichier ni aucune clé d'une source non visée.
+- **Rien n'est commité dans `data/` avant le VISA ACCORDÉ de `@Trésorier`.** L'ordre exact :
+  1. `@Trésorier` juge l'ARBRE DE TRAVAIL : `git diff -- data/ scripts/ src/lib/parcours/` et la liste des
+     valeurs de `source` du catalogue (`main` contre l'arbre). Il calcule lui-même et écrit dans son verdict
+     l'empreinte `git diff --binary -- data/ scripts/ src/lib/parcours/ | shasum -a 256`. L'ensemble des
+     `source` du catalogue doit être exactement les sources déjà présentes plus les sources visées, pas une de plus.
+  2. Les sources refusées sont retirées de l'arbre ; s'il en a retiré, `@Trésorier` revoit l'arbre (nouvelle
+     empreinte).
+  3. UN commit. Puis `git diff --binary origin/main HEAD -- data/ scripts/ src/lib/parcours/ | shasum -a 256`
+     doit égaler l'empreinte du verdict (les deux vont dans la PR ; si elles diffèrent, rien ne part), et
+     `git rev-list --count origin/main..HEAD` vaut 1.
+  4. Visa données de `@Oracle` sur le commit (`git diff origin/main...HEAD`), puis push.
 - **Aucune donnée d'une source sans VISA ACCORDÉ de `@Trésorier` ne quitte la machine.** Le dépôt est PUBLIC :
   pousser, c'est rediffuser, et l'historique git garde la donnée même retirée ensuite. Au second RENVOYÉ, en
   BLOQUÉ ou sans sous-agent disponible, les parcours et les tracés de ces sources sont RETIRÉS de la branche
