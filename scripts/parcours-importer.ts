@@ -32,7 +32,7 @@ import { UA_PACEVOBOT } from "../src/lib/races/robot";
 import { echantillonner, deniveleMesure, lireAltitudesIgn, POINTS_MAX, PAS_CIBLE_M } from "../src/lib/trail/altitude";
 import { sportDepuisOsm, raisonDeRetrait, typeSportif } from "./parcours-auditer";
 import { arreterSiDepasse, seuil } from "./garde-fous";
-import { SOURCES_OUVERTES, citeFfrandonnee, type Indice, type SourceOuverte } from "./parcours-sources-ouvertes";
+import { SOURCES_OUVERTES, citeFfrandonnee, typePr, type Indice, type SourceOuverte } from "./parcours-sources-ouvertes";
 import { traceStockee } from "../src/lib/parcours/tracesStockees";
 
 export type LL = [number, number];   // [longitude, latitude]
@@ -345,17 +345,21 @@ async function candidatsIgn(cadre?: string): Promise<Candidat[]> {
  * champ quelconque cite la FFRandonnée ou un comité est écarté AVANT la lecture ; puis pratique non
  * retenue, sans nom, marque GR®/PR® au nom ou au réseau, identifiant en double.
  */
-export function lireSource(src: SourceOuverte, tous: { properties: Record<string, unknown>; geometry: unknown }[]): { candidats: Candidat[]; ecartes: Record<string, number> } {
+export function lireSource(src: SourceOuverte, tous: { properties: Record<string, unknown>; geometry: unknown }[], opts: { avecPr?: boolean } = {}): { candidats: Candidat[]; ecartes: Record<string, number> } {
   const ecartes: Record<string, number> = {};
   const non = (k: string, n = 1) => { const c = `${src.cle} · ${k}`; ecartes[c] = (ecartes[c] ?? 0) + n; };
-  const objets = tous.filter((o) => !citeFfrandonnee(o.properties ?? {}));
-  if (objets.length < tous.length) non("FFRandonnée citée dans l'objet", tous.length - objets.length);
+  const sansFfr = tous.filter((o) => !citeFfrandonnee(o.properties ?? {}));
+  if (sansFfr.length < tous.length) non("FFRandonnée citée dans l'objet", tous.length - sansFfr.length);
+  // Règle stricte par défaut : un objet balisé, labellisé ou typé « PR » n'est pas repris.
+  const objets = opts.avecPr ? sansFfr : sansFfr.filter((o) => !typePr(o.properties ?? {}));
+  if (objets.length < sansFfr.length) non("balisage, label ou type « PR »", sansFfr.length - objets.length);
   const candidats: Candidat[] = [];
   const vues = new Set<string>();
   for (const c of src.lire(objets as never[])) {
     if (!c.indice) { non("pratique non retenue"); continue; }
     if (!c.nom) { non("sans nom"); continue; }
     if (marqueFfrandonnee(c.nom, { ref: c.reseau ?? "" })) { non("FFRandonnée (GR®)"); continue; }
+    if (!opts.avecPr && /^\s*PR(?![\p{L}])/iu.test(c.reseau ?? "")) { non("balisage, label ou type « PR »"); continue; }
     // Deux objets de même identifiant : le second écraserait la mesure du premier.
     if (vues.has(c.id)) { non("identifiant en double"); continue; }
     vues.add(c.id);
@@ -385,7 +389,7 @@ async function candidatsOuverts(dossier: string, seules?: string[]): Promise<{ c
       writeFileSync(g, Buffer.from(await r.arrayBuffer()));
     }
     const tous = src.charger ? src.charger(f) : (JSON.parse(readFileSync(f, "utf8")) as { features?: { properties: Record<string, unknown> }[] }).features ?? [];
-    const { candidats: lus, ecartes: e } = lireSource(src, tous as never[]);
+    const { candidats: lus, ecartes: e } = lireSource(src, tous as never[], { avecPr: process.argv.includes("--avec-pr-pdipr") });
     candidats.push(...lus);
     for (const [k, v] of Object.entries(e)) ecartes[k] = (ecartes[k] ?? 0) + v;
     console.log(`  ${src.cle} : ${tous.length} objets, ${lus.length} candidats`);
@@ -563,7 +567,9 @@ export function nomOuvert(nom: string, depart: string | null | undefined): strin
  * relève d'un audit à part).
  */
 export const itinerancePrudente = (nom: string) =>
-  /compostel|saint[\s-]*jacques|st[\s.-]*jacques|jacquaire|francigena|podiensis|via\s+(lemovicensis|turonensis|tolosana|gebennensis|arverna)|grandes?\s+travers[ée]es?|(?<![\p{L}])GT[A-Z]{1,3}(?![\p{L}])/iu.test(nom);
+  /compostel|saint[\s-]*jacques|st[\s.-]*jacques|jacquaire|francigena|podiensis|via\s+(lemovicensis|turonensis|tolosana|gebennensis|arverna)|grandes?\s+travers[ée]es?/iu.test(nom)
+  // Le sigle en MAJUSCULES seulement (GTJ, GTMC, Gtm écrit ainsi dans la Nièvre) : « Gtx de la plage » n'en est pas un.
+  || /(?<![\p{L}])(GT[A-Z]{1,3}|Gtm|Gtj)(?![\p{L}])/u.test(nom);
 
 /**
  * Les contrôles propres aux AJOUTS (28/11/2026), dans l'ordre : longueur annoncée par la source,
@@ -576,7 +582,7 @@ export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: u
   if (c.source === "ouvert" && /^\s*E?V\s?\d+/i.test(c.nom)) return "tronçon local d'une véloroute nationale ou européenne";
   if (!longueurCoherente(m.distance_km, c.longueurSourceKm)) return "longueur différente de celle annoncée par la source (± 15 %)";
   if (itinerancePrudente(String(m.nom ?? "")) || itinerancePrudente(c.nom)) return "itinérance (Compostelle, Via Francigena, Grande Traversée) : GR® ou marque probable";
-  if (m.arrivee == null) return "arrivée hors de France (ou en mer)";
+  if (m.arrivee == null) return "arrivée sans commune (hors de France, en mer ou sur un plan d'eau)";
   // Un nom qui porte une marque déposée (« EV1 – La Vélodyssée® ») : pas la FFRandonnée, mais la même
   // prudence pour une application vendue (relecture du 28/11/2026).
   if (/[®™]/.test(String(m.nom ?? "")) || /[®™]/.test(c.nom)) return "nom portant une marque déposée (®)";

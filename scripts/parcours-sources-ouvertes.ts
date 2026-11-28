@@ -217,7 +217,19 @@ export const producteurFfrandonnee = (p: string) => p.split(/[,;/+&]/).some((x) 
  */
 export function citeFfrandonnee(props: Record<string, unknown>): boolean {
   return Object.values(props).some((v) => typeof v === "string"
-    && /(?<![\p{L}])(CDRP\d*|CDRando|FFRP|FFRandonn[ée]e)(?![\p{L}])|comit[ée] d[ée]partemental de (la )?randonn[ée]e|f[ée]d[ée]ration fran[çc]aise de (la )?randonn[ée]e/iu.test(v));
+    && /(?<![\p{L}])(CDRP\d*|CDRando|FFRP|FFRandonn[ée]e)(?![\p{L}])|comit[ée] (d[ée]partemental )?de (la )?randonn[ée]e|f[ée]d[ée]ration fran[çc]aise de (la )?randonn[ée]e|(homologu|labellis)[ée]e?s?\s+(PR|GR|par la f[ée]d[ée]ration)/iu.test(v));
+}
+
+/**
+ * Un objet balisé, labellisé ou typé « PR » (« petite randonnée », « Promenade et Randonnée »,
+ * « Pr (jaune) ») dans un champ de balisage, de réseau, de label, de classe ou de type. Troisième
+ * relecture du 28/11/2026 : le label PR® est celui que la FFRandonnée homologue, même quand le nom ne
+ * l'affiche pas. Écarté PAR DÉFAUT (règle stricte) ; l'import ne les reprend qu'avec `--avec-pr-pdipr`,
+ * sur décision de Cyprien.
+ */
+export function typePr(props: Record<string, unknown>): boolean {
+  return Object.entries(props).some(([k, v]) => /balisage|reseau|r[ée]seau|network|label|classe|type/i.test(k) && typeof v === "string"
+    && /^\s*PR(?![\p{L}])|petites?\s+randonn[ée]es?|promenades?\s+et\s+(de\s+)?randonn[ée]es?/iu.test(v));
 }
 
 /**

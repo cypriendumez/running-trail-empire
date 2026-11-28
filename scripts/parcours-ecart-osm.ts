@@ -36,7 +36,7 @@ export function nomRelation(t: Record<string, string>): string {
  * souvent sans le nom ni la référence du GR (« Culoz – Yenne », « Tour du Revermont ») : par
  * prudence, aucun n'est repris (28/11/2026).
  */
-export function raisonEcart(e: Element, connus: Set<number>): string | null {
+export function raisonEcart(e: Element, connus: Set<number>, opts: { avecPr?: boolean } = {}): string | null {
   const t = e.tags ?? {};
   if (e.type !== "relation") return "chemin, pas une relation (non importé)";
   if (connus.has(e.id)) return "déjà au catalogue";
@@ -53,6 +53,8 @@ export function raisonEcart(e: Element, connus: Set<number>): string | null {
   if (retrait) return retrait.replace(/\s*\(.*\)$/, "");
   if (marqueFfrandonnee(nom, t)) return "FFRandonnée (GR®, GRP®, PR® au nom, à la référence ou à l'opérateur)";
   if (/^(hiking|foot)$/.test(typeSportif(t) ?? "") && /^[nri]wn$/.test(t.network ?? "")) return "réseau pédestre national, régional ou international (GR®/GRP® probables)";
+  // Règle stricte par défaut (troisième relecture du 28/11/2026) : une référence « PR 3 » n'est pas reprise.
+  if (!opts.avecPr && /^\s*PR(?![\p{L}])/iu.test(t.ref ?? "")) return "référence « PR » (label de la FFRandonnée possible)";
   return null;
 }
 
@@ -62,12 +64,23 @@ if (process.argv[1]?.endsWith("parcours-ecart-osm.ts")) {
   const connus = new Set(catalogue.filter((p) => p.osm_type === "relation").map((p) => p.osm_id));
   const fichiers = readdirSync(dossier).filter((f) => /^(dep|tuile)-.+\.json$/.test(f)).sort();
   const vus = new Map<string, Element>();
-  for (const f of fichiers) for (const e of JSON.parse(readFileSync(path.join(dossier, f), "utf8")) as Element[]) vus.set(`${e.type}/${e.id}`, e);
+  // Les relations EN FRANCE : celles des départements (zone administrative), et celles que la zone
+  // France d'Overpass rend pour chaque tuile (`france-LAT_LON.json`, identifiants seuls). Une tuile
+  // déborde sur la Suisse ou l'Espagne : sans ces listes, 70 000 relations étrangères seraient mesurées.
+  const enFrance = new Set<number>();
+  const listes = readdirSync(dossier).filter((f) => /^france-.+\.json$/.test(f));
+  for (const f of listes) for (const id of JSON.parse(readFileSync(path.join(dossier, f), "utf8")) as number[]) enFrance.add(id);
+  for (const f of fichiers) for (const e of JSON.parse(readFileSync(path.join(dossier, f), "utf8")) as Element[]) {
+    vus.set(`${e.type}/${e.id}`, e);
+    if (f.startsWith("dep-")) enFrance.add(e.id);
+  }
+  const tuiles = fichiers.filter((f) => f.startsWith("tuile-")).length;
+  if (tuiles && listes.length < tuiles) console.log(`⚠️ ${listes.length} listes « France » pour ${tuiles} tuiles : les relations des tuiles sans liste sont classées hors de France`);
   const raisons: Record<string, number> = {};
   const parRoute: Record<string, Record<string, number>> = {};
   const candidats: { cle: string; source: "osm"; nom: string; osm: { id: number; route: string } }[] = [];
   for (const e of vus.values()) {
-    const r = raisonEcart(e, connus) ?? "candidat (à mesurer)";
+    const r = raisonEcart(e, connus, { avecPr: process.argv.includes("--avec-pr-pdipr") }) ?? (enFrance.has(e.id) ? "candidat (à mesurer)" : "hors de France (recensement par tuile)");
     raisons[r] = (raisons[r] ?? 0) + 1;
     const route = e.tags?.type === "superroute" ? "superroute" : (e.tags?.route ?? "?");
     (parRoute[route] ??= {})[r] = (parRoute[route][r] ?? 0) + 1;

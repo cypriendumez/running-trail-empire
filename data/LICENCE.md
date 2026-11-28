@@ -52,10 +52,11 @@ Chaque licence est celle que le PRODUCTEUR a posée sur la page de son jeu (data
 La description de chaque jeu est lue aussi : elle peut restreindre ce que la licence permet (Pyrénées-Atlantiques :
 « les tracés GR® sont utilisables uniquement dans un but personnel et non commercial » — les GR® n'en sont pas repris).
 Règle sur la FFRandonnée, la même pour tous les jeux : un objet dont un champ quelconque cite la fédération ou un de
-ses comités est écarté, ainsi que tout jeu dont la page dit ses sentiers agréés ou homologués par elle (Grand Pic
-Saint-Loup) et, par prudence, les couches « PR » voisines (Gard, « PR … » de l'Hérault). « PR » employé comme TYPE de
-sentier d'un plan départemental (PDIPR), sans mention de la fédération sur la page ni dans l'objet, n'est pas la
-marque : il n'est jamais affiché dans un nom.
+ses comités (ou se dit homologué ou labellisé PR/GR) est écarté, ainsi que tout jeu dont la page dit ses sentiers
+agréés ou homologués par elle (Grand Pic Saint-Loup) et la couche « PR » du Gard. Par défaut, la règle est STRICTE :
+un objet balisé, labellisé ou typé « PR » (« petite randonnée », « Promenade et Randonnée ») n'est pas repris non
+plus, même quand ni la page ni l'objet ne citent la fédération, car le label PR® est celui qu'elle homologue. Ces
+sentiers ne seraient repris (option `--avec-pr-pdipr` de l'import) que sur décision écrite de l'éditeur.
 Les itinéraires produits par un comité de la FFRandonnée, les GR® et GRP®, et les jeux republiés par
 un tiers après une demande d'accès (CADA) ne sont pas repris. « PR » employé comme type de sentier
 dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.

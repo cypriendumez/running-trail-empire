@@ -47,6 +47,12 @@ if (process.argv[1]?.endsWith("parcours-traces-ajouter.ts")) {
   const bilan = ajouter(tranches, ajouts, distances);
   const apres = tranches.reduce((s, o) => s + Object.keys(o).length, 0);
   console.log(JSON.stringify({ ajouts: ajouts.length, bilan, tracesAvant: avant, tracesApres: apres }, null, 1));
+  // Un tracé refusé laisserait un parcours AJOUTÉ sans tracé gardé : rien n'est écrit (troisième relecture).
+  const refuses = Object.entries(bilan).filter(([k]) => k !== "gardé" && k !== "déjà gardé (laissé tel quel)");
+  if (refuses.length && process.argv.includes("--ecrire")) {
+    console.error(`refus : ${refuses.map(([k, n]) => `${n} ${k}`).join(", ")} — rien n'est écrit (retirer ces parcours du catalogue, ou les retracer)`);
+    process.exit(1);
+  }
   if (process.argv.includes("--ecrire")) {
     tranches.forEach((o, t) => writeFileSync(path.join(dossier, `${t}.json.gz`), gzipSync(JSON.stringify(o), { level: 9 })));
     console.log(`écrit : ${dossier} (${TRANCHES} tranches, +${apres - avant} tracés)`);

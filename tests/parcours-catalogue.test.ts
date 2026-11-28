@@ -30,7 +30,7 @@ import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe,
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
 import { ajouter } from "../scripts/parcours-traces-ajouter";
 import { raisonEcart, nomRelation } from "../scripts/parcours-ecart-osm";
-import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr, geojsonRepare, citeFfrandonnee, kmDesTroncons } from "../scripts/parcours-sources-ouvertes";
+import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr, geojsonRepare, citeFfrandonnee, kmDesTroncons, typePr } from "../scripts/parcours-sources-ouvertes";
 import { lambert93, coniqueConforme, versWgs84, systemeDe, projectionDuPrj, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
 import { pointsDeMesure, reliefDepuisAltitudes, type LL } from "../scripts/parcours-importer";
@@ -716,6 +716,8 @@ test("écart OSM : ni GR® caché dans un réseau national ou régional, ni tron
   assert.equal(raisonEcart(R(8, { route: "bicycle", network: "ncn", from: "Belley", to: "Groslée", ref: "EV17" }), connus), null, "une étape de véloroute est un candidat");
   assert.equal(raisonEcart(R(9, { route: "hiking", network: "lwn", name: "Boucle des étangs" }), connus), null);
   assert.equal(raisonEcart(R(10, { route: "fitness_trail", name: "Parcours de santé" }), connus), null);
+  assert.match(raisonEcart(R(15, { route: "hiking", network: "lwn", name: "Autour de Baffie", ref: "PR 3" }), connus) ?? "", /« PR »/, "règle stricte par défaut : une référence PR n'est pas ajoutée");
+  assert.equal(raisonEcart(R(15, { route: "hiking", network: "lwn", name: "Autour de Baffie", ref: "PR 3" }), connus, { avecPr: true }), null);
   assert.match(raisonEcart(R(11, { route: "hiking", network: "lwn", name: "Colle dei Signori – Passo Tanarello", "osmc:symbol": "red:red:white_stripe:A35:black" }), connus) ?? "", /italien/);
   assert.match(raisonEcart(R(12, { route: "hiking", network: "lwn", from: "Cima Fourmier, bivio TOS625A", to: "Col Bourget" }), connus) ?? "", /italien/);
   assert.match(raisonEcart(R(13, { route: "mtb", name: "Circuit noir", operator: "VTT-FFC" }), connus) ?? "", /fédération/);
@@ -794,9 +796,25 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.ok(!citeFfrandonnee({ nom: "Les Prés du Ffrance" }));
   // … et l'import l'applique bien, à la lecture de chaque source (site d'appel, pas seulement la règle).
   const lu = lireSource(src("pyrenees-atlantiques"), [o({ id: 1, name: "Balade à Roulettes n°1", pratique: "Pédestre", reseau: "Non renseigné", source_nom: "Comité Départemental de la Randonnée Pédestre des Pyrénées-Atlantiques" }),
-    o({ id: 2, name: "Crête et col", pratique: "Pédestre", reseau: "PR", source_nom: "Département des Pyrénées-Atlantiques" }), o({ id: 2, name: "Doublon d'identifiant", pratique: "Pédestre" })]);
-  assert.deepEqual(lu.candidats.map((c) => c.nom), ["Crête et col"]);
-  assert.deepEqual(lu.ecartes, { "pyrenees-atlantiques · FFRandonnée citée dans l'objet": 1, "pyrenees-atlantiques · identifiant en double": 1 });
+    o({ id: 2, name: "Crête et col", pratique: "Pédestre", reseau: "PR", source_nom: "Département des Pyrénées-Atlantiques" }), o({ id: 3, name: "Lac de Lurien", pratique: "Pédestre", reseau: "Non renseigné" }),
+    o({ id: 3, name: "Doublon d'identifiant", pratique: "Pédestre", reseau: "Non renseigné" })]);
+  // Règle stricte PAR DÉFAUT (troisième relecture) : un objet balisé, labellisé ou typé « PR » n'est pas repris ;
+  // `avecPr` (option --avec-pr-pdipr, sur décision de Cyprien) le reprend.
+  assert.deepEqual(lu.candidats.map((c) => c.nom), ["Lac de Lurien"], "un sentier au réseau « PR » repris sans la décision de Cyprien");
+  assert.deepEqual(lu.ecartes, { "pyrenees-atlantiques · FFRandonnée citée dans l'objet": 1, "pyrenees-atlantiques · balisage, label ou type « PR »": 1, "pyrenees-atlantiques · identifiant en double": 1 });
+  const avecPr = lireSource(src("pyrenees-atlantiques"), [o({ id: 2, name: "Crête et col", pratique: "Pédestre", reseau: "PR" })], { avecPr: true });
+  assert.deepEqual(avecPr.candidats.map((c) => c.nom), ["Crête et col"]);
+  // Le type « PR » d'un tronçon de Haute-Garonne (aucun nom ni réseau ne le dit) : seul le champ le dit.
+  const hgPr = [o({ nom_itineraire: "Boucle de Francon", type_itineraire: "PR (sentier de Promenade et Randonnée)" })];
+  assert.deepEqual(lireSource(src("haute-garonne"), hgPr).candidats.map((c) => c.nom), [], "un tronçon typé « PR » repris par défaut");
+  assert.deepEqual(lireSource(src("haute-garonne"), hgPr, { avecPr: true }).candidats.map((c) => c.nom), ["Boucle de Francon"]);
+  for (const p of [{ balisage: "PR" }, { type_itineraire: "PR (sentier de Promenade et Randonnée)" }, { l_label: "Petite randonnée" }, { g_balisage: "Pr (jaune)" }, { reseaux: "PR" }, { classe: "PR" }])
+    assert.ok(typePr(p), JSON.stringify(p));
+  for (const p of [{ balisage: "jaune" }, { nom: "PR LE DEVOIS" }, { type: "boucle" }, { reseau: "Vélo" }, { label: "Prairie" }]) assert.ok(!typePr(p), JSON.stringify(p));
+  assert.ok(citeFfrandonnee({ remarques: "Itinéraire labellisé PR depuis 2015" }));
+  assert.ok(citeFfrandonnee({ producteur: "Comité de randonnée pédestre de l'Allier" }));
+  assert.ok(!itinerancePrudente("Gtx de la plage"), "un mot ordinaire en minuscules n'est pas un sigle de Grande Traversée");
+  assert.ok(itinerancePrudente("GTJ à pied"));
   // Haute-Garonne : un itinéraire = ses tronçons de même nom ; les tronçons d'un GR® ne sont pas repris.
   const hg = src("haute-garonne").lire([o({ nom_itineraire: "Boucle A", type_itineraire: "PR (sentier de Promenade et Randonnée)" }, 0), o({ nom_itineraire: "Boucle A", type_itineraire: "PR (sentier de Promenade et Randonnée)" }, 0.01),
     o({ nom_itineraire: "GR 861", type_itineraire: "GR (sentier de Grande Randonnée)" }, 1)]);
@@ -821,7 +839,7 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.equal(refusDAjout(M("Boucle de Ribérac", 11.4), { nom: "Boucle de Ribérac", longueurSourceKm: 11.6 }), null);
   assert.match(refusDAjout(M("Boucle de la Voie Romaine", 1.47), { nom: "Boucle de la Voie Romaine", longueurSourceKm: 12.2 }) ?? "", /longueur/);
   assert.match(refusDAjout(M("Liaison StJacques de Compostelle", 21.4), { nom: "Liaison StJacques de Compostelle" }) ?? "", /itinérance/);
-  assert.match(refusDAjout(M("Bivio TOS702-TOS703 – Passo dell'Orso", 9, null), { nom: "x" }) ?? "", /arrivée hors de France/);
+  assert.match(refusDAjout(M("Bivio TOS702-TOS703 – Passo dell'Orso", 9, null), { nom: "x" }) ?? "", /arrivée sans commune/);
   assert.match(refusDAjout(M("EV1 – La Vélodyssée® – section 2", 40), { nom: "EV1 – La Vélodyssée® – section 2" }) ?? "", /marque déposée/);
   assert.match(refusDAjout(M("V42_Arzal - Dinan via Rennes", 10.8), { nom: "V42_Arzal - Dinan via Rennes", source: "ouvert" }) ?? "", /tronçon local/);
   assert.equal(refusDAjout(M("EV3 France 03, Hirson - Étréaupont", 16.2), { nom: "EV3 France 03, Hirson - Étréaupont", source: "osm" }), null, "une étape OSM d'EuroVelo est un vrai parcours");
