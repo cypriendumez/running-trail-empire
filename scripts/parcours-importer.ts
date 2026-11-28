@@ -28,7 +28,7 @@ import { geometrieParcours, chainSegmentsMesure } from "../src/lib/parcours/geom
 import { estCleabs } from "../src/lib/parcours/geometrieIgn";
 import { reparerNom, marqueFfrandonnee } from "../src/lib/parcours/noms";
 import { UA_PACEVOBOT } from "../src/lib/races/robot";
-import { echantillonner, deniveleMesure, lireAltitudesIgn, POINTS_MAX, PAS_CIBLE_M } from "../src/lib/trail/altitude";
+import { echantillonner, deniveleMesure, lireAltitudesIgn, lisser, POINTS_MAX, PAS_CIBLE_M } from "../src/lib/trail/altitude";
 import { sportDepuisOsm, raisonDeRetrait, typeSportif } from "./parcours-auditer";
 import { arreterSiDepasse, seuil } from "./garde-fous";
 import { SOURCES_OUVERTES, type Indice } from "./parcours-sources-ouvertes";
@@ -231,7 +231,12 @@ export function reliefDepuisAltitudes(ll: LL[], z: (number | null)[]): { manque:
   // La pente sur des écarts d'au moins 40 m (un point sur cinq) : en deçà, le bruit domine.
   const pas = Math.max(1, Math.round(50 / PAS_CIBLE_M));
   const idx = ll.map((_, i) => i).filter((i) => i % pas === 0 || i === ll.length - 1);
-  return { dp: d.gain, dm: d.perte, min: d.min, max: d.max, pente: penteMax(idx.map((i) => ll[i]), idx.map((i) => z[i])) };
+  // La pente sur le profil LISSÉ (comme le dénivelé), trous gardés : un point aberrant ne fait plus
+  // une pente de 845 % (audit du 28/11/2026).
+  const pleins = z.map((v, i) => (v == null ? -1 : i)).filter((i) => i >= 0);
+  const lisse = lisser(pleins.map((i) => z[i] as number));
+  const zl: (number | null)[] = z.map(() => null); pleins.forEach((i, k) => { zl[i] = lisse[k]; });
+  return { dp: d.gain, dm: d.perte, min: d.min, max: d.max, pente: penteMax(idx.map((i) => ll[i]), idx.map((i) => zl[i])) };
 }
 
 type Lieu = { commune: string; departement: string; region: string } | null;
@@ -434,7 +439,7 @@ export function fusionner<T extends { osm_id: number }>(courant: T[], ajouts: T[
 }
 
 /** Version des règles de mesure : une mesure en cache d'une version antérieure est refaite. */
-export const MESURE_V = 4;
+export const MESURE_V = 5;
 
 async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure } | { refus: string }> {
   let coords: LL[];
