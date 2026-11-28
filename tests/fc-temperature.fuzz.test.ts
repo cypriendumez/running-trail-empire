@@ -162,34 +162,19 @@ const domaine = (p: { lo: number; hi: number } | null, refs: { max: number | nul
     }
   });
 
-  await test("température de l'air : seulement ce qu'Open-Meteo rend, à la bonne heure, jamais inventée", async () => {
+  await test("température de l'air : sans source permise (28/11/2026), jamais une valeur, quoi qu'on donne", async () => {
     const fetchReel = globalThis.fetch;
+    let appels = 0;
     try {
-      for (let k = 0; k < Math.min(600, TOURS); k++) {
-        const panne = peut(0.15);
-        const heures: Record<string, unknown> = {};
+      globalThis.fetch = (async () => { appels++; return new Response("{}", { status: 200 }); }) as typeof fetch;
+      for (let k = 0; k < Math.min(200, TOURS); k++) {
         const seances = Array.from({ length: entre(0, 8) }, (_, i) => {
-          const debut = `2026-${String(entre(1, 11)).padStart(2, "0")}-${String(entre(1, 28)).padStart(2, "0")}T${String(entre(5, 21)).padStart(2, "0")}:${String(entre(0, 59)).padStart(2, "0")}:00`;
-          const d = entre(600, 9000);
-          const h = heureMilieu(debut, d)!;
-          if (peut(0.85)) heures[h] = peut(0.9) ? Math.round((-15 + alea() * 50) * 10) / 10 : un([null, "x", 999, Number.NaN]);
-          return { cle: `s${i}`, lat: peut(0.95) ? 43 + alea() * 8 : un([999, Number.NaN, -200]), lon: peut(0.95) ? -1 + alea() * 9 : 400, debutLocal: debut, dureeSec: d };
+          const debut = `2026-${String(entre(1, 11)).padStart(2, "0")}-${String(entre(1, 28)).padStart(2, "0")}T${String(entre(5, 21)).padStart(2, "0")}:00:00`;
+          return { cle: `s${i}`, lat: peut(0.95) ? 43 + alea() * 8 : un([999, Number.NaN, -200]), lon: peut(0.95) ? -1 + alea() * 9 : 400, debutLocal: debut, dureeSec: entre(600, 9000) };
         });
-        globalThis.fetch = (async () => {
-          if (panne) throw new Error("hors ligne");
-          return new Response(JSON.stringify({ hourly: { time: Object.keys(heures), temperature_2m: Object.values(heures) } }), { status: 200 });
-        }) as typeof fetch;
-        const t = await temperaturesAir(seances, Date.parse("2026-11-06T12:00:00Z"));
-        for (const [cle, v] of t) {
-          const s = seances.find((x) => x.cle === cle)!;
-          const attendue = heures[heureMilieu(s.debutLocal, s.dureeSec)!];
-          assert.ok(!panne, `tour ${k} : une température malgré la panne`);
-          assert.ok(typeof attendue === "number" && Number.isFinite(attendue) && attendue > -60 && attendue < 60, `tour ${k} : ${v} °C sorti de nulle part`);
-          // Tolérance : JSON écrit −0 « 0 », et une égalité stricte les distingue.
-          assert.ok(Math.abs(v - Math.round((attendue as number) * 10) / 10) < 1e-9, `tour ${k} : mauvaise heure (${v} contre ${attendue})`);
-          assert.ok(Number.isFinite(s.lat) && Math.abs(s.lat) <= 90 && Number.isFinite(s.lon) && Math.abs(s.lon) <= 180, `tour ${k} : position absurde acceptée`);
-        }
+        assert.equal((await temperaturesAir(seances, Date.parse("2026-11-06T12:00:00Z"))).size, 0, `tour ${k} : une température sans source`);
       }
+      assert.equal(appels, 0, "un appel réseau est parti");
     } finally { globalThis.fetch = fetchReel; }
   });
 

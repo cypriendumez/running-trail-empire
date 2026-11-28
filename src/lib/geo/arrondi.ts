@@ -3,7 +3,7 @@
  *
  * Au centième de degré (≈ 1 km) : assez pour une météo, un nom de ville ou trier des parcours
  * « près de moi », pas assez pour désigner un domicile. Toute position qui part vers un service
- * tiers (Open-Meteo, BigDataCloud) ou dans une adresse de requête (`/api/parcours?near=…`, donc
+ * tiers (MET Norway via notre serveur, BigDataCloud) ou dans une adresse de requête (`/api/parcours?near=…`, donc
  * dans les journaux de requêtes de l'hébergeur) passe par ici.
  *
  * Défaut d'origine : la puce météo envoyait la position au mètre près, et un rapport CSP l'a

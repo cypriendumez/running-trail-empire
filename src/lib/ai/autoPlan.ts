@@ -15,7 +15,7 @@
 import { aLaSensation, etiquettesALaSensation, QUALITE_WHY_SENSATION } from "@/lib/coach/sensation";
 import type { AthleteContext, QualitySession } from "@/lib/ai/coachContext";
 import { coutQualiteKm, footingMinKm } from "@/lib/coach/coutSeance";
-import { heatAdvice, windAdvice } from "@/lib/weather/openMeteo";
+import { heatAdvice, windAdvice } from "@/lib/weather/meteo";
 import { dureesMarcheCourse, MARCHE_ENCADRANTE_MIN } from "@/lib/coach/marcheCourse";
 import { choisirJourQualite } from "@/lib/coach/meteoPlacement";
 import { fenetreRespectee } from "@/lib/coach/qualiteRecente";
@@ -301,7 +301,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     (ctx.readiness.reasonsAll?.length ? ctx.readiness.reasonsAll.map((r: I18nText) => r[l] ?? r.fr) : ctx.readiness.reasons)
       .slice(0, n).join(", ");
 
-  // Météo RÉELLE du jour concerné (prévisions Open-Meteo à la position de l'athlète).
+  // Météo RÉELLE du jour concerné (prévisions MET Norway à la position de l'athlète).
   // On n'ajoute la consigne que si elle change quelque chose : inutile d'alourdir une
   // séance par 18 °C. Le repos et le renfo ne sont pas concernés.
   /**

@@ -28,11 +28,12 @@ import { geometrieParcours, chainSegmentsMesure } from "../src/lib/parcours/geom
 import { estCleabs } from "../src/lib/parcours/geometrieIgn";
 import { reparerNom, marqueFfrandonnee } from "../src/lib/parcours/noms";
 import { UA_PACEVOBOT } from "../src/lib/races/robot";
+import { echantillonner, deniveleMesure, lireAltitudesIgn, POINTS_MAX, PAS_CIBLE_M } from "../src/lib/trail/altitude";
 import { sportDepuisOsm, raisonDeRetrait, typeSportif } from "./parcours-auditer";
 import { arreterSiDepasse, seuil } from "./garde-fous";
 import { SOURCES_OUVERTES, type Indice } from "./parcours-sources-ouvertes";
 
-type LL = [number, number];   // [longitude, latitude]
+export type LL = [number, number];   // [longitude, latitude]
 export type Candidat = {
   cle: string;                // identifiant stable de la source
   source: "osm" | "metropole" | "ign" | "ouvert";
@@ -152,10 +153,10 @@ export function sportDuCandidat(c: Candidat, km: number, dp: number): string | n
   return sportDepuisOsm("hiking", km, dp);
 }
 
-const SPEED: Record<string, number> = { "Running": 11, "Trail": 8.5, "Randonnée": 4.8, "Vélo (Route)": 19, "VTT": 13 };
-const CLIMB: Record<string, number> = { "Running": 6, "Trail": 9, "Randonnée": 10, "Vélo (Route)": 4, "VTT": 6 };
-const KCAL: Record<string, number> = { "Running": 65, "Trail": 70, "Randonnée": 55, "Vélo (Route)": 40, "VTT": 50 };
-const fmtDuree = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`; };
+export const SPEED: Record<string, number> = { "Running": 11, "Trail": 8.5, "Randonnée": 4.8, "Vélo (Route)": 19, "VTT": 13 };
+export const CLIMB: Record<string, number> = { "Running": 6, "Trail": 9, "Randonnée": 10, "Vélo (Route)": 4, "VTT": 6 };
+export const KCAL: Record<string, number> = { "Running": 65, "Trail": 70, "Randonnée": 55, "Vélo (Route)": 40, "VTT": 50 };
+export const fmtDuree = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`; };
 
 export const SOURCES = {
   osm: { licence: "ODbL 1.0", attribution: "© les contributeurs d'OpenStreetMap" },
@@ -187,23 +188,47 @@ async function jeton<T>(f: () => Promise<T>): Promise<T> {
 
 export async function altitudes(points: LL[]): Promise<(number | null)[] | null> {
   const out: (number | null)[] = [];
-  for (let i = 0; i < points.length; i += 200) {
-    const lot = points.slice(i, i + 200);
-    const lon = lot.map((p) => p[0].toFixed(6)).join("|"), lat = lot.map((p) => p[1].toFixed(6)).join("|");
-    let ok = false;
-    for (let essai = 0; essai < 4 && !ok; essai++) {
-      await jeton(async () => {
-        try {
-          const r = await fetch(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${lon}&lat=${lat}&resource=ign_rge_alti_wld&delimiter=|&zonly=true`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30000) });
-          const j = await r.json() as { elevations?: number[] };
-          if (Array.isArray(j.elevations) && j.elevations.length === lot.length) { out.push(...j.elevations.map((z) => (z < -1000 ? null : z))); ok = true; }
-        } catch { /* nouvel essai */ }
-      });
-      if (!ok) await dormir(3000 * (essai + 1));
+  for (let i = 0; i < points.length; i += POINTS_MAX) {
+    const lot = points.slice(i, i + POINTS_MAX).map(([lng, lat]) => ({ lat, lng }));
+    let z: (number | null)[] | null = null;
+    for (let essai = 0; essai < 4 && !z; essai++) {
+      z = await jeton(() => lireAltitudesIgn(lot, { fetch: avecUA, pauseMs: 5000 }));
+      if (!z) await dormir(3000 * (essai + 1));
     }
-    if (!ok) return null;
+    if (!z) return null;
+    out.push(...z);
   }
   return out;
+}
+
+/** Les appels de script se présentent (PacevoBot), comme les autres collectes. */
+const avecUA = ((u: string, init?: RequestInit) => fetch(u, { ...init, headers: { ...(init?.headers ?? {}), "User-Agent": UA }, signal: init?.signal ?? AbortSignal.timeout(60000) })) as typeof fetch;
+
+/**
+ * La mesure du relief d'un tracé, LA MÊME que la carte (`lib/trail/altitude`) : un point tous les
+ * 10 m le long du tracé, altitude IGN RGE ALTI, hystérésis de 3 m. `null` = lecture impossible
+ * (passager) ; `{ manque: true }` = plus d'un point sur dix hors couverture (définitif).
+ */
+export async function mesurerRelief(coords: LL[]): Promise<null | { manque: true } | { dp: number; dm: number; min: number; max: number; pente: number }> {
+  const ll = pointsDeMesure(coords);
+  const z = await altitudes(ll);
+  if (!z) return null;
+  return reliefDepuisAltitudes(ll, z);
+}
+
+/** Les points où lire l'altitude : un tous les 10 m le long du tracé (`echantillonner`). */
+export function pointsDeMesure(coords: LL[]): LL[] {
+  return echantillonner(coords.map(([lng, lat]) => ({ lat, lng }))).points.map((p) => [p.lng, p.lat] as LL);
+}
+
+/** Le relief à partir des altitudes lues aux `pointsDeMesure` (pur : rejoué par les tests). */
+export function reliefDepuisAltitudes(ll: LL[], z: (number | null)[]): { manque: true } | { dp: number; dm: number; min: number; max: number; pente: number } {
+  const d = deniveleMesure(z);
+  if (!d) return { manque: true };
+  // La pente sur des écarts d'au moins 40 m (un point sur cinq) : en deçà, le bruit domine.
+  const pas = Math.max(1, Math.round(50 / PAS_CIBLE_M));
+  const idx = ll.map((_, i) => i).filter((i) => i % pas === 0 || i === ll.length - 1);
+  return { dp: d.gain, dm: d.perte, min: d.min, max: d.max, pente: penteMax(idx.map((i) => ll[i]), idx.map((i) => z[i])) };
 }
 
 type Lieu = { commune: string; departement: string; region: string } | null;
@@ -406,7 +431,7 @@ export function fusionner<T extends { osm_id: number }>(courant: T[], ajouts: T[
 }
 
 /** Version des règles de mesure : une mesure en cache d'une version antérieure est refaite. */
-export const MESURE_V = 2;
+export const MESURE_V = 4;
 
 async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure } | { refus: string }> {
   let coords: LL[];
@@ -424,11 +449,10 @@ async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure
   if (km < 1) return { refus: `trop court (${km} km)` };
   if (km > 400) return { refus: `trop long (${km} km)` };
 
-  const echantillon = alleger(coords, 50, 400);
-  const z = await altitudes(echantillon);
-  if (!z) return { refus: "altitude IGN indisponible" };                 // passager : remesuré
-  const dn = denivele(z);
-  if (!dn) return { refus: "altitude IGN incomplète (bord de couverture)" };   // définitif
+  const relief = await mesurerRelief(coords);
+  if (!relief) return { refus: "altitude IGN indisponible" };                 // passager : remesuré
+  if ("manque" in relief) return { refus: "altitude IGN incomplète (bord de couverture)" };   // définitif
+  const dn = relief;
 
   const debut = coords[0], fin = coords[coords.length - 1];
   let lieuDebut: Lieu, lieuFin: Lieu;
@@ -444,7 +468,7 @@ async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure
   const duree = Math.round((km / SPEED[sport]) * 60 + (dn.dp / 100) * CLIMB[sport]);
   const w = sport === "Trail" || sport === "Randonnée" || sport === "VTT" ? 1.3 : 1;
   const effort = km + (dn.dp / 100) * w;
-  const pente = penteMax(echantillon, z!);
+  const pente = relief.pente;
   const src = c.source === "ouvert" ? { attribution: c.attribution!, licence: c.licence! } : SOURCES[c.source];
   return { ok: {
     osm_id: c.source === "osm" ? c.osm!.id : idSynthetique,

@@ -417,7 +417,7 @@ export const DEMI_FENETRE_AN_DERNIER_JOURS = 21;
  * fabrique pas la donnée », pour trois raisons : le sens est PRUDENT (zones un peu plus basses,
  * footing compté dur un peu plus tôt), l'écart mesuré chez Cyprien est le double (198-202 l'hiver
  * contre 209-212), et la baisse s'efface dès que l'athlète a ses propres données d'hiver.
- * « Froid » se lit dans l'AIR, à l'endroit où il court (prévisions Open-Meteo de la semaine,
+ * « Froid » se lit dans l'AIR, à l'endroit où il court (prévisions MET Norway de la semaine,
  * moyenne des minimales et maximales sous {@link SEUIL_FROID_C} °C) — pas sur le calendrier :
  * novembre à Nice ou en Australie n'est pas l'hiver de Lille. Un effort récent plus haut que la
  * baisse l'emporte : on ne descend jamais sous une FC réellement atteinte ces 6 semaines.
