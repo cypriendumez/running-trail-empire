@@ -24,10 +24,12 @@ import { geometrieIgn, estCleabs, ErreurIgn } from "../src/lib/parcours/geometri
 import { remesurer, ecartAcceptable, appliquerDecisions, estAllerRetour } from "../scripts/parcours-traces-appliquer";
 import { juger, verdictSeule } from "../scripts/parcours-traces-controler";
 import { denivele, alleger, recouvrement, sportDuCandidat, dejaAuCatalogue, longueurKm, SOURCES, penteMax,
-  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente } from "../scripts/parcours-importer";
+  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert } from "../scripts/parcours-importer";
 import { cleabsDuCatalogue } from "../src/lib/parcours/catalogue";
 import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe, TRANCHES } from "../src/lib/parcours/tracesStockees";
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
+import { ajouter } from "../scripts/parcours-traces-ajouter";
+import { raisonEcart, nomRelation } from "../scripts/parcours-ecart-osm";
 import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee } from "../scripts/parcours-sources-ouvertes";
 import { lambert93, coniqueConforme, versWgs84, systemeDe, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
@@ -686,6 +688,38 @@ test("OSM : un parcours de santé (route=fitness_trail) est une boucle à courir
   assert.match(raisonDeRetrait({ type: "route", route: "horse" }) ?? "", /plus un itinéraire sportif/);
 });
 
+test("écart OSM : ni GR® caché dans un réseau national ou régional, ni tronçon sans nom, ni points-nœuds ; une étape nommée par ses bouts", () => {
+  const R = (id: number, tags: Record<string, string>) => ({ type: "relation", id, tags: { type: "route", ...tags } });
+  const connus = new Set([1]);
+  assert.equal(raisonEcart(R(1, { route: "hiking", name: "Déjà là" }), connus), "déjà au catalogue");
+  assert.match(raisonEcart(R(2, { route: "hiking", network: "nwn", from: "Culoz", to: "Yenne" }), connus) ?? "", /national/, "une étape de GR sans nom ni référence passe");
+  assert.match(raisonEcart(R(3, { route: "hiking", network: "rwn", name: "Tour du Revermont" }), connus) ?? "", /régional/);
+  assert.match(raisonEcart(R(4, { route: "hiking", network: "lwn" }), connus) ?? "", /sans nom/, "un tronçon de réseau sans nom reçoit un nom inventé");
+  assert.match(raisonEcart(R(5, { route: "bicycle", network: "rcn", ref: "8-6" }), connus) ?? "", /points-nœuds/);
+  assert.match(raisonEcart(R(6, { route: "hiking", network: "lwn", name: "Boucle", ref: "GR 5" }), connus) ?? "", /FFRandonnée/);
+  assert.match(raisonEcart(R(7, { route: "hiking", name: "Projet", state: "proposed" }), connus) ?? "", /projet/);
+  assert.equal(raisonEcart(R(8, { route: "bicycle", network: "ncn", from: "Belley", to: "Groslée", ref: "EV17" }), connus), null, "une étape de véloroute est un candidat");
+  assert.equal(raisonEcart(R(9, { route: "hiking", network: "lwn", name: "Boucle des étangs" }), connus), null);
+  assert.equal(raisonEcart(R(10, { route: "fitness_trail", name: "Parcours de santé" }), connus), null);
+  assert.equal(nomRelation({ from: "Belley", to: "Groslée" }), "Belley – Groslée");
+  assert.equal(nomRelation({ from: "Belley", to: "Belley" }), "", "une boucle sans nom n'est pas nommée « Belley – Belley »");
+});
+
+test("tracés gardés : les nouveaux parcours s'AJOUTENT, aucun tracé existant n'est remplacé ni perdu", () => {
+  const ligne = (n: number, lat = 45): [number, number][] => Array.from({ length: n }, (_, k) => [5 + k * 0.001, lat]);
+  const tranches: Record<string, string>[] = Array.from({ length: TRANCHES }, () => ({}));
+  tranches[trancheDe(7)]["7"] = "ANCIEN";
+  tranches[trancheDe(42)]["42"] = "AUTRE";
+  const km = longueurKm(ligne(100));
+  const bilan = ajouter(tranches, [{ id: 7, c: ligne(100) }, { id: 9_000_000_001, c: ligne(100) }, { id: 9_000_000_002, c: ligne(30) }, { id: 9_000_000_003, c: ligne(100) }],
+    new Map([[7, km], [9_000_000_001, km], [9_000_000_002, km]]));
+  assert.equal(tranches[trancheDe(7)]["7"], "ANCIEN", "un tracé déjà gardé a été remplacé");
+  assert.equal(tranches[trancheDe(42)]["42"], "AUTRE", "un tracé sans rapport a disparu");
+  assert.ok(tranches[trancheDe(9_000_000_001)]["9000000001"], "le tracé d'un parcours ajouté n'est pas gardé");
+  assert.equal(tranches[trancheDe(9_000_000_002)]["9000000002"], undefined, "un tracé trop court pour sa distance est gardé quand même");
+  assert.deepEqual(bilan, { "déjà gardé (laissé tel quel)": 1, "gardé": 1, "longueur différente du catalogue (> 15 %)": 1, "absent du catalogue": 1 });
+});
+
 test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP® et SityTrail écartés, tronçons réunis", () => {
   assert.deepEqual(sansTypePr("PR36 Le chemin de Masmolène"), { nom: "Le chemin de Masmolène", reseau: "PR36" });
   assert.deepEqual(sansTypePr("Marais de Trestel PR"), { nom: "Marais de Trestel", reseau: "PR" });
@@ -721,6 +755,12 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.equal(dor.longueurKm, 12.3, "la virgule décimale de la source");
   assert.equal(src("lannion").lire([o({ iti_id: 1, nom: "Ploumanac'h", longueur: 8915.862 })])[0].longueurKm, 8.916, "Lannion donne des MÈTRES");
   assert.equal(src("capatlantique").lire([o({ nom: "Guérande", kilometre: 11692.68 })])[0].longueurKm, 11.693, "Cap Atlantique : « kilometre » en mètres");
+  // Les noms : majuscules remises en casse, nom générique complété par sa commune, vrais noms intacts.
+  assert.equal(nomOuvert("CIRCUIT 10", "Nolay"), "Circuit 10 · Nolay");
+  assert.equal(nomOuvert("VTT BAYE 4", "Baye"), "VTT Baye 4");
+  assert.equal(nomOuvert("LA POINTE DU CASTELLI - MAREE BASSE", "Piriac-sur-Mer"), "La Pointe du Castelli - Maree Basse");
+  assert.equal(nomOuvert("Boucle de Ribérac", "Ribérac"), "Boucle de Ribérac");
+  assert.equal(nomOuvert("Circuit A", "Batz-sur-Mer"), "Circuit A", "« Circuit A » est un vrai nom");
   // Chaque source ajoutée cite son producteur ET la date de sa mise à jour (la Licence Ouverte l'exige), sur la page du jeu.
   const nouvelles = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((s) => s.cle === "dordogne"));
   assert.ok(nouvelles.length >= 20, `${nouvelles.length} sources ajoutées`);

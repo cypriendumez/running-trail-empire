@@ -514,6 +514,24 @@ async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure
 export const longueurCoherente = (mesureKm: number, sourceKm: number | null | undefined) =>
   sourceKm == null || !(sourceKm > 0) || Math.abs(mesureKm - sourceKm) <= Math.max(0.15 * sourceKm, 0.3);
 
+/**
+ * Le nom d'un parcours d'une source ouverte, lisible dans une liste (28/11/2026) : tout en majuscules
+ * (« LORMES 13 », « VTT BAYE 4 ») remis en casse de phrase, sigles gardés ; un nom générique fait
+ * d'un mot et d'un numéro (« Circuit 10 ») suivi de sa commune de départ. `reparerNom` passe avant ;
+ * il n'est pas changé ici (il sert à l'audit de tout le catalogue).
+ */
+export function nomOuvert(nom: string, depart: string | null | undefined): string {
+  let s = nom.trim();
+  const lettres = s.replace(/[^A-Za-zÀ-ÿ]/g, "");
+  if (lettres.length >= 3 && lettres === lettres.toUpperCase()) {
+    s = s.toLowerCase().replace(/(^|[\s\-'’(])(\p{L})/gu, (_, a, b) => a + b.toUpperCase())
+      .replace(/\b(Vtt|Vae|Gr|Pr|Pnr|Cc|Ca)\b/g, (x) => x.toUpperCase())
+      .replace(/(?<=\s)(De|Du|Des|La|Le|Les|Et|Au|Aux|En|Sur|Sous|D|L)(?=[\s'’])/g, (x) => x.toLowerCase());
+  }
+  if (depart && /^(circuit|boucle|parcours|sentier|balade|promenade|itin[ée]raire|vtt|v[ée]lo)\s*(n°\s*)?\d+[a-z]?$/i.test(s) && !s.includes(depart)) s = `${s} · ${depart}`;
+  return s;
+}
+
 /** Déjà au catalogue ? Même départ (≤ 400 m), même longueur (± 15 %), même famille de sport. */
 export function dejaAuCatalogue(m: { lat: number; lng: number; distance_km: number; sport: string }, catalogue: { lat: number; lng: number; distance_km: number; sport: string }[]): boolean {
   const velo = (s: string) => s === "Vélo (Route)" || s === "VTT";
@@ -580,6 +598,8 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
   const noter = (f: string, k: string, v: unknown) => appendFileSync(f, JSON.stringify({ k, v }) + "\n");
 
   (async () => {
+    // Import DYNAMIQUE : le script de remesure importe déjà ce module (pas de cycle au chargement).
+    const { champsDuRelief, sourceAvecRelief } = await import("./parcours-denivele-remesurer");
     const candidats: Candidat[] = [];
     const regions = arg("--regions") === "france" ? REGIONS : (arg("--regions") ?? "").split(",").filter(Boolean);
     for (const r of regions) {
@@ -669,6 +689,12 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
       // Une « boucle » qui repasse par son aller est un aller-retour (règle du 28/11/2026, appliquée
       // aussi aux mesures en cache, plus anciennes qu'elle).
       if (m.type_parcours === "Boucle" && estAllerRetour(m.coords as LL[])) m.type_parcours = "Aller-retour";
+      // Les champs qui découlent du relief, par LA règle du catalogue (`champsDuRelief` : difficulté et
+      // durée sur la plus grande de la montée et de la descente, version de la mesure), y compris pour
+      // une mesure en cache plus ancienne que la règle ; l'attribution OSM dit d'où vient le relief.
+      Object.assign(m, champsDuRelief(m, { dp: Number(m.denivele_positif_m), dm: Math.abs(Number(m.denivele_negatif_m)), min: Number(m.altitude_min_m), max: Number(m.altitude_max_m), pente: Number(m.pente_max_pct) }));
+      m.source = sourceAvecRelief(m.source as string, m.osm_type as string);
+      if (c.source === "ouvert") m.nom = nomOuvert(String(m.nom), m.depart as string | null);
       acceptes.push(m);
     }
     const compte = (f: (m: Mesure) => string) => acceptes.reduce<Record<string, number>>((a, m) => { a[f(m)] = (a[f(m)] ?? 0) + 1; return a; }, {});
@@ -693,15 +719,18 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
       const { catalogue: fusion, ecartes } = fusionner(JSON.parse(relu) as { osm_id: number }[], ajout as unknown as { osm_id: number }[]);
       arreterSiDepasse([{ quoi: "parcours ajoutés", n: fusion.length - actuel.length, max: seuil(process.argv, "--max-ajouts", 30000) }]);
       writeFileSync(SOURCE_DATA, JSON.stringify(fusion));
-      // Les tracés COMPLETS des sources ouvertes (aucune source à relire à l'ouverture) : gardés
-      // par scripts/parcours-traces-extraire.ts (`--ouverts`), comme ceux d'OSM et de l'IGN.
+      // Les tracés COMPLETS des parcours ajoutés (sources ouvertes, et relations OSM telles qu'elles
+      // ont été MESURÉES, même chaînage) : à AJOUTER aux tranches gardées par
+      // scripts/parcours-traces-ajouter.ts. ⚠️ Pas parcours-traces-extraire.ts : il reconstruit toutes
+      // les tranches depuis ses caches et viderait les tracés existants sans eux.
       const parCle = new Map(candidats.map((c) => [c.cle, c]));
-      const fo = path.join(CACHE, "traces-ouvertes.jsonl");
-      writeFileSync(fo, acceptes.filter((m) => m.osm_type === "ouvert").map((m) => {
-        const c = parCle.get(String(m.cle_source));
-        return JSON.stringify({ id: m.osm_id, c: chainSegmentsMesure(c?.segments ?? []).coords });
+      const fo = path.join(CACHE, "traces-ajouts.jsonl");
+      writeFileSync(fo, acceptes.flatMap((m) => {
+        if (m.osm_type === "ouvert") return [JSON.stringify({ id: m.osm_id, c: chainSegmentsMesure(parCle.get(String(m.cle_source))?.segments ?? []).coords })];
+        if (m.osm_type === "relation") { const t = tracesOsm.get(String(m.osm_id)); return Array.isArray(t) ? [JSON.stringify({ id: m.osm_id, c: chainSegmentsMesure(t).coords })] : []; }
+        return [];
       }).join("\n") + "\n");
-      console.log(`écrit : ${SOURCE_DATA} (+${fusion.length - actuel.length}, ${ecartes} déjà là, total ${fusion.length})\n⚠️ relancer « npx tsx scripts/parcours-compacter.ts » : la production lit le .min.json.gz`);
+      console.log(`écrit : ${SOURCE_DATA} (+${fusion.length - actuel.length}, ${ecartes} déjà là, total ${fusion.length})\n⚠️ puis « npx tsx scripts/parcours-traces-ajouter.ts ${fo} --ecrire » et « npx tsx scripts/parcours-compacter.ts » : la production lit le .min.json.gz et data/traces`);
     }
   })();
 }
