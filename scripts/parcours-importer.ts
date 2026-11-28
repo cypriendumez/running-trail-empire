@@ -576,7 +576,14 @@ export const itinerancePrudente = (nom: string) =>
  * itinérance écartée par prudence, arrivée en France, nom sans marque déposée — une étape d'un sentier italien partie de la
  * frontière (« Bivio TOS702-TOS703 – Passo dell'Orso ») n'est pas un parcours d'ici. `null` = gardé.
  */
-export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: unknown }, c: { nom: string; longueurSourceKm?: number | null; source?: string }): string | null {
+/** Un nom qui ANNONCE une boucle (« Circuit… », « Boucle… », « Tour du… ») : son tracé doit se refermer. */
+export const nomDeBoucle = (nom: string) => /^\s*(la |le |petite |grande |moyenne )?(circuit|boucle|tour)(?![\p{L}])/iu.test(nom) && !/aller|liaison|travers[ée]e|vers |jusqu/i.test(nom);
+
+export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: unknown; coords?: unknown }, c: { nom: string; longueurSourceKm?: number | null; source?: string }): string | null {
+  // Une boucle NOMMÉE dont le tracé ne se referme pas à 500 m près : un morceau manque, ou ce n'est pas le
+  // bon tracé (règle de l'audit de la nuit du 28/11/2026, appliquée dès l'import).
+  const t = Array.isArray(m.coords) ? (m.coords as LL[]) : [];
+  if (t.length >= 2 && nomDeBoucle(String(m.nom ?? c.nom)) && distanceKm(t[0], t[t.length - 1]) > 0.5) return "boucle nommée dont le tracé ne se referme pas (500 m)";
   // Le tronçon local d'une véloroute nationale ou européenne (« V42_Arzal - Dinan via Rennes », 10,8 km) :
   // nommé comme l'itinéraire entier, il n'en est qu'une part ; l'itinéraire lui-même vient d'OSM.
   if (c.source === "ouvert" && /^\s*E?V\s?\d+/i.test(c.nom)) return "tronçon local d'une véloroute nationale ou européenne";

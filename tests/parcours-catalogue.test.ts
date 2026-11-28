@@ -24,7 +24,7 @@ import { geometrieIgn, estCleabs, ErreurIgn } from "../src/lib/parcours/geometri
 import { remesurer, ecartAcceptable, appliquerDecisions, estAllerRetour } from "../scripts/parcours-traces-appliquer";
 import { juger, verdictSeule } from "../scripts/parcours-traces-controler";
 import { denivele, alleger, recouvrement, sportDuCandidat, dejaAuCatalogue, longueurKm, SOURCES, penteMax,
-  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert, itinerancePrudente, refusDAjout, grilleDuCatalogue, lireSource } from "../scripts/parcours-importer";
+  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert, itinerancePrudente, refusDAjout, grilleDuCatalogue, lireSource, nomDeBoucle } from "../scripts/parcours-importer";
 import { cleabsDuCatalogue } from "../src/lib/parcours/catalogue";
 import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe, TRANCHES } from "../src/lib/parcours/tracesStockees";
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
@@ -859,6 +859,11 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.match(refusDAjout(M("Liaison StJacques de Compostelle", 21.4), { nom: "Liaison StJacques de Compostelle" }) ?? "", /itinérance/);
   assert.match(refusDAjout(M("Bivio TOS702-TOS703 – Passo dell'Orso", 9, null), { nom: "x" }) ?? "", /arrivée sans commune/);
   assert.match(refusDAjout(M("EV1 – La Vélodyssée® – section 2", 40), { nom: "EV1 – La Vélodyssée® – section 2" }) ?? "", /marque déposée/);
+  const ouverte: [number, number][] = [[2, 47], [2.01, 47], [2.02, 47.01]];
+  assert.match(refusDAjout({ ...M("Boucle de Ste-Nathalène", 19.3), coords: ouverte }, { nom: "Boucle de Ste-Nathalène" }) ?? "", /ne se referme pas/, "une boucle nommée ouverte de 1,6 km entre ses bouts");
+  assert.equal(refusDAjout({ ...M("Chemin des Crêtes", 19.3), coords: ouverte }, { nom: "Chemin des Crêtes" }), null, "un chemin n'annonce pas de boucle");
+  assert.ok(nomDeBoucle("Grande boucle de Merlande") && nomDeBoucle("Tour du Mont Chauve") && nomDeBoucle("Circuit 10 · Nolay"));
+  assert.ok(!nomDeBoucle("Tourbière de Gimel") && !nomDeBoucle("Circuit de liaison vers le lac") && !nomDeBoucle("Boucle aller Lorient"));
   assert.match(refusDAjout(M("V42_Arzal - Dinan via Rennes", 10.8), { nom: "V42_Arzal - Dinan via Rennes", source: "ouvert" }) ?? "", /tronçon local/);
   assert.equal(refusDAjout(M("EV3 France 03, Hirson - Étréaupont", 16.2), { nom: "EV3 France 03, Hirson - Étréaupont", source: "osm" }), null, "une étape OSM d'EuroVelo est un vrai parcours");
   assert.match(refusDAjout(M("Sentier Nature - Martres-Tolosane", 1.91), { nom: "x", longueurSourceKm: 7.44 }) ?? "", /longueur/, "un chaînage qui perd les trois quarts des tronçons");
