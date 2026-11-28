@@ -48,7 +48,8 @@ export function raisonEcart(e: Element, connus: Set<number>, opts: { avecPr?: bo
   // découpé d'une bifurcation à l'autre, comme une liaison de points-nœuds, et illisible ici.
   if (/white_stripe/.test(t["osmc:symbol"] ?? "") || /(?<![\p{L}])bivio(?![\p{L}])/iu.test(nom)) return "tronçon de sentier italien (CAI) entre deux bifurcations";
   // Un label fédéral (« VTT-FFC », Fédération française de cyclisme) : même prudence qu'avec la FFRandonnée.
-  if (/(?<![\p{L}])FFC(?![\p{L}])|f[ée]d[ée]ration fran[çc]aise de cyclisme/iu.test(`${t.operator ?? ""} ${t["network:name"] ?? ""}`)) return "label d'une fédération (VTT-FFC)";
+  // Idem pour la Fédération française de cyclotourisme (« Base VTT FFCT », au nom ou à l'opérateur).
+  if (/(?<![\p{L}])FFCT?(?![\p{L}])|f[ée]d[ée]ration fran[çc]aise de (cyclisme|cyclotourisme)/iu.test(`${nom} ${t.operator ?? ""} ${t["network:name"] ?? ""}`)) return "label d'une fédération (VTT-FFC, FFCT)";
   const retrait = raisonDeRetrait(t);
   if (retrait) return retrait.replace(/\s*\(.*\)$/, "");
   if (marqueFfrandonnee(nom, t)) return "FFRandonnée (GR®, GRP®, PR® au nom, à la référence ou à l'opérateur)";
