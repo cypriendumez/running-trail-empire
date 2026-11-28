@@ -593,6 +593,8 @@ export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: u
   // Un nom qui porte une marque déposée (« EV1 – La Vélodyssée® ») : pas la FFRandonnée, mais la même
   // prudence pour une application vendue (relecture du 28/11/2026).
   if (/[®™]/.test(String(m.nom ?? "")) || /[®™]/.test(c.nom)) return "nom portant une marque déposée (®)";
+  // Rien qui laisse croire à un partenariat (« officiel »), ni un réseau commercial de trail balisé (visa de @Trésorier).
+  if (/(?<![\p{L}])officiel(le)?s?(?![\p{L}])|stations?\s+(de\s+)?trail|trail\s+running\s+station|espaces?\s+trail(?![\p{L}])/iu.test(`${String(m.nom ?? "")} ${c.nom}`)) return "nom laissant croire à un partenariat ou citant un réseau commercial";
   return null;
 }
 
