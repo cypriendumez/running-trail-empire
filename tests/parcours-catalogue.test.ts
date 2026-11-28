@@ -725,6 +725,10 @@ test("écart OSM : ni GR® caché dans un réseau national ou régional, ni tron
   assert.match(raisonEcart(R(13, { route: "mtb", name: "Circuit noir", operator: "VTT-FFC" }), connus) ?? "", /fédération/);
   assert.equal(raisonEcart(R(14, { route: "hiking", network: "lwn", name: "Sentier du Bivouac", "osmc:symbol": "yellow:white:yellow_bar" }), connus), null, "« Bivouac » n'est pas « bivio »");
   assert.equal(nomRelation({ from: "Belley", to: "Groslée" }), "Belley – Groslée");
+  assert.match(raisonEcart(R(16, { route: "hiking", network: "lwn", from: "Le Not", to: "Le Pré Jacquot" }), connus) ?? "", /tronçon de réseau/, "un tronçon entre deux poteaux n'est pas un parcours");
+  assert.match(raisonEcart(R(17, { route: "bicycle", network: "lcn", from: "Annecy", to: "Sévrier" }), connus) ?? "", /tronçon de réseau/, "un tronçon de réseau cyclable local sans numéro");
+  assert.match(raisonEcart(R(19, { route: "bicycle", network: "ncn", from: "Lyon", to: "Vienne" }), connus) ?? "", /tronçon de réseau/, "une véloroute nationale sans numéro d'étape");
+  assert.match(raisonEcart(R(18, { route: "hiking", network: "lwn", name: "Sentier des Roches", operator: "Club Vosgien" }), connus) ?? "", /Club Vosgien/);
   assert.equal(nomRelation({ from: "Belley", to: "Belley" }), "", "une boucle sans nom n'est pas nommée « Belley – Belley »");
 });
 

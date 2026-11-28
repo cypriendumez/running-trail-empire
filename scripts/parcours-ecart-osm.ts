@@ -53,6 +53,13 @@ export function raisonEcart(e: Element, connus: Set<number>, opts: { avecPr?: bo
   if (retrait) return retrait.replace(/\s*\(.*\)$/, "");
   if (marqueFfrandonnee(nom, t)) return "FFRandonnée (GR®, GRP®, PR® au nom, à la référence ou à l'opérateur)";
   if (/^(hiking|foot)$/.test(typeSportif(t) ?? "") && /^[nri]wn$/.test(t.network ?? "")) return "réseau pédestre national, régional ou international (GR®/GRP® probables)";
+  // Sans `name`, une relation n'est le plus souvent qu'un tronçon de réseau entre deux poteaux (« Le Not – Le Pré
+  // Jacquot », 3,8 km) : 363 des 574 acceptées le 29/11/2026. Seule l'étape NUMÉROTÉE d'une véloroute (`ref` EV17,
+  // réseau national, régional ou international) est un parcours en soi.
+  if (!t.name?.trim() && !(t.route === "bicycle" && /^[nri]cn$/.test(t.network ?? "") && t.ref?.trim())) return "tronçon de réseau sans nom (nommé seulement par ses deux bouts)";
+  // Le Club Vosgien balise aussi les GR® du massif et coproduit des jeux écartés (Mulhouse) : même prudence,
+  // en attendant la décision de Cyprien (29/11/2026).
+  if (/club\s+vosgien/i.test(`${t.operator ?? ""} ${t["network:name"] ?? ""} ${t.source ?? ""}`)) return "Club Vosgien (fédération qui balise aussi des GR®)";
   // Règle stricte par défaut (troisième relecture du 28/11/2026) : une référence « PR 3 » n'est pas reprise.
   if (!opts.avecPr && /^\s*PR(?![\p{L}])/iu.test(t.ref ?? "")) return "référence « PR » (label de la FFRandonnée possible)";
   return null;
