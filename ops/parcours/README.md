@@ -27,21 +27,48 @@ que si sa source autorise, **par écrit, sur sa propre page**, les quatre usages
 | Licence Ouverte / Etalab 1.0 ou 2.0 | acceptée (citer le producteur ET la date de mise à jour) |
 | ODbL 1.0 (OpenStreetMap, collectivités) | acceptée (attribution, catalogue sous ODbL) |
 | CC0, domaine public déclaré par le producteur | acceptée |
-| CC BY 4.0 | à faire viser par `@Trésorier` avant tout import (attribution à reprendre sur la fiche) |
+| CC BY 4.0 | à faire viser par `@Trésorier` avant tout import : il juge la compatibilité avec l'ODbL du catalogue ; attribution reprise sur la fiche |
 | CC BY-SA, CC BY-ND, CC BY-NC (et toute clause « non commercial ») | **refusée** |
 | Aucune licence écrite, « tous droits réservés », CGU qui interdisent l'extraction ou la réutilisation | **refusée** |
 | API sans licence de réutilisation (Geotrek compris) | **refusée** tant qu'un accord écrit n'est pas arrivé |
 | Jeu republié par un tiers (demande CADA, agrégateur, « miroir ») | **refusée** : seul le producteur fait foi |
+| Toute autre licence (CC BY 2.0/3.0, ODC-By, PDDL, NLOD, OGL, licence propre à une collectivité…) | piste + visa `@Trésorier`, jamais d'import sans |
+
+**Le producteur, et lui seul.** Un jeu n'est recevable que si l'organisation qui le PUBLIE est celle qui le
+PRODUIT (organisation identifiée et certifiée sur data.gouv.fr, portail de la collectivité ou du parc ; jamais
+un compte personnel). Les catalogues fédérés (data.opendatasoft.com, recherches data.gouv.fr) servent à
+DÉCOUVRIR un jeu : sa licence se lit et son fichier se télécharge sur le portail du producteur.
+
+**Les droits de tiers dans un jeu ouvert.** Une Licence Ouverte ne couvre pas ce qui appartient à un autre
+(un PDIPR qui contient des PR® de la FFRandonnée : le Gard, 28/11/2026). Avant tout import, lis les champs de
+provenance du jeu (opérateur, structure, gestionnaire, source, balisage, référence) : toute ligne venue d'un
+tiers (FFRandonnée, structure Geotrek d'un autre producteur, réseau commercial balisé, plateforme) est écartée ;
+un jeu où ces lignes ne se distinguent pas est refusé en entier.
+
+**Le catalogue reste publié sous ODbL, à l'identique, dans le dépôt public** (les mentions légales le
+promettent). Un accord écrit (Geotrek ou autre) n'est utilisable que s'il autorise l'usage commercial ET la
+rediffusion publique sous ODbL ; sinon, pas d'import.
+
+**Le droit des bases de données** (code de la propriété intellectuelle, articles L342-1 et L342-2) : un GPX
+offert au téléchargement n'est pas une licence, et l'extraction répétée et systématique de petites parties
+d'une base est interdite elle aussi, ce que serait un passage hebdomadaire sur un site sans licence.
 
 **Exclus, quelle que soit la page trouvée** : la FFRandonnée et ses comités (marques GR®, GRP®, PR® ; un
 itinéraire dont elle est l'opératrice), Visorando, AllTrails, Strava, Komoot, Wikiloc, OpenRunner, Cirkwi,
-Apidae, les API Geotrek sans accord écrit, open-meteo (offre gratuite non commerciale), et toute source dont
-la licence n'est pas précisée. Une marque n'apparaît jamais dans un nom (`marqueFfrandonnee`,
-`src/lib/parcours/noms.ts`).
+Outdooractive, Relive, Google My Maps, les parcours partagés sur les plateformes des montres, les itinéraires
+de communauté ou de partenaires des applications de l'IGN (seuls ses jeux publiés sous Licence Ouverte, comme
+la BD TOPO® et le RGE ALTI®, sont ouverts), et plus largement **toute plateforme de contenus d'utilisateurs** ;
+Apidae, les API Geotrek sans accord écrit, open-meteo (offre gratuite non commerciale), et toute source dont la
+licence n'est pas précisée.
+
+**Aucune marque** (®, ™, réseau commercial de trail balisé : vérifier sur la base de l'INPI) dans un nom
+(`marqueFfrandonnee`, `src/lib/parcours/noms.ts`), et rien qui laisse croire à un partenariat ou à un label du
+producteur : ni logo, ni « officiel » (la Licence Ouverte l'interdit).
 
 **Jamais de collecte par aspiration** d'un site (« scraping ») : seulement des fichiers ou des API que le
-producteur publie pour la réutilisation, au rythme qu'il autorise, avec l'identité `PacevoBot`
-(`UA_PACEVOBOT`). Un fichier `robots.txt` qui refuse s'applique.
+producteur publie pour la réutilisation, avec l'identité `PacevoBot` (`UA_PACEVOBOT`), au rythme que ses
+conditions de service autorisent (page et date notées dans `SOURCES.md`, section 4). Un fichier `robots.txt`
+qui refuse s'applique.
 
 Le doute ne profite jamais à l'import : une licence ambiguë va dans « Pistes » de `SOURCES.md` avec la
 question précise à poser, et le passage continue avec la source suivante.
@@ -71,7 +98,10 @@ question précise à poser, et le passage continue avec la source suivante.
   `npx tsx tests/parcours.crash.test.ts`.
 - Compare les compteurs par code au dernier bilan du journal. Un code qui monte sans import est un défaut à
   comprendre avant tout le reste (régression d'un script, source qui a changé).
-- Script absent de `main` : dis-le (« audit non rejoué : script absent ») ; ce n'est jamais un PASSE.
+- **Un script cité dans cette méthode est absent de `main`** (audit complet, correction de cohérence, écart
+  OSM, formats, crash-test) : aucun import ce jour-là. Fais seulement les étapes 2, 3 et 7 (registre et bilan),
+  et termine `État : BLOQUÉ — Cause exacte : <script> absent de main`. Ne le remplace jamais par un autre
+  contrôle « équivalent » : l'étape 5 n'a de sens qu'avec l'audit complet.
 
 ### 2. Revérifier les licences déjà acceptées (rotation)
 Une licence peut changer. Chaque semaine, relis à sa source **un quart** des sources de `data/LICENCE.md`
@@ -113,9 +143,16 @@ la semaine suivante (sauf si sa page a changé).
 - Puis : `scripts/parcours-orienter-montee.ts --ecrire` (un aller simple à pied dans le sens de la montée),
   `scripts/parcours-corriger-coherence.ts --ecrire` (type, distance, point de départ, lieu, licence),
   `scripts/parcours-compacter.ts`.
-- **Plafond** : au plus 5 000 parcours ajoutés par passage (`--max-ajouts 5000` passé à l'import ; le défaut du
-  script, 30 000, est fait pour un import national lancé en session), et AUCUN
+- **Plafond** : au plus 5 000 parcours ajoutés par passage : passe TOUJOURS `--max-ajouts 5000` à l'import (le
+  défaut du script, 30 000, est fait pour un import national lancé en session), et AUCUN
   parcours existant retiré, sauf licence retirée (étape 2) ou doublon prouvé par le tracé.
+
+- **Attribution, dans la même PR** : chaque source nouvelle entre dans `data/LICENCE.md` (producteur, titre,
+  date de mise à jour, licence, adresse de la page), et le champ `source` de chacune de ses fiches porte la date
+  de mise à jour (la Licence Ouverte l'exige).
+- Puis `scripts/parcours-retirer-inverifiables.ts` (relief non mesurable à l'IGN, tracé surtout à l'étranger,
+  boucle nommée qui ne se referme pas) : la part en France de chaque NOUVEAU tracé se lit à l'API Géo
+  (20 points par tracé), jamais devinée.
 
 ### 5. Contrôler, parcours par parcours
 - Relance l'audit complet : **zéro** constat `legal.*`, `nom.vide`, `champ.*`, `relief.negatif`,
@@ -136,6 +173,10 @@ la semaine suivante (sauf si sa page a changé).
 - Visa légal de `@Trésorier` sur la liste des sources NOUVELLES (licence, page, date, producteur), puis
   visa données de `@Oracle` sur l'ensemble (méthode, contrôles, compteurs). Texte exact :
   `ops/direction/routines/cartographe.md`.
+- **Aucune donnée d'une source sans VISA ACCORDÉ de `@Trésorier` ne quitte la machine.** Le dépôt est PUBLIC :
+  pousser, c'est rediffuser, et l'historique git garde la donnée même retirée ensuite. Au second RENVOYÉ, en
+  BLOQUÉ ou sans sous-agent disponible, les parcours et les tracés de ces sources sont RETIRÉS de la branche
+  avant tout push ; seuls le bilan, le registre et les sources visées partent.
 - Une PR au plus : branche `parcours/AAAA-MM-JJ`, un commit, titre `Parcours : +<n> parcours (<k> sources
   ouvertes)`. Corps : sources ajoutées (licence, page, date), sources refusées et pourquoi, compteurs avant et
   après (total, par sport, par région), constats de l'audit, les 20 parcours contrôlés à la main, la

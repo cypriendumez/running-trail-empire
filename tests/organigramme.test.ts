@@ -232,9 +232,14 @@ test("@Cartographe (n°82) : sa fiche, sa méthode et sa routine gardent les rè
     }
     assert.match(texte, /usage commercial/, `${nom} : la condition d'usage commercial a disparu`);
     assert.match(texte, /IGN RGE ALTI/, `${nom} : la seule source d'altitude permise n'est plus écrite`);
-    assert.match(texte, /ne d[ée]ploies? jamais|déployer/, `${nom} : l'interdiction de déployer a disparu`);
+    assert.match(texte, nom === "méthode" ? /ne fait jamais[\s\S]*Fusionner, pousser sur `main`, déployer/ : /tu ne d[ée]ploies jamais/, `${nom} : l'interdiction de déployer a disparu`);
   }
   assert.match(routine, /`subagent_type` `tresorier`/, "routine : le visa légal de @Trésorier n'est plus demandé");
+  // Visa légal du 29/11/2026 : dépôt PUBLIC, pousser c'est rediffuser ; et seul le producteur fait foi.
+  assert.match(methode, /Aucune donnée d'une source sans VISA ACCORDÉ de `@Trésorier` ne quitte la machine/, "méthode : des données sans visa légal peuvent partir sur le dépôt public");
+  assert.match(routine, /RETIRE de la branche les parcours et tracés des sources non visées AVANT tout push/, "routine : une PR « sans visa » pousse les données contestées");
+  assert.match(methode, /Le producteur, et lui seul/, "méthode : un jeu republié par un tiers ou un catalogue fédéré fait foi");
+  assert.match(methode, /droits de tiers dans un jeu ouvert/i, "méthode : les PR® cachés dans un jeu ouvert ne sont plus cherchés");
   assert.match(routine, /`subagent_type` `oracle`/, "routine : le visa de @Oracle n'est plus demandé");
   assert.ok(existsSync("ops/parcours/SOURCES.md") && existsSync("ops/parcours/JOURNAL.md"), "registre ou journal absents : l'agent ne garde plus la mémoire de ses passages");
 });
