@@ -619,6 +619,10 @@ test("les champs qui découlent du relief suivent la nouvelle mesure, et l'attri
   assert.equal(plat.mesure_relief_v, MESURE_RELIEF_V);
   const raide = champsDuRelief({ sport: "Trail", distance_km: 10 }, { dp: 2000, dm: 2000, min: 500, max: 2500, pente: 40 });
   assert.equal(raide.difficulte, "Difficile");
+  // Une longue DESCENTE raide coûte comme une montée : « La Gittaz » (4,6 km, 29 m de D+, 1 031 m de D−).
+  const descente = champsDuRelief({ sport: "Trail", distance_km: 4.62 }, { dp: 29, dm: 1031, min: 1127, max: 2133, pente: 52 });
+  assert.notEqual(descente.difficulte, "Facile", "1 000 m de descente en 4,6 km présentés comme faciles");
+  assert.ok(descente.duree_min > 90, `${descente.duree_min} min pour descendre 1 000 m`);
   assert.equal(sourceAvecRelief("© les contributeurs d'OpenStreetMap", "relation"), "OpenStreetMap (ODbL) · dénivelé IGN RGE ALTI");
   assert.equal(sourceAvecRelief("IGN, BD TOPO® (11/2026)", "ign"), "IGN, BD TOPO® (11/2026)");
 });
@@ -631,7 +635,11 @@ test("en vrai : le relief du catalogue est celui de son tracé (Citadelle plate,
   const gittaz = complet.find((p) => p.nom === "La Gittaz - Le Daillait")!;
   assert.ok(gittaz.denivele_positif_m < 100 && gittaz.denivele_negatif_m > 900, `Gittaz : D+ ${gittaz.denivele_positif_m}, D− ${gittaz.denivele_negatif_m} — le tracé gardé DESCEND`);
   const nonMesures = complet.filter((p) => p.mesure_relief_v !== MESURE_RELIEF_V);
-  assert.ok(nonMesures.length <= 500, `${nonMesures.length} parcours gardent un relief d'une autre méthode`);
+  assert.ok(nonMesures.length <= 50, `${nonMesures.length} parcours gardent un relief d'une autre méthode (28/11/2026 : 33, altitude incomplète)`);
+  // Chaque fiche : difficulté et durée tirées de SON relief, descente comprise (même les non remesurées).
+  const incoherents = (complet as (P & { sport: string; distance_km: number; difficulte: string; temps_estime: string })[])
+    .filter((p) => champsDuRelief(p, { dp: p.denivele_positif_m, dm: Math.abs(p.denivele_negatif_m), min: 0, max: 0, pente: 0 }).difficulte !== p.difficulte);
+  assert.equal(incoherents.length, 0, `${incoherents.length} fiches dont la difficulté ne suit pas leur relief (ex. ${incoherents.slice(0, 3).map((p) => p.nom).join(", ")})`);
   assert.ok(!complet.some((p) => p.osm_type === "relation" && p.mesure_relief_v === MESURE_RELIEF_V && !/dénivelé IGN RGE ALTI/.test(p.source ?? "")), "un relief IGN sans l'attribution de l'IGN");
 });
 

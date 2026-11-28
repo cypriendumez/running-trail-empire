@@ -156,6 +156,9 @@ export function sportDuCandidat(c: Candidat, km: number, dp: number): string | n
 export const SPEED: Record<string, number> = { "Running": 11, "Trail": 8.5, "Randonnée": 4.8, "Vélo (Route)": 19, "VTT": 13 };
 export const CLIMB: Record<string, number> = { "Running": 6, "Trail": 9, "Randonnée": 10, "Vélo (Route)": 4, "VTT": 6 };
 export const KCAL: Record<string, number> = { "Running": 65, "Trail": 70, "Randonnée": 55, "Vélo (Route)": 40, "VTT": 50 };
+/** Le relief qui coûte en effort et en temps : la plus grande de la montée et de la descente (une
+ *  longue descente raide se marche, et se court, lentement). Égales sur une boucle. */
+export const reliefQuiCoute = (dp: number, dm: number) => Math.max(dp || 0, dm || 0);
 export const fmtDuree = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`; };
 
 export const SOURCES = {
@@ -465,9 +468,10 @@ async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure
   const boucle = distanceKm(debut, fin) < 0.3;
   const nomBrut = c.nom || `${c.nature?.split(" · ").pop() || "Itinéraire"} · ${lieuDebut.commune}`;
   const nom = reparerNom({ nom: nomBrut, depart: lieuDebut.commune, arrivee: boucle ? lieuDebut.commune : lieuFin?.commune });
-  const duree = Math.round((km / SPEED[sport]) * 60 + (dn.dp / 100) * CLIMB[sport]);
+  const cout = reliefQuiCoute(dn.dp, dn.dm);
+  const duree = Math.round((km / SPEED[sport]) * 60 + (cout / 100) * CLIMB[sport]);
   const w = sport === "Trail" || sport === "Randonnée" || sport === "VTT" ? 1.3 : 1;
-  const effort = km + (dn.dp / 100) * w;
+  const effort = km + (cout / 100) * w;
   const pente = relief.pente;
   const src = c.source === "ouvert" ? { attribution: c.attribution!, licence: c.licence! } : SOURCES[c.source];
   return { ok: {
