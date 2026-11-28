@@ -29,7 +29,7 @@ import { cleabsDuCatalogue } from "../src/lib/parcours/catalogue";
 import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe, TRANCHES } from "../src/lib/parcours/tracesStockees";
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
 import { indiceDePratique, SOURCES_OUVERTES } from "../scripts/parcours-sources-ouvertes";
-import { praticableEnCourant, filterAndSort, type ParcoursHdf } from "../src/data/parcoursHdf";
+import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
 
 let ok = 0;
 const echecs: string[] = [];
@@ -532,6 +532,59 @@ test("le catalogue livré : identifiants uniques, sports connus, coordonnées en
   // Les randonnées ont leur place : plus seulement 61 sur 15 708.
   const rando = livre.filter((p) => p.sport === "Randonnée").length;
   assert.ok(rando > 1000, `seulement ${rando} randonnées`);
+});
+
+test("chercher une ville par son nom : sa commune et sa banlieue, les plus proches d'abord", () => {
+  // Cyprien, 28/11/2026 (capture) : « Lille » + Running ne donnait que « Vtt N°2 · Lillebonne » ;
+  // la recherche ne lisait ni la commune de départ ni les alentours.
+  assert.equal(normaliserRecherche("  Villeneuve-d'Ascq "), "villeneuve d ascq");
+  assert.equal(normaliserRecherche("Pérenchies"), "perenchies");
+  const base = { difficulte: "Facile", type_parcours: "Boucle", denivele_negatif_m: 0, temps_estime: "", calories_kcal: 0, pente_mean: "", altitude_min_m: 0, altitude_max_m: 0, sport: "Running", distance_km: 6, denivele_positif_m: 0 } as const;
+  const nord = { region: "Hauts-de-France", departement: "Nord" };
+  const liste = [
+    { ...base, id: 1, nom: "Vtt N°2 · Lillebonne", localisation: { region: "Normandie", departement: "Seine-Maritime" }, description: "Lillebonne → Gruchet", lat: 49.52, lng: 0.53 },
+    { ...base, id: 2, nom: "Canal de Roubaix", localisation: nord, description: "Marquette-lez-Lille → Roubaix", lat: 50.68, lng: 3.07 },
+    { ...base, id: 3, nom: "Autour de la Citadelle", localisation: nord, description: "Lille → Lille", lat: 50.64, lng: 3.04 },
+    { ...base, id: 4, nom: "La Petite Marque", localisation: nord, description: "Villeneuve-d'Ascq → Villeneuve-d'Ascq", lat: 50.647, lng: 3.18 },
+    { ...base, id: 5, nom: "Le Mont des Cats", localisation: nord, description: "Godewaersvelde → Godewaersvelde", lat: 50.79, lng: 2.66 },
+    { ...base, id: 6, nom: "Digue de mer", localisation: nord, description: "Dunkerque → Bray-Dunes", lat: 51.05, lng: 2.37 },
+  ] as ParcoursHdf[];
+  assert.deepEqual(filterAndSort(liste, { q: "bray dunes" }).map((p) => p.id), [6], "la commune d'arrivée se cherche aussi");
+  assert.deepEqual(filterAndSort(liste, { q: "Lille" }).map((p) => p.id), [3, 2, 4, 1], "Lille : la Citadelle d'abord, la banlieue (≤ 15 km, de la plus proche à la plus loin) ensuite, Lillebonne en dernier, pas le Mont des Cats (30 km)");
+  assert.deepEqual(filterAndSort(liste, { q: "villeneuve d'ascq" }).map((p) => p.id).slice(0, 1), [4], "une commune s'écrit avec ou sans tiret ni accent");
+  assert.deepEqual(filterAndSort(liste, { q: "citadelle" }).map((p) => p.id), [3], "un mot du nom trouve toujours le parcours");
+  assert.equal(praticableEnCourant({ sport: "Randonnée", distance_km: 13.8, denivele_positif_m: 227, nom: "Vtt N°2 · Lillebonne" }), false, "un circuit VTT n'est pas proposé en course");
+  assert.equal(praticableEnCourant({ sport: "Randonnée", distance_km: 13.8, denivele_positif_m: 227, nom: "Le Hamel au Coeur" }), true);
+  assert.equal(praticableEnCourant({ sport: "Randonnée", distance_km: 10, denivele_positif_m: 50, nom: "Circuit pédestre et VTT des étangs" }), true, "un circuit mixte se court");
+  assert.equal(praticableEnCourant({ sport: "Randonnée", distance_km: 10, denivele_positif_m: 50, nom: "Vtt du Barrandon" }), false, "« Barrandon » n'est pas une randonnée");
+  assert.equal(praticableEnCourant({ sport: "Randonnée", distance_km: 8, denivele_positif_m: 50, nom: "Brassac VTT12 rouge" }), false, "« VTT12 » est un circuit VTT");
+  assert.equal(praticableEnCourant({ sport: "Randonnée", distance_km: 8, denivele_positif_m: 50, nom: "Circuit des Vttoz" }), true, "« Vttoz » n'est pas un VTT");
+  assert.equal(normaliserRecherche("Au Cœur de la Flandre"), "au coeur de la flandre", "« coeur » doit trouver « Cœur »");
+  // Homonymes : le filtre de département choisit la bonne ville (relecture du 28/11/2026, « Bray »).
+  const bray = [
+    { ...base, id: 21, nom: "Bois de Bray", localisation: { region: "Bourgogne-Franche-Comté", departement: "Saône-et-Loire" }, description: "Bray → Bray", lat: 46.49, lng: 4.72 },
+    { ...base, id: 22, nom: "Vallon de Bray", localisation: { region: "Bourgogne-Franche-Comté", departement: "Saône-et-Loire" }, description: "Bray → Bray", lat: 46.5, lng: 4.73 },
+    { ...base, id: 23, nom: "Plage", localisation: nord, description: "Bray → Bray", lat: 51.07, lng: 2.52 },
+    { ...base, id: 24, nom: "Dunes du Perroquet", localisation: nord, description: "Ghyvelde → Ghyvelde", lat: 51.08, lng: 2.55 },
+    { ...base, id: 25, nom: "Bray loin", localisation: nord, description: "Somain → Bray", lat: 50.36, lng: 3.28 },
+  ] as ParcoursHdf[];
+  assert.deepEqual(filterAndSort(bray, { q: "bray", departement: "Nord" }).map((p) => p.id), [23, 24, 25], "au filtre Nord, « Bray » se range autour de la Bray du Nord");
+});
+
+test("en vrai : « Lille » au filtre Running sort la Citadelle d'abord et une vingtaine de parcours autour", () => {
+  // Le catalogue LIVRÉ, lu comme la route le lit (la route elle-même garde en mémoire le faux
+  // catalogue d'un test plus haut) : commune de départ → arrivée, « praticable en courant ».
+  type Brut = { osm_id: number; nom: string; sport: string; distance_km: number; denivele_positif_m?: number; denivele_negatif_m?: number; lat: number; lng: number; region?: string; departements?: string[] | string; depart?: string; arrivee?: string };
+  const catalogue = (livre as Brut[]).map((p) => ({
+    id: p.osm_id, nom: p.nom, sport: p.sport, distance_km: p.distance_km, denivele_positif_m: p.denivele_positif_m ?? 0, lat: p.lat, lng: p.lng,
+    localisation: { region: p.region ?? "", departement: Array.isArray(p.departements) ? (p.departements[0] ?? "") : (p.departements ?? "") },
+    description: [p.depart, p.arrivee].filter((v) => v && v !== "None").join(" → "),
+    courable: praticableEnCourant({ sport: p.sport, distance_km: p.distance_km, denivele_positif_m: p.denivele_positif_m ?? 0, denivele_negatif_m: p.denivele_negatif_m ?? 0, nom: p.nom }),
+  })) as unknown as ParcoursHdf[];
+  const lille = filterAndSort(catalogue, { q: "Lille", sport: "Running" });
+  assert.equal(lille[0]?.nom, "Autour de la Citadelle", `premier résultat : ${lille[0]?.nom}`);
+  assert.ok(lille.length >= 20, `seulement ${lille.length} parcours de course pour « Lille »`);
+  assert.ok(!lille.some((p) => /vtt/i.test(p.nom)), "un circuit VTT proposé en course");
 });
 
 (async () => {
