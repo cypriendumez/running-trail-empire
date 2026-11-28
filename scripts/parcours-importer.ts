@@ -32,7 +32,7 @@ import { UA_PACEVOBOT } from "../src/lib/races/robot";
 import { echantillonner, deniveleMesure, lireAltitudesIgn, POINTS_MAX, PAS_CIBLE_M } from "../src/lib/trail/altitude";
 import { sportDepuisOsm, raisonDeRetrait, typeSportif } from "./parcours-auditer";
 import { arreterSiDepasse, seuil } from "./garde-fous";
-import { SOURCES_OUVERTES, type Indice } from "./parcours-sources-ouvertes";
+import { SOURCES_OUVERTES, citeFfrandonnee, type Indice, type SourceOuverte } from "./parcours-sources-ouvertes";
 import { traceStockee } from "../src/lib/parcours/tracesStockees";
 
 export type LL = [number, number];   // [longitude, latitude]
@@ -340,11 +340,34 @@ async function candidatsIgn(cadre?: string): Promise<Candidat[]> {
  * d'office : pratique non retenue (équestre, alpinisme…), sans nom, et tout ce qui relève de la
  * FFRandonnée (nom, ou réseau « GR® » de la source).
  */
+/**
+ * Les candidats d'UNE source ouverte, de ses objets bruts (pur : testé). Dans l'ordre : un objet dont un
+ * champ quelconque cite la FFRandonnée ou un comité est écarté AVANT la lecture ; puis pratique non
+ * retenue, sans nom, marque GR®/PR® au nom ou au réseau, identifiant en double.
+ */
+export function lireSource(src: SourceOuverte, tous: { properties: Record<string, unknown>; geometry: unknown }[]): { candidats: Candidat[]; ecartes: Record<string, number> } {
+  const ecartes: Record<string, number> = {};
+  const non = (k: string, n = 1) => { const c = `${src.cle} · ${k}`; ecartes[c] = (ecartes[c] ?? 0) + n; };
+  const objets = tous.filter((o) => !citeFfrandonnee(o.properties ?? {}));
+  if (objets.length < tous.length) non("FFRandonnée citée dans l'objet", tous.length - objets.length);
+  const candidats: Candidat[] = [];
+  const vues = new Set<string>();
+  for (const c of src.lire(objets as never[])) {
+    if (!c.indice) { non("pratique non retenue"); continue; }
+    if (!c.nom) { non("sans nom"); continue; }
+    if (marqueFfrandonnee(c.nom, { ref: c.reseau ?? "" })) { non("FFRandonnée (GR®)"); continue; }
+    // Deux objets de même identifiant : le second écraserait la mesure du premier.
+    if (vues.has(c.id)) { non("identifiant en double"); continue; }
+    vues.add(c.id);
+    candidats.push({ cle: `ouv-${src.cle}-${c.id}`, source: "ouvert", nom: c.nom, segments: c.segments, attribution: src.attribution, licence: src.licence, indice: c.indice, longueurSourceKm: c.longueurKm ?? null });
+  }
+  return { candidats, ecartes };
+}
+
 async function candidatsOuverts(dossier: string, seules?: string[]): Promise<{ candidats: Candidat[]; ecartes: Record<string, number> }> {
   mkdirSync(dossier, { recursive: true });
   const candidats: Candidat[] = [];
   const ecartes: Record<string, number> = {};
-  const ecarter = (k: string) => { ecartes[k] = (ecartes[k] ?? 0) + 1; };
   if (seules) { const inconnues = seules.filter((c) => !SOURCES_OUVERTES.some((s) => s.cle === c)); if (inconnues.length) throw new Error(`sources inconnues : ${inconnues.join(", ")}`); }
   for (const src of SOURCES_OUVERTES.filter((s) => !seules || seules.includes(s.cle))) {
     // Un fichier qui n'est pas du GeoJSON (archive, GeoPackage…) est gardé tel quel, en OCTETS.
@@ -361,21 +384,11 @@ async function candidatsOuverts(dossier: string, seules?: string[]): Promise<{ c
       if (!r.ok) throw new Error(`${src.cle} : ${r.status} (${u})`);
       writeFileSync(g, Buffer.from(await r.arrayBuffer()));
     }
-    const objets = src.charger ? src.charger(f) : (JSON.parse(readFileSync(f, "utf8")) as { features?: never[] }).features ?? [];
-    const lus = src.lire(objets);
-    const vues = new Set<string>();
-    for (const c of lus) {
-      // Par source, pour le rapport : ce qui est écarté à la lecture, et pourquoi.
-      const non = (k: string) => ecarter(`${src.cle} · ${k}`);
-      if (!c.indice) { non("pratique non retenue"); continue; }
-      if (!c.nom) { non("sans nom"); continue; }
-      if (marqueFfrandonnee(c.nom, { ref: c.reseau ?? "" })) { non("FFRandonnée (GR®)"); continue; }
-      // Deux objets de même identifiant : le second écraserait la mesure du premier.
-      if (vues.has(c.id)) { non("identifiant en double"); continue; }
-      vues.add(c.id);
-      candidats.push({ cle: `ouv-${src.cle}-${c.id}`, source: "ouvert", nom: c.nom, segments: c.segments, attribution: src.attribution, licence: src.licence, indice: c.indice, longueurSourceKm: c.longueurKm ?? null });
-    }
-    console.log(`  ${src.cle} : ${objets.length} objets, ${lus.length} itinéraires lus`);
+    const tous = src.charger ? src.charger(f) : (JSON.parse(readFileSync(f, "utf8")) as { features?: { properties: Record<string, unknown> }[] }).features ?? [];
+    const { candidats: lus, ecartes: e } = lireSource(src, tous as never[]);
+    candidats.push(...lus);
+    for (const [k, v] of Object.entries(e)) ecartes[k] = (ecartes[k] ?? 0) + v;
+    console.log(`  ${src.cle} : ${tous.length} objets, ${lus.length} candidats`);
   }
   return { candidats, ecartes };
 }
@@ -557,7 +570,10 @@ export const itinerancePrudente = (nom: string) =>
  * itinérance écartée par prudence, arrivée en France, nom sans marque déposée — une étape d'un sentier italien partie de la
  * frontière (« Bivio TOS702-TOS703 – Passo dell'Orso ») n'est pas un parcours d'ici. `null` = gardé.
  */
-export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: unknown }, c: { nom: string; longueurSourceKm?: number | null }): string | null {
+export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: unknown }, c: { nom: string; longueurSourceKm?: number | null; source?: string }): string | null {
+  // Le tronçon local d'une véloroute nationale ou européenne (« V42_Arzal - Dinan via Rennes », 10,8 km) :
+  // nommé comme l'itinéraire entier, il n'en est qu'une part ; l'itinéraire lui-même vient d'OSM.
+  if (c.source === "ouvert" && /^\s*E?V\s?\d+/i.test(c.nom)) return "tronçon local d'une véloroute nationale ou européenne";
   if (!longueurCoherente(m.distance_km, c.longueurSourceKm)) return "longueur différente de celle annoncée par la source (± 15 %)";
   if (itinerancePrudente(String(m.nom ?? "")) || itinerancePrudente(c.nom)) return "itinérance (Compostelle, Via Francigena, Grande Traversée) : GR® ou marque probable";
   if (m.arrivee == null) return "arrivée hors de France (ou en mer)";

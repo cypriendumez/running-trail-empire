@@ -24,13 +24,13 @@ import { geometrieIgn, estCleabs, ErreurIgn } from "../src/lib/parcours/geometri
 import { remesurer, ecartAcceptable, appliquerDecisions, estAllerRetour } from "../scripts/parcours-traces-appliquer";
 import { juger, verdictSeule } from "../scripts/parcours-traces-controler";
 import { denivele, alleger, recouvrement, sportDuCandidat, dejaAuCatalogue, longueurKm, SOURCES, penteMax,
-  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert, itinerancePrudente, refusDAjout, grilleDuCatalogue } from "../scripts/parcours-importer";
+  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert, itinerancePrudente, refusDAjout, grilleDuCatalogue, lireSource } from "../scripts/parcours-importer";
 import { cleabsDuCatalogue } from "../src/lib/parcours/catalogue";
 import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe, TRANCHES } from "../src/lib/parcours/tracesStockees";
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
 import { ajouter } from "../scripts/parcours-traces-ajouter";
 import { raisonEcart, nomRelation } from "../scripts/parcours-ecart-osm";
-import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr, geojsonRepare } from "../scripts/parcours-sources-ouvertes";
+import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr, geojsonRepare, citeFfrandonnee, kmDesTroncons } from "../scripts/parcours-sources-ouvertes";
 import { lambert93, coniqueConforme, versWgs84, systemeDe, projectionDuPrj, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
 import { pointsDeMesure, reliefDepuisAltitudes, type LL } from "../scripts/parcours-importer";
@@ -676,6 +676,8 @@ test("formats : Lambert 93, coniques CC, WKB, GeoPackage, Shapefile, GPX, CSV et
     "NOM".split("").forEach((c, i) => v.setUint8(32 + i, c.charCodeAt(0))); v.setUint8(32 + 11, 67); v.setUint8(32 + 16, 10); v.setUint8(64, 0x0d);
     v.setUint8(65, 0x20); [...Buffer.from("Côte", "latin1")].forEach((c, i) => v.setUint8(66 + i, c)); for (let i = 4; i < 10; i++) v.setUint8(66 + i, 0x20); });
   assert.deepEqual(lireDbf(dbf), [{ NOM: "Côte" }]);
+  const efface = Uint8Array.from(dbf); efface[65] = 0x2a;
+  assert.deepEqual(lireDbf(efface), [{ NOM: "Côte", __supprime__: "oui" }], "un enregistrement effacé (« * ») lu comme vivant");
   const gpx = lireGpx(`<gpx><trk><name>Boucle &amp; bois</name><trkseg><trkpt lat="45.1" lon="5.2"/><trkpt lat="45.2" lon="5.3"></trkpt></trkseg><trkseg><trkpt lat="1" lon="2"/></trkseg></trk></gpx>`);
   assert.deepEqual(gpx, [{ nom: "Boucle & bois", lignes: [[[5.2, 45.1], [5.3, 45.2]]] }], "lat/lon inversés, ou un segment d'un point gardé");
   assert.deepEqual(lireWkt("MULTILINESTRING((0 0,1 1),(2 2,3 3))"), [[[0, 0], [1, 1]], [[2, 2], [3, 3]]]);
@@ -783,10 +785,24 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
     o({ id: 3, name: "De pays", pratique: "Pédestre", reseau: "GR® de Pays" })]), ["Crête et col"], "la page réserve les GR® à un usage personnel et non commercial");
   assert.deepEqual(noms("herault-pdesi", [o({ nom: "PR LE DEVOIS" }), o({ nom: "RESEAU VERT 18 CABREROLLES", discipline: "VTT" }), o({ nom: "Fermé", etat: "non" })]), ["Réseau vert 18 · CABREROLLES"]);
 
+  // Un champ QUELCONQUE qui cite la FFRandonnée ou un comité fait écarter l'objet (l'import l'applique à chaque objet de chaque source).
+  assert.ok(citeFfrandonnee({ name: "Balade à Roulettes n°1", source_nom: "Comité Départemental de la Randonnée Pédestre des Pyrénées-Atlantiques" }), "le producteur des « Balades à roulettes »");
+  assert.ok(citeFfrandonnee({ g_nom_iti: "X", referent: "CDRP" }), "Ain : référent CDRP");
+  assert.ok(citeFfrandonnee({ g_n_prog: "L'Ain à pied (FFRandonnée)" }));
+  assert.ok(citeFfrandonnee({ gestion: "CDRP34" }));
+  assert.ok(!citeFfrandonnee({ nom: "Circuit des Sarrasins", referent: "C.C. Bugey Sud", n: 3 as unknown as string }), "un objet ordinaire écarté");
+  assert.ok(!citeFfrandonnee({ nom: "Les Prés du Ffrance" }));
+  // … et l'import l'applique bien, à la lecture de chaque source (site d'appel, pas seulement la règle).
+  const lu = lireSource(src("pyrenees-atlantiques"), [o({ id: 1, name: "Balade à Roulettes n°1", pratique: "Pédestre", reseau: "Non renseigné", source_nom: "Comité Départemental de la Randonnée Pédestre des Pyrénées-Atlantiques" }),
+    o({ id: 2, name: "Crête et col", pratique: "Pédestre", reseau: "PR", source_nom: "Département des Pyrénées-Atlantiques" }), o({ id: 2, name: "Doublon d'identifiant", pratique: "Pédestre" })]);
+  assert.deepEqual(lu.candidats.map((c) => c.nom), ["Crête et col"]);
+  assert.deepEqual(lu.ecartes, { "pyrenees-atlantiques · FFRandonnée citée dans l'objet": 1, "pyrenees-atlantiques · identifiant en double": 1 });
   // Haute-Garonne : un itinéraire = ses tronçons de même nom ; les tronçons d'un GR® ne sont pas repris.
   const hg = src("haute-garonne").lire([o({ nom_itineraire: "Boucle A", type_itineraire: "PR (sentier de Promenade et Randonnée)" }, 0), o({ nom_itineraire: "Boucle A", type_itineraire: "PR (sentier de Promenade et Randonnée)" }, 0.01),
     o({ nom_itineraire: "GR 861", type_itineraire: "GR (sentier de Grande Randonnée)" }, 1)]);
   assert.deepEqual(hg.map((c) => [c.nom, c.segments.length]), [["Boucle A", 2]]);
+  assert.equal(hg[0].longueurKm, kmDesTroncons(hg[0].segments), "la somme des tronçons n'est pas la longueur à contrôler");
+  assert.ok(Math.abs(kmDesTroncons([[[0, 45], [0.01, 45]], [[1, 45], [1.01, 45]]]) - 2 * 0.786) < 0.01, "deux tronçons de 0,79 km");
   // Le tracé doit faire la longueur que la source annonce : un morceau perdu au chaînage se voit.
   assert.ok(longueurCoherente(19.31, 19.4), "Boucle de Ste-Nathalène : 19,31 km mesurés pour 19,4 annoncés");
   assert.ok(!longueurCoherente(14.2, 19.4), "un quart du tracé manque : il est écarté");
@@ -807,6 +823,9 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.match(refusDAjout(M("Liaison StJacques de Compostelle", 21.4), { nom: "Liaison StJacques de Compostelle" }) ?? "", /itinérance/);
   assert.match(refusDAjout(M("Bivio TOS702-TOS703 – Passo dell'Orso", 9, null), { nom: "x" }) ?? "", /arrivée hors de France/);
   assert.match(refusDAjout(M("EV1 – La Vélodyssée® – section 2", 40), { nom: "EV1 – La Vélodyssée® – section 2" }) ?? "", /marque déposée/);
+  assert.match(refusDAjout(M("V42_Arzal - Dinan via Rennes", 10.8), { nom: "V42_Arzal - Dinan via Rennes", source: "ouvert" }) ?? "", /tronçon local/);
+  assert.equal(refusDAjout(M("EV3 France 03, Hirson - Étréaupont", 16.2), { nom: "EV3 France 03, Hirson - Étréaupont", source: "osm" }), null, "une étape OSM d'EuroVelo est un vrai parcours");
+  assert.match(refusDAjout(M("Sentier Nature - Martres-Tolosane", 1.91), { nom: "x", longueurSourceKm: 7.44 }) ?? "", /longueur/, "un chaînage qui perd les trois quarts des tronçons");
   assert.ok(!SOURCES_OUVERTES.some((s) => s.cle === "bordeaux-boucles"), "une source qui ne nomme pas ses parcours : le nom serait inventé");
   // Les noms : majuscules remises en casse, nom générique complété par sa commune, vrais noms intacts.
   assert.equal(nomOuvert("CIRCUIT 10", "Nolay"), "Circuit 10 · Nolay");
@@ -814,6 +833,12 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.equal(nomOuvert("LA POINTE DU CASTELLI - MAREE BASSE", "Piriac-sur-Mer"), "La Pointe du Castelli - Maree Basse");
   assert.equal(nomOuvert("Boucle de Ribérac", "Ribérac"), "Boucle de Ribérac");
   assert.equal(nomOuvert("Circuit A", "Batz-sur-Mer"), "Circuit A", "« Circuit A » est un vrai nom");
+  // Chaque source ajoutée est citée dans data/LICENCE.md, et rien n'y est cité qui ne soit une source.
+  const licenceMd = readFileSync("data/LICENCE.md", "utf8");
+  const ajouts = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((x) => x.cle === "dordogne"));
+  for (const x of ajouts) assert.ok(licenceMd.includes(`**${x.attribution}** — ${x.licence} (${x.page})`), `${x.cle} : absent de data/LICENCE.md`);
+  const lignesAjout = licenceMd.slice(licenceMd.indexOf("ajoutés le 28/11/2026")).split("\n").filter((l) => l.startsWith("- **"));
+  assert.equal(lignesAjout.length, ajouts.length, "data/LICENCE.md cite une source retirée (Gard, Bordeaux, Mulhouse…)");
   // Chaque source ajoutée cite son producteur ET la date de sa mise à jour (la Licence Ouverte l'exige), sur la page du jeu.
   const nouvelles = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((s) => s.cle === "dordogne"));
   assert.ok(nouvelles.length >= 20, `${nouvelles.length} sources ajoutées`);

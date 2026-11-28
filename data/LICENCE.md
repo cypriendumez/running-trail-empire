@@ -49,6 +49,13 @@ La source de chaque parcours est aussi citée sur sa fiche dans l'application (c
 ### Départements, intercommunalités et parcs ajoutés le 28/11/2026 (licences relues le même jour)
 
 Chaque licence est celle que le PRODUCTEUR a posée sur la page de son jeu (data.gouv.fr ou son portail).
+La description de chaque jeu est lue aussi : elle peut restreindre ce que la licence permet (Pyrénées-Atlantiques :
+« les tracés GR® sont utilisables uniquement dans un but personnel et non commercial » — les GR® n'en sont pas repris).
+Règle sur la FFRandonnée, la même pour tous les jeux : un objet dont un champ quelconque cite la fédération ou un de
+ses comités est écarté, ainsi que tout jeu dont la page dit ses sentiers agréés ou homologués par elle (Grand Pic
+Saint-Loup) et, par prudence, les couches « PR » voisines (Gard, « PR … » de l'Hérault). « PR » employé comme TYPE de
+sentier d'un plan départemental (PDIPR), sans mention de la fédération sur la page ni dans l'objet, n'est pas la
+marque : il n'est jamais affiché dans un nom.
 Les itinéraires produits par un comité de la FFRandonnée, les GR® et GRP®, et les jeux republiés par
 un tiers après une demande d'accès (CADA) ne sont pas repris. « PR » employé comme type de sentier
 dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.

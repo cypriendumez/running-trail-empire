@@ -169,6 +169,8 @@ export function lireDbf(buf: Uint8Array, encodage = "latin1"): Record<string, st
   for (let i = 0; i < n; i++) {
     let o = entete + i * taille + 1;
     const l: Record<string, string> = {};
+    // Octet de suppression (« * ») : l'enregistrement est effacé, mais garde sa place (alignée sur le .shp).
+    if (buf[entete + i * taille] === 0x2a) l.__supprime__ = "oui";
     for (const c of champs) { l[c.nom] = dec.decode(buf.slice(o, o + c.long)).trim(); o += c.long; }
     lignes.push(l);
   }
