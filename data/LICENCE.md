@@ -61,12 +61,10 @@ Les itinéraires produits par un comité de la FFRandonnée, les GR® et GRP®, 
 un tiers après une demande d'accès (CADA) ne sont pas repris. « PR » employé comme type de sentier
 dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 
-- **Département de l'Ain, itinéraires du PDIPR (02/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/pdipr-itineraire).
 - **Département de la Haute-Garonne, itinéraires du PDIPR (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/plan-departemental-des-itineraires-de-promenade-et-de-randonnee-pdipr-2).
 - **Lannion-Trégor Communauté, itinéraires de randonnée pédestre (03/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee-pedestre-de-lannion-tregor-communaute).
 - **Département des Côtes-d'Armor, itinéraires du PDIPR (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee-inscrits-au-pdipr-du-departement-des-cotes-darmor).
 - **Cap Atlantique, circuits de randonnée (09/2025)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-pour-le-territoire-de-cap-atlantique).
-- **Saint-Nazaire Agglo (CARENE), circuits de randonnée (10/2025)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-sur-le-territoire-de-saint-nazaire-agglo-1).
 - **Lunel Agglo, circuits de randonnée pédestre (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnee-pedestre).
 - **Département des Alpes-de-Haute-Provence, parcours du PDIPR (02/2021)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/selection-parcours-randonnee-plan-departemental-des-itineraires-promenade-et-randonnee).
 - **Parc national de Port-Cros, itinéraires pédestres (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-pedestres-du-parc-national-de-port-cros).
@@ -79,7 +77,6 @@ dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 
 - **Département de l'Isère, PDESI VTT (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/pdesi-vtt).
 - **Brest métropole, parcours piétons urbains (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-des-parcours-pietons-urbains).
-- **Grand Paris Sud, balades à vélo (09/2020)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/gps-balades-a-velo-1).
 - **Communauté de communes des Lisières de l'Oise, itinéraires de randonnée (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraire-de-randonnees-sur-la-communaute-de-communes-des-lisieres-de-loise).
 - **Clermont Auvergne Métropole, randonnées de l'Escapad' (04/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/liste-des-randonnees-de-lescapad).
 - **Métropole de Lyon, sentiers nature des espaces naturels sensibles (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/sentiers-nature-des-espaces-naturels-sensibles-de-la-metropole-de-lyon).
@@ -94,9 +91,7 @@ dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 - **Département de l'Hérault, boucles cyclotouristiques (11/2026)** — Licence Ouverte 2.0 (https://www.herault-data.fr/explore/dataset/boucles-cyclotouristiquesde-lherault/information/).
 - **Département de l'Hérault, circuits du PDESI (03/2018)** — Licence Ouverte 2.0 (https://www.herault-data.fr/explore/dataset/pdesi-herault/information/).
 - **Département du Gers, itinéraires de cyclotourisme (03/2024)** — Licence Ouverte 2.0 (https://data.gers.fr/explore/dataset/itineraires-de-cyclotourisme/information/).
-- **Département d'Eure-et-Loir, véloroutes euréliennes (11/2026)** — Licence Ouverte 2.0 (https://data.eurelien.fr/explore/dataset/veloroutes-eureliennes/information/).
-- **Ville de Noisy-le-Grand, randonnées patrimoine par quartier (09/2024)** — Licence Ouverte 2.0 (https://opendata.noisylegrand.fr/explore/dataset/itineraire_parcours_patrimoine_quartiers/information/).
-- **Cap Atlantique, circuits vélo (04/2025)** — Licence Ouverte 2.0 (https://data.capatlantique.fr/explore/dataset/244400610_itineraires_cyclables/information/).
+- **Ville de Noisy-le-Grand, randonnées patrimoine par quartier (09/2024)** — Licence Ouverte (https://opendata.noisylegrand.fr/explore/dataset/itineraire_parcours_patrimoine_quartiers/information/).
 - **Département du Doubs, itinéraires cyclables (06/2026)** — ODbL 1.0 (https://opendata.doubs.fr/explore/dataset/itineraires-cyclables/information/).
 - **Communauté de communes Roumois Seine, circuits de randonnée (11/2025)** — ODbL 1.0 (https://opendata.roumoiseine.fr/explore/dataset/circuit-de-randonnee-en-roumois-seine/information/).
 - **Agence des espaces verts d'Île-de-France, itinéraires de balade (06/2013)** — ODbL 1.0 (https://data.iledefrance.fr/explore/dataset/itineraire_balade/information/).

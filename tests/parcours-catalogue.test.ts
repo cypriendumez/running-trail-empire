@@ -326,7 +326,7 @@ test("tracés gardés : lus depuis leur tranche, et rien pour un parcours absent
 
 test("sources ouvertes : licence citée, pratique lue, rien d'équestre", () => {
   for (const s of SOURCES_OUVERTES) {
-    assert.match(s.licence, /^(Licence Ouverte (1|2)\.0|ODbL 1\.0)$/, `${s.cle} : licence ${s.licence}`);
+    assert.match(s.licence, /^(Licence Ouverte( (1|2)\.0)?|ODbL 1\.0)$/, `${s.cle} : licence ${s.licence}`);
     assert.match(s.page, /^https:\/\//, `${s.cle} : la page de la licence manque`);
     assert.ok(s.attribution.length > 10, `${s.cle} : attribution vide`);
   }
@@ -798,9 +798,6 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.ok(["nievre", "pyrenees-atlantiques", "lunel-vtt", "centre-val-de-loire-velo", "coeur-de-beauce-velo", "perche-velo", "besancon", "eure-et-loir-velo", "eure-et-loir-vtt",
     "orange-velo", "lorient", "chatellerault", "gers-velo", "dordogne", "grand-chambord"].every((c) => !SOURCES_OUVERTES.some((x) => x.cle === c)),
     "un jeu dont les lignes sont produites par des tiers (offices de tourisme, intercommunalités, comité) : la Licence Ouverte de l'éditeur ne les couvre pas");
-  assert.deepEqual(noms("ain", [o({ globalid: "a", g_nom_iti: "Diffusé", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Jaune" }), o({ globalid: "b", g_nom_iti: "Non diffusé", g_usage: "pédestre" }),
-    o({ globalid: "c", g_nom_iti: "En projet", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Jaune (en projet)" }),
-    o({ globalid: "d", g_nom_iti: "Sur un GR", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Pr (jaune) + Gr (blanc et rouge)" })]), ["Diffusé"]);
   assert.deepEqual(noms("cotes-darmor", [o({ id_local: 9, nom_itineraire: "Coproduit", producteur: "LTC,CDRP", pratique: "Pédestre" }), o({ id_local: 10, nom_itineraire: "D'une commune", producteur: "Commune", pratique: "Pédestre" })]), [], "un comité, ou une commune, parmi les producteurs passe");
   assert.deepEqual(noms("lyon-ens", [o({ identifiant: 1, nom: "Le Bois de Serres", type: "boucle" }), o({ identifiant: 2, nom: "Bout", type: "portion" }), o({ identifiant: 3, nom: "Lien", type: "liaison" })]), ["Le Bois de Serres"]);
   assert.deepEqual(noms("nevers", [o({ nom: "Sentier du Castor" }), o({ nom: "Projet de continuité sentier du Castor" }), o({ nom: "CD 58" })]), ["Sentier du Castor"]);
@@ -812,7 +809,6 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.ok(!SOURCES_OUVERTES.some((s) => s.cle === "gard" || /pic-saint-loup/.test(s.url)), "des PR® possiblement homologués par la FFRandonnée (Gard), ou dits agréés par elle (Grand Pic Saint-Loup)");
   assert.deepEqual(noms("lannion", [o({ iti_id: 1, nom: "Les sentiers de Ploumanac'h", organisme: "LTC" }), o({ iti_id: 2, nom: "Communal", organisme: "Communal" }), o({ iti_id: 3, nom: "Du département", organisme: "Conseil Départemental" })]), ["Les sentiers de Ploumanac'h"]);
   assert.deepEqual(noms("saint-lo", [o({ nom: "Promenade du CAUE", type: "Pédestre", gestionnai: "Saint-Lô Agglo" }), o({ nom: "D'Attitude Manche", type: "Pédestre", gestionnai: "Attitude Manche" })]), ["Promenade du CAUE"]);
-  assert.deepEqual(noms("ain", [o({ globalid: "e", g_nom_iti: "Dans un topoguide", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Jaune", g_ref_editeur: "RP Bugey (2013)" })]), [], "un itinéraire de l'édition d'un tiers");
   assert.deepEqual(noms("herault-pdesi", [o({ nom: "PR LE DEVOIS", gestion: "CD34" }), o({ nom: "RESEAU VERT 18 CABREROLLES", discipline: "VTT", gestion: "CD34" }), o({ nom: "Fermé", etat: "non", gestion: "CD34" }),
     o({ nom: "RESEAU VERT 20 D'UNE INTERCO", discipline: "VTT", gestion: "CCLL" })]), ["Réseau vert 18 · CABREROLLES"]);
 
@@ -859,10 +855,9 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.ok(!longueurCoherente(14.2, 19.4), "un quart du tracé manque : il est écarté");
   assert.ok(longueurCoherente(1.4, 1.6), "300 m d'écart permis sur une petite boucle (arrondis de la source)");
   assert.ok(longueurCoherente(8, null) && longueurCoherente(8, 0), "sans longueur annoncée, rien à comparer");
-  const ain = src("ain").lire([o({ globalid: "z", g_nom_iti: "Boucle", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Jaune", dist_num: "12,3" })])[0];
-  assert.equal(ain.longueurKm, 12.3, "la virgule décimale de la source");
+  assert.equal(src("lyon-ens").lire([o({ identifiant: 7, nom: "Boucle", type: "boucle", longueur: "12,3" })])[0].longueurKm, 12.3, "la virgule décimale de la source");
   assert.equal(src("lannion").lire([o({ iti_id: 1, nom: "Ploumanac'h", organisme: "LTC", longueur: 8915.862 })])[0].longueurKm, 8.916, "Lannion donne des MÈTRES");
-  assert.equal(src("capatlantique").lire([o({ nom: "Guérande", kilometre: 11692.68 })])[0].longueurKm, 11.693, "Cap Atlantique : « kilometre » en mètres");
+  assert.equal(src("capatlantique").lire([o({ nom: "Guérande", kilometre: 11692.68, gestion: "Intercommunalité" })])[0].longueurKm, 11.693, "Cap Atlantique : « kilometre » en mètres");
   // Itinérances écartées des ajouts : Compostelle, Via Francigena, Grandes Traversées (GR® ou marques probables).
   for (const n of ["Liaison StJacques de Compostelle", "Chemin de Saint-Jacques", "Sentier Via Francigena Biodiversité", "GTJ Grande Traversée du Jura à pied",
     "Grande Traversée du Massif Central à VTT - Variante", "Gtm Liaison Planchez Chateau", "Via Podiensis"]) assert.ok(itinerancePrudente(n), n);
@@ -882,12 +877,17 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   for (const n of ["Parcours officiel du marathon", "Station de Trail du Vercors - parcours 3", "Trail Running Station - noir", "Espace Trail des Monts"])
     assert.match(refusDAjout(M(n, 10), { nom: n }) ?? "", /partenariat|réseau commercial/, n);
   assert.equal(refusDAjout(M("Sentier des officines", 10), { nom: "Sentier des officines" }), null);
-  assert.deepEqual(noms("brest-pietons", [o({ ID: 1, NOM: "Jardin Jegaden", TYPE_PARC: "Boucle urbaine" }), o({ ID: 2, NOM: "Boucle de l'office", TYPE_PARC: "Boucle office du tourisme" })]), ["Jardin Jegaden"], "la boucle d'un tiers (office du tourisme)");
+  assert.deepEqual(noms("brest-pietons", [o({ ID: 0, NOM: "Jardin Jegaden", TYPE_PARC: "Boucle urbaine" }), o({ ID: 2, NOM: "Boucle de l'office", TYPE_PARC: "Boucle office du tourisme" }),
+    o({ ID: 1, NOM: "Déambulations brestoises", TEXTE: "Parcours de l'exposition de la Cinémathèque de Bretagne" }), o({ ID: 0, NOM: "Autre boucle d'ID 0", TYPE_PARC: "Boucle urbaine" })]),
+    ["Jardin Jegaden", "Autre boucle d'ID 0"], "la boucle d'un tiers (office du tourisme, exposition), ou deux ID 0 confondus");
+  assert.deepEqual(noms("lyon-ens", [o({ identifiant: 1, nom: "Vallon", type: "boucle", gestionnaire: "SMPMO" }), o({ identifiant: 2, nom: "Bois", type: "boucle", gestionnaire: "ENS Les Deux Vallons" })]), ["Bois"], "un sentier géré par un syndicat mixte");
+  assert.deepEqual(noms("capatlantique", [o({ nom: "Communal", gestion: "Commune" }), o({ nom: "Intercommunal", gestion: "Intercommunalité" })]), ["Intercommunal"]);
+  assert.ok(["ain", "grand-paris-sud-velo", "capatlantique-velo", "saint-nazaire", "veloroutes-eure-et-loir"].every((c) => !SOURCES_OUVERTES.some((x) => x.cle === c)), "retraits du second visa");
   for (const n of ["Eurovélo 6", "Liaison EV6-V50", "Véloscénie", "Vélocéan", "FrancoVéloSuisse", "Jalonnement CD 25 EV6-Salines", "La Loire à Vélo"])
     assert.match(refusDAjout(M(n, 20), { nom: n, source: "ouvert" }) ?? "", /véloroute/, n);
   assert.equal(refusDAjout(M("Voie verte Le Chemin du Train", 20), { nom: "Voie verte Le Chemin du Train", source: "ouvert" }), null);
-  const vr = lireSource(src("veloroutes-eure-et-loir"), [o({ id_velorou: "VL-V41", numero: "V41", nom_usage: "La Vallée de l'Eure" }), o({ id_velorou: "VL-9", nom_usage: "Boucle locale" })]);
-  assert.deepEqual(vr.candidats.map((c) => c.nom), ["Boucle locale"], "un tronçon de V41 dont seul le champ « numero » le dit");
+  const vr = lireSource(src("aude-velo"), [o({ n_iti: "3", numero: "V81", nom: "Du Tarn à Couiza" }), o({ n_iti: "5", nom: "Puivert à Puilaurens" })]);
+  assert.deepEqual(vr.candidats.map((c) => c.nom), ["Puivert à Puilaurens"], "un tronçon de V81 dont seul le champ « numero » le dit");
   assert.match(refusDAjout(M("V42_Arzal - Dinan via Rennes", 10.8), { nom: "V42_Arzal - Dinan via Rennes", source: "ouvert" }) ?? "", /tronçon local/);
   assert.equal(refusDAjout(M("EV3 France 03, Hirson - Étréaupont", 16.2), { nom: "EV3 France 03, Hirson - Étréaupont", source: "osm" }), null, "une étape OSM d'EuroVelo est un vrai parcours");
   assert.match(refusDAjout(M("Sentier Nature - Martres-Tolosane", 1.91), { nom: "x", longueurSourceKm: 7.44 }) ?? "", /longueur/, "un chaînage qui perd les trois quarts des tronçons");
@@ -900,12 +900,12 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.equal(nomOuvert("Circuit A", "Batz-sur-Mer"), "Circuit A", "« Circuit A » est un vrai nom");
   // Chaque source ajoutée est citée dans data/LICENCE.md, et rien n'y est cité qui ne soit une source.
   const licenceMd = readFileSync("data/LICENCE.md", "utf8");
-  const ajouts = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((x) => x.cle === "ain"));
+  const ajouts = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((x) => x.cle === "haute-garonne"));
   for (const x of ajouts) assert.ok(licenceMd.includes(`**${x.attribution}** — ${x.licence} (${x.page})`), `${x.cle} : absent de data/LICENCE.md`);
   const lignesAjout = licenceMd.slice(licenceMd.indexOf("ajoutés le 28/11/2026")).split("\n").filter((l) => l.startsWith("- **"));
   assert.equal(lignesAjout.length, ajouts.length, "data/LICENCE.md cite une source retirée (Gard, Bordeaux, Mulhouse…)");
   // Chaque source ajoutée cite son producteur ET la date de sa mise à jour (la Licence Ouverte l'exige), sur la page du jeu.
-  const nouvelles = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((s) => s.cle === "ain"));
+  const nouvelles = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((s) => s.cle === "haute-garonne"));
   assert.ok(nouvelles.length >= 20, `${nouvelles.length} sources ajoutées`);
   for (const s of nouvelles) {
     assert.match(s.attribution, /\((0[1-9]|1[0-2])\/20\d\d\)$/, `${s.cle} : la date de mise à jour manque à l'attribution`);
