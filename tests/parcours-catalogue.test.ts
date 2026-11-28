@@ -24,7 +24,7 @@ import { geometrieIgn, estCleabs, ErreurIgn } from "../src/lib/parcours/geometri
 import { remesurer, ecartAcceptable, appliquerDecisions, estAllerRetour } from "../scripts/parcours-traces-appliquer";
 import { juger, verdictSeule } from "../scripts/parcours-traces-controler";
 import { denivele, alleger, recouvrement, sportDuCandidat, dejaAuCatalogue, longueurKm, SOURCES, penteMax,
-  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert, itinerancePrudente, refusDAjout } from "../scripts/parcours-importer";
+  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert, itinerancePrudente, refusDAjout, grilleDuCatalogue } from "../scripts/parcours-importer";
 import { cleabsDuCatalogue } from "../src/lib/parcours/catalogue";
 import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe, TRANCHES } from "../src/lib/parcours/tracesStockees";
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
@@ -722,6 +722,16 @@ test("écart OSM : ni GR® caché dans un réseau national ou régional, ni tron
   assert.equal(nomRelation({ from: "Belley", to: "Belley" }), "", "une boucle sans nom n'est pas nommée « Belley – Belley »");
 });
 
+test("doublons : la grille connaît TOUT le catalogue du moment (une seconde passe voit les ajouts de la première)", () => {
+  const boucle = Array.from({ length: 80 }, (_, k) => [0.98 + 0.01 * Math.cos(k / 12.7), 48.14 + 0.01 * Math.sin(k / 12.7)] as [number, number]);
+  const autre = boucle.map(([x, y]) => [x + 0.2, y] as [number, number]);
+  // Le fichier préparé ne connaît que le parcours 1 ; le 2 vient d'être ajouté (tracé gardé), le 3 porte son tracé.
+  const g = grilleDuCatalogue([{ osm_id: 1 }, { osm_id: 2 }, { osm_id: 3, coordinates: autre }], JSON.stringify({ id: 1, c: [[5, 45], [5.1, 45]] }), (id) => (id === 2 ? boucle : null));
+  assert.equal(g.doublon(boucle), "cat-2", "« Promenade des eaux secrètes – boucle n°10 » entrait deux fois (eure-et-loir-velo puis perche-velo)");
+  assert.equal(g.doublon(autre), "cat-3", "le tracé porté par la fiche (IGN, Métropole) est ignoré");
+  assert.ok(g.contient("cat-1"));
+});
+
 test("tracés gardés : les nouveaux parcours s'AJOUTENT, aucun tracé existant n'est remplacé ni perdu", () => {
   const ligne = (n: number, lat = 45): [number, number][] => Array.from({ length: n }, (_, k) => [5 + k * 0.001, lat]);
   const tranches: Record<string, string>[] = Array.from({ length: TRANCHES }, () => ({}));
@@ -772,7 +782,7 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.deepEqual(noms("pyrenees-atlantiques", [o({ id: 1, name: "Crête et col", pratique: "Pédestre", reseau: "PR" }), o({ id: 2, name: "Sur un GR", pratique: "Pédestre", reseau: "GR®" }),
     o({ id: 3, name: "De pays", pratique: "Pédestre", reseau: "GR® de Pays" })]), ["Crête et col"], "la page réserve les GR® à un usage personnel et non commercial");
   assert.deepEqual(noms("herault-pdesi", [o({ nom: "PR LE DEVOIS" }), o({ nom: "RESEAU VERT 18 CABREROLLES", discipline: "VTT" }), o({ nom: "Fermé", etat: "non" })]), ["Réseau vert 18 · CABREROLLES"]);
-  assert.deepEqual(noms("bordeaux-boucles", [o({ gid: 1, typologie: "BOUCLE METROPOLITAINE", nature: "PEDESTRE", commune: "Bassens" }), o({ gid: 2, typologie: "GRAND ITINERAIRE", nature: "PEDESTRE", commune: "Cenon" })]), ["Boucle métropolitaine pédestre · Bassens"]);
+
   // Haute-Garonne : un itinéraire = ses tronçons de même nom ; les tronçons d'un GR® ne sont pas repris.
   const hg = src("haute-garonne").lire([o({ nom_itineraire: "Boucle A", type_itineraire: "PR (sentier de Promenade et Randonnée)" }, 0), o({ nom_itineraire: "Boucle A", type_itineraire: "PR (sentier de Promenade et Randonnée)" }, 0.01),
     o({ nom_itineraire: "GR 861", type_itineraire: "GR (sentier de Grande Randonnée)" }, 1)]);
@@ -796,6 +806,8 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.match(refusDAjout(M("Boucle de la Voie Romaine", 1.47), { nom: "Boucle de la Voie Romaine", longueurSourceKm: 12.2 }) ?? "", /longueur/);
   assert.match(refusDAjout(M("Liaison StJacques de Compostelle", 21.4), { nom: "Liaison StJacques de Compostelle" }) ?? "", /itinérance/);
   assert.match(refusDAjout(M("Bivio TOS702-TOS703 – Passo dell'Orso", 9, null), { nom: "x" }) ?? "", /arrivée hors de France/);
+  assert.match(refusDAjout(M("EV1 – La Vélodyssée® – section 2", 40), { nom: "EV1 – La Vélodyssée® – section 2" }) ?? "", /marque déposée/);
+  assert.ok(!SOURCES_OUVERTES.some((s) => s.cle === "bordeaux-boucles"), "une source qui ne nomme pas ses parcours : le nom serait inventé");
   // Les noms : majuscules remises en casse, nom générique complété par sa commune, vrais noms intacts.
   assert.equal(nomOuvert("CIRCUIT 10", "Nolay"), "Circuit 10 · Nolay");
   assert.equal(nomOuvert("VTT BAYE 4", "Baye"), "VTT Baye 4");

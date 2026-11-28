@@ -33,6 +33,7 @@ import { echantillonner, deniveleMesure, lireAltitudesIgn, POINTS_MAX, PAS_CIBLE
 import { sportDepuisOsm, raisonDeRetrait, typeSportif } from "./parcours-auditer";
 import { arreterSiDepasse, seuil } from "./garde-fous";
 import { SOURCES_OUVERTES, type Indice } from "./parcours-sources-ouvertes";
+import { traceStockee } from "../src/lib/parcours/tracesStockees";
 
 export type LL = [number, number];   // [longitude, latitude]
 export type Candidat = {
@@ -553,13 +554,16 @@ export const itinerancePrudente = (nom: string) =>
 
 /**
  * Les contrôles propres aux AJOUTS (28/11/2026), dans l'ordre : longueur annoncée par la source,
- * itinérance écartée par prudence, arrivée en France — une étape d'un sentier italien partie de la
+ * itinérance écartée par prudence, arrivée en France, nom sans marque déposée — une étape d'un sentier italien partie de la
  * frontière (« Bivio TOS702-TOS703 – Passo dell'Orso ») n'est pas un parcours d'ici. `null` = gardé.
  */
 export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: unknown }, c: { nom: string; longueurSourceKm?: number | null }): string | null {
   if (!longueurCoherente(m.distance_km, c.longueurSourceKm)) return "longueur différente de celle annoncée par la source (± 15 %)";
   if (itinerancePrudente(String(m.nom ?? "")) || itinerancePrudente(c.nom)) return "itinérance (Compostelle, Via Francigena, Grande Traversée) : GR® ou marque probable";
   if (m.arrivee == null) return "arrivée hors de France (ou en mer)";
+  // Un nom qui porte une marque déposée (« EV1 – La Vélodyssée® ») : pas la FFRandonnée, mais la même
+  // prudence pour une application vendue (relecture du 28/11/2026).
+  if (/[®™]/.test(String(m.nom ?? "")) || /[®™]/.test(c.nom)) return "nom portant une marque déposée (®)";
   return null;
 }
 
@@ -582,7 +586,10 @@ const seCroisent = (a: Cadre, b: Cadre) => a[0] <= b[2] + MARGE && b[0] <= a[2] 
 
 export class Grille {
   private cases = new Map<string, { id: string; c: LL[]; cadre: Cadre }[]>();
+  private ids = new Set<string>();
+  contient(id: string) { return this.ids.has(id); }
   ajouter(id: string, c: LL[]) {
+    this.ids.add(id);
     const vus = new Set<string>();
     const e = { id, c, cadre: cadreDe(c) };
     for (const p of c) { const k = cellule(p); if (vus.has(k)) continue; vus.add(k); (this.cases.get(k) ?? this.cases.set(k, []).get(k)!).push(e); }
@@ -604,6 +611,24 @@ export class Grille {
     }
     return null;
   }
+}
+
+/**
+ * La grille des tracés de TOUT le catalogue tel qu'il est au moment de juger les doublons : ceux d'un
+ * fichier préparé (`{ id, c }` par ligne), puis, pour chaque parcours qu'il n'a pas, le tracé gardé
+ * (data/traces) ou celui de la fiche. Relecture du 28/11/2026 : deux passes d'import successives
+ * acceptaient les mêmes boucles (« Promenade des eaux secrètes – boucle n°10 » dans deux jeux), le
+ * fichier préparé ne connaissant pas les ajouts de la première passe.
+ */
+export function grilleDuCatalogue(catalogue: { osm_id: number; coordinates?: unknown }[], fichier = "", trace: (id: number) => LL[] | null = (id) => traceStockee(id) as LL[] | null): Grille {
+  const g = new Grille();
+  for (const l of fichier.split("\n")) if (l.trim()) { try { const o = JSON.parse(l); g.ajouter(`cat-${o.id}`, o.c); } catch { /* ligne coupée */ } }
+  for (const p of catalogue) {
+    if (g.contient(`cat-${p.osm_id}`)) continue;
+    const c = Array.isArray(p.coordinates) && p.coordinates.length >= 2 ? (p.coordinates as LL[]) : trace(p.osm_id);
+    if (c && c.length >= 2) g.ajouter(`cat-${p.osm_id}`, c);
+  }
+  return g;
 }
 
 if (process.argv[1]?.endsWith("parcours-importer.ts")) {
@@ -686,14 +711,12 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
 
     // 3. Les acceptés : pas déjà au catalogue (tracé contrôlé, sinon départ + longueur), pas
     //    doublon d'une source déjà retenue. Priorité : OSM, Métropole, IGN.
-    const grille = new Grille();
-    const tracesCatalogue = arg("--traces-catalogue");
-    if (!tracesCatalogue || !existsSync(tracesCatalogue)) console.log("⚠️ sans --traces-catalogue : les doublons du catalogue ne se reconnaissent qu'au départ et à la longueur");
-    if (tracesCatalogue && existsSync(tracesCatalogue)) {
-      for (const l of readFileSync(tracesCatalogue, "utf8").split("\n")) if (l.trim()) { try { const o = JSON.parse(l); grille.ajouter(`cat-${o.id}`, o.c); } catch { /* ligne coupée */ } }
-    }
     // Le catalogue d'AUJOURD'HUI (un audit a pu être appliqué pendant l'import).
     const actuel = JSON.parse(readFileSync(SOURCE_DATA, "utf8")) as typeof catalogue;
+    const tracesCatalogue = arg("--traces-catalogue");
+    const grille = grilleDuCatalogue(actuel, tracesCatalogue && existsSync(tracesCatalogue) ? readFileSync(tracesCatalogue, "utf8") : "");
+    const sans = actuel.filter((p) => !grille.contient(`cat-${p.osm_id}`)).length;
+    if (sans) console.log(`⚠️ ${sans} parcours du catalogue sans tracé : leurs doublons ne se reconnaissent qu'au départ et à la longueur`);
     const ids = idsUniques(candidats.filter((c) => c.source !== "osm").map((c) => c.cle), actuel.map((p) => p.osm_id));
     const ordre = { osm: 0, metropole: 1, ouvert: 2, ign: 3 } as const;
     const acceptes: Mesure[] = [];

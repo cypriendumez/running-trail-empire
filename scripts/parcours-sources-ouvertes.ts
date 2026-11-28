@@ -573,15 +573,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     attribution: "Ville de Noisy-le-Grand, randonnées patrimoine par quartier (09/2024)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/itineraire_parcours_patrimoine_quartiers@noisylegrand/information/",
     lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "numeroparcours"), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry) })),
     charger: geojson(4326) },
-  { cle: "bordeaux-boucles", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/pc_itinerance_l@scnbdx/exports/geojson",
-    attribution: "Bordeaux Métropole, itinéraires vélo et pédestres (11/2026)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/pc_itinerance_l@scnbdx/information/",
-    // Les boucles locales seulement : les « grands itinéraires » nationaux ou européens (GR® possibles) ne sont pas repris.
-    // Sans nom dans la source : nommées par ce qu'elles SONT, d'après la source (typologie, pratique, commune).
-    lire: (os) => os.filter((o) => /boucle/i.test(txt(o.properties.typologie))).map((o, i) => {
-      const velo = /v[ée]lo/i.test(txt(o.properties.nature));
-      return { id: parObjet(o, i, "gid"), nom: `Boucle métropolitaine ${velo ? "à vélo" : "pédestre"} · ${txt(o.properties.commune)}`, indice: velo ? "Vélo (Route)" as const : "à pied" as const, segments: lignes(o.geometry) };
-    }),
-    charger: geojson(4326) },
+  // Bordeaux Métropole, « itinéraires vélo et pédestres » : retiré (relecture du 28/11/2026). La source ne
+  // NOMME pas ses boucles ; un nom construit par Pacevo serait une valeur inventée.
   { cle: "capatlantique-velo", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/244400610_itineraires_cyclables@capatlantique-loireatlantique/exports/geojson",
     attribution: "Cap Atlantique, circuits vélo (04/2025)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/244400610_itineraires_cyclables@capatlantique-loireatlantique/information/",
     lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.nom).replace(/^\d+_/, ""), indice: "Vélo (Route)" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.kilometre) })),

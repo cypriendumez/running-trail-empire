@@ -103,7 +103,6 @@ dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 - **Communauté de communes du Perche, boucles cyclables (11/2026)** — Licence Ouverte 2.0 (https://data.opendatasoft.com/explore/dataset/perche-a-velo@eure-et-loir/information/).
 - **Département d'Eure-et-Loir, véloroutes euréliennes (11/2026)** — Licence Ouverte 2.0 (https://data.opendatasoft.com/explore/dataset/veloroutes-eureliennes@eure-et-loir/information/).
 - **Ville de Noisy-le-Grand, randonnées patrimoine par quartier (09/2024)** — Licence Ouverte 2.0 (https://data.opendatasoft.com/explore/dataset/itineraire_parcours_patrimoine_quartiers@noisylegrand/information/).
-- **Bordeaux Métropole, itinéraires vélo et pédestres (11/2026)** — Licence Ouverte 2.0 (https://data.opendatasoft.com/explore/dataset/pc_itinerance_l@scnbdx/information/).
 - **Cap Atlantique, circuits vélo (04/2025)** — Licence Ouverte 2.0 (https://data.opendatasoft.com/explore/dataset/244400610_itineraires_cyclables@capatlantique-loireatlantique/information/).
 - **Département du Doubs, itinéraires cyclables (06/2026)** — ODbL 1.0 (https://data.opendatasoft.com/explore/dataset/itineraires-cyclables@cddoubs/information/).
 - **Communauté de communes Roumois Seine, circuits de randonnée (11/2025)** — ODbL 1.0 (https://data.opendatasoft.com/explore/dataset/circuit-de-randonnee-en-roumois-seine@opendataroumoisseine/information/).
