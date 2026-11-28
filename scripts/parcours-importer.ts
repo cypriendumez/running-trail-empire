@@ -606,6 +606,8 @@ export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: u
   if (/[®™]/.test(String(m.nom ?? "")) || /[®™]/.test(c.nom)) return "nom portant une marque déposée (®)";
   // Un parcours de pêche (« Parcours mouche Kernansquillec ») n'est pas un parcours à courir ni à pédaler.
   if (/parcours\s+(de\s+)?(p[êe]che|mouche)/iu.test(`${String(m.nom ?? "")} ${c.nom}`)) return "parcours de pêche";
+  // Une « Liaison » (« LIAISON Herbignac – Pont d'Arm ») relie deux parcours : ce n'en est pas un (quatrième visa).
+  if (/^\s*liaisons?(?![\p{L}])/iu.test(c.nom)) return "liaison entre deux parcours";
   // « 2-Trail », « parcours trail n°1 » : la numérotation d'un réseau de trail balisé, dont l'exploitant n'est pas
   // prouvé (Besançon était un réseau commercial) — écarté par prudence (troisième visa).
   if (c.source === "ouvert" && /(?<![\p{L}])\d+\s*-\s*trail(?![\p{L}])|parcours\s+trail\s+n/iu.test(c.nom)) return "parcours d'un réseau de trail numéroté (exploitant non prouvé)";

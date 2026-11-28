@@ -361,26 +361,9 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   // pas celle du producteur). Les itinéraires d'un comité de la FFRandonnée sont écartés.
   // dordogne : retiré le 29/11/2026 (visa de @Trésorier) — le jeu s'intitule « Plan départemental des itinéraires de PETITE RANDONNÉE » : retiré comme le Gard, en attendant la décision de Cyprien.
   // ain : retiré le 29/11/2026 — les boucles sont « proposées » par les intercommunalités (`referent`) et 141 lignes viennent d'éditions de tiers (`g_n_prog` : topoguides « RP », collection « … à pied », cartes d'offices de tourisme) — second visa de @Trésorier.
-  { cle: "haute-garonne", url: "https://data.haute-garonne.fr/api/explore/v2.1/catalog/datasets/itineraires-promenades-randonnees-haute-garonne/exports/geojson",
-    attribution: "Département de la Haute-Garonne, itinéraires du PDIPR (11/2026)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/plan-departemental-des-itineraires-de-promenade-et-de-randonnee-pdipr-2",
-    // Des TRONÇONS (2 425) : un itinéraire = ses tronçons de même nom, chaînés à la mesure (un tracé
-    // troué est refusé). Les tronçons des GR® ne sont pas repris.
-    // Un chemin rural seul (« CR des Mortiers ») ou une « Liaison vers … » n'est pas un parcours.
-    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_itineraire), (o) => !/^GR/i.test(txt(o.properties.type_itineraire)) && !/^(CR|VC)\s|^liaison/i.test(txt(o.properties.nom_itineraire)))]
-      .map(([n, e]) => ({ id: n, nom: n, indice: indiceDuNom(n, "à pied"), segments: e.segments, longueurKm: e.longueurKm })),
-    charger: geojson(4326) },
+  // haute-garonne : retiré le 29/11/2026 (quatrième visa de @Trésorier) — codes de type d'itinéraire non documentés (RPE, RPV, 3RNM) et itinéraires portés par d'autres maîtres d'ouvrage : la part d'un tiers ne se distingue pas.
   // eure-et-loir-vtt : retiré le 29/11/2026 (visa de @Trésorier) — coédité avec Eure-et-Loir Tourisme, textes de l'agence : même prudence que Mulhouse.
-  { cle: "lannion", url: "https://datarmor.cotesdarmor.fr/data-fair/api/v1/datasets/itineraires-de-randonnee-pedestre/convert",
-    attribution: "Lannion-Trégor Communauté, itinéraires de randonnée pédestre (03/2026)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/itineraires-de-randonnee-pedestre-de-lannion-tregor-communaute",
-    // Organisme inconnu (11) : écarté, le jeu compte aussi des itinéraires de la FFRandonnée.
-    // Les itinéraires de Lannion-Trégor Communauté seulement : ceux d'une commune ou du Département sont à eux.
-    lire: (os) => os.filter((o) => txt(o.properties.organisme) === "LTC").map((o, i) => {
-      const { nom, reseau } = sansTypePr(txt(o.properties.nom));
-      return { id: parObjet(o, i, "iti_id"), nom, indice: "à pied" as const, segments: lignes(o.geometry), reseau, longueurKm: km(o.properties.longueur, 0.001) };
-    }),
-    charger: geojson(4326, "latin1") },
+  // lannion : retiré le 29/11/2026 (quatrième visa de @Trésorier) — croisés avec le PDIPR des Côtes-d'Armor, « Les sentiers de Ploumanac'h », « Job le bûcheron » et « Saint-Haran » sont des PR produits par le comité de la FFRandonnée : le champ `organisme` ne suffit pas.
   { cle: "cotes-darmor", url: "https://datarmor.cotesdarmor.fr/data-fair/api/v1/datasets/itineraires-de-randonnee-inscrits-au-pdipr-du-departement-des-cotes-darmor/raw",
     attribution: "Département des Côtes-d'Armor, itinéraires du PDIPR (11/2026)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/itineraires-de-randonnee-inscrits-au-pdipr-du-departement-des-cotes-darmor",
@@ -405,14 +388,16 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   { cle: "lunel-pedestre", url: "https://static.data.gouv.fr/resources/circuits-de-randonnee-pedestre/20261110-000208/202611-circuits-pedestres-geojson-wgs84-4326.zip",
     attribution: "Lunel Agglo, circuits de randonnée pédestre (11/2026)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/circuits-de-randonnee-pedestre",
-    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "numero"), nom: txt(o.properties.nom), indice: "à pied", segments: lignes(o.geometry) })),
+    // « Les châteaux du Muscat de Lunel » porte la référence PR dans OpenStreetMap (quatrième visa) : écarté.
+    lire: (os) => os.filter((o) => !/muscat de lunel/i.test(txt(o.properties.nom))).map((o, i) => ({ id: parObjet(o, i, "numero"), nom: txt(o.properties.nom), indice: "à pied", segments: lignes(o.geometry) })),
     charger: geojsonDansZip(/\.geojson$/i) },
   // lunel-vtt : retiré le 28/11/2026 (visa de @Trésorier) — produit par l'office de tourisme du Pays de Lunel, pas par l'agglomération qui le publie.
   { cle: "alpes-haute-provence", url: "https://www.datasud.fr/geoserver/conseil-departemental-des-alpes-de-haute-provence/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=conseil-departemental-des-alpes-de-haute-provence:cd04_selection-parcours_pdipr__2018.zip&outputFormat=application/json&srsName=EPSG:4326",
     attribution: "Département des Alpes-de-Haute-Provence, parcours du PDIPR (02/2024)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/selection-parcours-randonnee-plan-departemental-des-itineraires-promenade-et-randonnee",
     // Le réseau dit GR®/GRP® n'importe où dans la liste (« VTT, GR® ») : écarté.
-    lire: (os) => os.filter((o) => !/GR/i.test(txt(o.properties.reseaux)) && !balisageGr(txt(o.properties.reseaux))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), reseau: txt(o.properties.reseaux), longueurKm: km(o.properties.longueur_3, 0.001) })),
+    // Les circuits VTT sont ceux de sites labellisés par la Fédération française de cyclisme (quatrième visa) : écartés.
+    lire: (os) => os.filter((o) => !/GR/i.test(txt(o.properties.reseaux)) && !balisageGr(txt(o.properties.reseaux)) && !/vtt/i.test(`${txt(o.properties.pratique)} ${txt(o.properties.reseaux)}`)).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), reseau: txt(o.properties.reseaux), longueurKm: km(o.properties.longueur_3, 0.001) })),
     charger: geojson(4326) },
   { cle: "port-cros-pedestre", url: "https://static.data.gouv.fr/resources/itineraires-pedestres-du-parc-national-de-port-cros/20260928-092620/pnpc-itineraires-pedestres.geojson",
     attribution: "Parc national de Port-Cros, itinéraires pédestres (09/2026)", licence: "Licence Ouverte 2.0",
@@ -430,12 +415,7 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   // Mulhouse Alsace Agglomération : jeu COPRODUIT avec le Club Vosgien, fédération de randonnée
   // proche de la FFRandonnée — écarté par prudence en attendant la décision de Cyprien (28/11/2026).
   // aude-velo : retiré le 29/11/2026 — « Axe Littoral - La Narbonnaise » porte le numéro d'itinéraire de l'EV8 : les tronçons de véloroutes ne se distinguent pas des boucles (troisième visa).
-  { cle: "frontonnais", url: "https://static.data.gouv.fr/resources/sentiers-de-randonnees-dans-le-frontonnais/20250516-110719/ccf-sentiersrandonnee.zip",
-    attribution: "Communauté de communes du Frontonnais, sentiers de randonnée (05/2025)", licence: "Licence Ouverte 1.0",
-    page: "https://www.data.gouv.fr/datasets/sentiers-de-randonnees-dans-le-frontonnais",
-    // `code` n'est pas unique (deux « A7 » de longueurs différentes) : l'identifiant est `id`.
-    lire: (os) => os.map((o, i) => ({ id: String(Math.round(Number(o.properties.id)) || i), nom: txt(o.properties.nom_rando), indice: "à pied", segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
-    charger: shpDansZip(/^circuits\.shp$/i) },
+  // frontonnais : retiré le 29/11/2026 (quatrième visa de @Trésorier) — croisés avec le PDIPR de la Haute-Garonne, « De Vignes en Forêts dans le Frontonnais » et « Entre la Rose et l'Orchidée » y sont classés PR ; les autres renvoient « au topoguide ».
   // ══ Deuxième lot du 28/11/2026 (nuit) : course en ville, VTT, vélo — licences relues le même jour ══
   { cle: "isere-vtt", url: ODS("opendata.isere.fr", "pdesi_vtt"),
     attribution: "Département de l'Isère, PDESI VTT (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/pdesi-vtt",
@@ -448,7 +428,10 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     // l'exposition d'un tiers (Cinémathèque de Bretagne, champ TEXTE) est écartée (second visa de @Trésorier).
     // Une balade d'association (« patronage laïque ») est à elle. Les fragments de même nom (« Mer et International »
     // ×15) sont réunis en un parcours, chaîné à la mesure (un tracé troué est refusé).
+    // Quatrième visa : une ligne située sur une autre commune (`DEPCO` Gouesnou, Plougastel, Plouzané…) est à elle,
+    // et une ligne du plan départemental (`PDIPR` « PDIPR » ou « en cours de classification ») peut être un PR.
     lire: (os) => [...regrouper(os, (o) => txt(o.properties.NOM), (o) => txt(o.properties.A_SUPPR) !== "OUI" && !/office du tourisme/i.test(txt(o.properties.TYPE_PARC))
+      && (!txt(o.properties.DEPCO) || txt(o.properties.DEPCO) === "29019") && !txt(o.properties.PDIPR)
       && !/exposition|cin[ée]math[èe]que|patronage|association|amicale|club/i.test(`${txt(o.properties.TEXTE)} ${txt(o.properties.NOM)} ${txt(o.properties.TYPE_PARC)}`))]
       .map(([n, e]) => ({ id: n, nom: n, indice: /training|course|running/i.test(txt(e.objets[0].properties.TYPE_PARC)) ? "Running" as const : "à pied" as const, segments: e.segments,
         longueurKm: e.objets.length === 1 ? km(e.objets[0].properties.LONGUEURKM) ?? e.longueurKm : e.longueurKm })),
@@ -461,7 +444,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   { cle: "clermont-escapad", url: ODS("opendata.clermontmetropole.eu", "liste-des-randonnees-de-lescapad"),
     attribution: "Clermont Auvergne Métropole, randonnées de l'Escapad' (04/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/liste-des-randonnees-de-lescapad",
     // Un balisage qui nomme un autre organisme (« Salamandre » de Ceyrando, une association) : écarté.
-    lire: (os) => os.filter((o) => !balisageGr(txt(o.properties.balisage)) && !/ceyrando|association|club|«/i.test(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id_local"), nom: txt(o.properties.nom_itineraire), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
+    // Les « rectangles jaunes » sont le balisage des PR (la Métropole balise en ronds jaunes) : écartés (quatrième visa).
+    lire: (os) => os.filter((o) => !balisageGr(txt(o.properties.balisage)) && !/ceyrando|association|club|«|rectangles?\s+jaunes?/i.test(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id_local"), nom: txt(o.properties.nom_itineraire), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
     charger: geojson(4326) },
   { cle: "lyon-ens", url: "https://data.grandlyon.com/geoserver/metropole-de-lyon/ows?SERVICE=WFS&VERSION=2.0.0&request=GetFeature&typename=metropole-de-lyon:eco_ecologie.sentier_nature&outputFormat=application/json&SRSNAME=EPSG:4326",
     attribution: "Métropole de Lyon, sentiers nature des espaces naturels sensibles (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/sentiers-nature-des-espaces-naturels-sensibles-de-la-metropole-de-lyon",
@@ -492,10 +476,7 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.NOM), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(txt(o.properties.LONGUEUR).replace(/\s*km$/i, "")) })),
     charger: shpSepare() },
   // toulon-littoral : retiré le 29/11/2026 — des tronçons d'un même circuit ont d'autres gestionnaires (Mairie de Toulon, Conservatoire du Littoral, « Domaine public ») : la part d'un tiers ne se distingue pas circuit par circuit (troisième visa de @Trésorier).
-  { cle: "herault-velo", url: "https://www.herault-data.fr/api/explore/v2.1/catalog/datasets/boucles-cyclotouristiquesde-lherault/exports/geojson",
-    attribution: "Département de l'Hérault, boucles cyclotouristiques (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.herault-data.fr/explore/dataset/boucles-cyclotouristiquesde-lherault/information/",
-    lire: (os) => os.map((o, i) => ({ id: txt(o.properties.numero) || String(i), nom: txt(o.properties.nom_complet) || txt(o.properties.nom), indice: "Vélo (Route)" as const, segments: lignes(o.geometry) })),
-    charger: geojson(4326) },
+  // herault-velo : retiré le 29/11/2026 (quatrième visa de @Trésorier) — 31 liens sur 32 mènent aux fiches de Hérault Tourisme (agence départementale) : le producteur de chaque boucle n'est pas prouvé par le jeu — Cyprien peut lever ce retrait.
   { cle: "herault-pdesi", url: "https://www.herault-data.fr/api/explore/v2.1/catalog/datasets/pdesi-herault/exports/geojson",
     attribution: "Département de l'Hérault, circuits du PDESI (03/2018)", licence: "Licence Ouverte 2.0", page: "https://www.herault-data.fr/explore/dataset/pdesi-herault/information/",
     // Un nom « PR … » : petite randonnée probablement homologuée par la FFRandonnée (voir le Gard) — écarté.
@@ -515,15 +496,13 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   // veloroutes-eure-et-loir : retiré le 29/11/2026 — tout le jeu est fait de tronçons de véloroutes nationales (V40, V41, V47) : il ne donne aucun parcours.
   { cle: "noisy-le-grand", url: "https://opendata.noisylegrand.fr/api/explore/v2.1/catalog/datasets/itineraire_parcours_patrimoine_quartiers/exports/geojson",
     attribution: "Ville de Noisy-le-Grand, randonnées patrimoine par quartier (09/2024)", licence: "Licence Ouverte", page: "https://opendata.noisylegrand.fr/explore/dataset/itineraire_parcours_patrimoine_quartiers/information/",
-    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "numeroparcours"), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry) })),
+    // « A la découverte des Bords de Marne » emprunte probablement un PR du comité de Seine-Saint-Denis (quatrième visa) : écarté.
+    lire: (os) => os.filter((o) => !/bords de marne/i.test(txt(o.properties.nom))).map((o, i) => ({ id: parObjet(o, i, "numeroparcours"), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry) })),
     charger: geojson(4326) },
   // Bordeaux Métropole, « itinéraires vélo et pédestres » : retiré (relecture du 28/11/2026). La source ne
   // NOMME pas ses boucles ; un nom construit par Pacevo serait une valeur inventée.
   // capatlantique-velo : retiré le 29/11/2026 — le producteur des circuits n'est pas prouvé (fiches de l'office de tourisme, circuit commun avec la CARENE) et un nom cite le label « Petite Cité de Caractère ».
-  { cle: "doubs-velo", url: "https://opendata.doubs.fr/api/explore/v2.1/catalog/datasets/itineraires-cyclables/exports/geojson",
-    attribution: "Département du Doubs, itinéraires cyclables (06/2026)", licence: "ODbL 1.0", page: "https://opendata.doubs.fr/explore/dataset/itineraires-cyclables/information/",
-    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom))].map(([n, e]) => ({ id: n, nom: n, indice: "Vélo (Route)" as const, segments: e.segments, longueurKm: e.longueurKm })),
-    charger: geojson(4326) },
+  // doubs-velo : retiré le 29/11/2026 (quatrième visa de @Trésorier) — « Voie des Salines » est la véloroute V586 et deux voies vertes finissent en Haute-Saône (lignes d'autres collectivités).
   { cle: "roumois-seine", url: "https://opendata.roumoiseine.fr/api/explore/v2.1/catalog/datasets/circuit-de-randonnee-en-roumois-seine/exports/geojson",
     attribution: "Communauté de communes Roumois Seine, circuits de randonnée (11/2025)", licence: "ODbL 1.0", page: "https://opendata.roumoiseine.fr/explore/dataset/circuit-de-randonnee-en-roumois-seine/information/",
     // Les circuits entretenus par la communauté de communes (CCRS) seulement ; ceux d'une commune sont à elle.
