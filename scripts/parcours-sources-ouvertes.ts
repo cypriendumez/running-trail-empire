@@ -452,7 +452,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     // Une « portion » ou une « liaison » n'est pas un parcours en soi.
     // Les sentiers gérés par un syndicat mixte (SMPMO, SMIRIL) sont à lui (règle de l'Hérault).
     // Producteur PROUVÉ (troisième visa) : un gestionnaire « ENS … » de la Métropole ; vide ou syndicat mixte = écarté.
-    lire: (os) => os.filter((o) => !/portion|liaison/i.test(txt(o.properties.type)) && /^ENS\s/.test(txt(o.properties.gestionnaire))).map((o, i) => ({ id: parObjet(o, i, "identifiant"), nom: txt(o.properties.nom) + (/variante/i.test(txt(o.properties.type)) && txt(o.properties.commentaire) ? ` (${txt(o.properties.commentaire)})` : ""), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur) })),
+    // Une « variante » (« Jeu de regards », 1,9 km pour une boucle de 10,4) n'est qu'un bout de la boucle principale.
+    lire: (os) => os.filter((o) => !/portion|liaison|variante/i.test(txt(o.properties.type)) && /^ENS\s/.test(txt(o.properties.gestionnaire))).map((o, i) => ({ id: parObjet(o, i, "identifiant"), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur) })),
     charger: geojson(4326) },
   // orange-velo : retiré le 29/11/2026 (visa de @Trésorier) — boucles « créées par l'ADTHV et les services de la CCPOP », certaines hors de son territoire : les lignes d'un tiers ne se distinguent pas.
   { cle: "douaisis", url: "https://static.data.gouv.fr/resources/chemin-de-randonnee-du-douaisis/20180329-103501/CAD_Boucles_GPX.zip",
@@ -484,7 +485,9 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     // Les circuits gérés par le Département (CD34) seulement ; ceux des intercommunalités sont à elles.
     lire: (os) => os.filter((o) => !/^\s*PR(?![\p{L}])/iu.test(txt(o.properties.nom)) && txt(o.properties.etat) !== "non" && txt(o.properties.gestion) === "CD34").map((o, i) => {
       const d = txt(o.properties.discipline);
-      return { id: String(i), nom: txt(o.properties.nom).replace(/^RESEAU VERT\s*(\d+)\s*/i, "Réseau vert $1 · "), indice: /vtt/i.test(d) ? "VTT" as const : "à pied" as const, segments: lignes(o.geometry) };
+      // « RESEAU VERT 06 PUECHABON – LA FONT-DU-GRIFFE » : capitales remises en casse (« Puechabon – La Font-du-Griffe »).
+      const casse = (x: string) => (x === x.toUpperCase() ? x.toLowerCase().replace(/(^|[\s'’(–-])(\p{L})/gu, (_, a, l) => a + l.toUpperCase()).replace(/-(De|Du|Des|La|Le|Les|En|Sur|Sous|Lès|Et)(?=-)/g, (m) => m.toLowerCase()) : x);
+      return { id: String(i), nom: txt(o.properties.nom).replace(/^RESEAU VERT\s*(\d+)\s*(.*)$/i, (_, n, r) => `Réseau vert ${n} · ${casse(r)}`), indice: /vtt/i.test(d) ? "VTT" as const : "à pied" as const, segments: lignes(o.geometry) };
     }),
     charger: geojson(4326) },
   // gers-velo : retiré le 29/11/2026 (visa de @Trésorier) — circuits seulement « répertoriés » par le comité du tourisme, sans producteur prouvé ; des titres citent des GR® et des PR.
@@ -510,6 +513,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     charger: geojson(4326) },
   { cle: "aev-ile-de-france", url: "https://data.iledefrance.fr/api/explore/v2.1/catalog/datasets/itineraire_balade/exports/geojson",
     attribution: "Agence des espaces verts d'Île-de-France, itinéraires de balade (06/2013)", licence: "ODbL 1.0", page: "https://data.iledefrance.fr/explore/dataset/itineraire_balade/information/",
-    lire: (os) => os.map((o, i) => ({ id: `${txt(o.properties.id_promena) || "x"}-${i}`, nom: txt(o.properties.nom_b).replace(/^./, (c) => c.toUpperCase()), indice: "à pied" as const, segments: lignes(o.geometry) })),
+    // Une promenade arrive parfois en morceaux (`id_promena` 4 : trois lignes « … à Mélique ») : réunis, chaînés à la mesure.
+    lire: (os) => [...regrouper(os, (o) => txt(o.properties.id_promena) || txt(o.properties.nom_b))]
+      .map(([n, e]) => ({ id: n, nom: txt(e.objets[0].properties.nom_b).replace(/d"/g, "d'").replace(/^./, (c) => c.toUpperCase()), indice: "à pied" as const, segments: e.segments, longueurKm: e.objets.length > 1 ? e.longueurKm : undefined })),
     charger: geojson(4326) },
 ];

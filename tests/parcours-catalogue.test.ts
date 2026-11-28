@@ -825,7 +825,11 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.deepEqual(noms("lunel-pedestre", [o({ numero: 1, nom: "Les châteaux du Muscat de Lunel" }), o({ numero: 2, nom: "Le Vidourle" })]), ["Le Vidourle"]);
   assert.deepEqual(noms("noisy-le-grand", [o({ numeroparcours: 1, nom: "A la découverte des Bords de Marne" }), o({ numeroparcours: 2, nom: "Le Mont d'Est" })]), ["Le Mont d'Est"]);
   assert.deepEqual(noms("herault-pdesi", [o({ nom: "PR LE DEVOIS", gestion: "CD34" }), o({ nom: "RESEAU VERT 18 CABREROLLES", discipline: "VTT", gestion: "CD34" }), o({ nom: "Fermé", etat: "non", gestion: "CD34" }),
-    o({ nom: "RESEAU VERT 20 D'UNE INTERCO", discipline: "VTT", gestion: "CCLL" })]), ["Réseau vert 18 · CABREROLLES"]);
+    o({ nom: "RESEAU VERT 20 D'UNE INTERCO", discipline: "VTT", gestion: "CCLL" })]), ["Réseau vert 18 · Cabrerolles"]);
+  assert.deepEqual(noms("herault-pdesi", [o({ nom: "RESEAU VERT 06 PUECHABON – LA FONT-DU-GRIFFE", gestion: "CD34" })]), ["Réseau vert 06 · Puechabon – La Font-du-Griffe"]);
+  assert.deepEqual(noms("lyon-ens", [o({ identifiant: 47, nom: "Jeu de regards", type: "boucle", gestionnaire: "ENS Plateau de Méginand" }), o({ identifiant: 3, nom: "Jeu de regards", type: "variante", gestionnaire: "ENS Plateau de Méginand" })]), ["Jeu de regards"], "une variante n'est qu'un bout de la boucle");
+  const aev = src("aev-ile-de-france").lire([o({ id_promena: 4, nom_b: "découverte d\"une hêtraie" }, 0), o({ id_promena: 4, nom_b: "découverte d'une hêtraie" }, 0.01), o({ id_promena: 5, nom_b: "bois de la tour" }, 1)]);
+  assert.deepEqual(aev.map((c) => [c.nom, c.segments.length]), [["Découverte d'une hêtraie", 2], ["Bois de la tour", 1]], "les morceaux d'une promenade réunis");
 
   // Un champ QUELCONQUE qui cite la FFRandonnée ou un comité fait écarter l'objet (l'import l'applique à chaque objet de chaque source).
   assert.ok(citeFfrandonnee({ name: "Balade à Roulettes n°1", source_nom: "Comité Départemental de la Randonnée Pédestre des Pyrénées-Atlantiques" }), "le producteur des « Balades à roulettes »");
