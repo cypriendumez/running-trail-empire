@@ -12,6 +12,11 @@
  * Chaque adaptateur rend des candidats bruts ; la mesure (chaînage, tracé troué refusé, altitude
  * IGN, commune, sport) et le dédoublonnage sont ceux de l'import national (parcours-importer.ts).
  */
+import { readFileSync, readdirSync, existsSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { versWgs84, systemeDe, lireWkb, hexEnOctets, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "./parcours-formats";
+
 type LL = [number, number];
 type Geometrie = { type: string; coordinates?: unknown; geometries?: Geometrie[] };
 type Objet = { properties: Record<string, unknown>; geometry: Geometrie | null };
@@ -19,7 +24,8 @@ type Objet = { properties: Record<string, unknown>; geometry: Geometrie | null }
 /** Le sport donné par la source : précis (`Running`, `Trail`…), « à pied » (le relief tranche), ou `null` (écarté). */
 export type Indice = "Running" | "Trail" | "VTT" | "Vélo (Route)" | "à pied" | null;
 
-export type CandidatOuvert = { id: string; nom: string; indice: Indice; segments: LL[][]; reseau?: string };
+/** `longueurKm` : la longueur que la SOURCE annonce, quand elle la donne (contrôle du tracé à l'import). */
+export type CandidatOuvert = { id: string; nom: string; indice: Indice; segments: LL[][]; reseau?: string; longueurKm?: number | null };
 
 export type SourceOuverte = {
   cle: string;                 // court, stable : entre dans l'identifiant de chaque parcours
@@ -28,6 +34,11 @@ export type SourceOuverte = {
   licence: "Licence Ouverte 2.0" | "Licence Ouverte 1.0" | "ODbL 1.0";
   page: string;                // où la licence est écrite
   lire: (objets: Objet[]) => CandidatOuvert[];
+  /**
+   * Le fichier téléchargé n'est pas un GeoJSON en WGS 84 (Shapefile, GeoPackage, GPX, WKB,
+   * Lambert 93…) : `charger` le lit en objets GeoJSON en [longitude, latitude].
+   */
+  charger?: (fichier: string) => Objet[];
 };
 
 /** Toutes les lignes d'une géométrie (LineString, MultiLineString, GeometryCollection). */
@@ -40,6 +51,8 @@ export function lignes(g: Geometrie | null | undefined): LL[][] {
 }
 
 const txt = (v: unknown) => (v == null || v === "None" ? "" : String(v)).trim();
+/** Une longueur annoncée par la source, en km (`facteur` 0,001 pour des mètres) ; illisible ou nulle = `null`. */
+const km = (v: unknown, facteur = 1) => { const n = Number(txt(v).replace(",", ".").replace(/\s*km$/i, "")); return Number.isFinite(n) && n > 0 ? Math.round(n * facteur * 1000) / 1000 : null; };
 
 /** « À pied », « Pédestre », « pedestre », « A pied », « piéton » … */
 export function indiceDePratique(p: string): Indice {
@@ -52,6 +65,115 @@ export function indiceDePratique(p: string): Indice {
   if (/pied|p[ée]destre|pi[ée]ton|marche|randonn/.test(s)) return "à pied";
   return null;
 }
+
+// ── Chargeurs des formats autres que le GeoJSON en WGS 84 (28/11/2026, soir) ─────────────────
+const multi = (lignes: LL[][]): Geometrie => ({ type: "MultiLineString", coordinates: lignes });
+
+/** Les coordonnées d'une géométrie converties (2D : l'altitude de la source n'est pas reprise). */
+function convertir(g: Geometrie | null, f: (p: [number, number]) => LL): Geometrie | null {
+  if (!g) return null;
+  return multi(lignes(g).map((l) => l.map((p) => f([p[0], p[1]]))));
+}
+
+/** Un GeoJSON dans un autre système (Lambert 93…), ou dans un autre encodage que l'UTF-8. */
+export const geojson = (srid: number, encodage: BufferEncoding = "utf8") => (fichier: string): Objet[] => {
+  const j = JSON.parse(readFileSync(fichier, encodage)) as { features?: Objet[]; crs?: { properties?: { name?: string } } };
+  const declare = j.crs?.properties?.name ? systemeDe(j.crs.properties.name) : null;
+  if (declare != null && declare !== srid) throw new Error(`${fichier} : système ${declare}, ${srid} attendu`);
+  const f = versWgs84(srid);
+  return (j.features ?? []).map((o) => ({ properties: o.properties ?? {}, geometry: convertir(o.geometry, f) }));
+};
+
+/** L'archive décompressée UNE fois à côté du fichier (`<fichier>.x/`) ; ses fichiers, par chemin. */
+function archive(fichier: string): string[] {
+  const d = `${fichier}.x`;
+  if (!existsSync(d)) { mkdirSync(d, { recursive: true }); execFileSync("unzip", ["-o", "-q", fichier, "-d", d]); }
+  return (readdirSync(d, { recursive: true }) as string[]).map((x) => path.join(d, x));
+}
+const unSeul = (fichiers: string[], motif: RegExp, quoi: string) => {
+  const t = fichiers.filter((f) => motif.test(path.basename(f)));
+  if (t.length !== 1) throw new Error(`${quoi} : ${t.length} fichiers pour ${motif}`);
+  return t[0];
+};
+
+export const geojsonDansZip = (motif: RegExp, srid = 4326) => (fichier: string) => geojson(srid)(unSeul(archive(fichier), motif, fichier));
+
+/** Un Shapefile de polylignes dans une archive : système lu dans le .prj (inconnu = erreur), encodage dans le .cpg. */
+export const shpDansZip = (motif: RegExp) => (fichier: string): Objet[] => {
+  const shp = unSeul(archive(fichier), motif, fichier);
+  const base = shp.slice(0, -4);
+  const voisin = (ext: string) => [base + ext, base + ext.toUpperCase()].find(existsSync);
+  const prj = voisin(".prj"), cpg = voisin(".cpg");
+  const f = versWgs84(prj ? systemeDe(readFileSync(prj, "utf8")) : null);
+  const enc = cpg && /utf-?8/i.test(readFileSync(cpg, "utf8")) ? "utf-8" : "latin1";
+  const geo = lireShp(readFileSync(shp)), table = lireDbf(readFileSync(voisin(".dbf")!), enc);
+  if (geo.length !== table.length) throw new Error(`${shp} : ${geo.length} formes pour ${table.length} lignes`);
+  return geo.map((l, i) => ({ properties: table[i], geometry: multi(l.map((x) => x.map(f))) }));
+};
+
+/** Une table d'un GeoPackage (lue par sqlite3 en JSON, géométrie en hexadécimal). */
+export const gpkg = (table: string, colonne = "geom") => (fichier: string): Objet[] => {
+  const sortie = execFileSync("sqlite3", ["-json", fichier, `select *, hex("${colonne}") as geom_hex__ from "${table}"`], { maxBuffer: 1 << 30 }).toString("utf8");
+  return (JSON.parse(sortie || "[]") as Record<string, unknown>[]).map((r) => {
+    const { lignes: l, srid } = lireWkb(hexEnOctets(String(r.geom_hex__)));
+    const f = versWgs84(srid);
+    const props = Object.fromEntries(Object.entries(r).filter(([k]) => k !== colonne && k !== "geom_hex__"));
+    return { properties: props, geometry: multi(l.map((x) => x.map(f))) };
+  });
+};
+
+/** Des GPX dans une archive : un objet par trace (`nom` de la trace, `fichier` d'origine). */
+export const gpxDansZip = () => (fichier: string): Objet[] => archive(fichier).filter((f) => f.toLowerCase().endsWith(".gpx")).sort()
+  .flatMap((f) => lireGpx(readFileSync(f, "utf8")).map((t, i) => ({ properties: { nom: t.nom, fichier: `${path.basename(f, ".gpx")}${i ? `-${i}` : ""}` }, geometry: multi(t.lignes) })));
+
+/** Le « schéma national des itinéraires de randonnée » en CSV, géométrie WKT dans un système donné. */
+export const csvWkt = (srid: number, colonne = "geometry") => (fichier: string): Objet[] => {
+  const f = versWgs84(srid);
+  return lireCsv(readFileSync(fichier, "utf8")).map((r) => ({ properties: r, geometry: multi(lireWkt(r[colonne] ?? "").map((l) => l.map(f))) }));
+};
+
+/** Une table JSON dont la géométrie est en (E)WKB hexadécimal, dans `cle` (Nièvre : { Randonnee: [...] }). */
+export const jsonWkb = (cle: string, encodage: BufferEncoding, colonne = "geometry") => (fichier: string): Objet[] =>
+  ((JSON.parse(readFileSync(fichier, encodage)) as Record<string, Record<string, unknown>[]>)[cle] ?? []).map((r) => {
+    const { lignes: l, srid } = lireWkb(hexEnOctets(String(r[colonne] ?? "")));
+    return { properties: Object.fromEntries(Object.entries(r).filter(([k]) => k !== colonne)), geometry: multi(l.map((x) => x.map(versWgs84(srid)))) };
+  });
+
+/**
+ * « PR » comme TYPE de sentier dans le nom (« PR36 Le chemin de Masmolène », « Marais de Trestel
+ * PR ») : c'est la numérotation départementale de la petite randonnée, pas le nom. Retiré du nom
+ * (la marque n'est jamais affichée) et rendu à la référence ; `marqueFfrandonnee` juge ensuite le
+ * nom qui reste. Un nom qui n'est plus qu'un numéro (« Variante PR44 ») est vidé, donc écarté.
+ */
+export function sansTypePr(nom: string): { nom: string; reseau: string } {
+  let n = nom.trim(), reseau = "";
+  const tete = /^(?:variante\s+)?PR\s?\d+[a-z]?(?:\s*(?:bis|ter))?\s*[-–:.]?\s*/i.exec(n);
+  if (tete) { reseau = tete[0].replace(/variante/i, "").trim(); n = (/^variante/i.test(tete[0]) ? "Variante " : "") + n.slice(tete[0].length); }
+  const queue = /\s+PR\s*$/i.exec(n);
+  if (queue) { reseau = reseau || "PR"; n = n.slice(0, queue.index); }
+  n = n.trim();
+  return { nom: /^(variante)?$/i.test(n) ? "" : n, reseau };
+}
+
+/** Une pratique « pédestre » d'un nom qui dit autre chose (« Circuit VTT Planot de Loubat »). */
+const indiceDuNom = (nom: string, defaut: Indice): Indice => (/\bvtt\b/i.test(nom) ? "VTT" : /\bv[ée]lo\b|cyclo/i.test(nom) ? "Vélo (Route)" : defaut);
+
+/** Les tronçons d'un même itinéraire réunis (Haute-Garonne, Aude) : la mesure les chaîne et refuse un tracé troué. */
+function regrouper(os: Objet[], cle: (o: Objet) => string, garder: (o: Objet) => boolean = () => true): Map<string, { objets: Objet[]; segments: LL[][] }> {
+  const par = new Map<string, { objets: Objet[]; segments: LL[][] }>();
+  for (const o of os) {
+    if (!garder(o)) continue;
+    const k = cle(o);
+    if (!k) continue;
+    const e = par.get(k) ?? { objets: [], segments: [] };
+    e.objets.push(o); e.segments.push(...lignes(o.geometry));
+    par.set(k, e);
+  }
+  return par;
+}
+
+/** Un organisme de la FFRandonnée comme producteur (comité départemental, fédération) : écarté. */
+export const producteurFfrandonnee = (p: string) => /^\s*(CDRP|CDRando|FFRP|FFRandonn|Comit[ée] d[ée]partemental de (la )?randonn)/i.test(p);
 
 const ODS = (portail: string, jeu: string) => `https://${portail}/api/explore/v2.1/catalog/datasets/${jeu}/exports/geojson`;
 const parObjet = (o: Objet, i: number, cle: string) => txt(o.properties[cle]) || String(i);
@@ -167,4 +289,144 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
       }
       return [...par].map(([n, segs]) => ({ id: n, nom: `Voie verte · ${n}`, indice: "Vélo (Route)" as const, segments: segs }));
     } },
+  // ══ Ajouts du 28/11/2026 (soir) : départements, agglomérations, parcs — licence relue le 28/11/2026 ══
+  // Chaque licence est celle de la page du jeu, publiée par son PRODUCTEUR (pas par un tiers : les
+  // jeux obtenus par une demande CADA et republiés par « Madada » sont écartés, la licence n'y est
+  // pas celle du producteur). Les itinéraires d'un comité de la FFRandonnée sont écartés.
+  { cle: "dordogne", url: "https://static.data.gouv.fr/resources/boucles-de-randonnee-inscrites-au-plan-departemental-des-itineraires-de-petite-randonnee-du-departement-de-la-dordogne/20220617-160319/boucles-pdipr-cd24.json",
+    attribution: "Département de la Dordogne, boucles du PDIPR (06/2022)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/boucles-de-randonnee-inscrites-au-plan-departemental-des-itineraires-de-petite-randonnee-du-departement-de-la-dordogne",
+    // 4 boucles portent le nom d'une application commerciale (« SityTrail - B1… ») : écartées, le tracé
+    // pourrait venir de cette application et non du département.
+    lire: (os) => os.filter((o) => !/sity\s*trail/i.test(txt(o.properties.NOM_BOUCLE))).map((o, i) => ({ id: parObjet(o, i, "OBJECTID"), nom: txt(o.properties.NOM_BOUCLE), indice: indiceDuNom(txt(o.properties.NOM_BOUCLE), "à pied"), segments: lignes(o.geometry), longueurKm: km(o.properties.LONGUEUR) })),
+    charger: geojson(4326) },
+  { cle: "ain", url: "https://departement-ain.opendata.arcgis.com/api/download/v1/items/09837461f2e146fda2fafc7aa0698a10/geojson?layers=101",
+    attribution: "Département de l'Ain, itinéraires du PDIPR (02/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/pdipr-itineraire",
+    // Seulement ce que le département DIFFUSE (`g_diffusion`), pédestre, et pas un balisage « en projet ».
+    lire: (os) => os.filter((o) => txt(o.properties.g_diffusion) === "OUI" && /p[ée]destre/i.test(txt(o.properties.g_usage)) && !/projet/i.test(txt(o.properties.g_balisage)))
+      .map((o, i) => ({ id: parObjet(o, i, "globalid"), nom: txt(o.properties.g_nom_iti), indice: "à pied", segments: lignes(o.geometry), reseau: txt(o.properties.g_n_prog), longueurKm: km(o.properties.dist_num) })),
+    charger: geojson(4326) },
+  { cle: "nievre", url: "https://static.data.gouv.fr/resources/departement-de-la-nievre-randonnees/20260602-060011/cd58-randonnee-2025.json",
+    attribution: "Département de la Nièvre, randonnées (06/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/departement-de-la-nievre-randonnees",
+    // Écartés : GR®, GRP® (balisage ou pratique « Grande Randonnée »), comité de la FFRandonnée (CDRP).
+    lire: (os) => os.filter((o) => !producteurFfrandonnee(txt(o.properties.producteur)) && !/grande/i.test(txt(o.properties.pratique)) && !/\bGRP?\b/.test(txt(o.properties.balisage)))
+      .map((o, i) => ({ id: parObjet(o, i, "id_local"), nom: txt(o.properties.nom_itineraire), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), reseau: txt(o.properties.balisage), longueurKm: km(o.properties.longueur) })),
+    charger: jsonWkb("Randonnee", "latin1") },
+  { cle: "haute-garonne", url: "https://data.haute-garonne.fr/api/explore/v2.1/catalog/datasets/itineraires-promenades-randonnees-haute-garonne/exports/geojson",
+    attribution: "Département de la Haute-Garonne, itinéraires du PDIPR (11/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/plan-departemental-des-itineraires-de-promenade-et-de-randonnee-pdipr-2",
+    // Des TRONÇONS (2 425) : un itinéraire = ses tronçons de même nom, chaînés à la mesure (un tracé
+    // troué est refusé). Les tronçons des GR® ne sont pas repris.
+    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_itineraire), (o) => !/^GR/i.test(txt(o.properties.type_itineraire)))]
+      .map(([n, e]) => ({ id: n, nom: n, indice: indiceDuNom(n, "à pied"), segments: e.segments })),
+    charger: geojson(4326) },
+  { cle: "eure-et-loir-vtt", url: ODS("data.eurelien.fr", "circuits-de-randonnee-vtt-en-eure-et-loir1"),
+    attribution: "Département d'Eure-et-Loir, circuits VTT (02/2022)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnee-vtt-en-eure-et-loir",
+    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.title), indice: "VTT", segments: lignes(o.geometry) })) },
+  { cle: "eure-et-loir-velo", url: ODS("data.eurelien.fr", "circuits-de-randonnee-a-velo-en-eure-et-loir"),
+    attribution: "Département d'Eure-et-Loir, circuits à vélo (11/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnee-a-velo-en-eure-et-loir",
+    lire: (os) => os.map((o, i) => ({ id: txt(o.properties.title) || String(i), nom: txt(o.properties.title), indice: "Vélo (Route)", segments: lignes(o.geometry) })) },
+  { cle: "lannion", url: "https://datarmor.cotesdarmor.fr/data-fair/api/v1/datasets/itineraires-de-randonnee-pedestre/convert",
+    attribution: "Lannion-Trégor Communauté, itinéraires de randonnée pédestre (11/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/itineraires-de-randonnee-pedestre-de-lannion-tregor-communaute",
+    lire: (os) => os.filter((o) => !producteurFfrandonnee(txt(o.properties.organisme))).map((o, i) => {
+      const { nom, reseau } = sansTypePr(txt(o.properties.nom));
+      return { id: parObjet(o, i, "iti_id"), nom, indice: "à pied" as const, segments: lignes(o.geometry), reseau, longueurKm: km(o.properties.longueur, 0.001) };
+    }),
+    charger: geojson(4326, "latin1") },
+  { cle: "cotes-darmor", url: "https://datarmor.cotesdarmor.fr/data-fair/api/v1/datasets/itineraires-de-randonnee-inscrits-au-pdipr-du-departement-des-cotes-darmor/raw",
+    attribution: "Département des Côtes-d'Armor, itinéraires du PDIPR (11/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/itineraires-de-randonnee-inscrits-au-pdipr-du-departement-des-cotes-darmor",
+    // « Schéma national des itinéraires de randonnée » ; écartés : comité de la FFRandonnée (CDRP), GR®.
+    lire: (os) => os.filter((o) => !producteurFfrandonnee(txt(o.properties.producteur)) && !/\bGR/.test(txt(o.properties.balisage))).map((o, i) => {
+      const { nom, reseau } = sansTypePr(txt(o.properties.nom_itineraire));
+      const pr = txt(o.properties.pratique);
+      return { id: parObjet(o, i, "id_local"), nom, indice: /accessible/i.test(pr) ? "à pied" as const : indiceDePratique(pr), segments: lignes(o.geometry), reseau: [reseau, txt(o.properties.balisage)].filter(Boolean).join(","), longueurKm: km(o.properties.longueur, 0.001) };
+    }),
+    charger: csvWkt(2154) },
+  { cle: "chatellerault", url: "https://static.data.gouv.fr/resources/chemins-de-randonnees-ca-grand-chatellerault/20260309-092948/chemins-rando.gpkg",
+    attribution: "Communauté d'agglomération de Grand Châtellerault, chemins de randonnée (03/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/chemins-de-randonnees-ca-grand-chatellerault",
+    // `valide` : le circuit est entretenu ; « pas géré actuellement » : écarté.
+    lire: (os) => os.filter((o) => txt(o.properties.valide) === "Oui" && !/pas g[ée]r/i.test(txt(o.properties.observ)))
+      .map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: "à pied", segments: lignes(o.geometry), longueurKm: km(o.properties.longueur2) })),
+    charger: gpkg("chemins_rando") },
+  { cle: "capatlantique", url: ODS("data.capatlantique.fr", "244400610_circuits-rando"),
+    attribution: "Cap Atlantique, circuits de randonnée (09/2025)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnees-pour-le-territoire-de-cap-atlantique",
+    // `kilometre` est en MÈTRES dans ce jeu (« 11692,68 » pour une boucle de Guérande).
+    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.nom), indice: "à pied", segments: lignes(o.geometry), longueurKm: km(o.properties.kilometre, 0.001) })) },
+  { cle: "besancon", url: "https://datasets.grandbesancon.fr/fichiers/randogbm/Fichiers_GPX_randonnees_Besancon_2024.zip",
+    attribution: "Grand Besançon Métropole, circuits de randonnée (11/2024)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnees-4",
+    lire: (os) => os.map((o) => ({ id: txt(o.properties.fichier), nom: txt(o.properties.nom).replace(/\s+-\s+Besan[çc]on Grandes Heures Nature$/i, ""), indice: indiceDuNom(txt(o.properties.nom), "à pied"), segments: lignes(o.geometry) })),
+    charger: gpxDansZip() },
+  { cle: "saint-nazaire", url: ODS("data.saintnazaireagglo.fr", "244400644_circuits_rando_carene"),
+    attribution: "Saint-Nazaire Agglo (CARENE), circuits de randonnée (10/2025)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnees-sur-le-territoire-de-saint-nazaire-agglo-1",
+    lire: (os) => os.map((o, i) => ({ id: txt(o.properties.nom) || String(i), nom: txt(o.properties.nom), indice: "à pied", segments: lignes(o.geometry), longueurKm: km(o.properties.kilometre) })) },
+  { cle: "lunel-pedestre", url: "https://static.data.gouv.fr/resources/circuits-de-randonnee-pedestre/20261110-000208/202611-circuits-pedestres-geojson-wgs84-4326.zip",
+    attribution: "Lunel Agglo, circuits de randonnée pédestre (11/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnee-pedestre",
+    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "numero"), nom: txt(o.properties.nom), indice: "à pied", segments: lignes(o.geometry) })),
+    charger: geojsonDansZip(/\.geojson$/i) },
+  { cle: "lunel-vtt", url: "https://static.data.gouv.fr/resources/circuits-vtt/20261110-000142/202611-circuits-vtt-geojson-wgs84-4326.zip",
+    attribution: "Lunel Agglo, circuits VTT (11/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/circuits-vtt",
+    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "numero"), nom: txt(o.properties.nom_itineraire).replace(/^Circuit n°\s*\d+\s*-\s*/i, ""), indice: "VTT", segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
+    charger: geojsonDansZip(/\.geojson$/i) },
+  { cle: "alpes-haute-provence", url: "https://www.datasud.fr/geoserver/conseil-departemental-des-alpes-de-haute-provence/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=conseil-departemental-des-alpes-de-haute-provence:cd04_selection-parcours_pdipr__2018.zip&outputFormat=application/json&srsName=EPSG:4326",
+    attribution: "Département des Alpes-de-Haute-Provence, parcours du PDIPR (02/2021)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/selection-parcours-randonnee-plan-departemental-des-itineraires-promenade-et-randonnee",
+    // Le réseau dit GR®/GRP® n'importe où dans la liste (« VTT, GR® ») : écarté.
+    lire: (os) => os.filter((o) => !/GR/i.test(txt(o.properties.reseaux))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), reseau: txt(o.properties.reseaux), longueurKm: km(o.properties.longueur_3, 0.001) })),
+    charger: geojson(4326) },
+  { cle: "port-cros-pedestre", url: "https://static.data.gouv.fr/resources/itineraires-pedestres-du-parc-national-de-port-cros/20260928-092620/pnpc-itineraires-pedestres.geojson",
+    attribution: "Parc national de Port-Cros, itinéraires pédestres (09/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/itineraires-pedestres-du-parc-national-de-port-cros",
+    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom).replace(/\s+/g, " "), indice: "à pied", segments: lignes(o.geometry) })),
+    charger: geojson(2154) },
+  { cle: "port-cros-velo", url: "https://static.data.gouv.fr/resources/itineraires-velo-du-parc-national-de-port-cros/20260928-100839/pnpc-itineraires-velo.geojson",
+    attribution: "Parc national de Port-Cros, itinéraires vélo (09/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/itineraires-velo-du-parc-national-de-port-cros",
+    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom).replace(/\s+/g, " "), indice: "VTT", segments: lignes(o.geometry) })),
+    charger: geojson(2154) },
+  { cle: "gard", url: "https://static.data.gouv.fr/resources/pdipr-chemin-de-petite-randonnee-pr/20251231-144128/pdipr-pr-cd30.geojson",
+    attribution: "Département du Gard, chemins de petite randonnée du PDIPR (12/2025)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/pdipr-chemin-de-petite-randonnee-pr",
+    lire: (os) => os.filter((o) => txt(o.properties.structure) === "Département").map((o, i) => {
+      const { nom, reseau } = sansTypePr(txt(o.properties.name));
+      return { id: parObjet(o, i, "id"), nom, indice: "à pied" as const, segments: lignes(o.geometry), reseau };
+    }),
+    charger: geojson(2154) },
+  { cle: "m2a", url: ODS("data.mulhouse-alsace.fr", "m2a_les-circuits-de-randonnees-pedestres_m2a"),
+    attribution: "Mulhouse Alsace Agglomération et Club Vosgien, circuits de randonnée pédestre (07/2026)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/les-circuits-de-randonnees-pedestres-sur-le-territoire-de-m2a",
+    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.designatio).replace(/^Cicuit/, "Circuit"), indice: "à pied", segments: lignes(o.geometry), longueurKm: km(o.properties.longueur) })) },
+  { cle: "aude-velo", url: ODS("opendata.aude.fr", "cd11-veloroutes-voies-vertes"),
+    attribution: "Département de l'Aude, véloroutes et voies vertes (08/2023)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/veloroutes-et-voies-vertes-du-departement-de-laude",
+    // Les tronçons d'un même itinéraire (`n_iti` + nom) réunis.
+    lire: (os) => [...regrouper(os, (o) => `${txt(o.properties.n_iti)}|${txt(o.properties.nom)}`)]
+      .map(([k, e]) => ({ id: k, nom: k.split("|")[1], indice: "Vélo (Route)" as const, segments: e.segments })) },
+  { cle: "saint-lo", url: "https://dcat-server.azurewebsites.net/7b195c828aa74577afec7d6c223cddaa/ZwfwKQP3yKYIY2i9paULtVkWRypC0/download/cc9869d3b1a544ddbadad5b3beb6f532/601a3709e18549ea9868df9cde123e7d",
+    attribution: "Saint-Lô Agglo, circuits de randonnée (08/2023)", licence: "Licence Ouverte 2.0",
+    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnees-direction-du-developpement-economique-et-de-la-promotion-du-territoire-saint-lo-agglo-attitude-manche-2023",
+    // Un circuit à plusieurs usages (« Equestre / VTT / Pédestre ») : le premier usage RETENU (à pied, puis VTT, puis vélo).
+    lire: (os) => os.map((o, i) => {
+      const usages = txt(o.properties.type).split("/").map((u) => indiceDePratique(u.trim()));
+      const indice = (["à pied", "Running", "Trail", "VTT", "Vélo (Route)"] as const).find((x) => usages.includes(x)) ?? null;
+      return { id: String(i), nom: txt(o.properties.nom), indice, segments: lignes(o.geometry), longueurKm: km(o.properties.distance) };
+    }),
+    charger: shpDansZip(/\.shp$/i) },
+  { cle: "frontonnais", url: "https://static.data.gouv.fr/resources/sentiers-de-randonnees-dans-le-frontonnais/20250516-110719/ccf-sentiersrandonnee.zip",
+    attribution: "Communauté de communes du Frontonnais, sentiers de randonnée (05/2025)", licence: "Licence Ouverte 1.0",
+    page: "https://www.data.gouv.fr/datasets/sentiers-de-randonnees-dans-le-frontonnais",
+    // `code` n'est pas unique (deux « A7 » de longueurs différentes) : l'identifiant est `id`.
+    lire: (os) => os.map((o, i) => ({ id: String(Math.round(Number(o.properties.id)) || i), nom: txt(o.properties.nom_rando), indice: "à pied", segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
+    charger: shpDansZip(/^circuits\.shp$/i) },
 ];

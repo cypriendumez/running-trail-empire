@@ -2,6 +2,7 @@
  * AJOUTER DES PARCOURS AU CATALOGUE, DEPUIS DES SOURCES OUVERTES ET VÉRIFIÉES.
  *
  *   npx tsx scripts/parcours-importer.ts --region 28 [--metropole] [--ign] [--ecrire] [--cache <dossier>]
+ *   npx tsx scripts/parcours-importer.ts --ouverts <dossier> [--sources dordogne,ain,…] --traces-catalogue <f.jsonl> --cache <dossier>
  *
  * Cyprien, 27/11/2026 : « trouve en ligne, via de vraies sources fiables, plein de parcours —
  * surtout course à pied, trail, randonnée et vélo ; à Rouen il n'y a quasiment rien ». Les
@@ -40,6 +41,8 @@ export type Candidat = {
   nom: string;
   /** Source ouverte (parcours-sources-ouvertes.ts) : son attribution, sa licence, son indice de sport. */
   attribution?: string; licence?: string; indice?: Indice;
+  /** La longueur que la source annonce (km), quand elle la donne : le tracé mesuré doit s'en approcher. */
+  longueurSourceKm?: number | null;
   osm?: { id: number; route: string };
   nature?: string;            // IGN : « Itinéraire cyclable », « Itinéraire de randonnée pédestre »…
   segments?: LL[][];          // géométrie fournie par la source (Métropole, IGN)
@@ -281,7 +284,7 @@ export const REGIONS = ["11", "24", "27", "28", "32", "44", "52", "53", "75", "7
 
 async function candidatsOsm(region: string, connus: Set<number>): Promise<Candidat[]> {
   const q = `[out:json][timeout:300];area["ref:INSEE"="${region}"]["boundary"="administrative"]["admin_level"="4"]->.a;`
-    + `rel(area.a)[type=route][route~"^(hiking|foot|running|bicycle|mtb)$"]["name"];out tags;`;
+    + `rel(area.a)[type=route][route~"^(hiking|foot|running|bicycle|mtb|fitness_trail)$"]["name"];out tags;`;
   const j = await overpass(q);
   return (j.elements ?? [])
     .filter((e) => !connus.has(e.id) && !raisonDeRetrait(e.tags ?? {}) && !marqueFfrandonnee(e.tags?.name ?? "", e.tags))
@@ -333,26 +336,35 @@ async function candidatsIgn(cadre?: string): Promise<Candidat[]> {
  * d'office : pratique non retenue (équestre, alpinisme…), sans nom, et tout ce qui relève de la
  * FFRandonnée (nom, ou réseau « GR® » de la source).
  */
-async function candidatsOuverts(dossier: string): Promise<{ candidats: Candidat[]; ecartes: Record<string, number> }> {
+async function candidatsOuverts(dossier: string, seules?: string[]): Promise<{ candidats: Candidat[]; ecartes: Record<string, number> }> {
   mkdirSync(dossier, { recursive: true });
   const candidats: Candidat[] = [];
   const ecartes: Record<string, number> = {};
   const ecarter = (k: string) => { ecartes[k] = (ecartes[k] ?? 0) + 1; };
-  for (const src of SOURCES_OUVERTES) {
-    const f = path.join(dossier, `${src.cle}.json`);
+  if (seules) { const inconnues = seules.filter((c) => !SOURCES_OUVERTES.some((s) => s.cle === c)); if (inconnues.length) throw new Error(`sources inconnues : ${inconnues.join(", ")}`); }
+  for (const src of SOURCES_OUVERTES.filter((s) => !seules || seules.includes(s.cle))) {
+    // Un fichier qui n'est pas du GeoJSON (archive, GeoPackage…) est gardé tel quel, en OCTETS.
+    const f = path.join(dossier, src.charger ? `${src.cle}.brut` : `${src.cle}.json`);
     if (!existsSync(f)) {
       const r = await fetch(src.url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(180000) });
       if (!r.ok) throw new Error(`${src.cle} : ${r.status}`);
-      writeFileSync(f, await r.text());
+      writeFileSync(f, Buffer.from(await r.arrayBuffer()));
     }
-    const objets = (JSON.parse(readFileSync(f, "utf8")) as { features?: never[] }).features ?? [];
-    for (const c of src.lire(objets)) {
-      if (!c.indice) { ecarter("pratique non retenue"); continue; }
-      if (!c.nom) { ecarter("sans nom"); continue; }
-      if (marqueFfrandonnee(c.nom, { ref: c.reseau ?? "" })) { ecarter("FFRandonnée (GR®)"); continue; }
-      candidats.push({ cle: `ouv-${src.cle}-${c.id}`, source: "ouvert", nom: c.nom, segments: c.segments, attribution: src.attribution, licence: src.licence, indice: c.indice });
+    const objets = src.charger ? src.charger(f) : (JSON.parse(readFileSync(f, "utf8")) as { features?: never[] }).features ?? [];
+    const lus = src.lire(objets);
+    const vues = new Set<string>();
+    for (const c of lus) {
+      // Par source, pour le rapport : ce qui est écarté à la lecture, et pourquoi.
+      const non = (k: string) => ecarter(`${src.cle} · ${k}`);
+      if (!c.indice) { non("pratique non retenue"); continue; }
+      if (!c.nom) { non("sans nom"); continue; }
+      if (marqueFfrandonnee(c.nom, { ref: c.reseau ?? "" })) { non("FFRandonnée (GR®)"); continue; }
+      // Deux objets de même identifiant : le second écraserait la mesure du premier.
+      if (vues.has(c.id)) { non("identifiant en double"); continue; }
+      vues.add(c.id);
+      candidats.push({ cle: `ouv-${src.cle}-${c.id}`, source: "ouvert", nom: c.nom, segments: c.segments, attribution: src.attribution, licence: src.licence, indice: c.indice, longueurSourceKm: c.longueurKm ?? null });
     }
-    console.log(`  ${src.cle} : ${objets.length} objets`);
+    console.log(`  ${src.cle} : ${objets.length} objets, ${lus.length} itinéraires lus`);
   }
   return { candidats, ecartes };
 }
@@ -489,6 +501,15 @@ async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure
   } };
 }
 
+/**
+ * Le tracé mesuré fait-il la longueur que la SOURCE annonce (± 15 %, au moins 300 m d'écart permis) ?
+ * Un tracé dont des morceaux ne se raccordent pas est raccourci par le chaînage sans être « troué »
+ * au sens de la règle des 25 % ; la longueur officielle le trahit (28/11/2026 : 85 boucles de la
+ * Dordogne ont des morceaux écartés au chaînage). Sans longueur annoncée, rien à comparer.
+ */
+export const longueurCoherente = (mesureKm: number, sourceKm: number | null | undefined) =>
+  sourceKm == null || !(sourceKm > 0) || Math.abs(mesureKm - sourceKm) <= Math.max(0.15 * sourceKm, 0.3);
+
 /** Déjà au catalogue ? Même départ (≤ 400 m), même longueur (± 15 %), même famille de sport. */
 export function dejaAuCatalogue(m: { lat: number; lng: number; distance_km: number; sport: string }, catalogue: { lat: number; lng: number; distance_km: number; sport: string }[]): boolean {
   const velo = (s: string) => s === "Vélo (Route)" || s === "VTT";
@@ -566,7 +587,7 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
     }
     if (process.argv.includes("--metropole")) { const m = await candidatsMetropole(); console.log(`Métropole : ${m.length}`); candidats.push(...m); }
     if (arg("--ouverts")) {
-      const { candidats: o, ecartes } = await candidatsOuverts(arg("--ouverts")!);
+      const { candidats: o, ecartes } = await candidatsOuverts(arg("--ouverts")!, arg("--sources")?.split(",").filter(Boolean));
       console.log(`Sources ouvertes : ${o.length} candidats (écartés à la lecture : ${JSON.stringify(ecartes)})`);
       candidats.push(...o);
     }
@@ -622,14 +643,21 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
     const ordre = { osm: 0, metropole: 1, ouvert: 2, ign: 3 } as const;
     const acceptes: Mesure[] = [];
     const refus: Record<string, number> = {};
-    const compter = (k: string) => { refus[k] = (refus[k] ?? 0) + 1; };
+    // Les refus PAR JEU (attribution de la source ouverte, ou « osm », « ign »…), pour le rapport.
+    const refusParJeu: Record<string, Record<string, number>> = {};
+    let jeu = "";
+    const compter = (k: string) => { refus[k] = (refus[k] ?? 0) + 1; const j = (refusParJeu[jeu] ??= {}); j[k] = (j[k] ?? 0) + 1; };
     for (const c of [...candidats].sort((a, b) => ordre[a.source] - ordre[b.source])) {
+      jeu = c.attribution ?? c.source;
       const r = mesures.get(c.cle);
       if (!r?.ok) { compter((r?.refus ?? "non mesuré").replace(/\(.*\)/, "").trim()); continue; }
       // Les filtres de source s'appliquent aussi aux candidats d'un cache plus ancien qu'eux.
       if (citeUnGr(c.nom)) { compter("nom citant un GR®/PR® (FFRandonnée)"); continue; }
       if (c.source === "ign" && !estCleabs(c.cle.replace(/^ign-/, ""))) { compter("identifiant IGN inattendu"); continue; }
-      const m = { ...r.ok, ...(c.source !== "osm" ? { osm_id: ids.get(c.cle)! } : {}) } as Mesure & { lat: number; lng: number; sport: string; osm_id: number };
+      if (!longueurCoherente(r.ok.distance_km, c.longueurSourceKm)) { compter("longueur différente de celle annoncée par la source (± 15 %)"); continue; }
+      // L'attribution d'une source ouverte est celle d'AUJOURD'HUI, pas celle mise en cache avec la
+      // mesure (une date de mise à jour corrigée après la mesure ne doit pas rester fausse).
+      const m = { ...r.ok, ...(c.source !== "osm" ? { osm_id: ids.get(c.cle)! } : {}), ...(c.source === "ouvert" ? { source: c.attribution, licence: c.licence } : {}) } as Mesure & { lat: number; lng: number; sport: string; osm_id: number };
       if (dejaAuCatalogue(m, actuel)) { compter("déjà au catalogue (départ et longueur)"); continue; }
       const d = grille.doublon(m.coords as LL[]);
       if (d) { compter(d.startsWith("cat-") ? "déjà au catalogue (même tracé)" : "doublon d'une autre source"); continue; }
@@ -645,6 +673,9 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
       autourDe: { Rouen: pres(49.443, 1.099), Paris: pres(48.857, 2.352), Lille: pres(50.629, 3.057), Marseille: pres(43.296, 5.37), Lyon: pres(45.764, 4.836), Grenoble: pres(45.188, 5.724), Chamonix: pres(45.924, 6.869) },
       parSource: compte((m) => String(m.osm_type)), parSport: compte((m) => String(m.sport)), parRegion: compte((m) => String(m.region)), refus,
       exemples: acceptes.filter((_, i) => i % Math.max(1, Math.floor(acceptes.length / 20)) === 0).slice(0, 20).map((m) => `${m.nom} · ${m.sport} · ${m.distance_km} km · D+${m.denivele_positif_m} · ${m.depart}`) }, null, 1));
+
+    // Le détail, pour le rapport (scripts/parcours-rapport-import.ts) : ce qui entrerait, et pourquoi le reste non.
+    writeFileSync(path.join(CACHE, "rapport-import.json"), JSON.stringify({ acceptes: acceptes.map(({ coords, ...m }) => m), refusParJeu }));
 
     if (process.argv.includes("--ecrire")) {
       // Le tracé n'est GARDÉ que pour la Métropole (53 parcours). OSM se relit chez OSM, l'IGN chez

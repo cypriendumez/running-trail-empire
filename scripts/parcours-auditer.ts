@@ -50,6 +50,8 @@ export function typeSportif(t: Record<string, string> | undefined): string | und
   const types = (t.route ?? "").split(";").map((x) => x.trim());
   const sportif = types.find((x) => SPORTIFS.includes(x));
   if (sportif) return sportif;
+  // Un parcours de santé (`route=fitness_trail`, 28/11/2026) : une boucle à courir, agrès en chemin.
+  if (types.includes("fitness_trail")) return "running";
   if (types.includes("historic") && /^[lrni]wn$/.test(t.network ?? "")) return "hiking";
   return undefined;
 }

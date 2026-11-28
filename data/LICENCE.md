@@ -46,6 +46,36 @@ La source de chaque parcours est aussi citée sur sa fiche dans l'application (c
 - **Département du Calvados, circuits qualité** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee-circuits-qualite-departement-du-calvados).
 - **Métropole Européenne de Lille, voies vertes** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/voies-vertes-mel-a-horizon-2026-1).
 
+### Départements, intercommunalités et parcs ajoutés le 28/11/2026 (licences relues le même jour)
+
+Chaque licence est celle que le PRODUCTEUR a posée sur la page de son jeu (data.gouv.fr ou son portail).
+Les itinéraires produits par un comité de la FFRandonnée, les GR® et GRP®, et les jeux republiés par
+un tiers après une demande d'accès (CADA) ne sont pas repris. « PR » employé comme type de sentier
+dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
+
+- **Département de la Dordogne, boucles du PDIPR (06/2022)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/boucles-de-randonnee-inscrites-au-plan-departemental-des-itineraires-de-petite-randonnee-du-departement-de-la-dordogne).
+- **Département de l'Ain, itinéraires du PDIPR (02/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/pdipr-itineraire).
+- **Département de la Nièvre, randonnées (06/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/departement-de-la-nievre-randonnees).
+- **Département de la Haute-Garonne, itinéraires du PDIPR (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/plan-departemental-des-itineraires-de-promenade-et-de-randonnee-pdipr-2).
+- **Département d'Eure-et-Loir, circuits VTT (02/2022)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnee-vtt-en-eure-et-loir).
+- **Département d'Eure-et-Loir, circuits à vélo (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnee-a-velo-en-eure-et-loir).
+- **Lannion-Trégor Communauté, itinéraires de randonnée pédestre (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee-pedestre-de-lannion-tregor-communaute).
+- **Département des Côtes-d'Armor, itinéraires du PDIPR (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee-inscrits-au-pdipr-du-departement-des-cotes-darmor).
+- **Communauté d'agglomération de Grand Châtellerault, chemins de randonnée (03/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/chemins-de-randonnees-ca-grand-chatellerault).
+- **Cap Atlantique, circuits de randonnée (09/2025)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-pour-le-territoire-de-cap-atlantique).
+- **Grand Besançon Métropole, circuits de randonnée (11/2024)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-4).
+- **Saint-Nazaire Agglo (CARENE), circuits de randonnée (10/2025)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-sur-le-territoire-de-saint-nazaire-agglo-1).
+- **Lunel Agglo, circuits de randonnée pédestre (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnee-pedestre).
+- **Lunel Agglo, circuits VTT (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-vtt).
+- **Département des Alpes-de-Haute-Provence, parcours du PDIPR (02/2021)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/selection-parcours-randonnee-plan-departemental-des-itineraires-promenade-et-randonnee).
+- **Parc national de Port-Cros, itinéraires pédestres (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-pedestres-du-parc-national-de-port-cros).
+- **Parc national de Port-Cros, itinéraires vélo (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-velo-du-parc-national-de-port-cros).
+- **Département du Gard, chemins de petite randonnée du PDIPR (12/2025)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/pdipr-chemin-de-petite-randonnee-pr).
+- **Mulhouse Alsace Agglomération et Club Vosgien, circuits de randonnée pédestre (07/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/les-circuits-de-randonnees-pedestres-sur-le-territoire-de-m2a).
+- **Département de l'Aude, véloroutes et voies vertes (08/2023)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/veloroutes-et-voies-vertes-du-departement-de-laude).
+- **Saint-Lô Agglo, circuits de randonnée (08/2023)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-direction-du-developpement-economique-et-de-la-promotion-du-territoire-saint-lo-agglo-attitude-manche-2023).
+- **Communauté de communes du Frontonnais, sentiers de randonnée (05/2025)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/sentiers-de-randonnees-dans-le-frontonnais).
+
 La Licence Ouverte 2.0 autorise la réutilisation, y compris commerciale et sous une autre licence,
 à condition de citer la source et sa date de mise à jour, ce que fait ce fichier.
 

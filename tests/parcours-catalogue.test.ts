@@ -19,16 +19,17 @@ import { gunzipSync } from "node:zlib";
 import { reparerNom, marqueFfrandonnee } from "../src/lib/parcours/noms";
 import { aRetirer } from "../scripts/parcours-retirer-ffrandonnee";
 import { doublons, nomNormalise } from "../scripts/parcours-dedoublonner";
-import { sportDepuisOsm, raisonDeRetrait, auditer } from "../scripts/parcours-auditer";
+import { sportDepuisOsm, raisonDeRetrait, auditer, typeSportif } from "../scripts/parcours-auditer";
 import { geometrieIgn, estCleabs, ErreurIgn } from "../src/lib/parcours/geometrieIgn";
 import { remesurer, ecartAcceptable, appliquerDecisions, estAllerRetour } from "../scripts/parcours-traces-appliquer";
 import { juger, verdictSeule } from "../scripts/parcours-traces-controler";
 import { denivele, alleger, recouvrement, sportDuCandidat, dejaAuCatalogue, longueurKm, SOURCES, penteMax,
-  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole } from "../scripts/parcours-importer";
+  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente } from "../scripts/parcours-importer";
 import { cleabsDuCatalogue } from "../src/lib/parcours/catalogue";
 import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe, TRANCHES } from "../src/lib/parcours/tracesStockees";
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
-import { indiceDePratique, SOURCES_OUVERTES } from "../scripts/parcours-sources-ouvertes";
+import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee } from "../scripts/parcours-sources-ouvertes";
+import { lambert93, coniqueConforme, versWgs84, systemeDe, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
 import { pointsDeMesure, reliefDepuisAltitudes, type LL } from "../scripts/parcours-importer";
 import { champsDuRelief, sourceAvecRelief, MESURE_RELIEF_V } from "../scripts/parcours-denivele-remesurer";
@@ -633,6 +634,93 @@ test("en vrai : le relief du catalogue est celui de son tracé (Citadelle plate,
   const nonMesures = complet.filter((p) => p.mesure_relief_v !== MESURE_RELIEF_V);
   assert.ok(nonMesures.length <= 500, `${nonMesures.length} parcours gardent un relief d'une autre méthode`);
   assert.ok(!complet.some((p) => p.osm_type === "relation" && p.mesure_relief_v === MESURE_RELIEF_V && !/dénivelé IGN RGE ALTI/.test(p.source ?? "")), "un relief IGN sans l'attribution de l'IGN");
+});
+
+test("formats : Lambert 93, coniques CC, WKB, GeoPackage, Shapefile, GPX, CSV et WKT lus juste ; un système inconnu n'est pas deviné", () => {
+  const proche = (a: number[], b: number[], tol = 1e-5) => assert.ok(Math.abs(a[0] - b[0]) < tol && Math.abs(a[1] - b[1]) < tol, `${a} ≠ ${b}`);
+  proche(lambert93([652469.02, 6862035.26]), [2.3522, 48.8566], 1e-4);           // Notre-Dame de Paris
+  proche(lambert93([700000, 6600000]), [3, 46.5]);                                 // origine du Lambert 93
+  proche(coniqueConforme(49)([1700000, 8200000]), [3, 49]);                         // origine du CC49
+  assert.equal(systemeDe('PROJCS["RGF_1993_CC49",GEOGCS["GCS_RGF_1993"'), 3949);
+  assert.equal(systemeDe('PROJCS["RGF_1993_Lambert_93",GEOGCS["GCS_RGF_1993"'), 2154);
+  assert.equal(systemeDe('GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984"'), 4326);
+  assert.throws(() => versWgs84(null), /inconnu/, "un fichier sans système n'est pas lu comme du WGS 84");
+  assert.throws(() => versWgs84(27572), /27572/, "le Lambert II n'est pas lu comme du Lambert 93");
+  // EWKB : ligne avec SRID (Nièvre) ; GeoPackage : en-tête « GP » + enveloppe, puis WKB ISO 3D.
+  const octets = (n: number[], f: (v: DataView) => void) => { const b = new Uint8Array(n.length ? n[0] : 0); f(new DataView(b.buffer)); return b; };
+  const ewkb = octets([1 + 4 + 4 + 4 + 2 * 16], (v) => { v.setUint8(0, 1); v.setUint32(1, 0x20000002, true); v.setInt32(5, 2154, true); v.setUint32(9, 2, true);
+    [[700000, 6600000], [700100, 6600100]].forEach(([x, y], i) => { v.setFloat64(13 + 16 * i, x, true); v.setFloat64(21 + 16 * i, y, true); }); });
+  assert.deepEqual(lireWkb(ewkb), { srid: 2154, lignes: [[[700000, 6600000], [700100, 6600100]]] });
+  const gp = octets([8 + 32 + 1 + 4 + 4 + 2 * 24], (v) => { v.setUint8(0, 0x47); v.setUint8(1, 0x50); v.setUint8(3, 0b011); v.setInt32(4, 2154, true);
+    const o = 40; v.setUint8(o, 1); v.setUint32(o + 1, 1002, true); v.setUint32(o + 5, 2, true);
+    [[1, 2, 99], [3, 4, 98]].forEach((p, i) => p.forEach((c, k) => v.setFloat64(o + 9 + 24 * i + 8 * k, c, true))); });
+  assert.deepEqual(lireWkb(gp), { srid: 2154, lignes: [[[1, 2], [3, 4]]] }, "l'altitude (Z) décale les points suivants si elle n'est pas sautée");
+  // Shapefile : un enregistrement « polyligne » à deux parties, et sa table.
+  const shp = octets([100 + 8 + 44 + 2 * 4 + 4 * 16], (v) => { v.setInt32(100 + 4, (44 + 8 + 64) / 2, false); const d = 108; v.setInt32(d, 3, true); v.setInt32(d + 36, 2, true); v.setInt32(d + 40, 4, true);
+    v.setInt32(d + 44, 0, true); v.setInt32(d + 48, 2, true); [[0, 0], [1, 1], [5, 5], [6, 6]].forEach(([x, y], i) => { v.setFloat64(d + 52 + 16 * i, x, true); v.setFloat64(d + 60 + 16 * i, y, true); }); });
+  assert.deepEqual(lireShp(shp), [[[[0, 0], [1, 1]], [[5, 5], [6, 6]]]]);
+  const dbf = octets([32 + 32 + 1 + 1 + 10], (v) => { v.setUint32(4, 1, true); v.setUint16(8, 65, true); v.setUint16(10, 11, true);
+    "NOM".split("").forEach((c, i) => v.setUint8(32 + i, c.charCodeAt(0))); v.setUint8(32 + 11, 67); v.setUint8(32 + 16, 10); v.setUint8(64, 0x0d);
+    v.setUint8(65, 0x20); [...Buffer.from("Côte", "latin1")].forEach((c, i) => v.setUint8(66 + i, c)); for (let i = 4; i < 10; i++) v.setUint8(66 + i, 0x20); });
+  assert.deepEqual(lireDbf(dbf), [{ NOM: "Côte" }]);
+  const gpx = lireGpx(`<gpx><trk><name>Boucle &amp; bois</name><trkseg><trkpt lat="45.1" lon="5.2"/><trkpt lat="45.2" lon="5.3"></trkpt></trkseg><trkseg><trkpt lat="1" lon="2"/></trkseg></trk></gpx>`);
+  assert.deepEqual(gpx, [{ nom: "Boucle & bois", lignes: [[[5.2, 45.1], [5.3, 45.2]]] }], "lat/lon inversés, ou un segment d'un point gardé");
+  assert.deepEqual(lireWkt("MULTILINESTRING((0 0,1 1),(2 2,3 3))"), [[[0, 0], [1, 1]], [[2, 2], [3, 3]]]);
+  assert.deepEqual(lireWkt("LINESTRING Z (0 0 5, 1 1 6)"), [[[0, 0], [1, 1]]]);
+  assert.deepEqual(lireWkt("POINT(1 2)"), []);
+  assert.deepEqual(lireCsv('a,b\n"x, ""y""","l1\nl2"\r\nz,\n'), [{ a: 'x, "y"', b: "l1\nl2" }, { a: "z", b: "" }]);
+});
+
+test("OSM : un parcours de santé (route=fitness_trail) est une boucle à courir, une route d'un autre sport reste écartée", () => {
+  assert.equal(typeSportif({ type: "route", route: "fitness_trail", name: "Parcours de santé du Bois" }), "running");
+  assert.equal(sportDepuisOsm(typeSportif({ type: "route", route: "fitness_trail" }), 2.1, 10), "Running");
+  assert.equal(raisonDeRetrait({ type: "route", route: "fitness_trail" }), null);
+  assert.match(raisonDeRetrait({ type: "route", route: "horse" }) ?? "", /plus un itinéraire sportif/);
+});
+
+test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP® et SityTrail écartés, tronçons réunis", () => {
+  assert.deepEqual(sansTypePr("PR36 Le chemin de Masmolène"), { nom: "Le chemin de Masmolène", reseau: "PR36" });
+  assert.deepEqual(sansTypePr("Marais de Trestel PR"), { nom: "Marais de Trestel", reseau: "PR" });
+  assert.deepEqual(sansTypePr("Variante PR45 Le sentier du terroir"), { nom: "Variante Le sentier du terroir", reseau: "PR45" });
+  assert.equal(sansTypePr("Variante PR44").nom, "", "un nom qui n'est plus qu'un numéro est vidé (donc écarté)");
+  assert.deepEqual(sansTypePr("Prairie du Cailly"), { nom: "Prairie du Cailly", reseau: "" });
+  assert.equal(marqueFfrandonnee(sansTypePr("PR2 La Coste").nom), null);
+  for (const p of ["CDRP", "FFRP", "Comité départemental de randonnée pédestre"]) assert.ok(producteurFfrandonnee(p), p);
+  for (const p of ["CC ENTRE LOIRE ET MORVAN", "Département", "Confédération VTT22", ""]) assert.ok(!producteurFfrandonnee(p), p);
+  const src = (cle: string) => SOURCES_OUVERTES.find((s) => s.cle === cle)!;
+  const L = (x = 0) => ({ type: "LineString", coordinates: [[x, 45], [x + 0.01, 45]] });
+  const o = (properties: Record<string, unknown>, x = 0) => ({ properties, geometry: L(x) });
+  const noms = (cle: string, os: ReturnType<typeof o>[]) => src(cle).lire(os).map((c) => c.nom);
+  assert.deepEqual(noms("nievre", [o({ id_local: 1, nom_itineraire: "Comité", producteur: "CDRP", pratique: "Pédestre" }), o({ id_local: 2, nom_itineraire: "Grande", pratique: "Pédestre", balisage: "GR" }),
+    o({ id_local: 3, nom_itineraire: "De pays", pratique: "Pédestre", balisage: "GRP" }), o({ id_local: 4, nom_itineraire: "Rando", pratique: "Grande Randonnée" }), o({ id_local: 5, nom_itineraire: "Gardé", pratique: "Pédestre", balisage: "PR" })]), ["Gardé"]);
+  assert.deepEqual(noms("dordogne", [o({ OBJECTID: 1, NOM_BOUCLE: "SityTrail - B1 St Mesmin" }), o({ OBJECTID: 2, NOM_BOUCLE: "Boucle des Genévriers" })]), ["Boucle des Genévriers"]);
+  assert.deepEqual(noms("ain", [o({ globalid: "a", g_nom_iti: "Diffusé", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Jaune" }), o({ globalid: "b", g_nom_iti: "Non diffusé", g_usage: "pédestre" }),
+    o({ globalid: "c", g_nom_iti: "En projet", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Jaune (en projet)" })]), ["Diffusé"]);
+  assert.deepEqual(noms("alpes-haute-provence", [o({ id: 1, nom: "Avec un GR", reseaux: "VTT, GR®", pratique: "Randonnée VTT" }), o({ id: 2, nom: "Local", reseaux: "PR", pratique: "Randonnée pédestre" })]), ["Local"]);
+  assert.deepEqual(noms("cotes-darmor", [o({ id_local: 1, nom_itineraire: "Comité", producteur: "CDRP", pratique: "Pédestre" }), o({ id_local: 2, nom_itineraire: "Sur un GR", producteur: "Commune", pratique: "Pédestre", balisage: "GR®" }),
+    o({ id_local: 3, nom_itineraire: "Marais PR", producteur: "Commune", pratique: "Pédestre", balisage: "PR" })]), ["Marais"]);
+  assert.deepEqual(noms("gard", [o({ id: 1, name: "PR3 Les drailles perdues", structure: "Département" }), o({ id: 2, name: "PR4 Ailleurs", structure: "Commune" })]), ["Les drailles perdues"]);
+  // Haute-Garonne : un itinéraire = ses tronçons de même nom ; les tronçons d'un GR® ne sont pas repris.
+  const hg = src("haute-garonne").lire([o({ nom_itineraire: "Boucle A", type_itineraire: "PR (sentier de Promenade et Randonnée)" }, 0), o({ nom_itineraire: "Boucle A", type_itineraire: "PR (sentier de Promenade et Randonnée)" }, 0.01),
+    o({ nom_itineraire: "GR 861", type_itineraire: "GR (sentier de Grande Randonnée)" }, 1)]);
+  assert.deepEqual(hg.map((c) => [c.nom, c.segments.length]), [["Boucle A", 2]]);
+  // Le tracé doit faire la longueur que la source annonce : un morceau perdu au chaînage se voit.
+  assert.ok(longueurCoherente(19.31, 19.4), "Boucle de Ste-Nathalène : 19,31 km mesurés pour 19,4 annoncés");
+  assert.ok(!longueurCoherente(14.2, 19.4), "un quart du tracé manque : il est écarté");
+  assert.ok(longueurCoherente(1.4, 1.6), "300 m d'écart permis sur une petite boucle (arrondis de la source)");
+  assert.ok(longueurCoherente(8, null) && longueurCoherente(8, 0), "sans longueur annoncée, rien à comparer");
+  const dor = src("dordogne").lire([o({ OBJECTID: 7, NOM_BOUCLE: "Boucle", LONGUEUR: "12,3" })])[0];
+  assert.equal(dor.longueurKm, 12.3, "la virgule décimale de la source");
+  assert.equal(src("lannion").lire([o({ iti_id: 1, nom: "Ploumanac'h", longueur: 8915.862 })])[0].longueurKm, 8.916, "Lannion donne des MÈTRES");
+  assert.equal(src("capatlantique").lire([o({ nom: "Guérande", kilometre: 11692.68 })])[0].longueurKm, 11.693, "Cap Atlantique : « kilometre » en mètres");
+  // Chaque source ajoutée cite son producteur ET la date de sa mise à jour (la Licence Ouverte l'exige), sur la page du jeu.
+  const nouvelles = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((s) => s.cle === "dordogne"));
+  assert.ok(nouvelles.length >= 20, `${nouvelles.length} sources ajoutées`);
+  for (const s of nouvelles) {
+    assert.match(s.attribution, /\((0[1-9]|1[0-2])\/20\d\d\)$/, `${s.cle} : la date de mise à jour manque à l'attribution`);
+    assert.match(s.page, /^https:\/\/www\.data\.gouv\.fr\/datasets\//, `${s.cle} : page de la licence`);
+    assert.match(s.url, /^https:\/\//, `${s.cle} : adresse`);
+  }
 });
 
 (async () => {
