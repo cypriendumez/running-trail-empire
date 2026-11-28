@@ -172,8 +172,19 @@ function regrouper(os: Objet[], cle: (o: Objet) => string, garder: (o: Objet) =>
   return par;
 }
 
-/** Un organisme de la FFRandonnée comme producteur (comité départemental, fédération) : écarté. */
-export const producteurFfrandonnee = (p: string) => /^\s*(CDRP|CDRando|FFRP|FFRandonn|Comit[ée] d[ée]partemental de (la )?randonn)/i.test(p);
+/**
+ * Un organisme de la FFRandonnée parmi les producteurs (comité départemental, fédération) : écarté.
+ * Chaque élément d'une liste est jugé (« LTC,CDRP », relecture du 28/11/2026).
+ */
+export const producteurFfrandonnee = (p: string) => p.split(/[,;/+&]/).some((x) => /^\s*(CDRP|CDRando|FFRP|FFRandonn|Comit[ée] d[ée]partemental de (la )?randonn)/i.test(x));
+
+/**
+ * Un balisage de GR® (blanc et rouge) ou de GRP® (jaune et rouge), écrit comme la source l'écrit :
+ * « Gr (blanc et rouge) », « Jaune et blanc/rouge », « PR GR », « GR® » (relecture du 28/11/2026).
+ * Le parcours suit alors un GR® sur tout ou partie de son tracé : écarté.
+ */
+export const balisageGr = (b: string) =>
+  /(?<![\p{L}])GRP?(?![\p{L}])|GR®|blanc\s*(et|\/|-)\s*rouge|rouge\s*(et|\/|-)\s*blanc|jaune\s*(et|\/|-)\s*rouge|rouge\s*(et|\/|-)\s*jaune/iu.test(b);
 
 const ODS = (portail: string, jeu: string) => `https://${portail}/api/explore/v2.1/catalog/datasets/${jeu}/exports/geojson`;
 const parObjet = (o: Objet, i: number, cle: string) => txt(o.properties[cle]) || String(i);
@@ -304,14 +315,15 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     attribution: "Département de l'Ain, itinéraires du PDIPR (02/2026)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/pdipr-itineraire",
     // Seulement ce que le département DIFFUSE (`g_diffusion`), pédestre, et pas un balisage « en projet ».
-    lire: (os) => os.filter((o) => txt(o.properties.g_diffusion) === "OUI" && /p[ée]destre/i.test(txt(o.properties.g_usage)) && !/projet/i.test(txt(o.properties.g_balisage)))
+    lire: (os) => os.filter((o) => txt(o.properties.g_diffusion) === "OUI" && /p[ée]destre/i.test(txt(o.properties.g_usage)) && !/projet/i.test(txt(o.properties.g_balisage)) && !balisageGr(txt(o.properties.g_balisage)))
       .map((o, i) => ({ id: parObjet(o, i, "globalid"), nom: txt(o.properties.g_nom_iti), indice: "à pied", segments: lignes(o.geometry), reseau: txt(o.properties.g_n_prog), longueurKm: km(o.properties.dist_num) })),
     charger: geojson(4326) },
   { cle: "nievre", url: "https://static.data.gouv.fr/resources/departement-de-la-nievre-randonnees/20260602-060011/cd58-randonnee-2025.json",
     attribution: "Département de la Nièvre, randonnées (06/2026)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/departement-de-la-nievre-randonnees",
-    // Écartés : GR®, GRP® (balisage ou pratique « Grande Randonnée »), comité de la FFRandonnée (CDRP).
-    lire: (os) => os.filter((o) => !producteurFfrandonnee(txt(o.properties.producteur)) && !/grande/i.test(txt(o.properties.pratique)) && !/\bGRP?\b/.test(txt(o.properties.balisage)))
+    // Écartés : GR®, GRP® (balisage ou pratique « Grande Randonnée »), comité de la FFRandonnée (CDRP), producteur inconnu.
+    // Le jeu mêle comités et collectivités : un itinéraire SANS producteur dit est écarté (doute).
+    lire: (os) => os.filter((o) => txt(o.properties.producteur) !== "" && !producteurFfrandonnee(txt(o.properties.producteur)) && !/grande/i.test(txt(o.properties.pratique)) && !balisageGr(txt(o.properties.balisage)))
       .map((o, i) => ({ id: parObjet(o, i, "id_local"), nom: txt(o.properties.nom_itineraire), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), reseau: txt(o.properties.balisage), longueurKm: km(o.properties.longueur) })),
     charger: jsonWkb("Randonnee", "latin1") },
   { cle: "haute-garonne", url: "https://data.haute-garonne.fr/api/explore/v2.1/catalog/datasets/itineraires-promenades-randonnees-haute-garonne/exports/geojson",
@@ -333,7 +345,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   { cle: "lannion", url: "https://datarmor.cotesdarmor.fr/data-fair/api/v1/datasets/itineraires-de-randonnee-pedestre/convert",
     attribution: "Lannion-Trégor Communauté, itinéraires de randonnée pédestre (11/2026)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/itineraires-de-randonnee-pedestre-de-lannion-tregor-communaute",
-    lire: (os) => os.filter((o) => !producteurFfrandonnee(txt(o.properties.organisme))).map((o, i) => {
+    // Organisme inconnu (11) : écarté, le jeu compte aussi des itinéraires de la FFRandonnée.
+    lire: (os) => os.filter((o) => txt(o.properties.organisme) !== "" && !producteurFfrandonnee(txt(o.properties.organisme))).map((o, i) => {
       const { nom, reseau } = sansTypePr(txt(o.properties.nom));
       return { id: parObjet(o, i, "iti_id"), nom, indice: "à pied" as const, segments: lignes(o.geometry), reseau, longueurKm: km(o.properties.longueur, 0.001) };
     }),
@@ -341,8 +354,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   { cle: "cotes-darmor", url: "https://datarmor.cotesdarmor.fr/data-fair/api/v1/datasets/itineraires-de-randonnee-inscrits-au-pdipr-du-departement-des-cotes-darmor/raw",
     attribution: "Département des Côtes-d'Armor, itinéraires du PDIPR (11/2026)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/itineraires-de-randonnee-inscrits-au-pdipr-du-departement-des-cotes-darmor",
-    // « Schéma national des itinéraires de randonnée » ; écartés : comité de la FFRandonnée (CDRP), GR®.
-    lire: (os) => os.filter((o) => !producteurFfrandonnee(txt(o.properties.producteur)) && !/\bGR/.test(txt(o.properties.balisage))).map((o, i) => {
+    // « Schéma national des itinéraires de randonnée » ; écartés : comité de la FFRandonnée (CDRP), GR®, producteur inconnu.
+    lire: (os) => os.filter((o) => txt(o.properties.producteur) !== "" && !producteurFfrandonnee(txt(o.properties.producteur)) && !balisageGr(txt(o.properties.balisage))).map((o, i) => {
       const { nom, reseau } = sansTypePr(txt(o.properties.nom_itineraire));
       const pr = txt(o.properties.pratique);
       return { id: parObjet(o, i, "id_local"), nom, indice: /accessible/i.test(pr) ? "à pied" as const : indiceDePratique(pr), segments: lignes(o.geometry), reseau: [reseau, txt(o.properties.balisage)].filter(Boolean).join(","), longueurKm: km(o.properties.longueur, 0.001) };
@@ -383,7 +396,7 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     attribution: "Département des Alpes-de-Haute-Provence, parcours du PDIPR (02/2021)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/selection-parcours-randonnee-plan-departemental-des-itineraires-promenade-et-randonnee",
     // Le réseau dit GR®/GRP® n'importe où dans la liste (« VTT, GR® ») : écarté.
-    lire: (os) => os.filter((o) => !/GR/i.test(txt(o.properties.reseaux))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), reseau: txt(o.properties.reseaux), longueurKm: km(o.properties.longueur_3, 0.001) })),
+    lire: (os) => os.filter((o) => !/GR/i.test(txt(o.properties.reseaux)) && !balisageGr(txt(o.properties.reseaux))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), reseau: txt(o.properties.reseaux), longueurKm: km(o.properties.longueur_3, 0.001) })),
     charger: geojson(4326) },
   { cle: "port-cros-pedestre", url: "https://static.data.gouv.fr/resources/itineraires-pedestres-du-parc-national-de-port-cros/20260928-092620/pnpc-itineraires-pedestres.geojson",
     attribution: "Parc national de Port-Cros, itinéraires pédestres (09/2026)", licence: "Licence Ouverte 2.0",
@@ -403,10 +416,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
       return { id: parObjet(o, i, "id"), nom, indice: "à pied" as const, segments: lignes(o.geometry), reseau };
     }),
     charger: geojson(2154) },
-  { cle: "m2a", url: ODS("data.mulhouse-alsace.fr", "m2a_les-circuits-de-randonnees-pedestres_m2a"),
-    attribution: "Mulhouse Alsace Agglomération et Club Vosgien, circuits de randonnée pédestre (07/2026)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/les-circuits-de-randonnees-pedestres-sur-le-territoire-de-m2a",
-    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.designatio).replace(/^Cicuit/, "Circuit"), indice: "à pied", segments: lignes(o.geometry), longueurKm: km(o.properties.longueur) })) },
+  // Mulhouse Alsace Agglomération : jeu COPRODUIT avec le Club Vosgien, fédération de randonnée
+  // proche de la FFRandonnée — écarté par prudence en attendant la décision de Cyprien (28/11/2026).
   { cle: "aude-velo", url: ODS("opendata.aude.fr", "cd11-veloroutes-voies-vertes"),
     attribution: "Département de l'Aude, véloroutes et voies vertes (08/2023)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/veloroutes-et-voies-vertes-du-departement-de-laude",

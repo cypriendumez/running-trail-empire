@@ -71,13 +71,12 @@ dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 - **Parc national de Port-Cros, itinéraires pédestres (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-pedestres-du-parc-national-de-port-cros).
 - **Parc national de Port-Cros, itinéraires vélo (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-velo-du-parc-national-de-port-cros).
 - **Département du Gard, chemins de petite randonnée du PDIPR (12/2025)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/pdipr-chemin-de-petite-randonnee-pr).
-- **Mulhouse Alsace Agglomération et Club Vosgien, circuits de randonnée pédestre (07/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/les-circuits-de-randonnees-pedestres-sur-le-territoire-de-m2a).
 - **Département de l'Aude, véloroutes et voies vertes (08/2023)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/veloroutes-et-voies-vertes-du-departement-de-laude).
 - **Saint-Lô Agglo, circuits de randonnée (08/2023)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-direction-du-developpement-economique-et-de-la-promotion-du-territoire-saint-lo-agglo-attitude-manche-2023).
 - **Communauté de communes du Frontonnais, sentiers de randonnée (05/2025)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/sentiers-de-randonnees-dans-le-frontonnais).
 
-La Licence Ouverte 2.0 autorise la réutilisation, y compris commerciale et sous une autre licence,
-à condition de citer la source et sa date de mise à jour, ce que fait ce fichier.
+La Licence Ouverte (versions 1.0 et 2.0) autorise la réutilisation, y compris commerciale et sous une
+autre licence, à condition de citer la source et sa date de mise à jour, ce que fait ce fichier.
 
 GR®, GRP® et PR® sont des marques de la Fédération française de la randonnée pédestre : ces
 catalogues ne reprennent pas les sentiers de grande randonnée (GR®, GRP®) ni les itinéraires dont

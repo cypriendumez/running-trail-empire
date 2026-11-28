@@ -24,13 +24,13 @@ import { geometrieIgn, estCleabs, ErreurIgn } from "../src/lib/parcours/geometri
 import { remesurer, ecartAcceptable, appliquerDecisions, estAllerRetour } from "../scripts/parcours-traces-appliquer";
 import { juger, verdictSeule } from "../scripts/parcours-traces-controler";
 import { denivele, alleger, recouvrement, sportDuCandidat, dejaAuCatalogue, longueurKm, SOURCES, penteMax,
-  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert } from "../scripts/parcours-importer";
+  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert, itinerancePrudente, refusDAjout } from "../scripts/parcours-importer";
 import { cleabsDuCatalogue } from "../src/lib/parcours/catalogue";
 import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe, TRANCHES } from "../src/lib/parcours/tracesStockees";
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
 import { ajouter } from "../scripts/parcours-traces-ajouter";
 import { raisonEcart, nomRelation } from "../scripts/parcours-ecart-osm";
-import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee } from "../scripts/parcours-sources-ouvertes";
+import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr } from "../scripts/parcours-sources-ouvertes";
 import { lambert93, coniqueConforme, versWgs84, systemeDe, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
 import { pointsDeMesure, reliefDepuisAltitudes, type LL } from "../scripts/parcours-importer";
@@ -727,17 +727,23 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.equal(sansTypePr("Variante PR44").nom, "", "un nom qui n'est plus qu'un numéro est vidé (donc écarté)");
   assert.deepEqual(sansTypePr("Prairie du Cailly"), { nom: "Prairie du Cailly", reseau: "" });
   assert.equal(marqueFfrandonnee(sansTypePr("PR2 La Coste").nom), null);
-  for (const p of ["CDRP", "FFRP", "Comité départemental de randonnée pédestre"]) assert.ok(producteurFfrandonnee(p), p);
+  for (const p of ["CDRP", "FFRP", "Comité départemental de randonnée pédestre", "LTC,CDRP"]) assert.ok(producteurFfrandonnee(p), p);
+  for (const b of ["Pr (jaune) + Gr (blanc et rouge)", "Gr (blanc et rouge)", "Blanc et rouge", "Jaune et blanc/rouge", "PR GR", "GR®", "GRP", "Jaune et rouge"]) assert.ok(balisageGr(b), b);
+  for (const b of ["jaune", "Pr (jaune)", "PR", "VTT", "Vert", "Les Grès", ""]) assert.ok(!balisageGr(b), b);
   for (const p of ["CC ENTRE LOIRE ET MORVAN", "Département", "Confédération VTT22", ""]) assert.ok(!producteurFfrandonnee(p), p);
   const src = (cle: string) => SOURCES_OUVERTES.find((s) => s.cle === cle)!;
   const L = (x = 0) => ({ type: "LineString", coordinates: [[x, 45], [x + 0.01, 45]] });
   const o = (properties: Record<string, unknown>, x = 0) => ({ properties, geometry: L(x) });
   const noms = (cle: string, os: ReturnType<typeof o>[]) => src(cle).lire(os).map((c) => c.nom);
   assert.deepEqual(noms("nievre", [o({ id_local: 1, nom_itineraire: "Comité", producteur: "CDRP", pratique: "Pédestre" }), o({ id_local: 2, nom_itineraire: "Grande", pratique: "Pédestre", balisage: "GR" }),
-    o({ id_local: 3, nom_itineraire: "De pays", pratique: "Pédestre", balisage: "GRP" }), o({ id_local: 4, nom_itineraire: "Rando", pratique: "Grande Randonnée" }), o({ id_local: 5, nom_itineraire: "Gardé", pratique: "Pédestre", balisage: "PR" })]), ["Gardé"]);
+    o({ id_local: 3, nom_itineraire: "De pays", pratique: "Pédestre", balisage: "GRP" }), o({ id_local: 4, nom_itineraire: "Rando", pratique: "Grande Randonnée" }), o({ id_local: 5, nom_itineraire: "Gardé", producteur: "CC ENTRE LOIRE ET MORVAN", pratique: "Pédestre", balisage: "PR" })]), ["Gardé"]);
   assert.deepEqual(noms("dordogne", [o({ OBJECTID: 1, NOM_BOUCLE: "SityTrail - B1 St Mesmin" }), o({ OBJECTID: 2, NOM_BOUCLE: "Boucle des Genévriers" })]), ["Boucle des Genévriers"]);
   assert.deepEqual(noms("ain", [o({ globalid: "a", g_nom_iti: "Diffusé", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Jaune" }), o({ globalid: "b", g_nom_iti: "Non diffusé", g_usage: "pédestre" }),
-    o({ globalid: "c", g_nom_iti: "En projet", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Jaune (en projet)" })]), ["Diffusé"]);
+    o({ globalid: "c", g_nom_iti: "En projet", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Jaune (en projet)" }),
+    o({ globalid: "d", g_nom_iti: "Sur un GR", g_diffusion: "OUI", g_usage: "pédestre", g_balisage: "Pr (jaune) + Gr (blanc et rouge)" })]), ["Diffusé"]);
+  assert.deepEqual(noms("nievre", [o({ id_local: 1, nom_itineraire: "Sans producteur", pratique: "Pédestre", balisage: "PR" }), o({ id_local: 2, nom_itineraire: "PR GR", producteur: "CC X", pratique: "Pédestre", balisage: "PR GR" })]), [], "producteur inconnu ou balisage GR® gardés");
+  assert.deepEqual(noms("cotes-darmor", [o({ id_local: 9, nom_itineraire: "Coproduit", producteur: "LTC,CDRP", pratique: "Pédestre" })]), [], "un comité parmi plusieurs producteurs passe");
+  assert.ok(!SOURCES_OUVERTES.some((s) => s.cle === "m2a"), "le jeu coproduit par le Club Vosgien est écarté en attendant la décision de Cyprien");
   assert.deepEqual(noms("alpes-haute-provence", [o({ id: 1, nom: "Avec un GR", reseaux: "VTT, GR®", pratique: "Randonnée VTT" }), o({ id: 2, nom: "Local", reseaux: "PR", pratique: "Randonnée pédestre" })]), ["Local"]);
   assert.deepEqual(noms("cotes-darmor", [o({ id_local: 1, nom_itineraire: "Comité", producteur: "CDRP", pratique: "Pédestre" }), o({ id_local: 2, nom_itineraire: "Sur un GR", producteur: "Commune", pratique: "Pédestre", balisage: "GR®" }),
     o({ id_local: 3, nom_itineraire: "Marais PR", producteur: "Commune", pratique: "Pédestre", balisage: "PR" })]), ["Marais"]);
@@ -753,8 +759,18 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.ok(longueurCoherente(8, null) && longueurCoherente(8, 0), "sans longueur annoncée, rien à comparer");
   const dor = src("dordogne").lire([o({ OBJECTID: 7, NOM_BOUCLE: "Boucle", LONGUEUR: "12,3" })])[0];
   assert.equal(dor.longueurKm, 12.3, "la virgule décimale de la source");
-  assert.equal(src("lannion").lire([o({ iti_id: 1, nom: "Ploumanac'h", longueur: 8915.862 })])[0].longueurKm, 8.916, "Lannion donne des MÈTRES");
+  assert.equal(src("lannion").lire([o({ iti_id: 1, nom: "Ploumanac'h", organisme: "LTC", longueur: 8915.862 })])[0].longueurKm, 8.916, "Lannion donne des MÈTRES");
   assert.equal(src("capatlantique").lire([o({ nom: "Guérande", kilometre: 11692.68 })])[0].longueurKm, 11.693, "Cap Atlantique : « kilometre » en mètres");
+  // Itinérances écartées des ajouts : Compostelle, Via Francigena, Grandes Traversées (GR® ou marques probables).
+  for (const n of ["Liaison StJacques de Compostelle", "Chemin de Saint-Jacques", "Sentier Via Francigena Biodiversité", "GTJ Grande Traversée du Jura à pied",
+    "Grande Traversée du Massif Central à VTT - Variante", "Gtm Liaison Planchez Chateau", "Via Podiensis"]) assert.ok(itinerancePrudente(n), n);
+  for (const n of ["Tour du Mont Chauve", "Boucle de Ribérac", "La tour du Télégraphe", "Chemin de la Liberté, liaison vers le Val d'Aran", "Les Grès", "Gté de communes"]) assert.ok(!itinerancePrudente(n), n);
+  // Les trois contrôles, tels que l'import les applique à chaque ajout.
+  const M = (nom: string, km: number, arrivee: string | null = "Nolay") => ({ nom, distance_km: km, arrivee });
+  assert.equal(refusDAjout(M("Boucle de Ribérac", 11.4), { nom: "Boucle de Ribérac", longueurSourceKm: 11.6 }), null);
+  assert.match(refusDAjout(M("Boucle de la Voie Romaine", 1.47), { nom: "Boucle de la Voie Romaine", longueurSourceKm: 12.2 }) ?? "", /longueur/);
+  assert.match(refusDAjout(M("Liaison StJacques de Compostelle", 21.4), { nom: "Liaison StJacques de Compostelle" }) ?? "", /itinérance/);
+  assert.match(refusDAjout(M("Bivio TOS702-TOS703 – Passo dell'Orso", 9, null), { nom: "x" }) ?? "", /arrivée hors de France/);
   // Les noms : majuscules remises en casse, nom générique complété par sa commune, vrais noms intacts.
   assert.equal(nomOuvert("CIRCUIT 10", "Nolay"), "Circuit 10 · Nolay");
   assert.equal(nomOuvert("VTT BAYE 4", "Baye"), "VTT Baye 4");

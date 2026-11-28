@@ -534,6 +534,28 @@ export function nomOuvert(nom: string, depart: string | null | undefined): strin
   return s;
 }
 
+/**
+ * Une ITINÉRANCE que la prudence écarte des ajouts (relecture du 28/11/2026) : les chemins de
+ * Compostelle et la Via Francigena sont pour l'essentiel balisés en GR® par la FFRandonnée, et les
+ * « Grandes Traversées » (GTJ, GTMC, GTA…) sont des marques d'itinérance ou suivent un GR®, souvent
+ * sans le nom ni la référence du GR. Ne s'applique qu'aux parcours AJOUTÉS (le catalogue existant
+ * relève d'un audit à part).
+ */
+export const itinerancePrudente = (nom: string) =>
+  /compostel|saint[\s-]*jacques|st[\s.-]*jacques|jacquaire|francigena|podiensis|via\s+(lemovicensis|turonensis|tolosana|gebennensis|arverna)|grandes?\s+travers[ée]es?|(?<![\p{L}])GT[A-Z]{1,3}(?![\p{L}])/iu.test(nom);
+
+/**
+ * Les contrôles propres aux AJOUTS (28/11/2026), dans l'ordre : longueur annoncée par la source,
+ * itinérance écartée par prudence, arrivée en France — une étape d'un sentier italien partie de la
+ * frontière (« Bivio TOS702-TOS703 – Passo dell'Orso ») n'est pas un parcours d'ici. `null` = gardé.
+ */
+export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: unknown }, c: { nom: string; longueurSourceKm?: number | null }): string | null {
+  if (!longueurCoherente(m.distance_km, c.longueurSourceKm)) return "longueur différente de celle annoncée par la source (± 15 %)";
+  if (itinerancePrudente(String(m.nom ?? "")) || itinerancePrudente(c.nom)) return "itinérance (Compostelle, Via Francigena, Grande Traversée) : GR® ou marque probable";
+  if (m.arrivee == null) return "arrivée hors de France (ou en mer)";
+  return null;
+}
+
 /** Déjà au catalogue ? Même départ (≤ 400 m), même longueur (± 15 %), même famille de sport. */
 export function dejaAuCatalogue(m: { lat: number; lng: number; distance_km: number; sport: string }, catalogue: { lat: number; lng: number; distance_km: number; sport: string }[]): boolean {
   const velo = (s: string) => s === "Vélo (Route)" || s === "VTT";
@@ -680,7 +702,8 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
       // Les filtres de source s'appliquent aussi aux candidats d'un cache plus ancien qu'eux.
       if (citeUnGr(c.nom)) { compter("nom citant un GR®/PR® (FFRandonnée)"); continue; }
       if (c.source === "ign" && !estCleabs(c.cle.replace(/^ign-/, ""))) { compter("identifiant IGN inattendu"); continue; }
-      if (!longueurCoherente(r.ok.distance_km, c.longueurSourceKm)) { compter("longueur différente de celle annoncée par la source (± 15 %)"); continue; }
+      const non = refusDAjout(r.ok, c);
+      if (non) { compter(non); continue; }
       // L'attribution d'une source ouverte est celle d'AUJOURD'HUI, pas celle mise en cache avec la
       // mesure (une date de mise à jour corrigée après la mesure ne doit pas rester fausse).
       const m = { ...r.ok, ...(c.source !== "osm" ? { osm_id: ids.get(c.cle)! } : {}), ...(c.source === "ouvert" ? { source: c.attribution, licence: c.licence } : {}) } as Mesure & { lat: number; lng: number; sport: string; osm_id: number };
