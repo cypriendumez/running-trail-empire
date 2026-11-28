@@ -701,6 +701,10 @@ test("écart OSM : ni GR® caché dans un réseau national ou régional, ni tron
   assert.equal(raisonEcart(R(8, { route: "bicycle", network: "ncn", from: "Belley", to: "Groslée", ref: "EV17" }), connus), null, "une étape de véloroute est un candidat");
   assert.equal(raisonEcart(R(9, { route: "hiking", network: "lwn", name: "Boucle des étangs" }), connus), null);
   assert.equal(raisonEcart(R(10, { route: "fitness_trail", name: "Parcours de santé" }), connus), null);
+  assert.match(raisonEcart(R(11, { route: "hiking", network: "lwn", name: "Colle dei Signori – Passo Tanarello", "osmc:symbol": "red:red:white_stripe:A35:black" }), connus) ?? "", /italien/);
+  assert.match(raisonEcart(R(12, { route: "hiking", network: "lwn", from: "Cima Fourmier, bivio TOS625A", to: "Col Bourget" }), connus) ?? "", /italien/);
+  assert.match(raisonEcart(R(13, { route: "mtb", name: "Circuit noir", operator: "VTT-FFC" }), connus) ?? "", /fédération/);
+  assert.equal(raisonEcart(R(14, { route: "hiking", network: "lwn", name: "Sentier du Bivouac", "osmc:symbol": "yellow:white:yellow_bar" }), connus), null, "« Bivouac » n'est pas « bivio »");
   assert.equal(nomRelation({ from: "Belley", to: "Groslée" }), "Belley – Groslée");
   assert.equal(nomRelation({ from: "Belley", to: "Belley" }), "", "une boucle sans nom n'est pas nommée « Belley – Belley »");
 });

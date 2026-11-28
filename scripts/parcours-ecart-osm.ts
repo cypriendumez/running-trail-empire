@@ -44,6 +44,11 @@ export function raisonEcart(e: Element, connus: Set<number>): string | null {
   if (t["network:type"] === "node_network" || /^\d+\s*-\s*\d+$/.test(t.ref ?? "")) return "liaison d'un réseau à points-nœuds";
   const nom = nomRelation(t);
   if (!nom) return "sans nom (ni départ ni arrivée)";
+  // Un tronçon de sentier italien (balisage CAI rouge-blanc-rouge, « Cima Fourmier, bivio TOS625A… ») :
+  // découpé d'une bifurcation à l'autre, comme une liaison de points-nœuds, et illisible ici.
+  if (/white_stripe/.test(t["osmc:symbol"] ?? "") || /(?<![\p{L}])bivio(?![\p{L}])/iu.test(nom)) return "tronçon de sentier italien (CAI) entre deux bifurcations";
+  // Un label fédéral (« VTT-FFC », Fédération française de cyclisme) : même prudence qu'avec la FFRandonnée.
+  if (/(?<![\p{L}])FFC(?![\p{L}])|f[ée]d[ée]ration fran[çc]aise de cyclisme/iu.test(`${t.operator ?? ""} ${t["network:name"] ?? ""}`)) return "label d'une fédération (VTT-FFC)";
   const retrait = raisonDeRetrait(t);
   if (retrait) return retrait.replace(/\s*\(.*\)$/, "");
   if (marqueFfrandonnee(nom, t)) return "FFRandonnée (GR®, GRP®, PR® au nom, à la référence ou à l'opérateur)";
