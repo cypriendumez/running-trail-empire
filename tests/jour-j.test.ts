@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { packJourJ, temps, penaliteChaleurCourse, type EntreeJourJ } from "../src/lib/coach/jourJ";
 import { JOURJ_T } from "../src/lib/coach/jourJI18n";
 import { raceProjection, PART_PENALITE_CHALEUR } from "../src/lib/running/fitness";
-import { heatAdvice } from "../src/lib/weather/openMeteo";
+import { heatAdvice } from "../src/lib/weather/meteo";
 import { planNutritionCourse } from "../src/lib/coach/nutritionCourse";
 import { peut } from "../src/lib/billing/access";
 import { T } from "../src/lib/i18n/translations";

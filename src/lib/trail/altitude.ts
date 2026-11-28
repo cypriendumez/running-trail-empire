@@ -1,37 +1,65 @@
 /**
  * L'ALTITUDE D'UN TRACÉ — échantillonnage, dénivelé honnête, et un échec qui se dit.
  *
- * ── TROIS DÉFAUTS MESURÉS LE 22/09/2026 dans le constructeur de parcours ─────────────
+ * ── LA SOURCE : IGN RGE ALTI (28/11/2026) ─────────────────────────────────────────────
+ * Cyprien : « Autour de la Citadelle » (Lille) affichait 138 m de D+ ; « il y a maximum 50 m ».
+ * L'altitude venait d'open-meteo (Copernicus GLO-90, ~90 m, un modèle de SURFACE : la cime des
+ * arbres du bois de la Citadelle comptait comme du relief) : 15 → 41 m, D+ 150 à 164 m. Le RGE
+ * ALTI de l'IGN est le relief du SOL, au mètre : 17 → 21,6 m. Et l'offre gratuite d'open-meteo
+ * est réservée à un usage NON commercial ; le RGE ALTI est sous Licence Ouverte 2.0 (réutilisation
+ * commerciale permise, source citée : mentions légales et data/LICENCE.md).
+ * Hors de France (pas de couverture : -99999), l'altitude est dite indisponible.
  *
- * 1. LE D+ ÉTAIT LA SOMME DE TOUTES LES MONTÉES, BRUIT COMPRIS. Le modèle d'altitude
- *    d'open-meteo a une résolution de ~90 m et une erreur verticale de quelques mètres :
- *    additionner chaque écart positif compte le bruit autant que les côtes. Sur un
- *    parcours vallonné, ça gonfle le D+ de dizaines de pour cent — et le D+ pilote la
- *    difficulté affichée, la durée estimée, et la séance que l'athlète en tire.
- *    → seuil d'hystérésis : une montée ne compte QUE si elle dépasse `SEUIL_M` depuis
- *      le dernier creux. C'est la méthode des GPS de randonnée.
+ * ── LA MÉTHODE, LA MÊME PARTOUT ─────────────────────────────────────────────────────
+ * La carte et le catalogue (scripts/parcours-denivele-remesurer.ts) mesurent avec CES fonctions :
+ * un point tous les `PAS_CIBLE_M` le long du tracé, et une montée ne compte que si elle dépasse
+ * `SEUIL_M` depuis le dernier creux (hystérésis, la méthode des GPS de randonnée). Deux méthodes
+ * différentes donnaient deux D+ pour le même parcours, la fiche et la carte se contredisaient.
  *
- * 2. 100 POINTS, QUELLE QUE SOIT LA LONGUEUR. Sur 3 km c'est un point tous les 30 m ;
- *    sur 40 km, un point tous les 400 m — chaque bosse de moins de 400 m disparaît, et
- *    le D+ est SOUS-estimé. → on interroge par paquets de 100 (la limite de l'API), avec
- *    un pas cible de ~50 m, plafonné à `POINTS_MAX` pour ne pas marteler le service.
- *
- * 3. UN ÉCHEC DE LECTURE RENDAIT DES ZÉROS. `new Array(n).fill(0)` : l'écran affichait
- *    « D+ 0 m », difficulté « facile », durée sans pénalité — un parcours de montagne
- *    présenté comme plat parce que le réseau a toussé. → on rend `null`, et l'interface
- *    dit « altitude indisponible ».
+ * ── DÉFAUTS DÉJÀ CORRIGÉS (22/09/2026) ──────────────────────────────────────────────
+ * Le bruit additionné comme des côtes (→ hystérésis) ; un nombre fixe de points quelle que soit
+ * la longueur (→ un pas en mètres) ; un échec de lecture rendu en zéros (→ `null`, et l'écran
+ * dit « altitude indisponible »).
  *
  * Tout est pur sauf `chargerProfil` ; `tests/trace.test.ts` rejoue des profils connus.
  */
 
+import { estErreurTransitoire } from "@/lib/cron/transitoire";
+
 export type Point = { lat: number; lng: number };
 
-/** Le pas visé entre deux mesures d'altitude, en mètres. */
-export const PAS_CIBLE_M = 50;
-/** Plafond de points interrogés : 5 paquets de 100 = 500 mesures, ~50 km au pas cible. */
-export const POINTS_MAX = 500;
-/** Une montée compte à partir de ce cumul, en mètres (bruit du modèle d'altitude). */
-export const SEUIL_M = 5;
+/** Le pas visé entre deux mesures d'altitude, en mètres (RGE ALTI : une maille de 1 à 5 m). */
+export const PAS_CIBLE_M = 10;
+/** Plafond de points : la limite d'une requête de l'IGN (5 000), soit 50 km au pas cible. */
+export const POINTS_MAX = 5000;
+/** Une montée compte à partir de ce cumul, en mètres (talus, ponts, ±1 m du modèle). */
+export const SEUIL_M = 3;
+/** Au-delà d'un point sur dix sans altitude (frontière, mer), le dénivelé n'est pas connu. */
+export const PART_MANQUANTE_MAX = 0.1;
+/** Un trou plus long que ça (30 m au pas cible) cache peut-être une côte : le dénivelé n'est pas connu. */
+export const TROU_MAX_POINTS = 3;
+/**
+ * Lissage par MÉDIANE sur 2 × LISSAGE + 1 points (≈ 50 m) avant de compter le dénivelé. Au mètre
+ * près, le relief du sol voit ce qu'un coureur ne monte pas : le fond de la rivière sous un pont, un
+ * fossé, une digue, le pied d'un mur. Mesuré le 28/11/2026 sur 30 parcours : la médiane efface ces
+ * pics d'un ou deux points (« Entre calanques et collines » 305 → 249 m, une boucle le long de
+ * l'eau 1 215 → 763 m) et laisse la montagne intacte (Col de la Crèche 627 → 615 m, Lac du Vallon
+ * 1 409 → 1 392 m). Limite connue : un long TUNNEL reste une bosse (le sol passe par-dessus).
+ */
+export const LISSAGE = 2;
+
+/** La médiane glissante, fenêtre 2k+1 CENTRÉE (resserrée aux extrémités : le départ et l'arrivée
+ *  gardent leur altitude, sinon une montée régulière perdait ses deux bouts). */
+export function lisser(z: number[], k = LISSAGE): number[] {
+  if (k <= 0) return z.slice();
+  return z.map((_, i) => {
+    const r = Math.min(k, i, z.length - 1 - i);
+    const w = z.slice(i - r, i + r + 1).sort((a, b) => a - b);
+    return w[r];
+  });
+}
+/** Le service de calcul altimétrique de la Géoplateforme (IGN), 5 requêtes par seconde par adresse. */
+export const URL_ALTI_IGN = "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json";
 
 const R_TERRE_KM = 6371;
 
@@ -50,32 +78,47 @@ export function distanceKm(pts: Point[]): number {
 }
 
 /**
- * Les indices à interroger : un point tous les ~`PAS_CIBLE_M`, extrémités comprises,
- * au plus `POINTS_MAX`. Rendre des INDICES (et non des points) permet de réétaler
- * ensuite les altitudes sur la trace complète sans se tromper d'alignement.
+ * Des points RÉGULIÈREMENT espacés le long du tracé (interpolés entre ses sommets), un tous les
+ * ~`pasM`, extrémités comprises, au plus `max`. Un tracé simplifié (91 sommets pour les 5,4 km
+ * de la Citadelle) ne garde que ses virages : mesurer ses seuls sommets sauterait les bosses des
+ * longues lignes droites. Rend aussi la distance (m) de chaque point depuis le départ.
  */
-export function indicesEchantillon(pts: Point[], pasM = PAS_CIBLE_M, max = POINTS_MAX): number[] {
-  if (pts.length <= 2) return pts.map((_, i) => i);
-  const total = distanceKm(pts) * 1000;
-  const vise = Math.min(max, Math.max(2, Math.ceil(total / pasM) + 1));
-  if (vise >= pts.length) return pts.map((_, i) => i);
-  const idx: number[] = [];
-  for (let k = 0; k < vise; k++) idx.push(Math.round((k * (pts.length - 1)) / (vise - 1)));
-  // Les arrondis peuvent produire deux fois le même indice sur une trace très courte.
-  return [...new Set(idx)];
+export function echantillonner(pts: Point[], pasM = PAS_CIBLE_M, max = POINTS_MAX): { points: Point[]; abscisses: number[] } {
+  if (pts.length === 0) return { points: [], abscisses: [] };
+  const cumul = [0];
+  for (let i = 1; i < pts.length; i++) cumul.push(cumul[i - 1] + haversineKm(pts[i - 1], pts[i]) * 1000);
+  const total = cumul[cumul.length - 1];
+  if (pts.length === 1 || total === 0) return { points: [pts[0]], abscisses: [0] };
+  const n = Math.min(max, Math.max(2, Math.ceil(total / pasM) + 1));
+  const points: Point[] = [], abscisses: number[] = [];
+  let j = 1;
+  for (let k = 0; k < n; k++) {
+    const x = (k * total) / (n - 1);
+    while (j < pts.length - 1 && cumul[j] < x) j++;
+    const a = pts[j - 1], b = pts[j], l = cumul[j] - cumul[j - 1];
+    const t = l > 0 ? Math.min(1, Math.max(0, (x - cumul[j - 1]) / l)) : 0;
+    points.push({ lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t });
+    abscisses.push(x);
+  }
+  return { points, abscisses };
 }
 
-/** Réétale les altitudes mesurées sur tous les points, en interpolant entre deux mesures. */
-export function etaler(pts: number, indices: number[], mesures: number[]): number[] {
-  if (indices.length === 0 || indices.length !== mesures.length) return [];
-  const out = new Array<number>(pts);
-  for (let k = 0; k < indices.length - 1; k++) {
-    const i0 = indices[k], i1 = indices[k + 1];
-    const a = mesures[k], b = mesures[k + 1];
-    for (let i = i0; i < i1; i++) out[i] = a + ((b - a) * (i - i0)) / (i1 - i0 || 1);
+/**
+ * L'altitude de chaque sommet du tracé, interpolée entre les deux mesures qui l'encadrent (par
+ * la distance parcourue) : de quoi dessiner le profil et exporter le GPX point par point.
+ */
+export function altitudesAuxSommets(pts: Point[], abscisses: number[], mesures: number[]): number[] {
+  if (pts.length === 0 || abscisses.length === 0 || abscisses.length !== mesures.length) return [];
+  const out: number[] = [];
+  let x = 0, k = 0;
+  for (let i = 0; i < pts.length; i++) {
+    if (i > 0) x += haversineKm(pts[i - 1], pts[i]) * 1000;
+    while (k < abscisses.length - 2 && abscisses[k + 1] < x) k++;
+    const x0 = abscisses[k], x1 = abscisses[Math.min(k + 1, abscisses.length - 1)];
+    const z0 = mesures[k], z1 = mesures[Math.min(k + 1, mesures.length - 1)];
+    const t = x1 > x0 ? Math.min(1, Math.max(0, (x - x0) / (x1 - x0))) : 0;
+    out.push(z0 + (z1 - z0) * t);
   }
-  for (let i = indices[indices.length - 1]; i < pts; i++) out[i] = mesures[mesures.length - 1];
-  for (let i = 0; i < indices[0]; i++) out[i] = mesures[0];
   return out;
 }
 
@@ -118,16 +161,74 @@ export function denivele(elevs: number[], seuil = SEUIL_M): { gain: number; pert
   return { gain: Math.round(gain), perte: Math.round(perte) };
 }
 
-export type Profil = { altitudes: number[]; gain: number; perte: number; min: number; max: number };
+/**
+ * Le dénivelé d'altitudes dont certaines manquent (`null` : hors couverture), ou `null` si plus
+ * d'un point sur dix manque — calculé sur le reste, il serait sous-estimé et affiché comme mesuré.
+ */
+export function deniveleMesure(z: (number | null)[], seuil = SEUIL_M): { gain: number; perte: number; min: number; max: number } | null {
+  const e = z.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  if (e.length < 2 || e.length < (1 - PART_MANQUANTE_MAX) * z.length) return null;
+  // Des trous ISOLÉS seulement (relecture du 28/11/2026) : un bloc continu sans altitude (une
+  // frontière, un bord de dalle) recollerait ses deux bords et sauterait la côte du milieu.
+  let trou = 0;
+  for (const v of z) { trou = typeof v === "number" && Number.isFinite(v) ? 0 : trou + 1; if (trou > TROU_MAX_POINTS) return null; }
+  return { ...denivele(lisser(e), seuil), min: Math.round(Math.min(...e)), max: Math.round(Math.max(...e)) };
+}
+
+/** Une altitude lue à l'IGN : `null` hors couverture (-99999), sinon le nombre. */
+export function altitudeIgn(v: unknown): number | null | undefined {
+  if (typeof v !== "number" || !Number.isFinite(v)) return undefined; // réponse illisible
+  return v < -1000 ? null : v;
+}
 
 /**
- * Interroge open-meteo par paquets de 100 coordonnées (sa limite) et rend le profil
- * complet — ou `null` si UNE SEULE requête échoue.
- *
- * ⚠️ `null`, JAMAIS DES ZÉROS : un profil plat inventé se lit comme un fait sur l'écran
- * (D+ 0 m, difficulté facile, durée sans pénalité de montée). Mieux vaut dire « je ne
- * sais pas » — c'est ce que l'interface affiche.
+ * Lit à l'IGN l'altitude de points (au plus `POINTS_MAX` par requête), avec UN nouvel essai après
+ * une pause pour un refus passager (429, 503). `null` si la lecture échoue ou si la réponse est
+ * incomplète ; une altitude hors couverture vaut `null` dans le tableau rendu.
  */
+export async function lireAltitudesIgn(
+  points: Point[],
+  opts: { fetch?: typeof fetch; signal?: AbortSignal; reessai?: boolean; pauseMs?: number } = {},
+): Promise<(number | null)[] | null> {
+  const f = opts.fetch ?? fetch;
+  const out: (number | null)[] = [];
+  for (let d = 0; d < points.length; d += POINTS_MAX) {
+    const lot = points.slice(d, d + POINTS_MAX);
+    const corps = JSON.stringify({
+      lon: lot.map((p) => p.lng.toFixed(6)).join("|"), lat: lot.map((p) => p.lat.toFixed(6)).join("|"),
+      resource: "ign_rge_alti_wld", delimiter: "|", zonly: "true",
+    });
+    const lire = () => f(URL_ALTI_IGN, { method: "POST", headers: { "Content-Type": "application/json" }, body: corps, signal: opts.signal });
+    try {
+      let r: Response;
+      // Une coupure réseau (pas un abandon) mérite le même unique nouvel essai qu'un refus passager.
+      try { r = await lire(); }
+      catch (e) {
+        if (opts.signal?.aborted || !(opts.reessai ?? true)) throw e;
+        await pause(opts.pauseMs ?? 1500, opts.signal);
+        r = await lire();
+      }
+      // ⚠️ UN REFUS PASSAGER N'EST PAS UNE ALTITUDE INCONNUE (crash-test du 27/11/2026) : un seul
+      // nouvel essai, après une pause, pour un statut passager (408, 429, 502, 503, 504 :
+      // `estErreurTransitoire`, la règle du projet). Un refus définitif (400) n'est pas réessayé.
+      if (estErreurTransitoire(null, r.status) && (opts.reessai ?? true)) {
+        await pause(opts.pauseMs ?? 1500, opts.signal);
+        r = await lire();
+      }
+      if (!r.ok) return null;
+      const j = await r.json() as { elevations?: unknown };
+      // ⚠️ ON VÉRIFIE LE TYPE BRUT : `Number(null)` vaut 0, un tableau de `null` passait pour un
+      // profil au niveau de la mer. Un paquet incomplet fausserait l'alignement : tout est refusé.
+      const e = Array.isArray(j.elevations) ? j.elevations.map(altitudeIgn) : null;
+      if (!e || e.length !== lot.length || e.some((v) => v === undefined)) return null;
+      out.push(...(e as (number | null)[]));
+    } catch { return null; }
+  }
+  return out;
+}
+
+export type Profil = { altitudes: number[]; gain: number; perte: number; min: number; max: number };
+
 /** Une pause qu'un abandon interrompt (le tracé a changé entre-temps). */
 function pause(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((ok, ko) => {
@@ -136,43 +237,31 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/**
+ * Le profil complet d'un tracé, mesuré à l'IGN — ou `null` si la lecture échoue ou si l'altitude
+ * manque sur plus d'un point sur dix (hors de France).
+ *
+ * ⚠️ `null`, JAMAIS DES ZÉROS : un profil plat inventé se lit comme un fait sur l'écran (D+ 0 m,
+ * difficulté facile, durée sans pénalité de montée). L'interface dit « altitude indisponible ».
+ */
 export async function chargerProfil(
   pts: Point[],
   opts: { fetch?: typeof fetch; signal?: AbortSignal; pasM?: number; max?: number; reessai?: boolean; pauseMs?: number } = {},
 ): Promise<Profil | null> {
   if (pts.length < 2) return null;
-  const f = opts.fetch ?? fetch;
-  const indices = indicesEchantillon(pts, opts.pasM ?? PAS_CIBLE_M, opts.max ?? POINTS_MAX);
-  const mesures: number[] = [];
-  for (let d = 0; d < indices.length; d += 100) {
-    const lot = indices.slice(d, d + 100).map((i) => pts[i]);
-    const lat = lot.map((p) => p.lat.toFixed(5)).join(",");
-    const lng = lot.map((p) => p.lng.toFixed(5)).join(",");
-    try {
-      const url = `https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lng}`;
-      let r = await f(url, { signal: opts.signal });
-      // ⚠️ UN REFUS PASSAGER N'EST PAS UNE ALTITUDE INCONNUE (crash-test du 27/11/2026 :
-      // 13 lectures sur 34 refusées en 429 après quelques points posés, et le D+ passait à
-      // « — »). Un seul nouvel essai, après une pause, pour 429 et 503 seulement.
-      if ((r.status === 429 || r.status === 503) && (opts.reessai ?? true)) {
-        await pause(opts.pauseMs ?? 1500, opts.signal);
-        r = await f(url, { signal: opts.signal });
-      }
-      if (!r.ok) return null;
-      const j = await r.json() as { elevation?: unknown };
-      // ⚠️ ON VÉRIFIE LE TYPE BRUT, PAS `Number(v)` : `Number(null)` vaut 0, et
-      // `Number.isFinite(0)` est vrai — un tableau de `null` passait donc pour un profil
-      // au niveau de la mer. Mesuré en écrivant le test.
-      const e = Array.isArray(j.elevation) ? j.elevation : null;
-      // Un paquet incomplet fausserait l'alignement : on refuse tout le profil.
-      if (!e || e.length !== lot.length || e.some((v) => typeof v !== "number" || !Number.isFinite(v))) return null;
-      mesures.push(...(e as number[]));
-    } catch { return null; }
-  }
-  const altitudes = etaler(pts.length, indices, mesures);
+  const { points, abscisses } = echantillonner(pts, opts.pasM ?? PAS_CIBLE_M, opts.max ?? POINTS_MAX);
+  const z = await lireAltitudesIgn(points, opts);
+  if (!z) return null;
+  const d = deniveleMesure(z);
+  if (!d) return null;
+  // Les trous isolés (au plus un point sur dix) prennent l'altitude mesurée la plus proche avant
+  // eux, pour le dessin seulement : le D+ est calculé sans eux.
+  const pleines: number[] = [];
+  let derniere = z.find((v): v is number => v != null)!;
+  for (const v of z) { if (v != null) derniere = v; pleines.push(derniere); }
+  const altitudes = altitudesAuxSommets(pts, abscisses, pleines);
   if (altitudes.length !== pts.length) return null;
-  const { gain, perte } = denivele(altitudes);
-  return { altitudes, gain, perte, min: Math.round(Math.min(...mesures)), max: Math.round(Math.max(...mesures)) };
+  return { altitudes, gain: d.gain, perte: d.perte, min: d.min, max: d.max };
 }
 
 /**

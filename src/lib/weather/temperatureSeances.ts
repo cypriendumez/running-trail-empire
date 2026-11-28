@@ -10,14 +10,13 @@
 //  correction de chaleur de la VMA et de l'allure facile, l'acclimatation, l'analyse et le
 //  bilan de séance : elle n'est plus enregistrée.
 //
-//  On demande à Open-Meteo la température à 2 m, à l'heure du MILIEU de la séance, là où
-//  l'athlète court. Récent (≤ 6 jours) : l'API de prévision, qui rend aussi les jours passés ;
-//  plus ancien : l'archive (réanalyse ERA5, quelques jours de retard). Une réponse ratée ne
-//  remplit rien : une température absente vaut mieux qu'une température fausse.
+//  On demandait à Open-Meteo la température à 2 m, à l'heure du MILIEU de la séance. Depuis le
+//  28/11/2026, c'est fini : son offre gratuite (prévisions passées et archive) est réservée à un
+//  usage NON commercial, et MET Norway, retenu par Cyprien pour la météo, n'a pas d'archive hors
+//  de Norvège. La température d'une NOUVELLE séance est donc inconnue : rien n'est écrit (les
+//  séances déjà mesurées gardent leur valeur, `buildWorkoutRow` n'écrit que ce qu'on lui donne).
+//  Une température absente vaut mieux qu'une température fausse.
 // ─────────────────────────────────────────────────────────────────────────────
-
-const ARCHIVE = "https://archive-api.open-meteo.com/v1/archive";
-const FORECAST = "https://api.open-meteo.com/v1/forecast";
 
 export type SeanceAMesurer = {
   /** Identifiant libre, rendu tel quel dans la réponse. */
@@ -29,7 +28,7 @@ export type SeanceAMesurer = {
   dureeSec?: number | null;
 };
 
-/** L'heure locale du milieu de la séance, « AAAA-MM-JJTHH:00 » — le format horaire d'Open-Meteo. */
+/** L'heure locale du milieu de la séance, « AAAA-MM-JJTHH:00 ». */
 export function heureMilieu(debutLocal: string, dureeSec?: number | null): string | null {
   const m = String(debutLocal ?? "").match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/);
   if (!m) return null;
@@ -40,52 +39,13 @@ export function heureMilieu(debutLocal: string, dureeSec?: number | null): strin
   return new Date(t + demi * 1000).toISOString().slice(0, 13) + ":00";
 }
 
-const ok = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > -60 && v < 60;
-
-async function serieHoraire(url: string): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
-  try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!r.ok) return out;
-    const j = await r.json() as { hourly?: { time?: string[]; temperature_2m?: (number | null)[] } };
-    (j.hourly?.time ?? []).forEach((h, i) => { const v = j.hourly?.temperature_2m?.[i]; if (ok(v)) out.set(h, v); });
-  } catch { /* réseau : rien, plutôt qu'une valeur fausse */ }
-  return out;
-}
-
 /**
- * La température de l'air au milieu de chaque séance (°C, au dixième). Les séances sont
- * regroupées par lieu (0,1° ≈ 10 km) : une requête par lieu et par source, pas une par séance.
+ * La température de l'air au milieu de chaque séance : AUCUNE source permise aujourd'hui (voir
+ * l'en-tête). Rend une carte vide, sans appel réseau ; la signature reste, pour brancher un
+ * jour une archive sous licence commerciale (ERA5, Météo-France) sans toucher aux appelants.
  */
-export async function temperaturesAir(seances: readonly SeanceAMesurer[], maintenant = Date.now()): Promise<Map<string, number>> {
-  const res = new Map<string, number>();
-  const recentDepuis = new Date(maintenant - 6 * 86400000).toISOString().slice(0, 10);
-  const groupes = new Map<string, { lat: number; lon: number; items: { cle: string; heure: string }[] }>();
-  for (const s of seances) {
-    if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon) || Math.abs(s.lat) > 90 || Math.abs(s.lon) > 180) continue;
-    const heure = heureMilieu(s.debutLocal, s.dureeSec);
-    if (!heure) continue;
-    const k = `${s.lat.toFixed(1)},${s.lon.toFixed(1)}`;
-    const g = groupes.get(k) ?? { lat: Number(s.lat.toFixed(1)), lon: Number(s.lon.toFixed(1)), items: [] };
-    g.items.push({ cle: s.cle, heure });
-    groupes.set(k, g);
-  }
-  for (const g of groupes.values()) {
-    const recents = g.items.filter((x) => x.heure.slice(0, 10) >= recentDepuis);
-    const anciens = g.items.filter((x) => x.heure.slice(0, 10) < recentDepuis);
-    const lieu = `latitude=${g.lat}&longitude=${g.lon}&hourly=temperature_2m&timezone=auto`;
-    const series: Map<string, number>[] = [];
-    if (recents.length) series.push(await serieHoraire(`${FORECAST}?${lieu}&past_days=7&forecast_days=1`));
-    if (anciens.length) {
-      const jours = anciens.map((x) => x.heure.slice(0, 10)).sort();
-      series.push(await serieHoraire(`${ARCHIVE}?${lieu}&start_date=${jours[0]}&end_date=${jours[jours.length - 1]}`));
-    }
-    for (const x of g.items) {
-      const v = series.map((s) => s.get(x.heure)).find(ok);
-      if (v != null) res.set(x.cle, Math.round(v * 10) / 10);
-    }
-  }
-  return res;
+export async function temperaturesAir(_seances: readonly SeanceAMesurer[], _maintenant = Date.now()): Promise<Map<string, number>> {
+  return new Map<string, number>();
 }
 
 type Lecteur = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any

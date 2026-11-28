@@ -98,7 +98,7 @@ export async function syncIntervalsForUser(
   const hasNewCols = probe.error?.code !== "42703";
 
   // La VRAIE température de l'air de chaque séance, là où l'athlète court (jamais le capteur
-  // de la montre) : une requête Open-Meteo par lieu, pas une par séance.
+  // de la montre). Aucune source permise aujourd'hui : vide (voir lib/weather/temperatureSeances).
   const position = await positionHabituelle(admin, userId);
   const tempsAir = position ? await temperaturesAir(activities
     .filter((a) => a.start_date_local && !enInterieur(a.type))

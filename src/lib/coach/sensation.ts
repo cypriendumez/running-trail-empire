@@ -19,7 +19,7 @@ const PILOTE_FC: Record<Lang, RegExp> = {
   es: /, pilotado por FRECUENCIA CARDÍACA/g, pt: /, guiado pela FREQUÊNCIA CARDÍACA/g,
 };
 
-/** La FC des notes de chaleur et de vent (lib/weather/openMeteoI18n : « juge à la FC », « bascule sur la FC »…). */
+/** La FC des notes de chaleur et de vent (lib/weather/meteoI18n : « juge à la FC », « bascule sur la FC »…). */
 const METEO_FC: Record<Lang, [RegExp, string][]> = {
   // (Sans `\b` devant « à » : hors ASCII, JavaScript n'y voit pas de frontière de mot.)
   fr: [[/(^|\s)(à|sur) la FC\b/g, "$1$2 la sensation"]],

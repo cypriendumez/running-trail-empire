@@ -2,7 +2,7 @@ import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
-import { vmaDesSeances, acclimatationDesSeances } from "@/lib/dashboard/vmaAffichee";
+import { vmaDesSeances, acclimatationDesSeances, joursChaudsDesSeances } from "@/lib/dashboard/vmaAffichee";
 import { referencesFc, ciblesFcAthlete, premierJourFootingsFc, estTypeDur, footingTropIntense, maxDeReference, fcMaxConnue, estSortieFacile, PART_FC_FACILE, PART_FC_DURE, fcMaxPourEfforts, airFroid, PIC_FC_JOURS, type CiblesFc, seuilMesure } from "@/lib/coach/fcCible";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildSessionCatalog, type Level, type Goal } from "@/data/workoutLibrary";
@@ -17,7 +17,8 @@ import { robustWeeklyKm, demonstratedWeeklyKm, longRunForWeek, longRunPeakKm, lo
 import { buildWeightPlan, weightModeEligibility, type WeightPlan } from "@/lib/weight/energy";
 import { weightCoachBlock, weightTrainingRules, type WeightTrainingRules } from "@/lib/weight/coaching";
 import { terrainCoachBlock } from "@/data/terrainCatalog";
-import { forecastWithElevation, altitudeLossPct, heatAdvice, windAdvice, archiveDailyMax, heatAcclimation, type DayWeather } from "@/lib/weather/openMeteo";
+import { altitudeLossPct, heatAdvice, windAdvice, heatAcclimation, type DayWeather } from "@/lib/weather/meteo";
+import { previsionsServeur } from "@/lib/weather/meteoServeur";
 import { vmaFromPaceCurve, effectiveVma, easyPaceFromHeartRate, predictRaceSec } from "@/lib/running/fitness";
 import { isRun } from "@/lib/intervals/sport";
 import { summarizeCross, fmtMinutes, type CrossSummary } from "@/lib/coach/crossTraining";
@@ -354,7 +355,7 @@ export type AthleteContext = {
   cadreSante?: CadreSante | null;
   /** Disponibilités déclarées : nb de séances de course/semaine et jours praticables (0 = dim). */
   availability: { daysPerWeek: number; days: number[] };
-  /** Prévisions RÉELLES à 7 jours (Open-Meteo) — vide si la position est inconnue. */
+  /** Prévisions RÉELLES à 7 jours (MET Norway) — vide si la position est inconnue. */
   forecast: DayWeather[];
   /** Altitude du lieu d'entraînement (m) et perte aérobie associée (%). */
   altitude: { elevationM: number | null; lossPct: number };
@@ -476,7 +477,7 @@ export type LectureContexte = {
   /**
    * La météo DÉJÀ LUE pour ce même athlète par un autre contexte, à l'instant (le rappel
    * « Premium aurait changé ton plan » bâtit le plan complet juste après le plan Starter).
-   * Elle ne dépend pas de la formule : la relire coûterait deux appels à Open-Meteo, et un
+   * Elle ne dépend pas de la formule : la relire coûterait un appel à MET Norway, et un
    * bulletin rafraîchi entre les deux lectures ferait diverger les deux plans sur la
    * chaleur, un écart que le rappel attribuerait à tort à ce que lit Premium.
    */
@@ -769,12 +770,12 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Pas la température de la montre (capteur au poignet) mais le relevé et les PRÉVISIONS à la
   // position d'entraînement. Le palier gratuit n'a pas de position (liste blanche du profil).
   const lat = num(p?.last_lat), lon = num(p?.last_lon);
-  // Prévisions ET altitude en une seule requête : Open-Meteo renvoie les deux. Déjà lues
+  // Prévisions ET altitude en une seule requête : MET Norway renvoie les deux. Déjà lues
   // par un autre contexte du même athlète (`LectureContexte.meteo`) : on les reprend.
   const weather = lecture.meteo
     ? { days: lecture.meteo.forecast, elevationM: lecture.meteo.altitude.elevationM }
     : lat != null && lon != null
-    ? await forecastWithElevation(lat, lon).catch(() => ({ days: [], elevationM: null }))
+    ? await previsionsServeur(lat, lon, { fuseau: FUSEAU_DEFAUT, userId, url: "coach" })
     : { days: [], elevationM: null };
   const forecast = weather.days;
   // La FC max de la SAISON (`fcMaxSaison`) : en hiver, des zones calées sur le pic de l'été
@@ -1929,18 +1930,13 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // mer et conclut à une perte de forme là où l'athlète est simplement en montagne.
   const elevationM = weather.elevationM;
   // ── ACCLIMATATION À LA CHALEUR ───────────────────────────────────────────────
-  // On compte les jours où il a RÉELLEMENT COURU dans la chaleur, pas les jours
-  // calendaires chauds : rester au frais pendant une canicule n'acclimate personne.
-  // Un seul appel d'archive couvre les 21 jours.
-  const heatAcclim = lecture.meteo ? lecture.meteo.heatAcclim : await (async () => {
-    if (lat == null || lon == null) return { hotDays: 0, ...heatAcclimation(0) };
-    const past = await archiveDailyMax(lat, lon, 21, now).catch(() => new Map<string, number>());
-    if (!past.size) return { hotDays: 0, ...heatAcclimation(0) };
-    const runDays = new Set(runs
-      .filter(w => now - new Date(w.date).getTime() <= 21 * 86400000)
-      .map(w => String(w.date).slice(0, 10)));
-    let hot = 0;
-    for (const d of runDays) if ((past.get(d) ?? 0) >= 25) hot++;
+  // Les jours où il a RÉELLEMENT COURU dans la chaleur, d'après la température enregistrée avec
+  // chaque séance : la MÊME source que la VMA affichée (`joursChaudsDesSeances`), pas une seconde
+  // (relecture du 28/11/2026 ; l'archive d'open-meteo est interdite en usage commercial, et MET
+  // Norway n'en a pas hors de Norvège). Une séance sans température ne compte pas comme chaude :
+  // la pénalité de chaleur reste entière (prudence), jamais réduite sur une supposition.
+  const heatAcclim = lecture.meteo ? lecture.meteo.heatAcclim : (() => {
+    const hot = joursChaudsDesSeances(workouts as never, now);
     return { hotDays: hot, ...heatAcclimation(hot) };
   })();
   const altLoss = altitudeLossPct(elevationM);
@@ -1952,6 +1948,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // position de l'athlète est inconnue et qu'aucune prévision n'est disponible.
   const tempRule = todayFc
     ? `${heatAdvice(todayFc.tempMax, todayFc.humidity).note}  [relevé réel à sa position, pas la montre]`
+    : "echec" in weather && weather.echec
+      ? "MÉTÉO INDISPONIBLE (la source des prévisions ne répond pas) : aucune pénalité de chaleur ni de vent n'a pu être calculée."
     : avgTemp != null
       ? `${heatAdvice(avgTemp, null).note}  ⚠️ valeur issue du capteur de la montre (au poignet) : peu fiable, à prendre avec prudence.`
       : null;

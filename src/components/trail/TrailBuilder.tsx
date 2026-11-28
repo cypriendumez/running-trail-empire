@@ -40,8 +40,8 @@ interface SavedRoute {
   coordinates: [number, number][];
   distance_km: number;
   elevation_gain_m: number;
-  duration_min: number;
-  difficulty: string;
+  duration_min: number | null;
+  difficulty: string | null;
   created_at: string;
   /** Cœur : le parcours remonte en tête de liste. Optionnel — un parcours enregistré
    *  avant la migration 024 n'a pas la colonne, et vaut alors « non favori ». */
@@ -100,8 +100,9 @@ function totalDistance(pts: LatLng[]): number {
   return d;
 }
 
-function difficultyColor(d: string) {
-  return { green: "#22c55e", blue: "#3b82f6", red: "#ef4444", black: "#18181b" }[d] || "#22c55e";
+function difficultyColor(d: string | null) {
+  if (!d) return "#71717a"; // relief inconnu : gris, aucune difficulté supposée
+  return ({ green: "#22c55e", blue: "#3b82f6", red: "#ef4444", black: "#18181b" } as Record<string, string>)[d] || "#22c55e";
 }
 
 function formatDuration(min: number) {
@@ -312,9 +313,17 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   // Effective speed: manual override when set, otherwise the auto estimate
   const speedKmh = manualSpeed ?? autoSpeedKmh;
   const paceMinPerKm = speedKmh > 0 ? 60 / speedKmh : 0;
-  const durationMin = distance > 0 && speedKmh > 0 ? (distance / speedKmh) * 60 : 0;
+  /**
+   * ⚠️ SANS RELIEF CONNU, NI DURÉE ESTIMÉE NI DIFFICULTÉ (relecture du 28/11/2026). `elevGain`
+   * vaut 0 faute de mieux quand l'altitude n'a pas pu être lue — hors de France surtout, depuis
+   * que l'altitude vient de l'IGN : un parcours de montagne étranger sortait « vert », avec une
+   * durée de plat, et s'enregistrait ainsi. La durée reste connue si l'athlète a fixé son allure.
+   */
+  const reliefConnu = profil !== null && !altitudeIndispo;
+  const durationMin: number | null = distance > 0 && speedKmh > 0 && (reliefConnu || manualSpeed !== null) ? (distance / speedKmh) * 60 : distance > 0 ? null : 0;
   const speedCfg = speedRange(activity);
-  const difficulty = elevGain > 1500 ? "black"
+  const difficulty: string | null = !reliefConnu ? null
+    : elevGain > 1500 ? "black"
     : elevGain > 800 ? "red"
     : elevGain > 300 ? "blue"
     : "green";
@@ -548,8 +557,8 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
           // enregistré avec « D+ 0 m » se relit comme un parcours plat, des mois plus
           // tard, sans que rien ne rappelle que la mesure avait échoué ce jour-là.
           elevation_gain_m: altitudeIndispo ? null : elevGain,
-          duration_min: durationMin,
-          difficulty,
+          duration_min: durationMin,   // `null` : relief inconnu et allure non fixée
+          difficulty,                  // `null` : relief inconnu
         }),
       });
       if (res.ok) {
@@ -570,7 +579,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
           coordinates: allPoints.map(p => [p.lng, p.lat]),
           distance_km: Math.round(distance * 100) / 100,
           elevation_gain_m: altitudeIndispo ? null : Math.round(elevGain),
-          duration_min: Math.round(durationMin),
+          duration_min: durationMin === null ? null : Math.round(durationMin),
           difficulty,
           created_at: new Date().toISOString(),
         });
@@ -1096,7 +1105,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
                 <div className="mt-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{d["st.distance"]}</div>
               </div>
               <div className="min-w-0 text-center">
-                <div className="text-[22px] font-bold leading-none tabular-nums text-zinc-900">{formatDuration(durationMin)}</div>
+                <div className={`text-[22px] font-bold leading-none tabular-nums ${durationMin === null ? "text-amber-600" : "text-zinc-900"}`}>{durationMin === null ? "—" : formatDuration(durationMin)}</div>
                 <div className="mt-1 flex items-center justify-center gap-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">
                   <IconeSport sport={activity} className="h-3 w-3" />{d["st.time"]}
                 </div>
@@ -1116,7 +1125,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
           {showElevation && hasRoute && elevations.length > 2 && !navMode && (
             <div className="mx-auto mb-3 max-w-xl">
               <ElevationProfile points={allPoints} elevations={elevations} totalKm={distance} gain={elevGain} loss={elevLoss}
-                minAlt={elevMin} maxAlt={elevMax} difficulty={difficulty} />
+                minAlt={elevMin} maxAlt={elevMax} difficulty={difficulty ?? "green"} />
             </div>
           )}
           {navMode ? (

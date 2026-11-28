@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Cloud, MapPin, Wind } from "lucide-react";
+import { Cloud, MapPin } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { arrondiPosition } from "@/lib/geo/arrondi";
 
-// Chips météo + lieu + qualité de l'air — géolocalisation navigateur (avec consentement)
-// + Open-Meteo (météo & air, sans clé) + BigDataCloud (reverse-geocode, sans clé).
+// Chips météo + lieu — géolocalisation navigateur (avec consentement) + notre relais `/api/meteo`
+// (MET Norway, depuis le serveur) + BigDataCloud (reverse-geocode, sans clé).
+//
+// ⚠️ 28/11/2026 : plus d'open-meteo (offre gratuite NON commerciale) ni de qualité de l'air :
+// aucune source gratuite permise en usage commercial ne la donne par point (CAMS : des grilles
+// à télécharger ; Atmo : indice quotidien par commune, inscription validée à la main). La puce
+// « air » a été retirée plutôt que d'afficher une qualité d'air sans source.
 // Si refusé/échec → rien ne s'affiche ; sans ville lisible, pas de puce « lieu » (jamais une ville inventée).
 //
 // ⚠️ 28/11/2026 : BigDataCloud a déménagé ; `api.bigdatacloud.net` répond 307 vers `api-bdc.io`,
@@ -17,18 +22,9 @@ import { arrondiPosition } from "@/lib/geo/arrondi";
 const BDC = "https://api-bdc.io/data/reverse-geocode-client";
 const chip = "inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200/70 bg-white/70 px-3 py-1 text-xs font-medium text-zinc-600";
 
-const AQ: Record<string, { good: string; fair: string; poor: string }> = {
-  fr: { good: "Bonne qualité de l'air", fair: "Air moyen", poor: "Air pollué" },
-  en: { good: "Good air quality", fair: "Fair air", poor: "Poor air" },
-  de: { good: "Gute Luftqualität", fair: "Mäßige Luft", poor: "Schlechte Luft" },
-  es: { good: "Buena calidad del aire", fair: "Aire medio", poor: "Aire contaminado" },
-  pt: { good: "Boa qualidade do ar", fair: "Ar médio", poor: "Ar poluído" },
-};
-
 export function WeatherChip() {
   const { lang } = useT();
-  const aq = AQ[lang] ?? AQ.fr;
-  const [data, setData] = useState<{ temp: number; city: string; aqi: number | null } | null>(null);
+  const [data, setData] = useState<{ temp: number; city: string } | null>(null);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
@@ -37,15 +33,14 @@ export function WeatherChip() {
       async (pos) => {
         const lat = arrondiPosition(pos.coords.latitude), lon = arrondiPosition(pos.coords.longitude);
         try {
-          const [w, g, a] = await Promise.all([
-            fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m`).then((r) => r.json()),
+          const [w, g] = await Promise.all([
+            // Relais serveur : sans température (panne, 503), pas de puce — jamais une valeur par défaut.
+            fetch(`/api/meteo?lat=${lat}&lon=${lon}`).then((r) => (r.ok ? r.json() : null)),
             fetch(`${BDC}?latitude=${lat}&longitude=${lon}&localityLanguage=${lang}`).then((r) => r.json()).catch(() => null),
-            fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=european_aqi`).then((r) => r.json()).catch(() => null),
           ]);
-          const temp = Math.round(Number(w?.current?.temperature_2m));
+          const temp = typeof w?.temp === "number" ? Math.round(w.temp) : Number.NaN;
           const city = String(g?.city || g?.locality || "");
-          const aqiNum = Number(a?.current?.european_aqi);
-          if (!cancelled && Number.isFinite(temp)) setData({ temp, city, aqi: Number.isFinite(aqiNum) ? aqiNum : null });
+          if (!cancelled && Number.isFinite(temp)) setData({ temp, city });
         } catch { /* silencieux */ }
       },
       () => { /* refus / indisponible */ },
@@ -55,12 +50,11 @@ export function WeatherChip() {
   }, [lang]);
 
   if (!data) return null;
-  const airLabel = data.aqi == null ? null : data.aqi <= 40 ? aq.good : data.aqi <= 60 ? aq.fair : aq.poor;
   return (
     <>
-      <span className={chip}><Cloud className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.temp}°C</span>
+      {/* Source citée (CC BY 4.0), VISIBLE (le survol n'existe pas au doigt), et dans les mentions légales. */}
+      <span className={chip}><Cloud className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.temp}°C<span className="text-[10px] font-normal text-zinc-400">MET Norway</span></span>
       {data.city && <span className={chip}><MapPin className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.city}</span>}
-      {airLabel && <span className={chip}><Wind className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {airLabel}</span>}
     </>
   );
 }

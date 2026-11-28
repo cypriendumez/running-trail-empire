@@ -44,12 +44,13 @@ const lire = (p: string) => sansCommentaires(readFileSync(p, "utf8"));
   });
 
   const pts = [{ lat: 45.92, lng: 6.86 }, { lat: 45.93, lng: 6.87 }, { lat: 45.94, lng: 6.88 }];
-  const reponse = (n: number) => new Response(JSON.stringify({ elevation: Array.from({ length: n }, (_, i) => 1000 + i * 50) }), { status: 200 });
-  const nb = (u: string) => new URL(u).searchParams.get("latitude")!.split(",").length;
+  // Réponse du calcul altimétrique de l'IGN (RGE ALTI) au corps JSON « lon »/« lat » séparés par « | ».
+  const reponse = (n: number) => new Response(JSON.stringify({ elevations: Array.from({ length: n }, (_, i) => 1000 + i * 5) }), { status: 200 });
+  const nb = (_u: string, init?: RequestInit) => String(JSON.parse(String(init?.body ?? "{}")).lat ?? "").split("|").length;
 
   await test("un refus passager de l'altitude (429) est réessayé une fois : le D+ ne passe plus à « — »", async () => {
     let appels = 0;
-    const f = (async (u: string) => { appels++; return appels === 1 ? new Response("trop", { status: 429 }) : reponse(nb(u)); }) as unknown as typeof fetch;
+    const f = (async (u: string, init?: RequestInit) => { appels++; return appels === 1 ? new Response("trop", { status: 429 }) : reponse(nb(u, init)); }) as unknown as typeof fetch;
     const p = await chargerProfil(pts, { fetch: f, pauseMs: 5 });
     assert.ok(p, "un seul 429 fait perdre tout le profil");
     assert.equal(appels, 2);
