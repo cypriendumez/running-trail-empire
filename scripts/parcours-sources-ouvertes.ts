@@ -217,7 +217,7 @@ export const producteurFfrandonnee = (p: string) => p.split(/[,;/+&]/).some((x) 
  */
 export function citeFfrandonnee(props: Record<string, unknown>): boolean {
   return Object.values(props).some((v) => typeof v === "string"
-    && /(?<![\p{L}])(CDRP\d*|CDRando|FFRP|FFRandonn[ée]e)(?![\p{L}])|comit[ée] (d[ée]partemental )?de (la )?randonn[ée]e|f[ée]d[ée]ration fran[çc]aise de (la )?randonn[ée]e|(homologu|labellis)[ée]e?s?\s+(PR|GR|par la f[ée]d[ée]ration)/iu.test(v));
+    && /(?<![\p{L}])(CDRP\d*|CDRando|FFRP|FFRandonn[ée]e)(?![\p{L}])|comit[ée] (d[ée]partemental )?de (la )?randonn[ée]e|f[ée]d[ée]ration fran[çc]aise de (la )?randonn[ée]e|(homologu|labellis)[ée]e?s?\s+(PR|GR|par la f[ée]d[ée]ration)|(suiv\p{L}*|emprunt\p{L}*|balisage)\s+(\p{L}+\s+){0,3}(du\s+|des\s+)?GR(?![\p{L}])/iu.test(v));
 }
 
 /**
@@ -229,7 +229,7 @@ export function citeFfrandonnee(props: Record<string, unknown>): boolean {
  */
 export function typePr(props: Record<string, unknown>): boolean {
   return Object.entries(props).some(([k, v]) => /balisage|reseau|r[ée]seau|network|label|classe|type/i.test(k) && typeof v === "string"
-    && /^\s*PR(?![\p{L}])|petites?\s+randonn[ée]es?|promenades?\s+et\s+(de\s+)?randonn[ée]es?/iu.test(v));
+    && /(?<![\p{L}])PR(?![\p{L}])|petites?\s+randonn[ée]es?|promenades?\s+et\s+(de\s+)?randonn[ée]es?/iu.test(v));
 }
 
 /**
@@ -238,7 +238,7 @@ export function typePr(props: Record<string, unknown>): boolean {
  * Le parcours suit alors un GR® sur tout ou partie de son tracé : écarté.
  */
 export const balisageGr = (b: string) =>
-  /(?<![\p{L}])GRP?(?![\p{L}])|GR®|blanc\s*(et|\/|-)\s*rouge|rouge\s*(et|\/|-)\s*blanc|jaune\s*(et|\/|-)\s*rouge|rouge\s*(et|\/|-)\s*jaune/iu.test(b);
+  /(?<![\p{L}])GRP?(?![\p{L}])|GR®|blanc[\s/-]*(et)?[\s/-]*rouge|rouge[\s/-]*(et)?[\s/-]*blanc|jaune[\s/-]*(et)?[\s/-]*rouge|rouge[\s/-]*(et)?[\s/-]*jaune/iu.test(b);
 
 const ODS = (portail: string, jeu: string) => `https://${portail}/api/explore/v2.1/catalog/datasets/${jeu}/exports/geojson`;
 const parObjet = (o: Objet, i: number, cle: string) => txt(o.properties[cle]) || String(i);
@@ -358,13 +358,7 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   // Chaque licence est celle de la page du jeu, publiée par son PRODUCTEUR (pas par un tiers : les
   // jeux obtenus par une demande CADA et republiés par « Madada » sont écartés, la licence n'y est
   // pas celle du producteur). Les itinéraires d'un comité de la FFRandonnée sont écartés.
-  { cle: "dordogne", url: "https://static.data.gouv.fr/resources/boucles-de-randonnee-inscrites-au-plan-departemental-des-itineraires-de-petite-randonnee-du-departement-de-la-dordogne/20220617-160319/boucles-pdipr-cd24.json",
-    attribution: "Département de la Dordogne, boucles du PDIPR (06/2022)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/boucles-de-randonnee-inscrites-au-plan-departemental-des-itineraires-de-petite-randonnee-du-departement-de-la-dordogne",
-    // 4 boucles portent le nom d'une application commerciale (« SityTrail - B1… ») : écartées, le tracé
-    // pourrait venir de cette application et non du département.
-    lire: (os) => os.filter((o) => !/sity\s*trail/i.test(txt(o.properties.NOM_BOUCLE))).map((o, i) => ({ id: parObjet(o, i, "OBJECTID"), nom: txt(o.properties.NOM_BOUCLE), indice: indiceDuNom(txt(o.properties.NOM_BOUCLE), "à pied"), segments: lignes(o.geometry), longueurKm: km(o.properties.LONGUEUR) })),
-    charger: geojson(4326) },
+  // dordogne : retiré le 29/11/2026 (visa de @Trésorier) — le jeu s'intitule « Plan départemental des itinéraires de PETITE RANDONNÉE » : retiré comme le Gard, en attendant la décision de Cyprien.
   { cle: "ain", url: "https://departement-ain.opendata.arcgis.com/api/download/v1/items/09837461f2e146fda2fafc7aa0698a10/geojson?layers=101",
     attribution: "Département de l'Ain, itinéraires du PDIPR (02/2026)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/pdipr-itineraire",
@@ -383,16 +377,9 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_itineraire), (o) => !/^GR/i.test(txt(o.properties.type_itineraire)))]
       .map(([n, e]) => ({ id: n, nom: n, indice: indiceDuNom(n, "à pied"), segments: e.segments, longueurKm: e.longueurKm })),
     charger: geojson(4326) },
-  { cle: "eure-et-loir-vtt", url: ODS("data.eurelien.fr", "circuits-de-randonnee-vtt-en-eure-et-loir1"),
-    attribution: "Département d'Eure-et-Loir, circuits VTT (02/2022)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnee-vtt-en-eure-et-loir",
-    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.title), indice: "VTT", segments: lignes(o.geometry) })) },
-  { cle: "eure-et-loir-velo", url: ODS("data.eurelien.fr", "circuits-de-randonnee-a-velo-en-eure-et-loir"),
-    attribution: "Département d'Eure-et-Loir, circuits à vélo (11/2026)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnee-a-velo-en-eure-et-loir",
-    lire: (os) => os.map((o, i) => ({ id: txt(o.properties.title) || String(i), nom: txt(o.properties.title), indice: "Vélo (Route)", segments: lignes(o.geometry) })) },
+  // eure-et-loir-vtt : retiré le 29/11/2026 (visa de @Trésorier) — coédité avec Eure-et-Loir Tourisme, textes de l'agence : même prudence que Mulhouse.
   { cle: "lannion", url: "https://datarmor.cotesdarmor.fr/data-fair/api/v1/datasets/itineraires-de-randonnee-pedestre/convert",
-    attribution: "Lannion-Trégor Communauté, itinéraires de randonnée pédestre (11/2026)", licence: "Licence Ouverte 2.0",
+    attribution: "Lannion-Trégor Communauté, itinéraires de randonnée pédestre (03/2026)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/itineraires-de-randonnee-pedestre-de-lannion-tregor-communaute",
     // Organisme inconnu (11) : écarté, le jeu compte aussi des itinéraires de la FFRandonnée.
     // Les itinéraires de Lannion-Trégor Communauté seulement : ceux d'une commune ou du Département sont à eux.
@@ -413,23 +400,13 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
       return { id: parObjet(o, i, "id_local"), nom, indice: /accessible/i.test(pr) ? "à pied" as const : indiceDePratique(pr), segments: lignes(o.geometry), reseau: [reseau, txt(o.properties.balisage)].filter(Boolean).join(","), longueurKm: km(o.properties.longueur, 0.001) };
     }),
     charger: csvWkt(2154) },
-  { cle: "chatellerault", url: "https://static.data.gouv.fr/resources/chemins-de-randonnees-ca-grand-chatellerault/20260309-092948/chemins-rando.gpkg",
-    attribution: "Communauté d'agglomération de Grand Châtellerault, chemins de randonnée (03/2026)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/chemins-de-randonnees-ca-grand-chatellerault",
-    // `valide` : le circuit est entretenu ; « pas géré actuellement » : écarté.
-    lire: (os) => os.filter((o) => txt(o.properties.valide) === "Oui" && !/pas g[ée]r/i.test(txt(o.properties.observ)))
-      .map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: "à pied", segments: lignes(o.geometry), longueurKm: km(o.properties.longueur2) })),
-    charger: gpkg("chemins_rando") },
+  // chatellerault : retiré le 29/11/2026 (visa de @Trésorier) — publié par un compte utilisateur, pas par l'organisation de l'agglomération.
   { cle: "capatlantique", url: ODS("data.capatlantique.fr", "244400610_circuits-rando"),
     attribution: "Cap Atlantique, circuits de randonnée (09/2025)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/circuits-de-randonnees-pour-le-territoire-de-cap-atlantique",
     // `kilometre` est en MÈTRES dans ce jeu (« 11692,68 » pour une boucle de Guérande).
     lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.nom), indice: "à pied", segments: lignes(o.geometry), longueurKm: km(o.properties.kilometre, 0.001) })) },
-  { cle: "besancon", url: "https://datasets.grandbesancon.fr/fichiers/randogbm/Fichiers_GPX_randonnees_Besancon_2024.zip",
-    attribution: "Grand Besançon Métropole, circuits de randonnée (11/2024)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/circuits-de-randonnees-4",
-    lire: (os) => os.map((o) => ({ id: txt(o.properties.fichier), nom: txt(o.properties.nom).replace(/\s+-\s+Besan[çc]on Grandes Heures Nature$/i, ""), indice: indiceDuNom(txt(o.properties.nom), "à pied"), segments: lignes(o.geometry) })),
-    charger: gpxDansZip() },
+  // besancon : retiré le 29/11/2026 (visa de @Trésorier) — les GPX sont des exports d'un réseau commercial de trail balisé et d'une plateforme de traces (`creator` « Yoomigo - TraceDeTrail », liens « espacestrail.run »).
   { cle: "saint-nazaire", url: ODS("data.saintnazaireagglo.fr", "244400644_circuits_rando_carene"),
     attribution: "Saint-Nazaire Agglo (CARENE), circuits de randonnée (10/2025)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/circuits-de-randonnees-sur-le-territoire-de-saint-nazaire-agglo-1",
@@ -488,15 +465,11 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   { cle: "isere-vtt", url: ODS("opendata.isere.fr", "pdesi_vtt"),
     attribution: "Département de l'Isère, PDESI VTT (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/pdesi-vtt",
     lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom_parcours).replace(/^VTT\s*-\s*/i, "VTT "), indice: "VTT" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.distance_parcours) })) },
-  { cle: "lorient", url: "https://carto.lorient-agglo.bzh/server/services/Service_WMS_ISOGEO/MapServer/WFSServer?request=GetFeature&service=WFS&typeName=Service_WFS_ISOGEO:PDIPR&version=2.0.0&srsname=urn:ogc:def:crs:EPSG::4326&outputFormat=GEOJSON",
-    attribution: "Lorient Agglomération, chemins de randonnée (06/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/chemins-de-randonnee-de-lorient-agglomeration",
-    // Des TRONÇONS (3 954) : un itinéraire = ses tronçons de même nom ; label autre que « Petite randonnée » (inconnu) écarté.
-    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_iti), (o) => txt(o.properties.l_label) === "Petite randonnée" && !/non concern/i.test(txt(o.properties.nom_iti)))]
-      .map(([n, e]) => ({ id: n, nom: n, indice: /vtt/i.test(txt(e.objets[0].properties.l_vocation)) && !/p[ée]destre/i.test(txt(e.objets[0].properties.l_vocation)) ? "VTT" as const : "à pied" as const, segments: e.segments, longueurKm: e.longueurKm })),
-    charger: geojsonRepare },
+  // lorient : retiré le 29/11/2026 (visa de @Trésorier) — toutes les lignes portent le label « Petite randonnée » (règle stricte) et la page renvoie à l'application d'un comité de la FFRandonnée.
   { cle: "brest-pietons", url: "https://echanges.brest-metropole.fr/VIPDU72/GPB/PTL_TOU_BaladesAxes.zip",
     attribution: "Brest métropole, parcours piétons urbains (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/circuits-des-parcours-pietons-urbains",
-    lire: (os) => os.filter((o) => txt(o.properties.A_SUPPR) !== "OUI").map((o, i) => ({ id: parObjet(o, i, "ID"), nom: txt(o.properties.NOM), indice: /training|course|running/i.test(txt(o.properties.TYPE_PARC)) ? "Running" as const : "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.LONGUEURKM) })),
+    // Une « boucle office du tourisme » est celle d'un tiers.
+    lire: (os) => os.filter((o) => txt(o.properties.A_SUPPR) !== "OUI" && !/office du tourisme/i.test(txt(o.properties.TYPE_PARC))).map((o, i) => ({ id: parObjet(o, i, "ID"), nom: txt(o.properties.NOM), indice: /training|course|running/i.test(txt(o.properties.TYPE_PARC)) ? "Running" as const : "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.LONGUEURKM) })),
     charger: shpDansZip(/\.shp$/i) },
   { cle: "grand-paris-sud-velo", url: ODS("data.grandparissud.fr", "gps-balades-en-velo"),
     attribution: "Grand Paris Sud, balades à vélo (09/2020)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/gps-balades-a-velo-1",
@@ -515,10 +488,7 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     // Une « portion » ou une « liaison » n'est pas un parcours en soi.
     lire: (os) => os.filter((o) => !/portion|liaison/i.test(txt(o.properties.type))).map((o, i) => ({ id: parObjet(o, i, "identifiant"), nom: txt(o.properties.nom) + (/variante/i.test(txt(o.properties.type)) && txt(o.properties.commentaire) ? ` (${txt(o.properties.commentaire)})` : ""), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur) })),
     charger: geojson(4326) },
-  { cle: "orange-velo", url: "https://www.datasud.fr/fr/dataset/datasets/3310/resource/4460/download/",
-    attribution: "Communauté de communes du Pays d'Orange en Provence, boucles vélo (05/2019)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/velotourisme-boucles-locales-ccpop",
-    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "objectid"), nom: txt(o.properties.nom_circui), indice: "Vélo (Route)" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.distance_k) })),
-    charger: shpDansZip(/\.shp$/i) },
+  // orange-velo : retiré le 29/11/2026 (visa de @Trésorier) — boucles « créées par l'ADTHV et les services de la CCPOP », certaines hors de son territoire : les lignes d'un tiers ne se distinguent pas.
   { cle: "douaisis", url: "https://static.data.gouv.fr/resources/chemin-de-randonnee-du-douaisis/20180329-103501/CAD_Boucles_GPX.zip",
     attribution: "Douaisis Agglo, chemins de randonnée (03/2018)", licence: "Licence Ouverte 1.0", page: "https://www.data.gouv.fr/datasets/chemins-de-randonnee-du-douaisis",
     lire: (os) => os.map((o) => ({ id: txt(o.properties.fichier), nom: txt(o.properties.nom) || txt(o.properties.fichier).replace(/^CAD_/, "").replace(/_/g, " "), indice: "à pied" as const, segments: lignes(o.geometry) })),
@@ -563,21 +533,12 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
       return { id: String(i), nom: txt(o.properties.nom).replace(/^RESEAU VERT\s*(\d+)\s*/i, "Réseau vert $1 · "), indice: /vtt/i.test(d) ? "VTT" as const : "à pied" as const, segments: lignes(o.geometry) };
     }),
     charger: geojson(4326) },
-  { cle: "gers-velo", url: "https://data.gers.fr/api/explore/v2.1/catalog/datasets/circuits-velo/exports/geojson",
-    attribution: "Comité départemental du tourisme du Gers, circuits vélo (12/2020)", licence: "Licence Ouverte 2.0", page: "https://data.gers.fr/explore/dataset/circuits-velo/information/",
-    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.titre), indice: txt(o.properties.vtt) && !txt(o.properties.velo) ? "VTT" as const : "Vélo (Route)" as const, segments: lignes(o.geometry) })),
-    charger: geojson(4326) },
+  // gers-velo : retiré le 29/11/2026 (visa de @Trésorier) — circuits seulement « répertoriés » par le comité du tourisme, sans producteur prouvé ; des titres citent des GR® et des PR.
   { cle: "gers-cyclotourisme", url: "https://data.gers.fr/api/explore/v2.1/catalog/datasets/itineraires-de-cyclotourisme/exports/geojson",
     attribution: "Département du Gers, itinéraires de cyclotourisme (03/2024)", licence: "Licence Ouverte 2.0", page: "https://data.gers.fr/explore/dataset/itineraires-de-cyclotourisme/information/",
     lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.nom).replace(/ l ([aeiouyh])/gi, " l'$1"), indice: "Vélo (Route)" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
     charger: geojson(4326) },
-  { cle: "grand-chambord", url: "https://www.data.grandchambord.fr/api/explore/v2.1/catalog/datasets/circuit-randonnee-cc-grand-chambord/exports/geojson",
-    attribution: "Communauté de communes du Grand Chambord, circuits de randonnée (04/2025)", licence: "Licence Ouverte 2.0", page: "https://www.data.grandchambord.fr/explore/dataset/circuit-randonnee-cc-grand-chambord/information/",
-    lire: (os) => os.filter((o) => !balisageGr(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.circuit), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.calculdist) ?? km(o.properties.distance) })),
-    charger: geojson(4326) },
-  // centre-val-de-loire-velo : retiré le 28/11/2026 (visa de @Trésorier) — boucles relevées chez leurs maîtres d'ouvrage (départements, pays, parc, intercommunalités : `maitre_ouvrage`, `src_infos`), pas produites par la Région.
-  // coeur-de-beauce-velo : retiré le 28/11/2026 (visa de @Trésorier) — boucles réalisées par la communauté de communes, publiées par le Département : l'éditeur n'est pas le producteur.
-  // perche-velo : retiré le 28/11/2026 (visa de @Trésorier) — boucles réalisées par la communauté de communes du Perche, publiées par le Département.
+  // grand-chambord : retiré le 29/11/2026 (visa de @Trésorier) — éditeur non déclaré sur le portail (qui héberge aussi d'autres éditeurs) : non vérifiable.
   { cle: "veloroutes-eure-et-loir", url: "https://data.eurelien.fr/api/explore/v2.1/catalog/datasets/veloroutes-eureliennes/exports/geojson",
     attribution: "Département d'Eure-et-Loir, véloroutes euréliennes (11/2026)", licence: "Licence Ouverte 2.0", page: "https://data.eurelien.fr/explore/dataset/veloroutes-eureliennes/information/",
     lire: (os) => os.map((o, i) => ({ id: txt(o.properties.id_velorou) || String(i), nom: txt(o.properties.nom_usage) || txt(o.properties.nom_offici), indice: "Vélo (Route)" as const, segments: lignes(o.geometry) })),

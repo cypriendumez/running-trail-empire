@@ -351,8 +351,11 @@ export function lireSource(src: SourceOuverte, tous: { properties: Record<string
   const sansFfr = tous.filter((o) => !citeFfrandonnee(o.properties ?? {}));
   if (sansFfr.length < tous.length) non("FFRandonnée citée dans l'objet", tous.length - sansFfr.length);
   // Règle stricte par défaut : un objet balisé, labellisé ou typé « PR » n'est pas repris.
-  const objets = opts.avecPr ? sansFfr : sansFfr.filter((o) => !typePr(o.properties ?? {}));
-  if (objets.length < sansFfr.length) non("balisage, label ou type « PR »", sansFfr.length - objets.length);
+  const sansPr = opts.avecPr ? sansFfr : sansFfr.filter((o) => !typePr(o.properties ?? {}));
+  if (sansPr.length < sansFfr.length) non("balisage, label ou type « PR »", sansFfr.length - sansPr.length);
+  // Le NUMÉRO de véloroute porté par un champ (« numero » : V41, « n_iti »…), même quand le nom ne le dit pas.
+  const objets = sansPr.filter((o) => !Object.entries(o.properties ?? {}).some(([k, v]) => /^(numero|num|n_iti|ref|id_velorou|code)$/i.test(k) && typeof v === "string" && /^\s*(VL-)?E?V\s?\d+/i.test(v)));
+  if (objets.length < sansPr.length) non("tronçon local d'une véloroute nationale ou européenne", sansPr.length - objets.length);
   const candidats: Candidat[] = [];
   const vues = new Set<string>();
   for (const c of src.lire(objets as never[])) {
@@ -576,6 +579,14 @@ export const itinerancePrudente = (nom: string) =>
  * itinérance écartée par prudence, arrivée en France, nom sans marque déposée — une étape d'un sentier italien partie de la
  * frontière (« Bivio TOS702-TOS703 – Passo dell'Orso ») n'est pas un parcours d'ici. `null` = gardé.
  */
+/**
+ * Le nom d'une véloroute nationale ou européenne, OÙ QU'IL SOIT dans le nom (visa de @Trésorier, 29/11/2026) :
+ * « Eurovélo 6 », « Liaison EV6-V50 », « Véloscénie », « Vélocéan », « FrancoVéloSuisse », « V81 - … ». Dans un
+ * jeu de collectivité, ce n'est que la part de l'itinéraire sur son territoire ; l'itinéraire vient d'OSM.
+ */
+export const veloroute = (nom: string) =>
+  /(?<![\p{L}\d])E?V\s?\d+[a-z]?(?![\p{L}])|euro\s?v[ée]lo|v[ée]lo(sc[ée]nie|c[ée]an|dyss[ée]e|maritime|francette)|francov[ée]losuisse|via\s?rh[ôo]na|loire\s+[àa]\s+v[ée]lo|m[ée]diterran[ée]e\s+[àa]\s+v[ée]lo|canal\s+des\s+deux\s+mers|tour\s+de\s+bourgogne\s+[àa]\s+v[ée]lo/iu.test(nom);
+
 /** Un nom qui ANNONCE une boucle (« Circuit… », « Boucle… », « Tour du… ») : son tracé doit se refermer. */
 export const nomDeBoucle = (nom: string) => /^\s*(la |le |petite |grande |moyenne )?(circuit|boucle|tour)(?![\p{L}])/iu.test(nom) && !/aller|liaison|travers[ée]e|vers |jusqu/i.test(nom);
 
@@ -586,7 +597,7 @@ export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: u
   if (t.length >= 2 && nomDeBoucle(String(m.nom ?? c.nom)) && distanceKm(t[0], t[t.length - 1]) > 0.5) return "boucle nommée dont le tracé ne se referme pas (500 m)";
   // Le tronçon local d'une véloroute nationale ou européenne (« V42_Arzal - Dinan via Rennes », 10,8 km) :
   // nommé comme l'itinéraire entier, il n'en est qu'une part ; l'itinéraire lui-même vient d'OSM.
-  if (c.source === "ouvert" && /^\s*E?V\s?\d+/i.test(c.nom)) return "tronçon local d'une véloroute nationale ou européenne";
+  if (c.source === "ouvert" && veloroute(c.nom)) return "tronçon local d'une véloroute nationale ou européenne";
   if (!longueurCoherente(m.distance_km, c.longueurSourceKm)) return "longueur différente de celle annoncée par la source (± 15 %)";
   if (itinerancePrudente(String(m.nom ?? "")) || itinerancePrudente(c.nom)) return "itinérance (Compostelle, Via Francigena, Grande Traversée) : GR® ou marque probable";
   if (m.arrivee == null) return "arrivée sans commune (hors de France, en mer ou sur un plan d'eau)";
@@ -594,7 +605,7 @@ export function refusDAjout(m: { nom?: unknown; distance_km: number; arrivee?: u
   // prudence pour une application vendue (relecture du 28/11/2026).
   if (/[®™]/.test(String(m.nom ?? "")) || /[®™]/.test(c.nom)) return "nom portant une marque déposée (®)";
   // Rien qui laisse croire à un partenariat (« officiel »), ni un réseau commercial de trail balisé (visa de @Trésorier).
-  if (/(?<![\p{L}])officiel(le)?s?(?![\p{L}])|stations?\s+(de\s+)?trail|trail\s+running\s+station|espaces?\s+trail(?![\p{L}])/iu.test(`${String(m.nom ?? "")} ${c.nom}`)) return "nom laissant croire à un partenariat ou citant un réseau commercial";
+  if (/(?<![\p{L}])officiel(le)?s?(?![\p{L}])|stations?\s+(de\s+)?trail|trail\s+running\s+station|espaces?\s+(trail|running)(?![\p{L}])/iu.test(`${String(m.nom ?? "")} ${c.nom}`)) return "nom laissant croire à un partenariat ou citant un réseau commercial";
   return null;
 }
 
