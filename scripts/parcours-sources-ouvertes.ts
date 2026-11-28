@@ -429,14 +429,9 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     page: "https://www.data.gouv.fr/datasets/itineraires-velo-du-parc-national-de-port-cros",
     lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom).replace(/\s+/g, " "), indice: "VTT", segments: lignes(o.geometry) })),
     charger: geojson(2154) },
-  { cle: "gard", url: "https://static.data.gouv.fr/resources/pdipr-chemin-de-petite-randonnee-pr/20251231-144128/pdipr-pr-cd30.geojson",
-    attribution: "Département du Gard, chemins de petite randonnée du PDIPR (12/2025)", licence: "Licence Ouverte 2.0",
-    page: "https://www.data.gouv.fr/datasets/pdipr-chemin-de-petite-randonnee-pr",
-    lire: (os) => os.filter((o) => txt(o.properties.structure) === "Département").map((o, i) => {
-      const { nom, reseau } = sansTypePr(txt(o.properties.name));
-      return { id: parObjet(o, i, "id"), nom, indice: "à pied" as const, segments: lignes(o.geometry), reseau };
-    }),
-    charger: geojson(2154) },
+  // Gard, « chemins de petite randonnée (PR) » du PDIPR : retiré le 28/11/2026 (relecture). Une page voisine
+  // (Grand Pic Saint-Loup, Hérault) dit ses PR « agréés par la FFRandonnée » : rien ne prouve que ceux du Gard
+  // ne le sont pas. Dans le doute, rien.
   // Mulhouse Alsace Agglomération : jeu COPRODUIT avec le Club Vosgien, fédération de randonnée
   // proche de la FFRandonnée — écarté par prudence en attendant la décision de Cyprien (28/11/2026).
   { cle: "aude-velo", url: ODS("opendata.aude.fr", "cd11-veloroutes-voies-vertes"),
@@ -521,5 +516,86 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     // Les tronçons d'un même circuit réunis ; un itinéraire FERMÉ n'est pas repris.
     lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_circuit), (o) => !/ferm/i.test(txt(o.properties.type_sl)))]
       .map(([n, e]) => ({ id: n, nom: n, indice: "à pied" as const, segments: e.segments })),
+    charger: geojson(4326) },
+  // ══ Troisième lot du 28/11/2026 (nuit), portails Opendatasoft absents de data.gouv.fr ══
+  // Licence ET description relues : une description peut restreindre ce que la licence permet
+  // (Pyrénées-Atlantiques : « les tracés GR® sont utilisables uniquement dans un but personnel et non commercial »).
+  { cle: "pyrenees-atlantiques", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/itineraires_randonnee_64@data64/exports/geojson",
+    attribution: "Département des Pyrénées-Atlantiques, itinéraires de randonnée (11/2026)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/itineraires_randonnee_64@data64/information/",
+    // GR® et GR® de Pays écartés (la page le restreint à un usage personnel et non commercial).
+    lire: (os) => os.filter((o) => !/GR/i.test(txt(o.properties.reseau)) && !balisageGr(txt(o.properties.reseau))).map((o, i) => {
+      const pr = txt(o.properties.pratique), n = txt(o.properties.name);
+      const indice: Indice = /gravel/i.test(n) ? "VTT" : /trail/i.test(n) ? "Trail" : /vae/i.test(pr) ? "Vélo (Route)" : indiceDePratique(pr);
+      return { id: parObjet(o, i, "id"), nom: n, indice, segments: lignes(o.geometry), reseau: txt(o.properties.reseau), longueurKm: km(o.properties.length_2d) };
+    }),
+    charger: geojson(4326) },
+  { cle: "herault-velo", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/boucles-cyclotouristiquesde-lherault@data-herault-occitanie/exports/geojson",
+    attribution: "Département de l'Hérault, boucles cyclotouristiques (11/2026)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/boucles-cyclotouristiquesde-lherault@data-herault-occitanie/information/",
+    lire: (os) => os.map((o, i) => ({ id: txt(o.properties.numero) || String(i), nom: txt(o.properties.nom_complet) || txt(o.properties.nom), indice: "Vélo (Route)" as const, segments: lignes(o.geometry) })),
+    charger: geojson(4326) },
+  { cle: "herault-pdesi", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/pdesi-herault@data-herault-occitanie/exports/geojson",
+    attribution: "Département de l'Hérault, circuits du PDESI (03/2018)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/pdesi-herault@data-herault-occitanie/information/",
+    // Un nom « PR … » : petite randonnée probablement homologuée par la FFRandonnée (voir le Gard) — écarté.
+    lire: (os) => os.filter((o) => !/^\s*PR(?![\p{L}])/iu.test(txt(o.properties.nom)) && txt(o.properties.etat) !== "non").map((o, i) => {
+      const d = txt(o.properties.discipline);
+      return { id: String(i), nom: txt(o.properties.nom).replace(/^RESEAU VERT\s*(\d+)\s*/i, "Réseau vert $1 · "), indice: /vtt/i.test(d) ? "VTT" as const : "à pied" as const, segments: lignes(o.geometry) };
+    }),
+    charger: geojson(4326) },
+  { cle: "gers-velo", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/circuits-velo@gers-occitanie/exports/geojson",
+    attribution: "Comité départemental du tourisme du Gers, circuits vélo (12/2020)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/circuits-velo@gers-occitanie/information/",
+    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.titre), indice: txt(o.properties.vtt) && !txt(o.properties.velo) ? "VTT" as const : "Vélo (Route)" as const, segments: lignes(o.geometry) })),
+    charger: geojson(4326) },
+  { cle: "gers-cyclotourisme", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/itineraires-de-cyclotourisme@gers-occitanie/exports/geojson",
+    attribution: "Département du Gers, itinéraires de cyclotourisme (03/2024)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/itineraires-de-cyclotourisme@gers-occitanie/information/",
+    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.nom).replace(/ l ([aeiouyh])/gi, " l'$1"), indice: "Vélo (Route)" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
+    charger: geojson(4326) },
+  { cle: "grand-chambord", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/circuit-randonnee-cc-grand-chambord@data-grandchambord-centrevaldeloire/exports/geojson",
+    attribution: "Communauté de communes du Grand Chambord, circuits de randonnée (04/2025)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/circuit-randonnee-cc-grand-chambord@data-grandchambord-centrevaldeloire/information/",
+    lire: (os) => os.filter((o) => !balisageGr(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.circuit), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.calculdist) ?? km(o.properties.distance) })),
+    charger: geojson(4326) },
+  { cle: "centre-val-de-loire-velo", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/cyclotourisme-boucles-cyclo@centrevaldeloire/exports/geojson",
+    attribution: "Région Centre-Val de Loire, boucles de cyclotourisme (11/2026)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/cyclotourisme-boucles-cyclo@centrevaldeloire/information/",
+    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "id_boucle"), nom: txt(o.properties.nom), indice: "Vélo (Route)" as const, segments: lignes(o.geometry) })),
+    charger: geojson(4326) },
+  { cle: "coeur-de-beauce-velo", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/beauce-a-velo@eure-et-loir/exports/geojson",
+    attribution: "Communauté de communes Cœur de Beauce, boucles cyclables (11/2026)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/beauce-a-velo@eure-et-loir/information/",
+    lire: (os) => os.map((o, i) => ({ id: txt(o.properties.title) || String(i), nom: txt(o.properties.title), indice: "Vélo (Route)" as const, segments: lignes(o.geometry) })),
+    charger: geojson(4326) },
+  { cle: "perche-velo", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/perche-a-velo@eure-et-loir/exports/geojson",
+    attribution: "Communauté de communes du Perche, boucles cyclables (11/2026)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/perche-a-velo@eure-et-loir/information/",
+    lire: (os) => os.map((o, i) => ({ id: txt(o.properties.title) || String(i), nom: txt(o.properties.title), indice: "Vélo (Route)" as const, segments: lignes(o.geometry) })),
+    charger: geojson(4326) },
+  { cle: "veloroutes-eure-et-loir", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/veloroutes-eureliennes@eure-et-loir/exports/geojson",
+    attribution: "Département d'Eure-et-Loir, véloroutes euréliennes (11/2026)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/veloroutes-eureliennes@eure-et-loir/information/",
+    lire: (os) => os.map((o, i) => ({ id: txt(o.properties.id_velorou) || String(i), nom: txt(o.properties.nom_usage) || txt(o.properties.nom_offici), indice: "Vélo (Route)" as const, segments: lignes(o.geometry) })),
+    charger: geojson(4326) },
+  { cle: "noisy-le-grand", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/itineraire_parcours_patrimoine_quartiers@noisylegrand/exports/geojson",
+    attribution: "Ville de Noisy-le-Grand, randonnées patrimoine par quartier (09/2024)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/itineraire_parcours_patrimoine_quartiers@noisylegrand/information/",
+    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "numeroparcours"), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry) })),
+    charger: geojson(4326) },
+  { cle: "bordeaux-boucles", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/pc_itinerance_l@scnbdx/exports/geojson",
+    attribution: "Bordeaux Métropole, itinéraires vélo et pédestres (11/2026)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/pc_itinerance_l@scnbdx/information/",
+    // Les boucles locales seulement : les « grands itinéraires » nationaux ou européens (GR® possibles) ne sont pas repris.
+    // Sans nom dans la source : nommées par ce qu'elles SONT, d'après la source (typologie, pratique, commune).
+    lire: (os) => os.filter((o) => /boucle/i.test(txt(o.properties.typologie))).map((o, i) => {
+      const velo = /v[ée]lo/i.test(txt(o.properties.nature));
+      return { id: parObjet(o, i, "gid"), nom: `Boucle métropolitaine ${velo ? "à vélo" : "pédestre"} · ${txt(o.properties.commune)}`, indice: velo ? "Vélo (Route)" as const : "à pied" as const, segments: lignes(o.geometry) };
+    }),
+    charger: geojson(4326) },
+  { cle: "capatlantique-velo", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/244400610_itineraires_cyclables@capatlantique-loireatlantique/exports/geojson",
+    attribution: "Cap Atlantique, circuits vélo (04/2025)", licence: "Licence Ouverte 2.0", page: "https://data.opendatasoft.com/explore/dataset/244400610_itineraires_cyclables@capatlantique-loireatlantique/information/",
+    lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.nom).replace(/^\d+_/, ""), indice: "Vélo (Route)" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.kilometre) })),
+    charger: geojson(4326) },
+  { cle: "doubs-velo", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/itineraires-cyclables@cddoubs/exports/geojson",
+    attribution: "Département du Doubs, itinéraires cyclables (06/2026)", licence: "ODbL 1.0", page: "https://data.opendatasoft.com/explore/dataset/itineraires-cyclables@cddoubs/information/",
+    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom))].map(([n, e]) => ({ id: n, nom: n, indice: "Vélo (Route)" as const, segments: e.segments })),
+    charger: geojson(4326) },
+  { cle: "roumois-seine", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/circuit-de-randonnee-en-roumois-seine@opendataroumoisseine/exports/geojson",
+    attribution: "Communauté de communes Roumois Seine, circuits de randonnée (11/2025)", licence: "ODbL 1.0", page: "https://data.opendatasoft.com/explore/dataset/circuit-de-randonnee-en-roumois-seine@opendataroumoisseine/information/",
+    lire: (os) => os.filter((o) => !balisageGr(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.km) })),
+    charger: geojson(4326) },
+  { cle: "aev-ile-de-france", url: "https://data.opendatasoft.com/api/explore/v2.1/catalog/datasets/itineraire_balade@datailedefrance/exports/geojson",
+    attribution: "Agence des espaces verts d'Île-de-France, itinéraires de balade (06/2013)", licence: "ODbL 1.0", page: "https://data.opendatasoft.com/explore/dataset/itineraire_balade@datailedefrance/information/",
+    lire: (os) => os.map((o, i) => ({ id: `${txt(o.properties.id_promena) || "x"}-${i}`, nom: txt(o.properties.nom_b).replace(/^./, (c) => c.toUpperCase()), indice: "à pied" as const, segments: lignes(o.geometry) })),
     charger: geojson(4326) },
 ];

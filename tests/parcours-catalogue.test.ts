@@ -765,7 +765,11 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.deepEqual(noms("alpes-haute-provence", [o({ id: 1, nom: "Avec un GR", reseaux: "VTT, GR®", pratique: "Randonnée VTT" }), o({ id: 2, nom: "Local", reseaux: "PR", pratique: "Randonnée pédestre" })]), ["Local"]);
   assert.deepEqual(noms("cotes-darmor", [o({ id_local: 1, nom_itineraire: "Comité", producteur: "CDRP", pratique: "Pédestre" }), o({ id_local: 2, nom_itineraire: "Sur un GR", producteur: "Commune", pratique: "Pédestre", balisage: "GR®" }),
     o({ id_local: 3, nom_itineraire: "Marais PR", producteur: "Commune", pratique: "Pédestre", balisage: "PR" })]), ["Marais"]);
-  assert.deepEqual(noms("gard", [o({ id: 1, name: "PR3 Les drailles perdues", structure: "Département" }), o({ id: 2, name: "PR4 Ailleurs", structure: "Commune" })]), ["Les drailles perdues"]);
+  assert.ok(!SOURCES_OUVERTES.some((s) => s.cle === "gard" || /pic-saint-loup/.test(s.url)), "des PR® possiblement homologués par la FFRandonnée (Gard), ou dits agréés par elle (Grand Pic Saint-Loup)");
+  assert.deepEqual(noms("pyrenees-atlantiques", [o({ id: 1, name: "Crête et col", pratique: "Pédestre", reseau: "PR" }), o({ id: 2, name: "Sur un GR", pratique: "Pédestre", reseau: "GR®" }),
+    o({ id: 3, name: "De pays", pratique: "Pédestre", reseau: "GR® de Pays" })]), ["Crête et col"], "la page réserve les GR® à un usage personnel et non commercial");
+  assert.deepEqual(noms("herault-pdesi", [o({ nom: "PR LE DEVOIS" }), o({ nom: "RESEAU VERT 18 CABREROLLES", discipline: "VTT" }), o({ nom: "Fermé", etat: "non" })]), ["Réseau vert 18 · CABREROLLES"]);
+  assert.deepEqual(noms("bordeaux-boucles", [o({ gid: 1, typologie: "BOUCLE METROPOLITAINE", nature: "PEDESTRE", commune: "Bassens" }), o({ gid: 2, typologie: "GRAND ITINERAIRE", nature: "PEDESTRE", commune: "Cenon" })]), ["Boucle métropolitaine pédestre · Bassens"]);
   // Haute-Garonne : un itinéraire = ses tronçons de même nom ; les tronçons d'un GR® ne sont pas repris.
   const hg = src("haute-garonne").lire([o({ nom_itineraire: "Boucle A", type_itineraire: "PR (sentier de Promenade et Randonnée)" }, 0), o({ nom_itineraire: "Boucle A", type_itineraire: "PR (sentier de Promenade et Randonnée)" }, 0.01),
     o({ nom_itineraire: "GR 861", type_itineraire: "GR (sentier de Grande Randonnée)" }, 1)]);
@@ -800,7 +804,7 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.ok(nouvelles.length >= 20, `${nouvelles.length} sources ajoutées`);
   for (const s of nouvelles) {
     assert.match(s.attribution, /\((0[1-9]|1[0-2])\/20\d\d\)$/, `${s.cle} : la date de mise à jour manque à l'attribution`);
-    assert.match(s.page, /^https:\/\/www\.data\.gouv\.fr\/datasets\//, `${s.cle} : page de la licence`);
+    assert.match(s.page, /^https:\/\/(www\.data\.gouv\.fr\/datasets\/|data\.opendatasoft\.com\/explore\/dataset\/[^/]+@[^/]+\/information\/)/, `${s.cle} : page de la licence`);
     assert.match(s.url, /^https:\/\//, `${s.cle} : adresse`);
   }
 });
