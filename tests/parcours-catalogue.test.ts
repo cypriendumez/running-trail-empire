@@ -35,7 +35,7 @@ import { attributionDatee } from "../scripts/parcours-attributions-dater";
 import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr, geojsonRepare, citeFfrandonnee, kmDesTroncons, typePr } from "../scripts/parcours-sources-ouvertes";
 import { lambert93, coniqueConforme, versWgs84, systemeDe, projectionDuPrj, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
-import { pointsDeMesure, reliefDepuisAltitudes, type LL } from "../scripts/parcours-importer";
+import { pointsDeMesure, reliefDepuisAltitudes, cleDeMesure, type LL } from "../scripts/parcours-importer";
 import { champsDuRelief, sourceAvecRelief, MESURE_RELIEF_V } from "../scripts/parcours-denivele-remesurer";
 import { aOrienterEnMontee, ficheRetournee, nomDitCeSens, type Fiche } from "../scripts/parcours-orienter-montee";
 import { chargerProfil } from "../src/lib/trail/altitude";
@@ -816,6 +816,17 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   // Quatrième visa : des PR du comité sous un autre producteur (Lannion, Frontonnais), des liens vers l'agence de
   // tourisme (Hérault vélo), une véloroute et des lignes d'un autre département (Doubs), des codes non documentés (Haute-Garonne).
   for (const c of ["lannion", "frontonnais", "herault-velo", "doubs-velo", "haute-garonne", "brest-pietons", "isere-vtt"]) assert.ok(!SOURCES_OUVERTES.some((x) => x.cle === c), `${c} : retiré au quatrième ou au cinquième visa`);
+  // Le cache de mesure d'une source ouverte suit le nom ET le tracé, pas le rang dans le fichier : une ligne écartée
+  // décalait les rangs et « VTT la Chourade » (6,5 km) recevait la mesure d'un circuit de 14,8 km (29/11/2026).
+  const ligne = (nom: string, x: number) => ({ cle: "ouv-herault-pdesi-3", source: "ouvert" as const, nom, segments: [[[x, 43], [x + 0.01, 43]]] as LL[][] });
+  assert.notEqual(cleDeMesure(ligne("VTT la Chourade", 3)), cleDeMesure(ligne("VTT le Tour de Favet", 3)), "même rang, autre circuit : même mesure");
+  assert.notEqual(cleDeMesure(ligne("VTT la Chourade", 3)), cleDeMesure(ligne("VTT la Chourade", 3.5)), "même nom, autre tracé : même mesure");
+  assert.equal(cleDeMesure(ligne("VTT la Chourade", 3)), cleDeMesure(ligne("VTT la Chourade", 3)));
+  assert.equal(cleDeMesure({ cle: "osm-42", source: "osm", nom: "x" }), "osm-42", "OSM garde son identifiant (le tracé est relu à part)");
+  // … et l'import ne lit ni n'écrit le cache par autre chose (site d'appel, pas seulement la règle).
+  const sourceImport = readFileSync("scripts/parcours-importer.ts", "utf8").replace(/\/\*[\s\S]*?\*\/|(^|[^:])\/\/.*$/gm, "$1");
+  const acces = sourceImport.match(/mesures\.(has|get|set)\(([^,)]+)/g) ?? [];
+  assert.ok(acces.length >= 4 && acces.every((x) => /\(cleDeMesure\(c$/.test(x)), `accès au cache : ${acces.join(" ; ")}`);
   // Cinquième visa : des lignes écartées NOMMÉMENT (PR d'un plan départemental, tronçon de la V84, tracé hors du territoire).
   const lunel = lireSource(src("lunel-pedestre"), [o({ numero: 1, nom: "Coteaux de Saint-Christol" }), o({ numero: 2, nom: "Le canal de Lunel" }), o({ numero: 3, nom: "Boucle Pescalune" })]);
   assert.deepEqual(lunel.candidats.map((c) => c.nom), ["Boucle Pescalune"], "une ligne d'un tiers écartée au visa revient");

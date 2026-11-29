@@ -23,6 +23,7 @@
  * Rien n'est inventé : une mesure qui manque fait écarter le parcours, elle n'est pas devinée.
  * Les doublons (même parcours dans deux sources) sont écartés par le TRACÉ.
  */
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from "node:fs";
 import path from "node:path";
 import { geometrieParcours, chainSegmentsMesure } from "../src/lib/parcours/geometrie";
@@ -457,6 +458,17 @@ export const refusPassager = (refus: string) => /injoignable|indisponible|^erreu
  * aurait affiché le tracé d'un autre. Les clés sont prises dans l'ordre, et une place prise
  * (catalogue compris) passe à la suivante.
  */
+/**
+ * La clé du cache de mesure. Pour OSM, l'identifiant de la relation suffit (son tracé est relu à part). Pour une
+ * source ouverte, l'identifiant est souvent un RANG dans le fichier (`String(i)`) : une ligne écartée par un visa
+ * décale toutes les suivantes, et le cache rendait la mesure d'un AUTRE circuit (29/11/2026 : « VTT la Chourade »,
+ * fiche de 6,5 km pour un tracé de 14,8). La clé porte donc l'empreinte du nom et du tracé (pur : testé).
+ */
+export function cleDeMesure(c: Pick<Candidat, "cle" | "source" | "nom" | "segments">): string {
+  if (c.source === "osm") return c.cle;
+  return `${c.cle}#${createHash("sha1").update(JSON.stringify([c.nom, c.segments ?? null])).digest("hex").slice(0, 16)}`;
+}
+
 export const idHache = (cle: string) => 9_000_000_000 + [...cle].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 900_000_000, 7);
 export function idsUniques(cles: string[], pris: Iterable<number>): Map<string, number> {
   const occupe = new Set(pris);
@@ -738,12 +750,12 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
     }
 
     // 1. Les tracés OSM, par paquets.
-    const osmIds = candidats.filter((c) => c.source === "osm" && !mesures.has(c.cle)).map((c) => c.osm!.id);
+    const osmIds = candidats.filter((c) => c.source === "osm" && !mesures.has(cleDeMesure(c))).map((c) => c.osm!.id);
     await tracesOsmParPaquets(osmIds, new Set([...tracesOsm.keys()].map(Number)), (id, v) => { tracesOsm.set(String(id), v); noter(FG, String(id), v); });
 
     // 2. Les mesures (altitude IGN, communes), en parallèle.
     const idStable = idHache;   // provisoire : l'identifiant définitif est donné à l'acceptation (idsUniques)
-    const aFaire = candidats.filter((c) => !mesures.has(c.cle));
+    const aFaire = candidats.filter((c) => !mesures.has(cleDeMesure(c)));
     console.log(`${candidats.length} candidats, ${aFaire.length} à mesurer`);
     let passagers = 0;
     for (let i = 0; i < aFaire.length; i += parallele) {
@@ -760,8 +772,8 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
       lot.forEach((c, k) => {
         const v = r[k] as { ok?: Mesure; refus?: string };
         if (v.ok) v.ok.coords = alleger(v.ok.coords as LL[], 25, 200);
-        mesures.set(c.cle, v);
-        if (!(v.refus && refusPassager(v.refus))) noter(FM, c.cle, v);
+        mesures.set(cleDeMesure(c), v);
+        if (!(v.refus && refusPassager(v.refus))) noter(FM, cleDeMesure(c), v);
       });
       passagers += r.filter((v) => (v as { refus?: string }).refus && refusPassager((v as { refus: string }).refus)).length;
       if (Math.floor(i / 200) !== Math.floor((i + parallele) / 200)) console.log(`  mesurés : ${Math.min(i + parallele, aFaire.length)}/${aFaire.length} (refus passagers, à refaire : ${passagers})`);
@@ -785,7 +797,7 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
     const compter = (k: string) => { refus[k] = (refus[k] ?? 0) + 1; const j = (refusParJeu[jeu] ??= {}); j[k] = (j[k] ?? 0) + 1; };
     for (const c of [...candidats].sort((a, b) => ordre[a.source] - ordre[b.source])) {
       jeu = c.attribution ?? c.source;
-      const r = mesures.get(c.cle);
+      const r = mesures.get(cleDeMesure(c));
       if (!r?.ok) { compter((r?.refus ?? "non mesuré").replace(/\(.*\)/, "").trim()); continue; }
       // Les filtres de source s'appliquent aussi aux candidats d'un cache plus ancien qu'eux.
       if (citeUnGr(c.nom)) { compter("nom citant un GR®/PR® (FFRandonnée)"); continue; }
