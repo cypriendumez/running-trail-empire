@@ -47,6 +47,11 @@ provenance du jeu (opérateur, structure, gestionnaire, source, balisage, réfé
 tiers (FFRandonnée, structure Geotrek d'un autre producteur, réseau commercial balisé, plateforme) est écartée ;
 un jeu où ces lignes ne se distinguent pas est refusé en entier.
 
+**Un parcours qui EMPRUNTE un GR®, un GRP® ou un PR®** (règle choisie par Cyprien le 29/11/2026, écrite dans
+`data/LICENCE.md`) : il n'est écarté comme ligne d'un tiers que s'il couvre au moins la moitié de cet itinéraire,
+le suit sur au moins 90 % de son propre tracé, ou en porte la marque. L'import ne mesure pas ce partage : pour
+une source nouvelle, le visa l'estime (sur OpenStreetMap) et nomme dans `ecartesAuVisa` les lignes au-delà des seuils.
+
 **Le catalogue reste publié sous ODbL, à l'identique, dans le dépôt public** (les mentions légales le
 promettent). Un accord écrit (Geotrek ou autre) n'est utilisable que s'il autorise l'usage commercial ET la
 rediffusion publique sous ODbL ; sinon, pas d'import.
