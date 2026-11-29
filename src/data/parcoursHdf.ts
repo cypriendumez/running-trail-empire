@@ -213,7 +213,8 @@ export function filterAndSort(all: ParcoursHdf[], query: ParcoursQuery): Parcour
     if (query.type && query.type !== "all" && p.type_parcours !== query.type) return false;
     if (query.region && query.region !== "all" && p.localisation.region !== query.region) return false;
     if (query.departement && query.departement !== "all" && p.localisation.departement !== query.departement) return false;
-    if (typeof query.distMax === "number" && query.distMax < 100 && p.distance_km > 0 && p.distance_km > query.distMax) return false;
+    // Une distance maximale absurde (négative, nulle, NaN : crash-test du 28/11/2026) n'est pas un filtre.
+    if (typeof query.distMax === "number" && query.distMax > 0 && query.distMax < 100 && p.distance_km > 0 && p.distance_km > query.distMax) return false;
     if (q) {
       const hay = texteCherche(p);
       const autourDeLaVille = ville && typeof p.lat === "number" && typeof p.lng === "number"

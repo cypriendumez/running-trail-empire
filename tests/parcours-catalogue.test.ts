@@ -38,6 +38,9 @@ import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursH
 import { pointsDeMesure, reliefDepuisAltitudes, cleDeMesure, type LL } from "../scripts/parcours-importer";
 import { champsDuRelief, sourceAvecRelief, MESURE_RELIEF_V } from "../scripts/parcours-denivele-remesurer";
 import { aOrienterEnMontee, ficheRetournee, nomDitCeSens, type Fiche } from "../scripts/parcours-orienter-montee";
+import { controler, type FicheAudit } from "../scripts/parcours-audit-complet";
+import { corriger } from "../scripts/parcours-corriger-coherence";
+import { raisonDeRetrait as raisonInverifiable, PART_FRANCE_MIN } from "../scripts/parcours-retirer-inverifiables";
 import { chargerProfil } from "../src/lib/trail/altitude";
 
 let ok = 0;
@@ -1025,6 +1028,114 @@ test("en vrai : plus aucun aller simple de randonnée, trail, course ou vélo ga
   const gTrace = traceStockee(complet.find((p) => p.nom === "La Gittaz - Le Daillait")!.osm_id)!;
   assert.ok(Math.abs(gTrace[gTrace.length - 1][0] - 6.4674) < 0.002 && Math.abs(gTrace[gTrace.length - 1][1] - 45.3958) < 0.002,
     "le tracé gardé de la Gittaz ne finit pas en haut (lac de la Gittaz, 2 133 m)");
+});
+
+test("audit de cohérence : chaque contrôle voit son défaut, et la correction suit le TRACÉ", () => {
+  // Audit de la nuit du 28/11/2026, parcours par parcours.
+  const ligne = (n: number, pasDeg = 0.001): [number, number][] => Array.from({ length: n }, (_, i) => [3 + i * pasDeg, 50]);
+  const base = { osm_id: 1, osm_type: "relation", nom: "Boucle du Moulin", sport: "Randonnée", type_parcours: "Boucle", distance_km: 7.1,
+    denivele_positif_m: 50, denivele_negatif_m: 50, altitude_min_m: 20, altitude_max_m: 60, lat: 50, lng: 3, departements: ["Nord"], region: "Hauts-de-France",
+    source: "OpenStreetMap (ODbL) · dénivelé IGN RGE ALTI", confiance_denivele: "IGN RGE ALTI", depart: "Lille", arrivee: "Lille" } as FicheAudit;
+  const aller = ligne(101);                                   // ~7,1 km tout droit vers l'est
+  const boucle: [number, number][] = [...aller, ...aller.slice(0, -1).reverse()];
+  const codes = (p: FicheAudit, c: [number, number][]) => {
+    const { difficulte, temps_estime } = champsDuRelief(p, { dp: p.denivele_positif_m, dm: p.denivele_negatif_m, min: 0, max: 0, pente: 0 });
+    return controler({ ...p, difficulte, temps_estime }, c).map((x) => x.code);
+  };
+  assert.ok(codes(base, aller).includes("trace.boucle_ouverte"), "une « boucle » qui ne revient pas n'est pas vue");
+  assert.ok(codes({ ...base, type_parcours: "Aller simple", distance_km: 14.2 }, boucle).includes("trace.aller_ferme"));
+  assert.ok(codes({ ...base, type_parcours: "Aller simple", distance_km: 3 }, aller).includes("trace.distance"), "une distance fausse n'est pas vue");
+  assert.ok(codes({ ...base, altitude_min_m: -410 }, aller).includes("relief.altitude"), "une altitude en mer n'est pas vue");
+  assert.ok(codes({ ...base, nom: "Circuit VTT du Moulin", sport: "Vélo (Route)" }, aller).includes("sport.nom_vtt"));
+  assert.ok(codes({ ...base, source: "Visorando" }, aller).includes("legal.source"), "une source hors liste n'est pas vue");
+  assert.ok(codes({ ...base, nom: "Boucle du GR 20" }, aller).includes("legal.marque"), "une marque FFRandonnée n'est pas vue");
+  // Les corrections.
+  const a = corriger({ ...base, nom: "Le Moulin" }, aller, { fiche: null, debut: { c: "Lomme", d: "Nord", r: "Hauts-de-France" } }).fiche;
+  assert.equal(a.type_parcours, "Aller simple", "une « boucle » à 7 km de son départ reste une boucle");
+  const b = corriger({ ...base, type_parcours: "Aller simple", distance_km: 14.2 }, boucle).fiche;
+  assert.equal(b.type_parcours, "Aller-retour", "un aller simple qui repasse par le même chemin est un aller-retour");
+  const d = corriger({ ...base, type_parcours: "Aller simple", distance_km: 3 }, aller).fiche;
+  assert.ok(Math.abs(d.distance_km - 7.1) < 0.2 && d.temps_estime !== champsDuRelief({ ...base, distance_km: 3 }, { dp: 50, dm: 50, min: 0, max: 0, pente: 0 }).temps_estime, `distance ${d.distance_km}, durée recalculée`);
+  const v = corriger({ ...base, nom: "Circuit VTT du Moulin", sport: "Vélo (Route)" }, aller).fiche;
+  assert.equal(v.sport, "VTT");
+  assert.equal(corriger({ ...base, nom: "Boucle équestre VTT", sport: "Randonnée" }, aller).fiche.sport, "Randonnée", "un circuit équestre devenu VTT");
+  // Le point de la fiche devient le départ ; le lieu suit la commune du départ (API Géo).
+  const l = corriger({ ...base, lat: 50.2, lng: 3.05, departements: ["Pas-de-Calais"], region: "Hauts-de-France", depart: null }, aller,
+    { fiche: { c: "Arras", d: "Pas-de-Calais", r: "Hauts-de-France" }, debut: { c: "Lomme", d: "Nord", r: "Hauts-de-France" } }).fiche;
+  assert.deepEqual([l.lat, l.lng, l.departements, l.depart], [50, 3, ["Nord"], "Lomme"]);
+  // Sans réponse de l'API Géo, rien n'est inventé.
+  const sans = corriger({ ...base, departements: ["Nord"], depart: null }, aller, { fiche: "echec", debut: "echec" }).fiche;
+  assert.deepEqual([sans.departements, sans.depart], [["Nord"], null]);
+  // Une « boucle » dont les bouts sont à 400 m et à 160 m de hauteur l'un de l'autre : un aller simple.
+  const pente: [number, number][] = [...aller.slice(0, 60), ...aller.slice(5, 59).reverse()]; // bouts à ~0,36 km
+  const r = corriger({ ...base, nom: "Rachas", denivele_positif_m: 0, denivele_negatif_m: -167, distance_km: 4.6 }, pente).fiche;
+  assert.equal(r.type_parcours, "Aller simple", "une boucle qui descend de 167 m sans remonter reste une boucle");
+  assert.equal(corriger({ ...base, nom: "Rachas", denivele_positif_m: 60, denivele_negatif_m: -55, distance_km: 4.6 }, pente).fiche.type_parcours, "Boucle", "une boucle équilibrée devenue aller simple");
+  // Une boucle NOMMÉE au tracé ouvert de 7 km n'est pas maquillée en aller simple (le retrait tranche).
+  assert.equal(corriger({ ...base, nom: "Circuit des volcans" }, aller).fiche.type_parcours, "Boucle", "une boucle nommée, ouverte de 7 km, maquillée en aller simple au lieu d'être retirée");
+  // Lieu du départ inconnu (départ hors de toute commune) : le point n'est pas déplacé, la fiche reste cohérente.
+  const loin = { ...base, nom: "Le Moulin", lat: 50.2, lng: 3.05 };
+  const garde = corriger(loin, aller, { fiche: null, debut: null }).fiche;
+  assert.deepEqual([garde.lat, garde.lng], [50.2, 3.05], "un point déplacé alors que le lieu du nouveau départ est inconnu");
+  // Sans localisation complète, le script refuse d'écrire (un point déplacé garderait l'ancien département).
+  const srcCorriger = readFileSync("scripts/parcours-corriger-coherence.ts", "utf8");
+  assert.match(srcCorriger, /if \(ecrire && \(sansLieu \|\| echecs \|\| coupees \|\| doublons\)\) \{[\s\S]{0,250}process\.exit\(1\)/, "la correction écrit avec une localisation incomplète");
+  // Le cache de la remesure est daté du DÉPART du tracé : un tracé retourné dans le sens de la montée garde son
+  // nombre de points, et sa mesure dans l'ancien sens aurait réinversé D+ et D− (audit du 28/11/2026, 4 parcours).
+  const srcRemesure = readFileSync("scripts/parcours-denivele-remesurer.ts", "utf8");
+  assert.match(srcRemesure, /x\.v === MESURE_RELIEF_V && x\.n === nbPoints\(x\.id\) && x\.d === debutDe\(x\.id\)/, "une mesure en cache est reprise sans vérifier le sens du tracé");
+  assert.match(srcRemesure, /JSON\.stringify\(\{ id: x\.id, v: MESURE_RELIEF_V, n: x\.n, d: debutDe\(x\.id\), r: val \}\)/, "le cache n'enregistre plus le départ du tracé");
+  // Bouts à ~70 m (« Sentier de Découverte du Mont Rouge », 84 m) : sous 100 m c'est une boucle ; en faire un
+  // aller simple le rendait « aller simple fermé » pour l'audit (les deux règles se contredisaient).
+  const presque: [number, number][] = [...aller.slice(0, 60), ...aller.slice(1, 59).reverse()];
+  assert.equal(corriger({ ...base, nom: "Rachas", denivele_positif_m: 0, denivele_negatif_m: -167, distance_km: 8.2 }, presque).fiche.type_parcours, "Boucle", "une boucle aux bouts à 70 m devenue un aller simple fermé");
+  // Nommée « Boucle… » : il manque le dernier morceau du tracé, le coureur revient à son départ.
+  assert.equal(corriger({ ...base, nom: "Boucle des Châteaux", denivele_positif_m: 250, denivele_negatif_m: -302, distance_km: 4.6 }, pente).fiche.type_parcours, "Boucle", "une boucle nommée, ouverte de 360 m, devenue aller simple");
+  assert.equal(corriger({ ...base, denivele_positif_m: 0, denivele_negatif_m: -167, distance_km: 14.2 }, boucle).fiche.type_parcours, "Boucle", "une boucle refermée devenue aller simple");
+  // Une pente max de falaise (248 %) n'est pas affichée ; une pente de 40 %, si.
+  assert.equal(corriger({ ...base, pente_max_pct: 248 }, aller).fiche.pente_max_pct, undefined, "une pente de 248 % reste affichée");
+  assert.equal(corriger({ ...base, pente_max_pct: 40 }, aller).fiche.pente_max_pct, 40, "une pente plausible est effacée");
+  // La licence d'une fiche OpenStreetMap est dite.
+  assert.equal(corriger({ ...base, licence: undefined }, aller).fiche.licence, "ODbL 1.0");
+});
+
+test("parcours invérifiables : relief non mesuré à l'IGN, ou tracé surtout à l'étranger, et rien d'autre", () => {
+  // Audit du 28/11/2026 : « Tour du Mont Blanc » affichait 8 594 m de D+ d'origine inconnue ; « Altrhein
+  // Istein » (Allemagne) était rangé dans le Haut-Rhin. Un parcours mesuré et en France reste.
+  const mesure = { osm_id: 1, nom: "Boucle", confiance_denivele: "IGN RGE ALTI" };
+  assert.equal(raisonInverifiable(mesure, 1), null, "un parcours mesuré et en France est retiré");
+  assert.equal(raisonInverifiable(mesure, undefined), null, "un parcours sans relevé de part française est retiré (supposition)");
+  assert.equal(raisonInverifiable(mesure, PART_FRANCE_MIN), null, "un quart en France exactement : gardé (seuil strict)");
+  assert.match(String(raisonInverifiable(mesure, 0.2)), /hors de France/, "un tracé à 80 % à l'étranger reste au catalogue");
+  assert.match(String(raisonInverifiable({ ...mesure, confiance_denivele: "non remesuré" }, 1)), /relief non mesurable/, "un relief d'origine inconnue reste affiché");
+  assert.match(String(raisonInverifiable({ osm_id: 2, nom: "x" }, 1)), /relief non mesurable/, "une fiche sans origine du relief reste affichée");
+  assert.equal(PART_FRANCE_MIN, 0.25);
+  // Une boucle NOMMÉE dont le tracé ne se referme pas (« Circuit des volcans - La boucle des Dômes » :
+  // bouts à 5,7 km) : morceau de parcours, retiré. Sans nom de boucle, ou refermée à 500 m près : gardée.
+  const boucle = { ...mesure, nom: "Circuit des volcans", type_parcours: "Boucle" };
+  assert.match(String(raisonInverifiable(boucle, 1, 5707)), /ne se referme pas/, "une boucle nommée au tracé ouvert reste au catalogue");
+  assert.equal(raisonInverifiable(boucle, 1, 400), null, "une boucle refermée à 400 m près est retirée");
+  assert.equal(raisonInverifiable(boucle, 1, null), null, "une boucle sans tracé est retirée sur une supposition");
+  assert.equal(raisonInverifiable({ ...boucle, nom: "Les Dessus d'Orelle" }, 1, 5707), null, "une boucle sans nom de boucle est retirée (elle devient un aller simple)");
+  assert.equal(raisonInverifiable({ ...boucle, nom: "Tourbières du Jura" }, 1, 5707), null, "« Tourbières » pris pour « tour »");
+  assert.equal(raisonInverifiable({ ...boucle, nom: "Contour du lac" }, 1, 5707), null, "« Contour » pris pour « tour »");
+  assert.equal(raisonInverifiable({ ...boucle, type_parcours: "Aller simple" }, 1, 5707), null, "un aller simple nommé « circuit » retiré pour ses bouts éloignés");
+});
+
+test("en vrai : le catalogue passe l'audit de cohérence (légal, tracé, distance, relief, sport, lieu)", () => {
+  const complet = JSON.parse(readFileSync("data/parcours_certifies.json", "utf8")) as FicheAudit[];
+  const bloquants = new Set(["legal.source", "legal.marque", "nom.vide", "champ.sport", "champ.type", "relief.negatif", "relief.min_max",
+    "relief.altitude", "relief.difficulte", "relief.duree", "trace.absent", "trace.distance", "trace.boucle_ouverte", "trace.aller_ferme",
+    "lieu.loin_du_trace", "lieu.departement_vide", "lieu.region_vide", "sport.nom_vtt", "relief.non_remesure"]);
+  const fautes: string[] = [];
+  for (const p of complet) {
+    const g = traceStockee(p.osm_id) as [number, number][] | null;
+    const c = g && g.length > 1 ? g : (Array.isArray(p.coordinates) ? (p.coordinates as [number, number][]) : null);
+    for (const x of controler(p, c)) if (bloquants.has(x.code)) fautes.push(`${x.code} : ${p.nom} [${p.osm_id}] ${x.detail}`);
+  }
+  assert.equal(fautes.length, 0, `${fautes.length} incohérences, ex. ${fautes.slice(0, 4).join(" | ")}`);
+  const sansLicence = complet.filter((p) => !p.licence).length;
+  assert.equal(sansLicence, 0, `${sansLicence} fiches sans licence`);
 });
 
 (async () => {
