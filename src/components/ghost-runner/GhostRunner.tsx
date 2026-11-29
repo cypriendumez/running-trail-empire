@@ -361,9 +361,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       setTargetMode("hr"); setDurationMin(durMin); setHrZone(Math.min(5, Math.max(1, zone)));
     } else if (distKm && zone && vmaLoc != null) {
       setTargetMode("pace"); setDistance(distKm); setTargetTime(Math.round(zonePace(zone) * 60 * distKm)); setElevation(0);
-    } else if (distKm) {
-      // VMA inconnue : la distance de la séance, et l'allure reste celle que le coureur règle.
-      setTargetMode("pace"); setDistance(distKm); setElevation(0);
+    } else if (distKm && zone && vmaLoc == null) {
+      // VMA inconnue (29/11/2026) : la distance de la séance, à l'ALLURE que le coureur a réglée —
+      // le temps suit la distance. Garder le temps changeait l'allure (21 km en 1 h = 2:51/km).
+      setTargetMode("pace"); setTargetTime(Math.round((targetTime / distance) * distKm)); setDistance(distKm); setElevation(0);
     } else {
       setTargetMode("hr"); setDurationMin(durMin ?? 45); setHrZone(zone ?? 2);
     }
@@ -1090,10 +1091,13 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     { label: d["hz.3"], lo: 0.75, hi: 0.85, tint: "#f59e0b", Icon: Gauge },
     { label: d["hz.4"], lo: 0.85, hi: 0.92, tint: "#f97316", Icon: TrendingUp },
     { label: "VMA", lo: 0.92, hi: 1.00, tint: "#ef4444", Icon: Zap },
-  ].map((z) => ({ ...z, paceSlow: vma != null ? 60 / (vma * z.lo) : NaN, paceFast: vma != null ? 60 / (vma * z.hi) : NaN }));
+  ].map((z) => ({ ...z, paceSlow: 60 / ((vma ?? 0) * z.lo), paceFast: 60 / ((vma ?? 0) * z.hi) }))
+    // Sans VMA, AUCUNE zone : rien à afficher, rien à calculer (jamais « NaN » ni « Infinity » à l'écran).
+    .filter(() => vma != null);
 
   /** La zone où tombe une allure, d'après SA VMA. Un fait, pas un conseil. */
   const zoneDeLAllure = (p: number) => {
+    if (!zoneBands.length) return "";
     const b = zoneBands.find((z) => p <= z.paceSlow && p >= z.paceFast);
     if (b) return b.label;
     return p > zoneBands[0].paceSlow ? zoneBands[0].label : zoneBands[zoneBands.length - 1].label;
@@ -1827,7 +1831,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   <button
                     key={p.name}
                     onClick={() => { setDistance(p.distance); setTargetTime(p.targetTime); }}
-                    title={feas ? tg("feas.title", { l: feas.l, v: vma ?? 0 }) : undefined}
+                    title={feas && vma != null ? tg("feas.title", { l: feas.l, v: vma }) : undefined}
                     className={`group rounded-2xl border p-3.5 text-left transition duration-200 ${
                       active
                         ? "border-emerald-500 bg-emerald-50/70"

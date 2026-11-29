@@ -305,6 +305,10 @@ async function main() {
     assert.match(gr, /\{feas && <span className="h-2 w-2 rounded-full"/, "une pastille de faisabilité s'affiche sans VMA");
     assert.match(gr, /\{vma != null && <p className="mt-3 text-\[11px\] text-zinc-400">\{tg\("libre\.zone"/, "le mode libre affiche une zone et une VMA inconnues");
     assert.match(gr, /\} else if \(distKm && zone && vmaLoc != null\) \{/, "une séance du coach devine son allure sans VMA");
+    // Relecture du 29/11 : sans VMA, la distance changeait mais le temps restait (21 km en 1 h = 2:51/km).
+    // La branche ne vaut QUE sans VMA, et garde l'allure réglée : le temps suit la distance.
+    assert.match(gr, /\} else if \(distKm && zone && vmaLoc == null\) \{\s*setTargetMode\("pace"\); setTargetTime\(Math\.round\(\(targetTime \/ distance\) \* distKm\)\); setDistance\(distKm\);/, "sans VMA, une séance du coach change l'allure réglée (ou capte aussi le cas avec VMA)");
+    assert.match(gr, /\.filter\(\(\) => vma != null\);/, "sans VMA, des zones se calculent encore (NaN ou Infinity à l'écran au prochain usage)");
     // La décision, côté serveur : montre reliée (identifiants À LUI) ET test permis (règle de santé partagée).
     const page = codeNu("src/app/dashboard/ghost-runner/page.tsx");
     assert.match(page, /const montreReliee = identifiantsDe\(profileRes\.data as never\) != null;/, "la montre reliée n'est plus lue par identifiantsDe");
