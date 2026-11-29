@@ -155,7 +155,7 @@ test("un profil privé ne livre que le nom et la photo à un non-abonné", () =>
 test("pannes et réglage : jamais de faux « Suivre », de faux vide ni d'interrupteur menteur (2e relecture)", () => {
   const page = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
   assert.match(page, /\{ data: lien, error: eLien \}/, "le lien de suivi est lu sans son erreur");
-  assert.match(page, /if \(eA \|\| eLien \|\| prive === null \|\| reglage === null\) \{/, "une panne affiche « Suivre » à un abonné (et le clic le désabonnerait)");
+  assert.match(page, /if \(eA \|\| eLien \|\| prive === null \|\| reglage === null \|\| blocage === null\) \{/, "une panne affiche « Suivre » à un abonné (et le clic le désabonnerait)");
   const feed = codeNu("src/app/api/social/feed/route.ts");
   assert.match(feed, /if \(eSuivis\) return NextResponse\.json\(\{ error: "Fil indisponible" \}, \{ status: 503 \}\);/, "une panne des abonnements passe pour « compte privé »");
   // Depuis le profil « à la Strava » : des activités illisibles se disent, jamais « aucune activité ».
