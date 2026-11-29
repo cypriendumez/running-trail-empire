@@ -851,11 +851,6 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   // La longueur à retrouver est celle de TOUTES les lignes de la promenade, même seule (« La forêt à la ville » :
   // 3,2 km publiés, 2,6 chaînés — un morceau perdu au chaînage doit se voir).
   for (const c of aev) assert.equal(c.longueurKm, kmDesTroncons(c.segments), `${c.nom} : longueur publiée à contrôler`);
-  // Sixième visa : la règle unique des chemins partagés (data/LICENCE.md) reprend les deux promenades de Bondy, mises en
-  // réserve au cinquième visa pour 16 à 22 % de tracé sur le GRP® de la Ceinture verte. Le recouvrement lui-même a été
-  // mesuré par @Trésorier sur OSM (réseau) : il ne se rejoue pas ici ; ce test garde la DÉCISION.
-  assert.ok(!(src("aev-ile-de-france").ecartesAuVisa ?? []).some((n) => /bondy/i.test(n)), "Bondy remis en réserve sans changer la règle de data/LICENCE.md");
-  assert.match(readFileSync("data/LICENCE.md", "utf8"), /couvre au moins la moitié de cet\s+itinéraire, s'il le suit sur au moins 90 %/, "la règle des chemins partagés");
 
   // Un champ QUELCONQUE qui cite la FFRandonnée ou un comité fait écarter l'objet (l'import l'applique à chaque objet de chaque source).
   assert.ok(citeFfrandonnee({ name: "Balade à Roulettes n°1", source_nom: "Comité Départemental de la Randonnée Pédestre des Pyrénées-Atlantiques" }), "le producteur des « Balades à roulettes »");

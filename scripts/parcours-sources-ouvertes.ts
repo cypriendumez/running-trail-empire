@@ -528,9 +528,10 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     // Une promenade arrive parfois en morceaux (trois lignes « … à Mélique ») : réunis par NOM, chaînés à la mesure ;
     // la longueur à retrouver est celle de TOUTES ses lignes (« La forêt à la ville » : 3,2 km publiés, 2,6 chaînés).
     // `id_promena` n'identifie pas une promenade (le 0 en porte quatre) : c'est un rang dans chaque site.
-    // « FR de Bondy » et « Promenade en forêt régionale de Bondy 2 » (réserve du cinquième visa, 16 à 22 % sur le
-    // GRP® de la Ceinture verte) sont repris au sixième visa : la règle des chemins partagés vaut pour toutes les
-    // sources (voir data/LICENCE.md), et aucune ne couvre la moitié d'un GR®/GRP®/PR® ni ne le suit sur 90 %.
+    // Réserve du cinquième visa (16 à 22 % du tracé sur le GRP® de la Ceinture verte), maintenue en attendant que
+    // Cyprien choisisse la règle des chemins partagés (data/LICENCE.md) : 13 lignes gardées empruntent elles aussi
+    // un GR®/GRP® sur 16 à 60 % de leur tracé (mesure du sixième visa, sur OSM, non rejouée par l'import).
+    ecartesAuVisa: ["FR de Bondy", "Promenade en forêt régionale de Bondy 2"],
     lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_b).replace(/d"/g, "d'").toLowerCase())]
       .map(([n, e]) => ({ id: n, nom: txt(e.objets[0].properties.nom_b).replace(/d"/g, "d'").replace(/^./, (c) => c.toUpperCase()), indice: "à pied" as const, segments: e.segments, longueurKm: e.longueurKm })),
     charger: geojson(4326) },
