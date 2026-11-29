@@ -19,7 +19,7 @@ import { activerPush } from "@/lib/push/client";
 import { PWA_I18N } from "@/components/pwa/pwaI18n";
 import { AUTH } from "@/components/auth/authI18n";
 import { ReglesMotDePasse, messageRefusMotDePasse } from "@/components/auth/ReglesMotDePasse";
-import { Turnstile, CLE_TURNSTILE, TOAST_CAPTCHA, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
 import { DeuxFacteurs } from "./DeuxFacteurs";
 import { AbonnementCalendrier } from "./AbonnementCalendrier";
 import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
@@ -201,7 +201,6 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   const AUTH_L = AUTH[lang] ?? AUTH.fr;
   const M = AUTH_L.mdp;
   const [captchaMdp, setCaptchaMdp] = useState<string | null>(null);
-  const [captchaHs, setCaptchaHs] = useState(false); // widget Cloudflare qui ne se charge pas
   const widgetMdp = useRef<TurnstileRef>(null);
   useEffect(() => {
     sb.auth.getUser().then(({ data }) => setAUnMdp((data.user?.identities ?? []).some((i) => i.provider === "email")));
@@ -263,11 +262,13 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
     if (aUnMdp && !pwdActuel) return toast.error(M.actuelRequis);
     // CAPTCHA (en sommeil sans clé) : la vérification du mot de passe actuel est une connexion
     // GoTrue, qui exige un jeton dès que la protection est activée chez Supabase.
-    if (aUnMdp && CLE_TURNSTILE && !captchaMdp) return toast.error(captchaHs ? AUTH_L.captcha.indisponible : AUTH_L.captcha.attente, { id: TOAST_CAPTCHA, duration: 8000 });
+    // Le jeton n'est pas encore là : on l'ATTEND (voir `jetonPourEnvoi`).
     setSavingPwd(true);
+    const jeton = aUnMdp && CLE_TURNSTILE ? await jetonPourEnvoi(widgetMdp, captchaMdp, AUTH_L.captcha) : null;
+    if (aUnMdp && CLE_TURNSTILE && !jeton) { setSavingPwd(false); return; }
     const rep = await fetch("/api/auth/mot-de-passe", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: pwd, ...(pwdActuel ? { actuel: pwdActuel } : {}), ...(captchaMdp ? { captcha: captchaMdp } : {}) }),
+      body: JSON.stringify({ password: pwd, ...(pwdActuel ? { actuel: pwdActuel } : {}), ...(jeton ? { captcha: jeton } : {}) }),
     }).catch(() => null);
     const j = rep ? await rep.json().catch(() => null) : null;
     setSavingPwd(false);
@@ -416,7 +417,7 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                     <Field label={t("set.pwd.new")}><div className="relative"><Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-300" /><input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} className={inputCls + " pl-9"} placeholder="••••••••" autoComplete="new-password" aria-describedby="reglages-regles-mdp" /></div></Field>
                     <ReglesMotDePasse mdp={pwd} email={email} L={M} id="reglages-regles-mdp" />
                   </div>
-                  {aUnMdp && <Turnstile ref={widgetMdp} onJeton={(j) => { setCaptchaMdp(j); if (j) setCaptchaHs(false); }} onErreur={() => setCaptchaHs(true)} langue={lang} />}
+                  {aUnMdp && <Turnstile ref={widgetMdp} onJeton={setCaptchaMdp} langue={lang} />}
                   <Field label={t("set.pwd.confirm")}><div className="relative"><Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-300" /><input type="password" value={pwd2} onChange={(e) => setPwd2(e.target.value)} className={inputCls + " pl-9"} placeholder="••••••••" autoComplete="new-password" /></div></Field>
                   <button onClick={savePassword} disabled={savingPwd || !pwd || !pwd2} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50">{savingPwd ? <Loader2 className="h-4 w-4 animate-spin" /> : <Shield className="h-4 w-4" />} {t("set.pwd.update")}</button>
                 </div>
