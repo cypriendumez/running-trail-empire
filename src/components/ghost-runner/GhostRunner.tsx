@@ -27,7 +27,7 @@ import { calquesDisponibles, fondsDisponibles, type CalqueCarte, type FondCarte,
 import { sortiesDepuis, type ParcoursDate } from "@/lib/courses/mesParcours";
 import { BtnCarte, ActionCarte, GrosBouton, TiroirModeles } from "@/components/carte/commandesCarte";
 import { RELIEF, avecCle } from "@/lib/trail/couches";
-import { demanderLocalisation, appareilDe, cleEtapes, etapes, etatPermission, surveillerPermission, type EtatLocalisation } from "@/lib/courses/localisation";
+import { demanderLocalisation, appareilDe, cleEtapes, etapes, etatPermission, surveillerPermission, type EtatLocalisation, type Appareil } from "@/lib/courses/localisation";
 import { createPortal } from "react-dom";
 
 /** La clé MapTiler (publique) : elle décide quels modèles existent (satellite, relief). */
@@ -172,7 +172,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   // disent pas pareil, et le bouton doit montrer qu'il a été pris (lib/courses/localisation).
   const [geo, setGeo] = useState<EtatLocalisation>("cherche");
   const geoRefusee = geo === "bloquee" || geo === "introuvable";
-  const [geoAppareil, setGeoAppareil] = useState<"ios" | "mac-safari" | "autre">("autre");
+  const [geoAppareil, setGeoAppareil] = useState<Appareil>("autre");
   /** La feuille « Activer ta localisation » : ouverte quand le navigateur ne reposera plus la question. */
   const [geoFeuille, setGeoFeuille] = useState(false);
   /** Carte en grand, comme le bouton plein écran d'une vidéo (Cyprien, 23/09/2026). */
@@ -1493,7 +1493,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 <div className="fixed inset-0 z-[3000] flex items-end justify-center sm:items-center" role="presentation">
                   <button type="button" aria-label={d["map.geoPlusTard"]} onClick={() => setGeoFeuille(false)} className="absolute inset-0 bg-black/50" />
                   <div role="dialog" aria-modal="true" aria-labelledby="titre-geo"
-                    className="relative w-full max-w-md rounded-t-3xl bg-white px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-6 shadow-2xl sm:rounded-3xl sm:pb-6">
+                    className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-6 shadow-2xl sm:rounded-3xl sm:pb-6">
                     <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
                       <MapPin className="h-7 w-7" aria-hidden />
                     </div>
@@ -1513,7 +1513,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                             </li>
                           ))}
                         </ol>
-                        <p className="mt-4 rounded-xl bg-zinc-50 px-3 py-2.5 text-[12px] leading-snug text-zinc-500">{d["map.geoSysteme"]}</p>
+                        {/* Les appareils connus ont le réglage du système dans leurs étapes ; les autres gardent la note. */}
+                        {geoAppareil === "autre" && <p className="mt-4 rounded-xl bg-zinc-50 px-3 py-2.5 text-[12px] leading-snug text-zinc-500">{d["map.geoSysteme"]}</p>}
                       </>
                     )}
                     {/* ⚠️ RECHARGER, PAS « RÉESSAYER » : Safari garde le refus dans la page ouverte. */}

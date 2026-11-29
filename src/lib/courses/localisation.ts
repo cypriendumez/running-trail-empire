@@ -18,28 +18,51 @@ export function etatDeErreur(code: number | undefined): EtatLocalisation {
   return code === 1 ? "bloquee" : "introuvable";
 }
 
-/** L'appareil, pour donner le bon chemin dans les réglages. */
-export type Appareil = "ios" | "mac-safari" | "autre";
+/**
+ * L'appareil, pour donner le bon chemin dans les réglages.
+ *
+ * ⚠️ DEUX VERROUS, PAS UN (Cyprien, 29/11/2026 : « j'ai galéré, c'était pas clair »). Sur son
+ * Mac, pacevo.fr était bien sur « Autoriser » dans Safari, et la carte restait « désactivée » :
+ * c'était le SERVICE DE LOCALISATION DU MAC, coupé pour Safari, qui bloquait. Le navigateur
+ * répond alors le même refus, et la page ne peut pas savoir lequel des deux verrous est
+ * fermé. L'aide donne donc LES DEUX, en étapes numérotées (le second n'était qu'une petite
+ * note grise en bas), avec le chemin exact de chaque système : Mac (Safari, ou Chrome et
+ * les autres), iPhone/iPad (Safari, ou Chrome et les autres), Android, Windows.
+ */
+export type Appareil = "ios" | "ios-autre" | "mac-safari" | "mac-autre" | "android" | "windows" | "autre";
 
 export function appareilDe(ua: string, pointsTactiles = 0): Appareil {
   // iPadOS se présente comme un Mac : seul le tactile le trahit.
-  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && pointsTactiles > 1)) return "ios";
+  // Chrome, Firefox, Edge sur iPhone : pas de « aA » ni de « Sites web Safari » chez eux.
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && pointsTactiles > 1)) return /CriOS|FxiOS|EdgiOS/.test(ua) ? "ios-autre" : "ios";
+  if (/Android/.test(ua)) return "android";
   // Safari sur Mac : « Safari » sans Chrome, Chromium, Edge, Firefox ni Opera.
-  if (/Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg\/|Firefox|FxiOS|OPR\//.test(ua)) return "mac-safari";
+  if (/Macintosh/.test(ua)) return /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg\/|Firefox|FxiOS|OPR\//.test(ua) ? "mac-safari" : "mac-autre";
+  if (/Windows/.test(ua)) return "windows";
   return "autre";
 }
 
 /**
  * La clé des ÉTAPES à suivre pour débloquer la localisation sur cet appareil (texte en
- * étapes séparées par « | », affichées numérotées dans la feuille « Activer »).
+ * étapes séparées par « | », affichées numérotées dans la feuille « Activer ») : le réglage
+ * du NAVIGATEUR, puis celui du SYSTÈME, puis le bouton vert.
  *
  * ⚠️ « J'AI ACCEPTÉ, ÇA NE MARCHE PAS » (Cyprien, 29/11/2026). Safari garde le refus
  * EN MÉMOIRE DANS LA PAGE OUVERTE : autoriser pacevo.fr dans ses réglages ne change rien
  * tant que la page n'est pas rechargée. La feuille finit donc toujours par un bouton
  * « C'est fait, recharger la page », jamais par un « Réessayer » qui ne pouvait rien.
  */
+export const CLES_ETAPES: Record<Appareil, string> = {
+  "ios": "map.geoEtapesIos",
+  "ios-autre": "map.geoEtapesIosAutre",
+  "mac-safari": "map.geoEtapesMac",
+  "mac-autre": "map.geoEtapesMacAutre",
+  "android": "map.geoEtapesAndroid",
+  "windows": "map.geoEtapesWindows",
+  "autre": "map.geoEtapesAutre",
+};
 export function cleEtapes(appareil: Appareil): string {
-  return appareil === "ios" ? "map.geoEtapesIos" : appareil === "mac-safari" ? "map.geoEtapesMac" : "map.geoEtapesAutre";
+  return CLES_ETAPES[appareil];
 }
 
 /** Les étapes d'un texte « a|b|c », sans morceau vide. */

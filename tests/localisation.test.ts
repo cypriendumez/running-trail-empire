@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { demanderLocalisation, appareilDe, cleEtapes, etapes, etatDeErreur, etatPermission, surveillerPermission, type EtatLocalisation } from "../src/lib/courses/localisation";
+import { demanderLocalisation, appareilDe, cleEtapes, etapes, etatDeErreur, etatPermission, surveillerPermission, CLES_ETAPES, type Appareil, type EtatLocalisation } from "../src/lib/courses/localisation";
 import { GX } from "../src/components/ghost-runner/ghostI18n";
 
 let passed = 0; const fails: string[] = [];
@@ -80,9 +80,14 @@ test("l'appareil est reconnu pour donner le bon chemin des réglages", () => {
   const android = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
   assert.equal(appareilDe(safariMac), "mac-safari");
   assert.equal(appareilDe(safariMac, 5), "ios", "un iPad se présente comme un Mac, le tactile le trahit");
-  assert.equal(appareilDe(chromeMac), "autre");
+  assert.equal(appareilDe(chromeMac), "mac-autre", "Chrome sur Mac reçoit le chemin de Safari");
   assert.equal(appareilDe(iphone), "ios");
-  assert.equal(appareilDe(android), "autre");
+  assert.equal(appareilDe(android), "android");
+  assert.equal(appareilDe("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1"), "ios-autre", "Chrome sur iPhone reçoit « aA » et « Sites web Safari », qu'il n'a pas");
+  assert.equal(appareilDe("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15"), "ios-autre");
+  assert.equal(appareilDe("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"), "windows");
+  assert.equal(appareilDe("Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:133.0) Gecko/20100101 Firefox/133.0"), "mac-autre");
+  assert.equal(appareilDe("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"), "autre");
 });
 
 test("chaque appareil a ses trois étapes, dans les 5 langues", () => {
@@ -90,13 +95,43 @@ test("chaque appareil a ses trois étapes, dans les 5 langues", () => {
     "map.geoTitre", "map.geoIntro", "map.geoSysteme", "map.geoRecharger", "map.geoPlusTard"];
   for (const lg of ["fr", "en", "de", "es", "pt"]) {
     for (const c of cles) assert.ok(GX[lg]?.[c]?.trim(), `${lg} : « ${c} » manque`);
-    for (const app of ["ios", "mac-safari", "autre"] as const) {
+    for (const app of Object.keys(CLES_ETAPES) as Appareil[]) {
       assert.equal(etapes(GX[lg][cleEtapes(app)]).length, 3, `${lg} / ${app} : il faut trois étapes`);
+      if (lg !== "fr" && app !== "autre") assert.notEqual(GX[lg][cleEtapes(app)], GX.fr[cleEtapes(app)], `${lg} / ${app} : étapes non traduites`);
     }
   }
-  assert.match(etapes(GX.fr["map.geoEtapesMac"])[0], /Safari › Réglages… › Sites web/);
+  assert.equal(new Set(Object.values(CLES_ETAPES)).size, Object.keys(CLES_ETAPES).length, "deux appareils partagent les mêmes étapes");
+  assert.match(etapes(GX.fr["map.geoEtapesMac"])[0], /« Réglages pour pacevo\.fr… » › Localisation : « Autoriser »/);
   assert.deepEqual(etapes(undefined), []);
   assert.deepEqual(etapes(" a | |b "), ["a", "b"]);
+});
+
+test("« j'ai galéré » (Cyprien, Mac, 29/11) : le verrou du SYSTÈME est une étape, pas une note grise", () => {
+  // pacevo.fr était autorisé dans Safari ; le service de localisation du Mac, coupé pour Safari, bloquait.
+  const systeme: Record<Exclude<Appareil, "autre">, RegExp> = {
+    "mac-safari": /Réglages Système › Confidentialité et sécurité › Service de localisation[^|]*Safari/,
+    "mac-autre": /Réglages Système › Confidentialité et sécurité › Service de localisation[^|]*navigateur/,
+    "ios": /Réglages › Confidentialité et sécurité › Service de localisation[^|]*Sites web Safari/,
+    "ios-autre": /Réglages › Confidentialité et sécurité › Service de localisation[^|]*ton navigateur/,
+    "android": /Paramètres › Localisation/,
+    "windows": /Paramètres Windows › Confidentialité et sécurité › Localisation/,
+  };
+  for (const [app, motif] of Object.entries(systeme)) {
+    const e = etapes(GX.fr[cleEtapes(app as Appareil)]);
+    assert.match(e[1], motif, `${app} : le réglage du système n'est pas la 2e étape`);
+    assert.match(e[0], /Autoriser/, `${app} : le réglage du navigateur n'est pas la 1re étape`);
+    assert.match(e[2], /bouton vert/);
+  }
+  const src = readFileSync("src/components/ghost-runner/GhostRunner.tsx", "utf8");
+  assert.match(src, /\{geoAppareil === "autre" && <p[^>]*>\{d\["map\.geoSysteme"\]\}<\/p>\}/, "la note grise doublonne les étapes, ou a disparu pour les appareils inconnus");
+  assert.match(src, /useState<Appareil>\("autre"\)/, "la carte ne connaît pas tous les appareils");
+  // Relecture du 29/11 : sur Android, Samsung Internet ou Firefox n'ont pas les menus de Chrome.
+  for (const lg of ["fr", "en", "de", "es", "pt"]) {
+    assert.doesNotMatch(etapes(GX[lg]["map.geoEtapesAndroid"])[0], /Chrome/, `${lg} : l'étape Android ne vaut que pour Chrome`);
+    assert.doesNotMatch(GX[lg]["map.geoEtapesIosAutre"], /aA|Safari/, `${lg} : Chrome sur iPhone reçoit les menus de Safari`);
+  }
+  assert.match(src, /max-h-\[90dvh\][^"]*overflow-y-auto/, "sur un petit écran, le bouton « recharger » sort de la feuille sans défilement");
+  assert.doesNotMatch(GX.fr["map.geoIntro"], /refusée une fois/, "l'intro accuse l'athlète d'un refus qu'il n'a peut-être pas fait");
 });
 
 test("l'état de la permission se lit sans rien demander, et ne casse jamais", async () => {
