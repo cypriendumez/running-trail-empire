@@ -34,8 +34,10 @@ export function actionPartage(cible: Cible, inv: Invitation, o: { mobile: boolea
     case "messages": return { href: `sms:?&body=${e(message)}`, copier: false };
     case "whatsapp": return { href: `https://wa.me/?text=${e(message)}`, copier: false };
     case "instagram": return { href: "https://www.instagram.com/direct/inbox/", copier: true };
+    // Le lien est copié AUSSI sur téléphone : si l'application manque, le repli web
+    // (`repliWeb`) s'ouvre et l'athlète n'a plus qu'à coller.
     case "messenger": return o.mobile
-      ? { href: `fb-messenger://share/?link=${e(inv.url)}`, copier: false }
+      ? { href: `fb-messenger://share/?link=${e(inv.url)}`, copier: true }
       : { href: "https://www.messenger.com/", copier: true };
     case "telegram": return { href: `https://t.me/share/url?url=${e(inv.url)}&text=${e(inv.texte)}`, copier: false };
     case "x": return { href: `https://x.com/intent/post?text=${e(inv.texte)}&url=${e(inv.url)}`, copier: false };
@@ -53,3 +55,25 @@ export const estAnnulation = (e: unknown) => (e as { name?: string } | null)?.na
 
 /** Un appareil tactile à petit écran : là, les liens profonds (`fb-messenger://`) ouvrent l'application. */
 export const estMobile = (ua: string) => /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+
+/** Un appareil Apple : sur Mac, `sms:` ouvre l'application Messages. */
+export const estApple = (ua: string) => /Macintosh|Mac OS X|iPhone|iPad|iPod/i.test(ua);
+
+/**
+ * Les applications à proposer sur CET appareil (29/11/2026, « vérifie que les liens
+ * fonctionnent »). « Messages » (`sms:`) ne mène nulle part sur un ordinateur Windows ou
+ * Linux : aucun programme n'y répond, le clic ne fait RIEN. On ne montre pas un bouton mort.
+ */
+export function ciblesPour(o: { mobile: boolean; apple: boolean }): Cible[] {
+  return CIBLES.filter((c) => c !== "messages" || o.mobile || o.apple);
+}
+
+/**
+ * Un lien profond vers une application (`fb-messenger://`) ne dit rien quand l'application
+ * n'est pas installée : la page reste là, sans erreur. Après ce délai, si la page est
+ * toujours au premier plan, on ouvre le repli web.
+ */
+export const DELAI_REPLI_MS = 1500;
+export function repliWeb(cible: Cible): string | null {
+  return cible === "messenger" ? "https://www.messenger.com/" : null;
+}

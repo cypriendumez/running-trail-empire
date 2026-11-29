@@ -26,3 +26,22 @@ export async function athletesMasques(admin: SupabaseClient): Promise<Set<string
 
 /** Vrai si l'athlète est masqué — ou si la liste n'a pas pu être lue (`*`). */
 export const estMasque = (masques: Set<string>, id: string) => masques.has("*") || masques.has(id);
+
+/**
+ * Un AUTRE athlète existe-t-il pour les autres ? Inscription achevée ET pas masqué.
+ * `null` = lecture impossible (la route le dit : panne ≠ introuvable).
+ *
+ * ⚠️ NÉ D'UNE FUITE TROUVÉE EN RELECTURE (29/11/2026) : la page profil écartait masqués
+ * et inachevés, mais `/api/social/feed?auteur=` et `POST /api/social/follow` non. Un
+ * identifiant suffisait à lire les publications d'un athlète qui s'était masqué, ou à
+ * s'abonner à lui. Une seule règle, appelée par les trois.
+ */
+export async function athleteAccessible(admin: SupabaseClient, id: string): Promise<boolean | null> {
+  const [{ data, error }, masques] = await Promise.all([
+    admin.from("athletes_publics").select("onboarding_completed").eq("id", id).maybeSingle(),
+    athletesMasques(admin),
+  ]);
+  if (error) return null;
+  if (!data || (data as { onboarding_completed?: boolean | null }).onboarding_completed !== true) return false;
+  return !estMasque(masques, id);
+}

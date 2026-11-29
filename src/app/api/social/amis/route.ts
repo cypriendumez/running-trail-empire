@@ -20,8 +20,10 @@ export async function GET() {
   const admin = createAdminClient();
   // Les deux sens en une seule lecture : ceux que je suis, et ceux qui me suivent.
   const { data, error } = await admin.from("follows")
-    .select("follower_id,following_id")
-    .or(`follower_id.eq.${user.id},following_id.eq.${user.id}`);
+    .select("follower_id,following_id,status")
+    .or(`follower_id.eq.${user.id},following_id.eq.${user.id}`)
+      // Une demande en attente (compte privé) n'est pas un suivi : elle n'ouvre rien.
+      .eq("status", "accepted");
   if (error) return NextResponse.json({ error: "Lecture impossible" }, { status: 500 });
 
   const ids = amisMutuels(user.id, (data ?? []) as Lien[]);

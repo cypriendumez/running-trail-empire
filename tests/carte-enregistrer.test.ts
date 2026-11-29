@@ -344,11 +344,11 @@ test("un refus de localisation se dit, et se rattrape", () => {
   // tests/localisation.test.ts). L'intention ne change pas : aucun échec avalé, une
   // position obtenue efface l'avertissement, et on peut toujours redemander.
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(gr, /demanderLocalisation\([\s\S]*?\n\s*setGeo,\s*\)/, "un refus de localisation est de nouveau avalé en silence");
+  assert.match(gr, /demanderLocalisation\([\s\S]*?\n\s*\(e\) => \{ setGeo\(e\);/, "un refus de localisation est de nouveau avalé en silence");
   assert.match(gr, /setPositionCarte\(\[lat, lon\]\); setGeo\("ok"\);/, "une position obtenue n'efface plus l'avertissement");
-  assert.match(gr, /\{geoRefusee && \(\(\) => \{/, "l'écran ne dit plus que la position manque");
-  assert.match(gr, /onClick=\{demanderPosition\}/, "on ne peut plus redemander la position : le refus est sans issue");
-  for (const k of ["map.geoBloquee", "map.geoIntrouvable", "map.geoReessayer"]) {
+  assert.match(gr, /\{geoRefusee && \(\s*\n\s*<div role="status"/, "l'écran ne dit plus que la position manque");
+  assert.match(gr, /onClick=\{\(\) => \(geo === "bloquee" \? void activerLocalisation\(\) : demanderPosition\(true\)\)\}/, "on ne peut plus redemander la position : le refus est sans issue");
+  for (const k of ["map.geoOff", "map.geoActiver", "map.geoIntrouvable", "map.geoReessayer"]) {
     const n = [...readFileSync("src/components/ghost-runner/ghostI18n.tsx", "utf8").matchAll(new RegExp(`"${k.replace(/\./g, "\\.")}":`, "g"))].length;
     assert.equal(n, 5, `« ${k} » présent ${n} fois, attendu 5`);
   }

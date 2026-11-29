@@ -600,8 +600,13 @@ test("3e relecture : abonnement d'un compte supprimé, Stripe absent, journal sa
 
 test("les écrans disent une panne au lieu d'afficher un faux vide", () => {
   const amis = codeNu("src/components/social/AjouterAmis.tsx");
-  assert.match(amis, /if \(!r\.ok\) \{ toast\.error\(d\.indispo\); return; \}/, "une panne se lit « personne à suggérer »");
-  assert.match(amis, /r\.status === 404 \? d\.introuvable : d\.indispo/, "une panne se lit « athlète introuvable »");
+  // 29/11/2026 : la panne a son écran (« Réessayer ») et ne touche jamais à la liste.
+  assert.match(amis, /if \(!r\.ok\) \{ toast\.error\(d\.indispo\); setPanne\(true\); return; \}/, "une panne se lit « personne à suggérer »");
+  assert.doesNotMatch(amis, /setAthletes\(\(a\) => a \?\? \[\]\)/, "une panne remplit la liste d'un faux vide");
+  // 29/11/2026 : l'athlète d'un lien s'ouvre sur SON profil ; la page dit la panne à part.
+  const profil = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
+  assert.match(profil, /if \(eA \|\| eLien \|\| prive === null\) \{[\s\S]{0,300}\{L\.indispo\}/, "une panne se lit « athlète introuvable »");
+  assert.doesNotMatch(profil, /if \(eA \|\| !a/, "une panne retombe dans « introuvable »");
   assert.equal(readFileSync("src/components/social/AjouterAmis.tsx", "utf8").split("indispo: \"").length - 1, 5, "le message manque dans une langue");
   const club = codeNu("src/components/social/SocialHub.tsx");
   // 3e relecture du 08/11/2026 : `setItems((x) => x ?? [])` affichait encore « aucun

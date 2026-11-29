@@ -14,7 +14,14 @@
  * dans une liste n'empêche personne d'appeler la route à la main.
  */
 
-export type Lien = { follower_id: string; following_id: string };
+/**
+ * ⚠️ `status` (29/11/2026) : depuis le compte privé, une ligne peut être une DEMANDE
+ * (`pending`). Une demande n'est pas un consentement : elle ne fait pas un ami et
+ * n'ouvre pas la messagerie (trouvé en relecture : A demandait à suivre B, privé, que
+ * B suivait déjà, et pouvait aussitôt lui écrire). Lu absent = ancien appelant qui
+ * filtrait déjà `accepted` en base.
+ */
+export type Lien = { follower_id: string; following_id: string; status?: string | null };
 
 /** Les athlètes que `moi` suit ET qui suivent `moi`. */
 export function amisMutuels(moi: string, liens: Lien[]): string[] {
@@ -27,6 +34,7 @@ export function amisMutuels(moi: string, liens: Lien[]): string[] {
     // une ligne héritée ou une lecture élargie ne doit pas rendre quelqu'un « ami de
     // lui-même » et lui ouvrir une conversation avec son propre reflet.
     if (l.follower_id === l.following_id) continue;
+    if (l.status !== undefined && l.status !== "accepted") continue;
     if (l.follower_id === moi) jeSuis.add(l.following_id);
     if (l.following_id === moi) meSuivent.add(l.follower_id);
   }

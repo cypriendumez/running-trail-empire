@@ -3,8 +3,10 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { suggestable } from "@/lib/social/feed";
-import { athletesMasques, estMasque } from "@/lib/social/visibilite";
+import { athleteAccessible, athletesMasques, estMasque } from "@/lib/social/visibilite";
 import { estUuid } from "@/lib/social/amisLiens";
+import { estComptePrive, etatDeStatut, statutNouveauSuivi } from "@/lib/social/confidentialite";
+import { journaliserEchec } from "@/lib/journal/echecServeur";
 
 /**
  * Colonnes publiques d'un athlète — ÉNUMÉRÉES, jamais `select("*")` suivi d'un
@@ -12,7 +14,7 @@ import { estUuid } from "@/lib/social/amisLiens";
  * e-mail, identifiants Stripe) ne peut pas se retrouver exposée par simple oubli :
  * il faudrait l'ajouter ici à la main.
  */
-const ATHLETE_COLS = "id, full_name, avatar_url, league, discipline_score";
+const ATHLETE_COLS = "id, full_name, avatar_url, league, discipline_score, is_private";
 
 /**
  * On lit `athletes_publics` (migration 022) et NON `profiles`.
@@ -50,7 +52,9 @@ export async function GET(req: Request) {
   else if (q) query = query.ilike("full_name", `%${q}%`);
   const [{ data: rows, error: eAthletes }, { data: following, error: eSuivis }, masques] = await Promise.all([
     query,
-    sb.from("follows").select("following_id").eq("follower_id", user.id).eq("status", "accepted"),
+    // Toutes MES lignes, en attente comprises : une demande envoyée à un compte privé
+    // s'affiche « Demande envoyée », pas « Suivre » (qui la renverrait en double).
+    sb.from("follows").select("following_id, status").eq("follower_id", user.id),
     athletesMasques(createAdminClient()),
   ]);
   // ⚠️ UNE PANNE N'EST PAS « PERSONNE À SUIVRE » NI « JE NE SUIS PERSONNE » (08/11/2026). La
@@ -60,26 +64,37 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Liste momentanément indisponible, réessaie dans un instant." }, { status: 503 });
   }
 
-  const followingIds = new Set((following ?? []).map((f) => String((f as { following_id: string }).following_id)));
+  const statuts = new Map((following ?? []).map((f) => [String((f as { following_id: string }).following_id), String((f as { status: string }).status)]));
+  const followingIds = new Set([...statuts].filter(([, st]) => st === "accepted").map(([k]) => k));
+  // ⚠️ UN COMPTE PRIVÉ NE LIVRE QUE SON NOM ET SA PHOTO à qui ne le suit pas (relecture
+  // du 29/11/2026) : ni ligue, ni score, ici comme sur sa page. `is_private` ne sort pas.
+  const avecEtat = <A extends { id: string; is_private?: boolean | null; league?: unknown; discipline_score?: unknown }>({ is_private, ...a }: A) => {
+    const cache = is_private === true && !followingIds.has(a.id);
+    return { ...a, ...(cache ? { league: null, discipline_score: null } : {}), following: followingIds.has(a.id), etat: etatDeStatut(statuts.get(a.id)) };
+  };
   const visible = ((rows ?? []) as { id: string }[]).filter((a) => !estMasque(masques, a.id) && a.id !== user.id);
 
   if (id) {
     const a = visible[0];
     if (!a) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
-    return NextResponse.json({ athlete: { ...a, following: followingIds.has(a.id) }, followingCount: followingIds.size });
+    return NextResponse.json({ athlete: avecEtat(a), followingCount: followingIds.size });
   }
 
   return NextResponse.json({
     // En recherche on montre TOUT le monde (avec l'état du bouton), alors qu'en
     // suggestion on écarte les athlètes déjà suivis : proposer de suivre quelqu'un
     // qu'on suit déjà donne l'impression que le bouton est cassé.
-    athletes: (q ? visible : suggestable(visible, user.id, followingIds))
-      .map((a) => ({ ...a, following: followingIds.has(a.id) })),
+    // Une demande en attente n'est pas reproposée en suggestion non plus.
+    athletes: (q ? visible : suggestable(visible, user.id, new Set(statuts.keys())))
+      .map(avecEtat),
     followingCount: followingIds.size,
   });
 }
 
-/** POST { athleteId } → suit / ne suit plus (bascule). */
+/**
+ * POST { athleteId } → suit / ne suit plus (bascule).
+ * Vers un compte PRIVÉ, suivre envoie une DEMANDE (`pending`) ; la bascule l'annule.
+ */
 export async function POST(req: Request) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
@@ -90,9 +105,12 @@ export async function POST(req: Request) {
   // La base porte déjà la contrainte `follows_pas_soi_meme`, mais un 500 SQL est une
   // mauvaise réponse à une erreur prévisible : on répond proprement.
   if (athleteId === user.id) return NextResponse.json({ error: "On ne se suit pas soi-même" }, { status: 400 });
+  if (!estUuid(athleteId)) return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
 
-  const { data: existing } = await sb.from("follows")
+  const { data: existing, error: eLecture } = await sb.from("follows")
     .select("follower_id").eq("follower_id", user.id).eq("following_id", athleteId).maybeSingle();
+  // Une lecture en échec n'est pas « je ne le suis pas » : insérer donnerait un doublon refusé.
+  if (eLecture) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
 
   if (existing) {
     /**
@@ -106,11 +124,28 @@ export async function POST(req: Request) {
      */
     const { error } = await sb.from("follows").delete()
       .eq("follower_id", user.id).eq("following_id", athleteId);
-    if (error) return NextResponse.json({ error: "Impossible de ne plus suivre cet athlète" }, { status: 500 });
-    return NextResponse.json({ following: false });
+    if (error) {
+      await journaliserEchec(createAdminClient(), { source: "suivi", userId: user.id, message: `Désabonnement non enregistré (${error.code ?? "?"}) : ${error.message}` });
+      return NextResponse.json({ error: "Impossible de ne plus suivre cet athlète" }, { status: 500 });
+    }
+    return NextResponse.json({ following: false, etat: "aucun" });
   }
+  // On ne s'abonne pas à un athlète masqué, inachevé ou inexistant : son identifiant ne
+  // doit pas suffire à recevoir ses publications « abonnés ».
+  const accessible = await athleteAccessible(createAdminClient(), athleteId);
+  if (accessible === null) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
+  if (!accessible) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
+  // ⚠️ LE STATUT SE DÉCIDE ICI, JAMAIS CHEZ LE CLIENT : un compte privé reçoit une
+  // demande. Une lecture du réglage en échec compte comme « privé » (jamais exposer).
+  const prive = await estComptePrive(createAdminClient(), athleteId);
+  // Réglage illisible : ni « suivi » d'office (exposerait un privé), ni « demande » muette.
+  if (prive === null) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
+  const statut = statutNouveauSuivi(prive);
   const { error } = await sb.from("follows")
-    .insert({ follower_id: user.id, following_id: athleteId, status: "accepted" });
-  if (error) return NextResponse.json({ error: "Impossible de suivre cet athlète" }, { status: 400 });
-  return NextResponse.json({ following: true });
+    .insert({ follower_id: user.id, following_id: athleteId, status: statut });
+  if (error) {
+    await journaliserEchec(createAdminClient(), { source: "suivi", userId: user.id, message: `Suivi non enregistré (${error.code ?? "?"}) : ${error.message}` });
+    return NextResponse.json({ error: "Impossible de suivre cet athlète" }, { status: 500 });
+  }
+  return NextResponse.json({ following: statut === "accepted", etat: etatDeStatut(statut) });
 }
