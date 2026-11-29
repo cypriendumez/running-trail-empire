@@ -1703,7 +1703,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
             {/* Séances du coach — faisables ici sans montre (allure/FC ciblée + voix).
                 ⚠️ PAS SUR ORDINATEUR (Cyprien, 29/11/2026) : on ne court pas avec son PC, et la
                 chaîne du coach (lib/intervals/syncAndCoach) pousse DÉJÀ ces séances sur la
-                montre. Les recharger ici pour les renvoyer ne servait à rien. */}
+                montre d'un athlète relié à intervals.icu (sans montre reliée, l'envoi d'ici
+                échouait de toute façon). Elles restent lisibles dans le Calendrier. */}
             {ordinateur !== true && coachSessions.length > 0 && (
               <div className={`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 ${CACHE_SUR_ORDINATEUR}`}>
                 <div className="flex items-center gap-2">
