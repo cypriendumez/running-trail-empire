@@ -147,26 +147,27 @@ test("une DEMANDE en attente n'est pas un suivi : ni ami, ni messagerie (relectu
 
 test("un profil privé ne livre que le nom et la photo à un non-abonné", () => {
   const p = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
-  assert.match(p, /ligue: visible \? a\.league : null/, "la ligue d'un compte privé sort");
-  assert.match(p, /abonnes: !visible \|\| abonnes\.error \? null/, "les compteurs d'un compte privé sortent");
-  assert.match(p, /abonnements: !visible \|\| abonnements\.error \? null/);
+  assert.match(p, /ligue: visible && !jeLaiBloque \? a\.league : null/, "la ligue d'un compte privé (ou bloqué) sort");
+  assert.match(p, /abonnes: !visible \|\| jeLaiBloque \|\| abonnes\.error \? null/, "les compteurs d'un compte privé (ou bloqué) sortent");
+  assert.match(p, /abonnements: !visible \|\| jeLaiBloque \|\| abonnements\.error \? null/);
 });
 
 test("pannes et réglage : jamais de faux « Suivre », de faux vide ni d'interrupteur menteur (2e relecture)", () => {
   const page = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
   assert.match(page, /\{ data: lien, error: eLien \}/, "le lien de suivi est lu sans son erreur");
-  assert.match(page, /if \(eA \|\| eLien \|\| prive === null\) \{/, "une panne affiche « Suivre » à un abonné (et le clic le désabonnerait)");
+  assert.match(page, /if \(eA \|\| eLien \|\| prive === null \|\| reglage === null \|\| blocage === null\) \{/, "une panne affiche « Suivre » à un abonné (et le clic le désabonnerait)");
   const feed = codeNu("src/app/api/social/feed/route.ts");
   assert.match(feed, /if \(eSuivis\) return NextResponse\.json\(\{ error: "Fil indisponible" \}, \{ status: 503 \}\);/, "une panne des abonnements passe pour « compte privé »");
   // Depuis le profil « à la Strava » : des activités illisibles se disent, jamais « aucune activité ».
-  assert.match(codeNu("src/app/dashboard/athletes/[id]/page.tsx"), /activites = liste\.error \? null : liste\.data \?\? \[\];/, "une panne des activités passe pour « aucune activité »");
+  assert.match(codeNu("src/app/dashboard/athletes/[id]/page.tsx"), /activites = liste\.error \? null : \(liste\.data \?\? \[\]\)\.map\(\(w\) => appliquerDetailsMasques\(/, "une panne des activités passe pour « aucune activité »");
   assert.match(codeNu("src/components/social/ProfilAthlete.tsx"), /\) : activites === null \? \(\s*<p[^>]*>\{d\.indispo\}/, "l'écran ne dit plus la panne des activités");
   assert.match(codeNu("src/components/social/AjouterAmis.tsx"), /if \(!r\.ok\) \{ setPanne\(true\); return; \}\s*const j = await r\.json\(\);\s*setDemandes/, "des demandes illisibles passent pour « aucune demande »");
   const reglages = codeNu("src/components/settings/SettingsView.tsx");
   assert.match(reglages, /saveSettings\(\{ \[k\]: val \}, lt\("saved"\)\)\.then\(\(ok\) => \{ if \(!ok\) setter\(!val\); \}\)/, "l'interrupteur reste allumé quand le serveur refuse");
+  // Profil n'écrit plus is_private du tout : un seul écrivain, l'onglet Confidentialité.
   const profil = codeNu("src/components/profile/ProfileSettings.tsx");
-  assert.doesNotMatch(profil, /update\(\{ is_private/, "Profil écrit de nouveau is_private sans passer par /api/settings");
-  assert.match(profil, /if \(form\.is_private !== privéEnregistré\.current\)/, "Profil réécrit is_private à chaque sauvegarde (valeur périmée)");
+  assert.doesNotMatch(profil, /is_private: form\.is_private|comptePrive: form|update\(\{ is_private/, "Profil écrit de nouveau is_private (deux interrupteurs pour un réglage)");
+  assert.match(profil, /href="\/dashboard\/settings\?onglet=confidentialite"/, "Profil ne mène plus aux contrôles de confidentialité");
 });
 
 test("l'annuaire ne livre ni ligue ni score d'un compte privé qu'on ne suit pas (2e relecture)", () => {
@@ -203,7 +204,7 @@ test("le réglage des activités : défaut « tous », valeur absurde ignorée, 
   assert.doesNotMatch(COLONNES_ACTIVITE_PUBLIQUE, /hr|heart|fc|gps|polyline|trace|note|rpe|ressenti|\*/i);
   const r = codeNu("src/app/api/settings/route.ts");
   assert.match(r, /if \(estVisibiliteActivites\(body\.activitesVisibles\)\) patch\.activitesVisibles = body\.activitesVisibles;/, "le réglage accepte une valeur libre");
-  assert.match(codeNu("src/components/settings/SettingsView.tsx"), /\.then\(\(ok\) => \{ if \(!ok\) setActivitesVisibles\(avant\); \}\)/, "le choix reste affiché quand le serveur refuse");
+  assert.match(codeNu("src/components/settings/ControlesConfidentialite.tsx"), /choisir\(activites, v as VisibiliteActivites, setActivites, \{ activitesVisibles: v \}\)/, "le choix des activités a quitté l'onglet Confidentialité");
 });
 
 test("une activité affichée : date stable serveur/navigateur, aucun chiffre inventé", async () => {
@@ -281,7 +282,7 @@ test("la page profil : colonnes publiques seulement, masqués et inachevés invi
   assert.match(p, /const visible = peutVoirProfil\(\{ soiMeme, prive, etat \}\);/);
   assert.match(p, /const id = estUuid\(brut\) \? brut\.toLowerCase\(\) : null;/, "un identifiant absurde part en base");
   // Les séances d'un autre athlète : SEULEMENT si la règle l'autorise, colonnes publiques seulement.
-  const iRegle = p.indexOf("const voitActivites = reglage !== null && peutVoirActivites(");
+  const iRegle = p.indexOf("const voitActivites = !jeLaiBloque && peutVoirActivites(");
   const iLecture = p.indexOf('from("workouts")');
   assert.ok(iRegle > 0 && iLecture > iRegle, "les séances sont lues avant de vérifier le droit de les voir");
   assert.match(p, /if \(voitActivites\) \{/, "les séances d'un autre athlète sont lues sans condition");
@@ -295,7 +296,10 @@ test("le réglage « Compte privé » s'écrit dans le profil, et son échec se 
   assert.match(r, /if \(ePrive\) \{\s*await journaliserEchec\([^;]*\);\s*return NextResponse\.json\([^;]*status: 500 \}\);/, "un compte resté public s'annonce « privé » (ou l'échec ne va pas dans error_logs)");
   assert.match(r, /if \(eDemandes\) \{\s*await journaliserEchec\([^;]*\);\s*return NextResponse\.json\([^;]*status: 500 \}\);/, "des demandes restées bloquées s'annoncent réussies (relecture du 29/11)");
   assert.match(r, /if \(body\.comptePrive === false\) \{[\s\S]{0,200}\.eq\("following_id", user\.id\)\.eq\("status", "pending"\)/, "repasser public laisse des demandes bloquées");
-  assert.match(codeNu("src/components/settings/SettingsView.tsx"), /togglePref\("comptePrive", !comptePrive, setComptePrive\)/, "le réglage a quitté Paramètres");
+  // 29/11/2026 : l'onglet « Confidentialité » (façon Strava) porte le réglage, et revient en arrière si le serveur refuse.
+  const ctrl = codeNu("src/components/settings/ControlesConfidentialite.tsx");
+  assert.match(ctrl, /onChoix=\{\(v\) => choisir\(prive, v === "abonnes", setPrive, \{ comptePrive: v === "abonnes" \}\)\}/, "le réglage a quitté Paramètres");
+  assert.match(ctrl, /if \(await enregistrer\(patch\)\) \{[^}]*\}\s*else \{ poser\(avant\);/, "un choix refusé par le serveur reste affiché");
 });
 
 test("la page « Ajouter des amis » : pleine largeur, sans « Fil », chaque carte ouvre un profil", () => {

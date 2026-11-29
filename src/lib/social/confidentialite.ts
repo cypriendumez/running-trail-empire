@@ -88,3 +88,52 @@ export function peutVoirActivites(o: { soiMeme: boolean; prive: boolean; etat: E
 
 /** Les SEULES colonnes d'une séance montrées à un autre athlète. Énumérées, jamais `*`. */
 export const COLONNES_ACTIVITE_PUBLIQUE = "id, title, type, sport, date, distance_km, duration_seconds, elevation_gain_m";
+
+// ── CONTRÔLES DE CONFIDENTIALITÉ, FAÇON STRAVA (29/11/2026) ──────────────────
+// Cyprien : « c'est un paramètre majeur, affiche-le là où les gens le voient, fais
+// quelque chose de très similaire à Strava, voire mieux ». Tout vit dans les
+// préférences (`notifications`, type `user_settings`) : aucune table à créer.
+
+/**
+ * Les détails qu'un athlète peut masquer sur ses activités (Strava : « Détails masqués »).
+ * ⚠️ PAS D'« ALLURE » SEULE (relecture du 29/11/2026) : l'allure se recalcule à partir de
+ * la distance et de la durée, qui partent vers le navigateur. La masquer sans masquer la
+ * durée ne la cachait qu'à l'écran. « Durée » masque donc les deux.
+ */
+export type DetailMasquable = "titre" | "duree" | "denivele";
+export const DETAILS_MASQUABLES: readonly DetailMasquable[] = ["titre", "duree", "denivele"];
+export function normaliserDetails(v: unknown): DetailMasquable[] {
+  if (!Array.isArray(v)) return [];
+  return DETAILS_MASQUABLES.filter((d) => v.includes(d));
+}
+
+/**
+ * Une activité telle qu'un AUTRE athlète la reçoit : les détails masqués sont retirés
+ * AVANT de quitter le serveur (jamais cachés seulement à l'écran). La durée masquée
+ * emporte l'allure (retirée de fait : sans durée, elle ne se calcule plus) ; le titre
+ * masqué devient vide (l'écran écrit alors « Activité »).
+ */
+export function appliquerDetailsMasques<A extends { title?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null }>(
+  a: A, masques: readonly DetailMasquable[],
+): A & { sans_allure?: true } {
+  const out: A & { sans_allure?: true } = { ...a };
+  if (masques.includes("titre")) out.title = null;
+  if (masques.includes("duree")) out.duration_seconds = null;
+  if (masques.includes("denivele")) out.elevation_gain_m = null;
+  if (masques.includes("duree")) out.sans_allure = true;
+  return out;
+}
+
+/** Les préférences de plusieurs athlètes en UNE lecture ; `null` = lecture impossible. */
+export async function lireReglages(admin: SupabaseClient, ids: string[]): Promise<Map<string, Record<string, unknown>> | null> {
+  if (!ids.length) return new Map();
+  const { data, error } = await admin.from("notifications").select("user_id, data").eq("type", "user_settings").in("user_id", ids);
+  if (error) return null;
+  const m = new Map<string, Record<string, unknown>>();
+  for (const r of data ?? []) m.set(String((r as { user_id: string }).user_id), ((r as { data?: Record<string, unknown> }).data ?? {}));
+  return m;
+}
+
+/** La visibilité des activités lue dans des préférences déjà chargées (défaut « tous »). */
+export const visibiliteDe = (r: Record<string, unknown> | undefined): VisibiliteActivites =>
+  estVisibiliteActivites(r?.activitesVisibles) ? r.activitesVisibles : "tous";
