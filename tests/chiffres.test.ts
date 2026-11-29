@@ -30,6 +30,8 @@ import { LEGAL } from "../src/app/legalI18n";
 import { accesDe, peut } from "../src/lib/billing/access";
 import { PRIX_AFFICHES, REMISE_ETUDIANTE_PCT } from "../src/lib/billing/prix";
 import { LANDING } from "../src/components/landing/landingI18n";
+import { AUTH } from "../src/components/auth/authI18n";
+import { gunzipSync } from "node:zlib";
 import { PLAFOND_JOUR } from "../src/lib/billing/aiQuota";
 import { ATTRIBUTION_GARMIN, PAGES_ATTRIBUTION } from "../src/components/legal/attributionI18n";
 import { liensStore } from "../src/lib/brand/stores";
@@ -1642,6 +1644,42 @@ test("le nombre de courses annoncé sur la landing suit la source unique", () =>
   for (const t of trouves) {
     assert.equal(t, attendu,
       `la landing annonce ${t} courses, la source unique dit ${attendu} — un chiffre de vente qui a dérivé`);
+  }
+});
+
+test("le nombre de parcours annoncé recompte le catalogue servi en production", () => {
+  // ⚠️ LE SITE A ANNONCÉ « 15 700 PARCOURS » JUSQU'AU 29/11/2026 alors que le catalogue
+  // en comptait 39 000 : l'import national (PR 89) puis les sources de @Cartographe
+  // l'avaient fait grossir, et personne n'était revenu à la source unique. Le test de
+  // la cible « 300+ modèles » ne bornait que par le haut ; ici on borne des DEUX côtés :
+  // jamais plus qu'on n'a, et jamais si loin en dessous qu'un import passe inaperçu.
+  // On lit le fichier EMBARQUÉ (`next.config.ts` n'envoie que lui à la fonction).
+  const brut = gunzipSync(readFileSync("data/parcours_certifies.min.json.gz")).toString("utf8");
+  const catalogue = JSON.parse(brut) as unknown[];
+  assert.ok(Array.isArray(catalogue) && catalogue.length > 1000,
+    "le catalogue embarqué ne se lit plus comme une liste de parcours");
+  const annonce = Number(String(CHIFFRES.parcours).replace(/\D/g, ""));
+  assert.ok(annonce > 0 && annonce <= catalogue.length,
+    `le site annonce ${CHIFFRES.parcours} parcours, le catalogue embarqué en compte ${catalogue.length}`);
+  assert.ok(annonce >= catalogue.length * 0.95,
+    `le site annonce ${CHIFFRES.parcours} parcours, le catalogue embarqué en compte ${catalogue.length} : ` +
+    `mettre à jour CHIFFRES.parcours (lib/brand/stats) après l'import`);
+});
+
+test("chaque chiffre des pages de connexion porte le libellé de ce qu'il compte", () => {
+  // ⚠️ « 300+ » (les modèles de chaussures du comparateur) s'affichait sous le libellé
+  // « replanification » sur les pages de connexion et d'inscription, dans les 5 langues :
+  // la valeur avait été remplacée le 02/09/2026, le libellé était resté. On confronte
+  // donc chaque libellé d'auth à celui de l'accueil pour la MÊME valeur.
+  assert.equal(CHIFFRES_AUTH[0], CHIFFRES.courses);
+  assert.equal(CHIFFRES_AUTH[1], CHIFFRES.parcours);
+  assert.equal(CHIFFRES_AUTH[2], CHIFFRES.modeles);
+  for (const lg of Object.keys(LANDING) as (keyof typeof LANDING)[]) {
+    const [courses, , modeles] = AUTH[lg].shell.stats;
+    assert.equal(courses.toLowerCase(), LANDING[lg].stats.races.toLowerCase(),
+      `${lg} : le libellé des courses diffère entre l'accueil et la connexion`);
+    assert.equal(modeles.toLowerCase(), LANDING[lg].stats.replan.toLowerCase(),
+      `${lg} : « ${CHIFFRES.modeles} » s'affiche sous « ${modeles} » à la connexion`);
   }
 });
 

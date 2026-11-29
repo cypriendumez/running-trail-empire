@@ -27,6 +27,7 @@ import { calquesDisponibles, fondsDisponibles, type CalqueCarte, type FondCarte,
 import { sortiesDepuis, type ParcoursDate } from "@/lib/courses/mesParcours";
 import { BtnCarte, ActionCarte, GrosBouton, TiroirModeles } from "@/components/carte/commandesCarte";
 import { RELIEF, avecCle } from "@/lib/trail/couches";
+import { demanderLocalisation, appareilDe, cleAide, type EtatLocalisation } from "@/lib/courses/localisation";
 
 /** La clé MapTiler (publique) : elle décide quels modèles existent (satellite, relief). */
 const CLE_MAPTILER = process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined;
@@ -128,6 +129,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   const d = GX[lang] ?? GX.fr;
   const tg = (k: string, p?: Record<string, string | number>) => fillG(d[k] ?? k, p);
   const zn = (z: number) => d[`hz.${z}`];
+  /** « Endurance » pour « Z2 Endurance » : le nom seul, sous le chiffre de la zone. */
+  const zoneNom = (z: number) => zn(z).replace(/^Z\d\s*/, "") || d["sm.hrZone"];
   const [phase, setPhase] = useState<"setup" | "running" | "finished">("setup");
   /** Une course commencée puis perdue (appli tuée, batterie) : retrouvée sur le téléphone à
    *  l'ouverture, proposée à l'enregistrement — jamais jetée en silence. */
@@ -164,7 +167,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   const [suiviCarte, setSuiviCarte] = useState(true);
   const [recentrages, setRecentrages] = useState(0);
   /** Vrai quand le navigateur n'a pas donné la position : on le DIT sur la carte. */
-  const [geoRefusee, setGeoRefusee] = useState(false);
+  // ⚠️ Plus un simple « refusée » : refus, position introuvable et recherche en cours ne se
+  // disent pas pareil, et le bouton doit montrer qu'il a été pris (lib/courses/localisation).
+  const [geo, setGeo] = useState<EtatLocalisation>("cherche");
+  const geoRefusee = geo === "bloquee" || geo === "introuvable";
+  const [geoAppareil, setGeoAppareil] = useState<"ios" | "mac-safari" | "autre">("autre");
   /** Carte en grand, comme le bouton plein écran d'une vidéo (Cyprien, 23/09/2026). */
   const [plein, setPlein] = useState(false);
   // Plein écran : la page derrière se fige et la bulle d'aide se retire (lib/ui/pleinEcran).
@@ -966,11 +973,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   }, [plein]);
 
   function demanderPosition() {
-    if (typeof navigator === "undefined" || !navigator.geolocation) { setGeoRefusee(true); return; }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { setPositionCarte([pos.coords.latitude, pos.coords.longitude]); setGeoRefusee(false); },
-      () => setGeoRefusee(true),
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
+    if (typeof navigator !== "undefined") setGeoAppareil(appareilDe(navigator.userAgent, navigator.maxTouchPoints ?? 0));
+    setGeo("cherche");
+    demanderLocalisation(
+      typeof navigator !== "undefined" ? navigator.geolocation : undefined,
+      (lat, lon) => { setPositionCarte([lat, lon]); setGeo("ok"); },
+      setGeo,
     );
   }
 
@@ -1050,7 +1058,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       ? targetMode === "hr"
         ? [
             { l: d["lb.dur"], v: String(durationMin), u: "min" },
-            { l: d["sm.hrZone"], v: zn(hrZone) },
+            // ⚠️ « Z2 Endurance » EN 34 px DÉBORDAIT sur la cible (29/11/2026) : le chiffre
+            // central n'a qu'un tiers de largeur. Le chiffre dit la zone, le libellé son nom.
+            { l: zoneNom(hrZone), v: `Z${hrZone}` },
             { l: d["sm.target"], v: bpmZone(HR_ZONES[hrZone - 1]), u: maxHr != null ? "bpm" : "" },
           ]
         : [
@@ -1423,23 +1433,36 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
             de haut, d'un bord à l'autre — avalait les doigts. Un pincement dont un doigt y
             tombait n'atteignait jamais la carte. Les enveloppes sont donc
             `pointer-events-none`, et seuls les boutons, l'avertissement GPS, le bloc de
-            chiffres et le tiroir reprennent le doigt. */}
+            chiffres et le tiroir reprennent le doigt.
+            ⚠️ LES BOUTONS RONDS COLLENT AU BORD DROIT DE LA CARTE (29/11/2026). Ils étaient
+            dans la colonne centrée de 28 rem du bloc de chiffres : sur ordinateur, ils
+            flottaient au milieu de la carte. Sur téléphone, rien ne change. */}
         {vue === "carte" && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[500] flex flex-col">
+            <div className="pointer-events-none px-3 mb-2.5 flex flex-col items-end gap-2">{commandesCarte}</div>
             <div className="pointer-events-none mx-auto w-full max-w-md px-3">
-              <div className="mb-2.5 flex flex-col items-end gap-2">{commandesCarte}</div>
               {/* ⚠️ UN REFUS DE LOCALISATION SE DIT. Sans cette ligne, la carte reste sur son
                   cadrage et l'athlète ne comprend ni pourquoi il ne se voit pas dessus, ni
                   comment revenir en arrière. */}
-              {geoRefusee && (
-                <div className="pointer-events-auto mb-2.5 flex items-center justify-center gap-2 rounded-full bg-zinc-900 px-3 py-1.5 text-[12px] font-semibold text-white">
-                  <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />
-                  <span className="truncate">{d["map.geoOff"]}</span>
-                  <button type="button" onClick={demanderPosition} className="ml-1 flex-shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-900">
-                    {d["map.geoBtn"]}
-                  </button>
-                </div>
-              )}
+              {/* ⚠️ LE BOUTON NE FAISAIT RIEN (29/11/2026) : après un refus, le navigateur ne
+                  repose jamais la question. Le bandeau dit donc OÙ autoriser, pour cet
+                  appareil. « Réessayer » repasse l'entête en « Recherche du signal GPS… » : le clic
+                  se voit, puis le bandeau revient avec sa marche à suivre si rien n'a changé. */}
+              {geoRefusee && (() => {
+                const cle = cleAide(geo, geoAppareil);
+                return (
+                  <div role="status" className="pointer-events-auto mb-2.5 rounded-2xl bg-zinc-900 px-3.5 py-2.5 text-white">
+                    <div className="flex items-center gap-2 text-[12px] font-semibold">
+                      <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{geo === "bloquee" ? d["map.geoBloquee"] : d["map.geoIntrouvable"]}</span>
+                      <button type="button" onClick={demanderPosition} className="flex-shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-900">
+                        {d["map.geoReessayer"]}
+                      </button>
+                    </div>
+                    {cle && <p className="mt-1.5 text-[11.5px] leading-snug text-white/75">{d[cle]}</p>}
+                  </div>
+                );
+              })()}
               {/* Le bloc de chiffres : ce qu'on va faire, ou ce qu'on fait. Le chiffre du
                   milieu en plus grand, comme Strava. */}
               <div className="pointer-events-auto mb-3 overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_18px_40px_-18px_rgba(9,9,11,0.55)]">
@@ -1459,7 +1482,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                     const central = chiffresCarte.length === 3 && i === 1;
                     return (
                       <div key={c.l} className="min-w-0 text-center">
-                        <div className={`font-bold leading-none tabular-nums text-zinc-900 ${central ? "text-[34px]" : "text-[22px]"}`}>
+                        {/* Jamais de retour à la ligne dans un chiffre : un « 1:00:00 » au centre
+                            descend d'un cran plutôt que de chevaucher ses voisins. */}
+                        <div className={`whitespace-nowrap font-bold leading-none tabular-nums text-zinc-900 ${central ? (c.v.length > 5 ? "text-[28px]" : "text-[34px]") : "text-[22px]"}`}>
                           {c.v}{c.u && <span className="ml-0.5 text-[11px] font-semibold text-zinc-400">{c.u}</span>}
                         </div>
                         <div className="mt-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{c.l}</div>

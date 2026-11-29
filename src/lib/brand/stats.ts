@@ -9,7 +9,8 @@
  *
  * Chaque entrée ci-dessous est RECOMPTABLE. Relevé du 20/08/2026 :
  *  · courses  → 14 430 lignes de `races` portent une date à venir (17 027 au total) ;
- *  · parcours → `data/parcours_certifies.json` contient 15 708 entrées ;
+ *  · parcours → `data/parcours_certifies.json` contient 15 708 entrées (39 000 au
+ *               29/11/2026, après l'import national et les sources de @Cartographe) ;
  *  · plan     → `buildWeekPlan` pose 7 jours de plan glissant ;
  *  · modèles  → `src/data/gear/chaussures.json` compte ~309 chaussures, toutes avec
  *               leur code-barres. ⚠️ Ce chiffre a REMPLACÉ « 10 min de replanification »,
@@ -36,8 +37,17 @@ export const CHIFFRES = {
    * existent, c'est promettre ce qu'on n'a pas.
    */
   courses: "10 000+",
-  /** Parcours certifiés par le crawl (15 708 mesurés, arrondi vers le bas). */
-  parcours: "15 700",
+  /**
+   * Parcours du catalogue servi en production : `data/parcours_certifies.min.json.gz`
+   * (le seul embarqué) compte 39 000 entrées au 29/11/2026 (PR 103, 22e893f7).
+   *
+   * ⚠️ CE CHIFFRE A AFFICHÉ « 15 700 » JUSQU'AU 29/11/2026, plus de deux fois moins que
+   * la réalité : l'import national (PR 89, IGN + OSM) puis les sources de @Cartographe
+   * avaient porté le catalogue à 39 000 sans que personne ne revienne ici.
+   * `tests/chiffres.test.ts` recompte désormais le fichier : un import qui
+   * change le total fait rougir la suite tant que ce chiffre n'a pas suivi.
+   */
+  parcours: "39 000",
   /** Horizon du plan glissant produit par `buildWeekPlan`. */
   plan: "7 j",
   /**

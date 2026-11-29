@@ -170,6 +170,13 @@ la semaine suivante (sauf si sa page a changé).
 - **Attribution, dans la même PR** : chaque source nouvelle entre dans `data/LICENCE.md` (producteur, titre,
   date de mise à jour, licence, adresse de la page), et le champ `source` de chacune de ses fiches porte la date
   de mise à jour (la Licence Ouverte l'exige).
+- **Le chiffre public suit le catalogue, dans la même PR** : le nombre de parcours affiché sur pacevo.fr
+  (accueil, pages de connexion et d'inscription, image de partage) vient de `CHIFFRES.parcours` dans
+  `src/lib/brand/stats.ts`. Après l'import, recompte `data/parcours_certifies.min.json.gz` et écris-y ce
+  total arrondi VERS LE BAS au millier (39 000 au 29/11/2026), jamais au-dessus. `tests/chiffres.test.ts`
+  rougit si le chiffre dépasse le catalogue ou reste plus de 5 % en dessous : le site a affiché « 15 700 »
+  pendant que le catalogue en comptait 39 000.
+
 - Puis `scripts/parcours-retirer-inverifiables.ts` (relief non mesurable à l'IGN, tracé surtout à l'étranger,
   boucle nommée qui ne se referme pas) : la part en France de chaque NOUVEAU tracé se lit à l'API Géo
   (20 points par tracé), jamais devinée.

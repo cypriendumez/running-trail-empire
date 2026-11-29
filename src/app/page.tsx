@@ -77,7 +77,7 @@ const FEATURE_ICONS: LucideIcon[] = [Watch, Heart, Mountain, MapPin, ClipboardLi
 //
 //  Ce qui reste se recompte :
 //   · 14 520 courses portent une date à venir (17 027 en base, dont 2 507 passées) ;
-//   · data/parcours_certifies.json contient 15 708 parcours vérifiés par le crawl ;
+//   · data/parcours_certifies.json contient 39 000 parcours (relevé du 29/11/2026) ;
 //   · buildWeekPlan pose 7 jours de plan glissant ;
 //   · .github/workflows/sync-coach.yml demande deux passages par heure — et c'est bien
 //     une DEMANDE : mesuré le 02/09/2026, GitHub n'en exécutait qu'un toutes les ~100
