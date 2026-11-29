@@ -1231,6 +1231,11 @@ test("une course nommée « Trail » s'affiche et se filtre comme un trail", () 
   // Sans nom (anciens appels), rien ne change.
   assert.equal(correctedRaceType(15, "road_10k"), "road_10k");
   assert.equal(correctedRaceType(51, "ultra"), "trail_l");
+  // 29/11/2026 : le 10 km d'un marathon ou d'un semi n'apparaît plus sous ces filtres.
+  assert.equal(correctedRaceType(10, "marathon", "Marathon de Nantes"), "road_10k");
+  assert.equal(correctedRaceType(10, "semi", "Semi-marathon de Joinville"), "road_10k");
+  assert.equal(correctedRaceType(21.1, "road_10k"), "semi");
+  assert.equal(correctedRaceType(null, "semi"), "semi", "sans distance, le type de la source reste");
   // Et chaque vue passe le nom : un appel qui l'oublie referait disparaître ces trails du filtre.
   for (const f of ["src/components/races/RacesHub.tsx", "src/components/races/RacesMapView.tsx"]) {
     const appels = readFileSync(f, "utf8").match(/correctedRaceType\([^)]*\)/g) ?? [];

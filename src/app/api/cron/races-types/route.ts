@@ -196,6 +196,9 @@ export async function GET(req: Request) {
                   date: c.date, distance_km: d, type: t, difficulty: c.difficulty,
                   registration_url: c.registration_url,
                   latitude: c.latitude, longitude: c.longitude,
+                  // La colonne vaut 0 par défaut (migration 001) : sans cette ligne, chaque format
+                  // ajouté affichait un dénivelé « 0 m » inventé (audit du 29/11/2026, visa @Oracle).
+                  elevation_gain_m: null,
                 };
                 const ins = await sb.from("races").insert(ligneRace);
                 let e = ins.error;

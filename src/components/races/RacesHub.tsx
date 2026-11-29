@@ -10,6 +10,7 @@ import { grouperEvenements } from "@/lib/races/groupes";
 import { joursAvant, domaineSource, ficheVerifiable, analyseRecherche, correspondCourse } from "@/lib/races/temps";
 import { fmtDistance, type UnitSystem } from "@/lib/units";
 import { correctedRaceType } from "@/lib/raceType";
+import { mentionDATAtourisme } from "@/lib/races/mentionSource";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { RX, fillR } from "./racesI18n";
 import { AutourDeMoi } from "./AutourDeMoi";
@@ -581,8 +582,12 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                           Sur un événement à plusieurs formats, les distances parlent
                           d'elles-mêmes et une famille unique serait de toute façon fausse. */}
                       {(() => {
-                        const lib = d[`rt.${correctedRaceType(race.distance_km, race.type, race.name)}`] ?? race.type;
+                        const famille = correctedRaceType(race.distance_km, race.type, race.name);
+                        const lib = d[`rt.${famille}`] ?? race.type;
                         if (evt.formats.length > 1) return null;
+                        // Sur route, la distance affichée dit déjà tout : « 12 km » suivi de
+                        // « 10 km (7,5-16 km) » se lisait comme une contradiction (29/11/2026).
+                        if (["road_5k", "road_10k", "semi", "marathon"].includes(famille)) return null;
                         const distances = evt.formats.map((f) => fmtDistance(f.distance_km, units));
                         if (distances.some((x) => x === lib)) return null;
                         return (
@@ -785,8 +790,10 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                     {(() => {
                       // Licence Ouverte 2.0 : une fiche DATAtourisme CITE sa source — son lien
                       // mène au site de l'organisateur, qui n'est pas la source des données.
-                      const dom = details[selected.id]?.organization === "DATAtourisme"
-                        ? "DATAtourisme (Licence Ouverte 2.0)"
+                      // CGU DATAtourisme art. 65 : le créateur de la fiche et sa date (migration 046).
+                      const m = mentionDATAtourisme(details[selected.id] as { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null } | undefined);
+                      const dom = m
+                        ? (m.createur ? `${m.createur}, via DATAtourisme${m.maj ? ` (${m.maj})` : ""}, Licence Ouverte (Etalab)` : "DATAtourisme (Licence Ouverte 2.0)")
                         : domaineSource(details[selected.id]?.registration_url);
                       return dom ? (
                         <p className="w-full text-center text-[11px] leading-relaxed text-zinc-400">

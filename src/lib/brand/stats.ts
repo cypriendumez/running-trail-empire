@@ -36,7 +36,11 @@ export const CHIFFRES = {
    * d'inscription » juste à côté de ce nombre. Annoncer 14 000 dates quand 10 539
    * existent, c'est promettre ce qu'on n'a pas.
    */
-  courses: "10 000+",
+  //
+  // 29/11/2026 : 9 959 courses datées à venir après le grand ménage de la nuit (courses
+  // étrangères, doublons entre sources, formats enfants, raids multisports retirés). « 10 000+ »
+  // serait devenu faux : arrondi vers le bas au millier.
+  courses: "9 000+",
   /**
    * Parcours du catalogue servi en production : `data/parcours_certifies.min.json.gz`
    * (le seul embarqué) compte 39 000 entrées au 29/11/2026 (PR 103, 22e893f7).
