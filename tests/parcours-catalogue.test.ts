@@ -854,6 +854,16 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   // La longueur à retrouver est celle de TOUTES les lignes de la promenade, même seule (« La forêt à la ville » :
   // 3,2 km publiés, 2,6 chaînés — un morceau perdu au chaînage doit se voir).
   for (const c of aev) assert.equal(c.longueurKm, kmDesTroncons(c.segments), `${c.nom} : longueur publiée à contrôler`);
+  // Règle des chemins partagés choisie par Cyprien le 29/11/2026 (data/LICENCE.md) : un parcours qui emprunte un
+  // GR®/GRP® n'est écarté que s'il en couvre la moitié, le suit sur 90 % de son tracé ou en porte la marque. Les deux
+  // promenades de Bondy (16 à 22 % sur le GRP® de la Ceinture verte) sont donc reprises : la décision, son texte et
+  // le catalogue livré sont gardés ensemble (le recouvrement, mesuré au visa sur OSM, ne se rejoue pas ici).
+  assert.ok(!(src("aev-ile-de-france").ecartesAuVisa ?? []).some((n) => /bondy/i.test(n)), "Bondy remis en réserve sans changer la règle de data/LICENCE.md");
+  assert.match(readFileSync("data/LICENCE.md", "utf8"), /couvre au moins la moitié de cet\s+itinéraire, s'il le suit sur au moins 90 % de son propre tracé, ou s'il en porte la marque/, "la règle des chemins partagés");
+  // Le recouvrement n'est pas remesuré par l'import : la règle n'annonce donc aucun chiffre de mesure (seulement ses seuils).
+  const regle = readFileSync("data/LICENCE.md", "utf8").split("Un parcours d'un producteur public peut EMPRUNTER")[1]?.split("Seuls les jeux dont")[0] ?? "";
+  assert.deepEqual(regle.match(/\d+(?:[,.]\d+)?\s*%/g), ["90 %"], "aucun chiffre de recouvrement non rejoué dans la règle de data/LICENCE.md");
+  for (const n of ["FR de Bondy", "Promenade en forêt régionale de Bondy 2"]) assert.ok(livre.some((p) => p.nom === n), `« ${n} » au catalogue livré`);
 
   // Un champ QUELCONQUE qui cite la FFRandonnée ou un comité fait écarter l'objet (l'import l'applique à chaque objet de chaque source).
   assert.ok(citeFfrandonnee({ name: "Balade à Roulettes n°1", source_nom: "Comité Départemental de la Randonnée Pédestre des Pyrénées-Atlantiques" }), "le producteur des « Balades à roulettes »");
