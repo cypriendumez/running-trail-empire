@@ -359,8 +359,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       setTargetMode("hr"); setDurationMin(durMin ?? 45); setHrZone(zone ?? 2);
     }
     setSeanceChargee(s.i18n?.[lang]?.title ?? s.title);
-    // Sur ordinateur, pas de « Démarrer » : la suite, c'est l'envoi à la montre.
-    toast.success(tg(ordinateur ? "t.loadedOrdi" : "t.loaded", { t: s.title }), { duration: 4000 });
+    toast.success(tg("t.loaded", { t: s.title }), { duration: 4000 });
   };
 
   // Generate checkpoints every 1 km
@@ -1701,14 +1700,17 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 </div>
               </div>
             )}
-            {/* Séances du coach — faisables ici sans montre (allure/FC ciblée + voix) */}
-            {coachSessions.length > 0 && (
-              <div className="mb-5 rounded-2xl border border-emerald-200 bg-white p-5">
+            {/* Séances du coach — faisables ici sans montre (allure/FC ciblée + voix).
+                ⚠️ PAS SUR ORDINATEUR (Cyprien, 29/11/2026) : on ne court pas avec son PC, et la
+                chaîne du coach (lib/intervals/syncAndCoach) pousse DÉJÀ ces séances sur la
+                montre. Les recharger ici pour les renvoyer ne servait à rien. */}
+            {ordinateur !== true && coachSessions.length > 0 && (
+              <div className={`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 ${CACHE_SUR_ORDINATEUR}`}>
                 <div className="flex items-center gap-2">
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600/10"><ClipboardList className="h-4 w-4 text-emerald-700" /></span>
                   <h3 className="font-semibold text-zinc-900">{d["co.title"]}</h3>
                 </div>
-                <p className="mb-3 mt-0.5 text-sm text-zinc-500">{ordinateur ? d["co.subOrdi"] : d["co.sub"]}</p>
+                <p className="mb-3 mt-0.5 text-sm text-zinc-500">{d["co.sub"]}</p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {coachSessions.map((s, i) => {
                     const dt = new Date(s.date + "T00:00:00");
