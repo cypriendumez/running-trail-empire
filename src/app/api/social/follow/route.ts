@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { suggestable } from "@/lib/social/feed";
-import { athleteAccessible, athletesMasques, estMasque } from "@/lib/social/visibilite";
+import { athleteAccessible, athletesMasques, bloquesPour, estMasque } from "@/lib/social/visibilite";
 import { estUuid } from "@/lib/social/amisLiens";
 import { estComptePrive, etatDeStatut, statutNouveauSuivi } from "@/lib/social/confidentialite";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
@@ -50,17 +50,19 @@ export async function GET(req: Request) {
   let query = sb.from(TABLE_ATHLETES).select(ATHLETE_COLS).eq("onboarding_completed", true).limit(30);
   if (id) query = query.eq("id", id);
   else if (q) query = query.ilike("full_name", `%${q}%`);
-  const [{ data: rows, error: eAthletes }, { data: following, error: eSuivis }, masques] = await Promise.all([
+  const [{ data: rows, error: eAthletes }, { data: following, error: eSuivis }, masques, bloques] = await Promise.all([
     query,
     // Toutes MES lignes, en attente comprises : une demande envoyée à un compte privé
     // s'affiche « Demande envoyée », pas « Suivre » (qui la renverrait en double).
     sb.from("follows").select("following_id, status").eq("follower_id", user.id),
     athletesMasques(createAdminClient()),
+    // Comptes bloqués (29/11/2026), dans les deux sens : ni suggérés, ni trouvés.
+    bloquesPour(createAdminClient(), user.id),
   ]);
   // ⚠️ UNE PANNE N'EST PAS « PERSONNE À SUIVRE » NI « JE NE SUIS PERSONNE » (08/11/2026). La
   // seconde était la pire : chaque bouton affichait « Suivre » pour des gens déjà suivis, et
   // le clic (une BASCULE) retirait le suivi — dont dépend la messagerie.
-  if (eAthletes || eSuivis) {
+  if (eAthletes || eSuivis || bloques === null) {
     return NextResponse.json({ error: "Liste momentanément indisponible, réessaie dans un instant." }, { status: 503 });
   }
 
@@ -72,7 +74,7 @@ export async function GET(req: Request) {
     const cache = is_private === true && !followingIds.has(a.id);
     return { ...a, ...(cache ? { league: null, discipline_score: null } : {}), following: followingIds.has(a.id), etat: etatDeStatut(statuts.get(a.id)) };
   };
-  const visible = ((rows ?? []) as { id: string }[]).filter((a) => !estMasque(masques, a.id) && a.id !== user.id);
+  const visible = ((rows ?? []) as { id: string }[]).filter((a) => !estMasque(masques, a.id) && a.id !== user.id && !bloques.has(a.id));
 
   if (id) {
     const a = visible[0];
@@ -132,7 +134,7 @@ export async function POST(req: Request) {
   }
   // On ne s'abonne pas à un athlète masqué, inachevé ou inexistant : son identifiant ne
   // doit pas suffire à recevoir ses publications « abonnés ».
-  const accessible = await athleteAccessible(createAdminClient(), athleteId);
+  const accessible = await athleteAccessible(createAdminClient(), athleteId, user.id);
   if (accessible === null) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
   if (!accessible) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
   // ⚠️ LE STATUT SE DÉCIDE ICI, JAMAIS CHEZ LE CLIENT : un compte privé reçoit une

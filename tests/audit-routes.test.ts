@@ -471,7 +471,7 @@ test("la comptabilité ne s'affiche pas sur des réglages ou un journal d'accès
 // ── 7. Défauts moyens : ce que le coureur voit ──────────────────────────────────
 test("une panne ne se lit plus comme « personne », « pas en favori » ou « aucun parcours »", () => {
   const follow = codeNu("src/app/api/social/follow/route.ts");
-  assert.match(follow, /if \(eAthletes \|\| eSuivis\) \{\s*return NextResponse\.json\([\s\S]{0,120}status: 503/,
+  assert.match(follow, /if \(eAthletes \|\| eSuivis \|\| bloques === null\) \{\s*return NextResponse\.json\([\s\S]{0,120}status: 503/,
     "des suivis illisibles affichent « Suivre » pour des gens suivis, et le clic retire le suivi");
   assert.match(codeNu("src/app/api/races/favori/route.ts"), /if \(eLecture\) return NextResponse\.json\([\s\S]{0,80}status: 503/, "le retrait d'un favori répond « fait » sans rien supprimer");
   assert.match(codeNu("src/app/api/routes/route.ts"), /if \(repli\.error\) return NextResponse\.json\([\s\S]{0,80}status: 503/, "des parcours illisibles deviennent « aucun parcours »");
@@ -605,7 +605,7 @@ test("les écrans disent une panne au lieu d'afficher un faux vide", () => {
   assert.doesNotMatch(amis, /setAthletes\(\(a\) => a \?\? \[\]\)/, "une panne remplit la liste d'un faux vide");
   // 29/11/2026 : l'athlète d'un lien s'ouvre sur SON profil ; la page dit la panne à part.
   const profil = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
-  assert.match(profil, /if \(eA \|\| eLien \|\| prive === null\) \{[\s\S]{0,300}\{L\.indispo\}/, "une panne se lit « athlète introuvable »");
+  assert.match(profil, /if \(eA \|\| eLien \|\| prive === null \|\| reglage === null\) \{[\s\S]{0,300}\{L\.indispo\}/, "une panne se lit « athlète introuvable »");
   assert.doesNotMatch(profil, /if \(eA \|\| !a/, "une panne retombe dans « introuvable »");
   assert.equal(readFileSync("src/components/social/AjouterAmis.tsx", "utf8").split("indispo: \"").length - 1, 5, "le message manque dans une langue");
   const club = codeNu("src/components/social/SocialHub.tsx");

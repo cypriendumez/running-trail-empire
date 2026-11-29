@@ -43,7 +43,7 @@ export async function GET(req: Request) {
     const soiMeme = auteur === user.id;
     // Masqué ou inscription inachevée : il n'existe pas pour les autres (comme sa page).
     if (!soiMeme) {
-      const accessible = await athleteAccessible(createAdminClient(), auteur);
+      const accessible = await athleteAccessible(createAdminClient(), auteur, user.id);
       if (accessible === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
       if (!accessible) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
     }

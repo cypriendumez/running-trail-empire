@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/social/amisLiens";
 import { athletesMasques, estMasque } from "@/lib/social/visibilite";
-import { COLONNES_ACTIVITE_PUBLIQUE, estComptePrive, etatDeStatut, lireVisibiliteActivites, peutVoirActivites, peutVoirProfil } from "@/lib/social/confidentialite";
+import { appliquerDetailsMasques, COLONNES_ACTIVITE_PUBLIQUE, estComptePrive, etatDeStatut, lireReglages, normaliserBloques, normaliserDetails, peutVoirActivites, peutVoirProfil, visibiliteDe } from "@/lib/social/confidentialite";
 import { ProfilAthlete } from "@/components/social/ProfilAthlete";
 import { PROFIL_I18N } from "@/components/social/profilI18n";
 import { getPublicLang } from "@/lib/i18n/serverLang";
@@ -25,8 +25,9 @@ export const metadata = { title: "Profil" };
  * `/api/social/feed?auteur=`, qui applique la même règle. Depuis le 29/11/2026, le
  * profil montre les ACTIVITÉS de l'athlète, comme Strava (`peutVoirActivites`).
  */
-export default async function ProfilAthletePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProfilAthletePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ apercu?: string }> }) {
   const { id: brut } = await params;
+  const { apercu } = await searchParams;
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(`/dashboard/athletes/${brut}`)}`);
@@ -42,7 +43,11 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
   );
   if (!id) return introuvable;
 
-  const soiMeme = id === user.id;
+  // « Voir mon profil comme un inconnu » (29/11/2026, mieux que Strava) : sur SON profil,
+  // `?apercu=1` applique toutes les règles comme pour un inscrit qui ne nous suit pas.
+  const vraiMoi = id === user.id;
+  const enApercu = vraiMoi && apercu === "1";
+  const soiMeme = vraiMoi && !enApercu;
   const admin = createAdminClient();
   const [{ data: athlete, error: eA }, masques, prive, { data: lien, error: eLien }, abonnes, abonnements, reglage] = await Promise.all([
     sb.from("athletes_publics").select("id, full_name, avatar_url, league, onboarding_completed").eq("id", id).maybeSingle(),
@@ -51,14 +56,14 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
     sb.from("follows").select("status").eq("follower_id", user.id).eq("following_id", id).maybeSingle(),
     admin.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", id).eq("status", "accepted"),
     admin.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", id).eq("status", "accepted"),
-    lireVisibiliteActivites(admin, id),
+    lireReglages(admin, [id, user.id]),
   ]);
 
   // ⚠️ UNE PANNE N'EST PAS « INTROUVABLE » : on le dit, et on propose de réessayer.
   // ⚠️ ET UN LIEN ILLISIBLE N'EST PAS « JE NE LE SUIS PAS » (relecture du 29/11) : le
   // bouton afficherait « Suivre » à un abonné, et le clic (une BASCULE) le désabonnerait.
   // Même chose pour le réglage privé illisible : ni cadenas ni « public » inventés.
-  if (eA || eLien || prive === null) {
+  if (eA || eLien || prive === null || reglage === null) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center px-6 py-24 text-center">
         <p className="text-sm text-zinc-600">{L.indispo}</p>
@@ -70,7 +75,11 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
   // Un athlète masqué ou inachevé n'existe pas pour les autres — mais on se voit toujours soi-même.
   if (!a || (!soiMeme && (a.onboarding_completed !== true || estMasque(masques, id)))) return introuvable;
 
-  const etat = etatDeStatut((lien as { status?: string } | null)?.status);
+  // Comptes bloqués : bloqué PAR lui → il n'existe pas pour moi ; bloqué PAR moi → je le
+  // vois seulement pour pouvoir le débloquer.
+  if (!vraiMoi && normaliserBloques(reglage.get(id)?.bloques).includes(user.id)) return introuvable;
+  const jeLaiBloque = !vraiMoi && normaliserBloques(reglage.get(user.id)?.bloques).includes(id);
+  const etat = enApercu ? "aucun" : etatDeStatut((lien as { status?: string } | null)?.status);
   // Un compte privé ne livre à un non-abonné que son NOM et sa PHOTO, comme le promet
   // le réglage : ni ligue, ni compteurs (relecture du 29/11/2026).
   const visible = peutVoirProfil({ soiMeme, prive, etat });
@@ -79,7 +88,10 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
   // Lues SEULEMENT si la règle l'autorise (compte privé, réglage « qui voit mes
   // activités »), avec les colonnes publiques énumérées : jamais FC, tracé, notes.
   // Réglage illisible (`null`) : rien ne sort, et l'écran le dit.
-  const voitActivites = reglage !== null && peutVoirActivites({ soiMeme, prive, etat, reglage });
+  const visibilite = visibiliteDe(reglage.get(id));
+  const voitActivites = !jeLaiBloque && peutVoirActivites({ soiMeme, prive, etat, reglage: visibilite });
+  // Détails masqués : retirés ICI, avant de quitter le serveur — sauf pour soi-même.
+  const details = soiMeme ? [] : normaliserDetails(reglage.get(id)?.detailsMasques);
   let activites: unknown[] | null = [];
   let nbActivites: number | null = null;
   if (voitActivites) {
@@ -90,19 +102,21 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
       lecteur.from("workouts").select("id", { count: "exact", head: true }).eq("user_id", id),
     ]);
     // Une panne n'est pas « aucune activité » : `null` = indisponible à l'écran.
-    activites = liste.error ? null : liste.data ?? [];
+    activites = liste.error ? null : (liste.data ?? []).map((w) => appliquerDetailsMasques(w as { title?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null }, details));
     nbActivites = total.error ? null : total.count ?? 0;
   }
 
   return (
     <ProfilAthlete
       profil={{
-        id, soiMeme, prive, etat, visible,
+        id, soiMeme, prive, etat, visible: visible && !jeLaiBloque,
         nom: a.full_name, avatar: a.avatar_url, ligue: visible ? a.league : null,
         abonnes: !visible || abonnes.error ? null : abonnes.count ?? 0,
         abonnements: !visible || abonnements.error ? null : abonnements.count ?? 0,
         // Pourquoi on ne voit pas les activités : pour le dire en une phrase.
-        activitesCachees: voitActivites ? null : reglage === null ? "panne" : !visible ? "prive" : reglage === "abonnes" ? "abonnes" : "moi",
+        activitesCachees: voitActivites ? null : jeLaiBloque ? "bloque" : !visible ? "prive" : visibilite === "abonnes" ? "abonnes" : "moi",
+        bloque: jeLaiBloque,
+        apercu: enApercu,
         nbActivites,
       }}
       activites={activites as never}

@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { fuseauOuDefaut } from "@/lib/time/fuseau";
 import { isRun } from "@/lib/intervals/sport";
 import { createClient } from "@/lib/supabase/server";
+import { lireReglages } from "@/lib/social/confidentialite";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { LeaguesHub } from "@/components/gamification/LeaguesHub";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
@@ -107,6 +109,18 @@ export default async function LeaguesPage() {
       .order("score", { ascending: false })
       .limit(50);
     leagueMembers = (data as Record<string, unknown>[]) ?? [];
+    // ⚠️ « PROFIL VISIBLE DANS LES LIGUES » N'ÉTAIT LU NULLE PART (trouvé le 29/11/2026) :
+    // l'interrupteur s'enregistrait et ne changeait rien. Un membre qui l'a décoché garde
+    // sa place et son score, mais apparaît sans nom ni photo — sauf pour lui-même.
+    // Préférences illisibles : tout le monde anonyme plutôt que personne (jamais exposer).
+    const ids = leagueMembers.map((m) => String(m.user_id)).filter((id) => id !== user.id);
+    const reglages = await lireReglages(createAdminClient(), ids);
+    leagueMembers = leagueMembers.map((m) => {
+      const id = String(m.user_id);
+      if (id === user.id) return m;
+      const cache = reglages === null || reglages.get(id)?.leaguePublic === false;
+      return cache ? { ...m, profiles: { full_name: null, avatar_url: null, league: (m.profiles as { league?: unknown } | null)?.league ?? null } } : m;
+    });
   }
 
   // ── Métriques réelles (année en cours) ──

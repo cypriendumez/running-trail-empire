@@ -13,7 +13,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Activity, ArrowLeft, Bike, Footprints, Globe, Lock, Mountain, Pencil, Share2, Waves } from "lucide-react";
+import { Activity, ArrowLeft, Ban, Bike, Eye, Footprints, Globe, Lock, Mountain, MoreHorizontal, Pencil, Share2, Shield, Waves } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { lienAmi } from "@/lib/social/amisLiens";
@@ -24,6 +24,8 @@ import { PROFIL_I18N, avecPrenom, type ProfilDict } from "./profilI18n";
 export type ActivitePublique = {
   id: string; title?: string | null; type?: string | null; sport?: string | null; date?: string | null;
   distance_km?: number | null; duration_seconds?: number | null; elevation_gain_m?: number | null;
+  /** Posé par le serveur quand l'athlète a masqué son allure (ou sa durée). */
+  sans_allure?: true;
 };
 
 export type ProfilVu = {
@@ -31,7 +33,11 @@ export type ProfilVu = {
   abonnes: number | null; abonnements: number | null; prive: boolean;
   etat: EtatSuivi; soiMeme: boolean; visible: boolean;
   /** Pourquoi les activités ne s'affichent pas (null = elles s'affichent). */
-  activitesCachees: "prive" | "abonnes" | "moi" | "panne" | null;
+  activitesCachees: "prive" | "abonnes" | "moi" | "panne" | "bloque" | null;
+  /** J'ai bloqué cet athlète : je ne vois que de quoi le débloquer. */
+  bloque?: boolean;
+  /** Mon propre profil vu « comme un inconnu » (`?apercu=1`). */
+  apercu?: boolean;
   nbActivites: number | null;
 };
 
@@ -68,7 +74,7 @@ export function chiffresActivite(a: ActivitePublique): { k: "distance" | "duree"
   }
   // L'allure n'a de sens qu'à pied, et seulement si distance ET durée sont mesurées.
   const aPied = !/v[ée]lo|bike|cycl|ride|swim|nata|natation/i.test(`${a.sport ?? ""} ${a.type ?? ""}`);
-  if (km && s && aPied) {
+  if (km && s && aPied && !a.sans_allure) {
     // Arrondie à la seconde AVANT le découpage : 5:59,6 donne 6:00, jamais « 5:60 ».
     const p = Math.round(s / km);
     if (p >= 120 && p <= 1800) out.push({ k: "allure", v: `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")} /km` });
@@ -132,12 +138,64 @@ export function ProfilAthlete({ profil, activites }: { profil: ProfilVu; activit
   };
 
   const raison = profil.activitesCachees;
+  const [menu, setMenu] = useState(false);
+  const [occupe, setOccupe] = useState(false);
+
+  /** Bloquer / débloquer : confirmé, puis le serveur redonne la page (il décide ce qui sort). */
+  async function basculerBlocage() {
+    const bloquer = !profil.bloque;
+    if (bloquer && !window.confirm(avecPrenom(d.bloquerConfirme, prenom))) return;
+    setOccupe(true);
+    setMenu(false);
+    try {
+      const r = await fetch("/api/social/bloquer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ athleteId: profil.id, bloquer }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || d.erreur);
+      toast.success(avecPrenom(bloquer ? d.bloqueOk : d.debloqueOk, prenom));
+      router.refresh();
+    } catch (e) { toast.error((e as Error).message || d.erreur); }
+    setOccupe(false);
+  }
+
+  // Le bouton principal : modifier (soi), débloquer (bloqué), suivre (les autres), rien en aperçu.
+  /** Le bouton principal : modifier (soi), débloquer (bloqué), suivre (les autres), rien en aperçu. */
+  function actionPrincipale() {
+    if (profil.soiMeme) return (
+                <>
+                  <Link href="/dashboard/profile" className="inline-flex h-11 items-center gap-1.5 rounded-full border border-zinc-200 px-5 text-sm font-semibold text-zinc-800 hover:bg-zinc-50">
+                    <Pencil className="h-4 w-4" />{d.modifier}
+                  </Link>
+                  <Link href="/dashboard/settings?onglet=confidentialite" aria-label={d.confidentialite} title={d.confidentialite}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 text-zinc-700 hover:bg-zinc-50">
+                    <Shield className="h-4 w-4" />
+                  </Link>
+                </>
+    );
+    if (profil.bloque) return (
+                <button type="button" onClick={basculerBlocage} disabled={occupe}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-full border border-zinc-200 px-5 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60">
+                  {d.debloquer}
+                </button>
+    );
+    if (profil.apercu) return null;
+    return (
+                <div className="min-w-[10rem]"><BoutonSuivre id={profil.id} etat={etat} onChange={changerEtat} grand /></div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 pb-20 pt-4 sm:px-6 sm:pt-6">
       <Link href="/dashboard/communaute" className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800">
         <ArrowLeft className="h-4 w-4" />{d.retour}
       </Link>
+
+      {/* L'aperçu « comme un inconnu » se dit en haut, avec la sortie. */}
+      {profil.apercu && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-zinc-900 px-4 py-3 text-sm text-white">
+          <span className="flex items-center gap-2"><Eye className="h-4 w-4" />{d.apercuBandeau}</span>
+          <Link href={`/dashboard/athletes/${profil.id}`} className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-zinc-900">{d.apercuQuitter}</Link>
+        </div>
+      )}
 
       <section className="mt-3 overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-sm">
         <div className="h-28 bg-gradient-to-br from-emerald-500 via-emerald-700 to-zinc-900 sm:h-36" />
@@ -152,17 +210,28 @@ export function ProfilAthlete({ profil, activites }: { profil: ProfilVu; activit
               )}
             </div>
             <div className="flex gap-2 sm:pb-1">
-              {profil.soiMeme ? (
-                <Link href="/dashboard/profile" className="inline-flex h-11 items-center gap-1.5 rounded-full border border-zinc-200 px-5 text-sm font-semibold text-zinc-800 hover:bg-zinc-50">
-                  <Pencil className="h-4 w-4" />{d.modifier}
-                </Link>
-              ) : (
-                <div className="min-w-[10rem]"><BoutonSuivre id={profil.id} etat={etat} onChange={changerEtat} grand /></div>
-              )}
+              {actionPrincipale()}
               <button type="button" onClick={partager} aria-label={d.partager} title={d.partager}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 text-zinc-700 hover:bg-zinc-50">
                 <Share2 className="h-4 w-4" />
               </button>
+              {/* « … » : bloquer, comme Strava. Pas sur son propre profil ni en aperçu. */}
+              {!profil.soiMeme && !profil.apercu && !profil.bloque && (
+                <div className="relative">
+                  <button type="button" onClick={() => setMenu((m) => !m)} aria-label={d.plusOptions} aria-expanded={menu} title={d.plusOptions}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 text-zinc-700 hover:bg-zinc-50">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </button>
+                  {menu && (
+                    <div className="absolute right-0 top-12 z-20 w-56 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xl">
+                      <button type="button" onClick={basculerBlocage} disabled={occupe}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-red-600 hover:bg-red-50">
+                        <Ban className="h-4 w-4" />{avecPrenom(d.bloquer, prenom)}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -195,10 +264,10 @@ export function ProfilAthlete({ profil, activites }: { profil: ProfilVu; activit
         {raison ? (
           <div className="rounded-3xl border border-zinc-200/80 bg-white p-8 text-center shadow-sm">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100"><Lock className="h-6 w-6 text-zinc-500" /></div>
-            <p className="mt-3 font-semibold text-zinc-900">{raison === "prive" ? d.priveTitre : raison === "panne" ? d.indispo : d.activitesCacheesTitre}</p>
+            <p className="mt-3 font-semibold text-zinc-900">{raison === "prive" ? d.priveTitre : raison === "panne" ? d.indispo : raison === "bloque" ? avecPrenom(d.bloqueTitre, prenom) : d.activitesCacheesTitre}</p>
             {raison !== "panne" && (
               <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">
-                {avecPrenom(raison === "prive" ? d.priveSous : raison === "abonnes" ? d.cacheAbonnes : d.cacheMoi, prenom)}
+                {avecPrenom(raison === "prive" ? d.priveSous : raison === "abonnes" ? d.cacheAbonnes : raison === "bloque" ? d.bloqueSous : d.cacheMoi, prenom)}
               </p>
             )}
           </div>

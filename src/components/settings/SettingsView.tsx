@@ -2,6 +2,7 @@
 
 import { ContactUrgence } from "./ContactUrgence";
 import { useState, useRef, useEffect } from "react";
+import { ControlesConfidentialite } from "./ControlesConfidentialite";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -29,6 +30,8 @@ const s = (v: unknown) => (v == null ? "" : String(v));
 
 const TABS = [
   { k: "profil", tk: "tab.profile", icon: User },
+  // 29/11/2026 (Cyprien) : la confidentialité a SON onglet, en deuxième, comme Strava.
+  { k: "confidentialite", tk: "tab.privacy", icon: Lock },
   { k: "securite", tk: "tab.security", icon: Shield },
   { k: "notifications", tk: "tab.notifications", icon: Bell },
   { k: "preferences", tk: "tab.preferences", icon: Globe },
@@ -139,7 +142,7 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   // montage : au rendu serveur, l'onglet par défaut, sans écart d'hydratation.
   useEffect(() => {
     const o = new URLSearchParams(window.location.search).get("onglet");
-    const cible = o === "confidentialite" ? "preferences" : o;
+    const cible = o;
     if (cible && TABS.some((x) => x.k === cible)) setTab(cible as TabKey);
   }, []);
   // « Paramètres › Sécurité » s'ouvre directement depuis un lien (`?onglet=securite`) —
@@ -172,18 +175,8 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   const [weeklyDigest, setWeeklyDigest] = useState(boolPref("weeklyDigest", true));
   const [recoveryAlerts, setRecoveryAlerts] = useState(boolPref("recoveryAlerts", true));
   const [coachTips, setCoachTips] = useState(boolPref("coachTips", true));
-  const [leaguePublic, setLeaguePublic] = useState(boolPref("leaguePublic", true));
-  const [communityVisible, setCommunityVisible] = useState(boolPref("communityVisible", true));
-  // Compte privé : la colonne `profiles.is_private` (migration 021), la même que dans
-  // Profil. La route /api/settings l'écrit dans le profil, pas dans les préférences.
-  // Qui voit mes activités sur mon profil (lib/social/confidentialite) : « tous » par défaut.
-  const [activitesVisibles, setActivitesVisibles] = useState<string>(typeof settings.activitesVisibles === "string" ? settings.activitesVisibles : "tous");
-  const choisirActivites = (v: string) => {
-    const avant = activitesVisibles;
-    setActivitesVisibles(v);
-    void saveSettings({ activitesVisibles: v }, lt("saved")).then((ok) => { if (!ok) setActivitesVisibles(avant); });
-  };
-  const [comptePrive, setComptePrive] = useState((profile as { is_private?: boolean | null }).is_private === true);
+  // Ligues, communauté, compte privé, activités : tout est dans l'onglet « Confidentialité »
+  // (ControlesConfidentialite, 29/11/2026).
   // ⚠️ L'interrupteur REVIENT EN ARRIÈRE si le serveur refuse (relecture du 29/11/2026) :
   // un « Compte privé » affiché allumé sur un compte resté public mentirait sur une
   // confidentialité.
@@ -487,6 +480,10 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
             </>
           )}
 
+          {tab === "confidentialite" && (
+            <ControlesConfidentialite userId={userId} prive={(profile as { is_private?: boolean | null }).is_private === true} settings={settings} />
+          )}
+
           {tab === "preferences" && (
             <>
               <Card title={t("set.units.title")} desc={t("set.units.desc")}>
@@ -523,27 +520,6 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                 </div>
               </Card>
 
-              <Card title={lt("pv.title")} desc={lt("pv.desc")}>
-                <div className="space-y-2.5">
-                  <ToggleRow label={lt("pv.league")} desc={lt("pv.leagueD")} on={leaguePublic} onToggle={() => togglePref("leaguePublic", !leaguePublic, setLeaguePublic)} />
-                  {/* Compte privé, comme sur Strava : suivre devient une demande (lib/social/confidentialite). */}
-                  <ToggleRow label={lt("pv.prive")} desc={lt("pv.priveD")} on={comptePrive} onToggle={() => togglePref("comptePrive", !comptePrive, setComptePrive)} />
-                  {/* Qui voit mes activités : trois gros boutons, un seul choix (comme Strava). */}
-                  <div className="rounded-xl border border-zinc-200 p-3">
-                    <p className="text-sm font-semibold text-zinc-900">{lt("pv.activites")}</p>
-                    <p className="mt-0.5 text-xs text-zinc-500">{lt("pv.activitesD")}</p>
-                    <div role="radiogroup" aria-label={lt("pv.activites")} className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl bg-zinc-100 p-1">
-                      {(["tous", "abonnes", "moi"] as const).map((v) => (
-                        <button key={v} type="button" role="radio" aria-checked={activitesVisibles === v} onClick={() => choisirActivites(v)}
-                          className={`rounded-lg px-2 py-2 text-xs font-semibold transition ${activitesVisibles === v ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800"}`}>
-                          {lt(`pv.act.${v}`)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <ToggleRow label={lt("pv.community")} desc={lt("pv.communityD")} on={communityVisible} onToggle={() => togglePref("communityVisible", !communityVisible, setCommunityVisible)} />
-                </div>
-              </Card>
             </>
           )}
 
