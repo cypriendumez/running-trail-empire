@@ -27,13 +27,14 @@ export function etatDeErreur(code: number | undefined): EtatLocalisation {
  * répond alors le même refus, et la page ne peut pas savoir lequel des deux verrous est
  * fermé. L'aide donne donc LES DEUX, en étapes numérotées (le second n'était qu'une petite
  * note grise en bas), avec le chemin exact de chaque système : Mac (Safari, ou Chrome et
- * les autres), iPhone/iPad, Android, Windows.
+ * les autres), iPhone/iPad (Safari, ou Chrome et les autres), Android, Windows.
  */
-export type Appareil = "ios" | "mac-safari" | "mac-autre" | "android" | "windows" | "autre";
+export type Appareil = "ios" | "ios-autre" | "mac-safari" | "mac-autre" | "android" | "windows" | "autre";
 
 export function appareilDe(ua: string, pointsTactiles = 0): Appareil {
   // iPadOS se présente comme un Mac : seul le tactile le trahit.
-  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && pointsTactiles > 1)) return "ios";
+  // Chrome, Firefox, Edge sur iPhone : pas de « aA » ni de « Sites web Safari » chez eux.
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && pointsTactiles > 1)) return /CriOS|FxiOS|EdgiOS/.test(ua) ? "ios-autre" : "ios";
   if (/Android/.test(ua)) return "android";
   // Safari sur Mac : « Safari » sans Chrome, Chromium, Edge, Firefox ni Opera.
   if (/Macintosh/.test(ua)) return /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg\/|Firefox|FxiOS|OPR\//.test(ua) ? "mac-safari" : "mac-autre";
@@ -53,6 +54,7 @@ export function appareilDe(ua: string, pointsTactiles = 0): Appareil {
  */
 export const CLES_ETAPES: Record<Appareil, string> = {
   "ios": "map.geoEtapesIos",
+  "ios-autre": "map.geoEtapesIosAutre",
   "mac-safari": "map.geoEtapesMac",
   "mac-autre": "map.geoEtapesMacAutre",
   "android": "map.geoEtapesAndroid",

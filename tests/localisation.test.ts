@@ -83,6 +83,8 @@ test("l'appareil est reconnu pour donner le bon chemin des réglages", () => {
   assert.equal(appareilDe(chromeMac), "mac-autre", "Chrome sur Mac reçoit le chemin de Safari");
   assert.equal(appareilDe(iphone), "ios");
   assert.equal(appareilDe(android), "android");
+  assert.equal(appareilDe("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1"), "ios-autre", "Chrome sur iPhone reçoit « aA » et « Sites web Safari », qu'il n'a pas");
+  assert.equal(appareilDe("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15"), "ios-autre");
   assert.equal(appareilDe("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"), "windows");
   assert.equal(appareilDe("Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:133.0) Gecko/20100101 Firefox/133.0"), "mac-autre");
   assert.equal(appareilDe("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"), "autre");
@@ -110,6 +112,7 @@ test("« j'ai galéré » (Cyprien, Mac, 29/11) : le verrou du SYSTÈME est une 
     "mac-safari": /Réglages Système › Confidentialité et sécurité › Service de localisation[^|]*Safari/,
     "mac-autre": /Réglages Système › Confidentialité et sécurité › Service de localisation[^|]*navigateur/,
     "ios": /Réglages › Confidentialité et sécurité › Service de localisation[^|]*Sites web Safari/,
+    "ios-autre": /Réglages › Confidentialité et sécurité › Service de localisation[^|]*ton navigateur/,
     "android": /Paramètres › Localisation/,
     "windows": /Paramètres Windows › Confidentialité et sécurité › Localisation/,
   };
@@ -122,6 +125,12 @@ test("« j'ai galéré » (Cyprien, Mac, 29/11) : le verrou du SYSTÈME est une 
   const src = readFileSync("src/components/ghost-runner/GhostRunner.tsx", "utf8");
   assert.match(src, /\{geoAppareil === "autre" && <p[^>]*>\{d\["map\.geoSysteme"\]\}<\/p>\}/, "la note grise doublonne les étapes, ou a disparu pour les appareils inconnus");
   assert.match(src, /useState<Appareil>\("autre"\)/, "la carte ne connaît pas tous les appareils");
+  // Relecture du 29/11 : sur Android, Samsung Internet ou Firefox n'ont pas les menus de Chrome.
+  for (const lg of ["fr", "en", "de", "es", "pt"]) {
+    assert.doesNotMatch(etapes(GX[lg]["map.geoEtapesAndroid"])[0], /Chrome/, `${lg} : l'étape Android ne vaut que pour Chrome`);
+    assert.doesNotMatch(GX[lg]["map.geoEtapesIosAutre"], /aA|Safari/, `${lg} : Chrome sur iPhone reçoit les menus de Safari`);
+  }
+  assert.match(src, /max-h-\[90dvh\][^"]*overflow-y-auto/, "sur un petit écran, le bouton « recharger » sort de la feuille sans défilement");
   assert.doesNotMatch(GX.fr["map.geoIntro"], /refusée une fois/, "l'intro accuse l'athlète d'un refus qu'il n'a peut-être pas fait");
 });
 

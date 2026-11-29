@@ -1493,7 +1493,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 <div className="fixed inset-0 z-[3000] flex items-end justify-center sm:items-center" role="presentation">
                   <button type="button" aria-label={d["map.geoPlusTard"]} onClick={() => setGeoFeuille(false)} className="absolute inset-0 bg-black/50" />
                   <div role="dialog" aria-modal="true" aria-labelledby="titre-geo"
-                    className="relative w-full max-w-md rounded-t-3xl bg-white px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-6 shadow-2xl sm:rounded-3xl sm:pb-6">
+                    className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-6 shadow-2xl sm:rounded-3xl sm:pb-6">
                     <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
                       <MapPin className="h-7 w-7" aria-hidden />
                     </div>
