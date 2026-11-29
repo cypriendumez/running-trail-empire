@@ -22,32 +22,76 @@ https://opendatacommons.org/licenses/dbcl/1-0/
 
 La source de chaque parcours est aussi citée sur sa fiche dans l'application (champ `source`).
 
-- **Eurométropole de Strasbourg, boucles sportives Vitaboucle** — Licence Ouverte 2.0 (https://data.strasbourg.eu/explore/dataset/boucles_sportives_vitaboucle/information/).
-- **Ville de Mulhouse, parcours de running (2024)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/les-parcours-de-running-de-la-ville-de-mulhouse).
-- **Ville de Cannes, Cannes Urban Trail** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/parcours-sportifs-cannes-urban-trail).
-- **Ville de Cannes, Super Parcours** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/parcours-sportifs-cannes-urban-trail).
-- **Ville de Bayonne, parcours sportifs urbains** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/parcours-sportifs-urbains-bayonne).
-- **Saint-Quentin-en-Yvelines, parcours sportifs** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/parcours-sportifs-ca-saint-quentin-en-yvelines).
-- **Ville de Rennes, parcours pédestres (2018)** — ODbL 1.0 (https://data.rennesmetropole.fr/explore/dataset/parcours-pedestres-sur-la-ville-de-rennes/information/).
-- **Toulouse Métropole, itinéraires des balades** — Licence Ouverte 2.0 (https://data.toulouse-metropole.fr/explore/dataset/balade/information/).
-- **Toulouse Métropole, rando-vélos** — Licence Ouverte 2.0 (https://data.toulouse-metropole.fr/explore/dataset/randonnees-velos/information/).
-- **Métropole de Lyon, boucles communales de randonnée** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/boucles-communales-de-randonnee-de-la-metropole-de-lyon-1).
-- **Ville de Paris, Paris autrement – balades** — ODbL 1.0 (https://opendata.paris.fr/explore/dataset/paris-autrement-balades-dans-les-arrondissements-peripheriques-parcours/information/).
-- **Région Île-de-France, itinéraires des îles de loisirs** — Licence Ouverte 2.0 (https://data.iledefrance.fr/explore/dataset/iles_de_loisirs_itineraires/information/).
-- **Tours Métropole Val de Loire, circuits de randonnée pédestre (2020)** — Licence Ouverte 2.0 (https://data.tours-metropole.fr/explore/dataset/circuit-de-randonnee-pedestre/information/).
-- **Clermont Auvergne Métropole, la Métro en balade** — Licence Ouverte 2.0 (https://opendata.clermontmetropole.eu/explore/dataset/21-circuits-de-randonnee-la-metro-en-balade/information/).
-- **Département de l'Isère, PDESI Trail** — Licence Ouverte 2.0 (https://opendata.isere.fr/explore/dataset/pdesi_trail/information/).
+- **Eurométropole de Strasbourg, boucles sportives Vitaboucle (10/2026)** — Licence Ouverte 2.0 (https://data.strasbourg.eu/explore/dataset/boucles_sportives_vitaboucle/information/).
+- **Ville de Mulhouse, parcours de running (02/2024)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/les-parcours-de-running-de-la-ville-de-mulhouse).
+- **Ville de Cannes, Cannes Urban Trail (06/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/parcours-sportifs-cannes-urban-trail).
+- **Ville de Cannes, Super Parcours (03/2022)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/parcours-sportifs-super-parcours).
+- **Ville de Bayonne, parcours sportifs urbains (10/2025)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/parcours-sportifs-urbains-bayonne).
+- **Saint-Quentin-en-Yvelines, parcours sportifs (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/parcours-sportifs-ca-saint-quentin-en-yvelines).
+- **Ville de Rennes, parcours pédestres (11/2018)** — ODbL 1.0 (https://data.rennesmetropole.fr/explore/dataset/parcours-pedestres-sur-la-ville-de-rennes/information/).
+- **Toulouse Métropole, itinéraires des balades (05/2024)** — Licence Ouverte 2.0 (https://data.toulouse-metropole.fr/explore/dataset/balade/information/).
+- **Toulouse Métropole, rando-vélos (11/2026)** — Licence Ouverte 2.0 (https://data.toulouse-metropole.fr/explore/dataset/randonnees-velos/information/).
+- **Métropole de Lyon, boucles communales de randonnée (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/boucles-communales-de-randonnee-de-la-metropole-de-lyon-1).
+- **Ville de Paris, Paris autrement – balades (03/2024)** — ODbL 1.0 (https://opendata.paris.fr/explore/dataset/paris-autrement-balades-dans-les-arrondissements-peripheriques-parcours/information/).
+- **Région Île-de-France, itinéraires des îles de loisirs (10/2022)** — Licence Ouverte 2.0 (https://data.iledefrance.fr/explore/dataset/iles_de_loisirs_itineraires/information/).
+- **Tours Métropole Val de Loire, circuits de randonnée pédestre (05/2020)** — Licence Ouverte 2.0 (https://data.tours-metropole.fr/explore/dataset/circuit-de-randonnee-pedestre/information/).
+- **Clermont Auvergne Métropole, la Métro en balade (04/2025)** — Licence Ouverte 2.0 (https://opendata.clermontmetropole.eu/explore/dataset/21-circuits-de-randonnee-la-metro-en-balade/information/).
+- **Département de l'Isère, PDESI Trail (07/2025)** — Licence Ouverte 2.0 (https://opendata.isere.fr/explore/dataset/pdesi_trail/information/).
 - **Parc national des Cévennes, itinéraires de randonnée (05/2026)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee-du-parc-national-des-cevennes).
-- **Parc national des Écrins, randonnées** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/randonnees-du-parc-national-des-ecrins).
-- **Parcs naturels régionaux de Provence-Alpes-Côte d'Azur, Chemins des Parcs** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/parcs-naturels-regionaux-itineraires-de-randonnees-a-pied-a-velo-a-vtt-et-a-cheval-publie-dans-chemins-des-parcs).
-- **Métropole Nice Côte d'Azur, sentiers VTT (2015)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/cartographie-des-sentiers-vtt-des-communes-de-la-metropole).
-- **Département de Loire-Atlantique, PDIPR (2021)** — Licence Ouverte 2.0 (https://data.loire-atlantique.fr/explore/dataset/224400028_itineraires-de-promenade-et-de-randonnee-en-loire-atlantique-pdipr/information/).
-- **Département du Doubs, itinéraires de randonnée** — ODbL 1.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee).
-- **Département du Calvados, circuits qualité** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee-circuits-qualite-departement-du-calvados).
-- **Métropole Européenne de Lille, voies vertes** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/voies-vertes-mel-a-horizon-2026-1).
+- **Parc national des Écrins, randonnées (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/randonnees-du-parc-national-des-ecrins).
+- **Parcs naturels régionaux de Provence-Alpes-Côte d'Azur, Chemins des Parcs (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/parcs-naturels-regionaux-itineraires-de-randonnees-a-pied-a-velo-a-vtt-et-a-cheval-publie-dans-chemins-des-parcs).
+- **Métropole Nice Côte d'Azur, sentiers VTT (10/2015)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/cartographie-des-sentiers-vtt-des-communes-de-la-metropole).
+- **Département de Loire-Atlantique, PDIPR (01/2021)** — Licence Ouverte 2.0 (https://data.loire-atlantique.fr/explore/dataset/224400028_itineraires-de-promenade-et-de-randonnee-en-loire-atlantique-pdipr/information/).
+- **Département du Doubs, itinéraires de randonnée (06/2024)** — ODbL 1.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee).
+- **Département du Calvados, circuits qualité (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee-circuits-qualite-departement-du-calvados).
+- **Métropole Européenne de Lille, voies vertes (06/2024)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/voies-vertes-mel-a-horizon-2026-1).
 
-La Licence Ouverte 2.0 autorise la réutilisation, y compris commerciale et sous une autre licence,
-à condition de citer la source et sa date de mise à jour, ce que fait ce fichier.
+### Départements, intercommunalités et parcs ajoutés le 28/11/2026 (licences relues le même jour)
+
+Chaque licence est celle que le PRODUCTEUR a posée sur la page de son jeu (data.gouv.fr ou son portail).
+La description de chaque jeu est lue aussi : elle peut restreindre ce que la licence permet (Pyrénées-Atlantiques :
+« les tracés GR® sont utilisables uniquement dans un but personnel et non commercial » — les GR® n'en sont pas repris).
+Règle sur la FFRandonnée, la même pour tous les jeux : un objet dont un champ quelconque cite la fédération ou un de
+ses comités (ou se dit homologué ou labellisé PR/GR) est écarté, ainsi que tout jeu dont la page dit ses sentiers
+agréés ou homologués par elle (Grand Pic Saint-Loup) et la couche « PR » du Gard. Par défaut, la règle est STRICTE :
+un objet balisé, labellisé ou typé « PR » (« petite randonnée », « Promenade et Randonnée ») n'est pas repris non
+plus, même quand ni la page ni l'objet ne citent la fédération, car le label PR® est celui qu'elle homologue. Ces
+sentiers ne seraient repris (option `--avec-pr-pdipr` de l'import) que sur décision écrite de l'éditeur.
+Les itinéraires produits par un comité de la FFRandonnée, les GR® et GRP®, et les jeux republiés par
+un tiers après une demande d'accès (CADA) ne sont pas repris. « PR » employé comme type de sentier
+dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
+
+Un parcours d'un producteur public peut EMPRUNTER un chemin balisé GR®, GRP® ou PR® (un sentier partage
+souvent quelques kilomètres avec un GR) : ce n'est pas reprendre les données de la fédération, et aucune
+marque n'est affichée. Le sixième visa (29/11/2026) a mesuré ce partage sur OpenStreetMap pour chaque
+parcours ouvert gardé : aucun ne couvre plus de 14 % d'un GR® ou d'un GRP®, ni plus de 40 % d'un PR®.
+Cette mesure n'est pas rejouée automatiquement par l'import ; deux promenades de Bondy restent écartées
+en attendant le choix de la règle par l'éditeur. Seuls les jeux dont au moins un parcours est repris sont
+cités ci-dessous : un jeu relu dont rien n'a été retenu ne l'est pas.
+
+- **Lunel Agglo, circuits de randonnée pédestre (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnee-pedestre).
+- **Parc national de Port-Cros, itinéraires pédestres (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-pedestres-du-parc-national-de-port-cros).
+- **Parc national de Port-Cros, itinéraires vélo (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-velo-du-parc-national-de-port-cros).
+
+### Deuxième lot du 28/11/2026 (course en ville, VTT, vélo), licences relues le même jour
+
+- **Communauté de communes des Lisières de l'Oise, itinéraires de randonnée (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraire-de-randonnees-sur-la-communaute-de-communes-des-lisieres-de-loise).
+- **Clermont Auvergne Métropole, randonnées de l'Escapad' (04/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/liste-des-randonnees-de-lescapad).
+- **Métropole de Lyon, sentiers nature des espaces naturels sensibles (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/sentiers-nature-des-espaces-naturels-sensibles-de-la-metropole-de-lyon).
+- **Ville de Nevers, promenades piétonnes (06/2017)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/promenades-pietonnes).
+- **Ville de Saint-Malo, balades Chlorophylle (06/2015)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/traces-des-balades-chlorophylle).
+- **Communauté d'agglomération de l'Albigeois, balades et randonnées (11/2018)** — ODbL 1.0 (https://www.data.gouv.fr/datasets/ballades-et-randonnees-en-albigeois).
+
+### Troisième lot du 28/11/2026 (portails Opendatasoft), licence et description relues le même jour
+
+- **Département de l'Hérault, circuits du PDESI (03/2018)** — Licence Ouverte 2.0 (https://www.herault-data.fr/explore/dataset/pdesi-herault/information/).
+- **Département du Gers, itinéraires de cyclotourisme (03/2024)** — Licence Ouverte 2.0 (https://data.gers.fr/explore/dataset/itineraires-de-cyclotourisme/information/).
+- **Ville de Noisy-le-Grand, randonnées patrimoine par quartier (09/2024)** — Licence Ouverte (https://opendata.noisylegrand.fr/explore/dataset/itineraire_parcours_patrimoine_quartiers/information/).
+- **Communauté de communes Roumois Seine, circuits de randonnée (11/2025)** — ODbL 1.0 (https://opendata.roumoiseine.fr/explore/dataset/circuit-de-randonnee-en-roumois-seine/information/).
+- **Agence des espaces verts d'Île-de-France, itinéraires de balade (06/2013)** — ODbL 1.0 (https://data.iledefrance.fr/explore/dataset/itineraire_balade/information/).
+
+La Licence Ouverte (versions 1.0 et 2.0) autorise la réutilisation, y compris commerciale et sous une
+autre licence, à condition de citer la source et sa date de mise à jour, ce que fait ce fichier.
 
 GR®, GRP® et PR® sont des marques de la Fédération française de la randonnée pédestre : ces
 catalogues ne reprennent pas les sentiers de grande randonnée (GR®, GRP®) ni les itinéraires dont
