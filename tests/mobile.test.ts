@@ -11,6 +11,7 @@
  * Ce que ce fichier garde n'a pas changé de nature : sur téléphone, la navigation ne
  * vole AUCUNE largeur au contenu, elle est atteignable, nommée, et elle mène PARTOUT.
  */
+import { GX } from "../src/components/ghost-runner/ghostI18n";
 import { REQUETE_ORDINATEUR, CACHE_SUR_ORDINATEUR, estOrdinateur } from "../src/lib/appareil/ordinateur";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -417,6 +418,9 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   // dès le rendu serveur (classe) ; et une souris branchée en plein réglage libre ramène à l'objectif.
   assert.match(gr, /\{ordinateur !== true && \(\s*<div className=\{`mb-4 flex flex-wrap items-center gap-3 \$\{CACHE_SUR_ORDINATEUR\}`\}>\s*<div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">\s*\{\(\[\[false, d\["md\.objectif"\]\], \[true, d\["md\.libre"\]\]\]/, "le choix « Libre » reste proposé sur ordinateur");
   assert.match(gr, /useEffect\(\(\) => \{ if \(ordinateur === true && libre && phase === "setup"\) setLibre\(false\); \}, \[ordinateur, libre, phase\]\);/, "un ordinateur peut rester en mode libre, sans aucune action");
+  // Relecture du 29/11 : sans FC max, le message renvoyait vers « le mode libre », absent sur ordinateur.
+  assert.equal((gr.match(/\(ordinateur \? d\["hr\.maxInconnueOrdi"\] : d\["hr\.maxInconnue"\]\)/g) ?? []).length, 2, "sur ordinateur, « FC max inconnue » renvoie encore vers le mode libre");
+  for (const lg of ["fr", "en", "de", "es", "pt"]) assert.doesNotMatch(GX[lg]["hr.maxInconnueOrdi"], /libre|free|frei|livre/i, `${lg} : le message ordinateur parle du mode libre`);
   // Revue de la page (29/11) : un bouton rond allumé se lit « allumé » (vert), plus en noir ;
   // et le titre du bloc ne répète plus « Allure », que dit déjà le bouton du dessous.
   const btn = codeNu("src/components/carte/commandesCarte.tsx");
