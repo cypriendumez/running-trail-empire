@@ -359,7 +359,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       setTargetMode("hr"); setDurationMin(durMin ?? 45); setHrZone(zone ?? 2);
     }
     setSeanceChargee(s.i18n?.[lang]?.title ?? s.title);
-    toast.success(tg("t.loaded", { t: s.title }), { duration: 4000 });
+    // Sur ordinateur, pas de « Démarrer » : la suite, c'est l'envoi à la montre.
+    toast.success(tg(ordinateur ? "t.loadedOrdi" : "t.loaded", { t: s.title }), { duration: 4000 });
   };
 
   // Generate checkpoints every 1 km
@@ -1939,13 +1940,13 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : (ordinateur ? d["hr.maxInconnueOrdi"] : d["hr.maxInconnue"])}</p>
-                {hrSensor === "on" ? (
+                {ordinateur === true ? null : hrSensor === "on" ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
                     <Bluetooth className="h-3 w-3" /> {d["hr.on"]}{liveHr != null ? ` · ${liveHr} bpm` : ""}
                   </span>
                 ) : (
                   <button onClick={connectHrSensor} disabled={hrSensor === "connecting"}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50">
+                    className={`${CACHE_SUR_ORDINATEUR} inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50`}>
                     {hrSensor === "connecting" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bluetooth className="h-3 w-3" />}
                     {d["hr.connect"]}
                   </button>
@@ -1987,13 +1988,13 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : (ordinateur ? d["hr.maxInconnueOrdi"] : d["hr.maxInconnue"])}</p>
-                    {hrSensor === "on" ? (
+                    {ordinateur === true ? null : hrSensor === "on" ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-600 ring-1 ring-rose-200">
                         <Bluetooth className="h-3 w-3" /> {d["hr.on"]}{liveHr != null ? ` · ${liveHr} bpm` : ""}
                       </span>
                     ) : (
                       <button onClick={connectHrSensor} disabled={hrSensor === "connecting"}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60">
+                        className={`${CACHE_SUR_ORDINATEUR} inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60`}>
                         {hrSensor === "connecting" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bluetooth className="h-3 w-3" />}
                         {d["hr.connect"]}
                       </button>
@@ -2112,7 +2113,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                       <a href="/dashboard/sync" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800">
                         {d["acc.cta"]}
                       </a>
-                      <p className="mt-2 text-[11px] text-zinc-400">{GUIDE_TIP[lang] ?? GUIDE_TIP.fr}</p>
+                      {/* L'astuce renvoie au bouton « Démarrer » : absent sur ordinateur (29/11/2026). */}
+                      {ordinateur !== true && <p className={`mt-2 text-[11px] text-zinc-400 ${CACHE_SUR_ORDINATEUR}`}>{GUIDE_TIP[lang] ?? GUIDE_TIP.fr}</p>}
                     </div>
                   </motion.div>
                 )}

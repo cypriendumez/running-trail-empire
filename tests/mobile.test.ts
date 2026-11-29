@@ -421,6 +421,13 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   // Relecture du 29/11 : sans FC max, le message renvoyait vers « le mode libre », absent sur ordinateur.
   assert.equal((gr.match(/\(ordinateur \? d\["hr\.maxInconnueOrdi"\] : d\["hr\.maxInconnue"\]\)/g) ?? []).length, 2, "sur ordinateur, « FC max inconnue » renvoie encore vers le mode libre");
   for (const lg of ["fr", "en", "de", "es", "pt"]) assert.doesNotMatch(GX[lg]["hr.maxInconnueOrdi"], /libre|free|frei|livre/i, `${lg} : le message ordinateur parle du mode libre`);
+  // Relecture du 29/11 : sur ordinateur, aucun texte ne renvoie à « Démarrer » (astuce du guide montre),
+  // et le capteur cardio Bluetooth, qui ne sert qu'en course, n'est pas proposé.
+  assert.match(gr, /\{ordinateur !== true && <p className=\{`mt-2 text-\[11px\] text-zinc-400 \$\{CACHE_SUR_ORDINATEUR\}`\}>\{GUIDE_TIP\[lang\]/, "sur ordinateur, l'astuce du guide renvoie au bouton « Démarrer » absent");
+  assert.equal((gr.match(/\{ordinateur === true \? null : hrSensor === "on" \? \(/g) ?? []).length, 2, "le capteur cardio Bluetooth est proposé sur ordinateur");
+  assert.equal((gr.match(/<button onClick=\{connectHrSensor\}[^>]*className=\{`\$\{CACHE_SUR_ORDINATEUR\}/g) ?? []).length, 2, "le bouton du capteur apparaît sur ordinateur au rendu serveur");
+  assert.match(gr, /toast\.success\(tg\(ordinateur \? "t\.loadedOrdi" : "t\.loaded", \{ t: s\.title \}\)/, "sur ordinateur, une séance chargée dit encore « clique Démarrer »");
+  for (const lg of ["fr", "en", "de", "es", "pt"]) assert.doesNotMatch(GX[lg]["t.loadedOrdi"], /Démarrer|Start|Empezar|Começar/, `${lg} : la séance chargée renvoie à « Démarrer » sur ordinateur`);
   // Revue de la page (29/11) : un bouton rond allumé se lit « allumé » (vert), plus en noir ;
   // et le titre du bloc ne répète plus « Allure », que dit déjà le bouton du dessous.
   const btn = codeNu("src/components/carte/commandesCarte.tsx");
