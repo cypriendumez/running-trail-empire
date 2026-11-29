@@ -159,7 +159,8 @@ test("aucun flou d'arrière-plan posé sur une carte qui se déplace, et une seu
   // contenait rien, et le test restait vert pendant qu'un bloc blanc `bg-white/95
   // backdrop-blur` et une pastille floutée s'installaient PAR-DESSUS la carte. On ancre
   // désormais sur la section entière, et on EXIGE de la trouver.
-  const iSection = gr.indexOf(': "relative isolate -mx-3 -mt-3 h-[calc(100dvh-8.5rem)]');
+  // 29/11/2026 : la classe est devenue un gabarit (`…${CACHE_SUR_ORDINATEUR}`) — même ancre, guillemet oblique.
+  const iSection = gr.indexOf(': `relative isolate -mx-3 -mt-3 h-[calc(100dvh-8.5rem)]');
   const iFin = gr.indexOf("</section>", iSection);
   assert.ok(iSection > 0 && iFin > iSection, "la section de la carte est introuvable : ce garde ne vérifierait plus rien");
   const carte = gr.slice(iSection, iFin);

@@ -166,7 +166,7 @@ test("la carte change de hauteur en cours de vie : elle se remesure", () => {
   const carte = codeNu("src/components/ghost-runner/CarteDirect.tsx");
   assert.match(carte, /new ResizeObserver\(\(\) => carte\.current\?\.resize\(\)\)/, "la carte ne se remesure plus quand sa hauteur change : la moitié reste vide");
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(gr, /: "relative isolate -mx-3 -mt-3 h-\[calc\(100dvh-8\.5rem\)\] min-h-\[560px\] overflow-hidden/, "hors grand écran, la carte ne prend plus la hauteur de la fenêtre");
+  assert.match(gr, /: `relative isolate -mx-3 -mt-3 h-\[calc\(100dvh-8\.5rem\)\] min-h-\[560px\] overflow-hidden/, "hors grand écran, la carte ne prend plus la hauteur de la fenêtre");
   assert.match(gr, /<CarteDirect[\s\S]{0,600}className="h-full w-full"/, "la carte ne remplit plus sa section");
 });
 

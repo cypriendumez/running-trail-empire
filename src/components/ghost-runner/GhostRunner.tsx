@@ -16,6 +16,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { referencesFc, plageFc, cibleEndurance, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
 import { GX, GUIDE, GUIDE_TIP, SPEECH_LANG, fillG } from "./ghostI18n";
 import { messageLecture } from "@/lib/watch/intervals";
+import { useOrdinateur, CACHE_SUR_ORDINATEUR } from "@/lib/appareil/ordinateur";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import dynamic from "next/dynamic";
@@ -188,6 +189,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
    * continue de suivre et de tracer pendant qu'on regarde les chiffres.
    */
   const [vue, setVue] = useState<"carte" | "chiffres">("carte");
+  // ⚠️ SUR ORDINATEUR, NI CARTE NI « DÉMARRER » (Cyprien, 29/11/2026 : « on va pas courir
+  // avec notre PC »). Restent les séances du coach, l'objectif et l'envoi à la montre.
+  // `null` tant qu'on ne sait pas (rendu serveur) : le CSS cache déjà la carte sur ordinateur.
+  const ordinateur = useOrdinateur();
+  const positionDemandee = useRef(false);
   const [calquesOuverts, setCalquesOuverts] = useState(false);
   /** « Mes sorties » : toutes, les 30 derniers jours, ou masquées.
    *  ⚠️ MASQUÉES À L'OUVERTURE (Cyprien, 27/11/2026) : trente traces bleues superposées
@@ -899,9 +905,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   // État de la connexion montre (intervals.icu → Garmin/Coros/Wahoo) pour le voyant vert.
   useEffect(() => {
     // La carte s'ouvre sur la position de l'athlète, avant même de démarrer (comme Strava).
+    // Sur ordinateur, pas de carte : on ne demande pas la position pour rien.
+    if (ordinateur !== false || positionDemandee.current) return;
+    positionDemandee.current = true;
     demanderPosition();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ordinateur]);
 
   /**
    * ⚠️ UN REFUS DE LOCALISATION NE DOIT PAS ÊTRE SILENCIEUX. Il l'était : la carte
@@ -1009,9 +1018,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   }
 
   // Autorisée dans les réglages pendant que la page est ouverte : la carte se place seule.
-  useEffect(() => surveillerPermission(typeof navigator !== "undefined" ? (navigator as never) : undefined, () => demanderPosition()),
+  useEffect(() => (ordinateur === false ? surveillerPermission(typeof navigator !== "undefined" ? (navigator as never) : undefined, () => demanderPosition()) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    []);
+    [ordinateur]);
 
   useEffect(() => {
     const c = lireEnCours(typeof localStorage !== "undefined" ? localStorage : null);
@@ -1112,7 +1121,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
           ];
   const titreCarte = seanceChargee
     ?? (phase === "setup"
-      ? `${targetMode === "hr" ? d["md.hr"] : d["md.pace"]}${libre ? ` · ${d["md.libre"]}` : ""}`
+      // « Objectif », pas « Allure » : le bouton du dessous dit déjà le mode (revue du 29/11/2026).
+      ? (libre ? d["md.libre"] : d["md.objectif"])
       : d["hero"]);
 
   // ⚠️ DÉFINIES UNE FOIS, RENDUES À DEUX ENDROITS. Leur place change avec l'écran (en
@@ -1411,6 +1421,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
           zoom 5 tant que la localisation n'était pas accordée : un rectangle bleu qui ne
           dit rien de personne. `centreInitial` la cadre sur la dernière trace connue de
           l'athlète, et un refus de localisation se DIT au lieu de laisser deviner. */}
+      {/* Sur ordinateur, en préparation : pas de carte (ni rendue, ni chargée). Une course
+          en cours garde la sienne, quel que soit l'appareil. */}
+      {(ordinateur !== true || phase !== "setup") && (
       <section
         ref={sectionCarte}
         // ⚠️ `margin: 0` EN STYLE, PAS EN CLASSE. La pile parente est en `space-y-6`, dont
@@ -1425,7 +1438,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
         // commandes de la carte (z-500) passaient par-dessus l'entête et ses menus.
         className={plein
           ? "fixed inset-0 z-[2000] overflow-hidden bg-white"
-          : "relative isolate -mx-3 -mt-3 h-[calc(100dvh-8.5rem)] min-h-[560px] overflow-hidden md:mx-0 md:mt-0 md:rounded-2xl md:border md:border-zinc-200"}
+          : `relative isolate -mx-3 -mt-3 h-[calc(100dvh-8.5rem)] min-h-[560px] overflow-hidden md:mx-0 md:mt-0 md:rounded-2xl md:border md:border-zinc-200 ${phase === "setup" ? CACHE_SUR_ORDINATEUR : ""}`}
       >
         <CarteDirect
           position={positionCarte}
@@ -1639,6 +1652,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
           </div>
         )}
       </section>
+      )}
 
       {/* ⚠️ L'ENTÊTE VERT « GHOST RUNNER » A ÉTÉ RETIRÉ (23/09/2026). Il était passé SOUS
           la carte quand celle-ci a pris la tête de l'écran, et n'y disait plus rien que la
@@ -2007,7 +2021,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   onClick={sendToWatch}
                   disabled={sendingWatch}
                   title={d["watch.tooltip"]}
-                  className="flex items-center gap-2 rounded-2xl bg-white/10 px-5 py-4 text-sm font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/20 disabled:opacity-50"
+                  // Sur ordinateur, c'est LE bouton de la page : il prend la place de « Démarrer ».
+                  className={ordinateur
+                    ? "flex items-center gap-3 rounded-2xl bg-white px-8 py-4 text-lg font-semibold text-emerald-700 shadow-md transition hover:bg-emerald-50 disabled:opacity-50"
+                    : "flex items-center gap-2 rounded-2xl bg-white/10 px-5 py-4 text-sm font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/20 disabled:opacity-50"}
                 >
                   {sendingWatch ? <Loader2 className="w-5 h-5 animate-spin" /> : <Watch className="w-5 h-5" />}
                   {sendingWatch ? d["watch.sending"] : d["watch.send"]}
@@ -2017,13 +2034,15 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   )}
                 </button>
                 )}
+                {ordinateur !== true && (
                 <button
                   onClick={() => (targetMode === "hr" ? startHrSession() : startSession())}
-                  className="bg-white hover:bg-emerald-50 text-emerald-700 font-semibold px-8 py-4 rounded-2xl flex items-center gap-3 text-lg shadow-md transition"
+                  className={`bg-white hover:bg-emerald-50 text-emerald-700 font-semibold px-8 py-4 rounded-2xl flex items-center gap-3 text-lg shadow-md transition ${CACHE_SUR_ORDINATEUR}`}
                 >
                   <Play className="w-6 h-6" />
                   {d["start"]}
                 </button>
+                )}
               </div>
             </div>
 
