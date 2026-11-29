@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { estVisibiliteActivites } from "@/lib/social/confidentialite";
 
 // POST /api/settings — enregistre les préférences (couleur d'avatar, unités, début de semaine…)
 // dans une ligne notifications type "user_settings" (jsonb), une par utilisateur.
@@ -32,6 +33,8 @@ export async function POST(req: Request) {
   if (typeof body.contactUrgenceTel === "string") patch.contactUrgenceTel = body.contactUrgenceTel.replace(/[^0-9+ .()-]/g, "").slice(0, 30);
   // Préférences booléennes (notifications + confidentialité). Stockées centralement,
   // lues par les générateurs de notifications / les pages Ligues & Communauté.
+  // Qui voit mes activités (profil, comme Strava) : une des trois valeurs, rien d'autre.
+  if (estVisibiliteActivites(body.activitesVisibles)) patch.activitesVisibles = body.activitesVisibles;
   for (const k of ["weeklyDigest", "recoveryAlerts", "coachTips", "sessionReminders", "leaguePublic", "communityVisible"]) {
     if (typeof body[k] === "boolean") patch[k] = body[k];
   }

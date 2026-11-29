@@ -8,7 +8,9 @@ export type ProfilDict = Record<
   | "copieKo" | "aucunePublication" | "aucunePublicationMoi" | "introuvable" | "introuvableSous" | "retour"
   | "monProfil" | "voirProfil" | "demandes" | "accepter" | "refuser" | "demandesVide" | "rendrePrive"
   | "titrePage" | "sousPage" | "invitationTitre" | "invitationSous" | "qrTitre" | "qrSous" | "pourToi"
-  | "erreur" | "dejaSuivi" | "athlete" | "publierTitre" | "reessayer" | "indispo",
+  | "erreur" | "dejaSuivi" | "athlete" | "publierTitre" | "reessayer" | "indispo"
+  | "activites" | "aucuneActivite" | "aucuneActiviteMoi" | "activitesCacheesTitre" | "cacheAbonnes" | "cacheMoi"
+  | "activiteSansTitre" | "distance" | "duree" | "allure" | "denivele" | "dernieresActivites" | "quiVoit",
   string
 >;
 
@@ -28,7 +30,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     invitationTitre: "Invite tes amis", invitationSous: "Ils arrivent directement sur ton profil, et te suivent en un geste.",
     qrTitre: "Ton QR code", qrSous: "À scanner avec l'appareil photo : il ouvre ton profil.", pourToi: "Suggestions pour toi",
     erreur: "Action impossible, réessaie.", dejaSuivi: "Tu suis déjà tous les athlètes suggérés.", athlete: "Athlète",
-    publierTitre: "Partager une séance", reessayer: "Réessayer", indispo: "Profil momentanément indisponible. Réessaie dans un instant.",
+    publierTitre: "Partager une séance", reessayer: "Réessayer", indispo: "Profil momentanément indisponible. Réessaie dans un instant.", activites: "Activités", aucuneActivite: "{prenom} n'a encore aucune activité.", aucuneActiviteMoi: "Aucune activité pour l'instant : relie ta montre et elles apparaîtront ici.", activitesCacheesTitre: "Activités masquées", cacheAbonnes: "{prenom} montre ses activités à ses abonnés seulement. Abonne-toi pour les voir.", cacheMoi: "{prenom} garde ses activités pour lui.", activiteSansTitre: "Activité", distance: "Distance", duree: "Durée", allure: "Allure", denivele: "Dénivelé +", dernieresActivites: "Les {n} dernières activités", quiVoit: "Qui voit mes activités ?",
   },
   en: {
     abonnes: "Followers", abonnements: "Following", publications: "Posts",
@@ -45,7 +47,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     invitationTitre: "Invite your friends", invitationSous: "They land straight on your profile and follow you in one tap.",
     qrTitre: "Your QR code", qrSous: "Scan it with the camera: it opens your profile.", pourToi: "Suggested for you",
     erreur: "Something went wrong, try again.", dejaSuivi: "You already follow every suggested athlete.", athlete: "Athlete",
-    publierTitre: "Share a run", reessayer: "Try again", indispo: "Profile unavailable right now. Try again in a moment.",
+    publierTitre: "Share a run", reessayer: "Try again", indispo: "Profile unavailable right now. Try again in a moment.", activites: "Activities", aucuneActivite: "{prenom} has no activities yet.", aucuneActiviteMoi: "No activities yet: connect your watch and they'll appear here.", activitesCacheesTitre: "Activities hidden", cacheAbonnes: "{prenom} only shows activities to followers. Follow to see them.", cacheMoi: "{prenom} keeps their activities private.", activiteSansTitre: "Activity", distance: "Distance", duree: "Time", allure: "Pace", denivele: "Elevation gain", dernieresActivites: "Latest {n} activities", quiVoit: "Who sees my activities?",
   },
   de: {
     abonnes: "Follower", abonnements: "Folge ich", publications: "Beiträge",
@@ -62,7 +64,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     invitationTitre: "Lade deine Freunde ein", invitationSous: "Sie landen direkt auf deinem Profil und folgen dir mit einem Tipp.",
     qrTitre: "Dein QR-Code", qrSous: "Mit der Kamera scannen: Er öffnet dein Profil.", pourToi: "Vorschläge für dich",
     erreur: "Aktion nicht möglich, versuche es erneut.", dejaSuivi: "Du folgst schon allen vorgeschlagenen Athleten.", athlete: "Athlet",
-    publierTitre: "Einheit teilen", reessayer: "Erneut versuchen", indispo: "Profil gerade nicht verfügbar. Versuche es gleich noch einmal.",
+    publierTitre: "Einheit teilen", reessayer: "Erneut versuchen", indispo: "Profil gerade nicht verfügbar. Versuche es gleich noch einmal.", activites: "Aktivitäten", aucuneActivite: "{prenom} hat noch keine Aktivitäten.", aucuneActiviteMoi: "Noch keine Aktivitäten: Verbinde deine Uhr, dann erscheinen sie hier.", activitesCacheesTitre: "Aktivitäten verborgen", cacheAbonnes: "{prenom} zeigt Aktivitäten nur Followern. Folge, um sie zu sehen.", cacheMoi: "{prenom} behält die Aktivitäten für sich.", activiteSansTitre: "Aktivität", distance: "Distanz", duree: "Zeit", allure: "Tempo", denivele: "Höhenmeter", dernieresActivites: "Die letzten {n} Aktivitäten", quiVoit: "Wer sieht meine Aktivitäten?",
   },
   es: {
     abonnes: "Seguidores", abonnements: "Siguiendo", publications: "Publicaciones",
@@ -79,7 +81,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     invitationTitre: "Invita a tus amigos", invitationSous: "Llegan directamente a tu perfil y te siguen con un toque.",
     qrTitre: "Tu código QR", qrSous: "Escanéalo con la cámara: abre tu perfil.", pourToi: "Sugerencias para ti",
     erreur: "No se pudo hacer, inténtalo de nuevo.", dejaSuivi: "Ya sigues a todos los atletas sugeridos.", athlete: "Atleta",
-    publierTitre: "Compartir una salida", reessayer: "Reintentar", indispo: "Perfil no disponible ahora mismo. Inténtalo de nuevo en un momento.",
+    publierTitre: "Compartir una salida", reessayer: "Reintentar", indispo: "Perfil no disponible ahora mismo. Inténtalo de nuevo en un momento.", activites: "Actividades", aucuneActivite: "{prenom} aún no tiene actividades.", aucuneActiviteMoi: "Aún no hay actividades: conecta tu reloj y aparecerán aquí.", activitesCacheesTitre: "Actividades ocultas", cacheAbonnes: "{prenom} solo muestra sus actividades a sus seguidores. Síguele para verlas.", cacheMoi: "{prenom} guarda sus actividades para sí.", activiteSansTitre: "Actividad", distance: "Distancia", duree: "Tiempo", allure: "Ritmo", denivele: "Desnivel +", dernieresActivites: "Las {n} últimas actividades", quiVoit: "¿Quién ve mis actividades?",
   },
   pt: {
     abonnes: "Seguidores", abonnements: "A seguir", publications: "Publicações",
@@ -96,7 +98,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     invitationTitre: "Convida os teus amigos", invitationSous: "Chegam diretamente ao teu perfil e seguem-te com um toque.",
     qrTitre: "O teu código QR", qrSous: "Lê-o com a câmara: abre o teu perfil.", pourToi: "Sugestões para ti",
     erreur: "Não foi possível, tenta novamente.", dejaSuivi: "Já segues todos os atletas sugeridos.", athlete: "Atleta",
-    publierTitre: "Partilhar uma saída", reessayer: "Tentar de novo", indispo: "Perfil indisponível de momento. Tenta novamente daqui a pouco.",
+    publierTitre: "Partilhar uma saída", reessayer: "Tentar de novo", indispo: "Perfil indisponível de momento. Tenta novamente daqui a pouco.", activites: "Atividades", aucuneActivite: "{prenom} ainda não tem atividades.", aucuneActiviteMoi: "Ainda sem atividades: liga o teu relógio e elas aparecem aqui.", activitesCacheesTitre: "Atividades ocultas", cacheAbonnes: "{prenom} só mostra as atividades aos seguidores. Segue para as ver.", cacheMoi: "{prenom} guarda as atividades para si.", activiteSansTitre: "Atividade", distance: "Distância", duree: "Tempo", allure: "Ritmo", denivele: "Desnível +", dernieresActivites: "As {n} últimas atividades", quiVoit: "Quem vê as minhas atividades?",
   },
 };
 

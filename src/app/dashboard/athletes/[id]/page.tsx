@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/social/amisLiens";
 import { athletesMasques, estMasque } from "@/lib/social/visibilite";
-import { estComptePrive, etatDeStatut, peutVoirProfil } from "@/lib/social/confidentialite";
+import { COLONNES_ACTIVITE_PUBLIQUE, estComptePrive, etatDeStatut, lireVisibiliteActivites, peutVoirActivites, peutVoirProfil } from "@/lib/social/confidentialite";
 import { ProfilAthlete } from "@/components/social/ProfilAthlete";
 import { PROFIL_I18N } from "@/components/social/profilI18n";
 import { getPublicLang } from "@/lib/i18n/serverLang";
@@ -22,7 +22,8 @@ export const metadata = { title: "Profil" };
  * seulement, jamais `profiles`), on écarte un athlète masqué ou qui n'a pas fini son
  * inscription, et un compte privé ne livre que son nom et sa photo à qui n'est pas
  * abonné accepté (`peutVoirProfil`). Les publications se chargent ensuite par
- * `/api/social/feed?auteur=`, qui applique la même règle.
+ * `/api/social/feed?auteur=`, qui applique la même règle. Depuis le 29/11/2026, le
+ * profil montre les ACTIVITÉS de l'athlète, comme Strava (`peutVoirActivites`).
  */
 export default async function ProfilAthletePage({ params }: { params: Promise<{ id: string }> }) {
   const { id: brut } = await params;
@@ -43,18 +44,14 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
 
   const soiMeme = id === user.id;
   const admin = createAdminClient();
-  const [{ data: athlete, error: eA }, masques, prive, { data: lien, error: eLien }, abonnes, abonnements, seances] = await Promise.all([
+  const [{ data: athlete, error: eA }, masques, prive, { data: lien, error: eLien }, abonnes, abonnements, reglage] = await Promise.all([
     sb.from("athletes_publics").select("id, full_name, avatar_url, league, onboarding_completed").eq("id", id).maybeSingle(),
     athletesMasques(admin),
-    soiMeme ? estComptePrive(admin, user.id) : estComptePrive(admin, id),
+    estComptePrive(admin, id),
     sb.from("follows").select("status").eq("follower_id", user.id).eq("following_id", id).maybeSingle(),
     admin.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", id).eq("status", "accepted"),
     admin.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", id).eq("status", "accepted"),
-    // Sur SON profil seulement : les séances à partager (le compositeur de l'ancien fil).
-    soiMeme
-      ? sb.from("workouts").select("id, title, type, sport, date, distance_km, duration_seconds, elevation_gain_m")
-          .eq("user_id", user.id).order("date", { ascending: false }).limit(12)
-      : Promise.resolve({ data: [] }),
+    lireVisibiliteActivites(admin, id),
   ]);
 
   // ⚠️ UNE PANNE N'EST PAS « INTROUVABLE » : on le dit, et on propose de réessayer.
@@ -74,21 +71,29 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
   if (!a || (!soiMeme && (a.onboarding_completed !== true || estMasque(masques, id)))) return introuvable;
 
   const etat = etatDeStatut((lien as { status?: string } | null)?.status);
-  // Les publications de soi-même déjà partagées ne se reproposent pas au compositeur.
-  // Séances illisibles, ou publications déjà faites illisibles : on ne propose rien
-  // plutôt qu'une séance déjà publiée (la publication échouerait en 409, sans explication).
-  const lues = seances as { data: unknown[] | null; error?: unknown };
-  let aPartager = lues.error ? [] : lues.data ?? [];
-  if (soiMeme && aPartager.length) {
-    const { data: deja, error: eDeja } = await sb.from("activity_posts").select("workout_id").eq("user_id", user.id).not("workout_id", "is", null);
-    if (eDeja) aPartager = [];
-    const pris = new Set((deja ?? []).map((p) => String((p as { workout_id: string }).workout_id)));
-    aPartager = aPartager.filter((w) => !pris.has(String((w as { id: string }).id))).slice(0, 8);
-  }
-
   // Un compte privé ne livre à un non-abonné que son NOM et sa PHOTO, comme le promet
   // le réglage : ni ligue, ni compteurs (relecture du 29/11/2026).
   const visible = peutVoirProfil({ soiMeme, prive, etat });
+
+  // ── LES ACTIVITÉS, COMME SUR STRAVA (29/11/2026) ──────────────────────────────
+  // Lues SEULEMENT si la règle l'autorise (compte privé, réglage « qui voit mes
+  // activités »), avec les colonnes publiques énumérées : jamais FC, tracé, notes.
+  // Réglage illisible (`null`) : rien ne sort, et l'écran le dit.
+  const voitActivites = reglage !== null && peutVoirActivites({ soiMeme, prive, etat, reglage });
+  let activites: unknown[] | null = [];
+  let nbActivites: number | null = null;
+  if (voitActivites) {
+    const lecteur = soiMeme ? sb : admin;
+    const [liste, total] = await Promise.all([
+      lecteur.from("workouts").select(COLONNES_ACTIVITE_PUBLIQUE).eq("user_id", id)
+        .order("date", { ascending: false }).limit(30),
+      lecteur.from("workouts").select("id", { count: "exact", head: true }).eq("user_id", id),
+    ]);
+    // Une panne n'est pas « aucune activité » : `null` = indisponible à l'écran.
+    activites = liste.error ? null : liste.data ?? [];
+    nbActivites = total.error ? null : total.count ?? 0;
+  }
+
   return (
     <ProfilAthlete
       profil={{
@@ -96,8 +101,11 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
         nom: a.full_name, avatar: a.avatar_url, ligue: visible ? a.league : null,
         abonnes: !visible || abonnes.error ? null : abonnes.count ?? 0,
         abonnements: !visible || abonnements.error ? null : abonnements.count ?? 0,
+        // Pourquoi on ne voit pas les activités : pour le dire en une phrase.
+        activitesCachees: voitActivites ? null : reglage === null ? "panne" : !visible ? "prive" : reglage === "abonnes" ? "abonnes" : "moi",
+        nbActivites,
       }}
-      seances={aPartager as never}
+      activites={activites as never}
     />
   );
 }

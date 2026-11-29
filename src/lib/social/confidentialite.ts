@@ -52,3 +52,39 @@ export async function estComptePrive(admin: SupabaseClient, id: string): Promise
 export function peutVoirProfil(o: { soiMeme: boolean; prive: boolean; etat: EtatSuivi }): boolean {
   return o.soiMeme || !o.prive || o.etat === "suivi";
 }
+
+/**
+ * QUI VOIT MES ACTIVITÉS (29/11/2026, Cyprien : « sur Strava, quand on clique sur le
+ * profil, on voit ses activités quand il est en public : exactement la même chose »).
+ *
+ * Réglage `activitesVisibles` des préférences (`notifications`, type `user_settings`) :
+ *  · « tous »    : quiconque peut voir le profil voit les activités (défaut, comme Strava,
+ *                  choix de Cyprien : un compte privé reste réservé à ses abonnés acceptés) ;
+ *  · « abonnes » : seulement les abonnés acceptés ;
+ *  · « moi »     : personne d'autre.
+ * Seuls sortent date, titre, sport, distance, durée, dénivelé et allure : jamais la FC,
+ * le tracé GPS, les notes ni le ressenti.
+ */
+export type VisibiliteActivites = "tous" | "abonnes" | "moi";
+export const VISIBILITES_ACTIVITES: readonly VisibiliteActivites[] = ["tous", "abonnes", "moi"];
+export const estVisibiliteActivites = (v: unknown): v is VisibiliteActivites =>
+  typeof v === "string" && (VISIBILITES_ACTIVITES as readonly string[]).includes(v);
+
+/** Le réglage d'un athlète ; `null` = lecture impossible (on ne montre alors rien). */
+export async function lireVisibiliteActivites(admin: SupabaseClient, id: string): Promise<VisibiliteActivites | null> {
+  const { data, error } = await admin.from("notifications")
+    .select("data").eq("user_id", id).eq("type", "user_settings").maybeSingle();
+  if (error) return null;
+  const v = ((data as { data?: Record<string, unknown> } | null)?.data ?? {}).activitesVisibles;
+  return estVisibiliteActivites(v) ? v : "tous";
+}
+
+/** Le visiteur voit-il les activités ? Il faut d'abord voir le profil (compte privé). */
+export function peutVoirActivites(o: { soiMeme: boolean; prive: boolean; etat: EtatSuivi; reglage: VisibiliteActivites }): boolean {
+  if (o.soiMeme) return true;
+  if (!peutVoirProfil(o)) return false;
+  return o.reglage === "tous" || (o.reglage === "abonnes" && o.etat === "suivi");
+}
+
+/** Les SEULES colonnes d'une séance montrées à un autre athlète. Énumérées, jamais `*`. */
+export const COLONNES_ACTIVITE_PUBLIQUE = "id, title, type, sport, date, distance_km, duration_seconds, elevation_gain_m";

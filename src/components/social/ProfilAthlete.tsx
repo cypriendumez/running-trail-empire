@@ -5,53 +5,116 @@
 //  arriver sur le profil de la personne qui partage, pour aller beaucoup plus vite ».
 //
 //  En haut : photo, nom, ligue, public/privé, abonnés, et LE bouton (Suivre, Abonné,
-//  Demande envoyée). Dessous : ses publications, si on a le droit de les voir. Sur son
-//  propre profil : de quoi partager une séance (le compositeur de l'ancien fil).
+//  Demande envoyée). Dessous : SES ACTIVITÉS, comme sur Strava (Cyprien : « pas besoin
+//  du fil ; sur Strava, sur le profil, on voit ses activités quand il est public »),
+//  si son réglage « Qui voit mes activités » et son compte privé le permettent.
 // ─────────────────────────────────────────────────────────────────────────────
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Globe, Lock, Pencil, Share2 } from "lucide-react";
+import { Activity, ArrowLeft, Bike, Footprints, Globe, Lock, Mountain, Pencil, Share2, Waves } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { lienAmi } from "@/lib/social/amisLiens";
 import { BoutonSuivre } from "./BoutonSuivre";
-import { Composer, PostCard, type Post, type Workout } from "./SocialHub";
-import { PROFIL_I18N, avecPrenom } from "./profilI18n";
+import { PROFIL_I18N, avecPrenom, type ProfilDict } from "./profilI18n";
+
+/** Une séance telle qu'un autre athlète la voit : les colonnes publiques, rien d'autre. */
+export type ActivitePublique = {
+  id: string; title?: string | null; type?: string | null; sport?: string | null; date?: string | null;
+  distance_km?: number | null; duration_seconds?: number | null; elevation_gain_m?: number | null;
+};
 
 export type ProfilVu = {
   id: string; nom: string | null; avatar: string | null; ligue: string | null;
   abonnes: number | null; abonnements: number | null; prive: boolean;
   etat: EtatSuivi; soiMeme: boolean; visible: boolean;
+  /** Pourquoi les activités ne s'affichent pas (null = elles s'affichent). */
+  activitesCachees: "prive" | "abonnes" | "moi" | "panne" | null;
+  nbActivites: number | null;
 };
 
 const initiales = (n?: string | null) => (n ?? "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 
-export function ProfilAthlete({ profil, seances = [] }: { profil: ProfilVu; seances?: Workout[] }) {
+const MOIS: Record<string, string[]> = {
+  fr: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
+  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  de: ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."],
+  es: ["ene.", "feb.", "mar.", "abr.", "may.", "jun.", "jul.", "ago.", "sept.", "oct.", "nov.", "dic."],
+  pt: ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."],
+};
+/**
+ * « 28 nov. 2026 » à partir de « 2026-11-28 », SANS `Date` ni `Intl` : le même texte au
+ * rendu serveur et dans le navigateur, quel que soit le fuseau (erreurs React #418).
+ */
+export function dateActivite(iso: string | null | undefined, lang: string): string | null {
+  const m = typeof iso === "string" ? iso.match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
+  if (!m) return null;
+  const mois = (MOIS[lang] ?? MOIS.fr)[Number(m[2]) - 1];
+  if (!mois) return null;
+  return lang === "en" ? `${mois} ${Number(m[3])}, ${m[1]}` : `${Number(m[3])} ${mois} ${m[1]}`;
+}
+
+/** Les chiffres d'une activité : seulement ceux qui existent (jamais un 0 inventé). */
+export function chiffresActivite(a: ActivitePublique): { k: "distance" | "duree" | "allure" | "denivele"; v: string }[] {
+  const out: { k: "distance" | "duree" | "allure" | "denivele"; v: string }[] = [];
+  const km = typeof a.distance_km === "number" && a.distance_km > 0 ? a.distance_km : null;
+  const s = typeof a.duration_seconds === "number" && a.duration_seconds > 0 ? a.duration_seconds : null;
+  if (km) out.push({ k: "distance", v: `${km.toFixed(2).replace(".", ",")} km` });
+  if (s) {
+    const h = Math.floor(s / 3600), mi = Math.floor((s % 3600) / 60), se = Math.round(s % 60);
+    out.push({ k: "duree", v: h > 0 ? `${h} h ${String(mi).padStart(2, "0")}` : `${mi} min ${String(se).padStart(2, "0")}` });
+  }
+  // L'allure n'a de sens qu'à pied, et seulement si distance ET durée sont mesurées.
+  const aPied = !/v[ée]lo|bike|cycl|ride|swim|nata|natation/i.test(`${a.sport ?? ""} ${a.type ?? ""}`);
+  if (km && s && aPied) {
+    // Arrondie à la seconde AVANT le découpage : 5:59,6 donne 6:00, jamais « 5:60 ».
+    const p = Math.round(s / km);
+    if (p >= 120 && p <= 1800) out.push({ k: "allure", v: `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")} /km` });
+  }
+  if (typeof a.elevation_gain_m === "number" && a.elevation_gain_m >= 1) out.push({ k: "denivele", v: `${Math.round(a.elevation_gain_m)} m` });
+  return out;
+}
+
+function IconeSport({ a }: { a: ActivitePublique }) {
+  const t = `${a.sport ?? ""} ${a.type ?? ""}`.toLowerCase();
+  const I = /v[ée]lo|bike|cycl|ride/.test(t) ? Bike : /swim|nata/.test(t) ? Waves : /trail|rando|hike/.test(t) ? Mountain : /run|course|footing|fractionn|seuil|sortie/.test(t) ? Footprints : Activity;
+  return <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><I className="h-5 w-5" /></span>;
+}
+
+function CarteActivite({ a, lang, d, lien }: { a: ActivitePublique; lang: string; d: ProfilDict; lien: string | null }) {
+  const LIB: Record<string, string> = { distance: d.distance, duree: d.duree, allure: d.allure, denivele: d.denivele };
+  const contenu = (
+    <>
+      <div className="flex items-start gap-3">
+        <IconeSport a={a} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-semibold text-zinc-900">{a.title?.trim() || d.activiteSansTitre}</p>
+          <p className="text-xs text-zinc-500">{dateActivite(a.date, lang) ?? ""}</p>
+        </div>
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+        {chiffresActivite(a).map((c) => (
+          <div key={c.k}>
+            <dt className="text-[11px] font-medium text-zinc-500">{LIB[c.k]}</dt>
+            <dd className="text-[17px] font-bold tabular-nums text-zinc-900">{c.v}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+  const cls = "block rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-sm";
+  return lien ? <Link href={lien} className={`${cls} transition hover:border-zinc-300 hover:shadow-md`}>{contenu}</Link> : <div className={cls}>{contenu}</div>;
+}
+
+export function ProfilAthlete({ profil, activites }: { profil: ProfilVu; activites: ActivitePublique[] | null }) {
   const { lang } = useT();
   const d = PROFIL_I18N[lang] ?? PROFIL_I18N.fr;
   const prenom = profil.nom?.trim().split(/\s+/)[0] || d.athlete;
   const [etat, setEtat] = useState<EtatSuivi>(profil.etat);
-  const [posts, setPosts] = useState<Post[] | null>(null);
-  // ⚠️ Une panne n'est pas « aucune publication » (relecture du 29/11) : elle a son message.
-  const [panne, setPanne] = useState(false);
   const [abonnes, setAbonnes] = useState(profil.abonnes);
-  // Visible = soi, compte public, ou abonné accepté. Un abonnement accepté à l'instant
-  // (compte public) ouvre les publications sans recharger.
-  // Recalculé à chaque bascule : se désabonner d'un compte privé referme le profil aussitôt.
-  const visible = profil.soiMeme || !profil.prive || etat === "suivi";
-
-  const charger = useCallback(async () => {
-    if (!visible) { setPosts([]); return; }
-    setPanne(false);
-    try {
-      const r = await fetch(`/api/social/feed?auteur=${profil.id}`);
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { setPanne(true); return; }
-      setPosts(j.posts ?? []);
-    } catch { setPanne(true); }
-  }, [profil.id, visible]);
-  useEffect(() => { void charger(); }, [charger]);
+  const router = useRouter();
 
   async function partager() {
     const url = lienAmi(window.location.origin, profil.id);
@@ -63,7 +126,12 @@ export function ProfilAthlete({ profil, seances = [] }: { profil: ProfilVu; sean
     // Le compteur suit le bouton : +1 quand on devient abonné, −1 quand on part.
     if (abonnes !== null) setAbonnes(abonnes + (e === "suivi" ? 1 : 0) - (etat === "suivi" && e !== "suivi" ? 1 : 0));
     setEtat(e);
+    // Devenir (ou cesser d'être) abonné peut ouvrir ou fermer les activités : c'est le
+    // SERVEUR qui décide de ce qui sort, on lui redemande la page.
+    if ((e === "suivi") !== (etat === "suivi")) router.refresh();
   };
+
+  const raison = profil.activitesCachees;
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 pb-20 pt-4 sm:px-6 sm:pt-6">
@@ -108,8 +176,7 @@ export function ProfilAthlete({ profil, seances = [] }: { profil: ProfilVu; sean
           {profil.soiMeme && <p className="mt-2 text-sm text-zinc-500">{d.soiMeme}</p>}
 
           <dl className="mt-5 grid max-w-sm grid-cols-3 gap-2">
-            {/* Le fil en renvoie 20 au plus : au-delà, « 20+ », pas un faux total. */}
-            {[[d.abonnes, abonnes], [d.abonnements, profil.abonnements], [d.publications, visible && !panne && posts ? (posts.length >= 20 ? "20+" : posts.length) : null]].map(([l, v]) => (
+            {[[d.abonnes, abonnes], [d.abonnements, profil.abonnements], [d.activites, raison ? null : profil.nbActivites]].map(([l, v]) => (
               <div key={String(l)} className="rounded-2xl bg-zinc-50 px-3 py-2.5 text-center">
                 {/* Inconnu = « — », jamais 0 : un zéro serait une fausse mesure. */}
                 <dd className="text-lg font-bold tabular-nums text-zinc-900">{v ?? "—"}</dd>
@@ -120,34 +187,38 @@ export function ProfilAthlete({ profil, seances = [] }: { profil: ProfilVu; sean
         </div>
       </section>
 
-      {profil.soiMeme && (
-        <section className="mt-6">
-          <h2 className="mb-3 text-sm font-semibold text-zinc-500">{d.publierTitre}</h2>
-          <Composer workouts={seances} onPublished={charger} />
-        </section>
-      )}
-
       <section className="mt-6">
-        <h2 className="mb-3 text-sm font-semibold text-zinc-500">{d.publications}</h2>
-        {!visible ? (
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-zinc-500">{d.activites}</h2>
+          {profil.soiMeme && <Link href="/dashboard/settings?onglet=confidentialite" className="text-xs font-semibold text-emerald-700 hover:underline">{d.quiVoit}</Link>}
+        </div>
+        {raison ? (
           <div className="rounded-3xl border border-zinc-200/80 bg-white p-8 text-center shadow-sm">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100"><Lock className="h-6 w-6 text-zinc-500" /></div>
-            <p className="mt-3 font-semibold text-zinc-900">{d.priveTitre}</p>
-            <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">{avecPrenom(d.priveSous, prenom)}</p>
+            <p className="mt-3 font-semibold text-zinc-900">{raison === "prive" ? d.priveTitre : raison === "panne" ? d.indispo : d.activitesCacheesTitre}</p>
+            {raison !== "panne" && (
+              <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">
+                {avecPrenom(raison === "prive" ? d.priveSous : raison === "abonnes" ? d.cacheAbonnes : d.cacheMoi, prenom)}
+              </p>
+            )}
           </div>
-        ) : panne ? (
-          <div className="rounded-3xl border border-amber-200 bg-amber-50 px-4 py-8 text-center">
-            <p className="text-sm text-amber-900">{d.indispo}</p>
-            <button type="button" onClick={() => void charger()} className="mt-3 rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white">{d.reessayer}</button>
-          </div>
-        ) : posts === null ? (
-          <div className="space-y-4">{[0, 1].map((i) => <div key={i} className="h-44 animate-pulse rounded-2xl bg-zinc-100" />)}</div>
-        ) : posts.length === 0 ? (
+        ) : activites === null ? (
+          <p className="rounded-3xl border border-amber-200 bg-amber-50 px-4 py-8 text-center text-sm text-amber-900">{d.indispo}</p>
+        ) : activites.length === 0 ? (
           <p className="rounded-3xl border border-dashed border-zinc-200 py-10 text-center text-sm text-zinc-500">
-            {profil.soiMeme ? d.aucunePublicationMoi : avecPrenom(d.aucunePublication, prenom)}
+            {profil.soiMeme ? d.aucuneActiviteMoi : avecPrenom(d.aucuneActivite, prenom)}
           </p>
         ) : (
-          <div className="space-y-4">{posts.map((p) => <PostCard key={p.id} post={p} onChange={charger} />)}</div>
+          <div className="space-y-3">
+            {activites.map((a) => (
+              <CarteActivite key={a.id} a={a} lang={lang} d={d}
+                // Sa propre séance s'ouvre en détail ; celle d'un autre, non (FC, tracé : privés).
+                lien={profil.soiMeme && a.date ? `/dashboard/activite?date=${String(a.date).slice(0, 10)}&dist=${a.distance_km ?? ""}&title=${encodeURIComponent(a.title ?? "")}` : null} />
+            ))}
+            {profil.nbActivites !== null && profil.nbActivites > activites.length && (
+              <p className="pt-1 text-center text-xs text-zinc-500">{d.dernieresActivites.replace("{n}", String(activites.length))}</p>
+            )}
+          </div>
         )}
       </section>
     </div>

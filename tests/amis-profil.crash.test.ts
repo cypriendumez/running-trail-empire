@@ -158,7 +158,9 @@ test("pannes et réglage : jamais de faux « Suivre », de faux vide ni d'interr
   assert.match(page, /if \(eA \|\| eLien \|\| prive === null\) \{/, "une panne affiche « Suivre » à un abonné (et le clic le désabonnerait)");
   const feed = codeNu("src/app/api/social/feed/route.ts");
   assert.match(feed, /if \(eSuivis\) return NextResponse\.json\(\{ error: "Fil indisponible" \}, \{ status: 503 \}\);/, "une panne des abonnements passe pour « compte privé »");
-  assert.match(codeNu("src/components/social/ProfilAthlete.tsx"), /if \(!r\.ok\) \{ setPanne\(true\); return; \}/, "une panne du fil passe pour « aucune publication »");
+  // Depuis le profil « à la Strava » : des activités illisibles se disent, jamais « aucune activité ».
+  assert.match(codeNu("src/app/dashboard/athletes/[id]/page.tsx"), /activites = liste\.error \? null : liste\.data \?\? \[\];/, "une panne des activités passe pour « aucune activité »");
+  assert.match(codeNu("src/components/social/ProfilAthlete.tsx"), /\) : activites === null \? \(\s*<p[^>]*>\{d\.indispo\}/, "l'écran ne dit plus la panne des activités");
   assert.match(codeNu("src/components/social/AjouterAmis.tsx"), /if \(!r\.ok\) \{ setPanne\(true\); return; \}\s*const j = await r\.json\(\);\s*setDemandes/, "des demandes illisibles passent pour « aucune demande »");
   const reglages = codeNu("src/components/settings/SettingsView.tsx");
   assert.match(reglages, /saveSettings\(\{ \[k\]: val \}, lt\("saved"\)\)\.then\(\(ok\) => \{ if \(!ok\) setter\(!val\); \}\)/, "l'interrupteur reste allumé quand le serveur refuse");
@@ -172,6 +174,53 @@ test("l'annuaire ne livre ni ligue ni score d'un compte privé qu'on ne suit pas
   assert.match(r, /const cache = is_private === true && !followingIds\.has\(a\.id\);/, "l'annuaire livre la ligue d'un compte privé");
   assert.match(r, /cache \? \{ league: null, discipline_score: null \}/);
   assert.match(r, /\(\{ is_private, \.\.\.a \}: A\)/, "is_private sort vers le client");
+});
+
+// ── 3 bis. Les activités sur le profil, comme Strava (29/11/2026) ──────────────
+test("qui voit les activités : les 36 combinaisons", async () => {
+  const { peutVoirActivites } = await import("../src/lib/social/confidentialite");
+  for (const soiMeme of [true, false]) for (const prive of [true, false]) for (const etat of ["aucun", "attente", "suivi"] as const) for (const reglage of ["tous", "abonnes", "moi"] as const) {
+    const profil = soiMeme || !prive || etat === "suivi";
+    const attendu = soiMeme || (profil && (reglage === "tous" || (reglage === "abonnes" && etat === "suivi")));
+    assert.equal(peutVoirActivites({ soiMeme, prive, etat, reglage }), attendu, `soi=${soiMeme} privé=${prive} état=${etat} réglage=${reglage}`);
+  }
+  // Les cas qui comptent : une demande en attente ne voit rien d'un compte privé ; « moi seul » ne montre rien aux abonnés.
+  assert.equal(peutVoirActivites({ soiMeme: false, prive: true, etat: "attente", reglage: "tous" }), false);
+  assert.equal(peutVoirActivites({ soiMeme: false, prive: false, etat: "suivi", reglage: "moi" }), false);
+});
+
+test("le réglage des activités : défaut « tous », valeur absurde ignorée, panne = rien ne sort", async () => {
+  const { lireVisibiliteActivites, estVisibiliteActivites, COLONNES_ACTIVITE_PUBLIQUE } = await import("../src/lib/social/confidentialite");
+  const faux = (r: { data: unknown; error: unknown }) => ({ from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => r }) }) }) }) }) as never;
+  assert.equal(await lireVisibiliteActivites(faux({ data: null, error: null }), ID), "tous", "le défaut n'est plus « tous » (choix de Cyprien, comme Strava)");
+  assert.equal(await lireVisibiliteActivites(faux({ data: { data: { activitesVisibles: "moi" } }, error: null }), ID), "moi");
+  assert.equal(await lireVisibiliteActivites(faux({ data: { data: { activitesVisibles: "abonnes" } }, error: null }), ID), "abonnes");
+  assert.equal(await lireVisibiliteActivites(faux({ data: { data: { activitesVisibles: "n'importe quoi" } }, error: null }), ID), "tous");
+  assert.equal(await lireVisibiliteActivites(faux({ data: null, error: { message: "timeout" } }), ID), null, "une panne montre les activités");
+  for (const v of ABSURDES) assert.equal(estVisibiliteActivites(v), false, `« ${String(v)} » accepté comme réglage`);
+  // Jamais FC, tracé, notes, ressenti : la liste des colonnes est fermée.
+  assert.equal(COLONNES_ACTIVITE_PUBLIQUE, "id, title, type, sport, date, distance_km, duration_seconds, elevation_gain_m");
+  assert.doesNotMatch(COLONNES_ACTIVITE_PUBLIQUE, /hr|heart|fc|gps|polyline|trace|note|rpe|ressenti|\*/i);
+  const r = codeNu("src/app/api/settings/route.ts");
+  assert.match(r, /if \(estVisibiliteActivites\(body\.activitesVisibles\)\) patch\.activitesVisibles = body\.activitesVisibles;/, "le réglage accepte une valeur libre");
+  assert.match(codeNu("src/components/settings/SettingsView.tsx"), /\.then\(\(ok\) => \{ if \(!ok\) setActivitesVisibles\(avant\); \}\)/, "le choix reste affiché quand le serveur refuse");
+});
+
+test("une activité affichée : date stable serveur/navigateur, aucun chiffre inventé", async () => {
+  const { dateActivite, chiffresActivite } = await import("../src/components/social/ProfilAthlete");
+  assert.equal(dateActivite("2026-11-28", "fr"), "28 nov. 2026");
+  assert.equal(dateActivite("2026-11-28T23:59:00+14:00", "fr"), "28 nov. 2026", "la date dépend du fuseau (erreur #418 la nuit)");
+  assert.equal(dateActivite("2026-01-05", "en"), "Jan 5, 2026");
+  for (const v of [null, undefined, "", "hier", "2026-13-01", "2026-00-10"]) assert.equal(dateActivite(v as string, "fr"), null, `« ${String(v)} » donne une date`);
+  const k = (a: Parameters<typeof chiffresActivite>[0]) => chiffresActivite(a).map((c) => `${c.k}=${c.v}`);
+  assert.deepEqual(k({ id: "1", distance_km: 10, duration_seconds: 3600, elevation_gain_m: 120, sport: "running" }), ["distance=10,00 km", "duree=1 h 00", "allure=6:00 /km", "denivele=120 m"]);
+  // 359,6 s pour 1 km : arrondi à la seconde AVANT le découpage → « 6:00 », jamais « 5:60 ».
+  assert.ok(k({ id: "2", distance_km: 1, duration_seconds: 359.6 }).includes("allure=6:00 /km"), "l'allure arrondie est fausse");
+  assert.ok(!k({ id: "2", distance_km: 1, duration_seconds: 359.6 }).some((x) => /:60/.test(x)), "une allure affiche « :60 »");
+  assert.deepEqual(k({ id: "3" }), [], "une séance sans mesure affiche des zéros");
+  assert.deepEqual(k({ id: "4", distance_km: 0, duration_seconds: 0, elevation_gain_m: 0 }), []);
+  assert.ok(!k({ id: "5", distance_km: 40, duration_seconds: 5400, sport: "Vélo" }).some((x) => x.startsWith("allure")), "une sortie à vélo affiche une allure de course");
+  assert.ok(!k({ id: "6", distance_km: 0.01, duration_seconds: 3600 }).some((x) => x.startsWith("allure")), "une allure absurde (100 min/km) est affichée");
 });
 
 // ── 4. Les routes : ce qui protège les données ne doit pas disparaître ───────
@@ -231,8 +280,13 @@ test("la page profil : colonnes publiques seulement, masqués et inachevés invi
   assert.match(p, /a\.onboarding_completed !== true \|\| estMasque\(masques, id\)/, "un compte masqué ou inachevé se dévoile par son identifiant");
   assert.match(p, /const visible = peutVoirProfil\(\{ soiMeme, prive, etat \}\);/);
   assert.match(p, /const id = estUuid\(brut\) \? brut\.toLowerCase\(\) : null;/, "un identifiant absurde part en base");
-  // Les séances (données de santé) ne sont lues que pour SOI.
-  assert.match(p, /soiMeme\s*\?\s*sb\.from\("workouts"\)/, "les séances d'un autre athlète sont lues");
+  // Les séances d'un autre athlète : SEULEMENT si la règle l'autorise, colonnes publiques seulement.
+  const iRegle = p.indexOf("const voitActivites = reglage !== null && peutVoirActivites(");
+  const iLecture = p.indexOf('from("workouts")');
+  assert.ok(iRegle > 0 && iLecture > iRegle, "les séances sont lues avant de vérifier le droit de les voir");
+  assert.match(p, /if \(voitActivites\) \{/, "les séances d'un autre athlète sont lues sans condition");
+  assert.match(p, /\.from\("workouts"\)\.select\(COLONNES_ACTIVITE_PUBLIQUE\)\.eq\("user_id", id\)/, "les séances d'un autre athlète sortent avec d'autres colonnes que les publiques");
+  assert.equal((p.match(/from\("workouts"\)\.select\(/g) ?? []).length, 2, "une lecture de séances contourne les colonnes publiques");
 });
 
 test("le réglage « Compte privé » s'écrit dans le profil, et son échec se dit", () => {
