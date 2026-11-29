@@ -866,10 +866,17 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.deepEqual(lu.ecartes, { "alpes-haute-provence · FFRandonnée citée dans l'objet": 1, "alpes-haute-provence · balisage, label ou type « PR »": 1, "alpes-haute-provence · identifiant en double": 1 });
   const avecPr = lireSource(src("alpes-haute-provence"), [o({ id: 2, nom: "Crête et col", pratique: "Randonnée pédestre", reseaux: "PR" })], { avecPr: true });
   assert.deepEqual(avecPr.candidats.map((c) => c.nom), ["Crête et col"]);
-  // Le balisage « PR » d'un itinéraire (aucun nom ni réseau ne le dit) : seul le champ le dit.
-  const hgPr = [o({ id_local: 1, nom_itineraire: "Boucle de Francon", balisage: "PR", pratique: "Pédestre" })];
-  assert.deepEqual(lireSource(src("lisieres-oise"), hgPr).candidats.map((c) => c.nom), [], "un itinéraire balisé « PR » repris par défaut");
-  assert.deepEqual(lireSource(src("lisieres-oise"), hgPr, { avecPr: true }).candidats.map((c) => c.nom), ["Boucle de Francon"]);
+  // Le balisage « PR » d'un itinéraire (aucun nom ni réseau ne le dit) : seul le champ le dit. Valeurs RÉELLES du
+  // fichier des Côtes-d'Armor (421 lignes « PR », producteur « Département des Côtes d'Armor »).
+  const hgPr = [o({ id_local: 1, nom_itineraire: "Boucle de Francon", producteur: "Département des Côtes d'Armor", balisage: "PR", pratique: "Pédestre" })];
+  assert.deepEqual(lireSource(src("cotes-darmor"), hgPr).candidats.map((c) => c.nom), [], "un itinéraire balisé « PR » repris par défaut");
+  assert.deepEqual(lireSource(src("cotes-darmor"), hgPr, { avecPr: true }).candidats.map((c) => c.nom), ["Boucle de Francon"]);
+  // Seul le CHAMP le dit, aucune autre règle ne le rattrape : la vraie ligne de Clermont « Ronds jaunes et PR ».
+  const auzon = [o({ id_local: 1, nom_itineraire: "La Traversée de l'Auzon", balisage: "Ronds jaunes et PR" })];
+  assert.deepEqual(lireSource(src("clermont-escapad"), auzon).candidats.map((c) => c.nom), [], "un balisage « … et PR » repris par défaut");
+  assert.deepEqual(lireSource(src("clermont-escapad"), auzon, { avecPr: true }).candidats.map((c) => c.nom), ["La Traversée de l'Auzon"]);
+  // Nevers publie des tronçons « GR654 » (vrai nom, vraie longueur en mètres) : jamais repris.
+  assert.deepEqual(lireSource(src("nevers"), [o({ nom: "GR654", longueur: "868.69847634" }), o({ nom: "Promenade Rosa Bonheur", longueur: "5130" })]).candidats.map((c) => c.nom), ["Promenade Rosa Bonheur"], "un tronçon de GR® de Nevers");
   assert.ok(typePr({ balisage: "Ronds jaunes et PR" }), "« PR » au milieu d'un balisage (La Traversée de l'Auzon)");
   assert.ok(balisageGr("Blanc Rouge"), "« Blanc Rouge » sans « et »");
   assert.ok(citeFfrandonnee({ instructions: "Suivre le balisage GR jusqu'au col" }) && citeFfrandonnee({ instructions: "Emprunter le GR 4 sur 2 km" }));
@@ -924,6 +931,8 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.match(refusDAjout(M("Perros-Guirec 1-Trail", 12), { nom: "Perros-Guirec 1-Trail", source: "ouvert" }) ?? "", /réseau de trail/);
   assert.match(refusDAjout(M("Trois chapelles (parcours trail n°1)", 12), { nom: "Trois chapelles (parcours trail n°1)", source: "ouvert" }) ?? "", /réseau de trail/);
   assert.ok(["ain", "grand-paris-sud-velo", "capatlantique-velo", "saint-nazaire", "veloroutes-eure-et-loir", "toulon-littoral", "saint-lo", "aude-velo"].every((c) => !SOURCES_OUVERTES.some((x) => x.cle === c)), "retraits du second visa");
+  // Fixture SYNTHÉTIQUE : aucune source gardée n'a aujourd'hui de champ « numero » de véloroute (le cas réel, le Doubs,
+  // a été retiré au quatrième visa) ; la règle est générique et vaut pour toute source.
   const vr = lireSource(src("gers-cyclotourisme"), [o({ nom: "Voie verte X", numero: "V50" }), o({ nom: "Voie verte du Chemin du Train" })]);
   assert.deepEqual(vr.candidats.map((c) => c.nom), ["Voie verte du Chemin du Train"], "un tronçon de V50 dont seul le champ « numero » le dit");
   for (const n of ["Eurovélo 6", "Liaison EV6-V50", "Véloscénie", "Vélocéan", "FrancoVéloSuisse", "Jalonnement CD 25 EV6-Salines", "La Loire à Vélo"])
