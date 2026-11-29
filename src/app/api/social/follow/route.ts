@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { suggestable } from "@/lib/social/feed";
-import { athletesMasques, estMasque } from "@/lib/social/visibilite";
+import { athleteAccessible, athletesMasques, estMasque } from "@/lib/social/visibilite";
 import { estUuid } from "@/lib/social/amisLiens";
 import { estComptePrive, etatDeStatut, statutNouveauSuivi } from "@/lib/social/confidentialite";
 
@@ -121,6 +121,11 @@ export async function POST(req: Request) {
     if (error) return NextResponse.json({ error: "Impossible de ne plus suivre cet athlète" }, { status: 500 });
     return NextResponse.json({ following: false, etat: "aucun" });
   }
+  // On ne s'abonne pas à un athlète masqué, inachevé ou inexistant : son identifiant ne
+  // doit pas suffire à recevoir ses publications « abonnés ».
+  const accessible = await athleteAccessible(createAdminClient(), athleteId);
+  if (accessible === null) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
+  if (!accessible) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
   // ⚠️ LE STATUT SE DÉCIDE ICI, JAMAIS CHEZ LE CLIENT : un compte privé reçoit une
   // demande. Une lecture du réglage en échec compte comme « privé » (jamais exposer).
   const statut = statutNouveauSuivi(await estComptePrive(createAdminClient(), athleteId));

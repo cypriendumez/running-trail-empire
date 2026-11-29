@@ -5,6 +5,7 @@ import { canSee, type Post } from "@/lib/social/feed";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/social/amisLiens";
 import { estComptePrive, peutVoirProfil, etatDeStatut } from "@/lib/social/confidentialite";
+import { athleteAccessible } from "@/lib/social/visibilite";
 
 /**
  * Fil d'actualité : ses propres publications et celles des athlètes suivis.
@@ -38,6 +39,12 @@ export async function GET(req: Request) {
     // publications « publiques » : c'est ce que promet le réglage. Lecture du réglage
     // en échec = privé (jamais exposer par panne).
     const soiMeme = auteur === user.id;
+    // Masqué ou inscription inachevée : il n'existe pas pour les autres (comme sa page).
+    if (!soiMeme) {
+      const accessible = await athleteAccessible(createAdminClient(), auteur);
+      if (accessible === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
+      if (!accessible) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
+    }
     const prive = soiMeme ? false : await estComptePrive(createAdminClient(), auteur);
     const etat = etatDeStatut(followingIds.has(auteur) ? "accepted" : null);
     if (!peutVoirProfil({ soiMeme, prive, etat })) return NextResponse.json({ posts: [], followingCount: followingIds.size, prive: true });

@@ -160,6 +160,28 @@ test("les publications d'un compte privé ne sortent pas pour un non-abonné", (
   assert.ok(iGarde > 0 && iAuteurs > iGarde, "les publications sont lues AVANT de vérifier le droit de les voir");
 });
 
+test("un athlète masqué ou inachevé n'existe pas pour les autres : ni fil, ni abonnement (relecture du 29/11)", async () => {
+  const { athleteAccessible } = await import("../src/lib/social/visibilite");
+  const faux = (profil: { data: unknown; error: unknown }, reglages: unknown[]) => ({
+    from: (t: string) => t === "athletes_publics"
+      ? { select: () => ({ eq: () => ({ maybeSingle: async () => profil }) }) }
+      : { select: () => ({ eq: async () => ({ data: reglages, error: null }) }) },
+  }) as never;
+  const masque = [{ user_id: ID, data: { communityVisible: false } }];
+  assert.equal(await athleteAccessible(faux({ data: { onboarding_completed: true }, error: null }, []), ID), true);
+  assert.equal(await athleteAccessible(faux({ data: { onboarding_completed: true }, error: null }, masque), ID), false, "un masqué reste accessible");
+  assert.equal(await athleteAccessible(faux({ data: { onboarding_completed: false }, error: null }, []), ID), false, "un inachevé reste accessible");
+  assert.equal(await athleteAccessible(faux({ data: null, error: null }, []), ID), false, "un inexistant est accessible");
+  assert.equal(await athleteAccessible(faux({ data: null, error: { message: "timeout" } }, []), ID), null, "une panne passe pour « introuvable » (ou pour « accessible »)");
+  const feed = codeNu("src/app/api/social/feed/route.ts");
+  assert.ok(feed.indexOf("athleteAccessible(") > 0 && feed.indexOf("athleteAccessible(") < feed.indexOf("authors = [auteur]"), "le fil d'un athlète ne vérifie plus qu'il est visible");
+  const follow = codeNu("src/app/api/social/follow/route.ts");
+  assert.ok(follow.indexOf("athleteAccessible(") > 0 && follow.indexOf("athleteAccessible(") < follow.indexOf(".insert("), "on peut de nouveau s'abonner à un athlète masqué");
+  const refus = /if \(accessible === null\) return NextResponse\.json\([^;]*status: 503 \}\);\s*if \(!accessible\) return NextResponse\.json\(\{ error: "Athlète introuvable" \}, \{ status: 404 \}\);/;
+  assert.match(feed, refus, "le fil d'un athlète masqué n'est plus refusé (ou une panne passe pour introuvable)");
+  assert.match(follow, refus, "l'abonnement à un athlète masqué n'est plus refusé (ou une panne passe pour introuvable)");
+});
+
 test("la page profil : colonnes publiques seulement, masqués et inachevés invisibles", () => {
   const p = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
   assert.match(p, /from\("athletes_publics"\)\.select\("id, full_name, avatar_url, league, onboarding_completed"\)/, "le profil lit d'autres colonnes que les publiques");
