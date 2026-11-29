@@ -17,7 +17,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { denivele, deniveleMesure, LISSAGE, distanceKm, haversineKm, echantillonner, altitudesAuxSommets, chargerProfil, profilOsrm, SEUIL_M, POINTS_MAX, PAS_CIBLE_M, URL_ALTI_IGN } from "../src/lib/trail/altitude";
+import { denivele, deniveleMesure, BORD_DE_MER_MAX_M, LISSAGE, distanceKm, haversineKm, echantillonner, altitudesAuxSommets, chargerProfil, profilOsrm, SEUIL_M, POINTS_MAX, PAS_CIBLE_M, URL_ALTI_IGN } from "../src/lib/trail/altitude";
 
 /** Le nombre de points d'une requête à l'IGN (corps JSON « lon »/« lat » séparés par « | »). */
 const nbPoints = (init?: RequestInit) => String(JSON.parse(String(init?.body ?? "{}")).lat ?? "").split("|").filter(Boolean).length;
@@ -114,6 +114,27 @@ function ligne(n: number, pasM: number) {
     // Les mêmes 9 % ÉPARPILLÉS (points isolés) : mesuré.
     const epars = Array.from({ length: 100 }, (_, i) => (i % 11 === 5 ? null : i * 5));
     assert.ok(deniveleMesure(epars), "des trous isolés empêchent toute mesure");
+  });
+
+  await test("un trou au niveau de la mer (jetée, plage, estuaire) ne bloque pas la mesure ; le même trou en montagne, si", () => {
+    // Audit du 28/11/2026 : 26 sentiers du littoral restaient « non remesurés » pour une jetée de 40 m.
+    // Un plat côtier à 3 m, puis une montée à 40 m ; 8 points sans altitude sur la jetée, bords à 2 et 3 m.
+    const littoral = Array.from({ length: 100 }, (_, i) => (i >= 20 && i < 28 ? null : i < 60 ? (i % 2 ? 2 : 3) : 3 + (i - 60)));
+    const m = deniveleMesure(littoral);
+    assert.ok(m, "un trou entre deux bords au niveau de la mer empêche toute mesure");
+    assert.ok(Math.abs(m.gain - 39) <= 2, `la montée de fin de parcours (de 3 à 42 m) n'est pas comptée : ${m.gain}`);
+    // Trou au bout du tracé (le bac de l'estuaire), bord à 4 m : mesuré aussi.
+    assert.ok(deniveleMesure([...Array.from({ length: 95 }, () => 4), null, null, null, null, null]), "un trou final au bord de l'eau bloque la mesure");
+    // Le même trou de 8 points entre deux bords à 300 m (un col, une frontière) : toujours refusé.
+    const col = Array.from({ length: 100 }, (_, i) => (i >= 20 && i < 28 ? null : 300));
+    assert.equal(deniveleMesure(col), null, "un trou en altitude est recollé : une côte peut disparaître");
+    // Un seul bord au niveau de la mer ne suffit pas (le tracé monte peut-être dans le trou).
+    const monte = Array.from({ length: 100 }, (_, i) => (i >= 20 && i < 28 ? null : i < 20 ? 2 : 80));
+    assert.equal(deniveleMesure(monte), null, "un trou qui part de la plage et finit à 80 m est recollé");
+    assert.ok(BORD_DE_MER_MAX_M <= 15, "« niveau de la mer » au-delà de 15 m : des trous en falaise seraient recollés");
+    // Un trou « en mer » de 600 m entre deux plages : il peut cacher une falaise (relecture du 28/11/2026).
+    const falaise = [...Array.from({ length: 470 }, () => 2), ...Array.from({ length: 60 }, () => null), ...Array.from({ length: 470 }, () => 3)]; // 6 % de trous
+    assert.equal(deniveleMesure(falaise), null, "un trou de 600 m entre deux plages est recollé : une falaise peut disparaître");
   });
 
   await test("le pont, le fossé, la digue : un pic d'un ou deux points n'est pas une côte (médiane sur ~50 m)", () => {
