@@ -2,6 +2,7 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, type RefObject } from "react";
 import { toast } from "sonner";
+import { creerAttenteJeton, type ResultatJeton } from "@/lib/auth/attenteJeton";
 
 /**
  * LE WIDGET CLOUDFLARE TURNSTILE (anti-robots), en sommeil sans clé.
@@ -45,7 +46,7 @@ function chargerScript(): Promise<ApiTurnstile> {
  * `attendreJeton` : le jeton, dès qu'il est là (`delaiMs` au plus). `bloque` : le script de
  * Cloudflare ne s'est pas chargé (bloqueur de publicité, réseau d'entreprise) — rien ne viendra.
  */
-export type ResultatJeton = { jeton: string | null; bloque: boolean };
+export type { ResultatJeton };
 export type TurnstileRef = { reinitialiser: () => void; attendreJeton: (delaiMs: number) => Promise<ResultatJeton> };
 
 /**
@@ -74,10 +75,13 @@ export async function jetonPourEnvoi(
   messages: { attente: string; indisponible: string; delai: string },
 ): Promise<string | null> {
   if (actuel) return actuel;
-  if (!widget.current) return null;
+  // Widget absent (ne devrait pas arriver avec la clé posée) : on le dit, jamais d'abandon muet.
+  if (!widget.current) { toast.error(messages.delai, { id: TOAST_CAPTCHA, duration: 10000 }); return null; }
   toast.loading(messages.attente, { id: TOAST_CAPTCHA });
-  const { jeton, bloque } = await widget.current.attendreJeton(ATTENTE_JETON_MS);
+  const { jeton, bloque, abandonne } = await widget.current.attendreJeton(ATTENTE_JETON_MS);
   if (jeton) { toast.dismiss(TOAST_CAPTCHA); return jeton; }
+  // Le formulaire a disparu pendant l'attente : rien à dire, surtout pas sur la page suivante.
+  if (abandonne) { toast.dismiss(TOAST_CAPTCHA); return null; }
   toast.error(bloque ? messages.indisponible : messages.delai, { id: TOAST_CAPTCHA, duration: 10000 });
   return null;
 }
@@ -107,57 +111,57 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
     const id = useRef<string | null>(null);
     const rappel = useRef(onJeton);
     rappel.current = onJeton;
-    const jetonCourant = useRef<string | null>(null);
-    const bloque = useRef(false);
-    const enAttente = useRef(new Set<(r: ResultatJeton) => void>());
+    const attente = useRef<ReturnType<typeof creerAttenteJeton> | null>(null);
+    attente.current ??= creerAttenteJeton();
+    const a = attente.current;
 
     const publier = useCallback((jeton: string | null) => {
-      jetonCourant.current = jeton;
+      a.publier(jeton);
       rappel.current(jeton);
-      if (jeton || bloque.current) {
-        for (const ok of enAttente.current) ok({ jeton, bloque: bloque.current });
-        enAttente.current.clear();
-      }
-    }, []);
+    }, [a]);
+
+    // Démontage : aucune attente ne reste pendante (son message d'échec surgirait ailleurs).
+    useEffect(() => () => a.abandonner(), [a]);
 
     useImperativeHandle(ref, () => ({
       reinitialiser: () => {
         publier(null);
         if (id.current && window.turnstile) window.turnstile.reset(id.current);
       },
-      attendreJeton: (delaiMs: number) => {
-        if (jetonCourant.current || bloque.current) return Promise.resolve({ jeton: jetonCourant.current, bloque: bloque.current });
-        return new Promise<ResultatJeton>((ok) => {
-          const fin = (r: ResultatJeton) => { clearTimeout(minuterie); enAttente.current.delete(fin); ok(r); };
-          const minuterie = setTimeout(() => fin({ jeton: null, bloque: bloque.current }), delaiMs);
-          enAttente.current.add(fin);
-        });
-      },
-    }), [publier]);
+      attendreJeton: (delaiMs: number) => a.attendre(delaiMs),
+    }), [publier, a]);
 
     useEffect(() => {
       if (!CLE_TURNSTILE || !boite.current) return;
       let annule = false;
+      a.repartir();
+      rappel.current(null);
+      // ⚠️ SEUL L'ÉCHEC DU CHARGEMENT vaut « bloqué » (second argument de `then`) : une exception
+      // du rendu (clé refusée, paramètre) n'est pas un bloqueur de publicité — elle va au journal.
       chargerScript().then((t) => {
         if (annule || !boite.current) return;
-        id.current = t.render(boite.current, {
-          sitekey: CLE_TURNSTILE,
-          appearance: "interaction-only",
-          language: langue ?? "auto",
-          // Relance plus rapprochée que les 8 s par défaut : une attente de 15 s en laisse plusieurs.
-          "retry-interval": 3000,
-          // Le jeton est là : l'attente annoncée n'a plus lieu d'être, on retire son message.
-          callback: (jeton: string) => { toast.dismiss(TOAST_CAPTCHA); publier(jeton); },
-          "expired-callback": () => publier(null),
-          "error-callback": (code: string) => { publier(null); noterErreur(String(code)); return true; },
-        });
-      }).catch(() => { bloque.current = true; publier(null); });
+        try {
+          id.current = t.render(boite.current, {
+            sitekey: CLE_TURNSTILE,
+            appearance: "interaction-only",
+            language: langue ?? "auto",
+            // Relance plus rapprochée que les 8 s par défaut : une attente de 15 s en laisse plusieurs.
+            "retry-interval": 3000,
+            // Le jeton est là : l'attente annoncée n'a plus lieu d'être, on retire son message.
+            callback: (jeton: string) => { toast.dismiss(TOAST_CAPTCHA); publier(jeton); },
+            "expired-callback": () => publier(null),
+            "error-callback": (code: string) => { publier(null); noterErreur(String(code)); return true; },
+          });
+        } catch (e) {
+          noterErreur(`rendu impossible (${e instanceof Error ? e.message.slice(0, 120) : "?"})`);
+        }
+      }, () => { a.bloquer(); rappel.current(null); });
       return () => {
         annule = true;
         if (id.current && window.turnstile) window.turnstile.remove(id.current);
         id.current = null;
       };
-    }, [langue, publier]);
+    }, [langue, publier, a]);
 
     if (!CLE_TURNSTILE) return null;
     return <div ref={boite} className="flex justify-center empty:hidden" />;

@@ -17,6 +17,7 @@ import { verifierCaptcha, controlerCaptcha } from "../src/lib/auth/turnstile";
 import { changerMotDePasse, type DependancesChangement } from "../src/lib/auth/changerMotDePasse";
 import { AUTH } from "../src/components/auth/authI18n";
 import { jetonPourEnvoi, type TurnstileRef, type ResultatJeton } from "../src/components/auth/Turnstile";
+import { creerAttenteJeton } from "../src/lib/auth/attenteJeton";
 
 let passes = 0;
 const fails: string[] = [];
@@ -167,7 +168,11 @@ void (async () => {
     assert.match(widget, /if \(!CLE_TURNSTILE\) return null;/, "sans clé, le widget s'affiche quand même");
     assert.match(widget, /if \(!CLE_TURNSTILE \|\| !boite\.current\) return;/, "sans clé, le script de Cloudflare est chargé quand même");
     // Relecture du 08/11 : widget bloqué (bloqueur de pub) = « patiente » sans fin, sans cause.
-    assert.match(widget, /\.catch\(\(\) => \{ bloque\.current = true; publier\(null\); \}\)/, "un script Cloudflare bloqué n'est signalé à personne");
+    assert.match(widget, /\}, \(\) => \{ a\.bloquer\(\); rappel\.current\(null\); \}\);/, "un script Cloudflare bloqué n'est signalé à personne");
+    // Relecture du 29/11 : seul le CHARGEMENT vaut « bloqué » — une exception du rendu n'est pas un bloqueur.
+    assert.equal((widget.match(/a\.bloquer\(\)/g) ?? []).length, 1, "« bloqué » posé ailleurs que sur l'échec du chargement du script");
+    assert.doesNotMatch(widget, /\.catch\([^)]*\)\s*=>\s*\{[^}]*bloquer/, "un .catch() englobe le rendu : une exception du widget dirait « bloqueur de publicité »");
+    assert.match(widget, /a\.repartir\(\);/, "un nouveau widget hérite du « bloqué » du précédent");
     // 29/11 (Safari) : une erreur du widget est PASSAGÈRE (il se relance seul) — jamais « bloqueur de publicité ».
     const surErreur = widget.slice(widget.indexOf('"error-callback"'), widget.indexOf("\n", widget.indexOf('"error-callback"')));
     assert.ok(surErreur.includes("noterErreur(") && !surErreur.includes("bloque"), "une erreur passagère du widget est prise pour un bloqueur de publicité");
@@ -222,12 +227,56 @@ void (async () => {
     const delais: number[] = [];
     assert.equal(await jetonPourEnvoi(faux({ jeton: "arrive", bloque: false }, delais), null, messages), "arrive", "le jeton arrivé pendant l'attente n'est pas rendu");
     assert.ok(delais[0] >= 10_000, `attente trop courte (${delais[0]} ms) : une relance de Cloudflare n'a pas le temps d'aboutir`);
-    assert.equal(await jetonPourEnvoi(faux({ jeton: null, bloque: false }), null, messages), null, "sans jeton, l'envoi part quand même");
+    assert.equal(await jetonPourEnvoi(faux({ jeton: null, bloque: false }), null, messages), null, "sans jeton, l'envoi n'est pas abandonné");
     assert.equal(await jetonPourEnvoi(faux({ jeton: null, bloque: true }), null, messages), null);
-    assert.equal(await jetonPourEnvoi({ current: null }, null, messages), null, "widget absent : l'envoi part sans jeton");
+    assert.equal(await jetonPourEnvoi(faux({ jeton: null, bloque: false, abandonne: true }), null, messages), null);
+    assert.equal(await jetonPourEnvoi({ current: null }, null, messages), null, "widget absent : l'envoi n'est pas abandonné");
     // Quel message : seul un script BLOQUÉ parle de bloqueur de publicité.
     const src = code("src/components/auth/Turnstile.tsx");
     assert.match(src, /toast\.error\(bloque \? messages\.indisponible : messages\.delai/, "un simple délai est attribué à un bloqueur de publicité");
+    assert.match(src, /if \(!widget\.current\) \{ toast\.error\(messages\.delai/, "widget absent : l'envoi est abandonné sans un mot");
+    assert.match(src, /if \(abandonne\) \{ toast\.dismiss\(TOAST_CAPTCHA\); return null; \}/, "formulaire quitté pendant l'attente : un message d'échec surgit sur la page suivante");
+    assert.match(src, /useEffect\(\(\) => \(\) => a\.abandonner\(\), \[a\]\);/, "au démontage, l'attente reste pendante 15 s");
+  });
+
+  await test("l'attente du jeton, avec de VRAIES minuteries : erreur passagère, script bloqué, départ, relance", async () => {
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    // Le jeton arrive pendant l'attente (après une erreur passagère, qui ne touche pas l'attente).
+    let a = creerAttenteJeton();
+    let p = a.attendre(1000);
+    a.publier(null); // erreur du widget : Turnstile se relance seul
+    await pause(20);
+    a.publier("jeton-1");
+    assert.deepEqual(await p, { jeton: "jeton-1", bloque: false }, "le jeton arrivé pendant l'attente n'est pas rendu");
+    assert.deepEqual(await a.attendre(1000), { jeton: "jeton-1", bloque: false }, "un jeton déjà là fait attendre");
+    // Délai dépassé : rien, mais PAS « bloqué ».
+    a = creerAttenteJeton();
+    const t0 = Date.now();
+    assert.deepEqual(await a.attendre(60), { jeton: null, bloque: false }, "délai dépassé pris pour un bloqueur");
+    assert.ok(Date.now() - t0 >= 50, "l'attente rend la main avant le délai");
+    // Script bloqué : l'attente finit TOUT DE SUITE, avec « bloqué ».
+    a = creerAttenteJeton();
+    p = a.attendre(5000);
+    a.bloquer();
+    const t1 = Date.now();
+    assert.deepEqual(await p, { jeton: null, bloque: true });
+    assert.ok(Date.now() - t1 < 1000, "un script bloqué fait attendre 5 s pour rien");
+    // Nouveau widget (changement de langue) : le « bloqué » du précédent ne survit pas.
+    a.repartir();
+    p = a.attendre(1000);
+    a.publier("jeton-2");
+    assert.deepEqual(await p, { jeton: "jeton-2", bloque: false }, "après une relance réussie, l'envoi dit encore « bloqueur »");
+    // Départ de la page pendant l'attente : finie, marquée abandonnée, sans attendre le délai.
+    a = creerAttenteJeton();
+    p = a.attendre(5000);
+    a.abandonner();
+    assert.deepEqual(await p, { jeton: null, bloque: false, abandonne: true }, "le départ de la page laisse l'attente pendante");
+    // Une attente ne finit qu'une fois : le jeton publié après le délai ne la ressuscite pas.
+    a = creerAttenteJeton();
+    p = a.attendre(30);
+    await pause(60);
+    a.publier("tard");
+    assert.deepEqual(await p, { jeton: null, bloque: false });
   });
 
   console.log(`\n${passes} test(s) passé(s), ${fails.length} échec(s)`);
