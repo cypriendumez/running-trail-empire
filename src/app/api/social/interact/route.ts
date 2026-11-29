@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { bloqueEntre } from "@/lib/social/blocages";
+import { bloqueEntre, bloquesPour } from "@/lib/social/blocages";
 import { cleanBody, canComment, MAX_COMMENT } from "@/lib/social/feed";
 import { verdictGrossierete } from "@/lib/social/moderation";
 
@@ -125,6 +125,11 @@ export async function GET(req: Request) {
   const postId = new URL(req.url).searchParams.get("postId");
   if (!postId) return NextResponse.json({ error: "Publication manquante" }, { status: 400 });
 
+  // La publication d'un compte bloqué (dans un sens ou dans l'autre) : ses commentaires
+  // ne se lisent pas plus qu'elle (relecture du 29/11/2026).
+  const { data: post, error: ePost } = await sb.from("activity_posts").select("user_id").eq("id", postId).maybeSingle();
+  if (ePost) return NextResponse.json({ error: "Commentaires momentanément illisibles." }, { status: 503 });
+  if (!post) return NextResponse.json({ error: "Publication introuvable" }, { status: 404 });
   const { data, error } = await sb.from("post_comments")
     // Contrainte nommée pour la même raison que dans le fil : sans elle, PostgREST
     // hésite entre plusieurs chemins vers `profiles` et répond 300.
@@ -132,6 +137,16 @@ export async function GET(req: Request) {
     .eq("post_id", postId).order("created_at", { ascending: true }).limit(100);
   // Une panne n'est pas « aucun commentaire » (08/11/2026).
   if (error) return NextResponse.json({ error: "Commentaires momentanément illisibles." }, { status: 503 });
+  // 29/11/2026 (relecture) : les commentaires d'un compte bloqué (dans un sens ou dans
+  // l'autre) disparaissent, même sous la publication d'un tiers.
+  const bloques = await bloquesPour(createAdminClient(), user.id);
+  if (bloques === null) return NextResponse.json({ error: "Commentaires momentanément illisibles." }, { status: 503 });
+  if (bloques.has(String((post as { user_id: string }).user_id))) return NextResponse.json({ error: "Publication introuvable" }, { status: 404 });
+  const visibles = (data ?? []).filter((c) => {
+    const auteur = (c as { author?: { id?: string } | { id?: string }[] | null }).author;
+    const id = Array.isArray(auteur) ? auteur[0]?.id : auteur?.id;
+    return !id || !bloques.has(String(id));
+  });
 
-  return NextResponse.json({ comments: data ?? [] });
+  return NextResponse.json({ comments: visibles });
 }

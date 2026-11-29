@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/social/amisLiens";
 import { appliquerDetailsMasques, DETAILS_MASQUABLES, estComptePrive, etatDeStatut, lireReglages, normaliserDetails, peutVoirProfil } from "@/lib/social/confidentialite";
 import { bloquesPour } from "@/lib/social/blocages";
-import { athleteAccessible } from "@/lib/social/visibilite";
+import { athleteAccessible, athletesMasques, estMasque } from "@/lib/social/visibilite";
 
 /**
  * Fil d'actualité : ses propres publications et celles des athlètes suivis.
@@ -63,7 +63,10 @@ export async function GET(req: Request) {
     const { data: membres, error: errMembres } = await sb.from("club_members")
       .select("user_id").eq("club_id", clubId);
     if (errMembres) return NextResponse.json({ error: "Club indisponible" }, { status: 400 });
-    authors = (membres ?? []).map((m) => String((m as { user_id: string }).user_id));
+    // Un membre qui s'est masqué de la communauté n'apparaît pas non plus dans le fil
+    // de son club (relecture du 29/11/2026) ; liste des masqués illisible = personne.
+    const masques = await athletesMasques(createAdminClient());
+    authors = (membres ?? []).map((m) => String((m as { user_id: string }).user_id)).filter((id) => id === user.id || !estMasque(masques, id));
     // Un club sans membre visible ne doit pas retomber sur le fil général : mieux
     // vaut un fil vide, qui dit la vérité, qu'un fil qui montre autre chose.
     if (!authors.length) return NextResponse.json({ posts: [], followingCount: followingIds.size, clubId });

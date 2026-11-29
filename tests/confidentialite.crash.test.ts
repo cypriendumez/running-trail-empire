@@ -87,9 +87,14 @@ test("le SQL 045 : table, deux sens, abonnement refusé, publications fermées, 
   assert.match(sql, /primary key \(bloqueur, bloque\)/);
   assert.match(sql, /using \(auth\.uid\(\) = bloqueur\) with check \(auth\.uid\(\) = bloqueur\)/, "chacun pourrait lire ou écrire les blocages des autres");
   assert.match(sql, /\(bloqueur = a and bloque = b\) or \(bloqueur = b and bloque = a\)/, "le blocage ne compte que dans un sens");
-  assert.match(sql, /revoke all on function public\.bloque_entre\(uuid, uuid\) from public, anon;/);
+  // Relecture du 29/11 : hors de `public` (sinon RPC PostgREST) ET limitée à sa propre paire.
+  assert.match(sql, /create or replace function prive\.bloque_entre\(a uuid, b uuid\)/, "bloque_entre est de nouveau publiée en RPC (qui m'a bloqué ?)");
+  assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /function public\.bloque_entre/);
+  assert.match(sql, /select \(auth\.uid\(\) is null or auth\.uid\(\) in \(a, b\)\) and exists \(/, "un inscrit peut tester qui a bloqué qui");
+  assert.match(sql, /revoke all on function prive\.bloque_entre\(uuid, uuid\) from public, anon;/);
+  assert.match(sql, /raise exception 'Abonnement impossible';/, "le message du verrou révèle le blocage");
   assert.match(sql, /before insert on public\.follows[\s\S]{0,80}follows_refuse_bloques/, "la base laisse recréer l'abonnement");
-  assert.match(sql, /not public\.bloque_entre\(user_id, auth\.uid\(\)\)/, "les publications restent lisibles entre comptes bloqués");
+  assert.match(sql, /not prive\.bloque_entre\(user_id, auth\.uid\(\)\)/, "les publications restent lisibles entre comptes bloqués");
   assert.match(sql, /exiger_aal2_si_mfa on public\.blocages as restrictive/, "la double authentification ne protège pas la table");
 });
 
@@ -133,6 +138,13 @@ test("un compte bloqué disparaît partout : profil, recherche, contacts, fil, a
   const inter = codeNu("src/app/api/social/interact/route.ts");
   assert.match(inter, /const bloque = await bloqueEntre\(createAdminClient\(\), String\(\(post as \{ user_id: string \}\)\.user_id\), user\.id\);\s*if \(bloque === null\)[^;]*;\s*if \(bloque\) return NextResponse\.json\(\{ error: "Publication introuvable" \}, \{ status: 404 \}\);/, "un compte bloqué peut encore commenter ou aimer");
   assert.ok(inter.indexOf("bloqueEntre(") < inter.indexOf('if (raw.action === "comment")'), "le blocage est vérifié après l'écriture");
+  // La LECTURE des commentaires aussi (2e relecture) : ni la publication d'un bloqué, ni ses commentaires ailleurs.
+  const get = inter.slice(inter.indexOf("export async function GET"));
+  assert.match(get, /if \(bloques\.has\(String\(\(post as \{ user_id: string \}\)\.user_id\)\)\) return NextResponse\.json\(\{ error: "Publication introuvable" \}, \{ status: 404 \}\);/, "on lit les commentaires sous la publication d'un compte bloqué");
+  assert.match(get, /return !id \|\| !bloques\.has\(String\(id\)\);/, "les commentaires d'un compte bloqué restent affichés sous les publications des autres");
+  assert.match(get, /if \(bloques === null\) return NextResponse\.json\([^;]*status: 503 \}\);/);
+  // Fil de club : un membre masqué n'y apparaît pas.
+  assert.match(codeNu("src/app/api/social/feed/route.ts"), /\.filter\(\(id\) => id === user\.id \|\| !estMasque\(masques, id\)\)/, "le fil de club montre un athlète masqué");
   const feed = codeNu("src/app/api/social/feed/route.ts");
   assert.match(feed, /canSee\(p, user\.id, followingIds\) && !bloques\.has\(String\(p\.user_id\)\)/, "le fil (club compris) montre les comptes bloqués");
   assert.match(feed, /if \(bloques === null\) return NextResponse\.json\(\{ error: "Fil indisponible" \}, \{ status: 503 \}\);/);

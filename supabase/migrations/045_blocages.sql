@@ -41,20 +41,30 @@ end $$;
 
 -- A et B se sont-ils bloqués, dans un sens ou dans l'autre ? DEFINER : lit la table
 -- au-delà de la RLS, mais ne rend qu'un booléen.
-create or replace function public.bloque_entre(a uuid, b uuid)
+-- ⚠️ DANS UN SCHÉMA NON EXPOSÉ (`prive`), PAS DANS `public` (relecture du 29/11/2026) :
+-- PostgREST publie toute fonction de `public` en RPC ; n'importe quel inscrit aurait pu
+-- appeler bloque_entre(moi, X) et apprendre si X l'a bloqué. Le déclencheur et la
+-- politique s'en servent ; l'API, non.
+create schema if not exists prive;
+revoke all on schema prive from public, anon;
+grant usage on schema prive to authenticated, service_role;
+
+create or replace function prive.bloque_entre(a uuid, b uuid)
 returns boolean
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select exists (
+  -- Et seulement pour une paire dont on fait partie : un inscrit ne peut pas tester
+  -- qui a bloqué qui (le service, sans auth.uid(), passe pour les routes serveur).
+  select (auth.uid() is null or auth.uid() in (a, b)) and exists (
     select 1 from public.blocages
     where (bloqueur = a and bloque = b) or (bloqueur = b and bloque = a)
   );
 $$;
-revoke all on function public.bloque_entre(uuid, uuid) from public, anon;
-grant execute on function public.bloque_entre(uuid, uuid) to authenticated, service_role;
+revoke all on function prive.bloque_entre(uuid, uuid) from public, anon;
+grant execute on function prive.bloque_entre(uuid, uuid) to authenticated, service_role;
 
 -- Un abonnement entre deux comptes bloqués est refusé, quel que soit le chemin.
 -- (Le déclencheur 044 décide le statut ; celui-ci passe avant, par ordre alphabétique.)
@@ -65,8 +75,9 @@ security invoker
 set search_path = public
 as $$
 begin
-  if public.bloque_entre(new.follower_id, new.following_id) then
-    raise exception 'Abonnement impossible entre deux comptes bloqués';
+  if prive.bloque_entre(new.follower_id, new.following_id) then
+    -- Message NEUTRE : il ne doit pas apprendre au bloqué qu'il l'est.
+    raise exception 'Abonnement impossible';
   end if;
   return new;
 end;
@@ -81,7 +92,7 @@ alter policy posts_lecture on public.activity_posts
   using (
     auth.uid() = user_id
     or (
-      not public.bloque_entre(user_id, auth.uid())
+      not prive.bloque_entre(user_id, auth.uid())
       and (
         (visibility = 'public' and public.compte_est_prive(user_id) = false)
         or (visibility in ('public', 'followers') and exists (
