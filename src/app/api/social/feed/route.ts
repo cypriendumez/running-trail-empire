@@ -28,8 +28,10 @@ export async function GET(req: Request) {
   const auteur = url.searchParams.get("auteur");
   if (auteur !== null && !estUuid(auteur)) return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
 
-  const { data: following } = await sb.from("follows")
+  const { data: following, error: eSuivis } = await sb.from("follows")
     .select("following_id").eq("follower_id", user.id).eq("status", "accepted");
+  // ⚠️ Une panne n'est ni « tu ne suis personne » ni « compte privé » (relecture du 29/11).
+  if (eSuivis) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
   const followingIds = new Set((following ?? []).map((f) => String((f as { following_id: string }).following_id)));
 
   let authors = [user.id, ...followingIds];
@@ -46,6 +48,7 @@ export async function GET(req: Request) {
       if (!accessible) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
     }
     const prive = soiMeme ? false : await estComptePrive(createAdminClient(), auteur);
+    if (prive === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
     const etat = etatDeStatut(followingIds.has(auteur) ? "accepted" : null);
     if (!peutVoirProfil({ soiMeme, prive, etat })) return NextResponse.json({ posts: [], followingCount: followingIds.size, prive: true });
     authors = [auteur];

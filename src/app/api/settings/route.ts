@@ -39,7 +39,9 @@ export async function POST(req: Request) {
   // pas une préférence : c'est elle que lisent la RLS des commentaires, la route de suivi
   // et le profil public. Écrite seule, et son échec se dit (« la plus sensible »).
   if (typeof body.comptePrive === "boolean") {
-    const { error: ePrive } = await sb.from("profiles").update({ is_private: body.comptePrive }).eq("id", user.id);
+    // `.select("id")` : une écriture qui ne touche AUCUNE ligne n'est pas un succès.
+    const { data: lignePrive, error: ePriveBrut } = await sb.from("profiles").update({ is_private: body.comptePrive }).eq("id", user.id).select("id");
+    const ePrive = ePriveBrut ?? (lignePrive?.length ? null : { message: "aucune ligne modifiée" });
     if (ePrive) {
       await journaliserEchec(createAdminClient(), { source: "reglages", userId: user.id, message: `Compte privé non enregistré : ${ePrive.message}` });
       return NextResponse.json({ error: "Confidentialité non enregistrée" }, { status: 500 });

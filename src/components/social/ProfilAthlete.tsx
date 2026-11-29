@@ -33,18 +33,23 @@ export function ProfilAthlete({ profil, seances = [] }: { profil: ProfilVu; sean
   const prenom = profil.nom?.trim().split(/\s+/)[0] || d.athlete;
   const [etat, setEtat] = useState<EtatSuivi>(profil.etat);
   const [posts, setPosts] = useState<Post[] | null>(null);
+  // ⚠️ Une panne n'est pas « aucune publication » (relecture du 29/11) : elle a son message.
+  const [panne, setPanne] = useState(false);
   const [abonnes, setAbonnes] = useState(profil.abonnes);
   // Visible = soi, compte public, ou abonné accepté. Un abonnement accepté à l'instant
   // (compte public) ouvre les publications sans recharger.
-  const visible = profil.visible || etat === "suivi";
+  // Recalculé à chaque bascule : se désabonner d'un compte privé referme le profil aussitôt.
+  const visible = profil.soiMeme || !profil.prive || etat === "suivi";
 
   const charger = useCallback(async () => {
     if (!visible) { setPosts([]); return; }
+    setPanne(false);
     try {
       const r = await fetch(`/api/social/feed?auteur=${profil.id}`);
-      const j = await r.json();
-      setPosts(r.ok ? j.posts ?? [] : []);
-    } catch { setPosts([]); }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setPanne(true); return; }
+      setPosts(j.posts ?? []);
+    } catch { setPanne(true); }
   }, [profil.id, visible]);
   useEffect(() => { void charger(); }, [charger]);
 
@@ -103,7 +108,8 @@ export function ProfilAthlete({ profil, seances = [] }: { profil: ProfilVu; sean
           {profil.soiMeme && <p className="mt-2 text-sm text-zinc-500">{d.soiMeme}</p>}
 
           <dl className="mt-5 grid max-w-sm grid-cols-3 gap-2">
-            {[[d.abonnes, abonnes], [d.abonnements, profil.abonnements], [d.publications, visible ? posts?.length ?? null : null]].map(([l, v]) => (
+            {/* Le fil en renvoie 20 au plus : au-delà, « 20+ », pas un faux total. */}
+            {[[d.abonnes, abonnes], [d.abonnements, profil.abonnements], [d.publications, visible && !panne && posts ? (posts.length >= 20 ? "20+" : posts.length) : null]].map(([l, v]) => (
               <div key={String(l)} className="rounded-2xl bg-zinc-50 px-3 py-2.5 text-center">
                 {/* Inconnu = « — », jamais 0 : un zéro serait une fausse mesure. */}
                 <dd className="text-lg font-bold tabular-nums text-zinc-900">{v ?? "—"}</dd>
@@ -128,6 +134,11 @@ export function ProfilAthlete({ profil, seances = [] }: { profil: ProfilVu; sean
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100"><Lock className="h-6 w-6 text-zinc-500" /></div>
             <p className="mt-3 font-semibold text-zinc-900">{d.priveTitre}</p>
             <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">{avecPrenom(d.priveSous, prenom)}</p>
+          </div>
+        ) : panne ? (
+          <div className="rounded-3xl border border-amber-200 bg-amber-50 px-4 py-8 text-center">
+            <p className="text-sm text-amber-900">{d.indispo}</p>
+            <button type="button" onClick={() => void charger()} className="mt-3 rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white">{d.reessayer}</button>
           </div>
         ) : posts === null ? (
           <div className="space-y-4">{[0, 1].map((i) => <div key={i} className="h-44 animate-pulse rounded-2xl bg-zinc-100" />)}</div>

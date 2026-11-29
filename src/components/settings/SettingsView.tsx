@@ -153,12 +153,15 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   const [color, setColor] = useState(s(settings.avatarColor) || "emerald");
   const [units, setUnits] = useState<"metric" | "imperial">(s(settings.unitSystem) === "imperial" ? "imperial" : "metric");
   const [weekStart, setWeekStart] = useState<"mon" | "sun">(s(settings.weekStart) === "sun" ? "sun" : "mon");
-  const saveSettings = async (patch: Record<string, unknown>, label: string) => {
+  /** Renvoie VRAI si le serveur a enregistré : l'écran peut ainsi revenir en arrière sinon. */
+  const saveSettings = async (patch: Record<string, unknown>, label: string): Promise<boolean> => {
     try {
       const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
       const j = await r.json();
-      if (j.ok) { toast.success(label); router.refresh(); } else toast.error(j.error || "Échec");
+      if (j.ok) { toast.success(label); router.refresh(); return true; }
+      toast.error(j.error || "Échec");
     } catch { toast.error("Erreur"); }
+    return false;
   };
   const ac = colorOf(color);
   const lt = (k: string) => SX[lang]?.[k] ?? SX.fr[k] ?? k;
@@ -174,7 +177,13 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   // Compte privé : la colonne `profiles.is_private` (migration 021), la même que dans
   // Profil. La route /api/settings l'écrit dans le profil, pas dans les préférences.
   const [comptePrive, setComptePrive] = useState((profile as { is_private?: boolean | null }).is_private === true);
-  const togglePref = (k: string, val: boolean, setter: (v: boolean) => void) => { setter(val); saveSettings({ [k]: val }, lt("saved")); };
+  // ⚠️ L'interrupteur REVIENT EN ARRIÈRE si le serveur refuse (relecture du 29/11/2026) :
+  // un « Compte privé » affiché allumé sur un compte resté public mentirait sur une
+  // confidentialité.
+  const togglePref = (k: string, val: boolean, setter: (v: boolean) => void) => {
+    setter(val);
+    void saveSettings({ [k]: val }, lt("saved")).then((ok) => { if (!ok) setter(!val); });
+  };
 
   // ── Profil ──
   const [avatar, setAvatar] = useState(s(profile.avatar_url));

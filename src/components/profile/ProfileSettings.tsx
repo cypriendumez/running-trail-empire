@@ -511,6 +511,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   const [exporting, setExporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  /** La valeur de `is_private` réellement en base (chargée, puis après chaque écriture réussie). */
+  const privéEnregistré = useRef(Boolean(profile?.is_private ?? false));
   const [form, setForm] = useState({
     full_name: String(profile?.full_name ?? ""),
     age: String(profile?.age ?? ""),
@@ -616,9 +618,15 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     // du profil, et en silence. Même piège que les terrains et les disponibilités.
     // ⚠️ LA PLUS SENSIBLE DES SEPT. Un athlète qui passe son profil en privé, lit
     // « Enregistré » et reste visible de tous n'a aucune raison de revenir vérifier.
-    const { error: ePriv } = await supabase.from("profiles")
-      .update({ is_private: form.is_private }).eq("id", userId);
-    noter(ePriv, "confidentialité du profil");
+    // ⚠️ UN SEUL ÉCRIVAIN (relecture du 29/11/2026) : `is_private` passe par
+    // /api/settings, qui accepte les demandes en attente au passage en public et
+    // journalise ses échecs. Et seulement si la valeur a CHANGÉ : une valeur chargée
+    // avant un réglage fait dans Paramètres ne doit pas l'écraser en silence.
+    if (form.is_private !== privéEnregistré.current) {
+      const rPriv = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comptePrive: form.is_private }) }).catch(() => null);
+      if (!rPriv?.ok) noter({ message: rPriv ? `HTTP ${rPriv.status}` : "réseau" }, "confidentialité du profil");
+      else privéEnregistré.current = form.is_private;
+    }
     // Écriture ISOLÉE aussi : `double_sessions` vient de la migration 026.
     const { error: eDouble } = await supabase.from("profiles")
       .update({ double_sessions: form.double_sessions }).eq("id", userId);

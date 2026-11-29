@@ -52,11 +52,11 @@ test("qui voit le profil : les 12 combinaisons", () => {
   assert.equal(peutVoirProfil({ soiMeme: false, prive: true, etat: "attente" }), false);
 });
 
-test("lire le réglage : une panne ou une ligne absente comptent comme « privé »", async () => {
+test("lire le réglage : une panne se dit (null), une ligne absente compte comme « privé »", async () => {
   const faux = (r: { data: unknown; error: unknown }) => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => r }) }) }) }) as never;
   assert.equal(await estComptePrive(faux({ data: { is_private: false }, error: null }), ID), false);
   assert.equal(await estComptePrive(faux({ data: { is_private: true }, error: null }), ID), true);
-  assert.equal(await estComptePrive(faux({ data: null, error: { message: "timeout" } }), ID), true, "une panne expose le profil");
+  assert.equal(await estComptePrive(faux({ data: null, error: { message: "timeout" } }), ID), null, "une panne se déguise en valeur (privé ou public)");
   assert.equal(await estComptePrive(faux({ data: null, error: null }), ID), true, "un profil illisible est traité comme public");
   assert.equal(await estComptePrive(faux({ data: { is_private: null }, error: null }), ID), false, "colonne vide = défaut public (migration 021)");
 });
@@ -152,10 +152,32 @@ test("un profil privé ne livre que le nom et la photo à un non-abonné", () =>
   assert.match(p, /abonnements: !visible \|\| abonnements\.error \? null/);
 });
 
+test("pannes et réglage : jamais de faux « Suivre », de faux vide ni d'interrupteur menteur (2e relecture)", () => {
+  const page = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
+  assert.match(page, /\{ data: lien, error: eLien \}/, "le lien de suivi est lu sans son erreur");
+  assert.match(page, /if \(eA \|\| eLien \|\| prive === null\) \{/, "une panne affiche « Suivre » à un abonné (et le clic le désabonnerait)");
+  const feed = codeNu("src/app/api/social/feed/route.ts");
+  assert.match(feed, /if \(eSuivis\) return NextResponse\.json\(\{ error: "Fil indisponible" \}, \{ status: 503 \}\);/, "une panne des abonnements passe pour « compte privé »");
+  assert.match(codeNu("src/components/social/ProfilAthlete.tsx"), /if \(!r\.ok\) \{ setPanne\(true\); return; \}/, "une panne du fil passe pour « aucune publication »");
+  assert.match(codeNu("src/components/social/AjouterAmis.tsx"), /if \(!r\.ok\) \{ setPanne\(true\); return; \}\s*const j = await r\.json\(\);\s*setDemandes/, "des demandes illisibles passent pour « aucune demande »");
+  const reglages = codeNu("src/components/settings/SettingsView.tsx");
+  assert.match(reglages, /saveSettings\(\{ \[k\]: val \}, lt\("saved"\)\)\.then\(\(ok\) => \{ if \(!ok\) setter\(!val\); \}\)/, "l'interrupteur reste allumé quand le serveur refuse");
+  const profil = codeNu("src/components/profile/ProfileSettings.tsx");
+  assert.doesNotMatch(profil, /update\(\{ is_private/, "Profil écrit de nouveau is_private sans passer par /api/settings");
+  assert.match(profil, /if \(form\.is_private !== privéEnregistré\.current\)/, "Profil réécrit is_private à chaque sauvegarde (valeur périmée)");
+});
+
+test("l'annuaire ne livre ni ligue ni score d'un compte privé qu'on ne suit pas (2e relecture)", () => {
+  const r = codeNu("src/app/api/social/follow/route.ts");
+  assert.match(r, /const cache = is_private === true && !followingIds\.has\(a\.id\);/, "l'annuaire livre la ligue d'un compte privé");
+  assert.match(r, /cache \? \{ league: null, discipline_score: null \}/);
+  assert.match(r, /\(\{ is_private, \.\.\.a \}: A\)/, "is_private sort vers le client");
+});
+
 // ── 4. Les routes : ce qui protège les données ne doit pas disparaître ───────
 test("suivre : le statut se décide côté serveur, jamais d'après le client", () => {
   const r = codeNu("src/app/api/social/follow/route.ts");
-  assert.match(r, /const statut = statutNouveauSuivi\(await estComptePrive\(createAdminClient\(\), athleteId\)\);/, "un compte privé ne reçoit plus de demande");
+  assert.match(r, /const prive = await estComptePrive\(createAdminClient\(\), athleteId\);\s*if \(prive === null\) return NextResponse\.json\([^;]*status: 503 \}\);\s*const statut = statutNouveauSuivi\(prive\);/, "un compte privé ne reçoit plus de demande (ou une panne passe pour un réglage)");
   assert.match(r, /\.insert\(\{ follower_id: user\.id, following_id: athleteId, status: statut \}\)/, "le statut inséré ne vient plus du serveur");
   assert.doesNotMatch(r, /status: body|status: req|\bstatus: (["'])accepted\1 \}\)/, "un suivi s'insère de nouveau « accepté » d'office");
   assert.match(r, /if \(!estUuid\(athleteId\)\)/, "un identifiant absurde part en base (500 au lieu de 400)");

@@ -51,7 +51,8 @@ export default async function CommunautePage({ searchParams }: { searchParams: P
         // Un compte en échec s'affiche « — », jamais 0 : zéro abonné serait une fausse mesure.
         abonnes: abonnes.error ? null : abonnes.count ?? 0,
         abonnements: abonnements.error ? null : abonnements.count ?? 0,
-        prive,
+        // Réglage illisible : aucune étiquette plutôt qu'un « public » ou un cadenas inventés.
+        prive: prive ?? undefined,
       }}
     />
   );

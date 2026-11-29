@@ -29,7 +29,9 @@ security definer
 set search_path = public
 as $$
 begin
-  if coalesce(auth.role(), '') = 'service_role' then
+  -- Le service (routes serveur) et une session SQL de l'administrateur (éditeur
+  -- Supabase, rôle postgres, où auth.role() est nul) passent.
+  if coalesce(auth.role(), '') = 'service_role' or current_user in ('postgres', 'supabase_admin') then
     return new;
   end if;
   if tg_op = 'INSERT' then

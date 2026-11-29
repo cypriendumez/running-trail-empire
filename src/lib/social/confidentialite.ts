@@ -29,12 +29,17 @@ export function etatDeStatut(statut: string | null | undefined): EtatSuivi {
 
 /**
  * Un athlète est-il en compte privé ? La colonne `profiles.is_private` (migration 021,
- * présente en production : vérifié le 29/11/2026). Une lecture en échec répond OUI :
- * jamais exposer par panne.
+ * présente en production : vérifié le 29/11/2026).
+ *
+ * `null` = lecture impossible. ⚠️ Avant la relecture du 29/11, une panne répondait
+ * « privé » : rien n'était exposé, mais un compte public s'affichait avec un cadenas et
+ * un suivi partait en demande sans que personne ne le sache. Chaque appelant décide
+ * désormais : 503 dans les routes, « indisponible » à l'écran — et jamais « public ».
  */
-export async function estComptePrive(admin: SupabaseClient, id: string): Promise<boolean> {
+export async function estComptePrive(admin: SupabaseClient, id: string): Promise<boolean | null> {
   const { data, error } = await admin.from("profiles").select("is_private").eq("id", id).maybeSingle();
-  if (error || !data) return true;
+  if (error) return null;
+  if (!data) return true;   // profil absent : on n'expose rien
   return (data as { is_private?: boolean | null }).is_private === true;
 }
 

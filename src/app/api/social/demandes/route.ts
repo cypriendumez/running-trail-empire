@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/social/amisLiens";
+import { journaliserEchec } from "@/lib/journal/echecServeur";
 
 /**
  * LES DEMANDES D'ABONNEMENT D'UN COMPTE PRIVÉ (voir `lib/social/confidentialite`).
@@ -23,13 +24,19 @@ export async function GET() {
   const { data: lignes, error } = await sb.from("follows")
     .select("follower_id, created_at").eq("following_id", user.id).eq("status", "pending")
     .order("created_at", { ascending: false }).limit(50);
-  if (error) return NextResponse.json({ error: "Demandes momentanément indisponibles" }, { status: 503 });
+  if (error) {
+    await journaliserEchec(createAdminClient(), { source: "demandes", userId: user.id, message: `Demandes illisibles (${error.code ?? "?"}) : ${error.message}` });
+    return NextResponse.json({ error: "Demandes momentanément indisponibles" }, { status: 503 });
+  }
   const ids = (lignes ?? []).map((l) => String((l as { follower_id: string }).follower_id));
   if (!ids.length) return NextResponse.json({ demandes: [] });
 
   const { data: athletes, error: eA } = await sb.from("athletes_publics")
     .select("id, full_name, avatar_url, league").in("id", ids);
-  if (eA) return NextResponse.json({ error: "Demandes momentanément indisponibles" }, { status: 503 });
+  if (eA) {
+    await journaliserEchec(createAdminClient(), { source: "demandes", userId: user.id, message: `Demandeurs illisibles (${eA.code ?? "?"}) : ${eA.message}` });
+    return NextResponse.json({ error: "Demandes momentanément indisponibles" }, { status: 503 });
+  }
   const parId = new Map((athletes ?? []).map((a) => [String((a as { id: string }).id), a]));
   return NextResponse.json({ demandes: ids.map((id) => parId.get(id) ?? { id, full_name: null, avatar_url: null, league: null }) });
 }
@@ -46,7 +53,10 @@ export async function POST(req: Request) {
   const { data, error } = accepter
     ? await cible.update({ status: "accepted" }).eq("follower_id", followerId).eq("following_id", user.id).eq("status", "pending").select("follower_id")
     : await cible.delete().eq("follower_id", followerId).eq("following_id", user.id).eq("status", "pending").select("follower_id");
-  if (error) return NextResponse.json({ error: "Réponse non enregistrée, réessaie." }, { status: 500 });
+  if (error) {
+    await journaliserEchec(admin, { source: "demandes", userId: user.id, message: `Réponse à une demande non enregistrée (${error.code ?? "?"}) : ${error.message}` });
+    return NextResponse.json({ error: "Réponse non enregistrée, réessaie." }, { status: 500 });
+  }
   // Aucune ligne touchée : la demande a été annulée entre-temps, ou n'existait pas.
   if (!data?.length) return NextResponse.json({ error: "Cette demande n'existe plus." }, { status: 404 });
   return NextResponse.json({ ok: true });

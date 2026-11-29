@@ -6,6 +6,7 @@ import { suggestable } from "@/lib/social/feed";
 import { athleteAccessible, athletesMasques, estMasque } from "@/lib/social/visibilite";
 import { estUuid } from "@/lib/social/amisLiens";
 import { estComptePrive, etatDeStatut, statutNouveauSuivi } from "@/lib/social/confidentialite";
+import { journaliserEchec } from "@/lib/journal/echecServeur";
 
 /**
  * Colonnes publiques d'un athlète — ÉNUMÉRÉES, jamais `select("*")` suivi d'un
@@ -13,7 +14,7 @@ import { estComptePrive, etatDeStatut, statutNouveauSuivi } from "@/lib/social/c
  * e-mail, identifiants Stripe) ne peut pas se retrouver exposée par simple oubli :
  * il faudrait l'ajouter ici à la main.
  */
-const ATHLETE_COLS = "id, full_name, avatar_url, league, discipline_score";
+const ATHLETE_COLS = "id, full_name, avatar_url, league, discipline_score, is_private";
 
 /**
  * On lit `athletes_publics` (migration 022) et NON `profiles`.
@@ -65,7 +66,12 @@ export async function GET(req: Request) {
 
   const statuts = new Map((following ?? []).map((f) => [String((f as { following_id: string }).following_id), String((f as { status: string }).status)]));
   const followingIds = new Set([...statuts].filter(([, st]) => st === "accepted").map(([k]) => k));
-  const avecEtat = <A extends { id: string }>(a: A) => ({ ...a, following: followingIds.has(a.id), etat: etatDeStatut(statuts.get(a.id)) });
+  // ⚠️ UN COMPTE PRIVÉ NE LIVRE QUE SON NOM ET SA PHOTO à qui ne le suit pas (relecture
+  // du 29/11/2026) : ni ligue, ni score, ici comme sur sa page. `is_private` ne sort pas.
+  const avecEtat = <A extends { id: string; is_private?: boolean | null; league?: unknown; discipline_score?: unknown }>({ is_private, ...a }: A) => {
+    const cache = is_private === true && !followingIds.has(a.id);
+    return { ...a, ...(cache ? { league: null, discipline_score: null } : {}), following: followingIds.has(a.id), etat: etatDeStatut(statuts.get(a.id)) };
+  };
   const visible = ((rows ?? []) as { id: string }[]).filter((a) => !estMasque(masques, a.id) && a.id !== user.id);
 
   if (id) {
@@ -118,7 +124,10 @@ export async function POST(req: Request) {
      */
     const { error } = await sb.from("follows").delete()
       .eq("follower_id", user.id).eq("following_id", athleteId);
-    if (error) return NextResponse.json({ error: "Impossible de ne plus suivre cet athlète" }, { status: 500 });
+    if (error) {
+      await journaliserEchec(createAdminClient(), { source: "suivi", userId: user.id, message: `Désabonnement non enregistré (${error.code ?? "?"}) : ${error.message}` });
+      return NextResponse.json({ error: "Impossible de ne plus suivre cet athlète" }, { status: 500 });
+    }
     return NextResponse.json({ following: false, etat: "aucun" });
   }
   // On ne s'abonne pas à un athlète masqué, inachevé ou inexistant : son identifiant ne
@@ -128,9 +137,15 @@ export async function POST(req: Request) {
   if (!accessible) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
   // ⚠️ LE STATUT SE DÉCIDE ICI, JAMAIS CHEZ LE CLIENT : un compte privé reçoit une
   // demande. Une lecture du réglage en échec compte comme « privé » (jamais exposer).
-  const statut = statutNouveauSuivi(await estComptePrive(createAdminClient(), athleteId));
+  const prive = await estComptePrive(createAdminClient(), athleteId);
+  // Réglage illisible : ni « suivi » d'office (exposerait un privé), ni « demande » muette.
+  if (prive === null) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
+  const statut = statutNouveauSuivi(prive);
   const { error } = await sb.from("follows")
     .insert({ follower_id: user.id, following_id: athleteId, status: statut });
-  if (error) return NextResponse.json({ error: "Impossible de suivre cet athlète" }, { status: 400 });
+  if (error) {
+    await journaliserEchec(createAdminClient(), { source: "suivi", userId: user.id, message: `Suivi non enregistré (${error.code ?? "?"}) : ${error.message}` });
+    return NextResponse.json({ error: "Impossible de suivre cet athlète" }, { status: 500 });
+  }
   return NextResponse.json({ following: statut === "accepted", etat: etatDeStatut(statut) });
 }

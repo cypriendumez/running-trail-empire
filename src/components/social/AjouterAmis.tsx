@@ -305,12 +305,12 @@ function CarteMoi({ moi, p, origine, onPartager }: { moi: Moi; p: ProfilDict; or
         <div className="rounded-full ring-4 ring-white w-fit"><Avatar a={{ full_name: moi.nom, avatar_url: moi.avatar }} size={64} /></div>
         <p className="mt-2 text-xs font-semibold text-zinc-500">{p.monProfil}</p>
         <p className="truncate text-lg font-bold text-zinc-900">{moi.nom || p.athlete}</p>
-        <Link href="/dashboard/settings?onglet=confidentialite" title={p.rendrePrive}
+        {moi.prive !== undefined && <Link href="/dashboard/settings?onglet=confidentialite" title={p.rendrePrive}
           className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-200">
           {moi.prive ? <Lock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
           {moi.prive ? p.prive : p.public}
           <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
-        </Link>
+        </Link>}
         <div className="mt-4 grid grid-cols-2 divide-x divide-zinc-100 rounded-2xl bg-zinc-50 py-3 text-center">
           <div><div className="text-lg font-bold tabular-nums text-zinc-900">{moi.abonnes ?? "—"}</div><div className="text-[11px] font-medium text-zinc-500">{p.abonnes}</div></div>
           <div><div className="text-lg font-bold tabular-nums text-zinc-900">{moi.abonnements ?? "—"}</div><div className="text-[11px] font-medium text-zinc-500">{p.abonnements}</div></div>
@@ -337,11 +337,27 @@ function CarteMoi({ moi, p, origine, onPartager }: { moi: Moi; p: ProfilDict; or
 function Demandes({ p }: { p: ProfilDict }) {
   const [demandes, setDemandes] = useState<Athlete[] | null>(null);
   const [occupe, setOccupe] = useState<string | null>(null);
-  useEffect(() => {
-    let vivant = true;
-    fetch("/api/social/demandes").then((r) => (r.ok ? r.json() : null)).then((j) => { if (vivant && j) setDemandes(j.demandes ?? []); }).catch(() => {});
-    return () => { vivant = false; };
+  // ⚠️ Des demandes illisibles ne sont pas « aucune demande » (relecture du 29/11) : un
+  // compte privé croirait n'en avoir aucune et les demandeurs resteraient bloqués.
+  const [panne, setPanne] = useState(false);
+  const charger = useCallback(async () => {
+    setPanne(false);
+    try {
+      const r = await fetch("/api/social/demandes");
+      if (!r.ok) { setPanne(true); return; }
+      const j = await r.json();
+      setDemandes(j.demandes ?? []);
+    } catch { setPanne(true); }
   }, []);
+  useEffect(() => { void charger(); }, [charger]);
+  if (panne) {
+    return (
+      <section className="flex items-center justify-between gap-3 rounded-3xl border border-amber-200 bg-amber-50 px-4 py-3">
+        <p className="text-sm text-amber-900">{p.demandes} : {p.indispo}</p>
+        <button type="button" onClick={() => void charger()} className="shrink-0 rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white">{p.reessayer}</button>
+      </section>
+    );
+  }
   // Rien à montrer tant qu'il n'y a pas de demande : un cadre vide encombrerait la page.
   if (!demandes?.length) return null;
   async function repondre(id: string, accepter: boolean) {

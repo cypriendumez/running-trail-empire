@@ -43,7 +43,7 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
 
   const soiMeme = id === user.id;
   const admin = createAdminClient();
-  const [{ data: athlete, error: eA }, masques, prive, { data: lien }, abonnes, abonnements, seances] = await Promise.all([
+  const [{ data: athlete, error: eA }, masques, prive, { data: lien, error: eLien }, abonnes, abonnements, seances] = await Promise.all([
     sb.from("athletes_publics").select("id, full_name, avatar_url, league, onboarding_completed").eq("id", id).maybeSingle(),
     athletesMasques(admin),
     soiMeme ? estComptePrive(admin, user.id) : estComptePrive(admin, id),
@@ -58,7 +58,10 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
   ]);
 
   // ⚠️ UNE PANNE N'EST PAS « INTROUVABLE » : on le dit, et on propose de réessayer.
-  if (eA) {
+  // ⚠️ ET UN LIEN ILLISIBLE N'EST PAS « JE NE LE SUIS PAS » (relecture du 29/11) : le
+  // bouton afficherait « Suivre » à un abonné, et le clic (une BASCULE) le désabonnerait.
+  // Même chose pour le réglage privé illisible : ni cadenas ni « public » inventés.
+  if (eA || eLien || prive === null) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center px-6 py-24 text-center">
         <p className="text-sm text-zinc-600">{L.indispo}</p>
@@ -72,9 +75,13 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
 
   const etat = etatDeStatut((lien as { status?: string } | null)?.status);
   // Les publications de soi-même déjà partagées ne se reproposent pas au compositeur.
-  let aPartager = (seances as { data: unknown[] | null }).data ?? [];
+  // Séances illisibles, ou publications déjà faites illisibles : on ne propose rien
+  // plutôt qu'une séance déjà publiée (la publication échouerait en 409, sans explication).
+  const lues = seances as { data: unknown[] | null; error?: unknown };
+  let aPartager = lues.error ? [] : lues.data ?? [];
   if (soiMeme && aPartager.length) {
-    const { data: deja } = await sb.from("activity_posts").select("workout_id").eq("user_id", user.id).not("workout_id", "is", null);
+    const { data: deja, error: eDeja } = await sb.from("activity_posts").select("workout_id").eq("user_id", user.id).not("workout_id", "is", null);
+    if (eDeja) aPartager = [];
     const pris = new Set((deja ?? []).map((p) => String((p as { workout_id: string }).workout_id)));
     aPartager = aPartager.filter((w) => !pris.has(String((w as { id: string }).id))).slice(0, 8);
   }
