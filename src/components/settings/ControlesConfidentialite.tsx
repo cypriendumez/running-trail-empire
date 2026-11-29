@@ -41,7 +41,7 @@ const L: Record<string, Record<string, string>> = {
     "ligues.masque.d": "Tu gardes ta place et ton score, mais les autres voient « Coureur », sans photo.",
     "details.intro": "Ces détails sont retirés de tes activités avant qu'elles soient montrées aux autres. Toi, tu vois tout.",
     "d.titre": "Titre de la séance", "d.titre.d": "Souvent le nom de ta ville : les autres voient seulement le sport.",
-    "d.duree": "Durée", "d.duree.d": "Masque aussi l'allure, qui s'en déduirait.", "d.allure": "Allure", "d.allure.d": "Ta vitesse au kilomètre.",
+    "d.duree": "Durée et allure", "d.duree.d": "L'allure se calcule avec la durée : les deux sont masquées ensemble.",
     "d.denivele": "Dénivelé", "d.denivele.d": "Le dénivelé positif de la sortie.",
     "bloques.intro": "Un compte bloqué ne te voit plus, et tu ne le vois plus : profil, recherche, activités. Pour bloquer quelqu'un : « … » sur son profil.",
     "bloques.vide": "Aucun compte bloqué.", debloquer: "Débloquer", fermer: "Fermer", ok: "Enregistré", erreur: "Non enregistré, réessaie.",
@@ -65,7 +65,7 @@ const L: Record<string, Record<string, string>> = {
     "ligues.masque.d": "You keep your place and score, but others see “Runner”, without a photo.",
     "details.intro": "These details are removed from your activities before others see them. You still see everything.",
     "d.titre": "Activity title", "d.titre.d": "Often your city's name: others only see the sport.",
-    "d.duree": "Time", "d.duree.d": "Also hides pace, which could be worked out from it.", "d.allure": "Pace", "d.allure.d": "Your speed per kilometre.",
+    "d.duree": "Time and pace", "d.duree.d": "Pace is worked out from time: both are hidden together.",
     "d.denivele": "Elevation", "d.denivele.d": "The run's elevation gain.",
     "bloques.intro": "A blocked account no longer sees you, and you no longer see it: profile, search, activities. To block someone: “…” on their profile.",
     "bloques.vide": "No blocked accounts.", debloquer: "Unblock", fermer: "Close", ok: "Saved", erreur: "Not saved, try again.",
@@ -89,7 +89,7 @@ const L: Record<string, Record<string, string>> = {
     "ligues.masque.d": "Du behältst Platz und Punkte, andere sehen aber „Läufer“, ohne Foto.",
     "details.intro": "Diese Details werden aus deinen Aktivitäten entfernt, bevor andere sie sehen. Du siehst weiterhin alles.",
     "d.titre": "Titel der Einheit", "d.titre.d": "Oft dein Ortsname: andere sehen nur die Sportart.",
-    "d.duree": "Zeit", "d.duree.d": "Verbirgt auch das Tempo, das sich daraus ergäbe.", "d.allure": "Tempo", "d.allure.d": "Deine Geschwindigkeit pro Kilometer.",
+    "d.duree": "Zeit und Tempo", "d.duree.d": "Das Tempo ergibt sich aus der Zeit: beide werden zusammen verborgen.",
     "d.denivele": "Höhenmeter", "d.denivele.d": "Der positive Höhenunterschied der Einheit.",
     "bloques.intro": "Ein blockiertes Konto sieht dich nicht mehr und du es auch nicht: Profil, Suche, Aktivitäten. Zum Blockieren: „…“ auf dem Profil.",
     "bloques.vide": "Keine blockierten Konten.", debloquer: "Blockierung aufheben", fermer: "Schließen", ok: "Gespeichert", erreur: "Nicht gespeichert, versuche es erneut.",
@@ -113,7 +113,7 @@ const L: Record<string, Record<string, string>> = {
     "ligues.masque.d": "Conservas tu puesto y tu puntuación, pero los demás ven «Corredor», sin foto.",
     "details.intro": "Estos detalles se quitan de tus actividades antes de que los demás las vean. Tú lo sigues viendo todo.",
     "d.titre": "Título de la actividad", "d.titre.d": "A menudo el nombre de tu ciudad: los demás solo ven el deporte.",
-    "d.duree": "Tiempo", "d.duree.d": "También oculta el ritmo, que se deduciría de él.", "d.allure": "Ritmo", "d.allure.d": "Tu velocidad por kilómetro.",
+    "d.duree": "Tiempo y ritmo", "d.duree.d": "El ritmo se calcula con el tiempo: ambos se ocultan juntos.",
     "d.denivele": "Desnivel", "d.denivele.d": "El desnivel positivo de la salida.",
     "bloques.intro": "Una cuenta bloqueada ya no te ve, y tú tampoco la ves: perfil, búsqueda, actividades. Para bloquear: «…» en su perfil.",
     "bloques.vide": "Ninguna cuenta bloqueada.", debloquer: "Desbloquear", fermer: "Cerrar", ok: "Guardado", erreur: "No guardado, inténtalo de nuevo.",
@@ -137,7 +137,7 @@ const L: Record<string, Record<string, string>> = {
     "ligues.masque.d": "Manténs o lugar e a pontuação, mas os outros veem «Corredor», sem foto.",
     "details.intro": "Estes detalhes são retirados das tuas atividades antes de os outros as verem. Tu continuas a ver tudo.",
     "d.titre": "Título da atividade", "d.titre.d": "Muitas vezes o nome da tua cidade: os outros só veem o desporto.",
-    "d.duree": "Tempo", "d.duree.d": "Oculta também o ritmo, que se deduziria dele.", "d.allure": "Ritmo", "d.allure.d": "A tua velocidade por quilómetro.",
+    "d.duree": "Tempo e ritmo", "d.duree.d": "O ritmo calcula-se com o tempo: ambos são ocultados juntos.",
     "d.denivele": "Desnível", "d.denivele.d": "O desnível positivo da saída.",
     "bloques.intro": "Uma conta bloqueada deixa de te ver, e tu deixas de a ver: perfil, pesquisa, atividades. Para bloquear: «…» no perfil dela.",
     "bloques.vide": "Nenhuma conta bloqueada.", debloquer: "Desbloquear", fermer: "Fechar", ok: "Guardado", erreur: "Não guardado, tenta novamente.",
@@ -183,11 +183,18 @@ export function ControlesConfidentialite({ userId, prive: priveInitial, settings
     }).catch(() => setPanneBloques(true));
   }, []);
 
+  // ⚠️ UN ENREGISTREMENT À LA FOIS (relecture du 29/11/2026) : les préférences sont une
+  // seule ligne relue puis réécrite ; deux choix envoyés en même temps s'écrasaient, et
+  // l'un revenait au rechargement. Chaque choix attend que le précédent soit écrit.
+  const [file] = useState(() => ({ derniere: Promise.resolve() as Promise<unknown> }));
+
   /** Applique tout de suite, revient en arrière si le serveur refuse. */
-  async function choisir<T>(avant: T, apres: T, poser: (v: T) => void, patch: Record<string, unknown>) {
+  function choisir<T>(avant: T, apres: T, poser: (v: T) => void, patch: Record<string, unknown>) {
     poser(apres);
-    if (await enregistrer(patch)) { toast.success(d.ok); router.refresh(); }
-    else { poser(avant); toast.error(d.erreur); }
+    file.derniere = file.derniere.then(async () => {
+      if (await enregistrer(patch)) { toast.success(d.ok); router.refresh(); }
+      else { poser(avant); toast.error(d.erreur); }
+    });
   }
 
   async function debloquer(id: string) {

@@ -4,7 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { canSee, type Post } from "@/lib/social/feed";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/social/amisLiens";
-import { estComptePrive, peutVoirProfil, etatDeStatut } from "@/lib/social/confidentialite";
+import { appliquerDetailsMasques, DETAILS_MASQUABLES, estComptePrive, etatDeStatut, lireReglages, normaliserDetails, peutVoirProfil } from "@/lib/social/confidentialite";
+import { bloquesPour } from "@/lib/social/blocages";
 import { athleteAccessible } from "@/lib/social/visibilite";
 
 /**
@@ -82,8 +83,22 @@ export async function GET(req: Request) {
 
   if (error) return NextResponse.json({ error: "Fil indisponible", detail: error.message }, { status: 500 });
 
+  // 29/11/2026 (relecture) : les auteurs bloqués (dans les deux sens) disparaissent du
+  // fil, club compris ; et les détails masqués d'un autre athlète sont retirés ICI, avant
+  // l'envoi, comme sur son profil. Préférences illisibles : on retire tout ce qui peut
+  // l'être plutôt que de le laisser passer.
+  const admin = createAdminClient();
+  const auteursAutres = [...new Set(((rows ?? []) as { user_id: string }[]).map((r) => String(r.user_id)).filter((id) => id !== user.id))];
+  const [bloques, reglages] = await Promise.all([bloquesPour(admin, user.id), lireReglages(admin, auteursAutres)]);
+  if (bloques === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
   const posts = ((rows ?? []) as unknown as (Post & Record<string, unknown>)[])
-    .filter((p) => canSee(p, user.id, followingIds));
+    .filter((p) => canSee(p, user.id, followingIds) && !bloques.has(String(p.user_id)))
+    .map((p) => {
+      const w = (p as { workout?: { title?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null } | null }).workout;
+      if (!w || p.user_id === user.id) return p;
+      const masques = reglages === null ? DETAILS_MASQUABLES : normaliserDetails(reglages.get(String(p.user_id))?.detailsMasques);
+      return { ...p, workout: appliquerDetailsMasques(w, masques) };
+    });
 
   // Quelles publications ai-je déjà encouragées ? Une seule requête pour tout le
   // fil : interroger post par post aurait multiplié les allers-retours par 20.

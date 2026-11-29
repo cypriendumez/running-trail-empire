@@ -9,16 +9,20 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  appliquerDetailsMasques, blocageEntre, BLOQUES_MAX, DETAILS_MASQUABLES, normaliserBloques, normaliserDetails, visibiliteDe,
-} from "../src/lib/social/confidentialite";
+import { appliquerDetailsMasques, DETAILS_MASQUABLES, normaliserDetails, visibiliteDe } from "../src/lib/social/confidentialite";
+import { blocageAvec, bloquesPour, tableBlocagesAbsente } from "../src/lib/social/blocages";
 import { chiffresActivite } from "../src/components/social/ProfilAthlete";
 import { CONFIDENTIALITE_I18N } from "../src/components/settings/ControlesConfidentialite";
 
 let passed = 0; const fails: string[] = [];
-function test(nom: string, fn: () => void) {
-  try { fn(); passed++; console.log("  OK " + nom); }
-  catch (e) { fails.push(`${nom} — ${(e as Error).message}`); console.log("  ✗ " + nom + "\n      " + (e as Error).message); }
+const enAttente: Promise<void>[] = [];
+function test(nom: string, fn: () => void | Promise<void>) {
+  const echec = (e: unknown) => { fails.push(`${nom} — ${(e as Error).message}`); console.log("  ✗ " + nom + "\n      " + (e as Error).message); };
+  try {
+    const r = fn();
+    if (r instanceof Promise) enAttente.push(r.then(() => { passed++; console.log("  OK " + nom); }, echec));
+    else { passed++; console.log("  OK " + nom); }
+  } catch (e) { echec(e); }
 }
 const codeNu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 const A = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -31,7 +35,8 @@ test("détails masqués : seules les valeurs connues passent, dans l'ordre, sans
     const r = normaliserDetails(v);
     assert.ok(r.every((x) => (DETAILS_MASQUABLES as readonly string[]).includes(x)), `« ${JSON.stringify(v)} » laisse passer une valeur inconnue`);
   }
-  assert.deepEqual(normaliserDetails(["allure", "titre", "allure", "pirate"]), ["titre", "allure"]);
+  // « allure » seule n'existe plus (elle se recalculait depuis la durée envoyée) : ignorée.
+  assert.deepEqual(normaliserDetails(["allure", "titre", "duree", "titre", "pirate"]), ["titre", "duree"]);
   assert.deepEqual(normaliserDetails("titre"), [], "une chaîne n'est pas une liste");
 });
 
@@ -42,30 +47,50 @@ test("détails masqués : retirés de l'activité AVANT d'être envoyés, la dur
   const sansDuree = appliquerDetailsMasques(w, ["duree"]);
   assert.equal(sansDuree.duration_seconds, null);
   assert.equal(sansDuree.sans_allure, true, "la durée masquée laisse l'allure, qui la trahit");
-  assert.equal(appliquerDetailsMasques(w, ["allure"]).duration_seconds, 3600, "masquer l'allure ne doit pas retirer la durée");
   assert.equal(appliquerDetailsMasques(w, ["denivele"]).elevation_gain_m, null);
   assert.equal(w.title, "Rouen – Course à pied", "l'activité d'origine a été modifiée en place");
   // Et l'écran respecte l'allure masquée.
   const k = (a: Parameters<typeof chiffresActivite>[0]) => chiffresActivite(a).map((c) => c.k);
-  assert.ok(k({ id: "1", ...appliquerDetailsMasques(w, ["allure"]) }).includes("duree"));
-  assert.ok(!k({ id: "1", ...appliquerDetailsMasques(w, ["allure"]) }).includes("allure"), "l'allure masquée s'affiche quand même");
   assert.ok(!k({ id: "1", ...appliquerDetailsMasques(w, ["duree"]) }).some((x) => x === "allure" || x === "duree"));
 });
 
-// ── Comptes bloqués ──────────────────────────────────────────────────────────
-test("comptes bloqués : des UUID seulement, dédoublonnés, en minuscules, 200 au plus", () => {
-  for (const v of ABSURDES) assert.deepEqual(normaliserBloques(v), [], `« ${JSON.stringify(v)} » donne un blocage`);
-  assert.deepEqual(normaliserBloques([A, A.toUpperCase(), "pas-un-uuid", B]), [A, B]);
-  const beaucoup = Array.from({ length: 500 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
-  assert.equal(normaliserBloques(beaucoup).length, BLOQUES_MAX);
+// ── Comptes bloqués (table `blocages`, migration 045) ─────────────────────────
+type R = { data: unknown; error: unknown };
+const faux = (r: R) => ({ from: () => ({ select: () => ({ or: async () => r }) }) }) as never;
+const ABSENTE = { code: "PGRST205", message: "Could not find the table 'public.blocages' in the schema cache" };
+
+test("la table pas encore créée : aucun blocage n'existe, rien ne casse", async () => {
+  assert.equal(tableBlocagesAbsente(ABSENTE), true);
+  assert.equal(tableBlocagesAbsente({ code: "42P01", message: 'relation "blocages" does not exist' }), true);
+  assert.equal(tableBlocagesAbsente({ code: "57014", message: "timeout" }), false, "une panne passe pour « table absente » (donc « personne de bloqué »)");
+  assert.equal(tableBlocagesAbsente(null), false);
+  assert.deepEqual([...(await bloquesPour(faux({ data: null, error: ABSENTE }), A))!], []);
+  assert.deepEqual(await blocageAvec(faux({ data: null, error: ABSENTE }), A, B), { jeLaiBloque: false, ilMaBloque: false });
 });
 
-test("un blocage compte dans les DEUX sens", () => {
-  const r = new Map<string, Record<string, unknown>>([[A, { bloques: [B] }]]);
-  assert.equal(blocageEntre(r, A, B), true);
-  assert.equal(blocageEntre(r, B, A), true, "celui qui est bloqué voit encore celui qui l'a bloqué");
-  assert.equal(blocageEntre(new Map(), A, B), false);
-  assert.equal(blocageEntre(new Map([[A, { bloques: "B" }]]), A, B), false, "une valeur absurde bloque");
+test("une panne de lecture des blocages se dit (null), jamais « personne »", async () => {
+  assert.equal(await bloquesPour(faux({ data: null, error: { code: "57014", message: "timeout" } }), A), null);
+  assert.equal(await blocageAvec(faux({ data: null, error: { code: "57014", message: "timeout" } }), A, B), null);
+});
+
+test("un blocage compte dans les DEUX sens, et l'on sait qui a bloqué qui", async () => {
+  const lignes = [{ bloqueur: A, bloque: B }];
+  assert.deepEqual([...(await bloquesPour(faux({ data: lignes, error: null }), A))!], [B], "celui que j'ai bloqué reste dans mes listes");
+  assert.deepEqual([...(await bloquesPour(faux({ data: lignes, error: null }), B))!], [A], "celui qui m'a bloqué reste dans mes listes");
+  assert.deepEqual(await blocageAvec(faux({ data: lignes, error: null }), A, B), { jeLaiBloque: true, ilMaBloque: false });
+  assert.deepEqual(await blocageAvec(faux({ data: lignes, error: null }), B, A), { jeLaiBloque: false, ilMaBloque: true });
+});
+
+test("le SQL 045 : table, deux sens, abonnement refusé, publications fermées, sans DROP", () => {
+  const sql = readFileSync("supabase/migrations/045_blocages.sql", "utf8");
+  assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\bdrop\b/i, "un DROP ferait afficher un avertissement destructif à Cyprien");
+  assert.match(sql, /primary key \(bloqueur, bloque\)/);
+  assert.match(sql, /using \(auth\.uid\(\) = bloqueur\) with check \(auth\.uid\(\) = bloqueur\)/, "chacun pourrait lire ou écrire les blocages des autres");
+  assert.match(sql, /\(bloqueur = a and bloque = b\) or \(bloqueur = b and bloque = a\)/, "le blocage ne compte que dans un sens");
+  assert.match(sql, /revoke all on function public\.bloque_entre\(uuid, uuid\) from public, anon;/);
+  assert.match(sql, /before insert on public\.follows[\s\S]{0,80}follows_refuse_bloques/, "la base laisse recréer l'abonnement");
+  assert.match(sql, /not public\.bloque_entre\(user_id, auth\.uid\(\)\)/, "les publications restent lisibles entre comptes bloqués");
+  assert.match(sql, /exiger_aal2_si_mfa on public\.blocages as restrictive/, "la double authentification ne protège pas la table");
 });
 
 test("la visibilité des activités : défaut « tous », valeur absurde ignorée", () => {
@@ -75,19 +100,21 @@ test("la visibilité des activités : défaut « tous », valeur absurde ignoré
 });
 
 // ── Les routes et pages : ce qui protège ne doit pas disparaître ──────────────
-test("bloquer : lecture fatale, abonnements coupés dans les deux sens, échecs journalisés", () => {
+test("bloquer : une ligne atomique, seulement quelqu'un de visible, abonnements coupés, échecs dits", () => {
   const r = codeNu("src/app/api/social/bloquer/route.ts");
-  assert.match(r, /if \(eLecture\) return NextResponse\.json\([^;]*status: 503 \}\);/, "une lecture ratée écraserait toutes les préférences");
+  assert.match(r, /from\("blocages"\)\.upsert\(\{ bloqueur: user\.id, bloque: cible \}/, "le blocage n'est plus une ligne atomique");
+  assert.doesNotMatch(r, /from\("notifications"\)/, "le blocage repasse par la ligne de préférences réécrite en entier");
   assert.match(r, /if \(!estUuid\(athleteId\) \|\| typeof bloquer !== "boolean"\)/);
   assert.match(r, /if \(cible === user\.id\)/, "on peut se bloquer soi-même");
+  assert.match(r, /const accessible = await athleteAccessible\(admin, cible\);[\s\S]{0,250}status: 404/, "un identifiant deviné peut être bloqué (et son nom lu)");
   assert.match(r, /and\(follower_id\.eq\.\$\{user\.id\},following_id\.eq\.\$\{cible\}\),and\(follower_id\.eq\.\$\{cible\},following_id\.eq\.\$\{user\.id\}\)/, "les abonnements ne sont plus coupés dans les deux sens");
-  assert.equal((r.match(/await journaliserEchec\(/g) ?? []).length, 2, "un échec d'écriture du blocage n'atteint plus error_logs");
-  assert.match(r, /if \(eSuivis\) \{[\s\S]{0,300}status: 500/, "des abonnements restés en place s'annoncent réussis");
+  assert.equal((r.match(/await journaliserEchec\(/g) ?? []).length, 3, "un échec d'écriture n'atteint plus error_logs");
+  assert.match(r, /!estMasque\(masques, id\) \? \{ id, full_name: p\.full_name/, "la liste des bloqués dévoile le nom d'un athlète masqué");
 });
 
 test("un compte bloqué disparaît partout : profil, recherche, contacts, fil, abonnement", () => {
   const page = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
-  const iBloque = page.indexOf("normaliserBloques(reglage.get(id)?.bloques).includes(user.id)) return introuvable");
+  const iBloque = page.indexOf("if (blocage.ilMaBloque) return introuvable;");
   assert.ok(iBloque > 0, "un athlète qui m'a bloqué reste visible sur son profil");
   assert.ok(iBloque < page.indexOf('from("workouts")'), "les séances sont lues avant de vérifier le blocage");
   assert.match(page, /const voitActivites = !jeLaiBloque && peutVoirActivites\(/, "on voit les activités de quelqu'un qu'on a bloqué");
@@ -99,11 +126,22 @@ test("un compte bloqué disparaît partout : profil, recherche, contacts, fil, a
   assert.match(contacts, /!bloques\.has\(p\.id\)/, "les contacts montrent les comptes bloqués");
   assert.match(contacts, /if \(error \|\| eSuivis \|\| bloques === null\) return NextResponse\.json\([^;]*status: 503 \}\);/, "une panne des abonnements affiche « Suivre » à un abonné (le clic le désabonnerait)");
   const vis = codeNu("src/lib/social/visibilite.ts");
-  assert.match(vis, /if \(visiteur && blocageEntre\(reglages, id, visiteur\)\) return false;/);
-  assert.match(vis, /if \(error \|\| reglages === null\) return null;/, "une panne des préférences passe pour « accessible »");
+  assert.match(vis, /visiteur \? bloqueEntre\(admin, id, visiteur\)/);
+  assert.match(vis, /if \(error \|\| bloque === null\) return null;/, "une panne des blocages passe pour « accessible »");
+  assert.match(vis, /if \(bloque\) return false;/);
+  // Commentaires et « j'aime » (relecture du 29/11) : refusés entre comptes bloqués.
+  const inter = codeNu("src/app/api/social/interact/route.ts");
+  assert.match(inter, /const bloque = await bloqueEntre\(createAdminClient\(\), String\(\(post as \{ user_id: string \}\)\.user_id\), user\.id\);\s*if \(bloque === null\)[^;]*;\s*if \(bloque\) return NextResponse\.json\(\{ error: "Publication introuvable" \}, \{ status: 404 \}\);/, "un compte bloqué peut encore commenter ou aimer");
+  assert.ok(inter.indexOf("bloqueEntre(") < inter.indexOf('if (raw.action === "comment")'), "le blocage est vérifié après l'écriture");
+  const feed = codeNu("src/app/api/social/feed/route.ts");
+  assert.match(feed, /canSee\(p, user\.id, followingIds\) && !bloques\.has\(String\(p\.user_id\)\)/, "le fil (club compris) montre les comptes bloqués");
+  assert.match(feed, /if \(bloques === null\) return NextResponse\.json\(\{ error: "Fil indisponible" \}, \{ status: 503 \}\);/);
 });
 
-test("détails masqués appliqués côté SERVEUR, sauf pour soi-même", () => {
+test("détails masqués appliqués côté SERVEUR, sauf pour soi-même — profil ET fil", () => {
+  const feed = codeNu("src/app/api/social/feed/route.ts");
+  assert.match(feed, /const masques = reglages === null \? DETAILS_MASQUABLES : normaliserDetails\(reglages\.get\(String\(p\.user_id\)\)\?\.detailsMasques\);/, "le fil laisse passer les détails masqués (ou les montre sur panne)");
+  assert.match(feed, /return \{ \.\.\.p, workout: appliquerDetailsMasques\(w, masques\) \};/);
   const page = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
   assert.match(page, /const details = soiMeme \? \[\] : normaliserDetails\(reglage\.get\(id\)\?\.detailsMasques\);/);
   assert.match(page, /\.map\(\(w\) => appliquerDetailsMasques\(/, "les détails masqués partent quand même vers le navigateur");
@@ -120,7 +158,7 @@ test("l'aperçu « comme un inconnu » ne s'ouvre que sur SON profil, et appliqu
 test("les ligues : l'option « avec mon nom » est enfin LUE (elle ne faisait rien)", () => {
   const l = codeNu("src/app/dashboard/leagues/page.tsx");
   assert.match(l, /const cache = reglages === null \|\| reglages\.get\(id\)\?\.leaguePublic === false;/, "l'option des ligues est de nouveau ignorée (ou une panne expose les noms)");
-  assert.match(l, /cache \? \{ \.\.\.m, profiles: \{ full_name: null, avatar_url: null,/);
+  assert.match(l, /cache \? \{ \.\.\.m, user_id: `anonyme-\$\{i\}`, profiles: \{ full_name: null, avatar_url: null,/, "un membre anonyme garde son identifiant (qui ouvre son profil)");
   assert.match(l, /if \(id === user\.id\) return m;/, "le coureur ne se voit plus lui-même");
 });
 
@@ -147,5 +185,12 @@ test("les textes des contrôles existent dans les 5 langues, sans trou", () => {
   for (const d of DETAILS_MASQUABLES) assert.ok(CONFIDENTIALITE_I18N.fr[`d.${d}`], `détail sans libellé : ${d}`);
 });
 
-console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
-if (fails.length) { for (const f of fails) console.log(`  ✗ ${f}`); process.exit(1); }
+test("l'onglet enregistre un choix à la fois (deux choix croisés s'écrasaient)", () => {
+  const c = codeNu("src/components/settings/ControlesConfidentialite.tsx");
+  assert.match(c, /file\.derniere = file\.derniere\.then\(async \(\) => \{/, "les choix repartent en parallèle et s'écrasent");
+});
+
+void Promise.all(enAttente).then(() => {
+  console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
+  if (fails.length) { for (const f of fails) console.log(`  ✗ ${f}`); process.exit(1); }
+});

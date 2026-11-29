@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { bloqueEntre } from "@/lib/social/blocages";
 import { cleanBody, canComment, MAX_COMMENT } from "@/lib/social/feed";
 import { verdictGrossierete } from "@/lib/social/moderation";
 
@@ -26,6 +28,13 @@ export async function POST(req: Request) {
   // encourager ce qu'on n'a pas le droit de voir devient impossible.
   const { data: post } = await sb.from("activity_posts").select("id, user_id, visibility, created_at").eq("id", postId).maybeSingle();
   if (!post) return NextResponse.json({ error: "Publication introuvable" }, { status: 404 });
+  // 29/11/2026 : entre deux comptes bloqués, ni commentaire ni encouragement (relecture :
+  // un compte bloqué pouvait encore commenter les publications publiques de l'autre).
+  if (String((post as { user_id: string }).user_id) !== user.id) {
+    const bloque = await bloqueEntre(createAdminClient(), String((post as { user_id: string }).user_id), user.id);
+    if (bloque === null) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
+    if (bloque) return NextResponse.json({ error: "Publication introuvable" }, { status: 404 });
+  }
 
   if (raw.action === "comment") {
     const body = cleanBody(raw.body, MAX_COMMENT);

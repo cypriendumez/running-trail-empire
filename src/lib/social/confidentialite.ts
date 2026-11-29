@@ -94,9 +94,14 @@ export const COLONNES_ACTIVITE_PUBLIQUE = "id, title, type, sport, date, distanc
 // quelque chose de très similaire à Strava, voire mieux ». Tout vit dans les
 // préférences (`notifications`, type `user_settings`) : aucune table à créer.
 
-/** Les détails qu'un athlète peut masquer sur ses activités (Strava : « Détails masqués »). */
-export type DetailMasquable = "titre" | "duree" | "allure" | "denivele";
-export const DETAILS_MASQUABLES: readonly DetailMasquable[] = ["titre", "duree", "allure", "denivele"];
+/**
+ * Les détails qu'un athlète peut masquer sur ses activités (Strava : « Détails masqués »).
+ * ⚠️ PAS D'« ALLURE » SEULE (relecture du 29/11/2026) : l'allure se recalcule à partir de
+ * la distance et de la durée, qui partent vers le navigateur. La masquer sans masquer la
+ * durée ne la cachait qu'à l'écran. « Durée » masque donc les deux.
+ */
+export type DetailMasquable = "titre" | "duree" | "denivele";
+export const DETAILS_MASQUABLES: readonly DetailMasquable[] = ["titre", "duree", "denivele"];
 export function normaliserDetails(v: unknown): DetailMasquable[] {
   if (!Array.isArray(v)) return [];
   return DETAILS_MASQUABLES.filter((d) => v.includes(d));
@@ -105,8 +110,8 @@ export function normaliserDetails(v: unknown): DetailMasquable[] {
 /**
  * Une activité telle qu'un AUTRE athlète la reçoit : les détails masqués sont retirés
  * AVANT de quitter le serveur (jamais cachés seulement à l'écran). La durée masquée
- * emporte l'allure (elle s'en déduirait) ; le titre masqué devient vide (l'écran écrit
- * alors le sport).
+ * emporte l'allure (retirée de fait : sans durée, elle ne se calcule plus) ; le titre
+ * masqué devient vide (l'écran écrit alors « Activité »).
  */
 export function appliquerDetailsMasques<A extends { title?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null }>(
   a: A, masques: readonly DetailMasquable[],
@@ -115,18 +120,8 @@ export function appliquerDetailsMasques<A extends { title?: string | null; durat
   if (masques.includes("titre")) out.title = null;
   if (masques.includes("duree")) out.duration_seconds = null;
   if (masques.includes("denivele")) out.elevation_gain_m = null;
-  if (masques.includes("allure") || masques.includes("duree")) out.sans_allure = true;
+  if (masques.includes("duree")) out.sans_allure = true;
   return out;
-}
-
-/** Les comptes bloqués d'un athlète : des UUID, dédoublonnés, 200 au plus. */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const BLOQUES_MAX = 200;
-export function normaliserBloques(v: unknown): string[] {
-  if (!Array.isArray(v)) return [];
-  const vus = new Set<string>();
-  for (const x of v) if (typeof x === "string" && UUID_RE.test(x)) vus.add(x.toLowerCase());
-  return [...vus].slice(0, BLOQUES_MAX);
 }
 
 /** Les préférences de plusieurs athlètes en UNE lecture ; `null` = lecture impossible. */
@@ -137,12 +132,6 @@ export async function lireReglages(admin: SupabaseClient, ids: string[]): Promis
   const m = new Map<string, Record<string, unknown>>();
   for (const r of data ?? []) m.set(String((r as { user_id: string }).user_id), ((r as { data?: Record<string, unknown> }).data ?? {}));
   return m;
-}
-
-/** A et B se sont-ils bloqués (dans un sens ou dans l'autre) ? */
-export function blocageEntre(reglages: Map<string, Record<string, unknown>>, a: string, b: string): boolean {
-  return normaliserBloques(reglages.get(a)?.bloques).includes(b.toLowerCase())
-    || normaliserBloques(reglages.get(b)?.bloques).includes(a.toLowerCase());
 }
 
 /** La visibilité des activités lue dans des préférences déjà chargées (défaut « tous »). */

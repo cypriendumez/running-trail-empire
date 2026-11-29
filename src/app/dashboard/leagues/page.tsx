@@ -115,11 +115,14 @@ export default async function LeaguesPage() {
     // Préférences illisibles : tout le monde anonyme plutôt que personne (jamais exposer).
     const ids = leagueMembers.map((m) => String(m.user_id)).filter((id) => id !== user.id);
     const reglages = await lireReglages(createAdminClient(), ids);
-    leagueMembers = leagueMembers.map((m) => {
+    // ⚠️ ET L'IDENTIFIANT AUSSI (relecture du 29/11/2026) : retirer le nom en laissant
+    // `user_id` dans la page ne cachait rien, l'identifiant ouvre le profil. Un membre
+    // anonyme reçoit un identifiant neutre, propre à cette page.
+    leagueMembers = leagueMembers.map((m, i) => {
       const id = String(m.user_id);
       if (id === user.id) return m;
       const cache = reglages === null || reglages.get(id)?.leaguePublic === false;
-      return cache ? { ...m, profiles: { full_name: null, avatar_url: null, league: (m.profiles as { league?: unknown } | null)?.league ?? null } } : m;
+      return cache ? { ...m, user_id: `anonyme-${i}`, profiles: { full_name: null, avatar_url: null, league: (m.profiles as { league?: unknown } | null)?.league ?? null } } : m;
     });
   }
 

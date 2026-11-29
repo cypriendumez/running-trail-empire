@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/social/amisLiens";
 import { athletesMasques, estMasque } from "@/lib/social/visibilite";
-import { appliquerDetailsMasques, COLONNES_ACTIVITE_PUBLIQUE, estComptePrive, etatDeStatut, lireReglages, normaliserBloques, normaliserDetails, peutVoirActivites, peutVoirProfil, visibiliteDe } from "@/lib/social/confidentialite";
+import { blocageAvec } from "@/lib/social/blocages";
+import { appliquerDetailsMasques, COLONNES_ACTIVITE_PUBLIQUE, estComptePrive, etatDeStatut, lireReglages, normaliserDetails, peutVoirActivites, peutVoirProfil, visibiliteDe } from "@/lib/social/confidentialite";
 import { ProfilAthlete } from "@/components/social/ProfilAthlete";
 import { PROFIL_I18N } from "@/components/social/profilI18n";
 import { getPublicLang } from "@/lib/i18n/serverLang";
@@ -49,7 +50,7 @@ export default async function ProfilAthletePage({ params, searchParams }: { para
   const enApercu = vraiMoi && apercu === "1";
   const soiMeme = vraiMoi && !enApercu;
   const admin = createAdminClient();
-  const [{ data: athlete, error: eA }, masques, prive, { data: lien, error: eLien }, abonnes, abonnements, reglage] = await Promise.all([
+  const [{ data: athlete, error: eA }, masques, prive, { data: lien, error: eLien }, abonnes, abonnements, reglage, blocage] = await Promise.all([
     sb.from("athletes_publics").select("id, full_name, avatar_url, league, onboarding_completed").eq("id", id).maybeSingle(),
     athletesMasques(admin),
     estComptePrive(admin, id),
@@ -57,13 +58,14 @@ export default async function ProfilAthletePage({ params, searchParams }: { para
     admin.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", id).eq("status", "accepted"),
     admin.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", id).eq("status", "accepted"),
     lireReglages(admin, [id, user.id]),
+    vraiMoi ? Promise.resolve({ jeLaiBloque: false, ilMaBloque: false }) : blocageAvec(admin, user.id, id),
   ]);
 
   // ⚠️ UNE PANNE N'EST PAS « INTROUVABLE » : on le dit, et on propose de réessayer.
   // ⚠️ ET UN LIEN ILLISIBLE N'EST PAS « JE NE LE SUIS PAS » (relecture du 29/11) : le
   // bouton afficherait « Suivre » à un abonné, et le clic (une BASCULE) le désabonnerait.
   // Même chose pour le réglage privé illisible : ni cadenas ni « public » inventés.
-  if (eA || eLien || prive === null || reglage === null) {
+  if (eA || eLien || prive === null || reglage === null || blocage === null) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center px-6 py-24 text-center">
         <p className="text-sm text-zinc-600">{L.indispo}</p>
@@ -77,8 +79,8 @@ export default async function ProfilAthletePage({ params, searchParams }: { para
 
   // Comptes bloqués : bloqué PAR lui → il n'existe pas pour moi ; bloqué PAR moi → je le
   // vois seulement pour pouvoir le débloquer.
-  if (!vraiMoi && normaliserBloques(reglage.get(id)?.bloques).includes(user.id)) return introuvable;
-  const jeLaiBloque = !vraiMoi && normaliserBloques(reglage.get(user.id)?.bloques).includes(id);
+  if (blocage.ilMaBloque) return introuvable;
+  const jeLaiBloque = blocage.jeLaiBloque;
   const etat = enApercu ? "aucun" : etatDeStatut((lien as { status?: string } | null)?.status);
   // Un compte privé ne livre à un non-abonné que son NOM et sa PHOTO, comme le promet
   // le réglage : ni ligue, ni compteurs (relecture du 29/11/2026).
@@ -110,9 +112,10 @@ export default async function ProfilAthletePage({ params, searchParams }: { para
     <ProfilAthlete
       profil={{
         id, soiMeme, prive, etat, visible: visible && !jeLaiBloque,
-        nom: a.full_name, avatar: a.avatar_url, ligue: visible ? a.league : null,
-        abonnes: !visible || abonnes.error ? null : abonnes.count ?? 0,
-        abonnements: !visible || abonnements.error ? null : abonnements.count ?? 0,
+        // Compte bloqué par moi : rien d'autre que le nom et la photo, comme un compte privé.
+        nom: a.full_name, avatar: a.avatar_url, ligue: visible && !jeLaiBloque ? a.league : null,
+        abonnes: !visible || jeLaiBloque || abonnes.error ? null : abonnes.count ?? 0,
+        abonnements: !visible || jeLaiBloque || abonnements.error ? null : abonnements.count ?? 0,
         // Pourquoi on ne voit pas les activités : pour le dire en une phrase.
         activitesCachees: voitActivites ? null : jeLaiBloque ? "bloque" : !visible ? "prive" : visibilite === "abonnes" ? "abonnes" : "moi",
         bloque: jeLaiBloque,

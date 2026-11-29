@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { blocageEntre, lireReglages, normaliserBloques } from "./confidentialite";
+import { bloqueEntre } from "./blocages";
 
 /**
  * Les athlètes qui ont décoché « visible dans la communauté » (Paramètres).
@@ -38,31 +38,16 @@ export const estMasque = (masques: Set<string>, id: string) => masques.has("*") 
  * s'abonner à lui. Une seule règle, appelée par les trois.
  */
 export async function athleteAccessible(admin: SupabaseClient, id: string, visiteur?: string): Promise<boolean | null> {
-  const [{ data, error }, masques, reglages] = await Promise.all([
+  const [{ data, error }, masques, bloque] = await Promise.all([
     admin.from("athletes_publics").select("onboarding_completed").eq("id", id).maybeSingle(),
     athletesMasques(admin),
     // 29/11/2026 : un blocage, dans un sens ou dans l'autre, efface aussi l'athlète.
-    visiteur ? lireReglages(admin, [id, visiteur]) : Promise.resolve(new Map<string, Record<string, unknown>>()),
+    visiteur ? bloqueEntre(admin, id, visiteur) : Promise.resolve(false),
   ]);
-  if (error || reglages === null) return null;
+  if (error || bloque === null) return null;
   if (!data || (data as { onboarding_completed?: boolean | null }).onboarding_completed !== true) return false;
-  if (visiteur && blocageEntre(reglages, id, visiteur)) return false;
+  if (bloque) return false;
   return !estMasque(masques, id);
 }
 
-/**
- * Les athlètes à écarter des listes de `moi` (suggestions, recherche, contacts) : ceux
- * qu'il a bloqués et ceux qui l'ont bloqué. Lecture en échec : `null` (la route le dit).
- */
-export async function bloquesPour(admin: SupabaseClient, moi: string): Promise<Set<string> | null> {
-  const { data, error } = await admin.from("notifications").select("user_id, data").eq("type", "user_settings");
-  if (error) return null;
-  const out = new Set<string>();
-  for (const r of data ?? []) {
-    const id = String((r as { user_id: string }).user_id);
-    const liste = normaliserBloques(((r as { data?: Record<string, unknown> }).data ?? {}).bloques);
-    if (id === moi) for (const b of liste) out.add(b);
-    else if (liste.includes(moi.toLowerCase())) out.add(id);
-  }
-  return out;
-}
+export { bloquesPour } from "./blocages";
