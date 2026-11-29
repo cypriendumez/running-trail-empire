@@ -47,3 +47,23 @@ comment on function public.follows_statut_impose() is
 create or replace trigger follows_statut_impose
   before insert or update on public.follows
   for each row execute function public.follows_statut_impose();
+
+-- ── 2. LES PUBLICATIONS D'UN COMPTE PRIVÉ, EN BASE AUSSI ─────────────────────
+-- Relu le 29/11/2026 sur la base de production : `posts_lecture` laisse TOUT inscrit
+-- lire une publication `public`, compte privé ou non. L'application filtre (route
+-- /api/social/feed?auteur=), mais un appel direct à PostgREST lirait quand même les
+-- publications « publiques » d'un compte privé, et par ricochet leurs commentaires et
+-- encouragements (leurs politiques de lecture passent par celle-ci).
+-- Nouvelle règle : public ET compte public → tout inscrit ; sinon (public ou abonnés)
+-- → abonné ACCEPTÉ seulement ; « private » → l'auteur seul. `alter policy` (pas de
+-- DROP, pas de fenêtre sans politique), comme en 021.
+alter policy posts_lecture on public.activity_posts
+  using (
+    auth.uid() = user_id
+    or (visibility = 'public' and public.compte_est_prive(user_id) = false)
+    or (visibility in ('public', 'followers') and exists (
+          select 1 from public.follows f
+          where f.following_id = activity_posts.user_id
+            and f.follower_id = auth.uid()
+            and f.status = 'accepted'))
+  );

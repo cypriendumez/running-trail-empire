@@ -79,14 +79,16 @@ export default async function ProfilAthletePage({ params }: { params: Promise<{ 
     aPartager = aPartager.filter((w) => !pris.has(String((w as { id: string }).id))).slice(0, 8);
   }
 
+  // Un compte privé ne livre à un non-abonné que son NOM et sa PHOTO, comme le promet
+  // le réglage : ni ligue, ni compteurs (relecture du 29/11/2026).
+  const visible = peutVoirProfil({ soiMeme, prive, etat });
   return (
     <ProfilAthlete
       profil={{
-        id, soiMeme, prive, etat,
-        nom: a.full_name, avatar: a.avatar_url, ligue: a.league,
-        abonnes: abonnes.error ? null : abonnes.count ?? 0,
-        abonnements: abonnements.error ? null : abonnements.count ?? 0,
-        visible: peutVoirProfil({ soiMeme, prive, etat }),
+        id, soiMeme, prive, etat, visible,
+        nom: a.full_name, avatar: a.avatar_url, ligue: visible ? a.league : null,
+        abonnes: !visible || abonnes.error ? null : abonnes.count ?? 0,
+        abonnements: !visible || abonnements.error ? null : abonnements.count ?? 0,
       }}
       seances={aPartager as never}
     />

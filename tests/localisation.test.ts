@@ -131,7 +131,7 @@ test("la carte : un seul bouton « Activer », une feuille qui recharge, le rece
   assert.doesNotMatch(src, /getCurrentPosition\(/, "une demande de position contourne le module");
   assert.match(src, /if \(perm === "denied"\) \{[\s\S]{0,300}setGeoFeuille\(true\);/, "un refus enregistré n'ouvre plus la feuille d'aide");
   assert.match(src, /geo === "bloquee" \? void activerLocalisation\(\)/, "le bouton du bandeau ne demande plus l'accord");
-  assert.match(src, /if \(geo !== "ok" && !positionCarte\) \{ void activerLocalisation\(\); return; \}/, "le bouton de recentrage ne demande plus l'accord sans position");
+  assert.match(src, /if \(geo !== "ok" && !positionCarte\) \{ if \(geo !== "cherche"\) void activerLocalisation\(\); return; \}/, "le bouton de recentrage ne demande plus l'accord sans position");
   // ⚠️ « J'ai accepté, ça ne marche pas » : Safari garde le refus dans la page ouverte.
   assert.match(src, /window\.location\.reload\(\)/, "la feuille ne recharge plus la page après l'autorisation");
   assert.match(src, /surveillerPermission\(/, "une autorisation donnée dans les réglages n'est plus entendue");

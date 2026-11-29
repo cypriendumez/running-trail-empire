@@ -132,6 +132,26 @@ test("Messenger sans application : le lien est copié et le repli web existe", (
   assert.match(f, /ciblesPour\(\{ mobile, apple \}\)\.map/, "la feuille affiche de nouveau toutes les applications, boutons morts compris");
 });
 
+test("une DEMANDE en attente n'est pas un suivi : ni ami, ni messagerie (relecture du 29/11)", async () => {
+  const { amisMutuels, peutEcrire } = await import("../src/lib/social/amis");
+  // B (privé) suit A ; A a seulement DEMANDÉ à suivre B.
+  const liens = [{ follower_id: "B", following_id: "A", status: "accepted" }, { follower_id: "A", following_id: "B", status: "pending" }];
+  assert.deepEqual(amisMutuels("A", liens), [], "une demande non acceptée fait un ami");
+  assert.equal(peutEcrire("A", "B", liens), false, "une demande non acceptée ouvre la messagerie d'un compte privé");
+  liens[1].status = "accepted";
+  assert.equal(peutEcrire("A", "B", liens), true, "une demande acceptée n'ouvre plus la messagerie");
+  for (const f of ["src/app/api/messages/route.ts", "src/app/api/social/amis/route.ts"]) {
+    assert.match(codeNu(f), /\.select\("follower_id,following_id,status"\)\s*\.or\([^)]*\)\s*\.eq\("status", "accepted"\)/, `${f} : les demandes en attente comptent comme des suivis`);
+  }
+});
+
+test("un profil privé ne livre que le nom et la photo à un non-abonné", () => {
+  const p = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
+  assert.match(p, /ligue: visible \? a\.league : null/, "la ligue d'un compte privé sort");
+  assert.match(p, /abonnes: !visible \|\| abonnes\.error \? null/, "les compteurs d'un compte privé sortent");
+  assert.match(p, /abonnements: !visible \|\| abonnements\.error \? null/);
+});
+
 // ── 4. Les routes : ce qui protège les données ne doit pas disparaître ───────
 test("suivre : le statut se décide côté serveur, jamais d'après le client", () => {
   const r = codeNu("src/app/api/social/follow/route.ts");
@@ -187,7 +207,7 @@ test("la page profil : colonnes publiques seulement, masqués et inachevés invi
   assert.match(p, /from\("athletes_publics"\)\.select\("id, full_name, avatar_url, league, onboarding_completed"\)/, "le profil lit d'autres colonnes que les publiques");
   assert.doesNotMatch(p, /from\("profiles"\)\.select\("\*"\)/, "le profil lit `profiles` en entier (clé intervals.icu, e-mail…)");
   assert.match(p, /a\.onboarding_completed !== true \|\| estMasque\(masques, id\)/, "un compte masqué ou inachevé se dévoile par son identifiant");
-  assert.match(p, /visible: peutVoirProfil\(\{ soiMeme, prive, etat \}\)/);
+  assert.match(p, /const visible = peutVoirProfil\(\{ soiMeme, prive, etat \}\);/);
   assert.match(p, /const id = estUuid\(brut\) \? brut\.toLowerCase\(\) : null;/, "un identifiant absurde part en base");
   // Les séances (données de santé) ne sont lues que pour SOI.
   assert.match(p, /soiMeme\s*\?\s*sb\.from\("workouts"\)/, "les séances d'un autre athlète sont lues");
@@ -196,7 +216,8 @@ test("la page profil : colonnes publiques seulement, masqués et inachevés invi
 test("le réglage « Compte privé » s'écrit dans le profil, et son échec se dit", () => {
   const r = codeNu("src/app/api/settings/route.ts");
   assert.match(r, /await sb\.from\("profiles"\)\.update\(\{ is_private: body\.comptePrive \}\)\.eq\("id", user\.id\)/);
-  assert.match(r, /if \(ePrive\) \{[\s\S]{0,200}status: 500/, "un compte resté public s'annonce « privé »");
+  assert.match(r, /if \(ePrive\) \{\s*await journaliserEchec\([^;]*\);\s*return NextResponse\.json\([^;]*status: 500 \}\);/, "un compte resté public s'annonce « privé » (ou l'échec ne va pas dans error_logs)");
+  assert.match(r, /if \(eDemandes\) \{\s*await journaliserEchec\([^;]*\);\s*return NextResponse\.json\([^;]*status: 500 \}\);/, "des demandes restées bloquées s'annoncent réussies (relecture du 29/11)");
   assert.match(r, /if \(body\.comptePrive === false\) \{[\s\S]{0,200}\.eq\("following_id", user\.id\)\.eq\("status", "pending"\)/, "repasser public laisse des demandes bloquées");
   assert.match(codeNu("src/components/settings/SettingsView.tsx"), /togglePref\("comptePrive", !comptePrive, setComptePrive\)/, "le réglage a quitté Paramètres");
 });

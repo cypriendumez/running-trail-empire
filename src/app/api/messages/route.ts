@@ -63,8 +63,10 @@ export async function POST(req: Request) {
   const destinataire = String(b.to ?? "").trim();
   if (destinataire) {
     const { data: liens, error: eLiens } = await admin.from("follows")
-      .select("follower_id,following_id")
-      .or(`follower_id.eq.${user.id},following_id.eq.${user.id}`);
+      .select("follower_id,following_id,status")
+      .or(`follower_id.eq.${user.id},following_id.eq.${user.id}`)
+      // Une demande en attente (compte privé) n'est pas un suivi : elle n'ouvre rien.
+      .eq("status", "accepted");
     // ⚠️ Une panne n'est pas un refus de droit (08/11/2026) : elle répondait « Vous ne pouvez
     // pas écrire à cet athlète » (403, que personne ne journalise). 503, réessayable.
     if (eLiens) return NextResponse.json({ error: "Envoi momentanément impossible, réessaie dans un instant." }, { status: 503 });

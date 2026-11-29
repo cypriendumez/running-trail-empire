@@ -1156,7 +1156,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
         actif={suiviCarte}
         titre={d["map.recentrer"]}
         // Sans position, ce bouton est le chemin le plus naturel : il demande l'accord.
-        onClick={() => { if (geo !== "ok" && !positionCarte) { void activerLocalisation(); return; } setSuiviCarte(true); setRecentrages((n) => n + 1); }}
+        onClick={() => { if (geo !== "ok" && !positionCarte) { if (geo !== "cherche") void activerLocalisation(); return; } setSuiviCarte(true); setRecentrages((n) => n + 1); }}
       >
         <LocateFixed className="h-5 w-5" />
       </BtnCarte>
