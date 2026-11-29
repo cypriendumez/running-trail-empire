@@ -245,6 +245,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
    * le bouton « Arrêter » enregistre vraiment la course.
    */
   const [libre, setLibre] = useState(false);
+  // Sur ordinateur, pas de mode « Libre » (rien à envoyer à la montre) : souris branchée en
+  // plein réglage libre → retour à l'objectif, que l'envoi peut porter.
+  useEffect(() => { if (ordinateur === true && libre && phase === "setup") setLibre(false); }, [ordinateur, libre, phase]);
   const [paceLibre, setPaceLibre] = useState(6);      // min/km
   const [fcLo, setFcLo] = useState(130);
   const [fcHi, setFcHi] = useState(145);
@@ -1745,7 +1748,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 L'écran n'offrait que des objectifs : une distance ET un temps en allure,
                 une des cinq zones en cardio. On ne pouvait pas simplement partir courir à
                 l'allure de son choix, ni tenir une fourchette de battements à soi. */}
-            <div className="mb-4 flex flex-wrap items-center gap-3">
+            {/* ⚠️ PAS SUR ORDINATEUR (Cyprien, 29/11/2026) : « Libre » n'y mène à rien — pas
+                d'objectif à envoyer à la montre, pas de « Démarrer ». Avec un seul choix
+                restant, le sélecteur entier disparaît. */}
+            {ordinateur !== true && (
+            <div className={`mb-4 flex flex-wrap items-center gap-3 ${CACHE_SUR_ORDINATEUR}`}>
               <div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">
                 {([[false, d["md.objectif"]], [true, d["md.libre"]]] as const).map(([v, l]) => (
                   <button key={String(v)} onClick={() => setLibre(v)}
@@ -1760,6 +1767,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 </p>
               )}
             </div>
+            )}
 
             {targetMode === "pace" && libre ? (
             /* ── ALLURE LIBRE : une seule chose à régler, l'allure ── */

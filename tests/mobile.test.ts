@@ -413,6 +413,10 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   assert.match(gr, /onClick=\{sendToWatch\}[\s\S]{0,400}className=\{ordinateur\s*\? "[^"]*bg-white[^"]*text-emerald-700/, "sur ordinateur, l'envoi à la montre n'est pas le bouton principal");
   // Relecture du 29/11 : « Pas de montre ? Lance la séance ici » n'a plus de sens sans « Démarrer ».
   assert.match(gr, /\{ordinateur \? d\["co\.subOrdi"\] : d\["co\.sub"\]\}/, "sur ordinateur, les séances du coach invitent encore à les lancer ici");
+  // Cyprien, 29/11 : « Libre » n'a plus d'action sur ordinateur (rien à envoyer, pas de Démarrer) → masqué,
+  // dès le rendu serveur (classe) ; et une souris branchée en plein réglage libre ramène à l'objectif.
+  assert.match(gr, /\{ordinateur !== true && \(\s*<div className=\{`mb-4 flex flex-wrap items-center gap-3 \$\{CACHE_SUR_ORDINATEUR\}`\}>\s*<div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">\s*\{\(\[\[false, d\["md\.objectif"\]\], \[true, d\["md\.libre"\]\]\]/, "le choix « Libre » reste proposé sur ordinateur");
+  assert.match(gr, /useEffect\(\(\) => \{ if \(ordinateur === true && libre && phase === "setup"\) setLibre\(false\); \}, \[ordinateur, libre, phase\]\);/, "un ordinateur peut rester en mode libre, sans aucune action");
   // Revue de la page (29/11) : un bouton rond allumé se lit « allumé » (vert), plus en noir ;
   // et le titre du bloc ne répète plus « Allure », que dit déjà le bouton du dessous.
   const btn = codeNu("src/components/carte/commandesCarte.tsx");
