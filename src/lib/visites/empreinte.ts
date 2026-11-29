@@ -81,6 +81,8 @@ const GABARITS: [RegExp, string][] = [
   [/^\/dashboard\/shop\/[^/]+$/, "/dashboard/shop/[slug]"],
   [/^\/suivre\/[^/]+$/, "/suivre/[id]"],
   [/^\/amis\/[^/]+$/, "/amis/[id]"],
+  // Le profil d'un athlète (29/11/2026) : l'identifiant d'une personne ne s'enregistre pas.
+  [/^\/dashboard\/athletes\/[^/]+$/, "/dashboard/athletes/[id]"],
   // Neuf fiches seulement : chacune garde sa ligne (savoir QUELLE carte on ouvre est
   // l'information utile) ; une clé inconnue (404) est repliée sur le gabarit.
   [new RegExp(`^/dashboard/indicateurs/(?!(?:${INDICATEURS.join("|")})$)[^/]+$`), "/dashboard/indicateurs/[cle]"],
