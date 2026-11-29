@@ -25,13 +25,17 @@
 create or replace function public.follows_statut_impose()
 returns trigger
 language plpgsql
-security definer
+-- ⚠️ SECURITY INVOKER, PAS DEFINER : dans une fonction DEFINER, `current_user` vaut
+-- TOUJOURS son propriétaire (postgres), et le test ci-dessous laisserait tout passer.
+-- En INVOKER, `current_user` est le rôle qui écrit : authenticated (l'application,
+-- PostgREST), service_role (routes serveur) ou postgres (éditeur SQL).
+-- `compte_est_prive` reste DEFINER (migration 022) : il lit `profiles` pour nous.
+security invoker
 set search_path = public
 as $$
 begin
-  -- Le service (routes serveur) et une session SQL de l'administrateur (éditeur
-  -- Supabase, rôle postgres, où auth.role() est nul) passent.
-  if coalesce(auth.role(), '') = 'service_role' or current_user in ('postgres', 'supabase_admin') then
+  -- Le service (routes serveur) et l'administrateur (éditeur SQL) passent.
+  if current_user in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.role(), '') = 'service_role' then
     return new;
   end if;
   if tg_op = 'INSERT' then
