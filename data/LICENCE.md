@@ -63,10 +63,12 @@ dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 
 Un parcours d'un producteur public peut EMPRUNTER un chemin balisé GR®, GRP® ou PR® (un sentier partage
 souvent quelques kilomètres avec un GR) : ce n'est pas reprendre les données de la fédération, et aucune
-marque n'est affichée. Le sixième visa (29/11/2026) a mesuré ce partage sur OpenStreetMap pour chaque
-parcours ouvert gardé : aucun ne couvre plus de 14 % d'un GR® ou d'un GRP®, ni plus de 40 % d'un PR®.
-Cette mesure n'est pas rejouée automatiquement par l'import ; deux promenades de Bondy restent écartées
-en attendant le choix de la règle par l'éditeur. Seuls les jeux dont au moins un parcours est repris sont
+marque n'est affichée. Il est écarté comme ligne d'un tiers s'il couvre au moins la moitié de cet
+itinéraire, s'il le suit sur au moins 90 % de son propre tracé, ou s'il en porte la marque (règle unique
+pour toutes les sources, choisie par l'éditeur le 29/11/2026). Un parcours repris peut donc suivre
+un GR® ou un GRP® sur une partie de son tracé. Ce partage a été estimé sur OpenStreetMap lors du
+visa du 29/11/2026 ; l'import ne le mesure pas : un jeu ajouté plus tard est examiné à son propre visa.
+Seuls les jeux dont au moins un parcours est repris sont
 cités ci-dessous : un jeu relu dont rien n'a été retenu ne l'est pas.
 
 - **Lunel Agglo, circuits de randonnée pédestre (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnee-pedestre).
