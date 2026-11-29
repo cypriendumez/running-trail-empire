@@ -1,5 +1,6 @@
 "use client";
 
+import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { usePleinEcran } from "@/lib/ui/pleinEcran";
 import { useState, useEffect, useRef, useCallback, useMemo, useId, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -67,6 +68,9 @@ interface GhostRunnerProps {
   centreInitial?: [number, number] | null;
   /** Ses dernières traces GPS, allégées et datées (`lib/courses/mesParcours`) — « Mes sorties ». */
   mesParcours?: ParcoursDate[];
+  /** VMA inconnue, montre reliée et test permis (décidé côté serveur) : le bloc du test VMA à la
+   *  place des allures de référence. Faux : rien à la place (pas de montre, ou test déconseillé). */
+  proposerTestVma?: boolean;
 }
 
 interface Checkpoint {
@@ -119,14 +123,16 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [] }: GhostRunnerProps) {
+export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
   const fuseau = useFuseau();
-  // Une seule VMA dans toute l'application : test enregistré, sinon VMA effective,
-  // et seulement en tout dernier recours une valeur par défaut.
-  const vmaEff = baseline?.vma_kmh ?? effectiveVma ?? 16;
+  // Une seule VMA dans toute l'application : test enregistré, sinon VMA effective (mesurée
+  // sur ses vraies séances). ⚠️ PLUS DE 16 PAR DÉFAUT (29/11/2026) : sans test ni montre,
+  // l'écran affichait « VMA 16 km/h » et des allures de zones calculées dessus — un chiffre
+  // plausible présenté comme une mesure. Inconnue = `null` : pas de zones, pas de pastilles.
+  const vmaEff: number | null = (baseline?.vma_kmh && baseline.vma_kmh > 0 ? baseline.vma_kmh : null) ?? effectiveVma ?? null;
   const { lang } = useT();
   const d = GX[lang] ?? GX.fr;
   const tg = (k: string, p?: Record<string, string | number>) => fillG(d[k] ?? k, p);
@@ -345,7 +351,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       : /seuil|sp[ée]ci|specif|allure|tempo/.test(text) ? 4
       : /r[ée]cup/.test(text) ? 1
       : /endurance|footing|sortie longue|fond|easy|long/.test(text) ? 2 : null;
-    const zonePace = (z: number) => 60 / (vmaLoc * [0, 0.6, 0.7, 0.8, 0.86, 1.0][z]);
+    const zonePace = (z: number) => 60 / ((vmaLoc ?? 0) * [0, 0.6, 0.7, 0.8, 0.86, 1.0][z]);
 
     if (pace && (distKm || durMin)) {
       setTargetMode("pace");
@@ -353,8 +359,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       setDistance(d); setTargetTime(Math.round(pace * 60 * d)); setElevation(0);
     } else if (durMin && zone) {
       setTargetMode("hr"); setDurationMin(durMin); setHrZone(Math.min(5, Math.max(1, zone)));
-    } else if (distKm && zone) {
+    } else if (distKm && zone && vmaLoc != null) {
       setTargetMode("pace"); setDistance(distKm); setTargetTime(Math.round(zonePace(zone) * 60 * distKm)); setElevation(0);
+    } else if (distKm) {
+      // VMA inconnue : la distance de la séance, et l'allure reste celle que le coureur règle.
+      setTargetMode("pace"); setDistance(distKm); setElevation(0);
     } else {
       setTargetMode("hr"); setDurationMin(durMin ?? 45); setHrZone(zone ?? 2);
     }
@@ -1081,7 +1090,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     { label: d["hz.3"], lo: 0.75, hi: 0.85, tint: "#f59e0b", Icon: Gauge },
     { label: d["hz.4"], lo: 0.85, hi: 0.92, tint: "#f97316", Icon: TrendingUp },
     { label: "VMA", lo: 0.92, hi: 1.00, tint: "#ef4444", Icon: Zap },
-  ].map((z) => ({ ...z, paceSlow: 60 / (vma * z.lo), paceFast: 60 / (vma * z.hi) }));
+  ].map((z) => ({ ...z, paceSlow: vma != null ? 60 / (vma * z.lo) : NaN, paceFast: vma != null ? 60 / (vma * z.hi) : NaN }));
 
   /** La zone où tombe une allure, d'après SA VMA. Un fait, pas un conseil. */
   const zoneDeLAllure = (p: number) => {
@@ -1797,7 +1806,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 ))}
               </div>
               {/* La zone correspondante est un FAIT calculé sur sa VMA, pas un conseil. */}
-              <p className="mt-3 text-[11px] text-zinc-400">{tg("libre.zone", { z: zoneDeLAllure(paceLibre) })} · {tg("libre.vma", { v: vma })}</p>
+              {vma != null && <p className="mt-3 text-[11px] text-zinc-400">{tg("libre.zone", { z: zoneDeLAllure(paceLibre) })} · {tg("libre.vma", { v: vma })}</p>}
             </div>
             ) : targetMode === "pace" ? (
             <>
@@ -1805,10 +1814,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
               {PRESETS.map((p) => {
                 const pace = p.targetTime / 60 / p.distance;            // min/km requis
-                const reqPctVma = (60 / pace) / vma;                    // % de VMA requis
+                // Sans VMA, pas de faisabilité : la pastille ne se calcule pas sur un chiffre inventé.
+                const reqPctVma = vma != null ? (60 / pace) / vma : null; // % de VMA requis
                 // % de VMA soutenable selon la distance (repères physiologiques classiques)
                 const sustainable = p.distance <= 6 ? 0.94 : p.distance <= 12 ? 0.9 : p.distance <= 22 ? 0.85 : 0.8;
-                const feas = reqPctVma <= sustainable ? { c: "#10b981", l: d["feas.ok"] }
+                const feas = reqPctVma == null ? null
+                  : reqPctVma <= sustainable ? { c: "#10b981", l: d["feas.ok"] }
                   : reqPctVma <= sustainable + 0.05 ? { c: "#f59e0b", l: d["feas.amb"] }
                   : { c: "#f43f5e", l: d["feas.hard"] };
                 const active = distance === p.distance && targetTime === p.targetTime;
@@ -1816,7 +1827,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   <button
                     key={p.name}
                     onClick={() => { setDistance(p.distance); setTargetTime(p.targetTime); }}
-                    title={tg("feas.title", { l: feas.l, v: vma })}
+                    title={feas ? tg("feas.title", { l: feas.l, v: vma ?? 0 }) : undefined}
                     className={`group rounded-2xl border p-3.5 text-left transition duration-200 ${
                       active
                         ? "border-emerald-500 bg-emerald-50/70"
@@ -1825,7 +1836,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   >
                     <div className="flex items-center justify-between">
                       <span className={`text-lg font-semibold leading-tight ${active ? "text-emerald-700" : "text-zinc-900"}`}>{p.name === "Semi" ? d["pr.semi"] : p.name}</span>
-                      <span className="h-2 w-2 rounded-full" style={{ background: feas.c }} />
+                      {feas && <span className="h-2 w-2 rounded-full" style={{ background: feas.c }} />}
                     </div>
                     <div className={`mt-0.5 text-xs font-semibold tabular-nums ${active ? "text-emerald-600" : "text-zinc-500"}`}>{formatPace(pace)} /km</div>
                     <div className={`mt-1.5 text-[11px] font-semibold ${active ? "text-emerald-600/70" : "text-zinc-400"}`}>{p.goal}</div>
@@ -1888,7 +1899,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 rien, ça fait trop de modes sur cet onglet »). Il ne mesurait rien : le D+ CHOISI
                 ici était même enregistré comme celui de la sortie. Le dénivelé réel vient de la
                 montre, à l'import. */}
-            {/* Pace zones reference */}
+            {/* Allures de référence — SEULEMENT sur une VMA mesurée (test, ou vraies séances).
+                Inconnue : le bloc du test si la montre est reliée et le test permis, sinon rien
+                (Cyprien, 29/11/2026). Le test se saisit ici même (`TestVmaBanner`, /api/vma). */}
+            {vma == null ? (proposerTestVma ? <div className="mb-6"><TestVmaBanner measured={false} /></div> : null) : (
             <div className="mb-6 rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-26px_rgba(16,24,40,0.2)]">
               <div className="mb-3.5 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-zinc-900">{d["ref.title"]}</h3>
@@ -1911,6 +1925,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
               </div>
               <p className="mt-3 text-[11px] text-zinc-400">{d["ref.hint"]}</p>
             </div>
+            )}
             </>
             ) : libre ? (
             /* ── FRÉQUENCE CARDIAQUE LIBRE : la fourchette qu'on veut, en battements ── */

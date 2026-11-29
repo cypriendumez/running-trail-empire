@@ -293,6 +293,26 @@ async function main() {
     assert.doesNotMatch(codeNu("src/lib/coach/fcCible.ts"), /e\.age\b/, "referencesFc relit l'âge");
   });
 
+  await test("Enregistrer sans VMA : plus de « VMA 16 » inventée ; test proposé si montre reliée et test permis, sinon rien (29/11/2026)", () => {
+    // Constaté à l'écran : sans test ni montre, « VMA 16 km/h » et des allures de zones calculées dessus.
+    const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+    assert.match(gr, /const vmaEff: number \| null = \(baseline\?\.vma_kmh && baseline\.vma_kmh > 0 \? baseline\.vma_kmh : null\) \?\? effectiveVma \?\? null;/, "la VMA d'Enregistrer retombe de nouveau sur un chiffre");
+    assert.doesNotMatch(gr, /effectiveVma \?\? \d/, "un repli chiffré de la VMA est de retour");
+    // Les allures de référence : seulement sur une VMA mesurée ; sinon le test (si proposé), sinon rien.
+    assert.match(gr, /\{vma == null \? \(proposerTestVma \? <div className="mb-6"><TestVmaBanner measured=\{false\} \/><\/div> : null\) : \(/, "les allures de référence s'affichent sans VMA, ou le test est proposé sans condition");
+    // Ce qui en découle ne se calcule plus sur rien : pastilles de faisabilité, zone du mode libre, séance du coach.
+    assert.match(gr, /const reqPctVma = vma != null \? \(60 \/ pace\) \/ vma : null;/, "les pastilles de faisabilité se calculent sans VMA");
+    assert.match(gr, /\{feas && <span className="h-2 w-2 rounded-full"/, "une pastille de faisabilité s'affiche sans VMA");
+    assert.match(gr, /\{vma != null && <p className="mt-3 text-\[11px\] text-zinc-400">\{tg\("libre\.zone"/, "le mode libre affiche une zone et une VMA inconnues");
+    assert.match(gr, /\} else if \(distKm && zone && vmaLoc != null\) \{/, "une séance du coach devine son allure sans VMA");
+    // La décision, côté serveur : montre reliée (identifiants À LUI) ET test permis (règle de santé partagée).
+    const page = codeNu("src/app/dashboard/ghost-runner/page.tsx");
+    assert.match(page, /const montreReliee = identifiantsDe\(profileRes\.data as never\) != null;/, "la montre reliée n'est plus lue par identifiantsDe");
+    assert.match(page, /if \(!vmaConnue && montreReliee\) \{\s*proposerTestVma = !\(await testVmaAEviter\(supabase, user!\.id\)/, "le test est proposé sans montre, ou sans la règle de santé (avis médical, antécédent, reprise)");
+    assert.match(page, /testVmaAEviter\(supabase, user!\.id\)\.catch\(\(e\) => \{[\s\S]{0,220}?return true;\s*\}\)\);/, "une lecture en panne pousse un effort maximal");
+    assert.match(page, /proposerTestVma=\{proposerTestVma\}/, "la décision n'arrive plus jusqu'à l'écran");
+  });
+
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
   if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
 }

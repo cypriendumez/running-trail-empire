@@ -11,6 +11,8 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { parcoursDates, MAX_PARCOURS } from "@/lib/courses/mesParcours";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
 
 // « Enregistrer » dans la navigation depuis le 21/09/2026 (Cyprien), comme l'onglet du
 // téléphone : c'est l'écran qui enregistre une course. Le nom « Ghost Runner » reste sur
@@ -137,12 +139,32 @@ export default async function GhostRunnerPage() {
     .map((w) => w.avg_hr)
     .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
 
+  /**
+   * VMA INCONNUE : QUE MONTRER À LA PLACE DES ZONES ? (Cyprien, 29/11/2026)
+   * · montre reliée (identifiants intervals.icu À LUI, `identifiantsDe`) → le bloc du test VMA, pour
+   *   débloquer ses zones ;
+   * · pas de montre → rien : on ne pousse pas un coureur sans montre vers un test.
+   * Jamais pour un coureur à qui l'effort maximal est déconseillé (`testVmaAEviter` : avis médical,
+   * antécédent, marche-course, reprise, lecture en panne) — la règle du bandeau du tableau de bord.
+   * La règle n'est lue que si elle peut servir (VMA inconnue ET montre reliée).
+   */
+  const vmaConnue = (Number((baselineRes.data as { vma_kmh?: number } | null)?.vma_kmh) || 0) > 0 || effectiveVma != null;
+  const montreReliee = identifiantsDe(profileRes.data as never) != null;
+  let proposerTestVma = false;
+  if (!vmaConnue && montreReliee) {
+    proposerTestVma = !(await testVmaAEviter(supabase, user!.id).catch((e) => {
+      console.error("[ghost-runner] règle du test VMA illisible :", e instanceof Error ? e.message : String(e));
+      return true; // dans le doute, on ne pousse pas un effort maximal
+    }));
+  }
+
   return (
     <div className="max-w-4xl mx-auto">
       {/* Une panne est DITE au coureur (12/11/2026) : ses zones et allures en dépendent. */}
       <BandeauPanne lectures={pannes} lang={await langueEcran((profileRes.data as { preferred_language?: string } | null)?.preferred_language)} />
       <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} baseline={baselineRes.data} effectiveVma={effectiveVma}
-        fcMaxObservee={fcMaxObservee} fcFootings={fcFootings} coachSessions={coachSessions} mesParcours={mesParcours} />
+        fcMaxObservee={fcMaxObservee} fcFootings={fcFootings} coachSessions={coachSessions} mesParcours={mesParcours}
+        proposerTestVma={proposerTestVma} />
     </div>
   );
 }
