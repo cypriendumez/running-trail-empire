@@ -129,6 +129,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   const d = GX[lang] ?? GX.fr;
   const tg = (k: string, p?: Record<string, string | number>) => fillG(d[k] ?? k, p);
   const zn = (z: number) => d[`hz.${z}`];
+  /** « Endurance » pour « Z2 Endurance » : le nom seul, sous le chiffre de la zone. */
+  const zoneNom = (z: number) => zn(z).replace(/^Z\d\s*/, "") || d["sm.hrZone"];
   const [phase, setPhase] = useState<"setup" | "running" | "finished">("setup");
   /** Une course commencée puis perdue (appli tuée, batterie) : retrouvée sur le téléphone à
    *  l'ouverture, proposée à l'enregistrement — jamais jetée en silence. */
@@ -1056,7 +1058,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       ? targetMode === "hr"
         ? [
             { l: d["lb.dur"], v: String(durationMin), u: "min" },
-            { l: d["sm.hrZone"], v: zn(hrZone) },
+            // ⚠️ « Z2 Endurance » EN 34 px DÉBORDAIT sur la cible (29/11/2026) : le chiffre
+            // central n'a qu'un tiers de largeur. Le chiffre dit la zone, le libellé son nom.
+            { l: zoneNom(hrZone), v: `Z${hrZone}` },
             { l: d["sm.target"], v: bpmZone(HR_ZONES[hrZone - 1]), u: maxHr != null ? "bpm" : "" },
           ]
         : [
@@ -1429,11 +1433,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
             de haut, d'un bord à l'autre — avalait les doigts. Un pincement dont un doigt y
             tombait n'atteignait jamais la carte. Les enveloppes sont donc
             `pointer-events-none`, et seuls les boutons, l'avertissement GPS, le bloc de
-            chiffres et le tiroir reprennent le doigt. */}
+            chiffres et le tiroir reprennent le doigt.
+            ⚠️ LES BOUTONS RONDS COLLENT AU BORD DROIT DE LA CARTE (29/11/2026). Ils étaient
+            dans la colonne centrée de 28 rem du bloc de chiffres : sur ordinateur, ils
+            flottaient au milieu de la carte. Sur téléphone, rien ne change. */}
         {vue === "carte" && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[500] flex flex-col">
+            <div className="pointer-events-none px-3 mb-2.5 flex flex-col items-end gap-2">{commandesCarte}</div>
             <div className="pointer-events-none mx-auto w-full max-w-md px-3">
-              <div className="mb-2.5 flex flex-col items-end gap-2">{commandesCarte}</div>
               {/* ⚠️ UN REFUS DE LOCALISATION SE DIT. Sans cette ligne, la carte reste sur son
                   cadrage et l'athlète ne comprend ni pourquoi il ne se voit pas dessus, ni
                   comment revenir en arrière. */}
@@ -1475,7 +1482,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                     const central = chiffresCarte.length === 3 && i === 1;
                     return (
                       <div key={c.l} className="min-w-0 text-center">
-                        <div className={`font-bold leading-none tabular-nums text-zinc-900 ${central ? "text-[34px]" : "text-[22px]"}`}>
+                        {/* Jamais de retour à la ligne dans un chiffre : un « 1:00:00 » au centre
+                            descend d'un cran plutôt que de chevaucher ses voisins. */}
+                        <div className={`whitespace-nowrap font-bold leading-none tabular-nums text-zinc-900 ${central ? (c.v.length > 5 ? "text-[28px]" : "text-[34px]") : "text-[22px]"}`}>
                           {c.v}{c.u && <span className="ml-0.5 text-[11px] font-semibold text-zinc-400">{c.u}</span>}
                         </div>
                         <div className="mt-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{c.l}</div>

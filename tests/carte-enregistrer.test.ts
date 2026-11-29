@@ -182,7 +182,9 @@ test("le bloc de chiffres et le tiroir sont POSÉS sur la carte, pas dedans — 
   // boutons ronds était `pointer-events-auto` sur toute la largeur : une bande transparente
   // de 200 px avalait les doigts, et le pincement n'atteignait pas la carte. Les deux
   // enveloppes sont transparentes au doigt ; seuls les éléments visibles le reprennent.
-  assert.match(gr, /<div className="pointer-events-none absolute inset-x-0 bottom-0 z-\[500\] flex flex-col">\s*\n\s*<div className="pointer-events-none mx-auto w-full max-w-md px-3">/, "l'enveloppe des boutons ronds reprend le doigt sur toute la largeur : la carte ne se pince plus");
+  // 29/11/2026 : les boutons ont quitté la colonne centrée pour le bord droit de la carte ;
+  // leur enveloppe pleine largeur reste transparente au doigt, comme les deux autres.
+  assert.match(gr, /<div className="pointer-events-none absolute inset-x-0 bottom-0 z-\[500\] flex flex-col">\s*\n\s*<div className="pointer-events-none px-3 mb-2\.5 flex flex-col items-end gap-2">\{commandesCarte\}<\/div>\s*\n\s*<div className="pointer-events-none mx-auto w-full max-w-md px-3">/, "l'enveloppe des boutons ronds reprend le doigt sur toute la largeur : la carte ne se pince plus");
   // Les boutons ronds vivent dans le module partagé avec l'onglet Carte (27/11/2026).
   assert.match(codeNu("src/components/carte/commandesCarte.tsx"), /function BtnCarte[\s\S]{0,500}className=\{`pointer-events-auto relative flex h-11 w-11/, "les boutons ronds ne reprennent plus le doigt : ils seraient morts");
   assert.match(gr, /"pointer-events-auto mb-3 overflow-hidden rounded-2xl/, "le bloc de chiffres ne reprend plus le doigt : son bouton ⤡ serait mort");
@@ -352,12 +354,24 @@ test("un refus de localisation se dit, et se rattrape", () => {
   }
 });
 
+test("le bloc Fréquence cardiaque ne se chevauche pas (Cyprien, 29/11/2026)", () => {
+  // « Z2 Endurance » s'écrivait en 34 px dans le tiers central et recouvrait « 127–148 bpm ».
+  const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+  assert.match(gr, /\{ l: zoneNom\(hrZone\), v: `Z\$\{hrZone\}` \}/, "le nom de la zone est de nouveau dans le gros chiffre central");
+  assert.doesNotMatch(gr, /v: zn\(hrZone\) \}/, "le gros chiffre reçoit encore « Z2 Endurance »");
+  assert.match(gr, /whitespace-nowrap font-bold leading-none tabular-nums/, "un chiffre peut de nouveau se couper sur deux lignes");
+  assert.match(gr, /c\.v\.length > 5 \? "text-\[28px\]" : "text-\[34px\]"/, "un long chiffre central ne descend plus d'un cran");
+});
+
 test("même composition sur téléphone et sur ordinateur (Cyprien, 27/11/2026)", () => {
   // « Pareil sur ordinateur » : une seule colonne de boutons, un seul bloc de chiffres, un
   // seul tiroir — plus de mise en page propre à l'ordinateur (`md:hidden` / `md:flex`).
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
   assert.equal([...gr.matchAll(/\{commandesCarte\}/g)].length, 1, "les boutons de la carte sont de nouveau rendus à deux endroits");
   assert.match(gr, /mb-2\.5 flex flex-col items-end gap-2">\{commandesCarte\}/, "les boutons ne sont plus en colonne à droite, au-dessus du bloc");
+  // ⚠️ AU BORD DROIT DE LA CARTE (Cyprien, 29/11/2026) : rangés dans la colonne centrée de
+  // 28 rem du bloc de chiffres, ils flottaient au milieu de la carte sur ordinateur.
+  assert.doesNotMatch(gr, /max-w-md px-3">\s*\n\s*<div className="[^"]*">\{commandesCarte\}/, "les boutons sont retournés dans la colonne centrée : ils ne touchent plus le bord droit de la carte");
   assert.ok(!/hidden flex-col gap-2 md:flex">\{commandesCarte\}/.test(gr), "l'ancienne colonne réservée à l'ordinateur est revenue");
   // Une seule définition : deux copies du JSX, ce serait deux fois le même état à tenir.
   assert.equal([...gr.matchAll(/setAudioEnabled\(!audioEnabled\)/g)].length, 1, "le bouton audio est de nouveau écrit deux fois");
