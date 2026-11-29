@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState , useId } from "react";
-import { Turnstile, CLE_TURNSTILE, TOAST_CAPTCHA, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Loader2, ArrowLeft, MailCheck } from "lucide-react";
@@ -26,7 +26,6 @@ export default function ForgotPasswordPage() {
   const D = AUTH[lang] ?? AUTH.fr;
   // CAPTCHA (en sommeil sans clé) : vérifié par `/api/auth/reset`, que GoTrue dispense (clé d'administration).
   const [captcha, setCaptcha] = useState<string | null>(null);
-  const [captchaHs, setCaptchaHs] = useState(false); // widget Cloudflare qui ne se charge pas
   const widget = useRef<TurnstileRef>(null);
 
   // L'adresse tapée sur la connexion suit la personne ici.
@@ -37,9 +36,11 @@ export default function ForgotPasswordPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (CLE_TURNSTILE && !captcha) { toast.error(captchaHs ? D.captcha.indisponible : D.captcha.attente, { id: TOAST_CAPTCHA, duration: 8000 }); return; }
     setLoading(true);
     setAide(null);
+    // Le jeton n'est pas encore là : on l'ATTEND (voir `jetonPourEnvoi`).
+    const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, captcha, D.captcha) : null;
+    if (CLE_TURNSTILE && !jeton) { setLoading(false); return; }
     // ⚠️ PAR NOTRE ROUTE, PAS `supabase.auth.resetPasswordForEmail()`. Ce dernier envoie le
     // gabarit anglais sans logo du tableau de bord Supabase — tombé dans les indésirables le
     // 13/09/2026. Notre route génère un lien `recovery` et expédie NOTRE e-mail (logo,
@@ -48,7 +49,7 @@ export default function ForgotPasswordPage() {
     // compte ») : avant, l'écran « envoyé » s'affichait quand même et on attendait en vain.
     const r = await fetch("/api/auth/reset", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email.trim(), lang, captcha }),
+      body: JSON.stringify({ email: email.trim(), lang, captcha: jeton }),
     }).catch(() => null);
     const j = r ? await r.json().catch(() => null) : null;
     setLoading(false);
@@ -95,7 +96,7 @@ export default function ForgotPasswordPage() {
               />
               {aide && <AideCompte situation={aide} email={email} lang={lang} />}
             </div>
-            <Turnstile ref={widget} onJeton={(j) => { setCaptcha(j); if (j) setCaptchaHs(false); }} onErreur={() => setCaptchaHs(true)} langue={lang} />
+            <Turnstile ref={widget} onJeton={setCaptcha} langue={lang} />
             <button type="submit" disabled={loading} className="btn-brand w-full justify-center py-3">
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
               {L.submit}

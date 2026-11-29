@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import { verifierCaptcha, controlerCaptcha } from "../src/lib/auth/turnstile";
 import { changerMotDePasse, type DependancesChangement } from "../src/lib/auth/changerMotDePasse";
 import { AUTH } from "../src/components/auth/authI18n";
+import { jetonPourEnvoi, type TurnstileRef, type ResultatJeton } from "../src/components/auth/Turnstile";
 
 let passes = 0;
 const fails: string[] = [];
@@ -149,13 +150,13 @@ void (async () => {
   // ── 4. LES ÉCRANS ───────────────────────────────────────────────────────────────────────
   await test("chaque écran affiche le widget, envoie le jeton et en redemande un après chaque envoi", () => {
     const login = code("src/app/(auth)/login/page.tsx");
-    assert.match(login, /options: \{ captchaToken: captcha \?\? undefined \}/, "la connexion n'envoie pas le jeton à GoTrue");
+    assert.match(login, /options: \{ captchaToken: jeton \?\? undefined \}/, "la connexion n'envoie pas le jeton à GoTrue");
     assert.match(login, /"captcha_failed"/, "un refus CAPTCHA à la connexion s'affiche comme un mauvais mot de passe");
     for (const [f, envoi] of [
       ["src/app/(auth)/login/page.tsx", null],
-      ["src/app/(auth)/signup/page.tsx", /JSON\.stringify\(\{ captcha, email: form\.email/],
-      ["src/app/(auth)/forgot-password/page.tsx", /lang, captcha \}\)/],
-      ["src/components/settings/SettingsView.tsx", /captcha: captchaMdp/],
+      ["src/app/(auth)/signup/page.tsx", /JSON\.stringify\(\{ captcha: jeton, email: form\.email/],
+      ["src/app/(auth)/forgot-password/page.tsx", /lang, captcha: jeton \}\)/],
+      ["src/components/settings/SettingsView.tsx", /\{ captcha: jeton \}/],
     ] as [string, RegExp | null][]) {
       const s = code(f);
       assert.ok(s.includes("<Turnstile ref="), `${f} n'affiche pas le widget`);
@@ -166,11 +167,15 @@ void (async () => {
     assert.match(widget, /if \(!CLE_TURNSTILE\) return null;/, "sans clé, le widget s'affiche quand même");
     assert.match(widget, /if \(!CLE_TURNSTILE \|\| !boite\.current\) return;/, "sans clé, le script de Cloudflare est chargé quand même");
     // Relecture du 08/11 : widget bloqué (bloqueur de pub) = « patiente » sans fin, sans cause.
-    assert.match(widget, /\.catch\(\(\) => \{ rappel\.current\(null\); erreur\.current\?\.\(\); \}\)/, "un script Cloudflare bloqué n'est signalé à personne");
-    assert.match(widget, /"error-callback": \(\) => \{ rappel\.current\(null\); erreur\.current\?\.\(\); \}/);
+    assert.match(widget, /\.catch\(\(\) => \{ bloque\.current = true; publier\(null\); \}\)/, "un script Cloudflare bloqué n'est signalé à personne");
+    // 29/11 (Safari) : une erreur du widget est PASSAGÈRE (il se relance seul) — jamais « bloqueur de publicité ».
+    const surErreur = widget.slice(widget.indexOf('"error-callback"'), widget.indexOf("\n", widget.indexOf('"error-callback"')));
+    assert.ok(surErreur.includes("noterErreur(") && !surErreur.includes("bloque"), "une erreur passagère du widget est prise pour un bloqueur de publicité");
+    assert.doesNotMatch(widget, /retry: "never"/, "la relance automatique du widget est coupée");
     for (const f of ["src/app/(auth)/login/page.tsx", "src/app/(auth)/signup/page.tsx", "src/app/(auth)/forgot-password/page.tsx", "src/components/settings/SettingsView.tsx"]) {
       const s = code(f);
-      assert.ok(/onErreur=\{\(\) => setCaptchaHs\(true\)\}/.test(s) && /captchaHs \? (C|D\.captcha|AUTH_L\.captcha)\.indisponible/.test(s), `${f} : un widget en panne laisse le coureur attendre sans cause`);
+      assert.match(s, /await jetonPourEnvoi\(widget(Mdp)?, captcha(Mdp)?, (C|D\.captcha|AUTH_L\.captcha)\)/, `${f} : l'envoi n'attend pas le jeton`);
+      assert.doesNotMatch(s, /captcha(Mdp)?\) \{ toast\.error|captcha(Mdp)?\) return toast\.error/, `${f} : un clic avant le jeton est encore refusé au lieu d'attendre`);
     }
   });
 
@@ -185,7 +190,8 @@ void (async () => {
   await test("les messages existent dans les cinq langues, et la politique ne nomme Cloudflare qu'avec la clé", () => {
     for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
       const c = AUTH[lg].captcha;
-      assert.ok(c?.attente && c?.refuse && c?.indisponible && (lg === "fr" || (c.refuse !== AUTH.fr.captcha.refuse && c.indisponible !== AUTH.fr.captcha.indisponible)), `${lg} : messages CAPTCHA absents ou non traduits`);
+      assert.ok(c?.attente && c?.refuse && c?.indisponible && c?.delai && (lg === "fr" || (c.refuse !== AUTH.fr.captcha.refuse && c.indisponible !== AUTH.fr.captcha.indisponible && c.delai !== AUTH.fr.captcha.delai)), `${lg} : messages CAPTCHA absents ou non traduits`);
+      assert.doesNotMatch(c.attente, /réessaie|try again|erneut|vuelve a intentarlo|tenta de novo/i, `${lg} : l'attente demande encore de recliquer, alors que l'envoi repart seul`);
     }
     const legal = code("src/app/legalI18n.ts");
     assert.match(legal, /const avecTurnstile = \(texte: string\): string\[\] => \(process\.env\.NEXT_PUBLIC_TURNSTILE_SITE_KEY \? \[texte\] : \[\]\);/);
@@ -198,15 +204,30 @@ void (async () => {
     const nu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
     const widget = nu("src/components/auth/Turnstile.tsx");
     assert.match(widget, /export const TOAST_CAPTCHA = "captcha-attente";/);
-    assert.match(widget, /callback: \(jeton: string\) => \{ toast\.dismiss\(TOAST_CAPTCHA\); rappel\.current\(jeton\); \}/,
+    assert.match(widget, /callback: \(jeton: string\) => \{ toast\.dismiss\(TOAST_CAPTCHA\); publier\(jeton\); \}/,
       "le jeton arrive mais le message d'attente reste affiché");
-    for (const f of ["src/app/(auth)/login/page.tsx", "src/app/(auth)/signup/page.tsx", "src/app/(auth)/forgot-password/page.tsx", "src/components/settings/SettingsView.tsx"]) {
-      const src = nu(f);
-      const appels = src.match(/\.attente, \{[^}]*\}/g) ?? [];
-      assert.ok(appels.length >= 1, `${f} : message d'attente introuvable`);
-      for (const a of appels) assert.match(a, /id: TOAST_CAPTCHA/, `${f} : le message d'attente n'a pas d'identifiant (empilé, jamais retiré par le widget)`);
-    }
+    // Les pages passent toutes par `jetonPourEnvoi` : ses messages portent tous l'identifiant unique.
+    const appels = widget.match(/toast\.(loading|error)\([^;{]*messages\.[a-z]+, \{[^}]*\}/g) ?? [];
+    assert.ok(appels.length >= 2, "messages d'attente et d'échec du jeton introuvables");
+    for (const a of appels) assert.match(a, /id: TOAST_CAPTCHA/, `${a} : message sans identifiant (empilé, jamais retiré par le widget)`);
     assert.match(nu("src/components/layout/Providers.tsx"), /<Toaster\s+position="bottom-right"\s+closeButton/, "les notifications n'ont plus de croix : une notification en pause reste à l'écran");
+  });
+
+  await test("un clic avant le jeton ATTEND le jeton puis repart (Safari, 29/11/2026)", async () => {
+    const messages = { attente: "A", indisponible: "BLOQUEUR", delai: "DELAI" };
+    const faux = (r: ResultatJeton, delais: number[] = []) => ({
+      current: { reinitialiser: () => {}, attendreJeton: async (d: number) => { delais.push(d); return r; } } as TurnstileRef,
+    });
+    assert.equal(await jetonPourEnvoi(faux({ jeton: "ignore", bloque: false }), "deja-la", messages), "deja-la", "un jeton déjà là n'est pas utilisé");
+    const delais: number[] = [];
+    assert.equal(await jetonPourEnvoi(faux({ jeton: "arrive", bloque: false }, delais), null, messages), "arrive", "le jeton arrivé pendant l'attente n'est pas rendu");
+    assert.ok(delais[0] >= 10_000, `attente trop courte (${delais[0]} ms) : une relance de Cloudflare n'a pas le temps d'aboutir`);
+    assert.equal(await jetonPourEnvoi(faux({ jeton: null, bloque: false }), null, messages), null, "sans jeton, l'envoi part quand même");
+    assert.equal(await jetonPourEnvoi(faux({ jeton: null, bloque: true }), null, messages), null);
+    assert.equal(await jetonPourEnvoi({ current: null }, null, messages), null, "widget absent : l'envoi part sans jeton");
+    // Quel message : seul un script BLOQUÉ parle de bloqueur de publicité.
+    const src = code("src/components/auth/Turnstile.tsx");
+    assert.match(src, /toast\.error\(bloque \? messages\.indisponible : messages\.delai/, "un simple délai est attribué à un bloqueur de publicité");
   });
 
   console.log(`\n${passes} test(s) passé(s), ${fails.length} échec(s)`);

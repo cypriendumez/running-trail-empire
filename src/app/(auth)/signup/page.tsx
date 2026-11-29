@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState , useId} from "react";
-import { Turnstile, CLE_TURNSTILE, TOAST_CAPTCHA, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Loader2, Check } from "lucide-react";
@@ -40,7 +40,6 @@ export default function SignupPage() {
   const C = (AUTH[lang] ?? AUTH.fr).captcha;
   // CAPTCHA (en sommeil sans clé) : vérifié par NOTRE route, que GoTrue dispense (clé d'administration).
   const [captcha, setCaptcha] = useState<string | null>(null);
-  const [captchaHs, setCaptchaHs] = useState(false); // widget Cloudflare qui ne se charge pas
   const widget = useRef<TurnstileRef>(null);
   const [step, setStep] = useState<"account" | "verify">("account");
   const [loading, setLoading] = useState(false);
@@ -103,8 +102,10 @@ export default function SignupPage() {
     e.preventDefault();
     if (form.password !== form.confirmPassword) { toast.error(L.pwMismatch); return; }
     if (verifierRegles(form.password, form.email).length) { toast.error(M.faible); return; }
-    if (CLE_TURNSTILE && !captcha) { toast.error(captchaHs ? C.indisponible : C.attente, { id: TOAST_CAPTCHA, duration: 8000 }); return; }
     setLoading(true);
+    // Le jeton n'est pas encore là : on l'ATTEND (voir `jetonPourEnvoi`).
+    const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, captcha, C) : null;
+    if (CLE_TURNSTILE && !jeton) { setLoading(false); return; }
     // ⚠️ ON N'APPELLE PLUS `supabase.auth.signUp()` DIRECTEMENT, et ce n'est pas un
     // détail : cet appel déclenche l'e-mail par DÉFAUT de Supabase — « Confirm your
     // email address », en anglais, expédié par `noreply@mail.app.supabase.io`, sans
@@ -116,7 +117,7 @@ export default function SignupPage() {
     // arriver DEUX e-mails de confirmation.
     const rep = await fetch("/api/auth/confirmation", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ captcha, email: form.email, password: form.password, fullName: form.fullName, lang, domaineConfirme, accord }),
+      body: JSON.stringify({ captcha: jeton, email: form.email, password: form.password, fullName: form.fullName, lang, domaineConfirme, accord }),
     }).catch(() => null);
     const j = rep ? await rep.json().catch(() => null) : null;
     setLoading(false);
@@ -289,7 +290,7 @@ export default function SignupPage() {
             </span>
           </label>
 
-          <Turnstile ref={widget} onJeton={(j) => { setCaptcha(j); if (j) setCaptchaHs(false); }} onErreur={() => setCaptchaHs(true)} langue={lang} />
+          <Turnstile ref={widget} onJeton={setCaptcha} langue={lang} />
           <button type="submit" disabled={loading} className="btn-brand w-full justify-center py-3">
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             {L.submit}
