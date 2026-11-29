@@ -147,6 +147,10 @@ export default async function GhostRunnerPage() {
    * Jamais pour un coureur à qui l'effort maximal est déconseillé (`testVmaAEviter` : avis médical,
    * antécédent, marche-course, reprise, lecture en panne) — la règle du bandeau du tableau de bord.
    * La règle n'est lue que si elle peut servir (VMA inconnue ET montre reliée).
+   * ⚠️ « VMA connue » = un test OU une VMA tirée de ses vraies séances (`effectiveVma`) : ici, ce qui
+   * compte est d'avoir des allures VRAIES à afficher. Le bandeau du tableau de bord, lui, regarde le seul
+   * test (il débloque le plan complet du coach) : il peut donc encore proposer le test quand ces zones-ci
+   * s'affichent. « Montre reliée » = identifiants intervals.icu présents, pas forcément des données reçues.
    */
   const vmaConnue = (Number((baselineRes.data as { vma_kmh?: number } | null)?.vma_kmh) || 0) > 0 || effectiveVma != null;
   const montreReliee = identifiantsDe(profileRes.data as never) != null;
