@@ -178,8 +178,17 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   const [geoFeuille, setGeoFeuille] = useState(false);
   /** Carte en grand, comme le bouton plein écran d'une vidéo (Cyprien, 23/09/2026). */
   const [plein, setPlein] = useState(false);
+  // ⚠️ SUR ORDINATEUR, NI CARTE NI « DÉMARRER » (Cyprien, 29/11/2026 : « on va pas courir
+  // avec notre PC »). Restent les séances du coach, l'objectif et l'envoi à la montre.
+  // `null` tant qu'on ne sait pas (rendu serveur) : le CSS cache déjà la carte sur ordinateur.
+  const ordinateur = useOrdinateur();
+  /** La carte existe-t-elle à l'écran ? Pas sur ordinateur en préparation. */
+  const carteRendue = ordinateur !== true || phase !== "setup";
   // Plein écran : la page derrière se fige et la bulle d'aide se retire (lib/ui/pleinEcran).
-  usePleinEcran(plein);
+  // ⚠️ JAMAIS SANS CARTE (relecture du 29/11/2026) : un ordinateur à fenêtre étroite passait
+  // en « grand écran » pour une carte absente, et la page figée ne défilait plus jusqu'à
+  // « Envoyer vers ma montre ».
+  usePleinEcran(plein && carteRendue);
   const sectionCarte = useRef<HTMLElement | null>(null);
   /**
    * ── LA VUE, COMME STRAVA (Cyprien, 27/11/2026, vidéo de Strava à l'appui) ──
@@ -189,10 +198,6 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
    * continue de suivre et de tracer pendant qu'on regarde les chiffres.
    */
   const [vue, setVue] = useState<"carte" | "chiffres">("carte");
-  // ⚠️ SUR ORDINATEUR, NI CARTE NI « DÉMARRER » (Cyprien, 29/11/2026 : « on va pas courir
-  // avec notre PC »). Restent les séances du coach, l'objectif et l'envoi à la montre.
-  // `null` tant qu'on ne sait pas (rendu serveur) : le CSS cache déjà la carte sur ordinateur.
-  const ordinateur = useOrdinateur();
   const positionDemandee = useRef(false);
   const [calquesOuverts, setCalquesOuverts] = useState(false);
   /** « Mes sorties » : toutes, les 30 derniers jours, ou masquées.
@@ -951,11 +956,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
    * plein écran, l'athlète partirait sans les voir. Seul le grand écran que NOUS avons
    * ouvert se referme ; celui qu'il a demandé lui-même reste.
    */
+  // Téléphone ou tablette seulement (`ordinateur === false`) : un ordinateur à fenêtre étroite
+  // n'a pas de carte à mettre en grand. Et s'il le devient (souris branchée), on la referme.
   useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia?.("(max-width: 767px)").matches) return;
+    if (ordinateur === true && pleinAuto.current) { pleinAuto.current = false; setPlein(false); return; }
+    if (ordinateur !== false || typeof window === "undefined" || !window.matchMedia?.("(max-width: 767px)").matches) return;
     pleinAuto.current = true;
     setPlein(true);
-  }, []);
+  }, [ordinateur]);
   // ⚠️ LE DÉPART N'OUVRE PLUS LA PAGE (27/11/2026) : il ouvre la vue CHIFFRES, dans la
   // couverture, comme Strava. Le lien de suivi et la limite de la veille de choc, qui
   // obligeaient à sortir du grand écran, sont désormais DANS la couverture (`alertesSecurite`).
@@ -1421,9 +1429,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
           zoom 5 tant que la localisation n'était pas accordée : un rectangle bleu qui ne
           dit rien de personne. `centreInitial` la cadre sur la dernière trace connue de
           l'athlète, et un refus de localisation se DIT au lieu de laisser deviner. */}
-      {/* Sur ordinateur, en préparation : pas de carte (ni rendue, ni chargée). Une course
-          en cours garde la sienne, quel que soit l'appareil. */}
-      {(ordinateur !== true || phase !== "setup") && (
+      {/* Sur ordinateur, en préparation : pas de carte. Cachée en CSS dès le rendu serveur,
+          puis démontée dès que l'appareil est connu. Une course en cours garde la sienne. */}
+      {carteRendue && (
       <section
         ref={sectionCarte}
         // ⚠️ `margin: 0` EN STYLE, PAS EN CLASSE. La pile parente est en `space-y-6`, dont
@@ -1696,7 +1704,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600/10"><ClipboardList className="h-4 w-4 text-emerald-700" /></span>
                   <h3 className="font-semibold text-zinc-900">{d["co.title"]}</h3>
                 </div>
-                <p className="mb-3 mt-0.5 text-sm text-zinc-500">{d["co.sub"]}</p>
+                <p className="mb-3 mt-0.5 text-sm text-zinc-500">{ordinateur ? d["co.subOrdi"] : d["co.sub"]}</p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {coachSessions.map((s, i) => {
                     const dt = new Date(s.date + "T00:00:00");

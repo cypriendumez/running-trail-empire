@@ -16,13 +16,10 @@ import { vignetteDessinee, VIGNETTE_RUES } from "@/components/ghost-runner/vigne
  */
 
 /**
- * Une commande posée sur la carte : ronde, blanche, 44 px — la taille minimale d'une
- * cible tactile. « Actif » l'inverse en noir plein, pour qu'on sache d'un regard si la
- * voix parle et si la carte suit encore la position.
- */
-/**
- * UN BOUTON ROND DE LA CARTE. Allumé (son, suivi de la position, 3D, calques ouverts) :
- * icône et contour VERTS, sur le même fond blanc que les autres.
+ * UN BOUTON ROND DE LA CARTE (Enregistrer et Carte) : rond, blanc, 44 px — la taille
+ * minimale d'une cible tactile. Allumé (son, suivi de la position, 3D, calques ouverts) :
+ * icône et contour VERTS, pour qu'on sache d'un regard si la voix parle et si la carte
+ * suit encore la position.
  * ⚠️ PLUS DE NOIR (29/11/2026). Allumé, un bouton passait au noir : à côté des blancs, on
  * le prenait pour un autre genre de bouton, pas pour « allumé » (Cyprien, revue de la page).
  */

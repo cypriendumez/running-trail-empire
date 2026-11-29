@@ -399,7 +399,11 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   assert.equal(estOrdinateur(undefined), null, "rendu serveur : on ne sait pas, on ne devine pas");
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
   // La carte : ni rendue ni chargée sur ordinateur en préparation ; cachée en CSS dès le serveur.
-  assert.match(gr, /\{\(ordinateur !== true \|\| phase !== "setup"\) && \(\s*<section\s+ref=\{sectionCarte\}/, "la carte est encore rendue sur ordinateur");
+  assert.match(gr, /const carteRendue = ordinateur !== true \|\| phase !== "setup";/);
+  assert.match(gr, /\{carteRendue && \(\s*<section\s+ref=\{sectionCarte\}/, "la carte est encore rendue sur ordinateur");
+  // Relecture du 29/11 : ordinateur à fenêtre étroite → « grand écran » sans carte, page figée.
+  assert.match(gr, /usePleinEcran\(plein && carteRendue\);/, "la page se fige en grand écran alors qu'aucune carte n'est affichée");
+  assert.match(gr, /if \(ordinateur !== false \|\| typeof window === "undefined" \|\| !window\.matchMedia\?\.\("\(max-width: 767px\)"\)\.matches\) return;\s*pleinAuto\.current = true;\s*setPlein\(true\);/, "un ordinateur à fenêtre étroite passe seul en grand écran");
   assert.match(gr, /md:border-zinc-200 \$\{phase === "setup" \? CACHE_SUR_ORDINATEUR : ""\}`/, "la carte apparaît une fraction de seconde sur ordinateur (pas cachée dès le rendu serveur)");
   // La position n'est demandée que sur téléphone ou tablette.
   assert.match(gr, /if \(ordinateur !== false \|\| positionDemandee\.current\) return;\s*positionDemandee\.current = true;\s*demanderPosition\(\);/, "un ordinateur se voit demander sa position pour une carte qu'il n'affiche pas");
@@ -407,6 +411,8 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   // « Démarrer » du récapitulatif : absent sur ordinateur ; « Envoyer à la montre » devient le bouton principal.
   assert.match(gr, /\{ordinateur !== true && \(\s*<button\s+onClick=\{\(\) => \(targetMode === "hr" \? startHrSession\(\) : startSession\(\)\)\}\s+className=\{`[^`]*\$\{CACHE_SUR_ORDINATEUR\}`\}/, "« Démarrer » reste sur ordinateur");
   assert.match(gr, /onClick=\{sendToWatch\}[\s\S]{0,400}className=\{ordinateur\s*\? "[^"]*bg-white[^"]*text-emerald-700/, "sur ordinateur, l'envoi à la montre n'est pas le bouton principal");
+  // Relecture du 29/11 : « Pas de montre ? Lance la séance ici » n'a plus de sens sans « Démarrer ».
+  assert.match(gr, /\{ordinateur \? d\["co\.subOrdi"\] : d\["co\.sub"\]\}/, "sur ordinateur, les séances du coach invitent encore à les lancer ici");
   // Revue de la page (29/11) : un bouton rond allumé se lit « allumé » (vert), plus en noir ;
   // et le titre du bloc ne répète plus « Allure », que dit déjà le bouton du dessous.
   const btn = codeNu("src/components/carte/commandesCarte.tsx");
