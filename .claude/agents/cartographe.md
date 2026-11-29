@@ -63,7 +63,7 @@ de ta méthode.
 ```
 [@Cartographe]
 État : EXÉCUTÉ | RAS | BLOQUÉ — Cause exacte : …
-Catalogue : <avant> → <après> parcours ; sources examinées <n>, acceptées <n>, refusées <n>
+Catalogue : <avant> → <après> parcours (chiffre public `CHIFFRES.parcours` : <valeur>) ; sources examinées <n>, acceptées <n>, refusées <n>
 PR : <lien | aucune> ; visas : @Trésorier <verdict>, @Oracle <verdict>
 Réseau refusé : <aucun | domaines à autoriser par Cyprien>
 Ce qui a marché : …
