@@ -951,9 +951,14 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   // Chaque source ajoutée est citée dans data/LICENCE.md, et rien n'y est cité qui ne soit une source.
   const licenceMd = readFileSync("data/LICENCE.md", "utf8");
   const ajouts = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((x) => x.cle === "cotes-darmor"));
-  for (const x of ajouts) assert.ok(licenceMd.includes(`**${x.attribution}** — ${x.licence} (${x.page})`), `${x.cle} : absent de data/LICENCE.md`);
+  // … et seulement celles dont au moins un parcours est au catalogue (sixième visa : citer un jeu dont rien n'est
+  // repris serait une fausse mention d'origine). Le catalogue RÉEL, pas une liste préparée.
+  const sourcesAuCatalogue = new Set((JSON.parse(readFileSync("data/parcours_certifies.json", "utf8")) as { osm_type?: string; source?: string }[]).filter((p) => p.osm_type === "ouvert").map((p) => p.source));
+  const reprises = ajouts.filter((x) => sourcesAuCatalogue.has(x.attribution));
+  assert.ok(reprises.length >= 10, `${reprises.length} sources ajoutées reprises`);
+  for (const x of reprises) assert.ok(licenceMd.includes(`**${x.attribution}** — ${x.licence} (${x.page})`), `${x.cle} : absent de data/LICENCE.md`);
   const lignesAjout = licenceMd.slice(licenceMd.indexOf("ajoutés le 28/11/2026")).split("\n").filter((l) => l.startsWith("- **"));
-  assert.equal(lignesAjout.length, ajouts.length, "data/LICENCE.md cite une source retirée (Gard, Bordeaux, Mulhouse…)");
+  assert.deepEqual(lignesAjout.map((l) => l.slice(4, l.indexOf("**", 4))).sort(), reprises.map((x) => x.attribution).sort(), "data/LICENCE.md cite une source retirée, ou dont aucun parcours n'est repris");
   // Chaque source ajoutée cite son producteur ET la date de sa mise à jour (la Licence Ouverte l'exige), sur la page du jeu.
   const nouvelles = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((s) => s.cle === "cotes-darmor"));
   assert.ok(nouvelles.length >= 15, `${nouvelles.length} sources ajoutées`);

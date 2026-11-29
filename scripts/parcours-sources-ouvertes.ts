@@ -525,11 +525,13 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     charger: geojson(4326) },
   { cle: "aev-ile-de-france", url: "https://data.iledefrance.fr/api/explore/v2.1/catalog/datasets/itineraire_balade/exports/geojson",
     attribution: "Agence des espaces verts d'Île-de-France, itinéraires de balade (06/2013)", licence: "ODbL 1.0", page: "https://data.iledefrance.fr/explore/dataset/itineraire_balade/information/",
-    // Une promenade arrive parfois en morceaux (trois lignes « … à Mélique ») : réunis par NOM, chaînés à la mesure.
+    // Une promenade arrive parfois en morceaux (trois lignes « … à Mélique ») : réunis par NOM, chaînés à la mesure ;
+    // la longueur à retrouver est celle de TOUTES ses lignes (« La forêt à la ville » : 3,2 km publiés, 2,6 chaînés).
     // `id_promena` n'identifie pas une promenade (le 0 en porte quatre) : c'est un rang dans chaque site.
-    // Cinquième visa de @Trésorier (29/11/2026) : réserves, 16 à 22 % sur le GRP® de la Ceinture verte.
-    ecartesAuVisa: ["FR de Bondy", "Promenade en forêt régionale de Bondy 2"],
+    // « FR de Bondy » et « Promenade en forêt régionale de Bondy 2 » (réserve du cinquième visa, 16 à 22 % sur le
+    // GRP® de la Ceinture verte) sont repris au sixième visa : la règle des chemins partagés vaut pour toutes les
+    // sources (voir data/LICENCE.md), et aucune ne couvre la moitié d'un GR®/GRP®/PR® ni ne le suit sur 90 %.
     lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_b).replace(/d"/g, "d'").toLowerCase())]
-      .map(([n, e]) => ({ id: n, nom: txt(e.objets[0].properties.nom_b).replace(/d"/g, "d'").replace(/^./, (c) => c.toUpperCase()), indice: "à pied" as const, segments: e.segments, longueurKm: e.objets.length > 1 ? e.longueurKm : undefined })),
+      .map(([n, e]) => ({ id: n, nom: txt(e.objets[0].properties.nom_b).replace(/d"/g, "d'").replace(/^./, (c) => c.toUpperCase()), indice: "à pied" as const, segments: e.segments, longueurKm: e.longueurKm })),
     charger: geojson(4326) },
 ];

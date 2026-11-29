@@ -61,10 +61,14 @@ Les itinéraires produits par un comité de la FFRandonnée, les GR® et GRP®, 
 un tiers après une demande d'accès (CADA) ne sont pas repris. « PR » employé comme type de sentier
 dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 
-- **Département des Côtes-d'Armor, itinéraires du PDIPR (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-de-randonnee-inscrits-au-pdipr-du-departement-des-cotes-darmor).
-- **Cap Atlantique, circuits de randonnée (09/2025)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnees-pour-le-territoire-de-cap-atlantique).
+Un parcours d'un producteur public peut EMPRUNTER un chemin balisé GR®, GRP® ou PR® (un sentier partage
+souvent quelques kilomètres avec un GR) : ce n'est pas reprendre les données de la fédération, et aucune
+marque n'est affichée. Il est écarté comme ligne d'un tiers s'il couvre au moins la moitié de cet
+itinéraire, s'il le suit sur au moins 90 % de son propre tracé, ou s'il en porte la marque (règle unique
+pour toutes les sources, sixième visa du 29/11/2026). Seuls les jeux dont au moins un parcours est
+repris sont cités ci-dessous : un jeu relu dont rien n'a été retenu ne l'est pas.
+
 - **Lunel Agglo, circuits de randonnée pédestre (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-de-randonnee-pedestre).
-- **Département des Alpes-de-Haute-Provence, parcours du PDIPR (02/2024)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/selection-parcours-randonnee-plan-departemental-des-itineraires-promenade-et-randonnee).
 - **Parc national de Port-Cros, itinéraires pédestres (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-pedestres-du-parc-national-de-port-cros).
 - **Parc national de Port-Cros, itinéraires vélo (09/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraires-velo-du-parc-national-de-port-cros).
 
@@ -73,7 +77,6 @@ dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 - **Communauté de communes des Lisières de l'Oise, itinéraires de randonnée (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraire-de-randonnees-sur-la-communaute-de-communes-des-lisieres-de-loise).
 - **Clermont Auvergne Métropole, randonnées de l'Escapad' (04/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/liste-des-randonnees-de-lescapad).
 - **Métropole de Lyon, sentiers nature des espaces naturels sensibles (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/sentiers-nature-des-espaces-naturels-sensibles-de-la-metropole-de-lyon).
-- **Douaisis Agglo, chemins de randonnée (03/2018)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/chemins-de-randonnee-du-douaisis).
 - **Ville de Nevers, promenades piétonnes (06/2017)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/promenades-pietonnes).
 - **Ville de Saint-Malo, balades Chlorophylle (06/2015)** — Licence Ouverte 1.0 (https://www.data.gouv.fr/datasets/traces-des-balades-chlorophylle).
 - **Communauté d'agglomération de l'Albigeois, balades et randonnées (11/2018)** — ODbL 1.0 (https://www.data.gouv.fr/datasets/ballades-et-randonnees-en-albigeois).
