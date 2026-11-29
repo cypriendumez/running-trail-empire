@@ -60,7 +60,7 @@ test("le geste ne part ni d'une page défilée, ni d'une carte, ni pendant un pl
 });
 
 test("Enregistrer en plein écran fige la page derrière (pas d'actualisation en pleine course)", () => {
-  assert.match(lire("src/components/ghost-runner/GhostRunner.tsx"), /usePleinEcran\(plein\);/);
+  assert.match(lire("src/components/ghost-runner/GhostRunner.tsx"), /usePleinEcran\(plein && carteRendue\);/, "Enregistrer ne fige plus la page en plein écran"); // 29/11 : jamais sans carte (ordinateur)
   assert.match(css, /html\[data-plein-ecran\], html\[data-plein-ecran\] body \{ overflow: hidden; overscroll-behavior: none; \}/);
 });
 

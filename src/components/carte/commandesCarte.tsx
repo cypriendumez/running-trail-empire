@@ -16,15 +16,18 @@ import { vignetteDessinee, VIGNETTE_RUES } from "@/components/ghost-runner/vigne
  */
 
 /**
- * Une commande posée sur la carte : ronde, blanche, 44 px — la taille minimale d'une
- * cible tactile. « Actif » l'inverse en noir plein, pour qu'on sache d'un regard si la
- * voix parle et si la carte suit encore la position.
+ * UN BOUTON ROND DE LA CARTE (Enregistrer et Carte) : rond, blanc, 44 px — la taille
+ * minimale d'une cible tactile. Allumé (son, suivi de la position, 3D, calques ouverts) :
+ * icône et contour VERTS, pour qu'on sache d'un regard si la voix parle et si la carte
+ * suit encore la position.
+ * ⚠️ PLUS DE NOIR (29/11/2026). Allumé, un bouton passait au noir : à côté des blancs, on
+ * le prenait pour un autre genre de bouton, pas pour « allumé » (Cyprien, revue de la page).
  */
 export function BtnCarte({ actif, titre, onClick, disabled, children }: { actif?: boolean; titre: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
     <button
       type="button" onClick={onClick} title={titre} aria-label={titre} aria-pressed={!!actif} disabled={disabled}
-      className={`pointer-events-auto relative flex h-11 w-11 items-center justify-center rounded-full shadow-[0_8px_18px_-8px_rgba(9,9,11,0.6)] ring-1 transition-colors disabled:opacity-40 ${actif ? "bg-zinc-900 text-white ring-zinc-900" : "bg-white/95 text-zinc-600 ring-black/5 hover:bg-white"}`}
+      className={`pointer-events-auto relative flex h-11 w-11 items-center justify-center rounded-full shadow-[0_8px_18px_-8px_rgba(9,9,11,0.6)] ring-1 transition-colors disabled:opacity-40 ${actif ? "bg-white text-emerald-600 ring-2 ring-emerald-500" : "bg-white/95 text-zinc-600 ring-black/5 hover:bg-white"}`}
     >
       {children}
     </button>

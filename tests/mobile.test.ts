@@ -11,6 +11,7 @@
  * Ce que ce fichier garde n'a pas changé de nature : sur téléphone, la navigation ne
  * vole AUCUNE largeur au contenu, elle est atteignable, nommée, et elle mène PARTOUT.
  */
+import { REQUETE_ORDINATEUR, CACHE_SUR_ORDINATEUR, estOrdinateur } from "../src/lib/appareil/ordinateur";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { NAV_GROUPES, ONGLETS_MOBILE, resteMobile, estActive } from "../src/components/layout/navigation";
@@ -280,7 +281,7 @@ test("les menus de l'entête passent au-dessus des cartes : chaque carte est iso
   const tb = codeNu("src/components/trail/TrailBuilder.tsx");
   assert.match(tb, /: "relative isolate -mx-3 h-\[calc\(100dvh-12rem\)\]/, "la carte de l'onglet Carte n'est plus isolée : ses commandes repassent par-dessus l'entête");
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(gr, /: "relative isolate -mx-3 -mt-3 h-\[calc\(100dvh-8\.5rem\)\]/, "la carte d'Enregistrer n'est plus isolée : ses commandes repassent par-dessus l'entête");
+  assert.match(gr, /: `relative isolate -mx-3 -mt-3 h-\[calc\(100dvh-8\.5rem\)\]/, "la carte d'Enregistrer n'est plus isolée : ses commandes repassent par-dessus l'entête");
 });
 
 test("plus d'emoji « personnage » pour les sports : des icônes en trait", () => {
@@ -345,17 +346,19 @@ test("l'objectif de l'entête tient sur une rangée — et reste UN seul lien", 
   assert.match(bloc, /<ChevronRight className="h-5 w-5 flex-shrink-0 text-zinc-400 sm:hidden"/, "le chevron qui signale que la rangée est cliquable a disparu");
 });
 
-test("« Enregistrer » ouvre sur la carte — sur TOUS les écrans — et les réglages en dessous", () => {
+test("« Enregistrer » ouvre sur la carte — téléphone et tablette — et les réglages en dessous", () => {
   // Cyprien, 21/09/2026 : « fais comme Strava avec la carte et laisse la personne aller
   // en bas avec tous les réglages qu'il y a déjà ». Puis, le 22/09/2026 devant son
   // ordinateur : « pourquoi il n'y a pas la carte comme sur Strava » — la carte avait été
   // montée en `md:hidden`, décision prise quand la demande portait sur le téléphone, et
-  // le bureau restait devant une photo de montagne décorative. Elle est partout.
+  // le bureau restait devant une photo de montagne décorative.
+  // ⚠️ 29/11/2026, Cyprien : « on va pas courir avec notre PC ». Sur ORDINATEUR (souris), plus
+  // de carte : voir le test suivant. Téléphone et tablette la gardent, quelle que soit la largeur.
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
   // La branche « pas en plein écran » du className de la section (elle en a deux depuis
   // que la carte peut passer en grand écran).
   // 27/11/2026 : la section porte aussi sa hauteur (même composition partout, Strava).
-  const carte = gr.indexOf(': "relative isolate -mx-3 -mt-3 h-[calc(100dvh-8.5rem)]');
+  const carte = gr.indexOf(': `relative isolate -mx-3 -mt-3 h-[calc(100dvh-8.5rem)]');
   assert.ok(carte > 0, "le bloc carte a disparu de l'écran « Enregistrer »");
   assert.ok(!/relative -mx-[36] -mt-[36] md:hidden/.test(gr), "la carte est redevenue invisible sur bureau");
   assert.ok(/<CarteDirect\s+position=\{positionCarte\}\s+track=\{traceCarte\}/.test(gr.slice(carte, carte + 700)), "la carte ne suit plus la position ni la trace");
@@ -382,6 +385,40 @@ test("« Enregistrer » ouvre sur la carte — sur TOUS les écrans — et les r
   // la colonne de droite, au-dessus du bloc de chiffres, comme Strava.
   assert.equal([...gr.matchAll(/\{commandesCarte\}/g)].length, 1, "les commandes de la carte sont de nouveau posées à deux endroits selon l'écran");
   assert.match(gr, /const commandesCarte = \(/, "les commandes de la carte ne sont plus définies une seule fois");
+});
+
+test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni « Démarrer », ni position demandée (29/11/2026)", () => {
+  // Cyprien : « ça sert à rien de démarrer une course sur PC […] ce qui est utile, c'est
+  // envoyer sur la montre la séance qu'on aimerait faire ». La SOURIS, pas la largeur : une
+  // tablette ou un téléphone à l'horizontale gardent la carte.
+  assert.equal(REQUETE_ORDINATEUR, "(hover: hover) and (pointer: fine)");
+  assert.equal(CACHE_SUR_ORDINATEUR, "[@media(hover:hover)_and_(pointer:fine)]:hidden", "la classe ne reprend plus la même requête que le JavaScript");
+  const fen = (ordi: boolean) => ({ matchMedia: (q: string) => ({ matches: q === REQUETE_ORDINATEUR && ordi }) });
+  assert.equal(estOrdinateur(fen(true)), true);
+  assert.equal(estOrdinateur(fen(false)), false);
+  assert.equal(estOrdinateur(undefined), null, "rendu serveur : on ne sait pas, on ne devine pas");
+  const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+  // La carte : ni rendue ni chargée sur ordinateur en préparation ; cachée en CSS dès le serveur.
+  assert.match(gr, /const carteRendue = ordinateur !== true \|\| phase !== "setup";/);
+  assert.match(gr, /\{carteRendue && \(\s*<section\s+ref=\{sectionCarte\}/, "la carte est encore rendue sur ordinateur");
+  // Relecture du 29/11 : ordinateur à fenêtre étroite → « grand écran » sans carte, page figée.
+  assert.match(gr, /usePleinEcran\(plein && carteRendue\);/, "la page se fige en grand écran alors qu'aucune carte n'est affichée");
+  assert.match(gr, /if \(ordinateur !== false \|\| typeof window === "undefined" \|\| !window\.matchMedia\?\.\("\(max-width: 767px\)"\)\.matches\) return;\s*pleinAuto\.current = true;\s*setPlein\(true\);/, "un ordinateur à fenêtre étroite passe seul en grand écran");
+  assert.match(gr, /md:border-zinc-200 \$\{phase === "setup" \? CACHE_SUR_ORDINATEUR : ""\}`/, "la carte apparaît une fraction de seconde sur ordinateur (pas cachée dès le rendu serveur)");
+  // La position n'est demandée que sur téléphone ou tablette.
+  assert.match(gr, /if \(ordinateur !== false \|\| positionDemandee\.current\) return;\s*positionDemandee\.current = true;\s*demanderPosition\(\);/, "un ordinateur se voit demander sa position pour une carte qu'il n'affiche pas");
+  assert.match(gr, /ordinateur === false \? surveillerPermission\(/);
+  // « Démarrer » du récapitulatif : absent sur ordinateur ; « Envoyer à la montre » devient le bouton principal.
+  assert.match(gr, /\{ordinateur !== true && \(\s*<button\s+onClick=\{\(\) => \(targetMode === "hr" \? startHrSession\(\) : startSession\(\)\)\}\s+className=\{`[^`]*\$\{CACHE_SUR_ORDINATEUR\}`\}/, "« Démarrer » reste sur ordinateur");
+  assert.match(gr, /onClick=\{sendToWatch\}[\s\S]{0,400}className=\{ordinateur\s*\? "[^"]*bg-white[^"]*text-emerald-700/, "sur ordinateur, l'envoi à la montre n'est pas le bouton principal");
+  // Relecture du 29/11 : « Pas de montre ? Lance la séance ici » n'a plus de sens sans « Démarrer ».
+  assert.match(gr, /\{ordinateur \? d\["co\.subOrdi"\] : d\["co\.sub"\]\}/, "sur ordinateur, les séances du coach invitent encore à les lancer ici");
+  // Revue de la page (29/11) : un bouton rond allumé se lit « allumé » (vert), plus en noir ;
+  // et le titre du bloc ne répète plus « Allure », que dit déjà le bouton du dessous.
+  const btn = codeNu("src/components/carte/commandesCarte.tsx");
+  assert.match(btn, /\$\{actif \? "bg-white text-emerald-600 ring-2 ring-emerald-500"/, "un bouton allumé n'est plus vert");
+  assert.doesNotMatch(btn, /actif \? "bg-zinc-900/, "un bouton allumé repasse au noir");
+  assert.match(gr, /\? \(libre \? d\["md\.libre"\] : d\["md\.objectif"\]\)/, "le titre du bloc répète de nouveau le mode (« Allure »)");
 });
 
 test("sur téléphone, les plans d'entraînement se lisent en petites cartes et en liste empilée", () => {
