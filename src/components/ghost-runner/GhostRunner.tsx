@@ -27,7 +27,8 @@ import { calquesDisponibles, fondsDisponibles, type CalqueCarte, type FondCarte,
 import { sortiesDepuis, type ParcoursDate } from "@/lib/courses/mesParcours";
 import { BtnCarte, ActionCarte, GrosBouton, TiroirModeles } from "@/components/carte/commandesCarte";
 import { RELIEF, avecCle } from "@/lib/trail/couches";
-import { demanderLocalisation, appareilDe, cleAide, type EtatLocalisation } from "@/lib/courses/localisation";
+import { demanderLocalisation, appareilDe, cleEtapes, etapes, etatPermission, surveillerPermission, type EtatLocalisation } from "@/lib/courses/localisation";
+import { createPortal } from "react-dom";
 
 /** La clé MapTiler (publique) : elle décide quels modèles existent (satellite, relief). */
 const CLE_MAPTILER = process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined;
@@ -172,6 +173,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   const [geo, setGeo] = useState<EtatLocalisation>("cherche");
   const geoRefusee = geo === "bloquee" || geo === "introuvable";
   const [geoAppareil, setGeoAppareil] = useState<"ios" | "mac-safari" | "autre">("autre");
+  /** La feuille « Activer ta localisation » : ouverte quand le navigateur ne reposera plus la question. */
+  const [geoFeuille, setGeoFeuille] = useState(false);
   /** Carte en grand, comme le bouton plein écran d'une vidéo (Cyprien, 23/09/2026). */
   const [plein, setPlein] = useState(false);
   // Plein écran : la page derrière se fige et la bulle d'aide se retire (lib/ui/pleinEcran).
@@ -972,15 +975,43 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     return () => { window.removeEventListener("keydown", surTouche); document.removeEventListener("fullscreenchange", surPlein); };
   }, [plein]);
 
-  function demanderPosition() {
+  /**
+   * Demande la position. `parGeste` : l'athlète vient de toucher « Activer » ou le bouton
+   * de recentrage ; un refus ouvre alors la feuille qui explique comment autoriser.
+   * Au chargement, le refus se dit seulement dans le bandeau : pas de fenêtre imposée.
+   */
+  function demanderPosition(parGeste = false) {
     if (typeof navigator !== "undefined") setGeoAppareil(appareilDe(navigator.userAgent, navigator.maxTouchPoints ?? 0));
     setGeo("cherche");
     demanderLocalisation(
       typeof navigator !== "undefined" ? navigator.geolocation : undefined,
-      (lat, lon) => { setPositionCarte([lat, lon]); setGeo("ok"); },
-      setGeo,
+      (lat, lon) => { setPositionCarte([lat, lon]); setGeo("ok"); setGeoFeuille(false); },
+      (e) => { setGeo(e); if (parGeste) setGeoFeuille(true); },
     );
   }
+
+  /**
+   * « ACTIVER » : UN TOUCHER, ET C'EST LE NAVIGATEUR QUI DEMANDE (Cyprien, 29/11/2026 :
+   * « la personne doit juste recevoir une notification qu'elle a juste à accepter »).
+   * Si le navigateur peut encore poser la question, sa fenêtre s'ouvre. S'il a déjà
+   * enregistré un refus, il ne la reposera JAMAIS : on ouvre directement la feuille aux
+   * trois étapes, sans faire attendre un appel voué à l'échec.
+   */
+  async function activerLocalisation() {
+    const perm = await etatPermission(typeof navigator !== "undefined" ? (navigator as never) : undefined);
+    if (perm === "denied") {
+      if (typeof navigator !== "undefined") setGeoAppareil(appareilDe(navigator.userAgent, navigator.maxTouchPoints ?? 0));
+      setGeo("bloquee");
+      setGeoFeuille(true);
+      return;
+    }
+    demanderPosition(true);
+  }
+
+  // Autorisée dans les réglages pendant que la page est ouverte : la carte se place seule.
+  useEffect(() => surveillerPermission(typeof navigator !== "undefined" ? (navigator as never) : undefined, () => demanderPosition()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []);
 
   useEffect(() => {
     const c = lireEnCours(typeof localStorage !== "undefined" ? localStorage : null);
@@ -1124,7 +1155,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       <BtnCarte
         actif={suiviCarte}
         titre={d["map.recentrer"]}
-        onClick={() => { setSuiviCarte(true); setRecentrages((n) => n + 1); }}
+        // Sans position, ce bouton est le chemin le plus naturel : il demande l'accord.
+        onClick={() => { if (geo !== "ok" && !positionCarte) { void activerLocalisation(); return; } setSuiviCarte(true); setRecentrages((n) => n + 1); }}
       >
         <LocateFixed className="h-5 w-5" />
       </BtnCarte>
@@ -1444,25 +1476,59 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
               {/* ⚠️ UN REFUS DE LOCALISATION SE DIT. Sans cette ligne, la carte reste sur son
                   cadrage et l'athlète ne comprend ni pourquoi il ne se voit pas dessus, ni
                   comment revenir en arrière. */}
-              {/* ⚠️ LE BOUTON NE FAISAIT RIEN (29/11/2026) : après un refus, le navigateur ne
-                  repose jamais la question. Le bandeau dit donc OÙ autoriser, pour cet
-                  appareil. « Réessayer » repasse l'entête en « Recherche du signal GPS… » : le clic
-                  se voit, puis le bandeau revient avec sa marche à suivre si rien n'a changé. */}
-              {geoRefusee && (() => {
-                const cle = cleAide(geo, geoAppareil);
-                return (
-                  <div role="status" className="pointer-events-auto mb-2.5 rounded-2xl bg-zinc-900 px-3.5 py-2.5 text-white">
-                    <div className="flex items-center gap-2 text-[12px] font-semibold">
-                      <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{geo === "bloquee" ? d["map.geoBloquee"] : d["map.geoIntrouvable"]}</span>
-                      <button type="button" onClick={demanderPosition} className="flex-shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-900">
-                        {d["map.geoReessayer"]}
-                      </button>
+              {/* ⚠️ LE BOUTON NE FAISAIT RIEN, PUIS « J'AI ACCEPTÉ, ÇA NE MARCHE PAS » (29/11/2026).
+                  Un bandeau court et un seul bouton : « Activer » demande au navigateur, ou
+                  ouvre la feuille aux trois étapes quand il ne redemandera plus. */}
+              {geoRefusee && (
+                <div role="status" className="pointer-events-auto mb-2.5 flex items-center gap-2 rounded-full bg-zinc-900 py-1.5 pl-3.5 pr-1.5 text-[12.5px] font-semibold text-white">
+                  <MapPin className="h-4 w-4 flex-shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{geo === "bloquee" ? d["map.geoOff"] : d["map.geoIntrouvable"]}</span>
+                  <button type="button" onClick={() => (geo === "bloquee" ? void activerLocalisation() : demanderPosition(true))}
+                    className="flex-shrink-0 rounded-full bg-emerald-500 px-3.5 py-1.5 text-[12px] font-bold text-white hover:bg-emerald-400">
+                    {geo === "bloquee" ? d["map.geoActiver"] : d["map.geoReessayer"]}
+                  </button>
+                </div>
+              )}
+              {geoFeuille && typeof document !== "undefined" && createPortal(
+                <div className="fixed inset-0 z-[3000] flex items-end justify-center sm:items-center" role="presentation">
+                  <button type="button" aria-label={d["map.geoPlusTard"]} onClick={() => setGeoFeuille(false)} className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
+                  <div role="dialog" aria-modal="true" aria-labelledby="titre-geo"
+                    className="relative w-full max-w-md rounded-t-3xl bg-white px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-6 shadow-2xl sm:rounded-3xl sm:pb-6">
+                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                      <MapPin className="h-7 w-7" aria-hidden />
                     </div>
-                    {cle && <p className="mt-1.5 text-[11.5px] leading-snug text-white/75">{d[cle]}</p>}
+                    <h2 id="titre-geo" className="mt-4 text-center text-xl font-bold tracking-tight text-zinc-900">
+                      {geo === "introuvable" ? d["map.geoIntrouvable"] : d["map.geoTitre"]}
+                    </h2>
+                    {geo === "introuvable" ? (
+                      <p className="mt-2 text-center text-sm leading-relaxed text-zinc-500">{d["map.geoAideIntrouvable"]}</p>
+                    ) : (
+                      <>
+                        <p className="mt-2 text-center text-sm leading-relaxed text-zinc-500">{d["map.geoIntro"]}</p>
+                        <ol className="mt-5 space-y-3">
+                          {etapes(d[cleEtapes(geoAppareil)]).map((e, i) => (
+                            <li key={i} className="flex items-start gap-3 text-[14px] leading-snug text-zinc-800">
+                              <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[12px] font-bold text-white">{i + 1}</span>
+                              <span className="pt-0.5">{e}</span>
+                            </li>
+                          ))}
+                        </ol>
+                        <p className="mt-4 rounded-xl bg-zinc-50 px-3 py-2.5 text-[12px] leading-snug text-zinc-500">{d["map.geoSysteme"]}</p>
+                      </>
+                    )}
+                    {/* ⚠️ RECHARGER, PAS « RÉESSAYER » : Safari garde le refus dans la page ouverte. */}
+                    <button type="button"
+                      onClick={() => (geo === "introuvable" ? (setGeoFeuille(false), demanderPosition(true)) : window.location.reload())}
+                      className="mt-5 w-full rounded-2xl bg-emerald-600 py-3.5 text-[15px] font-bold text-white transition hover:bg-emerald-700">
+                      {geo === "introuvable" ? d["map.geoReessayer"] : d["map.geoRecharger"]}
+                    </button>
+                    <button type="button" onClick={() => setGeoFeuille(false)} className="mt-2 w-full rounded-2xl py-3 text-sm font-semibold text-zinc-500 hover:bg-zinc-50">
+                      {d["map.geoPlusTard"]}
+                    </button>
                   </div>
-                );
-              })()}
+                </div>,
+                document.body,
+              )}
               {/* Le bloc de chiffres : ce qu'on va faire, ou ce qu'on fait. Le chiffre du
                   milieu en plus grand, comme Strava. */}
               <div className="pointer-events-auto mb-3 overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_18px_40px_-18px_rgba(9,9,11,0.55)]">

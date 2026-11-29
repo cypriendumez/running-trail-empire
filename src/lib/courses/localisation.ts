@@ -29,11 +29,56 @@ export function appareilDe(ua: string, pointsTactiles = 0): Appareil {
   return "autre";
 }
 
-/** La clé du texte d'aide (dictionnaire de la carte) pour un état et un appareil. */
-export function cleAide(etat: EtatLocalisation, appareil: Appareil): string | null {
-  if (etat === "introuvable") return "map.geoAideIntrouvable";
-  if (etat !== "bloquee") return null;
-  return appareil === "ios" ? "map.geoAideIos" : appareil === "mac-safari" ? "map.geoAideMac" : "map.geoAideAutre";
+/**
+ * La clé des ÉTAPES à suivre pour débloquer la localisation sur cet appareil (texte en
+ * étapes séparées par « | », affichées numérotées dans la feuille « Activer »).
+ *
+ * ⚠️ « J'AI ACCEPTÉ, ÇA NE MARCHE PAS » (Cyprien, 29/11/2026). Safari garde le refus
+ * EN MÉMOIRE DANS LA PAGE OUVERTE : autoriser pacevo.fr dans ses réglages ne change rien
+ * tant que la page n'est pas rechargée. La feuille finit donc toujours par un bouton
+ * « C'est fait, recharger la page », jamais par un « Réessayer » qui ne pouvait rien.
+ */
+export function cleEtapes(appareil: Appareil): string {
+  return appareil === "ios" ? "map.geoEtapesIos" : appareil === "mac-safari" ? "map.geoEtapesMac" : "map.geoEtapesAutre";
+}
+
+/** Les étapes d'un texte « a|b|c », sans morceau vide. */
+export const etapes = (texte: string | undefined): string[] =>
+  (texte ?? "").split("|").map((e) => e.trim()).filter(Boolean);
+
+export type Permission = "granted" | "prompt" | "denied" | "inconnu";
+type NavPermissions = { permissions?: { query?: (d: { name: "geolocation" }) => Promise<{ state: string; onchange?: (() => void) | null }> } };
+
+/**
+ * Ce que le navigateur a décidé pour la localisation, SANS rien demander à l'athlète.
+ * « prompt » : la fenêtre du navigateur s'ouvrira au prochain appel. « denied » : elle
+ * ne s'ouvrira plus, il faut passer par les réglages. « inconnu » : API absente (anciens
+ * Safari) : on tente l'appel et on lit son refus.
+ */
+export async function etatPermission(nav: NavPermissions | undefined): Promise<Permission> {
+  try {
+    const st = await nav?.permissions?.query?.({ name: "geolocation" });
+    const s = st?.state;
+    return s === "granted" || s === "prompt" || s === "denied" ? s : "inconnu";
+  } catch { return "inconnu"; }
+}
+
+/**
+ * Appelle `surAccord` dès que l'athlète autorise la localisation dans les réglages du
+ * navigateur (Chrome, Firefox, Safari récent préviennent la page) : la carte se place
+ * seule, sans recharger. Renvoie de quoi arrêter l'écoute.
+ */
+export function surveillerPermission(nav: NavPermissions | undefined, surAccord: () => void): () => void {
+  let actif = true;
+  let statut: { state: string; onchange?: (() => void) | null } | null = null;
+  void (async () => {
+    try {
+      statut = (await nav?.permissions?.query?.({ name: "geolocation" })) ?? null;
+      if (!statut || !actif) return;
+      statut.onchange = () => { if (actif && statut?.state === "granted") surAccord(); };
+    } catch { /* API absente : le bouton « recharger » reste le chemin */ }
+  })();
+  return () => { actif = false; if (statut) statut.onchange = null; };
 }
 
 type Geo = Pick<Geolocation, "getCurrentPosition">;
