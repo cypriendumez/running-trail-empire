@@ -147,9 +147,9 @@ test("une DEMANDE en attente n'est pas un suivi : ni ami, ni messagerie (relectu
 
 test("un profil privé ne livre que le nom et la photo à un non-abonné", () => {
   const p = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
-  assert.match(p, /ligue: visible \? a\.league : null/, "la ligue d'un compte privé sort");
-  assert.match(p, /abonnes: !visible \|\| abonnes\.error \? null/, "les compteurs d'un compte privé sortent");
-  assert.match(p, /abonnements: !visible \|\| abonnements\.error \? null/);
+  assert.match(p, /ligue: visible && !jeLaiBloque \? a\.league : null/, "la ligue d'un compte privé (ou bloqué) sort");
+  assert.match(p, /abonnes: !visible \|\| jeLaiBloque \|\| abonnes\.error \? null/, "les compteurs d'un compte privé (ou bloqué) sortent");
+  assert.match(p, /abonnements: !visible \|\| jeLaiBloque \|\| abonnements\.error \? null/);
 });
 
 test("pannes et réglage : jamais de faux « Suivre », de faux vide ni d'interrupteur menteur (2e relecture)", () => {
