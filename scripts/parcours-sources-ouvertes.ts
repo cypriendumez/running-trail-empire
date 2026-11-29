@@ -42,6 +42,12 @@ export type SourceOuverte = {
   charger?: (fichier: string) => Objet[];
   /** Fichiers voisins publiés à part (le .dbf et le .prj d'un Shapefile) : gardés en `<fichier>.<extension>`. */
   complements?: string[];
+  /**
+   * Lignes écartées NOMMÉMENT après un visa juridique (nom tel que la source le donne) : la ligne d'un tiers
+   * (PR d'un plan départemental, tronçon de véloroute, tracé hors du territoire du producteur) ou une réserve
+   * laissée à la décision de Cyprien. Un nom absent de la source fait échouer l'import (le visa ne viserait rien).
+   */
+  ecartesAuVisa?: string[];
 };
 
 /** Toutes les lignes d'une géométrie (LineString, MultiLineString, GeometryCollection). */
@@ -382,6 +388,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     page: "https://www.data.gouv.fr/datasets/circuits-de-randonnees-pour-le-territoire-de-cap-atlantique",
     // `kilometre` est en MÈTRES dans ce jeu (« 11692,68 » pour une boucle de Guérande).
     // Les circuits gérés par l'intercommunalité seulement ; ceux d'une commune sont à elle (règle de Lannion).
+    // Cinquième visa de @Trésorier (29/11/2026) : réserve, 24 % du tracé dans la CARENE.
+    ecartesAuVisa: ["LA PETITE MARCHANDE"],
     lire: (os) => os.flatMap((o, i) => (txt(o.properties.gestion) === "Intercommunalité" ? [{ o, i }] : [])).map(({ o, i }) => ({ id: String(i), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.kilometre, 0.001) })) },
   // besancon : retiré le 29/11/2026 (visa de @Trésorier) — les GPX sont des exports d'un réseau commercial de trail balisé et d'une plateforme de traces (`creator` « Yoomigo - TraceDeTrail », liens « espacestrail.run »).
   // saint-nazaire : retiré le 29/11/2026 — le champ `gestion` (« oui »/« non ») n'est documenté nulle part : la part des lignes de tiers n'est pas vérifiable.
@@ -389,6 +397,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     attribution: "Lunel Agglo, circuits de randonnée pédestre (11/2026)", licence: "Licence Ouverte 2.0",
     page: "https://www.data.gouv.fr/datasets/circuits-de-randonnee-pedestre",
     // « Les châteaux du Muscat de Lunel » porte la référence PR dans OpenStreetMap (quatrième visa) : écarté.
+    // Cinquième visa de @Trésorier (29/11/2026) : le PR « Les Coteaux de Saint-Christol » du PDIPR de l'Hérault ; un canal qui arrive à La Grande-Motte par le Gard.
+    ecartesAuVisa: ["Coteaux de Saint-Christol", "Le canal de Lunel"],
     lire: (os) => os.filter((o) => !/muscat de lunel/i.test(txt(o.properties.nom))).map((o, i) => ({ id: parObjet(o, i, "numero"), nom: txt(o.properties.nom), indice: "à pied", segments: lignes(o.geometry) })),
     charger: geojsonDansZip(/\.geojson$/i) },
   // lunel-vtt : retiré le 28/11/2026 (visa de @Trésorier) — produit par l'office de tourisme du Pays de Lunel, pas par l'agglomération qui le publie.
@@ -397,6 +407,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     page: "https://www.data.gouv.fr/datasets/selection-parcours-randonnee-plan-departemental-des-itineraires-promenade-et-randonnee",
     // Le réseau dit GR®/GRP® n'importe où dans la liste (« VTT, GR® ») : écarté.
     // Les circuits VTT sont ceux de sites labellisés par la Fédération française de cyclisme (quatrième visa) : écartés.
+    // Cinquième visa de @Trésorier (29/11/2026) : réserve, 28 % du tracé dans le Var.
+    ecartesAuVisa: ["Belvédères du Verdon (parcours vélo n°13)"],
     lire: (os) => os.filter((o) => !/GR/i.test(txt(o.properties.reseaux)) && !balisageGr(txt(o.properties.reseaux)) && !/vtt/i.test(`${txt(o.properties.pratique)} ${txt(o.properties.reseaux)}`)).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), reseau: txt(o.properties.reseaux), longueurKm: km(o.properties.longueur_3, 0.001) })),
     charger: geojson(4326) },
   { cle: "port-cros-pedestre", url: "https://static.data.gouv.fr/resources/itineraires-pedestres-du-parc-national-de-port-cros/20260928-092620/pnpc-itineraires-pedestres.geojson",
@@ -417,28 +429,14 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   // aude-velo : retiré le 29/11/2026 — « Axe Littoral - La Narbonnaise » porte le numéro d'itinéraire de l'EV8 : les tronçons de véloroutes ne se distinguent pas des boucles (troisième visa).
   // frontonnais : retiré le 29/11/2026 (quatrième visa de @Trésorier) — croisés avec le PDIPR de la Haute-Garonne, « De Vignes en Forêts dans le Frontonnais » et « Entre la Rose et l'Orchidée » y sont classés PR ; les autres renvoient « au topoguide ».
   // ══ Deuxième lot du 28/11/2026 (nuit) : course en ville, VTT, vélo — licences relues le même jour ══
-  { cle: "isere-vtt", url: ODS("opendata.isere.fr", "pdesi_vtt"),
-    attribution: "Département de l'Isère, PDESI VTT (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/pdesi-vtt",
-    lire: (os) => os.map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom_parcours).replace(/^VTT\s*-\s*/i, "VTT "), indice: "VTT" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.distance_parcours) })) },
+  // isere-vtt : retiré le 29/11/2026 (cinquième visa de @Trésorier) — les circuits du site de Besse-en-Oisans empruntent des chemins gérés par la Communauté de communes de l'Oisans : le producteur des circuits n'est pas prouvé (même cas que la Haute-Garonne).
   // lorient : retiré le 29/11/2026 (visa de @Trésorier) — toutes les lignes portent le label « Petite randonnée » (règle stricte) et la page renvoie à l'application d'un comité de la FFRandonnée.
-  { cle: "brest-pietons", url: "https://echanges.brest-metropole.fr/VIPDU72/GPB/PTL_TOU_BaladesAxes.zip",
-    attribution: "Brest métropole, parcours piétons urbains (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/circuits-des-parcours-pietons-urbains",
-    // Une « boucle office du tourisme » est celle d'un tiers.
-    // « ID » vaut 0 pour 88 objets : l'identifiant est l'ID ET la place dans le fichier. Une ligne qui renvoie à
-    // l'exposition d'un tiers (Cinémathèque de Bretagne, champ TEXTE) est écartée (second visa de @Trésorier).
-    // Une balade d'association (« patronage laïque ») est à elle. Les fragments de même nom (« Mer et International »
-    // ×15) sont réunis en un parcours, chaîné à la mesure (un tracé troué est refusé).
-    // Quatrième visa : une ligne située sur une autre commune (`DEPCO` Gouesnou, Plougastel, Plouzané…) est à elle,
-    // et une ligne du plan départemental (`PDIPR` « PDIPR » ou « en cours de classification ») peut être un PR.
-    lire: (os) => [...regrouper(os, (o) => txt(o.properties.NOM), (o) => txt(o.properties.A_SUPPR) !== "OUI" && !/office du tourisme/i.test(txt(o.properties.TYPE_PARC))
-      && (!txt(o.properties.DEPCO) || txt(o.properties.DEPCO) === "29019") && !txt(o.properties.PDIPR)
-      && !/exposition|cin[ée]math[èe]que|patronage|association|amicale|club/i.test(`${txt(o.properties.TEXTE)} ${txt(o.properties.NOM)} ${txt(o.properties.TYPE_PARC)}`))]
-      .map(([n, e]) => ({ id: n, nom: n, indice: /training|course|running/i.test(txt(e.objets[0].properties.TYPE_PARC)) ? "Running" as const : "à pied" as const, segments: e.segments,
-        longueurKm: e.objets.length === 1 ? km(e.objets[0].properties.LONGUEURKM) ?? e.longueurKm : e.longueurKm })),
-    charger: shpDansZip(/\.shp$/i) },
+  // brest-pietons : retiré le 29/11/2026 (cinquième visa de @Trésorier) — le champ `PDIPR` vaut « non classé » sur 126 lignes et le filtre du quatrième visa les écartait toutes (0 parcours) ; les 78 lignes restantes (Journées du patrimoine d'un jour, Guipavas, balades à vélo) demandent un visa à elles — en attendant la décision de Cyprien.
   // grand-paris-sud-velo : retiré le 29/11/2026 — balades « élaborées avec l'association Provélo 91 » : coproduction, comme Mulhouse — en attendant la décision de Cyprien.
   { cle: "lisieres-oise", url: "https://geo.compiegnois.fr/documents/metiers/mob/itinerairerandonnee_CC_des_Lisi%C3%A8res_de_l'Oise.gpkg",
     attribution: "Communauté de communes des Lisières de l'Oise, itinéraires de randonnée (11/2026)", licence: "Licence Ouverte 2.0", page: "https://www.data.gouv.fr/datasets/itineraire-de-randonnees-sur-la-communaute-de-communes-des-lisieres-de-loise",
+    // Cinquième visa de @Trésorier (29/11/2026) : coproduit avec le Département de l'Oise ; 42 % sur les GR® 655 et 12A ; réserve (inscrit au PDIPR).
+    ecartesAuVisa: ["Circuit des Puits", "Sur les sentiers de la grande guerre", "Nampcel et l'armée allemande"],
     lire: (os) => os.filter((o) => !producteurFfrandonnee(txt(o.properties.producteur)) && !balisageGr(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id_local"), nom: txt(o.properties.nom_itineraire), indice: indiceDePratique(txt(o.properties.pratique)), segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
     charger: gpkg("itinerairerandonnee_CC_des_Lisières_de_l'Oise") },
   { cle: "clermont-escapad", url: ODS("opendata.clermontmetropole.eu", "liste-des-randonnees-de-lescapad"),
@@ -453,17 +451,23 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     // Les sentiers gérés par un syndicat mixte (SMPMO, SMIRIL) sont à lui (règle de l'Hérault).
     // Producteur PROUVÉ (troisième visa) : un gestionnaire « ENS … » de la Métropole ; vide ou syndicat mixte = écarté.
     // Une « variante » (« Jeu de regards », 1,9 km pour une boucle de 10,4) n'est qu'un bout de la boucle principale.
+    // Cinquième visa de @Trésorier (29/11/2026) : à Brignais (Vallée du Garon) ; réserve, 12 % hors de la Métropole.
+    ecartesAuVisa: ["Sentier de Sacuny", "Sentier des Alouettes"],
     lire: (os) => os.filter((o) => !/portion|liaison|variante/i.test(txt(o.properties.type)) && /^ENS\s/.test(txt(o.properties.gestionnaire))).map((o, i) => ({ id: parObjet(o, i, "identifiant"), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur) })),
     charger: geojson(4326) },
   // orange-velo : retiré le 29/11/2026 (visa de @Trésorier) — boucles « créées par l'ADTHV et les services de la CCPOP », certaines hors de son territoire : les lignes d'un tiers ne se distinguent pas.
   { cle: "douaisis", url: "https://static.data.gouv.fr/resources/chemin-de-randonnee-du-douaisis/20180329-103501/CAD_Boucles_GPX.zip",
     attribution: "Douaisis Agglo, chemins de randonnée (03/2018)", licence: "Licence Ouverte 1.0", page: "https://www.data.gouv.fr/datasets/chemins-de-randonnee-du-douaisis",
+    // Cinquième visa de @Trésorier (29/11/2026) : 44 à 76 % hors du Douaisis ; réserve pour la Frontière de l'Eau (12 %).
+    ecartesAuVisa: ["Chemin du Galibot", "Boucle des trois cavaliers", "Circuit autour des marais", "Circuit des Aulx", "Circuit des canaux", "Circuit de la Frontière de l'Eau"],
     lire: (os) => os.map((o) => ({ id: txt(o.properties.fichier), nom: txt(o.properties.nom) || txt(o.properties.fichier).replace(/^CAD_/, "").replace(/_/g, " "), indice: "à pied" as const, segments: lignes(o.geometry) })),
     charger: gpxDansZip() },
   { cle: "nevers", url: "https://static.data.gouv.fr/resources/promenades-pietonnes/20170627-173222/PROMENADES_PIETONNES.zip",
     attribution: "Ville de Nevers, promenades piétonnes (06/2017)", licence: "Licence Ouverte 1.0", page: "https://www.data.gouv.fr/datasets/promenades-pietonnes",
     // Des tronçons : une promenade = ses tronçons de même nom.
     // Un « Projet de… » n'est pas encore un sentier ; « CD 58 » est le nom d'une route départementale.
+    // Cinquième visa de @Trésorier (29/11/2026) : 52 % à Challuy ; 44 % hors de Nevers, arrivée à Marzy.
+    ecartesAuVisa: ["Sentier du Castor", "Sentier du Ver-Vert"],
     lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom), (o) => !/projet/i.test(txt(o.properties.nom)) && !/^(CD|RD|D|N|VC|CR)\s?\d+$/i.test(txt(o.properties.nom)))].map(([n, e]) => ({ id: n, nom: n, indice: "à pied" as const, segments: e.segments, longueurKm: e.longueurKm })),
     charger: shpDansZip(/\.shp$/i) },
   { cle: "saint-malo", url: "https://static.data.gouv.fr/resources/traces-des-balades-chlorophylle/20150601-093833/35288-STMALO-BALADE-CHLOROPHYLLE-2015.gpx",
@@ -474,6 +478,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     complements: ["https://static.data.gouv.fr/resources/deplacements-doux-ballades-et-randonnees-en-albigeois/20181130-135123/balades-en-albigeois-actu.dbf",
       "https://static.data.gouv.fr/resources/deplacements-doux-ballades-et-randonnees-en-albigeois/20181130-135124/balades-en-albigeois-actu.prj"],
     attribution: "Communauté d'agglomération de l'Albigeois, balades et randonnées (11/2018)", licence: "ODbL 1.0", page: "https://www.data.gouv.fr/datasets/ballades-et-randonnees-en-albigeois",
+    // Cinquième visa de @Trésorier (29/11/2026) : 40 % hors de l'Albigeois.
+    ecartesAuVisa: ["Sentier de Fourmageouge"],
     lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.NOM), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(txt(o.properties.LONGUEUR).replace(/\s*km$/i, "")) })),
     charger: shpSepare() },
   // toulon-littoral : retiré le 29/11/2026 — des tronçons d'un même circuit ont d'autres gestionnaires (Mairie de Toulon, Conservatoire du Littoral, « Domaine public ») : la part d'un tiers ne se distingue pas circuit par circuit (troisième visa de @Trésorier).
@@ -483,6 +489,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     // Un nom « PR … » : petite randonnée probablement homologuée par la FFRandonnée (voir le Gard) — écarté.
     // Gestion « CCGPSL » : le Grand Pic Saint-Loup, dont la page dit ses sentiers agréés par la FFRandonnée.
     // Les circuits gérés par le Département (CD34) seulement ; ceux des intercommunalités sont à elles.
+    // Cinquième visa de @Trésorier (29/11/2026) : tronçons de la véloroute V84 (voie verte du Haut-Languedoc).
+    ecartesAuVisa: ["VOIE VERTE COURNIOU - OLARGUES - VV01", "VOIE VERTE OLARGUES - VILLEMAGNE L'ARGENTIERE - VV02"],
     lire: (os) => os.filter((o) => !/^\s*PR(?![\p{L}])/iu.test(txt(o.properties.nom)) && txt(o.properties.etat) !== "non" && txt(o.properties.gestion) === "CD34").map((o, i) => {
       const d = txt(o.properties.discipline);
       // « RESEAU VERT 06 PUECHABON – LA FONT-DU-GRIFFE » : capitales remises en casse (« Puechabon – La Font-du-Griffe »).
@@ -493,6 +501,8 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   // gers-velo : retiré le 29/11/2026 (visa de @Trésorier) — circuits seulement « répertoriés » par le comité du tourisme, sans producteur prouvé ; des titres citent des GR® et des PR.
   { cle: "gers-cyclotourisme", url: "https://data.gers.fr/api/explore/v2.1/catalog/datasets/itineraires-de-cyclotourisme/exports/geojson",
     attribution: "Département du Gers, itinéraires de cyclotourisme (03/2024)", licence: "Licence Ouverte 2.0", page: "https://data.gers.fr/explore/dataset/itineraires-de-cyclotourisme/information/",
+    // Cinquième visa de @Trésorier (29/11/2026) : réserves, 20 % dans les Hautes-Pyrénées et 16 % dans les Landes.
+    ecartesAuVisa: ["Sur un air de Jazz", "La route de l'Armagnac"],
     lire: (os) => os.map((o, i) => ({ id: String(i), nom: txt(o.properties.nom).replace(/ l ([aeiouyh])/gi, " l'$1"), indice: "Vélo (Route)" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.longueur, 0.001) })),
     charger: geojson(4326) },
   // grand-chambord : retiré le 29/11/2026 (visa de @Trésorier) — éditeur non déclaré sur le portail (qui héberge aussi d'autres éditeurs) : non vérifiable.
@@ -509,12 +519,17 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
   { cle: "roumois-seine", url: "https://opendata.roumoiseine.fr/api/explore/v2.1/catalog/datasets/circuit-de-randonnee-en-roumois-seine/exports/geojson",
     attribution: "Communauté de communes Roumois Seine, circuits de randonnée (11/2025)", licence: "ODbL 1.0", page: "https://opendata.roumoiseine.fr/explore/dataset/circuit-de-randonnee-en-roumois-seine/information/",
     // Les circuits entretenus par la communauté de communes (CCRS) seulement ; ceux d'une commune sont à elle.
+    // Cinquième visa de @Trésorier (29/11/2026) : départ hors du territoire (Écaquelon, Le Perrey) ; réserves, 16 à 20 % hors du territoire.
+    ecartesAuVisa: ["CIRCUIT DES COLLINES ET VALLEES DU DOUR", "CIRCUIT DU CHEMIN DE L ALLEE DES GRANGES", "CIRCUIT DE LA CROIX SAINTE MARIE", "CIRCUIT AGRICULTURE", "CIRCUIT DES POTIERS", "CIRCUIT DU MOULIN ET SOURCES DE L OISON"],
     lire: (os) => os.filter((o) => txt(o.properties.entretien) === "CCRS" && !balisageGr(txt(o.properties.balisage))).map((o, i) => ({ id: parObjet(o, i, "id"), nom: txt(o.properties.nom), indice: "à pied" as const, segments: lignes(o.geometry), longueurKm: km(o.properties.km) })),
     charger: geojson(4326) },
   { cle: "aev-ile-de-france", url: "https://data.iledefrance.fr/api/explore/v2.1/catalog/datasets/itineraire_balade/exports/geojson",
     attribution: "Agence des espaces verts d'Île-de-France, itinéraires de balade (06/2013)", licence: "ODbL 1.0", page: "https://data.iledefrance.fr/explore/dataset/itineraire_balade/information/",
-    // Une promenade arrive parfois en morceaux (`id_promena` 4 : trois lignes « … à Mélique ») : réunis, chaînés à la mesure.
-    lire: (os) => [...regrouper(os, (o) => txt(o.properties.id_promena) || txt(o.properties.nom_b))]
+    // Une promenade arrive parfois en morceaux (trois lignes « … à Mélique ») : réunis par NOM, chaînés à la mesure.
+    // `id_promena` n'identifie pas une promenade (le 0 en porte quatre) : c'est un rang dans chaque site.
+    // Cinquième visa de @Trésorier (29/11/2026) : réserves, 16 à 22 % sur le GRP® de la Ceinture verte.
+    ecartesAuVisa: ["FR de Bondy", "Promenade en forêt régionale de Bondy 2"],
+    lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_b).replace(/d"/g, "d'").toLowerCase())]
       .map(([n, e]) => ({ id: n, nom: txt(e.objets[0].properties.nom_b).replace(/d"/g, "d'").replace(/^./, (c) => c.toUpperCase()), indice: "à pied" as const, segments: e.segments, longueurKm: e.objets.length > 1 ? e.longueurKm : undefined })),
     charger: geojson(4326) },
 ];

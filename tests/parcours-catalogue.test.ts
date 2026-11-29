@@ -815,21 +815,28 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.ok(!SOURCES_OUVERTES.some((s) => s.cle === "gard" || /pic-saint-loup/.test(s.url)), "des PR® possiblement homologués par la FFRandonnée (Gard), ou dits agréés par elle (Grand Pic Saint-Loup)");
   // Quatrième visa : des PR du comité sous un autre producteur (Lannion, Frontonnais), des liens vers l'agence de
   // tourisme (Hérault vélo), une véloroute et des lignes d'un autre département (Doubs), des codes non documentés (Haute-Garonne).
-  for (const c of ["lannion", "frontonnais", "herault-velo", "doubs-velo", "haute-garonne"]) assert.ok(!SOURCES_OUVERTES.some((x) => x.cle === c), `${c} : retiré au quatrième visa`);
+  for (const c of ["lannion", "frontonnais", "herault-velo", "doubs-velo", "haute-garonne", "brest-pietons", "isere-vtt"]) assert.ok(!SOURCES_OUVERTES.some((x) => x.cle === c), `${c} : retiré au quatrième ou au cinquième visa`);
+  // Cinquième visa : des lignes écartées NOMMÉMENT (PR d'un plan départemental, tronçon de la V84, tracé hors du territoire).
+  const lunel = lireSource(src("lunel-pedestre"), [o({ numero: 1, nom: "Coteaux de Saint-Christol" }), o({ numero: 2, nom: "Le canal de Lunel" }), o({ numero: 3, nom: "Boucle Pescalune" })]);
+  assert.deepEqual(lunel.candidats.map((c) => c.nom), ["Boucle Pescalune"], "une ligne d'un tiers écartée au visa revient");
+  assert.equal(lunel.ecartes["lunel-pedestre · écartée au visa juridique (ligne d'un tiers ou réserve)"], 2);
+  assert.deepEqual(lireSource(src("lunel-pedestre"), [o({ numero: 1, nom: "Coteaux de St-Christol" }), o({ numero: 2, nom: "Le canal de Lunel" })]).absentsDuVisa, ["Coteaux de Saint-Christol"], "un nom changé à la source ferait rentrer la ligne sans bruit");
+  for (const x of SOURCES_OUVERTES) for (const n of x.ecartesAuVisa ?? []) assert.ok(n.trim() === n && n.length > 3, `${x.cle} : « ${n} »`);
+  // Une source gardée qui ne donne plus AUCUN candidat arrête l'import (Brest, filtre trop large du quatrième visa).
+  const imp = readFileSync("scripts/parcours-importer.ts", "utf8");
+  assert.match(imp.slice(imp.indexOf("const { candidats: lus, ecartes: e, absentsDuVisa } = lireSource(")), /^[^\n]*\n\s*if \(absentsDuVisa\.length\) throw new Error[\s\S]{0,600}if \(!lus\.length\) throw new Error/, "le contrôle des noms du visa et des sources vides");
   assert.deepEqual(noms("alpes-haute-provence", [o({ id: 1, nom: "Circuit des Monges", reseaux: "VTT", pratique: "Randonnée VTT" }), o({ id: 2, nom: "Itinérance VTT", reseaux: "VTT, VTT Itinérance", pratique: "Randonnée VTT" }),
     o({ id: 3, nom: "Lac de Lurien", reseaux: "Trail", pratique: "Randonnée trail" })]), ["Lac de Lurien"], "les circuits VTT des sites labellisés FFC");
   assert.deepEqual(noms("clermont-escapad", [o({ id_local: 1, nom_itineraire: "Autour de Chatrat", balisage: "Balisage par des rectangles jaunes" }), o({ id_local: 2, nom_itineraire: "Foret", balisage: "Rectangles jaunes et ronds jaunes" }),
     o({ id_local: 3, nom_itineraire: "Les Côtes", balisage: "Ronds jaunes" })]), ["Les Côtes"], "le balisage des PR (rectangles jaunes)");
-  assert.deepEqual(noms("brest-pietons", [o({ ID: 1, NOM: "Rives de l'Elorn", TYPE_PARC: "Boucle urbaine", DEPCO: "29189" }), o({ ID: 2, NOM: "Circuit de Bodonou", TYPE_PARC: "Boucle urbaine", DEPCO: "29019", PDIPR: "en cours de classification" }),
-    o({ ID: 3, NOM: "Toul Ar Rannig", TYPE_PARC: "Boucle urbaine", PDIPR: "PDIPR" }), o({ ID: 4, NOM: "Recouvrance", TYPE_PARC: "Boucle urbaine", DEPCO: "29019" })]), ["Recouvrance"], "une autre commune, ou le plan départemental");
   assert.deepEqual(noms("lunel-pedestre", [o({ numero: 1, nom: "Les châteaux du Muscat de Lunel" }), o({ numero: 2, nom: "Le Vidourle" })]), ["Le Vidourle"]);
   assert.deepEqual(noms("noisy-le-grand", [o({ numeroparcours: 1, nom: "A la découverte des Bords de Marne" }), o({ numeroparcours: 2, nom: "Le Mont d'Est" })]), ["Le Mont d'Est"]);
   assert.deepEqual(noms("herault-pdesi", [o({ nom: "PR LE DEVOIS", gestion: "CD34" }), o({ nom: "RESEAU VERT 18 CABREROLLES", discipline: "VTT", gestion: "CD34" }), o({ nom: "Fermé", etat: "non", gestion: "CD34" }),
     o({ nom: "RESEAU VERT 20 D'UNE INTERCO", discipline: "VTT", gestion: "CCLL" })]), ["Réseau vert 18 · Cabrerolles"]);
   assert.deepEqual(noms("herault-pdesi", [o({ nom: "RESEAU VERT 06 PUECHABON – LA FONT-DU-GRIFFE", gestion: "CD34" })]), ["Réseau vert 06 · Puechabon – La Font-du-Griffe"]);
   assert.deepEqual(noms("lyon-ens", [o({ identifiant: 47, nom: "Jeu de regards", type: "boucle", gestionnaire: "ENS Plateau de Méginand" }), o({ identifiant: 3, nom: "Jeu de regards", type: "variante", gestionnaire: "ENS Plateau de Méginand" })]), ["Jeu de regards"], "une variante n'est qu'un bout de la boucle");
-  const aev = src("aev-ile-de-france").lire([o({ id_promena: 4, nom_b: "découverte d\"une hêtraie" }, 0), o({ id_promena: 4, nom_b: "découverte d'une hêtraie" }, 0.01), o({ id_promena: 5, nom_b: "bois de la tour" }, 1)]);
-  assert.deepEqual(aev.map((c) => [c.nom, c.segments.length]), [["Découverte d'une hêtraie", 2], ["Bois de la tour", 1]], "les morceaux d'une promenade réunis");
+  const aev = src("aev-ile-de-france").lire([o({ id_promena: 4, nom_b: "découverte d\"une hêtraie" }, 0), o({ id_promena: 4, nom_b: "découverte d'une hêtraie" }, 0.01), o({ id_promena: 5, nom_b: "bois de la tour" }, 1), o({ id_promena: 5, nom_b: "Promenade des Vallières" }, 2)]);
+  assert.deepEqual(aev.map((c) => [c.nom, c.segments.length]), [["Découverte d'une hêtraie", 2], ["Bois de la tour", 1], ["Promenade des Vallières", 1]], "les morceaux d'une promenade réunis, deux promenades de même rang séparées");
 
   // Un champ QUELCONQUE qui cite la FFRandonnée ou un comité fait écarter l'objet (l'import l'applique à chaque objet de chaque source).
   assert.ok(citeFfrandonnee({ name: "Balade à Roulettes n°1", source_nom: "Comité Départemental de la Randonnée Pédestre des Pyrénées-Atlantiques" }), "le producteur des « Balades à roulettes »");
@@ -895,9 +902,6 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   for (const n of ["Parcours officiel du marathon", "Station de Trail du Vercors - parcours 3", "Trail Running Station - noir", "Espace Trail des Monts"])
     assert.match(refusDAjout(M(n, 10), { nom: n }) ?? "", /partenariat|réseau commercial/, n);
   assert.equal(refusDAjout(M("Sentier des officines", 10), { nom: "Sentier des officines" }), null);
-  assert.deepEqual(noms("brest-pietons", [o({ ID: 0, NOM: "Jardin Jegaden", TYPE_PARC: "Boucle urbaine" }), o({ ID: 2, NOM: "Boucle de l'office", TYPE_PARC: "Boucle office du tourisme" }),
-    o({ ID: 1, NOM: "Déambulations brestoises", TEXTE: "Parcours de l'exposition de la Cinémathèque de Bretagne" }), o({ ID: 0, NOM: "Autre boucle d'ID 0", TYPE_PARC: "Boucle urbaine" })]),
-    ["Jardin Jegaden", "Autre boucle d'ID 0"], "la boucle d'un tiers (office du tourisme, exposition), ou deux ID 0 confondus");
   assert.deepEqual(noms("lyon-ens", [o({ identifiant: 1, nom: "Vallon", type: "boucle", gestionnaire: "SMPMO" }), o({ identifiant: 2, nom: "Bois", type: "boucle", gestionnaire: "ENS Les Deux Vallons" })]), ["Bois"], "un sentier géré par un syndicat mixte");
   assert.deepEqual(noms("capatlantique", [o({ nom: "Communal", gestion: "Commune" }), o({ nom: "Intercommunal", gestion: "Intercommunalité" })]), ["Intercommunal"]);
   assert.deepEqual(noms("roumois-seine", [o({ id: 1, nom: "CIRCUIT DE LA SAUSSAYE", entretien: "COMMUNE" }), o({ id: 2, nom: "CIRCUIT DES SOURCES", entretien: "CCRS" })]), ["CIRCUIT DES SOURCES"]);
@@ -905,9 +909,6 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   // Une « Liaison » entre deux circuits n'est pas un parcours (Cap Atlantique, quatrième visa).
   assert.match(refusDAjout(M("LIAISON Herbignac – Pont d'Arm", 3), { nom: "LIAISON Herbignac – Pont d'Arm", source: "ouvert" }) ?? "", /liaison/);
   assert.equal(refusDAjout(M("Chemin de la Liberté, liaison vers le Val d'Aran", 30), { nom: "Chemin de la Liberté, liaison vers le Val d'Aran" }), null, "« liaison » au milieu d'un nom");
-  const brest = src("brest-pietons").lire([o({ ID: 0, NOM: "Mer et International", TYPE_PARC: "Boucle urbaine" }, 0), o({ ID: 0, NOM: "Mer et International", TYPE_PARC: "Boucle urbaine" }, 0.01),
-    o({ ID: 5, NOM: "Balade du patronage laïque de Saint-Marc", TYPE_PARC: "Balade urbaine" })]);
-  assert.deepEqual(brest.map((c) => [c.nom, c.segments.length]), [["Mer et International", 2]], "les fragments de même nom réunis, la balade d'une association écartée");
   assert.match(refusDAjout(M("Parcours mouche Kernansquillec", 2), { nom: "Parcours mouche Kernansquillec" }) ?? "", /pêche/);
   assert.match(refusDAjout(M("Perros-Guirec 1-Trail", 12), { nom: "Perros-Guirec 1-Trail", source: "ouvert" }) ?? "", /réseau de trail/);
   assert.match(refusDAjout(M("Trois chapelles (parcours trail n°1)", 12), { nom: "Trois chapelles (parcours trail n°1)", source: "ouvert" }) ?? "", /réseau de trail/);
@@ -935,7 +936,7 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   assert.equal(lignesAjout.length, ajouts.length, "data/LICENCE.md cite une source retirée (Gard, Bordeaux, Mulhouse…)");
   // Chaque source ajoutée cite son producteur ET la date de sa mise à jour (la Licence Ouverte l'exige), sur la page du jeu.
   const nouvelles = SOURCES_OUVERTES.slice(SOURCES_OUVERTES.findIndex((s) => s.cle === "cotes-darmor"));
-  assert.ok(nouvelles.length >= 20, `${nouvelles.length} sources ajoutées`);
+  assert.ok(nouvelles.length >= 15, `${nouvelles.length} sources ajoutées`);
   for (const s of nouvelles) {
     assert.match(s.attribution, /\((0[1-9]|1[0-2])\/20\d\d\)$/, `${s.cle} : la date de mise à jour manque à l'attribution`);
     // La page du PRODUCTEUR (data.gouv.fr ou son portail), jamais le catalogue fédéré Opendatasoft (visa de @Trésorier).

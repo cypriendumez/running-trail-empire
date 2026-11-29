@@ -345,7 +345,7 @@ async function candidatsIgn(cadre?: string): Promise<Candidat[]> {
  * champ quelconque cite la FFRandonnée ou un comité est écarté AVANT la lecture ; puis pratique non
  * retenue, sans nom, marque GR®/PR® au nom ou au réseau, identifiant en double.
  */
-export function lireSource(src: SourceOuverte, tous: { properties: Record<string, unknown>; geometry: unknown }[], opts: { avecPr?: boolean } = {}): { candidats: Candidat[]; ecartes: Record<string, number> } {
+export function lireSource(src: SourceOuverte, tous: { properties: Record<string, unknown>; geometry: unknown }[], opts: { avecPr?: boolean } = {}): { candidats: Candidat[]; ecartes: Record<string, number>; absentsDuVisa: string[] } {
   const ecartes: Record<string, number> = {};
   const non = (k: string, n = 1) => { const c = `${src.cle} · ${k}`; ecartes[c] = (ecartes[c] ?? 0) + n; };
   const sansFfr = tous.filter((o) => !citeFfrandonnee(o.properties ?? {}));
@@ -358,7 +358,13 @@ export function lireSource(src: SourceOuverte, tous: { properties: Record<string
   if (objets.length < sansPr.length) non("tronçon local d'une véloroute nationale ou européenne", sansPr.length - objets.length);
   const candidats: Candidat[] = [];
   const vues = new Set<string>();
-  for (const c of src.lire(objets as never[])) {
+  const lus = src.lire(objets as never[]);
+  // Lignes écartées nommément au visa juridique ; celles qu'on ne trouve pas sont rendues (`absentsDuVisa`) : sur le
+  // vrai fichier, l'import s'arrête, car un nom changé à la source ferait rentrer la ligne sans bruit.
+  const auVisa = new Set(src.ecartesAuVisa ?? []);
+  const absentsDuVisa = [...auVisa].filter((n) => !lus.some((c) => c.nom === n));
+  for (const c of lus) {
+    if (auVisa.has(c.nom)) { non("écartée au visa juridique (ligne d'un tiers ou réserve)"); continue; }
     if (!c.indice) { non("pratique non retenue"); continue; }
     if (!c.nom) { non("sans nom"); continue; }
     if (marqueFfrandonnee(c.nom, { ref: c.reseau ?? "" })) { non("FFRandonnée (GR®)"); continue; }
@@ -368,7 +374,7 @@ export function lireSource(src: SourceOuverte, tous: { properties: Record<string
     vues.add(c.id);
     candidats.push({ cle: `ouv-${src.cle}-${c.id}`, source: "ouvert", nom: c.nom, segments: c.segments, attribution: src.attribution, licence: src.licence, indice: c.indice, longueurSourceKm: c.longueurKm ?? null });
   }
-  return { candidats, ecartes };
+  return { candidats, ecartes, absentsDuVisa };
 }
 
 async function candidatsOuverts(dossier: string, seules?: string[]): Promise<{ candidats: Candidat[]; ecartes: Record<string, number> }> {
@@ -392,10 +398,13 @@ async function candidatsOuverts(dossier: string, seules?: string[]): Promise<{ c
       writeFileSync(g, Buffer.from(await r.arrayBuffer()));
     }
     const tous = src.charger ? src.charger(f) : (JSON.parse(readFileSync(f, "utf8")) as { features?: { properties: Record<string, unknown> }[] }).features ?? [];
-    const { candidats: lus, ecartes: e } = lireSource(src, tous as never[], { avecPr: process.argv.includes("--avec-pr-pdipr") });
+    const { candidats: lus, ecartes: e, absentsDuVisa } = lireSource(src, tous as never[], { avecPr: process.argv.includes("--avec-pr-pdipr") });
+    if (absentsDuVisa.length) throw new Error(`${src.cle} : ligne écartée au visa introuvable dans la source : ${absentsDuVisa.join(" ; ")}`);
     candidats.push(...lus);
     for (const [k, v] of Object.entries(e)) ecartes[k] = (ecartes[k] ?? 0) + v;
     console.log(`  ${src.cle} : ${tous.length} objets, ${lus.length} candidats`);
+    // Une source gardée qui ne donne plus rien : un filtre trop large (Brest, quatrième visa) ou un fichier changé.
+    if (!lus.length) throw new Error(`${src.cle} : 0 candidat — filtre trop large ou fichier changé, à vérifier avant tout import`);
   }
   return { candidats, ecartes };
 }

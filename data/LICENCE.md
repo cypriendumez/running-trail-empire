@@ -70,8 +70,6 @@ dans un nom (« PR36 … ») en est retiré : la marque n'est pas affichée.
 
 ### Deuxième lot du 28/11/2026 (course en ville, VTT, vélo), licences relues le même jour
 
-- **Département de l'Isère, PDESI VTT (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/pdesi-vtt).
-- **Brest métropole, parcours piétons urbains (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/circuits-des-parcours-pietons-urbains).
 - **Communauté de communes des Lisières de l'Oise, itinéraires de randonnée (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/itineraire-de-randonnees-sur-la-communaute-de-communes-des-lisieres-de-loise).
 - **Clermont Auvergne Métropole, randonnées de l'Escapad' (04/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/liste-des-randonnees-de-lescapad).
 - **Métropole de Lyon, sentiers nature des espaces naturels sensibles (11/2026)** — Licence Ouverte 2.0 (https://www.data.gouv.fr/datasets/sentiers-nature-des-espaces-naturels-sensibles-de-la-metropole-de-lyon).
