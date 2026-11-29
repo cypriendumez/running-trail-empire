@@ -32,7 +32,7 @@ import { POINTS_MAX } from "../src/lib/trail/altitude";
 import { arreterSiDepasse, seuil } from "./garde-fous";
 
 /** Version de la mesure : la même que l'import (une mesure plus ancienne est refaite). */
-export const MESURE_RELIEF_V = 4; // 4 : médiane sur ~50 m avant l'hystérésis (28/11/2026)
+export const MESURE_RELIEF_V = 5; // 4 : médiane sur ~50 m avant l'hystérésis ; 5 : points en mer écartés, min/max/pente lissés (28/11/2026)
 const SOURCE = "data/parcours_certifies.json";
 const CACHE = "data/denivele-ign.jsonl";
 
@@ -84,12 +84,15 @@ async function principal() {
     return Array.isArray(c) && c.length >= 2 ? (c as LL[]) : null;
   };
   const nbPoints = (id: number) => traceDe(id)?.length ?? 0;
+  /** Le départ du tracé : un tracé RETOURNÉ (scripts/parcours-orienter-montee.ts) garde son nombre de points,
+   *  et sa mesure en cache, dans l'ancien sens, aurait réinversé D+ et D− à l'écriture (audit du 28/11/2026). */
+  const debutDe = (id: number) => { const t = traceDe(id); return t ? `${t[0][0].toFixed(5)},${t[0][1].toFixed(5)}` : ""; };
   const sansTraceIds = new Set(catalogue.filter((p) => nbPoints(p.osm_id) < 2).map((p) => p.osm_id));
   if (existsSync(CACHE)) for (const l of readFileSync(CACHE, "utf8").split("\n")) {
     if (!l.trim()) continue;
-    let x: { id: number; v: number; n?: number; r: Relief | "manque" };
+    let x: { id: number; v: number; n?: number; d?: string; r: Relief | "manque" };
     try { x = JSON.parse(l); } catch { continue; } // dernière ligne coupée par un arrêt : remesurée
-    if (x.v === MESURE_RELIEF_V && x.n === nbPoints(x.id)) faits.set(x.id, x.r);
+    if (x.v === MESURE_RELIEF_V && x.n === nbPoints(x.id) && x.d === debutDe(x.id)) faits.set(x.id, x.r);
   }
   const reste = catalogue.filter((p) => !faits.has(p.osm_id) && !sansTraceIds.has(p.osm_id));
   if (sansTraceIds.size) console.log(`${sansTraceIds.size} parcours sans tracé gardé : non remesurés, marqués comme tels`);
@@ -138,7 +141,7 @@ async function principal() {
         const r = reliefDepuisAltitudes(x.ll, z.slice(o, o + x.ll.length)); o += x.ll.length;
         const val: Relief | "manque" = "manque" in r ? "manque" : r;
         faits.set(x.id, val); fini++;
-        lignes.push(JSON.stringify({ id: x.id, v: MESURE_RELIEF_V, n: x.n, r: val }));
+        lignes.push(JSON.stringify({ id: x.id, v: MESURE_RELIEF_V, n: x.n, d: debutDe(x.id), r: val }));
       }
       appendFileSync(CACHE, lignes.join("\n") + "\n");
       if (++lotsFaits % 200 === 0) {

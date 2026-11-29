@@ -38,6 +38,11 @@ export const SEUIL_M = 3;
 export const PART_MANQUANTE_MAX = 0.1;
 /** Un trou plus long que ça (30 m au pas cible) cache peut-être une côte : le dénivelé n'est pas connu. */
 export const TROU_MAX_POINTS = 3;
+/** Un trou plus long est accepté si ses deux bords sont à cette altitude au plus : le niveau de la mer (voir `deniveleMesure`). */
+export const BORD_DE_MER_MAX_M = 10;
+/** …et seulement jusqu'à 400 m (40 points) : une jetée, une plage, un estran. Au-delà, le « trou en mer » peut
+ *  cacher une falaise (points posés au-dessus du fond marin) entre deux plages : la montée disparaîtrait. */
+export const TROU_COTIER_MAX_POINTS = 40;
 /**
  * Lissage par MÉDIANE sur 2 × LISSAGE + 1 points (≈ 50 m) avant de compter le dénivelé. Au mètre
  * près, le relief du sol voit ce qu'un coureur ne monte pas : le fond de la rivière sous un pont, un
@@ -170,15 +175,36 @@ export function deniveleMesure(z: (number | null)[], seuil = SEUIL_M): { gain: n
   if (e.length < 2 || e.length < (1 - PART_MANQUANTE_MAX) * z.length) return null;
   // Des trous ISOLÉS seulement (relecture du 28/11/2026) : un bloc continu sans altitude (une
   // frontière, un bord de dalle) recollerait ses deux bords et sauterait la côte du milieu.
-  let trou = 0;
-  for (const v of z) { trou = typeof v === "number" && Number.isFinite(v) ? 0 : trou + 1; if (trou > TROU_MAX_POINTS) return null; }
-  return { ...denivele(lisser(e), seuil), min: Math.round(Math.min(...e)), max: Math.round(Math.max(...e)) };
+  // Exception (audit du 28/11/2026) : un trou dont les DEUX bords sont au niveau de la mer (plage,
+  // jetée, estran, bac sur un estuaire). Le tracé passe au-dessus de l'eau ou du sable, là où l'IGN ne
+  // donne pas d'altitude : il n'y a aucune côte à sauter. Sans elle, 26 sentiers du littoral (Corse,
+  // Bretagne, Cotentin) gardaient un dénivelé d'origine inconnue, faute d'une jetée de 40 m.
+  const valide = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
+  for (let i = 0; i < z.length; ) {
+    if (valide(z[i])) { i++; continue; }
+    const debut = i;
+    while (i < z.length && !valide(z[i])) i++;
+    if (i - debut <= TROU_MAX_POINTS) continue;
+    if (i - debut > TROU_COTIER_MAX_POINTS) return null;
+    const avant = debut > 0 ? z[debut - 1] : null, apres = i < z.length ? z[i] : null;
+    const auNiveauDeLaMer = (b: number | null | undefined) => b == null || (valide(b) && b <= BORD_DE_MER_MAX_M);
+    if (!(auNiveauDeLaMer(avant) && auNiveauDeLaMer(apres))) return null;
+  }
+  // Min et max du profil LISSÉ, comme le dénivelé : un point isolé aberrant (bord de falaise, pied de
+  // mur) ne fait plus un « 591 m » sur une balade de bord de mer (audit du 28/11/2026).
+  const l = lisser(e);
+  return { ...denivele(l, seuil), min: Math.round(Math.min(...l)), max: Math.round(Math.max(...l)) };
 }
+
+/** Sous ce niveau, le point est EN MER (audit du 28/11/2026 : des sentiers littoraux descendaient à
+ *  −410 m, −748 m, avec des pentes de 845 % : le relief marin sous un tracé posé au bord de la falaise).
+ *  Aucun sentier de France ne descend si bas (les polders les plus bas sont vers −2 m). */
+export const ALTITUDE_MIN_TERRE_M = -10;
 
 /** Une altitude lue à l'IGN : `null` hors couverture (-99999), sinon le nombre. */
 export function altitudeIgn(v: unknown): number | null | undefined {
   if (typeof v !== "number" || !Number.isFinite(v)) return undefined; // réponse illisible
-  return v < -1000 ? null : v;
+  return v < ALTITUDE_MIN_TERRE_M ? null : v; // -99999 (hors couverture) ou en mer : pas une altitude du sentier
 }
 
 /**
