@@ -11,6 +11,7 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { FileAttenteCourses } from "@/components/courses/FileAttenteCourses";
 import { MedicalDisclaimer } from "@/components/layout/MedicalDisclaimer";
 import { AutoSync } from "@/components/AutoSync";
+import { ReprendreInvitation } from "@/components/social/ReprendreInvitation";
 import { MessageNotifier } from "@/components/messages/MessageNotifier";
 import { SupportBubble } from "@/components/support/SupportBubble";
 import { LanguageProvider } from "@/lib/i18n/LanguageProvider";
@@ -95,6 +96,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
         {/* L'application installée n'a pas ce geste (iPhone, Android) : il est refait ici. */}
         <TirerPourActualiser />
         <AutoSync />
+        {/* Un QR code scanné avant l'inscription : ouvre le profil de celui qui a invité. */}
+        <ReprendreInvitation moi={user.id} />
         {/* Un onglet resté ouvert pendant une mise en ligne passe à la nouvelle version. */}
         <MiseAJour />
         <MessageNotifier />

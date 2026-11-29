@@ -34,6 +34,24 @@ export async function POST(req: Request) {
   for (const k of ["weeklyDigest", "recoveryAlerts", "coachTips", "sessionReminders", "leaguePublic", "communityVisible"]) {
     if (typeof body[k] === "boolean") patch[k] = body[k];
   }
+  // ── COMPTE PRIVÉ (29/11/2026) ── une colonne du PROFIL (`is_private`, migration 021),
+  // pas une préférence : c'est elle que lisent la RLS des commentaires, la route de suivi
+  // et le profil public. Écrite seule, et son échec se dit (« la plus sensible »).
+  if (typeof body.comptePrive === "boolean") {
+    const { error: ePrive } = await sb.from("profiles").update({ is_private: body.comptePrive }).eq("id", user.id);
+    if (ePrive) {
+      console.error("[réglages] compte privé non enregistré :", ePrive.message);
+      return NextResponse.json({ error: "Confidentialité non enregistrée" }, { status: 500 });
+    }
+    // Repasser en PUBLIC accepte les demandes en attente : un compte public n'a pas de
+    // file d'attente, et ces athlètes resteraient bloqués sans le savoir.
+    if (body.comptePrive === false) {
+      const { error: eDemandes } = await createAdminClient().from("follows").update({ status: "accepted" })
+        .eq("following_id", user.id).eq("status", "pending");
+      if (eDemandes) console.error("[réglages] demandes en attente non acceptées :", eDemandes.message);
+    }
+    if (Object.keys(patch).length === 0) return NextResponse.json({ ok: true, comptePrive: body.comptePrive });
+  }
   if (Object.keys(patch).length === 0) return NextResponse.json({ error: "Rien à enregistrer" }, { status: 400 });
 
   const admin = createAdminClient();

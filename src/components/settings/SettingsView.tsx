@@ -66,7 +66,7 @@ const SX: Record<string, Record<string, string>> = {
     "np.coach": "Conseils du coach IA", "np.coachD": "Recommandations personnalisées après tes séances.",
     "pv.title": "Confidentialité", "pv.desc": "Contrôle ta visibilité auprès des autres coureurs.",
     "pv.league": "Profil visible dans les Ligues", "pv.leagueD": "Apparais dans les classements hebdomadaires.",
-    "pv.community": "Apparaître dans la Communauté", "pv.communityD": "Ton nom et tes parcours partagés restent visibles.",
+    "pv.prive": "Compte privé", "pv.priveD": "Tu choisis qui te suit : chaque nouvel abonné t'envoie une demande. Sans accord, il ne voit que ton nom et ta photo.", "pv.community": "Apparaître dans la Communauté", "pv.communityD": "Ton nom et tes parcours partagés restent visibles.",
     "saved": "Préférence enregistrée",
   },
   en: {
@@ -77,7 +77,7 @@ const SX: Record<string, Record<string, string>> = {
     "np.coach": "AI coach tips", "np.coachD": "Personalised recommendations after your sessions.",
     "pv.title": "Privacy", "pv.desc": "Control your visibility to other runners.",
     "pv.league": "Profile visible in Leagues", "pv.leagueD": "Appear in the weekly rankings.",
-    "pv.community": "Appear in the Community", "pv.communityD": "Your name and shared routes stay visible.",
+    "pv.prive": "Private account", "pv.priveD": "You choose who follows you: every new follower sends you a request. Until you accept, they only see your name and photo.", "pv.community": "Appear in the Community", "pv.communityD": "Your name and shared routes stay visible.",
     "saved": "Preference saved",
   },
   de: {
@@ -88,7 +88,7 @@ const SX: Record<string, Record<string, string>> = {
     "np.coach": "KI-Coach-Tipps", "np.coachD": "Persönliche Empfehlungen nach deinen Einheiten.",
     "pv.title": "Privatsphäre", "pv.desc": "Steuere deine Sichtbarkeit für andere Läufer.",
     "pv.league": "Profil in Ligen sichtbar", "pv.leagueD": "Erscheine in den Wochenranglisten.",
-    "pv.community": "In der Community erscheinen", "pv.communityD": "Dein Name und geteilte Strecken bleiben sichtbar.",
+    "pv.prive": "Privates Konto", "pv.priveD": "Du entscheidest, wer dir folgt: Jeder neue Follower schickt dir eine Anfrage. Ohne deine Zustimmung sieht er nur Name und Foto.", "pv.community": "In der Community erscheinen", "pv.communityD": "Dein Name und geteilte Strecken bleiben sichtbar.",
     "saved": "Einstellung gespeichert",
   },
   es: {
@@ -99,7 +99,7 @@ const SX: Record<string, Record<string, string>> = {
     "np.coach": "Consejos del coach IA", "np.coachD": "Recomendaciones personalizadas tras tus sesiones.",
     "pv.title": "Privacidad", "pv.desc": "Controla tu visibilidad ante otros corredores.",
     "pv.league": "Perfil visible en las Ligas", "pv.leagueD": "Aparece en las clasificaciones semanales.",
-    "pv.community": "Aparecer en la Comunidad", "pv.communityD": "Tu nombre y rutas compartidas siguen visibles.",
+    "pv.prive": "Cuenta privada", "pv.priveD": "Tú eliges quién te sigue: cada nuevo seguidor te envía una solicitud. Sin tu permiso, solo ve tu nombre y tu foto.", "pv.community": "Aparecer en la Comunidad", "pv.communityD": "Tu nombre y rutas compartidas siguen visibles.",
     "saved": "Preferencia guardada",
   },
   pt: {
@@ -110,7 +110,7 @@ const SX: Record<string, Record<string, string>> = {
     "np.coach": "Conselhos do treinador IA", "np.coachD": "Recomendações personalizadas após as sessões.",
     "pv.title": "Privacidade", "pv.desc": "Controla a tua visibilidade para outros corredores.",
     "pv.league": "Perfil visível nas Ligas", "pv.leagueD": "Aparece nas classificações semanais.",
-    "pv.community": "Aparecer na Comunidade", "pv.communityD": "O teu nome e percursos partilhados ficam visíveis.",
+    "pv.prive": "Conta privada", "pv.priveD": "Escolhes quem te segue: cada novo seguidor envia-te um pedido. Sem o teu acordo, só vê o teu nome e a tua foto.", "pv.community": "Aparecer na Comunidade", "pv.communityD": "O teu nome e percursos partilhados ficam visíveis.",
     "saved": "Preferência guardada",
   },
 };
@@ -134,6 +134,14 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   const sb = createClient();
   const { t, lang, setLang } = useT();
   const [tab, setTab] = useState<TabKey>("profil");
+  // `?onglet=` ouvre un onglet précis : « confidentialite » (le lien « Compte public /
+  // privé » de la page Ajouter des amis) mène à Préférences, où vit la carte. Lu après le
+  // montage : au rendu serveur, l'onglet par défaut, sans écart d'hydratation.
+  useEffect(() => {
+    const o = new URLSearchParams(window.location.search).get("onglet");
+    const cible = o === "confidentialite" ? "preferences" : o;
+    if (cible && TABS.some((x) => x.k === cible)) setTab(cible as TabKey);
+  }, []);
   // « Paramètres › Sécurité » s'ouvre directement depuis un lien (`?onglet=securite`) —
   // l'enregistrement de sortie y renvoie quand aucun contact d'urgence n'est enregistré.
   useEffect(() => {
@@ -163,6 +171,9 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   const [coachTips, setCoachTips] = useState(boolPref("coachTips", true));
   const [leaguePublic, setLeaguePublic] = useState(boolPref("leaguePublic", true));
   const [communityVisible, setCommunityVisible] = useState(boolPref("communityVisible", true));
+  // Compte privé : la colonne `profiles.is_private` (migration 021), la même que dans
+  // Profil. La route /api/settings l'écrit dans le profil, pas dans les préférences.
+  const [comptePrive, setComptePrive] = useState((profile as { is_private?: boolean | null }).is_private === true);
   const togglePref = (k: string, val: boolean, setter: (v: boolean) => void) => { setter(val); saveSettings({ [k]: val }, lt("saved")); };
 
   // ── Profil ──
@@ -499,6 +510,8 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
               <Card title={lt("pv.title")} desc={lt("pv.desc")}>
                 <div className="space-y-2.5">
                   <ToggleRow label={lt("pv.league")} desc={lt("pv.leagueD")} on={leaguePublic} onToggle={() => togglePref("leaguePublic", !leaguePublic, setLeaguePublic)} />
+                  {/* Compte privé, comme sur Strava : suivre devient une demande (lib/social/confidentialite). */}
+                  <ToggleRow label={lt("pv.prive")} desc={lt("pv.priveD")} on={comptePrive} onToggle={() => togglePref("comptePrive", !comptePrive, setComptePrive)} />
                   <ToggleRow label={lt("pv.community")} desc={lt("pv.communityD")} on={communityVisible} onToggle={() => togglePref("communityVisible", !communityVisible, setCommunityVisible)} />
                 </div>
               </Card>

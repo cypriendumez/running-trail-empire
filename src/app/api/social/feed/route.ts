@@ -2,6 +2,9 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { canSee, type Post } from "@/lib/social/feed";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { estUuid } from "@/lib/social/amisLiens";
+import { estComptePrive, peutVoirProfil, etatDeStatut } from "@/lib/social/confidentialite";
 
 /**
  * Fil d'actualité : ses propres publications et celles des athlètes suivis.
@@ -20,12 +23,26 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const limit = Math.min(50, Number(url.searchParams.get("limit") ?? 20));
   const clubId = url.searchParams.get("club") || null;
+  // `?auteur=<id>` : les publications d'UN athlète, pour son profil (29/11/2026).
+  const auteur = url.searchParams.get("auteur");
+  if (auteur !== null && !estUuid(auteur)) return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
 
   const { data: following } = await sb.from("follows")
     .select("following_id").eq("follower_id", user.id).eq("status", "accepted");
   const followingIds = new Set((following ?? []).map((f) => String((f as { following_id: string }).following_id)));
 
   let authors = [user.id, ...followingIds];
+
+  if (auteur) {
+    // ⚠️ UN COMPTE PRIVÉ NE MONTRE RIEN À QUI N'EST PAS ABONNÉ ACCEPTÉ, pas même ses
+    // publications « publiques » : c'est ce que promet le réglage. Lecture du réglage
+    // en échec = privé (jamais exposer par panne).
+    const soiMeme = auteur === user.id;
+    const prive = soiMeme ? false : await estComptePrive(createAdminClient(), auteur);
+    const etat = etatDeStatut(followingIds.has(auteur) ? "accepted" : null);
+    if (!peutVoirProfil({ soiMeme, prive, etat })) return NextResponse.json({ posts: [], followingCount: followingIds.size, prive: true });
+    authors = [auteur];
+  }
 
   // ── Filtre par club ─────────────────────────────────────────────────────────
   // On restreint aux MEMBRES du club, et on n'y inclut l'utilisateur que s'il en est

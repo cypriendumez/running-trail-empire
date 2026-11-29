@@ -1,0 +1,203 @@
+/**
+ * CRASH-TESTS du volet amis refait le 29/11/2026 : profil d'athlète, compte privé à la
+ * Strava (demandes d'abonnement), lien et QR code qui ouvrent le profil de celui qui
+ * partage, feuille d'invitation vérifiée application par application.
+ *
+ * Cyprien : « fais plein de crash tests, vérifie que les liens fonctionnent, tout doit
+ * marcher sans bug ». Ce qui est pur se teste avec des entrées absurdes ; ce qui touche
+ * la base se garde en lisant le code des routes (les règles qui protègent une donnée
+ * personnelle ne doivent pas pouvoir disparaître sans qu'un test rougisse).
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { estComptePrive, etatDeStatut, peutVoirProfil, statutNouveauSuivi } from "../src/lib/social/confidentialite";
+import { actionPartage, ciblesPour, CIBLES, estApple, estMobile, repliWeb, type Cible } from "../src/lib/social/invitation";
+import { cheminProfil, idDepuisLien, lienAmi, CLE_SUIVRE } from "../src/lib/social/amisLiens";
+import { PROFIL_I18N } from "../src/components/social/profilI18n";
+
+let passed = 0; const fails: string[] = [];
+const enAttente: Promise<void>[] = [];
+function test(nom: string, fn: () => void | Promise<void>) {
+  const echec = (e: unknown) => { fails.push(`${nom} — ${(e as Error).message}`); console.log("  ✗ " + nom + "\n      " + (e as Error).message); };
+  try {
+    const r = fn();
+    if (r instanceof Promise) enAttente.push(r.then(() => { passed++; console.log("  OK " + nom); }, echec));
+    else { passed++; console.log("  OK " + nom); }
+  } catch (e) { echec(e); }
+}
+/** Le code sans ses commentaires (sans couper les `://`). */
+const codeNu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const ABSURDES: unknown[] = [undefined, null, "", " ", "ACCEPTED", "Pending", "suivi", 0, 1, true, {}, [], "accepted ", "'; drop table follows; --"];
+
+// ── 1. Compte public / privé ────────────────────────────────────────────────
+test("le statut d'un nouveau suivi : demande pour un privé, direct pour un public", () => {
+  assert.equal(statutNouveauSuivi(true), "pending");
+  assert.equal(statutNouveauSuivi(false), "accepted");
+});
+
+test("l'état du bouton ne devine jamais « suivi » sur une valeur absurde", () => {
+  assert.equal(etatDeStatut("accepted"), "suivi");
+  assert.equal(etatDeStatut("pending"), "attente");
+  for (const v of ABSURDES) assert.equal(etatDeStatut(v as string), "aucun", `« ${String(v)} » donne autre chose que « aucun »`);
+});
+
+test("qui voit le profil : les 12 combinaisons", () => {
+  for (const soiMeme of [true, false]) for (const prive of [true, false]) for (const etat of ["aucun", "attente", "suivi"] as const) {
+    const attendu = soiMeme || !prive || etat === "suivi";
+    assert.equal(peutVoirProfil({ soiMeme, prive, etat }), attendu, `soi=${soiMeme} privé=${prive} état=${etat}`);
+  }
+  // La règle qui compte : une DEMANDE en attente ne donne rien à voir d'un compte privé.
+  assert.equal(peutVoirProfil({ soiMeme: false, prive: true, etat: "attente" }), false);
+});
+
+test("lire le réglage : une panne ou une ligne absente comptent comme « privé »", async () => {
+  const faux = (r: { data: unknown; error: unknown }) => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => r }) }) }) }) as never;
+  assert.equal(await estComptePrive(faux({ data: { is_private: false }, error: null }), ID), false);
+  assert.equal(await estComptePrive(faux({ data: { is_private: true }, error: null }), ID), true);
+  assert.equal(await estComptePrive(faux({ data: null, error: { message: "timeout" } }), ID), true, "une panne expose le profil");
+  assert.equal(await estComptePrive(faux({ data: null, error: null }), ID), true, "un profil illisible est traité comme public");
+  assert.equal(await estComptePrive(faux({ data: { is_private: null }, error: null }), ID), false, "colonne vide = défaut public (migration 021)");
+});
+
+// ── 2. Les liens : QR code, invitation, profil ──────────────────────────────
+test("le lien partagé et le QR code mènent au profil de celui qui partage", () => {
+  const url = lienAmi("https://pacevo.fr/", ID);
+  assert.equal(url, `https://pacevo.fr/amis/${ID}`);
+  assert.equal(idDepuisLien(url, "https://pacevo.fr"), ID, "le scanner ne relit plus le lien qu'il a lui-même produit");
+  assert.equal(cheminProfil(ID), `/dashboard/athletes/${ID}`);
+  const page = codeNu("src/app/amis/[id]/page.tsx");
+  assert.match(page, /if \(user && valide\) redirect\(cheminProfil\(valide\)\);/);
+  assert.equal(CLE_SUIVRE, "pacevo.suivre", "la clé change : une intention déposée avant la mise à jour serait perdue");
+});
+
+test("le scanner refuse tout ce qui n'est pas un lien Pacevo vers un athlète", () => {
+  const o = "https://pacevo.fr";
+  for (const t of [...ABSURDES, `https://pacevo.fr/dashboard/athletes/${ID}`, `https://evil.example/amis/${ID}`, `javascript:alert(1)//pacevo.fr/amis/${ID}`,
+    `https://pacevo.fr/amis/${ID}/../../admin`, `https://pacevo.fr/amis/not-a-uuid`, `https://pacevo.fr/amis/${ID}x`, "x".repeat(5000)]) {
+    assert.equal(idDepuisLien(t, o), null, `accepté : ${String(t).slice(0, 60)}`);
+  }
+  assert.equal(idDepuisLien(`https://pacevo.fr/amis/${ID.toUpperCase()}/`, o), ID, "un QR code en majuscules n'ouvre plus le profil");
+});
+
+// ── 3. La feuille d'invitation, application par application ────────────────
+const INV = { texte: "Rejoins-moi sur Pacevo !", sujet: "Pacevo", url: `https://pacevo.fr/amis/${ID}` };
+const AGENTS: [string, string, boolean, boolean][] = [
+  ["iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1", true, true],
+  ["Android", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36", true, false],
+  ["Mac Safari", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15", false, true],
+  ["Windows Chrome", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", false, false],
+];
+
+test("chaque appareil reconnu, et « Messages » seulement là où il s'ouvre", () => {
+  for (const [nom, ua, mobile, apple] of AGENTS) {
+    assert.equal(estMobile(ua), mobile, `${nom} : mobile`);
+    assert.equal(estApple(ua), apple, `${nom} : Apple`);
+    const cibles = ciblesPour({ mobile, apple });
+    assert.equal(cibles.includes("messages"), mobile || apple, `${nom} : « Messages » ${mobile || apple ? "manque" : "est un bouton mort"}`);
+    assert.equal(cibles.length, CIBLES.length - (mobile || apple ? 0 : 1));
+  }
+});
+
+test("chaque application, sur chaque appareil : une adresse valide qui porte le lien", () => {
+  for (const [nom, , mobile] of AGENTS) {
+    for (const c of CIBLES) {
+      const a = actionPartage(c, INV, { mobile });
+      assert.ok(a.href && !/undefined|null/.test(a.href), `${nom} / ${c} : adresse vide ou cassée`);
+      assert.match(a.href, /^(https:\/\/|sms:|mailto:|fb-messenger:\/\/)/, `${nom} / ${c} : schéma inattendu ${a.href.slice(0, 30)}`);
+      // Soit l'adresse porte le lien, soit on le COPIE avant d'ouvrir : jamais ni l'un ni l'autre.
+      const porte = decodeURIComponent(a.href).includes(INV.url);
+      assert.ok(porte || a.copier, `${nom} / ${c} : l'ami ne recevrait jamais le lien`);
+      if (/^https:/.test(a.href)) assert.doesNotThrow(() => new URL(a.href), `${nom} / ${c} : URL invalide`);
+    }
+  }
+});
+
+test("un texte d'invitation piégé reste encodé (pas d'injection de paramètre)", () => {
+  const piege = { texte: "a&url=https://evil.example#?", sujet: "x&cc=victime@example.com", url: INV.url };
+  for (const c of CIBLES) {
+    const h = actionPartage(c, piege, { mobile: false }).href;
+    assert.ok(!/[?&]url=https:\/\/evil/.test(h), `${c} : le texte a injecté un paramètre`);
+    assert.ok(!/&cc=victime/.test(h), `${c} : le sujet a injecté un destinataire`);
+  }
+});
+
+test("Messenger sans application : le lien est copié et le repli web existe", () => {
+  assert.equal(actionPartage("messenger", INV, { mobile: true }).copier, true);
+  assert.equal(repliWeb("messenger"), "https://www.messenger.com/");
+  for (const c of CIBLES.filter((x) => x !== "messenger") as Cible[]) assert.equal(repliWeb(c), null);
+  const f = codeNu("src/components/social/FeuilleInvitation.tsx");
+  assert.match(f, /document\.visibilityState === "visible"\) window\.open\(repli/, "le repli s'ouvrirait même quand l'application s'est lancée");
+  assert.match(f, /ciblesPour\(\{ mobile, apple \}\)\.map/, "la feuille affiche de nouveau toutes les applications, boutons morts compris");
+});
+
+// ── 4. Les routes : ce qui protège les données ne doit pas disparaître ───────
+test("suivre : le statut se décide côté serveur, jamais d'après le client", () => {
+  const r = codeNu("src/app/api/social/follow/route.ts");
+  assert.match(r, /const statut = statutNouveauSuivi\(await estComptePrive\(createAdminClient\(\), athleteId\)\);/, "un compte privé ne reçoit plus de demande");
+  assert.match(r, /\.insert\(\{ follower_id: user\.id, following_id: athleteId, status: statut \}\)/, "le statut inséré ne vient plus du serveur");
+  assert.doesNotMatch(r, /status: body|status: req|\bstatus: (["'])accepted\1 \}\)/, "un suivi s'insère de nouveau « accepté » d'office");
+  assert.match(r, /if \(!estUuid\(athleteId\)\)/, "un identifiant absurde part en base (500 au lieu de 400)");
+  assert.match(r, /if \(eLecture\) return NextResponse\.json/, "une lecture en échec passe pour « pas encore suivi »");
+});
+
+test("répondre à une demande : seulement aux demandes qui ME visent", () => {
+  const r = codeNu("src/app/api/social/demandes/route.ts");
+  const ecritures = [...r.matchAll(/\.(update|delete)\([^)]*\)\.eq\("follower_id", followerId\)\.eq\("following_id", user\.id\)\.eq\("status", "pending"\)/g)];
+  assert.equal(ecritures.length, 2, "accepter ou refuser peut toucher la demande d'un autre (client admin, RLS contournée)");
+  assert.match(r, /if \(!estUuid\(followerId\) \|\| typeof accepter !== "boolean"\)/, "une demande absurde arrive jusqu'à la base");
+  assert.match(r, /if \(!data\?\.length\) return NextResponse\.json\(\{ error: "Cette demande n'existe plus\." \}, \{ status: 404 \}\)/, "une réponse sans effet s'annonce réussie");
+  assert.match(r, /if \(!user\) return NextResponse\.json\(\{ error: "Non authentifié" \}, \{ status: 401 \}\)/);
+});
+
+test("les publications d'un compte privé ne sortent pas pour un non-abonné", () => {
+  const r = codeNu("src/app/api/social/feed/route.ts");
+  assert.match(r, /if \(!peutVoirProfil\(\{ soiMeme, prive, etat \}\)\) return NextResponse\.json\(\{ posts: \[\]/, "le fil d'un athlète ignore son compte privé");
+  assert.match(r, /if \(auteur !== null && !estUuid\(auteur\)\)/, "un auteur absurde part en base");
+  const iGarde = r.indexOf("peutVoirProfil(");
+  const iAuteurs = r.indexOf("authors = [auteur]");
+  assert.ok(iGarde > 0 && iAuteurs > iGarde, "les publications sont lues AVANT de vérifier le droit de les voir");
+});
+
+test("la page profil : colonnes publiques seulement, masqués et inachevés invisibles", () => {
+  const p = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
+  assert.match(p, /from\("athletes_publics"\)\.select\("id, full_name, avatar_url, league, onboarding_completed"\)/, "le profil lit d'autres colonnes que les publiques");
+  assert.doesNotMatch(p, /from\("profiles"\)\.select\("\*"\)/, "le profil lit `profiles` en entier (clé intervals.icu, e-mail…)");
+  assert.match(p, /a\.onboarding_completed !== true \|\| estMasque\(masques, id\)/, "un compte masqué ou inachevé se dévoile par son identifiant");
+  assert.match(p, /visible: peutVoirProfil\(\{ soiMeme, prive, etat \}\)/);
+  assert.match(p, /const id = estUuid\(brut\) \? brut\.toLowerCase\(\) : null;/, "un identifiant absurde part en base");
+  // Les séances (données de santé) ne sont lues que pour SOI.
+  assert.match(p, /soiMeme\s*\?\s*sb\.from\("workouts"\)/, "les séances d'un autre athlète sont lues");
+});
+
+test("le réglage « Compte privé » s'écrit dans le profil, et son échec se dit", () => {
+  const r = codeNu("src/app/api/settings/route.ts");
+  assert.match(r, /await sb\.from\("profiles"\)\.update\(\{ is_private: body\.comptePrive \}\)\.eq\("id", user\.id\)/);
+  assert.match(r, /if \(ePrive\) \{[\s\S]{0,200}status: 500/, "un compte resté public s'annonce « privé »");
+  assert.match(r, /if \(body\.comptePrive === false\) \{[\s\S]{0,200}\.eq\("following_id", user\.id\)\.eq\("status", "pending"\)/, "repasser public laisse des demandes bloquées");
+  assert.match(codeNu("src/components/settings/SettingsView.tsx"), /togglePref\("comptePrive", !comptePrive, setComptePrive\)/, "le réglage a quitté Paramètres");
+});
+
+test("la page « Ajouter des amis » : pleine largeur, sans « Fil », chaque carte ouvre un profil", () => {
+  const a = codeNu("src/components/social/AjouterAmis.tsx");
+  assert.match(a, /max-w-7xl/, "la page est de nouveau étroite");
+  assert.match(a, /<Link href=\{cheminProfil\(a\.id\)\}/, "une carte d'athlète n'ouvre plus son profil");
+  assert.match(a, /onScan=\{\(id\) => router\.push\(cheminProfil\(id\)\)\}/, "un code scanné ne mène plus au profil");
+  assert.doesNotMatch(codeNu("src/components/social/SocialHub.tsx"), /Rss|club\.tab\.feed/, "le bouton « Fil » est revenu");
+  // Inconnu = « — », jamais un 0 inventé.
+  assert.match(codeNu("src/app/dashboard/communaute/page.tsx"), /abonnes: abonnes\.error \? null : abonnes\.count \?\? 0/);
+});
+
+test("les textes du profil existent dans les 5 langues, sans trou", () => {
+  const cles = Object.keys(PROFIL_I18N.fr).sort();
+  for (const lg of ["fr", "en", "de", "es", "pt"]) {
+    assert.deepEqual(Object.keys(PROFIL_I18N[lg] ?? {}).sort(), cles, `${lg} : clés différentes`);
+    for (const k of cles) assert.ok(PROFIL_I18N[lg][k as keyof typeof PROFIL_I18N.fr].trim(), `${lg} : « ${k} » vide`);
+  }
+});
+
+void Promise.all(enAttente).then(() => {
+  console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
+  if (fails.length) { for (const f of fails) console.log(`  ✗ ${f}`); process.exit(1); }
+});

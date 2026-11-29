@@ -38,7 +38,9 @@ test("Instagram n'accepte aucun texte : on COPIE le lien puis on ouvre la messag
 });
 
 test("Messenger : l'application sur téléphone, la copie sur ordinateur", () => {
-  assert.deepEqual(actionPartage("messenger", INV, { mobile: true }), { href: `fb-messenger://share/?link=${encodeURIComponent(INV.url)}`, copier: false });
+  // 29/11/2026 : le lien est copié AUSSI sur téléphone ; si l'application manque, le repli
+  // web s'ouvre (voir le test du repli) et l'athlète n'a qu'à coller.
+  assert.deepEqual(actionPartage("messenger", INV, { mobile: true }), { href: `fb-messenger://share/?link=${encodeURIComponent(INV.url)}`, copier: true });
   assert.equal(actionPartage("messenger", INV, { mobile: false }).copier, true);
 });
 

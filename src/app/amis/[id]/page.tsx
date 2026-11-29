@@ -4,7 +4,7 @@ import { Logo } from "@/components/brand/Logo";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { athletesMasques, estMasque } from "@/lib/social/visibilite";
-import { estUuid } from "@/lib/social/amisLiens";
+import { cheminProfil, estUuid } from "@/lib/social/amisLiens";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { AMI_I18N } from "./amiI18n";
 import { RetenirIntention } from "./RetenirIntention";
@@ -16,7 +16,8 @@ export const metadata = { title: "Invitation" };
  * LA PAGE DERRIÈRE LE QR CODE D'UN ATHLÈTE — publique, lisible sans compte.
  *
  * Un ami scanne le code avec l'appareil photo de son téléphone et arrive ici.
- *  - Connecté : on l'envoie tout droit sur l'annuaire, l'athlète proposé en tête.
+ *  - Connecté : on l'envoie tout droit sur le PROFIL de l'athlète (29/11/2026, Cyprien :
+ *    « on doit arriver sur le profil de la personne qui partage »).
  *  - Sans compte : la page montre QUI invite et propose de se connecter ou de
  *    s'inscrire, en RETENANT l'intention (stockage local, voir `RetenirIntention`)
  *    pour que le suivi se fasse juste après — sinon le lien scanné serait perdu
@@ -33,7 +34,7 @@ export default async function AmiPage({ params }: { params: Promise<{ id: string
 
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
-  if (user && valide) redirect(`/dashboard/communaute?suivre=${valide}`);
+  if (user && valide) redirect(cheminProfil(valide));
 
   let athlete: { full_name: string | null; avatar_url: string | null } | null = null;
   if (valide) {
@@ -69,7 +70,7 @@ export default async function AmiPage({ params }: { params: Promise<{ id: string
           <h1 className="mt-5 text-2xl font-semibold tracking-tight text-zinc-900">{avec(L.titre)}</h1>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-zinc-500">{avec(L.sous)}</p>
           <div className="mt-7 flex w-full max-w-xs flex-col gap-2">
-            <Link href={`/login?next=${encodeURIComponent(`/amis/${valide}`)}`} className="rounded-full bg-emerald-600 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700">{L.connexion}</Link>
+            <Link href={`/login?next=${encodeURIComponent(cheminProfil(valide))}`} className="rounded-full bg-emerald-600 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700">{L.connexion}</Link>
             <Link href="/signup" className="rounded-full border border-zinc-200 bg-white py-3 text-sm font-semibold text-zinc-800 transition hover:border-zinc-300">{L.inscription}</Link>
           </div>
         </>

@@ -12,19 +12,31 @@
 //  par message et l'onglet QR code explique qu'on scanne avec l'appareil photo. Un
 //  bouton qui ne ferait rien serait pire qu'une phrase honnête.
 // ─────────────────────────────────────────────────────────────────────────────
+//  ⚠️ REFONTE DU 29/11/2026 (Cyprien : « prends la place sur toute la page, fais
+//  quelque chose de similaire à Strava mais en mieux »). Pleine largeur : à gauche
+//  l'annuaire en CARTES (chaque carte ouvre le profil de l'athlète), à droite « Ton
+//  profil » (abonnés, public/privé, QR code, partage) et les demandes d'abonnement.
+//  Le lien et le QR code ouvrent désormais le PROFIL de celui qui les partage.
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QrSvg } from "@/components/ui/QrSvg";
 import { toast } from "sonner";
-import { Search, UserPlus, UserCheck, Users, BookUser, QrCode, Share2, ScanLine, X, Loader2 } from "lucide-react";
+import { Search, Users, BookUser, QrCode, Share2, ScanLine, X, Loader2, Lock, Globe, ChevronRight, Check } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
-import { estUuid, idDepuisLien, lienAmi } from "@/lib/social/amisLiens";
+import { cheminProfil, idDepuisLien, lienAmi } from "@/lib/social/amisLiens";
+import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { FeuilleInvitation } from "./FeuilleInvitation";
+import { BoutonSuivre } from "./BoutonSuivre";
+import { PROFIL_I18N, type ProfilDict } from "./profilI18n";
 
-export type Athlete = { id: string; full_name?: string | null; avatar_url?: string | null; league?: string | null; discipline_score?: number | null; following: boolean };
+export type Athlete = { id: string; full_name?: string | null; avatar_url?: string | null; league?: string | null; discipline_score?: number | null; following: boolean; etat?: EtatSuivi };
 
-/** Clé locale où la page publique /amis/<id> dépose l'intention de suivre avant la connexion. */
-export const CLE_SUIVRE = "pacevo.suivre";
+/** Moi, tel que la colonne « Ton profil » l'affiche (chargé côté serveur). */
+export type Moi = { id: string; nom: string | null; avatar?: string | null; abonnes?: number | null; abonnements?: number | null; prive?: boolean };
+
+const etatDe = (a: Athlete): EtatSuivi => a.etat ?? (a.following ? "suivi" : "aucun");
+const ligue = (l?: string | null) => (l ? l.charAt(0).toUpperCase() + l.slice(1) : null);
 
 const T: Record<string, Record<string, string>> = {
   fr: {
@@ -134,25 +146,22 @@ type FenetreDetecteur = Window & { BarcodeDetector?: new (opts?: { formats?: str
 const peutChoisirContacts = () => typeof navigator !== "undefined" && !!(navigator as NavigateurContacts).contacts?.select;
 const peutScanner = () => typeof window !== "undefined" && !!(window as FenetreDetecteur).BarcodeDetector && !!navigator.mediaDevices?.getUserMedia;
 
-export function AjouterAmis({ moi, suivre, onFollowChange }: {
-  moi: { id: string; nom: string | null };
-  /** L'athlète d'un lien scanné (`?suivre=`), à proposer en tête. */
-  suivre: string | null;
-  onFollowChange: () => void;
-}) {
+export function AjouterAmis({ moi }: { moi: Moi }) {
   const { t, lang } = useT();
   const d = T[lang] ?? T.fr;
-  const dd = (k: string, p?: Record<string, string | number>) => Object.entries(p ?? {}).reduce((s, [a, b]) => s.replace(`{${a}}`, String(b)), d[k] ?? k);
+  const p = PROFIL_I18N[lang] ?? PROFIL_I18N.fr;
+  const dd = (k: string, x?: Record<string, string | number>) => Object.entries(x ?? {}).reduce((s, [a, b]) => s.replace(`{${a}}`, String(b)), d[k] ?? k);
   const router = useRouter();
   const [onglet, setOnglet] = useState<"suggestions" | "contacts" | "qr">("suggestions");
   const [q, setQ] = useState("");
   const [athletes, setAthletes] = useState<Athlete[] | null>(null);
-  const [invite, setInvite] = useState<Athlete | null>(null);
+  // ⚠️ Une panne n'est PAS « personne à suggérer » : elle a son propre écran, avec « Réessayer ».
+  const [panne, setPanne] = useState(false);
   const [feuille, setFeuille] = useState(false);
   const [origine, setOrigine] = useState<string | null>(null);
   useEffect(() => { setOrigine(window.location.origin); }, []);
-  // Le lien PERSONNEL (/amis/<id>) plutôt que l'accueil : l'ami arrive sur l'invitation
-  // de celui qui l'envoie, et peut le suivre d'un geste une fois inscrit.
+  // Le lien PERSONNEL (/amis/<id>) : il ouvre le PROFIL de celui qui l'envoie, où l'ami
+  // le suit d'un geste (et, sans compte, après son inscription).
   const invitation = { texte: d.inviteTexte, sujet: d.inviteSujet, url: origine ? lienAmi(origine, moi.id) : "" };
 
   const load = useCallback(async (query: string) => {
@@ -160,10 +169,11 @@ export function AjouterAmis({ moi, suivre, onFollowChange }: {
       const r = await fetch(`/api/social/follow?q=${encodeURIComponent(query)}`);
       // ⚠️ Une panne n'est pas « personne à suggérer » (08/11/2026) : on garde la liste
       // affichée et on le dit.
-      if (!r.ok) { toast.error(d.indispo); return; }
+      if (!r.ok) { toast.error(d.indispo); setPanne(true); return; }
       const j = await r.json();
+      setPanne(false);
       setAthletes(j.athletes ?? []);
-    } catch { toast.error(d.indispo); }
+    } catch { toast.error(d.indispo); setPanne(true); }
   }, [d]);
 
   // Recherche différée : sans ce délai, chaque frappe déclenchait une requête.
@@ -172,81 +182,10 @@ export function AjouterAmis({ moi, suivre, onFollowChange }: {
     return () => clearTimeout(id);
   }, [q, load]);
 
-  // L'intention « suivre X » : portée par l'adresse (?suivre=, après un scan) ou déposée
-  // en local par la page publique /amis/<id> avant la connexion. Consommée UNE fois.
-  useEffect(() => {
-    let id: string | null = suivre;
-    if (!id) { try { id = localStorage.getItem(CLE_SUIVRE); } catch { id = null; } }
-    try { localStorage.removeItem(CLE_SUIVRE); } catch { /* stockage indisponible */ }
-    if (!estUuid(id) || id === moi.id) return;
-    let vivant = true;
-    (async () => {
-      try {
-        const r = await fetch(`/api/social/follow?id=${id}`);
-        const j = await r.json();
-        if (!vivant) return;
-        if (r.ok && j.athlete) setInvite(j.athlete);
-        // 404 = vraiment introuvable ; une panne (503) n'est pas « introuvable ».
-        else toast.error(r.status === 404 ? d.introuvable : d.indispo);
-      } catch { if (vivant) toast.error(d.introuvable); }
-      if (suivre) router.replace("/dashboard/communaute");
-    })();
-    return () => { vivant = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suivre, moi.id]);
-
-  /** Suivre / ne plus suivre, avec retour arrière si le serveur refuse. */
-  async function toggle(a: Athlete, applique: (f: (x: Athlete) => Athlete) => void) {
-    applique((x) => x.id === a.id ? { ...x, following: !x.following } : x);
-    const r = await fetch("/api/social/follow", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ athleteId: a.id }),
-    });
-    if (!r.ok) {
-      applique((x) => x.id === a.id ? { ...x, following: a.following } : x);
-      const j = await r.json().catch(() => ({}));
-      toast.error(j.error || t("club.err.publish"));
-      return;
-    }
-    onFollowChange();
-  }
-  const toggleListe = (a: Athlete) => toggle(a, (f) => setAthletes((prev) => prev?.map(f) ?? null));
-  const toggleInvite = (a: Athlete) => toggle(a, (f) => setInvite((prev) => (prev ? f(prev) : prev)));
-
   // ⚠️ PLUS DE `navigator.share` NU : sur Mac, choisir une application dans la feuille du
   // système levait une erreur, affichée « Partage impossible », et Instagram n'y figurait
   // pas. La feuille à nous propose les applications, puis « Plus » pour celle du système.
   const inviter = () => { if (origine) setFeuille(true); };
-
-  const Ligne = ({ a, onToggle }: { a: Athlete; onToggle: (a: Athlete) => void }) => (
-    <div className="flex items-center gap-3 py-2.5">
-      <Avatar a={a} />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-semibold text-zinc-900">{a.full_name || t("club.athlete")}</div>
-        {/* On n'affiche la ligue et le score QUE s'ils existent : un « Ligue —, score 0 »
-            ferait passer un compte neuf pour un compte à l'abandon. */}
-        {(a.league || (a.discipline_score ?? 0) > 0) && (
-          <div className="truncate text-xs text-zinc-500">
-            {[a.league, (a.discipline_score ?? 0) > 0 ? t("club.discipline", { n: a.discipline_score ?? 0 }) : null].filter(Boolean).join(" · ")}
-          </div>
-        )}
-      </div>
-      <button type="button" onClick={() => onToggle(a)}
-        className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-          a.following ? "border border-zinc-200 text-zinc-600 hover:border-red-200 hover:text-red-600" : "bg-emerald-600 text-white hover:bg-emerald-700"}`}>
-        {a.following ? <><UserCheck className="h-3.5 w-3.5" /> {t("club.following")}</> : <><UserPlus className="h-3.5 w-3.5" /> {t("club.follow")}</>}
-      </button>
-    </div>
-  );
-
-  const Invitation = () => (
-    <div className="mt-6 rounded-2xl border border-zinc-100 bg-zinc-50 p-4 text-center">
-      <p className="text-sm font-semibold text-zinc-800">{d.inviteTitre}</p>
-      <button type="button" onClick={inviter} className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 sm:mx-auto sm:w-auto sm:px-6">
-        <Share2 className="h-4 w-4" />{d.inviter}
-      </button>
-    </div>
-  );
 
   const ONGLETS = [
     { k: "suggestions" as const, l: d.suggestions, I: Users },
@@ -254,77 +193,215 @@ export function AjouterAmis({ moi, suivre, onFollowChange }: {
     { k: "qr" as const, l: d.qr, I: QrCode },
   ];
 
+  // La liste : la panne d'abord (jamais un faux vide), puis le chargement, le vide, la grille.
+  const liste = (vide: string) => panne && athletes === null ? (
+    <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-8 text-center">
+      <p className="text-sm text-amber-900">{d.indispo}</p>
+      <button type="button" onClick={() => { setPanne(false); void load(q); }} className="mt-3 rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white">{p.reessayer}</button>
+    </div>
+  ) : athletes === null ? <Squelette /> : athletes.length === 0
+    ? <p className="rounded-2xl border border-dashed border-zinc-200 py-10 text-center text-sm text-zinc-500">{vide}</p>
+    : grille(athletes);
+
+  const grille = (liste: Athlete[]) => (
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+      {liste.map((a) => <CarteAthlete key={a.id} a={a} p={p} />)}
+    </div>
+  );
+
   return (
-    <div>
-      {/* L'athlète d'un code scanné, en tête : c'est pour lui qu'on a ouvert la page. */}
-      {invite && (
-        <div className="mb-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2">
-          <p className="pt-1 text-xs font-semibold text-emerald-700 first-letter:uppercase">{dd("suivreCarte", { nom: invite.full_name || t("club.athlete") })}</p>
-          <Ligne a={invite} onToggle={toggleInvite} />
-        </div>
-      )}
+    <div className="mx-auto w-full max-w-7xl px-4 pb-20 pt-5 sm:px-6 sm:pt-8 lg:px-8">
+      <header className="mb-6 sm:mb-8">
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">{p.titrePage}</h1>
+        <p className="mt-1.5 text-sm text-zinc-500 sm:text-[15px]">{p.sousPage}</p>
+      </header>
 
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("club.searchPh")} aria-label={t("club.searchPh")}
-          className="w-full rounded-full border border-zinc-200 bg-zinc-50 py-2.5 pl-10 pr-9 text-[15px] outline-none focus:border-emerald-400 focus:bg-white" />
-        {q && (
-          <button type="button" onClick={() => setQ("")} aria-label={d.fermer} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-zinc-400 hover:text-zinc-700">
-            <X className="h-4 w-4" />
-          </button>
-        )}
-      </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-8">
+        <div className="min-w-0">
+          {/* Les demandes d'abonnement d'abord sur téléphone : c'est à elles qu'on répond. */}
+          <div className="mb-5 lg:hidden"><Demandes p={p} /></div>
 
-      {q ? (
-        /* La recherche prend la main sur l'onglet, quel qu'il soit. */
-        <div className="mt-3">
-          <p className="px-1 pb-1 text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{d.resultats}</p>
-          {athletes === null ? <Squelette /> : athletes.length === 0
-            ? <p className="py-8 text-center text-sm text-zinc-400">{t("club.noMatch", { q })}</p>
-            : <div className="divide-y divide-zinc-100">{athletes.map((a) => <Ligne key={a.id} a={a} onToggle={toggleListe} />)}</div>}
-        </div>
-      ) : (
-        <>
-          {/* Trois onglets à icône, soulignés — la rangée de Strava. */}
-          <div role="tablist" className="mt-3 grid grid-cols-3 border-b border-zinc-200">
-            {ONGLETS.map(({ k, l, I }) => (
-              <button key={k} role="tab" type="button" aria-selected={onglet === k} onClick={() => setOnglet(k)}
-                className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold transition ${onglet === k ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-700"}`}>
-                <I className="h-5 w-5" strokeWidth={onglet === k ? 2.25 : 2} />
-                {l}
-                {onglet === k && <span className="absolute inset-x-6 -bottom-px h-0.5 rounded-full bg-emerald-600" />}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-zinc-400" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("club.searchPh")} aria-label={t("club.searchPh")}
+              className="h-12 w-full rounded-2xl border border-zinc-200 bg-white pl-12 pr-11 text-[15px] shadow-sm outline-none transition placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10" />
+            {q && (
+              <button type="button" onClick={() => setQ("")} aria-label={d.fermer} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700">
+                <X className="h-4 w-4" />
               </button>
-            ))}
+            )}
           </div>
 
-          {onglet === "suggestions" && (
-            <div className="mt-3">
-              {athletes === null ? <Squelette /> : athletes.length === 0
-                ? <p className="py-8 text-center text-sm text-zinc-400">{t("club.noSuggestion")}</p>
-                : <>
-                    <p className="px-1 pb-1 text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{t("club.suggestions")}</p>
-                    <div className="divide-y divide-zinc-100">{athletes.map((a) => <Ligne key={a.id} a={a} onToggle={toggleListe} />)}</div>
-                  </>}
-              <Invitation />
-            </div>
+          {q ? (
+            /* La recherche prend la main sur l'onglet, quel qu'il soit. */
+            <section className="mt-6">
+              <h2 className="mb-3 text-sm font-semibold text-zinc-500">{d.resultats}</h2>
+              {liste(t("club.noMatch", { q }))}
+            </section>
+          ) : (
+            <>
+              {/* Trois onglets en commande segmentée : lisible au premier coup d'œil. */}
+              <div role="tablist" className="mt-5 inline-flex w-full rounded-2xl bg-zinc-100 p-1 sm:w-auto">
+                {ONGLETS.map(({ k, l, I }) => (
+                  <button key={k} role="tab" type="button" aria-selected={onglet === k} onClick={() => setOnglet(k)}
+                    className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition sm:flex-none ${onglet === k ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800"}`}>
+                    <I className="h-4 w-4" />{l}
+                  </button>
+                ))}
+              </div>
+
+              {onglet === "suggestions" && (
+                <section className="mt-6">
+                  <h2 className="mb-3 text-sm font-semibold text-zinc-500">{p.pourToi}</h2>
+                  {liste(t("club.noSuggestion"))}
+                </section>
+              )}
+
+              {onglet === "contacts" && <Contacts d={d} dd={dd} grille={grille} />}
+
+              {onglet === "qr" && <CodeQr moi={moi} d={d} p={p} onPartager={inviter} onScan={(id) => router.push(cheminProfil(id))} />}
+            </>
           )}
 
-          {onglet === "contacts" && <Contacts d={d} dd={dd} Ligne={Ligne} Invitation={Invitation} />}
+          <BandeauInvitation p={p} d={d} onInviter={inviter} />
+        </div>
 
-          {onglet === "qr" && <CodeQr moi={moi} d={d} onPartager={inviter} onScan={(id) => router.push(`/dashboard/communaute?suivre=${id}`)} />}
-        </>
-      )}
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <CarteMoi moi={moi} p={p} origine={origine} onPartager={inviter} />
+          <div className="hidden lg:block"><Demandes p={p} /></div>
+        </aside>
+      </div>
       {origine && <FeuilleInvitation ouverte={feuille} onFermer={() => setFeuille(false)} invitation={invitation} />}
     </div>
   );
 }
 
-const Squelette = () => <div className="space-y-2 pt-1">{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-zinc-100" />)}</div>;
+/** Une carte d'athlète : sa photo et son nom ouvrent son profil ; le bouton suit. */
+function CarteAthlete({ a, p }: { a: Athlete; p: ProfilDict }) {
+  const { t } = useT();
+  return (
+    <div className="flex flex-col items-center rounded-2xl border border-zinc-200/80 bg-white p-4 text-center shadow-sm transition hover:border-zinc-300 hover:shadow-md sm:p-5">
+      <Link href={cheminProfil(a.id)} className="group flex w-full flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+        <Avatar a={a} size={64} />
+        <span className="mt-3 line-clamp-2 text-[15px] font-semibold leading-tight text-zinc-900 group-hover:underline">{a.full_name || p.athlete}</span>
+        {/* La ligue et le score SEULEMENT s'ils existent : un « Ligue —, score 0 » ferait
+            passer un compte neuf pour un compte à l'abandon. */}
+        <span className="mt-1 min-h-[1rem] text-xs text-zinc-500">
+          {[ligue(a.league), (a.discipline_score ?? 0) > 0 ? t("club.discipline", { n: a.discipline_score ?? 0 }) : null].filter(Boolean).join(" · ")}
+        </span>
+      </Link>
+      <div className="mt-3 w-full"><BoutonSuivre id={a.id} etat={etatDe(a)} /></div>
+    </div>
+  );
+}
+
+/** « Ton profil » : qui tu es pour les autres, en un coup d'œil, et de quoi le partager. */
+function CarteMoi({ moi, p, origine, onPartager }: { moi: Moi; p: ProfilDict; origine: string | null; onPartager: () => void }) {
+  const lien = origine ? lienAmi(origine, moi.id) : null;
+  return (
+    <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-sm">
+      <div className="h-16 bg-gradient-to-br from-emerald-600 via-emerald-700 to-zinc-900" />
+      <div className="-mt-9 px-5 pb-5">
+        <div className="rounded-full ring-4 ring-white w-fit"><Avatar a={{ full_name: moi.nom, avatar_url: moi.avatar }} size={64} /></div>
+        <p className="mt-2 text-xs font-semibold text-zinc-500">{p.monProfil}</p>
+        <p className="truncate text-lg font-bold text-zinc-900">{moi.nom || p.athlete}</p>
+        <Link href="/dashboard/settings?onglet=confidentialite" title={p.rendrePrive}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-200">
+          {moi.prive ? <Lock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
+          {moi.prive ? p.prive : p.public}
+          <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
+        </Link>
+        <div className="mt-4 grid grid-cols-2 divide-x divide-zinc-100 rounded-2xl bg-zinc-50 py-3 text-center">
+          <div><div className="text-lg font-bold tabular-nums text-zinc-900">{moi.abonnes ?? "—"}</div><div className="text-[11px] font-medium text-zinc-500">{p.abonnes}</div></div>
+          <div><div className="text-lg font-bold tabular-nums text-zinc-900">{moi.abonnements ?? "—"}</div><div className="text-[11px] font-medium text-zinc-500">{p.abonnements}</div></div>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Link href={cheminProfil(moi.id)} className="flex h-10 items-center justify-center rounded-full border border-zinc-200 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">{p.voirProfil}</Link>
+          <button type="button" onClick={onPartager} disabled={!origine} className="flex h-10 items-center justify-center gap-1.5 rounded-full bg-zinc-900 text-[13px] font-semibold text-white hover:bg-zinc-700 disabled:opacity-60">
+            <Share2 className="h-4 w-4" />{p.partager}
+          </button>
+        </div>
+        {/* Le QR code sur ordinateur : on le montre à quelqu'un à côté de soi. Sur
+            téléphone, il a son onglet. */}
+        <div className="mt-5 hidden border-t border-zinc-100 pt-5 lg:block">
+          <p className="text-sm font-semibold text-zinc-900">{p.qrTitre}</p>
+          <p className="mt-0.5 text-xs text-zinc-500">{p.qrSous}</p>
+          <div className="mx-auto mt-3 w-40">{lien ? <QrSvg texte={lien} /> : <div className="h-40 w-40 animate-pulse rounded-xl bg-zinc-100" />}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Les demandes d'abonnement (compte privé) : accepter ou refuser d'un geste. */
+function Demandes({ p }: { p: ProfilDict }) {
+  const [demandes, setDemandes] = useState<Athlete[] | null>(null);
+  const [occupe, setOccupe] = useState<string | null>(null);
+  useEffect(() => {
+    let vivant = true;
+    fetch("/api/social/demandes").then((r) => (r.ok ? r.json() : null)).then((j) => { if (vivant && j) setDemandes(j.demandes ?? []); }).catch(() => {});
+    return () => { vivant = false; };
+  }, []);
+  // Rien à montrer tant qu'il n'y a pas de demande : un cadre vide encombrerait la page.
+  if (!demandes?.length) return null;
+  async function repondre(id: string, accepter: boolean) {
+    setOccupe(id);
+    try {
+      const r = await fetch("/api/social/demandes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ followerId: id, accepter }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok && r.status !== 404) throw new Error(j.error || p.erreur);
+      setDemandes((l) => l?.filter((x) => x.id !== id) ?? null);
+    } catch (e) { toast.error((e as Error).message || p.erreur); }
+    setOccupe(null);
+  }
+  return (
+    <section className="rounded-3xl border border-emerald-200 bg-emerald-50/50 p-4">
+      <h2 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+        {p.demandes}<span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] text-white">{demandes.length}</span>
+      </h2>
+      <ul className="mt-3 space-y-2.5">
+        {demandes.map((a) => (
+          <li key={a.id} className="flex items-center gap-3 rounded-2xl bg-white p-2.5 shadow-sm">
+            <Link href={cheminProfil(a.id)} className="flex min-w-0 flex-1 items-center gap-2.5">
+              <Avatar a={a} size={40} />
+              <span className="truncate text-sm font-semibold text-zinc-900">{a.full_name || p.athlete}</span>
+            </Link>
+            <button type="button" onClick={() => repondre(a.id, true)} disabled={occupe === a.id} aria-label={p.accepter} title={p.accepter}
+              className="flex h-9 items-center gap-1 rounded-full bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
+              <Check className="h-3.5 w-3.5" />{p.accepter}
+            </button>
+            <button type="button" onClick={() => repondre(a.id, false)} disabled={occupe === a.id} aria-label={p.refuser} title={p.refuser}
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 text-zinc-500 hover:bg-zinc-50 disabled:opacity-60">
+              <X className="h-4 w-4" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** L'invitation des amis qui ne sont pas encore sur Pacevo. */
+function BandeauInvitation({ p, d, onInviter }: { p: ProfilDict; d: Record<string, string>; onInviter: () => void }) {
+  return (
+    <section className="mt-8 flex flex-col items-start gap-4 overflow-hidden rounded-3xl bg-gradient-to-br from-zinc-900 via-zinc-900 to-emerald-900 p-6 text-white sm:flex-row sm:items-center sm:justify-between sm:p-7">
+      <div>
+        <h2 className="text-lg font-bold">{p.invitationTitre}</h2>
+        <p className="mt-1 max-w-md text-sm text-white/70">{p.invitationSous}</p>
+      </div>
+      <button type="button" onClick={onInviter} className="flex h-11 w-full flex-shrink-0 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-zinc-900 transition hover:bg-emerald-50 sm:w-auto">
+        <Share2 className="h-4 w-4" />{d.inviter}
+      </button>
+    </section>
+  );
+}
+
+const Squelette = () => <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="h-48 animate-pulse rounded-2xl bg-zinc-100" />)}</div>;
 
 /** L'onglet Contacts : le sélecteur du navigateur quand il existe, l'invitation sinon. */
-function Contacts({ d, dd, Ligne, Invitation }: {
+function Contacts({ d, dd, grille }: {
   d: Record<string, string>; dd: (k: string, p?: Record<string, string | number>) => string;
-  Ligne: (p: { a: Athlete; onToggle: (a: Athlete) => void }) => React.JSX.Element; Invitation: () => React.JSX.Element;
+  grille: (liste: Athlete[]) => React.JSX.Element;
 }) {
   const [dispo, setDispo] = useState<boolean | null>(null);
   const [chargement, setChargement] = useState(false);
@@ -346,23 +423,17 @@ function Contacts({ d, dd, Ligne, Invitation }: {
     }
     setChargement(false);
   }
-  const toggle = async (a: Athlete) => {
-    setBilan((b) => b && { ...b, athletes: b.athletes.map((x) => x.id === a.id ? { ...x, following: !x.following } : x) });
-    const r = await fetch("/api/social/follow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ athleteId: a.id }) });
-    if (!r.ok) setBilan((b) => b && { ...b, athletes: b.athletes.map((x) => x.id === a.id ? { ...x, following: a.following } : x) });
-  };
 
   if (dispo === null) return <Squelette />;
   if (!dispo) {
     return (
-      <div className="mt-3">
+      <div className="mt-6">
         <p className="rounded-2xl bg-zinc-50 px-4 py-3 text-sm leading-relaxed text-zinc-600">{d.contactsIndispo}</p>
-        <Invitation />
       </div>
     );
   }
   return (
-    <div className="mt-3">
+    <div className="mt-6">
       <button type="button" onClick={choisir} disabled={chargement}
         className="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60">
         {chargement ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookUser className="h-4 w-4" />}{d.contactsChoisir}
@@ -373,27 +444,26 @@ function Contacts({ d, dd, Ligne, Invitation }: {
           <p className="px-1 pb-1 text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{dd("contactsBilan", { n: bilan.soumis, m: bilan.athletes.length })}</p>
           {bilan.athletes.length === 0
             ? <p className="py-6 text-center text-sm text-zinc-400">{d.contactsAucun}</p>
-            : <div className="divide-y divide-zinc-100">{bilan.athletes.map((a) => <Ligne key={a.id} a={a} onToggle={toggle} />)}</div>}
+            : grille(bilan.athletes)}
         </div>
       )}
-      <Invitation />
     </div>
   );
 }
 
 /** L'onglet QR code : mon code (à faire scanner) et, quand le navigateur sait lire, un scanner. */
-function CodeQr({ moi, d, onScan, onPartager }: { moi: { id: string; nom: string | null }; d: Record<string, string>; onScan: (id: string) => void; onPartager: () => void }) {
+function CodeQr({ moi, d, p, onScan, onPartager }: { moi: Moi; d: Record<string, string>; p: ProfilDict; onScan: (id: string) => void; onPartager: () => void }) {
   const [origine, setOrigine] = useState<string | null>(null);
   const [scan, setScan] = useState(false);
   useEffect(() => { setOrigine(window.location.origin); }, []);
   const lien = origine ? lienAmi(origine, moi.id) : null;
 
   return (
-    <div className="mt-4">
-      <div className="mx-auto max-w-xs rounded-2xl border border-zinc-100 bg-white p-5 text-center shadow-sm">
+    <div className="mt-6">
+      <div className="mx-auto max-w-xs rounded-3xl border border-zinc-200/80 bg-white p-6 text-center shadow-sm">
         {lien ? <QrSvg texte={lien} /> : <div className="mx-auto h-48 w-48 animate-pulse rounded-xl bg-zinc-100" />}
         <p className="mt-3 text-base font-semibold text-zinc-900">{moi.nom || "Pacevo"}</p>
-        <p className="mt-1 text-xs leading-relaxed text-zinc-500">{d.qrExplique}</p>
+        <p className="mt-1 text-xs leading-relaxed text-zinc-500">{p.qrSous}</p>
       </div>
       <div className="mx-auto mt-4 flex max-w-xs flex-col gap-2">
         <button type="button" onClick={onPartager} className="flex items-center justify-center gap-2 rounded-full bg-emerald-600 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700">
