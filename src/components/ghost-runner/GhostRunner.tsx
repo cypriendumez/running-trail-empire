@@ -245,6 +245,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
    * le bouton « Arrêter » enregistre vraiment la course.
    */
   const [libre, setLibre] = useState(false);
+  // Sur ordinateur, pas de mode « Libre » (rien à envoyer à la montre) : souris branchée en
+  // plein réglage libre → retour à l'objectif, que l'envoi peut porter.
+  useEffect(() => { if (ordinateur === true && libre && phase === "setup") setLibre(false); }, [ordinateur, libre, phase]);
   const [paceLibre, setPaceLibre] = useState(6);      // min/km
   const [fcLo, setFcLo] = useState(130);
   const [fcHi, setFcHi] = useState(145);
@@ -356,7 +359,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       setTargetMode("hr"); setDurationMin(durMin ?? 45); setHrZone(zone ?? 2);
     }
     setSeanceChargee(s.i18n?.[lang]?.title ?? s.title);
-    toast.success(tg("t.loaded", { t: s.title }), { duration: 4000 });
+    // Sur ordinateur, pas de « Démarrer » : la suite, c'est l'envoi à la montre.
+    toast.success(tg(ordinateur ? "t.loadedOrdi" : "t.loaded", { t: s.title }), { duration: 4000 });
   };
 
   // Generate checkpoints every 1 km
@@ -1745,7 +1749,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 L'écran n'offrait que des objectifs : une distance ET un temps en allure,
                 une des cinq zones en cardio. On ne pouvait pas simplement partir courir à
                 l'allure de son choix, ni tenir une fourchette de battements à soi. */}
-            <div className="mb-4 flex flex-wrap items-center gap-3">
+            {/* ⚠️ PAS SUR ORDINATEUR (Cyprien, 29/11/2026) : « Libre » n'y mène à rien — pas
+                d'objectif à envoyer à la montre, pas de « Démarrer ». Avec un seul choix
+                restant, le sélecteur entier disparaît. */}
+            {ordinateur !== true && (
+            <div className={`mb-4 flex flex-wrap items-center gap-3 ${CACHE_SUR_ORDINATEUR}`}>
               <div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">
                 {([[false, d["md.objectif"]], [true, d["md.libre"]]] as const).map(([v, l]) => (
                   <button key={String(v)} onClick={() => setLibre(v)}
@@ -1760,6 +1768,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 </p>
               )}
             </div>
+            )}
 
             {targetMode === "pace" && libre ? (
             /* ── ALLURE LIBRE : une seule chose à régler, l'allure ── */
@@ -1930,14 +1939,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 ))}
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : d["hr.maxInconnue"]}</p>
-                {hrSensor === "on" ? (
+                <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : (ordinateur ? d["hr.maxInconnueOrdi"] : d["hr.maxInconnue"])}</p>
+                {ordinateur === true ? null : hrSensor === "on" ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
                     <Bluetooth className="h-3 w-3" /> {d["hr.on"]}{liveHr != null ? ` · ${liveHr} bpm` : ""}
                   </span>
                 ) : (
                   <button onClick={connectHrSensor} disabled={hrSensor === "connecting"}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50">
+                    className={`${CACHE_SUR_ORDINATEUR} inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50`}>
                     {hrSensor === "connecting" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bluetooth className="h-3 w-3" />}
                     {d["hr.connect"]}
                   </button>
@@ -1978,14 +1987,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                     ))}
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : d["hr.maxInconnue"]}</p>
-                    {hrSensor === "on" ? (
+                    <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : (ordinateur ? d["hr.maxInconnueOrdi"] : d["hr.maxInconnue"])}</p>
+                    {ordinateur === true ? null : hrSensor === "on" ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-600 ring-1 ring-rose-200">
                         <Bluetooth className="h-3 w-3" /> {d["hr.on"]}{liveHr != null ? ` · ${liveHr} bpm` : ""}
                       </span>
                     ) : (
                       <button onClick={connectHrSensor} disabled={hrSensor === "connecting"}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60">
+                        className={`${CACHE_SUR_ORDINATEUR} inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60`}>
                         {hrSensor === "connecting" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bluetooth className="h-3 w-3" />}
                         {d["hr.connect"]}
                       </button>
@@ -2104,7 +2113,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                       <a href="/dashboard/sync" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800">
                         {d["acc.cta"]}
                       </a>
-                      <p className="mt-2 text-[11px] text-zinc-400">{GUIDE_TIP[lang] ?? GUIDE_TIP.fr}</p>
+                      {/* L'astuce renvoie au bouton « Démarrer » : absent sur ordinateur (29/11/2026). */}
+                      {ordinateur !== true && <p className={`mt-2 text-[11px] text-zinc-400 ${CACHE_SUR_ORDINATEUR}`}>{GUIDE_TIP[lang] ?? GUIDE_TIP.fr}</p>}
                     </div>
                   </motion.div>
                 )}
