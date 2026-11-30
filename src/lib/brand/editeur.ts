@@ -48,6 +48,12 @@ export const EDITEUR = {
   /** Sans le pays : il est TRADUIT (France / Frankreich / Francia / França) — voir PAYS_EDITEUR. */
   adresse: "28 avenue Pasteur, 59130 Lambersart",
   email: "contact@pacevo.fr",
+  /**
+   * Obligatoire (LCEN art. 1-1 et 6-III, Code de la consommation R111-1 : un moyen de contact
+   * DIRECT, téléphone compris). Numéro choisi et donné par Cyprien le 30/11/2026, en sachant
+   * qu'il devient public. Écrit au format international : il se lit dans les cinq langues.
+   */
+  telephone: "+33 7 49 88 20 56",
   directeurPublication: "Cyprien Dumez",
 } as const;
 
