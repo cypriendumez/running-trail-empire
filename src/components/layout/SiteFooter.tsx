@@ -69,6 +69,10 @@ export function SiteFooter({ newsletter = true }: { newsletter?: boolean }) {
         { href: "/mentions-legales", label: f.legal },
         { href: "/confidentialite", label: f.privacy },
         { href: "/terms", label: f.cgu },
+        // ⚠️ LA RÉSILIATION « DIRECTEMENT ET FACILEMENT ACCESSIBLE » (décret 2023-417,
+        // art. D215-1) : depuis n'importe quelle page publique, ce lien ouvre l'onglet
+        // Abonnement où se trouve le bouton du même nom — puis récapitulatif et confirmation.
+        { href: "/dashboard/profile?onglet=abonnement", label: f.resilier },
       ],
     },
   ];

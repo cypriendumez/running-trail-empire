@@ -64,6 +64,13 @@ export type LandingDict = {
      *  `ctaEssai` quand il reste des jours, `ctaAbo` quand l'essai est terminé : un
      *  « Essayer 7 jours » figé mentirait dès le lendemain de l'inscription. */
     ctaEssai: string; ctaAbo: string;
+    /** ⚠️ SOUS CHAQUE BOUTON QUI OUVRE LE PAIEMENT (/pricing) : ce qui sera prélevé, et
+     *  quand (audit du 30/11/2026, B5). L'essai par Stripe demande la carte et devient un
+     *  abonnement payant sans résiliation : le bouton seul ne le disait pas. `{prix}` et
+     *  `{rythme}` (« par mois » / « par an ») viennent de `lib/billing/prix`. */
+    noteEssai: string; noteAbo: string; rythme: { mois: string; an: string };
+    /** À la place du bouton tant que la vente est fermée (`lib/billing/vente`). */
+    venteFermee: string;
     gratuitNote: string;
     // ⚠️ `badge` énonce un FAIT VÉRIFIABLE (« Le plus complet » : Premium contient tout le
     // reste), jamais une popularité. « Le plus demandé » s'est affiché alors qu'aucun
@@ -129,8 +136,12 @@ const fr: LandingDict = {
     mois: "Mensuel", an: "Annuel", economie: "jusqu'à {n} mois offerts", moisOfferts: "{n} mois offerts",
     etudiant: "Étudiant ? −{pct} % sur Starter et Premium. Écris-nous depuis ton adresse e-mail étudiante, ou avec ton certificat de scolarité : tu reçois un code à saisir au moment du paiement.",
     etudiantCta: "Demander mon code étudiant", etudiantSujet: "Tarif étudiant Pacevo", parMois: "/mois",
-    essai: "{n} jours d'essai du coach IA, sans engagement",
-    ctaEssai: "Essayer {n} jours", ctaAbo: "S'abonner",
+    essai: "{n} jours d'essai du coach IA offerts à l'inscription, sans carte bancaire",
+    ctaEssai: "Essai de {n} jours, puis abonnement payant", ctaAbo: "S'abonner et payer",
+    noteEssai: "Carte bancaire demandée. Sans résiliation avant la fin des {n} jours d'essai, {prix} {rythme} prélevés automatiquement.",
+    noteAbo: "{prix} {rythme}, prélevés dès aujourd'hui puis à chaque échéance, sauf résiliation.",
+    rythme: { mois: "par mois", an: "par an" },
+    venteFermee: "Les abonnements payants ne sont pas encore ouverts. En attendant, le compte gratuit et l'essai du coach IA offert à l'inscription sont disponibles.",
     gratuitNote: "Aucune carte bancaire pour le palier gratuit.",
     plans: [
       { cle: "gratuit", name: "Gratuit", pitch: "Tes séances vers ton objectif, à l'écoute de ton ressenti, sans analyse de tes données.", cta: "Créer mon compte",
@@ -140,7 +151,7 @@ const fr: LandingDict = {
       { cle: "premium", name: "Premium", pitch: "Le coach qui lit tout, de ta VFC à ta foulée, jusqu'au jour J.", badge: "Le plus complet", cta: "Essayer 7 jours",
         features: ["Tout le Starter", "Le coach lit aussi ta VFC, ta dérive cardiaque et ta foulée pour ajuster ton plan", "Analyse complète de chaque séance : tes répétitions une par une, l'écart chiffré au prévu, zones, foulée, dérive cardiaque", "L'avis du coach IA sur ta semaine, appliqué en un geste jusqu'à ta montre", "Bilan de la semaine chaque lundi, aussi par e-mail : tes séances lues ensemble (tendances, dérive cardiaque, objectif)", "Pack jour J : ton chrono réaliste, ton tableau de marche, tes allures selon la météo, ton ravitaillement", "Coach IA avancé : séances clés relues, 30 échanges avec l'IA par jour"] },
     ],
-    apres: "À la fin de l'essai, rien n'est effacé : ton compte passe au palier gratuit. Tes activités continuent d'être synchronisées et ton plan continue, bâti sur ton objectif. Ce qui s'arrête : l'adaptation à tes données, l'analyse de tes séances, l'envoi sur la montre et les échanges avec l'IA.",
+    apres: "À la fin de l'essai offert à l'inscription, rien n'est effacé et rien n'est prélevé : ton compte passe au palier gratuit. Tes activités continuent d'être synchronisées et ton plan continue, bâti sur ton objectif. Ce qui s'arrête : l'adaptation à tes données, l'analyse de tes séances, l'envoi sur la montre et les échanges avec l'IA. Si tu t'abonnes à Starter ou Premium, ta carte bancaire est demandée : l'abonnement est prélevé automatiquement à la fin des jours d'essai qui te restent, puis chaque mois ou chaque année, sauf résiliation.",
   },
   blog: { title: "Derniers articles du blog", all: "Tous les articles" },
   cta: { title: "Prêt à performer ?", subtitle: "Rejoins les coureurs qui s'entraînent plus intelligemment avec Pacevo.", primary: "Créer un compte gratuit", secondary: "Se connecter", note: "Gratuit · Sans carte bancaire · Annulable à tout moment" },
@@ -195,8 +206,12 @@ const en: LandingDict = {
     mois: "Monthly", an: "Yearly", economie: "up to {n} months free", moisOfferts: "{n} months free",
     etudiant: "Student? {pct}% off Starter and Premium. Email us from your student address, or with your enrolment certificate: you'll get a code to enter at checkout.",
     etudiantCta: "Request my student code", etudiantSujet: "Pacevo student discount", parMois: "/month",
-    essai: "{n}-day trial of the AI coach, cancel anytime",
-    ctaEssai: "Try {n} days", ctaAbo: "Subscribe",
+    essai: "{n}-day trial of the AI coach included when you sign up, no card needed",
+    ctaEssai: "{n}-day trial, then paid subscription", ctaAbo: "Subscribe and pay",
+    noteEssai: "Card required. Unless you cancel before the {n}-day trial ends, {prix} {rythme} is charged automatically.",
+    noteAbo: "{prix} {rythme}, charged today and then at each renewal, unless you cancel.",
+    rythme: { mois: "per month", an: "per year" },
+    venteFermee: "Paid subscriptions are not open yet. In the meantime, the free account and the AI coach trial included at sign-up are available.",
     gratuitNote: "No card needed for the free tier.",
     plans: [
       { cle: "gratuit", name: "Free", pitch: "Your sessions toward your goal, tuned to how you feel, with no analysis of your data.", cta: "Create my account",
@@ -206,7 +221,7 @@ const en: LandingDict = {
       { cle: "premium", name: "Premium", pitch: "The coach that reads everything, from your HRV to your stride, right up to race day.", badge: "Most complete", cta: "Try 7 days",
         features: ["Everything in Starter", "The coach also reads your HRV, cardiac drift and stride to adjust your plan", "Full analysis of every session: each rep, the exact gap to the plan, zones, stride, cardiac drift", "The AI coach's view on your week, applied in one tap, right to your watch", "Weekly review every Monday, also by email: your sessions read together (trends, cardiac drift, goal)", "Race-day pack: your realistic time, pacing chart, paces by weather and fuelling", "Advanced AI coach: key sessions reviewed, 30 AI exchanges per day"] },
     ],
-    apres: "When the trial ends nothing is deleted: your account moves to the free tier. Your activities keep syncing and your plan carries on, built on your goal. What stops: adapting to your data, analysing your sessions, sending to your watch and the AI exchanges.",
+    apres: "When the sign-up trial ends nothing is deleted and nothing is charged: your account moves to the free tier. Your activities keep syncing and your plan carries on, built on your goal. What stops: adapting to your data, analysing your sessions, sending to your watch and the AI exchanges. If you subscribe to Starter or Premium, your card is required: the subscription is charged automatically when your remaining trial days end, then every month or every year, unless you cancel.",
   },
   blog: { title: "Latest from the blog", all: "All articles" },
   cta: { title: "Ready to perform?", subtitle: "Join the runners training smarter with Pacevo.", primary: "Create a free account", secondary: "Log in", note: "Free · No credit card · Cancel anytime" },
@@ -261,8 +276,12 @@ const de: LandingDict = {
     mois: "Monatlich", an: "Jährlich", economie: "bis zu {n} Monate geschenkt", moisOfferts: "{n} Monate geschenkt",
     etudiant: "Student? {pct} % Rabatt auf Starter und Premium. Schreib uns von deiner Hochschul-E-Mail-Adresse oder mit deiner Immatrikulationsbescheinigung: Du erhältst einen Code für den Bezahlvorgang.",
     etudiantCta: "Studentencode anfordern", etudiantSujet: "Pacevo Studentenrabatt", parMois: "/Monat",
-    essai: "{n} Tage KI-Coach testen, jederzeit kündbar",
-    ctaEssai: "{n} Tage testen", ctaAbo: "Abonnieren",
+    essai: "{n} Tage KI-Coach gratis ab der Registrierung, ohne Karte",
+    ctaEssai: "{n} Tage testen, dann kostenpflichtiges Abo", ctaAbo: "Zahlungspflichtig abonnieren",
+    noteEssai: "Karte erforderlich. Ohne Kündigung vor Ende der {n} Testtage werden {prix} {rythme} automatisch abgebucht.",
+    noteAbo: "{prix} {rythme}, ab heute und dann zu jeder Verlängerung abgebucht, sofern du nicht kündigst.",
+    rythme: { mois: "pro Monat", an: "pro Jahr" },
+    venteFermee: "Kostenpflichtige Abos sind noch nicht verfügbar. Bis dahin stehen dir das Gratis-Konto und der KI-Coach-Test ab der Registrierung offen.",
     gratuitNote: "Keine Karte nötig für die Gratis-Stufe.",
     plans: [
       { cle: "gratuit", name: "Gratis", pitch: "Deine Einheiten zu deinem Ziel, nach deinem Empfinden, ohne Analyse deiner Daten.", cta: "Konto erstellen",
@@ -272,7 +291,7 @@ const de: LandingDict = {
       { cle: "premium", name: "Premium", pitch: "Der Coach, der alles liest, von deiner HRV bis zu deinem Laufstil, bis zum Wettkampftag.", badge: "Das Komplettpaket", cta: "7 Tage testen",
         features: ["Alles aus Starter", "Der Coach liest auch deine HRV, kardiale Drift und Laufdynamik, um deinen Plan anzupassen", "Vollständige Analyse jeder Einheit: jede Wiederholung, die genaue Abweichung vom Plan, Zonen, Laufdynamik, kardiale Drift", "Die Einschätzung des KI-Coachs zu deiner Woche, mit einem Tipp übernommen, bis auf deine Uhr", "Wochenbilanz jeden Montag, auch per E-Mail: deine Einheiten zusammen gelesen (Trends, kardiale Drift, Ziel)", "Wettkampf-Paket: realistische Zielzeit, Zwischenzeiten, Tempo je nach Wetter und Verpflegung", "Erweiterter KI-Coach: Schlüsseleinheiten geprüft, 30 KI-Dialoge pro Tag"] },
     ],
-    apres: "Am Ende des Tests wird nichts gelöscht: dein Konto wechselt auf die Gratis-Stufe. Deine Aktivitäten werden weiter synchronisiert und dein Plan läuft weiter, gebaut auf dein Ziel. Es enden: die Anpassung an deine Daten, die Analyse deiner Einheiten, das Senden auf die Uhr und die KI-Dialoge.",
+    apres: "Am Ende des Tests ab der Registrierung wird nichts gelöscht und nichts abgebucht: dein Konto wechselt auf die Gratis-Stufe. Deine Aktivitäten werden weiter synchronisiert und dein Plan läuft weiter, gebaut auf dein Ziel. Es enden: die Anpassung an deine Daten, die Analyse deiner Einheiten, das Senden auf die Uhr und die KI-Dialoge. Wenn du Starter oder Premium abonnierst, wird deine Karte verlangt: Das Abo wird nach Ablauf deiner verbleibenden Testtage automatisch abgebucht, dann jeden Monat oder jedes Jahr, sofern du nicht kündigst.",
   },
   blog: { title: "Neu im Blog", all: "Alle Artikel" },
   cta: { title: "Bereit für Leistung?", subtitle: "Schließe dich den Läufern an, die mit Pacevo smarter trainieren.", primary: "Kostenloses Konto erstellen", secondary: "Anmelden", note: "Gratis · Keine Kreditkarte · Jederzeit kündbar" },
@@ -327,8 +346,12 @@ const es: LandingDict = {
     mois: "Mensual", an: "Anual", economie: "hasta {n} meses gratis", moisOfferts: "{n} meses gratis",
     etudiant: "¿Estudiante? −{pct} % en Starter y Premium. Escríbenos desde tu correo de estudiante o con tu certificado de matrícula: recibirás un código para introducir al pagar.",
     etudiantCta: "Pedir mi código de estudiante", etudiantSujet: "Descuento de estudiante Pacevo", parMois: "/mes",
-    essai: "{n} días de prueba del coach IA, sin compromiso",
-    ctaEssai: "Probar {n} días", ctaAbo: "Suscribirme",
+    essai: "{n} días de prueba del coach IA incluidos al registrarte, sin tarjeta",
+    ctaEssai: "Prueba de {n} días, luego suscripción de pago", ctaAbo: "Suscribirme y pagar",
+    noteEssai: "Se pide tarjeta. Si no cancelas antes de que terminen los {n} días de prueba, se cobrarán automáticamente {prix} {rythme}.",
+    noteAbo: "{prix} {rythme}, cobrados hoy y después en cada renovación, salvo cancelación.",
+    rythme: { mois: "al mes", an: "al año" },
+    venteFermee: "Las suscripciones de pago aún no están abiertas. Mientras tanto, tienes la cuenta gratuita y la prueba del coach IA incluida al registrarte.",
     gratuitNote: "Sin tarjeta para el nivel gratuito.",
     plans: [
       { cle: "gratuit", name: "Gratis", pitch: "Tus sesiones hacia tu objetivo, según tus sensaciones, sin análisis de tus datos.", cta: "Crear mi cuenta",
@@ -338,7 +361,7 @@ const es: LandingDict = {
       { cle: "premium", name: "Premium", pitch: "El entrenador que lo lee todo, de tu VFC a tu zancada, hasta el día D.", badge: "El más completo", cta: "Probar 7 días",
         features: ["Todo lo de Starter", "El coach lee también tu VFC, tu deriva cardiaca y tu zancada para ajustar tu plan", "Análisis completo de cada sesión: cada repetición, el desvío exacto respecto a lo previsto, zonas, zancada, deriva cardiaca", "La opinión del coach IA sobre tu semana, aplicada con un toque hasta tu reloj", "Balance de la semana cada lunes, también por e-mail: tus sesiones leídas en conjunto (tendencias, deriva cardiaca, objetivo)", "Pack día D: tu marca realista, tabla de pasos, ritmos según el tiempo y avituallamiento", "Coach IA avanzado: sesiones clave revisadas, 30 intercambios con la IA al día"] },
     ],
-    apres: "Al terminar la prueba no se borra nada: tu cuenta pasa al nivel gratuito. Tus actividades se siguen sincronizando y tu plan continúa, construido sobre tu objetivo. Lo que se detiene: la adaptación a tus datos, el análisis de tus sesiones, el envío al reloj y los intercambios con la IA.",
+    apres: "Al terminar la prueba incluida al registrarte no se borra nada y no se cobra nada: tu cuenta pasa al nivel gratuito. Tus actividades se siguen sincronizando y tu plan continúa, construido sobre tu objetivo. Lo que se detiene: la adaptación a tus datos, el análisis de tus sesiones, el envío al reloj y los intercambios con la IA. Si te suscribes a Starter o Premium, se pide tu tarjeta: la suscripción se cobra automáticamente al terminar los días de prueba que te queden, y luego cada mes o cada año, salvo cancelación.",
   },
   blog: { title: "Lo último del blog", all: "Todos los artículos" },
   cta: { title: "¿Listo para rendir?", subtitle: "Únete a los corredores que entrenan de forma más inteligente con Pacevo.", primary: "Crear cuenta gratis", secondary: "Iniciar sesión", note: "Gratis · Sin tarjeta · Cancela cuando quieras" },
@@ -393,8 +416,12 @@ const pt: LandingDict = {
     mois: "Mensal", an: "Anual", economie: "até {n} meses grátis", moisOfferts: "{n} meses grátis",
     etudiant: "Estudante? −{pct} % no Starter e no Premium. Escreve-nos a partir do teu e-mail de estudante ou com o teu comprovativo de matrícula: recebes um código para introduzir no pagamento.",
     etudiantCta: "Pedir o meu código de estudante", etudiantSujet: "Desconto de estudante Pacevo", parMois: "/mês",
-    essai: "{n} dias de teste do coach IA, sem compromisso",
-    ctaEssai: "Testar {n} dias", ctaAbo: "Subscrever",
+    essai: "{n} dias de teste do coach IA incluídos no registo, sem cartão",
+    ctaEssai: "Teste de {n} dias, depois subscrição paga", ctaAbo: "Subscrever e pagar",
+    noteEssai: "Cartão pedido. Se não cancelares antes do fim dos {n} dias de teste, são cobrados automaticamente {prix} {rythme}.",
+    noteAbo: "{prix} {rythme}, cobrados hoje e depois em cada renovação, salvo cancelamento.",
+    rythme: { mois: "por mês", an: "por ano" },
+    venteFermee: "As subscrições pagas ainda não estão abertas. Entretanto, tens a conta gratuita e o teste do coach IA incluído no registo.",
     gratuitNote: "Sem cartão para o nível gratuito.",
     plans: [
       { cle: "gratuit", name: "Grátis", pitch: "Os teus treinos rumo ao teu objetivo, conforme as tuas sensações, sem análise dos teus dados.", cta: "Criar a minha conta",
@@ -404,7 +431,7 @@ const pt: LandingDict = {
       { cle: "premium", name: "Premium", pitch: "O treinador que lê tudo, da tua VFC à tua passada, até ao dia D.", badge: "O mais completo", cta: "Testar 7 dias",
         features: ["Tudo o do Starter", "O coach lê também a tua VFC, a tua deriva cardíaca e a tua passada para ajustar o teu plano", "Análise completa de cada treino: cada repetição, o desvio exato face ao previsto, zonas, passada, deriva cardíaca", "A opinião do coach IA sobre a tua semana, aplicada com um toque até ao teu relógio", "Balanço da semana todas as segundas-feiras, também por e-mail: as tuas sessões lidas em conjunto (tendências, deriva cardíaca, objetivo)", "Pack dia D: a tua marca realista, tabela de passagens, ritmos conforme o tempo e abastecimento", "Coach IA avançado: sessões-chave revistas, 30 trocas com a IA por dia"] },
     ],
-    apres: "No fim do teste nada é apagado: a tua conta passa ao nível gratuito. As tuas atividades continuam a sincronizar e o teu plano continua, construído sobre o teu objetivo. O que para: a adaptação aos teus dados, a análise dos teus treinos, o envio para o relógio e as trocas com a IA.",
+    apres: "No fim do teste incluído no registo nada é apagado e nada é cobrado: a tua conta passa ao nível gratuito. As tuas atividades continuam a sincronizar e o teu plano continua, construído sobre o teu objetivo. O que para: a adaptação aos teus dados, a análise dos teus treinos, o envio para o relógio e as trocas com a IA. Se subscreveres Starter ou Premium, o teu cartão é pedido: a subscrição é cobrada automaticamente no fim dos dias de teste que te restam, e depois todos os meses ou todos os anos, salvo cancelamento.",
   },
   blog: { title: "Últimos artigos do blog", all: "Todos os artigos" },
   cta: { title: "Pronto para performar?", subtitle: "Junta-te aos corredores que treinam de forma mais inteligente com a Pacevo.", primary: "Criar conta grátis", secondary: "Entrar", note: "Grátis · Sem cartão · Cancela quando quiseres" },

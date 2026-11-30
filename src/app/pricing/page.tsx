@@ -17,7 +17,8 @@
 
 import { useEffect, useState } from "react";
 import { JOURS_ESSAI } from "@/lib/billing/access";
-import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
+import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX, mentionTva } from "@/lib/billing/prix";
+import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { Check, Loader2 } from "lucide-react";
 import { OffreEtudiante } from "@/components/landing/OffreEtudiante";
 import { toast } from "sonner";
@@ -59,7 +60,11 @@ export default function PricingPage() {
    * `null` = on ne sait pas encore. Tant qu'on ne sait pas, le bouton reste NEUTRE : on
    * n'affiche pas un chiffre optimiste en attendant la réponse.
    */
-  const [essai, setEssai] = useState<{ connecte: boolean; jours: number } | null>(null);
+  const [essai, setEssai] = useState<{ connecte: boolean; jours: number; vente: boolean } | null>(null);
+  /** Le jour civil (Paris), lu APRÈS le montage : la mention de TVA en dépend, et un rendu
+   *  serveur la nuit du 31/12 différerait du navigateur (#418). */
+  const [jour, setJour] = useState<string | null>(null);
+  useEffect(() => { setJour(aujourdhui(FUSEAU_DEFAUT)); }, []);
   /**
    * DANS L'APPLI DES STORES, L'ACHAT INTÉGRÉ — JAMAIS STRIPE (règle 3.1.1 d'Apple : aucun
    * autre moyen de paiement, ni invitation à en utiliser un). Lu APRÈS le montage : le
@@ -80,7 +85,8 @@ export default function PricingPage() {
   useEffect(() => {
     fetch("/api/billing/essai")
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (j && typeof j.jours === "number") setEssai({ connecte: !!j.connecte, jours: j.jours }); })
+      // ⚠️ `vente` absent = fermée : seul un `true` explicite du serveur ouvre la vente.
+      .then((j) => { if (j && typeof j.jours === "number") setEssai({ connecte: !!j.connecte, jours: j.jours, vente: j.vente === true }); })
       .catch(() => { /* le bouton reste neutre : mieux qu'un chiffre inventé */ });
   }, []);
 
@@ -90,12 +96,22 @@ export default function PricingPage() {
     return essai.jours > 0 ? P.ctaEssai.replace("{n}", String(essai.jours)) : P.ctaAbo;
   };
 
+  /** Sous le bouton : ce qui sera prélevé, et quand. Rien tant qu'on ne sait pas. */
+  const notePaiement = (formule: "starter" | "premium"): string | null => {
+    if (!essai) return null;
+    const prix = euros(PRIX[formule][periode], lang);
+    const rythme = periode === "an" ? P.rythme.an : P.rythme.mois;
+    return (essai.jours > 0 ? P.noteEssai.replace("{n}", String(essai.jours)) : P.noteAbo)
+      .replace("{prix}", prix).replace("{rythme}", rythme);
+  };
+
   async function souscrireDansLAppli(formule: "starter" | "premium") {
     setLoading(formule);
     try {
       const id = await idUtilisateur();
       if (!id) { window.location.href = `/signup?formule=${formule}&periode=${periode}`; return; }
-      const r = await acheterDansLAppli(formule, periode, id);
+      // La vente n'est ouverte que si le serveur l'a dit (`/api/billing/essai`).
+      const r = await acheterDansLAppli(formule, periode, id, essai?.vente === true);
       if (r === "achete") { toast.success(N.merci); window.location.href = "/dashboard"; }
       else if (r === "indisponible") toast.error(N.indispo);
       else if (r === "erreur") toast.error(N.erreur);
@@ -194,14 +210,35 @@ export default function PricingPage() {
                       </li>
                     ))}
                   </ul>
-                  <button onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null}
-                    className={btnClass(vedette ? "secondary" : "primary", "md", "mt-8 w-full disabled:opacity-60")}>
-                    {loading === plan.cle
-                      ? <Loader2 className="h-4 w-4 animate-spin" />
-                      // Le palier gratuit garde son libellé propre (« Créer mon compte ») :
-                      // il ne passe pas par Stripe et n'a donc aucun essai à annoncer.
-                      : plan.cle === "gratuit" ? plan.cta : (libelleAbo() ?? plan.cta)}
-                  </button>
+                  {/* ⚠️ VENTE FERMÉE (`lib/billing/vente` : SIREN, médiateur, début d'activité) :
+                      pas de bouton qui mènerait à un refus, un message honnête à la place —
+                      sur le web comme dans l'appli des stores. */}
+                  {plan.cle !== "gratuit" && essai?.vente === false ? (
+                    <p className={`mt-8 rounded-xl px-4 py-3 text-center text-sm ${vedette ? "bg-white/10 text-white/80" : "bg-zinc-100 text-zinc-600"}`}>
+                      {P.venteFermee}
+                    </p>
+                  ) : (
+                    <>
+                      <button onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null}
+                        className={btnClass(vedette ? "secondary" : "primary", "md", "mt-8 w-full disabled:opacity-60")}>
+                        {loading === plan.cle
+                          ? <Loader2 className="h-4 w-4 animate-spin" />
+                          // Le palier gratuit garde son libellé propre (« Créer mon compte ») :
+                          // il ne passe pas par Stripe et n'a donc aucun essai à annoncer.
+                          // Tant qu'on ne sait pas, « S'abonner et payer » : aucun essai promis.
+                          // Le libellé de la carte (« Essayer 7 jours ») promettait sept jours
+                          // à quelqu'un qui n'en aurait peut-être aucun.
+                          : plan.cle === "gratuit" ? plan.cta : (libelleAbo() ?? P.ctaAbo)}
+                      </button>
+                      {/* Ce qui sera prélevé, et quand — sur le web, où ce bouton ouvre Stripe.
+                          Dans l'appli, c'est la feuille d'achat du store qui l'affiche. */}
+                      {plan.cle !== "gratuit" && !natif && notePaiement(plan.cle as "starter" | "premium") && (
+                        <p className={`mt-3 text-xs leading-relaxed ${vedette ? "text-white/60" : "text-zinc-500"}`}>
+                          {notePaiement(plan.cle as "starter" | "premium")}
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
               );
             })}
@@ -217,6 +254,10 @@ export default function PricingPage() {
             <OffreEtudiante texte={P.etudiant} cta={P.etudiantCta} sujet={P.etudiantSujet} />
           )}
           <p className="mx-auto mt-8 max-w-2xl text-center text-sm leading-relaxed text-zinc-500">{P.apres}</p>
+          {/* Franchise de TVA : affichée à partir du 01/01/2027 seulement (`lib/billing/prix`). */}
+          {jour && !natif && mentionTva(lang, jour) && (
+            <p className="mx-auto mt-3 max-w-2xl text-center text-xs text-zinc-400">{mentionTva(lang, jour)}</p>
+          )}
         </Container>
       </Section>
 
