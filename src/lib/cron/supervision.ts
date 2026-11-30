@@ -35,7 +35,6 @@ export type Tache = {
 export const TACHES: Tache[] = [
   { fichier: "sync-coach", cadence: "2×/heure", parJour: 48, role: "Importe les séances de la montre et replanifie" },
   { fichier: "races-liens", cadence: "3×/jour", parJour: 3, role: "Vérifie les liens d'inscription des courses" },
-  { fichier: "races-types", cadence: "2×/jour", parJour: 2, role: "Corrige le type des courses (trail, marathon…)" },
   { fichier: "heure-depart", cadence: "1×/jour", parJour: 1, role: "Renseigne l'heure de départ des courses" },
   { fichier: "races-maintenance", cadence: "1×/jour", parJour: 1, role: "Entretien du catalogue de courses" },
   { fichier: "sauvegarde", cadence: "1×/semaine (dimanche)", parJour: 1 / 7, role: "Exporte le catalogue de courses, irremplaçable" },
@@ -43,7 +42,7 @@ export const TACHES: Tache[] = [
   { fichier: "resultats-course", cadence: "1×/jour", parJour: 1, role: "E-mail « tes résultats sont en ligne » après la course visée" },
   { fichier: "veille-courses", cadence: "2×/jour", parJour: 2, role: "Veille des pages officielles : résultats, dates, inscriptions, parcours (J-12 à J+60)" },
   { fichier: "courses-rafraichissement", cadence: "1×/semaine (mardi)", parJour: 1 / 7, role: "Relit les courses : dates, dénivelés, liens d'inscription et classements" },
-  { fichier: "sites-officiels-gratuits", cadence: "1×/semaine (mercredi)", parJour: 1 / 7, role: "Trouve le site officiel des courses jogging-plus, sans IA" },
+  { fichier: "sites-officiels-gratuits", cadence: "1×/semaine (mercredi)", parJour: 1 / 7, role: "Trouve le site officiel des courses (jogging-plus est mis de côté depuis le 30/11/2026), sans IA" },
   { fichier: "sites-officiels", cadence: "1×/jour (fin de quota)", parJour: 2, role: "Recherche web des sites officiels, avec le reste du quota IA du jour" },
   { fichier: "vigie", cadence: "2×/heure", parJour: 48, role: "Vérifie que pacevo.fr répond ; en cas de panne, ouvre un ticket GitHub (e-mail à Cyprien)" },
 ];

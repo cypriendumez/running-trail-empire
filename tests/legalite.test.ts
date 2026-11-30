@@ -285,6 +285,33 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     assert.ok(suite.indexOf("req.json()") > g2 - post, "l'import lit sa demande avant le contrôle d'opposition");
   });
 
+  await t("047 : la réserve est fermée au public et rien n'est retiré sans copie complète", () => {
+    const sql = lire("supabase/migrations/047_races_reserve.sql").replace(/^\s*--.*$/gm, "");
+    assert.match(sql, /alter table public\.races_reserve enable row level security;/, "la réserve n'a plus la RLS");
+    assert.match(sql, /revoke all on table public\.races_reserve from anon, authenticated;/, "la réserve est lisible par le public");
+    assert.ok(!/create policy/i.test(sql), "une politique ouvrirait la réserve");
+    assert.match(sql, /create table public\.races_reserve\s*\(like public\.races/, "création non stricte : une ancienne réserve décalerait les colonnes");
+    const ins = sql.indexOf("insert into public.races_reserve"), ctl = sql.indexOf("raise exception 'Réserve incomplète"),
+      per = sql.indexOf("raise exception 'Périmètre inattendu"), del = sql.indexOf("delete from public.races r");
+    assert.ok(ins > 0 && ins < ctl && ctl < del && per > 0 && per < del, "le retrait n'est plus précédé de la copie et de ses deux contrôles");
+    const borne = sql.match(/if n_cible < (\d+) or n_cible > (\d+) then\s*raise exception 'Périmètre inattendu/);
+    assert.ok(borne && Number(borne[1]) <= 14239 && Number(borne[2]) >= 14239 && Number(borne[2]) - Number(borne[1]) <= 1500,
+      "le plafond du périmètre a disparu ou ne borne plus les 14 239 lignes comptées le 30/11/2026");
+    assert.match(sql.slice(del), /^delete from public\.races r\s*where exists \(select 1 from public\.races_reserve s where s\.id = r\.id\);/, "le retrait vise autre chose que les lignes copiées");
+    assert.match(sql, /^begin;[\s\S]*^commit;/m, "le déplacement n'est plus dans une seule transaction");
+    // La condition est la MÊME pour la copie et le contrôle (un DATAtourisme n'est jamais pris).
+    const conds = [...sql.matchAll(/where coalesce\(r\.source_id, ''\) not like 'dt:%'([\s\S]*?)\);/g)].map((m) => m[1].replace(/\s+/g, " "));
+    assert.equal(conds.length, 2, "copie et contrôle n'ont plus chacun leur condition");
+    assert.equal(conds[0], conds[1], "la copie et le contrôle n'ont plus la même condition");
+  });
+
+  await t("la sauvegarde d'avant écriture compare au compte exact, sans plancher en dur", () => {
+    const src = code("scripts/sauvegarder-courses.ts");
+    assert.ok(!/rows\.length < \d{3,}/.test(src), "un plancher en dur est revenu : il ferait rougir le mardi avec un petit catalogue");
+    assert.match(src, /count: "exact", head: true/, "le compte exact n'est plus lu");
+    assert.match(src, /if \(rows\.length < count\) throw/, "une lecture tronquée passerait de nouveau");
+  });
+
   await t("le contrôle des liens (3×/jour) ne visite plus un site opposé", () => {
     assert.match(code("src/app/api/cron/races-liens/route.ts"), /if \(u && !vues\.has\(u\) && !siteExclu\(u\)\) \{ vues\.add\(u\); urls\.push\(u\); \}/);
   });

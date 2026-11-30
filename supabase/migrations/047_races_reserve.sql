@@ -18,10 +18,13 @@
 
 begin;
 
-create table if not exists public.races_reserve
+-- Création STRICTE : si la table existe déjà (essai précédent), tout s'arrête ici. Créée
+-- dans cette transaction par `like`, ses colonnes suivent exactement l'ordre de `races`,
+-- puis `motif` et `mis_de_cote_le` : l'insertion `r.*` ci-dessous ne peut pas se décaler.
+create table public.races_reserve
   (like public.races including defaults including constraints including indexes);
-alter table public.races_reserve add column if not exists motif text;
-alter table public.races_reserve add column if not exists mis_de_cote_le timestamptz not null default now();
+alter table public.races_reserve add column motif text;
+alter table public.races_reserve add column mis_de_cote_le timestamptz not null default now();
 alter table public.races_reserve enable row level security;
 revoke all on table public.races_reserve from anon, authenticated;
 comment on table public.races_reserve is
@@ -38,8 +41,7 @@ where coalesce(r.source_id, '') not like 'dt:%'
   and (coalesce(r.source_id, '') ~ '^[0-9a-f]{8}-'
        or coalesce(r.registration_url, '') ~ 'finishers\.com/course/'
        or coalesce(r.registration_url, '') ilike '%jogging-plus%'
-       or coalesce(r.organization, '') ilike '%jogging%')
-on conflict (id) do nothing;
+       or coalesce(r.organization, '') ilike '%jogging%');
 
 do $$
 declare n_cible int; n_copie int;
@@ -54,6 +56,12 @@ begin
   where exists (select 1 from public.races_reserve s where s.id = r.id);
   if n_cible <> n_copie then
     raise exception 'Réserve incomplète : % lignes à mettre de côté, % copiées. Rien n''est retiré.', n_cible, n_copie;
+  end if;
+  -- Le périmètre a été compté à 14 239 le 30/11/2026 (aucune ligne prise par le seul mot
+  -- « jogging » dans l'organisateur). Un écart de plus de 3 % veut dire que le catalogue a
+  -- changé depuis : on s'arrête plutôt que de retirer ce qu'on n'a pas relu.
+  if n_cible < 13800 or n_cible > 14700 then
+    raise exception 'Périmètre inattendu : % lignes (14 239 comptées le 30/11/2026). Rien n''est retiré.', n_cible;
   end if;
 end $$;
 
