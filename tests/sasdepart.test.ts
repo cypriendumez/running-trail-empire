@@ -44,6 +44,18 @@ test("la fiche affiche la mention exigée, avec le lien, dans les 5 langues", ()
   assert.match((T_COURSES as Record<string, Record<string, string>>).fr["sasdepart.apres"], /Le site de l'organisateur fait foi/);
 });
 
+test("l'application aussi : la route de détail calcule la mention, le panneau l'affiche avec le lien", () => {
+  const sans = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const route = sans("src/app/api/races/detail/route.ts");
+  assert.match(route, /source_id, source_date_maj"/, "la route ne lit pas la source");
+  assert.match(route, /mention_sasdepart: \{ lien, releve \}/, "la route ne renvoie pas la mention");
+  const hub = sans("src/components/races/RacesHub.tsx");
+  assert.match(hub, /<a href=\{m\.lien\}[^>]*>Sas Depart<\/a>/, "le panneau n'affiche pas le lien Sas Depart");
+  assert.match(hub, /fillR\(d\["sasdepart\.apres"\], \{ date: m\.releve \}\)/);
+  const { RX } = require("../src/components/races/racesI18n") as { RX: Record<string, Record<string, string>> };
+  for (const l of ["fr", "en", "de", "es", "pt"]) assert.ok(RX[l]["sasdepart.avant"] && /CC BY 4\.0/.test(RX[l]["sasdepart.apres"]), `mention appli incomplète en ${l}`);
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 for (const f of fails) console.log(`  ✗ ${f}`);
 if (fails.length) process.exit(1);
