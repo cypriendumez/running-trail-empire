@@ -38,7 +38,7 @@ export type LandingDict = {
   sync: { title: string; read: string; readValue: string; push: string; pushBridge: string; pushBridgeValue: string; pushApp: string; note: string };
   // Un libellé par chiffre VÉRIFIABLE. `runners`, `rating` et `satisfaction`
   // n'existent plus : ils n'avaient aucune source.
-  stats: { races: string; routes: string; plan: string; replan: string };
+  stats: { routes: string; plan: string; replan: string; langs: string };
   programs: { eyebrow: string; title: string; subtitle: string; viewAll: string; cats: Record<string, string>; items: Record<string, { title: string; subtitle: string }> };
   // `badge` a disparu : douze pastilles d'un mot, chacune employée UNE fois, ne forment
   // pas une taxonomie — c'était de la décoration. Les fonctionnalités se répartissent
@@ -84,7 +84,7 @@ const fr: LandingDict = {
   nav: { programs: "Programmes", features: "Fonctionnalités", pricing: "Tarifs", blog: "Blog", reviews: "Avis", story: "Notre histoire", login: "Connexion", trial: "Essai gratuit" },
   hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Ta montre mesure déjà tout : VFC, sommeil, charge, allures. Pacevo en fait une séance — durée, intensité, récupération — recalculée à chaque synchronisation.", subtitleShort: "Ta séance du jour, recalculée à chaque synchro.", ctaPrimary: "Commencer gratuitement" },
   sync: { title: "Synchronisation avec", read: "Lecture de tes données :", readValue: "les {n} plateformes.", push: "Envoi de la séance sur ta montre :", pushBridge: "Envoi sur {marque} :", pushBridgeValue: "via l'application iOS {app}.", pushApp: "Envoi vers une application d'entraînement :", note: "Tout passe par intervals.icu, qui gère les connexions officielles de chaque constructeur. Pacevo n'accède jamais directement à tes comptes. * Apple Watch n'a aucune connexion officielle — une application iOS tierce (Intervals Companion) fait les deux sens : elle envoie tes séances vers intervals.icu et convertit le plan pour ta montre." },
-  stats: { races: "Courses à venir", routes: "Parcours cartographiés", plan: "De plan glissant", replan: "Chaussures comparées" },
+  stats: { routes: "Parcours cartographiés", plan: "De plan glissant", replan: "Chaussures comparées", langs: "Langues" },
   programs: {
     eyebrow: "Entraînement", title: "Des programmes pour chaque objectif", subtitle: "Du premier 5 km à l'ultra-trail — chaque plan s'adapte ensuite à tes données réelles.", viewAll: "Voir tout",
     cats: { ALL: "Tout voir", "10KM": "5 km", SEMI: "Semi", MARATHON: "Marathon", TRAIL: "Trail", BEGINNER: "Débutant", SPEED: "Vitesse", ENDURANCE: "10 km", INJURY: "Blessure", WEIGHT: "Perte de poids" },
@@ -115,7 +115,7 @@ const fr: LandingDict = {
       { title: "Sync Garmin, COROS, Suunto", desc: "Tes sorties et ta récupération remontent seules via intervals.icu, et tes séances repartent vers ta montre." },
       { title: "Santé et douleurs", desc: "Tes douleurs suivies et ton plan allégé quand tu as mal, la nutrition de ta course, une perte de poids plafonnée." },
       { title: "Carte et parcours", desc: "Tous les parcours certifiés autour de toi, la vue relief 3D, et tes propres boucles tracées sur les sentiers." },
-      { title: "9 000 courses à venir", desc: "Dates, distances et lien d'inscription — et ta préparation se cale sur la date que tu choisis." },
+      { title: "Le calendrier des courses", desc: "Dates, distances et lien d'inscription — et ta préparation se cale sur la date que tu choisis." },
       { title: "Plans d'entraînement", desc: "Du premier 5 km au marathon, débuter ou revenir de blessure : des plans tout construits, calés sur ton volume réel." },
       { title: "Mes activités", desc: "Toutes tes sorties, ta vitrine de trophées et tes segments chronométrés, détectés automatiquement." },
       { title: "Cours de course à pied", desc: "Des chapitres courts — l'objectif, les erreurs, quoi faire — chacun appuyé sur ses études scientifiques." },
@@ -134,7 +134,7 @@ const fr: LandingDict = {
     gratuitNote: "Aucune carte bancaire pour le palier gratuit.",
     plans: [
       { cle: "gratuit", name: "Gratuit", pitch: "Tes séances vers ton objectif, à l'écoute de ton ressenti, sans analyse de tes données.", cta: "Créer mon compte",
-        features: ["Séances vers ton objectif : course, chrono ou distance", "Plans d'entraînement tout construits", "Carte et accès à tous les parcours", "Ghost Runner : ton allure annoncée à l'oreille", "Comparateur de chaussures", "Sync montre, historique, 9 000 courses à venir", "Série, ligues et trophées"] },
+        features: ["Séances vers ton objectif : course, chrono ou distance", "Plans d'entraînement tout construits", "Carte et accès à tous les parcours", "Ghost Runner : ton allure annoncée à l'oreille", "Comparateur de chaussures", "Sync montre, historique, calendrier des courses", "Série, ligues et trophées"] },
       { cle: "starter", name: "Starter", pitch: "Le coach qui lit tes séances et adapte ton plan après chaque sortie.", cta: "Essayer 7 jours",
         features: ["Tout le gratuit", "Plan adapté à tes séances, ton sommeil, ta FC et ta charge", "Analyse IA de chaque séance : l'essentiel (intensité réelle, séance prévue)", "Séances poussées sur la montre", "Export GPX de tes tracés et des parcours", "10 échanges avec l'IA par jour"] },
       { cle: "premium", name: "Premium", pitch: "Le coach qui lit tout, de ta VFC à ta foulée, jusqu'au jour J.", badge: "Le plus complet", cta: "Essayer 7 jours",
@@ -150,7 +150,7 @@ const en: LandingDict = {
   nav: { programs: "Programs", features: "Features", pricing: "Pricing", blog: "Blog", reviews: "Reviews", story: "Our story", login: "Log in", trial: "Free trial" },
   hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Your watch already measures everything: HRV, sleep, load, paces. Pacevo turns it into a session — duration, intensity, recovery — recalculated on every sync.", subtitleShort: "Your session of the day, recalculated on every sync.", ctaPrimary: "Start for free" },
   sync: { title: "Syncs with", read: "Reading your data:", readValue: "all {n} platforms.", push: "Sending the session to your watch:", pushBridge: "Sending to {marque}:", pushBridgeValue: "through the {app} iOS app.", pushApp: "Sending to a training app:", note: "Everything goes through intervals.icu, which handles each manufacturer's official connection. Pacevo never accesses your accounts directly. * Apple Watch has no official connection — a third-party iOS app (Intervals Companion) covers both directions: it sends your workouts to intervals.icu and converts the plan for your watch." },
-  stats: { races: "Upcoming races", routes: "Mapped routes", plan: "Rolling plan", replan: "Shoes compared" },
+  stats: { routes: "Mapped routes", plan: "Rolling plan", replan: "Shoes compared", langs: "Languages" },
   programs: {
     eyebrow: "Training", title: "A program for every goal", subtitle: "From your first 5K to ultra-trail — each plan then adapts to your real data.", viewAll: "View all",
     cats: { ALL: "View all", "10KM": "5K", SEMI: "Half", MARATHON: "Marathon", TRAIL: "Trail", BEGINNER: "Beginner", SPEED: "Speed", ENDURANCE: "10K", INJURY: "Injury", WEIGHT: "Weight loss" },
@@ -181,7 +181,7 @@ const en: LandingDict = {
       { title: "Garmin, COROS, Suunto sync", desc: "Your runs and your recovery flow in on their own through intervals.icu, and your sessions head back to your watch." },
       { title: "Health and pain", desc: "Your pains logged and your plan lightened when you hurt, race-day nutrition, and capped weight loss." },
       { title: "Map and routes", desc: "Every certified route around you, the 3D relief view, and your own loops drawn on real trails." },
-      { title: "9,000 upcoming races", desc: "Dates, distances and the sign-up link — and your build lines up with the date you pick." },
+      { title: "The race calendar", desc: "Dates, distances and the sign-up link — and your build lines up with the date you pick." },
       { title: "Training plans", desc: "From your first 5K to the marathon, starting out or coming back from injury: ready-made plans, sized to your real volume." },
       { title: "My activities", desc: "All your runs, your trophy wall and your timed segments, detected automatically." },
       { title: "Running lessons", desc: "Short chapters — the goal, the mistakes, what to do — each backed by its scientific studies." },
@@ -200,7 +200,7 @@ const en: LandingDict = {
     gratuitNote: "No card needed for the free tier.",
     plans: [
       { cle: "gratuit", name: "Free", pitch: "Your sessions toward your goal, tuned to how you feel, with no analysis of your data.", cta: "Create my account",
-        features: ["Sessions toward your goal: race, time or distance", "Ready-made training plans", "Map and access to every route", "Ghost Runner: your pace called out in your ear", "Shoe comparison", "Watch sync, history, 9,000 upcoming races", "Streak, leagues and trophies"] },
+        features: ["Sessions toward your goal: race, time or distance", "Ready-made training plans", "Map and access to every route", "Ghost Runner: your pace called out in your ear", "Shoe comparison", "Watch sync, history, race calendar", "Streak, leagues and trophies"] },
       { cle: "starter", name: "Starter", pitch: "The coach that reads your sessions and adapts your plan after every run.", cta: "Try 7 days",
         features: ["Everything in Free", "Plan adapted to your sessions, sleep, heart rate and load", "AI analysis of every session: the essentials (real intensity, planned session)", "Sessions pushed to your watch", "GPX export of your routes and of the trails", "10 AI exchanges per day"] },
       { cle: "premium", name: "Premium", pitch: "The coach that reads everything, from your HRV to your stride, right up to race day.", badge: "Most complete", cta: "Try 7 days",
@@ -216,7 +216,7 @@ const de: LandingDict = {
   nav: { programs: "Programme", features: "Funktionen", pricing: "Preise", blog: "Blog", reviews: "Bewertungen", story: "Unsere Geschichte", login: "Anmelden", trial: "Gratis testen" },
   hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Deine Uhr misst längst alles: HRV, Schlaf, Belastung, Tempo. Pacevo macht daraus eine Einheit — Dauer, Intensität, Erholung — bei jeder Synchronisation neu berechnet.", subtitleShort: "Deine Einheit des Tages, bei jeder Synchronisation neu berechnet.", ctaPrimary: "Kostenlos starten" },
   sync: { title: "Synchronisiert mit", read: "Deine Daten lesen:", readValue: "alle {n} Plattformen.", push: "Einheit auf deine Uhr senden:", pushBridge: "Senden an {marque}:", pushBridgeValue: "über die iOS-App {app}.", pushApp: "An eine Trainings-App senden:", note: "Alles läuft über intervals.icu, das die offiziellen Verbindungen jedes Herstellers verwaltet. Pacevo greift nie direkt auf deine Konten zu. * Die Apple Watch hat keine offizielle Verbindung — eine iOS-App von Drittanbietern (Intervals Companion) deckt beide Richtungen ab: Sie sendet deine Einheiten an intervals.icu und wandelt den Plan für deine Uhr um." },
-  stats: { races: "Kommende Rennen", routes: "Kartierte Strecken", plan: "Rollierender Plan", replan: "Schuhe im Vergleich" },
+  stats: { routes: "Kartierte Strecken", plan: "Rollierender Plan", replan: "Schuhe im Vergleich", langs: "Sprachen" },
   programs: {
     eyebrow: "Training", title: "Ein Programm für jedes Ziel", subtitle: "Vom ersten 5-km-Lauf bis zum Ultra-Trail — jeder Plan passt sich dann an deine echten Daten an.", viewAll: "Alle ansehen",
     cats: { ALL: "Alle", "10KM": "5 km", SEMI: "Halb", MARATHON: "Marathon", TRAIL: "Trail", BEGINNER: "Einsteiger", SPEED: "Tempo", ENDURANCE: "10 km", INJURY: "Verletzung", WEIGHT: "Abnehmen" },
@@ -247,7 +247,7 @@ const de: LandingDict = {
       { title: "Sync mit Garmin, COROS, Suunto", desc: "Deine Läufe und deine Erholung kommen von selbst über intervals.icu, und deine Einheiten gehen zurück auf die Uhr." },
       { title: "Gesundheit und Schmerzen", desc: "Deine Schmerzen erfasst und dein Plan entlastet, wenn es weh tut, Ernährung für den Wettkampf, Abnehmen mit Obergrenze." },
       { title: "Karte und Strecken", desc: "Alle zertifizierten Strecken in deiner Nähe, die 3D-Reliefansicht und eigene Runden, auf echte Wege gezeichnet." },
-      { title: "9 000 kommende Rennen", desc: "Termine, Distanzen und Anmeldelink — und dein Aufbau richtet sich nach dem Datum, das du wählst." },
+      { title: "Der Rennkalender", desc: "Termine, Distanzen und Anmeldelink — und dein Aufbau richtet sich nach dem Datum, das du wählst." },
       { title: "Trainingspläne", desc: "Vom ersten 5-km-Lauf bis zum Marathon, Einstieg oder Comeback nach Verletzung: fertige Pläne, auf deinen echten Umfang abgestimmt." },
       { title: "Meine Aktivitäten", desc: "Alle deine Läufe, deine Trophäenwand und deine gestoppten Segmente, automatisch erkannt." },
       { title: "Laufkurse", desc: "Kurze Kapitel — das Ziel, die Fehler, was zu tun ist — jedes gestützt auf seine wissenschaftlichen Studien." },
@@ -266,7 +266,7 @@ const de: LandingDict = {
     gratuitNote: "Keine Karte nötig für die Gratis-Stufe.",
     plans: [
       { cle: "gratuit", name: "Gratis", pitch: "Deine Einheiten zu deinem Ziel, nach deinem Empfinden, ohne Analyse deiner Daten.", cta: "Konto erstellen",
-        features: ["Einheiten zu deinem Ziel: Rennen, Zeit oder Distanz", "Fertige Trainingspläne", "Karte und Zugang zu allen Strecken", "Ghost Runner: dein Tempo im Ohr", "Schuhvergleich", "Uhr-Sync, Verlauf, 9 000 kommende Rennen", "Serie, Ligen und Trophäen"] },
+        features: ["Einheiten zu deinem Ziel: Rennen, Zeit oder Distanz", "Fertige Trainingspläne", "Karte und Zugang zu allen Strecken", "Ghost Runner: dein Tempo im Ohr", "Schuhvergleich", "Uhr-Sync, Verlauf, Rennkalender", "Serie, Ligen und Trophäen"] },
       { cle: "starter", name: "Starter", pitch: "Der Coach, der deine Einheiten liest und deinen Plan nach jedem Lauf anpasst.", cta: "7 Tage testen",
         features: ["Alles aus Gratis", "Plan angepasst an Einheiten, Schlaf, Puls und Belastung", "KI-Analyse jeder Einheit: das Wesentliche (echte Intensität, geplante Einheit)", "Einheiten direkt auf die Uhr", "GPX-Export deiner Runden und der Strecken", "10 KI-Dialoge pro Tag"] },
       { cle: "premium", name: "Premium", pitch: "Der Coach, der alles liest, von deiner HRV bis zu deinem Laufstil, bis zum Wettkampftag.", badge: "Das Komplettpaket", cta: "7 Tage testen",
@@ -282,7 +282,7 @@ const es: LandingDict = {
   nav: { programs: "Programas", features: "Funciones", pricing: "Precios", blog: "Blog", reviews: "Opiniones", story: "Nuestra historia", login: "Iniciar sesión", trial: "Prueba gratis" },
   hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "Tu reloj ya lo mide todo: VFC, sueño, carga, ritmos. Pacevo lo convierte en una sesión — duración, intensidad, recuperación — recalculada en cada sincronización.", subtitleShort: "Tu sesión del día, recalculada en cada sincronización.", ctaPrimary: "Empezar gratis" },
   sync: { title: "Sincroniza con", read: "Lectura de tus datos:", readValue: "las {n} plataformas.", push: "Envío de la sesión a tu reloj:", pushBridge: "Envío al {marque}:", pushBridgeValue: "a través de la app para iOS {app}.", pushApp: "Envío a una app de entrenamiento:", note: "Todo pasa por intervals.icu, que gestiona las conexiones oficiales de cada fabricante. Pacevo nunca accede directamente a tus cuentas. * El Apple Watch no tiene conexión oficial — una app iOS de terceros (Intervals Companion) cubre ambos sentidos: envía tus sesiones a intervals.icu y convierte el plan para tu reloj." },
-  stats: { races: "Carreras próximas", routes: "Rutas cartografiadas", plan: "De plan deslizante", replan: "Zapatillas comparadas" },
+  stats: { routes: "Rutas cartografiadas", plan: "De plan deslizante", replan: "Zapatillas comparadas", langs: "Idiomas" },
   programs: {
     eyebrow: "Entrenamiento", title: "Un programa para cada objetivo", subtitle: "Desde tu primer 5K hasta el ultra-trail — cada plan se adapta luego a tus datos reales.", viewAll: "Ver todo",
     cats: { ALL: "Ver todo", "10KM": "5 km", SEMI: "Media", MARATHON: "Maratón", TRAIL: "Trail", BEGINNER: "Principiante", SPEED: "Velocidad", ENDURANCE: "10 km", INJURY: "Lesión", WEIGHT: "Pérdida de peso" },
@@ -313,7 +313,7 @@ const es: LandingDict = {
       { title: "Sync Garmin, COROS, Suunto", desc: "Tus salidas y tu recuperación llegan solas vía intervals.icu, y tus sesiones vuelven a tu reloj." },
       { title: "Salud y dolor", desc: "Tus dolores registrados y tu plan aligerado cuando te duele algo, la nutrición de tu carrera y una pérdida de peso con tope." },
       { title: "Mapa y rutas", desc: "Todas las rutas certificadas a tu alrededor, la vista de relieve 3D y tus propios circuitos trazados sobre senderos reales." },
-      { title: "9 000 carreras próximas", desc: "Fechas, distancias y enlace de inscripción — y tu preparación se ajusta a la fecha que elijas." },
+      { title: "El calendario de carreras", desc: "Fechas, distancias y enlace de inscripción — y tu preparación se ajusta a la fecha que elijas." },
       { title: "Planes de entrenamiento", desc: "Del primer 5K al maratón, empezar o volver de una lesión: planes ya hechos, ajustados a tu volumen real." },
       { title: "Mis actividades", desc: "Todas tus salidas, tu vitrina de trofeos y tus segmentos cronometrados, detectados automáticamente." },
       { title: "Cursos de running", desc: "Capítulos cortos — el objetivo, los errores, qué hacer — cada uno respaldado por sus estudios científicos." },
@@ -332,7 +332,7 @@ const es: LandingDict = {
     gratuitNote: "Sin tarjeta para el nivel gratuito.",
     plans: [
       { cle: "gratuit", name: "Gratis", pitch: "Tus sesiones hacia tu objetivo, según tus sensaciones, sin análisis de tus datos.", cta: "Crear mi cuenta",
-        features: ["Sesiones hacia tu objetivo: carrera, tiempo o distancia", "Planes de entrenamiento ya hechos", "Mapa y acceso a todas las rutas", "Ghost Runner: tu ritmo anunciado al oído", "Comparador de zapatillas", "Sync del reloj, historial, 9 000 carreras próximas", "Racha, ligas y trofeos"] },
+        features: ["Sesiones hacia tu objetivo: carrera, tiempo o distancia", "Planes de entrenamiento ya hechos", "Mapa y acceso a todas las rutas", "Ghost Runner: tu ritmo anunciado al oído", "Comparador de zapatillas", "Sync del reloj, historial, calendario de carreras", "Racha, ligas y trofeos"] },
       { cle: "starter", name: "Starter", pitch: "El entrenador que lee tus sesiones y adapta tu plan tras cada salida.", cta: "Probar 7 días",
         features: ["Todo lo gratuito", "Plan adaptado a tus sesiones, sueño, FC y carga", "Análisis IA de cada sesión: lo esencial (intensidad real, sesión prevista)", "Sesiones enviadas al reloj", "Exportación GPX de tus trazados y de las rutas", "10 intercambios con la IA al día"] },
       { cle: "premium", name: "Premium", pitch: "El entrenador que lo lee todo, de tu VFC a tu zancada, hasta el día D.", badge: "El más completo", cta: "Probar 7 días",
@@ -348,7 +348,7 @@ const pt: LandingDict = {
   nav: { programs: "Programas", features: "Funcionalidades", pricing: "Preços", blog: "Blog", reviews: "Avaliações", story: "A nossa história", login: "Entrar", trial: "Teste grátis" },
   hero: { titleA: "Pace Your", titleB: "", accent: "Evolution", subtitle: "O teu relógio já mede tudo: VFC, sono, carga, ritmos. A Pacevo transforma isso num treino — duração, intensidade, recuperação — recalculado a cada sincronização.", subtitleShort: "O teu treino do dia, recalculado a cada sincronização.", ctaPrimary: "Começar grátis" },
   sync: { title: "Sincroniza com", read: "Leitura dos teus dados:", readValue: "as {n} plataformas.", push: "Envio do treino para o teu relógio:", pushBridge: "Envio para o {marque}:", pushBridgeValue: "através da app iOS {app}.", pushApp: "Envio para uma app de treino:", note: "Tudo passa pelo intervals.icu, que gere as ligações oficiais de cada fabricante. A Pacevo nunca acede diretamente às tuas contas. * O Apple Watch não tem ligação oficial — uma app iOS de terceiros (Intervals Companion) cobre ambos os sentidos: envia os teus treinos para o intervals.icu e converte o plano para o teu relógio." },
-  stats: { races: "Provas futuras", routes: "Percursos cartografados", plan: "De plano deslizante", replan: "Ténis comparados" },
+  stats: { routes: "Percursos cartografados", plan: "De plano deslizante", replan: "Ténis comparados", langs: "Idiomas" },
   programs: {
     eyebrow: "Treino", title: "Um programa para cada objetivo", subtitle: "Do teu primeiro 5K ao ultra-trail — cada plano adapta-se depois aos teus dados reais.", viewAll: "Ver tudo",
     cats: { ALL: "Ver tudo", "10KM": "5 km", SEMI: "Meia", MARATHON: "Maratona", TRAIL: "Trail", BEGINNER: "Iniciante", SPEED: "Velocidade", ENDURANCE: "10 km", INJURY: "Lesão", WEIGHT: "Perda de peso" },
@@ -379,7 +379,7 @@ const pt: LandingDict = {
       { title: "Sync Garmin, COROS, Suunto", desc: "As tuas saídas e a tua recuperação chegam sozinhas via intervals.icu, e os teus treinos voltam para o relógio." },
       { title: "Saúde e dores", desc: "As tuas dores registadas e o teu plano aliviado quando tens dores, a nutrição da tua prova e uma perda de peso com limite." },
       { title: "Mapa e percursos", desc: "Todos os percursos certificados à tua volta, a vista de relevo 3D e os teus próprios circuitos traçados em trilhos reais." },
-      { title: "9 000 provas futuras", desc: "Datas, distâncias e link de inscrição — e a tua preparação alinha-se pela data que escolheres." },
+      { title: "O calendário de provas", desc: "Datas, distâncias e link de inscrição — e a tua preparação alinha-se pela data que escolheres." },
       { title: "Planos de treino", desc: "Do primeiro 5K à maratona, começar ou regressar de lesão: planos prontos, ajustados ao teu volume real." },
       { title: "As minhas atividades", desc: "Todas as tuas saídas, a tua vitrine de troféus e os teus segmentos cronometrados, detetados automaticamente." },
       { title: "Aulas de corrida", desc: "Capítulos curtos — o objetivo, os erros, o que fazer — cada um apoiado nos seus estudos científicos." },
@@ -398,7 +398,7 @@ const pt: LandingDict = {
     gratuitNote: "Sem cartão para o nível gratuito.",
     plans: [
       { cle: "gratuit", name: "Grátis", pitch: "Os teus treinos rumo ao teu objetivo, conforme as tuas sensações, sem análise dos teus dados.", cta: "Criar a minha conta",
-        features: ["Treinos rumo ao teu objetivo: prova, tempo ou distância", "Planos de treino prontos", "Mapa e acesso a todos os percursos", "Ghost Runner: o teu ritmo anunciado ao ouvido", "Comparador de ténis", "Sync do relógio, histórico, 9 000 provas futuras", "Série, ligas e troféus"] },
+        features: ["Treinos rumo ao teu objetivo: prova, tempo ou distância", "Planos de treino prontos", "Mapa e acesso a todos os percursos", "Ghost Runner: o teu ritmo anunciado ao ouvido", "Comparador de ténis", "Sync do relógio, histórico, calendário de provas", "Série, ligas e troféus"] },
       { cle: "starter", name: "Starter", pitch: "O treinador que lê os teus treinos e adapta o teu plano após cada saída.", cta: "Testar 7 dias",
         features: ["Tudo o gratuito", "Plano adaptado aos teus treinos, sono, FC e carga", "Análise IA de cada treino: o essencial (intensidade real, treino previsto)", "Treinos enviados para o relógio", "Exportação GPX dos teus traçados e dos percursos", "10 trocas com a IA por dia"] },
       { cle: "premium", name: "Premium", pitch: "O treinador que lê tudo, da tua VFC à tua passada, até ao dia D.", badge: "O mais completo", cta: "Testar 7 dias",

@@ -22,19 +22,11 @@
 name: Type de course — troisième source
 
 on:
-  schedule:
-    # DEUX passages par jour : la fonction s'arrête à 235 s pour enregistrer son
-    # avancement, ce qui plafonne un passage à ~50 courses. Deux créneaux amènent le
-    # rythme à ~100 courses par nuit sans jamais dépasser la durée maximale.
-    # ⚠️ HEURES CREUSES ET MINUTES IMPAIRES, PAS PAR SUPERSTITION. Constaté le
-    #    02/09/2026 sur l'API GitHub : ce dépôt voit ses planifications fortement
-    #    retardées — `sync-coach` demande toutes les 10 minutes et n'en obtient qu'une
-    #    toutes les ~100 ; `races-liens`, planifié à 19 h 40, a tourné à 21 h 58. Ce
-    #    workflow, lui, n'avait JAMAIS tiré depuis sa création. GitHub déprioritise les
-    #    créneaux ronds et les dépôts qui saturent la file. On s'écarte donc des heures
-    #    rondes et des minutes multiples de dix, qui sont les plus disputées.
-    - cron: "47 3 * * *"
-    - cron: "47 15 * * *"
+  # ⚠️ PLUS DE PLANIFICATION DEPUIS LE 30/11/2026 : le-sportif.com est une source refusée
+  #    (SITES_EXCLUS, registre `ops/courses/SOURCES.md`). La route s'arrête avant toute
+  #    requête ; la laisser planifiée afficherait une tâche « à l'heure » dans
+  #    /admin › Automatisation alors qu'elle ne fait plus rien. Elle ne revient (deux
+  #    créneaux, 3 h 47 et 15 h 47) qu'avec un accord écrit de le-sportif.
   workflow_dispatch:
 
 concurrency:

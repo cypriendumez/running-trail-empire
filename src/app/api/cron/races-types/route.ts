@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-import { UA_PACEVOBOT } from "@/lib/races/robot";
+import { UA_PACEVOBOT, siteExclu } from "@/lib/races/robot";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { idEditeur } from "@/lib/compta/enregistrer";
@@ -50,6 +50,13 @@ export async function GET(req: Request) {
   const attendu = process.env.CRON_SECRET;
   if (!attendu || req.headers.get("authorization") !== `Bearer ${attendu}`) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
+  }
+  // ⚠️ SOURCE REFUSÉE (30/11/2026) : le-sportif.com est dans SITES_EXCLUS. Aucune requête,
+  // aucune écriture ; la tâche répond « arrêtée » au lieu d'échouer, pour ne pas passer
+  // au rouge chaque jour. On ne relance qu'avec un accord écrit (retirer le domaine de
+  // la liste).
+  if (siteExclu(BASE)) {
+    return NextResponse.json({ ok: true, arretee: "source refusée (SITES_EXCLUS) : aucune requête" });
   }
   const proprietaire = await idEditeur();
   if (!proprietaire) return NextResponse.json({ error: "Aucun compte d'administration." }, { status: 500 });

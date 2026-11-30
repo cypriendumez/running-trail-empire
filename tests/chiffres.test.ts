@@ -22,6 +22,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { execSync } from "node:child_process";
 import { CHIFFRES, CHIFFRES_LANDING, CHIFFRES_AUTH } from "../src/lib/brand/stats";
+import { LANGS } from "../src/lib/i18n/base";
 import { refusReponse, REPONSE_MAX } from "../src/lib/avis/store";
 import { JOURS_ESSAI } from "../src/lib/billing/access";
 import { ARTICLES } from "../src/app/blog/articles";
@@ -1628,23 +1629,23 @@ test("aucun composant client ne décide de l'accès administrateur", () => {
   assert.deepEqual(fautifs, [], `composant(s) client important la source de vérité : ${fautifs.join(", ")}`);
 });
 
-test("le nombre de courses annoncé sur la landing suit la source unique", () => {
-  // ⚠️ LA SOURCE UNIQUE ÉTAIT CONTOURNÉE. `landingI18n` écrivait « 14 000 courses » en
-  // DUR dans les cinq langues, sans passer par CHIFFRES : le jour où le chiffre a dérivé,
-  // rien ne l'a signalé. Recompté le 07/09/2026, le catalogue n'a que 10 539 courses
-  // DATÉES — les 6 690 autres sont garées au 1er janvier 2099, convention interne pour
-  // « date pas encore publiée ». Or la landing promet des dates juste à côté du nombre.
-  const src = readFileSync("src/components/landing/landingI18n.ts", "utf8");
-  const attendu = String(CHIFFRES.courses).replace(/\D/g, "");            // « 10000 »
-  const trouves = new Set<string>();
-  for (const m of src.matchAll(/(\d[\d  \u202f,.]{2,})\s*(courses|races|Rennen|carreras|corridas|kommende)/gi)) {
-    trouves.add(m[1].replace(/\D/g, ""));
+test("aucun nombre de courses n'est annoncé tant que le calendrier n'est pas recompté", () => {
+  // ⚠️ « 10 000+ COURSES À VENIR » EST DEVENU FAUX LE 30/11/2026. 14 239 des 14 331 lignes
+  // de `races` venaient de finishers.com (CGU du 27/10/2026 : robots et calendrier
+  // interdits sans accord écrit) et de jogging-plus / running.life (aucune licence) :
+  // Cyprien les a fait mettre de côté. Avant lui, « 14 000 » en dur dans les cinq langues
+  // avait déjà dérivé sans que rien ne le signale. Un nombre de courses ne revient sur la
+  // landing ou à la connexion que par CHIFFRES, recompté en base.
+  assert.ok(!("courses" in CHIFFRES), "CHIFFRES.courses est revenu : recompter `races` en base d'abord");
+  for (const f of ["src/components/landing/landingI18n.ts", "src/components/auth/authI18n.ts", "src/app/opengraph-image.tsx"]) {
+    const src = readFileSync(f, "utf8");
+    const nombres = [...src.matchAll(/(\d[\d  \u202f,.]{1,})\+?\s*(courses|races|Rennen|carreras|corridas|provas|kommende)/gi)].map((m) => m[0]);
+    assert.deepEqual(nombres, [], `${f} annonce encore un nombre de courses : ${nombres.join(" | ")}`);
   }
-  assert.ok(trouves.size > 0, "plus aucun nombre de courses sur la landing : la lecture est cassée");
-  for (const t of trouves) {
-    assert.equal(t, attendu,
-      `la landing annonce ${t} courses, la source unique dit ${attendu} — un chiffre de vente qui a dérivé`);
-  }
+});
+
+test("le nombre de langues annoncé est celui de l'interface", () => {
+  assert.equal(CHIFFRES.langues, String(LANGS.length), `le site annonce ${CHIFFRES.langues} langues, l'interface en a ${LANGS.length}`);
 });
 
 test("le nombre de parcours annoncé recompte le catalogue servi en production", () => {
@@ -1671,13 +1672,13 @@ test("chaque chiffre des pages de connexion porte le libellé de ce qu'il compte
   // « replanification » sur les pages de connexion et d'inscription, dans les 5 langues :
   // la valeur avait été remplacée le 02/09/2026, le libellé était resté. On confronte
   // donc chaque libellé d'auth à celui de l'accueil pour la MÊME valeur.
-  assert.equal(CHIFFRES_AUTH[0], CHIFFRES.courses);
-  assert.equal(CHIFFRES_AUTH[1], CHIFFRES.parcours);
+  assert.equal(CHIFFRES_AUTH[0], CHIFFRES.parcours);
+  assert.equal(CHIFFRES_AUTH[1], CHIFFRES.plan);
   assert.equal(CHIFFRES_AUTH[2], CHIFFRES.modeles);
   for (const lg of Object.keys(LANDING) as (keyof typeof LANDING)[]) {
-    const [courses, , modeles] = AUTH[lg].shell.stats;
-    assert.equal(courses.toLowerCase(), LANDING[lg].stats.races.toLowerCase(),
-      `${lg} : le libellé des courses diffère entre l'accueil et la connexion`);
+    const [, plan, modeles] = AUTH[lg].shell.stats;
+    assert.equal(plan.toLowerCase(), LANDING[lg].stats.plan.toLowerCase(),
+      `${lg} : « ${CHIFFRES.plan} » s'affiche sous « ${plan} » à la connexion`);
     assert.equal(modeles.toLowerCase(), LANDING[lg].stats.replan.toLowerCase(),
       `${lg} : « ${CHIFFRES.modeles} » s'affiche sous « ${modeles} » à la connexion`);
   }
