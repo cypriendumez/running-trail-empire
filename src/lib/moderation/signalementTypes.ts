@@ -1,0 +1,25 @@
+/**
+ * SIGNALER UN CONTENU — ce qui se signale et pourquoi (30/11/2026).
+ *
+ * Né de l'audit des stores du 30/11/2026 (B1) : posts, commentaires, messages, clubs, défis
+ * et profils publics n'avaient aucun bouton « Signaler ». Apple 1.2 exige « a mechanism to
+ * report offensive content and timely responses », Google Play (contenus des utilisateurs)
+ * « an in-app system for reporting ». Le blocage existait (045), le signalement non.
+ *
+ * Fichier SANS dépendance serveur : le bouton (composant client) l'importe. Les mêmes listes
+ * se retrouvent dans les `check` de la migration 048 ; un test vérifie qu'elles concordent.
+ */
+
+/** Les contenus écrits par les inscrits et vus par d'autres. */
+export const TYPES_CONTENU = ["post", "commentaire", "message", "club", "defi", "profil"] as const;
+export type TypeContenu = (typeof TYPES_CONTENU)[number];
+
+/** Une liste COURTE : au-delà de six choix, on ne lit plus, on clique au hasard. */
+export const MOTIFS = ["harcelement", "haine", "sexuel", "violence", "spam", "autre"] as const;
+export type Motif = (typeof MOTIFS)[number];
+
+/** Le texte libre est borné : c'est un complément, pas une seconde messagerie. */
+export const PRECISIONS_MAX = 500;
+
+export const estTypeContenu = (v: unknown): v is TypeContenu => typeof v === "string" && (TYPES_CONTENU as readonly string[]).includes(v);
+export const estMotif = (v: unknown): v is Motif => typeof v === "string" && (MOTIFS as readonly string[]).includes(v);

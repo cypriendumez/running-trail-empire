@@ -363,7 +363,8 @@ const PAGE = codeNu("src/app/dashboard/page.tsx");
 test("la séance du coach se choisit au jour de l'athlète, et sa date voyage avec elle", () => {
   assert.match(PAGE, /const today = streakToday;/, "la séance du jour se filtre de nouveau sur le jour de Paris");
   assert.doesNotMatch(PAGE, /aujourdhui\(FUSEAU_DEFAUT\)/);
-  assert.match(PAGE, /i18n: cn\.data\.i18n, date: cn\.data\.date \?\? null \}/, "la date de la séance n'est plus transmise");
+  // `, ia: …` suit depuis le 30/11/2026 (séance proposée par IA et publiée par l'éditeur).
+  assert.match(PAGE, /i18n: cn\.data\.i18n, date: cn\.data\.date \?\? null(, ia: cn\.data\.ia === true)? \}/, "la date de la séance n'est plus transmise");
   assert.match(BENTO, /dateCoach !== jour\s*\? t\("dash\.coach\.badgeLe"/, "une séance d'un autre jour est de nouveau annoncée « Séance du jour »");
   assert.equal((BENTO.match(/\{badgeCoach\}/g) ?? []).length, 2, "un badge écrit encore « Séance du jour » sans regarder la date");
 });

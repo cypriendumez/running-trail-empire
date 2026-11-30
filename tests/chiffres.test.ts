@@ -348,7 +348,8 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   // par `tests/synchro.crash.test.ts` — c'est LUI qui rougit si une marque entre ou sort.
   const landing = sansCommentaires(readFileSync(join(ROOT, "src/app/page.tsx"), "utf8"));
   const cites = [...landing.matchAll(/logo:\s*"([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(cites.length >= 4, `seulement ${cites.length} logo(s) cité(s) — la rangée s'est-elle vidée ?`);
+  // 3 depuis le 30/11/2026 : l'Apple Watch s'affiche en toutes lettres (charte d'Apple).
+  assert.ok(cites.length >= 3, `seulement ${cites.length} logo(s) cité(s) — la rangée s'est-elle vidée ?`);
   for (const f of cites) {
     assert.ok(
       existsSync(join(ROOT, "public/brands", f)),
@@ -376,7 +377,8 @@ test("chaque logo annoncé par la page existe vraiment", () => {
   // logo de marque retirée est un fichier de MARQUE DÉPOSÉE qu'on déploierait sans plus
   // rien afficher avec : aucun bénéfice, un risque inutile sur un site mis en vente. La
   // liste est nommée pour que le test reste lisible en cas d'échec.
-  const RETIREES = ["strava", "polar"];
+  // « apple » le 30/11/2026 : la charte d'Apple interdit son logo sur un site (audit juridique).
+  const RETIREES = ["strava", "polar", "apple"];
   for (const marque of RETIREES) {
     assert.ok(!suivis.some((f) => f.includes(marque)),
       `${marque}.svg est suivi par git : un build Vercel depuis GitHub le publierait alors que la marque a été retirée`);

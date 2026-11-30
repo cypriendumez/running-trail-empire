@@ -366,8 +366,15 @@ export const LANGUES_CONSIGNES = LANGUES;
 /** La phrase de l'accord du kiné posée sur une course pendant ses consignes (« jusqu'au » `jusquAu`, déjà JJ/MM). */
 export const phraseAccordKine = (l: Lang, jusquAu: string): string => T[l].course(jusquAu);
 
-/** Ce que l'écriture garde d'un « pourquoi » (lib/ai/autoCoach : `why.slice(0, 640)`). */
-export const POURQUOI_MAX = 640;
+/**
+ * Ce que l'écriture garde d'un « pourquoi » (lib/ai/autoCoach : `why.slice(0, 700)`), et la borne
+ * de `composerPourquoi` (lib/ai/relectureSemaine). 640 tenait le motif du moteur (≤ 400) + le
+ * conseil Premium (≤ 240). L'étiquette « Conseil rédigé par IA… » (`ETIQUETTE_IA`, ≤ 50
+ * caractères, 30/11/2026) mangeait ce budget et coupait le motif : 700 loge 400 + 1 + 50 + 240.
+ * Le « pourquoi » vit dans `notifications.data` (jsonb) : aucune colonne plus courte ne le
+ * recoupe (vérifié le 30/11/2026).
+ */
+export const POURQUOI_MAX = 700;
 const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Les motifs d'un feu rouge, séparés par les virgules HORS parenthèses : « douleur en cours (genou (7/10), en
  *  aggravation selon l'athlète) » reste entier (relecteur K, @HeadCoach, 6e tour). */
@@ -429,7 +436,7 @@ export function pourquoiCourseMalaise(why: string, l: Lang): string {
  * décisions de Cyprien du 20/11/2026), sur le plan FINI — après les consignes du kiné, qui réécrivaient le jour 0 en
  * footing quand la règle vivait dans la construction de la semaine (@HeadCoach, 3e tour). Le jour 0 devient UN repos
  * (son « pourquoi » oriente vers le médecin) ; une course posée ce jour-là reste (le départ appartient au coureur)
- * et son « pourquoi » conseille de ne pas le prendre — EN TÊTE : l'écriture coupe le « pourquoi » à 640 caractères
+ * et son « pourquoi » conseille de ne pas le prendre — EN TÊTE : l'écriture coupe le « pourquoi » à POURQUOI_MAX (700) caractères
  * et la relecture Premium en garde le début pour y loger son conseil ; posé en fin, il disparaissait (@HeadCoach,
  * 4e tour, comme le message de la course C écartée le 16/11/2026). Idempotent.
  */

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { stripe, priceIdDe, estFormule, estPeriode, stripeConfigured, TARIFS } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
 import { joursEssaiStripe } from "@/lib/billing/access";
-import { mediateurConso } from "@/lib/brand/mediateur";
+import { etatVente, raisonVenteFermee, messagePaiement } from "@/lib/billing/vente";
 import { estAppliNativeUA } from "@/lib/natif/appli";
 
 export async function POST(req: Request) {
@@ -18,12 +18,14 @@ export async function POST(req: Request) {
     if (!stripeConfigured) {
       return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt." }, { status: 503 });
     }
-    // ⚠️ PAS DE VENTE SANS MÉDIATEUR. Les CGV doivent nommer le médiateur de la
-    // consommation avant le premier abonnement (cf. `lib/brand/mediateur`). Le jour où les
-    // clés Stripe arrivent, il serait facile d'oublier cette convention : on refuse donc
-    // d'ouvrir le paiement, et le journal dit exactement pourquoi.
-    if (!mediateurConso()) {
-      console.error("[stripe] paiement refusé : aucun médiateur de la consommation (MEDIATEUR_NOM / MEDIATEUR_SITE)");
+    // ⚠️ PAS DE VENTE AVANT QUE L'IDENTITÉ LÉGALE SOIT COMPLÈTE : SIREN publié, médiateur
+    // nommé, début d'activité atteint (`lib/billing/vente`, le verrou UNIQUE). Seul le
+    // médiateur était vérifié ici : posé avant l'immatriculation, il aurait ouvert la vente
+    // (audit du 30/11/2026, B1). On refuse AVANT toute écriture chez Stripe, et le journal
+    // dit exactement pourquoi.
+    const vente = etatVente();
+    if (!vente.ouverte) {
+      console.error(`[stripe] paiement refusé : ${raisonVenteFermee(vente)}`);
       return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt." }, { status: 503 });
     }
     // Deux formules × deux périodicités. L'ancien contrat n'acceptait que
@@ -150,6 +152,13 @@ export async function POST(req: Request) {
         terms_of_service_acceptance: {
           message: `J'accepte les [conditions générales](${process.env.NEXT_PUBLIC_APP_URL}/terms) et je demande que l'accès démarre immédiatement. Si je renonce dans les 14 jours, je paierai seulement la part du service déjà fournie.`,
         },
+        // ⚠️ LE BOUTON FINAL EST CELUI DE STRIPE, ET SES MOTS NE NOUS APPARTIENNENT PAS
+        // (« S'abonner », ou « Démarrer l'essai » avec un essai, qui ne dit pas qu'un
+        // paiement suivra). La Cour de justice ne juge que les mots du bouton (CJUE,
+        // 7/04/2022, C-249/21 ; C. conso. L221-14) : `submit_type` n'existe pas en mode
+        // abonnement (SDK 16). Faute de mieux, la phrase posée JUSTE À CÔTÉ du bouton dit
+        // l'obligation de payer, le montant, le rythme et la date du premier prélèvement.
+        submit: { message: messagePaiement(formule, periode, joursEssai) },
       },
       allow_promotion_codes: true,
       billing_address_collection: "auto",

@@ -22,6 +22,7 @@ import { fmtNombre, fmtKm } from "@/lib/i18n/nombres";
 import { idPartage } from "@/lib/courses/veille";
 import { usePleinEcran } from "@/lib/ui/pleinEcran";
 import { calquesDisponibles, fondsDisponibles, type CalqueCarte, type FondCarte, type IdCalque, type IdFond } from "@/lib/courses/fondsCarte";
+import { fondParDefaut } from "@/lib/trail/fondParActivite";
 import { RELIEF, avecCle } from "@/lib/trail/couches";
 import { BtnCarte, ActionCarte, GrosBouton, TiroirModeles } from "@/components/carte/commandesCarte";
 
@@ -298,6 +299,12 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   const [distance, setDistance] = useState(0);
   const routeLoading = enCalcul > 0;
   const [activity, setActivity] = useState<ActivityKey>("course");
+  /** Vrai dès que le coureur a choisi un fond lui-même : on ne le lui reprend plus. */
+  const fondManuel = useRef(false);
+  // Trail, randonnée, VTT : la carte IGN (relief, courbes, sentiers) ; sinon le plan Pacevo.
+  useEffect(() => {
+    if (!fondManuel.current) setFondCarte(fondParDefaut(activity));
+  }, [activity]);
   // Manual target speed in km/h. null = automatic (terrain-based) estimate.
   const [manualSpeed, setManualSpeed] = useState<number | null>(null);
 
@@ -1234,7 +1241,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
       {/* ══ LE TIROIR DES MODÈLES : le même qu'Enregistrer (components/carte) ══ */}
       {feuille === "modeles" && (
         <TiroirModeles
-          fonds={fondsDispo} calques={calquesDispo} fondChoisi={fondChoisi} onFond={setFondCarte}
+          fonds={fondsDispo} calques={calquesDispo} fondChoisi={fondChoisi} onFond={(id) => { fondManuel.current = true; setFondCarte(id); }}
           calquesActifs={calquesActifs}
           onCalque={(id) => setCalquesActifs((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]))}
           relief3d={relief3d} onRelief={() => setRelief3d((r) => !r)} reliefDispo={RELIEF_DISPO}

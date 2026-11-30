@@ -5,7 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
   FONDS, CALQUES, TRACES, RELIEF, PALIERS_PENTE,
-  avecCle, disponibles, attributionDe, type Source,
+  avecCle, disponibles, attributionDe, morceauxAttribution, type Source,
 } from "@/lib/trail/couches";
 import { interrogeable, prioriser, versGeoJson, type Toponyme } from "@/lib/trail/toponymes";
 
@@ -466,8 +466,12 @@ export function Relief3D({ trace, centre, textes }: {
       )}
 
       {/* ── ATTRIBUTION — obligatoire par licence, jamais masquée ──────────── */}
-      <p className="absolute bottom-0 left-0 right-0 z-[10] truncate bg-white/85 px-2 py-1 text-[10px] text-zinc-600 backdrop-blur dark:bg-zinc-900/85 dark:text-zinc-400">
-        {attribution}
+      {/* Les liens exigés par certaines licences (BKG) sont de vrais liens ; plus de
+          `truncate` : une mention coupée n'est plus la mention exigée. */}
+      <p className="absolute bottom-0 left-0 right-0 z-[10] break-words bg-white/85 px-2 py-1 text-[10px] text-zinc-600 backdrop-blur dark:bg-zinc-900/85 dark:text-zinc-400">
+        {morceauxAttribution(attribution).map((m, i) => m.lien
+          ? <a key={i} href={m.lien} target="_blank" rel="noopener noreferrer" className="underline">{m.texte}</a>
+          : <span key={i}>{m.texte}</span>)}
       </p>
 
       {/* ── PANNEAU CARTES / CALQUES / TRACES ──────────────────────────────── */}
