@@ -42,7 +42,9 @@ export async function POST(req: Request) {
   const memo = (memoRes.data ?? []) as { data?: { date?: string; analysis?: string } }[];
   const memoTxt = memo.length ? memo.map((m) => `- ${m.data?.date ?? "?"} : ${(m.data?.analysis ?? "").replace(/\s+/g, " ").slice(0, 280)}`).join("\n  ") : "aucune pour l'instant";
 
-  const prompt = `Tu es le coach running/trail expert et PRÉCIS de ${p?.full_name ?? "cet athlète"}. Analyse sa charge des 2 dernières semaines et prescris LA séance optimale pour aujourd'hui.
+  // Une IA qui rédige un BROUILLON pour l'éditeur, jamais « le coach » (audit juridique du
+  // 30/11/2026). Rien ici n'est écrit chez le coureur : la réponse revient à l'écran admin.
+  const prompt = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON PRÉCIS pour l'éditeur de Pacevo, à propos de ${p?.full_name ?? "cet athlète"}. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme son coach ni comme une personne. Analyse sa charge des 2 dernières semaines et prescris LA séance optimale pour aujourd'hui.
 
 PROFIL : ${p?.age ?? "?"} ans · ${p?.weight_kg ?? "?"} kg · VMA ${base?.vma_kmh ?? "?"} km/h · FC max ${base?.max_hr ?? "?"} · FC repos ${base?.resting_hr ?? "?"}
 RÉCUPÉRATION : VFC ${hrv ? `${hrv.hrv_ms} ms, ${precisionMetrique(serie.metrique)}, le ${hrv.date} (${hrv.physiological_state} face à sa base)` : "non synchronisée"} · sommeil ${sleep?.sleep_score ?? "non synchronisé"}
