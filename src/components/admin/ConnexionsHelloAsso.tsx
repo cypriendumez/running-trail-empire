@@ -29,9 +29,10 @@ export function ConnexionsHelloAsso({ initial, erreurInitiale }: { initial: Conn
     setEnCours(id); setErreur(null); setInfo(null);
     try {
       const r = await fetch(`/api/admin/helloasso?id=${encodeURIComponent(id)}`);
-      const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; evenements?: Ev[] };
+      const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; evenements?: Ev[]; complete?: boolean; tronquee?: boolean; detailsManquants?: string[] };
       if (!r.ok || !j.ok) { setErreur(j.error ?? "Lecture impossible."); return; }
       setEvenements((e) => ({ ...e, [id]: j.evenements ?? [] }));
+      if (j.complete === false) setInfo(`Lecture incomplète${j.tronquee ? " (tronquée : plus d’événements que les plafonds)" : ""}${j.detailsManquants?.length ? ` (détail introuvable : ${j.detailsManquants.join(", ")})` : ""} : à l’activation, rien ne sera retiré du calendrier.`);
     } catch { setErreur("Connexion impossible. Réessaie."); }
     finally { setEnCours(null); }
   }

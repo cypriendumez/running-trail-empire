@@ -16,7 +16,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import {
   baseHelloAsso, lireEvenements, lignesHelloAsso, motifSourceOrg, ErreurHelloAsso,
-  type Cles, type EvenementHelloAsso,
+  type Cles, type EvenementHelloAsso, type LectureEvenements,
 } from "@/lib/races/helloasso";
 import { cleChiffrement, dechiffrerSecret, masquerId } from "@/lib/races/helloassoSecret";
 
@@ -82,14 +82,14 @@ async function lireLigne(admin: SupabaseClient, id: string): Promise<{ ok: true;
 
 /** Lecture EN DIRECT des événements d'une connexion (écran d'admin). N'écrit rien. */
 export async function evenementsDeConnexion(admin: SupabaseClient, id: string, aujourdhui: string, maintenant: string, f: typeof fetch = fetch):
-  Promise<{ ok: true; organisation: string; evenements: (EvenementHelloAsso & { courses: number })[] } | { ok: false; statut: number; erreur: string }> {
+  Promise<{ ok: true; organisation: string; complete: boolean; tronquee: boolean; detailsManquants: string[]; evenements: (EvenementHelloAsso & { courses: number })[] } | { ok: false; statut: number; erreur: string }> {
   const lu = await lireLigne(admin, id);
   if (!lu.ok) return lu;
   if (lu.l.statut === "revoquee") return { ok: false, statut: 409, erreur: "Connexion révoquée : plus aucune clé enregistrée." };
   try {
-    const evs = await lireEvenements(clesDe(lu.l), lu.l.organisation_slug, aujourdhui, f);
-    return { ok: true, organisation: lu.l.organisation_slug,
-      evenements: evs.map((e) => ({ ...e, courses: lignesHelloAsso(e, lu.l.organisation_slug, maintenant).length })) };
+    const lecture = await lireEvenements(clesDe(lu.l), lu.l.organisation_slug, aujourdhui, f);
+    return { ok: true, organisation: lu.l.organisation_slug, complete: lecture.complete, tronquee: lecture.tronquee, detailsManquants: lecture.detailsManquants,
+      evenements: lecture.evenements.map((e) => ({ ...e, courses: lignesHelloAsso(e, lu.l.organisation_slug, maintenant).length })) };
   } catch (e) {
     const erreur = e instanceof Error ? e.message : String(e);
     await journaliserEchec(admin, { source: SOURCE_JOURNAL, url: "/api/admin/helloasso", message: `Lecture HelloAsso impossible (${lu.l.organisation_slug}) : ${erreur}` });
@@ -97,15 +97,36 @@ export async function evenementsDeConnexion(admin: SupabaseClient, id: string, a
   }
 }
 
-export type Bilan = { ajoutees: number; misesAJour: number; retirees: number; erreurs: string[] };
+/** Lecture tronquée ou détail manquant : journalisé une fois par jour (rien n'est retiré, voir `appliquerLignes`). */
+async function signalerLectureIncomplete(admin: SupabaseClient, org: string, l: LectureEvenements, url: string): Promise<void> {
+  if (l.tronquee) await journaliserEchecUneFois(admin, { source: SOURCE_JOURNAL, url, message: `Lecture tronquée (${org}) : plus d'événements que les plafonds, aucun retrait` });
+  for (const slug of l.detailsManquants) {
+    await journaliserEchecUneFois(admin, { source: SOURCE_JOURNAL, url, message: `Détail d'événement introuvable (${org}/${slug}) : ignoré, aucun retrait` });
+  }
+}
+
+export type Bilan = { ajoutees: number; misesAJour: number; retirees: number; erreurs: string[]; retraitSuspendu?: boolean };
+
+/**
+ * Les SEULS champs qu'une mise à jour réécrit sur une course DÉJÀ publiée : ceux que HelloAsso fait
+ * autorité pour dire (nom, date, lieu, coordonnées, lien d'inscription) et la trace de mise à jour.
+ * Le type, la distance, l'organisateur, le dénivelé, la description… corrigés à la main dans le
+ * catalogue ne sont JAMAIS écrasés par la synchro (relecture du 30/11).
+ */
+export const CHAMPS_HELLOASSO = ["name", "date", "date_confirmee", "city", "department", "region", "latitude", "longitude",
+  "inscription_url", "registration_url", "source_maj_at", "source_date_maj"] as const;
+export const champsHelloAsso = (l: Record<string, unknown>) =>
+  Object.fromEntries(CHAMPS_HELLOASSO.filter((k) => k in l).map((k) => [k, l[k]]));
 
 /**
  * Aligne les courses `helloasso:<org>:*` sur `lignes` : ajoute les nouvelles, met à jour les présentes,
  * retire celles qui ont disparu (événement passé, supprimé, distance retirée).
- * ⚠️ Garde-fou : une lecture qui ne rend AUCUN événement alors que ≥ 3 courses à venir existent ne retire
- * rien (une réponse vide de l'API ne vide pas le calendrier) ; c'est journalisé.
+ * Une course déjà présente n'est mise à jour que sur `CHAMPS_HELLOASSO`.
+ * ⚠️ Garde-fous : une lecture INCOMPLÈTE (tronquée, détail manquant) ne retire RIEN ; une lecture qui ne
+ * rend aucun événement alors que ≥ 3 courses à venir existent non plus (une réponse vide de l'API ne vide
+ * pas le calendrier) ; c'est journalisé.
  */
-export async function appliquerLignes(admin: SupabaseClient, org: string, lignes: Record<string, unknown>[], aujourdhui: string): Promise<Bilan> {
+export async function appliquerLignes(admin: SupabaseClient, org: string, lignes: Record<string, unknown>[], aujourdhui: string, lectureComplete = true): Promise<Bilan> {
   const bilan: Bilan = { ajoutees: 0, misesAJour: 0, retirees: 0, erreurs: [] };
   const { data: existantes, error: eLu } = await admin.from("races").select("id, source_id, date").like("source_id", motifSourceOrg(org));
   if (eLu) { bilan.erreurs.push(`Catalogue illisible : ${eLu.message}`); return bilan; }
@@ -120,12 +141,14 @@ export async function appliquerLignes(admin: SupabaseClient, org: string, lignes
   for (const l of lignes) {
     const deja = parSource.get(String(l.source_id));
     if (!deja) continue;
-    const { error } = await admin.from("races").update(l).eq("id", deja.id);
+    const { error } = await admin.from("races").update(champsHelloAsso(l)).eq("id", deja.id);
     if (error) bilan.erreurs.push(`Mise à jour refusée (${String(l.source_id)}) : ${error.message}`); else bilan.misesAJour++;
   }
   const aRetirer = [...parSource.values()].filter((r) => !voulues.has(r.source_id));
   const aVenir = [...parSource.values()].filter((r) => (r.date ?? "") >= aujourdhui).length;
-  if (aRetirer.length && lignes.length === 0 && aVenir >= 3) {
+  if (aRetirer.length && !lectureComplete) {
+    bilan.retraitSuspendu = true;
+  } else if (aRetirer.length && lignes.length === 0 && aVenir >= 3) {
     bilan.erreurs.push(`Lecture vide pour ${org} alors que ${aVenir} courses sont à venir : rien n'est retiré.`);
   } else if (aRetirer.length) {
     const { error } = await admin.from("races").delete().in("id", aRetirer.map((r) => r.id));
@@ -141,15 +164,17 @@ export async function activerConnexion(admin: SupabaseClient, id: string, aujour
   if (!lu.ok) return lu;
   if (lu.l.statut === "revoquee") return { ok: false, statut: 409, erreur: "Connexion révoquée : l'association doit renvoyer ses clés." };
   const org = lu.l.organisation_slug;
-  let evs: EvenementHelloAsso[];
-  try { evs = await lireEvenements(clesDe(lu.l), org, aujourdhui, f); }
+  let lecture: LectureEvenements;
+  try { lecture = await lireEvenements(clesDe(lu.l), org, aujourdhui, f); }
   catch (e) {
     const erreur = e instanceof Error ? e.message : String(e);
     await journaliserEchec(admin, { source: SOURCE_JOURNAL, url: "/api/admin/helloasso", message: `Activation impossible (${org}) : ${erreur}` });
     return { ok: false, statut: e instanceof ErreurHelloAsso && e.transitoire ? 503 : 502, erreur };
   }
+  await signalerLectureIncomplete(admin, org, lecture, "/api/admin/helloasso");
+  const evs = lecture.evenements;
   const lignes = evs.flatMap((e) => lignesHelloAsso(e, org, maintenant));
-  const bilan = await appliquerLignes(admin, org, lignes, aujourdhui);
+  const bilan = await appliquerLignes(admin, org, lignes, aujourdhui, lecture.complete);
   if (bilan.erreurs.length) {
     await journaliserEchec(admin, { source: SOURCE_JOURNAL, url: "/api/admin/helloasso", message: `Activation partielle (${org}) : ${bilan.erreurs.join(" ; ")}`.slice(0, 1500) });
     return { ok: false, statut: 500, erreur: bilan.erreurs.join(" ; ") };
@@ -163,7 +188,10 @@ export async function activerConnexion(admin: SupabaseClient, id: string, aujour
   return { ok: true, bilan, aConfirmer: evs.filter((e) => e.aConfirmer.length).length };
 }
 
-/** « Révoquer » : efface le secret chiffré ('' : colonne NOT NULL), statut « revoquee », retire les courses de cette source. */
+/**
+ * « Révoquer » : efface le secret chiffré ('' : colonne NOT NULL) ET l'adresse de contact (null), statut
+ * « revoquee », retire les courses de cette source. Politique de confidentialité § 12.
+ */
 export async function revoquerConnexion(admin: SupabaseClient, id: string):
   Promise<{ ok: true; retirees: number } | { ok: false; statut: number; erreur: string }> {
   const lu = await lireLigne(admin, id);
@@ -171,7 +199,7 @@ export async function revoquerConnexion(admin: SupabaseClient, id: string):
   const org = lu.l.organisation_slug;
   // Le secret d'abord : c'est ce qui compte le plus si la suite échoue.
   const { error } = await admin.from(TABLE_HELLOASSO)
-    .update({ client_secret_chiffre: "", statut: "revoquee" }).eq("id", id);
+    .update({ client_secret_chiffre: "", contact_email: null, statut: "revoquee" }).eq("id", id);
   if (error) {
     await journaliserEchec(admin, { source: SOURCE_JOURNAL, url: "/api/admin/helloasso", message: `Révocation non enregistrée (${org}) : ${error.message}` });
     return { ok: false, statut: 500, erreur: `Révocation non enregistrée : ${error.message}` };
@@ -206,8 +234,8 @@ export async function synchroniserHelloAsso(admin: SupabaseClient, aujourdhui: s
   let change = false;
   for (const l of (data ?? []) as LigneSecrete[]) {
     const org = l.organisation_slug;
-    let evs: EvenementHelloAsso[];
-    try { evs = await lireEvenements(clesDe(l), org, aujourdhui, f); }
+    let lecture: LectureEvenements;
+    try { lecture = await lireEvenements(clesDe(l), org, aujourdhui, f); }
     catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       if (e instanceof ErreurHelloAsso && e.transitoire) {
@@ -222,7 +250,10 @@ export async function synchroniserHelloAsso(admin: SupabaseClient, aujourdhui: s
         message: `Refus durable (${org}) : ${message}${eMaj ? ` ; derniere_erreur non écrite : ${eMaj.message}` : ""}` });
       continue;
     }
-    const bilan = await appliquerLignes(admin, org, evs.flatMap((e) => lignesHelloAsso(e, org, maintenant)), aujourdhui);
+    // Un détail en 404 ou une lecture tronquée ne met pas la connexion de côté : on publie ce qui a été
+    // lu, on ne retire rien, et c'est journalisé une fois par jour.
+    await signalerLectureIncomplete(admin, org, lecture, "/api/cron/helloasso");
+    const bilan = await appliquerLignes(admin, org, lecture.evenements.flatMap((e) => lignesHelloAsso(e, org, maintenant)), aujourdhui, lecture.complete);
     bilans[org] = bilan;
     if (bilan.ajoutees || bilan.misesAJour || bilan.retirees) change = true;
     if (bilan.erreurs.length) {

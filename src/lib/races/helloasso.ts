@@ -19,6 +19,7 @@
  */
 import { departementDuCodePostal } from "@/lib/races/departements";
 import { typeDe } from "@/lib/races/majFinishers";
+import { createHash } from "node:crypto";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 /**
@@ -209,14 +210,20 @@ export class ErreurHelloAsso extends Error {
 export type Cles = { base: string; clientId: string; clientSecret: string };
 type Fetch = typeof fetch;
 
-/** Jetons en mémoire (≈ 30 min chez HelloAsso) : on n'en redemande pas un à chaque appel. */
+/**
+ * Jetons en mémoire (≈ 30 min chez HelloAsso) : on n'en redemande pas un à chaque appel.
+ * ⚠️ INDEXÉS PAR UN CONDENSÉ DE L'ID ET DU SECRET (relecture du 30/11) : indexés par l'ID seul, un client
+ * ID valide accompagné d'un secret FAUX réutilisait le jeton en cache et passait la vérification.
+ */
 const JETONS = new Map<string, { jeton: string; expire: number }>();
 export const viderJetons = () => JETONS.clear();
+const cleCache = (c: Cles) => createHash("sha256").update(`${c.base}\n${c.clientId}\n${c.clientSecret}`).digest("hex");
 
-export async function obtenirJeton(c: Cles, f: Fetch = fetch, maintenant = Date.now()): Promise<string> {
-  const cle = `${c.base}|${c.clientId}`;
+/** `frais` : ignore le cache et redemande un jeton (vérification des clés d'un formulaire public). */
+export async function obtenirJeton(c: Cles, f: Fetch = fetch, maintenant = Date.now(), frais = false): Promise<string> {
+  const cle = cleCache(c);
   const connu = JETONS.get(cle);
-  if (connu && connu.expire > maintenant) return connu.jeton;
+  if (!frais && connu && connu.expire > maintenant) return connu.jeton;
   let r: Response;
   try {
     r = await f(`${c.base}/oauth2/token`, {
@@ -227,7 +234,7 @@ export async function obtenirJeton(c: Cles, f: Fetch = fetch, maintenant = Date.
     });
   } catch (e) { throw new ErreurHelloAsso("jeton", null, e instanceof Error ? e.message : "fetch failed"); }
   // Le corps d'un refus ne part jamais dans un message : il pourrait citer l'identifiant envoyé.
-  if (!r.ok) throw new ErreurHelloAsso("jeton", r.status, r.status === 400 || r.status === 401 ? "clés refusées" : "jeton refusé");
+  if (!r.ok) { JETONS.delete(cle); throw new ErreurHelloAsso("jeton", r.status, r.status === 400 || r.status === 401 ? "clés refusées" : "jeton refusé"); }
   const j = (await r.json().catch(() => null)) as { access_token?: string; expires_in?: number } | null;
   if (!j?.access_token) throw new ErreurHelloAsso("jeton", r.status, "réponse sans jeton");
   const duree = Number.isFinite(j.expires_in) ? Number(j.expires_in) : 1800;
@@ -235,13 +242,13 @@ export async function obtenirJeton(c: Cles, f: Fetch = fetch, maintenant = Date.
   return j.access_token;
 }
 
-async function lireJson<T>(c: Cles, chemin: string, etape: EtapeHelloAsso, f: Fetch): Promise<T> {
-  const jeton = await obtenirJeton(c, f);
+async function lireJson<T>(c: Cles, chemin: string, etape: EtapeHelloAsso, f: Fetch, jetonImpose?: string): Promise<T> {
+  const jeton = jetonImpose ?? await obtenirJeton(c, f);
   let r: Response;
   try {
     r = await f(`${c.base}${chemin}`, { headers: { Authorization: `Bearer ${jeton}`, Accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
   } catch (e) { throw new ErreurHelloAsso(etape, null, e instanceof Error ? e.message : "fetch failed"); }
-  if (r.status === 401) JETONS.delete(`${c.base}|${c.clientId}`);
+  if (r.status === 401) JETONS.delete(cleCache(c));
   if (!r.ok) throw new ErreurHelloAsso(etape, r.status, "lecture refusée");
   const j = await r.json().catch(() => null);
   if (j === null) throw new ErreurHelloAsso(etape, r.status, "réponse illisible");
@@ -252,14 +259,16 @@ async function lireJson<T>(c: Cles, chemin: string, etape: EtapeHelloAsso, f: Fe
  * Les clés appartiennent-elles bien à CETTE association ? Une clé quelconque lit la fiche publique de
  * n'importe quelle association (constaté dans le bac à sable le 30/11) : seule la liste « mes
  * organisations » du jeton prouve le lien.
+ * ⚠️ TOUJOURS UN JETON FRAIS : la vérification ne s'appuie jamais sur le cache.
  */
 export async function verifierCles(c: Cles, org: string, f: Fetch = fetch):
   Promise<{ ok: true; nom: string; evenements: number } | { ok: false; raison: "cles_refusees" | "pas_votre_association" | "indisponible" }> {
   try {
-    const orgs = await lireJson<{ organizationSlug?: string; name?: string }[]>(c, "/v5/users/me/organizations", "organisations", f);
+    const jeton = await obtenirJeton(c, f, Date.now(), true);
+    const orgs = await lireJson<{ organizationSlug?: string; name?: string }[]>(c, "/v5/users/me/organizations", "organisations", f, jeton);
     const la = Array.isArray(orgs) ? orgs.find((o) => o?.organizationSlug === org) : undefined;
     if (!la) return { ok: false, raison: "pas_votre_association" };
-    const liste = await lireJson<{ data?: unknown[] }>(c, `/v5/organizations/${org}/forms?formTypes=Event&pageSize=20`, "liste", f);
+    const liste = await lireJson<{ data?: unknown[] }>(c, `/v5/organizations/${org}/forms?formTypes=Event&pageSize=20`, "liste", f, jeton);
     return { ok: true, nom: texte(la.name, 120) || org, evenements: Array.isArray(liste?.data) ? liste.data.length : 0 };
   } catch (e) {
     if (e instanceof ErreurHelloAsso && !e.transitoire && (e.statut === 400 || e.statut === 401 || e.statut === 403)) return { ok: false, raison: "cles_refusees" };
@@ -267,29 +276,47 @@ export async function verifierCles(c: Cles, org: string, f: Fetch = fetch):
   }
 }
 
-const PAGES_MAX = 5;
-const DETAILS_MAX = 40;
+export const PAGES_MAX = 5;
+export const DETAILS_MAX = 40;
+
+/**
+ * Une lecture des événements. `complete: false` si elle a été TRONQUÉE (plus de pages ou d'événements que
+ * les plafonds) ou si un détail d'événement a manqué (404) : l'appelant ne doit alors RIEN retirer du
+ * calendrier, puisque l'absence d'un événement dans cette lecture ne prouve pas qu'il a disparu.
+ */
+export type LectureEvenements = { evenements: EvenementHelloAsso[]; complete: boolean; tronquee: boolean; detailsManquants: string[] };
 
 /** Les événements de l'association, détail public compris (lieu, tarifs). Lève `ErreurHelloAsso`. */
-export async function lireEvenements(c: Cles, org: string, aujourdhui: string, f: Fetch = fetch): Promise<EvenementHelloAsso[]> {
+export async function lireEvenements(c: Cles, org: string, aujourdhui: string, f: Fetch = fetch): Promise<LectureEvenements> {
   const formulaires: FormulaireListe[] = [];
+  let tronquee = false;
   for (let page = 1; page <= PAGES_MAX; page++) {
     const j = await lireJson<{ data?: FormulaireListe[]; pagination?: { totalPages?: number } }>(
       c, `/v5/organizations/${org}/forms?formTypes=Event&pageSize=50&pageIndex=${page}`, "liste", f);
     formulaires.push(...(Array.isArray(j?.data) ? j.data : []));
-    if (!j?.pagination?.totalPages || page >= j.pagination.totalPages) break;
+    const total = Number(j?.pagination?.totalPages ?? 0);
+    if (!total || page >= total) break;
+    if (page === PAGES_MAX) tronquee = true;
   }
   // Seuls les événements publics et pas encore passés valent un appel de détail.
   const utiles = formulaires.filter((x) => x?.state === "Public" && String(x.endDate ?? x.startDate ?? "9999").slice(0, 10) >= aujourdhui);
-  const sortie: EvenementHelloAsso[] = [];
+  if (utiles.length > DETAILS_MAX) tronquee = true;
+  const evenements: EvenementHelloAsso[] = [];
+  const detailsManquants: string[] = [];
   for (const x of utiles.slice(0, DETAILS_MAX)) {
     const slug = String(x.formSlug ?? "");
     if (!/^[a-z0-9][a-z0-9-]{0,199}$/.test(slug)) continue;
-    const d = await lireJson<DetailEvenement>(c, `/v5/organizations/${org}/forms/Event/${slug}/public`, "detail", f);
+    let d: DetailEvenement;
+    try { d = await lireJson<DetailEvenement>(c, `/v5/organizations/${org}/forms/Event/${slug}/public`, "detail", f); }
+    catch (e) {
+      // Un détail introuvable (événement retiré entre la liste et le détail) n'arrête pas la lecture des autres.
+      if (e instanceof ErreurHelloAsso && e.statut === 404) { detailsManquants.push(slug); continue; }
+      throw e;
+    }
     const ev = evenementDepuisApi(x, d, aujourdhui);
-    if (ev) sortie.push(ev);
+    if (ev) evenements.push(ev);
   }
-  return sortie;
+  return { evenements, tronquee, detailsManquants, complete: !tronquee && detailsManquants.length === 0 };
 }
 
 // ─── Formulaire public « Vos inscriptions sont sur HelloAsso ? » ───────────────

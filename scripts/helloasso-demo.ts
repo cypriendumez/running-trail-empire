@@ -27,13 +27,15 @@ async function main() {
 
   const verification = await verifierCles(cles, org);
   if (!verification.ok) { console.error(`Vérification refusée : ${verification.raison}`); process.exit(1); }
-  const evenements = await lireEvenements(cles, org, aujourdhui);
+  const lecture = await lireEvenements(cles, org, aujourdhui);
+  const evenements = lecture.evenements;
   const lignes = evenements.flatMap((e) => lignesHelloAsso(e, org, maintenant));
 
   const rapport = {
     genere_le: maintenant,
     api: "bac à sable HelloAsso (" + BASES_HELLOASSO.sandbox + ")",
     association: { slug: org, nom: verification.nom, evenements_vus: verification.evenements },
+    lecture_complete: lecture.complete,
     evenements: evenements.map((e) => ({
       formSlug: e.formSlug, titre: e.titre, date: e.date, url: e.url, lieu: e.lieu,
       distances_lues: e.distances, tarifs_sans_distance: e.tarifsSansDistance,

@@ -58,15 +58,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "indisponible" }, { status: 503 });
   }
 
-  // Une connexion déjà en attente ou active ne s'écrase pas par un formulaire public.
-  const { data: deja, error: eDeja } = await admin.from(TABLE_HELLOASSO)
-    .select("id, statut").eq("organisation_slug", d.org).maybeSingle();
-  if (eDeja) {
-    await journaliserEchec(admin, { source: "helloasso", url: "/api/courses/helloasso", message: estTableAbsente(eDeja) ? MESSAGE_TABLE_ABSENTE : `Connexions illisibles : ${eDeja.message}` });
-    return NextResponse.json({ ok: false, error: "indisponible" }, { status: 503 });
-  }
-  if (deja && deja.statut !== "revoquee") return NextResponse.json({ ok: false, error: "deja_connectee" }, { status: 409 });
-
   // VÉRIFICATION EN DIRECT, avant toute écriture.
   let base: string;
   try { base = baseHelloAsso(); } catch (e) {
@@ -77,6 +68,17 @@ export async function POST(req: Request) {
   if (!verdict.ok) {
     return NextResponse.json({ ok: false, error: verdict.raison }, { status: verdict.raison === "indisponible" ? 503 : 400 });
   }
+
+  // Une connexion déjà en attente ou active ne s'écrase pas par un formulaire public.
+  // ⚠️ APRÈS la vérification des clés (propriété comprise) : répondu avant, le 409 disait à un anonyme
+  // quelles associations sont reliées à Pacevo (relecture du 30/11).
+  const { data: deja, error: eDeja } = await admin.from(TABLE_HELLOASSO)
+    .select("id, statut").eq("organisation_slug", d.org).maybeSingle();
+  if (eDeja) {
+    await journaliserEchec(admin, { source: "helloasso", url: "/api/courses/helloasso", message: estTableAbsente(eDeja) ? MESSAGE_TABLE_ABSENTE : `Connexions illisibles : ${eDeja.message}` });
+    return NextResponse.json({ ok: false, error: "indisponible" }, { status: 503 });
+  }
+  if (deja && deja.statut !== "revoquee") return NextResponse.json({ ok: false, error: "deja_connectee" }, { status: 409 });
 
   const valeurs = {
     organisation_slug: d.org, client_id: d.clientId, client_secret_chiffre: chiffrerSecret(d.clientSecret, d.org, cle),

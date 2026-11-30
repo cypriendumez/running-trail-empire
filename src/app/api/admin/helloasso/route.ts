@@ -32,7 +32,7 @@ export async function GET(req: Request) {
     return r.ok ? NextResponse.json({ ok: true, connexions: r.connexions }) : NextResponse.json({ ok: false, error: r.erreur }, { status: 503 });
   }
   const r = await evenementsDeConnexion(admin, id, jourFrance(), new Date().toISOString());
-  return r.ok ? NextResponse.json({ ok: true, evenements: r.evenements }) : NextResponse.json({ ok: false, error: r.erreur }, { status: r.statut });
+  return r.ok ? NextResponse.json({ ok: true, evenements: r.evenements, complete: r.complete, tronquee: r.tronquee, detailsManquants: r.detailsManquants }) : NextResponse.json({ ok: false, error: r.erreur }, { status: r.statut });
 }
 
 export async function POST(req: Request) {

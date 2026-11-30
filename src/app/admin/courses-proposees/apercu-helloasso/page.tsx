@@ -32,7 +32,7 @@ export default async function ApercuHelloAssoPage() {
   let erreur: string | null = null;
   try {
     const evs = await lireEvenements({ base: BASES_HELLOASSO.sandbox, clientId, clientSecret }, org, jourFrance());
-    lignes = evs.flatMap((e) => lignesHelloAsso(e, org, maintenant));
+    lignes = evs.evenements.flatMap((e) => lignesHelloAsso(e, org, maintenant));
   } catch (e) { erreur = e instanceof Error ? e.message : String(e); }
 
   return (

@@ -17,11 +17,11 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import {
   distancesDuLibelle, evenementDepuisApi, lignesHelloAsso, sourceIdHelloAsso, baseHelloAsso, BASES_HELLOASSO,
-  slugAssociation, verifierCles, viderJetons, lireDemandeConnexion, estSourceHelloAsso,
+  slugAssociation, verifierCles, viderJetons, lireDemandeConnexion, estSourceHelloAsso, lireEvenements, PAGES_MAX, DETAILS_MAX,
   type FormulaireListe, type DetailEvenement,
 } from "../src/lib/races/helloasso";
 import { chiffrerSecret, dechiffrerSecret, cleChiffrement, masquerId } from "../src/lib/races/helloassoSecret";
-import { synchroniserHelloAsso, activerConnexion, revoquerConnexion, listerConnexions } from "../src/lib/races/helloassoConnexions";
+import { synchroniserHelloAsso, activerConnexion, revoquerConnexion, listerConnexions, appliquerLignes, CHAMPS_HELLOASSO } from "../src/lib/races/helloassoConnexions";
 import { HELLOASSO_TEXTES } from "../src/components/races/helloassoI18n";
 import { C } from "../src/app/courses/coursesI18n";
 
@@ -67,15 +67,21 @@ function fauxClient(repondre: (o: Op) => { data?: unknown; error?: unknown }) {
   };
 }
 /** Faux HelloAsso : jeton, « mes organisations », liste, détail. */
-function fauxHelloAsso(o: { jeton?: number; orgs?: string[]; panne?: boolean } = {}): typeof fetch {
-  return (async (url: string | URL) => {
+const compteur = { jetons: 0 };
+function fauxHelloAsso(o: { jeton?: number; orgs?: string[]; panne?: boolean; secretAttendu?: string; formulaires?: FormulaireListe[]; totalPages?: number; detail404?: string[] } = {}): typeof fetch {
+  return (async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
     if (o.panne) throw new Error("fetch failed");
     const rep = (status: number, corps: unknown) => new Response(JSON.stringify(corps), { status, headers: { "Content-Type": "application/json" } });
-    if (u.endsWith("/oauth2/token")) return o.jeton && o.jeton !== 200 ? rep(o.jeton, { error: "unauthorized_client" }) : rep(200, { access_token: "jeton-factice", expires_in: 1800 });
+    if (u.endsWith("/oauth2/token")) {
+      compteur.jetons++;
+      if (o.secretAttendu && new URLSearchParams(String(init?.body ?? "")).get("client_secret") !== o.secretAttendu) return rep(401, { error: "unauthorized_client" });
+      return o.jeton && o.jeton !== 200 ? rep(o.jeton, { error: "unauthorized_client" }) : rep(200, { access_token: "jeton-factice", expires_in: 1800 });
+    }
     if (u.includes("/users/me/organizations")) return rep(200, (o.orgs ?? ["club-test-pacevo"]).map((s) => ({ organizationSlug: s, name: "Club test Pacevo" })));
-    if (/\/forms\?formTypes=Event/.test(u)) return rep(200, { data: [LISTE], pagination: { totalPages: 1 } });
-    if (u.endsWith("/forms/Event/trail-test-pacevo/public")) return rep(200, DETAIL);
+    if (/\/forms\?formTypes=Event/.test(u)) return rep(200, { data: o.formulaires ?? [LISTE], pagination: { totalPages: o.totalPages ?? 1 } });
+    const m = u.match(/\/forms\/Event\/([a-z0-9-]+)\/public$/);
+    if (m && !(o.detail404 ?? []).includes(m[1])) return rep(200, { ...DETAIL, title: m[1] === "trail-test-pacevo" ? DETAIL.title : m[1], url: `${URL_EV.replace("trail-test-pacevo", m[1])}` });
     return rep(404, {});
   }) as typeof fetch;
 }
@@ -294,7 +300,7 @@ const CONNEXION = { id: "c1", organisation_slug: "club-test-pacevo", client_id: 
     const adm2 = fauxClient((o) => o.table === "helloasso_connexions" && o.op === "select" ? { data: CONNEXION } : o.op === "delete" ? { data: [{ id: 1 }, { id: 2 }] } : {});
     const rv = await revoquerConnexion(adm2 as never, "c1");
     assert.deepEqual(rv, { ok: true, retirees: 2 });
-    assert.deepEqual(adm2.ops.find((o) => o.op === "update")?.val, { client_secret_chiffre: "", statut: "revoquee" });
+    assert.deepEqual(adm2.ops.find((o) => o.op === "update")?.val, { client_secret_chiffre: "", contact_email: null, statut: "revoquee" });
     assert.deepEqual(adm2.ops.find((o) => o.op === "delete")?.filtres.find((f) => f[0] === "like"), ["like", "source_id", "helloasso:club-test-pacevo:%"]);
   });
 
@@ -388,6 +394,95 @@ const CONNEXION = { id: "c1", organisation_slug: "club-test-pacevo", client_id: 
       const s = code(f);
       assert.doesNotMatch(s, /import \{[^}]*\} from "@\/lib\/races\/helloasso(Connexions|Secret)?"/, f);
     }
+  });
+
+
+  console.log("\nHelloAsso — corrections de la double relecture (30/11)");
+
+  await test("cache de jetons : un client ID valide + secret FAUX ne réutilise pas le jeton en cache", async () => {
+    viderJetons();
+    const f = fauxHelloAsso({ secretAttendu: SECRET });
+    const bon = { base: BASES_HELLOASSO.prod, clientId: "abcdef0123456789", clientSecret: SECRET };
+    await lireEvenements(bon, "club-test-pacevo", AUJ, f); // met un jeton en cache pour le bon secret
+    // Le cache ne sert pas le jeton du bon secret à un autre secret (lecture d'abord : un refus de jeton
+    // vide l'entrée du cache, ce qui masquerait un cache indexé sans le secret).
+    await assert.rejects(lireEvenements({ ...bon, clientSecret: "secret-faux-mais-bien-forme" }, "club-test-pacevo", AUJ, f));
+    viderJetons();
+    await lireEvenements(bon, "club-test-pacevo", AUJ, f);
+    const r = await verifierCles({ ...bon, clientSecret: "secret-faux-mais-bien-forme" }, "club-test-pacevo", f);
+    assert.deepEqual(r, { ok: false, raison: "cles_refusees" });
+  });
+
+  await test("verifierCles demande TOUJOURS un jeton frais (jamais le cache)", async () => {
+    viderJetons();
+    const f = fauxHelloAsso();
+    const bon = { base: BASES_HELLOASSO.prod, clientId: "abcdef0123456789", clientSecret: SECRET };
+    const avant = compteur.jetons;
+    assert.ok((await verifierCles(bon, "club-test-pacevo", f)).ok);
+    assert.ok((await verifierCles(bon, "club-test-pacevo", f)).ok);
+    assert.equal(compteur.jetons - avant, 2, "deux vérifications = deux jetons demandés");
+  });
+
+  await test("route publique : « déjà reliée » répondu APRÈS la vérification des clés (pas d'énumération anonyme)", () => {
+    const r = code("src/app/api/courses/helloasso/route.ts");
+    const iRefus = r.indexOf("if (!verdict.ok) {");
+    const iDejaLu = r.indexOf(".from(TABLE_HELLOASSO)");
+    const iDeja = r.indexOf('error: "deja_connectee"');
+    assert.ok(iRefus > 0 && iDejaLu > iRefus && iDeja > iDejaLu, "le 409 « deja_connectee » précède la vérification des clés");
+  });
+
+  await test("lecture tronquée (pages ou détails au-delà des plafonds) : signalée, et RIEN n'est retiré", async () => {
+    viderJetons();
+    const bon = { base: BASES_HELLOASSO.prod, clientId: "abcdef0123456789", clientSecret: SECRET };
+    const pages = await lireEvenements(bon, "club-test-pacevo", AUJ, fauxHelloAsso({ totalPages: PAGES_MAX + 1 }));
+    assert.equal(pages.tronquee, true);
+    assert.equal(pages.complete, false);
+    const beaucoup = Array.from({ length: DETAILS_MAX + 1 }, (_, i) => ({ ...LISTE, formSlug: `course-${i}` }));
+    const details = await lireEvenements(bon, "club-test-pacevo", AUJ, fauxHelloAsso({ formulaires: beaucoup }));
+    assert.equal(details.tronquee, true);
+    assert.equal(details.evenements.length, DETAILS_MAX);
+    assert.equal((await lireEvenements(bon, "club-test-pacevo", AUJ, fauxHelloAsso())).complete, true);
+    // appliquerLignes : une course absente de la lecture incomplète reste au calendrier.
+    const admin = fauxClient((o) => o.table === "races" && o.op === "select" ? { data: [{ id: "r9", source_id: "helloasso:club-test-pacevo:ancienne:10", date: "2027-05-01" }] } : {});
+    const b = await appliquerLignes(admin as never, "club-test-pacevo", lignesHelloAsso(ev(), "club-test-pacevo", MAINT), AUJ, false);
+    assert.ok(!admin.ops.some((o) => o.op === "delete"), "une lecture tronquée a retiré une course");
+    assert.equal(b.retraitSuspendu, true);
+    const admin2 = fauxClient((o) => o.table === "races" && o.op === "select" ? { data: [{ id: "r9", source_id: "helloasso:club-test-pacevo:ancienne:10", date: "2027-05-01" }] } : {});
+    await appliquerLignes(admin2 as never, "club-test-pacevo", lignesHelloAsso(ev(), "club-test-pacevo", MAINT), AUJ, true);
+    assert.ok(admin2.ops.some((o) => o.op === "delete"), "une lecture complète doit retirer l'événement disparu");
+  });
+
+  await test("synchro : un détail en 404 n'écarte pas la connexion ; les autres événements sont publiés, rien n'est retiré", async () => {
+    viderJetons();
+    const deux = [LISTE, { ...LISTE, formSlug: "course-retiree" }];
+    const admin = fauxClient((o) => o.table === "helloasso_connexions" && o.op === "select" ? { data: [CONNEXION] }
+      : o.table === "races" && o.op === "select" ? { data: [{ id: "r9", source_id: "helloasso:club-test-pacevo:course-retiree:10", date: "2027-05-01" }] }
+      : o.table === "error_logs" && o.op === "select" ? { data: [] } : {});
+    const r = await synchroniserHelloAsso(admin as never, AUJ, MAINT, fauxHelloAsso({ formulaires: deux, detail404: ["course-retiree"] }));
+    assert.ok(r.ok, JSON.stringify(r.bilans));
+    const majConnexion = admin.ops.filter((o) => o.table === "helloasso_connexions" && o.op === "update").map((o) => o.val as Record<string, unknown>);
+    assert.ok(majConnexion.every((v) => !("derniere_erreur" in v)), "la connexion a été mise de côté pour un seul détail en 404");
+    assert.equal((admin.ops.find((o) => o.table === "races" && o.op === "insert")?.val as unknown[]).length, 2);
+    assert.ok(!admin.ops.some((o) => o.table === "races" && o.op === "delete"));
+    assert.ok(admin.ops.some((o) => o.table === "error_logs" && o.op === "insert" && /course-retiree/.test(JSON.stringify(o.val))));
+  });
+
+  await test("mise à jour d'une course existante : seuls les champs venus de HelloAsso sont réécrits", async () => {
+    const admin = fauxClient((o) => o.table === "races" && o.op === "select" ? { data: [{ id: "r1", source_id: "helloasso:club-test-pacevo:trail-test-pacevo:10", date: "2027-04-18" }] } : {});
+    await appliquerLignes(admin as never, "club-test-pacevo", lignesHelloAsso(ev(), "club-test-pacevo", MAINT), AUJ, true);
+    const maj = admin.ops.find((o) => o.table === "races" && o.op === "update")?.val as Record<string, unknown>;
+    assert.ok(maj, "aucune mise à jour");
+    for (const k of Object.keys(maj)) assert.ok((CHAMPS_HELLOASSO as readonly string[]).includes(k), `champ réécrit à tort : ${k}`);
+    for (const k of ["type", "distance_km", "organization", "elevation_gain_m", "source_id"]) assert.ok(!(k in maj), k);
+    assert.equal(maj.date, "2027-04-18");
+    assert.equal(maj.registration_url, URL_EV);
+  });
+
+  await test("révocation : l'adresse de contact est effacée aussi, et la politique le dit (5 langues)", () => {
+    const legal = readFileSync("src/app/legalI18n.ts", "utf8");
+    for (const t of ["le secret et l'adresse de contact sont alors effacés", "the secret and the contact address are then erased",
+      "Das Secret und die Kontaktadresse werden dann gelöscht", "el secreto y la dirección de contacto se borran",
+      "o segredo e o endereço de contacto são então apagados"]) assert.ok(legal.includes(t), t);
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
