@@ -61,6 +61,7 @@ export function SiteFooter({ newsletter = true }: { newsletter?: boolean }) {
       liens: [
         { href: "/notre-histoire", label: c.nav.story },
         { href: "/contact", label: f.contact },
+        { href: "/courses/ajouter", label: f.addRace },
       ],
     },
     {

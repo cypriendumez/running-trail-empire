@@ -21,6 +21,9 @@ export function Liste({
     <main className="mx-auto max-w-4xl px-5 py-10 sm:py-14">
       <h1 className="text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl">{titre}</h1>
       <p className="mt-2 text-zinc-600">{t("index.sous")}</p>
+      <p className="mt-2 text-sm">
+        <Link href="/courses/ajouter" className="font-medium text-emerald-700 underline-offset-2 hover:underline">{t("index.ajouter")}</Link>
+      </p>
 
       {regions.length > 0 && (
         <nav className="mt-6 flex flex-wrap gap-2">
