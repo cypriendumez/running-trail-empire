@@ -13,6 +13,7 @@ import { metricLabel, metricUnit, type Metric } from "@/lib/challenges/progress"
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
+import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 
 export type ClubVue = {
   id: string; name: string; description: string | null; city: string | null;
@@ -26,6 +27,8 @@ export type DefiVue = {
   daysLeft: number | null; notStarted: boolean;
   classement: { userId: string; name: string; value: number; rank: number; done: boolean }[];
   moi: string;
+  /** J'ai créé ce défi : pas de « Signaler » sur le sien. */
+  mien: boolean;
 };
 
 const nb = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1).replace(".", ","));
@@ -118,6 +121,8 @@ function CarteDefi({ d }: { d: DefiVue }) {
             <h2 className="font-semibold text-zinc-900">{d.name}</h2>
             {d.done && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">{t("clubs.done")}</span>}
             {d.clubName && <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-500">{d.clubName}</span>}
+            {/* Audit des stores (30/11/2026, B1) : le défi d'un autre se signale. */}
+            {!d.mien && <BoutonSignaler type="defi" id={d.id} />}
           </div>
           <p className="mt-0.5 text-xs text-zinc-500">
             {metricLabel(d.metric, lang)} · {t("clubs.goal")} {nb(d.target)} {metricUnit(d.metric, lang)} · {etat}
@@ -207,6 +212,8 @@ function CarteClub({ c }: { c: ClubVue }) {
             <h2 className="font-semibold text-zinc-900">{c.name}</h2>
             {c.role === "owner" && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700">{t("clubs.owner")}</span>}
             {c.visibility === "private" && <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-500">{t("clubs.private")}</span>}
+            {/* Audit des stores (30/11/2026, B1) : le club d'un autre se signale. */}
+            {c.role !== "owner" && <BoutonSignaler type="club" id={c.id} />}
           </div>
           <p className="mt-0.5 flex items-center gap-2 text-xs text-zinc-500">
             {c.member_count > 1 ? t("clubs.members", { n: c.member_count }) : t("clubs.member1", { n: c.member_count })}
