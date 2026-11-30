@@ -1,0 +1,184 @@
+/**
+ * TRANSPARENCE DE L'IA, FIGÉE (30/11/2026).
+ *
+ * Règlement (UE) 2024/1689 sur l'IA, art. 50(1) et 50(5), applicable depuis le 02/08/2026 :
+ * une personne qui échange avec un système d'IA doit en être informée, au plus tard à la
+ * première interaction. L'audit juridique du 30/11/2026 (partie 5, B2, B3, I1, I2) a trouvé :
+ *   - B2 : l'assistant d'aide (« Aide », « Je regarde ton compte ») ne disait nulle part
+ *     qu'il était une IA, et renvoyait vers « le coach », qui est un humain ;
+ *   - B3 : une route admin (`claude-advice`) demandait au modèle « Ne mentionne PAS que tu
+ *     es une IA », et le texte partait chez l'athlète comme « conseil de votre coach » ;
+ *   - I1 : l'analyse de séance et le bilan de la semaine, rédigés par Gemini, étaient
+ *     signés « ton coach » (écran et e-mail du lundi) ;
+ *   - I2 : les CGU disaient les plans « générés par intelligence artificielle », alors que
+ *     `buildWeekPlan` est déterministe, sans modèle (la page Méthode a raison).
+ *
+ *   npx tsx tests/transparence-ia.test.ts
+ */
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { LEGAL } from "../src/app/legalI18n";
+import { T } from "../src/lib/i18n/translations";
+import { SOUS_TRAITANTS } from "../src/lib/brand/editeur";
+
+let ok = 0, ko = 0;
+function t(nom: string, f: () => void) {
+  try { f(); ok++; console.log(`  ✓ ${nom}`); } catch (e) { ko++; console.error(`  ✗ ${nom}\n    ${(e as Error).message.split("\n")[0]}`); }
+}
+const lire = (f: string) => readFileSync(f, "utf8");
+// Le CODE seul : blocs /* */, lignes // et fins de ligne // (jamais « :// » d'une adresse).
+const code = (f: string) => lire(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+function fichiers(dossier: string): string[] {
+  return readdirSync(dossier).flatMap((n) => {
+    const p = join(dossier, n);
+    return statSync(p).isDirectory() ? fichiers(p) : /\.(ts|tsx|mjs|js)$/.test(n) ? [p] : [];
+  });
+}
+const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
+/** « IA » dans les cinq langues : IA (fr, es, pt), AI (en), KI (de). */
+const IA = /\b(IA|AI|KI)\b/;
+/** Les mots qui désignent le coach HUMAIN de la Messagerie, dans les cinq langues. */
+const COACH = /coach|entrenador|treinador/i;
+
+/** Les valeurs d'une clé dans une table `Record<langue, {...}>` déclarée dans un composant. */
+function valeurs(src: string, cle: string): string[] {
+  return [...src.matchAll(new RegExp(`\\b${cle}: "([^"]*)"`, "g"))].map((m) => m[1]);
+}
+
+console.log("\n=== B2 : L'ASSISTANT D'AIDE DIT QU'IL EST UNE IA ===\n");
+
+const BULLE = "src/components/support/SupportBubble.tsx";
+const ROUTE_SUPPORT = "src/app/api/ai/support/route.ts";
+
+t("la bulle annonce l'IA dans l'en-tête, l'accueil et l'avis, dans les 5 langues", () => {
+  const src = code(BULLE);
+  for (const cle of ["sub", "seed", "avis"]) {
+    const v = valeurs(src, cle);
+    assert.equal(v.length, 5, `« ${cle} » n'existe pas dans les 5 langues (${v.length})`);
+    for (const s of v) assert.match(s, IA, `« ${cle} » ne dit pas que l'assistant est une IA : « ${s} »`);
+  }
+  for (const s of valeurs(src, "avis")) assert.match(s, /Gemini/, `l'avis ne nomme plus le modèle : « ${s} »`);
+  for (const cle of ["ia", "humain", "msg", "contact"]) {
+    assert.equal(valeurs(src, cle).length, 5, `« ${cle} » manque dans une langue`);
+  }
+  for (const s of valeurs(src, "ia")) assert.match(s, IA, `la marque des réponses ne dit pas « IA » : « ${s} »`);
+});
+
+t("l'avis est rendu en tête du fil, avec les deux canaux humains qui existent", () => {
+  const src = code(BULLE);
+  // Le site d'appel, pas la table : l'avis doit S'AFFICHER, avant le fil de messages.
+  const avis = src.indexOf('<div data-avis-ia');
+  const fil = src.indexOf("{shown.map((m, i) => (");
+  assert.ok(avis > 0 && fil > avis, "l'avis d'IA n'est plus rendu avant le fil de messages");
+  const bloc = src.slice(avis, fil);
+  assert.match(bloc, /\{t\("avis"\)\}/, "l'avis d'IA n'est plus affiché");
+  assert.match(bloc, /<Link href="\/dashboard\/messages"[^\n]*?>\{t\("msg"\)\}<\/Link>/, "le lien vers la Messagerie a disparu de l'avis");
+  assert.match(bloc, /<Link href="\/contact"[^\n]*?>\{t\("contact"\)\}<\/Link>/, "le lien vers la page Contact a disparu de l'avis");
+  // Les deux canaux doivent exister : un lien vers une page morte ne joint personne.
+  for (const f of ["src/app/dashboard/messages/page.tsx", "src/app/contact/page.tsx"]) assert.ok(existsSync(f), `${f} n'existe plus`);
+});
+
+t("chaque réponse rédigée par le modèle porte la marque « IA », la route la signale", () => {
+  const src = code(BULLE);
+  assert.match(src, /\{m\.ia \? \(\s*<span data-ai-generated[^>]*>\{t\("ia"\)\}<\/span>/, "une réponse du modèle n'est plus marquée « rédigée par IA »");
+  assert.match(src, /source: j\.source, ia: j\.ia === true \}/, "la bulle ne lit plus le drapeau `ia` de la route");
+  const route = code(ROUTE_SUPPORT);
+  assert.match(route, /return NextResponse\.json\(\{ reply: out\.text, ia: true \}\);/, "la réponse du modèle part sans le drapeau `ia`");
+  assert.match(route, /return NextResponse\.json\(\{ reply: e\.a, source: "memoire", ia: true \}\);/, "une réponse du modèle resservie de la mémoire part sans le drapeau `ia`");
+});
+
+t("l'invite système interdit au modèle de se présenter comme une personne", () => {
+  const route = code(ROUTE_SUPPORT);
+  assert.match(route, /Tu es une IA \(un modèle de langage\), pas une personne\./, "l'invite ne dit plus au modèle qu'il est une IA");
+  assert.match(route, /Ne te présente JAMAIS comme un humain, un membre de l'équipe ou le coach/, "l'invite ne défend plus au modèle de se dire humain");
+  assert.ok(!/propose d'écrire au coach/.test(route), "l'invite renvoie de nouveau vers « le coach » sans dire que c'est une personne");
+});
+
+console.log("\n=== B3 : AUCUNE CONSIGNE NE FAIT CACHER L'IA ===\n");
+
+t("la route admin claude-advice est supprimée, et plus rien ne l'appelle", () => {
+  assert.ok(!existsSync("src/app/api/admin/claude-advice/route.ts"), "la route qui faisait écrire un conseil « sans dire que c'est une IA » est revenue");
+  assert.ok(!existsSync("src/components/admin/AdminWorkflow.tsx"), "l'écran mort qui l'appelait est revenu");
+  const appels = fichiers("src").filter((f) => lire(f).includes("claude-advice"));
+  assert.deepEqual(appels, [], `claude-advice est encore cité : ${appels.join(", ")}`);
+  // Anthropic n'était appelé QUE par cette route : il n'est plus déclaré sous-traitant.
+  assert.ok(!SOUS_TRAITANTS.some((s) => s.nom === "Anthropic"), "Anthropic est déclaré sous-traitant sans être appelé");
+});
+
+t("aucun fichier de src/ ne demande à un modèle de taire qu'il est une IA", () => {
+  // Texte BRUT (commentaires compris) : la consigne vivait dans une chaîne, mais une copie
+  // en commentaire est un brouillon prêt à être recollé.
+  const INTERDITS = [
+    /ne (mentionne|dis|révèle|indique|précise|signale)\s+(pas|jamais|surtout pas)\s+(que tu es|que c'est|être)\s+(une |un )?(IA|intelligence artificielle|robot|bot|modèle|machine)/i,
+    /(ne\s+)?(cache|dissimule|tais)\s+(le fait\s+)?(que tu es|que c'est)\s+(une |un )?(IA|intelligence artificielle|robot|modèle)/i,
+    /(do not|don't|never)\s+(mention|say|reveal|disclose|admit)\s+(that\s+)?(you('re| are)|it is|it's)\s+(an?\s+)?(AI|bot|robot|language model|machine)/i,
+    /(fais|fait)[- ]toi passer pour un (humain|vrai coach)|pretend (to be|you are) (a )?human/i,
+  ];
+  const fautes: string[] = [];
+  for (const f of fichiers("src")) {
+    const txt = lire(f);
+    for (const re of INTERDITS) { const m = txt.match(re); if (m) fautes.push(`${f} : « ${m[0]} »`); }
+  }
+  assert.deepEqual(fautes, [], `consigne qui fait cacher l'IA : ${fautes.join(" | ")}`);
+});
+
+console.log("\n=== I1 : LES TEXTES RÉDIGÉS PAR L'IA NE SONT PLUS SIGNÉS « TON COACH » ===\n");
+
+t("l'analyse de séance : titre « IA », aucun « coach », mention sous le texte, dans les 5 langues", () => {
+  for (const l of LANGUES) {
+    const d = T[l] as Record<string, string>;
+    assert.match(d["an.titre"] ?? "", IA, `${l} : le titre de l'analyse ne dit pas « IA »`);
+    for (const k of ["an.titre", "an.encours", "an.verrou", "an.tronquee"]) {
+      assert.ok(!COACH.test(d[k] ?? ""), `${l} : « ${k} » attribue de nouveau l'analyse au coach : « ${d[k]} »`);
+    }
+    assert.match(d["an.mention"] ?? "", IA, `${l} : la mention « rédigé par IA » manque`);
+  }
+  const comp = code("src/components/activity/AnalyseCoach.tsx");
+  assert.match(comp, /<div className="space-y-2" data-ai-generated>[\s\S]*?<p className="text-xs text-zinc-400">\{textes\.mention\}<\/p>/, "l'analyse rendue n'affiche plus la mention « rédigé par IA »");
+  assert.match(code("src/app/dashboard/activite/page.tsx"), /mention: T\[langue\]\["an\.mention"\]/, "la page de l'activité ne passe plus la mention");
+});
+
+t("le bilan de la semaine : chargement sans « coach », mention sous le texte du modèle, 5 langues", () => {
+  const src = code("src/components/dashboard/BilanSemaine.tsx");
+  const charge = valeurs(src, "charge"), mention = valeurs(src, "mention");
+  assert.equal(charge.length, 5); assert.equal(mention.length, 5, "la mention manque dans une langue");
+  for (const s of charge) assert.ok(!COACH.test(s), `le bilan est de nouveau « relu par le coach » : « ${s} »`);
+  for (const s of mention) assert.match(s, IA, `la mention du bilan ne dit pas « IA » : « ${s} »`);
+  assert.match(src, /parIa \? \(\s*<div data-ai-generated>[\s\S]*?\{t\.mention\}/, "le bilan rendu n'affiche plus la mention « rédigé par IA »");
+});
+
+t("l'e-mail du lundi : le lien et la mention disent « IA », jamais « coach »", () => {
+  const src = code("src/lib/notify/planSemaine.ts");
+  const lien = valeurs(src, "bilanLire"), mention = valeurs(src, "mentionIa");
+  assert.equal(lien.length, 5); assert.equal(mention.length, 5, "la mention manque dans une langue de l'e-mail");
+  for (const s of lien) { assert.ok(!COACH.test(s), `l'e-mail annonce de nouveau le bilan « du coach » : « ${s} »`); assert.match(s, IA); }
+  for (const s of mention) assert.match(s, IA);
+});
+
+console.log("\n=== I2 : LES CGU DISENT EXACTEMENT CE QUE FAIT L'IA ===\n");
+
+const SANS_IA = { fr: /sans intelligence artificielle/, en: /without artificial intelligence/, de: /ohne künstliche Intelligenz/, es: /sin inteligencia artificial/, pt: /sem inteligência artificial/ } as const;
+const PLAN_PAR_IA = /plans? d'entraînement générés|training plans.{0,20}AI|AI-generated[^.]*plans|KI-generierte[^.]*Trainingspläne|planes de entrenamiento generados por IA|planos de treino gerados por IA/;
+
+t("CGU 3 : le plan est calculé sans IA, l'IA (Gemini) rédige les textes, dans les 5 langues", () => {
+  for (const l of LANGUES) {
+    const s = LEGAL[l].terms.sections.find((x) => x.title.startsWith("3. "));
+    const texte = [...(s?.paras ?? []), ...(s?.list ?? [])].join(" ");
+    assert.ok(!PLAN_PAR_IA.test(texte), `${l} : les CGU disent de nouveau le plan généré par IA`);
+    assert.match(texte, SANS_IA[l], `${l} : les CGU ne disent plus que le plan est calculé sans IA`);
+    assert.match(texte, /Gemini/, `${l} : les CGU ne nomment plus le modèle qui rédige les textes`);
+  }
+});
+
+t("politique de confidentialité : plus d'Anthropic, plus de « plans générés par IA »", () => {
+  for (const l of LANGUES) {
+    const texte = LEGAL[l].privacy.sections.flatMap((s) => [s.title, ...(s.paras ?? []), ...(s.list ?? [])]).join(" ");
+    assert.ok(!/Anthropic|Claude/.test(texte), `${l} : la politique cite encore Anthropic (Claude), qui n'est plus appelé`);
+    assert.ok(!PLAN_PAR_IA.test(texte) && !/(Analyse par IA|AI analysis|KI-Analyse|Análisis por IA|Análise por IA)\s*:[^.]*(plans?|Pläne|planes|planos)/.test(texte),
+      `${l} : la politique dit de nouveau le plan généré par IA`);
+  }
+});
+
+console.log(`\n${ok} test(s) passé(s), ${ko} échec(s)`);
+if (ko) process.exit(1);

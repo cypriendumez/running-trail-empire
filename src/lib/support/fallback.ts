@@ -202,11 +202,11 @@ export function reponseImmediate(question: string, lang = "fr"): string | null {
 /** Message servi quand l'IA est indisponible ET qu'aucune correspondance n'est trouvée.
  *  Il DIT que l'assistant est dégradé plutôt que de laisser croire à une réponse complète. */
 export const FALLBACK_MISS: Record<string, string> = {
-  fr: "L'assistant intelligent est momentanément indisponible et je n'ai pas trouvé de réponse toute prête à ta question. Écris au coach depuis la Messagerie — il te répondra directement.",
-  en: "The smart assistant is temporarily unavailable and I found no ready-made answer to your question. Write to your coach from Messages — he will reply directly.",
-  de: "Der intelligente Assistent ist vorübergehend nicht verfügbar und ich habe keine vorgefertigte Antwort gefunden. Schreib deinem Coach über Nachrichten — er antwortet dir direkt.",
-  es: "El asistente inteligente no está disponible por ahora y no he encontrado una respuesta preparada. Escribe a tu entrenador desde Mensajería — te responderá directamente.",
-  pt: "O assistente inteligente está indisponível de momento e não encontrei uma resposta pronta. Escreve ao teu treinador a partir das Mensagens — ele responde diretamente.",
+  fr: "L'assistant IA est momentanément indisponible et je n'ai pas trouvé de réponse toute prête à ta question. Écris à l'équipe depuis la Messagerie : une personne te répondra.",
+  en: "The AI assistant is temporarily unavailable and I found no ready-made answer to your question. Write to the team from Messages: a person will reply.",
+  de: "Der KI-Assistent ist vorübergehend nicht verfügbar und ich habe keine vorgefertigte Antwort gefunden. Schreib dem Team über Nachrichten: Ein Mensch antwortet dir.",
+  es: "El asistente de IA no está disponible por ahora y no he encontrado una respuesta preparada. Escribe al equipo desde Mensajería: te responderá una persona.",
+  pt: "O assistente de IA está indisponível de momento e não encontrei uma resposta pronta. Escreve à equipa a partir das Mensagens: uma pessoa vai responder-te.",
 };
 
 /** Bandeau ajouté devant une réponse de repli : l'utilisateur doit savoir qu'il lit une
