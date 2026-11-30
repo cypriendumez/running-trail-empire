@@ -1,6 +1,6 @@
 # Registre des sources du calendrier des courses (@Dossard)
 
-*Ouvert le 29/11/2026. Verdict de `@Trésorier` du 29/11/2026 sur dossier de preuves (pages, en-têtes HTTP,
+*Ouvert le 29/11/2026 ; complété le 30/11/2026 (dix sites proposés par Cyprien, pièces dans `sources-courses/sites-proposes-30-11/`). Verdict de `@Trésorier` du 29/11/2026 sur dossier de preuves (pages, en-têtes HTTP,
 SHA-256, CGU, robots.txt), gardé HORS dépôt dans `~/Desktop/Pacevo/preuves/courses-nuit/sources-courses/`.
 Une source vue et refusée ne se réexamine pas sans changement de sa page. Dépôt public : aucune donnée
 personnelle ici.*
@@ -38,7 +38,12 @@ vérifier seulement.
 | Klikego, Njuko, Protiming, ATS-Sport, Le-Sportif, UTMB, Chronopuces, Yaka-Chrono, Timepulse, i-Run, Betrail, Jogging International, Trail Endurance Mag, FSGT | Conditions qui interdisent la reprise ou les robots (clauses citées dans le dossier de preuves). |
 | Kikourou, courseapied.net, 3wsport, RunTrail, Sporkrono, UFOLEP | Aucune licence écrite. |
 | Bases de la FFA (bases.athle.fr, calendrier) | `robots.txt` : `Disallow: /` ; aucun export ni API ouverts. |
-| ahotu, itra.run, Miles Republic, ipitos, L'Équipe | Accès refusé au robot (403, 429) : non examinables, donc non utilisables. |
+| ahotu, itra.run, ipitos, L'Équipe | Accès refusé au robot (403, 429) : non examinables, donc non utilisables. |
+| Miles Republic (fr.milesrepublic.com) | Revu le 30/11/2026 : accès refusé au robot le 29/11 (403) ; `robots.txt` bloque `ClaudeBot`, `GPTBot`, `CCBot`… (`Disallow: /`), `/catalog-export.json` et ses propres pages de conditions pour tous. Non examinable, donc non utilisable. |
+| Time To (timeto.com, A.S.O.) | CGU du 10/11/2026, art. 4.20 : robots et extraction interdits « sans notre consentement écrit préalable » (seuls les moteurs de recherche publics sont autorisés) ; art. 4.19 : même un lien vers le site demande une autorisation écrite. Plateforme d'inscription. |
+| Preparun (preparun.com) | Concurrent (plans d'entraînement). Une « API publique de recherche » existe (`/api/search`, décrite dans `llms.txt` pour les assistants), mais les mentions légales interdisent toute « exploitation, partielle ou totale […] sans autorisation préalable écrite » et aucune licence n'accompagne l'API. 1 194 courses (France, Espagne, Italie, Allemagne) : moins que le catalogue. Lue le 30/11/2026, non appelée. |
+| RunRun (runrun.fr) | Concurrent (plans d'entraînement). CGU art. 6 : toute reproduction ou publication de tout ou partie des éléments du site « interdite, sauf autorisation écrite préalable ». Aucune licence des données. |
+| Campus Coach, Red Bull, Casa del Travel | Articles de rédaction (droit d'auteur), pas des bases : une sélection de grandes courses déjà au catalogue. Rien à importer. |
 
 ## 4. Décisions et travaux en attente (au 29/11/2026)
 
