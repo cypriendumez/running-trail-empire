@@ -9,10 +9,8 @@ import { synchroniserHelloAsso } from "@/lib/races/helloassoConnexions";
 /**
  * SYNCHRONISATION HELLOASSO (30/11/2026) — connexions ACTIVES seulement (validées par Cyprien).
  *
- * ⚠️ PAS ENCORE BRANCHÉE. Pour l'activer : un workflow GitHub Actions quotidien (modèle :
- * `.github/workflows/courses-rafraichissement.yml`) qui appelle
- *   curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://pacevo.fr/api/cron/helloasso
- * (vercel.json est déjà à sa limite Hobby d'un cron par jour par tâche ; ne pas y toucher sans décision).
+ * Déclenchée chaque jour par `.github/workflows/helloasso-synchro.yml` (CRON_SECRET), suivie dans
+ * /admin → Automatisation. vercel.json reste à sa limite Hobby : ne pas y ajouter de cron.
  * Réponse 200 même si une association refuse durablement (la connexion est mise de côté, journalisée) ;
  * 500 seulement si la table est illisible.
  */
