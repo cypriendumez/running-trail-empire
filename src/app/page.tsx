@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { JOURS_ESSAI } from "@/lib/billing/access";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight, ChevronRight, Check, Menu, X,
   Bot, Heart, Trophy, Ghost, ShoppingBag, Zap, Watch, Mountain, MapPin, ClipboardList, GraduationCap, Medal,
@@ -210,6 +210,18 @@ export default function LandingPage() {
   const [periode, setPeriode] = useState<"mois" | "an">("mois");
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // ⚠️ REPLI DE LA PHOTO D'ACCUEIL (30/11/2026, constat de Cyprien sous Safari : le hero
+  // s'affichait parfois tout NOIR, texte présent, photo absente). Les fichiers sont sains
+  // et se décodent ; c'est le décodage AVIF/WebP du navigateur qui échoue par moments. Si
+  // l'image n'a rien pu peindre (`naturalWidth` à 0), on retire les sources AVIF/WebP et
+  // le navigateur retombe sur le JPEG, que tous savent lire. Vérifié aussi après
+  // l'hydratation : l'erreur a pu survenir AVANT que React n'écoute `onError`.
+  const [heroRepli, setHeroRepli] = useState(false);
+  const heroImg = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const img = heroImg.current;
+    if (img && img.complete && img.naturalWidth === 0) setHeroRepli(true);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -431,9 +443,11 @@ export default function LandingPage() {
           gagner de la finesse serait un mauvais échange.
         */}
         <picture>
-          <source type="image/avif" srcSet="/hero-paris-750.avif 750w, /hero-paris.avif 1400w, /hero-paris-1920.avif 1920w, /hero-paris-2560.avif 2560w" sizes="100vw" />
-          <source type="image/webp" srcSet="/hero-paris-750.webp 750w, /hero-paris.webp 1400w, /hero-paris-1920.webp 1920w, /hero-paris-2560.webp 2560w" sizes="100vw" />
+          {!heroRepli && <source type="image/avif" srcSet="/hero-paris-750.avif 750w, /hero-paris.avif 1400w, /hero-paris-1920.avif 1920w, /hero-paris-2560.avif 2560w" sizes="100vw" />}
+          {!heroRepli && <source type="image/webp" srcSet="/hero-paris-750.webp 750w, /hero-paris.webp 1400w, /hero-paris-1920.webp 1920w, /hero-paris-2560.webp 2560w" sizes="100vw" />}
           <img
+            ref={heroImg}
+            onError={() => setHeroRepli(true)}
             src="/hero-paris.jpg"
             srcSet="/hero-paris-750.jpg 750w, /hero-paris.jpg 1400w, /hero-paris-1920.jpg 1920w"
             sizes="100vw"
@@ -467,7 +481,13 @@ export default function LandingPage() {
               existe.
             */
             fetchPriority="high"
-            decoding="async"
+            /*
+              ⚠️ `sync`, PAS `async` (30/11/2026). En décodage asynchrone, Safari peignait
+              parfois le hero avant d'avoir décodé la grande variante, et la zone restait
+              NOIRE (capture de Cyprien). C'est l'image principale de la page : la décoder
+              avec la peinture ne retarde rien d'utile, elle est attendue de toute façon.
+            */
+            decoding="sync"
             /*
               ⚠️ MOBILE ANCRÉ À 70 %, ET C'EST UN CHOIX DE COMPOSITION DE CYPRIEN (14/09/2026).
               Au centrage par défaut, la bande verticale visible sur un téléphone tombait sur
