@@ -6,7 +6,7 @@ import { envoyerEmail } from "@/lib/email/envoyer";
 import { domaineRecoitDuCourrier, suggestionDomaine } from "@/lib/auth/domaineCourrier";
 import { statutCompte } from "@/lib/auth/statutCompte";
 import { autoriserPartage, cleParAdresse, ipDe } from "@/lib/auth/limiteur";
-import { champsConsentement, CONSENTEMENT_EFFACE } from "@/lib/auth/consentement";
+import { champsConsentement, CONSENTEMENT_EFFACE, deuxAccords } from "@/lib/auth/consentement";
 import { randomBytes } from "node:crypto";
 import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
 import { controlerNouveauMotDePasse } from "@/lib/auth/motDePasseFuite";
@@ -43,8 +43,8 @@ import { sansAdresse } from "@/lib/journal/sansAdresse";
  * sera redemandé au titulaire. (Google qui rejoint un tel compte : GoTrue retire déjà
  * l'identité non confirmée, `RemoveUnconfirmedIdentities`.)
  *
- * L'ACCORD AUX DONNÉES DE SANTÉ est exigé (`accord: true`, la case du formulaire) et
- * ENREGISTRÉ sur le compte — voir `lib/auth/consentement`.
+ * LES DEUX ACCORDS sont exigés (`accordCgu: true` et `accordSante: true`, deux cases
+ * distinctes du formulaire) et ENREGISTRÉS sur le compte — voir `lib/auth/consentement`.
  *
  * ⚠️ LE LIEN EST À USAGE UNIQUE ET DATÉ. Il n'est ni journalisé, ni renvoyé au client :
  * il ne sort d'ici que par l'e-mail.
@@ -55,7 +55,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "trop_de_requetes" }, { status: 429 });
   }
   const debut = Date.now();
-  const { email, password, fullName, lang, domaineConfirme, renvoi, motDePasseConnu, accord, captcha } = (await req.json().catch(() => ({}))) as { email?: string; password?: string; fullName?: string; lang?: string; domaineConfirme?: boolean; renvoi?: boolean; motDePasseConnu?: boolean; accord?: boolean; captcha?: unknown };
+  const corps = (await req.json().catch(() => ({}))) as { email?: string; password?: string; fullName?: string; lang?: string; domaineConfirme?: boolean; renvoi?: boolean; motDePasseConnu?: boolean; accordCgu?: unknown; accordSante?: unknown; captcha?: unknown };
+  const { email, password, fullName, lang, domaineConfirme, renvoi, motDePasseConnu, captcha } = corps;
   const adresse = String(email ?? "").trim().toLowerCase();
   const langue = String(lang ?? "fr");
   if (!adresse || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(adresse)) {
@@ -90,8 +91,9 @@ export async function POST(req: Request) {
   if (raisons.length) {
     return NextResponse.json({ ok: false, error: "mot_de_passe_faible", raisons }, { status: 400 });
   }
-  // La case d'accord (CGU + données de santé) : exigée ICI aussi, pas seulement par le HTML.
-  if (accord !== true) {
+  // Les DEUX cases (CGU et politique ; données de santé) : exigées ICI aussi, pas seulement
+  // par le HTML. Chacune est un geste distinct (RGPD art. 7(2)), voir `lib/auth/consentement`.
+  if (!deuxAccords(corps)) {
     return NextResponse.json({ ok: false, error: "accord_requis" }, { status: 400 });
   }
   // ⚠️ CAPTCHA (en sommeil sans `TURNSTILE_SECRET_KEY`). Vérifié ICI parce que GoTrue dispense de

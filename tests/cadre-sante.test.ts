@@ -314,8 +314,8 @@ function verifier(ctx: AthleteContext, p: ReturnType<typeof buildWeekPlan>, cas:
           // Le feu rouge vient APRÈS ces phrases, s'il reste de la place (entier, réduit à ses motifs ou au premier) : le
           // conseil dit déjà de ne pas prendre le départ, et l'orientation douleur dit qui consulter.
         }
-        // Ce que le coach ENREGISTRE : la coupe à 640, et le conseil Premium le plus long logé dans le « pourquoi ».
-        for (const enregistre of [why.slice(0, 640), composerPourquoi(why, "x".repeat(LONGUEUR_MAX)).slice(0, 640)])
+        // Ce que le coach ENREGISTRE : la coupe (POURQUOI_MAX), et le conseil Premium le plus long logé dans le « pourquoi ».
+        for (const enregistre of [why.slice(0, POURQUOI_MAX), composerPourquoi(why, "x".repeat(LONGUEUR_MAX)).slice(0, POURQUOI_MAX)])
           assert.ok(enregistre.includes(conseil), `${quand} : le conseil du malaise disparaît du « pourquoi » enregistré (${l}, ${why.length} caractères)`);
       }
     } else {

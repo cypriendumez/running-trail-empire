@@ -7,6 +7,7 @@ import Link from "next/link";
 import { RenfoGuide } from "@/components/training/RenfoGuide";
 import { fmtDistance, type UnitSystem } from "@/lib/units";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { jourLocal } from "@/lib/streak/compute";
 import { cleRealisme, realismeMasque as estMasque } from "@/lib/coach/realismeCle";
 import { afficherHeure } from "@/lib/races/heure";
@@ -22,6 +23,9 @@ export type PlannedText = { title?: string; subtitle?: string; why?: string; tag
 
 // `confirmed: false` = jour prévisionnel, que le coach automatique réajustera d'ici là.
 export type Planned = { date: string; type: string; title: string; detail: string; why: string; feel: string; tags: string[]; confirmed?: boolean;
+  /** Séance PROPOSÉE par le modèle et publiée par l'éditeur (`data.ia`) : le panneau du jour
+   *  le dit (règlement IA, art. 50 ; audit juridique du 30/11/2026). Absent = plan calculé. */
+  ia?: boolean;
   /** Créneau, quand la journée est doublée. Absent = séance unique. */
   moment?: "matin" | "soir";
   /** Traductions du plan. `type` n'y figure pas : il reste français partout, parce que
@@ -421,6 +425,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
               )}
               {coach.why && <div className="mt-3 max-w-2xl rounded-xl bg-white/10 p-3 text-sm leading-relaxed text-white/90 ring-1 ring-white/15"><b>{t("cal.panel.why")}&nbsp;:</b> {coach.why}</div>}
               {coach.feel && <div className="mt-2 flex max-w-2xl items-start gap-2 text-sm leading-relaxed text-white/80"><Target className="mt-0.5 h-4 w-4 flex-shrink-0 text-white/60" strokeWidth={1.5} /><span><b className="text-white">{t("cal.panel.feel")}&nbsp;:</b> {coach.feel}</span></div>}
+              {coach.ia && <p data-ai-generated className="mt-2 max-w-2xl text-xs text-white/70">{mentionPlanIa(lang)}</p>}
             </>
           ) : (
             /* Présentation par défaut du calendrier */

@@ -78,7 +78,8 @@ test("les séances citées suivent l'ordre des jours, pas celui de l'écriture",
   ];
   const plan = construirePanneau(lignes, libelles).find((x) => x.type === "plan")!;
   assert.equal(plan.corps, "5 séances — Footing en endurance · Repos · Sortie longue · +2");
-  assert.match(codeNu("src/app/api/notifications/route.ts"), /\.select\("id, type, title, body, read, created_at, date:data->>date"\)/,
+  // `ia:data->>ia` (30/11/2026) : le panneau marque ce que le modèle a rédigé.
+  assert.match(codeNu("src/app/api/notifications/route.ts"), /\.select\("id, type, title, body, read, created_at, date:data->>date, ia:data->>ia"\)/,
     "la route ne lit plus le jour des séances : le panneau les cite dans le désordre");
 });
 

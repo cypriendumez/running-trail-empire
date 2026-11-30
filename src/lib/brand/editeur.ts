@@ -143,7 +143,6 @@ export const SOUS_TRAITANTS: { nom: string; preuve?: string; heberge?: boolean }
   { nom: "Supabase", preuve: "@supabase/supabase-js" },
   { nom: "Vercel", heberge: true },
   { nom: "Google", preuve: "generativelanguage.googleapis.com" },
-  { nom: "Anthropic", preuve: "api.anthropic.com" },
   { nom: "intervals.icu", preuve: "intervals.icu" },
   { nom: "Stripe", preuve: 'from "stripe"' },
   { nom: "Resend", preuve: "api.resend.com" },

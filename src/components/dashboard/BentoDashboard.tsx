@@ -35,6 +35,7 @@ import { derniereAnalyse, lienSeance, type AnalyseMemorisee } from "@/lib/dashbo
 import { computeDistancePRs, type RecordDeclare } from "@/lib/dashboard/records";
 import { AjoutRecord } from "@/components/dashboard/AjoutRecord";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { fill } from "@/lib/i18n/base";
 import { ProfileCompletionBanner } from "@/components/dashboard/ProfileCompletionBanner";
 import { StreakCard } from "@/components/dashboard/StreakCard";
@@ -73,7 +74,9 @@ interface Props {
    *  reste au premier niveau : c'est lui qui part sur la montre et sert aux analyses. */
   coachSession?: { title: string; subtitle: string; tags: string[]; why: string; i18n?: Record<string, { title?: string; subtitle?: string; tags?: string[]; why?: string }>;
     /** Le jour de cette séance : « Séance du jour » seulement si c'est aujourd'hui. */
-    date?: string | null } | null;
+    date?: string | null;
+    /** Séance proposée par IA et publiée par l'éditeur : la carte porte la mention. */
+    ia?: boolean } | null;
   /** Séances récentes sans ressenti, et les paires du Garage (lib/dashboard/ressenti). */
   ressenti?: { seances: SeanceRessenti[]; chaussures: ChaussureGarage[] } | null;
   objective?: Objective | null;
@@ -150,11 +153,11 @@ const VITALS: Record<string, { hr: string }> = {
 
 // La carte « Analyse IA » : l'analyse mémorisée de la dernière séance courue.
 const ANALYSE_LABELS: Record<string, { titre: string; seance: string; lire: string; analyser: string; pasEncore: string }> = {
-  fr: { titre: "Analyse IA", seance: "Ta dernière séance", lire: "Lire l'analyse complète", analyser: "Analyser cette séance", pasEncore: "Pas encore analysée : le coach relit ta séance chiffre par chiffre, à ta demande." },
-  en: { titre: "AI analysis", seance: "Your last session", lire: "Read the full analysis", analyser: "Analyse this session", pasEncore: "Not analysed yet: the coach reviews your session figure by figure, when you ask." },
-  de: { titre: "KI-Analyse", seance: "Deine letzte Einheit", lire: "Ganze Analyse lesen", analyser: "Diese Einheit analysieren", pasEncore: "Noch nicht analysiert: Der Coach geht deine Einheit Zahl für Zahl durch, wenn du es möchtest." },
-  es: { titre: "Análisis IA", seance: "Tu última sesión", lire: "Leer el análisis completo", analyser: "Analizar esta sesión", pasEncore: "Aún sin analizar: el coach revisa tu sesión cifra a cifra, cuando lo pidas." },
-  pt: { titre: "Análise IA", seance: "A tua última sessão", lire: "Ler a análise completa", analyser: "Analisar esta sessão", pasEncore: "Ainda não analisada: o coach revê a tua sessão número a número, quando pedires." },
+  fr: { titre: "Analyse IA", seance: "Ta dernière séance", lire: "Lire l'analyse complète", analyser: "Analyser cette séance", pasEncore: "Pas encore analysée : l'IA relit ta séance chiffre par chiffre, à ta demande." },
+  en: { titre: "AI analysis", seance: "Your last session", lire: "Read the full analysis", analyser: "Analyse this session", pasEncore: "Not analysed yet: the AI reviews your session figure by figure, when you ask." },
+  de: { titre: "KI-Analyse", seance: "Deine letzte Einheit", lire: "Ganze Analyse lesen", analyser: "Diese Einheit analysieren", pasEncore: "Noch nicht analysiert: Die KI geht deine Einheit Zahl für Zahl durch, wenn du es möchtest." },
+  es: { titre: "Análisis IA", seance: "Tu última sesión", lire: "Leer el análisis completo", analyser: "Analizar esta sesión", pasEncore: "Aún sin analizar: la IA revisa tu sesión cifra a cifra, cuando lo pidas." },
+  pt: { titre: "Análise IA", seance: "A tua última sessão", lire: "Ler a análise completa", analyser: "Analisar esta sessão", pasEncore: "Ainda não analisada: a IA revê a tua sessão número a número, quando pedires." },
 };
 
 // L'abréviation de « record personnel », par langue : « RP » s'affichait tel quel dans
@@ -434,6 +437,12 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
         <Target className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-zinc-400" />
         <span>{displaySession.why}</span>
       </div>
+      {/* La séance de `/api/ai/session` est rédigée par l'IA et n'entre pas dans le plan :
+          elle le dit (règlement IA, art. 50 ; audit juridique du 30/11/2026). Le repli
+          calculé (`keySession`) n'est pas rédigé par l'IA et ne porte pas cette mention. */}
+      {!sansCourse && aiSession && (
+        <p data-ai-generated className="mt-2 text-[11px] text-zinc-500">{t("dash.key.aiMention")}</p>
+      )}
     </div>
   ) });
   if (records) {
@@ -768,6 +777,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
             <div className="text-[13px] text-zinc-500">{nx.next}</div>
             <div className="truncate text-sm font-semibold text-zinc-900">{displaySession.title}</div>
             {displaySession.subtitle && <div className="truncate text-xs text-zinc-500">{displaySession.subtitle}</div>}
+            {!sansCourse && aiSession && <div data-ai-generated className="text-[11px] text-zinc-500">{t("dash.key.aiMention")}</div>}
           </div>
           <Link href="/dashboard/calendrier" className="flex-shrink-0 rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-zinc-800">
             {nx.details}
@@ -790,6 +800,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
             <span className="block truncate text-[13px] text-emerald-100/75">{badgeCoach}</span>
             <h2 className="text-xl font-semibold leading-tight tracking-tight sm:text-[1.4rem]">{coachKey.title}</h2>
             {coachKey.subtitle && <p className="mt-0.5 truncate text-[13px] text-white/85">{coachKey.subtitle}</p>}
+            {coachSession?.ia && <p data-ai-generated className="mt-0.5 text-[11px] text-white/70">{mentionPlanIa(lang)}</p>}
           </div>
           <Link href="/dashboard/calendrier" title={t("dash.viewCalendar")}
             className="relative z-10 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-white/10 transition-colors hover:bg-white/20">
@@ -864,6 +875,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
                 <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-white/75">{coachKey.why}</p>
               </details>
             )}
+            {/* Séance proposée par IA et publiée par l'éditeur (`data.ia`) : la carte le dit,
+                hors du repli (règlement IA, art. 50 ; décision de Cyprien du 30/11/2026). */}
+            {coachSession?.ia && <p data-ai-generated className="mt-3 text-[11px] text-white/70">{mentionPlanIa(lang)}</p>}
           </div>
         </motion.div>
       )}
@@ -1484,7 +1498,10 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
               {Number(analyse.seance.distance_km) > 0 && <> · {(Math.round(Number(analyse.seance.distance_km) * 10) / 10).toLocaleString(lang)} km</>}
             </div>
             {analyse.texte ? (
-              <p className="mt-2.5 line-clamp-6 text-sm leading-relaxed text-zinc-600">{analyse.texte}</p>
+              <div data-ai-generated>
+                <p className="mt-2.5 line-clamp-6 text-sm leading-relaxed text-zinc-600">{analyse.texte}</p>
+                <p className="mt-1.5 text-[11px] text-zinc-500">{t("an.mention")}</p>
+              </div>
             ) : (
               <p className="mt-2.5 text-sm leading-relaxed text-zinc-500">{al.pasEncore}</p>
             )}

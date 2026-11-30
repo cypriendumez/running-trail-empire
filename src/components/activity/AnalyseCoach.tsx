@@ -2,7 +2,13 @@
 import { useState } from "react";
 
 /**
- * L'ANALYSE DE LA SÉANCE, écrite par le coach.
+ * L'ANALYSE DE LA SÉANCE, rédigée par l'IA (Gemini).
+ *
+ * ⚠️ ELLE ÉTAIT SIGNÉE « L'analyse de ton coach » (audit juridique du 30/11/2026, I1) alors
+ * que la Messagerie met le coureur en relation avec un coach HUMAIN : il pouvait croire
+ * qu'une personne avait relu sa séance. Règlement (UE) 2024/1689, art. 50 : le titre dit
+ * « Analyse IA », et `mention` (« Rédigé par IA… ») s'affiche sous chaque analyse rendue,
+ * qui porte aussi `data-ai-generated` (marquage lisible par machine, art. 50(2)).
  *
  * ⚠️ CE COMPOSANT NE DÉCIDE DE RIEN. Le droit d'appeler le modèle est vérifié par la
  * route (`exigeAcces`), pas ici : masquer un bouton ne protège pas une route, qui reste
@@ -16,7 +22,7 @@ import { useState } from "react";
  */
 export function AnalyseCoach({ workoutId, textes }: {
   workoutId: string;
-  textes: { titre: string; demander: string; encours: string; verrou: string; offre: string; echec: string; memorise: string; tronquee: string; essentielle: string; essentielleCta: string };
+  textes: { titre: string; demander: string; encours: string; verrou: string; offre: string; echec: string; memorise: string; tronquee: string; mention: string; essentielle: string; essentielleCta: string };
 }) {
   const [etat, setEtat] = useState<"repos" | "encours" | "faite" | "verrou" | "echec">("repos");
   const [texte, setTexte] = useState("");
@@ -57,10 +63,11 @@ export function AnalyseCoach({ workoutId, textes }: {
       {etat === "encours" && <p className="text-sm text-zinc-500">{textes.encours}</p>}
 
       {etat === "faite" && (
-        <div className="space-y-2">
+        <div className="space-y-2" data-ai-generated>
           {texte.split("\n").filter((l) => l.trim()).map((l, i) => (
             <p key={i} className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">{l}</p>
           ))}
+          <p className="text-xs text-zinc-500">{textes.mention}</p>
           {/* Une réponse coupée ressemble à une réponse : si le serveur l'a détectée, on
               le dit — détecter sans rien en dire ne change rien pour l'athlète. */}
           {tronquee && <p className="text-xs text-amber-600">{textes.tronquee}</p>}
