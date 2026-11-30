@@ -97,7 +97,9 @@ export async function POST(req: Request) {
   // Objectif chiffré saisi par l'athlète (course + chrono visé) — l'or du coach.
   const obj = (objRes.data?.data ?? null) as { race?: string; distanceKm?: number; raceDate?: string; targetTime?: string; targetPace?: string } | null;
 
-  // ── Plan calculé par Pacevo (`coach_session`, écrit par autoCoach) : une séance par date, à venir + récentes ──
+  // ── Le plan de l'athlète (`coach_session`) : une séance par date, à venir + récentes. Écrit par le coach
+  //    automatique (autoCoach, sans IA) ; aussi par les outils de l'éditeur (publish-plan, assign-session),
+  //    dont les séances proposées par Gemini portent `data.ia` et sont signalées au coureur à l'affichage. ──
   type CoachRow = { title: string; body: string | null; data: { date?: string; subtitle?: string; tags?: string[]; why?: string } };
   const coachRows = oneSessionPerSlot(
     (coachSessRes.data ?? []) as CoachRow[],

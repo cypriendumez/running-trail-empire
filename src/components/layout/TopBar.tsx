@@ -10,7 +10,7 @@ import { colorOf } from "@/lib/avatarColors";
 import { RX } from "@/components/races/racesI18n";
 import { timeAgo } from "@/lib/utils/time";
 import { useT } from "@/lib/i18n/LanguageProvider";
-import { mentionIa, mentionPlanIa } from "@/lib/ai/mentionIa";
+import { mentionIa, mentionPlanIa, mentionPlanIaPartiel } from "@/lib/ai/mentionIa";
 import { CLE_NIVEAU, type NiveauCoureur } from "@/lib/running/niveau";
 import { deconnexion } from "@/lib/auth/deconnexion";
 import { formatDateCivile } from "@/lib/time/fuseau";
@@ -298,7 +298,7 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
                             {/* Texte du modèle (analyse de séance, séance proposée par IA et publiée
                                 par l'éditeur) : la mention dans la langue du coureur (règlement IA,
                                 art. 50 ; audit juridique du 30/11/2026). */}
-                            {e.ia && <div data-ai-generated className="text-[11px] text-zinc-500 mt-0.5">{e.type === "plan" ? mentionPlanIa(lang) : mentionIa(lang)}</div>}
+                            {e.ia && <div data-ai-generated className="text-[11px] text-zinc-500 mt-0.5">{e.type !== "plan" ? mentionIa(lang) : e.iaPartiel ? mentionPlanIaPartiel(lang) : mentionPlanIa(lang)}</div>}
                             <div className="text-[11px] text-zinc-500 mt-0.5">{timeAgo(e.at, lang)}</div>
                           </div>
                           {/* Une croix par entrée : elle disparaît, et ne revient pas. */}

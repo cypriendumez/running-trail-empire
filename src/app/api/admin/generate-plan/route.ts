@@ -200,9 +200,11 @@ export async function POST(req: NextRequest) {
   const brouillon = String(planData.candidates?.[0]?.content?.parts?.[0]?.text ?? "").trim();
   // ⚠️ L'INVITE DEMANDAIT DE TAIRE L'IA (audit juridique du 30/11/2026), et ce plan est fait
   // pour partir chez le coureur par e-mail (`send-email`). Il porte désormais la mention
-  // « proposé par IA, envoyé par l'éditeur », dans la langue du coureur. Rien n'impose sa
-  // lecture avant l'envoi : la mention n'affirme donc aucune relecture.
-  const plan = brouillon ? `${brouillon}\n\n— ${mentionPlanIaEnvoye((profile as { preferred_language?: string | null } | null)?.preferred_language)}` : "";
+  // « proposé par IA, envoyé par l'éditeur », dans la MÊME langue que le plan : l'invite est
+  // en français et le plan revient en français (relecture du 30/11/2026 : une mention
+  // allemande sous un plan français). Rien n'impose sa lecture avant l'envoi : la mention
+  // n'affirme donc aucune relecture.
+  const plan = brouillon ? `${brouillon}\n\n— ${mentionPlanIaEnvoye("fr")}` : "";
 
   return NextResponse.json({
     gemini: analysis,

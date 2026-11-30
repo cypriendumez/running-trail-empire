@@ -45,6 +45,9 @@ export type EntreePanneau = {
   at: string;
   /** Vrai : l'entrée affiche la mention « Rédigé par IA » (règlement IA, art. 50). */
   ia: boolean;
+  /** Regroupement « plan » dont une PARTIE seulement des séances vient du modèle : la mention
+   *  dit « contient au moins une séance proposée par IA », pas « proposé par IA ». */
+  iaPartiel: boolean;
 };
 
 /** Les types qui sont une nouvelle POUR la personne connectée. Tout le reste est du bruit. */
@@ -84,6 +87,7 @@ export function construirePanneau(
       lue: l.read,
       at: l.created_at,
       ia: estIa(l),
+      iaPartiel: false,
     });
   }
 
@@ -108,8 +112,10 @@ export function construirePanneau(
       lue: g.every((x) => x.read),
       // L'heure de la plus récente : c'est le moment où le plan a bougé.
       at: g.map((x) => x.created_at).sort().at(-1) ?? g[0].created_at,
-      // Une seule séance proposée par IA dans la mise à jour suffit à la signaler.
+      // Une seule séance proposée par IA dans la mise à jour suffit à la signaler ; si les
+      // autres n'en viennent pas, la mention le dit (« contient… ») au lieu de tout attribuer à l'IA.
       ia: g.some(estIa),
+      iaPartiel: g.some(estIa) && !g.every(estIa),
     });
   }
 

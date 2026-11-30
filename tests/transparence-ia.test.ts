@@ -22,7 +22,8 @@ import { LEGAL } from "../src/app/legalI18n";
 import { T } from "../src/lib/i18n/translations";
 import { SOUS_TRAITANTS } from "../src/lib/brand/editeur";
 import { appliquerConseils, ETIQUETTE_IA } from "../src/lib/ai/relectureSemaine";
-import { MENTION_IA, MENTION_PLAN_IA, MENTION_PLAN_IA_ENVOYE } from "../src/lib/ai/mentionIa";
+import { MENTION_IA, MENTION_PLAN_IA, MENTION_PLAN_IA_ENVOYE, MENTION_PLAN_IA_PARTIEL } from "../src/lib/ai/mentionIa";
+import { construireEmail, LANGS as LANGUES_LETTRE } from "../src/lib/newsletter/email";
 import { construirePanneau } from "../src/lib/notifications/panneau";
 
 let ok = 0, ko = 0;
@@ -364,7 +365,7 @@ t("l'affichage montre la mention : panneau, carte du jour, calendrier, e-mail du
   assert.deepEqual(e.map((x) => [x.cle, x.ia]).sort(), [["a1", true], ["m1", false], ["plan:2026-11-30", true]], "le panneau ne marque plus ce qui vient du modèle");
   const sansIa = construirePanneau([L("p2", "coach_session", { date: "2026-11-30" })], lib);
   assert.equal(sansIa[0].ia, false, "le plan calculé (sans IA) est marqué « IA » à tort");
-  assert.match(code("src/components/layout/TopBar.tsx"), /\{e\.ia && <div data-ai-generated[^>]*>\{e\.type === "plan" \? mentionPlanIa\(lang\) : mentionIa\(lang\)\}<\/div>\}/, "le panneau n'affiche plus la mention");
+  assert.match(code("src/components/layout/TopBar.tsx"), /\{e\.ia && <div data-ai-generated[^>]*>\{e\.type !== "plan" \? mentionIa\(lang\) : e\.iaPartiel \? mentionPlanIaPartiel\(lang\) : mentionPlanIa\(lang\)\}<\/div>\}/, "le panneau n'affiche plus la mention (ou plus la mention partielle d'un plan mixte)");
   assert.match(code("src/app/api/notifications/route.ts"), /ia:data->>ia/, "l'API du panneau ne lit plus le drapeau IA");
   const bento = code("src/components/dashboard/BentoDashboard.tsx");
   assert.equal((bento.match(/\{coachSession\?\.ia && <p data-ai-generated[^>]*>\{mentionPlanIa\(lang\)\}<\/p>\}/g) ?? []).length, 2, "la carte de la séance du jour ne dit plus qu'elle est proposée par IA");
@@ -418,6 +419,59 @@ t("l'analyse de séance : la mention UNE fois, par la donnée, jamais recopiée 
   // Le corps de session_ai_analysis n'est lu QUE par le panneau : sinon une autre surface perdrait la mention.
   const lecteurs = fichiers("src").filter((f) => !f.includes("/admin/") && code(f).includes('"session_ai_analysis"')).sort();
   assert.deepEqual(lecteurs, ["src/lib/notifications/panneau.ts"], "une autre surface lit l'analyse : elle doit afficher la mention de la donnée");
+});
+
+console.log("\n=== RELECTURE DE 8dd14205 : LETTRE, INVITES COUREUR, PLAN MIXTE ===\n");
+
+t("la lettre hebdo : résumés « rédigés par IA (Gemini) », en HTML (data-ai-generated) et en texte, 5 langues", () => {
+  const art = { title: "Trouver son allure facile", source: "Canadian Running", link: "https://x.fr/a", resume: "Un résumé." };
+  for (const lg of LANGUES_LETTRE) {
+    const m = construireEmail(lg, [{ cle: "conseils", articles: [art] }], [], "https://x.fr/d", "https://x.fr");
+    assert.match(m.html, /<p data-ai-generated="true"[^>]*>Un résumé\.<\/p>/, `${lg} : le résumé du modèle n'est plus marqué data-ai-generated`);
+    // La mention, dans le pied HTML ET dans la version texte, dit IA et nomme le modèle.
+    const pieds = [...m.html.matchAll(/<p data-ai-generated="true" style="margin:0 0 8px">([^<]*)<\/p>/g)].map((x) => x[1]);
+    assert.equal(pieds.length, 1, `${lg} : la mention « rédigés par IA » manque au pied de la lettre (HTML)`);
+    assert.match(pieds[0], IA); assert.match(pieds[0], /Gemini/);
+    assert.match(m.texte, new RegExp(`${pieds[0].slice(0, 25).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), `${lg} : la mention manque à la version texte`);
+  }
+  // « Rédigé par nos soins » / « produits automatiquement » sans dire IA : retirés.
+  const src = code("src/lib/newsletter/email.ts");
+  for (const re of [/rédigé par nos soins/, /written by us/, /stammt von uns/, /redactamos nosotros/, /redigido por nós/, /produits automatiquement/, /produced automatically/, /entstehen automatisch/, /se generan automáticamente/, /gerados automaticamente/]) {
+    assert.doesNotMatch(src, re, `la lettre dit de nouveau ${re} au lieu de nommer l'IA`);
+  }
+});
+
+t("aucune invite (src/lib/ai, src/app/api) ne fait du modèle « l'entraîneur » ou « le coach »", () => {
+  // Tolérée : « Tu es une IA (Gemini) qui rédige avec les connaissances d'un entraîneur » (ne matche pas).
+  const ROLE = /Tu es (l'|un |une |le )?(entra[iî]neur|coach)/i;
+  const fautes = [...fichiers("src/lib/ai"), ...fichiers("src/app/api")]
+    .flatMap((f) => { const m = code(f).match(ROLE); return m ? [`${f} : « ${m[0]} »`] : []; });
+  assert.deepEqual(fautes, [], `invite qui fait jouer un humain : ${fautes.join(" | ")}`);
+  // Et les cinq invites relues portent l'identité IA (changement MINIMAL : le reste des consignes est intact).
+  const ID = /Tu es une IA \(Gemini\) qui rédige avec les connaissances d'un entraîneur de course à pied[^;]*; tu ne te présentes jamais comme une personne ni comme le coach de l'athlète\./g;
+  for (const [f, n] of [["src/lib/ai/inviteAnalyse.ts", 1], ["src/lib/ai/bilanSemaine.ts", 1], ["src/lib/ai/coachContext.ts", 2], ["src/lib/ai/ajustement.ts", 1]] as const) {
+    assert.equal((code(f).match(ID) ?? []).length, n, `${f} : l'identité « IA, jamais une personne ni le coach » manque`);
+  }
+});
+
+t("le plan par e-mail (generate-plan) : la mention dans la langue du plan (français)", () => {
+  assert.match(code("src/app/api/admin/generate-plan/route.ts"), /\$\{mentionPlanIaEnvoye\("fr"\)\}/, "la mention du plan suit de nouveau une autre langue que celle du plan");
+});
+
+t("panneau : un plan MIXTE dit « contient au moins une séance proposée par IA », 5 langues", () => {
+  for (const l of LANGUES) {
+    assert.match(MENTION_PLAN_IA_PARTIEL[l], IA); assert.match(MENTION_PLAN_IA_PARTIEL[l], /Gemini/);
+    assert.match(MENTION_PLAN_IA_PARTIEL[l], /Contient au moins une|Includes at least one|Enthält mindestens eine|Incluye al menos una|Inclui pelo menos uma/, `${l} : la mention partielle ne dit plus « au moins une »`);
+    assert.doesNotMatch(MENTION_PLAN_IA_PARTIEL[l], RELU);
+  }
+  const lib = { planMaj: "Plan mis à jour", seances: (n: number) => `${n} séances` };
+  const L = (id: string, ia?: string) => ({ id, type: "coach_session", title: id, body: null, read: false, created_at: "2026-11-30T08:00:00Z", date: `2026-12-0${id.slice(-1)}`, ...(ia ? { ia } : {}) });
+  const [mixte] = construirePanneau([L("s1", "true"), L("s2"), L("s3")], lib);
+  assert.deepEqual([mixte.ia, mixte.iaPartiel], [true, true], "un plan mixte n'est plus signalé comme PARTIELLEMENT proposé par IA");
+  const [tout] = construirePanneau([L("s1", "true"), L("s2", "true")], lib);
+  assert.deepEqual([tout.ia, tout.iaPartiel], [true, false], "un plan entièrement proposé par IA est dit partiel");
+  const [aucun] = construirePanneau([L("s1"), L("s2")], lib);
+  assert.deepEqual([aucun.ia, aucun.iaPartiel], [false, false], "un plan calculé sans IA est marqué IA");
 });
 
 console.log(`\n${ok} test(s) passé(s), ${ko} échec(s)`);

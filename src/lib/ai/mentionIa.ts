@@ -34,6 +34,20 @@ export const MENTION_PLAN_IA: Record<Lang, string> = {
 };
 
 /**
+ * Une mise à jour du plan (panneau de notifications) qui REGROUPE des séances dont une partie
+ * seulement a été proposée par le modèle : la mention dit « contient », sans prétendre que tout
+ * le plan vient de l'IA (relecture du 30/11/2026).
+ */
+export const MENTION_PLAN_IA_PARTIEL: Record<Lang, string> = {
+  fr: "Contient au moins une séance proposée par IA (Gemini, de Google) et publiée par l'éditeur de Pacevo. Peut contenir des erreurs.",
+  en: "Includes at least one session suggested by AI (Gemini, by Google) and published by Pacevo's publisher. May contain mistakes.",
+  de: "Enthält mindestens eine von KI vorgeschlagene Einheit (Gemini von Google), vom Herausgeber von Pacevo veröffentlicht. Kann Fehler enthalten.",
+  es: "Incluye al menos una sesión propuesta por IA (Gemini, de Google) y publicada por el editor de Pacevo. Puede contener errores.",
+  pt: "Inclui pelo menos uma sessão proposta por IA (Gemini, da Google) e publicada pelo editor do Pacevo. Pode conter erros.",
+};
+export const mentionPlanIaPartiel = (lang: string | null | undefined): string => MENTION_PLAN_IA_PARTIEL[normLang(lang)];
+
+/**
  * Un plan rédigé par le modèle et ENVOYÉ par l'éditeur (e-mail, route `generate-plan`).
  * « Envoyé », et rien de plus : aucun écran n'impose sa lecture avant l'envoi (relecture du
  * 30/11/2026), la mention ne promet donc aucune vérification humaine.
