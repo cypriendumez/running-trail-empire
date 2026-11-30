@@ -50,7 +50,7 @@ const fr: LegalDict = {
   mentions: {
     heading: "Mentions légales",
     sections: [
-      { title: "1. Éditeur du site", paras: ["Le site et l'application Pacevo sont édités par :"], list: [`${EDITEUR.nom}`, `Statut juridique : ${statutEditeur()}`, `Adresse : ${EDITEUR.adresse}, ${PAYS_EDITEUR.fr}`, `E-mail : ${EDITEUR.email}`] },
+      { title: "1. Éditeur du site", paras: ["Le site et l'application Pacevo sont édités par :"], list: [`${EDITEUR.nom}`, `Statut juridique : ${statutEditeur()}`, `Adresse : ${EDITEUR.adresse}, ${PAYS_EDITEUR.fr}`, `E-mail : ${EDITEUR.email}`, `Téléphone : ${EDITEUR.telephone}`] },
       { title: "2. Directeur de la publication", paras: [`${EDITEUR.nom}.`] },
       { title: "3. Hébergement", paras: ["L'application est hébergée par :"], list: [`Application : ${HEBERGEUR_APP.nom}, ${HEBERGEUR_APP.adresse}, ${PAYS_SIEGE_APP.fr} — ${HEBERGEUR_APP.site} (les fonctions serveur s'exécutent dans la région ${HEBERGEUR_APP.region}, à ${HEBERGEUR_APP.ville.fr}, en ${PAYS_APP.fr} — Union européenne)`, `Base de données : ${HEBERGEUR_BDD.nom} — hébergée dans l'Union européenne (${HEBERGEUR_BDD.ville.fr}, ${HEBERGEUR_BDD.region}).`] },
       { title: "4. Propriété intellectuelle", paras: ["Le nom, le logo, les textes, l'interface et le code de Pacevo sont protégés. Toute reproduction non autorisée est interdite. Les marques, noms et photos de produits tiers appartiennent à leurs propriétaires respectifs ; ils sont, le cas échéant, utilisés dans le cadre de programmes d'affiliation officiels."] },
@@ -63,7 +63,7 @@ const fr: LegalDict = {
   terms: {
     heading: "Conditions générales d'utilisation et de vente",
     sections: [
-      { title: "1. Objet", paras: [`Les présentes conditions régissent l'accès et l'utilisation de l'application Pacevo (« l'Application »), éditée par ${EDITEUR.nom} (voir mentions légales), ainsi que les abonnements payants éventuels. En créant un compte, tu acceptes ces conditions.`] },
+      { title: "1. Objet", paras: [`Les présentes conditions régissent l'accès et l'utilisation de l'application Pacevo (« l'Application »), éditée par ${EDITEUR.nom} (voir mentions légales ; joignable à ${EDITEUR.email} ou au ${EDITEUR.telephone}), ainsi que les abonnements payants éventuels. En créant un compte, tu acceptes ces conditions.`] },
       { title: "2. Compte", paras: ["Tu dois fournir des informations exactes et garder ton mot de passe confidentiel. L'Application est réservée aux personnes majeures (18 ans ou plus). Tu es responsable de l'activité réalisée depuis ton compte."] },
       { title: "3. Le service", paras: ["L'Application propose un accompagnement à la course/au trail : suivi des séances, analyses et plans d'entraînement générés par intelligence artificielle, allures/zones, objectifs de course, fonctionnalités de club (ligues, badges, défis), enregistrement GPS et comparateur de produits."] },
       { title: "4. Avertissement santé (important)", paras: ["Les analyses, plans et conseils fournis par l'Application sont informatifs et ne constituent pas un avis médical. Pacevo n'est pas un dispositif médical. Consulte un médecin avant de reprendre ou d'intensifier une activité physique, et arrête-toi en cas de douleur ou de malaise. Tu pratiques sous ta seule responsabilité."] },
@@ -101,7 +101,7 @@ const en: LegalDict = {
   mentions: {
     heading: "Legal notice",
     sections: [
-      { title: "1. Site publisher", paras: ["The Pacevo website and app are published by:"], list: [`${EDITEUR.nom}`, `Legal status: ${statutEditeur()}`, `Address: ${EDITEUR.adresse}, ${PAYS_EDITEUR.en}`, `Email: ${EDITEUR.email}`] },
+      { title: "1. Site publisher", paras: ["The Pacevo website and app are published by:"], list: [`${EDITEUR.nom}`, `Legal status: ${statutEditeur()}`, `Address: ${EDITEUR.adresse}, ${PAYS_EDITEUR.en}`, `Email: ${EDITEUR.email}`, `Phone: ${EDITEUR.telephone}`] },
       { title: "2. Publication director", paras: [`${EDITEUR.nom}.`] },
       { title: "3. Hosting", paras: ["The application is hosted by:"], list: [`Application: ${HEBERGEUR_APP.nom}, ${HEBERGEUR_APP.adresse}, ${PAYS_SIEGE_APP.en} — ${HEBERGEUR_APP.site} (server functions run in region ${HEBERGEUR_APP.region}, in ${HEBERGEUR_APP.ville.en}, ${PAYS_APP.en} — European Union)`, `Database: ${HEBERGEUR_BDD.nom} — hosted in the European Union (${HEBERGEUR_BDD.ville.en}, ${HEBERGEUR_BDD.region}).`] },
       { title: "4. Intellectual property", paras: ["The name, logo, texts, interface and code of Pacevo are protected. Any unauthorised reproduction is prohibited. Third-party brands, names and product photos belong to their respective owners; where applicable, they are used under official affiliate programs."] },
@@ -114,7 +114,7 @@ const en: LegalDict = {
   terms: {
     heading: "Terms of use and sale",
     sections: [
-      { title: "1. Purpose", paras: [`These terms govern access to and use of the Pacevo application (\"the App\"), published by ${EDITEUR.nom} (see legal notice), as well as any paid subscriptions. By creating an account, you accept these terms.`] },
+      { title: "1. Purpose", paras: [`These terms govern access to and use of the Pacevo application (\"the App\"), published by ${EDITEUR.nom} (see legal notice; reachable at ${EDITEUR.email} or on ${EDITEUR.telephone}), as well as any paid subscriptions. By creating an account, you accept these terms.`] },
       { title: "2. Account", paras: ["You must provide accurate information and keep your password confidential. The App is reserved for adults (18 or over). You are responsible for activity carried out from your account."] },
       { title: "3. The service", paras: ["The App provides running/trail support: session tracking, AI-generated analyses and training plans, paces/zones, race goals, club features (leagues, badges, challenges), GPS recording and a product comparator."] },
       { title: "4. Health disclaimer (important)", paras: ["The analyses, plans and advice provided by the App are informational and do not constitute medical advice. Pacevo is not a medical device. Consult a doctor before resuming or intensifying physical activity, and stop in case of pain or discomfort. You train at your own risk."] },
@@ -152,7 +152,7 @@ const de: LegalDict = {
   mentions: {
     heading: "Impressum",
     sections: [
-      { title: "1. Herausgeber", paras: ["Die Website und App Pacevo werden herausgegeben von:"], list: [`${EDITEUR.nom}`, `Rechtsform: ${statutEditeur()}`, `Adresse: ${EDITEUR.adresse}, ${PAYS_EDITEUR.de}`, `E-Mail: ${EDITEUR.email}`] },
+      { title: "1. Herausgeber", paras: ["Die Website und App Pacevo werden herausgegeben von:"], list: [`${EDITEUR.nom}`, `Rechtsform: ${statutEditeur()}`, `Adresse: ${EDITEUR.adresse}, ${PAYS_EDITEUR.de}`, `E-Mail: ${EDITEUR.email}`, `Telefon: ${EDITEUR.telephone}`] },
       { title: "2. Verantwortlich für den Inhalt", paras: [`${EDITEUR.nom}.`] },
       { title: "3. Hosting", paras: ["Die Anwendung wird gehostet von:"], list: [`Anwendung: ${HEBERGEUR_APP.nom}, ${HEBERGEUR_APP.adresse}, ${PAYS_SIEGE_APP.de} — ${HEBERGEUR_APP.site} (Serverfunktionen laufen in der Region ${HEBERGEUR_APP.region}, in ${HEBERGEUR_APP.ville.de}, ${PAYS_APP.de} — Europäische Union)`, `Datenbank: ${HEBERGEUR_BDD.nom} — gehostet in der Europäischen Union (${HEBERGEUR_BDD.ville.de}, ${HEBERGEUR_BDD.region}).`] },
       { title: "4. Geistiges Eigentum", paras: ["Name, Logo, Texte, Oberfläche und Code von Pacevo sind geschützt. Jede unbefugte Vervielfältigung ist untersagt. Marken, Namen und Produktfotos Dritter gehören ihren jeweiligen Eigentümern; sie werden ggf. im Rahmen offizieller Partnerprogramme verwendet."] },
@@ -165,7 +165,7 @@ const de: LegalDict = {
   terms: {
     heading: "Allgemeine Nutzungs- und Verkaufsbedingungen",
     sections: [
-      { title: "1. Gegenstand", paras: [`Diese Bedingungen regeln den Zugang zur und die Nutzung der Pacevo-App (\"die App\"), herausgegeben von ${EDITEUR.nom} (siehe Impressum), sowie etwaige kostenpflichtige Abonnements. Mit der Kontoerstellung akzeptierst du diese Bedingungen.`] },
+      { title: "1. Gegenstand", paras: [`Diese Bedingungen regeln den Zugang zur und die Nutzung der Pacevo-App (\"die App\"), herausgegeben von ${EDITEUR.nom} (siehe Impressum; erreichbar unter ${EDITEUR.email} oder ${EDITEUR.telephone}), sowie etwaige kostenpflichtige Abonnements. Mit der Kontoerstellung akzeptierst du diese Bedingungen.`] },
       { title: "2. Konto", paras: ["Du musst korrekte Angaben machen und dein Passwort vertraulich halten. Die App ist Volljährigen (ab 18 Jahren) vorbehalten. Du bist für die Aktivität deines Kontos verantwortlich."] },
       { title: "3. Der Dienst", paras: ["Die App bietet Lauf-/Trail-Begleitung: Trainingsverfolgung, KI-generierte Analysen und Trainingspläne, Tempi/Zonen, Wettkampfziele, Club-Funktionen (Ligen, Abzeichen, Challenges), GPS-Aufzeichnung und Produktvergleich."] },
       { title: "4. Gesundheitshinweis (wichtig)", paras: ["Die von der App bereitgestellten Analysen, Pläne und Ratschläge sind informativ und stellen keine medizinische Beratung dar. Pacevo ist kein Medizinprodukt. Konsultiere einen Arzt, bevor du die körperliche Aktivität wieder aufnimmst oder intensivierst, und höre bei Schmerzen oder Unwohlsein auf. Du trainierst auf eigene Verantwortung."] },
@@ -203,7 +203,7 @@ const es: LegalDict = {
   mentions: {
     heading: "Aviso legal",
     sections: [
-      { title: "1. Editor del sitio", paras: ["El sitio y la aplicación Pacevo están editados por:"], list: [`${EDITEUR.nom}`, `Estatus jurídico: ${statutEditeur()}`, `Dirección: ${EDITEUR.adresse}, ${PAYS_EDITEUR.es}`, `Correo: ${EDITEUR.email}`] },
+      { title: "1. Editor del sitio", paras: ["El sitio y la aplicación Pacevo están editados por:"], list: [`${EDITEUR.nom}`, `Estatus jurídico: ${statutEditeur()}`, `Dirección: ${EDITEUR.adresse}, ${PAYS_EDITEUR.es}`, `Correo: ${EDITEUR.email}`, `Teléfono: ${EDITEUR.telephone}`] },
       { title: "2. Director de la publicación", paras: [`${EDITEUR.nom}.`] },
       { title: "3. Alojamiento", paras: ["La aplicación está alojada por:"], list: [`Aplicación: ${HEBERGEUR_APP.nom}, ${HEBERGEUR_APP.adresse}, ${PAYS_SIEGE_APP.es} — ${HEBERGEUR_APP.site} (las funciones de servidor se ejecutan en la región ${HEBERGEUR_APP.region}, en ${HEBERGEUR_APP.ville.es}, ${PAYS_APP.es} — Unión Europea)`, `Base de datos: ${HEBERGEUR_BDD.nom} — alojada en la Unión Europea (${HEBERGEUR_BDD.ville.es}, ${HEBERGEUR_BDD.region}).`] },
       { title: "4. Propiedad intelectual", paras: ["El nombre, el logotipo, los textos, la interfaz y el código de Pacevo están protegidos. Queda prohibida toda reproducción no autorizada. Las marcas, nombres y fotos de productos de terceros pertenecen a sus respectivos propietarios; en su caso, se usan en el marco de programas de afiliación oficiales."] },
@@ -216,7 +216,7 @@ const es: LegalDict = {
   terms: {
     heading: "Condiciones de uso y de venta",
     sections: [
-      { title: "1. Objeto", paras: [`Estas condiciones regulan el acceso y el uso de la aplicación Pacevo (\"la Aplicación\"), editada por ${EDITEUR.nom} (ver aviso legal), así como las suscripciones de pago. Al crear una cuenta, aceptas estas condiciones.`] },
+      { title: "1. Objeto", paras: [`Estas condiciones regulan el acceso y el uso de la aplicación Pacevo (\"la Aplicación\"), editada por ${EDITEUR.nom} (ver aviso legal; contacto: ${EDITEUR.email} o ${EDITEUR.telephone}), así como las suscripciones de pago. Al crear una cuenta, aceptas estas condiciones.`] },
       { title: "2. Cuenta", paras: ["Debes facilitar información exacta y mantener tu contraseña confidencial. La Aplicación está reservada a personas mayores de edad (18 años o más). Eres responsable de la actividad realizada desde tu cuenta."] },
       { title: "3. El servicio", paras: ["La Aplicación ofrece acompañamiento de carrera/trail: seguimiento de sesiones, análisis y planes de entrenamiento generados por IA, ritmos/zonas, objetivos de carrera, funciones de club (ligas, insignias, retos), registro GPS y comparador de productos."] },
       { title: "4. Aviso de salud (importante)", paras: ["Los análisis, planes y consejos de la Aplicación son informativos y no constituyen un consejo médico. Pacevo no es un dispositivo médico. Consulta a un médico antes de reanudar o intensificar la actividad física, y detente en caso de dolor o malestar. Practicas bajo tu única responsabilidad."] },
@@ -254,7 +254,7 @@ const pt: LegalDict = {
   mentions: {
     heading: "Aviso legal",
     sections: [
-      { title: "1. Editor do site", paras: ["O site e a aplicação Pacevo são editados por:"], list: [`${EDITEUR.nom}`, `Estatuto jurídico: ${statutEditeur()}`, `Morada: ${EDITEUR.adresse}, ${PAYS_EDITEUR.pt}`, `E-mail: ${EDITEUR.email}`] },
+      { title: "1. Editor do site", paras: ["O site e a aplicação Pacevo são editados por:"], list: [`${EDITEUR.nom}`, `Estatuto jurídico: ${statutEditeur()}`, `Morada: ${EDITEUR.adresse}, ${PAYS_EDITEUR.pt}`, `E-mail: ${EDITEUR.email}`, `Telefone: ${EDITEUR.telephone}`] },
       { title: "2. Diretor de publicação", paras: [`${EDITEUR.nom}.`] },
       { title: "3. Alojamento", paras: ["A aplicação é alojada por:"], list: [`Aplicação: ${HEBERGEUR_APP.nom}, ${HEBERGEUR_APP.adresse}, ${PAYS_SIEGE_APP.pt} — ${HEBERGEUR_APP.site} (as funções de servidor são executadas na região ${HEBERGEUR_APP.region}, em ${HEBERGEUR_APP.ville.pt}, ${PAYS_APP.pt} — União Europeia)`, `Base de dados: ${HEBERGEUR_BDD.nom} — alojada na União Europeia (${HEBERGEUR_BDD.ville.pt}, ${HEBERGEUR_BDD.region}).`] },
       { title: "4. Propriedade intelectual", paras: ["O nome, o logótipo, os textos, a interface e o código da Pacevo estão protegidos. É proibida qualquer reprodução não autorizada. As marcas, nomes e fotos de produtos de terceiros pertencem aos respetivos proprietários; quando aplicável, são usados no âmbito de programas de afiliação oficiais."] },
@@ -267,7 +267,7 @@ const pt: LegalDict = {
   terms: {
     heading: "Condições de utilização e de venda",
     sections: [
-      { title: "1. Objeto", paras: [`Estas condições regem o acesso e a utilização da aplicação Pacevo (\"a Aplicação\"), editada por ${EDITEUR.nom} (ver aviso legal), bem como eventuais subscrições pagas. Ao criar uma conta, aceitas estas condições.`] },
+      { title: "1. Objeto", paras: [`Estas condições regem o acesso e a utilização da aplicação Pacevo (\"a Aplicação\"), editada por ${EDITEUR.nom} (ver aviso legal; contacto: ${EDITEUR.email} ou ${EDITEUR.telephone}), bem como eventuais subscrições pagas. Ao criar uma conta, aceitas estas condições.`] },
       { title: "2. Conta", paras: ["Deves fornecer informações exatas e manter a tua palavra-passe confidencial. A Aplicação é reservada a pessoas maiores de idade (18 anos ou mais). És responsável pela atividade realizada a partir da tua conta."] },
       { title: "3. O serviço", paras: ["A Aplicação oferece acompanhamento de corrida/trail: seguimento de sessões, análises e planos de treino gerados por IA, ritmos/zonas, objetivos de prova, funcionalidades de clube (ligas, medalhas, desafios), registo GPS e comparador de produtos."] },
       { title: "4. Aviso de saúde (importante)", paras: ["As análises, planos e conselhos da Aplicação são informativos e não constituem aconselhamento médico. A Pacevo não é um dispositivo médico. Consulta um médico antes de retomar ou intensificar a atividade física e para em caso de dor ou mal-estar. Praticas sob a tua exclusiva responsabilidade."] },
