@@ -132,56 +132,18 @@ const course = (slug: string, km: number, o: Ligne = {}) => ({ id: `id-${slug}-$
   });
 
   const presentes = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
-  await test("retrait : la course disparue part ; objectif, course prévue, plan, séance, résultat, favori et passée restent", async () => {
-    const garde = ["fav", "plan", "seance", "res", "obj", "prevue"];
+  await test("AUCUN retrait : course disparue, reportée par races-maintenance (an prochain, 2099) ou visée — toutes restent, comptées", async () => {
     const b = fausseBase({
-      races: [...presentes(30).map((s) => course(s, 12)), course("partie", 12), ...garde.map((s) => course(s, 12, { name: `Course ${s}` })),
+      races: [...presentes(30).map((s) => course(s, 12)), course("partie", 12),
+        course("reportee", 12, { date: "2027-11-20", date_confirmee: false }), course("lointaine", 12, { date: "2099-01-01", date_confirmee: false }),
         course("passee", 12, { date: "2026-10-01" })],
-      notifications: [{ type: "race_favori", data: { raceId: "id-fav-12" } },
-        { type: "race_objective", data: { race: "COURSE OBJ", raceDate: "2027-03-14" } },
-        { type: "planned_race", data: { name: "Course prévue", date: "2027-03-14" } }],
-      training_plans: [{ race_id: "id-plan-12" }], ghost_runner_sessions: [{ race_id: "id-seance-12" }], race_results: [{ race_id: "id-res-12" }],
     });
-    b.tables.races.find((r) => r.id === "id-prevue-12")!.name = "Course prévue";
     const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(30).map((s) => ligne(s)))), sansGeo);
-    const ids = b.tables.races.map((x) => x.id);
-    assert.ok(!ids.includes("id-partie-12"), `la course disparue est restée : ${JSON.stringify(r)}`);
-    for (const g of garde) assert.ok(ids.includes(`id-${g}-12`), `${g} a été retirée`);
-    assert.ok(ids.includes("id-passee-12"), "une course passée a été retirée");
-    assert.equal(r.retirees, 1); assert.equal(r.gardees, garde.length);
-  });
-
-  await test("page lue à moins de 80 % : AUCUN retrait (grande page et petite page)", async () => {
-    const grande = fausseBase({ races: presentes(10).map((s) => course(s, 12)) });
-    const r1 = await synchroniserPage(grande.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(7).map((s) => ligne(s)))), sansGeo);
-    assert.equal(r1.retirees, 0); assert.equal(r1.retraitSuspendu, true); assert.equal(grande.tables.races.length, 10);
-    // 4 courses connues, tableau présent mais lignes illisibles (classe changée) : rien ne part.
-    const petite = fausseBase({ races: presentes(4).map((s) => course(s, 12)) });
-    const casse = '<table><tr id="course-p0"><td><a class="nom-change" href="https://x.fr/">P0</a></td></tr></table>';
-    const r2 = await synchroniserPage(petite.client, PAGE, AUJ, MAINT, lireHtml(casse), sansGeo);
-    assert.equal(r2.retirees, 0); assert.equal(petite.tables.races.length, 4);
-  });
-
-  await test("plus de 1 000 objectifs en base : celui du 1 500e coureur protège encore sa course", async () => {
-    const autres = Array.from({ length: 1499 }, (_, i) => ({ id: `n${String(i).padStart(5, "0")}`, type: "planned_race", data: { name: `Autre ${i}`, date: "2027-05-01" } }));
-    const b = fausseBase({
-      races: [...presentes(30).map((s) => course(s, 12)), course("visee", 12, { name: "Trail Lointain" })],
-      notifications: [...autres, { id: "n99999", type: "race_objective", data: { race: "Trail Lointain", raceDate: "2027-03-14" } }],
-    });
-    await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(30).map((s) => ligne(s)))), sansGeo);
-    assert.ok(b.tables.races.some((x) => x.id === "id-visee-12"), "l'objectif au-delà de 1 000 lignes n'a rien protégé");
-  });
-
-  await test("plus de 3 disparitions d'un coup sur une page : AUCUN retrait", async () => {
-    const b = fausseBase({ races: [...presentes(40), "d1", "d2", "d3", "d4"].map((s) => course(s, 12)) });
-    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(40).map((s) => ligne(s)))), sansGeo);
-    assert.equal(r.retirees, 0); assert.equal(r.retraitSuspendu, true); assert.equal(b.tables.races.length, 44);
-  });
-
-  await test("références des coureurs illisibles : aucun retrait", async () => {
-    const b = fausseBase({ races: [...presentes(30).map((s) => course(s, 12)), course("partie", 12)] }, { refuse: "select:notifications" });
-    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(30).map((s) => ligne(s)))), sansGeo);
-    assert.equal(r.retirees, 0); assert.equal(r.retraitSuspendu, true); assert.ok(b.tables.races.some((x) => x.id === "id-partie-12"));
+    assert.equal(b.tables.races.length, 34, "une course a été supprimée");
+    assert.ok(!b.ecrits.some((e) => e.op === "delete"), "un retrait a été tenté");
+    assert.equal(r.absentes, 3, "les courses à venir absentes de la page ne sont pas comptées");
+    const src = readFileSync("src/lib/races/sasdepartSynchro.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    assert.ok(!/\.delete\(/.test(src), "la synchro sait de nouveau supprimer une course");
   });
 
   await test("page illisible, refusée ou sans tableau : rien n'est écrit", async () => {

@@ -19,12 +19,7 @@
  *       · la date du relevé (`source_date_maj`), en une seule écriture par page : elle alimente la
  *         mention « relevé du … » exigée par l'accord.
  *     Nom, ville, type, distance, dénivelé, position : JAMAIS (corrections à la main, @Dossard).
- *   - RETIRE une course À VENIR disparue de la page, seulement si :
- *       · la page a été lue à au moins 80 % de ses courses connues (sinon elle a changé de forme) ;
- *       · il y a au plus 3 disparitions sur la page ce jour-là (au-delà : rien, journalisé) ;
- *       · aucun coureur ne s'en sert : favori, plan, séance, résultat (par identifiant) ET objectif
- *         ou course prévue (par NOM + DATE : `race_objective`, `planned_race` ne gardent pas l'id).
- * Les courses passées ne sont jamais retirées (historique des coureurs).
+ *   - NE RETIRE RIEN : une course absente de la page est seulement comptée (`absentes`), voir plus bas.
  * ⚠️ UNE PAGE DÉJÀ RELUE AUJOURD'HUI N'EST PAS RELUE (`source_date_maj` du jour) : « au plus une fois
  * par jour » tient même si le job est relancé à la main dans GitHub.
  */
@@ -33,16 +28,13 @@ import { lirePoliment } from "./lecturePolie";
 import { releverPage, lignesSasDepart, type Ecarts } from "./sasdepartReleve";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
-export const SEUIL_LECTURE = 0.8;
-export const MAX_RETRAITS_PAR_PAGE = 3;
 
-export type BilanPage = { page: string; lues: number; ajoutees: number; misesAJour: number; retirees: number; gardees: number;
-  ecarts?: Ecarts; erreur?: string; passager?: boolean; retraitSuspendu?: boolean; dejaLue?: boolean };
+export type BilanPage = { page: string; lues: number; ajoutees: number; misesAJour: number; absentes: number;
+  ecarts?: Ecarts; erreur?: string; passager?: boolean; dejaLue?: boolean };
 
 const norme = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const cleLieu = (d: unknown, c: unknown, k: unknown) => `${d}|${norme(c)}|${Math.round(Number(k))}`;
 const cleNom = (d: unknown, dep: unknown, n: unknown) => `${d}|${norme(dep)}|${norme(n).replace(/\d{4}$/, "")}`;
-const cleObjectif = (n: unknown, d: unknown) => `${norme(n)}|${String(d ?? "").slice(0, 10)}`;
 
 /** Centre de la commune (API Géo de l'État, Licence Ouverte), `null` si introuvable : jamais inventé. */
 export async function centreCommune(ville: string, codeDep: string, f: typeof fetch = fetch): Promise<{ latitude: number; longitude: number } | null> {
@@ -59,44 +51,9 @@ export async function centreCommune(ville: string, codeDep: string, f: typeof fe
 /** Lots de 100 identifiants : une liste trop longue dépasse la longueur d'adresse acceptée par PostgREST. */
 export const LOT = 100;
 const lots = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / LOT) }, (_, i) => xs.slice(i * LOT, (i + 1) * LOT));
-/** PostgREST plafonne une réponse à 1 000 lignes, SANS erreur : on lit page par page. */
-export const PAGE_LECTURE = 1000;
 
 type Existante = { id: string; source_id: string; date: string | null; name: string | null; registration_url: string | null;
   inscription_url: string | null; source_date_maj: string | null };
-
-/**
- * Les courses dont un coureur se sert, parmi `courses` : par identifiant (plans, séances, résultats,
- * favoris) et par nom + date (objectif, courses prévues). `null` si une lecture échoue : dans le doute,
- * l'appelant ne retire ni ne modifie rien.
- */
-export async function coursesUtilisees(admin: SupabaseClient, courses: Pick<Existante, "id" | "name" | "date">[]): Promise<Set<string> | null> {
-  const utilisees = new Set<string>();
-  if (!courses.length) return utilisees;
-  for (const ids of lots(courses.map((c) => c.id))) {
-    for (const table of ["training_plans", "ghost_runner_sessions", "race_results"]) {
-      const { data, error } = await admin.from(table).select("race_id").in("race_id", ids);
-      if (error) return null;
-      for (const r of data ?? []) utilisees.add(String((r as { race_id: unknown }).race_id));
-    }
-    const { data: favoris, error: eFav } = await admin.from("notifications").select("data").eq("type", "race_favori").in("data->>raceId", ids);
-    if (eFav) return null;
-    for (const r of favoris ?? []) utilisees.add(String((r as { data?: { raceId?: unknown } }).data?.raceId));
-  }
-  const visees = new Set<string>();
-  for (let de = 0; ; de += PAGE_LECTURE) {
-    const { data: objectifs, error: eObj } = await admin.from("notifications").select("id, data")
-      .in("type", ["race_objective", "planned_race"]).order("id").range(de, de + PAGE_LECTURE - 1);
-    if (eObj) return null;
-    for (const r of objectifs ?? []) {
-      const d = (r as { data?: Record<string, unknown> }).data ?? {};
-      visees.add(cleObjectif(d.race ?? d.name, d.raceDate ?? d.date));
-    }
-    if (!objectifs || objectifs.length < PAGE_LECTURE) break;
-  }
-  for (const c of courses) if (visees.has(cleObjectif(c.name, c.date))) utilisees.add(c.id);
-  return utilisees;
-}
 
 /** Lecture d'une page : identifiée, robots.txt respecté, et jamais plus de 20 s. */
 const lireDefaut = (url: string) => lirePoliment(url, { signal: AbortSignal.timeout(20_000) });
@@ -105,7 +62,7 @@ const lireDefaut = (url: string) => lirePoliment(url, { signal: AbortSignal.time
 export async function synchroniserPage(admin: SupabaseClient, page: string, aujourdhui: string, maintenant: string,
   lire: (url: string) => Promise<Response | null> = lireDefaut, geo: typeof centreCommune = centreCommune,
   limite = Number.POSITIVE_INFINITY): Promise<BilanPage> {
-  const bilan: BilanPage = { page, lues: 0, ajoutees: 0, misesAJour: 0, retirees: 0, gardees: 0 };
+  const bilan: BilanPage = { page, lues: 0, ajoutees: 0, misesAJour: 0, absentes: 0 };
   const url = `https://sasdepart.fr/calendrier/${page}/`;
   {
     const { data: deja, error, status } = await admin.from("races").select("id").like("source_id", `sasdepart:calendrier/${page}/#%`)
@@ -191,27 +148,12 @@ export async function synchroniserPage(admin: SupabaseClient, page: string, aujo
     if (error) return { ...bilan, erreur: `date du relevé non écrite : ${error.message}`, passager: estErreurTransitoire(error, status) };
   }
 
-  // 3. Retraits, sous garde. Ce dont les coureurs se servent n'est jamais retiré.
-  const aVenir = existantes.filter((r) => (r.date ?? "") >= aujourdhui);
+  // 3. AUCUN RETRAIT AUTOMATIQUE (3e double relecture, 01/12/2026). Une course absente de la page
+  // n'est pas forcément partie : `races-maintenance` reporte chaque nuit les courses passées à leur
+  // date estimée de l'an prochain (ou 2099), que la page de Sas Depart n'affiche pas encore ; un
+  // objectif saisi à la main ne se retrouve pas toujours par son nom. On COMPTE seulement les
+  // courses à venir absentes de la page, pour que Cyprien décide ; rien n'est supprimé ici.
   const voulues = new Set(lignes.map((l) => String(l.source_id)));
-  const connues = aVenir.filter((r) => r.source_id.startsWith(prefixe));
-  const disparues = connues.filter((r) => !voulues.has(r.source_id));
-  if (!disparues.length) return bilan;
-  const luesPage = lignes.filter((l) => String(l.source_id).startsWith(prefixe) && parSource.has(String(l.source_id))).length;
-  if (luesPage < connues.length * SEUIL_LECTURE) {
-    return { ...bilan, retraitSuspendu: true, erreur: `page ${page} : ${luesPage} courses retrouvées sur ${connues.length} connues, aucun retrait` };
-  }
-  const utilisees = await coursesUtilisees(admin, disparues);
-  if (!utilisees) return { ...bilan, retraitSuspendu: true, erreur: "références des coureurs illisibles : aucun retrait" };
-  const aRetirer = disparues.filter((r) => !utilisees.has(r.id));
-  bilan.gardees = disparues.length - aRetirer.length;
-  if (aRetirer.length > MAX_RETRAITS_PAR_PAGE) {
-    return { ...bilan, retraitSuspendu: true, erreur: `page ${page} : ${aRetirer.length} courses disparues d'un coup (plafond ${MAX_RETRAITS_PAR_PAGE}), aucun retrait` };
-  }
-  if (aRetirer.length) {
-    const { error, status } = await admin.from("races").delete().in("id", aRetirer.map((r) => r.id)); // ≤ MAX_RETRAITS_PAR_PAGE
-    if (error) return { ...bilan, erreur: `retrait refusé : ${error.message}`, passager: estErreurTransitoire(error, status) };
-    bilan.retirees = aRetirer.length;
-  }
+  bilan.absentes = existantes.filter((r) => r.source_id.startsWith(prefixe) && (r.date ?? "") >= aujourdhui && !voulues.has(r.source_id)).length;
   return bilan;
 }

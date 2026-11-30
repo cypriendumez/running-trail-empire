@@ -6,8 +6,8 @@
 #  départementales sont lues en 20 tranches de 5, l'une après l'autre, avec ~4 s
 #  entre deux pages (dans la route) : chaque page n'est lue qu'une fois par jour.
 #
-#  Ajoute les courses nouvelles, met à jour dates et liens, retire les courses
-#  disparues SAUF si un coureur s'en sert ou si une page paraît cassée.
+#  Ajoute les courses nouvelles, complète les liens manquants, rafraîchit la date
+#  du relevé. Ne retire JAMAIS rien : les courses absentes sont seulement comptées.
 #
 #  SECRETS REQUIS : les mêmes que les autres workflows, rien à créer.
 #   • CRON_SECRET  = la MÊME valeur que la variable CRON_SECRET sur Vercel

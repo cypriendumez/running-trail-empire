@@ -20,8 +20,8 @@ import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecSe
 const PAGES_PAR_TRANCHE = 5;
 const TRANCHES = Math.ceil(PAGES_SASDEPART.length / PAGES_PAR_TRANCHE);
 const PAUSE_MS = 4000;
-/** Budget d'un appel (maxDuration 60 s) : au-delà, les pages restantes attendent le lendemain. */
-const BUDGET_MS = 40_000;
+/** Budget d'un appel (maxDuration 60 s) : une page commencée peut encore prendre 4 s de pause + 20 s de lecture. */
+const BUDGET_MS = 30_000;
 
 export async function GET(req: Request) {
   const attendu = process.env.CRON_SECRET;
@@ -39,7 +39,7 @@ export async function GET(req: Request) {
   const debut = Date.now();
   for (const [i, page] of pages.entries()) {
     if (Date.now() - debut > BUDGET_MS) {
-      bilans.push({ page, lues: 0, ajoutees: 0, misesAJour: 0, retirees: 0, gardees: 0, passager: true, erreur: "reportée au lendemain (budget de temps)" });
+      bilans.push({ page, lues: 0, ajoutees: 0, misesAJour: 0, absentes: 0, passager: true, erreur: "reportée au lendemain (budget de temps)" });
       continue;
     }
     if (i) await new Promise((r) => setTimeout(r, PAUSE_MS));
@@ -47,10 +47,10 @@ export async function GET(req: Request) {
     bilans.push(b);
     if (b.erreur) {
       const e = { source: "sasdepart", url: `/api/cron/sasdepart?tranche=${tranche}`, message: `${page} : ${b.erreur}`.slice(0, 500) };
-      if (b.passager || b.retraitSuspendu) await journaliserEchecUneFois(admin, e); else await journaliserEchec(admin, e);
+      if (b.passager) await journaliserEchecUneFois(admin, e); else await journaliserEchec(admin, e);
     }
   }
-  if (bilans.some((b) => b.ajoutees || b.misesAJour || b.retirees)) revalidateTag("catalogue", "max");
-  const grave = bilans.some((b) => b.erreur && !b.passager && !b.retraitSuspendu);
+  if (bilans.some((b) => b.ajoutees || b.misesAJour)) revalidateTag("catalogue", "max");
+  const grave = bilans.some((b) => b.erreur && !b.passager);
   return NextResponse.json({ ok: !grave, tranche, bilans }, { status: grave ? 500 : 200 });
 }
