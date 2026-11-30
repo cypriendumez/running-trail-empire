@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { LEGAL } from "../src/app/legalI18n";
 import { T } from "../src/lib/i18n/translations";
 import { SOUS_TRAITANTS } from "../src/lib/brand/editeur";
+import { appliquerConseils, ETIQUETTE_IA } from "../src/lib/ai/relectureSemaine";
 
 let ok = 0, ko = 0;
 function t(nom: string, f: () => void) {
@@ -178,6 +179,90 @@ t("politique de confidentialité : plus d'Anthropic, plus de « plans générés
     assert.ok(!PLAN_PAR_IA.test(texte) && !/(Analyse par IA|AI analysis|KI-Analyse|Análisis por IA|Análise por IA)\s*:[^.]*(plans?|Pläne|planes|planos)/.test(texte),
       `${l} : la politique dit de nouveau le plan généré par IA`);
   }
+});
+
+console.log("\n=== RELECTURE DU 30/11 : CHAQUE SURFACE QUI AFFICHE UN TEXTE DU MODÈLE LE DIT ===\n");
+
+// Les routes dont la réponse est un TEXTE rédigé par le modèle et affiché au coureur.
+const ROUTES_IA = ["ajustement", "cours", "session", "analyse-seance", "bilan", "support"];
+/** Comment chaque écran appelant dit « rédigé par IA ». Un nouvel appelant fait rougir le
+ *  test tant qu'il n'est pas ajouté ici, avec sa mention. */
+const APPELANTS: Record<string, (src: string) => void> = {
+  "src/components/training/AvisCoach.tsx": (src) => {
+    const v = valeurs(src, "mention"); assert.equal(v.length, 5, "AvisCoach : la mention manque dans une langue");
+    for (const s of v) { assert.match(s, IA); assert.match(s, /Gemini/); }
+    assert.match(src, /parIa \? \(\s*<div data-ai-generated>\s*<p>\{texte\}<\/p>\s*<p[^>]*>\{t\.mention\}<\/p>/, "AvisCoach : l'avis du modèle n'affiche plus la mention");
+    assert.match(src, /setTexte\(j\.ajustement\.texte\);\s*setParIa\(true\);/, "AvisCoach : le texte du modèle n'est plus reconnu comme tel");
+  },
+  "src/components/cours/CoursChat.tsx": (src) => {
+    const v = valeurs(src, "mention"); assert.equal(v.length, 5, "CoursChat : la mention manque dans une langue");
+    for (const s of v) { assert.match(s, IA); assert.match(s, /Gemini/); }
+    assert.match(src, /\{ role: "model", text: j\.reply, ia: true \}/, "CoursChat : la réponse du modèle n'est plus marquée");
+    assert.match(src, /\{m\.ia && <span[^>]*>\{d\.mention\}<\/span>\}/, "CoursChat : la réponse du modèle n'affiche plus la mention");
+  },
+  "src/components/dashboard/BentoDashboard.tsx": (src) => {
+    // La séance indicative (/api/ai/session), dans la carte ET dans la bannière, et la carte « Analyse IA ».
+    assert.equal((src.match(/\{!sansCourse && aiSession && (\(\s*)?<(p|div) data-ai-generated[^>]*>\{t\("dash\.key\.aiMention"\)\}/g) ?? []).length, 2, "la séance indicative de l'IA n'est plus signalée (carte et bannière)");
+    assert.match(src, /<div data-ai-generated>\s*<p[^>]*>\{analyse\.texte\}<\/p>\s*<p[^>]*>\{t\("an\.mention"\)\}<\/p>/, "la carte « Analyse IA » n'affiche plus la mention");
+    for (const l of LANGUES) {
+      const s = (T[l] as Record<string, string>)["dash.key.aiMention"] ?? "";
+      assert.match(s, IA, `${l} : la mention de la séance indicative ne dit pas « IA »`); assert.match(s, /Gemini/);
+    }
+  },
+  "src/components/activity/AnalyseCoach.tsx": (src) => assert.match(src, /\{textes\.mention\}/),
+  "src/components/dashboard/BilanSemaine.tsx": (src) => assert.match(src, /\{t\.mention\}/),
+  "src/components/support/SupportBubble.tsx": (src) => assert.match(src, /\{t\("ia"\)\}/),
+};
+
+t("tout écran qui appelle une route IA affiche « rédigé par IA » dans les 5 langues", () => {
+  const appelants = fichiers("src").filter((f) => !f.includes("/api/"))
+    .filter((f) => { const c = code(f); return ROUTES_IA.some((r) => c.includes(`/api/ai/${r}"`)); }).sort();
+  assert.deepEqual(appelants, Object.keys(APPELANTS).sort(), "un écran appelle une route IA sans être vérifié ici (ou un appelant a disparu)");
+  for (const f of appelants) {
+    const src = code(f);
+    assert.match(src, /data-ai-generated/, `${f} : aucun marquage data-ai-generated`);
+    APPELANTS[f](src);
+  }
+});
+
+t("plus aucun « le coach regarde / réfléchit / applique » sur un texte de l'IA", () => {
+  const avis = code("src/components/training/AvisCoach.tsx"), cours = code("src/components/cours/CoursChat.tsx");
+  for (const [src, cles] of [[avis, ["charge", "indispo", "enCours", "refuse"]], [cours, ["thinking"]]] as const) {
+    for (const cle of cles) {
+      const v = valeurs(src, cle);
+      assert.equal(v.length, 5, `« ${cle} » manque dans une langue`);
+      for (const s of v) assert.ok(!COACH.test(s), `« ${cle} » attribue de nouveau le texte de l'IA au coach : « ${s} »`);
+    }
+  }
+  for (const s of valeurs(avis, "charge")) assert.match(s, IA);
+  for (const s of valeurs(cours, "thinking")) assert.match(s, IA);
+});
+
+t("relecture Premium : chaque conseil collé au « pourquoi » porte l'étiquette IA de sa langue", () => {
+  for (const l of LANGUES) {
+    assert.match(ETIQUETTE_IA[l], IA, `${l} : l'étiquette ne dit pas « IA »`);
+    assert.match(ETIQUETTE_IA[l], /Gemini/);
+    const semaine = [{ date: "2026-10-01", why: "Motif.", i18n: { [l]: { why: "Motif." } } }];
+    const relue = appliquerConseils(semaine, [{ date: "2026-10-01", lang: l, texte: "Pars prudemment." }]);
+    const why = l === "fr" ? relue[0].why : relue[0].i18n?.[l]?.why ?? "";
+    assert.ok(why.includes(`${ETIQUETTE_IA[l]}Pars prudemment.`), `${l} : le conseil de la relecture n'est plus étiqueté (« ${why} »)`);
+  }
+});
+
+t("« anthropic » est introuvable dans src/ (le seul appel, claude-advice, est supprimé)", () => {
+  // TOUS les fichiers de src/ (blog, textes légaux, code) : Anthropic n'est plus appelé,
+  // le citer comme destinataire des données serait faux. Aucune exclusion à ce jour.
+  const tous = (d: string): string[] => readdirSync(d).flatMap((n) => {
+    const p = join(d, n); return statSync(p).isDirectory() ? tous(p) : [p];
+  });
+  const cites = tous("src").filter((f) => /anthropic/i.test(lire(f)));
+  assert.deepEqual(cites, [], `Anthropic est encore cité : ${cites.join(", ")}`);
+});
+
+t("la ligne Premium des offres ne présente plus un « coach IA » : des textes rédigés par IA", () => {
+  const lignes = [...code("src/components/profile/ProfileSettings.tsx").matchAll(/"feat\.coach": "([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(lignes.length, 5, "la ligne manque dans une langue");
+  for (const s of lignes) { assert.ok(!COACH.test(s), `« ${s} » présente de nouveau un coach`); assert.match(s, IA); }
 });
 
 console.log(`\n${ok} test(s) passé(s), ${ko} échec(s)`);

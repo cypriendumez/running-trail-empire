@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import {
   joursARelire, empreinte, chiffresInconnus, raccourcir, validerConseils, composerPourquoi,
-  appliquerConseils, decisionRelecture, JOURS_MAX, APPELS_MAX_JOUR, LONGUEUR_MAX, type JourPlan,
+  appliquerConseils, decisionRelecture, JOURS_MAX, APPELS_MAX_JOUR, LONGUEUR_MAX, ETIQUETTE_IA, type JourPlan,
 } from "../src/lib/ai/relectureSemaine";
 
 let passed = 0; const fails: string[] = [];
@@ -121,10 +121,13 @@ test("le motif du moteur passe TOUJOURS en premier, et le total tient dans la bo
 test("français → le pourquoi canonique ; autre langue → SA traduction, le français intact", () => {
   const semaine = [{ date: "2026-10-01", why: "Motif FR.", i18n: { en: { why: "Engine reason." } } }];
   const fr = appliquerConseils(semaine, [{ date: "2026-10-01", lang: "fr", texte: "Conseil." }]);
-  assert.equal(fr[0].why, "Motif FR. Conseil.");
+  // Le conseil du modèle porte l'étiquette « rédigé par IA » de la langue (audit du 30/11/2026).
+  assert.equal(fr[0].why, `Motif FR. ${ETIQUETTE_IA.fr}Conseil.`);
   const en = appliquerConseils(semaine, [{ date: "2026-10-01", lang: "en", texte: "Tip." }]);
   assert.equal(en[0].why, "Motif FR.", "le français canonique est lu par la montre et les autres modules");
-  assert.equal(en[0].i18n?.en?.why, "Engine reason. Tip.");
+  assert.equal(en[0].i18n?.en?.why, `Engine reason. ${ETIQUETTE_IA.en}Tip.`);
+  // Un conseil vide n'affiche pas d'étiquette orpheline.
+  assert.equal(appliquerConseils(semaine, [{ date: "2026-10-01", lang: "fr", texte: "  " }])[0].why, "Motif FR.");
   const de = appliquerConseils(semaine, [{ date: "2026-10-01", lang: "de", texte: "Tipp." }]);
   assert.deepEqual(de[0], semaine[0], "sans traduction de ce jour, on n'invente pas un pourquoi");
 });

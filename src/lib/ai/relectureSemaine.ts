@@ -197,20 +197,37 @@ export function decisionRelecture(prec: EtatRelecture | null | undefined, jour: 
 }
 
 /**
+ * L'étiquette posée devant chaque conseil de la relecture Premium. Le conseil est collé au
+ * « pourquoi » du moteur, dans UNE même chaîne : sans elle, le coureur ne pouvait pas
+ * distinguer la phrase du moteur de celle du modèle (règlement IA, art. 50 ; audit
+ * juridique du 30/11/2026 : les CGU disent ces textes « signalés comme rédigés par IA »).
+ */
+export const ETIQUETTE_IA: Record<Lang, string> = {
+  fr: "Conseil rédigé par IA (Gemini, de Google) : ",
+  en: "Tip written by AI (Gemini, by Google): ",
+  de: "Von KI verfasster Hinweis (Gemini von Google): ",
+  es: "Consejo redactado por IA (Gemini, de Google): ",
+  pt: "Conselho redigido por IA (Gemini, da Google): ",
+};
+
+/**
  * Applique les conseils au plan : au « pourquoi » FRANÇAIS si l'athlète lit en français,
  * sinon à SA traduction (`i18n[lang].why`). Le français canonique d'un athlète allemand
  * n'est pas touché : c'est la version que lisent la montre et les autres modules.
+ * Chaque conseil est précédé de `ETIQUETTE_IA` dans la langue du coureur.
  */
 export function appliquerConseils<T extends { date: string; why: string; i18n?: Partial<Record<Lang, { why: string }>> }>(
   week: readonly T[], conseils: readonly Conseil[],
 ): T[] {
   const par = new Map(conseils.filter((c) => !ETIQUETTE_INTERNE.test(c.texte)).map((c) => [c.date, c]));
+  // Un conseil vide reste vide : une étiquette seule ne doit jamais s'afficher.
+  const etiquete = (c: Conseil) => (c.texte.trim() ? `${ETIQUETTE_IA[c.lang] ?? ETIQUETTE_IA.fr}${c.texte}` : "");
   return week.map((d) => {
     const c = par.get(d.date);
     if (!c) return d;
-    if (c.lang === "fr") return { ...d, why: composerPourquoi(d.why, c.texte) };
+    if (c.lang === "fr") return { ...d, why: composerPourquoi(d.why, etiquete(c)) };
     const tr = d.i18n?.[c.lang];
     if (!tr) return d;   // pas de traduction de ce jour : on n'invente pas un pourquoi
-    return { ...d, i18n: { ...d.i18n, [c.lang]: { ...tr, why: composerPourquoi(tr.why, c.texte) } } };
+    return { ...d, i18n: { ...d.i18n, [c.lang]: { ...tr, why: composerPourquoi(tr.why, etiquete(c)) } } };
   });
 }

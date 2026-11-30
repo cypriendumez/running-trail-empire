@@ -7,38 +7,38 @@ import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { RichText } from "@/components/ui/RichText";
 
-type Msg = { role: "user" | "model"; text: string };
+type Msg = { role: "user" | "model"; text: string; ia?: boolean };
 
 // Dictionnaire local 5 langues (UI du chat — le contenu des réponses vient de l'IA dans la langue de la question).
-const D: Record<string, { title: string; sub: string; hint: string; ph: string; thinking: string; errReply: string; errConn: string; sug: string[]; verrou: string; verrouCta: string; quota: string }> = {
+const D: Record<string, { title: string; sub: string; hint: string; ph: string; thinking: string; errReply: string; errConn: string; sug: string[]; verrou: string; verrouCta: string; quota: string; mention: string }> = {
   fr: {
     title: "Pose ta question au coach IA", sub: "Une réponse claire, pour tous les niveaux — même grand débutant.",
     hint: "Choisis une question ou écris la tienne", ph: "Écris ta question… (ex : comment gérer une côte ?)",
-    thinking: "Le coach réfléchit…", errReply: "Désolé, je n'ai pas pu répondre. Réessaie dans un instant", errConn: "Connexion impossible pour le moment.", verrou: "Poser tes questions au coach sur les cours fait partie des formules Starter et Premium.", verrouCta: "Voir les formules", quota: "Tu as atteint ta limite d'échanges avec l'IA pour aujourd'hui.",
+    thinking: "L'IA rédige sa réponse…", errReply: "Désolé, je n'ai pas pu répondre. Réessaie dans un instant", errConn: "Connexion impossible pour le moment.", verrou: "Poser tes questions au coach IA sur les cours fait partie des formules Starter et Premium.", verrouCta: "Voir les formules", quota: "Tu as atteint ta limite d'échanges avec l'IA pour aujourd'hui.", mention: "Rédigé par IA (Gemini, de Google). Peut contenir des erreurs.",
     sug: ["C'est quoi la VMA, simplement ?", "Combien de fois courir par semaine pour débuter ?", "Que manger avant et pendant une course longue ?", "Comment choisir mes chaussures de running ?", "Pourquoi courir lentement me fait progresser ?", "Comment préparer mon premier trail ?"],
   },
   en: {
     title: "Ask the AI coach", sub: "A clear answer, for every level — even complete beginners.",
     hint: "Pick a question or write your own", ph: "Type your question… (e.g. how do I handle hills?)",
-    thinking: "The coach is thinking…", errReply: "Sorry, I couldn't answer. Try again in a moment", errConn: "Connection unavailable right now.", verrou: "Asking the coach about the lessons is part of the Starter and Premium plans.", verrouCta: "See the plans", quota: "You've reached today's AI limit.",
+    thinking: "The AI is writing its answer…", errReply: "Sorry, I couldn't answer. Try again in a moment", errConn: "Connection unavailable right now.", verrou: "Asking the AI coach about the lessons is part of the Starter and Premium plans.", verrouCta: "See the plans", quota: "You've reached today's AI limit.", mention: "Written by AI (Gemini, by Google). May contain mistakes.",
     sug: ["What is MAS (VMA), simply?", "How many runs per week to get started?", "What should I eat before and during a long race?", "How do I choose my running shoes?", "Why does running slow make me faster?", "How do I prepare my first trail race?"],
   },
   de: {
     title: "Frag den KI-Coach", sub: "Eine klare Antwort, für jedes Niveau — auch für absolute Anfänger.",
     hint: "Wähle eine Frage oder schreibe deine eigene", ph: "Schreibe deine Frage… (z. B. wie laufe ich Anstiege?)",
-    thinking: "Der Coach überlegt…", errReply: "Entschuldige, ich konnte nicht antworten. Versuch es gleich nochmal", errConn: "Verbindung derzeit nicht möglich.", verrou: "Dem Coach Fragen zu den Kursen zu stellen ist Teil der Tarife Starter und Premium.", verrouCta: "Tarife ansehen", quota: "Du hast dein KI-Tageslimit erreicht.",
+    thinking: "Die KI schreibt ihre Antwort…", errReply: "Entschuldige, ich konnte nicht antworten. Versuch es gleich nochmal", errConn: "Verbindung derzeit nicht möglich.", verrou: "Dem KI-Coach Fragen zu den Kursen zu stellen ist Teil der Tarife Starter und Premium.", verrouCta: "Tarife ansehen", quota: "Du hast dein KI-Tageslimit erreicht.", mention: "Von KI verfasst (Gemini von Google). Kann Fehler enthalten.",
     sug: ["Was ist die vVO2max (MAS), einfach erklärt?", "Wie oft pro Woche laufen für den Einstieg?", "Was essen vor und während eines langen Laufs?", "Wie wähle ich meine Laufschuhe?", "Warum macht langsames Laufen mich schneller?", "Wie bereite ich meinen ersten Trail vor?"],
   },
   es: {
     title: "Pregunta al coach IA", sub: "Una respuesta clara, para todos los niveles — incluso principiantes.",
     hint: "Elige una pregunta o escribe la tuya", ph: "Escribe tu pregunta… (ej.: ¿cómo gestiono una cuesta?)",
-    thinking: "El coach está pensando…", errReply: "Lo siento, no pude responder. Inténtalo de nuevo en un momento", errConn: "Conexión no disponible ahora mismo.", verrou: "Hacer preguntas al coach sobre los cursos forma parte de los planes Starter y Premium.", verrouCta: "Ver los planes", quota: "Has alcanzado tu límite diario de IA.",
+    thinking: "La IA está redactando su respuesta…", errReply: "Lo siento, no pude responder. Inténtalo de nuevo en un momento", errConn: "Conexión no disponible ahora mismo.", verrou: "Hacer preguntas al coach IA sobre los cursos forma parte de los planes Starter y Premium.", verrouCta: "Ver los planes", quota: "Has alcanzado tu límite diario de IA.", mention: "Redactado por IA (Gemini, de Google). Puede contener errores.",
     sug: ["¿Qué es la VAM, explicado simple?", "¿Cuántas veces correr por semana para empezar?", "¿Qué comer antes y durante una carrera larga?", "¿Cómo elegir mis zapatillas de running?", "¿Por qué correr despacio me hace progresar?", "¿Cómo preparar mi primer trail?"],
   },
   pt: {
     title: "Pergunta ao coach IA", sub: "Uma resposta clara, para todos os níveis — mesmo principiantes.",
     hint: "Escolhe uma pergunta ou escreve a tua", ph: "Escreve a tua pergunta… (ex.: como gerir uma subida?)",
-    thinking: "O coach está a pensar…", errReply: "Desculpa, não consegui responder. Tenta novamente daqui a pouco", errConn: "Ligação indisponível de momento.", verrou: "Fazer perguntas ao coach sobre os cursos faz parte dos planos Starter e Premium.", verrouCta: "Ver os planos", quota: "Atingiste o teu limite diário de IA.",
+    thinking: "A IA está a redigir a resposta…", errReply: "Desculpa, não consegui responder. Tenta novamente daqui a pouco", errConn: "Ligação indisponível de momento.", verrou: "Fazer perguntas ao coach IA sobre os cursos faz parte dos planos Starter e Premium.", verrouCta: "Ver os planos", quota: "Atingiste o teu limite diário de IA.", mention: "Redigido por IA (Gemini, da Google). Pode conter erros.",
     sug: ["O que é a VAM, explicado de forma simples?", "Quantas vezes correr por semana para começar?", "O que comer antes e durante uma prova longa?", "Como escolher as minhas sapatilhas de corrida?", "Porque é que correr devagar me faz progredir?", "Como preparar o meu primeiro trail?"],
   },
 };
@@ -84,7 +84,7 @@ export function CoursChat() {
       const j = await r.json();
       if (r.status === 429) setMessages((m) => [...m, { role: "model", text: d.quota }]);
       else if (j.error) { toast.error(d.errReply); setMessages((m) => [...m, { role: "model", text: d.errReply }]); }
-      else setMessages((m) => [...m, { role: "model", text: j.reply }]);
+      else setMessages((m) => [...m, { role: "model", text: j.reply, ia: true }]);
     } catch {
       toast.error("Connexion impossible");
       setMessages((m) => [...m, { role: "model", text: d.errConn }]);
@@ -133,7 +133,13 @@ export function CoursChat() {
                 {m.text}
               </div>
             ) : (
-              <RichText texte={m.text} className="max-w-[85%] rounded-2xl rounded-bl-md bg-zinc-100 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800" />
+              // Une réponse du modèle porte la mention « Rédigé par IA » et `data-ai-generated`
+              // (règlement IA, art. 50 ; audit juridique du 30/11/2026). Nos propres messages
+              // (quota, panne) n'en portent pas : ils ne sont pas rédigés par l'IA.
+              <div className="flex max-w-[85%] flex-col items-start" {...(m.ia ? { "data-ai-generated": true } : {})}>
+                <RichText texte={m.text} className="rounded-2xl rounded-bl-md bg-zinc-100 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800" />
+                {m.ia && <span className="mt-1 pl-1 text-[11px] text-zinc-400">{d.mention}</span>}
+              </div>
             )}
           </div>
         ))}

@@ -434,6 +434,12 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
         <Target className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-zinc-400" />
         <span>{displaySession.why}</span>
       </div>
+      {/* La séance de `/api/ai/session` est rédigée par l'IA et n'entre pas dans le plan :
+          elle le dit (règlement IA, art. 50 ; audit juridique du 30/11/2026). Le repli
+          calculé (`keySession`) n'est pas rédigé par l'IA et ne porte pas cette mention. */}
+      {!sansCourse && aiSession && (
+        <p data-ai-generated className="mt-2 text-[11px] text-zinc-400">{t("dash.key.aiMention")}</p>
+      )}
     </div>
   ) });
   if (records) {
@@ -768,6 +774,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
             <div className="text-[13px] text-zinc-500">{nx.next}</div>
             <div className="truncate text-sm font-semibold text-zinc-900">{displaySession.title}</div>
             {displaySession.subtitle && <div className="truncate text-xs text-zinc-500">{displaySession.subtitle}</div>}
+            {!sansCourse && aiSession && <div data-ai-generated className="text-[11px] text-zinc-400">{t("dash.key.aiMention")}</div>}
           </div>
           <Link href="/dashboard/calendrier" className="flex-shrink-0 rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-zinc-800">
             {nx.details}
@@ -1484,7 +1491,10 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
               {Number(analyse.seance.distance_km) > 0 && <> · {(Math.round(Number(analyse.seance.distance_km) * 10) / 10).toLocaleString(lang)} km</>}
             </div>
             {analyse.texte ? (
-              <p className="mt-2.5 line-clamp-6 text-sm leading-relaxed text-zinc-600">{analyse.texte}</p>
+              <div data-ai-generated>
+                <p className="mt-2.5 line-clamp-6 text-sm leading-relaxed text-zinc-600">{analyse.texte}</p>
+                <p className="mt-1.5 text-[11px] text-zinc-400">{t("an.mention")}</p>
+              </div>
             ) : (
               <p className="mt-2.5 text-sm leading-relaxed text-zinc-500">{al.pasEncore}</p>
             )}
