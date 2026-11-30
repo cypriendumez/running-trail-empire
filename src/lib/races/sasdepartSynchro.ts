@@ -6,8 +6,7 @@
  *     PacevoBot qui respecte robots.txt (`lirePoliment`) ;
  *   - mêmes règles de tri que l'import (`sasdepartReleve`) : annuaires écartés, dates estimées gardées.
  *
- * ⚠️ PRUDENTE PAR CONCEPTION (double relecture du 01/12/2026, deux ÉCHOUE sur la 1re version, qui
- * réécrivait chaque jour nom, ville, date et liens de 4 700 courses) :
+ * ⚠️ PRUDENTE PAR CONCEPTION (quatre doubles relectures du 01/12/2026) :
  *   - AJOUTE les courses nouvelles (absentes du catalogue, par source ou par date + lieu + distance) ;
  *   - sur une course DÉJÀ reprise, ne change que :
  *       · JAMAIS sa date (2e double relecture, 01/12/2026) : `races-liens` et la veille la corrigent
@@ -104,13 +103,20 @@ export async function synchroniserPage(admin: SupabaseClient, page: string, aujo
   // Doublons avec TOUT le catalogue du département, Sas Depart compris (4e relecture : quand le lien
   // d'une course passe d'externe à interne, son `source_id` change ; sans ses anciennes lignes dans
   // ces clés, elle était ajoutée une 2e fois). Lu par pages : PostgREST coupe à 1 000 lignes sans erreur.
-  const cles = new Set<string>(); const noms = new Set<string>();
+  // ⚠️ LA DISTANCE COMPTE (4e relecture) : « 10 / 21 / 42 km » font trois lignes de même nom et même
+  // date. La clé SANS distance (date + département + nom) ne vaut que contre les AUTRES sources, qui
+  // écrivent parfois le nom autrement ; contre Sas Depart et dans le lot, la clé porte la distance.
+  const cles = new Set<string>(); const noms = new Set<string>(); const nomsKm = new Set<string>();
   if (departement) {
     for (let de = 0; ; de += 1000) {
-      const { data: autres, error: e3, status: s3 } = await admin.from("races").select("id, date, city, distance_km, department, name")
+      const { data: autres, error: e3, status: s3 } = await admin.from("races").select("id, source_id, date, city, distance_km, department, name")
         .eq("department", departement).gte("date", aujourdhui).order("id").range(de, de + 999);
       if (e3) return { ...bilan, erreur: `catalogue illisible : ${e3.message}`, passager: estErreurTransitoire(e3, s3) };
-      for (const r of autres ?? []) { cles.add(cleLieu(r.date, r.city, r.distance_km)); noms.add(cleNom(r.date, r.department, r.name)); }
+      for (const r of autres ?? []) {
+        cles.add(cleLieu(r.date, r.city, r.distance_km));
+        const kn = cleNom(r.date, r.department, r.name);
+        if (String(r.source_id ?? "").startsWith("sasdepart:")) nomsKm.add(`${kn}|${Math.round(Number(r.distance_km))}`); else noms.add(kn);
+      }
       if (!autres || autres.length < 1000) break;
     }
   }
@@ -122,8 +128,9 @@ export async function synchroniserPage(admin: SupabaseClient, page: string, aujo
   for (const l of lignes) {
     if (parSource.has(String(l.source_id))) continue;
     const kl = cleLieu(l.date, l.city, l.distance_km); const kn = cleNom(l.date, l.department, l.name);
-    if (cles.has(kl) || noms.has(kn)) continue;
-    cles.add(kl); noms.add(kn);
+    const knk = `${kn}|${Math.round(Number(l.distance_km))}`;
+    if (cles.has(kl) || noms.has(kn) || nomsKm.has(knk)) continue;
+    cles.add(kl); nomsKm.add(knk);
     nouvelles.push(l);
   }
   if (nouvelles.length) {

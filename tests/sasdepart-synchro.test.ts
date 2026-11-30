@@ -1,6 +1,6 @@
 /**
- * Mise à jour quotidienne Sas Depart (accord du 30/11/2026) : règles de tri, ajouts, mises à jour
- * limitées, retraits prudents (page cassée, course utilisée par un coureur, course passée), cadence.
+ * Mise à jour quotidienne Sas Depart (accord du 30/11/2026) : règles de tri, ajouts sans doublon,
+ * liens complétés seulement s'ils manquent, aucune suppression, une lecture par jour, cadence.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -119,6 +119,25 @@ const course = (slug: string, km: number, o: Ligne = {}) => ({ id: `id-${slug}-$
     const b = fausseBase({ races: [...remplissage, { id: "z99999", source_id: "ikinoa:loin:12", name: "Trail Loin", city: "Épinal", department: "Vosges", date: "2027-03-14", distance_km: 12 }] });
     await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(ligne("loin", { nom: "Trail Loin" }))), sansGeo);
     assert.ok(!b.tables.races.some((x) => x.source_id === sid("loin", 12)), "doublon ajouté : les clés n'ont lu que les 1 000 premières lignes");
+  });
+
+  await test("course à plusieurs distances : toutes ajoutées ; nouvelle distance d'une course déjà reprise : ajoutée", async () => {
+    const b = fausseBase({ races: [course("ancienne", 10, { name: "Trail Ancien", date: "2027-03-14" })] });
+    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(
+      ligne("multi", { nom: "Trail Multi", date: "2027-05-01", dist: "10 km 21 km 42 km" }),
+      ligne("ancienne", { nom: "Trail Ancien", dist: "10 km 25 km" }))), sansGeo);
+    assert.equal(b.tables.races.filter((x) => x.name === "Trail Multi").length, 3, `distances perdues : ${JSON.stringify(r)}`);
+    assert.ok(b.tables.races.some((x) => x.source_id === sid("ancienne", 25)), "la nouvelle distance d'une course reprise n'a pas été ajoutée");
+    assert.equal(b.tables.races.filter((x) => x.source_id === sid("ancienne", 10)).length, 1);
+  });
+
+  await test("refus de la base sur les liens ou la date du relevé : l'erreur remonte", async () => {
+    const b = fausseBase({ races: [course("a", 12, { registration_url: null })] }, { refuse: "update:races" });
+    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(ligne("a"))), sansGeo);
+    assert.match(String(r.erreur), /mise à jour refusée/);
+    const b2 = fausseBase({ races: [course("a", 12, { registration_url: "https://x.fr/", inscription_url: "https://x.fr/" })] }, { refuse: "update:races" });
+    const r2 = await synchroniserPage(b2.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(ligne("a", { lien: "https://in.njuko.com/a" }))), sansGeo);
+    assert.match(String(r2.erreur), /date du relevé non écrite/);
   });
 
   await test("mise à jour : date JAMAIS touchée (estimée, confirmée ou passée) ; nom et ville non plus ; liens ajoutés colonne par colonne s'ils manquent, jamais remplacés ni effacés", async () => {
