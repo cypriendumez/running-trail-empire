@@ -38,6 +38,11 @@ export const SITES_EXCLUS: readonly string[] = [
   "jogging-plus.com",
   // 29/11/2026 — running.life a repris jogging-plus.com : aucune licence écrite.
   "running.life",
+  // 30/11/2026 — le-sportif.com : ses conditions refusent la reprise de ses données
+  // (registre `ops/courses/SOURCES.md`, section 3). La tâche `races-types` le lisait
+  // encore deux fois par jour pour corriger des types et AJOUTER des formats : elle
+  // s'arrête désormais sans requête. Décision de Cyprien : seules les sources légales.
+  "le-sportif.com",
 ];
 
 /** Ce site a-t-il refusé d'être lu ? Une adresse illisible est traitée comme exclue (prudence). */

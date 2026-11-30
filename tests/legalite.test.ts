@@ -264,6 +264,27 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     assert.match(code("scripts/finishers-appliquer.ts"), /if \(!fiches\.size\) \{ console\.log\("[^"]*"\); return; \}/, "zéro fiche ne doit RIEN modifier au catalogue");
   });
 
+  await t("le-sportif et jogging-plus refusés : races-types et l'import n'écrivent plus rien (30/11/2026)", () => {
+    // Décision de Cyprien du 30/11/2026 : seules les sources légales alimentent le
+    // calendrier. `races-types` lisait le-sportif.com deux fois par jour et AJOUTAIT des
+    // formats ; `POST /api/races/sync` importait jogging-plus. Les deux s'arrêtent avant
+    // toute requête et toute écriture.
+    assert.equal(siteExclu("https://www.le-sportif.com/recherche"), true, "le-sportif.com n'est plus sur la liste d'opposition");
+    const types = code("src/app/api/cron/races-types/route.ts");
+    const g = types.indexOf("if (siteExclu(BASE)) {");
+    assert.ok(g > 0, "races-types ne consulte plus la liste d'opposition");
+    for (const appel of ["await fetch(", "createAdminClient()", "idEditeur()"]) {
+      assert.ok(types.indexOf(appel) > g, `races-types fait ${appel} avant le contrôle d'opposition`);
+    }
+    assert.match(types.slice(g, g + 200), /return NextResponse\.json\(\{ ok: true/, "l'arrêt doit répondre 200 (pas de tâche rouge chaque jour)");
+    const sync = code("src/app/api/races/sync/route.ts");
+    const post = sync.indexOf("export async function POST(");
+    const g2 = sync.indexOf('if (siteExclu("https://www.jogging-plus.com/")) {', post);
+    assert.ok(post > 0 && g2 > post, "l'import jogging-plus ne consulte plus la liste d'opposition");
+    const suite = sync.slice(post);
+    assert.ok(suite.indexOf("req.json()") > g2 - post, "l'import lit sa demande avant le contrôle d'opposition");
+  });
+
   await t("le contrôle des liens (3×/jour) ne visite plus un site opposé", () => {
     assert.match(code("src/app/api/cron/races-liens/route.ts"), /if \(u && !vues\.has\(u\) && !siteExclu\(u\)\) \{ vues\.add\(u\); urls\.push\(u\); \}/);
   });

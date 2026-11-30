@@ -88,7 +88,7 @@ export default function OpengraphImage() {
           {/* Le nom figurait déjà en haut : le répéter ici ne disait rien. On met à la
               place les deux seuls chiffres du site qui soient VÉRIFIABLES — ceux du
               bandeau de la landing (`STAT_VALUES`), pas une promesse de plus. */}
-          <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 26 }}>{`${CHIFFRES.courses} courses · ${CHIFFRES.parcours} parcours`}</span>
+          <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 26 }}>{`${CHIFFRES.parcours} parcours · ${CHIFFRES.modeles} chaussures`}</span>
           <div style={{ display: "flex", gap: 12 }}>
             {["Garmin", "Coros", "intervals.icu"].map(s => (
               <span

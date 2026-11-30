@@ -223,7 +223,7 @@ export default function LandingPage() {
   const navLink = solidNav ? "hover:text-zinc-900 transition-colors" : `hover:text-white transition-colors ${navOmbre}`;
 
   const filtered = activeCategory === "ALL" ? PROGRAMS : PROGRAMS.filter((p) => p.category === activeCategory);
-  const stats = [L.stats.races, L.stats.routes, L.stats.plan, L.stats.replan];
+  const stats = [L.stats.routes, L.stats.plan, L.stats.replan, L.stats.langs];
 
   return (
     <div className="min-h-screen bg-white font-sans text-zinc-900 antialiased">
