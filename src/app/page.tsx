@@ -101,6 +101,13 @@ const STAT_VALUES = CHIFFRES_LANDING;
 // admis, reproduire son LOGO est encadré par la charte de chaque titulaire — Apple étant
 // le plus strict des cinq sur son symbole. C'est un arbitrage assumé, pas un oubli : ne
 // pas les retirer « pour bien faire » sans lui en reparler.
+//
+// ⚠️ SAUF APPLE, RETIRÉ LE 30/11/2026 (audit juridique, accord de Cyprien). La charte
+// d'Apple (« Guidelines for Using Apple Trademarks and Copyrights », lue le 30/11/2026)
+// interdit tout logo ou symbole Apple sur un site web : seul le NOM peut dire la
+// compatibilité. L'Apple Watch s'affiche donc en toutes lettres, et le fichier
+// `public/brands/apple-watch.svg` est supprimé du disque ET du dépôt
+// (`tests/licences-cartes.test.ts`). Ne pas le remettre.
 // `pousse` = la plateforme peut RECEVOIR la séance du jour, pas seulement livrer les
 // données. Les deux sens sont distincts et la page les confondait : sous un titre unique,
 /**
@@ -192,7 +199,7 @@ const SYNC: { nom: string; logo?: string; passerelle?: boolean; passerelleApp?: 
   // sait pousser vers cette plateforme ». Le mettre à vrai ferait entrer Apple dans la ligne
   // des montres à côté de Garmin — une chaîne sans aucune étape à côté d'une chaîne qui
   // exige d'installer une application tierce que ni Pacevo ni intervals.icu ne contrôlent.
-  { nom: "Apple Watch", logo: "apple-watch.svg", passerelle: true, passerelleApp: "Intervals Companion", pousse: false },
+  { nom: "Apple Watch", passerelle: true, passerelleApp: "Intervals Companion", pousse: false },
   // Reçoit la séance sans être une montre : pas de pastille, ligne à part.
   { nom: "Zwift", appli: true, pousse: true },
 ];

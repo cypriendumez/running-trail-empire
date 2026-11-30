@@ -67,11 +67,23 @@ export default function LoginPage() {
   // ⚠️ DOUBLE AUTHENTIFICATION : une session qui doit encore donner son code est « déconnectée »
   // pour le serveur (lib/supabase/server) — les pages renvoient donc ici. Sans ce renvoi vers
   // l'écran du code, la personne retaperait son mot de passe en boucle.
+  //
+  // ⚠️ ET UNE SESSION DÉJÀ OUVERTE VA DIRECTEMENT À `next` (30/11/2026). Le lien « Résilier mon
+  // abonnement » du pied de page passe par /login?next=… pour qu'un visiteur sans session y
+  // arrive après connexion ; un coureur déjà connecté ne doit pas, lui, retomber sur un
+  // formulaire de connexion (décret 2023-417 : accès direct). Seulement quand `next` est
+  // donné : sans destination demandée, la page de connexion reste ce qu'elle était.
   useEffect(() => {
     void (async () => {
-      if (await secondFacteurAttendu(createClient())) {
-        const next = cheminSur(new URLSearchParams(window.location.search).get("next"));
-        router.replace(`/verification-2fa?next=${encodeURIComponent(next)}`);
+      const supabase = createClient();
+      const demande = new URLSearchParams(window.location.search).get("next");
+      if (await secondFacteurAttendu(supabase)) {
+        router.replace(`/verification-2fa?next=${encodeURIComponent(cheminSur(demande))}`);
+        return;
+      }
+      if (demande) {
+        const { data } = await supabase.auth.getUser();
+        if (data.user) router.replace(cheminSur(demande));
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps

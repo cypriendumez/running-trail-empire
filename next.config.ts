@@ -134,7 +134,6 @@ const nextConfig: NextConfig = {
       "https://tile.openstreetmap.org",
       "https://*.tile.openstreetmap.org",
       "https://*.tile.opentopomap.org",
-      "https://*.tile-cyclosm.openstreetmap.fr",
       "https://tile.waymarkedtrails.org",
       "https://data.geopf.fr",
       "https://wmts.geo.admin.ch",

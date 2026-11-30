@@ -204,10 +204,12 @@ test("les modèles de carte : selon la clé et le PAYS, jamais une tuile 403 ni 
   }
   // Avec la clé, à Paris : satellite, hybride, et les cartes de l'IGN — pas celles de la Suisse.
   const fr = ids("CLE_TEST_123", paris);
-  for (const id of ["plan", "nuit", "satellite", "hybride", "outdoor", "topo", "hiver", "cyclosm", "ign-plan", "ign-photo"]) assert.ok(fr.includes(id as never), `${id} manque à Paris`);
+  for (const id of ["plan", "nuit", "satellite", "hybride", "outdoor", "topo", "hiver", "ign-plan", "ign-photo"]) assert.ok(fr.includes(id as never), `${id} manque à Paris`);
   // Outdoor et Hiver sont des styles MapTiler : pas sans clé.
   assert.ok(!ids(undefined, paris).includes("outdoor") && !ids(undefined, paris).includes("hiver"), "un style MapTiler est proposé sans clé : 403 sur chaque tuile");
-  assert.ok(ids(undefined, paris).includes("cyclosm"), "CyclOSM (libre) a disparu sans clé");
+  // CyclOSM retiré le 30/11/2026 (conditions d'OSM France : usage non lucratif seulement) :
+  // il ne doit plus être proposé, ni avec ni sans clé. Garde complète : tests/licences-cartes.test.ts.
+  assert.ok(![...ids(undefined, paris), ...ids("CLE_TEST_123", paris)].includes("cyclosm" as never), "CyclOSM (non commercial) est de nouveau proposé");
   // Les itinéraires du monde partout ; la rando suisse en Suisse seulement.
   const itin = (c: [number, number]) => calquesDisponibles("CLE_TEST_123", c).filter((x) => x.groupe === "itineraires").map((x) => x.id);
   for (const id of ["rando", "vtt", "velo", "ski"]) assert.ok(itin(paris).includes(id as never), `${id} manque en France`);
@@ -519,7 +521,7 @@ test("les mots des commandes existent dans les cinq langues", () => {
     "map.panneau", "map.secSorties", "map.secItineraires", "map.secRelief", "map.secAffichage", "f.plan", "f.nuit", "f.hybride",
     "f.topo", "f.ignPlan", "f.ignPhoto", "f.swisstopo", "f.bkgDe", "f.ignEs", "f.usTopo", "s.toutes", "s.recentes", "s.aucune",
     "c.rando", "c.vtt", "c.velo", "c.ombrage", "c.pentes", "c.courbes", "c.poi",
-    "f.outdoor", "f.hiver", "f.cyclosm", "c.ski", "c.randoCh", "s.semaine", "c.pentesAide", "c.eau", "f.ign1950", "f.etatMajor", "w.envoye", "w.envoyeSans", "w.ou.garmin", "w.ou.coros", "w.ou.autre", "w.ou.aucune"]) {
+    "f.outdoor", "f.hiver", "c.ski", "c.randoCh", "s.semaine", "c.pentesAide", "c.eau", "f.ign1950", "f.etatMajor", "w.envoye", "w.envoyeSans", "w.ou.garmin", "w.ou.coros", "w.ou.autre", "w.ou.aucune"]) {
     const n = [...src.matchAll(new RegExp(`"${k.replace(/\./g, "\\.")}":`, "g"))].length;
     assert.equal(n, 5, `« ${k} » présent ${n} fois, attendu 5`);
   }

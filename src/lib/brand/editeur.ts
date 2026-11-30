@@ -48,8 +48,25 @@ export const EDITEUR = {
   /** Sans le pays : il est TRADUIT (France / Frankreich / Francia / França) — voir PAYS_EDITEUR. */
   adresse: "28 avenue Pasteur, 59130 Lambersart",
   email: "contact@pacevo.fr",
+  /**
+   * Obligatoire (LCEN art. 1-1 et 6-III, Code de la consommation R111-1 : un moyen de contact
+   * DIRECT, téléphone compris). Numéro choisi et donné par Cyprien le 30/11/2026, en sachant
+   * qu'il devient public. Écrit au format international : il se lit dans les cinq langues.
+   */
+  telephone: "+33 7 49 88 20 56",
   directeurPublication: "Cyprien Dumez",
 } as const;
+
+/**
+ * LE DÉBUT D'ACTIVITÉ DÉCLARÉ (AAAA-MM-JJ, jour de Paris) — la micro-entreprise démarre le
+ * 1er janvier 2027 (dépôt au guichet du 03/12/2026).
+ *
+ * ⚠️ AUCUNE VENTE AVANT CE JOUR, MÊME SI LE SIREN EST DÉJÀ PUBLIÉ (`lib/billing/vente`).
+ * L'Insee attribue le numéro dès l'immatriculation, souvent avant la date de début déclarée :
+ * encaisser entre les deux, c'est exercer avant l'activité déclarée (audit du 30/11/2026,
+ * B1). Si la date déclarée change, la changer ICI.
+ */
+export const DEBUT_ACTIVITE = "2027-01-01";
 
 /**
  * Hébergeur de l'application.
@@ -132,7 +149,6 @@ export const SOUS_TRAITANTS: { nom: string; preuve?: string; heberge?: boolean }
   { nom: "Supabase", preuve: "@supabase/supabase-js" },
   { nom: "Vercel", heberge: true },
   { nom: "Google", preuve: "generativelanguage.googleapis.com" },
-  { nom: "Anthropic", preuve: "api.anthropic.com" },
   { nom: "intervals.icu", preuve: "intervals.icu" },
   { nom: "Stripe", preuve: 'from "stripe"' },
   { nom: "Resend", preuve: "api.resend.com" },

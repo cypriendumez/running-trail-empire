@@ -25,6 +25,7 @@ import { AjouterAmis, type Moi } from "./AjouterAmis";
 import { timeAgo, statLine, likesLabel } from "@/lib/social/feed";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { toast } from "sonner";
+import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 
 type Author = { id: string; full_name?: string | null; avatar_url?: string | null };
 export type Workout = {
@@ -36,7 +37,8 @@ export type Post = {
   kudos_count: number; comments_count: number; kudoed: boolean; mine: boolean;
   author?: Author | null; workout?: Workout | null;
 };
-type Comment = { id: string; body: string; created_at: string; author?: Author | null };
+/** `mine` : posé par le serveur (« Signaler » ne s'affiche pas sur ses propres mots). */
+type Comment = { id: string; body: string; created_at: string; author?: Author | null; mine?: boolean };
 
 const initials = (name?: string | null) =>
   (name ?? "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
@@ -251,10 +253,13 @@ export function PostCard({ post, onChange }: { post: Post; onChange: () => void 
           <div className="truncate text-sm font-semibold text-zinc-900">{post.author?.full_name || t("club.athlete")}</div>
           <div className="text-xs text-zinc-400">{timeAgo(post.created_at, lang)}</div>
         </div>
-        {post.mine && (
+        {post.mine ? (
           <button onClick={remove} title={t("club.delete")} className="rounded-lg p-2 text-zinc-300 transition hover:bg-red-50 hover:text-red-500">
             <Trash2 className="h-4 w-4" />
           </button>
+        ) : (
+          // Audit des stores (30/11/2026, B1) : la publication d'un autre se signale.
+          <BoutonSignaler type="post" id={post.id} />
         )}
       </div>
 
@@ -356,6 +361,7 @@ function Comments({ postId }: { postId: string }) {
                 <div className="text-xs font-semibold text-zinc-800">{c.author?.full_name || t("club.athlete")}</div>
                 <p className="text-xs text-zinc-600">{c.body}</p>
               </div>
+              {!c.mine && <BoutonSignaler type="commentaire" id={c.id} className="self-center" />}
             </div>
           ))}
         </div>

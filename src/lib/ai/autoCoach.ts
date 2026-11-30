@@ -321,7 +321,7 @@ export async function autoCoachForUser(
     ? await relireSemaine(admin as unknown as SupabaseClient, { userId, ctx, week, from, lang: langue })
     : null;
   // Le message d'une course C écartée est EN TÊTE du « pourquoi » : `composerPourquoi` garde le début et
-  // coupe la fin du motif pour loger un conseil, puis l'écriture coupe à 640 (relectures du 16/11/2026).
+  // coupe la fin du motif pour loger un conseil, puis l'écriture coupe à 700 (relectures du 16/11/2026).
   // Il est reposé après les conseils par précaution (`avecCourseCEcartee` est idempotente).
   const semaineCoach = relecture?.conseils.length
     ? planALaSensation(ctx, avecCourseCEcartee(ctx, appliquerConseils(week, relecture.conseils), jourPlan))
@@ -370,9 +370,9 @@ export async function autoCoachForUser(
       date: d.date,
       sessionType: d.type,
       subtitle: d.detail.slice(0, 500),
-      // 640 et non plus 400 : le motif du moteur (≤ 400) PLUS le conseil du coach avancé
+      // 700 (POURQUOI_MAX de lib/coach/consignesPlan) et non plus 400 : le motif du moteur (≤ 400) PLUS l'étiquette IA et le conseil
       // (≤ 240), composés par `composerPourquoi` qui garde le total sous cette borne.
-      why: d.why.slice(0, 640),
+      why: d.why.slice(0, 700),
       feel: "",
       tags: d.tags.slice(0, 4),
       confirmed: d.confirmed,
@@ -382,7 +382,7 @@ export async function autoCoachForUser(
       ...(d.i18n ? { i18n: Object.fromEntries(Object.entries(d.i18n).map(([lang, t]) => [lang, {
         title: t.title.slice(0, 80),
         subtitle: t.detail.slice(0, 500),
-        why: t.why.slice(0, 640),
+        why: t.why.slice(0, 700),
         tags: t.tags.slice(0, 4),
       }])) } : {}),
       // Créneau de la journée. SANS lui, la déduplication des écrans (qui porte sur

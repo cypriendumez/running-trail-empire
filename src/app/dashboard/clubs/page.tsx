@@ -22,7 +22,7 @@ export default async function ClubsPage() {
     sb.from("clubs").select("id, name, description, city, visibility, member_count")
       .order("member_count", { ascending: false }).limit(50),
     sb.from("club_members").select("club_id, role").eq("user_id", user.id),
-    sb.from("challenges").select("id, name, description, metric, target, starts_on, ends_on, club_id")
+    sb.from("challenges").select("id, name, description, metric, target, starts_on, ends_on, club_id, created_by")
       .order("ends_on", { ascending: true }).limit(50),
     sb.from("challenge_participants").select("challenge_id").eq("user_id", user.id),
     sb.from("workouts").select("date, sport, type, distance_km, elevation_gain_m")
@@ -94,7 +94,7 @@ export default async function ClubsPage() {
   }
 
   const defis: DefiVue[] = (defisRes.data ?? []).map((d) => {
-    const ch = d as unknown as Challenge & { description: string | null; club_id: string | null };
+    const ch = d as unknown as Challenge & { description: string | null; club_id: string | null; created_by: string | null };
     const p = challengeProgress(ch, workouts);
     return {
       id: ch.id, name: ch.name, description: ch.description, metric: ch.metric, target: Number(ch.target),
@@ -106,6 +106,7 @@ export default async function ClubsPage() {
       notStarted: notStarted(ch),
       classement: classements.get(ch.id) ?? [],
       moi: user.id,
+      mien: ch.created_by === user.id,
     };
   });
 

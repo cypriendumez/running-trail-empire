@@ -426,7 +426,7 @@ console.log(`  ✓ e-mail : ${rendus} rendus (${LANGS.length} langues × ${LIENS
   // b) La route d'inscription : accord exigé et enregistré ; réinscription = mot de passe
   // neutralisé AVANT tout envoi, et aucun lien si la neutralisation échoue.
   const rC = lireC("src/app/api/auth/confirmation/route.ts");
-  if (!/if \(accord !== true\)[\s\S]{0,120}"accord_requis"/.test(rC)) fail("l'inscription n'exige pas l'accord côté serveur", "un appel direct créerait un compte sans accord");
+  if (!/if \(!deuxAccords\(corps\)\) \{[\s\S]{0,120}"accord_requis"/.test(rC)) fail("l'inscription n'exige pas l'accord côté serveur", "un appel direct créerait un compte sans accord");
   if (!/champsConsentement\("inscription"\)/.test(rC)) fail("l'accord donné à l'inscription n'est pas enregistré", "");
   if (!/statut\?\.compte === "a_confirmer" \? "conteste"/.test(rC)) fail("une réinscription d'un compte non confirmé n'est pas « contestée »", "pré-inscription ouverte");
   if (!/motDePasseConnu === false \? "conteste"/.test(rC)) fail("le renvoi sans mot de passe connu ne neutralise rien", "pré-inscription par « renvoyer l'e-mail »");
@@ -459,12 +459,12 @@ console.log(`  ✓ e-mail : ${rendus} rendus (${LANGS.length} langues × ${LIENS
   }
   const rApi = lireC("src/app/api/auth/consentement/route.ts");
   if (!/if \(!user\) return NextResponse\.json\(\{ ok: false, error: "non_connecte" \}/.test(rApi)) fail("/api/auth/consentement accepte un visiteur anonyme", "");
-  if (!/accord !== true/.test(rApi) || !/updateUserById\(user\.id,/.test(rApi)) fail("/api/auth/consentement écrit sans geste explicite, ou pour un autre compte", "");
+  if (!/if \(!deuxAccords\(corps\)\) return NextResponse\.json\(\{ ok: false, error: "accord_requis" \}/.test(rApi) || !/updateUserById\(user\.id,/.test(rApi)) fail("/api/auth/consentement écrit sans geste explicite, ou pour un autre compte", "");
   const pCons = lireC("src/app/(auth)/consentement/page.tsx");
-  if (!/useState\(false\)/.test(pCons) || !/disabled=\{!accord \|\| loading\}/.test(pCons)) fail("la case d'accord est pré-cochée ou le bouton passe sans elle", "un accord explicite est un geste");
+  if (!/const \[accordCgu, setAccordCgu\] = useState\(false\)/.test(pCons) || !/const \[accordSante, setAccordSante\] = useState\(false\)/.test(pCons) || !/disabled=\{!accordCgu \|\| !accordSante \|\| loading\}/.test(pCons)) fail("une case d'accord est pré-cochée ou le bouton passe sans elle", "un accord explicite est un geste");
   const pS = lireC("src/app/(auth)/signup/page.tsx");
-  if (!/domaineConfirme, accord \}/.test(pS)) fail("l'inscription n'envoie pas l'accord au serveur", "");
-  if (!/document\.cookie = `\$\{COOKIE_ACCORD\}=1/.test(pS)) fail("« Continuer avec Google » à l'inscription ne transmet pas la case cochée", "l'accord serait redemandé");
+  if (!/domaineConfirme, accordCgu, accordSante \}/.test(pS)) fail("l'inscription n'envoie pas les deux accords au serveur", "");
+  if (!/document\.cookie = `\$\{COOKIE_ACCORD\}=\$\{VERSION_CONSENTEMENT\}/.test(pS)) fail("« Continuer avec Google » à l'inscription ne transmet pas la case cochée", "l'accord serait redemandé");
   if (!/renvoi: true, motDePasseConnu: true/.test(pS)) fail("« Renvoyer » de l'inscription repasse par la réinscription", "un simple renvoi imposerait de rechoisir le mot de passe");
   if (!/motDePasseConnu: false/.test(lireC("src/app/(auth)/login/page.tsx"))) fail("la connexion ne signale pas un mot de passe inconnu au renvoi", "");
   if (COOKIE_ACCORD !== "pacevo_accord") fail("le nom du cookie d'accord a changé sans la page", "");

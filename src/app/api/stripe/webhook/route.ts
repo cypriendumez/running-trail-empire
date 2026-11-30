@@ -10,6 +10,7 @@ import { emailEditeur } from "@/lib/admin/acces";
 import { TYPE_ETAT_ABO, type EtatAbonnement } from "@/lib/billing/etatAbonnement";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { confirmerResiliation, demandeDeResiliation } from "@/lib/billing/resiliation";
 
 
 export async function POST(req: Request) {
@@ -160,6 +161,20 @@ export async function POST(req: Request) {
         souscritLe: souscriptionDe(sub),
         intervalle: intervalleDe(sub),
       });
+      // ⚠️ L'ACCUSÉ DE RÉSILIATION (C. conso. L215-1-1) : quelle que soit la porte — le bouton
+      // « Résilier mon abonnement », le portail ou le tableau de bord Stripe —, une demande qui
+      // VIENT d'être posée reçoit sa confirmation par e-mail, avec la date de fin. Son échec
+      // fait réémettre l'événement (500) : l'accusé repart au passage suivant, une seule fois.
+      if (event.type === "customer.subscription.updated"
+        && demandeDeResiliation(sub, (event.data as { previous_attributes?: Record<string, unknown> }).previous_attributes)) {
+        const cancelAt = (sub as unknown as { cancel_at?: number | null }).cancel_at;
+        const issue = await confirmerResiliation(admin, {
+          userId, abonnement: sub.id, evenement: event.id, formule: accesDuPrice(priceId),
+          recueLe: new Date((event.created || Math.floor(Date.now() / 1000)) * 1000),
+          finAcces: typeof cancelAt === "number" && cancelAt > 0 ? new Date(cancelAt * 1000).toISOString().slice(0, 10) : finDe(sub),
+        });
+        if (issue.reessayer) echecs.push(`accusé de résiliation : ${issue.erreur ?? "non envoyé"}`);
+      }
       break;
     }
     case "customer.subscription.deleted": {

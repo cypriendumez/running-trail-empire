@@ -197,7 +197,7 @@ export default async function DashboardPage() {
 
   // Prochaine séance prescrite par le coach (aujourd'hui ou à venir) → prioritaire sur l'IA/l'algo.
   type CoachText = { title?: string; subtitle?: string; tags?: string[]; why?: string };
-  type CoachRow = { title: string; body: string; data: { date?: string; subtitle?: string; tags?: string[]; why?: string; i18n?: Record<string, CoachText> } };
+  type CoachRow = { title: string; body: string; data: { date?: string; subtitle?: string; tags?: string[]; why?: string; i18n?: Record<string, CoachText>; ia?: boolean } };
   const cn = oneSessionPerSlot((coachRes.data ?? []) as CoachRow[], (r) => slotKey(r.data))
     .filter((r) => (r.data?.date ?? "") >= today)
     .sort((a, b) => (a.data?.date ?? "").localeCompare(b.data?.date ?? ""))[0];
@@ -205,7 +205,8 @@ export default async function DashboardPage() {
     // Le français reste ici ; `i18n` voyage à côté et c'est le composant client qui
     // choisit la langue (le sélecteur est instantané, il ne recharge pas la page).
     // `date` : la carte verte dit « Séance du jour » seulement si c'est bien celle du jour.
-    ? { title: cn.title, subtitle: cn.data.subtitle || cn.body || "", tags: cn.data.tags ?? [], why: cn.data.why ?? "", i18n: cn.data.i18n, date: cn.data.date ?? null }
+    // `ia` : séance proposée par IA et publiée par l'éditeur, la carte le dit (règlement IA, art. 50).
+    ? { title: cn.title, subtitle: cn.data.subtitle || cn.body || "", tags: cn.data.tags ?? [], why: cn.data.why ?? "", i18n: cn.data.i18n, date: cn.data.date ?? null, ia: cn.data.ia === true }
     : null;
 
   // Ressenti demandé pour CHAQUE séance récente (≤ 4 j) qui n'en a pas — désignée par son

@@ -7,7 +7,7 @@ import { Container } from "@/components/ui/Container";
 import { Badge } from "@/components/ui/Badge";
 import { NewsletterSignup } from "@/components/NewsletterSignup";
 import { useT } from "@/lib/i18n/LanguageProvider";
-import { CHROME } from "@/components/layout/chromeI18n";
+import { CHROME, LIEN_RESILIATION } from "@/components/layout/chromeI18n";
 import { StoreBadges } from "@/components/layout/StoreBadges";
 import { SocialLinks } from "@/components/brand/SocialLinks";
 
@@ -70,6 +70,14 @@ export function SiteFooter({ newsletter = true }: { newsletter?: boolean }) {
         { href: "/mentions-legales", label: f.legal },
         { href: "/confidentialite", label: f.privacy },
         { href: "/terms", label: f.cgu },
+        // ⚠️ LA RÉSILIATION « DIRECTEMENT ET FACILEMENT ACCESSIBLE » (décret 2023-417,
+        // art. D215-1) : depuis n'importe quelle page publique, ce lien mène à l'onglet
+        // Abonnement où se trouve le bouton du même nom — puis récapitulatif et confirmation.
+        // ⚠️ PAR /login?next=… : un lien direct vers /dashboard renvoyait un visiteur sans
+        // session sur /login SANS destination (dashboard/layout), et il n'arrivait jamais au
+        // bouton. La page de connexion renvoie vers `next` après connexion, et tout de suite
+        // si la session est déjà ouverte.
+        { href: LIEN_RESILIATION, label: f.resilier },
       ],
     },
   ];
