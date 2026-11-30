@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { AJOUT, type LangAjout } from "@/components/races/ajoutCourseI18n";
 import { FormulaireAjoutCourse } from "@/components/races/FormulaireAjoutCourse";
+import { FormulaireHelloAsso } from "@/components/races/FormulaireHelloAsso";
 
 /**
  * « AJOUTER MA COURSE » (30/11/2026) : la page publique où un organisateur déclare sa course.
@@ -26,6 +27,9 @@ export default async function AjouterMaCoursePage() {
       <p className="mt-4 text-base leading-relaxed text-zinc-700">{t.intro}</p>
       <p className="mt-3 text-sm leading-relaxed text-zinc-500">{t.etapes}</p>
       <div className="mt-8">
+        <FormulaireHelloAsso />
+      </div>
+      <div className="mt-6">
         <FormulaireAjoutCourse />
       </div>
     </main>

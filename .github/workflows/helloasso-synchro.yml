@@ -1,0 +1,50 @@
+# ──────────────────────────────────────────────────────────────────────────────
+#  SYNCHRO HELLOASSO — une fois par jour.
+#
+#  CE QUI EST LU : uniquement les associations qui ont confié leurs propres clés
+#  d'API ET que Cyprien a activées dans /admin/courses-proposees. Une association
+#  qui ne s'est pas connectée n'est jamais lue (condition posée par HelloAsso le
+#  30/11/2026). Sans connexion active, l'appel répond 200 et ne fait rien.
+#
+#  RÉPONSES : 200 même si une association refuse durablement (sa connexion est
+#  mise de côté et journalisée) ; 500 seulement si la table est illisible.
+#
+#  SECRETS REQUIS : les mêmes que les autres workflows, rien à créer.
+#   • CRON_SECRET  = la MÊME valeur que la variable CRON_SECRET sur Vercel
+#  Côté Vercel : HELLOASSO_CLE_CHIFFREMENT doit exister (déchiffre les clés).
+# ──────────────────────────────────────────────────────────────────────────────
+name: Synchro HelloAsso
+
+on:
+  schedule:
+    - cron: "20 5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: helloasso-synchro
+  cancel-in-progress: false
+
+jobs:
+  synchroniser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Relire les événements des associations reliées
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::CRON_SECRET manquant dans les secrets du dépôt."
+            exit 1
+          fi
+          reponse=$(curl -sS --max-time 120 -w '\n%{http_code}' \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "https://pacevo.fr/api/cron/helloasso")
+          corps=$(printf '%s' "$reponse" | sed '$d')
+          code=$(printf '%s' "$reponse" | tail -n1)
+          echo "$corps"
+          if [ "$code" != "200" ]; then
+            echo "::error::La synchro HelloAsso a répondu $code."
+            exit 1
+          fi
