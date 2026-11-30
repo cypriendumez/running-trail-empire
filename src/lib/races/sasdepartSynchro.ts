@@ -101,18 +101,31 @@ export async function synchroniserPage(admin: SupabaseClient, page: string, aujo
   const existantes = [...((dePage ?? []) as Existante[]), ...deFiches];
   const parSource = new Map(existantes.map((r) => [String(r.source_id), r]));
 
-  // Doublons avec le reste du catalogue (autres sources) : même date + ville + distance, ou date + département + nom.
+  // Doublons avec TOUT le catalogue du département, Sas Depart compris (4e relecture : quand le lien
+  // d'une course passe d'externe à interne, son `source_id` change ; sans ses anciennes lignes dans
+  // ces clés, elle était ajoutée une 2e fois). Lu par pages : PostgREST coupe à 1 000 lignes sans erreur.
   const cles = new Set<string>(); const noms = new Set<string>();
   if (departement) {
-    const { data: autres, error: e3, status: s3 } = await admin.from("races").select("source_id, date, city, distance_km, department, name")
-      .eq("department", departement).gte("date", aujourdhui).not("source_id", "like", "sasdepart:%");
-    if (e3) return { ...bilan, erreur: `catalogue illisible : ${e3.message}`, passager: estErreurTransitoire(e3, s3) };
-    for (const r of autres ?? []) { cles.add(cleLieu(r.date, r.city, r.distance_km)); noms.add(cleNom(r.date, r.department, r.name)); }
+    for (let de = 0; ; de += 1000) {
+      const { data: autres, error: e3, status: s3 } = await admin.from("races").select("id, date, city, distance_km, department, name")
+        .eq("department", departement).gte("date", aujourdhui).order("id").range(de, de + 999);
+      if (e3) return { ...bilan, erreur: `catalogue illisible : ${e3.message}`, passager: estErreurTransitoire(e3, s3) };
+      for (const r of autres ?? []) { cles.add(cleLieu(r.date, r.city, r.distance_km)); noms.add(cleNom(r.date, r.department, r.name)); }
+      if (!autres || autres.length < 1000) break;
+    }
   }
 
   // 1. Ajouts.
-  const nouvelles = lignes.filter((l) => !parSource.has(String(l.source_id))
-    && !cles.has(cleLieu(l.date, l.city, l.distance_km)) && !noms.has(cleNom(l.date, l.department, l.name)));
+  // Une course déjà reprise sous CE source_id n'est jamais « nouvelle » ; une autre, déjà au catalogue
+  // (même date + ville + distance, ou date + département + nom), non plus. Dans le lot, la 1re suffit.
+  const nouvelles: typeof lignes = [];
+  for (const l of lignes) {
+    if (parSource.has(String(l.source_id))) continue;
+    const kl = cleLieu(l.date, l.city, l.distance_km); const kn = cleNom(l.date, l.department, l.name);
+    if (cles.has(kl) || noms.has(kn)) continue;
+    cles.add(kl); noms.add(kn);
+    nouvelles.push(l);
+  }
   if (nouvelles.length) {
     const code = /-(\d{2,3}|2a|2b)$/i.exec(page)?.[1]?.toUpperCase() ?? "";
     const cache = new Map<string, Awaited<ReturnType<typeof centreCommune>>>();

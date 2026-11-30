@@ -100,6 +100,27 @@ const course = (slug: string, km: number, o: Ligne = {}) => ({ id: `id-${slug}-$
     assert.ok(!b.tables.races.some((x) => x.source_id === sid("doublon", 12)), "le doublon a été ajouté");
   });
 
+  await test("lien passé d'externe à interne (ou l'inverse) : pas de 2e exemplaire de la course ; ni deux fois dans un même lot", async () => {
+    // L'ancienne ligne, reprise avec un lien externe ; la page la donne maintenant avec un lien vers leur fiche.
+    const b = fausseBase({ races: [course("bascule", 12, { name: "Trail Bascule", city: "Épinal", department: "Vosges", date: "2027-03-14" }),
+      course("inverse", 12, { source_id: "sasdepart:trail/inverse/:12", name: "Trail Inverse", department: "Vosges", date: "2027-03-14", city: "Golbey" })] });
+    await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(
+      ligne("bascule", { nom: "Trail Bascule", lien: "/trail/bascule/" }),
+      ligne("inverse", { nom: "Trail Inverse", lieu: "Golbey · Grand Est", lien: "https://in.njuko.com/inverse" }),
+      ligne("double", { nom: "Trail Double", date: "2027-05-01" }), ligne("double-bis", { nom: "Trail Double", date: "2027-05-01" }))), sansGeo);
+    assert.equal(b.tables.races.filter((x) => x.name === "Trail Bascule").length, 1, "course ajoutée une 2e fois (externe → interne)");
+    assert.equal(b.tables.races.filter((x) => x.name === "Trail Inverse").length, 1, "course ajoutée une 2e fois (interne → externe)");
+    assert.equal(b.tables.races.filter((x) => x.name === "Trail Double").length, 1, "deux exemplaires insérés dans le même lot");
+  });
+
+  await test("département de plus de 1 000 courses : une course déjà au catalogue au-delà de la 1 000e n'est pas ajoutée en double", async () => {
+    const remplissage = Array.from({ length: 1200 }, (_, i) => ({ id: `a${String(i).padStart(5, "0")}`, source_id: `autre:${i}`, name: `Course ${i}`,
+      city: "Ailleurs", department: "Vosges", date: "2027-06-01", distance_km: 10 }));
+    const b = fausseBase({ races: [...remplissage, { id: "z99999", source_id: "ikinoa:loin:12", name: "Trail Loin", city: "Épinal", department: "Vosges", date: "2027-03-14", distance_km: 12 }] });
+    await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(ligne("loin", { nom: "Trail Loin" }))), sansGeo);
+    assert.ok(!b.tables.races.some((x) => x.source_id === sid("loin", 12)), "doublon ajouté : les clés n'ont lu que les 1 000 premières lignes");
+  });
+
   await test("mise à jour : date JAMAIS touchée (estimée, confirmée ou passée) ; nom et ville non plus ; liens ajoutés colonne par colonne s'ils manquent, jamais remplacés ni effacés", async () => {
     const b = fausseBase({ races: [
       course("est", 12, { date: "2027-03-01", date_confirmee: false, name: "Nom corrigé", city: "Ville corrigée", registration_url: null, inscription_url: "https://veille-a-trouve.fr/" }),
