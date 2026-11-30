@@ -25,7 +25,8 @@ import { acheterDansLAppli } from "../src/lib/natif/achat";
 import { confirmerResiliation, demandeDeResiliation, TYPE_RESILIATION } from "../src/lib/billing/resiliation";
 import { emailConfirmationResiliation } from "../src/lib/billing/emailsAbonnement";
 import { LANDING } from "../src/components/landing/landingI18n";
-import { CHROME } from "../src/components/layout/chromeI18n";
+import { CHROME, LIEN_RESILIATION } from "../src/components/layout/chromeI18n";
+import { cheminSur } from "../src/lib/social/amisLiens";
 import { LEGAL } from "../src/app/legalI18n";
 
 let ok = 0, ko = 0;
@@ -338,11 +339,54 @@ async function main() {
     assert.match(src, /onClick=\{\(\) => setResil\("recap"\)\}/, "le bouton ne mène pas au récapitulatif");
     assert.match(src, /onClick=\{resilier\}/, "le récapitulatif n'a pas de bouton de confirmation");
     assert.match(src, /fetch\("\/api\/stripe\/resiliation"/);
-    assert.match(code("src/components/layout/SiteFooter.tsx"), /href: "\/dashboard\/profile\?onglet=abonnement", label: f\.resilier/);
+    assert.match(code("src/components/layout/SiteFooter.tsx"), /\{ href: LIEN_RESILIATION, label: f\.resilier \}/);
     const route = code("src/app/api/stripe/resiliation/route.ts");
     assert.match(route, /if \(corps\.confirmation !== true\)/, "la route résilie sans confirmation");
     assert.match(route, /cancel_at_period_end: true/, "la résiliation ne garde pas la période payée");
     assert.match(route, /if \(eProfil\)/, "un profil illisible vaut « aucun abonnement »");
+  });
+
+  // ── Relecture du 30/11/2026 : accès direct, CGV exactes, abonnés des stores ────────
+  await t("le lien du pied de page mène au bouton : par la connexion sans session, directement avec", () => {
+    // Sans session, /dashboard renvoie sur /login SANS destination : le lien doit porter `next`,
+    // et `next` doit survivre à `cheminSur` (la page de connexion le relit ainsi), requête comprise.
+    const u = new URL(LIEN_RESILIATION, "https://pacevo.fr");
+    assert.equal(u.pathname, "/login", "le lien ne passe plus par la connexion : sans session, la destination se perd");
+    assert.equal(cheminSur(u.searchParams.get("next")), "/dashboard/profile?onglet=abonnement", "la destination ou l'onglet se perd à la connexion");
+    const login = code("src/app/(auth)/login/page.tsx");
+    assert.match(login, /if \(demande\) \{\s*const \{ data \} = await supabase\.auth\.getUser\(\);\s*if \(data\.user\) router\.replace\(cheminSur\(demande\)\);/,
+      "un coureur déjà connecté retombe sur le formulaire de connexion au lieu de l'onglet Abonnement");
+    assert.match(login, /router\.push\(cheminSur\(next\)\)/, "après connexion, la page ne va plus à `next`");
+  });
+
+  await t("les CGV disent où est le lien (pages publiques) et comment résilier un abonnement des stores", () => {
+    const publiques: Record<(typeof LANGUES)[number], RegExp> = {
+      fr: /en bas des pages publiques du site/, en: /at the bottom of the public pages of the site/,
+      de: /unten auf den öffentlichen Seiten der Website/, es: /al pie de las páginas públicas del sitio/, pt: /no fundo das páginas públicas do site/,
+    };
+    for (const lg of LANGUES) {
+      const s = LEGAL[lg].terms.sections.find((x) => x.title.startsWith("5. "));
+      const texte = [...(s?.paras ?? []), ...(s?.list ?? [])].join(" ");
+      assert.match(texte, publiques[lg], `${lg} : les CGV ne situent pas le lien sur les pages publiques`);
+      assert.doesNotMatch(texte, /chaque page|every page|jeder Seite|cada página/, `${lg} : « chaque page » est faux (pied de page des seules pages publiques)`);
+      assert.match(texte, /App[ -]Store/, `${lg} : les CGV ne disent pas où résilier un abonnement pris dans l'appli`);
+      assert.match(texte, /Google[ -]Play/);
+    }
+  });
+
+  await t("un abonné des stores voit où résilier ; le récapitulatif dit « Retour », pas « Annuler »", () => {
+    const ecran = readFileSync("src/components/profile/ProfileSettings.tsx", "utf8");
+    const store = [...ecran.matchAll(/"resil\.store": "([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(store.length, 5, "la phrase des stores manque dans une langue");
+    for (const s of store) assert.ok(/iPhone/.test(s) && /Android/.test(s) && /Play Store/.test(s), `« ${s} » ne dit pas où résilier`);
+    const retour = [...ecran.matchAll(/"resil\.retour": "([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(retour, ["Retour", "Back", "Zurück", "Volver", "Voltar"]);
+    const src = code("src/components/profile/ProfileSettings.tsx");
+    assert.match(src, /profile\?\.subscription_tier !== "free" && !profile\?\.stripe_subscription_id[^\n]*\n[\s\S]{0,200}tr\("resil\.store"\)/,
+      "la phrase des stores n'est pas montrée à une formule payante sans abonnement Stripe");
+    const bloc = src.slice(src.indexOf('setResil("recap")'), src.indexOf('tr("resil.store")'));
+    assert.match(bloc, /tr\("resil\.retour"\)/);
+    assert.doesNotMatch(bloc, /tr\("common\.cancel"\)/, "« Annuler » à côté de « résilier » est ambigu");
   });
 
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);
