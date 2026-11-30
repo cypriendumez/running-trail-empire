@@ -197,7 +197,8 @@ const APPELANTS: Record<string, (src: string) => void> = {
   "src/components/cours/CoursChat.tsx": (src) => {
     const v = valeurs(src, "mention"); assert.equal(v.length, 5, "CoursChat : la mention manque dans une langue");
     for (const s of v) { assert.match(s, IA); assert.match(s, /Gemini/); }
-    assert.match(src, /\{ role: "model", text: j\.reply, ia: true \}/, "CoursChat : la réponse du modèle n'est plus marquée");
+    // L'écran se fie au drapeau de la route : la réponse fixe (avis médical attendu) arrive aussi en 200.
+    assert.match(src, /\{ role: "model", text: j\.reply, ia: j\.ia === true \}/, "CoursChat : l'écran ne se fie plus au drapeau `ia` de la route");
     assert.match(src, /\{m\.ia && <span[^>]*>\{d\.mention\}<\/span>\}/, "CoursChat : la réponse du modèle n'affiche plus la mention");
   },
   "src/components/dashboard/BentoDashboard.tsx": (src) => {
@@ -263,6 +264,44 @@ t("la ligne Premium des offres ne présente plus un « coach IA » : des textes 
   const lignes = [...code("src/components/profile/ProfileSettings.tsx").matchAll(/"feat\.coach": "([^"]*)"/g)].map((m) => m[1]);
   assert.equal(lignes.length, 5, "la ligne manque dans une langue");
   for (const s of lignes) { assert.ok(!COACH.test(s), `« ${s} » présente de nouveau un coach`); assert.match(s, IA); }
+});
+
+console.log("\n=== DEUXIÈME RELECTURE DU 30/11 : LE WORKFLOW « CONSEIL DU COACH » ET L'INVITE DES COURS ===\n");
+
+t("le workflow mort du « conseil du coach » est supprimé : advice et report absents, plus rien ne publie", () => {
+  for (const f of ["src/app/api/admin/advice/route.ts", "src/app/api/admin/report/route.ts"]) {
+    assert.ok(!existsSync(f), `${f} est revenue : elle publiait (ou préparait) un conseil « de votre coach »`);
+  }
+  // Texte brut de TOUT src/ : ni le titre qui faisait passer le texte pour celui d'un humain,
+  // ni la marque d'auteur du modèle.
+  const tous = (d: string): string[] => readdirSync(d).flatMap((n) => {
+    const p = join(d, n); return statSync(p).isDirectory() ? tous(p) : [p];
+  });
+  for (const motif of ["Nouveau conseil de votre coach", "claude_pro"]) {
+    const cites = tous("src").filter((f) => lire(f).includes(motif));
+    assert.deepEqual(cites, [], `« ${motif} » est encore présent : ${cites.join(", ")}`);
+  }
+});
+
+t("l'IA des cours ne relit plus les anciens « conseils du coach » d'auteur invérifiable", () => {
+  assert.ok(!/"coach_advice"/.test(code("src/app/api/ai/cours/route.ts")), "les cours redonnent au modèle un « conseil du coach » qui a pu être écrit par une IA");
+});
+
+t("l'invite des cours : une IA, jamais un entraîneur diplômé ni « le coach » ; le plan est calculé par Pacevo", () => {
+  const src = code("src/app/api/ai/cours/route.ts");
+  assert.match(src, /Tu es l'assistant IA des cours de Pacevo \(un modèle de langage, pas une personne\)/, "l'invite ne dit plus au modèle qu'il est une IA");
+  assert.match(src, /TRANSPARENCE — TU ES UNE IA\. Ne te présente JAMAIS comme un humain, un entraîneur diplômé, un membre de l'équipe ou le coach/, "l'invite ne défend plus au modèle de se dire humain");
+  assert.match(src, /PLAN CALCULÉ PAR PACEVO \(des règles d'entraînement, sans IA/, "l'invite ne dit plus que le plan est calculé par Pacevo");
+  for (const re of [/PLAN DU COACH HUMAIN/, /coach réel/, /diplômé en sciences du sport/, /20 ans d'expérience/, /BRAS DROIT/]) {
+    assert.doesNotMatch(src, re, `l'invite des cours contient de nouveau ${re}`);
+  }
+});
+
+t("la route des cours ne marque « ia » que le texte du modèle, jamais la réponse fixe", () => {
+  const src = code("src/app/api/ai/cours/route.ts");
+  assert.match(src, /return NextResponse\.json\(\{ reply: out\.text, ia: true \}\);/, "la réponse du modèle part sans le drapeau `ia`");
+  assert.match(src, /return NextResponse\.json\(\{ reply: APTITUDE_CHAT\[[^\n]*\] \}\);/, "la réponse fixe de l'avis médical attendu a changé de forme");
+  assert.doesNotMatch(src, /reply: APTITUDE_CHAT\[[^\n]*ia: true/, "la réponse fixe est marquée « rédigée par IA » alors qu'elle ne l'est pas");
 });
 
 console.log(`\n${ok} test(s) passé(s), ${ko} échec(s)`);

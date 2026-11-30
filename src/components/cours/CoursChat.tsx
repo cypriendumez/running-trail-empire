@@ -84,7 +84,9 @@ export function CoursChat() {
       const j = await r.json();
       if (r.status === 429) setMessages((m) => [...m, { role: "model", text: d.quota }]);
       else if (j.error) { toast.error(d.errReply); setMessages((m) => [...m, { role: "model", text: d.errReply }]); }
-      else setMessages((m) => [...m, { role: "model", text: j.reply, ia: true }]);
+      // `ia` vient de la route : la réponse fixe de l'avis médical attendu arrive aussi en 200,
+      // mais elle n'est pas rédigée par le modèle et ne porte donc pas la mention.
+      else setMessages((m) => [...m, { role: "model", text: j.reply, ia: j.ia === true }]);
     } catch {
       toast.error("Connexion impossible");
       setMessages((m) => [...m, { role: "model", text: d.errConn }]);

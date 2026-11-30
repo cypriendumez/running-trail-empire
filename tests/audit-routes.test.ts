@@ -136,9 +136,11 @@ test("chaque route d'administration exige aussi l'appareil de confiance", () => 
     }
   }
   assert.deepEqual(sansAppareil, [], `route(s) d'administration sans appareil de confiance : ${sansAppareil.join(", ")}`);
-  // 29 le 08/11/2026 ; 28 le 30/11/2026 : la route `claude-advice` (POST), qui faisait écrire
-  // un conseil « sans mentionner que tu es une IA », est supprimée (audit juridique, B3).
-  assert.ok(vues >= 28, `seulement ${vues} méthodes vues (28 le 30/11/2026) : le parcours des routes est cassé`);
+  // 29 le 08/11/2026 ; 25 le 30/11/2026 (compte réel) : le workflow admin mort du « conseil
+  // du coach » est supprimé (audit juridique, B3) — la route qui faisait écrire le conseil par
+  // un modèle sommé de taire qu'il était une IA (POST), `advice` qui le publiait « de votre
+  // coach » (POST, GET) et `report` qui préparait l'analyse (POST) : 29 − 4 = 25.
+  assert.ok(vues >= 25, `seulement ${vues} méthodes vues (25 le 30/11/2026) : le parcours des routes est cassé`);
   // Le secret partagé n'ouvre plus aucune route du panneau.
   for (const f of fichiers) assert.ok(!/headers\.get\("x-admin-secret"\)/.test(codeNu(f)), `${f} s'ouvre de nouveau au secret partagé`);
   // La garde des routes de maintenance exige l'appareil pour une session, et la garde
