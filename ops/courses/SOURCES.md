@@ -20,6 +20,25 @@ vérifier seulement.
 | Wikidata | CC0 | inutile (aucune date future) | oui | oui | Verser au dossier une copie datée de la page Wikidata:Licensing. 93 courses françaises, 44 avec site officiel. |
 | API Géo (geo.api.gouv.fr) et Géoplateforme IGN (data.geopf.fr) | Licence Ouverte | — | — | oui | Référentiel des communes et lieux-dits pour les épingles (audit du 29/11/2026). |
 
+## 1 bis. Annuaire de Cyprien (PDF « 10 km », ~75 sites), vérifié le 30/11/2026
+
+Pièces et synthèse hors dépôt : `sources-courses/annuaire-30-11/` (lots 1 à 4). Liste d'envoi de la demande d'accord :
+`~/Desktop/Pacevo/partenariats/`.
+- **SasDépart (sasdepart.fr)** : CC BY 4.0, mais seulement dates de course, état et dates d'ouverture des inscriptions,
+  mode d'attribution, liens organisateur et billetterie ; nom, lieu, distances, D+, prix relevés MAIS hors licence ;
+  une partie vient d'un annuaire fédéral. Visa `@Trésorier` du 30/11/2026 : ACCEPTÉ SOUS CONDITIONS (C0 à C8) ;
+  **aucun import avant la réponse écrite de l'éditeur** (e-mail envoyé par Cyprien), liste blanche figée par un test,
+  nom et lieu pris chez l'organisateur, mention par fiche, veille de la licence.
+- **HelloAsso** : programme partenaire API (accord à négocier, logo obligatoire) ; pas de licence.
+- **Accord écrit nécessaire** (licence absente ou interdiction écrite) : Kourse, RunningMap, Calendrier du Sportif,
+  RaceUp, World's Marathons, FollowMySport, Adeorun, Dossario, Active.com, Sports'N Connect, Ledossard, Sport-Up, Ikinoa,
+  On s'inscrit, Engage-Sports, Ok-Time, TickRace, Chrono-Start, Chronométrage.com, Chronoteam, Sportinnovation,
+  Chrono Consult, Timing Zone, NextRun, Normandie Course à Pied, Breizh Chrono (+ Klikego), Espace Compétition, Chronopale,
+  L-Chrono, Logicourse, KMS, Sportips, Pyrénées Chrono, RunChrono, Chrono33, PB Organisation, Sport PRO Réunion,
+  TopChrono, ligues et comités FFA, Ligue des Pays de la Loire.
+- **Hors sujet ou illisibles** : BPMoov, Genialp, Yanoo, ChronoCompétition, topchrono.biz ; GoTiming et Oxybol (défi
+  anti-robot, non contourné).
+
 ## 2. Pistes (à faire viser, question précise)
 
 | Source | Question |
