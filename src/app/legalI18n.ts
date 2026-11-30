@@ -91,7 +91,8 @@ const fr: LegalDict = {
       { title: "9. Sécurité", paras: ["Nous mettons en œuvre des mesures techniques et organisationnelles (chiffrement en transit, contrôle d'accès) pour protéger tes données."] },
       { title: "10. Mineurs", paras: ["L'application est réservée aux personnes majeures (18 ans ou plus). Nous ne collectons pas sciemment de données de mineurs : un compte de mineur qui nous est signalé est supprimé."] },
       { title: "11. Cookies", paras: ["Nous utilisons uniquement les cookies strictement nécessaires au fonctionnement (session de connexion). Aucun cookie publicitaire de suivi.", "Mesure d'audience : nous comptons les pages vues sans cookie ni identifiant permanent. Une empreinte technique (adresse IP et navigateur, hachés avec une clé secrète qui change chaque jour) ne permet ni de te reconnaître d'un jour à l'autre, ni de retrouver ton adresse — elle n'est jamais enregistrée. Pour un compte connecté, un pseudonyme irréversible sert uniquement à compter les comptes actifs. Ces chiffres ne sont transmis à aucun tiers et sont conservés 13 mois."] },
-      { title: "12. Contact", paras: [`Pour toute question : ${EDITEUR.email}.`] },
+      { title: "12. Organisateurs de courses", paras: ["Quand un organisateur propose sa course avec le formulaire « Ajouter ma course », nous recevons les informations de la course (publiées après vérification) et ses coordonnées : nom, e-mail, téléphone s'il le donne, organisme. Ces coordonnées servent uniquement à vérifier la course et à lui répondre (base légale : intérêt légitime). Elles ne sont jamais publiées ni cédées à des tiers (seuls nos sous-traitants techniques cités au § 5, dont l'hébergeur et le service d'e-mail, les traitent pour notre compte), et sont effacées au plus tard trois ans après le dernier échange. L'organisateur peut à tout moment retirer sa course ou faire effacer ses coordonnées en écrivant à " + EDITEUR.email + "."] },
+      { title: "13. Contact", paras: [`Pour toute question : ${EDITEUR.email}.`] },
     ],
   },
 };
@@ -142,7 +143,8 @@ const en: LegalDict = {
       { title: "9. Security", paras: ["We implement technical and organisational measures (encryption in transit, access control) to protect your data."] },
       { title: "10. Minors", paras: ["The app is reserved for adults (18 or over). We do not knowingly collect data from minors: an account of a minor reported to us is deleted."] },
       { title: "11. Cookies", paras: ["We only use cookies strictly necessary for operation (login session). No advertising tracking cookies.", "Audience measurement: we count page views without cookies or any permanent identifier. A technical fingerprint (IP address and browser, hashed with a secret key that changes every day) can neither recognise you from one day to the next nor reveal your address — it is never stored. For a signed-in account, an irreversible pseudonym is used only to count active accounts. These figures are shared with no third party and kept for 13 months."] },
-      { title: "12. Contact", paras: [`For any question: ${EDITEUR.email}.`] },
+      { title: "12. Race organisers", paras: ["When an organiser submits a race with the “Add my race” form, we receive the race details (published after checking) and their contact details: name, email, phone if given, organisation. These details are used only to check the race and reply to them (legal basis: legitimate interest). They are never published or passed on to third parties (only the technical processors listed in section 5, including hosting and email, handle them on our behalf), and are deleted at the latest three years after the last exchange. The organiser can withdraw the race or have their details erased at any time by writing to " + EDITEUR.email + "."] },
+      { title: "13. Contact", paras: [`For any question: ${EDITEUR.email}.`] },
     ],
   },
 };
@@ -193,7 +195,8 @@ const de: LegalDict = {
       { title: "9. Sicherheit", paras: ["Wir setzen technische und organisatorische Maßnahmen um (Verschlüsselung bei der Übertragung, Zugangskontrolle), um deine Daten zu schützen."] },
       { title: "10. Minderjährige", paras: ["Die App ist Volljährigen (ab 18 Jahren) vorbehalten. Wir erheben wissentlich keine Daten von Minderjährigen: Ein uns gemeldetes Konto einer minderjährigen Person wird gelöscht."] },
       { title: "11. Cookies", paras: ["Wir verwenden nur für den Betrieb unbedingt erforderliche Cookies (Login-Sitzung). Keine Werbe-Tracking-Cookies.", "Reichweitenmessung: Wir zählen Seitenaufrufe ohne Cookies und ohne dauerhafte Kennung. Ein technischer Fingerabdruck (IP-Adresse und Browser, gehasht mit einem täglich wechselnden geheimen Schlüssel) erlaubt weder, dich von einem Tag zum nächsten wiederzuerkennen, noch deine Adresse zu ermitteln — sie wird nie gespeichert. Für ein angemeldetes Konto dient ein nicht umkehrbares Pseudonym nur dem Zählen aktiver Konten. Diese Zahlen werden an keinen Dritten weitergegeben und 13 Monate aufbewahrt."] },
-      { title: "12. Kontakt", paras: [`Bei Fragen: ${EDITEUR.email}.`] },
+      { title: "12. Veranstalter von Läufen", paras: ["Wenn ein Veranstalter seinen Lauf über das Formular „Meinen Lauf eintragen“ einreicht, erhalten wir die Angaben zum Lauf (nach Prüfung veröffentlicht) und seine Kontaktdaten: Name, E-Mail, Telefon falls angegeben, Organisation. Diese Daten dienen nur dazu, den Lauf zu prüfen und zu antworten (Rechtsgrundlage: berechtigtes Interesse). Sie werden nie veröffentlicht oder an Dritte weitergegeben (nur die in Abschnitt 5 genannten technischen Auftragsverarbeiter, darunter Hosting und E-Mail, verarbeiten sie in unserem Auftrag) und spätestens drei Jahre nach dem letzten Austausch gelöscht. Der Veranstalter kann seinen Lauf jederzeit zurückziehen oder seine Daten löschen lassen: " + EDITEUR.email + "."] },
+      { title: "13. Kontakt", paras: [`Bei Fragen: ${EDITEUR.email}.`] },
     ],
   },
 };
@@ -244,7 +247,8 @@ const es: LegalDict = {
       { title: "9. Seguridad", paras: ["Aplicamos medidas técnicas y organizativas (cifrado en tránsito, control de acceso) para proteger tus datos."] },
       { title: "10. Menores", paras: ["La aplicación está reservada a personas mayores de edad (18 años o más). No recopilamos a sabiendas datos de menores: una cuenta de un menor que se nos comunique se elimina."] },
       { title: "11. Cookies", paras: ["Solo usamos cookies estrictamente necesarias para el funcionamiento (sesión de inicio de sesión). Sin cookies publicitarias de seguimiento.", "Medición de audiencia: contamos las páginas vistas sin cookies ni identificador permanente. Una huella técnica (dirección IP y navegador, cifrados con una clave secreta que cambia cada día) no permite reconocerte de un día para otro ni recuperar tu dirección — nunca se guarda. Para una cuenta conectada, un seudónimo irreversible sirve únicamente para contar las cuentas activas. Estas cifras no se transmiten a ningún tercero y se conservan 13 meses."] },
-      { title: "12. Contacto", paras: [`Para cualquier consulta: ${EDITEUR.email}.`] },
+      { title: "12. Organizadores de carreras", paras: ["Cuando un organizador propone su carrera con el formulario «Añadir mi carrera», recibimos los datos de la carrera (publicados tras verificarlos) y sus datos de contacto: nombre, correo, teléfono si lo indica, entidad. Solo sirven para verificar la carrera y responderle (base legal: interés legítimo). Nunca se publican ni se ceden a terceros (solo nuestros encargados técnicos citados en el § 5, entre ellos el alojamiento y el correo, los tratan por nuestra cuenta), y se borran como máximo tres años después del último intercambio. El organizador puede retirar su carrera o pedir que se borren sus datos en cualquier momento escribiendo a " + EDITEUR.email + "."] },
+      { title: "13. Contacto", paras: [`Para cualquier consulta: ${EDITEUR.email}.`] },
     ],
   },
 };
@@ -295,7 +299,8 @@ const pt: LegalDict = {
       { title: "9. Segurança", paras: ["Implementamos medidas técnicas e organizativas (cifragem em trânsito, controlo de acesso) para proteger os teus dados."] },
       { title: "10. Menores", paras: ["A aplicação é reservada a pessoas maiores de idade (18 anos ou mais). Não recolhemos conscientemente dados de menores: uma conta de um menor que nos seja comunicada é eliminada."] },
       { title: "11. Cookies", paras: ["Usamos apenas cookies estritamente necessários ao funcionamento (sessão de início de sessão). Sem cookies publicitários de rastreio.", "Medição de audiência: contamos as páginas vistas sem cookies nem identificador permanente. Uma impressão técnica (endereço IP e navegador, cifrados com uma chave secreta que muda todos os dias) não permite reconhecer-te de um dia para o outro nem recuperar o teu endereço — nunca é guardada. Para uma conta autenticada, um pseudónimo irreversível serve apenas para contar as contas ativas. Estes números não são transmitidos a terceiros e são conservados 13 meses."] },
-      { title: "12. Contacto", paras: [`Para qualquer questão: ${EDITEUR.email}.`] },
+      { title: "12. Organizadores de provas", paras: ["Quando um organizador propõe a sua prova com o formulário «Adicionar a minha prova», recebemos os dados da prova (publicados após verificação) e os seus contactos: nome, e-mail, telefone se o indicar, entidade. Servem apenas para verificar a prova e responder-lhe (base legal: interesse legítimo). Nunca são publicados nem cedidos a terceiros (apenas os subcontratantes técnicos indicados no § 5, incluindo o alojamento e o e-mail, os tratam por nossa conta), e são apagados no máximo três anos após o último contacto. O organizador pode retirar a prova ou pedir o apagamento dos seus dados a qualquer momento escrevendo para " + EDITEUR.email + "."] },
+      { title: "13. Contacto", paras: [`Para qualquer questão: ${EDITEUR.email}.`] },
     ],
   },
 };

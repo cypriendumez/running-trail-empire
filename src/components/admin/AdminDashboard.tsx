@@ -200,6 +200,8 @@ export function AdminDashboard({ users }: { users: User[] }) {
           {/* Sans ce lien, l'écran de modération existe mais personne n'y va — et aucun
               avis ne sort jamais de la file d'attente. */}
           <a href="/admin/avis" className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-100">★ Avis</a>
+          {/* Les courses déclarées par les organisateurs attendent ici la validation : rien n'est publié sans clic. */}
+          <a href="/admin/courses-proposees" className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100">🏁 Courses proposées</a>
           {/* Les contenus signalés par les inscrits (30/11/2026, audit des stores B1). */}
           <a href="/admin/signalements" className="ml-2 inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100">🚩 Signalements</a>
         </div>
