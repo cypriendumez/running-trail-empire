@@ -65,10 +65,13 @@ t("la plateforme européenne de règlement des litiges (fermée le 20/07/2025) n
 });
 
 t("pas de vente sans médiateur : le paiement refuse de s'ouvrir", () => {
+  // Le médiateur est l'une des trois conditions du verrou unique (`lib/billing/vente`, audit
+  // du 30/11/2026) ; son comportement est éprouvé dans tests/vente-conformite.test.ts.
+  assert.match(code("src/lib/billing/vente.ts"), /if \(!mediateurConso\(env\)\) manques\.push\("mediateur"\)/, "le verrou de vente ne vérifie plus le médiateur");
   const src = code("src/app/api/stripe/checkout/route.ts");
-  assert.match(src, /if \(!mediateurConso\(\)\)/, "la route de paiement ne vérifie pas le médiateur");
-  const avant = src.indexOf("mediateurConso()"), session = src.indexOf("checkout.sessions.create");
-  assert.ok(avant > 0 && avant < session, "le contrôle du médiateur doit précéder la création de la session");
+  assert.match(src, /if \(!vente\.ouverte\)/, "la route de paiement ne passe plus par le verrou");
+  const avant = src.indexOf("etatVente()"), session = src.indexOf("checkout.sessions.create");
+  assert.ok(avant > 0 && avant < session, "le verrou doit précéder la création de la session");
 });
 
 // ── 2. LA FONCTION DE RÉTRACTATION ──────────────────────────────────────────────

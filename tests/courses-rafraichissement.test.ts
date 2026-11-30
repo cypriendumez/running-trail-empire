@@ -173,8 +173,14 @@ test("le workflow sauvegarde AVANT d'appliquer, garde son état, respecte le pla
   assert.ok(!/actions\/cache@/.test(yml), "l'état repose sur actions/cache, qui l'efface au rythme même du workflow");
   assert.ok(/artifacts\?name=etat-courses/.test(yml), "l'état de la semaine précédente n'est plus repris");
   assert.ok(/name: etat-courses[\s\S]*?retention-days: 90/.test(yml));
-  for (const f of ["slugs-vus.txt", "a-revoir.txt", "resultats-sites.jsonl", "liens-controle-*.json"]) {
+  for (const f of ["resultats-sites.jsonl", "liens-controle-*.json"]) {
     assert.ok(yml.includes(`.cache-courses/${f}`), `${f} ne voyage plus d'une semaine à l'autre`);
+  }
+  // 30/11/2026 : le dépôt est public, un artefact se télécharge par n'importe qui. Les identifiants
+  // finishers (réutilisation interdite, CPI L342-1) ne doivent plus jamais repartir dans l'état.
+  const artefactEtat = yml.slice(yml.indexOf("name: etat-courses"), yml.indexOf("retention-days: 90", yml.indexOf("name: etat-courses")));
+  for (const f of ["slugs-vus", "a-revoir", "slugs-semaine", "fiches-semaine"]) {
+    assert.ok(!artefactEtat.includes(f), `la liste finishers « ${f} » repart dans un artefact public`);
   }
   // Dossiers à point initial : ignorés par upload-artifact sans cette ligne (vécu le 03/09).
   assert.equal((yml.match(/include-hidden-files: true/g) ?? []).length, 2);

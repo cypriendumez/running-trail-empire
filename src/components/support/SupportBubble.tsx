@@ -12,33 +12,52 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { LifeBuoy, X, Send, ArrowRight } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { RichText } from "@/components/ui/RichText";
 import { EVENEMENT_AIDE } from "./evenement";
 
-type Msg = { role: "user" | "model"; text: string; source?: "base" | "memoire" };
+type Msg = { role: "user" | "model"; text: string; source?: "base" | "memoire"; ia?: boolean };
 
+// ⚠️ L'ASSISTANT DIT QU'IL EST UNE IA, DÈS L'OUVERTURE ET DANS LES CINQ LANGUES (audit
+// juridique du 30/11/2026, B2). Règlement (UE) 2024/1689, art. 50(1) et 50(5), applicable
+// depuis le 02/08/2026 : la personne doit savoir qu'elle échange avec un système d'IA au
+// plus tard à la première interaction. Le panneau s'appelait « Aide », parlait à la
+// première personne et renvoyait vers « le coach », qui est un humain : rien ne
+// permettait de les distinguer. `sub` (en-tête), `avis` (premier élément du fil) et `ia`
+// (sous chaque réponse rédigée par le modèle) le disent ; `humain` dit où joindre une
+// personne, par les deux canaux qui existent : la Messagerie et la page Contact.
 const T: Record<string, Record<string, string>> = {
-  fr: { title: "Aide", sub: "Une question sur l'app ? Je regarde ton compte.", ph: "Ex : mes séances n'arrivent pas sur ma montre",
-    seed: "Salut ! Pose-moi n'importe quelle question sur Pacevo — comment ça marche, ou ce qui ne marche pas. Je regarde l'état réel de ton compte pour te répondre.",
+  fr: { title: "Aide", sub: "Assistant automatique (IA) · il peut se tromper", ph: "Ex : mes séances n'arrivent pas sur ma montre",
+    seed: "Salut ! Je suis l'assistant automatique de Pacevo, une IA. Pose-moi n'importe quelle question sur l'app : comment ça marche, ou ce qui ne marche pas. Je regarde l'état réel de ton compte pour te répondre.",
+    avis: "Tu échanges avec une IA (Gemini, de Google), pas avec une personne. Ses réponses peuvent contenir des erreurs.",
+    humain: "Pour parler à une personne de l'équipe :", msg: "Messagerie", ou: "ou", contact: "page Contact", ia: "Réponse rédigée par IA",
     s1: "Mes séances n'arrivent pas sur ma montre", s2: "Pourquoi aucun fractionné cette semaine ?", s3: "Comment fixer mon objectif de course ?",
     err: "Connexion impossible. Réessaie dans un instant.",  instant: "Réponse instantanée", suggest: "Questions fréquentes", open: "Ouvrir l'aide", close: "Fermer l'aide" },
-  en: { title: "Help", sub: "A question about the app? I check your account.", ph: "E.g. my sessions don't reach my watch",
-    seed: "Hi! Ask me anything about Pacevo — how it works, or what isn't working. I look at your actual account state to answer.",
+  en: { title: "Help", sub: "Automated assistant (AI) · it can make mistakes", ph: "E.g. my sessions don't reach my watch",
+    seed: "Hi! I'm Pacevo's automated assistant, an AI. Ask me anything about the app: how it works, or what isn't working. I look at your actual account state to answer.",
+    avis: "You are talking to an AI (Gemini, by Google), not a person. Its answers may contain mistakes.",
+    humain: "To talk to a person from the team:", msg: "Messages", ou: "or", contact: "Contact page", ia: "Answer written by AI",
     s1: "My sessions don't reach my watch", s2: "Why no intervals this week?", s3: "How do I set my race goal?",
     err: "Connection failed. Try again in a moment.",  instant: "Instant answer", suggest: "Common questions", open: "Open help", close: "Close help" },
-  de: { title: "Hilfe", sub: "Eine Frage zur App? Ich sehe mir dein Konto an.", ph: "Z. B. meine Einheiten kommen nicht auf die Uhr",
-    seed: "Hallo! Frag mich alles zu Pacevo — wie es funktioniert oder was nicht klappt. Ich schaue mir deinen tatsächlichen Kontostand an.",
+  de: { title: "Hilfe", sub: "Automatischer Assistent (KI) · kann sich irren", ph: "Z. B. meine Einheiten kommen nicht auf die Uhr",
+    seed: "Hallo! Ich bin der automatische Assistent von Pacevo, eine KI. Frag mich alles zur App: wie sie funktioniert oder was nicht klappt. Ich schaue mir deinen tatsächlichen Kontostand an.",
+    avis: "Du schreibst mit einer KI (Gemini von Google), nicht mit einem Menschen. Ihre Antworten können Fehler enthalten.",
+    humain: "Um mit einer Person aus dem Team zu sprechen:", msg: "Nachrichten", ou: "oder", contact: "Kontaktseite", ia: "Antwort von KI verfasst",
     s1: "Meine Einheiten kommen nicht auf die Uhr", s2: "Warum diese Woche keine Intervalle?", s3: "Wie lege ich mein Wettkampfziel fest?",
     err: "Verbindung fehlgeschlagen. Bitte gleich nochmal versuchen.",  instant: "Sofortantwort", suggest: "Häufige Fragen", open: "Hilfe öffnen", close: "Hilfe schließen" },
-  es: { title: "Ayuda", sub: "¿Una duda sobre la app? Miro tu cuenta.", ph: "Ej.: mis sesiones no llegan al reloj",
-    seed: "¡Hola! Pregúntame lo que quieras sobre Pacevo — cómo funciona o qué no funciona. Miro el estado real de tu cuenta para responderte.",
+  es: { title: "Ayuda", sub: "Asistente automático (IA) · puede equivocarse", ph: "Ej.: mis sesiones no llegan al reloj",
+    seed: "¡Hola! Soy el asistente automático de Pacevo, una IA. Pregúntame lo que quieras sobre la app: cómo funciona o qué no funciona. Miro el estado real de tu cuenta para responderte.",
+    avis: "Estás hablando con una IA (Gemini, de Google), no con una persona. Sus respuestas pueden contener errores.",
+    humain: "Para hablar con una persona del equipo:", msg: "Mensajería", ou: "o", contact: "página de Contacto", ia: "Respuesta redactada por IA",
     s1: "Mis sesiones no llegan al reloj", s2: "¿Por qué no hay series esta semana?", s3: "¿Cómo fijo mi objetivo de carrera?",
     err: "Conexión imposible. Inténtalo en un momento.",  instant: "Respuesta instantánea", suggest: "Preguntas frecuentes", open: "Abrir la ayuda", close: "Cerrar la ayuda" },
-  pt: { title: "Ajuda", sub: "Uma dúvida sobre a app? Vejo a tua conta.", ph: "Ex.: as minhas sessões não chegam ao relógio",
-    seed: "Olá! Pergunta-me o que quiseres sobre o Pacevo — como funciona ou o que não está a funcionar. Vejo o estado real da tua conta para responder.",
+  pt: { title: "Ajuda", sub: "Assistente automático (IA) · pode enganar-se", ph: "Ex.: as minhas sessões não chegam ao relógio",
+    seed: "Olá! Sou o assistente automático do Pacevo, uma IA. Pergunta-me o que quiseres sobre a app: como funciona ou o que não está a funcionar. Vejo o estado real da tua conta para responder.",
+    avis: "Estás a falar com uma IA (Gemini, da Google), não com uma pessoa. As suas respostas podem conter erros.",
+    humain: "Para falar com uma pessoa da equipa:", msg: "Mensagens", ou: "ou", contact: "página de Contacto", ia: "Resposta redigida por IA",
     s1: "As minhas sessões não chegam ao relógio", s2: "Porquê nenhuma série esta semana?", s3: "Como defino o meu objetivo de prova?",
     err: "Ligação impossível. Tenta daqui a pouco.",  instant: "Resposta instantânea", suggest: "Perguntas frequentes", open: "Abrir a ajuda", close: "Fechar a ajuda" },
 };
@@ -91,7 +110,7 @@ export function SupportBubble() {
         body: JSON.stringify({ message: q, lang, history }),
       });
       const j = await res.json();
-      setMsgs((m) => [...m, { role: "model", text: j.reply || `${j.error || t("err")}`, source: j.source }]);
+      setMsgs((m) => [...m, { role: "model", text: j.reply || `${j.error || t("err")}`, source: j.source, ia: j.ia === true }]);
     } catch {
       setMsgs((m) => [...m, { role: "model", text: `${t("err")}` }]);
     } finally { setBusy(false); }
@@ -140,6 +159,18 @@ export function SupportBubble() {
             </div>
 
             <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+              {/* L'avis d'IA est le PREMIER élément du fil, visible dès l'ouverture et avant
+                  toute question (art. 50(5) : « au plus tard au moment de la première
+                  interaction »). Il reste en tête pendant toute la conversation. */}
+              <div data-avis-ia className="rounded-xl bg-zinc-50 px-3 py-2.5 text-xs leading-relaxed text-zinc-500">
+                <p>{t("avis")}</p>
+                <p className="mt-1">
+                  {t("humain")}{" "}
+                  <Link href="/dashboard/messages" onClick={() => setOpen(false)} className="font-semibold text-emerald-700 underline-offset-2 hover:underline">{t("msg")}</Link>
+                  {" "}{t("ou")}{" "}
+                  <Link href="/contact" onClick={() => setOpen(false)} className="font-semibold text-emerald-700 underline-offset-2 hover:underline">{t("contact")}</Link>.
+                </p>
+              </div>
               {shown.map((m, i) => (
                 <div key={i} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
                   <div className={`max-w-[88%] whitespace-pre-wrap text-sm leading-relaxed ${
@@ -156,18 +187,24 @@ export function SupportBubble() {
                         lui, reste brut : elle a tapé du texte, pas du balisage. */}
                     {m.role === "user" ? m.text : <RichText texte={m.text} />}
                   </div>
-                  {/* D'où vient la réponse. Une réponse servie sans appel arrive en 0 ms :
-                      le dire évite qu'on la prenne pour une réponse bâclée, et c'est
-                      honnête sur ce que l'assistant a réellement fait. */}
-                  {m.source && (
+                  {/* D'où vient la réponse. Une réponse rédigée par le modèle (à l'instant,
+                      ou resservie de la mémoire du support, qui ne garde que des réponses
+                      du modèle) le dit sous la bulle : c'est le marquage de chaque sortie
+                      générée. Une réponse tirée de la base d'aide, écrite à la main,
+                      arrive en 0 ms : le dire évite qu'on la prenne pour une réponse
+                      bâclée. */}
+                  {m.ia ? (
+                    <span data-ai-generated className="mt-1 pl-1 text-[11px] text-zinc-500">{t("ia")}</span>
+                  ) : m.source === "base" && (
                     <span className="mt-1 pl-1 text-[11px] text-zinc-400">{t("instant")}</span>
                   )}
                 </div>
               ))}
               {busy && (
                 <div className="flex justify-start">
-                  {/* Trois points plutôt qu'un sablier : un spinner dit « ça charge »,
-                      les points disent « quelqu'un est en train de te répondre ». */}
+                  {/* Trois points : une réponse est en cours de rédaction. Ils ne doivent
+                      pas laisser croire qu'une personne écrit : c'est une IA, annoncée en
+                      tête du fil. */}
                   <div className="flex items-center gap-1 rounded-2xl rounded-bl-md border border-zinc-200/80 bg-white px-4 py-3.5">
                     {[0, 1, 2].map((d) => (
                       <motion.span key={d} className="h-1.5 w-1.5 rounded-full bg-zinc-400"

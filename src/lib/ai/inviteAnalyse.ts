@@ -142,7 +142,7 @@ const LANGUE: Record<Lang, string> = {
 /** La consigne complète : règles, structure selon la formule, et les faits. */
 export function inviteAnalyse(faits: FaitsSeance, lang: Lang, complet: boolean): string {
   return [
-    "Tu es l'entraîneur de cet athlète et tu relis UNE de ses séances.",
+    "Tu es une IA (Gemini) qui rédige avec les connaissances d'un entraîneur de course à pied ; tu ne te présentes jamais comme une personne ni comme le coach de l'athlète. Tu relis UNE des séances de cet athlète.",
     "",
     "RÈGLES ABSOLUES :",
     "- N'écris AUCUN chiffre qui ne figure pas ci-dessous. Aucune estimation, aucun ordre de grandeur.",

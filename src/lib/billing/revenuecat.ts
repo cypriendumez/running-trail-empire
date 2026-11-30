@@ -6,13 +6,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formuleDuProduit } from "@/lib/billing/stores";
 import { sansAdresse } from "@/lib/journal/sansAdresse";
+import { etatVente, raisonVenteFermee, type EtatVente } from "@/lib/billing/vente";
 
 const ACTIFS = new Set(["INITIAL_PURCHASE", "RENEWAL", "PRODUCT_CHANGE", "UNCANCELLATION", "NON_RENEWING_PURCHASE"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ReponseStore = { statut: number; corps: Record<string, unknown> };
 
-export async function traiterEvenementStore(admin: SupabaseClient, ev: Record<string, unknown>): Promise<ReponseStore> {
+export async function traiterEvenementStore(admin: SupabaseClient, ev: Record<string, unknown>, vente: EtatVente = etatVente()): Promise<ReponseStore> {
   const type = String(ev.type ?? "");
   const userId = String(ev.app_user_id ?? "");
   const ok = (corps: Record<string, unknown>): ReponseStore => ({ statut: 200, corps: { ok: true, ...corps } });
@@ -40,6 +41,14 @@ export async function traiterEvenementStore(admin: SupabaseClient, ev: Record<st
       return { statut: 500, corps: { error: "Écriture refusée" } };
     }
     if (!data?.length) await journal("achat store pour un profil introuvable", { type, app_user_id: userId, formule });
+    // ⚠️ UN ACHAT STORE ARRIVÉ VENTE FERMÉE (`lib/billing/vente`, audit B1) : l'appli ne
+    // propose pas l'achat tant que le serveur dit « fermée », mais le store, lui, a pu
+    // encaisser (produit créé trop tôt, appli d'une ancienne version). L'accès est accordé
+    // QUAND MÊME — l'acheteur a payé, le priver serait pire — et l'éditeur doit le savoir
+    // pour rembourser ou régulariser.
+    if (type === "INITIAL_PURCHASE" && !vente.ouverte) {
+      await journal(`achat store encaissé alors que la vente est fermée (${raisonVenteFermee(vente)}) : à rembourser ou régulariser`, { type, app_user_id: userId, formule });
+    }
     return ok({ formule });
   }
 

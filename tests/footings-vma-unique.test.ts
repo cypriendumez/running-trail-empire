@@ -217,7 +217,7 @@ async function main() {
     const profil = code("src/components/profile/ProfileSettings.tsx");
     assert.match(profil, /tr\(fitness\?\.testVmaExclu \? "perf\.vmaWarnSansTest" : "perf\.vmaWarn"\)/, "le profil invite au test un coureur exempté");
     assert.match(code("src/app/dashboard/profile/page.tsx"), /const testVmaExclu = await testVmaAEviter\(supabase, user!\.id\);/, "le profil ne lit plus la règle du test à éviter");
-    assert.match(code("src/lib/indicateurs/donnees.ts"), /const testVmaExclu = await testVmaAEviter\(sb, userId\);/, "la fiche ne lit plus la règle du test à éviter");
+    assert.match(code("src/lib/indicateurs/donnees.ts"), /const lectSante = await lecturesSante\(sb, userId\);\s*const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);/, "la fiche ne lit plus la règle du test à éviter");
   });
 
   await test("Profil : aucun texte montré à un coureur exempté n'invite au test VMA, dans les 5 langues", async () => {

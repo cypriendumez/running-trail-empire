@@ -5,7 +5,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Heart, Utensils, AlertTriangle, Phone, Loader2, Scale, Activity, ChevronDown, Moon } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { SEUIL_DOULEUR_DECLAREE } from "@/lib/health/seuilDouleur";
+import { SEUIL_DOULEUR_DECLAREE, estDouleurPoitrine } from "@/lib/health/seuilDouleur";
+import { APTITUDE_UI, NUMEROS_URGENCE } from "@/lib/health/aptitudeI18n";
+import type { Lang } from "@/lib/i18n/translations";
 import { NutritionCourse } from "@/components/health/NutritionCourse";
 import type { CourseNutri } from "@/lib/health/coursesNutrition";
 import { WeightMode } from "@/components/health/WeightMode";
@@ -203,6 +205,10 @@ export function HealthCenter({ suivi = [], douleurs = [], effets = null, consign
   const cid = useId();
   const { lang } = useT();
   const tr: Tr = (k, p) => fill(H[lang]?.[k] ?? H.fr[k] ?? k, p);
+  // La consigne d'urgence et la douleur dans la poitrine : les textes du questionnaire d'aptitude
+  // (lib/health/aptitudeI18n), une seule source (audit santé du 30/11/2026).
+  const langApt: Lang = (lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr";
+  const tApt = APTITUDE_UI[langApt];
   const [tab, setTab] = useState<Tab>("kine");
   // Un lien peut ouvrir un onglet précis (« ?onglet=nutrition », depuis la page détaillée
   // de l'objectif). Lu après le montage : le rendu serveur reste celui de l'onglet par défaut.
@@ -332,6 +338,9 @@ export function HealthCenter({ suivi = [], douleurs = [], effets = null, consign
 
   const zoneMap = VIEW_ZONES[view];
   const selectedZone = selectedSlot ? zoneMap[selectedSlot] : null;
+  // LA POITRINE N'EST PAS UN MOLLET (audit santé du 30/11/2026) : consigne d'urgence dès la zone
+  // choisie, déclaration possible à TOUTE intensité, et la course sort du plan jusqu'à l'avis d'un médecin.
+  const poitrine = estDouleurPoitrine(selectedSlot ? `${view}:${selectedSlot}` : null);
 
 
   // ── DÉCLARER UNE DOULEUR, SANS IA (09/11/2026, lib/health/kineIa) ─────────────────
@@ -347,7 +356,11 @@ export function HealthCenter({ suivi = [], douleurs = [], effets = null, consign
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ zone: tr(selectedZone.labelKey), zoneKey: `${view}:${selectedSlot}`, painLevel }),
       });
-      if (r.ok) { toast.success(tr("k.declOk")); router.refresh(); } else toast.error(tr("k.declErr"));
+      const j = await r.json().catch(() => ({})) as { poitrine?: unknown };
+      if (r.ok) {
+        if (j.poitrine === true) toast.success(tApt.okPoitrine, { duration: 12000 }); else toast.success(tr("k.declOk"));
+        router.refresh();
+      } else toast.error(tr("k.declErr"));
     } catch { toast.error(tr("k.declErr")); } finally { setDeclEnCours(false); }
   };
 
@@ -495,11 +508,24 @@ export function HealthCenter({ suivi = [], douleurs = [], effets = null, consign
                     <input id={`${cid}-r0`} type="range" min={1} max={10} value={painLevel} onChange={(e) => setPainLevel(+e.target.value)}
                       className="w-full" style={{ accentColor: teinteDouleur(painLevel) }} />
                     <div className="flex justify-between text-[11px] text-zinc-400 mt-0.5"><span>{tr("k.painLight")}</span><span>{tr("k.painHard")}</span></div>
+                    {poitrine && (
+                      <div role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2.5 text-[13px] text-red-900">
+                        <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle className="h-4 w-4 flex-shrink-0 text-red-600" />{tApt.poitrineTitre}</p>
+                        <p className="mt-1">{tApt.poitrine}</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {NUMEROS_URGENCE[langApt].map((n) => (
+                            <a key={n} href={`tel:${n}`} className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700">
+                              <Phone className="h-4 w-4" /> {tApt.appeler} {n}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <>
-                      <button onClick={declarer} disabled={declEnCours || painLevel < SEUIL_DOULEUR_DECLAREE} className="btn-brand w-full justify-center mt-3 text-sm disabled:opacity-50">
-                        {declEnCours ? <Loader2 className="w-4 h-4 animate-spin" /> : <Activity className="w-4 h-4" strokeWidth={1.5} />} {tr("k.declarer")}
+                      <button onClick={declarer} disabled={declEnCours || (painLevel < SEUIL_DOULEUR_DECLAREE && !poitrine)} className="btn-brand w-full justify-center mt-3 text-sm disabled:opacity-50">
+                        {declEnCours ? <Loader2 className="w-4 h-4 animate-spin" /> : <Activity className="w-4 h-4" strokeWidth={1.5} />} {poitrine ? tApt.poitrineBouton : tr("k.declarer")}
                       </button>
-                      {painLevel < SEUIL_DOULEUR_DECLAREE && <p className="mt-2 text-center text-[11px] text-zinc-500">{tr("k.seuil")}</p>}
+                      {painLevel < SEUIL_DOULEUR_DECLAREE && !poitrine && <p className="mt-2 text-center text-[11px] text-zinc-500">{tr("k.seuil")}</p>}
                     </>
                   </div>
                 ) : (
@@ -734,7 +760,10 @@ export function HealthCenter({ suivi = [], douleurs = [], effets = null, consign
               </div>
               <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800">
                 <Phone className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                <p>{tr("k.alerte")}</p>
+                <div>
+                  <p>{tr("k.alerte")}</p>
+                  <p className="mt-1 font-medium">{tApt.urgence}</p>
+                </div>
               </div>
             </div>
           </motion.div>
