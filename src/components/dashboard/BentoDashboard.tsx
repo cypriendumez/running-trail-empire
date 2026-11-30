@@ -153,11 +153,11 @@ const VITALS: Record<string, { hr: string }> = {
 
 // La carte « Analyse IA » : l'analyse mémorisée de la dernière séance courue.
 const ANALYSE_LABELS: Record<string, { titre: string; seance: string; lire: string; analyser: string; pasEncore: string }> = {
-  fr: { titre: "Analyse IA", seance: "Ta dernière séance", lire: "Lire l'analyse complète", analyser: "Analyser cette séance", pasEncore: "Pas encore analysée : le coach relit ta séance chiffre par chiffre, à ta demande." },
-  en: { titre: "AI analysis", seance: "Your last session", lire: "Read the full analysis", analyser: "Analyse this session", pasEncore: "Not analysed yet: the coach reviews your session figure by figure, when you ask." },
-  de: { titre: "KI-Analyse", seance: "Deine letzte Einheit", lire: "Ganze Analyse lesen", analyser: "Diese Einheit analysieren", pasEncore: "Noch nicht analysiert: Der Coach geht deine Einheit Zahl für Zahl durch, wenn du es möchtest." },
-  es: { titre: "Análisis IA", seance: "Tu última sesión", lire: "Leer el análisis completo", analyser: "Analizar esta sesión", pasEncore: "Aún sin analizar: el coach revisa tu sesión cifra a cifra, cuando lo pidas." },
-  pt: { titre: "Análise IA", seance: "A tua última sessão", lire: "Ler a análise completa", analyser: "Analisar esta sessão", pasEncore: "Ainda não analisada: o coach revê a tua sessão número a número, quando pedires." },
+  fr: { titre: "Analyse IA", seance: "Ta dernière séance", lire: "Lire l'analyse complète", analyser: "Analyser cette séance", pasEncore: "Pas encore analysée : l'IA relit ta séance chiffre par chiffre, à ta demande." },
+  en: { titre: "AI analysis", seance: "Your last session", lire: "Read the full analysis", analyser: "Analyse this session", pasEncore: "Not analysed yet: the AI reviews your session figure by figure, when you ask." },
+  de: { titre: "KI-Analyse", seance: "Deine letzte Einheit", lire: "Ganze Analyse lesen", analyser: "Diese Einheit analysieren", pasEncore: "Noch nicht analysiert: Die KI geht deine Einheit Zahl für Zahl durch, wenn du es möchtest." },
+  es: { titre: "Análisis IA", seance: "Tu última sesión", lire: "Leer el análisis completo", analyser: "Analizar esta sesión", pasEncore: "Aún sin analizar: la IA revisa tu sesión cifra a cifra, cuando lo pidas." },
+  pt: { titre: "Análise IA", seance: "A tua última sessão", lire: "Ler a análise completa", analyser: "Analisar esta sessão", pasEncore: "Ainda não analisada: a IA revê a tua sessão número a número, quando pedires." },
 };
 
 // L'abréviation de « record personnel », par langue : « RP » s'affichait tel quel dans

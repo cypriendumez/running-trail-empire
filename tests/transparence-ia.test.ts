@@ -474,5 +474,59 @@ t("panneau : un plan MIXTE dit « contient au moins une séance proposée par IA
   assert.deepEqual([aucun.ia, aucun.iaPartiel], [false, false], "un plan calculé sans IA est marqué IA");
 });
 
+console.log("\n=== RELECTURE DE 0ee780b6 : GHOST RUNNER, LIBELLÉS, LETTRE, SUPPORT ===\n");
+
+t("tout écran qui affiche le titre d'une séance du plan (`coach_session`) lit `data.ia`", () => {
+  // Les lecteurs de `coach_session` hors moteur (src/lib/ai, src/lib/coach) et hors API.
+  const lecteurs = [...fichiers("src/app"), ...fichiers("src/components"), ...fichiers("src/lib")]
+    .filter((f) => !f.includes("/api/") && !f.startsWith("src/lib/ai/") && !f.startsWith("src/lib/coach/"))
+    .filter((f) => code(f).includes('"coach_session"'));
+  // N'écrit AUCUN texte de séance dans l'agenda (lib/calendrier/ics : liste blanche type + durée).
+  const EXEMPTS = new Set(["src/lib/calendrier/flux.ts"]);
+  const affichent = lecteurs.filter((f) => !EXEMPTS.has(f) && /subtitle|\.title\b/.test(code(f)));
+  const sourds = affichent.filter((f) => !/ia(\?)?\s*===\s*true|data->>ia|estIa\(/.test(code(f)));
+  assert.deepEqual(sourds, [], `écran qui affiche une séance sans lire data.ia : ${sourds.join(", ")}`);
+  assert.ok(affichent.includes("src/app/dashboard/ghost-runner/page.tsx"), "le Ghost Runner n'est plus vu comme lecteur des séances");
+  assert.match(code("src/components/ghost-runner/GhostRunner.tsx"), /\{s\.ia && <p data-ai-generated[^>]*>\{mentionPlanIa\(lang\)\}<\/p>\}/, "le Ghost Runner n'affiche plus la mention sous une séance proposée par IA");
+  const ghost = code("src/components/ghost-runner/ghostI18n.tsx");
+  for (const cle of ["co.title", "co.fallback", "co.sub"]) {
+    const v = [...ghost.matchAll(new RegExp(`"${cle.replace(".", "\\.")}": "([^"]*)"`, "g"))].map((m) => m[1]);
+    assert.equal(v.length, 5, `${cle} manque dans une langue`);
+    for (const s of v) assert.ok(!/coach|entrenador|treinador|prescri/i.test(s), `« ${cle} » attribue de nouveau la séance à un coach : « ${s} »`);
+  }
+});
+
+t("aucun libellé d'interface n'attribue au « coach » ce que fait le modèle (relire, réfléchir, regarder)", () => {
+  const ATTRIBUE = /\b(le|the|der|el|o) (coach|entraîneur|entrenador|treinador) (relit|revoit|reviews|is reviewing|geht|revisa|revê|regarde|réfléchit|is thinking|is looking|is reading|überlegt|schaut|está (mirando|pensando|releyendo|leyendo)|está a (ver|pensar|reler|ler))/i;
+  const fautes = [...fichiers("src/components"), ...fichiers("src/app"), ...fichiers("src/lib/i18n")]
+    .filter((f) => !f.includes("/api/"))
+    .flatMap((f) => { const m = code(f).match(ATTRIBUE); return m ? [`${f} : « ${m[0]} »`] : []; });
+  assert.deepEqual(fautes, [], `libellé qui attribue au coach le travail de l'IA : ${fautes.join(" | ")}`);
+});
+
+t("la lettre n'affirme « résumé rédigé par IA » que s'il y a un résumé ; elle signale les titres traduits", () => {
+  const sansResume = { title: "Un titre", source: "Le Monde", link: "https://x.fr/a", resume: null };
+  for (const lg of LANGUES_LETTRE) {
+    const m = construireEmail(lg, [{ cle: "une", articles: [sansResume] }], [], "https://x.fr/d", "https://x.fr");
+    assert.doesNotMatch(m.html, /\((Gemini)/, `${lg} : la lettre sans résumé parle encore d'un résumé rédigé par IA (HTML)`);
+    assert.doesNotMatch(m.texte, /\(Gemini/, `${lg} : la lettre sans résumé parle encore d'un résumé rédigé par IA (texte)`);
+    // Un titre traduit par le modèle : mention en HTML (data-ai-generated) et en texte.
+    const traduit = construireEmail(lg, [{ cle: "une", articles: [{ ...sansResume, titreTraduit: true }] }], [], "https://x.fr/d", "https://x.fr");
+    const mentions = [...traduit.html.matchAll(/<p data-ai-generated="true" style="margin:0 0 8px">([^<]*)<\/p>/g)].map((x) => x[1]);
+    assert.equal(mentions.length, 1, `${lg} : les titres traduits par IA ne sont plus signalés (HTML)`);
+    assert.match(mentions[0], IA); assert.match(mentions[0], /Gemini/);
+    assert.ok(traduit.texte.includes(mentions[0].replace(/&#39;/g, "'").slice(0, 20)), `${lg} : les titres traduits ne sont plus signalés (texte)`);
+  }
+  assert.match(code("src/app/api/newsletter/weekly/route.ts"), /copie\[x\.i\]\.title = out\[n\] as string; copie\[x\.i\]\.titreTraduit = true;/, "la tâche de la lettre ne marque plus les titres traduits");
+});
+
+t("les replis du support promettent « l'équipe », pas « une personne »", () => {
+  const sup = code("src/lib/support/fallback.ts") + code("src/app/api/ai/support/route.ts");
+  for (const re of [/une personne te répondra/, /a person will reply/, /Ein Mensch antwortet/, /te responderá una persona/, /uma pessoa vai responder/]) {
+    assert.doesNotMatch(sup, re, `un repli promet de nouveau ${re}`);
+  }
+  assert.equal((sup.match(/l'équipe te répondra|the team will reply|Das Team antwortet dir|el equipo te responderá|a equipa vai responder-te/g) ?? []).length, 10, "les deux replis ne disent plus « l'équipe » dans les 5 langues");
+});
+
 console.log(`\n${ok} test(s) passé(s), ${ko} échec(s)`);
 if (ko) process.exit(1);

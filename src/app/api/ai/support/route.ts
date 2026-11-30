@@ -50,11 +50,11 @@ const PLAFOND_ATTEINT: Record<string, string> = {
 
 /** Plafond atteint ET rien dans la base : on le dit franchement plutôt que de laisser croire à une panne. */
 const PLAFOND_SEUL: Record<string, string> = {
-  fr: "Tu as posé toutes tes questions détaillées pour aujourd'hui, et je n'ai pas de réponse toute prête à celle-ci. Le compteur repart demain. Tu peux aussi écrire à l'équipe depuis la Messagerie : une personne te répondra.",
-  en: "You've used all your detailed questions for today, and I have no ready-made answer to this one. The counter resets tomorrow. You can also write to the team from Messages: a person will reply.",
-  de: "Du hast heute alle ausführlichen Fragen genutzt, und ich habe keine vorgefertigte Antwort darauf. Der Zähler startet morgen neu. Du kannst auch dem Team über Nachrichten schreiben: Ein Mensch antwortet dir.",
-  es: "Has usado todas tus preguntas detalladas de hoy y no tengo una respuesta preparada para esta. El contador se reinicia mañana. También puedes escribir al equipo desde Mensajería: te responderá una persona.",
-  pt: "Usaste todas as tuas perguntas detalhadas de hoje e não tenho uma resposta pronta para esta. O contador reinicia amanhã. Também podes escrever à equipa a partir das Mensagens: uma pessoa vai responder-te.",
+  fr: "Tu as posé toutes tes questions détaillées pour aujourd'hui, et je n'ai pas de réponse toute prête à celle-ci. Le compteur repart demain. Tu peux aussi écrire à l'équipe depuis la Messagerie : l'équipe te répondra.",
+  en: "You've used all your detailed questions for today, and I have no ready-made answer to this one. The counter resets tomorrow. You can also write to the team from Messages: the team will reply.",
+  de: "Du hast heute alle ausführlichen Fragen genutzt, und ich habe keine vorgefertigte Antwort darauf. Der Zähler startet morgen neu. Du kannst auch dem Team über Nachrichten schreiben: Das Team antwortet dir.",
+  es: "Has usado todas tus preguntas detalladas de hoy y no tengo una respuesta preparada para esta. El contador se reinicia mañana. También puedes escribir al equipo desde Mensajería: el equipo te responderá.",
+  pt: "Usaste todas as tuas perguntas detalhadas de hoje e não tenho uma resposta pronta para esta. O contador reinicia amanhã. Também podes escrever à equipa a partir das Mensagens: a equipa vai responder-te.",
 };
 
 export async function POST(req: Request) {
