@@ -10,6 +10,7 @@ import {
   MapPin, Calendar, BarChart2, Target, Crown, Mountain, CalendarClock, AlertTriangle, Award, Gift, Footprints } from "lucide-react";
 import { iconeBadge, iconeDefi, ICONE_PALIER } from "./iconesLigues";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { LX, UNIT_T, CH_T } from "./leaguesI18n";
 import { BADGE_T } from "./leaguesBadgesI18n";
 
@@ -312,6 +313,8 @@ export function LeaguesHub({
                             {i === 0 && <Crown className="w-3.5 h-3.5 inline ml-1 text-yellow-500" />}
                           </div>
                         </div>
+                        {/* Le nom et la photo d'un autre se signalent (audit des stores, 30/11/2026). */}
+                        {!isMe && <BoutonSignaler type="profil" id={m.user_id} />}
 
                         <div className="flex items-center gap-2 shrink-0">
                           <div className="w-20 h-1.5 bg-zinc-100 rounded-full hidden sm:block">
