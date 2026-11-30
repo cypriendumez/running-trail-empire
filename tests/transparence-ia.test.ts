@@ -22,7 +22,7 @@ import { LEGAL } from "../src/app/legalI18n";
 import { T } from "../src/lib/i18n/translations";
 import { SOUS_TRAITANTS } from "../src/lib/brand/editeur";
 import { appliquerConseils, ETIQUETTE_IA } from "../src/lib/ai/relectureSemaine";
-import { MENTION_IA, MENTION_PLAN_IA, MENTION_PLAN_IA_RELU } from "../src/lib/ai/mentionIa";
+import { MENTION_IA, MENTION_PLAN_IA, MENTION_PLAN_IA_ENVOYE } from "../src/lib/ai/mentionIa";
 import { construirePanneau } from "../src/lib/notifications/panneau";
 
 let ok = 0, ko = 0;
@@ -327,7 +327,7 @@ t("les invites des outils de l'éditeur : une IA qui rédige un BROUILLON, jamai
 });
 
 t("les mentions « IA » partagées existent dans les 5 langues et nomment Gemini", () => {
-  for (const table of [MENTION_IA, MENTION_PLAN_IA, MENTION_PLAN_IA_RELU]) {
+  for (const table of [MENTION_IA, MENTION_PLAN_IA, MENTION_PLAN_IA_ENVOYE]) {
     for (const l of LANGUES) { assert.match(table[l] ?? "", IA, `${l} : mention sans « IA »`); assert.match(table[l] ?? "", /Gemini/); }
   }
 });
@@ -341,7 +341,8 @@ t("tout texte du modèle écrit chez un coureur par une route admin porte la men
   assert.deepEqual(ecrivains, ["src/app/api/admin/analyze-session/route.ts"], "une route admin écrit un texte de Gemini chez un coureur sans être vérifiée ici");
   const an = code("src/app/api/admin/analyze-session/route.ts");
   assert.match(an, /const mention = mentionIa\(/, "l'analyse de séance n'a plus sa mention");
-  assert.match(an, /body: `\$\{analysis\.slice\(0, 300\)\}\\n\\n\$\{mention\}`,\s*data: \{ date: day, summary, analysis, nextSession, week, ia: true, mention \},/, "l'analyse part chez le coureur sans la mention (corps et donnée)");
+  // UNE seule source pour la mention : la donnée (`ia`, `mention`), affichée par le panneau ; le corps reste le texte seul.
+  assert.match(an, /body: analysis\.slice\(0, 300\),\s*data: \{ date: day, summary, analysis, nextSession, week, ia: true, mention \},/, "l'analyse part chez le coureur sans la mention dans la donnée, ou la recopie dans le corps (affichée deux fois)");
   // Les séances que les outils de l'éditeur publient (`coach_session`) : marquées quand elles viennent du modèle.
   for (const f of ["src/app/api/admin/publish-plan/route.ts", "src/app/api/admin/assign-session/route.ts"]) {
     const s = code(f);
@@ -352,7 +353,7 @@ t("tout texte du modèle écrit chez un coureur par une route admin porte la men
   assert.match(ecran, /fetch\("\/api\/admin\/assign-session"[\s\S]{0,400}ia: true \}\)/, "l'écran de séance publie la séance de l'IA sans la marquer");
   assert.match(ecran, /body: JSON\.stringify\(\{ user_id: user, sessions, auto, ia: true \}\)/, "l'écran de séance publie le plan de l'IA sans le marquer");
   // Le plan envoyé par e-mail (generate-plan → send-email) porte la mention « proposé par IA, relu ».
-  assert.match(code("src/app/api/admin/generate-plan/route.ts"), /const plan = brouillon \? `\$\{brouillon\}\\n\\n— \$\{mentionPlanIaRelu\(/, "le plan rédigé par IA part par e-mail sans mention");
+  assert.match(code("src/app/api/admin/generate-plan/route.ts"), /const plan = brouillon \? `\$\{brouillon\}\\n\\n— \$\{mentionPlanIaEnvoye\(/, "le plan rédigé par IA part par e-mail sans mention");
 });
 
 t("l'affichage montre la mention : panneau, carte du jour, calendrier, e-mail du lundi", () => {
@@ -385,6 +386,38 @@ t("CGU et confidentialité : le plan AUTOMATIQUE est sans IA ; un plan publié �
     const fin = (LEGAL[l].privacy.sections.find((x) => x.title.startsWith("3. "))?.list ?? []).join(" ");
     assert.match(fin, AUTO[l], `${l} : la politique (finalités) ne précise plus le plan automatique`);
   }
+});
+
+console.log("\n=== RELECTURE DE 596b0d24 : AUCUNE RELECTURE HUMAINE PROMISE, UNE SEULE MENTION ===\n");
+
+// « relu par l'éditeur » : rien dans le code n'impose la lecture avant l'envoi ou la publication.
+const RELU = /\brelu|reviewed|geprüft|revisad|revist|relira|relit\b|will review|prüfen wird/i;
+
+t("aucune mention IA ne promet une relecture par l'éditeur (5 langues)", () => {
+  for (const [nom, table] of [["MENTION_IA", MENTION_IA], ["MENTION_PLAN_IA", MENTION_PLAN_IA], ["MENTION_PLAN_IA_ENVOYE", MENTION_PLAN_IA_ENVOYE]] as const) {
+    for (const l of LANGUES) assert.doesNotMatch(table[l], RELU, `${nom}.${l} promet une relecture que le code ne garantit pas : « ${table[l]} »`);
+  }
+  for (const l of LANGUES) assert.match(MENTION_PLAN_IA_ENVOYE[l], /envoy|sent|versendet|enviad/, `${l} : le plan par e-mail ne dit plus « envoyé par l'éditeur »`);
+});
+
+t("les invites des outils de l'éditeur ne promettent pas non plus de relecture", () => {
+  for (const f of ["src/app/api/admin/analyze-session/route.ts", "src/app/api/admin/generate-plan/route.ts", "src/app/api/admin/coach-analyze/route.ts"]) {
+    const m = code(f).match(RELU);
+    assert.ok(!m, `${f} : l'invite promet une relecture (« ${m?.[0]} »)`);
+  }
+  assert.match(code("src/app/api/admin/analyze-session/route.ts"), /que l'éditeur de Pacevo publiera\./, "l'invite du plan d'analyze-session ne dit plus « que l'éditeur publiera »");
+});
+
+t("l'analyse de séance : la mention UNE fois, par la donnée, jamais recopiée dans le corps", () => {
+  // Le panneau ajoute la mention pour toute analyse : si le corps la portait aussi, elle s'affichait deux fois.
+  assert.doesNotMatch(code("src/app/api/admin/analyze-session/route.ts"), /body: `[^`]*\$\{mention\}/, "la mention est de nouveau recopiée dans le corps de l'analyse");
+  const lib = { planMaj: "Plan mis à jour", seances: (n: number) => `${n} séances` };
+  const [e] = construirePanneau([{ id: "a", type: "session_ai_analysis", title: "Analyse", body: "Belle séance.", read: false, created_at: "2026-11-30T08:00:00Z", ia: "true" }], lib);
+  assert.equal(e.ia, true, "le panneau n'affiche plus la mention de l'analyse");
+  assert.equal(e.corps, "Belle séance.", "le panneau modifie le corps de l'analyse");
+  // Le corps de session_ai_analysis n'est lu QUE par le panneau : sinon une autre surface perdrait la mention.
+  const lecteurs = fichiers("src").filter((f) => !f.includes("/admin/") && code(f).includes('"session_ai_analysis"')).sort();
+  assert.deepEqual(lecteurs, ["src/lib/notifications/panneau.ts"], "une autre surface lit l'analyse : elle doit afficher la mention de la donnée");
 });
 
 console.log(`\n${ok} test(s) passé(s), ${ko} échec(s)`);

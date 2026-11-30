@@ -33,15 +33,19 @@ export const MENTION_PLAN_IA: Record<Lang, string> = {
   pt: "Sessão proposta por IA (Gemini, da Google) e publicada pelo editor do Pacevo, fora do plano calculado automaticamente. Pode conter erros.",
 };
 
-/** Un plan rédigé par le modèle que l'éditeur relit à l'écran PUIS envoie d'un clic (e-mail). */
-export const MENTION_PLAN_IA_RELU: Record<Lang, string> = {
-  fr: "Plan proposé par IA (Gemini, de Google), relu par l'éditeur de Pacevo avant envoi. Peut contenir des erreurs.",
-  en: "Plan suggested by AI (Gemini, by Google), reviewed by Pacevo's publisher before sending. May contain mistakes.",
-  de: "Von KI vorgeschlagener Plan (Gemini von Google), vor dem Versand vom Herausgeber von Pacevo geprüft. Kann Fehler enthalten.",
-  es: "Plan propuesto por IA (Gemini, de Google), revisado por el editor de Pacevo antes del envío. Puede contener errores.",
-  pt: "Plano proposto por IA (Gemini, da Google), revisto pelo editor do Pacevo antes do envio. Pode conter erros.",
+/**
+ * Un plan rédigé par le modèle et ENVOYÉ par l'éditeur (e-mail, route `generate-plan`).
+ * « Envoyé », et rien de plus : aucun écran n'impose sa lecture avant l'envoi (relecture du
+ * 30/11/2026), la mention ne promet donc aucune vérification humaine.
+ */
+export const MENTION_PLAN_IA_ENVOYE: Record<Lang, string> = {
+  fr: "Plan proposé par IA (Gemini, de Google), envoyé par l'éditeur de Pacevo. Peut contenir des erreurs.",
+  en: "Plan suggested by AI (Gemini, by Google), sent by Pacevo's publisher. May contain mistakes.",
+  de: "Von KI vorgeschlagener Plan (Gemini von Google), vom Herausgeber von Pacevo versendet. Kann Fehler enthalten.",
+  es: "Plan propuesto por IA (Gemini, de Google), enviado por el editor de Pacevo. Puede contener errores.",
+  pt: "Plano proposto por IA (Gemini, da Google), enviado pelo editor do Pacevo. Pode conter erros.",
 };
 
 export const mentionIa = (lang: string | null | undefined): string => MENTION_IA[normLang(lang)];
 export const mentionPlanIa = (lang: string | null | undefined): string => MENTION_PLAN_IA[normLang(lang)];
-export const mentionPlanIaRelu = (lang: string | null | undefined): string => MENTION_PLAN_IA_RELU[normLang(lang)];
+export const mentionPlanIaEnvoye = (lang: string | null | undefined): string => MENTION_PLAN_IA_ENVOYE[normLang(lang)];

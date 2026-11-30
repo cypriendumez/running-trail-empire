@@ -239,7 +239,7 @@ SECTIONS :
 ⚠️ POINTS DE VIGILANCE — exécution, fatigue, intensité mal placée, décrochage, FC max, récupérations.
 📈 CE QUE ÇA NOUS APPREND — état de forme du moment, ce qu'il faut consolider ou corriger ensuite.`;
 
-    const planSystem = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de séance et de plan pour ${prenom}, que l'éditeur de Pacevo relira avant de le publier. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme son coach, un entraîneur ou une personne. Tu appliques les méthodes d'un entraîneur course à pied/trail de très haut niveau (méthodes Daniels & Canova, modèle polarisé 80/20, prévention des blessures). Tu proposes des séances DE PRO, précises et 100% personnalisées. À partir de cette séance, de son historique, de sa récupération et de son objectif : écris (1) LA prochaine séance, et (2) un plan sur 7 jours.
+    const planSystem = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de séance et de plan pour ${prenom}, que l'éditeur de Pacevo publiera. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme son coach, un entraîneur ou une personne. Tu appliques les méthodes d'un entraîneur course à pied/trail de très haut niveau (méthodes Daniels & Canova, modèle polarisé 80/20, prévention des blessures). Tu proposes des séances DE PRO, précises et 100% personnalisées. À partir de cette séance, de son historique, de sa récupération et de son objectif : écris (1) LA prochaine séance, et (2) un plan sur 7 jours.
 
 RÈGLES DE COACHING NON NÉGOCIABLES :
 - ⚡ LE « VERDICT DE FRAÎCHEUR DU JOUR » DU CONTEXTE S'IMPOSE À TOI. Il est calculé à partir de sa VFC, de son sommeil de cette nuit, de sa charge et de son ressenti. Feu ROUGE = AUCUNE intensité aujourd'hui, quelles que soient l'échéance et l'envie. Feu VERT = ne sous-dose pas « par prudence », ce serait du potentiel perdu. Ne ré-arbitre pas ce verdict, applique-le et explique-le à ${prenom} avec des mots simples.
@@ -308,12 +308,14 @@ Le plan "week" couvre 7 jours (la séance d'AUJOURD'HUI = nextSession est le 1er
     // « Table optionnelle » : l'intention est bonne, mais le `catch` ne voyait rien —
     // les erreurs Supabase sont retournées, pas levées. L'analyse est rendue quoi
     // qu'il arrive ; on écrit simplement ce qui n'a pas été conservé.
-    // Le texte du modèle part chez le coureur (panneau de notifications) : il porte la mention
-    // « Rédigé par IA » dans SA langue, dans le corps ET dans la donnée (règlement IA, art. 50).
+    // Le texte du modèle part chez le coureur (panneau de notifications) : la mention
+    // « Rédigé par IA » vit dans la DONNÉE (`ia`, `mention`, dans SA langue), et c'est le panneau
+    // qui l'affiche (TopBar, `data-ai-generated`). UNE seule source : la recopier aussi dans
+    // `body` l'affichait deux fois (relecture du 30/11/2026). Le corps n'est lu que par le panneau.
     const mention = mentionIa((p as { preferred_language?: string | null } | null)?.preferred_language);
     const { error: eAnalyse } = await admin.from("notifications").insert({
       user_id, type: "session_ai_analysis", title: `Analyse séance ${day}`,
-      body: `${analysis.slice(0, 300)}\n\n${mention}`,
+      body: analysis.slice(0, 300),
       data: { date: day, summary, analysis, nextSession, week, ia: true, mention },
     });
     if (eAnalyse) await journaliserEchec(admin, { source: "analyse-coach", userId: user_id, url: "/api/admin/analyze-session", message: `Analyse non conservée : ${eAnalyse.code ?? "?"} ${eAnalyse.message}` });
