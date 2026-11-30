@@ -76,7 +76,7 @@ const FEATURE_ICONS: LucideIcon[] = [Watch, Heart, Mountain, MapPin, ClipboardLi
 //  de flottaison d'un site qui vend de la mesure honnête.
 //
 //  Ce qui reste se recompte :
-//   · 14 520 courses portent une date à venir (17 027 en base, dont 2 507 passées) ;
+//   · (plus aucun nombre de courses depuis le 30/11/2026 : calendrier réduit aux sources légales) ;
 //   · data/parcours_certifies.json contient 39 000 parcours (relevé du 29/11/2026) ;
 //   · buildWeekPlan pose 7 jours de plan glissant ;
 //   · .github/workflows/sync-coach.yml demande deux passages par heure — et c'est bien
@@ -223,7 +223,7 @@ export default function LandingPage() {
   const navLink = solidNav ? "hover:text-zinc-900 transition-colors" : `hover:text-white transition-colors ${navOmbre}`;
 
   const filtered = activeCategory === "ALL" ? PROGRAMS : PROGRAMS.filter((p) => p.category === activeCategory);
-  const stats = [L.stats.races, L.stats.routes, L.stats.plan, L.stats.replan];
+  const stats = [L.stats.routes, L.stats.plan, L.stats.replan, L.stats.langs];
 
   return (
     <div className="min-h-screen bg-white font-sans text-zinc-900 antialiased">

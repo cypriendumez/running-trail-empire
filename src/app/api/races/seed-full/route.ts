@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { denyIfNotAdmin } from "@/lib/api/adminGuard";
 import { coursesExistantes } from "@/lib/races/existantes";
+import { siteExclu } from "@/lib/races/robot";
 
 export const runtime = "nodejs";
 
@@ -490,6 +491,8 @@ export async function POST(req: Request) {
 
   const toInsert = RACES_2026
     .filter(r => r.date >= today) // Only future races
+    // 30/11/2026 : jamais une ligne dont le lien mène à une source refusée (jogging-plus…).
+    .filter(r => !r.url || !siteExclu(r.url))
     .filter(r => !existingKeys.has(`${r.name.toLowerCase().trim()}::${r.date}`))
     .map(r => ({
       name: r.name,
