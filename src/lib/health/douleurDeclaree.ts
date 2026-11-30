@@ -12,6 +12,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { SEUIL_DOULEUR_DECLAREE as SEUIL, estDouleurPoitrine } from "@/lib/health/seuilDouleur";
+import { signalerDouleurPoitrine } from "@/lib/health/douleurPoitrine";
 
 export type Declaration = { userId: string; zone: string; zoneKey: string | null; painLevel: number; today: string };
 
@@ -73,4 +75,25 @@ export async function enregistrerDouleurDeclaree(
   } catch (e) {
     return echec(e instanceof Error ? e.message : String(e));
   }
+}
+
+/**
+ * LA DÉCLARATION DE SANTÉ › DOULEURS, TOUTE ENTIÈRE (route /api/health/declarer) — sans la
+ * replanification, que la route lance ensuite.
+ *  · `"seuil"` : une gêne sous 4/10, hors poitrine : rien n'est enregistré (elle ne change pas le plan) ;
+ *  · `"echec"` : quelque chose n'a pas été écrit (journalisé) ; l'écran doit le dire ;
+ *  · `"ok"` : enregistrée. Pour la POITRINE (audit santé du 30/11/2026), à TOUTE intensité, la douleur
+ *    est enregistrée ET reportée au questionnaire d'aptitude (`signalerDouleurPoitrine`) : plus de
+ *    course tant qu'un médecin n'a pas donné son accord. Une nouvelle tentative refait les deux sans doublon.
+ */
+export async function declarerDouleur(
+  supabase: SupabaseClient,
+  d: Declaration,
+  journal: SupabaseClient | null = null,
+): Promise<"ok" | "seuil" | "echec"> {
+  const poitrine = estDouleurPoitrine(d.zoneKey);
+  if (d.painLevel < SEUIL && !poitrine) return "seuil";
+  if (!(await enregistrerDouleurDeclaree(supabase, d, journal))) return "echec";
+  if (poitrine && !(await signalerDouleurPoitrine(supabase, { userId: d.userId, jour: d.today }, journal))) return "echec";
+  return "ok";
 }

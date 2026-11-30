@@ -313,7 +313,19 @@ async function main() {
     // (la durée affichée à côté des kilomètres — « (environ 28 min) » — est une allure implicite : la jumelle l'a, la
     // grossesse non ; elle sort de la comparaison.)
     const dose = (t: string) => t.replace(/\((?:environ|about|etwa|unos|cerca de) [^)]*\)/g, "").replace(/~?\d{1,2}['’]\d{2}(?:\/km)?/g, "").match(/\d+(?:[.,]\d+)?\s*(?:×\s*\d+(?:[.,]\d+)?\s*)?(?:km|min)\b|\b\d+h\d*/g) ?? [];
-    const sousSeuil = (p: Jour[]) => p.filter((d) => d.type === "Seuil").map((d) => d.detail.match(/(\d+)\s*×\s*(\d+)\s*min/)).reduce((s, m) => s + (m ? Number(m[1]) * Number(m[2]) : 0), 0);
+    // Les séances au seuil ALTERNENT selon la semaine du bloc (lib/ai/qualityI18n : fractionné « 2×13 min »,
+    // continu « 23 min d'un bloc », tempo long « 28 min à… », progressif « 28 min en partant… »). Ne lire que la forme
+    // « N×M min » comptait zéro minute les semaines du seuil continu ou du tempo : la précondition « séances sous le
+    // seuil » rougissait seule (30/11 → 07/12/2026, puis le 28/12) sans aucun changement du coach. On lit donc la DURÉE
+    // dans le corps de la séance (après « Corps : », hors échauffement), quelle que soit sa forme.
+    const minutesSeuil = (t: string) => {
+      const corps = (t.split(/Corps\s*:/)[1] ?? t).split("→")[0];
+      const f = corps.match(/(\d+)\s*×\s*(\d+)\s*min/);
+      if (f) return Number(f[1]) * Number(f[2]);
+      const c = corps.match(/(\d+)\s*min\b/);
+      return c ? Number(c[1]) : 0;
+    };
+    const sousSeuil = (p: Jour[]) => p.filter((d) => d.type === "Seuil").reduce((s, d) => s + minutesSeuil(d.detail), 0);
     let qualites = 0, allures = 0;
     let plafonne = 0;
     const corrigees = new Set<string>();
