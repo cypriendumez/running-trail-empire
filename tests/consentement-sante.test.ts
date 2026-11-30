@@ -1,0 +1,162 @@
+/**
+ * DEUX CASES, DEUX ACCORDS — ET PAS DE TRAITEMENT DE NUIT SANS ACCORD SANTÉ (30/11/2026).
+ *
+ * Audit RGPD du 30/11/2026 (B2 et I1) : une SEULE case valait acceptation des CGU, de la
+ * politique ET du traitement des données de santé, avec une liste incomplète (ni antécédents
+ * cardiaques, ni grossesse, ni poids, ni GPS, ni l'envoi à Google). RGPD art. 7(2) et
+ * 9(2)(a) : le consentement santé doit être distinct, explicite et éclairé. Et les tâches de
+ * fond (`/api/cron/sync-all`, `/api/cron/auto-coach`) traitaient tout compte relié ou
+ * inscrit, accord enregistré ou non.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  aConsenti, champsConsentement, CONSENTEMENT_EFFACE, deuxAccords,
+  VERSION_CONSENTEMENT, VERSION_CONSENTEMENT_EXIGEE,
+} from "../src/lib/auth/consentement";
+import { comptesAvecAccord, separerParAccord } from "../src/lib/auth/accordsComptes";
+import { AUTH } from "../src/components/auth/authI18n";
+import { LEGAL } from "../src/app/legalI18n";
+
+let passed = 0; const fails: string[] = [];
+async function test(nom: string, fn: () => void | Promise<void>) {
+  try { await fn(); passed++; console.log(`  OK ${nom}`); }
+  catch (e) { fails.push(`${nom} — ${(e as Error).message}`); console.log(`  ✗ ${nom}`); }
+}
+const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
+  .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
+const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
+
+async function main() {
+  await test("l'accord de l'ANCIENNE case unique ne vaut plus : tout le monde repasse par /consentement", () => {
+    assert.ok(VERSION_CONSENTEMENT_EXIGEE > "2026-10-11", "la version exigée n'a pas monté : les accords de la case unique restent valables");
+    assert.ok(VERSION_CONSENTEMENT >= VERSION_CONSENTEMENT_EXIGEE, "la version écrite est plus ancienne que la version exigée : personne ne pourrait passer");
+    const ancien = { consentement_sante_le: "2026-10-12T08:00:00.000Z", consentement_sante_via: "inscription", consentement_version: "2026-10-11" };
+    assert.equal(aConsenti(ancien), false, "un accord de la version 2026-10-11 (case unique) est encore accepté");
+    assert.equal(aConsenti({ consentement_sante_le: "2026-11-30T08:00:00.000Z" }), false, "un accord SANS version est accepté");
+    assert.equal(aConsenti({ consentement_sante_le: "2026-11-30T08:00:00.000Z", consentement_version: "n'importe" }), false, "une version illisible est acceptée");
+    assert.equal(aConsenti({ consentement_version: VERSION_CONSENTEMENT }), false, "une version sans date d'accord est acceptée");
+    assert.equal(aConsenti(champsConsentement("ecran")), true, "un accord donné maintenant est refusé");
+    const ch = champsConsentement("inscription", new Date("2026-11-30T09:00:00Z"));
+    assert.equal(ch.consentement_cgu_le, "2026-11-30T09:00:00.000Z", "l'accord aux CGU n'est pas daté à part");
+    assert.equal(ch.consentement_sante_le, "2026-11-30T09:00:00.000Z", "l'accord santé n'est pas daté");
+    assert.equal(ch.consentement_version, VERSION_CONSENTEMENT);
+    assert.deepEqual(Object.keys(CONSENTEMENT_EFFACE).sort(), Object.keys(ch).sort(), "CONSENTEMENT_EFFACE oublie un champ");
+  });
+
+  await test("le serveur exige les DEUX cases, chacune par un `true` strict", () => {
+    assert.equal(deuxAccords({ accordCgu: true, accordSante: true }), true);
+    for (const c of [{ accordCgu: true }, { accordSante: true }, { accordCgu: true, accordSante: false }, { accordCgu: "true", accordSante: true }, { accordCgu: 1, accordSante: 1 }, {}, null, undefined, { accord: true }]) {
+      assert.equal(deuxAccords(c as never), false, `accepté : ${JSON.stringify(c)}`);
+    }
+    for (const f of ["src/app/api/auth/confirmation/route.ts", "src/app/api/auth/consentement/route.ts"]) {
+      const src = code(f);
+      assert.match(src, /if \(!deuxAccords\(corps\)\)/, `${f} n'exige plus les deux accords`);
+      assert.doesNotMatch(src, /accord !== true/, `${f} se contente encore de l'ancienne case unique`);
+      assert.ok(src.indexOf("deuxAccords(corps)") < src.indexOf("champsConsentement("), `${f} enregistre l'accord avant de vérifier les cases`);
+    }
+  });
+
+  await test("deux cases distinctes, jamais pré-cochées, à l'inscription ET sur /consentement", () => {
+    const cases = code("src/components/auth/CasesAccord.tsx");
+    const inputs = [...cases.matchAll(/<input\b[^>]*>/g)].map((m) => m[0]);
+    assert.equal(inputs.length, 2, `${inputs.length} case(s) au lieu de deux`);
+    for (const i of inputs) {
+      assert.match(i, /type="checkbox"/);
+      assert.doesNotMatch(i, /defaultChecked|checked=\{true\}/, "une case est pré-cochée");
+    }
+    assert.match(inputs[0], /checked=\{cgu\}/, "la première case n'est pas celle des CGU");
+    assert.match(inputs[1], /checked=\{sante\}/, "la seconde case n'est pas celle de la santé");
+    assert.match(cases, /\{S\.consentSante\}/, "la case santé n'affiche pas son texte");
+    assert.match(cases, /S\.consentRetrait\.replace\("\{email\}", EDITEUR\.email\)/, "la case santé ne dit plus comment retirer l'accord");
+    for (const f of ["src/app/(auth)/signup/page.tsx", "src/app/(auth)/consentement/page.tsx"]) {
+      const src = code(f);
+      assert.match(src, /<CasesAccord\b/, `${f} n'utilise plus les deux cases`);
+      assert.match(src, /const \[accordCgu, setAccordCgu\] = useState\(false\)/, `${f} : case CGU pré-cochée ou absente`);
+      assert.match(src, /const \[accordSante, setAccordSante\] = useState\(false\)/, `${f} : case santé pré-cochée ou absente`);
+      assert.doesNotMatch(src, /\{L\.consentPost\}|\{S\.consentPost\}/, `${f} rend encore l'ancienne case unique`);
+    }
+  });
+
+  await test("le texte : les CGU d'un côté, la santé de l'autre, éclairée, dans les 5 langues", () => {
+    const sante = /santé|health|Gesundheit|salud|saúde/i;
+    for (const lg of LANGUES) {
+      const S = AUTH[lg].signup;
+      const caseCgu = `${S.consentPre}${S.cgu}${S.consentMid}${S.privacy}${S.consentPost}`;
+      assert.doesNotMatch(caseCgu, sante, `${lg} : la case des CGU parle encore des données de santé`);
+      assert.match(S.consentSante, sante, `${lg} : la case santé ne dit pas qu'il s'agit de données de santé`);
+      for (const mot of ["Google", "Gemini", "GPS"]) assert.ok(S.consentSante.includes(mot), `${lg} : la case santé ne mentionne pas ${mot}`);
+      assert.match(S.consentSante, /VFC|HRV/, `${lg} : la VFC n'est pas citée`);
+      assert.ok(S.consentRetrait.includes("{email}"), `${lg} : le retrait par e-mail a disparu`);
+      assert.ok(S.consentRetrait.includes("›"), `${lg} : le retrait ne dit plus OÙ (Paramètres › …)`);
+      const C = AUTH[lg].consentement;
+      assert.ok(C.intro && C.relance, `${lg} : textes de /consentement incomplets`);
+    }
+    const fr = AUTH.fr.signup.consentSante;
+    for (const mot of ["fréquence cardiaque", "sommeil", "poids", "douleurs", "cardiaques", "grossesse"]) {
+      assert.ok(fr.includes(mot), `fr : la case santé ne cite pas « ${mot} »`);
+    }
+  });
+
+  await test("Google : le cookie vaut la version du texte, pas « 1 »", () => {
+    const cb = code("src/app/auth/callback/route.ts");
+    assert.match(cb, /jar\.get\(COOKIE_ACCORD\)\?\.value === VERSION_CONSENTEMENT/, "un cookie posé par l'ancienne case unique serait encore enregistré");
+  });
+
+  await test("comptesAvecAccord : lit TOUTES les pages, ne garde que l'accord en vigueur, et ne devine rien en panne", async () => {
+    const bon = champsConsentement("ecran");
+    const ancien = { consentement_sante_le: "2026-10-12T08:00:00.000Z", consentement_version: "2026-10-11" };
+    const page1 = Array.from({ length: 1000 }, (_, i) => ({ id: `p1-${i}`, app_metadata: i % 2 ? bon : ancien }));
+    const page2 = [{ id: "p2-a", app_metadata: bon }, { id: "p2-b", app_metadata: {} }];
+    const pages: Record<number, { id: string; app_metadata: Record<string, unknown> }[]> = { 1: page1, 2: page2 };
+    const faux = (panne: boolean) => ({ auth: { admin: { listUsers: async ({ page }: { page: number }) =>
+      panne && page === 2 ? { data: { users: [] }, error: { message: "boom" } } : { data: { users: pages[page] ?? [] }, error: null } } } }) as unknown as SupabaseClient;
+    const r = await comptesAvecAccord(faux(false));
+    assert.ok(r.ok, "lecture refusée sans panne");
+    if (r.ok) {
+      assert.equal(r.ids.size, 501, `${r.ids.size} compte(s) retenus au lieu de 501 (500 de la page 1 + 1 de la page 2)`);
+      assert.ok(r.ids.has("p2-a"), "la seconde page n'est pas lue");
+      assert.ok(!r.ids.has("p1-0") && !r.ids.has("p2-b"), "un compte sans accord en vigueur est retenu");
+    }
+    const enPanne = await comptesAvecAccord(faux(true));
+    assert.equal(enPanne.ok, false, "une panne de lecture vaut « accord donné » pour ceux déjà lus");
+    const { traites, sautes } = separerParAccord([{ id: "p2-a" }, { id: "p2-b" }, { id: "inconnu" }], new Set(["p2-a"]));
+    assert.deepEqual(traites.map((p) => p.id), ["p2-a"]);
+    assert.equal(sautes, 2);
+  });
+
+  await test("les tâches de nuit sautent les comptes sans accord santé, et le disent", () => {
+    for (const [f, appel] of [["src/app/api/cron/sync-all/route.ts", "syncAndCoachForUser("], ["src/app/api/cron/auto-coach/route.ts", "autoCoachForUser("]] as const) {
+      const src = code(f);
+      const iAccords = src.indexOf("await comptesAvecAccord(admin)");
+      const iSep = src.indexOf("separerParAccord(");
+      const iAppel = src.indexOf(appel);
+      assert.ok(iAccords > 0 && iAccords < iSep && iSep < iAppel, `${f} : l'accord n'est plus vérifié avant de traiter les comptes`);
+      assert.match(src, /journaliserEchecUneFois\(admin, \{[^}]*message: MESSAGE_SANS_ACCORD/, `${f} : les comptes sautés ne sont plus journalisés`);
+      assert.match(src, /Accords santé illisibles/, `${f} : une panne de lecture des accords n'est plus journalisée`);
+    }
+    const sync = code("src/app/api/cron/sync-all/route.ts");
+    assert.match(sync, /separerParAccord\(relies, accords\.ok \? accords\.ids : new Set<string>\(\)\)/, "sync-all traite des comptes quand les accords sont illisibles");
+    assert.match(sync, /shardForPass\(eligible,/, "la tranche n'est plus calculée sur les comptes filtrés");
+    const coach = code("src/app/api/cron/auto-coach/route.ts");
+    assert.match(coach, /for \(const p of traites\)/, "auto-coach parcourt encore TOUS les profils");
+  });
+
+  await test("la politique de confidentialité décrit les deux cases et le retrait, dans les 5 langues", () => {
+    for (const lg of LANGUES) {
+      const s4 = LEGAL[lg].privacy.sections.find((s) => /^4\./.test(s.title));
+      assert.ok(s4?.list, `${lg} : section 4 introuvable`);
+      const texte = s4!.list!.join(" ");
+      assert.match(texte, /Gemini/, `${lg} : l'envoi à Google (Gemini) n'est pas dit dans les bases légales`);
+      assert.match(texte, /9/, `${lg} : l'article 9 n'est pas cité`);
+      assert.match(texte, /›/, `${lg} : le chemin du retrait n'est pas donné`);
+      assert.ok(texte.includes("contact@pacevo.fr"), `${lg} : l'adresse de retrait manque`);
+    }
+  });
+
+  console.log(`\n${passed} test(s) du consentement santé passé(s), ${fails.length} échec(s)`);
+  if (fails.length) { for (const f of fails) console.log(`  ✗ ${f}`); process.exit(1); }
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

@@ -38,6 +38,8 @@ import {
 } from "../src/lib/watch/intervals";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { causeDuRefus, estPassager, journaliserRefus } from "../src/lib/intervals/refusSynchro";
+import { champsConsentement } from "../src/lib/auth/consentement";
+import { MESSAGE_SANS_ACCORD } from "../src/lib/auth/accordsComptes";
 
 const ROOT = join(__dirname, "..");
 let passed = 0;
@@ -742,8 +744,11 @@ type Banc = Ecrit[] & { lus: string[]; intervals: string[] };
 /**
  * `refus` : par table (« workouts ») ou par méthode et table (« POST workouts »).
  * `intervalsStatut` : ce que rend intervals.icu à la lecture des activités (503, 401…).
+ * `accord` : l'accord santé du compte, lu par l'API d'administration d'Auth (30/11/2026) —
+ * en vigueur par défaut, `ancien` (l'ancienne case unique), ou `panne` (Auth en 500).
+ * `profilsCoach` : le coach de nuit trouve le compte (`onboarding_completed`).
  */
-function banc(o: { activites?: unknown[]; wellness?: unknown[]; refus?: Record<string, { status: number; corps: unknown }>; journalHS?: boolean; intervalsStatut?: number }): Banc {
+function banc(o: { activites?: unknown[]; wellness?: unknown[]; refus?: Record<string, { status: number; corps: unknown }>; journalHS?: boolean; intervalsStatut?: number; accord?: "ancien" | "panne"; profilsCoach?: boolean }): Banc {
   const ecrits: Banc = Object.assign([] as Ecrit[], { lus: [] as string[], intervals: [] as string[] });
   const reponse = (status: number, corps?: unknown) => new Response(
     corps === undefined ? null : typeof corps === "string" ? corps : JSON.stringify(corps),
@@ -758,6 +763,14 @@ function banc(o: { activites?: unknown[]; wellness?: unknown[]; refus?: Record<s
       return reponse(404, {});
     }
     if (url.hostname !== "supabase.test") return reponse(404, {});
+    if (url.pathname === "/auth/v1/admin/users") {
+      ecrits.lus.push("auth.users");
+      if (o.accord === "panne") return reponse(500, { msg: "Database error finding users" });
+      const appMeta = o.accord === "ancien"
+        ? { consentement_sante_le: "2026-10-12T08:00:00.000Z", consentement_sante_via: "inscription", consentement_version: "2026-10-11" }
+        : champsConsentement("ecran");
+      return reponse(200, { users: [{ id: PROFIL.id, app_metadata: appMeta }], aud: "authenticated" });
+    }
     const table = url.pathname.replace("/rest/v1/", "");
     if (methode === "GET" || methode === "HEAD") {
       ecrits.lus.push(`${table}${decodeURIComponent(url.search)}`);
@@ -768,6 +781,7 @@ function banc(o: { activites?: unknown[]; wellness?: unknown[]; refus?: Record<s
         return reponse(200, ids.includes(PROFIL.intervals_athlete_id) ? [PROFIL] : []);
       }
       if (table === "profiles" && url.searchParams.has("intervals_api_key")) return reponse(200, [PROFIL]);         // cron (liste)
+      if (table === "profiles" && o.profilsCoach && url.searchParams.has("onboarding_completed")) return reponse(200, [PROFIL]); // coach de nuit
       return reponse(200, []);
     }
     ecrits.push({ methode, table, corps: init?.body ? JSON.parse(String(init.body)) : null, filtre: decodeURIComponent(url.search) });
@@ -793,7 +807,7 @@ const appelerWebhook = async (corps: unknown = livraison([ALERTE_SORTIE])) => {
     { method: "POST", body: typeof corps === "string" ? corps : JSON.stringify(corps) }));
   return { status: res.status, j: await res.json() as ReponseWebhook };
 };
-type CompteRendu = { refus?: number; results?: { ok: boolean; refus?: number; passagers?: number }[] };
+type CompteRendu = { refus?: number; results?: { ok: boolean; refus?: number; passagers?: number }[]; sans_accord?: number | null; users?: number; athletes?: number; error?: string };
 const appelerCron = async () => {
   const { GET } = await import("../src/app/api/cron/sync-all/route");
   const res = await GET(new Request("https://pacevo.fr/api/cron/sync-all", { headers: { authorization: "Bearer secret-cron-test" } }));
@@ -1015,6 +1029,38 @@ await atest("crons de synchro : sans CRON_SECRET, la porte reste FERMÉE (401, r
     if (avant.secret === undefined) delete env.CRON_SECRET; else env.CRON_SECRET = avant.secret;
     if (avant.mode === undefined) delete env.NODE_ENV; else env.NODE_ENV = avant.mode;
   }
+});
+
+// Audit RGPD du 30/11/2026 (I1) : les tâches de fond traitaient tout compte relié ou inscrit,
+// accord santé enregistré ou non. Un accord absent, ou donné sur l'ancienne case unique, fait
+// désormais sauter le compte ; sans réponse d'Auth, personne n'est traité.
+await atest("crons : un compte sans accord santé en vigueur n'est ni lu chez intervals.icu ni coaché, et le journal le dit", async () => {
+  const ecrits = banc({ activites: [SORTIE], wellness: [NUIT], accord: "ancien" });
+  const { r: { status, j } } = await enSilence(appelerCron);
+  assert.equal(status, 200);
+  assert.ok(ecrits.lus.includes("auth.users"), "sync-all ne lit pas les accords : le test ne prouverait rien");
+  assert.deepEqual(ecrits.intervals, [], "sync-all a demandé à intervals.icu les données d'un compte sans accord santé");
+  assert.deepEqual(ecrits.filter((e) => e.table !== "error_logs").map((e) => e.table), [], "sync-all a écrit des données d'un compte sans accord santé");
+  assert.equal(j.sans_accord, 1, "le compte rendu ne dit pas combien de comptes ont été sautés");
+  const journal = auJournal(ecrits);
+  assert.ok(journal.some((l) => l.message === MESSAGE_SANS_ACCORD && l.user_id === null), "les comptes sautés ne sont pas journalisés");
+
+  const ecritsCoach = banc({ accord: "ancien", profilsCoach: true });
+  const { GET } = await import("../src/app/api/cron/auto-coach/route");
+  const { r: res } = await enSilence(() => GET(new Request("https://pacevo.fr/api/cron/auto-coach", { headers: { authorization: "Bearer secret-cron-test" } })));
+  const jc = await res.json() as CompteRendu;
+  assert.equal(res.status, 200);
+  assert.deepEqual([jc.athletes, jc.sans_accord], [0, 1], "le coach de nuit a bâti un plan pour un compte sans accord santé");
+  assert.deepEqual(ecritsCoach.lus.filter((l) => !/^profiles\?.*onboarding_completed|^auth\.users$|^error_logs/.test(l)), [], "le coach de nuit a lu les données d'un compte sans accord santé");
+});
+
+await atest("crons : accords illisibles → personne n'est synchronisé, la tâche échoue (500) et le journal le dit", async () => {
+  const ecrits = banc({ activites: [SORTIE], wellness: [NUIT], accord: "panne" });
+  const { r: { status, j } } = await enSilence(appelerCron);
+  assert.equal(status, 500, "une panne de lecture des accords passe pour un passage réussi");
+  assert.equal(j.error, "accords_illisibles");
+  assert.deepEqual(ecrits.intervals, [], "une panne de lecture des accords vaut « accord donné »");
+  assert.ok(auJournal(ecrits).some((l) => /^Accords santé illisibles/.test(l.message)), "la panne n'est pas journalisée");
 });
 
 globalThis.fetch = vraiFetch;
