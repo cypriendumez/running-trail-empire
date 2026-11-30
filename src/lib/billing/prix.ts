@@ -72,26 +72,3 @@ export const moisOfferts = (formule: Exclude<CleFormule, "gratuit">) =>
 
 /** Le plus de mois offerts parmi les formules : le sélecteur « Annuel » dit « jusqu'à N ». */
 export const MOIS_OFFERTS_MAX = Math.max(moisOfferts("starter"), moisOfferts("premium"));
-
-/**
- * LA MENTION DE FRANCHISE DE TVA, PRÉPARÉE POUR LE 1er JANVIER 2027 (audit du 30/11/2026, I2).
- *
- * La micro-entreprise démarre le 01/01/2027, en franchise en base. L'article 293 B du CGI est
- * abrogé (ordonnance 2025-1247) : pour une facture émise à partir du 01/01/2027, impots.gouv.fr
- * indique la mention « TVA non applicable, article L. 223-3 du CIBS » (lu le 30/11/2026, à
- * faire valider par l'expert-comptable). Avant cette date, rien n'est vendu : on n'affiche rien.
- *
- * ⚠️ CE N'EST QUE L'AFFICHAGE SOUS LES PRIX. Les CGV (« toutes taxes comprises »), le pied
- * des factures Stripe et `STRIPE_TAX_ENABLED` restent à régler par l'éditeur.
- */
-export const DEBUT_MENTION_TVA = "2027-01-01";
-const MENTION_TVA: Record<string, string> = {
-  fr: "TVA non applicable, article L. 223-3 du CIBS",
-  en: "VAT not applicable, article L. 223-3 of the French CIBS",
-  de: "Keine Umsatzsteuer: nicht anwendbar, Artikel L. 223-3 des französischen CIBS",
-  es: "IVA no aplicable, artículo L. 223-3 del CIBS francés",
-  pt: "IVA não aplicável, artigo L. 223-3 do CIBS francês",
-};
-/** La mention à afficher le jour civil `jour` (AAAA-MM-JJ, Paris), ou `null` avant le 01/01/2027. */
-export const mentionTva = (lang: string, jour: string): string | null =>
-  jour >= DEBUT_MENTION_TVA ? (MENTION_TVA[lang] ?? MENTION_TVA.fr) : null;

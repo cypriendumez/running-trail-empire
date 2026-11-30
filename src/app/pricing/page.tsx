@@ -17,8 +17,7 @@
 
 import { useEffect, useState } from "react";
 import { JOURS_ESSAI } from "@/lib/billing/access";
-import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX, mentionTva } from "@/lib/billing/prix";
-import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
 import { Check, Loader2 } from "lucide-react";
 import { OffreEtudiante } from "@/components/landing/OffreEtudiante";
 import { toast } from "sonner";
@@ -61,10 +60,6 @@ export default function PricingPage() {
    * n'affiche pas un chiffre optimiste en attendant la réponse.
    */
   const [essai, setEssai] = useState<{ connecte: boolean; jours: number; vente: boolean } | null>(null);
-  /** Le jour civil (Paris), lu APRÈS le montage : la mention de TVA en dépend, et un rendu
-   *  serveur la nuit du 31/12 différerait du navigateur (#418). */
-  const [jour, setJour] = useState<string | null>(null);
-  useEffect(() => { setJour(aujourdhui(FUSEAU_DEFAUT)); }, []);
   /**
    * DANS L'APPLI DES STORES, L'ACHAT INTÉGRÉ — JAMAIS STRIPE (règle 3.1.1 d'Apple : aucun
    * autre moyen de paiement, ni invitation à en utiliser un). Lu APRÈS le montage : le
@@ -253,12 +248,7 @@ export default function PricingPage() {
           ) : (
             <OffreEtudiante texte={P.etudiant} cta={P.etudiantCta} sujet={P.etudiantSujet} />
           )}
-          <p className="mx-auto mt-8 max-w-2xl text-center text-sm leading-relaxed text-zinc-500">{P.apres}</p>
-          {/* Franchise de TVA : affichée à partir du 01/01/2027 seulement (`lib/billing/prix`). */}
-          {jour && !natif && mentionTva(lang, jour) && (
-            <p className="mx-auto mt-3 max-w-2xl text-center text-xs text-zinc-400">{mentionTva(lang, jour)}</p>
-          )}
-        </Container>
+          <p className="mx-auto mt-8 max-w-2xl text-center text-sm leading-relaxed text-zinc-500">{P.apres}</p>        </Container>
       </Section>
 
       <SiteFooter />

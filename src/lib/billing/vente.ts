@@ -59,15 +59,21 @@ export const raisonVenteFermee = (e: EtatVente): string => e.manques.map((m) => 
  * Cette phrase, rendue juste à côté par `custom_text.submit`, dit l'obligation de payer, le
  * montant, le rythme et la date du premier prélèvement (C. conso. L221-14, CJUE C-249/21).
  * Le montant vient de `PRIX_AFFICHES`, égal à `TARIFS` (test), que la route vient de comparer
- * au tarif Stripe ; la date est celle de la fin de l'essai, au jour de Paris.
+ * au tarif Stripe.
+ *
+ * ⚠️ PAS DE DATE, LA DURÉE (relecture du 30/11/2026). Une date calculée à l'ouverture de la
+ * session pouvait différer d'un jour de celle de Stripe : l'essai part quand l'acheteur
+ * VALIDE (la session reste ouverte jusqu'à 24 h), et minuit à Paris tombe entre les deux.
+ * Fixer `trial_end` à la création aurait figé la date, mais Stripe Checkout exige qu'elle soit
+ * à plus de 48 h : le dernier jour d'essai, la session serait refusée. « À la fin des N jours
+ * d'essai » est exact dans tous les cas, et Stripe affiche lui-même la date sur sa page.
  */
-export function messagePaiement(formule: "starter" | "premium", periode: "mois" | "an", joursEssai: number, maintenant: Date = new Date()): string {
+export function messagePaiement(formule: "starter" | "premium", periode: "mois" | "an", joursEssai: number): string {
   const nom = formule.charAt(0).toUpperCase() + formule.slice(1);
   const prix = `${euros(PRIX_AFFICHES[formule][periode], "fr-FR")} ${periode === "an" ? "par an" : "par mois"}`;
   if (joursEssai > 0) {
-    const fin = new Date(maintenant.getTime() + joursEssai * 86_400_000)
-      .toLocaleDateString("fr-FR", { timeZone: FUSEAU_DEFAUT, day: "numeric", month: "long", year: "numeric" });
-    return `Commande avec obligation de paiement : abonnement ${nom}, ${prix}. Rien n'est prélevé pendant l'essai ; le premier prélèvement aura lieu automatiquement le ${fin}, puis à chaque échéance, sauf résiliation avant.`;
+    const duree = `${joursEssai} jour${joursEssai > 1 ? "s" : ""} d'essai`;
+    return `Commande avec obligation de paiement : abonnement ${nom}, ${prix}. Rien n'est prélevé pendant les ${duree} ; le premier prélèvement aura lieu automatiquement à la fin des ${duree}, puis à chaque échéance, sauf résiliation avant.`;
   }
   return `Commande avec obligation de paiement : abonnement ${nom}, ${prix}, prélevés dès aujourd'hui puis automatiquement à chaque échéance, sauf résiliation.`;
 }

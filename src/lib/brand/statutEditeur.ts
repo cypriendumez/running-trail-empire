@@ -48,15 +48,15 @@ export function statutEditeur(env: Record<string, string | undefined> = process.
  * ailleurs : une seconde variable « SIREN » pourrait ouvrir la vente alors que la page
  * légale dit encore « SIREN à venir ». Ici, la vente s'ouvre parce que le numéro EST publié.
  *
- * On ne retient qu'un numéro PLAUSIBLE : neuf chiffres (ou un SIRET de quatorze, dont les
- * neuf premiers sont le SIREN), espaces admis, et la clé de Luhn que l'Insee applique à
- * tout SIREN. « SIREN à venir », une date (« 01/01/2027 ») ou neuf chiffres tapés au
- * hasard n'ouvrent rien.
+ * On ne retient qu'un numéro PLAUSIBLE : ANNONCÉ par « SIREN » ou « SIRET » (« n° » et « : »
+ * admis), de neuf chiffres (ou un SIRET de quatorze, dont les neuf premiers sont le SIREN),
+ * espaces admis, avec la clé de Luhn que l'Insee applique à tout SIREN. « SIREN à venir », une
+ * date, un téléphone ou un code qui passerait la clé de Luhn par hasard n'ouvrent rien.
  */
 export function sirenEditeur(env: Record<string, string | undefined> = process.env): string | null {
   const statut = (env.EDITEUR_STATUT ?? "").trim();
-  for (const m of statut.matchAll(/\d(?:[   ]?\d)*/g)) {
-    const chiffres = m[0].replace(/\D/g, "");
+  for (const m of statut.matchAll(/\bSIRE[NT]\b\s*(?:n\s*[°o]\.?\s*)?:?\s*(\d(?:[   ]?\d)*)/gi)) {
+    const chiffres = m[1].replace(/\D/g, "");
     const siren = chiffres.length === 9 ? chiffres : chiffres.length === 14 ? chiffres.slice(0, 9) : null;
     if (siren && cleLuhnValide(siren)) return siren;
   }
