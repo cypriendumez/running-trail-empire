@@ -6,14 +6,22 @@
  *     PacevoBot qui respecte robots.txt (`lirePoliment`) ;
  *   - mêmes règles de tri que l'import (`sasdepartReleve`) : annuaires écartés, dates estimées gardées.
  *
- * Ce que fait un passage sur une page :
+ * ⚠️ PRUDENTE PAR CONCEPTION (double relecture du 01/12/2026, deux ÉCHOUE sur la 1re version, qui
+ * réécrivait chaque jour nom, ville, date et liens de 4 700 courses) :
  *   - AJOUTE les courses nouvelles (absentes du catalogue, par source ou par date + lieu + distance) ;
- *   - MET À JOUR les courses déjà reprises, sur `CHAMPS_SASDEPART` seulement (une correction faite à la
- *     main sur le type, le dénivelé, la position… n'est jamais écrasée) ;
- *   - RETIRE les courses à venir qui ont disparu de la page, SAUF :
- *       · si la page rend moins de la moitié de ses courses connues (page cassée ou changée de forme :
- *         rien n'est retiré, c'est journalisé) ;
- *       · si un coureur s'en sert (favori, plan, séance, résultat) : elle est gardée.
+ *   - sur une course DÉJÀ reprise, ne change que :
+ *       · sa DATE, et seulement si elle est encore ESTIMÉE chez nous (`date_confirmee = false`) et
+ *         qu'aucun coureur ne la vise — une date confirmée appartient à la fiche officielle
+ *         (`races-liens` la corrige d'après elle : pas d'aller-retour) ;
+ *       · son LIEN d'inscription, et seulement s'il MANQUE — jamais remplacé, jamais effacé ;
+ *       · la date du relevé (`source_date_maj`), en une seule écriture par page : elle alimente la
+ *         mention « relevé du … » exigée par l'accord.
+ *     Nom, ville, type, distance, dénivelé, position : JAMAIS (corrections à la main, @Dossard).
+ *   - RETIRE une course À VENIR disparue de la page, seulement si :
+ *       · la page a été lue à au moins 80 % de ses courses connues (sinon elle a changé de forme) ;
+ *       · il y a au plus 3 disparitions sur la page ce jour-là (au-delà : rien, journalisé) ;
+ *       · aucun coureur ne s'en sert : favori, plan, séance, résultat (par identifiant) ET objectif
+ *         ou course prévue (par NOM + DATE : `race_objective`, `planned_race` ne gardent pas l'id).
  * Les courses passées ne sont jamais retirées (historique des coureurs).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -21,10 +29,8 @@ import { lirePoliment } from "./lecturePolie";
 import { releverPage, lignesSasDepart, type Ecarts } from "./sasdepartReleve";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
-export const CHAMPS_SASDEPART = ["name", "date", "date_confirmee", "city", "registration_url", "inscription_url",
-  "source_maj_at", "source_date_maj"] as const;
-export const champsSasDepart = (l: Record<string, unknown>) =>
-  Object.fromEntries(CHAMPS_SASDEPART.filter((k) => k in l).map((k) => [k, l[k]]));
+export const SEUIL_LECTURE = 0.8;
+export const MAX_RETRAITS_PAR_PAGE = 3;
 
 export type BilanPage = { page: string; lues: number; ajoutees: number; misesAJour: number; retirees: number; gardees: number;
   ecarts?: Ecarts; erreur?: string; passager?: boolean; retraitSuspendu?: boolean };
@@ -32,6 +38,7 @@ export type BilanPage = { page: string; lues: number; ajoutees: number; misesAJo
 const norme = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const cleLieu = (d: unknown, c: unknown, k: unknown) => `${d}|${norme(c)}|${Math.round(Number(k))}`;
 const cleNom = (d: unknown, dep: unknown, n: unknown) => `${d}|${norme(dep)}|${norme(n).replace(/\d{4}$/, "")}`;
+const cleObjectif = (n: unknown, d: unknown) => `${norme(n)}|${String(d ?? "").slice(0, 10)}`;
 
 /** Centre de la commune (API Géo de l'État, Licence Ouverte), `null` si introuvable : jamais inventé. */
 export async function centreCommune(ville: string, codeDep: string, f: typeof fetch = fetch): Promise<{ latitude: number; longitude: number } | null> {
@@ -45,24 +52,42 @@ export async function centreCommune(ville: string, codeDep: string, f: typeof fe
   } catch { return null; }
 }
 
-/** Les identifiants de courses dont un coureur se sert : à ne jamais retirer. */
-export async function coursesUtilisees(admin: SupabaseClient, ids: string[]): Promise<Set<string> | null> {
-  if (!ids.length) return new Set();
+type Existante = { id: string; source_id: string; date: string | null; date_confirmee: boolean | null; name: string | null; registration_url: string | null };
+
+/**
+ * Les courses dont un coureur se sert, parmi `courses` : par identifiant (plans, séances, résultats,
+ * favoris) et par nom + date (objectif, courses prévues). `null` si une lecture échoue : dans le doute,
+ * l'appelant ne retire ni ne modifie rien.
+ */
+export async function coursesUtilisees(admin: SupabaseClient, courses: Pick<Existante, "id" | "name" | "date">[]): Promise<Set<string> | null> {
   const utilisees = new Set<string>();
+  if (!courses.length) return utilisees;
+  const ids = courses.map((c) => c.id);
   for (const table of ["training_plans", "ghost_runner_sessions", "race_results"]) {
     const { data, error } = await admin.from(table).select("race_id").in("race_id", ids);
-    if (error) return null; // dans le doute, on ne retire rien
+    if (error) return null;
     for (const r of data ?? []) utilisees.add(String((r as { race_id: unknown }).race_id));
   }
-  const { data, error } = await admin.from("notifications").select("data").eq("type", "race_favori").in("data->>raceId", ids);
-  if (error) return null;
-  for (const r of data ?? []) utilisees.add(String((r as { data?: { raceId?: unknown } }).data?.raceId));
+  const { data: favoris, error: eFav } = await admin.from("notifications").select("data").eq("type", "race_favori").in("data->>raceId", ids);
+  if (eFav) return null;
+  for (const r of favoris ?? []) utilisees.add(String((r as { data?: { raceId?: unknown } }).data?.raceId));
+  const { data: objectifs, error: eObj } = await admin.from("notifications").select("type, data").in("type", ["race_objective", "planned_race"]);
+  if (eObj) return null;
+  const visees = new Set<string>();
+  for (const r of objectifs ?? []) {
+    const d = (r as { data?: Record<string, unknown> }).data ?? {};
+    visees.add(cleObjectif(d.race ?? d.name, d.raceDate ?? d.date));
+  }
+  for (const c of courses) if (visees.has(cleObjectif(c.name, c.date))) utilisees.add(c.id);
   return utilisees;
 }
 
+/** Lecture d'une page : identifiée, robots.txt respecté, et jamais plus de 20 s. */
+const lireDefaut = (url: string) => lirePoliment(url, { signal: AbortSignal.timeout(20_000) });
+
 /** Un passage sur UNE page départementale. N'écrit rien si la page n'a pas pu être lue. */
 export async function synchroniserPage(admin: SupabaseClient, page: string, aujourdhui: string, maintenant: string,
-  lire: (url: string) => Promise<Response | null> = lirePoliment, geo: typeof centreCommune = centreCommune): Promise<BilanPage> {
+  lire: (url: string) => Promise<Response | null> = lireDefaut, geo: typeof centreCommune = centreCommune): Promise<BilanPage> {
   const bilan: BilanPage = { page, lues: 0, ajoutees: 0, misesAJour: 0, retirees: 0, gardees: 0 };
   const url = `https://sasdepart.fr/calendrier/${page}/`;
   let html: string;
@@ -83,14 +108,15 @@ export async function synchroniserPage(admin: SupabaseClient, page: string, aujo
 
   const departement = lignes[0]?.department ?? null;
   const prefixe = `sasdepart:calendrier/${page}/#`;
-  // Les courses de cette page déjà reprises : celles de son calendrier, et celles qui renvoient à une fiche.
-  const { data: dePage, error: e1 } = await admin.from("races").select("id, source_id, date").like("source_id", `${prefixe}%`);
+  const COLS = "id, source_id, date, date_confirmee, name, registration_url";
+  const { data: dePage, error: e1 } = await admin.from("races").select(COLS).like("source_id", `${prefixe}%`);
   if (e1) return { ...bilan, erreur: `catalogue illisible : ${e1.message}`, passager: estErreurTransitoire(e1) };
   const fiches = lignes.map((l) => String(l.source_id)).filter((s) => !s.startsWith(prefixe));
   const { data: deFiches, error: e2 } = fiches.length
-    ? await admin.from("races").select("id, source_id, date").in("source_id", fiches) : { data: [], error: null };
+    ? await admin.from("races").select(COLS).in("source_id", fiches) : { data: [], error: null };
   if (e2) return { ...bilan, erreur: `catalogue illisible : ${e2.message}`, passager: estErreurTransitoire(e2) };
-  const parSource = new Map([...(dePage ?? []), ...(deFiches ?? [])].map((r) => [String(r.source_id), r as { id: string; source_id: string; date: string | null }]));
+  const existantes = [...(dePage ?? []), ...(deFiches ?? [])] as Existante[];
+  const parSource = new Map(existantes.map((r) => [String(r.source_id), r]));
 
   // Doublons avec le reste du catalogue (autres sources) : même date + ville + distance, ou date + département + nom.
   const cles = new Set<string>(); const noms = new Set<string>();
@@ -101,6 +127,7 @@ export async function synchroniserPage(admin: SupabaseClient, page: string, aujo
     for (const r of autres ?? []) { cles.add(cleLieu(r.date, r.city, r.distance_km)); noms.add(cleNom(r.date, r.department, r.name)); }
   }
 
+  // 1. Ajouts.
   const nouvelles = lignes.filter((l) => !parSource.has(String(l.source_id))
     && !cles.has(cleLieu(l.date, l.city, l.distance_km)) && !noms.has(cleNom(l.date, l.department, l.name)));
   if (nouvelles.length) {
@@ -116,26 +143,46 @@ export async function synchroniserPage(admin: SupabaseClient, page: string, aujo
     if (error) return { ...bilan, erreur: `ajout refusé : ${error.message}`, passager: estErreurTransitoire(error) };
     bilan.ajoutees = nouvelles.length;
   }
+
+  // Ce dont les coureurs se servent : ni date changée, ni retrait.
+  const aVenir = existantes.filter((r) => (r.date ?? "") >= aujourdhui);
+  const utilisees = await coursesUtilisees(admin, aVenir);
+
+  // 2. Mises à jour limitées, seulement quand quelque chose change.
+  const presentes: string[] = [];
   for (const l of lignes) {
     const deja = parSource.get(String(l.source_id));
     if (!deja) continue;
-    const { error } = await admin.from("races").update(champsSasDepart(l)).eq("id", deja.id);
+    presentes.push(deja.id);
+    const maj: Record<string, unknown> = {};
+    if (deja.date_confirmee === false && utilisees && !utilisees.has(deja.id)
+      && (deja.date !== l.date || l.date_confirmee !== false)) { maj.date = l.date; maj.date_confirmee = l.date_confirmee; }
+    if (!deja.registration_url && l.registration_url) { maj.registration_url = l.registration_url; maj.inscription_url = l.inscription_url; }
+    if (!Object.keys(maj).length) continue;
+    const { error } = await admin.from("races").update(maj).eq("id", deja.id);
     if (error) return { ...bilan, erreur: `mise à jour refusée : ${error.message}`, passager: estErreurTransitoire(error) };
     bilan.misesAJour++;
   }
-
-  const voulues = new Set(lignes.map((l) => String(l.source_id)));
-  const aVenir = [...(dePage ?? [])].filter((r) => (r.date ?? "") >= aujourdhui);
-  const disparues = aVenir.filter((r) => !voulues.has(String(r.source_id)));
-  if (!disparues.length) return bilan;
-  const connues = aVenir.length;
-  if (connues >= 5 && lignes.filter((l) => String(l.source_id).startsWith(prefixe)).length < connues / 2) {
-    return { ...bilan, retraitSuspendu: true, erreur: `page ${page} : ${lignes.length} courses lues pour ${connues} connues, aucun retrait` };
+  if (presentes.length) {
+    const { error } = await admin.from("races").update({ source_maj_at: maintenant, source_date_maj: maintenant.slice(0, 10) }).in("id", presentes);
+    if (error) return { ...bilan, erreur: `date du relevé non écrite : ${error.message}`, passager: estErreurTransitoire(error) };
   }
-  const utilisees = await coursesUtilisees(admin, disparues.map((r) => r.id));
+
+  // 3. Retraits, sous garde.
+  const voulues = new Set(lignes.map((l) => String(l.source_id)));
+  const connues = aVenir.filter((r) => r.source_id.startsWith(prefixe));
+  const disparues = connues.filter((r) => !voulues.has(r.source_id));
+  if (!disparues.length) return bilan;
+  const luesPage = lignes.filter((l) => String(l.source_id).startsWith(prefixe) && parSource.has(String(l.source_id))).length;
+  if (luesPage < connues.length * SEUIL_LECTURE) {
+    return { ...bilan, retraitSuspendu: true, erreur: `page ${page} : ${luesPage} courses retrouvées sur ${connues.length} connues, aucun retrait` };
+  }
   if (!utilisees) return { ...bilan, retraitSuspendu: true, erreur: "références des coureurs illisibles : aucun retrait" };
   const aRetirer = disparues.filter((r) => !utilisees.has(r.id));
   bilan.gardees = disparues.length - aRetirer.length;
+  if (aRetirer.length > MAX_RETRAITS_PAR_PAGE) {
+    return { ...bilan, retraitSuspendu: true, erreur: `page ${page} : ${aRetirer.length} courses disparues d'un coup (plafond ${MAX_RETRAITS_PAR_PAGE}), aucun retrait` };
+  }
   if (aRetirer.length) {
     const { error } = await admin.from("races").delete().in("id", aRetirer.map((r) => r.id));
     if (error) return { ...bilan, erreur: `retrait refusé : ${error.message}`, passager: estErreurTransitoire(error) };

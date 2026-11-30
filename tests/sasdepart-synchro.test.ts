@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { releverPage, lignesSasDepart, estAnnuaire, PAGES_SASDEPART } from "../src/lib/races/sasdepartReleve";
-import { synchroniserPage, CHAMPS_SASDEPART } from "../src/lib/races/sasdepartSynchro";
+import { synchroniserPage } from "../src/lib/races/sasdepartSynchro";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -95,37 +95,78 @@ const course = (slug: string, km: number, o: Ligne = {}) => ({ id: `id-${slug}-$
     assert.ok(!b.tables.races.some((x) => x.source_id === sid("doublon", 12)), "le doublon a été ajouté");
   });
 
-  await test("met à jour une course reprise SANS écraser type, dénivelé ni position corrigés à la main", async () => {
-    const b = fausseBase({ races: [course("t", 12, { date: "2027-03-01", name: "Ancien nom" })] });
-    await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(ligne("t", { nom: "Trail T" }))), sansGeo);
-    const r = b.tables.races[0];
-    assert.equal(r.date, "2027-03-14"); assert.equal(r.name, "Trail T");
-    assert.equal(r.type, "trail_s"); assert.equal(r.elevation_gain_m, 640); assert.equal(r.latitude, 1);
-    const maj = b.ecrits.find((e) => e.op === "update")!.valeurs as Ligne;
-    assert.deepEqual(Object.keys(maj).sort(), [...CHAMPS_SASDEPART].filter((k) => k in maj).sort());
-    assert.ok(!("type" in maj) && !("latitude" in maj) && !("elevation_gain_m" in maj));
+  await test("mise à jour : date ESTIMÉE suivie, date confirmée, nom et ville jamais touchés ; lien ajouté s'il manque, jamais effacé", async () => {
+    const b = fausseBase({ races: [
+      course("est", 12, { date: "2027-03-01", date_confirmee: false, name: "Nom corrigé", city: "Ville corrigée", registration_url: null }),
+      course("conf", 12, { date: "2027-02-01", date_confirmee: true, registration_url: "https://organisateur.fr/" }),
+      course("fiche", 12, { source_id: "sasdepart:trail/fiche/:12", registration_url: "https://lien-trouve.fr/" }),
+    ] });
+    await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(
+      ligne("est", { nom: "Autre nom", lien: "https://in.njuko.com/est" }), ligne("conf", { lien: "https://autre.fr/" }), ligne("fiche", { lien: "/trail/fiche/" }))), sansGeo);
+    const [est, conf, fiche] = b.tables.races;
+    assert.equal(est.date, "2027-03-14", "la date estimée n'a pas suivi"); assert.equal(est.date_confirmee, true);
+    assert.equal(est.name, "Nom corrigé"); assert.equal(est.city, "Ville corrigée");
+    assert.equal(est.registration_url, "https://in.njuko.com/est", "le lien manquant n'a pas été ajouté");
+    assert.equal(conf.date, "2027-02-01", "une date confirmée a été réécrite");
+    assert.equal(conf.registration_url, "https://organisateur.fr/", "un lien existant a été remplacé");
+    assert.equal(fiche.registration_url, "https://lien-trouve.fr/", "un lien a été effacé");
+    for (const r of [est, conf, fiche]) assert.equal(r.source_date_maj, "2026-12-01", "la date du relevé n'est pas rafraîchie");
+    for (const e of b.ecrits.filter((x) => x.op === "update")) {
+      const k = Object.keys(e.valeurs as Ligne);
+      assert.ok(!k.some((c) => ["name", "city", "type", "latitude", "longitude", "elevation_gain_m", "distance_km"].includes(c)), `champ interdit écrit : ${k}`);
+    }
   });
 
-  await test("retire une course disparue, garde celle d'un coureur, garde les passées", async () => {
+  await test("une date estimée VISÉE par un coureur n'est pas déplacée", async () => {
+    const b = fausseBase({ races: [course("vise", 12, { date: "2027-03-01", date_confirmee: false, name: "Trail Visé" })],
+      notifications: [{ type: "race_objective", data: { race: "trail visé", raceDate: "2027-03-01" } }] });
+    await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(ligne("vise"))), sansGeo);
+    assert.equal(b.tables.races[0].date, "2027-03-01");
+  });
+
+  const presentes = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+  await test("retrait : la course disparue part ; objectif, course prévue, plan, séance, résultat, favori et passée restent", async () => {
+    const garde = ["fav", "plan", "seance", "res", "obj", "prevue"];
     const b = fausseBase({
-      races: [course("reste", 12), course("partie", 12), course("favori", 12), course("plan", 12), course("passee", 12, { date: "2026-10-01" })],
-      notifications: [{ type: "race_favori", data: { raceId: "id-favori-12" } }],
-      training_plans: [{ race_id: "id-plan-12" }],
+      races: [...presentes(30).map((s) => course(s, 12)), course("partie", 12), ...garde.map((s) => course(s, 12, { name: `Course ${s}` })),
+        course("passee", 12, { date: "2026-10-01" })],
+      notifications: [{ type: "race_favori", data: { raceId: "id-fav-12" } },
+        { type: "race_objective", data: { race: "COURSE OBJ", raceDate: "2027-03-14" } },
+        { type: "planned_race", data: { name: "Course prévue", date: "2027-03-14" } }],
+      training_plans: [{ race_id: "id-plan-12" }], ghost_runner_sessions: [{ race_id: "id-seance-12" }], race_results: [{ race_id: "id-res-12" }],
     });
-    const html = pageHtml(ligne("reste"), ligne("b1"), ligne("b2"), ligne("b3"));
-    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(html), sansGeo);
+    b.tables.races.find((r) => r.id === "id-prevue-12")!.name = "Course prévue";
+    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(30).map((s) => ligne(s)))), sansGeo);
     const ids = b.tables.races.map((x) => x.id);
-    assert.ok(!ids.includes("id-partie-12"), "la course disparue est restée");
-    assert.ok(ids.includes("id-favori-12") && ids.includes("id-plan-12"), "une course utilisée a été retirée");
+    assert.ok(!ids.includes("id-partie-12"), `la course disparue est restée : ${JSON.stringify(r)}`);
+    for (const g of garde) assert.ok(ids.includes(`id-${g}-12`), `${g} a été retirée`);
     assert.ok(ids.includes("id-passee-12"), "une course passée a été retirée");
-    assert.equal(r.retirees, 1); assert.equal(r.gardees, 2);
+    assert.equal(r.retirees, 1); assert.equal(r.gardees, garde.length);
   });
 
-  await test("page qui rend moins de la moitié de ses courses : AUCUN retrait, journalisé", async () => {
-    const b = fausseBase({ races: ["a", "b", "c", "d", "e", "f"].map((s) => course(s, 12)) });
-    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(ligne("a"), ligne("b"))), sansGeo);
-    assert.equal(r.retirees, 0); assert.equal(r.retraitSuspendu, true); assert.ok(r.erreur);
-    assert.equal(b.tables.races.length, 6);
+  await test("page lue à moins de 80 % : AUCUN retrait (grande page et petite page)", async () => {
+    const grande = fausseBase({ races: presentes(10).map((s) => course(s, 12)) });
+    const r1 = await synchroniserPage(grande.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(7).map((s) => ligne(s)))), sansGeo);
+    assert.equal(r1.retirees, 0); assert.equal(r1.retraitSuspendu, true); assert.equal(grande.tables.races.length, 10);
+    // 4 courses connues, tableau présent mais lignes illisibles (classe changée) : rien ne part.
+    const petite = fausseBase({ races: presentes(4).map((s) => course(s, 12)) });
+    const casse = '<table><tr id="course-p0"><td><a class="nom-change" href="https://x.fr/">P0</a></td></tr></table>';
+    const r2 = await synchroniserPage(petite.client, PAGE, AUJ, MAINT, lireHtml(casse), sansGeo);
+    assert.equal(r2.retirees, 0); assert.equal(petite.tables.races.length, 4);
+  });
+
+  await test("plus de 3 disparitions d'un coup sur une page : AUCUN retrait", async () => {
+    const b = fausseBase({ races: [...presentes(40), "d1", "d2", "d3", "d4"].map((s) => course(s, 12)) });
+    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(40).map((s) => ligne(s)))), sansGeo);
+    assert.equal(r.retirees, 0); assert.equal(r.retraitSuspendu, true); assert.equal(b.tables.races.length, 44);
+  });
+
+  await test("références des coureurs illisibles : ni retrait ni date déplacée", async () => {
+    const b = fausseBase({ races: [...presentes(30).map((s) => course(s, 12)), course("partie", 12), course("est", 12, { date: "2027-01-01", date_confirmee: false })] },
+      { refuse: "select:notifications" });
+    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(30).map((s) => ligne(s)), ligne("est"))), sansGeo);
+    assert.equal(r.retirees, 0); assert.ok(b.tables.races.some((x) => x.id === "id-partie-12"));
+    assert.equal(b.tables.races.find((x) => x.id === "id-est-12")!.date, "2027-01-01");
   });
 
   await test("page illisible, refusée ou sans tableau : rien n'est écrit", async () => {
@@ -155,6 +196,7 @@ const course = (slug: string, km: number, o: Ligne = {}) => ({ id: `id-${slug}-$
     const wf = readFileSync(".github/workflows/sasdepart.yml", "utf8");
     assert.equal([...wf.matchAll(/^\s*-\s*cron:/gm)].length, 1, "plus d'un passage par jour");
     assert.match(wf, /seq 0 19/); assert.match(wf, /cancel-in-progress: false/);
+    assert.ok(!/^\s*workflow_dispatch:/m.test(wf), "un déclenchement manuel permettrait une 2e lecture le même jour");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

@@ -17,7 +17,8 @@ name: Mise à jour Sas Depart
 on:
   schedule:
     - cron: "10 3 * * *"
-  workflow_dispatch:
+  # ⚠️ PAS de déclenchement manuel : l'accord dit « au plus une fois par jour », un second
+  # passage le même jour le violerait.
 
 # Deux passages en même temps doubleraient le rythme de lecture chez Sas Depart.
 concurrency:
