@@ -36,11 +36,14 @@ export async function GET(req: Request) {
 
   // ⚠️ PAS DE PLAN BÂTI SUR DES DONNÉES DE SANTÉ SANS ACCORD EN VIGUEUR (audit RGPD du
   // 30/11/2026) : un compte sans accord, ou avec l'ancienne case unique, est sauté jusqu'à ce
-  // qu'il réponde sur `/consentement`. Accords illisibles : personne (`lib/auth/accordsComptes`).
-  const accords = await comptesAvecAccord(admin);
+  // qu'il réponde sur `/consentement`. L'accord est lu compte par compte, pour les seuls
+  // comptes inscrits (`lib/auth/accordsComptes`). Une lecture en panne : personne ce soir.
+  // Journalisé même quand c'est passager : ce filet ne passe qu'une fois par nuit, et Vercel
+  // ne le relance pas — une nuit perdue doit se voir dans /admin.
+  const accords = await comptesAvecAccord(admin, (profiles ?? []).map((p) => p.id as string));
   if (!accords.ok) {
-    await journaliserEchecUneFois(admin, { source: "coach-nuit", url: "/api/cron/auto-coach", message: `Accords santé illisibles, aucun plan republié : ${causeStable(accords.error)}` });
-    return NextResponse.json({ error: "accords_illisibles" }, { status: 500 });
+    await journaliserEchecUneFois(admin, { source: "coach-nuit", url: "/api/cron/auto-coach", message: `Accords santé ${accords.passager ? "injoignables" : "illisibles"}, aucun plan republié : ${causeStable(accords.error)}` });
+    return NextResponse.json({ error: "accords_illisibles" }, { status: accords.passager ? 503 : 500 });
   }
   const { traites, sautes: sansAccord } = separerParAccord(profiles ?? [], accords.ids);
   if (sansAccord) {

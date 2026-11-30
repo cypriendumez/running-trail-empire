@@ -56,20 +56,25 @@ export async function GET(req: Request) {
 
   // ⚠️ PAS DE DONNÉES DE SANTÉ SANS ACCORD EN VIGUEUR (audit RGPD du 30/11/2026) : un compte
   // sans accord, ou avec l'ancienne case unique, est sauté jusqu'à ce qu'il réponde sur
-  // `/consentement`. Accords illisibles : personne n'est synchronisé (voir `lib/auth/accordsComptes`),
-  // mais le rappel de reconduction (plus bas, sans donnée de santé) part quand même.
-  const accords = await comptesAvecAccord(admin);
-  if (!accords.ok) {
-    await journaliserEchecUneFois(admin, { source: "sync-cron", url: "/api/cron/sync-all", message: `Accords santé illisibles, aucun compte synchronisé : ${causeStable(accords.error)}` });
-  }
+  // `/consentement`. L'accord n'est lu QUE pour les comptes de la tranche (au plus PER_PASS
+  // lectures, voir `lib/auth/accordsComptes`). Une lecture en panne : personne n'est
+  // synchronisé ce passage-là, mais le rappel de reconduction (plus bas, sans donnée de
+  // santé) part quand même.
   const relies = (profiles ?? []).filter((p) => p.intervals_athlete_id && p.intervals_api_key);
-  const { traites: eligible, sautes: sansAccord } = separerParAccord(relies, accords.ok ? accords.ids : new Set<string>());
+  // Tranche déduite de l'horloge : aucun curseur en base, donc aucun état à corrompre.
+  const { batch: tranche, shard, shards } = shardForPass(relies, { perPass: PER_PASS, everyMinutes: EVERY_MINUTES });
+  const accords = await comptesAvecAccord(admin, tranche.map((p) => p.id));
+  if (!accords.ok) {
+    // Un incident passager (Auth débordé) se résorbe au passage suivant : console seulement.
+    // Un refus durable va au journal, une fois par jour.
+    if (accords.passager) console.warn("[cron/sync-all] accords santé injoignables, aucun compte synchronisé :", accords.error);
+    else await journaliserEchecUneFois(admin, { source: "sync-cron", url: "/api/cron/sync-all", message: `Accords santé illisibles, aucun compte synchronisé : ${causeStable(accords.error)}` });
+  }
+  const { traites: batch, sautes: sansAccord } = separerParAccord(tranche, accords.ok ? accords.ids : new Set<string>());
   if (accords.ok && sansAccord) {
     console.log(`[cron/sync-all] ${sansAccord} compte(s) sauté(s) : aucun accord santé en vigueur`);
     await journaliserEchecUneFois(admin, { source: "sync-cron", url: "/api/cron/sync-all", message: MESSAGE_SANS_ACCORD, meta: { comptes: sansAccord } });
   }
-  // Tranche déduite de l'horloge : aucun curseur en base, donc aucun état à corrompre.
-  const { batch, shard, shards } = shardForPass(eligible, { perPass: PER_PASS, everyMinutes: EVERY_MINUTES });
 
   const days = 1; // 24 h suffisent pour un balayage fréquent ; le filet de nuit ratisse plus large
   const results: { userId: string; ok: boolean; workouts?: number; coached?: boolean; skipped?: string | null; refus?: number; passagers?: number; error?: string }[] = [];
@@ -115,10 +120,10 @@ export async function GET(req: Request) {
   // workflow le voit), après le rappel de reconduction.
   return NextResponse.json({
     ok: accords.ok, ...(accords.ok ? {} : { error: "accords_illisibles" }),
-    shard: shard + 1, shards, eligible: eligible.length, sans_accord: accords.ok ? sansAccord : null,
+    shard: shard + 1, shards, eligible: relies.length, sans_accord: accords.ok ? sansAccord : null,
     users: results.length, total_activities: total, replanned: coached, refus,
     echecs: results.filter((r) => !r.ok).length, results, reconduction,
-  }, { status: accords.ok ? 200 : 500 });
+  }, { status: accords.ok ? 200 : accords.passager ? 503 : 500 });
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────

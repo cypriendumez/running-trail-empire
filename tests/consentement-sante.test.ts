@@ -15,7 +15,7 @@ import {
   aConsenti, champsConsentement, CONSENTEMENT_EFFACE, deuxAccords,
   VERSION_CONSENTEMENT, VERSION_CONSENTEMENT_EXIGEE,
 } from "../src/lib/auth/consentement";
-import { comptesAvecAccord, separerParAccord } from "../src/lib/auth/accordsComptes";
+import { accordDuCompte, comptesAvecAccord, separerParAccord } from "../src/lib/auth/accordsComptes";
 import { AUTH } from "../src/components/auth/authI18n";
 import { LEGAL } from "../src/app/legalI18n";
 
@@ -104,43 +104,49 @@ async function main() {
     assert.match(cb, /jar\.get\(COOKIE_ACCORD\)\?\.value === VERSION_CONSENTEMENT/, "un cookie posé par l'ancienne case unique serait encore enregistré");
   });
 
-  await test("comptesAvecAccord : lit TOUTES les pages, ne garde que l'accord en vigueur, et ne devine rien en panne", async () => {
+  await test("comptesAvecAccord : lit l'accord des SEULS comptes demandés, ne garde que l'accord en vigueur, et ne devine rien en panne", async () => {
     const bon = champsConsentement("ecran");
     const ancien = { consentement_sante_le: "2026-10-12T08:00:00.000Z", consentement_version: "2026-10-11" };
-    const page1 = Array.from({ length: 1000 }, (_, i) => ({ id: `p1-${i}`, app_metadata: i % 2 ? bon : ancien }));
-    const page2 = [{ id: "p2-a", app_metadata: bon }, { id: "p2-b", app_metadata: {} }];
-    const pages: Record<number, { id: string; app_metadata: Record<string, unknown> }[]> = { 1: page1, 2: page2 };
-    const faux = (panne: boolean) => ({ auth: { admin: { listUsers: async ({ page }: { page: number }) =>
-      panne && page === 2 ? { data: { users: [] }, error: { message: "boom" } } : { data: { users: pages[page] ?? [] }, error: null } } } }) as unknown as SupabaseClient;
-    const r = await comptesAvecAccord(faux(false));
+    const comptes: Record<string, Record<string, unknown>> = { a: bon, b: ancien, c: {}, d: bon };
+    const lus: string[] = [];
+    type Rep = { data: { user: { id: string; app_metadata: Record<string, unknown> } | null }; error: { message: string; status?: number; code?: string } | null };
+    const faux = (panne: (id: string) => Rep["error"] | null) => ({ auth: { admin: { getUserById: async (id: string): Promise<Rep> => {
+      lus.push(id);
+      const e = panne(id);
+      if (e) return { data: { user: null }, error: e };
+      if (!(id in comptes)) return { data: { user: null }, error: { message: "User not found", status: 404, code: "user_not_found" } };
+      return { data: { user: { id, app_metadata: comptes[id] } }, error: null };
+    } } } }) as unknown as SupabaseClient;
+    const r = await comptesAvecAccord(faux(() => null), ["a", "b", "c", "d", "efface", "a"]);
     assert.ok(r.ok, "lecture refusée sans panne");
-    if (r.ok) {
-      assert.equal(r.ids.size, 501, `${r.ids.size} compte(s) retenus au lieu de 501 (500 de la page 1 + 1 de la page 2)`);
-      assert.ok(r.ids.has("p2-a"), "la seconde page n'est pas lue");
-      assert.ok(!r.ids.has("p1-0") && !r.ids.has("p2-b"), "un compte sans accord en vigueur est retenu");
-    }
-    const enPanne = await comptesAvecAccord(faux(true));
-    assert.equal(enPanne.ok, false, "une panne de lecture vaut « accord donné » pour ceux déjà lus");
-    const { traites, sautes } = separerParAccord([{ id: "p2-a" }, { id: "p2-b" }, { id: "inconnu" }], new Set(["p2-a"]));
-    assert.deepEqual(traites.map((p) => p.id), ["p2-a"]);
+    if (r.ok) assert.deepEqual([...r.ids].sort(), ["a", "d"], "un compte sans accord en vigueur est retenu, ou un bon est perdu");
+    assert.deepEqual([...lus].sort(), ["a", "b", "c", "d", "efface"], "des comptes hors du lot sont lus, ou un compte est lu deux fois");
+    assert.deepEqual(await accordDuCompte(faux(() => null), "efface"), { etat: "sans_accord" }, "un compte effacé d'Auth (404) n'est pas « sans accord »");
+    const passagere = await comptesAvecAccord(faux((id) => (id === "c" ? { message: "upstream request timeout", status: 504 } : null)), ["a", "c"]);
+    assert.deepEqual([passagere.ok, !passagere.ok && passagere.passager], [false, true], "une passerelle en panne vaut « accord donné », ou passe pour un refus durable");
+    const durable = await comptesAvecAccord(faux((id) => (id === "a" ? { message: "Database error finding user", status: 500, code: "unexpected_failure" } : null)), ["a", "d"]);
+    assert.deepEqual([durable.ok, !durable.ok && durable.passager], [false, false], "une panne durable vaut « accord donné », ou passe pour un incident passager");
+    const leve = { auth: { admin: { getUserById: async () => { throw new Error("@supabase/auth-js: Expected parameter to be UUID but is not"); } } } } as unknown as SupabaseClient;
+    assert.equal((await accordDuCompte(leve, "x")).etat, "panne", "une exception vaut « accord donné »");
+    const { traites, sautes } = separerParAccord([{ id: "a" }, { id: "b" }, { id: "inconnu" }], new Set(["a"]));
+    assert.deepEqual(traites.map((p) => p.id), ["a"]);
     assert.equal(sautes, 2);
   });
 
-  await test("les tâches de nuit sautent les comptes sans accord santé, et le disent", () => {
-    for (const [f, appel] of [["src/app/api/cron/sync-all/route.ts", "syncAndCoachForUser("], ["src/app/api/cron/auto-coach/route.ts", "autoCoachForUser("]] as const) {
+  await test("les tâches de nuit et les alertes lisent l'accord AVANT de traiter, et journalisent les comptes sautés", () => {
+    for (const [f, lecture, appel] of [
+      ["src/app/api/cron/sync-all/route.ts", "await comptesAvecAccord(admin, tranche.map(", "syncAndCoachForUser("],
+      ["src/app/api/cron/auto-coach/route.ts", "await comptesAvecAccord(admin, (profiles", "autoCoachForUser("],
+      ["src/app/api/webhooks/intervals/route.ts", "await accordDuCompte(admin, r.userId)", "await synchroniser(admin"],
+    ] as const) {
       const src = code(f);
-      const iAccords = src.indexOf("await comptesAvecAccord(admin)");
-      const iSep = src.indexOf("separerParAccord(");
+      const iLecture = src.indexOf(lecture);
       const iAppel = src.indexOf(appel);
-      assert.ok(iAccords > 0 && iAccords < iSep && iSep < iAppel, `${f} : l'accord n'est plus vérifié avant de traiter les comptes`);
+      assert.ok(iLecture > 0 && iLecture < iAppel, `${f} : l'accord n'est plus lu avant de traiter les comptes`);
       assert.match(src, /journaliserEchecUneFois\(admin, \{[^}]*message: MESSAGE_SANS_ACCORD/, `${f} : les comptes sautés ne sont plus journalisés`);
-      assert.match(src, /Accords santé illisibles/, `${f} : une panne de lecture des accords n'est plus journalisée`);
+      assert.doesNotMatch(src, /listUsers/, `${f} relit toute la liste des comptes à chaque passage`);
     }
-    const sync = code("src/app/api/cron/sync-all/route.ts");
-    assert.match(sync, /separerParAccord\(relies, accords\.ok \? accords\.ids : new Set<string>\(\)\)/, "sync-all traite des comptes quand les accords sont illisibles");
-    assert.match(sync, /shardForPass\(eligible,/, "la tranche n'est plus calculée sur les comptes filtrés");
-    const coach = code("src/app/api/cron/auto-coach/route.ts");
-    assert.match(coach, /for \(const p of traites\)/, "auto-coach parcourt encore TOUS les profils");
+    assert.match(code("src/app/api/cron/auto-coach/route.ts"), /for \(const p of traites\)/, "auto-coach parcourt encore TOUS les profils");
   });
 
   await test("la politique de confidentialité décrit les deux cases et le retrait, dans les 5 langues", () => {

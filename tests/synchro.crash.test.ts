@@ -731,7 +731,8 @@ const ENV_BANC: Record<string, string> = {
 const envAvant = Object.fromEntries(Object.keys(ENV_BANC).map((k) => [k, process.env[k]]));
 Object.assign(process.env, ENV_BANC);
 
-const PROFIL = { id: "u-42", intervals_athlete_id: "i1", intervals_api_key: "k" };
+// Un vrai UUID : `getUserById` (accord santé, 30/11/2026) refuse tout autre identifiant.
+const PROFIL = { id: "4f2c9a1e-7b3d-4e8a-9c10-2d5f6a7b8c42", intervals_athlete_id: "i1", intervals_api_key: "k" };
 const SORTIE = { id: "i900001", name: "Sortie « longue » : Rouen", type: "Run", start_date_local: "2026-10-11T18:05:00",
   moving_time: 3600, elapsed_time: 3700, distance: 12000, average_heartrate: 141 };
 const NUIT = { id: "2026-10-11", hrv: 62, sleepSecs: 27000 };
@@ -745,10 +746,11 @@ type Banc = Ecrit[] & { lus: string[]; intervals: string[] };
  * `refus` : par table (« workouts ») ou par méthode et table (« POST workouts »).
  * `intervalsStatut` : ce que rend intervals.icu à la lecture des activités (503, 401…).
  * `accord` : l'accord santé du compte, lu par l'API d'administration d'Auth (30/11/2026) —
- * en vigueur par défaut, `ancien` (l'ancienne case unique), ou `panne` (Auth en 500).
+ * en vigueur par défaut, `ancien` (l'ancienne case unique), `panne` (Auth en 503 : passager)
+ * ou `refus` (Auth en 500 : durable). Lu compte par compte (`getUserById`).
  * `profilsCoach` : le coach de nuit trouve le compte (`onboarding_completed`).
  */
-function banc(o: { activites?: unknown[]; wellness?: unknown[]; refus?: Record<string, { status: number; corps: unknown }>; journalHS?: boolean; intervalsStatut?: number; accord?: "ancien" | "panne"; profilsCoach?: boolean }): Banc {
+function banc(o: { activites?: unknown[]; wellness?: unknown[]; refus?: Record<string, { status: number; corps: unknown }>; journalHS?: boolean; intervalsStatut?: number; accord?: "ancien" | "panne" | "refus"; profilsCoach?: boolean }): Banc {
   const ecrits: Banc = Object.assign([] as Ecrit[], { lus: [] as string[], intervals: [] as string[] });
   const reponse = (status: number, corps?: unknown) => new Response(
     corps === undefined ? null : typeof corps === "string" ? corps : JSON.stringify(corps),
@@ -763,13 +765,16 @@ function banc(o: { activites?: unknown[]; wellness?: unknown[]; refus?: Record<s
       return reponse(404, {});
     }
     if (url.hostname !== "supabase.test") return reponse(404, {});
-    if (url.pathname === "/auth/v1/admin/users") {
-      ecrits.lus.push("auth.users");
-      if (o.accord === "panne") return reponse(500, { msg: "Database error finding users" });
+    if (url.pathname.startsWith("/auth/v1/admin/users")) {
+      const id = url.pathname.split("/").pop() ?? "";
+      ecrits.lus.push(`auth.users/${id}`);
+      if (o.accord === "panne") return reponse(503, { code: 503, error_code: "request_timeout", msg: "upstream request timeout" });
+      if (o.accord === "refus") return reponse(500, { code: 500, error_code: "unexpected_failure", msg: "Database error finding user" });
+      if (id !== PROFIL.id) return reponse(404, { code: 404, error_code: "user_not_found", msg: "User not found" });
       const appMeta = o.accord === "ancien"
         ? { consentement_sante_le: "2026-10-12T08:00:00.000Z", consentement_sante_via: "inscription", consentement_version: "2026-10-11" }
         : champsConsentement("ecran");
-      return reponse(200, { users: [{ id: PROFIL.id, app_metadata: appMeta }], aud: "authenticated" });
+      return reponse(200, { id: PROFIL.id, aud: "authenticated", app_metadata: appMeta });
     }
     const table = url.pathname.replace("/rest/v1/", "");
     if (methode === "GET" || methode === "HEAD") {
@@ -822,7 +827,7 @@ await atest("webhook : une séance refusée par la base arrive au journal, avec 
   assert.equal(j.refus, 1, "la réponse du webhook ne compte pas le refus");
   const journal = auJournal(ecrits);
   assert.equal(journal.length, 1, "le refus de la séance n'est pas arrivé au journal");
-  assert.deepEqual([journal[0].source, journal[0].user_id, journal[0].url], ["synchro", "u-42", "/api/webhooks/intervals"]);
+  assert.deepEqual([journal[0].source, journal[0].user_id, journal[0].url], ["synchro", PROFIL.id, "/api/webhooks/intervals"]);
   assert.match(journal[0].message, /\(séance\) : 22P02 invalid input syntax for type smallint: "176\.54"$/);
   assert.match(journal[0].meta.refus[0], /^2026-10-11 « Sortie « longue » : Rouen » : 22P02 /, "la séance touchée n'est pas identifiable");
 });
@@ -935,7 +940,7 @@ await atest("alerte : autorisation retirée (401) → acquittée, mais journalis
   assert.deepEqual(j.bilans?.map((b) => b.issue), ["refusé"]);
   const journal = auJournal(ecrits);
   assert.equal(journal.length, 1, "un athlète qu'on ne peut plus synchroniser doit se voir dans /admin");
-  assert.deepEqual([journal[0].user_id, journal[0].url], ["u-42", "/api/webhooks/intervals"]);
+  assert.deepEqual([journal[0].user_id, journal[0].url], [PROFIL.id, "/api/webhooks/intervals"]);
   assert.match(journal[0].message, /Intervals\.icu 401/);
 });
 
@@ -1038,7 +1043,7 @@ await atest("crons : un compte sans accord santé en vigueur n'est ni lu chez in
   const ecrits = banc({ activites: [SORTIE], wellness: [NUIT], accord: "ancien" });
   const { r: { status, j } } = await enSilence(appelerCron);
   assert.equal(status, 200);
-  assert.ok(ecrits.lus.includes("auth.users"), "sync-all ne lit pas les accords : le test ne prouverait rien");
+  assert.deepEqual(ecrits.lus.filter((l) => l.startsWith("auth.users")), [`auth.users/${PROFIL.id}`], "sync-all ne lit pas l'accord du SEUL compte de la tranche");
   assert.deepEqual(ecrits.intervals, [], "sync-all a demandé à intervals.icu les données d'un compte sans accord santé");
   assert.deepEqual(ecrits.filter((e) => e.table !== "error_logs").map((e) => e.table), [], "sync-all a écrit des données d'un compte sans accord santé");
   assert.equal(j.sans_accord, 1, "le compte rendu ne dit pas combien de comptes ont été sautés");
@@ -1051,16 +1056,44 @@ await atest("crons : un compte sans accord santé en vigueur n'est ni lu chez in
   const jc = await res.json() as CompteRendu;
   assert.equal(res.status, 200);
   assert.deepEqual([jc.athletes, jc.sans_accord], [0, 1], "le coach de nuit a bâti un plan pour un compte sans accord santé");
-  assert.deepEqual(ecritsCoach.lus.filter((l) => !/^profiles\?.*onboarding_completed|^auth\.users$|^error_logs/.test(l)), [], "le coach de nuit a lu les données d'un compte sans accord santé");
+  assert.deepEqual(ecritsCoach.lus.filter((l) => !/^profiles\?.*onboarding_completed|^auth\.users\/|^error_logs/.test(l)), [], "le coach de nuit a lu les données d'un compte sans accord santé");
 });
 
-await atest("crons : accords illisibles → personne n'est synchronisé, la tâche échoue (500) et le journal le dit", async () => {
-  const ecrits = banc({ activites: [SORTIE], wellness: [NUIT], accord: "panne" });
-  const { r: { status, j } } = await enSilence(appelerCron);
-  assert.equal(status, 500, "une panne de lecture des accords passe pour un passage réussi");
-  assert.equal(j.error, "accords_illisibles");
-  assert.deepEqual(ecrits.intervals, [], "une panne de lecture des accords vaut « accord donné »");
-  assert.ok(auJournal(ecrits).some((l) => /^Accords santé illisibles/.test(l.message)), "la panne n'est pas journalisée");
+await atest("sync-all : accord illisible → personne n'est synchronisé ; 503 et rien au journal si c'est passager, 500 et journalisé sinon", async () => {
+  for (const [accord, attendu, auJournalAttendu] of [["panne", 503, false], ["refus", 500, true]] as const) {
+    const ecrits = banc({ activites: [SORTIE], wellness: [NUIT], accord });
+    const { r: { status, j } } = await enSilence(appelerCron);
+    assert.equal(status, attendu, `${accord} : statut ${status}, une panne de lecture des accords passe pour un passage réussi ou se trompe de nature`);
+    assert.equal(j.error, "accords_illisibles");
+    assert.deepEqual(ecrits.intervals, [], `${accord} : une panne de lecture des accords vaut « accord donné »`);
+    assert.deepEqual(ecrits.filter((e) => e.table !== "error_logs").map((e) => e.table), [], `${accord} : des données ont été écrites sans accord vérifié`);
+    assert.equal(auJournal(ecrits).some((l) => /^Accords santé illisibles/.test(l.message)), auJournalAttendu,
+      auJournalAttendu ? "un refus durable de lecture des accords n'est pas journalisé" : "un incident passager remplit le journal");
+  }
+});
+
+await atest("webhook : un compte sans accord santé en vigueur n'est ni lu ni écrit, l'alerte est ACQUITTÉE (200) et journalisée sans identifiant", async () => {
+  const ecrits = banc({ activites: [SORTIE], wellness: [NUIT], accord: "ancien" });
+  const { r: { status, j } } = await enSilence(() => appelerWebhook());
+  assert.equal(status, 200, "une alerte d'un compte sans accord est renvoyée en boucle par intervals.icu");
+  assert.deepEqual(ecrits.lus.filter((l) => l.startsWith("auth.users")), [`auth.users/${PROFIL.id}`], "le webhook ne lit pas l'accord du compte concerné, ou en lit d'autres");
+  assert.deepEqual(ecrits.intervals, [], "le webhook a demandé à intervals.icu les données d'un compte sans accord santé");
+  assert.deepEqual(ecrits.filter((e) => e.table !== "error_logs").map((e) => e.table), [], "le webhook a écrit des données d'un compte sans accord santé");
+  assert.equal(j.bilans?.[0]?.issue, "sans_accord", "le bilan ne dit pas pourquoi l'alerte n'a rien fait");
+  const journal = auJournal(ecrits);
+  assert.ok(journal.some((l) => l.message === MESSAGE_SANS_ACCORD && l.user_id === null), "l'alerte sautée n'est pas journalisée, ou l'est avec l'identifiant du compte");
+});
+
+await atest("webhook : accord illisible → rien n'est traité ; 503 pour qu'intervals.icu renvoie si c'est passager, 200 et journalisé sinon", async () => {
+  for (const [accord, attendu, auJournalAttendu] of [["panne", 503, false], ["refus", 200, true]] as const) {
+    const ecrits = banc({ activites: [SORTIE], wellness: [NUIT], accord });
+    const { r: { status } } = await enSilence(() => appelerWebhook());
+    assert.equal(status, attendu, `${accord} : statut ${status}`);
+    assert.deepEqual(ecrits.intervals, [], `${accord} : une panne de lecture de l'accord vaut « accord donné »`);
+    assert.deepEqual(ecrits.filter((e) => e.table !== "error_logs").map((e) => e.table), [], `${accord} : des données ont été écrites sans accord vérifié`);
+    assert.equal(auJournal(ecrits).some((l) => /^Accord santé illisible/.test(l.message)), auJournalAttendu,
+      auJournalAttendu ? "un refus durable de lecture de l'accord n'est pas journalisé" : "un incident passager remplit le journal");
+  }
 });
 
 globalThis.fetch = vraiFetch;
