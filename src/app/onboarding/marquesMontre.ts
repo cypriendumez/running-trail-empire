@@ -31,7 +31,9 @@ export type Marque = {
 
 export const MARQUES: readonly Marque[] = [
   { id: "garmin", nom: "Garmin", logo: "/brands/garmin.svg", chemin: "connexion", recoit: true },
-  { id: "apple", nom: "Apple Watch", logo: "/brands/apple-watch.svg", chemin: "companion", recoit: true },
+  // Sans logo : la charte d'Apple interdit son symbole sur un site (audit du 30/11/2026).
+  // Le nom en toutes lettres suffit à dire la compatibilité.
+  { id: "apple", nom: "Apple Watch", chemin: "companion", recoit: true },
   { id: "coros", nom: "COROS", logo: "/brands/coros.png", chemin: "connexion", recoit: true },
   { id: "suunto", nom: "Suunto", logo: "/brands/suunto.svg", chemin: "connexion", recoit: true },
   // Polar LIT sans jamais recevoir : son API n'accepte pas les séances planifiées.
