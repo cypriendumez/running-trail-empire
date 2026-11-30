@@ -148,5 +148,12 @@ export async function GET(req: Request) {
     return !id || !bloques.has(String(id));
   });
 
-  return NextResponse.json({ comments: visibles });
+  // `mine` : l'écran n'offre « Signaler » que sur les commentaires des autres (30/11/2026).
+  return NextResponse.json({
+    comments: visibles.map((c) => {
+      const auteur = (c as { author?: { id?: string } | { id?: string }[] | null }).author;
+      const id = Array.isArray(auteur) ? auteur[0]?.id : auteur?.id;
+      return { ...c, mine: id === user.id };
+    }),
+  });
 }
