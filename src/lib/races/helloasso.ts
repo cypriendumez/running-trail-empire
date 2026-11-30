@@ -2,7 +2,7 @@
  * HELLOASSO — les événements d'une association qui nous confie SES clés d'API (30/11/2026).
  *
  * Pourquoi : HelloAsso refuse un accès global à son catalogue, mais une association peut générer ses
- * propres clés (back office › Mon compte › Intégrations et API) et les donner à Pacevo. Seuls SES
+ * propres clés (back office, onglet « API et intégrations ») et les donner à Pacevo. Seuls SES
  * événements publics remontent. Conditions de HelloAsso : sur chaque course venue d'eux, leur logo et un
  * lien vers la page d'inscription (`InscriptionHelloAsso`, fiche course).
  *

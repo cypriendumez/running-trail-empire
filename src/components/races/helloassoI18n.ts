@@ -22,7 +22,7 @@ export const HELLOASSO_TEXTES: Record<LangHelloAsso, TextesHelloAsso> = {
     intro: "Reliez votre association en deux minutes : vos événements publics apparaissent dans le calendrier, avec le logo HelloAsso et un lien vers votre page d'inscription. Vous n'avez plus rien à remplir, les dates et les lieux se mettent à jour seuls. Chaque association est vérifiée à la main avant la première publication.",
     ouTrouver: [
       "Connectez-vous à votre espace HelloAsso.",
-      "Ouvrez « Mon compte », puis « Intégrations et API ».",
+      "Ouvrez l'onglet « API et intégrations ».",
       "Copiez le « Client ID » et le « Client secret », et collez-les ci-dessous.",
     ],
     organisation: "Adresse de votre page HelloAsso (ou son nom court)",
@@ -57,7 +57,7 @@ export const HELLOASSO_TEXTES: Record<LangHelloAsso, TextesHelloAsso> = {
     intro: "Link your association in two minutes: your public events appear in the calendar, with the HelloAsso logo and a link to your registration page. Nothing more to fill in: dates and places update by themselves. Every association is checked by hand before the first publication.",
     ouTrouver: [
       "Log in to your HelloAsso account.",
-      "Open “My account”, then “Integrations and API”.",
+      "Open the “API et intégrations” tab.",
       "Copy the “Client ID” and the “Client secret” and paste them below.",
     ],
     organisation: "Address of your HelloAsso page (or its short name)",
@@ -92,7 +92,7 @@ export const HELLOASSO_TEXTES: Record<LangHelloAsso, TextesHelloAsso> = {
     intro: "Verbinden Sie Ihren Verein in zwei Minuten: Ihre öffentlichen Veranstaltungen erscheinen im Kalender, mit dem HelloAsso-Logo und einem Link zu Ihrer Anmeldeseite. Sie müssen nichts mehr ausfüllen, Termine und Orte aktualisieren sich von selbst. Jeder Verein wird vor der ersten Veröffentlichung von Hand geprüft.",
     ouTrouver: [
       "Melden Sie sich bei Ihrem HelloAsso-Konto an.",
-      "Öffnen Sie „Mein Konto“, dann „Integrationen und API“.",
+      "Öffnen Sie den Reiter „API et intégrations“.",
       "Kopieren Sie „Client ID“ und „Client secret“ und fügen Sie sie unten ein.",
     ],
     organisation: "Adresse Ihrer HelloAsso-Seite (oder ihr Kurzname)",
@@ -127,7 +127,7 @@ export const HELLOASSO_TEXTES: Record<LangHelloAsso, TextesHelloAsso> = {
     intro: "Conecte su asociación en dos minutos: sus eventos públicos aparecen en el calendario, con el logotipo de HelloAsso y un enlace a su página de inscripción. No tiene nada más que rellenar: fechas y lugares se actualizan solos. Cada asociación se verifica a mano antes de la primera publicación.",
     ouTrouver: [
       "Inicie sesión en su cuenta de HelloAsso.",
-      "Abra «Mi cuenta» y luego «Integraciones y API».",
+      "Abra la pestaña «API et intégrations».",
       "Copie el «Client ID» y el «Client secret» y péguelos abajo.",
     ],
     organisation: "Dirección de su página de HelloAsso (o su nombre corto)",
@@ -162,7 +162,7 @@ export const HELLOASSO_TEXTES: Record<LangHelloAsso, TextesHelloAsso> = {
     intro: "Ligue a sua associação em dois minutos: os seus eventos públicos aparecem no calendário, com o logótipo HelloAsso e uma ligação para a sua página de inscrição. Não tem mais nada a preencher: datas e locais atualizam-se sozinhos. Cada associação é verificada à mão antes da primeira publicação.",
     ouTrouver: [
       "Entre na sua conta HelloAsso.",
-      "Abra «A minha conta» e depois «Integrações e API».",
+      "Abra o separador «API et intégrations».",
       "Copie o «Client ID» e o «Client secret» e cole-os abaixo.",
     ],
     organisation: "Endereço da sua página HelloAsso (ou o nome curto)",
