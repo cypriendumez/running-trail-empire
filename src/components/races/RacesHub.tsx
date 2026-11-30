@@ -691,6 +691,18 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                 <p className="-mt-2 mb-4 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-800">{d["date.aConfirmer"]}</p>
               )}
 
+              {(() => {
+                // Mention exigée par l'accord Sas Depart (30/11/2026), calculée par /api/races/detail.
+                const m = (details[selected.id] as { mention_sasdepart?: { lien: string; releve: string } } | undefined)?.mention_sasdepart;
+                return m ? (
+                  <p className="-mt-2 mb-4 text-[11px] leading-relaxed text-zinc-500" data-source="sasdepart">
+                    {d["sasdepart.avant"]}{" "}
+                    <a href={m.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">Sas Depart</a>
+                    {fillR(d["sasdepart.apres"], { date: m.releve })}
+                  </p>
+                ) : null;
+              })()}
+
               {details[selected.id]?.description && (
                 <p className="text-sm text-zinc-600 leading-relaxed mb-4">{details[selected.id]?.description}</p>
               )}
