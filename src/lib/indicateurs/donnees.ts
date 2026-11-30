@@ -20,7 +20,7 @@ import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
-import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { lecturesSante, testVmaAEviterDe, qualiteAEviterDe } from "@/lib/health/testVmaAEviter";
 
 const decale = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const PANNE: Record<Lang, string> = {
@@ -66,10 +66,13 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
   // UNE seule mesure de VFC (rMSSD, ou SDNN d'Apple Watch), état face à SA base :
   // exactement la série que reçoit la carte du tableau de bord (lib/health/vfc).
   const serie = serieVfc((vfc.data ?? []) as Pick<HRVData, "date" | "rmssd" | "sdnn">[]);
-  // Le test VMA n'est conseillé qu'à qui peut le faire : la règle du bandeau du test.
-  const testVmaExclu = await testVmaAEviter(sb, userId);
+  // Le test VMA n'est conseillé qu'à qui peut le faire : la règle du bandeau du test. La séance de
+  // qualité, pareil (fiche VFC) : sur les MÊMES lectures (aptitude, état du coach, antécédents).
+  const lectSante = await lecturesSante(sb, userId);
+  const testVmaExclu = testVmaAEviterDe(...lectSante);
+  const qualiteExclue = qualiteAEviterDe(...lectSante);
   return {
-    lang, aujourdhui, testVmaExclu,
+    lang, aujourdhui, testVmaExclu, qualiteExclue,
     seances: ws,
     historique: (historique.data ?? []) as Workout[],
     vfc: serie.lignes,

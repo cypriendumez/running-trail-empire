@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { autoCoachForUser } from "@/lib/ai/autoCoach";
-import { enregistrerDouleurDeclaree, SEUIL_DOULEUR_DECLAREE } from "@/lib/health/douleurDeclaree";
+import { declarerDouleur, SEUIL_DOULEUR_DECLAREE } from "@/lib/health/douleurDeclaree";
+import { estDouleurPoitrine } from "@/lib/health/seuilDouleur";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
 
@@ -16,6 +17,7 @@ import { journaliserEchec } from "@/lib/journal/echecServeur";
  * ni diagnostic, ni traitement. L'écran oriente vers un professionnel de santé.
  *
  * Accessible sans abonnement : signaler une douleur relève de la sécurité, pas d'une option.
+ * La POITRINE n'est pas une douleur musculaire (audit santé du 30/11/2026) : lib/health/douleurPoitrine.
  */
 export async function POST(req: Request) {
   const sb = await createClient();
@@ -29,13 +31,15 @@ export async function POST(req: Request) {
   if (!zone || !zoneKey || !Number.isInteger(painLevel) || painLevel < 1 || painLevel > 10) {
     return NextResponse.json({ error: "Zone et intensité (1 à 10) requises." }, { status: 400 });
   }
-  // Une gêne légère ne modifie pas le plan : rien n'est enregistré, et on le dit.
-  if (painLevel < SEUIL_DOULEUR_DECLAREE) {
+  // Une gêne légère ne modifie pas le plan : rien n'est enregistré, et on le dit. SAUF dans la
+  // poitrine (audit santé du 30/11/2026) : à toute intensité, elle est enregistrée et reportée au
+  // questionnaire d'aptitude — plus de course jusqu'à l'avis d'un médecin (`declarerDouleur`).
+  const issue = await declarerDouleur(sb, { userId: user.id, zone, zoneKey, painLevel, today: aujourdhui(FUSEAU_DEFAUT) });
+  if (issue === "seuil") {
     return NextResponse.json({ error: `En dessous de ${SEUIL_DOULEUR_DECLAREE}/10, une gêne ne modifie pas ton plan : rien n'est enregistré.` }, { status: 422 });
   }
-  const ok = await enregistrerDouleurDeclaree(sb, { userId: user.id, zone, zoneKey, painLevel, today: aujourdhui(FUSEAU_DEFAUT) });
-  // `enregistrerDouleurDeclaree` journalise déjà son échec : ici, on le DIT à l'écran.
-  if (!ok) return NextResponse.json({ error: "Douleur non enregistrée pour le moment, réessaie dans un instant." }, { status: 503 });
+  // `declarerDouleur` journalise déjà son échec : ici, on le DIT à l'écran.
+  if (issue === "echec") return NextResponse.json({ error: "Douleur non enregistrée pour le moment, réessaie dans un instant." }, { status: 503 });
 
   // Le plan est replanifié TOUT DE SUITE, comme après « ça va mieux / ça empire »
   // (/api/health/douleur) : le motif d'une séance est un texte figé, et l'écran promet « ton plan
@@ -57,5 +61,5 @@ export async function POST(req: Request) {
   } else {
     await echec(`Replanification après déclaration impossible, profil illisible : ${eCreds.code ?? "?"} ${eCreds.message}`);
   }
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, poitrine: estDouleurPoitrine(zoneKey) });
 }

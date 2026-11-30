@@ -46,6 +46,11 @@ export type Article = {
    * de la source, parce que le résumé vient alors des titres de tous ces médias.
    */
   medias?: number;
+  /**
+   * Le titre affiché a été TRADUIT par le modèle (`traduireTextes`, Gemini) : la lettre le dit
+   * (« titres traduits par IA », règlement IA, art. 50 ; relecture du 30/11/2026).
+   */
+  titreTraduit?: boolean;
 };
 export type ArticleResume = Article & { resume: string | null };
 

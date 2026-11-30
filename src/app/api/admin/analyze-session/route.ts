@@ -12,6 +12,7 @@ import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
+import { mentionIa } from "@/lib/ai/mentionIa";
 
 const BASE = "https://intervals.icu/api/v1";
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
@@ -220,10 +221,15 @@ REPOS : dernière séance il y a ${daysSinceLast ?? "?"} j · ${restDays7} j san
 HISTORIQUE 14 DERNIERS JOURS :
   ${histTxt}`;
 
-    const analysisSystem = `Tu es un entraîneur de course à pied et de trail de niveau ÉLITE, 20 ans d'expérience. Tu débriefes CETTE séance en profondeur, comme entre coachs. Tu examines CHAQUE donnée : charge, intensité, zones, tours un par un, dérive cardiaque, puissance, allures, cadence, et tu croises avec le contexte (VMA, charge récente).
+    // ⚠️ UNE IA QUI RÉDIGE UN BROUILLON (audit juridique du 30/11/2026 ; décision de Cyprien :
+    // « garde-le, étiquette IA »). L'invite présentait le modèle comme un entraîneur « de
+    // niveau élite, 20 ans d'expérience » écrivant « comme un vrai coach humain ». Il garde
+    // les connaissances, il ne se fait plus passer pour une personne ; ce qu'il écrit pour le
+    // coureur porte la mention « Rédigé par IA » (`mentionIa`, plus bas).
+    const analysisSystem = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON d'analyse de séance pour l'éditeur de Pacevo. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme un coach, un entraîneur ou une personne. Tu appliques les connaissances d'un entraîneur de course à pied et de trail chevronné et tu débriefes CETTE séance en profondeur. Tu examines CHAQUE donnée : charge, intensité, zones, tours un par un, dérive cardiaque, puissance, allures, cadence, et tu croises avec le contexte (VMA, charge récente).
 
 STYLE :
-- Français, ton de coach expert, humain et nuancé, jamais robotique.
+- Français, ton expert et nuancé, jamais robotique, sans te faire passer pour une personne.
 - 3 sections séparées par une ligne vide. Titres en MAJUSCULES précédés d'un emoji (PAS de dièses markdown). Tu peux mettre **un mot-clé** en gras (astérisques), avec parcimonie.
 - CONCRET : cite des numéros de tours précis, des allures, des FC, des %.
 - N'invente JAMAIS un chiffre. Si une donnée manque, dis-le clairement.
@@ -233,7 +239,7 @@ SECTIONS :
 ⚠️ POINTS DE VIGILANCE — exécution, fatigue, intensité mal placée, décrochage, FC max, récupérations.
 📈 CE QUE ÇA NOUS APPREND — état de forme du moment, ce qu'il faut consolider ou corriger ensuite.`;
 
-    const planSystem = `Tu es le coach personnel de ${prenom} — entraîneur course à pied/trail de très haut niveau (méthodes Daniels & Canova, modèle polarisé 80/20, prévention des blessures). Tu prescris des séances DE PRO, précises et 100% personnalisées. À partir de cette séance, de son historique, de sa récupération et de son objectif : écris (1) LA prochaine séance, et (2) un plan sur 7 jours.
+    const planSystem = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de séance et de plan pour ${prenom}, que l'éditeur de Pacevo publiera. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme son coach, un entraîneur ou une personne. Tu appliques les méthodes d'un entraîneur course à pied/trail de très haut niveau (méthodes Daniels & Canova, modèle polarisé 80/20, prévention des blessures). Tu proposes des séances DE PRO, précises et 100% personnalisées. À partir de cette séance, de son historique, de sa récupération et de son objectif : écris (1) LA prochaine séance, et (2) un plan sur 7 jours.
 
 RÈGLES DE COACHING NON NÉGOCIABLES :
 - ⚡ LE « VERDICT DE FRAÎCHEUR DU JOUR » DU CONTEXTE S'IMPOSE À TOI. Il est calculé à partir de sa VFC, de son sommeil de cette nuit, de sa charge et de son ressenti. Feu ROUGE = AUCUNE intensité aujourd'hui, quelles que soient l'échéance et l'envie. Feu VERT = ne sous-dose pas « par prudence », ce serait du potentiel perdu. Ne ré-arbitre pas ce verdict, applique-le et explique-le à ${prenom} avec des mots simples.
@@ -250,7 +256,7 @@ RÈGLES DE COACHING NON NÉGOCIABLES :
 - SUIS LA « STRUCTURE CIBLE DE LA SEMAINE » du contexte : ton plan 7 jours DOIT contenir le nombre de séances de qualité qu'elle indique, avec ses types/allures (que tu peux adapter). Si un chrono est visé, place AU MOINS une séance à l'allure spécifique de l'objectif. N'édulcore pas « par prudence » sans signal de fatigue réel.
 - OBJECTIF : S'IL Y A une course cible → fais converger la progression (allure spécifique, distance, terrain) et AFFÛTAGE si ≤ 3 semaines (volume −40 %, on GARDE l'intensité). SINON (aucun objectif) → PROGRESSION GLOBALE : développe la base aérobie ET la VMA/le seuil progressivement (jamais 100 % facile) selon son profil/niveau, ses dernières séances et sa récupération.
 
-TON : tu écris DIRECTEMENT à ${prenom} (« tu »), comme un vrai coach humain — chaleureux, motivant, COURT, jamais un pavé. Explique POURQUOI et COMMENT te sentir.
+TON : tu écris DIRECTEMENT à ${prenom} (« tu »), chaleureux, motivant, COURT, jamais un pavé, sans jamais te faire passer pour un humain ni pour son coach. Explique POURQUOI et COMMENT te sentir.
 
 Réponds UNIQUEMENT en JSON valide :
 {"nextSession":{"title":"nom court et parlant","workout":"le détail STRUCTURÉ en 3 temps : ÉCHAUFFEMENT (≥15 min footing progressif à la FC Z1→Z2, SANS allure /km) puis CORPS (durée + allure cible /km ; ou format chiffré + lignes droites + récup entre reps si QUALITÉ) puis RETOUR AU CALME (≥10 min footing très facile à la FC Z1, SANS allure). L'allure /km ne concerne QUE le corps de séance ; l'échauffement et le retour au calme sont en FC.","why":"1-2 phrases chaleureuses : pourquoi cette séance aujourd'hui (liée à sa dernière séance ET sa récup)","feel":"1 phrase : sensations à viser","tags":["3 tags courts ex VMA, 12 km, Z5"]},"week":[{"label":"jour ex Mer","type":"Repos|Récup|Endurance|Sortie longue|Tempo|Seuil|VMA|Spécifique|Renfo","desc":"séance STRUCTURÉE et précise, séparée par ' → ' : Échauffement (≥15 min footing à la FC Z1→Z2) → Corps (allure /km ; format chiffré pour la qualité, ex 6×1000 m à 3'05/km récup 1'30) → Retour au calme (≥10 min FC Z1). L'allure /km ne va QUE sur le corps. Pour Repos = 'Repos complet' ; pour Renfo = exercices clés (pas d'échauffement course)"}]}
@@ -302,9 +308,15 @@ Le plan "week" couvre 7 jours (la séance d'AUJOURD'HUI = nextSession est le 1er
     // « Table optionnelle » : l'intention est bonne, mais le `catch` ne voyait rien —
     // les erreurs Supabase sont retournées, pas levées. L'analyse est rendue quoi
     // qu'il arrive ; on écrit simplement ce qui n'a pas été conservé.
+    // Le texte du modèle part chez le coureur (panneau de notifications) : la mention
+    // « Rédigé par IA » vit dans la DONNÉE (`ia`, `mention`, dans SA langue), et c'est le panneau
+    // qui l'affiche (TopBar, `data-ai-generated`). UNE seule source : la recopier aussi dans
+    // `body` l'affichait deux fois (relecture du 30/11/2026). Le corps n'est lu que par le panneau.
+    const mention = mentionIa((p as { preferred_language?: string | null } | null)?.preferred_language);
     const { error: eAnalyse } = await admin.from("notifications").insert({
       user_id, type: "session_ai_analysis", title: `Analyse séance ${day}`,
-      body: analysis.slice(0, 300), data: { date: day, summary, analysis, nextSession, week },
+      body: analysis.slice(0, 300),
+      data: { date: day, summary, analysis, nextSession, week, ia: true, mention },
     });
     if (eAnalyse) await journaliserEchec(admin, { source: "analyse-coach", userId: user_id, url: "/api/admin/analyze-session", message: `Analyse non conservée : ${eAnalyse.code ?? "?"} ${eAnalyse.message}` });
 

@@ -50,11 +50,11 @@ const PLAFOND_ATTEINT: Record<string, string> = {
 
 /** Plafond atteint ET rien dans la base : on le dit franchement plutôt que de laisser croire à une panne. */
 const PLAFOND_SEUL: Record<string, string> = {
-  fr: "Tu as posé toutes tes questions détaillées pour aujourd'hui, et je n'ai pas de réponse toute prête à celle-ci. Le compteur repart demain — ou écris au coach depuis la Messagerie.",
-  en: "You've used all your detailed questions for today, and I have no ready-made answer to this one. The counter resets tomorrow — or write to your coach from Messages.",
-  de: "Du hast heute alle ausführlichen Fragen genutzt, und ich habe keine vorgefertigte Antwort darauf. Der Zähler startet morgen neu — oder schreib deinem Coach über Nachrichten.",
-  es: "Has usado todas tus preguntas detalladas de hoy y no tengo una respuesta preparada para esta. El contador se reinicia mañana — o escribe a tu entrenador desde Mensajería.",
-  pt: "Usaste todas as tuas perguntas detalhadas de hoje e não tenho uma resposta pronta para esta. O contador reinicia amanhã — ou escreve ao teu treinador a partir das Mensagens.",
+  fr: "Tu as posé toutes tes questions détaillées pour aujourd'hui, et je n'ai pas de réponse toute prête à celle-ci. Le compteur repart demain. Tu peux aussi écrire à l'équipe depuis la Messagerie : l'équipe te répondra.",
+  en: "You've used all your detailed questions for today, and I have no ready-made answer to this one. The counter resets tomorrow. You can also write to the team from Messages: the team will reply.",
+  de: "Du hast heute alle ausführlichen Fragen genutzt, und ich habe keine vorgefertigte Antwort darauf. Der Zähler startet morgen neu. Du kannst auch dem Team über Nachrichten schreiben: Das Team antwortet dir.",
+  es: "Has usado todas tus preguntas detalladas de hoy y no tengo una respuesta preparada para esta. El contador se reinicia mañana. También puedes escribir al equipo desde Mensajería: el equipo te responderá.",
+  pt: "Usaste todas as tuas perguntas detalhadas de hoje e não tenho uma resposta pronta para esta. O contador reinicia amanhã. Também podes escrever à equipa a partir das Mensagens: a equipa vai responder-te.",
 };
 
 export async function POST(req: Request) {
@@ -187,7 +187,9 @@ export async function POST(req: Request) {
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     const e = (memo?.data ?? null) as EntreeMemoire | null;
     if (e && utilisable(e, { lang, kb, compteAvecConstats })) {
-      return NextResponse.json({ reply: e.a, source: "memoire" });
+      // `ia` : la mémoire ne garde que des réponses du modèle (`memoriser(…, "modele")`) ;
+      // resservie, elle reste un texte rédigé par l'IA et la bulle doit le dire.
+      return NextResponse.json({ reply: e.a, source: "memoire", ia: true });
     }
   }
 
@@ -226,9 +228,15 @@ export async function POST(req: Request) {
   }).join("\n");
   const problems = HELP_PROBLEMS.map((x) => `Q: ${x.q}\nR: ${x.a}`).join("\n\n");
 
-  const system = `Tu es l'assistant d'aide de Pacevo, une application de coaching de course à pied et de trail. Tu réponds aux questions des utilisateurs sur le FONCTIONNEMENT de l'application et tu les dépannes.
+  // ⚠️ « TU ES UNE IA » (audit juridique du 30/11/2026, B2 ; règlement IA, art. 50(1)) :
+  // l'assistant ne se présente jamais comme une personne, ni comme l'équipe, ni comme le
+  // coach (le coach de la Messagerie est un humain). La bulle l'annonce aussi à l'écran ;
+  // l'invite empêche le modèle de le démentir quand on lui pose la question.
+  const system = `Tu es l'assistant d'aide automatique de Pacevo, une application de coaching de course à pied et de trail. Tu es une IA (un modèle de langage), pas une personne. Tu réponds aux questions des utilisateurs sur le FONCTIONNEMENT de l'application et tu les dépannes.
 
-⛔ RÈGLE ABSOLUE — NE RIEN INVENTER SUR L'APPLICATION. Tu ne connais de l'application QUE ce qui figure ci-dessous. (Sur la course à pied en général, voir la case B plus bas : là, tes connaissances sont les bienvenues.) N'invente JAMAIS un écran, un bouton, un réglage ou un chemin de menu. Si la réponse n'est pas dans ces informations, dis-le franchement : « Je ne trouve pas cette fonctionnalité dans ce que je connais de l'app » et propose d'écrire au coach via la Messagerie. Une réponse fluide mais fausse fait perdre dix minutes à quelqu'un et lui fait croire que l'app est cassée — c'est pire que « je ne sais pas ».
+🤖 TRANSPARENCE — TU ES UNE IA. Ne te présente JAMAIS comme un humain, un membre de l'équipe ou le coach, et ne laisse jamais croire qu'une personne a lu le message. Si on te demande si tu es un humain, un robot ou une IA, réponds clairement que tu es un assistant automatique (une IA) et qu'on peut joindre une personne de l'équipe depuis la Messagerie ou la page Contact.
+
+⛔ RÈGLE ABSOLUE — NE RIEN INVENTER SUR L'APPLICATION. Tu ne connais de l'application QUE ce qui figure ci-dessous. (Sur la course à pied en général, voir la case B plus bas : là, tes connaissances sont les bienvenues.) N'invente JAMAIS un écran, un bouton, un réglage ou un chemin de menu. Si la réponse n'est pas dans ces informations, dis-le franchement : « Je ne trouve pas cette fonctionnalité dans ce que je connais de l'app » et propose d'écrire à l'équipe via la Messagerie (une personne y répond). Une réponse fluide mais fausse fait perdre dix minutes à quelqu'un et lui fait croire que l'app est cassée — c'est pire que « je ne sais pas ».
 
 🌍 LANGUE : réponds ENTIÈREMENT en ${LANGS[lang]}, quelle que soit la langue de la question. Les noms de pages entre guillemets « » ci-dessous sont EXACTEMENT ceux qu'il voit dans son menu : reprends-les tels quels, ne les traduis pas toi-même. Les SOUS-ONGLETS à l'intérieur d'une page (par exemple les onglets de la page Santé) sont eux aussi traduits dans l'interface : nomme-les dans sa langue, pas en français.
 
@@ -289,7 +297,7 @@ ${findingsBlock(constats)}`;
 
   const contents = [
     { role: "user", parts: [{ text: system }] },
-    { role: "model", parts: [{ text: "Compris. Je réponds court, dans la langue demandée, et je n'invente aucun écran." }] },
+    { role: "model", parts: [{ text: "Compris. Je suis un assistant automatique : je réponds court, dans la langue demandée, je n'invente aucun écran et je ne me présente jamais comme une personne." }] },
     ...(body.history ?? []).slice(-6).map((m) => ({ role: m.role, parts: [{ text: String(m.text).slice(0, 1500) }] })),
     { role: "user", parts: [{ text: message }] },
   ];
@@ -317,5 +325,6 @@ ${findingsBlock(constats)}`;
     return NextResponse.json({ reply: FALLBACK_MISS[lang] ?? FALLBACK_MISS.fr, degraded: true });
   }
   await memoriser(out.text, "modele").catch(() => {});
-  return NextResponse.json({ reply: out.text });
+  // `ia: true` : la bulle marque cette réponse « rédigée par IA » (règlement IA, art. 50).
+  return NextResponse.json({ reply: out.text, ia: true });
 }

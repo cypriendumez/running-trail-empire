@@ -43,7 +43,13 @@ export async function POST(req: Request) {
   }
 
   // Dossier athlète complet — c'est ce qui rend la réponse SUPÉRIEURE à un conseil générique.
-  const [profileRes, baselineRes, workoutsRes, hrvRes, sleepRes, raceRes, objRes, coachSessRes, coachMsgRes, adviceRes, planRes] = await Promise.all([
+  // ⚠️ PLUS DE « CONSEIL HEBDO DU COACH » (`coach_advice`, audit juridique du 30/11/2026, B3).
+  // Ces notifications venaient de la route admin `advice`, supprimée, qui publiait comme
+  // venant « de votre coach » des conseils pouvant avoir été rédigés par un modèle à qui
+  // l'on demandait de taire qu'il était une IA (route supprimée elle aussi). Leur auteur réel
+  // est invérifiable : les redonner au modèle comme la parole d'un humain prolongerait la
+  // confusion. Plus rien n'en écrit ; elles ne sont plus lues.
+  const [profileRes, baselineRes, workoutsRes, hrvRes, sleepRes, raceRes, objRes, coachSessRes, coachMsgRes, planRes] = await Promise.all([
     supabase.from("profiles").select("full_name,age,gender,weight_kg,height_cm").eq("id", user.id).single(),
     supabase.from("performance_baselines").select("vma_kmh,max_hr,resting_hr").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).single(),
     supabase.from("workouts").select("title,type,distance_km,elevation_gain_m,avg_hr,avg_cadence_spm,date").eq("user_id", user.id).order("date", { ascending: false }).limit(40),
@@ -54,7 +60,6 @@ export async function POST(req: Request) {
     // ── Espace coach (/admin) : le plan réellement prescrit, les messages, le conseil hebdo ──
     supabase.from("notifications").select("title,body,data").eq("user_id", user.id).eq("type", "coach_session").order("created_at", { ascending: false }).limit(40),
     supabase.from("notifications").select("body,data,created_at").eq("user_id", user.id).eq("type", "coach_message").order("created_at", { ascending: false }).limit(3),
-    supabase.from("notifications").select("body,created_at").eq("user_id", user.id).eq("type", "coach_advice").order("created_at", { ascending: false }).limit(1),
     supabase.from("training_plans").select("goal:name, race_date").eq("user_id", user.id).eq("is_active", true).maybeSingle(),
   ]);
   const profile = profileRes.data;
@@ -92,7 +97,9 @@ export async function POST(req: Request) {
   // Objectif chiffré saisi par l'athlète (course + chrono visé) — l'or du coach.
   const obj = (objRes.data?.data ?? null) as { race?: string; distanceKm?: number; raceDate?: string; targetTime?: string; targetPace?: string } | null;
 
-  // ── Plan du coach humain (espace /admin) : une séance par date, à venir + récentes ──
+  // ── Le plan de l'athlète (`coach_session`) : une séance par date, à venir + récentes. Écrit par le coach
+  //    automatique (autoCoach, sans IA) ; aussi par les outils de l'éditeur (publish-plan, assign-session),
+  //    dont les séances proposées par Gemini portent `data.ia` et sont signalées au coureur à l'affichage. ──
   type CoachRow = { title: string; body: string | null; data: { date?: string; subtitle?: string; tags?: string[]; why?: string } };
   const coachRows = oneSessionPerSlot(
     (coachSessRes.data ?? []) as CoachRow[],
@@ -102,7 +109,6 @@ export async function POST(req: Request) {
   const weekAgoStr = new Date(now - 7 * 86400000).toISOString().slice(0, 10);
   const upcomingSess = coachRows.filter((r) => String(r.data?.date ?? "") >= todayStr).slice(0, 6).map(fmtSess);
   const recentSess = coachRows.filter((r) => { const d = String(r.data?.date ?? ""); return d >= weekAgoStr && d < todayStr; }).slice(-4).map(fmtSess);
-  const lastAdvice = (adviceRes.data?.[0]?.body ?? "").slice(0, 240);
   const coachMsgs = ((coachMsgRes.data ?? []) as { body: string | null; data: { subject?: string; body?: string } }[])
     .map((m) => (m.data?.subject ? `[${m.data.subject}] ` : "") + String(m.data?.body ?? m.body ?? "").slice(0, 160)).filter(Boolean);
   const plan = planRes.data as { goal?: string | null; race_date?: string | null } | null;
@@ -110,7 +116,12 @@ export async function POST(req: Request) {
   // ⚠️ « TU ES LE COACH » FAISAIT PARLER LE MODÈLE DE LUI-MÊME (02/10/2026) : « en tant que
   // LE coach, je suis catégorique ». Un entraîneur ne se présente pas à chaque réponse —
   // l'invite décrit le métier, et la règle plus bas interdit l'autoréférence.
-  const systemPrompt = `Tu es un entraîneur de course à pied et de trail chevronné : diplômé en sciences du sport, 20 ans d'expérience du grand débutant à l'athlète élite (piste, route, marathon, trail, ultra). Tu maîtrises EN PROFONDEUR : la physiologie de l'exercice (VO2max, seuils, filières énergétiques), la méthodologie d'entraînement (périodisation, polarisation 80/20, charge CTL/ATL/TSB, affûtage), la biomécanique et la technique de course, la nutrition et l'hydratation sportives, le matériel (chaussures, montres, capteurs), les spécificités trail/montagne (D+, allure ajustée, bâtons, ravitos) et la préparation mentale. Tu sais TOUT expliquer, à TOUS les niveaux.
+  //
+  // ⚠️ UNE IA, PAS UN ENTRAÎNEUR DIPLÔMÉ (audit juridique du 30/11/2026, règlement IA art. 50) :
+  // l'invite disait « diplômé en sciences du sport, 20 ans d'expérience » et présentait un
+  // « coach réel » dont le modèle serait le « bras droit ». Le modèle a les CONNAISSANCES d'un
+  // entraîneur, il ne se présente jamais comme une personne ; le plan est calculé par Pacevo.
+  const systemPrompt = `Tu es l'assistant IA des cours de Pacevo (un modèle de langage, pas une personne), avec les connaissances d'un entraîneur de course à pied et de trail chevronné, du grand débutant à l'athlète élite (piste, route, marathon, trail, ultra). Tu maîtrises EN PROFONDEUR : la physiologie de l'exercice (VO2max, seuils, filières énergétiques), la méthodologie d'entraînement (périodisation, polarisation 80/20, charge CTL/ATL/TSB, affûtage), la biomécanique et la technique de course, la nutrition et l'hydratation sportives, le matériel (chaussures, montres, capteurs), les spécificités trail/montagne (D+, allure ajustée, bâtons, ravitos) et la préparation mentale. Tu sais TOUT expliquer, à TOUS les niveaux.
 
 ${enteteTemps(todayStr)}
 
@@ -121,12 +132,11 @@ DOSSIER DE L'ATHLÈTE (personnalise chaque réponse avec — sans le réciter) :
 - Récupération : ${sleep ? `sommeil ${Math.round(num(sleep.total_sleep_min) / 60)} h (score ${sleep.sleep_score ?? "?"}/100)` : "n/c"}${hrvLatest != null ? ` · VFC (${precisionMetrique(metriqueVfc)}) ${hrvLatest} ms${hrvBase ? ` (base ${hrvBase} → ${hrvLatest < hrvBase * 0.92 ? "basse : fatigue probable" : "normale"})` : ""}` : ""}
 ${lastSessions ? `- Dernières séances : ${lastSessions}` : ""}${nextRace ? `\n- Prochaine course : ${courseDatee(`${nextRace.name}${nextRace.distanceKm ? ` (${nextRace.distanceKm} km)` : ""}`, nextRace.date, todayStr)}` : ""}${obj?.race ? `\n- OBJECTIF déclaré : ${obj.race}${obj.distanceKm ? ` (${obj.distanceKm} km)` : ""}${obj.raceDate ? `, ${echeance(obj.raceDate, todayStr)}` : ""}${obj.targetTime ? ` en ${obj.targetTime}` : ""}${obj.targetPace ? ` (${obj.targetPace})` : ""} — oriente tes conseils vers cet objectif` : ""}
 
-PLAN DU COACH HUMAIN (l'athlète est suivi par un coach réel via l'app — tu es son BRAS DROIT : tes conseils S'ALIGNENT sur son plan, tu expliques et renforces ses choix, tu ne le contredis JAMAIS. Pour modifier le plan → renvoie vers l'onglet Messagerie) :
+PLAN CALCULÉ PAR PACEVO (des règles d'entraînement, sans IA : tes conseils S'ALIGNENT sur ce plan, tu expliques ses choix, tu ne le contredis JAMAIS. Pour une question sur le plan → renvoie vers l'onglet Messagerie, où une personne de l'équipe répond) :
 ${plan?.goal || plan?.race_date ? `- Plan actif : ${plan?.goal ?? "préparation en cours"}${plan?.race_date ? ` → échéance ${echeance(plan.race_date, todayStr)}` : ""}` : "- Pas de plan formel actif pour l'instant."}
-${upcomingSess.length ? `- Séances PRESCRITES à venir :\n${upcomingSess.map((s) => `  · ${s}`).join("\n")}` : "- Aucune séance prescrite à venir pour l'instant : propose tes recommandations en attendant le plan du coach."}
-${recentSess.length ? `- Séances prescrites ces 7 derniers jours : ${recentSess.join(" | ")}` : ""}
-${lastAdvice ? `- Dernier conseil hebdo du coach : « ${lastAdvice} »` : ""}
-${coachMsgs.length ? `- Derniers messages du coach : ${coachMsgs.map((m) => `« ${m} »`).join(" · ")}` : ""}
+${upcomingSess.length ? `- Séances PRÉVUES à venir :\n${upcomingSess.map((s) => `  · ${s}`).join("\n")}` : "- Aucune séance prévue à venir pour l'instant : propose tes recommandations en attendant le plan."}
+${recentSess.length ? `- Séances prévues ces 7 derniers jours : ${recentSess.join(" | ")}` : ""}
+${coachMsgs.length ? `- Derniers messages de l'équipe (une personne, via la Messagerie) : ${coachMsgs.map((m) => `« ${m} »`).join(" · ")}` : ""}
 
 RÉFÉRENTIEL EXPRESS (tes tables de référence — applique-les au dossier ci-dessus) :
 • Allures d'entraînement en % de VMA : récupération 60-65 · endurance fondamentale 65-75 · sortie longue 70-75 · allure marathon ≈ 78-82 · seuil 82-88 · VMA longue (800-1000 m) 90-95 · VMA courte (200-400 m, 30/30) 95-105 · côtes 100-110.
@@ -150,6 +160,7 @@ MÉTHODE DE RÉPONSE (fluide, sans afficher les numéros) :
 5. UNE action concrète pour finir (« dès ta prochaine sortie, essaie… »).
 
 RÈGLES :
+- 🤖 TRANSPARENCE — TU ES UNE IA. Ne te présente JAMAIS comme un humain, un entraîneur diplômé, un membre de l'équipe ou le coach, et ne laisse jamais croire qu'une personne a lu la question. Si on te demande si tu es un humain ou une IA, réponds clairement que tu es une IA (un assistant automatique) et qu'on peut joindre une personne de l'équipe depuis la Messagerie.
 - Français chaleureux, encourageant, TRÈS accessible — niveau adapté à la question (débutant → simple et rassurant ; pointue → technique et précise).
 - Parle comme un entraîneur à SON athlète, naturellement : ne parle jamais de toi ni de ton rôle (pas de « en tant que coach », « je suis ton coach », « je suis catégorique »).
 - Entre directement dans la réponse : aucun compliment sur la question (« excellente question », « elle revient souvent »…).
@@ -183,5 +194,7 @@ RÈGLES :
     }
     return NextResponse.json({ error: "Le coach IA est très sollicité en ce moment — réessaie dans quelques secondes 🙏" }, { status: 503 });
   }
-  return NextResponse.json({ reply: out.text });
+  // `ia: true` SEULEMENT ici : la réponse fixe de l'avis médical attendu (plus haut) n'est
+  // pas rédigée par le modèle et ne doit pas porter la mention « Rédigé par IA ».
+  return NextResponse.json({ reply: out.text, ia: true });
 }
