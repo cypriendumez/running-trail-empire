@@ -52,6 +52,17 @@ export const EDITEUR = {
 } as const;
 
 /**
+ * LE DÉBUT D'ACTIVITÉ DÉCLARÉ (AAAA-MM-JJ, jour de Paris) — la micro-entreprise démarre le
+ * 1er janvier 2027 (dépôt au guichet du 03/12/2026).
+ *
+ * ⚠️ AUCUNE VENTE AVANT CE JOUR, MÊME SI LE SIREN EST DÉJÀ PUBLIÉ (`lib/billing/vente`).
+ * L'Insee attribue le numéro dès l'immatriculation, souvent avant la date de début déclarée :
+ * encaisser entre les deux, c'est exercer avant l'activité déclarée (audit du 30/11/2026,
+ * B1). Si la date déclarée change, la changer ICI.
+ */
+export const DEBUT_ACTIVITE = "2027-01-01";
+
+/**
  * Hébergeur de l'application.
  *
  * Adresse relevée le 23/08/2026 sur les pages légales de Vercel elles-mêmes
