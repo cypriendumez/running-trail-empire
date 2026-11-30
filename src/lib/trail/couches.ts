@@ -38,6 +38,40 @@ export type Source = {
 
 const K = "{cleMapTiler}";
 
+/**
+ * ── LES TROIS CRÉDITS CORRIGÉS LE 30/11/2026 (audit juridique, constat I6) ──────────
+ * Ces licences sont CONDITIONNELLES : elles ne valent que si la mention est exacte.
+ *
+ * • BKG TopPlusOpen — « Nutzungsbedingungen TopPlusOpen » (PDF du BKG, document du
+ *   29/10/2026, lu le 30/11/2026), utilisation en ligne : « Kartendarstellung: © BKG (Jahr
+ *   des letzten Datenbezugs) dl-de/by-2-0, Datenquellen: https://sgx.geodatenzentrum.de/
+ *   web_public/gdz/datenquellen/datenquellen_topplusopen.html », et sur une page web « BKG »
+ *   lié à https://www.bkg.bund.de, « dl-de/by-2-0 » lié à https://www.govdata.de/dl-de/by-2-0.
+ *   Les tuiles sont lues EN DIRECT à chaque affichage : l'année du dernier accès est
+ *   l'année en cours (vue du navigateur ; les cartes ne sont rendues que côté client).
+ * • OpenTopoMap — https://opentopomap.org/about (lu le 30/11/2026) : « Kartendaten:
+ *   © OpenStreetMap-Mitwirkende, SRTM | Kartendarstellung: © OpenTopoMap (CC-BY-SA) ».
+ *   Il manquait « SRTM ».
+ * • Waymarked Trails — aide légale du site (`helppages.yaml`, lue le 30/11/2026) : le
+ *   calque est sous « Creative Commons Attribution-Share Alike 3.0 Germany », réutilisable
+ *   si l'on mentionne OpenStreetMap ET le site. Le code disait « ODbL » (c'est la licence
+ *   des DONNÉES et des GPX, pas des tuiles).
+ *
+ * Les liens sont du HTML : MapLibre l'affiche tel quel, et `Relief3D` passe par
+ * `morceauxAttribution` (jamais de `dangerouslySetInnerHTML`).
+ */
+const ANNEE_ACCES = new Date().getFullYear();
+const ATTRIBUTION_BKG =
+  `Kartendarstellung: © <a href="https://www.bkg.bund.de" target="_blank" rel="noopener">BKG</a> (${ANNEE_ACCES}) ` +
+  `<a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">dl-de/by-2-0</a>, Datenquellen: ` +
+  `<a href="https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_topplusopen.html" target="_blank" rel="noopener">https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_topplusopen.html</a>`;
+const ATTRIBUTION_OPENTOPOMAP =
+  'Kartendaten: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, SRTM | ' +
+  'Kartendarstellung: © <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA)';
+const ATTRIBUTION_WAYMARKED =
+  '© <a href="https://waymarkedtrails.org" target="_blank" rel="noopener">Waymarked Trails</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/de/" target="_blank" rel="noopener">CC BY-SA 3.0 DE</a>), ' +
+  '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL)';
+
 /** ── FONDS DE CARTE ────────────────────────────────────────────────────────── */
 export const FONDS: Source[] = [
   {
@@ -49,7 +83,7 @@ export const FONDS: Source[] = [
   {
     id: "opentopo", cle: "fond.opentopo",
     url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-    attribution: "© OpenTopoMap (CC-BY-SA) © OpenStreetMap contributors",
+    attribution: ATTRIBUTION_OPENTOPOMAP,
     couverture: "monde", taille: 256, zoomMax: 17,
   },
   {
@@ -85,7 +119,7 @@ export const FONDS: Source[] = [
   {
     id: "bkg-de", cle: "fond.bkgDe",
     url: "https://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/web/default/WEBMERCATOR/{z}/{y}/{x}.png",
-    attribution: "© BKG (GeoBasis-DE) — TopPlusOpen",
+    attribution: ATTRIBUTION_BKG,
     couverture: "de", taille: 256, zoomMax: 18,
   },
 ];
@@ -143,19 +177,19 @@ export const TRACES: Source[] = [
   {
     id: "rando", cle: "trace.rando",
     url: "https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png",
-    attribution: "Waymarked Trails — données OpenStreetMap sous ODbL",
+    attribution: ATTRIBUTION_WAYMARKED,
     couverture: "monde", taille: 256, zoomMax: 18,
   },
   {
     id: "vtt", cle: "trace.vtt",
     url: "https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png",
-    attribution: "Waymarked Trails — données OpenStreetMap sous ODbL",
+    attribution: ATTRIBUTION_WAYMARKED,
     couverture: "monde", taille: 256, zoomMax: 18,
   },
   {
     id: "ski", cle: "trace.ski",
     url: "https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png",
-    attribution: "Waymarked Trails — données OpenStreetMap sous ODbL",
+    attribution: ATTRIBUTION_WAYMARKED,
     couverture: "monde", taille: 256, zoomMax: 18,
   },
   {
@@ -205,6 +239,27 @@ export function attributionDe(sources: (Source | null | undefined)[]): string {
   const vues = new Set<string>();
   for (const s of sources) if (s?.attribution) vues.add(s.attribution);
   return [...vues].join(" · ");
+}
+
+export type MorceauAttribution = { texte: string; lien?: string };
+
+/**
+ * Découpe une attribution en texte et liens, pour l'afficher en React SANS injecter de HTML.
+ * Seuls les `<a href="https://…">…</a>` du catalogue sont reconnus ; tout autre balisage
+ * reste du texte (React l'échappe).
+ */
+export function morceauxAttribution(attribution: string): MorceauAttribution[] {
+  const out: MorceauAttribution[] = [];
+  const re = /<a href="(https:\/\/[^"<>]+)"[^>]*>([^<]*)<\/a>/g;
+  let i = 0;
+  for (const m of attribution.matchAll(re)) {
+    const debut = m.index ?? 0;
+    if (debut > i) out.push({ texte: attribution.slice(i, debut) });
+    out.push({ texte: m[2], lien: m[1] });
+    i = debut + m[0].length;
+  }
+  if (i < attribution.length) out.push({ texte: attribution.slice(i) });
+  return out;
 }
 
 /**

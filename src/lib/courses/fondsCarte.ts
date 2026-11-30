@@ -32,17 +32,23 @@ import { FONDS, CALQUES, TRACES, avecCle, type Couverture } from "@/lib/trail/co
  * styles à nous : Pacevo (clair) et Pacevo Nuit (sombre, pour courir le soir).
  * Les cartes nationales (IGN, swisstopo…) ne sont proposées que dans LEUR pays.
  */
-export type IdFond = "plan" | "nuit" | "satellite" | "hybride" | "outdoor" | "topo" | "hiver" | "cyclosm" | "ign-plan" | "ign-photo" | "ign-1950" | "etat-major" | "swisstopo" | "bkg-de" | "ign-es" | "us-topo";
+export type IdFond = "plan" | "nuit" | "satellite" | "hybride" | "outdoor" | "topo" | "hiver" | "ign-plan" | "ign-photo" | "ign-1950" | "etat-major" | "swisstopo" | "bkg-de" | "ign-es" | "us-topo";
 
 /**
- * Trois fonds de plus (27/11/2026), INTERROGÉS POUR DE VRAI ce jour-là sur une tuile de
+ * Deux fonds de plus (27/11/2026), INTERROGÉS POUR DE VRAI ce jour-là sur une tuile de
  * Rouen (z14) : 200 et une vraie image pour chacun. Outdoor et Hiver sont des styles
- * MapTiler (clé requise, quota compté) ; CyclOSM est le plan cycliste libre d'OpenStreetMap.
+ * MapTiler (clé requise, quota compté).
+ *
+ * ⚠️ CYCLOSM RETIRÉ LE 30/11/2026 (audit juridique, accord de Cyprien). Ses tuiles sont
+ * servies par OpenStreetMap France, dont les conditions (https://www.openstreetmap.fr/usage/,
+ * lues le 30/11/2026) ne couvrent qu'un site « non-profit » ou une appli « free,
+ * not-for-profit », avec un crédit visible sans geste. Pacevo est vendu : ce fond était
+ * utilisé hors de ses conditions. Ne pas le remettre sans autorisation ÉCRITE d'OSM France
+ * ou sans l'héberger soi-même (`tests/licences-cartes.test.ts` le refuse).
  */
 const EN_PLUS: { id: IdFond; cle: string; url: string; attribution: string; taille: 256 | 512; zoomMax: number }[] = [
   { id: "outdoor", cle: "f.outdoor", url: "https://api.maptiler.com/maps/outdoor-v2/{z}/{x}/{y}.png?key={cleMapTiler}", attribution: "© MapTiler © OpenStreetMap contributors", taille: 512, zoomMax: 20 },
   { id: "hiver", cle: "f.hiver", url: "https://api.maptiler.com/maps/winter-v2/{z}/{x}/{y}.png?key={cleMapTiler}", attribution: "© MapTiler © OpenStreetMap contributors", taille: 512, zoomMax: 20 },
-  { id: "cyclosm", cle: "f.cyclosm", url: "https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png", attribution: "CyclOSM — © OpenStreetMap contributors", taille: 256, zoomMax: 19 },
 ];
 
 /**
@@ -282,7 +288,6 @@ export function fondsDisponibles(cleMapTiler: string | undefined, centre: [numbe
     plus("outdoor"),
     image("topo", "opentopo", "f.topo", "dessus"),
     plus("hiver"),
-    plus("cyclosm"),
     image("ign-plan", "ign-plan", "f.ignPlan", "dessus"),
     image("ign-photo", "ign-ortho", "f.ignPhoto", "sous-noms"),
     ...HISTORIQUES.map((h): FondCarte | null => pays.includes("fr")
