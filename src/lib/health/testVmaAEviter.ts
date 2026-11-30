@@ -52,12 +52,31 @@ export function testVmaAttendLaReprise(semaine: { repriseArret?: string | null; 
   return semaine?.repriseArret != null || semaine?.sortieReprise === true;
 }
 
-/** La même règle, lectures comprises. */
-export async function testVmaAEviter(sb: Lecteur, userId: string): Promise<boolean> {
-  const [apt, etat, profil] = await Promise.all([
+/**
+ * UNE SÉANCE DE QUALITÉ EST-ELLE À NE PAS SUGGÉRER ? — la fiche VFC disait « c'est le bon jour pour la
+ * séance de qualité » sans regarder le cadre de santé (audit santé du 30/11/2026, I3) : elle poussait à
+ * l'intensité le coureur à qui le plan l'interdit. À éviter : tout ce qui écarte le test VMA (avis d'un
+ * médecin attendu — douleur dans la poitrine comprise —, antécédent sans effort maximal, marche-course,
+ * reprise, lecture en panne) ET un plan du coach sans aucune qualité cette semaine (`qBudget` 0 : douleur
+ * active, consignes du kiné, récupération d'après-course…), comme la phrase du jour du tableau de bord
+ * (`phraseDuJour`). Dans le doute, on ne pousse pas l'intensité.
+ */
+export function qualiteAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture): boolean {
+  if (testVmaAEviterDe(aptitude, etatCoach, profil)) return true;
+  return (etatCoach.data as { data?: { qBudget?: unknown } } | null)?.data?.qBudget === 0;
+}
+
+/** Les trois lectures des deux règles : aptitude (dernière ligne), état du coach, antécédents. */
+export async function lecturesSante(sb: Lecteur, userId: string): Promise<[Lecture, Lecture, Lecture]> {
+  return Promise.all([
     sb.from("notifications").select("data").eq("user_id", userId).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1),
     sb.from("notifications").select("data").eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle(),
     sb.from("profiles").select("health_conditions").eq("id", userId).maybeSingle(),
   ]);
+}
+
+/** La même règle, lectures comprises. */
+export async function testVmaAEviter(sb: Lecteur, userId: string): Promise<boolean> {
+  const [apt, etat, profil] = await lecturesSante(sb, userId);
   return testVmaAEviterDe(apt, etat, profil);
 }

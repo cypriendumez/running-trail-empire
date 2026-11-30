@@ -141,7 +141,9 @@ test("la carte est redimensionnée plusieurs fois après le montage", () => {
 
 test("l'attribution est affichée en permanence", () => {
   const src = readFileSync(VUE, "utf8");
-  assert.match(src, /\{attribution\}/, "l'attribution n'est plus rendue : la carte devient illégale");
+  // Depuis le 30/11/2026, rendue morceau par morceau : les liens exigés par la licence BKG
+  // sont de vrais liens, sans injecter de HTML.
+  assert.match(src, /\{morceauxAttribution\(attribution\)\.map\(/, "l'attribution n'est plus rendue : la carte devient illégale");
 });
 
 console.log("\nLES TRADUCTIONS");

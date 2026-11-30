@@ -152,7 +152,7 @@ test("Premium : les faits de la semaine écoulée ouvrent l'e-mail, chiffres de 
   assert.match(m.text, /- Dérive cardiaque \(sorties faciles\) : 3,7 %/, "la dérive n'est pas celle des faits");
   assert.match(m.text, /- Course de la semaine : Semi de Bondues, 15 km/, "la course de la semaine n'est pas nommée");
   // Sans texte déjà écrit, un LIEN vers la carte — jamais un texte rédigé pour l'occasion.
-  assert.match(m.text, /Lire le bilan du coach : https:\/\/pacevo\.fr\/dashboard/);
+  assert.match(m.text, /Lire le bilan rédigé par IA : https:\/\/pacevo\.fr\/dashboard/);
   assert.ok(!m.html.includes("Découvrir Premium"), "un abonné Premium reçoit l'invitation à Premium");
 });
 
@@ -211,7 +211,11 @@ test("ce qui est inconnu n'a pas de ligne : rien n'est mis à zéro", () => {
 test("le texte du coach, s'il existe déjà, est repris ÉCHAPPÉ ; Starter reçoit l'invitation", () => {
   const m = buildPlanSemaineEmail({ ...SEMAINE, bilan: { faits: faitsDuBilan(ENTREE), texte: "Belle semaine <b>régulière</b>." } })!;
   assert.ok(m.html.includes("Belle semaine &lt;b&gt;régulière&lt;/b&gt;."), "le texte du coach n'est pas échappé");
-  assert.ok(!m.text.includes("Lire le bilan du coach"), "le lien remplace un texte déjà écrit");
+  assert.ok(!m.text.includes("Lire le bilan rédigé par IA"), "le lien remplace un texte déjà écrit");
+  // Le texte repris est marqué comme rédigé par IA, dans le HTML ET dans la version texte
+  // (audit juridique du 30/11/2026, I1 : il était présenté comme le bilan « du coach »).
+  assert.ok(m.html.includes("data-ai-generated") && m.html.includes("Rédigé par IA (Gemini, de Google)"), "le bilan repris dans l'e-mail ne dit plus qu'il est rédigé par IA (HTML)");
+  assert.ok(m.text.includes("(Rédigé par IA (Gemini, de Google)"), "le bilan repris dans l'e-mail ne dit plus qu'il est rédigé par IA (texte)");
   const starter = buildPlanSemaineEmail({ ...SEMAINE, teaserPremium: true })!;
   assert.match(starter.html, /href="https:\/\/pacevo\.fr\/pricing"[^>]*>Découvrir Premium/, "Starter ne voit pas ce que Premium ajouterait");
   assert.ok(!starter.html.includes("Ta semaine écoulée"), "Starter reçoit le bilan réservé à Premium");

@@ -156,7 +156,7 @@ export function empreintePlan(week: JourPlan[], qBudget: number): string {
   return `${qBudget}|${week.map((d) => `${d.date}:${d.type}`).join(",")}`;
 }
 
-export const CONSIGNE_AJUSTEMENT = `Tu es un entraîneur de course à pied. On te donne un plan de 7 jours DÉJÀ CALCULÉ et les contraintes qui l'ont produit.
+export const CONSIGNE_AJUSTEMENT = `Tu es une IA (Gemini) qui rédige avec les connaissances d'un entraîneur de course à pied ; tu ne te présentes jamais comme une personne ni comme le coach de l'athlète. On te donne un plan de 7 jours DÉJÀ CALCULÉ et les contraintes qui l'ont produit.
 
 Tu ne réécris pas le plan. Tu proposes AU PLUS UN ajustement, celui qui apporterait le plus — ou tu dis qu'il n'y a rien à changer, ce qui est souvent la bonne réponse.
 
