@@ -44,6 +44,9 @@ export type DonneesFiche = {
   vma: { vma: number; source: SourceVma | null };
   /** Test VMA à éviter (`testVmaAEviter` : avis médical attendu, marche-course, lecture en panne). */
   testVmaExclu?: boolean;
+  /** Une séance de qualité n'est pas à suggérer (`qualiteAEviterDe` : test VMA à éviter, ou plan du coach
+   *  sans qualité cette semaine) : la fiche VFC ne dit plus « bon jour pour la qualité » (audit santé, 30/11/2026). */
+  qualiteExclue?: boolean;
   objectif: { race: string; distanceKm: number; raceDate: string; targetSeconds: number; targetTime: string } | null;
   plan: { start_date?: string | null; created_at?: string | null; race_date?: string | null } | null;
   fcRepos: number | null;
@@ -165,7 +168,7 @@ function vfc(d: DonneesFiche): Fiche {
   const statut = { ancienne: { libelle: t.ancienne, ton: "neutre" as Ton }, auDessus: { libelle: t.auDessus, ton: "excellent" as Ton }, normale: { libelle: t.normale, ton: "bon" as Ton }, sous: { libelle: t.sous, ton: "alerte" as Ton } }[etat];
   const v = nb(L, s.dernier), b = nb(L, s.base), e = nb(L, Math.abs(ecart));
   const verdict = etat === "ancienne" ? t.verdictAncienne(v, s.jours ?? 0)
-    : etat === "auDessus" ? t.verdictAuDessus(v, e, b) : etat === "normale" ? t.verdictNormale(v, e, b) : t.verdictSous(v, e, b);
+    : etat === "auDessus" ? (d.qualiteExclue ? t.verdictAuDessusSansQualite(v, e, b) : t.verdictAuDessus(v, e, b)) : etat === "normale" ? t.verdictNormale(v, e, b) : t.verdictSous(v, e, b);
   // Le graphe : jusqu'à 60 mesures, et la moyenne glissante de 7 mesures.
   const mesures = d.vfc.slice(0, 60).filter((h) => h.hrv_ms != null).reverse();
   const points: Point[] = mesures.map((h) => ({ date: dateMini(L, h.date), valeur: Number(h.hrv_ms) }));
@@ -198,7 +201,8 @@ function vfc(d: DonneesFiche): Fiche {
     calcul: [t.cBase(s.n, b), t.cEcart(v, b, signe(L, ecart), signe(L, pct, 1)), t.cSeuil(nb(L, seuil))],
     reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes(b, nb(L, seuil)), ["excellent", "bon", "alerte"], etat === "auDessus" ? 0 : etat === "normale" ? 1 : etat === "sous" ? 2 : -1) },
     conseils: [
-      etat === "ancienne" ? t.conseilAncienne : etat === "auDessus" ? t.conseilAuDessus : etat === "normale" ? t.conseilNormale : t.conseilSous,
+      // Plan sans qualité ou cadre de santé : « suis ton plan », jamais « bon jour pour la qualité ».
+      etat === "ancienne" ? t.conseilAncienne : etat === "auDessus" ? (d.qualiteExclue ? t.conseilNormale : t.conseilAuDessus) : etat === "normale" ? t.conseilNormale : t.conseilSous,
       // Apple Watch en réglages par défaut : le réglage qui donne une VFC de nuit.
       ...(d.metriqueVfc === "sdnn" ? [t.conseilSdnn] : []),
       t.conseilGeneral,
