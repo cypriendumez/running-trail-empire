@@ -30,13 +30,30 @@ export type LiensDetail = {
 const http = (u: string | null | undefined) => (typeof u === "string" && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
 
 /** Le meilleur lien d'inscription : direct, sinon le site officiel, sinon la fiche du calendrier. */
-export function lienInscription(d: LiensDetail | null | undefined): { url: string; sorte: "inscription" | "officiel" | "fiche" } | null {
+export function lienInscription(
+  d: LiensDetail | null | undefined, course?: { name?: string | null; city?: string | null },
+): { url: string; sorte: "inscription" | "officiel" | "fiche" | "recherche" } | null {
   const direct = http(d?.inscription_url);
   if (direct) return { url: direct, sorte: "inscription" };
   const site = http(d?.site_officiel);
   if (site) return { url: site, sorte: "officiel" };
   const fiche = http(d?.registration_url);
+  // ⚠️ UNE SOURCE MORTE NE MÈNE PLUS À LA COURSE (29/11/2026). jogging-plus.com redirige
+  // désormais vers un autre site (running.life), souvent vers la page d'accueil de son
+  // calendrier : « Semi-marathon Locronan-Quimper » n'y menait à rien. Plutôt qu'un lien
+  // qui trompe, une RECHERCHE nommée comme telle, avec le nom et la ville de la course.
+  if (fiche && sourceMorte(fiche)) {
+    const nom = String(course?.name ?? "").trim();
+    if (!nom) return null;
+    const q = `${nom}${course?.city ? ` ${course.city}` : ""} course inscription`;
+    return { url: `https://www.google.com/search?q=${encodeURIComponent(q)}`, sorte: "recherche" };
+  }
   return fiche ? { url: fiche, sorte: "fiche" } : null;
+}
+
+/** Les calendriers qui ne servent plus leurs fiches (jogging-plus.com → running.life, 2026). */
+export function sourceMorte(url: string): boolean {
+  try { return /(^|\.)jogging-plus\.com$/i.test(new URL(url).hostname); } catch { return false; }
 }
 
 /** Le site officiel, quand il est différent du lien d'inscription déjà proposé. */

@@ -17,13 +17,13 @@ export function LiensCourse({ detail, course, d, couleur }: {
   /** Couleur du bouton principal sur la carte (celle du type de course) ; absente = style de la liste. */
   couleur?: string;
 }) {
-  const insc = lienInscription(detail);
+  const insc = lienInscription(detail, course);
   const site = lienSiteOfficiel(detail);
   const classement = lienClassement(detail, course);
   // Le tracé publié par l'organisateur (veille des pages officielles, migration 034).
   const parcours = lienSortantPropre(detail?.parcours_url);
   const editions = editionsAAfficher(detail?.resultats_editions, classement?.direct ? classement : null, course);
-  const libelle = insc?.sorte === "inscription" ? d["reg.inscription"] : insc?.sorte === "officiel" ? d["reg.officiel"] : d["register"];
+  const libelle = insc?.sorte === "inscription" ? d["reg.inscription"] : insc?.sorte === "officiel" ? d["reg.officiel"] : insc?.sorte === "recherche" ? d["reg.chercher"] : d["register"];
   return (
     <div className="w-full space-y-2">
       {insc && (
@@ -32,7 +32,7 @@ export function LiensCourse({ detail, course, d, couleur }: {
             ? "flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
             : "btn-secondary w-full justify-center text-sm"}
           style={couleur ? { backgroundColor: couleur } : undefined}>
-          <ExternalLink className="h-4 w-4" />{libelle}
+          {insc.sorte === "recherche" ? <Search className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}{libelle}
         </a>
       )}
       {site && (
