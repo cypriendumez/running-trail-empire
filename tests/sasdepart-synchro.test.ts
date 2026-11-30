@@ -27,7 +27,7 @@ function fausseBase(tables: Record<string, Ligne[]>, o: { refuse?: string } = {}
   const client = {
     from(table: string) {
       const filtres: ((r: Ligne) => boolean)[] = [];
-      let op = "select"; let valeurs: unknown = null;
+      let op = "select"; let valeurs: unknown = null; let fenetre: [number, number] | null = null;
       const lire = (r: Ligne, k: string) => k.includes("->>") ? (r[k.split("->>")[0]] as Ligne | undefined)?.[k.split("->>")[1]] : r[k];
       const b = {
         select() { return b; },
@@ -36,6 +36,9 @@ function fausseBase(tables: Record<string, Ligne[]>, o: { refuse?: string } = {}
         in(k: string, v: unknown[]) { filtres.push((r) => v.map(String).includes(String(lire(r, k)))); return b; },
         eq(k: string, v: unknown) { filtres.push((r) => String(lire(r, k)) === String(v)); return b; },
         gte(k: string, v: string) { filtres.push((r) => String(r[k] ?? "") >= v); return b; },
+        order() { return b; },
+        limit() { return b; },
+        range(a: number, z: number) { fenetre = [a, z]; return b; },
         insert(v: Ligne[]) { op = "insert"; valeurs = v; return b; },
         update(v: Ligne) { op = "update"; valeurs = v; return b; },
         delete() { op = "delete"; return b; },
@@ -46,7 +49,9 @@ function fausseBase(tables: Record<string, Ligne[]>, o: { refuse?: string } = {}
           if (op === "insert") { for (const v of valeurs as Ligne[]) t.push({ id: `id-${n++}`, ...v }); ecrits.push({ op, table, valeurs }); }
           if (op === "update") { for (const r of vise) Object.assign(r, valeurs as Ligne); ecrits.push({ op, table, valeurs, ids: vise.map((r) => r.id) }); }
           if (op === "delete") { tables[table] = t.filter((r) => !vise.includes(r)); ecrits.push({ op, table, ids: vise.map((r) => r.id) }); }
-          return Promise.resolve(res({ data: op === "select" ? vise : null, error: null }));
+          // Comme PostgREST : jamais plus de 1 000 lignes par réponse, et SANS erreur.
+          const servi = fenetre ? vise.slice(fenetre[0], fenetre[1] + 1) : vise;
+          return Promise.resolve(res({ data: op === "select" ? servi.slice(0, 1000) : null, error: null }));
         },
       };
       return b;
@@ -95,33 +100,35 @@ const course = (slug: string, km: number, o: Ligne = {}) => ({ id: `id-${slug}-$
     assert.ok(!b.tables.races.some((x) => x.source_id === sid("doublon", 12)), "le doublon a été ajouté");
   });
 
-  await test("mise à jour : date ESTIMÉE suivie, date confirmée, nom et ville jamais touchés ; lien ajouté s'il manque, jamais effacé", async () => {
+  await test("mise à jour : date JAMAIS touchée (estimée, confirmée ou passée) ; nom et ville non plus ; liens ajoutés colonne par colonne s'ils manquent, jamais remplacés ni effacés", async () => {
     const b = fausseBase({ races: [
-      course("est", 12, { date: "2027-03-01", date_confirmee: false, name: "Nom corrigé", city: "Ville corrigée", registration_url: null }),
-      course("conf", 12, { date: "2027-02-01", date_confirmee: true, registration_url: "https://organisateur.fr/" }),
-      course("fiche", 12, { source_id: "sasdepart:trail/fiche/:12", registration_url: "https://lien-trouve.fr/" }),
+      course("est", 12, { date: "2027-03-01", date_confirmee: false, name: "Nom corrigé", city: "Ville corrigée", registration_url: null, inscription_url: "https://veille-a-trouve.fr/" }),
+      course("conf", 12, { date: "2027-02-01", date_confirmee: true, registration_url: "https://organisateur.fr/", inscription_url: null }),
+      course("fiche", 12, { source_id: "sasdepart:trail/fiche/:12", registration_url: "https://lien-trouve.fr/", inscription_url: "https://lien-trouve.fr/i" }),
     ] });
     await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(
       ligne("est", { nom: "Autre nom", lien: "https://in.njuko.com/est" }), ligne("conf", { lien: "https://autre.fr/" }), ligne("fiche", { lien: "/trail/fiche/" }))), sansGeo);
     const [est, conf, fiche] = b.tables.races;
-    assert.equal(est.date, "2027-03-14", "la date estimée n'a pas suivi"); assert.equal(est.date_confirmee, true);
+    assert.equal(est.date, "2027-03-01", "une date estimée a été déplacée"); assert.equal(est.date_confirmee, false);
+    assert.equal(conf.date, "2027-02-01", "une date confirmée a été réécrite");
     assert.equal(est.name, "Nom corrigé"); assert.equal(est.city, "Ville corrigée");
     assert.equal(est.registration_url, "https://in.njuko.com/est", "le lien manquant n'a pas été ajouté");
-    assert.equal(conf.date, "2027-02-01", "une date confirmée a été réécrite");
+    assert.equal(est.inscription_url, "https://veille-a-trouve.fr/", "inscription_url posée par la veille a été écrasée");
     assert.equal(conf.registration_url, "https://organisateur.fr/", "un lien existant a été remplacé");
+    assert.equal(conf.inscription_url, "https://autre.fr/", "inscription_url manquante non ajoutée");
     assert.equal(fiche.registration_url, "https://lien-trouve.fr/", "un lien a été effacé");
     for (const r of [est, conf, fiche]) assert.equal(r.source_date_maj, "2026-12-01", "la date du relevé n'est pas rafraîchie");
     for (const e of b.ecrits.filter((x) => x.op === "update")) {
       const k = Object.keys(e.valeurs as Ligne);
-      assert.ok(!k.some((c) => ["name", "city", "type", "latitude", "longitude", "elevation_gain_m", "distance_km"].includes(c)), `champ interdit écrit : ${k}`);
+      assert.ok(!k.some((c) => ["date", "date_confirmee", "name", "city", "type", "latitude", "longitude", "elevation_gain_m", "distance_km"].includes(c)), `champ interdit écrit : ${k}`);
     }
   });
 
-  await test("une date estimée VISÉE par un coureur n'est pas déplacée", async () => {
-    const b = fausseBase({ races: [course("vise", 12, { date: "2027-03-01", date_confirmee: false, name: "Trail Visé" })],
-      notifications: [{ type: "race_objective", data: { race: "trail visé", raceDate: "2027-03-01" } }] });
-    await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(ligne("vise"))), sansGeo);
-    assert.equal(b.tables.races[0].date, "2027-03-01");
+  await test("une page déjà relue aujourd'hui n'est pas relue (au plus une fois par jour, même job relancé)", async () => {
+    const b = fausseBase({ races: [course("a", 12, { source_date_maj: "2026-12-01" })] });
+    let lue = false;
+    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, async () => { lue = true; return new Response(pageHtml(ligne("a"))); }, sansGeo);
+    assert.equal(lue, false, "la page a été relue le même jour"); assert.equal(r.dejaLue, true); assert.equal(b.ecrits.length, 0);
   });
 
   const presentes = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
@@ -155,18 +162,26 @@ const course = (slug: string, km: number, o: Ligne = {}) => ({ id: `id-${slug}-$
     assert.equal(r2.retirees, 0); assert.equal(petite.tables.races.length, 4);
   });
 
+  await test("plus de 1 000 objectifs en base : celui du 1 500e coureur protège encore sa course", async () => {
+    const autres = Array.from({ length: 1499 }, (_, i) => ({ id: `n${String(i).padStart(5, "0")}`, type: "planned_race", data: { name: `Autre ${i}`, date: "2027-05-01" } }));
+    const b = fausseBase({
+      races: [...presentes(30).map((s) => course(s, 12)), course("visee", 12, { name: "Trail Lointain" })],
+      notifications: [...autres, { id: "n99999", type: "race_objective", data: { race: "Trail Lointain", raceDate: "2027-03-14" } }],
+    });
+    await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(30).map((s) => ligne(s)))), sansGeo);
+    assert.ok(b.tables.races.some((x) => x.id === "id-visee-12"), "l'objectif au-delà de 1 000 lignes n'a rien protégé");
+  });
+
   await test("plus de 3 disparitions d'un coup sur une page : AUCUN retrait", async () => {
     const b = fausseBase({ races: [...presentes(40), "d1", "d2", "d3", "d4"].map((s) => course(s, 12)) });
     const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(40).map((s) => ligne(s)))), sansGeo);
     assert.equal(r.retirees, 0); assert.equal(r.retraitSuspendu, true); assert.equal(b.tables.races.length, 44);
   });
 
-  await test("références des coureurs illisibles : ni retrait ni date déplacée", async () => {
-    const b = fausseBase({ races: [...presentes(30).map((s) => course(s, 12)), course("partie", 12), course("est", 12, { date: "2027-01-01", date_confirmee: false })] },
-      { refuse: "select:notifications" });
-    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(30).map((s) => ligne(s)), ligne("est"))), sansGeo);
-    assert.equal(r.retirees, 0); assert.ok(b.tables.races.some((x) => x.id === "id-partie-12"));
-    assert.equal(b.tables.races.find((x) => x.id === "id-est-12")!.date, "2027-01-01");
+  await test("références des coureurs illisibles : aucun retrait", async () => {
+    const b = fausseBase({ races: [...presentes(30).map((s) => course(s, 12)), course("partie", 12)] }, { refuse: "select:notifications" });
+    const r = await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(...presentes(30).map((s) => ligne(s)))), sansGeo);
+    assert.equal(r.retirees, 0); assert.equal(r.retraitSuspendu, true); assert.ok(b.tables.races.some((x) => x.id === "id-partie-12"));
   });
 
   await test("page illisible, refusée ou sans tableau : rien n'est écrit", async () => {

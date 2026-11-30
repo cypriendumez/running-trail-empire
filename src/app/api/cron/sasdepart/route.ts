@@ -20,6 +20,8 @@ import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecSe
 const PAGES_PAR_TRANCHE = 5;
 const TRANCHES = Math.ceil(PAGES_SASDEPART.length / PAGES_PAR_TRANCHE);
 const PAUSE_MS = 4000;
+/** Budget d'un appel (maxDuration 60 s) : au-delà, les pages restantes attendent le lendemain. */
+const BUDGET_MS = 40_000;
 
 export async function GET(req: Request) {
   const attendu = process.env.CRON_SECRET;
@@ -34,9 +36,14 @@ export async function GET(req: Request) {
   const admin = createAdminClient();
   const aujourdhui = jourFrance();
   const bilans: BilanPage[] = [];
+  const debut = Date.now();
   for (const [i, page] of pages.entries()) {
+    if (Date.now() - debut > BUDGET_MS) {
+      bilans.push({ page, lues: 0, ajoutees: 0, misesAJour: 0, retirees: 0, gardees: 0, passager: true, erreur: "reportée au lendemain (budget de temps)" });
+      continue;
+    }
     if (i) await new Promise((r) => setTimeout(r, PAUSE_MS));
-    const b = await synchroniserPage(admin, page, aujourdhui, new Date().toISOString());
+    const b = await synchroniserPage(admin, page, aujourdhui, new Date().toISOString(), undefined, undefined, debut + BUDGET_MS);
     bilans.push(b);
     if (b.erreur) {
       const e = { source: "sasdepart", url: `/api/cron/sasdepart?tranche=${tranche}`, message: `${page} : ${b.erreur}`.slice(0, 500) };
