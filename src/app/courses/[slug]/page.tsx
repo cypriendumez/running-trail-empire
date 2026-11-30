@@ -34,7 +34,7 @@ const CHAMPS = "id,name,city,department,region,date,distance_km,elevation_gain_m
 // Migration 032 (inscription directe, site officiel, classement, heure, date confirmée).
 // ⚠️ Lus seulement s'ils existent : avant la migration, les demander ferait échouer la
 // requête (42703) et la page répondrait 404 — pour 10 000 pages indexées.
-const CHAMPS_032 = ",site_officiel,inscription_url,resultats_url,resultats_annee,heure_depart,date_confirmee,source_id,source_date_maj";
+const CHAMPS_032 = ",site_officiel,inscription_url,resultats_url,resultats_annee,heure_depart,date_confirmee,source_date_maj,source_id";
 
 /**
  * ⚠️ RECHERCHE PAR PRÉFIXE D'IDENTIFIANT, PAS PAR NOM. L'adresse se termine par les
