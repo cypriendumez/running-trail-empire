@@ -241,13 +241,15 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
   });
 
   // ── 8. FINISHERS ET JOGGING-PLUS : EN PAUSE TANT QU'ILS N'ONT PAS DIT OUI ───────
-  await t("jogging-plus.com reste sur la liste d'opposition (défi anti-robot) ; finishers.com en est sorti sur décision écrite", () => {
+  await t("jogging-plus.com, running.life et finishers.com sont sur la liste d'opposition (CGU du 27/10/2026)", () => {
     assert.ok(SITES_EXCLUS.includes("jogging-plus.com"), "jogging-plus n'est plus sur la liste d'opposition");
     assert.equal(siteExclu("https://www.jogging-plus.com/calendrier/x"), true);
-    // 03/10/2026 : Cyprien, informé des CGU, reprend la mise à jour Finishers jusqu'au
-    // lancement. La décision doit rester ÉCRITE à côté de la liste, datée.
-    assert.equal(siteExclu("https://www.finishers.com/course/x"), false);
-    assert.match(lire("src/lib/races/robot.ts"), /RETIRÉ de cette liste le 03\/10\/2026 sur décision de Cyprien/);
+    assert.equal(siteExclu("https://running.life/fr/evenement/x"), true);
+    // 29/11/2026 : les CGU de finishers du 27/10/2026 interdisent, sauf accord écrit préalable,
+    // les robots et la constitution d'un calendrier (art. 13.2 à 13.4). La décision du 03/10
+    // portait sur l'ancienne version. Ne retirer la ligne qu'avec un accord ÉCRIT, daté ici.
+    assert.equal(siteExclu("https://www.finishers.com/course/x"), true);
+    assert.match(lire("src/lib/races/robot.ts"), /REMIS ICI : les CGU de finishers ont changé le 27\/10\/2026/);
   });
 
   await t("si finishers revient sur la liste, la collecte du mardi s'arrête sans requête ni casse", () => {

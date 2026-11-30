@@ -26,10 +26,18 @@ export const SITES_EXCLUS: readonly string[] = [
   // pause le 02/10/2026, puis RETIRÉ de cette liste le 03/10/2026 sur décision de Cyprien,
   // informé : la mise à jour reprend jusqu'au lancement, et la demande d'accord écrit part
   // au lancement (messages rédigés). Remettre « "finishers.com", » ici arrête tout.
+  // 29/11/2026 — REMIS ICI : les CGU de finishers ont changé le 27/10/2026 (art. 13.2 droit
+  // du producteur sur le calendrier, 13.3 opposition à la fouille de données, 13.4 « sauf
+  // accord écrit préalable », robots et constitution d'un calendrier interdits). La décision
+  // du 03/10 portait sur la version du 09/02/2024 ; verdict @Trésorier du 29/11 : REFUSÉ.
+  // La collecte du mardi s'arrête sans requête. On ne relance qu'avec un accord ÉCRIT.
+  "finishers.com",
   // 02/10/2026 — jogging-plus.com oppose un défi anti-robot à toute requête automatique
   // depuis juin 2026 : un refus technique explicite. Rien ne le contourne ; on ne réessaie
   // plus jusqu'à un accord.
   "jogging-plus.com",
+  // 29/11/2026 — running.life a repris jogging-plus.com : aucune licence écrite.
+  "running.life",
 ];
 
 /** Ce site a-t-il refusé d'être lu ? Une adresse illisible est traitée comme exclue (prudence). */
