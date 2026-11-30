@@ -20,7 +20,20 @@ export type LigneNotification = {
   id: string; type: string; title: string; body: string | null; read: boolean; created_at: string;
   /** Jour de la séance (`data->>date`), pour les `coach_session` : cite le plan dans l'ordre des jours. */
   date?: string | null;
+  /** `data->>ia` : texte écrit par le modèle (séance proposée par IA et publiée par l'éditeur…). */
+  ia?: boolean | string | null;
 };
+
+/**
+ * Les types TOUJOURS rédigés par le modèle : l'analyse de séance des outils de l'éditeur
+ * (`session_ai_analysis`, Gemini) et sa forme historique. Le panneau les marque « Rédigé par
+ * IA » même pour les lignes écrites avant que la donnée porte `data.ia` (audit du 30/11/2026).
+ */
+export const TYPES_IA = new Set(["session_ai_analysis", "seance_analyse"]);
+
+/** La ligne porte-t-elle un texte du modèle ? (`data->>ia` arrive en texte : « true »). */
+export const estIa = (l: Pick<LigneNotification, "type" | "ia">): boolean =>
+  TYPES_IA.has(l.type) || l.ia === true || l.ia === "true";
 
 export type EntreePanneau = {
   /** Clé stable : l'identifiant de la ligne, ou `plan:<jour>` pour un regroupement. */
@@ -30,6 +43,8 @@ export type EntreePanneau = {
   corps: string | null;
   lue: boolean;
   at: string;
+  /** Vrai : l'entrée affiche la mention « Rédigé par IA » (règlement IA, art. 50). */
+  ia: boolean;
 };
 
 /** Les types qui sont une nouvelle POUR la personne connectée. Tout le reste est du bruit. */
@@ -68,6 +83,7 @@ export function construirePanneau(
       corps: l.body,
       lue: l.read,
       at: l.created_at,
+      ia: estIa(l),
     });
   }
 
@@ -92,6 +108,8 @@ export function construirePanneau(
       lue: g.every((x) => x.read),
       // L'heure de la plus récente : c'est le moment où le plan a bougé.
       at: g.map((x) => x.created_at).sort().at(-1) ?? g[0].created_at,
+      // Une seule séance proposée par IA dans la mise à jour suffit à la signaler.
+      ia: g.some(estIa),
     });
   }
 

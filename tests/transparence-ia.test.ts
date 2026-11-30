@@ -22,6 +22,8 @@ import { LEGAL } from "../src/app/legalI18n";
 import { T } from "../src/lib/i18n/translations";
 import { SOUS_TRAITANTS } from "../src/lib/brand/editeur";
 import { appliquerConseils, ETIQUETTE_IA } from "../src/lib/ai/relectureSemaine";
+import { MENTION_IA, MENTION_PLAN_IA, MENTION_PLAN_IA_RELU } from "../src/lib/ai/mentionIa";
+import { construirePanneau } from "../src/lib/notifications/panneau";
 
 let ok = 0, ko = 0;
 function t(nom: string, f: () => void) {
@@ -115,6 +117,8 @@ t("aucun fichier de src/ ne demande à un modèle de taire qu'il est une IA", ()
     /(ne\s+)?(cache|dissimule|tais)\s+(le fait\s+)?(que tu es|que c'est)\s+(une |un )?(IA|intelligence artificielle|robot|modèle)/i,
     /(do not|don't|never)\s+(mention|say|reveal|disclose|admit)\s+(that\s+)?(you('re| are)|it is|it's)\s+(an?\s+)?(AI|bot|robot|language model|machine)/i,
     /(fais|fait)[- ]toi passer pour un (humain|vrai coach)|pretend (to be|you are) (a )?human/i,
+    // « Zéro mention IA » (generate-plan, trouvé le 30/11/2026) : la même consigne en trois mots.
+    /z[ée]ro mention (de l'|d')?(IA|intelligence artificielle)|aucune mention (de l'|d')?(IA|intelligence artificielle)|no mention of (AI|being an AI)/i,
   ];
   const fautes: string[] = [];
   for (const f of fichiers("src")) {
@@ -136,7 +140,7 @@ t("l'analyse de séance : titre « IA », aucun « coach », mention sous le tex
     assert.match(d["an.mention"] ?? "", IA, `${l} : la mention « rédigé par IA » manque`);
   }
   const comp = code("src/components/activity/AnalyseCoach.tsx");
-  assert.match(comp, /<div className="space-y-2" data-ai-generated>[\s\S]*?<p className="text-xs text-zinc-400">\{textes\.mention\}<\/p>/, "l'analyse rendue n'affiche plus la mention « rédigé par IA »");
+  assert.match(comp, /<div className="space-y-2" data-ai-generated>[\s\S]*?<p className="text-xs text-zinc-500">\{textes\.mention\}<\/p>/, "l'analyse rendue n'affiche plus la mention « rédigé par IA »");
   assert.match(code("src/app/dashboard/activite/page.tsx"), /mention: T\[langue\]\["an\.mention"\]/, "la page de l'activité ne passe plus la mention");
 });
 
@@ -302,6 +306,85 @@ t("la route des cours ne marque « ia » que le texte du modèle, jamais la rép
   assert.match(src, /return NextResponse\.json\(\{ reply: out\.text, ia: true \}\);/, "la réponse du modèle part sans le drapeau `ia`");
   assert.match(src, /return NextResponse\.json\(\{ reply: APTITUDE_CHAT\[[^\n]*\] \}\);/, "la réponse fixe de l'avis médical attendu a changé de forme");
   assert.doesNotMatch(src, /reply: APTITUDE_CHAT\[[^\n]*ia: true/, "la réponse fixe est marquée « rédigée par IA » alors qu'elle ne l'est pas");
+});
+
+console.log("\n=== DÉCISION DU 30/11 : LES OUTILS DE L'ÉDITEUR GARDÉS, ÉTIQUETÉS IA ===\n");
+
+t("aucune invite (src/app/api, src/lib/ai) ne présente le modèle en coach humain d'élite", () => {
+  // Le CODE seul (commentaires retirés) : un commentaire qui raconte l'ancienne invite n'en est pas une.
+  const INTERDIT = /vrai coach humain|20 ans d'expérience|niveau ÉLITE|comme entre coachs|ton de coach expert, humain/i;
+  const fautes = [...fichiers("src/app/api"), ...fichiers("src/lib/ai")]
+    .flatMap((f) => { const m = code(f).match(INTERDIT); return m ? [`${f} : « ${m[0]} »`] : []; });
+  assert.deepEqual(fautes, [], `invite qui fait passer le modèle pour un coach humain : ${fautes.join(" | ")}`);
+});
+
+t("les invites des outils de l'éditeur : une IA qui rédige un BROUILLON, jamais au nom d'un humain", () => {
+  for (const [f, n] of [["src/app/api/admin/analyze-session/route.ts", 2], ["src/app/api/admin/generate-plan/route.ts", 1], ["src/app/api/admin/coach-analyze/route.ts", 1]] as const) {
+    const src = code(f);
+    assert.equal((src.match(/Tu es une IA \(Gemini, de Google\) qui rédige un BROUILLON/g) ?? []).length, n, `${f} : l'invite ne dit plus que le modèle est une IA qui rédige un brouillon`);
+    assert.equal((src.match(/Tu n'écris jamais au nom d'un humain/g) ?? []).length, n, `${f} : l'invite ne défend plus au modèle d'écrire au nom d'un humain`);
+  }
+});
+
+t("les mentions « IA » partagées existent dans les 5 langues et nomment Gemini", () => {
+  for (const table of [MENTION_IA, MENTION_PLAN_IA, MENTION_PLAN_IA_RELU]) {
+    for (const l of LANGUES) { assert.match(table[l] ?? "", IA, `${l} : mention sans « IA »`); assert.match(table[l] ?? "", /Gemini/); }
+  }
+});
+
+t("tout texte du modèle écrit chez un coureur par une route admin porte la mention", () => {
+  // Les routes admin qui appellent Gemini ET écrivent dans `notifications` d'un coureur.
+  const appelleGemini = (s: string) => /generativelanguage\.googleapis\.com|generateContent\(/.test(s);
+  const ecritNotif = (s: string) => /from\("notifications"\)\.insert\(/.test(s);
+  const admin = fichiers("src/app/api/admin");
+  const ecrivains = admin.filter((f) => { const s = code(f); return appelleGemini(s) && ecritNotif(s); }).sort();
+  assert.deepEqual(ecrivains, ["src/app/api/admin/analyze-session/route.ts"], "une route admin écrit un texte de Gemini chez un coureur sans être vérifiée ici");
+  const an = code("src/app/api/admin/analyze-session/route.ts");
+  assert.match(an, /const mention = mentionIa\(/, "l'analyse de séance n'a plus sa mention");
+  assert.match(an, /body: `\$\{analysis\.slice\(0, 300\)\}\\n\\n\$\{mention\}`,\s*data: \{ date: day, summary, analysis, nextSession, week, ia: true, mention \},/, "l'analyse part chez le coureur sans la mention (corps et donnée)");
+  // Les séances que les outils de l'éditeur publient (`coach_session`) : marquées quand elles viennent du modèle.
+  for (const f of ["src/app/api/admin/publish-plan/route.ts", "src/app/api/admin/assign-session/route.ts"]) {
+    const s = code(f);
+    assert.match(s, /if \(ia === true\) \{[\s\S]{0,200}marqueIa = \{ ia: true, mention: mentionPlanIa\(/, `${f} : une séance proposée par IA n'est plus marquée`);
+    assert.match(s, /\.\.\.\(marqueIa \?\? \{\}\),/, `${f} : la marque IA n'est plus écrite dans la séance`);
+  }
+  const ecran = code("src/components/admin/SessionDetail.tsx");
+  assert.match(ecran, /fetch\("\/api\/admin\/assign-session"[\s\S]{0,400}ia: true \}\)/, "l'écran de séance publie la séance de l'IA sans la marquer");
+  assert.match(ecran, /body: JSON\.stringify\(\{ user_id: user, sessions, auto, ia: true \}\)/, "l'écran de séance publie le plan de l'IA sans le marquer");
+  // Le plan envoyé par e-mail (generate-plan → send-email) porte la mention « proposé par IA, relu ».
+  assert.match(code("src/app/api/admin/generate-plan/route.ts"), /const plan = brouillon \? `\$\{brouillon\}\\n\\n— \$\{mentionPlanIaRelu\(/, "le plan rédigé par IA part par e-mail sans mention");
+});
+
+t("l'affichage montre la mention : panneau, carte du jour, calendrier, e-mail du lundi", () => {
+  // Le panneau : une analyse est TOUJOURS de l'IA ; une mise à jour du plan l'est si une séance porte `data.ia`.
+  const lib = { planMaj: "Plan mis à jour", seances: (n: number) => `${n} séances` };
+  const L = (id: string, type: string, extra: object = {}) => ({ id, type, title: id, body: null, read: false, created_at: "2026-11-30T08:00:00Z", ...extra });
+  const e = construirePanneau([L("a1", "session_ai_analysis"), L("m1", "coach_message"), L("p1", "coach_session", { date: "2026-11-30", ia: "true" })], lib);
+  assert.deepEqual(e.map((x) => [x.cle, x.ia]).sort(), [["a1", true], ["m1", false], ["plan:2026-11-30", true]], "le panneau ne marque plus ce qui vient du modèle");
+  const sansIa = construirePanneau([L("p2", "coach_session", { date: "2026-11-30" })], lib);
+  assert.equal(sansIa[0].ia, false, "le plan calculé (sans IA) est marqué « IA » à tort");
+  assert.match(code("src/components/layout/TopBar.tsx"), /\{e\.ia && <div data-ai-generated[^>]*>\{e\.type === "plan" \? mentionPlanIa\(lang\) : mentionIa\(lang\)\}<\/div>\}/, "le panneau n'affiche plus la mention");
+  assert.match(code("src/app/api/notifications/route.ts"), /ia:data->>ia/, "l'API du panneau ne lit plus le drapeau IA");
+  const bento = code("src/components/dashboard/BentoDashboard.tsx");
+  assert.equal((bento.match(/\{coachSession\?\.ia && <p data-ai-generated[^>]*>\{mentionPlanIa\(lang\)\}<\/p>\}/g) ?? []).length, 2, "la carte de la séance du jour ne dit plus qu'elle est proposée par IA");
+  assert.match(code("src/app/dashboard/page.tsx"), /ia: cn\.data\.ia === true \}/, "le tableau de bord ne transmet plus le drapeau IA");
+  assert.match(code("src/components/training/CalendarView.tsx"), /\{coach\.ia && <p data-ai-generated[^>]*>\{mentionPlanIa\(lang\)\}<\/p>\}/, "le calendrier ne dit plus qu'une séance est proposée par IA");
+  assert.match(code("src/app/dashboard/calendrier/page.tsx"), /\.\.\.\(d\.ia === true \? \{ ia: true \} : \{\}\)/, "le calendrier ne reçoit plus le drapeau IA");
+  const mail = code("src/lib/notify/planSemaine.ts");
+  assert.match(mail, /if \(avecIa\) lignes\.push\(`\(\$\{mentionPlanIa\(i\.lang\)\}\)`\);/, "l'e-mail du lundi (texte) ne dit plus qu'une séance est proposée par IA");
+  assert.match(mail, /\$\{avecIa \? `<div data-ai-generated="true"[^`]*\$\{esc\(mentionPlanIa\(i\.lang\)\)\}<\/div>` : ""\}/, "l'e-mail du lundi (HTML) ne dit plus qu'une séance est proposée par IA");
+});
+
+t("CGU et confidentialité : le plan AUTOMATIQUE est sans IA ; un plan publié à la main peut l'être, et il est signalé", () => {
+  const NUANCE = { fr: /publie lui-même un plan, une séance ou une analyse préparés avec cette intelligence artificielle, ils sont signalés/, en: /publishes a plan, a session or an analysis for you that was prepared with this artificial intelligence, it is labelled/, de: /Veröffentlicht der Herausgeber selbst einen Plan[^.]*gekennzeichnet/, es: /te publica él mismo un plan[^.]*se indican como tales/, pt: /te publicar ele próprio um plano[^.]*assinalados como tal/ } as const;
+  const AUTO = { fr: /plan d'entraînement automatique/, en: /automatic training plan/, de: /automatische[rn]? Trainingsplan/, es: /plan de entrenamiento automático/, pt: /plano de treino automático/ } as const;
+  for (const l of LANGUES) {
+    const cgu = (LEGAL[l].terms.sections.find((x) => x.title.startsWith("3. "))?.paras ?? []).join(" ");
+    assert.match(cgu, NUANCE[l], `${l} : les CGU ne disent plus qu'un plan publié à la main peut avoir été préparé avec l'IA`);
+    assert.match(cgu, AUTO[l], `${l} : les CGU ne précisent plus que c'est le plan AUTOMATIQUE qui est sans IA`);
+    const fin = (LEGAL[l].privacy.sections.find((x) => x.title.startsWith("3. "))?.list ?? []).join(" ");
+    assert.match(fin, AUTO[l], `${l} : la politique (finalités) ne précise plus le plan automatique`);
+  }
 });
 
 console.log(`\n${ok} test(s) passé(s), ${ko} échec(s)`);

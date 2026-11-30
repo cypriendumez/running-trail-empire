@@ -64,7 +64,7 @@ export function BilanSemaine({ ouvert }: { ouvert: boolean }) {
         parIa ? (
           <div data-ai-generated>
             <p className="mt-2.5 whitespace-pre-line text-sm leading-relaxed text-zinc-700">{texte}</p>
-            <p className="mt-1.5 text-[11px] text-zinc-400">{t.mention}</p>
+            <p className="mt-1.5 text-[11px] text-zinc-500">{t.mention}</p>
           </div>
         ) : (
           <p className="mt-2.5 whitespace-pre-line text-sm leading-relaxed text-zinc-700">{texte}</p>

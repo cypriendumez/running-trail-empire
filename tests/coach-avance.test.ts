@@ -14,6 +14,7 @@ import {
   joursARelire, empreinte, chiffresInconnus, raccourcir, validerConseils, composerPourquoi,
   appliquerConseils, decisionRelecture, JOURS_MAX, APPELS_MAX_JOUR, LONGUEUR_MAX, ETIQUETTE_IA, type JourPlan,
 } from "../src/lib/ai/relectureSemaine";
+import { POURQUOI_MAX } from "../src/lib/coach/consignesPlan";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -113,9 +114,25 @@ console.log("\n=== OÙ LE CONSEIL S'AFFICHE ===\n");
 test("le motif du moteur passe TOUJOURS en premier, et le total tient dans la borne", () => {
   const w = composerPourquoi("Motif du moteur.", "Conseil du coach.");
   assert.equal(w, "Motif du moteur. Conseil du coach.");
-  assert.ok(composerPourquoi("m".repeat(600), "c".repeat(200)).length <= 640);
+  assert.ok(composerPourquoi("m".repeat(600), "c".repeat(200)).length <= POURQUOI_MAX);
   assert.ok(composerPourquoi("m".repeat(600), "c".repeat(200)).endsWith("c".repeat(200)), "le conseil n'est jamais tronqué");
   assert.equal(composerPourquoi("Motif.", ""), "Motif.");
+});
+
+test("relecture du 30/11 : un motif de 400 + l'étiquette IA + un conseil de 240 sortent ENTIERS, 5 langues", () => {
+  // L'étiquette « Conseil rédigé par IA… » mangeait ~50 caractères d'un budget de 640 et coupait
+  // le motif du moteur. La borne (POURQUOI_MAX, = la coupe d'autoCoach) loge maintenant les trois.
+  const motif = "m".repeat(400), conseil = "c".repeat(LONGUEUR_MAX);
+  assert.equal(LONGUEUR_MAX, 240, "précondition : un conseil fait au plus 240 caractères");
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    const semaine = [{ date: "2026-10-01", why: motif, i18n: { [l]: { why: motif } } }];
+    const relue = appliquerConseils(semaine, [{ date: "2026-10-01", lang: l, texte: conseil }]);
+    const why = (l === "fr" ? relue[0].why : relue[0].i18n?.[l]?.why ?? "").slice(0, POURQUOI_MAX);   // + la coupe de l'écriture
+    assert.ok(why.startsWith(motif), `${l} : le motif du moteur est coupé (${why.indexOf(ETIQUETTE_IA[l])} caractères gardés)`);
+    assert.ok(why.endsWith(`${ETIQUETTE_IA[l]}${conseil}`), `${l} : l'étiquette ou le conseil est coupé`);
+  }
+  // La coupe de l'écriture EST la borne : sinon le test simulerait une coupe qui n'existe pas.
+  assert.equal((codeNu("src/lib/ai/autoCoach.ts").match(new RegExp(`why: (?:d|t)\\.why\\.slice\\(0, ${POURQUOI_MAX}\\),`, "g")) ?? []).length, 2, "l'écriture du « pourquoi » ne coupe plus à POURQUOI_MAX");
 });
 
 test("français → le pourquoi canonique ; autre langue → SA traduction, le français intact", () => {

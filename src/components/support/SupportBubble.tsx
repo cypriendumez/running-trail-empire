@@ -194,7 +194,7 @@ export function SupportBubble() {
                       arrive en 0 ms : le dire évite qu'on la prenne pour une réponse
                       bâclée. */}
                   {m.ia ? (
-                    <span data-ai-generated className="mt-1 pl-1 text-[11px] text-zinc-400">{t("ia")}</span>
+                    <span data-ai-generated className="mt-1 pl-1 text-[11px] text-zinc-500">{t("ia")}</span>
                   ) : m.source === "base" && (
                     <span className="mt-1 pl-1 text-[11px] text-zinc-400">{t("instant")}</span>
                   )}

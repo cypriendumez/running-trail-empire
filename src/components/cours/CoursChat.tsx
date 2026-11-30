@@ -140,7 +140,7 @@ export function CoursChat() {
               // (quota, panne) n'en portent pas : ils ne sont pas rédigés par l'IA.
               <div className="flex max-w-[85%] flex-col items-start" {...(m.ia ? { "data-ai-generated": true } : {})}>
                 <RichText texte={m.text} className="rounded-2xl rounded-bl-md bg-zinc-100 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800" />
-                {m.ia && <span className="mt-1 pl-1 text-[11px] text-zinc-400">{d.mention}</span>}
+                {m.ia && <span className="mt-1 pl-1 text-[11px] text-zinc-500">{d.mention}</span>}
               </div>
             )}
           </div>

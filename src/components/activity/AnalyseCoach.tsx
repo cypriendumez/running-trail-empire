@@ -67,7 +67,7 @@ export function AnalyseCoach({ workoutId, textes }: {
           {texte.split("\n").filter((l) => l.trim()).map((l, i) => (
             <p key={i} className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">{l}</p>
           ))}
-          <p className="text-xs text-zinc-400">{textes.mention}</p>
+          <p className="text-xs text-zinc-500">{textes.mention}</p>
           {/* Une réponse coupée ressemble à une réponse : si le serveur l'a détectée, on
               le dit — détecter sans rien en dire ne change rien pour l'athlète. */}
           {tronquee && <p className="text-xs text-amber-600">{textes.tronquee}</p>}

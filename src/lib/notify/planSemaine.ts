@@ -36,6 +36,7 @@ import { faitsDeLaSemaine, TYPE_BILAN } from "@/lib/ai/bilanDonnees";
 import { lignesDuBilan, empreinteBilan, chrono, type FaitsBilan } from "@/lib/ai/bilanSemaine";
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { decaleJour } from "@/lib/streak/compute";
+import { mentionPlanIa } from "@/lib/ai/mentionIa";
 
 /**
  * Une journée du plan. `titre` est déjà dans la langue de l'athlète.
@@ -46,7 +47,9 @@ import { decaleJour } from "@/lib/streak/compute";
  * prescrit fait partie du plan. Mais il ne se COMPTE pas comme une séance — l'e-mail
  * annonçait « 7 séances » pour une semaine qui en contenait six plus un jour de repos.
  */
-export type JourPlan = { date: string; titre: string | null; repos?: boolean };
+export type JourPlan = { date: string; titre: string | null; repos?: boolean;
+  /** Séance proposée par IA et publiée par l'éditeur (`data.ia`) : l'e-mail porte la mention. */
+  ia?: boolean };
 
 /** Le bilan de la semaine écoulée : ses faits calculés, et le texte rédigé par l'IA s'il existe déjà. */
 export type BilanEmail = { faits: FaitsBilan; texte: string | null };
@@ -289,6 +292,10 @@ export function buildPlanSemaineEmail(i: PlanSemaineInput): { subject: string; t
   if (objLine) lignes.push(objLine, "");
   lignes.push(`${t.weekTitle} :`);
   for (const j of jours) lignes.push(`  ${jourLabel(j.date)} — ${j.titre ?? t.rest}`);
+  // Une séance PROPOSÉE par IA et publiée par l'éditeur (`data.ia`) : l'e-mail le dit
+  // (règlement IA, art. 50 ; décision de Cyprien du 30/11/2026).
+  const avecIa = jours.some((j) => j.ia);
+  if (avecIa) lignes.push(`(${mentionPlanIa(i.lang)})`);
   lignes.push("", `${t.cta} : ${i.appUrl}/dashboard/calendrier`, "");
   if (!i.bilan && i.teaserPremium) lignes.push(`${t.teaser} ${t.teaserCta} : ${i.appUrl}/pricing`, "");
   lignes.push("—", t.footer,
@@ -322,7 +329,7 @@ export function buildPlanSemaineEmail(i: PlanSemaineInput): { subject: string; t
             <td style="padding:7px 0;color:#64748b;font-size:14px;white-space:nowrap;vertical-align:top;width:42%">${esc(jourLabel(j.date))}</td>
             <td style="padding:7px 0 7px 12px;font-size:14px;font-weight:${j.titre && !j.repos ? 600 : 400};color:${j.titre && !j.repos ? "#0f172a" : "#94a3b8"}">${esc(j.titre ?? t.rest)}</td>
           </tr>`).join("")}
-         </table>`,
+         </table>${avecIa ? `<div data-ai-generated="true" style="margin-top:8px;font-size:12px;color:#64748b">${esc(mentionPlanIa(i.lang))}</div>` : ""}`,
       )}
       ${bouton(`${i.appUrl}/dashboard/calendrier`, t.cta)}
       ${blocTeaser}`;
@@ -389,19 +396,19 @@ export async function sendPlanSemaineEmail(
 
   // ⚠️ UNE SEULE SÉANCE PAR DATE. Le plan est republié plusieurs fois par jour : sans
   // déduplication, un même mardi apparaîtrait trois fois dans le tableau.
-  const parDate = new Map<string, { titre: string; repos: boolean }>();
-  for (const r of (rows ?? []) as { title?: string | null; data?: { date?: string; sessionType?: string; i18n?: Record<string, { title?: string }> } | null }[]) {
+  const parDate = new Map<string, { titre: string; repos: boolean; ia: boolean }>();
+  for (const r of (rows ?? []) as { title?: string | null; data?: { date?: string; sessionType?: string; i18n?: Record<string, { title?: string }>; ia?: boolean } | null }[]) {
     const d = r.data?.date;
     if (!d || parDate.has(d)) continue;
     const traduit = r.data?.i18n?.[lang]?.title;
     // ⚠️ LE REPOS SE LIT SUR `sessionType`, JAMAIS SUR LE TITRE. Le titre est traduit et
     // varie (« Repos complet », « Repos »), le type est la valeur canonique du plan.
     // Chercher le mot « repos » dans un titre allemand n'aurait rien trouvé.
-    if (r.title) parDate.set(d, { titre: traduit || r.title, repos: r.data?.sessionType === "Repos" });
+    if (r.title) parDate.set(d, { titre: traduit || r.title, repos: r.data?.sessionType === "Repos", ia: r.data?.ia === true });
   }
   const jours: JourPlan[] = dates.map((d) => {
     const e = parDate.get(d);
-    return { date: d, titre: e?.titre ?? null, repos: e?.repos ?? false };
+    return { date: d, titre: e?.titre ?? null, repos: e?.repos ?? false, ...(e?.ia ? { ia: true } : {}) };
   });
 
   const { data: objRow } = await admin.from("notifications").select("data")

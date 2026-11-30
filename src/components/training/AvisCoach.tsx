@@ -139,7 +139,7 @@ export function AvisCoach({ week, qBudget, raisons }: { week: Jour[]; qBudget: n
         {parIa ? (
           <div data-ai-generated>
             <p>{texte}</p>
-            <p className="mt-1 text-[11px] text-zinc-400">{t.mention}</p>
+            <p className="mt-1 text-[11px] text-zinc-500">{t.mention}</p>
           </div>
         ) : <p>{texte}</p>}
         {concret && application !== "faite" && (

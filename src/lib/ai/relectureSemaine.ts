@@ -24,6 +24,8 @@
  * fois par jour et par athlète. Sinon les conseils mémorisés sont réappliqués.
  */
 import type { Lang } from "@/lib/i18n/base";
+// La borne UNIQUE du « pourquoi » écrit (lib/coach/consignesPlan, = la coupe d'autoCoach).
+import { POURQUOI_MAX } from "@/lib/coach/consignesPlan";
 
 export type JourPlan = { date: string; type: string; title: string; detail: string; why: string };
 export type Conseil = { date: string; lang: Lang; texte: string };
@@ -178,7 +180,7 @@ export function validerConseils(brut: string, jours: readonly JourPlan[], lang: 
  * Le « pourquoi » enrichi du conseil. Le motif du moteur passe TOUJOURS en premier : il
  * explique la décision ; le conseil dit comment l'exécuter. Le total tient dans `max`.
  */
-export function composerPourquoi(base: string, conseil: string | null | undefined, max = 640): string {
+export function composerPourquoi(base: string, conseil: string | null | undefined, max = POURQUOI_MAX): string {
   const b = String(base ?? "").trim();
   const c = String(conseil ?? "").trim();
   if (!c) return b.slice(0, max);

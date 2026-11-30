@@ -35,6 +35,7 @@ import { derniereAnalyse, lienSeance, type AnalyseMemorisee } from "@/lib/dashbo
 import { computeDistancePRs, type RecordDeclare } from "@/lib/dashboard/records";
 import { AjoutRecord } from "@/components/dashboard/AjoutRecord";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { fill } from "@/lib/i18n/base";
 import { ProfileCompletionBanner } from "@/components/dashboard/ProfileCompletionBanner";
 import { StreakCard } from "@/components/dashboard/StreakCard";
@@ -73,7 +74,9 @@ interface Props {
    *  reste au premier niveau : c'est lui qui part sur la montre et sert aux analyses. */
   coachSession?: { title: string; subtitle: string; tags: string[]; why: string; i18n?: Record<string, { title?: string; subtitle?: string; tags?: string[]; why?: string }>;
     /** Le jour de cette séance : « Séance du jour » seulement si c'est aujourd'hui. */
-    date?: string | null } | null;
+    date?: string | null;
+    /** Séance proposée par IA et publiée par l'éditeur : la carte porte la mention. */
+    ia?: boolean } | null;
   /** Séances récentes sans ressenti, et les paires du Garage (lib/dashboard/ressenti). */
   ressenti?: { seances: SeanceRessenti[]; chaussures: ChaussureGarage[] } | null;
   objective?: Objective | null;
@@ -438,7 +441,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
           elle le dit (règlement IA, art. 50 ; audit juridique du 30/11/2026). Le repli
           calculé (`keySession`) n'est pas rédigé par l'IA et ne porte pas cette mention. */}
       {!sansCourse && aiSession && (
-        <p data-ai-generated className="mt-2 text-[11px] text-zinc-400">{t("dash.key.aiMention")}</p>
+        <p data-ai-generated className="mt-2 text-[11px] text-zinc-500">{t("dash.key.aiMention")}</p>
       )}
     </div>
   ) });
@@ -774,7 +777,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
             <div className="text-[13px] text-zinc-500">{nx.next}</div>
             <div className="truncate text-sm font-semibold text-zinc-900">{displaySession.title}</div>
             {displaySession.subtitle && <div className="truncate text-xs text-zinc-500">{displaySession.subtitle}</div>}
-            {!sansCourse && aiSession && <div data-ai-generated className="text-[11px] text-zinc-400">{t("dash.key.aiMention")}</div>}
+            {!sansCourse && aiSession && <div data-ai-generated className="text-[11px] text-zinc-500">{t("dash.key.aiMention")}</div>}
           </div>
           <Link href="/dashboard/calendrier" className="flex-shrink-0 rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-zinc-800">
             {nx.details}
@@ -797,6 +800,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
             <span className="block truncate text-[13px] text-emerald-100/75">{badgeCoach}</span>
             <h2 className="text-xl font-semibold leading-tight tracking-tight sm:text-[1.4rem]">{coachKey.title}</h2>
             {coachKey.subtitle && <p className="mt-0.5 truncate text-[13px] text-white/85">{coachKey.subtitle}</p>}
+            {coachSession?.ia && <p data-ai-generated className="mt-0.5 text-[11px] text-white/70">{mentionPlanIa(lang)}</p>}
           </div>
           <Link href="/dashboard/calendrier" title={t("dash.viewCalendar")}
             className="relative z-10 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-white/10 transition-colors hover:bg-white/20">
@@ -871,6 +875,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
                 <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-white/75">{coachKey.why}</p>
               </details>
             )}
+            {/* Séance proposée par IA et publiée par l'éditeur (`data.ia`) : la carte le dit,
+                hors du repli (règlement IA, art. 50 ; décision de Cyprien du 30/11/2026). */}
+            {coachSession?.ia && <p data-ai-generated className="mt-3 text-[11px] text-white/70">{mentionPlanIa(lang)}</p>}
           </div>
         </motion.div>
       )}
@@ -1493,7 +1500,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
             {analyse.texte ? (
               <div data-ai-generated>
                 <p className="mt-2.5 line-clamp-6 text-sm leading-relaxed text-zinc-600">{analyse.texte}</p>
-                <p className="mt-1.5 text-[11px] text-zinc-400">{t("an.mention")}</p>
+                <p className="mt-1.5 text-[11px] text-zinc-500">{t("an.mention")}</p>
               </div>
             ) : (
               <p className="mt-2.5 text-sm leading-relaxed text-zinc-500">{al.pasEncore}</p>
