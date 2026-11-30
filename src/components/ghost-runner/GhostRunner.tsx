@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import type { UserProfile, PerformanceBaseline } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { referencesFc, plageFc, cibleEndurance, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
 import { GX, GUIDE, GUIDE_TIP, SPEECH_LANG, fillG } from "./ghostI18n";
 import { messageLecture } from "@/lib/watch/intervals";
@@ -47,6 +48,8 @@ const RELIEF_DISPO = avecCle(RELIEF.url, process.env.NEXT_PUBLIC_MAPTILER_KEY ||
 export interface CoachSess {
   title: string; detail: string; date: string; tags: string[];
   i18n?: Record<string, { title?: string; subtitle?: string }>;
+  /** Séance PROPOSÉE par IA et publiée par l'éditeur (`data.ia`) : la liste le dit. */
+  ia?: boolean;
 }
 
 interface GhostRunnerProps {
@@ -1742,6 +1745,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                             {isToday && <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{d["co.today"]}</span>}
                           </div>
                           <p className="mt-0.5 line-clamp-2 text-xs text-zinc-500">{s.i18n?.[lang]?.subtitle || s.detail || d["co.fallback"]}</p>
+                          {s.ia && <p data-ai-generated className="mt-1 text-[11px] text-zinc-500">{mentionPlanIa(lang)}</p>}
                         </div>
                         <span className="self-center whitespace-nowrap text-xs font-semibold text-emerald-600 opacity-0 transition-opacity group-hover:opacity-100">{d["co.load"]}</span>
                       </button>

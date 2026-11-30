@@ -194,7 +194,7 @@ export function avecCourseCEcartee(ctx: AthleteContext, plan: PlanDay[], today: 
   if (i < 0) return nettoye;
   const jour = nettoye[i];
   // EN TÊTE du « pourquoi » (16/11/2026) : la relecture Premium (`composerPourquoi`) garde le DÉBUT et
-  // coupe la fin pour loger son conseil, et l'écriture en base coupe à 640 caractères. Posé en fin, le
+  // coupe la fin pour loger son conseil, et l'écriture en base coupe à 700 caractères. Posé en fin, le
   // message disparaissait à l'enregistrement ; en tête, il passe les deux, et le coureur le lit d'abord.
   const enTete = (m: string, texte: string | undefined) => (texte ? `${m} ${texte}` : m);
   const i18n = Object.fromEntries(Object.entries(jour.i18n ?? {}).map(([l, t]) =>

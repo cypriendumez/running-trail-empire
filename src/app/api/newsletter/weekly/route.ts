@@ -218,7 +218,8 @@ export async function GET(req: Request) {
       const out = await traduireTextes(titresATraduire.map((x) => x.a.title), lg);
       // Un titre non traduit reste dans sa langue d'origine : c'est moins bon, mais
       // c'est le titre exact de l'éditeur, et le lien mène chez lui.
-      if (out) titresATraduire.forEach((x, n) => { if (out[n]) copie[x.i].title = out[n] as string; });
+      // `titreTraduit` : la lettre signale les titres traduits par l'IA (règlement IA, art. 50).
+      if (out) titresATraduire.forEach((x, n) => { if (out[n]) { copie[x.i].title = out[n] as string; copie[x.i].titreTraduit = true; } });
     }
 
     // 4b. Les résumés — écrits en français, à traduire pour les autres langues.
