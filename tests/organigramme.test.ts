@@ -36,7 +36,7 @@ const DIRECTEURS: Array<[number, string, string]> = [
 
 type Ligne = { numero: number | null; agent: string; pole: string; rendCompteA: string; statut: string; ou: string };
 
-/** Le tableau des 83 numéros + @Vigie, tel que le README l'écrit. Une colonne de plus ou de moins = défaut. */
+/** Le tableau des 84 numéros + @Vigie, tel que le README l'écrit. Une colonne de plus ou de moins = défaut. */
 function lireTableau(): Ligne[] {
   const lignes = README.split("\n");
   const debut = lignes.indexOf(EN_TETE);
@@ -60,9 +60,9 @@ const lettre = (pole: string) => (pole === "Direction" ? "Direction" : pole[0]);
 const slug = (handle: string) => handle.replace("@", "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const nomme = (texte: string, handle: string) => new RegExp(`${handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9À-ÿ])`).test(texte);
 
-test("83 numéros, de 1 à 83, chacun une fois, et aucun handle en double", () => {
+test("84 numéros, de 1 à 84, chacun une fois, et aucun handle en double", () => {
   const nums = numerotees.map((l) => l.numero as number).sort((a, b) => a - b);
-  assert.deepEqual(nums, Array.from({ length: 83 }, (_, i) => i + 1), "numérotation incomplète ou en double");
+  assert.deepEqual(nums, Array.from({ length: 84 }, (_, i) => i + 1), "numérotation incomplète ou en double");
   const handles = TABLEAU.map((l) => l.agent);
   assert.equal(new Set(handles).size, handles.length, "un agent apparaît deux fois");
 });
@@ -128,7 +128,7 @@ test("tout agent numéroté rend compte au directeur de son pôle, et à lui seu
     assert.equal(l.rendCompteA, attendu, `${l.agent} (n°${n}) rend compte à ${l.rendCompteA}, pas à ${attendu}`);
     verifies++;
   }
-  assert.equal(verifies, 65, `${verifies} agents vérifiés au lieu de 65 (64 postes moins @Nexus, plus @Cartographe n°82 et @Dossard n°83)`);
+  assert.equal(verifies, 66, `${verifies} agents vérifiés au lieu de 66 (64 postes moins @Nexus, plus @Cartographe n°82, @Dossard n°83 et @Themis n°84)`);
 });
 
 test("@Vigie, hors numérotation, rend compte à @Architect dans le pôle D", () => {
@@ -334,6 +334,33 @@ test("@Dossard (n°83) : sa fiche, sa méthode et sa routine gardent les règles
   assert.match(routine, /`subagent_type` `tresorier`/, "routine : le visa légal de @Trésorier n'est plus demandé");
   assert.match(routine, /`subagent_type` `oracle`/, "routine : le visa de @Oracle n'est plus demandé");
   assert.ok(existsSync("ops/courses/SOURCES.md") && existsSync("ops/courses/JOURNAL.md"), "registre ou journal absents");
+});
+
+test("@Themis (n°84) : le juriste en chef lit sans écrire, cite ses textes, et son veto n'est pas levé par @Trésorier", () => {
+  // Demandé par Cyprien le 30/11/2026 : « un agent qui s'occupe de toute la légalité […] comme un avocat ou un
+  // juge », après que le calendrier a affiché 14 239 courses reprises sans licence et que c'est LUI qui l'a vu.
+  const l = parNumero.get(84)!;
+  assert.equal(l.agent, "@Themis");
+  assert.equal(lettre(l.pole), "H", "@Themis est dans le pôle H (juridique)");
+  assert.equal(l.rendCompteA, "@Trésorier");
+  assert.match(l.statut, /^DÉFINI/);
+  const fiche = readFileSync(".claude/agents/themis.md", "utf8");
+  const tete = fiche.split("\n---\n")[0];
+  assert.match(tete, /^name: themis$/m, "fiche : name ≠ themis");
+  assert.match(tete, /^tools: Read, Grep, Glob, Bash$/m, "fiche : le juriste lit, il n'écrit pas");
+  assert.ok(fiche.includes("n°84") && fiche.includes(SENTINELLE), "fiche : numéro ou règle d'arrêt absents");
+  const plat = fiche.replace(/\s+/g, " ");
+  for (const phrase of [
+    "Tu n'inventes aucune règle, aucun article, aucune jurisprudence.",
+    "Tu ne retires rien toi-même et tu ne fais rien retirer sans l'accord de Cyprien",
+    "quand tu dis ILLÉGAL, @Trésorier ne peut pas passer outre",
+    "pas de licence écrite = refus ; une donnée de santé sans base légale = illégal",
+    "« NON VÉRIFIÉ À LA SOURCE »",
+  ]) assert.ok(plat.includes(phrase), `fiche : la règle « ${phrase.slice(0, 70)} » a disparu ou changé`);
+  for (const domaine of ["RGPD", "L342-1", "App Store Review Guidelines", "Google Play", "2017/745", "2024/1689", "L215-1-1", "L612-1"])
+    assert.ok(fiche.includes(domaine), `fiche : le domaine « ${domaine} » n'est plus couvert`);
+  assert.doesNotMatch(plat, /gh pr merge|vercel deploy|\b(fusionne|d[ée]ploie)(-la| la PR)\b/i, "fiche : une consigne de fusionner ou de déployer");
+  assert.ok(nomme(readFileSync(".claude/agents/tresorier.md", "utf8"), "@Themis"), "@Trésorier : sa fiche ne nomme pas @Themis");
 });
 
 console.log(`\n${passed} test(s) de l'organigramme passé(s), ${fails.length} échec(s)`);
