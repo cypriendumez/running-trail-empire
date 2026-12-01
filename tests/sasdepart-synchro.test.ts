@@ -140,6 +140,18 @@ const course = (slug: string, km: number, o: Ligne = {}) => ({ id: `id-${slug}-$
     assert.match(String(r2.erreur), /date du relevé non écrite/);
   });
 
+  await test("doublon par le NOM seul (ville écrite autrement) : ni contre Sas Depart à même distance, ni contre une autre source", async () => {
+    const b = fausseBase({ races: [
+      course("deja", 12, { source_id: "sasdepart:trail/deja/:12", name: "Trail Déjà", city: "Saint-Dié", date: "2027-03-14" }),
+      { id: "o1", source_id: "ikinoa:x:21", name: "Corrida Ailleurs", city: "St Die des Vosges", department: "Vosges", date: "2027-04-04", distance_km: 21 },
+    ] });
+    await synchroniserPage(b.client, PAGE, AUJ, MAINT, lireHtml(pageHtml(
+      ligne("deja-bis", { nom: "Trail Déjà", lieu: "Saint-Dié-des-Vosges · Grand Est" }),
+      ligne("ailleurs", { nom: "Corrida Ailleurs", date: "2027-04-04", lieu: "Saint-Dié · Grand Est", dist: "10 km" }))), sansGeo);
+    assert.equal(b.tables.races.filter((x) => x.name === "Trail Déjà").length, 1, "doublon Sas Depart non vu par la clé nom + distance");
+    assert.equal(b.tables.races.filter((x) => x.name === "Corrida Ailleurs").length, 1, "doublon d'une autre source non vu par la clé nom");
+  });
+
   await test("mise à jour : date JAMAIS touchée (estimée, confirmée ou passée) ; nom et ville non plus ; liens ajoutés colonne par colonne s'ils manquent, jamais remplacés ni effacés", async () => {
     const b = fausseBase({ races: [
       course("est", 12, { date: "2027-03-01", date_confirmee: false, name: "Nom corrigé", city: "Ville corrigée", registration_url: null, inscription_url: "https://veille-a-trouve.fr/" }),

@@ -17,8 +17,9 @@ name: Mise à jour Sas Depart
 on:
   schedule:
     - cron: "10 3 * * *"
-  # ⚠️ PAS de déclenchement manuel : l'accord dit « au plus une fois par jour », un second
-  # passage le même jour le violerait.
+  # ⚠️ PAS de déclenchement manuel : l'accord dit « au plus une fois par jour ». Ne pas non plus
+  # utiliser « Re-run jobs » le même jour : la route saute les pages déjà relues (source_date_maj du
+  # jour), mais une page sans course à lien externe n'en garde pas la trace.
 
 # Deux passages en même temps doubleraient le rythme de lecture chez Sas Depart.
 concurrency:
