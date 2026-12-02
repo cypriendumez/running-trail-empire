@@ -3,6 +3,7 @@
 //  Extrait du webhook pour être réutilisable : le webhook n'est pas le seul
 //  déclencheur (l'ouverture de l'app et le cron quotidien s'en servent aussi).
 // ─────────────────────────────────────────────────────────────────────────────
+import { noterReponse, pauseRestante } from "./limite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildWorkoutRow, makeMatcher } from "./workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "./wellnessRow";
@@ -38,6 +39,10 @@ export async function syncIntervalsForUser(
   // futur, demander jusqu'au lendemain UTC ne coûte rien.
   const newest = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
+  // intervals.icu a demandé d'attendre (429) : on ne le rappelle pas avant l'heure.
+  const attente = pauseRestante();
+  if (attente > 0) return { synced: 0, error: `Intervals.icu 429 (pause de ${attente} s demandée)`, status: 429 };
+
   const [activitiesRes, wellnessRes] = await Promise.all([
     fetch(`${BASE}/athlete/${athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
       headers: authHeader(profile.intervals_api_key),
@@ -47,6 +52,8 @@ export async function syncIntervalsForUser(
     }),
   ]);
 
+  noterReponse(activitiesRes);
+  noterReponse(wellnessRes);
   if (!activitiesRes.ok) {
     // Le statut accompagne l'erreur : c'est lui qui dit si réessayer a un sens (429, 503…)
     // ou non (401, 403 : autorisation retirée), pas le texte.

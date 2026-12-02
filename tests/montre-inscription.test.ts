@@ -78,12 +78,13 @@ async function main() {
     }
   });
 
-  await test("la route n'exige plus l'Athlete ID et rend le nom du compte", () => {
+  // 02/12/2026 : la route ne recueille plus aucune clé (conditions d'API d'intervals.icu du
+  // 31/12/2026, OAuth seulement). `compteDeLaCle`, testé plus haut, n'a plus d'appelant.
+  await test("la route ne recueille plus de clé : elle renvoie vers « Autoriser Pacevo »", () => {
     const src = code("src/app/api/intervals/credentials/route.ts");
-    assert.ok(!/if \(!athleteId \|\| !apiKey\)/.test(src), "la route exige encore l'Athlete ID");
-    assert.ok(/await compteDeLaCle\(apiKey, idSaisi \|\| null\)/.test(src), "la route ne déduit plus le compte de la clé");
-    assert.ok(/NextResponse\.json\(\{ ok: true, athleteId, nom: compte\.nom/.test(src), "la route ne rend plus le nom du compte");
-    assert.ok(/code: compte\.code/.test(src), "les refus ne portent plus de code traduisible");
+    const post = src.slice(src.indexOf("export async function POST"), src.indexOf("export async function DELETE"));
+    assert.ok(/code: "oauth_requis"/.test(post) && /status: 410/.test(post), "la route n'oppose plus de refus explicite au collage d'une clé");
+    assert.ok(!/\.update\(|compteDeLaCle|apiKey/.test(post), "la route enregistre de nouveau une clé collée");
   });
 
   console.log("\nLES MARQUES — chacune son chemin");
@@ -110,9 +111,9 @@ async function main() {
 
   console.log("\nL'ÉCRAN — un seul code, un QR code pour l'iPhone");
 
-  await test("le questionnaire n'envoie que la clé, et n'a plus de champ Athlete ID", () => {
+  await test("le questionnaire ne propose plus de clé à coller, ni de champ Athlete ID", () => {
     const src = code("src/app/onboarding/EtapeMontre.tsx");
-    assert.ok(/body: JSON\.stringify\(\{ apiKey: cleNette \}\)/.test(src), "le questionnaire envoie autre chose que la clé seule");
+    assert.ok(!/\/api\/intervals\/credentials|apiKey|etatCle|formulaireCle/.test(src), "le questionnaire recueille de nouveau une clé API");
     assert.ok(!/athleteId|Athlete ID|w3IdNote/.test(src), "un champ Athlete ID est revenu dans l'étape Montre");
     assert.ok(!/watchAthleteId|w3IdNote/.test(code("src/app/onboarding/page.tsx")), "la page garde un reste de l'ancien formulaire à deux codes");
   });
@@ -164,15 +165,11 @@ async function main() {
 
   console.log("\nLA PAGE SYNC MONTRE — alignée sur le questionnaire (12/10/2026)");
 
-  await test("la page Sync Montre n'envoie que la clé, avec les mêmes règles que le questionnaire", () => {
+  await test("la page Sync Montre ne propose plus de clé à coller", () => {
     const src = code("src/app/dashboard/sync/page.tsx");
-    assert.ok(/body: JSON\.stringify\(\{ apiKey: keyTrim \}\)/.test(src), "la page envoie autre chose que la clé seule");
+    assert.ok(!/method: "POST"[^\n]*\n?[^\n]*apiKey|apiKey: keyTrim|etatCle|id="sync-cle-api"/.test(src), "la page recueille de nouveau une clé API");
     assert.ok(!/credsAthleteId|f\.athleteHint|s3\.code1|keyFieldOk/.test(src), "un reste du formulaire à deux codes subsiste");
-    assert.ok(/const etat = etatCle\(credsApiKey\)/.test(src), "la page ne contrôle plus la clé avec les règles partagées");
-    assert.ok(/cleMessageErreur\(data\?\.code\)/.test(src), "les refus de la route ne sont plus traduits");
-    assert.ok(/disabled=\{savingCreds \|\| !keyValid\}/.test(src), "le bouton s'active sans clé valide (l'ancienne « clé vide = garder » répondait 400)");
-    assert.ok(/<label htmlFor="sync-cle-api"/.test(src) && /id="sync-cle-api"/.test(src), "le champ n'est plus relié à son libellé");
-    assert.ok(/d\["f\.account"\]\.replace\("\{nom\}", credsCompte\)/.test(src), "le nom du compte retrouvé n'est plus affiché");
+    assert.ok(/href="\/api\/intervals\/oauth\/start\?retour=sync"/.test(src), "la page n'offre plus « Autoriser Pacevo »");
   });
 
   await test("ses textes ne parlent plus de deux codes, dans aucune langue", () => {

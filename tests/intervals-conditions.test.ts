@@ -1,0 +1,148 @@
+/**
+ * CONDITIONS D'API D'INTERVALS.ICU EN VIGUEUR LE 31/12/2026 (https://www.intervals.icu/api-terms/).
+ *
+ * Message de David (intervals.icu) reçu le 02/12/2026. Ce qui est garanti ici :
+ *  · OAuth seulement (clauses 3.1 et 8.2) : aucune route, aucun écran ne recueille de clé API ;
+ *  · un 429 met en pause les appels, pour le délai de `Retry-After` (annexe 1, points 3 et 4),
+ *    et le cron n'enchaîne plus les coureurs suivants ;
+ *  · avant « Autoriser Pacevo », chaque portée demandée est expliquée, IA comprise (clause 5.2),
+ *    dans les cinq langues ;
+ *  · la politique de confidentialité ne dit plus que les séances Strava arrivent par intervals.icu
+ *    (annexe 1, point 5 : elles sont exclues de l'API).
+ *
+ *   npx tsx tests/intervals-conditions.test.ts
+ */
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { PORTEES } from "../src/lib/intervals/oauth";
+import { TEXTES_DONNEES_DEMANDEES } from "../src/lib/intervals/donneesDemandeesI18n";
+import { delaiRetryAfter, noterReponse, pauseRestante, _reinitialiserPause, PAUSE_MAX_S, PAUSE_PAR_DEFAUT_S } from "../src/lib/intervals/limite";
+
+let passed = 0; const fails: string[] = [];
+function test(nom: string, fn: () => void) {
+  try { fn(); passed++; console.log(`  OK ${nom}`); }
+  catch (e) { fails.push(`${nom} — ${(e as Error).message}`); console.log(`  ✗ ${nom}`); }
+}
+// Commentaires retirés SANS couper sur `://`.
+const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
+  .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
+function fichiers(dir: string, out: string[] = []): string[] {
+  for (const nom of readdirSync(dir)) {
+    const c = join(dir, nom);
+    if (statSync(c).isDirectory()) fichiers(c, out);
+    else if (/\.tsx?$/.test(nom)) out.push(c);
+  }
+  return out;
+}
+const reponse = (status: number, retryAfter?: string) => ({ status, headers: { get: (n: string) => (n.toLowerCase() === "retry-after" ? retryAfter ?? null : null) } });
+
+console.log("\nOAUTH SEULEMENT — plus aucune clé API recueillie");
+
+test("la route refuse toute clé collée, sans rien enregistrer", () => {
+  const src = code("src/app/api/intervals/credentials/route.ts");
+  const post = src.slice(src.indexOf("export async function POST"), src.indexOf("export async function DELETE"));
+  assert.ok(post.length > 0, "fonction POST introuvable");
+  assert.match(post, /code: "oauth_requis"/);
+  assert.match(post, /status: 410/);
+  assert.ok(!/\.update\(|req\.json|apiKey/.test(post), "la route lit ou enregistre de nouveau une clé");
+});
+
+test("aucun écran n'envoie de clé à la route", () => {
+  for (const f of [...fichiers("src/app"), ...fichiers("src/components")]) {
+    if (f.includes("/api/")) continue;
+    const src = code(f);
+    if (!src.includes("/api/intervals/credentials")) continue;
+    assert.ok(!/["'`]\/api\/intervals\/credentials["'`],\s*\{\s*method: "POST"/.test(src), `${f} envoie de nouveau une clé API`);
+  }
+});
+
+console.log("\n429 — on attend ce qu'intervals.icu demande");
+
+test("Retry-After : secondes, date HTTP, absent ou illisible, borné", () => {
+  const t0 = Date.parse("2026-12-02T10:00:00Z");
+  assert.equal(delaiRetryAfter("120", t0), 120);
+  assert.equal(delaiRetryAfter(" 30 ", t0), 30);
+  assert.equal(delaiRetryAfter("Wed, 02 Dec 2026 10:01:30 GMT", t0), 90);
+  assert.equal(delaiRetryAfter("0", t0), 1, "un délai nul relancerait aussitôt");
+  assert.equal(delaiRetryAfter("999999", t0), PAUSE_MAX_S, "un en-tête aberrant couperait la synchro pour des jours");
+  assert.equal(delaiRetryAfter(null, t0), null);
+  assert.equal(delaiRetryAfter("bientôt", t0), null);
+});
+
+test("un 429 met en pause, le reste non ; la pause expire", () => {
+  _reinitialiserPause();
+  const t0 = 1_000_000;
+  assert.equal(noterReponse(reponse(503, "30"), t0), null, "un 503 n'est pas une limite de débit");
+  assert.equal(pauseRestante(t0), 0);
+  assert.equal(noterReponse(reponse(429, "45"), t0), 45);
+  assert.equal(pauseRestante(t0), 45);
+  assert.equal(pauseRestante(t0 + 44_000), 1);
+  assert.equal(pauseRestante(t0 + 45_000), 0);
+  _reinitialiserPause();
+  assert.equal(noterReponse(reponse(429), t0), PAUSE_PAR_DEFAUT_S, "un 429 sans délai doit quand même attendre");
+  assert.equal(pauseRestante(t0), PAUSE_PAR_DEFAUT_S);
+  _reinitialiserPause();
+});
+
+test("la synchro serveur ne rappelle pas intervals.icu pendant une pause, et note chaque réponse", () => {
+  for (const f of ["src/lib/intervals/syncUser.ts", "src/app/api/intervals/sync/route.ts"]) {
+    const src = code(f);
+    const pause = src.search(/const attente = pauseRestante\(\);\s*if \(attente > 0\) return/);
+    const appel = src.search(/fetch\(`\$\{BASE\}\/athlete\/\$\{[A-Za-z_]+\}\/activities/);
+    assert.ok(pause > 0 && appel > pause, `${f} : la pause n'est plus vérifiée AVANT d'appeler intervals.icu`);
+    assert.match(src, /noterReponse\(activitiesRes\);\s*noterReponse\(wellnessRes\);/, `${f} : un 429 n'est plus noté`);
+  }
+  assert.match(code("src/app/api/intervals/sync/route.ts"), /status: 429, headers: \{ "Retry-After": String\(attente\) \}/, "le navigateur ne reçoit plus le délai");
+});
+
+test("le cron s'arrête au premier 429, au lieu d'enchaîner les coureurs suivants", () => {
+  const src = code("src/app/api/cron/sync-all/route.ts");
+  assert.match(src, /if \(r\.status === 429\) \{ limiteAtteinte = batch\.length - results\.length; break; \}/);
+});
+
+test("le navigateur attend le Retry-After avant de relancer", () => {
+  const src = code("src/components/AutoSync.tsx");
+  assert.match(src, /if \(Date\.now\(\) < Number\(localStorage\.getItem\(CLE_PAUSE\) \|\| 0\)\) return;/);
+  assert.match(src, /if \(reponse\.status === 429\) \{[\s\S]{0,200}localStorage\.setItem\(CLE_PAUSE,/);
+});
+
+console.log("\nAVANT D'AUTORISER — ce qui est demandé, et pourquoi");
+
+const PORTEE_TEXTE: Record<string, keyof (typeof TEXTES_DONNEES_DEMANDEES)["fr"]> = {
+  "ACTIVITY:READ": "activites", "WELLNESS:READ": "bienEtre", "CALENDAR:WRITE": "calendrier", "SETTINGS:WRITE": "reglages",
+};
+
+test("chaque portée demandée est expliquée, dans les cinq langues, IA comprise", () => {
+  for (const p of PORTEES) assert.ok(PORTEE_TEXTE[p], `portée demandée sans explication : ${p}`);
+  const composant = code("src/components/intervals/DonneesDemandees.tsx");
+  for (const lang of ["fr", "en", "de", "es", "pt"] as const) {
+    const t = TEXTES_DONNEES_DEMANDEES[lang];
+    for (const [k, v] of Object.entries(t)) assert.ok(typeof v === "string" && v.trim().length > 0, `${lang}.${k} vide`);
+  }
+  for (const k of Object.keys(TEXTES_DONNEES_DEMANDEES.fr)) assert.ok(composant.includes(`t.${k}`), `texte jamais affiché : ${k}`);
+  assert.match(TEXTES_DONNEES_DEMANDEES.fr.ia, /Gemini/);
+  assert.match(TEXTES_DONNEES_DEMANDEES.fr.ia, /n'entraîne aucun modèle/);
+});
+
+test("l'encadré précède le bouton « Autoriser Pacevo », sur la page Synchro et à l'inscription", () => {
+  const sync = code("src/app/dashboard/sync/page.tsx");
+  // Le bouton principal suit l'encadré de près ; un autre lien (bandeau d'échec) le précède.
+  const iS = sync.indexOf("<DonneesDemandees />"), bS = sync.indexOf('href="/api/intervals/oauth/start?retour=sync"', iS);
+  assert.ok(iS > 0 && bS > iS && bS - iS < 300, "page Synchro : l'encadré n'est plus juste avant le bouton");
+  const ob = code("src/app/onboarding/EtapeMontre.tsx");
+  const iO = ob.indexOf("<DonneesDemandees"), bO = ob.indexOf("onClick={onOAuth}");
+  assert.ok(iO > 0 && bO > iO && bO - iO < 300, "inscription : l'encadré n'est plus juste avant le bouton");
+});
+
+console.log("\nCONFIDENTIALITÉ");
+
+test("Strava n'est plus présenté comme arrivant par intervals.icu, dans aucune langue", () => {
+  const legal = readFileSync("src/app/legalI18n.ts", "utf8");
+  assert.ok(!/Wahoo, Strava/.test(legal), "Strava figure de nouveau parmi les sources synchronisées");
+  assert.equal((legal.match(/Strava/g) ?? []).length, 5, "la phrase sur Strava manque dans une langue");
+  assert.equal((legal.match(/Pacevo n'entraîne aucun modèle|Pacevo does not train|Pacevo trainiert mit deinen Daten kein|Pacevo no entrena|Pacevo não treina/g) ?? []).length, 5, "la mention « aucun entraînement de modèle » manque dans une langue");
+});
+
+console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
+if (fails.length) { for (const f of fails) console.log(`  ✗ ${f}`); process.exit(1); }

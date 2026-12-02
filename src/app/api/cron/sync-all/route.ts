@@ -79,6 +79,7 @@ export async function GET(req: Request) {
   const days = 1; // 24 h suffisent pour un balayage fréquent ; le filet de nuit ratisse plus large
   const results: { userId: string; ok: boolean; workouts?: number; coached?: boolean; skipped?: string | null; refus?: number; passagers?: number; error?: string }[] = [];
 
+  let limiteAtteinte = 0;
   for (const profile of batch) {
     try {
       // Chaîne PARTAGÉE (lib/intervals/syncAndCoach) : import, analyses, traces GPS,
@@ -100,6 +101,10 @@ export async function GET(req: Request) {
       if (r.error && !estErreurTransitoire(r.error, r.status ?? null)) {
         await journaliserEchecUneFois(admin, { source: "sync-cron", userId: profile.id, url: "/api/cron/sync-all", message: `Synchronisation refusée : ${r.error}` });
       }
+      // 429 : intervals.icu demande de ralentir. On n'enchaîne PAS les coureurs suivants
+      // (conditions d'API du 31/12/2026 : « back off », pas de sondage en masse) : ils seront
+      // repris à la prochaine exécution.
+      if (r.status === 429) { limiteAtteinte = batch.length - results.length; break; }
     } catch (err) {
       results.push({ userId: profile.id, ok: false, error: String(err) });
       await journaliserEchecUneFois(admin, { source: "sync-cron", userId: profile.id, url: "/api/cron/sync-all", message: `Synchronisation en exception : ${err instanceof Error ? err.message : String(err)}` });
@@ -109,7 +114,7 @@ export async function GET(req: Request) {
   const total = results.reduce((a, r) => a + (r.workouts ?? 0), 0);
   const coached = results.filter((r) => r.coached).length;
   const refus = results.reduce((a, r) => a + (r.refus ?? 0), 0);
-  console.log(`[cron/sync-all] tranche ${shard + 1}/${shards} · ${results.length} athlète(s) · ${total} séance(s) inédite(s) · ${coached} replanification(s) · ${refus} refus d'écriture`);
+  console.log(`[cron/sync-all] tranche ${shard + 1}/${shards} · ${results.length} athlète(s) · ${total} séance(s) inédite(s) · ${coached} replanification(s) · ${refus} refus d'écriture${limiteAtteinte ? ` · limite d'intervals.icu atteinte, ${limiteAtteinte} athlète(s) remis à la prochaine exécution` : ""}`);
 
   // Le rappel légal avant reconduction des abonnements ANNUELS (art. L215-1) se greffe ici :
   // c'est la seule tâche qui tourne chaque jour, et le rappel est idempotent (une échéance
@@ -122,7 +127,7 @@ export async function GET(req: Request) {
     ok: accords.ok, ...(accords.ok ? {} : { error: "accords_illisibles" }),
     shard: shard + 1, shards, eligible: relies.length, sans_accord: accords.ok ? sansAccord : null,
     users: results.length, total_activities: total, replanned: coached, refus,
-    echecs: results.filter((r) => !r.ok).length, results, reconduction,
+    echecs: results.filter((r) => !r.ok).length, limite_atteinte: limiteAtteinte, results, reconduction,
   }, { status: accords.ok ? 200 : accords.passager ? 503 : 500 });
 }
 

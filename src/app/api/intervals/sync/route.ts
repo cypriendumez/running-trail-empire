@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { noterReponse, pauseRestante } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -59,6 +60,10 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, configured: false, reason: "non_configuré", synced: { workouts: 0, hrv: 0, sleep: 0 } });
   }
 
+  // intervals.icu a demandé d'attendre (429) : on ne le rappelle pas, on transmet le délai.
+  const attente = pauseRestante();
+  if (attente > 0) return NextResponse.json({ error: "Intervals.icu demande d'attendre avant la prochaine synchronisation.", retryAfter: attente }, { status: 429, headers: { "Retry-After": String(attente) } });
+
   // ── Fetch ICU data + existing DB workouts in parallel ──────
   const [activitiesRes, wellnessRes, existingWorkoutsResult] = await Promise.all([
     fetch(`${BASE}/athlete/${ATHLETE_ID}/activities?oldest=${oldest}&newest=${newest}`, {
@@ -71,6 +76,12 @@ export async function GET(req: Request) {
       .eq("user_id", user.id).gte("date", oldest).lte("date", newest),
   ]);
 
+  noterReponse(activitiesRes);
+  noterReponse(wellnessRes);
+  if (activitiesRes.status === 429) {
+    const attente429 = pauseRestante() || 60;
+    return NextResponse.json({ error: "Intervals.icu demande d'attendre avant la prochaine synchronisation.", retryAfter: attente429 }, { status: 429, headers: { "Retry-After": String(attente429) } });
+  }
   if (!activitiesRes.ok) {
     const body = await activitiesRes.text().catch(() => "");
     return NextResponse.json({
