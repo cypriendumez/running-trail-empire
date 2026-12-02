@@ -20,7 +20,9 @@ import { TEXTES_DONNEES_DEMANDEES } from "../src/lib/intervals/donneesDemandeesI
 import { causeDuRefus, estPassager } from "../src/lib/intervals/refusSynchro";
 import { pushIntervalsWorkout, supprimerIntervalsWorkout } from "../src/lib/watch/intervals";
 import { echecMontrePassager } from "../src/lib/ai/autoCoach";
-import { delaiRetryAfter, estCoupureReseau, fetchIntervals, noterReponse, pauseRestante, _reinitialiserPause, PAUSE_MAX_S, PAUSE_PAR_DEFAUT_S } from "../src/lib/intervals/limite";
+import { cleApiCoupee, DATE_FIN_CLES_API, enteteIntervals, _figerJourCoupure } from "../src/lib/intervals/auth";
+import { identifiantsDe, identifiantsDePaire } from "../src/lib/intervals/identifiants";
+import { delaiRetryAfter, enteteCleCoupee, estCoupureReseau, fetchIntervals, noterReponse, pauseRestante, _reinitialiserPause, PAUSE_MAX_S, PAUSE_PAR_DEFAUT_S } from "../src/lib/intervals/limite";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -39,6 +41,11 @@ function fichiers(dir: string, out: string[] = []): string[] {
   return out;
 }
 const reponse = (status: number, retryAfter?: string) => ({ status, headers: { get: (n: string) => (n.toLowerCase() === "retry-after" ? retryAfter ?? null : null) } });
+
+// Les clés de démonstration (« k »…) partent en « Basic » : sans ce jour figé, ces tests
+// rougiraient seuls le 31/12/2026, jour de coupure des clés. Les tests de la coupure passent
+// leur propre jour.
+_figerJourCoupure("2026-12-30");
 
 void (async () => {
 
@@ -309,6 +316,68 @@ await test("le navigateur attend le Retry-After avant de relancer", () => {
   assert.ok(pause > 0 && premier > pause, "le premier import part sans regarder la pause");
   assert.match(src, /if \(r\.status === 429\) noterPause\(r\);/, "un 429 pendant l'import de l'historique n'arme plus la pause");
   assert.match(src, /if \(reponse\.status === 429\) \{ noterPause\(reponse\); return; \}/, "un 429 de la synchro courante n'arme plus la pause");
+});
+
+console.log("\nCOUPURE DES CLÉS API COLLÉES — le 31/12/2026 (décision du 02/12/2026)");
+
+await test("une clé collée est refusée À PARTIR du 31/12/2026 (Paris), un jeton OAuth jamais", () => {
+  assert.equal(DATE_FIN_CLES_API, "2026-12-31");
+  assert.equal(cleApiCoupee("a1b2c3d4e5f6g7h8i9j0k1l2m", "2026-12-30"), false, "coupée un jour trop tôt");
+  assert.equal(cleApiCoupee("a1b2c3d4e5f6g7h8i9j0k1l2m", "2026-12-31"), true, "la clé serait encore acceptée le 31/12");
+  assert.equal(cleApiCoupee("a1b2c3d4e5f6g7h8i9j0k1l2m", "2027-03-01"), true);
+  assert.equal(cleApiCoupee("oauth:jeton123", "2027-03-01"), false, "un jeton OAuth serait coupé");
+  assert.equal(cleApiCoupee("", "2027-03-01"), false);
+  assert.equal(cleApiCoupee(null, "2027-03-01"), false);
+});
+
+await test("identifiantsDe : la montre n'est plus reliée par une clé à partir du 31/12", () => {
+  const cle = { intervals_athlete_id: "i42", intervals_api_key: "a1b2c3d4e5f6g7h8i9j0k1l2m" };
+  const oauth = { intervals_athlete_id: "i42", intervals_api_key: "oauth:jeton123" };
+  assert.ok(identifiantsDe(cle, "2026-12-30"), "la clé ne sert plus avant la date annoncée");
+  assert.equal(identifiantsDe(cle, "2026-12-31"), null, "la clé relie encore la montre après la date");
+  assert.ok(identifiantsDe(oauth, "2027-03-01"), "un coureur relié par OAuth serait déconnecté");
+  assert.equal(identifiantsDePaire("i42", "a1b2c3d4e5f6g7h8i9j0k1l2m", "2026-12-31"), null);
+});
+
+await test("fetchIntervals : à partir du 31/12, une clé collée (Basic) n'est plus envoyée, un jeton (Bearer) si", async () => {
+  _reinitialiserPause();
+  const avant = globalThis.fetch;
+  let appels = 0;
+  globalThis.fetch = (async () => { appels++; return new Response("[]", { status: 200 }); }) as typeof fetch;
+  try {
+    const basic = { Authorization: enteteIntervals("a1b2c3d4e5f6g7h8i9j0k1l2m") };
+    const bearer = { Authorization: enteteIntervals("oauth:jeton123") };
+    assert.equal((await fetchIntervals("https://intervals.icu/api/v1/x", { headers: basic }, "2026-12-30")).status, 200);
+    assert.equal(appels, 1);
+    const r = await fetchIntervals("https://intervals.icu/api/v1/x", { headers: new Headers(basic) }, "2026-12-31");
+    assert.equal(r.status, 401, "une clé collée est encore envoyée après la date");
+    assert.equal(appels, 1, "intervals.icu a reçu une clé collée après le 31/12");
+    assert.equal((await fetchIntervals("https://intervals.icu/api/v1/x", { headers: bearer }, "2027-03-01")).status, 200);
+    assert.equal(appels, 2, "un jeton OAuth n'est plus envoyé");
+  } finally { globalThis.fetch = avant; _reinitialiserPause(); }
+});
+
+await test("les tâches planifiées, l'écran et l'assistant jugent la montre par la règle de coupure", () => {
+  assert.match(code("src/app/api/cron/sync-all/route.ts"), /const relies = \(profiles \?\? \[\]\)\.filter\(\(p\) => identifiantsDe\(p\) !== null\);/, "la synchro de nuit appelle de nouveau intervals.icu avec une clé coupée");
+  assert.match(code("src/app/api/cron/auto-coach/route.ts"), /const ids = identifiantsDe\(p\);\s*const r = await autoCoachForUser\(admin, \{\s*userId: [^\n]*\n\s*athleteId: ids\?\.athleteId \?\? null,\s*apiKey: ids\?\.apiKey \?\? null,/, "le coach de nuit envoie de nouveau avec une clé coupée");
+  assert.match(code("src/app/api/intervals/credentials/route.ts"), /coupee: cleApiCoupee\(profile\?\.intervals_api_key, jourCoupure\(\)\)/);
+  const page = code("src/app/dashboard/sync/page.tsx");
+  assert.match(page, /existingCreds\?\.mode === "cle" && existingCreds\.coupee && \(/, "la page ne dit plus pourquoi la montre n'est plus reliée");
+  assert.match(code("src/app/dashboard/page.tsx"), /montreReliee=\{[^\n]*&& !cleApiCoupee\(/, "le tableau de bord dit encore « montre reliée » avec une clé coupée");
+  assert.match(code("src/app/api/ai/support/route.ts"), /hasIntervalsKey: Boolean\(p\?\.intervals_api_key\) && !cleApiCoupee\(/);
+  // Réglages, administration, import des traces et `hasCredentials` : même règle (relecture du 02/12).
+  assert.match(code("src/app/dashboard/settings/page.tsx"), /montreReliee=\{identifiantsDe\(/, "Réglages dit de nouveau « Connecté » avec une clé coupée");
+  assert.match(code("src/components/settings/SettingsView.tsx"), /const intervalsOn = montreReliee;/, "Réglages juge de nouveau la montre par l'identifiant d'athlète seul");
+  const adm = code("src/app/admin/page.tsx");
+  assert.match(adm, /intervals_athlete_id: identifiantsDe\(/, "l'administration compte de nouveau une clé coupée comme une montre reliée");
+  assert.match(adm, /\(\{ intervals_api_key: _cle, \.\.\.p \}\)/, "la clé partirait au navigateur de l'administration");
+  assert.match(code("src/app/api/tracks/import/route.ts"), /const apiKey = identifiantsDe\(profile\)\?\.apiKey;/, "l'import des traces accepte de nouveau une clé coupée");
+  assert.match(code("src/app/api/intervals/credentials/route.ts"), /hasCredentials: identifiantsDe\(profile\) !== null,/);
+  const dico = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
+  assert.equal(dico.split('"cle.coupee": ').length - 1, 5, "le message de clé coupée manque dans une langue");
+  for (const date of ["31\u00a0décembre 2026", "31 December 2026", "31. Dezember 2026", "31 de diciembre de 2026", "31 de dezembro de 2026"]) {
+    assert.ok(dico.includes(date), `la date de coupure manque : ${date}`);
+  }
 });
 
 console.log("\nAVANT D'AUTORISER — ce qui est demandé, et pourquoi");

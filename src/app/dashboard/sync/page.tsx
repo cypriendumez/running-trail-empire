@@ -105,7 +105,7 @@ export default function SyncPage() {
 
   // ⚠️ Plus de formulaire de clé API depuis le 02/12/2026 : les conditions d'API d'intervals.icu
   // (31/12/2026) imposent OAuth à une application utilisée par plusieurs athlètes.
-  const [existingCreds, setExistingCreds] = useState<{ athleteId: string | null; apiKeyMasked: string | null; mode?: "oauth" | "cle" | null } | null>(null);
+  const [existingCreds, setExistingCreds] = useState<{ athleteId: string | null; apiKeyMasked: string | null; mode?: "oauth" | "cle" | null; coupee?: boolean } | null>(null);
   // Connexion en un clic (OAuth) : proposée seulement si l'application est configurée.
   const [oauth, setOauth] = useState(false);
   const [retourOAuth, setRetourOAuth] = useState<RetourOAuth | null>(null);
@@ -143,7 +143,7 @@ export default function SyncPage() {
     fetch("/api/intervals/credentials")
       .then(r => r.json())
       .then(d => {
-        setExistingCreds({ athleteId: d.athleteId, apiKeyMasked: d.apiKeyMasked, mode: d.mode ?? null });
+        setExistingCreds({ athleteId: d.athleteId, apiKeyMasked: d.apiKeyMasked, mode: d.mode ?? null, coupee: d.coupee === true });
       })
       .catch(() => {});
   }, []);
@@ -762,6 +762,10 @@ export default function SyncPage() {
                 </div>
 
                 {/* AUTORISATION EN UN CLIC (OAuth) — remplace les étapes 3 et 4 quand elle est proposée. */}
+                {/* Clé API collée refusée depuis le 31/12/2026 : la montre n'est plus reliée, on dit pourquoi. */}
+                {existingCreds?.mode === "cle" && existingCreds.coupee && (
+                  <p role="status" className="relative mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{d["cle.coupee"]}</p>
+                )}
                 {oauth && (
                   <div className="relative pl-14 pb-8">
                     <div className="absolute left-0 top-0 w-9 h-9 bg-emerald-600 text-white rounded-full flex items-center justify-center">

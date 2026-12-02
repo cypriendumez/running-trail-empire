@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { fetchIntervals, pauseRestante } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { simplify, encodePolyline, bboxOf, type TrackPoint } from "@/lib/segments/geo";
@@ -31,8 +32,10 @@ export async function POST() {
     .select("intervals_api_key, intervals_athlete_id").eq("id", user.id).maybeSingle();
   // Une panne n'est pas « montre non connectée » (audit du 08/11/2026).
   if (eProfil) return NextResponse.json({ error: "Profil momentanément illisible, réessaie dans un instant." }, { status: 503 });
-  const apiKey = (profile as { intervals_api_key?: string } | null)?.intervals_api_key;
+  // `identifiantsDe` : une clé API collée ne relie plus la montre à partir du 31/12/2026.
+  // Sans lui, une clé coupée passait ce contrôle et chaque trace « échouait » sans un mot.
   // La clé ne quitte JAMAIS le serveur : elle sert ici et n'apparaît dans aucune réponse.
+  const apiKey = identifiantsDe(profile)?.apiKey;
   if (!apiKey) {
     return NextResponse.json({ error: "Connecte d'abord ta montre dans Sync Montre." }, { status: 400 });
   }
