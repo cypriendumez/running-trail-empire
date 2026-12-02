@@ -17,6 +17,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { PORTEES } from "../src/lib/intervals/oauth";
 import { TEXTES_DONNEES_DEMANDEES } from "../src/lib/intervals/donneesDemandeesI18n";
+import { causeDuRefus, estPassager } from "../src/lib/intervals/refusSynchro";
+import { pushIntervalsWorkout, supprimerIntervalsWorkout } from "../src/lib/watch/intervals";
 import { delaiRetryAfter, fetchIntervals, noterReponse, pauseRestante, _reinitialiserPause, PAUSE_MAX_S, PAUSE_PAR_DEFAUT_S } from "../src/lib/intervals/limite";
 
 let passed = 0; const fails: string[] = [];
@@ -113,7 +115,7 @@ await test("TOUT appel à l'API d'intervals.icu passe par fetchIntervals", () =>
     const bases = [...src.matchAll(/const (\w+) = "https:\/\/intervals\.icu\/api\/v1"/g)].map((m) => m[1]);
     for (const b of bases) {
       vus++;
-      assert.ok(!new RegExp(`(?<![\\w.])fetch\\(\`\\$\\{${b}\\}`).test(src), `${f} appelle intervals.icu sans fetchIntervals`);
+      assert.ok(!new RegExp(`(?<![\\w.])fetch\\(\\s*\`\\$\\{${b}\\}`).test(src), `${f} appelle intervals.icu sans fetchIntervals`);
     }
   }
   assert.ok(vus >= 10, `seulement ${vus} fichiers d'appel relevés : le relevé ne voit plus rien`);
@@ -123,6 +125,42 @@ await test("la route du navigateur transmet le délai d'un 429", () => {
   assert.match(code("src/app/api/intervals/sync/route.ts"), /if \(activitiesRes\.status === 429\) \{[\s\S]{0,200}status: 429, headers: \{ "Retry-After": String\(attente\) \}/);
 });
 
+await test("un 429 sur le bien-être est passager : il ne part pas au journal comme un refus", () => {
+  assert.equal(estPassager(causeDuRefus("Bien-être intervals.icu : HTTP 429")), true);
+  assert.equal(estPassager(causeDuRefus("Bien-être intervals.icu : HTTP 503")), true);
+  assert.equal(estPassager(causeDuRefus("Bien-être intervals.icu : HTTP 401")), false, "un accès retiré doit rester un refus");
+});
+
+await test("l'envoi à la montre ne journalise pas un 429 comme un échec", () => {
+  const src = code("src/app/api/watch/push/route.ts");
+  assert.match(src, /if \(!estErreurTransitoire\(null, res\.status\)\) \{\s*await journaliserEchec\(null, \{ source: "montre-envoi"/);
+});
+
+await test("une suppression refusée (429) n'est ni comptée ni recouverte par une nouvelle séance", async () => {
+  _reinitialiserPause();
+  const avant = globalThis.fetch;
+  const appels: string[] = [];
+  let refusDelete = 429;
+  const ancienne = [{ id: 7, external_id: "rte-coach-u-42-2026-12-03", name: "vieille", description: "x", updated: "2026-01-01T00:00:00Z" }];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const m = init?.method ?? "GET";
+    appels.push(m);
+    if (m === "DELETE") return new Response("{}", refusDelete === 429 ? { status: 429, headers: { "Retry-After": "2" } } : { status: refusDelete });
+    return new Response(JSON.stringify(m === "GET" ? ancienne : { id: 9 }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const opts = { athleteId: "i1", apiKey: "k", userId: "u-42", date: "2026-12-03" };
+    const s = await supprimerIntervalsWorkout(opts);
+    assert.equal(s.ok, false, "une séance restée sur la montre passait pour supprimée");
+    assert.equal(s.supprimees, 0);
+    // Un 500 (et non un 429) : la pause ne doit pas être ce qui empêche la création.
+    _reinitialiserPause(); appels.length = 0; refusDelete = 500;
+    const p = await pushIntervalsWorkout({ ...opts, name: "Footing", description: "neuve" });
+    assert.equal(p.ok, false, "l'envoi s'annonce réussi alors que l'ancienne séance est restée");
+    assert.ok(!appels.includes("POST"), "une nouvelle séance a été créée par-dessus l'ancienne : la montre en aurait deux");
+  } finally { globalThis.fetch = avant; _reinitialiserPause(); }
+});
+
 await test("le cron s'arrête au premier 429, au lieu d'enchaîner les coureurs suivants", () => {
   const src = code("src/app/api/cron/sync-all/route.ts");
   assert.match(src, /if \(r\.status === 429\) \{ limiteAtteinte = batch\.length - results\.length; break; \}/);
@@ -130,8 +168,12 @@ await test("le cron s'arrête au premier 429, au lieu d'enchaîner les coureurs 
 
 await test("le navigateur attend le Retry-After avant de relancer", () => {
   const src = code("src/components/AutoSync.tsx");
-  assert.match(src, /if \(Date\.now\(\) < Number\(localStorage\.getItem\(CLE_PAUSE\) \|\| 0\)\) return;/);
-  assert.match(src, /if \(reponse\.status === 429\) \{[\s\S]{0,200}localStorage\.setItem\(CLE_PAUSE,/);
+  // La pause est vérifiée AVANT le premier import (relecture du 02/12/2026), et un 429 l'arme
+  // aussi bien dans les tranches de l'historique que dans la synchro courante.
+  const pause = src.search(/if \(enPause\(\)\) return;/), premier = src.search(/const decision = decisionPremierImport/);
+  assert.ok(pause > 0 && premier > pause, "le premier import part sans regarder la pause");
+  assert.match(src, /if \(r\.status === 429\) noterPause\(r\);/, "un 429 pendant l'import de l'historique n'arme plus la pause");
+  assert.match(src, /if \(reponse\.status === 429\) \{ noterPause\(reponse\); return; \}/, "un 429 de la synchro courante n'arme plus la pause");
 });
 
 console.log("\nAVANT D'AUTORISER — ce qui est demandé, et pourquoi");

@@ -25,7 +25,9 @@ export async function GET() {
     athleteId: profile?.intervals_athlete_id ?? null,
     mode: oauth ? "oauth" : profile?.intervals_api_key ? "cle" : null,
     apiKeyMasked: profile?.intervals_api_key && !oauth
-      ? profile.intervals_api_key.slice(0, 4) + "●●●●●●●●●●●●"
+      // Plus aucun caractère d'une clé héritée ne quitte le serveur (02/12/2026) : Pacevo ne
+      // recueille plus de clé, il n'y a plus rien à reconnaître de l'œil.
+      ? "●●●●●●●●●●●●"
       : null,
     hasCredentials: !!(profile?.intervals_athlete_id && profile?.intervals_api_key),
   });

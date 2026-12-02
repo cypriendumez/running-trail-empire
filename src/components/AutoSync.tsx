@@ -14,6 +14,16 @@ const THROTTLE_MS = 60 * 1000;   // 60 s mini entre deux syncs (anti-martèlemen
 const POLL_MS = 120 * 1000;      // re-check toutes les 2 min tant que l'onglet est ouvert
 const AUTO_SYNC_DAYS = 3;        // on tire les 3 derniers jours (inclut aujourd'hui)
 const CLE_PAUSE = "pacevo_intervals_pause"; // fin de l'attente demandée par un 429 d'intervals.icu
+
+/** intervals.icu a demandé d'attendre (429) et le délai court encore. Stockage illisible : non. */
+function enPause(): boolean {
+  try { return Date.now() < Number(localStorage.getItem(CLE_PAUSE) || 0); } catch { return false; }
+}
+/** Retient le délai d'un 429 (`Retry-After`, 60 s sans lui, une heure au plus). */
+function noterPause(r: Response): void {
+  const s = Number(r.headers.get("retry-after"));
+  try { localStorage.setItem(CLE_PAUSE, String(Date.now() + (Number.isFinite(s) && s > 0 ? Math.min(s, 3600) : 60) * 1000)); } catch { /* stockage refusé */ }
+}
 /** Le serveur n'a pas su dire si l'historique est à importer : on repose la question, pas sans fin. */
 const QUESTIONS_PREMIER_IMPORT = 3;
 
@@ -112,6 +122,8 @@ export function AutoSync() {
         let data: { configured?: boolean; freshWorkouts?: number; synced?: { workouts?: number } } | null = null;
         try {
           const r = await fetch(`/api/intervals/sync?oldest=${t.oldest}&newest=${t.newest}`);
+          // 429 : on retient le délai ; la tranche n'a pas répondu, l'import reprendra après.
+          if (r.status === 429) noterPause(r);
           data = r.ok ? await r.json() : null;
         } catch { /* coupure : la tranche n'a pas répondu */ }
         // La montre a été déliée entre-temps : il n'y a plus rien à importer.
@@ -172,22 +184,17 @@ export function AutoSync() {
           } catch { /* sans réponse : on ne sait pas, on reposera la question */ }
         }
         if (!configured.current || stopped) return;
+        // intervals.icu a répondu 429 : on attend le délai qu'il a demandé (conditions d'API
+        // du 31/12/2026), premier import compris, au lieu de relancer au tick suivant.
+        if (enPause()) return;
 
         const decision = decisionPremierImport(premier.current, lire(), Date.now());
         if (decision.lancer) { await premierImport(decision.annoncer); return; }
 
         const last = Number(localStorage.getItem(STORAGE_KEY) || 0);
         if (Date.now() - last < THROTTLE_MS) return;
-        // intervals.icu a répondu 429 : on attend le délai qu'il a demandé (conditions d'API
-        // du 31/12/2026), au lieu de relancer au tick suivant.
-        if (Date.now() < Number(localStorage.getItem(CLE_PAUSE) || 0)) return;
-
         const reponse = await fetch(`/api/intervals/sync?days=${AUTO_SYNC_DAYS}`);
-        if (reponse.status === 429) {
-          const s = Number(reponse.headers.get("retry-after"));
-          localStorage.setItem(CLE_PAUSE, String(Date.now() + (Number.isFinite(s) && s > 0 ? Math.min(s, 3600) : 60) * 1000));
-          return;
-        }
+        if (reponse.status === 429) { noterPause(reponse); return; }
         const data = reponse.ok ? await reponse.json() : null;
         if (data?.synced) {
           localStorage.setItem(STORAGE_KEY, String(Date.now()));

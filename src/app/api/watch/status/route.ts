@@ -76,7 +76,7 @@ export async function GET() {
     if (!ready) {
       try {
         const jour = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
-        const r = await fetch(
+        const r = await fetchIntervals(
           `${BASE}/athlete/${ATHLETE_ID}/activities?oldest=${jour(-21)}&newest=${jour(1)}`,
           { headers: auth(API_KEY), cache: "no-store" },
         );

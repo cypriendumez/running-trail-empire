@@ -226,6 +226,8 @@ export default function SyncPage() {
         const { oldest, newest } = chunks[i];
         const res = await fetch(`/api/intervals/sync?oldest=${oldest}&newest=${newest}`);
         const data = await res.json();
+        // 429 : intervals.icu demande d'attendre. Le message de la route est en français seulement.
+        if (res.status === 429) throw new Error(d["err.pause"]);
         if (!res.ok) throw new Error(data.error ?? d["err.sync"]);
         // « Pas de montre » se répond maintenant 200 avec un drapeau (ce n'est pas une
         // panne) : on affiche quand même le message, l'utilisateur a cliqué exprès.

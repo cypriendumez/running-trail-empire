@@ -6,6 +6,7 @@ import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { montreDe } from "@/lib/watch/intervals";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 const BASE = "https://intervals.icu/api/v1";
 
@@ -166,7 +167,11 @@ export async function POST(req: Request) {
     const detail = (await res.text().catch(() => "")).slice(0, 200);
     // ⚠️ UN ENVOI RATÉ SE JOURNALISE (règle du projet, constat du 27/11/2026) : il ne
     // laissait aucune trace, et les journaux de Vercel ne gardent qu'une heure.
-    await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `intervals.icu HTTP ${res.status} à l'envoi d'une séance`, meta: { detail } });
+    // Un 429 (ou une pause qu'il a armée) n'est pas un défaut : intervals.icu demande
+    // d'attendre. Il ne va pas au journal (relecture du 02/12/2026), l'écran le dit.
+    if (!estErreurTransitoire(null, res.status)) {
+      await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `intervals.icu HTTP ${res.status} à l'envoi d'une séance`, meta: { detail } });
+    }
     return NextResponse.json({
       ok: false,
       error: `Envoi vers la montre impossible (intervals.icu HTTP ${res.status}).`,

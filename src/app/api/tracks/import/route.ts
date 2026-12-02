@@ -1,5 +1,5 @@
 export const dynamic = "force-dynamic";
-import { fetchIntervals } from "@/lib/intervals/limite";
+import { fetchIntervals, pauseRestante } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -125,12 +125,13 @@ export async function POST() {
 async function fetchTrack(activityId: string, apiKey: string): Promise<TrackPoint[] | null> {
   let r: Response | null = null;
   for (let essai = 0; essai < 2; essai++) {
-    if (essai > 0) await new Promise((res) => setTimeout(res, 1200));
+    if (essai > 0) await new Promise((res) => setTimeout(res, Math.max(1200, pauseRestante() * 1000)));
     r = await fetchIntervals(`${BASE}/activity/${activityId}/streams?types=latlng,time`, {
       headers: { Authorization: enteteIntervals(apiKey) },
       signal: AbortSignal.timeout(20000),
     }).catch(() => null);
-    if (r?.ok) break;
+    // 429 : réessai après le délai demandé s'il est court (≤ 5 s), sinon on s'arrête là.
+    if (r?.ok || (r?.status === 429 && pauseRestante() > 5)) break;
   }
   if (!r?.ok) return null;
   const j = await r.json();

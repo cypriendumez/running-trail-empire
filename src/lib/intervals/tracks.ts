@@ -7,7 +7,7 @@
 //  du survol, de la carte de chaleur et de l'appariement de segments, sans que rien
 //  ne signale l'absence. Un défaut silencieux qui s'aggravait à chaque sortie.
 // ─────────────────────────────────────────────────────────────────────────────
-import { fetchIntervals } from "@/lib/intervals/limite";
+import { fetchIntervals, pauseRestante } from "@/lib/intervals/limite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { simplify, encodePolyline, bboxOf, type TrackPoint } from "@/lib/segments/geo";
 import { enteteIntervals } from "@/lib/intervals/auth";
@@ -91,12 +91,14 @@ async function fetchTrack(activityId: string, apiKey: string): Promise<TrackPoin
   // Un seul réessai : intervals.icu limite le débit au-delà d'environ 200 requêtes
   // rapprochées, et un court répit suffit à repasser.
   for (let essai = 0; essai < 2; essai++) {
-    if (essai > 0) await new Promise((res) => setTimeout(res, 1200));
+    if (essai > 0) await new Promise((res) => setTimeout(res, Math.max(1200, pauseRestante() * 1000)));
     r = await fetchIntervals(`${BASE}/activity/${activityId}/streams?types=latlng,time,altitude,heartrate,cadence,watts`, {
       headers: { Authorization: enteteIntervals(apiKey) },
       signal: AbortSignal.timeout(25000),
     }).catch(() => null);
-    if (r?.ok) break;
+    // 429 : on réessaie après le délai demandé s'il est court (≤ 5 s) ; plus long, on s'arrête
+    // là et la trace sera reprise au passage suivant (conditions d'API du 31/12/2026).
+    if (r?.ok || (r?.status === 429 && pauseRestante() > 5)) break;
   }
   if (!r?.ok) return null;
 

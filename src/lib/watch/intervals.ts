@@ -602,8 +602,13 @@ export async function pushIntervalsWorkout(opts: {
     // que les séances identiques sont court-circuitées plus haut. La création, elle, est
     // le chemin dont on sait qu'il pousse vers Garmin.
     if (mine.length) {
-      await Promise.all(mine.map((e) =>
-        fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).catch(() => undefined)));
+      // ⚠️ Un DELETE refusé (429 compris) est une RÉPONSE, pas une exception : le `.catch`
+      // seul ne le voyait pas. On ne recrée pas par-dessus une ancienne séance restée en
+      // place : la montre en aurait deux (relecture du 02/12/2026).
+      const suppr = await Promise.all(mine.map((e) =>
+        fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
+      const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
+      if (rate !== undefined) return { ok: false, error: `HTTP ${rate || "réseau"} à la suppression de l'ancienne séance` };
     }
 
     const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events`, { method: "POST", headers: authHeader(apiKey), body: JSON.stringify(event) });
@@ -648,9 +653,14 @@ export async function supprimerIntervalsWorkout(opts: {
     if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue" };
     const miennes = (existing as { id: number; external_id?: string }[]).filter((e) => e.external_id === extId);
     if (!miennes.length) return { ok: true, supprimees: 0 };
-    await Promise.all(miennes.map((e) =>
-      fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).catch(() => undefined)));
-    return { ok: true, supprimees: miennes.length };
+    // Seules les suppressions RÉUSSIES comptent (un 429 est une réponse, pas une exception :
+    // relecture du 02/12/2026). Une séance restée sur la montre doit se dire.
+    const suppr = await Promise.all(miennes.map((e) =>
+      fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
+    const faites = suppr.filter((st) => (st >= 200 && st < 300) || st === 404).length;
+    const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
+    if (rate !== undefined) return { ok: false, supprimees: faites, error: `HTTP ${rate || "réseau"} à la suppression` };
+    return { ok: true, supprimees: faites };
   } catch (e) {
     return { ok: false, supprimees: 0, error: (e as Error).message };
   }
