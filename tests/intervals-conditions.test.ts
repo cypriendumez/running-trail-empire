@@ -20,7 +20,7 @@ import { TEXTES_DONNEES_DEMANDEES } from "../src/lib/intervals/donneesDemandeesI
 import { causeDuRefus, estPassager } from "../src/lib/intervals/refusSynchro";
 import { pushIntervalsWorkout, supprimerIntervalsWorkout } from "../src/lib/watch/intervals";
 import { echecMontrePassager } from "../src/lib/ai/autoCoach";
-import { delaiRetryAfter, fetchIntervals, noterReponse, pauseRestante, _reinitialiserPause, PAUSE_MAX_S, PAUSE_PAR_DEFAUT_S } from "../src/lib/intervals/limite";
+import { delaiRetryAfter, estCoupureReseau, fetchIntervals, noterReponse, pauseRestante, _reinitialiserPause, PAUSE_MAX_S, PAUSE_PAR_DEFAUT_S } from "../src/lib/intervals/limite";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -183,7 +183,7 @@ await test("défi Ghost Runner : liste illisible ou suppression refusée = rien 
     [/if \(!existRes\.ok\) bloque = /, "une liste illisible (5xx) laisse de nouveau créer le défi"],
     [/else if \(!Array\.isArray\(existing\)\) bloque = /, "une liste inattendue laisse de nouveau créer le défi"],
     [/\.then\(\(r\) => r\.status\)\.catch\(\(\) => 0\)\)\);\s*const rate = statuts\.find[^\n]*\n\s*if \(rate !== undefined\) bloque = /, "une suppression refusée laisse de nouveau créer le défi"],
-    [/\} catch \{ bloque = \{ statut: 0/, "une coupure laisse de nouveau créer le défi"],
+    [/\} catch \(e\) \{[\s\S]{0,200}bloque = \{ statut: 0/, "une coupure laisse de nouveau créer le défi"],
   ] as const) {
     const at = src.search(motif);
     assert.ok(at > 0 && at < creation, quoi);
@@ -209,30 +209,75 @@ await test("plan : une liste illisible n'est pas lue comme vide, rien n'est cré
   } finally { globalThis.fetch = avant; _reinitialiserPause(); }
 });
 
-await test("plan : intervals.icu injoignable = échec sans statut, donc passager (rien au journal)", async () => {
+await test("plan : une COUPURE est passagère, une ERREUR DE CODE se journalise", async () => {
   _reinitialiserPause();
   const avant = globalThis.fetch;
-  globalThis.fetch = (async () => { throw new Error("This operation was aborted"); }) as typeof fetch;
+  const opts = { athleteId: "i1", apiKey: "k", userId: "u-42", date: "2026-12-03" };
   try {
-    const opts = { athleteId: "i1", apiKey: "k", userId: "u-42", date: "2026-12-03" };
+    // Coupure : `fetch` lève sans réponse.
+    for (const err of [Object.assign(new Error("This operation was aborted"), { name: "AbortError" }), new TypeError("fetch failed"), new TypeError("Failed to fetch")]) {
+      globalThis.fetch = (async () => { throw err; }) as typeof fetch;
+      const p = await pushIntervalsWorkout({ ...opts, name: "Footing", description: "x" });
+      assert.equal(p.ok, false);
+      assert.equal(echecMontrePassager(p), true, `« ${err.message} » partirait au journal comme un défaut`);
+      const s2 = await supprimerIntervalsWorkout(opts);
+      assert.equal(echecMontrePassager(s2), true, `« ${err.message} » à la suppression partirait au journal`);
+    }
+    // Liste lue, mais la SUPPRESSION de l'ancienne séance n'obtient aucune réponse : coupure.
+    const vieille = [{ id: 7, external_id: "rte-coach-u-42-2026-12-03", name: "vieille", description: "x", updated: "2026-01-01T00:00:00Z" }];
+    globalThis.fetch = (async (_u: string | URL | Request, init?: RequestInit) => {
+      const m = init?.method ?? "GET";
+      if (m === "DELETE") throw new TypeError("fetch failed");
+      return new Response(JSON.stringify(m === "GET" ? vieille : { id: 1 }), { status: 200 });
+    }) as typeof fetch;
+    const pd = await pushIntervalsWorkout({ ...opts, name: "Footing", description: "neuve" });
+    assert.equal(pd.ok, false);
+    assert.equal(echecMontrePassager(pd), true, "une suppression sans réponse partirait au journal comme un défaut");
+    const sd = await supprimerIntervalsWorkout(opts);
+    assert.equal(echecMontrePassager(sd), true, "une suppression sans réponse (jour de repos) partirait au journal");
+    // Erreur de code : une réponse 200 mal formée (« [null] ») fait lever le traitement.
+    globalThis.fetch = (async (_u: string | URL | Request, init?: RequestInit) =>
+      (init?.method ?? "GET") === "GET" ? new Response("[null]", { status: 200 }) : new Response(JSON.stringify({ id: 1 }), { status: 200 })) as typeof fetch;
     const p = await pushIntervalsWorkout({ ...opts, name: "Footing", description: "x" });
     assert.equal(p.ok, false);
-    assert.equal(p.status ?? null, null, "une coupure porte un statut inventé");
-    assert.equal(echecMontrePassager(p), true, "une coupure partirait au journal comme un défaut");
+    assert.equal(echecMontrePassager(p), false, "une erreur de code passerait pour une coupure : l'envoi raterait à chaque passe sans trace");
     const s2 = await supprimerIntervalsWorkout(opts);
-    assert.equal(s2.ok, false);
-    assert.equal(echecMontrePassager(s2), true, "une coupure à la suppression partirait au journal");
+    assert.equal(echecMontrePassager(s2), false, "une erreur de code à la suppression passerait pour une coupure");
   } finally { globalThis.fetch = avant; _reinitialiserPause(); }
+});
+
+await test("estCoupureReseau : le réseau oui, une erreur de programmation non", () => {
+  assert.equal(estCoupureReseau(Object.assign(new Error("x"), { name: "AbortError" })), true);
+  assert.equal(estCoupureReseau(Object.assign(new Error("x"), { name: "TimeoutError" })), true);
+  assert.equal(estCoupureReseau(new TypeError("fetch failed")), true);
+  assert.equal(estCoupureReseau(Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } })), true);
+  assert.equal(estCoupureReseau(new TypeError("Cannot read properties of null (reading 'external_id')")), false);
+  assert.equal(estCoupureReseau(new SyntaxError("Unexpected token")), false);
+  assert.equal(estCoupureReseau(null), false);
+});
+
+await test("défi Ghost Runner : une exception qui n'est pas une coupure se journalise", () => {
+  const src = code("src/app/api/watch/push/route.ts");
+  assert.match(src, /\} catch \(e\) \{[\s\S]{0,200}bloque = \{ statut: 0, quoi: [^\n]*coupure: estCoupureReseau\(e\) \};/, "une exception du défi passe de nouveau pour une coupure");
+  assert.match(src, /const passager = bloque\.coupure \|\| \(bloque\.statut !== 0 && estErreurTransitoire\(null, bloque\.statut\)\);\s*if \(!passager\) \{\s*await journaliserEchec\(/);
+  assert.ok(!/rien n'a été modifié/.test(src), "le message affirme de nouveau que rien n'a changé sur la montre");
+});
+
+await test("pendant une pause, l'état de la montre est « inconnu », pas « non reliée »", () => {
+  const st = code("src/app/api/watch/status/route.ts");
+  const inconnu = st.search(/if \(!res\.ok && estErreurTransitoire\(null, res\.status\)\) \{\s*return NextResponse\.json\(\{ inconnu: true \}, \{ status: 503/);
+  const nonRelie = st.search(/if \(!res\.ok\) return NextResponse\.json\(\{ connected: false/);
+  assert.ok(inconnu > 0 && nonRelie > inconnu, "un 429 répond de nouveau « montre non reliée »");
+  assert.match(code("src/components/ghost-runner/GhostRunner.tsx"), /fetch\("\/api\/watch\/status"\)\.then\(\(r\) => \(r\.ok \? r\.json\(\) : null\)\)/, "l'écran lit de nouveau un 503 comme un état de montre");
 });
 
 await test("autoCoach : un échec durable sur la montre se journalise, un incident passager non", () => {
   assert.equal(echecMontrePassager({ error: "HTTP 429 à la suppression", status: 429 }), true);
   assert.equal(echecMontrePassager({ error: "HTTP 503", status: 503 }), true);
-  assert.equal(echecMontrePassager({ error: "HTTP réseau à la suppression", status: null }), true);
-  // Une exception sans réponse d'intervals.icu, quels que soient ses mots (relecture du 02/12) :
-  for (const m of ["This operation was aborted", "Failed to fetch", "fetch failed", "The operation timed out."]) {
-    assert.equal(echecMontrePassager({ error: m, status: null }), true, `« ${m} » partirait au journal`);
-  }
+  assert.equal(echecMontrePassager({ error: "HTTP réseau à la suppression", status: null, coupure: true }), true);
+  // Sans statut : passager SEULEMENT si c'est une coupure (relecture du 02/12/2026).
+  assert.equal(echecMontrePassager({ error: "fetch failed", status: null, coupure: true }), true);
+  assert.equal(echecMontrePassager({ error: "Cannot read properties of null", status: null, coupure: false }), false, "une erreur de code passerait pour une coupure");
   assert.equal(echecMontrePassager({ error: "réponse inattendue", status: 200 }), false, "une réponse reçue mais inattendue doit se voir");
   assert.equal(echecMontrePassager({ error: "HTTP 403 à la suppression", status: 403 }), false, "un accès retiré doit se voir dans /admin");
   assert.equal(echecMontrePassager({ error: "HTTP 400", status: 400 }), false);

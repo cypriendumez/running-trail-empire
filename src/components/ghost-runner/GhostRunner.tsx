@@ -1053,7 +1053,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   }, []);
 
   useEffect(() => {
-    fetch("/api/watch/status").then((r) => r.json()).then(setWatchStatus).catch(() => setWatchStatus({ connected: false, pushReady: false, device: null }));
+    // Pas de réponse, ou état inconnu (intervals.icu demande d'attendre) : aucun voyant plutôt
+    // qu'un faux « configure ta montre » à un coureur bien relié (02/12/2026).
+    fetch("/api/watch/status").then((r) => (r.ok ? r.json() : null)).then((s) => setWatchStatus(s)).catch(() => setWatchStatus(null));
   }, []);
 
   const progressPct = Math.min(100, (currentKm / distance) * 100);

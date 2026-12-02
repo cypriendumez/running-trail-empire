@@ -53,15 +53,14 @@ const TEST_VMA = {
 /**
  * Un échec d'envoi ou de suppression sur la montre que la passe suivante réparera seule.
  *  · PAR LE STATUT : 429, 408, 502, 503, 504 (`estErreurTransitoire`) ;
- *  · SANS STATUT : intervals.icu n'a pas répondu (coupure, délai dépassé, « Failed to
- *    fetch », « This operation was aborted »…). `pushIntervalsWorkout` et
- *    `supprimerIntervalsWorkout` rendent un statut pour toute RÉPONSE reçue, réponse
- *    inattendue comprise : une erreur sans statut est donc toujours une absence de réponse
- *    (relecture du 02/12/2026 : ces libellés partaient au journal comme des défauts).
- * Le reste (401, 403 : accès retiré ; 400 : séance refusée) se journalise.
+ *  · une COUPURE : intervals.icu n'a pas répondu (`coupure`, posé par `estCoupureReseau`).
+ * Tout le reste se journalise : 401, 403 (accès retiré), 400 (séance refusée), réponse
+ * inattendue, et toute exception qui n'est pas une coupure, c'est-à-dire une erreur de code
+ * (relecture du 02/12/2026 : « sans statut = passager » la rendait muette à chaque passe).
  */
-export function echecMontrePassager(r: { error?: string | null; status?: number | null }): boolean {
-  if (r.status == null || r.status === 0) return true;
+export function echecMontrePassager(r: { error?: string | null; status?: number | null; coupure?: boolean }): boolean {
+  if (r.coupure) return true;
+  if (r.status == null || r.status === 0) return false;
   return estErreurTransitoire(r.error ?? null, r.status);
 }
 

@@ -3,7 +3,7 @@
 //  On cible des ZONES de fréquence cardiaque : elles s'exportent nativement vers
 //  Garmin (pas besoin d'allure seuil) → le client reçoit la séance sans rien faire.
 // ─────────────────────────────────────────────────────────────────────────────
-import { fetchIntervals } from "@/lib/intervals/limite";
+import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { MARCHE_ENCADRANTE_MIN } from "@/lib/coach/marcheCourse";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { plageEnPctMax, type CiblesFc, type PlageFc } from "@/lib/coach/fcCible";
@@ -550,7 +550,7 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
 export async function pushIntervalsWorkout(opts: {
   athleteId: string; apiKey: string; userId: string;
   name: string; date: string; description: string; sport?: "Run" | "Ride";
-}): Promise<{ ok: boolean; eventId?: number; error?: string; unchanged?: boolean; status?: number | null }> {
+}): Promise<{ ok: boolean; eventId?: number; error?: string; unchanged?: boolean; status?: number | null; coupure?: boolean }> {
   const { athleteId, apiKey, userId, name, date, description, sport } = opts;
   const extId = `rte-coach-${userId}-${date}`;
   const event = {
@@ -613,7 +613,7 @@ export async function pushIntervalsWorkout(opts: {
       const suppr = await Promise.all(mine.map((e) =>
         fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
       const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
-      if (rate !== undefined) return { ok: false, error: `HTTP ${rate || "réseau"} à la suppression de l'ancienne séance`, status: rate || null };
+      if (rate !== undefined) return { ok: false, error: `HTTP ${rate || "réseau"} à la suppression de l'ancienne séance`, status: rate || null, coupure: rate === 0 };
     }
 
     const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events`, { method: "POST", headers: authHeader(apiKey), body: JSON.stringify(event) });
@@ -621,8 +621,9 @@ export async function pushIntervalsWorkout(opts: {
     const created = await res.json().catch(() => ({}));
     return { ok: true, eventId: (created as { id?: number })?.id };
   } catch (e) {
-    // Aucune réponse d'intervals.icu (coupure, délai) : pas de statut, donc passager.
-    return { ok: false, error: (e as Error).message, status: null };
+    // Coupure (aucune réponse) : passagère. Toute autre exception est une erreur de code :
+    // durable, elle se journalise (`coupure: false`).
+    return { ok: false, error: (e as Error)?.message ?? String(e), status: null, coupure: estCoupureReseau(e) };
   }
 }
 
@@ -649,7 +650,7 @@ export async function pushIntervalsWorkout(opts: {
  */
 export async function supprimerIntervalsWorkout(opts: {
   athleteId: string; apiKey: string; userId: string; date: string;
-}): Promise<{ ok: boolean; supprimees: number; error?: string; status?: number | null }> {
+}): Promise<{ ok: boolean; supprimees: number; error?: string; status?: number | null; coupure?: boolean }> {
   const { athleteId, apiKey, userId, date } = opts;
   const extId = `rte-coach-${userId}-${date}`;
   try {
@@ -666,11 +667,11 @@ export async function supprimerIntervalsWorkout(opts: {
       fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
     const faites = suppr.filter((st) => (st >= 200 && st < 300) || st === 404).length;
     const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
-    if (rate !== undefined) return { ok: false, supprimees: faites, error: `HTTP ${rate || "réseau"} à la suppression`, status: rate || null };
+    if (rate !== undefined) return { ok: false, supprimees: faites, error: `HTTP ${rate || "réseau"} à la suppression`, status: rate || null, coupure: rate === 0 };
     return { ok: true, supprimees: faites };
   } catch (e) {
-    // Aucune réponse d'intervals.icu (coupure, délai) : pas de statut, donc passager.
-    return { ok: false, supprimees: 0, error: (e as Error).message, status: null };
+    // Coupure : passagère ; toute autre exception (erreur de code) : durable, journalisée.
+    return { ok: false, supprimees: 0, error: (e as Error)?.message ?? String(e), status: null, coupure: estCoupureReseau(e) };
   }
 }
 

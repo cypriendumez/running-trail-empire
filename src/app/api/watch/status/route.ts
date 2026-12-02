@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
-import { fetchIntervals } from "@/lib/intervals/limite";
+import { fetchIntervals, pauseRestante } from "@/lib/intervals/limite";
+import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { montreDe, lectureDe, type Lecture } from "@/lib/watch/intervals";
@@ -62,6 +63,13 @@ export async function GET() {
 
   try {
     const res = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}`, { headers: auth(API_KEY), cache: "no-store" });
+    // 429 (ou la pause qu'il arme) et passerelle : on NE SAIT PAS, ce n'est pas « pas de
+    // montre ». Répondre `connected: false` faisait dire « configure ta montre » à un coureur
+    // bien relié pendant toute la pause (relecture du 02/12/2026). L'écran n'affiche alors
+    // aucun voyant plutôt qu'un faux.
+    if (!res.ok && estErreurTransitoire(null, res.status)) {
+      return NextResponse.json({ inconnu: true }, { status: 503, headers: { "Retry-After": String(pauseRestante() || 60) } });
+    }
     if (!res.ok) return NextResponse.json({ connected: false, pushReady: false, device: null });
     const a = await res.json();
     // La table des destinations vit dans `lib/watch/intervals.ts` : la MÊME sert à décider

@@ -1,11 +1,11 @@
 export const dynamic = "force-dynamic";
-import { fetchIntervals } from "@/lib/intervals/limite";
+import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { montreDe } from "@/lib/watch/intervals";
-import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { causeStable, journaliserEchec } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 const BASE = "https://intervals.icu/api/v1";
@@ -150,30 +150,38 @@ export async function POST(req: Request) {
   // 02/12/2026). Une suppression refusée (429, panne) est une RÉPONSE, pas une exception : le
   // `.catch` seul ne la voyait pas. Et une liste illisible, lue comme vide, sautait la
   // suppression. Dans les deux cas le POST créait le défi par-dessus l'ancien : deux séances.
-  // `bloque` : le statut qui empêche l'envoi (0 = intervals.icu n'a pas répondu).
-  let bloque: { statut: number; quoi: string } | null = null;
+  // `bloque` : ce qui empêche l'envoi. `statut` 0 = pas de réponse HTTP ; `coupure` dit si
+  // c'est une vraie coupure (passagère) ou une erreur de code (durable, journalisée).
+  let bloque: { statut: number; quoi: string; coupure: boolean } | null = null;
   try {
     const existRes = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events?oldest=${date}&newest=${date}`, { headers: authHeader(API_KEY) });
     const existing = existRes.ok ? ((await existRes.json().catch(() => null)) as { id: number; external_id?: string }[] | null) : null;
-    if (!existRes.ok) bloque = { statut: existRes.status, quoi: "à la lecture des séances du jour" };
-    else if (!Array.isArray(existing)) bloque = { statut: existRes.status, quoi: "réponse inattendue à la lecture des séances du jour" };
+    if (!existRes.ok) bloque = { statut: existRes.status, quoi: "à la lecture des séances du jour", coupure: false };
+    else if (!Array.isArray(existing)) bloque = { statut: existRes.status, quoi: "réponse inattendue à la lecture des séances du jour", coupure: false };
     else {
       // Remplace UNIQUEMENT le défi Ghost Runner du même jour (jamais la séance coach → elles coexistent).
       const statuts = await Promise.all(existing
         .filter((e) => e.external_id === event.external_id)
         .map((e) => fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events/${e.id}`, { method: "DELETE", headers: authHeader(API_KEY) }).then((r) => r.status).catch(() => 0)));
       const rate = statuts.find((st) => !(st >= 200 && st < 300) && st !== 404);
-      if (rate !== undefined) bloque = { statut: rate, quoi: "à la suppression de l'ancien défi" };
+      // `0` : le DELETE n'a reçu aucune réponse (le `.catch` ne voit que les coupures).
+      if (rate !== undefined) bloque = { statut: rate, quoi: "à la suppression de l'ancien défi", coupure: rate === 0 };
     }
-  } catch { bloque = { statut: 0, quoi: "à la lecture des séances du jour" }; }
+  } catch (e) {
+    // Une coupure est passagère ; toute autre exception est une erreur de code : elle se
+    // journalise, avec sa cause (relecture du 02/12/2026).
+    bloque = { statut: 0, quoi: `à la lecture des séances du jour (${causeStable(e)})`, coupure: estCoupureReseau(e) };
+  }
   if (bloque) {
-    // Journal : seulement un refus durable (pas un 429, une passerelle ou une coupure).
-    if (bloque.statut !== 0 && !estErreurTransitoire(null, bloque.statut)) {
-      await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `intervals.icu HTTP ${bloque.statut} ${bloque.quoi}` });
+    // Journal : tout ce qui n'est ni un 429/une passerelle (par le statut), ni une coupure.
+    const passager = bloque.coupure || (bloque.statut !== 0 && estErreurTransitoire(null, bloque.statut));
+    if (!passager) {
+      await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `intervals.icu ${bloque.statut ? `HTTP ${bloque.statut}` : "exception"} ${bloque.quoi}` });
     }
+    // On ne dit pas « rien n'a changé » : une suppression a pu réussir avant qu'une autre échoue.
     return NextResponse.json({
       ok: false,
-      error: `Envoi vers la montre impossible pour le moment (intervals.icu ${bloque.statut ? `HTTP ${bloque.statut}` : "injoignable"}) : rien n'a été modifié sur ta montre, réessaie dans un instant.`,
+      error: `Le défi n'a pas pu être envoyé à ta montre pour le moment (intervals.icu ${bloque.statut ? `HTTP ${bloque.statut}` : bloque.coupure ? "injoignable" : "erreur"}). Réessaie dans un instant.`,
     }, { status: 502 });
   }
 

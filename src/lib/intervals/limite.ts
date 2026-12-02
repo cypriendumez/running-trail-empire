@@ -74,3 +74,22 @@ export async function fetchIntervals(url: string, init?: RequestInit): Promise<R
   noterReponse(res);
   return res;
 }
+
+/**
+ * Cette exception est-elle une ABSENCE DE RÉPONSE d'intervals.icu (coupure, délai dépassé,
+ * connexion refusée) ? Seule celle-là est passagère. Une erreur de programmation (TypeError
+ * sur une réponse mal formée, propriété absente…) ne l'est pas : elle doit se journaliser,
+ * sinon l'envoi raterait à chaque passe sans que personne le voie (relecture du 02/12/2026).
+ */
+export function estCoupureReseau(e: unknown): boolean {
+  const err = e as { name?: unknown; message?: unknown; code?: unknown; cause?: { code?: unknown; name?: unknown } } | null;
+  if (!err || typeof err !== "object") return false;
+  const nom = String(err.name ?? "");
+  if (nom === "AbortError" || nom === "TimeoutError") return true;
+  const code = String(err.code ?? err.cause?.code ?? "");
+  if (/^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|UND_ERR_[A-Z_]+)$/.test(code)) return true;
+  const message = String(err.message ?? "");
+  // `fetch` signale une coupure par un TypeError dont le MESSAGE dit le réseau ; un TypeError
+  // ordinaire (« Cannot read properties of null ») reste une erreur de programmation.
+  return /fetch failed|failed to fetch|network ?error|load failed|operation was aborted|timed out|socket hang up/i.test(message);
+}
