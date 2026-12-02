@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { fetchIntervals, pauseRestante, PAUSE_PAR_DEFAUT_S } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -61,16 +62,22 @@ export async function GET(req: Request) {
 
   // ── Fetch ICU data + existing DB workouts in parallel ──────
   const [activitiesRes, wellnessRes, existingWorkoutsResult] = await Promise.all([
-    fetch(`${BASE}/athlete/${ATHLETE_ID}/activities?oldest=${oldest}&newest=${newest}`, {
+    fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/activities?oldest=${oldest}&newest=${newest}`, {
       headers: authHeader(API_KEY),
     }),
-    fetch(`${BASE}/athlete/${ATHLETE_ID}/wellness?oldest=${oldest}&newest=${newest}`, {
+    fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/wellness?oldest=${oldest}&newest=${newest}`, {
       headers: authHeader(API_KEY),
     }),
     supabase.from("workouts").select("id, date, title, external_id")
       .eq("user_id", user.id).gte("date", oldest).lte("date", newest),
   ]);
 
+  // 429 (reçu, ou rendu par `fetchIntervals` pendant une pause) : on transmet le délai au
+  // navigateur, qui attend avant de relancer (components/AutoSync).
+  if (activitiesRes.status === 429) {
+    const attente = pauseRestante() || PAUSE_PAR_DEFAUT_S;
+    return NextResponse.json({ error: "Intervals.icu demande d'attendre avant la prochaine synchronisation.", retryAfter: attente }, { status: 429, headers: { "Retry-After": String(attente) } });
+  }
   if (!activitiesRes.ok) {
     const body = await activitiesRes.text().catch(() => "");
     return NextResponse.json({
@@ -210,7 +217,7 @@ export async function GET(req: Request) {
   let histWell: IntervalsWellness[] = validWellness;
   try {
     const histOldest = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
-    const hr = await fetch(`${BASE}/athlete/${ATHLETE_ID}/wellness?oldest=${histOldest}&newest=${newest}`, { headers: authHeader(API_KEY) });
+    const hr = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/wellness?oldest=${histOldest}&newest=${newest}`, { headers: authHeader(API_KEY) });
     if (hr.ok) { const j = await hr.json(); if (Array.isArray(j) && j.length) histWell = (j as IntervalsWellness[]).filter(d => d.id); }
   } catch { /* on garde la fenêtre courte en repli */ }
   const wDesc = [...histWell].sort((a, b) => b.id.localeCompare(a.id)); // plus récent d'abord

@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -72,7 +73,7 @@ export async function POST(req: Request) {
   const auth = { Authorization: enteteIntervals(KEY) };
 
   try {
-    const listRes = await fetch(`${BASE}/athlete/${ATH}/activities?oldest=${day}&newest=${day}`, { headers: auth, signal: AbortSignal.timeout(20000) });
+    const listRes = await fetchIntervals(`${BASE}/athlete/${ATH}/activities?oldest=${day}&newest=${day}`, { headers: auth, signal: AbortSignal.timeout(20000) });
     if (!listRes.ok) return NextResponse.json({ error: `Intervals.icu HTTP ${listRes.status}` }, { status: 502 });
     const list = await listRes.json();
     if (!Array.isArray(list) || list.length === 0) {
@@ -87,9 +88,9 @@ export async function POST(req: Request) {
     const id = matched.id as string;
 
     const [fullRes, streamRes, lapsRes] = await Promise.all([
-      fetch(`${BASE}/activity/${id}`, { headers: auth, signal: AbortSignal.timeout(20000) }).catch(() => null),
-      fetch(`${BASE}/activity/${id}/streams?types=${STREAM_TYPES}`, { headers: auth, signal: AbortSignal.timeout(25000) }).catch(() => null),
-      fetch(`${BASE}/activity/${id}/intervals`, { headers: auth, signal: AbortSignal.timeout(20000) }).catch(() => null),
+      fetchIntervals(`${BASE}/activity/${id}`, { headers: auth, signal: AbortSignal.timeout(20000) }).catch(() => null),
+      fetchIntervals(`${BASE}/activity/${id}/streams?types=${STREAM_TYPES}`, { headers: auth, signal: AbortSignal.timeout(25000) }).catch(() => null),
+      fetchIntervals(`${BASE}/activity/${id}/intervals`, { headers: auth, signal: AbortSignal.timeout(20000) }).catch(() => null),
     ]);
 
     const activity = fullRes && fullRes.ok ? await fullRes.json() : matched;

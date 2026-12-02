@@ -2,10 +2,10 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
-import { Watch, RefreshCw, CheckCircle2, Activity, Zap, Heart, Moon, Battery, AlertCircle, ChevronRight, Upload, Info, WifiOff, Clock, Key, Eye, EyeOff, Trash2, ExternalLink, ArrowDown, MousePointerClick, Settings2, Link2, Code2, Footprints, Mountain, Bike, Waves, XCircle, ArrowRight, AlertTriangle, HeartPulse, Droplet, BarChart3, Trophy, type LucideIcon, Smartphone } from "lucide-react";
+import { Watch, RefreshCw, CheckCircle2, Activity, Zap, Heart, Moon, Battery, AlertCircle, ChevronRight, Upload, Info, WifiOff, Clock, Trash2, ExternalLink, MousePointerClick, Settings2, Link2, Footprints, Mountain, Bike, Waves, XCircle, HeartPulse, Droplet, BarChart3, Trophy, type LucideIcon, Smartphone } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
-import { cleMessageErreur, etatCle } from "@/lib/intervals/connexionMontre";
-import { EVENEMENT_MONTRE_RELIEE, EVENEMENT_SYNCHRO, demanderPremierImport } from "@/lib/intervals/premierImport";
+import { DonneesDemandees } from "@/components/intervals/DonneesDemandees";
+import { EVENEMENT_SYNCHRO, demanderPremierImport } from "@/lib/intervals/premierImport";
 import { SY, SY_NODES, fillY } from "./syncI18n";
 import { cleanActivityName } from "@/lib/utils/activityName";
 
@@ -103,18 +103,11 @@ export default function SyncPage() {
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"activities" | "wellness" | "setup">("activities");
 
-  // Credentials form state — UNE clé suffit depuis le 12/10/2026 : le compte se lit dessus
-  // (lib/intervals/compteDeLaCle), comme dans le questionnaire d'inscription.
-  const [credsApiKey, setCredsApiKey] = useState("");
-  const [credsCompte, setCredsCompte] = useState<string | null>(null);
-  const [showApiKey, setShowApiKey] = useState(false);
-  const [savingCreds, setSavingCreds] = useState(false);
-  const [credsError, setCredsError] = useState<string | null>(null);
-  const [credsSaved, setCredsSaved] = useState(false);
+  // ⚠️ Plus de formulaire de clé API depuis le 02/12/2026 : les conditions d'API d'intervals.icu
+  // (31/12/2026) imposent OAuth à une application utilisée par plusieurs athlètes.
   const [existingCreds, setExistingCreds] = useState<{ athleteId: string | null; apiKeyMasked: string | null; mode?: "oauth" | "cle" | null } | null>(null);
   // Connexion en un clic (OAuth) : proposée seulement si l'application est configurée.
   const [oauth, setOauth] = useState(false);
-  const [voirCleManuelle, setVoirCleManuelle] = useState(false);
   const [retourOAuth, setRetourOAuth] = useState<RetourOAuth | null>(null);
 
   // ⚠️ UNE PANNE N'EST PAS « NON CONFIGURÉ » (08/11/2026). Une réponse ratée affichait
@@ -171,54 +164,10 @@ export default function SyncPage() {
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
-  // ── La clé : les MÊMES règles que le questionnaire (lib/intervals/connexionMontre) ──
-  // ⚠️ L'ancien formulaire acceptait une clé VIDE pour « garder l'actuelle » quand des
-  // identifiants existaient — mais la route exige la clé : le bouton promettait une mise à
-  // jour qui répondait 400. Il faut désormais une clé pour mettre à jour.
-  const keyTrim = credsApiKey.trim();
-  const etat = etatCle(credsApiKey);
-  const keyValid = etat.valide;
-  const keyHint = etat.indice === "mdp" ? d["hint.keyPwd"] : etat.indice === "format" ? d["hint.keyLen"] : null;
-
-  async function handleSaveCredentials(e: React.FormEvent) {
-    e.preventDefault();
-    setSavingCreds(true);
-    setCredsError(null);
-    setCredsSaved(false);
-    try {
-      const res = await fetch("/api/intervals/credentials", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey: keyTrim }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const k = cleMessageErreur(data?.code);
-        throw new Error(k === "mErrCle" ? d["err.cle"] : k === "mErrIndispo" ? d["err.indispo"] : typeof data?.error === "string" ? data.error : d["err.save"]);
-      }
-      setCredsSaved(true);
-      setCredsApiKey("");
-      setCredsCompte(typeof data.nom === "string" ? data.nom : null);
-      setExistingCreds({ athleteId: typeof data.athleteId === "string" ? data.athleteId : null, apiKeyMasked: keyTrim.slice(0, 4) + "●●●●●●●●●●●●", mode: "cle" });
-      checkStatus();
-      // Ici, pas de rechargement de page : AutoSync a retenu « pas de montre » à l'ouverture.
-      // On lui dit que la montre est reliée, et que l'historique est dû.
-      demanderPremierImport(window.localStorage);
-      window.dispatchEvent(new Event(EVENEMENT_MONTRE_RELIEE));
-    } catch (err) {
-      setCredsError(String(err).replace("Error: ", ""));
-    } finally {
-      setSavingCreds(false);
-    }
-  }
-
   async function handleDeleteCredentials() {
     if (!confirm(d["cf.delete"])) return;
     await fetch("/api/intervals/credentials", { method: "DELETE" });
-    setCredsApiKey("");
-    setCredsCompte(null);
     setExistingCreds(null);
-    setCredsSaved(false);
     checkStatus();
   }
 
@@ -277,6 +226,8 @@ export default function SyncPage() {
         const { oldest, newest } = chunks[i];
         const res = await fetch(`/api/intervals/sync?oldest=${oldest}&newest=${newest}`);
         const data = await res.json();
+        // 429 : intervals.icu demande d'attendre. Le message de la route est en français seulement.
+        if (res.status === 429) throw new Error(d["err.pause"]);
         if (!res.ok) throw new Error(data.error ?? d["err.sync"]);
         // « Pas de montre » se répond maintenant 200 avec un drapeau (ce n'est pas une
         // panne) : on affiche quand même le message, l'utilisateur a cliqué exprès.
@@ -446,6 +397,8 @@ export default function SyncPage() {
                     {retourOAuth.manque.map((m) => <li key={m}>{d[`sc.${m}`]}</li>)}
                   </ul>
                   <p className="mt-1.5">{d["ret.partielFix"]}</p>
+                  {/* Une nouvelle demande d'accès : elle s'explique aussi (clause 5.2 des conditions). */}
+                  <DonneesDemandees />
                   <a href="/api/intervals/oauth/start?retour=sync"
                     className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700">
                     <Link2 aria-hidden="true" className="h-3.5 w-3.5" /> {d["oa.again"]}
@@ -709,6 +662,9 @@ export default function SyncPage() {
                   <p className="text-xs text-emerald-600 mt-1">
                     {nodes.connectedHint}
                   </p>
+                  {existingCreds.mode === "cle" && oauth && (
+                    <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">{d["cle.migrer"]}</p>
+                  )}
                 </div>
                 <button onClick={handleDeleteCredentials}
                   className="text-emerald-600 hover:text-red-500 transition-colors p-2 rounded-lg hover:bg-red-50 flex-shrink-0"
@@ -813,127 +769,16 @@ export default function SyncPage() {
                     </div>
                     <h3 className="font-semibold text-zinc-900 text-sm">{d["oa.title"]}</h3>
                     <p className="text-sm text-zinc-500 mt-1">{d["oa.desc"]}</p>
+                    <DonneesDemandees />
                     <a href="/api/intervals/oauth/start?retour=sync"
                       className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 mt-3">
                       <Link2 aria-hidden="true" className="h-4 w-4" /> {existingCreds?.mode === "oauth" ? d["oa.again"] : d["oa.button"]}
                     </a>
-                    <button type="button" onClick={() => setVoirCleManuelle((v) => !v)} aria-expanded={voirCleManuelle}
-                      className="mt-3 block text-xs font-medium text-zinc-500 underline-offset-2 hover:text-zinc-800 hover:underline">
-                      {d["oa.cle"]}
-                    </button>
                   </div>
                 )}
-                <div hidden={oauth && !voirCleManuelle}>
-                {/* STEP 3 */}
-                <div className="relative pl-14 pb-8">
-                  <div className="absolute left-0 top-0 w-9 h-9 bg-zinc-900 text-white rounded-full flex items-center justify-center font-semibold text-sm">3</div>
-                  <div className="absolute left-[17px] top-9 bottom-0 w-0.5 bg-zinc-100" />
-                  <h3 className="font-semibold text-zinc-900 text-sm">{d["s3.title"]}</h3>
-                  <p className="text-sm text-zinc-500 mt-1">
-                    {nodes.s3desc}
-                  </p>
-                  {/* Annotated browser-window mockup: developer settings */}
-                  <div className="mt-3 bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden">
-                    <div className="bg-zinc-50 border-b border-zinc-100 px-3 py-2 flex items-center gap-1.5">
-                      <div className="flex gap-1">
-                        <span className="w-2 h-2 rounded-full bg-red-300" />
-                        <span className="w-2 h-2 rounded-full bg-amber-300" />
-                        <span className="w-2 h-2 rounded-full bg-emerald-300" />
-                      </div>
-                      <span className="text-[11px] text-zinc-400 ml-1 flex items-center gap-1"><Code2 className="w-3 h-3" /> intervals.icu — {d["s3.devAccess"]}</span>
-                    </div>
-                    <div className="p-3">
-                      {/* Une seule valeur à copier : l'Athlete ID se déduit de la clé. */}
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 bg-emerald-50 border-2 border-emerald-300 rounded-lg px-3 py-2 animate-pulse">
-                          <p className="text-[11px] text-emerald-500 font-medium">API Key</p>
-                          <p className="font-mono text-xs font-semibold text-emerald-700 truncate">a1b2c3d4e5f6…</p>
-                        </div>
-                        <div className="flex items-center gap-1 text-emerald-600 w-20">
-                          <ArrowDown className="w-4 h-4 flex-shrink-0 rotate-90" />
-                          <span className="text-[11px] font-semibold leading-tight">{d["s3.aCopier"]}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  {/* Common-mistake warnings */}
-                  <div className="mt-2 bg-amber-50 border border-amber-100 rounded-xl p-2.5 space-y-1">
-                    <p className="text-[11px] text-amber-700 flex items-start gap-1.5"><XCircle className="mt-px h-3.5 w-3.5 flex-shrink-0" /> <span>{nodes.s3warn1}</span></p>
-                    <p className="text-[11px] text-amber-700 flex items-start gap-1.5"><ArrowRight className="mt-px h-3.5 w-3.5 flex-shrink-0" /> <span>{nodes.s3warn2}</span></p>
-                  </div>
-                  <a href="https://intervals.icu/settings#developer" target="_blank" rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline mt-2.5">
-                    <Link2 className="w-3.5 h-3.5" /> {d["s3.cta"]}
-                  </a>
-                </div>
-
-                {/* STEP 4 — the form */}
-                <div className="relative pl-14">
-                  <div className={`absolute left-0 top-0 w-9 h-9 rounded-full flex items-center justify-center font-semibold text-sm ${configured ? "bg-emerald-500 text-white" : "bg-zinc-900 text-white"}`}>
-                    {configured ? <CheckCircle2 className="w-5 h-5" /> : "4"}
-                  </div>
-                  <h3 className="font-semibold text-zinc-900 text-sm">{d["s4.title"]}</h3>
-                  <p className="text-sm text-zinc-500 mt-1 mb-3">
-                    {d["s4.desc"]}
-                  </p>
-
-                  <form onSubmit={handleSaveCredentials} className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-3">
-                    <div>
-                      <div>
-                        <label htmlFor="sync-cle-api" className="text-xs font-medium text-zinc-600 block mb-1.5">
-                          {d["f.apiKey"]} <span className="text-zinc-400">{d["f.apiKeyHint"]}</span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            id="sync-cle-api"
-                            autoComplete="off" spellCheck={false} autoCapitalize="none"
-                            aria-invalid={keyHint ? true : undefined}
-                            type={showApiKey ? "text" : "password"}
-                            value={credsApiKey}
-                            onChange={e => setCredsApiKey(e.target.value)}
-                            placeholder={existingCreds?.apiKeyMasked ? d["f.keyPlaceholder"] : "a1b2c3d4e5f6…"}
-                            required
-                            className={`w-full px-3 py-2.5 pr-16 rounded-xl border text-sm font-mono focus:outline-none focus:ring-2 transition-colors ${
-                              keyHint ? "border-red-300 focus:ring-red-400 bg-red-50/40" :
-                              keyValid ? "border-emerald-300 focus:ring-emerald-400 bg-emerald-50/40" :
-                              "border-zinc-200 focus:ring-zinc-900 bg-white"
-                            }`}
-                          />
-                          {keyValid && <CheckCircle2 className="w-4 h-4 text-emerald-500 absolute right-9 top-1/2 -translate-y-1/2" />}
-                          {keyHint && <AlertCircle className="w-4 h-4 text-red-400 absolute right-9 top-1/2 -translate-y-1/2" />}
-                          <button type="button" onClick={() => setShowApiKey(v => !v)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600">
-                            {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-                        {keyHint && <p className="text-[11px] text-red-500 mt-1 flex items-start gap-1"><AlertTriangle className="mt-px h-3.5 w-3.5 flex-shrink-0" />{keyHint}</p>}
-                      </div>
-                    </div>
-
-                    {credsError && (
-                      <div className="flex items-center gap-2 text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5">
-                        <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                        {credsError}
-                      </div>
-                    )}
-                    {credsSaved && (
-                      <div className="flex items-start gap-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2.5">
-                        <CheckCircle2 className="mt-px w-4 h-4 flex-shrink-0" />
-                        <span>
-                          {credsCompte && <span className="block font-semibold">{d["f.account"].replace("{nom}", credsCompte)}</span>}
-                          {d["f.saved"]}
-                        </span>
-                      </div>
-                    )}
-
-                    <button type="submit" disabled={savingCreds || !keyValid}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-zinc-900 hover:bg-zinc-700 text-white rounded-xl text-sm font-semibold disabled:opacity-40 transition">
-                      {savingCreds ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                      {savingCreds ? d["f.checking"] : existingCreds?.athleteId ? d["f.update"] : d["f.connect"]}
-                    </button>
-                  </form>
-                </div>
-                </div>
+                {configured !== null && !oauth && (
+                  <p className="relative pl-14 text-sm text-zinc-500">{d["oa.indispo"]}</p>
+                )}
               </div>
             </div>
 

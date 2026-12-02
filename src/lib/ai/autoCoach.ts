@@ -31,6 +31,7 @@ import { isRun } from "@/lib/intervals/sport";
 import { decaleJour } from "@/lib/streak/compute";
 import { reecritureLue, type SeanceEcrite } from "@/lib/coach/planNotifie";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
+import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { testVmaAttendLaReprise } from "@/lib/health/testVmaAEviter";
 
 type Admin = SupabaseClient;
@@ -48,6 +49,20 @@ const TEST_VMA = {
   es: { title: "Test de VMA (6 min)", subtitle: "Calienta 15 min suave, luego corre 6 min A TOPE (el ritmo más rápido que aguantes), en llano — una pista es ideal. Vuelta a la calma 10 min. Anota la distancia de los 6 min: da tu VMA y desbloquea tu plan.", why: "Tu VMA calibra TODOS tus ritmos, zonas y el coaching. Una sesión, y todo se ajusta a ti. Hasta medirla, no se prescribe ninguna otra sesión.", tags: ["Test", "VMA"] },
   pt: { title: "Teste de VMA (6 min)", subtitle: "Aquece 15 min leve, depois corre 6 min NO MÁXIMO (o ritmo mais rápido que aguentas), em plano — uma pista é ideal. Volta à calma 10 min. Regista a distância dos 6 min: dá a tua VMA e desbloqueia o teu plano.", why: "A tua VMA calibra TODOS os teus ritmos, zonas e o coaching. Uma sessão, e tudo se ajusta a ti. Até ser medida, nenhuma outra sessão é prescrita.", tags: ["Test", "VMA"] },
 } as const;
+
+/**
+ * Un échec d'envoi ou de suppression sur la montre que la passe suivante réparera seule.
+ *  · PAR LE STATUT : 429, 408, 502, 503, 504 (`estErreurTransitoire`) ;
+ *  · une COUPURE : intervals.icu n'a pas répondu (`coupure`, posé par `estCoupureReseau`).
+ * Tout le reste se journalise : 401, 403 (accès retiré), 400 (séance refusée), réponse
+ * inattendue, et toute exception qui n'est pas une coupure, c'est-à-dire une erreur de code
+ * (relecture du 02/12/2026 : « sans statut = passager » la rendait muette à chaque passe).
+ */
+export function echecMontrePassager(r: { error?: string | null; status?: number | null; coupure?: boolean }): boolean {
+  if (r.coupure) return true;
+  if (r.status == null || r.status === 0) return false;
+  return estErreurTransitoire(r.error ?? null, r.status);
+}
 
 /**
  * Le programme marche-course de l'athlète, lu avant le verrou du test VMA : la réponse
@@ -128,6 +143,10 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
         sport: "Run",
       });
       if (r.ok) pushed = 1;
+      // Même règle que le plan : un refus durable se voit dans /admin, un incident passager non.
+      else if (!echecMontrePassager(r)) {
+        await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Test VMA non envoyé à la montre : ${String(r.error ?? "?").slice(0, 160)}` });
+      }
     } catch { /* best effort : la séance reste dans le calendrier même si la montre est injoignable */ }
   }
   return { processed: true, days: 1, pushed, reason: "attente_test_vma", emailed: false, emailSkipped: "test vma requis avant tout plan" };
@@ -457,7 +476,15 @@ export async function autoCoachForUser(
         // un footing. Résultat constaté le 31/08/2026 : plan « Repos », montre « Footing ».
         // Le coureur suit sa montre — il court un jour de récupération prescrit.
         if (!built) {
-          await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date });
+          const s = await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date });
+          // ⚠️ Une suppression ratée laisse la séance d'hier sur la montre un jour de repos :
+          // elle se journalise, sauf un incident passager (429, panne) que la passe suivante
+          // réparera (relecture du 02/12/2026 : le résultat était jeté).
+          if (!s.ok && !echecMontrePassager(s)) {
+            // Message STABLE (sans la date, qui va en `meta`) : une ligne par cause et par jour,
+            // pas une par jour du plan (un accès retiré en écrivait jusqu'à cinq).
+            await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non retirée de la montre (jour sans séance) : ${String(s.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
+          }
           continue;
         }
         // Le créneau entre dans le NOM : deux séances le même jour, sur la montre, ne
@@ -466,6 +493,11 @@ export async function autoCoachForUser(
         const nom = d.moment ? `${built.name} — ${d.moment === "matin" ? "matin" : "soir"}` : built.name;
         const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: nom, date: d.date, description: built.description, sport: built.sport });
         if (r.ok) pushed++;
+        // Un envoi raté durablement laisse la montre sur l'ancienne séance : il se journalise
+        // (un 429 ou une panne passagère, non : la passe suivante renvoie).
+        else if (!echecMontrePassager(r)) {
+          await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non envoyée à la montre : ${String(r.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
+        }
       }
     } catch { /* best effort : le calendrier reste publié même si Garmin est injoignable */ }
   }

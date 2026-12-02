@@ -3,6 +3,7 @@
 //  On cible des ZONES de fréquence cardiaque : elles s'exportent nativement vers
 //  Garmin (pas besoin d'allure seuil) → le client reçoit la séance sans rien faire.
 // ─────────────────────────────────────────────────────────────────────────────
+import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { MARCHE_ENCADRANTE_MIN } from "@/lib/coach/marcheCourse";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { plageEnPctMax, type CiblesFc, type PlageFc } from "@/lib/coach/fcCible";
@@ -167,7 +168,7 @@ export function metriquesMixtesSupportees(montre: string | null): boolean {
  */
 export async function fcMaxMontre(opts: { athleteId: string; apiKey: string }): Promise<number | null> {
   try {
-    const res = await fetch(`${BASE}/athlete/${opts.athleteId}`, { headers: authHeader(opts.apiKey), cache: "no-store" });
+    const res = await fetchIntervals(`${BASE}/athlete/${opts.athleteId}`, { headers: authHeader(opts.apiKey), cache: "no-store" });
     if (!res.ok) return null;
     const a = (await res.json()) as { sportSettings?: { types?: string[]; max_hr?: number | null }[] };
     const course = (a.sportSettings ?? []).find((x) => (x.types ?? []).includes("Run"));
@@ -181,7 +182,7 @@ export async function fcMaxMontre(opts: { athleteId: string; apiKey: string }): 
 /** État de la montre du client, lu sur l'API. `null` si indéterminable. */
 export async function litMontre(opts: { athleteId: string; apiKey: string }): Promise<string | null> {
   try {
-    const res = await fetch(`${BASE}/athlete/${opts.athleteId}`, { headers: authHeader(opts.apiKey), cache: "no-store" });
+    const res = await fetchIntervals(`${BASE}/athlete/${opts.athleteId}`, { headers: authHeader(opts.apiKey), cache: "no-store" });
     if (!res.ok) return null;
     return montreDe(await res.json())?.nom ?? null;
   } catch { return null; }
@@ -549,7 +550,7 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
 export async function pushIntervalsWorkout(opts: {
   athleteId: string; apiKey: string; userId: string;
   name: string; date: string; description: string; sport?: "Run" | "Ride";
-}): Promise<{ ok: boolean; eventId?: number; error?: string; unchanged?: boolean }> {
+}): Promise<{ ok: boolean; eventId?: number; error?: string; unchanged?: boolean; status?: number | null; coupure?: boolean }> {
   const { athleteId, apiKey, userId, name, date, description, sport } = opts;
   const extId = `rte-coach-${userId}-${date}`;
   const event = {
@@ -562,9 +563,14 @@ export async function pushIntervalsWorkout(opts: {
   };
   try {
     let mine: { id: number; name?: string; description?: string; updated?: string }[] = [];
-    const existRes = await fetch(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
-    if (existRes.ok) {
-      const existing = (await existRes.json()) as { id: number; external_id?: string; name?: string; description?: string; updated?: string }[];
+    const existRes = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
+    // ⚠️ LISTE ILLISIBLE = ON N'ENVOIE PAS. Lue comme vide, elle faisait sauter la suppression
+    // de l'ancienne séance, et le POST la doublait sur la montre (relecture du 02/12/2026).
+    // La passe suivante renverra.
+    if (!existRes.ok) return { ok: false, error: `HTTP ${existRes.status} à la lecture des séances du jour`, status: existRes.status };
+    {
+      const existing = (await existRes.json().catch(() => null)) as { id: number; external_id?: string; name?: string; description?: string; updated?: string }[] | null;
+      if (!Array.isArray(existing)) return { ok: false, error: "réponse inattendue à la lecture des séances du jour", status: existRes.status };
       // On ne touche QUE la séance coach du jour : elle n'écrase jamais un défi Ghost
       // Runner, et vice-versa (ils coexistent sur le calendrier).
       mine = existing.filter((e) => e.external_id === extId);
@@ -601,16 +607,23 @@ export async function pushIntervalsWorkout(opts: {
     // que les séances identiques sont court-circuitées plus haut. La création, elle, est
     // le chemin dont on sait qu'il pousse vers Garmin.
     if (mine.length) {
-      await Promise.all(mine.map((e) =>
-        fetch(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).catch(() => undefined)));
+      // ⚠️ Un DELETE refusé (429 compris) est une RÉPONSE, pas une exception : le `.catch`
+      // seul ne le voyait pas. On ne recrée pas par-dessus une ancienne séance restée en
+      // place : la montre en aurait deux (relecture du 02/12/2026).
+      const suppr = await Promise.all(mine.map((e) =>
+        fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
+      const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
+      if (rate !== undefined) return { ok: false, error: `HTTP ${rate || "réseau"} à la suppression de l'ancienne séance`, status: rate || null, coupure: rate === 0 };
     }
 
-    const res = await fetch(`${BASE}/athlete/${athleteId}/events`, { method: "POST", headers: authHeader(apiKey), body: JSON.stringify(event) });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events`, { method: "POST", headers: authHeader(apiKey), body: JSON.stringify(event) });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}`, status: res.status };
     const created = await res.json().catch(() => ({}));
     return { ok: true, eventId: (created as { id?: number })?.id };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    // Coupure (aucune réponse) : passagère. Toute autre exception est une erreur de code :
+    // durable, elle se journalise (`coupure: false`).
+    return { ok: false, error: (e as Error)?.message ?? String(e), status: null, coupure: estCoupureReseau(e) };
   }
 }
 
@@ -637,21 +650,28 @@ export async function pushIntervalsWorkout(opts: {
  */
 export async function supprimerIntervalsWorkout(opts: {
   athleteId: string; apiKey: string; userId: string; date: string;
-}): Promise<{ ok: boolean; supprimees: number; error?: string }> {
+}): Promise<{ ok: boolean; supprimees: number; error?: string; status?: number | null; coupure?: boolean }> {
   const { athleteId, apiKey, userId, date } = opts;
   const extId = `rte-coach-${userId}-${date}`;
   try {
-    const res = await fetch(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
-    if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}` };
-    const existing = await res.json();
-    if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue" };
+    const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
+    if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}`, status: res.status };
+    // Corps illisible : une réponse reçue, donc avec son statut (pas une coupure).
+    const existing = await res.json().catch(() => null);
+    if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue", status: res.status };
     const miennes = (existing as { id: number; external_id?: string }[]).filter((e) => e.external_id === extId);
     if (!miennes.length) return { ok: true, supprimees: 0 };
-    await Promise.all(miennes.map((e) =>
-      fetch(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).catch(() => undefined)));
-    return { ok: true, supprimees: miennes.length };
+    // Seules les suppressions RÉUSSIES comptent (un 429 est une réponse, pas une exception :
+    // relecture du 02/12/2026). Une séance restée sur la montre doit se dire.
+    const suppr = await Promise.all(miennes.map((e) =>
+      fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
+    const faites = suppr.filter((st) => (st >= 200 && st < 300) || st === 404).length;
+    const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
+    if (rate !== undefined) return { ok: false, supprimees: faites, error: `HTTP ${rate || "réseau"} à la suppression`, status: rate || null, coupure: rate === 0 };
+    return { ok: true, supprimees: faites };
   } catch (e) {
-    return { ok: false, supprimees: 0, error: (e as Error).message };
+    // Coupure : passagère ; toute autre exception (erreur de code) : durable, journalisée.
+    return { ok: false, supprimees: 0, error: (e as Error)?.message ?? String(e), status: null, coupure: estCoupureReseau(e) };
   }
 }
 
@@ -726,13 +746,13 @@ export async function ensureRunThresholdPace(opts: { athleteId: string; apiKey: 
   const { athleteId, apiKey, vmaKmh } = opts;
   if (!(vmaKmh && vmaKmh > 0)) return;
   try {
-    const ssRes = await fetch(`${BASE}/athlete/${athleteId}/sport-settings`, { headers: authHeader(apiKey) });
+    const ssRes = await fetchIntervals(`${BASE}/athlete/${athleteId}/sport-settings`, { headers: authHeader(apiKey) });
     if (!ssRes.ok) return;
     const settings = (await ssRes.json()) as { id: number; types?: string[]; threshold_pace?: number | null }[];
     const run = settings.find((s) => (s.types ?? []).some((t) => /Run/i.test(String(t))));
     if (!run || (run.threshold_pace != null && run.threshold_pace > 0)) return; // déjà défini → on n'écrase pas
     const thrMps = (vmaKmh * 0.88) / 3.6; // allure seuil ≈ 88 % VMA, en m/s
-    await fetch(`${BASE}/athlete/${athleteId}/sport-settings/${run.id}`, {
+    await fetchIntervals(`${BASE}/athlete/${athleteId}/sport-settings/${run.id}`, {
       method: "PUT", headers: authHeader(apiKey),
       body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
     }).catch(() => undefined);

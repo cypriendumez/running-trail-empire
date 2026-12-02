@@ -6,9 +6,8 @@
  * jette en revanche sur CHAQUE maillon du chemin tout ce qu'un vrai client, un vrai serveur
  * ou une vraie panne peuvent produire :
  *
- *  1. LA CLÉ COLLÉE — formats réels, erreurs connues, enveloppes de copier-coller, fuzz ;
- *  2. LA RÉPONSE D'INTERVALS.ICU — statuts × corps × identifiants saisis × pannes réseau ;
- *  3. LE VERDICT après la première synchronisation (« activités détectées » ou pas) ;
+ *  1 à 3 (clé collée, réponse à la clé, verdict du suivi) : retirées le 02/12/2026 avec le
+ *     collage de clé (OAuth seulement) ;
  *  4. CHAQUE MARQUE × CHAQUE LANGUE — aucun texte vide, aucune variable oubliée ;
  *  5. LES DONNÉES DE CHAQUE MARQUE — qui est reconnu, quel message, quel format de séance.
  *
@@ -23,8 +22,6 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { compteDeLaCle } from "../src/lib/intervals/compteDeLaCle";
-import { etatCle, cleMessageErreur, verdictSuivi } from "../src/lib/intervals/connexionMontre";
 import { MARQUES, type Marque } from "../src/app/onboarding/marquesMontre";
 import { OB } from "../src/app/onboarding/onboardingI18n";
 import {
@@ -47,187 +44,10 @@ const codeNu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//
   .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
 
 async function main() {
-  // ── 1. LA CLÉ ──────────────────────────────────────────────────────────────────
-  console.log("\n1. LA CLÉ COLLÉE");
-  const vraies = [
-    "a1b2c3d4e5f6g7h8i9j0k1l2m",        // 25 minuscules et chiffres : le format réel relevé
-    "0123456789abcdef",                 // 16, le minimum
-    "z".repeat(64),                     // 64, le maximum
-    "ABCDEF0123456789abcdef0123",       // majuscules, assez longue : acceptée
-  ];
-  const fausses = [
-    "abc", "a".repeat(15), "a".repeat(65), "a".repeat(5000), "cyprien@outlook.fr", "MonMotDePasse!",
-    "Passw0rd", "API_KEY:a1b2c3d4e5f6g7h8i9j0k", "a1b2c3d4 e5f6g7h8i9j0k1l2m", "a1b2c3d4-e5f6-g7h8-i9j0",
-    "clé0123456789abcdef", "🙂".repeat(20), "a1b2c3d4\ne5f6g7h8i9j0k1l2m", "<script>alert(1)</script>xxxxxx",
-    "'; drop table profiles; --", "i564686", "https://intervals.icu/settings",
-  ];
-  const enveloppes = [(k: string) => k, (k: string) => ` ${k} `, (k: string) => `\n${k}\n`, (k: string) => `\t${k}`,
-    (k: string) => ` ${k} `, (k: string) => `${k}\r\n`];
+  // Sections 1 à 3 (clé collée, réponse à la clé, verdict du suivi) retirées le 02/12/2026 :
+  // Pacevo ne recueille plus de clé API (conditions d'API d'intervals.icu, OAuth seulement,
+  // tests/intervals-conditions.test.ts) et le suivi qui les suivait n'existe plus.
 
-  await test(`${vraies.length * enveloppes.length} vraies clés, telles qu'on les colle : toutes acceptées`, () => {
-    for (const k of vraies) for (const e of enveloppes) {
-      cas++; const r = etatCle(e(k));
-      assert.ok(r.valide && r.indice === null, `refusée : ${JSON.stringify(e(k)).slice(0, 40)}`);
-    }
-  });
-
-  await test(`${fausses.length * enveloppes.length} saisies fausses : toutes refusées, avec une aide`, () => {
-    for (const k of fausses) for (const e of enveloppes) {
-      cas++; const r = etatCle(e(k));
-      assert.ok(!r.valide, `acceptée à tort : ${JSON.stringify(k).slice(0, 40)}`);
-      assert.ok(r.indice === "mdp" || r.indice === "format", `refusée sans aide : ${JSON.stringify(k).slice(0, 40)}`);
-    }
-    for (const vide of ["", " ", "\n\t", " "]) { cas++; assert.deepEqual(etatCle(vide), { valide: false, indice: null }, "un champ vide ne doit pas crier"); }
-  });
-
-  await test("le mot de passe du compte est reconnu comme tel", () => {
-    for (const k of ["MonMotDePasse!", "Passw0rd", "Running2026?", "azerty#123"]) {
-      cas++; assert.equal(etatCle(k).indice, "mdp", k);
-    }
-  });
-
-  await test("5 000 saisies au hasard : jamais d'exception, « valide » veut toujours dire 16 à 64 lettres ou chiffres", () => {
-    const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 \t\n!?@#$%^&*()-_=+[]{};:'\",.<>/\\|`~éàüß🙂 ";
-    for (let i = 0; i < 5000; i++) {
-      cas++;
-      const n = Math.floor(hasard() * 90);
-      let s = ""; for (let j = 0; j < n; j++) s += alphabet[Math.floor(hasard() * alphabet.length)];
-      const r = etatCle(s);
-      if (r.valide) assert.match(s.trim(), /^[a-z0-9]{16,64}$/i, `acceptée à tort : ${JSON.stringify(s)}`);
-      else if (s.trim() !== "") assert.ok(r.indice !== null, `refus muet : ${JSON.stringify(s)}`);
-    }
-  });
-
-  await test("chaque code de refus de la route a son message ; un code inconnu laisse parler la route", () => {
-    cas += 7;
-    assert.equal(cleMessageErreur("cle_refusee"), "mErrCle");
-    assert.equal(cleMessageErreur("indisponible"), "mErrIndispo");
-    assert.equal(cleMessageErreur("reponse_invalide"), "mErrIndispo");
-    for (const x of [undefined, null, "", "acces_refuse"]) assert.equal(cleMessageErreur(x), null);
-  });
-
-  // ── 2. LA RÉPONSE D'INTERVALS.ICU ─────────────────────────────────────────────
-  console.log("\n2. LA RÉPONSE D'INTERVALS.ICU");
-  const STATUTS = [200, 201, 204, 301, 400, 401, 403, 404, 405, 408, 409, 418, 429, 500, 502, 503, 504];
-  const CORPS: unknown[] = [
-    { id: "i564686", name: "Paul" }, { id: "I564686", name: "Paul" }, { id: " i564686 ", name: "  " },
-    { id: 564686 }, { id: "i" }, { id: "i12a" }, { id: "x564686" }, { id: "" }, {}, [], null, "texte",
-    { id: "i1", name: "<img src=x onerror=alert(1)>" }, { id: "i2", name: "A".repeat(10_000) }, { id: "i3", name: 42 },
-    { id: "../../admin" }, { id: "i4\n" }, "<html>502 Bad Gateway</html>",
-  ];
-  const SAISIS = [null, "", "   ", "i564686", "I564686", " i564686 ", "i0", "cyprien@outlook.fr", "../admin",
-    "i564686/../../x", "%2e%2e", "..", ".", "0", "me", "i564686?x=1", "i564686#a", "🙂"];
-  const CODES = new Set(["cle_refusee", "acces_refuse", "athlete_introuvable", "indisponible", "reponse_invalide"]);
-
-  /** Un faux intervals.icu : répond `statut` + `corps`, et garde trace de ce qu'on lui demande. */
-  function serveur(statut: number, corps: unknown, journal: { url: string; auth: string }[]): typeof fetch {
-    return (async (url: string | URL | Request, init?: RequestInit) => {
-      journal.push({ url: String(url), auth: String((init?.headers as Record<string, string>)?.Authorization ?? "") });
-      const texte = typeof corps === "string" ? corps : JSON.stringify(corps);
-      return new Response(statut === 204 ? null : texte, { status: statut });
-    }) as typeof fetch;
-  }
-
-  await test(`${STATUTS.length * CORPS.length * SAISIS.length} réponses × identifiants : aucune exception, aucun faux succès`, async () => {
-    const cle = "a1b2c3d4e5f6g7h8i9j0k1l2m";
-    for (const statut of STATUTS) for (const corps of CORPS) for (const saisi of SAISIS) {
-      cas++;
-      const journal: { url: string; auth: string }[] = [];
-      const r = await compteDeLaCle(cle, saisi, serveur(statut, corps, journal));
-      const ctx = `HTTP ${statut} · ${JSON.stringify(corps)?.slice(0, 30)} · saisi ${JSON.stringify(saisi)}`;
-      // Un identifiant saisi MAL FORMÉ est refusé avant tout appel : rien ne part sur le réseau.
-      const propre = (saisi ?? "").trim().toLowerCase();
-      if (propre !== "" && !/^i\d+$/.test(propre)) {
-        assert.equal(journal.length, 0, `appel parti avec un identifiant douteux (${ctx})`);
-        assert.equal(!r.ok && r.code, "athlete_introuvable", ctx);
-        continue;
-      }
-      // L'adresse appelée reste DANS /api/v1/athlete/<un seul segment> : pas de traversée.
-      const u = new URL(journal[0].url);
-      assert.equal(u.origin + u.pathname.split("/").slice(0, 4).join("/"), "https://intervals.icu/api/v1/athlete", ctx);
-      assert.equal(u.pathname.split("/").filter(Boolean).length, 4, `adresse détournée : ${journal[0].url} (${ctx})`);
-      assert.equal(u.search + u.hash, "", `paramètre injecté : ${journal[0].url}`);
-      assert.equal(journal[0].auth, "Basic " + Buffer.from(`API_KEY:${cle}`).toString("base64"), ctx);
-      if (r.ok) {
-        assert.match(r.athleteId, /^i\d+$/, `identifiant enregistré invalide : ${r.athleteId} (${ctx})`);
-        assert.ok(r.nom === null || (r.nom.length > 0 && r.nom.length <= 80 && r.nom === r.nom.trim()), `nom non borné (${ctx})`);
-        assert.ok([200, 201].includes(statut) || statut >= 500, `succès sur un HTTP ${statut} (${ctx})`);
-      } else {
-        assert.ok(CODES.has(r.code), `code inconnu ${r.code} (${ctx})`);
-        assert.ok([422, 502, 503].includes(r.status), `statut renvoyé ${r.status} (${ctx})`);
-        assert.ok(r.message.length > 10, ctx);
-      }
-      if (statut === 401) assert.equal(!r.ok && r.code, "cle_refusee", ctx);
-      if (statut === 403) assert.equal(!r.ok && r.code, "acces_refuse", ctx);
-      if (statut === 404) assert.equal(!r.ok && r.code, "athlete_introuvable", ctx);
-      if (statut === 429 || statut === 408) assert.equal(!r.ok && r.code, "indisponible", ctx);
-      if (statut >= 500) {
-        if (propre !== "") assert.deepEqual(r, { ok: true, athleteId: propre, nom: null }, ctx);
-        else assert.equal(!r.ok && r.code, "indisponible", `panne sans identifiant : rien ne doit être enregistré (${ctx})`);
-      }
-    }
-  });
-
-  await test("une bonne réponse donne l'identifiant en minuscules et le nom propre", async () => {
-    cas += 3;
-    assert.deepEqual(await compteDeLaCle("k".repeat(25), null, serveur(200, { id: " I564686 ", name: "  Paul  " }, [])),
-      { ok: true, athleteId: "i564686", nom: "Paul" });
-    const long = await compteDeLaCle("k".repeat(25), null, serveur(200, { id: "i2", name: "A".repeat(10_000) }, []));
-    assert.ok(long.ok && long.nom?.length === 80, "un nom démesuré n'est pas borné");
-    const sansNom = await compteDeLaCle("k".repeat(25), null, serveur(200, { id: "i3", name: 42 }, []));
-    assert.ok(sansNom.ok && sansNom.nom === null);
-  });
-
-  await test("pannes réseau (coupure, délai, refus) : « indisponible », jamais une exception", async () => {
-    const pannes = [new TypeError("fetch failed"), new DOMException("délai", "TimeoutError"), new DOMException("annulé", "AbortError"), new Error("ECONNRESET")];
-    for (const p of pannes) for (const saisi of [null, "i564686"]) {
-      cas++;
-      const r = await compteDeLaCle("k".repeat(25), saisi, (async () => { throw p; }) as unknown as typeof fetch);
-      assert.equal(!r.ok && r.code, "indisponible", p.message);
-      assert.equal(!r.ok && r.status, 503);
-    }
-  });
-
-  // ── 3. LE VERDICT APRÈS LA PREMIÈRE SYNCHRONISATION ────────────────────────────
-  console.log("\n3. LE VERDICT APRÈS LA PREMIÈRE SYNCHRONISATION");
-  const STATUTS_ROUTE: unknown[] = [null, undefined, {}, { configured: false }, { configured: "true" }, { configured: 1 }, { configured: true }, "x", 42, []];
-  const SYNCHROS: unknown[] = [
-    null, undefined, {}, { error: "Intervals.icu fetch failed (HTTP 502)" },
-    { ok: false, configured: false, reason: "non_configuré", synced: { workouts: 0, hrv: 0, sleep: 0 } },
-    { fetched: { activities: 0, wellness: 0 }, synced: { workouts: 0, hrv: 0, sleep: 0 } },
-    { fetched: { activities: 0, wellness: 5 }, synced: { workouts: 0, hrv: 5, sleep: 5 } },
-    { fetched: { activities: 0 }, synced: null }, { fetched: { activities: 3 }, synced: { workouts: 3 } },
-    { fetched: { activities: 1 } }, { fetched: { activities: "3" }, synced: {} }, { fetched: { activities: -1 }, synced: {} },
-    { fetched: { activities: Number.NaN }, synced: {} }, { fetched: { activities: Infinity }, synced: {} },
-    { fetched: null, synced: {} }, "<html>", 0, [],
-  ];
-
-  await test(`${STATUTS_ROUTE.length * SYNCHROS.length} combinaisons : « activités détectées » seulement s'il y en a vraiment`, () => {
-    for (const st of STATUTS_ROUTE) for (const sy of SYNCHROS) {
-      cas++;
-      const v = verdictSuivi(st, sy);
-      assert.ok(["attente", "ok", "vide"].includes(v));
-      const configure = !!st && typeof st === "object" && (st as { configured?: unknown }).configured === true;
-      const n = (sy as { fetched?: { activities?: unknown } } | null)?.fetched?.activities;
-      if (v === "ok") assert.ok(configure && typeof n === "number" && Number.isFinite(n) && n > 0, `« ok » à tort : ${JSON.stringify(st)} / ${JSON.stringify(sy)}`);
-      if (v === "vide") assert.ok(configure && n === 0, `« vide » à tort : ${JSON.stringify(sy)}`);
-    }
-  });
-
-  await test("LE DÉFAUT CORRIGÉ : une synchronisation réussie mais vide n'annonce plus « activités détectées »", () => {
-    cas += 2;
-    assert.equal(verdictSuivi({ configured: true }, { fetched: { activities: 0, wellness: 0 }, synced: { workouts: 0, hrv: 0, sleep: 0 } }), "vide");
-    assert.equal(verdictSuivi({ configured: true }, { fetched: { activities: 2, wellness: 0 }, synced: { workouts: 2 } }), "ok");
-  });
-
-  await test("l'écran se sert de ce verdict, plus de l'ancienne condition toujours vraie", () => {
-    const src = codeNu("src/app/onboarding/EtapeMontre.tsx");
-    assert.ok(/const v = verdictSuivi\(statut, synchro\)/.test(src), "l'étape Montre ne passe plus par verdictSuivi");
-    assert.ok(!/synced\?\.workouts >= 0/.test(src), "la condition « synced.workouts >= 0 » (toujours vraie) est revenue");
-    assert.ok(/suivi === "vide" && \(/.test(src) && /tr\("mVideTitre"\)/.test(src), "l'état « aucune séance encore » n'est plus affiché");
-  });
-
-  // ── 4. CHAQUE MARQUE × CHAQUE LANGUE ──────────────────────────────────────────
   console.log("\n4. CHAQUE MARQUE × CHAQUE LANGUE");
   const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
   /** Le même `tr` que la page : TOUTES les occurrences d'une variable sont remplacées. */
@@ -240,10 +60,8 @@ async function main() {
   /** Tout ce que l'étape affiche pour une marque — dans l'ordre de l'écran. */
   const textesDe = (m: Marque, tr: ReturnType<typeof trDe>): string[] => {
     const communs = ["mQ", "mQAide", "mAutre", "mAutreEx", "mAucune", "wStep1", "m0Desc", "w0Create", "w0Have", "w0Tip",
-      "mEtape3", "mCleOu", "mCleOuvrir", "w3KeyLabel", "w2Warn1", "w2Warn2", "w3Connect", "w3Verifying", "w3CheckTitle",
-      "w3CheckSub", "w3OkTitle", "w3OkSub", "mVideTitre", "mVideSub", "w3ToTitle", "w3ToSub", "mErrCle", "mErrIndispo",
-      "hKeyPwd", "hKeyFormat", "tSaveError", "wFinish", "wSkip2", "wDone", "wRedo"].map((k) => tr(k));
-    communs.push(tr("mCompte", { nom: "Paul Martin" }));
+      "mEtape3OAuth", "mOAuthIntro", "mOAuthBouton", "mOAuthEnCours", "mOAuthNote", "mOAuthIndispo", "mOAuthChargement",
+      "tSaveError", "wFinish", "wSkip2", "wDone", "wRedo"].map((k) => tr(k));
     if (m.chemin === "aucun") return [...communs, tr("mAucuneTxt")];
     if (m.chemin === "companion") {
       return [...communs, tr("mEtape2Apple"), ...["mAppleIntro", "mAppleStore", "mAppleQr", "mAppleQrLabel", "mAppleDans",

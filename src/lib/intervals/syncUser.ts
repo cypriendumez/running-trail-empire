@@ -3,6 +3,7 @@
 //  Extrait du webhook pour être réutilisable : le webhook n'est pas le seul
 //  déclencheur (l'ouverture de l'app et le cron quotidien s'en servent aussi).
 // ─────────────────────────────────────────────────────────────────────────────
+import { fetchIntervals } from "./limite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildWorkoutRow, makeMatcher } from "./workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "./wellnessRow";
@@ -38,11 +39,13 @@ export async function syncIntervalsForUser(
   // futur, demander jusqu'au lendemain UTC ne coûte rien.
   const newest = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
+  // `fetchIntervals` respecte la pause d'un 429 (lib/intervals/limite) : pendant la pause, il
+  // rend un 429 sans appeler intervals.icu, que la ligne `!activitiesRes.ok` remonte tel quel.
   const [activitiesRes, wellnessRes] = await Promise.all([
-    fetch(`${BASE}/athlete/${athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
+    fetchIntervals(`${BASE}/athlete/${athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
       headers: authHeader(profile.intervals_api_key),
     }),
-    fetch(`${BASE}/athlete/${athleteId}/wellness?oldest=${oldest}&newest=${newest}`, {
+    fetchIntervals(`${BASE}/athlete/${athleteId}/wellness?oldest=${oldest}&newest=${newest}`, {
       headers: authHeader(profile.intervals_api_key),
     }),
   ]);
