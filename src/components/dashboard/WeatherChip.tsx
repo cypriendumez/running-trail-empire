@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Cloud, MapPin } from "lucide-react";
+import type { Lang } from "@/lib/i18n/translations";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { arrondiPosition } from "@/lib/geo/arrondi";
 
@@ -20,6 +22,11 @@ import { arrondiPosition } from "@/lib/geo/arrondi";
 // donc `api-bdc.io` directement (autorisé dans next.config.ts), et la position envoyée aux services
 // tiers est ARRONDIE au centième de degré (≈ 1 km) : assez pour la météo et la ville, pas plus.
 const BDC = "https://api-bdc.io/data/reverse-geocode-client";
+/** « Source : MET Norway » : la licence CC BY 4.0 demande de citer MET Norway comme source, sans
+ *  imposer ni taille ni place, et admet un lien vers une page qui donne la mention complète
+ *  (section 7 des mentions légales, 5 langues). Mention discrète à la demande de Cyprien (02/12/2026),
+ *  mais jamais retirée. */
+const SOURCE: Record<Lang, string> = { fr: "Source\u00a0:", en: "Source:", de: "Quelle:", es: "Fuente:", pt: "Fonte:" };
 const chip = "inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200/70 bg-white/70 px-3 py-1 text-xs font-medium text-zinc-600";
 
 export function WeatherChip() {
@@ -52,8 +59,8 @@ export function WeatherChip() {
   if (!data) return null;
   return (
     <>
-      {/* Source citée (CC BY 4.0), VISIBLE (le survol n'existe pas au doigt), et dans les mentions légales. */}
-      <span className={chip}><Cloud className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.temp}°C<span className="text-[10px] font-normal text-zinc-400">MET Norway</span></span>
+      {/* Source citée (CC BY 4.0), discrète mais présente (le survol n'existe pas au doigt), avec un lien vers les mentions légales. */}
+      <span className={chip}><Cloud className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.temp}°C<Link href="/mentions-legales" className="text-[9px] font-normal text-zinc-300">{SOURCE[lang] ?? SOURCE.fr} MET Norway</Link></span>
       {data.city && <span className={chip}><MapPin className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.city}</span>}
     </>
   );

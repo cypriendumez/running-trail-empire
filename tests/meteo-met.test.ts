@@ -213,6 +213,9 @@ function serie(debutISO: string, temp: (h: number) => number): ReponseMet {
     assert.match(route, /if \(!user\) return NextResponse\.json\(\{ error: "Non authentifié" \}, \{ status: 401 \}\);/, "le relais météo est ouvert à tous");
     assert.match(route, /temperatureServeur\(arrondiPosition\(lat\), arrondiPosition\(lon\), \{ userId: user\.id, url: "\/api\/meteo" \}\)/, "la position exacte part chez un tiers");
     assert.match(route, /if \(temp == null\) return NextResponse\.json\(\{ error: "Météo indisponible" \}, \{ status: 503 \}\);/);
+    // Discrète (02/12/2026) mais jamais retirée : « Source : MET Norway », lien vers les mentions légales.
+    assert.match(chip, /<Link href="\/mentions-legales"[^>]*>\{SOURCE\[lang\] \?\? SOURCE\.fr\} MET Norway<\/Link>/, "la puce ne cite plus MET Norway comme source (CC BY 4.0)");
+    assert.match(chip, /const SOURCE: Record<Lang, string> = \{ fr: "Source\\u00a0:", en: "Source:", de: "Quelle:", es: "Fuente:", pt: "Fonte:" \};/);
     const legal = readFileSync("src/app/legalI18n.ts", "utf8");
     assert.equal((legal.match(/MET Norway \([^)]*\)[^"]*CC BY 4\.0/g) ?? []).length, 5, "la source n'est pas citée dans les 5 langues (CC BY 4.0)");
   });
