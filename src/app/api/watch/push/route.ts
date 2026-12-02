@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
@@ -83,7 +84,7 @@ export async function POST(req: Request) {
   //    seuil de course est définie. On la renseigne automatiquement (depuis la VMA) si absente,
   //    sinon la séance arrive sur la montre « sans allure » (inutile pour une cible FC).
   if (targetType === "pace") try {
-    const ssRes = await fetch(`${BASE}/athlete/${ATHLETE_ID}/sport-settings`, { headers: authHeader(API_KEY) });
+    const ssRes = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings`, { headers: authHeader(API_KEY) });
     if (ssRes.ok) {
       const settings = (await ssRes.json()) as { id: number; types?: string[]; threshold_pace?: number | null }[];
       const run = settings.find((s) => (s.types ?? []).some((t) => /Run/i.test(String(t))));
@@ -93,7 +94,7 @@ export async function POST(req: Request) {
           .eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).single();
         const vma = Number((base as { vma_kmh?: number } | null)?.vma_kmh) || 0;
         const thrMps = vma > 0 ? (vma * 0.88) / 3.6 : 1000 / (targetSeconds / distanceKm); // m/s ≈ allure seuil
-        await fetch(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {
+        await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {
           method: "PUT",
           headers: authHeader(API_KEY),
           body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
@@ -145,17 +146,17 @@ export async function POST(req: Request) {
 
   // Remplace une éventuelle séance déjà envoyée pour cette date (évite les doublons).
   try {
-    const existRes = await fetch(`${BASE}/athlete/${ATHLETE_ID}/events?oldest=${date}&newest=${date}`, { headers: authHeader(API_KEY) });
+    const existRes = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events?oldest=${date}&newest=${date}`, { headers: authHeader(API_KEY) });
     if (existRes.ok) {
       const existing = (await existRes.json()) as { id: number; external_id?: string }[];
       // Remplace UNIQUEMENT le défi Ghost Runner du même jour (jamais la séance coach → elles coexistent).
       await Promise.all(existing
         .filter((e) => e.external_id === event.external_id)
-        .map((e) => fetch(`${BASE}/athlete/${ATHLETE_ID}/events/${e.id}`, { method: "DELETE", headers: authHeader(API_KEY) }).catch(() => undefined)));
+        .map((e) => fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events/${e.id}`, { method: "DELETE", headers: authHeader(API_KEY) }).catch(() => undefined)));
     }
   } catch { /* best effort : on continue même si le nettoyage échoue */ }
 
-  const res = await fetch(`${BASE}/athlete/${ATHLETE_ID}/events`, {
+  const res = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events`, {
     method: "POST",
     headers: authHeader(API_KEY),
     body: JSON.stringify(event),
@@ -180,7 +181,7 @@ export async function POST(req: Request) {
   // TEXTE, lui, est composé côté écran dans la langue de l'athlète, avec où la trouver.
   let marque: string | null = null;
   try {
-    const a = await fetch(`${BASE}/athlete/${ATHLETE_ID}`, { headers: authHeader(API_KEY), cache: "no-store" });
+    const a = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}`, { headers: authHeader(API_KEY), cache: "no-store" });
     if (a.ok) marque = montreDe(await a.json())?.nom ?? null;
   } catch { /* sans marque, l'écran donne la consigne générale */ }
   return NextResponse.json({

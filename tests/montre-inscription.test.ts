@@ -6,14 +6,13 @@
  * « très très rapidement ». Ce qui est garanti ici :
  *  · on choisit sa marque, et l'Apple Watch a son propre chemin (app iPhone + QR code) ;
  *  · Polar dit la vérité : ses sorties arrivent, aucune séance ne part vers la montre ;
- *  · UN SEUL code à coller : l'Athlete ID se lit sur la clé (`GET /athlete/0`) ;
+ *  · plus aucune clé à coller : « Autoriser Pacevo » seulement (02/12/2026) ;
  *  · chaque texte existe dans les cinq langues.
  *
  *   npx tsx tests/montre-inscription.test.ts
  */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { compteDeLaCle } from "../src/lib/intervals/compteDeLaCle";
 import { MARQUES, APP_STORE_COMPANION, marqueDe } from "../src/app/onboarding/marquesMontre";
 import { OB } from "../src/app/onboarding/onboardingI18n";
 
@@ -26,60 +25,11 @@ async function test(nom: string, fn: () => void | Promise<void>) {
 const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
   .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
 
-/** Un faux `fetch` : répond `status` + `corps`, et retient l'adresse appelée. */
-function fauxFetch(status: number, corps: unknown, appels: string[] = []): typeof fetch {
-  return (async (url: string | URL | Request) => {
-    appels.push(String(url));
-    return new Response(JSON.stringify(corps), { status, headers: { "Content-Type": "application/json" } });
-  }) as typeof fetch;
-}
-
 async function main() {
-  console.log("\nLA CLÉ SEULE DÉSIGNE LE COMPTE");
-
-  await test("sans identifiant, on interroge /athlete/0 et on récupère l'identifiant et le nom", async () => {
-    const appels: string[] = [];
-    const r = await compteDeLaCle("cle0123456789abcdef", null, fauxFetch(200, { id: "i564686", name: "Paul" }, appels));
-    assert.deepEqual(r, { ok: true, athleteId: "i564686", nom: "Paul" });
-    assert.match(appels[0], /\/api\/v1\/athlete\/0$/);
-  });
-
-  await test("un identifiant saisi (page Sync Montre) est celui qu'on interroge", async () => {
-    const appels: string[] = [];
-    await compteDeLaCle("cle0123456789abcdef", "i42", fauxFetch(200, { id: "i42", name: null }, appels));
-    assert.match(appels[0], /\/athlete\/i42$/);
-  });
-
-  await test("clé refusée (401) : un code que l'écran sait traduire, jamais un succès", async () => {
-    const r = await compteDeLaCle("mauvaise", null, fauxFetch(401, {}));
-    assert.equal(r.ok, false);
-    assert.equal(!r.ok && r.code, "cle_refusee");
-    assert.equal(!r.ok && r.status, 422);
-  });
-
-  await test("intervals.icu injoignable : « indisponible », pas une clé « invalide »", async () => {
-    const enPanne = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
-    const r = await compteDeLaCle("cle0123456789abcdef", null, enPanne);
-    assert.equal(!r.ok && r.code, "indisponible");
-    assert.equal(!r.ok && r.status, 503);
-  });
-
-  await test("panne 5xx : on enregistre avec l'identifiant SAISI, jamais sans en avoir un", async () => {
-    const avec = await compteDeLaCle("cle0123456789abcdef", "i42", fauxFetch(502, {}));
-    assert.deepEqual(avec, { ok: true, athleteId: "i42", nom: null });
-    const sans = await compteDeLaCle("cle0123456789abcdef", null, fauxFetch(502, {}));
-    assert.equal(!sans.ok && sans.code, "indisponible");
-  });
-
-  await test("une réponse sans identifiant valide n'est jamais enregistrée", async () => {
-    for (const corps of [{}, { id: 564686 }, { id: "abc" }, { id: "" }, null]) {
-      const r = await compteDeLaCle("cle0123456789abcdef", null, fauxFetch(200, corps));
-      assert.equal(!r.ok && r.code, "reponse_invalide", JSON.stringify(corps));
-    }
-  });
+  console.log("\nOAUTH SEULEMENT — plus de clé collée (02/12/2026)");
 
   // 02/12/2026 : la route ne recueille plus aucune clé (conditions d'API d'intervals.icu du
-  // 31/12/2026, OAuth seulement). `compteDeLaCle`, testé plus haut, n'a plus d'appelant.
+  // 31/12/2026, OAuth seulement). `compteDeLaCle` et ses tests sont retirés avec elle.
   await test("la route ne recueille plus de clé : elle renvoie vers « Autoriser Pacevo »", () => {
     const src = code("src/app/api/intervals/credentials/route.ts");
     const post = src.slice(src.indexOf("export async function POST"), src.indexOf("export async function DELETE"));
@@ -128,7 +78,8 @@ async function main() {
   await test("la page délègue l'étape à EtapeMontre et propose « Terminer » sans montre", () => {
     const src = code("src/app/onboarding/page.tsx");
     assert.ok(/<EtapeMontre tr=\{tr\} cid=\{cid\} marque=\{marque\}/.test(src), "la page n'affiche plus l'étape par marque");
-    assert.ok(/watchSaved \|\| marque === "aucune" \? \(/.test(src), "« Je n'ai pas de montre » ne mène plus à « Terminer »");
+    // `watchSaved` (clé enregistrée) a disparu avec le collage de clé le 02/12/2026.
+    assert.ok(/\) : marque === "aucune" \? \(/.test(src), "« Je n'ai pas de montre » ne mène plus à « Terminer »");
     // Une phrase peut citer deux fois la même variable (« ton compte {m} ») : toutes remplacées.
     assert.ok(/s\.split\(`\{\$\{key\}\}`\)\.join\(String\(v\[key\]\)\)/.test(src), "tr() ne remplace plus qu'une occurrence");
   });
@@ -172,17 +123,13 @@ async function main() {
     assert.ok(/href="\/api\/intervals\/oauth\/start\?retour=sync"/.test(src), "la page n'offre plus « Autoriser Pacevo »");
   });
 
-  await test("ses textes ne parlent plus de deux codes, dans aucune langue", () => {
+  await test("ses textes ne parlent plus de clé à coller, dans aucune langue", () => {
     const dico = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
-    for (const k of ["s3.aCopier", "f.account", "err.cle", "err.indispo"]) {
-      assert.equal(dico.split(`"${k}": `).length - 1, 5, `« ${k} » manque dans une langue`);
-    }
-    const lignes = dico.split("\n").filter((l) => /"s3\.title": |"s4\.desc": |s3desc: <>/.test(l));
-    assert.equal(lignes.length, 15, `${lignes.length} lignes relevées au lieu de 15`);
-    for (const l of lignes) {
-      assert.ok(!/Athlete ID|deux (valeurs|infos)|two values|beiden Werte|dos valores|dois valores/.test(l), `reste des deux codes : ${l.trim().slice(0, 90)}`);
-    }
-    assert.ok(!/Coller l'identifiant athlète et la clé API/.test(readFileSync("src/data/helpKb.ts", "utf8")), "l'aide demande encore l'identifiant athlète");
+    // Les textes du formulaire de clé sont retirés avec lui (02/12/2026, OAuth seulement).
+    for (const k of ["s3.aCopier", "s4.title", "f.apiKey", "err.cle", "oa.cle", "s3desc"]) assert.ok(!dico.includes(k), `texte du collage de clé revenu : ${k}`);
+    for (const k of ["oa.indispo", "cle.migrer"]) assert.equal(dico.split(`"${k}": `).length - 1, 5, `« ${k} » manque dans une langue`);
+    const aide = readFileSync("src/data/helpKb.ts", "utf8") + readFileSync("src/data/helpProblemsI18n.ts", "utf8");
+    assert.ok(!/[Cc]oller la (seule )?clé API|clé API est renseignée|API key is filled|API-Schlüssel eingetragen|clave API esté|chave API está/.test(aide), "l'assistant d'aide fait encore coller une clé API");
   });
 
   console.log("\nLES TEXTES — cinq langues, aucune clé orpheline");

@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { montreDe, lectureDe, type Lecture } from "@/lib/watch/intervals";
@@ -60,7 +61,7 @@ export async function GET() {
   if (!ATHLETE_ID || !API_KEY) return NextResponse.json({ connected: false, pushReady: false, device: null });
 
   try {
-    const res = await fetch(`${BASE}/athlete/${ATHLETE_ID}`, { headers: auth(API_KEY), cache: "no-store" });
+    const res = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}`, { headers: auth(API_KEY), cache: "no-store" });
     if (!res.ok) return NextResponse.json({ connected: false, pushReady: false, device: null });
     const a = await res.json();
     // La table des destinations vit dans `lib/watch/intervals.ts` : la MÊME sert à décider

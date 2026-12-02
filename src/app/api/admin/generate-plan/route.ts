@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
@@ -59,10 +60,10 @@ export async function POST(req: NextRequest) {
     const newest = new Date().toISOString().split("T")[0];
 
     const [actRes, wellRes] = await Promise.all([
-      fetch(`${ICU_BASE}/athlete/${athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
+      fetchIntervals(`${ICU_BASE}/athlete/${athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
         headers: { Authorization: icuAuth(apiKey) },
       }),
-      fetch(`${ICU_BASE}/athlete/${athleteId}/wellness?oldest=${oldest}&newest=${newest}`, {
+      fetchIntervals(`${ICU_BASE}/athlete/${athleteId}/wellness?oldest=${oldest}&newest=${newest}`, {
         headers: { Authorization: icuAuth(apiKey) },
       }),
     ]);

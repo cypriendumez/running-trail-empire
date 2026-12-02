@@ -55,3 +55,22 @@ export function pauseRestante(maintenant = Date.now()): number {
 export function _reinitialiserPause(): void {
   pauseJusqua = 0;
 }
+
+/**
+ * `fetch` vers l'API d'intervals.icu qui respecte la limite de débit : pendant une pause,
+ * rend aussitôt un 429 (avec `Retry-After`) sans appeler intervals.icu ; sinon appelle, puis
+ * note la réponse. Les appelants lisent déjà `res.ok` / `res.status` : un 429 reste un échec
+ * passager pour eux (`estErreurTransitoire`). À utiliser pour TOUT appel à l'API (relecture
+ * du 02/12/2026 : traces GPS, envoi à la montre et détail d'activité l'ignoraient).
+ */
+export async function fetchIntervals(url: string, init?: RequestInit): Promise<Response> {
+  const attente = pauseRestante();
+  if (attente > 0) {
+    return new Response(JSON.stringify({ error: "Pause demandée par intervals.icu (429)" }), {
+      status: 429, headers: { "Content-Type": "application/json", "Retry-After": String(attente) },
+    });
+  }
+  const res = await fetch(url, init);
+  noterReponse(res);
+  return res;
+}

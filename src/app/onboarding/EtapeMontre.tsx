@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
+import { Check, ExternalLink, Loader2 } from "lucide-react";
 import { QrSvg } from "@/components/ui/QrSvg";
 import { FOCUS } from "./habillage";
 import { APP_STORE_COMPANION, MARQUES, marqueDe, type MarqueId } from "./marquesMontre";
-import { etapeAuRetour, verdictSuivi } from "@/lib/intervals/connexionMontre";
+import { etapeAuRetour } from "@/lib/intervals/connexionMontre";
 import { DonneesDemandees } from "@/components/intervals/DonneesDemandees";
 
 type Tr = (k: string, v?: Record<string, string | number>) => string;
@@ -19,37 +19,31 @@ type Tr = (k: string, v?: Record<string, string | number>) => string;
  * application. Désormais :
  *
  *  1. on choisit sa montre ;
- *  2. on ne lit que ses gestes, en TROIS étapes au lieu de quatre — l'Athlete ID a disparu :
- *     la clé seule désigne le compte (`lib/intervals/compteDeLaCle`) ;
+ *  2. on ne lit que ses gestes, en TROIS étapes au lieu de quatre ;
  *  3. sur ordinateur, l'Apple Watch a un QR code : on installe l'app sur l'iPhone d'un scan.
  *
  * Le choix « Je n'ai pas de montre » n'ouvre aucune étape : le plan fonctionne sans.
  *
  * ── LA CONNEXION EN UN CLIC (OAuth, application intervals.icu approuvée le 12/10/2026) ──
- * Quand l'application est configurée (`/api/intervals/status` → `oauth: true`), l'étape 3
- * n'est plus « colle ta clé » mais « autorise Pacevo ». ⚠️ Le questionnaire garde TOUTES les
+ * L'étape 3 est « autorise Pacevo », la SEULE voie depuis le 02/12/2026 : les conditions d'API
+ * d'intervals.icu (31/12/2026) interdisent de recueillir des clés API ; la clé collée et le
+ * suivi qui la suivait ont été retirés. ⚠️ Le questionnaire garde TOUTES les
  * réponses en mémoire jusqu'à « Terminer » : partir vers intervals.icu les effacerait. Le
  * bouton appelle donc `onOAuth`, qui enregistre d'abord tout (comme « Terminer »), puis
- * seulement quitte la page. La clé reste proposée, repliée, pour qui la préfère.
+ * seulement quitte la page. Sans application configurée, l'étape le dit et « Terminer » reste
+ * possible : on reliera sa montre plus tard, depuis Sync Montre.
  */
-export function EtapeMontre({ tr, cid, marque, onMarque, enregistre, onEnregistre, onOAuth, oauthEnCours }: {
+export function EtapeMontre({ tr, cid, marque, onMarque, onOAuth, oauthEnCours }: {
   tr: Tr;
   cid: string;
   marque: MarqueId | null;
   onMarque: (m: MarqueId) => void;
-  /** La clé est enregistrée (la barre d'actions propose alors « Terminer »). */
-  enregistre: boolean;
-  onEnregistre: () => void;
   /** Enregistre le questionnaire, puis part vers l'écran d'autorisation d'intervals.icu. */
   onOAuth: () => void;
   /** L'enregistrement qui précède le départ est en cours. */
   oauthEnCours: boolean;
 }) {
   const [sous, setSous] = useState(0);
-  // Revenu sur l'étape après avoir enregistré : la connexion est faite, on ne relance rien.
-  const [suivi, setSuivi] = useState<"checking" | "ok" | "vide" | "timeout">(enregistre ? "timeout" : "checking");
-  const [suiviActif, setSuiviActif] = useState(false);
-  const minuterie = useRef<ReturnType<typeof setInterval> | null>(null);
   const liste = useRef<HTMLOListElement>(null);
 
   // Le bouton « Autoriser Pacevo » n'existe que si l'application OAuth est configurée sur le
@@ -63,36 +57,6 @@ export function EtapeMontre({ tr, cid, marque, onMarque, enregistre, onEnregistr
       .catch(() => { if (actif) setOauth(false); });
     return () => { actif = false; };
   }, []);
-
-  // Après l'enregistrement : on guette les premières activités (12 × 5 s).
-  useEffect(() => {
-    if (!suiviActif) return;
-    let essais = 0;
-    minuterie.current = setInterval(async () => {
-      essais++;
-      try {
-        const statut = await (await fetch("/api/intervals/status")).json();
-        if (statut?.configured === true) {
-          const synchro = await (await fetch("/api/intervals/sync?days=7")).json();
-          // Une synchronisation réussie mais VIDE n'est pas « activités détectées » :
-          // voir `verdictSuivi`. Dans les deux cas on arrête de relancer la synchro.
-          const v = verdictSuivi(statut, synchro);
-          if (v !== "attente") {
-            setSuivi(v);
-            clearInterval(minuterie.current!);
-            setSuiviActif(false);
-            return;
-          }
-        }
-      } catch {}
-      if (essais >= 12) {
-        setSuivi("timeout");
-        clearInterval(minuterie.current!);
-        setSuiviActif(false);
-      }
-    }, 5000);
-    return () => clearInterval(minuterie.current!);
-  }, [suiviActif]);
 
   // ── L'ÉTAPE AVANCE SEULE AU RETOUR D'intervals.icu (09/11/2026) ──
   // Le frère de Cyprien crée son compte et relie sa COROS dans l'onglet d'intervals.icu,
@@ -186,7 +150,7 @@ export function EtapeMontre({ tr, cid, marque, onMarque, enregistre, onEnregistr
       {m && m.chemin !== "aucun" && (
         <ol ref={liste} className="scroll-mt-32 divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
           {titres.map((titre, i) => {
-            const fait = i < sous || (i === 2 && enregistre);
+            const fait = i < sous;
             const ouvert = i === sous;
             return (
               <li key={i} className="px-5 py-5 sm:px-7">
@@ -199,7 +163,7 @@ export function EtapeMontre({ tr, cid, marque, onMarque, enregistre, onEnregistr
                   <h3 className={`flex-1 text-[15px] font-semibold ${ouvert || fait ? "text-zinc-900" : "text-zinc-500"}`}>
                     {titre}{fait && <span className="sr-only"> — {tr("wDone")}</span>}
                   </h3>
-                  {fait && !ouvert && !enregistre && (
+                  {fait && !ouvert && (
                     <button type="button" onClick={() => setSous(i)} className="text-sm text-zinc-500 underline-offset-2 hover:text-zinc-900 hover:underline">
                       {tr("wRedo")}
                     </button>
@@ -302,7 +266,7 @@ export function EtapeMontre({ tr, cid, marque, onMarque, enregistre, onEnregistr
 
                 {/* 3 — En un clic (OAuth), la seule voie depuis le 02/12/2026 : les conditions d'API
                     d'intervals.icu interdisent de recueillir des clés API. */}
-                {ouvert && i === 2 && !enregistre && oauth && (
+                {ouvert && i === 2 && oauth && (
                   <div className="mt-4 space-y-4 sm:pl-10">
                     <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{tr("mOAuthIntro")}</p>
                     <DonneesDemandees className="mt-0" />
@@ -311,43 +275,20 @@ export function EtapeMontre({ tr, cid, marque, onMarque, enregistre, onEnregistr
                       {oauthEnCours ? tr("mOAuthEnCours") : tr("mOAuthBouton")}
                     </button>
                     <p className="max-w-prose text-sm leading-relaxed text-zinc-500">{tr("mOAuthNote")}</p>
-                  </div>
-                )}
-                {ouvert && i === 2 && !enregistre && oauth === false && (
-                  <p className="mt-4 max-w-prose text-sm leading-relaxed text-zinc-600 sm:pl-10">{tr("mOAuthIndispo")}</p>
-                )}
-
-                {ouvert && i === 2 && enregistre && (
-                  <div className="mt-4 space-y-2 sm:pl-10" aria-live="polite">
-                    {suivi === "checking" && (
-                      <p className="flex items-start gap-2 text-sm text-zinc-700">
-                        <Loader2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-emerald-600" />
-                        <span><span className="font-medium text-zinc-900">{tr("w3CheckTitle")}</span> {tr("w3CheckSub")}</span>
-                      </p>
-                    )}
-                    {suivi === "ok" && (
-                      <p className="flex items-start gap-2 text-sm text-zinc-700">
-                        <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        <span><span className="font-medium text-zinc-900">{tr("w3OkTitle")}</span> {tr("w3OkSub")}</span>
-                      </p>
-                    )}
-                    {suivi === "vide" && (
-                      <p className="flex items-start gap-2 text-sm text-zinc-700">
-                        <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        <span><span className="font-medium text-zinc-900">{tr("mVideTitre")}</span> {tr("mVideSub")}</span>
-                      </p>
-                    )}
-                    {suivi === "timeout" && (
-                      <p className="flex items-start gap-2 text-sm text-zinc-700">
-                        <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        <span><span className="font-medium text-zinc-900">{tr("w3ToTitle")}</span> {tr("w3ToSub")}</span>
-                      </p>
-                    )}
                     {m.chemin === "companion" && (
                       <p className="max-w-prose rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium leading-relaxed text-emerald-950">{tr("mAppleApres")}</p>
                     )}
                   </div>
                 )}
+                {ouvert && i === 2 && oauth === null && (
+                  <p className="mt-4 flex items-center gap-2 text-sm text-zinc-500 sm:pl-10" aria-live="polite">
+                    <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />{tr("mOAuthChargement")}
+                  </p>
+                )}
+                {ouvert && i === 2 && oauth === false && (
+                  <p className="mt-4 max-w-prose text-sm leading-relaxed text-zinc-600 sm:pl-10">{tr("mOAuthIndispo")}</p>
+                )}
+
               </li>
             );
           })}

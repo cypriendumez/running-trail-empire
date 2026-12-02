@@ -275,11 +275,10 @@ test("chaque porte d'entrée de la montre demande l'import complet", () => {
   const page = code("src/app/dashboard/sync/page.tsx");
   // Retour de l'autorisation en un clic — sauf si l'accès aux activités a été décoché.
   assert.ok(/if \(statut === "ok" \|\| \(statut === "partiel" && !manque\.includes\("activity"\)\)\) demanderPremierImport\(window\.localStorage\);/.test(page), "le retour d'intervals.icu ne demande plus l'import");
-  // Les deux portes « clé collée » (Sync Montre, questionnaire) sont fermées depuis le 02/12/2026 :
-  // conditions d'API d'intervals.icu, OAuth seulement (tests/intervals-conditions.test.ts).
-  // L'écoute « montre reliée » d'AutoSync reste : elle ne coûte rien et resservira.
-  const auto = code("src/components/AutoSync.tsx");
-  assert.ok(/const onReliee = \(\) => \{ configured\.current = null; premier\.current = null; questions\.current = 0; trigger\(\); \};\s*window\.addEventListener\(EVENEMENT_MONTRE_RELIEE, onReliee\);/.test(auto), "AutoSync n'écoute plus « montre reliée »");
+  // Les deux portes « clé collée » (Sync Montre, questionnaire) et l'écoute « montre reliée »
+  // d'AutoSync qui les servait sont retirées depuis le 02/12/2026 : OAuth seulement, et son
+  // retour recharge toujours la page (tests/intervals-conditions.test.ts).
+  assert.ok(!/EVENEMENT_MONTRE_RELIEE/.test(code("src/components/AutoSync.tsx")), "AutoSync écoute de nouveau un événement que plus personne n'émet");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -125,7 +126,7 @@ async function fetchTrack(activityId: string, apiKey: string): Promise<TrackPoin
   let r: Response | null = null;
   for (let essai = 0; essai < 2; essai++) {
     if (essai > 0) await new Promise((res) => setTimeout(res, 1200));
-    r = await fetch(`${BASE}/activity/${activityId}/streams?types=latlng,time`, {
+    r = await fetchIntervals(`${BASE}/activity/${activityId}/streams?types=latlng,time`, {
       headers: { Authorization: enteteIntervals(apiKey) },
       signal: AbortSignal.timeout(20000),
     }).catch(() => null);

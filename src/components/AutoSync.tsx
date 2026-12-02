@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import {
-  CLE_PREMIER_IMPORT, EVENEMENT_MONTRE_RELIEE, EVENEMENT_SYNCHRO, decisionPremierImport, lireMarque,
+  CLE_PREMIER_IMPORT, EVENEMENT_SYNCHRO, decisionPremierImport, lireMarque,
   marqueApres, marqueAuLancement, tranchesPremierImport, type Marque,
 } from "@/lib/intervals/premierImport";
 
@@ -206,15 +206,12 @@ export function AutoSync() {
     const onVisible = () => { if (document.visibilityState === "visible") trigger(); };
     document.addEventListener("visibilitychange", onVisible);
     const id = setInterval(() => { if (document.visibilityState === "visible") trigger(); }, POLL_MS);
-    // Une montre reliée sans rechargement de page (autorisation dans Sync Montre) : la
-    // réponse « pas de montre » retenue au chargement ne vaut plus.
-    const onReliee = () => { configured.current = null; premier.current = null; questions.current = 0; trigger(); };
-    window.addEventListener(EVENEMENT_MONTRE_RELIEE, onReliee);
+    // L'écoute « montre reliée sans rechargement » a disparu avec le collage de clé (02/12/2026) :
+    // l'autorisation OAuth revient toujours par un chargement complet de la page.
 
     return () => {
       stopped = true;
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener(EVENEMENT_MONTRE_RELIEE, onReliee);
       clearInterval(id);
       minuteries.forEach(clearTimeout);
     };
