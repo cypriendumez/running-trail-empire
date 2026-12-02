@@ -45,6 +45,7 @@ export const TACHES: Tache[] = [
   { fichier: "sites-officiels-gratuits", cadence: "1×/semaine (mercredi)", parJour: 1 / 7, role: "Trouve le site officiel des courses (jogging-plus est mis de côté depuis le 30/11/2026), sans IA" },
   { fichier: "sites-officiels", cadence: "1×/jour (fin de quota)", parJour: 2, role: "Recherche web des sites officiels, avec le reste du quota IA du jour" },
   { fichier: "helloasso-synchro", cadence: "1×/jour", parJour: 1, role: "Relit les courses des associations HelloAsso reliées (clés confiées, activées à la main)" },
+  { fichier: "sasdepart", cadence: "1×/jour", parJour: 1, role: "Relit le calendrier Sas Depart (accord CC BY 4.0) : ajoute les nouvelles courses, complète les liens manquants, ne supprime rien" },
   { fichier: "vigie", cadence: "2×/heure", parJour: 48, role: "Vérifie que pacevo.fr répond ; en cas de panne, ouvre un ticket GitHub (e-mail à Cyprien)" },
 ];
 

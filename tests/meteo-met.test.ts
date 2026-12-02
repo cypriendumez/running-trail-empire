@@ -91,14 +91,51 @@ function serie(debutISO: string, temp: (h: number) => number): ReponseMet {
   await test("une seule requête à MET Norway, avec notre User-Agent et 3 décimales ; l'altitude du lieu suit", async () => {
     const appels: { u: string; init?: RequestInit }[] = [];
     const f = (async (u: string, init?: RequestInit) => { appels.push({ u, init }); return new Response(JSON.stringify(serie("2026-11-28T00:00:00Z", () => 6)), { status: 200 }); }) as unknown as typeof fetch;
-    const w = await forecastWithElevation(50.637123, 3.063456, { fetch: f });
+    const maintenant = Date.parse("2026-11-28T00:20:00Z");
+    const w = await forecastWithElevation(50.637123, 3.063456, { fetch: f, maintenant });
     assert.equal(appels.length, 1);
     assert.equal(appels[0].u, `${URL_MET}?lat=50.637&lon=3.063`);
     assert.equal((appels[0].init?.headers as Record<string, string>)["User-Agent"], UA_MET);
     assert.match(UA_MET, /pacevo\.fr/, "MET Norway exige de pouvoir nous joindre");
     assert.equal(w.elevationM, 28);
     assert.equal(w.days.length, JOURS_PREVISION);
-    assert.equal((await temperatureActuelle(50.6, 3.06, { fetch: f })).temp, 6);
+    assert.equal((await temperatureActuelle(50.6, 3.06, { fetch: f, maintenant })).temp, 6);
+  });
+
+  await test("une réponse PÉRIMÉE du cache est redemandée sans cache ; la puce lit l'heure qu'il est (Rouen, 02/12 : 5 °C au lieu de 10)", async () => {
+    const midi = Date.parse("2026-12-02T12:20:00Z");
+    // La série gardée par le cache date de 7 h : 5 °C au premier pas, puis +1 °C par heure.
+    const vieille = serie("2026-12-02T07:00:00Z", (h) => 5 + h);
+    const fraiche = serie("2026-12-02T12:00:00Z", (h) => 10.3 + h);
+    const appels: RequestInit[] = [];
+    const cache = (async (_u: string, init: RequestInit) => {
+      appels.push(init);
+      return new Response(JSON.stringify(init.cache === "no-store" ? fraiche : vieille), { status: 200 });
+    }) as unknown as typeof fetch;
+    assert.equal((await temperatureActuelle(49.44, 1.1, { fetch: cache, maintenant: midi })).temp, 10.3, "la puce affiche la température gardée en cache");
+    assert.equal(appels.length, 2);
+    assert.deepEqual((appels[0] as { next?: unknown }).next, { revalidate: 1800 }, "le cache de MET Norway n'est plus respecté");
+    assert.equal(appels[1].cache, "no-store", "la série périmée n'est pas redemandée sans cache");
+    appels.length = 0;
+    const w = await forecastWithElevation(49.44, 1.1, { fetch: cache, maintenant: midi, fuseau: "UTC" });
+    assert.equal(appels.length, 2, "le plan se construit sur une prévision périmée");
+    assert.deepEqual(w.days, joursDepuisMet(fraiche, "UTC"));
+    assert.notDeepEqual(joursDepuisMet(vieille, "UTC")[0], w.days[0], "fixture : les deux séries donnent le même jour");
+
+    // Une série à jour : un seul appel, cache respecté.
+    appels.length = 0;
+    const aJour = (async (_u: string, init: RequestInit) => { appels.push(init); return new Response(JSON.stringify(fraiche), { status: 200 }); }) as unknown as typeof fetch;
+    assert.equal((await temperatureActuelle(49.44, 1.1, { fetch: aJour, maintenant: midi })).temp, 10.3);
+    assert.equal(appels.length, 1, "une série à jour est redemandée à MET Norway");
+
+    // Le second appel échoue : la série gardée reste une vraie prévision, lue à l'heure qu'il est (12 h → 10 °C), pas à son début (5 °C).
+    const secondEnPanne = (async (_u: string, init: RequestInit) =>
+      init.cache === "no-store" ? new Response("", { status: 503 }) : new Response(JSON.stringify(vieille), { status: 200 })) as unknown as typeof fetch;
+    assert.equal((await temperatureActuelle(49.44, 1.1, { fetch: secondEnPanne, maintenant: midi })).temp, 10, "la puce lit le PREMIER pas d'une série périmée");
+
+    // Aucun pas à moins d'1 h 30 de maintenant : rien, jamais la température d'une autre heure.
+    const tropVieille = (async () => new Response(JSON.stringify(serie("2026-11-20T00:00:00Z", () => 3)), { status: 200 })) as unknown as typeof fetch;
+    assert.equal((await temperatureActuelle(49.44, 1.1, { fetch: tropVieille, maintenant: midi })).temp, null, "une température d'un autre jour est affichée comme celle de maintenant");
   });
 
   await test("panne, refus ou position absurde : rien d'inventé, et l'ÉCHEC est dit (passager ou refus)", async () => {
@@ -124,7 +161,7 @@ function serie(debutISO: string, temp: (h: number) => number): ReponseMet {
     const lignes: { source: string; message: string; userId?: string | null }[] = [];
     const journal = async (e: { source: string; message: string; userId?: string | null }) => { lignes.push(e); };
     const refus = (async () => new Response("", { status: 403 })) as unknown as typeof fetch;
-    const bon = (async () => new Response(JSON.stringify(serie("2026-11-28T00:00:00Z", () => 6)), { status: 200 })) as unknown as typeof fetch;
+    const bon = (async () => new Response(JSON.stringify(serie(new Date().toISOString().slice(0, 13) + ":00:00Z", () => 6)), { status: 200 })) as unknown as typeof fetch;
     await previsionsServeur(50.6, 3.06, { url: "coach", userId: "u1", fetch: refus, journal });
     assert.equal(await temperatureServeur(50.6, 3.06, { url: "/api/meteo", fetch: refus, journal }), null);
     assert.equal(lignes.length, 2, "une panne de la météo passe sans trace");
