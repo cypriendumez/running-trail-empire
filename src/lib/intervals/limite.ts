@@ -10,6 +10,8 @@
 // enchaîne les coureurs) et les appels qu'une instance chaude reçoit ensuite. Elle n'est pas
 // partagée entre instances : chacune apprend la limite à son premier 429.
 
+import { DATE_FIN_CLES_API, jourCoupure } from "./auth";
+
 /** Attente par défaut quand un 429 n'indique pas de délai. */
 export const PAUSE_PAR_DEFAUT_S = 60;
 /** Plafond : un en-tête aberrant ne doit pas couper la synchronisation pour la journée. */
@@ -63,7 +65,16 @@ export function _reinitialiserPause(): void {
  * passager pour eux (`estErreurTransitoire`). À utiliser pour TOUT appel à l'API (relecture
  * du 02/12/2026 : traces GPS, envoi à la montre et détail d'activité l'ignoraient).
  */
-export async function fetchIntervals(url: string, init?: RequestInit): Promise<Response> {
+export async function fetchIntervals(url: string, init?: RequestInit, jour: string = jourCoupure()): Promise<Response> {
+  // À partir du 31/12/2026, une clé API collée (en-tête « Basic ») n'est PLUS envoyée à
+  // intervals.icu, quel que soit le chemin qui la porte (cron, coach, routes de santé…) :
+  // c'est la garantie, `identifiantsDe` ne couvrant que les appelants qui passent par lui.
+  // Rendu comme un accès retiré (401) : les appelants le lisent déjà ainsi.
+  if (enteteCleCoupee(init?.headers, jour)) {
+    return new Response(JSON.stringify({ error: "Clé API refusée depuis le 31/12/2026 : autorise Pacevo sur intervals.icu" }), {
+      status: 401, headers: { "Content-Type": "application/json" },
+    });
+  }
   const attente = pauseRestante();
   if (attente > 0) {
     return new Response(JSON.stringify({ error: "Pause demandée par intervals.icu (429)" }), {
@@ -73,6 +84,13 @@ export async function fetchIntervals(url: string, init?: RequestInit): Promise<R
   const res = await fetch(url, init);
   noterReponse(res);
   return res;
+}
+
+/** L'en-tête d'accès est-il celui d'une clé API collée (« Basic »), refusée à la date `jour` ? */
+export function enteteCleCoupee(headers: HeadersInit | undefined, jour: string): boolean {
+  if (jour < DATE_FIN_CLES_API || !headers) return false;
+  const h = new Headers(headers);
+  return /^Basic\s/i.test(h.get("authorization") ?? "");
 }
 
 /**

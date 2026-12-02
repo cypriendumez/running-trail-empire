@@ -3,7 +3,7 @@ import { journaliserEchec } from "@/lib/journal/echecServeur";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { estJetonOAuth, jetonDe } from "@/lib/intervals/auth";
+import { cleApiCoupee, estJetonOAuth, jetonDe, jourCoupure } from "@/lib/intervals/auth";
 import { revoquer } from "@/lib/intervals/oauth";
 
 // GET — fetch user's saved credentials (masked)
@@ -30,6 +30,8 @@ export async function GET() {
       ? "●●●●●●●●●●●●"
       : null,
     hasCredentials: !!(profile?.intervals_athlete_id && profile?.intervals_api_key),
+    // Clé API collée refusée depuis le 31/12/2026 : l'écran dit pourquoi la montre n'est plus reliée.
+    coupee: cleApiCoupee(profile?.intervals_api_key, jourCoupure()),
   });
 }
 

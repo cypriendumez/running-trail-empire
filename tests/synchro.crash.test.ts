@@ -39,6 +39,11 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { causeDuRefus, estPassager, journaliserRefus } from "../src/lib/intervals/refusSynchro";
 import { _reinitialiserPause } from "../src/lib/intervals/limite";
+import { _figerJourCoupure } from "../src/lib/intervals/auth";
+
+// Les clés de démonstration (« k »…) partent en « Basic », refusé à partir du 31/12/2026
+// (fin des clés API collées) : sans ce jour figé, ces tests rougiraient seuls ce jour-là.
+_figerJourCoupure("2026-12-30");
 import { champsConsentement } from "../src/lib/auth/consentement";
 import { MESSAGE_SANS_ACCORD } from "../src/lib/auth/accordsComptes";
 

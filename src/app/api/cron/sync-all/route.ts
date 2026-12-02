@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { syncAndCoachForUser, shardForPass } from "@/lib/intervals/syncAndCoach";
 import { envoyerRappelsReconduction } from "@/lib/billing/reconduction";
@@ -60,7 +61,10 @@ export async function GET(req: Request) {
   // lectures, voir `lib/auth/accordsComptes`). Une lecture en panne : personne n'est
   // synchronisé ce passage-là, mais le rappel de reconduction (plus bas, sans donnée de
   // santé) part quand même.
-  const relies = (profiles ?? []).filter((p) => p.intervals_athlete_id && p.intervals_api_key);
+  // `identifiantsDe` (et non les colonnes brutes) : une clé API collée n'est plus un lien
+  // à partir du 31/12/2026 (conditions d'intervals.icu) ; la synchroniser donnerait un 401
+  // journalisé chaque nuit pour un coureur qui doit simplement « Autoriser Pacevo ».
+  const relies = (profiles ?? []).filter((p) => identifiantsDe(p) !== null);
   // Tranche déduite de l'horloge : aucun curseur en base, donc aucun état à corrompre.
   const { batch: tranche, shard, shards } = shardForPass(relies, { perPass: PER_PASS, everyMinutes: EVERY_MINUTES });
   const accords = await comptesAvecAccord(admin, tranche.map((p) => p.id));

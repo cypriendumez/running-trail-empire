@@ -40,6 +40,8 @@
  * qu'aucun fichier de `src/` ne lit `process.env.INTERVALS_ICU_*` en dehors d'ici.
  */
 
+import { cleApiCoupee, jourCoupure } from "./auth";
+
 /** Le profil tel que les routes le lisent. Volontairement permissif : chaque appelant en
  *  sélectionne un sous-ensemble différent, et `unknown` évite dix types quasi identiques. */
 export type ProfilIdentifiants = {
@@ -60,10 +62,15 @@ export type IdentifiantsIntervals = { athleteId: string; apiKey: string };
  * arrive régulièrement avec un retour à la ligne : `" "` est vrai en JavaScript, et
  * l'en-tête d'authentification partait alors avec un blanc en fin de clé.
  */
-export function identifiantsDe(profil: ProfilIdentifiants): IdentifiantsIntervals | null {
+export function identifiantsDe(profil: ProfilIdentifiants, jour: string = jourCoupure()): IdentifiantsIntervals | null {
   const athleteId = typeof profil?.intervals_athlete_id === "string" ? profil.intervals_athlete_id.trim() : "";
   const apiKey = typeof profil?.intervals_api_key === "string" ? profil.intervals_api_key.trim() : "";
   if (!athleteId || !apiKey) return null;
+  // À partir du 31/12/2026, une clé API collée ne relie plus la montre (conditions d'API
+  // d'intervals.icu, décision du 02/12/2026) : l'athlète est « non relié » et l'écran lui
+  // propose « Autoriser Pacevo ». `fetchIntervals` refuse aussi de l'envoyer, pour les
+  // chemins qui portent la clé brute.
+  if (cleApiCoupee(apiKey, jour)) return null;
   return { athleteId, apiKey };
 }
 
@@ -71,6 +78,6 @@ export function identifiantsDe(profil: ProfilIdentifiants): IdentifiantsInterval
  * Variante pour les appelants qui portent déjà les deux valeurs séparément (le coach
  * automatique les reçoit en paramètres, pas sous forme de profil).
  */
-export function identifiantsDePaire(athleteId: unknown, apiKey: unknown): IdentifiantsIntervals | null {
-  return identifiantsDe({ intervals_athlete_id: athleteId, intervals_api_key: apiKey });
+export function identifiantsDePaire(athleteId: unknown, apiKey: unknown, jour?: string): IdentifiantsIntervals | null {
+  return identifiantsDe({ intervals_athlete_id: athleteId, intervals_api_key: apiKey }, jour);
 }

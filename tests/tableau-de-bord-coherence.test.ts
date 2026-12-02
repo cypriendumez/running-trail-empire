@@ -77,7 +77,7 @@ test("un score de sommeil invalide n'est pas un signal de fatigue", () => {
 
 test("montre reliée mais muette : on ne lui demande pas de connecter sa montre", () => {
   assert.match(BENTO, /cle === "dash\.ready\.none" && montreReliee \? "dash\.ready\.muette" : cle/);
-  assert.match(codeNu("src/app/dashboard/page.tsx"), /montreReliee=\{!!\(profileRes\.data as \{ intervals_api_key\?: string \| null \} \| null\)\?\.intervals_api_key\}/,
+  assert.match(codeNu("src/app/dashboard/page.tsx"), /montreReliee=\{!!\(profileRes\.data as \{ intervals_api_key\?: string \| null \} \| null\)\?\.intervals_api_key && !cleApiCoupee\(/,
     "la page ne dit plus au tableau de bord qu'une montre est reliée");
   for (const lang of ["fr", "en", "de", "es", "pt"] as const) {
     const dico = T[lang] as Record<string, string>;

@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { cleApiCoupee, jourCoupure } from "@/lib/intervals/auth";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { generateContent } from "@/lib/ai/gemini";
@@ -145,7 +146,8 @@ export async function POST(req: Request) {
     weightKg: p?.weight_kg != null ? Number(p.weight_kg) : null,
     onboardingCompleted: Boolean(p?.onboarding_completed),
     healthDeclared: Boolean(p?.health_declared),
-    hasIntervalsKey: Boolean(p?.intervals_api_key),
+    // Une clé API collée ne relie plus la montre depuis le 31/12/2026 (conditions d'intervals.icu).
+    hasIntervalsKey: Boolean(p?.intervals_api_key) && !cleApiCoupee(p?.intervals_api_key, jourCoupure()),
     hasIntervalsAthleteId: Boolean(p?.intervals_athlete_id),
     lastWorkoutDate: (lastWoRes.data?.date as string) ?? null,
     workoutCount30d: woRes.count ?? 0,
