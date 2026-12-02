@@ -269,6 +269,12 @@ await test("pendant une pause, l'état de la montre est « inconnu », pas « no
   const nonRelie = st.search(/if \(!res\.ok\) return NextResponse\.json\(\{ connected: false/);
   assert.ok(inconnu > 0 && nonRelie > inconnu, "un 429 répond de nouveau « montre non reliée »");
   assert.match(code("src/components/ghost-runner/GhostRunner.tsx"), /fetch\("\/api\/watch\/status"\)\.then\(\(r\) => \(r\.ok \? r\.json\(\) : null\)\)/, "l'écran lit de nouveau un 503 comme un état de montre");
+  // Une coupure ou une exception : jamais « non reliée » ; une erreur de code se journalise.
+  const prise = st.slice(st.lastIndexOf("} catch (e) {"));
+  assert.ok(prise.length < st.length, "le dernier catch de watch/status ne lit plus son exception");
+  assert.ok(!/connected: false/.test(prise), "une coupure ou une exception répond de nouveau « montre non reliée »");
+  assert.match(prise, /if \(!estCoupureReseau\(e\)\) \{\s*await journaliserEchecUneFois\(/, "une erreur de code dans watch/status repasse sous silence");
+  assert.match(prise, /return NextResponse\.json\(\{ inconnu: true \}, \{ status: 503/);
 });
 
 await test("autoCoach : un échec durable sur la montre se journalise, un incident passager non", () => {

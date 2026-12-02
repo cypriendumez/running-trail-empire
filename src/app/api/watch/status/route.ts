@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
-import { fetchIntervals, pauseRestante } from "@/lib/intervals/limite";
+import { estCoupureReseau, fetchIntervals, pauseRestante } from "@/lib/intervals/limite";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -99,7 +100,14 @@ export async function GET() {
       lastUpload: ready?.dernier ?? null,
       lecture,
     });
-  } catch {
-    return NextResponse.json({ connected: false, pushReady: false, device: null });
+  } catch (e) {
+    // ⚠️ Une exception ne dit PAS « pas de montre » (relecture du 02/12/2026). Coupure
+    // d'intervals.icu : état inconnu, l'écran n'affiche aucun voyant. Autre exception (réponse
+    // mal formée, erreur de code) : même réponse, mais journalisée, sinon elle se répéterait
+    // sans que personne le voie. Dans les deux cas, plus de faux « configure ta montre ».
+    if (!estCoupureReseau(e)) {
+      await journaliserEchecUneFois(null, { source: "montre-etat", userId: user.id, url: "/api/watch/status", message: `État de la montre illisible : ${causeStable(e)}` });
+    }
+    return NextResponse.json({ inconnu: true }, { status: 503, headers: { "Retry-After": "60" } });
   }
 }
