@@ -154,19 +154,45 @@ export function joursDepuisMet(j: ReponseMet, fuseau: string = FUSEAU_DEFAUT): D
     });
 }
 
-/** Prévisions à 7 jours ET altitude du lieu, en UNE requête à MET Norway (depuis le serveur). */
-export async function forecastWithElevation(lat: number, lon: number, opts: { fetch?: typeof fetch; fuseau?: string } = {}): Promise<WeekForecast> {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { days: [], elevationM: null };
+/**
+ * ⚠️ RÉPONSE PÉRIMÉE DU CACHE (02/12/2026 : la puce affichait 5 °C à Rouen à midi, MET Norway
+ * en donnait 10,3). `next: { revalidate }` est un « stale-while-revalidate » : passé les 30 min,
+ * Next rend ENCORE l'ancienne réponse (celle du matin, voire de la veille si personne n'a
+ * demandé ce lieu depuis) et ne la rafraîchit qu'en arrière-plan. Le premier pas de la série dit
+ * son âge : plus vieux que deux heures, on redemande à MET Norway sans cache. Si ce second appel
+ * échoue, la série gardée reste une vraie prévision ; on y lit l'heure qu'il est, pas son début.
+ */
+export const SERIE_PERIMEE_MS = 2 * 3600_000;
+
+const debutSerie = (j: ReponseMet) => Date.parse(j.properties?.timeseries?.[0]?.time ?? "");
+
+/** La série de MET Norway (cache de 30 min respecté, réponse périmée écartée), ou l'échec. */
+async function lireMet(lat: number, lon: number, f: typeof fetch, maintenant: number): Promise<{ j: ReponseMet; echec?: undefined } | { j?: undefined; echec: EchecMeteo }> {
   // 3 décimales (~100 m) : la limite de MET Norway est 4, et une position plus fine ne sert à rien.
   const url = `${URL_MET}?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`;
+  const appel = (cache: Pick<RequestInit, "cache"> | { next: { revalidate: number } }) =>
+    f(url, { headers: { "User-Agent": UA_MET }, signal: AbortSignal.timeout(8000), ...cache } as RequestInit);
   try {
-    const f = opts.fetch ?? fetch;
     // Cache de 30 min (MET Norway demande de respecter son `Expires`, souvent ~30 min).
-    const r = await f(url, { headers: { "User-Agent": UA_MET }, signal: AbortSignal.timeout(8000), next: { revalidate: 1800 } } as RequestInit);
-    if (!r.ok) return { days: [], elevationM: null, echec: echecDe(r.status) };
+    const r = await appel({ next: { revalidate: 1800 } });
+    if (!r.ok) return { echec: echecDe(r.status) };
     const j = await r.json() as ReponseMet;
-    return { days: joursDepuisMet(j, opts.fuseau), elevationM: num(j.geometry?.coordinates?.[2]) };
-  } catch (e) { return { days: [], elevationM: null, echec: echecDe(null, e) }; }
+    if (!(debutSerie(j) < maintenant - SERIE_PERIMEE_MS)) return { j };
+    try {
+      const frais = await appel({ cache: "no-store" });
+      if (frais.ok) return { j: await frais.json() as ReponseMet };
+    } catch { /* la série gardée reste une prévision réelle */ }
+    return { j };
+  } catch (e) { return { echec: echecDe(null, e) }; }
+}
+
+/** Prévisions à 7 jours ET altitude du lieu, en UNE requête à MET Norway (depuis le serveur ;
+ *  deux si le cache rend une série périmée). */
+export async function forecastWithElevation(lat: number, lon: number, opts: { fetch?: typeof fetch; fuseau?: string; maintenant?: number } = {}): Promise<WeekForecast> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { days: [], elevationM: null };
+  const { j, echec } = await lireMet(lat, lon, opts.fetch ?? fetch, opts.maintenant ?? Date.now());
+  if (!j) return { days: [], elevationM: null, echec };
+  return { days: joursDepuisMet(j, opts.fuseau), elevationM: num(j.geometry?.coordinates?.[2]) };
 }
 
 /** Prévisions seules — conservé pour les appelants qui n'ont pas besoin de l'altitude. */
@@ -174,16 +200,27 @@ export async function forecastWeek(lat: number, lon: number): Promise<DayWeather
   return (await forecastWithElevation(lat, lon)).days;
 }
 
-/** La température de l'air MAINTENANT (premier pas de la série), ou `null`. Pour la puce météo. */
-export async function temperatureActuelle(lat: number, lon: number, opts: { fetch?: typeof fetch } = {}): Promise<{ temp: number | null; echec?: EchecMeteo }> {
+/** L'écart maximal entre « maintenant » et le pas de la série qu'on lit pour la puce. */
+const ECART_PAS_MAX_MS = 90 * 60_000;
+
+/**
+ * La température de l'air MAINTENANT, ou `null`. Pour la puce météo. C'est le pas de la série
+ * le plus PROCHE de l'heure qu'il est, pas le premier : une série gardée en cache commence
+ * plus tôt (le premier pas d'une réponse de 7 h donnait la température de 7 h à midi).
+ * Aucun pas à moins d'1 h 30 : `null`, jamais une température d'une autre heure.
+ */
+export async function temperatureActuelle(lat: number, lon: number, opts: { fetch?: typeof fetch; maintenant?: number } = {}): Promise<{ temp: number | null; echec?: EchecMeteo }> {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { temp: null };
-  try {
-    const f = opts.fetch ?? fetch;
-    const r = await f(`${URL_MET}?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`, { headers: { "User-Agent": UA_MET }, signal: AbortSignal.timeout(8000), next: { revalidate: 1800 } } as RequestInit);
-    if (!r.ok) return { temp: null, echec: echecDe(r.status) };
-    const j = await r.json() as ReponseMet;
-    return { temp: num(j.properties?.timeseries?.[0]?.data?.instant?.details?.air_temperature) };
-  } catch (e) { return { temp: null, echec: echecDe(null, e) }; }
+  const maintenant = opts.maintenant ?? Date.now();
+  const { j, echec } = await lireMet(lat, lon, opts.fetch ?? fetch, maintenant);
+  if (!j) return { temp: null, echec };
+  let meilleur: { ecart: number; temp: number } | null = null;
+  for (const x of j.properties?.timeseries ?? []) {
+    const ecart = Math.abs(Date.parse(x.time ?? "") - maintenant);
+    const temp = num(x.data?.instant?.details?.air_temperature);
+    if (temp != null && ecart <= ECART_PAS_MAX_MS && (!meilleur || ecart < meilleur.ecart)) meilleur = { ecart, temp };
+  }
+  return { temp: meilleur?.temp ?? null };
 }
 
 /**
