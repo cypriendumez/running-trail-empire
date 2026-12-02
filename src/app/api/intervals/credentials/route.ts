@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
 import { NextResponse } from "next/server";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { cleApiCoupee, estJetonOAuth, jetonDe, jourCoupure } from "@/lib/intervals/auth";
@@ -29,7 +30,8 @@ export async function GET() {
       // recueille plus de clé, il n'y a plus rien à reconnaître de l'œil.
       ? "●●●●●●●●●●●●"
       : null,
-    hasCredentials: !!(profile?.intervals_athlete_id && profile?.intervals_api_key),
+    // Même règle que partout (`identifiantsDe`) : une clé coupée n'est plus un identifiant valide.
+    hasCredentials: identifiantsDe(profile) !== null,
     // Clé API collée refusée depuis le 31/12/2026 : l'écran dit pourquoi la montre n'est plus reliée.
     coupee: cleApiCoupee(profile?.intervals_api_key, jourCoupure()),
   });

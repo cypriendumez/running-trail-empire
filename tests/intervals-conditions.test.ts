@@ -323,7 +323,7 @@ console.log("\nCOUPURE DES CLÉS API COLLÉES — le 31/12/2026 (décision du 02
 await test("une clé collée est refusée À PARTIR du 31/12/2026 (Paris), un jeton OAuth jamais", () => {
   assert.equal(DATE_FIN_CLES_API, "2026-12-31");
   assert.equal(cleApiCoupee("a1b2c3d4e5f6g7h8i9j0k1l2m", "2026-12-30"), false, "coupée un jour trop tôt");
-  assert.equal(cleApiCoupee("a1b2c3d4e5f6g7h8i9j0k1l2m", "2026-12-31"), true, "encore acceptée le 31/12");
+  assert.equal(cleApiCoupee("a1b2c3d4e5f6g7h8i9j0k1l2m", "2026-12-31"), true, "la clé serait encore acceptée le 31/12");
   assert.equal(cleApiCoupee("a1b2c3d4e5f6g7h8i9j0k1l2m", "2027-03-01"), true);
   assert.equal(cleApiCoupee("oauth:jeton123", "2027-03-01"), false, "un jeton OAuth serait coupé");
   assert.equal(cleApiCoupee("", "2027-03-01"), false);
@@ -365,6 +365,14 @@ await test("les tâches planifiées, l'écran et l'assistant jugent la montre pa
   assert.match(page, /existingCreds\?\.mode === "cle" && existingCreds\.coupee && \(/, "la page ne dit plus pourquoi la montre n'est plus reliée");
   assert.match(code("src/app/dashboard/page.tsx"), /montreReliee=\{[^\n]*&& !cleApiCoupee\(/, "le tableau de bord dit encore « montre reliée » avec une clé coupée");
   assert.match(code("src/app/api/ai/support/route.ts"), /hasIntervalsKey: Boolean\(p\?\.intervals_api_key\) && !cleApiCoupee\(/);
+  // Réglages, administration, import des traces et `hasCredentials` : même règle (relecture du 02/12).
+  assert.match(code("src/app/dashboard/settings/page.tsx"), /montreReliee=\{identifiantsDe\(/, "Réglages dit de nouveau « Connecté » avec une clé coupée");
+  assert.match(code("src/components/settings/SettingsView.tsx"), /const intervalsOn = montreReliee;/, "Réglages juge de nouveau la montre par l'identifiant d'athlète seul");
+  const adm = code("src/app/admin/page.tsx");
+  assert.match(adm, /intervals_athlete_id: identifiantsDe\(/, "l'administration compte de nouveau une clé coupée comme une montre reliée");
+  assert.match(adm, /\(\{ intervals_api_key: _cle, \.\.\.p \}\)/, "la clé partirait au navigateur de l'administration");
+  assert.match(code("src/app/api/tracks/import/route.ts"), /const apiKey = identifiantsDe\(profile\)\?\.apiKey;/, "l'import des traces accepte de nouveau une clé coupée");
+  assert.match(code("src/app/api/intervals/credentials/route.ts"), /hasCredentials: identifiantsDe\(profile\) !== null,/);
   const dico = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
   assert.equal(dico.split('"cle.coupee": ').length - 1, 5, "le message de clé coupée manque dans une langue");
   for (const date of ["31\u00a0décembre 2026", "31 December 2026", "31. Dezember 2026", "31 de diciembre de 2026", "31 de dezembro de 2026"]) {

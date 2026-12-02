@@ -132,7 +132,7 @@ function ToggleRow({ label, desc, on, onToggle }: { label: string; desc?: string
   );
 }
 
-export function SettingsView({ profile, email, userId, settings }: { profile: Profile; email: string; userId: string; settings: Record<string, unknown> }) {
+export function SettingsView({ profile, email, userId, settings, montreReliee }: { profile: Profile; email: string; userId: string; settings: Record<string, unknown>; montreReliee: boolean }) {
   const router = useRouter();
   const sb = createClient();
   const { t, lang, setLang } = useT();
@@ -229,7 +229,9 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   // ── Suppression ──
   const [delText, setDelText] = useState(""); const [deleting, setDeleting] = useState(false);
 
-  const intervalsOn = !!s(profile.intervals_athlete_id);
+  // Jugé côté serveur par `identifiantsDe` (clé coupée le 31/12/2026 = non relié) : l'identifiant
+  // d'athlète seul disait « Connecté » à un coureur que la page Sync disait non relié.
+  const intervalsOn = montreReliee;
   const tier = s(profile.subscription_tier) || "free";
   const createdAt = s(profile.created_at);
 
