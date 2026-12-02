@@ -265,7 +265,8 @@ await test("défi Ghost Runner : une exception qui n'est pas une coupure se jour
 
 await test("pendant une pause, l'état de la montre est « inconnu », pas « non reliée »", () => {
   const st = code("src/app/api/watch/status/route.ts");
-  const inconnu = st.search(/if \(!res\.ok && estErreurTransitoire\(null, res\.status\)\) \{\s*return NextResponse\.json\(\{ inconnu: true \}, \{ status: 503/);
+  assert.match(st, /if \(!res\.ok && \(res\.status >= 500 \|\| estErreurTransitoire\(null, res\.status\)\)\) \{/, "une panne 500 d'intervals.icu répond de nouveau « montre non reliée »");
+  const inconnu = st.search(/if \(!res\.ok && \(res\.status >= 500 \|\| estErreurTransitoire\(null, res\.status\)\)\) \{\s*return NextResponse\.json\(\{ inconnu: true \}, \{ status: 503/);
   const nonRelie = st.search(/if \(!res\.ok\) return NextResponse\.json\(\{ connected: false/);
   assert.ok(inconnu > 0 && nonRelie > inconnu, "un 429 répond de nouveau « montre non reliée »");
   assert.match(code("src/components/ghost-runner/GhostRunner.tsx"), /fetch\("\/api\/watch\/status"\)\.then\(\(r\) => \(r\.ok \? r\.json\(\) : null\)\)/, "l'écran lit de nouveau un 503 comme un état de montre");
@@ -350,7 +351,13 @@ await test("Strava n'est plus présenté comme arrivant par intervals.icu, dans 
   // relecture du 02/12/2026) : Strava cité parmi les sources qu'intervals.icu « récupère ».
   for (const f of fichiers("src")) {
     const t = code(f);
-    assert.ok(!/(Wahoo|Suunto|COROS|Coros|Polar),? (et|and|und|y|e)? ?Strava|Strava…\)/.test(t), `${f} présente de nouveau Strava comme une source d'intervals.icu`);
+    // Strava cité dans une liste de sources (« …, Suunto ou Strava », « Wahoo et Strava »), ou
+    // un conseil de relier Strava à intervals.icu (relecture du 02/12/2026 : la FAQ le disait
+    // encore, dans les 5 langues, avec une tournure que l'ancien motif ne voyait pas).
+    const source = /(Wahoo|Suunto|COROS|Coros|Polar|Garmin),? (et|and|und|y|e|ou|or|oder|o) Strava|Strava…\)/;
+    const conseil = /relie Strava|link Strava|verbinde Strava|enlaza Strava|liga o Strava|Strava (à|to|mit|con|ao) intervals/i;
+    assert.ok(!source.test(t), `${f} présente de nouveau Strava comme une source d'intervals.icu`);
+    assert.ok(!conseil.test(t), `${f} conseille de nouveau de relier Strava à intervals.icu`);
   }
   const legal = readFileSync("src/app/legalI18n.ts", "utf8");
   for (const phrase of ["ne sont pas transmises aux autres applications", "are not passed on to other apps", "nicht an andere Apps weitergegeben", "no se transmiten a otras aplicaciones", "não são transmitidas a outras aplicações"]) {

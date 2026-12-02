@@ -68,7 +68,8 @@ export async function GET() {
     // montre ». Répondre `connected: false` faisait dire « configure ta montre » à un coureur
     // bien relié pendant toute la pause (relecture du 02/12/2026). L'écran n'affiche alors
     // aucun voyant plutôt qu'un faux.
-    if (!res.ok && estErreurTransitoire(null, res.status)) {
+    // Une panne d'intervals.icu (tout 5xx, 500 compris) ne dit rien de la montre non plus.
+    if (!res.ok && (res.status >= 500 || estErreurTransitoire(null, res.status))) {
       return NextResponse.json({ inconnu: true }, { status: 503, headers: { "Retry-After": String(pauseRestante() || 60) } });
     }
     if (!res.ok) return NextResponse.json({ connected: false, pushReady: false, device: null });
