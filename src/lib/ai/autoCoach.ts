@@ -31,6 +31,7 @@ import { isRun } from "@/lib/intervals/sport";
 import { decaleJour } from "@/lib/streak/compute";
 import { reecritureLue, type SeanceEcrite } from "@/lib/coach/planNotifie";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
+import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { testVmaAttendLaReprise } from "@/lib/health/testVmaAEviter";
 
 type Admin = SupabaseClient;
@@ -56,6 +57,16 @@ const TEST_VMA = {
  * (on ne déduit pas un débutant d'une panne). Sorties illisibles : la première étape —
  * la réponse suffit à écarter un effort maximal.
  */
+/**
+ * Un échec d'envoi ou de suppression sur la montre que la passe suivante réparera seule :
+ * 429, 408, 5xx de passerelle (par le STATUT), ou coupure réseau (« HTTP réseau »).
+ * Le reste (401, 403 : accès retiré ; 400 : séance refusée) se journalise.
+ */
+export function echecMontrePassager(r: { error?: string | null; status?: number | null }): boolean {
+  if (/HTTP réseau/.test(r.error ?? "")) return true;
+  return estErreurTransitoire(r.error ?? null, r.status ?? null);
+}
+
 async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMarcheCourse | null> {
   const { data: profil, error } = await admin.from("profiles").select("peut_courir_30min").eq("id", userId).maybeSingle();
   if (error || (profil as { peut_courir_30min?: boolean | null } | null)?.peut_courir_30min !== false) return null;
@@ -457,7 +468,13 @@ export async function autoCoachForUser(
         // un footing. Résultat constaté le 31/08/2026 : plan « Repos », montre « Footing ».
         // Le coureur suit sa montre — il court un jour de récupération prescrit.
         if (!built) {
-          await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date });
+          const s = await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date });
+          // ⚠️ Une suppression ratée laisse la séance d'hier sur la montre un jour de repos :
+          // elle se journalise, sauf un incident passager (429, panne) que la passe suivante
+          // réparera (relecture du 02/12/2026 : le résultat était jeté).
+          if (!s.ok && !echecMontrePassager(s)) {
+            await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance du ${d.date} non retirée de la montre (jour sans séance) : ${String(s.error ?? "?").slice(0, 160)}` });
+          }
           continue;
         }
         // Le créneau entre dans le NOM : deux séances le même jour, sur la montre, ne
@@ -466,6 +483,11 @@ export async function autoCoachForUser(
         const nom = d.moment ? `${built.name} — ${d.moment === "matin" ? "matin" : "soir"}` : built.name;
         const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: nom, date: d.date, description: built.description, sport: built.sport });
         if (r.ok) pushed++;
+        // Un envoi raté durablement laisse la montre sur l'ancienne séance : il se journalise
+        // (un 429 ou une panne passagère, non : la passe suivante renvoie).
+        else if (!echecMontrePassager(r)) {
+          await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance du ${d.date} non envoyée à la montre : ${String(r.error ?? "?").slice(0, 160)}` });
+        }
       }
     } catch { /* best effort : le calendrier reste publié même si Garmin est injoignable */ }
   }

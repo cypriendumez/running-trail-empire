@@ -19,6 +19,7 @@ import { PORTEES } from "../src/lib/intervals/oauth";
 import { TEXTES_DONNEES_DEMANDEES } from "../src/lib/intervals/donneesDemandeesI18n";
 import { causeDuRefus, estPassager } from "../src/lib/intervals/refusSynchro";
 import { pushIntervalsWorkout, supprimerIntervalsWorkout } from "../src/lib/watch/intervals";
+import { echecMontrePassager } from "../src/lib/ai/autoCoach";
 import { delaiRetryAfter, fetchIntervals, noterReponse, pauseRestante, _reinitialiserPause, PAUSE_MAX_S, PAUSE_PAR_DEFAUT_S } from "../src/lib/intervals/limite";
 
 let passed = 0; const fails: string[] = [];
@@ -158,7 +159,42 @@ await test("une suppression refusée (429) n'est ni comptée ni recouverte par u
     const p = await pushIntervalsWorkout({ ...opts, name: "Footing", description: "neuve" });
     assert.equal(p.ok, false, "l'envoi s'annonce réussi alors que l'ancienne séance est restée");
     assert.ok(!appels.includes("POST"), "une nouvelle séance a été créée par-dessus l'ancienne : la montre en aurait deux");
+    // Le statut remonte à l'autoCoach, qui en dépend pour décider de journaliser.
+    assert.equal(p.status, 500, "le statut de la suppression refusée ne remonte plus");
+    appels.length = 0;
+    globalThis.fetch = (async (_u: string | URL | Request, init?: RequestInit) => {
+      const m = init?.method ?? "GET";
+      appels.push(m);
+      if (m === "POST") return new Response("{}", { status: 403 });
+      // Un 204 ne porte AUCUN corps (`new Response("", 204)` lève).
+      return m === "GET" ? new Response(JSON.stringify(ancienne), { status: 200 }) : new Response(null, { status: 204 });
+    }) as typeof fetch;
+    const refuse = await pushIntervalsWorkout({ ...opts, name: "Footing", description: "neuve" });
+    assert.equal(refuse.ok, false);
+    assert.equal(refuse.status, 403, "le statut d'un envoi refusé ne remonte plus : l'autoCoach ne saurait pas le journaliser");
   } finally { globalThis.fetch = avant; _reinitialiserPause(); }
+});
+
+await test("défi Ghost Runner : une suppression refusée arrête l'envoi, avant toute création", () => {
+  const src = code("src/app/api/watch/push/route.ts");
+  const lu = src.search(/\.then\(\(r\) => r\.status\)\.catch\(\(\) => 0\)\)\);\s*suppressionRatee = statuts\.find/);
+  const arret = src.search(/if \(suppressionRatee !== null\) \{[\s\S]{0,800}status: 502 \}\);/);
+  // La création du défi : le POST vers /events qui suit la liste des séances du jour.
+  const creation = src.search(/const res = await fetchIntervals\(`\$\{BASE\}\/athlete\/\$\{ATHLETE_ID\}\/events`, \{\s*method: "POST"/);
+  assert.ok(lu > 0, "le statut des suppressions du défi n'est plus lu");
+  assert.ok(creation > 0, "création du défi introuvable");
+  assert.ok(arret > lu && creation > arret, "le défi est recréé par-dessus une ancienne séance restée en place");
+});
+
+await test("autoCoach : un échec durable sur la montre se journalise, un incident passager non", () => {
+  assert.equal(echecMontrePassager({ error: "HTTP 429 à la suppression", status: 429 }), true);
+  assert.equal(echecMontrePassager({ error: "HTTP 503", status: 503 }), true);
+  assert.equal(echecMontrePassager({ error: "HTTP réseau à la suppression", status: null }), true);
+  assert.equal(echecMontrePassager({ error: "HTTP 403 à la suppression", status: 403 }), false, "un accès retiré doit se voir dans /admin");
+  assert.equal(echecMontrePassager({ error: "HTTP 400", status: 400 }), false);
+  const src = code("src/lib/ai/autoCoach.ts");
+  assert.match(src, /const s = await supprimerIntervalsWorkout\([^)]*\);\s*if \(!s\.ok && !echecMontrePassager\(s\)\) \{\s*await journaliserEchecUneFois\(admin, \{ source: "montre-envoi"/, "une séance restée sur la montre un jour de repos repasse sous silence");
+  assert.match(src, /if \(r\.ok\) pushed\+\+;\s*else if \(!echecMontrePassager\(r\)\) \{\s*await journaliserEchecUneFois\(admin, \{ source: "montre-envoi"/, "un envoi raté à la montre repasse sous silence");
 });
 
 await test("le cron s'arrête au premier 429, au lieu d'enchaîner les coureurs suivants", () => {

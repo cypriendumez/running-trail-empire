@@ -124,6 +124,7 @@ async function main() {
   });
 
   await test("ses textes ne parlent plus de clé à coller, dans aucune langue", () => {
+    for (const k of ["wsKey", "w3Title", "w3Sub", "mCleOu", "w3KeyLabel"]) assert.ok(!(k in OB.fr), `texte du collage de clé revenu à l'inscription : ${k}`);
     const dico = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
     // Les textes du formulaire de clé sont retirés avec lui (02/12/2026, OAuth seulement).
     for (const k of ["s3.aCopier", "s4.title", "f.apiKey", "err.cle", "oa.cle", "s3desc"]) assert.ok(!dico.includes(k), `texte du collage de clé revenu : ${k}`);

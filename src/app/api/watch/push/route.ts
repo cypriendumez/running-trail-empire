@@ -146,16 +146,31 @@ export async function POST(req: Request) {
   };
 
   // Remplace une éventuelle séance déjà envoyée pour cette date (évite les doublons).
+  // ⚠️ Une suppression refusée (429, panne) est une RÉPONSE, pas une exception : le `.catch`
+  // seul ne la voyait pas, et le POST créait la nouvelle séance par-dessus l'ancienne. La
+  // montre en affichait deux (relecture du 02/12/2026). On lit donc chaque statut, et on ne
+  // recrée pas tant que l'ancienne est en place. La lecture de la liste reste « au mieux ».
+  let suppressionRatee: number | null = null;
   try {
     const existRes = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events?oldest=${date}&newest=${date}`, { headers: authHeader(API_KEY) });
     if (existRes.ok) {
       const existing = (await existRes.json()) as { id: number; external_id?: string }[];
       // Remplace UNIQUEMENT le défi Ghost Runner du même jour (jamais la séance coach → elles coexistent).
-      await Promise.all(existing
+      const statuts = await Promise.all(existing
         .filter((e) => e.external_id === event.external_id)
-        .map((e) => fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events/${e.id}`, { method: "DELETE", headers: authHeader(API_KEY) }).catch(() => undefined)));
+        .map((e) => fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events/${e.id}`, { method: "DELETE", headers: authHeader(API_KEY) }).then((r) => r.status).catch(() => 0)));
+      suppressionRatee = statuts.find((st) => !(st >= 200 && st < 300) && st !== 404) ?? null;
     }
-  } catch { /* best effort : on continue même si le nettoyage échoue */ }
+  } catch { /* liste illisible : rien à remplacer de connu, on envoie */ }
+  if (suppressionRatee !== null) {
+    if (!estErreurTransitoire(null, suppressionRatee || null)) {
+      await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `intervals.icu HTTP ${suppressionRatee || "réseau"} à la suppression de l'ancien défi` });
+    }
+    return NextResponse.json({
+      ok: false,
+      error: `Envoi vers la montre impossible : l'ancienne séance n'a pas pu être retirée (intervals.icu ${suppressionRatee ? `HTTP ${suppressionRatee}` : "injoignable"}).`,
+    }, { status: 502 });
+  }
 
   const res = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events`, {
     method: "POST",

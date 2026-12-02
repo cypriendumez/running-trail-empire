@@ -550,7 +550,7 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
 export async function pushIntervalsWorkout(opts: {
   athleteId: string; apiKey: string; userId: string;
   name: string; date: string; description: string; sport?: "Run" | "Ride";
-}): Promise<{ ok: boolean; eventId?: number; error?: string; unchanged?: boolean }> {
+}): Promise<{ ok: boolean; eventId?: number; error?: string; unchanged?: boolean; status?: number | null }> {
   const { athleteId, apiKey, userId, name, date, description, sport } = opts;
   const extId = `rte-coach-${userId}-${date}`;
   const event = {
@@ -608,11 +608,11 @@ export async function pushIntervalsWorkout(opts: {
       const suppr = await Promise.all(mine.map((e) =>
         fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
       const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
-      if (rate !== undefined) return { ok: false, error: `HTTP ${rate || "réseau"} à la suppression de l'ancienne séance` };
+      if (rate !== undefined) return { ok: false, error: `HTTP ${rate || "réseau"} à la suppression de l'ancienne séance`, status: rate || null };
     }
 
     const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events`, { method: "POST", headers: authHeader(apiKey), body: JSON.stringify(event) });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}`, status: res.status };
     const created = await res.json().catch(() => ({}));
     return { ok: true, eventId: (created as { id?: number })?.id };
   } catch (e) {
@@ -643,12 +643,12 @@ export async function pushIntervalsWorkout(opts: {
  */
 export async function supprimerIntervalsWorkout(opts: {
   athleteId: string; apiKey: string; userId: string; date: string;
-}): Promise<{ ok: boolean; supprimees: number; error?: string }> {
+}): Promise<{ ok: boolean; supprimees: number; error?: string; status?: number | null }> {
   const { athleteId, apiKey, userId, date } = opts;
   const extId = `rte-coach-${userId}-${date}`;
   try {
     const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
-    if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}` };
+    if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}`, status: res.status };
     const existing = await res.json();
     if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue" };
     const miennes = (existing as { id: number; external_id?: string }[]).filter((e) => e.external_id === extId);
@@ -659,7 +659,7 @@ export async function supprimerIntervalsWorkout(opts: {
       fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
     const faites = suppr.filter((st) => (st >= 200 && st < 300) || st === 404).length;
     const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
-    if (rate !== undefined) return { ok: false, supprimees: faites, error: `HTTP ${rate || "réseau"} à la suppression` };
+    if (rate !== undefined) return { ok: false, supprimees: faites, error: `HTTP ${rate || "réseau"} à la suppression`, status: rate || null };
     return { ok: true, supprimees: faites };
   } catch (e) {
     return { ok: false, supprimees: 0, error: (e as Error).message };
