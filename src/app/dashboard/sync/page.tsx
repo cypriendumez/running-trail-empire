@@ -397,6 +397,8 @@ export default function SyncPage() {
                     {retourOAuth.manque.map((m) => <li key={m}>{d[`sc.${m}`]}</li>)}
                   </ul>
                   <p className="mt-1.5">{d["ret.partielFix"]}</p>
+                  {/* Une nouvelle demande d'accès : elle s'explique aussi (clause 5.2 des conditions). */}
+                  <DonneesDemandees />
                   <a href="/api/intervals/oauth/start?retour=sync"
                     className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700">
                     <Link2 aria-hidden="true" className="h-3.5 w-3.5" /> {d["oa.again"]}

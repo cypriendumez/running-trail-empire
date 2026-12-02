@@ -175,26 +175,73 @@ await test("une suppression refusée (429) n'est ni comptée ni recouverte par u
   } finally { globalThis.fetch = avant; _reinitialiserPause(); }
 });
 
-await test("défi Ghost Runner : une suppression refusée arrête l'envoi, avant toute création", () => {
+await test("défi Ghost Runner : liste illisible ou suppression refusée = rien n'est créé", () => {
   const src = code("src/app/api/watch/push/route.ts");
-  const lu = src.search(/\.then\(\(r\) => r\.status\)\.catch\(\(\) => 0\)\)\);\s*suppressionRatee = statuts\.find/);
-  const arret = src.search(/if \(suppressionRatee !== null\) \{[\s\S]{0,800}status: 502 \}\);/);
-  // La création du défi : le POST vers /events qui suit la liste des séances du jour.
   const creation = src.search(/const res = await fetchIntervals\(`\$\{BASE\}\/athlete\/\$\{ATHLETE_ID\}\/events`, \{\s*method: "POST"/);
-  assert.ok(lu > 0, "le statut des suppressions du défi n'est plus lu");
   assert.ok(creation > 0, "création du défi introuvable");
-  assert.ok(arret > lu && creation > arret, "le défi est recréé par-dessus une ancienne séance restée en place");
+  for (const [motif, quoi] of [
+    [/if \(!existRes\.ok\) bloque = /, "une liste illisible (5xx) laisse de nouveau créer le défi"],
+    [/else if \(!Array\.isArray\(existing\)\) bloque = /, "une liste inattendue laisse de nouveau créer le défi"],
+    [/\.then\(\(r\) => r\.status\)\.catch\(\(\) => 0\)\)\);\s*const rate = statuts\.find[^\n]*\n\s*if \(rate !== undefined\) bloque = /, "une suppression refusée laisse de nouveau créer le défi"],
+    [/\} catch \{ bloque = \{ statut: 0/, "une coupure laisse de nouveau créer le défi"],
+  ] as const) {
+    const at = src.search(motif);
+    assert.ok(at > 0 && at < creation, quoi);
+  }
+  const arret = src.search(/if \(bloque\) \{[\s\S]{0,900}status: 502 \}\);/);
+  assert.ok(arret > 0 && arret < creation, "le défi est recréé alors que l'ancien est peut-être encore en place");
+});
+
+await test("plan : une liste illisible n'est pas lue comme vide, rien n'est créé par-dessus", async () => {
+  _reinitialiserPause();
+  const avant = globalThis.fetch;
+  const appels: string[] = [];
+  globalThis.fetch = (async (_u: string | URL | Request, init?: RequestInit) => {
+    appels.push(init?.method ?? "GET");
+    // Un corps « [] » valide : seul le STATUT dit que la liste est illisible.
+    return (init?.method ?? "GET") === "GET" ? new Response("[]", { status: 502 }) : new Response(JSON.stringify({ id: 1 }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const r = await pushIntervalsWorkout({ athleteId: "i1", apiKey: "k", userId: "u-42", date: "2026-12-03", name: "Footing", description: "x" });
+    assert.equal(r.ok, false);
+    assert.equal(r.status, 502);
+    assert.ok(!appels.includes("POST"), "une séance a été créée sans savoir ce qui était déjà sur la montre");
+  } finally { globalThis.fetch = avant; _reinitialiserPause(); }
+});
+
+await test("plan : intervals.icu injoignable = échec sans statut, donc passager (rien au journal)", async () => {
+  _reinitialiserPause();
+  const avant = globalThis.fetch;
+  globalThis.fetch = (async () => { throw new Error("This operation was aborted"); }) as typeof fetch;
+  try {
+    const opts = { athleteId: "i1", apiKey: "k", userId: "u-42", date: "2026-12-03" };
+    const p = await pushIntervalsWorkout({ ...opts, name: "Footing", description: "x" });
+    assert.equal(p.ok, false);
+    assert.equal(p.status ?? null, null, "une coupure porte un statut inventé");
+    assert.equal(echecMontrePassager(p), true, "une coupure partirait au journal comme un défaut");
+    const s2 = await supprimerIntervalsWorkout(opts);
+    assert.equal(s2.ok, false);
+    assert.equal(echecMontrePassager(s2), true, "une coupure à la suppression partirait au journal");
+  } finally { globalThis.fetch = avant; _reinitialiserPause(); }
 });
 
 await test("autoCoach : un échec durable sur la montre se journalise, un incident passager non", () => {
   assert.equal(echecMontrePassager({ error: "HTTP 429 à la suppression", status: 429 }), true);
   assert.equal(echecMontrePassager({ error: "HTTP 503", status: 503 }), true);
   assert.equal(echecMontrePassager({ error: "HTTP réseau à la suppression", status: null }), true);
+  // Une exception sans réponse d'intervals.icu, quels que soient ses mots (relecture du 02/12) :
+  for (const m of ["This operation was aborted", "Failed to fetch", "fetch failed", "The operation timed out."]) {
+    assert.equal(echecMontrePassager({ error: m, status: null }), true, `« ${m} » partirait au journal`);
+  }
+  assert.equal(echecMontrePassager({ error: "réponse inattendue", status: 200 }), false, "une réponse reçue mais inattendue doit se voir");
   assert.equal(echecMontrePassager({ error: "HTTP 403 à la suppression", status: 403 }), false, "un accès retiré doit se voir dans /admin");
   assert.equal(echecMontrePassager({ error: "HTTP 400", status: 400 }), false);
   const src = code("src/lib/ai/autoCoach.ts");
   assert.match(src, /const s = await supprimerIntervalsWorkout\([^)]*\);\s*if \(!s\.ok && !echecMontrePassager\(s\)\) \{\s*await journaliserEchecUneFois\(admin, \{ source: "montre-envoi"/, "une séance restée sur la montre un jour de repos repasse sous silence");
   assert.match(src, /if \(r\.ok\) pushed\+\+;\s*else if \(!echecMontrePassager\(r\)\) \{\s*await journaliserEchecUneFois\(admin, \{ source: "montre-envoi"/, "un envoi raté à la montre repasse sous silence");
+  assert.match(src, /if \(r\.ok\) pushed = 1;\s*(?:\/\/[^\n]*\n\s*)?else if \(!echecMontrePassager\(r\)\) \{\s*await journaliserEchecUneFois\(admin, \{ source: "montre-envoi"/, "un test VMA non envoyé repasse sous silence");
+  // Messages stables : la date du jour ne doit pas multiplier les lignes du journal.
+  assert.ok(!/message: `Séance du \$\{d\.date\}/.test(src), "la date est revenue dans le message : une ligne par jour du plan");
 });
 
 await test("le cron s'arrête au premier 429, au lieu d'enchaîner les coureurs suivants", () => {
@@ -232,9 +279,14 @@ await test("chaque portée demandée est expliquée, dans les cinq langues, IA c
 
 await test("l'encadré précède le bouton « Autoriser Pacevo », sur la page Synchro et à l'inscription", () => {
   const sync = code("src/app/dashboard/sync/page.tsx");
-  // Le bouton principal suit l'encadré de près ; un autre lien (bandeau d'échec) le précède.
-  const iS = sync.indexOf("<DonneesDemandees />"), bS = sync.indexOf('href="/api/intervals/oauth/start?retour=sync"', iS);
-  assert.ok(iS > 0 && bS > iS && bS - iS < 300, "page Synchro : l'encadré n'est plus juste avant le bouton");
+  // CHAQUE lien vers l'autorisation (bouton principal, et « Autoriser à nouveau » du bandeau
+  // d'accès partiel) suit de près un encadré.
+  const liens = [...sync.matchAll(/href="\/api\/intervals\/oauth\/start\?retour=sync"/g)].map((m) => m.index ?? 0);
+  assert.ok(liens.length >= 2, "liens d'autorisation introuvables");
+  for (const l of liens) {
+    const avant = sync.slice(Math.max(0, l - 300), l);
+    assert.ok(avant.includes("<DonneesDemandees />"), "page Synchro : un lien d'autorisation n'est plus précédé de l'encadré");
+  }
   const ob = code("src/app/onboarding/EtapeMontre.tsx");
   const iO = ob.indexOf("<DonneesDemandees"), bO = ob.indexOf("onClick={onOAuth}");
   assert.ok(iO > 0 && bO > iO && bO - iO < 300, "inscription : l'encadré n'est plus juste avant le bouton");

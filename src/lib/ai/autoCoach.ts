@@ -51,22 +51,27 @@ const TEST_VMA = {
 } as const;
 
 /**
+ * Un échec d'envoi ou de suppression sur la montre que la passe suivante réparera seule.
+ *  · PAR LE STATUT : 429, 408, 502, 503, 504 (`estErreurTransitoire`) ;
+ *  · SANS STATUT : intervals.icu n'a pas répondu (coupure, délai dépassé, « Failed to
+ *    fetch », « This operation was aborted »…). `pushIntervalsWorkout` et
+ *    `supprimerIntervalsWorkout` rendent un statut pour toute RÉPONSE reçue, réponse
+ *    inattendue comprise : une erreur sans statut est donc toujours une absence de réponse
+ *    (relecture du 02/12/2026 : ces libellés partaient au journal comme des défauts).
+ * Le reste (401, 403 : accès retiré ; 400 : séance refusée) se journalise.
+ */
+export function echecMontrePassager(r: { error?: string | null; status?: number | null }): boolean {
+  if (r.status == null || r.status === 0) return true;
+  return estErreurTransitoire(r.error ?? null, r.status);
+}
+
+/**
  * Le programme marche-course de l'athlète, lu avant le verrou du test VMA : la réponse
  * « pas encore » à « Peux-tu courir 30 min sans t'arrêter ? » et ses sorties récentes, avec
  * la même règle que le contexte du coach. Colonne absente ou illisible : aucun programme
  * (on ne déduit pas un débutant d'une panne). Sorties illisibles : la première étape —
  * la réponse suffit à écarter un effort maximal.
  */
-/**
- * Un échec d'envoi ou de suppression sur la montre que la passe suivante réparera seule :
- * 429, 408, 5xx de passerelle (par le STATUT), ou coupure réseau (« HTTP réseau »).
- * Le reste (401, 403 : accès retiré ; 400 : séance refusée) se journalise.
- */
-export function echecMontrePassager(r: { error?: string | null; status?: number | null }): boolean {
-  if (/HTTP réseau/.test(r.error ?? "")) return true;
-  return estErreurTransitoire(r.error ?? null, r.status ?? null);
-}
-
 async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMarcheCourse | null> {
   const { data: profil, error } = await admin.from("profiles").select("peut_courir_30min").eq("id", userId).maybeSingle();
   if (error || (profil as { peut_courir_30min?: boolean | null } | null)?.peut_courir_30min !== false) return null;
@@ -139,6 +144,10 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
         sport: "Run",
       });
       if (r.ok) pushed = 1;
+      // Même règle que le plan : un refus durable se voit dans /admin, un incident passager non.
+      else if (!echecMontrePassager(r)) {
+        await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Test VMA non envoyé à la montre : ${String(r.error ?? "?").slice(0, 160)}` });
+      }
     } catch { /* best effort : la séance reste dans le calendrier même si la montre est injoignable */ }
   }
   return { processed: true, days: 1, pushed, reason: "attente_test_vma", emailed: false, emailSkipped: "test vma requis avant tout plan" };
@@ -473,7 +482,9 @@ export async function autoCoachForUser(
           // elle se journalise, sauf un incident passager (429, panne) que la passe suivante
           // réparera (relecture du 02/12/2026 : le résultat était jeté).
           if (!s.ok && !echecMontrePassager(s)) {
-            await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance du ${d.date} non retirée de la montre (jour sans séance) : ${String(s.error ?? "?").slice(0, 160)}` });
+            // Message STABLE (sans la date, qui va en `meta`) : une ligne par cause et par jour,
+            // pas une par jour du plan (un accès retiré en écrivait jusqu'à cinq).
+            await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non retirée de la montre (jour sans séance) : ${String(s.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
           }
           continue;
         }
@@ -486,7 +497,7 @@ export async function autoCoachForUser(
         // Un envoi raté durablement laisse la montre sur l'ancienne séance : il se journalise
         // (un 429 ou une panne passagère, non : la passe suivante renvoie).
         else if (!echecMontrePassager(r)) {
-          await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance du ${d.date} non envoyée à la montre : ${String(r.error ?? "?").slice(0, 160)}` });
+          await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non envoyée à la montre : ${String(r.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
         }
       }
     } catch { /* best effort : le calendrier reste publié même si Garmin est injoignable */ }

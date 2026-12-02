@@ -564,8 +564,13 @@ export async function pushIntervalsWorkout(opts: {
   try {
     let mine: { id: number; name?: string; description?: string; updated?: string }[] = [];
     const existRes = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
-    if (existRes.ok) {
-      const existing = (await existRes.json()) as { id: number; external_id?: string; name?: string; description?: string; updated?: string }[];
+    // ⚠️ LISTE ILLISIBLE = ON N'ENVOIE PAS. Lue comme vide, elle faisait sauter la suppression
+    // de l'ancienne séance, et le POST la doublait sur la montre (relecture du 02/12/2026).
+    // La passe suivante renverra.
+    if (!existRes.ok) return { ok: false, error: `HTTP ${existRes.status} à la lecture des séances du jour`, status: existRes.status };
+    {
+      const existing = (await existRes.json().catch(() => null)) as { id: number; external_id?: string; name?: string; description?: string; updated?: string }[] | null;
+      if (!Array.isArray(existing)) return { ok: false, error: "réponse inattendue à la lecture des séances du jour", status: existRes.status };
       // On ne touche QUE la séance coach du jour : elle n'écrase jamais un défi Ghost
       // Runner, et vice-versa (ils coexistent sur le calendrier).
       mine = existing.filter((e) => e.external_id === extId);
@@ -616,7 +621,8 @@ export async function pushIntervalsWorkout(opts: {
     const created = await res.json().catch(() => ({}));
     return { ok: true, eventId: (created as { id?: number })?.id };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    // Aucune réponse d'intervals.icu (coupure, délai) : pas de statut, donc passager.
+    return { ok: false, error: (e as Error).message, status: null };
   }
 }
 
@@ -649,8 +655,9 @@ export async function supprimerIntervalsWorkout(opts: {
   try {
     const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
     if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}`, status: res.status };
-    const existing = await res.json();
-    if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue" };
+    // Corps illisible : une réponse reçue, donc avec son statut (pas une coupure).
+    const existing = await res.json().catch(() => null);
+    if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue", status: res.status };
     const miennes = (existing as { id: number; external_id?: string }[]).filter((e) => e.external_id === extId);
     if (!miennes.length) return { ok: true, supprimees: 0 };
     // Seules les suppressions RÉUSSIES comptent (un 429 est une réponse, pas une exception :
@@ -662,7 +669,8 @@ export async function supprimerIntervalsWorkout(opts: {
     if (rate !== undefined) return { ok: false, supprimees: faites, error: `HTTP ${rate || "réseau"} à la suppression`, status: rate || null };
     return { ok: true, supprimees: faites };
   } catch (e) {
-    return { ok: false, supprimees: 0, error: (e as Error).message };
+    // Aucune réponse d'intervals.icu (coupure, délai) : pas de statut, donc passager.
+    return { ok: false, supprimees: 0, error: (e as Error).message, status: null };
   }
 }
 

@@ -146,29 +146,34 @@ export async function POST(req: Request) {
   };
 
   // Remplace une éventuelle séance déjà envoyée pour cette date (évite les doublons).
-  // ⚠️ Une suppression refusée (429, panne) est une RÉPONSE, pas une exception : le `.catch`
-  // seul ne la voyait pas, et le POST créait la nouvelle séance par-dessus l'ancienne. La
-  // montre en affichait deux (relecture du 02/12/2026). On lit donc chaque statut, et on ne
-  // recrée pas tant que l'ancienne est en place. La lecture de la liste reste « au mieux ».
-  let suppressionRatee: number | null = null;
+  // ⚠️ RIEN N'EST ENVOYÉ TANT QU'ON NE SAIT PAS CE QUI EST DÉJÀ SUR LA MONTRE (relectures du
+  // 02/12/2026). Une suppression refusée (429, panne) est une RÉPONSE, pas une exception : le
+  // `.catch` seul ne la voyait pas. Et une liste illisible, lue comme vide, sautait la
+  // suppression. Dans les deux cas le POST créait le défi par-dessus l'ancien : deux séances.
+  // `bloque` : le statut qui empêche l'envoi (0 = intervals.icu n'a pas répondu).
+  let bloque: { statut: number; quoi: string } | null = null;
   try {
     const existRes = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events?oldest=${date}&newest=${date}`, { headers: authHeader(API_KEY) });
-    if (existRes.ok) {
-      const existing = (await existRes.json()) as { id: number; external_id?: string }[];
+    const existing = existRes.ok ? ((await existRes.json().catch(() => null)) as { id: number; external_id?: string }[] | null) : null;
+    if (!existRes.ok) bloque = { statut: existRes.status, quoi: "à la lecture des séances du jour" };
+    else if (!Array.isArray(existing)) bloque = { statut: existRes.status, quoi: "réponse inattendue à la lecture des séances du jour" };
+    else {
       // Remplace UNIQUEMENT le défi Ghost Runner du même jour (jamais la séance coach → elles coexistent).
       const statuts = await Promise.all(existing
         .filter((e) => e.external_id === event.external_id)
         .map((e) => fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events/${e.id}`, { method: "DELETE", headers: authHeader(API_KEY) }).then((r) => r.status).catch(() => 0)));
-      suppressionRatee = statuts.find((st) => !(st >= 200 && st < 300) && st !== 404) ?? null;
+      const rate = statuts.find((st) => !(st >= 200 && st < 300) && st !== 404);
+      if (rate !== undefined) bloque = { statut: rate, quoi: "à la suppression de l'ancien défi" };
     }
-  } catch { /* liste illisible : rien à remplacer de connu, on envoie */ }
-  if (suppressionRatee !== null) {
-    if (!estErreurTransitoire(null, suppressionRatee || null)) {
-      await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `intervals.icu HTTP ${suppressionRatee || "réseau"} à la suppression de l'ancien défi` });
+  } catch { bloque = { statut: 0, quoi: "à la lecture des séances du jour" }; }
+  if (bloque) {
+    // Journal : seulement un refus durable (pas un 429, une passerelle ou une coupure).
+    if (bloque.statut !== 0 && !estErreurTransitoire(null, bloque.statut)) {
+      await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `intervals.icu HTTP ${bloque.statut} ${bloque.quoi}` });
     }
     return NextResponse.json({
       ok: false,
-      error: `Envoi vers la montre impossible : l'ancienne séance n'a pas pu être retirée (intervals.icu ${suppressionRatee ? `HTTP ${suppressionRatee}` : "injoignable"}).`,
+      error: `Envoi vers la montre impossible pour le moment (intervals.icu ${bloque.statut ? `HTTP ${bloque.statut}` : "injoignable"}) : rien n'a été modifié sur ta montre, réessaie dans un instant.`,
     }, { status: 502 });
   }
 
