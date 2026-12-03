@@ -372,8 +372,8 @@ const PRODUCTS: Product[] = (() => {
     ["Suunto",   "Race",                       599.99, 92, 50, true,  ["GPS","Running","AMOLED"],          ["AMOLED + cartes détaillées","SuuntoPlus navigation"]],
     ["Apple",    "Watch Ultra 2",              949.99, 88, 61, true,  ["GPS","Titan","Trail","Ultra"],     ["3000 nits + titane 49mm","GPS L1+L5 dual frequency"]],
     ["Apple",    "Watch Series 9",             449.99, 80, 38, true,  ["GPS","Running","ECG"],             ["ECG + crash detection","Siri avancé offline"]],
-    ["Samsung",  "Galaxy Watch Ultra",         599.99, 82, 60, true,  ["GPS","Android","Triathlon"],       ["Triathlon mode complet","Titanium + 100m waterproof"]],
-    ["Samsung",  "Galaxy Watch 7",             299.99, 78, 33, true,  ["GPS","Android","Running"],         ["BioActive sensor avancé","Sleep coaching Samsung"]],
+    ["Samsung",  "Galaxy Watch Ultra",         599.99, 82, 60, true,  ["GPS","AMOLED","Triathlon"],       ["Triathlon mode complet","Titanium + 100m waterproof"]],
+    ["Samsung",  "Galaxy Watch 7",             299.99, 78, 33, true,  ["GPS","AMOLED","Running"],         ["BioActive sensor avancé","Sleep coaching Samsung"]],
     ["Withings", "ScanWatch 2",                299.99, 79, 30, true,  ["GPS","Santé","ECG","Cardio"],      ["ECG + SpO2 médical","Autonomie 30j classique"]],
   ];
 

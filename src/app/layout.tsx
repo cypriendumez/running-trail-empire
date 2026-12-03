@@ -11,6 +11,8 @@ import { getPublicLang } from "@/lib/i18n/serverLang";
 import { PwaClient } from "@/components/pwa/PwaClient";
 import { SITE_URL, TITRE_ACCUEIL } from "@/lib/brand/entite";
 import { CLE_SESSION_LANCEMENT } from "@/lib/ui/lancement";
+import { headers } from "next/headers";
+import { estAppliNativeUA } from "@/lib/natif/appli";
 
 // Polices réellement chargées (avant : variables jamais définies → tout en system-ui).
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -94,8 +96,14 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const lang = await getPublicLang();
+  // L'APPLI DES STORES (02/12/2026) se reconnaît à sa signature d'agent utilisateur. L'attribut
+  // est posé ICI, par le serveur : ce qui n'a pas sa place dans l'appli (la connexion Google, que
+  // Google refuse dans une fenêtre intégrée ; l'espace de facturation du site, règle 3.1.1
+  // d'Apple) est masqué AVANT la première peinture par `html[data-appli] [data-hors-appli]`
+  // (globals.css), sans attendre le JavaScript ni risquer un rendu différent au téléphone.
+  const appli = estAppliNativeUA((await headers()).get("user-agent"));
   return (
-    <html lang={lang} className={`${inter.variable} ${anton.variable}`} suppressHydrationWarning>
+    <html lang={lang} data-appli={appli ? "" : undefined} className={`${inter.variable} ${anton.variable}`} suppressHydrationWarning>
       {/* ÉCRAN DE LANCEMENT déjà vu dans cette session → masqué AVANT la moindre peinture
           (règle `html[data-lancement-vu] #lancement` de globals.css). Ce script vit ICI et non
           dans le layout du tableau de bord : le layout racine n'est rendu que par le serveur,

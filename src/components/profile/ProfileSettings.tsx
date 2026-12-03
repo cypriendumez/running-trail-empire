@@ -6,6 +6,11 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
+import { remettreFichier } from "@/lib/natif/telecharger";
+import { usePlateformeNative } from "@/lib/natif/useAppli";
+import { ACHAT_NATIF, GESTION_ABONNEMENTS } from "@/lib/natif/achatI18n";
+import { verifierTexte } from "@/lib/social/verifierTexte";
+import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { trouver, cotesPourGarage, type ModeleLeger } from "@/lib/shop/indexLeger";
@@ -403,6 +408,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
    */
   const cid = useId();
   const { lang, setLang } = useT();
+  // Dans l'appli des stores : « ios » ou « android », connu après le montage (voir la résiliation).
+  const plateforme = usePlateformeNative();
   /**
    * OUVERTURE DU PORTAIL DE FACTURATION STRIPE.
    *
@@ -610,6 +617,18 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     // Pacevo est réservé aux majeurs (lib/legal/age, 09/11/2026) : l'âge ne descend pas sous 18
     // ici non plus. Un champ vide reste permis (rien n'est inventé).
     if (form.age.trim() && !estMajeur(form.age)) { toast.error(tr("t.ageMin")); return; }
+    // Le nom et la bio se lisent par les autres athlètes : même filtre que les publications
+    // (règle 1.2 d'Apple, 03/12/2026), demandé au serveur (la liste ne part pas dans le
+    // navigateur). ⚠️ SEULS LES CHAMPS CHANGÉS sont vérifiés : ce bouton enregistre aussi la
+    // santé, les disponibilités et les notifications, et un nom déjà enregistré qui fâcherait
+    // le filtre ne doit jamais empêcher de couper ses e-mails.
+    const aVerifier = [
+      form.full_name !== String(profile?.full_name ?? "") ? form.full_name : "",
+      form.bio !== String(profile?.bio ?? "") ? form.bio : "",
+    ].join("\n");
+    const verdict = await verifierTexte(aVerifier);
+    if (verdict === "refuse") { toast.error(REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr); return; }
+    if (verdict === "injoignable") { toast.error(VERIF_IMPOSSIBLE[lang as Lang] ?? VERIF_IMPOSSIBLE.fr); return; }
     setSaving(true);
     const supabase = createClient();
     // Colonnes garanties (présentes en base) → cette sauvegarde réussit toujours.
@@ -840,11 +859,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
       if (!res.ok) throw new Error(`export ${res.status}`);
       const payload = await res.json();
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = "mes-donnees-pacevo.json"; a.click();
-      URL.revokeObjectURL(url);
-      toast.success(tr("t.exportOk"));
+      // Navigateur : téléchargement ; appli des stores : feuille de partage (`remettreFichier`).
+      const remise = await remettreFichier(blob, "mes-donnees-pacevo.json");
+      if (remise === "impossible") throw new Error("fichier non remis");
+      if (remise !== "annule") toast.success(tr("t.exportOk"));
     } catch { toast.error(tr("t.exportErr")); }
     finally { setExporting(false); }
   }
@@ -2198,11 +2216,17 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
 
             {/* ── RÉSILIATION D'UN ABONNEMENT DES STORES : une formule payante sans abonnement
                 Stripe vient de l'achat intégré (RevenueCat). Apple et Google gardent la main
-                sur la résiliation : on dit où elle se fait, plutôt que de ne rien montrer. */}
+                sur la résiliation : on dit où elle se fait, plutôt que de ne rien montrer.
+                02/12/2026 : la phrase du site donne les deux chemins (« sur iPhone… ; sur
+                Android… »). Dans l'appli elle est masquée dès la première peinture, et seul le
+                chemin du store de CE téléphone s'affiche : Apple refuse une appli qui nomme une
+                autre plateforme (règle 2.3.10). */}
             {Boolean(profile?.subscription_tier) && profile?.subscription_tier !== "free" && !profile?.stripe_subscription_id && resil !== "fait" && (
               <div className="bento-card">
                 <h3 className="font-semibold text-zinc-900">{tr("resil.title")}</h3>
-                <p className="mt-1 text-sm text-zinc-600">{tr("resil.store")}</p>
+                <p data-hors-appli className="mt-1 text-sm text-zinc-600">{tr("resil.store")}</p>
+                {plateforme && <p className="mt-1 text-sm text-zinc-600">{(ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr).resilier[plateforme]}</p>}
+                {plateforme && <a href={GESTION_ABONNEMENTS[plateforme]} className="mt-2 inline-block text-sm font-semibold text-emerald-700 underline underline-offset-2">{(ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr).gerer}</a>}
               </div>
             )}
 
@@ -2216,8 +2240,11 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             {/* `Boolean(...)` et non la valeur brute : `profile` est typé
                 `Record<string, unknown>`, et rendre un `unknown` faux afficherait
                 la valeur elle-même au lieu de masquer le bloc. */}
+            {/* `data-hors-appli` (02/12/2026) : dans l'appli des stores, le serveur refuse le
+                portail de paiement du site (règle 3.1.1 d'Apple, `/api/stripe/portal` → 403).
+                Le bouton y échouait donc à chaque appui : le bloc n'y est pas affiché. */}
             {Boolean(profile?.stripe_customer_id) && (
-              <div className="bento-card">
+              <div data-hors-appli className="bento-card">
                 <h3 className="font-semibold text-zinc-900">{tr("sub.manage")}</h3>
                 <p className="mt-1 text-sm text-zinc-500">{tr("sub.manageDesc")}</p>
                 <button
@@ -2250,7 +2277,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                     Starter et Premium, à 9,99 € et 14,99 €, et l'annuel offre deux mois
                     (Starter) ou quatre (Premium), pas -30 %. Les montants viennent maintenant de
                     `lib/billing/prix`, la même source que l'accueil et /pricing. */}
-                <div className="space-y-2 mb-4">
+                {/* `data-hors-appli` (02/12/2026) : ces montants sont ceux du SITE. Dans l'appli des
+                    stores, le prix facturé est celui du store (autre palier, autre devise selon le
+                    pays) : la page des formules l'affiche (`prixDansLAppli`), le bouton y mène. */}
+                <div data-hors-appli className="space-y-2 mb-4">
                   {(["starter", "premium"] as const).map((f) => (
                     <div key={f} className="flex items-baseline gap-2">
                       <span className="w-20 text-sm font-semibold capitalize text-white/80">{f}</span>

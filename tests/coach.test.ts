@@ -60,7 +60,7 @@ import {
 } from "../src/lib/weight/energy";
 import { weightTrainingRules, weightCoachBlock } from "../src/lib/weight/coaching";
 import { robustWeeklyKm, demonstratedWeeklyKm, longRunPeakKm, longRunForWeek, longRunGap } from "../src/lib/running/volume";
-import { sniffType, sniffImage } from "../src/lib/upload/sniff";
+import { sniffType, sniffImage, ACCEPT_FICHIERS } from "../src/lib/upload/sniff";
 import { HELP_PAGES, HEALTH_TABS, HELP_PROBLEMS } from "../src/data/helpKb";
 import { PROBLEM_KEYS, PROBLEM_T } from "../src/data/helpProblemsI18n";
 import { diagnoseAccount, findingsBlock } from "../src/lib/support/diagnose";
@@ -1349,6 +1349,21 @@ test("les signatures réelles sont reconnues", () => {
   assert.equal(sniffType(bytesOf(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)), "image/png");
   assert.equal(sniffType(Uint8Array.from([...Buffer.from("RIFF0000WEBP"), ...new Array(8).fill(0)])), "image/webp");
   assert.equal(sniffType(Uint8Array.from([...Buffer.from("%PDF-1.7"), ...new Array(8).fill(0)])), "application/pdf");
+});
+test("le sélecteur de fichier ne propose que ce que /api/upload accepte", () => {
+  // 02/12/2026 : le champ de la messagerie n'avait aucun `accept` (sur téléphone, il proposait de
+  // filmer une vidéo, refusée ensuite par le serveur) ; celui de l'administration promettait des
+  // .gpx et des .docx. La liste proposée est désormais celle que `sniffType` reconnaît.
+  const reconnus = [
+    bytesOf(0xff, 0xd8, 0xff), bytesOf(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), bytesOf(...Buffer.from("GIF89a")),
+    Uint8Array.from([...Buffer.from("RIFF0000WEBP"), ...new Array(8).fill(0)]), bytesOf(...Buffer.from("%PDF-1.7")),
+  ].map((octets) => sniffType(octets));
+  assert.deepEqual(ACCEPT_FICHIERS.split(",").sort(), [...reconnus].sort(), "la liste proposée n'est plus celle que le serveur reconnaît");
+  for (const f of ["src/components/messages/MessageThread.tsx", "src/components/admin/AdminMessages.tsx"]) {
+    const champs = (codeOf(f).match(/<input\b(?:=>|[^>])*>/g) ?? []).filter((c) => c.includes('type="file"'));
+    assert.equal(champs.length, 1, `${f} : ${champs.length} champ(s) de fichier, un seul attendu`);
+    assert.match(champs[0], /accept=\{ACCEPT_FICHIERS\}/, `${f} : le champ propose autre chose que ce que le serveur accepte`);
+  }
 });
 test("un fichier HTML déguisé en image est refusé", () => {
   // L'extension et l'en-tête Content-Type sont sous le contrôle de l'appelant ; les

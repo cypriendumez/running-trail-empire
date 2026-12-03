@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Réglages de `xcodebuild -exportArchive`, lus par le flux .github/workflows/appli-ios.yml
+	     (tâche « Envoi TestFlight »). L'identifiant de l'équipe Apple (teamID) n'est pas écrit
+	     ici : le flux l'ajoute à partir de la variable APPLE_TEAM_ID du dépôt.
+	     ⚠️ Jamais exécuté au 02/12/2026 : voir l'en-tête du flux. -->
+	<key>method</key>
+	<string>app-store-connect</string>
+	<key>destination</key>
+	<string>upload</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+	<!-- Le numéro de construction est celui du passage GitHub : Xcode n'y touche pas. -->
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+</dict>
+</plist>

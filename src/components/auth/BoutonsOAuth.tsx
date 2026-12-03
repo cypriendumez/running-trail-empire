@@ -22,6 +22,14 @@ import type { Lang } from "@/lib/i18n/translations";
  *
  * `avant` : appelé au clic, avant de partir chez le fournisseur — l'inscription s'en sert
  * pour exiger la case d'accord (données de santé), comme pour le formulaire.
+ *
+ * ⚠️ PAS DANS L'APPLI DES STORES (02/12/2026). Google refuse de connecter depuis une fenêtre
+ * web intégrée à une application (« disallowed_useragent ») : le bouton y menait à une page
+ * d'erreur de Google, sans retour possible. Et une appli qui propose Google doit proposer un
+ * service équivalent (règle 4.8 d'Apple). Les boutons et leur ligne « ou » portent donc
+ * `data-hors-appli` (masqués par le layout racine) : dans l'appli, on entre par mot de passe,
+ * et `AideCompte` dit à un compte Google comment en choisir un. À rouvrir le jour où la
+ * connexion passera par un module natif.
  */
 export function BoutonsOAuth({ lang, seulement, avant, separateur = false }: {
   lang: Lang;
@@ -62,7 +70,7 @@ export function BoutonsOAuth({ lang, seulement, avant, separateur = false }: {
 
   return (
     <>
-      <div className="space-y-3">
+      <div data-hors-appli className="space-y-3">
         {actifs.includes("google") && (
           <button type="button" onClick={() => lancer("google")} disabled={enCours !== null}
             className="w-full btn-secondary justify-center gap-3 py-3 disabled:opacity-60">
@@ -94,7 +102,7 @@ export function BoutonsOAuth({ lang, seulement, avant, separateur = false }: {
         )}
       </div>
       {separateur && (
-        <div className="flex items-center gap-3 my-6">
+        <div data-hors-appli className="flex items-center gap-3 my-6">
           <div className="flex-1 h-px bg-zinc-200" />
           <span className="text-xs text-zinc-400">{L.or}</span>
           <div className="flex-1 h-px bg-zinc-200" />

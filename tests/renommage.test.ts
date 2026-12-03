@@ -19,6 +19,7 @@ import {
   TITRE_MAX, DESCRIPTION_MAX, REPETITIONS_MAX,
 } from "../src/lib/activities/renommage";
 import { verdictGrossierete, contientGrosMot, premierGrosMot } from "../src/lib/social/moderation";
+import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "../src/lib/social/moderationI18n";
 import { COLONNES_EDITION, COLONNE_INCONNUE } from "../src/lib/activities/colonnes";
 
 let passed = 0; const fails: string[] = [];
@@ -136,6 +137,69 @@ test("publications et commentaires passent par CETTE porte", () => {
     assert.doesNotMatch(src, /premierGrosMot\(/,
       `${f} filtre encore avec premierGrosMot seul : « m e r d e » y passerait`);
   }
+});
+
+test("messages privés, clubs, défis, nom et bio passent aussi par la porte, avant toute écriture", () => {
+  // 03/12/2026 : Apple exige un filtre sur tout contenu qu'un utilisateur montre à un autre
+  // (règle 1.2). Il manquait aux messages privés, aux clubs, aux défis et au profil.
+  const garde = (f: string, motif: RegExp, ecriture: string, quoi: string) => {
+    const src = codeOf(f);
+    const m = src.match(motif);
+    assert.ok(m && m.index !== undefined, `${quoi} : le filtre des grossièretés manque (${f})`);
+    const e = src.indexOf(ecriture);
+    assert.ok(e > 0, `${quoi} : l'écriture n'est plus reconnue, relire ce test (${f})`);
+    assert.ok(m!.index! < e, `${quoi} : le filtre vient APRÈS l'écriture`);
+  };
+  const refus = (v: string) => new RegExp(`const ${v} = verdictGrossierete\\(([^;]+)\\);\\s*if \\(!${v}\\.propre\\) \\{\\s*return NextResponse\\.json\\(\\{[\\s\\S]*?\\}, \\{ status: 422 \\}\\);`);
+  garde("src/app/api/messages/route.ts", refus("vMsg"), 'admin.from("notifications").insert([', "message privé");
+  assert.match(codeOf("src/app/api/messages/route.ts"), /if \(destinataire\) \{\s*const vMsg = verdictGrossierete\(`\$\{b\.subject \?\? ""\}\\n\$\{b\.body \?\? ""\}`\);/,
+    "message privé : le filtre ne lit plus le texte du message");
+  garde("src/app/api/clubs/route.ts", refus("vClub"), 'sb.from("clubs").insert(', "club");
+  assert.match(codeOf("src/app/api/clubs/route.ts"), /verdictGrossierete\(\[name, b\.description, b\.city\]/, "club : un des champs visibles échappe au filtre");
+  garde("src/app/api/challenges/route.ts", refus("vDefi"), 'sb.from("challenges").insert(', "défi");
+  assert.match(codeOf("src/app/api/challenges/route.ts"), /verdictGrossierete\(\[name, b\.description\]/, "défi : un des champs visibles échappe au filtre");
+  // Le nom et la bio s'écrivent depuis le navigateur : la page demande au SERVEUR
+  // (`verifierTexte` → /api/moderation) avant l'écriture, et ne vérifie que ce qui a CHANGÉ
+  // (relecture du 03/12/2026 : un nom déjà enregistré bloquait tout le profil, santé et
+  // notifications comprises). Une vérification impossible n'enregistre rien.
+  const refusPage = 'if (verdict === "refuse") { toast.error(REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr); return; }\\s*if (verdict === "injoignable") { toast.error(VERIF_IMPOSSIBLE[lang as Lang] ?? VERIF_IMPOSSIBLE.fr); return; }'
+    .replace(/[()[\]{}?.|]/g, (c) => `\\${c}`).replace(/\\\\s\\\*/g, "\\s*");
+  garde("src/components/settings/SettingsView.tsx",
+    new RegExp(`if \\(fullName\\.trim\\(\\) !== s\\(profile\\.full_name\\)\\.trim\\(\\)\\) \\{\\s*const verdict = await verifierTexte\\(fullName\\);\\s*${refusPage}`),
+    'sb.from("profiles").update({ full_name: fullName.trim() })', "nom (réglages)");
+  garde("src/components/profile/ProfileSettings.tsx",
+    new RegExp(`const aVerifier = \\[\\s*form\\.full_name !== String\\(profile\\?\\.full_name \\?\\? ""\\) \\? form\\.full_name : "",\\s*form\\.bio !== String\\(profile\\?\\.bio \\?\\? ""\\) \\? form\\.bio : "",\\s*\\]\\.join\\("\\\\n"\\);\\s*const verdict = await verifierTexte\\(aVerifier\\);\\s*${refusPage}`),
+    "full_name: form.full_name,", "nom et bio (profil)");
+  // La question passe par une route qui ne rend qu'un booléen, derrière la connexion.
+  const moderation = codeOf("src/app/api/moderation/route.ts");
+  const auth = moderation.indexOf('if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });');
+  const juge = moderation.indexOf("return NextResponse.json({ propre: verdictGrossierete(body.texte).propre });");
+  assert.ok(auth > 0 && juge > auth, "/api/moderation : le verdict ne vient pas de verdictGrossierete, ou avant la connexion");
+  assert.doesNotMatch(moderation, /\bmot\b/, "/api/moderation renvoie le mot fautif : la liste se reconstitue par questions");
+  // Le nom saisi à l'INSCRIPTION est le premier enregistré : refusé par le serveur, dit par la page.
+  garde("src/app/api/auth/confirmation/route.ts",
+    /const nom = String\(fullName \?\? ""\)\.trim\(\)\.slice\(0, 80\);\s*if \(!verdictGrossierete\(nom\)\.propre\) \{\s*return NextResponse\.json\(\{ ok: false, error: "grossierete" \}, \{ status: 422 \}\);/,
+    "return envoyerConfirmation(adresse, mdp, nom, ", "nom (inscription)");
+  assert.match(codeOf("src/app/(auth)/signup/page.tsx"), /j\?\.error === "grossierete" \? \(REFUS_GROSSIERETE\[lang as Lang\] \?\? REFUS_GROSSIERETE\.fr\)/,
+    "inscription : le refus du nom n'est pas dit à la personne");
+  for (const messages of [REFUS_GROSSIERETE, VERIF_IMPOSSIBLE]) {
+    for (const [l, texte] of Object.entries(messages)) assert.ok(texte.length > 30, `${l} : un message de refus manque`);
+    assert.equal(Object.keys(messages).length, 5, "un message de refus n'a pas ses cinq langues");
+  }
+  // Le texte joint (objet + message, nom + bio) se juge comme un seul : un mot espacé y est vu.
+  assert.equal(verdictGrossierete("Bonjour\nm e r d e").propre, false);
+});
+
+test("« cône » et « cônes » passent, « connes » reste refusé", () => {
+  // Relecture du 03/12/2026 : la normalisation fait de « conne » et de « cône » la même forme
+  // (« cone ») ; « on fait les 200 m entre les cônes » était refusé, en message privé aussi.
+  for (const texte of ["Pose des cônes tous les 50 m", "un cône orange", "entre les cones", "a traffic cone", "CÔNES"]) {
+    assert.equal(verdictGrossierete(texte).propre, true, `« ${texte} » est refusé à tort`);
+  }
+  for (const texte of ["bande de connes", "c0nes", "c*nes", "CONNES", "conne"]) {
+    assert.equal(verdictGrossierete(texte).propre, false, `« ${texte} » passe le filtre`);
+  }
+  assert.equal(premierGrosMot("des cônes et une conne"), "conne", "l'exception masque le vrai mot fautif");
 });
 
 console.log("\nLE RENOMMAGE DOIT SURVIVRE À LA SYNCHRO");

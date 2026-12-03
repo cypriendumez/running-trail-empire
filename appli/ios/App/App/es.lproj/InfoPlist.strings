@@ -1,0 +1,5 @@
+/* Demandes d'autorisation, en espagnol. Mêmes clés que Info.plist. */
+"NSCameraUsageDescription" = "Pacevo abre la cámara cuando eliges hacer una foto (perfil, publicación, mensaje) o escanear el código de un amigo.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Pacevo sigue registrando el recorrido de tu salida con la pantalla bloqueada, desde la salida que inicias hasta que paras, y solo durante la salida.";
+"NSLocationWhenInUseUsageDescription" = "Pacevo usa tu ubicación para registrar el recorrido de tu salida, centrar el mapa y mostrarte rutas y carreras cerca de ti.";
+"NSPhotoLibraryAddUsageDescription" = "Pacevo añade a tus fotos la imagen que eliges guardar.";

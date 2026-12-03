@@ -115,6 +115,14 @@ public/brands/polar.svg
 /appli/android/app/build
 /appli/android/.gradle
 
+# Clés et certificats Apple (clé d'API App Store Connect, certificat, profil) : le dépôt
+# est PUBLIC, et la clé .p8 ouvre le compte développeur. Elle vit dans les secrets de
+# GitHub et dans le trousseau de l'éditeur, jamais dans un dossier du projet.
+*.p8
+*.p12
+*.mobileprovision
+*.certSigningRequest
+
 # Équipe d'agents (ops/) : le dépôt est PUBLIC. Mails, factures, papiers administratifs,
 # briefings, réseaux et partenariats restent dans ~/Desktop/Pacevo/, jamais dans git.
 /ops/mails/

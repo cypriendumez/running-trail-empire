@@ -765,7 +765,8 @@ export default function LandingPage() {
               <button
                 key={code}
                 onClick={() => setActiveCategory(code)}
-                className={`rounded-full px-4 py-2 text-xs font-semiboldr transition ${
+                aria-pressed={activeCategory === code}
+                className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
                   activeCategory === code ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
                 }`}
               >
@@ -774,15 +775,24 @@ export default function LandingPage() {
             ))}
           </div>
 
-          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {/* ⚠️ SUR TÉLÉPHONE, LES NEUF CARTES S'EMPILAIENT : la section mesurait 4 662 px à
+              375 px de large (relevé en ligne le 02/12/2026), près de six écrans de photos
+              à faire défiler AVANT de lire ce que fait Pacevo et combien il coûte. Sous
+              640 px, les cartes défilent désormais de côté, à l'aimant, et la carte suivante
+              dépasse du bord pour montrer qu'il y en a d'autres ; à partir de 640 px, la
+              grille est inchangée. `key` : changer de filtre repart de la première carte. */}
+          <div
+            key={activeCategory}
+            className="-mx-6 mt-8 flex snap-x snap-mandatory scroll-px-6 gap-4 overflow-x-auto px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3"
+          >
             {filtered.map((p) => {
               const it = L.programs.items[p.key];
               return (
-                <Link href="/signup" key={p.key} className="group relative block aspect-[3/4] overflow-hidden rounded-2xl">
+                <Link href="/signup" key={p.key} className="group relative block aspect-[3/4] w-[78%] shrink-0 snap-start overflow-hidden rounded-2xl only:w-full sm:w-auto">
                   <img
                     src={photoCarte(p.photo, 900)}
                     srcSet={LARGEURS_CARTE.map((w) => `${photoCarte(p.photo, w)} ${w}w`).join(", ")}
-                    sizes="(min-width:1024px) 32vw, (min-width:640px) 48vw, 92vw"
+                    sizes="(min-width:1024px) 32vw, (min-width:640px) 48vw, 72vw"
                     alt={it.title} loading="lazy" decoding="async"
                     className="h-full w-full object-cover transition-transform duration-700"
                   />

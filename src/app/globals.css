@@ -289,6 +289,10 @@ html:has([data-tableau-de-bord]) { scroll-padding-top: 4.5rem; }
 #lancement[data-sortie] .lancement-contenu { transform: scale(1.04); }
 #lancement[data-vu] { display: none; }
 html[data-lancement-vu] #lancement { display: none; }
+/* Dans l'appli des stores (attribut posé par le layout racine d'après la signature de la
+   coquille), ce qui porte `data-hors-appli` ne s'affiche pas : connexion Google, espace de
+   facturation du site. `!important` : la règle doit gagner sur `flex`, `grid`, `inline-flex`. */
+html[data-appli] [data-hors-appli] { display: none !important; }
 .lancement-fond {
   background:
     radial-gradient(60% 45% at 50% 38%, rgba(52, 211, 153, .22) 0%, transparent 70%),

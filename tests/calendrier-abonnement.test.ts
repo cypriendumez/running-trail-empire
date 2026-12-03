@@ -580,7 +580,13 @@ await test("l'encart tient en deux gros boutons, celui de l'appareil d'abord, l'
   const cles = (b: string) => [...b.matchAll(/\b(\w+): "/g)].map((m) => m[1]).sort().join(",");
   for (const [, lang, b] of blocs) {
     assert.equal(cles(b), cles(blocs[0][2]), `${lang} : clés différentes du français`);
-    assert.match(b, /\bgoogleTel: "[^"]*☰[^"]*Pacevo · [^"]*Android/, `${lang} : où cocher le calendrier dans l'appli Google`);
+    assert.match(b, /\bgoogleTel: "[^"]*☰[^"]*Pacevo · /, `${lang} : où cocher le calendrier dans l'appli Google`);
+    assert.match(b, /\bgoogleAndroid: "[^"]*Android[^"]*Pacevo · /, `${lang} : l'étape de synchronisation propre à Android manque`);
+    // 03/12/2026 : sur iPhone, l'appli des stores ne nomme jamais l'autre plateforme (règle 2.3.10
+    // d'Apple). Seule l'étape réservée à Android (rendue sur Android seulement) peut la nommer.
+    for (const [, cle, texte] of b.matchAll(/\b(\w+): "([^"]*)"/g)) {
+      if (cle !== "googleAndroid") assert.doesNotMatch(texte, /android/i, `${lang} : « ${cle} » nomme Android, et s'affiche aussi sur iPhone`);
+    }
   }
   // Plus rien à comprendre sur « un lien affiché une seule fois » : le lien se retrouve à chaque visite.
   assert.ok(!/\b(unique|perdu|nouveauLien): "/.test(src), "le texte « lien affiché une fois » est revenu");
@@ -600,6 +606,8 @@ await test("l'encart tient en deux gros boutons, celui de l'appareil d'abord, l'
   for (const k of ["delai", "googleTel", "iphone", "ordiConfirme"]) assert.ok(aide.includes(`{t("${k}")}`), `${k} hors de l'aide repliée`);
   // Chacun ne lit que ce qui concerne son appareil ; sur Android, la parade « depuis un ordinateur » est VISIBLE.
   assert.match(aide, /\{appareil !== "autre" && <li>\{t\("googleTel"\)\}<\/li>\}/);
+  assert.match(aide, /\{appareil === "android" && <li>\{t\("googleAndroid"\)\}<\/li>\}/, "l'étape propre à Android s'affiche ailleurs que sur Android (sur iPhone : règle 2.3.10)");
+  assert.equal((src.match(/t\("googleAndroid"\)/g) ?? []).length, 1, "l'étape propre à Android est rendue à un autre endroit");
   assert.match(aide, /\{appareil === "apple" && <li>\{t\("iphone"\)\}<\/li>\}/);
   assert.match(aide, /\{appareil === "autre" && <li>\{t\("ordiConfirme"\)\}<\/li>\}/);
   assert.ok(!aide.includes('t("googleOrdi")'));
