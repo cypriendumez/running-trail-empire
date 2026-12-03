@@ -12,6 +12,7 @@ import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
 import { controlerNouveauMotDePasse } from "@/lib/auth/motDePasseFuite";
 import { controlerCaptcha } from "@/lib/auth/turnstile";
 import { sansAdresse } from "@/lib/journal/sansAdresse";
+import { verdictGrossierete } from "@/lib/social/moderation";
 
 /**
  * L'INSCRIPTION PAR E-MAIL, ET L'E-MAIL DE CONFIRMATION ENVOYÉ PAR NOUS.
@@ -145,7 +146,13 @@ export async function POST(req: Request) {
   // nom — le coach voyait une adresse e-mail à la place d'une personne, et l'avis publié
   // aurait signé « Un coureur ». C'est la métadonnée que reprend le profil à la création.
   // Compte qui attend déjà sa confirmation : réinscription = « contestée » (voir l'en-tête).
-  return envoyerConfirmation(adresse, mdp, String(fullName ?? "").trim().slice(0, 80), langue, BASE, FROM, statut?.methodes,
+  // ⚠️ Le nom se montre aux autres coureurs (fil, recherche d'amis, ligues) : même filtre que
+  // les publications, ici où il s'écrit pour la première fois (règle 1.2 d'Apple, 03/12/2026).
+  const nom = String(fullName ?? "").trim().slice(0, 80);
+  if (!verdictGrossierete(nom).propre) {
+    return NextResponse.json({ ok: false, error: "grossierete" }, { status: 422 });
+  }
+  return envoyerConfirmation(adresse, mdp, nom, langue, BASE, FROM, statut?.methodes,
     statut?.compte === "a_confirmer" ? "conteste" : "nouveau", debut);
 }
 

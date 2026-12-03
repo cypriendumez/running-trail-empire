@@ -49,8 +49,11 @@ export function StoreBadges({ className = "", ton = "sombre" }: { className?: st
   // « bientôt » racontent la même chose, et aucune des deux ne rend service.
   if (!ios && !android) return null;
 
+  // `data-hors-appli` (02/12/2026) : dans l'appli des stores, inviter à télécharger l'appli n'a
+  // pas de sens, et le badge de l'AUTRE boutique y vaut un refus d'Apple (règle 2.3.10). Le pied
+  // de page du site s'affiche dans l'appli sous la page des formules.
   return (
-    <div className={`flex flex-wrap items-center gap-3 ${className}`}>
+    <div data-hors-appli className={`flex flex-wrap items-center gap-3 ${className}`}>
       {ios && <Badge href={ios} img="/badges/app-store.svg" label={alt.ios} ton={ton} />}
       {android && <Badge href={android} img="/badges/google-play.png" label={alt.android} ton={ton} />}
     </div>

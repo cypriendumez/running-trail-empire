@@ -10,6 +10,10 @@ import { CLE_EN_COURS, CLE_ATTENTE } from "@/lib/courses/horsLigne";
  * laisserait les données d'une personne à la suivante sur le même appareil.
  */
 export async function deconnexion(): Promise<void> {
+  // ⚠️ L'APPLI IPHONE D'ABORD (03/12/2026) : retirer ce téléphone des notifications du compte,
+  // AVANT de fermer la session (la route exige d'être connecté). Sinon il recevrait encore les
+  // notifications de la personne qui vient de se déconnecter. Hors de l'appli : rien à retirer.
+  try { const { oublierAppareil } = await import("@/lib/push/natif"); await oublierAppareil(); } catch { /* best effort */ }
   // Import PARESSEUX : le client Supabase (≈ 220 kB de JS) ne se charge qu'au clic sur
   // « Déconnexion », pas à chaque page où vit un bouton de déconnexion (toutes).
   try { const { createClient } = await import("@/lib/supabase/client"); await createClient().auth.signOut(); } catch { /* la session est peut-être déjà morte */ }

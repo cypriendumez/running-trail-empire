@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { remettreFichier } from "@/lib/natif/telecharger";
 import { tracePartiel } from "@/lib/parcours/trace";
 import {
   SPORTS, DIFFICULTES, TYPES, SPORT_META, DIFF_META, SPORT_ACTIVITY, coordFor,
@@ -476,13 +477,11 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
       // Le même garde-fou qu'au chargement sur la carte : pas de GPX d'un morceau de parcours.
       if (tracePartiel(coords, p.distance_km)) { toast.error(L["t.traceIncomplete"], { id: tid }); return; }
       const blob = new Blob([buildGpx(p.nom, coords, creditTrace(p))], { type: "application/gpx+xml" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${p.nom.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "parcours"}.gpx`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success(L["t.gpxOk"], { id: tid });
+      // Navigateur : téléchargement ; appli des stores : feuille de partage (`remettreFichier`).
+      const remise = await remettreFichier(blob, `${p.nom.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "parcours"}.gpx`);
+      if (remise === "impossible") toast.error(L["t.gpxFail"], { id: tid });
+      else if (remise === "annule") toast.dismiss(tid);
+      else toast.success(L["t.gpxOk"], { id: tid });
     } catch {
       toast.error(L["t.gpxFail"], { id: tid });
     } finally {

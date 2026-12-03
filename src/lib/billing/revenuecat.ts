@@ -22,6 +22,15 @@ export async function traiterEvenementStore(admin: SupabaseClient, ev: Record<st
     const { error } = await admin.from("error_logs").insert({ source: "revenuecat", message: sansAdresse(message).slice(0, 2000), meta: sansAdresse(meta) });
     if (error) console.error("[revenuecat] journal non écrit :", error.message);
   };
+  // ⚠️ TRANSFERT D'UN ACHAT ENTRE DEUX COMPTES (03/12/2026). « Restaurer mes achats » depuis un
+  // second compte Pacevo déplace l'achat chez RevenueCat (comportement par défaut) : l'événement
+  // ne dit ni la formule ni la fin, donc rien ne s'écrit ici, et le premier compte garderait
+  // son accès. Le réglage « Keep with original App User ID » de RevenueCat l'empêche (fiche du
+  // store, section 6) ; s'il en arrive un quand même, l'éditeur doit le savoir.
+  if (type === "TRANSFER") {
+    await journal("transfert d'un achat store entre deux comptes : accès à vérifier à la main", { type, transferred_from: ev.transferred_from, transferred_to: ev.transferred_to });
+    return ok({ ignore: "transfert journalisé" });
+  }
   // Un acheteur anonyme ($RCAnonymousID) ou inconnu : rien à accorder, mais on le garde en trace.
   if (!UUID.test(userId)) {
     await journal(`achat store sans identifiant Pacevo (${type})`, { app_user_id: userId, product_id: ev.product_id });
@@ -35,12 +44,20 @@ export async function traiterEvenementStore(admin: SupabaseClient, ev: Record<st
       await journal(`produit store inconnu : ${String(produit)}`, { type, app_user_id: userId });
       return ok({ ignore: "produit inconnu" });
     }
-    const { data, error } = await admin.from("profiles").update({ subscription_tier: formule }).eq("id", userId).select("id");
+    const { data, error } = await admin.from("profiles").update({ subscription_tier: formule }).eq("id", userId).select("id, stripe_subscription_id");
     if (error) {
       await journal(`accès store non écrit : ${error.message}`, { type, app_user_id: userId, formule });
       return { statut: 500, corps: { error: "Écriture refusée" } };
     }
     if (!data?.length) await journal("achat store pour un profil introuvable", { type, app_user_id: userId, formule });
+    // ⚠️ DOUBLE ABONNEMENT (03/12/2026, règle 3.1.2(b)). L'appli ne propose plus l'achat à un
+    // abonné du site, mais une ancienne version de l'appli, ou un abonnement du site pris
+    // juste avant, peut encore y mener : l'athlète paie deux fois. L'accès reste accordé ;
+    // l'éditeur doit le savoir pour proposer de résilier l'un des deux (et rembourser).
+    const stripeEnCours = (data?.[0] as { stripe_subscription_id?: string | null } | undefined)?.stripe_subscription_id;
+    if (type === "INITIAL_PURCHASE" && stripeEnCours) {
+      await journal("double abonnement : achat store alors qu'un abonnement du site est en cours, à régulariser", { type, app_user_id: userId, formule });
+    }
     // ⚠️ UN ACHAT STORE ARRIVÉ VENTE FERMÉE (`lib/billing/vente`, audit B1) : l'appli ne
     // propose pas l'achat tant que le serveur dit « fermée », mais le store, lui, a pu
     // encaisser (produit créé trop tôt, appli d'une ancienne version). L'accès est accordé

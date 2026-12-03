@@ -29,7 +29,7 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Dashboard" };
+export const metadata = { title: "Tableau de bord" };
 
 export default async function DashboardPage() {
   const supabase = await createClient();

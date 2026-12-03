@@ -14,6 +14,7 @@ import { chargerProfil, type Profil } from "@/lib/trail/altitude";
 import { calculerTroncon, raccorder, accroche, estEchec, cleTroncon, assemblerTrace, estDoubleTap, loinDuChemin } from "@/lib/trail/itineraire";
 import { profilOsrm } from "@/lib/trail/altitude";
 import { toast } from "sonner";
+import { remettreFichier } from "@/lib/natif/telecharger";
 import { createClient } from "@/lib/supabase/client";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { TB, fillT } from "./trailI18n";
@@ -530,19 +531,16 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   }, []);
 
   // ── GPX export ────────────────────────────────────────────────────────────
-  const handleExportGPX = useCallback(() => {
+  const handleExportGPX = useCallback(async () => {
     if (!exportGpx) return;
     if (!allPoints.length) { toast.error(d["t.drawFirst"]); return; }
     const name = routeName || d["defaultRouteName"];
     const gpx = buildGPX(name, allPoints, elevations);
     const blob = new Blob([gpx], { type: "application/gpx+xml" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${name.replace(/\s+/g, "_")}.gpx`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success(d["t.gpxOk"]);
+    // Navigateur : téléchargement ; appli des stores : feuille de partage (`remettreFichier`).
+    const remise = await remettreFichier(blob, `${name.replace(/\s+/g, "_")}.gpx`);
+    if (remise === "impossible") toast.error(d["t.gpxFail"]);
+    else if (remise !== "annule") toast.success(d["t.gpxOk"]);
   }, [allPoints, elevations, routeName, d, exportGpx]);
 
   // ── Save route ─────────────────────────────────────────────────────────────

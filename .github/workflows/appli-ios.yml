@@ -1,0 +1,313 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  APPLI IPHONE — compiler le projet Xcode sans Mac, puis l'envoyer à TestFlight.
+#
+#  POURQUOI ICI : depuis le 28/04/2026, Apple n'accepte que les applis construites avec
+#  Xcode 26, que le Mac de travail (macOS 14) ne peut pas installer. Les machines macOS
+#  de GitHub l'ont (image « macos-26 », en service depuis le 26/02/2026).
+#
+#  COÛT : 0 €. Le dépôt est public : les machines standard de GitHub y sont gratuites,
+#  macOS compris. S'il repassait en privé, ces minutes seraient prises d'abord sur le crédit
+#  mensuel inclus de GitHub (environ 190 minutes de macOS avec l'offre gratuite), puis
+#  facturées : macOS coûte environ dix fois Linux (tarifs relus le 03/12/2026).
+#
+#  DEUX TÂCHES
+#   • « Contrôle » : aucun secret. Compile l'appli pour le simulateur, la lance, vérifie
+#     qu'elle tourne encore une minute plus tard et garde trois captures d'écran (en bas
+#     de la page du passage, « Artifacts »). Tourne à chaque pull request qui touche
+#     appli/, ou à la main : onglet Actions → « Appli iPhone » → Run workflow. Le lancement
+#     à la main (et donc l'envoi TestFlight) n'existe qu'une fois ce fichier fusionné dans
+#     main : GitHub ne le propose que pour un flux de la branche par défaut.
+#   • « Envoi TestFlight » : à la main seulement, case « envoi » cochée, et seulement
+#     après un contrôle réussi. Jamais sur une pull request : c'est la seule tâche qui
+#     lit des secrets.
+#
+#  ⚠️ L'ENVOI N'A JAMAIS TOURNÉ (écrit le 02/12/2026, avant l'ouverture du compte Apple).
+#  Il suit la documentation de `xcodebuild`, pas une exécution réussie. Deux paris à
+#  valider au premier essai :
+#   • l'archive est construite SANS signature, et c'est l'export qui signe avec le
+#     certificat de distribution gardé par Apple (« cloud signing »). Signer l'archive
+#     sur une machine neuve demanderait un certificat et un profil de DÉVELOPPEMENT :
+#     d'autres y ont buté sur « Your team has no devices from which to generate a
+#     provisioning profile ». Une archive non signée perd ses droits (« entitlements ») :
+#     depuis le 03/12/2026 l'appli en a un, `aps-environment` (notifications), remis par
+#     une signature locale juste après l'archive et contrôlé (voir l'étape « Archiver »).
+#     Si l'export le perdait quand même, repli : ranger un certificat .p12 et un profil de
+#     distribution dans les secrets et archiver signé ;
+#   • `destination: upload` (ExportOptions.plist) envoie directement à App Store Connect.
+#     Repli connu : `destination: export`, puis `xcrun altool --upload-app`.
+#  Échecs déjà rapportés sur ce chemin : clé d'API sans le rôle Admin (refus 403 sur les
+#  certificats gérés), accord en attente dans le compte développeur, fiche de l'app pas
+#  encore créée dans App Store Connect.
+#
+#  À CRÉER POUR L'ENVOI (Settings → Secrets and variables → Actions) :
+#   • secret ASC_KEY_ID      = identifiant de la clé d'API App Store Connect (10 caractères)
+#   • secret ASC_ISSUER_ID   = l'« Issuer ID » affiché au-dessus de la liste des clés
+#   • secret ASC_KEY_P8      = le CONTENU du fichier AuthKey_….p8, lignes BEGIN et END comprises
+#   • variable APPLE_TEAM_ID = identifiant de l'équipe Apple (10 caractères, page « Membership »)
+#  La clé .p8 ne se télécharge qu'UNE fois et ouvre le compte développeur : jamais dans ce
+#  dépôt public (le .gitignore l'écarte), jamais dans une capture d'écran.
+# ─────────────────────────────────────────────────────────────────────────────
+name: Appli iPhone
+
+on:
+  pull_request:
+    paths:
+      - "appli/**"
+      - ".github/workflows/appli-ios.yml"
+  workflow_dispatch:
+    inputs:
+      envoi:
+        description: "Envoyer cette construction à TestFlight (compte Apple et secrets requis)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Un nouveau commit sur la même pull request remplace le contrôle en cours ; un envoi à
+# Apple, lui, n'est jamais coupé en route.
+concurrency:
+  group: appli-ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  controle:
+    name: Contrôle (compilation et lancement)
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Capacitor 8 exige Node 22 (champ « engines » de @capacitor/cli). Les autres
+          # flux du dépôt sont en Node 20 : celui-ci ne peut pas s'aligner sur eux.
+          node-version: "22"
+
+      - name: Installer la coquille
+        working-directory: appli
+        # Sans les scripts d'installation des paquets : aucun n'en a besoin aujourd'hui,
+        # et la tâche d'envoi, qui manipule la clé d'Apple, installe exactement pareil.
+        run: npm ci --ignore-scripts
+
+      - name: Synchroniser le projet iPhone
+        working-directory: appli
+        run: |
+          npx cap sync ios
+          # Ce que Capacitor régénère doit rester ce que git suit : sinon l'appli construite
+          # ici n'est plus celle du dépôt, sans que rien ne le dise.
+          derive=$(git status --porcelain -- .)
+          if [ -n "$derive" ]; then
+            echo "::warning::« cap sync » a modifié des fichiers suivis par git : les relire, puis les committer."
+            echo "$derive"
+            git --no-pager diff --stat -- .
+          fi
+
+      - name: Outils de la machine
+        run: |
+          sw_vers
+          xcodebuild -version
+          {
+            echo "### Appli iPhone : contrôle"
+            echo "- Machine : macOS $(sw_vers -productVersion), $(xcodebuild -version | head -n 1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Récupérer les paquets Swift
+        working-directory: appli/ios/App
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project App.xcodeproj -scheme App \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData"
+
+      - name: Compiler pour le simulateur
+        working-directory: appli/ios/App
+        run: |
+          # Journal complet dans un fichier (gardé plus bas) ; à l'écran, les erreurs seules.
+          if ! xcodebuild build \
+              -project App.xcodeproj -scheme App -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+              > "$RUNNER_TEMP/compilation.log" 2>&1; then
+            echo "::error::La compilation a échoué. Erreurs ci-dessous ; journal complet dans l'artefact du passage."
+            grep -nE "error:|fatal error|BUILD FAILED" "$RUNNER_TEMP/compilation.log" | head -n 80 || true
+            echo "──── fin du journal ────"
+            tail -n 60 "$RUNNER_TEMP/compilation.log"
+            echo "- Compilation : ÉCHEC" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Avertissements du compilateur : $(grep -c 'warning:' "$RUNNER_TEMP/compilation.log" || true)"
+          echo "- Compilation : réussie" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lancer l'appli dans le simulateur
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::Appli compilée introuvable : $APP"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/captures"
+          # Un iPhone parmi les simulateurs de la machine : le plus grand écran s'il y en a
+          # un, sinon le premier venu.
+          choix=$(xcrun simctl list --json devices available | node -e '
+            const appareils = Object.values(JSON.parse(require("fs").readFileSync(0, "utf8")).devices).flat();
+            const iphones = appareils.filter((a) => String(a.name).startsWith("iPhone"));
+            const choisi = iphones.find((a) => a.name.includes("Pro Max")) ?? iphones[0];
+            if (choisi) console.log(choisi.udid + "\t" + choisi.name);
+          ')
+          if [ -z "$choix" ]; then
+            echo "::error::Aucun simulateur d'iPhone sur cette machine."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          UDID="${choix%%$'\t'*}"
+          NOM="${choix#*$'\t'}"
+          echo "Simulateur : $NOM ($UDID)"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          lancement=$(xcrun simctl launch "$UDID" fr.pacevo.app)
+          echo "$lancement"
+          PID="${lancement##*: }"
+          sleep 10
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/captures/1-apres-10-s.png"
+          sleep 20
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/captures/2-apres-30-s.png"
+          sleep 30
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/captures/3-apres-60-s.png"
+          # Une appli qui s'est fermée seule a planté au lancement. C'est ce que ferait un
+          # `server.appStartPath` sans fichier : Capacitor appelle alors exit(1).
+          # Deux façons de la chercher, pour ne pas crier au plantage sur une seule lecture.
+          vivante=non
+          if [[ "$PID" =~ ^[0-9]+$ ]] && kill -0 "$PID" 2> /dev/null; then vivante=oui; fi
+          if pgrep -f "/App\.app/App" > /dev/null; then vivante=oui; fi
+          if [ "$vivante" != oui ]; then
+            echo "::error::L'appli s'est fermée dans la minute qui a suivi son lancement."
+            echo "Rapports de plantage récents :"
+            ls -t "$HOME/Library/Logs/DiagnosticReports/" 2> /dev/null | head -n 5 || true
+            echo "Journal de l'appli dans le simulateur :"
+            xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "App"' | tail -n 60 || true
+            echo "- Lancement dans le simulateur ($NOM) : l'appli s'est FERMÉE seule" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          {
+            echo "- Lancement dans le simulateur ($NOM) : l'appli tourne encore après 60 s"
+            echo "- Captures d'écran : artefact « appli-iphone-controle », en bas de cette page"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Garder les captures et le journal de compilation
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: appli-iphone-controle
+          path: |
+            ${{ runner.temp }}/captures/
+            ${{ runner.temp }}/compilation.log
+          retention-days: 14
+          if-no-files-found: warn
+
+  testflight:
+    name: Envoi TestFlight
+    needs: controle
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.envoi }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Vérifier que le dépôt a de quoi envoyer
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          manque=0
+          for nom in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            if [ -z "${!nom:-}" ]; then
+              echo "::error::$nom manque (Settings → Secrets and variables → Actions). Voir l'en-tête de ce flux."
+              manque=1
+            fi
+          done
+          exit "$manque"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # ⚠️ Aucun secret dans les étapes qui lancent npm : un paquet installé y exécute du
+      # code, et la clé d'Apple ne doit pas être à sa portée.
+      - name: Installer la coquille
+        working-directory: appli
+        run: npm ci --ignore-scripts
+
+      - name: Synchroniser le projet iPhone
+        working-directory: appli
+        run: npx cap sync ios
+
+      - name: Archiver (sans signature)
+        working-directory: appli/ios/App
+        run: |
+          # Le numéro de construction doit être UNIQUE à chaque envoi. Celui du passage seul ne
+          # change pas quand on relance un passage (« Re-run jobs ») : Apple refuserait alors
+          # une construction déjà reçue. D'où « passage.tentative » (03/12/2026).
+          if ! xcodebuild archive \
+              -project App.xcodeproj -scheme App -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -archivePath "$RUNNER_TEMP/Pacevo.xcarchive" \
+              -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+              CODE_SIGNING_ALLOWED=NO \
+              CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+              > "$RUNNER_TEMP/archive.log" 2>&1; then
+            echo "::error::L'archive a échoué."
+            grep -nE "error:|fatal error|ARCHIVE FAILED" "$RUNNER_TEMP/archive.log" | head -n 80 || true
+            echo "──── fin du journal ────"
+            tail -n 60 "$RUNNER_TEMP/archive.log"
+            exit 1
+          fi
+          # ⚠️ LES DROITS DE L'APPLI (03/12/2026). Une archive non signée perd ses « entitlements »,
+          # dont `aps-environment` : sans lui, Apple ne délivre aucune notification à l'appli. On
+          # les y remet par une signature locale (« ad hoc », sans certificat), que l'export
+          # remplace ensuite par la vraie signature en gardant ces droits. Méthode relevée sur les
+          # forums développeurs d'Apple, pas dans sa documentation : à confirmer au premier envoi
+          # (les notifications arrivent-elles sur l'iPhone de test ?).
+          APP="$RUNNER_TEMP/Pacevo.xcarchive/Products/Applications/App.app"
+          codesign --force --sign - --entitlements App/App.entitlements "$APP"
+          if ! codesign -d --entitlements - "$APP" 2>/dev/null | grep -q "aps-environment"; then
+            echo "::error::L'archive n'a pas le droit aps-environment : les notifications ne marcheraient pas."
+            exit 1
+          fi
+
+      - name: Signer et envoyer à App Store Connect
+        working-directory: appli/ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          # La clé : dans un dossier lisible par ce seul compte, effacée à l'étape suivante.
+          umask 077
+          mkdir -p "$RUNNER_TEMP/cle"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/cle/AuthKey.p8"
+          if ! grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/cle/AuthKey.p8"; then
+            echo "::error::Le secret ASC_KEY_P8 n'est pas le contenu d'un fichier .p8 (première ligne attendue : -----BEGIN PRIVATE KEY-----)."
+            exit 1
+          fi
+          cp ExportOptions.plist "$RUNNER_TEMP/ExportOptions.plist"
+          plutil -replace teamID -string "$APPLE_TEAM_ID" "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Pacevo.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/cle/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          {
+            echo "### Envoi TestFlight"
+            echo "- Construction n° $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT envoyée à App Store Connect."
+            echo "- Apple la traite quelques minutes avant qu'elle n'apparaisse dans TestFlight."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Effacer la clé
+        if: ${{ always() }}
+        run: rm -rf "$RUNNER_TEMP/cle"

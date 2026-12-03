@@ -23,6 +23,7 @@ import { AttributionGarmin } from "@/components/legal/AttributionGarmin";
 import { estAdmin } from "@/lib/admin/acces";
 import { EcranLancement } from "@/components/layout/EcranLancement";
 import { MiseAJour } from "@/components/layout/MiseAJour";
+import PushNatif from "@/components/natif/PushNatif";
 import { DecorLancement } from "@/components/layout/DecorLancement";
 import { aConsenti } from "@/lib/auth/consentement";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
@@ -100,6 +101,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <ReprendreInvitation moi={user.id} />
         {/* Un onglet resté ouvert pendant une mise en ligne passe à la nouvelle version. */}
         <MiseAJour />
+        {/* L'appli iPhone : jeton des notifications renouvelé, toucher une notification ouvre sa page. */}
+        <PushNatif />
         <MessageNotifier />
         {/* Les courses enregistrées sans réseau repartent dès que le réseau revient. */}
         <FileAttenteCourses />

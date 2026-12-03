@@ -1,6 +1,8 @@
 import webpush from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { EDITEUR } from "@/lib/brand/editeur";
+import { configApns, envoyerApns } from "@/lib/push/apns";
+import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 
 /**
  * ENVOI D'UNE NOTIFICATION PUSH À UN ATHLÈTE — LA PORTE UNIQUE.
@@ -34,7 +36,49 @@ function configurer(): boolean {
 }
 
 export async function envoyerPush(userId: string, charge: ChargePush): Promise<{ envoyes: number; morts: number }> {
-  if (!userId || !configurer()) return { envoyes: 0, morts: 0 };
+  if (!userId) return { envoyes: 0, morts: 0 };
+  // Les deux canaux sont indépendants : le navigateur (VAPID) et l'appli iPhone (Apple).
+  const [web, natif] = await Promise.all([
+    envoyerPushWeb(userId, charge).catch(() => ({ envoyes: 0, morts: 0 })),
+    envoyerPushNatif(userId, charge).catch(() => ({ envoyes: 0, morts: 0 })),
+  ]);
+  return { envoyes: web.envoyes + natif.envoyes, morts: web.morts + natif.morts };
+}
+
+/**
+ * L'APPLI IPHONE (03/12/2026) : les jetons d'appareil de `push_natifs`, envoyés par Apple
+ * (`src/lib/push/apns.ts`). Sans les variables APNS_*, rien n'est lu ni tenté.
+ * Réponse 410 d'Apple = l'appli n'est plus sur ce téléphone : on retire le jeton. Tout autre
+ * refus (clé, identifiant d'appli, environnement) se journalise UNE fois par jour et par raison,
+ * sans rien effacer : une configuration fausse ne doit pas vider la table.
+ */
+async function envoyerPushNatif(userId: string, charge: ChargePush): Promise<{ envoyes: number; morts: number }> {
+  if (!configApns()) return { envoyes: 0, morts: 0 };
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("push_natifs").select("jeton").eq("user_id", userId);
+  if (error) {
+    await journaliserEchecUneFois(admin, { source: "push_natif", userId, message: `Jetons illisibles : ${error.message}` });
+    return { envoyes: 0, morts: 0 };
+  }
+  const jetons = (data ?? []).map((l) => String(l.jeton ?? "")).filter(Boolean);
+  const resultats = await envoyerApns(jetons, charge);
+  let envoyes = 0, morts = 0;
+  for (const r of resultats ?? []) {
+    if (r.statut === 200) { envoyes++; continue; }
+    if (r.statut === 410) {
+      morts++;
+      const { error: eSuppr } = await admin.from("push_natifs").delete().eq("jeton", r.jeton);
+      if (eSuppr) console.error("[push] suppression d'un jeton mort échouée :", eSuppr.message);
+      continue;
+    }
+    await journaliserEchecUneFois(admin, { source: "push_natif", userId, message: `Apple refuse la notification : ${r.statut} ${r.raison ?? ""}`.trim() });
+  }
+  return { envoyes, morts };
+}
+
+/** Le navigateur (push du web, clés VAPID) : le comportement d'avant le 03/12/2026, inchangé. */
+async function envoyerPushWeb(userId: string, charge: ChargePush): Promise<{ envoyes: number; morts: number }> {
+  if (!configurer()) return { envoyes: 0, morts: 0 };
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("push_subscriptions")
