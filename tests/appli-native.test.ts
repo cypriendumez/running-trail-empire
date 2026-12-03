@@ -1015,6 +1015,167 @@ async function main() {
     }
   });
 
+  console.log("\nLE PROJET ANDROID (03/12/2026)");
+
+  await test("Android : le manifeste garde les réglages exigés par Google Play et RevenueCat", () => {
+    const m = readFileSync("appli/android/app/src/main/AndroidManifest.xml", "utf8").replace(/<!--[\s\S]*?-->/g, "");
+    // singleTask annule un achat quand on revient dans l'appli pendant la validation de la banque.
+    assert.match(m, /android:launchMode="singleTop"/, "launchMode n'est plus singleTop");
+    // La sauvegarde Android emporterait les cookies de session de la WebView.
+    assert.match(m, /android:allowBackup="false"/, "sauvegarde Android réactivée");
+    // Le module GPS déclare le GPS requis : l'appli serait cachée aux appareils sans GPS.
+    assert.match(m, /<uses-feature\s+android:name="android\.hardware\.location\.gps"\s+android:required="false"\s+tools:replace="android:required"\s*\/>/, "GPS de nouveau requis");
+    assert.match(m, /xmlns:tools="http:\/\/schemas\.android\.com\/tools"/, "tools:replace sans son espace de noms : la fusion échoue");
+    // Localisation en arrière-plan : déclaration lourde chez Google ; le service de premier plan suffit.
+    assert.doesNotMatch(m, /ACCESS_BACKGROUND_LOCATION/, "localisation en arrière-plan demandée");
+    assert.match(m, /<uses-permission android:name="com\.google\.android\.gms\.permission\.AD_ID" tools:node="remove" \/>/, "l'identifiant publicitaire n'est plus retiré du manifeste");
+    // Android 7 à 8.1 permettent le HTTP en clair par défaut ; allowNavigation ne regarde que l'hôte.
+    assert.match(m, /android:usesCleartextTraffic="false"/, "le HTTP en clair est de nouveau permis (Android 7 à 8.1)");
+    const icone = m.match(/default_notification_icon"\s+android:resource="@drawable\/(\w+)"/)?.[1];
+    assert.ok(icone && existsSync(`appli/android/app/src/main/res/drawable-mdpi/${icone}.png`), "icône de notification absente");
+    // Le module GPS ouvre son service aux autres applis : il est refermé (relecture de @Architect).
+    assert.match(m, /<service\s+android:name="com\.equimaps\.capacitor_background_geolocation\.BackgroundGeolocationService"\s+android:exported="false"\s+tools:replace="android:exported"\s*\/>/, "service GPS de nouveau ouvert aux autres applis");
+  });
+
+  await test("Android : ni clé de signature ni configuration Firebase dans le dépôt public, ni à portée de Gradle", () => {
+    const ign = readFileSync("appli/android/.gitignore", "utf8").split("\n").map((l) => l.trim());
+    for (const motif of ["*.jks", "*.keystore", "app/google-services.json"]) assert.ok(ign.includes(motif), `${motif} n'est plus exclu de git (appli/android)`);
+    const ignAppli = readFileSync("appli/.gitignore", "utf8").split("\n").map((l) => l.trim());
+    for (const motif of ["*.jks", "*.keystore", "*.p12", "*.pfx", "*.p8", "keystore.properties", "**/google-services.json", "*service-account*.json"]) assert.ok(ignAppli.includes(motif), `${motif} n'est plus exclu de git (appli)`);
+    // À la RACINE aussi : `keytool` écrit la clé dans le dossier courant (@Architect, 03/12/2026).
+    const ignRacine = readFileSync(".gitignore", "utf8").split("\n").map((l) => l.trim());
+    for (const motif of ["*.jks", "*.keystore", "google-services.json"]) assert.ok(ignRacine.includes(motif), `${motif} n'est plus exclu de git à la racine du dépôt`);
+    assert.deepEqual(ignRacine.filter((l) => /^!.*(jks|keystore|google-services)/.test(l)), [], "une exception rouvre git à une clé Android");
+    // Gradle exécute le code des modules npm : aucune signature ni aucun mot de passe chez lui,
+    // ni dans le module de l'appli, ni à la racine, ni dans ses propriétés.
+    for (const f of ["appli/android/build.gradle", "appli/android/gradle.properties"]) {
+      assert.doesNotMatch(readFileSync(f, "utf8").replace(/^\s*(\/\/|#).*$/gm, ""), /signingConfig|storePassword|keyPassword|storeFile|getenv|KEYSTORE/i, `${f} lit de nouveau la clé de signature`);
+    }
+    const g = readFileSync("appli/android/app/build.gradle", "utf8").replace(/\/\/.*$/gm, "");
+    assert.doesNotMatch(g, /signingConfig|storePassword|keyPassword|getenv/, "Gradle lit de nouveau la clé de signature");
+    // Chaque envoi à Google Play exige un numéro de version plus grand : il vient du flux.
+    assert.match(g, /versionCode\(\(project\.findProperty\("pacevoVersionCode"\)/, "numéro de version figé dans le fichier");
+    const flux = readFileSync(".github/workflows/appli-android.yml", "utf8");
+    // pipefail : sans lui, `contrôle | tail` rend toujours 0.
+    assert.match(flux, /^defaults:\n {2}run:\n {4}shell: bash$/m, "les contrôles du flux ne sont plus en pipefail");
+    const controle = flux.slice(flux.indexOf("\n  controle:"), flux.indexOf("\n  signe:"));
+    assert.ok(controle.length > 0 && !/secrets\./.test(controle), "la tâche de contrôle des pull requests voit un secret");
+    assert.match(controle, /ACCESS_BACKGROUND_LOCATION/, "le flux ne contrôle plus le manifeste fusionné");
+    assert.match(controle, /if grep -q 'com\.google\.android\.gms\.permission\.AD_ID' <<< "\$plat"; then [^\n]*ko=1; fi/, "le flux ne refuse plus l'identifiant publicitaire");
+    // Une relance garde le même numéro d'exécution : sans la tentative, Google Play refuserait l'AAB.
+    assert.match(controle, /GITHUB_RUN_NUMBER \* 10 \+ GITHUB_RUN_ATTEMPT/, "numéro de version identique d'une relance à l'autre");
+    // La tâche qui voit la clé n'exécute que jarsigner : ni dépôt, ni npm, ni Gradle.
+    const signe = flux.slice(flux.indexOf("\n  signe:"));
+    assert.ok(signe.length > 10, "tâche de signature introuvable");
+    assert.doesNotMatch(signe, /actions\/checkout|npm |npx |gradlew/, "la tâche de signature exécute du code du dépôt ou de npm à côté de la clé");
+    assert.match(signe, /if ! grep -q '\^jar verified\\\.'/, "la signature n'est plus vérifiée (« jar verified. »)");
+    // Gardes de la tâche qui lit la clé (relecture de @Architect, second tour) : jamais sur une
+    // pull request, jamais sans contrôle préalable, clé effacée quoi qu'il arrive.
+    const sansCommentaires = flux.split("\n").filter((x) => !/^\s*#/.test(x)).join("\n");
+    const declencheurs = sansCommentaires.slice(sansCommentaires.indexOf("\non:\n"), sansCommentaires.indexOf("\npermissions:"));
+    assert.deepEqual([...declencheurs.matchAll(/^ {2}(\w+):/gm)].map((d) => d[1]), ["pull_request", "workflow_dispatch"], "déclencheurs du flux changés");
+    assert.doesNotMatch(flux, /pull_request_target/, "pull_request_target : une pull request verrait les secrets");
+    assert.match(declencheurs, /signer:\n[\s\S]*?default: false/, "la case « signer » est cochée par défaut");
+    assert.ok(!/secrets\./.test(sansCommentaires.slice(0, sansCommentaires.indexOf("\n  signe:"))), "un secret est lu hors de la tâche de signature");
+    assert.match(signe, /^ {4}needs: controle$/m, "la signature n'attend plus le contrôle");
+    assert.match(signe, /^ {4}if: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.signer \}\}$/m, "la tâche de signature peut tourner hors d'un lancement à la main");
+    const lignesSecrets = sansCommentaires.split("\n").filter((x) => /secrets\./.test(x));
+    assert.ok(lignesSecrets.length === 4 && lignesSecrets.every((x) => /^ {10}\w+: \$\{\{ secrets\.\w+ \}\}$/.test(x)), "un secret n'est plus posé dans l'env d'une seule étape");
+    assert.match(signe, /if: \$\{\{ always\(\) \}\}\n {8}run: rm -rf "\$RUNNER_TEMP\/cle"/, "la clé n'est plus effacée en fin de tâche");
+    assert.match(controle, /^ {10}exit \$ko$/m, "le contrôle du manifeste ne fait plus échouer le flux");
+    // Secrets dans un environnement limité à main, jamais au niveau du dépôt : sinon tout flux
+    // d'une autre branche les lit (relecture de @Architect, troisième tour).
+    assert.match(signe, /^ {4}environment: google-play$/m, "la tâche de signature n'est plus dans l'environnement « google-play »");
+    // `cap sync` qui modifie un fichier suivi : on compilerait autre chose que ce qui a été relu.
+    assert.match(controle, /::error::« cap sync » a modifié des fichiers suivis par git[^\n]*\n {12}exit 1/, "une dérive de « cap sync » ne fait plus échouer le flux");
+  });
+
+  await test("fiche Google Play : titres (≤ 30) et descriptions courtes (≤ 80) dans les cinq langues, longueurs exactes", () => {
+    const fiche = readFileSync("appli/store/fiche-google-play.md", "utf8");
+    for (const [titre, max] of [["#### Titre (≤ 30)", 30], ["#### Description courte (≤ 80)", 80]] as const) {
+      const debut = fiche.indexOf(titre);
+      assert.ok(debut >= 0, `section « ${titre} » introuvable`);
+      const bloc = fiche.slice(debut, fiche.indexOf("\n####", debut + titre.length));
+      const lignes = [...bloc.matchAll(/^\| (\w\w) \| `([^`]+)` \| (\d+) \|$/gm)];
+      assert.deepEqual(lignes.map((l) => l[1]), ["fr", "en", "de", "es", "pt"], `${titre} : il manque une langue`);
+      for (const [, l, texte, n] of lignes) {
+        const long = [...texte].length;
+        assert.equal(long, Number(n), `${titre} ${l} : ${long} caractères, la fiche en annonce ${n}`);
+        assert.ok(long <= max, `${titre} ${l} : ${long} caractères, au-delà de ${max}`);
+        assert.doesNotMatch(texte, /Garmin|Suunto|COROS|Polar|Apple|Strava/i, `${titre} ${l} : une marque nommée`);
+        assert.doesNotMatch(texte, /’/, `${titre} ${l} : apostrophe courbe (la fiche App Store est en apostrophe droite)`);
+      }
+    }
+  });
+
+  await test("fiche Google Play : descriptions longues écrites en entier, sans promesse que l'Android ne tient pas", () => {
+    // Relecture de @Maestro (03/12/2026) : des « consignes de retouche » échappaient à tout
+    // contrôle, et une retouche partielle laissait « téléphone en poche ».
+    const fiche = readFileSync("appli/store/fiche-google-play.md", "utf8");
+    const debut = fiche.indexOf("#### Description longue (≤ 4000)");
+    assert.ok(debut >= 0, "section des descriptions longues introuvable");
+    const section = fiche.slice(debut, fiche.indexOf("\n## ", debut));
+    const blocs = [...section.matchAll(/^##### (\w\w)\n\n```\n([\s\S]*?)\n```$/gm)];
+    assert.deepEqual(blocs.map((b) => b[1]), ["fr", "en", "de", "es", "pt"], "il manque la description longue d'une langue");
+    const avertissement: Record<string, string> = {
+      fr: "Pacevo ne diagnostique, ne traite, ne guérit ni ne prévient aucune maladie.",
+      en: "Pacevo does not diagnose, treat, cure or prevent any medical condition.",
+      de: "Pacevo dient nicht der Diagnose, Behandlung, Heilung oder Vorbeugung von Krankheiten.",
+      es: "Pacevo no diagnostica, trata, cura ni previene ninguna enfermedad.",
+      pt: "A Pacevo não diagnostica, não trata, não cura nem previne nenhuma doença.",
+    };
+    for (const [, l, texte] of blocs) {
+      assert.ok([...texte].length <= 4000, `${l} : ${[...texte].length} caractères, au-delà de 4000`);
+      // Les notifications Android ne sont pas codées ; l'écran éteint n'est pas garanti.
+      // « Mitteilung » : le mot de la description allemande d'Apple (relecture de @Maestro).
+      assert.doesNotMatch(texte, /notification|Benachrichtigung|Mitteilung|notificación|notificação|\bpush\b/i, `${l} : promet des notifications`);
+      assert.doesNotMatch(texte, /verrouill|locked|gesperrt|bloquead|en poche|in your pocket|in der Tasche|bolsillo|no bolso|écran éteint|screen off|Bildschirm aus|pantalla apagada|ecrã desligado|tela desligada/i, `${l} : promet l'enregistrement écran éteint`);
+      // Règles d'Apple : jamais sur Google Play.
+      assert.doesNotMatch(texte, /\bApple\b|24 (heures|hours|Stunden|horas)/, `${l} : clause ou nom d'Apple recopié`);
+      assert.ok(texte.includes(avertissement[l]), `${l} : avertissement de santé de Google absent`);
+      assert.ok(texte.includes("https://pacevo.fr/terms") && texte.includes("https://pacevo.fr/confidentialite"), `${l} : lien des conditions ou de la confidentialité absent`);
+      // Paiement et résiliation : le texte Android de l'appli, mot pour mot (une seule source).
+      assert.ok(texte.includes(ACHAT_NATIF[l as keyof typeof ACHAT_NATIF].note.android), `${l} : le paragraphe d'abonnement n'est plus le texte Android de l'appli (achatI18n.ts)`);
+    }
+  });
+
+  await test("Android : l'ancien pont de Capacitor est fermé dans le code (configuration, adresse, vieille WebView) ; la preuve sur appareil reste à faire", () => {
+    // Il expose le pont natif (achats, GPS) à toutes les iframes de la page, sans contrôle
+    // d'origine (relecture de @Architect, 03/12/2026). Mesurer d'abord la coupure du GPS.
+    assert.doesNotMatch(readFileSync("appli/capacitor.config.ts", "utf8"), /useLegacyBridge/, "ancien pont de Capacitor activé");
+    // Coupé dans la configuration ne suffit pas (relecture de @Architect, troisième tour) : une
+    // règle d'origine refusée par la WebView y ramène AUSSI, en silence (`MessageHandler`). Avec
+    // sa barre finale (protection iOS), « https://pacevo.fr/ » est hors du format des règles
+    // (SCHEME "://" HOSTNAME [":" PORT]) : le crochet la retire dans la copie Android, et le flux
+    // relit la copie produite. Ce test lit du code ; la preuve sur appareil reste à faire
+    // (`typeof window.androidBridge.addEventListener === "function"`, fiche Google Play § 8).
+    const pkg = JSON.parse(readFileSync("appli/package.json", "utf8"));
+    assert.equal(pkg.scripts?.["capacitor:copy:after"], "node scripts/adresse-android.cjs", "le crochet qui retire la barre finale sur Android n'est plus branché");
+    const crochet = readFileSync("appli/scripts/adresse-android.cjs", "utf8");
+    assert.match(crochet, /if \(process\.env\.CAPACITOR_PLATFORM_NAME !== "android"\) process\.exit\(0\);/, "le crochet toucherait une autre plateforme que l'Android");
+    assert.match(crochet, /conf\.server\.url = "https:\/\/pacevo\.fr";/, "le crochet ne pose plus l'adresse sans barre");
+    const flux = readFileSync(".github/workflows/appli-android.yml", "utf8");
+    assert.match(flux, /if \[ "\$url" != "https:\/\/pacevo\.fr" \]; then [^\n]*exit 1; fi/, "le flux ne vérifie plus l'adresse de la copie Android");
+    // Toutes les règles d'origine (adresse ET allowNavigation) : une seule refusée suffit au repli.
+    // Les trois sources de règles de Bridge.setAllowedOriginRules : l'origine locale, l'adresse, allowNavigation.
+    assert.match(flux, /const regles = \[local, c\.server\.url, \.\.\.\(c\.server\.allowNavigation \|\| \[\]\)/, "le flux ne contrôle plus toutes les règles d'origine (locale, adresse, allowNavigation)");
+    assert.match(flux, /if \(ko\.length\) \{[^\n]*process\.exit\(1\); \}/, "une règle d'origine hors format ne fait plus échouer le flux");
+    // Seconde cause du repli : une WebView sans WEB_MESSAGE_LISTENER. Le pont n'est pas créé.
+    const main = readFileSync("appli/android/app/src/main/java/fr/pacevo/app/MainActivity.java", "utf8");
+    assert.match(main, /protected void load\(\) \{\s*if \(!WebViewFeature\.isFeatureSupported\(WebViewFeature\.WEB_MESSAGE_LISTENER\)\) \{[\s\S]*?return;\s*\}\s*super\.load\(\);/, "une WebView sans WEB_MESSAGE_LISTENER ouvrirait l'ancien pont (garde de MainActivity retirée)");
+    assert.match(readFileSync("appli/android/app/build.gradle", "utf8"), /implementation "androidx\.webkit:webkit:\$androidxWebkitVersion"/, "WebViewFeature n'est plus une dépendance de l'appli");
+    // Même mécanisme, autres portes : deux interfaces des modules de base, sans contrôle d'origine.
+    const apres = main.slice(main.indexOf("super.load();"));
+    for (const nom of ["CapacitorCookiesAndroidInterface", "CapacitorHttpAndroidInterface"]) {
+      assert.ok(apres.includes(`bridge.getWebView().removeJavascriptInterface("${nom}");`), `${nom} n'est plus retirée après la création du pont`);
+    }
+    assert.match(flux, /connues=\$\(printf '%s\\n' MessageHandler\.java CapacitorHttp\.java CapacitorCookies\.java \| sort\)/, "le flux ne recense plus les interfaces JavaScript de Capacitor");
+    assert.match(flux, /if \[ "\$trouvees" != "\$connues" \]; then [^\n]*exit 1; fi/, "une interface JavaScript inconnue de Capacitor ne fait plus échouer le flux");
+    for (const dossier of ["values", "values-fr", "values-de", "values-es", "values-pt"]) {
+      assert.match(readFileSync(`appli/android/app/src/main/res/${dossier}/strings.xml`, "utf8"), /<string name="webview_trop_ancienne">[^<]*Android System WebView[^<]*<\/string>/, `${dossier} : message « mettre à jour la WebView » absent`);
+    }
+  });
+
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
   if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
 }

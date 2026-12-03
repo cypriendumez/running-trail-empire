@@ -9,7 +9,10 @@ Le site n'importe aucun paquet Capacitor (`src/lib/natif/`).
 
 État au 03/12/2026 : le projet iPhone existe et il est réglé, **mais il n'a jamais été compilé
 ni lancé** (pas de Xcode sur le Mac de travail, macOS trop ancien). Rien n'est envoyé à Apple.
-Android n'est pas commencé.
+Android est commencé le même jour : le projet `android/` existe et il est réglé, **mais il n'a
+jamais été compilé** (ni Java ni SDK Android sur le Mac) ; le flux `appli-android.yml` le
+compilera sur GitHub. Rien n'est envoyé à Google. Suite et démarches :
+`store/fiche-google-play.md`.
 
 ## Ce qu'il y a ici
 
@@ -24,9 +27,20 @@ Android n'est pas commencé.
 | `ios/App/ExportOptions.plist` | Réglages de l'envoi vers App Store Connect |
 | `store/fiche-app-store.md` | Les textes de la fiche du store et les réponses aux questionnaires d'Apple |
 | `../.github/workflows/appli-ios.yml` | Construction (et plus tard envoi TestFlight) sur une machine macOS de GitHub |
+| `android/app/src/main/AndroidManifest.xml` | Réglages Android : `singleTop` (achats), sauvegarde coupée, GPS facultatif, service GPS refermé |
+| `android/app/src/main/res/` | Icônes (adaptatives, rondes, monochrome), icône de notification, écrans de lancement |
+| `store/fiche-google-play.md` | La fiche Google Play, les formulaires de la Play Console et ce qui reste à faire |
+| `../.github/workflows/appli-android.yml` | Contrôle à chaque pull request, AAB signé à la demande, sur une machine ubuntu de GitHub |
+| `scripts/adresse-android.cjs` | Crochet `capacitor:copy:after` : retire la barre finale de l'adresse dans la copie Android (sinon Capacitor retombe en silence sur l'ancien pont, ouvert aux iframes) |
+| `.gitignore` | Aucune clé, aucun compte de service, aucun `google-services.json` dans le dépôt public |
 
 Ne sont **pas** dans git (reconstruits par `npx cap sync ios`) : `node_modules/`,
-`ios/App/App/public/`, `ios/App/App/capacitor.config.json`, `ios/App/App/config.xml`.
+`ios/App/App/public/`, `ios/App/App/capacitor.config.json`, `ios/App/App/config.xml`. Côté
+Android (reconstruits par `npx cap sync android`) : `android/app/src/main/assets/public/`,
+`android/app/src/main/assets/capacitor.config.json`,
+`android/app/src/main/assets/capacitor.plugins.json`, `android/app/src/main/res/xml/config.xml`,
+`android/capacitor-cordova-android-plugins/`. Avant toute synchro locale, `npm ci` dans
+`appli/` (dossier réel, jamais un lien) : sinon un module manquant disparaît du projet.
 
 ## Construire
 
@@ -262,4 +276,9 @@ Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyan
    aucune garantie).
 4. Abonnements chez Apple, clé d'achat intégré, RevenueCat (ordre et réglages :
    `store/fiche-app-store.md`, section 6), compte de démonstration pour l'examen d'Apple.
-5. Android.
+5. Android : commencé le 03/12/2026 (projet `android/`, flux `appli-android.yml`, fiche
+   `store/fiche-google-play.md`). La suite et les essais sur téléphone (pont moderne, achat,
+   GPS écran éteint, écran de lancement, contacts) sont dans la section 8 de cette fiche, et
+   les démarches de l'éditeur dans sa section 9. Une synchro locale (`npx cap sync android`)
+   peut échouer sans le dire : relire sa sortie ; avant une construction iPhone dans Xcode,
+   relancer `npx cap sync ios` (la copie locale de la configuration n'est pas suivie par git).

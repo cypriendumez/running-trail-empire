@@ -529,11 +529,33 @@ créer chaque abonnement à l'intérieur du groupe.
 - Un achat fait en bac à sable (TestFlight, examen d'Apple) ouvre l'accès comme un vrai : le
   serveur ne distingue pas les deux. C'est ce qui permet à l'examinateur de voir l'accès
   s'ouvrir ; c'est aussi un accès gratuit pour tout testeur TestFlight.
-- **Avant d'ouvrir la vente dans l'appli**, ajouter RevenueCat à la liste des sous-traitants de
-  la politique de confidentialité (`SOUS_TRAITANTS`, `src/lib/brand/editeur.ts`) : son accord de
-  traitement le désigne comme sous-traitant. Pour Apple, à trancher : le contrat de licence en
-  fait l'agent ou le commissionnaire de l'éditeur pour la vente, et aucun texte lu ne le dit
-  sous-traitant au sens du RGPD ; le citer plutôt comme destinataire est peut-être plus juste.
+- **Fait le 03/12/2026** : RevenueCat est déclaré (`SOUS_TRAITANTS`, `src/lib/brand/editeur.ts`)
+  et nommé dans la politique de confidentialité (sections 5 et 6, cinq langues), avec l'adresse
+  IP (le module natif l'appelle depuis le téléphone, dès la page des formules) et la finalité
+  « statistiques » cochée en section 7. Son accord de traitement (revenuecat.com/dpa-2026-06, en
+  vigueur depuis juin 2026, lu le 03/12/2026) le désigne comme sous-traitant (« Processor »),
+  encadre les transferts par les clauses contractuelles types 2021/914 (module 2) et s'accepte
+  avec ses conditions générales, sans signature à part. Ce qu'il ne dit pas : la liste des
+  données que le module envoie depuis l'appareil (au-delà de l'adresse IP, rien n'est déclaré).
+  Apple y est nommé parmi les destinataires (§5), pour l'encaissement et l'acheminement des
+  notifications, hors de la liste des sous-traitants du §6 : le contrat de licence en fait
+  l'agent ou le commissionnaire de l'éditeur pour la vente. Sa présence dans `SOUS_TRAITANTS`
+  (`src/lib/brand/editeur.ts`) prouve seulement que le code l'appelle ; elle ne le qualifie pas
+  au sens du RGPD.
+  **⚠️ Garantie du transfert des notifications : NON ÉTABLIE (03/12/2026).** Pour les achats,
+  Apple recueille lui-même les données de son client et applique sa propre politique
+  (apple.com/legal/privacy, version du 30/07/2025 : clauses contractuelles types, responsable
+  Apple Distribution International, Irlande). Pour les notifications, c'est le serveur de
+  Pacevo qui envoie à Apple (`src/lib/push/apns.ts`) le jeton de l'appareil, le titre et le
+  prénom : il faut la garantie de CE transfert. Or, lus le 03/12/2026 : le contrat de licence
+  développeur ne prévoit ni clauses contractuelles types ni rôle de sous-traitant pour APNs
+  (seulement pour iCloud/CloudKit, annexe 4) ; « Apple » n'apparaît pas sur la liste du cadre
+  UE–États-Unis (dataprivacyframework.gov/list, recherche faite dans un navigateur, alors que
+  « Google LLC » y est trouvé). Décision de l'éditeur attendue (voir @Trésorier) avant
+  d'activer les variables `APNS_*` et de soumettre la version 1.0. Google n'y sera ajouté qu'avec l'appli
+  Android, quand le code lui enverra des achats ou des notifications. Les achats de l'appli
+  figurent parmi les données collectées (section 2) : seule la formule est gardée par Pacevo.
+  Toute copie des garanties se demande à l'adresse de contact (section 6 de la politique).
 
 ## 7. Confidentialité de l'app (les « étiquettes » de la fiche)
 
@@ -552,16 +574,37 @@ d'audience est faite maison, sans cookie.
 | Santé et forme : santé | FC de repos et max, VFC, sommeil, poids, douleurs déclarées, questionnaire d'aptitude | oui | Fonctionnement de l'app |
 | Santé et forme : forme | Séances (distance, durée, allure, dénivelé, cadence, puissance) | oui | Fonctionnement de l'app |
 | Position : position précise | Tracé GPS d'une sortie enregistrée au téléphone, suivi en direct si partagé | oui | Fonctionnement de l'app |
+| Position : position approximative | (1) Position arrondie au centième de degré (environ 1 km) envoyée pour la météo (`/api/meteo`, puis MET Norway) et pour trier les parcours (`/api/parcours?near=`), non conservée par Pacevo ; et, par le serveur, à l'API Géo de l'État pour le nom de la commune (voir sous le tableau). (2) Pays déduit de l'adresse IP pour la mesure d'audience (`src/app/api/visite/route.ts`), enregistré avec le pseudonyme du compte connecté : c'est lui qui rend la ligne « liée ». Ajoutée le 03/12/2026 (relecture de @Trésorier, depuis le code) | oui | Fonctionnement de l'app et Statistiques |
 | Informations sensibles | Antécédents déclarés au questionnaire d'aptitude (cardiaques, grossesse) | oui | Fonctionnement de l'app |
-| Contacts | Contact d'urgence facultatif (nom, téléphone d'un tiers) | oui | Fonctionnement de l'app |
+| Contacts | Contact d'urgence facultatif (nom, téléphone d'un tiers). La recherche d'amis par le carnet d'adresses n'existe pas sur iPhone : elle passe par le sélecteur de contacts du navigateur, absent de Safari (le site le dit, `AjouterAmis.tsx`) ; la fiche Google Play, elle, la déclare | oui | Fonctionnement de l'app |
 | Contenu utilisateur : photos | Photo de profil, publications, pièces jointes | oui | Fonctionnement de l'app |
 | Contenu utilisateur : assistance | Questions posées à l'assistant d'aide | oui | Fonctionnement de l'app |
 | Contenu utilisateur : autre | Messages, publications, avis | oui | Fonctionnement de l'app |
 | Identifiants : identifiant d'utilisateur | Identifiant du compte, transmis aussi à RevenueCat pour rattacher les achats | oui | Fonctionnement de l'app et Statistiques (« Analytics ») |
 | Achats : historique d'achats | Formule d'abonnement en cours, achats traités par RevenueCat | oui | Fonctionnement de l'app et Statistiques (« Analytics » : RevenueCat demande de cocher les deux) |
-| Données d'utilisation : interactions | Pages consultées. Pour un compte connecté, la mesure retient un pseudonyme stable tiré de l'identifiant du compte (`src/lib/visites/empreinte.ts`) : la donnée est donc liée | oui | Statistiques |
-| Diagnostic : autres données de diagnostic | Journal d'erreurs du serveur (`error_logs`), rattaché au compte quand l'erreur le concerne | oui | Fonctionnement de l'app |
+| Données d'utilisation : interactions | Pages consultées, langue, type d'appareil, page de provenance. Pour un compte connecté, la mesure retient un pseudonyme stable tiré de l'identifiant du compte (`src/lib/visites/empreinte.ts`) : la donnée est donc liée | oui | Statistiques |
+| Diagnostic : autres données de diagnostic | Journal d'erreurs du serveur (`error_logs`), rapports d'erreur du navigateur (`/api/log-error`) et de la CSP, rattachés au compte quand l'erreur le concerne | oui | Fonctionnement de l'app |
 | Autres données | Âge, sexe, taille, chaussures, objectifs | oui | Fonctionnement de l'app |
+
+**Demande de position de la météo, 03/12/2026, À DÉPLOYER** (règle 5.1.1) : la puce météo
+n'ouvre plus la fenêtre du système à l'arrivée sur le tableau de bord ; sans autorisation déjà
+donnée, elle explique d'abord pourquoi (arrondi à 1 km, MET Norway et l'API Géo, rien
+d'enregistré), et la fenêtre ne s'ouvre qu'après « Autoriser ».
+
+**Signaler une réponse de l'IA, 03/12/2026, À DÉPLOYER** : un lien « Signaler cette réponse »
+sous chaque texte rédigé par l'IA (migration 052 à exécuter d'abord). Ajouter, dans les notes
+pour l'examinateur, que ces textes sont signalés comme rédigés par IA et signalables.
+
+**Page publique de suppression du compte** : `https://pacevo.fr/suppression-compte`
+(À DÉPLOYER), à donner si l'examinateur demande comment supprimer un compte hors de l'appli.
+
+**BigDataCloud, réglé dans le code le 03/12/2026, À DÉPLOYER** : la puce météo
+(`src/components/dashboard/WeatherChip.tsx`) l'appelait depuis la page (position arrondie et
+adresse IP chez une société australienne, que la politique ne nommait pas). La ville vient
+maintenant de l'API Découpage administratif de l'État (DINUM), appelée par le serveur de Pacevo
+avec la position arrondie, sans adresse IP ni identifiant du coureur (`src/lib/geo/commune.ts`) ;
+hors de France, la température seule. La politique (§5) le nomme avec MET Norway (dans le code, à déployer avec lui). Tant
+que ce changement n'est pas en ligne, le site appelle encore BigDataCloud.
 
 Les notifications (branchées dans le code le 03/12/2026) gardent un jeton d'appareil, lié au
 compte (table `push_natifs`), pour la seule finalité Fonctionnement de l'app. Apple ne dit pas
@@ -780,7 +823,7 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 - [x] Lien direct vers la gestion des abonnements d'Apple sur l'écran de suppression du compte (03/12/2026, règle 5.1.1(v)).
 - [ ] Demande d'accès à l'API App Store Connect acceptée, clé posée dans GitHub (section 11, étape 8).
 - [ ] Abonnements créés chez Apple (disponibilité par pays comprise), clé d'achat intégré et réglages de RevenueCat (webhook production et bac à sable, restauration), clés posées sur Vercel, vente ouverte (section 6).
-- [ ] RevenueCat ajouté à la politique de confidentialité ; place d'Apple (sous-traitant ou destinataire) tranchée (section 6).
+- [x] RevenueCat et Apple nommés dans la politique de confidentialité, Apple parmi les destinataires (encaissement et notifications) sans être qualifié de sous-traitant ; achats de l'appli ajoutés aux données collectées (03/12/2026, section 6). Mise en ligne : au déploiement suivant.
 - [x] Garde contre le double abonnement, site et appli (03/12/2026, section 6).
 - [x] Mentions d'Android de l'agenda et de la boutique retirées sur iPhone (03/12/2026).
 - [x] Mention « iOS ou Android » retirée des conditions d'utilisation (03/12/2026, règle 2.3.10).

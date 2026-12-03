@@ -1,0 +1,255 @@
+# Appli Android (coquille Capacitor de appli/) : contrôle à chaque pull request, AAB signé à la main.
+#
+# Pourquoi sur GitHub : le Mac de l'éditeur n'a ni Java ni le SDK Android. Les machines ubuntu de
+# GitHub ont le SDK ; Java 21 et Node 22 sont posés ici.
+#
+# Le lancement à la main (« Run workflow ») n'apparaît qu'une fois ce fichier fusionné dans main.
+#
+# Ce que ce flux NE fait PAS (03/12/2026) :
+#   • Il n'envoie rien à Google Play. Le PREMIER fichier AAB d'une appli se téléverse à la main
+#     dans la Play Console (Google l'exige) : la tâche « signe » le dépose en artefact. Un envoi
+#     automatique (piste interne, brouillon) s'ajoutera ensuite, avec une action épinglée par son
+#     empreinte, et un compte de service Play qui n'a que les droits de publication.
+#   • Il ne donne jamais la clé à Gradle ni à npm (relecture de @Architect) : Gradle exécute le
+#     code des modules livrés par npm. L'AAB est construit SANS secret par la tâche « controle »,
+#     puis la tâche « signe » le récupère et le signe avec `jarsigner` seul : on signe exactement
+#     ce qui a été contrôlé, sans qu'aucun code tiers tourne à côté de la clé.
+#
+# Secrets de la tâche « signe », posés par l'éditeur dans l'ENVIRONNEMENT « google-play »
+# (Settings → Environments → New environment « google-play » : « Deployment branches » limité à
+# main, « Required reviewers » = l'éditeur ; puis « Add environment secret »). JAMAIS dans
+# Settings → Secrets → Actions au niveau du dépôt : tout flux d'une autre branche pourrait les
+# lire (relecture de @Architect, 03/12/2026).
+#   ANDROID_KEYSTORE_BASE64   la clé d'importation (fichier .jks, clé RSA) encodée en base64
+#   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#   (une clé créée par `keytool` est au format PKCS12 : ANDROID_KEY_PASSWORD y est le MÊME mot
+#   de passe que ANDROID_KEYSTORE_PASSWORD)
+# La clé d'importation se garde AUSSI hors de GitHub (~/Desktop/Pacevo/, sauvegardée) : la
+# perdre oblige à demander à Google de la réinitialiser. Google signe ensuite l'appli avec sa
+# propre clé (Play App Signing).
+
+name: Appli Android
+
+on:
+  pull_request:
+    paths:
+      - "appli/**"
+      - ".github/workflows/appli-android.yml"
+  workflow_dispatch:
+    inputs:
+      signer:
+        description: "Signer l'AAB pour Google Play (secrets de la clé requis)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# `shell: bash` active `pipefail` : sans lui, `contrôle | tail` rend le code de `tail`, et un
+# contrôle raté passerait au vert (relecture de @Architect, 03/12/2026).
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: appli-android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  controle:
+    name: Contrôle (compilation et manifeste)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Le gradle-wrapper.jar du dépôt est un exécutable : on vérifie que c'est bien celui de Gradle.
+      - uses: gradle/actions/wrapper-validation@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Capacitor 8 exige Node 22 (champ « engines » de @capacitor/cli).
+          node-version: "22"
+
+      - uses: actions/setup-java@v4
+        with:
+          # capacitor-android 8 compile en Java 21.
+          distribution: temurin
+          java-version: "21"
+
+      - name: Installer la coquille
+        working-directory: appli
+        run: npm ci --ignore-scripts
+
+      - name: Synchroniser le projet Android
+        working-directory: appli
+        run: |
+          npx cap sync android
+          # Ce que Capacitor régénère doit rester ce que git suit : sinon on compilerait autre
+          # chose que ce qui a été relu (relecture de @Architect, 03/12/2026).
+          derive=$(git status --porcelain -- .)
+          if [ -n "$derive" ]; then
+            echo "$derive"
+            git --no-pager diff -- .
+            echo "::error::« cap sync » a modifié des fichiers suivis par git : les relire, puis les committer."
+            exit 1
+          fi
+          # L'adresse SANS barre finale dans la copie Android (crochet scripts/adresse-android.cjs) :
+          # avec la barre, la WebView refuse la règle d'origine du pont et Capacitor retombe en
+          # silence sur l'ancien pont, ouvert aux iframes.
+          url=$(node -p 'require("./android/app/src/main/assets/capacitor.config.json").server.url')
+          if [ "$url" != "https://pacevo.fr" ]; then echo "::error::server.url Android = « $url », attendu « https://pacevo.fr » (sans barre)"; exit 1; fi
+          echo "server.url Android : $url"
+          # Chaque règle d'origine que Capacitor donnera au pont (Bridge.setAllowedOriginRules :
+          # l'adresse, puis allowNavigation, préfixé de https:// s'il n'a pas de protocole) doit
+          # suivre le format de la WebView, SCHEME://HÔTE[:PORT] : une seule refusée, et Capacitor
+          # retomberait en silence sur l'ancien pont.
+          node -e '
+            const c = require("./android/app/src/main/assets/capacitor.config.json");
+            const local = (c.server.androidScheme || "https") + "://" + (c.server.hostname || "localhost");
+            const regles = [local, c.server.url, ...(c.server.allowNavigation || []).map((n) => n.startsWith("http") ? n : "https://" + n)];
+            const ko = regles.filter((r) => !/^https:\/\/((\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+|localhost)(:\d+)?$/.test(r));
+            console.log("règles d’origine du pont :", regles.join(", "));
+            if (ko.length) { console.log("::error::règle d’origine hors format (ancien pont) : " + ko.join(", ")); process.exit(1); }
+          '
+          # Toute interface `addJavascriptInterface` est visible de toutes les iframes, sans contrôle
+          # d'origine. Capacitor 8.5.3 en a trois : l'ancien pont (fermé par la configuration, le
+          # format des règles et MainActivity) et deux retirées par MainActivity. Une nouvelle
+          # version qui en apporte une autre doit être relue avant de compiler.
+          connues=$(printf '%s\n' MessageHandler.java CapacitorHttp.java CapacitorCookies.java | sort)
+          trouvees=$(grep -rl 'addJavascriptInterface' node_modules/@capacitor/android/capacitor/src/main/java | xargs -n1 basename | sort -u)
+          if [ "$trouvees" != "$connues" ]; then echo "$trouvees"; echo "::error::Capacitor installe une interface JavaScript inconnue : la relire, puis la retirer dans MainActivity"; exit 1; fi
+
+      - name: Compiler (debug et AAB de publication, non signé)
+        working-directory: appli/android
+        run: |
+          # Google Play refuse un numéro de version déjà reçu : une relance (« Re-run ») doit en
+          # changer, d'où le numéro de la tentative.
+          vc=$(( GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT ))
+          echo "versionCode $vc"
+          bash ./gradlew --no-daemon assembleDebug bundleRelease -PpacevoVersionCode="$vc"
+
+      - name: Contrôler le manifeste fusionné (ce que Google Play lira)
+        working-directory: appli/android
+        run: |
+          m=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml | grep -i merged | head -1 || true)
+          if [ -z "$m" ]; then echo "::error::manifeste fusionné introuvable"; exit 1; fi
+          echo "manifeste : $m"
+          plat=$(tr -d '\n' < "$m")
+          ko=0
+          # Localisation en arrière-plan : déclaration lourde et vidéo exigées par Google ; le
+          # service de premier plan (type « location ») suffit pour enregistrer écran éteint.
+          if grep -q 'ACCESS_BACKGROUND_LOCATION' <<< "$plat"; then echo "::error::ACCESS_BACKGROUND_LOCATION présent"; ko=1; fi
+          # Identifiant publicitaire (souvent apporté par Firebase) : Pacevo n'en a pas l'usage, et la
+          # Play Console demande de le déclarer s'il est là.
+          if grep -q 'com.google.android.gms.permission.AD_ID' <<< "$plat"; then echo "::error::permission AD_ID présente (identifiant publicitaire)"; ko=1; fi
+          act=$(grep -Eo '<activity[^>]*\.MainActivity"[^>]*>' <<< "$plat" || true)
+          if ! grep -q 'android:launchMode="singleTop"' <<< "$act"; then echo "::error::launchMode n'est plus singleTop (achats annulés au retour dans l'appli)"; ko=1; fi
+          # Sans tube vers `grep -q` : avec pipefail, sa sortie anticipée peut couper l'émetteur.
+          gps=$(grep -Eo '<uses-feature[^>]*location\.gps[^>]*>' <<< "$plat" || true)
+          if ! grep -q 'android:required="false"' <<< "$gps"; then echo "::error::GPS déclaré requis : appli cachée aux appareils sans GPS"; ko=1; fi
+          if ! grep -q 'android:allowBackup="false"' <<< "$plat"; then echo "::error::sauvegarde Android réactivée (cookies de session emportés)"; ko=1; fi
+          service=$(grep -Eo '<service[^>]*BackgroundGeolocationService[^>]*>' <<< "$plat" || true)
+          if ! grep -q 'android:foregroundServiceType="location"' <<< "$service"; then echo "::error::service de premier plan « location » absent : l'enregistrement s'arrêterait écran éteint"; ko=1; fi
+          if ! grep -q 'android:exported="false"' <<< "$service"; then echo "::error::service GPS ouvert aux autres applis"; ko=1; fi
+          grep -o 'android.permission.[A-Z_]*' "$m" | sort -u
+          exit $ko
+
+      # Ce que cette étape contrôle : la liste des .so de l'AAB, et l'alignement sur 16 Ko des .so
+      # DANS LE ZIP de l'APK de debug. Ce qu'elle ne contrôle PAS : l'alignement interne de chaque
+      # .so (segments ELF LOAD sur 0x4000), l'autre moitié de l'exigence de Google Play. Le jour
+      # où un module apporte un .so, ajouter `llvm-readelf -l` (Align ≥ 0x4000) sur chacun.
+      - name: Bibliothèques natives (liste, et alignement dans le zip de l'APK de debug)
+        working-directory: appli/android
+        run: |
+          aab=app/build/outputs/bundle/release/app-release.aab
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          echo "bibliothèques natives de l'AAB :"
+          unzip -l "$aab" | grep '\.so$' || echo "  aucune"
+          # `grep` sans -q lit tout : avec pipefail, `unzip | grep -q` peut finir en SIGPIPE.
+          if unzip -l "$apk" | grep '\.so$' > /dev/null; then
+            za="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)zipalign"
+            if ! "$za" -c -P 16 -v 4 "$apk" > "$RUNNER_TEMP/zipalign.log"; then
+              tail -20 "$RUNNER_TEMP/zipalign.log"
+              echo "::error::bibliothèques natives non alignées sur 16 Ko"
+              exit 1
+            fi
+            tail -3 "$RUNNER_TEMP/zipalign.log"
+          else
+            echo "aucune bibliothèque native (.so) dans l'APK : rien à aligner"
+          fi
+
+      - name: Garder l'AAB non signé et l'APK de debug
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: appli-android-controle
+          # Une relance (« Re-run ») réécrit l'artefact au lieu de buter sur son nom déjà pris.
+          overwrite: true
+          path: |
+            appli/android/app/build/outputs/bundle/release/app-release.aab
+            appli/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  signe:
+    name: AAB signé (à téléverser dans la Play Console)
+    needs: controle
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.signer }}
+    # Les secrets de la clé vivent dans cet environnement, pas au niveau du dépôt : limité à la
+    # branche main et à l'accord de l'éditeur, aucune autre branche ni aucun autre flux ne les lit.
+    environment: google-play
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Aucune extraction du dépôt, aucun npm, aucun Gradle : seul `jarsigner` voit la clé.
+      - name: Récupérer l'AAB contrôlé
+        uses: actions/download-artifact@v4
+        with:
+          name: appli-android-controle
+          path: ${{ runner.temp }}/controle
+
+      # Le jarsigner d'un JDK connu, pas celui que l'image a peut-être dans son PATH.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Signer l'AAB avec jarsigner
+        env:
+          K: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PACEVO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PACEVO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PACEVO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in K PACEVO_KEYSTORE_PASSWORD PACEVO_KEY_ALIAS PACEVO_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then echo "::error::secret de la clé d'importation manquant (voir l'en-tête du flux)"; exit 1; fi
+          done
+          umask 077
+          mkdir -p "$RUNNER_TEMP/cle" "$RUNNER_TEMP/signe"
+          printf '%s' "$K" | base64 -d > "$RUNNER_TEMP/cle/upload.jks"
+          src=$(find "$RUNNER_TEMP/controle" -name app-release.aab | head -1 || true)
+          if [ -z "$src" ]; then echo "::error::AAB du contrôle introuvable"; exit 1; fi
+          aab="$RUNNER_TEMP/signe/pacevo-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.aab"
+          cp "$src" "$aab"
+          "$JAVA_HOME/bin/jarsigner" -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore "$RUNNER_TEMP/cle/upload.jks" \
+            -storepass:env PACEVO_KEYSTORE_PASSWORD -keypass:env PACEVO_KEY_PASSWORD \
+            "$aab" "$PACEVO_KEY_ALIAS"
+          # « jar verified. » seulement si l'AAB est réellement signé (un AAB non signé dit
+          # « jar is unsigned. », avec le code de sortie 0).
+          if ! sortie=$("$JAVA_HOME/bin/jarsigner" -verify "$aab"); then echo "$sortie"; echo "::error::signature invalide"; exit 1; fi
+          if ! grep -q '^jar verified\.' <<< "$sortie"; then echo "$sortie"; echo "::error::AAB non signé"; exit 1; fi
+          echo "$sortie" | tail -3
+
+      - name: Effacer la clé
+        if: ${{ always() }}
+        run: rm -rf "$RUNNER_TEMP/cle"
+
+      - name: Déposer l'AAB signé
+        uses: actions/upload-artifact@v4
+        with:
+          name: appli-android-aab-signe-${{ github.run_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/signe/*.aab
+          retention-days: 14
+          if-no-files-found: error

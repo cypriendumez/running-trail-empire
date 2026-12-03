@@ -34,6 +34,10 @@ const config: CapacitorConfig = {
     // Sans la barre, https://pacevo.fr.exemple.com/… ou https://pacevo.fr@exemple.com/…
     // s'ouvraient DANS l'appli, sans barre d'adresse et avec le pont natif. WebKit écrit
     // toujours https://pacevo.fr/ avec sa barre : les vraies pages de l'appli passent.
+    // ⚠️ ANDROID : SANS LA BARRE. Capacitor Android met cette adresse dans les règles d'origine
+    // du pont, qui n'acceptent aucun chemin : refusée, il retomberait en silence sur l'ancien
+    // pont ouvert aux iframes. `scripts/adresse-android.cjs` (crochet `capacitor:copy:after`)
+    // la retire dans la copie Android, et le flux `appli-android.yml` le vérifie.
     url: "https://pacevo.fr/",
     cleartext: false,
     // Pas de réseau, site injoignable : la page de secours. Sans ce réglage, l'iPhone reste
