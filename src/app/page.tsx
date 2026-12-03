@@ -52,7 +52,7 @@ const PROGRAMS: { key: string; category: string; photo: string }[] = [
  * et il rend le plus souvent un panoramique. C'est ce qui rendait les cartes floues.
  */
 const photoCarte = (id: string, largeur: number) =>
-  `https://images.unsplash.com/${id}?w=${largeur}&h=${Math.round((largeur * 4) / 3)}&fit=crop&q=82`;
+  `/img/unsplash/${id}?w=${largeur}&h=${Math.round((largeur * 4) / 3)}&fit=crop&q=82`;
 
 /** Paliers du srcset : 1 colonne (mobile), 2 colonnes, puis 3 colonnes en Retina. */
 const LARGEURS_CARTE = [400, 600, 900];

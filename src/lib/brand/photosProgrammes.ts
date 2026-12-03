@@ -78,4 +78,4 @@ export type ClePhotoProgramme = keyof typeof PHOTOS_PROGRAMMES;
  * page d'accueil). `ratio` = hauteur / largeur.
  */
 export const photoUnsplash = (id: string, largeur: number, ratio: number) =>
-  `https://images.unsplash.com/${id}?w=${largeur}&h=${Math.round(largeur * ratio)}&fit=crop&q=82`;
+  `/img/unsplash/${id}?w=${largeur}&h=${Math.round(largeur * ratio)}&fit=crop&q=82`;

@@ -194,8 +194,10 @@ const nextConfig: NextConfig = {
       ...(turnstile ? [`frame-src${turnstile}`] : []),
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' data:",
-      `img-src 'self' data: blob: ${supabase.https} https://images.unsplash.com https://images.pexels.com https://cdnjs.cloudflare.com https://icons.duckduckgo.com ${tuiles}`,
-      `connect-src 'self' ${supabase.https} ${supabase.wss} https://api-bdc.io https://routing.openstreetmap.de ${tuiles}${turnstile}`,
+      // Unsplash, Pexels et DuckDuckGo ne sont plus chargés par le navigateur (03/12/2026) : les photos
+      // passent par `/img/…` (lib/images/relais) ou par l'optimiseur de Next, depuis notre domaine.
+      `img-src 'self' data: blob: ${supabase.https} https://cdnjs.cloudflare.com ${tuiles}`,
+      `connect-src 'self' ${supabase.https} ${supabase.wss} https://routing.openstreetmap.de ${tuiles}${turnstile}`,
       "worker-src 'self' blob:",
       "manifest-src 'self'",
       "report-uri /api/csp-report",

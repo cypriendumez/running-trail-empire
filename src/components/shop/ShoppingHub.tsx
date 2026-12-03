@@ -150,7 +150,7 @@ const PRODUCTS: Product[] = (() => {
     ],
   };
   const img = (key: keyof typeof IMGS, i: number) =>
-    `https://images.unsplash.com/${IMGS[key][i % IMGS[key].length]}?w=500&h=350&fit=crop&q=80`;
+    `/img/unsplash/${IMGS[key][i % IMGS[key].length]}?w=500&h=350&fit=crop&q=80`;
 
   // ── Brand-deterministic image lookup ──────────────────────────────────────
   // Brand sets the IMAGE POOL → brand is always coherent.
@@ -181,11 +181,11 @@ const PRODUCTS: Product[] = (() => {
     // `brand` ne sert plus qu'à VARIER l'image de façon déterministe, jamais à choisir
     // la photo de cette marque-là — exactement comme imgTrail juste en dessous.
     const id = ROAD_GENERIC[(brandHash(brand) + ti + cwi) % ROAD_GENERIC.length];
-    return `https://images.unsplash.com/${id}?w=500&h=350&fit=crop&q=80`;
+    return `/img/unsplash/${id}?w=500&h=350&fit=crop&q=80`;
   };
   const imgTrail = (brand: string, ti: number, cwi: number): string => {
     const pool = IMGS.trail;
-    return `https://images.unsplash.com/${pool[(brandHash(brand) + ti + cwi) % pool.length]}?w=500&h=350&fit=crop&q=80`;
+    return `/img/unsplash/${pool[(brandHash(brand) + ti + cwi) % pool.length]}?w=500&h=350&fit=crop&q=80`;
   };
 
   // ── Colorways ────────────────────────────────────────────────────────────────
@@ -944,7 +944,7 @@ export function ShoppingHub() {
               <div className="w-full aspect-square rounded-2xl overflow-hidden border-2 border-zinc-100 group-hover:border-zinc-900 transition shadow-sm">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={`https://images.unsplash.com/${c.img}?w=200&h=200&fit=crop&q=75`}
+                  src={`/img/unsplash/${c.img}?w=200&h=200&fit=crop&q=75`}
                   alt={d[`cat.${c.key}`] ?? c.label}
                   className="w-full h-full object-cover transition-transform duration-300"
                 />
