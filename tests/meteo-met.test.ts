@@ -13,7 +13,9 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { joursDepuisMet, forecastWithElevation, temperatureActuelle, URL_MET, UA_MET, JOURS_PREVISION, type ReponseMet } from "../src/lib/weather/meteo";
 import { joursChaudsDesSeances, acclimatationDesSeances } from "../src/lib/dashboard/vmaAffichee";
-import { previsionsServeur, temperatureServeur } from "../src/lib/weather/meteoServeur";
+import { previsionsServeur, temperatureServeur, communeServeur } from "../src/lib/weather/meteoServeur";
+import { communeDuPoint, URL_API_GEO_COMMUNES } from "../src/lib/geo/commune";
+import { UA_PACEVOBOT } from "../src/lib/races/robot";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -197,6 +199,45 @@ function serie(debutISO: string, temp: (h: number) => number): ReponseMet {
     assert.ok(!/archiveDailyMax/.test(coach), "l'archive d'open-meteo est revenue dans le coach");
   });
 
+  await test("la ville vient de l'API Géo de l'État, par notre serveur : hors de France rien, une panne journalisée", async () => {
+    // 03/12/2026 : remplace BigDataCloud, appelé depuis la page (position et adresse IP chez une société australienne).
+    let vue: { url: string; ua: string } | null = null;
+    const lille = (async (u: string, init?: RequestInit) => {
+      vue = { url: u, ua: String((init?.headers as Record<string, string>)?.["User-Agent"]) };
+      return new Response(JSON.stringify([{ nom: "Lille" }]), { status: 200 });
+    }) as unknown as typeof fetch;
+    assert.deepEqual(await communeDuPoint(50.63, 3.06, { fetch: lille }), { nom: "Lille" });
+    assert.equal(vue!.url, `${URL_API_GEO_COMMUNES}?lat=50.63&lon=3.06&fields=nom&format=json`, "l'API Géo reçoit autre chose que le point demandé");
+    assert.equal(vue!.ua, UA_PACEVOBOT, "l'appel ne porte plus l'identité de PacevoBot");
+    // Hors de France ou en mer : liste vide → pas de ville, et ce n'est PAS une panne.
+    const vide = (async () => new Response("[]", { status: 200 })) as unknown as typeof fetch;
+    assert.deepEqual(await communeDuPoint(48.2, 16.37, { fetch: vide }), { nom: null }, "une ville inventée hors de France, ou une liste vide prise pour une panne");
+    const sansNom = (async () => new Response(JSON.stringify([{ nom: "  " }]), { status: 200 })) as unknown as typeof fetch;
+    assert.deepEqual(await communeDuPoint(48.2, 16.37, { fetch: sansNom }), { nom: null });
+    // Pannes : passager (503) ou refus (403), réponse illisible.
+    const r503 = await communeDuPoint(50.63, 3.06, { fetch: (async () => new Response("", { status: 503 })) as unknown as typeof fetch });
+    assert.equal(r503.nom, null); assert.equal(r503.echec?.statut, 503); assert.equal(r503.echec?.passager, true);
+    const r403 = await communeDuPoint(50.63, 3.06, { fetch: (async () => new Response("", { status: 403 })) as unknown as typeof fetch });
+    assert.equal(r403.echec?.passager, false, "un refus pris pour une panne passagère");
+    const illisible = await communeDuPoint(50.63, 3.06, { fetch: (async () => new Response("<html>", { status: 200 })) as unknown as typeof fetch });
+    assert.equal(illisible.nom, null); assert.ok(illisible.echec, "une réponse illisible passe sans trace");
+    let appels = 0;
+    const compte = (async () => { appels++; return new Response("[]"); }) as unknown as typeof fetch;
+    assert.deepEqual(await communeDuPoint(95, 3, { fetch: compte }), { nom: null });
+    assert.equal(appels, 0, "une position impossible part chez l'API Géo");
+    // Le journal : une panne y va, une liste vide non.
+    const lignes: { source: string; message: string; userId?: string | null }[] = [];
+    const journal = async (e: { source: string; message: string; userId?: string | null }) => { lignes.push(e); };
+    assert.equal(await communeServeur(50.63, 3.06, { url: "/api/meteo", userId: "u1", fetch: (async () => new Response("", { status: 403 })) as unknown as typeof fetch, journal }), null);
+    assert.equal(await communeServeur(48.2, 16.37, { url: "/api/meteo", userId: "u1", fetch: vide, journal }), null);
+    assert.equal(await communeServeur(50.63, 3.06, { url: "/api/meteo", userId: "u1", fetch: lille, journal }), "Lille");
+    assert.equal(lignes.length, 1, `une panne passe sans trace, ou « pas de ville » est journalisé : ${JSON.stringify(lignes)}`);
+    assert.ok(lignes[0].source === "commune" && /REFUSÉE.*403/.test(lignes[0].message) && lignes[0].userId === "u1", JSON.stringify(lignes));
+    // La source est citée dans les mentions légales, dans les 5 langues.
+    const legal = readFileSync("src/app/legalI18n.ts", "utf8");
+    assert.equal((legal.match(/\(DINUM, geo\.api\.gouv\.fr\)/g) ?? []).length, 5, "l'API Géo n'est pas citée dans les 5 langues");
+  });
+
   console.log("\nLA LÉGALITÉ");
 
   await test("plus aucun appel à open-meteo dans le code, ni dans la politique de sécurité", () => {
@@ -216,9 +257,38 @@ function serie(debutISO: string, temp: (h: number) => number): ReponseMet {
     // 02/12/2026 : la source quitte la puce (elle vit dans les mentions légales, ci-dessous) ; la ville prend sa place,
     // dans la même puce, et seulement si le géocodage l'a donnée (jamais une ville par défaut).
     assert.match(chip, /\{data\.temp\}°C\{data\.city && <span[^>]*>· \{data\.city\}<\/span>\}<\/span>/, "la ville n'est plus à côté de la température");
-    assert.match(chip, /const city = String\(g\?\.city \|\| g\?\.locality \|\| ""\);/, "une ville par défaut remplace l'absence de ville");
+    assert.match(chip, /const city = typeof w\?\.ville === "string" \? w\.ville : "";/, "une ville par défaut remplace l'absence de ville");
+    assert.match(route, /return NextResponse\.json\(\{ temp: Math\.round\(temp\), ville, source: "MET Norway" \}/, "la route ne rend plus la ville");
     const legal = readFileSync("src/app/legalI18n.ts", "utf8");
     assert.equal((legal.match(/MET Norway \([^)]*\)[^"]*CC BY 4\.0/g) ?? []).length, 5, "la source n'est pas citée dans les 5 langues (CC BY 4.0)");
+  });
+
+  // 03/12/2026 (App Store 5.1.1, Google Play) : la puce ouvrait la fenêtre du système dès l'arrivée sur le tableau
+  // de bord, sans dire pourquoi. La position n'est plus demandée qu'après une explication et un clic sur « Autoriser ».
+  await test("la position n'est demandée qu'après l'explication : déjà accordée → météo, refusée → rien, sinon la puce explique", () => {
+    const chip = code("src/components/dashboard/WeatherChip.tsx");
+    assert.equal((chip.match(/getCurrentPosition\(/g) ?? []).length, 1, "une deuxième demande de position contourne l'explication");
+    assert.match(chip, /void etatPermission\(navigator as never\)\.then\(\(statut\) => \{/);
+    assert.match(chip, /if \(statut === "granted"\) \{ setEtat\("pret"\); lireMeteo\(annule\); \}/, "une autorisation déjà donnée ne montre plus la météo");
+    assert.match(chip, /else if \(statut === "denied"\) setEtat\("refuse"\);/, "un refus est de nouveau harcelé");
+    assert.match(chip, /else setEtat\(plusTard \? "refuse" : "demander"\);/, "sans autorisation, la position est demandée sans explication");
+    // `lireMeteo` (qui ouvre la fenêtre du système) n'est appelé qu'à deux endroits : accord déjà donné, et « Autoriser ».
+    assert.equal((chip.match(/lireMeteo\(/g) ?? []).length, 2, "la position est demandée ailleurs qu'après un accord");
+    assert.match(chip, /function autoriser\(\) \{\s*setExplication\(false\);\s*setEtat\("pret"\);\s*lireMeteo\(\(\) => false\);/);
+    assert.match(chip, /<button type="button" onClick=\{autoriser\}/);
+    assert.match(chip, /sessionStorage\.setItem\(CLE_PLUS_TARD, "1"\)/, "« Pas maintenant » repose la question à chaque page");
+    assert.match(chip, /\{d\.pourquoi\}<\/p>\s*<p[^>]*>\{d\.garde\}<\/p>/, "l'explication ne dit plus pourquoi ni ce qui est gardé");
+    const src = readFileSync("src/components/dashboard/meteoPositionI18n.ts", "utf8");
+    for (const lg of ["fr", "en", "de", "es", "pt"]) {
+      const bloc = src.slice(src.indexOf(`  ${lg}: {`), src.indexOf("},\n", src.indexOf(`  ${lg}: {`) + 10) + 3);
+      assert.ok(bloc.length > 200, `langue absente : ${lg}`);
+      for (const k of ["puce", "titre", "pourquoi", "garde", "autoriser", "plusTard"]) assert.match(bloc, new RegExp(`${k}: "[^"]{2,}"`), `${lg} : ${k}`);
+      // La position arrondie passe dans l'adresse de /api/meteo, donc dans les journaux de l'hébergeur : on dit
+      // que PACEVO ne l'enregistre pas, pas qu'elle n'est enregistrée nulle part (@Trésorier, 03/12/2026).
+      assert.match(bloc, /garde: "[^"]*Pacevo[^"]*"/, `${lg} : « n'est pas enregistrée » promet ce que les journaux de l'hébergeur démentent`);
+      assert.match(bloc, /1 km/, `${lg} : l'arrondi n'est plus dit`);
+      assert.match(bloc, /MET Norway/, `${lg} : le destinataire de la position n'est plus nommé`);
+    }
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
