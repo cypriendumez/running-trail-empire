@@ -19,7 +19,7 @@
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
-import { altitudes, denivele, alleger, penteMax, estAllerRetour } from "./parcours-importer";
+import { altitudes, denivele, alleger, penteMax, estAllerRetour, cheminFige } from "./parcours-importer";
 export { estAllerRetour };
 import { arreterSiDepasse, seuil } from "./garde-fous";
 import { dureeEstimeeMin, difficulteEffort, type SportEffort } from "../src/lib/trail/effort";
@@ -32,6 +32,8 @@ const fmt = (min: number) => { const h = Math.floor(min / 60), m = Math.round(mi
 export const ecartAcceptable = (km: number, annonce: number) => annonce > 0 && km / annonce <= 1.6 && km / annonce >= 0.6;
 
 export function remesurer<T extends Record<string, unknown> & { sport: string }>(p: T, km: number, dn: { dp: number; dm: number; min: number; max: number }, pente: number): T {
+  // CC BY-ND : la distance et le relief annoncés avec le tracé du producteur ne se remesurent pas.
+  if (cheminFige(p)) return p;
   const sport = p.sport;
   // Le profil et la plus longue montée venaient de l'ANCIEN tracé : faux désormais, effacés.
   const { profil: _p, montee_max_m: _m, ...reste } = p as Record<string, unknown>;
@@ -90,6 +92,7 @@ if (process.argv[1]?.endsWith("parcours-traces-appliquer.ts")) {
       const v = verdicts[String(p.osm_id)];
       if (!v) { n("non contrôlé (gardé)"); continue; }
       if (v.verdict === "partiel" || v.verdict === "vide") { n(`retiré : ${v.verdict}`); decisions.set(p.osm_id, null); continue; }
+      if (v.verdict === "écart" && cheminFige(p)) { n("gardé : distance du producteur (CC BY-ND), jamais remesurée"); continue; }
       if (v.verdict === "écart") {
         // Comme à l'import : moins d'un kilomètre de tracé n'est pas un parcours.
         if (v.km && v.km < 1) { n("retiré : moins d'un kilomètre de tracé"); decisions.set(p.osm_id, null); continue; }

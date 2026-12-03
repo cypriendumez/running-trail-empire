@@ -24,7 +24,7 @@ import { geometrieIgn, estCleabs, ErreurIgn } from "../src/lib/parcours/geometri
 import { remesurer, ecartAcceptable, appliquerDecisions, estAllerRetour } from "../scripts/parcours-traces-appliquer";
 import { juger, verdictSeule } from "../scripts/parcours-traces-controler";
 import { denivele, alleger, recouvrement, sportDuCandidat, dejaAuCatalogue, longueurKm, SOURCES, penteMax,
-  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert, itinerancePrudente, refusDAjout, grilleDuCatalogue, lireSource, nomDeBoucle } from "../scripts/parcours-importer";
+  Grille, idHache, idsUniques, fusionner, reponseUtilisable, refusPassager, citeUnGr, enMetropole, longueurCoherente, nomOuvert, itinerancePrudente, refusDAjout, grilleDuCatalogue, lireSource, nomDeBoucle, distanceAffichee, pageIncomplete } from "../scripts/parcours-importer";
 import { cleabsDuCatalogue } from "../src/lib/parcours/catalogue";
 import { encoder, decoder, simplifier, traceStockee, oublierTranches, trancheDe, TRANCHES } from "../src/lib/parcours/tracesStockees";
 import { aGarder, choisirOrdre } from "../scripts/parcours-traces-extraire";
@@ -32,7 +32,7 @@ import { ajouter } from "../scripts/parcours-traces-ajouter";
 import { raisonEcart, nomRelation } from "../scripts/parcours-ecart-osm";
 import { defauts } from "../scripts/parcours-auditer-ajouts";
 import { attributionDatee } from "../scripts/parcours-attributions-dater";
-import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr, geojsonRepare, citeFfrandonnee, kmDesTroncons, typePr } from "../scripts/parcours-sources-ouvertes";
+import { indiceDePratique, SOURCES_OUVERTES, sansTypePr, producteurFfrandonnee, balisageGr, geojsonRepare, citeFfrandonnee, kmDesTroncons, typePr, lireHauteLoire } from "../scripts/parcours-sources-ouvertes";
 import { lambert93, coniqueConforme, versWgs84, systemeDe, projectionDuPrj, lireWkb, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "../scripts/parcours-formats";
 import { praticableEnCourant, filterAndSort, normaliserRecherche, type ParcoursHdf } from "../src/data/parcoursHdf";
 import { pointsDeMesure, reliefDepuisAltitudes, cleDeMesure, type LL } from "../scripts/parcours-importer";
@@ -329,7 +329,8 @@ test("tracés gardés : lus depuis leur tranche, et rien pour un parcours absent
 
 test("sources ouvertes : licence citée, pratique lue, rien d'équestre", () => {
   for (const s of SOURCES_OUVERTES) {
-    assert.match(s.licence, /^(Licence Ouverte( (1|2)\.0)?|ODbL 1\.0)$/, `${s.cle} : licence ${s.licence}`);
+    // Seule exception : la Haute-Loire, sous CC BY-ND 4.0 (décision de Cyprien du 03/12/2026), hors de l'ODbL du catalogue.
+    assert.match(s.licence, s.cle === "haute-loire" ? /^CC BY-ND 4\.0$/ : /^(Licence Ouverte( (1|2)\.0)?|ODbL 1\.0)$/, `${s.cle} : licence ${s.licence}`);
     assert.match(s.page, /^https:\/\//, `${s.cle} : la page de la licence manque`);
     assert.ok(s.attribution.length > 10, `${s.cle} : attribution vide`);
   }
@@ -413,6 +414,9 @@ test("un écart remesuré porte des chiffres COHÉRENTS, et rien de l'ancien tra
   const p = { osm_id: 1, nom: "Boucle de la Bibiche", sport: "Randonnée", distance_km: 5.55, denivele_positif_m: 40, pente_max_pct: 6, montee_max_m: 25, profil: [[0, 165]] };
   const q = remesurer(p, 8.01, { dp: 52, dm: 50, min: 159, max: 196 }, 9) as Record<string, unknown>;
   assert.equal(q.distance_km, 8.01);
+  // CC BY-ND (Haute-Loire) : jamais remesurée, même quand le tracé s'écarte de la distance annoncée.
+  const nd = remesurer({ ...p, licence: "CC BY-ND 4.0" }, 8.01, { dp: 52, dm: 50, min: 159, max: 196 }, 9) as Record<string, unknown>;
+  assert.equal(nd.distance_km, 5.55, "remesurer() change la distance d'une fiche CC BY-ND");
   assert.equal(q.denivele_positif_m, 52);
   assert.equal(q.duree_min, Math.round((8.01 / 4.8) * 60 + 0.52 * 10));
   assert.equal(q.difficulte, "Facile");
@@ -981,7 +985,8 @@ test("sources ajoutées : « PR » sort du nom, comité FFRandonnée, GR®, GRP�
   for (const s of nouvelles) {
     assert.match(s.attribution, /\((0[1-9]|1[0-2])\/20\d\d\)$/, `${s.cle} : la date de mise à jour manque à l'attribution`);
     // La page du PRODUCTEUR (data.gouv.fr ou son portail), jamais le catalogue fédéré Opendatasoft (visa de @Trésorier).
-    assert.match(s.page, /^https:\/\/(www\.data\.gouv\.fr\/datasets\/|[a-z0-9.-]+\/explore\/dataset\/[^/@]+\/information\/)/, `${s.cle} : page de la licence`);
+    // Exception : la Haute-Loire, dont la licence est écrite dans l'accord du Département (preuve hors dépôt) ; `page` = son portail.
+    assert.match(s.page, s.cle === "haute-loire" ? /^https:\/\/sportsnature\.hauteloire\.fr$/ : /^https:\/\/(www\.data\.gouv\.fr\/datasets\/|[a-z0-9.-]+\/explore\/dataset\/[^/@]+\/information\/)/, `${s.cle} : page de la licence`);
     assert.ok(!/opendatasoft\.com/.test(s.page + s.url), `${s.cle} : le catalogue fédéré n'est pas le producteur`);
     assert.match(s.url, /^https:\/\//, `${s.cle} : adresse`);
   }
@@ -991,6 +996,7 @@ test("un aller simple se présente dans le sens de la MONTÉE (sauf VTT et desce
   // 28/11/2026 : « Ascension du Mont-Ventoux depuis Malaucène » affichait +0 m (tracé gardé en descente).
   const f = (o: Partial<Fiche>) => ({ osm_id: 1, nom: "Aiguillettes - Col de Bramousse", sport: "Randonnée", type_parcours: "Aller simple", distance_km: 3, denivele_positif_m: 0, denivele_negatif_m: 232, ...o }) as Fiche;
   assert.equal(aOrienterEnMontee(f({})), true);
+  assert.equal(aOrienterEnMontee(f({ licence: "CC BY-ND 4.0" })), false, "le sens d'une fiche CC BY-ND (Haute-Loire) est retourné");
   assert.equal(aOrienterEnMontee(f({ type_parcours: "Boucle" })), false, "une boucle n'a pas de sens à corriger");
   assert.equal(aOrienterEnMontee(f({ denivele_positif_m: 150, denivele_negatif_m: 232 })), false, "un tracé vallonné n'est pas « en descente »");
   assert.equal(aOrienterEnMontee(f({ sport: "VTT", nom: "À la Ramasse" })), false, "une piste VTT se descend");
@@ -1056,6 +1062,8 @@ test("audit de cohérence : chaque contrôle voit son défaut, et la correction 
   assert.equal(b.type_parcours, "Aller-retour", "un aller simple qui repasse par le même chemin est un aller-retour");
   const d = corriger({ ...base, type_parcours: "Aller simple", distance_km: 3 }, aller).fiche;
   assert.ok(Math.abs(d.distance_km - 7.1) < 0.2 && d.temps_estime !== champsDuRelief({ ...base, distance_km: 3 }, { dp: 50, dm: 50, min: 0, max: 0, pente: 0 }).temps_estime, `distance ${d.distance_km}, durée recalculée`);
+  const nd = corriger({ ...base, type_parcours: "Aller simple", distance_km: 3, licence: "CC BY-ND 4.0" }, aller).fiche;
+  assert.equal(nd.distance_km, 3, "corriger() remplace la distance d'une fiche CC BY-ND par celle du tracé allégé");
   const v = corriger({ ...base, nom: "Circuit VTT du Moulin", sport: "Vélo (Route)" }, aller).fiche;
   assert.equal(v.sport, "VTT");
   assert.equal(corriger({ ...base, nom: "Boucle équestre VTT", sport: "Randonnée" }, aller).fiche.sport, "Randonnée", "un circuit équestre devenu VTT");
@@ -1136,6 +1144,98 @@ test("en vrai : le catalogue passe l'audit de cohérence (légal, tracé, distan
   assert.equal(fautes.length, 0, `${fautes.length} incohérences, ex. ${fautes.slice(0, 4).join(" | ")}`);
   const sansLicence = complet.filter((p) => !p.licence).length;
   assert.equal(sansLicence, 0, `${sansLicence} fiches sans licence`);
+});
+
+test("Haute-Loire (CC BY-ND 4.0) : ni comité FFRandonnée, ni PR/GR, ni non publié ; licence à part, hors ODbL", () => {
+  // Un itinéraire de l'API Geotrek du Département, tel qu'elle le sert (identifiants numériques).
+  const it = (props: Record<string, unknown>) => ({ geometry: { type: "LineString", coordinates: [[3.9, 45.0, 800], [3.91, 45.0, 820]] },
+    properties: { uuid: String(props.id ?? "u"), name: { fr: "T01 - Suc de Chapteuil", en: "" }, published: { fr: true, en: false },
+      structure: 4, practice: 6, networks: [], length_2d: 10606.2, ...props } });
+  const lus = (props: Record<string, unknown>) => lireHauteLoire([it(props)] as never[]);
+  const [t] = lus({});
+  assert.equal(t.nom, "T01 - Suc de Chapteuil");
+  assert.equal(t.indice, "Trail");
+  assert.ok(Math.abs((t.longueurKm ?? 0) - 10.6062) < 1e-9, `longueur lue ${t.longueurKm} : arrondie avant la fiche (attendu 10,6062 km)`);
+  assert.deepEqual(t.segments[0][0], [3.9, 45.0], "seule la position est lue (le relief se mesure à l'IGN)");
+  assert.equal(lus({ structure: 1 }).length, 0, "CDRP43 (comité de la FFRandonnée) repris");
+  assert.equal(lus({ structure: 999 }).length, 0, "une structure inconnue entre sans relecture");
+  assert.equal(lus({ published: { fr: false } }).length, 0, "un itinéraire non publié repris");
+  for (const r of [2, 3, 6]) assert.equal(lus({ networks: [r] }).length, 0, `réseau ${r} (PR, GRP, GR) repris`);
+  // Liste FERMÉE des réseaux : piste équestre (5) ou réseau inconnu restent dehors ; VTT (4) et gravel (7) entrent.
+  for (const r of [5, 99]) assert.equal(lus({ networks: [r] }).length, 0, `réseau ${r} repris sans relecture`);
+  for (const r of [4, 7]) assert.equal(lus({ networks: [r] }).length, 1, `réseau ${r} écarté à tort`);
+  for (const pr of [3, 4, 8]) assert.equal(lus({ practice: pr }).length, 0, `pratique ${pr} (équestre, randonnée PR, grande randonnée) reprise`);
+  assert.equal(lus({ name: { fr: "V70 - Via Allier" } }).length, 0, "un tronçon de véloroute nationale repris");
+  assert.equal(lus({ practice: 1, networks: [4] })[0].indice, "VTT");
+  assert.equal(lus({ practice: 2 })[0].indice, "Vélo (Route)");
+  // Morceaux disjoints (« Entre Pays de Blesle et Brivadois » : trous de 170 à 205 m) : les recoudre par un
+  // trait droit changerait le chemin, la CC BY-ND l'interdit. Écarté ; des morceaux bout à bout restent.
+  const multi = (trou: number) => lireHauteLoire([{ ...it({}), geometry: { type: "MultiLineString",
+    coordinates: [[[3.9, 45.0, 800], [3.91, 45.0, 820]], [[3.91 + trou, 45.0, 820], [3.92, 45.0, 830]]] } }] as never[]);
+  assert.equal(multi(0.0025).length, 0, "un tracé en morceaux séparés de ~200 m est recousu en ligne droite");
+  assert.equal(multi(0.0001).length, 0, "un trou de ~8 m est recousu en ligne droite (tolérance ~5 m)");
+  assert.equal(multi(0).length, 1, "des morceaux qui se touchent sont écartés à tort");
+  assert.equal(multi(0.00003).length, 1, "des morceaux à ~2 m l'un de l'autre (arrondi) sont écartés à tort");
+  const src = SOURCES_OUVERTES.find((x) => x.cle === "haute-loire");
+  assert.ok(src && src.licence === "CC BY-ND 4.0" && /^Département de la Haute-Loire/.test(src.attribution), "source, licence et mention exigées par le Département");
+  assert.ok(SOURCES_OUVERTES.every((x) => x.cle === "haute-loire" || x.licence !== "CC BY-ND 4.0"), "la CC BY-ND n'est admise que pour la Haute-Loire");
+  // « Ne pas modifier » : la distance affichée est celle du Département, pas celle remesurée sur le tracé.
+  assert.equal(src?.distanceAnnoncee, true, "la Haute-Loire affiche une distance remesurée");
+  assert.equal(distanceAffichee(121.46, { distanceAnnoncee: true, longueurSourceKm: 121.606 }), 121.61);
+  assert.equal(distanceAffichee(121.46, { longueurSourceKm: 121.606 }), 121.46, "une autre source garde la distance du tracé");
+  assert.equal(distanceAffichee(12.3, { distanceAnnoncee: true, longueurSourceKm: null }), 12.3, "sans distance annoncée, rien n'est inventé");
+  // Un seul arrondi, du mètre au centième de km : 7 384,6 m → 7,38 (et non 7,385 puis 7,39) ; 7 385 m → 7,39.
+  for (const [m, attendu] of [[7384.6, 7.38], [24974.5, 24.97], [7385, 7.39], [1005, 1.01]] as const) {
+    const [l] = lus({ length_2d: m });
+    assert.equal(distanceAffichee(0, { distanceAnnoncee: true, longueurSourceKm: l.longueurKm }), attendu, `${m} m affichés ${distanceAffichee(0, { distanceAnnoncee: true, longueurSourceKm: l.longueurKm })} km`);
+  }
+  const lu = lireSource(src!, [it({})] as never[], { avecPr: false }).candidats[0];
+  assert.equal(distanceAffichee(10.55, lu), 10.61, "la lecture de la source perd la consigne de distance");
+  // Le site d'appel : l'import applique la distance du Département à la fiche, avant les champs dérivés du relief.
+  const codeImport = readFileSync("scripts/parcours-importer.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
+  const appel = codeImport.search(/\bm\.distance_km = distanceAffichee\(m\.distance_km, c\);/);
+  assert.ok(appel > 0, "l'import n'applique plus la distance annoncée par le Département à la fiche");
+  // Réponse d'API incomplète : l'import s'arrête au lieu de reprendre une partie des itinéraires.
+  assert.equal(pageIncomplete({ count: 820, next: null }, 820), null);
+  assert.equal(pageIncomplete(null, 12), null, "un fichier sans pagination (source chargée) est refusé");
+  assert.match(pageIncomplete({ count: 820, next: null }, 819) ?? "", /819 objets reçus sur 820/, "une page tronquée passe");
+  assert.match(pageIncomplete({ next: "https://admin.sportsnature.hauteloire.fr/api/v2/trek/?page=2" }, 100) ?? "", /page suivante non lue/, "une page suivante non lue passe (sans count)");
+  // Les scripts d'écriture hebdomadaires sautent ces fiches à leur site d'appel (visa @Trésorier du 03/12/2026).
+  const nu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
+  assert.match(nu("scripts/parcours-traces-appliquer.ts"), /if \(v\.verdict === "écart" && cheminFige\(p\)\) \{[^}]*continue; \}/, "parcours-traces-appliquer remesure une fiche CC BY-ND");
+  assert.match(codeImport, /const incomplete = pageIncomplete\(brut, tous\.length\);\s*if \(incomplete\) throw new Error/, "l'import ne s'arrête plus sur une réponse incomplète");
+
+  assert.ok(appel < codeImport.indexOf("champsDuRelief(", appel - 1) && appel < codeImport.indexOf("dejaAuCatalogue(", appel - 1),
+    "la distance du Département est appliquée après les champs dérivés (durée, calories, difficulté) ou après le dédoublonnage");
+
+  // Ces parcours ne sont PAS sous l'ODbL du catalogue : data/LICENCE.md et les mentions légales le disent.
+  const licence = readFileSync("data/LICENCE.md", "utf8");
+  // En tête (là où l'ODbL est posée sur tout le catalogue) ET dans la section de la source.
+  assert.match(licence.split("## Sources")[0], /Département de la Haute-Loire[\s\S]{0,200}ne sont pas soumis à l'ODbL/, "l'en-tête de LICENCE.md met la Haute-Loire sous ODbL");
+  assert.match(licence, /### Département de la Haute-Loire[^\n]*CC BY-ND 4\.0[\s\S]{0,1500}ne sont pas diffusés sous l'ODbL/, "la section Haute-Loire de LICENCE.md ne la sort pas de l'ODbL");
+  const legal = readFileSync("src/app/legalI18n.ts", "utf8");
+  assert.equal((legal.match(/Haute-Loire[^"]*CC BY-ND 4\.0[^"]*ODbL/g) ?? []).length, 5, "la Haute-Loire, sa licence ou « hors ODbL » manquent aux mentions légales d'une langue");
+  // CC BY-ND, section 3(a)(1) : le lien de la licence et la mention d'une modification (l'allègement), dans chaque langue.
+  assert.equal((legal.match(/Haute-Loire[^"]*creativecommons\.org\/licenses\/by-nd\/4\.0[^"]*\b5 m\b/g) ?? []).length, 5, "lien de la licence ou allègement du tracé absent des mentions légales d'une langue");
+  // Le GPX téléchargé porte la même mention (il quitte Pacevo sans la page des mentions légales).
+  assert.match(readFileSync("src/components/parcours/ParcoursBrowser.tsx", "utf8"), /licence === "CC BY-ND 4\.0"\s*\?\s*" \(https:\/\/creativecommons\.org\/licenses\/by-nd\/4\.0\/\) ; tracé simplifié pour l'affichage \(écart maximal inférieur à 5 m\)/, "le GPX d'un tracé de la Haute-Loire part sans le lien de la licence ni la mention de l'allègement");
+  // Le fichier LICENSE à la racine pose l'ODbL sur tout data/ : il doit citer l'exception.
+  assert.match(readFileSync("LICENSE", "utf8"), /ODbL[\s\S]{0,200}Haute-Loire[\s\S]{0,120}CC BY-ND 4\.0, hors ODbL/, "LICENSE met les parcours de la Haute-Loire sous ODbL");
+  // En vrai : chaque fiche du Département porte sa licence et sa source.
+  const hl = (livre as { source?: string; licence?: string }[]).filter((p) => /Haute-Loire, itinéraires du PDESI/.test(p.source ?? ""));
+  // 248 à l'import du 03/12/2026 : un import tronqué ou un retrait silencieux se voit.
+  assert.ok(hl.length >= 240, `${hl.length} parcours de la Haute-Loire au catalogue (248 importés)`);
+  // Le pied de la page Parcours (5 langues) et la doc des tracés gardés ne mettent pas ces parcours sous ODbL.
+  const pied = readFileSync("src/components/parcours/parcoursI18n.ts", "utf8");
+  assert.equal((pied.match(/"attrPost": "[^"]*Département de la Haute-Loire \(CC BY-ND 4\.0, [^"]*ODbL\)/g) ?? []).length, 5, "le pied de la page Parcours ne cite pas le Département (ou le met sous ODbL) dans une langue");
+  assert.match(readFileSync("src/lib/parcours/tracesStockees.ts", "utf8"), /ODbL[^*]*\*[^*]*Haute-Loire[^*]*CC BY-ND 4\.0, hors ODbL/, "tracesStockees.ts met les tracés de la Haute-Loire sous ODbL");
+  assert.deepEqual([...new Set(hl.map((p) => p.licence))], ["CC BY-ND 4.0"]);
+  assert.ok(hl.every((p) => /^Département de la Haute-Loire/.test(p.source ?? "")), "source sans « Département de la Haute-Loire » en tête");
+  // Distances du Département (length_2d de l'API, relevé du 03/12/2026) ; mesurées sur le tracé : 121,46, 10,86 et 181,72 km.
+  const fiche = (n: string) => (livre as { nom: string; source?: string; distance_km: number }[]).find((p) => p.nom === n && /Haute-Loire/.test(p.source ?? ""));
+  for (const [n, km] of [["10 - La Pierre Chany", 121.61], ["T04 - Suc de Monet", 10.88], ["Gravel Tour Montanha de Haute-Loire", 181.92]] as const)
+    assert.equal(fiche(n)?.distance_km, km, `${n} : la fiche n'affiche pas la distance du Département`);
 });
 
 (async () => {

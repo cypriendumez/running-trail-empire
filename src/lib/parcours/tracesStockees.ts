@@ -10,7 +10,8 @@ import { gunzipSync } from "zlib";
  * operations.osmfoundation.org/policies/api) — ou au WFS de l'IGN. Désormais le catalogue garde
  * une copie SIMPLIFIÉE de chaque tracé (Douglas-Peucker, quelques mètres), écrite par
  * `scripts/parcours-traces-extraire.ts`, en « tranches » gzip de `data/traces/` (une tranche par
- * reste de l'identifiant), sous la licence du catalogue (ODbL, data/LICENCE.md). Une tranche lue
+ * reste de l'identifiant), sous la licence du catalogue (ODbL, data/LICENCE.md), SAUF les tracés du
+ * Département de la Haute-Loire, qui restent sous CC BY-ND 4.0, hors ODbL (data/LICENCE.md). Une tranche lue
  * reste en mémoire : un tracé s'ouvre sans aucun appel réseau.
  */
 export const TRANCHES = 128;

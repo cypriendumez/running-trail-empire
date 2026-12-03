@@ -26,6 +26,7 @@ import path from "node:path";
 import { TRANCHES, trancheDe, encoder, decoder, dossierTraces } from "../src/lib/parcours/tracesStockees";
 import { champsDuRelief } from "./parcours-denivele-remesurer";
 import { arreterSiDepasse, seuil } from "./garde-fous";
+import { cheminFige } from "./parcours-importer";
 
 type LL = [number, number];
 export type Fiche = Record<string, unknown> & {
@@ -57,6 +58,7 @@ export function nomDitCeSens(p: Pick<Fiche, "nom" | "depart" | "arrivee">): bool
 
 /** Ce parcours est-il un aller simple gardé dans le sens de la descente, à retourner ? */
 export function aOrienterEnMontee(p: Fiche): boolean {
+  if (cheminFige(p)) return false;                      // CC BY-ND : le sens du producteur ne se retourne pas
   if (p.type_parcours !== "Aller simple") return false;
   const dp = Number(p.denivele_positif_m) || 0, dm = Math.abs(Number(p.denivele_negatif_m) || 0);
   // Nettement en descente : au moins 100 m de plus, et le double de la montée.

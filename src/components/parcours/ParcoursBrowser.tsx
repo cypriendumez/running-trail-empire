@@ -406,7 +406,7 @@ export function ParcoursBrowser({ initialSearch = "", exportGpx = false }: { ini
         <Pagination page={data?.page ?? 1} totalPages={totalPages} onChange={(n) => setPage(n)} prevLabel={L["pagePrev"]} nextLabel={L["pageNext"]} />
       )}
 
-      {/* ── Attribution (obligatoire ODbL) ────────────────────── */}
+      {/* ── Attribution (obligatoire ODbL ; la Haute-Loire, CC BY-ND 4.0, est hors ODbL) ── */}
       <p className="mt-6 text-center text-[11px] text-zinc-400">
         {L["attrPre"]}{" "}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-600">
@@ -423,10 +423,14 @@ function escapeXml(s: string): string {
   const map: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" };
   return s.replace(/[<>&'"]/g, (c) => map[c] ?? c);
 }
-/** Le crédit d'un tracé qui ne vient PAS d'OSM (IGN, Métropole) ; `undefined` : celui d'OSM. */
+/** Le crédit d'un tracé qui ne vient PAS d'OSM (IGN, Métropole) ; `undefined` : celui d'OSM.
+ *  CC BY-ND 4.0 (Département de la Haute-Loire) : la licence exige son lien et la mention exacte de la
+ *  modification (le tracé est simplifié pour l'affichage, à moins de 5 m près). */
 const creditTrace = (p: { osm_type?: string; source?: string; licence?: string }) =>
   p.osm_type && p.osm_type !== "relation" && p.osm_type !== "way" && p.source
-    ? `Tracé : ${p.source}${p.licence ? ` — ${p.licence}` : ""}`
+    ? `Tracé : ${p.source}${p.licence ? ` — ${p.licence}` : ""}${p.licence === "CC BY-ND 4.0"
+      ? " (https://creativecommons.org/licenses/by-nd/4.0/) ; tracé simplifié pour l'affichage (écart maximal inférieur à 5 m) ; distance : celle du Département"
+      : ""}`
     : undefined;
 
 /** Mention légale ÉCRITE DANS LE FICHIER GPX (pas à l'écran) : l'attribution exigée par la licence. */

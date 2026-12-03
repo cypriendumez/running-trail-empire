@@ -48,6 +48,8 @@ export type Candidat = {
   attribution?: string; licence?: string; indice?: Indice;
   /** La longueur que la source annonce (km), quand elle la donne : le tracé mesuré doit s'en approcher. */
   longueurSourceKm?: number | null;
+  /** La source exige que sa distance soit affichée telle quelle (`SourceOuverte.distanceAnnoncee`). */
+  distanceAnnoncee?: boolean;
   osm?: { id: number; route: string };
   nature?: string;            // IGN : « Itinéraire cyclable », « Itinéraire de randonnée pédestre »…
   segments?: LL[][];          // géométrie fournie par la source (Métropole, IGN)
@@ -376,7 +378,7 @@ export function lireSource(src: SourceOuverte, tous: { properties: Record<string
     // Deux objets de même identifiant : le second écraserait la mesure du premier.
     if (vues.has(c.id)) { non("identifiant en double"); continue; }
     vues.add(c.id);
-    candidats.push({ cle: `ouv-${src.cle}-${c.id}`, source: "ouvert", nom: c.nom, segments: c.segments, attribution: src.attribution, licence: src.licence, indice: c.indice, longueurSourceKm: c.longueurKm ?? null });
+    candidats.push({ cle: `ouv-${src.cle}-${c.id}`, source: "ouvert", nom: c.nom, segments: c.segments, attribution: src.attribution, licence: src.licence, indice: c.indice, longueurSourceKm: c.longueurKm ?? null, ...(src.distanceAnnoncee ? { distanceAnnoncee: true } : {}) });
   }
   return { candidats, ecartes, absentsDuVisa };
 }
@@ -401,7 +403,10 @@ async function candidatsOuverts(dossier: string, seules?: string[]): Promise<{ c
       if (!r.ok) throw new Error(`${src.cle} : ${r.status} (${u})`);
       writeFileSync(g, Buffer.from(await r.arrayBuffer()));
     }
-    const tous = src.charger ? src.charger(f) : (JSON.parse(readFileSync(f, "utf8")) as { features?: { properties: Record<string, unknown> }[] }).features ?? [];
+    const brut = src.charger ? null : (JSON.parse(readFileSync(f, "utf8")) as { count?: unknown; next?: unknown; features?: { properties: Record<string, unknown> }[] });
+    const tous = src.charger ? src.charger(f) : brut?.features ?? [];
+    const incomplete = pageIncomplete(brut, tous.length);
+    if (incomplete) throw new Error(`${src.cle} : ${incomplete}`);
     const { candidats: lus, ecartes: e, absentsDuVisa } = lireSource(src, tous as never[], { avecPr: process.argv.includes("--avec-pr-pdipr") });
     if (absentsDuVisa.length) throw new Error(`${src.cle} : ligne écartée au visa introuvable dans la source : ${absentsDuVisa.join(" ; ")}`);
     candidats.push(...lus);
@@ -564,6 +569,29 @@ async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure
  */
 export const longueurCoherente = (mesureKm: number, sourceKm: number | null | undefined) =>
   sourceKm == null || !(sourceKm > 0) || Math.abs(mesureKm - sourceKm) <= Math.max(0.15 * sourceKm, 0.3);
+
+/**
+ * Une fiche dont la licence interdit toute version modifiée (CC BY-ND 4.0 : Département de la Haute-Loire) :
+ * aucun script du catalogue n'en change le chemin, le sens ni la distance (la retirer reste permis).
+ * Toute condition de licence propre à une source s'écrit ici ET dans chaque script d'écriture (visa du 03/12/2026).
+ */
+export const cheminFige = (p: object) => (p as { licence?: unknown }).licence === "CC BY-ND 4.0";
+
+/** La distance de la fiche : celle de la source quand elle l'exige (Haute-Loire), sinon celle mesurée sur le tracé. */
+export const distanceAffichee = (mesureKm: number, c: { distanceAnnoncee?: boolean; longueurSourceKm?: number | null }) =>
+  // Arrondi au centième sans le piège du binaire (7,385 vaut 7,38499… en flottant) : d'abord au millionième.
+  c.distanceAnnoncee && c.longueurSourceKm != null && c.longueurSourceKm > 0 ? Math.round(Math.round(c.longueurSourceKm * 1e6) / 1e4) / 100 : mesureKm;
+
+/**
+ * Une réponse d'API paginée (Geotrek : `count`, `next`) lue en entier ? Sinon la raison, et l'import s'arrête :
+ * un import tronqué passerait sans bruit (des parcours manqueraient, ou seraient retirés au passage suivant).
+ */
+export function pageIncomplete(brut: { count?: unknown; next?: unknown } | null, recus: number): string | null {
+  if (!brut) return null;
+  if (typeof brut.next === "string" && brut.next.trim()) return `page suivante non lue (${brut.next})`;
+  if (typeof brut.count === "number" && brut.count !== recus) return `${recus} objets reçus sur ${brut.count} annoncés (page tronquée)`;
+  return null;
+}
 
 /**
  * Le nom d'un parcours d'une source ouverte, lisible dans une liste (28/11/2026) : tout en majuscules
@@ -807,6 +835,7 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
       // L'attribution d'une source ouverte est celle d'AUJOURD'HUI, pas celle mise en cache avec la
       // mesure (une date de mise à jour corrigée après la mesure ne doit pas rester fausse).
       const m = { ...r.ok, ...(c.source !== "osm" ? { osm_id: ids.get(c.cle)! } : {}), ...(c.source === "ouvert" ? { source: c.attribution, licence: c.licence } : {}) } as Mesure & { lat: number; lng: number; sport: string; osm_id: number };
+      m.distance_km = distanceAffichee(m.distance_km, c);
       if (dejaAuCatalogue(m, actuel)) { compter("déjà au catalogue (départ et longueur)"); continue; }
       const d = grille.doublon(m.coords as LL[]);
       if (d) { compter(d.startsWith("cat-") ? "déjà au catalogue (même tracé)" : "doublon d'une autre source"); continue; }
