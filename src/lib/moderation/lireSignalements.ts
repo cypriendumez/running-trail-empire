@@ -2,6 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cheminProfil } from "@/lib/social/amisLiens";
 import { tableSignalementsAbsente } from "./signaler";
 import type { Motif, TypeContenu } from "./signalementTypes";
+import { tableSignalementsIaAbsente } from "./signalementIa";
+import type { FonctionIa, MotifIa } from "./signalementIaTypes";
 
 /**
  * LA FILE DES SIGNALEMENTS pour /admin/signalements (30/11/2026). Client service role
@@ -85,5 +87,39 @@ export async function lireSignalements(admin: SupabaseClient, limite = 200): Pro
         lien: l.auteur_id && l.type_contenu !== "message" ? cheminProfil(l.auteur_id) : null,
       };
     }),
+  };
+}
+
+// ─── Les réponses de l'IA signalées (03/12/2026, Google Play : contenu généré par l'IA) ──────
+// Ici la ligne GARDE le texte signalé (rien d'autre ne le conserve) : on l'affiche tel quel.
+export type SignalementIaVu = {
+  id: string; fonction: FonctionIa; motif: MotifIa; extrait: string; precisions: string | null;
+  statut: "nouveau" | "traite"; createdAt: string; traiteAt: string | null;
+  signaleur: { id: string; nom: string | null };
+};
+export type FileSignalementsIa = { ok: true; lignes: SignalementIaVu[] } | { ok: false; raison: "absente" | "panne" };
+
+type LigneIa = {
+  id: string; signaleur: string; fonction: FonctionIa; motif: MotifIa; extrait: string; precisions: string | null;
+  statut: "nouveau" | "traite"; created_at: string; traite_at: string | null;
+};
+
+export async function lireSignalementsIa(admin: SupabaseClient, limite = 200): Promise<FileSignalementsIa> {
+  const { data, error } = await admin.from("signalements_ia")
+    .select("id, signaleur, fonction, motif, extrait, precisions, statut, created_at, traite_at")
+    .order("created_at", { ascending: false }).limit(limite);
+  if (error) return { ok: false, raison: tableSignalementsIaAbsente(error) ? "absente" : "panne" };
+  const lignes = (data ?? []) as LigneIa[];
+  if (!lignes.length) return { ok: true, lignes: [] };
+  const { data: profils, error: eProfils } = await admin.from("profiles").select("id, full_name").in("id", [...new Set(lignes.map((l) => l.signaleur))]);
+  // Des noms illisibles ne cachent pas la file : on affiche l'identifiant à la place.
+  const nomDe = new Map(eProfils ? [] : (profils ?? []).map((p) => [String((p as { id: string }).id), coupe((p as { full_name?: unknown }).full_name, 80)]));
+  return {
+    ok: true,
+    lignes: lignes.map((l) => ({
+      id: l.id, fonction: l.fonction, motif: l.motif, extrait: l.extrait, precisions: l.precisions,
+      statut: l.statut, createdAt: l.created_at, traiteAt: l.traite_at,
+      signaleur: { id: l.signaleur, nom: nomDe.get(l.signaleur) ?? null },
+    })),
   };
 }
