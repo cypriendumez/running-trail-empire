@@ -5,6 +5,7 @@
   "description": "Coquille native (iPhone, Android) de Pacevo : affiche https://pacevo.fr et y branche l'achat intégré et les notifications. Voir README.md.",
   "scripts": {
     "sync": "cap sync",
+    "capacitor:copy:after": "node scripts/adresse-android.cjs",
     "ios": "cap open ios",
     "android": "cap open android"
   },

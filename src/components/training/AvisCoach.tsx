@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { MessageSquareQuote, Loader2, Lock, Check } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { formatDateCivile } from "@/lib/time/fuseau";
+import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
 
 /**
  * « Un avis sur ma semaine » — la seule partie du plan qui fait parler un modèle.
@@ -140,6 +141,7 @@ export function AvisCoach({ week, qBudget, raisons }: { week: Jour[]; qBudget: n
           <div data-ai-generated>
             <p>{texte}</p>
             <p className="mt-1 text-[11px] text-zinc-500">{t.mention}</p>
+            <SignalerReponseIA fonction="avis_coach" texte={texte} className="mt-0.5" />
           </div>
         ) : <p>{texte}</p>}
         {concret && application !== "faite" && (

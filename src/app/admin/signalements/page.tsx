@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { lireSignalements } from "@/lib/moderation/lireSignalements";
+import { lireSignalements, lireSignalementsIa } from "@/lib/moderation/lireSignalements";
 import { SignalementsAdmin } from "@/components/admin/SignalementsAdmin";
 
 export const metadata = { title: "Signalements — Admin" };
@@ -10,6 +10,8 @@ export const metadata = { title: "Signalements — Admin" };
  * (et à l'appareil scellé) par le layout /admin ; la route d'API refait le contrôle.
  */
 export default async function AdminSignalementsPage() {
-  const r = await lireSignalements(createAdminClient());
-  return <SignalementsAdmin initial={r.ok ? r.lignes : []} indisponible={r.ok ? null : r.raison} />;
+  const admin = createAdminClient();
+  const [r, ia] = await Promise.all([lireSignalements(admin), lireSignalementsIa(admin)]);
+  return <SignalementsAdmin initial={r.ok ? r.lignes : []} indisponible={r.ok ? null : r.raison}
+    initialIa={ia.ok ? ia.lignes : []} indisponibleIa={ia.ok ? null : ia.raison} />;
 }

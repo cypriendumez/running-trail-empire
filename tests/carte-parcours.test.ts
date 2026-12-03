@@ -130,7 +130,8 @@ const lire = (p: string) => sansCommentaires(readFileSync(p, "utf8"));
     assert.match(tb, /\{propositions\.length < totalPropo && \(/, "« Afficher plus » a disparu");
     // Tiroir ouvert, un tap sur la carte le referme au lieu de poser un point dessous.
     assert.match(tb, /onClic=\{feuille \? fermerFeuille : tiroirOuvert \? fermerTiroir : navMode \? undefined : handleMapClick\}/);
-    assert.match(tb, /new URLSearchParams\(\{ near: `\$\{lat\.toFixed\(3\)\},\$\{lng\.toFixed\(3\)\}`, sort: "proche", sport: sportPropose/);
+    // 03/12/2026 : la position part arrondie à ~1 km (`arrondiPosition`, relecture de @Trésorier), plus à 100 m.
+    assert.match(tb, /new URLSearchParams\(\{ near: `\$\{arrondiPosition\(lat\)\},\$\{arrondiPosition\(lng\)\}`, sort: "proche", sport: sportPropose/);
     // Une panne n'est pas « aucun parcours ici ».
     assert.match(tb, /if \(!r\.ok \|\| !Array\.isArray\(j\.items\)\) \{ setEtatPropositions\("erreur"\); return; \}/);
     const i18n = readFileSync("src/components/trail/trailI18n.ts", "utf8");

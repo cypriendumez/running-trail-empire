@@ -44,6 +44,7 @@ import { peut, type EtatAcces } from "@/lib/billing/access";
 import { BilanSemaine } from "@/components/dashboard/BilanSemaine";
 import { jourLocal, decaleJour, type StreakResult } from "@/lib/streak/compute";
 import { formatDateCivile } from "@/lib/time/fuseau";
+import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
 import { CLE_NIVEAU, niveauDeVma } from "@/lib/running/niveau";
 
 // Fonction de traduction (avec interpolation {clé}) passée aux helpers.
@@ -443,6 +444,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
       {!sansCourse && aiSession && (
         <p data-ai-generated className="mt-2 text-[11px] text-zinc-500">{t("dash.key.aiMention")}</p>
       )}
+      {!sansCourse && aiSession && (
+        <SignalerReponseIA fonction="seance_du_jour" texte={[aiSession.title, aiSession.subtitle, aiSession.why].filter(Boolean).join("\n")} className="mt-1" />
+      )}
     </div>
   ) });
   if (records) {
@@ -636,7 +640,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
       >
         {/* Photo de coureur — panneau net à droite, fondu doux vers le dégradé */}
         <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[32%] overflow-hidden xl:block">
-          <img src="https://images.unsplash.com/photo-1486218119243-13883505764c?w=900&q=75&fit=crop&crop=entropy" alt="" className="h-full w-full object-cover" />
+          <img src="/img/unsplash/photo-1486218119243-13883505764c?w=900&q=75&fit=crop&crop=entropy" alt="" className="h-full w-full object-cover" />
           <div className="absolute inset-0" style={{ background: "linear-gradient(to right, #ffffff 0%, rgba(255,255,255,0.55) 24%, rgba(255,255,255,0) 60%)" }} />
         </div>
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-10 gap-y-3 px-5 py-4 sm:gap-y-7 sm:px-9 sm:py-8 xl:pr-[34%]">
@@ -801,6 +805,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
             <h2 className="text-xl font-semibold leading-tight tracking-tight sm:text-[1.4rem]">{coachKey.title}</h2>
             {coachKey.subtitle && <p className="mt-0.5 truncate text-[13px] text-white/85">{coachKey.subtitle}</p>}
             {coachSession?.ia && <p data-ai-generated className="mt-0.5 text-[11px] text-white/70">{mentionPlanIa(lang)}</p>}
+            {coachSession?.ia && <SignalerReponseIA fonction="seance_du_jour" sombre texte={[coachKey.title, coachKey.subtitle, coachKey.why].filter(Boolean).join("\n")} />}
           </div>
           <Link href="/dashboard/calendrier" title={t("dash.viewCalendar")}
             className="relative z-10 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-white/10 transition-colors hover:bg-white/20">
@@ -878,6 +883,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
             {/* Séance proposée par IA et publiée par l'éditeur (`data.ia`) : la carte le dit,
                 hors du repli (règlement IA, art. 50 ; décision de Cyprien du 30/11/2026). */}
             {coachSession?.ia && <p data-ai-generated className="mt-3 text-[11px] text-white/70">{mentionPlanIa(lang)}</p>}
+            {coachSession?.ia && <SignalerReponseIA fonction="seance_du_jour" sombre texte={[coachKey.title, coachKey.subtitle, coachKey.why].filter(Boolean).join("\n")} className="mt-1" />}
           </div>
         </motion.div>
       )}
@@ -1501,6 +1507,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
               <div data-ai-generated>
                 <p className="mt-2.5 line-clamp-6 text-sm leading-relaxed text-zinc-600">{analyse.texte}</p>
                 <p className="mt-1.5 text-[11px] text-zinc-500">{t("an.mention")}</p>
+                <SignalerReponseIA fonction="analyse_seance" texte={analyse.texte} className="relative z-[3] mt-0.5" />
               </div>
             ) : (
               <p className="mt-2.5 text-sm leading-relaxed text-zinc-500">{al.pasEncore}</p>

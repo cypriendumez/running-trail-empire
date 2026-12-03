@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { temperatureServeur } from "@/lib/weather/meteoServeur";
+import { communeServeur, temperatureServeur } from "@/lib/weather/meteoServeur";
 import { arrondiPosition } from "@/lib/geo/arrondi";
 
 /**
@@ -12,6 +12,10 @@ import { arrondiPosition } from "@/lib/geo/arrondi";
  * NOTRE serveur, avec un User-Agent qui nous identifie : d'où ce relais. Réservé aux comptes
  * connectés (la puce n'existe que dans le tableau de bord). La position est arrondie (~1 km)
  * avant tout appel, et n'est ni stockée ni journalisée.
+ *
+ * LA VILLE (03/12/2026) : elle venait de BigDataCloud, appelé depuis le navigateur (position et
+ * adresse IP chez une société australienne). Elle vient maintenant de l'API Géo de l'État, appelée
+ * ICI avec la même position arrondie (`src/lib/geo/commune.ts`) ; hors de France, pas de ville.
  */
 export async function GET(req: NextRequest) {
   const supabase = await createClient();
@@ -23,8 +27,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Position invalide" }, { status: 400 });
   }
   // Une panne ou un refus de MET Norway est journalisé (error_logs) par `temperatureServeur`.
-  const temp = await temperatureServeur(arrondiPosition(lat), arrondiPosition(lon), { userId: user.id, url: "/api/meteo" });
+  const [temp, ville] = await Promise.all([
+    temperatureServeur(arrondiPosition(lat), arrondiPosition(lon), { userId: user.id, url: "/api/meteo" }),
+    communeServeur(arrondiPosition(lat), arrondiPosition(lon), { userId: user.id, url: "/api/meteo" }),
+  ]);
   // Pas de température : on le dit (503), la puce ne s'affiche pas. Jamais une valeur par défaut.
   if (temp == null) return NextResponse.json({ error: "Météo indisponible" }, { status: 503 });
-  return NextResponse.json({ temp: Math.round(temp), source: "MET Norway" }, { headers: { "Cache-Control": "private, max-age=900" } });
+  return NextResponse.json({ temp: Math.round(temp), ville, source: "MET Norway" }, { headers: { "Cache-Control": "private, max-age=900" } });
 }

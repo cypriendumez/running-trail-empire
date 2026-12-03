@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { estAdmin } from "@/lib/admin/acces";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import {
-  appareilDe, empreinteVisiteur, espaceDe, estRobot, refusMesure, langueDe, normaliserChemin, paysDe, pseudonymeCompte, referentDe,
+  appareilDe, empreinteVisiteur, espaceDe, estRobot, refusMesure, langueDe, normaliserChemin, paysDe, pseudonymeCompte, referentDe, selVisites,
 } from "@/lib/visites/empreinte";
 
 /**
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
     const hote = req.headers.get("host") ?? "";
     if (/^(localhost|127\.0\.0\.1)/.test(hote)) return rien();
 
-    const sel = process.env.VISITES_SEL || process.env.CRON_SECRET || "";
+    const sel = selVisites();
     const chemin = normaliserChemin(typeof body.chemin === "string" ? body.chemin : null);
     if (!chemin || !sel) return rien();
 

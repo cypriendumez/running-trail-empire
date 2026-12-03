@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { CalendarRange, Loader2, Lock } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
 
 /**
  * « Bilan de la semaine » (Premium) — plusieurs séances lues ENSEMBLE : intensité, dérive
@@ -65,6 +66,7 @@ export function BilanSemaine({ ouvert }: { ouvert: boolean }) {
           <div data-ai-generated>
             <p className="mt-2.5 whitespace-pre-line text-sm leading-relaxed text-zinc-700">{texte}</p>
             <p className="mt-1.5 text-[11px] text-zinc-500">{t.mention}</p>
+            <SignalerReponseIA fonction="bilan" texte={texte} className="mt-0.5" />
           </div>
         ) : (
           <p className="mt-2.5 whitespace-pre-line text-sm leading-relaxed text-zinc-700">{texte}</p>

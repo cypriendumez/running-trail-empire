@@ -85,7 +85,8 @@ t("l'avis est rendu en tête du fil, avec les deux canaux humains qui existent",
 
 t("chaque réponse rédigée par le modèle porte la marque « IA », la route la signale", () => {
   const src = code(BULLE);
-  assert.match(src, /\{m\.ia \? \(\s*<span data-ai-generated[^>]*>\{t\("ia"\)\}<\/span>/, "une réponse du modèle n'est plus marquée « rédigée par IA »");
+  // 03/12/2026 : la marque et le lien « Signaler cette réponse » (exigé par Google) partagent une ligne.
+  assert.match(src, /\{m\.ia \? \(\s*<span className="[^"]*">\s*<span data-ai-generated[^>]*>\{t\("ia"\)\}<\/span>\s*<SignalerReponseIA fonction="assistant"/, "une réponse du modèle n'est plus marquée « rédigée par IA »");
   assert.match(src, /source: j\.source, ia: j\.ia === true \}/, "la bulle ne lit plus le drapeau `ia` de la route");
   const route = code(ROUTE_SUPPORT);
   assert.match(route, /return NextResponse\.json\(\{ reply: out\.text, ia: true \}\);/, "la réponse du modèle part sans le drapeau `ia`");

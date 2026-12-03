@@ -18,6 +18,7 @@ import { LifeBuoy, X, Send, ArrowRight } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { RichText } from "@/components/ui/RichText";
 import { EVENEMENT_AIDE } from "./evenement";
+import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
 
 type Msg = { role: "user" | "model"; text: string; source?: "base" | "memoire"; ia?: boolean };
 
@@ -194,7 +195,10 @@ export function SupportBubble() {
                       arrive en 0 ms : le dire évite qu'on la prenne pour une réponse
                       bâclée. */}
                   {m.ia ? (
-                    <span data-ai-generated className="mt-1 pl-1 text-[11px] text-zinc-500">{t("ia")}</span>
+                    <span className="flex flex-wrap items-center gap-x-3">
+                      <span data-ai-generated className="mt-1 pl-1 text-[11px] text-zinc-500">{t("ia")}</span>
+                      <SignalerReponseIA fonction="assistant" texte={m.text} className="mt-1" />
+                    </span>
                   ) : m.source === "base" && (
                     <span className="mt-1 pl-1 text-[11px] text-zinc-400">{t("instant")}</span>
                   )}

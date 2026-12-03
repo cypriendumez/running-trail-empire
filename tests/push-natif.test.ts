@@ -422,6 +422,17 @@ async function main() {
     assert.doesNotMatch(sql, /\bdrop\b/i);
   });
 
+  await test("la notification « plan à jour » : le prénom du profil seul, jamais le début de l'adresse", () => {
+    // La politique (§5) annonce « ton prénom s'il figure dans ton profil » : le repli de l'e-mail
+    // (`email.split("@")[0]`) envoyait une partie de l'adresse à Apple sans le dire.
+    const src = codeOf("src/lib/notify/planReady.ts");
+    const appel = src.slice(src.indexOf("void envoyerPush("), src.indexOf("}).catch(", src.indexOf("void envoyerPush(")));
+    assert.ok(appel.length > 0, "l'envoi de la notification a disparu de planReady");
+    assert.doesNotMatch(appel, /firstName|email/, "la notification reprend un prénom tiré de l'adresse");
+    assert.match(appel, /body: prenomProfil \? `\$\{prenomProfil\}, ta séance du jour t'attend\.` : "Ta séance du jour t'attend\.",/);
+    assert.match(src, /const prenomProfil = String\(p\.full_name \?\? ""\)\.trim\(\)\.split\(\/\\s\+\/\)\[0\];/, "le prénom de la notification ne vient plus du seul profil");
+  });
+
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
   if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
 }
