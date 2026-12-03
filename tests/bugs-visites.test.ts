@@ -13,7 +13,7 @@
  * coach (bugs, visites) — avec une mesure d'audience qui ne stocke jamais d'adresse IP.
  */
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { estBruitDeDev, normaliserMessage, regrouperErreurs, type LigneErreur } from "../src/lib/admin/bugs";
 import {
@@ -446,19 +446,20 @@ test("un rapport CSP n'enregistre jamais la requête d'une adresse : ni position
   assert.ok(!/brut\.slice/.test(route), "le corps brut repart dans le journal");
 });
 
-test("la météo : le géocodage n'est plus bloqué, et les services tiers ne reçoivent qu'une position arrondie (≈ 1 km)", () => {
-  // 28/11/2026 : api.bigdatacloud.net répond 307 vers api-bdc.io, absent de la CSP → ville jamais affichée.
+test("la météo : aucun service tiers appelé depuis la page, et ceux du serveur ne reçoivent qu'une position arrondie (≈ 1 km)", () => {
+  // 28/11/2026 : api.bigdatacloud.net répondait 307 vers api-bdc.io, absent de la CSP → ville jamais affichée.
+  // 03/12/2026 : BigDataCloud (société australienne) recevait depuis la page la position ET l'adresse IP du
+  // coureur, sans que la politique le dise. La ville vient maintenant de l'API Géo de l'État, par notre serveur.
   const meteo = codeNu("src/components/dashboard/WeatherChip.tsx");
   const csp = readFileSync("next.config.ts", "utf8").match(/`connect-src ([^`]*)`/)?.[1] ?? "";
   assert.ok(csp, "connect-src introuvable dans next.config.ts");
-  // Chaque hôte que la météo interroge est autorisé par connect-src (directement ou par joker).
   const hotes = [...meteo.matchAll(/https:\/\/([a-z0-9.-]+)/gi)].map((m) => m[1]);
-  assert.ok(hotes.includes("api-bdc.io"), "le géocodage ne vise plus api-bdc.io");
-  assert.ok(!hotes.includes("api.bigdatacloud.net"), "l'ancien domaine (redirigé, bloqué) est revenu");
-  for (const h of hotes) {
-    const ok = csp.split(/\s+/).some((s) => s === `https://${h}` || (s.startsWith("https://*.") && h.endsWith(s.slice("https://*".length))));
-    assert.ok(ok, `${h} n'est pas dans connect-src : la CSP le bloquera`);
-  }
+  assert.deepEqual(hotes, [], "la puce météo appelle de nouveau un service tiers depuis la page (position et adresse IP du coureur)");
+  assert.ok(!/bigdatacloud|api-bdc/i.test(csp), "BigDataCloud reste autorisé dans connect-src");
+  assert.ok(!fichiers("src", /\.(ts|tsx)$/).some((p) => /api-bdc\.io|bigdatacloud\.net/.test(codeNu(p))), "un appel à BigDataCloud est revenu dans le code");
+  // La ville passe par notre relais, avec la position arrondie ; l'API Géo reçoit notre identité, pas celle du coureur.
+  assert.match(codeNu("src/app/api/meteo/route.ts"), /communeServeur\(arrondiPosition\(lat\), arrondiPosition\(lon\), \{ userId: user\.id, url: "\/api\/meteo" \}\)/);
+  assert.match(codeNu("src/lib/geo/commune.ts"), /headers: \{ "User-Agent": UA_PACEVOBOT \}/);
   // La position est arrondie AVANT tout appel ; aucune adresse ne reçoit la position brute.
   assert.match(codeNu("src/lib/geo/arrondi.ts"), /export const arrondiPosition = \(x: number\) => Math\.round\(x \* 100\) \/ 100;/);
   // La recherche de parcours « près de moi » : la position de l'adresse de requête est arrondie, côté
@@ -470,6 +471,19 @@ test("la météo : le géocodage n'est plus bloqué, et les services tiers ne re
   assert.ok(!/\$\{pos\.coords/.test(meteo), "une position brute part dans une adresse");
   // Sans ville lisible : pas de puce « lieu » (jamais une ville inventée).
   assert.match(meteo, /\{data\.city && <span/);
+});
+
+test("aucune position « près de moi » ne part dans une adresse à moins de ≈ 1 km, et plus aucun appel à OpenWeatherMap", () => {
+  // 03/12/2026 (relecture de @Trésorier) : la carte de tracé envoyait `near=` en `toFixed(3)` (≈ 100 m) alors que
+  // la politique annonce une position arrondie à ≈ 1 km. La règle vaut pour TOUT le code, pas pour un fichier.
+  const fautifs = fichiers("src", /\.(ts|tsx)$/).filter((p) => /near\b[^\n]{0,60}toFixed\(/.test(codeNu(p)));
+  assert.deepEqual(fautifs, [], "une position part dans `near=` sans `arrondiPosition`");
+  const trace = codeNu("src/components/trail/TrailBuilder.tsx");
+  assert.equal([...trace.matchAll(/near: `\$\{arrondiPosition\((lat|avant\.lat)\)\},\$\{arrondiPosition\((lng|avant\.lng)\)\}`/g)].length, 2,
+    "la carte de tracé n'arrondit plus ses deux recherches de parcours");
+  // La route `/api/weather/intelligence` (jamais appelée) aurait envoyé à OpenWeatherMap une position brute.
+  assert.ok(!existsSync("src/app/api/weather/intelligence/route.ts"), "la route OpenWeatherMap morte est revenue");
+  assert.ok(!fichiers("src", /\.(ts|tsx)$/).some((p) => /openweathermap\.org/i.test(codeNu(p))), "un appel à OpenWeatherMap est revenu dans le code");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

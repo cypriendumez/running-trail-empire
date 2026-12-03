@@ -7,6 +7,7 @@ import { revoquer } from "@/lib/intervals/oauth";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { SEAU_PJ } from "@/lib/messages/piecesJointes";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { pseudonymeCompte, selVisites } from "@/lib/visites/empreinte";
 
 /**
  * Ce que voit l'athlète quand une étape échoue. Les étapes ne se défont pas (il n'y a pas
@@ -97,6 +98,13 @@ export async function POST() {
   }
   const { error: eJournal } = await admin.from("error_logs").delete().eq("user_id", user.id);
   if (eJournal) return echec("journal", `${eJournal.code ?? "?"} ${eJournal.message}`);
+  // Les visites gardent le pseudonyme STABLE du compte (`pseudonymeCompte`), qui les relierait encore
+  // à lui : il est effacé, les visites restent comptées sans lui (page /suppression-compte, § 4).
+  const pseudonyme = pseudonymeCompte({ sel: selVisites(), userId: user.id });
+  if (pseudonyme) {
+    const { error: eVisites } = await admin.from("visites").update({ compte: null }).eq("compte", pseudonyme);
+    if (eVisites) return echec("visites", `${eVisites.code ?? "?"} ${eVisites.message}`);
+  }
 
   // ⚠️ PAS DE SUPPRESSION ANTICIPÉE DES NOTIFICATIONS (relecture du 08/11/2026). Cette table
   // porte l'objectif de course, la course planifiée et l'état d'abonnement : effacée avant une
@@ -136,12 +144,23 @@ export async function POST() {
     await journaliserEchec(admin, { source: "compte", userId: user.id, url: "/api/account/delete", message: "Autorisation intervals.icu non révoquée à la suppression du compte" });
   }
 
+  // Seconde passe sur les visites (3e verdict de @Trésorier) : une page vue PENDANT la suppression a pu
+  // réinscrire le pseudonyme après la première. Les données sont déjà parties : un échec n'arrête plus
+  // rien, il est écrit (sans l'identifiant du compte) pour être fini à la main. Jouée dans les DEUX issues.
+  const secondePasseVisites = async () => {
+    if (!pseudonyme) return;
+    const { error: eVisites2 } = await admin.from("visites").update({ compte: null }).eq("compte", pseudonyme);
+    if (eVisites2) await journaliserEchec(admin, { source: "compte", url: "/api/account/delete", message: `Pseudonyme des visites non effacé après la suppression : ${eVisites2.code ?? "?"} ${eVisites2.message}` });
+  };
+
   const { error } = await admin.auth.admin.deleteUser(user.id);
   // Les données sont parties, l'identifiant de connexion reste : à finir à la main, et DIT
   // comme tel. L'écran déconnecte l'athlète : rester sur un compte sans profil n'a plus de sens.
   if (error) {
     await journaliserEchec(admin, { source: "compte", userId: user.id, url: "/api/account/delete", message: `Suppression de compte arrêtée (compte de connexion, données déjà effacées) : ${error.message}` });
+    await secondePasseVisites();
     return NextResponse.json({ error: DONNEES_EFFACEES, donneesEffacees: true }, { status: 500 });
   }
+  await secondePasseVisites();
   return NextResponse.json({ ok: true });
 }
