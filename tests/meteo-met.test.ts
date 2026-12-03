@@ -213,6 +213,10 @@ function serie(debutISO: string, temp: (h: number) => number): ReponseMet {
     assert.match(route, /if \(!user\) return NextResponse\.json\(\{ error: "Non authentifié" \}, \{ status: 401 \}\);/, "le relais météo est ouvert à tous");
     assert.match(route, /temperatureServeur\(arrondiPosition\(lat\), arrondiPosition\(lon\), \{ userId: user\.id, url: "\/api\/meteo" \}\)/, "la position exacte part chez un tiers");
     assert.match(route, /if \(temp == null\) return NextResponse\.json\(\{ error: "Météo indisponible" \}, \{ status: 503 \}\);/);
+    // 02/12/2026 : la source quitte la puce (elle vit dans les mentions légales, ci-dessous) ; la ville prend sa place,
+    // dans la même puce, et seulement si le géocodage l'a donnée (jamais une ville par défaut).
+    assert.match(chip, /\{data\.temp\}°C\{data\.city && <span[^>]*>· \{data\.city\}<\/span>\}<\/span>/, "la ville n'est plus à côté de la température");
+    assert.match(chip, /const city = String\(g\?\.city \|\| g\?\.locality \|\| ""\);/, "une ville par défaut remplace l'absence de ville");
     const legal = readFileSync("src/app/legalI18n.ts", "utf8");
     assert.equal((legal.match(/MET Norway \([^)]*\)[^"]*CC BY 4\.0/g) ?? []).length, 5, "la source n'est pas citée dans les 5 langues (CC BY 4.0)");
   });

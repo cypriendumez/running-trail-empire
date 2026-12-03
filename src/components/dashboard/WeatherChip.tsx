@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Cloud, MapPin } from "lucide-react";
+import { Cloud } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { arrondiPosition } from "@/lib/geo/arrondi";
 
@@ -12,7 +12,7 @@ import { arrondiPosition } from "@/lib/geo/arrondi";
 // aucune source gratuite permise en usage commercial ne la donne par point (CAMS : des grilles
 // à télécharger ; Atmo : indice quotidien par commune, inscription validée à la main). La puce
 // « air » a été retirée plutôt que d'afficher une qualité d'air sans source.
-// Si refusé/échec → rien ne s'affiche ; sans ville lisible, pas de puce « lieu » (jamais une ville inventée).
+// Si refusé/échec → rien ne s'affiche ; sans ville lisible, la température seule (jamais une ville inventée).
 //
 // ⚠️ 28/11/2026 : BigDataCloud a déménagé ; `api.bigdatacloud.net` répond 307 vers `api-bdc.io`,
 // absent de la CSP (connect-src) : le navigateur bloquait la redirection, la ville ne s'affichait
@@ -20,6 +20,11 @@ import { arrondiPosition } from "@/lib/geo/arrondi";
 // donc `api-bdc.io` directement (autorisé dans next.config.ts), et la position envoyée aux services
 // tiers est ARRONDIE au centième de degré (≈ 1 km) : assez pour la météo et la ville, pas plus.
 const BDC = "https://api-bdc.io/data/reverse-geocode-client";
+/* LA SOURCE (MET Norway, CC BY 4.0) N'EST PLUS SUR LA PUCE (choix de Cyprien, 02/12/2026) : « MET Norway »
+ * à côté de la température faisait croire à la météo de la Norvège. MET Norway demande d'être cité comme
+ * source sans imposer de place, et CC BY 4.0 admet « tout moyen raisonnable selon le support » : la
+ * mention vit dans les mentions légales (section 7, 5 langues), testée par tests/meteo-met. À la place,
+ * la ville du coureur, dans la même puce ; sans ville lisible, la température seule (jamais une ville inventée). */
 const chip = "inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200/70 bg-white/70 px-3 py-1 text-xs font-medium text-zinc-600";
 
 export function WeatherChip() {
@@ -52,9 +57,7 @@ export function WeatherChip() {
   if (!data) return null;
   return (
     <>
-      {/* Source citée (CC BY 4.0), VISIBLE (le survol n'existe pas au doigt), et dans les mentions légales. */}
-      <span className={chip}><Cloud className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.temp}°C<span className="text-[10px] font-normal text-zinc-400">MET Norway</span></span>
-      {data.city && <span className={chip}><MapPin className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.city}</span>}
+      <span className={chip}><Cloud className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.temp}°C{data.city && <span className="font-normal text-zinc-500">· {data.city}</span>}</span>
     </>
   );
 }
