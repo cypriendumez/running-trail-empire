@@ -18,8 +18,14 @@
  *
  * ⚠️ « APPLE REMBOURSE » NE VAUT QUE POUR APPLE. Hors Apple, PACEVO REMBOURSE lui-même la part
  * du prix qui n'a pas servi sous 14 jours (L221-24 ; décision de Cyprien du 04/12/2026) : les
- * CGV §6 et l'accusé le promettent, l'éditeur reçoit « REMBOURSEMENT À FAIRE PAR NOUS ». Les
- * règles des autres boutiques ne sont pas lues : rien n'en est affirmé.
+ * CGV §6 et l'accusé le promettent, l'éditeur reçoit « REMBOURSEMENT À FAIRE PAR NOUS ».
+ * Chez Google, la marche à suivre ne va qu'à l'éditeur (aide de la Play Console et documentation
+ * de RevenueCat lues le 04/12/2026, PREUVES §4-§5) : rien n'en est affirmé à l'abonné.
+ * ⚠️ CE QUE LES SOURCES NE DISENT PAS S'ÉCRIT « non décrit », jamais « impossible ». La
+ * documentation de RevenueCat ne décrit qu'un remboursement total ; RevenueCat ne détecte un
+ * remboursement fait dans la Play Console que s'il révoque l'accès, et l'aide de Google ne dit
+ * pas qu'un partiel le fait. D'où « annuler l'abonnement » et « retirer l'accès à la main ».
+ * Rembourser en entier rendrait plus que la part promise : décision de l'éditeur, pas une étape.
  * Preuves datées : dossier des preuves du chantier, sources/PREUVES.md.
  *
  * Module à part de la route : elle reste le chemin du site, et les tests qui la lisent visent
@@ -125,8 +131,12 @@ export async function retractationStore(admin: SupabaseClient, d: DemandeStore):
         + `À vérifier sous 14 jours dans RevenueCat (résiliation au motif CUSTOMER_SUPPORT). S'il n'a pas eu lieu, voir avec l'abonné et un juriste. `
         + `Les CGV promettent que NOUS mettons fin à l'accès une fois le remboursement fait : le webhook ne le retire seul que si la fin de la période est déjà passée ; sinon (journal « renouvellement peut-être actif »), le retirer à la main.`
       : `REMBOURSEMENT À FAIRE PAR NOUS, au plus tard 14 jours après la demande : les CGV (§6) et l'accusé le promettent (boutique ${etat.magasin ?? "inconnue"}). `
-        + `Montant promis : la part du prix qui n'a pas servi (CGV §6). Chez Google : la documentation de RevenueCat dit qu'un abonnement Google Play peut être remboursé par RevenueCat (PREUVES §3) ; un remboursement PARTIEL n'y est pas vérifié : le vérifier avant d'agir, sinon voir avec un juriste. Boutique inconnue : vérifier d'abord laquelle ; si c'est Apple, Pacevo ne peut pas rembourser lui-même (voir avec un juriste). `
-        + `Puis retirer l'accès s'il est encore ouvert.`;
+        + `Montant promis : la part du prix qui n'a pas servi (CGV §6). `
+        + `Chez Google (sources lues le 04/12/2026, PREUVES §4-§5) : 1) remboursement PARTIEL sur le SITE de la Play Console (Manage account > Play apps order management, commande de l'abonné, Refund, interrupteur « Partial refunds ») ; saisir de préférence un POURCENTAGE, car le champ montant attend un montant HORS TAXES, pas le prix payé. La documentation de RevenueCat ne décrit qu'un remboursement total. `
+        + `2) RevenueCat ne détecte un remboursement fait dans la Play Console que s'il révoque l'accès, et l'aide de Google ne dit pas qu'un partiel le fait : annuler ensuite l'abonnement dans la Play Console (Cancel subscription) pour qu'il ne soit plus prélevé, puis retirer l'accès à la main. L'aide de Google dit qu'un abonnement annulé ne peut pas être rétabli ; si un événement de réactivation (UNCANCELLATION) arrive quand même, le webhook rouvre Premium : revérifier l'accès. `
+        + `Si le moyen de paiement refuse le partiel (l'aide de Google le prévoit) : rien n'est décidé ; rembourser en entier rendrait PLUS que la part promise par les CGV : c'est un choix à faire, au besoin avec un juriste. Après un remboursement total, vérifier que l'accès Pacevo est coupé (le webhook ne coupe l'accès que sur un remboursement reconnu ou une expiration ; leur format chez Google n'est pas vérifié), sinon le retirer à la main. `
+        + `Boutique inconnue : vérifier d'abord laquelle ; si c'est Apple, Pacevo ne peut pas rembourser lui-même (voir avec un juriste). `
+        + `Dans tous les cas, retirer l'accès s'il est encore ouvert.`;
     await envoyerEmail("retractation-editeur", {
       to: [dest], subject: `Rétractation (achat dans l'appli) : ${d.email}`,
       text: `${d.nom} (${d.email}) a renoncé le ${recueLe.toISOString()} à son abonnement ${d.formule}, payé dans l'appli (${etat.magasin ?? "boutique inconnue"}), souscrit le ${etat.souscritLe}.\n`

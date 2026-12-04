@@ -125,7 +125,7 @@ type TexteAccuse = {
    *  14/09/2026 ; preuve datée dans le dossier des preuves, sources/PREUVES.md). */
   storeApple: string;
   /** Autre boutique, ou boutique inconnue : PACEVO rembourse sous 14 jours (L221-24 ; décision
-   *  de Cyprien du 04/12/2026). Rien n'est affirmé sur les règles de la boutique (non lues). */
+   *  de Cyprien du 04/12/2026). Rien n'est affirmé à l'abonné sur les règles de la boutique. */
   storeAutre: (e: string) => string;
   /** Ce que devient l'accès, et comment arrêter le renouvellement. */
   storeAcces: (reglages: string) => string;
