@@ -4,7 +4,7 @@ import { jourLocal, ecartJours, MIN_JOURS_CHARGE } from "@/lib/streak/compute";
 //  chrono par distance. Calculs purs, réutilisables (profil, onboarding, IA).
 //  Équivalences entre distances : modèle de Daniels & Gilbert (VDOT), lib/running/vdot.
 // ─────────────────────────────────────────────────────────────────────────────
-import { heatAdvice } from "@/lib/weather/openMeteo";
+import { heatAdvice } from "@/lib/weather/meteo";
 import { vdotDe, vmaDeVdot, vdotDeVma, tempsPourVdot, facteurSocle, SL_PLANCHER_KM, SL_PRET_KM, type Socle } from "./vdot";
 import { repereDuJourCoureur } from "@/lib/time/fuseau";
 export type { Socle } from "./vdot";

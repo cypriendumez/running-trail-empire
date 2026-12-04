@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState , useId} from "react";
-import { Turnstile, CLE_TURNSTILE, TOAST_CAPTCHA, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -39,7 +39,6 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [captcha, setCaptcha] = useState<string | null>(null);
-  const [captchaHs, setCaptchaHs] = useState(false); // widget Cloudflare qui ne se charge pas
   const widget = useRef<TurnstileRef>(null);
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -68,11 +67,23 @@ export default function LoginPage() {
   // ⚠️ DOUBLE AUTHENTIFICATION : une session qui doit encore donner son code est « déconnectée »
   // pour le serveur (lib/supabase/server) — les pages renvoient donc ici. Sans ce renvoi vers
   // l'écran du code, la personne retaperait son mot de passe en boucle.
+  //
+  // ⚠️ ET UNE SESSION DÉJÀ OUVERTE VA DIRECTEMENT À `next` (30/11/2026). Le lien « Résilier mon
+  // abonnement » du pied de page passe par /login?next=… pour qu'un visiteur sans session y
+  // arrive après connexion ; un coureur déjà connecté ne doit pas, lui, retomber sur un
+  // formulaire de connexion (décret 2023-417 : accès direct). Seulement quand `next` est
+  // donné : sans destination demandée, la page de connexion reste ce qu'elle était.
   useEffect(() => {
     void (async () => {
-      if (await secondFacteurAttendu(createClient())) {
-        const next = cheminSur(new URLSearchParams(window.location.search).get("next"));
-        router.replace(`/verification-2fa?next=${encodeURIComponent(next)}`);
+      const supabase = createClient();
+      const demande = new URLSearchParams(window.location.search).get("next");
+      if (await secondFacteurAttendu(supabase)) {
+        router.replace(`/verification-2fa?next=${encodeURIComponent(cheminSur(demande))}`);
+        return;
+      }
+      if (demande) {
+        const { data } = await supabase.auth.getUser();
+        if (data.user) router.replace(cheminSur(demande));
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -108,11 +119,13 @@ export default function LoginPage() {
     e.preventDefault();
     // CAPTCHA (en sommeil sans clé, voir `components/auth/Turnstile`) : GoTrue vérifie lui-même le
     // jeton quand la protection est activée chez Supabase. Sans jeton, il refuserait la connexion.
-    if (CLE_TURNSTILE && !captcha) { toast.error(captchaHs ? C.indisponible : C.attente, { id: TOAST_CAPTCHA, duration: 8000 }); return; }
+    // Le jeton n'est pas encore là (clic juste après le remplissage par le trousseau) : on l'ATTEND.
     setLoading(true);
     setAide(null);
+    const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, captcha, C) : null;
+    if (CLE_TURNSTILE && !jeton) { setLoading(false); return; }
     const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password, ...(CLE_TURNSTILE ? { options: { captchaToken: captcha ?? undefined } } : {}) });
+    const { error } = await supabase.auth.signInWithPassword({ email, password, ...(CLE_TURNSTILE ? { options: { captchaToken: jeton ?? undefined } } : {}) });
     // Un jeton ne sert qu'une fois : on en redemande un pour l'essai suivant, réussi ou non.
     widget.current?.reinitialiser();
     if (error && (error as { code?: string }).code === "captcha_failed") {
@@ -217,7 +230,7 @@ export default function LoginPage() {
             <AideCompte situation={aide} email={email} lang={lang}
               onRenvoyer={renvoyerConfirmation} renvoiEnCours={renvoi.enCours} renvoiFait={renvoi.fait} />
           )}
-          <Turnstile ref={widget} onJeton={(j) => { setCaptcha(j); if (j) setCaptchaHs(false); }} onErreur={() => setCaptchaHs(true)} langue={lang} />
+          <Turnstile ref={widget} onJeton={setCaptcha} langue={lang} />
           <button
             type="submit"
             disabled={loading}

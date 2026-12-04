@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { MessageSquareQuote, Loader2, Lock, Check } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { formatDateCivile } from "@/lib/time/fuseau";
+import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
 
 /**
  * « Un avis sur ma semaine » — la seule partie du plan qui fait parler un modèle.
@@ -34,23 +35,25 @@ type Textes = {
   appliquer: string; enCours: string; applique: string; change: string; refuse: string;
   /** Ce que devient une séance allégée, et le séparateur « titre : détail » de la langue. */
   recup25: string; deux: string;
+  /** Sous chaque avis rédigé par le modèle : « Rédigé par IA… » (règlement IA, art. 50). */
+  mention: string;
 };
 const T: Record<string, Textes> = {
-  fr: { bouton: "Un avis sur ma semaine", charge: "Le coach regarde…", refus: "Rien à signaler sur cette semaine.", indispo: "Le coach n'est pas joignable pour le moment.", quota: "Tu as atteint ta limite de questions pour aujourd'hui.", verrou: "L'avis du coach IA sur ta semaine fait partie de la formule Premium.", verrouCta: "Voir les formules",
-    appliquer: "Appliquer", enCours: "Le coach applique…", applique: "C'est fait : ton plan et ta montre sont à jour.", change: "Ton plan a changé depuis cette proposition : redemande un avis.", refuse: "Le coach ne peut pas appliquer ce changement : il enfreindrait une règle de sécurité du plan.",
-    recup25: "récupération de 25 min", deux: " : " },
-  en: { bouton: "A view on my week", charge: "The coach is looking…", refus: "Nothing to flag this week.", indispo: "The coach can't be reached right now.", quota: "You've reached today's question limit.", verrou: "The AI coach's view on your week is part of the Premium plan.", verrouCta: "See the plans",
-    appliquer: "Apply", enCours: "The coach is applying…", applique: "Done: your plan and your watch are up to date.", change: "Your plan has changed since this suggestion: ask again.", refuse: "The coach can't apply this change: it would break one of the plan's safety rules.",
-    recup25: "25-min recovery run", deux: ": " },
-  de: { bouton: "Eine Einschätzung zur Woche", charge: "Der Coach schaut…", refus: "Diese Woche gibt es nichts anzumerken.", indispo: "Der Coach ist gerade nicht erreichbar.", quota: "Du hast dein Tageslimit an Fragen erreicht.", verrou: "Die Einschätzung des KI-Coachs zu deiner Woche ist Teil des Premium-Tarifs.", verrouCta: "Tarife ansehen",
-    appliquer: "Übernehmen", enCours: "Der Coach übernimmt…", applique: "Erledigt: Dein Plan und deine Uhr sind auf dem neuesten Stand.", change: "Dein Plan hat sich seit diesem Vorschlag geändert: Frag noch einmal.", refuse: "Der Coach kann diese Änderung nicht übernehmen: Sie würde eine Sicherheitsregel des Plans verletzen.",
-    recup25: "25 Min. Regenerationslauf", deux: ": " },
-  es: { bouton: "Una opinión sobre mi semana", charge: "El entrenador está mirando…", refus: "Nada que señalar esta semana.", indispo: "El entrenador no está disponible ahora mismo.", quota: "Has alcanzado tu límite de preguntas de hoy.", verrou: "La opinión del coach IA sobre tu semana forma parte del plan Premium.", verrouCta: "Ver los planes",
-    appliquer: "Aplicar", enCours: "El entrenador está aplicando…", applique: "Hecho: tu plan y tu reloj están al día.", change: "Tu plan ha cambiado desde esta sugerencia: vuelve a pedir una opinión.", refuse: "El entrenador no puede aplicar este cambio: rompería una regla de seguridad del plan.",
-    recup25: "rodaje de recuperación de 25 min", deux: ": " },
-  pt: { bouton: "Uma opinião sobre a minha semana", charge: "O treinador está a ver…", refus: "Nada a assinalar esta semana.", indispo: "O treinador não está disponível de momento.", quota: "Atingiste o teu limite de perguntas de hoje.", verrou: "A opinião do coach IA sobre a tua semana faz parte do plano Premium.", verrouCta: "Ver os planos",
-    appliquer: "Aplicar", enCours: "O treinador está a aplicar…", applique: "Feito: o teu plano e o teu relógio estão atualizados.", change: "O teu plano mudou desde esta sugestão: pede uma nova opinião.", refuse: "O treinador não pode aplicar esta alteração: violaria uma regra de segurança do plano.",
-    recup25: "corrida de recuperação de 25 min", deux: ": " },
+  fr: { bouton: "Un avis sur ma semaine", charge: "L'IA regarde ta semaine…", refus: "Rien à signaler sur cette semaine.", indispo: "L'avis de l'IA n'est pas disponible pour le moment.", quota: "Tu as atteint ta limite de questions pour aujourd'hui.", verrou: "L'avis du coach IA sur ta semaine fait partie de la formule Premium.", verrouCta: "Voir les formules",
+    appliquer: "Appliquer", enCours: "Application en cours…", applique: "C'est fait : ton plan et ta montre sont à jour.", change: "Ton plan a changé depuis cette proposition : redemande un avis.", refuse: "Pacevo ne peut pas appliquer ce changement : il enfreindrait une règle de sécurité du plan.",
+    recup25: "récupération de 25 min", deux: " : ", mention: "Rédigé par IA (Gemini, de Google) à partir de tes données. Peut contenir des erreurs." },
+  en: { bouton: "A view on my week", charge: "The AI is looking at your week…", refus: "Nothing to flag this week.", indispo: "The AI view isn't available right now.", quota: "You've reached today's question limit.", verrou: "The AI coach's view on your week is part of the Premium plan.", verrouCta: "See the plans",
+    appliquer: "Apply", enCours: "Applying…", applique: "Done: your plan and your watch are up to date.", change: "Your plan has changed since this suggestion: ask again.", refuse: "Pacevo can't apply this change: it would break one of the plan's safety rules.",
+    recup25: "25-min recovery run", deux: ": ", mention: "Written by AI (Gemini, by Google) from your data. May contain mistakes." },
+  de: { bouton: "Eine Einschätzung zur Woche", charge: "Die KI schaut sich deine Woche an…", refus: "Diese Woche gibt es nichts anzumerken.", indispo: "Die KI-Einschätzung ist gerade nicht verfügbar.", quota: "Du hast dein Tageslimit an Fragen erreicht.", verrou: "Die Einschätzung des KI-Coachs zu deiner Woche ist Teil des Premium-Tarifs.", verrouCta: "Tarife ansehen",
+    appliquer: "Übernehmen", enCours: "Wird übernommen…", applique: "Erledigt: Dein Plan und deine Uhr sind auf dem neuesten Stand.", change: "Dein Plan hat sich seit diesem Vorschlag geändert: Frag noch einmal.", refuse: "Pacevo kann diese Änderung nicht übernehmen: Sie würde eine Sicherheitsregel des Plans verletzen.",
+    recup25: "25 Min. Regenerationslauf", deux: ": ", mention: "Von KI verfasst (Gemini von Google) auf Grundlage deiner Daten. Kann Fehler enthalten." },
+  es: { bouton: "Una opinión sobre mi semana", charge: "La IA está mirando tu semana…", refus: "Nada que señalar esta semana.", indispo: "La opinión de la IA no está disponible ahora mismo.", quota: "Has alcanzado tu límite de preguntas de hoy.", verrou: "La opinión del coach IA sobre tu semana forma parte del plan Premium.", verrouCta: "Ver los planes",
+    appliquer: "Aplicar", enCours: "Aplicando…", applique: "Hecho: tu plan y tu reloj están al día.", change: "Tu plan ha cambiado desde esta sugerencia: vuelve a pedir una opinión.", refuse: "Pacevo no puede aplicar este cambio: rompería una regla de seguridad del plan.",
+    recup25: "rodaje de recuperación de 25 min", deux: ": ", mention: "Redactado por IA (Gemini, de Google) a partir de tus datos. Puede contener errores." },
+  pt: { bouton: "Uma opinião sobre a minha semana", charge: "A IA está a ver a tua semana…", refus: "Nada a assinalar esta semana.", indispo: "A opinião da IA não está disponível de momento.", quota: "Atingiste o teu limite de perguntas de hoje.", verrou: "A opinião do coach IA sobre a tua semana faz parte do plano Premium.", verrouCta: "Ver os planos",
+    appliquer: "Aplicar", enCours: "A aplicar…", applique: "Feito: o teu plano e o teu relógio estão atualizados.", change: "O teu plano mudou desde esta sugestão: pede uma nova opinião.", refuse: "O Pacevo não pode aplicar esta alteração: violaria uma regra de segurança do plano.",
+    recup25: "corrida de recuperação de 25 min", deux: ": ", mention: "Redigido por IA (Gemini, da Google) a partir dos teus dados. Pode conter erros." },
 };
 
 type Jour = { date: string; type: string; title: string };
@@ -75,9 +78,14 @@ export function AvisCoach({ week, qBudget, raisons }: { week: Jour[]; qBudget: n
   const [proposition, setProposition] = useState<Proposition | null>(null);
   const [application, setApplication] = useState<"aucune" | "en-cours" | "faite" | "echec">("aucune");
   const [retour, setRetour] = useState<string | null>(null);
+  // Vrai quand `texte` vient du modèle (et non de nos messages de quota, de refus ou de
+  // panne) : seul un texte rédigé par l'IA porte la mention « Rédigé par IA » (audit
+  // juridique du 30/11/2026 ; « Le coach regarde… » laissait croire à un humain).
+  const [parIa, setParIa] = useState(false);
 
   async function demander() {
     setEtat("charge");
+    setParIa(false);
     try {
       const r = await fetch("/api/ai/ajustement", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -93,6 +101,7 @@ export function AvisCoach({ week, qBudget, raisons }: { week: Jour[]; qBudget: n
       else if (!r.ok || !j?.ok) setTexte(t.indispo);
       else {
         setTexte(j.ajustement.texte);
+        setParIa(true);
         if (j.ajustement.action !== "rien") setProposition(j.ajustement as Proposition);
       }
     } catch { setTexte(t.indispo); }
@@ -128,7 +137,13 @@ export function AvisCoach({ week, qBudget, raisons }: { week: Jour[]; qBudget: n
     const concret = proposition ? changementConcret(proposition, week, t, lang) : null;
     return (
       <div className="mt-2 space-y-2 rounded-xl bg-white/70 px-3 py-2 text-sm leading-relaxed text-zinc-700">
-        <p>{texte}</p>
+        {parIa ? (
+          <div data-ai-generated>
+            <p>{texte}</p>
+            <p className="mt-1 text-[11px] text-zinc-500">{t.mention}</p>
+            <SignalerReponseIA fonction="avis_coach" texte={texte} className="mt-0.5" />
+          </div>
+        ) : <p>{texte}</p>}
         {concret && application !== "faite" && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 flex-1 text-xs font-medium text-zinc-500">{concret}</span>

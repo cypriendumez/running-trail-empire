@@ -7,7 +7,7 @@
 import { meilleurEffort, effectiveVma, type MeilleurEffort } from "@/lib/running/fitness";
 import { fcMaxPourEfforts } from "@/lib/coach/fcCible";
 import { isRun } from "@/lib/intervals/sport";
-import { heatAcclimation } from "@/lib/weather/openMeteo";
+import { heatAcclimation } from "@/lib/weather/meteo";
 import { repereDuJourCoureur } from "@/lib/time/fuseau";
 
 /** D'où vient la VMA affichée (dates au format AAAA-MM-JJ). */
@@ -38,11 +38,18 @@ export function debutFenetreVma(maintenant = repereDuJourCoureur()): string {
 /** Facteur d'acclimatation à la chaleur, déduit des séances elles-mêmes (jours ≥ 25 °C sur 30 jours),
  *  exactement comme le coach : un athlète acclimaté souffre moins, son chrono se corrige moins. */
 export function acclimatationDesSeances(seances: readonly { date?: string | null; weather_temp_c?: unknown }[], maintenant = repereDuJourCoureur()): number {
-  const jours = new Set((seances ?? [])
+  return heatAcclimation(joursChaudsDesSeances(seances, maintenant)).factor;
+}
+
+/** Les jours d'entraînement à 25 °C ou plus sur 30 jours, d'après la température de l'air ENREGISTRÉE
+ *  avec chaque séance. La SEULE source de l'acclimatation, pour la VMA affichée comme pour le plan
+ *  (relecture du 28/11/2026 : le coach lisait une archive météo, la VMA les séances). Une séance
+ *  sans température (depuis le 28/11/2026, faute d'archive permise) ne compte pas comme chaude. */
+export function joursChaudsDesSeances(seances: readonly { date?: string | null; weather_temp_c?: unknown }[], maintenant = repereDuJourCoureur()): number {
+  return new Set((seances ?? [])
     .filter((w) => { const t = Number(w.weather_temp_c); return w.weather_temp_c != null && Number.isFinite(t) && t >= 25
       && maintenant - new Date(String(w.date ?? "")).getTime() <= 30 * 86400000; })
-    .map((w) => String(w.date).slice(0, 10)));
-  return heatAcclimation(jours.size).factor;
+    .map((w) => String(w.date).slice(0, 10))).size;
 }
 
 /**

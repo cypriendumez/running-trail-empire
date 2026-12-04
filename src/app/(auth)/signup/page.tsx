@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState , useId} from "react";
-import { Turnstile, CLE_TURNSTILE, TOAST_CAPTCHA, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Loader2, Check } from "lucide-react";
@@ -14,10 +14,13 @@ import { BoutonsOAuth } from "@/components/auth/BoutonsOAuth";
 import { AideCompte, type Situation } from "@/components/auth/AideCompte";
 import type { Methode, StatutCompte } from "@/lib/auth/statut";
 import { memoriserEmail, reprendreEmail } from "@/lib/auth/emailMemorise";
-import { COOKIE_ACCORD } from "@/lib/auth/consentement";
+import { COOKIE_ACCORD, VERSION_CONSENTEMENT } from "@/lib/auth/consentement";
+import { CasesAccord } from "@/components/auth/CasesAccord";
 import { JOURS_ESSAI } from "@/lib/billing/access";
 import { ReglesMotDePasse, messageRefusMotDePasse } from "@/components/auth/ReglesMotDePasse";
 import { verifierRegles, MDP_MIN } from "@/lib/auth/reglesMotDePasse";
+import { REFUS_GROSSIERETE } from "@/lib/social/moderationI18n";
+import type { Lang } from "@/lib/i18n/translations";
 
 export default function SignupPage() {
   /**
@@ -40,7 +43,6 @@ export default function SignupPage() {
   const C = (AUTH[lang] ?? AUTH.fr).captcha;
   // CAPTCHA (en sommeil sans clé) : vérifié par NOTRE route, que GoTrue dispense (clé d'administration).
   const [captcha, setCaptcha] = useState<string | null>(null);
-  const [captchaHs, setCaptchaHs] = useState(false); // widget Cloudflare qui ne se charge pas
   const widget = useRef<TurnstileRef>(null);
   const [step, setStep] = useState<"account" | "verify">("account");
   const [loading, setLoading] = useState(false);
@@ -53,9 +55,12 @@ export default function SignupPage() {
   // connecter…), au lieu d'un « vérifiez votre email » qui n'arriverait jamais — vécu le
   // 11/10/2026. Voir `lib/auth/statut`.
   const [aide, setAide] = useState<Situation | null>(null);
-  // La case d'accord (CGU + données de santé) vaut pour Google AUSSI : ici, « Continuer avec
-  // Google » crée un compte, et le consentement aux données de santé doit être explicite.
-  const [accord, setAccord] = useState(false);
+  // Les DEUX cases d'accord (CGU et politique ; données de santé, à part : RGPD art. 7(2) et
+  // 9(2)(a)) valent pour Google AUSSI : ici, « Continuer avec Google » crée un compte, et le
+  // consentement aux données de santé doit être explicite. Jamais pré-cochées.
+  const [accordCgu, setAccordCgu] = useState(false);
+  const [accordSante, setAccordSante] = useState(false);
+  const accord = accordCgu && accordSante;
   const [accordManquant, setAccordManquant] = useState(false);
   const A = (AUTH[lang] ?? AUTH.fr).aide;
   const Lc = (AUTH[lang] ?? AUTH.fr).login;
@@ -87,15 +92,16 @@ export default function SignupPage() {
     if (s?.compte === "actif") setAide({ cas: "compte_existant", methodes: s.methodes });
   }
 
-  /** « Continuer avec Google » crée un compte : la case d'accord est exigée d'abord. */
+  /** « Continuer avec Google » crée un compte : les deux cases d'accord sont exigées d'abord. */
   function accordDonne(): boolean {
     if (accord) {
-      // La case est cochée : `/auth/callback` l'enregistrera au retour de Google (15 min).
-      document.cookie = `${COOKIE_ACCORD}=1; Max-Age=900; Path=/; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+      // Les deux cases sont cochées : `/auth/callback` l'enregistrera au retour de Google
+      // (15 min). La valeur est la version du texte accepté.
+      document.cookie = `${COOKIE_ACCORD}=${VERSION_CONSENTEMENT}; Max-Age=900; Path=/; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
       return true;
     }
     setAccordManquant(true);
-    document.getElementById(`${cid}-accord`)?.focus();
+    document.getElementById(accordCgu ? `${cid}-accord-sante` : `${cid}-accord-cgu`)?.focus();
     return false;
   }
 
@@ -103,8 +109,10 @@ export default function SignupPage() {
     e.preventDefault();
     if (form.password !== form.confirmPassword) { toast.error(L.pwMismatch); return; }
     if (verifierRegles(form.password, form.email).length) { toast.error(M.faible); return; }
-    if (CLE_TURNSTILE && !captcha) { toast.error(captchaHs ? C.indisponible : C.attente, { id: TOAST_CAPTCHA, duration: 8000 }); return; }
     setLoading(true);
+    // Le jeton n'est pas encore là : on l'ATTEND (voir `jetonPourEnvoi`).
+    const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, captcha, C) : null;
+    if (CLE_TURNSTILE && !jeton) { setLoading(false); return; }
     // ⚠️ ON N'APPELLE PLUS `supabase.auth.signUp()` DIRECTEMENT, et ce n'est pas un
     // détail : cet appel déclenche l'e-mail par DÉFAUT de Supabase — « Confirm your
     // email address », en anglais, expédié par `noreply@mail.app.supabase.io`, sans
@@ -116,7 +124,7 @@ export default function SignupPage() {
     // arriver DEUX e-mails de confirmation.
     const rep = await fetch("/api/auth/confirmation", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ captcha, email: form.email, password: form.password, fullName: form.fullName, lang, domaineConfirme, accord }),
+      body: JSON.stringify({ captcha: jeton, email: form.email, password: form.password, fullName: form.fullName, lang, domaineConfirme, accordCgu, accordSante }),
     }).catch(() => null);
     const j = rep ? await rep.json().catch(() => null) : null;
     setLoading(false);
@@ -139,7 +147,7 @@ export default function SignupPage() {
     }
     if (!rep?.ok || !j?.ok) {
       // Mot de passe refusé (règles, ou déjà fuité selon Have I Been Pwned) : la cause exacte.
-      toast.error(messageRefusMotDePasse(j?.error, M) ?? (j?.error === "captcha_refuse" ? C.refuse : j?.error === "trop_de_liens" ? A.tropDeLiens : j?.error === "accord_requis" ? A.consentement : rep?.status === 429 ? Lc.errRate : A.envoiImpossible), { duration: 8000 });
+      toast.error(messageRefusMotDePasse(j?.error, M) ?? (j?.error === "grossierete" ? (REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr) : j?.error === "captcha_refuse" ? C.refuse : j?.error === "trop_de_liens" ? A.tropDeLiens : j?.error === "accord_requis" ? A.consentement : rep?.status === 429 ? Lc.errRate : A.envoiImpossible), { duration: 8000 });
       return;
     }
     setStep("verify");
@@ -229,7 +237,7 @@ export default function SignupPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor={`${cid}-nom`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.name}</label>
-            <input id={`${cid}-nom`} type="text" value={form.fullName} onChange={(e) => update("fullName", e.target.value)} placeholder={L.namePh} required className={inputCls} />
+            <input id={`${cid}-nom`} type="text" value={form.fullName} onChange={(e) => update("fullName", e.target.value)} placeholder={L.namePh} autoComplete="name" required className={inputCls} />
           </div>
           <div>
             <label htmlFor={`${cid}-email`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.email}</label>
@@ -273,23 +281,15 @@ export default function SignupPage() {
           </div>
           <div>
             <label htmlFor={`${cid}-confirm`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.confirm}</label>
-            <input id={`${cid}-confirm`} type="password" value={form.confirmPassword} onChange={(e) => update("confirmPassword", e.target.value)} placeholder={L.confirmPh} required className={inputCls} />
+            <input id={`${cid}-confirm`} type="password" value={form.confirmPassword} onChange={(e) => update("confirmPassword", e.target.value)} placeholder={L.confirmPh} autoComplete="new-password" required className={inputCls} />
           </div>
 
-          <label className={`flex items-start gap-2.5 text-xs text-zinc-500 rounded-lg ${accordManquant && !accord ? "ring-2 ring-amber-400 ring-offset-4" : ""}`}>
-            <input id={`${cid}-accord`} type="checkbox" required checked={accord}
-              onChange={(e) => { setAccord(e.target.checked); setAccordManquant(false); }}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500" />
-            <span>
-              {L.consentPre}
-              <Link href="/terms" className="text-emerald-600 hover:underline">{L.cgu}</Link>
-              {L.consentMid}
-              <Link href="/confidentialite" className="text-emerald-600 hover:underline">{L.privacy}</Link>
-              {L.consentPost}
-            </span>
-          </label>
+          <CasesAccord lang={lang} compact idCgu={`${cid}-accord-cgu`} idSante={`${cid}-accord-sante`}
+            cgu={accordCgu} sante={accordSante} manquant={accordManquant}
+            onCgu={(v) => { setAccordCgu(v); setAccordManquant(false); }}
+            onSante={(v) => { setAccordSante(v); setAccordManquant(false); }} />
 
-          <Turnstile ref={widget} onJeton={(j) => { setCaptcha(j); if (j) setCaptchaHs(false); }} onErreur={() => setCaptchaHs(true)} langue={lang} />
+          <Turnstile ref={widget} onJeton={setCaptcha} langue={lang} />
           <button type="submit" disabled={loading} className="btn-brand w-full justify-center py-3">
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             {L.submit}

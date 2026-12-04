@@ -6,6 +6,7 @@ import { AUTH } from "@/components/auth/authI18n";
 import { BoutonsOAuth } from "@/components/auth/BoutonsOAuth";
 import { fournisseurDe, sansMotDePasse, type Methode } from "@/lib/auth/statut";
 import { memoriserEmail } from "@/lib/auth/emailMemorise";
+import { useAppliNative } from "@/lib/natif/useAppli";
 import type { Lang } from "@/lib/i18n/translations";
 
 /**
@@ -18,6 +19,11 @@ import type { Lang } from "@/lib/i18n/translations";
  * marchait. Chaque cas a maintenant sa phrase ET son geste : le bouton Google du compte,
  * « Se connecter », « Créer un compte », « Renvoyer l'e-mail ». L'encadré reste affiché
  * (role="alert") jusqu'à la prochaine saisie : on a le temps de le lire.
+ *
+ * ⚠️ DANS L'APPLI DES STORES (02/12/2026), le bouton Google n'existe pas (`BoutonsOAuth`) :
+ * dire à un compte Google « il s'ouvre avec le bouton Continuer avec Google » l'enverrait
+ * chercher un bouton absent. L'encadré y dit donc l'autre chemin, le seul : choisir un mot de
+ * passe (`oauthAppli`, `choisirMdpAppli`).
  */
 export type Situation =
   /** Inscription : l'adresse a déjà un compte. */
@@ -47,6 +53,7 @@ export function AideCompte({ situation, email, lang, id, onRenvoyer, renvoiEnCou
   const D = AUTH[lang] ?? AUTH.fr;
   const A = D.aide;
   const f = "methodes" in situation ? fournisseurDe(situation.methodes) : null;
+  const natif = useAppliNative();
   const remplir = (s: string) => s.replaceAll("{fournisseur}", f ? NOMS[f] : "").replaceAll("{bouton}", f ? D.login[f] : "");
   const suivre = () => memoriserEmail(email);
   const lien = "inline-block font-semibold underline underline-offset-2 hover:text-amber-950";
@@ -59,11 +66,13 @@ export function AideCompte({ situation, email, lang, id, onRenvoyer, renvoiEnCou
       corps = (
         <>
           <p className="font-semibold">{A.existe}</p>
-          <p>{seulOauth ? remplir(A.existeOauth) : f ? remplir(A.existeMdpOauth) : A.existeMdp}</p>
+          <p>{natif
+            ? (seulOauth ? remplir(A.oauthAppli) : A.existeMdp)
+            : seulOauth ? remplir(A.existeOauth) : f ? remplir(A.existeMdpOauth) : A.existeMdp}</p>
           {f && <BoutonsOAuth lang={lang} seulement={[f]} />}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {!seulOauth && <Link href="/login" onClick={suivre} className={bouton}>{A.seConnecter}</Link>}
-            <Link href="/forgot-password" onClick={suivre} className={lien}>{seulOauth ? A.choisirMdp : A.mdpOublie}</Link>
+            <Link href="/forgot-password" onClick={suivre} className={lien}>{seulOauth ? (natif ? A.choisirMdpAppli : A.choisirMdp) : A.mdpOublie}</Link>
           </div>
         </>
       );
@@ -72,9 +81,9 @@ export function AideCompte({ situation, email, lang, id, onRenvoyer, renvoiEnCou
     case "via_oauth":
       corps = (
         <>
-          <p>{remplir(A.viaOauth)}</p>
+          <p>{remplir(natif ? A.oauthAppli : A.viaOauth)}</p>
           {f && <BoutonsOAuth lang={lang} seulement={[f]} />}
-          <Link href="/forgot-password" onClick={suivre} className={lien}>{A.choisirMdp}</Link>
+          <Link href="/forgot-password" onClick={suivre} className={lien}>{natif ? A.choisirMdpAppli : A.choisirMdp}</Link>
         </>
       );
       break;

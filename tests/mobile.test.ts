@@ -11,6 +11,8 @@
  * Ce que ce fichier garde n'a pas changé de nature : sur téléphone, la navigation ne
  * vole AUCUNE largeur au contenu, elle est atteignable, nommée, et elle mène PARTOUT.
  */
+import { GX } from "../src/components/ghost-runner/ghostI18n";
+import { REQUETE_ORDINATEUR, CACHE_SUR_ORDINATEUR, estOrdinateur } from "../src/lib/appareil/ordinateur";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { NAV_GROUPES, ONGLETS_MOBILE, resteMobile, estActive } from "../src/components/layout/navigation";
@@ -30,7 +32,7 @@ const LAYOUT = "src/app/dashboard/layout.tsx";
 
 test("sur mobile, la barre latérale ne prend AUCUNE largeur au contenu", () => {
   const src = codeNu(SIDEBAR);
-  assert.ok(/"hidden md:flex h-screen/.test(src),
+  assert.ok(/"hidden md:flex sticky top-0 h-screen/.test(src),
     "la colonne latérale n'est plus `hidden md:flex` : elle reprend de la largeur au téléphone");
   // ⚠️ LE POINT QUI COMPTE : les largeurs doivent être PRÉFIXÉES. Une largeur nue
   // s'applique aussi au téléphone et rétablit exactement le défaut.
@@ -242,14 +244,15 @@ test("sur téléphone, la carte (Trail Builder) sort ses commandes de la carte",
   // 22/09/2026, la réponse est allée plus loin que l'empilement : sur téléphone, les
   // commandes QUITTENT la carte (barre du pouce + feuille de réglages) — voir
   // tests/trace.test.ts, qui tient cette mise en page.
+  // 27/11/2026 (« fais comme dans Enregistrer, exactement la même chose ») : plus aucune
+  // barre posée en haut de la carte. Les commandes sont la colonne de boutons ronds à
+  // droite et le tiroir du bas, comme Enregistrer (tests/carte-construire.test.ts).
   const src = codeNu("src/components/trail/TrailBuilder.tsx");
-  assert.match(src, /hidden items-start justify-between gap-3 sm:flex/, "la barre du haut s'affiche de nouveau sur la carte du téléphone");
-  assert.match(src, /flex-nowrap overflow-x-auto \[scrollbar-width:none\][^"]*sm:flex-wrap/, "les commandes ne défilent plus sur une ligne sous sm");
-  assert.match(src, /w-full max-w-full sm:w-72 sm:max-w-\[44%\]/, "le panneau de droite garde 44 % de large sur téléphone : le troisième bouton sort de l'écran");
-  // L'indice de départ est passé AU-DESSUS de la barre du pouce (22/09/2026) ; le
-  // bandeau « calcul en cours », lui, reste en haut, là où la barre n'est plus.
-  assert.match(src, /bottom-24 left-1\/2 z-\[999\][^"]*sm:bottom-auto sm:top-20/, "l'indice de départ est revenu au milieu de la carte sur téléphone");
-  assert.equal([...src.matchAll(/top-32 sm:top-20/g)].length, 1, "le bandeau de calcul a changé de place sans raison");
+  assert.ok(!/absolute left-3 right-3 top-3/.test(src), "une barre d'outils est revenue en haut de la carte");
+  assert.match(src, /<div className="mb-2\.5 flex flex-col items-end gap-2">\s*<BtnCarte/, "la colonne de boutons ronds a disparu");
+  assert.match(src, /rounded-t-\[28px\] bg-white px-4 pb-\[max\(1rem,env\(safe-area-inset-bottom\)\)\]/, "le tiroir du bas a disparu");
+  // Le bandeau « calcul en cours » reste EN HAUT, là où rien ne le cache.
+  assert.match(src, /\{routeLoading && \(\s*<div className="pointer-events-none absolute left-1\/2 top-\[max\(0\.75rem/, "le bandeau de calcul a changé de place");
   // Et la navigation l'appelle « Carte », comme l'onglet du téléphone.
   const i18n = readFileSync("src/lib/i18n/translations.ts", "utf8");
   assert.equal([...i18n.matchAll(/"nav\.trail": "Trail Builder"/g)].length, 0, "l'onglet s'appelle encore « Trail Builder » dans une langue");
@@ -274,8 +277,12 @@ test("les menus de l'entête passent au-dessus des cartes : chaque carte est iso
   // Leaflet et MapLibre placent leurs commandes à z-1000 ; l'entête vit à z-30/50.
   const css = readFileSync("src/app/globals.css", "utf8");
   assert.match(css, /\.leaflet-container,\s*\.maplibregl-map\s*\{\s*isolation: isolate;/, "les cartes ne sont plus isolées : leurs commandes repassent par-dessus les menus");
+  // Les commandes posées SUR les cartes (z-500 à z-650) restent sous l'entête collant :
+  // hors plein écran, les deux sections de carte sont isolées (27/11/2026, la page défile).
   const tb = codeNu("src/components/trail/TrailBuilder.tsx");
-  assert.match(tb, /className="flex-1 relative isolate overflow-hidden/, "l'enveloppe de la carte du Trail Builder n'est plus isolée : sa barre d'outils (z-1000) repasse par-dessus l'entête");
+  assert.match(tb, /: "relative isolate -mx-3 h-\[calc\(100dvh-12rem\)\]/, "la carte de l'onglet Carte n'est plus isolée : ses commandes repassent par-dessus l'entête");
+  const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+  assert.match(gr, /: `relative isolate -mx-3 -mt-3 h-\[calc\(100dvh-8\.5rem\)\]/, "la carte d'Enregistrer n'est plus isolée : ses commandes repassent par-dessus l'entête");
 });
 
 test("plus d'emoji « personnage » pour les sports : des icônes en trait", () => {
@@ -340,22 +347,25 @@ test("l'objectif de l'entête tient sur une rangée — et reste UN seul lien", 
   assert.match(bloc, /<ChevronRight className="h-5 w-5 flex-shrink-0 text-zinc-400 sm:hidden"/, "le chevron qui signale que la rangée est cliquable a disparu");
 });
 
-test("« Enregistrer » ouvre sur la carte — sur TOUS les écrans — et les réglages en dessous", () => {
+test("« Enregistrer » ouvre sur la carte — téléphone et tablette — et les réglages en dessous", () => {
   // Cyprien, 21/09/2026 : « fais comme Strava avec la carte et laisse la personne aller
   // en bas avec tous les réglages qu'il y a déjà ». Puis, le 22/09/2026 devant son
   // ordinateur : « pourquoi il n'y a pas la carte comme sur Strava » — la carte avait été
   // montée en `md:hidden`, décision prise quand la demande portait sur le téléphone, et
-  // le bureau restait devant une photo de montagne décorative. Elle est partout.
+  // le bureau restait devant une photo de montagne décorative.
+  // ⚠️ 29/11/2026, Cyprien : « on va pas courir avec notre PC ». Sur ORDINATEUR (souris), plus
+  // de carte : voir le test suivant. Téléphone et tablette la gardent, quelle que soit la largeur.
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
   // La branche « pas en plein écran » du className de la section (elle en a deux depuis
   // que la carte peut passer en grand écran).
-  const carte = gr.indexOf(': "relative -mx-3 -mt-3 md:mx-0 md:mt-0');
+  // 27/11/2026 : la section porte aussi sa hauteur (même composition partout, Strava).
+  const carte = gr.indexOf(': `relative isolate -mx-3 -mt-3 h-[calc(100dvh-8.5rem)]');
   assert.ok(carte > 0, "le bloc carte a disparu de l'écran « Enregistrer »");
   assert.ok(!/relative -mx-[36] -mt-[36] md:hidden/.test(gr), "la carte est redevenue invisible sur bureau");
   assert.ok(/<CarteDirect\s+position=\{positionCarte\}\s+track=\{traceCarte\}/.test(gr.slice(carte, carte + 700)), "la carte ne suit plus la position ni la trace");
   // Elle est pleine largeur : les marges négatives annulent EXACTEMENT la marge du <main>
   // sur téléphone (`p-3` depuis le 29/09/2026 — « on défile trop ») ; `md:p-6` au-delà.
-  assert.match(codeNu("src/app/dashboard/layout.tsx"), /<main className="flex-1 overflow-auto p-3 md:p-6">/, "le <main> n'a plus p-3 sur téléphone : les marges -mx-3/-mt-3 de la carte ne s'annulent plus");
+  assert.match(codeNu("src/app/dashboard/layout.tsx"), /<main className="flex-1 p-3 md:p-6">/, "le <main> n'a plus p-3 sur téléphone : les marges -mx-3/-mt-3 de la carte ne s'annulent plus");
   // ⚠️ L'ENTÊTE VERT A ÉTÉ RETIRÉ (23/09/2026). Passé SOUS la carte quand celle-ci a pris
   // la tête de l'écran, il ne disait plus rien qu'elle ne dise déjà : un titre, un
   // sous-titre et trois pastilles décoratives, 200 px entre l'action et les réglages.
@@ -371,10 +381,60 @@ test("« Enregistrer » ouvre sur la carte — sur TOUS les écrans — et les r
   const rendu = gr.slice(carte);
   assert.ok(/onClick=\{\(\) => setTargetMode\(m\)\}/.test(rendu), "le choix allure / FC n'est plus sous la carte");
   assert.ok(/onClick=\{sendToWatch\}|sendToWatch\(\)/.test(rendu), "l'envoi vers la montre n'est plus sous la carte");
-  // Les commandes de la carte sont DÉFINIES UNE FOIS (`commandesCarte`) et posées à deux
-  // endroits selon l'écran : dupliquer le JSX dupliquerait l'état qu'il commande.
-  assert.equal([...gr.matchAll(/\{commandesCarte\}/g)].length, 2, "les commandes de la carte ne sont plus posées aux deux emplacements (téléphone et bureau)");
+  // Les commandes de la carte sont DÉFINIES UNE FOIS (`commandesCarte`) et, depuis le
+  // 27/11/2026 (« pareil sur ordinateur »), posées à UN seul endroit sur tous les écrans :
+  // la colonne de droite, au-dessus du bloc de chiffres, comme Strava.
+  assert.equal([...gr.matchAll(/\{commandesCarte\}/g)].length, 1, "les commandes de la carte sont de nouveau posées à deux endroits selon l'écran");
   assert.match(gr, /const commandesCarte = \(/, "les commandes de la carte ne sont plus définies une seule fois");
+});
+
+test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni « Démarrer », ni position demandée (29/11/2026)", () => {
+  // Cyprien : « ça sert à rien de démarrer une course sur PC […] ce qui est utile, c'est
+  // envoyer sur la montre la séance qu'on aimerait faire ». La SOURIS, pas la largeur : une
+  // tablette ou un téléphone à l'horizontale gardent la carte.
+  assert.equal(REQUETE_ORDINATEUR, "(hover: hover) and (pointer: fine)");
+  assert.equal(CACHE_SUR_ORDINATEUR, "[@media(hover:hover)_and_(pointer:fine)]:hidden", "la classe ne reprend plus la même requête que le JavaScript");
+  const fen = (ordi: boolean) => ({ matchMedia: (q: string) => ({ matches: q === REQUETE_ORDINATEUR && ordi }) });
+  assert.equal(estOrdinateur(fen(true)), true);
+  assert.equal(estOrdinateur(fen(false)), false);
+  assert.equal(estOrdinateur(undefined), null, "rendu serveur : on ne sait pas, on ne devine pas");
+  const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+  // La carte : ni rendue ni chargée sur ordinateur en préparation ; cachée en CSS dès le serveur.
+  assert.match(gr, /const carteRendue = ordinateur !== true \|\| phase !== "setup";/);
+  assert.match(gr, /\{carteRendue && \(\s*<section\s+ref=\{sectionCarte\}/, "la carte est encore rendue sur ordinateur");
+  // Relecture du 29/11 : ordinateur à fenêtre étroite → « grand écran » sans carte, page figée.
+  assert.match(gr, /usePleinEcran\(plein && carteRendue\);/, "la page se fige en grand écran alors qu'aucune carte n'est affichée");
+  assert.match(gr, /if \(ordinateur !== false \|\| typeof window === "undefined" \|\| !window\.matchMedia\?\.\("\(max-width: 767px\)"\)\.matches\) return;\s*pleinAuto\.current = true;\s*setPlein\(true\);/, "un ordinateur à fenêtre étroite passe seul en grand écran");
+  assert.match(gr, /md:border-zinc-200 \$\{phase === "setup" \? CACHE_SUR_ORDINATEUR : ""\}`/, "la carte apparaît une fraction de seconde sur ordinateur (pas cachée dès le rendu serveur)");
+  // La position n'est demandée que sur téléphone ou tablette.
+  assert.match(gr, /if \(ordinateur !== false \|\| positionDemandee\.current\) return;\s*positionDemandee\.current = true;\s*demanderPosition\(\);/, "un ordinateur se voit demander sa position pour une carte qu'il n'affiche pas");
+  assert.match(gr, /ordinateur === false \? surveillerPermission\(/);
+  // « Démarrer » du récapitulatif : absent sur ordinateur ; « Envoyer à la montre » devient le bouton principal.
+  assert.match(gr, /\{ordinateur !== true && \(\s*<button\s+onClick=\{\(\) => \(targetMode === "hr" \? startHrSession\(\) : startSession\(\)\)\}\s+className=\{`[^`]*\$\{CACHE_SUR_ORDINATEUR\}`\}/, "« Démarrer » reste sur ordinateur");
+  assert.match(gr, /onClick=\{sendToWatch\}[\s\S]{0,400}className=\{ordinateur\s*\? "[^"]*bg-white[^"]*text-emerald-700/, "sur ordinateur, l'envoi à la montre n'est pas le bouton principal");
+  // Cyprien, 29/11 : « Tes séances du coach » ne sert qu'au téléphone (les lancer sans montre). Sur
+  // ordinateur, la chaîne du coach les pousse déjà sur la montre : le bloc disparaît (rendu + CSS).
+  assert.match(gr, /\{ordinateur !== true && coachSessions\.length > 0 && \(\s*<div className=\{`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 \$\{CACHE_SUR_ORDINATEUR\}`\}>/, "« Tes séances du coach » reste affiché sur ordinateur");
+  // Cyprien, 29/11 : « Libre » n'a plus d'action sur ordinateur (rien à envoyer, pas de Démarrer) → masqué,
+  // dès le rendu serveur (classe) ; et une souris branchée en plein réglage libre ramène à l'objectif.
+  assert.match(gr, /\{ordinateur !== true && \(\s*<div className=\{`mb-4 flex flex-wrap items-center gap-3 \$\{CACHE_SUR_ORDINATEUR\}`\}>\s*<div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">\s*\{\(\[\[false, d\["md\.objectif"\]\], \[true, d\["md\.libre"\]\]\]/, "le choix « Libre » reste proposé sur ordinateur");
+  assert.match(gr, /useEffect\(\(\) => \{ if \(ordinateur === true && libre && phase === "setup"\) setLibre\(false\); \}, \[ordinateur, libre, phase\]\);/, "un ordinateur peut rester en mode libre, sans aucune action");
+  // Relecture du 29/11 : sans FC max, le message renvoyait vers « le mode libre », absent sur ordinateur.
+  assert.equal((gr.match(/\(ordinateur \? d\["hr\.maxInconnueOrdi"\] : d\["hr\.maxInconnue"\]\)/g) ?? []).length, 2, "sur ordinateur, « FC max inconnue » renvoie encore vers le mode libre");
+  for (const lg of ["fr", "en", "de", "es", "pt"]) assert.doesNotMatch(GX[lg]["hr.maxInconnueOrdi"], /libre|free|frei|livre/i, `${lg} : le message ordinateur parle du mode libre`);
+  // Relecture du 29/11 : sur ordinateur, aucun texte ne renvoie à « Démarrer » (astuce du guide montre),
+  // et le capteur cardio Bluetooth, qui ne sert qu'en course, n'est pas proposé.
+  assert.match(gr, /\{ordinateur !== true && <p className=\{`mt-2 text-\[11px\] text-zinc-400 \$\{CACHE_SUR_ORDINATEUR\}`\}>\{GUIDE_TIP\[lang\]/, "sur ordinateur, l'astuce du guide renvoie au bouton « Démarrer » absent");
+  assert.equal((gr.match(/\{ordinateur === true \? null : hrSensor === "on" \? \(/g) ?? []).length, 2, "le capteur cardio Bluetooth est proposé sur ordinateur");
+  assert.equal((gr.match(/<button onClick=\{connectHrSensor\}[^>]*className=\{`\$\{CACHE_SUR_ORDINATEUR\}/g) ?? []).length, 2, "le bouton du capteur apparaît sur ordinateur au rendu serveur");
+  // Le seul chemin qui charge une séance (et dit « clique Démarrer ») est ce bloc, absent sur ordinateur.
+  assert.equal((gr.match(/applyCoachSession\(s\)/g) ?? []).length, 1, "une séance du coach se charge par un autre chemin, peut-être visible sur ordinateur");
+  // Revue de la page (29/11) : un bouton rond allumé se lit « allumé » (vert), plus en noir ;
+  // et le titre du bloc ne répète plus « Allure », que dit déjà le bouton du dessous.
+  const btn = codeNu("src/components/carte/commandesCarte.tsx");
+  assert.match(btn, /\$\{actif \? "bg-white text-emerald-600 ring-2 ring-emerald-500"/, "un bouton allumé n'est plus vert");
+  assert.doesNotMatch(btn, /actif \? "bg-zinc-900/, "un bouton allumé repasse au noir");
+  assert.match(gr, /\? \(libre \? d\["md\.libre"\] : d\["md\.objectif"\]\)/, "le titre du bloc répète de nouveau le mode (« Allure »)");
 });
 
 test("sur téléphone, les plans d'entraînement se lisent en petites cartes et en liste empilée", () => {

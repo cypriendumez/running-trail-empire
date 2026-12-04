@@ -1,5 +1,5 @@
 export const dynamic = "force-dynamic";
-import { UA_PACEVOBOT } from "@/lib/races/robot";
+import { UA_PACEVOBOT, siteExclu } from "@/lib/races/robot";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import * as cheerio from "cheerio";
@@ -693,6 +693,12 @@ export async function POST(req: Request) {
   if (!parCron) {
     const denied = await denyIfNotAdmin(req);
     if (denied) return NextResponse.json({ error: denied }, { status: 403 });
+  }
+  // ⚠️ L'IMPORT LIT jogging-plus.com, refusé (SITES_EXCLUS : défi anti-robot, puis repris
+  // par running.life sans licence). Il ne doit plus rien écrire : 30/11/2026, seules les
+  // sources légales alimentent le calendrier. Le DELETE de maintenance reste permis.
+  if (siteExclu("https://www.jogging-plus.com/")) {
+    return NextResponse.json({ error: "Source refusée (jogging-plus.com, SITES_EXCLUS) : import arrêté." }, { status: 403 });
   }
   const body = await req.json().catch(() => ({}));
   const wpPages = Math.min(body.pages || 25, 113);

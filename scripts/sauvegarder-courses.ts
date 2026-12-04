@@ -11,6 +11,9 @@ const dossier = process.argv[2] ?? `${process.env.HOME}/Desktop/Pacevo/cache-fin
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 
 (async () => {
+  // Le compte exact AVANT la lecture : la sauvegarde doit avoir TOUTES les lignes.
+  const { count, error: eCompte } = await sb.from("races").select("id", { count: "exact", head: true });
+  if (eCompte || count == null) throw new Error(`compte de la table illisible : ${eCompte?.message ?? "aucun compte"}`);
   const rows: unknown[] = [];
   for (let p = 0; ; p++) {
     const { data, error } = await sb.from("races").select("*").order("id").range(p * 1000, p * 1000 + 999);
@@ -18,8 +21,12 @@ const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPAB
     rows.push(...(data ?? [])); if (!data || data.length < 1000) break;
   }
   // Une lecture tronquée donnerait une « sauvegarde » qui ne sauve rien — et l'écriture
-  // qui suit s'en croirait couverte. Le catalogue compte ~15 000 lignes (29/09/2026).
-  if (rows.length < 5000) throw new Error(`lecture anormalement courte (${rows.length} lignes) — sauvegarde refusée`);
+  // qui suit s'en croirait couverte. ⚠️ LE PLANCHER ÉTAIT « 5 000 LIGNES » EN DUR : depuis
+  // le 30/11/2026 (migration 047, finishers et jogging-plus mis de côté), le catalogue
+  // compte une centaine de lignes, et ce plancher aurait fait rougir le mardi et sauter
+  // toutes les étapes suivantes, l'import DATAtourisme compris. On compare donc la
+  // lecture au compte exact pris juste avant (un ajout entre les deux est toléré).
+  if (rows.length < count) throw new Error(`lecture anormalement courte (${rows.length} lignes sur ${count}) — sauvegarde refusée`);
   mkdirSync(dossier, { recursive: true });
   const f = `${dossier}/races-sauvegarde-${new Date().toISOString().slice(0, 16).replace(/:/g, "h")}.json`;
   writeFileSync(f, JSON.stringify(rows));

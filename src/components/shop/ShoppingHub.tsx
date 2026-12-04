@@ -150,7 +150,7 @@ const PRODUCTS: Product[] = (() => {
     ],
   };
   const img = (key: keyof typeof IMGS, i: number) =>
-    `https://images.unsplash.com/${IMGS[key][i % IMGS[key].length]}?w=500&h=350&fit=crop&q=80`;
+    `/img/unsplash/${IMGS[key][i % IMGS[key].length]}?w=500&h=350&fit=crop&q=80`;
 
   // ── Brand-deterministic image lookup ──────────────────────────────────────
   // Brand sets the IMAGE POOL → brand is always coherent.
@@ -181,11 +181,11 @@ const PRODUCTS: Product[] = (() => {
     // `brand` ne sert plus qu'à VARIER l'image de façon déterministe, jamais à choisir
     // la photo de cette marque-là — exactement comme imgTrail juste en dessous.
     const id = ROAD_GENERIC[(brandHash(brand) + ti + cwi) % ROAD_GENERIC.length];
-    return `https://images.unsplash.com/${id}?w=500&h=350&fit=crop&q=80`;
+    return `/img/unsplash/${id}?w=500&h=350&fit=crop&q=80`;
   };
   const imgTrail = (brand: string, ti: number, cwi: number): string => {
     const pool = IMGS.trail;
-    return `https://images.unsplash.com/${pool[(brandHash(brand) + ti + cwi) % pool.length]}?w=500&h=350&fit=crop&q=80`;
+    return `/img/unsplash/${pool[(brandHash(brand) + ti + cwi) % pool.length]}?w=500&h=350&fit=crop&q=80`;
   };
 
   // ── Colorways ────────────────────────────────────────────────────────────────
@@ -372,8 +372,8 @@ const PRODUCTS: Product[] = (() => {
     ["Suunto",   "Race",                       599.99, 92, 50, true,  ["GPS","Running","AMOLED"],          ["AMOLED + cartes détaillées","SuuntoPlus navigation"]],
     ["Apple",    "Watch Ultra 2",              949.99, 88, 61, true,  ["GPS","Titan","Trail","Ultra"],     ["3000 nits + titane 49mm","GPS L1+L5 dual frequency"]],
     ["Apple",    "Watch Series 9",             449.99, 80, 38, true,  ["GPS","Running","ECG"],             ["ECG + crash detection","Siri avancé offline"]],
-    ["Samsung",  "Galaxy Watch Ultra",         599.99, 82, 60, true,  ["GPS","Android","Triathlon"],       ["Triathlon mode complet","Titanium + 100m waterproof"]],
-    ["Samsung",  "Galaxy Watch 7",             299.99, 78, 33, true,  ["GPS","Android","Running"],         ["BioActive sensor avancé","Sleep coaching Samsung"]],
+    ["Samsung",  "Galaxy Watch Ultra",         599.99, 82, 60, true,  ["GPS","AMOLED","Triathlon"],       ["Triathlon mode complet","Titanium + 100m waterproof"]],
+    ["Samsung",  "Galaxy Watch 7",             299.99, 78, 33, true,  ["GPS","AMOLED","Running"],         ["BioActive sensor avancé","Sleep coaching Samsung"]],
     ["Withings", "ScanWatch 2",                299.99, 79, 30, true,  ["GPS","Santé","ECG","Cardio"],      ["ECG + SpO2 médical","Autonomie 30j classique"]],
   ];
 
@@ -944,7 +944,7 @@ export function ShoppingHub() {
               <div className="w-full aspect-square rounded-2xl overflow-hidden border-2 border-zinc-100 group-hover:border-zinc-900 transition shadow-sm">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={`https://images.unsplash.com/${c.img}?w=200&h=200&fit=crop&q=75`}
+                  src={`/img/unsplash/${c.img}?w=200&h=200&fit=crop&q=75`}
                   alt={d[`cat.${c.key}`] ?? c.label}
                   className="w-full h-full object-cover transition-transform duration-300"
                 />
@@ -1051,7 +1051,7 @@ export function ShoppingHub() {
       <div className="flex gap-6">
         {/* ── LEFT SIDEBAR ── */}
         <aside className="hidden lg:block w-52 shrink-0 space-y-0">
-          <div className="sticky top-4 bg-white border border-zinc-200 rounded-2xl p-4">
+          <div className="sticky top-20 bg-white border border-zinc-200 rounded-2xl p-4">
             <div className="flex items-center justify-between mb-4">
               <span className="text-sm font-semibold text-zinc-900 flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4" /> {d["filters"]}

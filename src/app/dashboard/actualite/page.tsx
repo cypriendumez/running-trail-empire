@@ -27,12 +27,9 @@ export default async function ActualitePage() {
   ]);
   return (
     <>
-      {/* La poignée de main TLS avec les domaines d'images est payée AVANT la première
-          image (mesuré : 766 ms pour la première photo, dont l'essentiel en connexion).
-          Les favicons des éditeurs viennent de DuckDuckGo, une par carte. */}
-      <link rel="preconnect" href="https://images.pexels.com" crossOrigin="" />
-      <link rel="preconnect" href="https://images.unsplash.com" crossOrigin="" />
-      <link rel="preconnect" href="https://icons.duckduckgo.com" crossOrigin="" />
+      {/* Plus de `preconnect` vers Pexels, Unsplash ni DuckDuckGo (03/12/2026) : une pré-connexion
+          ouvre déjà une connexion depuis le navigateur du coureur, donc lui donne son adresse IP.
+          Les photos passent par l'optimiseur d'images, depuis notre domaine ; les sources n'ont plus d'icône. */}
       <CommunityFeed initial={initial} />
     </>
   );

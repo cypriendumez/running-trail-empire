@@ -2,9 +2,15 @@
 
 import { tousLesModeles, suggererModeles, toutesLesMarques, compact } from "@/lib/gear/modelesChaussures";
 import { useState, useRef, useEffect , useId, useMemo } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
+import { remettreFichier } from "@/lib/natif/telecharger";
+import { usePlateformeNative } from "@/lib/natif/useAppli";
+import { ACHAT_NATIF, GESTION_ABONNEMENTS } from "@/lib/natif/achatI18n";
+import { verifierTexte } from "@/lib/social/verifierTexte";
+import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { trouver, cotesPourGarage, type ModeleLeger } from "@/lib/shop/indexLeger";
@@ -13,7 +19,6 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
 import type { Lang } from "@/lib/i18n/translations";
-import { JOURS_ESSAI } from "@/lib/billing/access";
 import { PRIX_AFFICHES, euros, moisOfferts } from "@/lib/billing/prix";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { messageAbo, type EtatAbonnement } from "@/lib/billing/etatAbonnement";
@@ -51,7 +56,7 @@ const P: Record<string, Record<string, string>> = {
     "h.none": "Rien à signaler, je suis en bonne santé",
     "f.terrMulti": "plusieurs choix possibles",
     "notif.title": "Notifications", "notif.workout": "Rappels de séance", "notif.goal": "Objectifs atteints", "notif.league": "Classement ligue", "notif.coach": "Conseils du coach IA", "notif.save": "Sauvegarder les préférences", "notif.news": "Résumé du lundi matin", "notif.newsHint": "L'actualité running et trail de la semaine, une fois par semaine. Rien d'autre.", "notif.newsOff": "Tu ne reçois plus le résumé hebdomadaire.",
-    "double.title": "Deux séances par jour", "double.checking": "Vérification de ton volume et de ta forme…", "double.checkFail": "Impossible de vérifier maintenant — le réglage est bien enregistré, le coach appliquera ses propres critères.", "double.ok": "C'est bon : le coach pourra scinder une sortie facile en deux dès que ce sera utile.", "double.blocked": "Enregistré, mais le coach ne doublera pas encore :", "double.kept": "Ton réglage est conservé : dès que ce point sera levé, le plan se scindera tout seul.", "double.noThreshold": "Le double SEUIL (méthode norvégienne) reste hors de portée pour l'instant :", "double.hint": "Le coach pourra scinder une sortie facile en deux (matin + soir) quand ton volume le justifie. Même volume, mieux absorbé — il te dira ce qui manque tant qu'il ne le fait pas.", "privacy.private": "Compte privé", "privacy.privateHint": "Seuls tes amis (vous vous suivez tous les deux) peuvent commenter tes publications.", "privacy.publicHint": "N'importe qui peut commenter les publications que tu rends visibles.",
+    "double.title": "Deux séances par jour", "double.checking": "Vérification de ton volume et de ta forme…", "double.checkFail": "Impossible de vérifier maintenant — le réglage est bien enregistré, le coach appliquera ses propres critères.", "double.ok": "C'est bon : le coach pourra scinder une sortie facile en deux dès que ce sera utile.", "double.blocked": "Enregistré, mais le coach ne doublera pas encore :", "double.kept": "Ton réglage est conservé : dès que ce point sera levé, le plan se scindera tout seul.", "double.noThreshold": "Le double SEUIL (méthode norvégienne) reste hors de portée pour l'instant :", "double.hint": "Le coach pourra scinder une sortie facile en deux (matin + soir) quand ton volume le justifie. Même volume, mieux absorbé — il te dira ce qui manque tant qu'il ne le fait pas.", "privacy.lien": "Contrôles de confidentialité", "privacy.lienHint": "Compte public ou privé, qui voit tes activités, comptes bloqués.", "privacy.private": "Compte privé", "privacy.privateHint": "Chaque nouvel abonné t'envoie une demande ; sans ton accord, il ne voit que ton nom et ta photo. Seuls tes amis (vous vous suivez tous les deux) peuvent commenter.", "privacy.publicHint": "N'importe qui peut commenter les publications que tu rends visibles.",
     "double.seuilTitle": "Méthode norvégienne : double seuil", "double.seuilHint": "Deux journées par semaine avec deux séances au seuil (matin et soir), toutes deux sous le seuil. Réservé aux gros volumes : le coach vérifie ton volume et ton ancienneté.", "double.seuilOk": "Le coach posera deux journées de double seuil par semaine, dès que ta fraîcheur le permet (ni affûtage ni récupération).",
     "guard.title": "Le coach allège quand tu es fatigué", "guard.desc": "Ce n'est pas une option à activer. Dès que ta VFC baisse, que tu signales une douleur, que ton ressenti monte ou que ta charge grimpe trop vite, le coach retire de l'intensité de la semaine — pour tout le monde, à chaque replanification.", "guard.voir": "Voir pourquoi dans le calendrier →",
     "gdpr.title": "Données & confidentialité", "gdpr.desc": "Conformément au RGPD, tu peux récupérer toutes tes données à tout moment.", "gdpr.export": "Exporter mes données (JSON)", "gdpr.exporting": "Export…", "gdpr.privacy": "Politique de confidentialité", "gdpr.delPre": "Pour supprimer ton compte et toutes tes données, écris à ", "gdpr.delPost": " — suppression sous 30 jours.",
@@ -72,8 +77,9 @@ const P: Record<string, Record<string, string>> = {
     "pace.z2": "Z2 (endurance)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Seuil (Z4)", "pace.vma": "VMA (Z5)",
     "shoes.title": "Mon Garage", "shoes.unknown": "Kilométrage inconnu", "shoes.kmSet": "Indique les km parcourus", "shoes.kmPh": "km", "shoes.dropLabel": "de drop", "shoes.stackLabel": "de semelle", "shoes.fromCatalogue": "Cotes reprises de la fiche Pacevo : {cotes}.", "shoes.count": "{n} paire active", "shoes.countP": "{n} paires actives", "shoes.new": "Nouvelle paire", "shoes.brand": "Marque", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Modèle", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Durée de vie (km)", "shoes.buyDate": "Date d'achat", "shoes.addGarage": "Ajouter au garage", "shoes.suggestHint": "Commence à taper la marque puis le modèle — on te suggère les modèles populaires.", "shoes.emptyTitle": "Aucune chaussure dans le garage", "shoes.emptyDesc": "Ajoutez vos paires pour suivre leur kilométrage", "shoes.replace": "À remplacer", "shoes.watch": "Surveiller", "shoes.good": "Bon état", "shoes.km": "{cur} km parcourus · {rem} km restants",
     "sub.title": "Abonnement actuel", "sub.plan": "Plan {tier}", "sub.freeDesc": "Accès limité aux fonctionnalités de base", "sub.proDesc": "Accès complet à toutes les fonctionnalités", "sub.active": "✓ Actif", "sub.free": "Gratuit", "sub.pro": "Pro",
-    "feat.dash": "Dashboard & statistiques", "feat.journal": "Journal intelligent (NLP)", "feat.plans3": "Plans d'entraînement (3 max)", "feat.plansUnli": "Plans d'entraînement illimités", "feat.coach": "Coach IA personnalisé (Claude)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Analyses VMA & zones cardiaques", "feat.sync": "Sync montres GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub & recommandations", "feat.leagues": "Ligues & classements",
-    "sub.renouvelle": "Prochain prélèvement le {d}", "sub.annule": "Résilié — ton accès reste ouvert jusqu'au {d}", "sub.essai": "Essai gratuit jusqu'au {d}, aucun prélèvement d'ici là", "sub.echec": "Ton dernier paiement a échoué. Mets ta carte à jour pour ne pas perdre l'accès.", "sub.manage": "Gérer mon abonnement", "sub.manageDesc": "Changer de formule, passer au tarif annuel, mettre à jour ta carte, récupérer tes factures ou résilier.", "sub.manageCta": "Ouvrir mon espace de facturation", "sub.manageOpening": "Ouverture…", "sub.manageErr": "Impossible d'ouvrir l'espace de facturation. Réessaie dans un instant.", "sub.cancelNote": "Si tu résilies, ton accès reste ouvert jusqu'à la fin de la période déjà payée — aucun prélèvement ensuite.", "sub.secure": "Paiement et facturation gérés par Stripe. Pacevo ne voit jamais ton numéro de carte.", "sub.goPro": "Passer à Starter ou Premium", "sub.unlock": "Débloquez le module IA", "sub.perMonth": "/mois", "sub.yearly": "{an}/an · {mois} mois offerts", "sub.trial": "Commencer l'essai gratuit de {n} jours",
+    "feat.dash": "Dashboard & statistiques", "feat.journal": "Journal intelligent (NLP)", "feat.plans3": "Plans d'entraînement (3 max)", "feat.plansUnli": "Plans d'entraînement illimités", "feat.coach": "Analyses et conseils rédigés par IA (Gemini)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Analyses VMA & zones cardiaques", "feat.sync": "Sync montres GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub & recommandations", "feat.leagues": "Ligues & classements",
+    "sub.renouvelle": "Prochain prélèvement le {d}", "sub.annule": "Résilié — ton accès reste ouvert jusqu'au {d}", "sub.essai": "Essai gratuit jusqu'au {d}, aucun prélèvement d'ici là", "sub.echec": "Ton dernier paiement a échoué. Mets ta carte à jour pour ne pas perdre l'accès.", "sub.manage": "Gérer mon abonnement", "sub.manageDesc": "Changer de formule, passer au tarif annuel, mettre à jour ta carte, récupérer tes factures ou résilier.", "sub.manageCta": "Ouvrir mon espace de facturation", "sub.manageOpening": "Ouverture…", "sub.manageErr": "Impossible d'ouvrir l'espace de facturation. Réessaie dans un instant.", "sub.cancelNote": "Si tu résilies, ton accès reste ouvert jusqu'à la fin de la période déjà payée — aucun prélèvement ensuite.", "sub.secure": "Paiement et facturation gérés par Stripe. Pacevo ne voit jamais ton numéro de carte.", "sub.goPro": "Passer à Starter ou Premium", "sub.unlock": "Débloquez le module IA", "sub.perMonth": "/mois", "sub.yearly": "{an}/an · {mois} mois offerts", "sub.trial": "Voir les formules : il te reste {n} jours d'essai", "sub.voir": "Voir les formules", "sub.venteFermee": "Les abonnements payants ne sont pas encore ouverts. Ton compte gratuit reste disponible.",
+    "resil.title": "Résilier mon abonnement", "resil.desc": "Tu peux mettre fin à ton abonnement à tout moment, sans frais et sans te justifier.", "resil.cta": "Résilier mon abonnement", "resil.recapTitle": "Récapitulatif avant résiliation", "resil.recapContrat": "Contrat : abonnement {f}.", "resil.recapFin": "Ton accès reste ouvert jusqu'au {d}. Aucun prélèvement après cette date.", "resil.recapFinInconnue": "Ton accès reste ouvert jusqu'à la fin de la période déjà payée. Aucun prélèvement ensuite.", "resil.recapEffets": "Ensuite, ton compte passe au palier gratuit : rien n'est effacé, tes activités continuent d'être synchronisées.", "resil.recapEmail": "Une confirmation te sera envoyée par e-mail à {email}.", "resil.confirm": "Confirmer la résiliation", "resil.sending": "Envoi…", "resil.ok": "C'est fait : ta résiliation est enregistrée.", "resil.okFin": "Ton accès reste ouvert jusqu'au {d}, sans aucun prélèvement ensuite.", "resil.okEmail": "Une confirmation part par e-mail à {email}.", "resil.err": "Ta résiliation n'a pas pu être enregistrée. Réessaie dans un instant, ou écris-nous à {email}.", "resil.retour": "Retour", "resil.store": "Abonnement souscrit dans l'application iOS ou Android ? Il se résilie dans la gestion des abonnements de ton compte : sur iPhone, Réglages → ton nom → Abonnements ; sur Android, Play Store → ta photo → Paiements et abonnements → Abonnements.",
     "retr.title": "Droit de rétractation", "retr.desc": "Tu as souscrit ton abonnement le {d}. Tu peux y renoncer jusqu'au {fin} inclus, sans te justifier : tu paies seulement la part du service déjà fournie, le reste t'est remboursé.", "retr.cta": "Renoncer au contrat ici", "retr.formTitle": "Confirmer ta rétractation", "retr.nom": "Ton nom et prénom", "retr.contrat": "Contrat concerné : abonnement {f}, souscrit le {d}.", "retr.accuse": "L'accusé de réception sera envoyé à {email}.", "retr.confirm": "Confirmer ma rétractation", "retr.sending": "Envoi…", "retr.ok": "C'est fait : ta rétractation est enregistrée. Un accusé de réception vient de partir à {email}.", "retr.okRembourse": "Remboursement : {m}, sous 14 jours au plus tard, sur ton moyen de paiement.", "retr.okRien": "Rien n'avait été prélevé : il n'y a rien à rembourser.", "retr.okManuel": "La part non utilisée de ton paiement te sera remboursée sous 14 jours au plus tard.", "retr.err": "La demande n'a pas pu être envoyée. Réessaie dans un instant, ou écris-nous à {email}.",
     "t.saveErr": "Erreur lors de la sauvegarde", "t.saveOk": "Profil mis à jour", "t.uploadErr": "Erreur lors de l'upload", "t.photoOk": "Photo de profil mise à jour", "t.netErr": "Erreur réseau", "t.goalsSql": "Objectifs pas encore activés — lance le SQL fourni dans Supabase.", "t.createErr": "Erreur lors de la création", "t.goalAdd": "Objectif ajouté", "t.goalDel": "Objectif supprimé", "t.addErr": "Erreur lors de l'ajout", "t.shoeAdd": "Chaussure ajoutée", "t.shoeDel": "Chaussure retirée du garage", "t.exportOk": "Tes données ont été exportées (JSON).", "t.exportErr": "Export impossible, réessaie.",
   },
@@ -94,7 +100,7 @@ const P: Record<string, Record<string, string>> = {
     "h.none": "Nothing to report, I'm in good health",
     "f.terrMulti": "select all that apply",
     "notif.title": "Notifications", "notif.workout": "Workout reminders", "notif.goal": "Goals achieved", "notif.league": "League ranking", "notif.coach": "AI coach tips", "notif.save": "Save preferences", "notif.news": "Monday morning digest", "notif.newsHint": "The week in running and trail, once a week. Nothing else.", "notif.newsOff": "You no longer receive the weekly digest.",
-    "double.title": "Two sessions a day", "double.checking": "Checking your volume and form…", "double.checkFail": "Cannot check right now — the setting is saved, and the coach will apply its own criteria.", "double.ok": "All set: the coach may split an easy run in two as soon as it helps.", "double.blocked": "Saved, but the coach will not double yet:", "double.kept": "Your setting is kept: as soon as this is cleared, the plan will split on its own.", "double.noThreshold": "Double THRESHOLD (Norwegian method) is out of reach for now:", "double.hint": "The coach may split an easy run in two (morning + evening) when your volume justifies it. Same volume, better absorbed — it will tell you what is missing until then.", "privacy.private": "Private account", "privacy.privateHint": "Only your friends (you follow each other) can comment on your posts.", "privacy.publicHint": "Anyone can comment on the posts you make visible.",
+    "double.title": "Two sessions a day", "double.checking": "Checking your volume and form…", "double.checkFail": "Cannot check right now — the setting is saved, and the coach will apply its own criteria.", "double.ok": "All set: the coach may split an easy run in two as soon as it helps.", "double.blocked": "Saved, but the coach will not double yet:", "double.kept": "Your setting is kept: as soon as this is cleared, the plan will split on its own.", "double.noThreshold": "Double THRESHOLD (Norwegian method) is out of reach for now:", "double.hint": "The coach may split an easy run in two (morning + evening) when your volume justifies it. Same volume, better absorbed — it will tell you what is missing until then.", "privacy.lien": "Privacy controls", "privacy.lienHint": "Public or private account, who sees your activities, blocked accounts.", "privacy.private": "Private account", "privacy.privateHint": "Every new follower sends you a request; until you accept, they only see your name and photo. Only your friends (you follow each other) can comment.", "privacy.publicHint": "Anyone can comment on the posts you make visible.",
     "double.seuilTitle": "Norwegian method: double threshold", "double.seuilHint": "Two days a week with two threshold sessions (morning and evening), both below threshold. For high mileage only: the coach checks your volume and experience.", "double.seuilOk": "The coach will set two double-threshold days a week, whenever your freshness allows (no taper, no recovery).",
     "guard.title": "Your coach eases off when you're tired", "guard.desc": "This is not a setting to switch on. As soon as your HRV drops, you report a pain, your perceived effort climbs or your load rises too fast, the coach takes intensity out of the week — for everyone, at every replanning.", "guard.voir": "See why in your calendar →",
     "gdpr.title": "Data & privacy", "gdpr.desc": "Under GDPR, you can retrieve all your data at any time.", "gdpr.export": "Export my data (JSON)", "gdpr.exporting": "Exporting…", "gdpr.privacy": "Privacy policy", "gdpr.delPre": "To delete your account and all your data, email ", "gdpr.delPost": " — deletion within 30 days.",
@@ -115,8 +121,9 @@ const P: Record<string, Record<string, string>> = {
     "pace.z2": "Z2 (endurance)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Threshold (Z4)", "pace.vma": "vVO2max (Z5)",
     "shoes.title": "My Garage", "shoes.unknown": "Mileage unknown", "shoes.kmSet": "Enter the kilometres run", "shoes.kmPh": "km", "shoes.dropLabel": "drop", "shoes.stackLabel": "stack", "shoes.fromCatalogue": "Specs taken from the Pacevo entry: {cotes}.", "shoes.count": "{n} active pair", "shoes.countP": "{n} active pairs", "shoes.new": "New pair", "shoes.brand": "Brand", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Model", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Lifespan (km)", "shoes.buyDate": "Purchase date", "shoes.addGarage": "Add to garage", "shoes.suggestHint": "Start typing the brand then the model — we suggest popular models.", "shoes.emptyTitle": "No shoes in the garage", "shoes.emptyDesc": "Add your pairs to track their mileage", "shoes.replace": "Replace", "shoes.watch": "Watch", "shoes.good": "Good", "shoes.km": "{cur} km run · {rem} km left",
     "sub.title": "Current subscription", "sub.plan": "{tier} plan", "sub.freeDesc": "Limited access to basic features", "sub.proDesc": "Full access to all features", "sub.active": "✓ Active", "sub.free": "Free", "sub.pro": "Pro",
-    "feat.dash": "Dashboard & stats", "feat.journal": "Smart journal (NLP)", "feat.plans3": "Training plans (3 max)", "feat.plansUnli": "Unlimited training plans", "feat.coach": "Personalized AI coach (Claude)", "feat.ghost": "AI Ghost Runner", "feat.vma": "vVO2max & HR-zone analysis", "feat.sync": "GPS watch sync (Garmin, Polar…)", "feat.shop": "Shopping Hub & recommendations", "feat.leagues": "Leagues & rankings",
-    "sub.renouvelle": "Next charge on {d}", "sub.annule": "Cancelled — your access stays open until {d}", "sub.essai": "Free trial until {d}, nothing charged before then", "sub.echec": "Your last payment failed. Update your card to keep your access.", "sub.manage": "Manage my subscription", "sub.manageDesc": "Switch plan, move to yearly billing, update your card, download invoices or cancel.", "sub.manageCta": "Open my billing portal", "sub.manageOpening": "Opening…", "sub.manageErr": "Could not open the billing portal. Try again in a moment.", "sub.cancelNote": "If you cancel, your access stays open until the end of the period you already paid for — nothing is charged after that.", "sub.secure": "Payments and billing handled by Stripe. Pacevo never sees your card number.", "sub.goPro": "Upgrade to Starter or Premium", "sub.unlock": "Unlock the AI module", "sub.perMonth": "/mo", "sub.yearly": "{an}/yr · {mois} months free", "sub.trial": "Start the {n}-day free trial",
+    "feat.dash": "Dashboard & stats", "feat.journal": "Smart journal (NLP)", "feat.plans3": "Training plans (3 max)", "feat.plansUnli": "Unlimited training plans", "feat.coach": "AI-written analyses and tips (Gemini)", "feat.ghost": "AI Ghost Runner", "feat.vma": "vVO2max & HR-zone analysis", "feat.sync": "GPS watch sync (Garmin, Polar…)", "feat.shop": "Shopping Hub & recommendations", "feat.leagues": "Leagues & rankings",
+    "sub.renouvelle": "Next charge on {d}", "sub.annule": "Cancelled — your access stays open until {d}", "sub.essai": "Free trial until {d}, nothing charged before then", "sub.echec": "Your last payment failed. Update your card to keep your access.", "sub.manage": "Manage my subscription", "sub.manageDesc": "Switch plan, move to yearly billing, update your card, download invoices or cancel.", "sub.manageCta": "Open my billing portal", "sub.manageOpening": "Opening…", "sub.manageErr": "Could not open the billing portal. Try again in a moment.", "sub.cancelNote": "If you cancel, your access stays open until the end of the period you already paid for — nothing is charged after that.", "sub.secure": "Payments and billing handled by Stripe. Pacevo never sees your card number.", "sub.goPro": "Upgrade to Starter or Premium", "sub.unlock": "Unlock the AI module", "sub.perMonth": "/mo", "sub.yearly": "{an}/yr · {mois} months free", "sub.trial": "See the plans: {n} trial days left", "sub.voir": "See the plans", "sub.venteFermee": "Paid subscriptions are not open yet. Your free account remains available.",
+    "resil.title": "Cancel my subscription", "resil.desc": "You can end your subscription at any time, free of charge and without giving a reason.", "resil.cta": "Cancel my subscription", "resil.recapTitle": "Summary before cancelling", "resil.recapContrat": "Contract: {f} subscription.", "resil.recapFin": "Your access stays open until {d}. Nothing is charged after that date.", "resil.recapFinInconnue": "Your access stays open until the end of the period already paid for. Nothing is charged after that.", "resil.recapEffets": "After that, your account moves to the free tier: nothing is deleted and your activities keep syncing.", "resil.recapEmail": "A confirmation will be emailed to {email}.", "resil.confirm": "Confirm cancellation", "resil.sending": "Sending…", "resil.ok": "Done: your cancellation is recorded.", "resil.okFin": "Your access stays open until {d}, with nothing charged after that.", "resil.okEmail": "A confirmation is on its way to {email}.", "resil.err": "Your cancellation could not be recorded. Try again in a moment, or write to us at {email}.", "resil.retour": "Back", "resil.store": "Subscribed in the iOS or Android app? You cancel it in your account's subscription settings: on iPhone, Settings → your name → Subscriptions; on Android, Play Store → your photo → Payments & subscriptions → Subscriptions.",
     "retr.title": "Right of withdrawal", "retr.desc": "You took out your subscription on {d}. You can withdraw until {fin} inclusive, without giving a reason: you only pay for the part of the service already provided, the rest is refunded.", "retr.cta": "Withdraw from contract here", "retr.formTitle": "Confirm your withdrawal", "retr.nom": "Your full name", "retr.contrat": "Contract concerned: {f} subscription, taken out on {d}.", "retr.accuse": "The acknowledgement will be sent to {email}.", "retr.confirm": "Confirm my withdrawal", "retr.sending": "Sending…", "retr.ok": "Done: your withdrawal is recorded. An acknowledgement has just been sent to {email}.", "retr.okRembourse": "Refund: {m}, within 14 days at the latest, to your payment method.", "retr.okRien": "Nothing had been charged: there is nothing to refund.", "retr.okManuel": "The unused part of your payment will be refunded within 14 days at the latest.", "retr.err": "The request could not be sent. Try again in a moment, or write to us at {email}.",
     "t.saveErr": "Error while saving", "t.saveOk": "Profile updated", "t.uploadErr": "Upload error", "t.photoOk": "Profile photo updated", "t.netErr": "Network error", "t.goalsSql": "Goals not enabled yet — run the provided SQL in Supabase.", "t.createErr": "Error while creating", "t.goalAdd": "Goal added", "t.goalDel": "Goal deleted", "t.addErr": "Error while adding", "t.shoeAdd": "Shoe added", "t.shoeDel": "Shoe removed from garage", "t.exportOk": "Your data has been exported (JSON).", "t.exportErr": "Export failed, try again.",
   },
@@ -137,7 +144,7 @@ const P: Record<string, Record<string, string>> = {
     "h.none": "Nichts zu melden, ich bin gesund",
     "f.terrMulti": "Mehrfachauswahl möglich",
     "notif.title": "Benachrichtigungen", "notif.workout": "Trainings-Erinnerungen", "notif.goal": "Erreichte Ziele", "notif.league": "Liga-Ranking", "notif.coach": "Tipps des KI-Coachs", "notif.save": "Einstellungen speichern", "notif.news": "Montagmorgen-Überblick", "notif.newsHint": "Die Laufwoche, einmal pro Woche. Sonst nichts.", "notif.newsOff": "Du erhältst den wöchentlichen Überblick nicht mehr.",
-    "double.title": "Zwei Einheiten pro Tag", "double.checking": "Umfang und Form werden geprüft…", "double.checkFail": "Prüfung derzeit nicht möglich — die Einstellung ist gespeichert, der Coach wendet seine eigenen Kriterien an.", "double.ok": "Passt: Der Coach kann einen lockeren Lauf teilen, sobald es sinnvoll ist.", "double.blocked": "Gespeichert, aber der Coach verdoppelt noch nicht:", "double.kept": "Deine Einstellung bleibt erhalten: Sobald das erfüllt ist, teilt sich der Plan von selbst.", "double.noThreshold": "Doppelte SCHWELLE (norwegische Methode) ist vorerst außer Reichweite:", "double.hint": "Der Coach kann einen lockeren Lauf teilen (morgens + abends), wenn dein Umfang es rechtfertigt. Gleicher Umfang, besser verkraftet — bis dahin sagt er dir, was fehlt.", "privacy.private": "Privates Konto", "privacy.privateHint": "Nur deine Freunde (ihr folgt euch gegenseitig) können deine Beiträge kommentieren.", "privacy.publicHint": "Jede Person kann die Beiträge kommentieren, die du sichtbar machst.",
+    "double.title": "Zwei Einheiten pro Tag", "double.checking": "Umfang und Form werden geprüft…", "double.checkFail": "Prüfung derzeit nicht möglich — die Einstellung ist gespeichert, der Coach wendet seine eigenen Kriterien an.", "double.ok": "Passt: Der Coach kann einen lockeren Lauf teilen, sobald es sinnvoll ist.", "double.blocked": "Gespeichert, aber der Coach verdoppelt noch nicht:", "double.kept": "Deine Einstellung bleibt erhalten: Sobald das erfüllt ist, teilt sich der Plan von selbst.", "double.noThreshold": "Doppelte SCHWELLE (norwegische Methode) ist vorerst außer Reichweite:", "double.hint": "Der Coach kann einen lockeren Lauf teilen (morgens + abends), wenn dein Umfang es rechtfertigt. Gleicher Umfang, besser verkraftet — bis dahin sagt er dir, was fehlt.", "privacy.lien": "Privatsphäre-Einstellungen", "privacy.lienHint": "Öffentliches oder privates Konto, wer deine Aktivitäten sieht, blockierte Konten.", "privacy.private": "Privates Konto", "privacy.privateHint": "Jeder neue Follower schickt dir eine Anfrage; ohne deine Zustimmung sieht er nur Name und Foto. Nur deine Freunde (ihr folgt euch gegenseitig) können kommentieren.", "privacy.publicHint": "Jede Person kann die Beiträge kommentieren, die du sichtbar machst.",
     "double.seuilTitle": "Norwegische Methode: doppelte Schwelle", "double.seuilHint": "Zwei Tage pro Woche mit zwei Schwelleneinheiten (morgens und abends), beide unter der Schwelle. Nur für hohe Umfänge: Der Coach prüft deinen Umfang und deine Erfahrung.", "double.seuilOk": "Der Coach plant zwei Tage mit doppelter Schwelle pro Woche, sobald deine Frische es erlaubt (kein Tapering, keine Erholung).",
     "guard.title": "Dein Coach nimmt Tempo raus, wenn du müde bist", "guard.desc": "Das ist keine Option zum Einschalten. Sobald deine HRV sinkt, du Schmerzen meldest, dein Empfinden steigt oder deine Belastung zu schnell wächst, nimmt der Coach Intensität aus der Woche — bei allen, bei jeder Neuplanung.", "guard.voir": "Im Kalender nachlesen, warum →",
     "gdpr.title": "Daten & Datenschutz", "gdpr.desc": "Gemäß DSGVO kannst du jederzeit alle deine Daten abrufen.", "gdpr.export": "Meine Daten exportieren (JSON)", "gdpr.exporting": "Export…", "gdpr.privacy": "Datenschutzerklärung", "gdpr.delPre": "Um dein Konto und alle Daten zu löschen, schreibe an ", "gdpr.delPost": " — Löschung innerhalb von 30 Tagen.",
@@ -158,8 +165,9 @@ const P: Record<string, Record<string, string>> = {
     "pace.z2": "Z2 (Ausdauer)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Schwelle (Z4)", "pace.vma": "vVO2max (Z5)",
     "shoes.title": "Meine Garage", "shoes.unknown": "Kilometerstand unbekannt", "shoes.kmSet": "Gelaufene Kilometer eintragen", "shoes.kmPh": "km", "shoes.dropLabel": "Sprengung", "shoes.stackLabel": "Sohlenhöhe", "shoes.fromCatalogue": "Maße aus dem Pacevo-Datenblatt übernommen: {cotes}.", "shoes.count": "{n} aktives Paar", "shoes.countP": "{n} aktive Paare", "shoes.new": "Neues Paar", "shoes.brand": "Marke", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Modell", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Lebensdauer (km)", "shoes.buyDate": "Kaufdatum", "shoes.addGarage": "Zur Garage hinzufügen", "shoes.suggestHint": "Tippe Marke und Modell — wir schlagen beliebte Modelle vor.", "shoes.emptyTitle": "Keine Schuhe in der Garage", "shoes.emptyDesc": "Füge deine Paare hinzu, um die Kilometer zu verfolgen", "shoes.replace": "Ersetzen", "shoes.watch": "Beobachten", "shoes.good": "Guter Zustand", "shoes.km": "{cur} km gelaufen · {rem} km übrig",
     "sub.title": "Aktuelles Abo", "sub.plan": "{tier}-Plan", "sub.freeDesc": "Eingeschränkter Zugang zu Basisfunktionen", "sub.proDesc": "Voller Zugang zu allen Funktionen", "sub.active": "✓ Aktiv", "sub.free": "Kostenlos", "sub.pro": "Pro",
-    "feat.dash": "Dashboard & Statistiken", "feat.journal": "Intelligentes Tagebuch (NLP)", "feat.plans3": "Trainingspläne (max. 3)", "feat.plansUnli": "Unbegrenzte Trainingspläne", "feat.coach": "Personalisierter KI-Coach (Claude)", "feat.ghost": "KI Ghost Runner", "feat.vma": "vVO2max- & HF-Zonen-Analyse", "feat.sync": "GPS-Uhr-Sync (Garmin, Polar…)", "feat.shop": "Shopping-Hub & Empfehlungen", "feat.leagues": "Ligen & Ranglisten",
-    "sub.renouvelle": "Nächste Abbuchung am {d}", "sub.annule": "Gekündigt — dein Zugang bleibt bis zum {d}", "sub.essai": "Kostenlos testen bis {d}, vorher wird nichts abgebucht", "sub.echec": "Deine letzte Zahlung ist fehlgeschlagen. Aktualisiere deine Karte, um den Zugang zu behalten.", "sub.manage": "Abo verwalten", "sub.manageDesc": "Tarif wechseln, auf Jahreszahlung umstellen, Karte aktualisieren, Rechnungen laden oder kündigen.", "sub.manageCta": "Rechnungsbereich öffnen", "sub.manageOpening": "Wird geöffnet…", "sub.manageErr": "Der Rechnungsbereich lässt sich nicht öffnen. Versuch es gleich noch einmal.", "sub.cancelNote": "Bei einer Kündigung bleibt dein Zugang bis zum Ende des bereits bezahlten Zeitraums bestehen — danach wird nichts mehr abgebucht.", "sub.secure": "Zahlung und Abrechnung über Stripe. Pacevo sieht deine Kartennummer nie.", "sub.goPro": "Auf Starter oder Premium wechseln", "sub.unlock": "KI-Modul freischalten", "sub.perMonth": "/Monat", "sub.yearly": "{an}/Jahr · {mois} Monate geschenkt", "sub.trial": "{n} Tage kostenlos testen",
+    "feat.dash": "Dashboard & Statistiken", "feat.journal": "Intelligentes Tagebuch (NLP)", "feat.plans3": "Trainingspläne (max. 3)", "feat.plansUnli": "Unbegrenzte Trainingspläne", "feat.coach": "Von KI verfasste Analysen und Hinweise (Gemini)", "feat.ghost": "KI Ghost Runner", "feat.vma": "vVO2max- & HF-Zonen-Analyse", "feat.sync": "GPS-Uhr-Sync (Garmin, Polar…)", "feat.shop": "Shopping-Hub & Empfehlungen", "feat.leagues": "Ligen & Ranglisten",
+    "sub.renouvelle": "Nächste Abbuchung am {d}", "sub.annule": "Gekündigt — dein Zugang bleibt bis zum {d}", "sub.essai": "Kostenlos testen bis {d}, vorher wird nichts abgebucht", "sub.echec": "Deine letzte Zahlung ist fehlgeschlagen. Aktualisiere deine Karte, um den Zugang zu behalten.", "sub.manage": "Abo verwalten", "sub.manageDesc": "Tarif wechseln, auf Jahreszahlung umstellen, Karte aktualisieren, Rechnungen laden oder kündigen.", "sub.manageCta": "Rechnungsbereich öffnen", "sub.manageOpening": "Wird geöffnet…", "sub.manageErr": "Der Rechnungsbereich lässt sich nicht öffnen. Versuch es gleich noch einmal.", "sub.cancelNote": "Bei einer Kündigung bleibt dein Zugang bis zum Ende des bereits bezahlten Zeitraums bestehen — danach wird nichts mehr abgebucht.", "sub.secure": "Zahlung und Abrechnung über Stripe. Pacevo sieht deine Kartennummer nie.", "sub.goPro": "Auf Starter oder Premium wechseln", "sub.unlock": "KI-Modul freischalten", "sub.perMonth": "/Monat", "sub.yearly": "{an}/Jahr · {mois} Monate geschenkt", "sub.trial": "Tarife ansehen: noch {n} Testtage", "sub.voir": "Tarife ansehen", "sub.venteFermee": "Kostenpflichtige Abos sind noch nicht verfügbar. Dein Gratis-Konto bleibt dir erhalten.",
+    "resil.title": "Mein Abo kündigen", "resil.desc": "Du kannst dein Abo jederzeit kündigen, kostenlos und ohne Begründung.", "resil.cta": "Mein Abo kündigen", "resil.recapTitle": "Zusammenfassung vor der Kündigung", "resil.recapContrat": "Vertrag: {f}-Abo.", "resil.recapFin": "Dein Zugang bleibt bis zum {d} offen. Danach wird nichts mehr abgebucht.", "resil.recapFinInconnue": "Dein Zugang bleibt bis zum Ende des bereits bezahlten Zeitraums offen. Danach wird nichts mehr abgebucht.", "resil.recapEffets": "Danach wechselt dein Konto auf die Gratis-Stufe: Nichts wird gelöscht, deine Aktivitäten werden weiter synchronisiert.", "resil.recapEmail": "Eine Bestätigung wird per E-Mail an {email} gesendet.", "resil.confirm": "Kündigung bestätigen", "resil.sending": "Wird gesendet…", "resil.ok": "Erledigt: Deine Kündigung ist erfasst.", "resil.okFin": "Dein Zugang bleibt bis zum {d} offen, danach wird nichts mehr abgebucht.", "resil.okEmail": "Eine Bestätigung ist unterwegs an {email}.", "resil.err": "Deine Kündigung konnte nicht erfasst werden. Versuch es gleich noch einmal oder schreib uns an {email}.", "resil.retour": "Zurück", "resil.store": "In der iOS- oder Android-App abonniert? Du kündigst in der Abo-Verwaltung deines Kontos: auf dem iPhone Einstellungen → dein Name → Abonnements; auf Android Play Store → dein Profilbild → Zahlungen und Abos → Abos.",
     "retr.title": "Widerrufsrecht", "retr.desc": "Du hast dein Abo am {d} abgeschlossen. Du kannst es bis einschließlich {fin} ohne Angabe von Gründen widerrufen: Du zahlst nur den bereits erbrachten Teil der Leistung, der Rest wird erstattet.", "retr.cta": "Vertrag hier widerrufen", "retr.formTitle": "Widerruf bestätigen", "retr.nom": "Dein vollständiger Name", "retr.contrat": "Betroffener Vertrag: {f}-Abo, abgeschlossen am {d}.", "retr.accuse": "Die Eingangsbestätigung wird an {email} gesendet.", "retr.confirm": "Widerruf bestätigen", "retr.sending": "Wird gesendet…", "retr.ok": "Erledigt: Dein Widerruf ist erfasst. Eine Eingangsbestätigung wurde gerade an {email} gesendet.", "retr.okRembourse": "Erstattung: {m}, spätestens innerhalb von 14 Tagen, auf dein Zahlungsmittel.", "retr.okRien": "Es war nichts abgebucht: Es gibt nichts zu erstatten.", "retr.okManuel": "Der nicht genutzte Teil deiner Zahlung wird spätestens innerhalb von 14 Tagen erstattet.", "retr.err": "Die Anfrage konnte nicht gesendet werden. Versuche es gleich noch einmal oder schreib uns an {email}.",
     "t.saveErr": "Fehler beim Speichern", "t.saveOk": "Profil aktualisiert", "t.uploadErr": "Upload-Fehler", "t.photoOk": "Profilbild aktualisiert", "t.netErr": "Netzwerkfehler", "t.goalsSql": "Ziele noch nicht aktiviert — führe das bereitgestellte SQL in Supabase aus.", "t.createErr": "Fehler beim Erstellen", "t.goalAdd": "Ziel hinzugefügt", "t.goalDel": "Ziel gelöscht", "t.addErr": "Fehler beim Hinzufügen", "t.shoeAdd": "Schuh hinzugefügt", "t.shoeDel": "Schuh aus der Garage entfernt", "t.exportOk": "Deine Daten wurden exportiert (JSON).", "t.exportErr": "Export fehlgeschlagen, versuche es erneut.",
   },
@@ -180,7 +188,7 @@ const P: Record<string, Record<string, string>> = {
     "h.none": "Nada que señalar, estoy bien de salud",
     "f.terrMulti": "varias opciones posibles",
     "notif.title": "Notificaciones", "notif.workout": "Recordatorios de sesión", "notif.goal": "Objetivos logrados", "notif.league": "Clasificación de liga", "notif.coach": "Consejos del entrenador IA", "notif.save": "Guardar preferencias", "notif.news": "Resumen del lunes por la mañana", "notif.newsHint": "La semana del running y el trail, una vez por semana. Nada más.", "notif.newsOff": "Ya no recibes el resumen semanal.",
-    "double.title": "Dos sesiones al día", "double.checking": "Comprobando tu volumen y tu forma…", "double.checkFail": "No se puede comprobar ahora — el ajuste está guardado y el entrenador aplicará sus criterios.", "double.ok": "Listo: el entrenador podrá dividir una tirada suave en cuanto sea útil.", "double.blocked": "Guardado, pero el entrenador aún no doblará:", "double.kept": "Tu ajuste se conserva: en cuanto se resuelva, el plan se dividirá solo.", "double.noThreshold": "El doble UMBRAL (método noruego) queda fuera de alcance por ahora:", "double.hint": "El entrenador podrá dividir una tirada suave en dos (mañana + tarde) cuando tu volumen lo justifique. Mismo volumen, mejor asimilado — hasta entonces te dirá qué falta.", "privacy.private": "Cuenta privada", "privacy.privateHint": "Solo tus amigos (os seguís mutuamente) pueden comentar tus publicaciones.", "privacy.publicHint": "Cualquiera puede comentar las publicaciones que hagas visibles.",
+    "double.title": "Dos sesiones al día", "double.checking": "Comprobando tu volumen y tu forma…", "double.checkFail": "No se puede comprobar ahora — el ajuste está guardado y el entrenador aplicará sus criterios.", "double.ok": "Listo: el entrenador podrá dividir una tirada suave en cuanto sea útil.", "double.blocked": "Guardado, pero el entrenador aún no doblará:", "double.kept": "Tu ajuste se conserva: en cuanto se resuelva, el plan se dividirá solo.", "double.noThreshold": "El doble UMBRAL (método noruego) queda fuera de alcance por ahora:", "double.hint": "El entrenador podrá dividir una tirada suave en dos (mañana + tarde) cuando tu volumen lo justifique. Mismo volumen, mejor asimilado — hasta entonces te dirá qué falta.", "privacy.lien": "Controles de privacidad", "privacy.lienHint": "Cuenta pública o privada, quién ve tus actividades, cuentas bloqueadas.", "privacy.private": "Cuenta privada", "privacy.privateHint": "Cada nuevo seguidor te envía una solicitud; sin tu permiso, solo ve tu nombre y tu foto. Solo tus amigos (os seguís mutuamente) pueden comentar.", "privacy.publicHint": "Cualquiera puede comentar las publicaciones que hagas visibles.",
     "double.seuilTitle": "Método noruego: doble umbral", "double.seuilHint": "Dos días por semana con dos sesiones de umbral (mañana y tarde), ambas por debajo del umbral. Solo para grandes volúmenes: el entrenador comprueba tu volumen y tu experiencia.", "double.seuilOk": "El entrenador pondrá dos días de doble umbral por semana, en cuanto tu frescura lo permita (ni puesta a punto ni recuperación).",
     "guard.title": "Tu entrenador afloja cuando estás cansado", "guard.desc": "No es una opción que haya que activar. En cuanto tu VFC baja, señalas un dolor, tu sensación sube o tu carga crece demasiado rápido, el entrenador quita intensidad de la semana: para todos, en cada replanificación.", "guard.voir": "Ver por qué en el calendario →",
     "gdpr.title": "Datos y privacidad", "gdpr.desc": "Conforme al RGPD, puedes recuperar todos tus datos en cualquier momento.", "gdpr.export": "Exportar mis datos (JSON)", "gdpr.exporting": "Exportando…", "gdpr.privacy": "Política de privacidad", "gdpr.delPre": "Para eliminar tu cuenta y todos tus datos, escribe a ", "gdpr.delPost": " — eliminación en 30 días.",
@@ -201,8 +209,9 @@ const P: Record<string, Record<string, string>> = {
     "pace.z2": "Z2 (resistencia)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Umbral (Z4)", "pace.vma": "VAM (Z5)",
     "shoes.title": "Mi Garaje", "shoes.unknown": "Kilometraje desconocido", "shoes.kmSet": "Indica los km recorridos", "shoes.kmPh": "km", "shoes.dropLabel": "de drop", "shoes.stackLabel": "de mediasuela", "shoes.fromCatalogue": "Medidas tomadas de la ficha de Pacevo: {cotes}.", "shoes.count": "{n} par activo", "shoes.countP": "{n} pares activos", "shoes.new": "Nuevo par", "shoes.brand": "Marca", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Modelo", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Vida útil (km)", "shoes.buyDate": "Fecha de compra", "shoes.addGarage": "Añadir al garaje", "shoes.suggestHint": "Empieza a escribir la marca y el modelo — te sugerimos modelos populares.", "shoes.emptyTitle": "Ninguna zapatilla en el garaje", "shoes.emptyDesc": "Añade tus pares para seguir su kilometraje", "shoes.replace": "Reemplazar", "shoes.watch": "Vigilar", "shoes.good": "Buen estado", "shoes.km": "{cur} km recorridos · {rem} km restantes",
     "sub.title": "Suscripción actual", "sub.plan": "Plan {tier}", "sub.freeDesc": "Acceso limitado a las funciones básicas", "sub.proDesc": "Acceso completo a todas las funciones", "sub.active": "✓ Activo", "sub.free": "Gratis", "sub.pro": "Pro",
-    "feat.dash": "Panel y estadísticas", "feat.journal": "Diario inteligente (NLP)", "feat.plans3": "Planes de entrenamiento (máx. 3)", "feat.plansUnli": "Planes de entrenamiento ilimitados", "feat.coach": "Entrenador IA personalizado (Claude)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Análisis de VAM y zonas cardíacas", "feat.sync": "Sync relojes GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub y recomendaciones", "feat.leagues": "Ligas y clasificaciones",
-    "sub.renouvelle": "Próximo cobro el {d}", "sub.annule": "Cancelada — tu acceso sigue abierto hasta el {d}", "sub.essai": "Prueba gratuita hasta el {d}, sin ningún cobro antes", "sub.echec": "Tu último pago ha fallado. Actualiza tu tarjeta para no perder el acceso.", "sub.manage": "Gestionar mi suscripción", "sub.manageDesc": "Cambiar de plan, pasar a la tarifa anual, actualizar tu tarjeta, descargar facturas o cancelar.", "sub.manageCta": "Abrir mi área de facturación", "sub.manageOpening": "Abriendo…", "sub.manageErr": "No se ha podido abrir el área de facturación. Inténtalo dentro de un momento.", "sub.cancelNote": "Si cancelas, tu acceso sigue abierto hasta el final del periodo ya pagado — después no se cobra nada.", "sub.secure": "Pagos y facturación gestionados por Stripe. Pacevo nunca ve el número de tu tarjeta.", "sub.goPro": "Pasar a Starter o Premium", "sub.unlock": "Desbloquea el módulo IA", "sub.perMonth": "/mes", "sub.yearly": "{an}/año · {mois} meses gratis", "sub.trial": "Empezar la prueba gratuita de {n} días",
+    "feat.dash": "Panel y estadísticas", "feat.journal": "Diario inteligente (NLP)", "feat.plans3": "Planes de entrenamiento (máx. 3)", "feat.plansUnli": "Planes de entrenamiento ilimitados", "feat.coach": "Análisis y consejos redactados por IA (Gemini)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Análisis de VAM y zonas cardíacas", "feat.sync": "Sync relojes GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub y recomendaciones", "feat.leagues": "Ligas y clasificaciones",
+    "sub.renouvelle": "Próximo cobro el {d}", "sub.annule": "Cancelada — tu acceso sigue abierto hasta el {d}", "sub.essai": "Prueba gratuita hasta el {d}, sin ningún cobro antes", "sub.echec": "Tu último pago ha fallado. Actualiza tu tarjeta para no perder el acceso.", "sub.manage": "Gestionar mi suscripción", "sub.manageDesc": "Cambiar de plan, pasar a la tarifa anual, actualizar tu tarjeta, descargar facturas o cancelar.", "sub.manageCta": "Abrir mi área de facturación", "sub.manageOpening": "Abriendo…", "sub.manageErr": "No se ha podido abrir el área de facturación. Inténtalo dentro de un momento.", "sub.cancelNote": "Si cancelas, tu acceso sigue abierto hasta el final del periodo ya pagado — después no se cobra nada.", "sub.secure": "Pagos y facturación gestionados por Stripe. Pacevo nunca ve el número de tu tarjeta.", "sub.goPro": "Pasar a Starter o Premium", "sub.unlock": "Desbloquea el módulo IA", "sub.perMonth": "/mes", "sub.yearly": "{an}/año · {mois} meses gratis", "sub.trial": "Ver los planes: te quedan {n} días de prueba", "sub.voir": "Ver los planes", "sub.venteFermee": "Las suscripciones de pago aún no están abiertas. Tu cuenta gratuita sigue disponible.",
+    "resil.title": "Cancelar mi suscripción", "resil.desc": "Puedes poner fin a tu suscripción en cualquier momento, sin coste y sin justificarte.", "resil.cta": "Cancelar mi suscripción", "resil.recapTitle": "Resumen antes de cancelar", "resil.recapContrat": "Contrato: suscripción {f}.", "resil.recapFin": "Tu acceso sigue abierto hasta el {d}. No se cobra nada después de esa fecha.", "resil.recapFinInconnue": "Tu acceso sigue abierto hasta el final del periodo ya pagado. No se cobra nada después.", "resil.recapEffets": "Después, tu cuenta pasa al nivel gratuito: no se borra nada y tus actividades se siguen sincronizando.", "resil.recapEmail": "Recibirás una confirmación por correo en {email}.", "resil.confirm": "Confirmar la cancelación", "resil.sending": "Enviando…", "resil.ok": "Hecho: tu cancelación está registrada.", "resil.okFin": "Tu acceso sigue abierto hasta el {d}, sin ningún cobro después.", "resil.okEmail": "Te hemos enviado una confirmación a {email}.", "resil.err": "No se ha podido registrar tu cancelación. Inténtalo dentro de un momento o escríbenos a {email}.", "resil.retour": "Volver", "resil.store": "¿Te suscribiste en la app iOS o Android? Se cancela en la gestión de suscripciones de tu cuenta: en iPhone, Ajustes → tu nombre → Suscripciones; en Android, Play Store → tu foto → Pagos y suscripciones → Suscripciones.",
     "retr.title": "Derecho de desistimiento", "retr.desc": "Contrataste tu suscripción el {d}. Puedes desistir hasta el {fin} inclusive, sin justificarlo: solo pagas la parte del servicio ya prestada y se te reembolsa el resto.", "retr.cta": "Desistir del contrato aquí", "retr.formTitle": "Confirmar tu desistimiento", "retr.nom": "Tu nombre y apellidos", "retr.contrat": "Contrato afectado: suscripción {f}, contratada el {d}.", "retr.accuse": "El acuse de recibo se enviará a {email}.", "retr.confirm": "Confirmar mi desistimiento", "retr.sending": "Enviando…", "retr.ok": "Hecho: tu desistimiento está registrado. Acabamos de enviar un acuse de recibo a {email}.", "retr.okRembourse": "Reembolso: {m}, en un plazo máximo de 14 días, en tu medio de pago.", "retr.okRien": "No se había cobrado nada: no hay nada que reembolsar.", "retr.okManuel": "La parte no utilizada de tu pago se te reembolsará en un plazo máximo de 14 días.", "retr.err": "No se pudo enviar la solicitud. Vuelve a intentarlo en un momento o escríbenos a {email}.",
     "t.saveErr": "Error al guardar", "t.saveOk": "Perfil actualizado", "t.uploadErr": "Error al subir", "t.photoOk": "Foto de perfil actualizada", "t.netErr": "Error de red", "t.goalsSql": "Objetivos aún no activados — ejecuta el SQL proporcionado en Supabase.", "t.createErr": "Error al crear", "t.goalAdd": "Objetivo añadido", "t.goalDel": "Objetivo eliminado", "t.addErr": "Error al añadir", "t.shoeAdd": "Zapatilla añadida", "t.shoeDel": "Zapatilla retirada del garaje", "t.exportOk": "Tus datos se han exportado (JSON).", "t.exportErr": "Exportación fallida, inténtalo de nuevo.",
   },
@@ -223,7 +232,7 @@ const P: Record<string, Record<string, string>> = {
     "h.none": "Nada a assinalar, estou de boa saúde",
     "f.terrMulti": "várias opções possíveis",
     "notif.title": "Notificações", "notif.workout": "Lembretes de sessão", "notif.goal": "Objetivos alcançados", "notif.league": "Classificação da liga", "notif.coach": "Conselhos do treinador IA", "notif.save": "Guardar preferências", "notif.news": "Resumo de segunda de manhã", "notif.newsHint": "A semana da corrida e do trail, uma vez por semana. Nada mais.", "notif.newsOff": "Já não recebes o resumo semanal.",
-    "double.title": "Duas sessões por dia", "double.checking": "A verificar o teu volume e a tua forma…", "double.checkFail": "Não é possível verificar agora — a definição está guardada e o treinador aplicará os seus critérios.", "double.ok": "Tudo certo: o treinador poderá dividir um treino leve assim que for útil.", "double.blocked": "Guardado, mas o treinador ainda não vai duplicar:", "double.kept": "A tua definição fica guardada: assim que isto for resolvido, o plano divide-se sozinho.", "double.noThreshold": "O duplo LIMIAR (método norueguês) está fora de alcance por agora:", "double.hint": "O treinador pode dividir um treino leve em dois (manhã + tarde) quando o teu volume o justificar. Mesmo volume, melhor absorvido — até lá dir-te-á o que falta.", "privacy.private": "Conta privada", "privacy.privateHint": "Só os teus amigos (seguem-se mutuamente) podem comentar as tuas publicações.", "privacy.publicHint": "Qualquer pessoa pode comentar as publicações que tornares visíveis.",
+    "double.title": "Duas sessões por dia", "double.checking": "A verificar o teu volume e a tua forma…", "double.checkFail": "Não é possível verificar agora — a definição está guardada e o treinador aplicará os seus critérios.", "double.ok": "Tudo certo: o treinador poderá dividir um treino leve assim que for útil.", "double.blocked": "Guardado, mas o treinador ainda não vai duplicar:", "double.kept": "A tua definição fica guardada: assim que isto for resolvido, o plano divide-se sozinho.", "double.noThreshold": "O duplo LIMIAR (método norueguês) está fora de alcance por agora:", "double.hint": "O treinador pode dividir um treino leve em dois (manhã + tarde) quando o teu volume o justificar. Mesmo volume, melhor absorvido — até lá dir-te-á o que falta.", "privacy.lien": "Controlos de privacidade", "privacy.lienHint": "Conta pública ou privada, quem vê as tuas atividades, contas bloqueadas.", "privacy.private": "Conta privada", "privacy.privateHint": "Cada novo seguidor envia-te um pedido; sem o teu acordo, só vê o teu nome e a tua foto. Só os teus amigos (seguem-se mutuamente) podem comentar.", "privacy.publicHint": "Qualquer pessoa pode comentar as publicações que tornares visíveis.",
     "double.seuilTitle": "Método norueguês: duplo limiar", "double.seuilHint": "Dois dias por semana com duas sessões de limiar (manhã e tarde), ambas abaixo do limiar. Só para grandes volumes: o treinador verifica o teu volume e a tua experiência.", "double.seuilOk": "O treinador vai marcar dois dias de duplo limiar por semana, assim que a tua frescura o permitir (sem afinamento nem recuperação).",
     "guard.title": "O teu treinador alivia quando estás cansado", "guard.desc": "Não é uma opção para ativar. Assim que a tua VFC desce, assinalas uma dor, a tua perceção sobe ou a tua carga cresce depressa demais, o treinador retira intensidade da semana — para toda a gente, em cada replaneamento.", "guard.voir": "Ver porquê no calendário →",
     "gdpr.title": "Dados e privacidade", "gdpr.desc": "Em conformidade com o RGPD, podes recuperar todos os teus dados a qualquer momento.", "gdpr.export": "Exportar os meus dados (JSON)", "gdpr.exporting": "A exportar…", "gdpr.privacy": "Política de privacidade", "gdpr.delPre": "Para eliminar a tua conta e todos os dados, escreve para ", "gdpr.delPost": " — eliminação em 30 dias.",
@@ -244,8 +253,9 @@ const P: Record<string, Record<string, string>> = {
     "pace.z2": "Z2 (resistência)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Limiar (Z4)", "pace.vma": "VAM (Z5)",
     "shoes.title": "A minha Garagem", "shoes.unknown": "Quilometragem desconhecida", "shoes.kmSet": "Indica os km percorridos", "shoes.kmPh": "km", "shoes.dropLabel": "de drop", "shoes.stackLabel": "de entressola", "shoes.fromCatalogue": "Medidas retiradas da ficha Pacevo: {cotes}.", "shoes.count": "{n} par ativo", "shoes.countP": "{n} pares ativos", "shoes.new": "Novo par", "shoes.brand": "Marca", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Modelo", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Vida útil (km)", "shoes.buyDate": "Data de compra", "shoes.addGarage": "Adicionar à garagem", "shoes.suggestHint": "Começa a escrever a marca e o modelo — sugerimos modelos populares.", "shoes.emptyTitle": "Nenhum ténis na garagem", "shoes.emptyDesc": "Adiciona os teus pares para seguir a quilometragem", "shoes.replace": "Substituir", "shoes.watch": "Vigiar", "shoes.good": "Bom estado", "shoes.km": "{cur} km percorridos · {rem} km restantes",
     "sub.title": "Subscrição atual", "sub.plan": "Plano {tier}", "sub.freeDesc": "Acesso limitado às funcionalidades básicas", "sub.proDesc": "Acesso completo a todas as funcionalidades", "sub.active": "✓ Ativo", "sub.free": "Gratuito", "sub.pro": "Pro",
-    "feat.dash": "Painel e estatísticas", "feat.journal": "Diário inteligente (NLP)", "feat.plans3": "Planos de treino (máx. 3)", "feat.plansUnli": "Planos de treino ilimitados", "feat.coach": "Treinador IA personalizado (Claude)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Análise de VAM e zonas cardíacas", "feat.sync": "Sync relógios GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub e recomendações", "feat.leagues": "Ligas e classificações",
-    "sub.renouvelle": "Próxima cobrança a {d}", "sub.annule": "Cancelada — o teu acesso fica aberto até {d}", "sub.essai": "Teste grátis até {d}, sem qualquer cobrança antes", "sub.echec": "O teu último pagamento falhou. Atualiza o cartão para não perderes o acesso.", "sub.manage": "Gerir a minha subscrição", "sub.manageDesc": "Mudar de plano, passar à tarifa anual, atualizar o cartão, obter as faturas ou cancelar.", "sub.manageCta": "Abrir a minha área de faturação", "sub.manageOpening": "A abrir…", "sub.manageErr": "Não foi possível abrir a área de faturação. Tenta daqui a pouco.", "sub.cancelNote": "Se cancelares, o acesso fica aberto até ao fim do período já pago — depois não há qualquer cobrança.", "sub.secure": "Pagamentos e faturação geridos pela Stripe. A Pacevo nunca vê o número do teu cartão.", "sub.goPro": "Passar a Starter ou Premium", "sub.unlock": "Desbloqueia o módulo IA", "sub.perMonth": "/mês", "sub.yearly": "{an}/ano · {mois} meses grátis", "sub.trial": "Começar o teste gratuito de {n} dias",
+    "feat.dash": "Painel e estatísticas", "feat.journal": "Diário inteligente (NLP)", "feat.plans3": "Planos de treino (máx. 3)", "feat.plansUnli": "Planos de treino ilimitados", "feat.coach": "Análises e conselhos redigidos por IA (Gemini)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Análise de VAM e zonas cardíacas", "feat.sync": "Sync relógios GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub e recomendações", "feat.leagues": "Ligas e classificações",
+    "sub.renouvelle": "Próxima cobrança a {d}", "sub.annule": "Cancelada — o teu acesso fica aberto até {d}", "sub.essai": "Teste grátis até {d}, sem qualquer cobrança antes", "sub.echec": "O teu último pagamento falhou. Atualiza o cartão para não perderes o acesso.", "sub.manage": "Gerir a minha subscrição", "sub.manageDesc": "Mudar de plano, passar à tarifa anual, atualizar o cartão, obter as faturas ou cancelar.", "sub.manageCta": "Abrir a minha área de faturação", "sub.manageOpening": "A abrir…", "sub.manageErr": "Não foi possível abrir a área de faturação. Tenta daqui a pouco.", "sub.cancelNote": "Se cancelares, o acesso fica aberto até ao fim do período já pago — depois não há qualquer cobrança.", "sub.secure": "Pagamentos e faturação geridos pela Stripe. A Pacevo nunca vê o número do teu cartão.", "sub.goPro": "Passar a Starter ou Premium", "sub.unlock": "Desbloqueia o módulo IA", "sub.perMonth": "/mês", "sub.yearly": "{an}/ano · {mois} meses grátis", "sub.trial": "Ver os planos: restam-te {n} dias de teste", "sub.voir": "Ver os planos", "sub.venteFermee": "As subscrições pagas ainda não estão abertas. A tua conta gratuita continua disponível.",
+    "resil.title": "Cancelar a minha subscrição", "resil.desc": "Podes terminar a tua subscrição a qualquer momento, sem custos e sem justificação.", "resil.cta": "Cancelar a minha subscrição", "resil.recapTitle": "Resumo antes de cancelar", "resil.recapContrat": "Contrato: subscrição {f}.", "resil.recapFin": "O teu acesso fica aberto até {d}. Nada é cobrado depois dessa data.", "resil.recapFinInconnue": "O teu acesso fica aberto até ao fim do período já pago. Nada é cobrado depois.", "resil.recapEffets": "Depois, a tua conta passa ao nível gratuito: nada é apagado e as tuas atividades continuam a sincronizar.", "resil.recapEmail": "Vais receber uma confirmação por e-mail em {email}.", "resil.confirm": "Confirmar o cancelamento", "resil.sending": "A enviar…", "resil.ok": "Feito: o teu cancelamento está registado.", "resil.okFin": "O teu acesso fica aberto até {d}, sem qualquer cobrança depois.", "resil.okEmail": "Enviámos uma confirmação para {email}.", "resil.err": "Não foi possível registar o teu cancelamento. Tenta daqui a pouco ou escreve-nos para {email}.", "resil.retour": "Voltar", "resil.store": "Subscreveste na app iOS ou Android? Cancela-se na gestão de subscrições da tua conta: no iPhone, Definições → o teu nome → Subscrições; no Android, Play Store → a tua foto → Pagamentos e subscrições → Subscrições.",
     "retr.title": "Direito de retratação", "retr.desc": "Fizeste a tua subscrição a {d}. Podes retratar-te até {fin}, inclusive, sem justificação: pagas apenas a parte do serviço já prestada e o resto é reembolsado.", "retr.cta": "Retratar-me do contrato aqui", "retr.formTitle": "Confirmar a tua retratação", "retr.nom": "O teu nome completo", "retr.contrat": "Contrato em causa: subscrição {f}, feita a {d}.", "retr.accuse": "O aviso de receção será enviado para {email}.", "retr.confirm": "Confirmar a minha retratação", "retr.sending": "A enviar…", "retr.ok": "Feito: a tua retratação está registada. Acabámos de enviar um aviso de receção para {email}.", "retr.okRembourse": "Reembolso: {m}, no prazo máximo de 14 dias, no teu meio de pagamento.", "retr.okRien": "Não tinha sido cobrado nenhum valor: não há nada a reembolsar.", "retr.okManuel": "A parte não utilizada do teu pagamento será reembolsada no prazo máximo de 14 dias.", "retr.err": "Não foi possível enviar o pedido. Tenta novamente daqui a pouco ou escreve-nos para {email}.",
     "t.saveErr": "Erro ao guardar", "t.saveOk": "Perfil atualizado", "t.uploadErr": "Erro no envio", "t.photoOk": "Foto de perfil atualizada", "t.netErr": "Erro de rede", "t.goalsSql": "Objetivos ainda não ativados — executa o SQL fornecido no Supabase.", "t.createErr": "Erro ao criar", "t.goalAdd": "Objetivo adicionado", "t.goalDel": "Objetivo eliminado", "t.addErr": "Erro ao adicionar", "t.shoeAdd": "Ténis adicionado", "t.shoeDel": "Ténis removido da garagem", "t.exportOk": "Os teus dados foram exportados (JSON).", "t.exportErr": "Exportação falhou, tenta novamente.",
   },
@@ -398,6 +408,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
    */
   const cid = useId();
   const { lang, setLang } = useT();
+  // Dans l'appli des stores : « ios » ou « android », connu après le montage (voir la résiliation).
+  const plateforme = usePlateformeNative();
   /**
    * OUVERTURE DU PORTAIL DE FACTURATION STRIPE.
    *
@@ -469,6 +481,49 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
       setRetr("erreur");
     } catch { setRetr("erreur"); }
   }
+
+  /**
+   * « RÉSILIER MON ABONNEMENT » — la fonctionnalité de résiliation (C. conso. L215-1-1,
+   * décret 2023-417). Jusqu'au 30/11/2026, résilier demandait « Ouvrir mon espace de
+   * facturation » puis le portail Stripe : aucun bouton ne disait « résilier » (audit B3).
+   * Trois temps, comme le décret : le bouton, le récapitulatif (formule, date de fin d'accès,
+   * effets), la confirmation. L'accusé de réception part ensuite par e-mail, du webhook.
+   */
+  const [resil, setResil] = useState<"ferme" | "recap" | "envoi" | "fait" | "erreur">("ferme");
+  const [resilRes, setResilRes] = useState<{ fin: string | null; email: string; message?: string }>({ fin: null, email: "" });
+  async function resilier() {
+    setResil("envoi");
+    try {
+      const r = await fetch("/api/stripe/resiliation", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: true }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j?.ok) {
+        setResilRes({ fin: typeof j.finAcces === "string" ? j.finAcces : null, email: String(j.email ?? "") });
+        setResil("fait");
+        return;
+      }
+      setResilRes({ fin: null, email: "", message: typeof j?.error === "string" ? j.error : undefined });
+      setResil("erreur");
+    } catch { setResil("erreur"); }
+  }
+
+  /**
+   * L'ESSAI ET LA VENTE TELS QUE LE SERVEUR LES VOIT (`/api/billing/essai`). Le bouton de la
+   * carte « Passer à Starter ou Premium » annonçait « Commencer l'essai gratuit de 7 jours »
+   * à tout compte gratuit, même des mois après la fin de l'essai (audit du 30/11/2026, I4) :
+   * il dit maintenant les jours qui restent, ou rien, et que la vente est fermée quand elle l'est.
+   */
+  const [essaiVente, setEssaiVente] = useState<{ jours: number; vente: boolean } | null>(null);
+  useEffect(() => {
+    let vivant = true;
+    fetch("/api/billing/essai")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (vivant && j && typeof j.jours === "number") setEssaiVente({ jours: j.jours, vente: j.vente === true }); })
+      .catch(() => { /* le bouton reste neutre */ });
+    return () => { vivant = false; };
+  }, []);
 
   // Abonnement au résumé hebdomadaire. Il ne vit PAS dans `form` : les champs de `form`
   // attendent le bouton « Sauvegarder », alors qu'un consentement e-mail doit prendre
@@ -562,6 +617,18 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     // Pacevo est réservé aux majeurs (lib/legal/age, 09/11/2026) : l'âge ne descend pas sous 18
     // ici non plus. Un champ vide reste permis (rien n'est inventé).
     if (form.age.trim() && !estMajeur(form.age)) { toast.error(tr("t.ageMin")); return; }
+    // Le nom et la bio se lisent par les autres athlètes : même filtre que les publications
+    // (règle 1.2 d'Apple, 03/12/2026), demandé au serveur (la liste ne part pas dans le
+    // navigateur). ⚠️ SEULS LES CHAMPS CHANGÉS sont vérifiés : ce bouton enregistre aussi la
+    // santé, les disponibilités et les notifications, et un nom déjà enregistré qui fâcherait
+    // le filtre ne doit jamais empêcher de couper ses e-mails.
+    const aVerifier = [
+      form.full_name !== String(profile?.full_name ?? "") ? form.full_name : "",
+      form.bio !== String(profile?.bio ?? "") ? form.bio : "",
+    ].join("\n");
+    const verdict = await verifierTexte(aVerifier);
+    if (verdict === "refuse") { toast.error(REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr); return; }
+    if (verdict === "injoignable") { toast.error(VERIF_IMPOSSIBLE[lang as Lang] ?? VERIF_IMPOSSIBLE.fr); return; }
     setSaving(true);
     const supabase = createClient();
     // Colonnes garanties (présentes en base) → cette sauvegarde réussit toujours.
@@ -610,15 +677,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
       notif_coach: form.notif_coach,
     }).eq("id", userId);
     noter(eOpt, "bio, santé et notifications");
-    // Confidentialité — écriture ISOLÉE : `is_private` vient de la migration 021, qui
-    // peut être en retard sur le code déployé. PostgREST rejette TOUT l'update pour une
-    // seule colonne inconnue (42703) : groupée, elle emporterait la sauvegarde entière
-    // du profil, et en silence. Même piège que les terrains et les disponibilités.
-    // ⚠️ LA PLUS SENSIBLE DES SEPT. Un athlète qui passe son profil en privé, lit
-    // « Enregistré » et reste visible de tous n'a aucune raison de revenir vérifier.
-    const { error: ePriv } = await supabase.from("profiles")
-      .update({ is_private: form.is_private }).eq("id", userId);
-    noter(ePriv, "confidentialité du profil");
+    // Confidentialité : plus écrite ici (29/11/2026). Elle a son onglet dans Paramètres
+    // (ControlesConfidentialite), seul écrivain de `is_private` via /api/settings.
     // Écriture ISOLÉE aussi : `double_sessions` vient de la migration 026.
     const { error: eDouble } = await supabase.from("profiles")
       .update({ double_sessions: form.double_sessions }).eq("id", userId);
@@ -799,11 +859,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
       if (!res.ok) throw new Error(`export ${res.status}`);
       const payload = await res.json();
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = "mes-donnees-pacevo.json"; a.click();
-      URL.revokeObjectURL(url);
-      toast.success(tr("t.exportOk"));
+      // Navigateur : téléchargement ; appli des stores : feuille de partage (`remettreFichier`).
+      const remise = await remettreFichier(blob, "mes-donnees-pacevo.json");
+      if (remise === "impossible") throw new Error("fichier non remis");
+      if (remise !== "annule") toast.success(tr("t.exportOk"));
     } catch { toast.error(tr("t.exportErr")); }
     finally { setExporting(false); }
   }
@@ -1347,16 +1406,14 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 </p>
               </div>
 
-              {/* CONFIDENTIALITÉ DU COMPTE — placée ici parce que c'est le même
-                  geste : « qui peut m'atteindre ». La conséquence est écrite en
-                  toutes lettres sous la bascule : un réglage dont on ne comprend
-                  pas l'effet ne se touche jamais. */}
-              <div className="mt-3 border-t border-zinc-200 pt-3">
-                <Toggle enabled={form.is_private} onToggle={() => setForm(f => ({...f, is_private: !f.is_private}))} label={tr("privacy.private")} />
-                <p className="mt-1 text-xs text-zinc-500">
-                  {form.is_private ? tr("privacy.privateHint") : tr("privacy.publicHint")}
-                </p>
-              </div>
+              {/* CONFIDENTIALITÉ — elle a son onglet (Paramètres › Confidentialité, façon
+                  Strava, 29/11/2026). Ici, un lien : deux interrupteurs pour le même
+                  réglage se contrediraient. */}
+              <Link href="/dashboard/settings?onglet=confidentialite"
+                className="mt-3 flex items-center justify-between gap-3 rounded-xl border-t border-zinc-200 pt-3 text-sm font-semibold text-zinc-800 hover:text-emerald-700">
+                <span>{tr("privacy.lien")}<span className="mt-0.5 block text-xs font-normal text-zinc-500">{tr("privacy.lienHint")}</span></span>
+                <span aria-hidden>›</span>
+              </Link>
               <div className="pt-3">
                 <button onClick={save} disabled={saving} className="text-sm text-emerald-600 font-semibold hover:underline">
                   {tr("notif.save")}
@@ -2091,6 +2148,88 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               );
             })()}
 
+            {/* ── RÉSILIATION : « Résilier mon abonnement », visible tant qu'un abonnement web
+                court et n'est pas déjà résilié. Le bloc reste affiché après l'envoi pour dire
+                jusqu'à quand l'accès reste ouvert et où part la confirmation. */}
+            {((Boolean(profile?.stripe_subscription_id) && etatAbo?.statut !== "canceled" && !etatAbo?.annuleALaFin) || resil === "fait") && (() => {
+              const loc = lang === "fr" ? "fr-FR" : lang;
+              const longue = (jourCivil: string) => new Date(`${jourCivil}T12:00:00Z`).toLocaleDateString(loc, { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" });
+              const tier = String(profile?.subscription_tier ?? "");
+              const formule = tier ? tier.charAt(0).toUpperCase() + tier.slice(1) : "";
+              const adresse = profile?.email;
+              const emailCompte = typeof adresse === "string" ? adresse : "";
+              const finPrevue = etatAbo?.periodeFin ?? null;
+              return (
+                <div className="bento-card">
+                  <h3 className="font-semibold text-zinc-900">{tr("resil.title")}</h3>
+                  {resil === "fait" ? (
+                    <div role="status" className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 ring-1 ring-inset ring-emerald-200">
+                      <p>{tr("resil.ok")}</p>
+                      <p className="mt-1">{resilRes.fin ? tr("resil.okFin", { d: longue(resilRes.fin) }) : tr("resil.recapFinInconnue")}</p>
+                      {(resilRes.email || emailCompte) && <p className="mt-1">{tr("resil.okEmail", { email: resilRes.email || emailCompte })}</p>}
+                    </div>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-sm text-zinc-500">{tr("resil.desc")}</p>
+                      {resil === "ferme" ? (
+                        <button
+                          onClick={() => setResil("recap")}
+                          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-red-200 px-5 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50"
+                        >
+                          {tr("resil.cta")}
+                        </button>
+                      ) : (
+                        <div className="mt-4 space-y-2 rounded-2xl bg-zinc-50 p-4">
+                          <p className="text-sm font-semibold text-zinc-900">{tr("resil.recapTitle")}</p>
+                          {formule && <p className="text-sm text-zinc-700">{tr("resil.recapContrat", { f: formule })}</p>}
+                          <p className="text-sm text-zinc-700">{finPrevue ? tr("resil.recapFin", { d: longue(finPrevue) }) : tr("resil.recapFinInconnue")}</p>
+                          <p className="text-sm text-zinc-700">{tr("resil.recapEffets")}</p>
+                          {emailCompte && <p className="text-xs text-zinc-500">{tr("resil.recapEmail", { email: emailCompte })}</p>}
+                          {resil === "erreur" && (
+                            <p className="text-sm font-medium text-red-600">{resilRes.message ?? tr("resil.err", { email: EDITEUR.email })}</p>
+                          )}
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            <button
+                              onClick={resilier}
+                              disabled={resil === "envoi"}
+                              className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-40"
+                            >
+                              {resil === "envoi" ? tr("resil.sending") : tr("resil.confirm")}
+                            </button>
+                            {/* « Retour », pas « Annuler » : à côté de « résilier », « annuler »
+                                se lit aussi « annuler l'abonnement ». */}
+                            <button
+                              onClick={() => setResil("ferme")}
+                              disabled={resil === "envoi"}
+                              className="rounded-xl px-5 py-3 text-sm font-semibold text-zinc-600 transition-colors hover:bg-zinc-100"
+                            >
+                              {tr("resil.retour")}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* ── RÉSILIATION D'UN ABONNEMENT DES STORES : une formule payante sans abonnement
+                Stripe vient de l'achat intégré (RevenueCat). Apple et Google gardent la main
+                sur la résiliation : on dit où elle se fait, plutôt que de ne rien montrer.
+                02/12/2026 : la phrase du site donne les deux chemins (« sur iPhone… ; sur
+                Android… »). Dans l'appli elle est masquée dès la première peinture, et seul le
+                chemin du store de CE téléphone s'affiche : Apple refuse une appli qui nomme une
+                autre plateforme (règle 2.3.10). */}
+            {Boolean(profile?.subscription_tier) && profile?.subscription_tier !== "free" && !profile?.stripe_subscription_id && resil !== "fait" && (
+              <div className="bento-card">
+                <h3 className="font-semibold text-zinc-900">{tr("resil.title")}</h3>
+                <p data-hors-appli className="mt-1 text-sm text-zinc-600">{tr("resil.store")}</p>
+                {plateforme && <p className="mt-1 text-sm text-zinc-600">{(ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr).resilier[plateforme]}</p>}
+                {plateforme && <a href={GESTION_ABONNEMENTS[plateforme]} className="mt-2 inline-block text-sm font-semibold text-emerald-700 underline underline-offset-2">{(ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr).gerer}</a>}
+              </div>
+            )}
+
             {/* ⚠️ LA CONDITION PORTE SUR `stripe_customer_id`, PAS SUR LA FORMULE.
                 Quelqu'un qui a résilié garde son identifiant client Stripe : il doit
                 pouvoir rouvrir son espace pour retrouver ses anciennes factures — une
@@ -2101,8 +2240,11 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             {/* `Boolean(...)` et non la valeur brute : `profile` est typé
                 `Record<string, unknown>`, et rendre un `unknown` faux afficherait
                 la valeur elle-même au lieu de masquer le bloc. */}
+            {/* `data-hors-appli` (02/12/2026) : dans l'appli des stores, le serveur refuse le
+                portail de paiement du site (règle 3.1.1 d'Apple, `/api/stripe/portal` → 403).
+                Le bouton y échouait donc à chaque appui : le bloc n'y est pas affiché. */}
             {Boolean(profile?.stripe_customer_id) && (
-              <div className="bento-card">
+              <div data-hors-appli className="bento-card">
                 <h3 className="font-semibold text-zinc-900">{tr("sub.manage")}</h3>
                 <p className="mt-1 text-sm text-zinc-500">{tr("sub.manageDesc")}</p>
                 <button
@@ -2135,7 +2277,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                     Starter et Premium, à 9,99 € et 14,99 €, et l'annuel offre deux mois
                     (Starter) ou quatre (Premium), pas -30 %. Les montants viennent maintenant de
                     `lib/billing/prix`, la même source que l'accueil et /pricing. */}
-                <div className="space-y-2 mb-4">
+                {/* `data-hors-appli` (02/12/2026) : ces montants sont ceux du SITE. Dans l'appli des
+                    stores, le prix facturé est celui du store (autre palier, autre devise selon le
+                    pays) : la page des formules l'affiche (`prixDansLAppli`), le bouton y mène. */}
+                <div data-hors-appli className="space-y-2 mb-4">
                   {(["starter", "premium"] as const).map((f) => (
                     <div key={f} className="flex items-baseline gap-2">
                       <span className="w-20 text-sm font-semibold capitalize text-white/80">{f}</span>
@@ -2149,8 +2294,13 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                     </div>
                   ))}
                 </div>
+                {/* ⚠️ PLUS DE « 7 JOURS » EN DUR : les jours d'essai RESTANTS, lus sur le serveur
+                    comme /pricing, ou aucun jour promis ; et la vente fermée est dite. */}
+                {essaiVente && !essaiVente.vente && (
+                  <p className="mb-3 text-sm text-zinc-300">{tr("sub.venteFermee")}</p>
+                )}
                 <a href="/pricing" className="block w-full text-center bg-emerald-500 hover:bg-emerald-400 text-white py-3 rounded-xl font-semibold transition">
-                  {tr("sub.trial").replace("{n}", String(JOURS_ESSAI))} <ChevronRight className="w-4 h-4 inline" />
+                  {essaiVente && essaiVente.vente && essaiVente.jours > 0 ? tr("sub.trial", { n: essaiVente.jours }) : tr("sub.voir")} <ChevronRight className="w-4 h-4 inline" />
                 </a>
               </div>
             )}

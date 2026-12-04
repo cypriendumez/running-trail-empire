@@ -18,7 +18,9 @@ import { pageOfficielle } from "../src/lib/races/veille";
 import { robotsAutorise } from "../src/lib/races/resultatsSite";
 import { lectureAutorisee, lirePoliment } from "../scripts/acces-poli";
 import { TEXTES_ROBOT, ROBOTS_TXT_REFUS } from "../src/app/robot/textes";
+import { RETENTION, AGE_MAX_JOURS } from "../src/lib/sauvegarde/privee";
 import { LEGAL } from "../src/app/legalI18n";
+import { EDITEUR } from "../src/lib/brand/editeur";
 import { refusMesure } from "../src/lib/visites/empreinte";
 import { cheminPiece, cheminValide, urlPiece, cheminDeUrl, nettoyerPieces, peutOuvrir } from "../src/lib/messages/piecesJointes";
 
@@ -165,8 +167,49 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     }
     // La date suit le DERNIER changement du texte : 01/10/2026 (ce bloc), puis 08/11/2026
     // (Have I Been Pwned nommé, sécurité des mots de passe), puis 09/11/2026 (Pacevo réservé aux
-    // majeurs, kiné IA retiré). Texte modifié → date avancée ici.
-    assert.match(lire("src/app/confidentialite/page.tsx"), /date="09\/11\/2026"/);
+    // majeurs, kiné IA retiré), puis 27/11/2026 (l'agenda du coureur nommé parmi les
+    // destinataires : abonnement de calendrier), puis 30/11/2026 (bases légales : accord santé
+    // donné par une case distincte, envoi à Gemini, chemin du retrait). Le même jour : ce que l'IA rédige, le plan calculé sans IA, Anthropic retiré.
+    // Puis 03/12/2026 : l'appli des stores (RevenueCat ; Apple seul pour l'achat et les notifications, Google absent tant qu'aucun code ne lui envoie rien ; achats parmi les données, formule seule gardée). Texte modifié → date avancée ici.
+    assert.match(lire("src/app/confidentialite/page.tsx"), /date="03\/12\/2026"/);
+    // Les conditions ont changé le même jour (aucune plateforme nommée) : leur date suit.
+    assert.match(lire("src/app/terms/page.tsx"), /date="03\/12\/2026"/);
+    for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+      const sec = (n: number) => { const s = LEGAL[l].privacy.sections.find((x) => x.title.startsWith(`${n}. `)); return [...(s?.paras ?? []), ...(s?.list ?? [])].join("\n"); };
+      assert.match(sec(5), /RevenueCat \(/, `${l} §5 : RevenueCat, qui gère les achats de l'appli, n'est pas nommé`);
+      // Apple SEUL : aucun code n'envoie quoi que ce soit à Google pour l'appli (ni encaissement,
+      // ni notification). Google se nommera avec l'appli Android, quand le code l'appellera.
+      assert.match(sec(5), /^Apple — /m, `${l} §5 : Apple (encaissement, notifications) n'est pas nommé`);
+      assert.doesNotMatch(sec(5), /^Apple (ou|or|oder|o) Google/m, `${l} §5 : Google nommé pour l'appli alors qu'aucun code ne lui envoie rien`);
+      // Le repli sur le début de l'adresse est retiré de la notification : le texte dit « s'il figure dans ton profil ».
+      assert.match(sec(5), /(s'il figure dans ton profil|if your profile has one|falls er in deinem Profil steht|si figura en tu perfil|se constar do teu perfil)\)/, `${l} §5 : la notification ne dit plus que le prénom vient du profil`);
+      // Visa du Trésorier (03/12/2026) : le module natif appelle RevenueCat depuis le téléphone
+      // (adresse IP) et la fiche du store lui déclare la finalité « Statistiques ».
+      const rc = sec(5).split("\n").find((x) => x.startsWith("RevenueCat (")) ?? "";
+      assert.match(rc, /\bIP\b/, `${l} §5 : RevenueCat reçoit l'adresse IP, la politique le tait`);
+      assert.match(rc, /statistiques|statistics|Statistik|estadísticas|estatísticas/, `${l} §5 : finalité « statistiques » de RevenueCat absente (déclarée au store)`);
+      // §6 : RevenueCat parmi les sous-traitants ; Apple HORS de la liste (destinataire), dans sa
+      // propre phrase en fin de paragraphe, AVEC sa garantie (sa politique cite les clauses
+      // contractuelles types) ; copie des garanties sur demande (art. 13-1-f RGPD).
+      assert.match(sec(6), /Microsoft, RevenueCat\)\./, `${l} §6 : transferts hors UE sans RevenueCat`);
+      assert.doesNotMatch(sec(6), /\([^)]*\bApple\b[^)]*\)/, `${l} §6 : Apple rangé parmi les sous-traitants`);
+      assert.match(sec(6), /\. (A )?Apple [^\n]*(clauses contractuelles types|standard contractual clauses|Standardvertragsklauseln|cláusulas contractuales tipo|cláusulas contratuais-tipo)[^\n]*$/m, `${l} §6 : Apple, destinataire hors UE, n'est pas nommé avec sa garantie`);
+      // 03/12/2026 (@Trésorier, 2e passe) : la politique d'Apple couvre ce qu'Apple traite pour son compte (les
+      // achats) ; la garantie des NOTIFICATIONS n'est pas établie (fiche App Store). La phrase qui cite les
+      // clauses types ne parle donc pas des notifications.
+      const phraseClauses = sec(6).split(/(?<=\.) /).find((x) => /Apple/.test(x) && /(clauses contractuelles types|standard contractual clauses|Standardvertragsklauseln|cláusulas contractuales tipo|cláusulas contratuais-tipo)/.test(x)) ?? "";
+      assert.ok(phraseClauses, `${l} §6 : la phrase des clauses types d'Apple manque`);
+      assert.doesNotMatch(phraseClauses, /notification|Benachrichtigung|notificaci|notificaç/i, `${l} §6 : les clauses types d'Apple sont étendues aux notifications`);
+      assert.ok(sec(6).includes(EDITEUR.email), `${l} §6 : ne dit pas où obtenir une copie des garanties`);
+      const achats = LEGAL[l].privacy.sections.find((x) => x.title.startsWith("2. "))?.list?.find((x) => /^(Achats|Purchases|Käufe|Compras)/.test(x));
+      assert.ok(achats, `${l} §2 : les achats de l'appli ne sont pas parmi les données`);
+      // Pacevo ne garde que la formule (`subscription_tier`) : ni dates ni identifiant d'achat.
+      assert.doesNotMatch(achats!, /dates|identifiant|identifier|Daten|Kennung|fechas|identificador|datas/, `${l} §2 : dates ou identifiant d'achat annoncés, que Pacevo ne garde pas`);
+      assert.match(achats!, /RevenueCat/, `${l} §2 : ne dit pas où reste le détail de l'achat`);
+    }
+    for (const [l, re] of [["fr", /Ton agenda \(Apple/], ["en", /Your calendar \(Apple/], ["de", /Dein Kalender \(Apple/], ["es", /Tu calendario \(Apple/], ["pt", /O teu calendário \(Apple/]] as const) {
+      assert.match((LEGAL[l].privacy.sections.find((x) => x.title.startsWith("5. "))?.list ?? []).join("\n"), re, `${l} §5 : l'agenda abonné n'est pas nommé`);
+    }
   });
 
   // ── 5. LE REFUS DE LA MESURE D'AUDIENCE EXISTE ──────────────────────────────
@@ -237,13 +280,15 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
   });
 
   // ── 8. FINISHERS ET JOGGING-PLUS : EN PAUSE TANT QU'ILS N'ONT PAS DIT OUI ───────
-  await t("jogging-plus.com reste sur la liste d'opposition (défi anti-robot) ; finishers.com en est sorti sur décision écrite", () => {
+  await t("jogging-plus.com, running.life et finishers.com sont sur la liste d'opposition (CGU du 27/10/2026)", () => {
     assert.ok(SITES_EXCLUS.includes("jogging-plus.com"), "jogging-plus n'est plus sur la liste d'opposition");
     assert.equal(siteExclu("https://www.jogging-plus.com/calendrier/x"), true);
-    // 03/10/2026 : Cyprien, informé des CGU, reprend la mise à jour Finishers jusqu'au
-    // lancement. La décision doit rester ÉCRITE à côté de la liste, datée.
-    assert.equal(siteExclu("https://www.finishers.com/course/x"), false);
-    assert.match(lire("src/lib/races/robot.ts"), /RETIRÉ de cette liste le 03\/10\/2026 sur décision de Cyprien/);
+    assert.equal(siteExclu("https://running.life/fr/evenement/x"), true);
+    // 29/11/2026 : les CGU de finishers du 27/10/2026 interdisent, sauf accord écrit préalable,
+    // les robots et la constitution d'un calendrier (art. 13.2 à 13.4). La décision du 03/10
+    // portait sur l'ancienne version. Ne retirer la ligne qu'avec un accord ÉCRIT, daté ici.
+    assert.equal(siteExclu("https://www.finishers.com/course/x"), true);
+    assert.match(lire("src/lib/races/robot.ts"), /REMIS ICI : les CGU de finishers ont changé le 27\/10\/2026/);
   });
 
   await t("si finishers revient sur la liste, la collecte du mardi s'arrête sans requête ni casse", () => {
@@ -258,6 +303,54 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     assert.match(code("scripts/finishers-appliquer.ts"), /if \(!fiches\.size\) \{ console\.log\("[^"]*"\); return; \}/, "zéro fiche ne doit RIEN modifier au catalogue");
   });
 
+  await t("le-sportif et jogging-plus refusés : races-types et l'import n'écrivent plus rien (30/11/2026)", () => {
+    // Décision de Cyprien du 30/11/2026 : seules les sources légales alimentent le
+    // calendrier. `races-types` lisait le-sportif.com deux fois par jour et AJOUTAIT des
+    // formats ; `POST /api/races/sync` importait jogging-plus. Les deux s'arrêtent avant
+    // toute requête et toute écriture.
+    assert.equal(siteExclu("https://www.le-sportif.com/recherche"), true, "le-sportif.com n'est plus sur la liste d'opposition");
+    const types = code("src/app/api/cron/races-types/route.ts");
+    const g = types.indexOf("if (siteExclu(BASE)) {");
+    assert.ok(g > 0, "races-types ne consulte plus la liste d'opposition");
+    for (const appel of ["await fetch(", "createAdminClient()", "idEditeur()"]) {
+      assert.ok(types.indexOf(appel) > g, `races-types fait ${appel} avant le contrôle d'opposition`);
+    }
+    assert.match(types.slice(g, g + 200), /return NextResponse\.json\(\{ ok: true/, "l'arrêt doit répondre 200 (pas de tâche rouge chaque jour)");
+    const sync = code("src/app/api/races/sync/route.ts");
+    const post = sync.indexOf("export async function POST(");
+    const g2 = sync.indexOf('if (siteExclu("https://www.jogging-plus.com/")) {', post);
+    assert.ok(post > 0 && g2 > post, "l'import jogging-plus ne consulte plus la liste d'opposition");
+    const suite = sync.slice(post);
+    assert.ok(suite.indexOf("req.json()") > g2 - post, "l'import lit sa demande avant le contrôle d'opposition");
+  });
+
+  await t("047 : la réserve est fermée au public et rien n'est retiré sans copie complète", () => {
+    const sql = lire("supabase/migrations/047_races_reserve.sql").replace(/^\s*--.*$/gm, "");
+    assert.match(sql, /alter table public\.races_reserve enable row level security;/, "la réserve n'a plus la RLS");
+    assert.match(sql, /revoke all on table public\.races_reserve from anon, authenticated;/, "la réserve est lisible par le public");
+    assert.ok(!/create policy/i.test(sql), "une politique ouvrirait la réserve");
+    assert.match(sql, /create table public\.races_reserve\s*\(like public\.races/, "création non stricte : une ancienne réserve décalerait les colonnes");
+    const ins = sql.indexOf("insert into public.races_reserve"), ctl = sql.indexOf("raise exception 'Réserve incomplète"),
+      per = sql.indexOf("raise exception 'Périmètre inattendu"), del = sql.indexOf("delete from public.races r");
+    assert.ok(ins > 0 && ins < ctl && ctl < del && per > 0 && per < del, "le retrait n'est plus précédé de la copie et de ses deux contrôles");
+    const borne = sql.match(/if n_cible < (\d+) or n_cible > (\d+) then\s*raise exception 'Périmètre inattendu/);
+    assert.ok(borne && Number(borne[1]) <= 14239 && Number(borne[2]) >= 14239 && Number(borne[2]) - Number(borne[1]) <= 1500,
+      "le plafond du périmètre a disparu ou ne borne plus les 14 239 lignes comptées le 30/11/2026");
+    assert.match(sql.slice(del), /^delete from public\.races r\s*where exists \(select 1 from public\.races_reserve s where s\.id = r\.id\);/, "le retrait vise autre chose que les lignes copiées");
+    assert.match(sql, /^begin;[\s\S]*^commit;/m, "le déplacement n'est plus dans une seule transaction");
+    // La condition est la MÊME pour la copie et le contrôle (un DATAtourisme n'est jamais pris).
+    const conds = [...sql.matchAll(/where coalesce\(r\.source_id, ''\) not like 'dt:%'([\s\S]*?)\);/g)].map((m) => m[1].replace(/\s+/g, " "));
+    assert.equal(conds.length, 2, "copie et contrôle n'ont plus chacun leur condition");
+    assert.equal(conds[0], conds[1], "la copie et le contrôle n'ont plus la même condition");
+  });
+
+  await t("la sauvegarde d'avant écriture compare au compte exact, sans plancher en dur", () => {
+    const src = code("scripts/sauvegarder-courses.ts");
+    assert.ok(!/rows\.length < \d{3,}/.test(src), "un plancher en dur est revenu : il ferait rougir le mardi avec un petit catalogue");
+    assert.match(src, /count: "exact", head: true/, "le compte exact n'est plus lu");
+    assert.match(src, /if \(rows\.length < count\) throw/, "une lecture tronquée passerait de nouveau");
+  });
+
   await t("le contrôle des liens (3×/jour) ne visite plus un site opposé", () => {
     assert.match(code("src/app/api/cron/races-liens/route.ts"), /if \(u && !vues\.has\(u\) && !siteExclu\(u\)\) \{ vues\.add\(u\); urls\.push\(u\); \}/);
   });
@@ -270,6 +363,104 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
   // ── 6. PLUS DE PRIX SIMULÉS ATTRIBUÉS À DE VRAIES ENSEIGNES ─────────────────
   await t("la route publique des prix simulés reste supprimée", () => {
     assert.equal(existsSync("src/app/api/shop/prices/route.ts"), false);
+  });
+
+  // ── 7. CHAQUE SERVICE EXTÉRIEUR EST NOMMÉ DANS LA POLITIQUE (03/12/2026) ──────
+  // Relecture de @Trésorier : la page appelait BigDataCloud (position et adresse IP) et chargeait des
+  // fonds de carte, un service d'itinéraire et des images que la politique ne nommait pas. Chaque hôte
+  // que la CSP autorise reçoit au moins l'adresse IP du coureur : il est nommé au § 5, dans les 5
+  // langues. Un hôte ajouté à la CSP sans être classé ici fait échouer le test.
+  await t("chaque service extérieur que la page peut contacter est nommé au § 5 de la politique (5 langues)", () => {
+    const conf = lire("next.config.ts");
+    const blocs = [conf.match(/const tuiles = \[([\s\S]*?)\]\.join/)?.[1], conf.match(/`img-src ([^`]*)`/)?.[1], conf.match(/`connect-src ([^`]*)`/)?.[1], conf.match(/const turnstile = [^\n]*/)?.[0]];
+    assert.ok(blocs.every(Boolean), "la CSP de next.config.ts n'a plus la forme attendue");
+    const hotes = [...new Set([...blocs.join(" ").matchAll(/https:\/\/([a-z0-9*.-]+)/gi)].map((m) => m[1]))];
+    // L'hôte → le nom qui doit figurer au § 5 (le même dans les 5 langues).
+    const NOMS: Record<string, RegExp> = {
+      "api.maptiler.com": /MapTiler/, "tiles.openfreemap.org": /OpenFreeMap/,
+      "tile.openstreetmap.org": /OpenStreetMap/, "*.tile.openstreetmap.org": /OpenStreetMap/,
+      "*.tile.opentopomap.org": /OpenTopoMap/, "tile.waymarkedtrails.org": /Waymarked Trails/,
+      "data.geopf.fr": /IGN( \S+)? \(Géoplateforme\)/, "wmts.geo.admin.ch": /swisstopo/,
+      "www.ign.es": /IGN (espagnol|de España)|Spanish IGN|spanische IGN|IGN espanhol/, "sgx.geodatenzentrum.de": /BKG/,
+      "basemap.nationalmap.gov": /USGS/, "routing.openstreetmap.de": /FOSSGIS \(routing\.openstreetmap\.de/,
+      // 03/12/2026 : Unsplash, Pexels et DuckDuckGo ne sont plus contactés par la page (servis par /img, notre
+      // serveur, avec l'identité de Pacevo) : retirés de la CSP. S'ils y revenaient, ils seraient « inconnus » ici.
+    };
+    // Autorisés par la CSP mais chargés par AUCUNE ligne du code (vérifié le 03/12/2026) : à retirer de la
+    // CSP, ou à nommer dans la politique le jour où le code s'en sert.
+    const JAMAIS_CHARGES = ["*.mapbox.com", "server.arcgisonline.com", "cdnjs.cloudflare.com"];
+    // Cloudflare Turnstile : nommé par `avecTurnstile`, seulement quand la clé existe (testé ailleurs).
+    const CONDITIONNELS = ["challenges.cloudflare.com"];
+    const inconnus = hotes.filter((h) => !NOMS[h] && !JAMAIS_CHARGES.includes(h) && !CONDITIONNELS.includes(h));
+    assert.deepEqual(inconnus, [], "un service ajouté à la CSP n'est pas classé : le nommer dans la politique (§ 5, 5 langues)");
+    for (const h of JAMAIS_CHARGES) {
+      const nu = h.replace("*.", "");
+      assert.deepEqual(CODE.filter((f) => code(f).includes(nu)), [], `${h} est maintenant chargé par le code : le nommer dans la politique`);
+    }
+    for (const l of LANGUES) {
+      const s5 = (LEGAL[l].privacy.sections.find((x) => x.title.startsWith("5. "))?.list ?? []).join("\n");
+      for (const [h, re] of Object.entries(NOMS)) assert.match(s5, re, `${l} § 5 : ${h} n'est pas nommé`);
+      // Les services appelés par NOTRE serveur avec une position : MET Norway et l'API Géo.
+      assert.match(s5, /MET Norway/, `${l} § 5 : MET Norway n'est pas nommé comme destinataire`);
+      assert.match(s5, /\(DINUM\)/, `${l} § 5 : l'API Géo de l'État n'est pas nommée comme destinataire`);
+      // Les services que le code appelle sans être dans la CSP (03/12/2026) : l'altitude IGN (le navigateur envoie
+      // les points du tracé), Overpass (nos serveurs), le service de notification du navigateur (Web Push).
+      assert.match(s5, /IGN \(Géoplateforme, [^)]+\) — [^"]*IP/, `${l} § 5 : le service d'altitude de l'IGN n'est pas nommé`);
+      assert.match(s5, /Overpass API \(overpass-api\.de, overpass\.kumi\.systems, overpass\.private\.coffee\)/, `${l} § 5 : Overpass n'est pas nommé`);
+      assert.match(s5, /Google[^\n]*Chrome[^\n]*Mozilla[^\n]*Firefox[^\n]*Microsoft[^\n]*Edge[^\n]*Apple[^\n]*Safari/, `${l} § 5 : le service de notification du navigateur n'est pas nommé`);
+      assert.ok(!/Unsplash|Pexels|DuckDuckGo/.test(s5), `${l} § 5 : un service d'images que la page ne contacte plus est encore cité`);
+      const s6 = (LEGAL[l].privacy.sections.find((x) => x.title.startsWith("6. "))?.paras ?? []).join(" ");
+      // « sans contrat » se lisait comme un aveu de transfert sans garantie : on dit les faits.
+      assert.ok(!/DuckDuckGo|sans contrat|no contract|ohne Vertrag|sin contrato|sem contrato/.test(s6), `${l} § 6 : « sans contrat » ou DuckDuckGo est revenu`);
+      // 03/12/2026 (@Trésorier) : « Suisse et Royaume-Uni adéquats » taisait les réseaux de diffusion américains
+      // que les en-têtes montrent (Fastly, Cloudflare, CloudFront) ; et le fond USGS est proposé PARTOUT dans
+      // Relief 3D, au choix : il ne « couvre » que les États-Unis, il n'est pas « proposé seulement » là-bas.
+      assert.match(s6, /Fastly[^.]*OpenStreetMap[^.]*Cloudflare[^.]*MapTiler[^.]*OpenFreeMap[^.]*IGN[^.]*CloudFront[^.]*swisstopo/, `${l} § 6 : un réseau de diffusion américain n'est plus nommé`);
+      assert.ok(!/(adéquat|adequate|angemessen|adecuado|adequado)/.test(s6), `${l} § 6 : une adéquation revient sans les réseaux de diffusion`);
+      assert.match(s6, /USGS[^.]*(ne couvre que|only covers|deckt nur|solo cubre|só cobre)[^.]*(choisis|choose|wählst|eliges|escolheres)/, `${l} § 6 : la phrase sur le fond de l'USGS n'est plus exacte`);
+      // § 7 : la base est vidée tout de suite, les sauvegardes gardent les données au plus 3 mois. La borne
+      // vient du code : RETENTION archives hebdomadaires et l'âge plafond. Depuis le 03/12/2026, les archives
+      // sont HORS d'iCloud (plus de corbeille de 30 jours chez Apple), et le § 7 dit où elles sont gardées.
+      const s7 = (LEGAL[l].privacy.sections.find((x) => x.title.startsWith("7. "))?.paras ?? []).join(" ");
+      // « 13 mois » (les statistiques) contient « 3 mois » : l'assertion vise la phrase des sauvegardes.
+      assert.match(s7, /(sauvegardes chiffrées|encrypted backups|verschlüsselten Sicherungen|copias de seguridad cifradas|cópias de segurança cifradas)[^.]*(?<!\d)3 (mois|months|Monate|meses)/, `${l} § 7 : la durée des sauvegardes n'est plus dite`);
+      assert.ok(!/(sous 30 jours \(|within 30 days \(|innerhalb von 30 Tagen gelöscht|se eliminan en un plazo de 30|são apagados em 30)/.test(s7), `${l} § 7 : l'ancien « effacées sous 30 jours » est revenu`);
+      for (const n of ["7. ", "8. "]) {
+        const sec = (LEGAL[l].privacy.sections.find((x) => x.title.startsWith(n))?.paras ?? []).join(" ");
+        assert.match(sec, /pacevo\.fr\/suppression-compte/, `${l} § ${n}: la page de suppression du compte n'est pas citée`);
+      }
+      assert.match(s7, /(sur son propre matériel, hors de tout service en ligne|on its own hardware, outside any online service|auf eigener Hardware, außerhalb jedes Online-Dienstes|en su propio equipo, fuera de cualquier servicio en línea|no seu próprio equipamento, fora de qualquer serviço online)/, `${l} § 7 : le lieu des sauvegardes n'est plus dit`);
+      assert.ok(RETENTION * 7 + 30 <= 90, `sauvegardes : ${RETENTION} archives hebdomadaires + 30 jours de marge dépassent les 3 mois promis au § 7`);
+      // Un dimanche manqué vieillit les archives : c'est l'âge plafond qui tient la promesse. La tâche du Mac
+      // les purge chaque jour, sur le Mac et sur le disque Intenso ; il reste au moins 30 jours de marge
+      // (Mac éteint, disque débranché, que la tâche signale avant la date limite) : 3 mois au plus.
+      assert.ok(AGE_MAX_JOURS + 30 <= 90, `sauvegardes : ${AGE_MAX_JOURS} jours + 30 jours de marge dépassent les 3 mois promis au § 7`);
+      // § 11 (3e verdict de @Trésorier) : « sans identifiant permanent » contredisait le pseudonyme stable d'un compte.
+      const s11 = (LEGAL[l].privacy.sections.find((x) => x.title.startsWith("11. "))?.paras ?? []).join(" ");
+      assert.ok(!/(identifiant permanent|permanent identifier|ohne dauerhafte Kennung|identificador permanente)/.test(s11), `${l} § 11 : « sans identifiant permanent » est revenu`);
+      assert.match(s11, /(dure tant que le compte existe|lasts as long as the account exists|solange das Konto existiert|dura mientras exista la cuenta|dura enquanto a conta existir)/, `${l} § 11 : la durée du pseudonyme d'un compte n'est plus dite`);
+      // Plus aucune trace de BigDataCloud, que la page n'appelle plus.
+      assert.ok(!/BigDataCloud/i.test(JSON.stringify(LEGAL[l].privacy)), `${l} : BigDataCloud est encore cité`);
+    }
+  });
+
+  // ── 8. LA POLITIQUE DÉCRIT LES DONNÉES QUE LE CODE COLLECTE (03/12/2026) ──────
+  await t("la politique (§ 2) nomme le lieu d'entraînement, la position arrondie, l'appariement des contacts, la communauté, le PPS et le lactate, les recherches et le journal d'erreurs", () => {
+    const motifs: Record<(typeof LANGUES)[number], RegExp[]> = {
+      fr: [/^Lieu d'entraînement : [^.]*montre \(par intervals\.icu\)/, /^Position approximative/, /^Recherche d'amis/, /^Communauté/, /lactate.*PPS[^)]*non-licenciés/, /^Recherches/, /^Journal d'erreurs : [^.]*navigateur et l'appareil[^.]*détail technique/, /pays \(déduit de ton adresse IP\)/, /^Photo de profil/, /^Lettre d'information[^.]*même sans compte[^.]*\. Si tu te désinscris/, /^Signalement d'une réponse de l'IA/],
+      en: [/^Training location: [^.]*watch \(via intervals\.icu\)/, /^Approximate location/, /^Friend search/, /^Community/, /lactate.*PPS[^)]*unlicensed/, /^Searches/, /^Error log: [^.]*browser and device[^.]*technical details/, /country \(derived from your IP address\)/, /^Profile photo/, /^Newsletter[^.]*even without a Pacevo account\. If you unsubscribe/, /^Reporting an AI answer/],
+      de: [/^Trainingsort: [^.]*Uhr \(über intervals\.icu\)/, /^Ungefährer Standort/, /^Freundessuche/, /^Community/, /Laktat.*PPS[^)]*ohne Lizenz/, /^Suchen/, /^Fehlerprotokoll: [^.]*Browser und Gerät[^.]*technischen Details/, /Land \(aus deiner IP-Adresse abgeleitet\)/, /^Profilfoto/, /^Newsletter[^.]*auch ohne Pacevo-Konto\. Wenn du dich abmeldest/, /^Meldung einer KI-Antwort/],
+      es: [/^Lugar de entrenamiento: [^.]*reloj \(a través de intervals\.icu\)/, /^Ubicación aproximada/, /^Búsqueda de amigos/, /^Comunidad/, /lactato.*PPS[^)]*sin licencia/, /^Búsquedas/, /^Registro de errores: [^.]*navegador y el dispositivo[^.]*detalle técnico/, /país \(deducido de tu dirección IP\)/, /^Foto de perfil/, /^Boletín[^.]*incluso sin cuenta de Pacevo\. Si te das de baja/, /^Denuncia de una respuesta de la IA/],
+      pt: [/^Local de treino: [^.]*relógio \(através do intervals\.icu\)/, /^Localização aproximada/, /^Procura de amigos/, /^Comunidade/, /lactato.*PPS[^)]*não federados/, /^Pesquisas/, /^Registo de erros: [^.]*navegador e o dispositivo[^.]*detalhe técnico/, /país \(deduzido do teu endereço IP\)/, /^Foto de perfil/, /^Newsletter[^.]*mesmo sem conta Pacevo\. Se cancelares/, /^Denúncia de uma resposta da IA/],
+    };
+    for (const l of LANGUES) {
+      const s2 = LEGAL[l].privacy.sections.find((x) => x.title.startsWith("2. "))?.list ?? [];
+      for (const re of motifs[l]) assert.ok(s2.some((x) => re.test(x)), `${l} § 2 : ${re} absent`);
+      // Le tracé GPS importé des montres est dit, pas seulement celui du téléphone.
+      // Dans l'élément « Activités » lui-même : le lieu d'entraînement nomme aussi la montre (03/12/2026), et ne
+      // doit pas suffire à faire passer ce contrôle.
+      assert.ok(s2.some((x) => /^(Activités|Activities|Aktivitäten|Actividades|Atividades)\s?:/.test(x) && /GPS/.test(x) && /intervals\.icu/.test(x) && /(montre|watch|Uhr|reloj|relógio)/.test(x)), `${l} § 2 : le tracé GPS importé de la montre n'est pas dit`);
+    }
   });
 
   console.log(`légalité : ${ok} ok, ${ko} échec(s)`);

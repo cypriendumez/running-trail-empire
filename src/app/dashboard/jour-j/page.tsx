@@ -14,7 +14,7 @@ import { socleDesSeances } from "@/lib/dashboard/forme";
 import { efficaciteParBloc, tendanceEfficacite, ameliorationAttendue } from "@/lib/running/progression";
 import { fcMaxConnue, picFcObserve, seuilMesure } from "@/lib/coach/fcCible";
 import { isRun } from "@/lib/intervals/sport";
-import { forecastWithElevation } from "@/lib/weather/openMeteo";
+import { previsionsServeur } from "@/lib/weather/meteoServeur";
 import { packJourJ } from "@/lib/coach/jourJ";
 import { JOURJ_T } from "@/lib/coach/jourJI18n";
 import { PackJourJVue, VerrouJourJ, SansObjectifJourJ } from "@/components/jourJ/PackJourJVue";
@@ -110,7 +110,7 @@ export default async function PageJourJ() {
   // La météo du jour J, seulement dans la fenêtre de prévision (7 jours) : au lieu de la course, sinon chez l'athlète.
   const lat = Number(c?.latitude ?? p?.last_lat), lon = Number(c?.longitude ?? p?.last_lon);
   const prevision = joursRestants >= 0 && joursRestants <= 6 && Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0)
-    ? (await forecastWithElevation(lat, lon)).days.find((d) => d.date === objectif.raceDate) ?? null
+    ? (await previsionsServeur(lat, lon, { userId: user.id, url: "/dashboard/jour-j" })).days.find((d) => d.date === objectif.raceDate) ?? null
     : null;
 
   const pack = packJourJ({

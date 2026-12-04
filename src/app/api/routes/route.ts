@@ -53,8 +53,11 @@ export async function POST(req: NextRequest) {
       // ⚠️ `Math.round(null)` vaut 0 : un parcours dont l'altitude n'a pas pu être lue
       // serait enregistré « plat » et relu comme tel. On garde le trou.
       elevation_gain_m: typeof elevation_gain_m === "number" && Number.isFinite(elevation_gain_m) ? Math.round(elevation_gain_m) : null,
-      duration_min: Math.round(duration_min),
-      difficulty: difficulty || "green",
+      // Même règle pour la durée et la difficulté : sans relief connu (hors de France, l'altitude
+      // de l'IGN manque), elles ne sont pas estimées, et `difficulty || "green"` rendait « facile »
+      // un parcours de montagne (relecture du 28/11/2026 ; colonnes rendues facultatives par 043).
+      duration_min: typeof duration_min === "number" && Number.isFinite(duration_min) ? Math.round(duration_min) : null,
+      difficulty: ["green", "blue", "red", "black"].includes(difficulty) ? difficulty : null,
       created_at: new Date().toISOString(),
     })
     .select()

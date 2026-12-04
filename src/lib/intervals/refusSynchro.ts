@@ -75,7 +75,10 @@ export function causeDuRefus(ligne: string): { quoi: string; code: string; cause
  */
 export function estPassager(r: { code: string; cause: string }): boolean {
   if (CODE_BASE.test(r.code)) return false;
-  return estErreurTransitoire(r.cause);
+  // « Bien-être intervals.icu : HTTP 429 » : le STATUT dit si c'est passager, pas le texte
+  // (relecture du 02/12/2026 : un 429 sur le seul bien-être partait au journal en refus).
+  const http = /\bHTTP (\d{3})\b/.exec(r.cause);
+  return estErreurTransitoire(r.cause, http ? Number(http[1]) : null);
 }
 
 export type BilanRefus = { refus: number; passagers: number };

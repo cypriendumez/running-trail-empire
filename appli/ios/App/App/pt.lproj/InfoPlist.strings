@@ -1,0 +1,5 @@
+/* Demandes d'autorisation, en portugais. Mêmes clés que Info.plist. */
+"NSCameraUsageDescription" = "A Pacevo abre a câmara quando escolhes tirar uma fotografia (perfil, publicação, mensagem) ou ler o código de um amigo.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "A Pacevo continua a registar o percurso do teu treino com o ecrã bloqueado, desde o início que lanças até parares, e só durante o treino.";
+"NSLocationWhenInUseUsageDescription" = "A Pacevo usa a tua localização para registar o percurso do teu treino, centrar o mapa e mostrar-te percursos e corridas perto de ti.";
+"NSPhotoLibraryAddUsageDescription" = "A Pacevo adiciona às tuas fotografias a imagem que escolhes guardar.";

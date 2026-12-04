@@ -2,7 +2,8 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { athletesMasques, estMasque } from "@/lib/social/visibilite";
+import { athletesMasques, bloquesPour, estMasque } from "@/lib/social/visibilite";
+import { etatDeStatut } from "@/lib/social/confidentialite";
 import { normaliserEmails } from "@/lib/social/amisLiens";
 
 /**
@@ -28,19 +29,23 @@ export async function POST(req: Request) {
   if (emails.length === 0) return NextResponse.json({ athletes: [], soumis: 0 });
 
   const admin = createAdminClient();
-  const [{ data: profils, error }, { data: following }, masques] = await Promise.all([
+  const [{ data: profils, error }, { data: following, error: eSuivis }, masques, bloques] = await Promise.all([
     // `profiles` (pas la vue) : l'adresse n'est pas une colonne publique — c'est
     // précisément pour ça qu'on la lit ICI, avec le client admin, et qu'on ne la rend pas.
     admin.from("profiles").select("id, full_name, avatar_url, onboarding_completed").in("email", emails),
-    sb.from("follows").select("following_id").eq("follower_id", user.id).eq("status", "accepted"),
+    // Toutes mes lignes, demandes comprises : « Demande envoyée », pas « Suivre ».
+    sb.from("follows").select("following_id, status").eq("follower_id", user.id),
     athletesMasques(admin),
+    bloquesPour(admin, user.id),
   ]);
-  if (error) return NextResponse.json({ error: "Lecture impossible" }, { status: 500 });
+  // ⚠️ Une panne des abonnements n'est pas « je ne suis personne » (29/11/2026) : le bouton
+  // afficherait « Suivre » à un abonné, et le clic (une bascule) le désabonnerait.
+  if (error || eSuivis || bloques === null) return NextResponse.json({ error: "Lecture impossible" }, { status: 503 });
 
-  const suivis = new Set((following ?? []).map((f) => String((f as { following_id: string }).following_id)));
+  const statuts = new Map((following ?? []).map((f) => [String((f as { following_id: string }).following_id), String((f as { status: string }).status)]));
   const athletes = ((profils ?? []) as { id: string; full_name?: string | null; avatar_url?: string | null; onboarding_completed?: boolean | null }[])
-    .filter((p) => p.id !== user.id && p.onboarding_completed === true && !estMasque(masques, p.id))
-    .map((p) => ({ id: p.id, full_name: p.full_name ?? null, avatar_url: p.avatar_url ?? null, following: suivis.has(p.id) }));
+    .filter((p) => p.id !== user.id && p.onboarding_completed === true && !estMasque(masques, p.id) && !bloques.has(p.id))
+    .map((p) => ({ id: p.id, full_name: p.full_name ?? null, avatar_url: p.avatar_url ?? null, following: statuts.get(p.id) === "accepted", etat: etatDeStatut(statuts.get(p.id)) }));
 
   return NextResponse.json({ athletes, soumis: emails.length });
 }

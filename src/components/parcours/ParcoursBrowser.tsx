@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { remettreFichier } from "@/lib/natif/telecharger";
 import { tracePartiel } from "@/lib/parcours/trace";
 import {
   SPORTS, DIFFICULTES, TYPES, SPORT_META, DIFF_META, SPORT_ACTIVITY, coordFor,
@@ -17,6 +18,7 @@ import { tileUrl, thumbZoomFor } from "@/data/famousRoutes";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PX, fillP } from "./parcoursI18n";
 import { IconeSport } from "./IconeSport";
+import { arrondiPosition } from "@/lib/geo/arrondi";
 
 // Onglets sport : clé canonique (libellé traduit et icône au rendu).
 const SPORT_TABS: { key: string }[] = [{ key: "all" }, ...SPORTS.map((s) => ({ key: s }))];
@@ -98,7 +100,8 @@ export function ParcoursBrowser({ initialSearch = "", exportGpx = false }: { ini
       q: debounced, sport, difficulte, type, region, departement,
       distMax: String(distMax), sort, page: String(page), pageSize: "12",
     });
-    if (sort === "proche" && near) params.set("near", `${near.lat.toFixed(4)},${near.lng.toFixed(4)}`);
+    // ≈ 1 km : l'adresse de la requête finit dans les journaux de l'hébergeur (lib/geo/arrondi).
+    if (sort === "proche" && near) params.set("near", `${arrondiPosition(near.lat)},${arrondiPosition(near.lng)}`);
     fetch(`/api/parcours?${params.toString()}`)
       .then((r) => r.json())
       .then((json) => {
@@ -161,6 +164,18 @@ export function ParcoursBrowser({ initialSearch = "", exportGpx = false }: { ini
       setLoadingId(null);
     }
   }, [loadingId, L, pr]);
+
+  // La carte en grand propose aussi des parcours (pastilles, liste « autour d'ici ») : elle
+  // demande le chargement ICI, pour passer par les mêmes contrôles (tracé partiel, panne,
+  // parcours retiré) et dire les mêmes choses qu'un clic dans cette liste.
+  useEffect(() => {
+    const demande = (e: Event) => {
+      const p = (e as CustomEvent).detail as ParcoursHdf | undefined;
+      if (p && typeof p.id === "number") void loadOnMap(p);
+    };
+    window.addEventListener("te:chargerParcours", demande);
+    return () => window.removeEventListener("te:chargerParcours", demande);
+  }, [loadOnMap]);
 
   const total = data?.total ?? 0;
   const totalPages = data?.totalPages ?? 1;
@@ -405,11 +420,18 @@ function escapeXml(s: string): string {
   const map: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" };
   return s.replace(/[<>&'"]/g, (c) => map[c] ?? c);
 }
-function buildGpx(name: string, coords: [number, number][]): string {
+/** Le crédit d'un tracé qui ne vient PAS d'OSM (IGN, Métropole) ; `undefined` : celui d'OSM. */
+const creditTrace = (p: { osm_type?: string; source?: string; licence?: string }) =>
+  p.osm_type && p.osm_type !== "relation" && p.osm_type !== "way" && p.source
+    ? `Tracé : ${p.source}${p.licence ? ` — ${p.licence}` : ""}`
+    : undefined;
+
+/** Mention légale ÉCRITE DANS LE FICHIER GPX (pas à l'écran) : l'attribution exigée par la licence. */
+function buildGpx(name: string, coords: [number, number][], credit?: string): string {
   const seg = coords.map(([lng, lat]) => `      <trkpt lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}"></trkpt>`).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Pacevo" xmlns="http://www.topografix.com/GPX/1/1">
-  <metadata><name>${escapeXml(name)}</name><desc>Tracé © les contributeurs OpenStreetMap (ODbL)</desc></metadata>
+  <metadata><name>${escapeXml(name)}</name>${credit ? `<desc>${escapeXml(credit)}</desc>` : `<desc>Tracé © les contributeurs OpenStreetMap (ODbL)</desc><copyright author="Contributeurs OpenStreetMap"><license>https://opendatacommons.org/licenses/odbl/1-0/</license></copyright><link href="https://www.openstreetmap.org/copyright"><text>© OpenStreetMap</text></link>`}</metadata>
   <trk><name>${escapeXml(name)}</name><trkseg>
 ${seg}
   </trkseg></trk>
@@ -454,14 +476,12 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
       if (!coords || coords.length < 2) { toast.error(L["t.gpxNa"], { id: tid }); return; }
       // Le même garde-fou qu'au chargement sur la carte : pas de GPX d'un morceau de parcours.
       if (tracePartiel(coords, p.distance_km)) { toast.error(L["t.traceIncomplete"], { id: tid }); return; }
-      const blob = new Blob([buildGpx(p.nom, coords)], { type: "application/gpx+xml" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${p.nom.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "parcours"}.gpx`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success(L["t.gpxOk"], { id: tid });
+      const blob = new Blob([buildGpx(p.nom, coords, creditTrace(p))], { type: "application/gpx+xml" });
+      // Navigateur : téléchargement ; appli des stores : feuille de partage (`remettreFichier`).
+      const remise = await remettreFichier(blob, `${p.nom.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "parcours"}.gpx`);
+      if (remise === "impossible") toast.error(L["t.gpxFail"], { id: tid });
+      else if (remise === "annule") toast.dismiss(tid);
+      else toast.success(L["t.gpxOk"], { id: tid });
     } catch {
       toast.error(L["t.gpxFail"], { id: tid });
     } finally {
@@ -524,6 +544,11 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
             </span>
           )}
         </div>
+        {p.courable && p.sport !== "Running" && <p className="mt-1.5 truncate text-[11px] font-medium text-emerald-600">{L["courable"]}</p>}
+        {/* La source d'un parcours qui ne vient pas d'OSM : la Licence Ouverte exige de la citer. */}
+        {p.osm_type && p.osm_type !== "relation" && p.osm_type !== "way" && p.source && (
+          <p className="mt-1.5 truncate text-[11px] text-zinc-400">{L["source"]} : {p.source}</p>
+        )}
       </div>
     </button>
 

@@ -3,7 +3,9 @@
 //  AJOUTER DES AMIS + LE FIL — le social de Pacevo.
 //
 //  Depuis le 22/09/2026 la page S'OUVRE SUR L'ANNUAIRE (`AjouterAmis` : suggestions,
-//  contacts, QR code) et le fil des publications est à un bouton, en haut à droite.
+//  contacts, QR code). Depuis le 29/11/2026, plus de bouton « Fil » : les publications
+//  vivent sur le profil de chaque athlète (`ProfilAthlete`), qui réutilise les cartes
+//  et le compositeur exportés d'ici.
 //  Cyprien : « change le nom club, mets plutôt ajouter des amis ». L'en-tête est
 //  compact : sur téléphone, titre + tabs + sous-titre + bouton + bascule mangeaient
 //  la moitié de l'écran avant la première ligne utile.
@@ -18,23 +20,25 @@
 //  mentirait sur la sortie de quelqu'un.
 // ─────────────────────────────────────────────────────────────────────────────
 import { useCallback, useEffect, useState } from "react";
-import { Heart, MessageCircle, UserPlus, Trash2, Send, Users, ImagePlus, X, Loader2, Rss } from "lucide-react";
-import { AjouterAmis } from "./AjouterAmis";
+import { Heart, MessageCircle, UserPlus, Trash2, Send, ImagePlus, X, Loader2 } from "lucide-react";
+import { AjouterAmis, type Moi } from "./AjouterAmis";
 import { timeAgo, statLine, likesLabel } from "@/lib/social/feed";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { toast } from "sonner";
+import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 
 type Author = { id: string; full_name?: string | null; avatar_url?: string | null };
-type Workout = {
+export type Workout = {
   id: string; title?: string | null; type?: string | null; sport?: string | null; date?: string | null;
   distance_km?: number | null; duration_seconds?: number | null; elevation_gain_m?: number | null;
 };
-type Post = {
+export type Post = {
   id: string; user_id: string; body?: string | null; created_at: string; photo_urls?: string[] | null;
   kudos_count: number; comments_count: number; kudoed: boolean; mine: boolean;
   author?: Author | null; workout?: Workout | null;
 };
-type Comment = { id: string; body: string; created_at: string; author?: Author | null };
+/** `mine` : posé par le serveur (« Signaler » ne s'affiche pas sur ses propres mots). */
+type Comment = { id: string; body: string; created_at: string; author?: Author | null; mine?: boolean };
 
 const initials = (name?: string | null) =>
   (name ?? "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
@@ -68,125 +72,14 @@ export function SocleEnAttente() {
   );
 }
 
-export function SocialHub({ recentWorkouts, clubs = [], moi, suivre = null }: {
-  recentWorkouts: Workout[];
-  /** Clubs dont l'athlète est membre — seuls ceux-là peuvent filtrer son fil. */
-  clubs?: { id: string; name: string }[];
-  /** Moi : l'identifiant encodé dans mon QR code, et le prénom affiché dessous. */
-  moi: { id: string; nom: string | null };
-  /** L'athlète d'un lien scanné (`?suivre=`), proposé en tête de l'annuaire. */
-  suivre?: string | null;
-}) {
-  const { t, lang } = useT();
-  // ⚠️ ON OUVRE SUR L'ANNUAIRE, pas sur le fil : c'est le nom de la page.
-  const [tab, setTab] = useState<"feed" | "athletes">("athletes");
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [followingCount, setFollowingCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [club, setClub] = useState<string>("");
-
-  const loadFeed = useCallback(async () => {
-    setLoading(true);
-    try {
-      const r = await fetch(`/api/social/feed${club ? `?club=${club}` : ""}`);
-      const j = await r.json();
-      setPosts(j.posts ?? []);
-      setFollowingCount(j.followingCount ?? 0);
-    } catch { /* le fil reste vide, l'écran le dit explicitement */ }
-    setLoading(false);
-  }, [club]);
-
-  useEffect(() => { void loadFeed(); }, [loadFeed]);
-
-  const auFil = tab === "feed";
-  return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-16">
-      {/* Un seul rang : le titre de la vue, et le bouton qui mène à l'autre. */}
-      <header className="flex items-center justify-between gap-3 pt-4 pb-3 sm:pt-6">
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold tracking-tight text-zinc-900 sm:text-2xl">{auFil ? t("club.tab.feed") : t("nav.community")}</h1>
-          {auFil && <p className="mt-0.5 hidden text-sm text-zinc-500 sm:block">{t("club.sub")}</p>}
-        </div>
-        <button type="button" onClick={() => setTab(auFil ? "athletes" : "feed")}
-          className={`flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold transition ${
-            auFil ? "bg-emerald-600 text-white hover:bg-emerald-700" : "border border-zinc-200 text-zinc-800 hover:border-zinc-300"}`}>
-          {auFil ? <><UserPlus className="h-4 w-4" />{t("club.addFriends")}</> : <><Rss className="h-4 w-4" />{t("club.tab.feed")}</>}
-        </button>
-      </header>
-
-      {tab === "feed" && clubs.length > 0 && (
-        <div className="mb-4 flex flex-wrap gap-2">
-          {[{ id: "", name: t("club.allFeed") }, ...clubs].map((c) => (
-            <button key={c.id || "tout"} onClick={() => setClub(c.id)}
-              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                club === c.id ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                              : "border-zinc-200 text-zinc-500 hover:border-zinc-300"}`}>
-              {c.name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {tab === "feed" ? (
-        <>
-          <Composer workouts={recentWorkouts} onPublished={loadFeed} />
-          {loading ? (
-            <div className="space-y-4">{[0, 1].map((i) => (
-              <div key={i} className="h-44 animate-pulse rounded-2xl bg-zinc-100" />
-            ))}</div>
-          ) : posts.length === 0 ? (
-            <EmptyFeed followingCount={followingCount} club={club ? clubs.find((c) => c.id === club)?.name ?? null : null} onFind={() => setTab("athletes")} />
-          ) : (
-            <div className="space-y-4">
-              {posts.map((p) => <PostCard key={p.id} post={p} onChange={loadFeed} />)}
-            </div>
-          )}
-        </>
-      ) : (
-        <AjouterAmis moi={moi} suivre={suivre} onFollowChange={loadFeed} />
-      )}
-    </div>
-  );
+export function SocialHub({ moi }: { moi: Moi }) {
+  // ⚠️ PLUS DE BOUTON « FIL » (Cyprien, 29/11/2026 : « enlève ce paramètre »). La page
+  // est l'annuaire, en pleine largeur. Les publications d'un athlète se lisent sur SON
+  // profil (/dashboard/athletes/<id>), et on publie une séance depuis le sien.
+  return <AjouterAmis moi={moi} />;
 }
 
-/**
- * Le fil vide a deux causes opposées et l'écran doit les distinguer : « tu ne suis
- * personne » appelle l'annuaire, « personne n'a rien publié » appelle la publication.
- * Un message unique « rien à afficher » serait un cul-de-sac.
- */
-function EmptyFeed({ followingCount, club, onFind }: { followingCount: number; club?: string | null; onFind: () => void }) {
-  const { t } = useT();
-  const seul = followingCount === 0 && !club;
-  if (club) {
-    return (
-      <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center">
-        <p className="font-semibold text-zinc-900">{t("club.empty.inClub", { club: club ?? "" })}</p>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">
-          {t("club.empty.inClubSub")}
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center">
-      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50">
-        {seul ? <Users className="h-6 w-6 text-emerald-600" /> : <UserPlus className="h-6 w-6 text-zinc-500" strokeWidth={1.5} />}
-      </div>
-      <p className="font-semibold text-zinc-900">{seul ? t("club.empty.alone") : t("club.empty.quiet")}</p>
-      <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">
-        {seul ? t("club.empty.aloneSub") : t("club.empty.quietSub")}
-      </p>
-      {seul && (
-        <button onClick={onFind}
-          className="mt-5 rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700">
-          {t("club.find")}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function Composer({ workouts, onPublished }: { workouts: Workout[]; onPublished: () => void }) {
+export function Composer({ workouts, onPublished }: { workouts: Workout[]; onPublished: () => void }) {
   const { t, lang } = useT();
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
@@ -323,7 +216,7 @@ function Composer({ workouts, onPublished }: { workouts: Workout[]; onPublished:
   );
 }
 
-function PostCard({ post, onChange }: { post: Post; onChange: () => void }) {
+export function PostCard({ post, onChange }: { post: Post; onChange: () => void }) {
   const { t, lang } = useT();
   const [kudoed, setKudoed] = useState(post.kudoed);
   const [count, setCount] = useState(post.kudos_count);
@@ -360,10 +253,13 @@ function PostCard({ post, onChange }: { post: Post; onChange: () => void }) {
           <div className="truncate text-sm font-semibold text-zinc-900">{post.author?.full_name || t("club.athlete")}</div>
           <div className="text-xs text-zinc-400">{timeAgo(post.created_at, lang)}</div>
         </div>
-        {post.mine && (
+        {post.mine ? (
           <button onClick={remove} title={t("club.delete")} className="rounded-lg p-2 text-zinc-300 transition hover:bg-red-50 hover:text-red-500">
             <Trash2 className="h-4 w-4" />
           </button>
+        ) : (
+          // Audit des stores (30/11/2026, B1) : la publication d'un autre se signale.
+          <BoutonSignaler type="post" id={post.id} />
         )}
       </div>
 
@@ -465,6 +361,7 @@ function Comments({ postId }: { postId: string }) {
                 <div className="text-xs font-semibold text-zinc-800">{c.author?.full_name || t("club.athlete")}</div>
                 <p className="text-xs text-zinc-600">{c.body}</p>
               </div>
+              {!c.mine && <BoutonSignaler type="commentaire" id={c.id} className="self-center" />}
             </div>
           ))}
         </div>

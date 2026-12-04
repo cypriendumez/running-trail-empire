@@ -13,6 +13,8 @@ import { correctedRaceType } from "@/lib/raceType";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { RX, fillR } from "./racesI18n";
 import { AutourDeMoi } from "./AutourDeMoi";
+import { MenuPastille, OptionMenu, PastilleBascule } from "./BarreFiltres";
+import { raccourcisDate } from "./filtresDates";
 import { slugDeRegion } from "@/lib/races/libelles";
 import { LiensCourse } from "./LiensCourse";
 import { heureLisible } from "@/lib/races/liensCourse";
@@ -253,6 +255,13 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
 
   const handleFilterChange = useCallback((fn: () => void) => { fn(); setPage(0); }, []);
 
+  // Les filtres posés (le tri n'en est pas un). « Effacer » les remet TOUS à leur valeur
+  // de départ — celle des `useState` plus haut — favoris compris.
+  const nbFiltres = [search !== "", region !== "Toutes", raceType !== "all", dateFrom !== "", proximite !== null, filtreFavoris].filter(Boolean).length;
+  const effacerFiltres = useCallback(() => {
+    setSearch(""); setRegion("Toutes"); setRaceType("all"); setDateFrom(""); setFiltreFavoris(false); changerProximite(null); setPage(0);
+  }, [changerProximite]);
+
   // Le bandeau PPS n'apparaît QUE s'il y a quelque chose à faire : rappeler « tout va
   // bien » à chaque visite est le meilleur moyen de rendre l'alerte invisible le jour
   // où elle compte. On le confronte à la PROCHAINE course planifiée, pas à aujourd'hui.
@@ -354,77 +363,89 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
 
         {/* Filters — UNE LIGNE qui défile au doigt sur téléphone (29/09/2026, « on défile
             trop ») : empilés, les six filtres prenaient un écran entier avant la première
-            course. Sur grand écran, ils reviennent à la ligne. */}
-        <div className="-mx-4 flex items-start gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden [&>*]:flex-shrink-0">
+            course. Sur grand écran, ils reviennent à la ligne.
+            ⚠️ PLUS DE `<select>` NI DE CALENDRIER NATIFS (29/11/2026, Cyprien : « ça fait
+            beaucoup trop vieux ») : des pastilles qui ouvrent un menu maison (BarreFiltres),
+            noires quand le filtre est posé. Les VALEURS et leur effet sur la liste n'ont
+            pas changé : « Toutes », « all », une date de début « AAAA-MM-JJ ». */}
+        <div role="group" aria-label={d["f.filtres"]}
+          className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden [&>*]:flex-shrink-0">
           {/* EN TÊTE : c'est la question d'un coureur (« qu'y a-t-il près de chez moi ? »),
               à laquelle une région ne répond pas — Lille est à 20 km de la Belgique et à
               250 km de l'autre bout des Hauts-de-France. */}
           <AutourDeMoi valeur={proximite} onChange={changerProximite} positionEntrainement={positionEntrainement} d={d} />
-          <select
-            aria-label={d["a.region"]}
-            value={region}
-            onChange={e => handleFilterChange(() => setRegion(e.target.value))}
-            className="max-w-[10.5rem] text-sm px-3 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 sm:max-w-none"
-          >
-            {REGIONS.map(r => <option key={r} value={r}>{r === "Toutes" ? d["allRegions"] : r}</option>)}
-          </select>
 
-          <select
-            aria-label={d["a.type"]}
-            value={raceType}
-            onChange={e => handleFilterChange(() => setRaceType(e.target.value))}
-            className="max-w-[9.5rem] text-sm px-3 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 sm:max-w-none"
-          >
-            <option value="all">{d["allTypes"]}</option>
-            {RACE_TYPE_KEYS.map(v => <option key={v} value={v}>{d[`rt.${v}`]}</option>)}
-          </select>
+          <MenuPastille libelle={d["a.region"]} icone={MapPin} actif={region !== "Toutes"} libelleFermer={d["close"]}
+            texte={region === "Toutes" ? d["a.region"] : region}
+            contenu={(fermer) => REGIONS.map((r) => (
+              <OptionMenu key={r} choisi={region === r} onClick={() => { handleFilterChange(() => setRegion(r)); fermer(); }}>
+                {r === "Toutes" ? d["f.toutesRegions"] : r}
+              </OptionMenu>
+            ))} />
 
-          <input
-            aria-label={d["a.dateDebut"]}
-            type="date"
-            value={dateFrom}
-            onChange={e => handleFilterChange(() => setDateFrom(e.target.value))}
-            className="text-sm px-3 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
+          <MenuPastille libelle={d["a.type"]} icone={Flag} actif={raceType !== "all"} libelleFermer={d["close"]}
+            texte={raceType === "all" ? d["a.type"] : d[`rt.${raceType}`]}
+            contenu={(fermer) => (["all", ...RACE_TYPE_KEYS] as string[]).map((v) => (
+              <OptionMenu key={v} choisi={raceType === v} onClick={() => { handleFilterChange(() => setRaceType(v)); fermer(); }}>
+                {v === "all" ? d["allTypes"] : d[`rt.${v}`]}
+              </OptionMenu>
+            ))} />
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white pl-2.5">
-            <ArrowDownUp className="h-3.5 w-3.5 text-zinc-400" />
-            <select
-              aria-label={d["a.tri"]}
-              value={sort}
-              onChange={e => handleFilterChange(() => setSort(e.target.value as "date" | "distance" | "elevation" | "proche"))}
-              className="cursor-pointer bg-transparent py-1.5 pr-2 text-sm text-zinc-700 focus:outline-none"
-            >
-              <option value="date">{d["sort.date"]}</option>
-              <option value="distance">{d["sort.distance"]}</option>
-              <option value="elevation">{d["sort.elevation"]}</option>
-              {proximite && <option value="proche">{d["sort.near"]}</option>}
-            </select>
-          </div>
+          {/* Dates : des raccourcis qui POSENT UNE DATE DE DÉBUT (voir filtresDates), et
+              toujours le choix d'un jour précis. Rien ne s'affiche avant le clic : le
+              premier rendu (serveur et navigateur) ne contient aucune date calculée. */}
+          <MenuPastille libelle={d["a.dateDebut"]} titre={d["f.dates"]} icone={Calendar} actif={!!dateFrom} libelleFermer={d["close"]}
+            texte={dateFrom ? tr("f.desLe", { d: fdate(dateFrom) }) : d["f.dates"]}
+            contenu={(fermer) => {
+              const raccourcis = raccourcisDate(jourCivil(new Date(), fuseau));
+              return (
+                <>
+                  <OptionMenu choisi={!dateFrom} onClick={() => { handleFilterChange(() => setDateFrom("")); fermer(); }}>
+                    {d["f.toutesDates"]}
+                  </OptionMenu>
+                  {raccourcis.map((rc) => (
+                    <OptionMenu key={rc.cle} choisi={dateFrom === rc.valeur} detail={tr("f.desLe", { d: fdate(rc.valeur, "long") })}
+                      onClick={() => { handleFilterChange(() => setDateFrom(rc.valeur)); fermer(); }}>
+                      {d[`f.r.${rc.cle}`]}
+                    </OptionMenu>
+                  ))}
+                  <div className="mx-1 mt-1.5 border-t border-zinc-100 px-2 pb-1.5 pt-3">
+                    <label htmlFor="courses-date-debut" className="mb-1.5 block text-xs font-semibold text-zinc-500">{d["f.datePrecise"]}</label>
+                    <input id="courses-date-debut" type="date" value={dateFrom}
+                      onChange={(e) => handleFilterChange(() => setDateFrom(e.target.value))}
+                      className={`h-11 w-full rounded-xl border bg-white px-3 text-[15px] text-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:h-10 sm:text-sm ${
+                        dateFrom && !raccourcis.some((rc) => rc.valeur === dateFrom) ? "border-emerald-500" : "border-zinc-200"}`} />
+                  </div>
+                </>
+              );
+            }} />
+
           {/* Filtre « mes favoris » : c'est ce qui rend le cœur utile. Sans lui, on
               marque des courses qu'on ne retrouve pas mieux qu'avant. */}
-          <button type="button" onClick={() => handleFilterChange(() => setFiltreFavoris((v) => !v))}
-            className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
-              filtreFavoris
-                ? "border-rose-300 bg-rose-50 text-rose-700"
-                : "border-zinc-200 text-zinc-600 hover:border-rose-200 hover:text-rose-600"}`}>
-            <Heart className="h-4 w-4" fill={filtreFavoris ? "currentColor" : "none"} />
+          <PastilleBascule actif={filtreFavoris} icone={Heart} badge={favoris.size}
+            onClick={() => handleFilterChange(() => setFiltreFavoris((v) => !v))}>
             {d["fav.filter"]}
-            {favoris.size > 0 && (
-              <span className={`rounded-full px-1.5 text-[11px] font-semibold ${filtreFavoris ? "bg-rose-200 text-rose-800" : "bg-zinc-100 text-zinc-500"}`}>
-                {favoris.size}
-              </span>
-            )}
-          </button>
+          </PastilleBascule>
 
-          {(search || region !== "Toutes" || raceType !== "all" || dateFrom || proximite) && (
-            <button
-              onClick={() => handleFilterChange(() => { setSearch(""); setRegion("Toutes"); setRaceType("all"); setDateFrom(""); changerProximite(null); })}
-              className="text-sm px-3 py-1.5 rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-colors"
-            >
-              {d["reset"]}
+          {nbFiltres > 0 && (
+            <button type="button" onClick={effacerFiltres} aria-label={tr("f.effacerAria", { n: nbFiltres })}
+              className="flex h-11 flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-semibold text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:h-10">
+              <X className="h-4 w-4" aria-hidden />
+              {d["f.effacer"]}
+              <span className="flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold tabular-nums text-white">{nbFiltres}</span>
             </button>
           )}
+
+          {/* Le tri n'est pas un filtre : à part, au bout de la ligne, et « Effacer » n'y touche pas. */}
+          <div className="sm:ml-auto">
+            <MenuPastille libelle={d["a.tri"]} icone={ArrowDownUp} libelleFermer={d["close"]}
+              texte={tr("f.triPar", { t: d[`sort.${sort === "proche" ? "near" : sort}`] })}
+              contenu={(fermer) => (["date", "distance", "elevation", ...(proximite ? ["proche"] : [])] as Array<"date" | "distance" | "elevation" | "proche">).map((v) => (
+                <OptionMenu key={v} choisi={sort === v} onClick={() => { handleFilterChange(() => setSort(v)); fermer(); }}>
+                  {d[`sort.${v === "proche" ? "near" : v}`]}
+                </OptionMenu>
+              ))} />
+          </div>
         </div>
 
       </div>
@@ -669,6 +690,18 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
               {details[selected.id]?.date_confirmee === false && !String(selected.date ?? "").startsWith("2099") && (
                 <p className="-mt-2 mb-4 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-800">{d["date.aConfirmer"]}</p>
               )}
+
+              {(() => {
+                // Mention exigée par l'accord Sas Depart (30/11/2026), calculée par /api/races/detail.
+                const m = (details[selected.id] as { mention_sasdepart?: { lien: string; releve: string } } | undefined)?.mention_sasdepart;
+                return m ? (
+                  <p className="-mt-2 mb-4 text-[11px] leading-relaxed text-zinc-500" data-source="sasdepart">
+                    {d["sasdepart.avant"]}{" "}
+                    <a href={m.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">Sas Depart</a>
+                    {fillR(d["sasdepart.apres"], { date: m.releve })}
+                  </p>
+                ) : null;
+              })()}
 
               {details[selected.id]?.description && (
                 <p className="text-sm text-zinc-600 leading-relaxed mb-4">{details[selected.id]?.description}</p>

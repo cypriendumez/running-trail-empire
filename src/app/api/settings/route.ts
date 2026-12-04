@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { estVisibiliteActivites, normaliserDetails } from "@/lib/social/confidentialite";
 
 // POST /api/settings — enregistre les préférences (couleur d'avatar, unités, début de semaine…)
 // dans une ligne notifications type "user_settings" (jsonb), une par utilisateur.
@@ -31,8 +33,37 @@ export async function POST(req: Request) {
   if (typeof body.contactUrgenceTel === "string") patch.contactUrgenceTel = body.contactUrgenceTel.replace(/[^0-9+ .()-]/g, "").slice(0, 30);
   // Préférences booléennes (notifications + confidentialité). Stockées centralement,
   // lues par les générateurs de notifications / les pages Ligues & Communauté.
+  // Qui voit mes activités (profil, comme Strava) : une des trois valeurs, rien d'autre.
+  if (estVisibiliteActivites(body.activitesVisibles)) patch.activitesVisibles = body.activitesVisibles;
+  // Détails masqués (Strava) : seulement les valeurs connues, jamais du texte libre.
+  if (Array.isArray(body.detailsMasques)) patch.detailsMasques = normaliserDetails(body.detailsMasques);
   for (const k of ["weeklyDigest", "recoveryAlerts", "coachTips", "sessionReminders", "leaguePublic", "communityVisible"]) {
     if (typeof body[k] === "boolean") patch[k] = body[k];
+  }
+  // ── COMPTE PRIVÉ (29/11/2026) ── une colonne du PROFIL (`is_private`, migration 021),
+  // pas une préférence : c'est elle que lisent la RLS des commentaires, la route de suivi
+  // et le profil public. Écrite seule, et son échec se dit (« la plus sensible »).
+  if (typeof body.comptePrive === "boolean") {
+    // `.select("id")` : une écriture qui ne touche AUCUNE ligne n'est pas un succès.
+    const { data: lignePrive, error: ePriveBrut } = await sb.from("profiles").update({ is_private: body.comptePrive }).eq("id", user.id).select("id");
+    const ePrive = ePriveBrut ?? (lignePrive?.length ? null : { message: "aucune ligne modifiée" });
+    if (ePrive) {
+      await journaliserEchec(createAdminClient(), { source: "reglages", userId: user.id, message: `Compte privé non enregistré : ${ePrive.message}` });
+      return NextResponse.json({ error: "Confidentialité non enregistrée" }, { status: 500 });
+    }
+    // Repasser en PUBLIC accepte les demandes en attente : un compte public n'a pas de
+    // file d'attente, et ces athlètes resteraient bloqués sans le savoir.
+    if (body.comptePrive === false) {
+      const { error: eDemandes } = await createAdminClient().from("follows").update({ status: "accepted" })
+        .eq("following_id", user.id).eq("status", "pending");
+      // ⚠️ Un échec ici laisserait des demandeurs bloqués sur un compte devenu public :
+      // il va dans error_logs ET l'écran le dit (relecture du 29/11/2026).
+      if (eDemandes) {
+        await journaliserEchec(createAdminClient(), { source: "reglages", userId: user.id, message: `Demandes en attente non acceptées au passage en public : ${eDemandes.message}` });
+        return NextResponse.json({ error: "Compte public, mais les demandes en attente n'ont pas été acceptées. Réessaie." }, { status: 500 });
+      }
+    }
+    if (Object.keys(patch).length === 0) return NextResponse.json({ ok: true, comptePrive: body.comptePrive });
   }
   if (Object.keys(patch).length === 0) return NextResponse.json({ error: "Rien à enregistrer" }, { status: 400 });
 

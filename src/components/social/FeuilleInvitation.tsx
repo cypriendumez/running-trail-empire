@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Check, Link2, Mail, MessageCircle, MoreHorizontal, X } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
-import { actionPartage, CIBLES, estAnnulation, estMobile, type Cible, type Invitation } from "@/lib/social/invitation";
+import { actionPartage, ciblesPour, DELAI_REPLI_MS, estAnnulation, estApple, estMobile, repliWeb, type Cible, type Invitation } from "@/lib/social/invitation";
 import { LogoApplication } from "./logosApplications";
 
 /**
@@ -58,11 +58,13 @@ export function FeuilleInvitation({ ouverte, onFermer, invitation }: { ouverte: 
   const [copie, setCopie] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [natif, setNatif] = useState(false);
+  const [apple, setApple] = useState(true);
   const boite = useRef<HTMLDivElement>(null);
 
   // Décidé APRÈS le montage : au rendu serveur, `navigator` n'existe pas.
   useEffect(() => {
     setMobile(estMobile(navigator.userAgent));
+    setApple(estApple(navigator.userAgent));
     setNatif(typeof (navigator as Navigator & { share?: unknown }).share === "function");
   }, []);
 
@@ -112,7 +114,12 @@ export function FeuilleInvitation({ ouverte, onFermer, invitation }: { ouverte: 
     // une attente, le navigateur ne voit plus le clic et bloque la nouvelle fenêtre.
     const copieEnCours = a.copier ? lancerCopie() : null;
     if (/^https?:/.test(a.href)) window.open(a.href, "_blank", "noopener,noreferrer");
-    else window.location.href = a.href;   // sms:, mailto:, fb-messenger:
+    else {
+      window.location.href = a.href;   // sms:, mailto:, fb-messenger:
+      // Application absente : la page reste au premier plan → repli web.
+      const repli = repliWeb(c);
+      if (repli) setTimeout(() => { if (document.visibilityState === "visible") window.open(repli, "_blank", "noopener,noreferrer"); }, DELAI_REPLI_MS);
+    }
     if (copieEnCours) void copieEnCours.then((ok) => ok
       ? toast.success(d.coller.replace("{app}", NOM_APP[c]))
       : toast.error(d.copieKo));
@@ -147,7 +154,7 @@ export function FeuilleInvitation({ ouverte, onFermer, invitation }: { ouverte: 
         </div>
 
         <div className="mt-4 grid grid-cols-4 gap-x-2 gap-y-4">
-          {CIBLES.map((c) => (
+          {ciblesPour({ mobile, apple }).map((c) => (
             <button key={c} type="button" onClick={() => choisir(c)} className="group flex flex-col items-center gap-1.5 text-[11px] font-medium text-zinc-700">
               <Pastille cible={c} />
               {libelle(c)}

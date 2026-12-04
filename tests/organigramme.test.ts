@@ -36,11 +36,11 @@ const DIRECTEURS: Array<[number, string, string]> = [
 
 type Ligne = { numero: number | null; agent: string; pole: string; rendCompteA: string; statut: string; ou: string };
 
-/** Le tableau des 81 numéros + @Vigie, tel que le README l'écrit. Une colonne de plus ou de moins = défaut. */
+/** Le tableau des 82 numéros + @Vigie, tel que le README l'écrit. Une colonne de plus ou de moins = défaut. */
 function lireTableau(): Ligne[] {
   const lignes = README.split("\n");
   const debut = lignes.indexOf(EN_TETE);
-  assert.ok(debut >= 0, "l'en-tête du tableau des 81 numéros a changé : ce test ne le lit plus");
+  assert.ok(debut >= 0, "l'en-tête du tableau des numéros a changé : ce test ne le lit plus");
   const out: Ligne[] = [];
   for (let i = debut + 2; i < lignes.length && lignes[i].startsWith("|"); i++) {
     const c = lignes[i].split("|").slice(1, -1).map((s) => s.trim());
@@ -60,9 +60,9 @@ const lettre = (pole: string) => (pole === "Direction" ? "Direction" : pole[0]);
 const slug = (handle: string) => handle.replace("@", "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const nomme = (texte: string, handle: string) => new RegExp(`${handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9À-ÿ])`).test(texte);
 
-test("81 numéros, de 1 à 81, chacun une fois, et aucun handle en double", () => {
+test("82 numéros, de 1 à 82, chacun une fois, et aucun handle en double", () => {
   const nums = numerotees.map((l) => l.numero as number).sort((a, b) => a - b);
-  assert.deepEqual(nums, Array.from({ length: 81 }, (_, i) => i + 1), "numérotation incomplète ou en double");
+  assert.deepEqual(nums, Array.from({ length: 82 }, (_, i) => i + 1), "numérotation incomplète ou en double");
   const handles = TABLEAU.map((l) => l.agent);
   assert.equal(new Set(handles).size, handles.length, "un agent apparaît deux fois");
 });
@@ -122,13 +122,13 @@ test("tout agent numéroté rend compte au directeur de son pôle, et à lui seu
   let verifies = 0;
   for (const l of numerotees) {
     const n = l.numero as number;
-    if (n === 1 || n >= 71 || l.statut.startsWith("FUSIONNÉ")) continue;
+    if (n === 1 || (n >= 71 && n <= 81) || l.statut.startsWith("FUSIONNÉ")) continue;
     const attendu = directeurParPole.get(lettre(l.pole));
     assert.ok(attendu, `${l.agent} : pôle « ${l.pole} » sans directeur`);
     assert.equal(l.rendCompteA, attendu, `${l.agent} (n°${n}) rend compte à ${l.rendCompteA}, pas à ${attendu}`);
     verifies++;
   }
-  assert.equal(verifies, 63, `${verifies} agents vérifiés au lieu de 63 (64 postes moins @Nexus)`);
+  assert.equal(verifies, 64, `${verifies} agents vérifiés au lieu de 64 (64 postes moins @Nexus, plus @Cartographe n°82)`);
 });
 
 test("@Vigie, hors numérotation, rend compte à @Architect dans le pôle D", () => {
@@ -211,6 +211,94 @@ test("l'état et la constitution renvoient à l'organigramme du dépôt", () => 
   assert.ok(readFileSync("ops/STATE.md", "utf8").includes("ops/direction/README.md"), "ops/STATE.md ne renvoie pas à ops/direction/README.md");
   assert.ok(CONSTITUTION.includes("15. **Direction (09/11/2026)**"), "la correction en vigueur n°15 a disparu de la constitution");
   assert.ok(CONSTITUTION.includes("ops/direction/README.md"), "la constitution ne renvoie pas à ops/direction/README.md");
+});
+
+test("@Cartographe (n°82) : sa fiche, sa méthode et sa routine gardent les règles d'une application VENDUE", () => {
+  // Demandé par Cyprien le 28/11/2026 : « chercher les parcours sur tous les sites où on a le droit et qui sont
+  // légaux ; n'oublie jamais que je vais commercialiser mon application ». Une exclusion qui disparaît de la
+  // fiche, de la méthode ou du texte de la routine laisse entrer une source interdite sans que rien ne rougisse.
+  const l = parNumero.get(82)!;
+  assert.equal(l.agent, "@Cartographe");
+  assert.equal(lettre(l.pole), "I", "@Cartographe est dans le pôle I (données)");
+  assert.equal(l.rendCompteA, "@Oracle");
+  const fiche = readFileSync(".claude/agents/cartographe.md", "utf8");
+  assert.match(fiche.split("\n---\n")[0], /^name: cartographe$/m, "fiche : name ≠ cartographe");
+  assert.ok(fiche.includes("n°82") && fiche.includes(SENTINELLE), "fiche : numéro ou règle d'arrêt absents");
+  // Chaque règle est ancrée sur sa PHRASE entière, dans chaque fichier où elle est écrite (relecture du
+  // 28/11/2026 : un simple mot cherché n'importe où laissait passer « CC BY-NC acceptée » ou « Tu fusionnes »).
+  const plat = (t: string) => t.replace(/^> ?/gm, "").replace(/\s+/g, " ");
+  const methode = plat(readFileSync("ops/parcours/README.md", "utf8"));
+  const routine = plat(readFileSync("ops/direction/routines/cartographe.md", "utf8"));
+  const ficheP = plat(fiche);
+  const exige = (nom: string, texte: string, phrase: string) => assert.ok(texte.includes(phrase), `${nom} : la règle « ${phrase.slice(0, 90)} » a disparu ou changé`);
+  const entre = (texte: string, de: string, a: string) => { const i = texte.indexOf(de), j = texte.indexOf(a, i + de.length); assert.ok(i >= 0 && j > i, `bloc « ${de} » introuvable`); return texte.slice(i, j); };
+  const EXCLUS = ["FFRandonnée", "Visorando", "AllTrails", "Strava", "Komoot", "Wikiloc", "OpenRunner", "Cirkwi", "Apidae", "Geotrek", "open-meteo"];
+  for (const [nom, bloc] of [
+    ["méthode", entre(methode, "**Exclus, quelle que soit la page trouvée**", "**Aucune marque**")],
+    ["fiche", entre(ficheP, "**Exclus, toujours**", "**Aucune aspiration de site**")],
+    ["routine", entre(routine, "Exclus toujours :", "Aucune aspiration de site")],
+  ] as const) for (const x of EXCLUS) assert.ok(bloc.includes(x), `${nom} : « ${x} » n'est plus dans la liste des exclus`);
+  // La méthode : la table des licences, le doute, l'aspiration, le plafond, les retraits, ce qu'il ne fait jamais.
+  for (const phrase of [
+    "| CC BY-SA, CC BY-ND, CC BY-NC (et toute clause « non commercial ») | **refusée** |",
+    "| CC BY 4.0 | à faire viser par `@Trésorier` avant tout import",
+    "| Aucune licence écrite, « tous droits réservés », CGU qui interdisent l'extraction ou la réutilisation | **refusée** |",
+    "| API sans licence de réutilisation (Geotrek compris) | **refusée** tant qu'un accord écrit n'est pas arrivé |",
+    "| Jeu republié par un tiers (demande CADA, agrégateur, « miroir ») | **refusée** : seul le producteur fait foi |",
+    "piste + visa `@Trésorier`, jamais d'import sans ; même règle d'attente que la CC BY 4.0 |",
+    "**Jamais de collecte par aspiration** d'un site",
+    "Un fichier `robots.txt` qui refuse s'applique.",
+    "Le doute ne profite jamais à l'import",
+    "au plus 5 000 parcours ajoutés par passage : passe TOUJOURS `--max-ajouts 5000` à l'import",
+    "et AUCUN parcours existant retiré, sauf licence retirée (étape 2) ou doublon prouvé par le tracé.",
+  ]) exige("méthode", methode, phrase);
+  const jamais = entre(methode, "## 3. Ce que @Cartographe ne fait jamais", "Rien ne part sans le GO de Cyprien Dumez.");
+  for (const phrase of [
+    "- Fusionner, pousser sur `main`, déployer, écrire dans la base de production",
+    "- Envoyer un e-mail ou remplir un formulaire de contact à un producteur",
+    "- Contourner un refus : identifiant, CAPTCHA, limite de débit, `robots.txt`",
+    "- Inventer : un dénivelé, une commune, une distance, une licence.",
+  ]) exige("méthode (section 3)", jamais, phrase);
+  // La fiche et la routine : les mêmes règles, dans leurs propres mots.
+  for (const phrase of [
+    "CC BY 4.0 seulement après visa de @Trésorier). Pas de licence écrite = refus. Le doute = refus.",
+    "**Aucune aspiration de site**, aucun contournement (identifiant, CAPTCHA, limite de débit, `robots.txt`).",
+    "**Tu ne fusionnes rien, tu ne pousses jamais sur `main`, tu ne déploies jamais, tu n'écris dans aucune base, tu n'envoies aucun e-mail et ne remplis aucun formulaire.** Une PR au plus par passage, Niveau 2.",
+  ]) exige("fiche", ficheP, phrase);
+  for (const phrase of [
+    "(CC BY 4.0 seulement après visa de `@Trésorier`). Pas de licence écrite = refus ; le doute = refus.",
+    "Aucune aspiration de site, aucun contournement (identifiant, CAPTCHA, limite de débit, `robots.txt`).",
+    "Une pull request au plus, Niveau 2. Tu ne fusionnes rien, tu ne pousses jamais sur `main`, tu ne déploies jamais, tu n'écris dans aucune base, tu n'envoies aucun e-mail.",
+  ]) exige("routine", routine, phrase);
+  for (const [nom, texte] of [["fiche", ficheP], ["méthode", methode], ["routine", routine]] as const) {
+    assert.match(texte, /usage commercial/, `${nom} : la condition d'usage commercial a disparu`);
+    assert.match(texte, /IGN RGE ALTI/, `${nom} : la seule source d'altitude permise n'est plus écrite`);
+  }
+  assert.match(routine, /`subagent_type` `tresorier`/, "routine : le visa légal de @Trésorier n'est plus demandé");
+  assert.match(routine, /`subagent_type` `oracle`/, "routine : le visa de @Oracle n'est plus demandé");
+  // Visa légal du 28/11/2026 : dépôt PUBLIC, pousser c'est rediffuser ; et seul le producteur fait foi.
+  exige("méthode", methode, "**Aucune donnée d'une source sans VISA ACCORDÉ de `@Trésorier` ne quitte la machine.**");
+  exige("routine", routine, "RETIRE de la branche les parcours et tracés des sources non visées AVANT tout push");
+  exige("méthode", methode, "**Le producteur, et lui seul.** Un jeu n'est recevable que si l'organisation qui le PUBLIE est celle qui le PRODUIT");
+  exige("méthode", methode, "un jeu où ces lignes ne se distinguent pas est refusé en entier.");
+  // Second visa légal : des PREUVES brutes (le directeur n'a pas le web), rien de commité avant le visa, pas de contrat.
+  exige("méthode", methode, "Sans dossier, son visa est BLOQUÉ.");
+  exige("routine", routine, "sans dossier de preuves, son visa est BLOQUÉ.");
+  exige("méthode", methode, "**Rien n'est commité dans `data/` avant le VISA ACCORDÉ de `@Trésorier`.**");
+  exige("méthode", methode, "`git rev-list --count origin/main..HEAD` vaut 1");
+  exige("méthode (section 3)", jamais, "- Créer un compte ou une clé d'API, « créer une application », accepter des conditions d'utilisation chez un tiers");
+  exige("méthode", methode, "**Un producteur qui ne publie aucune date de mise à jour** : pas d'import");
+  // Troisième visa : empreinte du diff visé comparée au commit ; CC BY en attente d'une décision de Cyprien.
+  exige("méthode", methode, "(les deux vont dans la PR ; si elles diffèrent, rien ne part)");
+  exige("méthode", methode, "piste seulement, jamais importée** |");
+  exige("méthode", methode, "Tu peux AJOUTER une règle ou une étape ; tu n'en retires ni n'en assouplis aucune de la section 1");
+  exige("méthode", methode, "| Licence Ouverte / Etalab 1.0 ou 2.0 | acceptée (citer le producteur ET la date de mise à jour) |");
+  // Garde négative : aucune consigne de fusionner ni de déployer, à l'impératif, dans les trois textes.
+  for (const [nom, texte] of [["fiche", ficheP], ["méthode", methode], ["routine", routine]] as const) {
+    assert.doesNotMatch(texte, /\b(fusionne|d[ée]ploie|merge)(-la| la PR| les PR)\b/i, `${nom} : une consigne de fusionner ou de déployer`);
+    assert.doesNotMatch(texte, /gh pr merge|npm run deploie(?!` \(le push ne déploie pas\))|vercel deploy/i, `${nom} : une commande de fusion ou de déploiement`);
+  }
+  assert.ok(existsSync("ops/parcours/SOURCES.md") && existsSync("ops/parcours/JOURNAL.md"), "registre ou journal absents : l'agent ne garde plus la mémoire de ses passages");
 });
 
 console.log(`\n${passed} test(s) de l'organigramme passé(s), ${fails.length} échec(s)`);

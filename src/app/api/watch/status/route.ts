@@ -1,4 +1,7 @@
 export const dynamic = "force-dynamic";
+import { estCoupureReseau, fetchIntervals, pauseRestante } from "@/lib/intervals/limite";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { montreDe, lectureDe, type Lecture } from "@/lib/watch/intervals";
@@ -60,7 +63,15 @@ export async function GET() {
   if (!ATHLETE_ID || !API_KEY) return NextResponse.json({ connected: false, pushReady: false, device: null });
 
   try {
-    const res = await fetch(`${BASE}/athlete/${ATHLETE_ID}`, { headers: auth(API_KEY), cache: "no-store" });
+    const res = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}`, { headers: auth(API_KEY), cache: "no-store" });
+    // 429 (ou la pause qu'il arme) et passerelle : on NE SAIT PAS, ce n'est pas « pas de
+    // montre ». Répondre `connected: false` faisait dire « configure ta montre » à un coureur
+    // bien relié pendant toute la pause (relecture du 02/12/2026). L'écran n'affiche alors
+    // aucun voyant plutôt qu'un faux.
+    // Une panne d'intervals.icu (tout 5xx, 500 compris) ne dit rien de la montre non plus.
+    if (!res.ok && (res.status >= 500 || estErreurTransitoire(null, res.status))) {
+      return NextResponse.json({ inconnu: true }, { status: 503, headers: { "Retry-After": String(pauseRestante() || 60) } });
+    }
     if (!res.ok) return NextResponse.json({ connected: false, pushReady: false, device: null });
     const a = await res.json();
     // La table des destinations vit dans `lib/watch/intervals.ts` : la MÊME sert à décider
@@ -75,7 +86,7 @@ export async function GET() {
     if (!ready) {
       try {
         const jour = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
-        const r = await fetch(
+        const r = await fetchIntervals(
           `${BASE}/athlete/${ATHLETE_ID}/activities?oldest=${jour(-21)}&newest=${jour(1)}`,
           { headers: auth(API_KEY), cache: "no-store" },
         );
@@ -90,7 +101,14 @@ export async function GET() {
       lastUpload: ready?.dernier ?? null,
       lecture,
     });
-  } catch {
-    return NextResponse.json({ connected: false, pushReady: false, device: null });
+  } catch (e) {
+    // ⚠️ Une exception ne dit PAS « pas de montre » (relecture du 02/12/2026). Coupure
+    // d'intervals.icu : état inconnu, l'écran n'affiche aucun voyant. Autre exception (réponse
+    // mal formée, erreur de code) : même réponse, mais journalisée, sinon elle se répéterait
+    // sans que personne le voie. Dans les deux cas, plus de faux « configure ta montre ».
+    if (!estCoupureReseau(e)) {
+      await journaliserEchecUneFois(null, { source: "montre-etat", userId: user.id, url: "/api/watch/status", message: `État de la montre illisible : ${causeStable(e)}` });
+    }
+    return NextResponse.json({ inconnu: true }, { status: 503, headers: { "Retry-After": "60" } });
   }
 }

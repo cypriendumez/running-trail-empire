@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
+import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { veillerCourse, aRelire } from "@/lib/races/veilleCourse";
 import { jourFrance } from "@/lib/races/jourFrance";
@@ -14,7 +15,7 @@ const CHAMPS = "id, description, organization, registration_url, terrain, time_l
 // ⚠️ LUS SEULEMENT S'ILS EXISTENT. Avant la migration, les demander ferait échouer toute la
 // requête (PostgREST refuse une colonne inconnue, code 42703) — et le panneau d'une course
 // perdrait même son bouton d'inscription. On retombe alors sur les champs d'avant.
-const CHAMPS_032 = "site_officiel, inscription_url, resultats_url, resultats_annee, heure_depart, date_confirmee";
+const CHAMPS_032 = "site_officiel, inscription_url, resultats_url, resultats_annee, heure_depart, date_confirmee, source_id, source_date_maj";
 
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id");
@@ -35,5 +36,10 @@ export async function GET(req: NextRequest) {
   if ("veille_at" in d && aRelire(d.veille_at, d.date, Date.now(), jourFrance())) {
     after(async () => { await veillerCourse(id).catch((e) => console.error("[veille] consultation :", e?.message ?? e)); });
   }
-  return NextResponse.json(data);
+  // Course reprise de Sas Depart : la mention et le lien exigés par leur accord (lib/races/sasdepart),
+  // calculés ici pour que l'écran n'ait rien à interpréter.
+  const src = data as { source_id?: unknown; source_date_maj?: unknown };
+  const lien = lienSasDepart(src.source_id);
+  const releve = dateReleve(src.source_date_maj);
+  return NextResponse.json(lien && releve ? { ...data, mention_sasdepart: { lien, releve } } : data);
 }

@@ -10,6 +10,9 @@ import { aujourdhui, FUSEAU_DEFAUT, repereDuJourCoureur } from "@/lib/time/fusea
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
+import { parcoursDates, MAX_PARCOURS } from "@/lib/courses/mesParcours";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
 
 // « Enregistrer » dans la navigation depuis le 21/09/2026 (Cyprien), comme l'onglet du
 // téléphone : c'est l'écran qui enregistre une course. Le nom « Ghost Runner » reste sur
@@ -21,7 +24,7 @@ export default async function GhostRunnerPage() {
   const { data: { user } } = await supabase.auth.getUser();
 
   const todayStr = aujourdhui(FUSEAU_DEFAUT);
-  const [profileRes, baselineRes, coachRes, effectiveVma, contactRes, traceRes] = await Promise.all([
+  const [profileRes, baselineRes, coachRes, effectiveVma, contactRes, traceRes, parcoursRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user!.id).single(),
     supabase
       .from("performance_baselines")
@@ -51,7 +54,21 @@ export default async function GhostRunnerPage() {
       .select("min_lat,max_lat,min_lon,max_lon")
       .eq("user_id", user!.id).eq("has_gps", true)
       .order("fetched_at", { ascending: false }).limit(1).maybeSingle(),
+    // « Mes parcours » (27/11/2026) : ses dernières traces, en bleu sous sa position —
+    // sa propre carte de chaleur, comme celle de Strava. Allégées avant l'envoi.
+    supabase.from("activity_tracks")
+      .select("polyline, workout_id")
+      .eq("user_id", user!.id).eq("has_gps", true).not("polyline", "is", null)
+      .order("fetched_at", { ascending: false }).limit(MAX_PARCOURS),
   ]);
+  // La date de chaque sortie (« 30 derniers jours »), lue à part : une jointure qui
+  // échouerait ferait perdre TOUTES les traces ; ici, sans dates, elles restent dans « Toutes ».
+  const lignesParcours = (parcoursRes.data ?? []) as { polyline: string | null; workout_id: string }[];
+  const datesRes = lignesParcours.length
+    ? await supabase.from("workouts").select("id, date").eq("user_id", user!.id).in("id", lignesParcours.map((r) => r.workout_id))
+    : { data: [] as { id: string; date: string | null }[], error: null };
+  const dateDe = new Map(((datesRes.data ?? []) as { id: string; date: string | null }[]).map((w) => [w.id, w.date]));
+  const mesParcours = parcoursDates(lignesParcours.map((r) => ({ polyline: r.polyline, date: dateDe.get(r.workout_id) ?? null })));
   // Le centre de la dernière trace — rendu seulement si les QUATRE bornes sont des
   // nombres finis : une seule valeur manquante produirait un NaN, et Leaflet s'ouvrirait
   // sur une carte vide sans lever la moindre erreur.
@@ -70,10 +87,11 @@ export default async function GhostRunnerPage() {
   // Même source de vérité que le Calendrier : UNE séance par date (la plus récente), puis on ne
   // garde que les séances COURABLES (pas repos/renfo) à venir, les 6 prochaines.
   const coachSessions = oneSessionPerSlot(
-    ((coachRes.data ?? []) as { title: string; body: string; data: { date?: string; subtitle?: string; tags?: string[]; i18n?: Record<string, { title?: string; subtitle?: string }> } }[])
+    ((coachRes.data ?? []) as { title: string; body: string; data: { date?: string; subtitle?: string; tags?: string[]; i18n?: Record<string, { title?: string; subtitle?: string }>; ia?: boolean } }[])
       // Le texte reste FRANÇAIS : `applyCoachSession` l'analyse pour régler le défi.
       // `i18n` l'accompagne et ne sert qu'à l'affichage.
-      .map((r) => ({ title: r.title || "Séance", detail: r.data?.subtitle || r.body || "", date: String(r.data?.date ?? "").slice(0, 10), tags: Array.isArray(r.data?.tags) ? r.data.tags : [], i18n: r.data?.i18n })),
+      // `ia` : séance proposée par IA et publiée par l'éditeur, la liste le dit (règlement IA, art. 50).
+      .map((r) => ({ title: r.title || "Séance", detail: r.data?.subtitle || r.body || "", date: String(r.data?.date ?? "").slice(0, 10), tags: Array.isArray(r.data?.tags) ? r.data.tags : [], i18n: r.data?.i18n, ia: r.data?.ia === true })),
     (s) => s.date,
   )
     .filter((s) => s.date && s.date >= todayStr)
@@ -103,7 +121,7 @@ export default async function GhostRunnerPage() {
   // Le profil et le test de référence portent la FC max déclarée, le seuil et la VMA : leur panne compte
   // aussi. La porte commune (`signalerLectures`) écarte « aucun test » (PGRST116) et journalise une fois par jour.
   const pannes = await signalerLectures("ghost-runner", user!.id, [["pic", { error: ePic }], ["footings", { error: eRecentes }],
-    ["profil", profileRes], ["repere", baselineRes]]);
+    ["profil", profileRes], ["repere", baselineRes], ["parcours", { error: parcoursRes.error ?? datesRes.error }]]);
   const fcMaxObservee = (fcRows?.[0] as { max_hr?: number } | undefined)?.max_hr ?? null;
   const pGr = profileRes.data as { max_hr?: number | null; garmin_metrics?: { maxHR?: number; lthr?: number } | null } | null;
   const bGr = baselineRes.data as { max_hr?: number | null; lt_hr?: number | null } | null;
@@ -122,12 +140,36 @@ export default async function GhostRunnerPage() {
     .map((w) => w.avg_hr)
     .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
 
+  /**
+   * VMA INCONNUE : QUE MONTRER À LA PLACE DES ZONES ? (Cyprien, 29/11/2026)
+   * · montre reliée (identifiants intervals.icu À LUI, `identifiantsDe`) → le bloc du test VMA, pour
+   *   débloquer ses zones ;
+   * · pas de montre → rien : on ne pousse pas un coureur sans montre vers un test.
+   * Jamais pour un coureur à qui l'effort maximal est déconseillé (`testVmaAEviter` : avis médical,
+   * antécédent, marche-course, reprise, lecture en panne) — la règle du bandeau du tableau de bord.
+   * La règle n'est lue que si elle peut servir (VMA inconnue ET montre reliée).
+   * ⚠️ « VMA connue » = un test OU une VMA tirée de ses vraies séances (`effectiveVma`) : ici, ce qui
+   * compte est d'avoir des allures VRAIES à afficher. Le bandeau du tableau de bord, lui, regarde le seul
+   * test (il débloque le plan complet du coach) : il peut donc encore proposer le test quand ces zones-ci
+   * s'affichent. « Montre reliée » = identifiants intervals.icu présents, pas forcément des données reçues.
+   */
+  const vmaConnue = (Number((baselineRes.data as { vma_kmh?: number } | null)?.vma_kmh) || 0) > 0 || effectiveVma != null;
+  const montreReliee = identifiantsDe(profileRes.data as never) != null;
+  let proposerTestVma = false;
+  if (!vmaConnue && montreReliee) {
+    proposerTestVma = !(await testVmaAEviter(supabase, user!.id).catch((e) => {
+      console.error("[ghost-runner] règle du test VMA illisible :", e instanceof Error ? e.message : String(e));
+      return true; // dans le doute, on ne pousse pas un effort maximal
+    }));
+  }
+
   return (
     <div className="max-w-4xl mx-auto">
       {/* Une panne est DITE au coureur (12/11/2026) : ses zones et allures en dépendent. */}
       <BandeauPanne lectures={pannes} lang={await langueEcran((profileRes.data as { preferred_language?: string } | null)?.preferred_language)} />
       <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} baseline={baselineRes.data} effectiveVma={effectiveVma}
-        fcMaxObservee={fcMaxObservee} fcFootings={fcFootings} coachSessions={coachSessions} />
+        fcMaxObservee={fcMaxObservee} fcFootings={fcFootings} coachSessions={coachSessions} mesParcours={mesParcours}
+        proposerTestVma={proposerTestVma} />
     </div>
   );
 }

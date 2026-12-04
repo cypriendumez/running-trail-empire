@@ -10,7 +10,7 @@
  */
 import { referencesFc, ciblesFcAthlete, premierJourFootingsFc, estTypeDur, maxDeReference, fcMaxSaison, airFroid, PIC_FC_JOURS, FENETRE_SAISON_JOURS, DEMI_FENETRE_AN_DERNIER_JOURS, type CiblesFc, type ReferencesFc, seuilMesure } from "@/lib/coach/fcCible";
 import { isRun } from "@/lib/intervals/sport";
-import { forecastWeek } from "@/lib/weather/openMeteo";
+import { previsionsServeur } from "@/lib/weather/meteoServeur";
 import { repereDuJourCoureur } from "@/lib/time/fuseau";
 
 type Lecteur = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -106,7 +106,7 @@ export async function ciblesFcPour(sb: Lecteur, userId: string, maintenant = rep
     // sur le pic de l'été sont trop hautes.
     // L'air froid chez lui (prévisions à sa dernière position) : sans hiver enregistré, −5 bpm.
     const lat = num(p?.last_lat), lon = num(p?.last_lon);
-    const froid = lat != null && lon != null ? airFroid(await forecastWeek(lat, lon).catch(() => [])) : false;
+    const froid = lat != null && lon != null ? airFroid((await previsionsServeur(lat, lon, { userId, url: "ciblesFc" })).days) : false;
     const refs = avecSaison(refs0, await picsSaison(sb, userId, maintenant), froid);
     return ciblesFcAthlete(refs, fcs);
   } catch {

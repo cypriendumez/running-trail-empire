@@ -16,6 +16,8 @@ import { readFileSync } from "node:fs";
 import { verifierCaptcha, controlerCaptcha } from "../src/lib/auth/turnstile";
 import { changerMotDePasse, type DependancesChangement } from "../src/lib/auth/changerMotDePasse";
 import { AUTH } from "../src/components/auth/authI18n";
+import { jetonPourEnvoi, type TurnstileRef, type ResultatJeton } from "../src/components/auth/Turnstile";
+import { creerAttenteJeton } from "../src/lib/auth/attenteJeton";
 
 let passes = 0;
 const fails: string[] = [];
@@ -149,13 +151,13 @@ void (async () => {
   // ── 4. LES ÉCRANS ───────────────────────────────────────────────────────────────────────
   await test("chaque écran affiche le widget, envoie le jeton et en redemande un après chaque envoi", () => {
     const login = code("src/app/(auth)/login/page.tsx");
-    assert.match(login, /options: \{ captchaToken: captcha \?\? undefined \}/, "la connexion n'envoie pas le jeton à GoTrue");
+    assert.match(login, /options: \{ captchaToken: jeton \?\? undefined \}/, "la connexion n'envoie pas le jeton à GoTrue");
     assert.match(login, /"captcha_failed"/, "un refus CAPTCHA à la connexion s'affiche comme un mauvais mot de passe");
     for (const [f, envoi] of [
       ["src/app/(auth)/login/page.tsx", null],
-      ["src/app/(auth)/signup/page.tsx", /JSON\.stringify\(\{ captcha, email: form\.email/],
-      ["src/app/(auth)/forgot-password/page.tsx", /lang, captcha \}\)/],
-      ["src/components/settings/SettingsView.tsx", /captcha: captchaMdp/],
+      ["src/app/(auth)/signup/page.tsx", /JSON\.stringify\(\{ captcha: jeton, email: form\.email/],
+      ["src/app/(auth)/forgot-password/page.tsx", /lang, captcha: jeton \}\)/],
+      ["src/components/settings/SettingsView.tsx", /\{ captcha: jeton \}/],
     ] as [string, RegExp | null][]) {
       const s = code(f);
       assert.ok(s.includes("<Turnstile ref="), `${f} n'affiche pas le widget`);
@@ -166,11 +168,19 @@ void (async () => {
     assert.match(widget, /if \(!CLE_TURNSTILE\) return null;/, "sans clé, le widget s'affiche quand même");
     assert.match(widget, /if \(!CLE_TURNSTILE \|\| !boite\.current\) return;/, "sans clé, le script de Cloudflare est chargé quand même");
     // Relecture du 08/11 : widget bloqué (bloqueur de pub) = « patiente » sans fin, sans cause.
-    assert.match(widget, /\.catch\(\(\) => \{ rappel\.current\(null\); erreur\.current\?\.\(\); \}\)/, "un script Cloudflare bloqué n'est signalé à personne");
-    assert.match(widget, /"error-callback": \(\) => \{ rappel\.current\(null\); erreur\.current\?\.\(\); \}/);
+    assert.match(widget, /\}, \(\) => \{ a\.bloquer\(\); rappel\.current\(null\); \}\);/, "un script Cloudflare bloqué n'est signalé à personne");
+    // Relecture du 29/11 : seul le CHARGEMENT vaut « bloqué » — une exception du rendu n'est pas un bloqueur.
+    assert.equal((widget.match(/a\.bloquer\(\)/g) ?? []).length, 1, "« bloqué » posé ailleurs que sur l'échec du chargement du script");
+    assert.doesNotMatch(widget, /\.catch\([^)]*\)\s*=>\s*\{[^}]*bloquer/, "un .catch() englobe le rendu : une exception du widget dirait « bloqueur de publicité »");
+    assert.match(widget, /a\.repartir\(\);/, "un nouveau widget hérite du « bloqué » du précédent");
+    // 29/11 (Safari) : une erreur du widget est PASSAGÈRE (il se relance seul) — jamais « bloqueur de publicité ».
+    const surErreur = widget.slice(widget.indexOf('"error-callback"'), widget.indexOf("\n", widget.indexOf('"error-callback"')));
+    assert.ok(surErreur.includes("noterErreur(") && !surErreur.includes("bloque"), "une erreur passagère du widget est prise pour un bloqueur de publicité");
+    assert.doesNotMatch(widget, /retry: "never"/, "la relance automatique du widget est coupée");
     for (const f of ["src/app/(auth)/login/page.tsx", "src/app/(auth)/signup/page.tsx", "src/app/(auth)/forgot-password/page.tsx", "src/components/settings/SettingsView.tsx"]) {
       const s = code(f);
-      assert.ok(/onErreur=\{\(\) => setCaptchaHs\(true\)\}/.test(s) && /captchaHs \? (C|D\.captcha|AUTH_L\.captcha)\.indisponible/.test(s), `${f} : un widget en panne laisse le coureur attendre sans cause`);
+      assert.match(s, /await jetonPourEnvoi\(widget(Mdp)?, captcha(Mdp)?, (C|D\.captcha|AUTH_L\.captcha)\)/, `${f} : l'envoi n'attend pas le jeton`);
+      assert.doesNotMatch(s, /captcha(Mdp)?\) \{ toast\.error|captcha(Mdp)?\) return toast\.error/, `${f} : un clic avant le jeton est encore refusé au lieu d'attendre`);
     }
   });
 
@@ -185,7 +195,8 @@ void (async () => {
   await test("les messages existent dans les cinq langues, et la politique ne nomme Cloudflare qu'avec la clé", () => {
     for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
       const c = AUTH[lg].captcha;
-      assert.ok(c?.attente && c?.refuse && c?.indisponible && (lg === "fr" || (c.refuse !== AUTH.fr.captcha.refuse && c.indisponible !== AUTH.fr.captcha.indisponible)), `${lg} : messages CAPTCHA absents ou non traduits`);
+      assert.ok(c?.attente && c?.refuse && c?.indisponible && c?.delai && (lg === "fr" || (c.refuse !== AUTH.fr.captcha.refuse && c.indisponible !== AUTH.fr.captcha.indisponible && c.delai !== AUTH.fr.captcha.delai)), `${lg} : messages CAPTCHA absents ou non traduits`);
+      assert.doesNotMatch(c.attente, /réessaie|try again|erneut|vuelve a intentarlo|tenta de novo/i, `${lg} : l'attente demande encore de recliquer, alors que l'envoi repart seul`);
     }
     const legal = code("src/app/legalI18n.ts");
     assert.match(legal, /const avecTurnstile = \(texte: string\): string\[\] => \(process\.env\.NEXT_PUBLIC_TURNSTILE_SITE_KEY \? \[texte\] : \[\]\);/);
@@ -198,15 +209,139 @@ void (async () => {
     const nu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
     const widget = nu("src/components/auth/Turnstile.tsx");
     assert.match(widget, /export const TOAST_CAPTCHA = "captcha-attente";/);
-    assert.match(widget, /callback: \(jeton: string\) => \{ toast\.dismiss\(TOAST_CAPTCHA\); rappel\.current\(jeton\); \}/,
+    assert.match(widget, /callback: \(jeton: string\) => \{ toast\.dismiss\(TOAST_CAPTCHA\); publier\(jeton\); \}/,
       "le jeton arrive mais le message d'attente reste affiché");
-    for (const f of ["src/app/(auth)/login/page.tsx", "src/app/(auth)/signup/page.tsx", "src/app/(auth)/forgot-password/page.tsx", "src/components/settings/SettingsView.tsx"]) {
-      const src = nu(f);
-      const appels = src.match(/\.attente, \{[^}]*\}/g) ?? [];
-      assert.ok(appels.length >= 1, `${f} : message d'attente introuvable`);
-      for (const a of appels) assert.match(a, /id: TOAST_CAPTCHA/, `${f} : le message d'attente n'a pas d'identifiant (empilé, jamais retiré par le widget)`);
-    }
+    // Les pages passent toutes par `jetonPourEnvoi` : ses messages portent tous l'identifiant unique.
+    const appels = widget.match(/toast\.(loading|error)\([^;{]*messages\.[a-z]+, \{[^}]*\}/g) ?? [];
+    assert.ok(appels.length >= 2, "messages d'attente et d'échec du jeton introuvables");
+    for (const a of appels) assert.match(a, /id: TOAST_CAPTCHA/, `${a} : message sans identifiant (empilé, jamais retiré par le widget)`);
     assert.match(nu("src/components/layout/Providers.tsx"), /<Toaster\s+position="bottom-right"\s+closeButton/, "les notifications n'ont plus de croix : une notification en pause reste à l'écran");
+  });
+
+  await test("un clic avant le jeton ATTEND le jeton puis repart (Safari, 29/11/2026)", async () => {
+    const messages = { attente: "A", indisponible: "BLOQUEUR", delai: "DELAI" };
+    /** Un faux widget : rend les résultats donnés, attente après attente ; compte les relances. */
+    const faux = (suite: ResultatJeton[], delais: number[] = [], relances = { n: 0 }) => ({
+      current: {
+        reinitialiser: () => {},
+        attendreJeton: async (d: number) => { delais.push(d); return suite[Math.min(delais.length - 1, suite.length - 1)]; },
+        relancer: () => { relances.n++; },
+        estVisible: () => relances.n > 0,
+      } as TurnstileRef,
+    });
+    const rien: ResultatJeton = { jeton: null, bloque: false };
+    assert.equal(await jetonPourEnvoi(faux([{ jeton: "ignore", bloque: false }]), "deja-la", messages), "deja-la", "un jeton déjà là n'est pas utilisé");
+    const delais: number[] = [];
+    const sansRelance = { n: 0 };
+    assert.equal(await jetonPourEnvoi(faux([{ jeton: "arrive", bloque: false }], delais, sansRelance), null, messages), "arrive", "le jeton arrivé pendant l'attente n'est pas rendu");
+    assert.equal(sansRelance.n, 0, "le widget est relancé alors que son jeton est arrivé");
+    assert.equal(await jetonPourEnvoi(faux([rien]), null, messages), null, "sans jeton, l'envoi n'est pas abandonné");
+    assert.equal(await jetonPourEnvoi(faux([{ jeton: null, bloque: true }]), null, messages), null);
+    assert.equal(await jetonPourEnvoi(faux([{ jeton: null, bloque: false, abandonne: true }]), null, messages), null);
+    assert.equal(await jetonPourEnvoi({ current: null }, null, messages), null, "widget absent : l'envoi n'est pas abandonné");
+    // Script bloqué ou page quittée : relancer ne servirait à rien.
+    for (const r of [{ jeton: null, bloque: true }, { jeton: null, bloque: false, abandonne: true }] as ResultatJeton[]) {
+      const rel = { n: 0 };
+      await jetonPourEnvoi(faux([r], [], rel), null, messages);
+      assert.equal(rel.n, 0, `widget relancé pour rien (${JSON.stringify(r)})`);
+    }
+  });
+
+  const src0 = () => code("src/components/auth/Turnstile.tsx");
+  await test("un widget MUET est relancé, visible, au lieu d'être attendu sans fin (Safari, 02/12/2026)", async () => {
+    // Capture de Cyprien : « Vérification anti-robot en cours » puis « n'aboutit pas », deux fois de
+    // suite au journal (12 h 05, 12 h 06 UTC), aucune erreur du widget : le widget invisible ne
+    // répondait plus, et chaque clic attendait le même widget bloqué jusqu'au rechargement.
+    const messages = { attente: "A", indisponible: "BLOQUEUR", delai: "DELAI" };
+    const delais: number[] = [];
+    const relances = { n: 0 };
+    const w = {
+      current: {
+        reinitialiser: () => {},
+        attendreJeton: async (d: number) => { delais.push(d); return relances.n > 0 ? { jeton: "apres-relance", bloque: false } : { jeton: null, bloque: false }; },
+        relancer: () => { relances.n++; },
+        estVisible: () => relances.n > 0,
+      } as TurnstileRef,
+    };
+    assert.equal(await jetonPourEnvoi(w, null, messages), "apres-relance", "le jeton du widget relancé n'est pas utilisé");
+    assert.equal(relances.n, 1, "un widget muet n'est pas relancé");
+    assert.equal(delais.length, 2);
+    assert.ok(delais[0] <= 8_000, `première attente trop longue (${delais[0]} ms) avant de relancer un widget muet`);
+    assert.ok(delais[1] >= 10_000, `attente après la relance trop courte (${delais[1]} ms) : la case n'a pas le temps d'être cochée`);
+    // Toujours rien après la relance : l'échec est dit, sans boucle de relances.
+    const rel2 = { n: 0 };
+    const delais2: number[] = [];
+    const toujoursRien = { current: { reinitialiser: () => {}, attendreJeton: async (d: number) => { delais2.push(d); return { jeton: null, bloque: false }; }, relancer: () => { rel2.n++; }, estVisible: () => rel2.n > 0 } as TurnstileRef };
+    assert.equal(await jetonPourEnvoi(toujoursRien, null, messages), null);
+    assert.equal(rel2.n, 1, "le widget est relancé en boucle");
+    // Relecture du 02/12 : au clic SUIVANT, le widget est visible (case peut-être en cours) — on
+    // l'attend sans le relancer, sinon chaque clic effacerait la case et coûterait 21 s.
+    assert.equal(await jetonPourEnvoi(toujoursRien, null, messages), null);
+    assert.equal(rel2.n, 1, "un second clic détruit le widget visible et sa case en cours");
+    assert.deepEqual(delais2.slice(2), [delais2[1]], "au second clic, l'attente n'est pas directement la longue");
+    assert.match(src0(), /relancer: \(\) => \{ if \(relance\.current\) return; relance\.current = true; setRelances\(\(n\) => n \+ 1\); \}/, "le composant relance plusieurs fois par page");
+    // Le widget relancé se MONTRE (case, « Succès », message de Cloudflare), et il est bien recréé.
+    const src = code("src/components/auth/Turnstile.tsx");
+    assert.match(src, /appearance: relances > 0 \? "always" : "interaction-only"/, "le widget relancé reste invisible : la personne ne voit toujours rien");
+    assert.match(src, /\}, \[langue, publier, a, relances\]\);/, "relancer ne recrée pas le widget");
+    assert.match(src, /noterErreur\("pas de jeton après 6 s, widget relancé \(visible\)"\)/, "un widget muet ne laisse aucune trace au journal");
+    assert.match(src, /"unsupported-callback": \(\) => noterErreur\(/, "un navigateur refusé par Cloudflare ne laisse aucune trace");
+    assert.match(src, /"timeout-callback": \(\) => noterErreur\(/, "une case non cochée à temps ne laisse aucune trace");
+  });
+
+  await test("les messages du widget disent le navigateur, et rien de plus", () => {
+    const src = code("src/components/auth/Turnstile.tsx");
+    assert.match(src, /message: `Turnstile \(navigateur, \$\{familleNavigateur\(\)\}\) : erreur \$\{code\}`/);
+    assert.doesNotMatch(src.slice(src.indexOf("function noterErreur")), /navigator\.userAgent/, "l'empreinte complète du navigateur part au journal");
+  });
+
+  await test("l'envoi dit pourquoi il abandonne (bloqueur, délai, page quittée)", () => {
+    // Quel message : seul un script BLOQUÉ parle de bloqueur de publicité.
+    const src = code("src/components/auth/Turnstile.tsx");
+    assert.match(src, /toast\.error\(bloque \? messages\.indisponible : messages\.delai/, "un simple délai est attribué à un bloqueur de publicité");
+    assert.match(src, /if \(!widget\.current\) \{ toast\.error\(messages\.delai/, "widget absent : l'envoi est abandonné sans un mot");
+    assert.match(src, /if \(abandonne\) \{ toast\.dismiss\(TOAST_CAPTCHA\); return null; \}/, "formulaire quitté pendant l'attente : un message d'échec surgit sur la page suivante");
+    assert.match(src, /useEffect\(\(\) => \(\) => a\.abandonner\(\), \[a\]\);/, "au démontage, l'attente reste pendante 15 s");
+  });
+
+  await test("l'attente du jeton, avec de VRAIES minuteries : erreur passagère, script bloqué, départ, relance", async () => {
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    // Le jeton arrive pendant l'attente (après une erreur passagère, qui ne touche pas l'attente).
+    let a = creerAttenteJeton();
+    let p = a.attendre(1000);
+    a.publier(null); // erreur du widget : Turnstile se relance seul
+    await pause(20);
+    a.publier("jeton-1");
+    assert.deepEqual(await p, { jeton: "jeton-1", bloque: false }, "le jeton arrivé pendant l'attente n'est pas rendu");
+    assert.deepEqual(await a.attendre(1000), { jeton: "jeton-1", bloque: false }, "un jeton déjà là fait attendre");
+    // Délai dépassé : rien, mais PAS « bloqué ».
+    a = creerAttenteJeton();
+    const t0 = Date.now();
+    assert.deepEqual(await a.attendre(60), { jeton: null, bloque: false }, "délai dépassé pris pour un bloqueur");
+    assert.ok(Date.now() - t0 >= 50, "l'attente rend la main avant le délai");
+    // Script bloqué : l'attente finit TOUT DE SUITE, avec « bloqué ».
+    a = creerAttenteJeton();
+    p = a.attendre(5000);
+    a.bloquer();
+    const t1 = Date.now();
+    assert.deepEqual(await p, { jeton: null, bloque: true });
+    assert.ok(Date.now() - t1 < 1000, "un script bloqué fait attendre 5 s pour rien");
+    // Nouveau widget (changement de langue) : le « bloqué » du précédent ne survit pas.
+    a.repartir();
+    p = a.attendre(1000);
+    a.publier("jeton-2");
+    assert.deepEqual(await p, { jeton: "jeton-2", bloque: false }, "après une relance réussie, l'envoi dit encore « bloqueur »");
+    // Départ de la page pendant l'attente : finie, marquée abandonnée, sans attendre le délai.
+    a = creerAttenteJeton();
+    p = a.attendre(5000);
+    a.abandonner();
+    assert.deepEqual(await p, { jeton: null, bloque: false, abandonne: true }, "le départ de la page laisse l'attente pendante");
+    // Une attente ne finit qu'une fois : le jeton publié après le délai ne la ressuscite pas.
+    a = creerAttenteJeton();
+    p = a.attendre(30);
+    await pause(60);
+    a.publier("tard");
+    assert.deepEqual(await p, { jeton: null, bloque: false });
   });
 
   console.log(`\n${passes} test(s) passé(s), ${fails.length} échec(s)`);

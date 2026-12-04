@@ -136,7 +136,11 @@ test("chaque route d'administration exige aussi l'appareil de confiance", () => 
     }
   }
   assert.deepEqual(sansAppareil, [], `route(s) d'administration sans appareil de confiance : ${sansAppareil.join(", ")}`);
-  assert.ok(vues >= 29, `seulement ${vues} méthodes vues (29 le 08/11/2026) : le parcours des routes est cassé`);
+  // 29 le 08/11/2026 ; 25 le 30/11/2026 (compte réel) : le workflow admin mort du « conseil
+  // du coach » est supprimé (audit juridique, B3) — la route qui faisait écrire le conseil par
+  // un modèle sommé de taire qu'il était une IA (POST), `advice` qui le publiait « de votre
+  // coach » (POST, GET) et `report` qui préparait l'analyse (POST) : 29 − 4 = 25.
+  assert.ok(vues >= 25, `seulement ${vues} méthodes vues (25 le 30/11/2026) : le parcours des routes est cassé`);
   // Le secret partagé n'ouvre plus aucune route du panneau.
   for (const f of fichiers) assert.ok(!/headers\.get\("x-admin-secret"\)/.test(codeNu(f)), `${f} s'ouvre de nouveau au secret partagé`);
   // La garde des routes de maintenance exige l'appareil pour une session, et la garde
@@ -471,7 +475,7 @@ test("la comptabilité ne s'affiche pas sur des réglages ou un journal d'accès
 // ── 7. Défauts moyens : ce que le coureur voit ──────────────────────────────────
 test("une panne ne se lit plus comme « personne », « pas en favori » ou « aucun parcours »", () => {
   const follow = codeNu("src/app/api/social/follow/route.ts");
-  assert.match(follow, /if \(eAthletes \|\| eSuivis\) \{\s*return NextResponse\.json\([\s\S]{0,120}status: 503/,
+  assert.match(follow, /if \(eAthletes \|\| eSuivis \|\| bloques === null\) \{\s*return NextResponse\.json\([\s\S]{0,120}status: 503/,
     "des suivis illisibles affichent « Suivre » pour des gens suivis, et le clic retire le suivi");
   assert.match(codeNu("src/app/api/races/favori/route.ts"), /if \(eLecture\) return NextResponse\.json\([\s\S]{0,80}status: 503/, "le retrait d'un favori répond « fait » sans rien supprimer");
   assert.match(codeNu("src/app/api/routes/route.ts"), /if \(repli\.error\) return NextResponse\.json\([\s\S]{0,80}status: 503/, "des parcours illisibles deviennent « aucun parcours »");
@@ -600,8 +604,13 @@ test("3e relecture : abonnement d'un compte supprimé, Stripe absent, journal sa
 
 test("les écrans disent une panne au lieu d'afficher un faux vide", () => {
   const amis = codeNu("src/components/social/AjouterAmis.tsx");
-  assert.match(amis, /if \(!r\.ok\) \{ toast\.error\(d\.indispo\); return; \}/, "une panne se lit « personne à suggérer »");
-  assert.match(amis, /r\.status === 404 \? d\.introuvable : d\.indispo/, "une panne se lit « athlète introuvable »");
+  // 29/11/2026 : la panne a son écran (« Réessayer ») et ne touche jamais à la liste.
+  assert.match(amis, /if \(!r\.ok\) \{ toast\.error\(d\.indispo\); setPanne\(true\); return; \}/, "une panne se lit « personne à suggérer »");
+  assert.doesNotMatch(amis, /setAthletes\(\(a\) => a \?\? \[\]\)/, "une panne remplit la liste d'un faux vide");
+  // 29/11/2026 : l'athlète d'un lien s'ouvre sur SON profil ; la page dit la panne à part.
+  const profil = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
+  assert.match(profil, /if \(eA \|\| eLien \|\| prive === null \|\| reglage === null \|\| blocage === null\) \{[\s\S]{0,300}\{L\.indispo\}/, "une panne se lit « athlète introuvable »");
+  assert.doesNotMatch(profil, /if \(eA \|\| !a/, "une panne retombe dans « introuvable »");
   assert.equal(readFileSync("src/components/social/AjouterAmis.tsx", "utf8").split("indispo: \"").length - 1, 5, "le message manque dans une langue");
   const club = codeNu("src/components/social/SocialHub.tsx");
   // 3e relecture du 08/11/2026 : `setItems((x) => x ?? [])` affichait encore « aucun
@@ -790,7 +799,8 @@ test("le « kiné IA » est SUPPRIMÉ partout : routes, écran, vitrine, cours, 
   assert.ok(!/api\/ai\/physio|api\/health\/protocole|api\/health\/consultation|createElement\("canvas"\)|protocolFor\(/.test(hc), "l'écran Santé appelle de nouveau la consultation, envoie une photo ou prescrit un protocole");
   assert.ok(!/kiné du sport|sports physio|Sportphysio/i.test(readFileSync("src/components/health/HealthCenter.tsx", "utf8")), "l'écran se présente de nouveau comme un kiné");
   assert.match(hc, /fetch\("\/api\/health\/declarer"/, "la douleur ne peut plus être déclarée sans l'IA");
-  assert.match(hc, /disabled=\{declEnCours \|\| painLevel < SEUIL_DOULEUR_DECLAREE\}/, "une gêne sous le seuil peut de nouveau être déclarée");
+  // Sous le seuil, seule la POITRINE se déclare (audit santé du 30/11/2026, tests/douleur-poitrine).
+  assert.match(hc, /disabled=\{declEnCours \|\| \(painLevel < SEUIL_DOULEUR_DECLAREE && !poitrine\)\}/, "une gêne sous le seuil peut de nouveau être déclarée");
   for (const k of ["k.declarer", "k.seuil", "k.avisTitre", "k.avis", "k.alerte"]) assert.equal(hc.split(`"${k}": "`).length - 1, 5, `${k} manque dans une langue`);
   const ongletsEtTitres = [...hc.matchAll(/"(tab\.kine|h\.subtitle|k\.hint)": "([^"]*)"/g)].map((m) => m[2]).join(" | ");
   assert.ok(!/[Kk]in[ée]|[Pp]hysio|[Ff]isio/.test(ongletsEtTitres), `l'onglet ou son titre parle encore de kiné : ${ongletsEtTitres.slice(0, 160)}`);
@@ -799,8 +809,10 @@ test("le « kiné IA » est SUPPRIMÉ partout : routes, écran, vitrine, cours, 
   // La déclaration sans IA : ouverte à tous, seuil, et son échec est dit.
   const decl = codeNu("src/app/api/health/declarer/route.ts");
   assert.ok(!/exigeAcces|generateContent/.test(decl), "déclarer une douleur exige de nouveau un abonnement ou appelle un modèle");
-  assert.match(decl, /if \(painLevel < SEUIL_DOULEUR_DECLAREE\) \{\s*return NextResponse\.json\([\s\S]{0,200}status: 422/, "une gêne sous le seuil est de nouveau enregistrée");
-  assert.match(decl, /if \(!ok\) return NextResponse\.json\([\s\S]{0,120}status: 503/, "une douleur non enregistrée se tait de nouveau");
+  // La décision vit dans `declarerDouleur` (lib/health/douleurDeclaree), exercée par tests/douleur-poitrine.
+  assert.match(codeNu("src/lib/health/douleurDeclaree.ts"), /if \(d\.painLevel < SEUIL && !poitrine\) return "seuil";/, "une gêne sous le seuil est de nouveau enregistrée");
+  assert.match(decl, /if \(issue === "seuil"\) \{\s*return NextResponse\.json\([\s\S]{0,200}status: 422/, "une gêne sous le seuil est de nouveau enregistrée");
+  assert.match(decl, /if \(issue === "echec"\) return NextResponse\.json\([\s\S]{0,120}status: 503/, "une douleur non enregistrée se tait de nouveau");
   // Plus aucune promesse de « kiné IA » là où un coureur la lit.
   const visibles = ["src/components/landing/landingI18n.ts", "src/data/cours/fr.ts", "src/data/cours/en.ts", "src/data/cours/de.ts", "src/data/cours/es.ts", "src/data/cours/pt.ts", "src/app/legalI18n.ts"];
   for (const f of visibles) assert.ok(!/[Kk]in[ée] ?IA|AI [Pp]hysio|KI-Physio|[Ff]isio IA|fisioterapeuta IA|Léa Moreau|regarde tes photos/.test(readFileSync(f, "utf8")), `${f} promet encore un kiné IA`);
@@ -829,7 +841,7 @@ test("le « kiné IA » est SUPPRIMÉ partout : routes, écran, vitrine, cours, 
   assert.ok(!/prévention des blessures|signal d'alerte|la réponse est le repos|santé du coureur/.test(cours), "la consigne des cours donne de nouveau un conseil ou une compétence de santé");
   // Une déclaration replanifie tout de suite, comme « ça va mieux / ça empire ».
   const replan = decl.search(/if \(!eCreds\) \{\s*await autoCoachForUser\(admin, \{/);
-  assert.ok(replan > decl.search(/if \(!ok\) return/), "la déclaration ne replanifie plus : l'écran promet un plan allégé qui ne bouge pas");
+  assert.ok(replan > decl.search(/if \(issue === "echec"\) return/) && decl.search(/if \(issue === "echec"\) return/) > 0, "la déclaration ne replanifie plus : l'écran promet un plan allégé qui ne bouge pas");
   // Un échec de la replanification va au journal, pas seulement dans la console.
   assert.match(decl, /\}\)\.catch\(\(e\) => echec\(/, "un plantage de la replanification ne va plus au journal d'erreurs");
   assert.match(decl, /\} else \{\s*await echec\(`Replanification après déclaration impossible, profil illisible/, "un profil illisible empêche la replanification sans rien journaliser");

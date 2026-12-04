@@ -811,7 +811,7 @@ async function profilElite10() {
       for (const l of ["fr", "en", "de", "es", "pt"] as const) {
         const relue = avecCourseCEcartee(ctx, appliquerConseils(avecCourseCEcartee(ctx, long, debut), [{ date: iso(2), lang: l, texte: CONSEIL }]), debut);
         const jour = relue.find((d) => d.date === iso(2) && d.moment !== "soir") as PlanDay | undefined;
-        const ecrit = (l === "fr" ? jour?.why ?? "" : jour?.i18n?.[l]?.why ?? "").slice(0, 640);   // la coupe de l'écriture (autoCoach)
+        const ecrit = (l === "fr" ? jour?.why ?? "" : jour?.i18n?.[l]?.why ?? "").slice(0, 700);   // la coupe de l'écriture (autoCoach, 700 depuis le 30/11/2026)
         const m = PLAN_T[l].courseCEcartee(NOM);
         assert.ok(ecrit.startsWith(m), `motif ×${nb} (${l}) : le texte écrit ne commence pas par le message (« ${ecrit.slice(0, 60)}… »)`);
         assert.equal(ecrit.split(NOM).length - 1, 1, `motif ×${nb} (${l}) : le nom de la course apparaît ${ecrit.split(NOM).length - 1} fois dans le texte écrit`);
@@ -823,8 +823,8 @@ async function profilElite10() {
     // (`planALaSensation` autour ne touche que les zones de FC d'une coureuse à la sensation : tests/effort-max-restes.)
     assert.match(coach, /const week = planALaSensation\(ctx, avecCourseCEcartee\(ctx, consignesSurPlan\(ctx, ajuste\.week, jourPlan\), jourPlan\)\);/, "le coach publie sans reposer le message de la course C écartée");
     assert.match(coach, /avecCourseCEcartee\(ctx, appliquerConseils\(week, relecture\.conseils\), jourPlan\)/, "le message n'est plus reposé après la relecture Premium");
-    // La coupe simulée ci-dessus est celle de l'écriture : 640 caractères, en français et dans les 4 autres langues.
-    assert.equal((coach.match(/why: (?:d|t)\.why\.slice\(0, 640\),/g) ?? []).length, 2, "l'écriture du « pourquoi » ne coupe plus à 640 : le test ne simule plus la vraie coupe");
+    // La coupe simulée ci-dessus est celle de l'écriture : 700 caractères (640 avant l'étiquette IA du 30/11/2026), en français et dans les 4 autres langues.
+    assert.equal((coach.match(/why: (?:d|t)\.why\.slice\(0, 700\),/g) ?? []).length, 2, "l'écriture du « pourquoi » ne coupe plus à 700 : le test ne simule plus la vraie coupe");
   });
   await testA("course de J+3 à J+8 : la veille, l'avant-veille et la reprise ne tombent jamais un jour systématiquement raté", async () => {
     // Un jour « disponible » mais jamais couru (`skippedWeekdays`) reçoit « Repos » à l'étape 1 : le protocole

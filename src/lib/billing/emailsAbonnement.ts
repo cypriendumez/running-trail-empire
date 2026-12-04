@@ -226,3 +226,107 @@ export function emailRappelReconduction(i: RappelReconduction): { objet: string;
   ];
   return { objet: t.objet(d), texte: paragraphes.join("\n\n"), html: enHtml(paragraphes) };
 }
+
+// ── CONFIRMATION D'UNE RÉSILIATION ───────────────────────────────────────────────
+//
+// ⚠️ OBLIGATOIRE (art. L215-1-1 du code de la consommation, en vigueur depuis le
+// 01/06/2023) : après une résiliation en ligne, le professionnel confirme la réception
+// de la notification, sur un support durable, avec la DATE de fin du contrat et ses
+// EFFETS. Le webhook ne faisait que noter `cancel_at_period_end` : l'abonné qui résiliait
+// ne recevait rien de Pacevo (audit du 30/11/2026, B3).
+
+export type ConfirmationResiliationEmail = {
+  lang: string;
+  formule: string;
+  /** Instant où la demande a été reçue. */
+  recueLe: Date;
+  /** Dernier jour d'accès, AAAA-MM-JJ, ou `null` si Stripe ne l'a pas donné. */
+  finAcces: string | null;
+  /** Lien direct vers Profil → Abonnement. */
+  lien: string;
+};
+
+type TexteResiliation = {
+  objet: string;
+  recue: (d: string, h: string) => string;
+  contrat: (f: string) => string;
+  fin: (d: string) => string;
+  finInconnue: string;
+  effets: string;
+  revenir: (lien: string) => string;
+  garde: string;
+  loi: string;
+};
+
+const RESILIATION: Record<Lang, TexteResiliation> = {
+  fr: {
+    objet: "Confirmation de ta résiliation",
+    recue: (d, h) => `Nous avons bien reçu ta demande de résiliation le ${d} à ${h} (heure de Paris).`,
+    contrat: (f) => `Contrat résilié : abonnement ${f}.`,
+    fin: (d) => `Ton accès reste ouvert jusqu'au ${d}. Aucun prélèvement n'aura lieu après cette date.`,
+    finInconnue: "Ton accès reste ouvert jusqu'à la fin de la période déjà payée. Aucun prélèvement n'aura lieu ensuite.",
+    effets: "Ensuite, ton compte passe au palier gratuit : rien n'est effacé, tes activités continuent d'être synchronisées et ton plan continue, bâti sur ton objectif.",
+    revenir: (l) => `Tu as changé d'avis ? Tu peux réactiver ton abonnement avant cette date depuis Profil → Abonnement : ${l}`,
+    garde: "Garde cet e-mail : il prouve la date de ta demande.",
+    loi: "Ce message t'est envoyé en application de l'article L215-1-1 du code de la consommation.",
+  },
+  en: {
+    objet: "Confirmation of your cancellation",
+    recue: (d, h) => `We received your cancellation request on ${d} at ${h} (Paris time).`,
+    contrat: (f) => `Contract cancelled: ${f} subscription.`,
+    fin: (d) => `Your access stays open until ${d}. Nothing will be charged after that date.`,
+    finInconnue: "Your access stays open until the end of the period already paid for. Nothing will be charged after that.",
+    effets: "After that, your account moves to the free tier: nothing is deleted, your activities keep syncing and your plan carries on, built on your goal.",
+    revenir: (l) => `Changed your mind? You can reactivate your subscription before that date from Profile → Subscription: ${l}`,
+    garde: "Keep this email: it proves the date of your request.",
+    loi: "This message is sent under article L215-1-1 of the French Consumer Code.",
+  },
+  de: {
+    objet: "Bestätigung deiner Kündigung",
+    recue: (d, h) => `Wir haben deine Kündigung am ${d} um ${h} Uhr (Pariser Zeit) erhalten.`,
+    contrat: (f) => `Gekündigter Vertrag: ${f}-Abo.`,
+    fin: (d) => `Dein Zugang bleibt bis zum ${d} offen. Nach diesem Datum wird nichts mehr abgebucht.`,
+    finInconnue: "Dein Zugang bleibt bis zum Ende des bereits bezahlten Zeitraums offen. Danach wird nichts mehr abgebucht.",
+    effets: "Danach wechselt dein Konto auf die Gratis-Stufe: Nichts wird gelöscht, deine Aktivitäten werden weiter synchronisiert und dein Plan läuft weiter, gebaut auf dein Ziel.",
+    revenir: (l) => `Du hast es dir anders überlegt? Du kannst dein Abo vor diesem Datum unter Profil → Abo wieder aktivieren: ${l}`,
+    garde: "Bewahre diese E-Mail auf: Sie belegt das Datum deiner Kündigung.",
+    loi: "Diese Nachricht wird gemäß Artikel L215-1-1 des französischen Verbrauchergesetzbuchs versendet.",
+  },
+  es: {
+    objet: "Confirmación de tu cancelación",
+    recue: (d, h) => `Hemos recibido tu solicitud de cancelación el ${d} a las ${h} (hora de París).`,
+    contrat: (f) => `Contrato cancelado: suscripción ${f}.`,
+    fin: (d) => `Tu acceso sigue abierto hasta el ${d}. No se cobrará nada después de esa fecha.`,
+    finInconnue: "Tu acceso sigue abierto hasta el final del periodo ya pagado. No se cobrará nada después.",
+    effets: "Después, tu cuenta pasa al nivel gratuito: no se borra nada, tus actividades se siguen sincronizando y tu plan continúa, construido sobre tu objetivo.",
+    revenir: (l) => `¿Has cambiado de opinión? Puedes reactivar tu suscripción antes de esa fecha desde Perfil → Suscripción: ${l}`,
+    garde: "Conserva este correo: demuestra la fecha de tu solicitud.",
+    loi: "Este mensaje se envía en aplicación del artículo L215-1-1 del Código de Consumo francés.",
+  },
+  pt: {
+    objet: "Confirmação do teu cancelamento",
+    recue: (d, h) => `Recebemos o teu pedido de cancelamento em ${d} às ${h} (hora de Paris).`,
+    contrat: (f) => `Contrato cancelado: subscrição ${f}.`,
+    fin: (d) => `O teu acesso fica aberto até ${d}. Nada será cobrado depois dessa data.`,
+    finInconnue: "O teu acesso fica aberto até ao fim do período já pago. Nada será cobrado depois.",
+    effets: "Depois, a tua conta passa ao nível gratuito: nada é apagado, as tuas atividades continuam a sincronizar e o teu plano continua, construído sobre o teu objetivo.",
+    revenir: (l) => `Mudaste de ideias? Podes reativar a tua subscrição antes dessa data em Perfil → Subscrição: ${l}`,
+    garde: "Guarda este e-mail: comprova a data do teu pedido.",
+    loi: "Esta mensagem é enviada nos termos do artigo L215-1-1 do Código do Consumo francês.",
+  },
+};
+
+export function emailConfirmationResiliation(i: ConfirmationResiliationEmail): { objet: string; texte: string; html: string } {
+  const lang = normLang(i.lang);
+  const t = RESILIATION[lang];
+  const paragraphes = [
+    t.recue(date(i.recueLe, lang), heure(i.recueLe, lang)),
+    t.contrat(nomFormule(i.formule)),
+    `${i.finAcces ? t.fin(dateCivile(i.finAcces, lang)) : t.finInconnue}\n${t.effets}`,
+    t.revenir(i.lien),
+    t.garde,
+    t.loi,
+    signature,
+  ];
+  return { objet: t.objet, texte: paragraphes.join("\n\n"), html: enHtml(paragraphes) };
+}

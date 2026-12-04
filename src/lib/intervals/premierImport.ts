@@ -22,9 +22,6 @@
 /** Émis sur `window` quand une synchronisation automatique a ramené du neuf : les listes
  *  chargées par le navigateur (page Sync Montre) se relisent. */
 export const EVENEMENT_SYNCHRO = "pacevo:synchro";
-/** Émis sur `window` quand une montre vient d'être reliée sans rechargement de page (clé
- *  API) : AutoSync avait retenu « pas de montre » pour toute la visite. */
-export const EVENEMENT_MONTRE_RELIEE = "pacevo:montre-reliee";
 /** Où le navigateur retient l'état du premier import. */
 export const CLE_PREMIER_IMPORT = "pacevo_premier_import";
 

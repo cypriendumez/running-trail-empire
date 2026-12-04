@@ -49,7 +49,15 @@ const estAnnulation = (e: unknown): boolean => {
   return o?.userCancelled === true || String(o?.code) === "1" || /cancel/i.test(String(o?.message ?? ""));
 };
 
-export async function acheterDansLAppli(formule: FormuleStore, periode: PeriodeStore, userId: string): Promise<ResultatAchat> {
+/**
+ * ⚠️ `venteOuverte` EST OBLIGATOIRE, ET C'EST LE SERVEUR QUI LE DONNE (`/api/billing/essai`,
+ * lu dans `lib/billing/vente`). Avant le 30/11/2026, seule la présence de la clé RevenueCat
+ * décidait : posée avant l'immatriculation, elle ouvrait la vente dans l'appli sans SIREN ni
+ * médiateur (audit B1). Ce module est client et ne peut pas lire l'identité légale ; il
+ * refuse donc d'acheter tant qu'on ne lui a pas dit, explicitement, que la vente est ouverte.
+ */
+export async function acheterDansLAppli(formule: FormuleStore, periode: PeriodeStore, userId: string, venteOuverte: boolean): Promise<ResultatAchat> {
+  if (venteOuverte !== true) return "indisponible";
   try {
     const m = await achats(userId);
     if (!m) return "indisponible";

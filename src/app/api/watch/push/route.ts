@@ -1,8 +1,12 @@
 export const dynamic = "force-dynamic";
+import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
+import { montreDe } from "@/lib/watch/intervals";
+import { causeStable, journaliserEchec } from "@/lib/journal/echecServeur";
+import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 const BASE = "https://intervals.icu/api/v1";
 
@@ -81,7 +85,7 @@ export async function POST(req: Request) {
   //    seuil de course est définie. On la renseigne automatiquement (depuis la VMA) si absente,
   //    sinon la séance arrive sur la montre « sans allure » (inutile pour une cible FC).
   if (targetType === "pace") try {
-    const ssRes = await fetch(`${BASE}/athlete/${ATHLETE_ID}/sport-settings`, { headers: authHeader(API_KEY) });
+    const ssRes = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings`, { headers: authHeader(API_KEY) });
     if (ssRes.ok) {
       const settings = (await ssRes.json()) as { id: number; types?: string[]; threshold_pace?: number | null }[];
       const run = settings.find((s) => (s.types ?? []).some((t) => /Run/i.test(String(t))));
@@ -91,7 +95,7 @@ export async function POST(req: Request) {
           .eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).single();
         const vma = Number((base as { vma_kmh?: number } | null)?.vma_kmh) || 0;
         const thrMps = vma > 0 ? (vma * 0.88) / 3.6 : 1000 / (targetSeconds / distanceKm); // m/s ≈ allure seuil
-        await fetch(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {
+        await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {
           method: "PUT",
           headers: authHeader(API_KEY),
           body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
@@ -142,18 +146,46 @@ export async function POST(req: Request) {
   };
 
   // Remplace une éventuelle séance déjà envoyée pour cette date (évite les doublons).
+  // ⚠️ RIEN N'EST ENVOYÉ TANT QU'ON NE SAIT PAS CE QUI EST DÉJÀ SUR LA MONTRE (relectures du
+  // 02/12/2026). Une suppression refusée (429, panne) est une RÉPONSE, pas une exception : le
+  // `.catch` seul ne la voyait pas. Et une liste illisible, lue comme vide, sautait la
+  // suppression. Dans les deux cas le POST créait le défi par-dessus l'ancien : deux séances.
+  // `bloque` : ce qui empêche l'envoi. `statut` 0 = pas de réponse HTTP ; `coupure` dit si
+  // c'est une vraie coupure (passagère) ou une erreur de code (durable, journalisée).
+  let bloque: { statut: number; quoi: string; coupure: boolean } | null = null;
   try {
-    const existRes = await fetch(`${BASE}/athlete/${ATHLETE_ID}/events?oldest=${date}&newest=${date}`, { headers: authHeader(API_KEY) });
-    if (existRes.ok) {
-      const existing = (await existRes.json()) as { id: number; external_id?: string }[];
+    const existRes = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events?oldest=${date}&newest=${date}`, { headers: authHeader(API_KEY) });
+    const existing = existRes.ok ? ((await existRes.json().catch(() => null)) as { id: number; external_id?: string }[] | null) : null;
+    if (!existRes.ok) bloque = { statut: existRes.status, quoi: "à la lecture des séances du jour", coupure: false };
+    else if (!Array.isArray(existing)) bloque = { statut: existRes.status, quoi: "réponse inattendue à la lecture des séances du jour", coupure: false };
+    else {
       // Remplace UNIQUEMENT le défi Ghost Runner du même jour (jamais la séance coach → elles coexistent).
-      await Promise.all(existing
+      const statuts = await Promise.all(existing
         .filter((e) => e.external_id === event.external_id)
-        .map((e) => fetch(`${BASE}/athlete/${ATHLETE_ID}/events/${e.id}`, { method: "DELETE", headers: authHeader(API_KEY) }).catch(() => undefined)));
+        .map((e) => fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events/${e.id}`, { method: "DELETE", headers: authHeader(API_KEY) }).then((r) => r.status).catch(() => 0)));
+      const rate = statuts.find((st) => !(st >= 200 && st < 300) && st !== 404);
+      // `0` : le DELETE n'a reçu aucune réponse (le `.catch` ne voit que les coupures).
+      if (rate !== undefined) bloque = { statut: rate, quoi: "à la suppression de l'ancien défi", coupure: rate === 0 };
     }
-  } catch { /* best effort : on continue même si le nettoyage échoue */ }
+  } catch (e) {
+    // Une coupure est passagère ; toute autre exception est une erreur de code : elle se
+    // journalise, avec sa cause (relecture du 02/12/2026).
+    bloque = { statut: 0, quoi: `à la lecture des séances du jour (${causeStable(e)})`, coupure: estCoupureReseau(e) };
+  }
+  if (bloque) {
+    // Journal : tout ce qui n'est ni un 429/une passerelle (par le statut), ni une coupure.
+    const passager = bloque.coupure || (bloque.statut !== 0 && estErreurTransitoire(null, bloque.statut));
+    if (!passager) {
+      await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `intervals.icu ${bloque.statut ? `HTTP ${bloque.statut}` : "exception"} ${bloque.quoi}` });
+    }
+    // On ne dit pas « rien n'a changé » : une suppression a pu réussir avant qu'une autre échoue.
+    return NextResponse.json({
+      ok: false,
+      error: `Le défi n'a pas pu être envoyé à ta montre pour le moment (intervals.icu ${bloque.statut ? `HTTP ${bloque.statut}` : bloque.coupure ? "injoignable" : "erreur"}). Réessaie dans un instant.`,
+    }, { status: 502 });
+  }
 
-  const res = await fetch(`${BASE}/athlete/${ATHLETE_ID}/events`, {
+  const res = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/events`, {
     method: "POST",
     headers: authHeader(API_KEY),
     body: JSON.stringify(event),
@@ -161,6 +193,13 @@ export async function POST(req: Request) {
 
   if (!res.ok) {
     const detail = (await res.text().catch(() => "")).slice(0, 200);
+    // ⚠️ UN ENVOI RATÉ SE JOURNALISE (règle du projet, constat du 27/11/2026) : il ne
+    // laissait aucune trace, et les journaux de Vercel ne gardent qu'une heure.
+    // Un 429 (ou une pause qu'il a armée) n'est pas un défaut : intervals.icu demande
+    // d'attendre. Il ne va pas au journal (relecture du 02/12/2026), l'écran le dit.
+    if (!estErreurTransitoire(null, res.status)) {
+      await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `intervals.icu HTTP ${res.status} à l'envoi d'une séance`, meta: { detail } });
+    }
     return NextResponse.json({
       ok: false,
       error: `Envoi vers la montre impossible (intervals.icu HTTP ${res.status}).`,
@@ -169,11 +208,21 @@ export async function POST(req: Request) {
   }
 
   const created = await res.json().catch(() => ({}));
+  // ⚠️ LA MARQUE RÉELLE, PAS « GARMIN » POUR TOUT LE MONDE (27/11/2026) : le message disait
+  // « via Garmin » à un porteur de COROS ou de Suunto, et seulement en français. On renvoie
+  // la montre qui recevra la séance (`montreDe`, la table qui décide aussi du format) ; le
+  // TEXTE, lui, est composé côté écran dans la langue de l'athlète, avec où la trouver.
+  let marque: string | null = null;
+  try {
+    const a = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}`, { headers: authHeader(API_KEY), cache: "no-store" });
+    if (a.ok) marque = montreDe(await a.json())?.nom ?? null;
+  } catch { /* sans marque, l'écran donne la consigne générale */ }
   return NextResponse.json({
     ok: true,
     eventId: created?.id ?? null,
     date,
     summary,
-    message: `✅ « ${name} » envoyée ! Elle se synchronise sur ta montre via Garmin (quelques minutes, en différé). Pour l'allure EN DIRECT tout de suite, utilise « Démarrer » (GPS du téléphone).`,
+    name,
+    marque,
   });
 }

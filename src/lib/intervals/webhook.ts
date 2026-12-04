@@ -171,9 +171,12 @@ export function lotsATraiter(alertes: Alerte[], maintenant: number = Date.now())
  *  · `refusé`      → réessayer ne changerait rien (autorisation retirée, accès refusé) : on
  *                    acquitte et on journalise ;
  *  · `inconnu`     → aucun profil Pacevo relié à cet athlète (ou sans identifiants) ;
+ *  · `sans_accord` → compte relié mais sans accord santé en vigueur (RGPD art. 9, audit du
+ *                    30/11/2026) : rien n'est lu ni écrit, et l'alerte est acquittée — la
+ *                    renvoyer n'y changerait rien tant que le coureur n'a pas répondu ;
  *  · `synchronisé` → tout est passé.
  */
-export type Issue = "synchronisé" | "passager" | "refusé" | "inconnu";
+export type Issue = "synchronisé" | "passager" | "refusé" | "inconnu" | "sans_accord";
 
 export function issueDe(s: { error?: string; status?: number | null; passagers: number }): Issue {
   if (s.error) return estErreurTransitoire(s.error, s.status) ? "passager" : "refusé";

@@ -30,42 +30,22 @@ const code = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g,
     assert.equal(heureMilieu("pas une date", 600), null);
   });
 
-  console.log("\nOPEN-METEO, À L'ENDROIT OÙ IL COURT");
+  console.log("\nPAS DE SOURCE PERMISE POUR LE PASSÉ : RIEN, PLUTÔT QU'UNE VALEUR FAUSSE");
 
-  const MAINTENANT = Date.parse("2026-11-06T12:00:00Z");
-  const appels: string[] = [];
-  const reponse = (heures: Record<string, number>) => new Response(JSON.stringify({ hourly: { time: Object.keys(heures), temperature_2m: Object.values(heures) } }), { status: 200 });
-  const fetchReel = globalThis.fetch;
-  globalThis.fetch = (async (u: string) => {
-    appels.push(String(u));
-    if (String(u).includes("archive-api")) return reponse({ "2026-01-20T08:00": 2.4, "2026-01-19T11:00": 4.1 });
-    return reponse({ "2026-11-05T18:00": 9.6 });
-  }) as typeof fetch;
-
-  await test("récent → prévisions (jours passés), ancien → archive ; une requête par lieu ; au dixième", async () => {
-    appels.length = 0;
-    const t = await temperaturesAir([
-      { cle: "a", lat: 50.63, lon: 3.07, debutLocal: "2026-01-20T07:40:00", dureeSec: 6000 },
-      { cle: "b", lat: 50.64, lon: 3.06, debutLocal: "2026-01-19T10:40:00", dureeSec: 3600 },
-      { cle: "c", lat: 50.63, lon: 3.07, debutLocal: "2026-11-05T17:45:00", dureeSec: 1800 },
-    ], MAINTENANT);
-    assert.equal(t.get("a"), 2.4, "la séance du 20/01 à Lille : 2,4 °C, pas les 11 °C du capteur");
-    assert.equal(t.get("b"), 4.1);
-    assert.equal(t.get("c"), 9.6);
-    assert.equal(appels.length, 2, `deux sources pour un même lieu, pas une requête par séance (${appels.length})`);
-    assert.ok(appels.some((u) => u.includes("archive-api") && u.includes("start_date=2026-01-19&end_date=2026-01-20")), "l'archive couvre les dates anciennes");
-    assert.ok(appels.some((u) => u.includes("api.open-meteo.com/v1/forecast") && u.includes("past_days=7")), "le récent passe par les prévisions");
-    assert.ok(appels.every((u) => u.includes("hourly=temperature_2m") && u.includes("timezone=auto")));
+  // 28/11/2026 : l'archive et les prévisions passées d'open-meteo sont réservées à un usage non
+  // commercial ; MET Norway (retenu par Cyprien) n'a pas d'archive hors de Norvège. La température
+  // d'une nouvelle séance est donc inconnue — et la ligne écrite n'efface pas une valeur déjà là.
+  await test("aucune température inventée, aucun appel à open-meteo", async () => {
+    const appels: string[] = [];
+    const fetchReel = globalThis.fetch;
+    globalThis.fetch = (async (u: string) => { appels.push(String(u)); return new Response("{}", { status: 200 }); }) as typeof fetch;
+    try {
+      const t = await temperaturesAir([{ cle: "a", lat: 50.63, lon: 3.07, debutLocal: "2026-01-20T07:40:00", dureeSec: 6000 }], Date.parse("2026-11-06T12:00:00Z"));
+      assert.equal(t.size, 0, "une température sans source autorisée");
+      assert.equal(appels.length, 0, `un appel réseau est parti : ${appels.join(", ")}`);
+    } finally { globalThis.fetch = fetchReel; }
+    assert.ok(!/open-meteo/i.test(code("src/lib/weather/temperatureSeances.ts")), "l'archive d'open-meteo est de retour (usage commercial interdit)");
   });
-
-  await test("réseau en panne, heure absente ou position absurde : rien, plutôt qu'une valeur fausse", async () => {
-    globalThis.fetch = (async () => { throw new Error("hors ligne"); }) as typeof fetch;
-    assert.equal((await temperaturesAir([{ cle: "a", lat: 50.6, lon: 3.1, debutLocal: "2026-01-20T08:00:00" }], MAINTENANT)).size, 0);
-    globalThis.fetch = (async () => reponse({ "2026-01-20T09:00": 3 })) as typeof fetch;
-    assert.equal((await temperaturesAir([{ cle: "a", lat: 50.6, lon: 3.1, debutLocal: "2026-01-20T08:00:00" }], MAINTENANT)).size, 0, "une autre heure ne remplace pas la bonne");
-    assert.equal((await temperaturesAir([{ cle: "a", lat: 999, lon: 3.1, debutLocal: "2026-01-20T08:00:00" }], MAINTENANT)).size, 0);
-  });
-  globalThis.fetch = fetchReel;
 
   await test("tapis, home-trainer, virtuel : pas de température d'air", () => {
     for (const t of ["VirtualRun", "Treadmill", "IndoorCycling", "VirtualRide"]) assert.equal(enInterieur(t), true, t);

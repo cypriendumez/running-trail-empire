@@ -3,6 +3,7 @@
 //  Extrait du webhook pour être réutilisable : le webhook n'est pas le seul
 //  déclencheur (l'ouverture de l'app et le cron quotidien s'en servent aussi).
 // ─────────────────────────────────────────────────────────────────────────────
+import { fetchIntervals } from "./limite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildWorkoutRow, makeMatcher } from "./workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "./wellnessRow";
@@ -38,11 +39,13 @@ export async function syncIntervalsForUser(
   // futur, demander jusqu'au lendemain UTC ne coûte rien.
   const newest = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
+  // `fetchIntervals` respecte la pause d'un 429 (lib/intervals/limite) : pendant la pause, il
+  // rend un 429 sans appeler intervals.icu, que la ligne `!activitiesRes.ok` remonte tel quel.
   const [activitiesRes, wellnessRes] = await Promise.all([
-    fetch(`${BASE}/athlete/${athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
+    fetchIntervals(`${BASE}/athlete/${athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
       headers: authHeader(profile.intervals_api_key),
     }),
-    fetch(`${BASE}/athlete/${athleteId}/wellness?oldest=${oldest}&newest=${newest}`, {
+    fetchIntervals(`${BASE}/athlete/${athleteId}/wellness?oldest=${oldest}&newest=${newest}`, {
       headers: authHeader(profile.intervals_api_key),
     }),
   ]);
@@ -98,7 +101,7 @@ export async function syncIntervalsForUser(
   const hasNewCols = probe.error?.code !== "42703";
 
   // La VRAIE température de l'air de chaque séance, là où l'athlète court (jamais le capteur
-  // de la montre) : une requête Open-Meteo par lieu, pas une par séance.
+  // de la montre). Aucune source permise aujourd'hui : vide (voir lib/weather/temperatureSeances).
   const position = await positionHabituelle(admin, userId);
   const tempsAir = position ? await temperaturesAir(activities
     .filter((a) => a.start_date_local && !enInterieur(a.type))

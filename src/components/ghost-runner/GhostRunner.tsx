@@ -1,20 +1,24 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback , useId, type ReactNode } from "react";
+import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
+import { usePleinEcran } from "@/lib/ui/pleinEcran";
+import { useState, useEffect, useRef, useCallback, useMemo, useId, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Play, Pause, StopCircle, Volume2, VolumeX,
   TrendingUp, TrendingDown, Minus, Zap, Timer, MapPin, Watch, Loader2,
   Ghost, Heart, ClipboardList, ChevronDown, Satellite, Mic, Bluetooth,
   Activity, Gauge, Layers, LocateFixed, SlidersHorizontal, Maximize2, Minimize2,
-  AlertTriangle, X, ShieldCheck,
+  AlertTriangle, X, ShieldCheck, Flag, Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { UserProfile, PerformanceBaseline } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { referencesFc, plageFc, cibleEndurance, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
 import { GX, GUIDE, GUIDE_TIP, SPEECH_LANG, fillG } from "./ghostI18n";
 import { messageLecture } from "@/lib/watch/intervals";
+import { useOrdinateur, CACHE_SUR_ORDINATEUR } from "@/lib/appareil/ordinateur";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import dynamic from "next/dynamic";
@@ -22,12 +26,19 @@ const CarteDirect = dynamic(() => import("./CarteDirect").then((m) => m.CarteDir
 import { sauverEnCours, lireEnCours, effacerEnCours, mettreEnAttente, vautEnregistrement, INTERVALLE_SAUVEGARDE_MS, type CourseEnCours } from "@/lib/courses/horsLigne";
 import { avancer, intensite, idPartage, lienSuivi, lienSms, messageAlerte, messageDepart, type EtatVeille } from "@/lib/courses/veille";
 import { createClient } from "@/lib/supabase/client";
-import { fondsCarteDirecte, type IdFond } from "@/lib/courses/fondsCarte";
+import { calquesDisponibles, fondsDisponibles, type CalqueCarte, type FondCarte, type IdCalque, type IdFond } from "@/lib/courses/fondsCarte";
+import { sortiesDepuis, type ParcoursDate } from "@/lib/courses/mesParcours";
+import { BtnCarte, ActionCarte, GrosBouton, TiroirModeles } from "@/components/carte/commandesCarte";
+import { RELIEF, avecCle } from "@/lib/trail/couches";
+import { demanderLocalisation, appareilDe, cleEtapes, etapes, etatPermission, surveillerPermission, type EtatLocalisation, type Appareil } from "@/lib/courses/localisation";
+import { createPortal } from "react-dom";
+import { startRunTracking, gpsNatifDisponible, type GeoPoint } from "@/lib/native/geo";
 
-/** ⚠️ Le satellite n'existe QUE si la clé MapTiler existe : sans elle les tuiles
- *  répondent 403 et la carte reste grise sans la moindre erreur. On ne propose donc
- *  pas le bouton plutôt que de le proposer cassé (cf. lib/courses/fondsCarte). */
-const SATELLITE_DISPO = fondsCarteDirecte(process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined).includes("satellite");
+/** La clé MapTiler (publique) : elle décide quels modèles existent (satellite, relief). */
+const CLE_MAPTILER = process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined;
+/** Le bouton « 3D » n'existe que si le relief existe (clé MapTiler) : une carte seulement
+ *  inclinée ne se fait pas passer pour du relief (cf. lib/trail/couches). */
+const RELIEF_DISPO = avecCle(RELIEF.url, process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined) !== null;
 
 /**
  * ⚠️ `title`, `detail` et `tags` sont en FRANÇAIS, et doivent le rester :
@@ -38,6 +49,8 @@ const SATELLITE_DISPO = fondsCarteDirecte(process.env.NEXT_PUBLIC_MAPTILER_KEY |
 export interface CoachSess {
   title: string; detail: string; date: string; tags: string[];
   i18n?: Record<string, { title?: string; subtitle?: string }>;
+  /** Séance PROPOSÉE par IA et publiée par l'éditeur (`data.ia`) : la liste le dit. */
+  ia?: boolean;
 }
 
 interface GhostRunnerProps {
@@ -57,6 +70,11 @@ interface GhostRunnerProps {
   contact?: { nom: string; tel: string };
   /** Centre de la dernière trace connue — CADRAGE de la carte, jamais une position. */
   centreInitial?: [number, number] | null;
+  /** Ses dernières traces GPS, allégées et datées (`lib/courses/mesParcours`) — « Mes sorties ». */
+  mesParcours?: ParcoursDate[];
+  /** VMA inconnue, montre reliée et test permis (décidé côté serveur) : le bloc du test VMA à la
+   *  place des allures de référence. Faux : rien à la place (pas de montre, ou test déconseillé). */
+  proposerTestVma?: boolean;
 }
 
 interface Checkpoint {
@@ -97,44 +115,6 @@ const HR_ZONES = [
   { z: 5, lo: 0.90, hi: 1.00 },
 ];
 
-// Profil de dénivelé — courbe procédurale stable qui reflète le D+ choisi (plat si 0).
-// Pas de données de parcours réelles ici (écran de configuration) : l'amplitude suit le
-// D+/km demandé, ce qui donne un aperçu honnête de la difficulté du terrain.
-function ElevationProfile({ elevation, distance }: { elevation: number; distance: number }) {
-  const W = 800, H = 110, n = 72;
-  const amp = Math.max(0, Math.min(1, elevation / Math.max(distance, 1) / 55));
-  const pts: string[] = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const noise = Math.sin(t * 9.3) * 0.5 + Math.sin(t * 23.7 + 1.5) * 0.3 + Math.sin(t * 41.2 + 0.7) * 0.2;
-    const h = amp * (0.5 + 0.5 * noise);
-    const x = t * W, y = H - 7 - h * (H - 22);
-    pts.push(`${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`);
-  }
-  const line = pts.join(" ");
-  const area = `${line} L${W},${H} L0,${H} Z`;
-  return (
-    <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-24 w-full" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="ghost-elev" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {[0.25, 0.5, 0.75].map((tk) => (
-          <line key={tk} x1="0" x2={W} y1={H * tk} y2={H * tk} stroke="#f1f5f4" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        ))}
-        <path d={area} fill="url(#ghost-elev)" />
-        <path d={line} fill="none" stroke="#059669" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <div className="mt-1 flex justify-between text-[11px] text-zinc-400">
-        <span>0 km</span><span>{(distance / 2).toFixed(0)} km</span><span>{distance.toFixed(0)} km</span>
-      </div>
-    </div>
-  );
-}
-
 /**
  * Comment NOMMER la source quand aucune montre ne peut recevoir.
  *
@@ -147,18 +127,22 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null }: GhostRunnerProps) {
+export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
   const fuseau = useFuseau();
-  // Une seule VMA dans toute l'application : test enregistré, sinon VMA effective,
-  // et seulement en tout dernier recours une valeur par défaut.
-  const vmaEff = baseline?.vma_kmh ?? effectiveVma ?? 16;
+  // Une seule VMA dans toute l'application : test enregistré, sinon VMA effective (mesurée
+  // sur ses vraies séances). ⚠️ PLUS DE 16 PAR DÉFAUT (29/11/2026) : sans test ni montre,
+  // l'écran affichait « VMA 16 km/h » et des allures de zones calculées dessus — un chiffre
+  // plausible présenté comme une mesure. Inconnue = `null` : pas de zones, pas de pastilles.
+  const vmaEff: number | null = (baseline?.vma_kmh && baseline.vma_kmh > 0 ? baseline.vma_kmh : null) ?? effectiveVma ?? null;
   const { lang } = useT();
   const d = GX[lang] ?? GX.fr;
   const tg = (k: string, p?: Record<string, string | number>) => fillG(d[k] ?? k, p);
   const zn = (z: number) => d[`hz.${z}`];
+  /** « Endurance » pour « Z2 Endurance » : le nom seul, sous le chiffre de la zone. */
+  const zoneNom = (z: number) => zn(z).replace(/^Z\d\s*/, "") || d["sm.hrZone"];
   const [phase, setPhase] = useState<"setup" | "running" | "finished">("setup");
   /** Une course commencée puis perdue (appli tuée, batterie) : retrouvée sur le téléphone à
    *  l'ouverture, proposée à l'enregistrement — jamais jetée en silence. */
@@ -195,10 +179,47 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   const [suiviCarte, setSuiviCarte] = useState(true);
   const [recentrages, setRecentrages] = useState(0);
   /** Vrai quand le navigateur n'a pas donné la position : on le DIT sur la carte. */
-  const [geoRefusee, setGeoRefusee] = useState(false);
+  // ⚠️ Plus un simple « refusée » : refus, position introuvable et recherche en cours ne se
+  // disent pas pareil, et le bouton doit montrer qu'il a été pris (lib/courses/localisation).
+  const [geo, setGeo] = useState<EtatLocalisation>("cherche");
+  const geoRefusee = geo === "bloquee" || geo === "introuvable";
+  const [geoAppareil, setGeoAppareil] = useState<Appareil>("autre");
+  /** La feuille « Activer ta localisation » : ouverte quand le navigateur ne reposera plus la question. */
+  const [geoFeuille, setGeoFeuille] = useState(false);
   /** Carte en grand, comme le bouton plein écran d'une vidéo (Cyprien, 23/09/2026). */
   const [plein, setPlein] = useState(false);
+  // ⚠️ SUR ORDINATEUR, NI CARTE NI « DÉMARRER » (Cyprien, 29/11/2026 : « on va pas courir
+  // avec notre PC »). Restent les séances du coach, l'objectif et l'envoi à la montre.
+  // `null` tant qu'on ne sait pas (rendu serveur) : le CSS cache déjà la carte sur ordinateur.
+  const ordinateur = useOrdinateur();
+  /** La carte existe-t-elle à l'écran ? Pas sur ordinateur en préparation. */
+  const carteRendue = ordinateur !== true || phase !== "setup";
+  // Plein écran : la page derrière se fige et la bulle d'aide se retire (lib/ui/pleinEcran).
+  // ⚠️ JAMAIS SANS CARTE (relecture du 29/11/2026) : un ordinateur à fenêtre étroite passait
+  // en « grand écran » pour une carte absente, et la page figée ne défilait plus jusqu'à
+  // « Envoyer vers ma montre ».
+  usePleinEcran(plein && carteRendue);
   const sectionCarte = useRef<HTMLElement | null>(null);
+  /**
+   * ── LA VUE, COMME STRAVA (Cyprien, 27/11/2026, vidéo de Strava à l'appui) ──
+   * « carte » : la carte, le bloc de chiffres et le tiroir du bas. « chiffres » : l'écran
+   * blanc aux chiffres géants, celui qu'on regarde en courant. Le départ ouvre les
+   * chiffres ; le bouton ⤡ passe de l'un à l'autre. La carte reste MONTÉE dessous : elle
+   * continue de suivre et de tracer pendant qu'on regarde les chiffres.
+   */
+  const [vue, setVue] = useState<"carte" | "chiffres">("carte");
+  const positionDemandee = useRef(false);
+  const [calquesOuverts, setCalquesOuverts] = useState(false);
+  /** « Mes sorties » : toutes, les 30 derniers jours, ou masquées.
+   *  ⚠️ MASQUÉES À L'OUVERTURE (Cyprien, 27/11/2026) : trente traces bleues superposées
+   *  couvraient la carte dès l'arrivée. Elles s'allument dans les calques, à la demande. */
+  const [modeSorties, setModeSorties] = useState<"toutes" | "recents" | "semaine" | "aucune">("aucune");
+  /** Les calques allumés. Les points d'intérêt le sont d'office, comme sur le plan d'origine. */
+  const [calquesActifs, setCalquesActifs] = useState<IdCalque[]>(["poi"]);
+  const [relief3d, setRelief3d] = useState(false);
+  /** Vrai quelques secondes après la première position : « Signal GPS trouvé », en vert. */
+  const [gpsTrouve, setGpsTrouve] = useState(false);
+  const avaitPosition = useRef(false);
   /** Le nom de la séance chargée depuis le coach — titre du bloc de chiffres. */
   const [seanceChargee, setSeanceChargee] = useState<string | null>(null);
   /** Le bas de l'écran : réglages avant le départ, chiffres géants pendant. */
@@ -234,6 +255,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
    * le bouton « Arrêter » enregistre vraiment la course.
    */
   const [libre, setLibre] = useState(false);
+  // Sur ordinateur, pas de mode « Libre » (rien à envoyer à la montre) : souris branchée en
+  // plein réglage libre → retour à l'objectif, que l'envoi peut porter.
+  useEffect(() => { if (ordinateur === true && libre && phase === "setup") setLibre(false); }, [ordinateur, libre, phase]);
   const [paceLibre, setPaceLibre] = useState(6);      // min/km
   const [fcLo, setFcLo] = useState(130);
   const [fcHi, setFcHi] = useState(145);
@@ -279,7 +303,13 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const synthRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const watchIdRef = useRef<number | null>(null);
+  // ⚠️ LE SUIVI GPS PASSE PAR `startRunTracking` (03/12/2026) : dans l'appli iPhone, le module
+  // natif continue écran verrouillé ; ailleurs, le GPS du navigateur, comme avant. Il rend une
+  // fonction d'arrêt (et non plus un numéro de `watchPosition`).
+  const arretGpsRef = useRef<(() => void) | null>(null);
+  // L'horloge de la séance compte en temps RÉEL : écran éteint, le système ralentit les minuteries
+  // de la page. Compter « +1 par tick » aurait raccourci la durée enregistrée (fausse mesure).
+  const horlogeRef = useRef(0);
   const lastPosRef = useRef<{ lat: number; lng: number; t: number } | null>(null);
   const cpsRef = useRef<Checkpoint[]>([]);
   const elapsedRef = useRef(0);
@@ -331,7 +361,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       : /seuil|sp[ée]ci|specif|allure|tempo/.test(text) ? 4
       : /r[ée]cup/.test(text) ? 1
       : /endurance|footing|sortie longue|fond|easy|long/.test(text) ? 2 : null;
-    const zonePace = (z: number) => 60 / (vmaLoc * [0, 0.6, 0.7, 0.8, 0.86, 1.0][z]);
+    const zonePace = (z: number) => 60 / ((vmaLoc ?? 0) * [0, 0.6, 0.7, 0.8, 0.86, 1.0][z]);
 
     if (pace && (distKm || durMin)) {
       setTargetMode("pace");
@@ -339,8 +369,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       setDistance(d); setTargetTime(Math.round(pace * 60 * d)); setElevation(0);
     } else if (durMin && zone) {
       setTargetMode("hr"); setDurationMin(durMin); setHrZone(Math.min(5, Math.max(1, zone)));
-    } else if (distKm && zone) {
+    } else if (distKm && zone && vmaLoc != null) {
       setTargetMode("pace"); setDistance(distKm); setTargetTime(Math.round(zonePace(zone) * 60 * distKm)); setElevation(0);
+    } else if (distKm && zone && vmaLoc == null) {
+      // VMA inconnue (29/11/2026) : la distance de la séance, à l'ALLURE que le coureur a réglée —
+      // le temps suit la distance. Garder le temps changeait l'allure (21 km en 1 h = 2:51/km).
+      setTargetMode("pace"); setTargetTime(Math.round((targetTime / distance) * distKm)); setDistance(distKm); setElevation(0);
     } else {
       setTargetMode("hr"); setDurationMin(durMin ?? 45); setHrZone(zone ?? 2);
     }
@@ -546,8 +580,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   function finishSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     const fin = elapsedRef.current;
     speak(fin <= targetTime ? tg("sp.finishHit", { t: formatTime(fin) }) : tg("sp.finishMiss", { t: formatTime(fin), d: formatTime(fin - targetTime) }));
@@ -588,13 +622,39 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   }
 
   // Position GPS réelle (téléphone/montre) → distance + vitesse réelles.
-  function onGpsPosition(pos: GeolocationPosition) {
+  /** Démarre le GPS de la séance ; `enErreur` si aucun point ne peut venir. */
+  function demarrerGps(enErreur: () => void) {
+    arreterGps();
+    // Arrêt demandé avant que le suivi ait démarré (il démarre en asynchrone) : on le coupe dès qu'il répond.
+    let annule = false;
+    arretGpsRef.current = () => { annule = true; };
+    startRunTracking(onGpsPosition, () => enErreur())
+      .then((arret) => { if (annule) arret(); else arretGpsRef.current = arret; })
+      .catch(() => enErreur());
+  }
+  function arreterGps() {
+    arretGpsRef.current?.();
+    arretGpsRef.current = null;
+  }
+
+  /**
+   * Les secondes réellement écoulées depuis le dernier tick compté (0, 1, ou plus quand le
+   * système a retenu les minuteries, écran éteint). L'appelant rejoue un tick par seconde.
+   */
+  function secondesEcoulees(): number {
+    const n = Math.floor((Date.now() - horlogeRef.current) / 1000);
+    if (n <= 0) return 0;
+    horlogeRef.current += n * 1000;
+    return Math.min(n, 6 * 3600); // garde-fou : une horloge système déréglée
+  }
+
+  function onGpsPosition(pos: GeoPoint) {
     if (modeRef.current !== "live") { modeRef.current = "live"; setGpsStatus("live"); }
-    const { latitude, longitude, accuracy, speed } = pos.coords;
+    const { lat: latitude, lng: longitude, accuracy, speed } = pos;
     setGpsAccuracy(accuracy ?? null);
     if (pausedRef.current) { lastPosRef.current = null; return; }
     if (accuracy != null && accuracy > 40) return; // point trop imprécis → ignoré (anti-bruit)
-    const t = pos.timestamp;
+    const t = pos.time;
     const last = lastPosRef.current;
     if (last) {
       const d = haversineM(last.lat, last.lng, latitude, longitude);
@@ -651,6 +711,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     }
   }
 
+  // ⚠️ Dans l'appli des stores (02/12/2026), les boutons qui appellent cette fonction portent
+  // `data-hors-appli` : la fenêtre web d'une appli n'a pas le Bluetooth, le bouton y échouait à
+  // chaque appui, et son message conseille Chrome « ordinateur ou Android » (un bouton mort et le
+  // nom d'une autre plateforme : deux motifs de refus d'Apple, règles 2.1 et 2.3.10). La séance
+  // guidée à la fréquence cardiaque marche sans capteur. À rouvrir le jour où la coquille a un
+  // module Bluetooth natif.
   async function connectHrSensor() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const nav = navigator as Navigator & { bluetooth?: { requestDevice: (o: unknown) => Promise<any> } };
@@ -706,36 +772,38 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       : tg("sp.hrStart", { m: durationMin, z: zn(hrZone), lo: hrLoRef.current, hi: hrHiRef.current }));
 
     // GPS en bonus (distance réelle + tracé) — la fin de séance reste pilotée par la durée.
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
+    const natif = gpsNatifDisponible();
+    if (natif || (typeof navigator !== "undefined" && navigator.geolocation)) {
       modeRef.current = "pending"; setGpsStatus("searching"); setGpsAccuracy(null);
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        onGpsPosition,
-        () => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("off"); } },
-        { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
-      );
-      window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("off"); } }, 8000);
+      demarrerGps(() => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("off"); } });
+      // Dans l'appli, pas de délai : la question d'autorisation d'iOS peut rester plus de 8 s à l'écran.
+      if (!natif) window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("off"); } }, 8000);
     } else { modeRef.current = "sim"; setGpsStatus("off"); }
 
     const total = durationMin * 60;
+    horlogeRef.current = Date.now();
     intervalRef.current = setInterval(() => {
-      if (pausedRef.current) return;
-      elapsedRef.current += 1;
-      setElapsed(elapsedRef.current);
-      const el = elapsedRef.current;
-      // Annonces de structure : quarts, mi-séance, dernière minute.
-      if (el === Math.round(total / 4)) speakRef.current(d["sp.q1"]);
-      else if (el === Math.round(total / 2)) speakRef.current(tg("sp.half", { hr: liveHrRef.current ? tg("sp.halfHr", { hr: liveHrRef.current }) : "" }));
-      else if (el === Math.round((3 * total) / 4)) speakRef.current(d["sp.q3"]);
-      else if (total - el === 60) speakRef.current(d["sp.lastMin"]);
-      if (!libreRef.current && el >= total) finishHrSession(); // en libre, aucune fin automatique
+      // Une seconde rejouée par seconde réelle (voir `secondesEcoulees`) ; la boucle s'arrête si la séance finit.
+      for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {
+        if (pausedRef.current) break;
+        elapsedRef.current += 1;
+        setElapsed(elapsedRef.current);
+        const el = elapsedRef.current;
+        // Annonces de structure : quarts, mi-séance, dernière minute.
+        if (el === Math.round(total / 4)) speakRef.current(d["sp.q1"]);
+        else if (el === Math.round(total / 2)) speakRef.current(tg("sp.half", { hr: liveHrRef.current ? tg("sp.halfHr", { hr: liveHrRef.current }) : "" }));
+        else if (el === Math.round((3 * total) / 4)) speakRef.current(d["sp.q3"]);
+        else if (total - el === 60) speakRef.current(d["sp.lastMin"]);
+        if (!libreRef.current && el >= total) finishHrSession(); // en libre, aucune fin automatique
+      }
     }, 1000);
   }
 
   function finishHrSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     const avg = hrNRef.current > 0 ? Math.round(hrSumRef.current / hrNRef.current) : null;
     speak(libreRef.current
@@ -771,27 +839,30 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     speak(libre ? tg("sp.startLibre", { p: formatPace(paceLibre) }) : tg("sp.start", { t: formatTime(targetTime), p: formatPace(targetPace) }));
 
     // GPS réel si disponible (téléphone/montre), sinon mode démo.
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
+    const natif = gpsNatifDisponible();
+    if (natif || (typeof navigator !== "undefined" && navigator.geolocation)) {
       modeRef.current = "pending"; setGpsStatus("searching"); setGpsAccuracy(null);
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        onGpsPosition,
-        () => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("sim"); } },
-        { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
-      );
-      // Pas de fix GPS en 8 s → bascule en mode démo (ne reste pas bloqué).
-      window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("sim"); } }, 8000);
+      demarrerGps(() => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("sim"); } });
+      // Pas de fix GPS en 8 s → bascule en mode démo (ne reste pas bloqué). Pas dans l'appli :
+      // la question d'autorisation d'iOS peut rester plus longtemps à l'écran, et une démo y
+      // ajouterait des kilomètres inventés à une vraie sortie.
+      if (!natif) window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("sim"); } }, 8000);
     } else {
       modeRef.current = "sim"; setGpsStatus("sim");
     }
 
     // Horloge : avance le chrono ; en mode démo, fait aussi avancer la distance.
+    horlogeRef.current = Date.now();
     intervalRef.current = setInterval(() => {
-      if (pausedRef.current) return;
-      elapsedRef.current += 1;
-      setElapsed(elapsedRef.current);
-      if (modeRef.current === "sim") {
-        const noisy = targetPace * (1 + (Math.random() - 0.5) * 0.04);
-        processProgress(elapsedRef.current / 60 / noisy, noisy);
+      // Une seconde rejouée par seconde réelle (voir `secondesEcoulees`) ; la boucle s'arrête si la séance finit.
+      for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {
+        if (pausedRef.current) break;
+        elapsedRef.current += 1;
+        setElapsed(elapsedRef.current);
+        if (modeRef.current === "sim") {
+          const noisy = targetPace * (1 + (Math.random() - 0.5) * 0.04);
+          processProgress(elapsedRef.current / 60 / noisy, noisy);
+        }
       }
     }, 1000);
   }
@@ -818,8 +889,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   function arreterSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     disconnectHrSensor();
     const fin = elapsedRef.current;
@@ -832,8 +903,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   function nouvelleSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     disconnectHrSensor();
     if (typeof window !== "undefined") window.speechSynthesis.cancel();
@@ -858,7 +929,15 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
         body: JSON.stringify(payload),
       });
       const j = await res.json();
-      if (j.ok) toast.success(j.message ?? d["t.watchSent"], { duration: 7000 });
+      // La séance est dans le calendrier intervals.icu : on dit OÙ la retrouver sur la
+      // montre, selon la marque réelle (`marque`, renvoyée par la route), dans sa langue.
+      if (j.ok) {
+        const m = typeof j.marque === "string" ? j.marque : null;
+        const ou = m === "Garmin" ? d["w.ou.garmin"] : m === "Coros" ? d["w.ou.coros"] : m ? tg("w.ou.autre", { m }) : d["w.ou.aucune"];
+        // Court et dit comme on le dirait (Cyprien, 27/11/2026 : « ça fait trop IA ») : la
+        // marque dans le titre, UNE ligne pour savoir où la trouver — ni émoji, ni majuscules.
+        toast.success(m ? tg("w.envoye", { m }) : d["w.envoyeSans"], { description: ou, duration: 8000 });
+      }
       else if (j.needsSetup) toast.error(j.message ?? d["t.watchSetup"], { duration: 5000 });
       else toast.error(j.error ?? d["t.watchErr"]);
     } catch {
@@ -870,7 +949,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
 
   useEffect(() => () => {
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
+    arreterGps();
     try { wakeLockRef.current?.release(); } catch { /* ignore */ }
   }, []);
 
@@ -891,9 +970,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   // État de la connexion montre (intervals.icu → Garmin/Coros/Wahoo) pour le voyant vert.
   useEffect(() => {
     // La carte s'ouvre sur la position de l'athlète, avant même de démarrer (comme Strava).
+    // Sur ordinateur, pas de carte : on ne demande pas la position pour rien.
+    if (ordinateur !== false || positionDemandee.current) return;
+    positionDemandee.current = true;
     demanderPosition();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ordinateur]);
 
   /**
    * ⚠️ UN REFUS DE LOCALISATION NE DOIT PAS ÊTRE SILENCIEUX. Il l'était : la carte
@@ -934,14 +1016,30 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
    * plein écran, l'athlète partirait sans les voir. Seul le grand écran que NOUS avons
    * ouvert se referme ; celui qu'il a demandé lui-même reste.
    */
+  // Téléphone ou tablette seulement (`ordinateur === false`) : un ordinateur à fenêtre étroite
+  // n'a pas de carte à mettre en grand. Et s'il le devient (souris branchée), on la referme.
   useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia?.("(max-width: 767px)").matches) return;
+    if (ordinateur === true && pleinAuto.current) { pleinAuto.current = false; setPlein(false); return; }
+    if (ordinateur !== false || typeof window === "undefined" || !window.matchMedia?.("(max-width: 767px)").matches) return;
     pleinAuto.current = true;
     setPlein(true);
-  }, []);
+  }, [ordinateur]);
+  // ⚠️ LE DÉPART N'OUVRE PLUS LA PAGE (27/11/2026) : il ouvre la vue CHIFFRES, dans la
+  // couverture, comme Strava. Le lien de suivi et la limite de la veille de choc, qui
+  // obligeaient à sortir du grand écran, sont désormais DANS la couverture (`alertesSecurite`).
   useEffect(() => {
-    if (phase !== "setup" && pleinAuto.current) { pleinAuto.current = false; setPlein(false); }
+    setVue(phase === "setup" ? "carte" : "chiffres");
+    setCalquesOuverts(false);
   }, [phase]);
+
+  // « Signal GPS trouvé » : dit une fois, à la PREMIÈRE position, puis le titre revient.
+  useEffect(() => {
+    if (!positionCarte || avaitPosition.current) return;
+    avaitPosition.current = true;
+    setGpsTrouve(true);
+    const t = setTimeout(() => setGpsTrouve(false), 4000);
+    return () => clearTimeout(t);
+  }, [positionCarte]);
 
   // Échap sort du grand écran, et sortir du plein écran natif (Échap du navigateur)
   // referme la couverture : les deux doivent rester d'accord.
@@ -954,14 +1052,43 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     return () => { window.removeEventListener("keydown", surTouche); document.removeEventListener("fullscreenchange", surPlein); };
   }, [plein]);
 
-  function demanderPosition() {
-    if (typeof navigator === "undefined" || !navigator.geolocation) { setGeoRefusee(true); return; }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { setPositionCarte([pos.coords.latitude, pos.coords.longitude]); setGeoRefusee(false); },
-      () => setGeoRefusee(true),
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
+  /**
+   * Demande la position. `parGeste` : l'athlète vient de toucher « Activer » ou le bouton
+   * de recentrage ; un refus ouvre alors la feuille qui explique comment autoriser.
+   * Au chargement, le refus se dit seulement dans le bandeau : pas de fenêtre imposée.
+   */
+  function demanderPosition(parGeste = false) {
+    if (typeof navigator !== "undefined") setGeoAppareil(appareilDe(navigator.userAgent, navigator.maxTouchPoints ?? 0));
+    setGeo("cherche");
+    demanderLocalisation(
+      typeof navigator !== "undefined" ? navigator.geolocation : undefined,
+      (lat, lon) => { setPositionCarte([lat, lon]); setGeo("ok"); setGeoFeuille(false); },
+      (e) => { setGeo(e); if (parGeste) setGeoFeuille(true); },
     );
   }
+
+  /**
+   * « ACTIVER » : UN TOUCHER, ET C'EST LE NAVIGATEUR QUI DEMANDE (Cyprien, 29/11/2026 :
+   * « la personne doit juste recevoir une notification qu'elle a juste à accepter »).
+   * Si le navigateur peut encore poser la question, sa fenêtre s'ouvre. S'il a déjà
+   * enregistré un refus, il ne la reposera JAMAIS : on ouvre directement la feuille aux
+   * trois étapes, sans faire attendre un appel voué à l'échec.
+   */
+  async function activerLocalisation() {
+    const perm = await etatPermission(typeof navigator !== "undefined" ? (navigator as never) : undefined);
+    if (perm === "denied") {
+      if (typeof navigator !== "undefined") setGeoAppareil(appareilDe(navigator.userAgent, navigator.maxTouchPoints ?? 0));
+      setGeo("bloquee");
+      setGeoFeuille(true);
+      return;
+    }
+    demanderPosition(true);
+  }
+
+  // Autorisée dans les réglages pendant que la page est ouverte : la carte se place seule.
+  useEffect(() => (ordinateur === false ? surveillerPermission(typeof navigator !== "undefined" ? (navigator as never) : undefined, () => demanderPosition()) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ordinateur]);
 
   useEffect(() => {
     const c = lireEnCours(typeof localStorage !== "undefined" ? localStorage : null);
@@ -970,7 +1097,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   }, []);
 
   useEffect(() => {
-    fetch("/api/watch/status").then((r) => r.json()).then(setWatchStatus).catch(() => setWatchStatus({ connected: false, pushReady: false, device: null }));
+    // Pas de réponse, ou état inconnu (intervals.icu demande d'attendre) : aucun voyant plutôt
+    // qu'un faux « configure ta montre » à un coureur bien relié (02/12/2026).
+    fetch("/api/watch/status").then((r) => (r.ok ? r.json() : null)).then((s) => setWatchStatus(s)).catch(() => setWatchStatus(null));
   }, []);
 
   const progressPct = Math.min(100, (currentKm / distance) * 100);
@@ -1011,10 +1140,13 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     { label: d["hz.3"], lo: 0.75, hi: 0.85, tint: "#f59e0b", Icon: Gauge },
     { label: d["hz.4"], lo: 0.85, hi: 0.92, tint: "#f97316", Icon: TrendingUp },
     { label: "VMA", lo: 0.92, hi: 1.00, tint: "#ef4444", Icon: Zap },
-  ].map((z) => ({ ...z, paceSlow: 60 / (vma * z.lo), paceFast: 60 / (vma * z.hi) }));
+  ].map((z) => ({ ...z, paceSlow: 60 / ((vma ?? 0) * z.lo), paceFast: 60 / ((vma ?? 0) * z.hi) }))
+    // Sans VMA, AUCUNE zone : rien à afficher, rien à calculer (jamais « NaN » ni « Infinity » à l'écran).
+    .filter(() => vma != null);
 
   /** La zone où tombe une allure, d'après SA VMA. Un fait, pas un conseil. */
   const zoneDeLAllure = (p: number) => {
+    if (!zoneBands.length) return "";
     const b = zoneBands.find((z) => p <= z.paceSlow && p >= z.paceFast);
     if (b) return b.label;
     return p > zoneBands[0].paceSlow ? zoneBands[0].label : zoneBands[zoneBands.length - 1].label;
@@ -1039,7 +1171,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       ? targetMode === "hr"
         ? [
             { l: d["lb.dur"], v: String(durationMin), u: "min" },
-            { l: d["sm.hrZone"], v: zn(hrZone) },
+            // ⚠️ « Z2 Endurance » EN 34 px DÉBORDAIT sur la cible (29/11/2026) : le chiffre
+            // central n'a qu'un tiers de largeur. Le chiffre dit la zone, le libellé son nom.
+            { l: zoneNom(hrZone), v: `Z${hrZone}` },
             { l: d["sm.target"], v: bpmZone(HR_ZONES[hrZone - 1]), u: maxHr != null ? "bpm" : "" },
           ]
         : [
@@ -1060,24 +1194,43 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
           ];
   const titreCarte = seanceChargee
     ?? (phase === "setup"
-      ? `${targetMode === "hr" ? d["md.hr"] : d["md.pace"]}${libre ? ` · ${d["md.libre"]}` : ""}`
+      // « Objectif », pas « Allure » : le bouton du dessous dit déjà le mode (revue du 29/11/2026).
+      ? (libre ? d["md.libre"] : d["md.objectif"])
       : d["hero"]);
 
   // ⚠️ DÉFINIES UNE FOIS, RENDUES À DEUX ENDROITS. Leur place change avec l'écran (en
   // ligne au-dessus du bloc sur téléphone, en colonne sur la carte sur ordinateur) mais
   // leur comportement, non : dupliquer le JSX, c'est dupliquer l'état qu'il commande.
+  // ── LES BOUTONS RONDS DE LA CARTE, EN COLONNE À DROITE (comme Strava) ────────
+  // Au-dessus du bloc de chiffres, au pouce. ⚠️ DÉFINIS UNE FOIS : la colonne est la même
+  // sur téléphone et sur ordinateur (Cyprien, 27/11/2026 : « pareil sur ordinateur »).
+  // ── LES MODÈLES PROPOSÉS ICI : selon la clé et le PAYS où l'on se trouve ──────────
+  // Arrondi au dixième de degré : on ne recalcule pas la liste à chaque point GPS.
+  const centreModeles = positionCarte ?? centreInitial;
+  const cleCentre = centreModeles ? `${centreModeles[0].toFixed(1)},${centreModeles[1].toFixed(1)}` : "";
+  const fondsDispo = useMemo(() => fondsDisponibles(CLE_MAPTILER, centreModeles), [cleCentre]); // eslint-disable-line react-hooks/exhaustive-deps
+  const calquesDispo = useMemo(() => calquesDisponibles(CLE_MAPTILER, centreModeles), [cleCentre]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Un fond qui n'existe plus ici (on a changé de pays) retombe sur Pacevo, jamais sur du vide.
+  const fondChoisi: FondCarte = fondsDispo.find((f) => f.id === fondCarte) ?? fondsDispo[0];
+  const calquesAllumes: CalqueCarte[] = calquesDispo.filter((c) => calquesActifs.includes(c.id));
+  const sortiesRecentes = useMemo(() => sortiesDepuis(mesParcours, jourCivil(new Date(Date.now() - 30 * 86400000), fuseau)), [mesParcours, fuseau]);
+  const sortiesSemaine = useMemo(() => sortiesDepuis(mesParcours, jourCivil(new Date(Date.now() - 7 * 86400000), fuseau)), [mesParcours, fuseau]);
+  const tracesAffichees = useMemo(() => (modeSorties === "recents" ? sortiesRecentes : modeSorties === "semaine" ? sortiesSemaine : mesParcours).map((p) => p.trace), [modeSorties, sortiesRecentes, sortiesSemaine, mesParcours]);
+  /** Ce qui est allumé en plus du plan : la pastille du bouton des calques, comme Strava. */
+  const nbCalques = calquesAllumes.filter((c) => c.id !== "poi").length + (modeSorties !== "aucune" && mesParcours.length ? 1 : 0) + (relief3d ? 1 : 0);
+  const coinVignette = centreModeles ?? [48.8566, 2.3522];
+
   const commandesCarte = (
     <>
-      <BtnCarte actif={audioEnabled} titre={d["ch.voice"]} onClick={() => setAudioEnabled(!audioEnabled)}>
-        {audioEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+      <BtnCarte actif={calquesOuverts} titre={d["map.calques"]} onClick={() => setCalquesOuverts((o) => !o)}>
+        <Layers className="h-5 w-5" />
+        {nbCalques > 0 && (
+          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">{nbCalques}</span>
+        )}
       </BtnCarte>
-      {SATELLITE_DISPO && (
-        <BtnCarte
-          actif={fondCarte === "satellite"}
-          titre={fondCarte === "satellite" ? d["map.plan"] : d["map.satellite"]}
-          onClick={() => setFondCarte(fondCarte === "satellite" ? "plan" : "satellite")}
-        >
-          <Layers className="h-5 w-5" />
+      {RELIEF_DISPO && (
+        <BtnCarte actif={relief3d} titre={d["map.3d"]} onClick={() => setRelief3d((r) => !r)}>
+          <span className="text-[15px] font-bold">3D</span>
         </BtnCarte>
       )}
       {/* Allumé = la carte reste collée à la position. Éteint = la main a pris la carte,
@@ -1085,13 +1238,213 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       <BtnCarte
         actif={suiviCarte}
         titre={d["map.recentrer"]}
-        onClick={() => { setSuiviCarte(true); setRecentrages((n) => n + 1); }}
+        // Sans position, ce bouton est le chemin le plus naturel : il demande l'accord.
+        onClick={() => { if (geo !== "ok" && !positionCarte) { if (geo !== "cherche") void activerLocalisation(); return; } setSuiviCarte(true); setRecentrages((n) => n + 1); }}
       >
         <LocateFixed className="h-5 w-5" />
       </BtnCarte>
-      <BtnCarte actif={plein} titre={plein ? d["map.reduire"] : d["map.plein"]} onClick={basculerPlein}>
-        {plein ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
+      <BtnCarte actif={audioEnabled} titre={d["ch.voice"]} onClick={() => setAudioEnabled(!audioEnabled)}>
+        {audioEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
       </BtnCarte>
+      {/* Hors grand écran seulement : dedans, c'est la flèche ⌄ en haut à gauche qui en sort. */}
+      {!plein && (
+        <BtnCarte titre={d["map.plein"]} onClick={basculerPlein}>
+          <Maximize2 className="h-5 w-5" />
+        </BtnCarte>
+      )}
+    </>
+  );
+
+  // Le statut GPS, dans l'entête du bloc de chiffres avant le départ (comme Strava).
+  const statutGps: "ok" | "cherche" | null = phase !== "setup" ? null
+    : gpsTrouve ? "ok"
+    : !positionCarte && !geoRefusee ? "cherche"
+    : null;
+
+  /**
+   * ⚠️ LA SÉCURITÉ RESTE À L'ÉCRAN, DANS LA COUVERTURE. Le lien de suivi à envoyer au
+   * contact et la limite de la veille de choc vivaient sous la carte : en grand écran,
+   * l'athlète partait sans les voir. Ils sont posés ici, dans les DEUX vues.
+   *
+   * ⚠️ SUR LA CARTE, LE LIEN DE SUIVI SEULEMENT (Cyprien, 27/11/2026 : « enlève l'encadré
+   * blanc »). Le texte de la veille couvrait le haut de la carte pendant toute la course.
+   * Il reste en entier — promesse ET limite, jamais repliées — dans la vue chiffres, celle
+   * qui s'ouvre au départ : l'athlète le lit en partant.
+   */
+  const alertesSecurite = (avecVeille: boolean) => (departPret || (avecVeille && (veilleActive || capteursIndispo) && phase === "running")) ? (
+    <div className="space-y-2">
+      {/* Le lien de suivi, proposé au départ — un geste, puis il disparaît. */}
+      {departPret && (
+        <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 shadow-sm">
+          <MapPin className="mt-0.5 h-4 w-4 flex-shrink-0 text-blue-600" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold leading-snug text-blue-900">{d["veille.partage"]}</p>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              <button type="button"
+                onClick={() => { prevenirContact(messageDepart(prenom, departPret, { depart: tg("veille.depart", { nom: prenom ?? "" }), suivi: d["veille.suivi"] })); setDepartPret(null); }}
+                className="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white">
+                {contactNom ? tg("veille.prevenir", { nom: contactNom }) : d["veille.partage"]}
+              </button>
+              <button type="button"
+                onClick={() => { navigator.clipboard?.writeText(departPret).then(() => toast.success(d["veille.partageCopie"]), () => toast.error(d["veille.partageCopie"])); setDepartPret(null); }}
+                className="rounded-full border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700">
+                {d["veille.copier"]}
+              </button>
+            </div>
+          </div>
+          <button type="button" onClick={() => setDepartPret(null)} aria-label={d["t.recoverDrop"]} className="rounded-full p-1 text-blue-400">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      {/* L'état de la veille, dit sans emphase — et sa LIMITE, dans le même regard.
+          ⚠️ « Veille active » est une promesse ; la phrase qui la borne ne doit pas être
+          repliée dessous : quelqu'un qui part en montagne en se croyant surveillé. */}
+      {avecVeille && (veilleActive || capteursIndispo) && phase === "running" && (
+        <div className="rounded-2xl border border-zinc-100 bg-white/95 px-4 py-2 shadow-sm">
+          <div className="flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-500">
+            <ShieldCheck className={`mt-0.5 h-3.5 w-3.5 flex-shrink-0 ${veilleActive ? "text-emerald-600" : "text-zinc-300"}`} aria-hidden />
+            <p>
+              <b className="font-semibold text-zinc-700">{veilleActive ? d["veille.active"] : d["veille.titre"]} — </b>
+              {capteursIndispo ? d["veille.indispo"] : d["veille.limite"]}
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  ) : null;
+
+  /** Le statut du GPS et du capteur cardiaque pendant la course — et le bouton qui le relie. */
+  const pastillesCourse = phase === "running" ? (
+    <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold">
+      {gpsStatus === "live" && <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" /> {d["st.gps"]}{gpsAccuracy != null ? ` · ±${Math.round(gpsAccuracy)} m` : ""}</span>}
+      {gpsStatus === "searching" && <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-amber-700"><Loader2 className="h-3 w-3 animate-spin" /> {d["st.search"]}</span>}
+      {gpsStatus === "sim" && sessionKind === "pace" && <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-zinc-600">{d["st.demo"]}</span>}
+      {sessionKind === "hr" && (
+        hrSensor === "on" ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-rose-700"><Bluetooth className="h-3 w-3" /> {d["st.hrOn"]}</span>
+        ) : hrSensor === "connecting" ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-zinc-600"><Loader2 className="h-3 w-3 animate-spin" /> {d["st.hrConn"]}</span>
+        ) : (
+          <button onClick={connectHrSensor} data-hors-appli
+            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-white transition-colors hover:bg-emerald-500">
+            <Bluetooth className="h-3 w-3" /> {d["st.hrBtn"]}
+          </button>
+        )
+      )}
+    </div>
+  ) : null;
+
+  /**
+   * LES BOUTONS DE COURSE, COMME STRAVA : en course, une seule grande « Pause » ; en
+   * pause, « Reprendre » et « Terminer ». ⚠️ ARRÊTER DEMANDE DEUX GESTES (pause, puis
+   * terminer) : un appui malheureux sur un bouton rouge en courant ne coupe plus la séance.
+   */
+  const boutonsCourse = phase === "running" ? (
+    paused ? (
+      <div className="mx-auto flex w-full max-w-md gap-3">
+        <button type="button" onClick={pauseSession} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-full bg-emerald-600 text-[16px] font-semibold text-white active:scale-[0.98]">
+          <Play className="h-5 w-5" fill="currentColor" /> {d["ct.resume"]}
+        </button>
+        <button type="button" onClick={arreterSession} className="flex h-14 flex-1 items-center justify-center gap-2 rounded-full bg-zinc-900 text-[16px] font-semibold text-white active:scale-[0.98]">
+          <Flag className="h-5 w-5" /> {d["ct.terminer"]}
+        </button>
+      </div>
+    ) : (
+      <button type="button" onClick={pauseSession} className="mx-auto flex h-14 w-full max-w-md items-center justify-center gap-2 rounded-full bg-emerald-600 text-[16px] font-semibold text-white active:scale-[0.98]">
+        <Pause className="h-5 w-5" fill="currentColor" /> {d["ct.pause"]}
+      </button>
+    )
+  ) : (
+    <button type="button" onClick={nouvelleSession} className="mx-auto flex h-14 w-full max-w-md items-center justify-center rounded-full bg-zinc-900 text-[16px] font-semibold text-white">
+      {d["ct.new"]}
+    </button>
+  );
+
+  // ── LA VUE CHIFFRES : ce qu'on lit en courant ───────────────────────────────
+  const libreCourse = libreRef.current;
+  const ahead = paceDeltaSec < 0;
+  const accentAllure = phase === "finished" ? "#18181b" : currentPace <= 0 || libreCourse ? "#18181b" : onPace ? "#0369a1" : ahead ? "#047857" : "#c2410c";
+  const hrLo = hrLoRef.current, hrHi = hrHiRef.current;
+  const dansLaZone = liveHr != null && liveHr >= hrLo && liveHr <= hrHi;
+  const accentFc = phase === "finished" ? "#18181b" : liveHr == null ? "#0369a1" : dansLaZone ? "#047857" : liveHr > hrHi ? "#e11d48" : "#0369a1";
+  const dureeHr = durationMin * 60;
+  const fcMoy = hrNRef.current > 0 ? Math.round(hrSumRef.current / hrNRef.current) : null;
+  const chiffreGeant = "text-[84px] font-extrabold leading-none tracking-tight tabular-nums md:text-[112px]";
+  const chiffreMoyen = "text-[40px] font-bold leading-none tabular-nums md:text-[48px]";
+  const legende = "mt-1.5 text-[13px] font-semibold text-zinc-500";
+
+  const contenuChiffres = sessionKind === "hr" ? (
+    <>
+      <div>
+        <div className={chiffreGeant} style={{ color: accentFc }}>{liveHr != null ? liveHr : "—"}</div>
+        <div className={legende}>{d["md.hr"]} (bpm)</div>
+        {phase === "running" && (
+          <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-2 rounded-full bg-zinc-50 px-4 py-1.5 text-[13px] font-semibold" style={{ color: accentFc }}>
+            <span className="opacity-70">{tg("lv.target", { z: zn(hrZone), lo: hrLo, hi: hrHi })}</span>
+            {liveHr != null && (<><span className="opacity-30">·</span>{dansLaZone ? <span>{d["lv.inZone"]}</span> : liveHr > hrHi ? <span>{d["lv.tooHigh"]}</span> : <span>{d["lv.tooLow"]}</span>}</>)}
+          </div>
+        )}
+      </div>
+      <div className="grid w-full max-w-md grid-cols-2 gap-6">
+        <div>
+          <div className={chiffreMoyen}>{formatTime(Math.max(0, dureeHr - elapsed))}</div>
+          <div className={legende}>{d["lv.left"]}</div>
+        </div>
+        <div>
+          <div className={chiffreMoyen}>{gpsStatus === "live" ? currentKm.toFixed(2) : fcMoy ?? "—"}</div>
+          <div className={legende}>{gpsStatus === "live" ? `${d["lb.dist"]} (km)` : `${d["lv.avgHr"]} (bpm)`}</div>
+        </div>
+      </div>
+      <div className="w-full max-w-md">
+        <div className="relative h-2 overflow-hidden rounded-full bg-zinc-100">
+          <div className="absolute left-0 top-0 h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(100, (elapsed / dureeHr) * 100)}%`, background: accentFc }} />
+        </div>
+      </div>
+    </>
+  ) : (
+    <>
+      <div>
+        <div className={`${chiffreGeant} text-zinc-900`}>{currentKm.toFixed(2)}</div>
+        <div className={legende}>{d["lb.dist"]} (km)</div>
+      </div>
+      <div className="grid w-full max-w-md grid-cols-2 gap-6">
+        <div>
+          <div className={chiffreMoyen} style={{ color: accentAllure }}>{currentPace > 0 ? formatPace(currentPace) : "—"}</div>
+          <div className={legende}>{d["lv.curPace"]} (/km)</div>
+        </div>
+        {/* En libre, rien n'est visé : l'allure moyenne, qui se mesure, au lieu d'une cible. */}
+        {libreCourse ? (
+          <div>
+            <div className={chiffreMoyen}>{currentKm > 0.05 ? formatPace(elapsed / 60 / currentKm) : "—"}</div>
+            <div className={legende}>{d["lv.avgPace"]} (/km)</div>
+          </div>
+        ) : (
+          <div>
+            <div className={chiffreMoyen}>{formatPace(targetPace)}</div>
+            <div className={legende}>{d["lb.pace"]} (/km)</div>
+          </div>
+        )}
+      </div>
+      {phase === "running" && !libreCourse && currentPace > 0 && (
+        <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full bg-zinc-50 px-4 py-1.5 text-[13px] font-semibold" style={{ color: accentAllure }}>
+          {onPace ? <span>{d["lv.onPace"]}</span> : ahead ? <span>{tg("lv.faster", { s: Math.abs(paceDeltaSec) })}</span> : <span>{tg("lv.slower", { s: paceDeltaSec })}</span>}
+          {Math.abs(timeDelta) > 3 && (<><span className="opacity-30">·</span><span>{isAhead ? tg("lv.aheadGoal", { t: formatTime(Math.abs(timeDelta)) }) : tg("lv.behindGoal", { t: formatTime(Math.abs(timeDelta)) })}</span></>)}
+        </div>
+      )}
+      {/* ⚠️ PAS DE « FIN PRÉVUE » SANS DISTANCE VISÉE : ce serait un chiffre inventé. */}
+      {!libreCourse && (
+        <div className="w-full max-w-md">
+          <div className="flex items-baseline justify-between text-[13px] font-semibold text-zinc-500">
+            <span>{d["lv.eta"]}</span>
+            <span className="text-[18px] font-bold tabular-nums" style={{ color: isAhead ? "#047857" : isBehind ? "#c2410c" : "#0369a1" }}>{formatTime(predictedFinish)}</span>
+          </div>
+          <div className="relative mt-2 h-2 overflow-hidden rounded-full bg-zinc-100">
+            <div className="absolute left-0 top-0 h-full rounded-full bg-emerald-600 transition-[width] duration-500" style={{ width: `${progressPct}%` }} />
+          </div>
+          <div className="mt-1 flex justify-between text-[11px] font-medium text-zinc-400"><span>0 km</span><span>{distance} km</span></div>
+        </div>
+      )}
     </>
   );
 
@@ -1125,47 +1478,6 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
         </div>
       )}
 
-      {/* Le lien de suivi, proposé au départ — un geste, puis il disparaît. */}
-      {departPret && (
-        <div className="-mx-3 -mt-3 flex items-start gap-3 border-b border-blue-100 bg-blue-50 px-5 py-3 md:mx-0 md:mt-0 md:rounded-2xl md:border">
-          <MapPin className="mt-0.5 h-4 w-4 flex-shrink-0 text-blue-600" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold leading-snug text-blue-900">{d["veille.partage"]}</p>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              <button type="button"
-                onClick={() => { prevenirContact(messageDepart(prenom, departPret, { depart: tg("veille.depart", { nom: prenom ?? "" }), suivi: d["veille.suivi"] })); setDepartPret(null); }}
-                className="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white">
-                {contactNom ? tg("veille.prevenir", { nom: contactNom }) : d["veille.partage"]}
-              </button>
-              <button type="button"
-                onClick={() => { navigator.clipboard?.writeText(departPret).then(() => toast.success(d["veille.partageCopie"]), () => toast.error(d["veille.partageCopie"])); setDepartPret(null); }}
-                className="rounded-full border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                {d["veille.copier"]}
-              </button>
-            </div>
-          </div>
-          <button type="button" onClick={() => setDepartPret(null)} aria-label={d["t.recoverDrop"]} className="rounded-full p-1 text-blue-400">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {/* L'état de la veille, dit sans emphase — et sa LIMITE, dans le même regard.
-          ⚠️ « Veille active » est une promesse ; la phrase qui la borne ne doit pas être
-          repliée dessous, sinon on retombe sur ce qui a été retiré de l'onglet Sécurité :
-          quelqu'un qui part en montagne en se croyant surveillé. */}
-      {(veilleActive || capteursIndispo) && phase === "running" && (
-        <div className="-mx-3 border-b border-zinc-100 bg-white px-5 py-2 md:mx-0 md:rounded-2xl md:border">
-          <div className="flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-500">
-            <ShieldCheck className={`mt-0.5 h-3.5 w-3.5 flex-shrink-0 ${veilleActive ? "text-emerald-600" : "text-zinc-300"}`} aria-hidden />
-            <p>
-              <b className="font-semibold text-zinc-700">{veilleActive ? d["veille.active"] : d["veille.titre"]} — </b>
-              {capteursIndispo ? d["veille.indispo"] : d["veille.limite"]}
-            </p>
-          </div>
-        </div>
-      )}
-
       {/* ══ L'ÉCRAN S'OUVRE SUR LA CARTE — COMME STRAVA ═══════════════════════════
           Cyprien, 22/09/2026 puis 23/09 : « fais comme sur Strava ça rend », et devant son
           ordinateur, capture à l'appui : « ça rend pas ». Les deux sont vrais, parce que
@@ -1182,6 +1494,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
           zoom 5 tant que la localisation n'était pas accordée : un rectangle bleu qui ne
           dit rien de personne. `centreInitial` la cadre sur la dernière trace connue de
           l'athlète, et un refus de localisation se DIT au lieu de laisser deviner. */}
+      {/* Sur ordinateur, en préparation : pas de carte. Cachée en CSS dès le rendu serveur,
+          puis démontée dès que l'appareil est connu. Une course en cours garde la sienne. */}
+      {carteRendue && (
       <section
         ref={sectionCarte}
         // ⚠️ `margin: 0` EN STYLE, PAS EN CLASSE. La pile parente est en `space-y-6`, dont
@@ -1189,101 +1504,228 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
         // `fixed inset-0` héritait d'une marge haute de 24 px et s'arrêtait 24 px avant le
         // bas de l'écran. Mesuré : carte de 788 px dans une fenêtre de 812.
         style={plein ? { margin: 0 } : undefined}
+        // ⚠️ MÊME COMPOSITION SUR TÉLÉPHONE ET SUR ORDINATEUR (Cyprien, 27/11/2026 :
+        // « pareil sur ordinateur ») : carte, bloc de chiffres, tiroir du bas. Seule la
+        // hauteur change — l'écran entier en grand, la fenêtre moins l'entête sinon.
+        // ⚠️ `isolate` (27/11/2026) : depuis que la PAGE défile (entête collant), les
+        // commandes de la carte (z-500) passaient par-dessus l'entête et ses menus.
         className={plein
-          ? "fixed inset-0 z-[2000] bg-white"
-          : "relative -mx-3 -mt-3 md:mx-0 md:mt-0 md:overflow-hidden md:rounded-2xl md:border md:border-zinc-200"}
+          ? "fixed inset-0 z-[2000] overflow-hidden bg-white"
+          : `relative isolate -mx-3 -mt-3 h-[calc(100dvh-8.5rem)] min-h-[560px] overflow-hidden md:mx-0 md:mt-0 md:rounded-2xl md:border md:border-zinc-200 ${phase === "setup" ? CACHE_SUR_ORDINATEUR : ""}`}
       >
         <CarteDirect
           position={positionCarte}
           track={traceCarte}
           centre={centreInitial}
-          fond={fondCarte}
+          fond={fondChoisi}
+          calques={calquesAllumes}
           suivre={suiviCarte}
           onDeplacement={() => setSuiviCarte(false)}
           recentrer={recentrages}
           etiquette={d["hero"]}
-          className={plein
-            ? "h-full w-full"
-            : phase === "setup"
-              ? "h-[calc(100dvh-13.5rem)] min-h-[360px] w-full md:h-[440px]"
-              : "h-[40vh] min-h-[220px] w-full md:h-[380px]"}
+          parcours={tracesAffichees}
+          voirParcours={modeSorties !== "aucune"}
+          relief={relief3d}
+          className="h-full w-full"
         />
 
-        {/* Sur ordinateur, les commandes reprennent leur place naturelle : en colonne, en
-            haut à droite de la carte. Le bloc blanc n'est plus dessous, il est à gauche. */}
-        <div className="absolute right-3 top-3 z-[500] hidden flex-col gap-2 md:flex">{commandesCarte}</div>
+        {/* En grand écran, la flèche ⌄ en haut à gauche en sort — comme Strava. */}
+        {plein && vue === "carte" && (
+          <button type="button" onClick={basculerPlein} aria-label={d["map.fermer"]} title={d["map.fermer"]}
+            className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[600] flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-zinc-700 shadow-[0_8px_18px_-8px_rgba(9,9,11,0.6)] ring-1 ring-black/5">
+            <ChevronDown className="h-6 w-6" />
+          </button>
+        )}
 
-        {/* Le bloc blanc : ce qu'on va faire (ou ce qu'on fait), puis l'action.
-            ⚠️ IL EST HORS DE LA CARTE dans le DOM, posé dessus : à l'intérieur, Leaflet
-            capterait le doigt et un appui sur « Démarrer » déplacerait la carte. */}
-        <div className="absolute inset-x-0 bottom-0 z-[500] px-3 pb-3 md:px-4 md:pb-4">
-          {/* Sur téléphone, les commandes sont DANS cette pile, pas collées en haut de la
-              carte : en colonne à droite, elles passaient derrière le bloc blanc dès que la
-              carte se réduit au départ de la course (325 px de carte pour 148 px de
-              commandes et 173 px de bloc), et le bouton de recentrage devenait
-              inatteignable au moment précis où il sert. */}
-          <div className="mx-auto mb-2.5 flex max-w-lg justify-end gap-2 md:hidden">{commandesCarte}</div>
+        {/* Le lien de suivi à envoyer, en haut de la carte — un geste, puis il disparaît. */}
+        {vue === "carte" && departPret && (
+          <div className={`absolute inset-x-3 z-[600] mx-auto max-w-md ${plein ? "top-[4.25rem]" : "top-3"}`}>{alertesSecurite(false)}</div>
+        )}
 
-          {/* ⚠️ UN REFUS DE LOCALISATION SE DIT. Sans cette ligne, la carte reste sur son
-              cadrage et l'athlète ne comprend ni pourquoi il ne se voit pas dessus, ni
-              comment revenir en arrière. */}
-          {geoRefusee && (
-            <div className="mx-auto mb-2.5 flex max-w-lg items-center justify-center gap-2 rounded-full bg-zinc-900 px-3 py-1.5 text-[12px] font-semibold text-white md:mx-0 md:max-w-sm">
-              <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />
-              <span className="truncate">{d["map.geoOff"]}</span>
-              <button type="button" onClick={demanderPosition} className="ml-1 flex-shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-900">
-                {d["map.geoBtn"]}
-              </button>
-            </div>
-          )}
-          <div className="mx-auto max-w-lg rounded-[26px] md:mx-0 md:max-w-sm border border-black/5 bg-white px-4 py-3 shadow-[0_20px_45px_-20px_rgba(9,9,11,0.55)]">
-            <p className="truncate text-center text-[13px] font-semibold text-zinc-900">{titreCarte}</p>
-            {/* 2 colonnes en libre (rien d'imposé), 3 sinon. Classe dynamique impossible
-                avec Tailwind : la grille se donne en style. */}
-            <div className="mt-1.5 grid" style={{ gridTemplateColumns: `repeat(${chiffresCarte.length}, minmax(0, 1fr))` }}>
-              {chiffresCarte.map((c) => (
-                <div key={c.l} className="min-w-0 text-center">
-                  <div className="text-[22px] font-semibold leading-none tabular-nums text-zinc-900">
-                    {c.v}{c.u && <span className="ml-0.5 text-[11px] font-semibold text-zinc-400">{c.u}</span>}
-                  </div>
-                  <div className="mt-1 truncate text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{c.l}</div>
+        {/* Le bas de la carte. ⚠️ IL EST HORS DE LA CARTE dans le DOM, posé dessus : à
+            l'intérieur, la carte capterait le doigt et un appui sur « Démarrer » la
+            déplacerait.
+            ⚠️ ET SEULS LES ÉLÉMENTS VISIBLES PRENNENT LE DOIGT (27/11/2026, « le dézoom ne
+            fonctionne toujours pas »). Ce bloc était `pointer-events-auto` sur toute la
+            largeur : la bande TRANSPARENTE qui porte la colonne de boutons ronds — 200 px
+            de haut, d'un bord à l'autre — avalait les doigts. Un pincement dont un doigt y
+            tombait n'atteignait jamais la carte. Les enveloppes sont donc
+            `pointer-events-none`, et seuls les boutons, l'avertissement GPS, le bloc de
+            chiffres et le tiroir reprennent le doigt.
+            ⚠️ LES BOUTONS RONDS COLLENT AU BORD DROIT DE LA CARTE (29/11/2026). Ils étaient
+            dans la colonne centrée de 28 rem du bloc de chiffres : sur ordinateur, ils
+            flottaient au milieu de la carte. Sur téléphone, rien ne change. */}
+        {vue === "carte" && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[500] flex flex-col">
+            <div className="pointer-events-none px-3 mb-2.5 flex flex-col items-end gap-2">{commandesCarte}</div>
+            <div className="pointer-events-none mx-auto w-full max-w-md px-3">
+              {/* ⚠️ UN REFUS DE LOCALISATION SE DIT. Sans cette ligne, la carte reste sur son
+                  cadrage et l'athlète ne comprend ni pourquoi il ne se voit pas dessus, ni
+                  comment revenir en arrière. */}
+              {/* ⚠️ LE BOUTON NE FAISAIT RIEN, PUIS « J'AI ACCEPTÉ, ÇA NE MARCHE PAS » (29/11/2026).
+                  Un bandeau court et un seul bouton : « Activer » demande au navigateur, ou
+                  ouvre la feuille aux trois étapes quand il ne redemandera plus. */}
+              {geoRefusee && (
+                <div role="status" className="pointer-events-auto mb-2.5 flex items-center gap-2 rounded-full bg-zinc-900 py-1.5 pl-3.5 pr-1.5 text-[12.5px] font-semibold text-white">
+                  <MapPin className="h-4 w-4 flex-shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{geo === "bloquee" ? d["map.geoOff"] : d["map.geoIntrouvable"]}</span>
+                  <button type="button" onClick={() => (geo === "bloquee" ? void activerLocalisation() : demanderPosition(true))}
+                    className="flex-shrink-0 rounded-full bg-emerald-500 px-3.5 py-1.5 text-[12px] font-bold text-white hover:bg-emerald-400">
+                    {geo === "bloquee" ? d["map.geoActiver"] : d["map.geoReessayer"]}
+                  </button>
                 </div>
-              ))}
+              )}
+              {geoFeuille && typeof document !== "undefined" && createPortal(
+                <div className="fixed inset-0 z-[3000] flex items-end justify-center sm:items-center" role="presentation">
+                  <button type="button" aria-label={d["map.geoPlusTard"]} onClick={() => setGeoFeuille(false)} className="absolute inset-0 bg-black/50" />
+                  <div role="dialog" aria-modal="true" aria-labelledby="titre-geo"
+                    className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-6 shadow-2xl sm:rounded-3xl sm:pb-6">
+                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                      <MapPin className="h-7 w-7" aria-hidden />
+                    </div>
+                    <h2 id="titre-geo" className="mt-4 text-center text-xl font-bold tracking-tight text-zinc-900">
+                      {geo === "introuvable" ? d["map.geoIntrouvable"] : d["map.geoTitre"]}
+                    </h2>
+                    {geo === "introuvable" ? (
+                      <p className="mt-2 text-center text-sm leading-relaxed text-zinc-500">{d["map.geoAideIntrouvable"]}</p>
+                    ) : (
+                      <>
+                        <p className="mt-2 text-center text-sm leading-relaxed text-zinc-500">{d["map.geoIntro"]}</p>
+                        <ol className="mt-5 space-y-3">
+                          {etapes(d[cleEtapes(geoAppareil)]).map((e, i) => (
+                            <li key={i} className="flex items-start gap-3 text-[14px] leading-snug text-zinc-800">
+                              <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[12px] font-bold text-white">{i + 1}</span>
+                              <span className="pt-0.5">{e}</span>
+                            </li>
+                          ))}
+                        </ol>
+                        {/* Les appareils connus ont le réglage du système dans leurs étapes ; les autres gardent la note. */}
+                        {geoAppareil === "autre" && <p className="mt-4 rounded-xl bg-zinc-50 px-3 py-2.5 text-[12px] leading-snug text-zinc-500">{d["map.geoSysteme"]}</p>}
+                      </>
+                    )}
+                    {/* ⚠️ RECHARGER, PAS « RÉESSAYER » : Safari garde le refus dans la page ouverte. */}
+                    <button type="button"
+                      onClick={() => (geo === "introuvable" ? (setGeoFeuille(false), demanderPosition(true)) : window.location.reload())}
+                      className="mt-5 w-full rounded-2xl bg-emerald-600 py-3.5 text-[15px] font-bold text-white transition hover:bg-emerald-700">
+                      {geo === "introuvable" ? d["map.geoReessayer"] : d["map.geoRecharger"]}
+                    </button>
+                    <button type="button" onClick={() => setGeoFeuille(false)} className="mt-2 w-full rounded-2xl py-3 text-sm font-semibold text-zinc-500 hover:bg-zinc-50">
+                      {d["map.geoPlusTard"]}
+                    </button>
+                  </div>
+                </div>,
+                document.body,
+              )}
+              {/* Le bloc de chiffres : ce qu'on va faire, ou ce qu'on fait. Le chiffre du
+                  milieu en plus grand, comme Strava. */}
+              <div className="pointer-events-auto mb-3 overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_18px_40px_-18px_rgba(9,9,11,0.55)]">
+                <div className={`relative flex h-9 items-center justify-center px-11 text-[13px] font-semibold transition-colors ${statutGps === "ok" ? "bg-emerald-50 text-emerald-700" : statutGps === "cherche" ? "bg-amber-50 text-amber-700" : "text-zinc-700"}`}>
+                  <span className="truncate">{statutGps === "ok" ? d["map.gpsOk"] : statutGps === "cherche" ? d["map.gpsCherche"] : titreCarte}</span>
+                  {phase !== "setup" && (
+                    <button type="button" onClick={() => setVue("chiffres")} aria-label={d["map.vueChiffres"]} title={d["map.vueChiffres"]}
+                      className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100">
+                      <Maximize2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+                {/* 2 colonnes en libre (rien d'imposé), 3 sinon. Classe dynamique impossible
+                    avec Tailwind : la grille se donne en style. */}
+                <div className="grid items-end px-3 pb-3 pt-1" style={{ gridTemplateColumns: `repeat(${chiffresCarte.length}, minmax(0, 1fr))` }}>
+                  {chiffresCarte.map((c, i) => {
+                    const central = chiffresCarte.length === 3 && i === 1;
+                    return (
+                      <div key={c.l} className="min-w-0 text-center">
+                        {/* Jamais de retour à la ligne dans un chiffre : un « 1:00:00 » au centre
+                            descend d'un cran plutôt que de chevaucher ses voisins. */}
+                        <div className={`whitespace-nowrap font-bold leading-none tabular-nums text-zinc-900 ${central ? (c.v.length > 5 ? "text-[28px]" : "text-[34px]") : "text-[22px]"}`}>
+                          {c.v}{c.u && <span className="ml-0.5 text-[11px] font-semibold text-zinc-400">{c.u}</span>}
+                        </div>
+                        <div className="mt-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{c.l}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-            <div className="mt-3 flex items-start justify-around border-t border-zinc-100 pt-3">
+            {/* Le tiroir du bas, blanc, avec sa poignée — comme Strava. */}
+            <div className="pointer-events-auto rounded-t-[28px] bg-white px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-10px_30px_-18px_rgba(9,9,11,0.45)]">
+              <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-zinc-200" aria-hidden />
               {phase === "setup" ? (
-                <>
-                  <ActionCarte label={targetMode === "hr" ? d["md.hr"] : d["md.pace"]} onClick={() => setTargetMode(targetMode === "hr" ? "pace" : "hr")}>
-                    {targetMode === "hr" ? <Heart className="h-5 w-5 text-rose-500" /> : <Zap className="h-5 w-5 text-emerald-600" />}
+                <div className="mx-auto flex max-w-md items-start justify-around">
+                  <ActionCarte label={targetMode === "hr" ? d["md.hr"] : d["md.pace"]} coche onClick={() => setTargetMode(targetMode === "hr" ? "pace" : "hr")}>
+                    {targetMode === "hr" ? <Heart className="h-6 w-6 text-rose-500" /> : <Zap className="h-6 w-6 text-emerald-600" />}
                   </ActionCarte>
                   <GrosBouton label={d["start"]} teinte="emerald" onClick={() => (targetMode === "hr" ? startHrSession() : startSession())}>
-                    <Play className="h-7 w-7 translate-x-0.5" fill="currentColor" />
+                    <Play className="h-8 w-8 translate-x-0.5" fill="currentColor" />
                   </GrosBouton>
                   <ActionCarte label={d["map.reglages"]} onClick={versDetails}>
-                    <SlidersHorizontal className="h-5 w-5 text-zinc-600" />
+                    <SlidersHorizontal className="h-6 w-6 text-zinc-600" />
                   </ActionCarte>
-                </>
-              ) : phase === "running" ? (
-                <>
-                  <ActionCarte label={paused ? d["ct.resume"] : d["ct.pause"]} onClick={pauseSession}>
-                    {paused ? <Play className="h-5 w-5 text-zinc-700" /> : <Pause className="h-5 w-5 text-zinc-700" />}
-                  </ActionCarte>
-                  <GrosBouton label={d["ct.stop"]} teinte="rouge" onClick={arreterSession}>
-                    <StopCircle className="h-7 w-7" />
-                  </GrosBouton>
-                  <ActionCarte label={d["map.details"]} onClick={versDetails}>
-                    <ChevronDown className="h-5 w-5 text-zinc-600" />
-                  </ActionCarte>
-                </>
-              ) : (
-                <button type="button" onClick={nouvelleSession} className="rounded-2xl bg-zinc-900 px-6 py-3 text-sm font-semibold text-white">
-                  {d["ct.new"]}
-                </button>
-              )}
+                </div>
+              ) : boutonsCourse}
             </div>
           </div>
-        </div>
+        )}
+
+        {/* ══ LE TIROIR DES MODÈLES DE CARTE (27/11/2026) ════════════════════════════
+            Cyprien, vidéo de Strava à l'appui : « autant de modèles, en mieux, sans copier-
+            coller ». Les vignettes sont de VRAIES images du quartier de l'athlète (la tuile
+            de chaque fond à sa position), pas des illustrations. */}
+        {vue === "carte" && calquesOuverts && (
+          <TiroirModeles
+            fonds={fondsDispo} calques={calquesDispo} fondChoisi={fondChoisi} onFond={setFondCarte}
+            calquesActifs={calquesActifs}
+            onCalque={(id) => setCalquesActifs((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]))}
+            relief3d={relief3d} onRelief={() => setRelief3d((r) => !r)} reliefDispo={RELIEF_DISPO}
+            coin={coinVignette} onFermer={() => setCalquesOuverts(false)}
+            sections={<>
+              <p className="mt-5 text-[15px] font-bold text-zinc-900">{d["map.secSorties"]}</p>
+              <p className="mt-0.5 text-[12px] text-zinc-500">{mesParcours.length ? tg("map.mesParcoursAide", { n: mesParcours.length }) : d["map.mesParcoursVide"]}</p>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {([["toutes", d["s.toutes"], mesParcours.length], ["recents", d["s.recentes"], sortiesRecentes.length], ["semaine", d["s.semaine"], sortiesSemaine.length], ["aucune", d["s.aucune"], null]] as const).map(([id, nom, n]) => (
+                  <button key={id} type="button" onClick={() => setModeSorties(id)} aria-pressed={modeSorties === id} disabled={id !== "aucune" && !mesParcours.length}
+                    className={`rounded-2xl border px-2 py-2.5 text-center text-[12.5px] font-semibold leading-tight transition disabled:opacity-50 ${modeSorties === id ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-zinc-200 text-zinc-700 hover:border-zinc-300"}`}>
+                    {nom}
+                    {n != null && <span className="mt-0.5 block text-[11px] font-medium text-zinc-500">{n}</span>}
+                  </button>
+                ))}
+              </div>
+            </>}
+          />
+        )}
+
+        {/* ══ LA VUE CHIFFRES — l'écran qu'on lit en courant (Strava) ══════════════
+            Chrono en haut, distance géante, puis l'allure (ou la FC) et la cible. En
+            pause, l'entête passe au JAUNE : on le voit de loin, la montre au poignet. */}
+        {vue === "chiffres" && (
+          <div className="absolute inset-0 z-[600] flex flex-col bg-white">
+            <div className={`relative px-14 pb-3 pt-[max(0.9rem,env(safe-area-inset-top))] text-center transition-colors ${paused && phase === "running" ? "bg-amber-400" : "bg-white"}`}>
+              {paused && phase === "running" && <div className="text-[13px] font-semibold text-zinc-900">{d["lv.enPause"]}</div>}
+              <div className="text-[32px] font-bold leading-tight tabular-nums text-zinc-900">{formatTime(elapsed)}</div>
+              <button type="button" onClick={() => setVue("carte")} aria-label={d["map.vueCarte"]} title={d["map.vueCarte"]}
+                className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-zinc-800 hover:bg-black/5">
+                <Minimize2 className="h-5 w-5" />
+              </button>
+            </div>
+            {(alertesSecurite(true) || pastillesCourse) && (
+              <div className="mx-auto w-full max-w-md space-y-2 px-3 pt-1">{alertesSecurite(true)}{pastillesCourse}</div>
+            )}
+            <div className="flex flex-1 flex-col items-center justify-center gap-7 overflow-y-auto px-6 py-4 text-center">
+              {contenuChiffres}
+              {lastCue && (
+                <p className="flex max-w-md items-center gap-2 text-[13px] italic text-zinc-500">
+                  <Volume2 className="h-4 w-4 flex-shrink-0 text-zinc-400" />&ldquo;{lastCue}&rdquo;
+                </p>
+              )}
+            </div>
+            <div className="rounded-t-[28px] bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-10px_30px_-18px_rgba(9,9,11,0.35)]">
+              <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-zinc-200" aria-hidden />
+              {boutonsCourse}
+            </div>
+          </div>
+        )}
       </section>
+      )}
 
       {/* ⚠️ L'ENTÊTE VERT « GHOST RUNNER » A ÉTÉ RETIRÉ (23/09/2026). Il était passé SOUS
           la carte quand celle-ci a pris la tête de l'écran, et n'y disait plus rien que la
@@ -1320,9 +1762,13 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 </div>
               </div>
             )}
-            {/* Séances du coach — faisables ici sans montre (allure/FC ciblée + voix) */}
-            {coachSessions.length > 0 && (
-              <div className="mb-5 rounded-2xl border border-emerald-200 bg-white p-5">
+            {/* Séances du coach — faisables ici sans montre (allure/FC ciblée + voix).
+                ⚠️ PAS SUR ORDINATEUR (Cyprien, 29/11/2026) : on ne court pas avec son PC, et la
+                chaîne du coach (lib/intervals/syncAndCoach) pousse DÉJÀ ces séances sur la
+                montre d'un athlète relié à intervals.icu (sans montre reliée, l'envoi d'ici
+                échouait de toute façon). Elles restent lisibles dans le Calendrier. */}
+            {ordinateur !== true && coachSessions.length > 0 && (
+              <div className={`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 ${CACHE_SUR_ORDINATEUR}`}>
                 <div className="flex items-center gap-2">
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600/10"><ClipboardList className="h-4 w-4 text-emerald-700" /></span>
                   <h3 className="font-semibold text-zinc-900">{d["co.title"]}</h3>
@@ -1345,6 +1791,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                             {isToday && <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{d["co.today"]}</span>}
                           </div>
                           <p className="mt-0.5 line-clamp-2 text-xs text-zinc-500">{s.i18n?.[lang]?.subtitle || s.detail || d["co.fallback"]}</p>
+                          {s.ia && <p data-ai-generated className="mt-1 text-[11px] text-zinc-500">{mentionPlanIa(lang)}</p>}
                         </div>
                         <span className="self-center whitespace-nowrap text-xs font-semibold text-emerald-600 opacity-0 transition-opacity group-hover:opacity-100">{d["co.load"]}</span>
                       </button>
@@ -1368,7 +1815,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 L'écran n'offrait que des objectifs : une distance ET un temps en allure,
                 une des cinq zones en cardio. On ne pouvait pas simplement partir courir à
                 l'allure de son choix, ni tenir une fourchette de battements à soi. */}
-            <div className="mb-4 flex flex-wrap items-center gap-3">
+            {/* ⚠️ PAS SUR ORDINATEUR (Cyprien, 29/11/2026) : « Libre » n'y mène à rien — pas
+                d'objectif à envoyer à la montre, pas de « Démarrer ». Avec un seul choix
+                restant, le sélecteur entier disparaît. */}
+            {ordinateur !== true && (
+            <div className={`mb-4 flex flex-wrap items-center gap-3 ${CACHE_SUR_ORDINATEUR}`}>
               <div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">
                 {([[false, d["md.objectif"]], [true, d["md.libre"]]] as const).map(([v, l]) => (
                   <button key={String(v)} onClick={() => setLibre(v)}
@@ -1383,6 +1834,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 </p>
               )}
             </div>
+            )}
 
             {targetMode === "pace" && libre ? (
             /* ── ALLURE LIBRE : une seule chose à régler, l'allure ── */
@@ -1408,7 +1860,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 ))}
               </div>
               {/* La zone correspondante est un FAIT calculé sur sa VMA, pas un conseil. */}
-              <p className="mt-3 text-[11px] text-zinc-400">{tg("libre.zone", { z: zoneDeLAllure(paceLibre) })} · {tg("libre.vma", { v: vma })}</p>
+              {vma != null && <p className="mt-3 text-[11px] text-zinc-400">{tg("libre.zone", { z: zoneDeLAllure(paceLibre) })} · {tg("libre.vma", { v: vma })}</p>}
             </div>
             ) : targetMode === "pace" ? (
             <>
@@ -1416,10 +1868,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
               {PRESETS.map((p) => {
                 const pace = p.targetTime / 60 / p.distance;            // min/km requis
-                const reqPctVma = (60 / pace) / vma;                    // % de VMA requis
+                // Sans VMA, pas de faisabilité : la pastille ne se calcule pas sur un chiffre inventé.
+                const reqPctVma = vma != null ? (60 / pace) / vma : null; // % de VMA requis
                 // % de VMA soutenable selon la distance (repères physiologiques classiques)
                 const sustainable = p.distance <= 6 ? 0.94 : p.distance <= 12 ? 0.9 : p.distance <= 22 ? 0.85 : 0.8;
-                const feas = reqPctVma <= sustainable ? { c: "#10b981", l: d["feas.ok"] }
+                const feas = reqPctVma == null ? null
+                  : reqPctVma <= sustainable ? { c: "#10b981", l: d["feas.ok"] }
                   : reqPctVma <= sustainable + 0.05 ? { c: "#f59e0b", l: d["feas.amb"] }
                   : { c: "#f43f5e", l: d["feas.hard"] };
                 const active = distance === p.distance && targetTime === p.targetTime;
@@ -1427,7 +1881,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   <button
                     key={p.name}
                     onClick={() => { setDistance(p.distance); setTargetTime(p.targetTime); }}
-                    title={tg("feas.title", { l: feas.l, v: vma })}
+                    title={feas && vma != null ? tg("feas.title", { l: feas.l, v: vma }) : undefined}
                     className={`group rounded-2xl border p-3.5 text-left transition duration-200 ${
                       active
                         ? "border-emerald-500 bg-emerald-50/70"
@@ -1436,7 +1890,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   >
                     <div className="flex items-center justify-between">
                       <span className={`text-lg font-semibold leading-tight ${active ? "text-emerald-700" : "text-zinc-900"}`}>{p.name === "Semi" ? d["pr.semi"] : p.name}</span>
-                      <span className="h-2 w-2 rounded-full" style={{ background: feas.c }} />
+                      {feas && <span className="h-2 w-2 rounded-full" style={{ background: feas.c }} />}
                     </div>
                     <div className={`mt-0.5 text-xs font-semibold tabular-nums ${active ? "text-emerald-600" : "text-zinc-500"}`}>{formatPace(pace)} /km</div>
                     <div className={`mt-1.5 text-[11px] font-semibold ${active ? "text-emerald-600/70" : "text-zinc-400"}`}>{p.goal}</div>
@@ -1495,17 +1949,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
               </div>
             </div>
 
-            {/* Dénivelé — profil de parcours (reflète le D+ choisi) + réglage du total */}
-            <div className="mb-6 rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-26px_rgba(16,24,40,0.2)]">
-              <div className="mb-3 flex items-center justify-between">
-                <label htmlFor={`${cid}-r0`} className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400 first-letter:uppercase"><TrendingUp className="h-3.5 w-3.5 text-orange-500" /> {d["lb.elev"]}</label>
-                <span className="text-lg font-semibold tabular-nums text-zinc-900">{elevation}<span className="ml-0.5 text-xs font-semibold text-zinc-400">m D+</span></span>
-              </div>
-              <ElevationProfile elevation={elevation} distance={distance} />
-              <input id={`${cid}-r0`} type="range" min={0} max={3000} step={50} value={Math.min(elevation, 3000)} onChange={(e) => setElevation(parseInt(e.target.value))} className="mt-3 w-full accent-orange-500" />
-            </div>
-
-            {/* Pace zones reference */}
+            {/* ⚠️ LE RÉGLAGE « DÉNIVELÉ D+ » A ÉTÉ RETIRÉ (Cyprien, 27/11/2026 : « il ne sert à
+                rien, ça fait trop de modes sur cet onglet »). Il ne mesurait rien : le D+ CHOISI
+                ici était même enregistré comme celui de la sortie. Le dénivelé réel vient de la
+                montre, à l'import. */}
+            {/* Allures de référence — SEULEMENT sur une VMA mesurée (test, ou vraies séances).
+                Inconnue : le bloc du test si la montre est reliée et le test permis, sinon rien
+                (Cyprien, 29/11/2026). Le test se saisit ici même (`TestVmaBanner`, /api/vma). */}
+            {vma == null ? (proposerTestVma ? <div className="mb-6"><TestVmaBanner measured={false} /></div> : null) : (
             <div className="mb-6 rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-26px_rgba(16,24,40,0.2)]">
               <div className="mb-3.5 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-zinc-900">{d["ref.title"]}</h3>
@@ -1528,6 +1979,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
               </div>
               <p className="mt-3 text-[11px] text-zinc-400">{d["ref.hint"]}</p>
             </div>
+            )}
             </>
             ) : libre ? (
             /* ── FRÉQUENCE CARDIAQUE LIBRE : la fourchette qu'on veut, en battements ── */
@@ -1559,14 +2011,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 ))}
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : d["hr.maxInconnue"]}</p>
-                {hrSensor === "on" ? (
+                <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : (ordinateur ? d["hr.maxInconnueOrdi"] : d["hr.maxInconnue"])}</p>
+                {ordinateur === true ? null : hrSensor === "on" ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
                     <Bluetooth className="h-3 w-3" /> {d["hr.on"]}{liveHr != null ? ` · ${liveHr} bpm` : ""}
                   </span>
                 ) : (
-                  <button onClick={connectHrSensor} disabled={hrSensor === "connecting"}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50">
+                  <button onClick={connectHrSensor} data-hors-appli disabled={hrSensor === "connecting"}
+                    className={`${CACHE_SUR_ORDINATEUR} inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50`}>
                     {hrSensor === "connecting" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bluetooth className="h-3 w-3" />}
                     {d["hr.connect"]}
                   </button>
@@ -1607,14 +2059,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                     ))}
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : d["hr.maxInconnue"]}</p>
-                    {hrSensor === "on" ? (
+                    <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : (ordinateur ? d["hr.maxInconnueOrdi"] : d["hr.maxInconnue"])}</p>
+                    {ordinateur === true ? null : hrSensor === "on" ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-600 ring-1 ring-rose-200">
                         <Bluetooth className="h-3 w-3" /> {d["hr.on"]}{liveHr != null ? ` · ${liveHr} bpm` : ""}
                       </span>
                     ) : (
-                      <button onClick={connectHrSensor} disabled={hrSensor === "connecting"}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60">
+                      <button onClick={connectHrSensor} data-hors-appli disabled={hrSensor === "connecting"}
+                        className={`${CACHE_SUR_ORDINATEUR} inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60`}>
                         {hrSensor === "connecting" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bluetooth className="h-3 w-3" />}
                         {d["hr.connect"]}
                       </button>
@@ -1658,7 +2110,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   onClick={sendToWatch}
                   disabled={sendingWatch}
                   title={d["watch.tooltip"]}
-                  className="flex items-center gap-2 rounded-2xl bg-white/10 px-5 py-4 text-sm font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/20 disabled:opacity-50"
+                  // Sur ordinateur, c'est LE bouton de la page : il prend la place de « Démarrer ».
+                  className={ordinateur
+                    ? "flex items-center gap-3 rounded-2xl bg-white px-8 py-4 text-lg font-semibold text-emerald-700 shadow-md transition hover:bg-emerald-50 disabled:opacity-50"
+                    : "flex items-center gap-2 rounded-2xl bg-white/10 px-5 py-4 text-sm font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/20 disabled:opacity-50"}
                 >
                   {sendingWatch ? <Loader2 className="w-5 h-5 animate-spin" /> : <Watch className="w-5 h-5" />}
                   {sendingWatch ? d["watch.sending"] : d["watch.send"]}
@@ -1668,13 +2123,15 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   )}
                 </button>
                 )}
+                {ordinateur !== true && (
                 <button
                   onClick={() => (targetMode === "hr" ? startHrSession() : startSession())}
-                  className="bg-white hover:bg-emerald-50 text-emerald-700 font-semibold px-8 py-4 rounded-2xl flex items-center gap-3 text-lg shadow-md transition"
+                  className={`bg-white hover:bg-emerald-50 text-emerald-700 font-semibold px-8 py-4 rounded-2xl flex items-center gap-3 text-lg shadow-md transition ${CACHE_SUR_ORDINATEUR}`}
                 >
                   <Play className="w-6 h-6" />
                   {d["start"]}
                 </button>
+                )}
               </div>
             </div>
 
@@ -1728,7 +2185,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                       <a href="/dashboard/sync" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800">
                         {d["acc.cta"]}
                       </a>
-                      <p className="mt-2 text-[11px] text-zinc-400">{GUIDE_TIP[lang] ?? GUIDE_TIP.fr}</p>
+                      {/* L'astuce renvoie au bouton « Démarrer » : absent sur ordinateur (29/11/2026). */}
+                      {ordinateur !== true && <p className={`mt-2 text-[11px] text-zinc-400 ${CACHE_SUR_ORDINATEUR}`}>{GUIDE_TIP[lang] ?? GUIDE_TIP.fr}</p>}
                     </div>
                   </motion.div>
                 )}
@@ -1739,168 +2197,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
 
         {(phase === "running" || phase === "finished") && (
           <motion.div key="running" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-            {/* Statut GPS en course */}
-            {phase === "running" && (
-              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
-                {gpsStatus === "live" && <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" /> {d["st.gps"]}{gpsAccuracy != null ? ` · ±${Math.round(gpsAccuracy)} m` : ""}</span>}
-                {gpsStatus === "searching" && <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-amber-700"><Loader2 className="h-3 w-3 animate-spin" /> {d["st.search"]}</span>}
-                {gpsStatus === "sim" && sessionKind === "pace" && <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-zinc-600">{d["st.demo"]}</span>}
-                {sessionKind === "hr" && (
-                  hrSensor === "on" ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-rose-700"><Bluetooth className="h-3 w-3" /> {d["st.hrOn"]}</span>
-                  ) : hrSensor === "connecting" ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-zinc-600"><Loader2 className="h-3 w-3 animate-spin" /> {d["st.hrConn"]}</span>
-                  ) : (
-                    <button onClick={connectHrSensor}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-white transition-colors hover:bg-emerald-500">
-                      <Bluetooth className="h-3 w-3" /> {d["st.hrBtn"]}
-                    </button>
-                  )
-                )}
-              </div>
-            )}
-            {/* Affichage principal — mode FC : BPM géant coloré par zone, progression à la durée */}
-            {sessionKind === "hr" ? (() => {
-              const total = durationMin * 60;
-              const lo = hrLoRef.current, hi = hrHiRef.current;
-              const inZone = liveHr != null && liveHr >= lo && liveHr <= hi;
-              const accent = phase === "finished" ? "#047857" : liveHr == null ? "#0369a1" : inZone ? "#047857" : liveHr > hi ? "#e11d48" : "#0369a1";
-              const pct = Math.min(100, (elapsed / total) * 100);
-              const remaining = Math.max(0, total - elapsed);
-              const avg = hrNRef.current > 0 ? Math.round(hrSumRef.current / hrNRef.current) : null;
-              return (
-            <div className="relative overflow-hidden rounded-[28px] border border-zinc-200/70 bg-white p-7 sm:p-10 mb-6 shadow-[0_1px_3px_rgba(0,0,0,0.04),0_30px_70px_-34px_rgba(16,24,40,0.22)]">
-              <div className="relative z-10">
-                <div className="text-center">
-                  <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{liveHr != null ? d["md.hr"] : d["lv.elapsed"]}</div>
-                  {liveHr != null ? (
-                    <div className="mt-2 text-7xl sm:text-[8rem] font-semibold tabular-nums leading-[0.95] tracking-tight transition-colors duration-300" style={{ color: phase === "finished" ? "#18181b" : accent }}>
-                      {liveHr}<span className="align-top text-2xl font-semibold text-zinc-300"> bpm</span>
-                    </div>
-                  ) : (
-                    <div className="mt-2 text-7xl sm:text-[8rem] font-semibold tabular-nums leading-[0.95] tracking-tight text-zinc-900">{formatTime(elapsed)}</div>
-                  )}
-                  {phase === "running" && (
-                    <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold" style={{ background: "#f8fafc", color: accent }}>
-                      <span className="opacity-70">{tg("lv.target", { z: zn(hrZone), lo, hi })}</span>
-                      {liveHr != null && (
-                        <>
-                          <span className="opacity-30">·</span>
-                          {inZone ? <span>{d["lv.inZone"]}</span> : liveHr > hi ? <span>{d["lv.tooHigh"]}</span> : <span>{d["lv.tooLow"]}</span>}
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-8 grid grid-cols-3 gap-4 text-center">
-                  <div>
-                    <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{d["lv.time"]}</div>
-                    <div className="mt-0.5 text-2xl sm:text-3xl font-semibold tabular-nums text-zinc-900">{formatTime(elapsed)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{d["lv.left"]}</div>
-                    <div className="mt-0.5 text-2xl sm:text-3xl font-semibold tabular-nums text-zinc-900">{formatTime(remaining)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{gpsStatus === "live" ? d["lb.dist"] : d["lv.avgHr"]}</div>
-                    <div className="mt-0.5 text-2xl sm:text-3xl font-semibold tabular-nums text-zinc-900">
-                      {gpsStatus === "live"
-                        ? <>{currentKm.toFixed(2)}<span className="text-sm text-zinc-300"> km</span></>
-                        : avg != null ? <>{avg}<span className="text-sm text-zinc-300"> bpm</span></> : "—"}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="relative mt-8 h-2 rounded-full bg-zinc-100 overflow-hidden">
-                  <motion.div className="absolute left-0 top-0 h-full rounded-full" style={{ background: accent }} animate={{ width: `${pct}%` }} transition={{ duration: 0.5 }} />
-                </div>
-                <div className="mt-2 flex justify-between text-xs font-medium text-zinc-400">
-                  <span>0 min</span>
-                  <span>{Math.round(durationMin / 2)} min</span>
-                  <span>{durationMin} min</span>
-                </div>
-              </div>
-            </div>
-              );
-            })() : (() => {
-              const ahead = paceDeltaSec < 0;
-              const accent = phase === "finished" ? "#047857" : onPace ? "#0369a1" : ahead ? "#047857" : "#c2410c";
-              const soft = onPace ? "#eff6ff" : ahead ? "#ecfdf5" : "#fff7ed";
-              return (
-            <div className="relative overflow-hidden rounded-[28px] border border-zinc-200/70 bg-white p-7 sm:p-10 mb-6 shadow-[0_1px_3px_rgba(0,0,0,0.04),0_30px_70px_-34px_rgba(16,24,40,0.22)]">
-              <div className="relative z-10">
-                {/* Allure GÉANTE, teinte raffinée */}
-                <div className="text-center">
-                  <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{d["lv.curPace"]}</div>
-                  <div className="mt-2 text-7xl sm:text-[8rem] font-semibold tabular-nums leading-[0.95] tracking-tight transition-colors duration-300" style={{ color: phase === "finished" ? "#18181b" : accent }}>
-                    {formatPace(currentPace)}<span className="align-top text-2xl font-semibold text-zinc-300"> /km</span>
-                  </div>
-                  {phase === "running" && (
-                    <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold" style={{ background: soft, color: accent }}>
-                      <span className="opacity-70">{tg("lv.targetPace", { p: formatPace(targetPace) })}</span>
-                      <span className="opacity-30">·</span>
-                      {onPace ? <span>{d["lv.onPace"]}</span>
-                        : ahead ? <span>{tg("lv.faster", { s: Math.abs(paceDeltaSec) })}</span>
-                        : <span>{tg("lv.slower", { s: paceDeltaSec })}</span>}
-                    </div>
-                  )}
-                </div>
-
-                {/* Avance / retard cumulé — sur QUOI, en libre ? Rien n'est visé. */}
-                {phase === "running" && !libreRef.current && Math.abs(timeDelta) > 3 && (
-                  <div className="mt-4 text-center text-base font-semibold" style={{ color: isAhead ? "#047857" : "#c2410c" }}>
-                    {isAhead ? tg("lv.aheadGoal", { t: formatTime(Math.abs(timeDelta)) }) : tg("lv.behindGoal", { t: formatTime(Math.abs(timeDelta)) })}
-                  </div>
-                )}
-
-                {/* Stats secondaires */}
-                <div className="mt-8 grid grid-cols-3 gap-4 text-center">
-                  <div>
-                    <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{d["lv.time"]}</div>
-                    <div className="mt-0.5 text-2xl sm:text-3xl font-semibold tabular-nums text-zinc-900">{formatTime(elapsed)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{d["lb.dist"]}</div>
-                    <div className="mt-0.5 text-2xl sm:text-3xl font-semibold tabular-nums text-zinc-900">{currentKm.toFixed(2)}<span className="text-sm text-zinc-300"> km</span></div>
-                  </div>
-                  {/* ⚠️ PAS DE « FIN PRÉVUE » SANS DISTANCE VISÉE : ce serait un chiffre
-                      inventé. On montre à la place l'allure moyenne, qui, elle, se mesure. */}
-                  {libreRef.current ? (
-                  <div>
-                    <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{d["lv.avgPace"]}</div>
-                    <div className="mt-0.5 text-2xl sm:text-3xl font-semibold tabular-nums text-zinc-900">
-                      {currentKm > 0.05 ? formatPace(elapsed / 60 / currentKm) : "—"}<span className="ml-0.5 text-sm font-semibold text-zinc-300">/km</span>
-                    </div>
-                  </div>
-                  ) : (
-                  <div>
-                    <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{d["lv.eta"]}</div>
-                    <div className="mt-0.5 text-2xl sm:text-3xl font-semibold tabular-nums flex items-center justify-center gap-1" style={{ color: isAhead ? "#047857" : isBehind ? "#c2410c" : "#0369a1" }}>
-                      {formatTime(predictedFinish)}
-                      {isAhead ? <TrendingDown className="w-4 h-4" /> : isBehind ? <TrendingUp className="w-4 h-4" /> : <Minus className="w-4 h-4" />}
-                    </div>
-                  </div>
-                  )}
-                </div>
-
-                {/* Progress bar fine & élégante — masquée en libre : aucune fin à viser. */}
-                {!libreRef.current && (<>
-                <div className="relative mt-8 h-2 rounded-full bg-zinc-100 overflow-hidden">
-                  <motion.div className="absolute left-0 top-0 h-full rounded-full" style={{ background: accent }} animate={{ width: `${progressPct}%` }} transition={{ duration: 0.5 }} />
-                  <div className="absolute top-1/2 h-3.5 w-1 -translate-y-1/2 rounded-full" style={{ left: `calc(${Math.min(100, (elapsed / targetTime) * 100)}% - 2px)`, background: accent, boxShadow: `0 0 8px ${accent}66` }} />
-                </div>
-                <div className="mt-2 flex justify-between text-xs font-medium text-zinc-400">
-                  <span>0 km</span>
-                  <span>{(distance / 2).toFixed(1)} km</span>
-                  <span>{distance} km</span>
-                </div>
-                </>)}
-              </div>
-            </div>
-              );
-            })()}
-
+            {/* Les chiffres de la course vivent dans la vue « chiffres », au-dessus (27/11/2026).
+                Ici ne restent que les passages au kilomètre, à relire après coup. */}
             {/* Checkpoints — mode allure uniquement (la séance FC est pilotée par la durée) */}
             {sessionKind === "pace" && checkpoints.length > 0 && (
             <div className="bg-white rounded-2xl border border-zinc-200 p-5 mb-5">
@@ -1930,87 +2228,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
             </div>
             )}
 
-            {/* Last audio cue */}
-            {lastCue && (
-              <div className="bg-zinc-50 rounded-xl px-4 py-3 text-sm text-zinc-600 flex items-center gap-2 mb-5">
-                <Volume2 className="w-4 h-4 text-zinc-400 flex-shrink-0" />
-                <span className="italic">&ldquo;{lastCue}&rdquo;</span>
-              </div>
-            )}
-
-            {/* Controls */}
-            <div className="flex gap-3">
-              {phase === "running" && (
-                <>
-                  <button
-                    onClick={pauseSession}
-                    className="flex-1 flex items-center justify-center gap-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-semibold py-3 rounded-2xl transition"
-                  >
-                    {paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
-                    {paused ? d["ct.resume"] : d["ct.pause"]}
-                  </button>
-                  <button
-                    onClick={arreterSession}
-                    className="flex items-center justify-center gap-2 bg-red-100 hover:bg-red-200 text-red-700 font-semibold px-6 py-3 rounded-2xl transition"
-                  >
-                    <StopCircle className="w-5 h-5" />
-                    {d["ct.stop"]}
-                  </button>
-                </>
-              )}
-              {phase === "finished" && (
-                <button
-                  onClick={nouvelleSession}
-                  className="flex-1 flex items-center justify-center gap-2 bg-white text-zinc-700 font-semibold py-3 rounded-2xl border border-zinc-200 hover:border-zinc-400 transition"
-                >
-                  {d["ct.new"]}
-                </button>
-              )}
-            </div>
           </motion.div>
         )}
       </AnimatePresence>
       </div>
     </div>
-  );
-}
-
-/**
- * Une commande posée sur la carte : ronde, blanche, 44 px — la taille minimale d'une
- * cible tactile. « Actif » l'inverse en noir plein, pour qu'on sache d'un regard si la
- * voix parle et si la carte suit encore la position.
- */
-function BtnCarte({ actif, titre, onClick, children }: { actif?: boolean; titre: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button" onClick={onClick} title={titre} aria-label={titre} aria-pressed={!!actif}
-      className={`flex h-11 w-11 items-center justify-center rounded-full shadow-[0_8px_18px_-8px_rgba(9,9,11,0.6)] ring-1 transition-colors ${actif ? "bg-zinc-900 text-white ring-zinc-900" : "bg-white/95 text-zinc-600 ring-black/5 hover:bg-white"}`}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** Une action secondaire du bloc du bas : icône ronde + son mot, comme sur Strava. */
-function ActionCarte({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className="flex w-20 flex-col items-center gap-1.5">
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100 transition-colors hover:bg-zinc-200">{children}</span>
-      <span className="w-full truncate text-center text-[11px] font-semibold text-zinc-600">{label}</span>
-    </button>
-  );
-}
-
-/** LE bouton : celui qu'on cherche du pouce sans regarder, au départ comme à l'arrivée. */
-function GrosBouton({ label, teinte, onClick, children }: { label: string; teinte: "emerald" | "rouge"; onClick: () => void; children: ReactNode }) {
-  const vert = teinte === "emerald";
-  return (
-    <button type="button" onClick={onClick} className="flex w-20 flex-col items-center gap-1.5">
-      <span className={`flex h-[60px] w-[60px] items-center justify-center rounded-full text-white transition-transform active:scale-95 ${vert ? "bg-emerald-600 shadow-[0_2px_8px_rgba(0,0,0,0.15)]" : "bg-red-600 shadow-[0_2px_8px_rgba(0,0,0,0.15)]"}`}>
-        {children}
-      </span>
-      <span className={`w-full truncate text-center text-[11px] font-semibold ${vert ? "text-emerald-700" : "text-red-700"}`}>{label}</span>
-    </button>
   );
 }
 

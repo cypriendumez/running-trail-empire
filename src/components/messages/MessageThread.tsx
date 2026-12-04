@@ -23,6 +23,8 @@ import { Send, Loader2, Paperclip, Trash2, FileText, X, Mail, Search, Graduation
 import { timeAgo } from "@/lib/utils/time";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { EDITEUR } from "@/lib/brand/editeur";
+import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
+import { ACCEPT_FICHIERS } from "@/lib/upload/sniff";
 
 export type Attachment = { url: string; name: string; type: string };
 /**
@@ -353,6 +355,11 @@ export function MessageThread({ initial }: { initial: Msg[] }) {
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   )}
+                  {/* Audit des stores (30/11/2026, B1) : un message REÇU d'un autre athlète se
+                      signale (pas ceux du coach : c'est l'éditeur lui-même). */}
+                  {!moi && m.avec && m.avec !== COACH && (
+                    <BoutonSignaler type="message" id={m.id} className="mb-1 opacity-60 focus:opacity-100 md:opacity-0 md:group-hover:opacity-100" />
+                  )}
                 </div>
               </Fragment>
             );
@@ -383,7 +390,7 @@ export function MessageThread({ initial }: { initial: Msg[] }) {
         )}
 
         <form onSubmit={(e) => { e.preventDefault(); void doSend(); }} className="flex items-end gap-2 border-t border-zinc-100 px-3 py-3 sm:px-4">
-          <input ref={fileRef} type="file" className="hidden" onChange={onFile} />
+          <input ref={fileRef} type="file" accept={ACCEPT_FICHIERS} className="hidden" onChange={onFile} />
           <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} aria-label={d["joindre"]} title={d["joindre"]}
             className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 disabled:opacity-50">
             {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Paperclip className="h-5 w-5" />}

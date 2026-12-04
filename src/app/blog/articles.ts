@@ -1295,7 +1295,7 @@ export const ARTICLES: Article[] = [
   {
     slug: "quelle-application-coaching-running-2027-six-questions",
     cle: "p17",
-    maj: "13 novembre 2026",
+    maj: "30 novembre 2026",
     chapo:
       "Un comparatif écrit par l'éditeur d'une des applications comparées ne vaut pas grand-chose. Voici plutôt six questions à poser à n'importe laquelle, la nôtre comprise, avec ce que la littérature en dit quand elle en dit quelque chose. Nos propres réponses sont à la fin, limites incluses.",
     avertissement:
@@ -1354,7 +1354,7 @@ export const ARTICLES: Article[] = [
           "La séance part vers Garmin, COROS et Suunto, par l'intermédiaire d'intervals.icu. Sur l'intensité, notre réponse est limitée : Pacevo relit, via intervals.icu, les traces GPS enregistrées par ta montre et ne corrige aucune de leurs erreurs.",
           "Aucune VMA ni fréquence cardiaque maximale par défaut n'est affichée comme une mesure : quand la donnée manque, l'application le dit.",
           "Une zone douloureuse déclarée à 4 sur 10 ou plus retire une séance de qualité du budget de la semaine en cours. L'application ne pose aucun diagnostic.",
-          "La base de données est hébergée dans l'Union européenne, à Francfort. Les analyses rédigées par intelligence artificielle transmettent des données d'entraînement à Google et à Anthropic ; la liste complète des sous-traitants est sur notre page de confidentialité.",
+          "La base de données est hébergée dans l'Union européenne, à Francfort. Les analyses rédigées par intelligence artificielle transmettent des données d'entraînement à Google (Gemini) ; la liste complète des sous-traitants est sur notre page de confidentialité.",
           "Nos limites, maintenant. Il te faut un compte intervals.icu pour relier ta montre. La séance de renforcement n'est pas envoyée au poignet. Et Pacevo ne publie aucun chiffre de résultat, ni taux de réussite ni minutes gagnées : il n'en a pas encore de mesuré.",
         ],
       },

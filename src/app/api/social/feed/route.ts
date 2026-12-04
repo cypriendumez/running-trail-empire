@@ -2,6 +2,11 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { canSee, type Post } from "@/lib/social/feed";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { estUuid } from "@/lib/social/amisLiens";
+import { appliquerDetailsMasques, DETAILS_MASQUABLES, estComptePrive, etatDeStatut, lireReglages, normaliserDetails, peutVoirProfil } from "@/lib/social/confidentialite";
+import { bloquesPour } from "@/lib/social/blocages";
+import { athleteAccessible, athletesMasques, estMasque } from "@/lib/social/visibilite";
 
 /**
  * Fil d'actualité : ses propres publications et celles des athlètes suivis.
@@ -20,12 +25,35 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const limit = Math.min(50, Number(url.searchParams.get("limit") ?? 20));
   const clubId = url.searchParams.get("club") || null;
+  // `?auteur=<id>` : les publications d'UN athlète, pour son profil (29/11/2026).
+  const auteur = url.searchParams.get("auteur");
+  if (auteur !== null && !estUuid(auteur)) return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
 
-  const { data: following } = await sb.from("follows")
+  const { data: following, error: eSuivis } = await sb.from("follows")
     .select("following_id").eq("follower_id", user.id).eq("status", "accepted");
+  // ⚠️ Une panne n'est ni « tu ne suis personne » ni « compte privé » (relecture du 29/11).
+  if (eSuivis) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
   const followingIds = new Set((following ?? []).map((f) => String((f as { following_id: string }).following_id)));
 
   let authors = [user.id, ...followingIds];
+
+  if (auteur) {
+    // ⚠️ UN COMPTE PRIVÉ NE MONTRE RIEN À QUI N'EST PAS ABONNÉ ACCEPTÉ, pas même ses
+    // publications « publiques » : c'est ce que promet le réglage. Lecture du réglage
+    // en échec = privé (jamais exposer par panne).
+    const soiMeme = auteur === user.id;
+    // Masqué ou inscription inachevée : il n'existe pas pour les autres (comme sa page).
+    if (!soiMeme) {
+      const accessible = await athleteAccessible(createAdminClient(), auteur, user.id);
+      if (accessible === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
+      if (!accessible) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
+    }
+    const prive = soiMeme ? false : await estComptePrive(createAdminClient(), auteur);
+    if (prive === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
+    const etat = etatDeStatut(followingIds.has(auteur) ? "accepted" : null);
+    if (!peutVoirProfil({ soiMeme, prive, etat })) return NextResponse.json({ posts: [], followingCount: followingIds.size, prive: true });
+    authors = [auteur];
+  }
 
   // ── Filtre par club ─────────────────────────────────────────────────────────
   // On restreint aux MEMBRES du club, et on n'y inclut l'utilisateur que s'il en est
@@ -35,7 +63,10 @@ export async function GET(req: Request) {
     const { data: membres, error: errMembres } = await sb.from("club_members")
       .select("user_id").eq("club_id", clubId);
     if (errMembres) return NextResponse.json({ error: "Club indisponible" }, { status: 400 });
-    authors = (membres ?? []).map((m) => String((m as { user_id: string }).user_id));
+    // Un membre qui s'est masqué de la communauté n'apparaît pas non plus dans le fil
+    // de son club (relecture du 29/11/2026) ; liste des masqués illisible = personne.
+    const masques = await athletesMasques(createAdminClient());
+    authors = (membres ?? []).map((m) => String((m as { user_id: string }).user_id)).filter((id) => id === user.id || !estMasque(masques, id));
     // Un club sans membre visible ne doit pas retomber sur le fil général : mieux
     // vaut un fil vide, qui dit la vérité, qu'un fil qui montre autre chose.
     if (!authors.length) return NextResponse.json({ posts: [], followingCount: followingIds.size, clubId });
@@ -55,8 +86,22 @@ export async function GET(req: Request) {
 
   if (error) return NextResponse.json({ error: "Fil indisponible", detail: error.message }, { status: 500 });
 
+  // 29/11/2026 (relecture) : les auteurs bloqués (dans les deux sens) disparaissent du
+  // fil, club compris ; et les détails masqués d'un autre athlète sont retirés ICI, avant
+  // l'envoi, comme sur son profil. Préférences illisibles : on retire tout ce qui peut
+  // l'être plutôt que de le laisser passer.
+  const admin = createAdminClient();
+  const auteursAutres = [...new Set(((rows ?? []) as { user_id: string }[]).map((r) => String(r.user_id)).filter((id) => id !== user.id))];
+  const [bloques, reglages] = await Promise.all([bloquesPour(admin, user.id), lireReglages(admin, auteursAutres)]);
+  if (bloques === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
   const posts = ((rows ?? []) as unknown as (Post & Record<string, unknown>)[])
-    .filter((p) => canSee(p, user.id, followingIds));
+    .filter((p) => canSee(p, user.id, followingIds) && !bloques.has(String(p.user_id)))
+    .map((p) => {
+      const w = (p as { workout?: { title?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null } | null }).workout;
+      if (!w || p.user_id === user.id) return p;
+      const masques = reglages === null ? DETAILS_MASQUABLES : normaliserDetails(reglages.get(String(p.user_id))?.detailsMasques);
+      return { ...p, workout: appliquerDetailsMasques(w, masques) };
+    });
 
   // Quelles publications ai-je déjà encouragées ? Une seule requête pour tout le
   // fil : interroger post par post aurait multiplié les allers-retours par 20.

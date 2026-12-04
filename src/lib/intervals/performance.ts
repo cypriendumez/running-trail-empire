@@ -8,6 +8,7 @@
 //      sur les données réelles (r² observé : 0,9999) ;
 //    · les intervalles réellement courus, répétition par répétition.
 // ─────────────────────────────────────────────────────────────────────────────
+import { fetchIntervals } from "@/lib/intervals/limite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { enteteIntervals } from "@/lib/intervals/auth";
 
@@ -58,7 +59,7 @@ export type PaceCurve = {
 
 export async function fetchPaceCurve(athleteId: string, apiKey: string): Promise<PaceCurve | null> {
   try {
-    const r = await fetch(`${BASE}/athlete/${athleteId}/pace-curves?type=Run&curves=42d`, {
+    const r = await fetchIntervals(`${BASE}/athlete/${athleteId}/pace-curves?type=Run&curves=42d`, {
       headers: auth(apiKey), signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) return null;
@@ -237,7 +238,7 @@ export async function analyseQualityExecution(
   activityId: string, apiKey: string, dateISO: string,
 ): Promise<QualityExec | null> {
   try {
-    const r = await fetch(`${BASE}/activity/${activityId}/intervals`, {
+    const r = await fetchIntervals(`${BASE}/activity/${activityId}/intervals`, {
       headers: auth(apiKey), signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) return null;
@@ -263,7 +264,7 @@ export type FluxSeance = { temps: number[]; distance: number[]; altitude: number
  */
 export async function fluxDeSeance(activityId: string, apiKey: string): Promise<FluxSeance | "illisible"> {
   try {
-    const r = await fetch(`${BASE}/activity/${activityId}/streams?types=time,distance,altitude,heartrate`, {
+    const r = await fetchIntervals(`${BASE}/activity/${activityId}/streams?types=time,distance,altitude,heartrate`, {
       headers: auth(apiKey), signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) return "illisible";
@@ -285,7 +286,7 @@ export async function fluxDeSeance(activityId: string, apiKey: string): Promise<
  */
 export async function intervallesDeSeance(activityId: string, apiKey: string): Promise<DetailIntervalles | "illisible"> {
   try {
-    const r = await fetch(`${BASE}/activity/${activityId}/intervals`, {
+    const r = await fetchIntervals(`${BASE}/activity/${activityId}/intervals`, {
       headers: auth(apiKey), signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) return "illisible";
@@ -316,7 +317,7 @@ export async function refreshPerformance(
     const oldest = new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10);
     const newest = new Date().toISOString().slice(0, 10);
     try {
-      const r = await fetch(`${BASE}/athlete/${opts.athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
+      const r = await fetchIntervals(`${BASE}/athlete/${opts.athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
         headers: auth(opts.apiKey), signal: AbortSignal.timeout(15000),
       });
       if (!r.ok) return null;
@@ -344,7 +345,7 @@ export async function refreshPerformance(
   await (async () => {
     const oldest = new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10);
     try {
-      const r = await fetch(`${BASE}/athlete/${opts.athleteId}/activities?oldest=${oldest}&newest=${new Date().toISOString().slice(0, 10)}`, {
+      const r = await fetchIntervals(`${BASE}/athlete/${opts.athleteId}/activities?oldest=${oldest}&newest=${new Date().toISOString().slice(0, 10)}`, {
         headers: auth(opts.apiKey), signal: AbortSignal.timeout(15000),
       });
       if (!r.ok) return;
@@ -410,7 +411,7 @@ export async function refreshPerformance(
  */
 export async function cardiacDrift(activityId: string, apiKey: string): Promise<number | null> {
   try {
-    const r = await fetch(`${BASE}/activity/${activityId}/streams?types=heartrate,velocity_smooth`, {
+    const r = await fetchIntervals(`${BASE}/activity/${activityId}/streams?types=heartrate,velocity_smooth`, {
       headers: auth(apiKey), signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) return null;

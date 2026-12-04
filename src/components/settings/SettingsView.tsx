@@ -2,6 +2,7 @@
 
 import { ContactUrgence } from "./ContactUrgence";
 import { useState, useRef, useEffect } from "react";
+import { ControlesConfidentialite } from "./ControlesConfidentialite";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -15,11 +16,19 @@ import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import type { Lang } from "@/lib/i18n/translations";
 import { activerPush } from "@/lib/push/client";
+import { activerPushNatif, etatPushNatif, pushNatifDisponible } from "@/lib/push/natif";
+import { PUSH_NATIF_BLOQUE, PUSH_NATIF_CONDITION } from "@/lib/push/natifI18n";
+import { estAppliNative } from "@/lib/natif/appli";
 import { PWA_I18N } from "@/components/pwa/pwaI18n";
 import { AUTH } from "@/components/auth/authI18n";
 import { ReglesMotDePasse, messageRefusMotDePasse } from "@/components/auth/ReglesMotDePasse";
-import { Turnstile, CLE_TURNSTILE, TOAST_CAPTCHA, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
 import { DeuxFacteurs } from "./DeuxFacteurs";
+import { AbonnementCalendrier } from "./AbonnementCalendrier";
+import { usePlateformeNative } from "@/lib/natif/useAppli";
+import { ACHAT_NATIF, GESTION_ABONNEMENTS } from "@/lib/natif/achatI18n";
+import { verifierTexte } from "@/lib/social/verifierTexte";
+import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
 import { deconnexion } from "@/lib/auth/deconnexion";
 
@@ -28,6 +37,8 @@ const s = (v: unknown) => (v == null ? "" : String(v));
 
 const TABS = [
   { k: "profil", tk: "tab.profile", icon: User },
+  // 29/11/2026 (Cyprien) : la confidentialité a SON onglet, en deuxième, comme Strava.
+  { k: "confidentialite", tk: "tab.privacy", icon: Lock },
   { k: "securite", tk: "tab.security", icon: Shield },
   { k: "notifications", tk: "tab.notifications", icon: Bell },
   { k: "preferences", tk: "tab.preferences", icon: Globe },
@@ -65,7 +76,7 @@ const SX: Record<string, Record<string, string>> = {
     "np.coach": "Conseils du coach IA", "np.coachD": "Recommandations personnalisées après tes séances.",
     "pv.title": "Confidentialité", "pv.desc": "Contrôle ta visibilité auprès des autres coureurs.",
     "pv.league": "Profil visible dans les Ligues", "pv.leagueD": "Apparais dans les classements hebdomadaires.",
-    "pv.community": "Apparaître dans la Communauté", "pv.communityD": "Ton nom et tes parcours partagés restent visibles.",
+    "pv.activites": "Qui voit mes activités", "pv.activitesD": "Sur ton profil : titre de la séance (souvent avec la ville), date, distance, durée, allure, dénivelé. Jamais ta fréquence cardiaque ni ton tracé GPS.", "pv.act.tous": "Tout le monde", "pv.act.abonnes": "Mes abonnés", "pv.act.moi": "Moi seul", "pv.prive": "Compte privé", "pv.priveD": "Tu choisis qui te suit : chaque nouvel abonné t'envoie une demande. Sans ton accord, il ne voit que ton nom et ta photo. Tes abonnés actuels le restent.", "pv.community": "Apparaître dans la Communauté", "pv.communityD": "Ton nom et tes parcours partagés restent visibles.",
     "saved": "Préférence enregistrée",
   },
   en: {
@@ -76,7 +87,7 @@ const SX: Record<string, Record<string, string>> = {
     "np.coach": "AI coach tips", "np.coachD": "Personalised recommendations after your sessions.",
     "pv.title": "Privacy", "pv.desc": "Control your visibility to other runners.",
     "pv.league": "Profile visible in Leagues", "pv.leagueD": "Appear in the weekly rankings.",
-    "pv.community": "Appear in the Community", "pv.communityD": "Your name and shared routes stay visible.",
+    "pv.activites": "Who sees my activities", "pv.activitesD": "On your profile: activity title (often with the city), date, distance, time, pace, elevation. Never your heart rate or GPS track.", "pv.act.tous": "Everyone", "pv.act.abonnes": "My followers", "pv.act.moi": "Only me", "pv.prive": "Private account", "pv.priveD": "You choose who follows you: every new follower sends you a request. Until you accept, they only see your name and photo. Your current followers stay.", "pv.community": "Appear in the Community", "pv.communityD": "Your name and shared routes stay visible.",
     "saved": "Preference saved",
   },
   de: {
@@ -87,7 +98,7 @@ const SX: Record<string, Record<string, string>> = {
     "np.coach": "KI-Coach-Tipps", "np.coachD": "Persönliche Empfehlungen nach deinen Einheiten.",
     "pv.title": "Privatsphäre", "pv.desc": "Steuere deine Sichtbarkeit für andere Läufer.",
     "pv.league": "Profil in Ligen sichtbar", "pv.leagueD": "Erscheine in den Wochenranglisten.",
-    "pv.community": "In der Community erscheinen", "pv.communityD": "Dein Name und geteilte Strecken bleiben sichtbar.",
+    "pv.activites": "Wer sieht meine Aktivitäten", "pv.activitesD": "Auf deinem Profil: Titel der Einheit (oft mit dem Ort), Datum, Distanz, Zeit, Tempo, Höhenmeter. Nie deine Herzfrequenz oder deine GPS-Spur.", "pv.act.tous": "Alle", "pv.act.abonnes": "Meine Follower", "pv.act.moi": "Nur ich", "pv.prive": "Privates Konto", "pv.priveD": "Du entscheidest, wer dir folgt: Jeder neue Follower schickt dir eine Anfrage. Ohne deine Zustimmung sieht er nur Name und Foto. Deine bisherigen Follower bleiben.", "pv.community": "In der Community erscheinen", "pv.communityD": "Dein Name und geteilte Strecken bleiben sichtbar.",
     "saved": "Einstellung gespeichert",
   },
   es: {
@@ -98,7 +109,7 @@ const SX: Record<string, Record<string, string>> = {
     "np.coach": "Consejos del coach IA", "np.coachD": "Recomendaciones personalizadas tras tus sesiones.",
     "pv.title": "Privacidad", "pv.desc": "Controla tu visibilidad ante otros corredores.",
     "pv.league": "Perfil visible en las Ligas", "pv.leagueD": "Aparece en las clasificaciones semanales.",
-    "pv.community": "Aparecer en la Comunidad", "pv.communityD": "Tu nombre y rutas compartidas siguen visibles.",
+    "pv.activites": "Quién ve mis actividades", "pv.activitesD": "En tu perfil: título de la actividad (a menudo con la ciudad), fecha, distancia, tiempo, ritmo, desnivel. Nunca tu frecuencia cardiaca ni tu traza GPS.", "pv.act.tous": "Todos", "pv.act.abonnes": "Mis seguidores", "pv.act.moi": "Solo yo", "pv.prive": "Cuenta privada", "pv.priveD": "Tú eliges quién te sigue: cada nuevo seguidor te envía una solicitud. Sin tu permiso, solo ve tu nombre y tu foto. Tus seguidores actuales se mantienen.", "pv.community": "Aparecer en la Comunidad", "pv.communityD": "Tu nombre y rutas compartidas siguen visibles.",
     "saved": "Preferencia guardada",
   },
   pt: {
@@ -109,7 +120,7 @@ const SX: Record<string, Record<string, string>> = {
     "np.coach": "Conselhos do treinador IA", "np.coachD": "Recomendações personalizadas após as sessões.",
     "pv.title": "Privacidade", "pv.desc": "Controla a tua visibilidade para outros corredores.",
     "pv.league": "Perfil visível nas Ligas", "pv.leagueD": "Aparece nas classificações semanais.",
-    "pv.community": "Aparecer na Comunidade", "pv.communityD": "O teu nome e percursos partilhados ficam visíveis.",
+    "pv.activites": "Quem vê as minhas atividades", "pv.activitesD": "No teu perfil: título da atividade (muitas vezes com a cidade), data, distância, tempo, ritmo, desnível. Nunca a tua frequência cardíaca nem o teu traçado GPS.", "pv.act.tous": "Todos", "pv.act.abonnes": "Os meus seguidores", "pv.act.moi": "Só eu", "pv.prive": "Conta privada", "pv.priveD": "Escolhes quem te segue: cada novo seguidor envia-te um pedido. Sem o teu acordo, só vê o teu nome e a tua foto. Os teus seguidores atuais mantêm-se.", "pv.community": "Aparecer na Comunidade", "pv.communityD": "O teu nome e percursos partilhados ficam visíveis.",
     "saved": "Preferência guardada",
   },
 };
@@ -128,11 +139,20 @@ function ToggleRow({ label, desc, on, onToggle }: { label: string; desc?: string
   );
 }
 
-export function SettingsView({ profile, email, userId, settings }: { profile: Profile; email: string; userId: string; settings: Record<string, unknown> }) {
+export function SettingsView({ profile, email, userId, settings, montreReliee }: { profile: Profile; email: string; userId: string; settings: Record<string, unknown>; montreReliee: boolean }) {
   const router = useRouter();
   const sb = createClient();
   const { t, lang, setLang } = useT();
+  const plateforme = usePlateformeNative();
   const [tab, setTab] = useState<TabKey>("profil");
+  // `?onglet=` ouvre un onglet précis : « confidentialite » (le lien « Compte public /
+  // privé » de la page Ajouter des amis) mène à Préférences, où vit la carte. Lu après le
+  // montage : au rendu serveur, l'onglet par défaut, sans écart d'hydratation.
+  useEffect(() => {
+    const o = new URLSearchParams(window.location.search).get("onglet");
+    const cible = o;
+    if (cible && TABS.some((x) => x.k === cible)) setTab(cible as TabKey);
+  }, []);
   // « Paramètres › Sécurité » s'ouvre directement depuis un lien (`?onglet=securite`) —
   // l'enregistrement de sortie y renvoie quand aucun contact d'urgence n'est enregistré.
   useEffect(() => {
@@ -144,12 +164,15 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   const [color, setColor] = useState(s(settings.avatarColor) || "emerald");
   const [units, setUnits] = useState<"metric" | "imperial">(s(settings.unitSystem) === "imperial" ? "imperial" : "metric");
   const [weekStart, setWeekStart] = useState<"mon" | "sun">(s(settings.weekStart) === "sun" ? "sun" : "mon");
-  const saveSettings = async (patch: Record<string, unknown>, label: string) => {
+  /** Renvoie VRAI si le serveur a enregistré : l'écran peut ainsi revenir en arrière sinon. */
+  const saveSettings = async (patch: Record<string, unknown>, label: string): Promise<boolean> => {
     try {
       const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
       const j = await r.json();
-      if (j.ok) { toast.success(label); router.refresh(); } else toast.error(j.error || "Échec");
+      if (j.ok) { toast.success(label); router.refresh(); return true; }
+      toast.error(j.error || "Échec");
     } catch { toast.error("Erreur"); }
+    return false;
   };
   const ac = colorOf(color);
   const lt = (k: string) => SX[lang]?.[k] ?? SX.fr[k] ?? k;
@@ -160,9 +183,15 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   const [weeklyDigest, setWeeklyDigest] = useState(boolPref("weeklyDigest", true));
   const [recoveryAlerts, setRecoveryAlerts] = useState(boolPref("recoveryAlerts", true));
   const [coachTips, setCoachTips] = useState(boolPref("coachTips", true));
-  const [leaguePublic, setLeaguePublic] = useState(boolPref("leaguePublic", true));
-  const [communityVisible, setCommunityVisible] = useState(boolPref("communityVisible", true));
-  const togglePref = (k: string, val: boolean, setter: (v: boolean) => void) => { setter(val); saveSettings({ [k]: val }, lt("saved")); };
+  // Ligues, communauté, compte privé, activités : tout est dans l'onglet « Confidentialité »
+  // (ControlesConfidentialite, 29/11/2026).
+  // ⚠️ L'interrupteur REVIENT EN ARRIÈRE si le serveur refuse (relecture du 29/11/2026) :
+  // un « Compte privé » affiché allumé sur un compte resté public mentirait sur une
+  // confidentialité.
+  const togglePref = (k: string, val: boolean, setter: (v: boolean) => void) => {
+    setter(val);
+    void saveSettings({ [k]: val }, lt("saved")).then((ok) => { if (!ok) setter(!val); });
+  };
 
   // ── Profil ──
   const [avatar, setAvatar] = useState(s(profile.avatar_url));
@@ -180,7 +209,6 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   const AUTH_L = AUTH[lang] ?? AUTH.fr;
   const M = AUTH_L.mdp;
   const [captchaMdp, setCaptchaMdp] = useState<string | null>(null);
-  const [captchaHs, setCaptchaHs] = useState(false); // widget Cloudflare qui ne se charge pas
   const widgetMdp = useRef<TurnstileRef>(null);
   useEffect(() => {
     sb.auth.getUser().then(({ data }) => setAUnMdp((data.user?.identities ?? []).some((i) => i.provider === "email")));
@@ -194,22 +222,34 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   // iPhone hors app installée : le push n'existe QUE dans la PWA (Apple). On le détecte pour
   // afficher « installe d'abord l'app » au lieu du trompeur « clique pour autoriser ».
   const [iosAInstaller, setIosAInstaller] = useState(false);
+  // ⚠️ L'APPLI IPHONE (03/12/2026) : sa fenêtre web n'a pas le push du web. Les notifications y
+  // passent par Apple (`src/lib/push/natif.ts`). Sans ce cas, l'appli affichait « Non supportées »
+  // et conseillait d'INSTALLER L'APP… à quelqu'un qui est dedans.
+  const [natif, setNatif] = useState(false);
   useEffect(() => {
-    try { setPerm("Notification" in window ? Notification.permission : "unsupported"); } catch { setPerm("unsupported"); }
     try { setSound(localStorage.getItem("rte:sound") !== "off"); } catch { /* ignore */ }
+    if (pushNatifDisponible()) {
+      setNatif(true);
+      void etatPushNatif().then((e) => setPerm(e === "active" ? "granted" : e === "bloque" ? "denied" : e === "inactive" ? "default" : "unsupported"));
+      return;
+    }
+    try { setPerm("Notification" in window ? Notification.permission : "unsupported"); } catch { setPerm("unsupported"); }
     try {
       const ua = navigator.userAgent || "";
       const ios = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && "ontouchend" in document);
       const standalone = window.matchMedia?.("(display-mode: standalone)").matches
         || (navigator as unknown as { standalone?: boolean }).standalone === true;
-      setIosAInstaller(ios && !standalone);
+      // Dans l'appli des stores sans module de notifications, « installe l'app » serait faux aussi.
+      setIosAInstaller(ios && !standalone && !estAppliNative());
     } catch { /* ignore */ }
   }, []);
 
   // ── Suppression ──
   const [delText, setDelText] = useState(""); const [deleting, setDeleting] = useState(false);
 
-  const intervalsOn = !!s(profile.intervals_athlete_id);
+  // Jugé côté serveur par `identifiantsDe` (clé coupée le 31/12/2026 = non relié) : l'identifiant
+  // d'athlète seul disait « Connecté » à un coureur que la page Sync disait non relié.
+  const intervalsOn = montreReliee;
   const tier = s(profile.subscription_tier) || "free";
   const createdAt = s(profile.created_at);
 
@@ -226,6 +266,14 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   };
 
   const saveProfile = async () => {
+    // Le nom se lit par les autres athlètes : même filtre que les publications (règle 1.2,
+    // 03/12/2026), demandé au serveur (la liste ne part pas dans le navigateur). Seul un nom
+    // CHANGÉ est vérifié : un nom déjà enregistré ne bloque jamais l'enregistrement.
+    if (fullName.trim() !== s(profile.full_name).trim()) {
+      const verdict = await verifierTexte(fullName);
+      if (verdict === "refuse") { toast.error(REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr); return; }
+      if (verdict === "injoignable") { toast.error(VERIF_IMPOSSIBLE[lang as Lang] ?? VERIF_IMPOSSIBLE.fr); return; }
+    }
     setSavingProfile(true);
     const { error } = await sb.from("profiles").update({ full_name: fullName.trim() }).eq("id", userId);
     setSavingProfile(false);
@@ -242,11 +290,13 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
     if (aUnMdp && !pwdActuel) return toast.error(M.actuelRequis);
     // CAPTCHA (en sommeil sans clé) : la vérification du mot de passe actuel est une connexion
     // GoTrue, qui exige un jeton dès que la protection est activée chez Supabase.
-    if (aUnMdp && CLE_TURNSTILE && !captchaMdp) return toast.error(captchaHs ? AUTH_L.captcha.indisponible : AUTH_L.captcha.attente, { id: TOAST_CAPTCHA, duration: 8000 });
+    // Le jeton n'est pas encore là : on l'ATTEND (voir `jetonPourEnvoi`).
     setSavingPwd(true);
+    const jeton = aUnMdp && CLE_TURNSTILE ? await jetonPourEnvoi(widgetMdp, captchaMdp, AUTH_L.captcha) : null;
+    if (aUnMdp && CLE_TURNSTILE && !jeton) { setSavingPwd(false); return; }
     const rep = await fetch("/api/auth/mot-de-passe", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: pwd, ...(pwdActuel ? { actuel: pwdActuel } : {}), ...(captchaMdp ? { captcha: captchaMdp } : {}) }),
+      body: JSON.stringify({ password: pwd, ...(pwdActuel ? { actuel: pwdActuel } : {}), ...(jeton ? { captcha: jeton } : {}) }),
     }).catch(() => null);
     const j = rep ? await rep.json().catch(() => null) : null;
     setSavingPwd(false);
@@ -275,6 +325,14 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
     // on TRADUIT SON RÉSULTAT — le 13/09/2026, ce bouton « ne faisait rien » : sur iPhone hors
     // app installée le push est indisponible, et l'ancienne version affichait quand même
     // « activées » (mensonge) ou plantait en silence. Chaque cas a désormais un message clair.
+    if (natif) {
+      const etat = await activerPushNatif();
+      setPerm(etat === "active" ? "granted" : etat === "bloque" ? "denied" : etat === "indispo" ? "unsupported" : "default");
+      if (etat === "active") toast.success(t("set.notif.on"));
+      else if (etat === "bloque") toast(PUSH_NATIF_BLOQUE[lang as Lang] ?? PUSH_NATIF_BLOQUE.fr, { duration: 8000 });
+      else toast.error("—");
+      return;
+    }
     try {
       const etat = await activerPush();
       try { setPerm("Notification" in window ? Notification.permission : "unsupported"); } catch { /* ignore */ }
@@ -395,7 +453,7 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                     <Field label={t("set.pwd.new")}><div className="relative"><Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-300" /><input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} className={inputCls + " pl-9"} placeholder="••••••••" autoComplete="new-password" aria-describedby="reglages-regles-mdp" /></div></Field>
                     <ReglesMotDePasse mdp={pwd} email={email} L={M} id="reglages-regles-mdp" />
                   </div>
-                  {aUnMdp && <Turnstile ref={widgetMdp} onJeton={(j) => { setCaptchaMdp(j); if (j) setCaptchaHs(false); }} onErreur={() => setCaptchaHs(true)} langue={lang} />}
+                  {aUnMdp && <Turnstile ref={widgetMdp} onJeton={setCaptchaMdp} langue={lang} />}
                   <Field label={t("set.pwd.confirm")}><div className="relative"><Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-300" /><input type="password" value={pwd2} onChange={(e) => setPwd2(e.target.value)} className={inputCls + " pl-9"} placeholder="••••••••" autoComplete="new-password" /></div></Field>
                   <button onClick={savePassword} disabled={savingPwd || !pwd || !pwd2} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50">{savingPwd ? <Loader2 className="h-4 w-4 animate-spin" /> : <Shield className="h-4 w-4" />} {t("set.pwd.update")}</button>
                 </div>
@@ -430,12 +488,20 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                     <span className={`flex h-10 w-10 items-center justify-center rounded-full ${perm === "granted" ? "bg-emerald-100 text-emerald-600" : "bg-zinc-200 text-zinc-500"}`}><BellRing className="h-5 w-5" /></span>
                     <div>
                       <div className="text-sm font-semibold text-zinc-800">{perm === "granted" ? t("set.notif.on") : perm === "denied" ? t("set.notif.blocked") : perm === "unsupported" ? (iosAInstaller ? t("set.notif.off") : t("set.notif.unsupported")) : t("set.notif.off")}</div>
-                      <div className="text-xs text-zinc-400">{perm === "denied" ? t("set.notif.hintBlocked") : perm === "granted" ? t("set.notif.hintOn") : (perm === "unsupported" && iosAInstaller) ? (PWA_I18N[lang]?.pushInstallFirst ?? PWA_I18N.fr.pushInstallFirst) : t("set.notif.hintEnable")}</div>
+                      <div className="text-xs text-zinc-400">{perm === "denied" ? (natif ? (PUSH_NATIF_BLOQUE[lang as Lang] ?? PUSH_NATIF_BLOQUE.fr) : t("set.notif.hintBlocked")) : perm === "granted" ? t("set.notif.hintOn") : (perm === "unsupported" && iosAInstaller) ? (PWA_I18N[lang]?.pushInstallFirst ?? PWA_I18N.fr.pushInstallFirst) : t("set.notif.hintEnable")}</div>
                     </div>
                   </div>
                   {perm !== "granted" && perm !== "unsupported" && perm !== "denied" && <button onClick={askPermission} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">{t("set.notif.enable")}</button>}
                   {perm === "granted" && <Check className="h-5 w-5 text-emerald-600" />}
                 </div>
+                {natif && profile.notif_coach !== true && (() => {
+                  const c = PUSH_NATIF_CONDITION[lang as Lang] ?? PUSH_NATIF_CONDITION.fr;
+                  return (
+                    <p className="mt-3 text-xs text-zinc-500">
+                      {c.avant}<Link href="/dashboard/profile" className="font-semibold text-emerald-700 hover:underline">{c.interrupteur}</Link>{c.apres}
+                    </p>
+                  );
+                })()}
               </Card>
 
               <Card title={lt("np.title")} desc={lt("np.desc")}>
@@ -457,6 +523,10 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                 </button>
               </Card>
             </>
+          )}
+
+          {tab === "confidentialite" && (
+            <ControlesConfidentialite userId={userId} prive={(profile as { is_private?: boolean | null }).is_private === true} settings={settings} />
           )}
 
           {tab === "preferences" && (
@@ -495,16 +565,11 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                 </div>
               </Card>
 
-              <Card title={lt("pv.title")} desc={lt("pv.desc")}>
-                <div className="space-y-2.5">
-                  <ToggleRow label={lt("pv.league")} desc={lt("pv.leagueD")} on={leaguePublic} onToggle={() => togglePref("leaguePublic", !leaguePublic, setLeaguePublic)} />
-                  <ToggleRow label={lt("pv.community")} desc={lt("pv.communityD")} on={communityVisible} onToggle={() => togglePref("communityVisible", !communityVisible, setCommunityVisible)} />
-                </div>
-              </Card>
             </>
           )}
 
           {tab === "connexions" && (
+            <>
             <Card title={t("set.conn.title")} desc={t("set.conn.desc")}>
               <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-100 p-4">
                 <div className="flex items-center gap-3">
@@ -517,6 +582,8 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                 <Link href="/dashboard/sync" className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-50">{intervalsOn ? t("set.conn.manage") : t("set.conn.connect")} <ExternalLink className="h-3.5 w-3.5" /></Link>
               </div>
             </Card>
+            <AbonnementCalendrier lang={lang} />
+            </>
           )}
 
           {tab === "compte" && (
@@ -539,6 +606,14 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                     <div className="flex-1">
                       <div className="text-sm font-semibold text-red-800">{t("set.danger.delete")}</div>
                       <p className="mt-0.5 text-xs text-red-600"><b>SUPPRIMER</b> {t("set.danger.confirm")}</p>
+                      {/* ⚠️ UN ABONNEMENT PRIS DANS L'APPLI DES STORES NE S'ARRÊTE PAS AVEC LE COMPTE
+                          (02/12/2026). `/api/account/delete` résilie l'abonnement Stripe ; Apple et
+                          Google, eux, gardent la main sur le leur. Sans cette phrase, quelqu'un
+                          supprimait son compte et restait prélevé par le store. */}
+                      {tier !== "free" && <p className="mt-2 text-xs leading-relaxed text-red-700">{t("set.danger.store")}</p>}
+                      {/* Dans l'appli, le lien direct vers les abonnements du store du téléphone, que
+                          l'aide d'Apple recommande à cet endroit (règle 5.1.1(v), 03/12/2026). */}
+                      {tier !== "free" && plateforme && <a href={GESTION_ABONNEMENTS[plateforme]} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-red-800 underline underline-offset-2">{(ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr).gerer} <ExternalLink className="h-3.5 w-3.5" /></a>}
                       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                         <input value={delText} onChange={(e) => setDelText(e.target.value)} placeholder="SUPPRIMER" className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 sm:w-48" />
                         <button onClick={deleteAccount} disabled={delText !== "SUPPRIMER" || deleting} className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40">{deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} {t("set.danger.cta")}</button>

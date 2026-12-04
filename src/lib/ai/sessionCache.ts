@@ -47,7 +47,7 @@ export const PROFILE_FINGERPRINT_COLUMNS = [
  *
  * ⚠️ POURQUOI PAS UNE EMPREINTE DU PROMPT COMPLET — ce serait l'idée évidente, et
  * elle ne marche pas : le contexte coach embarque la météo du jour arrondie au degré
- * (`heatAdvice`). La prévision Open-Meteo est réactualisée dans la journée, donc le
+ * (`heatAdvice`). La prévision MET Norway est réactualisée dans la journée, donc le
  * texte change tout seul plusieurs fois par jour. Une empreinte du prompt ne
  * retomberait jamais deux fois sur la même valeur : le cache n'aurait servi qu'à
  * ajouter du code. On empreinte donc les faits qui changent la PRESCRIPTION.

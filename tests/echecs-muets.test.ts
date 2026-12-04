@@ -112,10 +112,11 @@ testAsync("une douleur enregistrée, ou déjà notée aujourd'hui, est dite not�
 test("la déclaration d'une douleur transmet son issue, et l'écran la dit", () => {
   // La consultation du kiné IA est retirée (09/11/2026) : la douleur se déclare sans IA.
   const route = codeNu("src/app/api/health/declarer/route.ts");
-  assert.match(route, /const ok = await enregistrerDouleurDeclaree\(/, "la route n'appelle plus l'enregistrement qui rend son issue");
-  assert.match(route, /if \(!ok\) return NextResponse\.json\([\s\S]{0,120}status: 503/, "une douleur perdue n'est pas renvoyée comme un échec");
+  assert.match(route, /const issue = await declarerDouleur\(/, "la route n'appelle plus l'enregistrement qui rend son issue");
+  assert.match(route, /if \(issue === "echec"\) return NextResponse\.json\([\s\S]{0,120}status: 503/, "une douleur perdue n'est pas renvoyée comme un échec");
+  assert.match(codeNu("src/lib/health/douleurDeclaree.ts"), /if \(!\(await enregistrerDouleurDeclaree\(supabase, d, journal\)\)\) return "echec";/, "la déclaration n'écoute plus l'issue de l'enregistrement");
   const ecran = codeNu("src/components/health/HealthCenter.tsx");
-  assert.match(ecran, /if \(r\.ok\) \{ toast\.success\(tr\("k\.declOk"\)\); router\.refresh\(\); \} else toast\.error\(tr\("k\.declErr"\)\);/, "l'écran Santé ne dit pas qu'une douleur est perdue");
+  assert.match(ecran, /if \(r\.ok\) \{[\s\S]{0,200}router\.refresh\(\);\s*\} else toast\.error\(tr\("k\.declErr"\)\);/, "l'écran Santé ne dit pas qu'une douleur est perdue");
 });
 
 // ── 2. L'objectif de « M'entraîner pour cette course » ──────────────────────────

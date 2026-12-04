@@ -7,6 +7,7 @@ import { peutEcrire, type Lien } from "@/lib/social/amis";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { esc } from "@/lib/notify/gabarit";
 import { nettoyerPieces } from "@/lib/messages/piecesJointes";
+import { verdictGrossierete } from "@/lib/social/moderation";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 // Seules NOS pièces jointes (dépôt privé, /api/messages/piece) sont acceptées : un lien
@@ -62,9 +63,21 @@ export async function POST(req: Request) {
   // quelqu'un qu'il n'a pas choisi.
   const destinataire = String(b.to ?? "").trim();
   if (destinataire) {
+    // ⚠️ LE FILTRE DES GROSSIÈRETÉS VAUT AUSSI EN PRIVÉ (03/12/2026). Il ne couvrait que les
+    // publications, commentaires, avis et noms de séance ; Apple exige un filtre sur TOUT
+    // contenu qu'un utilisateur adresse à un autre (règle 1.2). Les messages à l'éditeur
+    // (sans destinataire) ne vont à aucun autre athlète : ils n'y passent pas.
+    const vMsg = verdictGrossierete(`${b.subject ?? ""}\n${b.body ?? ""}`);
+    if (!vMsg.propre) {
+      return NextResponse.json({ error: vMsg.mot
+        ? `Message refusé : « ${vMsg.mot} » n'a pas sa place ici.`
+        : "Message refusé : il contient une grossièreté.", motif: "grossierete" }, { status: 422 });
+    }
     const { data: liens, error: eLiens } = await admin.from("follows")
-      .select("follower_id,following_id")
-      .or(`follower_id.eq.${user.id},following_id.eq.${user.id}`);
+      .select("follower_id,following_id,status")
+      .or(`follower_id.eq.${user.id},following_id.eq.${user.id}`)
+      // Une demande en attente (compte privé) n'est pas un suivi : elle n'ouvre rien.
+      .eq("status", "accepted");
     // ⚠️ Une panne n'est pas un refus de droit (08/11/2026) : elle répondait « Vous ne pouvez
     // pas écrire à cet athlète » (403, que personne ne journalise). 503, réessayable.
     if (eLiens) return NextResponse.json({ error: "Envoi momentanément impossible, réessaie dans un instant." }, { status: 503 });

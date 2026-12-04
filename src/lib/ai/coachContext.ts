@@ -2,7 +2,7 @@ import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
-import { vmaDesSeances, acclimatationDesSeances } from "@/lib/dashboard/vmaAffichee";
+import { vmaDesSeances, acclimatationDesSeances, joursChaudsDesSeances } from "@/lib/dashboard/vmaAffichee";
 import { referencesFc, ciblesFcAthlete, premierJourFootingsFc, estTypeDur, footingTropIntense, maxDeReference, fcMaxConnue, estSortieFacile, PART_FC_FACILE, PART_FC_DURE, fcMaxPourEfforts, airFroid, PIC_FC_JOURS, type CiblesFc, seuilMesure } from "@/lib/coach/fcCible";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildSessionCatalog, type Level, type Goal } from "@/data/workoutLibrary";
@@ -17,7 +17,8 @@ import { robustWeeklyKm, demonstratedWeeklyKm, longRunForWeek, longRunPeakKm, lo
 import { buildWeightPlan, weightModeEligibility, type WeightPlan } from "@/lib/weight/energy";
 import { weightCoachBlock, weightTrainingRules, type WeightTrainingRules } from "@/lib/weight/coaching";
 import { terrainCoachBlock } from "@/data/terrainCatalog";
-import { forecastWithElevation, altitudeLossPct, heatAdvice, windAdvice, archiveDailyMax, heatAcclimation, type DayWeather } from "@/lib/weather/openMeteo";
+import { altitudeLossPct, heatAdvice, windAdvice, heatAcclimation, type DayWeather } from "@/lib/weather/meteo";
+import { previsionsServeur } from "@/lib/weather/meteoServeur";
 import { vmaFromPaceCurve, effectiveVma, easyPaceFromHeartRate, predictRaceSec } from "@/lib/running/fitness";
 import { isRun } from "@/lib/intervals/sport";
 import { summarizeCross, fmtMinutes, type CrossSummary } from "@/lib/coach/crossTraining";
@@ -101,8 +102,8 @@ export type QualitySession = {
 };
 
 // ── Persona coach élite — réutilisé par toutes les IA d'entraînement ────────────
-export const COACH_SYSTEM = `Tu es un entraîneur de course à pied et de trail de niveau INTERNATIONAL, capable de coacher aussi bien un grand débutant qu'un athlète élite. Tu raisonnes en scientifique de l'entraînement :
-- COACH PARTICULIER, PAS GÉNÉRATEUR DE PLANS : tu t'adresses à UNE personne dont tu connais l'âge, le sexe, le passif, la santé, le terrain, le sommeil de cette nuit, la météo de ses sorties et ses dernières séances. Une prescription qui pourrait être donnée telle quelle à quelqu'un d'autre est une prescription ratée. À chaque séance, demande-toi : « qu'est-ce qui, chez LUI aujourd'hui, rend cette séance la bonne ? » — et dis-le-lui.
+export const COACH_SYSTEM = `Tu es une IA (Gemini) qui rédige avec les connaissances d'un entraîneur de course à pied et de trail de niveau INTERNATIONAL, capable de conseiller aussi bien un grand débutant qu'un athlète élite ; tu ne te présentes jamais comme une personne ni comme le coach de l'athlète. Tu raisonnes en scientifique de l'entraînement :
+- CONSEIL PARTICULIER, PAS GÉNÉRATEUR DE PLANS : tu t'adresses à UNE personne dont tu connais l'âge, le sexe, le passif, la santé, le terrain, le sommeil de cette nuit, la météo de ses sorties et ses dernières séances. Une prescription qui pourrait être donnée telle quelle à quelqu'un d'autre est une prescription ratée. À chaque séance, demande-toi : « qu'est-ce qui, chez LUI aujourd'hui, rend cette séance la bonne ? » — et dis-le-lui.
 - LA SANTÉ AVANT LA PERFORMANCE, TOUJOURS : contre-indication médicale, douleur signalée ou signal de fatigue franc l'emportent sur l'échéance, sur l'objectif et sur l'envie de l'athlète. Un athlète blessé ne progresse pas ; un athlète qui reste en bonne santé progresse toujours.
 - POLARISÉ ~80/20 (Seiler) : la majorité du volume en facile (Z1-Z2), l'intensité dosée et ciblée.
 - PÉRIODISATION : base aérobie → développement (VMA / seuil / côtes) → spécifique (allure course, terrain) → AFFÛTAGE (volume −40 %, fraîcheur, TSB positif le jour J).
@@ -123,7 +124,7 @@ Tu ANALYSES CHAQUE donnée fournie sans EN OUBLIER AUCUNE, et tu n'oublies JAMAI
  * ose la qualité », « travaille l'allure spécifique », « 3-5 lignes droites », « conseils chiffrés (allures,
  * zones FC) » (@HeadCoach, relecteur). Écrit pour le cadre, comme son dossier.
  */
-export const COACH_SYSTEM_CADRE = `Tu es un entraîneur de course à pied attentif. Le coureur dont le dossier suit est SOUS CADRE DE SANTÉ : ce cadre est écrit en tête de son dossier, et son plan l'applique déjà.
+export const COACH_SYSTEM_CADRE = `Tu es une IA (Gemini) qui rédige avec les connaissances d'un entraîneur de course à pied, attentive ; tu ne te présentes jamais comme une personne ni comme le coach de l'athlète. Le coureur dont le dossier suit est SOUS CADRE DE SANTÉ : ce cadre est écrit en tête de son dossier, et son plan l'applique déjà.
 - LE CADRE D'ABORD, TOUJOURS : tu ne prescris, ne suggères ni ne promets rien au-delà de ce cadre — ni parce qu'il est frais, ni pour son objectif, ni parce qu'il en a envie. Seul un médecin (ou, pour ses consignes, son kinésithérapeute) peut le lever. Tu n'en cites pas la cause médicale.
 - COACH PARTICULIER : tu t'adresses à UNE personne dont tu connais le profil, la santé, le sommeil, la charge et les dernières séances. Une consigne qu'on pourrait donner telle quelle à quelqu'un d'autre est une consigne ratée.
 - LA SANTÉ AVANT TOUT : une douleur signalée ou un signal de fatigue franc → tu allèges, jamais l'inverse. Tu ne poses aucun diagnostic ; toute question médicale → un médecin ou un masseur-kinésithérapeute.
@@ -252,8 +253,13 @@ export type AthleteContext = {
     footingExige?: true;
     /** Semaine de reprise trop petite, la règle d'intensité finie : un footing peut porter des lignes droites. */
     lignesPermises?: true;
-    /** Règle d'intensité d'un arrêt de plus de 28 jours : jamais deux jours de course de suite. `hier` : couru hier. */
-    espacer?: { hier: boolean };
+    /** Règle d'intensité d'un arrêt de plus de 28 jours : jamais deux jours de course de suite. `hier` : couru hier ;
+     *  `aujourdhui` : la sortie du jour est déjà faite (absent dans un contexte d'avant le 27/11/2026). */
+    espacer?: { hier: boolean; aujourdhui?: boolean };
+    /** Reprise après un arrêt, hors `espacer` : les footings qui ne remplissent pas les jours libres s'étalent
+     *  (`joursEtales`, lib/coach/footings) au lieu de prendre les premiers jours. `hier` : couru hier ; `aujourdhui` : la
+     *  sortie du jour est déjà faite. */
+    etaler?: { hier: boolean; aujourdhui?: boolean };
     /** Pendant une reprise, hors consignes du kinésithérapeute : aucun footing plus long (km). Absent : pas de borne. */
     footingMaxKm?: number;
   };
@@ -349,7 +355,7 @@ export type AthleteContext = {
   cadreSante?: CadreSante | null;
   /** Disponibilités déclarées : nb de séances de course/semaine et jours praticables (0 = dim). */
   availability: { daysPerWeek: number; days: number[] };
-  /** Prévisions RÉELLES à 7 jours (Open-Meteo) — vide si la position est inconnue. */
+  /** Prévisions RÉELLES à 7 jours (MET Norway) — vide si la position est inconnue. */
   forecast: DayWeather[];
   /** Altitude du lieu d'entraînement (m) et perte aérobie associée (%). */
   altitude: { elevationM: number | null; lossPct: number };
@@ -471,7 +477,7 @@ export type LectureContexte = {
   /**
    * La météo DÉJÀ LUE pour ce même athlète par un autre contexte, à l'instant (le rappel
    * « Premium aurait changé ton plan » bâtit le plan complet juste après le plan Starter).
-   * Elle ne dépend pas de la formule : la relire coûterait deux appels à Open-Meteo, et un
+   * Elle ne dépend pas de la formule : la relire coûterait un appel à MET Norway, et un
    * bulletin rafraîchi entre les deux lectures ferait diverger les deux plans sur la
    * chaleur, un écart que le rappel attribuerait à tort à ce que lit Premium.
    */
@@ -764,12 +770,12 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Pas la température de la montre (capteur au poignet) mais le relevé et les PRÉVISIONS à la
   // position d'entraînement. Le palier gratuit n'a pas de position (liste blanche du profil).
   const lat = num(p?.last_lat), lon = num(p?.last_lon);
-  // Prévisions ET altitude en une seule requête : Open-Meteo renvoie les deux. Déjà lues
+  // Prévisions ET altitude en une seule requête : MET Norway renvoie les deux. Déjà lues
   // par un autre contexte du même athlète (`LectureContexte.meteo`) : on les reprend.
   const weather = lecture.meteo
     ? { days: lecture.meteo.forecast, elevationM: lecture.meteo.altitude.elevationM }
     : lat != null && lon != null
-    ? await forecastWithElevation(lat, lon).catch(() => ({ days: [], elevationM: null }))
+    ? await previsionsServeur(lat, lon, { fuseau: FUSEAU_DEFAUT, userId, url: "coach" })
     : { days: [], elevationM: null };
   const forecast = weather.days;
   // La FC max de la SAISON (`fcMaxSaison`) : en hiver, des zones calées sur le pic de l'été
@@ -1924,18 +1930,13 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // mer et conclut à une perte de forme là où l'athlète est simplement en montagne.
   const elevationM = weather.elevationM;
   // ── ACCLIMATATION À LA CHALEUR ───────────────────────────────────────────────
-  // On compte les jours où il a RÉELLEMENT COURU dans la chaleur, pas les jours
-  // calendaires chauds : rester au frais pendant une canicule n'acclimate personne.
-  // Un seul appel d'archive couvre les 21 jours.
-  const heatAcclim = lecture.meteo ? lecture.meteo.heatAcclim : await (async () => {
-    if (lat == null || lon == null) return { hotDays: 0, ...heatAcclimation(0) };
-    const past = await archiveDailyMax(lat, lon, 21, now).catch(() => new Map<string, number>());
-    if (!past.size) return { hotDays: 0, ...heatAcclimation(0) };
-    const runDays = new Set(runs
-      .filter(w => now - new Date(w.date).getTime() <= 21 * 86400000)
-      .map(w => String(w.date).slice(0, 10)));
-    let hot = 0;
-    for (const d of runDays) if ((past.get(d) ?? 0) >= 25) hot++;
+  // Les jours où il a RÉELLEMENT COURU dans la chaleur, d'après la température enregistrée avec
+  // chaque séance : la MÊME source que la VMA affichée (`joursChaudsDesSeances`), pas une seconde
+  // (relecture du 28/11/2026 ; l'archive d'open-meteo est interdite en usage commercial, et MET
+  // Norway n'en a pas hors de Norvège). Une séance sans température ne compte pas comme chaude :
+  // la pénalité de chaleur reste entière (prudence), jamais réduite sur une supposition.
+  const heatAcclim = lecture.meteo ? lecture.meteo.heatAcclim : (() => {
+    const hot = joursChaudsDesSeances(workouts as never, now);
     return { hotDays: hot, ...heatAcclimation(hot) };
   })();
   const altLoss = altitudeLossPct(elevationM);
@@ -1947,6 +1948,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // position de l'athlète est inconnue et qu'aucune prévision n'est disponible.
   const tempRule = todayFc
     ? `${heatAdvice(todayFc.tempMax, todayFc.humidity).note}  [relevé réel à sa position, pas la montre]`
+    : "echec" in weather && weather.echec
+      ? "MÉTÉO INDISPONIBLE (la source des prévisions ne répond pas) : aucune pénalité de chaleur ni de vent n'a pu être calculée."
     : avgTemp != null
       ? `${heatAdvice(avgTemp, null).note}  ⚠️ valeur issue du capteur de la montre (au poignet) : peu fiable, à prendre avec prudence.`
       : null;
@@ -2890,8 +2893,18 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // au 9ᵉ jour d'une reprise après 150 jours d'arrêt. Le souffle revient plus vite que la tolérance des os et des tendons à
   // la charge. Une sortie courue HIER compte pour le jour 0 : sans elle, le plan glissant se contredirait d'un jour à l'autre.
   const veille = (() => { const d = new Date(`${todayStr}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })();
+  // La sortie déjà courue AUJOURD'HUI compte aussi (visa @HeadCoach, 27/11/2026) : couru hier et ce matin, le plan
+  // affichait « Repos » au jour 0 et posait une sortie demain, trois jours de course d'affilée.
+  const couruHier = joursArret.some((j) => String(j).slice(0, 10) === veille);
+  const couruAujourdhui = joursArret.some((j) => String(j).slice(0, 10) === todayStr);
   const espacer = repriseIntensite != null && repriseIntensite.arretJours > ARRET_MAX_JOURS
-    ? { hier: joursArret.some((j) => String(j).slice(0, 10) === veille) } : null;
+    ? { hier: couruHier, aujourdhui: couruAujourdhui } : null;
+  // LES FOOTINGS D'UNE REPRISE S'ÉTALENT SUR LA SEMAINE (26/11/2026) : pendant une reprise de 6 à 28 jours, le plan
+  // posait ses trois footings jeudi, vendredi et samedi, puis trois jours vides, parce qu'il prenait les jours libres dans
+  // l'ordre et coupait la fin de la liste. Pour toute reprise que la garde `espacer` ne couvre pas, le plan choisit des
+  // jours non consécutifs quand la semaine en laisse (préférence, pas interdiction : aucune sortie retirée). La sortie
+  // d'HIER compte pour le jour 0, sinon le plan glissant reposerait une sortie chaque matin ; celle d'aujourd'hui aussi.
+  const etaler = enRepriseArret && !espacer ? { hier: couruHier, aujourdhui: couruAujourdhui } : null;
   const footingMaxKm = habituelleRepriseKm != null ? Math.max(3, Math.floor(habituelleRepriseKm * 2) / 2) : null;
   const sansLongueNiDure = repriseIntensite != null && (repriseVolumeLongue != null || semaineAuPlancher) && longueRetiree;
   const footingsSeuls = sansLongueNiDure || semaineTropPetite;
@@ -3409,6 +3422,7 @@ ${catalog}`;
       ...(enRepriseArret && !consignes ? { footingExige: true as const } : {}),
       ...(lignesPermises ? { lignesPermises: true as const } : {}),
       ...(espacer ? { espacer } : {}),
+      ...(etaler ? { etaler } : {}),
       ...(footingMaxKm != null ? { footingMaxKm } : {}),
     },
     // Doubles séances : on tranche ICI, avec le volume REPRÉSENTATIF (médiane des

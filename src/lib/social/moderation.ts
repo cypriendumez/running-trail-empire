@@ -107,6 +107,18 @@ export function normaliserMot(mot: string): string {
 const INTERDITS_NORMALISES = new Set([...INTERDITS].map(normaliserMot));
 
 /**
+ * MOTS INNOCENTS QUE LA NORMALISATION CONFOND AVEC UNE RACINE, reconnus tels qu'ils sont
+ * ÉCRITS, avant toute normalisation (03/12/2026).
+ *
+ * ⚠️ « cône » et « cônes », vocabulaire courant d'une séance (« 200 m entre les cônes »),
+ * étaient refusés : la réduction des lettres doublées fait de « conne » la forme « cone »,
+ * et les accents retirés font de « cône » la même. Les reconnaître écrits tels quels (un
+ * seul n) laisse refusés « connes », « c0nes » ou « c*nes », qui ne sont pas dans la liste.
+ */
+const EXCEPTIONS_ECRITES = new Set(["cône", "cônes", "cone", "cones"]);
+const estException = (mot: string): boolean => EXCEPTIONS_ECRITES.has(mot.normalize("NFC").toLowerCase());
+
+/**
  * Le mot est-il un gros mot MASQUÉ par des astérisques (« f*ck », « c*nnard ») ?
  *
  * Chaque astérisque vaut exactement une lettre. On ne construit le motif que si le mot
@@ -136,6 +148,7 @@ export function contientGrosMot(texte: string): boolean {
   if (typeof texte !== "string" || !texte) return false;
   const mots = texte.split(/[^\p{L}\p{N}@$!|*+]+/u).filter(Boolean);
   for (const m of mots) {
+    if (estException(m)) continue;
     const n = normaliserMot(m);
     if (n && INTERDITS_NORMALISES.has(n)) return true;
     if (m.includes(JOKER) && estMasque(m)) return true;
@@ -166,6 +179,7 @@ export function contientGrosMot(texte: string): boolean {
 export function premierGrosMot(texte: string): string | null {
   if (typeof texte !== "string" || !texte) return null;
   for (const m of texte.split(/[^\p{L}\p{N}@$!|*+]+/u).filter(Boolean)) {
+    if (estException(m)) continue;
     if (INTERDITS_NORMALISES.has(normaliserMot(m))) return m;
     if (m.includes(JOKER) && estMasque(m)) return m;
   }

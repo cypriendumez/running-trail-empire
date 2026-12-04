@@ -15,8 +15,10 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fondsCarteDirecte, satelliteDisponible, stylePacevo, REPLI_PLAN, ATTRIBUTION_PLAN, STYLE_PLAN_URL } from "../src/lib/courses/fondsCarte";
+import { fondsCarteDirecte, satelliteDisponible, stylePacevo, fondsDisponibles, calquesDisponibles, tuileDe, peinturesNuit, paysDe, REPLI_PLAN, ATTRIBUTION_PLAN, STYLE_PLAN_URL } from "../src/lib/courses/fondsCarte";
 import { FONDS, avecCle } from "../src/lib/trail/couches";
+import { allegerParcours, parcoursDates, sortiesDepuis, MAX_POINTS } from "../src/lib/courses/mesParcours";
+import { encodePolyline } from "../src/lib/segments/geo";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -101,10 +103,25 @@ test("chaque fond porte son attribution — c'est une obligation de licence", ()
   const carte = codeNu("src/components/ghost-runner/CarteDirect.tsx");
   assert.match(carte, /if \(om\) om\.attribution = ATTRIBUTION_PLAN;/, "le style vectoriel est posé sans attribution");
   assert.match(carte, /attribution: REPLI_PLAN\.attribution/, "le repli est posé sans attribution");
-  assert.match(carte, /attribution: SATELLITE\.attribution/, "le satellite est posé sans attribution");
-  // ⚠️ EN HAUT, ET DÉPLIÉE : le bloc blanc des chiffres couvre tout le bas de la carte, et
-  // une attribution recouverte ou repliée vaut une attribution absente.
-  assert.match(carte, /new maplibregl\.AttributionControl\(\{ compact: false \}\), "top-left"/, "l'attribution est repassée sous le bloc blanc, ou repliée");
+  // Tout fond ou calque d'image porte l'attribution de SA source (catalogue vérifié).
+  assert.match(carte, /m\.addSource\(id, \{ type: "raster", tiles: f\.urls,[^}]*attribution: f\.attribution \}\)/, "un modèle de carte est posé sans attribution");
+  assert.match(carte, /m\.addSource\(id, \{ type: "raster", tiles: c\.urls,[^}]*attribution: c\.attribution \}\)/, "un calque est posé sans attribution");
+  // ⚠️ EN HAUT À DROITE (le bas est couvert par le bloc de chiffres et le tiroir, le haut
+  // gauche par la flèche ⌄). Repliée en ⓘ depuis le 27/11/2026, comme Strava — mais
+  // EXPOSÉE EN ENTIER À L'OUVERTURE, et le repli se fait seulement après 5 s (ou au
+  // premier geste) : jamais une carte qui s'ouvre sans dire d'où viennent ses données.
+  // (`customAttribution` : le crédit du calcul d'itinéraire, quand la carte sert à construire.)
+  assert.match(carte, /const credit = new maplibregl\.AttributionControl\(\{ compact: true, customAttribution: creditPlus \}\);\s*\n\s*m\.addControl\(credit, "top-right"\);/, "l'attribution n'est plus en haut à droite");
+  // La règle de l'OSMF : en entier au démarrage (5 s), puis repliée ; jamais un crédit
+  // qu'il faudrait toucher pour voir la première fois. Une fois par jour et par appareil.
+  assert.match(carte, /if \(creditDejaMontre\(\)\) \{ replier\(\); m\.once\("load", replier\); \}\s*\n\s*else \{ noterCreditMontre\(\); setTimeout\(replier, 5000\); \}/, "le crédit n'est plus montré 5 s à la première ouverture du jour, ou plus replié ensuite");
+  assert.match(carte, /return localStorage\.getItem\(CLE_CREDIT\) === aujourdhuiLocal\(\);/, "le crédit n'est plus montré une fois PAR JOUR");
+  // Repli immédiat au premier geste de la main (toucher, glisser, zoomer) — jamais sur nos
+  // propres recentrages GPS, qui le replieraient avant que l'athlète l'ait vu.
+  assert.match(carte, /m\.on\("click", replier\);\s*\n\s*m\.on\("movestart", \(e\) => \{ if \(\(e as \{ originalEvent\?: unknown \}\)\.originalEvent\) replier\(\); \}\);/, "le crédit ne se replie plus au premier geste, ou se replie sur un recentrage GPS");
+  assert.ok(!/setTimeout\(replier, [0-4]\d{0,3}\)/.test(carte), "le repli automatique descend sous les 5 s exigées par la règle de l'OSMF");
+  // ODbL : « OpenStreetMap » renvoie à sa page de licence.
+  assert.match(ATTRIBUTION_PLAN, /<a href="https:\/\/www\.openstreetmap\.org\/copyright"[^>]*>OpenStreetMap<\/a>/, "le crédit ne renvoie plus à la licence d'OpenStreetMap");
 });
 
 test("si le style vectoriel ne vient pas, la carte retombe sur OpenStreetMap", () => {
@@ -123,7 +140,15 @@ test("le suivi automatique se coupe à la main et se reprend au bouton", () => {
   // Glisser la carte prévient le parent…
   assert.match(carte, /m\.on\("dragstart", \(\) => deplacementRef\.current\?\.\(\)\)/, "déplacer la carte ne coupe plus le suivi : la position suivante la ramène");
   // …et le recentrage automatique est conditionné à ce suivi.
-  assert.match(carte, /if \(!suivreRef\.current\) return;\s*\n\s*m\.easeTo\(\{ center: versLngLat\(position\)/, "la carte se recentre encore à chaque point GPS, suivi coupé ou non");
+  assert.match(carte, /if \(!suivreRef\.current \|\| doigts\.current\) return;/, "la carte se recentre encore à chaque point GPS, suivi coupé ou doigts posés");
+  // ⚠️ DÉZOOM IMPOSSIBLE (Cyprien, 27/11/2026, sur téléphone) : chaque point GPS remontait
+  // le zoom à 15. Le suivi garde le zoom de l'athlète ; seule la première position zoome.
+  const suivi = carte.slice(carte.indexOf("if (!suivreRef.current || doigts.current) return;"), carte.indexOf("// Recentrage demandé"));
+  assert.ok(!/zoom: Math\.max\(m\.getZoom\(\), 15\)(?!.*premiere)/.test(suivi.replace(/premiere \? Math\.max\(m\.getZoom\(\), 15\)/, "")), "le suivi remonte de nouveau le zoom à 15 à chaque point GPS : on ne peut plus dézoomer");
+  assert.match(suivi, /zoom: premiere \? Math\.max\(m\.getZoom\(\), 15\) : m\.getZoom\(\)/, "le suivi ne garde plus le zoom choisi par l'athlète");
+  // Les doigts eux-mêmes coupent le suivi : `zoomstart` ne part pas pendant un glissement.
+  assert.match(carte, /cadre\.addEventListener\("touchmove", \(\) => \{ if \(suivreRef\.current\) deplacementRef\.current\?\.\(\); \}/, "un pincement sur téléphone ne coupe plus le suivi");
+  assert.match(carte, /cadre\.addEventListener\("touchstart", \(\) => \{ doigts\.current = true; \}/, "un recentrage peut de nouveau partir sous les doigts");
   // ⚠️ `zoomstart` est aussi émis par NOS `easeTo` : seul un geste porte `originalEvent`.
   // Sans ce filtre, le premier recentrage automatique couperait le suivi lui-même.
   assert.match(carte, /m\.on\("zoomstart", \(e\) => \{ if \(\(e as \{ originalEvent\?: unknown \}\)\.originalEvent\) deplacementRef\.current\?\.\(\); \}\)/, "le zoom ne distingue plus la main de nos propres recentrages");
@@ -136,34 +161,139 @@ test("le suivi automatique se coupe à la main et se reprend au bouton", () => {
 });
 
 test("la carte change de hauteur en cours de vie : elle se remesure", () => {
-  // Plein écran avant le départ, réduite pendant la course. La carte garde la taille
-  // mesurée à la création et ne dessine que dessus : le reste reste vide.
+  // Grand écran ou non, la carte remplit la section — dont la hauteur change. La carte garde
+  // la taille mesurée à la création et ne dessine que dessus : le reste resterait vide.
   const carte = codeNu("src/components/ghost-runner/CarteDirect.tsx");
-  assert.match(carte, /new ResizeObserver\(\(\) => carte\.current\?\.resize\(\)\)/, "la carte ne se remesure plus quand sa hauteur change : la moitié reste grise");
+  assert.match(carte, /new ResizeObserver\(\(\) => carte\.current\?\.resize\(\)\)/, "la carte ne se remesure plus quand sa hauteur change : la moitié reste vide");
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(gr, /phase === "setup"\s*\n?\s*\? "h-\[calc\(100dvh-13\.5rem\)\]/, "la carte ne prend plus l'écran avant le départ");
-  assert.match(gr, /: "h-\[40vh\] min-h-\[220px\] w-full md:h-\[380px\]"/, "la carte ne se réduit plus pendant la course : les chiffres géants passent sous le pli");
+  assert.match(gr, /: `relative isolate -mx-3 -mt-3 h-\[calc\(100dvh-8\.5rem\)\] min-h-\[560px\] overflow-hidden/, "hors grand écran, la carte ne prend plus la hauteur de la fenêtre");
+  assert.match(gr, /<CarteDirect[\s\S]{0,600}className="h-full w-full"/, "la carte ne remplit plus sa section");
 });
 
-test("le bloc blanc est POSÉ sur la carte, pas dedans — sinon Leaflet mange le doigt", () => {
+test("le bloc de chiffres et le tiroir sont POSÉS sur la carte, pas dedans — sinon la carte mange le doigt", () => {
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
   assert.ok(!/<\/CarteDirect>/.test(gr), "des commandes sont passées À L'INTÉRIEUR de la carte : appuyer dessus la déplacerait");
-  const bloc = gr.indexOf('<div className="absolute inset-x-0 bottom-0 z-[500]');
+  const bloc = gr.indexOf('<div className="pointer-events-none absolute inset-x-0 bottom-0 z-[500] flex flex-col">');
   assert.ok(bloc > gr.indexOf("<CarteDirect"), "le bloc de chiffres ne suit plus la carte");
-  // Les trois chiffres, et LE bouton de départ.
+  // Les chiffres, et LE bouton de départ.
   assert.match(gr, /chiffresCarte\.map/, "les chiffres ont disparu du bloc posé sur la carte");
-  assert.match(gr, /<GrosBouton label=\{d\["start"\]\}/, "le gros bouton « Démarrer » a quitté la carte");
-  assert.match(gr, /<GrosBouton label=\{d\["ct\.stop"\]\}/, "le gros bouton d'arrêt a quitté la carte pendant la course");
+  assert.match(gr, /<GrosBouton label=\{d\["start"\]\}/, "le gros bouton « Démarrer » a quitté le tiroir");
+  // ⚠️ LE DÉZOOM QUI NE MARCHAIT PAS (Cyprien, 27/11/2026, deux fois). L'enveloppe des
+  // boutons ronds était `pointer-events-auto` sur toute la largeur : une bande transparente
+  // de 200 px avalait les doigts, et le pincement n'atteignait pas la carte. Les deux
+  // enveloppes sont transparentes au doigt ; seuls les éléments visibles le reprennent.
+  // 29/11/2026 : les boutons ont quitté la colonne centrée pour le bord droit de la carte ;
+  // leur enveloppe pleine largeur reste transparente au doigt, comme les deux autres.
+  assert.match(gr, /<div className="pointer-events-none absolute inset-x-0 bottom-0 z-\[500\] flex flex-col">\s*\n\s*<div className="pointer-events-none px-3 mb-2\.5 flex flex-col items-end gap-2">\{commandesCarte\}<\/div>\s*\n\s*<div className="pointer-events-none mx-auto w-full max-w-md px-3">/, "l'enveloppe des boutons ronds reprend le doigt sur toute la largeur : la carte ne se pince plus");
+  // Les boutons ronds vivent dans le module partagé avec l'onglet Carte (27/11/2026).
+  assert.match(codeNu("src/components/carte/commandesCarte.tsx"), /function BtnCarte[\s\S]{0,500}className=\{`pointer-events-auto relative flex h-11 w-11/, "les boutons ronds ne reprennent plus le doigt : ils seraient morts");
+  assert.match(gr, /"pointer-events-auto mb-3 overflow-hidden rounded-2xl/, "le bloc de chiffres ne reprend plus le doigt : son bouton ⤡ serait mort");
+  assert.match(gr, /"pointer-events-auto rounded-t-\[28px\] bg-white px-6/, "le tiroir ne reprend plus le doigt : « Démarrer » serait mort");
+  assert.match(codeNu("src/components/ghost-runner/CarteDirect.tsx"), /el\.className = "pacevo-point";\s*\n\s*el\.style\.pointerEvents = "none";/, "le point bleu avale de nouveau le doigt qui commence un pincement sur lui");
 });
 
-test("le bouton satellite n'apparaît que si la clé existe", () => {
-  const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(gr, /const SATELLITE_DISPO = fondsCarteDirecte\(process\.env\.NEXT_PUBLIC_MAPTILER_KEY[^)]*\)\.includes\("satellite"\)/, "la disponibilité du satellite n'est plus déduite de la clé");
-  assert.match(gr, /\{SATELLITE_DISPO && \(\s*\n?\s*<BtnCarte/, "le bouton de fond n'est plus conditionné à la clé : il basculerait sur des tuiles 403");
-  // Et la clé n'est jamais écrite en dur nulle part.
+test("les modèles de carte : selon la clé et le PAYS, jamais une tuile 403 ni une carte hors de son pays", () => {
+  const paris: [number, number] = [48.85, 2.35], zurich: [number, number] = [47.37, 8.54], ny: [number, number] = [40.71, -74.0];
+  const ids = (cle: string | undefined, c: [number, number] | null) => fondsDisponibles(cle, c).map((f) => f.id);
+  // Sans clé : ni satellite, ni hybride (403 sur chaque tuile) ; nos deux styles restent.
+  for (const sans of [undefined, ""]) {
+    const l = ids(sans, paris);
+    assert.ok(l.includes("plan") && l.includes("nuit"), "Pacevo ou Pacevo Nuit a disparu sans clé");
+    assert.ok(!l.includes("satellite") && !l.includes("hybride"), "un fond payant est proposé sans clé : ses tuiles répondront 403");
+    assert.ok(!calquesDisponibles(sans, paris).some((c) => c.id === "ombrage"), "l'ombrage (relief MapTiler) est proposé sans clé");
+  }
+  // Avec la clé, à Paris : satellite, hybride, et les cartes de l'IGN — pas celles de la Suisse.
+  const fr = ids("CLE_TEST_123", paris);
+  for (const id of ["plan", "nuit", "satellite", "hybride", "outdoor", "topo", "hiver", "ign-plan", "ign-photo"]) assert.ok(fr.includes(id as never), `${id} manque à Paris`);
+  // Outdoor et Hiver sont des styles MapTiler : pas sans clé.
+  assert.ok(!ids(undefined, paris).includes("outdoor") && !ids(undefined, paris).includes("hiver"), "un style MapTiler est proposé sans clé : 403 sur chaque tuile");
+  // CyclOSM retiré le 30/11/2026 (conditions d'OSM France : usage non lucratif seulement) :
+  // il ne doit plus être proposé, ni avec ni sans clé. Garde complète : tests/licences-cartes.test.ts.
+  assert.ok(![...ids(undefined, paris), ...ids("CLE_TEST_123", paris)].includes("cyclosm" as never), "CyclOSM (non commercial) est de nouveau proposé");
+  // Les itinéraires du monde partout ; la rando suisse en Suisse seulement.
+  const itin = (c: [number, number]) => calquesDisponibles("CLE_TEST_123", c).filter((x) => x.groupe === "itineraires").map((x) => x.id);
+  for (const id of ["rando", "vtt", "velo", "ski"]) assert.ok(itin(paris).includes(id as never), `${id} manque en France`);
+  assert.ok(!itin(paris).includes("rando-ch") && itin(zurich).includes("rando-ch"), "la rando suisse n'est pas réservée à la Suisse");
+  // ⚠️ LES FRONTIÈRES (audit du 27/11/2026) : des boîtes proposaient swisstopo et la rando
+  // suisse à Chamonix (vides), l'IGN à Barcelone et à Genève (blanc), TopPlus à Strasbourg.
+  const p = (lat: number, lon: number) => paysDe(lat, lon);
+  assert.ok(p(45.9237, 6.8694).includes("fr") && !p(45.9237, 6.8694).includes("ch"), "Chamonix n'est plus en France seulement");
+  assert.ok(p(45.899, 6.129).includes("fr") && !p(45.899, 6.129).includes("ch"), "Annecy est pris pour la Suisse");
+  assert.ok(p(46.204, 6.143).includes("ch") && !p(46.204, 6.143).includes("fr"), "Genève est prise pour la France");
+  assert.ok(p(41.387, 2.170).includes("es") && !p(41.387, 2.170).includes("fr"), "Barcelone est prise pour la France");
+  assert.ok(p(48.583, 7.746).includes("fr") && !p(48.583, 7.746).includes("de"), "Strasbourg est prise pour l'Allemagne");
+  assert.ok(p(52.52, 13.40).includes("de"), "Berlin n'est plus en Allemagne");
+  assert.ok(p(42.70, 9.45).includes("fr"), "la Corse n'est plus en France");
+  assert.ok(!p(43.65, -79.38).includes("us") && p(40.71, -74.0).includes("us"), "Toronto est prise pour les États-Unis, ou New York ne l'est plus");
+  const chamonix: [number, number] = [45.9237, 6.8694];
+  assert.ok(!ids("CLE_TEST_123", chamonix).includes("swisstopo"), "swisstopo est proposé à Chamonix : la carte serait vide");
+  assert.ok(!itin(chamonix).includes("rando-ch"), "la rando suisse est proposée à Chamonix : le calque serait vide");
+  // Les fonds historiques de l'IGN : en France seulement.
+  assert.ok(fr.includes("ign-1950") && fr.includes("etat-major"), "les fonds historiques de l'IGN manquent en France");
+  assert.ok(!ids("CLE_TEST_123", zurich).includes("ign-1950"), "un fond historique de l'IGN est proposé hors de France");
+  // Eau & toilettes : partout, sans clé (c'est notre propre plan).
+  assert.ok(calquesDisponibles(undefined, ny).some((c) => c.id === "eau"), "le calque Eau & toilettes a disparu");
+  // Les points d'eau sont des ANNEAUX : un rond bleu plein se confondait avec le point GPS.
+  assert.match(codeNu("src/components/ghost-runner/CarteDirect.tsx"), /id: "calque-eau", type: "circle"[\s\S]{0,400}"circle-color": "#ffffff", "circle-stroke-color": "#0891b2"/, "les points d'eau redeviennent des ronds pleins, qu'on prend pour sa position");
+  assert.ok(!fr.includes("swisstopo") && !fr.includes("us-topo"), "une carte nationale est proposée hors de son pays");
+  assert.ok(ids("CLE_TEST_123", zurich).includes("swisstopo"), "swisstopo n'est pas proposé en Suisse");
+  assert.ok(!ids("CLE_TEST_123", ny).includes("ign-plan"), "l'IGN est proposé à New York");
+  assert.deepEqual(calquesDisponibles("CLE_TEST_123", ny).filter((c) => /-fr$/.test(c.id)), [], "les pentes ou courbes de l'IGN sont proposées hors de France");
+  // Chaque image vient du catalogue vérifié, avec la clé et sans marqueur, et son attribution.
+  const source = FONDS.find((f) => f.id === "satellite")!;
+  const sat = fondsDisponibles("CLE_TEST_123", paris).find((f) => f.id === "satellite")!;
+  assert.deepEqual(sat.urls, [avecCle(source.url, "CLE_TEST_123")], "l'URL satellite ne vient plus du catalogue vérifié");
+  for (const f of [...fondsDisponibles("CLE_TEST_123", paris), ...fondsDisponibles("CLE_TEST_123", zurich)]) {
+    if (f.type !== "image") continue;
+    assert.ok((f.attribution ?? "").trim().length > 3, `${f.id} n'a pas d'attribution`);
+    for (const u of f.urls ?? []) assert.ok(!u.includes("{cleMapTiler}") && !u.includes("{s}"), `${f.id} garde un marqueur dans son URL : ${u}`);
+  }
+  // OpenTopoMap : les trois sous-domaines, MapLibre ne connaît pas `{s}`.
+  assert.equal(fondsDisponibles("CLE_TEST_123", paris).find((f) => f.id === "topo")!.urls!.length, 3, "OpenTopoMap n'est plus réparti sur ses sous-domaines");
+  // Sans position ni cadrage : le monde seulement, et toujours au moins Pacevo.
+  assert.equal(fondsDisponibles(undefined, null)[0].id, "plan", "sans position, la liste ne commence plus par Pacevo");
+  // La vignette est la VRAIE tuile du quartier : tuile 14 de Paris = 8299/5636 (calcul indépendant).
+  assert.equal(tuileDe("https://t/{z}/{x}/{y}.png", 48.8566, 2.3522, 14), "https://t/14/8299/5636.png", "la vignette ne montre plus le quartier de l'athlète");
+  // Pacevo Nuit : sombre, et les noms en clair.
+  const nuit = peinturesNuit({ layers: [{ id: "background", type: "background" }, { id: "road_minor", type: "line" }, { id: "label_city", type: "symbol" }] });
+  assert.equal(nuit.background["background-color"], "#16191e", "le fond de Pacevo Nuit n'est plus sombre");
+  assert.equal(nuit.label_city["text-color"], "#d4d4d8", "les noms de Pacevo Nuit ne sont plus en clair");
+  // La clé n'est jamais écrite en dur.
   for (const f of ["src/components/ghost-runner/CarteDirect.tsx", "src/lib/courses/fondsCarte.ts", "src/components/ghost-runner/GhostRunner.tsx"]) {
     assert.ok(!/key=[A-Za-z0-9]{8,}/.test(readFileSync(f, "utf8")), `une clé MapTiler est écrite en dur dans ${f}`);
   }
+});
+
+test("chaque calque a sa vignette DESSINÉE — jamais un dégradé muet (27/11/2026)", () => {
+  // La tuile d'un calque est vide là où il n'y a rien : à Rouen, VTT et Vélo n'avaient
+  // qu'un dégradé. Chaque calque proposé, partout, doit avoir son propre dessin.
+  const src = readFileSync("src/components/ghost-runner/vignettes.ts", "utf8");
+  const dessins = src.slice(src.indexOf("const DESSINS"), src.indexOf("/** Les rues seules"));
+  const alias: Record<string, string> = { "pentes-fr": "pentes", "courbes-fr": "courbes" };
+  const ids = new Set<string>();
+  for (const c of [[48.85, 2.35], [47.37, 8.54], [40.71, -74.0]] as [number, number][]) for (const x of calquesDisponibles("CLE_TEST_123", c)) ids.add(alias[x.id] ?? x.id);
+  for (const id of [...ids, "plan", "nuit", "relief"]) {
+    assert.match(dessins, new RegExp(`(^|\\n)\\s*"?${id.replace("-", "\\-")}"?: `), `le calque ou fond « ${id} » n'a pas de vignette dessinée : il retomberait sur le plan nu`);
+  }
+  // Le titre du tiroir reste DEVANT les vignettes qui défilent (vu sur iPhone).
+  // Le tiroir est partagé avec l'onglet Carte depuis le 27/11/2026 (components/carte).
+  assert.match(codeNu("src/components/carte/commandesCarte.tsx"), /className="sticky top-0 z-10 -mx-5 bg-white/, "les vignettes défilent de nouveau par-dessus le titre du tiroir");
+});
+
+test("changer de modèle ne recharge JAMAIS le style : le tracé de la course resterait effacé", () => {
+  const carte = codeNu("src/components/ghost-runner/CarteDirect.tsx");
+  assert.ok(!/setStyle\(/.test(carte), "un changement de modèle recharge le style : tracé, point bleu et sorties disparaissent");
+  // Un fond « dessus » se glisse SOUS nos sorties et notre tracé, jamais par-dessus.
+  assert.match(carte, /const avant = f\.place === "dessus" \? "parcours"/, "un fond complet passe par-dessus le tracé du jour");
+  assert.match(carte, /m\.addLayer\(\{ id, type: "raster", source: id, paint: \{ "raster-opacity"[^}]*\} \}, "parcours"\)/, "un calque passe par-dessus le tracé du jour");
+  // Un modèle qui n'existe plus ici retombe sur Pacevo, jamais sur une carte vide.
+  const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+  assert.match(gr, /const fondChoisi: FondCarte = fondsDispo\.find\(\(f\) => f\.id === fondCarte\) \?\? fondsDispo\[0\];/, "un modèle absent ici laisserait la carte sans fond");
+  // Le 3D reste conditionné au relief (clé) : pas de carte inclinée déguisée.
+  // Le tiroir est partagé (components/carte) : il reçoit la disponibilité du relief.
+  assert.match(codeNu("src/components/carte/commandesCarte.tsx"), /const avec3d = groupe === "relief" && reliefDispo;/, "le 3D apparaît dans les calques sans relief disponible");
+  assert.match(gr, /reliefDispo=\{RELIEF_DISPO\}/, "Enregistrer ne dit plus au tiroir si le relief existe");
+  assert.match(gr, /const RELIEF_DISPO = avecCle\(RELIEF\.url, process\.env\.NEXT_PUBLIC_MAPTILER_KEY[^)]*\) !== null;/, "le bouton 3D n'est plus conditionné à la clé");
 });
 
 test("la carte interactive n'est pas masquée à l'assistance vocale", () => {
@@ -211,23 +341,40 @@ test("la carte s'ouvre chez l'athlète, pas sur l'Europe entière", () => {
 });
 
 test("un refus de localisation se dit, et se rattrape", () => {
+  // Ancres remises le 29/11/2026 : la demande passe par `lib/courses/localisation`
+  // (refus et position introuvable distingués, marche à suivre par appareil, voir
+  // tests/localisation.test.ts). L'intention ne change pas : aucun échec avalé, une
+  // position obtenue efface l'avertissement, et on peut toujours redemander.
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(gr, /\(\) => setGeoRefusee\(true\),/, "un refus de localisation est de nouveau avalé en silence");
-  assert.match(gr, /setPositionCarte\(\[pos\.coords\.latitude, pos\.coords\.longitude\]\); setGeoRefusee\(false\);/, "une position obtenue n'efface plus l'avertissement");
-  assert.match(gr, /\{geoRefusee && \(/, "l'écran ne dit plus que la position manque");
-  assert.match(gr, /onClick=\{demanderPosition\}/, "on ne peut plus redemander la position : le refus est sans issue");
-  for (const k of ["map.geoOff", "map.geoBtn"]) {
+  assert.match(gr, /demanderLocalisation\([\s\S]*?\n\s*\(e\) => \{ setGeo\(e\);/, "un refus de localisation est de nouveau avalé en silence");
+  assert.match(gr, /setPositionCarte\(\[lat, lon\]\); setGeo\("ok"\);/, "une position obtenue n'efface plus l'avertissement");
+  assert.match(gr, /\{geoRefusee && \(\s*\n\s*<div role="status"/, "l'écran ne dit plus que la position manque");
+  assert.match(gr, /onClick=\{\(\) => \(geo === "bloquee" \? void activerLocalisation\(\) : demanderPosition\(true\)\)\}/, "on ne peut plus redemander la position : le refus est sans issue");
+  for (const k of ["map.geoOff", "map.geoActiver", "map.geoIntrouvable", "map.geoReessayer"]) {
     const n = [...readFileSync("src/components/ghost-runner/ghostI18n.tsx", "utf8").matchAll(new RegExp(`"${k.replace(/\./g, "\\.")}":`, "g"))].length;
     assert.equal(n, 5, `« ${k} » présent ${n} fois, attendu 5`);
   }
 });
 
-test("sur ordinateur, le bloc s'ancre à gauche et les commandes montent sur la carte", () => {
-  // Un bloc de 512 px centré au milieu de 1 200 px de carte flottait dans le vide.
+test("le bloc Fréquence cardiaque ne se chevauche pas (Cyprien, 29/11/2026)", () => {
+  // « Z2 Endurance » s'écrivait en 34 px dans le tiers central et recouvrait « 127–148 bpm ».
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(gr, /rounded-\[26px\][^"]*md:mx-0 md:max-w-sm/, "le bloc blanc est redevenu centré et large sur ordinateur");
-  assert.match(gr, /absolute right-3 top-3 z-\[500\] hidden flex-col gap-2 md:flex">\{commandesCarte\}/, "les commandes ne remontent plus sur la carte sur ordinateur");
-  assert.match(gr, /mx-auto mb-2\.5 flex max-w-lg justify-end gap-2 md:hidden">\{commandesCarte\}/, "les commandes ne sont plus dans la pile du bas sur téléphone");
+  assert.match(gr, /\{ l: zoneNom\(hrZone\), v: `Z\$\{hrZone\}` \}/, "le nom de la zone est de nouveau dans le gros chiffre central");
+  assert.doesNotMatch(gr, /v: zn\(hrZone\) \}/, "le gros chiffre reçoit encore « Z2 Endurance »");
+  assert.match(gr, /whitespace-nowrap font-bold leading-none tabular-nums/, "un chiffre peut de nouveau se couper sur deux lignes");
+  assert.match(gr, /c\.v\.length > 5 \? "text-\[28px\]" : "text-\[34px\]"/, "un long chiffre central ne descend plus d'un cran");
+});
+
+test("même composition sur téléphone et sur ordinateur (Cyprien, 27/11/2026)", () => {
+  // « Pareil sur ordinateur » : une seule colonne de boutons, un seul bloc de chiffres, un
+  // seul tiroir — plus de mise en page propre à l'ordinateur (`md:hidden` / `md:flex`).
+  const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+  assert.equal([...gr.matchAll(/\{commandesCarte\}/g)].length, 1, "les boutons de la carte sont de nouveau rendus à deux endroits");
+  assert.match(gr, /mb-2\.5 flex flex-col items-end gap-2">\{commandesCarte\}/, "les boutons ne sont plus en colonne à droite, au-dessus du bloc");
+  // ⚠️ AU BORD DROIT DE LA CARTE (Cyprien, 29/11/2026) : rangés dans la colonne centrée de
+  // 28 rem du bloc de chiffres, ils flottaient au milieu de la carte sur ordinateur.
+  assert.doesNotMatch(gr, /max-w-md px-3">\s*\n\s*<div className="[^"]*">\{commandesCarte\}/, "les boutons sont retournés dans la colonne centrée : ils ne touchent plus le bord droit de la carte");
+  assert.ok(!/hidden flex-col gap-2 md:flex">\{commandesCarte\}/.test(gr), "l'ancienne colonne réservée à l'ordinateur est revenue");
   // Une seule définition : deux copies du JSX, ce serait deux fois le même état à tenir.
   assert.equal([...gr.matchAll(/setAudioEnabled\(!audioEnabled\)/g)].length, 1, "le bouton audio est de nouveau écrit deux fois");
 });
@@ -238,9 +385,12 @@ test("le plein écran ne repose pas sur une API absente d'iPhone", () => {
   // bouton qui ne reposerait que sur elle ne ferait RIEN sur la moitié des téléphones,
   // sans erreur. Le mécanisme est une couverture CSS ; l'API n'est qu'un bonus.
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(gr, /\? "fixed inset-0 z-\[2000\] bg-white"/, "le grand écran ne repose plus sur une couverture CSS");
+  assert.match(gr, /\? "fixed inset-0 z-\[2000\] overflow-hidden bg-white"/, "le grand écran ne repose plus sur une couverture CSS");
   assert.match(gr, /void sectionCarte\.current\?\.requestFullscreen\?\.\(\)\.catch\(\(\) => \{\}\)/, "l'appel au plein écran natif n'est plus facultatif ni protégé");
-  assert.match(gr, /className=\{plein\s*\n?\s*\? "h-full w-full"/, "la carte ne remplit plus la couverture");
+  assert.match(gr, /<CarteDirect[\s\S]{0,600}className="h-full w-full"/, "la carte ne remplit plus la couverture");
+  // En grand écran, la flèche ⌄ en sort (comme Strava) ; hors grand écran, le bouton y entre.
+  assert.match(gr, /\{plein && vue === "carte" && \(\s*\n?\s*<button type="button" onClick=\{basculerPlein\}/, "plus moyen de sortir du grand écran sur la carte");
+  assert.match(gr, /\{!plein && \(\s*\n?\s*<BtnCarte titre=\{d\["map\.plein"\]\} onClick=\{basculerPlein\}>/, "plus moyen d'entrer dans le grand écran");
   // ⚠️ LA MARGE HÉRITÉE. La pile parente est en `space-y-6`, dont `> * + *` l'emporte sur
   // un `mt-0` : la couverture s'arrêtait 24 px avant le bas (mesuré 788 px sur 812).
   assert.match(gr, /style=\{plein \? \{ margin: 0 \} : undefined\}/, "la marge héritée de la pile n'est plus annulée : la couverture sera trop courte de 24 px");
@@ -253,15 +403,24 @@ test("le plein écran ne repose pas sur une API absente d'iPhone", () => {
   }
 });
 
-test("sur téléphone, l'écran s'ouvre en grand — et rend la page au départ", () => {
+test("sur téléphone, l'écran s'ouvre en grand — et la sécurité reste à l'écran au départ", () => {
   // Cyprien, 27/11/2026 : « mets-le en grand écran directement, comme sur Strava ».
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
   assert.match(gr, /window\.matchMedia\?\.\("\(max-width: 767px\)"\)\.matches\) return;\s*\n\s*pleinAuto\.current = true;\s*\n\s*setPlein\(true\);/, "l'écran ne s'ouvre plus en grand sur téléphone");
-  // ⚠️ Le lien de suivi et la limite de la veille s'affichent HORS de la carte : sous la
-  // couverture, l'athlète partirait sans les voir. Le grand écran automatique se referme.
-  assert.match(gr, /if \(phase !== "setup" && pleinAuto\.current\) \{ pleinAuto\.current = false; setPlein\(false\); \}/, "le grand écran automatique cache le lien de suivi au départ");
-  // Celui que l'athlète a demandé lui-même reste : basculer efface la marque « automatique ».
-  assert.match(gr, /function basculerPlein\(\) \{\s*\n\s*const suivant = !plein;\s*\n\s*pleinAuto\.current = false;/, "un grand écran demandé à la main se refermerait seul au départ");
+  // Le départ ouvre la vue chiffres (Strava) ; la configuration rouvre la carte.
+  assert.match(gr, /setVue\(phase === "setup" \? "carte" : "chiffres"\);/, "le départ n'ouvre plus la vue chiffres");
+  // ⚠️ Le lien de suivi et la limite de la veille sont DANS la couverture, dans les deux
+  // vues : sinon l'athlète part sans les voir (le défaut qui faisait refermer le grand écran).
+  // Sur la carte : le lien de suivi seul (l'encadré de la veille couvrait la carte —
+  // Cyprien, 27/11/2026). Dans la vue chiffres, ouverte au départ : tout, veille comprise.
+  assert.match(gr, /\{vue === "carte" && departPret && \(/, "le lien de suivi n'apparaît plus sur la carte au départ");
+  assert.match(gr, /\{alertesSecurite\(false\)\}/, "la carte affiche de nouveau l'encadré de la veille par-dessus le parcours");
+  assert.match(gr, /\{alertesSecurite\(true\)\}\{pastillesCourse\}/, "la sécurité n'apparaît plus dans la vue chiffres");
+  const alertes = gr.slice(gr.indexOf("const alertesSecurite"), gr.indexOf("const pastillesCourse"));
+  assert.match(alertes, /\{departPret && \(/, "le lien de suivi au départ a quitté l'écran de course");
+  assert.match(alertes, /d\["veille\.limite"\]/, "la limite de la veille de choc a quitté l'écran de course");
+  // Promesse et limite restent ENSEMBLE : la limite n'est jamais montrée sans la promesse, ni l'inverse.
+  assert.match(alertes, /\{avecVeille && \(veilleActive \|\| capteursIndispo\) && phase === "running" && \(/, "la veille n'est plus conditionnée à la vue qui l'affiche en entier");
   // « Réglages » sort du grand écran avant de défiler, sinon rien ne bouge à l'écran.
   const vers = gr.slice(gr.indexOf("const versDetails = () =>"), gr.indexOf("const versDetails = () =>") + 500);
   assert.match(vers, /setPlein\(false\);/, "« Réglages » défile derrière la couverture : rien ne bouge à l'écran");
@@ -281,17 +440,88 @@ test("« Arrêter » enregistre la course — il ne la jetait pas, il la perdait
   const neuve = gr.slice(gr.indexOf("function nouvelleSession()"), gr.indexOf("function nouvelleSession()") + 900);
   assert.ok(!/saveRun/.test(neuve), "« Nouvelle session » enregistre une seconde fois la course déjà envoyée");
   assert.match(neuve, /setPhase\("setup"\)/, "« Nouvelle session » ne ramène plus aux réglages");
-  // Les quatre boutons vont au bon endroit : 2 pendant la course, 2 à l'arrivée.
-  assert.equal([...gr.matchAll(/onClick=\{arreterSession\}|onClick=\{\(\) => arreterSession/g)].length + [...gr.matchAll(/teinte="rouge" onClick=\{arreterSession\}/g)].length, 3, "les boutons d'arrêt ne pointent plus tous sur l'enregistrement");
-  assert.equal([...gr.matchAll(/onClick=\{nouvelleSession\}/g)].length, 2, "les boutons « Nouvelle session » ne pointent plus tous sur la remise à zéro");
+  // Comme Strava (27/11/2026) : « Terminer » n'existe QU'EN PAUSE — arrêter demande deux
+  // gestes, un appui malheureux en courant ne coupe plus la séance. Un seul jeu de boutons.
+  assert.equal([...gr.matchAll(/onClick=\{arreterSession\}/g)].length, 1, "les boutons d'arrêt ne pointent plus tous sur l'enregistrement");
+  const boutons = gr.slice(gr.indexOf("const boutonsCourse"), gr.indexOf("const libreCourse"));
+  assert.match(boutons, /paused \? \([\s\S]*onClick=\{arreterSession\}[\s\S]*d\["ct\.terminer"\][\s\S]*\) : \([\s\S]*onClick=\{pauseSession\}[\s\S]*d\["ct\.pause"\]/, "« Terminer » est accessible sans passer par la pause");
+  assert.equal([...gr.matchAll(/onClick=\{nouvelleSession\}/g)].length, 1, "le bouton « Nouvelle session » ne pointe plus sur la remise à zéro");
   assert.ok(!/stopSession\(/.test(gr), "l'ancien arrêt sans enregistrement est revenu");
   const n = [...readFileSync("src/components/ghost-runner/ghostI18n.tsx", "utf8").matchAll(/"sp\.arret":/g)].length;
   assert.equal(n, 5, `« sp.arret » présent ${n} fois, attendu 5`);
 });
 
+test("« Mes parcours » : ses traces, allégées, jamais inventées", () => {
+  // Deux traces de 1 000 points, une absente, une vide, une d'un seul point : il en reste
+  // deux, allégées.
+  const longue = encodePolyline(Array.from({ length: 1000 }, (_, i) => ({ lat: 49.44 + i * 1e-5, lon: 1.1 + i * 1e-5 })));
+  const point = encodePolyline([{ lat: 49.44, lon: 1.1 }]);
+  const t = allegerParcours([longue, null, "", point, longue]);
+  assert.equal(t.length, 2, `${t.length} traces gardées sur 2 dessinables`);
+  for (const tr of t) {
+    assert.ok(tr.length <= MAX_POINTS + 1, `trace de ${tr.length} points envoyée au téléphone, plafond ${MAX_POINTS}`);
+    assert.deepEqual(tr[tr.length - 1], [49.44 + 999e-5, 1.1 + 999e-5].map((v) => Math.round(v * 1e5) / 1e5), "la trace s'arrête avant son arrivée");
+  }
+  assert.deepEqual(allegerParcours([]), [], "sans trace, la couche doit rester vide");
+  // Côté page : SES traces (user_id), avec GPS, plafonnées ; une panne de lecture se dit.
+  const page = codeNu("src/app/dashboard/ghost-runner/page.tsx");
+  assert.match(page, /\.select\("polyline, workout_id"\)\s*\n?\s*\.eq\("user_id", user!\.id\)\.eq\("has_gps", true\)/, "les parcours ne sont plus filtrés sur l'athlète et le GPS");
+  // Leurs dates : lues À PART, sur SES séances ; une sortie sans date n'entre pas dans « 30 jours ».
+  assert.match(page, /from\("workouts"\)\.select\("id, date"\)\.eq\("user_id", user!\.id\)\.in\("id"/, "les dates des sorties ne sont plus lues sur les séances de l'athlète");
+  const pd = parcoursDates([{ polyline: longue, date: "2026-11-20" }, { polyline: longue, date: null }, { polyline: longue, date: "pas une date" }]);
+  assert.deepEqual(pd.map((p) => p.date), ["2026-11-20", null, null], "une date est inventée pour une sortie qui n'en a pas");
+  assert.equal(sortiesDepuis(pd, "2026-10-28").length, 1, "« 30 derniers jours » garde des sorties sans date ou trop anciennes");
+  assert.match(page, /\.limit\(MAX_PARCOURS\)/, "le nombre de parcours lus n'est plus plafonné");
+  assert.match(page, /\["parcours", \{ error: parcoursRes\.error \?\? datesRes\.error \}\]/, "une panne de lecture des parcours ou de leurs dates passerait sous silence");
+  // Côté carte : sous le tracé du jour et sous les étiquettes, masquée par défaut.
+  const carte = codeNu("src/components/ghost-runner/CarteDirect.tsx");
+  assert.match(carte, /m\.addLayer\(\{ id: "parcours"[\s\S]{0,200}visibility: "none"/, "la couche des parcours s'affiche avant qu'on la demande");
+  assert.ok(carte.indexOf('id: "parcours"') < carte.indexOf('id: "trace-bord"'), "les anciens parcours passent par-dessus le tracé du jour");
+});
+
+test("le réglage « Dénivelé D+ » ne revient pas dans Enregistrer (27/11/2026)", () => {
+  // Cyprien : « il ne sert à rien, ça fait trop de modes sur cet onglet ». Il ne mesurait
+  // rien, et le D+ CHOISI était même enregistré comme celui de la sortie.
+  const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+  assert.ok(!/setElevation\(parseInt/.test(gr), "le curseur de dénivelé est revenu dans Enregistrer");
+  assert.ok(!/function ElevationProfile/.test(gr), "le faux profil de dénivelé est revenu");
+});
+
+test("« Mes sorties » sont masquées à l'ouverture (27/11/2026)", () => {
+  // Trente traces bleues superposées couvraient la carte dès l'arrivée : on les allume à la demande.
+  const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+  assert.match(gr, /const \[modeSorties, setModeSorties\] = useState<[^>]*>\("aucune"\);/, "« Mes sorties » s'affichent de nouveau d'office à l'ouverture");
+});
+
+test("l'envoi vers la montre nomme la VRAIE marque et dit où trouver la séance (27/11/2026)", () => {
+  // Le message disait « via Garmin » à tous, porteurs de COROS ou de Suunto compris, et en
+  // français seulement ; un envoi raté ne laissait aucune trace (Vercel garde une heure).
+  const route = codeNu("src/app/api/watch/push/route.ts");
+  assert.ok(!/via Garmin/.test(route), "le message d'envoi parle de nouveau de Garmin à tout le monde");
+  assert.match(route, /marque = montreDe\(await a\.json\(\)\)\?\.nom \?\? null;/, "la route ne dit plus quelle montre recevra la séance");
+  assert.match(route, /await journaliserEchec\(null, \{ source: "montre-envoi"/, "un envoi raté vers la montre n'est plus journalisé");
+  const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+  // Court : la marque dans le titre, une ligne dessous, ni émoji ni majuscules (« ça fait trop IA »).
+  assert.match(gr, /toast\.success\(m \? tg\("w\.envoye", \{ m \}\) : d\["w\.envoyeSans"\], \{ description: ou, duration: 8000 \}\)/, "le message d'envoi n'est plus le message court");
+  const fr = readFileSync("src/components/ghost-runner/ghostI18n.tsx", "utf8");
+  for (const k of ["w.envoye", "w.envoyeSans", "w.ou.garmin", "w.ou.coros", "w.ou.autre", "w.ou.aucune"]) {
+    const v = fr.match(new RegExp(`"${k.replace(/\./g, "\\.")}": "([^"]*)"`))![1];
+    assert.ok(v.length <= 115, `« ${k} » fait ${v.length} caractères : le message redevient un paragraphe`);
+    // Les noms de marque s'écrivent comme les marques les écrivent (COROS) : hors contrôle.
+    assert.ok(!/[✅🎯]|[A-ZÀ-Ý]{4,}/u.test(v.replace(/COROS/g, "")), `« ${k} » remet un émoji ou des MAJUSCULES : « ${v} »`);
+  }
+  assert.match(gr, /m === "Garmin" \? d\["w\.ou\.garmin"\] : m === "Coros" \? d\["w\.ou\.coros"\] : m \? tg\("w\.ou\.autre", \{ m \}\) : d\["w\.ou\.aucune"\]/, "l'écran ne dit plus où trouver la séance selon la marque");
+});
+
 test("les mots des commandes existent dans les cinq langues", () => {
   const src = readFileSync("src/components/ghost-runner/ghostI18n.tsx", "utf8");
-  for (const k of ["map.plan", "map.satellite", "map.recentrer", "map.reglages", "map.details", "map.fc"]) {
+  for (const k of ["map.plan", "map.satellite", "map.recentrer", "map.reglages", "map.details", "map.fc",
+    "map.gpsOk", "map.gpsCherche", "map.vueChiffres", "map.vueCarte", "map.3d", "map.calques", "map.fond",
+    "map.mesParcours", "map.mesParcoursAide", "map.mesParcoursVide", "map.fermer", "ct.terminer", "lv.enPause",
+    "map.panneau", "map.secSorties", "map.secItineraires", "map.secRelief", "map.secAffichage", "f.plan", "f.nuit", "f.hybride",
+    "f.topo", "f.ignPlan", "f.ignPhoto", "f.swisstopo", "f.bkgDe", "f.ignEs", "f.usTopo", "s.toutes", "s.recentes", "s.aucune",
+    "c.rando", "c.vtt", "c.velo", "c.ombrage", "c.pentes", "c.courbes", "c.poi",
+    "f.outdoor", "f.hiver", "c.ski", "c.randoCh", "s.semaine", "c.pentesAide", "c.eau", "f.ign1950", "f.etatMajor", "w.envoye", "w.envoyeSans", "w.ou.garmin", "w.ou.coros", "w.ou.autre", "w.ou.aucune"]) {
     const n = [...src.matchAll(new RegExp(`"${k.replace(/\./g, "\\.")}":`, "g"))].length;
     assert.equal(n, 5, `« ${k} » présent ${n} fois, attendu 5`);
   }

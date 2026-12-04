@@ -755,17 +755,18 @@ test("le bandeau « mes courses à venir » ne revient pas sur le catalogue", ()
 
 console.log("\nVÉRIFIABILITÉ — dire ce qu'on ne peut PAS revérifier");
 
-test("une source n'est vérifiable que si elle est RELUE : finishers oui, jogging-plus non", () => {
-  // finishers est relu chaque semaine (sorti de la liste d'opposition le 03/10/2026) ;
-  // jogging-plus oppose un défi anti-robot : ses fiches ne sont jamais revérifiées.
-  assert.equal(ficheVerifiable("https://www.finishers.com/course/x"), true);
-  assert.equal(ficheVerifiable("https://finishers.com/course/x"), true);
+test("une source n'est vérifiable que si elle est RELUE : ni finishers (CGU du 27/10/2026) ni jogging-plus", () => {
+  // finishers est remis sur la liste d'opposition le 29/11/2026 (CGU du 27/10/2026) : ses fiches
+  // ne sont plus relues, donc plus déclarées vérifiées. jogging-plus oppose un défi anti-robot.
+  assert.equal(ficheVerifiable("https://www.finishers.com/course/x"), false);
+  assert.equal(ficheVerifiable("https://finishers.com/course/x"), false);
   assert.equal(ficheVerifiable("https://jogging-plus.com/calendrier/"), false);
   assert.equal(ficheVerifiable("https://www.jogging-plus.com/calendrier/"), false);
-  // Remis sur la liste d'opposition, finishers cesse aussitôt d'être déclaré vérifié.
-  (SITES_EXCLUS as string[]).push("finishers.com");
-  try { assert.equal(ficheVerifiable("https://www.finishers.com/course/x"), false); }
-  finally { (SITES_EXCLUS as string[]).pop(); }
+  // Le jour d'un accord écrit, retiré de la liste, finishers redevient vérifiable aussitôt.
+  const i = SITES_EXCLUS.indexOf("finishers.com");
+  (SITES_EXCLUS as string[]).splice(i, 1);
+  try { assert.equal(ficheVerifiable("https://www.finishers.com/course/x"), true); }
+  finally { (SITES_EXCLUS as string[]).splice(i, 0, "finishers.com"); }
 });
 
 test("le site OFFICIEL de l'organisateur, relu par la veille, rend la fiche vérifiable", () => {

@@ -122,7 +122,9 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
     assert.match(src, /p\.onboarding_completed === true && !estMasque\(masques, valide\)/, "un compte inachevé ou masqué serait dévoilé par son identifiant");
     assert.match(src, /full_name\?\.trim\(\)\.split\(\/\\s\+\/\)\[0\]/, "la page affiche plus que le prénom");
     assert.match(src, /<RetenirIntention id=\{valide\} \/>/, "l'intention de suivre n'est plus retenue avant la connexion");
-    assert.match(src, /redirect\(`\/dashboard\/communaute\?suivre=\$\{valide\}`\)/, "un visiteur connecté n'est plus envoyé sur l'annuaire");
+    // 29/11/2026 (Cyprien) : le lien et le QR code ouvrent le PROFIL de celui qui partage.
+    assert.match(src, /if \(user && valide\) redirect\(cheminProfil\(valide\)\);/, "un visiteur connecté n'est plus envoyé sur le profil de celui qui l'invite");
+    assert.match(src, /\/login\?next=\$\{encodeURIComponent\(cheminProfil\(valide\)\)\}/, "après connexion, le visiteur ne revient plus sur le profil");
     assert.match(codeNu("src/app/amis/[id]/RetenirIntention.tsx"), /localStorage\.setItem\(CLE_SUIVRE, id\)/);
     // Et le moteur de recherche n'indexe pas ces pages (un prénom derrière un identifiant).
     assert.match(readFileSync("src/app/robots.ts", "utf8"), /"\/amis\/"/, "robots.txt n'exclut plus /amis/");
@@ -130,11 +132,15 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
     assert.match(codeNu("src/app/(auth)/login/page.tsx"), /router\.push\(cheminSur\(/, "/login ne filtre plus le paramètre next");
   });
 
-  await test("l'annuaire consomme l'intention UNE fois, ignore la sienne, et nettoie l'adresse", () => {
+  await test("l'intention est reprise UNE fois, ignore la sienne, et l'adresse est nettoyée", () => {
+    // Depuis le 29/11/2026, l'intention se reprend dans TOUT le tableau de bord (après
+    // l'e-mail de confirmation et le questionnaire) et mène au profil de l'athlète.
+    const rep = codeNu("src/components/social/ReprendreInvitation.tsx");
+    assert.match(rep, /localStorage\.removeItem\(CLE_SUIVRE\)/, "l'intention n'est jamais effacée : le profil se rouvrirait à chaque visite");
+    assert.match(rep, /if \(estUuid\(id\) && id\.toLowerCase\(\) !== moi\) router\.push\(cheminProfil\(/, "une intention absurde ou « me suivre moi-même » n'est pas écartée");
+    assert.match(codeNu("src/app/dashboard/layout.tsx"), /<ReprendreInvitation moi=\{user\.id\} \/>/, "l'intention n'est plus reprise après l'inscription");
+    assert.match(codeNu("src/app/dashboard/communaute/page.tsx"), /if \(estUuid\(suivre\)\) redirect\(cheminProfil\(/, "`?suivre=` ne mène plus au profil (et reste dans l'adresse)");
     const src = codeNu("src/components/social/AjouterAmis.tsx");
-    assert.match(src, /localStorage\.removeItem\(CLE_SUIVRE\)/, "l'intention n'est jamais effacée : la carte reviendrait à chaque visite");
-    assert.match(src, /if \(!estUuid\(id\) \|\| id === moi\.id\) return/, "une intention absurde ou « me suivre moi-même » n'est pas écartée");
-    assert.match(src, /router\.replace\("\/dashboard\/communaute"\)/, "`?suivre=` reste dans l'adresse : un rechargement reproposerait l'athlète");
     // Le scanner n'accepte que les liens Pacevo de CETTE origine.
     assert.match(src, /idDepuisLien\(c\.rawValue, origine\)/, "le scanner navigue sur n'importe quel QR code");
     // Le QR code est rendu en <path>, jamais en HTML injecté. Depuis le 12/10/2026, il vit
@@ -149,7 +155,9 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
 
   await test("la page s'ouvre sur l'annuaire ; trois onglets ; « Clubs & Défis » retiré du menu ; « Actualité » a sa page", () => {
     const hub = codeNu("src/components/social/SocialHub.tsx");
-    assert.match(hub, /useState<"feed" \| "athletes">\("athletes"\)/, "la page s'ouvre sur le fil, pas sur « Ajouter des amis »");
+    // 29/11/2026 : plus de bouton « Fil » (Cyprien) ; la page EST l'annuaire.
+    assert.match(hub, /return <AjouterAmis moi=\{moi\} \/>;/, "la page ne s'ouvre plus sur « Ajouter des amis »");
+    assert.doesNotMatch(hub, /club\.tab\.feed|setTab\(/, "le bouton « Fil » est revenu");
     const amis = codeNu("src/components/social/AjouterAmis.tsx");
     for (const k of ['k: "suggestions"', 'k: "contacts"', 'k: "qr"']) assert.ok(amis.includes(k), `onglet manquant : ${k}`);
     const hrefs = NAV_GROUPES.flatMap((g) => g.items.map((i) => i.href));

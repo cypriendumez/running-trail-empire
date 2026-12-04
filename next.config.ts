@@ -46,7 +46,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/parcours": ["./data/parcours_certifies.min.json.gz"],
     // La route du tracé vérifie qu'un parcours « supprimé d'OSM » est bien au catalogue avant de le journaliser.
-    "/api/parcours/geometry": ["./data/parcours_certifies.min.json.gz"],
+    // Les tracés gardés (28/11/2026), nommés un par un : un motif d'étoile ouvrirait un faux commentaire.
+    "/api/parcours/geometry": ["./data/parcours_certifies.min.json.gz", ...Array.from({ length: 128 }, (_, t) => `./data/traces/${t}.json.gz`)],
   },
   images: {
     // ⚠️ NEXT 16 N'ACCEPTE QUE LES QUALITÉS DÉCLARÉES ICI. Sans cette liste, un
@@ -79,16 +80,42 @@ const nextConfig: NextConfig = {
    * aperçus Vercel (`*-git-*.vercel.app`) ne sont pas dans la liste et restent servis.
    */
   async redirects() {
+    /**
+     * L'APPLI DES STORES N'AFFICHE JAMAIS LA PAGE D'ACCUEIL PUBLIQUE (02/12/2026). Cette
+     * page est une vitrine : tarifs du site, offre fondateur à −30 %, code étudiant à
+     * demander par e-mail. Dans l'appli, Apple n'admet que l'achat intégré et aucune
+     * invitation à payer ailleurs (règle 3.1.1) ; la page d'abonnement s'y plie déjà
+     * (`/pricing`, `lib/natif/achat`), la vitrine non. L'appli ouvre « / » au lancement
+     * (`server.url`) : c'est CETTE règle qui l'envoie sur le tableau de bord, comme tout lien
+     * qui ramène à « / » (le logo des pages de connexion). Le réglage `appStartPath` de
+     * Capacitor n'est pas une alternative : sur iPhone il exige un fichier du même nom dans
+     * l'appli et la ferme s'il manque (voir `appli/capacitor.config.ts`). Temporaire (307) :
+     * la réponse dépend de qui demande, aucun cache ne doit la retenir pour un navigateur.
+     *
+     * ⚠️ `PacevoApp` est la signature de la coquille (`SIGNATURE_APPLI`, `lib/natif/appli`),
+     * recopiée ici parce que ce fichier ne peut pas importer `src/`. Next encadre la valeur
+     * par `^…$` : d'où les `.*` de part et d'autre. `tests/appli-native.test.ts` vérifie que
+     * les deux écritures restent la même.
+     */
+    const appli = [{
+      source: "/",
+      has: [{ type: "header" as const, key: "user-agent", value: ".*\\bPacevoApp\\b.*" }],
+      destination: "/dashboard",
+      permanent: false,
+    }];
     const canon = (process.env.DOMAINE_CANONIQUE ?? "").trim().toLowerCase();
-    if (!canon) return [];
+    if (!canon) return appli;
     const anciens = ["running-trail-empire-woad.vercel.app", `www.${canon}`, "pacevo.app", "www.pacevo.app"]
       .filter((h) => h !== canon);
-    return anciens.map((host) => ({
-      source: "/:path*",
-      has: [{ type: "host" as const, value: host }],
-      destination: `https://${canon}/:path*`,
-      permanent: true,
-    }));
+    return [
+      ...appli,
+      ...anciens.map((host) => ({
+        source: "/:path*",
+        has: [{ type: "host" as const, value: host }],
+        destination: `https://${canon}/:path*`,
+        permanent: true,
+      })),
+    ];
   },
   async headers() {
     /**
@@ -133,7 +160,6 @@ const nextConfig: NextConfig = {
       "https://tile.openstreetmap.org",
       "https://*.tile.openstreetmap.org",
       "https://*.tile.opentopomap.org",
-      "https://*.tile-cyclosm.openstreetmap.fr",
       "https://tile.waymarkedtrails.org",
       "https://data.geopf.fr",
       "https://wmts.geo.admin.ch",
@@ -168,8 +194,10 @@ const nextConfig: NextConfig = {
       ...(turnstile ? [`frame-src${turnstile}`] : []),
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' data:",
-      `img-src 'self' data: blob: ${supabase.https} https://images.unsplash.com https://images.pexels.com https://cdnjs.cloudflare.com https://icons.duckduckgo.com ${tuiles}`,
-      `connect-src 'self' ${supabase.https} ${supabase.wss} https://*.open-meteo.com https://api.bigdatacloud.net https://router.project-osrm.org ${tuiles}${turnstile}`,
+      // Unsplash, Pexels et DuckDuckGo ne sont plus chargés par le navigateur (03/12/2026) : les photos
+      // passent par `/img/…` (lib/images/relais) ou par l'optimiseur de Next, depuis notre domaine.
+      `img-src 'self' data: blob: ${supabase.https} https://cdnjs.cloudflare.com ${tuiles}`,
+      `connect-src 'self' ${supabase.https} ${supabase.wss} https://routing.openstreetmap.de ${tuiles}${turnstile}`,
       "worker-src 'self' blob:",
       "manifest-src 'self'",
       "report-uri /api/csp-report",

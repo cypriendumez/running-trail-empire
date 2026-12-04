@@ -5,6 +5,12 @@
  * les entrées absurdes (`tests/amis.crash.test.ts`).
  */
 
+/** Clé locale où la page publique /amis/<id> dépose l'intention de suivre avant la connexion. */
+export const CLE_SUIVRE = "pacevo.suivre";
+
+/** Le profil d'un athlète dans l'application : là où mènent le QR code et le lien partagé. */
+export const cheminProfil = (id: string) => `/dashboard/athletes/${id}`;
+
 /** Un identifiant Supabase : un UUID, et rien d'autre. */
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

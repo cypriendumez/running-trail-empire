@@ -1,7 +1,8 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
+import { creerAttenteJeton, type ResultatJeton } from "@/lib/auth/attenteJeton";
 
 /**
  * LE WIDGET CLOUDFLARE TURNSTILE (anti-robots), en sommeil sans clé.
@@ -10,7 +11,7 @@ import { toast } from "sonner";
  * connexion et inscription fonctionnent exactement comme avant. Posée → le script de Cloudflare
  * est chargé (autorisé dans la CSP de `next.config.ts` seulement dans ce cas), le widget reste
  * INVISIBLE sauf si Cloudflare a un doute (`appearance: "interaction-only"`), et le jeton obtenu
- * remonte par `onJeton`.
+ * remonte par `onJeton`. Un envoi passe par `jetonPourEnvoi`, qui l'attend s'il n'est pas encore là.
  *
  * ⚠️ UN JETON NE SERT QU'UNE FOIS (et expire en 5 minutes). Après chaque envoi, réussi ou non,
  * l'appelant doit appeler `reinitialiser()` : sinon le second essai part avec un jeton déjà
@@ -41,7 +42,19 @@ function chargerScript(): Promise<ApiTurnstile> {
   return chargement;
 }
 
-export type TurnstileRef = { reinitialiser: () => void };
+/**
+ * `attendreJeton` : le jeton, dès qu'il est là (`delaiMs` au plus). `bloque` : le script de
+ * Cloudflare ne s'est pas chargé (bloqueur de publicité, réseau d'entreprise) — rien ne viendra.
+ */
+export type { ResultatJeton };
+export type TurnstileRef = {
+  reinitialiser: () => void;
+  attendreJeton: (delaiMs: number) => Promise<ResultatJeton>;
+  /** Recrée le widget, cette fois VISIBLE (voir `jetonPourEnvoi`). */
+  relancer: () => void;
+  /** Le widget a déjà été relancé (il est visible) : le relancer encore effacerait une case en cours. */
+  estVisible: () => boolean;
+};
 
 /**
  * L'identifiant de LA notification « vérification anti-robot en cours » (09/11/2026, capture de
@@ -53,47 +66,156 @@ export type TurnstileRef = { reinitialiser: () => void };
 export const TOAST_CAPTCHA = "captcha-attente";
 
 /**
- * `onErreur` : le script ne se charge pas (bloqueur de publicité, réseau d'entreprise) ou le widget
- * échoue. Sans jeton, la connexion est refusée par GoTrue : l'écran doit DIRE pourquoi, au lieu de
- * répéter « patiente » sans fin (relecture du 08/11/2026).
+ * Combien de temps un envoi attend le jeton du widget INVISIBLE avant de le relancer, visible.
+ * D'ordinaire, le jeton arrive en 1 à 3 s ; au-delà de 6 s, le widget ne répond plus.
  */
-export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | null) => void; onErreur?: () => void; langue?: string }>(
-  function Turnstile({ onJeton, onErreur, langue }, ref) {
+export const PREMIERE_ATTENTE_MS = 6_000;
+/** Puis combien de temps il attend le jeton du widget relancé avant de dire que la vérification n'aboutit pas. */
+export const ATTENTE_JETON_MS = 15_000;
+
+/**
+ * LE JETON D'UN ENVOI (29/11/2026, capture de Cyprien sur Safari). Auparavant, un clic sur
+ * « Se connecter » avant l'arrivée du jeton (mot de passe rempli par le trousseau : clic
+ * immédiat) était REFUSÉ par « réessaie dans une seconde », et il fallait recliquer. Désormais
+ * l'envoi ATTEND le jeton, en le disant, puis repart seul. Sans jeton au bout de l'attente, on dit
+ * pourquoi : script bloqué → bloqueur de publicité ; sinon → la vérification n'aboutit pas (case
+ * à cocher, ou page à recharger). Rend `null` quand il faut abandonner l'envoi.
+ */
+export async function jetonPourEnvoi(
+  widget: RefObject<TurnstileRef | null>,
+  actuel: string | null,
+  messages: { attente: string; indisponible: string; delai: string },
+): Promise<string | null> {
+  if (actuel) return actuel;
+  // Widget absent (ne devrait pas arriver avec la clé posée) : on le dit, jamais d'abandon muet.
+  if (!widget.current) { toast.error(messages.delai, { id: TOAST_CAPTCHA, duration: 10000 }); return null; }
+  toast.loading(messages.attente, { id: TOAST_CAPTCHA });
+  // Déjà relancé (clic suivant) : il est visible, la personne coche peut-être sa case — on l'attend.
+  if (widget.current.estVisible()) return finir(await widget.current.attendreJeton(ATTENTE_JETON_MS), messages);
+  let r = await widget.current.attendreJeton(PREMIERE_ATTENTE_MS);
+  // ⚠️ LE WIDGET MUET (02/12/2026, capture de Cyprien sur Safari, deux échecs de suite au journal) :
+  // le widget invisible ne rendait ni jeton ni erreur, et rien ne le relançait. L'envoi attendait
+  // 15 s, disait « n'aboutit pas », et le clic suivant attendait LE MÊME widget bloqué : seule une
+  // page rechargée en sortait. Désormais, sans jeton au bout de quelques secondes, le widget est
+  // recréé, VISIBLE : Cloudflare repart de zéro et montre son état (case à cocher, « Succès »,
+  // ou son propre message d'échec) au lieu de travailler en silence. Le blocage va au journal.
+  if (!r.jeton && !r.bloque && !r.abandonne && widget.current) {
+    noterErreur("pas de jeton après 6 s, widget relancé (visible)");
+    widget.current.relancer();
+    r = await widget.current.attendreJeton(ATTENTE_JETON_MS);
+    if (!r.jeton && !r.bloque && !r.abandonne) noterErreur("toujours pas de jeton après la relance");
+  }
+  return finir(r, messages);
+}
+
+/** La fin d'une attente : le jeton, ou le message qui dit pourquoi on abandonne. */
+function finir({ jeton, bloque, abandonne }: ResultatJeton, messages: { indisponible: string; delai: string }): string | null {
+  if (jeton) { toast.dismiss(TOAST_CAPTCHA); return jeton; }
+  // Le formulaire a disparu pendant l'attente : rien à dire, surtout pas sur la page suivante.
+  if (abandonne) { toast.dismiss(TOAST_CAPTCHA); return null; }
+  toast.error(bloque ? messages.indisponible : messages.delai, { id: TOAST_CAPTCHA, duration: 10000 });
+  return null;
+}
+
+/**
+ * La famille du navigateur, sans rien de plus (ni version, ni système) : de quoi voir qu'un défaut
+ * ne touche que Safari, sans rien qui distingue une personne.
+ */
+function familleNavigateur(): string {
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  if (/Edg\/|EdgiOS\/|EdgA\//.test(ua)) return "Edge";
+  if (/Firefox\/|FxiOS\//.test(ua)) return "Firefox";
+  if (/Chrome\/|CriOS\//.test(ua)) return "Chrome";
+  if (/Safari\//.test(ua)) return "Safari";
+  return "autre";
+}
+
+/** Un code d'erreur de Cloudflare au journal (une fois par code et par page) : sans lui, on ne voit rien. */
+const codesNotes = new Set<string>();
+function noterErreur(code: string) {
+  if (typeof window === "undefined" || codesNotes.has(code)) return;
+  codesNotes.add(code);
+  void fetch("/api/log-error", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: "captcha", message: `Turnstile (navigateur, ${familleNavigateur()}) : erreur ${code}`, url: window.location.pathname }),
+  }).catch(() => {});
+}
+
+/**
+ * ⚠️ UNE ERREUR DU WIDGET N'EST PAS UN BLOCAGE (29/11/2026). Turnstile se relance SEUL après une
+ * erreur (`retry: "auto"`, doc Cloudflare « Client-side errors ») : un réseau lent ou un contrôle
+ * de Safari font passer par `error-callback`, puis le jeton arrive. Auparavant, la première erreur
+ * faisait afficher « désactive ton bloqueur de publicité » à quelqu'un qui n'en a pas. Seul un
+ * SCRIPT qui ne se charge pas vaut « bloqué » ; une erreur est notée au journal, et l'attente
+ * continue.
+ */
+export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | null) => void; langue?: string }>(
+  function Turnstile({ onJeton, langue }, ref) {
     const boite = useRef<HTMLDivElement>(null);
     const id = useRef<string | null>(null);
     const rappel = useRef(onJeton);
     rappel.current = onJeton;
-    const erreur = useRef(onErreur);
-    erreur.current = onErreur;
+    // 0 : le widget invisible du départ. Chaque relance (`relancer`) le recrée, visible.
+    const [relances, setRelances] = useState(0);
+    const relance = useRef(false);
+    const attente = useRef<ReturnType<typeof creerAttenteJeton> | null>(null);
+    attente.current ??= creerAttenteJeton();
+    const a = attente.current;
+
+    const publier = useCallback((jeton: string | null) => {
+      a.publier(jeton);
+      rappel.current(jeton);
+    }, [a]);
+
+    // Démontage : aucune attente ne reste pendante (son message d'échec surgirait ailleurs).
+    useEffect(() => () => a.abandonner(), [a]);
 
     useImperativeHandle(ref, () => ({
       reinitialiser: () => {
-        rappel.current(null);
+        publier(null);
         if (id.current && window.turnstile) window.turnstile.reset(id.current);
       },
-    }), []);
+      attendreJeton: (delaiMs: number) => a.attendre(delaiMs),
+      // Une seule relance par page : la suivante détruirait le widget visible et sa case en cours.
+      relancer: () => { if (relance.current) return; relance.current = true; setRelances((n) => n + 1); },
+      estVisible: () => relance.current,
+    }), [publier, a]);
 
     useEffect(() => {
       if (!CLE_TURNSTILE || !boite.current) return;
       let annule = false;
+      a.repartir();
+      rappel.current(null);
+      // ⚠️ SEUL L'ÉCHEC DU CHARGEMENT vaut « bloqué » (second argument de `then`) : une exception
+      // du rendu (clé refusée, paramètre) n'est pas un bloqueur de publicité — elle va au journal.
       chargerScript().then((t) => {
         if (annule || !boite.current) return;
-        id.current = t.render(boite.current, {
-          sitekey: CLE_TURNSTILE,
-          appearance: "interaction-only",
-          language: langue ?? "auto",
-          // Le jeton est là : l'attente annoncée n'a plus lieu d'être, on retire son message.
-          callback: (jeton: string) => { toast.dismiss(TOAST_CAPTCHA); rappel.current(jeton); },
-          "expired-callback": () => rappel.current(null),
-          "error-callback": () => { rappel.current(null); erreur.current?.(); },
-        });
-      }).catch(() => { rappel.current(null); erreur.current?.(); });
+        try {
+          id.current = t.render(boite.current, {
+            sitekey: CLE_TURNSTILE,
+            // Invisible d'abord, sauf doute de Cloudflare. Relancé (widget muet), il se MONTRE.
+            appearance: relances > 0 ? "always" : "interaction-only",
+            language: langue ?? "auto",
+            // Relance plus rapprochée que les 8 s par défaut : une attente de 15 s en laisse plusieurs.
+            "retry-interval": 3000,
+            // Le jeton est là : l'attente annoncée n'a plus lieu d'être, on retire son message.
+            callback: (jeton: string) => { toast.dismiss(TOAST_CAPTCHA); publier(jeton); },
+            "expired-callback": () => publier(null),
+            "error-callback": (code: string) => { publier(null); noterErreur(String(code)); return true; },
+            // Navigateur refusé par Cloudflare, case non cochée à temps : sans trace, on ne verrait rien.
+            "unsupported-callback": () => noterErreur("navigateur non pris en charge"),
+            "timeout-callback": () => noterErreur("case non cochée à temps"),
+          });
+        } catch (e) {
+          noterErreur(`rendu impossible (${e instanceof Error ? e.message.slice(0, 120) : "?"})`);
+        }
+      }, () => { a.bloquer(); rappel.current(null); });
       return () => {
         annule = true;
         if (id.current && window.turnstile) window.turnstile.remove(id.current);
         id.current = null;
       };
-    }, [langue]);
+    }, [langue, publier, a, relances]);
 
     if (!CLE_TURNSTILE) return null;
     return <div ref={boite} className="flex justify-center empty:hidden" />;

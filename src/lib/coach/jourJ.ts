@@ -18,7 +18,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { raceProjection, PART_PENALITE_CHALEUR, type RaceProjection } from "@/lib/running/fitness";
 import type { Socle } from "@/lib/running/vdot";
-import { heatAdvice } from "@/lib/weather/openMeteo";
+import { heatAdvice } from "@/lib/weather/meteo";
 import { planNutritionCourse, derouleCourse, TRANCHES_TEMPERATURE, type PlanNutrition, type DerouleCourse, type TrancheTemperature } from "@/lib/coach/nutritionCourse";
 
 export type EntreeJourJ = {

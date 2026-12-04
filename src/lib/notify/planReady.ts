@@ -319,9 +319,14 @@ export async function sendPlanReadyEmail(
   // indépendant : si l'e-mail échoue mais que le push part, l'athlète est quand même prévenu ;
   // sans clés VAPID posées, `envoyerPush` ne fait rien. On n'attend pas ce résultat pour
   // conclure — le canal principal reste l'e-mail.
+  // ⚠️ LE PRÉNOM DU PROFIL SEUL, JAMAIS LE DÉBUT DE L'ADRESSE (03/12/2026). La notification passe
+  // par Apple (ou le navigateur) : la politique de confidentialité (§5) annonce « ton prénom s'il
+  // figure dans ton profil ». Le repli `email.split("@")[0]` de l'e-mail y envoyait une partie
+  // de l'adresse que la politique ne déclare pas.
+  const prenomProfil = String(p.full_name ?? "").trim().split(/\s+/)[0];
   void envoyerPush(opts.userId, {
     title: mail.subject,
-    body: `${firstName}, ta séance du jour t'attend.`,
+    body: prenomProfil ? `${prenomProfil}, ta séance du jour t'attend.` : "Ta séance du jour t'attend.",
     url: `${appUrl}/dashboard`,
     tag: "plan-pret",
   }).catch(() => {});
