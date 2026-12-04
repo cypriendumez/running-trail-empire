@@ -345,6 +345,35 @@ async function main() {
       }
     });
 
+    await test("achat Google : l'éditeur reçoit la marche à suivre lue chez Google et RevenueCat (04/12/2026)", async () => {
+      envois = [];
+      await retractationStore(avecEtat({ ...ETAT_STORE, magasin: "google" }).client, DEMANDE);
+      const editeur = envois.find((e) => e.to[0] === "editeur@exemple.fr");
+      assert.ok(editeur, "l'éditeur n'est pas prévenu");
+      // Le montant promis est partiel : la voie est le remboursement partiel du SITE de la Play Console.
+      assert.match(editeur.text, /remboursement PARTIEL sur le SITE de la Play Console/, "l'éditeur ne sait pas où faire le remboursement partiel");
+      // RevenueCat ne détecte que « refund and revoke », et l'aide de Google ne dit pas qu'un partiel révoque :
+      // l'éditeur annule donc l'abonnement et retire l'accès lui-même.
+      assert.match(editeur.text, /annuler ensuite l'abonnement dans la Play Console/, "l'éditeur ne sait pas qu'il doit annuler l'abonnement après un partiel");
+      assert.match(editeur.text, /retirer l'accès à la main/, "l'éditeur ne sait pas qu'il doit retirer l'accès après un partiel");
+      // Certains moyens de paiement refusent le partiel : il reste le remboursement total.
+      // Le total rend plus que la promesse des CGV : la consigne le dit, sans en faire une étape.
+      assert.match(editeur.text, /Si le moyen de paiement refuse le partiel[^.]*: rien n'est décidé ; rembourser en entier rendrait PLUS que la part promise/, "le remboursement total est prescrit sans dire qu'il dépasse les CGV");
+      // Le champ montant de Google est hors taxes : le pourcentage évite de rembourser trop.
+      assert.match(editeur.text, /de préférence un POURCENTAGE, car le champ montant attend un montant HORS TAXES/, "l'éditeur risque de saisir le prix payé dans le champ hors taxes");
+      // Le webhook ne coupe l'accès que sur un remboursement reconnu ou une EXPIRATION (revenuecat.ts),
+      // formats non vérifiés chez Google : l'éditeur vérifie.
+      assert.match(editeur.text, /vérifier que l'accès Pacevo est coupé \(le webhook ne coupe l'accès que sur un remboursement reconnu ou une expiration/, "l'éditeur croit que l'accès se coupe tout seul après un remboursement total");
+      // Google : un abonnement annulé ne peut pas être rétabli (aide, l. 221) ; si UNCANCELLATION arrive
+      // quand même, le webhook rouvre Premium (UNCANCELLATION dans ACTIFS).
+      assert.match(editeur.text, /un abonnement annulé ne peut pas être rétabli ; si un événement de réactivation \(UNCANCELLATION\) arrive quand même/, "l'éditeur ignore qu'une réactivation rouvrirait l'accès");
+      assert.doesNotMatch(editeur.text, /réactive son abonnement avant la fin|ne le coupe que s'il reconnaît un remboursement/, "la consigne contredit l'aide de Google ou le webhook");
+      // Ce que les sources ne décrivent pas ne s'écrit pas comme un fait (relecture du 04/12/2026).
+      assert.doesNotMatch(editeur.text, /ne rembourse qu'en entier|ne voit pas un remboursement partiel|tout seuls|sinon il se renouvelle/, "la consigne affirme ce que les sources ne disent pas");
+      // L'ancienne consigne renvoyait à une vérification désormais faite.
+      assert.doesNotMatch(editeur.text, /n'y est pas vérifié/, "la consigne dit encore que le partiel n'est pas vérifié");
+    });
+
     await test("délai dépassé, date de souscription inconnue, ou abonnement du site : rien n'est enregistré", async () => {
       envois = [];
       const tard = await retractationStore(avecEtat(ETAT_STORE).client, { ...DEMANDE, maintenant: new Date("2027-03-30T12:00:00Z") });
