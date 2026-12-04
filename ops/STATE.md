@@ -1,6 +1,6 @@
 # État de l'équipe d'agents Pacevo
 
-*Tenu par `@Nexus`. Mis à jour le 27/11/2026 (routine Direction : relevé par commandes, synthèse de `@Atlas`, état de `@Nexus`) ; auparavant le 13/11/2026 à 7 h ; retouché en session le 16/11/2026 (production, PR #47, #51, #54, #55 et #56) et le 19/11/2026 (contrôle des agents : journaux des routines, tâches du Mac, GitHub Actions). Chaque ligne dit ce qui TOURNE VRAIMENT,
+*Tenu par `@Nexus`. Mis à jour le 04/12/2026 vers 6 h (routine Direction : relevé corrigé par `@Atlas`, revérifié par commandes par `@Nexus`) ; auparavant le 27/11/2026 (routine Direction) et le 13/11/2026 à 7 h ; retouché en session le 16/11/2026 (production, PR #47, #51, #54, #55 et #56) et le 19/11/2026 (contrôle des agents : journaux des routines, tâches du Mac, GitHub Actions). Chaque ligne dit ce qui TOURNE VRAIMENT,
 pas ce qui est prévu : un agent écrit dans la constitution mais sans routine planifiée n'existe pas.*
 
 > ⚠️ **Dépôt PUBLIC** (`cypriendumez/running-trail-empire`). Rien de personnel, de comptable ni
@@ -26,7 +26,7 @@ soir au 19/11 à 12 h.** Journal : `rate_limit: rejected (seven_day)`, passage a
 Bugs (17/11 23 h, 18/11 6 h et 23 h, 19/11 6 h : les quatre ont duré une dizaine de secondes ; journaux lus
 pour 17/11 23 h et 19/11 6 h) et le courrier de `@Concierge` (19/11, aussi le 11/11). Les routines de nuit sont
 les premières à tomber quand les sessions de la semaine ont consommé la limite : un passage de moins de
-30 s est un refus, pas un RAS. Les 7 routines sont actives (`RemoteTrigger list`, 19/11).
+30 s est un refus, pas un RAS. Les 7 routines d'alors étaient actives (`RemoteTrigger list`, 19/11) ; Cartographe s'y ajoute le 28/11.
 
 | Routine | Agents | Quand (heure de Paris) | Modèle |
 |---|---|---|---|
@@ -34,10 +34,13 @@ les premières à tomber quand les sessions de la semaine ont consommé la limit
 | Blog Pacevo, un article sourcé | `@Plume` (+ visa `@Mercator` depuis le 09/11, à prouver) | le 1er et le 15, 3 h | Opus 5 |
 | Blog Pacevo, sujets | `@Plume` (+ visa `@Mercator` depuis le 09/11, à prouver) | lundi 3 h 30 | Sonnet 5 |
 | Coach Pacevo | `@Sparring`, `@SafeRun` (+ visa `@HeadCoach` depuis le 09/11, à prouver) | lundi 5 h | Opus 5.5 |
-| Direction Pacevo | `@Nexus`, `@PostMortem`, `@Greffier` (+ `@Atlas`, `@Strategos`, `@Trésorier`, appelés le 13/11 et le 27/11) | vendredi 6 h | Sonnet 5.5 |
-| Gazette Pacevo, édition de la lettre (demandée le 10/11 ; passages prouvés par les PR #51 du 15/11 et #65 du 22/11) | `@Gazette` (+ visa `@Maestro`) : une PR, Cyprien fusionne | dimanche 22 h 30 | Opus 5.5 |
+| Direction Pacevo | `@Nexus`, `@PostMortem`, `@Greffier` (+ `@Atlas`, `@Strategos`, `@Trésorier`, appelés le 13/11, le 27/11 et le 04/12) | vendredi 6 h | Sonnet 5.5 |
+| Gazette Pacevo, édition de la lettre (demandée le 10/11 ; passages prouvés par les PR #51 du 15/11, #65 du 22/11 et #112 du 29/11) | `@Gazette` (+ visa `@Maestro`) : une PR, Cyprien fusionne | dimanche 22 h 30 | Opus 5.5 |
 | Sécurité et veille Pacevo | `@Bunker`, `@Vault`, `@Radar` (+ contrôle de la sauvegarde publique ; + visas `@Architect` et `@Mercator` depuis le 09/11, à prouver) | le 5 du mois, 4 h | Sonnet 5.5 |
-| Cartographe Pacevo (créée le 28/11/2026, 1er passage le 02/12 à prouver) | `@Cartographe` n°82 (+ visas `@Trésorier` et `@Oracle`) : parcours de sources à licence ouverte en PR, Cyprien fusionne | mercredi 2 h | Fable 5.2 |
+| Cartographe Pacevo (créée le 28/11/2026 ; **1er passage du 02/12 NON PROUVÉ** : ni PR, ni branche, ni trace dans `ops/parcours/`) | `@Cartographe` n°82 (+ visas `@Trésorier` et `@Oracle`) : parcours de sources à licence ouverte en PR, Cyprien fusionne | mercredi 2 h | Fable 5.2 |
+
+Une routine `@Dossard` (n°83, « jeudi 2 h ») est annoncée comme « déjà créée » par le corps de la PR #115 (ouverte) : aucune
+correction de la constitution ne la couvre, aucun passage n'est prouvé. Elle ne figure pas dans ce tableau (voir « BLOQUÉES », point 14).
 
 **Tâches locales (Mac de Cyprien, app Claude)** : elles écrivent dans `~/Desktop/Pacevo/`, ce
 qu'une routine cloud ne peut pas faire. Leur état n'est pas visible depuis le cloud.
@@ -48,9 +51,10 @@ qu'une routine cloud ne peut pas faire. Leur état n'est pas visible depuis le c
 | Sauvegarde chiffrée de la base | `@TimeMachine` | dimanche 11 h |
 
 **Tâches GitHub Actions** (suivies dans /admin › Automatisation) : synchro du coach, sauvegarde
-hebdomadaire des tables publiques (dimanche 03 h 20), newsletter, veille des courses. Au 19/11 :
-les 60 derniers passages (12 tâches) tous réussis ; sauvegarde publique réussie le 15/11 ; lettre du
-lundi partie le 16/11 ; `@Vigie` réussie le 19/11 à 04:35 UTC.
+hebdomadaire des tables publiques (dimanche 03 h 20), newsletter, veille des courses. Au 04/12 :
+17 workflows, les 100 derniers passages depuis le 27/11 tous réussis ; sauvegarde publique réussie le 29/11
+(12:08 UTC) ; lettre du 30/11 partie (ordre automatique, la PR #112 n'étant pas fusionnée) ; `@Vigie` réussie le
+03/12 à 04:23 UTC. Les workflows des applis iPhone et Android n'ont tourné que sur `pull_request` : rien n'est parti vers les stores.
 `@Vigie` (`vigie.yml`) sonde pacevo.fr : demandé toutes les 30 min, mais GitHub ne lance les
 planifications de ce dépôt que toutes les 3 à 4 heures (mesuré le 09/11 : 2 passages planifiés en
 15 h, comme `sync-coach`). Ce trou est comblé depuis le 09/11 par **UptimeRobot** (offre gratuite,
@@ -60,82 +64,86 @@ https://pacevo.fr (HTTP 200) et https://pacevo.fr/version.json (alerte si « com
 **Production** (13/11) : pacevo.fr sert 96f288c1 (fusion de #45), `main` est à ff51926 (fusion de
 #46). Une fusion de retard, déploiement sur GO de Cyprien (`/deployer`).
 **Production au 16/11** (relevé en session, 15 h 40) : pacevo.fr sert `8476e160`, la tête de `main` avant
-la fusion de la PR #54 (#48, #49, #50, #52, #53, #55 et #56 en ligne ; #47 et #54 ne changent que `ops/` et
-des tests). Plus de retard de code.
+la fusion de la PR #54. Plus de retard de code.
 **Production au 19/11** (relevé en session) : pacevo.fr sert `24637bab`, la tête de `main` (#57 à #61 en ligne).
-Plus de retard de code.
-**Production au 23/11** (relevé en session, `pacevo.fr/version.json`) : pacevo.fr sert `5a536813`, la tête de `main`
-depuis le 20/11 (#63, antécédents qui interdisent l'effort maximal, et #64, plafond de volume après plus de 28 jours
-d'arrêt, en ligne). Plus de retard de code.
-**Production au 26/11 au soir** (relevé en session, `pacevo.fr/version.json`, `npm run enligne` identique à HEAD) :
-pacevo.fr sert `04b650c0`, qui contient #67 (suites du long arrêt et petites semaines de reprise), #68 (cadre de santé
-des coureurs exemptés) et #70 (suites de la reprise : footings à la longueur habituelle, espacés, lignes droites une
-fois la règle finie). Aucune fusion de retard.
+**Production au 23/11** (relevé en session) : pacevo.fr sert `5a536813`, la tête de `main` depuis le 20/11 (#63, #64 en ligne).
+**Production au 26/11 au soir** (relevé en session) : pacevo.fr sert `04b650c0` (#67, #68, #70 en ligne).
+**Production au 27/11** (routine Direction) : pacevo.fr sert `87a983e8` = tête de `main` (#72 en ligne).
+**Production au 04/12** (routine Direction, `pacevo.fr/version.json` relu le 04/12, commit daté du 03/12 à 23 h 59) :
+pacevo.fr sert `59550a83` = tête de `main` (fusion de la PR #140). **Aucun retard, rien à déployer.**
 
-**Relevé du 27/11 (routine Direction, par commandes)** : pacevo.fr sert `87a983e8` = tête de `main` (PR #72, plein écran
-de l'enregistrement). Aucune fusion de retard. PR ouvertes : #65 (Gazette, édition du 23/11, brouillon « sans visa » : `@Maestro`
-a renvoyé deux fois, ouverte depuis le 22/11) et #66 (Coach du 23/11, brouillon « sans visa » : `@HeadCoach` a renvoyé deux
-fois, ouverte depuis le 23/11) : toutes deux attendent Cyprien depuis moins de 7 jours. Fermée sans fusion depuis le 20/11 :
-aucune. Fusionnées depuis le 20/11 : #63, #64, #67 à #72. Aucune PR « Direction » depuis #47 (13/11) : le passage du 20/11 n'a
-laissé ni PR ni trace dans le dépôt. GitHub Actions : les 60 derniers passages réussis ; sauvegarde publique réussie le 22/11
-(dimanche), lettre du lundi partie le 23/11, `@Vigie` réussie le 27/11 à 02:18 UTC. `npm test` échoue seulement sur `auth.crash`
-dans le cloud (pas de DNS), comme avant (leçon du 09/11).
-**Passage Direction du 27/11** : branche `direction/2026-11-27` (synthèse de `@Atlas` dans `ops/ATLAS_SYNC.md`, verdict RENVOYÉ ; en-tête de `ops/greffier/API-MONTRES.md` relu par `@Greffier` ; deux leçons ajoutées par `@PostMortem`). Faits du relevé revérifiés par `@Nexus` (PR, production, Actions, CSP). Fusion sur GO de Cyprien.
+**Relevé du 04/12 (routine Direction, corrigé par `@Atlas`, revérifié par `@Nexus`)** : 258 commits sur `main` depuis le
+27/11 (65 en première parenté). PR #74 à #140 fusionnées, sauf #112 et #115 (65 PR) ; aucune fermée sans fusion. PR
+ouvertes : #65 et #66 (brouillons « [Sans visa] », ouverts depuis 12 et 11 jours), #73 (Direction du 27/11, qui porte aussi ce
+passage), #112 (Gazette du 30/11, date passée), #115 (« [À REVOIR] », catalogue des courses et routine `@Dossard`). Toutes les
+PR de la semaine viennent de sessions de Cyprien, sauf #73 et #112. Le relevé brut de la routine (« environ 35 commits »,
+« #109 à #140 ») était lu sur une première page tronquée : leçon du 04/12.
+**Passage Direction du 04/12** : branche `direction/2026-11-27` (PR #73), synthèse de `@Atlas` dans `ops/ATLAS_SYNC.md`
+(verdict RENVOYÉ), en-tête de `ops/greffier/API-MONTRES.md` relu par `@Greffier` le 04/12, trois leçons ajoutées par
+`@PostMortem`. **La PR #73 ne se fusionne avec ce passage que sur GO de Cyprien.**
 
 ## Vague 1 : 12 agents sur 12 en place
 
 | # | Agent | État | Preuve / remarque |
 |---|---|---|---|
-| 1 | `@Nexus` | **EXÉCUTÉ** | 13/11 (Direction, 1er passage) : ce fichier et le point de 2 minutes, à partir de `ops/ATLAS_SYNC.md`. 27/11 (Direction) : ce fichier et le point, faits du relevé revérifiés par commandes. Aucune trace d'un passage le 20/11. |
-| 3 | `@Sparring` | **EXÉCUTÉ** | 09/11 (5 h) : profil marathonien sub-3 h ajouté ; 2 défauts du plan trouvés (« /km/km », seuil 3 jours après un marathon), PR #4 fusionnée et en ligne (1e2173c). 16/11 (5 h) : profil 7 (emploi du temps chaotique) éprouvé, PR #54 (tests et matrice seuls) ; les 8 profils de la matrice ont un test (`ops/sparring/PROFILS.md`) ; un défaut de reprise trouvé, corrigé par la PR #57, en ligne au 19/11 (voir « BLOQUÉES », point 8). 23/11 (5 h) : PR #66 en brouillon sans visa (voir « BLOQUÉES », point 11). |
-| 7 | `@SafeRun` | **EXÉCUTÉ** | 16/11 (Coach) : `kine.crash`, `douleurs-course` et `sante` verts ; Kiné IA toujours retiré ; aucun diagnostic dans les textes servis après une douleur ; rien à corriger (PR #54). |
-| 8 | `@Sweeper` | **EXÉCUTÉ** | 08/11 : pacevo.fr joignable depuis le cloud (version lue), aucun défaut sur 24 h. Filtre `localhost` en place à la source depuis le 06/11. Depuis le 09/11 à 23 h : aucune PR « Bugs ». Journal du 16/11 à 23 h lu le 19/11 : vrai RAS (`error_logs` vide hors source `reseau` sur 24 h, aucune PR ouverte). Du 17/11 à 23 h au 19/11 à 6 h : quatre passages refusés par la limite hebdomadaire. Depuis le 20/11 : aucune PR « Bugs », journaux non lus. |
-| 9 | `@Bunker` | **EXÉCUTÉ** | 08/11 : 23 → 9 failles de dépendances, Next.js 16.4.5, déployé. Restent `zod` (importé nulle part) et la chaîne ESLint (non utilisée). |
-| 10 | `@Vault` | PLANIFIÉ | Sécurité, le 5/12. Lecture seule ; une faille non corrigée ne va jamais dans le dépôt. |
-| 21 | `@Plume` | **EXÉCUTÉ** | 09/11 : PR #6 « Courir dans le froid et la nuit » (p16) fusionnée et en ligne (e738e78), née de la relance manuelle du 07/11, avant le visa `@Mercator`. 15/11 (3 h) : PR #50 « Le sommeil », double relecture `verificateur-sources` et visa `@Mercator` ACCORDÉ, fusionnée. Blog sujets du 16/11 (journal lu le 19/11) : 6 sujets, RENVOYÉ par `@Mercator` (doublon de p17, chiffre « 14 000 courses » périmé, sujet contraire à `repriseArret.ts`), puis VISA ACCORDÉ à 5 sujets ; rapport rendu dans le journal, pas de PR (normal pour cette routine). Blog sujets du 23/11 : journal non lu. |
-| 26 | `@Radar` | PLANIFIÉ | Sécurité et veille, le 5/12. Sites des concurrents autorisés dans le réseau cloud. |
-| 34 | `@Greffier` | **EXÉCUTÉ** | 13/11 (Direction, 1er passage) : `ops/greffier/API-MONTRES.md` mis à jour (Strava : interdiction IA confirmée par l'API Policy 2026 ; Garmin : la page officielle ne dit plus « suspendu », reprise non confirmée). Visa `@Trésorier` RENVOYÉ, puis ACCORDÉ le 16/11. 27/11 (Direction) : en-tête relu par mots-clés (Garmin, Strava, Suunto, Polar ; COROS refusé par le réseau, HTTP 403) ; visa `@Trésorier` BLOQUÉ (voir « BLOQUÉES », point 9). |
+| 1 | `@Nexus` | **EXÉCUTÉ** | 13/11, 27/11 et 04/12 (Direction) : ce fichier et le point de 2 minutes, faits du relevé revérifiés par commandes (PR par l'API REST, production, Actions, `git log --since`). Aucune trace d'un passage le 20/11. |
+| 3 | `@Sparring` | **EXÉCUTÉ** | 09/11 (5 h) : PR #4 fusionnée et en ligne. 16/11 (5 h) : profil 7 éprouvé, PR #54 ; défaut de reprise corrigé par #57 (voir « BLOQUÉES », point 8). 23/11 (5 h) : PR #66 en brouillon sans visa (point 11). 30/11 (5 h) : ni PR ni trace, journal non lu. |
+| 7 | `@SafeRun` | **EXÉCUTÉ** | 16/11 (Coach) : `kine.crash`, `douleurs-course` et `sante` verts ; Kiné IA toujours retiré ; rien à corriger (PR #54). 30/11 : passage Coach sans trace, journal non lu. |
+| 8 | `@Sweeper` | **EXÉCUTÉ** | 08/11 : pacevo.fr joignable depuis le cloud, aucun défaut sur 24 h. Journal du 16/11 à 23 h lu le 19/11 : vrai RAS. Du 17/11 à 23 h au 19/11 à 6 h : quatre passages refusés par la limite hebdomadaire. Depuis le 20/11 (04/12 compris) : aucune PR « Bugs », journaux non lus. |
+| 9 | `@Bunker` | **EXÉCUTÉ** | 08/11 : 23 → 9 failles de dépendances, Next.js 16.4.5, déployé. Restent `zod` (importé nulle part) et la chaîne ESLint (non utilisée). Prochain passage : 05/12. |
+| 10 | `@Vault` | PLANIFIÉ | Sécurité, le 05/12 à 4 h. Lecture seule ; une faille non corrigée ne va jamais dans le dépôt. |
+| 21 | `@Plume` | **EXÉCUTÉ** | 09/11 : PR #6 fusionnée et en ligne. 15/11 (3 h) : PR #50 « Le sommeil », visa `@Mercator` ACCORDÉ, fusionnée. Blog sujets du 16/11 (journal lu le 19/11) : RENVOYÉ puis VISA ACCORDÉ à 5 sujets. Blog sujets du 23/11 et du 30/11, Blog article du 01/12 : aucune PR, journaux non lus. |
+| 26 | `@Radar` | PLANIFIÉ | Sécurité et veille, le 05/12. Sites des concurrents autorisés dans le réseau cloud. |
+| 34 | `@Greffier` | **EXÉCUTÉ** | 13/11 (Direction) : `ops/greffier/API-MONTRES.md` mis à jour (Strava : interdiction IA confirmée). 27/11 : en-tête relu par mots-clés (COROS : HTTP 403). 04/12 : en-tête relu (HTTP 200 sur Garmin, Suunto, Polar et l'API Policy Strava) ; visa `@Trésorier` BLOQUÉ pour la 2ᵉ fois (voir « BLOQUÉES », point 9). |
 | 48 | `@TimeMachine` | **EXÉCUTÉ** | 08/11 : 1re sauvegarde chiffrée complète de la base, relue et recomptée. Tâche locale chaque dimanche. **Le passage du 15/11 n'a rien produit** (aucune archive, aucune trace de passage dans l'app, cause inconnue) : 11 jours sans sauvegarde privée. Relancé en session le 19/11 : archive du 19/11 VALIDE (51 tables, 20 184 lignes, 12 comptes, 8,9 Mo), 2 archives gardées ; `journal.md` créé dans le dossier des sauvegardes (hors dépôt) pour voir un dimanche manqué. Passage du 22/11 non constaté (Mac, invisible depuis le cloud). |
 | 61 | `@Concierge` | **EXÉCUTÉ** | 09/11 (8 h 05, 1er passage) : 9 fils classés, 1 brouillon propre (trou « à compléter » au lieu d'inventer), 0 envoi, briefing écrit dans `~/Desktop/Pacevo/`. Du 09/11 au 19/11 (relevé sur le Mac) : 8 passages réussis sur 11 jours ; échecs les 11/11 et 19/11 (limite hebdomadaire), aucun passage les 14, 15 et 18/11, plusieurs passages tardifs (Mac éteint ou en veille à 8 h, probablement). Courrier du 19/11 relancé en session. Le connecteur ne voit pas le Spam. Depuis le 20/11 : non constaté (Mac). |
-| 64 | `@PostMortem` | **EXÉCUTÉ** | 13/11 (Direction) : leçons de la semaine ajoutées à `ops/memory/LESSONS_LEARNED.md` (rechute FC max datée du 12/11, clause incorporée par renvoi, visa = bloc tagué). Visa `@Strategos` RENVOYÉ, puis ACCORDÉ le 16/11. 27/11 (Direction) : deux leçons ajoutées (raisons de la Gazette ; CSP et destinataires de la confidentialité) ; visa `@Strategos` redemandé (voir « BLOQUÉES », point 13). |
+| 64 | `@PostMortem` | **EXÉCUTÉ** | 13/11 et 27/11 (Direction) : leçons ajoutées (voir les passages précédents). 04/12 (Direction) : trois leçons (clone superficiel et « no merge base » ; BLOQUÉ répété de `@Trésorier` ; relevé hebdomadaire tronqué par la pagination). `@Strategos` a RENVOYÉ la première, texte corrigé, visa non redemandé ; la troisième n'est couverte par aucun visa (voir « BLOQUÉES », point 13). |
 
-## Direction (créée le 09/11/2026) : 11 unités définies, 7 branchées dans les routines, passages Direction le 13/11 et le 27/11
+## Direction (créée le 09/11/2026) : 11 unités définies + `@Cartographe` (n°82), passages Direction le 13/11, le 27/11 et le 04/12
 
 Organigramme, rattachements et statuts : `ops/direction/README.md` (source unique, gardée par
 `tests/organigramme.test.ts`) ; fiches : `.claude/agents/` (sous-agents en lecture seule, modèle `opus`) ; textes à
 ajouter aux routines : `ops/direction/routines/`. Chaîne : agent → directeur de pôle → `@Atlas` → `@Nexus` → Cyprien.
 Aucune routine ni quota en plus : un directeur relit dans le passage de son agent, seulement s'il y a une PR ou un
-rapport. Statut honnête : « DÉFINI » tant qu'aucune routine n'appelle le sous-agent ; « ACTIF (dans …) » après un
+rapport (seule exception : la routine Cartographe, correction 16). Statut honnête : « DÉFINI » tant qu'aucune routine n'appelle le sous-agent ; « ACTIF (dans …) » après un
 premier passage prouvé (`list_runs`, `get_run_log`). Textes appliqués le 09/11/2026 vers 10 h avec le GO de Cyprien.
 
 **Premier bilan (`ops/ATLAS_SYNC.md`, 13/11) : RENVOYÉ.** Les 43 PR fusionnées depuis le 09/11 (#4 à #46) n'ont
-aucun visa de directeur au format exigé (tag, verdict, grille, « Ce que je n'ai pas pu vérifier ») ; huit ne
-portent qu'une mention résumée. Seules #4 (Coach) et #6 (Blog p16) viennent de routines, avant le branchement ;
-toutes les autres viennent de sessions de Cyprien, qui ne sont pas tenues au visa aujourd'hui.
+aucun visa de directeur au format exigé.
 
-**Deuxième bilan (`ops/ATLAS_SYNC.md`, semaine du 20 au 27/11) : RENVOYÉ.** Aucune PR de #63 à #72 n'a de visa au format ; #65 et #66 sont des brouillons renvoyés deux fois ; #72 ajoute un hébergeur de fonds de carte absent de la politique de confidentialité (qui omet aussi neuf autres hébergeurs de tuiles déjà appelés par le code) ; visa `@Trésorier` BLOQUÉ ; passage Direction du 20/11 sans trace.
+**Deuxième bilan (semaine du 20 au 27/11) : RENVOYÉ.** Aucune PR de #63 à #72 n'a de visa au format ; #65 et #66 renvoyés deux fois ; #72 et la politique de confidentialité (corrigée depuis, le 03/12) ; visa `@Trésorier` BLOQUÉ ; passage Direction du 20/11 sans trace.
+
+**Troisième bilan (semaine du 27/11 au 04/12) : RENVOYÉ.** Aucune des 68 PR créées (#73 à #140) n'a de visa au format
+(tag, verdict, grille, « Ce que je n'ai pas pu vérifier », « Pour @Atlas ») ; sept citent un directeur en mention résumée ;
+#112 porte « VISA ACCORDÉ » de `@Maestro` sans grille. #115 annonce une routine `@Dossard` (n°83) et un agent `@Themis`
+(n°84) hors constitution. Selon `@Atlas`, #100 (relecture « ÉCHOUE ») et #102 (3ᵉ verdict `@Trésorier` RENVOYÉ, qui crée
+`@Cartographe`) ont été fusionnées par le compte propriétaire : c'est la décision de Cyprien, rapportée sans être jugée.
+Dépendances non relues : `@Architect` sur #74, #98, #121, #134 (`autoPlan.ts`) ; `@Maestro` sur 43 PR qui touchent l'i18n ;
+`@Conductor` sur les fonctions IA et les applis ; `@Trésorier` sur 14 PR de texte légal ou de prix ; `@Oracle` sur les parcours.
 
 | # | Agent | Rôle | État | Routine (premier passage à prouver) |
 |---|---|---|---|---|
-| 1 | `@Nexus` | directeur général délégué, bras droit | ACTIF | Direction ; passages comme sous-agent `nexus` le 13/11 et le 27/11 |
-| 71 | `@Atlas` | directeur adjoint des opérations, bras gauche | DÉFINI, branché le 09/11 ; appelé le 13/11 et le 27/11 (synthèses rendues, RENVOYÉ les deux fois) | Direction (vendredi) ; ACTIF après lecture du journal du 13/11 |
-| 72 | `@Strategos` | pôle A, stratégie et qualité des agents | DÉFINI, branché le 09/11 ; appelé le 13/11 (RENVOYÉ sur les leçons) et le 27/11 (ACCORDÉ avant l'ajout des deux leçons du 27/11, redemandé) | Direction ; ACTIF après lecture du journal du 13/11 |
+| 1 | `@Nexus` | directeur général délégué, bras droit | ACTIF | Direction ; passages comme sous-agent `nexus` le 13/11, le 27/11 et le 04/12 |
+| 71 | `@Atlas` | directeur adjoint des opérations, bras gauche | DÉFINI, branché le 09/11 ; appelé le 13/11, le 27/11 et le 04/12 (synthèses rendues, RENVOYÉ les trois fois ; relevé du 04/12 corrigé par lui) | Direction (vendredi) ; ACTIF après lecture d'un journal Direction |
+| 72 | `@Strategos` | pôle A, stratégie et qualité des agents | DÉFINI, branché le 09/11 ; appelé le 13/11, le 27/11 et le 04/12 (RENVOYÉ sur la 1re leçon du 04/12, visa non redemandé) | Direction ; ACTIF après lecture d'un journal Direction |
 | 73 | `@Chancelier` | pôle B, secrétaire général | DÉFINI, branché le 09/11 | Courrier (Mac, 8 h), après `@Concierge` ; non visible depuis le cloud |
-| 74 | `@HeadCoach` | pôle C, directeur scientifique | DÉFINI, branché le 09/11 ; appelé le 16/11 (deux visas RENVOYÉ recopiés dans la PR #54 de la routine, puis VISA ACCORDÉ en session le 16/11) et le 23/11 (deux RENVOYÉ recopiés dans la PR #66) | Coach (lundi 5 h), avant la PR ; ACTIF après lecture du journal du 16/11 |
+| 74 | `@HeadCoach` | pôle C, directeur scientifique | DÉFINI, branché le 09/11 ; appelé le 16/11 (visas recopiés dans #54) et le 23/11 (deux RENVOYÉ dans #66) ; aucun visa au format sur #74, #113, #117, #120 | Coach (lundi 5 h), avant la PR ; ACTIF après lecture du journal du 16/11 |
 | 75 | `@Architect` | pôle D, technique et sécurité | DÉFINI, branché le 09/11 | Bugs (6 h, 23 h) et Sécurité et veille (le 5) ; aucun visa prouvé |
-| 76 | `@Maestro` | pôle E, produit et design | DÉFINI ; appelé dans la Gazette (PR #51 du 15/11, BLOQUÉ ; PR #65 du 22/11, deux RENVOYÉ) | Gazette (dimanche 22 h 30) ; à la demande sur toute PR d'interface |
-| 77 | `@Mercator` | pôle F, marketing | ACTIF (Blog) : visa dans la PR #50 (15/11) et dans le journal des sujets du 16/11, lu le 19/11 (RENVOYÉ puis VISA ACCORDÉ) | Blog (le 1er et le 15, lundi) et Sécurité et veille (rapport de `@Radar`, le 5/12) |
+| 76 | `@Maestro` | pôle E, produit et design | DÉFINI ; appelé dans la Gazette (#51 BLOQUÉ ; #65 deux RENVOYÉ ; #112 VISA ACCORDÉ sans grille ni « Pour @Atlas ») | Gazette (dimanche 22 h 30) ; à la demande sur toute PR d'interface |
+| 77 | `@Mercator` | pôle F, marketing | ACTIF (Blog) : visa dans la PR #50 (15/11) et dans le journal des sujets du 16/11, lu le 19/11 | Blog (le 1er et le 15, lundi) et Sécurité et veille (rapport de `@Radar`, le 05/12) |
 | 78 | `@Alliance` | pôle G, commercial et partenariats | DÉFINI | avec son pôle (en attente) ; à la demande |
-| 79 | `@Trésorier` | pôle H, finance et juridique | DÉFINI, branché le 09/11 ; appelé le 13/11 (RENVOYÉ sur `API-MONTRES.md`) et le 27/11 (BLOQUÉ : lecture des pages officielles refusée par ses permissions) | Direction ; ACTIF après lecture du journal du 13/11 |
-| 80 | `@Oracle` | pôle I, données | DÉFINI, branché le 28/11 dans Cartographe | Cartographe (mercredi 2 h), visa données avant la PR ; à la demande |
+| 79 | `@Trésorier` | pôle H, finance et juridique | DÉFINI, branché le 09/11 ; appelé le 13/11 (RENVOYÉ), le 27/11 et le 04/12 (BLOQUÉ les deux fois : aucun accès web ; le reste de sa grille PASSE le 04/12) | Direction ; ACTIF après lecture d'un journal Direction |
+| 80 | `@Oracle` | pôle I, données | DÉFINI, branché le 28/11 dans Cartographe ; cité dans #102 et #115 sans visa au format | Cartographe (mercredi 2 h), visa données avant la PR ; à la demande |
 | 81 | `@Conductor` | pôle J, fonctions de l'application | DÉFINI | avec la Vague 2 (audit des 6 fonctions) ; à la demande |
-| 82 | `@Cartographe` | pôle I, veille hebdomadaire des parcours légaux (créé le 28/11/2026) | DÉFINI, routine créée le 28/11 | Cartographe (mercredi 2 h) ; méthode `ops/parcours/README.md`, registre `ops/parcours/SOURCES.md` |
+| 82 | `@Cartographe` | pôle I, veille hebdomadaire des parcours légaux (créé le 28/11/2026, correction 16) | DÉFINI, routine créée le 28/11 ; 1er passage du 02/12 non prouvé (ni PR ni trace) | Cartographe (mercredi 2 h) ; méthode `ops/parcours/README.md`, registre `ops/parcours/SOURCES.md` |
+
+`@Dossard` (n°83) et `@Themis` (n°84) n'existent que dans la PR #115, non fusionnée : ni DÉFINIS ni ACTIFS.
 
 ## Unités en Vague 2 (22) et en attente (24)
 
 Décompte fait sur le tableau de la constitution le 09/11/2026 (son introduction inverse les deux chiffres) :
 12 actifs + 11 de direction (définis, voir ci-dessus) + 22 en Vague 2 + 24 en attente + 6 fonctions de
-l'application + 6 numéros fusionnés = 81 numéros, sans trou, + `@Vigie`.
+l'application + 6 numéros fusionnés = 81 numéros, sans trou, + `@Vigie` ; + `@Cartographe` (n°82) depuis le 28/11 (correction 16).
 Organigramme dans le dépôt : `ops/direction/README.md`. En PDF (hors dépôt) :
 `~/Desktop/Pacevo/structure de l'entreprise/organigramme-agents-pacevo.pdf`, régénéré par
 `organigramme-agents-pacevo.py` dans le même dossier.
@@ -148,88 +156,69 @@ d'usage. Les 6 fonctions « APP » sont à auditer : certaines existent déjà e
 
 - **Limite hebdomadaire** (19/11) : elle a coupé Bugs et le courrier du 17/11 au soir au 19/11 à 12 h. Le
   remède n'est pas technique : moins de sessions en parallèle en début de semaine, ou une offre avec plus
-  d'usage. Décision de Cyprien.
+  d'usage. Décision de Cyprien. (65 PR de session cette semaine : la limite reste le premier suspect des passages sans trace.)
 - **Veille des concurrents** (tâche locale unique prévue le 16/11) : jamais démarrée, son dossier de travail est
   introuvable (`start_failed, folder_missing`). À re-dater avec le bon dossier, ou à abandonner : décision de Cyprien.
 - `@TimeMachine` : constater les passages automatiques des dimanches 22/11 et 29/11 (une ligne de plus chacun dans `journal.md`, hors dépôt). `@Concierge` : passages depuis le 20/11 non constatés. Invisibles depuis le cloud.
-- **Passage Direction du 20/11** : ni PR, ni commit, ni synthèse. Refus pour limite d'usage, passage avorté ou sans écriture : seul son journal le dira. Règle candidate de `@Strategos` : « un passage Direction se termine toujours par une PR, même RAS » (à confirmer par une 2ᵉ occurrence).
-- Journaux encore à lire (`get_run_log`) : Direction du 13/11, 20/11 et 27/11 ; Coach du 16/11 et 23/11 ; Bugs depuis le 20/11 ; Blog sujets du 23/11 (pour classer les passages sans PR et passer `@Atlas`, `@Strategos`, `@Trésorier`, `@HeadCoach` en ACTIF).
+- **Passage Direction du 20/11** : ni PR, ni commit, ni synthèse. Seul son journal dira s'il s'agit d'un refus ou d'un passage avorté. Règle candidate de `@Strategos` : « un passage Direction se termine toujours par une PR, même RAS » (à confirmer par une 2ᵉ occurrence).
+- **Cartographe, 1er passage du 02/12** : ni PR, ni branche, ni trace. Refus, RAS sans source nouvelle ou échec : seul le journal le dira. Prochain passage le mercredi 09/12.
+- **Journaux encore à lire** (`get_run_log`) : Direction du 13/11, 20/11, 27/11 et 04/12 ; Coach du 16/11, 23/11 et 30/11 ; Bugs depuis le 20/11 ; Blog sujets du 23/11 et 30/11 ; Blog article du 01/12 ; Cartographe du 02/12. Ils servent à classer les passages sans PR et à passer `@Atlas`, `@Strategos`, `@Trésorier`, `@HeadCoach` en ACTIF.
+- **Leçons manquantes** (pôle A, à instruire en session, la routine n'en a pas vérifié la cause) : test à date de `effort-max-restes` (#117, rechute de la règle « test à date figée » de `CLAUDE.md`) ; source remise en opposition après le REFUSÉ de `@Trésorier` (#114) ; complément automatique de la Gazette (proposé par `@Maestro` dans #112).
 
 ## BLOQUÉES ou en cours
 
 1. **Sauvegarde des données personnelles** : couverte chaque semaine sur le Mac (chiffrée), mais
    pas de copie quotidienne côté hébergeur tant que Supabase est sur l'offre gratuite. Passage à
    l'offre Pro à décider au lancement.
-2. **PR Direction du 13/11** (#47) : visas redemandés en session le 16/11/2026, verdicts complets dans
-   la description de la PR. `@Trésorier` : VISA ACCORDÉ au second tour du 16/11, après reprise de
-   `ops/greffier/API-MONTRES.md` (créer un client Polar vaut acceptation d'un accord de licence : Niveau 3,
-   Cyprien seul). `@Strategos` : VISA ACCORDÉ au troisième tour du 16/11, après deux reprises de
-   `ops/memory/LESSONS_LEARNED.md`. GO de fusion donné par Cyprien en session le 16/11.
+2. **PR Direction du 13/11** (#47) : visas `@Trésorier` et `@Strategos` ACCORDÉS au second et au troisième tour
+   du 16/11 ; GO de fusion donné par Cyprien en session le 16/11. Réglé.
 3. **Garmin** : la page officielle relue le 13/11 ne dit plus « suspendu », mais aucun texte daté ne
    confirme la reprise. La correction 6 de `ops/CONSTITUTION.md` et `.claude/agents/maestro.md` disent
    encore « suspendu ». À reformuler ou non : décision de Cyprien.
 4. **Strava** : l'interdiction d'utiliser ses données dans une IA est confirmée (API Policy 2026,
-   incorporée par renvoi dans l'accord). À vérifier (`@Architect`, `@Trésorier`) : aucune séance Strava
-   relayée par intervals.icu ne doit atteindre Gemini. Non vérifié à ce jour.
+   incorporée par renvoi dans l'accord). Aucune séance Strava relayée par intervals.icu ne doit atteindre Gemini :
+   **toujours non vérifié**. Piste de `@Atlas` : confronter la ligne Strava de `ops/greffier/API-MONTRES.md` à
+   `src/lib/intervals/donneesDemandeesI18n.ts` (ligne 25), qui affirme que ces séances n'arrivent pas dans Pacevo ;
+   un texte d'interface n'est pas une preuve : à instruire par `@Greffier` et `@Architect`, visa `@Trésorier`.
 5. **Description de la PR #43** : à corriger (signalée par `@Atlas`, le détail est dans la synthèse).
 6. **Visas des PR de session** : les PR ouvertes en session doivent-elles aussi porter le visa de leur
    directeur (texte du plan → `@Architect`, i18n → `@Maestro`, IA → `@Conductor`, texte légal →
-   `@Trésorier`) ? Décision de Cyprien.
-
-7. **Gazette, candidats périmés** : 1er passage de la routine le 15/11 ; sa PR #51 a été fermée sans fusion
-   le 16/11 (visa `@Maestro` BLOQUÉ : l'édition était choisie sur les candidats du 09/11). Sans édition
-   fusionnée, la lettre du 16/11 suit son ordre automatique (envoi non contrôlé dans cette session). Cause probable, relue dans `src/app/api/newsletter/candidats/route.ts`
-   et constatée en ligne le 16/11 : `unstable_cache` sert l'ancienne collecte au premier appel après une longue
-   pause et ne la refait qu'en arrière-plan. Corrigé et en ligne le 16/11 (#55, `f252dddd`) : une collecte
-   par tranche de trente minutes pour les candidats et pour le fil lu par la lettre, contrôle de fraîcheur dans
-   le skill `edition-lettre`. Prouvé en ligne le 16/11 : collecte faite avant de répondre au premier appel d'une
-   tranche, non refaite dans la tranche. Reste à constater au passage de `@Gazette` du dimanche 22/11.
-   Suite en ligne le 16/11 (#56, `8476e160`) : une collecte en échec ne sort plus une
-   rubrique vide en silence. Une panne = une erreur du fil ou une collecte dont aucun flux n'a répondu, jamais
-   une liste vide. Elle se dit dans les candidats (`pannes`, rien n'est écrit en base depuis ce point public),
-   dans chaque réponse de la lettre et dans `error_logs` (source `lettre-collecte`, écrit par la lettre du lundi).
-   Contrôlé en ligne : `pannes` vide avec les vrais flux. Aucune panne réelle n'a été provoquée en production,
-   et une panne partielle (un flux sur plusieurs répond) reste sans signal.
-8. **Reprise après un arrêt : une qualité dès le premier jour** (défaut EN PRODUCTION, trouvé par `@Sparring` le
-   16/11, confirmé et rejoué par `@HeadCoach`, PR #54). Après 6 à 25 jours sans courir, sans qualité manquée, le
-   plan pose une séance au seuil le jour même sur 8 départs sur 10, et une « sortie longue » de 4 km : la reprise
-   (`repriseArret`) ne borne que le volume, jamais l'intensité. Avis de `@HeadCoach` : aucune qualité tant que le
-   coureur n'a pas couru au moins une sortie facile depuis l'arrêt ; ne pas appeler « sortie longue » une sortie
-   plus courte qu'une sortie habituelle. Correction écrite le 17/11 en session, à la demande de Cyprien, sur la
-   branche `fix/reprise-sans-qualite` (`qualitePendantReprise` dans `lib/coach/repriseArret`) : aucune qualité avant
-   une sortie facile, une seule par semaine ensuite (au seuil, courte), la seconde moitié de la reprise après plus de
-   14 jours d'arrêt ; sortie longue facile pendant toute la reprise, footings simples avant le premier jour où
-   une séance dure est permise. L'arrêt se compte désormais en jours SANS COURIR avant comme après la première sortie : la
-   règle de volume existante s'applique donc de 6 à 28 jours sans courir, soit du 7ᵉ au 29ᵉ jour depuis la dernière
-   sortie (un jour plus tard qu'avant à la borne basse, un jour de plus à la borne haute). Le seuil de 14 jours, la
-   borne « une par semaine au seuil » et ce décompte ont été jugés conformes par `@HeadCoach` le 17/11 (visa RENVOYÉ
-   pour un autre motif, corrigé depuis) : au-delà de 28 jours d'arrêt, où la règle de volume ne s'applique plus,
-   l'intensité reste bornée (rien de dur avant le 14ᵉ jour d'une reprise de quatre semaines) ; et après dix jours
-   d'arrêt, pas de séance dure avant 48 h. Le volume au-delà de 28 jours a depuis reçu son plafond (PR #64, fusionnée et
-   EN LIGNE le 20/11, `5a536813`). Suites décidées par `@HeadCoach` le 23/11, fusionnées et EN LIGNE le
-   26/11 (PR #67, `71d770e8`) : la règle d'intensité dure jusqu'au début du dernier
-   palier de volume puis une marche de sortie de sept jours la suit, pas de test VMA pendant la reprise, la feuille
-   de route connaît la reprise, le plancher de deux footings vaut pour toute reprise et la semaine au plancher ne porte que des footings, dernier
-   palier à 80 %, et le plafond d'un petit volume se replie sur 12 km au lieu de disparaître. Dans la même PR #67,
-   la suite demandée par `@HeadCoach` (visa accordé le 26/11) :
-   toute semaine de reprise trop petite pour porter le seuil ET un footing ne porte que des footings, la marche de
-   sortie écrit ses séances dans la dose courte, et un volume d'avant de 12 km ou moins est plafonné à lui-même. Détail
-   et limites : `ops/sparring/PROFILS.md`, profil 4. Reste ouvert : le retour d'un coup du volume à la fin de la
-   reprise (la sortie longue et les séances reviennent désormais par la marche de sortie après un long arrêt). Les
-   quatre suites demandées par `@HeadCoach` (lignes droites dans une semaine trop petite une fois la règle d'intensité
-   finie ; aucun footing de reprise plus long que la sortie habituelle d'avant l'arrêt ; horloge décalée dans le test
-   de la dose ; « à la place du renforcement » sous consigne du kiné), avec la garde « un jour sans course entre deux
-   sorties » pendant la règle d'intensité d'un arrêt de plus de 28 jours : **PR #70, fusionnée et EN LIGNE le 26/11**
-   (pacevo.fr sert `04b650c0`, qui contient aussi #68). Suite ouverte par `@HeadCoach` pour `@PhysioLab` : une pause
-   courte pendant la reprise d'un long arrêt fait perdre les protections du long arrêt.
-   **Fusionné (PR #57, le 17/11) et EN LIGNE** : pacevo.fr sert `24637bab` le 19/11, qui contient #57 à #61.
-   Restent ouverts les deux points ci-dessus.
-
-9. **Visa `@Trésorier` sur `ops/greffier/API-MONTRES.md` : BLOQUÉ** (Direction du 27/11). Le sous-agent n'a pas pu relire les pages officielles (lecture refusée par ses permissions) ; le visa du 16/11 ne couvre pas l'en-tête réécrit le 27/11. COROS : HTTP 403 les 13/11 et 27/11, dernière vérification le 08/11. Pour lever : Cyprien relit les quatre pages, ou accorde la lecture réseau au sous-agent (réglage de Cyprien seul).
-10. **PR #72 : politique de confidentialité incomplète, EN LIGNE.** La CSP autorise `https://tiles.openfreemap.org` (`next.config.ts`) et le navigateur charge le style de carte chez OpenFreeMap, qui reçoit l'adresse IP ; `src/app/legalI18n.ts` (section 5, 5 langues) ne cite que MapTiler et OpenStreetMap. Neuf autres hôtes de tuiles appelés par le code en sont absents (OpenTopoMap, CyclOSM, Waymarked Trails, IGN, swisstopo, IGN Espagne, BKG, Esri, USGS), manque antérieur à #72. Correctif à écrire (lignes en 5 langues, visa `@Trésorier`, `@Maestro` pour les traductions), puis GO de fusion et de déploiement. Aucun correctif prêt.
-11. **PR #65 et #66, brouillons sans visa, en attente de Cyprien** (moins de 7 jours). #66 (Coach du 23/11) : le bloquant du 2ᵉ RENVOYÉ de `@HeadCoach` n'est pas corrigé (`noHistory` lu sur les 60 dernières séances tous sports : un cycliste qui a couru il y a plus de 8 à 9 semaines lirait « aucune sortie de course n'est encore enregistrée ») ; à reprendre en session ou à fermer. #65 (Gazette du 23/11) : deux RENVOYÉ de `@Maestro` sur les `raisons` ; selon le relevé de la routine la lettre est partie dans son ordre automatique (non revu ici) ; fermer ou garder comme trace ; ligne « Pour @Atlas » manquante au verdict recopié.
+   `@Trésorier`) ? Décision de Cyprien, attendue depuis le 13/11. Cette semaine, 65 PR de session sur 68.
+7. **Gazette, candidats périmés** : corrigé et en ligne le 16/11 (#55, `f252dddd` ; #56, `8476e160` : une panne
+   de collecte se dit dans `pannes`, dans la lettre et dans `error_logs`). Une panne partielle (un flux sur
+   plusieurs répond) reste sans signal. Les éditions du 23/11 (#65) et du 30/11 (#112) n'ont pas été fusionnées :
+   les lettres sont parties dans leur ordre automatique.
+8. **Reprise après un arrêt** (défaut trouvé par `@Sparring` le 16/11) : corrigé et EN LIGNE par #57 (17/11),
+   #64 (20/11), #67 et #70 (26/11) ; détail et limites dans `ops/sparring/PROFILS.md`, profil 4. Restent ouverts :
+   le retour d'un coup du volume à la fin de la reprise, et la suite ouverte par `@HeadCoach` pour `@PhysioLab`
+   (une pause courte pendant la reprise d'un long arrêt fait perdre ses protections).
+9. **Visa `@Trésorier` sur `ops/greffier/API-MONTRES.md` : BLOQUÉ pour la 2ᵉ fois de suite** (Direction du 27/11 et du 04/12,
+   même cause : le sous-agent n'a aucun accès web ; le reste de sa grille PASSE le 04/12). COROS : HTTP 403 les 13/11 et
+   27/11, dernière vérification le 08/11. Pour lever, **avant le 11/12** : accorder la lecture web au sous-agent (réglage de
+   Cyprien seul), ou faire joindre par `@Greffier` des extraits datés et cités sur lesquels porte le visa (leçon du 04/12).
+10. **CSP : deux hôtes de tuiles sans appel.** `next.config.ts` autorise encore `server.arcgisonline.com` et `*.mapbox.com`
+    (l. 159 et 168), que `src/` n'appelle pas (grep du 04/12). À retirer ou non : `@Architect`, puis GO de Cyprien.
+    (L'écart de la politique de confidentialité ouvert par #72 est réglé : voir « Résolues le 04/12 ».)
+11. **PR #65, #66 et #112, en attente de Cyprien.** #65 (Gazette du 23/11) et #66 (Coach du 23/11) : brouillons « [Sans visa] »
+    ouverts depuis plus de 7 jours (12 et 11 jours) ; le bloquant du 2ᵉ RENVOYÉ de `@HeadCoach` sur #66 (`noHistory` lu sur les
+    60 dernières séances tous sports) n'est pas corrigé : à reprendre en session ou à fermer. #112 (Gazette du 30/11) : date
+    passée, « VISA ACCORDÉ » de `@Maestro` sans grille ni « Pour @Atlas » : à fermer ou à garder comme trace.
 12. **Passage Direction du 20/11 sans trace** : voir « À RATTRAPER ».
-13. **Leçons du 27/11 : visa `@Strategos` RENVOYÉ au second passage** (écart de confidentialité mesuré en entier, erreur de classement Trail retirée, nom d'un tiers retiré, `autresTitres` ajouté) ; leçons corrigées dans la même PR, nouveau visa à redemander (deux tours au plus dans la routine, le troisième est à Cyprien).
+13. **Leçons sans visa complet.** Leçons du 27/11 : visa `@Strategos` RENVOYÉ au second passage, leçons corrigées, nouveau
+    visa à redemander. Leçons du 04/12 : `@Strategos` a RENVOYÉ la première (règle rendue conditionnelle à
+    `git rev-parse --is-shallow-repository`, signal remis dans le bon sens), texte corrigé, visa non redemandé ; la troisième
+    (relevé tronqué) n'a été relue par aucun directeur. Deux tours au plus dans la routine, le troisième est à Cyprien.
+14. **PR #115 « [À REVOIR] » : routine `@Dossard` (n°83) et agent `@Themis` (n°84) hors constitution.** Le corps de la PR
+    annonce une routine du jeudi 2 h « déjà créée » ; aucune correction de `ops/CONSTITUTION.md` ne la couvre (seule exception :
+    Cartographe, correction 16). Si elle existe vraiment, elle tourne sans cadre : seul `RemoteTrigger list` le dira. Deux
+    relectures ÉCHOUE, deux RENVOYÉ résumés. Décision de Cyprien : une correction écrite, ou le retrait.
+15. **PR #73 (Direction du 27/11, qui porte aussi le passage du 04/12)** : ouverte. Fusion sur GO de Cyprien seulement.
+
+## Résolues le 04/12/2026
+
+- Production à jour : pacevo.fr sert `59550a83`, la tête de `main` (fusion de #140). 65 PR fusionnées (#74 à #140 sauf #112 et #115), aucune fermée sans fusion.
+- Politique de confidentialité (point 10 du 27/11) : `src/app/legalI18n.ts` cite désormais, dans les 5 langues, OpenFreeMap et les autres fournisseurs de fonds de carte appelés par le navigateur (commit a302f944 du 03/12) ; CyclOSM est retiré du code depuis le 30/11 (`src/lib/courses/fondsCarte.ts`).
+- GitHub Actions : 17 workflows, les 100 derniers passages depuis le 27/11 tous réussis.
 
 ## Résolues le 27/11/2026
 
