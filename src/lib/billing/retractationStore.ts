@@ -27,6 +27,8 @@
  * pas qu'un partiel le fait. D'où « annuler l'abonnement » et « retirer l'accès à la main ».
  * Partiel refusé par le moyen de paiement : rembourser EN ENTIER, à temps (décision de Cyprien du
  * 04/12/2026 : quelques euros de plus, plutôt qu'un remboursement en retard ou manqué).
+ * Refus de Google qui dure : les sources ne décrivent pas d'autre voie, voir avec un juriste.
+ * Essai hors Apple, prélevé après une renonciation : tout se rembourse (CGV §6), même marche à suivre.
  * Google refuse un remboursement à l'éditeur (partiel OU total, examen du compte) : la dette
  * demeure, même après le 14e jour ; la consigne le dit pour toute la procédure Google.
  * Preuves datées : dossier des preuves du chantier, sources/PREUVES.md.
@@ -127,8 +129,14 @@ export async function retractationStore(admin: SupabaseClient, d: DemandeStore):
   // 3. L'ÉDITEUR : ce que la boutique doit faire, ou ce qu'il reste à établir.
   const dest = emailEditeur();
   if (dest) {
+    // Chez Google, rembourser TOUT un prélèvement : partiel refusé, ou prélèvement après une
+    // renonciation pendant l'essai (sources lues le 04/12/2026, PREUVES §4-§5).
+    const googleTotal = `depuis RevenueCat (abonnement encore actif seulement : RevenueCat retire l'accès de l'abonné et annule l'abonnement) ou depuis la Play Console en remboursant la commande la plus récente (« Refund and revoke » : abonnement supprimé, renouvellements annulés). Si l'abonnement est encore actif après le remboursement, l'annuler AUSSI (Cancel subscription) pour qu'il ne soit plus prélevé : annuler ne rembourse pas (aide de Google), ce n'est jamais un remplaçant du remboursement. Après un remboursement total, vérifier que l'accès Pacevo est coupé (le webhook ne coupe l'accès que sur un remboursement reconnu ou une expiration ; leur format chez Google n'est pas vérifié), sinon le retirer à la main. `;
+    // Un refus de Google vaut pour tout remboursement ; la dette demeure (@Trésorier, 04/12/2026).
+    const googleRefus = `Pour tout remboursement chez Google, partiel ou total : si Google le refuse à l'éditeur (examen du compte, demande suspendue), réessayer 24 h après le premier refus, ou contacter Google (aide de Google) ; le remboursement reste dû, même après le 14e jour : le faire dès que Google le permet. Si le refus dure malgré la nouvelle tentative et le contact avec Google : les sources lues ne décrivent pas d'autre voie, voir avec un juriste ; le remboursement reste dû. `;
     const qui = essai
       ? `Essai gratuit en cours : rien n'a été prélevé, rien à rembourser. L'abonné doit arrêter lui-même le renouvellement ; s'il est prélevé quand même à la fin de l'essai, il a renoncé à temps : le remboursement est dû (chez Apple, par Apple ; ailleurs, par nous sous 14 jours).`
+        + (apple ? "" : ` Hors Apple, ce prélèvement se rembourse EN ENTIER (CGV §6 : pendant l'essai, renoncer ne coûte rien). Chez Google (sources lues le 04/12/2026, PREUVES §4-§5) : le rembourser ${googleTotal}${googleRefus}Boutique inconnue : vérifier d'abord laquelle ; si c'est Apple, le remboursement se demande à Apple.`)
       : apple
       ? `Pacevo ne rembourse PAS lui-même (contrat développeur d'Apple, Attachment 2 § 3.4) : l'abonné demande le remboursement à Apple. `
         + `À vérifier sous 14 jours dans RevenueCat (résiliation au motif CUSTOMER_SUPPORT). S'il n'a pas eu lieu, voir avec l'abonné et un juriste. `
@@ -137,8 +145,8 @@ export async function retractationStore(admin: SupabaseClient, d: DemandeStore):
         + `Montant promis : la part du prix qui n'a pas servi (CGV §6). `
         + `Chez Google (sources lues le 04/12/2026, PREUVES §4-§5) : 1) remboursement PARTIEL sur le SITE de la Play Console (Manage account > Play apps order management, commande de l'abonné, Refund, interrupteur « Partial refunds ») ; saisir de préférence un POURCENTAGE, car le champ montant attend un montant HORS TAXES, pas le prix payé. La documentation de RevenueCat ne décrit qu'un remboursement total. `
         + `2) RevenueCat ne détecte un remboursement fait dans la Play Console que s'il révoque l'accès, et l'aide de Google ne dit pas qu'un partiel le fait : annuler ensuite l'abonnement dans la Play Console (Cancel subscription) pour qu'il ne soit plus prélevé, puis retirer l'accès à la main. L'aide de Google dit qu'un abonnement annulé ne peut pas être rétabli ; si un événement de réactivation (UNCANCELLATION) arrive quand même, le webhook rouvre Premium : revérifier l'accès. `
-        + `Si le moyen de paiement refuse le partiel (l'aide de Google le prévoit) : rembourser EN ENTIER, dans les 14 jours (décision de Cyprien du 04/12/2026 : plus que la part promise par les CGV, mais à temps), depuis RevenueCat (abonnement encore actif seulement : RevenueCat retire l'accès de l'abonné et annule l'abonnement) ou depuis la Play Console en remboursant la commande la plus récente (« Refund and revoke » : abonnement supprimé, renouvellements annulés). Si l'abonnement est encore actif après le remboursement, l'annuler AUSSI (Cancel subscription) pour qu'il ne soit plus prélevé : annuler ne rembourse pas (aide de Google), ce n'est jamais un remplaçant du remboursement. Après un remboursement total, vérifier que l'accès Pacevo est coupé (le webhook ne coupe l'accès que sur un remboursement reconnu ou une expiration ; leur format chez Google n'est pas vérifié), sinon le retirer à la main. `
-        + `Pour tout remboursement chez Google, partiel ou total : si Google le refuse à l'éditeur (examen du compte, demande suspendue), réessayer 24 h après le premier refus, ou contacter Google (aide de Google) ; le remboursement reste dû, même après le 14e jour : le faire dès que Google le permet. `
+        + `Si le moyen de paiement refuse le partiel (l'aide de Google le prévoit) : rembourser EN ENTIER, dans les 14 jours (décision de Cyprien du 04/12/2026 : plus que la part promise par les CGV, mais à temps), ${googleTotal}`
+        + googleRefus
         + `Boutique inconnue : vérifier d'abord laquelle ; si c'est Apple, Pacevo ne peut pas rembourser lui-même (voir avec un juriste). `
         + `Dans tous les cas, retirer l'accès s'il est encore ouvert.`;
     await envoyerEmail("retractation-editeur", {

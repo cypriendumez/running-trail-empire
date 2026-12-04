@@ -371,6 +371,8 @@ async function main() {
       // demeure, même après le 14e jour (@Trésorier, 04/12/2026).
       assert.match(editeur.text, /Pour tout remboursement chez Google, partiel ou total : si Google le refuse à l'éditeur[^.]*, réessayer 24 h après le premier refus, ou contacter Google[^.]*; le remboursement reste dû, même après le 14e jour/, "un refus de Google laisse croire que le remboursement n'est plus dû, ou ne vaut que pour le total");
       assert.doesNotMatch(editeur.text, /reste dû dans les 14 jours/, "la dette se lit comme limitée aux 14 jours");
+      // Refus qui dure : les sources ne décrivent pas d'autre voie, on le dit et on renvoie au juriste.
+      assert.match(editeur.text, /Si le refus dure malgré la nouvelle tentative et le contact avec Google : les sources lues ne décrivent pas d'autre voie, voir avec un juriste ; le remboursement reste dû/, "l'éditeur ne sait pas quoi faire si Google refuse durablement");
       assert.doesNotMatch(editeur.text, /(à défaut|sinon|faute de quoi), annuler l'abonnement/, "une annulation est présentée comme repli au remboursement");
       assert.doesNotMatch(editeur.text, /rien n'est décidé|c'est un choix à faire/, "la consigne laisse ouvert un choix déjà tranché");
       // Le champ montant de Google est hors taxes : le pourcentage évite de rembourser trop.
@@ -386,6 +388,26 @@ async function main() {
       assert.doesNotMatch(editeur.text, /ne rembourse qu'en entier|ne voit pas un remboursement partiel|tout seuls|sinon il se renouvelle/, "la consigne affirme ce que les sources ne disent pas");
       // L'ancienne consigne renvoyait à une vérification désormais faite.
       assert.doesNotMatch(editeur.text, /n'y est pas vérifié/, "la consigne dit encore que le partiel n'est pas vérifié");
+    });
+
+    await test("essai hors Apple : un prélèvement après la renonciation se rembourse en entier, marche à suivre Google comprise", async () => {
+      envois = [];
+      await retractationStore(avecEtat({ ...ETAT_STORE, magasin: "google", statut: "trialing" }).client, DEMANDE);
+      const editeur = envois.find((e) => e.to[0] === "editeur@exemple.fr");
+      assert.ok(editeur, "l'éditeur n'est pas prévenu");
+      // CGV §6 : pendant l'essai, renoncer ne coûte rien ; tout prélèvement ultérieur est dû en entier.
+      assert.match(editeur.text, /Hors Apple, ce prélèvement se rembourse EN ENTIER \(CGV §6 : pendant l'essai, renoncer ne coûte rien\)/, "l'éditeur ne sait pas combien rembourser après un essai");
+      assert.match(editeur.text, /le rembourser depuis RevenueCat \(abonnement encore actif seulement[\s\S]*la commande la plus récente \(« Refund and revoke »/, "l'éditeur ne sait pas comment rembourser chez Google après un essai");
+      assert.match(editeur.text, /l'annuler AUSSI \(Cancel subscription\) pour qu'il ne soit plus prélevé/, "l'abonné de l'essai peut être prélevé de nouveau");
+      assert.match(editeur.text, /Pour tout remboursement chez Google, partiel ou total : si Google le refuse[\s\S]*voir avec un juriste ; le remboursement reste dû/, "l'éditeur ne sait pas quoi faire si Google refuse le remboursement de l'essai");
+      assert.match(editeur.text, /vérifier que l'accès Pacevo est coupé/, "l'éditeur croit que l'accès se coupe tout seul après l'essai");
+      assert.doesNotMatch(editeur.text, /remboursement PARTIEL|REMBOURSEMENT À FAIRE PAR NOUS, au plus tard 14 jours après la demande/, "l'essai reçoit la consigne d'un abonnement payé");
+      // Essai Apple : Apple rembourse, aucune marche à suivre de Google.
+      envois = [];
+      await retractationStore(avecEtat({ ...ETAT_STORE, statut: "trialing" }).client, DEMANDE);
+      const apple = envois.find((e) => e.to[0] === "editeur@exemple.fr");
+      assert.ok(apple && /Essai gratuit en cours/.test(apple.text), "l'éditeur n'est pas averti que c'était l'essai");
+      assert.doesNotMatch(apple.text, /Play Console|RevenueCat/, "l'essai Apple reçoit la marche à suivre de Google");
     });
 
     await test("délai dépassé, date de souscription inconnue, ou abonnement du site : rien n'est enregistré", async () => {
