@@ -172,8 +172,9 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     // donné par une case distincte, envoi à Gemini, chemin du retrait). Le même jour : ce que l'IA rédige, le plan calculé sans IA, Anthropic retiré.
     // Puis 03/12/2026 : l'appli des stores (RevenueCat ; Apple seul pour l'achat et les notifications, Google absent tant qu'aucun code ne lui envoie rien ; achats parmi les données, formule seule gardée). Texte modifié → date avancée ici.
     assert.match(lire("src/app/confidentialite/page.tsx"), /date="03\/12\/2026"/);
-    // Les conditions ont changé le même jour (aucune plateforme nommée) : leur date suit.
-    assert.match(lire("src/app/terms/page.tsx"), /date="03\/12\/2026"/);
+    // Les conditions ont changé le même jour (aucune plateforme nommée), puis le 04/12/2026
+    // (achat dans l'appli iPhone : Apple encaisse et rembourse) : leur date suit.
+    assert.match(lire("src/app/terms/page.tsx"), /date="04\/12\/2026"/);
     for (const l of ["fr", "en", "de", "es", "pt"] as const) {
       const sec = (n: number) => { const s = LEGAL[l].privacy.sections.find((x) => x.title.startsWith(`${n}. `)); return [...(s?.paras ?? []), ...(s?.list ?? [])].join("\n"); };
       assert.match(sec(5), /RevenueCat \(/, `${l} §5 : RevenueCat, qui gère les achats de l'appli, n'est pas nommé`);
