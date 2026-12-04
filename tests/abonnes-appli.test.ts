@@ -357,8 +357,20 @@ async function main() {
       assert.match(editeur.text, /annuler ensuite l'abonnement dans la Play Console/, "l'éditeur ne sait pas qu'il doit annuler l'abonnement après un partiel");
       assert.match(editeur.text, /retirer l'accès à la main/, "l'éditeur ne sait pas qu'il doit retirer l'accès après un partiel");
       // Certains moyens de paiement refusent le partiel : il reste le remboursement total.
-      // Le total rend plus que la promesse des CGV : la consigne le dit, sans en faire une étape.
-      assert.match(editeur.text, /Si le moyen de paiement refuse le partiel[^.]*: rien n'est décidé ; rembourser en entier rendrait PLUS que la part promise/, "le remboursement total est prescrit sans dire qu'il dépasse les CGV");
+      // Partiel refusé : remboursement total dans les 14 jours, décidé par Cyprien le 04/12/2026, en
+      // disant qu'il dépasse la promesse des CGV.
+      assert.match(editeur.text, /Si le moyen de paiement refuse le partiel[^.]*: rembourser EN ENTIER, dans les 14 jours \(décision de Cyprien du 04\/12\/2026 : plus que la part promise par les CGV/, "l'éditeur ne sait pas quoi faire quand le partiel est refusé");
+      // Le total doit aussi arrêter les prélèvements : RevenueCat ne rembourse qu'un abonnement actif
+      // (l. 47, 90) ; dans la Play Console, seul « Refund and revoke » sur la dernière commande supprime
+      // l'abonnement (aide Google l. 138-139), sinon il faut l'annuler.
+      assert.match(editeur.text, /depuis RevenueCat \(abonnement encore actif seulement/, "l'éditeur ignore que RevenueCat ne rembourse qu'un abonnement actif");
+      assert.match(editeur.text, /la commande la plus récente \(« Refund and revoke » : abonnement supprimé, renouvellements annulés\)/, "le total par la Play Console peut laisser l'abonnement actif");
+      // Annuler s'AJOUTE au remboursement, jamais à sa place : annuler ne rembourse pas (aide Google l. 112).
+      assert.match(editeur.text, /Si l'abonnement est encore actif après le remboursement, l'annuler AUSSI \(Cancel subscription\) pour qu'il ne soit plus prélevé : annuler ne rembourse pas/, "l'abonné qui a renoncé peut être prélevé de nouveau, ou l'annulation passe pour un remboursement");
+      // Remboursement refusé à l'éditeur (aide Google l. 235-245) : la dette demeure.
+      assert.match(editeur.text, /Si Google refuse le remboursement à l'éditeur[^.]*: réessayer 24 h après le premier refus, ou contacter Google[^.]*; le remboursement reste dû dans les 14 jours/, "un refus de Google laisse croire que le remboursement n'est plus dû");
+      assert.doesNotMatch(editeur.text, /(à défaut|sinon|faute de quoi), annuler l'abonnement/, "une annulation est présentée comme repli au remboursement");
+      assert.doesNotMatch(editeur.text, /rien n'est décidé|c'est un choix à faire/, "la consigne laisse ouvert un choix déjà tranché");
       // Le champ montant de Google est hors taxes : le pourcentage évite de rembourser trop.
       assert.match(editeur.text, /de préférence un POURCENTAGE, car le champ montant attend un montant HORS TAXES/, "l'éditeur risque de saisir le prix payé dans le champ hors taxes");
       // Le webhook ne coupe l'accès que sur un remboursement reconnu ou une EXPIRATION (revenuecat.ts),
