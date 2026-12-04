@@ -25,7 +25,8 @@
  * documentation de RevenueCat ne décrit qu'un remboursement total ; RevenueCat ne détecte un
  * remboursement fait dans la Play Console que s'il révoque l'accès, et l'aide de Google ne dit
  * pas qu'un partiel le fait. D'où « annuler l'abonnement » et « retirer l'accès à la main ».
- * Rembourser en entier rendrait plus que la part promise : décision de l'éditeur, pas une étape.
+ * Partiel refusé par le moyen de paiement : rembourser EN ENTIER, à temps (décision de Cyprien du
+ * 04/12/2026 : quelques euros de plus, plutôt qu'un remboursement en retard ou manqué).
  * Preuves datées : dossier des preuves du chantier, sources/PREUVES.md.
  *
  * Module à part de la route : elle reste le chemin du site, et les tests qui la lisent visent
@@ -134,7 +135,7 @@ export async function retractationStore(admin: SupabaseClient, d: DemandeStore):
         + `Montant promis : la part du prix qui n'a pas servi (CGV §6). `
         + `Chez Google (sources lues le 04/12/2026, PREUVES §4-§5) : 1) remboursement PARTIEL sur le SITE de la Play Console (Manage account > Play apps order management, commande de l'abonné, Refund, interrupteur « Partial refunds ») ; saisir de préférence un POURCENTAGE, car le champ montant attend un montant HORS TAXES, pas le prix payé. La documentation de RevenueCat ne décrit qu'un remboursement total. `
         + `2) RevenueCat ne détecte un remboursement fait dans la Play Console que s'il révoque l'accès, et l'aide de Google ne dit pas qu'un partiel le fait : annuler ensuite l'abonnement dans la Play Console (Cancel subscription) pour qu'il ne soit plus prélevé, puis retirer l'accès à la main. L'aide de Google dit qu'un abonnement annulé ne peut pas être rétabli ; si un événement de réactivation (UNCANCELLATION) arrive quand même, le webhook rouvre Premium : revérifier l'accès. `
-        + `Si le moyen de paiement refuse le partiel (l'aide de Google le prévoit) : rien n'est décidé ; rembourser en entier rendrait PLUS que la part promise par les CGV : c'est un choix à faire, au besoin avec un juriste. Après un remboursement total, vérifier que l'accès Pacevo est coupé (le webhook ne coupe l'accès que sur un remboursement reconnu ou une expiration ; leur format chez Google n'est pas vérifié), sinon le retirer à la main. `
+        + `Si le moyen de paiement refuse le partiel (l'aide de Google le prévoit) : rembourser EN ENTIER, dans les 14 jours (décision de Cyprien du 04/12/2026 : plus que la part promise par les CGV, mais à temps), depuis RevenueCat (abonnement encore actif seulement : RevenueCat retire l'accès de l'abonné et annule l'abonnement) ou depuis la Play Console en remboursant la commande la plus récente (« Refund and revoke » : abonnement supprimé, renouvellements annulés). Si l'abonnement est encore actif après le remboursement, l'annuler AUSSI (Cancel subscription) pour qu'il ne soit plus prélevé : annuler ne rembourse pas (aide de Google), ce n'est jamais un remplaçant du remboursement. Si Google refuse le remboursement à l'éditeur (examen du compte, demande suspendue) : réessayer 24 h après le premier refus, ou contacter Google (aide de Google) ; le remboursement reste dû dans les 14 jours. Après un remboursement total, vérifier que l'accès Pacevo est coupé (le webhook ne coupe l'accès que sur un remboursement reconnu ou une expiration ; leur format chez Google n'est pas vérifié), sinon le retirer à la main. `
         + `Boutique inconnue : vérifier d'abord laquelle ; si c'est Apple, Pacevo ne peut pas rembourser lui-même (voir avec un juriste). `
         + `Dans tous les cas, retirer l'accès s'il est encore ouvert.`;
     await envoyerEmail("retractation-editeur", {
