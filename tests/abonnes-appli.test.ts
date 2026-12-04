@@ -367,8 +367,10 @@ async function main() {
       assert.match(editeur.text, /la commande la plus récente \(« Refund and revoke » : abonnement supprimé, renouvellements annulés\)/, "le total par la Play Console peut laisser l'abonnement actif");
       // Annuler s'AJOUTE au remboursement, jamais à sa place : annuler ne rembourse pas (aide Google l. 112).
       assert.match(editeur.text, /Si l'abonnement est encore actif après le remboursement, l'annuler AUSSI \(Cancel subscription\) pour qu'il ne soit plus prélevé : annuler ne rembourse pas/, "l'abonné qui a renoncé peut être prélevé de nouveau, ou l'annulation passe pour un remboursement");
-      // Remboursement refusé à l'éditeur (aide Google l. 235-245) : la dette demeure.
-      assert.match(editeur.text, /Si Google refuse le remboursement à l'éditeur[^.]*: réessayer 24 h après le premier refus, ou contacter Google[^.]*; le remboursement reste dû dans les 14 jours/, "un refus de Google laisse croire que le remboursement n'est plus dû");
+      // Remboursement refusé à l'éditeur (aide Google l. 235-245), partiel OU total : la dette
+      // demeure, même après le 14e jour (@Trésorier, 04/12/2026).
+      assert.match(editeur.text, /Pour tout remboursement chez Google, partiel ou total : si Google le refuse à l'éditeur[^.]*, réessayer 24 h après le premier refus, ou contacter Google[^.]*; le remboursement reste dû, même après le 14e jour/, "un refus de Google laisse croire que le remboursement n'est plus dû, ou ne vaut que pour le total");
+      assert.doesNotMatch(editeur.text, /reste dû dans les 14 jours/, "la dette se lit comme limitée aux 14 jours");
       assert.doesNotMatch(editeur.text, /(à défaut|sinon|faute de quoi), annuler l'abonnement/, "une annulation est présentée comme repli au remboursement");
       assert.doesNotMatch(editeur.text, /rien n'est décidé|c'est un choix à faire/, "la consigne laisse ouvert un choix déjà tranché");
       // Le champ montant de Google est hors taxes : le pourcentage évite de rembourser trop.
