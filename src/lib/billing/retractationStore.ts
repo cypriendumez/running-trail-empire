@@ -58,6 +58,12 @@ export type ReponseRetractation = { statut: number; corps: Record<string, unknow
 
 const URL = "/api/stripe/retractation";
 
+// Chez Google, rembourser TOUT un prélèvement : partiel refusé, ou prélèvement après une
+// renonciation pendant l'essai (sources lues le 04/12/2026, PREUVES §4-§5).
+export const googleTotal = `depuis RevenueCat (abonnement encore actif seulement : RevenueCat retire l'accès de l'abonné et annule l'abonnement) ou depuis la Play Console en remboursant la commande la plus récente (« Refund and revoke » : abonnement supprimé, renouvellements annulés). Si l'abonnement est encore actif après le remboursement, l'annuler AUSSI (Cancel subscription) pour qu'il ne soit plus prélevé : annuler ne rembourse pas (aide de Google), ce n'est jamais un remplaçant du remboursement. Après un remboursement total, vérifier que l'accès Pacevo est coupé (le webhook ne coupe l'accès que sur un remboursement reconnu ou une expiration ; leur format chez Google n'est pas vérifié), sinon le retirer à la main. `;
+// Un refus de Google vaut pour tout remboursement ; la dette demeure (@Trésorier, 04/12/2026).
+export const googleRefus = `Pour tout remboursement chez Google, partiel ou total : si Google le refuse à l'éditeur (examen du compte, demande suspendue), réessayer 24 h après le premier refus, ou contacter Google (aide de Google) ; le remboursement reste dû, même après le 14e jour : le faire dès que Google le permet. Si le refus dure malgré la nouvelle tentative et le contact avec Google : les sources lues ne décrivent pas d'autre voie, voir avec un juriste ; le remboursement reste dû. `;
+
 export async function retractationStore(admin: SupabaseClient, d: DemandeStore): Promise<ReponseRetractation> {
   const recueLe = d.maintenant ?? new Date();
   const { data: ligne, error: eEtat } = await admin.from("notifications").select("data")
@@ -129,14 +135,11 @@ export async function retractationStore(admin: SupabaseClient, d: DemandeStore):
   // 3. L'ÉDITEUR : ce que la boutique doit faire, ou ce qu'il reste à établir.
   const dest = emailEditeur();
   if (dest) {
-    // Chez Google, rembourser TOUT un prélèvement : partiel refusé, ou prélèvement après une
-    // renonciation pendant l'essai (sources lues le 04/12/2026, PREUVES §4-§5).
-    const googleTotal = `depuis RevenueCat (abonnement encore actif seulement : RevenueCat retire l'accès de l'abonné et annule l'abonnement) ou depuis la Play Console en remboursant la commande la plus récente (« Refund and revoke » : abonnement supprimé, renouvellements annulés). Si l'abonnement est encore actif après le remboursement, l'annuler AUSSI (Cancel subscription) pour qu'il ne soit plus prélevé : annuler ne rembourse pas (aide de Google), ce n'est jamais un remplaçant du remboursement. Après un remboursement total, vérifier que l'accès Pacevo est coupé (le webhook ne coupe l'accès que sur un remboursement reconnu ou une expiration ; leur format chez Google n'est pas vérifié), sinon le retirer à la main. `;
-    // Un refus de Google vaut pour tout remboursement ; la dette demeure (@Trésorier, 04/12/2026).
-    const googleRefus = `Pour tout remboursement chez Google, partiel ou total : si Google le refuse à l'éditeur (examen du compte, demande suspendue), réessayer 24 h après le premier refus, ou contacter Google (aide de Google) ; le remboursement reste dû, même après le 14e jour : le faire dès que Google le permet. Si le refus dure malgré la nouvelle tentative et le contact avec Google : les sources lues ne décrivent pas d'autre voie, voir avec un juriste ; le remboursement reste dû. `;
     const qui = essai
       ? `Essai gratuit en cours : rien n'a été prélevé, rien à rembourser. L'abonné doit arrêter lui-même le renouvellement ; s'il est prélevé quand même à la fin de l'essai, il a renoncé à temps : le remboursement est dû (chez Apple, par Apple ; ailleurs, par nous sous 14 jours).`
-        + (apple ? "" : ` Hors Apple, ce prélèvement se rembourse EN ENTIER (CGV §6 : pendant l'essai, renoncer ne coûte rien). Chez Google (sources lues le 04/12/2026, PREUVES §4-§5) : le rembourser ${googleTotal}${googleRefus}Boutique inconnue : vérifier d'abord laquelle ; si c'est Apple, le remboursement se demande à Apple.`)
+        + (apple ? "" : ` Hors Apple, ce prélèvement se rembourse EN ENTIER (CGV §6 : pendant l'essai, renoncer ne coûte rien), au plus tard 14 jours après CETTE demande (art. L221-24 : le délai part de la demande, pas du prélèvement) ; un prélèvement qui tombe après ce délai se rembourse dès qu'il est constaté. Le webhook RevenueCat prévient l'éditeur seulement s'il reconnaît ce prélèvement : fin d'essai (champ is_trial_conversion, que RevenueCat n'envoie que « Sometimes », ou abonnement encore enregistré en essai), ou reprise d'un abonnement enregistré comme terminé (alerte « À VÉRIFIER ») : cette alerte peut manquer, donc vérifier soi-même dans RevenueCat si l'abonné a été prélevé, à partir du lendemain de la fin de l'essai (${etat.periodeFin ? `prévue le ${etat.periodeFin}, jour UTC de RevenueCat` : "date de fin d'essai inconnue : la chercher dans RevenueCat"}) ; un prélèvement de ce contrat peut aussi arriver plus tard (reprise d'un contrat terminé) : le rembourser de même dès qu'il est constaté. `
+          + `Chez Google, l'éditeur peut AUSSI arrêter le renouvellement : annuler l'abonnement dans la Play Console (Cancel subscription) dès cette demande ; l'aide de Google dit que l'abonné ne sera plus prélevé, et ce que l'annulation produit pendant un essai n'est pas décrit : rembourser quand même tout prélèvement de CE contrat. `
+          + `Chez Google (sources lues le 04/12/2026, PREUVES §4-§5) : le rembourser ${googleTotal}${googleRefus}Boutique inconnue : vérifier d'abord laquelle ; si c'est Apple, le remboursement se demande à Apple.`)
       : apple
       ? `Pacevo ne rembourse PAS lui-même (contrat développeur d'Apple, Attachment 2 § 3.4) : l'abonné demande le remboursement à Apple. `
         + `À vérifier sous 14 jours dans RevenueCat (résiliation au motif CUSTOMER_SUPPORT). S'il n'a pas eu lieu, voir avec l'abonné et un juriste. `

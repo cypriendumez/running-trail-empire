@@ -9,6 +9,10 @@ import { sansAdresse } from "@/lib/journal/sansAdresse";
 import { etatVente, raisonVenteFermee, type EtatVente } from "@/lib/billing/vente";
 import { TYPE_ETAT_ABO, litEtatAbo } from "@/lib/billing/etatAbonnement";
 import { etatStoreApres, estRemboursement, magasinDe, remboursementSansFin, visaUnAncienContrat } from "@/lib/billing/etatStore";
+import { TYPE_RETRACTATION } from "@/lib/billing/retractation";
+import { googleRefus, googleTotal } from "@/lib/billing/retractationStore";
+import { envoyerEmail } from "@/lib/email/envoyer";
+import { emailEditeur } from "@/lib/admin/acces";
 
 /**
  * Écrit l'état d'abonnement d'un achat fait dans l'appli (`lib/billing/etatStore`), par
@@ -30,6 +34,44 @@ async function memoriserEtatStore(admin: SupabaseClient, userId: string, ev: Rec
   // 23503 : le profil n'existe plus (compte supprimé). Rien à écrire, rien à réessayer.
   if (error && error.code !== "23503") return `état d'abonnement store non écrit : ${error.message}`;
   return null;
+}
+
+/**
+ * ⚠️ ESSAI RENONCÉ, PUIS PRÉLEVÉ (@Trésorier, 04/12/2026). L'abonné qui renonce pendant l'essai
+ * gratuit n'a rien à payer (CGV §6) ; s'il est prélevé quand même à la fin de l'essai, tout se
+ * rembourse. La consigne partait une seule fois, à la renonciation : rien n'avertissait quand le
+ * prélèvement arrivait, et le remboursement reposait sur la mémoire de l'éditeur.
+ * RevenueCat signale la fin d'un essai payée par un `RENEWAL` (« trial conversions count as
+ * renewals », `is_trial_conversion` présent « Sometimes » : page des événements relue le
+ * 04/12/2026). D'où les indices : ce champ, ou l'état connu encore « trialing ». Et un contrat
+ * enregistré comme terminé (« canceled ») qui reprend : sans ce champ, rien ne le signalait, alors
+ * que le contrat renoncé peut reprendre après sa fin (@Trésorier, 05/12/2026) ; il passe par
+ * l'alerte « À VÉRIFIER » (voir `reabonnementPossible`), qui n'ordonne pas de rembourser.
+ * Rend la trace de la renonciation, `null` s'il n'y en a pas, ou l'erreur de lecture.
+ */
+async function essaiRenoncePuisPreleve(admin: SupabaseClient, userId: string, ev: Record<string, unknown>): Promise<{ erreur: string } | { trace: Record<string, unknown>; reabonnementPossible: boolean } | null> {
+  if (ev.type !== "RENEWAL" || ev.period_type === "TRIAL") return null;
+  const { data: lEtat, error: eEtat } = await admin.from("notifications").select("data")
+    .eq("user_id", userId).eq("type", TYPE_ETAT_ABO).maybeSingle();
+  if (eEtat) return { erreur: `état illisible : ${eEtat.message}` };
+  const avant = litEtatAbo((lEtat as { data?: unknown } | null)?.data ?? null);
+  const finEssai = ev.is_trial_conversion === true || (avant?.source === "store" && avant.statut === "trialing")
+    || (avant?.source === "store" && avant.statut === "canceled");
+  if (!finEssai) return null;
+  const { data: traces, error } = await admin.from("notifications").select("data")
+    .eq("user_id", userId).eq("type", TYPE_RETRACTATION).eq("data->>statut", "essai_rien_a_rembourser");
+  if (error) return { erreur: `renonciation illisible : ${error.message}` };
+  const liste = (Array.isArray(traces) ? traces : []).map((t) => (t as { data?: Record<string, unknown> }).data ?? {});
+  // Le contrat de l'essai, si l'état le dit ; sinon toute renonciation pendant un essai compte
+  // (une fausse alerte coûte une vérification, un prélèvement oublié coûte le remboursement).
+  const cle = avant?.source === "store" && avant.souscritLe ? `store:${avant.souscritLe}` : null;
+  const trace = liste.find((t) => cle === null || t.abonnement === cle);
+  // ⚠️ RÉABONNEMENT (@Trésorier, 04/12/2026). Après la fin du contrat (état « canceled »), un
+  // `RENEWAL` peut ouvrir un NOUVEAU contrat (« a lapsed user resubscribed » ; même règle que
+  // `etatStoreApres`), et ce que RevenueCat met alors dans `is_trial_conversion` n'est pas
+  // décrit. La renonciation de l'ancien contrat n'ordonne donc pas de rembourser : à vérifier.
+  const reabonnementPossible = avant?.source === "store" && avant.statut === "canceled";
+  return trace ? { trace, reabonnementPossible } : null;
 }
 
 const ACTIFS = new Set(["INITIAL_PURCHASE", "RENEWAL", "PRODUCT_CHANGE", "UNCANCELLATION", "NON_RENEWING_PURCHASE"]);
@@ -104,6 +146,46 @@ export async function traiterEvenementStore(admin: SupabaseClient, ev: Record<st
     // pour rembourser ou régulariser.
     if (type === "INITIAL_PURCHASE" && !vente.ouverte) {
       await journal(`achat store encaissé alors que la vente est fermée (${raisonVenteFermee(vente)}) : à rembourser ou régulariser`, { type, app_user_id: userId, formule });
+    }
+    const essai = await essaiRenoncePuisPreleve(admin, userId, ev);
+    if (essai && "erreur" in essai) {
+      // Sans réponse, on ne sait pas s'il faut rembourser : RevenueCat renverra l'événement.
+      await journal(`fin d'essai store non vérifiée : ${essai.erreur}`, { type, app_user_id: userId });
+      return { statut: 500, corps: { error: "Lecture refusée" } };
+    }
+    if (essai) {
+      const t = essai.trace;
+      // ⚠️ QUI REMBOURSE dépend de la boutique ; `store` n'arrive que « Sometimes » (RevenueCat) :
+      // à défaut, celle enregistrée à la renonciation ; inconnue, l'éditeur vérifie d'abord.
+      const magasin = magasinDe(ev.store) ?? (t.magasin === "apple" || t.magasin === "google" ? t.magasin : null);
+      const aVerifier = essai.reabonnementPossible;
+      await journal(aVerifier
+        ? "ESSAI RENONCÉ, PUIS PRÉLEVÉ APRÈS LA FIN DU CONTRAT : réabonnement (rien à rembourser) ou reprise du contrat renoncé (remboursement EN ENTIER dû), À VÉRIFIER à la main"
+        : "ESSAI RENONCÉ PUIS PRÉLEVÉ : remboursement EN ENTIER dû (CGV §6), accès prolongé ou rouvert par ce prélèvement, à traiter à la main", { type, app_user_id: userId, product_id: ev.product_id, store: ev.store, magasin, renonceLe: t.recueLe });
+      const dest = emailEditeur();
+      if (dest) {
+        const consigneApple = `Pacevo ne rembourse PAS lui-même (contrat développeur d'Apple, Attachment 2 § 3.4) : rappeler à l'abonné de demander le remboursement à Apple, puis vérifier dans RevenueCat qu'il a eu lieu ; sinon, voir avec l'abonné et un juriste.`;
+        const consigneGoogle = `REMBOURSEMENT À FAIRE PAR NOUS, EN ENTIER (CGV §6 : pendant l'essai, renoncer ne coûte rien), sans attendre : le délai de 14 jours court depuis la demande de l'abonné, pas depuis ce prélèvement (art. L221-24). `
+            + `Chez Google (sources lues le 04/12/2026, PREUVES §4-§5) : le rembourser ${googleTotal}${googleRefus}`;
+        const consigne = magasin === "apple" ? consigneApple
+          : magasin === "google" ? consigneGoogle
+          : `Boutique inconnue : vérifier d'abord laquelle. Si c'est Apple : ${consigneApple} Sinon : ${consigneGoogle}`;
+        const qui = `${String(t.nom ?? "")} (${String(t.email ?? "adresse inconnue")}) a renoncé le ${String(t.recueLe ?? "?")} pendant l'essai gratuit`;
+        const evenement = `RevenueCat ${type}, boutique ${magasin ?? "inconnue"}, produit ${String(ev.product_id ?? "?")}`;
+        const envoi = await envoyerEmail("essai-renonce-preleve", aVerifier ? {
+          to: [dest], subject: `À VÉRIFIER : prélevé après la fin d'un contrat renoncé pendant l'essai (${String(t.email ?? userId)})`,
+          text: `${qui}. Ce contrat avait pris fin, et un nouveau prélèvement arrive (${evenement}). Ce que RevenueCat envoie pour un réabonnement après un essai n'est pas décrit : vérifier dans RevenueCat de quoi il s'agit.\n`
+            + `Si c'est un RÉABONNEMENT (nouvel achat fait par l'abonné) : nouveau contrat, rien à rembourser au titre de l'ancienne renonciation.\n`
+            + `Si c'est le contrat renoncé qui reprend : remboursement EN ENTIER dû. ${consigne}\n`
+            + `Ce prélèvement prolonge l'accès payant (ou le rouvre s'il avait été retiré) : en cas de remboursement, le retirer à la main une fois le remboursement fait.`,
+        } : {
+          to: [dest], subject: `À REMBOURSER : prélevé après avoir renoncé pendant l'essai (${String(t.email ?? userId)})`,
+          text: `${qui}, et vient d'être prélevé à la fin de l'essai (${evenement}).\n`
+            + `${consigne}\n`
+            + `Ce prélèvement prolonge l'accès payant (ou le rouvre s'il avait été retiré) : le retirer à la main une fois le remboursement fait.`,
+        }, { userId, url: "/api/revenuecat/webhook" });
+        if (!envoi.ok) await journal(`alerte « essai renoncé puis prélevé » non envoyée : ${envoi.erreur}`, { type, app_user_id: userId });
+      }
     }
     // L'état (souscription, échéance, périodicité) ouvre le bouton de rétractation et le
     // rappel annuel. Sans lui, l'abonné de l'appli n'a ni l'un ni l'autre : on répond 500
