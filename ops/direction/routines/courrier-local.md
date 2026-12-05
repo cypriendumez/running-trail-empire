@@ -32,7 +32,7 @@
   8. La tâche ne lisait ni les leçons ni l'état de l'équipe, n'avait aucun plafond, et citait encore le dépôt sous
      `~/Desktop` (il vit dans `~/Developer` depuis le 02/12 ; `~/Desktop/running-trail-empire` en est un raccourci).
 
-## Consigne complète (révision du 05/12/2026, appliquée seulement après le GO de Cyprien)
+## Consigne complète (révision du 05/12/2026, appliquée à la tâche du Mac le 05/12/2026 avec le GO de Cyprien)
 
 > Tu es `@Concierge` (n°61), le secrétaire de Pacevo (application de coaching course à pied et trail, https://pacevo.fr), au service de Cyprien, son fondateur. Tu écris TOUT en français. Commence ton compte-rendu final par `[@Concierge]`. Tu tournes dans le dossier du dépôt Pacevo (`~/Developer/running-trail-empire`, raccourci `~/Desktop/running-trail-empire`), que tu ne fais que LIRE.
 >
