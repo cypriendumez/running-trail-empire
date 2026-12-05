@@ -402,12 +402,134 @@ async function main() {
       assert.match(editeur.text, /Pour tout remboursement chez Google, partiel ou total : si Google le refuse[\s\S]*voir avec un juriste ; le remboursement reste dû/, "l'éditeur ne sait pas quoi faire si Google refuse le remboursement de l'essai");
       assert.match(editeur.text, /vérifier que l'accès Pacevo est coupé/, "l'éditeur croit que l'accès se coupe tout seul après l'essai");
       assert.doesNotMatch(editeur.text, /remboursement PARTIEL|REMBOURSEMENT À FAIRE PAR NOUS, au plus tard 14 jours après la demande/, "l'essai reçoit la consigne d'un abonnement payé");
+      // Le délai part de la demande (L221-24, lu sur Légifrance le 04/12/2026), pas du prélèvement.
+      assert.match(editeur.text, /au plus tard 14 jours après CETTE demande \(art\. L221-24 : le délai part de la demande, pas du prélèvement\) ; un prélèvement qui tombe après ce délai se rembourse dès qu'il est constaté/, "l'éditeur ne sait pas d'où part le délai de 14 jours");
+      // L'alerte du webhook ne part que si RevenueCat signale la fin d'essai (champ « Sometimes ») ou si
+      // l'état dit encore « essai » : la consigne ne la promet pas sans condition (@Trésorier, 04/12/2026).
+      assert.match(editeur.text, /prévient l'éditeur seulement s'il reconnaît ce prélèvement : fin d'essai \(champ is_trial_conversion, que RevenueCat n'envoie que « Sometimes », ou abonnement encore enregistré en essai\), ou reprise d'un abonnement enregistré comme terminé \(alerte « À VÉRIFIER »\)/, "la consigne promet l'alerte du webhook sans dire quand elle part");
+      assert.match(editeur.text, /cette alerte peut manquer, donc vérifier soi-même dans RevenueCat si l'abonné a été prélevé/, "la consigne dispense l'éditeur de vérifier lui-même le prélèvement");
+      // Le contrôle se fait APRÈS la fin de l'essai (le jour donné est un jour UTC), puis vaut pour tout
+      // prélèvement tardif de ce contrat (@Trésorier, 05/12/2026).
+      assert.match(editeur.text, /vérifier soi-même dans RevenueCat si l'abonné a été prélevé, à partir du lendemain de la fin de l'essai/, "le contrôle manuel tombe avant le prélèvement");
+      assert.match(editeur.text, /un prélèvement de ce contrat peut aussi arriver plus tard \(reprise d'un contrat terminé\) : le rembourser de même dès qu'il est constaté/, "le contrôle unique laisse passer un prélèvement tardif");
+      // Le contrôle manuel porte sa date (@Trésorier, 04/12/2026) : sinon il repose sur la mémoire de l'éditeur.
+      assert.match(editeur.text, /\(prévue le 2028-03-08, jour UTC de RevenueCat\)/, "le contrôle manuel de fin d'essai ne donne pas sa date");
+      // Seul CE contrat se rembourse : un réabonnement choisi plus tard n'en fait pas partie.
+      assert.match(editeur.text, /rembourser quand même tout prélèvement de CE contrat/, "la consigne fait rembourser tout prélèvement, réabonnement compris");
+      assert.doesNotMatch(editeur.text, /prévient l'éditeur si ce prélèvement arrive/, "la consigne promet une alerte sans condition");
+      // Chez Google, l'éditeur peut lui-même arrêter les prélèvements (aide Google, « Cancel subscription ») ;
+      // l'effet pendant un essai n'est pas décrit : le remboursement reste dû.
+      assert.match(editeur.text, /Chez Google, l'éditeur peut AUSSI arrêter le renouvellement : annuler l'abonnement dans la Play Console \(Cancel subscription\) dès cette demande/, "l'éditeur laisse l'abonné être prélevé alors qu'il peut l'éviter");
+      assert.match(editeur.text, /ce que l'annulation produit pendant un essai n'est pas décrit : rembourser quand même tout prélèvement/, "la consigne affirme l'effet d'une annulation pendant l'essai, que la source ne décrit pas");
+      // Date de fin d'essai inconnue : la consigne le dit, sans inventer de date.
+      envois = [];
+      await retractationStore(avecEtat({ ...ETAT_STORE, magasin: "google", statut: "trialing", periodeFin: null }).client, DEMANDE);
+      const sansFin = envois.find((e) => e.to[0] === "editeur@exemple.fr");
+      assert.ok(sansFin && /\(date de fin d'essai inconnue : la chercher dans RevenueCat\)/.test(sansFin.text), "une date de fin d'essai inconnue est passée sous silence ou inventée");
       // Essai Apple : Apple rembourse, aucune marche à suivre de Google.
       envois = [];
       await retractationStore(avecEtat({ ...ETAT_STORE, statut: "trialing" }).client, DEMANDE);
       const apple = envois.find((e) => e.to[0] === "editeur@exemple.fr");
       assert.ok(apple && /Essai gratuit en cours/.test(apple.text), "l'éditeur n'est pas averti que c'était l'essai");
       assert.doesNotMatch(apple.text, /Play Console|RevenueCat/, "l'essai Apple reçoit la marche à suivre de Google");
+    });
+
+    await test("essai renoncé puis prélevé : le webhook alerte l'éditeur, avec la marche à suivre ; jamais sans renonciation", async () => {
+      const ESSAI_GOOGLE: EtatAbonnement = { ...ETAT_STORE, statut: "trialing", magasin: "google" };
+      const RENONCE = { abonnement: `store:${ETAT_STORE.souscritLe}`, statut: "essai_rien_a_rembourser", recueLe: "2027-03-09T08:00:00.000Z", nom: "Alex Martin", email: "abonne@exemple.fr" };
+      const FIN_ESSAI = { ...ACHAT_AN, type: "RENEWAL", store: "PLAY_STORE", period_type: "NORMAL" };
+      const banc = (etat: EtatAbonnement, o: { traces?: Rep; etat?: Rep } = {}) => fauxClient((op) => {
+        if (op.table === "profiles") return { data: [{ id: ID, stripe_subscription_id: null }] };
+        if (op.table === "notifications" && op.filtres.some((f) => f.includes("retractation"))) return o.traces ?? { data: [{ data: RENONCE }] };
+        if (op.table === "notifications" && op.action === "select") return o.etat ?? { data: { id: "n1", data: etat } };
+        return {};
+      });
+      const alerte = () => envois.find((e) => e.to[0] === "editeur@exemple.fr" && /À REMBOURSER/.test(e.subject));
+      // Google, l'état dit encore « essai » : alerte, remboursement EN ENTIER par nous.
+      envois = [];
+      const g = banc(ESSAI_GOOGLE);
+      assert.equal((await traiterEvenementStore(g.client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT)).statut, 200);
+      assert.ok(auJournal(g.ops).some((m) => /ESSAI RENONCÉ PUIS PRÉLEVÉ/.test(m)), "le prélèvement après renonciation ne laisse aucune trace");
+      const mail = alerte();
+      assert.ok(mail, "l'éditeur n'est pas averti du prélèvement après la renonciation");
+      assert.match(mail.text, /REMBOURSEMENT À FAIRE PAR NOUS, EN ENTIER \(CGV §6 : pendant l'essai, renoncer ne coûte rien\)/, "l'alerte ne dit pas de tout rembourser");
+      assert.match(mail.text, /le délai de 14 jours court depuis la demande de l'abonné, pas depuis ce prélèvement \(art\. L221-24\)/, "l'alerte ne dit pas d'où part le délai");
+      assert.match(mail.text, /le rembourser depuis RevenueCat \(abonnement encore actif seulement[\s\S]*voir avec un juriste ; le remboursement reste dû/, "l'alerte ne donne pas la marche à suivre Google");
+      // La renonciation pendant l'essai ne coupe pas l'accès : le prélèvement le PROLONGE (ou le rouvre).
+      assert.match(mail.text, /Ce prélèvement prolonge l'accès payant \(ou le rouvre s'il avait été retiré\) : le retirer à la main une fois le remboursement fait/, "l'éditeur ignore que le prélèvement a rouvert l'accès");
+      // Le champ de RevenueCat suffit, même si l'état ne dit plus « essai ».
+      envois = [];
+      await traiterEvenementStore(banc(ETAT_STORE).client, { ...FIN_ESSAI, is_trial_conversion: true }, VENTE_OUVERTE, MAINTENANT);
+      assert.ok(alerte(), "une conversion d'essai signalée par RevenueCat passe inaperçue");
+      // Apple : Pacevo ne rembourse pas lui-même, pas de marche Google.
+      envois = [];
+      await traiterEvenementStore(banc({ ...ESSAI_GOOGLE, magasin: "apple" }).client, { ...FIN_ESSAI, store: "APP_STORE" }, VENTE_OUVERTE, MAINTENANT);
+      const pomme = alerte();
+      assert.ok(pomme && /Pacevo ne rembourse PAS lui-même/.test(pomme.text), "l'alerte d'un achat Apple dit que Pacevo rembourse");
+      assert.doesNotMatch(pomme.text, /Play Console/, "l'alerte d'un achat Apple donne la marche Google");
+      // `store` n'arrive que « Sometimes » : la boutique de la renonciation décide alors.
+      envois = [];
+      const { store: _sansStore, ...SANS_STORE } = FIN_ESSAI;
+      void _sansStore;
+      await traiterEvenementStore(banc({ ...ESSAI_GOOGLE, magasin: "apple" }, { traces: { data: [{ data: { ...RENONCE, magasin: "apple" } }] } }).client, SANS_STORE, VENTE_OUVERTE, MAINTENANT);
+      const pommeSansStore = alerte();
+      assert.ok(pommeSansStore && /Pacevo ne rembourse PAS lui-même/.test(pommeSansStore.text) && !/REMBOURSEMENT À FAIRE PAR NOUS/.test(pommeSansStore.text), "sans « store », un achat Apple reçoit la consigne « nous remboursons »");
+      // Boutique inconnue partout : l'éditeur vérifie d'abord, les deux consignes sont données.
+      envois = [];
+      await traiterEvenementStore(banc(ESSAI_GOOGLE).client, SANS_STORE, VENTE_OUVERTE, MAINTENANT);
+      const inconnue = alerte();
+      assert.ok(inconnue && /Boutique inconnue : vérifier d'abord laquelle\. Si c'est Apple : Pacevo ne rembourse PAS lui-même[\s\S]*Sinon : REMBOURSEMENT À FAIRE PAR NOUS/.test(inconnue.text), "boutique inconnue : l'alerte choisit une consigne au hasard");
+      // Contrat terminé (« canceled »), puis RENEWAL signalé comme conversion d'essai : ce peut être
+      // un RÉABONNEMENT (nouveau contrat, RevenueCat « a lapsed user resubscribed »). Aucun ordre de
+      // rembourser : une alerte « à vérifier » qui pose les deux cas (@Trésorier, 04/12/2026).
+      envois = [];
+      const reabo = banc({ ...ETAT_STORE, statut: "canceled", magasin: "google" });
+      await traiterEvenementStore(reabo.client, { ...FIN_ESSAI, is_trial_conversion: true }, VENTE_OUVERTE, MAINTENANT);
+      assert.equal(alerte(), undefined, "un réabonnement après la fin du contrat renoncé reçoit l'ordre de tout rembourser");
+      assert.ok(auJournal(reabo.ops).some((m) => /PRÉLEVÉ APRÈS LA FIN DU CONTRAT : réabonnement \(rien à rembourser\) ou reprise du contrat renoncé \(remboursement EN ENTIER dû\), À VÉRIFIER/.test(m)), "le prélèvement après la fin du contrat renoncé ne laisse aucune trace");
+      const verif = envois.find((e) => e.to[0] === "editeur@exemple.fr" && /^À VÉRIFIER : prélevé après la fin d'un contrat renoncé/.test(e.subject));
+      assert.ok(verif, "l'éditeur n'est pas averti du prélèvement après la fin du contrat renoncé");
+      assert.match(verif.text, /Ce que RevenueCat envoie pour un réabonnement après un essai n'est pas décrit : vérifier dans RevenueCat/, "l'alerte tranche ce que la source ne décrit pas");
+      assert.match(verif.text, /Si c'est un RÉABONNEMENT \(nouvel achat fait par l'abonné\) : nouveau contrat, rien à rembourser au titre de l'ancienne renonciation/, "l'alerte ne dit pas qu'un réabonnement ne se rembourse pas");
+      assert.match(verif.text, /Si c'est le contrat renoncé qui reprend : remboursement EN ENTIER dû\. REMBOURSEMENT À FAIRE PAR NOUS/, "l'alerte ne dit pas quoi faire si le contrat renoncé reprend");
+      assert.match(verif.text, /en cas de remboursement, le retirer à la main/, "l'alerte fait retirer l'accès d'un réabonné");
+      // Contrat terminé qui reprend SANS le champ de RevenueCat : la même alerte « À VÉRIFIER »
+      // (le contrat renoncé peut reprendre après sa fin ; @Trésorier, 05/12/2026).
+      envois = [];
+      await traiterEvenementStore(banc({ ...ETAT_STORE, statut: "canceled", magasin: "google" }).client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT);
+      assert.equal(alerte(), undefined, "la reprise d'un contrat terminé reçoit l'ordre de tout rembourser");
+      assert.ok(envois.some((e) => e.to[0] === "editeur@exemple.fr" && /^À VÉRIFIER : prélevé après la fin d'un contrat renoncé/.test(e.subject)), "la reprise d'un contrat terminé, sans le champ de RevenueCat, ne déclenche aucune alerte");
+      // Un renouvellement ordinaire, une renonciation absente ou d'un autre contrat : aucune alerte.
+      envois = [];
+      await traiterEvenementStore(banc(ETAT_STORE).client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT);
+      assert.equal(alerte(), undefined, "chaque renouvellement déclenche une alerte");
+      await traiterEvenementStore(banc(ESSAI_GOOGLE, { traces: { data: [] } }).client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT);
+      assert.equal(alerte(), undefined, "une fin d'essai sans renonciation déclenche une alerte");
+      await traiterEvenementStore(banc(ESSAI_GOOGLE, { traces: { data: [{ data: { ...RENONCE, abonnement: "store:2026-01-01T00:00:00.000Z" } }] } }).client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT);
+      assert.equal(alerte(), undefined, "la renonciation d'un autre contrat déclenche une alerte");
+      // Renonciation illisible : 500, RevenueCat renverra l'événement.
+      const panne = banc(ESSAI_GOOGLE, { traces: { error: { message: "timeout" } } });
+      assert.equal((await traiterEvenementStore(panne.client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT)).statut, 500, "une renonciation illisible est prise pour « aucune »");
+      assert.ok(auJournal(panne.ops).some((m) => /fin d'essai store non vérifiée/.test(m)), "la panne de lecture ne laisse aucune trace");
+      // État illisible : la fin d'essai n'est pas vérifiée, le journal le dit (le 500 vient aussi de
+      // l'écriture de l'état, qui lit le même état).
+      const etatIllisible = banc(ESSAI_GOOGLE, { etat: { error: { message: "timeout" } } });
+      await traiterEvenementStore(etatIllisible.client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT);
+      assert.ok(auJournal(etatIllisible.ops).some((m) => /fin d'essai store non vérifiée : état illisible/.test(m)), "l'état illisible ne laisse aucune trace");
+      // Seul un RENEWAL payé signale une fin d'essai : ni un changement de formule, ni une période d'essai.
+      envois = [];
+      await traiterEvenementStore(banc(ESSAI_GOOGLE).client, { ...FIN_ESSAI, type: "PRODUCT_CHANGE", new_product_id: PRODUITS_STORES.premium.an }, VENTE_OUVERTE, MAINTENANT);
+      assert.equal(alerte(), undefined, "un changement de formule pendant l'essai déclenche une alerte");
+      await traiterEvenementStore(banc(ESSAI_GOOGLE).client, { ...FIN_ESSAI, period_type: "TRIAL" }, VENTE_OUVERTE, MAINTENANT);
+      assert.equal(alerte(), undefined, "une période d'essai déclenche une alerte");
+      // E-mail refusé : le journal le dit.
+      const fetchBanc = globalThis.fetch;
+      globalThis.fetch = (async () => new Response(JSON.stringify({ message: "quota" }), { status: 429 })) as typeof fetch;
+      try {
+        const refus = banc(ESSAI_GOOGLE);
+        await traiterEvenementStore(refus.client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT);
+        assert.ok(auJournal(refus.ops).some((m) => /alerte « essai renoncé puis prélevé » non envoyée/.test(m)), "une alerte non envoyée passe inaperçue");
+      } finally { globalThis.fetch = fetchBanc; }
     });
 
     await test("délai dépassé, date de souscription inconnue, ou abonnement du site : rien n'est enregistré", async () => {
