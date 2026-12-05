@@ -8,6 +8,10 @@
  * et se faire rembourser la période entamée. Le premier abonnement annuel souscrit le
  * 01/01/2027 se reconduit le 01/01/2028 : ce rappel partira donc à partir de novembre 2027.
  *
+ * ⚠️ AUSSI POUR L'ABONNEMENT PAYÉ DANS L'APPLI (04/12/2026) : Apple encaisse pour notre
+ * compte, mais c'est Pacevo, le professionnel, qui doit ce rappel. Son état est écrit par le
+ * webhook RevenueCat (`lib/billing/etatStore`), sous le même type que celui du site.
+ *
  * Un abonnement MENSUEL n'a pas de terme à annoncer un mois à l'avance : il se résilie à
  * tout moment, en un clic (art. L215-1-1, déjà en place). Seul l'annuel est concerné.
  *
@@ -79,18 +83,24 @@ export async function envoyerRappelsReconduction(
       }
       if (deja) continue;
 
-      const { data: p } = await admin.from("profiles")
+      const { data: p, error: eProfil } = await admin.from("profiles")
         .select("email, preferred_language, subscription_tier").eq("id", ligne.user_id).maybeSingle();
+      if (eProfil) {
+        await journaliserEchecUneFois(admin, { source: "reconduction", userId: ligne.user_id, url: "/api/cron/sync-all", message: `Rappel de reconduction non envoyé : profil illisible (${eProfil.message})` });
+        echecs++; continue;
+      }
       const profil = (p ?? {}) as { email?: string | null; preferred_language?: string | null; subscription_tier?: string | null };
       const formule = profil.subscription_tier === "starter" || profil.subscription_tier === "premium" ? profil.subscription_tier : null;
       if (!profil.email || !formule) { echecs++; continue; }
 
       const base = process.env.NEXT_PUBLIC_APP_URL || "https://pacevo.fr";
-      const m = emailRappelReconduction({
-        lang: profil.preferred_language ?? "fr", formule,
-        montantCentimes: PRIX_AFFICHES[formule].an, echeance: etat.periodeFin,
-        lien: `${base}/dashboard/profile?onglet=abonnement`,
-      });
+      // ⚠️ ABONNEMENT PAYÉ DANS L'APPLI (04/12/2026) : le même rappel est dû, mais le prix est
+      // celui de la boutique (pas celui du site) et le renouvellement s'arrête chez elle.
+      const store = etat.source === "store";
+      const commun = { lang: profil.preferred_language ?? "fr", formule, echeance: etat.periodeFin, lien: `${base}/dashboard/profile?onglet=abonnement` };
+      const m = emailRappelReconduction(store
+        ? { ...commun, montantCentimes: null, store: { magasin: etat.magasin ?? null } }
+        : { ...commun, montantCentimes: PRIX_AFFICHES[formule].an });
       // La trace sert de preuve de l'information ET de verrou contre un second envoi : elle
       // est donc posée AVANT l'envoi (08/11/2026). Après, son échec renvoyait le rappel à
       // chaque passage. Si l'envoi échoue, on la retire pour réessayer au passage suivant.

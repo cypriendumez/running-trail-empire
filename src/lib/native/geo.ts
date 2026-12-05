@@ -27,6 +27,13 @@ const cap = (): CapPlugins | undefined => (typeof window !== "undefined" ? (wind
 export const isNativeApp = (): boolean => !!cap()?.isNativePlatform?.();
 
 /**
+ * L'appli avec son module de GPS en arrière-plan (`@capacitor-community/background-geolocation`,
+ * déclaré dans `appli/package.json` le 03/12/2026). Une ancienne construction de l'appli, sans le
+ * module, retombe sur le GPS du navigateur.
+ */
+export const gpsNatifDisponible = (): boolean => isNativeApp() && !!cap()?.Plugins?.BackgroundGeolocation;
+
+/**
  * Démarre le suivi GPS de la course. Renvoie une fonction d'arrêt.
  * En app native → enregistre en arrière-plan (écran éteint). En web → écran allumé requis.
  */

@@ -24,6 +24,7 @@ import { timeAgo } from "@/lib/utils/time";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
+import { ACCEPT_FICHIERS } from "@/lib/upload/sniff";
 
 export type Attachment = { url: string; name: string; type: string };
 /**
@@ -389,7 +390,7 @@ export function MessageThread({ initial }: { initial: Msg[] }) {
         )}
 
         <form onSubmit={(e) => { e.preventDefault(); void doSend(); }} className="flex items-end gap-2 border-t border-zinc-100 px-3 py-3 sm:px-4">
-          <input ref={fileRef} type="file" className="hidden" onChange={onFile} />
+          <input ref={fileRef} type="file" accept={ACCEPT_FICHIERS} className="hidden" onChange={onFile} />
           <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} aria-label={d["joindre"]} title={d["joindre"]}
             className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 disabled:opacity-50">
             {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Paperclip className="h-5 w-5" />}

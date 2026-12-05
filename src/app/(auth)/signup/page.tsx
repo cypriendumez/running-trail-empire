@@ -19,6 +19,8 @@ import { CasesAccord } from "@/components/auth/CasesAccord";
 import { JOURS_ESSAI } from "@/lib/billing/access";
 import { ReglesMotDePasse, messageRefusMotDePasse } from "@/components/auth/ReglesMotDePasse";
 import { verifierRegles, MDP_MIN } from "@/lib/auth/reglesMotDePasse";
+import { REFUS_GROSSIERETE } from "@/lib/social/moderationI18n";
+import type { Lang } from "@/lib/i18n/translations";
 
 export default function SignupPage() {
   /**
@@ -145,7 +147,7 @@ export default function SignupPage() {
     }
     if (!rep?.ok || !j?.ok) {
       // Mot de passe refusé (règles, ou déjà fuité selon Have I Been Pwned) : la cause exacte.
-      toast.error(messageRefusMotDePasse(j?.error, M) ?? (j?.error === "captcha_refuse" ? C.refuse : j?.error === "trop_de_liens" ? A.tropDeLiens : j?.error === "accord_requis" ? A.consentement : rep?.status === 429 ? Lc.errRate : A.envoiImpossible), { duration: 8000 });
+      toast.error(messageRefusMotDePasse(j?.error, M) ?? (j?.error === "grossierete" ? (REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr) : j?.error === "captcha_refuse" ? C.refuse : j?.error === "trop_de_liens" ? A.tropDeLiens : j?.error === "accord_requis" ? A.consentement : rep?.status === 429 ? Lc.errRate : A.envoiImpossible), { duration: 8000 });
       return;
     }
     setStep("verify");
@@ -235,7 +237,7 @@ export default function SignupPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor={`${cid}-nom`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.name}</label>
-            <input id={`${cid}-nom`} type="text" value={form.fullName} onChange={(e) => update("fullName", e.target.value)} placeholder={L.namePh} required className={inputCls} />
+            <input id={`${cid}-nom`} type="text" value={form.fullName} onChange={(e) => update("fullName", e.target.value)} placeholder={L.namePh} autoComplete="name" required className={inputCls} />
           </div>
           <div>
             <label htmlFor={`${cid}-email`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.email}</label>
@@ -279,7 +281,7 @@ export default function SignupPage() {
           </div>
           <div>
             <label htmlFor={`${cid}-confirm`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.confirm}</label>
-            <input id={`${cid}-confirm`} type="password" value={form.confirmPassword} onChange={(e) => update("confirmPassword", e.target.value)} placeholder={L.confirmPh} required className={inputCls} />
+            <input id={`${cid}-confirm`} type="password" value={form.confirmPassword} onChange={(e) => update("confirmPassword", e.target.value)} placeholder={L.confirmPh} autoComplete="new-password" required className={inputCls} />
           </div>
 
           <CasesAccord lang={lang} compact idCgu={`${cid}-accord-cgu`} idSante={`${cid}-accord-sante`}

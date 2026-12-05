@@ -13,6 +13,11 @@
  *    pendant le questionnaire ;
  *  - elle ne se montre QUE sur un appareil tactile (téléphone, tablette). Sur ordinateur, le
  *    navigateur garde sa propre icône d'installation dans la barre d'adresse : on ne pousse rien.
+ *
+ * Et une troisième, relevée le 02/12/2026 en préparant l'appli des stores : JAMAIS dans cette
+ * appli (`natif`). Sa fenêtre web n'est pas « installée » au sens du navigateur (pas de mode
+ * `standalone`) : sur iPhone, elle aurait affiché « Partager → Sur l'écran d'accueil » à
+ * quelqu'un qui a déjà l'application, dans une fenêtre sans bouton Partager.
  */
 
 /** La page en cours fait-elle partie de l'application (et non du site public) ? */
@@ -22,6 +27,6 @@ export function pageOuInviter(chemin: string | null | undefined): boolean {
 }
 
 /** Cet appareil doit-il recevoir la proposition ? */
-export function appareilAInviter(a: { installee: boolean; tactile: boolean; rejetRecent: boolean }): boolean {
-  return a.tactile && !a.installee && !a.rejetRecent;
+export function appareilAInviter(a: { installee: boolean; tactile: boolean; rejetRecent: boolean; natif: boolean }): boolean {
+  return a.tactile && !a.installee && !a.rejetRecent && !a.natif;
 }

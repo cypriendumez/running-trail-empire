@@ -1,13 +1,15 @@
 import { getPublicLang } from "@/lib/i18n/serverLang";
-import { LEGAL } from "@/app/legalI18n";
+import { LEGAL, type LegalPage } from "@/app/legalI18n";
+import type { Lang } from "@/lib/i18n/translations";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 
 // Rendu partagé des pages juridiques (serveur) — langue détectée via cookie/Accept-Language.
-export async function LegalContent({ page, date }: { page: "mentions" | "terms" | "privacy"; date: string }) {
+// `contenu` : une page juridique qui a ses propres textes (ex. /suppression-compte), même rendu.
+export async function LegalContent({ page, contenu, date }: { page?: "mentions" | "terms" | "privacy"; contenu?: Record<Lang, LegalPage>; date: string }) {
   const lang = await getPublicLang();
   const L = LEGAL[lang] ?? LEGAL.fr;
-  const p = L[page];
+  const p = contenu ? (contenu[lang] ?? contenu.fr) : L[page ?? "privacy"];
   return (
     <div className="min-h-screen bg-white font-sans text-zinc-700">
       <SiteHeader />

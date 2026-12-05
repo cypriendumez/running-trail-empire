@@ -95,7 +95,9 @@ function parseRss(xml: string, defaultSource?: string, defaultDomain?: string, l
       link,
       date: pick(/<pubDate>([\s\S]*?)<\/pubDate>/) || pick(/<dc:date>([\s\S]*?)<\/dc:date>/) || pick(/<updated>([\s\S]*?)<\/updated>/),
       domain,
-      favicon: domain ? `https://icons.duckduckgo.com/ip3/${domain}.ico` : "",
+      // Aucune icône (03/12/2026) : celles de DuckDuckGo n'ont aucune condition d'utilisation publiée
+      // (voir lib/images/relais). Le fil affiche l'initiale de la source.
+      favicon: "",
       // Servi UNIQUEMENT sur demande (voir plus bas) : 2 600 caractères par article
       // alourdiraient de plus de 100 ko la réponse que lit le fil Communauté.
       texte: texteDuFlux(b).slice(0, 2600) || undefined,
@@ -290,7 +292,9 @@ export const actualitesEnCache = unstable_cache(async (cat: Cat) => {
   const items = await collecterActualites(cat);
   if (!items.length) throw new Error("aucun flux n'a répondu");
   return items;
-}, ["actualites-v1"], { revalidate: 1800 });
+  // v3 (03/12/2026) : plus d'icône du tout ; une collecte plus ancienne gardée par le cache de Vercel
+  // (il survit aux déploiements) aurait encore servi des adresses d'icônes.
+}, ["actualites-v3"], { revalidate: 1800 });
 
 /** Durée de garde d'une collecte : trente minutes. */
 export const GARDE_COLLECTE_MS = 30 * 60 * 1000;

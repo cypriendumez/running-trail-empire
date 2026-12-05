@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 import { NextResponse } from "next/server";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { autoCoachForUser } from "@/lib/ai/autoCoach";
 import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
@@ -53,10 +54,13 @@ export async function GET(req: Request) {
 
   const results: AutoSummary[] = [];
   for (const p of traites) {
+    // Montre reliée au sens de `identifiantsDe` : une clé API collée ne l'est plus à partir du
+    // 31/12/2026. Le plan est alors bâti comme pour un coureur sans montre, rien n'est envoyé.
+    const ids = identifiantsDe(p);
     const r = await autoCoachForUser(admin, {
       userId: p.id as string,
-      athleteId: p.intervals_athlete_id as string | null,
-      apiKey: p.intervals_api_key as string | null,
+      athleteId: ids?.athleteId ?? null,
+      apiKey: ids?.apiKey ?? null,
     }).catch((e) => ({ processed: false, reason: String((e as Error).message) }));
     results.push({ userId: p.id as string, ...r });
     // ⚠️ LE FILET DE NUIT NE SE TAISAIT PAS SEULEMENT, IL N'ÉTAIT VU PAR PERSONNE (08/11/2026) :

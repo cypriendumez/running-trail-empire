@@ -32,6 +32,7 @@ import { BtnCarte, ActionCarte, GrosBouton, TiroirModeles } from "@/components/c
 import { RELIEF, avecCle } from "@/lib/trail/couches";
 import { demanderLocalisation, appareilDe, cleEtapes, etapes, etatPermission, surveillerPermission, type EtatLocalisation, type Appareil } from "@/lib/courses/localisation";
 import { createPortal } from "react-dom";
+import { startRunTracking, gpsNatifDisponible, type GeoPoint } from "@/lib/native/geo";
 
 /** La clé MapTiler (publique) : elle décide quels modèles existent (satellite, relief). */
 const CLE_MAPTILER = process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined;
@@ -302,7 +303,13 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const synthRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const watchIdRef = useRef<number | null>(null);
+  // ⚠️ LE SUIVI GPS PASSE PAR `startRunTracking` (03/12/2026) : dans l'appli iPhone, le module
+  // natif continue écran verrouillé ; ailleurs, le GPS du navigateur, comme avant. Il rend une
+  // fonction d'arrêt (et non plus un numéro de `watchPosition`).
+  const arretGpsRef = useRef<(() => void) | null>(null);
+  // L'horloge de la séance compte en temps RÉEL : écran éteint, le système ralentit les minuteries
+  // de la page. Compter « +1 par tick » aurait raccourci la durée enregistrée (fausse mesure).
+  const horlogeRef = useRef(0);
   const lastPosRef = useRef<{ lat: number; lng: number; t: number } | null>(null);
   const cpsRef = useRef<Checkpoint[]>([]);
   const elapsedRef = useRef(0);
@@ -573,8 +580,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   function finishSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     const fin = elapsedRef.current;
     speak(fin <= targetTime ? tg("sp.finishHit", { t: formatTime(fin) }) : tg("sp.finishMiss", { t: formatTime(fin), d: formatTime(fin - targetTime) }));
@@ -615,13 +622,39 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   }
 
   // Position GPS réelle (téléphone/montre) → distance + vitesse réelles.
-  function onGpsPosition(pos: GeolocationPosition) {
+  /** Démarre le GPS de la séance ; `enErreur` si aucun point ne peut venir. */
+  function demarrerGps(enErreur: () => void) {
+    arreterGps();
+    // Arrêt demandé avant que le suivi ait démarré (il démarre en asynchrone) : on le coupe dès qu'il répond.
+    let annule = false;
+    arretGpsRef.current = () => { annule = true; };
+    startRunTracking(onGpsPosition, () => enErreur())
+      .then((arret) => { if (annule) arret(); else arretGpsRef.current = arret; })
+      .catch(() => enErreur());
+  }
+  function arreterGps() {
+    arretGpsRef.current?.();
+    arretGpsRef.current = null;
+  }
+
+  /**
+   * Les secondes réellement écoulées depuis le dernier tick compté (0, 1, ou plus quand le
+   * système a retenu les minuteries, écran éteint). L'appelant rejoue un tick par seconde.
+   */
+  function secondesEcoulees(): number {
+    const n = Math.floor((Date.now() - horlogeRef.current) / 1000);
+    if (n <= 0) return 0;
+    horlogeRef.current += n * 1000;
+    return Math.min(n, 6 * 3600); // garde-fou : une horloge système déréglée
+  }
+
+  function onGpsPosition(pos: GeoPoint) {
     if (modeRef.current !== "live") { modeRef.current = "live"; setGpsStatus("live"); }
-    const { latitude, longitude, accuracy, speed } = pos.coords;
+    const { lat: latitude, lng: longitude, accuracy, speed } = pos;
     setGpsAccuracy(accuracy ?? null);
     if (pausedRef.current) { lastPosRef.current = null; return; }
     if (accuracy != null && accuracy > 40) return; // point trop imprécis → ignoré (anti-bruit)
-    const t = pos.timestamp;
+    const t = pos.time;
     const last = lastPosRef.current;
     if (last) {
       const d = haversineM(last.lat, last.lng, latitude, longitude);
@@ -678,6 +711,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     }
   }
 
+  // ⚠️ Dans l'appli des stores (02/12/2026), les boutons qui appellent cette fonction portent
+  // `data-hors-appli` : la fenêtre web d'une appli n'a pas le Bluetooth, le bouton y échouait à
+  // chaque appui, et son message conseille Chrome « ordinateur ou Android » (un bouton mort et le
+  // nom d'une autre plateforme : deux motifs de refus d'Apple, règles 2.1 et 2.3.10). La séance
+  // guidée à la fréquence cardiaque marche sans capteur. À rouvrir le jour où la coquille a un
+  // module Bluetooth natif.
   async function connectHrSensor() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const nav = navigator as Navigator & { bluetooth?: { requestDevice: (o: unknown) => Promise<any> } };
@@ -733,36 +772,38 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       : tg("sp.hrStart", { m: durationMin, z: zn(hrZone), lo: hrLoRef.current, hi: hrHiRef.current }));
 
     // GPS en bonus (distance réelle + tracé) — la fin de séance reste pilotée par la durée.
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
+    const natif = gpsNatifDisponible();
+    if (natif || (typeof navigator !== "undefined" && navigator.geolocation)) {
       modeRef.current = "pending"; setGpsStatus("searching"); setGpsAccuracy(null);
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        onGpsPosition,
-        () => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("off"); } },
-        { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
-      );
-      window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("off"); } }, 8000);
+      demarrerGps(() => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("off"); } });
+      // Dans l'appli, pas de délai : la question d'autorisation d'iOS peut rester plus de 8 s à l'écran.
+      if (!natif) window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("off"); } }, 8000);
     } else { modeRef.current = "sim"; setGpsStatus("off"); }
 
     const total = durationMin * 60;
+    horlogeRef.current = Date.now();
     intervalRef.current = setInterval(() => {
-      if (pausedRef.current) return;
-      elapsedRef.current += 1;
-      setElapsed(elapsedRef.current);
-      const el = elapsedRef.current;
-      // Annonces de structure : quarts, mi-séance, dernière minute.
-      if (el === Math.round(total / 4)) speakRef.current(d["sp.q1"]);
-      else if (el === Math.round(total / 2)) speakRef.current(tg("sp.half", { hr: liveHrRef.current ? tg("sp.halfHr", { hr: liveHrRef.current }) : "" }));
-      else if (el === Math.round((3 * total) / 4)) speakRef.current(d["sp.q3"]);
-      else if (total - el === 60) speakRef.current(d["sp.lastMin"]);
-      if (!libreRef.current && el >= total) finishHrSession(); // en libre, aucune fin automatique
+      // Une seconde rejouée par seconde réelle (voir `secondesEcoulees`) ; la boucle s'arrête si la séance finit.
+      for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {
+        if (pausedRef.current) break;
+        elapsedRef.current += 1;
+        setElapsed(elapsedRef.current);
+        const el = elapsedRef.current;
+        // Annonces de structure : quarts, mi-séance, dernière minute.
+        if (el === Math.round(total / 4)) speakRef.current(d["sp.q1"]);
+        else if (el === Math.round(total / 2)) speakRef.current(tg("sp.half", { hr: liveHrRef.current ? tg("sp.halfHr", { hr: liveHrRef.current }) : "" }));
+        else if (el === Math.round((3 * total) / 4)) speakRef.current(d["sp.q3"]);
+        else if (total - el === 60) speakRef.current(d["sp.lastMin"]);
+        if (!libreRef.current && el >= total) finishHrSession(); // en libre, aucune fin automatique
+      }
     }, 1000);
   }
 
   function finishHrSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     const avg = hrNRef.current > 0 ? Math.round(hrSumRef.current / hrNRef.current) : null;
     speak(libreRef.current
@@ -798,27 +839,30 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     speak(libre ? tg("sp.startLibre", { p: formatPace(paceLibre) }) : tg("sp.start", { t: formatTime(targetTime), p: formatPace(targetPace) }));
 
     // GPS réel si disponible (téléphone/montre), sinon mode démo.
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
+    const natif = gpsNatifDisponible();
+    if (natif || (typeof navigator !== "undefined" && navigator.geolocation)) {
       modeRef.current = "pending"; setGpsStatus("searching"); setGpsAccuracy(null);
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        onGpsPosition,
-        () => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("sim"); } },
-        { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
-      );
-      // Pas de fix GPS en 8 s → bascule en mode démo (ne reste pas bloqué).
-      window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("sim"); } }, 8000);
+      demarrerGps(() => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("sim"); } });
+      // Pas de fix GPS en 8 s → bascule en mode démo (ne reste pas bloqué). Pas dans l'appli :
+      // la question d'autorisation d'iOS peut rester plus longtemps à l'écran, et une démo y
+      // ajouterait des kilomètres inventés à une vraie sortie.
+      if (!natif) window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("sim"); } }, 8000);
     } else {
       modeRef.current = "sim"; setGpsStatus("sim");
     }
 
     // Horloge : avance le chrono ; en mode démo, fait aussi avancer la distance.
+    horlogeRef.current = Date.now();
     intervalRef.current = setInterval(() => {
-      if (pausedRef.current) return;
-      elapsedRef.current += 1;
-      setElapsed(elapsedRef.current);
-      if (modeRef.current === "sim") {
-        const noisy = targetPace * (1 + (Math.random() - 0.5) * 0.04);
-        processProgress(elapsedRef.current / 60 / noisy, noisy);
+      // Une seconde rejouée par seconde réelle (voir `secondesEcoulees`) ; la boucle s'arrête si la séance finit.
+      for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {
+        if (pausedRef.current) break;
+        elapsedRef.current += 1;
+        setElapsed(elapsedRef.current);
+        if (modeRef.current === "sim") {
+          const noisy = targetPace * (1 + (Math.random() - 0.5) * 0.04);
+          processProgress(elapsedRef.current / 60 / noisy, noisy);
+        }
       }
     }, 1000);
   }
@@ -845,8 +889,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   function arreterSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     disconnectHrSensor();
     const fin = elapsedRef.current;
@@ -859,8 +903,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   function nouvelleSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     disconnectHrSensor();
     if (typeof window !== "undefined") window.speechSynthesis.cancel();
@@ -905,7 +949,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
 
   useEffect(() => () => {
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
+    arreterGps();
     try { wakeLockRef.current?.release(); } catch { /* ignore */ }
   }, []);
 
@@ -1053,7 +1097,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   }, []);
 
   useEffect(() => {
-    fetch("/api/watch/status").then((r) => r.json()).then(setWatchStatus).catch(() => setWatchStatus({ connected: false, pushReady: false, device: null }));
+    // Pas de réponse, ou état inconnu (intervals.icu demande d'attendre) : aucun voyant plutôt
+    // qu'un faux « configure ta montre » à un coureur bien relié (02/12/2026).
+    fetch("/api/watch/status").then((r) => (r.ok ? r.json() : null)).then((s) => setWatchStatus(s)).catch(() => setWatchStatus(null));
   }, []);
 
   const progressPct = Math.min(100, (currentKm / distance) * 100);
@@ -1280,7 +1326,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
         ) : hrSensor === "connecting" ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-zinc-600"><Loader2 className="h-3 w-3 animate-spin" /> {d["st.hrConn"]}</span>
         ) : (
-          <button onClick={connectHrSensor}
+          <button onClick={connectHrSensor} data-hors-appli
             className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-white transition-colors hover:bg-emerald-500">
             <Bluetooth className="h-3 w-3" /> {d["st.hrBtn"]}
           </button>
@@ -1971,7 +2017,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                     <Bluetooth className="h-3 w-3" /> {d["hr.on"]}{liveHr != null ? ` · ${liveHr} bpm` : ""}
                   </span>
                 ) : (
-                  <button onClick={connectHrSensor} disabled={hrSensor === "connecting"}
+                  <button onClick={connectHrSensor} data-hors-appli disabled={hrSensor === "connecting"}
                     className={`${CACHE_SUR_ORDINATEUR} inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50`}>
                     {hrSensor === "connecting" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bluetooth className="h-3 w-3" />}
                     {d["hr.connect"]}
@@ -2019,7 +2065,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                         <Bluetooth className="h-3 w-3" /> {d["hr.on"]}{liveHr != null ? ` · ${liveHr} bpm` : ""}
                       </span>
                     ) : (
-                      <button onClick={connectHrSensor} disabled={hrSensor === "connecting"}
+                      <button onClick={connectHrSensor} data-hors-appli disabled={hrSensor === "connecting"}
                         className={`${CACHE_SUR_ORDINATEUR} inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60`}>
                         {hrSensor === "connecting" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bluetooth className="h-3 w-3" />}
                         {d["hr.connect"]}

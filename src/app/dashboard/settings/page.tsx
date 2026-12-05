@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { SettingsView } from "@/components/settings/SettingsView";
 import { stripProfileSecrets } from "@/lib/profile/safe";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
 
 export const metadata = { title: "Paramètres" };
 
@@ -20,6 +21,9 @@ export default async function SettingsPage() {
       email={user.email ?? ""}
       userId={user.id}
       settings={(settingsRow?.data ?? {}) as Record<string, unknown>}
+      // Jugé côté serveur (la clé ne part pas au navigateur) : une clé API collée ne relie
+      // plus la montre à partir du 31/12/2026, comme sur la page Sync.
+      montreReliee={identifiantsDe(profile as Record<string, unknown> | null) !== null}
     />
   );
 }

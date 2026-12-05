@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { fuseauOuDefaut } from "@/lib/time/fuseau";
+import { cleApiCoupee, jourCoupure } from "@/lib/intervals/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { AnalyseMemorisee } from "@/lib/dashboard/derniereAnalyse";
 import { BentoDashboard } from "@/components/dashboard/BentoDashboard";
@@ -28,7 +29,7 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Dashboard" };
+export const metadata = { title: "Tableau de bord" };
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -318,7 +319,7 @@ export default async function DashboardPage() {
       planCoach={planCoach}
       cibleVolumeKm={typeof (etatCoach as { targetKm?: unknown } | null)?.targetKm === "number" ? (etatCoach as { targetKm: number }).targetKm : null}
       analyses={(analysesRes.data ?? []) as AnalyseMemorisee[]}
-      montreReliee={!!(profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key}
+      montreReliee={!!(profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key && !cleApiCoupee((profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key, jourCoupure())}
       currentVma={currentVma}
       sourceVma={sourceVma}
       loadRisk={risk}

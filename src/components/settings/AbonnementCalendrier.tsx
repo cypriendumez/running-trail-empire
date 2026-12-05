@@ -34,13 +34,14 @@ type Appareil = "apple" | "android" | "autre";
 const L: Record<Lang, Record<string, string>> = {
   fr: {
     titre: "Mes séances dans mon agenda", desc: "Tes séances s'ajoutent toutes seules à ton agenda, à midi, et se mettent à jour quand ton plan change (de quelques minutes à quelques heures selon l'agenda). Choisis ton agenda :",
-    apple: "Calendrier Apple", appleSous: "iPhone, iPad, Mac", google: "Google Agenda", googleSous: "Android, Gmail",
+    apple: "Calendrier Apple", appleSous: "iPhone, iPad, Mac", google: "Google Agenda", googleSous: "Compte Google, Gmail",
     autres: "Un autre agenda ?", copier: "Copier le lien", copie: "Lien copié",
     relie: "Ton agenda reçoit tes séances (dernière lecture : {d}).", attente: "Ton agenda n'a pas encore lu tes séances. S'il te demande de confirmer, accepte.",
     ancien: "Ton lien actuel ne peut pas être réaffiché. Touche ton agenda ci-dessus pour en créer un nouveau, puis supprime l'ancien calendrier « Pacevo · séances » de ton agenda.",
     aide: "Je ne vois pas mes séances",
     delai: "Patiente un peu : l'iPhone met quelques minutes, Google parfois plusieurs heures.",
-    googleTel: "Google Agenda sur téléphone : ouvre le menu ☰ et coche « Pacevo · séances ». Sur Android, ouvre aussi Paramètres, touche « Pacevo · séances » et active la synchronisation.",
+    googleTel: "Google Agenda sur téléphone : ouvre le menu ☰ et coche « Pacevo · séances ».",
+    googleAndroid: "Sur Android, ouvre aussi les Paramètres de Google Agenda, touche « Pacevo · séances » et active la synchronisation.",
     googleOrdi: "Si, sur ton téléphone, Google n'affiche pas de bouton pour ajouter l'agenda, fais-le une fois depuis un ordinateur (pacevo.fr › Paramètres › Connexions) : il arrive ensuite tout seul sur le téléphone.",
     iphone: "Sur iPhone, Google ne transmet pas toujours ce calendrier à l'app Calendrier : pour elle, touche « Calendrier Apple ».",
     contenu: "Seuls le type de chaque séance (footing, sortie longue…) et sa durée partent dans ton agenda. Le détail, les allures et tout ce qui touche à ta santé restent dans Pacevo.",
@@ -61,13 +62,14 @@ const L: Record<Lang, Record<string, string>> = {
   },
   en: {
     titre: "My sessions in my calendar", desc: "Your sessions are added automatically to your calendar, at noon, and update when your plan changes (from a few minutes to a few hours depending on the calendar). Choose your calendar:",
-    apple: "Apple Calendar", appleSous: "iPhone, iPad, Mac", google: "Google Calendar", googleSous: "Android, Gmail",
+    apple: "Apple Calendar", appleSous: "iPhone, iPad, Mac", google: "Google Calendar", googleSous: "Google account, Gmail",
     autres: "Another calendar?", copier: "Copy link", copie: "Link copied",
     relie: "Your calendar is receiving your sessions (last read: {d}).", attente: "Your calendar hasn't read your sessions yet. If it asks you to confirm, accept.",
     ancien: "Your current link can't be shown again. Tap your calendar above to create a new one, then delete the old “Pacevo · sessions” calendar from your calendar app.",
     aide: "I can't see my sessions",
     delai: "Give it a moment: iPhone takes a few minutes, Google sometimes several hours.",
-    googleTel: "Google Calendar on your phone: open the ☰ menu and tick “Pacevo · sessions”. On Android, also open Settings, tap “Pacevo · sessions” and turn on sync.",
+    googleTel: "Google Calendar on your phone: open the ☰ menu and tick “Pacevo · sessions”.",
+    googleAndroid: "On Android, also open Google Calendar's Settings, tap “Pacevo · sessions” and turn on sync.",
     googleOrdi: "If Google shows no button to add the calendar on your phone, do it once from a computer (pacevo.fr › Settings › Connections): it then reaches your phone by itself.",
     iphone: "On iPhone, Google doesn't always pass this calendar on to the Calendar app: for that app, tap “Apple Calendar”.",
     contenu: "Only each session's type (easy run, long run…) and duration go to your calendar. The details, your paces and anything about your health stay in Pacevo.",
@@ -88,13 +90,14 @@ const L: Record<Lang, Record<string, string>> = {
   },
   de: {
     titre: "Meine Einheiten im Kalender", desc: "Deine Einheiten landen automatisch mittags in deinem Kalender und aktualisieren sich, wenn sich dein Plan ändert (je nach Kalender nach wenigen Minuten bis einigen Stunden). Wähle deinen Kalender:",
-    apple: "Apple Kalender", appleSous: "iPhone, iPad, Mac", google: "Google Kalender", googleSous: "Android, Gmail",
+    apple: "Apple Kalender", appleSous: "iPhone, iPad, Mac", google: "Google Kalender", googleSous: "Google-Konto, Gmail",
     autres: "Ein anderer Kalender?", copier: "Link kopieren", copie: "Link kopiert",
     relie: "Dein Kalender erhält deine Einheiten (zuletzt gelesen: {d}).", attente: "Dein Kalender hat deine Einheiten noch nicht gelesen. Wenn er um Bestätigung bittet, stimme zu.",
     ancien: "Dein aktueller Link kann nicht erneut angezeigt werden. Tippe oben auf deinen Kalender, um einen neuen zu erstellen, und lösche dann den alten Kalender „Pacevo · Einheiten“.",
     aide: "Ich sehe meine Einheiten nicht",
     delai: "Etwas Geduld: Das iPhone braucht ein paar Minuten, Google manchmal mehrere Stunden.",
-    googleTel: "Google Kalender auf dem Handy: Öffne das Menü ☰ und hake „Pacevo · Einheiten“ an. Unter Android öffne außerdem die Einstellungen, tippe auf „Pacevo · Einheiten“ und aktiviere die Synchronisierung.",
+    googleTel: "Google Kalender auf dem Handy: Öffne das Menü ☰ und hake „Pacevo · Einheiten“ an.",
+    googleAndroid: "Unter Android öffne außerdem die Einstellungen von Google Kalender, tippe auf „Pacevo · Einheiten“ und aktiviere die Synchronisierung.",
     googleOrdi: "Zeigt Google auf deinem Handy keine Schaltfläche zum Hinzufügen, mach es einmal am Computer (pacevo.fr › Einstellungen › Verbindungen): Der Kalender kommt danach von selbst aufs Handy.",
     iphone: "Auf dem iPhone gibt Google diesen Kalender nicht immer an die Kalender-App weiter: Tippe dafür auf „Apple Kalender“.",
     contenu: "Nur die Art jeder Einheit (lockerer Lauf, langer Lauf…) und ihre Dauer gehen in deinen Kalender. Details, Tempi und alles zu deiner Gesundheit bleiben in Pacevo.",
@@ -115,13 +118,14 @@ const L: Record<Lang, Record<string, string>> = {
   },
   es: {
     titre: "Mis sesiones en mi calendario", desc: "Tus sesiones se añaden solas a tu calendario, a mediodía, y se actualizan cuando cambia tu plan (de unos minutos a unas horas según el calendario). Elige tu calendario:",
-    apple: "Calendario de Apple", appleSous: "iPhone, iPad, Mac", google: "Google Calendar", googleSous: "Android, Gmail",
+    apple: "Calendario de Apple", appleSous: "iPhone, iPad, Mac", google: "Google Calendar", googleSous: "Cuenta de Google, Gmail",
     autres: "¿Otro calendario?", copier: "Copiar el enlace", copie: "Enlace copiado",
     relie: "Tu calendario recibe tus sesiones (última lectura: {d}).", attente: "Tu calendario aún no ha leído tus sesiones. Si te pide confirmar, acepta.",
     ancien: "Tu enlace actual no se puede volver a mostrar. Toca tu calendario arriba para crear uno nuevo y luego borra el antiguo calendario «Pacevo · sesiones».",
     aide: "No veo mis sesiones",
     delai: "Ten un poco de paciencia: el iPhone tarda unos minutos, Google a veces varias horas.",
-    googleTel: "Google Calendar en el móvil: abre el menú ☰ y marca «Pacevo · sesiones». En Android, abre también Ajustes, toca «Pacevo · sesiones» y activa la sincronización.",
+    googleTel: "Google Calendar en el móvil: abre el menú ☰ y marca «Pacevo · sesiones».",
+    googleAndroid: "En Android, abre también los Ajustes de Google Calendar, toca «Pacevo · sesiones» y activa la sincronización.",
     googleOrdi: "Si en tu móvil Google no muestra ningún botón para añadir el calendario, hazlo una vez desde un ordenador (pacevo.fr › Ajustes › Conexiones): luego llega solo al móvil.",
     iphone: "En el iPhone, Google no siempre pasa este calendario a la app Calendario: para ella, toca «Calendario de Apple».",
     contenu: "Solo el tipo de cada sesión (rodaje suave, tirada larga…) y su duración van a tu calendario. El detalle, tus ritmos y todo lo relativo a tu salud se quedan en Pacevo.",
@@ -142,13 +146,14 @@ const L: Record<Lang, Record<string, string>> = {
   },
   pt: {
     titre: "As minhas sessões no meu calendário", desc: "As tuas sessões entram sozinhas no teu calendário, ao meio-dia, e atualizam-se quando o teu plano muda (de alguns minutos a algumas horas, conforme o calendário). Escolhe o teu calendário:",
-    apple: "Calendário da Apple", appleSous: "iPhone, iPad, Mac", google: "Google Agenda", googleSous: "Android, Gmail",
+    apple: "Calendário da Apple", appleSous: "iPhone, iPad, Mac", google: "Google Agenda", googleSous: "Conta Google, Gmail",
     autres: "Outro calendário?", copier: "Copiar o link", copie: "Link copiado",
     relie: "O teu calendário recebe as tuas sessões (última leitura: {d}).", attente: "O teu calendário ainda não leu as tuas sessões. Se pedir para confirmar, aceita.",
     ancien: "O teu link atual não pode voltar a ser mostrado. Toca no teu calendário acima para criar um novo e depois apaga o antigo calendário «Pacevo · sessões».",
     aide: "Não vejo as minhas sessões",
     delai: "Tem um pouco de paciência: o iPhone demora alguns minutos, a Google por vezes várias horas.",
-    googleTel: "Google Agenda no telemóvel: abre o menu ☰ e marca «Pacevo · sessões». No Android, abre também as Definições, toca em «Pacevo · sessões» e ativa a sincronização.",
+    googleTel: "Google Agenda no telemóvel: abre o menu ☰ e marca «Pacevo · sessões».",
+    googleAndroid: "No Android, abre também as Definições do Google Agenda, toca em «Pacevo · sessões» e ativa a sincronização.",
     googleOrdi: "Se no telemóvel a Google não mostrar nenhum botão para adicionar o calendário, fá-lo uma vez num computador (pacevo.fr › Definições › Ligações): depois chega sozinho ao telemóvel.",
     iphone: "No iPhone, a Google nem sempre passa este calendário para a app Calendário: para ela, toca em «Calendário da Apple».",
     contenu: "Só o tipo de cada sessão (corrida fácil, corrida longa…) e a sua duração vão para o teu calendário. O detalhe, os teus ritmos e tudo o que diz respeito à tua saúde ficam no Pacevo.",
@@ -356,6 +361,9 @@ export function AbonnementCalendrier({ lang }: { lang: Lang }) {
               <ul className="list-disc space-y-1.5 pb-3 pl-7 pr-3 text-sm text-zinc-600">
                 <li>{t("delai")}</li>
                 {appareil !== "autre" && <li>{t("googleTel")}</li>}
+                {/* L'étape propre à Android, à part : sur iPhone, l'appli des stores ne nomme jamais
+                    l'autre plateforme (règle 2.3.10 d'Apple, 03/12/2026). */}
+                {appareil === "android" && <li>{t("googleAndroid")}</li>}
                 {appareil === "apple" && <li>{t("iphone")}</li>}
                 {appareil === "autre" && <li>{t("ordiConfirme")}</li>}
                 <li>{t("outlookConnexion")}</li>

@@ -152,4 +152,9 @@ export const SOUS_TRAITANTS: { nom: string; preuve?: string; heberge?: boolean }
   { nom: "intervals.icu", preuve: "intervals.icu" },
   { nom: "Stripe", preuve: 'from "stripe"' },
   { nom: "Resend", preuve: "api.resend.com" },
+  // Appli des stores (03/12/2026) : le module natif d'achat de RevenueCat, appelé par le pont.
+  { nom: "RevenueCat", preuve: 'moduleNatif<ModuleAchats>("Purchases")' },
+  // Notifications de l'appli iPhone. Nommé parmi les destinataires (§5), sans trancher s'il
+  // est sous-traitant au sens du RGPD (fiche du store, section 6).
+  { nom: "Apple", preuve: ': "api.push.apple.com"' },
 ];

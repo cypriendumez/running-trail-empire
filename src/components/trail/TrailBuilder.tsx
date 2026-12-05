@@ -13,7 +13,9 @@ import { IconeSport } from "@/components/parcours/IconeSport";
 import { chargerProfil, type Profil } from "@/lib/trail/altitude";
 import { calculerTroncon, raccorder, accroche, estEchec, cleTroncon, assemblerTrace, estDoubleTap, loinDuChemin } from "@/lib/trail/itineraire";
 import { profilOsrm } from "@/lib/trail/altitude";
+import { arrondiPosition } from "@/lib/geo/arrondi";
 import { toast } from "sonner";
+import { remettreFichier } from "@/lib/natif/telecharger";
 import { createClient } from "@/lib/supabase/client";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { TB, fillT } from "./trailI18n";
@@ -530,19 +532,16 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   }, []);
 
   // ── GPX export ────────────────────────────────────────────────────────────
-  const handleExportGPX = useCallback(() => {
+  const handleExportGPX = useCallback(async () => {
     if (!exportGpx) return;
     if (!allPoints.length) { toast.error(d["t.drawFirst"]); return; }
     const name = routeName || d["defaultRouteName"];
     const gpx = buildGPX(name, allPoints, elevations);
     const blob = new Blob([gpx], { type: "application/gpx+xml" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${name.replace(/\s+/g, "_")}.gpx`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success(d["t.gpxOk"]);
+    // Navigateur : téléchargement ; appli des stores : feuille de partage (`remettreFichier`).
+    const remise = await remettreFichier(blob, `${name.replace(/\s+/g, "_")}.gpx`);
+    if (remise === "impossible") toast.error(d["t.gpxFail"]);
+    else if (remise !== "annule") toast.success(d["t.gpxOk"]);
   }, [allPoints, elevations, routeName, d, exportGpx]);
 
   // ── Save route ─────────────────────────────────────────────────────────────
@@ -885,7 +884,9 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     const ctrl = new AbortController();
     const minuterie = setTimeout(async () => {
       try {
-        const q = new URLSearchParams({ near: `${lat.toFixed(3)},${lng.toFixed(3)}`, sort: "proche", sport: sportPropose, q: rechercheDiff, pageSize: "20", page: "1" });
+        // La position part dans l'adresse (journaux de l'hébergeur) : arrondie à ≈ 1 km, comme partout
+        // (`arrondiPosition`). Avant le 03/12/2026, `toFixed(3)` l'envoyait à ≈ 100 m.
+        const q = new URLSearchParams({ near: `${arrondiPosition(lat)},${arrondiPosition(lng)}`, sort: "proche", sport: sportPropose, q: rechercheDiff, pageSize: "20", page: "1" });
         const r = await fetch(`/api/parcours?${q}`, { signal: ctrl.signal });
         const j = await r.json() as { items?: ParcoursHdf[]; total?: number };
         if (ctrl.signal.aborted) return;
@@ -910,7 +911,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     if (!avant || plusEnCours) return;
     setPlusEnCours(true);
     try {
-      const q = new URLSearchParams({ near: `${avant.lat.toFixed(3)},${avant.lng.toFixed(3)}`, sort: "proche", sport: avant.sport, q: avant.q, pageSize: "20", page: String(pagePropo + 1) });
+      const q = new URLSearchParams({ near: `${arrondiPosition(avant.lat)},${arrondiPosition(avant.lng)}`, sort: "proche", sport: avant.sport, q: avant.q, pageSize: "20", page: String(pagePropo + 1) });
       const r = await fetch(`/api/parcours?${q}`);
       const j = await r.json() as { items?: ParcoursHdf[] };
       if (!r.ok || !Array.isArray(j.items)) { toast.error(d["parcoursErreur"]); return; }

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // le coach accepte d'attendre une analyse profonde
+import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -88,7 +89,7 @@ export async function POST(req: Request) {
   const auth = { Authorization: enteteIntervals(KEY) };
 
   try {
-    const listRes = await fetch(`${BASE}/athlete/${ATH}/activities?oldest=${day}&newest=${day}`, { headers: auth, signal: AbortSignal.timeout(20000) });
+    const listRes = await fetchIntervals(`${BASE}/athlete/${ATH}/activities?oldest=${day}&newest=${day}`, { headers: auth, signal: AbortSignal.timeout(20000) });
     if (!listRes.ok) return NextResponse.json({ error: `Intervals.icu HTTP ${listRes.status}` }, { status: 502 });
     const list = await listRes.json();
     if (!Array.isArray(list) || !list.length) return NextResponse.json({ error: "Activité introuvable" }, { status: 404 });
@@ -99,9 +100,9 @@ export async function POST(req: Request) {
     const id = act.id as string;
 
     const [fullRes, lapsRes, streamRes, baseRes, recentRes, hrvRes, sleepRes, planRes, objRes] = await Promise.all([
-      fetch(`${BASE}/activity/${id}`, { headers: auth, signal: AbortSignal.timeout(20000) }).catch(() => null),
-      fetch(`${BASE}/activity/${id}/intervals`, { headers: auth, signal: AbortSignal.timeout(20000) }).catch(() => null),
-      fetch(`${BASE}/activity/${id}/streams?types=time,heartrate,velocity_smooth,watts`, { headers: auth, signal: AbortSignal.timeout(25000) }).catch(() => null),
+      fetchIntervals(`${BASE}/activity/${id}`, { headers: auth, signal: AbortSignal.timeout(20000) }).catch(() => null),
+      fetchIntervals(`${BASE}/activity/${id}/intervals`, { headers: auth, signal: AbortSignal.timeout(20000) }).catch(() => null),
+      fetchIntervals(`${BASE}/activity/${id}/streams?types=time,heartrate,velocity_smooth,watts`, { headers: auth, signal: AbortSignal.timeout(25000) }).catch(() => null),
       admin.from("performance_baselines").select("vma_kmh,max_hr,resting_hr").eq("user_id", user_id).order("tested_at", { ascending: false }).limit(1).single(),
       admin.from("workouts").select("date,title,type,distance_km,duration_seconds,tss,avg_hr,max_hr").eq("user_id", user_id).order("date", { ascending: false }).limit(20),
       admin.from("hrv_data").select(COLONNES_VFC).eq("user_id", user_id).order("date", { ascending: false }).limit(14),

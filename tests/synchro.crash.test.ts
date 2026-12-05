@@ -38,6 +38,12 @@ import {
 } from "../src/lib/watch/intervals";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { causeDuRefus, estPassager, journaliserRefus } from "../src/lib/intervals/refusSynchro";
+import { _reinitialiserPause } from "../src/lib/intervals/limite";
+import { _figerJourCoupure } from "../src/lib/intervals/auth";
+
+// Les clés de démonstration (« k »…) partent en « Basic », refusé à partir du 31/12/2026
+// (fin des clés API collées) : sans ce jour figé, ces tests rougiraient seuls ce jour-là.
+_figerJourCoupure("2026-12-30");
 import { champsConsentement } from "../src/lib/auth/consentement";
 import { MESSAGE_SANS_ACCORD } from "../src/lib/auth/accordsComptes";
 
@@ -923,14 +929,16 @@ await atest("alerte : sans INTERVALS_WEBHOOK_SECRET, refus en 503 — l'alerte r
 await atest("alerte : intervals.icu indisponible ou débordé → 503 pour qu'il la renvoie, rien au journal", async () => {
   // 429 est le cas qui prouve qu'on lit le STATUT : « Intervals.icu 429 » ne dit rien de
   // passager à qui ne lirait que le texte, et l'alerte serait acquittée — donc perdue.
-  for (const statut of [503, 429]) {
+  // Un 429 met aussi l'instance en pause (lib/intervals/limite, 02/12/2026) : levée après le
+  // cas, sinon les alertes suivantes de ce fichier ne parleraient plus à intervals.icu.
+  try { for (const statut of [503, 429]) {
     const ecrits = banc({ activites: [SORTIE], intervalsStatut: statut });
     const { r: { status, j } } = await enSilence(() => appelerWebhook());
     assert.equal(status, 503, `intervals.icu ${statut} : un incident passager acquitté, c'est une séance perdue jusqu'au prochain balayage`);
     assert.deepEqual(j.bilans?.map((b) => b.issue), ["passager"]);
     assert.equal(auJournal(ecrits).length, 0, `intervals.icu ${statut} : un incident passager a été journalisé`);
     assert.ok(!ecrits.lus.some((l) => l.includes("auto_coach_state")), "une synchro en échec a quand même demandé une replanification");
-  }
+  } } finally { _reinitialiserPause(); }
 });
 
 await atest("alerte : autorisation retirée (401) → acquittée, mais journalisée", async () => {

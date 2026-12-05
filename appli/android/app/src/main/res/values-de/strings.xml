@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="webview_trop_ancienne">Pacevo braucht eine neuere Version von „Android System WebView“. Aktualisiere sie im Play Store und öffne die App dann erneut.</string>
+</resources>

@@ -31,7 +31,22 @@ export function empreinteVisiteur(p: { sel: string; jour: string; ip: string; ua
   return createHash("sha256").update(`${p.sel}|${p.jour}|${p.ip}|${p.ua}`).digest("hex").slice(0, LONGUEUR_EMPREINTE);
 }
 
-/** Pseudonyme STABLE d'un compte connecté — pas de jour dans le calcul, c'est voulu. */
+/**
+ * Le sel secret des empreintes. Source unique : la route qui compte les visites et celle qui
+ * supprime un compte doivent calculer le MÊME pseudonyme, sinon la suppression n'efface rien.
+ * ⚠️ Sans `VISITES_SEL`, c'est `CRON_SECRET` qui sert : le changer rendrait introuvables les
+ * pseudonymes déjà écrits (une suppression de compte ne les effacerait plus, sans erreur). Définir
+ * `VISITES_SEL` sur Vercel et ne jamais le changer.
+ */
+export function selVisites(): string {
+  return process.env.VISITES_SEL || process.env.CRON_SECRET || "";
+}
+
+/**
+ * Pseudonyme STABLE d'un compte connecté — pas de jour dans le calcul, c'est voulu. Stable, il relie
+ * les visites au compte pour qui connaît le sel : la suppression du compte l'efface de `visites`
+ * (`src/app/api/account/delete/route.ts`).
+ */
 export function pseudonymeCompte(p: { sel: string; userId: string }): string | null {
   if (!p.sel || !p.userId) return null;
   return createHash("sha256").update(`${p.sel}|compte|${p.userId}`).digest("hex").slice(0, LONGUEUR_EMPREINTE);

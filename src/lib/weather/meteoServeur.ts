@@ -8,6 +8,7 @@
  */
 import { forecastWithElevation, temperatureActuelle, type WeekForecast, type EchecMeteo } from "@/lib/weather/meteo";
 import { journaliserEchecUneFois, type EchecServeur } from "@/lib/journal/echecServeur";
+import { communeDuPoint } from "@/lib/geo/commune";
 
 /** Qui écrit le journal (remplaçable par les tests, qui n'ont pas de base). */
 type Journal = (e: EchecServeur) => Promise<void>;
@@ -27,6 +28,20 @@ export async function previsionsServeur(lat: number, lon: number, opts: { fuseau
   const w = await forecastWithElevation(lat, lon, { fuseau: opts.fuseau, fetch: opts.fetch });
   await noter(w.echec, opts.url, opts.userId, opts.journal ?? journalParDefaut);
   return w;
+}
+
+/** La commune du point (API Géo de l'État), l'échec éventuel étant journalisé. Pas de commune
+ *  (hors de France, en mer) n'est pas une panne : rien n'est journalisé. */
+export async function communeServeur(lat: number, lon: number, opts: { userId?: string | null; url: string; fetch?: typeof fetch; journal?: Journal }): Promise<string | null> {
+  const c = await communeDuPoint(lat, lon, { fetch: opts.fetch });
+  if (c.echec) {
+    await (opts.journal ?? journalParDefaut)({
+      source: "commune",
+      message: `${c.echec.passager ? "Commune indisponible (passager)" : "Commune REFUSÉE"} — ${c.echec.cause}`,
+      userId: opts.userId ?? null, url: opts.url, meta: { statut: c.echec.statut, passager: c.echec.passager },
+    });
+  }
+  return c.nom;
 }
 
 /** La température du moment, l'échec éventuel étant journalisé. */

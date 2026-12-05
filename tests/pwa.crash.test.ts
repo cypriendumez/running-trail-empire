@@ -10,7 +10,7 @@
  *
  *   npx tsx tests/pwa.crash.test.ts
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { PWA_I18N } from "../src/components/pwa/pwaI18n";
 import { appareilAInviter, pageOuInviter } from "../src/components/pwa/invitation";
 
@@ -27,7 +27,33 @@ if (manifest.display !== "standalone") fail("manifest : display n'est pas standa
 if (!Array.isArray(manifest.icons) || manifest.icons.length < 3) fail("manifest : moins de 3 icônes");
 if (!manifest.icons?.some((i: { sizes?: string }) => i.sizes === "512x512")) fail("manifest : pas d'icône 512x512", "requise pour l'installation");
 n += 4;
-console.log(`  ✓ manifest : ${n} contrôles (nom, standalone, icônes)`);
+// ⚠️ LE MANIFESTE CITAIT DES FICHIERS QUI N'EXISTAIENT PAS (constaté en ligne le 02/12/2026) :
+// `/screenshots/dashboard.png` et `/screenshots/mobile.png` répondaient 404, ses raccourcis
+// s'appelaient « Dashboard » et « Trail Builder », et sa description vantait encore
+// « l'application hégémonique du running et du trail ». Rien ne le signalait : un manifeste
+// est du JSON valide même quand il ment. Chaque fichier cité doit donc exister dans
+// `public/`, et chaque raccourci mener à une page qui existe.
+const fichiersCites = [
+  ...(manifest.icons ?? []),
+  ...(manifest.screenshots ?? []),
+  ...(manifest.shortcuts ?? []).flatMap((r: { icons?: unknown[] }) => r.icons ?? []),
+].map((f: { src?: string }) => String(f.src ?? ""));
+if (fichiersCites.length < 8) fail("manifest : la liste des fichiers cités est anormalement courte", `${fichiersCites.length} fichier(s)`);
+for (const src of fichiersCites) {
+  if (!src.startsWith("/") || !existsSync(`public${src}`)) fail(`manifest : fichier cité introuvable (${src})`, "l'installation le demande et reçoit une page 404");
+  n++;
+}
+if (!Array.isArray(manifest.shortcuts) || manifest.shortcuts.length < 2) fail("manifest : moins de deux raccourcis");
+for (const r of (manifest.shortcuts ?? []) as { name?: string; url?: string }[]) {
+  const url = String(r.url ?? "");
+  if (!url.startsWith("/") || !existsSync(`src/app${url}/page.tsx`)) fail(`manifest : le raccourci « ${r.name} » mène à une page qui n'existe pas (${url})`);
+  n++;
+}
+if (/hégémoni/i.test(String(manifest.description ?? "")) || String(manifest.description ?? "").length < 30) {
+  fail("manifest : la description ne dit pas ce que fait l'application", JSON.stringify(manifest.description));
+}
+n += 2;
+console.log(`  ✓ manifest : ${n} contrôles (nom, standalone, icônes, fichiers cités, raccourcis, description)`);
 
 // ── 2. Le service worker ne met JAMAIS l'auth ni les API en cache ────────────
 let s = 0;
@@ -92,16 +118,21 @@ for (const chemin of ["/dashboard", "/dashboard/calendar", "/dashboard/settings"
   if (!pageOuInviter(chemin)) fail(`la proposition d'installation ne se montre plus dans l'application (${chemin})`);
   c++;
 }
-const telephone = { installee: false, tactile: true, rejetRecent: false };
+const telephone = { installee: false, tactile: true, rejetRecent: false, natif: false };
 if (!appareilAInviter(telephone)) fail("un téléphone qui n'a pas l'app ne reçoit plus la proposition");
 if (appareilAInviter({ ...telephone, tactile: false })) fail("un ordinateur reçoit la proposition d'installation", "le texte parle d'écran d'accueil ; le navigateur a déjà son icône d'installation");
 if (appareilAInviter({ ...telephone, installee: true })) fail("la proposition se montre alors que l'app est déjà installée");
 if (appareilAInviter({ ...telephone, rejetRecent: true })) fail("la proposition revient malgré un refus récent");
-c += 4;
+// Défaut relevé le 02/12/2026 : la fenêtre web de l'appli des stores n'est pas « standalone ».
+// Sur iPhone, l'appli aurait donc affiché « Partager → Sur l'écran d'accueil » à quelqu'un qui
+// l'a déjà, dans une fenêtre sans bouton Partager.
+if (appareilAInviter({ ...telephone, natif: true })) fail("l'appli des stores propose de s'installer elle-même", "sa fenêtre web n'est pas « standalone » : sans ce garde, l'iPhone y affiche les instructions de Safari");
+c += 5;
 // Le composant applique bien ces deux règles (au site d'appel, pas à l'import)…
 if (!/pageOuInviter\(usePathname\(\)\)/.test(pwa)) fail("PwaClient ne limite plus la proposition aux pages de l'application");
 if (!/if \(!appareilAInviter\(\{/.test(pwa)) fail("PwaClient ne filtre plus l'appareil avant de capter l'installation");
 if (!/pointer: coarse/.test(pwa)) fail("PwaClient ne distingue plus le tactile de l'ordinateur");
+if (!/natif: estAppliNative\(\)/.test(pwa)) fail("PwaClient ne dit plus à la décision qu'on est dans l'appli des stores", "sans cette lecture, l'appli propose de s'installer elle-même"); c++;
 const visibleDe = pwa.match(/const visible = ([^;]+);/)?.[1] ?? "";
 for (const terme of ["dansAppli", "pose", "!ferme"]) {
   if (!visibleDe.includes(terme)) fail(`l'affichage de la proposition ne dépend plus de « ${terme} »`, "Chrome réémet l'événement après un refus : sans `ferme`, elle revient");

@@ -147,9 +147,11 @@ async function main() {
         from: (table: string) => ({
           insert: (v: Record<string, unknown>) => { if (table === "error_logs") lignes.push(String(v.message)); return Promise.resolve({ error: null }); },
           update: () => ({ eq: () => ({ select: () => Promise.resolve({ data: [{ id: "x" }], error: null }) }) }),
+          // Lecture de l'état d'abonnement (04/12/2026) : aucun état encore.
+          select: () => { const c = { eq: () => c, maybeSingle: () => Promise.resolve({ data: null, error: null }) }; return c; },
         }),
       };
-      return { lignes, run: () => traiterEvenementStore(client as never, { type: "INITIAL_PURCHASE", app_user_id: "ef60cb0c-e5c5-4aa5-b839-e5b5fae6c31e", product_id: PRODUITS_STORES.starter.mois }, vente) };
+      return { lignes, run: () => traiterEvenementStore(client as never, { type: "INITIAL_PURCHASE", app_user_id: "ef60cb0c-e5c5-4aa5-b839-e5b5fae6c31e", product_id: PRODUITS_STORES.starter.mois, store: "APP_STORE" }, vente) };
     };
     const ferme = journal(etatVente({}, AVANT));
     await ferme.run();
@@ -364,9 +366,16 @@ async function main() {
       fr: /en bas des pages publiques du site/, en: /at the bottom of the public pages of the site/,
       de: /unten auf den öffentlichen Seiten der Website/, es: /al pie de las páginas públicas del sitio/, pt: /no fundo das páginas públicas do site/,
     };
+    // Depuis le 03/12/2026 les CGV, ouvertes depuis l'écran d'achat de l'appli iPhone, ne nomment
+    // plus les stores (règle 2.3.10 d'Apple) : elles renvoient à la gestion des abonnements du
+    // store du téléphone, avec le compte qui a payé.
+    const store: Record<(typeof LANGUES)[number], RegExp> = {
+      fr: /gestion des abonnements du store de ton téléphone/, en: /subscription settings of your phone's store/,
+      de: /Abo-Verwaltung des Stores deines Telefons/, es: /la tienda de tu teléfono/, pt: /da loja do teu telemóvel/,
+    };
     for (const lg of LANGUES) {
       assert.match(cgv5(lg), publiques[lg], `[A90] ${lg} : les CGV ne situent pas le lien sur les pages publiques`);
-      assert.ok(/App[ -]Store/.test(cgv5(lg)) && /Google[ -]Play/.test(cgv5(lg)), `[A91] ${lg} : les CGV ne disent pas où résilier un abonnement pris dans l'appli`);
+      assert.match(cgv5(lg), store[lg], `[A91] ${lg} : les CGV ne disent pas où résilier un abonnement pris dans l'appli`);
     }
   });
 
@@ -378,7 +387,9 @@ async function main() {
     const retour = [...ecran.matchAll(/"resil\.retour": "([^"]+)"/g)].map((m) => m[1]);
     assert.deepEqual(retour, ["Retour", "Back", "Zurück", "Volver", "Voltar"], "[A94] le libellé « Retour » a changé");
     const src = code("src/components/profile/ProfileSettings.tsx");
-    assert.match(src, /profile\?\.subscription_tier !== "free" && !profile\?\.stripe_subscription_id[^\n]*\n[\s\S]{0,200}tr\("resil\.store"\)/,
+    // Fenêtre de 240 caractères (200 avant le 02/12/2026) : le paragraphe porte désormais
+    // `data-hors-appli`, l'appli des stores affichant à sa place le chemin de son seul store.
+    assert.match(src, /profile\?\.subscription_tier !== "free" && !profile\?\.stripe_subscription_id[^\n]*\n[\s\S]{0,240}tr\("resil\.store"\)/,
       "[A95] la phrase des stores n'est pas réservée à une formule payante sans abonnement Stripe");
     const bloc = src.slice(src.indexOf('setResil("recap")'), src.indexOf('tr("resil.store")'));
     assert.match(bloc, /tr\("resil\.retour"\)/, "[A96] le récapitulatif ne propose plus « Retour »");
