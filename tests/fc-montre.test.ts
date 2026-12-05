@@ -134,7 +134,8 @@ test("de bout en bout : la séance du 11/11 partirait en battements sur sa Garmi
 
 test("les quatre envois vers la montre passent les cibles, avec la FC max de la montre", () => {
   assert.match(code("src/lib/ai/autoCoach.ts"), /const ciblesFc = avecFcMaxMontre\(ctx\.ciblesFc, await fcMaxMontre\(\{ athleteId, apiKey \}\)\)/);
-  assert.match(code("src/lib/ai/autoCoach.ts"), /objectiveRace, ctx\.vma, warmMin, coolMin, montre, ciblesFc\)/);
+  assert.match(code("src/lib/ai/autoCoach.ts"), /objectiveRace, ctx\.vma, warmMin, coolMin, montre, ciblesFc, d\.moment\)/,
+    "autoCoach ne passe plus les cibles FC (ou le créneau, ajouté le 05/12/2026 pour le nom à 32 octets)");
   assert.match(code("src/app/api/admin/assign-session/route.ts"), /avecFcMaxMontre\(await ciblesFcPour\(admin, user_id\), await fcMaxMontre\(\{ athleteId, apiKey \}\)\)\)/);
   for (const f of ["src/app/api/admin/publish-plan/route.ts", "src/app/api/admin/repush-watch/route.ts"]) {
     const c = code(f);

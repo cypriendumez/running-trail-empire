@@ -10,11 +10,11 @@
 //  d'une image statique : l'API « cartes statiques » de MapTiler répond 403 sur la clé
 //  du projet, alors que les tuiles répondent 200.
 //
-//  Deux détails qui font la différence entre « un trait » et « une carte » :
+//  Ce qui fait la différence entre « un trait » et « une carte » :
 //   • le tracé est DOUBLÉ — liseré blanc dessous, couleur au-dessus — sans quoi il
 //     disparaît sur les zones claires ;
-//   • le parcours est calé dans la bande CENTRALE, plus étroite que la carte. Sur un
-//     téléphone, les côtés sont rognés sans jamais couper le parcours.
+//   • la carte va bord à bord sous les chiffres, en tuiles nettes (@2x) ;
+//   • départ et arrivée sont marqués : un aller-retour se lit enfin comme tel.
 // ─────────────────────────────────────────────────────────────────────────────
 import Link from "next/link";
 import {
@@ -67,19 +67,26 @@ function Carte({ plan, urls }: { plan: PlanCarte; urls: string[] }) {
   // 22 URL distinctes — l'athlète court au même endroit — soit ~1,1 Mo, mis en cache
   // ensuite. C'est le prix d'une carte qui remplit son cadre sur tous les écrans ;
   // c'est la pagination (PAR_PAGE) qui borne la facture, pas le différé.
+  const { depart, arrivee } = plan;
+  // Départ et arrivée confondus (une boucle, un aller-retour) : un seul repère, sinon
+  // le second masque le premier et on croit voir une erreur.
+  const memePoint = Math.hypot(depart.x - arrivee.x, depart.y - arrivee.y) < 12;
   return (
     <svg viewBox={`0 0 ${plan.largeur} ${plan.hauteur}`}
-      className="block h-auto w-full rounded-xl bg-zinc-100 ring-1 ring-inset ring-zinc-200"
+      className="block h-auto w-full bg-zinc-100"
       preserveAspectRatio="xMidYMid slice" role="presentation">
       {plan.tuiles.map((t, i) => (
         <image key={`${t.z}/${t.x}/${t.y}`} href={urls[i]} x={t.gauche} y={t.haut}
           width={plan.tailleTuile} height={plan.tailleTuile} preserveAspectRatio="none" />
       ))}
       {/* Le tracé est DOUBLÉ : sans le liseré blanc il disparaît sur les zones claires. */}
-      <path d={plan.chemin} fill="none" stroke="#ffffff" strokeWidth={9} strokeOpacity={0.9}
+      <path d={plan.chemin} fill="none" stroke="#ffffff" strokeWidth={10} strokeOpacity={0.95}
         strokeLinecap="round" strokeLinejoin="round" />
-      <path d={plan.chemin} fill="none" stroke="#059669" strokeWidth={4.5}
+      <path d={plan.chemin} fill="none" stroke="#059669" strokeWidth={5}
         strokeLinecap="round" strokeLinejoin="round" />
+      {/* Repères comme sur Strava : arrivée en sombre, départ en vert, posé par-dessus. */}
+      {!memePoint && <circle cx={arrivee.x} cy={arrivee.y} r={7} fill="#18181b" stroke="#ffffff" strokeWidth={3} />}
+      <circle cx={depart.x} cy={depart.y} r={7} fill="#10b981" stroke="#ffffff" strokeWidth={3} />
     </svg>
   );
 }
@@ -88,32 +95,38 @@ export function FeedCard({ ligne, sansTrace }: { ligne: LigneFil; sansTrace: str
   return (
     <Link
       href={ligne.href}
-      className="group block rounded-2xl border border-zinc-200 bg-white p-4 transition hover:border-zinc-300 hover:shadow-md"
+      className="group block overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:border-zinc-300 hover:shadow-md"
     >
-      <p className="text-xs font-semibold text-zinc-500 first-letter:uppercase">{ligne.dateLisible}</p>
-      <div className="mt-1 flex items-center gap-2">
-        {/* Toutes les sorties de la montre s'appellent « Rouen Course à pied » : sans
-            l'icône, quinze cartes portent le même titre et rien ne les distingue. */}
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"
-          title={ligne.sportLisible}>
-          {(() => { const I = ICONE_SPORT[ligne.sport] ?? Activity; return <I className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />; })()}
-          <span className="sr-only">{ligne.sportLisible}</span>
-        </span>
-        <h2 className="truncate text-lg font-semibold text-zinc-900 group-hover:text-emerald-700">{ligne.titre}</h2>
+      <div className="p-4 pb-3">
+        <p className="text-xs font-semibold text-zinc-500 first-letter:uppercase">{ligne.dateLisible}</p>
+        <div className="mt-1 flex items-center gap-2">
+          {/* Toutes les sorties de la montre s'appellent « Rouen Course à pied » : sans
+              l'icône, quinze cartes portent le même titre et rien ne les distingue. */}
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"
+            title={ligne.sportLisible}>
+            {(() => { const I = ICONE_SPORT[ligne.sport] ?? Activity; return <I className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />; })()}
+            <span className="sr-only">{ligne.sportLisible}</span>
+          </span>
+          <h2 className="truncate text-lg font-semibold text-zinc-900 group-hover:text-emerald-700">{ligne.titre}</h2>
+        </div>
+
+        <dl className={`mt-3 grid gap-x-3 gap-y-2.5 ${COLONNES[ligne.chiffres.length] ?? COLONNES[3]}`}>
+          {ligne.chiffres.map((c) => (
+            <div key={c.label}>
+              <dt className="text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{c.label}</dt>
+              <dd className="mt-0.5 text-lg font-semibold leading-tight text-zinc-900">{c.valeur}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
 
-      <dl className={`mt-3 grid gap-x-3 gap-y-2.5 ${COLONNES[ligne.chiffres.length] ?? COLONNES[3]}`}>
-        {ligne.chiffres.map((c) => (
-          <div key={c.label}>
-            <dt className="text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{c.label}</dt>
-            <dd className="mt-0.5 text-lg font-semibold leading-tight text-zinc-900">{c.valeur}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <div className="mt-3">
+      {/* La carte va BORD À BORD sous les chiffres, comme sur Strava : dans un cadre
+          intérieur arrondi, elle se lisait comme une vignette posée dans la carte. */}
+      <div className="border-t border-zinc-100">
         {ligne.carte ? <Carte plan={ligne.carte.plan} urls={ligne.carte.urls} /> : (
-          <div className="flex aspect-[38/15] items-center justify-center gap-1.5 rounded-xl bg-zinc-50 text-xs font-medium text-zinc-500 ring-1 ring-inset ring-zinc-200">
+          // Sans tracé, une simple ligne : un grand cadre vide de la taille d'une carte
+          // ferait croire à une carte qui n'a pas chargé.
+          <div className="flex items-center justify-center gap-1.5 bg-zinc-50 py-3 text-xs font-medium text-zinc-500">
             <MapPin className="h-4 w-4" aria-hidden="true" />
             {sansTrace}
           </div>
