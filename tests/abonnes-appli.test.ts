@@ -417,6 +417,8 @@ async function main() {
       // Seul CE contrat se rembourse : un réabonnement choisi plus tard n'en fait pas partie.
       assert.match(editeur.text, /rembourser quand même tout prélèvement de CE contrat/, "la consigne fait rembourser tout prélèvement, réabonnement compris");
       assert.doesNotMatch(editeur.text, /prévient l'éditeur si ce prélèvement arrive/, "la consigne promet une alerte sans condition");
+      // Le délai appliqué à un prélèvement POSTÉRIEUR est une interprétation : la consigne le dit (@Trésorier, 05/12/2026).
+      assert.match(editeur.text, /Appliquer ce délai à un prélèvement arrivé après la renonciation est la lecture la plus protectrice pour l'abonné \(L221-24 vise les sommes versées\), à confirmer par un juriste\./, "la consigne présente comme le texte de L221-24 une lecture à confirmer");
       // Chez Google, l'éditeur peut lui-même arrêter les prélèvements (aide Google, « Cancel subscription ») ;
       // l'effet pendant un essai n'est pas décrit : le remboursement reste dû.
       assert.match(editeur.text, /Chez Google, l'éditeur peut AUSSI arrêter le renouvellement : annuler l'abonnement dans la Play Console \(Cancel subscription\) dès cette demande/, "l'éditeur laisse l'abonné être prélevé alors qu'il peut l'éviter");
@@ -454,6 +456,9 @@ async function main() {
       assert.ok(mail, "l'éditeur n'est pas averti du prélèvement après la renonciation");
       assert.match(mail.text, /REMBOURSEMENT À FAIRE PAR NOUS, EN ENTIER \(CGV §6 : pendant l'essai, renoncer ne coûte rien\)/, "l'alerte ne dit pas de tout rembourser");
       assert.match(mail.text, /le délai de 14 jours court depuis la demande de l'abonné, pas depuis ce prélèvement \(art\. L221-24\)/, "l'alerte ne dit pas d'où part le délai");
+      assert.match(mail.text, /\(art\. L221-24\)\. Appliquer ce délai à un prélèvement arrivé après la renonciation est la lecture la plus protectrice pour l'abonné \(L221-24 vise les sommes versées\), à confirmer par un juriste\./, "l'alerte présente comme le texte de L221-24 une lecture à confirmer");
+      // Un 500 fait renvoyer l'événement par RevenueCat : l'alerte peut arriver deux fois (@Trésorier, 05/12/2026).
+      assert.match(mail.text, /Si cette alerte arrive deux fois pour le même prélèvement \(RevenueCat renvoie l'événement quand Pacevo répond en erreur\), ne rembourser qu'une fois\./, "un doublon de l'alerte peut se rembourser deux fois");
       assert.match(mail.text, /le rembourser depuis RevenueCat \(abonnement encore actif seulement[\s\S]*voir avec un juriste ; le remboursement reste dû/, "l'alerte ne donne pas la marche à suivre Google");
       // La renonciation pendant l'essai ne coupe pas l'accès : le prélèvement le PROLONGE (ou le rouvre).
       assert.match(mail.text, /Ce prélèvement prolonge l'accès payant \(ou le rouvre s'il avait été retiré\) : le retirer à la main une fois le remboursement fait/, "l'éditeur ignore que le prélèvement a rouvert l'accès");
@@ -493,12 +498,33 @@ async function main() {
       assert.match(verif.text, /Si c'est un RÉABONNEMENT \(nouvel achat fait par l'abonné\) : nouveau contrat, rien à rembourser au titre de l'ancienne renonciation/, "l'alerte ne dit pas qu'un réabonnement ne se rembourse pas");
       assert.match(verif.text, /Si c'est le contrat renoncé qui reprend : remboursement EN ENTIER dû\. REMBOURSEMENT À FAIRE PAR NOUS/, "l'alerte ne dit pas quoi faire si le contrat renoncé reprend");
       assert.match(verif.text, /en cas de remboursement, le retirer à la main/, "l'alerte fait retirer l'accès d'un réabonné");
+      assert.match(verif.text, /ne rembourser qu'une fois/, "un doublon de l'alerte « À VÉRIFIER » peut se rembourser deux fois");
       // Contrat terminé qui reprend SANS le champ de RevenueCat : la même alerte « À VÉRIFIER »
       // (le contrat renoncé peut reprendre après sa fin ; @Trésorier, 05/12/2026).
       envois = [];
       await traiterEvenementStore(banc({ ...ETAT_STORE, statut: "canceled", magasin: "google" }).client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT);
       assert.equal(alerte(), undefined, "la reprise d'un contrat terminé reçoit l'ordre de tout rembourser");
       assert.ok(envois.some((e) => e.to[0] === "editeur@exemple.fr" && /^À VÉRIFIER : prélevé après la fin d'un contrat renoncé/.test(e.subject)), "la reprise d'un contrat terminé, sans le champ de RevenueCat, ne déclenche aucune alerte");
+      // Aucun état d'abonnement de l'appli : le contrat du prélèvement est inconnu, la renonciation
+      // ne s'y rattache pas avec certitude. « À VÉRIFIER », jamais « À REMBOURSER » (@Trésorier, 05/12/2026).
+      envois = [];
+      const inconnu = banc(ESSAI_GOOGLE, { etat: { data: null } });
+      await traiterEvenementStore(inconnu.client, { ...FIN_ESSAI, is_trial_conversion: true }, VENTE_OUVERTE, MAINTENANT);
+      assert.equal(alerte(), undefined, "un prélèvement d'un contrat inconnu reçoit l'ordre de tout rembourser");
+      assert.ok(auJournal(inconnu.ops).some((m) => /PRÉLÈVEMENT D'UN CONTRAT INCONNU .* À VÉRIFIER/.test(m)), "le prélèvement d'un contrat inconnu ne laisse aucune trace");
+      const verifInconnu = envois.find((e) => e.to[0] === "editeur@exemple.fr" && /^À VÉRIFIER : prélèvement d'un contrat inconnu/.test(e.subject));
+      assert.ok(verifInconnu, "l'éditeur n'est pas averti du prélèvement d'un contrat inconnu");
+      assert.match(verifInconnu.text, /Pacevo ne sait pas à quel contrat il se rattache[\s\S]*Si c'est un AUTRE contrat que celui de la renonciation : rien à rembourser[\s\S]*Si c'est le contrat renoncé : remboursement EN ENTIER dû\. REMBOURSEMENT À FAIRE PAR NOUS/, "l'alerte d'un contrat inconnu ne pose pas les deux cas");
+      assert.match(verifInconnu.text, /ne rembourser qu'une fois/, "un doublon de l'alerte d'un contrat inconnu peut se rembourser deux fois");
+      // La raison donnée doit être vraie dans chaque cas de `cle === null`, dont un état de l'appli
+      // sans date de souscription (etatStore.ts) : il existe, l'alerte ne doit pas dire le contraire (@Trésorier, 05/12/2026).
+      assert.match(verifInconnu.text, /\(état d'abonnement de l'appli absent, sans date de souscription, ou abonnement du site\)/, "l'alerte d'un contrat inconnu n'en donne pas les trois causes possibles");
+      assert.doesNotMatch(verifInconnu.text, /aucun état d'abonnement/, "l'alerte d'un contrat inconnu affirme qu'aucun état n'est enregistré");
+      envois = [];
+      const sansDate = banc({ ...ESSAI_GOOGLE, souscritLe: null });
+      await traiterEvenementStore(sansDate.client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT);
+      assert.equal(alerte(), undefined, "un état de l'appli sans date de souscription reçoit l'ordre de tout rembourser");
+      assert.ok(envois.some((e) => e.to[0] === "editeur@exemple.fr" && /^À VÉRIFIER : prélèvement d'un contrat inconnu/.test(e.subject)), "un état de l'appli sans date de souscription n'est pas signalé « À VÉRIFIER »");
       // Un renouvellement ordinaire, une renonciation absente ou d'un autre contrat : aucune alerte.
       envois = [];
       await traiterEvenementStore(banc(ETAT_STORE).client, FIN_ESSAI, VENTE_OUVERTE, MAINTENANT);
