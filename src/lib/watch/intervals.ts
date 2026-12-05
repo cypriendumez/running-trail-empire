@@ -5,6 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { MARCHE_ENCADRANTE_MIN } from "@/lib/coach/marcheCourse";
 import { enteteIntervals } from "@/lib/intervals/auth";
+import { LIMITE_NOM_MONTRE } from "@/lib/utils/activityName";
 import { plageEnPctMax, type CiblesFc, type PlageFc } from "@/lib/coach/fcCible";
 
 const BASE = "https://intervals.icu/api/v1";
@@ -679,6 +680,8 @@ export function buildWorkoutDescription(
   montre?: string | null,
   /** Cibles de FC MESURÉES de l'athlète (`ciblesFcAthlete`) ; absentes → zones d'intervals.icu. */
   ciblesFc?: CiblesFc | null,
+  /** Créneau d'un jour à deux séances : il entre dans le nom, DANS la limite de 32 octets. */
+  creneau?: "matin" | "soir" | null,
 ): { name: string; description: string; sport: "Run" | "Ride" } | null {
   const dur = parseDurationMin(`${title} ${detail} ${type}`) ?? durationForType(type);
   const mainPaceSec = parsePaceSec(`${title} ${detail}`);
@@ -714,9 +717,56 @@ export function buildWorkoutDescription(
   // Séance vélo (cross-training) → exporte un workout "Ride" sur la montre (sinon "Run").
   const isBike = /vélo|velo|bike|cycl|home ?trainer|\bride\b/i.test(`${title} ${type}`);
   const sport: "Run" | "Ride" = isBike ? "Ride" : "Run";
-  const note = [title, detail].map((x) => (x || "").trim()).filter(Boolean).join(" · ").slice(0, 180);
-  const baseName = objectiveRace ? `Prépa ${objectiveRace} — ${title || type}` : (title || type);
-  return { name: `${isBike ? "🚴" : "🏃"} ${baseName}`.slice(0, 90), description: `${note}\n\n${steps}`, sport };
+  const nom = nomSeanceMontre(isBike ? "🚴" : "🏃", title || type, objectiveRace, creneau);
+  // L'objectif qui n'a pas tenu dans le nom reste lisible en tête de la description.
+  const objectif = objectiveRace?.trim();
+  const prepa = objectif && !nom.includes(`Prépa ${objectif}`) ? `Prépa ${objectif}` : "";
+  const note = [prepa, title, detail].map((x) => (x || "").trim()).filter(Boolean).join(" · ").slice(0, 180);
+  return { name: nom, description: `${note}\n\n${steps}`, sport };
+}
+
+const octets = (s: string) => new TextEncoder().encode(s).length;
+
+/**
+ * Nom de la séance sur la montre : la SÉANCE d'abord, l'objectif ensuite et seulement
+ * s'il tient en entier.
+ *
+ * ⚠️ Garmin coupe le nom à 32 OCTETS UTF-8 (`LIMITE_NOM_MONTRE`). L'ancien nom,
+ * « 🏃 Prépa sub 16 min — Footing en endurance », arrivait en « 🏃 Prépa sub 16 min —
+ * Footi » : l'objectif, le même tous les jours, mangeait la place, et la seule
+ * information du jour — quelle séance — était coupée, sur la montre puis dans
+ * l'historique (fil d'activités, constaté le 05/12/2026).
+ */
+export function nomSeanceMontre(icone: string, seance: string, objectif?: string | null,
+  creneau?: "matin" | "soir" | null): string {
+  const titre = seance.trim() || "Séance";
+  // Le CRÉNEAU d'un jour à deux séances entre dans le nom (deux séances le même jour ne se
+  // distinguent pas autrement dans une liste à 6 h du matin) — et sa place est RÉSERVÉE
+  // avant la coupe : ajouté après, il refaisait passer le nom au-delà des 32 octets
+  // (relecture du 05/12/2026). Inutile quand le titre le dit déjà (« Double seuil · matin »).
+  const suffixe = creneau && !new RegExp(`\\b${creneau}\\b`, "iu").test(titre) ? ` — ${creneau}` : "";
+  const place = LIMITE_NOM_MONTRE - octets(suffixe);
+  const base = `${icone} ${titre}`;
+  if (objectif?.trim()) {
+    const complet = `${base}${suffixe} · Prépa ${objectif.trim()}`;
+    if (octets(complet) <= LIMITE_NOM_MONTRE) return complet;
+  }
+  if (octets(base) <= place) return base + suffixe;
+  // Séance trop longue à elle seule (« Sortie longue avec bloc spécifique ») : on coupe
+  // à la fin d'un MOT, jamais au milieu d'un mot ni d'un caractère.
+  let nom = "";
+  for (const mot of base.split(" ")) {
+    const essai = nom ? `${nom} ${mot}` : mot;
+    if (octets(essai) > place) break;
+    nom = essai;
+  }
+  // Ni séparateur orphelin ni parenthèse ouverte jamais fermée (« Volume sans impact (vélo »).
+  nom = nom.replace(/\s*\([^)]*$/u, "").replace(/\s+(?:de|du|des|à|au|en|avec|et|ou)$/u, "").replace(/\s*[-–—·+]\s*$/u, "");
+  if (!nom) {
+    // Un seul « mot » trop long : coupe au dernier CARACTÈRE entier (un emoji fait 4 octets).
+    for (const c of base) { if (octets(nom + c) > place) break; nom += c; }
+  }
+  return nom + suffixe;
 }
 
 // intervals.icu n'envoie l'allure cible à Garmin QUE si une « allure seuil de course » est définie.

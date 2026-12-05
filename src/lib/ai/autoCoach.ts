@@ -451,7 +451,7 @@ export async function autoCoachForUser(
         // À LA SENSATION (grossesse, décision de Cyprien du 20/11/2026) : rien sur la montre — une séance sans
         // cible n'est pas un format éprouvé chez intervals.icu, et toute cible (allure, FC) est écartée. Le
         // chemin « jour sans séance courable » retire aussi ce que le coach y avait posé avant.
-        const built = ctx.pilotageSensation ? null : buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, objectiveRace, ctx.vma, warmMin, coolMin, montre, ciblesFc);
+        const built = ctx.pilotageSensation ? null : buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, objectiveRace, ctx.vma, warmMin, coolMin, montre, ciblesFc, d.moment);
         // ⚠️ UN JOUR SANS SÉANCE COURABLE DOIT ÊTRE NETTOYÉ, PAS IGNORÉ. `continue` seul
         // laissait sur la montre la séance poussée la veille, quand ce jour portait encore
         // un footing. Résultat constaté le 31/08/2026 : plan « Repos », montre « Footing ».
@@ -460,11 +460,10 @@ export async function autoCoachForUser(
           await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date });
           continue;
         }
-        // Le créneau entre dans le NOM : deux séances le même jour, sur la montre, ne
-        // se distinguent autrement que par leur contenu — et on ne lit pas un descriptif
-        // dans une liste de séances à 6 h du matin.
-        const nom = d.moment ? `${built.name} — ${d.moment === "matin" ? "matin" : "soir"}` : built.name;
-        const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: nom, date: d.date, description: built.description, sport: built.sport });
+        // Le créneau (`d.moment`) entre dans le NOM, construit par `nomSeanceMontre` : deux
+        // séances le même jour ne se distinguent pas autrement dans une liste à 6 h du matin.
+        // ⚠️ Jamais ajouté APRÈS coup : le nom repasserait au-delà des 32 octets de Garmin.
+        const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: built.name, date: d.date, description: built.description, sport: built.sport });
         if (r.ok) pushed++;
       }
     } catch { /* best effort : le calendrier reste publié même si Garmin est injoignable */ }
