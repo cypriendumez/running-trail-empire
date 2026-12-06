@@ -845,6 +845,36 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     );
   }, [d, allerA]);
 
+  /**
+   * ── OÙ JE SUIS AUJOURD'HUI, PAS OÙ J'AI LE PLUS COURU (Cyprien, 06/12/2026) ──────────
+   * À Lille, la carte s'ouvrait sur Rouen : le centre venait des traces GPS de l'historique.
+   * Si le navigateur a DÉJÀ autorisé la localisation pour Pacevo, la carte s'ouvre sur la
+   * position du moment. Jamais de demande d'autorisation ici (`permissions.query` d'abord :
+   * une fenêtre surgie à l'ouverture serait refusée par réflexe) ; jamais si un tracé est
+   * commencé ou un parcours chargé entre-temps. Sans autorisation : l'historique, comme avant.
+   */
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation || !navigator.permissions?.query) return;
+    let annule = false;
+    navigator.permissions.query({ name: "geolocation" as PermissionName }).then((etat) => {
+      if (annule || etat.state !== "granted") return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (annule || reperesRef.current.length > 0) return;
+          const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
+          vueAutoFaite.current = true; // le recentrage sur le dernier parcours ne passe plus derrière
+          setMaPosition(p);
+          allerA({ centre: [p.lat, p.lng], zoom: 13 });
+        },
+        () => { /* position indisponible : la carte garde l'historique, sans message */ },
+        { enableHighAccuracy: false, maximumAge: 10 * 60_000, timeout: 8000 },
+      );
+    }).catch(() => { /* navigateur sans l'API des autorisations : on ne demande rien */ });
+    return () => { annule = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ── Navigation en direct ───────────────────────────────────────────────────
   // Distance restante = point du tracé le plus proche de l'utilisateur → arrivée.
   const navRemainingKm = useMemo(() => {
