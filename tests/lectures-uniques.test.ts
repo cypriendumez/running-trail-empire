@@ -15,6 +15,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { plusRecentParCoureur } from "../src/lib/coach/objectifRecent";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -58,6 +59,49 @@ test("l'enregistrement de l'objectif met à jour la ligne que tout le monde lit"
   assert.match(src, /\.select\("id, data"\)\.eq\("user_id", userId\)\.eq\("type", "race_objective"\)\.order\("created_at", \{ ascending: false \}\)\.limit\(1\)\.maybeSingle\(\)/,
     "deux objectifs bloquent de nouveau l'enregistrement d'un nouvel objectif");
   assert.match(src, /update\(row\)\.eq\("id", existing\.id\)/, "l'enregistrement ne met plus à jour la ligne lue");
+});
+
+test("un objectif par coureur dans les lectures de liste : la ligne la plus récente", () => {
+  const r = plusRecentParCoureur([
+    { user_id: "a", created_at: "2026-10-01T08:00:00Z", v: "ancien" },
+    { user_id: "b", created_at: null, v: "b" },
+    { user_id: "a", created_at: "2026-11-30T08:00:00Z", v: "récent" },
+    { user_id: "a", created_at: null, v: "sans date" },
+    { user_id: "a", created_at: "2026-11-30T09:00:00+01:00", v: "même instant, autre décalage" },
+  ]);
+  assert.deepEqual(r.map((x) => `${x.user_id}:${x.v}`), ["a:récent", "b:b"]);
+  assert.deepEqual(plusRecentParCoureur(null), []);
+});
+
+test("les lectures de liste de l'objectif passent par plusRecentParCoureur, avec created_at", () => {
+  // Une lecture de LISTE de race_objective : le filtre de type, sans single/maybeSingle avant le point-virgule.
+  const LISTE = /\.select\(("[^"]*")\)(?:(?!\.from\()[^;])*?\.eq\("type", "race_objective"\)(?!(?:(?!\.from\()[^;])*?\.(maybeSingle|single)\(\))/g;
+  const listes: string[] = [];
+  for (const f of fichiers("src")) {
+    const src = codeNu(f);
+    for (const m of src.matchAll(LISTE)) {
+      listes.push(f);
+      assert.match(m[1], /created_at/, `${f} : la liste ne lit pas created_at, la ligne la plus récente est introuvable`);
+    }
+  }
+  // Le dédoublonnage vise la variable LUE, au site d'appel (pas un appel ailleurs dans le fichier).
+  const SITES: Record<string, RegExp> = {
+    "src/app/api/cron/heure-depart/route.ts": /for \(const l of plusRecentParCoureur\(lignes\)\)/,
+    "src/app/api/cron/resultats-course/route.ts": /const concernes = plusRecentParCoureur\(\(data \?\? \[\]\)[\s\S]{0,160}?\)\.filter\(\(r\) => courseTerminee/,
+    "src/app/admin/coach/page.tsx": /for \(const r of plusRecentParCoureur\(\(objRes\.data \?\? \[\]\)/,
+  };
+  for (const f of new Set(listes)) {
+    assert.ok(SITES[f], `${f} : nouvelle lecture de liste de l'objectif, à dédoublonner (plusRecentParCoureur) et à ajouter ici`);
+    assert.match(codeNu(f), SITES[f], `${f} : un coureur avec deux objectifs y serait traité deux fois`);
+  }
+  for (const f of ["src/app/api/cron/heure-depart/route.ts", "src/app/api/cron/resultats-course/route.ts", "src/app/admin/coach/page.tsx"])
+    assert.ok(listes.includes(f), `${f} n'est plus relevé comme lecture de liste`);
+});
+
+test("la base garantit un seul objectif et un seul plan actif (SQL à exécuter par Cyprien)", () => {
+  const sql = readFileSync("supabase/migrations/053_objectif_et_plan_uniques.sql", "utf8");
+  assert.match(sql, /create unique index if not exists notifications_un_objectif_par_coureur\s+on public\.notifications \(user_id\) where type = 'race_objective';/);
+  assert.match(sql, /create unique index if not exists training_plans_un_actif_par_coureur\s+on public\.training_plans \(user_id\) where is_active;/);
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { generateContent } from "@/lib/ai/gemini";
 import { promptRecherche, promptExtraction, analyserReponse } from "@/lib/races/heureWeb";
 import { jourLocal } from "@/lib/streak/compute";
+import { plusRecentParCoureur } from "@/lib/coach/objectifRecent";
 
 /**
  * L'HEURE DE DÉPART, CHERCHÉE SEULE SUR LE WEB.
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
   const aujourdhui = jourLocal();
 
   const { data: lignes, error } = await sb.from("notifications")
-    .select("id,user_id,data").eq("type", "race_objective").order("id").limit(200);
+    .select("id,user_id,data,created_at").eq("type", "race_objective").order("id").limit(200);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   type Obj = { race?: string; raceDate?: string; distanceKm?: number; heureDepart?: string | null; officielle?: boolean;
@@ -41,7 +42,8 @@ export async function GET(req: Request) {
   let cherchees = 0, trouvees = 0;
   const details: { race: string; verdict: string }[] = [];
 
-  for (const l of lignes ?? []) {
+  // Un objectif par coureur : la ligne que lit tout le reste de l'application (lib/coach/objectifRecent).
+  for (const l of plusRecentParCoureur(lignes)) {
     const o = (l.data ?? {}) as Obj;
     if (!o.race || !o.raceDate) continue;
     // Course passée : plus rien à chercher.
