@@ -1192,27 +1192,28 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
                 aria-label={d["tg.elev"]} className="min-w-0 text-center">
                 {/* ⚠️ « — » ET PAS « 0 m » quand l'altitude n'a pas pu être lue : un parcours
                     de montagne annoncé plat ferait partir quelqu'un sans s'attendre à 800 m. */}
-                <div className={`text-[22px] font-bold leading-none tabular-nums md:text-[16px] ${altitudeIndispo ? "text-amber-600" : profilEnCours ? "text-zinc-300" : "text-zinc-900"}`}>
-                  {altitudeIndispo ? "—" : profilEnCours ? "…" : elevGain}{!altitudeIndispo && !profilEnCours && <span className="ml-0.5 text-[11px] font-semibold text-zinc-400">m</span>}
+                <div className={`whitespace-nowrap text-[24px] font-bold leading-none tabular-nums md:text-[18px] ${altitudeIndispo ? "text-amber-600" : profilEnCours ? "text-zinc-300" : "text-zinc-900"}`}>
+                  {altitudeIndispo ? "—" : profilEnCours ? "…" : elevGain}{!altitudeIndispo && !profilEnCours && <span className="ml-0.5 text-[12px] font-semibold text-zinc-400">m</span>}
                 </div>
                 <div className="mt-1 flex items-center justify-center gap-0.5 truncate text-[11px] font-semibold text-zinc-500">
                   D+{hasRoute && <ChevronDown className={`h-3 w-3 transition-transform ${showElevation ? "rotate-180" : ""}`} />}
                 </div>
               </button>
               <div className="min-w-0 text-center">
-                {/* Le chiffre en grand, l'unité en petit, sur UNE ligne : « 1,03 km » passait
-                    à la ligne en 34 px dans le tiers de l'écran (banc d'essai, 27/11/2026). */}
-                <div className="whitespace-nowrap text-[34px] font-bold leading-none tabular-nums text-zinc-900 md:text-[22px]">
+                {/* Le chiffre, l'unité en petit, sur UNE ligne : « 1,03 km » passait à la ligne en
+                    34 px (27/11/2026). Les TROIS chiffres ont la même taille et le même format
+                    (Cyprien, 06/12/2026 : « pourquoi pas la même taille ni le même format »). */}
+                <div className="whitespace-nowrap text-[24px] font-bold leading-none tabular-nums md:text-[18px] text-zinc-900">
                   {distance < 1 ? Math.round(distance * 1000) : fmtNombre(distance, lang, 2)}
-                  <span className="ml-0.5 text-[13px] font-semibold text-zinc-400">{distance < 1 ? "m" : "km"}</span>
+                  <span className="ml-0.5 text-[12px] font-semibold text-zinc-400">{distance < 1 ? "m" : "km"}</span>
                 </div>
                 <div className="mt-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{d["st.distance"]}</div>
               </div>
               <div className="min-w-0 text-center">
-                <div className={`text-[22px] font-bold leading-none tabular-nums md:text-[16px] ${durationMin === null ? "text-amber-600" : "text-zinc-900"}`}>{durationMin === null ? "—" : formatDuree(durationMin)}</div>
-                <div className="mt-1 flex items-center justify-center gap-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">
-                  <IconeSport sport={activity} className="h-3 w-3" />{d["st.time"]}
+                <div className={`whitespace-nowrap text-[24px] font-bold leading-none tabular-nums md:text-[18px] ${durationMin === null ? "text-amber-600" : "text-zinc-900"}`}>
+                  {durationMin === null ? "—" : formatDuree(durationMin).split(/(min|h)/).map((m, i) => (i % 2 ? <span key={i} className="ml-0.5 text-[12px] font-semibold text-zinc-400">{m}</span> : m.trim()))}
                 </div>
+                <div className="mt-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{d["st.time"]}</div>
               </div>
             </div>
             {altitudeIndispo && <p className="px-3 pb-2 text-center text-[11px] leading-snug text-amber-700">{d["altIndispo"]}</p>}
