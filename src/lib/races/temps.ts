@@ -73,6 +73,8 @@ export function correspond(champ: unknown, recherche: string): boolean {
   return q === "" || formeRecherche(champ).includes(q);
 }
 
+/** Longueur à partir de laquelle un mot tapé se cherche aussi au milieu d'un mot. */
+export const MOT_LONG = 5;
 const MOTS_VIDES_RECHERCHE = new Set(["de", "du", "des", "la", "le", "les", "et", "au", "aux", "sur", "en", "d", "l", "a"]);
 
 /**
@@ -97,11 +99,21 @@ export function correspondCourse(
 ): boolean {
   if (a.km != null) {
     const d = Number(r.distance_km);
-    if (!Number.isFinite(d) || Math.abs(d - a.km) > Math.max(0.6, a.km * 0.03)) return false;
+    // ⚠️ LE NOM DE L'ÉPREUVE N'EST PAS LE FORMAT (06/12/2026). « 10 km de Sées » a aussi un
+    //    5 km : taper le nom exact de la course cachait ce format (72 courses introuvables
+    //    par leur propre nom). Quand le nom porte la distance tapée, elle se lit comme un mot.
+    //    « 10 km » tapé SEUL reste une distance.
+    const kmDuNom = a.mots.length > 0 && [...sansAccents(r.name).matchAll(/(\d+(?:[.,]\d+)?)\s*(?:km|k)\b/g)]
+      .some((x) => Number(x[1].replace(",", ".")) === a.km);
+    if (!kmDuNom && (!Number.isFinite(d) || Math.abs(d - a.km) > Math.max(0.6, a.km * 0.03))) return false;
   }
   if (!a.mots.length) return true;
-  const texte = formeRecherche(`${r.name ?? ""} ${r.organization ?? ""} ${r.city ?? ""} ${r.department ?? ""}`);
-  return a.mots.every((m) => texte.includes(m));
+  // ⚠️ UN MOT COURT SE CHERCHE AU DÉBUT D'UN MOT (06/12/2026) : « ain » ramenait 1 084 courses
+  //    (« Téléthon », « Quiévrain »…) au lieu des 68 de l'Ain, « sees » trouvait « Poussées »
+  //    et « Champs-Élysées ». À partir de 5 lettres, n'importe où : « trail » doit trouver
+  //    « Ecotrail » et « Paleotrail », « cross » « Maxicross ».
+  const texte = ` ${formeRecherche(`${r.name ?? ""} ${r.organization ?? ""} ${r.city ?? ""} ${r.department ?? ""}`)}`;
+  return a.mots.every((m) => texte.includes(m.length >= MOT_LONG ? m : ` ${m}`));
 }
 
 /**
