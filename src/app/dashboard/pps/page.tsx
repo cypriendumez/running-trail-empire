@@ -14,9 +14,9 @@ import { createClient } from "@/lib/supabase/server";
 import { PpsStatusCard } from "@/components/pps/PpsStatusCard";
 import { PpsVerifier } from "@/components/pps/PpsVerifier";
 import { PPS_T } from "@/lib/pps/ppsI18n";
-import { PPS_URL, PPS_PRIX_EUR, PPS_VALIDITE_MOIS, type PpsStatus } from "@/lib/pps/status";
+import { PPS_URL, PPS_PRIX_EUR, PPS_VALIDITE_MOIS, ppsVerdict, ppsDemandeAction, type PpsStatus } from "@/lib/pps/status";
 import { normLang } from "@/lib/i18n/translations";
-import { ShieldCheck, ExternalLink, Award, ArrowRight } from "lucide-react";
+import { ShieldCheck, ExternalLink, Award, ChevronDown } from "lucide-react";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { estOfficielle } from "@/lib/coach/prochaineCourse";
 import { metadataTitre } from "@/lib/i18n/titresPages";
@@ -65,76 +65,75 @@ export default async function PpsPage() {
   ].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today).sort();
   const prochaineCourse = dates[0] ?? null;
 
-  // ⚠️ REFAIT LE 29/09/2026 (Cyprien : « aménage la page, tu perds trop de place, on
-  // défile trop, surtout sur téléphone »). Le grand bandeau noir et la carte d'état
-  // portaient LE MÊME bouton l'un sous l'autre, et le premier écran du téléphone ne
-  // montrait rien d'autre. Désormais : un en-tête d'une ligne, l'état personnel (c'est ce
-  // qu'on vient chercher) avec le SEUL appel à agir, puis le reste en blocs serrés.
+  // ⚠️ REFAIT LE 29/09/2026 puis le 06/12/2026 (Cyprien : « un peu beaucoup de texte, il
+  // faudrait que ce soit plus clair, qu'ils trouvent facilement le PPS, comment faire »).
+  // Sur téléphone, la page faisait deux écrans et demi. Désormais : l'état et SES deux
+  // gestes (obtenir le pass, ou dire qu'on l'a déjà) ; les étapes, courtes, seulement
+  // quand il y a quelque chose à faire ; la saisie ; l'explication repliée en bas.
+  const agir = ppsDemandeAction(ppsVerdict(status, prochaineCourse, new Date(`${today}T12:00:00`)));
   return (
-    <div className="mx-auto max-w-4xl sm:px-4 sm:py-6">
+    <div className="mx-auto max-w-3xl sm:px-4 sm:py-6">
       {/* ── En-tête compact ─────────────────────────────────────────────────── */}
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-zinc-900 text-emerald-400"><ShieldCheck className="h-5 w-5" /></span>
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-zinc-900 sm:text-2xl">{t.titre}</h1>
           <p className="text-[13px] leading-snug text-zinc-500">
-            <span className="font-semibold text-emerald-700">{t.prixEtDuree(PPS_PRIX_EUR, PPS_VALIDITE_MOIS)}</span> · {t.sousTitre}
+            {t.sousTitre} <span className="whitespace-nowrap font-semibold text-emerald-700">{t.prixEtDuree(PPS_PRIX_EUR, PPS_VALIDITE_MOIS)}</span>
           </p>
         </div>
       </div>
 
-      {/* ── L'état personnel et le seul appel à agir ─────────────────────────── */}
+      {/* ── L'état personnel et ses deux gestes ──────────────────────────────── */}
       <section className="mt-4">
-        <PpsStatusCard status={status} raceDate={prochaineCourse} />
-        {/* Qui a déjà son pass va directement à la saisie, sans défiler toute la page. */}
-        <a href="#mon-pps" className="mt-2 inline-flex items-center gap-1 px-1 text-[13px] font-semibold text-emerald-700 hover:text-emerald-800">
-          {t.verifTitre} <ArrowRight className="h-3.5 w-3.5" />
-        </a>
+        <PpsStatusCard status={status} raceDate={prochaineCourse} ancreSaisie="#mon-pps" />
       </section>
 
-      {/* ── Les 4 étapes : une carte, quatre lignes ──────────────────────────── */}
-      <section className="mt-5 rounded-2xl border border-zinc-200/70 bg-white p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[12px] font-semibold text-zinc-400 first-letter:uppercase">{t.etapesTitre}</h2>
-          <a href={PPS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-semibold text-zinc-500 hover:text-zinc-900">
-            pps.athle.fr <ExternalLink className="h-3 w-3" />
-          </a>
-        </div>
-        <ol className="mt-3 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-          {t.etapes.map((e, i) => (
-            <li key={i} className="flex gap-3">
-              <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-[11px] font-semibold text-white">{i + 1}</span>
-              <span className="text-[13.5px] leading-snug text-zinc-700">{e}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {/* ── Les 4 étapes, une phrase chacune : seulement s'il y a quelque chose à faire ── */}
+      {agir && (
+        <section className="mt-4 rounded-2xl border border-zinc-200/70 bg-white p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[12px] font-semibold text-zinc-400 first-letter:uppercase">{t.etapesTitre}</h2>
+            <a href={PPS_URL} target="_blank" rel="noopener noreferrer" className="-my-3 inline-flex min-h-10 items-center gap-1 px-1 text-[12px] font-semibold text-emerald-700 hover:text-emerald-800">
+              pps.athle.fr <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+          <ol className="mt-3 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+            {t.etapes.map((e, i) => (
+              <li key={i} className="flex items-center gap-3">
+                <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">{i + 1}</span>
+                <span className="text-[13.5px] leading-snug text-zinc-700">{e}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       {/* ── Mon pass : coller son numéro, savoir jusqu'à quand ───────────────── */}
-      <section id="mon-pps" className="mt-5 scroll-mt-4">
+      <section id="mon-pps" className="mt-4 scroll-mt-20">
         <PpsVerifier initial={status} courses={coursesAVenir} />
       </section>
 
-      {/* ── Ce que c'est / qui est concerné — à lire une fois, en bas ────────── */}
-      <section className="mt-5 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-zinc-200/70 bg-white p-4">
-          <h2 className="text-[12px] font-semibold text-zinc-400 first-letter:uppercase">{t.quoiTitre}</h2>
-          <p className="mt-2 text-[13.5px] leading-relaxed text-zinc-700">{t.quoi}</p>
-        </div>
-        <div className="rounded-2xl border border-zinc-200/70 bg-white p-4">
-          <h2 className="text-[12px] font-semibold text-zinc-400 first-letter:uppercase">{t.quiTitre}</h2>
-          <p className="mt-2 text-[13.5px] leading-relaxed text-zinc-700">{t.qui}</p>
-          <div className="mt-3 space-y-2">
-            <p className="flex gap-2.5 text-[13px] leading-relaxed text-zinc-600">
+      {/* ── Ce que c'est / qui est concerné : replié, à ouvrir une fois ──────── */}
+      <details className="group mt-4 rounded-2xl border border-zinc-200/70 bg-white">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-[14px] font-semibold text-zinc-900 [&::-webkit-details-marker]:hidden">
+          {t.enSavoirPlus}
+          <ChevronDown className="h-4 w-4 text-zinc-400 transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="space-y-3 px-4 pb-4 text-[13.5px] leading-relaxed text-zinc-700">
+          <div>
+            <h2 className="text-[12px] font-semibold text-zinc-400 first-letter:uppercase">{t.quiTitre}</h2>
+            <p className="mt-1">{t.qui}</p>
+            <p className="mt-2 flex gap-2.5 text-[13px] text-zinc-600">
               <Award className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" />{t.licencie}
             </p>
           </div>
+          <div>
+            <h2 className="text-[12px] font-semibold text-zinc-400 first-letter:uppercase">{t.quoiTitre}</h2>
+            <p className="mt-1">{t.quoi}</p>
+          </div>
         </div>
-      </section>
-
-      <a href="/dashboard/races" className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-zinc-500 transition-colors hover:text-zinc-900">
-        {PPS_T[lang]?.nav ?? PPS_T.fr.nav} → {t.avantInscription} <ArrowRight className="h-3.5 w-3.5" />
-      </a>
+      </details>
     </div>
   );
 }

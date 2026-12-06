@@ -14,11 +14,11 @@
 //  Ce que nous savons et que la fédération ignore, ce sont SES COURSES. On répond donc à
 //  la question qu'il se pose vraiment : jusqu'à quand, et lesquelles.
 // ─────────────────────────────────────────────────────────────────────────────
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { CalendarCheck, Check, X, Loader2, Info } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PPS_T } from "@/lib/pps/ppsI18n";
-import { couvertureCourses, ppsExpiration, type PpsStatus } from "@/lib/pps/status";
+import { couvertureCourses, ppsExpiration, formaterSaisieDate, saisieVersJour, jourVersSaisie, jourValide, type PpsStatus } from "@/lib/pps/status";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 
@@ -36,24 +36,36 @@ export function PpsVerifier({
   const t = PPS_T[lang] ?? PPS_T.fr;
 
   const [numero, setNumero] = useState(initial?.number ?? "");
-  const [expiresAt, setExpiresAt] = useState(initial?.expiresAt ?? ppsExpiration(initial?.obtainedAt) ?? "");
+  // Ce que l'athlète tape (« 24/03/2027 ») et la date qu'on en tire, seulement si elle existe.
+  // Une expiration enregistrée mais impossible (avant le 06/12/2026, la route en acceptait)
+  // retombe sur la date d'obtention, comme le verdict de la carte d'état : sinon le champ
+  // serait vide et un enregistrement effacerait le pass.
+  const [saisieDate, setSaisieDate] = useState(jourVersSaisie(jourValide(initial?.expiresAt) ? initial.expiresAt : ppsExpiration(initial?.obtainedAt)));
+  const champDate = useRef<HTMLInputElement>(null);
+  const expiresAt = saisieVersJour(saisieDate) ?? "";
   const [licensed, setLicensed] = useState(initial?.licensed === true);
   const [etat, setEtat] = useState<"repos" | "envoi" | "ok" | "echec">("repos");
 
-  // Le verdict se recalcule À LA SAISIE : l'athlète voit l'effet de sa date avant même
-  // d'enregistrer. C'est ce qui transforme un formulaire en réponse.
-  const res = useMemo(
-    () => couvertureCourses({ expiresAt: expiresAt || null, obtainedAt: null, licensed }, courses),
-    [expiresAt, licensed, courses],
-  );
-
-  const numeroDouteux = numero.trim().length > 0 && !formeValide(numero);
   // ⚠️ CE JOUR DÉCIDE D'UN VERDICT. Entre minuit et 2 h à Paris, le jour UTC est
   // celui de la veille : un pass expirant aujourd'hui aurait été déclaré encore
   // valable, ou l'inverse. On date sur le fuseau de l'athlète.
   const aujourdhui = jourCivil(new Date(), fuseau);
+  // Le verdict se recalcule À LA SAISIE : l'athlète voit l'effet de sa date avant même
+  // d'enregistrer. C'est ce qui transforme un formulaire en réponse.
+  const res = useMemo(
+    () => couvertureCourses({ expiresAt: expiresAt || null, obtainedAt: null, licensed }, courses, new Date(`${aujourdhui}T12:00:00`)),
+    [expiresAt, licensed, courses, aujourdhui],
+  );
 
+  const numeroDouteux = numero.trim().length > 0 && !formeValide(numero);
+  // Une date commencée mais incomplète ou impossible n'est JAMAIS enregistrée comme vide :
+  // l'athlète croirait avoir noté son pass. On le dit, et on bloque l'envoi.
+  const dateIncomplete = !licensed && saisieDate.length > 0 && !expiresAt;
+  const dateBancale = dateIncomplete && saisieDate.length >= 10;
+
+  const [montrerErreurDate, setMontrerErreurDate] = useState(false);
   const enregistrer = async () => {
+    if (dateIncomplete) { setMontrerErreurDate(true); champDate.current?.focus(); return; }
     setEtat("envoi");
     // ⚠️ LA RÉPONSE EST LUE (08/11/2026) : « Enregistré » s'affichait puis la page se
     // rechargeait même sur un refus ou une coupure — un coureur pouvait croire son pass
@@ -68,7 +80,7 @@ export function PpsVerifier({
   };
 
   return (
-    <div className="rounded-2xl border border-zinc-200/70 bg-white p-6">
+    <div className="rounded-2xl border border-zinc-200/70 bg-white p-4 sm:p-6">
       <div className="flex items-center gap-2.5">
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-white"><CalendarCheck className="h-4.5 w-4.5" /></span>
         <h2 className="text-[17px] font-semibold tracking-tight text-zinc-900">{t.verifTitre}</h2>
@@ -96,10 +108,16 @@ export function PpsVerifier({
           </div>
           <div>
             <label htmlFor="pps-e" className="mb-1.5 block text-[12px] font-semibold text-zinc-500 first-letter:uppercase">{t.champDate}</label>
-            <input id="pps-e" type="date" value={expiresAt} min={aujourdhui}
-                   onChange={(e) => setExpiresAt(e.target.value)}
-                   className="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" />
-            <p className="mt-1 text-[11.5px] text-zinc-400">{t.champDateAide}</p>
+            <input id="pps-e" type="text" inputMode="numeric" value={saisieDate}
+                   ref={champDate} placeholder={t.champDateExemple} autoComplete="off" aria-describedby="pps-e-aide"
+                   aria-invalid={dateBancale || (montrerErreurDate && dateIncomplete)}
+                   onChange={(e) => { setSaisieDate(formaterSaisieDate(e.target.value)); setMontrerErreurDate(false); }}
+                   className={`w-full rounded-xl border px-3.5 py-2.5 font-mono text-sm tracking-wider outline-none focus:ring-2 ${dateBancale || (montrerErreurDate && dateIncomplete) ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/20" : "border-zinc-200 focus:border-emerald-500 focus:ring-emerald-500/20"}`} />
+            {/* Relié au champ, et lu dès qu'il signale une erreur : « invalide » seul ne dit pas pourquoi. */}
+            <p id="pps-e-aide" role={dateBancale || (montrerErreurDate && dateIncomplete) ? "alert" : undefined}
+               className={`mt-1 text-[11.5px] ${dateBancale || (montrerErreurDate && dateIncomplete) ? "text-rose-600" : "text-zinc-400"}`}>
+              {dateBancale || (montrerErreurDate && dateIncomplete) ? t.dateInvalide : t.champDateAide}
+            </p>
           </div>
         </div>
       )}
@@ -120,14 +138,17 @@ export function PpsVerifier({
             ) : (
               <ul className="mt-2 space-y-1.5">
                 {res.courses.slice(0, 6).map((c, i) => (
-                  <li key={i} className="flex items-center gap-2.5 text-[13.5px]">
-                    <span className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full ${c.couverte ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
+                  <li key={i} className="flex items-start gap-2.5 text-[13.5px]">
+                    <span className={`mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full ${c.couverte ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
                       {c.couverte ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-zinc-800">{c.nom}</span>
-                    <span className="flex-shrink-0 text-zinc-400">{jourLisible(c.date, lang)}</span>
-                    <span className={`flex-shrink-0 text-[11.5px] font-semibold ${c.couverte ? "text-emerald-600" : "text-rose-600"}`}>
-                      {c.couverte ? t.couverte : t.nonCouverte}
+                    {/* Sur téléphone, le nom prenait la place de la date et du verdict : « Cor… ».
+                        Le nom a sa ligne, la date et le verdict la suivante. */}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-zinc-800">{c.nom}</span>
+                      <span className="block text-[12px] text-zinc-500">
+                        {jourLisible(c.date, lang)} · <span className={`font-semibold ${c.couverte ? "text-emerald-600" : "text-rose-600"}`}>{c.couverte ? t.couverte : t.nonCouverte}</span>
+                      </span>
                     </span>
                   </li>
                 ))}
