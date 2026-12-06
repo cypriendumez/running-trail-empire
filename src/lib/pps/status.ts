@@ -183,11 +183,11 @@ export function couvertureCourses(
   status: PpsStatus | null | undefined,
   courses: { date: string; nom: string }[],
   today: Date = new Date(),
-): { derniereDate: string | null; courses: CourseCouverte[] } {
+): { derniereDate: string | null; expire: boolean; courses: CourseCouverte[] } {
   const v = ppsVerdict(status, null, today);
   // Un licencié est couvert par sa licence : aucune date d'expiration à opposer.
   if (v.kind === "licencie") {
-    return { derniereDate: null, courses: courses.map((c) => ({ ...c, couverte: true })) };
+    return { derniereDate: null, expire: false, courses: courses.map((c) => ({ ...c, couverte: true })) };
   }
   const fin = v.kind === "valide" ? v.expiresAt : v.kind === "expire" ? v.expiresAt : null;
   const aVenir = courses
@@ -195,10 +195,26 @@ export function couvertureCourses(
     .sort((a, b) => a.date.localeCompare(b.date));
   return {
     derniereDate: fin,
+    // ⚠️ 06/12/2026 : un pass expiré le 01/01/2026 s'affichait « Tu peux courir toute
+    // course jusqu'au 1 janvier 2026 inclus » — une date passée annoncée comme une
+    // couverture. L'écran doit savoir que cette date est derrière nous.
+    expire: v.kind === "expire",
     // Le pass couvre la course s'il est encore valable CE JOUR-LÀ. Sans pass, rien n'est
     // couvert — on ne laisse pas une liste vide passer pour une liste de courses en règle.
     courses: aVenir.map((c) => ({ ...c, couverte: fin != null && c.date <= fin })),
   };
+}
+
+/**
+ * Une date d'expiration au-delà de 12 mois (+ 1 mois de marge) depuis aujourd'hui ne peut
+ * pas être celle d'un pass, qui vaut 12 mois : c'est presque toujours une faute de frappe
+ * sur l'année (2072 pour 2027). On le SIGNALE sans bloquer — l'athlète a son pass en main.
+ */
+export function expirationDouteuse(expiresAt: string | null | undefined, today: Date = new Date()): boolean {
+  if (!parseJour(expiresAt)) return false;
+  const limite = new Date(today);
+  limite.setMonth(limite.getMonth() + PPS_VALIDITE_MOIS + 1);
+  return expiresAt! > iso(limite);
 }
 
 /**

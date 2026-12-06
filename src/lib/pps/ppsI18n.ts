@@ -67,6 +67,10 @@ export type TextesPps = {
   jusquA: (date: string) => string;
   jusquALicencie: string;
   jusquAInconnu: string;
+  /** Le pass saisi est déjà expiré : ne jamais l'annoncer comme valable. */
+  jusquAExpire: (date: string) => string;
+  /** Une date d'expiration à plus de 13 mois : un pass vaut 12 mois, l'année est sans doute fausse. */
+  anneeDouteuse: string;
   /** Pourquoi nous ne validons PAS le numéro — limite de droit, pas d'oubli. */
   pasDeVerification: string;
   mesCourses: string;
@@ -134,6 +138,8 @@ export const PPS_T: Record<Lang, TextesPps> = {
     jusquA: (d) => `Tu peux courir toute course jusqu'au ${d} inclus.`,
     jusquALicencie: "Ta licence FFA te couvre : aucune date d'expiration à surveiller.",
     jusquAInconnu: "Renseigne la date d'expiration de ton pass pour savoir jusqu'à quand tu peux courir.",
+    jusquAExpire: (d) => `Ton pass a expiré le ${d} : refais-le sur pps.athle.fr avant ta prochaine course.`,
+    anneeDouteuse: "Un pass vaut 12 mois : vérifie l'année.",
     pasDeVerification: "Nous ne pouvons pas vérifier ton pass auprès de la FFA : le jour de la course, c'est l'organisateur qui le contrôle.",
     mesCourses: "Tes courses à venir",
     aucuneCourse: "Aucune course prévue pour l'instant — ajoute-en une depuis l'onglet Courses.",
@@ -195,6 +201,8 @@ export const PPS_T: Record<Lang, TextesPps> = {
     jusquA: (d) => `You can enter any race up to and including ${d}.`,
     jusquALicencie: "Your FFA licence covers you: no expiry date to watch.",
     jusquAInconnu: "Enter your pass expiry date to find out how far ahead you are covered.",
+    jusquAExpire: (d) => `Your pass expired on ${d}: renew it on pps.athle.fr before your next race.`,
+    anneeDouteuse: "A pass lasts 12 months: check the year.",
     pasDeVerification: "We cannot check your pass with the French federation: on race day, the organiser is the one who checks it.",
     mesCourses: "Your upcoming races",
     aucuneCourse: "No race planned yet — add one from the Races tab.",
@@ -256,6 +264,8 @@ export const PPS_T: Record<Lang, TextesPps> = {
     jusquA: (d) => `Du kannst bis einschließlich ${d} an jedem Wettkampf teilnehmen.`,
     jusquALicencie: "Deine FFA-Lizenz deckt dich ab: kein Ablaufdatum im Blick zu behalten.",
     jusquAInconnu: "Trage das Ablaufdatum deines Passes ein, um zu sehen, wie weit du abgedeckt bist.",
+    jusquAExpire: (d) => `Dein Pass ist am ${d} abgelaufen: erneuere ihn vor deinem nächsten Wettkampf auf pps.athle.fr.`,
+    anneeDouteuse: "Ein Pass gilt 12 Monate: prüfe das Jahr.",
     pasDeVerification: "Wir können deinen Pass nicht beim französischen Verband prüfen: Am Wettkampftag kontrolliert ihn der Veranstalter.",
     mesCourses: "Deine kommenden Wettkämpfe",
     aucuneCourse: "Noch kein Wettkampf geplant — füge einen über den Reiter Wettkämpfe hinzu.",
@@ -317,6 +327,8 @@ export const PPS_T: Record<Lang, TextesPps> = {
     jusquA: (d) => `Puedes inscribirte en cualquier carrera hasta el ${d} incluido.`,
     jusquALicencie: "Tu licencia FFA te cubre: ninguna fecha de caducidad que vigilar.",
     jusquAInconnu: "Indica la fecha de caducidad de tu pase para saber hasta cuándo estás cubierto.",
+    jusquAExpire: (d) => `Tu pase caducó el ${d}: renuévalo en pps.athle.fr antes de tu próxima carrera.`,
+    anneeDouteuse: "Un pase dura 12 meses: revisa el año.",
     pasDeVerification: "No podemos comprobar tu pase con la federación francesa: el día de la carrera, es el organizador quien lo controla.",
     mesCourses: "Tus próximas carreras",
     aucuneCourse: "Ninguna carrera prevista todavía — añade una desde la pestaña Carreras.",
@@ -378,6 +390,8 @@ export const PPS_T: Record<Lang, TextesPps> = {
     jusquA: (d) => `Podes inscrever-te em qualquer corrida até ${d} inclusive.`,
     jusquALicencie: "A tua licença FFA cobre-te: nenhuma data de expiração a vigiar.",
     jusquAInconnu: "Indica a data de expiração do teu passe para saberes até quando estás coberto.",
+    jusquAExpire: (d) => `O teu passe expirou a ${d}: renova-o em pps.athle.fr antes da tua próxima corrida.`,
+    anneeDouteuse: "Um passe vale 12 meses: verifica o ano.",
     pasDeVerification: "Não podemos verificar o teu passe junto da federação francesa: no dia da corrida, é o organizador que o controla.",
     mesCourses: "As tuas próximas corridas",
     aucuneCourse: "Ainda não há corridas previstas — adiciona uma no separador Corridas.",
