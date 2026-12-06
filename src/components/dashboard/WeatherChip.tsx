@@ -6,6 +6,7 @@ import { Cloud, MapPin } from "lucide-react";
 import { arrondiPosition } from "@/lib/geo/arrondi";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { etatPermission } from "@/lib/courses/localisation";
+import { positionUneFois } from "@/lib/native/geo";
 import { METEO_POSITION_I18N } from "./meteoPositionI18n";
 
 // Chips météo + lieu — géolocalisation navigateur (avec consentement) + notre relais `/api/meteo`
@@ -28,7 +29,7 @@ import { METEO_POSITION_I18N } from "./meteoPositionI18n";
  * source sans imposer de place, et CC BY 4.0 admet « tout moyen raisonnable selon le support » : la
  * mention vit dans les mentions légales (section 7, 5 langues), testée par tests/meteo-met. À la place,
  * la ville du coureur, dans la même puce ; sans ville lisible, la température seule (jamais une ville inventée). */
-const chip = "inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200/70 bg-white/70 px-3 py-1 text-xs font-medium text-zinc-600";
+const chip = "inline-flex max-w-full min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200/70 bg-white/70 px-3 py-1 text-xs font-medium text-zinc-600";
 
 /* ⚠️ LA POSITION N'EST JAMAIS DEMANDÉE SANS EXPLICATION (03/12/2026, App Store 5.1.1 et Google Play).
  * La puce ouvrait la fenêtre du système dès l'arrivée sur le tableau de bord, sans dire pourquoi.
@@ -37,6 +38,12 @@ const chip = "inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap r
  * toi » qui ouvre une explication, et la fenêtre du système ne s'ouvre qu'après « Autoriser ».
  * « Pas maintenant » la range pour la session (sessionStorage : un simple choix, aucune donnée). */
 const CLE_PLUS_TARD = "pacevo_meteo_plus_tard";
+/* ⚠️ L'ACCORD EST RETENU SUR L'APPAREIL (06/12/2026, vidéo de Cyprien sur iPhone). Dans l'appli et
+ * dans Safari, `permissions.query` répond « prompt » à chaque relance même après « Autoriser » : la
+ * puce « Météo près de toi » revenait comme si de rien n'était. Le coureur a lu l'explication et
+ * accepté : on le note (localStorage, un simple choix, aucune position), et on lit la météo
+ * directement aux visites suivantes. Un refus du système efface la note. */
+const CLE_ACCORDE = "pacevo_meteo_accorde";
 type Etat = "attente" | "demander" | "refuse" | "pret";
 
 export function WeatherChip() {
@@ -48,21 +55,24 @@ export function WeatherChip() {
 
   // Lit la position (le système ne la demande que si elle n'est pas déjà accordée) puis la météo.
   const lireMeteo = useCallback((annule: () => boolean) => {
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = arrondiPosition(pos.coords.latitude), lon = arrondiPosition(pos.coords.longitude);
-        try {
-          // Relais serveur : sans température (panne, 503), pas de puce — jamais une valeur par défaut.
-          const w = await fetch(`/api/meteo?lat=${lat}&lon=${lon}`).then((r) => (r.ok ? r.json() : null));
-          const temp = typeof w?.temp === "number" ? Math.round(w.temp) : Number.NaN;
-          // Sans commune (hors de France, panne) : la température seule, jamais une ville par défaut.
-          const city = typeof w?.ville === "string" ? w.ville : "";
-          if (!annule() && Number.isFinite(temp)) setData({ temp, city });
-        } catch { /* silencieux */ }
-      },
-      () => { if (!annule()) setEtat("refuse"); },
-      { timeout: 8000, maximumAge: 600000 },
-    );
+    // Dans l'appli, le GPS natif (une seule demande pour l'appli) ; ailleurs, le navigateur.
+    void positionUneFois(8000).then(async (pos) => {
+      if (!pos.ok) {
+        // Refus du système : on oublie l'accord, la puce ne repose plus la question cette fois.
+        if (pos.refus) { try { localStorage.removeItem(CLE_ACCORDE); } catch { /* sans effet */ } }
+        if (!annule()) setEtat("refuse");
+        return;
+      }
+      const lat = arrondiPosition(pos.lat), lon = arrondiPosition(pos.lng);
+      try {
+        // Relais serveur : sans température (panne, 503), pas de puce — jamais une valeur par défaut.
+        const w = await fetch(`/api/meteo?lat=${lat}&lon=${lon}`).then((r) => (r.ok ? r.json() : null));
+        const temp = typeof w?.temp === "number" ? Math.round(w.temp) : Number.NaN;
+        // Sans commune (hors de France, panne) : la température seule, jamais une ville par défaut.
+        const city = typeof w?.ville === "string" ? w.ville : "";
+        if (!annule() && Number.isFinite(temp)) setData({ temp, city });
+      } catch { /* silencieux */ }
+    });
   }, []);
 
   useEffect(() => {
@@ -70,9 +80,10 @@ export function WeatherChip() {
     let cancelled = false;
     const annule = () => cancelled;
     const plusTard = (() => { try { return sessionStorage.getItem(CLE_PLUS_TARD) === "1"; } catch { return false; } })();
+    const dejaAccorde = (() => { try { return localStorage.getItem(CLE_ACCORDE) === "1"; } catch { return false; } })();
     void etatPermission(navigator as never).then((statut) => {
       if (cancelled) return;
-      if (statut === "granted") { setEtat("pret"); lireMeteo(annule); }
+      if (statut === "granted" || (statut !== "denied" && dejaAccorde)) { setEtat("pret"); lireMeteo(annule); }
       else if (statut === "denied") setEtat("refuse");
       else setEtat(plusTard ? "refuse" : "demander");   // « prompt », ou navigateur muet : on explique d'abord
     });
@@ -83,6 +94,7 @@ export function WeatherChip() {
     setExplication(false);
     setEtat("pret");
     lireMeteo(() => false);
+    try { localStorage.setItem(CLE_ACCORDE, "1"); } catch { /* navigation privée : on redemandera */ }
   }
   function plusTard() {
     setExplication(false);
@@ -118,7 +130,7 @@ export function WeatherChip() {
   if (!data) return null;
   return (
     <>
-      <span className={chip}><Cloud className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.temp}°C{data.city && <span className="font-normal text-zinc-500">· {data.city}</span>}</span>
+      <span className={chip}><Cloud className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {data.temp}°C{data.city && <span className="truncate font-normal text-zinc-500">· {data.city}</span>}</span>
     </>
   );
 }
