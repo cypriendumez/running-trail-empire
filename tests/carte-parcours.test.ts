@@ -141,7 +141,7 @@ const lire = (p: string) => sansCommentaires(readFileSync(p, "utf8"));
   });
 
   await test("un parcours proposé se charge par la liste du dessous : mêmes contrôles, aucun tracé inventé", () => {
-    assert.match(tb, /window\.dispatchEvent\(new CustomEvent\("te:chargerParcours", \{ detail: p \}\)\);/);
+    assert.match(tb, /window\.dispatchEvent\(new CustomEvent\("te:chargerParcours", \{ detail: \{ \.\.\.p, sport: sportVu\(p\) \} \}\)\);/, "un parcours se charge avec un autre sport que celui montré (voie verte affichée en course, chargée en vélo)");
     const pb = lire("src/components/parcours/ParcoursBrowser.tsx");
     assert.match(pb, /window\.addEventListener\("te:chargerParcours", demande\);/, "la liste n'écoute plus les demandes de la carte : toucher un parcours ne ferait rien");
     assert.match(pb, /if \(p && typeof p\.id === "number"\) void loadOnMap\(p\);/);
@@ -162,7 +162,11 @@ const lire = (p: string) => sansCommentaires(readFileSync(p, "utf8"));
     assert.deepEqual(filterAndSort(tous, { sport: "pied" }).map((x) => x.id).sort(), [3, 4, 5, 6], "« À pied » garde du vélo, ou perd une voie verte courable");
     assert.equal(filterAndSort(tous, { sport: "all" }).length, 6, "« Tous » a perdu le vélo");
     assert.match(tb, /useState<"pied" \| "all" \| SportHdf>\("pied"\)/, "la carte s'ouvre de nouveau sur tous les sports, vélo compris");
-    assert.match(tb, /\(\["pied"\] as \("pied" \| "all" \| SportHdf\)\[\]\)\.concat\(SPORTS, \["all"\]\)/);
+    // « Tous » juste après « À pied » : visible sans défiler, la sortie d'une zone sans parcours à pied.
+    assert.match(tb, /\(\["pied", "all"\] as \("pied" \| "all" \| SportHdf\)\[\]\)\.concat\(SPORTS\)/);
+    // La fiche d'un parcours touché dit le même sport que la liste.
+    assert.match(tb, /SPORT_META\[sportVu\(choisi\)\]/);
+    assert.match(tb, /\{P\[`sport\.\$\{sportVu\(choisi\)\}`\] \?\? sportVu\(choisi\)\}/);
     // Une voie verte courable s'y montre en course, pas en vélo bleu.
     assert.match(tb, /sportPropose === "pied" && p\.courable && !SPORTS_A_PIED\.includes\(p\.sport\) \? "Running" : p\.sport/);
     assert.match(tb, /<IconeSport sport=\{sportVu\(p\)\}/);

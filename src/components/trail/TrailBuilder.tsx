@@ -208,7 +208,8 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
    */
   const [centreVu, setCentreVu] = useState<[number, number] | null>(null);
   // « À pied » par défaut (06/12/2026) : Pacevo est une application de course, et « Tous »
-  // ouvrait la liste sur les pistes cyclables les plus proches. Le vélo reste à un toucher.
+  // ouvrait la liste sur les pistes cyclables les plus proches. « Tous » suit, visible sans
+  // défiler : c'est la sortie quand une zone n'a aucun parcours à pied.
   const [sportPropose, setSportPropose] = useState<"pied" | "all" | SportHdf>("pied");
   const [propositions, setPropositions] = useState<ParcoursHdf[]>([]);
   const [etatPropositions, setEtatPropositions] = useState<"attente" | "ok" | "erreur">("attente");
@@ -1031,7 +1032,9 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   }, [propositions]);
   /** Charge un parcours proposé, par la liste du dessous (mêmes contrôles qu'un clic dans la liste). */
   const chargerPropose = (p: ParcoursHdf) => {
-    window.dispatchEvent(new CustomEvent("te:chargerParcours", { detail: p }));
+    // Chargé tel qu'il est montré : une voie verte courable de la liste « À pied » se charge
+    // en course (activité, allure, durée), pas en vélo (relecture du 06/12/2026).
+    window.dispatchEvent(new CustomEvent("te:chargerParcours", { detail: { ...p, sport: sportVu(p) } }));
     setFeuille(null);
     setTiroirOuvert(false);
   };
@@ -1290,7 +1293,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
               <p className="mt-2 text-[13px] text-zinc-500">{d["parcoursAide"]}</p>
               <div className="-mx-5 mt-3 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {/* `concat` et pas `...SPORTS` : tests/bundle lit `.SPORTS` comme une variable d'environnement. */}
-                {(["pied"] as ("pied" | "all" | SportHdf)[]).concat(SPORTS, ["all"]).map((s) => (
+                {(["pied", "all"] as ("pied" | "all" | SportHdf)[]).concat(SPORTS).map((s) => (
                   <button key={s} type="button" onClick={() => { if (s !== sportPropose) { setSportPropose(s); setEtatPropositions("attente"); } }} aria-pressed={sportPropose === s}
                     className={`flex flex-shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold ${sportPropose === s ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-700"}`}>
                     <IconeSport sport={s === "pied" ? "Running" : s} className="h-3.5 w-3.5" />
@@ -1470,10 +1473,10 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
       {feuille === "choisi" && choisi && (
         <Feuille titre={choisi.nom} fermer={d["fermer"]} onFermer={() => setFeuille(null)}>
           <div className="flex items-center gap-2 text-[13px] text-zinc-600">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full text-white" style={{ backgroundColor: SPORT_META[choisi.sport]?.color ?? "#059669" }}>
-              <IconeSport sport={choisi.sport} className="h-3.5 w-3.5" />
+            <span className="flex h-7 w-7 items-center justify-center rounded-full text-white" style={{ backgroundColor: SPORT_META[sportVu(choisi)]?.color ?? "#059669" }}>
+              <IconeSport sport={sportVu(choisi)} className="h-3.5 w-3.5" />
             </span>
-            <span className="font-semibold text-zinc-900">{P[`sport.${choisi.sport}`] ?? choisi.sport}</span>
+            <span className="font-semibold text-zinc-900">{P[`sport.${sportVu(choisi)}`] ?? sportVu(choisi)}</span>
             <span>· {P[`diff.${choisi.difficulte}`] ?? choisi.difficulte}</span>
             {choisi.localisation?.region && <span className="truncate">· {choisi.localisation.region}</span>}
           </div>
