@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect, useMemo, type ReactNode } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo, useId, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import {
   Undo2, Trash2, Download, Save, Loader2, ChevronDown, X, MapPin, Mountain, Layers, Bookmark, Heart,
@@ -1152,8 +1152,9 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
 
           {/* Le bloc de chiffres : ce que l'on construit. Le chiffre du milieu en grand. */}
           <div className="pointer-events-auto mb-3 overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_18px_40px_-18px_rgba(9,9,11,0.55)] md:col-start-1 md:row-start-2 md:mb-0 md:flex md:flex-col md:justify-center md:rounded-none md:border-x-0 md:border-b-0 md:shadow-none">
-            <div className={`flex h-9 items-center justify-center px-4 text-[13px] font-semibold md:h-7 md:pt-1 md:text-[12px] ${navMode ? "bg-blue-50 text-blue-700" : routeLoading ? "bg-emerald-50 text-emerald-700" : "text-zinc-700"}`}>
-              <span className="truncate">{titreCarte}</span>
+            <div className={`flex h-9 items-center justify-center px-4 text-[13px] font-semibold md:h-auto md:min-h-7 md:px-3 md:pb-0.5 md:pt-1.5 md:text-[12px] ${navMode ? "bg-blue-50 text-blue-700" : routeLoading ? "bg-emerald-50 text-emerald-700" : "text-zinc-700"}`}>
+              {/* Ordinateur : la colonne fait 260 px, la consigne y était coupée (« … démarrer vo… », 06/12/2026) : deux lignes. */}
+              <span className="truncate md:whitespace-normal md:text-center md:leading-tight">{titreCarte}</span>
             </div>
             <div className="grid grid-cols-3 items-end px-3 pb-3 pt-1 md:pb-1.5 md:pt-0.5">
               {/* Toucher le D+ ouvre (ou replie) le profil altimétrique. */}
@@ -1208,7 +1209,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
             </div>
           )}
           {navMode ? (
-            <div className="mx-auto flex max-w-md items-start justify-around md:mx-0 md:ml-auto md:flex-none">
+            <div className="mx-auto flex max-w-md items-start justify-around md:mx-0 md:ml-auto md:flex-none md:items-end md:gap-1">
               <ActionCarte etroit label={sharing ? d["shared"] : d["share"]} coche={sharing} onClick={() => { if (!sharing) startShare(); }}>
                 <Share2 className="h-6 w-6 text-blue-600" />
               </ActionCarte>
@@ -1221,7 +1222,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
             </div>
           ) : (
             // Tiroir ouvert : la poignée devient collante, le gros bouton (-mt-3) passait dessous.
-            <div className={`mx-auto flex max-w-md items-start justify-around md:mx-0 md:ml-auto md:flex-none ${tiroirOuvert ? "mt-3" : ""}`}>
+            <div className={`mx-auto flex max-w-md items-start justify-around md:mx-0 md:ml-auto md:flex-none md:items-end md:gap-1 ${tiroirOuvert ? "mt-3" : ""}`}>
               <ActionCarte etroit compact label={d["undo"]} disabled={!reperes.length} onClick={handleUndo}>
                 <Undo2 className="h-6 w-6 md:h-5 md:w-5 text-zinc-700" />
               </ActionCarte>
@@ -1520,6 +1521,11 @@ function ElevationProfile({
    *  largeur (graduations retirées : elles seraient déformées ; min et max sont dans l'en-tête). */
   compact?: boolean;
 }) {
+  // ⚠️ UN DÉGRADÉ PAR PROFIL (06/12/2026) : la Carte dessine deux profils (téléphone, masqué
+  // sur ordinateur, puis ordinateur). Avec un identifiant commun, `url(#…)` visait celui du
+  // profil masqué, qui ne se dessine pas : le profil de l'ordinateur n'avait plus de remplissage.
+  // Appelé en tête, avant tout `return` (règle des hooks).
+  const degrade = `elev-grad-${useId().replace(/:/g, "")}`;
   const { lang } = useT();
   const d = TB[lang] ?? TB.fr;
   const n = Math.min(points.length, elevations.length);
@@ -1567,7 +1573,7 @@ function ElevationProfile({
       </div>
       <svg width="100%" height={compact ? H : undefined} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={compact ? "none" : undefined} className="block" role="img" aria-label={fillT(d["elevAria"], { gain: Math.round(gain), loss: Math.round(loss) })}>
         <defs>
-          <linearGradient id="elev-grad-lg" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={degrade} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#22c55e" stopOpacity="0.5" />
             <stop offset="100%" stopColor="#22c55e" stopOpacity="0.05" />
           </linearGradient>
@@ -1578,7 +1584,7 @@ function ElevationProfile({
             <text x={padL - 6} y={yAt(e) + 3} fontSize={police} fill="#a1a1aa" textAnchor="end">{Math.round(e)}</text>
           </g>
         ))}
-        <polygon points={area} fill="url(#elev-grad-lg)" />
+        <polygon points={area} fill={`url(#${degrade})`} />
         <polyline points={line} fill="none" stroke="#16a34a" strokeWidth="2.2" vectorEffect={compact ? "non-scaling-stroke" : undefined} strokeLinejoin="round" strokeLinecap="round" />
         {!compact && xticks.map((d, i) => (
           <text key={i} x={xAt(d)} y={H - (compact ? 3 : 6)} fontSize={police} fill="#a1a1aa"

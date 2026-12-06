@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, Search, User, Settings, LogOut, CheckCheck, Flag, Route as RouteIcon, Loader2, X, MessageSquare, CalendarCheck, Activity } from "lucide-react";
+import { Bell, Search, User, Settings, LogOut, CheckCheck, Flag, Route as RouteIcon, Loader2, X, MessageSquare, CalendarCheck, Activity, LifeBuoy } from "lucide-react";
+import { EVENEMENT_AIDE } from "@/components/support/evenement";
 import { colorOf } from "@/lib/avatarColors";
 // « Date à venir » existe déjà, traduit, dans le dictionnaire de l'onglet Courses : le
 // redéclarer ici créerait deux libellés pour une même notion, qui divergeraient un jour.
@@ -247,6 +248,13 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
       </div>
 
       <div className="flex items-center gap-3 ml-auto">
+        {/* L'assistant, à côté de la cloche (Cyprien, 06/12/2026 : la bulle flottante en bas à
+            droite recouvrait le coin des pages, la bande des chiffres de la Carte comprise). */}
+        <button type="button" aria-label={t("topbar.aide")} title={t("topbar.aide")}
+          onClick={() => { setOpenNotif(false); setOpenMenu(false); window.dispatchEvent(new CustomEvent(EVENEMENT_AIDE)); }}
+          className="hidden h-10 w-10 items-center justify-center rounded-2xl border border-zinc-200 transition-colors hover:bg-zinc-50 md:flex">
+          <LifeBuoy className="h-4 w-4 text-zinc-600" />
+        </button>
         {/* Notifications */}
         <div ref={notifRef} className="relative">
           <button
