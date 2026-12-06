@@ -77,7 +77,9 @@ t("l'avis est rendu en tête du fil, avec les deux canaux humains qui existent",
   assert.ok(avis > 0 && fil > avis, "l'avis d'IA n'est plus rendu avant le fil de messages");
   const bloc = src.slice(avis, fil);
   assert.match(bloc, /\{t\("avis"\)\}/, "l'avis d'IA n'est plus affiché");
-  assert.match(bloc, /<Link href="\/dashboard\/messages"[^\n]*?>\{t\("msg"\)\}<\/Link>/, "le lien vers la Messagerie a disparu de l'avis");
+  // ⚠️ 06/12/2026 : la Messagerie ne sert plus qu'entre amis (Cyprien : « enlève le Ton coach »).
+  // Y envoyer « parler à une personne de l'équipe » mènerait à une impasse : seul Contact reste.
+  assert.ok(!/href="\/dashboard\/messages"/.test(bloc), "l'avis renvoie encore à la Messagerie, qui n'a plus de coach");
   assert.match(bloc, /<Link href="\/contact"[^\n]*?>\{t\("contact"\)\}<\/Link>/, "le lien vers la page Contact a disparu de l'avis");
   // Les deux canaux doivent exister : un lien vers une page morte ne joint personne.
   for (const f of ["src/app/dashboard/messages/page.tsx", "src/app/contact/page.tsx"]) assert.ok(existsSync(f), `${f} n'existe plus`);

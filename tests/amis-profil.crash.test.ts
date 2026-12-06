@@ -140,9 +140,12 @@ test("une DEMANDE en attente n'est pas un suivi : ni ami, ni messagerie (relectu
   assert.equal(peutEcrire("A", "B", liens), false, "une demande non acceptée ouvre la messagerie d'un compte privé");
   liens[1].status = "accepted";
   assert.equal(peutEcrire("A", "B", liens), true, "une demande acceptée n'ouvre plus la messagerie");
-  for (const f of ["src/app/api/messages/route.ts", "src/app/api/social/amis/route.ts"]) {
-    assert.match(codeNu(f), /\.select\("follower_id,following_id,status"\)\s*\.or\([^)]*\)\s*\.eq\("status", "accepted"\)/, `${f} : les demandes en attente comptent comme des suivis`);
-  }
+  assert.match(codeNu("src/app/api/messages/route.ts"), /\.select\("follower_id,following_id,status"\)\s*\.or\([^)]*\)\s*\.eq\("status", "accepted"\)/, "messages : les demandes en attente comptent comme des suivis");
+  // La liste d'amis lit AUSSI les demandes (06/12/2026, « Demande envoyée » dans la recherche) :
+  // elle doit donc garder le statut et passer par `amisMutuels`, qui écarte les `pending`.
+  const amisRoute = codeNu("src/app/api/social/amis/route.ts");
+  assert.match(amisRoute, /\.select\("follower_id,following_id,status"\)/, "amis : le statut n'est plus lu, une demande compterait comme un suivi");
+  assert.match(amisRoute, /amisMutuels\(user\.id, liens\)/, "amis : la liste n'est plus calculée par amisMutuels");
 });
 
 test("un profil privé ne livre que le nom et la photo à un non-abonné", () => {

@@ -25,7 +25,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback, Fragment } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Paperclip, Trash2, FileText, X, Mail, Search, GraduationCap, ChevronLeft, Copy, MoreHorizontal } from "lucide-react";
+import { Loader2, Paperclip, Trash2, FileText, X, Mail, Search, GraduationCap, ChevronLeft, Copy, MoreHorizontal, UserPlus, MessageCircle } from "lucide-react";
 import { timeAgo } from "@/lib/utils/time";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { EDITEUR } from "@/lib/brand/editeur";
@@ -44,8 +44,8 @@ const estProvisoire = (id: string) => id.startsWith("tmp-");
 // ── i18n local (5 langues). ─────────────────────────────────────────────────
 const M: Record<string, Record<string, string>> = {
   fr: {
-    "titre": "Messages", "searchPh": "Rechercher", "coachYou": "Ton coach", "sla": "Répond sous 24-48 h",
-    "amis": "Tes amis", "amisVides": "Aucun ami pour l'instant. Suis un athlète depuis le Club — vous pourrez échanger dès qu'il te suivra en retour.",
+    "titre": "Messages", "searchPh": "Rechercher un abonné", "coachYou": "Ton coach", "sla": "Répond sous 24-48 h",
+    "amis": "Tes amis", "amisVides": "Aucun ami pour l'instant. Pour échanger, il faut vous suivre mutuellement : cherche un de tes abonnés ci-dessus et suis-le en retour.",
     "toi": "Toi", "ami": "Ami", "retour": "Retour", "aujourdhui": "Aujourd'hui", "hier": "Hier",
     "vide.coach": "Une question, un imprévu, une douleur, un objectif ? Écris à ton coach, il te répond ici.",
     "vide.ami": "Écris le premier message à {nom}.",
@@ -57,16 +57,19 @@ const M: Record<string, Record<string, string>> = {
     "erreurLecture": "Tes messages n'ont pas pu être chargés. Recharge la page dans un instant.",
     "profil": "Voir le profil", "supprFail": "Suppression impossible, le message est revenu", "restFail": "Restauration impossible",
     "actions": "Actions sur le message", "nonLu": "Nouveau",
+    "reseau": "Abonnés et abonnements", "teSuit": "Te suit", "tuSuis": "Tu le suis", "demande": "Demande envoyée",
+    "aucunResultat": "Personne de ce nom parmi tes abonnés et abonnements.",
+    "suivreRetour": "Suivre en retour pour écrire", "suivreEchec": "Suivi impossible pour l'instant, réessaie.",
+    "attenteRetour": "{nom} doit te suivre en retour pour que vous puissiez échanger.",
+    "attenteDemande": "Ta demande à {nom} attend sa réponse : vous pourrez échanger dès qu'elle sera acceptée.",
+    "accueil.titre": "Tes messages", "accueil.texte": "Cherche un de tes abonnés en haut pour lui écrire, ou touche un ami.",
+    "trouverAmis": "Trouver des amis", "amisEchec": "Tes abonnés n'ont pas pu être chargés.", "reessayer": "Réessayer", "chargement": "Chargement…",
     "suggestions": "Suggestions",
     "t.upFail": "Envoi du fichier échoué", "t.upErr": "Fichier impossible à envoyer", "t.fail": "Échec", "t.sendErr": "Envoi impossible",
-    "tp1.l": "Signaler une douleur", "tp1.b": "Bonjour coach, je ressens une douleur à [zone] depuis [quand]. C'est plutôt [à l'effort / au repos / le matin].",
-    "tp2.l": "Décaler une séance", "tp2.b": "Bonjour coach, je ne pourrai pas faire la séance de [jour] ([raison]). Peut-on la décaler à [autre jour] ?",
-    "tp3.l": "Ajuster mon plan", "tp3.b": "Bonjour coach, j'aimerais ajuster mon plan : [plus de volume / moins d'intensité / objectif modifié].",
-    "tp4.l": "Question nutrition", "tp4.b": "Bonjour coach, une question nutrition : ",
   },
   en: {
-    "titre": "Messages", "searchPh": "Search", "coachYou": "Your coach", "sla": "Replies within 24-48 h",
-    "amis": "Your friends", "amisVides": "No friends yet. Follow an athlete from the Club — you can talk as soon as they follow you back.",
+    "titre": "Messages", "searchPh": "Search your followers", "coachYou": "Your coach", "sla": "Replies within 24-48 h",
+    "amis": "Your friends", "amisVides": "No friends yet. To chat, follow each other: search one of your followers above and follow them back.",
     "toi": "You", "ami": "Friend", "retour": "Back", "aujourdhui": "Today", "hier": "Yesterday",
     "vide.coach": "A question, a hiccup, an ache, a goal? Write to your coach — the reply lands here.",
     "vide.ami": "Send the first message to {nom}.",
@@ -78,16 +81,19 @@ const M: Record<string, Record<string, string>> = {
     "erreurLecture": "Your messages couldn't be loaded. Reload the page in a moment.",
     "profil": "View profile", "supprFail": "Couldn't delete — the message is back", "restFail": "Couldn't restore",
     "actions": "Message actions", "nonLu": "New",
+    "reseau": "Followers and following", "teSuit": "Follows you", "tuSuis": "You follow", "demande": "Request sent",
+    "aucunResultat": "Nobody by that name among your followers and following.",
+    "suivreRetour": "Follow back to write", "suivreEchec": "Couldn't follow right now, try again.",
+    "attenteRetour": "{nom} needs to follow you back before you can chat.",
+    "attenteDemande": "Your request to {nom} is awaiting a reply: you can chat as soon as it's accepted.",
+    "accueil.titre": "Your messages", "accueil.texte": "Search one of your followers above to write to them, or tap a friend.",
+    "trouverAmis": "Find friends", "amisEchec": "Your followers couldn't be loaded.", "reessayer": "Try again", "chargement": "Loading…",
     "suggestions": "Suggestions",
     "t.upFail": "File upload failed", "t.upErr": "Couldn't upload the file", "t.fail": "Failed", "t.sendErr": "Couldn't send",
-    "tp1.l": "Report a pain", "tp1.b": "Hi coach, I've been feeling pain in [area] since [when]. It mostly shows up [during effort / at rest / in the morning].",
-    "tp2.l": "Reschedule a session", "tp2.b": "Hi coach, I won't be able to do the [day] session ([reason]). Could we move it to [another day]?",
-    "tp3.l": "Adjust my plan", "tp3.b": "Hi coach, I'd like to adjust my plan: [more volume / less intensity / new goal].",
-    "tp4.l": "Nutrition question", "tp4.b": "Hi coach, a nutrition question: ",
   },
   de: {
-    "titre": "Nachrichten", "searchPh": "Suchen", "coachYou": "Dein Coach", "sla": "Antwortet innerhalb von 24-48 h",
-    "amis": "Deine Freunde", "amisVides": "Noch keine Freunde. Folge einem Athleten im Club — ihr könnt schreiben, sobald er zurückfolgt.",
+    "titre": "Nachrichten", "searchPh": "Follower suchen", "coachYou": "Dein Coach", "sla": "Antwortet innerhalb von 24-48 h",
+    "amis": "Deine Freunde", "amisVides": "Noch keine Freunde. Um zu schreiben, folgt euch gegenseitig: Suche oben einen deiner Follower und folge ihm zurück.",
     "toi": "Du", "ami": "Freund", "retour": "Zurück", "aujourdhui": "Heute", "hier": "Gestern",
     "vide.coach": "Eine Frage, etwas Unvorhergesehenes, ein Schmerz, ein Ziel? Schreib deinem Coach — die Antwort kommt hier an.",
     "vide.ami": "Schreib {nom} die erste Nachricht.",
@@ -99,16 +105,19 @@ const M: Record<string, Record<string, string>> = {
     "erreurLecture": "Deine Nachrichten konnten nicht geladen werden. Lade die Seite gleich neu.",
     "profil": "Profil ansehen", "supprFail": "Löschen nicht möglich — die Nachricht ist zurück", "restFail": "Wiederherstellen nicht möglich",
     "actions": "Aktionen zur Nachricht", "nonLu": "Neu",
+    "reseau": "Follower und Gefolgte", "teSuit": "Folgt dir", "tuSuis": "Du folgst", "demande": "Anfrage gesendet",
+    "aucunResultat": "Niemand mit diesem Namen unter deinen Followern und Gefolgten.",
+    "suivreRetour": "Zurückfolgen, um zu schreiben", "suivreEchec": "Folgen gerade nicht möglich, versuch es erneut.",
+    "attenteRetour": "{nom} muss dir zurückfolgen, damit ihr schreiben könnt.",
+    "attenteDemande": "Deine Anfrage an {nom} wartet auf Antwort: Ihr könnt schreiben, sobald sie angenommen ist.",
+    "accueil.titre": "Deine Nachrichten", "accueil.texte": "Suche oben einen deiner Follower, um ihm zu schreiben, oder tippe auf einen Freund.",
+    "trouverAmis": "Freunde finden", "amisEchec": "Deine Follower konnten nicht geladen werden.", "reessayer": "Erneut versuchen", "chargement": "Wird geladen…",
     "suggestions": "Vorschläge",
     "t.upFail": "Datei-Upload fehlgeschlagen", "t.upErr": "Datei konnte nicht hochgeladen werden", "t.fail": "Fehlgeschlagen", "t.sendErr": "Senden nicht möglich",
-    "tp1.l": "Schmerz melden", "tp1.b": "Hallo Coach, ich spüre seit [wann] einen Schmerz an [Stelle]. Er tritt eher [bei Belastung / in Ruhe / morgens] auf.",
-    "tp2.l": "Einheit verschieben", "tp2.b": "Hallo Coach, ich kann die Einheit am [Tag] nicht machen ([Grund]). Können wir sie auf [anderen Tag] verschieben?",
-    "tp3.l": "Plan anpassen", "tp3.b": "Hallo Coach, ich würde meinen Plan gern anpassen: [mehr Umfang / weniger Intensität / neues Ziel].",
-    "tp4.l": "Ernährungsfrage", "tp4.b": "Hallo Coach, eine Frage zur Ernährung: ",
   },
   es: {
-    "titre": "Mensajes", "searchPh": "Buscar", "coachYou": "Tu coach", "sla": "Responde en 24-48 h",
-    "amis": "Tus amigos", "amisVides": "Aún no tienes amigos. Sigue a un atleta desde el Club — podréis hablar en cuanto te siga de vuelta.",
+    "titre": "Mensajes", "searchPh": "Buscar un seguidor", "coachYou": "Tu coach", "sla": "Responde en 24-48 h",
+    "amis": "Tus amigos", "amisVides": "Aún no tienes amigos. Para escribiros, seguíos mutuamente: busca arriba a uno de tus seguidores y síguelo de vuelta.",
     "toi": "Tú", "ami": "Amigo", "retour": "Volver", "aujourdhui": "Hoy", "hier": "Ayer",
     "vide.coach": "¿Una pregunta, un imprevisto, un dolor, un objetivo? Escribe a tu coach: la respuesta llega aquí.",
     "vide.ami": "Envía el primer mensaje a {nom}.",
@@ -120,16 +129,19 @@ const M: Record<string, Record<string, string>> = {
     "erreurLecture": "No se pudieron cargar tus mensajes. Recarga la página en un momento.",
     "profil": "Ver perfil", "supprFail": "No se pudo eliminar: el mensaje ha vuelto", "restFail": "No se pudo restaurar",
     "actions": "Acciones del mensaje", "nonLu": "Nuevo",
+    "reseau": "Seguidores y seguidos", "teSuit": "Te sigue", "tuSuis": "Lo sigues", "demande": "Solicitud enviada",
+    "aucunResultat": "Nadie con ese nombre entre tus seguidores y seguidos.",
+    "suivreRetour": "Seguir de vuelta para escribir", "suivreEchec": "No se pudo seguir ahora, inténtalo de nuevo.",
+    "attenteRetour": "{nom} tiene que seguirte de vuelta para que podáis escribiros.",
+    "attenteDemande": "Tu solicitud a {nom} espera respuesta: podréis escribiros en cuanto la acepte.",
+    "accueil.titre": "Tus mensajes", "accueil.texte": "Busca arriba a uno de tus seguidores para escribirle, o toca a un amigo.",
+    "trouverAmis": "Encontrar amigos", "amisEchec": "No se pudieron cargar tus seguidores.", "reessayer": "Reintentar", "chargement": "Cargando…",
     "suggestions": "Sugerencias",
     "t.upFail": "Error al subir el archivo", "t.upErr": "No se pudo subir el archivo", "t.fail": "Error", "t.sendErr": "No se pudo enviar",
-    "tp1.l": "Avisar de un dolor", "tp1.b": "Hola coach, siento un dolor en [zona] desde [cuándo]. Aparece sobre todo [durante el esfuerzo / en reposo / por la mañana].",
-    "tp2.l": "Mover una sesión", "tp2.b": "Hola coach, no podré hacer la sesión del [día] ([motivo]). ¿Podemos pasarla a [otro día]?",
-    "tp3.l": "Ajustar mi plan", "tp3.b": "Hola coach, me gustaría ajustar mi plan: [más volumen / menos intensidad / objetivo modificado].",
-    "tp4.l": "Pregunta de nutrición", "tp4.b": "Hola coach, una pregunta de nutrición: ",
   },
   pt: {
-    "titre": "Mensagens", "searchPh": "Pesquisar", "coachYou": "O teu coach", "sla": "Responde em 24-48 h",
-    "amis": "Os teus amigos", "amisVides": "Ainda sem amigos. Segue um atleta no Clube — podem falar assim que ele te seguir de volta.",
+    "titre": "Mensagens", "searchPh": "Pesquisar um seguidor", "coachYou": "O teu coach", "sla": "Responde em 24-48 h",
+    "amis": "Os teus amigos", "amisVides": "Ainda sem amigos. Para conversarem, sigam-se mutuamente: pesquisa acima um dos teus seguidores e segue-o de volta.",
     "toi": "Tu", "ami": "Amigo", "retour": "Voltar", "aujourdhui": "Hoje", "hier": "Ontem",
     "vide.coach": "Uma pergunta, um imprevisto, uma dor, um objetivo? Escreve ao teu coach — a resposta chega aqui.",
     "vide.ami": "Envia a primeira mensagem a {nom}.",
@@ -141,12 +153,15 @@ const M: Record<string, Record<string, string>> = {
     "erreurLecture": "Não foi possível carregar as tuas mensagens. Recarrega a página daqui a pouco.",
     "profil": "Ver perfil", "supprFail": "Não foi possível eliminar — a mensagem voltou", "restFail": "Não foi possível restaurar",
     "actions": "Ações da mensagem", "nonLu": "Nova",
+    "reseau": "Seguidores e a seguir", "teSuit": "Segue-te", "tuSuis": "Segues", "demande": "Pedido enviado",
+    "aucunResultat": "Ninguém com esse nome entre os teus seguidores e quem segues.",
+    "suivreRetour": "Seguir de volta para escrever", "suivreEchec": "Não foi possível seguir agora, tenta de novo.",
+    "attenteRetour": "{nom} tem de te seguir de volta para poderem conversar.",
+    "attenteDemande": "O teu pedido a {nom} aguarda resposta: podem conversar assim que for aceite.",
+    "accueil.titre": "As tuas mensagens", "accueil.texte": "Pesquisa acima um dos teus seguidores para lhe escrever, ou toca num amigo.",
+    "trouverAmis": "Encontrar amigos", "amisEchec": "Não foi possível carregar os teus seguidores.", "reessayer": "Tentar de novo", "chargement": "A carregar…",
     "suggestions": "Sugestões",
     "t.upFail": "Falha no envio do ficheiro", "t.upErr": "Não foi possível enviar o ficheiro", "t.fail": "Falhou", "t.sendErr": "Não foi possível enviar",
-    "tp1.l": "Comunicar uma dor", "tp1.b": "Olá coach, sinto uma dor em [zona] desde [quando]. Surge sobretudo [no esforço / em repouso / de manhã].",
-    "tp2.l": "Adiar uma sessão", "tp2.b": "Olá coach, não vou conseguir fazer a sessão de [dia] ([motivo]). Podemos passá-la para [outro dia]?",
-    "tp3.l": "Ajustar o meu plano", "tp3.b": "Olá coach, gostava de ajustar o meu plano: [mais volume / menos intensidade / objetivo alterado].",
-    "tp4.l": "Pergunta de nutrição", "tp4.b": "Olá coach, uma pergunta de nutrição: ",
   },
 };
 
@@ -154,6 +169,14 @@ const M: Record<string, Record<string, string>> = {
 const jourDe = (ts: string) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 type Ami = { id: string; nom: string; avatar?: string | null };
+/** Un abonné ou un abonnement : on le TROUVE ici ; écrire reste réservé aux amis (suivi réciproque). */
+type Proche = Ami & { ilMeSuit: boolean; jeSuis: "accepted" | "pending" | null; ami: boolean };
+
+/** La conversation à ouvrir d'emblée : la plus récente ; "" (coach) seulement s'il y a un historique. */
+const premiereConversation = (msgs: Msg[]) => {
+  const dernier = msgs.filter((m) => !m.deleted).sort((a, b) => b.ts.localeCompare(a.ts))[0];
+  return !dernier || (dernier.avec ?? COACH) === COACH ? "" : dernier.avec!;
+};
 
 function Avatar({ coach, nom, src, taille = "md", anneau }: { coach?: boolean; nom?: string; src?: string | null; taille?: "xs" | "sm" | "md" | "lg"; anneau?: boolean }) {
   const t = { xs: "h-7 w-7 text-xs", sm: "h-9 w-9 text-sm", md: "h-14 w-14 text-lg", lg: "h-20 w-20 text-2xl" }[taille];
@@ -176,8 +199,8 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
   const tr = (k: string, p?: Record<string, string>) => { let s = d[k] ?? M.fr[k] ?? k; for (const [c, v] of Object.entries(p ?? {})) s = s.split(`{${c}}`).join(v); return s; };
   const [msgs, setMsgs] = useState<Msg[]>(initial);
   const [query, setQuery] = useState("");
-  /** La conversation ouverte : "" = le coach, sinon l'identifiant de l'ami. */
-  const [aQui, setAQui] = useState<string>("");
+  /** La conversation ouverte : "" = le coach (historique seulement), sinon l'identifiant de l'ami. */
+  const [aQui, setAQui] = useState<string>(() => premiereConversation(initial));
   /** Sur téléphone : la liste OU la conversation, comme Instagram. */
   const [ouverte, setOuverte] = useState(false);
   const [body, setBody] = useState("");
@@ -200,16 +223,25 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
   // affiche ici n'est qu'un confort : la route refuse un destinataire non réciproque,
   // qu'il soit dans cette liste ou non.
   const [amis, setAmis] = useState<Ami[]>([]);
+  /** Mes abonnés et abonnements : ce que la barre de recherche trouve (06/12/2026). */
+  const [reseau, setReseau] = useState<Proche[]>([]);
   /** La liste d'amis a-t-elle VRAIMENT été lue ? Sans elle, on ne conclut pas « plus ami ». */
   const [amisLus, setAmisLus] = useState(false);
-  useEffect(() => {
-    let vivant = true;
-    fetch("/api/social/amis")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((j) => { if (vivant) { setAmis(Array.isArray(j.amis) ? j.amis : []); setAmisLus(true); } })
-      .catch(() => { /* la messagerie du coach doit marcher même si cette liste échoue */ });
-    return () => { vivant = false; };
+  /** La liste n'a pas pu être lue : on le DIT (et on propose de réessayer), pas de roue sans fin. */
+  const [amisEchec, setAmisEchec] = useState(false);
+  const [suivi, setSuivi] = useState(false);
+  const chargerAmis = useCallback(async () => {
+    try {
+      const r = await fetch("/api/social/amis", { cache: "no-store" });
+      if (!r.ok) { setAmisEchec(true); return false; }
+      const j = await r.json() as { amis?: Ami[]; reseau?: Proche[] };
+      setAmis(Array.isArray(j.amis) ? j.amis : []);
+      setReseau(Array.isArray(j.reseau) ? j.reseau : []);
+      setAmisLus(true); setAmisEchec(false);
+      return true;
+    } catch { setAmisEchec(true); return false; /* les conversations déjà là doivent rester lisibles même si cette liste échoue */ }
   }, []);
+  useEffect(() => { void chargerAmis(); }, [chargerAmis]);
 
   // ── En direct : le fil se met à jour tout seul, onglet visible. ──────────────
   const rafraichir = useCallback(async () => {
@@ -240,21 +272,35 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
 
   const visibles = msgs.filter((m) => !m.deleted);
   const amiDe = (id: string) => amis.find((a) => a.id === id);
-  const nomDe = (id: string) => amiDe(id)?.nom ?? visibles.find((m) => m.avec === id && m.avecNom)?.avecNom ?? d["ami"];
+  const procheDe = (id: string) => reseau.find((p) => p.id === id);
+  const nomDe = (id: string) => amiDe(id)?.nom ?? procheDe(id)?.nom ?? visibles.find((m) => m.avec === id && m.avecNom)?.avecNom ?? d["ami"];
+  /** Il y a déjà eu des échanges avec le coach : on garde ce fil lisible, rien d'autre. */
+  const coachAHistorique = visibles.some((m) => (m.avec ?? COACH) === COACH);
 
-  // Les conversations qui EXISTENT : le coach toujours (épinglé), puis celles qui ont au moins
-  // un message, la plus récente d'abord. Les amis sans message sont dans la rangée du haut.
+  // Les conversations qui EXISTENT, la plus récente d'abord. ⚠️ « TON COACH » N'EST PLUS ÉPINGLÉ
+  // (Cyprien, 06/12/2026 : « enlève le Ton coach, ici il faut juste que des amis puissent
+  // parler ») : son fil n'apparaît que chez un coureur qui a déjà échangé avec lui, pour ne
+  // pas faire disparaître un historique. Les amis sans message sont dans la rangée du haut.
   const conversations = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const ids = new Set<string>([COACH, ...visibles.map((m) => m.avec ?? COACH)]);
+    const ids = new Set<string>(visibles.map((m) => m.avec ?? COACH));
     return [...ids].map((id) => {
       const fil = visibles.filter((m) => (m.avec ?? COACH) === id);
       return { id, nom: id === COACH ? d["coachYou"] : nomDe(id), dernier: fil.at(-1) ?? null, nonLu: fil.some((m) => m.nonLu) };
     })
       .filter((c) => !q || c.nom.toLowerCase().includes(q) || visibles.some((m) => (m.avec ?? COACH) === c.id && m.body.toLowerCase().includes(q)))
-      .sort((a, b) => Number(b.id === COACH) - Number(a.id === COACH) || (b.dernier?.ts ?? "").localeCompare(a.dernier?.ts ?? ""));
+      .sort((a, b) => (b.dernier?.ts ?? "").localeCompare(a.dernier?.ts ?? ""));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [msgs, amis, query, lang]);
+  }, [msgs, amis, reseau, query, lang]);
+  /** La recherche « façon Instagram » : mes abonnés et abonnements dont le nom correspond. */
+  const trouves = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return reseau.filter((p) => p.nom.toLowerCase().includes(q))
+      // Les amis d'abord (on peut leur écrire tout de suite), puis les abonnés, puis le reste.
+      .sort((a, b) => Number(b.ami) - Number(a.ami) || Number(b.ilMeSuit) - Number(a.ilMeSuit) || a.nom.localeCompare(b.nom))
+      .slice(0, 20);
+  }, [reseau, query]);
   const amisFiltres = amis.filter((a) => !query.trim() || a.nom.toLowerCase().includes(query.trim().toLowerCase()));
   const nonLuDe = (id: string) => visibles.some((m) => (m.avec ?? COACH) === id && m.nonLu);
 
@@ -275,6 +321,24 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
     const el = filRef.current; if (!el) return;
     if (dernierEstMoi || el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [nbFil, dernierEstMoi]);
+
+  /**
+   * « Suivre en retour » : un abonné que je ne suis pas encore. ⚠️ LA ROUTE EST UNE BASCULE —
+   * appelée sur quelqu'un que je suis déjà (ou à qui j'ai demandé), elle me DÉSABONNERAIT.
+   * Double garde : le bouton n'existe que pour `jeSuis === null`, ET l'appel passe
+   * `seulementSuivre` (la route ne retire alors jamais rien, même si cet écran est périmé).
+   */
+  const suivreEnRetour = async (id: string) => {
+    if (suivi || procheDe(id)?.jeSuis) return;
+    setSuivi(true); setErreur("");
+    try {
+      const r = await fetch("/api/social/follow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ athleteId: id, seulementSuivre: true }) });
+      if (!r.ok) { setErreur(d["suivreEchec"]); return; }
+      if (!(await chargerAmis())) setErreur(d["suivreEchec"]);
+      else setTimeout(() => saisieRef.current?.focus(), 50);
+    } catch { setErreur(d["suivreEchec"]); }
+    finally { setSuivi(false); }
+  };
 
   const ouvrir = (id: string) => { setAQui(id === COACH ? "" : id); setOuverte(true); setQuery(""); setTimeout(() => saisieRef.current?.focus(), 50); };
 
@@ -354,10 +418,13 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
     return `${jour} ${heure(ts)}`;
   };
   const nomConv = aQui ? (amis.find((a) => a.id === aQui)?.nom ?? nomDe(aQui)) : d["coachYou"];
-  const avatarConv = aQui ? amiDe(aQui)?.avatar : null;
-  /** Une conversation avec quelqu'un qui n'est plus un ami : on le dit, au lieu d'un champ qui échoue. */
+  const avatarConv = aQui ? (amiDe(aQui)?.avatar ?? procheDe(aQui)?.avatar) : null;
+  /** Une conversation avec quelqu'un qui n'est pas (ou plus) un ami : on le dit, au lieu d'un champ qui échoue. */
   const plusAmi = !!aQui && amisLus && !amiDe(aQui);
-  const TEMPLATES = [1, 2, 3, 4].map((n) => ({ label: d[`tp${n}.l`], body: d[`tp${n}.b`] }));
+  const lien = aQui ? procheDe(aQui) : undefined;
+  const texteLien = (p: Proche) => p.ami ? d["ami"] : p.jeSuis === "pending" ? d["demande"] : p.ilMeSuit ? d["teSuit"] : d["tuSuis"];
+  /** Rien d'ouvert : ni ami choisi, ni historique avec le coach. */
+  const accueil = !aQui && !coachAHistorique;
   const mailto = `mailto:${EDITEUR.email}?subject=${encodeURIComponent("Pacevo — ")}`;
   const peutEnvoyer = !!body.trim() || pending.length > 0;
   const iDernierMoi = fil.map((m) => m.from).lastIndexOf("client");
@@ -377,12 +444,56 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
         </div>
 
         <div className="flex-1 overflow-y-auto pb-3">
+          {/* La liste d'abonnés n'a pas pu être lue : on le dit ICI, pas « aucun ami ». */}
+          {amisEchec && !amisLus && !query.trim() && (
+            <p role="alert" className="mx-4 mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
+              {d["amisEchec"]}{" "}
+              <button type="button" onClick={() => void chargerAmis()} className="font-semibold underline underline-offset-2">{d["reessayer"]}</button>
+            </p>
+          )}
           {lectureEnEchec && (
             <p role="alert" className="mx-4 mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{d["erreurLecture"]}</p>
           )}
 
+          {/* La recherche trouve mes ABONNÉS et ABONNEMENTS, comme Instagram ou Strava : un
+              toucher ouvre la conversation (ou propose de suivre en retour). */}
+          {query.trim() && (
+            <div className="border-b border-zinc-100 pb-2">
+              <div className="px-4 pb-1 pt-2 text-[13px] font-semibold text-zinc-900">{d["reseau"]}</div>
+              {trouves.length === 0 ? (
+                amisEchec && !amisLus ? (
+                  <p role="alert" className="px-4 py-2 text-[13px] text-zinc-600">
+                    {d["amisEchec"]}{" "}
+                    <button type="button" onClick={() => void chargerAmis()} className="font-semibold text-emerald-700 underline underline-offset-2">{d["reessayer"]}</button>
+                  </p>
+                ) : amisLus ? (
+                  <div className="px-4 py-2 text-[13px] text-zinc-500">
+                    <p>{d["aucunResultat"]}</p>
+                    <Link href="/dashboard/communaute" className="mt-1 inline-block font-semibold text-emerald-700 hover:underline">{d["trouverAmis"]}</Link>
+                  </div>
+                ) : (
+                  <p role="status" className="flex items-center gap-2 px-4 py-2 text-[13px] text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{d["chargement"]}</p>
+                )
+              ) : (
+                <div className="px-2">
+                  {trouves.map((p) => (
+                    <button key={p.id} type="button" onClick={() => ouvrir(p.id)}
+                      className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100">
+                      <Avatar nom={p.nom} src={p.avatar} taille="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-medium text-zinc-900">{p.nom}</span>
+                        <span className="block truncate text-[13px] text-zinc-500">{texteLien(p)}</span>
+                      </span>
+                      {p.ami ? <MessageCircle className="h-5 w-5 flex-shrink-0 text-emerald-600" /> : p.ilMeSuit && !p.jeSuis ? <UserPlus className="h-5 w-5 flex-shrink-0 text-zinc-500" /> : null}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Les amis, en rangée d'avatars : un toucher ouvre la conversation. */}
-          {amisFiltres.length > 0 && (
+          {!query.trim() && amisFiltres.length > 0 && (
             <div className="border-b border-zinc-100 pb-3">
               <div className="px-4 pb-2 pt-2 text-[13px] font-semibold text-zinc-900">{d["amis"]}</div>
               <div className="flex gap-3 overflow-x-auto px-4 [scrollbar-width:none]">
@@ -396,7 +507,7 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
             </div>
           )}
 
-          <div className="px-4 pb-1 pt-3 text-[13px] font-semibold text-zinc-900">{d["messages"]}</div>
+          {conversations.length > 0 && <div className="px-4 pb-1 pt-3 text-[13px] font-semibold text-zinc-900">{d["messages"]}</div>}
           <div className="px-2">
             {conversations.map((c) => {
               const active = conv === c.id;
@@ -421,14 +532,30 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
             })}
           </div>
           {/* L'explication seulement s'il n'y a AUCUN ami ni conversation d'ami. */}
-          {amis.length === 0 && !conversations.some((c) => c.id !== COACH) && !query.trim() && (
-            <p className="mx-4 mt-4 rounded-2xl bg-zinc-50 px-3 py-2.5 text-[13px] leading-relaxed text-zinc-600">{d["amisVides"]}</p>
+          {amisLus && amis.length === 0 && !conversations.some((c) => c.id !== COACH) && !query.trim() && (
+            <div className="mx-4 mt-4 rounded-2xl bg-zinc-50 px-3 py-2.5 text-[13px] leading-relaxed text-zinc-600">
+              <p>{d["amisVides"]}</p>
+              {/* Sans abonné, la recherche ne trouve personne : le chemin vers de nouvelles personnes. */}
+              <Link href="/dashboard/communaute" className="mt-2 inline-block font-semibold text-emerald-700 hover:underline">{d["trouverAmis"]}</Link>
+            </div>
           )}
         </div>
       </aside>
 
       {/* ░░ La conversation ░░ */}
       <section className={`${ouverte ? "flex" : "hidden"} min-w-0 flex-1 flex-col md:flex`}>
+        {accueil ? (
+          <div className="relative flex flex-1 flex-col items-center justify-center px-6 text-center">
+            {/* Sur téléphone, un fil vidé (dernier message supprimé) mène ici : on doit pouvoir revenir. */}
+            <button type="button" onClick={() => setOuverte(false)} aria-label={d["retour"]} className="absolute left-2 top-2 flex h-10 w-10 items-center justify-center rounded-full text-zinc-800 hover:bg-zinc-100 md:hidden">
+              <ChevronLeft className="h-6 w-6" />
+            </button>
+            <span className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-zinc-900 text-zinc-900"><MessageCircle className="h-9 w-9" /></span>
+            <p className="mt-4 text-xl font-semibold text-zinc-900">{d["accueil.titre"]}</p>
+            <p className="mt-1 max-w-xs text-sm text-zinc-600">{d["accueil.texte"]}</p>
+            <Link href="/dashboard/communaute" className="mt-4 rounded-xl bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-900 hover:bg-zinc-200">{d["trouverAmis"]}</Link>
+          </div>
+        ) : (<>
         <header className="flex items-center gap-3 border-b border-zinc-100 px-2 py-2 sm:px-4">
           <button type="button" onClick={() => setOuverte(false)} aria-label={d["retour"]} className="flex h-10 w-10 items-center justify-center rounded-full text-zinc-800 hover:bg-zinc-100 md:hidden">
             <ChevronLeft className="h-6 w-6" />
@@ -437,7 +564,8 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
           <div className="min-w-0 flex-1">
             {/* À QUI on écrit, toujours visible : un message ne part jamais chez un autre que prévu. */}
             <div className="truncate text-[15px] font-semibold text-zinc-900">{aQui ? (amis.find((a) => a.id === aQui)?.nom ?? nomDe(aQui)) : d["coachYou"]}</div>
-            <div className="truncate text-xs text-zinc-500">{aQui ? d["ami"] : d["sla"]}</div>
+            {/* Ce qui nous lie, vraiment : « Ami » seulement s'il l'est. */}
+            <div className="truncate text-xs text-zinc-500">{!aQui ? d["sla"] : amiDe(aQui) ? d["ami"] : lien ? texteLien(lien) : ""}</div>
           </div>
           {!aQui ? (
             <a href={mailto} title={d["mailNote"]} aria-label={d["mail"]}
@@ -454,7 +582,7 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
             <div className="mx-auto mt-8 flex max-w-sm flex-col items-center text-center">
               <Avatar coach={!aQui} nom={nomConv} src={avatarConv} taille="lg" />
               <p className="mt-3 text-lg font-semibold text-zinc-900">{nomConv}</p>
-              <p className="mt-1 text-sm text-zinc-600">{aQui ? tr("vide.ami", { nom: nomConv }) : d["vide.coach"]}</p>
+              {!plusAmi && <p className="mt-1 text-sm text-zinc-600">{aQui ? tr("vide.ami", { nom: nomConv }) : d["vide.coach"]}</p>}
               {!aQui && <p className="mt-2 text-xs text-zinc-500">{d["mailNote"]}</p>}
               {aQui && <Link href={`/dashboard/athletes/${aQui}`} className="mt-4 rounded-xl bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-900 hover:bg-zinc-200">{d["profil"]}</Link>}
             </div>
@@ -537,21 +665,24 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
         </div>
 
         {plusAmi ? (
-          <p className="border-t border-zinc-100 px-4 py-4 text-center text-[13px] leading-relaxed text-zinc-600">{tr("plusAmi", { nom: nomConv })}</p>
+          // Pas (ou plus) ami : on dit POURQUOI, et le seul geste qui débloque quand il existe.
+          <div className="border-t border-zinc-100 px-4 py-4 text-center">
+            {lien?.ilMeSuit && !lien.jeSuis ? (
+              <button type="button" onClick={() => void suivreEnRetour(aQui)} disabled={suivi}
+                className="inline-flex min-h-10 items-center gap-2 rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60">
+                {suivi ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}{d["suivreRetour"]}
+              </button>
+            ) : (
+              <p className="text-[13px] leading-relaxed text-zinc-600">
+                {lien?.jeSuis === "pending" ? tr("attenteDemande", { nom: nomConv })
+                  : lien?.jeSuis === "accepted" ? tr("attenteRetour", { nom: nomConv })
+                  : tr("plusAmi", { nom: nomConv })}
+              </p>
+            )}
+            {erreur && <p role="alert" className="mt-2 text-[13px] text-red-700">{erreur}</p>}
+          </div>
         ) : (
           <>
-            {/* Suggestions au coach, tant que le champ est vide. */}
-            {!aQui && !body.trim() && (
-              <div className="flex gap-2 overflow-x-auto px-3 pb-2 pt-1 [scrollbar-width:none] sm:px-4" aria-label={d["suggestions"]}>
-                {TEMPLATES.map((t) => (
-                  <button key={t.label} type="button" onClick={() => { setBody(t.body); saisieRef.current?.focus(); }}
-                    className="flex-shrink-0 whitespace-nowrap rounded-full border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50">
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
             {erreur && <p role="alert" className="mx-3 mb-2 rounded-xl bg-red-50 px-3 py-2 text-[13px] text-red-700 sm:mx-4">{erreur}</p>}
 
             {pending.length > 0 && (
@@ -591,6 +722,7 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
             </form>
           </>
         )}
+        </>)}
       </section>
     </div>
   );
