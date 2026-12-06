@@ -31,7 +31,8 @@ import { etatDouble } from "../src/lib/coach/doubleSessions";
 import type { AthleteContext } from "../src/lib/ai/coachContext";
 import { computeQualityBudget } from "../src/lib/coach/qualityBudget";
 import { objectifEnCours, estOfficielle } from "../src/lib/coach/prochaineCourse";
-import { courseTerminee } from "../src/lib/notify/resultatsCourse";
+import { courseTerminee, courseATraiter } from "../src/lib/notify/resultatsCourse";
+import { objectifsAChercher } from "../src/lib/races/heureWeb";
 import { avertissementsAge } from "../src/lib/coach/ageDistance";
 import { coursePrecedente, debutPreparation } from "../src/lib/coach/objective";
 import { avancementObjectif } from "../src/lib/dashboard/fenetre";
@@ -459,7 +460,10 @@ async function main() {
 
   await test("ni Pass Prévention Santé ni recherche d'heure de départ pour un défi personnel", () => {
     assert.match(codeNu("src/app/dashboard/pps/page.tsx"), /const obj = estOfficielle\(objBrut\) \? objBrut : \{\};/, "le PPS est réclamé pour un test chrono");
-    assert.match(codeNu("src/app/api/cron/heure-depart/route.ts"), /if \(o\.officielle === false\) continue;/, "l'heure d'un défi est cherchée sur le web");
+    const defi = { data: { race: "Chrono 5 km", raceDate: "2099-01-01", officielle: false } };
+    assert.deepEqual(objectifsAChercher([defi], AUJOURDHUI), [], "l'heure d'un défi est cherchée sur le web");
+    assert.equal(objectifsAChercher([{ data: { ...defi.data, officielle: true } }], AUJOURDHUI).length, 1, "contre-épreuve : une course officielle n'est plus cherchée");
+    assert.match(codeNu("src/app/api/cron/heure-depart/route.ts"), /const aChercher = objectifsAChercher\(plusRecentParCoureur\(lignes\), aujourdhui\);/, "la tâche ne passe plus par la règle commune");
   });
 
   console.log("\nUN NOUVEL OBJECTIF N'EFFACE PAS LA COURSE QU'IL REMPLACE");
@@ -499,8 +503,14 @@ async function main() {
   });
 
   await test("l'e-mail de résultats et l'enregistrement de l'objectif suivent la course précédente", () => {
-    assert.match(codeNu("src/lib/notify/resultatsCourse.ts"), /courseTerminee\(o, opts\.aujourdhui\) \?\? courseTerminee\(o\?\.precedente, opts\.aujourdhui\)/,
-      "un nouvel objectif fixé à J+3 prive de l'e-mail de classement");
+    // Comportement : la course remplacée, terminée, est retenue (la tâche ET l'envoi passent par courseATraiter).
+    const remplacee = { race: "Marathon de Lille", raceDate: "2026-10-26", distanceKm: 42.195 };
+    const avecPrecedente = { race: "Chrono 5 km", raceDate: "2027-03-01", officielle: false, precedente: remplacee };
+    assert.equal(courseATraiter(avecPrecedente, "2026-10-29")?.nom, "Marathon de Lille", "un nouvel objectif fixé à J+3 prive de l'e-mail de classement");
+    assert.equal(courseATraiter({ ...avecPrecedente, precedente: undefined }, "2026-10-29"), null, "contre-épreuve : un classement inventé sans course terminée");
+    assert.match(codeNu("src/lib/notify/resultatsCourse.ts"), /const c = courseATraiter\(o, opts\.aujourdhui\);/, "l'envoi ne suit plus la règle commune");
+    assert.match(codeNu("src/app/api/cron/resultats-course/route.ts"), /\.filter\(\(r\) => courseATraiter\(r\.data, aujourdhui\)\)/,
+      "la tâche quotidienne ne regarde plus la course précédente : l'envoi n'est jamais appelé pour ce coureur");
     assert.match(codeNu("src/lib/coach/objective.ts"), /data\.precedente = coursePrecedente\(existing\?\.data/, "l'objectif remplacé n'est plus conservé");
   });
 
