@@ -105,6 +105,43 @@ const FR = getCoursContent("fr");
     assert.match(prog, /useEffect\(\(\) => \{\s*setLus\(lire\(\)\)/, "la progression n'est plus lue au montage");
   });
 
+  // ── Le quiz ne se devine pas (Cyprien, 06/12/2026 : « pas trop facile ») ────────
+  // Avant : 48 questions, la bonne réponse était la plus longue dans 36 d'entre elles, la
+  // bonne réponse presque toujours en 2e position, et des pièges absurdes (« semelles magnétiques »).
+  await test("le quiz ne se devine pas : 75+ questions, bonne réponse rarement la plus longue, position variée", () => {
+    for (const lg of LANGUES) {
+      const q = getCoursContent(lg).quiz;
+      assert.ok(q.length >= 75, `${lg} : ${q.length} questions seulement`);
+      assert.equal(new Set(q.map((x) => x.q)).size, q.length, `${lg} : une question apparaît deux fois`);
+      const plusLongue = q.filter((x) => x.options.every((o, i) => i === x.answer || x.options[x.answer].length > o.length)).length;
+      assert.ok(plusLongue <= q.length / 5, `${lg} : la bonne réponse est la plus longue dans ${plusLongue}/${q.length} questions`);
+      for (const i of [0, 1, 2]) {
+        const n = q.filter((x) => x.answer === i).length;
+        assert.ok(n >= q.length / 5, `${lg} : la bonne réponse n'est en position ${i + 1} que ${n} fois sur ${q.length}`);
+      }
+    }
+  });
+
+  await test("la page lit la VMA et la FC max du coach, la cadence de la course seule, et parle chaque langue", () => {
+    const page = codeNu("src/app/dashboard/cours/page.tsx");
+    assert.match(page, /vmaAffichee\(\{/, "la page Cours ne passe plus par la VMA commune (vmaAffichee → effectiveVma)");
+    assert.match(page, /fcMaxDeLAthlete\(supabase, user\.id\)/, "la page Cours ne lit plus la FC max commune");
+    assert.match(page, /filter\(\(w\) => isRun\(/, "la cadence mélange de nouveau vélo et course");
+    assert.match(page, /if \(fcMaxLue === undefined\) pannes\.push\(/, "une FC max illisible redevient « inconnue » sans un mot");
+    assert.match(page, /select\("avg_cadence_spm,sport,type"\)/, "la cadence ne lit plus le sport de la séance");
+    const chat = codeNu("src/app/api/ai/cours/route.ts");
+    assert.match(chat, /vmaAffichee\(\{/, "le chat du cours ne passe plus par la VMA commune");
+    assert.match(chat, /filter\(\(w\) => isRun\(/, "la cadence du chat mélange de nouveau vélo et course");
+    assert.match(chat, /const vmaIllisible = !!\(profileRes\.error \|\| baselineRes\.error \|\| seancesVmaRes\.error\)/, "une panne de lecture redevient « VMA inconnue » dans le chat");
+    assert.match(chat, /: vmaIllisible \? "momentanément illisible/, "le chat n'annonce plus une VMA illisible");
+    assert.match(chat, /fcMaxLue === undefined \? " · FC max momentanément illisible/, "le chat dit « FC max inconnue » quand la lecture est en panne");
+    assert.doesNotMatch(chat, /avec une analogie de la vie courante si/, "le chat impose de nouveau une analogie à chaque réponse");
+    const badge = codeNu("src/app/api/cours/badge/route.ts");
+    assert.match(badge, /title: BADGE\[lang\]\.title/, "la notification du badge est de nouveau écrite dans une seule langue");
+    assert.match(codeNu("src/components/cours/CoursSearch.tsx"), /aria-label=\{t\("cours\.clearSearch"\)\}/, "le bouton d'effacement de la recherche est de nouveau en français en dur");
+    assert.match(codeNu("src/components/cours/CoursProgression.tsx"), /<nav aria-label=\{label\}/, "la rangée des chapitres n'a plus de nom accessible");
+  });
+
   // ── Vérification en ligne des sources : NCBI confirme chaque PMID ────────────
   const enLigne = await fetch("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/einfo.fcgi?retmode=json", { signal: AbortSignal.timeout(4000) }).then((r) => r.ok).catch(() => false);
   if (!enLigne) {

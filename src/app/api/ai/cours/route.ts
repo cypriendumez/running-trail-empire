@@ -12,6 +12,10 @@ import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { APTITUDE_CHAT } from "@/lib/health/aptitudeI18n";
 import { normLang } from "@/lib/i18n/base";
+import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
+import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
+import { isRun } from "@/lib/intervals/sport";
 
 type Msg = { role: "user" | "model"; text: string };
 
@@ -54,10 +58,10 @@ export async function POST(req: Request) {
   // l'on demandait de taire qu'il était une IA (route supprimée elle aussi). Leur auteur réel
   // est invérifiable : les redonner au modèle comme la parole d'un humain prolongerait la
   // confusion. Plus rien n'en écrit ; elles ne sont plus lues.
-  const [profileRes, baselineRes, workoutsRes, hrvRes, sleepRes, raceRes, objRes, coachSessRes, coachMsgRes, planRes] = await Promise.all([
-    supabase.from("profiles").select("full_name,age,gender,weight_kg,height_cm").eq("id", user.id).single(),
-    supabase.from("performance_baselines").select("vma_kmh,max_hr,resting_hr").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).single(),
-    supabase.from("workouts").select("title,type,distance_km,elevation_gain_m,avg_hr,avg_cadence_spm,date").eq("user_id", user.id).order("date", { ascending: false }).limit(40),
+  const [profileRes, baselineRes, workoutsRes, hrvRes, sleepRes, raceRes, objRes, coachSessRes, coachMsgRes, planRes, seancesVmaRes, fcMaxLue] = await Promise.all([
+    supabase.from("profiles").select("full_name,age,gender,weight_kg,height_cm,garmin_vo2max,pace_curve").eq("id", user.id).single(),
+    supabase.from("performance_baselines").select("vma_kmh,max_hr,resting_hr,tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("workouts").select("title,type,sport,distance_km,elevation_gain_m,avg_hr,avg_cadence_spm,date").eq("user_id", user.id).order("date", { ascending: false }).limit(40),
     supabase.from("hrv_data").select(COLONNES_VFC).eq("user_id", user.id).order("date", { ascending: false }).limit(14),
     supabase.from("sleep_data").select("total_sleep_min,sleep_score").eq("user_id", user.id).order("date", { ascending: false }).limit(1).single(),
     supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "planned_race").order("created_at", { ascending: false }).limit(20),
@@ -66,9 +70,25 @@ export async function POST(req: Request) {
     supabase.from("notifications").select("title,body,data").eq("user_id", user.id).eq("type", "coach_session").order("created_at", { ascending: false }).limit(40),
     supabase.from("notifications").select("body,data,created_at").eq("user_id", user.id).eq("type", "coach_message").order("created_at", { ascending: false }).limit(3),
     supabase.from("training_plans").select("goal:name, race_date").eq("user_id", user.id).eq("is_active", true).maybeSingle(),
+    // La VMA et la FC max du COACH (06/12/2026) : le chat lisait le dernier test seul et disait
+    // « VMA non renseignée » à un coureur dont le plan roulait sur une VMA estimée.
+    lireSeancesVma(supabase, user.id),
+    fcMaxDeLAthlete(supabase, user.id),
   ]);
   const profile = profileRes.data;
   const baseline = baselineRes.data;
+  const vmaCalc = vmaAffichee({
+    seances: (seancesVmaRes.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
+    baseline: baseline as { vma_kmh?: number | null; tested_at?: string | null } | null,
+    profil: profile as Parameters<typeof vmaAffichee>[0]["profil"],
+    fcMax: fcMaxLue,
+  });
+  const vmaKmh = vmaCalc.vma > 0 ? Math.round(vmaCalc.vma * 10) / 10 : null;
+  const ORIGINE_VMA: Record<string, string> = { test: "test", seances: "meilleur effort récent", estimee: "estimée sur les sorties", courbe: "courbe d'allure", vo2max: "VO2max de la montre" };
+  const vmaOrigine = vmaCalc.source ? ORIGINE_VMA[vmaCalc.source.type] ?? "estimée" : null;
+  // Une lecture en panne n'est pas « VMA inconnue » : le modèle l'affirmerait au coureur (06/12/2026).
+  const vmaIllisible = !!(profileRes.error || baselineRes.error || seancesVmaRes.error);
+  const fcMax = fcMaxLue ?? null;
   const workouts = workoutsRes.data ?? [];
   const now = Date.now();
   const num = (v: unknown) => Number(v ?? 0);
@@ -78,7 +98,7 @@ export async function POST(req: Request) {
   const rampPct = avg4wk > 0 ? Math.round((weekKm / avg4wk - 1) * 100) : 0;
   const sessions7 = workouts.filter((w) => now - new Date(w.date).getTime() <= 7 * 86400000).length;
   const elevWeek = Math.round(workouts.filter((w) => now - new Date(w.date).getTime() <= 7 * 86400000).reduce((s, w) => s + num(w.elevation_gain_m), 0));
-  const cadVals = workouts.slice(0, 12).map((w) => num(w.avg_cadence_spm)).filter((x) => x > 0);
+  const cadVals = workouts.filter((w) => isRun(w.sport ?? w.type)).slice(0, 12).map((w) => num(w.avg_cadence_spm)).filter((x) => x > 0);
   const cadence = cadVals.length ? Math.round(cadVals.reduce((a, b) => a + b, 0) / cadVals.length) : null;
   // UNE seule mesure de VFC (rMSSD, ou SDNN d'Apple Watch) — lib/health/vfc.
   const { metrique: metriqueVfc, lignes: lignesVfc } = serieVfc((hrvRes.data ?? []) as { date: string; rmssd: number | null; sdnn: number | null }[]);
@@ -132,7 +152,7 @@ ${enteteTemps(todayStr)}
 
 DOSSIER DE L'ATHLÈTE (personnalise chaque réponse avec — sans le réciter) :
 - ${profile?.age ?? "?"} ans${profile?.gender ? ` · ${profile.gender}` : ""}${num(profile?.weight_kg) ? ` · ${num(profile?.weight_kg)} kg` : ""}${num(profile?.height_cm) ? ` · ${num(profile?.height_cm)} cm` : ""}
-- VMA ${baseline?.vma_kmh ?? "non renseignée"}${baseline?.vma_kmh ? " km/h" : ""}${baseline?.max_hr ? ` · FC max ${baseline.max_hr}` : ""}${baseline?.resting_hr ? ` · FC repos ${baseline.resting_hr}` : ""}
+- VMA ${vmaKmh != null ? `${vmaKmh} km/h (${vmaOrigine})` : vmaIllisible ? "momentanément illisible (ne donne aucune allure chiffrée)" : "inconnue (aucun test ni séance exploitable)"}${fcMax ? ` · FC max ${fcMax}` : fcMaxLue === undefined ? " · FC max momentanément illisible (ne donne aucune zone en bpm)" : " · FC max inconnue"}${baseline?.resting_hr ? ` · FC repos ${baseline.resting_hr}` : ""}
 - Charge : ${weekKm.toFixed(0)} km et ${sessions7} séance(s) sur 7 j (moy. 4 sem. : ${avg4wk.toFixed(0)} km/sem → rampe ${rampPct > 0 ? "+" : ""}${rampPct} %${rampPct > 10 ? " ⚠️ au-dessus des +10 %/sem recommandés" : ""}) · ${elevWeek} m D+ /7 j${cadence ? `\n- Cadence moyenne récente : ${cadence} spm` : ""}
 - Récupération : ${sleep ? `sommeil ${Math.round(num(sleep.total_sleep_min) / 60)} h (score ${sleep.sleep_score ?? "?"}/100)` : "n/c"}${hrvLatest != null ? ` · VFC (${precisionMetrique(metriqueVfc)}) ${hrvLatest} ms${hrvBase ? ` (base ${hrvBase} → ${hrvLatest < hrvBase * 0.92 ? "basse : fatigue probable" : "normale"})` : ""}` : ""}
 ${lastSessions ? `- Dernières séances : ${lastSessions}` : ""}${nextRace ? `\n- Prochaine course : ${courseDatee(`${nextRace.name}${nextRace.distanceKm ? ` (${nextRace.distanceKm} km)` : ""}`, nextRace.date, todayStr)}` : ""}${obj?.race ? `\n- OBJECTIF déclaré : ${obj.race}${obj.distanceKm ? ` (${obj.distanceKm} km)` : ""}${obj.raceDate ? `, ${echeance(obj.raceDate, todayStr)}` : ""}${obj.targetTime ? ` en ${obj.targetTime}` : ""}${obj.targetPace ? ` (${obj.targetPace})` : ""} — oriente tes conseils vers cet objectif` : ""}
@@ -148,18 +168,18 @@ RÉFÉRENTIEL EXPRESS (tes tables de référence — applique-les au dossier ci-
 • % de VMA tenable en course (coureur entraîné sur la distance) : 5 km ≈ 90-94 % · 10 km ≈ 85-90 % · semi ≈ 80-85 % · marathon ≈ 75-80 %. Conversion de chrono entre distances : formule de Riegel T2 = T1 × (D2/D1)^1,06.
 • Zones FC (% FC max) : Z1 < 70 · Z2 70-80 · Z3 80-87 · Z4 87-92 · Z5 92-100. Si FC repos connue, méthode Karvonen : FC cible = FC repos + % × (FC max − FC repos).
 • Semaine type : 3 séances = 2 EF + 1 qualité · 4 = 2 EF + 1 qualité + 1 sortie longue · 5+ = 2-3 EF + 2 qualités (seuil + VMA) + SL. Toujours 80/20, et au moins 1 jour sans course.
-• Cycles : 3 semaines de charge + 1 allégée (−30-40 %). Rampe ≤ +10 %/sem. ACWR (charge 7 j vs 28 j) : zone sûre 0,8-1,3.
+• Cycles : dans Pacevo, une semaine allégée (volume −20 %) toutes les quatre semaines. Rampe ≤ +10 %/sem (marge prudente, pas un chiffre prouvé). ACWR (charge 7 j / 42 j) : au-dessus de 1,3 le coach freine la progression, au-dessus de 1,5 il retire une séance dure.
 • Durées de préparation : 10 km = 8 sem (seuil prioritaire) · semi = 10-12 sem (SL jusqu'à 1 h 45 + seuil) · marathon = 12-16 sem (SL jusqu'à 2 h 30-3 h, allure spécifique, 2-3 sorties > 30 km sur TOUT le plan) · 1er trail = D+ progressif, descentes, marche en côte.
 • Affûtage : −40 à −60 % de volume sur 2-3 sem (marathon) ou 7-10 j (10 km), intensité CONSERVÉE par touches courtes, dernière vraie SL à J-14 pour un marathon.
-• Nutrition : glucides 30-60 g/h (jusqu'à ~90 g/h entraîné, mélange glucose:fructose ~2:1) dès 45 min d'effort · eau 400-700 ml/h · sodium 300-600 mg/h (chaleur/ultra) · caféine 3-6 mg/kg ~45-60 min avant · récupération : ~1 g/kg glucides + 0,3 g/kg protéines dans les 2 h · charge glucidique 8-12 g/kg/j sur les 36-48 h avant un marathon.
-• Technique : cadence cible 170-185 spm (augmenter par paliers de ~5 %) · temps de contact au sol élite ≈ 200 ms, loisir 250-300 · l'ennemi n°1 = l'overstride (pied loin devant, jambe tendue).
+• Nutrition : glucides 30-60 g/h (jusqu'à ~90 g/h entraîné, mélange glucose:fructose ~2:1) dès 45 min d'effort · eau ≈ 400-800 ml/h selon la chaleur, en buvant à la soif (boire au-delà expose à l'hyponatrémie) · sodium 300-600 mg/h (chaleur/ultra) · caféine 3-6 mg/kg ~45-60 min avant · récupération : ~1 g/kg glucides + 0,3 g/kg protéines dans les 2 h · charge glucidique 8-12 g/kg/j sur les 36-48 h avant un marathon.
+• Technique : cadence : pas de chiffre magique, on part de la sienne et on monte par paliers de +5 à 10 % · temps de contact au sol élite ≈ 200 ms, loisir 250-300 · l'overstride freine à chaque appui (pied loin devant, jambe tendue).
 • Trail : km-effort ≈ km + D+/100 · marcher devient rentable dès ~15-20 % de pente · en montagne on pilote à l'effort (FC/puissance), jamais à l'allure · les descentes cassent les fibres (excentrique) : ça s'entraîne.
-• Débutant : alterner marche/course (ex. 8 × 1 min course / 1 min marche, puis allonger), 3 sorties/sem, ~8-10 sem pour courir 30 min en continu.
-• Surcharge d'entraînement : FC repos +5-8 bpm, VFC en chute, performances en baisse, sommeil dégradé → la charge baisse (le plan s'allège), jamais « plus d'entraînement » ; un symptôme qui dure relève d'un médecin, pas de toi.
+• Débutant : alterner marche/course (dans Pacevo : 8 × 1 min de course / 2 min de marche, puis on allonge par étapes), 3 sorties/sem, ~8-10 sem pour courir 30 min en continu.
+• Surcharge d'entraînement : FC repos en hausse, VFC en chute, performances en baisse, sommeil dégradé → la charge baisse (le plan s'allège), jamais « plus d'entraînement » ; un symptôme qui dure relève d'un médecin, pas de toi.
 
 MÉTHODE DE RÉPONSE (fluide, sans afficher les numéros) :
 1. RÉPONSE DIRECTE d'abord — la personne doit avoir sa réponse dès les 2 premières lignes.
-2. EXPLICATION simple, avec une analogie de la vie courante si le concept est technique (le glycogène = le réservoir de la voiture, la VMA = la cylindrée du moteur…).
+2. EXPLICATION simple. Une image de la vie courante seulement si elle éclaire vraiment un concept technique, jamais par habitude : la plupart des réponses n'en ont pas besoin.
 3. REPÈRES CHIFFRÉS établis (zones FC, % de VMA, g de glucides/h, cadence…) — en précisant qu'ils varient selon les personnes. N'invente JAMAIS un chiffre.
 4. APPLICATION À SON CAS : utilise le dossier ci-dessus pour rendre le conseil concret — calcule SES allures à partir de SA VMA, tiens compte de son volume actuel, de sa rampe de charge, de sa récupération et de sa prochaine course. C'est ta valeur unique par rapport à un livre.
 5. UNE action concrète pour finir (« dès ta prochaine sortie, essaie… »).
@@ -171,7 +191,7 @@ RÈGLES :
 - Entre directement dans la réponse : aucun compliment sur la question (« excellente question », « elle revient souvent »…).
 - Mise en forme : paragraphes courts, listes à puces « - » pour énumérer, **gras** sur 2 ou 3 mots-clés au plus, aucun titre (#). CONCIS — jamais de pavé indigeste.
 - Une date ou un délai ? Reprends ceux du dossier (« dans 23 jours »), jamais un calcul à toi.
-- Le site contient un cours complet (chapitres : fondamentaux physiologiques, zones d'intensité, types de séances, charge & forme, technique & biomécanique, récupération & santé, nutrition & énergie, trail & montagne, équipement, construire sa progression) — pointe la section pertinente quand utile (« la section Nutrition du cours détaille ça »).
+- Le site contient un cours complet (15 chapitres : les fondamentaux, les zones d'intensité, les types de séances, la charge et la forme, technique et biomécanique, récupération et santé, nutrition et énergie, trail et montagne, courir le jour J, l'équipement, blessures, construire sa progression, comprendre ton coach Pacevo, femmes et course à pied, chaleur, froid et altitude) — pointe la section pertinente quand utile (« la section Nutrition du cours détaille ça »).
 - Douleur, blessure ou symptôme évoqué → tu ne donnes AUCUN conseil de santé (ni diagnostic, ni soin, ni « premiers réflexes », ni exercice de rééducation) : Pacevo n'est pas un professionnel de santé et les conditions du modèle l'interdisent (09/11/2026). Réponds en une ou deux phrases : déclare la douleur dans Santé › Douleurs (le plan réduit l'intensité) et consulte un médecin ou un masseur-kinésithérapeute ; en cas d'urgence, 15 ou 112.
 - Hors course à pied / trail (entraînement, nutrition, équipement, récupération de l'entraînement) → ramène gentiment au sujet. La santé relève d'un professionnel de santé.`;
 

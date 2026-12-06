@@ -1,5 +1,5 @@
 import {
-  Activity, Gauge, Footprints, TrendingUp, HeartPulse, Mountain, Target, GraduationCap, Utensils, Shirt, Flag, Shield,
+  Activity, Gauge, Footprints, TrendingUp, HeartPulse, Mountain, Target, UserRound, Utensils, Shirt, Flag, Shield,
   BrainCircuit, HeartHandshake, ThermometerSun, AlertTriangle, ArrowRight, BookOpenCheck, ExternalLink,
 } from "lucide-react";
 import Link from "next/link";
@@ -17,6 +17,10 @@ import { CoursBarreProgression, CoursMarquerLu, CoursSommaireMobile } from "@/co
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
+import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
+import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
+import { isRun } from "@/lib/intervals/sport";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Cours du coureur" };
@@ -53,18 +57,33 @@ export default async function CoursPage() {
   let pannes: string[] = [];
   let langBandeau: Awaited<ReturnType<typeof langueEcran>> | null = null;
   if (user) {
-    const [profileRes, baselineRes, workoutsRes] = await Promise.all([
-      supabase.from("profiles").select("preferred_language").eq("id", user.id).single(),
-      supabase.from("performance_baselines").select("vma_kmh,max_hr").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
-      supabase.from("workouts").select("avg_cadence_spm").eq("user_id", user.id).order("date", { ascending: false }).limit(12),
+    // VMA et FC max : les MÊMES que le coach et le tableau de bord (06/12/2026). La page lisait le
+    // dernier test seul : sans test, aucun repère, alors que le plan, lui, roulait sur une VMA estimée.
+    const [profileRes, baselineRes, seancesRes, workoutsRes, fcMaxLue] = await Promise.all([
+      supabase.from("profiles").select("preferred_language, garmin_vo2max, pace_curve").eq("id", user.id).single(),
+      supabase.from("performance_baselines").select("vma_kmh,tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
+      lireSeancesVma(supabase, user.id),
+      // Cadence : COURSE À PIED seulement. Le vélo et la marche ont leur propre cadence (tours de
+      // pédale, pas lents) : la moyenne mélangée ne disait rien de la foulée.
+      supabase.from("workouts").select("avg_cadence_spm,sport,type").eq("user_id", user.id).not("avg_cadence_spm", "is", null).order("date", { ascending: false }).limit(40),
+      fcMaxDeLAthlete(supabase, user.id),
     ]);
     // Une panne n'est pas « aucune VMA » : les allures personnalisées disparaîtraient en silence (12/11/2026).
-    pannes = await signalerLectures("cours", user.id, [["profil", profileRes], ["repere", baselineRes], ["seances", workoutsRes]]);
+    pannes = await signalerLectures("cours", user.id, [["profil", profileRes], ["repere", baselineRes], ["vma", seancesRes], ["seances", workoutsRes]]);
+    // FC max illisible (`undefined`, déjà journalisée) : ce n'est pas « FC max inconnue », on le dit.
+    if (fcMaxLue === undefined) pannes.push("fc-profil");
     lang = normLang(profileRes.data?.preferred_language ?? "fr");
     langBandeau = await langueEcran(profileRes.data?.preferred_language);
-    vma = Number(baselineRes.data?.vma_kmh) || null;
-    maxHr = Number(baselineRes.data?.max_hr) || null;
-    const cads = (workoutsRes.data ?? []).map((w) => Number(w.avg_cadence_spm)).filter((x) => x > 0);
+    maxHr = fcMaxLue ?? null;
+    const v = vmaAffichee({
+      seances: (seancesRes.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
+      baseline: baselineRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
+      profil: profileRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
+      fcMax: fcMaxLue,
+    }).vma;
+    vma = v > 0 ? Math.round(v * 10) / 10 : null;
+    const cads = (workoutsRes.data ?? []).filter((w) => isRun(w.sport ?? w.type)).slice(0, 12)
+      .map((w) => Number(w.avg_cadence_spm)).filter((x) => x > 0);
     cadence = cads.length ? Math.round(cads.reduce((a, b) => a + b, 0) / cads.length) : null;
   }
   const { chapters, quiz, ui } = getCoursContent(lang);
@@ -103,19 +122,13 @@ export default async function CoursPage() {
           téléphone. */}
       <div className="relative overflow-hidden" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
         <div className="relative z-10 mx-auto max-w-6xl px-5 py-5 sm:py-7 text-white">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/20 backdrop-blur-md">
-            <GraduationCap className="h-3.5 w-3.5 text-amber-300" />
-            <span className="text-[11px] font-semibold text-amber-50 first-letter:uppercase">{ui.heroEyebrow}</span>
-          </span>
-          <h1 className="mt-2.5 text-2xl sm:text-3xl font-semibold tracking-tight">{ui.heroTitle}</h1>
-          <p className="mt-1.5 max-w-2xl text-[13.5px] sm:text-[15px] leading-relaxed text-white/85 line-clamp-2 sm:line-clamp-none">{ui.heroSub}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {[fill(ui.chipChapters, { n: chapters.length }), fill(ui.chipNotions, { n: totalNotions }), ui.chipCoach].map((c) => (
-              <span key={c} className="inline-flex items-center rounded-full bg-white/10 px-2.5 py-1 text-[12px] font-semibold text-white/90 ring-1 ring-white/15 backdrop-blur-md">
-                {c}
-              </span>
-            ))}
-          </div>
+          {/* Ni pastille ni puces en verre (06/12/2026, relecture @Maestro) : la pastille répétait le titre,
+              et « Coach IA personnalisé » était promis à des comptes qui ne l'ont pas. Une ligne de faits. */}
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{ui.heroTitle}</h1>
+          <p className="mt-1.5 max-w-2xl text-[13.5px] sm:text-[15px] leading-relaxed text-white/85">{ui.heroSub}</p>
+          <p className="mt-2 text-[13px] font-medium tabular-nums text-white/75">
+            {fill(ui.chipChapters, { n: chapters.length })} · {fill(ui.chipNotions, { n: totalNotions })}
+          </p>
           {/* La progression du lecteur — locale à l'appareil, remplie après montage. */}
           <CoursBarreProgression ids={chapters.map((c) => c.id)} gabarit={ui.progression.compteur} />
         </div>
@@ -137,7 +150,7 @@ export default async function CoursPage() {
             <div className="space-y-4">
               {/* Sur téléphone, le sommaire n'existait pas (aside `hidden lg:block`) : une
                   rangée de puces qui défile, la section lue en vert. */}
-              <CoursSommaireMobile items={chapters.map((ch) => ({ id: ch.id, title: ch.title, color: META[ch.id]?.from ?? "#059669" }))} />
+              <CoursSommaireMobile items={chapters.map((ch) => ({ id: ch.id, title: ch.title, color: META[ch.id]?.from ?? "#059669" }))} label={ui.sommaire} />
               {/* Recherche instantanée dans les notions du cours */}
               <CoursSearch
                 placeholder={ui.searchPlaceholder}
@@ -173,18 +186,21 @@ export default async function CoursPage() {
                   )}
                   <div className="grid gap-3 sm:grid-cols-2">
                     {ch.concepts.map((c, i) => (
-                      <div key={c.term} id={slugify(`${ch.id}-${c.term}`)} className="scroll-mt-24 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm transition hover:shadow-md">
-                        <div className="flex flex-wrap items-baseline gap-x-2">
-                          <span className="mr-0.5 inline-block h-2 w-2 flex-shrink-0 self-center rounded-full" style={{ background: m.from }} />
-                          <h3 className="font-semibold text-zinc-900">{c.term}</h3>
-                          {c.short && <span className="text-xs text-zinc-400">— {c.short}</span>}
-                        </div>
+                      /* La pastille vit DANS le titre (06/12/2026) : posée à côté, dans une rangée qui passe à la
+                         ligne, elle restait seule au-dessus d'un titre long (« Seuil lactique (seuil anaérobie,
+                         SV2) », vu sur ordinateur). Le sous-titre passe dessous, sans tiret. Plus d'ombre au
+                         survol : la carte ne se clique pas. */
+                      <div key={c.term} id={slugify(`${ch.id}-${c.term}`)} className="scroll-mt-24 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+                        <h3 className="font-semibold text-zinc-900">
+                          <span className="mr-2 inline-block h-2 w-2 rounded-full align-middle" style={{ background: m.from }} aria-hidden />{c.term}
+                        </h3>
+                        {c.short && <p className="mt-0.5 text-xs text-zinc-500">{c.short}</p>}
                         <p className="mt-2 text-sm leading-relaxed text-zinc-600">{c.def}</p>
                         {c.why && <p className="mt-2 text-sm leading-relaxed text-zinc-600"><b className={m.accent}>{ui.whyLabel}</b> {c.why}</p>}
                         {c.repere && <div className="mt-3 rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-500" style={{ borderLeft: `3px solid ${m.from}` }}><b className="text-zinc-700">{ui.repereLabel}</b> {c.repere}</div>}
                         {perso[`${ch.id}:${i}`] && (
                           <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 ring-1 ring-emerald-100">
-                            <Target className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-emerald-600" aria-hidden />
+                            <UserRound className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-emerald-600" aria-hidden />
                             <span><b>{ui.persoLabel}</b> {perso[`${ch.id}:${i}`]}</span>
                           </div>
                         )}
@@ -222,7 +238,7 @@ export default async function CoursPage() {
                           {ch.sources.map((src) => (
                             <li key={src.pmid}>
                               <a href={`https://pubmed.ncbi.nlm.nih.gov/${src.pmid}/`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:text-emerald-700 hover:underline">
-                                {src.label} — <i>{src.titre}</i><ExternalLink className="h-3 w-3 flex-shrink-0" aria-hidden />
+                                {src.label} · <i>{src.titre}</i><ExternalLink className="h-3 w-3 flex-shrink-0" aria-hidden />
                               </a>
                             </li>
                           ))}
@@ -250,14 +266,16 @@ export default async function CoursPage() {
                 { href: "/dashboard", title: ui.practice.dash, desc: ui.practice.dashDesc },
                 { href: "/dashboard/health", title: ui.practice.sante, desc: ui.practice.santeDesc },
               ].map((l) => (
-                <a key={l.href} href={l.href}
-                  className="group rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow-md">
+                // Flèche toujours visible (06/12/2026) : sur iPhone il n'y a pas de survol, la carte
+                // ne semblait pas cliquable.
+                <Link key={l.href} href={l.href}
+                  className="group rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm transition hover:border-emerald-300">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-zinc-900">{l.title}</span>
-                    <span className="text-emerald-600 opacity-0 transition-opacity group-hover:opacity-100">→</span>
+                    <ArrowRight className="h-4 w-4 text-zinc-300 transition-colors group-hover:text-emerald-600" aria-hidden />
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-zinc-500">{l.desc}</p>
-                </a>
+                </Link>
               ))}
             </div>
           </div>
