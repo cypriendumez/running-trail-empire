@@ -98,8 +98,11 @@ test("la liste de contacts ne transporte aucun secret de profil", () => {
 });
 
 test("les messages reçus alimentent la boîte ET la pastille", () => {
+  // La page charge par `chargerMessages`, qui lit les QUATRE types (06/12/2026).
   const page = readFileSync("src/app/dashboard/messages/page.tsx", "utf8");
-  assert.ok(/"athlete_message", "athlete_message_sent"/.test(page),
+  assert.ok(/chargerMessages\(sb, createAdminClient\(\), user\.id\)/.test(page), "la page ne passe plus par le chargeur commun");
+  const lib = readFileSync("src/lib/messages/conversation.ts", "utf8");
+  assert.ok(/"athlete_message", "athlete_message_sent"\] as const/.test(lib),
     "les messages entre athlètes n'apparaissent pas dans la boîte");
   const layout = readFileSync("src/app/dashboard/layout.tsx", "utf8");
   assert.ok(/in\("type", \["coach_message", "athlete_message"\]\)[\s\S]{0,40}read", false\)/.test(layout),
@@ -148,8 +151,10 @@ test("une restauration qui n'a rien restauré ne répond pas « c'est fait »", 
 test("messages privés (30/09/2026) : fils par conversation, Entrée envoie, e-mail au coach à CHAQUE message", () => {
   const src = readFileSync("src/components/messages/MessageThread.tsx", "utf8");
   // Chaque message appartient à UNE conversation — sinon le message d'un ami s'affiche dans le fil du coach.
-  const page = readFileSync("src/app/dashboard/messages/page.tsx", "utf8");
-  assert.ok(/r\.type === "athlete_message" \? String\(d\.from_id \?\? ""\) : r\.type === "athlete_message_sent" \? String\(d\.to_id \?\? ""\) : "coach"/.test(page),
+  // Le rangement par conversation vit dans `ligneVersMsg` (06/12/2026), éprouvé par
+  // `tests/messagerie.crash.test.ts` sur de vraies lignes : ici, seulement qu'il lit le bon champ.
+  const lib = readFileSync("src/lib/messages/conversation.ts", "utf8");
+  assert.ok(/texte\(type === "athlete_message" \? d\.from_id : d\.to_id\)/.test(lib),
     "les messages ne sont plus rangés par conversation");
   assert.ok(/const fil = visibles\.filter\(\(m\) => \(m\.avec \?\? COACH\) === conv\)/.test(src), "le fil mélange les conversations");
   assert.ok(/if \(e\.key === "Enter" && !e\.shiftKey && !e\.nativeEvent\.isComposing\) \{ e\.preventDefault\(\); void doSend\(\); \}/.test(src),
