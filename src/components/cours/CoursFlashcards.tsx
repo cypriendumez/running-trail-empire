@@ -44,7 +44,7 @@ export function CoursFlashcards({ ui }: { ui: CoursUI["flash"] }) {
     setRevealed(false);
   };
   // Un toucher effaçait tout le paquet sans prévenir (06/12/2026) : on demande d'abord.
-  const reset = () => { if (!window.confirm(`${ui.reset} ?`)) return; save([]); setFini(false); setRevealed(false); };
+  const reset = () => { if (!window.confirm(ui.resetConfirm)) return; save([]); setFini(false); setRevealed(false); };
 
   return (
     <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">

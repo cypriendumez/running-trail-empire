@@ -400,7 +400,7 @@ export const UI_ES: CoursUI = {
     empty: "Ninguna tarjeta por ahora: las preguntas falladas en el quiz aterrizan aquí automáticamente.",
     show: "Ver la respuesta", knew: "La sabía", review: "Repasar",
     remaining: "Por repasar: {n}",
-    done: "Nada más que repasar por ahora.", reset: "Borrarlo todo",
+    done: "Nada más que repasar por ahora.", reset: "Borrarlo todo", resetConfirm: "¿Borrar todas las tarjetas de repaso? Tus preguntas falladas desaparecerán de esta lista.",
   },
   resume: "<b>En resumen:</b> 80 % de rodaje fácil, 20 % de intensidad, una progresión prudente (alrededor de +10 % por semana como máximo), sueño y paciencia.",
   practice: {

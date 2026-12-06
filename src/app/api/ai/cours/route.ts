@@ -16,6 +16,7 @@ import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { isRun } from "@/lib/intervals/sport";
+import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 
 type Msg = { role: "user" | "model"; text: string };
 
@@ -63,7 +64,7 @@ export async function POST(req: Request) {
     supabase.from("performance_baselines").select("vma_kmh,max_hr,resting_hr,tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("workouts").select("title,type,sport,distance_km,elevation_gain_m,avg_hr,avg_cadence_spm,date").eq("user_id", user.id).order("date", { ascending: false }).limit(40),
     supabase.from("hrv_data").select(COLONNES_VFC).eq("user_id", user.id).order("date", { ascending: false }).limit(14),
-    supabase.from("sleep_data").select("total_sleep_min,sleep_score").eq("user_id", user.id).order("date", { ascending: false }).limit(1).single(),
+    supabase.from("sleep_data").select("total_sleep_min,sleep_score").eq("user_id", user.id).order("date", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "planned_race").order("created_at", { ascending: false }).limit(20),
     supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
     // ── Espace coach (/admin) : le plan réellement prescrit, les messages, le conseil hebdo ──
@@ -87,8 +88,17 @@ export async function POST(req: Request) {
   const ORIGINE_VMA: Record<string, string> = { test: "test", seances: "meilleur effort récent", estimee: "estimée sur les sorties", courbe: "courbe d'allure", vo2max: "VO2max de la montre" };
   const vmaOrigine = vmaCalc.source ? ORIGINE_VMA[vmaCalc.source.type] ?? "estimée" : null;
   // Une lecture en panne n'est pas « VMA inconnue » : le modèle l'affirmerait au coureur (06/12/2026).
-  const vmaIllisible = !!(profileRes.error || baselineRes.error || seancesVmaRes.error);
   const fcMax = fcMaxLue ?? null;
+  // Lectures en panne : journalisées, et DITES au modèle (06/12/2026). Avant, une panne des séances
+  // donnait « 0 km sur 7 j » et une panne du sommeil « n/c » : le modèle les affirmait au coureur.
+  const pannes = new Set(await signalerLectures("ia-cours", user.id, [
+    ["profil", profileRes], ["repere", baselineRes], ["seances", workoutsRes], ["vfc", hrvRes],
+    ["sommeil", sleepRes], ["seances-vma", seancesVmaRes], ["courses", raceRes], ["objectif", objRes],
+    ["seances-prevues", coachSessRes], ["messages", coachMsgRes], ["plan", planRes],
+  ]));
+  const NOMS_PANNE: Record<string, string> = { profil: "profil (âge, poids)", courses: "courses prévues", objectif: "objectif déclaré", messages: "messages de l'équipe" };
+  const lecturesIllisibles = [...pannes].filter((n) => n in NOMS_PANNE).map((n) => NOMS_PANNE[n]).join(", ");
+  const vmaIllisible = pannes.has("profil") || pannes.has("repere") || pannes.has("seances-vma");
   const workouts = workoutsRes.data ?? [];
   const now = Date.now();
   const num = (v: unknown) => Number(v ?? 0);
@@ -151,15 +161,15 @@ export async function POST(req: Request) {
 ${enteteTemps(todayStr)}
 
 DOSSIER DE L'ATHLÈTE (personnalise chaque réponse avec — sans le réciter) :
-- ${profile?.age ?? "?"} ans${profile?.gender ? ` · ${profile.gender}` : ""}${num(profile?.weight_kg) ? ` · ${num(profile?.weight_kg)} kg` : ""}${num(profile?.height_cm) ? ` · ${num(profile?.height_cm)} cm` : ""}
+${lecturesIllisibles ? `- ⚠️ Momentanément illisibles : ${lecturesIllisibles}. Ce qui est illisible ne se commente pas : n'affirme ni son absence ni son contenu.\n` : ""}- ${profile?.age ?? "?"} ans${profile?.gender ? ` · ${profile.gender}` : ""}${num(profile?.weight_kg) ? ` · ${num(profile?.weight_kg)} kg` : ""}${num(profile?.height_cm) ? ` · ${num(profile?.height_cm)} cm` : ""}
 - VMA ${vmaKmh != null ? `${vmaKmh} km/h (${vmaOrigine})` : vmaIllisible ? "momentanément illisible (ne donne aucune allure chiffrée)" : "inconnue (aucun test ni séance exploitable)"}${fcMax ? ` · FC max ${fcMax}` : fcMaxLue === undefined ? " · FC max momentanément illisible (ne donne aucune zone en bpm)" : " · FC max inconnue"}${baseline?.resting_hr ? ` · FC repos ${baseline.resting_hr}` : ""}
-- Charge : ${weekKm.toFixed(0)} km et ${sessions7} séance(s) sur 7 j (moy. 4 sem. : ${avg4wk.toFixed(0)} km/sem → rampe ${rampPct > 0 ? "+" : ""}${rampPct} %${rampPct > 10 ? " ⚠️ au-dessus des +10 %/sem recommandés" : ""}) · ${elevWeek} m D+ /7 j${cadence ? `\n- Cadence moyenne récente : ${cadence} spm` : ""}
-- Récupération : ${sleep ? `sommeil ${Math.round(num(sleep.total_sleep_min) / 60)} h (score ${sleep.sleep_score ?? "?"}/100)` : "n/c"}${hrvLatest != null ? ` · VFC (${precisionMetrique(metriqueVfc)}) ${hrvLatest} ms${hrvBase ? ` (base ${hrvBase} → ${hrvLatest < hrvBase * 0.92 ? "basse : fatigue probable" : "normale"})` : ""}` : ""}
+- Charge : ${pannes.has("seances") ? "séances momentanément illisibles (ne commente ni la charge, ni la cadence, ni les dernières séances)" : `${weekKm.toFixed(0)} km et ${sessions7} séance(s) sur 7 j (moy. 4 sem. : ${avg4wk.toFixed(0)} km/sem → rampe ${rampPct > 0 ? "+" : ""}${rampPct} %${rampPct > 10 ? " ⚠️ au-dessus des +10 %/sem recommandés" : ""}) · ${elevWeek} m D+ /7 j`}${cadence ? `\n- Cadence moyenne récente : ${cadence} spm` : ""}
+- Récupération : ${pannes.has("sommeil") ? "sommeil momentanément illisible" : sleep ? `sommeil ${Math.round(num(sleep.total_sleep_min) / 60)} h (score ${sleep.sleep_score ?? "?"}/100)` : "n/c"}${pannes.has("vfc") ? " · VFC momentanément illisible" : ""}${hrvLatest != null ? ` · VFC (${precisionMetrique(metriqueVfc)}) ${hrvLatest} ms${hrvBase ? ` (base ${hrvBase} → ${hrvLatest < hrvBase * 0.92 ? "basse : fatigue probable" : "normale"})` : ""}` : ""}
 ${lastSessions ? `- Dernières séances : ${lastSessions}` : ""}${nextRace ? `\n- Prochaine course : ${courseDatee(`${nextRace.name}${nextRace.distanceKm ? ` (${nextRace.distanceKm} km)` : ""}`, nextRace.date, todayStr)}` : ""}${obj?.race ? `\n- OBJECTIF déclaré : ${obj.race}${obj.distanceKm ? ` (${obj.distanceKm} km)` : ""}${obj.raceDate ? `, ${echeance(obj.raceDate, todayStr)}` : ""}${obj.targetTime ? ` en ${obj.targetTime}` : ""}${obj.targetPace ? ` (${obj.targetPace})` : ""} — oriente tes conseils vers cet objectif` : ""}
 
 PLAN CALCULÉ PAR PACEVO (des règles d'entraînement, sans IA : tes conseils S'ALIGNENT sur ce plan, tu expliques ses choix, tu ne le contredis JAMAIS. Pour une question sur le plan → renvoie vers l'onglet Messagerie, où une personne de l'équipe répond) :
-${plan?.goal || plan?.race_date ? `- Plan actif : ${plan?.goal ?? "préparation en cours"}${plan?.race_date ? ` → échéance ${echeance(plan.race_date, todayStr)}` : ""}` : "- Pas de plan formel actif pour l'instant."}
-${upcomingSess.length ? `- Séances PRÉVUES à venir :\n${upcomingSess.map((s) => `  · ${s}`).join("\n")}` : "- Aucune séance prévue à venir pour l'instant : propose tes recommandations en attendant le plan."}
+${plan?.goal || plan?.race_date ? `- Plan actif : ${plan?.goal ?? "préparation en cours"}${plan?.race_date ? ` → échéance ${echeance(plan.race_date, todayStr)}` : ""}` : pannes.has("plan") ? "- Plan momentanément illisible : n'affirme pas qu'il n'y en a pas." : "- Pas de plan formel actif pour l'instant."}
+${upcomingSess.length ? `- Séances PRÉVUES à venir :\n${upcomingSess.map((s) => `  · ${s}`).join("\n")}` : pannes.has("seances-prevues") ? "- Séances prévues momentanément illisibles : n'invente aucune séance, renvoie vers le calendrier." : "- Aucune séance prévue à venir pour l'instant : propose tes recommandations en attendant le plan."}
 ${recentSess.length ? `- Séances prévues ces 7 derniers jours : ${recentSess.join(" | ")}` : ""}
 ${coachMsgs.length ? `- Derniers messages de l'équipe (une personne, via la Messagerie) : ${coachMsgs.map((m) => `« ${m} »`).join(" · ")}` : ""}
 

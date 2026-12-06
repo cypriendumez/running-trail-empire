@@ -402,7 +402,7 @@ export const UI_FR: CoursUI = {
     empty: "Aucune carte pour l'instant : les questions ratées au quiz atterrissent ici automatiquement.",
     show: "Voir la réponse", knew: "Je savais", review: "À revoir",
     remaining: "À revoir : {n}",
-    done: "Plus rien à revoir pour l'instant.", reset: "Tout effacer",
+    done: "Plus rien à revoir pour l'instant.", reset: "Tout effacer", resetConfirm: "Effacer toutes les cartes à revoir ? Tes questions ratées disparaîtront de cette liste.",
   },
   resume: "<b>En résumé :</b> 80 % de footing facile, 20 % d'intensité, une progression prudente (environ +10 % par semaine au plus), du sommeil et de la patience.",
   practice: {

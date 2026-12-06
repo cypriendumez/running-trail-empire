@@ -400,7 +400,7 @@ export const UI_EN: CoursUI = {
     empty: "No cards yet: questions missed in the quiz land here automatically.",
     show: "Show the answer", knew: "I knew it", review: "Review again",
     remaining: "To review: {n}",
-    done: "Nothing left to review for now.", reset: "Clear all",
+    done: "Nothing left to review for now.", reset: "Clear all", resetConfirm: "Clear all review cards? The questions you missed will be removed from this list.",
   },
   resume: "<b>In a nutshell:</b> 80% easy running, 20% intensity, cautious progression (about +10% a week at most), sleep and patience.",
   practice: {

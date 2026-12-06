@@ -199,6 +199,9 @@ async function main() {
     }
     assert.match(URGENCE.fr, /le 15 ou le 112/);
     assert.deepEqual([...NUMEROS_URGENCE.fr], ["15", "112"]);
+    // La langue pt sert aussi le Brésil : le SAMU y est le 192 (06/12/2026).
+    assert.deepEqual([...NUMEROS_URGENCE.pt], ["112", "192"], "pt : le bouton d'appel du 192 brésilien a disparu");
+    assert.match(URGENCE.pt, /192/, "pt : l'alerte poitrine ne donne plus le 192 brésilien");
   });
 
   await test("l'écran Santé : encadré d'urgence dès la zone choisie, bouton actif sous 4/10 pour la seule poitrine, message dédié", () => {
