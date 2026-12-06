@@ -6,11 +6,14 @@
  *   2. un corps `null` faisait planter la route (500 au lieu d'un refus) ;
  *   3. vide, le champ date de Safari affichait la date du jour : « Expire le 06/12/2026 »
  *      semblait déjà rempli ;
- *   4. sur téléphone, deux écrans et demi de texte avant d'arriver à la saisie.
+ *   4. sur téléphone, deux écrans et demi de texte avant d'arriver à la saisie ;
+ *   5. une date déjà passée (01/01/2026) s'affichait « Tu peux courir toute course
+ *      jusqu'au 1 janvier 2026 inclus », et une année tapée de travers (2072) passait
+ *      sans un mot pour un pass valable 46 ans.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { jourValide, formaterSaisieDate, saisieVersJour, jourVersSaisie, ppsVerdict, ppsExpiration } from "../src/lib/pps/status";
+import { jourValide, formaterSaisieDate, saisieVersJour, jourVersSaisie, ppsVerdict, ppsExpiration, couvertureCourses, expirationDouteuse } from "../src/lib/pps/status";
 import { PPS_T } from "../src/lib/pps/ppsI18n";
 
 let passed = 0;
@@ -70,7 +73,7 @@ test("le champ « Expire le » n'est plus un champ date que Safari préremplit",
   // L'erreur est reliée au champ et lue par un lecteur d'écran.
   assert.match(v, /aria-describedby="pps-e-aide"/);
   assert.match(v, /aria-invalid=\{dateBancale \|\| \(montrerErreurDate && dateIncomplete\)\}/);
-  assert.match(v, /<p id="pps-e-aide" role=\{dateBancale \|\| \(montrerErreurDate && dateIncomplete\) \? "alert" : undefined\}/, "l'erreur de date n'est pas annoncée");
+  assert.match(v, /<p id="pps-e-aide" role=\{dateBancale \|\| \(montrerErreurDate && dateIncomplete\) \? "alert" : anneeDouteuse \? "status" : undefined\}/, "l'erreur de date n'est pas annoncée");
   // Une date commencée mais fausse n'est pas envoyée comme « pas de date ».
   assert.match(v, /const dateIncomplete = !licensed && saisieDate\.length > 0 && !expiresAt;/);
   assert.match(v, /if \(dateIncomplete\) \{ setMontrerErreurDate\(true\); champDate\.current\?\.focus\(\); return; \}\s*setEtat\("envoi"\);/, "une date incomplète est enregistrée comme vide");
@@ -100,6 +103,38 @@ test("les nouveaux textes existent dans les cinq langues, et les étapes tiennen
     assert.ok(t.sousTitre.length <= 90, `${l} : sous-titre trop long`);
     assert.match(t.sousTitre, /FFA/, `${l} : le sous-titre oublie que les licenciés FFA sont dispensés`);
     assert.match(t.champDateExemple, /^[A-Z]{2}\/[A-Z]{2}\/[A-Z]{4}$/, `${l} : l'exemple de date n'a plus la forme du pass`);
+  }
+});
+
+test("un pass expiré n'est jamais annoncé comme une couverture", () => {
+  const T = new Date("2026-12-06T12:00:00");
+  const r = couvertureCourses({ expiresAt: "2026-01-01", obtainedAt: null }, [{ date: "2027-01-10", nom: "Cross" }], T);
+  assert.equal(r.expire, true);
+  assert.equal(r.courses[0].couverte, false);
+  assert.equal(couvertureCourses({ expiresAt: "2027-03-24", obtainedAt: null }, [], T).expire, false);
+  assert.equal(couvertureCourses({ expiresAt: "2026-12-06", obtainedAt: null }, [], T).expire, false, "le jour même, il vaut encore");
+  // L'écran choisit le texte « expiré » AVANT celui de la couverture.
+  const code = codeNu("src/components/pps/PpsVerifier.tsx");
+  assert.match(code, /res\.derniereDate && res\.expire \? t\.jusquAExpire\(/);
+  assert.ok(code.indexOf("t.jusquAExpire(") < code.indexOf("t.jusquA(jourLisible"), "le texte expiré doit passer en premier");
+});
+
+test("une année tapée de travers est signalée, pas une échéance de 12 mois", () => {
+  const T = new Date("2026-12-06T12:00:00");
+  assert.equal(expirationDouteuse("2072-03-31", T), true);
+  assert.equal(expirationDouteuse("2028-03-31", T), true);
+  assert.equal(expirationDouteuse("2027-12-06", T), false, "pass pris aujourd'hui : 12 mois pile");
+  assert.equal(expirationDouteuse("2028-01-06", T), false, "un mois de marge");
+  assert.equal(expirationDouteuse("2026-01-01", T), false);
+  assert.equal(expirationDouteuse("", T), false);
+  assert.match(codeNu("src/components/pps/PpsVerifier.tsx"), /anneeDouteuse \? <span[^>]*>\{t\.anneeDouteuse\}/);
+  assert.match(codeNu("src/components/pps/PpsVerifier.tsx"), /<Link href="\/dashboard\/races"[^>]*>\{t\.aucuneCourse\}/, "« aucune course » mène aux courses");
+});
+
+test("« expiré » et « année douteuse » existent dans les cinq langues", () => {
+  for (const [l, t] of Object.entries(PPS_T)) {
+    assert.ok(t.jusquAExpire("1 janvier 2026").includes("1 janvier 2026"), `${l} : jusquAExpire`);
+    assert.ok(t.anneeDouteuse.length > 10, `${l} : anneeDouteuse`);
   }
 });
 

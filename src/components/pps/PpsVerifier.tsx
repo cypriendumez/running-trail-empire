@@ -15,10 +15,11 @@
 //  la question qu'il se pose vraiment : jusqu'à quand, et lesquelles.
 // ─────────────────────────────────────────────────────────────────────────────
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { CalendarCheck, Check, X, Loader2, Info } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PPS_T } from "@/lib/pps/ppsI18n";
-import { couvertureCourses, ppsExpiration, formaterSaisieDate, saisieVersJour, jourVersSaisie, jourValide, type PpsStatus } from "@/lib/pps/status";
+import { couvertureCourses, expirationDouteuse, ppsExpiration, formaterSaisieDate, saisieVersJour, jourVersSaisie, jourValide, type PpsStatus } from "@/lib/pps/status";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 
@@ -61,6 +62,7 @@ export function PpsVerifier({
   // Une date commencée mais incomplète ou impossible n'est JAMAIS enregistrée comme vide :
   // l'athlète croirait avoir noté son pass. On le dit, et on bloque l'envoi.
   const dateIncomplete = !licensed && saisieDate.length > 0 && !expiresAt;
+  const anneeDouteuse = !licensed && expirationDouteuse(expiresAt, new Date(`${aujourdhui}T12:00:00`));
   const dateBancale = dateIncomplete && saisieDate.length >= 10;
 
   const [montrerErreurDate, setMontrerErreurDate] = useState(false);
@@ -114,9 +116,9 @@ export function PpsVerifier({
                    onChange={(e) => { setSaisieDate(formaterSaisieDate(e.target.value)); setMontrerErreurDate(false); }}
                    className={`w-full rounded-xl border px-3.5 py-2.5 font-mono text-sm tracking-wider outline-none focus:ring-2 ${dateBancale || (montrerErreurDate && dateIncomplete) ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/20" : "border-zinc-200 focus:border-emerald-500 focus:ring-emerald-500/20"}`} />
             {/* Relié au champ, et lu dès qu'il signale une erreur : « invalide » seul ne dit pas pourquoi. */}
-            <p id="pps-e-aide" role={dateBancale || (montrerErreurDate && dateIncomplete) ? "alert" : undefined}
+            <p id="pps-e-aide" role={dateBancale || (montrerErreurDate && dateIncomplete) ? "alert" : anneeDouteuse ? "status" : undefined}
                className={`mt-1 text-[11.5px] ${dateBancale || (montrerErreurDate && dateIncomplete) ? "text-rose-600" : "text-zinc-400"}`}>
-              {dateBancale || (montrerErreurDate && dateIncomplete) ? t.dateInvalide : t.champDateAide}
+              {dateBancale || (montrerErreurDate && dateIncomplete) ? t.dateInvalide : anneeDouteuse ? <span className="font-medium text-amber-600">{t.anneeDouteuse}</span> : t.champDateAide}
             </p>
           </div>
         </div>
@@ -124,8 +126,9 @@ export function PpsVerifier({
 
       {/* ── LA RÉPONSE ─────────────────────────────────────────────────────── */}
       <div className="mt-5 rounded-2xl bg-zinc-50 p-4 ring-1 ring-zinc-200/70">
-        <p className="text-[15px] font-semibold leading-snug text-zinc-900">
+        <p className={`text-[15px] font-semibold leading-snug ${!licensed && res.expire ? "text-rose-700" : "text-zinc-900"}`}>
           {licensed ? t.jusquALicencie
+            : res.derniereDate && res.expire ? t.jusquAExpire(jourLisible(res.derniereDate, lang))
             : res.derniereDate ? t.jusquA(jourLisible(res.derniereDate, lang))
             : t.jusquAInconnu}
         </p>
@@ -134,7 +137,7 @@ export function PpsVerifier({
           <div className="mt-4">
             <p className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{t.mesCourses}</p>
             {res.courses.length === 0 ? (
-              <p className="mt-2 text-[13px] text-zinc-500">{t.aucuneCourse}</p>
+              <Link href="/dashboard/races" className="mt-2 block text-[13px] text-zinc-500 underline decoration-zinc-300 underline-offset-2 hover:text-zinc-800">{t.aucuneCourse}</Link>
             ) : (
               <ul className="mt-2 space-y-1.5">
                 {res.courses.slice(0, 6).map((c, i) => (
