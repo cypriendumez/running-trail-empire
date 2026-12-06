@@ -64,7 +64,7 @@ export async function POST() {
     // (rMSSD, ou SDNN d'Apple Watch) — celle que lira le coach (lib/health/vfc).
     supabase.from("hrv_data").select(COLONNES_VFC).eq("user_id", user.id).order("date", { ascending: false }).limit(14),
     supabase.from("sleep_data").select("date,sleep_score").eq("user_id", user.id).order("date", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("performance_baselines").select("tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     // Volontairement `limit(1)` et non `maybeSingle()` : deux appareils qui ouvrent le
     // tableau de bord en même temps peuvent insérer deux lignes avant que l'une soit

@@ -33,7 +33,7 @@ export default async function PpsPage() {
   const [{ data: ppsRow }, { data: profileRow }, { data: objRow }, { data: plannedRows }] = await Promise.all([
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "pps_status").maybeSingle(),
     sb.from("profiles").select("preferred_language").eq("id", user.id).single(),
-    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "planned_race").order("created_at", { ascending: false }).limit(50),
   ]);
 
