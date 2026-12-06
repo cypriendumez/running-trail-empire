@@ -657,7 +657,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
               <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: readiness.pastille }} />
               {readiness.tagline}
             </p>
-            <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mt-4 sm:flex-wrap sm:overflow-visible">
+            {/* Les pastilles passent à la ligne au lieu de défiler (06/12/2026, Cyprien) : sur iPhone,
+                il fallait faire glisser la rangée pour lire la météo, coupée au bord de l'écran. */}
+            <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4">
               <span className="inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs font-medium tabular-nums text-zinc-600">
                 <Gauge className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {levelLabel}
               </span>
