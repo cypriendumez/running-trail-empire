@@ -9,6 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { COLONNES_VFC, serieVfc } from "@/lib/health/vfc";
 import { generateContent } from "@/lib/ai/gemini";
+import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import {
   SESSION_CACHE_TYPE, PROFILE_FINGERPRINT_COLUMNS, fingerprint, isCacheUsable, serverDay,
@@ -36,6 +37,10 @@ export async function POST() {
   // route resterait appelable à la main, et c'est l'appel qui coûte.
   const refus = await exigeAcces(supabase, user.id, "ia");
   if (refus) return refus.reponse;
+
+  // Aucune donnée vers Gemini sans l'accord santé ET l'accord IA (lib/ai/accordIA, 06/12/2026).
+  const sansAccord = refusSansAccordIA(user.app_metadata);
+  if (sansAccord) return sansAccord;
 
   // ⚠️ AVIS MÉDICAL ATTENDU (questionnaire d'aptitude, Santé lot 3) : aucune séance proposée par le
   // modèle — il pourrait prescrire de l'intensité à un coureur qui a signalé un symptôme cardiaque.

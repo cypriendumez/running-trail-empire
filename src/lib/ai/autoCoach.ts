@@ -24,6 +24,7 @@ import { aujourdhui, FUSEAU_DEFAUT, instantDuJour } from "@/lib/time/fuseau";
 import { estAdmin } from "@/lib/admin/acces";
 import { normLang } from "@/lib/i18n/base";
 import { relireSemaine } from "@/lib/ai/relectureServeur";
+import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { appliquerAjustements, TYPE_AJUSTEMENTS, type AjustementApplique } from "@/lib/coach/ajustementApplique";
 import { appliquerConseils } from "@/lib/ai/relectureSemaine";
 import { programmeMarcheCourse, FENETRE_JOURS as FENETRE_MARCHE_COURSE, type ProgrammeMarcheCourse } from "@/lib/coach/marcheCourse";
@@ -336,7 +337,10 @@ export async function autoCoachForUser(
   // moteur seul. Best effort : une panne ou un délai dépassé donne le plan sans conseil.
   const coachAvance = planComplet && profilPeut(acces, "plan_ia");
   const langue = normLang(String((profilAcces as { preferred_language?: string } | null)?.preferred_language ?? "fr"));
-  const relecture = coachAvance
+  // ⚠️ LA RELECTURE ENVOIE TOUT LE DOSSIER DU COACH À GEMINI (antécédents, douleurs, note santé,
+  // VFC, sommeil) : seulement avec l'accord IA du coureur, relu dans Auth (06/12/2026). Sans lui,
+  // le plan part tel que le moteur l'a construit, sans conseil rédigé.
+  const relecture = coachAvance && await accordIADuCompte(admin as unknown as SupabaseClient, userId)
     ? await relireSemaine(admin as unknown as SupabaseClient, { userId, ctx, week, from, lang: langue })
     : null;
   // Le message d'une course C écartée est EN TÊTE du « pourquoi » : `composerPourquoi` garde le début et

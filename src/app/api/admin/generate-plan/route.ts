@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { serieVfc } from "@/lib/health/vfc";
 import { enteteIntervals } from "@/lib/intervals/auth";
@@ -31,6 +32,10 @@ export async function POST(req: NextRequest) {
   if (!GEMINI_KEY) return NextResponse.json({ error: "GEMINI_API_KEY manquant dans Railway" }, { status: 503 });
 
   const admin = createAdminClient();
+  // Un outil de l'admin n'envoie pas non plus le dossier d'un coureur à Gemini sans son accord IA (06/12/2026).
+  if (!(await accordIADuCompte(admin, user_id))) {
+    return NextResponse.json({ error: "Ce coureur n'a pas donné son accord pour les textes rédigés par IA : rien n'est envoyé à Gemini." }, { status: 409 });
+  }
 
   // Fetch profile + baseline from Supabase
   const [profileRes, baselineRes, objRes] = await Promise.all([
@@ -137,12 +142,14 @@ export async function POST(req: NextRequest) {
   const daysSinceLast = recentDates[0] ? Math.floor((Date.now() - new Date(recentDates[0]).getTime()) / 86400000) : null;
   const restDays7 = Math.max(0, 7 - new Set(recentDates.filter((d) => Date.now() - new Date(d).getTime() <= 7 * 86400000)).size);
 
+  // Le prénom seul (premier mot du profil) part au modèle, comme pour le coureur (06/12/2026).
+  const prenom = String(profile?.full_name ?? "").trim().split(/\s+/)[0] || null;
   const athleteData = {
     data_source: icuSource ? "intervals.icu (temps réel)" : "supabase (synchronisé)",
     objectif_course: objTxt,
     repos: { jours_depuis_derniere_seance: daysSinceLast, jours_sans_courir_7j: restDays7 },
     profile: {
-      name: profile?.full_name,
+      name: prenom,
       age: profile?.age,
       gender: profile?.gender,
       weight_kg: profile?.weight_kg,
@@ -192,7 +199,7 @@ export async function POST(req: NextRequest) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de plan "${planType}" pour ${profile?.full_name || "l'athlète"}, que l'éditeur de Pacevo enverra. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme un coach, un entraîneur ou une personne. Tu appliques les connaissances d'un entraîneur de trail chevronné.\n\nANALYSE (basée sur données ${athleteData.data_source}):\n${JSON.stringify(analysis, null, 2)}\n\nPROFIL:\n- VMA: ${baseline?.vma_kmh ?? "?"}km/h | FC max: ${baseline?.max_hr ?? "?"}bpm | FC repos: ${baseline?.resting_hr ?? "?"}bpm | Mode: ${profile?.mode}${coachNote ? `\n\nNOTE DE L'ÉDITEUR: ${coachNote}` : ""}\n\n🎯 OBJECTIF: ${objTxt}\n→ S'il y a une course cible : ajuste CHAQUE séance vers elle (allure/distance spécifiques, terrain) et affûtage si elle approche. SINON : progression GLOBALE (base aérobie + VMA/seuil progressifs) selon le profil, l'historique et la récupération.\n→ RESPECTE la « STRUCTURE CIBLE DE LA SEMAINE » du contexte (le NOMBRE de séances de qualité indiqué). Le 80/20 est une répartition du VOLUME (temps), PAS du nombre de séances : un objectif chrono garde ≥ 2 séances de qualité spécifique/semaine (VMA + seuil/allure objectif). Ne propose JAMAIS une semaine quasi 100 % footing — ça sous-entraîne. 3-8 j sans courir ≠ désentraînement : 1 footing de reprise puis on enchaîne la qualité.\n\n⏸️ REPOS RÉCENT: ${daysSinceLast ?? "?"} j depuis la dernière séance, ${restDays7} j sans courir sur 7j${daysSinceLast != null && daysSinceLast >= 3 ? " → REPRISE progressive, pas de grosse séance d'emblée" : ""}.${ctx ? `\n\nCONTEXTE APPROFONDI (analyse-le pour personnaliser, pioche dans la palette) :\n${ctx.text}` : ""}\n\nSTRUCTURE OBLIGATOIRE:\n**Bilan** : 2-3 phrases sur les séances analysées (cite des chiffres réels)\n**Plan semaine — "${planType}"** :\n- Lundi : [type] [durée] [intensité] [allure/FC cible]\n- Mardi : ...\n- (tous les jours)\n**Point clé** : 1 conseil technique prioritaire\n\nTon : direct et exigeant, sans jamais te faire passer pour une personne ni pour un coach. 300 mots max.` }] }],
+      contents: [{ role: "user", parts: [{ text: `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de plan "${planType}" pour ${prenom || "l'athlète"}, que l'éditeur de Pacevo enverra. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme un coach, un entraîneur ou une personne. Tu appliques les connaissances d'un entraîneur de trail chevronné.\n\nANALYSE (basée sur données ${athleteData.data_source}):\n${JSON.stringify(analysis, null, 2)}\n\nPROFIL:\n- VMA: ${baseline?.vma_kmh ?? "?"}km/h | FC max: ${baseline?.max_hr ?? "?"}bpm | FC repos: ${baseline?.resting_hr ?? "?"}bpm | Mode: ${profile?.mode}${coachNote ? `\n\nNOTE DE L'ÉDITEUR: ${coachNote}` : ""}\n\n🎯 OBJECTIF: ${objTxt}\n→ S'il y a une course cible : ajuste CHAQUE séance vers elle (allure/distance spécifiques, terrain) et affûtage si elle approche. SINON : progression GLOBALE (base aérobie + VMA/seuil progressifs) selon le profil, l'historique et la récupération.\n→ RESPECTE la « STRUCTURE CIBLE DE LA SEMAINE » du contexte (le NOMBRE de séances de qualité indiqué). Le 80/20 est une répartition du VOLUME (temps), PAS du nombre de séances : un objectif chrono garde ≥ 2 séances de qualité spécifique/semaine (VMA + seuil/allure objectif). Ne propose JAMAIS une semaine quasi 100 % footing — ça sous-entraîne. 3-8 j sans courir ≠ désentraînement : 1 footing de reprise puis on enchaîne la qualité.\n\n⏸️ REPOS RÉCENT: ${daysSinceLast ?? "?"} j depuis la dernière séance, ${restDays7} j sans courir sur 7j${daysSinceLast != null && daysSinceLast >= 3 ? " → REPRISE progressive, pas de grosse séance d'emblée" : ""}.${ctx ? `\n\nCONTEXTE APPROFONDI (analyse-le pour personnaliser, pioche dans la palette) :\n${ctx.text}` : ""}\n\nSTRUCTURE OBLIGATOIRE:\n**Bilan** : 2-3 phrases sur les séances analysées (cite des chiffres réels)\n**Plan semaine — "${planType}"** :\n- Lundi : [type] [durée] [intensité] [allure/FC cible]\n- Mardi : ...\n- (tous les jours)\n**Point clé** : 1 conseil technique prioritaire\n\nTon : direct et exigeant, sans jamais te faire passer pour une personne ni pour un coach. 300 mots max.` }] }],
       generationConfig: { temperature: 0.6, maxOutputTokens: 1200 },
     }),
   });

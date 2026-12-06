@@ -24,6 +24,9 @@ import { AUTH } from "@/components/auth/authI18n";
 import { ReglesMotDePasse, messageRefusMotDePasse } from "@/components/auth/ReglesMotDePasse";
 import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
 import { DeuxFacteurs } from "./DeuxFacteurs";
+import { AccordIA } from "@/components/auth/AccordIA";
+import { ACCORD_IA } from "@/components/auth/accordIAI18n";
+import type { EtatAccordIA } from "@/lib/auth/consentement";
 import { AbonnementCalendrier } from "./AbonnementCalendrier";
 import { usePlateformeNative } from "@/lib/natif/useAppli";
 import { ACHAT_NATIF, GESTION_ABONNEMENTS } from "@/lib/natif/achatI18n";
@@ -139,7 +142,7 @@ function ToggleRow({ label, desc, on, onToggle }: { label: string; desc?: string
   );
 }
 
-export function SettingsView({ profile, email, userId, settings, montreReliee }: { profile: Profile; email: string; userId: string; settings: Record<string, unknown>; montreReliee: boolean }) {
+export function SettingsView({ profile, email, userId, settings, montreReliee, etatIA }: { profile: Profile; email: string; userId: string; settings: Record<string, unknown>; montreReliee: boolean; etatIA: EtatAccordIA }) {
   const router = useRouter();
   const sb = createClient();
   const { t, lang, setLang } = useT();
@@ -597,6 +600,11 @@ export function SettingsView({ profile, email, userId, settings, montreReliee }:
                   <CreditCard className="h-7 w-7 text-emerald-400" />
                 </div>
                 {createdAt && <p className="mt-3 text-xs text-zinc-400">{t("set.sub.since")} {new Date(createdAt).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" })}.</p>}
+              </Card>
+
+              {/* L'accord IA se retire ici aussi simplement qu'il s'est donné (RGPD art. 7(3), 06/12/2026). */}
+              <Card title={(ACCORD_IA[lang as Lang] ?? ACCORD_IA.fr).titre}>
+                <AccordIA lang={lang as Lang} etat={etatIA} variante="reglage" />
               </Card>
 
               <Card title={t("set.danger.title")} desc={t("set.danger.desc")}>

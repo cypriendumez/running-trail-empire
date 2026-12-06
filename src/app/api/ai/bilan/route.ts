@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { exigeAcces } from "@/lib/billing/guard";
 import { generateContent, budget } from "@/lib/ai/gemini";
+import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import { lignesDuBilan, inviteBilan, empreinteBilan } from "@/lib/ai/bilanSemaine";
 import { faitsDeLaSemaine, TYPE_BILAN } from "@/lib/ai/bilanDonnees";
 import { chiffresInconnus } from "@/lib/ai/relectureSemaine";
@@ -31,6 +32,10 @@ export async function POST() {
   // ── 0. La formule (402 pour Starter) — ne consomme rien ─────────────────────
   const refus = await exigeAcces(supabase, user.id, "bilan");
   if (refus) return refus.reponse;
+
+  // Aucune donnée vers Gemini sans l'accord santé ET l'accord IA (lib/ai/accordIA, 06/12/2026).
+  const sansAccord = refusSansAccordIA(user.app_metadata);
+  if (sansAccord) return sansAccord;
 
   const jour = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
   const { lang, profilLu } = await langueDuCompte(supabase, user.id);

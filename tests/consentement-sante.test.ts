@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  aConsenti, champsConsentement, CONSENTEMENT_EFFACE, deuxAccords,
+  aConsenti, champsConsentement, CONSENTEMENT_EFFACE, deuxAccords, champsAccordIA,
   VERSION_CONSENTEMENT, VERSION_CONSENTEMENT_EXIGEE,
 } from "../src/lib/auth/consentement";
 import { accordDuCompte, comptesAvecAccord, separerParAccord } from "../src/lib/auth/accordsComptes";
@@ -42,7 +42,8 @@ async function main() {
     assert.equal(ch.consentement_cgu_le, "2026-11-30T09:00:00.000Z", "l'accord aux CGU n'est pas daté à part");
     assert.equal(ch.consentement_sante_le, "2026-11-30T09:00:00.000Z", "l'accord santé n'est pas daté");
     assert.equal(ch.consentement_version, VERSION_CONSENTEMENT);
-    assert.deepEqual(Object.keys(CONSENTEMENT_EFFACE).sort(), Object.keys(ch).sort(), "CONSENTEMENT_EFFACE oublie un champ");
+    // Il efface aussi l'accord IA (06/12/2026) : un compte réinscrit repart sans aucun accord.
+    assert.deepEqual(Object.keys(CONSENTEMENT_EFFACE).sort(), [...Object.keys(ch), ...Object.keys(champsAccordIA(true))].sort(), "CONSENTEMENT_EFFACE oublie un champ");
   });
 
   await test("le serveur exige les DEUX cases, chacune par un `true` strict", () => {

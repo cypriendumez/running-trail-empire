@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { AccordIA } from "@/components/auth/AccordIA";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MessageSquareQuote, Loader2, Lock, Check } from "lucide-react";
@@ -73,7 +74,7 @@ export function AvisCoach({ week, qBudget, raisons }: { week: Jour[]; qBudget: n
   const { lang } = useT();
   const t = T[lang] ?? T.fr;
   const router = useRouter();
-  const [etat, setEtat] = useState<"pret" | "charge" | "fait" | "verrou">("pret");
+  const [etat, setEtat] = useState<"pret" | "charge" | "fait" | "verrou" | "accord">("pret");
   const [texte, setTexte] = useState<string | null>(null);
   const [proposition, setProposition] = useState<Proposition | null>(null);
   const [application, setApplication] = useState<"aucune" | "en-cours" | "faite" | "echec">("aucune");
@@ -93,6 +94,8 @@ export function AvisCoach({ week, qBudget, raisons }: { week: Jour[]; qBudget: n
       });
       // 402 = la formule ne couvre pas la fonction : ce n'est pas une panne.
       if (r.status === 402) { setEtat("verrou"); return; }
+      // 403 « accord_ia_requis » : le coureur n'a pas activé les textes rédigés par IA (06/12/2026).
+      if (r.status === 403) { const k = await r.clone().json().catch(() => null); if (k?.error === "accord_ia_requis") { setEtat("accord"); return; } }
       const j = await r.json().catch(() => null);
       if (r.status === 429) setTexte(t.quota);
       // 422 = le modèle a répondu, mais sa proposition a été écartée par le garde-fou.
@@ -121,6 +124,10 @@ export function AvisCoach({ week, qBudget, raisons }: { week: Jour[]; qBudget: n
       setApplication("echec");
       setRetour(r.status === 409 ? t.change : r.status === 422 ? t.refuse : t.indispo);
     } catch { setApplication("echec"); setRetour(t.indispo); }
+  }
+
+  if (etat === "accord") {
+    return <div className="mt-2"><AccordIA etat="inconnu" variante="demande" onReponse={(oui) => { if (oui) demander(); }} /></div>;
   }
 
   if (etat === "verrou") {

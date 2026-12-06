@@ -3,6 +3,7 @@ import { cleApiCoupee, jourCoupure } from "@/lib/intervals/auth";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { generateContent } from "@/lib/ai/gemini";
+import { aAccordIA } from "@/lib/auth/consentement";
 import { HELP_PAGES, HELP_FACTS, HELP_PROBLEMS, HEALTH_TABS } from "@/data/helpKb";
 import { diagnoseAccount, findingsBlock, type AccountState } from "@/lib/support/diagnose";
 import { T, normLang } from "@/lib/i18n/translations";
@@ -58,6 +59,26 @@ const PLAFOND_SEUL: Record<string, string> = {
   pt: "Usaste todas as tuas perguntas detalhadas de hoje e não tenho uma resposta pronta para esta. O contador reinicia amanhã. Também podes escrever à equipa a partir das Mensagens: a equipa vai responder-te.",
 };
 
+/**
+ * SANS L'ACCORD IA, L'ASSISTANT RÉPOND PAR SA BASE DE CONNAISSANCES SEULE (06/12/2026) : l'invite
+ * emporte l'état du compte (âge, poids, mode poids, séances) et la question libre, où un coureur
+ * peut écrire sa douleur. Rien de cela ne part chez Google sans son oui (lib/ai/accordIA).
+ */
+const SANS_IA: Record<string, string> = {
+  fr: "Les réponses rédigées par IA sont désactivées sur ton compte (Paramètres › Compte). Voici ce que dit l'aide :\n\n",
+  en: "AI-written answers are turned off on your account (Settings › Account). Here is what the help says:\n\n",
+  de: "KI-verfasste Antworten sind in deinem Konto deaktiviert (Einstellungen › Konto). Das sagt die Hilfe:\n\n",
+  es: "Las respuestas redactadas por IA están desactivadas en tu cuenta (Ajustes › Cuenta). Esto dice la ayuda:\n\n",
+  pt: "As respostas redigidas por IA estão desativadas na tua conta (Definições › Conta). Eis o que diz a ajuda:\n\n",
+};
+const SANS_IA_SEUL: Record<string, string> = {
+  fr: "Les réponses rédigées par IA sont désactivées sur ton compte, et l'aide n'a pas de réponse toute prête à cette question. Tu peux les activer dans Paramètres › Compte, ou écrire à l'équipe depuis Messages.",
+  en: "AI-written answers are turned off on your account, and the help has no ready-made answer to this question. You can turn them on in Settings › Account, or write to the team from Messages.",
+  de: "KI-verfasste Antworten sind in deinem Konto deaktiviert, und die Hilfe hat keine fertige Antwort auf diese Frage. Du kannst sie unter Einstellungen › Konto aktivieren oder dem Team über Nachrichten schreiben.",
+  es: "Las respuestas redactadas por IA están desactivadas en tu cuenta y la ayuda no tiene una respuesta preparada para esta pregunta. Puedes activarlas en Ajustes › Cuenta o escribir al equipo desde Mensajería.",
+  pt: "As respostas redigidas por IA estão desativadas na tua conta e a ajuda não tem uma resposta pronta para esta pergunta. Podes ativá-las em Definições › Conta ou escrever à equipa a partir das Mensagens.",
+};
+
 export async function POST(req: Request) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
@@ -85,6 +106,12 @@ export async function POST(req: Request) {
   //  appel, et aucune question de dépannage ni hors-sujet n'est capturée.
   const immediate = reponseImmediate(message, lang);
   if (immediate) return NextResponse.json({ reply: immediate, source: "base" });
+
+  // Sans l'accord IA : la base de connaissances seule, aucun appel au modèle (voir SANS_IA).
+  if (!aAccordIA(user.app_metadata)) {
+    const secours = fallbackAnswer(message, lang);
+    return NextResponse.json({ reply: secours ? (SANS_IA[lang] ?? SANS_IA.fr) + secours : (SANS_IA_SEUL[lang] ?? SANS_IA_SEUL.fr), degraded: true, source: "base", accordIA: false });
+  }
 
   // ── PLAFOND DE LA BULLE D'AIDE ───────────────────────────────────────────────
   //  ⚠️ IL N'Y EN AVAIT AUCUN. Cette route n'exigeait que d'être connecté : ni capacité,
