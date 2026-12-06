@@ -67,7 +67,7 @@ export default async function HealthPage() {
     // (`effectiveVma`, seule définition de l'app) : lus ensemble, en une vague.
     // La consultation du « kiné IA » n'est plus lue : elle est retirée (lib/health/kineIa).
     const [objRes, planRes, profilRes, baseRes, seancesRes, fcMaxVma, seancesVmaRes] = await Promise.all([
-      supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+      supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "planned_race").order("created_at", { ascending: false }).limit(50),
       supabase.from("profiles").select("pace_curve,garmin_vo2max,weight_kg,preferred_language").eq("id", user.id).single(),
       supabase.from("performance_baselines").select("vma_kmh").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),

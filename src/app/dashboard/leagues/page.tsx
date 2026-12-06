@@ -82,7 +82,7 @@ export default async function LeaguesPage() {
       .order("created_at", { ascending: false }).limit(200),
     // L'objectif et la course qu'il a remplacée : le lendemain d'une course courue, la série
     // est protégée, ici comme sur le tableau de bord.
-    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
 
   /**

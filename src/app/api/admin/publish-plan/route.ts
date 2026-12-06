@@ -105,7 +105,7 @@ export async function POST(req: Request) {
     const coolMin = (prof?.cooldown_min as number | null | undefined) ?? null;
     if (athleteId && apiKey) {
       // Objectif du client → toutes les séances de la semaine s'appellent « Prépa <objectif> » sur la montre.
-      const { data: objRow } = await admin.from("notifications").select("data").eq("user_id", user_id).eq("type", "race_objective").maybeSingle();
+      const { data: objRow } = await admin.from("notifications").select("data").eq("user_id", user_id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
       const objectiveRace = ((objRow?.data as { race?: string } | undefined)?.race) || null;
       const vma = await getEffectiveVma(admin, user_id);
       await ensureRunThresholdPace({ athleteId, apiKey, vmaKmh: vma }); // pour que Garmin transmette l'allure

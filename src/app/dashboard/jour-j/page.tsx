@@ -59,7 +59,7 @@ export default async function PageJourJ() {
   // ⚠️ Les colonnes de FC du profil sont lues À PART (12/11/2026) : ajoutées à la lecture qui porte
   // la porte d'accès, une panne aurait fermé la page entière. Leur erreur est lue plus bas.
   const [objRes, seancesRes, baseRes, fcProfilRes] = await Promise.all([
-    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("workouts").select(COLS).eq("user_id", user.id).gte("date", decaleJour(jour, -182)).order("date", { ascending: false }),
     sb.from("performance_baselines").select("vma_kmh,max_hr,lt_hr,tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("profiles").select("max_hr, garmin_metrics").eq("id", user.id).maybeSingle(),

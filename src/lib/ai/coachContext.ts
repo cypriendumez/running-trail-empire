@@ -547,7 +547,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // Usure des chaussures : un des rares facteurs de blessure à la fois mesurable
     // et actionnable. Silencieux tant qu'aucune paire n'est enregistrée.
     objectifSeul ? nonLu() : sb.from("shoes").select("brand, model, current_km, km_at_purchase, max_km, purchase_date, terrain").eq("user_id", userId).eq("is_active", true),
-    sb.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").maybeSingle(),
+    sb.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("notifications").select("data").eq("user_id", userId).eq("type", "coach_session").order("created_at", { ascending: false }).limit(40),
     // Pesées du mode perte de poids. La table n'existe pas tant que la migration 018
     // n'est pas passée : supabase-js renvoie alors `{ error }` sans lever d'exception,

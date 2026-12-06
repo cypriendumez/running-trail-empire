@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
   const [profileRes, baselineRes, objRes] = await Promise.all([
     admin.from("profiles").select("*").eq("id", user_id).single(),
     admin.from("performance_baselines").select("*").eq("user_id", user_id).order("tested_at", { ascending: false }).limit(1).single(),
-    admin.from("notifications").select("data").eq("user_id", user_id).eq("type", "race_objective").maybeSingle(),
+    admin.from("notifications").select("data").eq("user_id", user_id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
 
   const profile = profileRes.data;

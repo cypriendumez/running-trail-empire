@@ -155,7 +155,7 @@ export async function POST(req: Request) {
     sb.from("workouts").select("date").eq("user_id", user.id).order("date", { ascending: false }).limit(1).maybeSingle(),
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "coach_session").order("created_at", { ascending: false }).limit(40),
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "auto_coach_state").maybeSingle(),
-    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("weight_logs").select("id", { count: "exact", head: true }).eq("user_id", user.id),
   ]);
 

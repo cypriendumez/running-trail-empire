@@ -147,7 +147,7 @@ export async function envoyerResultatsCourse(admin: SupabaseClient, opts: { user
   if (!p.email) return { sent: false, skipped: "aucune adresse e-mail au profil" };
 
   // 2. La course visée, dans la fenêtre.
-  const { data: obj, error: eo } = await admin.from("notifications").select("data").eq("user_id", opts.userId).eq("type", "race_objective").maybeSingle();
+  const { data: obj, error: eo } = await admin.from("notifications").select("data").eq("user_id", opts.userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (eo) return { sent: false, skipped: `objectif illisible : ${eo.message}` };
   // La course visée, ou celle qu'un nouvel objectif vient de remplacer : fixer son prochain
   // objectif le lendemain d'un marathon ne doit pas priver du classement de celui-ci.
