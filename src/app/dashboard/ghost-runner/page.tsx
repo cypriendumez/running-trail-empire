@@ -13,6 +13,8 @@ import { langueEcran } from "@/lib/i18n/serverLang";
 import { parcoursDates, MAX_PARCOURS } from "@/lib/courses/mesParcours";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { socleDesSeances } from "@/lib/dashboard/forme";
+import { decaleJour } from "@/lib/streak/compute";
 
 // « Enregistrer » dans la navigation depuis le 21/09/2026 (Cyprien), comme l'onglet du
 // téléphone : c'est l'écran qui enregistre une course. Le nom « Ghost Runner » reste sur
@@ -104,7 +106,7 @@ export default async function GhostRunnerPage() {
   // écarte les séances où le capteur a décroché plutôt que battu un record.
   // Les deux lectures ci-dessous ne dépendent que de l'identifiant : en UNE vague, pas
   // deux attentes de plus avant le premier octet (22/09/2026).
-  const [{ data: fcRows, error: ePic }, { data: recentes, error: eRecentes }] = await Promise.all([
+  const [{ data: fcRows, error: ePic }, { data: recentes, error: eRecentes }, { data: seancesSocle, error: eSocle }] = await Promise.all([
     // ⚠️ LES SIX DERNIERS MOIS (`PIC_FC_JOURS`, 12/11/2026), comme le coach : le pic de TOUT
     // l'historique relevait les zones d'un pic d'été vieux d'un an — des cibles trop hautes.
     supabase.from("workouts")
@@ -115,12 +117,19 @@ export default async function GhostRunnerPage() {
       .select("distance_km, duration_seconds, avg_hr, type")
       .eq("user_id", user!.id).not("avg_hr", "is", null)
       .order("date", { ascending: false }).limit(60),
+    // ⚠️ LE SOCLE D'ENDURANCE (06/12/2026) : les objectifs du haut sont SES temps prédits, par la
+    // même prédiction que la carte « Vitesse & prédictions » (`predictRaceSec` avec ce socle).
+    // Ils étaient écrits en dur (« sub 20 », « sub 3h30 ») : les mêmes pour tout le monde.
+    supabase.from("workouts")
+      .select("date, sport, distance_km, duration_seconds")
+      .eq("user_id", user!.id).gte("date", decaleJour(todayStr, -182))
+      .order("date", { ascending: false }),
   ]);
   // ⚠️ Une panne n'est pas « aucun pic » (relecture du 12/11/2026) : elle est journalisée. Sans le
   // pic, la FC max retombe sur la déclarée (ou rien) — plus basse, donc prudente, mais plus muette.
   // Le profil et le test de référence portent la FC max déclarée, le seuil et la VMA : leur panne compte
   // aussi. La porte commune (`signalerLectures`) écarte « aucun test » (PGRST116) et journalise une fois par jour.
-  const pannes = await signalerLectures("ghost-runner", user!.id, [["pic", { error: ePic }], ["footings", { error: eRecentes }],
+  const pannes = await signalerLectures("ghost-runner", user!.id, [["pic", { error: ePic }], ["footings", { error: eRecentes }], ["seances", { error: eSocle }],
     ["profil", profileRes], ["repere", baselineRes], ["parcours", { error: parcoursRes.error ?? datesRes.error }]]);
   const fcMaxObservee = (fcRows?.[0] as { max_hr?: number } | undefined)?.max_hr ?? null;
   const pGr = profileRes.data as { max_hr?: number | null; garmin_metrics?: { maxHR?: number; lthr?: number } | null } | null;
@@ -168,7 +177,8 @@ export default async function GhostRunnerPage() {
       {/* Une panne est DITE au coureur (12/11/2026) : ses zones et allures en dépendent. */}
       <BandeauPanne lectures={pannes} lang={await langueEcran((profileRes.data as { preferred_language?: string } | null)?.preferred_language)} />
       <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} baseline={baselineRes.data} effectiveVma={effectiveVma}
-        fcMaxObservee={fcMaxObservee} fcFootings={fcFootings} coachSessions={coachSessions} mesParcours={mesParcours}
+        fcMaxObservee={fcMaxObservee} fcFootings={fcFootings}
+        socle={eSocle ? null : socleDesSeances((seancesSocle ?? []) as Parameters<typeof socleDesSeances>[0], todayStr)} coachSessions={coachSessions} mesParcours={mesParcours}
         proposerTestVma={proposerTestVma} />
     </div>
   );
