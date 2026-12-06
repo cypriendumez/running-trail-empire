@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CommunityFeed } from "@/components/community/CommunityFeed";
-import { actualitesEnCache, sansTexte } from "@/lib/news/actualites";
+import { filActualites, sansTexte } from "@/lib/news/actualites";
 
 export const metadata = { title: "Actualité" };
 
@@ -19,10 +19,10 @@ export default async function ActualitePage() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
   // Le fil « Tout » est rendu PAR LE SERVEUR : les titres sont là dès l'affichage, sans
-  // attendre que le navigateur les demande. Cache partagé chaud → instantané ; cache froid
+  // attendre que le navigateur les demande. Collecte du quart d'heure déjà faite → instantané ; sinon
   // → on n'attend pas plus de 2,5 s, le navigateur prendra le relais.
   const initial = await Promise.race([
-    actualitesEnCache("all").then(sansTexte).catch(() => null),
+    filActualites("all").then(sansTexte).catch(() => null),
     new Promise<null>((r) => setTimeout(() => r(null), 2500)),
   ]);
   return (

@@ -533,7 +533,8 @@ test("les candidats et le fil lu par la lettre sont collectés pour LEUR tranche
   const brancheLettre = fil.match(/if \(avecTexte\) \{([\s\S]*?)\n    \}/)?.[1] ?? "";
   assert.match(brancheLettre, /await actualitesDeLaTranche\(cat\)/, "la lettre relit le fil instantané, donc la collecte du passage précédent");
   assert.doesNotMatch(brancheLettre, /actualitesEnCache|stale-while-revalidate/, "la réponse lue par la lettre peut être resservie périmée");
-  assert.match(fil.slice(fil.indexOf(brancheLettre) + brancheLettre.length), /sansTexte\(await actualitesEnCache\(cat\)\)[\s\S]*stale-while-revalidate=86400/, "le fil du site n'est plus instantané");
+  // Le fil du site lit sa collecte du quart d'heure (voir tests/actualites-fil.test.ts).
+  assert.match(fil.slice(fil.indexOf(brancheLettre) + brancheLettre.length), /sansTexte\(await filActualites\(cat\)\)/, "le fil du site ne lit plus sa collecte du quart d'heure");
   // Et la sélection de la lettre passe bien par ce chemin.
   assert.match(sansCommentaires("src/lib/newsletter/selection.ts"), /\/api\/community\/news\?cat=\$\{cat\}&avecTexte=1/);
 });

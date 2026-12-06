@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { UA_PACEVOBOT } from "@/lib/races/robot";
-import { QUERIES, FILTRES, type Cat } from "@/lib/news/rubriques";
+import { QUERIES, FILTRES, REQUETES_FIL, PROMO_FIL, horsCourseFil, type Cat } from "@/lib/news/rubriques";
 import { decodeEntites as decode, texteDuFlux } from "@/lib/news/rss";
 
 /**
@@ -283,18 +283,87 @@ async function fusionnerCompte(requetes: string[], feeds: Feed[], delaiTotal: nu
   return { items: fusionnerListes(arrives), repondus: arrives.length };
 }
 
+/** Au plus autant d'articles d'un même média dans le fil : Marathon Handbook en publie sept dans la minute. */
+export const MAX_PAR_SOURCE = 5;
+
 /**
- * La même chose, en cache PARTAGÉ (30 min) : toutes les instances et tous les athlètes
- * lisent le même résultat. ⚠️ Un résultat VIDE n'est pas mis en cache (il lève) : sans
- * cela, une panne de réseau passagère aurait figé « aucune actualité » pendant 30 min.
+ * UN FIL SURTOUT FRANÇAIS, OÙ AUCUN MÉDIA NE PREND TOUTE LA PLACE.
+ *
+ * ⚠️ Le 06/12/2026 au matin, le fil « Tout » comptait 30 articles anglophones sur 48 :
+ * LetsRun, Marathon Handbook et Runner's World publient plusieurs fois par jour, la presse
+ * française moins. On garde l'ordre chronologique, mais au plus `MAX_PAR_SOURCE` articles
+ * par média et au plus un article anglophone pour deux français (dix au minimum, pour
+ * qu'une rubrique où la presse française écrit peu ne reste pas vide). Les promotions et
+ * les autres sports (`PROMO_FIL`, `horsCourseFil`, voir `rubriques`) n'y entrent pas.
  */
-export const actualitesEnCache = unstable_cache(async (cat: Cat) => {
-  const items = await collecterActualites(cat);
-  if (!items.length) throw new Error("aucun flux n'a répondu");
+export function equilibrerFil(items: Item[], max = 48): Item[] {
+  const parSource = new Map<string, number>();
+  const garde = (it: Item) => {
+    if (PROMO_FIL.test(it.title) || horsCourseFil(it.title)) return false;
+    const n = parSource.get(it.source) ?? 0;
+    if (n >= MAX_PAR_SOURCE) return false;
+    parSource.set(it.source, n + 1);
+    return true;
+  };
+  const retenus = items.filter(garde);
+  const francais = retenus.filter((it) => it.langue === "fr").length;
+  const plafondAnglais = Math.max(10, Math.ceil(francais / 2));
+  let anglais = 0;
+  return retenus.filter((it) => it.langue === "fr" || anglais++ < plafondAnglais).slice(0, max);
+}
+
+/**
+ * Ce que lit le fil du site : la rubrique, plus ses requêtes françaises du moment
+ * (`REQUETES_FIL`), équilibrée. Lève si AUCUN flux n'a répondu (une panne).
+ */
+export async function collecterFil(cat: Cat): Promise<Item[]> {
+  const requetes = [QUERIES[cat], ...(REQUETES_FIL[cat] ?? [])];
+  const { items: merged, repondus } = await fusionnerCompte(requetes, FEEDS.filter((f) => f.cats.includes(cat)), DELAI_TOTAL_MS);
+  if (!repondus) throw new Error(AUCUN_FLUX);
+  const filtre = FILTRES[cat];
+  return equilibrerFil(filtre ? merged.filter((it) => filtre.test(it.title)) : merged);
+}
+
+/** Le fil du site ne sert jamais une collecte plus vieille que quinze minutes, sauf panne. */
+export const GARDE_FIL_MS = 15 * 60 * 1000;
+
+/**
+ * La dernière collecte RÉUSSIE de chaque rubrique, sur cette instance : le secours en panne.
+ * ⚠️ Pas de second `unstable_cache` : il n'est rempli que lorsqu'on l'appelle, donc froid
+ * précisément au moment de la panne, et l'appeler relançait une collecte qui échouait pareil.
+ */
+const derniereCollecte = new Map<Cat, { items: Item[]; at: number }>();
+/** Au-delà de trois heures, le secours n'est plus « l'actu du jour » : l'échec est dit. */
+export const AGE_MAX_SECOURS_MS = 3 * 3600 * 1000;
+
+/** La collecte du fil, gardée pour SA tranche de quinze minutes seulement (voir `trancheDe`). */
+const filParTranche = unstable_cache(async (cat: Cat, _tranche: number) => {
+  const items = await collecterFil(cat);
+  if (!items.length) throw new Error(AUCUN_FLUX);
   return items;
-  // v3 (03/12/2026) : plus d'icône du tout ; une collecte plus ancienne gardée par le cache de Vercel
-  // (il survit aux déploiements) aurait encore servi des adresses d'icônes.
-}, ["actualites-v3"], { revalidate: 1800 });
+}, ["fil-tranche-v1"], { revalidate: 900 });
+
+/**
+ * LE FIL DU SITE, DU QUART D'HEURE.
+ *
+ * ⚠️ POURQUOI (06/12/2026). Le fil lisait `actualitesEnCache`, qui ressert sa valeur
+ * périmée et ne relance la collecte qu'en arrière-plan : le dimanche du marathon de
+ * Valence, la page affichait encore en tête des articles du 4 décembre. La collecte est
+ * désormais faite pour sa tranche de quinze minutes. Si elle échoue (aucun flux), on sert
+ * la dernière collecte réussie de cette instance si elle a moins de trois heures ; sinon, l'échec remonte et
+ * l'appelant le dit (« sources injoignables »), plutôt qu'un fil inventé.
+ */
+export async function filActualites(cat: Cat, maintenant = Date.now(), collecte = filParTranche): Promise<Item[]> {
+  try {
+    const items = await collecte(cat, trancheDe(maintenant, GARDE_FIL_MS));
+    derniereCollecte.set(cat, { items, at: maintenant });
+    return items;
+  } catch (e) {
+    const secours = derniereCollecte.get(cat);
+    if (secours && maintenant - secours.at <= AGE_MAX_SECOURS_MS) return secours.items;
+    throw e;
+  }
+}
 
 /** Durée de garde d'une collecte : trente minutes. */
 export const GARDE_COLLECTE_MS = 30 * 60 * 1000;
@@ -327,7 +396,7 @@ const actualitesParTranche = unstable_cache(async (cat: Cat, _tranche: number) =
 /**
  * Le fil d'une rubrique, JAMAIS plus vieux que sa tranche de trente minutes : pour la lettre
  * du lundi et les candidats de @Gazette, qui ne passent qu'une fois par semaine. Le fil du
- * site garde `actualitesEnCache` (instantané, rafraîchi en arrière-plan).
+ * site lit `filActualites` (sa tranche de quinze minutes).
  */
 export const actualitesDeLaTranche = (cat: Cat, maintenant = Date.now()): Promise<Item[]> =>
   actualitesParTranche(cat, trancheDe(maintenant));

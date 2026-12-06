@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { useT } from "@/lib/i18n/LanguageProvider";
@@ -164,17 +164,30 @@ function Cover({ c, libelle, big = false, seed = 0, priorite = false }: { c: Cat
 
 /**
  * Les rubriques déjà lues, gardées le temps de la visite : revenir sur « Trail » après
- * « Tout » est instantané. (Le CDN garde aussi chaque rubrique 15 min.)
+ * « Tout » est instantané.
+ *
+ * ⚠️ JAMAIS PLUS DE DIX MINUTES SANS REDEMANDER (06/12/2026). Cette mémoire vit aussi
+ * longtemps que l'onglet ou l'application : une rubrique lue une fois n'était plus jamais
+ * redemandée, et l'application ouverte depuis l'avant-veille montrait, le dimanche du
+ * marathon de Valence, les articles du 4 décembre. Au-delà de `FRAICHEUR_MS`, on affiche
+ * ce qu'on a et on redemande aussitôt.
  */
-const memoire = new Map<Cat, Item[]>();
+const FRAICHEUR_MS = 10 * 60 * 1000;
+const memoire = new Map<Cat, { items: Item[]; at: number }>();
 const enVol = new Map<Cat, Promise<Item[]>>();
+const frais = (c: Cat) => { const m = memoire.get(c); return !!m && Date.now() - m.at < FRAICHEUR_MS; };
 function lireRubrique(c: Cat, forcer = false): Promise<Item[]> {
-  if (!forcer && memoire.has(c)) return Promise.resolve(memoire.get(c)!);
-  if (!forcer && enVol.has(c)) return enVol.get(c)!;
+  if (!forcer && frais(c)) return Promise.resolve(memoire.get(c)!.items);
+  if (enVol.has(c)) return enVol.get(c)!;
   const p = fetch(`/api/community/news?cat=${c}`)
     .then((r) => r.json())
-    .then((j) => { const items: Item[] = Array.isArray(j.items) ? j.items : []; if (items.length) memoire.set(c, items); return items; })
-    .catch(() => [] as Item[])
+    .then((j) => {
+      const items: Item[] = Array.isArray(j.items) ? j.items : [];
+      if (items.length) memoire.set(c, { items, at: Date.now() });
+      // Une réponse vide (sources injoignables) n'efface pas ce qu'on avait déjà.
+      return items.length ? items : memoire.get(c)?.items ?? [];
+    })
+    .catch(() => memoire.get(c)?.items ?? [])
     .finally(() => enVol.delete(c));
   enVol.set(c, p);
   return p;
@@ -184,18 +197,37 @@ function lireRubrique(c: Cat, forcer = false): Promise<Item[]> {
 export function CommunityFeed({ initial }: { initial?: Item[] | null }) {
   const { t, lang } = useT();
   const tr = (k: string) => L[lang]?.[k] ?? L.fr[k] ?? k;
-  if (initial?.length && !memoire.has("all")) memoire.set("all", initial);
+  // Le fil du serveur est du quart d'heure : il remplace une mémoire qui ne l'est plus.
+  if (initial?.length && !frais("all")) memoire.set("all", { items: initial, at: Date.now() });
   const [cat, setCat] = useState<Cat>("all");
-  const [items, setItems] = useState<Item[]>(() => memoire.get("all") ?? []);
+  const [items, setItems] = useState<Item[]>(() => memoire.get("all")?.items ?? []);
   const [loading, setLoading] = useState(() => !memoire.has("all"));
+  // Rafraîchissement d'une rubrique déjà affichée : seule l'icône tourne, sans squelette.
+  const [rafraichit, setRafraichit] = useState(false);
 
+  // Une réponse arrivée après un changement de rubrique ne doit pas remplacer la nouvelle.
+  const catCourante = useRef<Cat>(cat);
+  catCourante.current = cat;
   const load = (c: Cat, forcer = false) => {
-    const deja = !forcer && memoire.get(c);
-    if (deja) { setItems(deja); setLoading(false); return; }
-    setLoading(true);
-    void lireRubrique(c, forcer).then((x) => { setItems(x); setLoading(false); });
+    const deja = memoire.get(c);
+    if (deja) { setItems(deja.items); setLoading(false); }
+    if (deja && !forcer && frais(c)) return;
+    // Rien en mémoire : on attend. Une mémoire périmée reste affichée pendant qu'on redemande.
+    if (!deja) setLoading(true);
+    setRafraichit(true);
+    void lireRubrique(c, true).then((x) => { if (catCourante.current === c) { setItems(x); setLoading(false); } }).finally(() => setRafraichit(false));
   };
   useEffect(() => { load(cat); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [cat]);
+  // ⚠️ L'application native reste montée sur cette page des jours entiers : au retour au
+  // premier plan, le composant ne se remonte pas. On redemande alors la rubrique si elle
+  // n'est plus fraîche.
+  useEffect(() => {
+    const auRetour = () => { if (document.visibilityState === "visible" && !frais(catCourante.current)) load(catCourante.current); };
+    document.addEventListener("visibilitychange", auRetour);
+    window.addEventListener("pageshow", auRetour);
+    return () => { document.removeEventListener("visibilitychange", auRetour); window.removeEventListener("pageshow", auRetour); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const itemCat = (it: Item): Cat => (cat !== "all" ? cat : catOf(it.title));
 
@@ -218,7 +250,7 @@ export function CommunityFeed({ initial }: { initial?: Item[] | null }) {
           const Icon = THEME[c].icon;
           const active = cat === c;
           // Précharger au survol / au toucher : la rubrique est souvent prête avant le clic.
-          const precharger = () => { if (!memoire.has(c)) void lireRubrique(c); };
+          const precharger = () => { if (!frais(c)) void lireRubrique(c); };
           return (
             <button key={c} onClick={() => setCat(c)} onPointerEnter={precharger} onTouchStart={precharger} onFocus={precharger}
               className={`relative inline-flex flex-shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${active ? "text-white" : "bg-white text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-50"}`}>
@@ -227,9 +259,9 @@ export function CommunityFeed({ initial }: { initial?: Item[] | null }) {
             </button>
           );
         })}
-        <button onClick={() => load(cat, true)} disabled={loading} title={tr("refresh")} aria-label={tr("refresh")}
+        <button onClick={() => load(cat, true)} disabled={loading || rafraichit} title={tr("refresh")} aria-label={tr("refresh")}
           className="ml-auto flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white text-zinc-500 ring-1 ring-zinc-200 transition-colors hover:bg-zinc-50 disabled:opacity-50">
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-4 w-4 ${loading || rafraichit ? "animate-spin" : ""}`} />
         </button>
       </div>
 
