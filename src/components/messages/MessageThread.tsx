@@ -27,6 +27,8 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Loader2, Paperclip, Trash2, FileText, X, Mail, Search, GraduationCap, ChevronLeft, Copy, MoreHorizontal, UserPlus, MessageCircle } from "lucide-react";
 import { timeAgo } from "@/lib/utils/time";
+import { useFuseau } from "@/lib/time/FuseauProvider";
+import { formatInstant, jourCivil } from "@/lib/time/fuseau";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
@@ -53,7 +55,7 @@ const M: Record<string, Record<string, string>> = {
     "suppr": "Supprimer", "supprime": "Message supprimé", "annuler": "Annuler",
     "mail": "Écrire par e-mail", "mailNote": "Tes messages au coach arrivent aussi directement dans sa boîte mail.",
     "messages": "Messages", "copier": "Copier", "copie": "Message copié", "envoye": "Envoyé", "envoi": "Envoi…",
-    "plusAmi": "Vous ne vous suivez plus mutuellement : tu ne peux plus écrire à {nom}. Suivez-vous de nouveau depuis le Club pour reprendre la conversation.",
+    "plusAmi": "Vous ne vous suivez plus mutuellement : tu ne peux plus écrire à {nom}. Suivez-vous de nouveau depuis son profil pour reprendre la conversation.",
     "erreurLecture": "Tes messages n'ont pas pu être chargés. Recharge la page dans un instant.",
     "profil": "Voir le profil", "supprFail": "Suppression impossible, le message est revenu", "restFail": "Restauration impossible",
     "actions": "Actions sur le message", "nonLu": "Nouveau",
@@ -77,7 +79,7 @@ const M: Record<string, Record<string, string>> = {
     "suppr": "Delete", "supprime": "Message deleted", "annuler": "Undo",
     "mail": "Write by email", "mailNote": "Your messages to the coach also land straight in their inbox.",
     "messages": "Messages", "copier": "Copy", "copie": "Message copied", "envoye": "Sent", "envoi": "Sending…",
-    "plusAmi": "You no longer follow each other: you can't write to {nom} anymore. Follow each other again from the Club to pick the conversation back up.",
+    "plusAmi": "You no longer follow each other: you can't write to {nom} anymore. Follow each other again from their profile to pick the conversation back up.",
     "erreurLecture": "Your messages couldn't be loaded. Reload the page in a moment.",
     "profil": "View profile", "supprFail": "Couldn't delete — the message is back", "restFail": "Couldn't restore",
     "actions": "Message actions", "nonLu": "New",
@@ -101,7 +103,7 @@ const M: Record<string, Record<string, string>> = {
     "suppr": "Löschen", "supprime": "Nachricht gelöscht", "annuler": "Rückgängig",
     "mail": "Per E-Mail schreiben", "mailNote": "Deine Nachrichten an den Coach landen auch direkt in seinem Postfach.",
     "messages": "Nachrichten", "copier": "Kopieren", "copie": "Nachricht kopiert", "envoye": "Gesendet", "envoi": "Wird gesendet…",
-    "plusAmi": "Ihr folgt euch nicht mehr gegenseitig: Du kannst {nom} nicht mehr schreiben. Folgt euch im Club wieder, um das Gespräch fortzusetzen.",
+    "plusAmi": "Ihr folgt euch nicht mehr gegenseitig: Du kannst {nom} nicht mehr schreiben. Folgt euch über das Profil wieder, um das Gespräch fortzusetzen.",
     "erreurLecture": "Deine Nachrichten konnten nicht geladen werden. Lade die Seite gleich neu.",
     "profil": "Profil ansehen", "supprFail": "Löschen nicht möglich — die Nachricht ist zurück", "restFail": "Wiederherstellen nicht möglich",
     "actions": "Aktionen zur Nachricht", "nonLu": "Neu",
@@ -125,7 +127,7 @@ const M: Record<string, Record<string, string>> = {
     "suppr": "Eliminar", "supprime": "Mensaje eliminado", "annuler": "Deshacer",
     "mail": "Escribir por e-mail", "mailNote": "Tus mensajes al coach también llegan directamente a su correo.",
     "messages": "Mensajes", "copier": "Copiar", "copie": "Mensaje copiado", "envoye": "Enviado", "envoi": "Enviando…",
-    "plusAmi": "Ya no os seguís mutuamente: no puedes escribir a {nom}. Volved a seguiros desde el Club para retomar la conversación.",
+    "plusAmi": "Ya no os seguís mutuamente: no puedes escribir a {nom}. Volved a seguiros desde su perfil para retomar la conversación.",
     "erreurLecture": "No se pudieron cargar tus mensajes. Recarga la página en un momento.",
     "profil": "Ver perfil", "supprFail": "No se pudo eliminar: el mensaje ha vuelto", "restFail": "No se pudo restaurar",
     "actions": "Acciones del mensaje", "nonLu": "Nuevo",
@@ -149,7 +151,7 @@ const M: Record<string, Record<string, string>> = {
     "suppr": "Eliminar", "supprime": "Mensagem eliminada", "annuler": "Anular",
     "mail": "Escrever por e-mail", "mailNote": "As tuas mensagens ao coach também chegam diretamente à caixa de correio dele.",
     "messages": "Mensagens", "copier": "Copiar", "copie": "Mensagem copiada", "envoye": "Enviada", "envoi": "A enviar…",
-    "plusAmi": "Já não se seguem mutuamente: não podes escrever a {nom}. Voltem a seguir-se no Clube para retomar a conversa.",
+    "plusAmi": "Já não se seguem mutuamente: não podes escrever a {nom}. Voltem a seguir-se a partir do perfil para retomar a conversa.",
     "erreurLecture": "Não foi possível carregar as tuas mensagens. Recarrega a página daqui a pouco.",
     "profil": "Ver perfil", "supprFail": "Não foi possível eliminar — a mensagem voltou", "restFail": "Não foi possível restaurar",
     "actions": "Ações da mensagem", "nonLu": "Nova",
@@ -166,7 +168,6 @@ const M: Record<string, Record<string, string>> = {
 };
 
 /** « 2026-09-30 » d'un horodatage, en heure locale — la clé des séparateurs de jour. */
-const jourDe = (ts: string) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 type Ami = { id: string; nom: string; avatar?: string | null };
 /** Un abonné ou un abonnement : on le TROUVE ici ; écrire reste réservé aux amis (suivi réciproque). */
@@ -195,6 +196,9 @@ function Avatar({ coach, nom, src, taille = "md", anneau }: { coach?: boolean; n
 
 export function MessageThread({ initial, lectureEnEchec = false }: { initial: Msg[]; lectureEnEchec?: boolean }) {
   const { lang } = useT();
+  // ⚠️ Le premier fil s'ouvre DÈS le rendu serveur : ses heures doivent s'y écrire dans le fuseau
+  // du coureur, pas dans celui du serveur (UTC), sinon React #418 (constaté le 06/12/2026).
+  const tz = useFuseau();
   const d = M[lang] ?? M.fr;
   const tr = (k: string, p?: Record<string, string>) => { let s = d[k] ?? M.fr[k] ?? k; for (const [c, v] of Object.entries(p ?? {})) s = s.split(`{${c}}`).join(v); return s; };
   const [msgs, setMsgs] = useState<Msg[]>(initial);
@@ -410,17 +414,20 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
     try { await navigator.clipboard.writeText(texte); toast(d["copie"]); } catch { /* presse-papiers refusé */ }
   };
 
-  const heure = (ts: string) => new Date(ts).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+  const heure = (ts: string) => formatInstant(ts, lang, tz, { hour: "2-digit", minute: "2-digit" });
   const repere = (ts: string) => {
-    const j = jourDe(ts), auj = jourDe(new Date().toISOString());
-    const hier = jourDe(new Date(Date.now() - 864e5).toISOString());
-    const jour = j === auj ? d["aujourdhui"] : j === hier ? d["hier"] : new Date(ts).toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "short" });
+    const j = jourCivil(ts, tz), auj = jourCivil(Date.now(), tz);
+    const hier = jourCivil(Date.now() - 864e5, tz);
+    const jour = j === auj ? d["aujourdhui"] : j === hier ? d["hier"] : formatInstant(ts, lang, tz, { weekday: "short", day: "numeric", month: "short" });
     return `${jour} ${heure(ts)}`;
   };
   const nomConv = aQui ? (amis.find((a) => a.id === aQui)?.nom ?? nomDe(aQui)) : d["coachYou"];
   const avatarConv = aQui ? (amiDe(aQui)?.avatar ?? procheDe(aQui)?.avatar) : null;
   /** Une conversation avec quelqu'un qui n'est pas (ou plus) un ami : on le dit, au lieu d'un champ qui échoue. */
   const plusAmi = !!aQui && amisLus && !amiDe(aQui);
+  // Tant que la liste d'amis n'est pas lue, on ne sait pas si l'écriture est permise : pas de
+  // champ « Écris un message » qu'on retirerait une seconde plus tard. (En panne, le serveur tranche.)
+  const attenteAmis = !!aQui && !amisLus && !amisEchec;
   const lien = aQui ? procheDe(aQui) : undefined;
   const texteLien = (p: Proche) => p.ami ? d["ami"] : p.jeSuis === "pending" ? d["demande"] : p.ilMeSuit ? d["teSuit"] : d["tuSuis"];
   /** Rien d'ouvert : ni ami choisi, ni historique avec le coach. */
@@ -523,7 +530,7 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
                     <span className={`block truncate text-[15px] ${c.nonLu ? "font-bold text-zinc-900" : "font-medium text-zinc-900"}`}>{c.nom}</span>
                     <span className={`flex min-w-0 items-baseline gap-1 text-[13px] ${c.nonLu ? "font-semibold text-zinc-900" : "text-zinc-500"}`}>
                       <span className="truncate">{apercu}</span>
-                      {c.dernier && <span className="flex-shrink-0">· {timeAgo(c.dernier.ts, lang)}</span>}
+                      {c.dernier && <span className="flex-shrink-0" suppressHydrationWarning>· {timeAgo(c.dernier.ts, lang)}</span>}
                     </span>
                   </span>
                   {c.nonLu && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full bg-emerald-500" aria-label={d["nonLu"]} />}
@@ -600,7 +607,7 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
               : `rounded-3xl ${colleAvant ? "rounded-tl-md" : ""} ${colleApres ? "rounded-bl-md" : ""}`;
             return (
               <Fragment key={m.id}>
-                {marque && <div className="pb-2 pt-4 text-center text-[11px] font-medium text-zinc-500">{repere(m.ts)}</div>}
+                {marque && <div className="pb-2 pt-4 text-center text-[11px] font-medium text-zinc-500" suppressHydrationWarning>{repere(m.ts)}</div>}
                 <div className={`group flex items-end gap-2 ${colleAvant ? "mt-0.5" : "mt-2"} ${moi ? "justify-end" : "justify-start"}`}>
                   {!moi && (colleApres
                     ? <span className="w-7 flex-shrink-0" />
@@ -679,8 +686,13 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
                   : tr("plusAmi", { nom: nomConv })}
               </p>
             )}
+            {!lien?.ilMeSuit && !lien?.jeSuis && aQui && (
+              <Link href={`/dashboard/athletes/${aQui}`} className="mt-2 inline-block text-[13px] font-semibold text-emerald-700 hover:underline">{d["profil"]}</Link>
+            )}
             {erreur && <p role="alert" className="mt-2 text-[13px] text-red-700">{erreur}</p>}
           </div>
+        ) : attenteAmis ? (
+          <p role="status" className="border-t border-zinc-100 px-4 py-4 text-center text-[13px] text-zinc-500">{d["chargement"]}</p>
         ) : (
           <>
             {erreur && <p role="alert" className="mx-3 mb-2 rounded-xl bg-red-50 px-3 py-2 text-[13px] text-red-700 sm:mx-4">{erreur}</p>}

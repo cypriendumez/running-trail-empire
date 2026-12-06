@@ -125,5 +125,26 @@ test("l'aide n'envoie plus « parler à l'équipe » dans la messagerie", () => 
     assert.ok(!/Messagerie|über Nachrichten|desde Mensajería|das Mensagens|from Messages/.test(readFileSync(f, "utf8")), `${f} renvoie encore à la messagerie`);
 });
 
+test("le fil ouvert au rendu serveur écrit ses heures dans le fuseau du coureur (React #418, 06/12/2026)", () => {
+  const v = codeNu(VUE);
+  // Le serveur tourne en UTC : « 17:18 » à Paris s'y écrivait « 16:18 », et React jetait #418.
+  assert.ok(!/toLocale(Time|Date)?String\(/.test(v), "une heure du fil est écrite dans le fuseau de la machine");
+  assert.match(v, /const tz = useFuseau\(\);/, "le fuseau du coureur n'est pas lu");
+  assert.match(v, /const heure = \(ts: string\) => formatInstant\(ts, lang, tz,/, "l'heure d'un message ignore le fuseau");
+  assert.match(v, /const j = jourCivil\(ts, tz\), auj = jourCivil\(Date\.now\(\), tz\);/, "« aujourd'hui » se juge dans le fuseau du serveur");
+  assert.match(v, /suppressHydrationWarning>· \{timeAgo\(/, "« il y a N min » peut différer d'une minute entre serveur et navigateur");
+});
+
+test("pas de « Club » fantôme, pas de champ d'écriture avant de savoir qu'on peut écrire", () => {
+  const v = codeNu(VUE);
+  for (const lg of ["fr", "en", "de", "es", "pt"]) {
+    const bloc = v.slice(v.indexOf(`  ${lg}: {`), v.indexOf("\n  },", v.indexOf(`  ${lg}: {`)));
+    const plusAmi = /"plusAmi": "([^"]+)"/.exec(bloc)?.[1] ?? "";
+    assert.ok(plusAmi && !/Club/.test(plusAmi), `${lg} : « plusAmi » renvoie à un « Club » absent du menu`);
+  }
+  assert.match(v, /const attenteAmis = !!aQui && !amisLus && !amisEchec;/);
+  assert.match(v, /\) : attenteAmis \? \(\s*<p role="status"/, "le champ « Écris un message » s'affiche avant de savoir si l'écriture est permise");
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
