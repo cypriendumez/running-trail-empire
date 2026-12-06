@@ -74,11 +74,11 @@ export function ActionCarte({ label, onClick, coche, disabled, danger, etroit, c
 export function GrosBouton({ label, teinte, onClick, disabled, compact, children }: { label: string; teinte: "emerald" | "rouge"; onClick: () => void; disabled?: boolean; compact?: boolean; children: ReactNode }) {
   const vert = teinte === "emerald";
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={`-mt-3 flex w-24 flex-col items-center gap-1.5 disabled:opacity-40 ${compact ? "md:mt-0 md:w-20 md:gap-1" : ""}`}>
+    <button type="button" onClick={onClick} disabled={disabled} className={`-mt-3 flex w-24 flex-col items-center gap-1.5 disabled:opacity-40 ${compact ? "md:mt-0 md:w-auto md:min-w-20 md:gap-1 md:px-1" : ""}`}>
       <span className={`flex h-[76px] w-[76px] items-center ${compact ? "md:h-12 md:w-12" : ""} justify-center rounded-full text-white transition-transform active:scale-95 ${vert ? "bg-emerald-600 shadow-[0_10px_24px_-10px_rgba(5,150,105,0.9)]" : "bg-red-600 shadow-[0_2px_8px_rgba(0,0,0,0.15)]"}`}>
         {children}
       </span>
-      <span className={`w-full truncate text-center text-[14px] font-bold ${compact ? "md:text-[12px]" : ""} ${vert ? "text-emerald-700" : "text-red-700"}`}>{label}</span>
+      <span className={`w-full truncate text-center text-[14px] font-bold ${compact ? "md:w-auto md:overflow-visible md:text-[12px]" : ""} ${vert ? "text-emerald-700" : "text-red-700"}`}>{label}</span>
     </button>
   );
 }
