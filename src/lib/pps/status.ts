@@ -72,12 +72,48 @@ export type PpsVerdict =
 const jour = 86400000;
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** Date valide au format AAAA-MM-JJ, ou `null`. On ne devine jamais une date bancale. */
+/**
+ * Date valide au format AAAA-MM-JJ, ou `null`. On ne devine jamais une date bancale.
+ *
+ * ⚠️ STRICTE (06/12/2026) : `new Date("2027-02-30")` donne le 2 mars sans erreur. Le jour
+ * relu doit être celui écrit, sinon un « 30 février » deviendrait une échéance réelle.
+ */
 export function parseJour(s: string | null | undefined): Date | null {
-  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
   const d = new Date(`${s}T12:00:00`);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return Number.isNaN(d.getTime()) || iso(d) !== s ? null : d;
 }
+
+/** Le jour AAAA-MM-JJ existe-t-il vraiment ? (Refuse « 2026-13-45 » et « 2027-02-30 ».) */
+export const jourValide = (s: unknown): s is string => typeof s === "string" && parseJour(s) !== null;
+
+/**
+ * SAISIE DE LA DATE COMME ELLE EST IMPRIMÉE SUR LE PASS (« EXPIRE LE 24/03/2027 »).
+ *
+ * ⚠️ POURQUOI PAS `<input type="date">` (06/12/2026) : vide, Safari y affiche la date du
+ * jour en gris, et le champ « Expire le » semblait déjà rempli avec aujourd'hui. On tape
+ * donc les chiffres ; les barres se placent seules (le clavier numérique du téléphone
+ * n'en a pas).
+ */
+export function formaterSaisieDate(texte: string): string {
+  // Une date ISO collée (« 2027-03-24 ») est remise dans l'ordre du pass, pas lue « 20/27/0324 ».
+  const isoColle = /^\s*(\d{4})-(\d{2})-(\d{2})\s*$/.exec(texte);
+  if (isoColle) return `${isoColle[3]}/${isoColle[2]}/${isoColle[1]}`;
+  const c = texte.replace(/\D/g, "").slice(0, 8);
+  return [c.slice(0, 2), c.slice(2, 4), c.slice(4)].filter(Boolean).join("/");
+}
+
+/** « 24/03/2027 » → « 2027-03-24 » ; une saisie incomplète ou impossible → `null`. */
+export function saisieVersJour(texte: string): string | null {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texte.trim());
+  if (!m) return null;
+  const jourIso = `${m[3]}-${m[2]}-${m[1]}`;
+  return jourValide(jourIso) ? jourIso : null;
+}
+
+/** « 2027-03-24 » → « 24/03/2027 » (vide si la date n'est pas valide). */
+export const jourVersSaisie = (jourIso: string | null | undefined): string =>
+  jourValide(jourIso) ? `${jourIso.slice(8, 10)}/${jourIso.slice(5, 7)}/${jourIso.slice(0, 4)}` : "";
 
 /**
  * Date d'expiration : délivrance + 12 mois.
