@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { challengeProgress, challengeLeaderboard, daysLeft, notStarted, type Challenge, type ChallengeWorkout } from "@/lib/challenges/progress";
 import { ClubsHub, type ClubVue, type DefiVue } from "@/components/clubs/ClubsHub";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Clubs & Défis" };
+export const generateMetadata = metadataTitre("clubs");
 
 /**
  * Clubs et défis.

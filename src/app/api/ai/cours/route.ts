@@ -66,11 +66,13 @@ export async function POST(req: Request) {
     supabase.from("hrv_data").select(COLONNES_VFC).eq("user_id", user.id).order("date", { ascending: false }).limit(14),
     supabase.from("sleep_data").select("total_sleep_min,sleep_score").eq("user_id", user.id).order("date", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "planned_race").order("created_at", { ascending: false }).limit(20),
-    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    // `order` + `limit(1)` : deux lignes faisaient échouer `maybeSingle()` en PGRST116, que
+    // `estUnePanne` range parmi les absences, et le chat disait « aucun objectif » (06/12/2026).
+    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // ── Espace coach (/admin) : le plan réellement prescrit, les messages, le conseil hebdo ──
     supabase.from("notifications").select("title,body,data").eq("user_id", user.id).eq("type", "coach_session").order("created_at", { ascending: false }).limit(40),
     supabase.from("notifications").select("body,data,created_at").eq("user_id", user.id).eq("type", "coach_message").order("created_at", { ascending: false }).limit(3),
-    supabase.from("training_plans").select("goal:name, race_date").eq("user_id", user.id).eq("is_active", true).maybeSingle(),
+    supabase.from("training_plans").select("goal:name, race_date").eq("user_id", user.id).eq("is_active", true).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // La VMA et la FC max du COACH (06/12/2026) : le chat lisait le dernier test seul et disait
     // « VMA non renseignée » à un coureur dont le plan roulait sur une VMA estimée.
     lireSeancesVma(supabase, user.id),
@@ -147,6 +149,14 @@ export async function POST(req: Request) {
   const coachMsgs = ((coachMsgRes.data ?? []) as { body: string | null; data: { subject?: string; body?: string } }[])
     .map((m) => (m.data?.subject ? `[${m.data.subject}] ` : "") + String(m.data?.body ?? m.body ?? "").slice(0, 160)).filter(Boolean);
   const plan = planRes.data as { goal?: string | null; race_date?: string | null } | null;
+  // Profil illisible : la ligne disparaît (la panne est déjà annoncée plus haut). Âge inconnu :
+  // rien plutôt que « ? ans », que le modèle lisait comme une donnée (06/12/2026).
+  const ligneProfil = pannes.has("profil") ? "" : [
+    num(profile?.age) ? `${num(profile?.age)} ans` : "",
+    profile?.gender ? String(profile.gender) : "",
+    num(profile?.weight_kg) ? `${num(profile?.weight_kg)} kg` : "",
+    num(profile?.height_cm) ? `${num(profile?.height_cm)} cm` : "",
+  ].filter(Boolean).join(" · ") || "âge, poids et taille non renseignés";
 
   // ⚠️ « TU ES LE COACH » FAISAIT PARLER LE MODÈLE DE LUI-MÊME (02/10/2026) : « en tant que
   // LE coach, je suis catégorique ». Un entraîneur ne se présente pas à chaque réponse —
@@ -161,8 +171,7 @@ export async function POST(req: Request) {
 ${enteteTemps(todayStr)}
 
 DOSSIER DE L'ATHLÈTE (personnalise chaque réponse avec — sans le réciter) :
-${lecturesIllisibles ? `- ⚠️ Momentanément illisibles : ${lecturesIllisibles}. Ce qui est illisible ne se commente pas : n'affirme ni son absence ni son contenu.\n` : ""}- ${profile?.age ?? "?"} ans${profile?.gender ? ` · ${profile.gender}` : ""}${num(profile?.weight_kg) ? ` · ${num(profile?.weight_kg)} kg` : ""}${num(profile?.height_cm) ? ` · ${num(profile?.height_cm)} cm` : ""}
-- VMA ${vmaKmh != null ? `${vmaKmh} km/h (${vmaOrigine})` : vmaIllisible ? "momentanément illisible (ne donne aucune allure chiffrée)" : "inconnue (aucun test ni séance exploitable)"}${fcMax ? ` · FC max ${fcMax}` : fcMaxLue === undefined ? " · FC max momentanément illisible (ne donne aucune zone en bpm)" : " · FC max inconnue"}${baseline?.resting_hr ? ` · FC repos ${baseline.resting_hr}` : ""}
+${lecturesIllisibles ? `- ⚠️ Momentanément illisibles : ${lecturesIllisibles}. Ce qui est illisible ne se commente pas : n'affirme ni son absence ni son contenu.\n` : ""}${ligneProfil ? `- ${ligneProfil}\n` : ""}- VMA ${vmaKmh != null ? `${vmaKmh} km/h (${vmaOrigine})` : vmaIllisible ? "momentanément illisible (ne donne aucune allure chiffrée)" : "inconnue (aucun test ni séance exploitable)"}${fcMax ? ` · FC max ${fcMax}` : fcMaxLue === undefined ? " · FC max momentanément illisible (ne donne aucune zone en bpm)" : " · FC max inconnue"}${baseline?.resting_hr ? ` · FC repos ${baseline.resting_hr}` : ""}
 - Charge : ${pannes.has("seances") ? "séances momentanément illisibles (ne commente ni la charge, ni la cadence, ni les dernières séances)" : `${weekKm.toFixed(0)} km et ${sessions7} séance(s) sur 7 j (moy. 4 sem. : ${avg4wk.toFixed(0)} km/sem → rampe ${rampPct > 0 ? "+" : ""}${rampPct} %${rampPct > 10 ? " ⚠️ au-dessus des +10 %/sem recommandés" : ""}) · ${elevWeek} m D+ /7 j`}${cadence ? `\n- Cadence moyenne récente : ${cadence} spm` : ""}
 - Récupération : ${pannes.has("sommeil") ? "sommeil momentanément illisible" : sleep ? `sommeil ${Math.round(num(sleep.total_sleep_min) / 60)} h (score ${sleep.sleep_score ?? "?"}/100)` : "n/c"}${pannes.has("vfc") ? " · VFC momentanément illisible" : ""}${hrvLatest != null ? ` · VFC (${precisionMetrique(metriqueVfc)}) ${hrvLatest} ms${hrvBase ? ` (base ${hrvBase} → ${hrvLatest < hrvBase * 0.92 ? "basse : fatigue probable" : "normale"})` : ""}` : ""}
 ${lastSessions ? `- Dernières séances : ${lastSessions}` : ""}${nextRace ? `\n- Prochaine course : ${courseDatee(`${nextRace.name}${nextRace.distanceKm ? ` (${nextRace.distanceKm} km)` : ""}`, nextRace.date, todayStr)}` : ""}${obj?.race ? `\n- OBJECTIF déclaré : ${obj.race}${obj.distanceKm ? ` (${obj.distanceKm} km)` : ""}${obj.raceDate ? `, ${echeance(obj.raceDate, todayStr)}` : ""}${obj.targetTime ? ` en ${obj.targetTime}` : ""}${obj.targetPace ? ` (${obj.targetPace})` : ""} — oriente tes conseils vers cet objectif` : ""}

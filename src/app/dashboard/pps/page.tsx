@@ -19,9 +19,10 @@ import { normLang } from "@/lib/i18n/translations";
 import { ShieldCheck, ExternalLink, Award, ArrowRight } from "lucide-react";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { estOfficielle } from "@/lib/coach/prochaineCourse";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Pass Prévention Santé" };
+export const generateMetadata = metadataTitre("pps");
 
 export default async function PpsPage() {
   const sb = await createClient();

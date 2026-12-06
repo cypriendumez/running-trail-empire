@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import { notFound, redirect } from "next/navigation";
+import { titrePage } from "@/lib/i18n/titresPages";
 import { createClient } from "@/lib/supabase/server";
 import { FicheModele } from "@/components/shop/FicheModele";
 import { parSlug, alternatives } from "@/lib/shop/catalogue";
@@ -20,7 +21,7 @@ import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const m = parSlug(slug);
-  return { title: m ? `${m.marque} ${m.nom}` : "Modèle" };
+  return { title: m ? `${m.marque} ${m.nom}` : await titrePage("modele") };
 }
 
 

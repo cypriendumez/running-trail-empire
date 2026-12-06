@@ -10,8 +10,9 @@ import { appliquerDetailsMasques, COLONNES_ACTIVITE_PUBLIQUE, estComptePrive, et
 import { ProfilAthlete } from "@/components/social/ProfilAthlete";
 import { PROFIL_I18N } from "@/components/social/profilI18n";
 import { getPublicLang } from "@/lib/i18n/serverLang";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Profil" };
+export const generateMetadata = metadataTitre("profil");
 
 /**
  * LE PROFIL D'UN ATHLÈTE — /dashboard/athletes/<id> (29/11/2026).

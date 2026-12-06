@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import type { Metadata } from "next";
+import { langueDesTitres, TITRES_PAGES } from "@/lib/i18n/titresPages";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { normLang } from "@/lib/i18n/translations";
@@ -18,7 +19,8 @@ import { FicheIndicateur } from "@/components/indicateurs/FicheIndicateur";
  */
 export async function generateMetadata({ params }: { params: Promise<{ cle: string }> }): Promise<Metadata> {
   const { cle } = await params;
-  return { title: estIndicateur(cle) ? titresIndicateurs("fr")[cle] : "Indicateur" };
+  const lang = await langueDesTitres();
+  return { title: estIndicateur(cle) ? titresIndicateurs(lang)[cle] : TITRES_PAGES.indicateur[lang] };
 }
 
 export default async function PageIndicateur({ params }: { params: Promise<{ cle: string }> }) {

@@ -10,9 +10,10 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Plans d'entraînement" };
+export const generateMetadata = metadataTitre("plans");
 
 /**
  * PLANS TOUT CONSTRUITS — page serveur.

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 /**
  * ⚠️ LE TITRE VIT ICI PARCE QUE LA PAGE EST UN COMPOSANT CLIENT. Next interdit
@@ -8,7 +8,7 @@ import type { Metadata } from "next";
  * ⚠️ ET CETTE ERREUR NE SE VOIT QU'AU BUILD : `tsc` passe, la suite de tests passe.
  * C'est ce qui distingue `npm run verify` de `npm run build`.
  */
-export const metadata: Metadata = { title: "Sync Montre" };
+export const generateMetadata = metadataTitre("sync");
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return <>{children}</>;

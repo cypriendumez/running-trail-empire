@@ -7,8 +7,9 @@ import { lireEfforts } from "@/lib/segments/efforts";
 import { SegmentList, type SegmentVue } from "@/components/segments/SegmentList";
 import { getAccountLang } from "@/lib/i18n/serverLang";
 import { T, fill } from "@/lib/i18n/translations";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Segments" };
+export const generateMetadata = metadataTitre("segments");
 
 /**
  * Les segments ne sont pas dessinés à la main : ils sont DÉTECTÉS dans l'historique,

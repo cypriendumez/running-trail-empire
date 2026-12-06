@@ -19,10 +19,11 @@ import { seLitEnVitesse, vitesseKmh, kmhDepuisAllure, fmtKmh } from "@/lib/activ
 import { T } from "@/lib/i18n/translations";
 import { pausesDeTrace, vitesseEnMouvement, dureeCourte } from "@/lib/activities/pauses";
 import { journaliserTraceIllisible } from "@/lib/journal/traceIllisible";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Séance" };
+export const generateMetadata = metadataTitre("seance");
 
 const hhmm = (s: number) => {
   const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);

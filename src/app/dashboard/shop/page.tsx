@@ -14,8 +14,9 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Comparateur" };
+export const generateMetadata = metadataTitre("comparateur");
 
 /**
  * LE COMPARATEUR D'ÉQUIPEMENT.
