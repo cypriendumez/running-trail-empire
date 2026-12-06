@@ -301,5 +301,16 @@ test("@Cartographe (n°82) : sa fiche, sa méthode et sa routine gardent les rè
   assert.ok(existsSync("ops/parcours/SOURCES.md") && existsSync("ops/parcours/JOURNAL.md"), "registre ou journal absents : l'agent ne garde plus la mémoire de ses passages");
 });
 
+test("aucune mention @ nue dans les textes des routines : sur GitHub, elle notifie un vrai compte (radar, PR 146)", () => {
+  // Correction 17 : un `@Nom` en clair recopié dans une PR notifie l'utilisateur GitHub du même nom.
+  assert.ok(CONSTITUTION.includes("17. **Aucune mention `@` nue sur GitHub"), "la correction en vigueur n°17 a disparu de la constitution");
+  const dossier = "ops/direction/routines";
+  for (const f of readdirSync(dossier).filter((x) => x.endsWith(".md"))) {
+    const texte = readFileSync(`${dossier}/${f}`, "utf8");
+    const nues = texte.match(/(?<![`\w])@(?!cypriendumez\b)[A-Za-zÀ-ÿ<][\wÀ-ÿ>]*/g) ?? [];
+    assert.deepEqual(nues, [], `${f} : mention(s) @ hors accents graves`);
+  }
+});
+
 console.log(`\n${passed} test(s) de l'organigramme passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log(`  KO ${f}`); process.exit(1); }
