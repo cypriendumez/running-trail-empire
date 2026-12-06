@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { exigeAcces } from "@/lib/billing/guard";
 import { COLONNES_ACCES, profilPeut } from "@/lib/billing/access";
 import { generateContent, budget } from "@/lib/ai/gemini";
+import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import { faitsDeSeance, courseDuJour, TYPE_COURSE, type SeanceBrute, type ContexteSeance, type ObjectifAvecPrecedente } from "@/lib/ai/analyseSeance";
 import { inviteAnalyse } from "@/lib/ai/inviteAnalyse";
 import { serieVfc, COLONNES_VFC } from "@/lib/health/vfc";
@@ -91,6 +92,11 @@ export async function POST(req: Request) {
   //       Plafond du jour atteint pendant une mise à niveau : l'analyse déjà écrite reste lisible.
   const refus = await exigeAcces(supabase, user.id, "ia");
   if (refus) return memo?.body ? resservir() : refus.reponse;
+
+  // Aucune donnée vers Gemini sans l'accord santé ET l'accord IA (lib/ai/accordIA, 06/12/2026).
+  // L'analyse déjà écrite reste lisible : la relire n'envoie rien.
+  const sansAccord = refusSansAccordIA(user.app_metadata);
+  if (sansAccord) return memo?.body ? resservir() : sansAccord;
 
   // ── 3. La séance, et elle doit appartenir à l'appelant.
   const { data: seance, error: eSeance } = await supabase.from("workouts").select(COLS)

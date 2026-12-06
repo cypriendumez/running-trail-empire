@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { exigeAcces } from "@/lib/billing/guard";
 import { generateContent, budget } from "@/lib/ai/gemini";
+import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { prochaineCourse } from "@/lib/coach/prochaineCourse";
@@ -26,6 +27,10 @@ export async function POST(req: Request) {
   // route resterait appelable à la main, et c'est l'appel qui coûte.
   const refus = await exigeAcces(supabase, user.id, "ia");
   if (refus) return refus.reponse;
+
+  // Aucune donnée vers Gemini sans l'accord santé ET l'accord IA (lib/ai/accordIA, 06/12/2026).
+  const sansAccord = refusSansAccordIA(user.app_metadata);
+  if (sansAccord) return sansAccord;
 
   const { message, history } = await req.json() as { message: string; history?: Msg[] };
   if (!message?.trim()) return NextResponse.json({ error: "Question vide" }, { status: 400 });

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { AccordIA } from "@/components/auth/AccordIA";
 import Link from "next/link";
 import { CalendarRange, Loader2, Lock } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
@@ -27,7 +28,7 @@ const T: Record<string, { titre: string; sous: string; bouton: string; charge: s
 export function BilanSemaine({ ouvert }: { ouvert: boolean }) {
   const { lang } = useT();
   const t = T[lang] ?? T.fr;
-  const [etat, setEtat] = useState<"pret" | "charge" | "fait" | "verrou">(ouvert ? "pret" : "verrou");
+  const [etat, setEtat] = useState<"pret" | "charge" | "fait" | "verrou" | "accord">(ouvert ? "pret" : "verrou");
   const [texte, setTexte] = useState<string | null>(null);
   // Vrai quand `texte` vient du modèle, faux pour nos propres messages (quota, panne) :
   // seul un texte rédigé par l'IA porte la mention « Rédigé par IA » (règlement IA, art. 50 ;
@@ -39,6 +40,8 @@ export function BilanSemaine({ ouvert }: { ouvert: boolean }) {
     try {
       const r = await fetch("/api/ai/bilan", { method: "POST" });
       if (r.status === 402) { setEtat("verrou"); return; }
+      // 403 « accord_ia_requis » : le coureur n'a pas activé les textes rédigés par IA (06/12/2026).
+      if (r.status === 403) { const k = await r.clone().json().catch(() => null); if (k?.error === "accord_ia_requis") { setEtat("accord"); return; } }
       const j = await r.json().catch(() => null);
       const redige = r.status !== 429 && r.ok && j?.ok && typeof j.texte === "string";
       setParIa(redige);
@@ -61,6 +64,8 @@ export function BilanSemaine({ ouvert }: { ouvert: boolean }) {
           <span className="min-w-0 flex-1">{t.verrou}</span>
           <Link href="/pricing" className="text-xs font-semibold text-emerald-700 underline-offset-2 hover:underline">{t.verrouCta}</Link>
         </p>
+      ) : etat === "accord" ? (
+        <div className="mt-2.5"><AccordIA etat="inconnu" variante="demande" onReponse={(oui) => { if (oui) lire(); }} /></div>
       ) : etat === "fait" && texte ? (
         parIa ? (
           <div data-ai-generated>
