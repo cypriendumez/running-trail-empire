@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { AccordIA } from "@/components/auth/AccordIA";
 import Link from "next/link";
 import { Send, Loader2, GraduationCap, Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -54,6 +55,9 @@ export function CoursChat() {
   // (« formule_insuffisante ») que l'écran affichait TEL QUEL dans un toast d'erreur : un compte
   // gratuit lisait un code technique au lieu d'apprendre que la fonction est dans Starter.
   const [verrou, setVerrou] = useState(false);
+  // Textes IA non activés (403 « accord_ia_requis », 06/12/2026) : la question revient dans le champ.
+  const [sansAccordIA, setSansAccordIA] = useState(false);
+  const enAttente = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }); }, [messages, loading]);
@@ -82,6 +86,10 @@ export function CoursChat() {
         body: JSON.stringify({ message: q, history: messages }),
       });
       if (r.status === 402) { setVerrou(true); return; }
+      if (r.status === 403) {
+        const k = await r.clone().json().catch(() => null);
+        if (k?.error === "accord_ia_requis") { setMessages(messages); setInput(q); enAttente.current = q; setSansAccordIA(true); return; }
+      }
       const j = await r.json();
       if (r.status === 429) setMessages((m) => [...m, { role: "model", text: d.quota }]);
       else if (j.error) { toast.error(d.errReply); setMessages((m) => [...m, { role: "model", text: d.errReply }]); }
@@ -158,6 +166,9 @@ export function CoursChat() {
       </div>
 
       {/* Saisie */}
+      {sansAccordIA && (
+        <div className="border-t border-zinc-100 p-3"><AccordIA etat="inconnu" variante="demande" onReponse={(oui) => { if (!oui) return; setSansAccordIA(false); const q = enAttente.current; enAttente.current = null; if (q) sendRef.current?.(q); }} /></div>
+      )}
       {verrou && (
         <p className="flex flex-wrap items-center gap-2 border-t border-zinc-100 px-4 py-3 text-sm leading-relaxed text-zinc-700">
           <Lock className="h-3.5 w-3.5 flex-shrink-0 text-zinc-500" />

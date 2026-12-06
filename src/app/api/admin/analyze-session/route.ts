@@ -4,6 +4,7 @@ import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { buildAthleteContext, classifyRun, type AthleteContext } from "@/lib/ai/coachContext";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthCoachLines } from "@/data/healthCatalog";
 import { terrainCoachBlock } from "@/data/terrainCatalog";
@@ -70,6 +71,10 @@ export async function POST(req: Request) {
   if (!user_id || !date) return NextResponse.json({ error: "user_id et date requis" }, { status: 400 });
 
   const admin = createAdminClient();
+  // Un outil de l'admin n'envoie pas non plus le dossier d'un coureur à Gemini sans son accord IA (06/12/2026).
+  if (!(await accordIADuCompte(admin, user_id))) {
+    return NextResponse.json({ error: "Ce coureur n'a pas donné son accord pour les textes rédigés par IA : rien n'est envoyé à Gemini." }, { status: 409 });
+  }
   // select("*") volontaire : les colonnes de contexte (running_years, main_terrain,
   // elevation_pref) sont optionnelles — les nommer ferait échouer la requête tant que
   // la migration 007 n'est pas passée. Rien ne quitte le serveur (pas de clé exposée).

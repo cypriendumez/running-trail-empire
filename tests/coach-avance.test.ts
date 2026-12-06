@@ -156,7 +156,8 @@ test("Premium et essai seulement ; jamais le plan gratuit ; le plan ne dépend p
   // `planComplet` et pas seulement `plan_ia` : le plan gratuit (objectif seul) ne doit
   // jamais être relu par un modèle, quel que soit le tableau des droits.
   assert.match(src, /const coachAvance = planComplet && profilPeut\(acces, "plan_ia"\);/);
-  assert.match(src, /const relecture = coachAvance\s*\? await relireSemaine\(/);
+  // Depuis le 06/12/2026, il faut AUSSI l'accord IA du coureur (tests/accord-ia.test.ts).
+  assert.match(src, /const relecture = coachAvance && await accordIADuCompte\(admin as unknown as SupabaseClient, userId\)\s*\? await relireSemaine\(/);
   // 06/11/2026 : les séances passent par `aEcrire` (comparées à l'ancien plan avant d'être écrites).
   assert.match(src, /const aEcrire = semaineCoach\.filter\([\s\S]*?const rows = aEcrire\.map\(/, "les conseils n'atteindraient pas les séances enregistrées");
   assert.match(src, /\.\.\.\(relecture \? \{ relecture \} : \{\}\)/, "sans mémoire, chaque republication rappellerait le modèle");

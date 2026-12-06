@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { exigeAcces } from "@/lib/billing/guard";
 import { generateContent } from "@/lib/ai/gemini";
+import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import {
   contraintesDe, validerAjustement, empreintePlan, CONSIGNE_AJUSTEMENT, TYPE_PROPOSITION,
   type JourPlan, type Ajustement,
@@ -53,6 +54,10 @@ export async function POST(req: Request) {
   // ne CONSOMME rien : il dit seulement si la formule couvre la fonction (402 sinon).
   const refus = await exigeAcces(supabase, user.id, "plan_ia");
   if (refus) return refus.reponse;
+
+  // Aucune donnée vers Gemini sans l'accord santé ET l'accord IA (lib/ai/accordIA, 06/12/2026).
+  const sansAccord = refusSansAccordIA(user.app_metadata);
+  if (sansAccord) return sansAccord;
 
   const { week, qBudget, raisons, lang } = (await req.json().catch(() => ({}))) as {
     week?: JourPlan[]; qBudget?: number; raisons?: string[]; lang?: string;

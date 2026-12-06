@@ -21,12 +21,14 @@ import { validerRecordDeclare, type RecordDeclare } from "@/lib/dashboard/record
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { seancesSansRessenti } from "@/lib/dashboard/ressenti";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
-import { accesDe } from "@/lib/billing/access";
+import { accesDe, peut } from "@/lib/billing/access";
 import { estAdmin } from "@/lib/admin/acces";
 import { serieVfc } from "@/lib/health/vfc";
 import type { HRVData } from "@/types";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { AccordIA } from "@/components/auth/AccordIA";
+import { etatAccordIA } from "@/lib/auth/consentement";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Tableau de bord" };
@@ -292,6 +294,8 @@ export default async function DashboardPage() {
   // Le bilan du matin n'a PAS de carte sur le tableau de bord : Cyprien l'a retirée le 10/11/2026
   // (« vraiment nul » en tête de page). Il se remplit dans Santé › Récupération.
 
+  const etatIA = etatAccordIA(user.app_metadata);
+
   return (
     <>
     {/* ⚠️ LA DEMANDE D'AVIS NE PASSE PLUS AVANT LA SÉANCE DU JOUR. Posée en tête, elle
@@ -328,6 +332,10 @@ export default async function DashboardPage() {
       jourAujourdhui={streakToday}
       sansCourse={avisMedicalAttendu}
     />
+    {/* L'accord « textes rédigés par IA », demandé UNE fois à qui n'a jamais répondu (06/12/2026) :
+        sous la séance du jour, jamais avant. Sans réponse, aucun texte n'est rédigé par IA. Pas à un compte
+        dont la formule n'a pas de texte IA : la question ne lui servirait à rien. */}
+    {etatIA === "inconnu" && peut(acces.etat, "ia") && <div className="mt-5"><AccordIA etat={etatIA} variante="question" /></div>}
     <InviteAvis afficher={inviterAvis} />
     </>
   );
