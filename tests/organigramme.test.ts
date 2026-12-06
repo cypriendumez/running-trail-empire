@@ -307,8 +307,10 @@ test("aucune mention @ nue dans les textes des routines : sur GitHub, elle notif
   const dossier = "ops/direction/routines";
   for (const f of readdirSync(dossier).filter((x) => x.endsWith(".md"))) {
     const texte = readFileSync(`${dossier}/${f}`, "utf8");
-    const nues = texte.match(/(?<![`\w])@(?!cypriendumez\b)[A-Za-zÀ-ÿ<][\wÀ-ÿ>]*/g) ?? [];
+    const nues = texte.replace(/`[^`\n]*`/g, "").match(/(?<!\w)@(?!cypriendumez\b)[A-Za-zÀ-ÿ<][\wÀ-ÿ>]*/g) ?? [];
     assert.deepEqual(nues, [], `${f} : mention(s) @ hors accents graves`);
+    // Une conversion trop large avait coupé `[@Concierge]` en `[`@Concierge`]` : le préfixe du compte-rendu changeait.
+    assert.doesNotMatch(texte, /`\[`@/, `${f} : un nom déjà en code a été remis entre accents graves`);
   }
 });
 
