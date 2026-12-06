@@ -13,6 +13,8 @@ import { IconeSport } from "@/components/parcours/IconeSport";
 import { chargerProfil, type Profil } from "@/lib/trail/altitude";
 import { calculerTroncon, raccorder, accroche, estEchec, cleTroncon, assemblerTrace, estDoubleTap, loinDuChemin } from "@/lib/trail/itineraire";
 import { profilOsrm } from "@/lib/trail/altitude";
+import { formatDuree, formatAllure } from "@/lib/trail/formats";
+import { SPEED, SPORT_DE_ACTIVITE, dureeEstimeeMin, difficulteEffort, COULEUR_DIFFICULTE } from "@/lib/trail/effort";
 import { arrondiPosition } from "@/lib/geo/arrondi";
 import { toast } from "sonner";
 import { remettreFichier } from "@/lib/natif/telecharger";
@@ -78,11 +80,11 @@ const FAMOUS_ROUTES: FamousRoute[] = [
 // n'existait pas (un parcours VTT se chargeait en vélo de route, à 19 km/h), et « marche »
 // est affichée « Randonnée » — c'est ce que les parcours du catalogue y rangent.
 const ACTIVITIES = {
-  course: { label: "Course",    emoji: "", flat: 11,  climb: 6,  primary: "pace"  },
-  trail:  { label: "Trail",     emoji: "", flat: 8.5, climb: 9,  primary: "pace"  },
-  marche: { label: "Randonnée", emoji: "", flat: 4.5, climb: 10, primary: "speed" },
-  velo:   { label: "Vélo",      emoji: "", flat: 19,  climb: 3,  primary: "speed" },
-  vtt:    { label: "VTT",       emoji: "", flat: 13,  climb: 5,  primary: "speed" },
+  course: { label: "Course",    emoji: "",  primary: "pace"  },
+  trail:  { label: "Trail",     emoji: "",  primary: "pace"  },
+  marche: { label: "Randonnée", emoji: "", primary: "speed" },
+  velo:   { label: "Vélo",      emoji: "",  primary: "speed" },
+  vtt:    { label: "VTT",       emoji: "",  primary: "speed" },
 } as const;
 type ActivityKey = keyof typeof ACTIVITIES;
 
@@ -108,11 +110,6 @@ function difficultyColor(d: string | null) {
   return ({ green: "#22c55e", blue: "#3b82f6", red: "#ef4444", black: "#18181b" } as Record<string, string>)[d] || "#22c55e";
 }
 
-function formatDuration(min: number) {
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
-  return h > 0 ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`;
-}
 
 /** Un nom de parcours avec « & » ou « < » rendait le fichier GPX invalide. */
 const echapperXml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -143,12 +140,6 @@ ${trk}
 // ZÉROS — « D+ 0 m », difficulté facile, durée sans pénalité, pour un parcours de
 // montagne. Le module est éprouvé par `tests/trace.test.ts`.
 
-function formatPace(minPerKm: number): string {
-  if (!isFinite(minPerKm) || minPerKm <= 0) return "—";
-  const m = Math.floor(minPerKm);
-  const s = Math.round((minPerKm - m) * 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
 
 // Target-speed slider range per activity.
 //  • Running ("course"): expressed as pace, 7:00 → 2:30 /km  (= 8.57 → 24 km/h)
@@ -194,12 +185,6 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   useEffect(() => {
     if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 767px)").matches) setPlein(true);
   }, []);
-  useEffect(() => {
-    if (!plein) return;
-    const echap = (e: KeyboardEvent) => { if (e.key === "Escape") setPlein(false); };
-    window.addEventListener("keydown", echap);
-    return () => window.removeEventListener("keydown", echap);
-  }, [plein]);
 
   // Les modèles de carte, comme dans Enregistrer (selon la clé et le pays).
   const [fondCarte, setFondCarte] = useState<IdFond>("plan");
@@ -236,6 +221,22 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
    * plus ») jusqu'au bout du catalogue.
    */
   const [tiroirOuvert, setTiroirOuvert] = useState(false);
+  /**
+   * Échap ferme ce qui est ouvert PAR-DESSUS la carte, une couche à la fois : la feuille
+   * (réglages, sauvegarde, calques…), puis le tiroir des parcours, puis le plein écran.
+   * Crash-test du 06/12/2026 : Échap ne fermait que le plein écran, les feuilles restaient.
+   */
+  useEffect(() => {
+    if (!feuille && !tiroirOuvert && !plein) return;
+    const echap = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (feuille) setFeuille(null);
+      else if (tiroirOuvert) setTiroirOuvert(false);
+      else setPlein(false);
+    };
+    window.addEventListener("keydown", echap);
+    return () => window.removeEventListener("keydown", echap);
+  }, [feuille, tiroirOuvert, plein]);
   const [recherche, setRecherche] = useState("");
   const [rechercheDiff, setRechercheDiff] = useState("");
   useEffect(() => { const t = setTimeout(() => setRechercheDiff(recherche.trim()), 300); return () => clearTimeout(t); }, [recherche]);
@@ -313,12 +314,11 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   // Derived metrics (declared early so map effects can use them)
   const elevGain = profil?.gain ?? 0, elevLoss = profil?.perte ?? 0;
   const elevMin = profil?.min ?? 0, elevMax = profil?.max ?? 0;
-  const act = ACTIVITIES[activity];
-  // Automatic terrain-based estimate (flat speed + climb penalty)
-  const autoDurationMin = distance > 0
-    ? (distance / act.flat) * 60 + (elevGain / 100) * act.climb
-    : 0;
-  const autoSpeedKmh = autoDurationMin > 0 ? distance / (autoDurationMin / 60) : act.flat;
+  // Durée et difficulté : la MÊME règle que la fiche du catalogue (src/lib/trail/effort) ;
+  // avant, la carte avait ses propres vitesses et oubliait les descentes (crash-test du 06/12/2026).
+  const sportEffort = SPORT_DE_ACTIVITE[activity];
+  const autoDurationMin = dureeEstimeeMin(sportEffort, distance, elevGain, elevLoss);
+  const autoSpeedKmh = autoDurationMin > 0 ? distance / (autoDurationMin / 60) : SPEED[sportEffort];
   // Effective speed: manual override when set, otherwise the auto estimate
   const speedKmh = manualSpeed ?? autoSpeedKmh;
   const paceMinPerKm = speedKmh > 0 ? 60 / speedKmh : 0;
@@ -332,10 +332,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   const durationMin: number | null = distance > 0 && speedKmh > 0 && (reliefConnu || manualSpeed !== null) ? (distance / speedKmh) * 60 : distance > 0 ? null : 0;
   const speedCfg = speedRange(activity);
   const difficulty: string | null = !reliefConnu ? null
-    : elevGain > 1500 ? "black"
-    : elevGain > 800 ? "red"
-    : elevGain > 300 ? "blue"
-    : "green";
+    : COULEUR_DIFFICULTE[difficulteEffort(sportEffort, distance, elevGain, elevLoss)];
 
   // Save
   const [routeName, setRouteName] = useState("");
@@ -482,6 +479,8 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
    * tronçon est recalculé — sauf ceux d'un parcours chargé, dont le tracé GPS est le vrai.
    */
   const tronconsFixes = useRef<Set<string>>(new Set());
+  /** Le parcours enregistré qu'on vient d'ouvrir, en attente de sa mesure d'altitude du jour. */
+  const aRemesurer = useRef<{ id: string; cle: string; dp: number | null } | null>(null);
   const profilTrace = followPaths ? profilOsrm(activity) : "droit";
   const profilPrecedent = useRef(profilTrace);
   useEffect(() => {
@@ -517,7 +516,35 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     else void relier(prev, last.repere);
   }, [redoStack, relier]);
 
+  /**
+   * Effacer se rattrape. Crash-test du 06/12/2026 : un clic sur « Effacer » jetait tout le
+   * tracé, sans confirmation ni retour possible (la pile « Retour » était vidée avec lui).
+   * On garde une photo de l'état et le message propose « Annuler » quelques secondes.
+   */
   const handleClear = useCallback(() => {
+    const photo = {
+      reperes: reperesRef.current, troncons, routeName, fixes: new Set(tronconsFixes.current),
+      redo: redoStack, profil, distance,
+    };
+    if (photo.reperes.length) {
+      toast(d["t.efface"], {
+        id: "effacer",
+        duration: 8000,
+        action: {
+          label: d["t.effaceAnnuler"],
+          onClick: () => {
+            reperesRef.current = photo.reperes;
+            setReperes(photo.reperes);
+            setTroncons(photo.troncons);
+            setRouteName(photo.routeName);
+            tronconsFixes.current = photo.fixes;
+            setRedoStack(photo.redo);
+            setProfil(photo.profil);
+            setDistance(photo.distance);
+          },
+        },
+      });
+    }
     reperesRef.current = [];
     setReperes([]);
     setTroncons({});
@@ -529,7 +556,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     setRedoStack([]);
     setProfil(null);
     setDistance(0);
-  }, []);
+  }, [troncons, routeName, redoStack, profil, distance, d]);
 
   // ── GPX export ────────────────────────────────────────────────────────────
   const handleExportGPX = useCallback(async () => {
@@ -640,11 +667,37 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     tronconsFixes.current = new Set([cleTroncon(a, b)]);
     setRedoStack([]);
     setRouteName(route.name);
+    // Un parcours ENREGISTRÉ (identifiant du serveur) : son D+ sera comparé à la mesure du jour.
+    aRemesurer.current = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(route.id)
+      ? { id: route.id, cle: cleTroncon(a, b), dp: route.elevation_gain_m } : null;
     // La carte cadre le parcours entier.
     allerA({ emprise: pts.map((p) => [p.lat, p.lng] as [number, number]) });
     toast.success(tb("t.loaded", { name: route.name }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d, allerA]);
+
+  /**
+   * ── LE D+ ENREGISTRÉ SUIT LA MESURE DU JOUR (crash-test du 06/12/2026) ────────
+   * « La cavée aux coqs » : +197 m dans « Mes parcours », 137 m une fois ouvert. Le chiffre de
+   * la liste datait de l'ancienne mesure d'altitude. Quand le parcours ouvert est encore
+   * EXACTEMENT celui enregistré (mêmes deux repères, aucun point ajouté) et que l'IGN l'a
+   * mesuré, la nouvelle mesure remplace l'ancienne, en ligne et dans la liste.
+   */
+  useEffect(() => {
+    const r = aRemesurer.current;
+    if (!r || profilEnCours || !profil || altitudeIndispo) return;
+    const rs = reperesRef.current;
+    if (rs.length !== 2 || cleTroncon(rs[0], rs[1]) !== r.cle) { aRemesurer.current = null; return; }
+    aRemesurer.current = null;
+    if (r.dp === profil.gain) return;
+    void fetch("/api/routes", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: r.id, elevationGainM: profil.gain }),
+    }).then((res) => {
+      // Un refus laisse l'ancien chiffre : la liste ne dit pas « mis à jour » pour rien.
+      if (res.ok) setSavedRoutes((l) => l.map((x) => (x.id === r.id ? { ...x, elevation_gain_m: profil.gain } : x)));
+    }).catch(() => { /* hors ligne : on réessaiera à la prochaine ouverture */ });
+  }, [profil, profilEnCours, altitudeIndispo]);
 
   // ── Delete saved route ─────────────────────────────────────────────────────
   const handleDeleteRoute = useCallback(async (id: string) => {
@@ -1047,11 +1100,23 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
 
       {/* Le bas de la carte. ⚠️ Mêmes règles qu'Enregistrer : les enveloppes ne prennent
           PAS le doigt (sinon la bande transparente des boutons avalerait les pincements),
-          seuls les boutons, le bloc de chiffres et le tiroir le reprennent. */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[500] flex flex-col">
+          seuls les boutons, le bloc de chiffres et le tiroir le reprennent.
+
+          ⚠️ SUR ORDINATEUR (md+), captures de Cyprien du 06/12/2026. Le tiroir du téléphone,
+          posé tel quel, prenait toute la largeur de la carte (≈ 1 600 px) et la colonne de
+          boutons ronds flottait au milieu. Essais du jour : panneau centré de 440 px (« trop
+          de place »), puis barre d'une ligne (« ces réglages étaient mieux, mets-les sur le
+          côté en petit »). Puis panneau de 320 px dans le coin. Retenu (Cyprien) : « coupe le gros
+          bloc, mets-le sur la rangée du bas, sur toute la longueur » — UNE BANDE basse
+          pleine largeur : chiffres à gauche, profil étiré au milieu, quatre actions à droite.
+          Collée au bas et aux côtés de la carte, sans marge (« colle vraiment, que ça touche ») : la carte ne perd que le bas. Les boutons ronds restent au-dessus, contre le bord droit.
+          Grille : rangée 1 les boutons ronds, rangée 2 la bande (chiffres | tiroir en ligne).
+          L'enveloppe intérieure passe en `contents` pour que ses deux enfants deviennent des
+          cases de la grille. Le téléphone ne change pas. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[500] flex flex-col md:grid md:grid-cols-[260px_1fr] md:items-stretch">
         {/* Tiroir ouvert : la colonne et le bloc de chiffres s'effacent, la liste prend la place. */}
-        <div className={`pointer-events-none mx-auto w-full max-w-md px-3 ${tiroirOuvert ? "hidden" : ""}`}>
-          <div className="mb-2.5 flex flex-col items-end gap-2">
+        <div className={`pointer-events-none mx-auto w-full max-w-md px-3 ${tiroirOuvert ? "hidden" : "md:contents"}`}>
+          <div className="mb-2.5 flex flex-col items-end gap-2 md:col-span-2 md:col-start-1 md:row-start-1 md:mb-2 md:mr-3 md:justify-self-end">
             <BtnCarte actif={feuille === "modeles"} titre={g["map.calques"]} onClick={() => setFeuille((f) => (f === "modeles" ? null : "modeles"))}>
               <Layers className="h-5 w-5" />
               {nbCalques > 0 && (
@@ -1086,17 +1151,17 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
           </div>
 
           {/* Le bloc de chiffres : ce que l'on construit. Le chiffre du milieu en grand. */}
-          <div className="pointer-events-auto mb-3 overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_18px_40px_-18px_rgba(9,9,11,0.55)]">
-            <div className={`flex h-9 items-center justify-center px-4 text-[13px] font-semibold ${navMode ? "bg-blue-50 text-blue-700" : routeLoading ? "bg-emerald-50 text-emerald-700" : "text-zinc-700"}`}>
+          <div className="pointer-events-auto mb-3 overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_18px_40px_-18px_rgba(9,9,11,0.55)] md:col-start-1 md:row-start-2 md:mb-0 md:flex md:flex-col md:justify-center md:rounded-none md:border-x-0 md:border-b-0 md:shadow-none">
+            <div className={`flex h-9 items-center justify-center px-4 text-[13px] font-semibold md:h-7 md:pt-1 md:text-[12px] ${navMode ? "bg-blue-50 text-blue-700" : routeLoading ? "bg-emerald-50 text-emerald-700" : "text-zinc-700"}`}>
               <span className="truncate">{titreCarte}</span>
             </div>
-            <div className="grid grid-cols-3 items-end px-3 pb-3 pt-1">
+            <div className="grid grid-cols-3 items-end px-3 pb-3 pt-1 md:pb-1.5 md:pt-0.5">
               {/* Toucher le D+ ouvre (ou replie) le profil altimétrique. */}
               <button type="button" onClick={() => setShowElevation((v) => !v)} disabled={!hasRoute} aria-expanded={showElevation}
                 aria-label={d["tg.elev"]} className="min-w-0 text-center">
                 {/* ⚠️ « — » ET PAS « 0 m » quand l'altitude n'a pas pu être lue : un parcours
                     de montagne annoncé plat ferait partir quelqu'un sans s'attendre à 800 m. */}
-                <div className={`text-[22px] font-bold leading-none tabular-nums ${altitudeIndispo ? "text-amber-600" : profilEnCours ? "text-zinc-300" : "text-zinc-900"}`}>
+                <div className={`text-[22px] font-bold leading-none tabular-nums md:text-[16px] ${altitudeIndispo ? "text-amber-600" : profilEnCours ? "text-zinc-300" : "text-zinc-900"}`}>
                   {altitudeIndispo ? "—" : profilEnCours ? "…" : elevGain}{!altitudeIndispo && !profilEnCours && <span className="ml-0.5 text-[11px] font-semibold text-zinc-400">m</span>}
                 </div>
                 <div className="mt-1 flex items-center justify-center gap-0.5 truncate text-[11px] font-semibold text-zinc-500">
@@ -1106,14 +1171,14 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
               <div className="min-w-0 text-center">
                 {/* Le chiffre en grand, l'unité en petit, sur UNE ligne : « 1,03 km » passait
                     à la ligne en 34 px dans le tiers de l'écran (banc d'essai, 27/11/2026). */}
-                <div className="whitespace-nowrap text-[34px] font-bold leading-none tabular-nums text-zinc-900">
+                <div className="whitespace-nowrap text-[34px] font-bold leading-none tabular-nums text-zinc-900 md:text-[22px]">
                   {distance < 1 ? Math.round(distance * 1000) : fmtNombre(distance, lang, 2)}
                   <span className="ml-0.5 text-[13px] font-semibold text-zinc-400">{distance < 1 ? "m" : "km"}</span>
                 </div>
                 <div className="mt-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{d["st.distance"]}</div>
               </div>
               <div className="min-w-0 text-center">
-                <div className={`text-[22px] font-bold leading-none tabular-nums ${durationMin === null ? "text-amber-600" : "text-zinc-900"}`}>{durationMin === null ? "—" : formatDuration(durationMin)}</div>
+                <div className={`text-[22px] font-bold leading-none tabular-nums md:text-[16px] ${durationMin === null ? "text-amber-600" : "text-zinc-900"}`}>{durationMin === null ? "—" : formatDuree(durationMin)}</div>
                 <div className="mt-1 flex items-center justify-center gap-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">
                   <IconeSport sport={activity} className="h-3 w-3" />{d["st.time"]}
                 </div>
@@ -1124,20 +1189,26 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
         </div>
 
         {/* Le tiroir du bas, blanc, avec sa poignée — comme Enregistrer. */}
-        <div className={`pointer-events-auto rounded-t-[28px] bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-10px_30px_-18px_rgba(9,9,11,0.45)] ${tiroirOuvert ? "max-h-[85dvh] overflow-y-auto overscroll-contain" : ""}`}>
+        <div className={`pointer-events-auto rounded-t-[28px] bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-10px_30px_-18px_rgba(9,9,11,0.45)] md:col-start-2 md:row-start-2 md:flex md:min-w-0 md:items-center md:gap-4 md:rounded-none md:border-l md:border-t md:border-l-zinc-100 md:border-t-black/5 md:py-2 md:pl-4 md:pr-3 md:shadow-none ${tiroirOuvert ? "max-h-[85dvh] overflow-y-auto overscroll-contain" : ""}`}>
           {/* La poignée : toute la largeur se touche (une barre de 6 px se rate au pouce). */}
           <button type="button" {...poignee} aria-expanded={tiroirOuvert} aria-label={tiroirOuvert ? d["tiroirFermer"] : d["tiroirOuvrir"]}
-            className={`${tiroirOuvert ? "sticky top-0 z-10 bg-white" : ""} -mx-4 flex w-[calc(100%+2rem)] justify-center pb-3 pt-2`}>
+            className={`${tiroirOuvert ? "sticky top-0 z-10 bg-white" : ""} -mx-4 flex w-[calc(100%+2rem)] justify-center pb-3 pt-2 md:hidden`}>
             <span className={`h-1.5 w-10 rounded-full transition-colors ${tiroirOuvert ? "bg-zinc-400" : "bg-zinc-300"}`} aria-hidden />
           </button>
           {showElevation && hasRoute && elevations.length > 2 && !navMode && (
-            <div className="mx-auto mb-3 max-w-xl">
-              <ElevationProfile points={allPoints} elevations={elevations} totalKm={distance} gain={elevGain} loss={elevLoss}
-                minAlt={elevMin} maxAlt={elevMax} difficulty={difficulty ?? "green"} />
+            <div className="mx-auto mb-3 max-w-xl md:mx-0 md:mb-0 md:min-w-0 md:max-w-none md:flex-1">
+              <div className="md:hidden">
+                <ElevationProfile points={allPoints} elevations={elevations} totalKm={distance} gain={elevGain} loss={elevLoss}
+                  minAlt={elevMin} maxAlt={elevMax} difficulty={difficulty ?? "green"} />
+              </div>
+              <div className="hidden md:block">
+                <ElevationProfile compact points={allPoints} elevations={elevations} totalKm={distance} gain={elevGain} loss={elevLoss}
+                  minAlt={elevMin} maxAlt={elevMax} difficulty={difficulty ?? "green"} />
+              </div>
             </div>
           )}
           {navMode ? (
-            <div className="mx-auto flex max-w-md items-start justify-around">
+            <div className="mx-auto flex max-w-md items-start justify-around md:mx-0 md:ml-auto md:flex-none">
               <ActionCarte etroit label={sharing ? d["shared"] : d["share"]} coche={sharing} onClick={() => { if (!sharing) startShare(); }}>
                 <Share2 className="h-6 w-6 text-blue-600" />
               </ActionCarte>
@@ -1150,18 +1221,18 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
             </div>
           ) : (
             // Tiroir ouvert : la poignée devient collante, le gros bouton (-mt-3) passait dessous.
-            <div className={`mx-auto flex max-w-md items-start justify-around ${tiroirOuvert ? "mt-3" : ""}`}>
-              <ActionCarte etroit label={d["undo"]} disabled={!reperes.length} onClick={handleUndo}>
-                <Undo2 className="h-6 w-6 text-zinc-700" />
+            <div className={`mx-auto flex max-w-md items-start justify-around md:mx-0 md:ml-auto md:flex-none ${tiroirOuvert ? "mt-3" : ""}`}>
+              <ActionCarte etroit compact label={d["undo"]} disabled={!reperes.length} onClick={handleUndo}>
+                <Undo2 className="h-6 w-6 md:h-5 md:w-5 text-zinc-700" />
               </ActionCarte>
-              <GrosBouton label={hasRoute ? d["save"] : d["mesParcours"]} teinte="emerald" onClick={() => setFeuille("parcours")}>
-                {hasRoute ? <Save className="h-8 w-8" /> : <Bookmark className="h-8 w-8" />}
+              <GrosBouton compact label={hasRoute ? d["save"] : d["mesParcours"]} teinte="emerald" onClick={() => setFeuille("parcours")}>
+                {hasRoute ? <Save className="h-8 w-8 md:h-6 md:w-6" /> : <Bookmark className="h-8 w-8 md:h-6 md:w-6" />}
               </GrosBouton>
-              <ActionCarte etroit label={d["clear"]} danger disabled={!reperes.length} onClick={handleClear}>
-                <Trash2 className="h-6 w-6 text-red-600" />
+              <ActionCarte etroit compact label={d["clear"]} danger disabled={!reperes.length} onClick={handleClear}>
+                <Trash2 className="h-6 w-6 md:h-5 md:w-5 text-red-600" />
               </ActionCarte>
-              <ActionCarte etroit label={g["map.reglages"]} onClick={() => setFeuille("reglages")}>
-                <SlidersHorizontal className="h-6 w-6 text-zinc-600" />
+              <ActionCarte etroit compact label={g["map.reglages"]} onClick={() => setFeuille("reglages")}>
+                <SlidersHorizontal className="h-6 w-6 md:h-5 md:w-5 text-zinc-600" />
               </ActionCarte>
             </div>
           )}
@@ -1277,12 +1348,12 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
           <div className="mt-1 text-center">
             <div className="text-3xl font-semibold tabular-nums text-zinc-900">
               {speedCfg.mode === "pace"
-                ? <>{formatPace(paceMinPerKm)}<span className="text-base font-semibold text-zinc-400"> /km</span></>
+                ? <>{formatAllure(paceMinPerKm)}<span className="text-base font-semibold text-zinc-400"> /km</span></>
                 : <>{fmtNombre(speedKmh, lang, 1)}<span className="text-base font-semibold text-zinc-400"> km/h</span></>}
             </div>
             <div className="text-[11px] text-zinc-400">
               {manualSpeed === null ? d["autoEstimate"]
-                : speedCfg.mode === "pace" ? tb("soitKmh", { v: fmtNombre(speedKmh, lang, 1) }) : tb("soitPace", { p: formatPace(paceMinPerKm) })}
+                : speedCfg.mode === "pace" ? tb("soitKmh", { v: fmtNombre(speedKmh, lang, 1) }) : tb("soitPace", { p: formatAllure(paceMinPerKm) })}
             </div>
           </div>
           <input type="range" min={speedCfg.min} max={speedCfg.max} step={speedCfg.step}
@@ -1380,7 +1451,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
             <RouteIcon className="h-4 w-4" /> {d["parcoursCharger"]}
           </button>
           <button type="button" onClick={() => { setFeuille(null); setTiroirOuvert(true); }}
-            className="mt-2 w-full rounded-2xl border border-zinc-200 px-4 py-3 text-[15px] font-semibold text-zinc-700">
+            className="mt-2 w-full rounded-2xl border border-zinc-200 px-4 py-3 text-[15px] font-semibold text-zinc-700 md:hidden">
             {d["parcoursListe"]}
           </button>
         </Feuille>
@@ -1441,10 +1512,13 @@ function Toggle({ id, checked, onChange, label }: { id: string; checked: boolean
 
 // ─── Elevation profile (full-width footer, like a real route planner) ──────────
 function ElevationProfile({
-  points, elevations, totalKm, gain, loss, minAlt, maxAlt, difficulty,
+  points, elevations, totalKm, gain, loss, minAlt, maxAlt, difficulty, compact,
 }: {
   points: LatLng[]; elevations: number[]; totalKm: number;
   gain: number; loss: number; minAlt: number; maxAlt: number; difficulty: string;
+  /** La bande basse de l'ordinateur : même en-tête en petit, courbe de 52 px étirée sur la
+   *  largeur (graduations retirées : elles seraient déformées ; min et max sont dans l'en-tête). */
+  compact?: boolean;
 }) {
   const { lang } = useT();
   const d = TB[lang] ?? TB.fr;
@@ -1463,7 +1537,8 @@ function ElevationProfile({
   const lo = Math.min(...es), hi = Math.max(...es);
   const range = Math.max(hi - lo, 1);
 
-  const W = 1200, H = 150, padL = 46, padR = 18, padT = 12, padB = 24;
+  const W = compact ? 600 : 1200, H = compact ? 52 : 150, padL = compact ? 0 : 46, padR = compact ? 0 : 18, padT = compact ? 3 : 12, padB = compact ? 2 : 24;
+  const police = compact ? 8.5 : 11;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const xAt = (d: number) => padL + (d / total) * plotW;
   const yAt = (e: number) => padT + plotH - ((e - lo) / range) * plotH;
@@ -1477,36 +1552,36 @@ function ElevationProfile({
   const label = d[`diff.${difficulty}`] ?? d["diff.black"];
 
   return (
-    <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm px-4 pt-3 pb-1">
-      <div className="flex items-center justify-between mb-1 flex-wrap gap-2">
+    <div className={`${compact ? "px-0.5" : "bg-white rounded-2xl border border-zinc-200 shadow-sm px-4 pt-3 pb-1"}`}>
+      <div className={`flex items-center justify-between flex-wrap ${compact ? "mb-0.5 gap-x-2 gap-y-0.5" : "mb-1 gap-2"}`}>
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-zinc-800">{d["elevProfile"]}</span>
-          <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-white" style={{ backgroundColor: difficultyColor(difficulty) }}>{label}</span>
+          <span className={`font-semibold text-zinc-800 ${compact ? "text-[12px]" : "text-sm"}`}>{d["elevProfile"]}</span>
+          <span className={`rounded-lg font-semibold text-white ${compact ? "px-1.5 py-px text-[10px]" : "px-2 py-0.5 text-[11px]"}`} style={{ backgroundColor: difficultyColor(difficulty) }}>{label}</span>
         </div>
-        <div className="flex items-center gap-3 text-xs">
+        <div className={`flex items-center ${compact ? "gap-2 text-[10.5px]" : "gap-3 text-xs"}`}>
           <span className="font-semibold text-emerald-600">D+ {Math.round(gain)} m</span>
           <span className="font-semibold text-red-500">D− {Math.round(loss)} m</span>
           <span className="text-zinc-400">min {Math.round(minAlt)} m</span>
           <span className="text-zinc-400">max {Math.round(maxAlt)} m</span>
         </div>
       </div>
-      <svg width="100%" viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label={fillT(d["elevAria"], { gain: Math.round(gain), loss: Math.round(loss) })}>
+      <svg width="100%" height={compact ? H : undefined} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={compact ? "none" : undefined} className="block" role="img" aria-label={fillT(d["elevAria"], { gain: Math.round(gain), loss: Math.round(loss) })}>
         <defs>
           <linearGradient id="elev-grad-lg" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#22c55e" stopOpacity="0.5" />
             <stop offset="100%" stopColor="#22c55e" stopOpacity="0.05" />
           </linearGradient>
         </defs>
-        {yticks.map((e, i) => (
+        {!compact && yticks.map((e, i) => (
           <g key={i}>
             <line x1={padL} y1={yAt(e)} x2={W - padR} y2={yAt(e)} stroke="#f1f1f3" strokeWidth="1" />
-            <text x={padL - 6} y={yAt(e) + 3} fontSize="11" fill="#a1a1aa" textAnchor="end">{Math.round(e)}</text>
+            <text x={padL - 6} y={yAt(e) + 3} fontSize={police} fill="#a1a1aa" textAnchor="end">{Math.round(e)}</text>
           </g>
         ))}
         <polygon points={area} fill="url(#elev-grad-lg)" />
-        <polyline points={line} fill="none" stroke="#16a34a" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-        {xticks.map((d, i) => (
-          <text key={i} x={xAt(d)} y={H - 6} fontSize="11" fill="#a1a1aa"
+        <polyline points={line} fill="none" stroke="#16a34a" strokeWidth="2.2" vectorEffect={compact ? "non-scaling-stroke" : undefined} strokeLinejoin="round" strokeLinecap="round" />
+        {!compact && xticks.map((d, i) => (
+          <text key={i} x={xAt(d)} y={H - (compact ? 3 : 6)} fontSize={police} fill="#a1a1aa"
             textAnchor={i === 0 ? "start" : i === xticks.length - 1 ? "end" : "middle"}>{fmtX(d)}</text>
         ))}
       </svg>

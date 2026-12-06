@@ -31,6 +31,9 @@ import { estCleabs } from "../src/lib/parcours/geometrieIgn";
 import { reparerNom, marqueFfrandonnee } from "../src/lib/parcours/noms";
 import { UA_PACEVOBOT } from "../src/lib/races/robot";
 import { echantillonner, deniveleMesure, lireAltitudesIgn, lisser, POINTS_MAX, PAS_CIBLE_M } from "../src/lib/trail/altitude";
+import { SPEED, CLIMB, reliefQuiCoute, dureeEstimeeMin, difficulteEffort, type SportEffort } from "../src/lib/trail/effort";
+// Durée et difficulté : la règle unique de la Carte et du catalogue (src/lib/trail/effort).
+export { SPEED, CLIMB, reliefQuiCoute };
 import { sportDepuisOsm, raisonDeRetrait, typeSportif } from "./parcours-auditer";
 import { arreterSiDepasse, seuil } from "./garde-fous";
 import { SOURCES_OUVERTES, citeFfrandonnee, typePr, type Indice, type SourceOuverte } from "./parcours-sources-ouvertes";
@@ -158,12 +161,7 @@ export function sportDuCandidat(c: Candidat, km: number, dp: number): string | n
   return sportDepuisOsm("hiking", km, dp);
 }
 
-export const SPEED: Record<string, number> = { "Running": 11, "Trail": 8.5, "Randonnée": 4.8, "Vélo (Route)": 19, "VTT": 13 };
-export const CLIMB: Record<string, number> = { "Running": 6, "Trail": 9, "Randonnée": 10, "Vélo (Route)": 4, "VTT": 6 };
 export const KCAL: Record<string, number> = { "Running": 65, "Trail": 70, "Randonnée": 55, "Vélo (Route)": 40, "VTT": 50 };
-/** Le relief qui coûte en effort et en temps : la plus grande de la montée et de la descente (une
- *  longue descente raide se marche, et se court, lentement). Égales sur une boucle. */
-export const reliefQuiCoute = (dp: number, dm: number) => Math.max(dp || 0, dm || 0);
 export const fmtDuree = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`; };
 
 export const SOURCES = {
@@ -536,10 +534,7 @@ async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure
   const boucle = distanceKm(debut, fin) < 0.3;
   const nomBrut = c.nom || `${c.nature?.split(" · ").pop() || "Itinéraire"} · ${lieuDebut.commune}`;
   const nom = reparerNom({ nom: nomBrut, depart: lieuDebut.commune, arrivee: boucle ? lieuDebut.commune : lieuFin?.commune });
-  const cout = reliefQuiCoute(dn.dp, dn.dm);
-  const duree = Math.round((km / SPEED[sport]) * 60 + (cout / 100) * CLIMB[sport]);
-  const w = sport === "Trail" || sport === "Randonnée" || sport === "VTT" ? 1.3 : 1;
-  const effort = km + (cout / 100) * w;
+  const duree = Math.round(dureeEstimeeMin(sport as SportEffort, km, dn.dp, dn.dm));
   const pente = relief.pente;
   const src = c.source === "ouvert" ? { attribution: c.attribution!, licence: c.licence! } : SOURCES[c.source];
   return { ok: {
@@ -549,7 +544,7 @@ async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure
     distance_km: km,
     denivele_positif_m: dn.dp, denivele_negatif_m: dn.dm, altitude_min_m: dn.min, altitude_max_m: dn.max,
     type_parcours: boucle ? (estAllerRetour(coords) ? "Aller-retour" : "Boucle") : "Aller simple",
-    difficulte: effort < 12 ? "Facile" : effort < 28 ? "Moyen" : "Difficile",
+    difficulte: difficulteEffort(sport as SportEffort, km, dn.dp, dn.dm),
     temps_estime: fmtDuree(duree), duree_min: duree,
     calories_kcal: Math.round(km * KCAL[sport] + dn.dp * 0.9),
     pente_max_pct: pente,

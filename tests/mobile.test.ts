@@ -249,8 +249,18 @@ test("sur téléphone, la carte (Trail Builder) sort ses commandes de la carte",
   // droite et le tiroir du bas, comme Enregistrer (tests/carte-construire.test.ts).
   const src = codeNu("src/components/trail/TrailBuilder.tsx");
   assert.ok(!/absolute left-3 right-3 top-3/.test(src), "une barre d'outils est revenue en haut de la carte");
-  assert.match(src, /<div className="mb-2\.5 flex flex-col items-end gap-2">\s*<BtnCarte/, "la colonne de boutons ronds a disparu");
+  assert.match(src, /<div className="mb-2\.5 flex flex-col items-end gap-2[^"]*">\s*<BtnCarte/, "la colonne de boutons ronds a disparu");
   assert.match(src, /rounded-t-\[28px\] bg-white px-4 pb-\[max\(1rem,env\(safe-area-inset-bottom\)\)\]/, "le tiroir du bas a disparu");
+  // Sur ORDINATEUR (capture du 06/12/2026) : le tiroir ne prend plus toute la largeur de la
+  // carte. Une bande basse pleine largeur (chiffres | profil | actions), boutons ronds
+  // au-dessus contre le bord droit ; boutons d'action plus petits sur ordinateur seulement (`compact`).
+  assert.match(src, /absolute inset-x-0 bottom-0 z-\[500\] flex flex-col md:grid md:grid-cols-\[260px_1fr\]/, "sur ordinateur, la bande basse (chiffres | profil | actions) a disparu");
+  // « Colle vraiment, que ça touche » : aucune marge entre la bande et les bords de la carte.
+  assert.doesNotMatch(src, /z-\[500\] flex flex-col md:(inset-x|bottom)-\d/, "sur ordinateur, la bande ne touche plus le bas et les côtés de la carte");
+  assert.equal((src.match(/<ActionCarte etroit compact |<GrosBouton compact /g) ?? []).length, 4, "les boutons d'action de la Carte ont repris leur taille de téléphone sur ordinateur");
+  assert.match(src, /tiroirOuvert \? "hidden" : "md:contents"/, "sur ordinateur, les chiffres et les boutons ne sont plus des cases de la grille");
+  assert.match(src, /md:col-span-2 md:col-start-1 md:row-start-1 md:mb-2 md:mr-3 md:justify-self-end/, "sur ordinateur, les boutons ronds ne sont plus contre le bord droit");
+  assert.match(src, /md:col-start-2 md:row-start-2 md:flex md:min-w-0 md:items-center/, "sur ordinateur, le profil et les actions ne sont plus sur la même rangée que les chiffres");
   // Le bandeau « calcul en cours » reste EN HAUT, là où rien ne le cache.
   assert.match(src, /\{routeLoading && \(\s*<div className="pointer-events-none absolute left-1\/2 top-\[max\(0\.75rem/, "le bandeau de calcul a changé de place");
   // Et la navigation l'appelle « Carte », comme l'onglet du téléphone.
