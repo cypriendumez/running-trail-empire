@@ -48,8 +48,8 @@ test("les contrôles d'édition n'occupent le regard que s'ils servent", () => {
   // 27/11/2026 : plus de panneau posé AU MILIEU de la carte. Annuler et Effacer sont dans
   // le tiroir du bas (comme Enregistrer), et inactifs tant qu'aucun point n'est posé.
   assert.ok(!/top-1\/2 -translate-y-1\/2 left-3/.test(src), "un panneau d'édition est revenu au milieu de la carte");
-  assert.ok(/<ActionCarte etroit label=\{d\["undo"\]\} disabled=\{!reperes\.length\}/.test(src), "Annuler n'est plus dans le tiroir, ou reste actif sans point");
-  assert.ok(/<ActionCarte etroit label=\{d\["clear"\]\} danger disabled=\{!reperes\.length\}/.test(src), "Effacer n'est plus dans le tiroir, ou reste actif sans point");
+  assert.ok(/<ActionCarte etroit compact label=\{d\["undo"\]\} disabled=\{!reperes\.length\}/.test(src), "Annuler n'est plus dans le tiroir, ou reste actif sans point");
+  assert.ok(/<ActionCarte etroit compact label=\{d\["clear"\]\} danger disabled=\{!reperes\.length\}/.test(src), "Effacer n'est plus dans le tiroir, ou reste actif sans point");
 });
 
 test("les nombres affichés passent par le formateur de la langue", () => {
