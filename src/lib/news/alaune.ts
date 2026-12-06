@@ -1,3 +1,4 @@
+import type { Lang } from "@/lib/i18n/base";
 /**
  * « À LA UNE » : LES SUJETS DONT TOUT LE MONDE A PARLÉ CETTE SEMAINE.
  *
@@ -20,7 +21,7 @@
 
 export type ArticleSemaine = {
   title: string; source: string; link: string; date: string;
-  texte?: string; langue?: "fr" | "en";
+  texte?: string; langue?: Lang;
 };
 
 export type Sujet<T extends ArticleSemaine = ArticleSemaine> = {
