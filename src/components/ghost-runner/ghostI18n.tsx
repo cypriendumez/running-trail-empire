@@ -308,7 +308,7 @@ export const GX: Record<string, Record<string, string>> = {
     "veille.choc": "Choque detetado — estás bem?", "veille.jeVaisBien": "Estou bem", "veille.prevenir": "Avisar {nom}", "veille.rebours": "Alerta em {n} s",
     "veille.partage": "Partilhar a minha posição", "veille.partageOk": "Ligação de seguimento enviada a {nom}.", "veille.partageCopie": "Ligação de seguimento copiada — envia-a a alguém próximo.",
     "veille.sansContact": "Nenhum contacto de emergência guardado (Definições › Segurança).",
-    "veille.alerte": "{nom} não respondeu depois de um choque detetado durante a corrida (alerta preparado pela Pacevo).", "veille.position": "Última posição:", "veille.suivi": "Seguimento em direto:", "veille.secours": "Se não conseguires falar com ele, liga 112.",
+    "veille.alerte": "{nom} não respondeu depois de um choque detetado durante a corrida (alerta preparado pela Pacevo).", "veille.position": "Última posição:", "veille.suivi": "Seguimento em direto:", "veille.secours": "Se não conseguires falar com ele, liga 112 (no Brasil, 192).",
     "veille.depart": "{nom} vai correr com a Pacevo.",
     "hd.sub": "O teu coelho pessoal — segura o teu ritmo e fala contigo enquanto corres.",
     "ch.gps": "GPS em direto", "ch.voice": "Orientação por voz", "ch.watch": "Compatível com relógio",

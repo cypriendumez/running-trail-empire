@@ -400,7 +400,7 @@ export const UI_DE: CoursUI = {
     empty: "Noch keine Karten: Im Quiz falsch beantwortete Fragen landen automatisch hier.",
     show: "Antwort anzeigen", knew: "Wusste ich", review: "Nochmal ansehen",
     remaining: "Zum Wiederholen: {n}",
-    done: "Im Moment nichts mehr zu wiederholen.", reset: "Alles löschen",
+    done: "Im Moment nichts mehr zu wiederholen.", reset: "Alles löschen", resetConfirm: "Alle Wiederholungskarten löschen? Deine falsch beantworteten Fragen verschwinden aus dieser Liste.",
   },
   resume: "<b>Kurz gesagt:</b> 80 % lockeres Laufen, 20 % Intensität, vorsichtige Steigerung (höchstens etwa +10 % pro Woche), Schlaf und Geduld.",
   practice: {

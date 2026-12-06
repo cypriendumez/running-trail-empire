@@ -132,7 +132,7 @@ const FR = getCoursContent("fr");
     const chat = codeNu("src/app/api/ai/cours/route.ts");
     assert.match(chat, /vmaAffichee\(\{/, "le chat du cours ne passe plus par la VMA commune");
     assert.match(chat, /filter\(\(w\) => isRun\(/, "la cadence du chat mélange de nouveau vélo et course");
-    assert.match(chat, /const vmaIllisible = !!\(profileRes\.error \|\| baselineRes\.error \|\| seancesVmaRes\.error\)/, "une panne de lecture redevient « VMA inconnue » dans le chat");
+    assert.match(chat, /const vmaIllisible = pannes\.has\("profil"\) \|\| pannes\.has\("repere"\) \|\| pannes\.has\("seances-vma"\)/, "une panne de lecture redevient « VMA inconnue » dans le chat");
     assert.match(chat, /: vmaIllisible \? "momentanément illisible/, "le chat n'annonce plus une VMA illisible");
     assert.match(chat, /fcMaxLue === undefined \? " · FC max momentanément illisible/, "le chat dit « FC max inconnue » quand la lecture est en panne");
     assert.doesNotMatch(chat, /avec une analogie de la vie courante si/, "le chat impose de nouveau une analogie à chaque réponse");
@@ -140,6 +140,24 @@ const FR = getCoursContent("fr");
     assert.match(badge, /title: BADGE\[lang\]\.title/, "la notification du badge est de nouveau écrite dans une seule langue");
     assert.match(codeNu("src/components/cours/CoursSearch.tsx"), /aria-label=\{t\("cours\.clearSearch"\)\}/, "le bouton d'effacement de la recherche est de nouveau en français en dur");
     assert.match(codeNu("src/components/cours/CoursProgression.tsx"), /<nav aria-label=\{label\}/, "la rangée des chapitres n'a plus de nom accessible");
+  });
+
+  await test("le chat dit au modèle quelles lectures sont en panne ; confirmation claire ; 192 pour le Brésil", () => {
+    const chat = codeNu("src/app/api/ai/cours/route.ts");
+    assert.match(chat, /signalerLectures\("ia-cours", user\.id, \[[\s\S]{0,200}\["seances", workoutsRes\], \["vfc", hrvRes\],[\s\S]{0,40}\["sommeil", sleepRes\]/, "le chat ne lit plus les erreurs des séances, de la VFC ou du sommeil");
+    assert.match(chat, /pannes\.has\("seances"\) \? "séances momentanément illisibles/, "une panne des séances redevient « 0 km » dans le dossier");
+    assert.match(chat, /pannes\.has\("sommeil"\) \? "sommeil momentanément illisible"/, "une panne du sommeil redevient « n/c »");
+    assert.match(chat, /pannes\.has\("plan"\) \? "- Plan momentanément illisible/, "un plan illisible redevient « pas de plan »");
+    assert.match(chat, /pannes\.has\("seances-prevues"\) \? "- Séances prévues momentanément illisibles/, "des séances prévues illisibles redeviennent « aucune séance prévue »");
+    assert.match(chat, /\["courses", raceRes\], \["objectif", objRes\],[\s\S]{0,20}\["seances-prevues", coachSessRes\], \["messages", coachMsgRes\], \["plan", planRes\]/, "le chat ne lit plus les erreurs du plan, de l'objectif ou des messages");
+    assert.match(chat, /\$\{lecturesIllisibles \? `- ⚠️ Momentanément illisibles/, "le dossier ne nomme plus l'objectif, les courses ou les messages illisibles");
+    assert.match(chat, /pannes\.has\("vfc"\) \? " · VFC momentanément illisible"/, "une panne de la VFC disparaît du dossier");
+    assert.match(codeNu("src/components/cours/CoursFlashcards.tsx"), /window\.confirm\(ui\.resetConfirm\)/, "la confirmation reprend le libellé du bouton");
+    for (const lg of LANGUES) assert.ok(getCoursContent(lg).ui.flash.resetConfirm.length > 30, `${lg} : confirmation d'effacement trop sèche`);
+    const pt = JSON.stringify(getCoursContent("pt"));
+    for (const f of ["src/app/methode/methodeI18n.ts", "src/components/ghost-runner/ghostI18n.tsx", "src/components/health/HealthCenter.tsx"])
+      assert.match(codeNu(f), /112 \(no Brasil, 192\)/, `${f} : le 112 portugais a perdu le 192 brésilien`);
+    assert.equal((pt.match(/(?<!\d)112(?!\d)(?! \(192| ou o 192)/g) ?? []).length, 0, "pt : un 112 sans le 192 brésilien");
   });
 
   // ── Vérification en ligne des sources : NCBI confirme chaque PMID ────────────
