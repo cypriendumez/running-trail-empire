@@ -46,3 +46,36 @@ export function peutEcrire(moi: string, cible: string, liens: Lien[]): boolean {
   if (!moi || !cible || moi === cible) return false;
   return amisMutuels(moi, liens).includes(cible);
 }
+
+/** Une personne de MON réseau : elle me suit, ou je la suis (ou j'ai demandé à la suivre). */
+export type Proche = { id: string; ilMeSuit: boolean; jeSuis: "accepted" | "pending" | null; ami: boolean };
+
+/**
+ * MES ABONNÉS ET MES ABONNEMENTS, pour la recherche de la messagerie (Cyprien, 06/12/2026 :
+ * « taper dans la barre de recherche l'un de mes abonnés comme sur Strava ou Instagram,
+ * puis lui écrire »).
+ *
+ * ⚠️ CETTE LISTE NE DONNE AUCUN DROIT D'ÉCRIRE. Elle sert à TROUVER quelqu'un ; écrire
+ * reste réservé aux amis (`peutEcrire`, suivi réciproque). Un abonné que je ne suis pas
+ * encore se voit proposer « Suivre en retour » : le lien réciproque se pose alors, et la
+ * conversation s'ouvre — chacun des deux a consenti, comme avant.
+ * Une DEMANDE qu'il m'a faite (compte privé, `pending`) n'est pas un abonnement.
+ */
+export function procheDe(moi: string, liens: Lien[]): Proche[] {
+  if (!moi) return [];
+  const amis = new Set(amisMutuels(moi, liens));
+  const parId = new Map<string, Proche>();
+  const fiche = (id: string) => parId.get(id) ?? (parId.set(id, { id, ilMeSuit: false, jeSuis: null, ami: amis.has(id) }), parId.get(id)!);
+  for (const l of liens) {
+    if (!l?.follower_id || !l?.following_id || l.follower_id === l.following_id) continue;
+    // Même lecture que `amisMutuels` : un statut absent = ancien appelant filtré en base.
+    const accepte = l.status === undefined || l.status === "accepted";
+    if (l.follower_id === moi) {
+      if (accepte) fiche(l.following_id).jeSuis = "accepted";
+      else if (l.status === "pending") fiche(l.following_id).jeSuis = "pending";
+    } else if (l.following_id === moi && accepte) {
+      fiche(l.follower_id).ilMeSuit = true;
+    }
+  }
+  return [...parId.values()].sort((a, b) => a.id.localeCompare(b.id));
+}

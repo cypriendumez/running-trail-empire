@@ -92,7 +92,8 @@ test("la liste de contacts ne transporte aucun secret de profil", () => {
   // client. Une liste de contacts n'a besoin que d'un nom et d'un identifiant.
   const src = readFileSync("src/app/api/social/amis/route.ts", "utf8");
   assert.ok(/stripProfileSecrets/.test(src), "les profils partent sans être nettoyés");
-  assert.ok(/select\("id, full_name, avatar_url"\)/.test(src),
+  // `onboarding_completed` (06/12/2026) : un athlète inscrit à moitié ne se trouve pas par son nom.
+  assert.ok(/select\("id, full_name, avatar_url(, onboarding_completed)?"\)/.test(src),
     "la requête demande plus que le nom et l'avatar");
   assert.ok(!/intervals|email/i.test(src), "un champ sensible est nommé dans la route");
 });
@@ -122,9 +123,9 @@ test("l'écran dit à QUI on écrit, et ne cache pas l'absence d'amis", () => {
     const bloc = src.slice(src.indexOf(`  ${lg}: {`), src.indexOf(`  ${lg}: {`) + 1400);
     assert.ok(/"amisVides": "[^"]{40,}"/.test(bloc), `l'explication manque ou est trop courte en ${lg}`);
   }
-  // ⚠️ ET UNE PANNE DE CETTE LISTE NE DOIT PAS EMPORTER LA MESSAGERIE DU COACH.
+  // ⚠️ ET UNE PANNE DE CETTE LISTE NE DOIT PAS EMPORTER LES CONVERSATIONS DÉJÀ LÀ.
   const i = src.indexOf("/api/social/amis");
-  assert.ok(/\.catch\(/.test(src.slice(i, i + 400)),
+  assert.ok(/catch \{ setAmisEchec\(true\); return false;/.test(src.slice(i, i + 700)),
     "un échec de la liste d'amis ferait tomber la messagerie entière");
 });
 

@@ -167,8 +167,7 @@ export function SupportBubble() {
                 <p>{t("avis")}</p>
                 <p className="mt-1">
                   {t("humain")}{" "}
-                  <Link href="/dashboard/messages" onClick={() => setOpen(false)} className="font-semibold text-emerald-700 underline-offset-2 hover:underline">{t("msg")}</Link>
-                  {" "}{t("ou")}{" "}
+                  {/* Plus la messagerie (06/12/2026) : elle ne sert plus qu'entre amis. */}
                   <Link href="/contact" onClick={() => setOpen(false)} className="font-semibold text-emerald-700 underline-offset-2 hover:underline">{t("contact")}</Link>.
                 </p>
               </div>
