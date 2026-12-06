@@ -1,9 +1,16 @@
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+/** Plus aucune recherche ne DÉMARRE après ce délai… */
+const BUDGET_MS = 120_000;
+/** …et aucun appel au modèle ne dure au-delà de cette échéance (`jusquA`), 30 s avant la coupure de
+ *  la fonction (maxDuration) : la relecture et l'écriture du marqueur ont toujours le temps de passer. */
+const ECHEANCE_MS = 270_000;
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateContent } from "@/lib/ai/gemini";
-import { promptRecherche, promptExtraction, analyserReponse } from "@/lib/races/heureWeb";
+import { promptRecherche, promptExtraction, analyserReponse, objectifsAChercher, type ObjectifHeure } from "@/lib/races/heureWeb";
+import { lireTousLesObjectifs } from "@/lib/coach/lireObjectifs";
+import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { jourLocal } from "@/lib/streak/compute";
 import { plusRecentParCoureur } from "@/lib/coach/objectifRecent";
 
@@ -32,30 +39,26 @@ export async function GET(req: Request) {
   const sb = createAdminClient();
   const aujourdhui = jourLocal();
 
-  const { data: lignes, error } = await sb.from("notifications")
-    .select("id,user_id,data,created_at").eq("type", "race_objective").order("id").limit(200);
+  // TOUS les objectifs (page par page) : la borne de 200 lignes oubliait les suivants (06/12/2026).
+  const debut = Date.now();
+  const { data: lignes, error } = await lireTousLesObjectifs<{ id: number; user_id: string; data: unknown; created_at: string | null }>(
+    sb, "id,user_id,data,created_at");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  type Obj = { race?: string; raceDate?: string; distanceKm?: number; heureDepart?: string | null; officielle?: boolean;
-               heureSource?: string[] | null; heureCherchéeLe?: string | null };
+  type Obj = ObjectifHeure;
 
   let cherchees = 0, trouvees = 0;
   const details: { race: string; verdict: string }[] = [];
 
-  // Un objectif par coureur : la ligne que lit tout le reste de l'application (lib/coach/objectifRecent).
-  for (const l of plusRecentParCoureur(lignes)) {
-    const o = (l.data ?? {}) as Obj;
-    if (!o.race || !o.raceDate) continue;
-    // Course passée : plus rien à chercher.
-    if (o.raceDate < aujourdhui) continue;
-    // Défi personnel : aucun organisateur ne publie son heure, et chercher « Chrono 5 km »
-    // sur le web dépenserait le quota du modèle pour une réponse inventée.
-    if (o.officielle === false) continue;
-    // Déjà connue — saisie par l'athlète ou trouvée précédemment.
-    if (o.heureDepart) continue;
-    // Une seule recherche par jour et par objectif : l'organisateur ne publie pas
-    // deux fois dans la même journée, et on ne veut pas brûler le quota du modèle.
-    if (o.heureCherchéeLe === aujourdhui) continue;
+  // Un objectif par coureur (la ligne que lit tout le reste de l'application, lib/coach/objectifRecent),
+  // puis ceux à chercher, jamais cherchés d'abord (règles et ordre : objectifsAChercher).
+  const aChercher = objectifsAChercher(plusRecentParCoureur(lignes), aujourdhui);
+  let restants = 0;
+  for (const [i, l] of aChercher.entries()) {
+    // Arrêt AVANT la limite de la fonction (maxDuration) : un passage coupé en plein milieu
+    // n'écrirait pas son marqueur. Ceux qui restent passent en tête demain.
+    if (Date.now() - debut > BUDGET_MS) { restants = aChercher.length - i; break; }
+    const o = (l.data ?? {}) as Obj & { race: string; raceDate: string };
 
     cherchees++;
     const demande = { race: o.race, raceDate: o.raceDate, distanceKm: o.distanceKm ?? null };
@@ -69,7 +72,7 @@ export async function GET(req: Request) {
     const rech = await generateContent(
       [{ role: "user", parts: [{ text: promptRecherche(demande) }] }],
       { temperature: 0, maxOutputTokens: 2000 },
-      { tools: [{ google_search: {} }] },
+      { tools: [{ google_search: {} }], jusquA: debut + ECHEANCE_MS },
     );
 
     const majBase: Obj = { ...o, heureCherchéeLe: aujourdhui };
@@ -83,6 +86,7 @@ export async function GET(req: Request) {
       const ext = await generateContent(
         [{ role: "user", parts: [{ text: promptExtraction(rech.text, demande) }] }],
         { temperature: 0, maxOutputTokens: 40, thinkingConfig: { thinkingBudget: 0 } },
+        { jusquA: debut + ECHEANCE_MS },
       );
       const v = ext.ok ? analyserReponse(ext.text, rech.sources) : { retenue: false as const, motif: "inconnu" as const };
       details.push({ race: o.race, verdict: v.retenue ? v.heure : v.motif });
@@ -128,9 +132,14 @@ export async function GET(req: Request) {
       .update({ data: { ...now, ...ajout } as unknown as Record<string, unknown> }).eq("id", l.id);
     if (eMarqueur) {
       console.error("[heure-depart] marqueur non écrit, la recherche sera refaite :", eMarqueur.message);
+      // Dans le journal que Cyprien lit : un marqueur qui n'écrit jamais garderait le même objectif
+      // en tête chaque jour, et ceux d'après ne seraient plus jamais cherchés.
+      await journaliserEchecUneFois(sb, { source: "cron-heure-depart", message: `marqueur non écrit : ${eMarqueur.message}`, userId: l.user_id });
       details.push({ race: o.race, verdict: "marqueur non enregistré" });
     }
   }
 
-  return NextResponse.json({ ok: true, objectifs: (lignes ?? []).length, cherchees, trouvees, details });
+  // Un passage tronqué se dit : s'il l'est tous les jours, la file ne se vide plus.
+  if (restants > 0) await journaliserEchecUneFois(sb, { source: "cron-heure-depart", message: "passage arrêté avant la fin : objectifs reportés au lendemain", userId: null });
+  return NextResponse.json({ ok: true, objectifs: lignes.length, aChercher: aChercher.length, cherchees, restants, trouvees, details });
 }

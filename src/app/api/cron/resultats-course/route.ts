@@ -12,7 +12,8 @@ export const maxDuration = 60;
  */
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { courseTerminee, envoyerResultatsCourse, type Objectif } from "@/lib/notify/resultatsCourse";
+import { lireTousLesObjectifs } from "@/lib/coach/lireObjectifs";
+import { courseATraiter, envoyerResultatsCourse, type Objectif } from "@/lib/notify/resultatsCourse";
 import { jourFrance } from "@/lib/races/jourFrance";
 import { plusRecentParCoureur } from "@/lib/coach/objectifRecent";
 
@@ -25,10 +26,14 @@ export async function GET(req: Request) {
   const aujourdhui = jourFrance();
   const admin = createAdminClient();
   // Seuls les athlètes dont la course visée tombe dans la fenêtre : inutile de lire les autres.
-  const { data, error } = await admin.from("notifications").select("user_id, data, created_at").eq("type", "race_objective").limit(5000);
+  // TOUS les objectifs, page par page : la borne de 5 000 lignes oubliait les suivants (06/12/2026).
+  const { data, error } = await lireTousLesObjectifs<{ user_id: string; data: Objectif & { precedente?: Objectif }; created_at: string | null }>(
+    admin, "user_id, data, created_at");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   // Un objectif par coureur : deux lignes envoyaient deux fois (lib/coach/objectifRecent).
-  const concernes = plusRecentParCoureur((data ?? []) as { user_id: string; data: Objectif; created_at: string | null }[]).filter((r) => courseTerminee(r.data, aujourdhui));
+  const concernes = plusRecentParCoureur(data)
+    // La course de l'objectif OU celle qu'il vient de remplacer : même règle que l'envoi.
+    .filter((r) => courseATraiter(r.data, aujourdhui));
 
   const resultats: { userId: string; sent: boolean; skipped?: string }[] = [];
   for (const r of concernes) {
