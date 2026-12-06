@@ -24,9 +24,27 @@ test("les cas réels donnent le chiffre de la fiche, sur la carte aussi", () => 
   // Montignac St.Leon : boucle VTT, 46,0 km, +1 149 m (fiche : 4h41). La carte mesurait 45,88 km.
   assert.equal(formatDuree(dureeEstimeeMin("VTT", 46.0, 1149, 1149)), "4h41");
   assert.equal(formatDuree(dureeEstimeeMin("VTT", 45.88, 1149, 1149)), "4h41", "la carte s'écarte encore de la fiche");
-  // 1/2 KV de la Toussuire : même classement des deux côtés (ici, celui de la fiche).
-  assert.equal(difficulteEffort("Trail", 1.5, 499, 0), "Facile");
-  assert.equal(COULEUR_DIFFICULTE[difficulteEffort("Trail", 1.47, 499, 0)], "green");
+  // 1/2 KV de la Toussuire : même classement des deux côtés (Difficile depuis le plancher de pente).
+  assert.equal(difficulteEffort("Trail", 1.49, 499, 0), "Difficile");
+  assert.equal(COULEUR_DIFFICULTE[difficulteEffort("Trail", 1.47, 499, 0)], "red");
+});
+
+test("plancher de pente : un parcours raide n'est plus « Facile » (décision du 06/12/2026)", () => {
+  // Cas réels du catalogue.
+  assert.equal(difficulteEffort("Trail", 1.49, 499, 0), "Difficile", "KV de la Toussuire, 33 %");
+  assert.equal(difficulteEffort("VTT", 1.22, 0, 431), "Difficile", "Black Garden : une descente raide compte aussi");
+  assert.equal(difficulteEffort("Randonnée", 1.47, 297, 0), "Moyen", "Aiguillettes - Le Queyras, 20 %");
+  assert.equal(difficulteEffort("Trail", 8.98, 1134, 1134), "Difficile", "Arche de Corte, 25 % : Moyen → Difficile");
+  // Les seuils, de part et d'autre.
+  assert.equal(difficulteEffort("Running", 2, 149, 149), "Facile", "14,9 % reste Facile");
+  assert.equal(difficulteEffort("Running", 2, 150, 150), "Moyen", "15 % : au moins Moyen");
+  assert.equal(difficulteEffort("Running", 2, 249, 249), "Moyen", "24,9 % : Moyen");
+  assert.equal(difficulteEffort("Running", 2, 250, 250), "Difficile", "25 % : Difficile");
+  // Ce qui ne bouge pas.
+  assert.equal(difficulteEffort("Running", 0.5, 90, 0), "Facile", "moins de 100 m de relief : une rampe courte reste Facile");
+  assert.equal(difficulteEffort("Running", 10, 50, 50), "Facile", "plat : la pente n'y change rien");
+  assert.equal(difficulteEffort("Running", 30, 100, 100), "Difficile", "long et plat : le km-effort décide toujours");
+  assert.equal(difficulteEffort("Trail", 0, 300, 0), "Facile", "sans distance, aucune pente inventée");
 });
 
 test("une longue descente compte comme une montée (aller simple)", () => {
