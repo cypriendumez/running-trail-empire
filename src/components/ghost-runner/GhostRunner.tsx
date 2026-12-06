@@ -1931,7 +1931,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                     <button onClick={() => setDistanceKeepPace(distance + 1)} className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-100 font-semibold text-zinc-600 transition-colors hover:bg-emerald-600 hover:text-white">+</button>
                   </div>
                 </div>
-                <div className="mb-3 text-4xl font-semibold tabular-nums text-zinc-900">{distance}<span className="ml-1 text-base font-semibold text-zinc-400">km</span></div>
+                <div className="mb-3 text-4xl font-semibold tabular-nums text-zinc-900">{distance.toLocaleString(lang)}<span className="ml-1 text-base font-semibold text-zinc-400">km</span></div>
                 <input aria-label={d["lb.dist"]} type="range" min={1} max={50} step={0.5} value={Math.min(distance, 50)} onChange={(e) => setDistanceKeepPace(parseFloat(e.target.value))} className="w-full accent-emerald-600" />
                 <div className="mt-3 flex flex-wrap gap-1">
                   {[5, 10, 21.1, 42.2].map((dd) => (
@@ -1972,7 +1972,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
 
             {/* ⚠️ UNE ALLURE INTENABLE EST DITE (06/12/2026) : « Marathon » puis « Z4 Seuil »
                 réglait un marathon en 2h26 pour un coureur prédit en 2h41, sans un mot. */}
-            {tropRapide && (
+            {/* `> 0` : un `0 &&` s'affiche « 0 » à l'écran (vu en ligne le 06/12/2026). */}
+            {tropRapide > 0 && (
               <p role="status" className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
                 {tg("pr.tropRapide", { d: distance.toLocaleString(lang), t: formatTime(tropRapide) })}
               </p>
@@ -2000,7 +2001,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                   >
                     <div className="mb-1.5 flex items-center gap-1.5">
                       <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: `${z.tint}1a`, color: z.tint }}><z.Icon className="h-3.5 w-3.5" /></span>
-                      <span className="truncate text-[11px] font-semibold" style={{ color: z.tint }}>{z.label}</span>
+                      <span className="text-[11px] font-semibold leading-tight" style={{ color: z.tint }}>{z.label}</span>
                     </div>
                     <div className="text-[13px] font-semibold tabular-nums text-zinc-900">{formatPace(z.paceFast)} – {formatPace(z.paceSlow)}<span className="text-[11px] font-medium text-zinc-300"> /km</span></div>
                   </button>
