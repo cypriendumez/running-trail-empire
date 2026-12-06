@@ -6,11 +6,11 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 
 // ── i18n local (5 langues) — textes des alertes nouveau message. ───────────
 const N: Record<string, { coach: string; client: string; desc: string; open: string }> = {
-  fr: { coach: "Nouveau message d'un client", client: "Ton coach t'a répondu", desc: "Clique pour ouvrir ta messagerie.", open: "Ouvrir" },
-  en: { coach: "New message from a client", client: "Your coach replied", desc: "Click to open your inbox.", open: "Open" },
-  de: { coach: "Neue Nachricht von einem Kunden", client: "Dein Coach hat dir geantwortet", desc: "Klicke, um deine Nachrichten zu öffnen.", open: "Öffnen" },
-  es: { coach: "Nuevo mensaje de un cliente", client: "Tu coach te ha respondido", desc: "Haz clic para abrir tu mensajería.", open: "Abrir" },
-  pt: { coach: "Nova mensagem de um cliente", client: "O teu coach respondeu-te", desc: "Clica para abrir as tuas mensagens.", open: "Abrir" },
+  fr: { coach: "Nouveau message d'un client", client: "Tu as un nouveau message", desc: "Clique pour ouvrir ta messagerie.", open: "Ouvrir" },
+  en: { coach: "New message from a client", client: "You have a new message", desc: "Click to open your inbox.", open: "Open" },
+  de: { coach: "Neue Nachricht von einem Kunden", client: "Du hast eine neue Nachricht", desc: "Klicke, um deine Nachrichten zu öffnen.", open: "Öffnen" },
+  es: { coach: "Nuevo mensaje de un cliente", client: "Tienes un mensaje nuevo", desc: "Haz clic para abrir tu mensajería.", open: "Abrir" },
+  pt: { coach: "Nova mensagem de um cliente", client: "Tens uma nova mensagem", desc: "Clica para abrir as tuas mensagens.", open: "Abrir" },
 };
 
 // Sonne + notifie quand un nouveau message arrive (coach ou client). Monté dans les layouts.
@@ -54,7 +54,8 @@ export function MessageNotifier() {
         const count = j.count ?? 0;
         const role = j.role ?? "client";
         if (last.current === null) { last.current = count; return; } // 1er passage = référence, pas d'alerte
-        if (count > last.current) {
+        // Sur la messagerie elle-même, le fil se met à jour tout seul : pas d'alerte en double.
+        if (count > last.current && !window.location.pathname.startsWith("/dashboard/messages")) {
           const d = N[langRef.current] ?? N.fr;
           const dest = role === "coach" ? "/admin/messages" : "/dashboard/messages";
           const msg = role === "coach" ? d.coach : d.client;

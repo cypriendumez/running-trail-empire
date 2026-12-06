@@ -15,7 +15,9 @@ export async function GET() {
       .select("id", { count: "exact", head: true }).eq("type", "client_message").eq("read", false);
     return NextResponse.json({ count: count ?? 0, role: "coach" });
   }
+  // ⚠️ LES MESSAGES DES AMIS COMPTENT AUSSI (06/12/2026) : seul `coach_message` était compté,
+  // un message d'un ami n'arrivait jamais en alerte — il fallait ouvrir la messagerie au hasard.
   const { count } = await sb.from("notifications")
-    .select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("type", "coach_message").eq("read", false);
+    .select("id", { count: "exact", head: true }).eq("user_id", user.id).in("type", ["coach_message", "athlete_message"]).eq("read", false);
   return NextResponse.json({ count: count ?? 0, role: "client" });
 }

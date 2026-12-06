@@ -152,8 +152,13 @@ test("messages privés, clubs, défis, nom et bio passent aussi par la porte, av
   };
   const refus = (v: string) => new RegExp(`const ${v} = verdictGrossierete\\(([^;]+)\\);\\s*if \\(!${v}\\.propre\\) \\{\\s*return NextResponse\\.json\\(\\{[\\s\\S]*?\\}, \\{ status: 422 \\}\\);`);
   garde("src/app/api/messages/route.ts", refus("vMsg"), 'admin.from("notifications").insert([', "message privé");
-  assert.match(codeOf("src/app/api/messages/route.ts"), /if \(destinataire\) \{\s*const vMsg = verdictGrossierete\(`\$\{b\.subject \?\? ""\}\\n\$\{b\.body \?\? ""\}`\);/,
+  // 06/12/2026 : le filtre couvre TOUS les messages (coach compris), avant le bloc entre
+  // athlètes, et relit aussi les noms des pièces jointes.
+  const srcMsg = codeOf("src/app/api/messages/route.ts");
+  assert.match(srcMsg, /const vMsg = verdictGrossierete\(`\$\{b\.subject\}\\n\$\{b\.body\}\\n\$\{atts\.map\(\(a\) => a\.name\)\.join\("\\n"\)\}`\);/,
     "message privé : le filtre ne lit plus le texte du message");
+  assert.ok(srcMsg.indexOf("const vMsg = verdictGrossierete(") < srcMsg.indexOf("if (destinataire) {"),
+    "message : le filtre ne couvre plus que les messages entre athlètes");
   garde("src/app/api/clubs/route.ts", refus("vClub"), 'sb.from("clubs").insert(', "club");
   assert.match(codeOf("src/app/api/clubs/route.ts"), /verdictGrossierete\(\[name, b\.description, b\.city\]/, "club : un des champs visibles échappe au filtre");
   garde("src/app/api/challenges/route.ts", refus("vDefi"), 'sb.from("challenges").insert(', "défi");
