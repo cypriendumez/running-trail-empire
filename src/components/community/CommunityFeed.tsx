@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import type { Lang } from "@/lib/i18n/base";
 import { FILTRES } from "@/lib/news/rubriques";
 import {
   Newspaper, ExternalLink, RefreshCw,
@@ -173,63 +174,87 @@ function Cover({ c, libelle, big = false, seed = 0, priorite = false }: { c: Cat
  * ce qu'on a et on redemande aussitôt.
  */
 const FRAICHEUR_MS = 10 * 60 * 1000;
-const memoire = new Map<Cat, { items: Item[]; at: number }>();
-const enVol = new Map<Cat, Promise<Item[]>>();
-const frais = (c: Cat) => { const m = memoire.get(c); return !!m && Date.now() - m.at < FRAICHEUR_MS; };
+/**
+ * ⚠️ UN FIL PAR LANGUE (06/12/2026) : la mémoire est rangée par langue ET par rubrique. Sans
+ * cela, passer de l'allemand au français ressortait le fil allemand pendant dix minutes.
+ */
+type Cle = `${Lang}:${Cat}`;
+const cleDe = (c: Cat, l: Lang): Cle => `${l}:${c}`;
+const memoire = new Map<Cle, { items: Item[]; at: number }>();
+const enVol = new Map<Cle, Promise<Item[]>>();
+const frais = (k: Cle) => { const m = memoire.get(k); return !!m && Date.now() - m.at < FRAICHEUR_MS; };
 /**
  * En panne, la mémoire n'est ressortie que si elle a moins de trois heures : au-delà, ce
  * n'est plus l'actu du jour, et l'écran dit « aucune actualité » plutôt que de la présenter
  * comme fraîche (c'était le défaut d'origine sous un autre chemin).
  */
 const SECOURS_MAX_MS = 3 * 3600 * 1000;
-const secours = (c: Cat): Item[] => { const m = memoire.get(c); return m && Date.now() - m.at < SECOURS_MAX_MS ? m.items : []; };
-function lireRubrique(c: Cat, forcer = false): Promise<Item[]> {
-  if (!forcer && frais(c)) return Promise.resolve(memoire.get(c)!.items);
-  if (enVol.has(c)) return enVol.get(c)!;
-  const p = fetch(`/api/community/news?cat=${c}`)
+const secours = (k: Cle): Item[] => { const m = memoire.get(k); return m && Date.now() - m.at < SECOURS_MAX_MS ? m.items : []; };
+function lireRubrique(c: Cat, l: Lang, forcer = false): Promise<Item[]> {
+  const k = cleDe(c, l);
+  if (!forcer && frais(k)) return Promise.resolve(memoire.get(k)!.items);
+  if (enVol.has(k)) return enVol.get(k)!;
+  const p = fetch(`/api/community/news?cat=${c}&lang=${l}`)
     .then((r) => r.json())
     .then((j) => {
       const items: Item[] = Array.isArray(j.items) ? j.items : [];
-      if (items.length) memoire.set(c, { items, at: Date.now() });
+      if (items.length) memoire.set(k, { items, at: Date.now() });
       // Une réponse vide (sources injoignables) n'efface pas ce qu'on avait déjà.
-      return items.length ? items : secours(c);
+      return items.length ? items : secours(k);
     })
-    .catch(() => secours(c))
-    .finally(() => enVol.delete(c));
-  enVol.set(c, p);
+    .catch(() => secours(k))
+    .finally(() => enVol.delete(k));
+  enVol.set(k, p);
   return p;
 }
 
-/** `initial` : le fil « Tout », rendu par le serveur — les titres sont là dès l'affichage. */
-export function CommunityFeed({ initial }: { initial?: Item[] | null }) {
+/**
+ * `initial` : le fil « Tout », rendu par le serveur dans `langueInitiale` (celle du compte) —
+ * les titres sont là dès l'affichage. Il ne sert que si l'interface est dans cette langue.
+ */
+export function CommunityFeed({ initial, langueInitiale = "fr" }: { initial?: Item[] | null; langueInitiale?: Lang }) {
   const { t, lang } = useT();
   const tr = (k: string) => L[lang]?.[k] ?? L.fr[k] ?? k;
   // Le fil du serveur est du quart d'heure : il remplace une mémoire qui ne l'est plus.
-  if (initial?.length && !frais("all")) memoire.set("all", { items: initial, at: Date.now() });
+  if (initial?.length && !frais(cleDe("all", langueInitiale))) memoire.set(cleDe("all", langueInitiale), { items: initial, at: Date.now() });
   const [cat, setCat] = useState<Cat>("all");
-  const [items, setItems] = useState<Item[]>(() => memoire.get("all")?.items ?? []);
-  const [loading, setLoading] = useState(() => !memoire.has("all"));
+  // ⚠️ Au rendu serveur, `memoire` (niveau du module) est partagée entre les requêtes : la lire
+  // donnerait un HTML qui diffère de la première image du navigateur (erreur React #418).
+  // Le premier état ne vient donc que du fil du serveur, s'il est dans la langue de l'interface.
+  const premier = (): Item[] | undefined =>
+    initial?.length && langueInitiale === lang ? initial
+      : typeof window === "undefined" ? undefined : memoire.get(cleDe("all", lang))?.items;
+  const [items, setItems] = useState<Item[]>(() => premier() ?? []);
+  const [loading, setLoading] = useState(() => !premier());
   // Rafraîchissement d'une rubrique déjà affichée : seule l'icône tourne, sans squelette.
   const [rafraichit, setRafraichit] = useState(false);
 
-  // Une réponse arrivée après un changement de rubrique ne doit pas remplacer la nouvelle.
-  const catCourante = useRef<Cat>(cat);
-  catCourante.current = cat;
-  const load = (c: Cat, forcer = false) => {
-    const deja = memoire.get(c);
+  // Une réponse arrivée après un changement de rubrique OU DE LANGUE ne doit pas remplacer la nouvelle.
+  const courante = useRef<Cle>(cleDe(cat, lang));
+  courante.current = cleDe(cat, lang);
+  const load = (c: Cat, l: Lang, forcer = false) => {
+    const k = cleDe(c, l);
+    const deja = memoire.get(k);
     if (deja) { setItems(deja.items); setLoading(false); }
-    if (deja && !forcer && frais(c)) return;
-    // Rien en mémoire : on attend. Une mémoire périmée reste affichée pendant qu'on redemande.
-    if (!deja) setLoading(true);
+    // Une actualisation en vol pour l'ancienne rubrique ou langue ne laisse pas l'icône tourner.
+    if (deja && !forcer && frais(k)) { setRafraichit(false); return; }
+    // Rien en mémoire (première visite, ou nouvelle langue) : on attend, sans montrer le fil
+    // d'une autre langue. Une mémoire périmée reste affichée pendant qu'on redemande.
+    if (!deja) { setItems([]); setLoading(true); }
     setRafraichit(true);
-    void lireRubrique(c, true).then((x) => { if (catCourante.current === c) { setItems(x); setLoading(false); } }).finally(() => { if (catCourante.current === c) setRafraichit(false); });
+    void lireRubrique(c, l, true).then((x) => { if (courante.current === k) { setItems(x); setLoading(false); } }).finally(() => { if (courante.current === k) setRafraichit(false); });
   };
-  useEffect(() => { load(cat); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [cat]);
+  // Changer de rubrique ou de langue recharge le fil de CETTE langue.
+  useEffect(() => { load(cat, lang); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [cat, lang]);
   // ⚠️ L'application native reste montée sur cette page des jours entiers : au retour au
   // premier plan, le composant ne se remonte pas. On redemande alors la rubrique si elle
   // n'est plus fraîche.
   useEffect(() => {
-    const auRetour = () => { if (document.visibilityState === "visible" && !frais(catCourante.current)) load(catCourante.current); };
+    const auRetour = () => {
+      if (document.visibilityState !== "visible" || frais(courante.current)) return;
+      const [l, c] = courante.current.split(":") as [Lang, Cat];
+      load(c, l);
+    };
     document.addEventListener("visibilitychange", auRetour);
     window.addEventListener("pageshow", auRetour);
     return () => { document.removeEventListener("visibilitychange", auRetour); window.removeEventListener("pageshow", auRetour); };
@@ -257,7 +282,7 @@ export function CommunityFeed({ initial }: { initial?: Item[] | null }) {
           const Icon = THEME[c].icon;
           const active = cat === c;
           // Précharger au survol / au toucher : la rubrique est souvent prête avant le clic.
-          const precharger = () => { if (!frais(c)) void lireRubrique(c); };
+          const precharger = () => { if (!frais(cleDe(c, lang))) void lireRubrique(c, lang); };
           return (
             <button key={c} onClick={() => setCat(c)} onPointerEnter={precharger} onTouchStart={precharger} onFocus={precharger}
               className={`relative inline-flex flex-shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${active ? "text-white" : "bg-white text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-50"}`}>
@@ -266,7 +291,7 @@ export function CommunityFeed({ initial }: { initial?: Item[] | null }) {
             </button>
           );
         })}
-        <button onClick={() => load(cat, true)} disabled={loading || rafraichit} title={tr("refresh")} aria-label={tr("refresh")}
+        <button onClick={() => load(cat, lang, true)} disabled={loading || rafraichit} title={tr("refresh")} aria-label={tr("refresh")}
           className="ml-auto flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white text-zinc-500 ring-1 ring-zinc-200 transition-colors hover:bg-zinc-50 disabled:opacity-50">
           <RefreshCw className={`h-4 w-4 ${loading || rafraichit ? "animate-spin" : ""}`} />
         </button>
