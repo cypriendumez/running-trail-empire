@@ -176,6 +176,13 @@ const FRAICHEUR_MS = 10 * 60 * 1000;
 const memoire = new Map<Cat, { items: Item[]; at: number }>();
 const enVol = new Map<Cat, Promise<Item[]>>();
 const frais = (c: Cat) => { const m = memoire.get(c); return !!m && Date.now() - m.at < FRAICHEUR_MS; };
+/**
+ * En panne, la mémoire n'est ressortie que si elle a moins de trois heures : au-delà, ce
+ * n'est plus l'actu du jour, et l'écran dit « aucune actualité » plutôt que de la présenter
+ * comme fraîche (c'était le défaut d'origine sous un autre chemin).
+ */
+const SECOURS_MAX_MS = 3 * 3600 * 1000;
+const secours = (c: Cat): Item[] => { const m = memoire.get(c); return m && Date.now() - m.at < SECOURS_MAX_MS ? m.items : []; };
 function lireRubrique(c: Cat, forcer = false): Promise<Item[]> {
   if (!forcer && frais(c)) return Promise.resolve(memoire.get(c)!.items);
   if (enVol.has(c)) return enVol.get(c)!;
@@ -185,9 +192,9 @@ function lireRubrique(c: Cat, forcer = false): Promise<Item[]> {
       const items: Item[] = Array.isArray(j.items) ? j.items : [];
       if (items.length) memoire.set(c, { items, at: Date.now() });
       // Une réponse vide (sources injoignables) n'efface pas ce qu'on avait déjà.
-      return items.length ? items : memoire.get(c)?.items ?? [];
+      return items.length ? items : secours(c);
     })
-    .catch(() => memoire.get(c)?.items ?? [])
+    .catch(() => secours(c))
     .finally(() => enVol.delete(c));
   enVol.set(c, p);
   return p;
@@ -215,7 +222,7 @@ export function CommunityFeed({ initial }: { initial?: Item[] | null }) {
     // Rien en mémoire : on attend. Une mémoire périmée reste affichée pendant qu'on redemande.
     if (!deja) setLoading(true);
     setRafraichit(true);
-    void lireRubrique(c, true).then((x) => { if (catCourante.current === c) { setItems(x); setLoading(false); } }).finally(() => setRafraichit(false));
+    void lireRubrique(c, true).then((x) => { if (catCourante.current === c) { setItems(x); setLoading(false); } }).finally(() => { if (catCourante.current === c) setRafraichit(false); });
   };
   useEffect(() => { load(cat); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [cat]);
   // ⚠️ L'application native reste montée sur cette page des jours entiers : au retour au

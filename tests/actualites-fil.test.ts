@@ -60,7 +60,6 @@ test("promotions et autres sports sortent du fil (titres vus le 06/12/2026)", ()
   for (const t of vus) assert.ok(horsCourseFil(t) || PROMO_FIL.test(t), t);
   const out = equilibrerFil(vus.map((t, i) => art(i, `S${i}`, "fr", t)));
   assert.equal(out.length, 0);
-  // Un vrai résultat reste.
   // De vrais titres de course restent (relecture du 06/12 : `PROMO` de la lettre les retirait).
   const gardes = [
     "10 km de la Tour Eiffel 2026 : découvrez les résultats de la course",
@@ -83,6 +82,11 @@ test("promotions et autres sports sortent du fil (titres vus le 06/12/2026)", ()
 test("le fil « Tout » interroge la presse française du moment sur chaque thème demandé", () => {
   const req = (REQUETES_FIL.all ?? []).join(" | ");
   for (const theme of [/résultats/, /chaussure/, /nutrition|alimentation/, /entraînement/, /course à pied/]) assert.match(req, theme);
+  // Et la collecte du fil les interroge vraiment, puis équilibre (site d'appel, pas la constante).
+  const lib = sansCommentaires("src/lib/news/actualites.ts");
+  const collecte = lib.match(/export async function collecterFil\(cat: Cat\)[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.match(collecte, /const requetes = \[QUERIES\[cat\], \.\.\.\(REQUETES_FIL\[cat\] \?\? \[\]\)\];\s*const \{ items: merged, repondus \} = await fusionnerCompte\(requetes,/, "le fil n'interroge plus les requêtes françaises");
+  assert.match(collecte, /return equilibrerFil\(/, "le fil n'est plus équilibré");
   // Bornées dans le temps : sans `when:`, Google Actualités trie par pertinence, pas par date.
   for (const q of REQUETES_FIL.all ?? []) assert.match(q, /when:\d+d$/, q);
 });
@@ -106,6 +110,10 @@ test("le navigateur redemande une rubrique gardée depuis plus de dix minutes", 
   assert.match(c, /if \(!forcer && frais\(c\)\) return Promise\.resolve/);
   assert.match(c, /if \(deja && !forcer && frais\(c\)\) return;/, "une mémoire périmée n'est plus redemandée");
   assert.match(c, /if \(catCourante\.current === c\)/, "une réponse tardive écrase la rubrique affichée");
+  // En panne, un fil de plus de trois heures n'est plus ressorti comme s'il était du jour.
+  assert.match(c, /const SECOURS_MAX_MS = 3 \* 3600 \* 1000;/);
+  assert.match(c, /return items\.length \? items : secours\(c\);/, "une panne réaffiche un fil périmé sans limite");
+  assert.match(c, /\.catch\(\(\) => secours\(c\)\)/, "une panne réaffiche un fil périmé sans limite");
   // L'application laissée ouverte sur la page : au retour au premier plan, on redemande.
   assert.match(c, /document\.addEventListener\("visibilitychange", auRetour\)/, "une application rouverte garde le fil de l'avant-veille");
   assert.match(c, /document\.visibilityState === "visible" && !frais\(catCourante\.current\)\) load\(catCourante\.current\)/);
