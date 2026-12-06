@@ -48,6 +48,7 @@ export default async function HealthPage() {
   // Santé, lot 1 (10/11/2026) : une seule liste, ce que la douleur a changé, quand consulter,
   // la charge d'avant, et les consignes du kinésithérapeute.
   let douleurs: (DouleurUnifiee & { libelle?: Record<string, string>; zone?: string })[] = [];
+  let perimees: { cle: string; zone: string; id?: string; derniereIlYaJours: number }[] = [];
   let effets: { qualiteRetiree: number; sortieLongue: { prevueKm: number; reduiteKm: number } | null; lignesDroites: boolean } | null = null;
   let consignes: ConsignesKine | null = null;
   let charge: ChargeAvant | null = null;
@@ -153,7 +154,7 @@ export default async function HealthPage() {
 
     // ── UNE SEULE LISTE : déclarées (schéma corporel) + cochées après une séance ─────────
     const depuis = (jour: string) => Math.max(0, Math.round((Date.parse(`${jourJ}T12:00:00Z`) - Date.parse(`${jour}T12:00:00Z`)) / 86400000));
-    douleurs = [
+    const declarees = [
       ...suivi.map((z) => {
         const e = etats.find((x) => x.cle === z.cle);
         return {
@@ -162,6 +163,15 @@ export default async function HealthPage() {
           id: e?.id, etat: e?.etat, premier: z.premier, dernier: z.dernier, signalements: z.signalements, tendance: z.tendance,
         };
       }),
+    ];
+    // ⚠️ LE COACH OUBLIE UNE DÉCLARATION APRÈS 14 JOURS, L'ÉCRAN LA MONTRAIT 60 JOURS (06/12/2026).
+    //    Un tibia déclaré le 10/11 restait « ce qui pèse sur ton plan aujourd'hui », avec « ton plan
+    //    sera recalculé avec cette douleur », alors que le coach ne la comptait plus depuis le 25/11.
+    //    Même règle que le coach (`actives`, PEREMPTION_JOURS) ; les plus anciennes sont DITES à part.
+    perimees = declarees.filter((d) => d.derniereIlYaJours > PEREMPTION_JOURS)
+      .map((d) => ({ cle: d.cle, zone: d.zone, id: d.id, derniereIlYaJours: d.derniereIlYaJours }));
+    douleurs = [
+      ...declarees.filter((d) => d.derniereIlYaJours <= PEREMPTION_JOURS),
       ...douleursSeance.map((d) => ({
         cle: d.zone, source: "seance" as const, libelle: d.libelle,
         depuisJours: depuis(d.premiere), derniereIlYaJours: d.ilYaJours,
@@ -217,7 +227,7 @@ export default async function HealthPage() {
   return (
     <>
       <BandeauPanne lectures={pannesVma} lang={langPage ?? await langueEcran(null)} />
-      <HealthCenter suivi={suivi} douleurs={douleurs} effets={effets} consignes={consignes} charge={charge} rappel={rappel}
+      <HealthCenter suivi={suivi} douleurs={douleurs} perimees={perimees} effets={effets} consignes={consignes} charge={charge} rappel={rappel}
         enPanne={enPanne} coursesNutrition={coursesNutrition} poidsKg={poidsKg} recup={recup} aptitude={aptitude} />
     </>
   );
