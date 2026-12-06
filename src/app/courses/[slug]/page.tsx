@@ -15,6 +15,7 @@ import { jourFrance } from "@/lib/races/jourFrance";
 import { estSourceHelloAsso } from "@/lib/races/helloasso";
 import { InscriptionHelloAsso } from "@/components/races/InscriptionHelloAsso";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
+import { lienTopChrono } from "@/lib/races/topchrono";
 import {
   estPubliable, estPubliableSansDate, aUneDate, idDepuisSlug, bornesId, slugCourse, basculeALaLecture,
   titrePage, descriptionPage, dateEnClair,
@@ -132,6 +133,8 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   // Course reprise de Sas Depart : mention et lien EXIGÉS par leur accord du 30/11/2026 (lib/races/sasdepart).
   const sasdepart = lienSasDepart((c as { source_id?: unknown }).source_id);
   const releveSas = dateReleve((c as { source_date_maj?: unknown }).source_date_maj);
+  // Course reprise de Top Chrono : mention « Source : Top Chrono » et lien promis dans leur accord du 06/12/2026.
+  const topchrono = lienTopChrono((c as { source_id?: unknown }).source_id);
   const classement = lienClassement(c, c);
   const editions = editionsAAfficher((c as { resultats_editions?: unknown }).resultats_editions, classement?.direct ? classement : null, c);
   const parcours = lienSortantPropre((c as { parcours_url?: unknown }).parcours_url);
@@ -225,6 +228,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           {t("sasdepart.avant")}{" "}
           <a href={sasdepart} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">Sas Depart</a>
           {t("sasdepart.apres", { date: releveSas })}
+        </p>
+      )}
+
+      {topchrono && (
+        <p className="mt-6 text-xs text-zinc-500" data-source="topchrono">
+          {t("topchrono.source")}{" "}
+          <a href={topchrono} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">Top Chrono</a>
         </p>
       )}
 

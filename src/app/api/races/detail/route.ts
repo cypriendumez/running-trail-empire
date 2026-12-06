@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
+import { lienTopChrono } from "@/lib/races/topchrono";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { veillerCourse, aRelire } from "@/lib/races/veilleCourse";
 import { jourFrance } from "@/lib/races/jourFrance";
@@ -41,5 +42,11 @@ export async function GET(req: NextRequest) {
   const src = data as { source_id?: unknown; source_date_maj?: unknown };
   const lien = lienSasDepart(src.source_id);
   const releve = dateReleve(src.source_date_maj);
-  return NextResponse.json(lien && releve ? { ...data, mention_sasdepart: { lien, releve } } : data);
+  // Course reprise de Top Chrono : la mention « Source : Top Chrono » promise dans leur accord du 06/12/2026.
+  const topchrono = lienTopChrono(src.source_id);
+  return NextResponse.json({
+    ...data,
+    ...(lien && releve ? { mention_sasdepart: { lien, releve } } : {}),
+    ...(topchrono ? { mention_topchrono: { lien: topchrono } } : {}),
+  });
 }
