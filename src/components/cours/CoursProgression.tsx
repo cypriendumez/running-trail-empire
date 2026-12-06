@@ -68,11 +68,14 @@ export function CoursMarquerLu({ id, libelles }: { id: string; libelles: { marqu
 }
 
 /** Les puces du sommaire sur téléphone : une rangée qui défile, la section lue en vert. */
-export function CoursSommaireMobile({ items }: { items: { id: string; title: string; color: string }[] }) {
+// Bord à bord : `main` a `p-3` sur téléphone (l'ancien `-mx-5` débordait de l'écran). Le fondu à
+// droite montre qu'il reste des puces à faire défiler (06/12/2026 : rien ne l'indiquait).
+export function CoursSommaireMobile({ items, label }: { items: { id: string; title: string; color: string }[]; label: string }) {
   const lus = useLus();
   return (
-    <div className="-mx-5 overflow-x-auto px-5 [scrollbar-width:none] lg:hidden" role="navigation">
-      <div className="flex w-max gap-2 pb-1">
+    <nav aria-label={label}
+      className="-mx-3 overflow-x-auto px-3 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_85%,transparent)] lg:hidden">
+      <div className="flex w-max gap-2 pb-1 pr-10">
         {items.map((i) => (
           <a key={i.id} href={`#${i.id}`}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold ${
@@ -82,6 +85,6 @@ export function CoursSommaireMobile({ items }: { items: { id: string; title: str
           </a>
         ))}
       </div>
-    </div>
+    </nav>
   );
 }

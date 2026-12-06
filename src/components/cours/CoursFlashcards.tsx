@@ -14,6 +14,8 @@ const fill = (s: string, p: Record<string, string | number>) => s.replace(/\{(\w
 export function CoursFlashcards({ ui }: { ui: CoursUI["flash"] }) {
   const [deck, setDeck] = useState<Card[]>([]);
   const [revealed, setRevealed] = useState(false);
+  // Paquet vidé en répondant juste pendant cette visite : on le dit (`ui.flash.done` n'était jamais affiché).
+  const [fini, setFini] = useState(false);
 
   const load = () => {
     try { setDeck(JSON.parse(localStorage.getItem(KEY) ?? "[]")); } catch { setDeck([]); }
@@ -31,7 +33,9 @@ export function CoursFlashcards({ ui }: { ui: CoursUI["flash"] }) {
     if (!card) return;
     const c = { ...card, streak: card.streak + 1 };
     // 2 bonnes réponses d'affilée → acquise, elle sort du deck.
-    save(c.streak >= 2 ? deck.slice(1) : [...deck.slice(1), c]);
+    const reste = c.streak >= 2 ? deck.slice(1) : [...deck.slice(1), c];
+    save(reste);
+    if (reste.length === 0) setFini(true);
     setRevealed(false);
   };
   const review = () => {
@@ -39,7 +43,8 @@ export function CoursFlashcards({ ui }: { ui: CoursUI["flash"] }) {
     save([...deck.slice(1), { ...card, streak: 0 }]); // retour en fin de pile
     setRevealed(false);
   };
-  const reset = () => { save([]); setRevealed(false); };
+  // Un toucher effaçait tout le paquet sans prévenir (06/12/2026) : on demande d'abord.
+  const reset = () => { if (!window.confirm(`${ui.reset} ?`)) return; save([]); setFini(false); setRevealed(false); };
 
   return (
     <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
@@ -58,7 +63,7 @@ export function CoursFlashcards({ ui }: { ui: CoursUI["flash"] }) {
 
       <div className="p-5">
         {deck.length === 0 ? (
-          <p className="py-4 text-center text-sm text-zinc-400">{ui.empty}</p>
+          <p className="py-4 text-center text-sm text-zinc-400">{fini ? ui.done : ui.empty}</p>
         ) : (
           <>
             <div className="rounded-2xl border border-zinc-200 bg-zinc-50/60 p-5">

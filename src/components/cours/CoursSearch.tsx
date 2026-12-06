@@ -2,12 +2,14 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Search, X, CornerDownLeft } from "lucide-react";
+import { useT } from "@/lib/i18n/LanguageProvider";
 
 export type SearchItem = { slug: string; term: string; short?: string; chapter: string; color: string };
 
 // Recherche instantanée dans toutes les notions du cours → saute à la carte (avec flash).
 // Même raison qu'AskCoachButton : les défauts français n'étaient jamais atteints.
 export function CoursSearch({ items, placeholder, emptyText }: { items: SearchItem[]; placeholder: string; emptyText: string }) {
+  const { t } = useT();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -43,7 +45,7 @@ export function CoursSearch({ items, placeholder, emptyText }: { items: SearchIt
           className="flex-1 bg-transparent text-sm text-zinc-800 outline-none placeholder:text-zinc-400"
         />
         {q && (
-          <button onClick={() => { setQ(""); setOpen(false); }} aria-label="Effacer" className="rounded-full p-0.5 text-zinc-400 hover:bg-zinc-100">
+          <button onClick={() => { setQ(""); setOpen(false); }} aria-label={t("cours.clearSearch")} className="rounded-full p-0.5 text-zinc-400 hover:bg-zinc-100">
             <X className="h-4 w-4" />
           </button>
         )}

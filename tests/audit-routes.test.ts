@@ -489,7 +489,8 @@ test("une panne ne se lit plus comme « personne », « pas en favori » ou « a
 
 test("le badge, le pass PPS et la messagerie attendent la réponse avant de l'annoncer", () => {
   const quiz = codeNu("src/components/cours/CoursQuiz.tsx");
-  assert.match(quiz, /\.then\(\(r\) => \{ if \(r\.ok\) setBadge\(true\); \}\)/, "le badge est annoncé avant d'être enregistré");
+  // 06/12/2026 : la réponse est lue (un badge déjà obtenu, `already`, n'est pas réannoncé) — toujours après `r.ok`.
+  assert.match(quiz, /\.then\(async \(r\) => \{ if \(!r\.ok\) return;[\s\S]{0,160}?if \(!j\.already\) setBadge\(true\); \}\)/, "le badge est annoncé avant d'être enregistré");
   assert.ok(!/setBadge\(true\);\s*fetch\("\/api\/cours\/badge"/.test(quiz), "le badge est de nouveau posé avant l'appel");
   const pps = codeNu("src/components/pps/PpsVerifier.tsx");
   assert.match(pps, /if \(!res\?\.ok\) \{ setEtat\("echec"\); return; \}/, "« Enregistré » s'affiche sur un refus");

@@ -97,7 +97,7 @@ export function CoursChat() {
       // mais elle n'est pas rédigée par le modèle et ne porte donc pas la mention.
       else setMessages((m) => [...m, { role: "model", text: j.reply, ia: j.ia === true }]);
     } catch {
-      toast.error("Connexion impossible");
+      toast.error(d.errConn);
       setMessages((m) => [...m, { role: "model", text: d.errConn }]);
     } finally { setLoading(false); }
   };
@@ -106,15 +106,13 @@ export function CoursChat() {
   return (
     <div id="cours-chat" className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm scroll-mt-24">
       {/* En-tête */}
-      <div className="relative overflow-hidden px-5 py-4 text-white" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
-        <div className="relative z-10 flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20 backdrop-blur-md">
-            <GraduationCap className="h-5 w-5 text-amber-200" />
-          </span>
-          <div>
-            <h3 className="font-semibold leading-tight">{d.title}</h3>
-            <p className="text-[13px] text-white/80">{d.sub}</p>
-          </div>
+      <div className="flex items-center gap-3 border-b border-zinc-100 px-5 py-4">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200/80 bg-white">
+          <GraduationCap className="h-[18px] w-[18px] text-zinc-500" strokeWidth={1.5} />
+        </span>
+        <div>
+          <h3 className="font-semibold leading-tight text-zinc-900">{d.title}</h3>
+          <p className="text-[13px] text-zinc-500">{d.sub}</p>
         </div>
       </div>
 
