@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import type { UserProfile, PerformanceBaseline } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
+import { predictRaceSec, type Socle } from "@/lib/running/fitness";
 import { referencesFc, plageFc, cibleEndurance, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
 import { GX, GUIDE, GUIDE_TIP, SPEECH_LANG, fillG } from "./ghostI18n";
 import { messageLecture } from "@/lib/watch/intervals";
@@ -64,6 +65,8 @@ interface GhostRunnerProps {
   /** VMA effective, calculée comme celle du coach (courbe d'allure → efforts réels).
    *  Prime sur la baseline, qui n'est renseignée que si l'athlète a fait un test. */
   effectiveVma?: number | null;
+  /** Socle d'endurance (longue sortie, volume, chronos récents) : il ajuste les temps prédits. */
+  socle?: Socle | null;
   coachSessions?: CoachSess[];
   /** Le contact d'urgence enregistré (Santé › Sécurité) : destinataire du lien de suivi
    *  au départ, et du message si un choc reste sans réponse. */
@@ -86,13 +89,22 @@ interface Checkpoint {
   split?: "ahead" | "behind" | "on_pace";
 }
 
-const PRESETS = [
-  { name: "5 km", goal: "sub 20", distance: 5, targetTime: 1200 },
-  { name: "10 km", goal: "sub 45", distance: 10, targetTime: 2700 },
-  { name: "Semi", goal: "sub 1h45", distance: 21.1, targetTime: 6300 },
-  { name: "Marathon", goal: "sub 3h30", distance: 42.2, targetTime: 12600 },
-  { name: "Trail", goal: "25 km", distance: 25, targetTime: 10800 },
+/**
+ * ⚠️ LES OBJECTIFS DU HAUT SONT LES TEMPS PRÉDITS DU COUREUR (Cyprien, 06/12/2026).
+ * Ils étaient écrits en dur, les mêmes pour tout le monde : « 5 km sub 20 » pour un coureur à
+ * 19,5 km/h de VMA (qui le court en 17 min), « Marathon sub 3h30 » à 4:59/km (3h30m10).
+ * Désormais : la prédiction de la carte « Vitesse & prédictions » (`predictRaceSec`, sa VMA et
+ * son socle). Sans VMA, pas de cartes : aucun temps n'est inventé. Le trail n'en a plus : son
+ * temps dépend du dénivelé, qu'aucun chiffre de VMA ne prédit.
+ */
+const DISTANCES_PREDITES = [
+  { name: "5 km", distance: 5 },
+  { name: "10 km", distance: 10 },
+  { name: "Semi", distance: 21.1 },
+  { name: "Marathon", distance: 42.2 },
 ];
+/** L'allure de départ : le milieu de l'endurance (Z2, 60–75 % de la VMA), au lieu de 6:00/km pour tous. */
+export const PCT_VMA_DEPART = 0.675;
 
 /**
  * Bornes des réglages LIBRES.
@@ -127,7 +139,7 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
+export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcMaxObservee = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
@@ -239,7 +251,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   const derniereSauvegardeRef = useRef(0);
   const demarreeARef = useRef(0);
   const [distance, setDistance] = useState(10);
-  const [targetTime, setTargetTime] = useState(3600); // seconds
+  // 10 km à SON allure d'endurance ; sans VMA, 6:00/km reste un point de départ à régler,
+  // jamais présenté comme une mesure (aucune zone ni prédiction ne s'affiche alors).
+  const [targetTime, setTargetTime] = useState(() => (vmaEff != null ? Math.round((10 / (vmaEff * PCT_VMA_DEPART)) * 3600) : 3600)); // seconds
   const [elevation, setElevation] = useState(0);
   const [targetMode, setTargetMode] = useState<"pace" | "hr">("pace");
   /**
@@ -1111,6 +1125,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   const onPace = currentPace > 0 && Math.abs(paceDeltaSec) <= 3;
 
   const vma = vmaEff;
+  // Ses temps prédits (même calcul que la carte « Vitesse & prédictions ») : les cartes du haut,
+  // et le seuil au-delà duquel une allure visée est dite intenable sur la distance.
+  const predits = vma != null
+    ? DISTANCES_PREDITES.map((p) => ({ ...p, sec: Math.round(predictRaceSec(vma, p.distance, socle)) })).filter((p) => p.sec > 0)
+    : [];
+  const tempsPreditIci = vma != null && distance > 0 ? predictRaceSec(vma, distance, socle) : 0;
+  /** Le temps prédit, si l'objectif réglé est plus rapide que lui (1 % de marge) ; sinon 0. */
+  const tropRapide = targetMode === "pace" && !libre && tempsPreditIci > 0 && targetTime < tempsPreditIci * 0.99 ? Math.round(tempsPreditIci) : 0;
   // ⚠️ C'ÉTAIT `baseline?.max_hr ?? 190`. La table `performance_baselines` n'est
   // renseignée que si l'athlète a passé un test : chez la plupart, elle est VIDE, et
   // toutes les zones se calculaient donc sur un 190 générique. Sur un compte réel
@@ -1136,10 +1158,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   // Zones d'allure = bandes de %VMA → fourchette d'allure (rapide → lent) + icône/teinte.
   const zoneBands = [
     { label: d["hz.1"], lo: 0.50, hi: 0.60, tint: "#0ea5e9", Icon: Heart },
-    { label: d["ep.2"], lo: 0.60, hi: 0.75, tint: "#10b981", Icon: Activity },
+    { label: d["hz.2"], lo: 0.60, hi: 0.75, tint: "#10b981", Icon: Activity },
     { label: d["hz.3"], lo: 0.75, hi: 0.85, tint: "#f59e0b", Icon: Gauge },
     { label: d["hz.4"], lo: 0.85, hi: 0.92, tint: "#f97316", Icon: TrendingUp },
-    { label: "VMA", lo: 0.92, hi: 1.00, tint: "#ef4444", Icon: Zap },
+    { label: d["hz.5"], lo: 0.92, hi: 1.00, tint: "#ef4444", Icon: Zap },
   ].map((z) => ({ ...z, paceSlow: 60 / ((vma ?? 0) * z.lo), paceFast: 60 / ((vma ?? 0) * z.hi) }))
     // Sans VMA, AUCUNE zone : rien à afficher, rien à calculer (jamais « NaN » ni « Infinity » à l'écran).
     .filter(() => vma != null);
@@ -1801,6 +1823,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
               </div>
             )}
 
+            {/* Ce que fait l'écran, dit d'abord (06/12/2026) : on arrivait au milieu de chiffres. */}
+            <div className="mb-4">
+              <h1 className="text-xl font-semibold text-zinc-900">{d["pg.titre"]}</h1>
+              <p className="mt-0.5 text-sm text-zinc-500">{d["pg.sous"]}</p>
+            </div>
+
             {/* Choix de la cible : allure ou fréquence cardiaque */}
             <div className="mb-4 flex gap-1 p-1 bg-zinc-100 rounded-2xl w-fit">
               {([["pace", Zap, d["md.pace"]], ["hr", Heart, d["md.hr"]]] as const).map(([m, Icon, l]) => (
@@ -1860,44 +1888,37 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 ))}
               </div>
               {/* La zone correspondante est un FAIT calculé sur sa VMA, pas un conseil. */}
-              {vma != null && <p className="mt-3 text-[11px] text-zinc-400">{tg("libre.zone", { z: zoneDeLAllure(paceLibre) })} · {tg("libre.vma", { v: vma })}</p>}
+              {vma != null && <p className="mt-3 text-[11px] text-zinc-400">{tg("libre.zone", { z: zoneDeLAllure(paceLibre) })} · {tg("libre.vma", { v: vma.toLocaleString(lang) })}</p>}
             </div>
             ) : targetMode === "pace" ? (
             <>
-            {/* Presets — objectifs classiques, avec allure requise et faisabilité vs ta VMA */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
-              {PRESETS.map((p) => {
-                const pace = p.targetTime / 60 / p.distance;            // min/km requis
-                // Sans VMA, pas de faisabilité : la pastille ne se calcule pas sur un chiffre inventé.
-                const reqPctVma = vma != null ? (60 / pace) / vma : null; // % de VMA requis
-                // % de VMA soutenable selon la distance (repères physiologiques classiques)
-                const sustainable = p.distance <= 6 ? 0.94 : p.distance <= 12 ? 0.9 : p.distance <= 22 ? 0.85 : 0.8;
-                const feas = reqPctVma == null ? null
-                  : reqPctVma <= sustainable ? { c: "#10b981", l: d["feas.ok"] }
-                  : reqPctVma <= sustainable + 0.05 ? { c: "#f59e0b", l: d["feas.amb"] }
-                  : { c: "#f43f5e", l: d["feas.hard"] };
-                const active = distance === p.distance && targetTime === p.targetTime;
+            {/* Ses temps prédits (VMA + socle) : un clic règle distance et temps. Sans VMA, rien. */}
+            {predits.length > 0 && (
+            <div className="mb-6">
+              <p className="mb-2 text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{d["pr.titre"]}</p>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {predits.map((p) => {
+                const pace = p.sec / 60 / p.distance;
+                const active = distance === p.distance && targetTime === p.sec;
                 return (
                   <button
                     key={p.name}
-                    onClick={() => { setDistance(p.distance); setTargetTime(p.targetTime); }}
-                    title={feas && vma != null ? tg("feas.title", { l: feas.l, v: vma }) : undefined}
+                    onClick={() => { setDistance(p.distance); setTargetTime(p.sec); }}
                     className={`group rounded-2xl border p-3.5 text-left transition duration-200 ${
                       active
                         ? "border-emerald-500 bg-emerald-50/70"
                         : "border-zinc-200 bg-white hover:border-zinc-300 hover:shadow-md"
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className={`text-lg font-semibold leading-tight ${active ? "text-emerald-700" : "text-zinc-900"}`}>{p.name === "Semi" ? d["pr.semi"] : p.name}</span>
-                      {feas && <span className="h-2 w-2 rounded-full" style={{ background: feas.c }} />}
-                    </div>
-                    <div className={`mt-0.5 text-xs font-semibold tabular-nums ${active ? "text-emerald-600" : "text-zinc-500"}`}>{formatPace(pace)} /km</div>
-                    <div className={`mt-1.5 text-[11px] font-semibold ${active ? "text-emerald-600/70" : "text-zinc-400"}`}>{p.goal}</div>
+                    <span className={`block text-lg font-semibold leading-tight ${active ? "text-emerald-700" : "text-zinc-900"}`}>{p.name === "Semi" ? d["pr.semi"] : p.name}</span>
+                    <div className={`mt-0.5 text-sm font-semibold tabular-nums ${active ? "text-emerald-700" : "text-zinc-700"}`}>{formatTime(p.sec)}</div>
+                    <div className={`mt-0.5 text-[11px] font-semibold tabular-nums ${active ? "text-emerald-600/70" : "text-zinc-400"}`}>{formatPace(pace)} /km</div>
                   </button>
                 );
               })}
+              </div>
             </div>
+            )}
 
             {/* Réglages faciles : choisis distance + allure, le temps se calcule tout seul */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
@@ -1949,6 +1970,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
               </div>
             </div>
 
+            {/* ⚠️ UNE ALLURE INTENABLE EST DITE (06/12/2026) : « Marathon » puis « Z4 Seuil »
+                réglait un marathon en 2h26 pour un coureur prédit en 2h41, sans un mot. */}
+            {tropRapide && (
+              <p role="status" className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                {tg("pr.tropRapide", { d: distance.toLocaleString(lang), t: formatTime(tropRapide) })}
+              </p>
+            )}
+
             {/* ⚠️ LE RÉGLAGE « DÉNIVELÉ D+ » A ÉTÉ RETIRÉ (Cyprien, 27/11/2026 : « il ne sert à
                 rien, ça fait trop de modes sur cet onglet »). Il ne mesurait rien : le D+ CHOISI
                 ici était même enregistré comme celui de la sortie. Le dénivelé réel vient de la
@@ -1960,7 +1989,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
             <div className="mb-6 rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-26px_rgba(16,24,40,0.2)]">
               <div className="mb-3.5 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-zinc-900">{d["ref.title"]}</h3>
-                <span className="rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white shadow-sm" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>VMA {vma} km/h</span>
+                <span className="rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white shadow-sm" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>VMA {vma.toLocaleString(lang)} km/h</span>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {zoneBands.map((z) => (
