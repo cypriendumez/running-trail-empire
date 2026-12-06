@@ -250,6 +250,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
   //    ville, même date, même inscription — et repoussait les vraies courses suivantes
   //    hors de l'écran. Mesuré sur le catalogue : 15 000 lignes pour 8 613 événements.
   const evenements = useMemo(() => grouperEvenements(filtered), [filtered]);
+  const nbSansDate = useMemo(() => filtered.filter((r) => r.date?.startsWith("2099")).length, [filtered]);
   const totalPages = Math.ceil(evenements.length / PAGE_SIZE);
   const paginated = evenements.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
@@ -348,7 +349,9 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
               // 8 000 et en haut 14 700 ? »). La sous-ligne dit désormais la RELATION —
               // « dans 8 003 événements » — et l'infobulle l'explique.
               <span className="block text-[11px] text-zinc-400" title={d["f.explication"]}>
-                {tr("f.dansEvts", { e: evenements.length.toLocaleString(lang) })} · {races.filter(r => r.date?.startsWith("2099")).length.toLocaleString(lang)} {d["f.sansDate"]}
+                {/* ⚠️ Compté sur la liste FILTRÉE (06/12/2026) : « Corse · 28 courses » disait
+                    « 24 sans date annoncée », le total national — la Corse n'en a aucune. */}
+                {tr("f.dansEvts", { e: evenements.length.toLocaleString(lang) })}{nbSansDate > 0 && <> · {nbSansDate.toLocaleString(lang)} {d["f.sansDate"]}</>}
               </span>
             )}
           </span>
