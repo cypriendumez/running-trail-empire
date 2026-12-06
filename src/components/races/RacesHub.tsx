@@ -706,6 +706,17 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                 ) : null;
               })()}
 
+              {(() => {
+                // Mention promise à Top Chrono (accord du 06/12/2026), calculée par /api/races/detail.
+                const m = (details[selected.id] as { mention_topchrono?: { lien: string } } | undefined)?.mention_topchrono;
+                return m ? (
+                  <p className="-mt-2 mb-4 text-[11px] leading-relaxed text-zinc-500" data-source="topchrono">
+                    {d["topchrono.source"]}{" "}
+                    <a href={m.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">Top Chrono</a>
+                  </p>
+                ) : null;
+              })()}
+
               {details[selected.id]?.description && (
                 <p className="text-sm text-zinc-600 leading-relaxed mb-4">{details[selected.id]?.description}</p>
               )}
