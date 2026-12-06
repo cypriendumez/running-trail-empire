@@ -39,7 +39,9 @@ test("l'allure de départ est SON endurance, pas 6:00/km pour tous", () => {
 
 test("une allure plus rapide que le temps prédit sur la distance est DITE", () => {
   assert.match(gr, /const tropRapide = targetMode === "pace" && !libre && tempsPreditIci > 0 && targetTime < tempsPreditIci \* 0\.99/);
-  assert.match(gr, /\{tropRapide && \(\s*<p role="status"/);
+  assert.match(gr, /\{tropRapide > 0 && \(\s*<p role="status"/, "l'avertissement ne s'affiche pas, ou affiche « 0 » quand il n'y a rien à dire");
+  // Vu en ligne le 06/12/2026 : `{tropRapide && (…)}` affichait « 0 » sous les réglages.
+  assert.doesNotMatch(gr, /\{(tropRapide|tempsPreditIci|predits\.length) && /, "un nombre devant && s'affiche « 0 » à l'écran");
   assert.match(gr, /tg\("pr\.tropRapide", \{ d: distance\.toLocaleString\(lang\), t: formatTime\(tropRapide\) \}\)/);
 });
 
@@ -48,6 +50,7 @@ test("l'écran dit ce qu'il fait, et une zone porte le même nom dans les deux o
   assert.doesNotMatch(gr, /d\["ep\.2"\]|label: "VMA"/, "une zone d'allure a de nouveau son propre nom");
   assert.match(gr, /\{ label: d\["hz\.2"\], lo: 0\.60, hi: 0\.75/);
   assert.match(gr, /\{ label: d\["hz\.5"\], lo: 0\.92, hi: 1\.00/);
+  assert.match(gr, /text-zinc-900">\{distance\.toLocaleString\(lang\)\}<span/, "la distance s'affiche « 42.2 » en français");
   assert.match(gr, /VMA \{vma\.toLocaleString\(lang\)\} km\/h/, "la VMA ne s'affiche pas dans le format de la langue (19,5 en français)");
   for (const l of ["fr", "en", "de", "es", "pt"] as const) {
     const t = GX[l] as Record<string, string>;
