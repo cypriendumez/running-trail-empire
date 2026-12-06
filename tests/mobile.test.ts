@@ -315,7 +315,8 @@ test("plus d'emoji « personnage » pour les sports : des icônes en trait", () 
   assert.match(pb, /<IconeSport sport=\{t\.key\}/, "les onglets de sport n'utilisent plus l'icône partagée");
   assert.match(pb, /<IconeSport sport=\{p\.sport\}/, "la pastille de sport d'un parcours n'utilise plus l'icône partagée");
   const tb = codeNu("src/components/trail/TrailBuilder.tsx");
-  assert.match(tb, /<IconeSport sport=\{activity\}/, "le sélecteur d'activité de la carte est revenu aux emoji");
+  // Le sélecteur d'activité est dans Réglages (le libellé « Temps » n'a plus d'icône : 06/12/2026).
+  assert.match(tb, /\(Object\.keys\(ACTIVITIES\) as ActivityKey\[\]\)\.map\(\(k\) => \([\s\S]{0,400}<IconeSport sport=\{k\}/, "le sélecteur d'activité de la carte est revenu aux emoji");
   assert.ok(!/\{act\.emoji\}|\{cfg\.emoji\}/.test(tb), "un emoji d'activité est encore rendu dans la carte");
 });
 

@@ -106,5 +106,16 @@ test("la carte s'ouvre où l'athlète EST, si la localisation est déjà autoris
   assert.match(bloc, /vueAutoFaite\.current = true;[\s\S]{0,120}allerA\(\{ centre: \[p\.lat, p\.lng\], zoom: 13 \}\);/);
 });
 
+test("D+, distance et temps : même taille, même unité en petit gris (06/12/2026)", () => {
+  const src = codeNu(TB);
+  const ch = "text-[24px] font-bold leading-none tabular-nums md:text-[18px]";
+  assert.equal(src.split(`whitespace-nowrap ${ch}`).length - 1, 3, "les trois chiffres n'ont plus la même taille");
+  assert.ok(!/text-\[34px\] font-bold|md:text-\[22px\]/.test(src), "un chiffre a de nouveau sa propre taille");
+  const un = 'className="ml-0.5 text-[12px] font-semibold text-zinc-400"';
+  assert.ok(src.split(un).length - 1 >= 3, "les unités (m, km, min) n'ont plus le même style");
+  // « 12 min » : le chiffre en grand, « min » en petit, comme « m » et « km ».
+  assert.match(src, /formatDuree\(durationMin\)\.split\(\/\(min\|h\)\/\)\.map\(\(m, i\) => \(i % 2 \? <span key=\{i\} className="ml-0\.5 text-\[12px\]/);
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
