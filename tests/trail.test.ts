@@ -92,5 +92,19 @@ test("le centre de la carte vient des traces GPS, pas des parcours enregistrés"
   assert.ok(/zoom: positionRef\.current \? 15 : depart \? 13 : 5,/.test(carte), "le zoom ne s'adapte plus à la présence d'un centre");
 });
 
+test("la carte s'ouvre où l'athlète EST, si la localisation est déjà autorisée (06/12/2026 : Lille, pas Rouen)", () => {
+  const src = codeNu(TB);
+  const i = src.indexOf('navigator.permissions.query({ name: "geolocation" as PermissionName })');
+  assert.ok(i > 0, "la carte ne lit plus la position du moment à l'ouverture");
+  const bloc = src.slice(i, i + 900);
+  // Jamais de fenêtre d'autorisation à l'ouverture : la position n'est lue que si c'est DÉJÀ permis.
+  assert.ok(bloc.indexOf('if (annule || etat.state !== "granted") return;') > 0
+    && bloc.indexOf('if (annule || etat.state !== "granted") return;') < bloc.indexOf("getCurrentPosition("),
+    "la position est demandée sans autorisation préalable : une fenêtre surgirait à l'ouverture");
+  // Un tracé commencé (ou un parcours chargé) ne se fait pas arracher la vue.
+  assert.match(bloc, /if \(annule \|\| reperesRef\.current\.length > 0\) return;/, "la carte saute ailleurs pendant qu'on trace");
+  assert.match(bloc, /vueAutoFaite\.current = true;[\s\S]{0,120}allerA\(\{ centre: \[p\.lat, p\.lng\], zoom: 13 \}\);/);
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
