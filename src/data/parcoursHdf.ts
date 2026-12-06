@@ -61,6 +61,8 @@ export function praticableEnCourant(p: { sport: string; distance_km: number; den
 }
 
 export const SPORTS: SportHdf[] = ["Running", "Trail", "Randonnée", "Vélo (Route)", "VTT"];
+/** Ce qui se fait à pied : le filtre « À pied », par défaut sur la carte d'une application de course. */
+export const SPORTS_A_PIED: SportHdf[] = ["Running", "Trail", "Randonnée"];
 export const DIFFICULTES: DiffHdf[] = ["Facile", "Moyen", "Difficile"];
 export const TYPES: TypeHdf[] = ["Boucle", "Aller simple", "Aller-retour"];
 
@@ -208,7 +210,11 @@ export function filterAndSort(all: ParcoursHdf[], query: ParcoursQuery): Parcour
   const ville = q ? centreDeVille(all, q, { departement: query.departement, region: query.region }) : undefined;
   let list = all.filter((p) => {
     // « Running » : les parcours de course ET les randonnées praticables en courant.
-    if (query.sport && query.sport !== "all" && p.sport !== query.sport && !(query.sport === "Running" && p.courable)) return false;
+    // « pied » (06/12/2026, Cyprien : « je veux un parcours de running près de chez moi »,
+    // la liste de la carte ouvrait sur des pistes cyclables) : tout ce qui se fait à pied,
+    // plus les voies vertes praticables en courant. Le vélo et le VTT en sortent.
+    if (query.sport === "pied") { if (!SPORTS_A_PIED.includes(p.sport) && !p.courable) return false; }
+    else if (query.sport && query.sport !== "all" && p.sport !== query.sport && !(query.sport === "Running" && p.courable)) return false;
     if (query.difficulte && query.difficulte !== "all" && p.difficulte !== query.difficulte) return false;
     if (query.type && query.type !== "all" && p.type_parcours !== query.type) return false;
     if (query.region && query.region !== "all" && p.localisation.region !== query.region) return false;

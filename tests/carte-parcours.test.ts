@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loinDuChemin, LOIN_CHEMIN_M, type Troncon } from "../src/lib/trail/itineraire";
 import { chargerProfil } from "../src/lib/trail/altitude";
-import { SPORT_ACTIVITY } from "../src/data/parcoursHdf";
+import { SPORT_ACTIVITY, filterAndSort, type ParcoursHdf } from "../src/data/parcoursHdf";
 
 let ok = 0;
 const echecs: string[] = [];
@@ -152,6 +152,20 @@ const lire = (p: string) => sansCommentaires(readFileSync(p, "utf8"));
     assert.match(cd, /const f = m\.queryRenderedFeatures\(\[\[x - 14, y - 14\], \[x \+ 14, y \+ 14\]\], \{ layers: \["propositions"\] \}\)\[0\];\s*\n\s*if \(f\) \{ propositionRef\.current\(Number\(f\.properties\?\.id\)\); return; \}/);
     // Le cadrage d'un parcours chargé laisse l'arrivée AU-DESSUS du bloc de chiffres.
     assert.match(cd, /bottom: Math\.min\(380, h \* 0\.5\)/);
+  });
+
+  // Capture de Cyprien (06/12/2026, Saint-André-lez-Lille) : « je veux un parcours de running
+  // près de chez moi », et la liste de la carte ouvrait sur « Vélo+ 10 », « Nicolas de Clerville ».
+  await test("la carte propose d'abord ce qui se fait à pied, le vélo reste à un toucher", () => {
+    const p = (id: number, sport: string, courable = false) => ({ id, nom: `P${id}`, sport, courable, distance_km: 5, denivele_positif_m: 10, difficulte: "Facile", type_parcours: "Boucle", localisation: { region: "R", departement: "D", ville: "V" } }) as unknown as ParcoursHdf;
+    const tous = [p(1, "Vélo (Route)"), p(2, "VTT"), p(3, "Running"), p(4, "Trail"), p(5, "Randonnée"), p(6, "Vélo (Route)", true)];
+    assert.deepEqual(filterAndSort(tous, { sport: "pied" }).map((x) => x.id).sort(), [3, 4, 5, 6], "« À pied » garde du vélo, ou perd une voie verte courable");
+    assert.equal(filterAndSort(tous, { sport: "all" }).length, 6, "« Tous » a perdu le vélo");
+    assert.match(tb, /useState<"pied" \| "all" \| SportHdf>\("pied"\)/, "la carte s'ouvre de nouveau sur tous les sports, vélo compris");
+    assert.match(tb, /\(\["pied"\] as \("pied" \| "all" \| SportHdf\)\[\]\)\.concat\(SPORTS, \["all"\]\)/);
+    // Une voie verte courable s'y montre en course, pas en vélo bleu.
+    assert.match(tb, /sportPropose === "pied" && p\.courable && !SPORTS_A_PIED\.includes\(p\.sport\) \? "Running" : p\.sport/);
+    assert.match(tb, /<IconeSport sport=\{sportVu\(p\)\}/);
   });
 
   console.log(`\n${ok} test(s) passé(s), ${echecs.length} échec(s)`);
