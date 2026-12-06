@@ -13,6 +13,7 @@ import { tracePartiel } from "@/lib/parcours/trace";
 import {
   SPORTS, DIFFICULTES, TYPES, SPORT_META, DIFF_META, SPORT_ACTIVITY, coordFor,
   type ParcoursHdf, type SortKey, type Facets,
+  sportAffiche,
 } from "@/data/parcoursHdf";
 import { tileUrl, thumbZoomFor } from "@/data/famousRoutes";
 import { useT } from "@/lib/i18n/LanguageProvider";
@@ -393,7 +394,9 @@ export function ParcoursBrowser({ initialSearch = "", exportGpx = false }: { ini
       ) : (
         <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 transition-opacity ${loading ? "opacity-60" : ""}`}>
           {data?.items.map((p) => (
-            <ParcoursCard key={p.id} p={p} near={sort === "proche" ? near : null} loading={loadingId === p.id} disabled={loadingId !== null && loadingId !== p.id} onLoad={() => loadOnMap(p)} exportGpx={exportGpx} />
+            // Sous « Running », une voie verte praticable en courant se montre et se charge en course
+            // (`sportAffiche`) : elle se chargeait en vélo, avec l'allure du vélo (relecture du 06/12/2026).
+            <ParcoursCard key={p.id} p={{ ...p, sport: sportAffiche(p, sport) }} near={sort === "proche" ? near : null} loading={loadingId === p.id} disabled={loadingId !== null && loadingId !== p.id} onLoad={() => loadOnMap({ ...p, sport: sportAffiche(p, sport) })} exportGpx={exportGpx} />
           ))}
         </div>
       )}

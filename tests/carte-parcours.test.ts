@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loinDuChemin, LOIN_CHEMIN_M, type Troncon } from "../src/lib/trail/itineraire";
 import { chargerProfil } from "../src/lib/trail/altitude";
-import { SPORT_ACTIVITY, filterAndSort, type ParcoursHdf } from "../src/data/parcoursHdf";
+import { SPORT_ACTIVITY, filterAndSort, sportAffiche, type ParcoursHdf } from "../src/data/parcoursHdf";
 
 let ok = 0;
 const echecs: string[] = [];
@@ -167,9 +167,20 @@ const lire = (p: string) => sansCommentaires(readFileSync(p, "utf8"));
     // La fiche d'un parcours touché dit le même sport que la liste.
     assert.match(tb, /SPORT_META\[sportVu\(choisi\)\]/);
     assert.match(tb, /\{P\[`sport\.\$\{sportVu\(choisi\)\}`\] \?\? sportVu\(choisi\)\}/);
-    // Une voie verte courable s'y montre en course, pas en vélo bleu.
-    assert.match(tb, /sportPropose === "pied" && p\.courable && !SPORTS_A_PIED\.includes\(p\.sport\) \? "Running" : p\.sport/);
+    // Une voie verte courable se montre, se décrit et se CHARGE en course sous « À pied » et
+    // « Running » (activité et allure de course) ; sous « Tous » ou « Vélo », elle reste du vélo.
+    const voieVerte = { sport: "Vélo (Route)" as const, courable: true };
+    assert.equal(SPORT_ACTIVITY[sportAffiche(voieVerte, "pied")], SPORT_ACTIVITY.Running);
+    assert.equal(SPORT_ACTIVITY[sportAffiche(voieVerte, "Running")], SPORT_ACTIVITY.Running, "sous « Running », une voie verte se charge en vélo");
+    assert.equal(sportAffiche(voieVerte, "all"), "Vélo (Route)");
+    assert.equal(sportAffiche(voieVerte, "Vélo (Route)"), "Vélo (Route)");
+    assert.equal(sportAffiche({ sport: "VTT" }, "pied"), "VTT");
+    assert.equal(sportAffiche({ sport: "Trail", courable: true }, "Running"), "Trail");
+    // Et les deux écrans s'en servent, au site d'appel.
+    assert.match(tb, /const sportVu = \(p: ParcoursHdf\): SportHdf => sportAffiche\(p, sportPropose\);/);
     assert.match(tb, /<IconeSport sport=\{sportVu\(p\)\}/);
+    const pb = lire("src/components/parcours/ParcoursBrowser.tsx");
+    assert.match(pb, /<ParcoursCard key=\{p\.id\} p=\{\{ \.\.\.p, sport: sportAffiche\(p, sport\) \}\}[^\n]*onLoad=\{\(\) => loadOnMap\(\{ \.\.\.p, sport: sportAffiche\(p, sport\) \}\)\}/, "la page Parcours charge une voie verte de l'onglet Running en vélo");
   });
 
   console.log(`\n${ok} test(s) passé(s), ${echecs.length} échec(s)`);

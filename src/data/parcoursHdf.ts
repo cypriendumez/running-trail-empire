@@ -63,6 +63,18 @@ export function praticableEnCourant(p: { sport: string; distance_km: number; den
 export const SPORTS: SportHdf[] = ["Running", "Trail", "Randonnée", "Vélo (Route)", "VTT"];
 /** Ce qui se fait à pied : le filtre « À pied », par défaut sur la carte d'une application de course. */
 export const SPORTS_A_PIED: SportHdf[] = ["Running", "Trail", "Randonnée"];
+
+/**
+ * LE SPORT SOUS LEQUEL UN PARCOURS EST MONTRÉ ET CHARGÉ, selon le filtre actif.
+ *
+ * ⚠️ (06/12/2026, relecture) Les filtres « À pied » et « Running » gardent les voies vertes
+ * praticables en courant (sport « Vélo (Route) », `courable`). Elles s'y affichaient en vélo
+ * bleu et se chargeaient avec l'activité et l'allure du vélo. Sous ces filtres, elles sont
+ * montrées, décrites et chargées en course. Sous « Tous » ou « Vélo », elles restent du vélo.
+ */
+export function sportAffiche(p: { sport: SportHdf; courable?: boolean }, filtre: string): SportHdf {
+  return (filtre === "pied" || filtre === "Running") && p.courable && !SPORTS_A_PIED.includes(p.sport) ? "Running" : p.sport;
+}
 export const DIFFICULTES: DiffHdf[] = ["Facile", "Moyen", "Difficile"];
 export const TYPES: TypeHdf[] = ["Boucle", "Aller simple", "Aller-retour"];
 

@@ -6,7 +6,7 @@ import {
   Undo2, Trash2, Download, Save, Loader2, ChevronDown, X, MapPin, Mountain, Layers, Bookmark, Heart,
   SlidersHorizontal, Gauge, Navigation, Share2, Lock, LocateFixed, Maximize2, Route as RouteIcon,
 } from "lucide-react";
-import { SPORTS, SPORTS_A_PIED, SPORT_META, type ParcoursHdf, type SportHdf } from "@/data/parcoursHdf";
+import { SPORTS, sportAffiche, SPORT_META, type ParcoursHdf, type SportHdf } from "@/data/parcoursHdf";
 import { PX } from "@/components/parcours/parcoursI18n";
 import Link from "next/link";
 import { IconeSport } from "@/components/parcours/IconeSport";
@@ -995,8 +995,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
    * L'icône et la couleur d'un parcours dans la liste « À pied » : une voie verte praticable
    * en courant s'y montre en course, pas en vélo bleu (capture de Cyprien, 06/12/2026).
    */
-  const sportVu = (p: ParcoursHdf): SportHdf =>
-    sportPropose === "pied" && p.courable && !SPORTS_A_PIED.includes(p.sport) ? "Running" : p.sport;
+  const sportVu = (p: ParcoursHdf): SportHdf => sportAffiche(p, sportPropose);
 
   /** La page suivante, toujours triée par distance : on finit par parcourir toute la France. */
   const afficherPlus = async () => {
