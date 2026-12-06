@@ -113,9 +113,13 @@ export async function setRaceObjective(admin: SupabaseClient, userId: string, in
    * par `maybeSingle()`, qui ÉCHOUE dès qu'il y a deux lignes : l'objectif ne devenait
    * pas seulement faux, il devenait définitivement illisible, et le seul moyen d'en
    * sortir aurait été une intervention en base.
+   *
+   * Depuis le 06/12/2026, chaque lecture unique de l'objectif prend la ligne la plus récente
+   * (`order created_at desc, limit 1`) : un doublon déjà en base ne casse plus rien, et
+   * l'écriture met à jour cette même ligne (tests/lectures-uniques.test.ts).
    */
   const { data: existing, error: eLecture } = await admin.from("notifications")
-    .select("id, data").eq("user_id", userId).eq("type", "race_objective").maybeSingle();
+    .select("id, data").eq("user_id", userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (eLecture) throw new Error(`objectif illisible : ${eLecture.message}`);
   data.precedente = coursePrecedente(existing?.data as Parameters<typeof coursePrecedente>[0], today);
   data.depuis = debutPreparation(existing?.data as Parameters<typeof debutPreparation>[0], input.raceDate, today);

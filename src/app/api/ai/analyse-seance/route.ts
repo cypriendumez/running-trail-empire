@@ -120,7 +120,7 @@ export async function POST(req: Request) {
       .order("date", { ascending: false }).limit(COMPARABLES_MAX),
     supabase.from("notifications").select("title,body,data").eq("user_id", user.id)
       .eq("type", "coach_session").eq("data->>date", String(s.date).slice(0, 10)).limit(1),
-    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // Le pic des six derniers mois : la MÊME requête que le coach (12/11/2026). Le pic des 120
     // comparables n'avait ni fenêtre de date ni autre sport — un pic vieux d'un an comptait ici.
     supabase.from("workouts").select("max_hr").eq("user_id", user.id).not("max_hr", "is", null)
@@ -271,7 +271,7 @@ export async function POST(req: Request) {
 async function estJourDeCourse(supabase: Awaited<ReturnType<typeof createClient>>, userId: string, workoutId: string): Promise<boolean> {
   const [{ data: w, error: eW }, { data: o, error: eO }] = await Promise.all([
     supabase.from("workouts").select("date,distance_km").eq("id", workoutId).eq("user_id", userId).maybeSingle(),
-    supabase.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").maybeSingle(),
+    supabase.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (eW || eO || !w) return false;
   const seance = w as { date?: string | null; distance_km?: number | null };
