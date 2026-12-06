@@ -21,9 +21,10 @@ import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { isRun } from "@/lib/intervals/sport";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Cours du coureur" };
+export const generateMetadata = metadataTitre("cours");
 
 // Structure visuelle par chapitre (stable inter-langues, jointe au contenu par id).
 const META: Record<string, { icon: typeof Activity; from: string; to: string; accent: string }> = {

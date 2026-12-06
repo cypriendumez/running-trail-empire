@@ -160,6 +160,16 @@ const FR = getCoursContent("fr");
     assert.equal((pt.match(/(?<!\d)112(?!\d)(?! \(192| ou o 192)/g) ?? []).length, 0, "pt : un 112 sans le 192 brésilien");
   });
 
+  await test("le chat ne prend plus deux plans ou deux objectifs pour « aucun » ; profil illisible ou âge inconnu sans « ? ans »", () => {
+    const chat = codeNu("src/app/api/ai/cours/route.ts");
+    // Deux lignes font échouer `maybeSingle()` en PGRST116, que `estUnePanne` range parmi les absences.
+    assert.match(chat, /eq\("type", "race_objective"\)\.order\("created_at", \{ ascending: false \}\)\.limit\(1\)\.maybeSingle\(\)/, "deux objectifs redeviennent « aucun objectif »");
+    assert.match(chat, /eq\("is_active", true\)\.order\("created_at", \{ ascending: false \}\)\.limit\(1\)\.maybeSingle\(\)/, "deux plans actifs redeviennent « aucun plan »");
+    assert.doesNotMatch(chat, /\?\? "\?"\} ans/, "« ? ans » revient dans le dossier");
+    assert.match(chat, /const ligneProfil = pannes\.has\("profil"\) \? "" :/, "un profil illisible redonne une ligne d'âge");
+    assert.match(chat, /\$\{ligneProfil \? `- \$\{ligneProfil\}\\n` : ""\}/, "la ligne du profil n'est plus celle envoyée au modèle");
+  });
+
   // ── Vérification en ligne des sources : NCBI confirme chaque PMID ────────────
   const enLigne = await fetch("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/einfo.fcgi?retmode=json", { signal: AbortSignal.timeout(4000) }).then((r) => r.ok).catch(() => false);
   if (!enLigne) {

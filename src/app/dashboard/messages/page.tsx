@@ -3,9 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MessageThread } from "@/components/messages/MessageThread";
 import { chargerMessages } from "@/lib/messages/charger";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Messagerie" };
+export const generateMetadata = metadataTitre("messagerie");
 
 export default async function MessagesPage() {
   const sb = await createClient();

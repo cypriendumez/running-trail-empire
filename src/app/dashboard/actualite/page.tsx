@@ -3,9 +3,10 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CommunityFeed } from "@/components/community/CommunityFeed";
 import { filActualites, sansTexte } from "@/lib/news/actualites";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 import { langueDuCompte } from "@/lib/i18n/serverLang";
 
-export const metadata = { title: "Actualité" };
+export const generateMetadata = metadataTitre("actualite");
 
 /**
  * L'agrégateur d'actualités running, sur sa propre page.

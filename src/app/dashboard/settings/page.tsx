@@ -5,8 +5,9 @@ import { SettingsView } from "@/components/settings/SettingsView";
 import { stripProfileSecrets } from "@/lib/profile/safe";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { etatAccordIA } from "@/lib/auth/consentement";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Paramètres" };
+export const generateMetadata = metadataTitre("parametres");
 
 export default async function SettingsPage() {
   const sb = await createClient();

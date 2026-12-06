@@ -17,8 +17,9 @@ import { formatDateCivile } from "@/lib/time/fuseau";
 import { getAccountLang } from "@/lib/i18n/serverLang";
 import { T, fill } from "@/lib/i18n/translations";
 import { fmtNombre, SANS_VALEUR } from "@/lib/i18n/nombres";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Activités" };
+export const generateMetadata = metadataTitre("activites");
 
 /** Une page de fil. Chaque trace pesant ~40 Ko côté serveur, on n'en charge pas 50. */
 const PAR_PAGE = 15;

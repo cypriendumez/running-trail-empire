@@ -1,6 +1,5 @@
 export const dynamic = "force-dynamic";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
-import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
@@ -21,6 +20,7 @@ import { PackJourJVue, VerrouJourJ, SansObjectifJourJ } from "@/components/jourJ
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { getPublicLang } from "@/lib/i18n/serverLang";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 /**
  * /dashboard/jour-j — LE PACK JOUR J (Premium), voir `lib/coach/jourJ`.
@@ -32,7 +32,7 @@ import { getPublicLang } from "@/lib/i18n/serverLang";
  * son dénivelé et sa position ; introuvable, on n'en suppose rien. La météo n'existe qu'à
  * sept jours (fenêtre de prévision) ; avant, la page donne les allures par température.
  */
-export const metadata: Metadata = { title: "Pack jour J" };
+export const generateMetadata = metadataTitre("jourJ");
 
 const COLS = "date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,weather_temp_c";
 

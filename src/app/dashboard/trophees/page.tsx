@@ -7,8 +7,9 @@ import { TrophyWall, type TexteVitrine } from "@/components/trophies/TrophyWall"
 import { getAccountLang } from "@/lib/i18n/serverLang";
 import { T, fill } from "@/lib/i18n/translations";
 import { fmtNombre } from "@/lib/i18n/nombres";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Vitrine" };
+export const generateMetadata = metadataTitre("vitrine");
 
 /**
  * Les trophées sont calculés À LA LECTURE, sur les séances réelles — aucune table,

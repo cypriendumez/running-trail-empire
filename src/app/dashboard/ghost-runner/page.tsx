@@ -15,11 +15,12 @@ import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
 import { socleDesSeances } from "@/lib/dashboard/forme";
 import { decaleJour } from "@/lib/streak/compute";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 // « Enregistrer » dans la navigation depuis le 21/09/2026 (Cyprien), comme l'onglet du
 // téléphone : c'est l'écran qui enregistre une course. Le nom « Ghost Runner » reste sur
 // la vitrine, où il désigne la fonctionnalité (coach vocal).
-export const metadata = { title: "Enregistrer" };
+export const generateMetadata = metadataTitre("enregistrer");
 
 export default async function GhostRunnerPage() {
   const supabase = await createClient();

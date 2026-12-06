@@ -29,9 +29,10 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { AccordIA } from "@/components/auth/AccordIA";
 import { etatAccordIA } from "@/lib/auth/consentement";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Tableau de bord" };
+export const generateMetadata = metadataTitre("tableau");
 
 export default async function DashboardPage() {
   const supabase = await createClient();

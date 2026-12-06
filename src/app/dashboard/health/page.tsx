@@ -26,8 +26,9 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Santé" };
+export const generateMetadata = metadataTitre("sante");
 
 /**
  * Le suivi des douleurs est lu ICI, côté serveur.

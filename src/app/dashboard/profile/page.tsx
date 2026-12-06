@@ -13,8 +13,9 @@ import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Mon profil" };
+export const generateMetadata = metadataTitre("monProfil");
 
 export default async function ProfilePage() {
   const supabase = await createClient();
