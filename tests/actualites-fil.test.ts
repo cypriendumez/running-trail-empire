@@ -56,6 +56,7 @@ test("promotions et autres sports sortent du fil (titres vus le 06/12/2026)", ()
     "Biathlon : le programme et les résultats complets de la 2e étape de la Coupe du monde",
     "Trail hivernal : - 53 € sur cette chaussure Hoka taillée pour les sentiers humides",
     "Nike's PEBA-Equipped Structure Plus Is Over Half Off Right Now",
+    "Combiné nordique - Coupe du monde Trondheim 2026 - Résultats",
   ];
   for (const t of vus) assert.ok(horsCourseFil(t) || PROMO_FIL.test(t), t);
   const out = equilibrerFil(vus.map((t, i) => art(i, `S${i}`, "fr", t)));

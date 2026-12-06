@@ -168,7 +168,7 @@ export const PROMO_FIL =
  * (biathlon, ski de fond), sinon seulement sans un mot de course à pied. « Un ancien
  * cycliste termine le marathon en 2 h 50 » reste ; « Biathlon : les résultats » sort.
  */
-export const AUTRE_SPORT = /biathlon|ski de fond|nage libre/i;
+export const AUTRE_SPORT = /biathlon|ski de fond|nage libre|combin[ée] nordique|ski[- ]nordique|saut à ski/i;
 export const horsCourseFil = (titre: string): boolean =>
   AUTRE_SPORT.test(titre) || (HORS_COURSE.test(titre) && !COURSE_A_PIED.test(titre));
 
