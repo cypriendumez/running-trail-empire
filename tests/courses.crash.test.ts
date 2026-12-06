@@ -28,7 +28,7 @@ import { joursAvant, sansAccents, correspond, domaineSource, ficheVerifiable, mo
 import { SITES_EXCLUS } from "../src/lib/races/robot";
 import { normaliserHeure, afficherHeure } from "../src/lib/races/heure";
 import { dateDeLaFiche, doitMettreAJour } from "../src/lib/races/fiche";
-import { analyserReponse, promptRecherche, promptExtraction, libelleFormat, libelleDate, MARQUEUR_INCONNU } from "../src/lib/races/heureWeb";
+import { analyserReponse, promptRecherche, promptExtraction, libelleFormat, libelleDate, MARQUEUR_INCONNU, objectifsAChercher } from "../src/lib/races/heureWeb";
 import { trancheAVerifier, appliquerResultats, verdictDe, estSignalee, urlsSignalees, ETAT_VIDE } from "../src/lib/races/liens";
 
 let passed = 0;
@@ -692,8 +692,11 @@ test("la recherche web est réellement activée, sinon le modèle répond de mé
   assert.ok(src.includes("promptExtraction("),
     "l'extraction par format a disparu : on prendrait l'heure du semi pour celle du marathon");
   // On n'écrase jamais ce que l'athlète a saisi lui-même.
-  assert.ok(src.includes("if (o.heureDepart) continue;"),
+  const course = { race: "Marathon de Paris", raceDate: "2099-04-05" };
+  assert.deepEqual(objectifsAChercher([{ data: { ...course, heureDepart: "08:45" } }], "2099-01-01"), [],
     "la recherche écrase une heure saisie par l'athlète, qui en sait plus qu'elle");
+  assert.equal(objectifsAChercher([{ data: course }], "2099-01-01").length, 1, "contre-épreuve : une course sans heure n'est plus cherchée");
+  assert.ok(src.includes("objectifsAChercher(plusRecentParCoureur(lignes), aujourdhui)"), "la tâche ne passe plus par la règle commune");
 });
 
 test("le compteur affiche le nombre de COURSES, pas le nombre de cartes", () => {
