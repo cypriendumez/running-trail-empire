@@ -10,6 +10,7 @@ import { appliquerDetailsMasques, COLONNES_ACTIVITE_PUBLIQUE, estComptePrive, et
 import { ProfilAthlete } from "@/components/social/ProfilAthlete";
 import { PROFIL_I18N } from "@/components/social/profilI18n";
 import { getPublicLang } from "@/lib/i18n/serverLang";
+import { estAbsente, galerieDe, urlPhotoSeance, type PhotoGalerie } from "@/lib/social/seanceRiche";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const generateMetadata = metadataTitre("profil");
@@ -97,15 +98,28 @@ export default async function ProfilAthletePage({ params, searchParams }: { para
   const details = soiMeme ? [] : normaliserDetails(reglage.get(id)?.detailsMasques);
   let activites: unknown[] | null = [];
   let nbActivites: number | null = null;
+  let galerie: PhotoGalerie[] | null | "absente" = "absente";
   if (voitActivites) {
     const lecteur = soiMeme ? sb : admin;
-    const [liste, total] = await Promise.all([
-      lecteur.from("workouts").select(COLONNES_ACTIVITE_PUBLIQUE).eq("user_id", id)
-        .order("date", { ascending: false }).limit(30),
+    // `title_custom` : le nom choisi par l'athlète (retiré plus bas s'il a masqué son titre).
+    // La colonne a été créée à la main : absente, on relit sans elle (sinon TOUT profil
+    // s'afficherait « indisponible », relecture du 07/12/2026).
+    const lireListe = async () => {
+      const r = await lecteur.from("workouts").select(`${COLONNES_ACTIVITE_PUBLIQUE}, title_custom`).eq("user_id", id)
+        .order("date", { ascending: false }).limit(30);
+      if (!estAbsente(r.error)) return r;
+      return lecteur.from("workouts").select(COLONNES_ACTIVITE_PUBLIQUE).eq("user_id", id)
+        .order("date", { ascending: false }).limit(30);
+    };
+    const [liste, total, photos] = await Promise.all([
+      lireListe(),
       lecteur.from("workouts").select("id", { count: "exact", head: true }).eq("user_id", id),
+      // La galerie : même règle que les activités, séances masquées retirées (`galerieDe`).
+      galerieDe(admin, enApercu ? "" : user.id, id),
     ]);
+    galerie = photos;
     // Une panne n'est pas « aucune activité » : `null` = indisponible à l'écran.
-    activites = liste.error ? null : (liste.data ?? []).map((w) => appliquerDetailsMasques(w as { title?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null }, details));
+    activites = liste.error ? null : (liste.data ?? []).map((w) => appliquerDetailsMasques(w as { title?: string | null; title_custom?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null }, details));
     nbActivites = total.error ? null : total.count ?? 0;
   }
 
@@ -124,6 +138,7 @@ export default async function ProfilAthletePage({ params, searchParams }: { para
         nbActivites,
       }}
       activites={activites as never}
+      galerie={galerie === "absente" ? undefined : galerie?.map((p) => ({ ...p, url: urlPhotoSeance(p.id) })) ?? null}
     />
   );
 }

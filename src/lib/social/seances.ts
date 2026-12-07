@@ -215,7 +215,7 @@ export async function lireFilAmis(admin: SupabaseClient, moi: string, page: numb
  * l'auteur retirés. `"introuvable"` = invisible ou inexistante (on ne dit pas laquelle) ;
  * `null` = panne.
  */
-export async function lireSeanceVisible(admin: SupabaseClient, lecteur: string, workoutId: string): Promise<(SeanceAmi & { mien: boolean }) | "introuvable" | null> {
+export async function lireSeanceVisible(admin: SupabaseClient, lecteur: string, workoutId: string): Promise<(SeanceAmi & { mien: boolean; suit: boolean }) | "introuvable" | null> {
   const acces = await accesSeance(admin, lecteur, workoutId);
   if (!acces.ok) return acces.statut === 404 ? "introuvable" : null;
   const [{ data: w, error: eW }, reglages, fiches, social] = await Promise.all([
@@ -231,6 +231,8 @@ export async function lireSeanceVisible(admin: SupabaseClient, lecteur: string, 
     auteur: fiches.get(acces.auteur) ?? { id: acces.auteur, nom: "Athlète", avatar: null },
     social: social.get(workoutId) ?? SOCIAL_VIDE,
     mien: acces.soiMeme,
+    // Le lecteur suit l'auteur (suivi accepté) : il voit la carte (choix de Cyprien, 07/12/2026).
+    suit: acces.suit,
   };
 }
 

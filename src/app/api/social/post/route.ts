@@ -5,29 +5,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { estLigneDeSeance } from "@/lib/social/seances";
 import { cleanBody, isPublishable, MAX_BODY, type Visibility } from "@/lib/social/feed";
 import { verdictGrossierete } from "@/lib/social/moderation";
+import { photosDePublication } from "@/lib/social/photosClub";
 
 const VISIBILITIES: Visibility[] = ["public", "followers", "private"];
-const MAX_PHOTOS = 4;
-
 /**
- * N'accepte que des URL issues de NOTRE stockage Supabase.
- *
- * Sans ce filtre, le champ serait une porte ouverte : n'importe quelle URL passée
- * dans le corps de la requête s'afficherait dans le fil sous le nom de l'auteur —
- * image d'un autre site, pixel espion mesurant qui lit la publication, ou contenu
- * changé après coup par un tiers. On ne rend que ce qu'on héberge.
+ * Photos : seulement celles que l'auteur a lui-même déposées (`photosDePublication`). Avant le
+ * 07/12/2026, le filtre n'acceptait que le stockage PUBLIC alors que l'envoi renvoie l'adresse
+ * du seau privé : chaque photo était retirée sans un mot.
  */
-function cleanPhotoUrls(input: unknown): string[] {
-  if (!Array.isArray(input)) return [];
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const prefixe = base ? `${base.replace(/\/$/, "")}/storage/v1/object/public/` : null;
-  return input
-    .filter((u): u is string => typeof u === "string")
-    .map((u) => u.trim())
-    .filter((u) => !!prefixe && u.startsWith(prefixe))
-    .slice(0, MAX_PHOTOS);
-}
-
 /** POST { workoutId?, body?, visibility? } → publie une séance ou un billet. */
 export async function POST(req: Request) {
   const sb = await createClient();
@@ -41,7 +26,7 @@ export async function POST(req: Request) {
     ? raw.visibility as Visibility
     : "followers"; // défaut prudent : une trace GPS part du domicile
 
-  const photoUrls = cleanPhotoUrls(raw.photoUrls);
+  const photoUrls = photosDePublication(raw.photoUrls, user.id);
 
   if (!isPublishable(body, workoutId) && photoUrls.length === 0) {
     return NextResponse.json({ error: "Écris quelque chose, ajoute une photo ou choisis une séance" }, { status: 400 });

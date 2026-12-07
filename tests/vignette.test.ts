@@ -33,8 +33,11 @@ const segment = (n: number, f: (i: number) => { lat: number; lon: number }) => A
 console.log("\nLE FIL — une requête, et aucun zéro inventé");
 
 test("les traces sont demandées en UNE fois", () => {
+  // 07/12/2026 : les tracés (et photos, montre, commune) sont lus par `enrichirSeances`, en
+  // une requête groupée, appelée UNE fois pour toute la page.
   const src = codeOf("src/app/dashboard/activites/page.tsx");
-  assert.match(src, /\.in\("workout_id"/, "une requête par carte ferait revenir le défaut des 12 s");
+  assert.match(codeOf("src/lib/social/seanceRiche.ts"), /from\("activity_tracks"\)\.select\("workout_id, points"\)\.in\("workout_id", ids\)/, "une requête par carte ferait revenir le défaut des 12 s");
+  assert.match(src, /enrichirSeances\(sb, user\.id, new Map\(seances\.map\(/, "l'onglet Moi ne lit plus ses tracés en une fois");
   assert.doesNotMatch(src, /for\s*\(\s*const\s+\w+\s+of\s+seances\s*\)\s*\{[\s\S]{0,200}await sb/,
     "une requête est repartie dans une boucle sur les séances");
 });
@@ -176,7 +179,7 @@ test("une trace inexploitable ne fabrique pas de carte", () => {
 
 test("la carte remplace le tracé nu dans le fil", () => {
   const src = codeOf("src/app/dashboard/activites/page.tsx");
-  assert.match(src, /planCarte\(allege, \{/, "la vignette ne compose plus de carte");
+  assert.match(src, /planCarte\(trace, \{/, "la vignette ne compose plus de carte");
   assert.match(src, /tailleTuileDe\(CLE_CARTE\)/, "la taille des tuiles n'est plus déduite du fournisseur");
   assert.match(src, /attributionCarte\(CLE_CARTE\)/, "les tuiles seraient affichées sans être créditées");
   const carte = codeOf("src/components/activity/FeedCard.tsx");
@@ -187,7 +190,10 @@ test("la carte remplace le tracé nu dans le fil", () => {
   // écran, exactement le défaut signalé.
   assert.match(carte, /<svg viewBox=\{`0 0 \$\{plan\.largeur\} \$\{plan\.hauteur\}`\}/,
     "la carte n'a plus de viewBox : elle cessera de s'adapter à la largeur du cadre");
-  assert.match(carte, /className="block h-auto w-full/, "la carte ne remplit plus la largeur du cadre");
+  // 07/12/2026 : la carte est la première diapo du bandeau ; c'est la diapo qui fixe la
+  // proportion (pleine largeur), la carte en remplit toute la surface.
+  assert.match(carte, /className="block h-full w-full/, "la carte ne remplit plus son cadre");
+  assert.match(codeOf("src/components/activity/Bandeau.tsx"), /aspect-\[38\/21\] w-full shrink-0/, "la diapo ne prend plus toute la largeur");
   const parPage = Number(codeOf("src/app/dashboard/activites/page.tsx").match(/const PAR_PAGE = (\d+);/)?.[1]);
   assert.ok(parPage >= 1 && parPage <= 15,
     `PAR_PAGE = ${parPage} : les tuiles n'étant plus différées, c'est la pagination qui borne le poids de la page`);

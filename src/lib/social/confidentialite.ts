@@ -100,8 +100,13 @@ export const COLONNES_ACTIVITE_PUBLIQUE = "id, title, type, sport, date, distanc
  * la distance et de la durée, qui partent vers le navigateur. La masquer sans masquer la
  * durée ne la cachait qu'à l'écran. « Durée » masque donc les deux.
  */
-export type DetailMasquable = "titre" | "duree" | "denivele";
-export const DETAILS_MASQUABLES: readonly DetailMasquable[] = ["titre", "duree", "denivele"];
+export type DetailMasquable = "titre" | "duree" | "denivele" | "carte" | "lieu";
+/**
+ * « carte » et « lieu » (07/12/2026) : Cyprien a choisi de montrer la carte ENTIÈRE et la
+ * commune de départ aux abonnés, comme Strava. Chaque athlète peut les retirer ici.
+ * « titre » emporte aussi la description : elle répète souvent le lieu.
+ */
+export const DETAILS_MASQUABLES: readonly DetailMasquable[] = ["titre", "duree", "denivele", "carte", "lieu"];
 export function normaliserDetails(v: unknown): DetailMasquable[] {
   if (!Array.isArray(v)) return [];
   return DETAILS_MASQUABLES.filter((d) => v.includes(d));
@@ -113,11 +118,19 @@ export function normaliserDetails(v: unknown): DetailMasquable[] {
  * emporte l'allure (retirée de fait : sans durée, elle ne se calcule plus) ; le titre
  * masqué devient vide (l'écran écrit alors « Activité »).
  */
-export function appliquerDetailsMasques<A extends { title?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null }>(
+export function appliquerDetailsMasques<A extends {
+  title?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null;
+  title_custom?: string | null; description?: string | null; lieu?: string | null;
+}>(
   a: A, masques: readonly DetailMasquable[],
 ): A & { sans_allure?: true } {
   const out: A & { sans_allure?: true } = { ...a };
-  if (masques.includes("titre")) out.title = null;
+  if (masques.includes("titre")) {
+    out.title = null;
+    if ("title_custom" in out) out.title_custom = null;
+    if ("description" in out) out.description = null;
+  }
+  if (masques.includes("lieu") && "lieu" in out) out.lieu = null;
   if (masques.includes("duree")) out.duration_seconds = null;
   if (masques.includes("denivele")) out.elevation_gain_m = null;
   if (masques.includes("duree")) out.sans_allure = true;

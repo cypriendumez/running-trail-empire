@@ -123,6 +123,8 @@ export async function GET(req: Request) {
       existingMap.set(`${w.date}__${w.title}`, w.id);
     }
 
+    // Migration 054 (montre) peut-être pas encore passée : sans la colonne, on ne l'écrit pas.
+    const hasAppareil = !(await supabase.from("workouts").select("appareil").limit(1)).error;
     const toInsert: Record<string, unknown>[] = [];
     const toUpdate: { id: string; payload: Record<string, unknown> }[] = [];
     const ri = (v: number | null | undefined) => v != null ? Math.round(v) : null;
@@ -140,7 +142,7 @@ export async function GET(req: Request) {
       const title = act.name ?? workoutType;
 
       // Construction PARTAGÉE et testée : voir lib/intervals/workoutRow.
-      const payload = buildWorkoutRow(act, { userId: user.id, type: workoutType, tempAir: tempsAir.get(String(act.id)) ?? null });
+      const payload = buildWorkoutRow(act, { userId: user.id, type: workoutType, hasAppareil, tempAir: tempsAir.get(String(act.id)) ?? null });
 
       const existingId = byExt.get(String(act.id)) ?? existingMap.get(`${date}__${title}`);
       if (existingId) toUpdate.push({ id: existingId, payload });
