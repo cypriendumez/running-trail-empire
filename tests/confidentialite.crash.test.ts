@@ -169,8 +169,8 @@ test("l'aperçu « comme un inconnu » ne s'ouvre que sur SON profil, et appliqu
 
 test("les ligues : l'option « avec mon nom » est enfin LUE (elle ne faisait rien)", () => {
   const l = codeNu("src/app/dashboard/leagues/page.tsx");
-  assert.match(l, /const cache = reglages === null \|\| reglages\.get\(id\)\?\.leaguePublic === false;/, "l'option des ligues est de nouveau ignorée (ou une panne expose les noms)");
-  assert.match(l, /cache \? \{ \.\.\.m, user_id: `anonyme-\$\{i\}`, profiles: \{ full_name: null, avatar_url: null,/, "un membre anonyme garde son identifiant (qui ouvre son profil)");
+  assert.match(l, /const cache = reglages === null \|\| reglages\.get\(id\)\?\.leaguePublic === false \|\| bloques === null \|\| bloques\.has\(id\);/, "l'option des ligues est de nouveau ignorée (ou une panne expose les noms)");
+  assert.match(l, /cache \? \{ \.\.\.m, user_id: `anonyme-\$\{i\}`, profiles: \{ full_name: null, avatar_url: null \} \}/, "un membre anonyme garde son identifiant (qui ouvre son profil)");
   assert.match(l, /if \(id === user\.id\) return m;/, "le coureur ne se voit plus lui-même");
 });
 

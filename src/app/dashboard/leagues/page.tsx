@@ -4,10 +4,11 @@ import { fuseauOuDefaut } from "@/lib/time/fuseau";
 import { isRun } from "@/lib/intervals/sport";
 import { createClient } from "@/lib/supabase/server";
 import { lireReglages } from "@/lib/social/confidentialite";
+import { bloquesPour } from "@/lib/social/blocages";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LeaguesHub } from "@/components/gamification/LeaguesHub";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
-import { palierDesSeances, weekBounds, SEMAINES_PALIER, SEUILS_PALIER, PALIERS } from "@/lib/leagues/engine";
+import { palierDesSeances, weekBounds, detailDeLaSemaine, cibleDeLaSemaine, SEMAINES_PALIER, SEUILS_PALIER, PALIERS } from "@/lib/leagues/engine";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
 import { lecturesEnEchec } from "@/lib/dashboard/lectures";
@@ -28,48 +29,53 @@ export default async function LeaguesPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const now = new Date();
-  const yearStart = `${now.getFullYear()}-01-01`;
+  // L'année, le mois et la semaine se lisent sur le jour DU COUREUR, pas sur l'horloge du
+  // serveur (UTC) : le 1er janvier à 0 h 30 à Paris, la page montrait encore l'année passée.
+  const yearStart = `${aujourdhuiAthlete.slice(0, 4)}-01-01`;
+  // La semaine aussi (relecture du 07/12/2026) : `weekBounds()` sans argument prenait le lundi
+  // UTC, et le lundi entre 0 h et 1 h à Paris la carte « Ta semaine » montrait encore la semaine
+  // finie pendant que les défis repartaient de zéro. Les dates des séances sont des jours locaux.
+  const maintenantAthlete = new Date(`${aujourdhuiAthlete}T12:00:00Z`);
+  const { weekStart } = weekBounds(maintenantAthlete);
+  const admin = createAdminClient();
+
+  /** Les séances de l'année, page par page : PostgREST tronque une réponse à 1000 lignes
+   *  SANS erreur, et un coureur à trois activités par jour y arrive en septembre. */
+  async function seancesDeLAnnee() {
+    const lignes: Record<string, unknown>[] = [];
+    for (let page = 0; ; page++) {
+      const r = await supabase.from("workouts")
+        .select("id, date, distance_km, duration_seconds, elevation_gain_m, type, sport, avg_pace_min_km, tss, training_effect")
+        .eq("user_id", user!.id).gte("date", yearStart)
+        .order("date", { ascending: false }).order("id", { ascending: true })
+        .range(page * 1000, page * 1000 + 999);
+      if (r.error) return { data: null, error: r.error };
+      lignes.push(...(r.data ?? []));
+      if ((r.data ?? []).length < 1000) return { data: lignes, error: null };
+    }
+  }
 
   const [
     profileRes,
-    { data: adhesions },
+    adhesionRes,
     workoutsRes,
-    { data: userBadges },
-    { data: challenges },
-    { data: streakPlan },
+    streakPlanRes,
     { data: streakFeedback },
     { data: objectifSerie },
   ] = await Promise.all([
     supabase.from("profiles").select("full_name, avatar_url, discipline_score, league").eq("id", user.id).single(),
 
-    // My current league membership + league info
-    supabase
-      .from("league_members")
-      .select("score, rank, league_id, leagues(id, tier, name, week_start, week_end, rewards)")
-      .eq("user_id", user.id)
-      .order("leagues(week_start)", { ascending: false })
+    // ⚠️ LE CLASSEMENT ÉTAIT INVISIBLE POUR TOUT LE MONDE (audit du 07/12/2026) : `leagues` et
+    // `league_members` n'ont, en base, qu'une politique RESTRICTIVE (exigence MFA) et aucune
+    // politique qui autorise la lecture : le client du coureur recevait `[]`, sans erreur.
+    // Lu ici par le serveur, et borné à SA ligne de la semaine en cours (jamais une semaine
+    // passée affichée comme l'actuelle).
+    admin.from("league_members")
+      .select("score, rank, league_id, leagues!inner(id, tier, week_start, week_end)")
+      .eq("user_id", user.id).eq("leagues.week_start", weekStart)
       .limit(6),
 
-    // Workouts this year for badge computation
-    supabase
-      .from("workouts")
-      .select("id, date, distance_km, duration_seconds, elevation_gain_m, type, sport, avg_pace_min_km, tss, training_effect")
-      .eq("user_id", user.id)
-      .gte("date", yearStart)
-      .order("date", { ascending: false }),
-
-    // My unlocked badges (with badge details)
-    supabase
-      .from("user_badges")
-      .select("unlocked_at, progress, max_progress, badges(id, name, description, icon, rarity)")
-      .eq("user_id", user.id),
-
-    // Active team challenges I'm part of
-    supabase
-      .from("challenge_members")
-      .select("km_contributed, team_challenges(id, name, description, total_km, current_km, end_date)")
-      .eq("user_id", user.id),
+    seancesDeLAnnee(),
 
     // Prescriptions et ressentis : LA SÉRIE se juge sur le plan, pas sur la course brute.
     // Triées par created_at décroissant — `oneSessionPerSlot` garde la première vue de
@@ -97,54 +103,90 @@ export default async function LeaguesPage() {
    */
   const profile = profileRes.data;
   const workouts = workoutsRes.data;
+  const streakPlan = streakPlanRes.data;
+  // Plan illisible : la série n'est pas « 0 j », elle est inconnue.
+  const serieEnPanne = Boolean(streakPlanRes.error || workoutsRes.error);
+  if (streakPlanRes.error) await journaliserEchecUneFois(null, { source: "ligues", message: `serie: ${causeStable(streakPlanRes.error)}`, userId: user.id, url: "/dashboard/leagues" });
+  if (adhesionRes.error) await journaliserEchecUneFois(null, { source: "ligues", message: `classement: ${causeStable(adhesionRes.error)}`, userId: user.id, url: "/dashboard/leagues" });
+  const adhesions = adhesionRes.data;
   const statsEnPanne = lecturesEnEchec([["profil", profileRes], ["seances", workoutsRes]]).length > 0;
   if (statsEnPanne) console.error("[ligues] statistiques illisibles");
 
   // ── Le palier, lu sur les séances comme le moteur (`runLeagueUpdate`) le calcule : la carte
   //    ne dépend pas du passage de la tâche planifiée, et dit au coureur où il en est.
   //    Lecture en échec : pas de palier inventé, la carte retombe sur la ligue enregistrée.
-  const { weekStart } = weekBounds();
+  //    La lecture couvre aussi la semaine EN COURS : elle n'entre pas dans le palier, mais son
+  //    score se montre tout de suite (la carte disait « — » à qui avait couru le matin même).
   const palierRes = await supabase.from("workouts").select("date, sport, distance_km, elevation_gain_m")
-    .eq("user_id", user.id).gte("date", decaleJour(weekStart, -7 * SEMAINES_PALIER)).lt("date", weekStart);
-  const palierLu = palierRes.error ? null : palierDesSeances((palierRes.data ?? []).filter((w) => isRun(w.sport)));
+    .eq("user_id", user.id).gte("date", decaleJour(weekStart, -7 * SEMAINES_PALIER));
+  const coursesPalier = (palierRes.data ?? []).filter((w) => isRun(w.sport));
+  const palierLu = palierRes.error ? null : palierDesSeances(coursesPalier, maintenantAthlete);
   if (palierRes.error) await journaliserEchecUneFois(null, { source: "ligues", message: `palier: ${causeStable(palierRes.error)}`, userId: user.id, url: "/dashboard/leagues" });
   const suivant = palierLu ? PALIERS[PALIERS.indexOf(palierLu.palier) + 1] ?? null : null;
-  const palier = palierLu ? { ...palierLu, seuilSuivant: suivant ? SEUILS_PALIER[suivant] : null } : null;
+  const palier = palierLu ? {
+    ...palierLu,
+    seuilSuivant: suivant ? SEUILS_PALIER[suivant] : null,
+    seuilActuel: SEUILS_PALIER[palierLu.palier],
+    semaine: detailDeLaSemaine(coursesPalier, weekStart),
+    cible: cibleDeLaSemaine(palierLu.semaines, palierLu.palier),
+  } : null;
 
   // ⚠️ Un coureur qui change de palier en cours de semaine a eu deux lignes la même semaine
   // (relecture du 07/12/2026) : `limit(1)` en prenait une au hasard, et la carte pouvait
   // dire « Argent » au-dessus du classement Bronze. On prend la ligue de la semaine dont le
-  // palier est celui affiché ; à défaut, la plus récente.
+  // palier est celui affiché ; à défaut, une autre de CETTE semaine — jamais une semaine passée.
   const listeAdhesions = (adhesions ?? []) as Record<string, unknown>[];
   const ligueDe = (a: Record<string, unknown>) => (a.leagues ?? {}) as { tier?: string; week_start?: string };
-  const myMembership = listeAdhesions.find((a) => ligueDe(a).week_start === weekStart && ligueDe(a).tier === palier?.palier)
-    ?? listeAdhesions[0] ?? null;
+  const deLaSemaine = listeAdhesions.filter((a) => ligueDe(a).week_start === weekStart);
+  const myMembership = deLaSemaine.find((a) => ligueDe(a).tier === palier?.palier) ?? deLaSemaine[0] ?? null;
 
-  // If in a league, fetch all members of that league
+  // Les membres de SA ligue, lus par le serveur (voir plus haut : aucune politique de lecture
+  // côté coureur). Les noms aussi : `profiles` n'est lisible que pour soi-même, et chaque
+  // autre membre s'affichait « Coureur ».
   let leagueMembers: Record<string, unknown>[] = [];
+  let totalMembres = 0;
+  let classementEnPanne = Boolean(adhesionRes.error);
   const leagueId = (myMembership as Record<string, unknown> | null)?.league_id as string | null;
   if (leagueId) {
-    const { data } = await supabase
+    const { data, error, count } = await admin
       .from("league_members")
-      .select("score, rank, user_id, profiles(full_name, avatar_url, league)")
+      .select("score, rank, user_id", { count: "exact" })
       .eq("league_id", leagueId)
       .order("score", { ascending: false })
-      .limit(50);
-    leagueMembers = (data as Record<string, unknown>[]) ?? [];
+      .limit(200);
+    if (error) {
+      classementEnPanne = true;
+      await journaliserEchecUneFois(null, { source: "ligues", message: `membres: ${causeStable(error)}`, userId: user.id, url: "/dashboard/leagues" });
+    }
+    totalMembres = count ?? (data ?? []).length;
+    const lignes = (data ?? []) as { score: number; rank: number | null; user_id: string }[];
+    const autres = lignes.map((m) => m.user_id).filter((id) => id !== user.id);
+    const { data: noms, error: eNoms } = autres.length
+      ? await admin.from("profiles").select("id, full_name, avatar_url").in("id", autres)
+      : { data: [], error: null };
+    // Noms illisibles : chacun reste anonyme, la place et le score restent justes.
+    if (eNoms) await journaliserEchecUneFois(null, { source: "ligues", message: `noms: ${causeStable(eNoms)}`, userId: user.id, url: "/dashboard/leagues" });
+    const nomDe = new Map(((noms ?? []) as { id: string; full_name: string | null; avatar_url: string | null }[]).map((p) => [p.id, p]));
+    leagueMembers = lignes.map((m) => ({ ...m, profiles: m.user_id === user.id ? null : { full_name: nomDe.get(m.user_id)?.full_name ?? null, avatar_url: nomDe.get(m.user_id)?.avatar_url ?? null } }));
     // ⚠️ « PROFIL VISIBLE DANS LES LIGUES » N'ÉTAIT LU NULLE PART (trouvé le 29/11/2026) :
     // l'interrupteur s'enregistrait et ne changeait rien. Un membre qui l'a décoché garde
     // sa place et son score, mais apparaît sans nom ni photo — sauf pour lui-même.
     // Préférences illisibles : tout le monde anonyme plutôt que personne (jamais exposer).
     const ids = leagueMembers.map((m) => String(m.user_id)).filter((id) => id !== user.id);
-    const reglages = await lireReglages(createAdminClient(), ids);
+    const reglages = await lireReglages(admin, ids);
+    if (reglages === null) await journaliserEchecUneFois(null, { source: "ligues", message: "reglages: illisibles, membres anonymes", userId: user.id, url: "/dashboard/leagues" });
+    // Un blocage, dans un sens ou dans l'autre, cache aussi le nom et la photo : le classement
+    // était vide jusqu'au 07/12/2026, il ne doit pas rouvrir ce que le blocage ferme ailleurs.
+    // Blocages illisibles : tout le monde anonyme (jamais exposer).
+    const bloques = await bloquesPour(admin, user.id);
     // ⚠️ ET L'IDENTIFIANT AUSSI (relecture du 29/11/2026) : retirer le nom en laissant
     // `user_id` dans la page ne cachait rien, l'identifiant ouvre le profil. Un membre
     // anonyme reçoit un identifiant neutre, propre à cette page.
     leagueMembers = leagueMembers.map((m, i) => {
       const id = String(m.user_id);
       if (id === user.id) return m;
-      const cache = reglages === null || reglages.get(id)?.leaguePublic === false;
-      return cache ? { ...m, user_id: `anonyme-${i}`, profiles: { full_name: null, avatar_url: null, league: (m.profiles as { league?: unknown } | null)?.league ?? null } } : m;
+      const cache = reglages === null || reglages.get(id)?.leaguePublic === false || bloques === null || bloques.has(id);
+      return cache ? { ...m, user_id: `anonyme-${i}`, profiles: { full_name: null, avatar_url: null } } : m;
     });
   }
 
@@ -164,7 +206,14 @@ export default async function LeaguesPage() {
   const trailWorkouts = allWorkouts.filter(isTrail);
   const trailKm = trailWorkouts.reduce((s, w) => s + num(w.distance_km), 0);
   const longRuns = allWorkouts.filter((w) => num(w.distance_km) >= 20).length;
-  const paces = allWorkouts.map((w) => num(w.avg_pace_min_km)).filter((p) => p > 2.5 && p < 12);
+  // ⚠️ L'ALLURE D'UNE VRAIE SORTIE : au moins 3 km et 10 minutes, et recalculée sur la durée et
+  // la distance (audit du 07/12/2026). Une ligne droite de 300 m ou un saut du GPS décrochait
+  // « Vitesse pure » et devenait le record d'allure de l'année.
+  const allureDe = (w: { distance_km?: unknown; duration_seconds?: unknown }) => {
+    const km = num(w.distance_km), s = num(w.duration_seconds);
+    return km >= 3 && s >= 600 ? s / 60 / km : 0;
+  };
+  const paces = allWorkouts.map(allureDe).filter((p) => p > 2.5 && p < 12);
   const bestPace = paces.length ? Math.min(...paces) : 0; // min/km — plus bas = plus rapide
 
   // Jours DIFFÉRENTS courus dans l'année — une somme, pas une chaîne : elle ne pousse
@@ -186,22 +235,27 @@ export default async function LeaguesPage() {
   // Plus gros volume sur 7 jours glissants
   const kmByDay: Record<string, number> = {};
   allWorkouts.forEach((w) => { const k = String(w.date).slice(0, 10); kmByDay[k] = (kmByDay[k] ?? 0) + num(w.distance_km); });
+  // Par jours civils (`decaleJour`), pas par heures : `new Date(jour + "T00:00:00")` dépend du
+  // fuseau de la machine, et décalait d'un jour hors d'UTC.
   let bigWeek = 0;
   for (const day of Object.keys(kmByDay)) {
-    const end = new Date(day + "T00:00:00").getTime();
-    let s = 0; for (let k = 0; k < 7; k++) s += kmByDay[new Date(end - k * 86400000).toISOString().slice(0, 10)] ?? 0;
+    let s = 0; for (let k = 0; k < 7; k++) s += kmByDay[decaleJour(day, -k)] ?? 0;
     bigWeek = Math.max(bigWeek, s);
   }
 
   // ── Métriques avancées (nouveaux badges & records personnels) ──
-  const dow = (s: unknown) => new Date(String(s).slice(0, 10) + "T12:00:00").getDay();
+  const dow = (s: unknown) => new Date(String(s).slice(0, 10) + "T12:00:00Z").getUTCDay();
   const weekendRuns = allWorkouts.filter((w) => { const g = dow(w.date); return g === 0 || g === 6; }).length;
   const runsPerDay: Record<string, number> = {};
   allWorkouts.forEach((w) => { const k = String(w.date).slice(0, 10); runsPerDay[k] = (runsPerDay[k] ?? 0) + 1; });
   const doubleDays = Object.values(runsPerDay).filter((n) => n >= 2).length;
   const maxRunSec = Math.max(0, ...allWorkouts.map((w) => num(w.duration_seconds)));
-  const isoWeekKey = (s: unknown) => { const d = new Date(String(s).slice(0, 10) + "T12:00:00"); const oneJan = new Date(d.getFullYear(), 0, 1); const days = Math.floor((d.getTime() - oneJan.getTime()) / 86400000); return `${d.getFullYear()}-${Math.ceil((days + oneJan.getDay() + 1) / 7)}`; };
-  const weeksActive = new Set(allWorkouts.map((w) => isoWeekKey(w.date))).size;
+  // Une semaine = du lundi au dimanche (l'ancienne clé coupait le dimanche : une sortie du
+  // dimanche comptait pour la semaine suivante, et l'année pouvait atteindre 53 « sur 52 »).
+  const lundiDe = (s: unknown) => { const j = String(s).slice(0, 10); const g = new Date(`${j}T12:00:00Z`).getUTCDay(); return decaleJour(j, -((g + 6) % 7)); };
+  const weeksActive = new Set(allWorkouts.map((w) => lundiDe(w.date))).size;
+  // Le dénominateur : les semaines DÉJÀ entamées cette année, pas un « 52 » fixe.
+  const semainesEntamees = new Set(Array.from({ length: 372 }, (_, k) => decaleJour(yearStart, k)).filter((j) => j <= aujourdhuiAthlete && j.startsWith(yearStart.slice(0, 4))).map(lundiDe)).size;
   const monthsOver100 = Object.values(byMonth).filter((k) => k >= 100).length;
   const monthSet = new Set(allWorkouts.map((w) => Number(String(w.date).slice(5, 7))));
   const winterRun = [12, 1, 2].some((m) => monthSet.has(m));
@@ -233,11 +287,12 @@ export default async function LeaguesPage() {
 
   type Rarity = "common" | "rare" | "epic" | "legendary";
   const badge = (id: string, name: string, icon: string, rarity: Rarity, description: string, unlocked: boolean, progress: number, max: number) =>
-    ({ id, name, icon, rarity, description, unlocked, progress: Math.round(Math.min(Math.max(progress, 0), max)), max });
+    // Arrondi VERS LE BAS : 20,6 km sur 21 s'affichait « 21/21 » sur un badge encore verrouillé.
+    ({ id, name, icon, rarity, description, unlocked, progress: Math.floor(Math.min(Math.max(progress, 0), max)), max });
 
   const computedBadges = [
     // Distances (sortie unique)
-    badge("first_run", "Premier pas", "👟", "common", "Enregistrer votre première séance", sessions > 0, Math.min(sessions, 1), 1),
+    badge("first_run", "Premier pas", "👟", "common", "Enregistrer ta première séance", sessions > 0, Math.min(sessions, 1), 1),
     badge("run_5k", "Premier 5 km", "🏃", "common", "Courir 5 km en une séance", maxRun >= 5, maxRun, 5),
     badge("run_10k", "Premier 10 km", "🎽", "common", "Courir 10 km en une séance", maxRun >= 10, maxRun, 10),
     badge("half", "Semi-marathon", "🏅", "rare", "Boucler 21 km en une séance", maxRun >= 21, maxRun, 21),
@@ -266,7 +321,7 @@ export default async function LeaguesPage() {
     badge("sessions_25", "Assidu", "🎯", "common", "Compléter 25 séances", sessions >= 25, sessions, 25),
     badge("sessions_100", "Centurion de l'effort", "🏆", "epic", "Compléter 100 séances", sessions >= 100, sessions, 100),
     // Trail / dénivelé
-    badge("first_trail", "Baptême du trail", "⛰️", "common", "Compléter votre première sortie trail", trailWorkouts.length > 0, Math.min(trailWorkouts.length, 1), 1),
+    badge("first_trail", "Baptême du trail", "⛰️", "common", "Compléter ta première sortie trail", trailWorkouts.length > 0, Math.min(trailWorkouts.length, 1), 1),
     badge("trail_100", "Traileur", "🏔️", "rare", "Cumuler 100 km de trail", trailKm >= 100, trailKm, 100),
     badge("vert_1000", "Grimpeur", "🧗", "epic", "1000 m de D+ sur une seule sortie", Math.max(0, ...allWorkouts.map((w) => num(w.elevation_gain_m))) >= 1000, Math.max(0, ...allWorkouts.map((w) => num(w.elevation_gain_m))), 1000),
     badge("everest", "Everesting", "🗻", "legendary", "Cumuler 8848 m de D+ (l'Everest !)", totalElev >= 8848, totalElev, 8848),
@@ -343,51 +398,51 @@ export default async function LeaguesPage() {
     badge("marathon_x5", "Collectionneur de marathons", "🏛️", "legendary", "Boucler 5 sorties d'au moins 42 km", marathonCount >= 5, marathonCount, 5),
   ];
 
-  // Available challenges from DB (défis collectifs, s'il y en a)
-  const { data: availableChallenges } = await supabase
-    .from("team_challenges")
-    .select("id, name, description, total_km, current_km, end_date")
-    .order("created_at", { ascending: false })
-    .limit(5);
+  // Les défis collectifs (`team_challenges`) ont été retirés de cette page le 07/12/2026 : aucune
+  // politique ne permettait de les lire ni de s'y inscrire, et rien ne comptait leurs kilomètres.
 
   // ── Défis à suivi automatique : objectifs réels calculés sur tes données ──
-  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  // ⚠️ « CETTE SEMAINE » = du lundi au dimanche DU COUREUR (audit du 07/12/2026) : les défis
+  // comptaient 7 jours glissants tout en affichant les jours restants jusqu'à dimanche, et le
+  // « Guerrier du week-end » était acquis le lundi grâce au week-end précédent.
+  const lundiCourant = lundiDe(aujourdhuiAthlete);
+  const finDeMois = (() => { const [y, m] = aujourdhuiAthlete.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); })();
+  const joursJusqua = (fin: string) => Math.max(1, Math.round((Date.parse(`${fin}T12:00:00Z`) - Date.parse(`${aujourdhuiAthlete}T12:00:00Z`)) / 86400000) + 1);
+  const monthStart = `${aujourdhuiAthlete.slice(0, 7)}-01`;
   const monthWk = allWorkouts.filter((w) => String(w.date).slice(0, 10) >= monthStart);
   const monthKm = monthWk.reduce((s, w) => s + num(w.distance_km), 0);
   const monthElev = monthWk.reduce((s, w) => s + num(w.elevation_gain_m), 0);
   const monthLongest = Math.max(0, ...monthWk.map((w) => num(w.distance_km)));
-  const sevenDaysAgo = Date.now() - 7 * 86400000;
-  const weekWk = allWorkouts.filter((w) => new Date(w.date).getTime() >= sevenDaysAgo);
+  const weekWk = allWorkouts.filter((w) => { const j = String(w.date).slice(0, 10); return j >= lundiCourant && j <= aujourdhuiAthlete; });
   const weekKm = weekWk.reduce((s, w) => s + num(w.distance_km), 0);
-  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  const daysToMonthEnd = Math.max(1, Math.ceil((endOfMonth.getTime() - now.getTime()) / 86400000));
-  const daysToSunday = (7 - now.getDay()) % 7 || 7;
+  const daysToMonthEnd = joursJusqua(finDeMois);
+  const daysToSunday = joursJusqua(decaleJour(lundiCourant, 6));
   const maxWeekRun = Math.max(0, ...weekWk.map((w) => num(w.distance_km)));
   const weekElev = weekWk.reduce((s, w) => s + num(w.elevation_gain_m), 0);
   const monthTrailKm = monthWk.filter(isTrail).reduce((s, w) => s + num(w.distance_km), 0);
   const monthDistinctDays = new Set(monthWk.map((w) => String(w.date).slice(0, 10))).size;
-  const daysToYearEnd = Math.max(1, Math.ceil((new Date(now.getFullYear(), 11, 31).getTime() - now.getTime()) / 86400000));
+  const daysToYearEnd = joursJusqua(`${aujourdhuiAthlete.slice(0, 4)}-12-31`);
   const weekendThisWeek = (weekWk.some((w) => dow(w.date) === 6) ? 1 : 0) + (weekWk.some((w) => dow(w.date) === 0) ? 1 : 0);
-  const weekFast = weekWk.map((w) => num(w.avg_pace_min_km)).filter((p) => p > 2.5 && p <= 5).length;
+  const weekFast = weekWk.map(allureDe).filter((p) => p > 2.5 && p <= 5).length;
   const monthMarathon = monthWk.some((w) => num(w.distance_km) >= 42) ? 1 : 0;
 
   const autoChallenges = [
-    { id: "w_sessions", icon: "🔥", name: "Semaine active", desc: "4 séances sur les 7 derniers jours", current: weekWk.length, target: 4, unit: "séances", daysLeft: daysToSunday, period: "semaine" },
-    { id: "w_km", icon: "🏃", name: "30 km cette semaine", desc: "Cumuler 30 km sur 7 jours", current: Math.round(weekKm), target: 30, unit: "km", daysLeft: daysToSunday, period: "semaine" },
+    { id: "w_sessions", icon: "🔥", name: "Semaine active", desc: "4 séances cette semaine (lundi → dimanche)", current: weekWk.length, target: 4, unit: "séances", daysLeft: daysToSunday, period: "semaine" },
+    { id: "w_km", icon: "🏃", name: "30 km cette semaine", desc: "Cumuler 30 km cette semaine (lundi → dimanche)", current: Math.round(weekKm), target: 30, unit: "km", daysLeft: daysToSunday, period: "semaine" },
     { id: "m_km", icon: "📅", name: "100 km ce mois", desc: "Cumuler 100 km de course sur le mois", current: Math.round(monthKm), target: 100, unit: "km", daysLeft: daysToMonthEnd, period: "mois" },
     { id: "m_sessions", icon: "🎯", name: "Régularité du mois", desc: "12 séances dans le mois", current: monthWk.length, target: 12, unit: "séances", daysLeft: daysToMonthEnd, period: "mois" },
     { id: "m_long", icon: "🦵", name: "Sortie longue", desc: "Une sortie d'au moins 15 km ce mois", current: Math.round(monthLongest), target: 15, unit: "km", daysLeft: daysToMonthEnd, period: "mois" },
     { id: "m_elev", icon: "⛰️", name: "Grimpeur du mois", desc: "2000 m de D+ cumulés ce mois", current: Math.round(monthElev), target: 2000, unit: "m D+", daysLeft: daysToMonthEnd, period: "mois" },
-    { id: "w_long", icon: "🏞️", name: "Sortie longue de la semaine", desc: "Une sortie d'au moins 10 km sur 7 jours", current: Math.round(maxWeekRun), target: 10, unit: "km", daysLeft: daysToSunday, period: "semaine" },
-    { id: "w_elev", icon: "🧗", name: "Grimpe de la semaine", desc: "500 m de D+ sur 7 jours", current: Math.round(weekElev), target: 500, unit: "m D+", daysLeft: daysToSunday, period: "semaine" },
+    { id: "w_long", icon: "🏞️", name: "Sortie longue de la semaine", desc: "Une sortie d'au moins 10 km cette semaine", current: Math.round(maxWeekRun), target: 10, unit: "km", daysLeft: daysToSunday, period: "semaine" },
+    { id: "w_elev", icon: "🧗", name: "Grimpe de la semaine", desc: "500 m de D+ cette semaine", current: Math.round(weekElev), target: 500, unit: "m D+", daysLeft: daysToSunday, period: "semaine" },
     { id: "m_days", icon: "📆", name: "Assiduité du mois", desc: "Courir 15 jours différents ce mois", current: monthDistinctDays, target: 15, unit: "jours", daysLeft: daysToMonthEnd, period: "mois" },
     { id: "m_trail", icon: "🌲", name: "Trail du mois", desc: "20 km de trail ce mois", current: Math.round(monthTrailKm), target: 20, unit: "km", daysLeft: daysToMonthEnd, period: "mois" },
     { id: "m_long25", icon: "🏔️", name: "Prépa longue distance", desc: "Une sortie d'au moins 25 km ce mois", current: Math.round(monthLongest), target: 25, unit: "km", daysLeft: daysToMonthEnd, period: "mois" },
     { id: "y_km", icon: "🗓️", name: "Cap de l'année", desc: "1000 km sur l'année", current: Math.round(totalKm), target: 1000, unit: "km", daysLeft: daysToYearEnd, period: "année" },
     // ════════ NOUVEAUX DÉFIS ════════
     { id: "w_weekend", icon: "🛡️", name: "Guerrier du week-end", desc: "Courir samedi ET dimanche", current: weekendThisWeek, target: 2, unit: "jours", daysLeft: daysToSunday, period: "semaine" },
-    { id: "w_sessions5", icon: "💥", name: "Grosse semaine", desc: "5 séances sur les 7 derniers jours", current: weekWk.length, target: 5, unit: "séances", daysLeft: daysToSunday, period: "semaine" },
-    { id: "w_km50", icon: "🚀", name: "50 km cette semaine", desc: "Cumuler 50 km sur 7 jours", current: Math.round(weekKm), target: 50, unit: "km", daysLeft: daysToSunday, period: "semaine" },
+    { id: "w_sessions5", icon: "💥", name: "Grosse semaine", desc: "5 séances cette semaine (lundi → dimanche)", current: weekWk.length, target: 5, unit: "séances", daysLeft: daysToSunday, period: "semaine" },
+    { id: "w_km50", icon: "🚀", name: "50 km cette semaine", desc: "Cumuler 50 km cette semaine (lundi → dimanche)", current: Math.round(weekKm), target: 50, unit: "km", daysLeft: daysToSunday, period: "semaine" },
     { id: "w_fast", icon: "⚡", name: "Séance rapide", desc: "Une sortie sous 5:00/km cette semaine", current: weekFast > 0 ? 1 : 0, target: 1, unit: "sortie", daysLeft: daysToSunday, period: "semaine" },
     { id: "m_km200", icon: "🔥", name: "200 km ce mois", desc: "Cumuler 200 km de course sur le mois", current: Math.round(monthKm), target: 200, unit: "km", daysLeft: daysToMonthEnd, period: "mois" },
     { id: "m_long30", icon: "🦵", name: "Sortie très longue", desc: "Une sortie d'au moins 30 km ce mois", current: Math.round(monthLongest), target: 30, unit: "km", daysLeft: daysToMonthEnd, period: "mois" },
@@ -406,6 +461,9 @@ export default async function LeaguesPage() {
     maxElevRun: Math.round(maxElevRun),
     totalHours: Math.round(totalHours),
     weeksActive,
+    weeksElapsed: semainesEntamees,
+    // Plan illisible : la meilleure série est inconnue, pas « 0 j ».
+    longestStreakConnu: !serieEnPanne,
   };
 
   return (
@@ -417,10 +475,11 @@ export default async function LeaguesPage() {
       myMembership={myMembership as Record<string, unknown> | null}
       leagueMembers={leagueMembers}
       computedBadges={computedBadges}
-      myChallenges={(challenges ?? []) as Record<string, unknown>[]}
-      availableChallenges={(availableChallenges ?? []) as Record<string, unknown>[]}
+      seuils={SEUILS_PALIER}
+      totalMembres={totalMembres}
+      classementEnPanne={classementEnPanne}
       autoChallenges={autoChallenges}
-      stats={{ totalKm: Math.round(totalKm), streak: serie.current, sessions: allWorkouts.length, elevation: Math.round(totalElev) }}
+      stats={{ totalKm: Math.round(totalKm), streak: serieEnPanne ? null : serie.current, sessions: allWorkouts.length, elevation: Math.round(totalElev) }}
       records={records}
     />
   );

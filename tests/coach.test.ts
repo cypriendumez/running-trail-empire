@@ -6112,7 +6112,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     assert.ok(/workouts: \(workouts \?\? \[\]\)/.test(src),
       "la série doit lire les activités BRUTES : `allWorkouts` est filtré aux courses, "
       + "le vélo casserait la série ici et la tiendrait sur le tableau de bord");
-    assert.ok(/streak: serie\.current/.test(src), "la statistique d'en-tête doit être la même série");
+    assert.ok(/streak: serieEnPanne \? null : serie\.current/.test(src), "la statistique d'en-tête doit être la même série");
     // Chaque badge affiché doit être traduit dans les 4 langues (le français est le
     // repli codé dans page.tsx). Une clé manquante afficherait l'anglais à un Allemand.
     const i18n = codeOf("src/components/gamification/leaguesBadgesI18n.ts");
