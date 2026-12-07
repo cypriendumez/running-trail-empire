@@ -10,6 +10,7 @@ import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { mentionPlanIa } from "@/lib/ai/mentionIa";
 
 
 type SessionIn = { date: string; type?: string; title?: string; detail?: string; why?: string; feel?: string; tags?: string[] };
@@ -25,10 +26,19 @@ export async function POST(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user || !estAdmin(user?.email) || await appareilRefuse(user.id)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const { user_id, sessions, auto } = await req.json() as { user_id: string; sessions: SessionIn[]; auto?: boolean };
+  const { user_id, sessions, auto, ia } = await req.json() as { user_id: string; sessions: SessionIn[]; auto?: boolean; ia?: boolean };
   if (!user_id || !Array.isArray(sessions) || sessions.length === 0) return NextResponse.json({ error: "user_id et sessions requis" }, { status: 400 });
 
   const admin = createAdminClient();
+  // `ia: true` = séances PROPOSÉES par le modèle (écran de séance de l'éditeur). Elles portent
+  // la mention « proposée par IA, publiée par l'éditeur » dans la langue du coureur, et
+  // l'affichage la montre (règlement IA, art. 50 ; décision de Cyprien du 30/11/2026).
+  // Langue illisible → français : la mention part quand même, jamais un plan IA sans elle.
+  let marqueIa: { ia: true; mention: string } | null = null;
+  if (ia === true) {
+    const { data: pl } = await admin.from("profiles").select("preferred_language").eq("id", user_id).maybeSingle();
+    marqueIa = { ia: true, mention: mentionPlanIa((pl as { preferred_language?: string | null } | null)?.preferred_language) };
+  }
   const today = aujourdhui(FUSEAU_DEFAUT);
 
   // Garde-fou anti-réécriture : si un plan a déjà été publié aujourd'hui (auto ou manuel),
@@ -69,6 +79,7 @@ export async function POST(req: Request) {
         why: String(s.why || "").slice(0, 500),
         feel: String(s.feel || "").slice(0, 250),
         tags: Array.isArray(s.tags) ? s.tags.slice(0, 4).map((t) => String(t).slice(0, 16)) : [],
+        ...(marqueIa ?? {}),
       },
     }));
 
@@ -94,7 +105,7 @@ export async function POST(req: Request) {
     const coolMin = (prof?.cooldown_min as number | null | undefined) ?? null;
     if (athleteId && apiKey) {
       // Objectif du client → toutes les séances de la semaine s'appellent « Prépa <objectif> » sur la montre.
-      const { data: objRow } = await admin.from("notifications").select("data").eq("user_id", user_id).eq("type", "race_objective").maybeSingle();
+      const { data: objRow } = await admin.from("notifications").select("data").eq("user_id", user_id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
       const objectiveRace = ((objRow?.data as { race?: string } | undefined)?.race) || null;
       const vma = await getEffectiveVma(admin, user_id);
       await ensureRunThresholdPace({ athleteId, apiKey, vmaKmh: vma }); // pour que Garmin transmette l'allure

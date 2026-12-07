@@ -251,6 +251,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
   //    ville, même date, même inscription — et repoussait les vraies courses suivantes
   //    hors de l'écran. Mesuré sur le catalogue : 15 000 lignes pour 8 613 événements.
   const evenements = useMemo(() => grouperEvenements(filtered), [filtered]);
+  const nbSansDate = useMemo(() => filtered.filter((r) => r.date?.startsWith("2099")).length, [filtered]);
   const totalPages = Math.ceil(evenements.length / PAGE_SIZE);
   const paginated = evenements.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
@@ -349,7 +350,9 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
               // 8 000 et en haut 14 700 ? »). La sous-ligne dit désormais la RELATION —
               // « dans 8 003 événements » — et l'infobulle l'explique.
               <span className="block text-[11px] text-zinc-400" title={d["f.explication"]}>
-                {tr("f.dansEvts", { e: evenements.length.toLocaleString(lang) })} · {races.filter(r => r.date?.startsWith("2099")).length.toLocaleString(lang)} {d["f.sansDate"]}
+                {/* ⚠️ Compté sur la liste FILTRÉE (06/12/2026) : « Corse · 28 courses » disait
+                    « 24 sans date annoncée », le total national — la Corse n'en a aucune. */}
+                {tr("f.dansEvts", { e: evenements.length.toLocaleString(lang) })}{nbSansDate > 0 && <> · {nbSansDate.toLocaleString(lang)} {d["f.sansDate"]}</>}
               </span>
             )}
           </span>
@@ -695,6 +698,29 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
               {details[selected.id]?.date_confirmee === false && !String(selected.date ?? "").startsWith("2099") && (
                 <p className="-mt-2 mb-4 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-800">{d["date.aConfirmer"]}</p>
               )}
+
+              {(() => {
+                // Mention exigée par l'accord Sas Depart (30/11/2026), calculée par /api/races/detail.
+                const m = (details[selected.id] as { mention_sasdepart?: { lien: string; releve: string } } | undefined)?.mention_sasdepart;
+                return m ? (
+                  <p className="-mt-2 mb-4 text-[11px] leading-relaxed text-zinc-500" data-source="sasdepart">
+                    {d["sasdepart.avant"]}{" "}
+                    <a href={m.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">Sas Depart</a>
+                    {fillR(d["sasdepart.apres"], { date: m.releve })}
+                  </p>
+                ) : null;
+              })()}
+
+              {(() => {
+                // Mention promise à Top Chrono (accord du 06/12/2026), calculée par /api/races/detail.
+                const m = (details[selected.id] as { mention_topchrono?: { lien: string } } | undefined)?.mention_topchrono;
+                return m ? (
+                  <p className="-mt-2 mb-4 text-[11px] leading-relaxed text-zinc-500" data-source="topchrono">
+                    {d["topchrono.source"]}{" "}
+                    <a href={m.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">Top Chrono</a>
+                  </p>
+                ) : null;
+              })()}
 
               {details[selected.id]?.description && (
                 <p className="text-sm text-zinc-600 leading-relaxed mb-4">{details[selected.id]?.description}</p>

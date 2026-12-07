@@ -1,0 +1,5 @@
+/* Demandes d'autorisation, en allemand. Mêmes clés que Info.plist. */
+"NSCameraUsageDescription" = "Pacevo öffnet die Kamera, wenn du ein Foto aufnehmen (Profil, Beitrag, Nachricht) oder den Code eines Freundes scannen möchtest.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Pacevo zeichnet die Strecke deines Laufs auch bei gesperrtem Bildschirm weiter auf, vom Start, den du auslöst, bis zum Stopp, und nur während des Laufs.";
+"NSLocationWhenInUseUsageDescription" = "Pacevo nutzt deinen Standort, um die Strecke deines Laufs aufzuzeichnen, die Karte zu zentrieren und dir Strecken und Rennen in deiner Nähe zu zeigen.";
+"NSPhotoLibraryAddUsageDescription" = "Pacevo fügt deinen Fotos das Bild hinzu, das du speichern möchtest.";

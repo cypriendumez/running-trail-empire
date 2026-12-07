@@ -72,7 +72,7 @@ export type CoursUI = {
     empty: string;
     show: string; knew: string; review: string;
     remaining: string;                     // {n}
-    done: string; reset: string;
+    done: string; reset: string; resetConfirm: string;
   };
   resume: string;
   practice: { ghost: string; ghostDesc: string; dash: string; dashDesc: string; sante: string; santeDesc: string };

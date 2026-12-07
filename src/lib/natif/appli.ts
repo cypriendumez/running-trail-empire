@@ -13,6 +13,9 @@
  * web à l'appli (`/api/stripe/checkout`).
  */
 
+/** L'identifiant de l'appli chez Apple (`appId` de `appli/capacitor.config.ts`, le test le compare). */
+export const ID_APPLI = "fr.pacevo.app";
+
 /** La signature que la coquille ajoute à l'agent utilisateur (`appendUserAgent`). */
 export const SIGNATURE_APPLI = "PacevoApp";
 

@@ -23,6 +23,10 @@ export type Tuile = { z: number; x: number; y: number; gauche: number; haut: num
 export type PlanCarte = {
   zoom: number; tailleTuile: number; largeur: number; hauteur: number;
   tuiles: Tuile[]; chemin: string;
+  /** Premier et dernier point, dans le repère de la carte : les repères de départ et
+   *  d'arrivée. Sans eux, un aller-retour se lit comme un trait de 2,5 km pour une
+   *  sortie de 5,5 km (constaté sur le fil le 05/12/2026). */
+  depart: { x: number; y: number }; arrivee: { x: number; y: number };
 };
 
 /** Au-delà, on voit les pavés d'une place et plus le parcours. */
@@ -104,24 +108,39 @@ export function planCarte(points: readonly Point[], o: OptionsCarte): PlanCarte 
   }
 
   const arrondi = (v: number) => Math.round(v * 10) / 10;
-  const chemin = pts.map((p, i) => {
+  const repere = (p: Point) => {
     const w = mondePx(p.lat, p.lon, zoom, tailleTuile);
-    return `${i === 0 ? "M" : "L"}${arrondi(w.x - origine.x)} ${arrondi(w.y - origine.y)}`;
+    return { x: arrondi(w.x - origine.x), y: arrondi(w.y - origine.y) };
+  };
+  const chemin = pts.map((p, i) => {
+    const r = repere(p);
+    return `${i === 0 ? "M" : "L"}${r.x} ${r.y}`;
   }).join("");
 
-  return { zoom, tailleTuile, largeur, hauteur, tuiles, chemin };
+  return { zoom, tailleTuile, largeur, hauteur, tuiles, chemin, depart: repere(pts[0]), arrivee: repere(pts[pts.length - 1]) };
 }
 
 /** Style choisi EN LE REGARDANT, pas d'après son poids. Premier essai : `dataviz-light`,
  *  le plus léger — et quasiment blanc, donc un rectangle vide à la taille d'une vignette
- *  (constaté à l'écran). `basic-v2` montre routes, eau et espaces verts sans les écussons
- *  d'autoroute, illisibles à cette échelle. */
-export const STYLE_TUILE = "basic-v2";
+ *  (constaté à l'écran). Puis `basic-v2`, jugé « pas professionnel » par l'éditeur le
+ *  05/12/2026 à côté de Strava : bâti beige uniforme, eau terne. `streets-v2` retenu après
+ *  comparaison de huit styles sur un vrai tracé : fond clair, eau bleue, parcs verts —
+ *  le registre de Strava — et le tracé y ressort. */
+export const STYLE_TUILE = "streets-v2";
 
-/** URL d'une tuile. Sans clé, repli sur OpenStreetMap — dont les tuiles font 256 px. */
+/** URL d'une tuile. Sans clé, repli sur OpenStreetMap — dont les tuiles font 256 px.
+ *
+ *  MapTiler en `@2x` : la même tuile de 512 px servie en 1024. Une carte de ~800 px de
+ *  large s'affiche sur un écran Retina avec deux fois plus de pixels physiques ; en 1x,
+ *  chaque tuile était agrandie, d'où des rues et des libellés flous.
+ *  ⚠️ CE QUE ÇA COÛTE, mesuré le 05/12/2026 : en périphérie, la tuile @2x WebP pèse à peu
+ *  près l'ancienne PNG 1x (14 à 28 Ko contre 13 à 28 Ko) ; en CENTRE-VILLE dense (Rouen,
+ *  zoom 14), environ 1,7 fois plus (118 à 158 Ko contre 69 à 92 Ko). Le WebP reste deux
+ *  fois plus léger que la même tuile @2x en PNG. C'est la pagination (PAR_PAGE) qui borne
+ *  la facture d'une page, et les tuiles se partagent d'une sortie à l'autre. */
 export function urlTuile(t: Tuile, cle: string): string {
   return cle
-    ? `https://api.maptiler.com/maps/${STYLE_TUILE}/${t.z}/${t.x}/${t.y}.png?key=${cle}`
+    ? `https://api.maptiler.com/maps/${STYLE_TUILE}/${t.z}/${t.x}/${t.y}@2x.webp?key=${cle}`
     : `https://tile.openstreetmap.org/${t.z}/${t.x}/${t.y}.png`;
 }
 

@@ -3,8 +3,10 @@
 //  On cible des ZONES de fréquence cardiaque : elles s'exportent nativement vers
 //  Garmin (pas besoin d'allure seuil) → le client reçoit la séance sans rien faire.
 // ─────────────────────────────────────────────────────────────────────────────
+import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { MARCHE_ENCADRANTE_MIN } from "@/lib/coach/marcheCourse";
 import { enteteIntervals } from "@/lib/intervals/auth";
+import { LIMITE_NOM_MONTRE } from "@/lib/utils/activityName";
 import { plageEnPctMax, type CiblesFc, type PlageFc } from "@/lib/coach/fcCible";
 
 const BASE = "https://intervals.icu/api/v1";
@@ -167,7 +169,7 @@ export function metriquesMixtesSupportees(montre: string | null): boolean {
  */
 export async function fcMaxMontre(opts: { athleteId: string; apiKey: string }): Promise<number | null> {
   try {
-    const res = await fetch(`${BASE}/athlete/${opts.athleteId}`, { headers: authHeader(opts.apiKey), cache: "no-store" });
+    const res = await fetchIntervals(`${BASE}/athlete/${opts.athleteId}`, { headers: authHeader(opts.apiKey), cache: "no-store" });
     if (!res.ok) return null;
     const a = (await res.json()) as { sportSettings?: { types?: string[]; max_hr?: number | null }[] };
     const course = (a.sportSettings ?? []).find((x) => (x.types ?? []).includes("Run"));
@@ -181,7 +183,7 @@ export async function fcMaxMontre(opts: { athleteId: string; apiKey: string }): 
 /** État de la montre du client, lu sur l'API. `null` si indéterminable. */
 export async function litMontre(opts: { athleteId: string; apiKey: string }): Promise<string | null> {
   try {
-    const res = await fetch(`${BASE}/athlete/${opts.athleteId}`, { headers: authHeader(opts.apiKey), cache: "no-store" });
+    const res = await fetchIntervals(`${BASE}/athlete/${opts.athleteId}`, { headers: authHeader(opts.apiKey), cache: "no-store" });
     if (!res.ok) return null;
     return montreDe(await res.json())?.nom ?? null;
   } catch { return null; }
@@ -207,7 +209,7 @@ export function durationForType(type: string): number {
 
 // %VMA cible par zone (cohérent avec coachContext : Z1 60 %, Z2 70 %, seuil 86 %, VMA 100 %).
 const ZONE_VMA_PCT: Record<number, number> = { 1: 0.60, 2: 0.70, 3: 0.80, 4: 0.86, 5: 1.00 };
-const fmtPace = (secPerKm: number) => `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, "0")}`;
+const fmtPace = (secPerKm: number) => `${Math.floor(Math.round(secPerKm) / 60)}:${String((Math.round(secPerKm) % 60)).padStart(2, "0")}`;
 
 // Plage d'allure « mm:ss-mm:ss » pour une zone, calculée depuis la VMA (bande ± selon l'intensité).
 function zonePaceRange(vmaKmh: number, zone: number): string | null {
@@ -549,7 +551,7 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
 export async function pushIntervalsWorkout(opts: {
   athleteId: string; apiKey: string; userId: string;
   name: string; date: string; description: string; sport?: "Run" | "Ride";
-}): Promise<{ ok: boolean; eventId?: number; error?: string; unchanged?: boolean }> {
+}): Promise<{ ok: boolean; eventId?: number; error?: string; unchanged?: boolean; status?: number | null; coupure?: boolean }> {
   const { athleteId, apiKey, userId, name, date, description, sport } = opts;
   const extId = `rte-coach-${userId}-${date}`;
   const event = {
@@ -562,9 +564,14 @@ export async function pushIntervalsWorkout(opts: {
   };
   try {
     let mine: { id: number; name?: string; description?: string; updated?: string }[] = [];
-    const existRes = await fetch(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
-    if (existRes.ok) {
-      const existing = (await existRes.json()) as { id: number; external_id?: string; name?: string; description?: string; updated?: string }[];
+    const existRes = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
+    // ⚠️ LISTE ILLISIBLE = ON N'ENVOIE PAS. Lue comme vide, elle faisait sauter la suppression
+    // de l'ancienne séance, et le POST la doublait sur la montre (relecture du 02/12/2026).
+    // La passe suivante renverra.
+    if (!existRes.ok) return { ok: false, error: `HTTP ${existRes.status} à la lecture des séances du jour`, status: existRes.status };
+    {
+      const existing = (await existRes.json().catch(() => null)) as { id: number; external_id?: string; name?: string; description?: string; updated?: string }[] | null;
+      if (!Array.isArray(existing)) return { ok: false, error: "réponse inattendue à la lecture des séances du jour", status: existRes.status };
       // On ne touche QUE la séance coach du jour : elle n'écrase jamais un défi Ghost
       // Runner, et vice-versa (ils coexistent sur le calendrier).
       mine = existing.filter((e) => e.external_id === extId);
@@ -601,16 +608,23 @@ export async function pushIntervalsWorkout(opts: {
     // que les séances identiques sont court-circuitées plus haut. La création, elle, est
     // le chemin dont on sait qu'il pousse vers Garmin.
     if (mine.length) {
-      await Promise.all(mine.map((e) =>
-        fetch(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).catch(() => undefined)));
+      // ⚠️ Un DELETE refusé (429 compris) est une RÉPONSE, pas une exception : le `.catch`
+      // seul ne le voyait pas. On ne recrée pas par-dessus une ancienne séance restée en
+      // place : la montre en aurait deux (relecture du 02/12/2026).
+      const suppr = await Promise.all(mine.map((e) =>
+        fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
+      const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
+      if (rate !== undefined) return { ok: false, error: `HTTP ${rate || "réseau"} à la suppression de l'ancienne séance`, status: rate || null, coupure: rate === 0 };
     }
 
-    const res = await fetch(`${BASE}/athlete/${athleteId}/events`, { method: "POST", headers: authHeader(apiKey), body: JSON.stringify(event) });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events`, { method: "POST", headers: authHeader(apiKey), body: JSON.stringify(event) });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}`, status: res.status };
     const created = await res.json().catch(() => ({}));
     return { ok: true, eventId: (created as { id?: number })?.id };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    // Coupure (aucune réponse) : passagère. Toute autre exception est une erreur de code :
+    // durable, elle se journalise (`coupure: false`).
+    return { ok: false, error: (e as Error)?.message ?? String(e), status: null, coupure: estCoupureReseau(e) };
   }
 }
 
@@ -637,21 +651,28 @@ export async function pushIntervalsWorkout(opts: {
  */
 export async function supprimerIntervalsWorkout(opts: {
   athleteId: string; apiKey: string; userId: string; date: string;
-}): Promise<{ ok: boolean; supprimees: number; error?: string }> {
+}): Promise<{ ok: boolean; supprimees: number; error?: string; status?: number | null; coupure?: boolean }> {
   const { athleteId, apiKey, userId, date } = opts;
   const extId = `rte-coach-${userId}-${date}`;
   try {
-    const res = await fetch(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
-    if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}` };
-    const existing = await res.json();
-    if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue" };
+    const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
+    if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}`, status: res.status };
+    // Corps illisible : une réponse reçue, donc avec son statut (pas une coupure).
+    const existing = await res.json().catch(() => null);
+    if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue", status: res.status };
     const miennes = (existing as { id: number; external_id?: string }[]).filter((e) => e.external_id === extId);
     if (!miennes.length) return { ok: true, supprimees: 0 };
-    await Promise.all(miennes.map((e) =>
-      fetch(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).catch(() => undefined)));
-    return { ok: true, supprimees: miennes.length };
+    // Seules les suppressions RÉUSSIES comptent (un 429 est une réponse, pas une exception :
+    // relecture du 02/12/2026). Une séance restée sur la montre doit se dire.
+    const suppr = await Promise.all(miennes.map((e) =>
+      fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
+    const faites = suppr.filter((st) => (st >= 200 && st < 300) || st === 404).length;
+    const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
+    if (rate !== undefined) return { ok: false, supprimees: faites, error: `HTTP ${rate || "réseau"} à la suppression`, status: rate || null, coupure: rate === 0 };
+    return { ok: true, supprimees: faites };
   } catch (e) {
-    return { ok: false, supprimees: 0, error: (e as Error).message };
+    // Coupure : passagère ; toute autre exception (erreur de code) : durable, journalisée.
+    return { ok: false, supprimees: 0, error: (e as Error)?.message ?? String(e), status: null, coupure: estCoupureReseau(e) };
   }
 }
 
@@ -679,6 +700,8 @@ export function buildWorkoutDescription(
   montre?: string | null,
   /** Cibles de FC MESURÉES de l'athlète (`ciblesFcAthlete`) ; absentes → zones d'intervals.icu. */
   ciblesFc?: CiblesFc | null,
+  /** Créneau d'un jour à deux séances : il entre dans le nom, DANS la limite de 32 octets. */
+  creneau?: "matin" | "soir" | null,
 ): { name: string; description: string; sport: "Run" | "Ride" } | null {
   const dur = parseDurationMin(`${title} ${detail} ${type}`) ?? durationForType(type);
   const mainPaceSec = parsePaceSec(`${title} ${detail}`);
@@ -714,9 +737,56 @@ export function buildWorkoutDescription(
   // Séance vélo (cross-training) → exporte un workout "Ride" sur la montre (sinon "Run").
   const isBike = /vélo|velo|bike|cycl|home ?trainer|\bride\b/i.test(`${title} ${type}`);
   const sport: "Run" | "Ride" = isBike ? "Ride" : "Run";
-  const note = [title, detail].map((x) => (x || "").trim()).filter(Boolean).join(" · ").slice(0, 180);
-  const baseName = objectiveRace ? `Prépa ${objectiveRace} — ${title || type}` : (title || type);
-  return { name: `${isBike ? "🚴" : "🏃"} ${baseName}`.slice(0, 90), description: `${note}\n\n${steps}`, sport };
+  const nom = nomSeanceMontre(isBike ? "🚴" : "🏃", title || type, objectiveRace, creneau);
+  // L'objectif qui n'a pas tenu dans le nom reste lisible en tête de la description.
+  const objectif = objectiveRace?.trim();
+  const prepa = objectif && !nom.includes(`Prépa ${objectif}`) ? `Prépa ${objectif}` : "";
+  const note = [prepa, title, detail].map((x) => (x || "").trim()).filter(Boolean).join(" · ").slice(0, 180);
+  return { name: nom, description: `${note}\n\n${steps}`, sport };
+}
+
+const octets = (s: string) => new TextEncoder().encode(s).length;
+
+/**
+ * Nom de la séance sur la montre : la SÉANCE d'abord, l'objectif ensuite et seulement
+ * s'il tient en entier.
+ *
+ * ⚠️ Garmin coupe le nom à 32 OCTETS UTF-8 (`LIMITE_NOM_MONTRE`). L'ancien nom,
+ * « 🏃 Prépa sub 16 min — Footing en endurance », arrivait en « 🏃 Prépa sub 16 min —
+ * Footi » : l'objectif, le même tous les jours, mangeait la place, et la seule
+ * information du jour — quelle séance — était coupée, sur la montre puis dans
+ * l'historique (fil d'activités, constaté le 05/12/2026).
+ */
+export function nomSeanceMontre(icone: string, seance: string, objectif?: string | null,
+  creneau?: "matin" | "soir" | null): string {
+  const titre = seance.trim() || "Séance";
+  // Le CRÉNEAU d'un jour à deux séances entre dans le nom (deux séances le même jour ne se
+  // distinguent pas autrement dans une liste à 6 h du matin) — et sa place est RÉSERVÉE
+  // avant la coupe : ajouté après, il refaisait passer le nom au-delà des 32 octets
+  // (relecture du 05/12/2026). Inutile quand le titre le dit déjà (« Double seuil · matin »).
+  const suffixe = creneau && !new RegExp(`\\b${creneau}\\b`, "iu").test(titre) ? ` — ${creneau}` : "";
+  const place = LIMITE_NOM_MONTRE - octets(suffixe);
+  const base = `${icone} ${titre}`;
+  if (objectif?.trim()) {
+    const complet = `${base}${suffixe} · Prépa ${objectif.trim()}`;
+    if (octets(complet) <= LIMITE_NOM_MONTRE) return complet;
+  }
+  if (octets(base) <= place) return base + suffixe;
+  // Séance trop longue à elle seule (« Sortie longue avec bloc spécifique ») : on coupe
+  // à la fin d'un MOT, jamais au milieu d'un mot ni d'un caractère.
+  let nom = "";
+  for (const mot of base.split(" ")) {
+    const essai = nom ? `${nom} ${mot}` : mot;
+    if (octets(essai) > place) break;
+    nom = essai;
+  }
+  // Ni séparateur orphelin ni parenthèse ouverte jamais fermée (« Volume sans impact (vélo »).
+  nom = nom.replace(/\s*\([^)]*$/u, "").replace(/\s+(?:de|du|des|à|au|en|avec|et|ou)$/u, "").replace(/\s*[-–—·+]\s*$/u, "");
+  if (!nom) {
+    // Un seul « mot » trop long : coupe au dernier CARACTÈRE entier (un emoji fait 4 octets).
+    for (const c of base) { if (octets(nom + c) > place) break; nom += c; }
+  }
+  return nom + suffixe;
 }
 
 // intervals.icu n'envoie l'allure cible à Garmin QUE si une « allure seuil de course » est définie.
@@ -726,13 +796,13 @@ export async function ensureRunThresholdPace(opts: { athleteId: string; apiKey: 
   const { athleteId, apiKey, vmaKmh } = opts;
   if (!(vmaKmh && vmaKmh > 0)) return;
   try {
-    const ssRes = await fetch(`${BASE}/athlete/${athleteId}/sport-settings`, { headers: authHeader(apiKey) });
+    const ssRes = await fetchIntervals(`${BASE}/athlete/${athleteId}/sport-settings`, { headers: authHeader(apiKey) });
     if (!ssRes.ok) return;
     const settings = (await ssRes.json()) as { id: number; types?: string[]; threshold_pace?: number | null }[];
     const run = settings.find((s) => (s.types ?? []).some((t) => /Run/i.test(String(t))));
     if (!run || (run.threshold_pace != null && run.threshold_pace > 0)) return; // déjà défini → on n'écrase pas
     const thrMps = (vmaKmh * 0.88) / 3.6; // allure seuil ≈ 88 % VMA, en m/s
-    await fetch(`${BASE}/athlete/${athleteId}/sport-settings/${run.id}`, {
+    await fetchIntervals(`${BASE}/athlete/${athleteId}/sport-settings/${run.id}`, {
       method: "PUT", headers: authHeader(apiKey),
       body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
     }).catch(() => undefined);

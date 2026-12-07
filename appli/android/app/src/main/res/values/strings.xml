@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Pacevo</string>
+    <string name="title_activity_main">Pacevo</string>
+    <string name="package_name">fr.pacevo.app</string>
+    <string name="custom_url_scheme">fr.pacevo.app</string>
+    <!-- Texte par défaut (anglais) ; fr, de, es, pt dans values-xx/. Voir MainActivity. -->
+    <string name="webview_trop_ancienne">Pacevo needs a newer version of “Android System WebView”. Update it from the Play Store, then open the app again.</string>
+</resources>

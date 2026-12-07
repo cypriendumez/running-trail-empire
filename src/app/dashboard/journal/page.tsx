@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Journal" };
+export const generateMetadata = metadataTitre("journal");
 
 // Le Journal a été intégré au hub Santé (onglet « Journal »).
 export default function JournalPage() {

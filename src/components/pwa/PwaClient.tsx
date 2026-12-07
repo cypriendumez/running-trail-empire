@@ -25,6 +25,7 @@ import { Logo } from "@/components/brand/Logo";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PWA_I18N } from "@/components/pwa/pwaI18n";
 import { appareilAInviter, pageOuInviter } from "@/components/pwa/invitation";
+import { estAppliNative } from "@/lib/natif/appli";
 
 type PromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
@@ -73,7 +74,7 @@ export function PwaClient() {
     const installee = window.matchMedia?.("(display-mode: standalone)").matches
       || (navigator as unknown as { standalone?: boolean }).standalone === true;
     const tactile = window.matchMedia?.("(pointer: coarse)").matches === true;
-    if (!appareilAInviter({ installee, tactile, rejetRecent: rejeteRecemment() })) return;
+    if (!appareilAInviter({ installee, tactile, rejetRecent: rejeteRecemment(), natif: estAppliNative() })) return;
 
     const ua = navigator.userAgent || "";
     const estIOS = /iphone|ipad|ipod/i.test(ua)

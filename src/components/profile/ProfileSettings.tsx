@@ -6,6 +6,11 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
+import { remettreFichier } from "@/lib/natif/telecharger";
+import { usePlateformeNative } from "@/lib/natif/useAppli";
+import { ACHAT_NATIF, GESTION_ABONNEMENTS } from "@/lib/natif/achatI18n";
+import { verifierTexte } from "@/lib/social/verifierTexte";
+import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { trouver, cotesPourGarage, type ModeleLeger } from "@/lib/shop/indexLeger";
@@ -14,7 +19,6 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
 import type { Lang } from "@/lib/i18n/translations";
-import { JOURS_ESSAI } from "@/lib/billing/access";
 import { PRIX_AFFICHES, euros, moisOfferts } from "@/lib/billing/prix";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { messageAbo, type EtatAbonnement } from "@/lib/billing/etatAbonnement";
@@ -73,9 +77,10 @@ const P: Record<string, Record<string, string>> = {
     "pace.z2": "Z2 (endurance)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Seuil (Z4)", "pace.vma": "VMA (Z5)",
     "shoes.title": "Mon Garage", "shoes.unknown": "Kilométrage inconnu", "shoes.kmSet": "Indique les km parcourus", "shoes.kmPh": "km", "shoes.dropLabel": "de drop", "shoes.stackLabel": "de semelle", "shoes.fromCatalogue": "Cotes reprises de la fiche Pacevo : {cotes}.", "shoes.count": "{n} paire active", "shoes.countP": "{n} paires actives", "shoes.new": "Nouvelle paire", "shoes.brand": "Marque", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Modèle", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Durée de vie (km)", "shoes.buyDate": "Date d'achat", "shoes.addGarage": "Ajouter au garage", "shoes.suggestHint": "Commence à taper la marque puis le modèle — on te suggère les modèles populaires.", "shoes.emptyTitle": "Aucune chaussure dans le garage", "shoes.emptyDesc": "Ajoutez vos paires pour suivre leur kilométrage", "shoes.replace": "À remplacer", "shoes.watch": "Surveiller", "shoes.good": "Bon état", "shoes.km": "{cur} km parcourus · {rem} km restants",
     "sub.title": "Abonnement actuel", "sub.plan": "Plan {tier}", "sub.freeDesc": "Accès limité aux fonctionnalités de base", "sub.proDesc": "Accès complet à toutes les fonctionnalités", "sub.active": "✓ Actif", "sub.free": "Gratuit", "sub.pro": "Pro",
-    "feat.dash": "Dashboard & statistiques", "feat.journal": "Journal intelligent (NLP)", "feat.plans3": "Plans d'entraînement (3 max)", "feat.plansUnli": "Plans d'entraînement illimités", "feat.coach": "Coach IA personnalisé (Claude)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Analyses VMA & zones cardiaques", "feat.sync": "Sync montres GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub & recommandations", "feat.leagues": "Ligues & classements",
-    "sub.renouvelle": "Prochain prélèvement le {d}", "sub.annule": "Résilié — ton accès reste ouvert jusqu'au {d}", "sub.essai": "Essai gratuit jusqu'au {d}, aucun prélèvement d'ici là", "sub.echec": "Ton dernier paiement a échoué. Mets ta carte à jour pour ne pas perdre l'accès.", "sub.manage": "Gérer mon abonnement", "sub.manageDesc": "Changer de formule, passer au tarif annuel, mettre à jour ta carte, récupérer tes factures ou résilier.", "sub.manageCta": "Ouvrir mon espace de facturation", "sub.manageOpening": "Ouverture…", "sub.manageErr": "Impossible d'ouvrir l'espace de facturation. Réessaie dans un instant.", "sub.cancelNote": "Si tu résilies, ton accès reste ouvert jusqu'à la fin de la période déjà payée — aucun prélèvement ensuite.", "sub.secure": "Paiement et facturation gérés par Stripe. Pacevo ne voit jamais ton numéro de carte.", "sub.goPro": "Passer à Starter ou Premium", "sub.unlock": "Débloquez le module IA", "sub.perMonth": "/mois", "sub.yearly": "{an}/an · {mois} mois offerts", "sub.trial": "Commencer l'essai gratuit de {n} jours",
-    "retr.title": "Droit de rétractation", "retr.desc": "Tu as souscrit ton abonnement le {d}. Tu peux y renoncer jusqu'au {fin} inclus, sans te justifier : tu paies seulement la part du service déjà fournie, le reste t'est remboursé.", "retr.cta": "Renoncer au contrat ici", "retr.formTitle": "Confirmer ta rétractation", "retr.nom": "Ton nom et prénom", "retr.contrat": "Contrat concerné : abonnement {f}, souscrit le {d}.", "retr.accuse": "L'accusé de réception sera envoyé à {email}.", "retr.confirm": "Confirmer ma rétractation", "retr.sending": "Envoi…", "retr.ok": "C'est fait : ta rétractation est enregistrée. Un accusé de réception vient de partir à {email}.", "retr.okRembourse": "Remboursement : {m}, sous 14 jours au plus tard, sur ton moyen de paiement.", "retr.okRien": "Rien n'avait été prélevé : il n'y a rien à rembourser.", "retr.okManuel": "La part non utilisée de ton paiement te sera remboursée sous 14 jours au plus tard.", "retr.err": "La demande n'a pas pu être envoyée. Réessaie dans un instant, ou écris-nous à {email}.",
+    "feat.dash": "Dashboard & statistiques", "feat.journal": "Journal intelligent (NLP)", "feat.plans3": "Plans d'entraînement (3 max)", "feat.plansUnli": "Plans d'entraînement illimités", "feat.coach": "Analyses et conseils rédigés par IA (Gemini)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Analyses VMA & zones cardiaques", "feat.sync": "Sync montres GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub & recommandations", "feat.leagues": "Ligues & classements",
+    "sub.renouvelle": "Prochain prélèvement le {d}", "sub.annule": "Résilié — ton accès reste ouvert jusqu'au {d}", "sub.essaiApple": "Essai gratuit jusqu'au {d} : pour ne pas être prélevé, résilie au moins 24 heures avant.", "sub.renouvelleApple": "Renouvellement le {d} (Apple peut prélever jusqu'à 24 heures avant).", "sub.essaiStore": "Essai gratuit jusqu'au {d}", "sub.renouvelleStore": "Renouvellement le {d}", "sub.essai": "Essai gratuit jusqu'au {d}, aucun prélèvement d'ici là", "sub.echec": "Ton dernier paiement a échoué. Mets ta carte à jour pour ne pas perdre l'accès.", "sub.manage": "Gérer mon abonnement", "sub.manageDesc": "Changer de formule, passer au tarif annuel, mettre à jour ta carte, récupérer tes factures ou résilier.", "sub.manageCta": "Ouvrir mon espace de facturation", "sub.manageOpening": "Ouverture…", "sub.manageErr": "Impossible d'ouvrir l'espace de facturation. Réessaie dans un instant.", "sub.cancelNote": "Si tu résilies, ton accès reste ouvert jusqu'à la fin de la période déjà payée — aucun prélèvement ensuite.", "sub.secure": "Paiement et facturation gérés par Stripe. Pacevo ne voit jamais ton numéro de carte.", "sub.goPro": "Passer à Starter ou Premium", "sub.unlock": "Débloquez le module IA", "sub.perMonth": "/mois", "sub.yearly": "{an}/an · {mois} mois offerts", "sub.trial": "Voir les formules : il te reste {n} jours d'essai", "sub.voir": "Voir les formules", "sub.venteFermee": "Les abonnements payants ne sont pas encore ouverts. Ton compte gratuit reste disponible.",
+    "resil.title": "Résilier mon abonnement", "resil.desc": "Tu peux mettre fin à ton abonnement à tout moment, sans frais et sans te justifier.", "resil.cta": "Résilier mon abonnement", "resil.recapTitle": "Récapitulatif avant résiliation", "resil.recapContrat": "Contrat : abonnement {f}.", "resil.recapFin": "Ton accès reste ouvert jusqu'au {d}. Aucun prélèvement après cette date.", "resil.recapFinInconnue": "Ton accès reste ouvert jusqu'à la fin de la période déjà payée. Aucun prélèvement ensuite.", "resil.recapEffets": "Ensuite, ton compte passe au palier gratuit : rien n'est effacé, tes activités continuent d'être synchronisées.", "resil.recapEmail": "Une confirmation te sera envoyée par e-mail à {email}.", "resil.confirm": "Confirmer la résiliation", "resil.sending": "Envoi…", "resil.ok": "C'est fait : ta résiliation est enregistrée.", "resil.okFin": "Ton accès reste ouvert jusqu'au {d}, sans aucun prélèvement ensuite.", "resil.okEmail": "Une confirmation part par e-mail à {email}.", "resil.err": "Ta résiliation n'a pas pu être enregistrée. Réessaie dans un instant, ou écris-nous à {email}.", "resil.retour": "Retour", "resil.store": "Abonnement souscrit dans l'application iOS ou Android ? Il se résilie dans la gestion des abonnements de ton compte : sur iPhone, Réglages → ton nom → Abonnements ; sur Android, Play Store → ta photo → Paiements et abonnements → Abonnements.",
+    "retr.title": "Droit de rétractation", "retr.descEssaiStore": "Tu as commencé ton essai gratuit le {d} dans l'application. Tu peux renoncer au contrat jusqu'au {fin} inclus, sans te justifier : rien n'a été prélevé.", "retr.okEssaiApple": "Rien n'a été prélevé : il n'y a rien à rembourser. Pour ne pas être prélevé, arrête le renouvellement dans la section « Gérer les abonnements » des réglages de ton compte Apple, au moins 24 heures avant la fin de l'essai.", "retr.okEssaiStore": "Rien n'a été prélevé : il n'y a rien à rembourser. Pour ne pas être prélevé à la fin de l'essai, arrête le renouvellement dans la gestion des abonnements de ton compte.", "retr.descStore": "Tu as souscrit ton abonnement le {d} dans l'application. Tu peux y renoncer jusqu'au {fin} inclus, sans te justifier. Le paiement a été encaissé par la boutique d'applications : l'accusé de réception te dira comment être remboursé, et ce qu'il faut faire sans attendre.", "retr.okStore": "Ta demande est enregistrée. Lis l'accusé de réception dès aujourd'hui : il te dit comment être remboursé.", "retr.desc": "Tu as souscrit ton abonnement le {d}. Tu peux y renoncer jusqu'au {fin} inclus, sans te justifier : tu paies seulement la part du service déjà fournie, le reste t'est remboursé.", "retr.cta": "Renoncer au contrat ici", "retr.formTitle": "Confirmer ta rétractation", "retr.nom": "Ton nom et prénom", "retr.contrat": "Contrat concerné : abonnement {f}, souscrit le {d}.", "retr.accuse": "L'accusé de réception sera envoyé à {email}.", "retr.confirm": "Confirmer ma rétractation", "retr.sending": "Envoi…", "retr.ok": "C'est fait : ta rétractation est enregistrée. Un accusé de réception vient de partir à {email}.", "retr.okSansAccuse": "C'est fait : ta rétractation est enregistrée. L'accusé de réception n'a pas pu partir à {email} : fais une capture de cet écran, et écris-nous à {contact} pour le recevoir.", "retr.okApple": "Pour être remboursé, demande-le aussi à Apple aujourd'hui même, depuis l'historique des achats de ton compte Apple ou en écrivant à rightofwithdrawal@apple.com : envoie ta demande avant la fin des 14 jours qui suivent la réception du reçu d'Apple.", "retr.okRembourse": "Remboursement : {m}, sous 14 jours au plus tard, sur ton moyen de paiement.", "retr.okRien": "Rien n'avait été prélevé : il n'y a rien à rembourser.", "retr.okManuel": "La part non utilisée de ton paiement te sera remboursée sous 14 jours au plus tard.", "retr.err": "La demande n'a pas pu être envoyée. Réessaie dans un instant, ou écris-nous à {email}.",
     "t.saveErr": "Erreur lors de la sauvegarde", "t.saveOk": "Profil mis à jour", "t.uploadErr": "Erreur lors de l'upload", "t.photoOk": "Photo de profil mise à jour", "t.netErr": "Erreur réseau", "t.goalsSql": "Objectifs pas encore activés — lance le SQL fourni dans Supabase.", "t.createErr": "Erreur lors de la création", "t.goalAdd": "Objectif ajouté", "t.goalDel": "Objectif supprimé", "t.addErr": "Erreur lors de l'ajout", "t.shoeAdd": "Chaussure ajoutée", "t.shoeDel": "Chaussure retirée du garage", "t.exportOk": "Tes données ont été exportées (JSON).", "t.exportErr": "Export impossible, réessaie.",
   },
   en: {
@@ -116,9 +121,10 @@ const P: Record<string, Record<string, string>> = {
     "pace.z2": "Z2 (endurance)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Threshold (Z4)", "pace.vma": "vVO2max (Z5)",
     "shoes.title": "My Garage", "shoes.unknown": "Mileage unknown", "shoes.kmSet": "Enter the kilometres run", "shoes.kmPh": "km", "shoes.dropLabel": "drop", "shoes.stackLabel": "stack", "shoes.fromCatalogue": "Specs taken from the Pacevo entry: {cotes}.", "shoes.count": "{n} active pair", "shoes.countP": "{n} active pairs", "shoes.new": "New pair", "shoes.brand": "Brand", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Model", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Lifespan (km)", "shoes.buyDate": "Purchase date", "shoes.addGarage": "Add to garage", "shoes.suggestHint": "Start typing the brand then the model — we suggest popular models.", "shoes.emptyTitle": "No shoes in the garage", "shoes.emptyDesc": "Add your pairs to track their mileage", "shoes.replace": "Replace", "shoes.watch": "Watch", "shoes.good": "Good", "shoes.km": "{cur} km run · {rem} km left",
     "sub.title": "Current subscription", "sub.plan": "{tier} plan", "sub.freeDesc": "Limited access to basic features", "sub.proDesc": "Full access to all features", "sub.active": "✓ Active", "sub.free": "Free", "sub.pro": "Pro",
-    "feat.dash": "Dashboard & stats", "feat.journal": "Smart journal (NLP)", "feat.plans3": "Training plans (3 max)", "feat.plansUnli": "Unlimited training plans", "feat.coach": "Personalized AI coach (Claude)", "feat.ghost": "AI Ghost Runner", "feat.vma": "vVO2max & HR-zone analysis", "feat.sync": "GPS watch sync (Garmin, Polar…)", "feat.shop": "Shopping Hub & recommendations", "feat.leagues": "Leagues & rankings",
-    "sub.renouvelle": "Next charge on {d}", "sub.annule": "Cancelled — your access stays open until {d}", "sub.essai": "Free trial until {d}, nothing charged before then", "sub.echec": "Your last payment failed. Update your card to keep your access.", "sub.manage": "Manage my subscription", "sub.manageDesc": "Switch plan, move to yearly billing, update your card, download invoices or cancel.", "sub.manageCta": "Open my billing portal", "sub.manageOpening": "Opening…", "sub.manageErr": "Could not open the billing portal. Try again in a moment.", "sub.cancelNote": "If you cancel, your access stays open until the end of the period you already paid for — nothing is charged after that.", "sub.secure": "Payments and billing handled by Stripe. Pacevo never sees your card number.", "sub.goPro": "Upgrade to Starter or Premium", "sub.unlock": "Unlock the AI module", "sub.perMonth": "/mo", "sub.yearly": "{an}/yr · {mois} months free", "sub.trial": "Start the {n}-day free trial",
-    "retr.title": "Right of withdrawal", "retr.desc": "You took out your subscription on {d}. You can withdraw until {fin} inclusive, without giving a reason: you only pay for the part of the service already provided, the rest is refunded.", "retr.cta": "Withdraw from contract here", "retr.formTitle": "Confirm your withdrawal", "retr.nom": "Your full name", "retr.contrat": "Contract concerned: {f} subscription, taken out on {d}.", "retr.accuse": "The acknowledgement will be sent to {email}.", "retr.confirm": "Confirm my withdrawal", "retr.sending": "Sending…", "retr.ok": "Done: your withdrawal is recorded. An acknowledgement has just been sent to {email}.", "retr.okRembourse": "Refund: {m}, within 14 days at the latest, to your payment method.", "retr.okRien": "Nothing had been charged: there is nothing to refund.", "retr.okManuel": "The unused part of your payment will be refunded within 14 days at the latest.", "retr.err": "The request could not be sent. Try again in a moment, or write to us at {email}.",
+    "feat.dash": "Dashboard & stats", "feat.journal": "Smart journal (NLP)", "feat.plans3": "Training plans (3 max)", "feat.plansUnli": "Unlimited training plans", "feat.coach": "AI-written analyses and tips (Gemini)", "feat.ghost": "AI Ghost Runner", "feat.vma": "vVO2max & HR-zone analysis", "feat.sync": "GPS watch sync (Garmin, Polar…)", "feat.shop": "Shopping Hub & recommendations", "feat.leagues": "Leagues & rankings",
+    "sub.renouvelle": "Next charge on {d}", "sub.annule": "Cancelled — your access stays open until {d}", "sub.essaiApple": "Free trial until {d}: to avoid being charged, cancel at least 24 hours before.", "sub.renouvelleApple": "Renews on {d} (Apple may charge up to 24 hours before).", "sub.essaiStore": "Free trial until {d}", "sub.renouvelleStore": "Renews on {d}", "sub.essai": "Free trial until {d}, nothing charged before then", "sub.echec": "Your last payment failed. Update your card to keep your access.", "sub.manage": "Manage my subscription", "sub.manageDesc": "Switch plan, move to yearly billing, update your card, download invoices or cancel.", "sub.manageCta": "Open my billing portal", "sub.manageOpening": "Opening…", "sub.manageErr": "Could not open the billing portal. Try again in a moment.", "sub.cancelNote": "If you cancel, your access stays open until the end of the period you already paid for — nothing is charged after that.", "sub.secure": "Payments and billing handled by Stripe. Pacevo never sees your card number.", "sub.goPro": "Upgrade to Starter or Premium", "sub.unlock": "Unlock the AI module", "sub.perMonth": "/mo", "sub.yearly": "{an}/yr · {mois} months free", "sub.trial": "See the plans: {n} trial days left", "sub.voir": "See the plans", "sub.venteFermee": "Paid subscriptions are not open yet. Your free account remains available.",
+    "resil.title": "Cancel my subscription", "resil.desc": "You can end your subscription at any time, free of charge and without giving a reason.", "resil.cta": "Cancel my subscription", "resil.recapTitle": "Summary before cancelling", "resil.recapContrat": "Contract: {f} subscription.", "resil.recapFin": "Your access stays open until {d}. Nothing is charged after that date.", "resil.recapFinInconnue": "Your access stays open until the end of the period already paid for. Nothing is charged after that.", "resil.recapEffets": "After that, your account moves to the free tier: nothing is deleted and your activities keep syncing.", "resil.recapEmail": "A confirmation will be emailed to {email}.", "resil.confirm": "Confirm cancellation", "resil.sending": "Sending…", "resil.ok": "Done: your cancellation is recorded.", "resil.okFin": "Your access stays open until {d}, with nothing charged after that.", "resil.okEmail": "A confirmation is on its way to {email}.", "resil.err": "Your cancellation could not be recorded. Try again in a moment, or write to us at {email}.", "resil.retour": "Back", "resil.store": "Subscribed in the iOS or Android app? You cancel it in your account's subscription settings: on iPhone, Settings → your name → Subscriptions; on Android, Play Store → your photo → Payments & subscriptions → Subscriptions.",
+    "retr.title": "Right of withdrawal", "retr.descEssaiStore": "You started your free trial on {d} in the app. You can withdraw from the contract until {fin} inclusive, without giving a reason: nothing has been charged.", "retr.okEssaiApple": "Nothing has been charged: there is nothing to refund. To avoid being charged, stop the renewal in the subscription management section of your Apple account settings at least 24 hours before the trial ends.", "retr.okEssaiStore": "Nothing has been charged: there is nothing to refund. To avoid being charged when the trial ends, stop the renewal in your account's subscription settings.", "retr.descStore": "You took out your subscription on {d} in the app. You can withdraw until {fin} inclusive, without giving a reason. The payment was collected by the app store: the acknowledgement will tell you how to get your refund, and what to do without delay.", "retr.okStore": "Your request is recorded. Read the acknowledgement today: it tells you how to get your refund.", "retr.desc": "You took out your subscription on {d}. You can withdraw until {fin} inclusive, without giving a reason: you only pay for the part of the service already provided, the rest is refunded.", "retr.cta": "Withdraw from contract here", "retr.formTitle": "Confirm your withdrawal", "retr.nom": "Your full name", "retr.contrat": "Contract concerned: {f} subscription, taken out on {d}.", "retr.accuse": "The acknowledgement will be sent to {email}.", "retr.confirm": "Confirm my withdrawal", "retr.sending": "Sending…", "retr.ok": "Done: your withdrawal is recorded. An acknowledgement has just been sent to {email}.", "retr.okSansAccuse": "Done: your withdrawal is recorded. The acknowledgement could not be sent to {email}: take a screenshot of this screen, and write to us at {contact} to receive it.", "retr.okApple": "To get your refund, also ask Apple today, from the purchase history of your Apple account or by writing to rightofwithdrawal@apple.com: send your request before the end of the 14 days after you receive Apple's receipt.", "retr.okRembourse": "Refund: {m}, within 14 days at the latest, to your payment method.", "retr.okRien": "Nothing had been charged: there is nothing to refund.", "retr.okManuel": "The unused part of your payment will be refunded within 14 days at the latest.", "retr.err": "The request could not be sent. Try again in a moment, or write to us at {email}.",
     "t.saveErr": "Error while saving", "t.saveOk": "Profile updated", "t.uploadErr": "Upload error", "t.photoOk": "Profile photo updated", "t.netErr": "Network error", "t.goalsSql": "Goals not enabled yet — run the provided SQL in Supabase.", "t.createErr": "Error while creating", "t.goalAdd": "Goal added", "t.goalDel": "Goal deleted", "t.addErr": "Error while adding", "t.shoeAdd": "Shoe added", "t.shoeDel": "Shoe removed from garage", "t.exportOk": "Your data has been exported (JSON).", "t.exportErr": "Export failed, try again.",
   },
   de: {
@@ -159,9 +165,10 @@ const P: Record<string, Record<string, string>> = {
     "pace.z2": "Z2 (Ausdauer)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Schwelle (Z4)", "pace.vma": "vVO2max (Z5)",
     "shoes.title": "Meine Garage", "shoes.unknown": "Kilometerstand unbekannt", "shoes.kmSet": "Gelaufene Kilometer eintragen", "shoes.kmPh": "km", "shoes.dropLabel": "Sprengung", "shoes.stackLabel": "Sohlenhöhe", "shoes.fromCatalogue": "Maße aus dem Pacevo-Datenblatt übernommen: {cotes}.", "shoes.count": "{n} aktives Paar", "shoes.countP": "{n} aktive Paare", "shoes.new": "Neues Paar", "shoes.brand": "Marke", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Modell", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Lebensdauer (km)", "shoes.buyDate": "Kaufdatum", "shoes.addGarage": "Zur Garage hinzufügen", "shoes.suggestHint": "Tippe Marke und Modell — wir schlagen beliebte Modelle vor.", "shoes.emptyTitle": "Keine Schuhe in der Garage", "shoes.emptyDesc": "Füge deine Paare hinzu, um die Kilometer zu verfolgen", "shoes.replace": "Ersetzen", "shoes.watch": "Beobachten", "shoes.good": "Guter Zustand", "shoes.km": "{cur} km gelaufen · {rem} km übrig",
     "sub.title": "Aktuelles Abo", "sub.plan": "{tier}-Plan", "sub.freeDesc": "Eingeschränkter Zugang zu Basisfunktionen", "sub.proDesc": "Voller Zugang zu allen Funktionen", "sub.active": "✓ Aktiv", "sub.free": "Kostenlos", "sub.pro": "Pro",
-    "feat.dash": "Dashboard & Statistiken", "feat.journal": "Intelligentes Tagebuch (NLP)", "feat.plans3": "Trainingspläne (max. 3)", "feat.plansUnli": "Unbegrenzte Trainingspläne", "feat.coach": "Personalisierter KI-Coach (Claude)", "feat.ghost": "KI Ghost Runner", "feat.vma": "vVO2max- & HF-Zonen-Analyse", "feat.sync": "GPS-Uhr-Sync (Garmin, Polar…)", "feat.shop": "Shopping-Hub & Empfehlungen", "feat.leagues": "Ligen & Ranglisten",
-    "sub.renouvelle": "Nächste Abbuchung am {d}", "sub.annule": "Gekündigt — dein Zugang bleibt bis zum {d}", "sub.essai": "Kostenlos testen bis {d}, vorher wird nichts abgebucht", "sub.echec": "Deine letzte Zahlung ist fehlgeschlagen. Aktualisiere deine Karte, um den Zugang zu behalten.", "sub.manage": "Abo verwalten", "sub.manageDesc": "Tarif wechseln, auf Jahreszahlung umstellen, Karte aktualisieren, Rechnungen laden oder kündigen.", "sub.manageCta": "Rechnungsbereich öffnen", "sub.manageOpening": "Wird geöffnet…", "sub.manageErr": "Der Rechnungsbereich lässt sich nicht öffnen. Versuch es gleich noch einmal.", "sub.cancelNote": "Bei einer Kündigung bleibt dein Zugang bis zum Ende des bereits bezahlten Zeitraums bestehen — danach wird nichts mehr abgebucht.", "sub.secure": "Zahlung und Abrechnung über Stripe. Pacevo sieht deine Kartennummer nie.", "sub.goPro": "Auf Starter oder Premium wechseln", "sub.unlock": "KI-Modul freischalten", "sub.perMonth": "/Monat", "sub.yearly": "{an}/Jahr · {mois} Monate geschenkt", "sub.trial": "{n} Tage kostenlos testen",
-    "retr.title": "Widerrufsrecht", "retr.desc": "Du hast dein Abo am {d} abgeschlossen. Du kannst es bis einschließlich {fin} ohne Angabe von Gründen widerrufen: Du zahlst nur den bereits erbrachten Teil der Leistung, der Rest wird erstattet.", "retr.cta": "Vertrag hier widerrufen", "retr.formTitle": "Widerruf bestätigen", "retr.nom": "Dein vollständiger Name", "retr.contrat": "Betroffener Vertrag: {f}-Abo, abgeschlossen am {d}.", "retr.accuse": "Die Eingangsbestätigung wird an {email} gesendet.", "retr.confirm": "Widerruf bestätigen", "retr.sending": "Wird gesendet…", "retr.ok": "Erledigt: Dein Widerruf ist erfasst. Eine Eingangsbestätigung wurde gerade an {email} gesendet.", "retr.okRembourse": "Erstattung: {m}, spätestens innerhalb von 14 Tagen, auf dein Zahlungsmittel.", "retr.okRien": "Es war nichts abgebucht: Es gibt nichts zu erstatten.", "retr.okManuel": "Der nicht genutzte Teil deiner Zahlung wird spätestens innerhalb von 14 Tagen erstattet.", "retr.err": "Die Anfrage konnte nicht gesendet werden. Versuche es gleich noch einmal oder schreib uns an {email}.",
+    "feat.dash": "Dashboard & Statistiken", "feat.journal": "Intelligentes Tagebuch (NLP)", "feat.plans3": "Trainingspläne (max. 3)", "feat.plansUnli": "Unbegrenzte Trainingspläne", "feat.coach": "Von KI verfasste Analysen und Hinweise (Gemini)", "feat.ghost": "KI Ghost Runner", "feat.vma": "vVO2max- & HF-Zonen-Analyse", "feat.sync": "GPS-Uhr-Sync (Garmin, Polar…)", "feat.shop": "Shopping-Hub & Empfehlungen", "feat.leagues": "Ligen & Ranglisten",
+    "sub.renouvelle": "Nächste Abbuchung am {d}", "sub.annule": "Gekündigt — dein Zugang bleibt bis zum {d}", "sub.essaiApple": "Kostenlos testen bis {d}: Damit nichts abgebucht wird, kündige mindestens 24 Stunden vorher.", "sub.renouvelleApple": "Verlängerung am {d} (Apple kann bis zu 24 Stunden vorher abbuchen).", "sub.essaiStore": "Kostenlos testen bis {d}", "sub.renouvelleStore": "Verlängerung am {d}", "sub.essai": "Kostenlos testen bis {d}, vorher wird nichts abgebucht", "sub.echec": "Deine letzte Zahlung ist fehlgeschlagen. Aktualisiere deine Karte, um den Zugang zu behalten.", "sub.manage": "Abo verwalten", "sub.manageDesc": "Tarif wechseln, auf Jahreszahlung umstellen, Karte aktualisieren, Rechnungen laden oder kündigen.", "sub.manageCta": "Rechnungsbereich öffnen", "sub.manageOpening": "Wird geöffnet…", "sub.manageErr": "Der Rechnungsbereich lässt sich nicht öffnen. Versuch es gleich noch einmal.", "sub.cancelNote": "Bei einer Kündigung bleibt dein Zugang bis zum Ende des bereits bezahlten Zeitraums bestehen — danach wird nichts mehr abgebucht.", "sub.secure": "Zahlung und Abrechnung über Stripe. Pacevo sieht deine Kartennummer nie.", "sub.goPro": "Auf Starter oder Premium wechseln", "sub.unlock": "KI-Modul freischalten", "sub.perMonth": "/Monat", "sub.yearly": "{an}/Jahr · {mois} Monate geschenkt", "sub.trial": "Tarife ansehen: noch {n} Testtage", "sub.voir": "Tarife ansehen", "sub.venteFermee": "Kostenpflichtige Abos sind noch nicht verfügbar. Dein Gratis-Konto bleibt dir erhalten.",
+    "resil.title": "Mein Abo kündigen", "resil.desc": "Du kannst dein Abo jederzeit kündigen, kostenlos und ohne Begründung.", "resil.cta": "Mein Abo kündigen", "resil.recapTitle": "Zusammenfassung vor der Kündigung", "resil.recapContrat": "Vertrag: {f}-Abo.", "resil.recapFin": "Dein Zugang bleibt bis zum {d} offen. Danach wird nichts mehr abgebucht.", "resil.recapFinInconnue": "Dein Zugang bleibt bis zum Ende des bereits bezahlten Zeitraums offen. Danach wird nichts mehr abgebucht.", "resil.recapEffets": "Danach wechselt dein Konto auf die Gratis-Stufe: Nichts wird gelöscht, deine Aktivitäten werden weiter synchronisiert.", "resil.recapEmail": "Eine Bestätigung wird per E-Mail an {email} gesendet.", "resil.confirm": "Kündigung bestätigen", "resil.sending": "Wird gesendet…", "resil.ok": "Erledigt: Deine Kündigung ist erfasst.", "resil.okFin": "Dein Zugang bleibt bis zum {d} offen, danach wird nichts mehr abgebucht.", "resil.okEmail": "Eine Bestätigung ist unterwegs an {email}.", "resil.err": "Deine Kündigung konnte nicht erfasst werden. Versuch es gleich noch einmal oder schreib uns an {email}.", "resil.retour": "Zurück", "resil.store": "In der iOS- oder Android-App abonniert? Du kündigst in der Abo-Verwaltung deines Kontos: auf dem iPhone Einstellungen → dein Name → Abonnements; auf Android Play Store → dein Profilbild → Zahlungen und Abos → Abos.",
+    "retr.title": "Widerrufsrecht", "retr.descEssaiStore": "Du hast deine kostenlose Testphase am {d} in der App begonnen. Du kannst den Vertrag bis einschließlich {fin} ohne Angabe von Gründen widerrufen: Es wurde nichts abgebucht.", "retr.okEssaiApple": "Es wurde nichts abgebucht: Es gibt nichts zu erstatten. Damit nichts abgebucht wird, stoppe die Verlängerung in der Abo-Verwaltung in den Einstellungen deines Apple-Kontos mindestens 24 Stunden vor dem Ende der Testphase.", "retr.okEssaiStore": "Es wurde nichts abgebucht: Es gibt nichts zu erstatten. Damit am Ende der Testphase nichts abgebucht wird, stoppe die Verlängerung in der Abo-Verwaltung deines Kontos.", "retr.descStore": "Du hast dein Abo am {d} in der App abgeschlossen. Du kannst es bis einschließlich {fin} ohne Angabe von Gründen widerrufen. Die Zahlung hat der App-Store eingezogen: Die Eingangsbestätigung erklärt dir, wie du deine Erstattung erhältst und was du sofort tun solltest.", "retr.okStore": "Dein Antrag ist gespeichert. Lies die Eingangsbestätigung noch heute: Sie erklärt dir, wie du deine Erstattung erhältst.", "retr.desc": "Du hast dein Abo am {d} abgeschlossen. Du kannst es bis einschließlich {fin} ohne Angabe von Gründen widerrufen: Du zahlst nur den bereits erbrachten Teil der Leistung, der Rest wird erstattet.", "retr.cta": "Vertrag hier widerrufen", "retr.formTitle": "Widerruf bestätigen", "retr.nom": "Dein vollständiger Name", "retr.contrat": "Betroffener Vertrag: {f}-Abo, abgeschlossen am {d}.", "retr.accuse": "Die Eingangsbestätigung wird an {email} gesendet.", "retr.confirm": "Widerruf bestätigen", "retr.sending": "Wird gesendet…", "retr.ok": "Erledigt: Dein Widerruf ist erfasst. Eine Eingangsbestätigung wurde gerade an {email} gesendet.", "retr.okSansAccuse": "Erledigt: Dein Widerruf ist erfasst. Die Eingangsbestätigung konnte nicht an {email} gesendet werden: Mach ein Bildschirmfoto davon und schreib uns an {contact}, um sie zu erhalten.", "retr.okApple": "Für die Erstattung wende dich noch heute auch an Apple, über den Kaufverlauf deines Apple-Kontos oder per E-Mail an rightofwithdrawal@apple.com: Sende deinen Antrag vor Ablauf von 14 Tagen nach Erhalt der Quittung von Apple ab.", "retr.okRembourse": "Erstattung: {m}, spätestens innerhalb von 14 Tagen, auf dein Zahlungsmittel.", "retr.okRien": "Es war nichts abgebucht: Es gibt nichts zu erstatten.", "retr.okManuel": "Der nicht genutzte Teil deiner Zahlung wird spätestens innerhalb von 14 Tagen erstattet.", "retr.err": "Die Anfrage konnte nicht gesendet werden. Versuche es gleich noch einmal oder schreib uns an {email}.",
     "t.saveErr": "Fehler beim Speichern", "t.saveOk": "Profil aktualisiert", "t.uploadErr": "Upload-Fehler", "t.photoOk": "Profilbild aktualisiert", "t.netErr": "Netzwerkfehler", "t.goalsSql": "Ziele noch nicht aktiviert — führe das bereitgestellte SQL in Supabase aus.", "t.createErr": "Fehler beim Erstellen", "t.goalAdd": "Ziel hinzugefügt", "t.goalDel": "Ziel gelöscht", "t.addErr": "Fehler beim Hinzufügen", "t.shoeAdd": "Schuh hinzugefügt", "t.shoeDel": "Schuh aus der Garage entfernt", "t.exportOk": "Deine Daten wurden exportiert (JSON).", "t.exportErr": "Export fehlgeschlagen, versuche es erneut.",
   },
   es: {
@@ -202,9 +209,10 @@ const P: Record<string, Record<string, string>> = {
     "pace.z2": "Z2 (resistencia)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Umbral (Z4)", "pace.vma": "VAM (Z5)",
     "shoes.title": "Mi Garaje", "shoes.unknown": "Kilometraje desconocido", "shoes.kmSet": "Indica los km recorridos", "shoes.kmPh": "km", "shoes.dropLabel": "de drop", "shoes.stackLabel": "de mediasuela", "shoes.fromCatalogue": "Medidas tomadas de la ficha de Pacevo: {cotes}.", "shoes.count": "{n} par activo", "shoes.countP": "{n} pares activos", "shoes.new": "Nuevo par", "shoes.brand": "Marca", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Modelo", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Vida útil (km)", "shoes.buyDate": "Fecha de compra", "shoes.addGarage": "Añadir al garaje", "shoes.suggestHint": "Empieza a escribir la marca y el modelo — te sugerimos modelos populares.", "shoes.emptyTitle": "Ninguna zapatilla en el garaje", "shoes.emptyDesc": "Añade tus pares para seguir su kilometraje", "shoes.replace": "Reemplazar", "shoes.watch": "Vigilar", "shoes.good": "Buen estado", "shoes.km": "{cur} km recorridos · {rem} km restantes",
     "sub.title": "Suscripción actual", "sub.plan": "Plan {tier}", "sub.freeDesc": "Acceso limitado a las funciones básicas", "sub.proDesc": "Acceso completo a todas las funciones", "sub.active": "✓ Activo", "sub.free": "Gratis", "sub.pro": "Pro",
-    "feat.dash": "Panel y estadísticas", "feat.journal": "Diario inteligente (NLP)", "feat.plans3": "Planes de entrenamiento (máx. 3)", "feat.plansUnli": "Planes de entrenamiento ilimitados", "feat.coach": "Entrenador IA personalizado (Claude)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Análisis de VAM y zonas cardíacas", "feat.sync": "Sync relojes GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub y recomendaciones", "feat.leagues": "Ligas y clasificaciones",
-    "sub.renouvelle": "Próximo cobro el {d}", "sub.annule": "Cancelada — tu acceso sigue abierto hasta el {d}", "sub.essai": "Prueba gratuita hasta el {d}, sin ningún cobro antes", "sub.echec": "Tu último pago ha fallado. Actualiza tu tarjeta para no perder el acceso.", "sub.manage": "Gestionar mi suscripción", "sub.manageDesc": "Cambiar de plan, pasar a la tarifa anual, actualizar tu tarjeta, descargar facturas o cancelar.", "sub.manageCta": "Abrir mi área de facturación", "sub.manageOpening": "Abriendo…", "sub.manageErr": "No se ha podido abrir el área de facturación. Inténtalo dentro de un momento.", "sub.cancelNote": "Si cancelas, tu acceso sigue abierto hasta el final del periodo ya pagado — después no se cobra nada.", "sub.secure": "Pagos y facturación gestionados por Stripe. Pacevo nunca ve el número de tu tarjeta.", "sub.goPro": "Pasar a Starter o Premium", "sub.unlock": "Desbloquea el módulo IA", "sub.perMonth": "/mes", "sub.yearly": "{an}/año · {mois} meses gratis", "sub.trial": "Empezar la prueba gratuita de {n} días",
-    "retr.title": "Derecho de desistimiento", "retr.desc": "Contrataste tu suscripción el {d}. Puedes desistir hasta el {fin} inclusive, sin justificarlo: solo pagas la parte del servicio ya prestada y se te reembolsa el resto.", "retr.cta": "Desistir del contrato aquí", "retr.formTitle": "Confirmar tu desistimiento", "retr.nom": "Tu nombre y apellidos", "retr.contrat": "Contrato afectado: suscripción {f}, contratada el {d}.", "retr.accuse": "El acuse de recibo se enviará a {email}.", "retr.confirm": "Confirmar mi desistimiento", "retr.sending": "Enviando…", "retr.ok": "Hecho: tu desistimiento está registrado. Acabamos de enviar un acuse de recibo a {email}.", "retr.okRembourse": "Reembolso: {m}, en un plazo máximo de 14 días, en tu medio de pago.", "retr.okRien": "No se había cobrado nada: no hay nada que reembolsar.", "retr.okManuel": "La parte no utilizada de tu pago se te reembolsará en un plazo máximo de 14 días.", "retr.err": "No se pudo enviar la solicitud. Vuelve a intentarlo en un momento o escríbenos a {email}.",
+    "feat.dash": "Panel y estadísticas", "feat.journal": "Diario inteligente (NLP)", "feat.plans3": "Planes de entrenamiento (máx. 3)", "feat.plansUnli": "Planes de entrenamiento ilimitados", "feat.coach": "Análisis y consejos redactados por IA (Gemini)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Análisis de VAM y zonas cardíacas", "feat.sync": "Sync relojes GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub y recomendaciones", "feat.leagues": "Ligas y clasificaciones",
+    "sub.renouvelle": "Próximo cobro el {d}", "sub.annule": "Cancelada — tu acceso sigue abierto hasta el {d}", "sub.essaiApple": "Prueba gratuita hasta el {d}: para que no se te cobre, cancela al menos 24 horas antes.", "sub.renouvelleApple": "Renovación el {d} (Apple puede cobrar hasta 24 horas antes).", "sub.essaiStore": "Prueba gratuita hasta el {d}", "sub.renouvelleStore": "Renovación el {d}", "sub.essai": "Prueba gratuita hasta el {d}, sin ningún cobro antes", "sub.echec": "Tu último pago ha fallado. Actualiza tu tarjeta para no perder el acceso.", "sub.manage": "Gestionar mi suscripción", "sub.manageDesc": "Cambiar de plan, pasar a la tarifa anual, actualizar tu tarjeta, descargar facturas o cancelar.", "sub.manageCta": "Abrir mi área de facturación", "sub.manageOpening": "Abriendo…", "sub.manageErr": "No se ha podido abrir el área de facturación. Inténtalo dentro de un momento.", "sub.cancelNote": "Si cancelas, tu acceso sigue abierto hasta el final del periodo ya pagado — después no se cobra nada.", "sub.secure": "Pagos y facturación gestionados por Stripe. Pacevo nunca ve el número de tu tarjeta.", "sub.goPro": "Pasar a Starter o Premium", "sub.unlock": "Desbloquea el módulo IA", "sub.perMonth": "/mes", "sub.yearly": "{an}/año · {mois} meses gratis", "sub.trial": "Ver los planes: te quedan {n} días de prueba", "sub.voir": "Ver los planes", "sub.venteFermee": "Las suscripciones de pago aún no están abiertas. Tu cuenta gratuita sigue disponible.",
+    "resil.title": "Cancelar mi suscripción", "resil.desc": "Puedes poner fin a tu suscripción en cualquier momento, sin coste y sin justificarte.", "resil.cta": "Cancelar mi suscripción", "resil.recapTitle": "Resumen antes de cancelar", "resil.recapContrat": "Contrato: suscripción {f}.", "resil.recapFin": "Tu acceso sigue abierto hasta el {d}. No se cobra nada después de esa fecha.", "resil.recapFinInconnue": "Tu acceso sigue abierto hasta el final del periodo ya pagado. No se cobra nada después.", "resil.recapEffets": "Después, tu cuenta pasa al nivel gratuito: no se borra nada y tus actividades se siguen sincronizando.", "resil.recapEmail": "Recibirás una confirmación por correo en {email}.", "resil.confirm": "Confirmar la cancelación", "resil.sending": "Enviando…", "resil.ok": "Hecho: tu cancelación está registrada.", "resil.okFin": "Tu acceso sigue abierto hasta el {d}, sin ningún cobro después.", "resil.okEmail": "Te hemos enviado una confirmación a {email}.", "resil.err": "No se ha podido registrar tu cancelación. Inténtalo dentro de un momento o escríbenos a {email}.", "resil.retour": "Volver", "resil.store": "¿Te suscribiste en la app iOS o Android? Se cancela en la gestión de suscripciones de tu cuenta: en iPhone, Ajustes → tu nombre → Suscripciones; en Android, Play Store → tu foto → Pagos y suscripciones → Suscripciones.",
+    "retr.title": "Derecho de desistimiento", "retr.descEssaiStore": "Empezaste tu prueba gratuita el {d} en la aplicación. Puedes desistir del contrato hasta el {fin} inclusive, sin justificarte: no se ha cobrado nada.", "retr.okEssaiApple": "No se ha cobrado nada: no hay nada que reembolsar. Para que no se te cobre, detén la renovación en la gestión de suscripciones de los ajustes de tu cuenta de Apple al menos 24 horas antes de que termine la prueba.", "retr.okEssaiStore": "No se ha cobrado nada: no hay nada que reembolsar. Para que no se te cobre al terminar la prueba, detén la renovación en la gestión de suscripciones de tu cuenta.", "retr.descStore": "Contrataste tu suscripción el {d} en la aplicación. Puedes desistir hasta el {fin} inclusive, sin justificarte. El pago lo cobró la tienda de aplicaciones: el acuse de recibo te indicará cómo obtener el reembolso y qué hacer sin esperar.", "retr.okStore": "Tu solicitud está registrada. Lee el acuse de recibo hoy mismo: te indica cómo obtener el reembolso.", "retr.desc": "Contrataste tu suscripción el {d}. Puedes desistir hasta el {fin} inclusive, sin justificarlo: solo pagas la parte del servicio ya prestada y se te reembolsa el resto.", "retr.cta": "Desistir del contrato aquí", "retr.formTitle": "Confirmar tu desistimiento", "retr.nom": "Tu nombre y apellidos", "retr.contrat": "Contrato afectado: suscripción {f}, contratada el {d}.", "retr.accuse": "El acuse de recibo se enviará a {email}.", "retr.confirm": "Confirmar mi desistimiento", "retr.sending": "Enviando…", "retr.ok": "Hecho: tu desistimiento está registrado. Acabamos de enviar un acuse de recibo a {email}.", "retr.okSansAccuse": "Hecho: tu desistimiento está registrado. No se pudo enviar el acuse de recibo a {email}: haz una captura de esta pantalla y escríbenos a {contact} para recibirlo.", "retr.okApple": "Para obtener el reembolso, solicítalo también hoy mismo a Apple, desde el historial de compras de tu cuenta de Apple o escribiendo a rightofwithdrawal@apple.com: envía tu solicitud antes de que terminen los 14 días siguientes a la recepción del recibo de Apple.", "retr.okRembourse": "Reembolso: {m}, en un plazo máximo de 14 días, en tu medio de pago.", "retr.okRien": "No se había cobrado nada: no hay nada que reembolsar.", "retr.okManuel": "La parte no utilizada de tu pago se te reembolsará en un plazo máximo de 14 días.", "retr.err": "No se pudo enviar la solicitud. Vuelve a intentarlo en un momento o escríbenos a {email}.",
     "t.saveErr": "Error al guardar", "t.saveOk": "Perfil actualizado", "t.uploadErr": "Error al subir", "t.photoOk": "Foto de perfil actualizada", "t.netErr": "Error de red", "t.goalsSql": "Objetivos aún no activados — ejecuta el SQL proporcionado en Supabase.", "t.createErr": "Error al crear", "t.goalAdd": "Objetivo añadido", "t.goalDel": "Objetivo eliminado", "t.addErr": "Error al añadir", "t.shoeAdd": "Zapatilla añadida", "t.shoeDel": "Zapatilla retirada del garaje", "t.exportOk": "Tus datos se han exportado (JSON).", "t.exportErr": "Exportación fallida, inténtalo de nuevo.",
   },
   pt: {
@@ -245,9 +253,10 @@ const P: Record<string, Record<string, string>> = {
     "pace.z2": "Z2 (resistência)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Limiar (Z4)", "pace.vma": "VAM (Z5)",
     "shoes.title": "A minha Garagem", "shoes.unknown": "Quilometragem desconhecida", "shoes.kmSet": "Indica os km percorridos", "shoes.kmPh": "km", "shoes.dropLabel": "de drop", "shoes.stackLabel": "de entressola", "shoes.fromCatalogue": "Medidas retiradas da ficha Pacevo: {cotes}.", "shoes.count": "{n} par ativo", "shoes.countP": "{n} pares ativos", "shoes.new": "Novo par", "shoes.brand": "Marca", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Modelo", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Vida útil (km)", "shoes.buyDate": "Data de compra", "shoes.addGarage": "Adicionar à garagem", "shoes.suggestHint": "Começa a escrever a marca e o modelo — sugerimos modelos populares.", "shoes.emptyTitle": "Nenhum ténis na garagem", "shoes.emptyDesc": "Adiciona os teus pares para seguir a quilometragem", "shoes.replace": "Substituir", "shoes.watch": "Vigiar", "shoes.good": "Bom estado", "shoes.km": "{cur} km percorridos · {rem} km restantes",
     "sub.title": "Subscrição atual", "sub.plan": "Plano {tier}", "sub.freeDesc": "Acesso limitado às funcionalidades básicas", "sub.proDesc": "Acesso completo a todas as funcionalidades", "sub.active": "✓ Ativo", "sub.free": "Gratuito", "sub.pro": "Pro",
-    "feat.dash": "Painel e estatísticas", "feat.journal": "Diário inteligente (NLP)", "feat.plans3": "Planos de treino (máx. 3)", "feat.plansUnli": "Planos de treino ilimitados", "feat.coach": "Treinador IA personalizado (Claude)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Análise de VAM e zonas cardíacas", "feat.sync": "Sync relógios GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub e recomendações", "feat.leagues": "Ligas e classificações",
-    "sub.renouvelle": "Próxima cobrança a {d}", "sub.annule": "Cancelada — o teu acesso fica aberto até {d}", "sub.essai": "Teste grátis até {d}, sem qualquer cobrança antes", "sub.echec": "O teu último pagamento falhou. Atualiza o cartão para não perderes o acesso.", "sub.manage": "Gerir a minha subscrição", "sub.manageDesc": "Mudar de plano, passar à tarifa anual, atualizar o cartão, obter as faturas ou cancelar.", "sub.manageCta": "Abrir a minha área de faturação", "sub.manageOpening": "A abrir…", "sub.manageErr": "Não foi possível abrir a área de faturação. Tenta daqui a pouco.", "sub.cancelNote": "Se cancelares, o acesso fica aberto até ao fim do período já pago — depois não há qualquer cobrança.", "sub.secure": "Pagamentos e faturação geridos pela Stripe. A Pacevo nunca vê o número do teu cartão.", "sub.goPro": "Passar a Starter ou Premium", "sub.unlock": "Desbloqueia o módulo IA", "sub.perMonth": "/mês", "sub.yearly": "{an}/ano · {mois} meses grátis", "sub.trial": "Começar o teste gratuito de {n} dias",
-    "retr.title": "Direito de retratação", "retr.desc": "Fizeste a tua subscrição a {d}. Podes retratar-te até {fin}, inclusive, sem justificação: pagas apenas a parte do serviço já prestada e o resto é reembolsado.", "retr.cta": "Retratar-me do contrato aqui", "retr.formTitle": "Confirmar a tua retratação", "retr.nom": "O teu nome completo", "retr.contrat": "Contrato em causa: subscrição {f}, feita a {d}.", "retr.accuse": "O aviso de receção será enviado para {email}.", "retr.confirm": "Confirmar a minha retratação", "retr.sending": "A enviar…", "retr.ok": "Feito: a tua retratação está registada. Acabámos de enviar um aviso de receção para {email}.", "retr.okRembourse": "Reembolso: {m}, no prazo máximo de 14 dias, no teu meio de pagamento.", "retr.okRien": "Não tinha sido cobrado nenhum valor: não há nada a reembolsar.", "retr.okManuel": "A parte não utilizada do teu pagamento será reembolsada no prazo máximo de 14 dias.", "retr.err": "Não foi possível enviar o pedido. Tenta novamente daqui a pouco ou escreve-nos para {email}.",
+    "feat.dash": "Painel e estatísticas", "feat.journal": "Diário inteligente (NLP)", "feat.plans3": "Planos de treino (máx. 3)", "feat.plansUnli": "Planos de treino ilimitados", "feat.coach": "Análises e conselhos redigidos por IA (Gemini)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Análise de VAM e zonas cardíacas", "feat.sync": "Sync relógios GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub e recomendações", "feat.leagues": "Ligas e classificações",
+    "sub.renouvelle": "Próxima cobrança a {d}", "sub.annule": "Cancelada — o teu acesso fica aberto até {d}", "sub.essaiApple": "Teste grátis até {d}: para não seres cobrado, cancela pelo menos 24 horas antes.", "sub.renouvelleApple": "Renovação a {d} (a Apple pode cobrar até 24 horas antes).", "sub.essaiStore": "Teste grátis até {d}", "sub.renouvelleStore": "Renovação a {d}", "sub.essai": "Teste grátis até {d}, sem qualquer cobrança antes", "sub.echec": "O teu último pagamento falhou. Atualiza o cartão para não perderes o acesso.", "sub.manage": "Gerir a minha subscrição", "sub.manageDesc": "Mudar de plano, passar à tarifa anual, atualizar o cartão, obter as faturas ou cancelar.", "sub.manageCta": "Abrir a minha área de faturação", "sub.manageOpening": "A abrir…", "sub.manageErr": "Não foi possível abrir a área de faturação. Tenta daqui a pouco.", "sub.cancelNote": "Se cancelares, o acesso fica aberto até ao fim do período já pago — depois não há qualquer cobrança.", "sub.secure": "Pagamentos e faturação geridos pela Stripe. A Pacevo nunca vê o número do teu cartão.", "sub.goPro": "Passar a Starter ou Premium", "sub.unlock": "Desbloqueia o módulo IA", "sub.perMonth": "/mês", "sub.yearly": "{an}/ano · {mois} meses grátis", "sub.trial": "Ver os planos: restam-te {n} dias de teste", "sub.voir": "Ver os planos", "sub.venteFermee": "As subscrições pagas ainda não estão abertas. A tua conta gratuita continua disponível.",
+    "resil.title": "Cancelar a minha subscrição", "resil.desc": "Podes terminar a tua subscrição a qualquer momento, sem custos e sem justificação.", "resil.cta": "Cancelar a minha subscrição", "resil.recapTitle": "Resumo antes de cancelar", "resil.recapContrat": "Contrato: subscrição {f}.", "resil.recapFin": "O teu acesso fica aberto até {d}. Nada é cobrado depois dessa data.", "resil.recapFinInconnue": "O teu acesso fica aberto até ao fim do período já pago. Nada é cobrado depois.", "resil.recapEffets": "Depois, a tua conta passa ao nível gratuito: nada é apagado e as tuas atividades continuam a sincronizar.", "resil.recapEmail": "Vais receber uma confirmação por e-mail em {email}.", "resil.confirm": "Confirmar o cancelamento", "resil.sending": "A enviar…", "resil.ok": "Feito: o teu cancelamento está registado.", "resil.okFin": "O teu acesso fica aberto até {d}, sem qualquer cobrança depois.", "resil.okEmail": "Enviámos uma confirmação para {email}.", "resil.err": "Não foi possível registar o teu cancelamento. Tenta daqui a pouco ou escreve-nos para {email}.", "resil.retour": "Voltar", "resil.store": "Subscreveste na app iOS ou Android? Cancela-se na gestão de subscrições da tua conta: no iPhone, Definições → o teu nome → Subscrições; no Android, Play Store → a tua foto → Pagamentos e subscrições → Subscrições.",
+    "retr.title": "Direito de retratação", "retr.descEssaiStore": "Começaste o teu teste gratuito a {d} na aplicação. Podes retratar-te do contrato até {fin}, inclusive, sem justificação: nada foi cobrado.", "retr.okEssaiApple": "Nada foi cobrado: não há nada a reembolsar. Para não seres cobrado, para a renovação na gestão de subscrições das definições da tua conta Apple pelo menos 24 horas antes do fim do teste.", "retr.okEssaiStore": "Nada foi cobrado: não há nada a reembolsar. Para não seres cobrado no fim do teste, para a renovação na gestão de subscrições da tua conta.", "retr.descStore": "Fizeste a tua subscrição a {d} na aplicação. Podes retratar-te até {fin}, inclusive, sem justificação. O pagamento foi cobrado pela loja de aplicações: o aviso de receção indica-te como obter o reembolso e o que fazer sem esperar.", "retr.okStore": "O teu pedido está registado. Lê o aviso de receção ainda hoje: indica-te como obter o reembolso.", "retr.desc": "Fizeste a tua subscrição a {d}. Podes retratar-te até {fin}, inclusive, sem justificação: pagas apenas a parte do serviço já prestada e o resto é reembolsado.", "retr.cta": "Retratar-me do contrato aqui", "retr.formTitle": "Confirmar a tua retratação", "retr.nom": "O teu nome completo", "retr.contrat": "Contrato em causa: subscrição {f}, feita a {d}.", "retr.accuse": "O aviso de receção será enviado para {email}.", "retr.confirm": "Confirmar a minha retratação", "retr.sending": "A enviar…", "retr.ok": "Feito: a tua retratação está registada. Acabámos de enviar um aviso de receção para {email}.", "retr.okSansAccuse": "Feito: a tua retratação está registada. Não foi possível enviar o aviso de receção para {email}: faz uma captura deste ecrã e escreve-nos para {contact} para o receberes.", "retr.okApple": "Para seres reembolsado, pede-o também hoje mesmo à Apple, no histórico de compras da tua conta Apple ou escrevendo para rightofwithdrawal@apple.com: envia o teu pedido antes de terminarem os 14 dias seguintes à receção do recibo da Apple.", "retr.okRembourse": "Reembolso: {m}, no prazo máximo de 14 dias, no teu meio de pagamento.", "retr.okRien": "Não tinha sido cobrado nenhum valor: não há nada a reembolsar.", "retr.okManuel": "A parte não utilizada do teu pagamento será reembolsada no prazo máximo de 14 dias.", "retr.err": "Não foi possível enviar o pedido. Tenta novamente daqui a pouco ou escreve-nos para {email}.",
     "t.saveErr": "Erro ao guardar", "t.saveOk": "Perfil atualizado", "t.uploadErr": "Erro no envio", "t.photoOk": "Foto de perfil atualizada", "t.netErr": "Erro de rede", "t.goalsSql": "Objetivos ainda não ativados — executa o SQL fornecido no Supabase.", "t.createErr": "Erro ao criar", "t.goalAdd": "Objetivo adicionado", "t.goalDel": "Objetivo eliminado", "t.addErr": "Erro ao adicionar", "t.shoeAdd": "Ténis adicionado", "t.shoeDel": "Ténis removido da garagem", "t.exportOk": "Os teus dados foram exportados (JSON).", "t.exportErr": "Exportação falhou, tenta novamente.",
   },
 };
@@ -399,6 +408,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
    */
   const cid = useId();
   const { lang, setLang } = useT();
+  // Dans l'appli des stores : « ios » ou « android », connu après le montage (voir la résiliation).
+  const plateforme = usePlateformeNative();
   /**
    * OUVERTURE DU PORTAIL DE FACTURATION STRIPE.
    *
@@ -452,7 +463,12 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     : { ouverte: false, dernierJour: null };
   const [retr, setRetr] = useState<"ferme" | "formulaire" | "envoi" | "fait" | "erreur">("ferme");
   const [retrNom, setRetrNom] = useState(typeof profile?.full_name === "string" ? profile.full_name : "");
-  const [retrRes, setRetrRes] = useState<{ email: string; rembourseCentimes: number | null; message?: string }>({ email: "", rembourseCentimes: null });
+  const [retrRes, setRetrRes] = useState<{ email: string; rembourseCentimes: number | null; store?: boolean; apple?: boolean; essai?: boolean; accuse?: boolean; message?: string }>({ email: "", rembourseCentimes: null });
+  // Abonnement payé dans l'appli (04/12/2026) : chez Apple, c'est Apple qui rembourse ; ailleurs,
+  // Pacevo (sous 14 jours). L'écran ne promet ni montant ni moyen : l'accusé dit lequel.
+  const retrStore = etatAbo?.source === "store";
+  // Essai gratuit de la boutique : rien n'a été prélevé, l'écran ne parle pas de remboursement.
+  const retrEssaiStore = retrStore && etatAbo?.statut === "trialing";
   async function renoncer() {
     setRetr("envoi");
     try {
@@ -462,7 +478,9 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
       });
       const j = await r.json().catch(() => ({}));
       if (r.ok && j?.ok) {
-        setRetrRes({ email: String(j.email ?? ""), rembourseCentimes: typeof j.rembourseCentimes === "number" ? j.rembourseCentimes : null });
+        setRetrRes({ email: String(j.email ?? ""), rembourseCentimes: typeof j.rembourseCentimes === "number" ? j.rembourseCentimes : null, store: j.store === true, apple: j.magasin === "apple", essai: j.essai === true,
+          // `accuse: false` = l'e-mail n'est pas parti : l'écran ne dit pas « vient de partir ».
+          accuse: j.accuse !== false });
         setRetr("fait");
         return;
       }
@@ -470,6 +488,49 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
       setRetr("erreur");
     } catch { setRetr("erreur"); }
   }
+
+  /**
+   * « RÉSILIER MON ABONNEMENT » — la fonctionnalité de résiliation (C. conso. L215-1-1,
+   * décret 2023-417). Jusqu'au 30/11/2026, résilier demandait « Ouvrir mon espace de
+   * facturation » puis le portail Stripe : aucun bouton ne disait « résilier » (audit B3).
+   * Trois temps, comme le décret : le bouton, le récapitulatif (formule, date de fin d'accès,
+   * effets), la confirmation. L'accusé de réception part ensuite par e-mail, du webhook.
+   */
+  const [resil, setResil] = useState<"ferme" | "recap" | "envoi" | "fait" | "erreur">("ferme");
+  const [resilRes, setResilRes] = useState<{ fin: string | null; email: string; message?: string }>({ fin: null, email: "" });
+  async function resilier() {
+    setResil("envoi");
+    try {
+      const r = await fetch("/api/stripe/resiliation", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: true }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j?.ok) {
+        setResilRes({ fin: typeof j.finAcces === "string" ? j.finAcces : null, email: String(j.email ?? "") });
+        setResil("fait");
+        return;
+      }
+      setResilRes({ fin: null, email: "", message: typeof j?.error === "string" ? j.error : undefined });
+      setResil("erreur");
+    } catch { setResil("erreur"); }
+  }
+
+  /**
+   * L'ESSAI ET LA VENTE TELS QUE LE SERVEUR LES VOIT (`/api/billing/essai`). Le bouton de la
+   * carte « Passer à Starter ou Premium » annonçait « Commencer l'essai gratuit de 7 jours »
+   * à tout compte gratuit, même des mois après la fin de l'essai (audit du 30/11/2026, I4) :
+   * il dit maintenant les jours qui restent, ou rien, et que la vente est fermée quand elle l'est.
+   */
+  const [essaiVente, setEssaiVente] = useState<{ jours: number; vente: boolean } | null>(null);
+  useEffect(() => {
+    let vivant = true;
+    fetch("/api/billing/essai")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (vivant && j && typeof j.jours === "number") setEssaiVente({ jours: j.jours, vente: j.vente === true }); })
+      .catch(() => { /* le bouton reste neutre */ });
+    return () => { vivant = false; };
+  }, []);
 
   // Abonnement au résumé hebdomadaire. Il ne vit PAS dans `form` : les champs de `form`
   // attendent le bouton « Sauvegarder », alors qu'un consentement e-mail doit prendre
@@ -563,6 +624,18 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     // Pacevo est réservé aux majeurs (lib/legal/age, 09/11/2026) : l'âge ne descend pas sous 18
     // ici non plus. Un champ vide reste permis (rien n'est inventé).
     if (form.age.trim() && !estMajeur(form.age)) { toast.error(tr("t.ageMin")); return; }
+    // Le nom et la bio se lisent par les autres athlètes : même filtre que les publications
+    // (règle 1.2 d'Apple, 03/12/2026), demandé au serveur (la liste ne part pas dans le
+    // navigateur). ⚠️ SEULS LES CHAMPS CHANGÉS sont vérifiés : ce bouton enregistre aussi la
+    // santé, les disponibilités et les notifications, et un nom déjà enregistré qui fâcherait
+    // le filtre ne doit jamais empêcher de couper ses e-mails.
+    const aVerifier = [
+      form.full_name !== String(profile?.full_name ?? "") ? form.full_name : "",
+      form.bio !== String(profile?.bio ?? "") ? form.bio : "",
+    ].join("\n");
+    const verdict = await verifierTexte(aVerifier);
+    if (verdict === "refuse") { toast.error(REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr); return; }
+    if (verdict === "injoignable") { toast.error(VERIF_IMPOSSIBLE[lang as Lang] ?? VERIF_IMPOSSIBLE.fr); return; }
     setSaving(true);
     const supabase = createClient();
     // Colonnes garanties (présentes en base) → cette sauvegarde réussit toujours.
@@ -793,11 +866,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
       if (!res.ok) throw new Error(`export ${res.status}`);
       const payload = await res.json();
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = "mes-donnees-pacevo.json"; a.click();
-      URL.revokeObjectURL(url);
-      toast.success(tr("t.exportOk"));
+      // Navigateur : téléchargement ; appli des stores : feuille de partage (`remettreFichier`).
+      const remise = await remettreFichier(blob, "mes-donnees-pacevo.json");
+      if (remise === "impossible") throw new Error("fichier non remis");
+      if (remise !== "annule") toast.success(tr("t.exportOk"));
     } catch { toast.error(tr("t.exportErr")); }
     finally { setExporting(false); }
   }
@@ -837,7 +909,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   // ── Graphiques façon Garmin : tendance VO2max + prédicteur de course (allures) ──
   const vo2Hist = Array.isArray(g?.vo2maxHistory) ? g!.vo2maxHistory! : [];
   const fmtD = (s: string) => formatDateCivile(s, lang, { day: "numeric", month: "short" });
-  const secToPace = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
+  const secToPace = (sec: number) => `${Math.floor(Math.round(sec) / 60)}:${String((Math.round(sec) % 60)).padStart(2, "0")}`;
   const vo2ChartData = vo2Hist.map(p => ({ d: fmtD(p.date), v: p.v }));
   const latestVo2pt = vo2Hist.length ? vo2Hist[vo2Hist.length - 1].v : (garminVo2 ?? 0);
   const PRED_LINES = [
@@ -1748,8 +1820,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   ].map(({ label, pct, color }) => {
                     const speedKmh = vma * pct;
                     const secsPerKm = 3600 / speedKmh;
-                    const mins = Math.floor(secsPerKm / 60);
-                    const secs = Math.round(secsPerKm % 60);
+                    const mins = Math.floor(Math.round(secsPerKm) / 60);
+                    const secs = Math.round(secsPerKm) % 60;
                     return (
                       <div key={label} className="bg-zinc-50 rounded-2xl p-3">
                         <div className="text-xs text-zinc-500 mb-1">{label}</div>
@@ -2022,9 +2094,15 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   <h3 className="font-semibold text-zinc-900">{tr("retr.title")}</h3>
                   {retr === "fait" ? (
                     <div role="status" className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 ring-1 ring-inset ring-emerald-200">
-                      <p>{tr("retr.ok", { email: retrRes.email || emailCompte })}</p>
+                      <p>{retrRes.accuse === false
+                        ? tr("retr.okSansAccuse", { email: retrRes.email || emailCompte, contact: EDITEUR.email })
+                        : tr("retr.ok", { email: retrRes.email || emailCompte })}</p>
                       <p className="mt-1">
-                        {retrRes.rembourseCentimes === null
+                        {retrRes.store
+                          // Chez Apple, la marche à suivre est AUSSI à l'écran : son délai court
+                          // et l'accusé peut ne pas arriver (preuves : sources/PREUVES.md).
+                          ? retrRes.essai ? tr(retrRes.apple ? "retr.okEssaiApple" : "retr.okEssaiStore") : retrRes.apple ? tr("retr.okApple") : retrRes.accuse === false ? null : tr("retr.okStore")
+                          : retrRes.rembourseCentimes === null
                           ? tr("retr.okManuel")
                           : retrRes.rembourseCentimes > 0
                             ? tr("retr.okRembourse", { m: euros(retrRes.rembourseCentimes, lang) })
@@ -2033,7 +2111,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                     </div>
                   ) : (
                     <>
-                      <p className="mt-1 text-sm text-zinc-500">{tr("retr.desc", { d: souscrit, fin: limite })}</p>
+                      <p className="mt-1 text-sm text-zinc-500">{tr(retrEssaiStore ? "retr.descEssaiStore" : retrStore ? "retr.descStore" : "retr.desc", { d: souscrit, fin: limite })}</p>
                       {retr === "ferme" ? (
                         <button
                           onClick={() => setRetr("formulaire")}
@@ -2083,6 +2161,88 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               );
             })()}
 
+            {/* ── RÉSILIATION : « Résilier mon abonnement », visible tant qu'un abonnement web
+                court et n'est pas déjà résilié. Le bloc reste affiché après l'envoi pour dire
+                jusqu'à quand l'accès reste ouvert et où part la confirmation. */}
+            {((Boolean(profile?.stripe_subscription_id) && etatAbo?.statut !== "canceled" && !etatAbo?.annuleALaFin) || resil === "fait") && (() => {
+              const loc = lang === "fr" ? "fr-FR" : lang;
+              const longue = (jourCivil: string) => new Date(`${jourCivil}T12:00:00Z`).toLocaleDateString(loc, { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" });
+              const tier = String(profile?.subscription_tier ?? "");
+              const formule = tier ? tier.charAt(0).toUpperCase() + tier.slice(1) : "";
+              const adresse = profile?.email;
+              const emailCompte = typeof adresse === "string" ? adresse : "";
+              const finPrevue = etatAbo?.periodeFin ?? null;
+              return (
+                <div className="bento-card">
+                  <h3 className="font-semibold text-zinc-900">{tr("resil.title")}</h3>
+                  {resil === "fait" ? (
+                    <div role="status" className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 ring-1 ring-inset ring-emerald-200">
+                      <p>{tr("resil.ok")}</p>
+                      <p className="mt-1">{resilRes.fin ? tr("resil.okFin", { d: longue(resilRes.fin) }) : tr("resil.recapFinInconnue")}</p>
+                      {(resilRes.email || emailCompte) && <p className="mt-1">{tr("resil.okEmail", { email: resilRes.email || emailCompte })}</p>}
+                    </div>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-sm text-zinc-500">{tr("resil.desc")}</p>
+                      {resil === "ferme" ? (
+                        <button
+                          onClick={() => setResil("recap")}
+                          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-red-200 px-5 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50"
+                        >
+                          {tr("resil.cta")}
+                        </button>
+                      ) : (
+                        <div className="mt-4 space-y-2 rounded-2xl bg-zinc-50 p-4">
+                          <p className="text-sm font-semibold text-zinc-900">{tr("resil.recapTitle")}</p>
+                          {formule && <p className="text-sm text-zinc-700">{tr("resil.recapContrat", { f: formule })}</p>}
+                          <p className="text-sm text-zinc-700">{finPrevue ? tr("resil.recapFin", { d: longue(finPrevue) }) : tr("resil.recapFinInconnue")}</p>
+                          <p className="text-sm text-zinc-700">{tr("resil.recapEffets")}</p>
+                          {emailCompte && <p className="text-xs text-zinc-500">{tr("resil.recapEmail", { email: emailCompte })}</p>}
+                          {resil === "erreur" && (
+                            <p className="text-sm font-medium text-red-600">{resilRes.message ?? tr("resil.err", { email: EDITEUR.email })}</p>
+                          )}
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            <button
+                              onClick={resilier}
+                              disabled={resil === "envoi"}
+                              className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-40"
+                            >
+                              {resil === "envoi" ? tr("resil.sending") : tr("resil.confirm")}
+                            </button>
+                            {/* « Retour », pas « Annuler » : à côté de « résilier », « annuler »
+                                se lit aussi « annuler l'abonnement ». */}
+                            <button
+                              onClick={() => setResil("ferme")}
+                              disabled={resil === "envoi"}
+                              className="rounded-xl px-5 py-3 text-sm font-semibold text-zinc-600 transition-colors hover:bg-zinc-100"
+                            >
+                              {tr("resil.retour")}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* ── RÉSILIATION D'UN ABONNEMENT DES STORES : une formule payante sans abonnement
+                Stripe vient de l'achat intégré (RevenueCat). Apple et Google gardent la main
+                sur la résiliation : on dit où elle se fait, plutôt que de ne rien montrer.
+                02/12/2026 : la phrase du site donne les deux chemins (« sur iPhone… ; sur
+                Android… »). Dans l'appli elle est masquée dès la première peinture, et seul le
+                chemin du store de CE téléphone s'affiche : Apple refuse une appli qui nomme une
+                autre plateforme (règle 2.3.10). */}
+            {Boolean(profile?.subscription_tier) && profile?.subscription_tier !== "free" && !profile?.stripe_subscription_id && resil !== "fait" && (
+              <div className="bento-card">
+                <h3 className="font-semibold text-zinc-900">{tr("resil.title")}</h3>
+                <p data-hors-appli className="mt-1 text-sm text-zinc-600">{tr("resil.store")}</p>
+                {plateforme && <p className="mt-1 text-sm text-zinc-600">{(ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr).resilier[plateforme]}</p>}
+                {plateforme && <a href={GESTION_ABONNEMENTS[plateforme]} className="mt-2 inline-block text-sm font-semibold text-emerald-700 underline underline-offset-2">{(ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr).gerer}</a>}
+              </div>
+            )}
+
             {/* ⚠️ LA CONDITION PORTE SUR `stripe_customer_id`, PAS SUR LA FORMULE.
                 Quelqu'un qui a résilié garde son identifiant client Stripe : il doit
                 pouvoir rouvrir son espace pour retrouver ses anciennes factures — une
@@ -2093,8 +2253,11 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             {/* `Boolean(...)` et non la valeur brute : `profile` est typé
                 `Record<string, unknown>`, et rendre un `unknown` faux afficherait
                 la valeur elle-même au lieu de masquer le bloc. */}
+            {/* `data-hors-appli` (02/12/2026) : dans l'appli des stores, le serveur refuse le
+                portail de paiement du site (règle 3.1.1 d'Apple, `/api/stripe/portal` → 403).
+                Le bouton y échouait donc à chaque appui : le bloc n'y est pas affiché. */}
             {Boolean(profile?.stripe_customer_id) && (
-              <div className="bento-card">
+              <div data-hors-appli className="bento-card">
                 <h3 className="font-semibold text-zinc-900">{tr("sub.manage")}</h3>
                 <p className="mt-1 text-sm text-zinc-500">{tr("sub.manageDesc")}</p>
                 <button
@@ -2127,7 +2290,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                     Starter et Premium, à 9,99 € et 14,99 €, et l'annuel offre deux mois
                     (Starter) ou quatre (Premium), pas -30 %. Les montants viennent maintenant de
                     `lib/billing/prix`, la même source que l'accueil et /pricing. */}
-                <div className="space-y-2 mb-4">
+                {/* `data-hors-appli` (02/12/2026) : ces montants sont ceux du SITE. Dans l'appli des
+                    stores, le prix facturé est celui du store (autre palier, autre devise selon le
+                    pays) : la page des formules l'affiche (`prixDansLAppli`), le bouton y mène. */}
+                <div data-hors-appli className="space-y-2 mb-4">
                   {(["starter", "premium"] as const).map((f) => (
                     <div key={f} className="flex items-baseline gap-2">
                       <span className="w-20 text-sm font-semibold capitalize text-white/80">{f}</span>
@@ -2141,8 +2307,13 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                     </div>
                   ))}
                 </div>
+                {/* ⚠️ PLUS DE « 7 JOURS » EN DUR : les jours d'essai RESTANTS, lus sur le serveur
+                    comme /pricing, ou aucun jour promis ; et la vente fermée est dite. */}
+                {essaiVente && !essaiVente.vente && (
+                  <p className="mb-3 text-sm text-zinc-300">{tr("sub.venteFermee")}</p>
+                )}
                 <a href="/pricing" className="block w-full text-center bg-emerald-500 hover:bg-emerald-400 text-white py-3 rounded-xl font-semibold transition">
-                  {tr("sub.trial").replace("{n}", String(JOURS_ESSAI))} <ChevronRight className="w-4 h-4 inline" />
+                  {essaiVente && essaiVente.vente && essaiVente.jours > 0 ? tr("sub.trial", { n: essaiVente.jours }) : tr("sub.voir")} <ChevronRight className="w-4 h-4 inline" />
                 </a>
               </div>
             )}

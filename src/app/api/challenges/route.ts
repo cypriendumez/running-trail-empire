@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Metric } from "@/lib/challenges/progress";
+import { verdictGrossierete } from "@/lib/social/moderation";
 
 const METRICS: Metric[] = ["distance", "elevation", "sessions", "longest_run"];
 
@@ -19,6 +20,14 @@ export async function POST(req: Request) {
   const startsOn = jour(b.startsOn), endsOn = jour(b.endsOn);
 
   if (name.length < 2) return NextResponse.json({ error: "Donne un nom au défi" }, { status: 400 });
+  // Nom et description d'un défi se lisent par ses participants : même filtre que les
+  // publications (03/12/2026, règle 1.2 d'Apple).
+  const vDefi = verdictGrossierete([name, b.description].filter((x) => typeof x === "string").join("\n"));
+  if (!vDefi.propre) {
+    return NextResponse.json({ error: vDefi.mot
+      ? `Défi refusé : « ${vDefi.mot} » n'a pas sa place ici.`
+      : "Défi refusé : il contient une grossièreté.", motif: "grossierete" }, { status: 422 });
+  }
   if (!metric) return NextResponse.json({ error: "Critère inconnu" }, { status: 400 });
   if (!Number.isFinite(target) || target <= 0) return NextResponse.json({ error: "Objectif invalide" }, { status: 400 });
   if (!startsOn || !endsOn) return NextResponse.json({ error: "Dates invalides" }, { status: 400 });

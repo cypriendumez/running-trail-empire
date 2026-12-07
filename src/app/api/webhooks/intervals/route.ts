@@ -5,6 +5,8 @@ import { synchroniser, poursuivre } from "@/lib/intervals/syncAndCoach";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { sansAdresse } from "@/lib/journal/sansAdresse";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { accordDuCompte, MESSAGE_SANS_ACCORD } from "@/lib/auth/accordsComptes";
 import {
   RAISONS_IGNOREES, issueDe, lireLivraison, lotsATraiter, secretAttendu, secretValide, statutHttp, type Issue,
 } from "@/lib/intervals/webhook";
@@ -106,6 +108,23 @@ export async function POST(req: Request) {
       continue;
     }
     for (const r of relies) {
+      // ⚠️ PAS DE DONNÉES DE SANTÉ SANS ACCORD EN VIGUEUR (audit RGPD du 30/11/2026) : l'accord
+      // de CE compte est lu avant toute synchro (`lib/auth/accordsComptes`). Sans accord : rien
+      // n'est lu ni écrit, l'alerte est acquittée (la renvoyer ne changerait rien) et le
+      // journal le dit, une fois par jour, sans identifiant de compte. Lecture en panne : rien
+      // n'est traité non plus ; 503 si réessayer peut réussir, sinon acquittée et journalisée.
+      const accord = await accordDuCompte(admin, r.userId);
+      if (accord.etat === "sans_accord") {
+        bilans.push({ athlete: lot.athleteId, issue: "sans_accord", fresh: 0, refus: 0, passagers: 0 });
+        await journaliserEchecUneFois(admin, { source: "intervals-webhook", url: ROUTE, message: MESSAGE_SANS_ACCORD });
+        continue;
+      }
+      if (accord.etat === "panne") {
+        bilans.push({ athlete: lot.athleteId, issue: accord.passager ? "passager" : "refusé", fresh: 0, refus: 0, passagers: 0 });
+        if (accord.passager) console.warn("[webhook/intervals] accord santé injoignable :", accord.error);
+        else await journaliserEchecUneFois(admin, { source: "intervals-webhook", url: ROUTE, message: `Accord santé illisible, alerte non traitée : ${causeStable(accord.error)}` });
+        continue;
+      }
       const s = await synchroniser(admin, { ...r, days: lot.jours, canal: "webhook" });
       const issue = issueDe(s);
       bilans.push({ athlete: lot.athleteId, issue, fresh: s.fresh, refus: s.refus, passagers: s.passagers });

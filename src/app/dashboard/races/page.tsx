@@ -8,8 +8,9 @@ import { urlsSignalees, ETAT_VIDE, type EtatLiens } from "@/lib/races/liens";
 import type { PpsStatus } from "@/lib/pps/status";
 import { jourFrance } from "@/lib/races/jourFrance";
 import { estUnePanne } from "@/lib/dashboard/lectures";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Courses France" };
+export const generateMetadata = metadataTitre("courses");
 
 // ── i18n local (5 langues) — bannière serveur « mes courses à venir ». ──
 // Libellé de repli quand une course planifiée n'a pas de nom — le reste de ce tableau

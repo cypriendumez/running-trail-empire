@@ -12,9 +12,11 @@ import { EDITEUR } from "@/lib/brand/editeur";
  * Ce n'est pas une politesse : un envoi de prospection sans moyen de s'y soustraire est
  * contraire au RGPD, et le pied de page du site le promet déjà.
  *
- * ⚠️ La mention « résumés produits automatiquement » est délibérée. Le blog a dû retirer
- * un auteur « Équipe Pacevo » qui n'avait rien écrit ; on n'invente pas davantage une
- * plume pour la newsletter. Dire ce que c'est coûte trois mots et évite de mentir.
+ * ⚠️ La mention « résumés rédigés par IA (Gemini, de Google) » est délibérée. Le blog a dû
+ * retirer un auteur « Équipe Pacevo » qui n'avait rien écrit ; on n'invente pas davantage une
+ * plume pour la newsletter. « Produits automatiquement » et « rédigé par nos soins » ne
+ * disaient pas qu'une IA écrit (règlement IA, art. 50 ; relecture du 30/11/2026) : la mention
+ * nomme le modèle, en HTML (`data-ai-generated`) comme en texte.
  */
 
 /** Une rubrique de la lettre. Elle n'est rendue QUE si elle a du contenu — une section
@@ -51,6 +53,8 @@ type Chrome = {
   titre: string;
   chapo: string;
   auto: string;
+  /** Mention quand au moins un titre a été traduit par le modèle (`titreTraduit`). */
+  titresTraduits: string;
   /**
    * ⚠️ LA MENTION DE REVUE DE PRESSE. Elle n'est pas décorative : elle dit exactement ce
    * que fait cette lettre — citer un titre, nommer l'éditeur, renvoyer chez lui, et
@@ -58,7 +62,9 @@ type Chrome = {
    * retrait. Sans destinataire identifiable, une demande de retrait n'a nulle part où
    * aller, et c'est ce silence qui transforme un désaccord en litige.
    */
-  revuePresse: (contact: string) => string;
+  /** `resumes` : vrai quand au moins un résumé (rédigé par IA) figure dans la lettre ; sinon la
+   *  revue de presse n'affirme rien sur un résumé absent. */
+  revuePresse: (contact: string, resumes: boolean) => string;
   /**
    * « et N autres médias », à côté de la source d'un sujet de la une. Son résumé vient
    * des titres de tous ces médias : ne citer qu'une source laisserait croire qu'il
@@ -89,9 +95,10 @@ const T: Record<Lang, Chrome> = {
     surtitre: (s) => `Semaine du ${s}`,
     titre: "L'actualité running et trail",
     chapo: "Ce qu'il fallait retenir cette semaine.",
-    auto: "Résumés produits automatiquement à partir des articles cités ; pour les sujets repris par plusieurs médias, à partir de leurs titres. Tout chiffre absent de la source d'origine est retiré avant l'envoi.",
+    auto: "Résumés rédigés par IA (Gemini, de Google) à partir des articles cités ; pour les sujets repris par plusieurs médias, à partir de leurs titres. Peuvent contenir des erreurs. Tout chiffre absent de la source d'origine est retiré avant l'envoi.",
+    titresTraduits: "Titres traduits par IA (Gemini, de Google) ; le lien mène à l'article d'origine.",
     autresMedias: (n) => (n === 1 ? "et 1 autre média" : `et ${n} autres médias`),
-    revuePresse: (c) => `Revue de presse : chaque entrée cite le titre et l\u2019éditeur, renvoie vers son site, et le résumé est rédigé par nos soins. Aucun article ni aucune photo n\u2019est reproduit. Un éditeur peut demander le retrait de ses contenus à ${c}.`,
+    revuePresse: (c, r) => `Revue de presse : chaque entrée cite le titre et l\u2019éditeur et renvoie vers son site${r ? " ; le résumé est rédigé par IA (Gemini, de Google)" : ""}. Aucun article ni aucune photo n\u2019est reproduit. Un éditeur peut demander le retrait de ses contenus à ${c}.`,
     pourquoi: "Tu reçois cet e-mail parce que tu t'es inscrit sur Pacevo.",
     desinscrire: "Se désinscrire en un clic",
     sections: { une: "À la une", conseils: "Conseils d'entraînement", trail: "Trail & ultra", elite: "Élites & résultats", materiel: "Matériel & chaussures", nutrition: "Nutrition" },
@@ -105,9 +112,10 @@ const T: Record<Lang, Chrome> = {
     surtitre: (s) => `Week of ${s}`,
     titre: "This week in running and trail",
     chapo: "What mattered this week.",
-    auto: "Summaries are produced automatically from the articles cited; for stories covered by several outlets, from their headlines. Any figure absent from the original source is removed before sending.",
+    auto: "Summaries written by AI (Gemini, by Google) from the articles cited; for stories covered by several outlets, from their headlines. They may contain mistakes. Any figure absent from the original source is removed before sending.",
+    titresTraduits: "Headlines translated by AI (Gemini, by Google); the link leads to the original article.",
     autresMedias: (n) => (n === 1 ? "and 1 other outlet" : `and ${n} other outlets`),
-    revuePresse: (c) => `Press review: each entry cites the headline and the publisher, links to their site, and the summary is written by us. No article or photograph is reproduced. Publishers may request removal of their content at ${c}.`,
+    revuePresse: (c, r) => `Press review: each entry cites the headline and the publisher and links to their site${r ? "; the summary is written by AI (Gemini, by Google)" : ""}. No article or photograph is reproduced. Publishers may request removal of their content at ${c}.`,
     pourquoi: "You're receiving this because you subscribed on Pacevo.",
     desinscrire: "Unsubscribe in one click",
     sections: { une: "Headlines", conseils: "Training tips", trail: "Trail & ultra", elite: "Elites & results", materiel: "Gear & shoes", nutrition: "Nutrition" },
@@ -121,9 +129,10 @@ const T: Record<Lang, Chrome> = {
     surtitre: (s) => `Woche vom ${s}`,
     titre: "Die Woche im Laufsport",
     chapo: "Was diese Woche zählte.",
-    auto: "Die Zusammenfassungen entstehen automatisch aus den genannten Artikeln; bei Themen, über die mehrere Medien berichten, aus deren Schlagzeilen. Jede Zahl, die in der Originalquelle fehlt, wird vor dem Versand entfernt.",
+    auto: "Die Zusammenfassungen sind von KI verfasst (Gemini von Google), aus den genannten Artikeln; bei Themen, über die mehrere Medien berichten, aus deren Schlagzeilen. Sie können Fehler enthalten. Jede Zahl, die in der Originalquelle fehlt, wird vor dem Versand entfernt.",
+    titresTraduits: "Schlagzeilen von KI übersetzt (Gemini von Google); der Link führt zum Originalartikel.",
     autresMedias: (n) => (n === 1 ? "und 1 weiteres Medium" : `und ${n} weitere Medien`),
-    revuePresse: (c) => `Pressespiegel: Jeder Eintrag nennt Titel und Verlag, verlinkt auf dessen Website; die Zusammenfassung stammt von uns. Kein Artikel und kein Foto wird wiedergegeben. Verlage können die Entfernung ihrer Inhalte unter ${c} verlangen.`,
+    revuePresse: (c, r) => `Pressespiegel: Jeder Eintrag nennt Titel und Verlag und verlinkt auf dessen Website${r ? "; die Zusammenfassung ist von KI verfasst (Gemini von Google)" : ""}. Kein Artikel und kein Foto wird wiedergegeben. Verlage können die Entfernung ihrer Inhalte unter ${c} verlangen.`,
     pourquoi: "Du erhältst diese E-Mail, weil du dich auf Pacevo angemeldet hast.",
     desinscrire: "Mit einem Klick abmelden",
     sections: { une: "Schlagzeilen", conseils: "Trainingstipps", trail: "Trail & Ultra", elite: "Elite & Ergebnisse", materiel: "Ausrüstung & Schuhe", nutrition: "Ernährung" },
@@ -137,9 +146,10 @@ const T: Record<Lang, Chrome> = {
     surtitre: (s) => `Semana del ${s}`,
     titre: "La actualidad del running y el trail",
     chapo: "Lo que ha contado esta semana.",
-    auto: "Los resúmenes se generan automáticamente a partir de los artículos citados; para los temas cubiertos por varios medios, a partir de sus titulares. Toda cifra ausente de la fuente original se elimina antes del envío.",
+    auto: "Resúmenes redactados por IA (Gemini, de Google) a partir de los artículos citados; para los temas cubiertos por varios medios, a partir de sus titulares. Pueden contener errores. Toda cifra ausente de la fuente original se elimina antes del envío.",
+    titresTraduits: "Titulares traducidos por IA (Gemini, de Google); el enlace lleva al artículo original.",
     autresMedias: (n) => (n === 1 ? "y 1 medio más" : `y ${n} medios más`),
-    revuePresse: (c) => `Revista de prensa: cada entrada cita el titular y el editor, enlaza a su sitio, y el resumen lo redactamos nosotros. No se reproduce ningún artículo ni fotografía. Los editores pueden solicitar la retirada de sus contenidos en ${c}.`,
+    revuePresse: (c, r) => `Revista de prensa: cada entrada cita el titular y el editor y enlaza a su sitio${r ? "; el resumen está redactado por IA (Gemini, de Google)" : ""}. No se reproduce ningún artículo ni fotografía. Los editores pueden solicitar la retirada de sus contenidos en ${c}.`,
     pourquoi: "Recibes este correo porque te suscribiste en Pacevo.",
     desinscrire: "Darse de baja en un clic",
     sections: { une: "Titulares", conseils: "Consejos de entrenamiento", trail: "Trail y ultra", elite: "Élites y resultados", materiel: "Material y zapatillas", nutrition: "Nutrición" },
@@ -153,9 +163,10 @@ const T: Record<Lang, Chrome> = {
     surtitre: (s) => `Semana de ${s}`,
     titre: "A atualidade da corrida e do trail",
     chapo: "O que contou esta semana.",
-    auto: "Os resumos são gerados automaticamente a partir dos artigos citados; para os temas cobertos por vários meios, a partir dos seus títulos. Qualquer número ausente da fonte original é removido antes do envio.",
+    auto: "Resumos redigidos por IA (Gemini, da Google) a partir dos artigos citados; para os temas cobertos por vários meios, a partir dos seus títulos. Podem conter erros. Qualquer número ausente da fonte original é removido antes do envio.",
+    titresTraduits: "Títulos traduzidos por IA (Gemini, da Google); a ligação leva ao artigo original.",
     autresMedias: (n) => (n === 1 ? "e mais 1 meio" : `e mais ${n} meios`),
-    revuePresse: (c) => `Revista de imprensa: cada entrada cita o título e o editor, remete para o seu site, e o resumo é redigido por nós. Nenhum artigo ou fotografia é reproduzido. Os editores podem pedir a remoção dos seus conteúdos em ${c}.`,
+    revuePresse: (c, r) => `Revista de imprensa: cada entrada cita o título e o editor e remete para o seu site${r ? "; o resumo é redigido por IA (Gemini, da Google)" : ""}. Nenhum artigo ou fotografia é reproduzido. Os editores podem pedir a remoção dos seus conteúdos em ${c}.`,
     pourquoi: "Recebes este e-mail porque te inscreveste no Pacevo.",
     desinscrire: "Cancelar a subscrição num clique",
     sections: { une: "Destaques", conseils: "Dicas de treino", trail: "Trail e ultra", elite: "Elites e resultados", materiel: "Equipamento e sapatilhas", nutrition: "Nutrição" },
@@ -180,7 +191,7 @@ const listeArticles = (articles: ArticleResume[], t: Chrome) =>
       (a) => `<li style="margin:0 0 1.4rem;padding:0">
   <a href="${ech(a.link)}" style="color:#18181b;text-decoration:none;font-weight:650;font-size:1rem;line-height:1.4">${ech(a.title)}</a>
   <div style="margin:.2rem 0 0;font-size:.74rem;color:#a1a1aa">${ech(ligneSource(a, t))}</div>
-  ${a.resume ? `<p style="margin:.5rem 0 0;font-size:.9rem;line-height:1.65;color:#52525b">${ech(a.resume)}</p>` : ""}
+  ${a.resume ? `<p data-ai-generated="true" style="margin:.5rem 0 0;font-size:.9rem;line-height:1.65;color:#52525b">${ech(a.resume)}</p>` : ""}
 </li>`,
     )
     .join("");
@@ -206,6 +217,8 @@ export function construireEmail(
   const semaine = semaineDe(lang);
   const tous = sections.flatMap((sec) => sec.articles);
   const auMoinsUnResume = tous.some((a) => a.resume);
+  // Un titre traduit par le modèle est aussi un texte d'IA : la lettre le dit (relecture du 30/11/2026).
+  const auMoinsUnTitreTraduit = tous.some((a) => a.titreTraduit === true);
   const pleines = sections.filter((sec) => sec.articles.length);
 
   const corpsSections = pleines
@@ -239,8 +252,9 @@ export function construireEmail(
       ${corpsCourses}`;
 
   const pied = `
-      ${auMoinsUnResume ? `<p style="margin:0 0 8px">${ech(t.auto)}</p>` : ""}
-      <p style="margin:0 0 8px">${ech(t.revuePresse(CONTACT))}</p>
+      ${auMoinsUnResume ? `<p data-ai-generated="true" style="margin:0 0 8px">${ech(t.auto)}</p>` : ""}
+      ${auMoinsUnTitreTraduit ? `<p data-ai-generated="true" style="margin:0 0 8px">${ech(t.titresTraduits)}</p>` : ""}
+      <p style="margin:0 0 8px">${ech(t.revuePresse(CONTACT, auMoinsUnResume))}</p>
       <p style="margin:0">${ech(t.pourquoi)}<br>${ligneDesinscription(t.desinscrire, lienDesinscription)}</p>`;
 
   // Langue, objet et ligne d'aperçu partent avec l'habillage : sans eux, la lettre
@@ -262,7 +276,7 @@ ${t.titre}
 ${t.chapo}${texteSections}${texteCourses}
 
 —
-${auMoinsUnResume ? `${t.auto}\n` : ""}${t.revuePresse(CONTACT)}\n${t.pourquoi}
+${auMoinsUnResume ? `${t.auto}\n` : ""}${auMoinsUnTitreTraduit ? `${t.titresTraduits}\n` : ""}${t.revuePresse(CONTACT, auMoinsUnResume)}\n${t.pourquoi}
 ${t.desinscrire} : ${lienDesinscription}`;
 
   return { objet: t.objet(semaine), html, texte };

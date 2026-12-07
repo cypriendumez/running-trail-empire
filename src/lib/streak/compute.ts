@@ -105,7 +105,15 @@ export type StreakResult = {
    * elle sera jugée. C'est ce qui permet de DIRE ce qui casserait la série sans
    * inventer un compte à rebours anxiogène.
    */
-  threat: { date: string; judgedOn: string } | null;
+  threat: {
+    date: string; judgedOn: string;
+    /**
+     * Une activité PLUS RÉCENTE est déjà arrivée : la montre a synchronisé depuis ce jour-là.
+     * La carte ne peut plus dire « en attente de synchronisation » (audit du 07/12/2026 :
+     * footing du 5/12 non fait, sortie du 6/12 reçue, la carte attendait encore le 5).
+     */
+    suiteRecue: boolean;
+  } | null;
   /** Première date réellement observable — la série ne prétend rien avant. */
   since: string | null;
 };
@@ -483,7 +491,11 @@ export function computeStreak(input: StreakInput): StreakResult {
     days,
     today: days[days.length - 1] ?? null,
     pending: attente.length,
-    threat: menace ? { date: menace.date, judgedOn: decaleJour(menace.date, FENETRE_SYNCHRO_JOURS + 1) } : null,
+    threat: menace ? {
+      date: menace.date,
+      judgedOn: decaleJour(menace.date, FENETRE_SYNCHRO_JOURS + 1),
+      suiteRecue: [...activiteParJour.keys()].some((d) => d > menace.date && d <= today),
+    } : null,
     since: days[0]?.date ?? null,
   };
 }

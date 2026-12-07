@@ -1,7 +1,9 @@
 export const dynamic = "force-dynamic";
+import { cleApiCoupee, jourCoupure } from "@/lib/intervals/auth";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { generateContent } from "@/lib/ai/gemini";
+import { aAccordIA } from "@/lib/auth/consentement";
 import { HELP_PAGES, HELP_FACTS, HELP_PROBLEMS, HEALTH_TABS } from "@/data/helpKb";
 import { diagnoseAccount, findingsBlock, type AccountState } from "@/lib/support/diagnose";
 import { T, normLang } from "@/lib/i18n/translations";
@@ -50,11 +52,31 @@ const PLAFOND_ATTEINT: Record<string, string> = {
 
 /** Plafond atteint ET rien dans la base : on le dit franchement plutôt que de laisser croire à une panne. */
 const PLAFOND_SEUL: Record<string, string> = {
-  fr: "Tu as posé toutes tes questions détaillées pour aujourd'hui, et je n'ai pas de réponse toute prête à celle-ci. Le compteur repart demain — ou écris au coach depuis la Messagerie.",
-  en: "You've used all your detailed questions for today, and I have no ready-made answer to this one. The counter resets tomorrow — or write to your coach from Messages.",
-  de: "Du hast heute alle ausführlichen Fragen genutzt, und ich habe keine vorgefertigte Antwort darauf. Der Zähler startet morgen neu — oder schreib deinem Coach über Nachrichten.",
-  es: "Has usado todas tus preguntas detalladas de hoy y no tengo una respuesta preparada para esta. El contador se reinicia mañana — o escribe a tu entrenador desde Mensajería.",
-  pt: "Usaste todas as tuas perguntas detalhadas de hoje e não tenho uma resposta pronta para esta. O contador reinicia amanhã — ou escreve ao teu treinador a partir das Mensagens.",
+  fr: "Tu as posé toutes tes questions détaillées pour aujourd'hui, et je n'ai pas de réponse toute prête à celle-ci. Le compteur repart demain. Tu peux aussi écrire à l'équipe depuis la page Contact : l'équipe te répondra.",
+  en: "You've used all your detailed questions for today, and I have no ready-made answer to this one. The counter resets tomorrow. You can also write to the team from the Contact page: the team will reply.",
+  de: "Du hast heute alle ausführlichen Fragen genutzt, und ich habe keine vorgefertigte Antwort darauf. Der Zähler startet morgen neu. Du kannst auch dem Team über die Kontaktseite schreiben: Das Team antwortet dir.",
+  es: "Has usado todas tus preguntas detalladas de hoy y no tengo una respuesta preparada para esta. El contador se reinicia mañana. También puedes escribir al equipo desde la página de Contacto: el equipo te responderá.",
+  pt: "Usaste todas as tuas perguntas detalhadas de hoje e não tenho uma resposta pronta para esta. O contador reinicia amanhã. Também podes escrever à equipa a partir da página de Contacto: a equipa vai responder-te.",
+};
+
+/**
+ * SANS L'ACCORD IA, L'ASSISTANT RÉPOND PAR SA BASE DE CONNAISSANCES SEULE (06/12/2026) : l'invite
+ * emporte l'état du compte (âge, poids, mode poids, séances) et la question libre, où un coureur
+ * peut écrire sa douleur. Rien de cela ne part chez Google sans son oui (lib/ai/accordIA).
+ */
+const SANS_IA: Record<string, string> = {
+  fr: "Les réponses rédigées par IA sont désactivées sur ton compte (Paramètres › Compte). Voici ce que dit l'aide :\n\n",
+  en: "AI-written answers are turned off on your account (Settings › Account). Here is what the help says:\n\n",
+  de: "KI-verfasste Antworten sind in deinem Konto deaktiviert (Einstellungen › Konto). Das sagt die Hilfe:\n\n",
+  es: "Las respuestas redactadas por IA están desactivadas en tu cuenta (Ajustes › Cuenta). Esto dice la ayuda:\n\n",
+  pt: "As respostas redigidas por IA estão desativadas na tua conta (Definições › Conta). Eis o que diz a ajuda:\n\n",
+};
+const SANS_IA_SEUL: Record<string, string> = {
+  fr: "Les réponses rédigées par IA sont désactivées sur ton compte, et l'aide n'a pas de réponse toute prête à cette question. Tu peux les activer dans Paramètres › Compte, ou écrire à l'équipe depuis la page Contact.",
+  en: "AI-written answers are turned off on your account, and the help has no ready-made answer to this question. You can turn them on in Settings › Account, or write to the team from the Contact page.",
+  de: "KI-verfasste Antworten sind in deinem Konto deaktiviert, und die Hilfe hat keine fertige Antwort auf diese Frage. Du kannst sie unter Einstellungen › Konto aktivieren oder dem Team über die Kontaktseite schreiben.",
+  es: "Las respuestas redactadas por IA están desactivadas en tu cuenta y la ayuda no tiene una respuesta preparada para esta pregunta. Puedes activarlas en Ajustes › Cuenta o escribir al equipo desde la página de Contacto.",
+  pt: "As respostas redigidas por IA estão desativadas na tua conta e a ajuda não tem uma resposta pronta para esta pergunta. Podes ativá-las em Definições › Conta ou escrever à equipa a partir da página de Contacto.",
 };
 
 export async function POST(req: Request) {
@@ -84,6 +106,12 @@ export async function POST(req: Request) {
   //  appel, et aucune question de dépannage ni hors-sujet n'est capturée.
   const immediate = reponseImmediate(message, lang);
   if (immediate) return NextResponse.json({ reply: immediate, source: "base" });
+
+  // Sans l'accord IA : la base de connaissances seule, aucun appel au modèle (voir SANS_IA).
+  if (!aAccordIA(user.app_metadata)) {
+    const secours = fallbackAnswer(message, lang);
+    return NextResponse.json({ reply: secours ? (SANS_IA[lang] ?? SANS_IA.fr) + secours : (SANS_IA_SEUL[lang] ?? SANS_IA_SEUL.fr), degraded: true, source: "base", accordIA: false });
+  }
 
   // ── PLAFOND DE LA BULLE D'AIDE ───────────────────────────────────────────────
   //  ⚠️ IL N'Y EN AVAIT AUCUN. Cette route n'exigeait que d'être connecté : ni capacité,
@@ -127,7 +155,7 @@ export async function POST(req: Request) {
     sb.from("workouts").select("date").eq("user_id", user.id).order("date", { ascending: false }).limit(1).maybeSingle(),
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "coach_session").order("created_at", { ascending: false }).limit(40),
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "auto_coach_state").maybeSingle(),
-    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("weight_logs").select("id", { count: "exact", head: true }).eq("user_id", user.id),
   ]);
 
@@ -145,7 +173,8 @@ export async function POST(req: Request) {
     weightKg: p?.weight_kg != null ? Number(p.weight_kg) : null,
     onboardingCompleted: Boolean(p?.onboarding_completed),
     healthDeclared: Boolean(p?.health_declared),
-    hasIntervalsKey: Boolean(p?.intervals_api_key),
+    // Une clé API collée ne relie plus la montre depuis le 31/12/2026 (conditions d'intervals.icu).
+    hasIntervalsKey: Boolean(p?.intervals_api_key) && !cleApiCoupee(p?.intervals_api_key, jourCoupure()),
     hasIntervalsAthleteId: Boolean(p?.intervals_athlete_id),
     lastWorkoutDate: (lastWoRes.data?.date as string) ?? null,
     workoutCount30d: woRes.count ?? 0,
@@ -187,7 +216,9 @@ export async function POST(req: Request) {
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     const e = (memo?.data ?? null) as EntreeMemoire | null;
     if (e && utilisable(e, { lang, kb, compteAvecConstats })) {
-      return NextResponse.json({ reply: e.a, source: "memoire" });
+      // `ia` : la mémoire ne garde que des réponses du modèle (`memoriser(…, "modele")`) ;
+      // resservie, elle reste un texte rédigé par l'IA et la bulle doit le dire.
+      return NextResponse.json({ reply: e.a, source: "memoire", ia: true });
     }
   }
 
@@ -226,9 +257,15 @@ export async function POST(req: Request) {
   }).join("\n");
   const problems = HELP_PROBLEMS.map((x) => `Q: ${x.q}\nR: ${x.a}`).join("\n\n");
 
-  const system = `Tu es l'assistant d'aide de Pacevo, une application de coaching de course à pied et de trail. Tu réponds aux questions des utilisateurs sur le FONCTIONNEMENT de l'application et tu les dépannes.
+  // ⚠️ « TU ES UNE IA » (audit juridique du 30/11/2026, B2 ; règlement IA, art. 50(1)) :
+  // l'assistant ne se présente jamais comme une personne, ni comme l'équipe, ni comme le
+  // coach (l'équipe se joint par la page Contact). La bulle l'annonce aussi à l'écran ;
+  // l'invite empêche le modèle de le démentir quand on lui pose la question.
+  const system = `Tu es l'assistant d'aide automatique de Pacevo, une application de coaching de course à pied et de trail. Tu es une IA (un modèle de langage), pas une personne. Tu réponds aux questions des utilisateurs sur le FONCTIONNEMENT de l'application et tu les dépannes.
 
-⛔ RÈGLE ABSOLUE — NE RIEN INVENTER SUR L'APPLICATION. Tu ne connais de l'application QUE ce qui figure ci-dessous. (Sur la course à pied en général, voir la case B plus bas : là, tes connaissances sont les bienvenues.) N'invente JAMAIS un écran, un bouton, un réglage ou un chemin de menu. Si la réponse n'est pas dans ces informations, dis-le franchement : « Je ne trouve pas cette fonctionnalité dans ce que je connais de l'app » et propose d'écrire au coach via la Messagerie. Une réponse fluide mais fausse fait perdre dix minutes à quelqu'un et lui fait croire que l'app est cassée — c'est pire que « je ne sais pas ».
+🤖 TRANSPARENCE — TU ES UNE IA. Ne te présente JAMAIS comme un humain, un membre de l'équipe ou le coach, et ne laisse jamais croire qu'une personne a lu le message. Si on te demande si tu es un humain, un robot ou une IA, réponds clairement que tu es un assistant automatique (une IA) et qu'on peut joindre une personne de l'équipe depuis la page Contact.
+
+⛔ RÈGLE ABSOLUE — NE RIEN INVENTER SUR L'APPLICATION. Tu ne connais de l'application QUE ce qui figure ci-dessous. (Sur la course à pied en général, voir la case B plus bas : là, tes connaissances sont les bienvenues.) N'invente JAMAIS un écran, un bouton, un réglage ou un chemin de menu. Si la réponse n'est pas dans ces informations, dis-le franchement : « Je ne trouve pas cette fonctionnalité dans ce que je connais de l'app » et propose d'écrire à l'équipe via la page Contact (une personne y répond). Une réponse fluide mais fausse fait perdre dix minutes à quelqu'un et lui fait croire que l'app est cassée — c'est pire que « je ne sais pas ».
 
 🌍 LANGUE : réponds ENTIÈREMENT en ${LANGS[lang]}, quelle que soit la langue de la question. Les noms de pages entre guillemets « » ci-dessous sont EXACTEMENT ceux qu'il voit dans son menu : reprends-les tels quels, ne les traduis pas toi-même. Les SOUS-ONGLETS à l'intérieur d'une page (par exemple les onglets de la page Santé) sont eux aussi traduits dans l'interface : nomme-les dans sa langue, pas en français.
 
@@ -248,7 +285,7 @@ Tutoiement. Pas de conclusion de politesse. Mets en gras (**…**) le nom des pa
      → UNIQUEMENT ce qui figure plus bas. L'interdiction d'inventer est ABSOLUE ici :
        un chemin de menu plausible mais faux envoie la personne chercher un écran qui
        n'existe pas, elle conclut que l'app est cassée, et rien n'a levé d'erreur.
-       Si ce n'est pas écrit plus bas, dis-le et propose la Messagerie.
+       Si ce n'est pas écrit plus bas, dis-le et propose la page Contact.
 
   B. LA COURSE À PIED EN GÉNÉRAL (entraînement, allures, VMA, seuil, récupération,
      nutrition, chaussures, matériel, préparation d'une course, règles d'un dossard,
@@ -289,7 +326,7 @@ ${findingsBlock(constats)}`;
 
   const contents = [
     { role: "user", parts: [{ text: system }] },
-    { role: "model", parts: [{ text: "Compris. Je réponds court, dans la langue demandée, et je n'invente aucun écran." }] },
+    { role: "model", parts: [{ text: "Compris. Je suis un assistant automatique : je réponds court, dans la langue demandée, je n'invente aucun écran et je ne me présente jamais comme une personne." }] },
     ...(body.history ?? []).slice(-6).map((m) => ({ role: m.role, parts: [{ text: String(m.text).slice(0, 1500) }] })),
     { role: "user", parts: [{ text: message }] },
   ];
@@ -317,5 +354,6 @@ ${findingsBlock(constats)}`;
     return NextResponse.json({ reply: FALLBACK_MISS[lang] ?? FALLBACK_MISS.fr, degraded: true });
   }
   await memoriser(out.text, "modele").catch(() => {});
-  return NextResponse.json({ reply: out.text });
+  // `ia: true` : la bulle marque cette réponse « rédigée par IA » (règlement IA, art. 50).
+  return NextResponse.json({ reply: out.text, ia: true });
 }

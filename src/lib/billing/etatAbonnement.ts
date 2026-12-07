@@ -43,6 +43,13 @@ export type EtatAbonnement = {
   /** Périodicité facturée. Un abonnement ANNUEL doit être annoncé avant sa reconduction
    *  (art. L215-1, `lib/billing/reconduction`) ; un mensuel, non. */
   intervalle?: "mois" | "an" | null;
+  /** Qui a vendu l'abonnement : « store » = achat intégré dans l'appli, écrit par le
+   *  webhook RevenueCat (04/12/2026). Absent = le site (Stripe), seul vendeur avant. Pacevo
+   *  doit les mêmes droits aux deux (rappel annuel, rétractation), mais pas par le même
+   *  chemin : seul le store qui a encaissé peut rembourser ou arrêter le renouvellement. */
+  source?: "stripe" | "store";
+  /** La boutique qui a encaissé un achat intégré ; `null` si elle n'est pas connue. */
+  magasin?: "apple" | "google" | null;
 };
 
 /** Lit une ligne `notifications` comme un état d'abonnement, ou `null` si elle n'en est pas un. */
@@ -61,6 +68,9 @@ export function litEtatAbo(data: unknown): EtatAbonnement | null {
     // ne s'affiche pas plutôt que d'annoncer une date limite inventée.
     souscritLe: typeof d.souscritLe === "string" && !Number.isNaN(new Date(d.souscritLe).getTime()) ? d.souscritLe : null,
     intervalle: d.intervalle === "mois" || d.intervalle === "an" ? d.intervalle : null,
+    // Toute autre valeur vaut « le site » : c'était le seul vendeur avant le 04/12/2026.
+    source: d.source === "store" ? "store" : "stripe",
+    magasin: d.magasin === "apple" || d.magasin === "google" ? d.magasin : null,
   };
 }
 
@@ -76,7 +86,7 @@ export function litEtatAbo(data: unknown): EtatAbonnement | null {
  * a besoin d'aller corriger sa carte — et c'est le seul cas où l'inaction lui coûte son
  * abonnement.
  */
-export type MessageAbo = { cle: "echec" | "annule" | "essai" | "renouvelle"; date: string | null } | null;
+export type MessageAbo = { cle: "echec" | "annule" | "essai" | "renouvelle" | "essaiApple" | "renouvelleApple" | "essaiStore" | "renouvelleStore"; date: string | null } | null;
 
 export function messageAbo(e: EtatAbonnement | null | undefined): MessageAbo {
   if (!e) return null;
@@ -85,7 +95,11 @@ export function messageAbo(e: EtatAbonnement | null | undefined): MessageAbo {
   // Sans date, il n'y a rien à annoncer : on se tait plutôt que d'écrire une phrase
   // amputée (« Prochain prélèvement le »).
   if (!e.periodeFin) return null;
-  if (e.statut === "trialing") return { cle: "essai", date: e.periodeFin };
-  if (e.statut === "active") return { cle: "renouvelle", date: e.periodeFin };
+  // Achat dans l'appli : « aucun prélèvement d'ici là » et « prochain prélèvement le » sont les
+  // règles de Stripe. Apple débite jusqu'à 24 h AVANT la date (ses conditions, l. 191 et 193) ;
+  // les règles des autres boutiques ne sont pas lues : on n'annonce que la date.
+  const boutique = e.source === "store" ? (e.magasin === "apple" ? "Apple" : "Store") : "";
+  if (e.statut === "trialing") return { cle: `essai${boutique}` as const, date: e.periodeFin };
+  if (e.statut === "active") return { cle: `renouvelle${boutique}` as const, date: e.periodeFin };
   return null;
 }

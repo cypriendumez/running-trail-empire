@@ -1,7 +1,8 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { QUERIES, estCat, type Cat } from "@/lib/news/rubriques";
-import { actualitesEnCache, actualitesDeLaTranche, sansTexte } from "@/lib/news/actualites";
+import { filActualites, actualitesDeLaTranche, sansTexte } from "@/lib/news/actualites";
+import { estLangueFil } from "@/lib/news/langues";
 
 export const runtime = "nodejs";
 
@@ -29,10 +30,16 @@ export async function GET(req: Request) {
         headers: { "Cache-Control": "public, max-age=300, s-maxage=900" },
       });
     }
-    return NextResponse.json({ items: sansTexte(await actualitesEnCache(cat)), cat }, {
-      // Le même fil pour tous : le CDN le garde 15 min et le ressert pendant qu'il se
-      // rafraîchit. Changer de rubrique devient instantané après la première visite.
-      headers: { "Cache-Control": "public, max-age=300, s-maxage=900, stale-while-revalidate=86400" },
+    // La langue du fil (6/12/2026) : chacun lit la presse de sa langue. Absente ou inconnue →
+    // le français, ce que recevaient tous les appelants avant.
+    const demandeLangue = new URL(req.url).searchParams.get("lang");
+    const lang = estLangueFil(demandeLangue) ? demandeLangue : "fr";
+    return NextResponse.json({ items: sansTexte(await filActualites(cat, lang)), cat, lang }, {
+      // Le même fil pour tous ceux d'une langue (l'URL porte `lang`) : le CDN le garde 10 min, et ne le ressert périmé que 10 min
+      // de plus pendant qu'il se rafraîchit. ⚠️ Il le resservait jusqu'à 24 h
+      // (`stale-while-revalidate=86400`) : le dimanche du marathon de Valence, le premier
+      // visiteur recevait le fil de la veille.
+      headers: { "Cache-Control": "public, max-age=120, s-maxage=600, stale-while-revalidate=600" },
     });
   } catch {
     return NextResponse.json({ items: [], cat, erreur: "sources injoignables" }, { headers: { "Cache-Control": "no-store" } });

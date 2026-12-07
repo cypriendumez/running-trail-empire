@@ -16,12 +16,22 @@ import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import type { Lang } from "@/lib/i18n/translations";
 import { activerPush } from "@/lib/push/client";
+import { activerPushNatif, etatPushNatif, pushNatifDisponible } from "@/lib/push/natif";
+import { PUSH_NATIF_BLOQUE, PUSH_NATIF_CONDITION } from "@/lib/push/natifI18n";
+import { estAppliNative } from "@/lib/natif/appli";
 import { PWA_I18N } from "@/components/pwa/pwaI18n";
 import { AUTH } from "@/components/auth/authI18n";
 import { ReglesMotDePasse, messageRefusMotDePasse } from "@/components/auth/ReglesMotDePasse";
 import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
 import { DeuxFacteurs } from "./DeuxFacteurs";
+import { AccordIA } from "@/components/auth/AccordIA";
+import { ACCORD_IA } from "@/components/auth/accordIAI18n";
+import type { EtatAccordIA } from "@/lib/auth/consentement";
 import { AbonnementCalendrier } from "./AbonnementCalendrier";
+import { usePlateformeNative } from "@/lib/natif/useAppli";
+import { ACHAT_NATIF, GESTION_ABONNEMENTS } from "@/lib/natif/achatI18n";
+import { verifierTexte } from "@/lib/social/verifierTexte";
+import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
 import { deconnexion } from "@/lib/auth/deconnexion";
 
@@ -132,10 +142,11 @@ function ToggleRow({ label, desc, on, onToggle }: { label: string; desc?: string
   );
 }
 
-export function SettingsView({ profile, email, userId, settings }: { profile: Profile; email: string; userId: string; settings: Record<string, unknown> }) {
+export function SettingsView({ profile, email, userId, settings, montreReliee, etatIA }: { profile: Profile; email: string; userId: string; settings: Record<string, unknown>; montreReliee: boolean; etatIA: EtatAccordIA }) {
   const router = useRouter();
   const sb = createClient();
   const { t, lang, setLang } = useT();
+  const plateforme = usePlateformeNative();
   const [tab, setTab] = useState<TabKey>("profil");
   // `?onglet=` ouvre un onglet précis : « confidentialite » (le lien « Compte public /
   // privé » de la page Ajouter des amis) mène à Préférences, où vit la carte. Lu après le
@@ -214,22 +225,34 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   // iPhone hors app installée : le push n'existe QUE dans la PWA (Apple). On le détecte pour
   // afficher « installe d'abord l'app » au lieu du trompeur « clique pour autoriser ».
   const [iosAInstaller, setIosAInstaller] = useState(false);
+  // ⚠️ L'APPLI IPHONE (03/12/2026) : sa fenêtre web n'a pas le push du web. Les notifications y
+  // passent par Apple (`src/lib/push/natif.ts`). Sans ce cas, l'appli affichait « Non supportées »
+  // et conseillait d'INSTALLER L'APP… à quelqu'un qui est dedans.
+  const [natif, setNatif] = useState(false);
   useEffect(() => {
-    try { setPerm("Notification" in window ? Notification.permission : "unsupported"); } catch { setPerm("unsupported"); }
     try { setSound(localStorage.getItem("rte:sound") !== "off"); } catch { /* ignore */ }
+    if (pushNatifDisponible()) {
+      setNatif(true);
+      void etatPushNatif().then((e) => setPerm(e === "active" ? "granted" : e === "bloque" ? "denied" : e === "inactive" ? "default" : "unsupported"));
+      return;
+    }
+    try { setPerm("Notification" in window ? Notification.permission : "unsupported"); } catch { setPerm("unsupported"); }
     try {
       const ua = navigator.userAgent || "";
       const ios = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && "ontouchend" in document);
       const standalone = window.matchMedia?.("(display-mode: standalone)").matches
         || (navigator as unknown as { standalone?: boolean }).standalone === true;
-      setIosAInstaller(ios && !standalone);
+      // Dans l'appli des stores sans module de notifications, « installe l'app » serait faux aussi.
+      setIosAInstaller(ios && !standalone && !estAppliNative());
     } catch { /* ignore */ }
   }, []);
 
   // ── Suppression ──
   const [delText, setDelText] = useState(""); const [deleting, setDeleting] = useState(false);
 
-  const intervalsOn = !!s(profile.intervals_athlete_id);
+  // Jugé côté serveur par `identifiantsDe` (clé coupée le 31/12/2026 = non relié) : l'identifiant
+  // d'athlète seul disait « Connecté » à un coureur que la page Sync disait non relié.
+  const intervalsOn = montreReliee;
   const tier = s(profile.subscription_tier) || "free";
   const createdAt = s(profile.created_at);
 
@@ -246,6 +269,14 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
   };
 
   const saveProfile = async () => {
+    // Le nom se lit par les autres athlètes : même filtre que les publications (règle 1.2,
+    // 03/12/2026), demandé au serveur (la liste ne part pas dans le navigateur). Seul un nom
+    // CHANGÉ est vérifié : un nom déjà enregistré ne bloque jamais l'enregistrement.
+    if (fullName.trim() !== s(profile.full_name).trim()) {
+      const verdict = await verifierTexte(fullName);
+      if (verdict === "refuse") { toast.error(REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr); return; }
+      if (verdict === "injoignable") { toast.error(VERIF_IMPOSSIBLE[lang as Lang] ?? VERIF_IMPOSSIBLE.fr); return; }
+    }
     setSavingProfile(true);
     const { error } = await sb.from("profiles").update({ full_name: fullName.trim() }).eq("id", userId);
     setSavingProfile(false);
@@ -297,6 +328,14 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
     // on TRADUIT SON RÉSULTAT — le 13/09/2026, ce bouton « ne faisait rien » : sur iPhone hors
     // app installée le push est indisponible, et l'ancienne version affichait quand même
     // « activées » (mensonge) ou plantait en silence. Chaque cas a désormais un message clair.
+    if (natif) {
+      const etat = await activerPushNatif();
+      setPerm(etat === "active" ? "granted" : etat === "bloque" ? "denied" : etat === "indispo" ? "unsupported" : "default");
+      if (etat === "active") toast.success(t("set.notif.on"));
+      else if (etat === "bloque") toast(PUSH_NATIF_BLOQUE[lang as Lang] ?? PUSH_NATIF_BLOQUE.fr, { duration: 8000 });
+      else toast.error("—");
+      return;
+    }
     try {
       const etat = await activerPush();
       try { setPerm("Notification" in window ? Notification.permission : "unsupported"); } catch { /* ignore */ }
@@ -452,12 +491,20 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                     <span className={`flex h-10 w-10 items-center justify-center rounded-full ${perm === "granted" ? "bg-emerald-100 text-emerald-600" : "bg-zinc-200 text-zinc-500"}`}><BellRing className="h-5 w-5" /></span>
                     <div>
                       <div className="text-sm font-semibold text-zinc-800">{perm === "granted" ? t("set.notif.on") : perm === "denied" ? t("set.notif.blocked") : perm === "unsupported" ? (iosAInstaller ? t("set.notif.off") : t("set.notif.unsupported")) : t("set.notif.off")}</div>
-                      <div className="text-xs text-zinc-400">{perm === "denied" ? t("set.notif.hintBlocked") : perm === "granted" ? t("set.notif.hintOn") : (perm === "unsupported" && iosAInstaller) ? (PWA_I18N[lang]?.pushInstallFirst ?? PWA_I18N.fr.pushInstallFirst) : t("set.notif.hintEnable")}</div>
+                      <div className="text-xs text-zinc-400">{perm === "denied" ? (natif ? (PUSH_NATIF_BLOQUE[lang as Lang] ?? PUSH_NATIF_BLOQUE.fr) : t("set.notif.hintBlocked")) : perm === "granted" ? t("set.notif.hintOn") : (perm === "unsupported" && iosAInstaller) ? (PWA_I18N[lang]?.pushInstallFirst ?? PWA_I18N.fr.pushInstallFirst) : t("set.notif.hintEnable")}</div>
                     </div>
                   </div>
                   {perm !== "granted" && perm !== "unsupported" && perm !== "denied" && <button onClick={askPermission} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">{t("set.notif.enable")}</button>}
                   {perm === "granted" && <Check className="h-5 w-5 text-emerald-600" />}
                 </div>
+                {natif && profile.notif_coach !== true && (() => {
+                  const c = PUSH_NATIF_CONDITION[lang as Lang] ?? PUSH_NATIF_CONDITION.fr;
+                  return (
+                    <p className="mt-3 text-xs text-zinc-500">
+                      {c.avant}<Link href="/dashboard/profile" className="font-semibold text-emerald-700 hover:underline">{c.interrupteur}</Link>{c.apres}
+                    </p>
+                  );
+                })()}
               </Card>
 
               <Card title={lt("np.title")} desc={lt("np.desc")}>
@@ -555,6 +602,11 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                 {createdAt && <p className="mt-3 text-xs text-zinc-400">{t("set.sub.since")} {new Date(createdAt).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" })}.</p>}
               </Card>
 
+              {/* L'accord IA se retire ici aussi simplement qu'il s'est donné (RGPD art. 7(3), 06/12/2026). */}
+              <Card title={(ACCORD_IA[lang as Lang] ?? ACCORD_IA.fr).titre}>
+                <AccordIA lang={lang as Lang} etat={etatIA} variante="reglage" />
+              </Card>
+
               <Card title={t("set.danger.title")} desc={t("set.danger.desc")}>
                 <div className="rounded-xl border border-red-200 bg-red-50/50 p-4">
                   <div className="flex items-start gap-3">
@@ -562,6 +614,14 @@ export function SettingsView({ profile, email, userId, settings }: { profile: Pr
                     <div className="flex-1">
                       <div className="text-sm font-semibold text-red-800">{t("set.danger.delete")}</div>
                       <p className="mt-0.5 text-xs text-red-600"><b>SUPPRIMER</b> {t("set.danger.confirm")}</p>
+                      {/* ⚠️ UN ABONNEMENT PRIS DANS L'APPLI DES STORES NE S'ARRÊTE PAS AVEC LE COMPTE
+                          (02/12/2026). `/api/account/delete` résilie l'abonnement Stripe ; Apple et
+                          Google, eux, gardent la main sur le leur. Sans cette phrase, quelqu'un
+                          supprimait son compte et restait prélevé par le store. */}
+                      {tier !== "free" && <p className="mt-2 text-xs leading-relaxed text-red-700">{t("set.danger.store")}</p>}
+                      {/* Dans l'appli, le lien direct vers les abonnements du store du téléphone, que
+                          l'aide d'Apple recommande à cet endroit (règle 5.1.1(v), 03/12/2026). */}
+                      {tier !== "free" && plateforme && <a href={GESTION_ABONNEMENTS[plateforme]} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-red-800 underline underline-offset-2">{(ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr).gerer} <ExternalLink className="h-3.5 w-3.5" /></a>}
                       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                         <input value={delText} onChange={(e) => setDelText(e.target.value)} placeholder="SUPPRIMER" className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 sm:w-48" />
                         <button onClick={deleteAccount} disabled={delText !== "SUPPRIMER" || deleting} className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40">{deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} {t("set.danger.cta")}</button>

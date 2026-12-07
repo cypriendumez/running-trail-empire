@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { exigeAcces } from "@/lib/billing/guard";
 import { COLONNES_ACCES, profilPeut } from "@/lib/billing/access";
 import { generateContent, budget } from "@/lib/ai/gemini";
+import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import { faitsDeSeance, courseDuJour, TYPE_COURSE, type SeanceBrute, type ContexteSeance, type ObjectifAvecPrecedente } from "@/lib/ai/analyseSeance";
 import { inviteAnalyse } from "@/lib/ai/inviteAnalyse";
 import { serieVfc, COLONNES_VFC } from "@/lib/health/vfc";
@@ -92,6 +93,11 @@ export async function POST(req: Request) {
   const refus = await exigeAcces(supabase, user.id, "ia");
   if (refus) return memo?.body ? resservir() : refus.reponse;
 
+  // Aucune donnée vers Gemini sans l'accord santé ET l'accord IA (lib/ai/accordIA, 06/12/2026).
+  // L'analyse déjà écrite reste lisible : la relire n'envoie rien.
+  const sansAccord = refusSansAccordIA(user.app_metadata);
+  if (sansAccord) return memo?.body ? resservir() : sansAccord;
+
   // ── 3. La séance, et elle doit appartenir à l'appelant.
   const { data: seance, error: eSeance } = await supabase.from("workouts").select(COLS)
     .eq("id", workoutId).eq("user_id", user.id).maybeSingle();
@@ -114,7 +120,7 @@ export async function POST(req: Request) {
       .order("date", { ascending: false }).limit(COMPARABLES_MAX),
     supabase.from("notifications").select("title,body,data").eq("user_id", user.id)
       .eq("type", "coach_session").eq("data->>date", String(s.date).slice(0, 10)).limit(1),
-    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // Le pic des six derniers mois : la MÊME requête que le coach (12/11/2026). Le pic des 120
     // comparables n'avait ni fenêtre de date ni autre sport — un pic vieux d'un an comptait ici.
     supabase.from("workouts").select("max_hr").eq("user_id", user.id).not("max_hr", "is", null)
@@ -265,7 +271,7 @@ export async function POST(req: Request) {
 async function estJourDeCourse(supabase: Awaited<ReturnType<typeof createClient>>, userId: string, workoutId: string): Promise<boolean> {
   const [{ data: w, error: eW }, { data: o, error: eO }] = await Promise.all([
     supabase.from("workouts").select("date,distance_km").eq("id", workoutId).eq("user_id", userId).maybeSingle(),
-    supabase.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").maybeSingle(),
+    supabase.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (eW || eO || !w) return false;
   const seance = w as { date?: string | null; distance_km?: number | null };

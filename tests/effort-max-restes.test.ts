@@ -363,7 +363,7 @@ async function main() {
     assert.equal(pilotageSensation(["cardiaque"]), false);
     assert.equal(pilotageSensation([["grossesse"]]), false, "une liste imbriquée passe pour une grossesse");
     assert.match(codeNu("src/lib/ai/autoCoach.ts"), /const built = ctx\.pilotageSensation \? null : buildWorkoutDescription\(/, "le coach envoie à la montre d'une coureuse à la sensation");
-    assert.match(codeNu("src/lib/ai/autoCoach.ts"), /if \(!built\) \{\s*await supprimerIntervalsWorkout\(/, "le coach ne retire plus la séance d'un jour sans séance montre");
+    assert.match(codeNu("src/lib/ai/autoCoach.ts"), /if \(!built\) \{\s*(?:const s = )?await supprimerIntervalsWorkout\(/, "le coach ne retire plus la séance d'un jour sans séance montre");
     for (const r of ["assign-session", "publish-plan", "repush-watch"])
       assert.match(codeNu(`src/app/api/admin/${r}/route.ts`), /const built = pilotageSensation\(\(prof as Record<string, unknown> \| null\)\?\.health_conditions\) \? null : buildWorkoutDescription\(/, `${r} envoie à la montre d'une coureuse à la sensation`);
   });

@@ -7,6 +7,9 @@ import { peutEcrire, type Lien } from "@/lib/social/amis";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { esc } from "@/lib/notify/gabarit";
 import { nettoyerPieces } from "@/lib/messages/piecesJointes";
+import { verdictGrossierete } from "@/lib/social/moderation";
+import { TYPES_MESSAGES, validerEnvoi, cadenceDepassee, CADENCE_FENETRE_MS, CADENCE_MAX } from "@/lib/messages/conversation";
+import { chargerMessages } from "@/lib/messages/charger";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 // Seules NOS pièces jointes (dépôt privé, /api/messages/piece) sont acceptées : un lien
@@ -28,16 +31,33 @@ function extrait(texte: string, max = 60): string {
   return `${(espace > max * 0.6 ? coupe.slice(0, espace) : coupe).trimEnd()}…`;
 }
 
+// GET = mes messages (les plus récents), pour le rafraîchissement en direct de l'écran.
+export async function GET() {
+  const sb = await createClient();
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { msgs, erreur } = await chargerMessages(sb, createAdminClient(), user.id);
+  // Une lecture ratée n'est pas « aucun message » : l'écran garde ce qu'il a.
+  if (erreur) return NextResponse.json({ error: "Lecture momentanément impossible" }, { status: 503 });
+  return NextResponse.json({ msgs });
+}
+
 // POST = envoyer un message (ou {action:"restore", id} pour restaurer).
 export async function POST(req: Request) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const admin = createAdminClient();
-  const b = await req.json() as { action?: string; id?: string; subject?: string; body?: string; attachments?: unknown; to?: string };
+  // ⚠️ UN CORPS ILLISIBLE OU FORGÉ FAISAIT UN 500 (06/12/2026) : `req.json()` levait sur un
+  // texte qui n'est pas du JSON, `b.body?.trim()` sur un nombre. 400, et on n'écrit rien.
+  const brut = await req.json().catch(() => null) as { action?: unknown; id?: unknown; subject?: unknown } | null;
+  if (!brut || typeof brut !== "object") return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
 
-  if (b.action === "restore" && b.id) {
-    const { data: row } = await admin.from("notifications").select("data").eq("id", b.id).eq("user_id", user.id).single();
+  if (brut.action === "restore") {
+    const b = { id: typeof brut.id === "string" ? brut.id : "" };
+    if (!b.id) return NextResponse.json({ error: "id requis" }, { status: 400 });
+    const { data: row } = await admin.from("notifications").select("data").eq("id", b.id).eq("user_id", user.id)
+      .in("type", [...TYPES_MESSAGES]).single();
     // ⚠️ « ok: true » ÉTAIT RENVOYÉ MÊME QUAND RIEN N'AVAIT ÉTÉ RESTAURÉ. Le filtre sur
     // `user_id` protège bien — un message d'autrui n'est jamais touché, vérifié — mais
     // la réponse affirmait le contraire de ce qui s'était passé. Un athlète dont la
@@ -51,8 +71,22 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  const v = validerEnvoi(brut);
+  if (!v.ok) return NextResponse.json({ error: v.erreur }, { status: v.statut });
+  // Plus d'objet dans la messagerie (30/09/2026) : un objet envoyé à la main reste lu comme texte.
+  const b = { ...v.envoi, subject: typeof brut.subject === "string" ? brut.subject.slice(0, 120) : "" };
   const atts = cleanAtt(b.attachments);
-  if (!b.body?.trim() && atts.length === 0) return NextResponse.json({ error: "Message vide" }, { status: 400 });
+  if (!b.body.trim() && atts.length === 0) return NextResponse.json({ error: "Message vide" }, { status: 400 });
+
+  // ⚠️ PAS D'INSULTES DANS LA MESSAGERIE, QUEL QUE SOIT LE DESTINATAIRE (06/12/2026). Le filtre
+  // ne couvrait que les messages entre athlètes ; il s'applique désormais aussi au coach, et
+  // relit les NOMS des pièces jointes (« connard.pdf » passait).
+  const vMsg = verdictGrossierete(`${b.subject}\n${b.body}\n${atts.map((a) => a.name).join("\n")}`);
+  if (!vMsg.propre) {
+    return NextResponse.json({ error: vMsg.mot
+      ? `Message refusé : « ${vMsg.mot} » n'a pas sa place ici.`
+      : "Message refusé : il contient une grossièreté.", motif: "grossierete" }, { status: 422 });
+  }
 
   // ── MESSAGE À UN AUTRE ATHLÈTE ─────────────────────────────────────────────
   //
@@ -60,8 +94,10 @@ export async function POST(req: Request) {
   // destinataire à l'écran n'empêche personne d'appeler cette route à la main avec
   // l'identifiant de son choix — et un athlète n'a pas à recevoir un message de
   // quelqu'un qu'il n'a pas choisi.
-  const destinataire = String(b.to ?? "").trim();
+  const destinataire = b.to;
   if (destinataire) {
+    // (Le filtre des grossièretés, exigé par Apple sur tout contenu adressé à un autre
+    // — règle 1.2 —, est passé plus haut, pour tous les messages.)
     const { data: liens, error: eLiens } = await admin.from("follows")
       .select("follower_id,following_id,status")
       .or(`follower_id.eq.${user.id},following_id.eq.${user.id}`)
@@ -75,6 +111,16 @@ export async function POST(req: Request) {
       // « pas ami » de l'autre laisserait deviner qui est inscrit.
       return NextResponse.json({ error: "Vous ne pouvez pas écrire à cet athlète." }, { status: 403 });
     }
+    // ⚠️ PAS D'INONDATION (06/12/2026) : rien n'empêchait un script d'envoyer mille messages à
+    // un ami en une minute. Une lecture en échec ne bloque pas l'envoi (la panne n'est pas un
+    // abus), elle se journalise.
+    const { data: recents, error: eCadence } = await admin.from("notifications").select("created_at")
+      .eq("user_id", user.id).eq("type", "athlete_message_sent")
+      .gte("created_at", new Date(Date.now() - CADENCE_FENETRE_MS).toISOString()).limit(CADENCE_MAX);
+    if (eCadence) console.error("[messages] cadence illisible :", eCadence.message);
+    else if (cadenceDepassee((recents ?? []).map((r) => r.created_at))) {
+      return NextResponse.json({ error: "Tu envoies beaucoup de messages d'un coup : patiente une minute." }, { status: 429 });
+    }
     // Les deux noms en une lecture. Celui du DESTINATAIRE est recopié dans le message :
     // la conversation doit rester nommée chez l'expéditeur même le jour où ils ne se
     // suivent plus — la liste d'amis, elle, ne le connaîtra plus.
@@ -86,7 +132,7 @@ export async function POST(req: Request) {
     const expediteur = nomDe(user.id) || "Un athlète";
     const contenu = {
       from: "athlete", from_id: user.id, from_name: expediteur, to_id: destinataire, to_name: nomDe(destinataire),
-      subject: String(b.subject ?? "").slice(0, 120), body: String(b.body ?? "").slice(0, 2000),
+      subject: b.subject, body: b.body,
       attachments: atts, ts: new Date().toISOString(),
     };
     // Deux lignes : celle du destinataire alimente sa boîte de réception, celle de
@@ -113,7 +159,7 @@ export async function POST(req: Request) {
     user_id: user.id, type: "client_message",
     title: (b.subject?.trim() || "Message").slice(0, 80),
     body: (b.body || (atts.length ? `📎 ${atts.length} pièce(s) jointe(s)` : "")).slice(0, 200),
-    data: { from: "client", subject: String(b.subject ?? "").slice(0, 120), body: String(b.body ?? "").slice(0, 2000), attachments: atts, ts: new Date().toISOString() },
+    data: { from: "client", subject: b.subject, body: b.body, attachments: atts, ts: new Date().toISOString() },
   }).select("id").single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -172,6 +218,7 @@ export async function DELETE(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id");
+  // Un message encore provisoire à l'écran (`tmp-…`) n'existe pas en base : 404 net.
   if (!id) return NextResponse.json({ error: "id requis" }, { status: 400 });
   const admin = createAdminClient();
   // ⚠️ LES QUATRE TYPES (30/09/2026). Seuls les messages avec le coach étaient acceptés :

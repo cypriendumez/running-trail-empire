@@ -98,7 +98,7 @@ test("chaque page porte un titre", () => {
     // l'erreur n'apparaît QU'AU BUILD (`tsc` et les tests passent). Son titre vit alors
     // dans un `layout.tsx` voisin, ce qui est la bonne réponse et non un contournement.
     const layout = f.replace(/page\.tsx$/, "layout.tsx");
-    if (existsSync(layout) && /export const metadata/.test(readFileSync(layout, "utf8"))) continue;
+    if (existsSync(layout) && /export (const|async function) (metadata|generateMetadata)/.test(readFileSync(layout, "utf8"))) continue;
     sansTitre.push(f);
   }
   assert.deepEqual(sansTitre, [],
@@ -114,7 +114,7 @@ test("aucune page « use client » n'exporte metadata", () => {
   for (const f of fichiers("src/app")) {
     const src = readFileSync(f, "utf8");
     if (!/^\s*["']use client["']/.test(src.split("\n").slice(0, 3).join("\n"))) continue;
-    if (/export const metadata|export async function generateMetadata/.test(src)) coupables.push(f);
+    if (/export (const|async function) (metadata|generateMetadata)\b/.test(src)) coupables.push(f);
   }
   assert.deepEqual(coupables, [],
     `ces fichiers « use client » exportent metadata — le build échouera :\n    ${coupables.join("\n    ")}`);

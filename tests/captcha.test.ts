@@ -220,17 +220,82 @@ void (async () => {
 
   await test("un clic avant le jeton ATTEND le jeton puis repart (Safari, 29/11/2026)", async () => {
     const messages = { attente: "A", indisponible: "BLOQUEUR", delai: "DELAI" };
-    const faux = (r: ResultatJeton, delais: number[] = []) => ({
-      current: { reinitialiser: () => {}, attendreJeton: async (d: number) => { delais.push(d); return r; } } as TurnstileRef,
+    /** Un faux widget : rend les résultats donnés, attente après attente ; compte les relances. */
+    const faux = (suite: ResultatJeton[], delais: number[] = [], relances = { n: 0 }) => ({
+      current: {
+        reinitialiser: () => {},
+        attendreJeton: async (d: number) => { delais.push(d); return suite[Math.min(delais.length - 1, suite.length - 1)]; },
+        relancer: () => { relances.n++; },
+        estVisible: () => relances.n > 0,
+      } as TurnstileRef,
     });
-    assert.equal(await jetonPourEnvoi(faux({ jeton: "ignore", bloque: false }), "deja-la", messages), "deja-la", "un jeton déjà là n'est pas utilisé");
+    const rien: ResultatJeton = { jeton: null, bloque: false };
+    assert.equal(await jetonPourEnvoi(faux([{ jeton: "ignore", bloque: false }]), "deja-la", messages), "deja-la", "un jeton déjà là n'est pas utilisé");
     const delais: number[] = [];
-    assert.equal(await jetonPourEnvoi(faux({ jeton: "arrive", bloque: false }, delais), null, messages), "arrive", "le jeton arrivé pendant l'attente n'est pas rendu");
-    assert.ok(delais[0] >= 10_000, `attente trop courte (${delais[0]} ms) : une relance de Cloudflare n'a pas le temps d'aboutir`);
-    assert.equal(await jetonPourEnvoi(faux({ jeton: null, bloque: false }), null, messages), null, "sans jeton, l'envoi n'est pas abandonné");
-    assert.equal(await jetonPourEnvoi(faux({ jeton: null, bloque: true }), null, messages), null);
-    assert.equal(await jetonPourEnvoi(faux({ jeton: null, bloque: false, abandonne: true }), null, messages), null);
+    const sansRelance = { n: 0 };
+    assert.equal(await jetonPourEnvoi(faux([{ jeton: "arrive", bloque: false }], delais, sansRelance), null, messages), "arrive", "le jeton arrivé pendant l'attente n'est pas rendu");
+    assert.equal(sansRelance.n, 0, "le widget est relancé alors que son jeton est arrivé");
+    assert.equal(await jetonPourEnvoi(faux([rien]), null, messages), null, "sans jeton, l'envoi n'est pas abandonné");
+    assert.equal(await jetonPourEnvoi(faux([{ jeton: null, bloque: true }]), null, messages), null);
+    assert.equal(await jetonPourEnvoi(faux([{ jeton: null, bloque: false, abandonne: true }]), null, messages), null);
     assert.equal(await jetonPourEnvoi({ current: null }, null, messages), null, "widget absent : l'envoi n'est pas abandonné");
+    // Script bloqué ou page quittée : relancer ne servirait à rien.
+    for (const r of [{ jeton: null, bloque: true }, { jeton: null, bloque: false, abandonne: true }] as ResultatJeton[]) {
+      const rel = { n: 0 };
+      await jetonPourEnvoi(faux([r], [], rel), null, messages);
+      assert.equal(rel.n, 0, `widget relancé pour rien (${JSON.stringify(r)})`);
+    }
+  });
+
+  const src0 = () => code("src/components/auth/Turnstile.tsx");
+  await test("un widget MUET est relancé, visible, au lieu d'être attendu sans fin (Safari, 02/12/2026)", async () => {
+    // Capture de Cyprien : « Vérification anti-robot en cours » puis « n'aboutit pas », deux fois de
+    // suite au journal (12 h 05, 12 h 06 UTC), aucune erreur du widget : le widget invisible ne
+    // répondait plus, et chaque clic attendait le même widget bloqué jusqu'au rechargement.
+    const messages = { attente: "A", indisponible: "BLOQUEUR", delai: "DELAI" };
+    const delais: number[] = [];
+    const relances = { n: 0 };
+    const w = {
+      current: {
+        reinitialiser: () => {},
+        attendreJeton: async (d: number) => { delais.push(d); return relances.n > 0 ? { jeton: "apres-relance", bloque: false } : { jeton: null, bloque: false }; },
+        relancer: () => { relances.n++; },
+        estVisible: () => relances.n > 0,
+      } as TurnstileRef,
+    };
+    assert.equal(await jetonPourEnvoi(w, null, messages), "apres-relance", "le jeton du widget relancé n'est pas utilisé");
+    assert.equal(relances.n, 1, "un widget muet n'est pas relancé");
+    assert.equal(delais.length, 2);
+    assert.ok(delais[0] <= 8_000, `première attente trop longue (${delais[0]} ms) avant de relancer un widget muet`);
+    assert.ok(delais[1] >= 10_000, `attente après la relance trop courte (${delais[1]} ms) : la case n'a pas le temps d'être cochée`);
+    // Toujours rien après la relance : l'échec est dit, sans boucle de relances.
+    const rel2 = { n: 0 };
+    const delais2: number[] = [];
+    const toujoursRien = { current: { reinitialiser: () => {}, attendreJeton: async (d: number) => { delais2.push(d); return { jeton: null, bloque: false }; }, relancer: () => { rel2.n++; }, estVisible: () => rel2.n > 0 } as TurnstileRef };
+    assert.equal(await jetonPourEnvoi(toujoursRien, null, messages), null);
+    assert.equal(rel2.n, 1, "le widget est relancé en boucle");
+    // Relecture du 02/12 : au clic SUIVANT, le widget est visible (case peut-être en cours) — on
+    // l'attend sans le relancer, sinon chaque clic effacerait la case et coûterait 21 s.
+    assert.equal(await jetonPourEnvoi(toujoursRien, null, messages), null);
+    assert.equal(rel2.n, 1, "un second clic détruit le widget visible et sa case en cours");
+    assert.deepEqual(delais2.slice(2), [delais2[1]], "au second clic, l'attente n'est pas directement la longue");
+    assert.match(src0(), /relancer: \(\) => \{ if \(relance\.current\) return; relance\.current = true; setRelances\(\(n\) => n \+ 1\); \}/, "le composant relance plusieurs fois par page");
+    // Le widget relancé se MONTRE (case, « Succès », message de Cloudflare), et il est bien recréé.
+    const src = code("src/components/auth/Turnstile.tsx");
+    assert.match(src, /appearance: relances > 0 \? "always" : "interaction-only"/, "le widget relancé reste invisible : la personne ne voit toujours rien");
+    assert.match(src, /\}, \[langue, publier, a, relances\]\);/, "relancer ne recrée pas le widget");
+    assert.match(src, /noterErreur\("pas de jeton après 6 s, widget relancé \(visible\)"\)/, "un widget muet ne laisse aucune trace au journal");
+    assert.match(src, /"unsupported-callback": \(\) => noterErreur\(/, "un navigateur refusé par Cloudflare ne laisse aucune trace");
+    assert.match(src, /"timeout-callback": \(\) => noterErreur\(/, "une case non cochée à temps ne laisse aucune trace");
+  });
+
+  await test("les messages du widget disent le navigateur, et rien de plus", () => {
+    const src = code("src/components/auth/Turnstile.tsx");
+    assert.match(src, /message: `Turnstile \(navigateur, \$\{familleNavigateur\(\)\}\) : erreur \$\{code\}`/);
+    assert.doesNotMatch(src.slice(src.indexOf("function noterErreur")), /navigator\.userAgent/, "l'empreinte complète du navigateur part au journal");
+  });
+
+  await test("l'envoi dit pourquoi il abandonne (bloqueur, délai, page quittée)", () => {
     // Quel message : seul un script BLOQUÉ parle de bloqueur de publicité.
     const src = code("src/components/auth/Turnstile.tsx");
     assert.match(src, /toast\.error\(bloque \? messages\.indisponible : messages\.delai/, "un simple délai est attribué à un bloqueur de publicité");

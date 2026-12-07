@@ -24,7 +24,7 @@ const ONGLETS = [
 export function PerfTabs() {
   const pathname = usePathname();
   return (
-    <div className="mb-6 flex gap-1 overflow-x-auto rounded-xl bg-zinc-100 p-1">
+    <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-zinc-100 p-1">
       {ONGLETS.map(({ href, label, icon: Icon }) => {
         const actif = pathname === href || pathname.startsWith(href + "/");
         return (

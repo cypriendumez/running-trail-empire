@@ -4,16 +4,118 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Pacevo</title>
+  <!--
+    LA PAGE DE SECOURS DE L'APPLI (réglage `server.errorPath` de capacitor.config.ts).
+
+    Capacitor l'affiche chaque fois qu'un chargement de page échoue : pas de réseau au lancement,
+    zone blanche en pleine sortie, site injoignable, et aussi quand une navigation est annulée par
+    la suivante. Elle vit DANS l'appli (aucun fichier externe, aucune requête) et dit la vérité :
+      · téléphone hors ligne : « Pas de connexion », et elle repart seule dès que le réseau revient ;
+      · téléphone en ligne mais page en échec : « Pacevo ne répond pas », avec « Réessayer ».
+
+    « Repartir » = ouvrir le tableau de bord À LA PLACE de cette page (`location.replace`).
+    ⚠️ Jamais `history.back()` : après deux échecs de suite, la page précédente est cette même
+    page de secours, ou il n'y en a pas, et le bouton ne ferait plus rien (constaté à la relecture
+    du 02/12/2026, avant tout envoi à Apple).
+    ⚠️ Une seule tentative à la fois (`enCours`) : en lancer une seconde annule la première, et
+    Capacitor réaffiche alors cette page comme pour un échec ; un doigt impatient sur un réseau
+    lent ramenait donc toujours ici.
+    Les tentatives automatiques sont espacées (ESPACE_MS, retenu dans sessionStorage parce qu'un
+    échec RECHARGE cette page) : sinon un site réellement en panne ferait clignoter l'écran.
+  -->
   <style>
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: -apple-system, system-ui, sans-serif; background: #fafafa; color: #11201d; text-align: center; padding: 24px; box-sizing: border-box; }
-    button { margin-top: 20px; padding: 12px 22px; border: 0; border-radius: 999px; background: #059669; color: #fff; font-size: 16px; font-weight: 600; }
+    html, body { height: 100%; }
+    body { margin: 0; display: grid; place-items: center; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: #FAFAFA; color: #18181B; text-align: center; padding: 24px; padding-top: calc(24px + env(safe-area-inset-top)); padding-bottom: calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; -webkit-text-size-adjust: 100%; }
+    main { max-width: 22rem; }
+    .pastille { width: 72px; height: 72px; margin: 0 auto 20px; border-radius: 20px; background: #E7F4EE; display: grid; place-items: center; }
+    h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.25; font-weight: 600; }
+    p { margin: 0; font-size: 16px; line-height: 1.5; color: #52525B; }
+    button { margin-top: 24px; min-height: 48px; padding: 12px 28px; border: 0; border-radius: 999px; background: #047857; color: #fff; font: inherit; font-weight: 600; }
+    button:active { background: #065F46; }
+    button:disabled { opacity: .55; }
+    #etat { min-height: 1.5em; margin-top: 14px; font-size: 14px; color: #71717A; }
   </style>
 </head>
 <body>
   <main>
-    <h1>Pacevo</h1>
-    <p>Pas de connexion pour l'instant. Ton plan t'attend dès que le réseau revient.</p>
-    <button onclick="location.href='https://pacevo.fr/dashboard'">Réessayer</button>
+    <div class="pastille" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.9a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="M3 3l18 18"/>
+      </svg>
+    </div>
+    <h1 id="titre">Pas de connexion</h1>
+    <p id="texte">Ton plan t’attend : il revient dès que le réseau est là.</p>
+    <button id="bouton" type="button">Réessayer</button>
+    <p id="etat" role="status" aria-live="polite"></p>
   </main>
+  <script>
+    (function () {
+      var ACCUEIL = "https://pacevo.fr/dashboard";
+      var ESPACE_MS = 20000; // entre deux tentatives automatiques
+      var CLE = "pacevo_secours_tentative";
+      var ATTENTE_MAX_MS = 75000; // au-delà, le bouton redevient utilisable
+      var TEXTES = {
+        fr: { horsTitre: "Pas de connexion", horsTexte: "Ton plan t’attend : il revient dès que le réseau est là.", panneTitre: "Pacevo ne répond pas", panneTexte: "La page n’a pas pu s’ouvrir. Réessaie dans un instant.", bouton: "Réessayer", essai: "Nouvelle tentative…" },
+        en: { horsTitre: "No connection", horsTexte: "Your plan is waiting: it comes back as soon as the network does.", panneTitre: "Pacevo is not responding", panneTexte: "The page could not open. Try again in a moment.", bouton: "Try again", essai: "Trying again…" },
+        de: { horsTitre: "Keine Verbindung", horsTexte: "Dein Plan wartet: Er ist zurück, sobald das Netz wieder da ist.", panneTitre: "Pacevo antwortet nicht", panneTexte: "Die Seite konnte nicht geöffnet werden. Versuch es gleich noch einmal.", bouton: "Erneut versuchen", essai: "Neuer Versuch…" },
+        es: { horsTitre: "Sin conexión", horsTexte: "Tu plan te espera: vuelve en cuanto haya red.", panneTitre: "Pacevo no responde", panneTexte: "No se ha podido abrir la página. Inténtalo de nuevo en un momento.", bouton: "Reintentar", essai: "Nuevo intento…" },
+        pt: { horsTitre: "Sem ligação", horsTexte: "O teu plano espera por ti: volta assim que houver rede.", panneTitre: "A Pacevo não responde", panneTexte: "Não foi possível abrir a página. Tenta de novo daqui a pouco.", bouton: "Tentar de novo", essai: "Nova tentativa…" }
+      };
+      var langue = String(navigator.language || "fr").slice(0, 2).toLowerCase();
+      var T = TEXTES[langue] || TEXTES.fr;
+      document.documentElement.lang = TEXTES[langue] ? langue : "fr";
+      var titre = document.getElementById("titre"), texte = document.getElementById("texte");
+      var bouton = document.getElementById("bouton"), etat = document.getElementById("etat");
+      bouton.textContent = T.bouton;
+
+      var enCours = false; // une tentative est partie : on attend son issue
+
+      function enLigne() { return navigator.onLine !== false; }
+      function afficher() {
+        // Pendant une tentative, le titre ne bouge pas : « Pacevo ne répond pas » s'afficherait
+        // à l'instant même où le réseau revient, avant d'avoir demandé quoi que ce soit.
+        if (!enCours) {
+          titre.textContent = enLigne() ? T.panneTitre : T.horsTitre;
+          texte.textContent = enLigne() ? T.panneTexte : T.horsTexte;
+        }
+        etat.textContent = enCours ? T.essai : "";
+        bouton.disabled = enCours;
+      }
+      function repartir() {
+        if (enCours) return;
+        enCours = true;
+        afficher();
+        // Si la tentative n'aboutit ni n'échoue (elle recharge cette page), le bouton revient.
+        setTimeout(function () { enCours = false; afficher(); }, ATTENTE_MAX_MS);
+        location.replace(ACCUEIL);
+      }
+      // Une tentative automatique au plus toutes les ESPACE_MS, et seulement si le téléphone se dit
+      // en ligne. Le stockage peut manquer : dans ce cas on ne tente rien tout seul, le bouton reste.
+      function tentativeAutomatique() {
+        if (enCours || !enLigne()) return;
+        try {
+          var ecoule = Date.now() - Number(sessionStorage.getItem(CLE) || 0);
+          if (ecoule >= 0 && ecoule < ESPACE_MS) return;
+          sessionStorage.setItem(CLE, String(Date.now()));
+        } catch (e) { return; }
+        repartir();
+      }
+
+      bouton.addEventListener("click", repartir);
+      window.addEventListener("online", function () { tentativeAutomatique(); afficher(); });
+      window.addEventListener("offline", afficher);
+      document.addEventListener("visibilitychange", function () { tentativeAutomatique(); afficher(); });
+      // Page ressortie telle quelle de l'historique (geste « retour ») : sa tentative n'a plus cours.
+      window.addEventListener("pageshow", function (e) {
+        if (!e || !e.persisted) return;
+        enCours = false; tentativeAutomatique(); afficher();
+      });
+      afficher();
+      // Arrivée ici alors que le téléphone est en ligne (navigation annulée, erreur passagère) : un
+      // nouvel essai après une seconde, puis un coup d'œil régulier tant que la page reste affichée.
+      setTimeout(tentativeAutomatique, 1000);
+      setInterval(tentativeAutomatique, 5000);
+    })();
+  </script>
 </body>
 </html>

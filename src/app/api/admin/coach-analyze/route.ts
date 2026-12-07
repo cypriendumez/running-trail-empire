@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 
@@ -18,13 +19,17 @@ export async function POST(req: Request) {
   if (!user_id) return NextResponse.json({ error: "user_id requis" }, { status: 400 });
 
   const admin = createAdminClient();
+  // Un outil de l'admin n'envoie pas non plus le dossier d'un coureur à Gemini sans son accord IA (06/12/2026).
+  if (!(await accordIADuCompte(admin, user_id))) {
+    return NextResponse.json({ error: "Ce coureur n'a pas donné son accord pour les textes rédigés par IA : rien n'est envoyé à Gemini." }, { status: 409 });
+  }
   const [profileRes, workoutsRes, hrvRes, sleepRes, baselineRes, planRes, memoRes] = await Promise.all([
     admin.from("profiles").select("full_name,age,weight_kg,height_cm").eq("id", user_id).single(),
     admin.from("workouts").select("title,type,date,distance_km,elevation_gain_m,duration_seconds,avg_hr,max_hr,avg_pace_min_km,avg_cadence_spm,tss,stride_length_m").eq("user_id", user_id).order("date", { ascending: false }).limit(25),
     admin.from("hrv_data").select(COLONNES_VFC).eq("user_id", user_id).order("date", { ascending: false }).limit(14),
     admin.from("sleep_data").select("total_sleep_min,sleep_score,body_battery_end").eq("user_id", user_id).order("date", { ascending: false }).limit(1).single(),
     admin.from("performance_baselines").select("vma_kmh,max_hr,resting_hr").eq("user_id", user_id).order("tested_at", { ascending: false }).limit(1).single(),
-    admin.from("training_plans").select("race_date, goal:name").eq("user_id", user_id).eq("is_active", true).single(),
+    admin.from("training_plans").select("race_date, goal:name").eq("user_id", user_id).eq("is_active", true).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     admin.from("notifications").select("data,created_at").eq("user_id", user_id).eq("type", "session_ai_analysis").order("created_at", { ascending: false }).limit(3),
   ]);
 
@@ -42,7 +47,11 @@ export async function POST(req: Request) {
   const memo = (memoRes.data ?? []) as { data?: { date?: string; analysis?: string } }[];
   const memoTxt = memo.length ? memo.map((m) => `- ${m.data?.date ?? "?"} : ${(m.data?.analysis ?? "").replace(/\s+/g, " ").slice(0, 280)}`).join("\n  ") : "aucune pour l'instant";
 
-  const prompt = `Tu es le coach running/trail expert et PRÉCIS de ${p?.full_name ?? "cet athlète"}. Analyse sa charge des 2 dernières semaines et prescris LA séance optimale pour aujourd'hui.
+  // Une IA qui rédige un BROUILLON pour l'éditeur, jamais « le coach » (audit juridique du
+  // 30/11/2026). Rien ici n'est écrit chez le coureur : la réponse revient à l'écran admin.
+  // Le prénom seul (premier mot du profil) part au modèle, comme pour le coureur (06/12/2026).
+  const prenom = String(p?.full_name ?? "").trim().split(/\s+/)[0] || "cet athlète";
+  const prompt = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON PRÉCIS pour l'éditeur de Pacevo, à propos de ${prenom}. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme son coach ni comme une personne. Analyse sa charge des 2 dernières semaines et prescris LA séance optimale pour aujourd'hui.
 
 PROFIL : ${p?.age ?? "?"} ans · ${p?.weight_kg ?? "?"} kg · VMA ${base?.vma_kmh ?? "?"} km/h · FC max ${base?.max_hr ?? "?"} · FC repos ${base?.resting_hr ?? "?"}
 RÉCUPÉRATION : VFC ${hrv ? `${hrv.hrv_ms} ms, ${precisionMetrique(serie.metrique)}, le ${hrv.date} (${hrv.physiological_state} face à sa base)` : "non synchronisée"} · sommeil ${sleep?.sleep_score ?? "non synchronisé"}

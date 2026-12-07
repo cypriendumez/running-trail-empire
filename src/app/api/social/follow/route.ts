@@ -102,7 +102,7 @@ export async function POST(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
 
-  const { athleteId } = await req.json().catch(() => ({})) as { athleteId?: string };
+  const { athleteId, seulementSuivre } = await req.json().catch(() => ({})) as { athleteId?: string; seulementSuivre?: unknown };
   if (!athleteId) return NextResponse.json({ error: "Athlète manquant" }, { status: 400 });
   // La base porte déjà la contrainte `follows_pas_soi_meme`, mais un 500 SQL est une
   // mauvaise réponse à une erreur prévisible : on répond proprement.
@@ -113,6 +113,17 @@ export async function POST(req: Request) {
     .select("follower_id").eq("follower_id", user.id).eq("following_id", athleteId).maybeSingle();
   // Une lecture en échec n'est pas « je ne le suis pas » : insérer donnerait un doublon refusé.
   if (eLecture) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
+
+  // « Suivre en retour » de la messagerie (06/12/2026) : un écran périmé (autre onglet, autre
+  // appareil) ne doit JAMAIS transformer « suivre » en « ne plus suivre ». Ce mode ne retire rien :
+  // déjà suivi (ou demandé), on répond l'état tel qu'il est.
+  if (existing && seulementSuivre === true) {
+    const { data: ligne, error: eStatut } = await sb.from("follows")
+      .select("status").eq("follower_id", user.id).eq("following_id", athleteId).maybeSingle();
+    if (eStatut) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
+    const statut = (ligne as { status?: string } | null)?.status ?? "accepted";
+    return NextResponse.json({ following: statut === "accepted", etat: etatDeStatut(statut) });
+  }
 
   if (existing) {
     /**

@@ -17,8 +17,9 @@ import { formatDateCivile } from "@/lib/time/fuseau";
 import { getAccountLang } from "@/lib/i18n/serverLang";
 import { T, fill } from "@/lib/i18n/translations";
 import { fmtNombre, SANS_VALEUR } from "@/lib/i18n/nombres";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Activités" };
+export const generateMetadata = metadataTitre("activites");
 
 /** Une page de fil. Chaque trace pesant ~40 Ko côté serveur, on n'en charge pas 50. */
 const PAR_PAGE = 15;
@@ -26,9 +27,11 @@ const PAR_PAGE = 15;
 // Carte pleine largeur. Ces dimensions sont un REPÈRE INTERNE, pas des pixels d'écran :
 // le SVG les met à l'échelle du cadre réel. Le parcours peut donc occuper presque tout
 // l'espace — plus besoin de le confiner dans une bande centrale pour protéger le mobile.
-// Rapport 38/15, repris tel quel dans la classe `aspect-[38/15]` du cadre.
-const LARGEUR = 760, HAUTEUR = 300;
-const MARGE_X = 46, MARGE_Y = 30;
+// Rapport 38/21 (≈ 1,8), proche des cartes du fil de Strava.
+// La carte était en 38/15 : un bandeau de 270 px de haut, « pas professionnel » à côté de
+// Strava (05/12/2026). Plus haute, elle laisse voir le quartier autour du parcours.
+const LARGEUR = 760, HAUTEUR = 420;
+const MARGE_X = 46, MARGE_Y = 40;
 // ⚠️ Clé PUBLIQUE par conception (les tuiles sont demandées par le navigateur), et
 // c'est la SEULE variable de carte lisible ici : sans elle on retombe sur les tuiles
 // OpenStreetMap, qui font 256 px et non 512 — d'où `tailleTuileDe`, sans quoi toute
@@ -41,7 +44,7 @@ const duree = (s: number) => {
   return h > 0 ? `${h} h ${String(m).padStart(2, "0")}` : `${m} min`;
 };
 const allure = (sec: number, km: number, lang: string) => {
-  const p = sec / km, m = Math.floor(p / 60), s = Math.round(p % 60);
+  const p = sec / km, m = Math.floor(Math.round(p) / 60), s = (Math.round(p) % 60);
   const [mm, ss] = s === 60 ? [m + 1, 0] : [m, s];
   return `${mm}:${String(ss).padStart(2, "0")}${lang === "fr" ? " /km" : "/km"}`;
 };
@@ -82,7 +85,7 @@ export default async function ActivitesPage({ searchParams }: { searchParams: Pr
   // message ferait chercher un bug d'import là où c'est le serveur qui n'a pas répondu.
   if (estUnePanne(lecture)) {
     return (
-      <div className="mx-auto w-full max-w-3xl sm:px-4 sm:py-8">
+      <div className="mx-auto w-full max-w-4xl sm:px-4 sm:pb-8">
         <PerfTabs />
         <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
@@ -144,9 +147,12 @@ export default async function ActivitesPage({ searchParams }: { searchParams: Pr
   });
 
   return (
-    <div className="mx-auto w-full max-w-3xl sm:px-4 sm:py-8">
+    <div className="mx-auto w-full max-w-4xl sm:px-4 sm:pb-8">
       <PerfTabs />
-      <header className="mb-6">
+      {/* Pas de marge haute en plus de celle du tableau de bord : les deux s'additionnaient
+          en 56 px de vide au-dessus des onglets, et la carte de la première sortie
+          tombait à moitié sous la ligne de flottaison (signalé le 05/12/2026). */}
+      <header className="mb-4">
         <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">{d["feed.title"]}</h1>
         <p className="mt-1 text-sm text-zinc-500">
           {lignes.length

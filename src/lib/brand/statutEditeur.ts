@@ -38,3 +38,38 @@ export function statutEditeur(env: Record<string, string | undefined> = process.
   const v = (env.EDITEUR_STATUT ?? "").trim();
   return v.length >= 10 ? v : STATUT_A_COMPLETER;
 }
+
+/**
+ * LE N° SIREN PUBLIÉ DANS LE STATUT — ou `null` tant qu'il n'y en a pas de plausible.
+ *
+ * ⚠️ IL OUVRE LA VENTE (`lib/billing/vente`, audit du 30/11/2026, B1). Encaisser avant
+ * l'immatriculation, c'est exercer hors de tout régime déclaré. Le SIREN se lit DANS
+ * `EDITEUR_STATUT`, la phrase même que les mentions légales publient, et nulle part
+ * ailleurs : une seconde variable « SIREN » pourrait ouvrir la vente alors que la page
+ * légale dit encore « SIREN à venir ». Ici, la vente s'ouvre parce que le numéro EST publié.
+ *
+ * On ne retient qu'un numéro PLAUSIBLE : ANNONCÉ par « SIREN » ou « SIRET » (« n° » et « : »
+ * admis), de neuf chiffres (ou un SIRET de quatorze, dont les neuf premiers sont le SIREN),
+ * espaces admis, avec la clé de Luhn que l'Insee applique à tout SIREN. « SIREN à venir », une
+ * date, un téléphone ou un code qui passerait la clé de Luhn par hasard n'ouvrent rien.
+ */
+export function sirenEditeur(env: Record<string, string | undefined> = process.env): string | null {
+  const statut = (env.EDITEUR_STATUT ?? "").trim();
+  for (const m of statut.matchAll(/\bSIRE[NT]\b\s*(?:n\s*[°o]\.?\s*)?:?\s*(\d(?:[   ]?\d)*)/gi)) {
+    const chiffres = m[1].replace(/\D/g, "");
+    const siren = chiffres.length === 9 ? chiffres : chiffres.length === 14 ? chiffres.slice(0, 9) : null;
+    if (siren && cleLuhnValide(siren)) return siren;
+  }
+  return null;
+}
+
+/** Clé de Luhn : un chiffre sur deux doublé en partant de la droite, la somme finit par 0. */
+function cleLuhnValide(chiffres: string): boolean {
+  let somme = 0;
+  for (let i = 0; i < chiffres.length; i++) {
+    let c = Number(chiffres[chiffres.length - 1 - i]);
+    if (i % 2 === 1) { c *= 2; if (c > 9) c -= 9; }
+    somme += c;
+  }
+  return somme % 10 === 0;
+}

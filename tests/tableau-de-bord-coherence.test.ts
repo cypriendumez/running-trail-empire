@@ -77,7 +77,7 @@ test("un score de sommeil invalide n'est pas un signal de fatigue", () => {
 
 test("montre reliée mais muette : on ne lui demande pas de connecter sa montre", () => {
   assert.match(BENTO, /cle === "dash\.ready\.none" && montreReliee \? "dash\.ready\.muette" : cle/);
-  assert.match(codeNu("src/app/dashboard/page.tsx"), /montreReliee=\{!!\(profileRes\.data as \{ intervals_api_key\?: string \| null \} \| null\)\?\.intervals_api_key\}/,
+  assert.match(codeNu("src/app/dashboard/page.tsx"), /montreReliee=\{!!\(profileRes\.data as \{ intervals_api_key\?: string \| null \} \| null\)\?\.intervals_api_key && !cleApiCoupee\(/,
     "la page ne dit plus au tableau de bord qu'une montre est reliée");
   for (const lang of ["fr", "en", "de", "es", "pt"] as const) {
     const dico = T[lang] as Record<string, string>;
@@ -363,7 +363,8 @@ const PAGE = codeNu("src/app/dashboard/page.tsx");
 test("la séance du coach se choisit au jour de l'athlète, et sa date voyage avec elle", () => {
   assert.match(PAGE, /const today = streakToday;/, "la séance du jour se filtre de nouveau sur le jour de Paris");
   assert.doesNotMatch(PAGE, /aujourdhui\(FUSEAU_DEFAUT\)/);
-  assert.match(PAGE, /i18n: cn\.data\.i18n, date: cn\.data\.date \?\? null \}/, "la date de la séance n'est plus transmise");
+  // `, ia: …` suit depuis le 30/11/2026 (séance proposée par IA et publiée par l'éditeur).
+  assert.match(PAGE, /i18n: cn\.data\.i18n, date: cn\.data\.date \?\? null(, ia: cn\.data\.ia === true)? \}/, "la date de la séance n'est plus transmise");
   assert.match(BENTO, /dateCoach !== jour\s*\? t\("dash\.coach\.badgeLe"/, "une séance d'un autre jour est de nouveau annoncée « Séance du jour »");
   assert.equal((BENTO.match(/\{badgeCoach\}/g) ?? []).length, 2, "un badge écrit encore « Séance du jour » sans regarder la date");
 });

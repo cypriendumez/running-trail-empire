@@ -27,7 +27,8 @@
  */
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
 import { traceStockee } from "../src/lib/parcours/tracesStockees";
-import { pointsDeMesure, reliefDepuisAltitudes, altitudes, SPEED, CLIMB, KCAL, fmtDuree, reliefQuiCoute, type LL } from "./parcours-importer";
+import { pointsDeMesure, reliefDepuisAltitudes, altitudes, KCAL, fmtDuree, type LL } from "./parcours-importer";
+import { SPEED, dureeEstimeeMin, difficulteEffort, type SportEffort } from "../src/lib/trail/effort";
 import { POINTS_MAX } from "../src/lib/trail/altitude";
 import { arreterSiDepasse, seuil } from "./garde-fous";
 
@@ -50,13 +51,11 @@ export type Relief = { dp: number; dm: number; min: number; max: number; pente: 
  */
 export function champsDuRelief(p: { sport: string; distance_km: number }, r: Relief) {
   const km = p.distance_km;
-  const relief = reliefQuiCoute(r.dp, r.dm);
-  const duree = Math.round((km / (SPEED[p.sport] ?? SPEED["Randonnée"])) * 60 + (relief / 100) * (CLIMB[p.sport] ?? CLIMB["Randonnée"]));
-  const w = p.sport === "Trail" || p.sport === "Randonnée" || p.sport === "VTT" ? 1.3 : 1;
-  const effort = km + (relief / 100) * w;
+  const sport: SportEffort = p.sport in SPEED ? (p.sport as SportEffort) : "Randonnée";
+  const duree = Math.round(dureeEstimeeMin(sport, km, r.dp, r.dm));
   return {
     denivele_positif_m: r.dp, denivele_negatif_m: r.dm, altitude_min_m: r.min, altitude_max_m: r.max, pente_max_pct: r.pente,
-    difficulte: effort < 12 ? "Facile" : effort < 28 ? "Moyen" : "Difficile",
+    difficulte: difficulteEffort(sport, km, r.dp, r.dm),
     temps_estime: fmtDuree(duree), duree_min: duree,
     calories_kcal: Math.round(km * (KCAL[p.sport] ?? KCAL["Randonnée"]) + r.dp * 0.9),
     confiance_denivele: "IGN RGE ALTI", mesure_relief_v: MESURE_RELIEF_V,

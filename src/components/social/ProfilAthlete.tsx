@@ -18,6 +18,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { lienAmi } from "@/lib/social/amisLiens";
 import { BoutonSuivre } from "./BoutonSuivre";
+import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { PROFIL_I18N, avecPrenom, type ProfilDict } from "./profilI18n";
 
 /** Une séance telle qu'un autre athlète la voit : les colonnes publiques, rien d'autre. */
@@ -69,7 +70,7 @@ export function chiffresActivite(a: ActivitePublique): { k: "distance" | "duree"
   const s = typeof a.duration_seconds === "number" && a.duration_seconds > 0 ? a.duration_seconds : null;
   if (km) out.push({ k: "distance", v: `${km.toFixed(2).replace(".", ",")} km` });
   if (s) {
-    const h = Math.floor(s / 3600), mi = Math.floor((s % 3600) / 60), se = Math.round(s % 60);
+    const h = Math.floor(Math.round(s) / 3600), mi = Math.floor((Math.round(s) % 3600) / 60), se = (Math.round(s) % 60);
     out.push({ k: "duree", v: h > 0 ? `${h} h ${String(mi).padStart(2, "0")}` : `${mi} min ${String(se).padStart(2, "0")}` });
   }
   // L'allure n'a de sens qu'à pied, et seulement si distance ET durée sont mesurées.
@@ -215,8 +216,9 @@ export function ProfilAthlete({ profil, activites }: { profil: ProfilVu; activit
                 className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 text-zinc-700 hover:bg-zinc-50">
                 <Share2 className="h-4 w-4" />
               </button>
-              {/* « … » : bloquer, comme Strava. Pas sur son propre profil ni en aperçu. */}
-              {!profil.soiMeme && !profil.apercu && !profil.bloque && (
+              {/* « … » : signaler et bloquer, comme Strava. Pas sur son propre profil ni en
+                  aperçu. Un athlète déjà bloqué reste signalable (audit des stores, 30/11/2026). */}
+              {!profil.soiMeme && !profil.apercu && (
                 <div className="relative">
                   <button type="button" onClick={() => setMenu((m) => !m)} aria-label={d.plusOptions} aria-expanded={menu} title={d.plusOptions}
                     className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 text-zinc-700 hover:bg-zinc-50">
@@ -224,10 +226,13 @@ export function ProfilAthlete({ profil, activites }: { profil: ProfilVu; activit
                   </button>
                   {menu && (
                     <div className="absolute right-0 top-12 z-20 w-56 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xl">
-                      <button type="button" onClick={basculerBlocage} disabled={occupe}
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-red-600 hover:bg-red-50">
-                        <Ban className="h-4 w-4" />{avecPrenom(d.bloquer, prenom)}
-                      </button>
+                      <BoutonSignaler type="profil" id={profil.id} variante="ligne" />
+                      {!profil.bloque && (
+                        <button type="button" onClick={basculerBlocage} disabled={occupe}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-red-600 hover:bg-red-50">
+                          <Ban className="h-4 w-4" />{avecPrenom(d.bloquer, prenom)}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

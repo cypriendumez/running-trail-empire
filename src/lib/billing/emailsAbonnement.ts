@@ -45,6 +45,52 @@ function enHtml(paragraphes: string[]): string {
 
 const signature = `${EDITEUR.nom} — ${EDITEUR.email}`;
 
+// ── ABONNEMENT PAYÉ DANS L'APPLI (04/12/2026) ────────────────────────────────────
+//
+// Pacevo doit à l'abonné de l'appli le même accusé et le même rappel qu'à celui du site.
+// Mais la boutique qui a encaissé (Apple, pour notre compte) est la seule à pouvoir
+// rembourser ou arrêter le renouvellement : le message dit donc OÙ le faire, sans rien
+// promettre que Pacevo ne peut pas faire lui-même. Ces e-mails ne sont pas des écrans de
+// l'appli : ils peuvent nommer la boutique (la règle 2.3.10 vise l'appli).
+
+/** La boutique qui a encaissé, telle que l'état d'abonnement la connaît. */
+export type MagasinAchat = "apple" | "google" | null;
+
+type TexteBoutique = {
+  /** Le nom de la boutique, article compris, pour « c'est {b} qui… ». */
+  nom: Record<"apple" | "autre", string>;
+  /** Où l'on arrête le renouvellement. Apple : la formule de SES conditions (France,
+   *  14/09/2026, « section Gérer les abonnements des réglages de votre compte ») ; aucun
+   *  chemin d'écran, qui changerait sans prévenir. Google : rien de vérifié, texte neutre. */
+  reglages: Record<"apple" | "autre", string>;
+};
+
+const BOUTIQUE: Record<Lang, TexteBoutique> = {
+  fr: {
+    nom: { apple: "Apple", autre: "la boutique d'applications de ton téléphone" },
+    reglages: { apple: "dans la section « Gérer les abonnements » des réglages de ton compte Apple", autre: "dans la gestion des abonnements de ton compte" },
+  },
+  en: {
+    nom: { apple: "Apple", autre: "your phone's app store" },
+    reglages: { apple: "in the subscription management section of your Apple account settings", autre: "in your account's subscription settings" },
+  },
+  de: {
+    nom: { apple: "Apple", autre: "der App-Store deines Telefons" },
+    reglages: { apple: "in der Abo-Verwaltung in den Einstellungen deines Apple-Kontos", autre: "in der Abo-Verwaltung deines Kontos" },
+  },
+  es: {
+    nom: { apple: "Apple", autre: "la tienda de aplicaciones de tu teléfono" },
+    reglages: { apple: "en la gestión de suscripciones de los ajustes de tu cuenta de Apple", autre: "en la gestión de suscripciones de tu cuenta" },
+  },
+  pt: {
+    nom: { apple: "a Apple", autre: "a loja de aplicações do teu telemóvel" },
+    reglages: { apple: "na gestão de subscrições das definições da tua conta Apple", autre: "na gestão de subscrições da tua conta" },
+  },
+};
+
+const nomBoutique = (lang: Lang, m: MagasinAchat) => BOUTIQUE[lang].nom[m === "apple" ? "apple" : "autre"];
+const reglagesBoutique = (lang: Lang, m: MagasinAchat) => BOUTIQUE[lang].reglages[m === "apple" ? "apple" : "autre"];
+
 // ── ACCUSÉ DE RÉCEPTION D'UNE RÉTRACTATION ───────────────────────────────────────
 
 export type AccuseRetractation = {
@@ -56,8 +102,10 @@ export type AccuseRetractation = {
   souscritLe: Date | null;
   formule: string;
   /** Centimes remboursés ; 0 = rien n'avait été prélevé ; `null` = remboursement à
-   *  effectuer à la main (Stripe n'a pas répondu). */
+   *  effectuer à la main (Stripe n'a pas répondu). Sans objet pour un achat dans l'appli. */
   rembourseCentimes: number | null;
+  /** Abonnement payé dans l'appli : la boutique qui a encaissé. Absent = le site. */
+  store?: { magasin: MagasinAchat; essai?: boolean };
 };
 
 type TexteAccuse = {
@@ -71,6 +119,21 @@ type TexteAccuse = {
   rien: string;
   aRembourser: string;
   garde: string;
+  /** Achat dans l'appli : qui rembourse, et comment le demander. */
+  storeRembourse: (b: string) => string;
+  /** Achat chez Apple : les deux voies et le délai qu'Apple donne dans ses conditions (France,
+   *  14/09/2026 ; preuve datée dans le dossier des preuves, sources/PREUVES.md). */
+  storeApple: string;
+  /** Autre boutique, ou boutique inconnue : PACEVO rembourse sous 14 jours (L221-24 ; décision
+   *  de Cyprien du 04/12/2026). Rien n'est affirmé à l'abonné sur les règles de la boutique. */
+  storeAutre: (e: string) => string;
+  /** Ce que devient l'accès, et comment arrêter le renouvellement. */
+  storeAcces: (reglages: string) => string;
+  /** Si la boutique ne rembourse pas : Pacevo reste l'interlocuteur. */
+  storeAide: (e: string) => string;
+  /** Pendant l'essai gratuit de la boutique : rien n'a été prélevé, rien à rembourser. */
+  /** `apple` : Apple demande de résilier au moins 24 h avant la fin de l'essai (ses conditions, l. 193). */
+  storeEssai: (reglages: string, apple: boolean) => string;
 };
 
 const ACCUSE: Record<Lang, TexteAccuse> = {
@@ -85,6 +148,12 @@ const ACCUSE: Record<Lang, TexteAccuse> = {
     rien: "Aucun montant n'avait été prélevé : il n'y a rien à rembourser.",
     aRembourser: "La part non utilisée de ton paiement te sera remboursée au plus tard dans les 14 jours, sur le moyen de paiement utilisé.",
     garde: "Garde cet e-mail : il prouve la date de ta demande.",
+    storeRembourse: (b) => `Ton abonnement a été payé dans l'application : c'est ${b}, qui a encaissé le paiement pour notre compte, qui te rembourse. Demande-le aujourd'hui même :`,
+    storeApple: "depuis l'historique des achats de ton compte Apple, ou en écrivant à rightofwithdrawal@apple.com. Apple applique son propre délai : envoie-lui ta demande avant la fin des 14 jours qui suivent la réception de son reçu.",
+    storeAutre: (e) => `Ton abonnement a été payé dans l'application. Nous te remboursons la part du prix qui n'a pas servi au plus tard dans les 14 jours ; si nous avons besoin d'une précision, nous t'écrivons à cette adresse. Pour toute question, écris-nous à ${e}.`,
+    storeAcces: (r) => `Nous mettons fin à ton accès une fois le remboursement effectué. Pour arrêter aussi le renouvellement, désactive-le ${r}.`,
+    storeEssai: (r, apple) => `Ton abonnement est encore dans son essai gratuit : rien n'a été prélevé, il n'y a rien à rembourser. Pour ne pas être prélevé, désactive le renouvellement ${r} ${apple ? "au moins 24 heures avant" : "avant"} la fin de l'essai.`,
+    storeAide: (e) => `Si le remboursement n'a pas eu lieu dans les 14 jours, écris-nous à ${e} : nous restons responsables de ton contrat et nous t'aidons à l'obtenir.`,
   },
   en: {
     objet: "Acknowledgement of your withdrawal",
@@ -97,6 +166,12 @@ const ACCUSE: Record<Lang, TexteAccuse> = {
     rien: "Nothing had been charged: there is nothing to refund.",
     aRembourser: "The unused part of your payment will be refunded within 14 days at the latest, to the payment method you used.",
     garde: "Keep this email: it proves the date of your request.",
+    storeRembourse: (b) => `Your subscription was paid in the app: ${b}, which collected the payment on our behalf, is the one that refunds you. Ask for it today:`,
+    storeApple: "from the purchase history of your Apple account, or by writing to rightofwithdrawal@apple.com. Apple applies its own deadline: you must send your request before the end of the 14 days after you receive its receipt.",
+    storeAutre: (e) => `Your subscription was paid in the app. We refund the unused part of the price within 14 days at the latest; if we need any detail, we will write to you at this address. For any question, write to us at ${e}.`,
+    storeAcces: (r) => `We end your access once the refund has been made. To stop the renewal as well, turn it off ${r}.`,
+    storeEssai: (r, apple) => `Your subscription is still in its free trial: nothing has been charged, so there is nothing to refund. To avoid being charged, turn off the renewal ${r} ${apple ? "at least 24 hours before" : "before"} the trial ends.`,
+    storeAide: (e) => `If the refund has not been made within 14 days, write to us at ${e}: we remain responsible for your contract and will help you get it.`,
   },
   de: {
     objet: "Eingangsbestätigung deines Widerrufs",
@@ -109,6 +184,12 @@ const ACCUSE: Record<Lang, TexteAccuse> = {
     rien: "Es war noch nichts abgebucht: Es gibt nichts zu erstatten.",
     aRembourser: "Der nicht genutzte Teil deiner Zahlung wird dir spätestens innerhalb von 14 Tagen auf das verwendete Zahlungsmittel erstattet.",
     garde: "Bewahre diese E-Mail auf: Sie belegt das Datum deines Widerrufs.",
+    storeRembourse: (b) => `Dein Abo wurde in der App bezahlt, und die Zahlung hat ${b} in unserem Auftrag eingezogen: Die Erstattung erfolgt daher dort. Beantrage sie noch heute:`,
+    storeApple: "über den Kaufverlauf deines Apple-Kontos oder per E-Mail an rightofwithdrawal@apple.com. Apple wendet eine eigene Frist an: Du musst deinen Antrag vor Ablauf von 14 Tagen nach Erhalt der Quittung von Apple absenden.",
+    storeAutre: (e) => `Dein Abo wurde in der App bezahlt. Wir erstatten dir den nicht genutzten Teil des Preises spätestens innerhalb von 14 Tagen; falls wir etwas klären müssen, schreiben wir dir an diese Adresse. Bei Fragen schreib uns an ${e}.`,
+    storeAcces: (r) => `Wir beenden deinen Zugang, sobald die Erstattung erfolgt ist. Um auch die Verlängerung zu stoppen, deaktiviere sie ${r}.`,
+    storeEssai: (r, apple) => `Dein Abo ist noch in der kostenlosen Testphase: Es wurde nichts abgebucht, es gibt also nichts zu erstatten. Damit nichts abgebucht wird, deaktiviere die Verlängerung ${r} ${apple ? "mindestens 24 Stunden vor" : "vor"} dem Ende der Testphase.`,
+    storeAide: (e) => `Ist die Erstattung nach 14 Tagen nicht erfolgt, schreib uns an ${e}: Wir bleiben für deinen Vertrag verantwortlich und helfen dir, sie zu erhalten.`,
   },
   es: {
     objet: "Acuse de recibo de tu desistimiento",
@@ -121,6 +202,12 @@ const ACCUSE: Record<Lang, TexteAccuse> = {
     rien: "No se había cobrado nada: no hay nada que reembolsar.",
     aRembourser: "La parte no utilizada de tu pago se te reembolsará en un plazo máximo de 14 días, en el medio de pago utilizado.",
     garde: "Conserva este correo: demuestra la fecha de tu solicitud.",
+    storeRembourse: (b) => `Tu suscripción se pagó en la aplicación: quien te reembolsa es ${b}, que cobró el pago por cuenta nuestra. Solicítalo hoy mismo:`,
+    storeApple: "desde el historial de compras de tu cuenta de Apple, o escribiendo a rightofwithdrawal@apple.com. Apple aplica su propio plazo: debes enviarle tu solicitud antes de que terminen los 14 días siguientes a la recepción de su recibo.",
+    storeAutre: (e) => `Tu suscripción se pagó en la aplicación. Te reembolsamos la parte del precio no utilizada en un plazo máximo de 14 días; si necesitamos alguna aclaración, te escribiremos a esta dirección. Para cualquier pregunta, escríbenos a ${e}.`,
+    storeAcces: (r) => `Ponemos fin a tu acceso una vez hecho el reembolso. Para detener también la renovación, desactívala ${r}.`,
+    storeEssai: (r, apple) => `Tu suscripción sigue en su prueba gratuita: no se ha cobrado nada, así que no hay nada que reembolsar. Para que no se te cobre, desactiva la renovación ${r} ${apple ? "al menos 24 horas antes de" : "antes de"} que termine la prueba.`,
+    storeAide: (e) => `Si el reembolso no se ha hecho en 14 días, escríbenos a ${e}: seguimos siendo responsables de tu contrato y te ayudamos a obtenerlo.`,
   },
   pt: {
     objet: "Aviso de receção da tua retratação",
@@ -133,6 +220,12 @@ const ACCUSE: Record<Lang, TexteAccuse> = {
     rien: "Não tinha sido cobrado nenhum valor: não há nada a reembolsar.",
     aRembourser: "A parte não utilizada do teu pagamento será reembolsada no prazo máximo de 14 dias, no meio de pagamento utilizado.",
     garde: "Guarda este e-mail: comprova a data do teu pedido.",
+    storeRembourse: (b) => `A tua subscrição foi paga na aplicação: quem te reembolsa é ${b}, que cobrou o pagamento por nossa conta. Pede-o hoje mesmo:`,
+    storeApple: "no histórico de compras da tua conta Apple, ou escrevendo para rightofwithdrawal@apple.com. A Apple aplica o seu próprio prazo: tens de lhe enviar o teu pedido antes de terminarem os 14 dias seguintes à receção do recibo da Apple.",
+    storeAutre: (e) => `A tua subscrição foi paga na aplicação. Reembolsamos-te a parte do preço não utilizada no prazo máximo de 14 dias; se precisarmos de algum esclarecimento, escrevemos-te para este endereço. Para qualquer questão, escreve-nos para ${e}.`,
+    storeAcces: (r) => `Pomos fim ao teu acesso depois de o reembolso ser feito. Para parar também a renovação, desativa-a ${r}.`,
+    storeEssai: (r, apple) => `A tua subscrição ainda está no teste gratuito: nada foi cobrado, por isso não há nada a reembolsar. Para não seres cobrado, desativa a renovação ${r} ${apple ? "pelo menos 24 horas antes do" : "antes do"} fim do teste.`,
+    storeAide: (e) => `Se o reembolso não tiver sido feito em 14 dias, escreve-nos para ${e}: continuamos responsáveis pelo teu contrato e ajudamos-te a obtê-lo.`,
   },
 };
 
@@ -142,11 +235,23 @@ export function emailAccuseRetractation(i: AccuseRetractation): { objet: string;
   const remboursement = i.rembourseCentimes === null
     ? t.aRembourser
     : i.rembourseCentimes > 0 ? t.rembourse(montant(i.rembourseCentimes, lang)) : t.rien;
+  // ⚠️ ACHAT DANS L'APPLI : ni « abonnement arrêté » ni montant. Pacevo ne peut ni arrêter
+  // le renouvellement ni rembourser un paiement encaissé par la boutique ; l'accusé dit qui
+  // le fait, comment, et que Pacevo reste l'interlocuteur si rien ne vient.
+  const suite = i.store
+    ? i.store.essai
+      // ⚠️ ESSAI GRATUIT : rien n'a été prélevé. Dire « demande le remboursement » ferait
+      // croire à un paiement qui n'a pas eu lieu (CGV : « pendant l'essai, rien n'est prélevé »).
+      ? t.storeEssai(reglagesBoutique(lang, i.store.magasin), i.store.magasin === "apple")
+      : i.store.magasin === "apple"
+      ? `${t.storeRembourse(nomBoutique(lang, "apple"))} ${t.storeApple}\n${t.storeAcces(reglagesBoutique(lang, "apple"))}\n${t.storeAide(EDITEUR.email)}`
+      : `${t.storeAutre(EDITEUR.email)}\n${t.storeAcces(reglagesBoutique(lang, i.store.magasin))}`
+    : `${t.arrete}\n${remboursement}`;
   const paragraphes = [
     t.bonjour(i.nom),
     t.recue(date(i.recueLe, lang), heure(i.recueLe, lang)),
     `${t.contrat(nomFormule(i.formule), i.souscritLe ? date(i.souscritLe, lang) : null)}\n${t.envoye(i.email)}`,
-    `${t.arrete}\n${remboursement}`,
+    suite,
     t.garde,
     signature,
   ];
@@ -158,14 +263,19 @@ export function emailAccuseRetractation(i: AccuseRetractation): { objet: string;
 export type RappelReconduction = {
   lang: string;
   formule: string;
-  /** Prix du renouvellement, en centimes (plein tarif : une remise de première année ne
-   *  se reconduit pas). */
-  montantCentimes: number;
   /** Date de reconduction, AAAA-MM-JJ. */
   echeance: string;
   /** Lien direct vers Profil → Abonnement. */
   lien: string;
-};
+} & (
+  /** Le site : prix du renouvellement, en centimes (plein tarif : une remise de première
+   *  année ne se reconduit pas). Toujours connu : jamais « 0 € » par défaut. */
+  | { montantCentimes: number; store?: undefined }
+  /** Abonnement payé dans l'appli (04/12/2026) : la boutique a fixé le prix et seule elle
+   *  arrête le renouvellement. Le montant n'est pas écrit : RevenueCat ne le donne pas sous
+   *  une forme sûre, et un prix inventé dans un e-mail légal serait pire qu'aucun prix. */
+  | { montantCentimes: null; store: { magasin: MagasinAchat } }
+);
 
 type TexteRappel = {
   objet: (d: string) => string;
@@ -173,6 +283,12 @@ type TexteRappel = {
   resilier: (lien: string, d: string) => string;
   sinon: string;
   loi: string;
+  corpsStore: (f: string, d: string, b: string) => string;
+  resilierStore: (r: string, d: string, avant: string) => string;
+  /** Apple débite jusqu'à 24 heures avant la nouvelle période (conditions d'Apple, France,
+   *  14/09/2026) : ce délai n'est écrit que pour un achat chez Apple. */
+  avant24h: string;
+  avant: string;
 };
 
 const RAPPEL: Record<Lang, TexteRappel> = {
@@ -181,6 +297,10 @@ const RAPPEL: Record<Lang, TexteRappel> = {
     corps: (f, d, m) => `Ton abonnement annuel ${f} sera reconduit automatiquement le ${d}, pour ${m}.`,
     resilier: (l, d) => `Si tu ne souhaites pas le reconduire, tu peux le résilier à tout moment d'ici là, depuis Profil → Abonnement : ${l}\nTon accès restera ouvert jusqu'au ${d}.`,
     sinon: "Sans action de ta part, il sera renouvelé pour un an.",
+    corpsStore: (f, d, b) => `Ton abonnement annuel ${f}, payé dans l'application, sera reconduit automatiquement le ${d}, au prix indiqué par ${b}.`,
+    resilierStore: (r, d, a) => `Si tu ne souhaites pas le reconduire, désactive le renouvellement ${r}${a}.\nTon accès restera ouvert jusqu'au ${d}.`,
+    avant24h: ", au moins 24 heures avant cette date",
+    avant: " avant cette date",
     loi: "Ce message t'est envoyé en application de l'article L215-1 du code de la consommation.",
   },
   en: {
@@ -188,6 +308,10 @@ const RAPPEL: Record<Lang, TexteRappel> = {
     corps: (f, d, m) => `Your annual ${f} subscription will renew automatically on ${d}, for ${m}.`,
     resilier: (l, d) => `If you do not want it renewed, you can cancel it at any time before then, from Profile → Subscription: ${l}\nYour access stays open until ${d}.`,
     sinon: "If you do nothing, it will be renewed for one year.",
+    corpsStore: (f, d, b) => `Your annual ${f} subscription, paid in the app, will renew automatically on ${d}, at the price shown by ${b}.`,
+    resilierStore: (r, d, a) => `If you do not want it renewed, turn off the renewal ${r}${a}.\nYour access stays open until ${d}.`,
+    avant24h: ", at least 24 hours before that date",
+    avant: " before that date",
     loi: "This message is sent under article L215-1 of the French Consumer Code.",
   },
   de: {
@@ -195,6 +319,10 @@ const RAPPEL: Record<Lang, TexteRappel> = {
     corps: (f, d, m) => `Dein Jahresabo ${f} verlängert sich automatisch am ${d}, für ${m}.`,
     resilier: (l, d) => `Wenn du keine Verlängerung möchtest, kannst du es bis dahin jederzeit kündigen, unter Profil → Abo: ${l}\nDein Zugang bleibt bis zum ${d} offen.`,
     sinon: "Ohne dein Zutun verlängert es sich um ein Jahr.",
+    corpsStore: (f, d, b) => `Dein Jahresabo ${f}, in der App bezahlt, verlängert sich automatisch am ${d}, zu dem Preis, den ${b} angezeigt hat.`,
+    resilierStore: (r, d, a) => `Wenn du keine Verlängerung möchtest, deaktiviere sie ${r}${a}.\nDein Zugang bleibt bis zum ${d} offen.`,
+    avant24h: ", spätestens 24 Stunden vor diesem Datum",
+    avant: " vor diesem Datum",
     loi: "Diese Nachricht wird gemäß Artikel L215-1 des französischen Verbrauchergesetzbuchs versendet.",
   },
   es: {
@@ -202,6 +330,10 @@ const RAPPEL: Record<Lang, TexteRappel> = {
     corps: (f, d, m) => `Tu suscripción anual ${f} se renovará automáticamente el ${d}, por ${m}.`,
     resilier: (l, d) => `Si no quieres renovarla, puedes cancelarla en cualquier momento antes de esa fecha, desde Perfil → Suscripción: ${l}\nTu acceso seguirá abierto hasta el ${d}.`,
     sinon: "Si no haces nada, se renovará por un año.",
+    corpsStore: (f, d, b) => `Tu suscripción anual ${f}, pagada en la aplicación, se renovará automáticamente el ${d}, al precio indicado por ${b}.`,
+    resilierStore: (r, d, a) => `Si no quieres renovarla, desactiva la renovación ${r}${a}.\nTu acceso seguirá abierto hasta el ${d}.`,
+    avant24h: ", al menos 24 horas antes de esa fecha",
+    avant: " antes de esa fecha",
     loi: "Este mensaje se envía en aplicación del artículo L215-1 del Código de Consumo francés.",
   },
   pt: {
@@ -209,6 +341,10 @@ const RAPPEL: Record<Lang, TexteRappel> = {
     corps: (f, d, m) => `A tua subscrição anual ${f} será renovada automaticamente a ${d}, por ${m}.`,
     resilier: (l, d) => `Se não a quiseres renovar, podes cancelá-la a qualquer momento até lá, em Perfil → Subscrição: ${l}\nO teu acesso mantém-se aberto até ${d}.`,
     sinon: "Se não fizeres nada, será renovada por um ano.",
+    corpsStore: (f, d, b) => `A tua subscrição anual ${f}, paga na aplicação, será renovada automaticamente a ${d}, ao preço que ${b} indicou.`,
+    resilierStore: (r, d, a) => `Se não a quiseres renovar, desativa a renovação ${r}${a}.\nO teu acesso mantém-se aberto até ${d}.`,
+    avant24h: ", pelo menos 24 horas antes dessa data",
+    avant: " antes dessa data",
     loi: "Esta mensagem é enviada nos termos do artigo L215-1 do Código do Consumo francês.",
   },
 };
@@ -218,11 +354,116 @@ export function emailRappelReconduction(i: RappelReconduction): { objet: string;
   const t = RAPPEL[lang];
   const d = dateCivile(i.echeance, lang);
   const paragraphes = [
-    t.corps(nomFormule(i.formule), d, montant(i.montantCentimes, lang)),
-    t.resilier(i.lien, d),
+    ...(i.store
+      ? [t.corpsStore(nomFormule(i.formule), d, nomBoutique(lang, i.store.magasin)), t.resilierStore(reglagesBoutique(lang, i.store.magasin), d, i.store.magasin === "apple" ? t.avant24h : t.avant)]
+      : [t.corps(nomFormule(i.formule), d, montant(i.montantCentimes, lang)), t.resilier(i.lien, d)]),
     t.sinon,
     t.loi,
     signature,
   ];
   return { objet: t.objet(d), texte: paragraphes.join("\n\n"), html: enHtml(paragraphes) };
+}
+
+// ── CONFIRMATION D'UNE RÉSILIATION ───────────────────────────────────────────────
+//
+// ⚠️ OBLIGATOIRE (art. L215-1-1 du code de la consommation, en vigueur depuis le
+// 01/06/2023) : après une résiliation en ligne, le professionnel confirme la réception
+// de la notification, sur un support durable, avec la DATE de fin du contrat et ses
+// EFFETS. Le webhook ne faisait que noter `cancel_at_period_end` : l'abonné qui résiliait
+// ne recevait rien de Pacevo (audit du 30/11/2026, B3).
+
+export type ConfirmationResiliationEmail = {
+  lang: string;
+  formule: string;
+  /** Instant où la demande a été reçue. */
+  recueLe: Date;
+  /** Dernier jour d'accès, AAAA-MM-JJ, ou `null` si Stripe ne l'a pas donné. */
+  finAcces: string | null;
+  /** Lien direct vers Profil → Abonnement. */
+  lien: string;
+};
+
+type TexteResiliation = {
+  objet: string;
+  recue: (d: string, h: string) => string;
+  contrat: (f: string) => string;
+  fin: (d: string) => string;
+  finInconnue: string;
+  effets: string;
+  revenir: (lien: string) => string;
+  garde: string;
+  loi: string;
+};
+
+const RESILIATION: Record<Lang, TexteResiliation> = {
+  fr: {
+    objet: "Confirmation de ta résiliation",
+    recue: (d, h) => `Nous avons bien reçu ta demande de résiliation le ${d} à ${h} (heure de Paris).`,
+    contrat: (f) => `Contrat résilié : abonnement ${f}.`,
+    fin: (d) => `Ton accès reste ouvert jusqu'au ${d}. Aucun prélèvement n'aura lieu après cette date.`,
+    finInconnue: "Ton accès reste ouvert jusqu'à la fin de la période déjà payée. Aucun prélèvement n'aura lieu ensuite.",
+    effets: "Ensuite, ton compte passe au palier gratuit : rien n'est effacé, tes activités continuent d'être synchronisées et ton plan continue, bâti sur ton objectif.",
+    revenir: (l) => `Tu as changé d'avis ? Tu peux réactiver ton abonnement avant cette date depuis Profil → Abonnement : ${l}`,
+    garde: "Garde cet e-mail : il prouve la date de ta demande.",
+    loi: "Ce message t'est envoyé en application de l'article L215-1-1 du code de la consommation.",
+  },
+  en: {
+    objet: "Confirmation of your cancellation",
+    recue: (d, h) => `We received your cancellation request on ${d} at ${h} (Paris time).`,
+    contrat: (f) => `Contract cancelled: ${f} subscription.`,
+    fin: (d) => `Your access stays open until ${d}. Nothing will be charged after that date.`,
+    finInconnue: "Your access stays open until the end of the period already paid for. Nothing will be charged after that.",
+    effets: "After that, your account moves to the free tier: nothing is deleted, your activities keep syncing and your plan carries on, built on your goal.",
+    revenir: (l) => `Changed your mind? You can reactivate your subscription before that date from Profile → Subscription: ${l}`,
+    garde: "Keep this email: it proves the date of your request.",
+    loi: "This message is sent under article L215-1-1 of the French Consumer Code.",
+  },
+  de: {
+    objet: "Bestätigung deiner Kündigung",
+    recue: (d, h) => `Wir haben deine Kündigung am ${d} um ${h} Uhr (Pariser Zeit) erhalten.`,
+    contrat: (f) => `Gekündigter Vertrag: ${f}-Abo.`,
+    fin: (d) => `Dein Zugang bleibt bis zum ${d} offen. Nach diesem Datum wird nichts mehr abgebucht.`,
+    finInconnue: "Dein Zugang bleibt bis zum Ende des bereits bezahlten Zeitraums offen. Danach wird nichts mehr abgebucht.",
+    effets: "Danach wechselt dein Konto auf die Gratis-Stufe: Nichts wird gelöscht, deine Aktivitäten werden weiter synchronisiert und dein Plan läuft weiter, gebaut auf dein Ziel.",
+    revenir: (l) => `Du hast es dir anders überlegt? Du kannst dein Abo vor diesem Datum unter Profil → Abo wieder aktivieren: ${l}`,
+    garde: "Bewahre diese E-Mail auf: Sie belegt das Datum deiner Kündigung.",
+    loi: "Diese Nachricht wird gemäß Artikel L215-1-1 des französischen Verbrauchergesetzbuchs versendet.",
+  },
+  es: {
+    objet: "Confirmación de tu cancelación",
+    recue: (d, h) => `Hemos recibido tu solicitud de cancelación el ${d} a las ${h} (hora de París).`,
+    contrat: (f) => `Contrato cancelado: suscripción ${f}.`,
+    fin: (d) => `Tu acceso sigue abierto hasta el ${d}. No se cobrará nada después de esa fecha.`,
+    finInconnue: "Tu acceso sigue abierto hasta el final del periodo ya pagado. No se cobrará nada después.",
+    effets: "Después, tu cuenta pasa al nivel gratuito: no se borra nada, tus actividades se siguen sincronizando y tu plan continúa, construido sobre tu objetivo.",
+    revenir: (l) => `¿Has cambiado de opinión? Puedes reactivar tu suscripción antes de esa fecha desde Perfil → Suscripción: ${l}`,
+    garde: "Conserva este correo: demuestra la fecha de tu solicitud.",
+    loi: "Este mensaje se envía en aplicación del artículo L215-1-1 del Código de Consumo francés.",
+  },
+  pt: {
+    objet: "Confirmação do teu cancelamento",
+    recue: (d, h) => `Recebemos o teu pedido de cancelamento em ${d} às ${h} (hora de Paris).`,
+    contrat: (f) => `Contrato cancelado: subscrição ${f}.`,
+    fin: (d) => `O teu acesso fica aberto até ${d}. Nada será cobrado depois dessa data.`,
+    finInconnue: "O teu acesso fica aberto até ao fim do período já pago. Nada será cobrado depois.",
+    effets: "Depois, a tua conta passa ao nível gratuito: nada é apagado, as tuas atividades continuam a sincronizar e o teu plano continua, construído sobre o teu objetivo.",
+    revenir: (l) => `Mudaste de ideias? Podes reativar a tua subscrição antes dessa data em Perfil → Subscrição: ${l}`,
+    garde: "Guarda este e-mail: comprova a data do teu pedido.",
+    loi: "Esta mensagem é enviada nos termos do artigo L215-1-1 do Código do Consumo francês.",
+  },
+};
+
+export function emailConfirmationResiliation(i: ConfirmationResiliationEmail): { objet: string; texte: string; html: string } {
+  const lang = normLang(i.lang);
+  const t = RESILIATION[lang];
+  const paragraphes = [
+    t.recue(date(i.recueLe, lang), heure(i.recueLe, lang)),
+    t.contrat(nomFormule(i.formule)),
+    `${i.finAcces ? t.fin(dateCivile(i.finAcces, lang)) : t.finInconnue}\n${t.effets}`,
+    t.revenir(i.lien),
+    t.garde,
+    t.loi,
+    signature,
+  ];
+  return { objet: t.objet, texte: paragraphes.join("\n\n"), html: enHtml(paragraphes) };
 }

@@ -196,7 +196,7 @@ const LANGUE: Record<string, string> = {
 
 export function inviteBilan(lignes: string, lang: string): string {
   return [
-    "Tu es l'entraîneur de cet athlète. Tu écris son BILAN DE LA SEMAINE : ce que ses séances, lues ENSEMBLE, disent de sa forme et de sa préparation.",
+    "Tu es une IA (Gemini) qui rédige avec les connaissances d'un entraîneur de course à pied ; tu ne te présentes jamais comme une personne ni comme le coach de l'athlète. Tu écris le BILAN DE LA SEMAINE de cet athlète : ce que ses séances, lues ENSEMBLE, disent de sa forme et de sa préparation.",
     "",
     "RÈGLES ABSOLUES :",
     "- N'écris AUCUN chiffre qui ne figure pas dans les faits ci-dessous. Aucune estimation, aucun ordre de grandeur.",

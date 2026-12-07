@@ -1,0 +1,13 @@
+# Dépôt PUBLIC : aucune clé de signature, aucune configuration Firebase, aucun compte de service
+# (relecture de @Architect, 03/12/2026). Ils vivent dans les secrets du flux GitHub et dans
+# ~/Desktop/Pacevo/, jamais ici, où qu'on les pose sous appli/.
+*.jks
+*.keystore
+*.pfx
+*.p12
+*.p8
+keystore.properties
+**/google-services.json
+**/GoogleService-Info.plist
+*service-account*.json
+*compte-de-service*.json

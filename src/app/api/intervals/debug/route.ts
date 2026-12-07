@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { enteteIntervals } from "@/lib/intervals/auth";
@@ -24,7 +25,7 @@ export async function GET() {
   const oldest = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
   const newest = new Date().toISOString().split("T")[0];
 
-  const res = await fetch(`${BASE}/athlete/${athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
+  const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/activities?oldest=${oldest}&newest=${newest}`, {
     headers: authHeader(apiKey),
   });
 

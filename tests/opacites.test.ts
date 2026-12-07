@@ -28,6 +28,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import configProjet from "../tailwind.config";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -107,6 +108,63 @@ test("aucune classe n'utilise une opacité absente de l'échelle Tailwind", () =
   const hors = releve.filter((t) => !ECHELLE.has(t.valeur));
   const detail = hors.map((t) => `${t.fichier}:${t.ligne} ${t.classe}`);
   assert.deepEqual(detail, [], `classes qui ne produiront AUCUN CSS : ${detail.join(" ; ")}`);
+});
+
+/**
+ * ⚠️ MÊME FAMILLE DE DÉFAUT, CONSTATÉ EN LIGNE LE 02/12/2026 : `font-semiboldr`.
+ * Une lettre de trop après une graisse de Tailwind, et la classe n'existe pas : le texte reste
+ * en graisse normale, sans erreur ni avertissement. La faute était écrite QUATRE fois : les
+ * filtres des programmes sur l'accueil, les filtres et le tableau comparatif du blog, les
+ * en-têtes de tableau des fiches d'indicateurs. Elle n'avait d'abord été corrigée que sur
+ * l'accueil : c'est ce balayage de tout `src/` qui a trouvé les trois autres.
+ *
+ * ⚠️ ON NE CHERCHE PAS « UNE GRAISSE SUIVIE D'UNE LETTRE » : ce premier jet laissait passer
+ * `font-semibold2` et `font-bol`, qui ne produisent pas plus de CSS. La règle est l'inverse :
+ * toute classe `font-…` doit être une graisse ou une famille de police que Tailwind connaît.
+ * Les deux listes sont LUES, jamais recopiées, comme l'échelle des opacités : les graisses et
+ * les familles par défaut dans Tailwind, les familles du projet dans `tailwind.config.ts`.
+ * Une lecture ratée ne se tait pas : toutes les classes du site deviendraient « inconnues ».
+ *
+ * Ce qui n'est PAS une classe, et qu'on écarte : une propriété CSS (`font-size: …`,
+ * `font-family="…"` dans un SVG ou un e-mail), une variable (`--font-inter`), `@font-face`,
+ * une valeur entre crochets (`font-[…]`, qui produit bien du CSS) et une classe construite
+ * (`font-${…}`), que ce balayage ne sait pas lire.
+ */
+type Theme = Record<string, unknown> & { extend?: Record<string, unknown> };
+const THEME_TAILWIND = exiger("tailwindcss/stubs/config.full.js").theme as Theme;
+const THEME_PROJET = (configProjet.theme ?? {}) as unknown as Theme;
+
+/** Ce que Tailwind engendre vraiment : les valeurs du projet si elles remplacent les défauts, plus ses ajouts (`extend`). */
+function clesDuTheme(nom: "fontWeight" | "fontFamily"): string[] {
+  const base = (THEME_PROJET[nom] ?? THEME_TAILWIND[nom]) as Record<string, unknown>;
+  const ajouts = (THEME_PROJET.extend?.[nom] ?? {}) as Record<string, unknown>;
+  return [...Object.keys(base), ...Object.keys(ajouts)];
+}
+const POLICES_CONNUES = new Set([...clesDuTheme("fontWeight"), ...clesDuTheme("fontFamily")]);
+const CLASSE_POLICE = /(?<![-\w@])font-([A-Za-z0-9-]+)(?![A-Za-z0-9-])(?!\s*[:=])/g;
+
+function releverPolices(): { reconnues: number; inconnues: string[] } {
+  let reconnues = 0;
+  const inconnues: string[] = [];
+  for (const f of fichiers("src")) {
+    sansCommentaires(readFileSync(f, "utf8")).split("\n").forEach((l, i) => {
+      for (const m of l.matchAll(CLASSE_POLICE)) {
+        if (POLICES_CONNUES.has(m[1])) reconnues++;
+        else inconnues.push(`${f}:${i + 1} ${m[0]}`);
+      }
+    });
+  }
+  return { reconnues, inconnues };
+}
+const polices = releverPolices();
+
+/** Même plancher que pour les opacités : sans lui, un motif devenu aveugle dirait « aucune faute ». */
+test("le balayage reconnaît réellement des classes de police", () => {
+  assert.ok(polices.reconnues >= 100, `seulement ${polices.reconnues} classes de police trouvées dans src/ — le motif ne reconnaît plus rien`);
+});
+
+test("toute classe `font-…` est une graisse ou une famille de police que Tailwind connaît (`font-semiboldr` ne produit AUCUN CSS)", () => {
+  assert.deepEqual(polices.inconnues, [], `classes qui ne produiront AUCUN CSS : ${polices.inconnues.join(" ; ")}`);
 });
 
 /**

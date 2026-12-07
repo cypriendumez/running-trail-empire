@@ -385,7 +385,7 @@ export function Flyover({ polyline, altitudes, paces, stats }: {
   // dans le libellé, pour qu'un chiffre figé ne passe pas pour une valeur du moment.
   const paceAct = paces && paces.length === points.length ? paces[iAct] : null;
   const paceTexte = paceAct != null
-    ? `${Math.floor(paceAct / 60)}'${String(Math.round(paceAct % 60)).padStart(2, "0")}"`
+    ? `${Math.floor(Math.round(paceAct) / 60)}'${String((Math.round(paceAct) % 60)).padStart(2, "0")}"`
     : stats.paceLabel;
   const kmParcourus = stats.distanceKm != null ? stats.distanceKm * avance : null;
 

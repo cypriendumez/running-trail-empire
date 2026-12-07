@@ -9,6 +9,16 @@
 
 export type SniffedType = "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "application/pdf";
 
+/**
+ * Ce que /api/upload accepte, et donc ce que le sélecteur de fichier doit PROPOSER
+ * (`accept={ACCEPT_FICHIERS}`). Constaté le 02/12/2026 : le champ de la messagerie n'avait aucun
+ * `accept` (sur téléphone, on y proposait de filmer une vidéo, refusée ensuite par le serveur),
+ * et celui de l'administration promettait des .gpx et des .docx jamais acceptés.
+ * `Record<SniffedType, true>` : un type ajouté ci-dessus sans l'être ici ne compile pas.
+ */
+const ACCEPTES: Record<SniffedType, true> = { "image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true, "application/pdf": true };
+export const ACCEPT_FICHIERS = Object.keys(ACCEPTES).join(",");
+
 /** Type réel d'après les premiers octets. `null` = format non reconnu → à refuser. */
 export function sniffType(b: Uint8Array): SniffedType | null {
   if (b.length < 12) return null;

@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="webview_trop_ancienne">A Pacevo precisa de uma versão mais recente do «Android System WebView». Atualiza-o na Play Store e volta a abrir a app.</string>
+</resources>

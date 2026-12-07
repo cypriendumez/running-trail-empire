@@ -363,6 +363,18 @@ test("@Themis (n°84) : le juriste en chef lit sans écrire, cite ses textes, et
   assert.ok(nomme(readFileSync(".claude/agents/tresorier.md", "utf8"), "@Themis"), "@Trésorier : sa fiche ne nomme pas @Themis");
 });
 
+test("aucune mention @ nue dans les textes des routines : sur GitHub, elle notifie un vrai compte (radar, PR 146)", () => {
+  // Correction 17 : un `@Nom` en clair recopié dans une PR notifie l'utilisateur GitHub du même nom.
+  assert.ok(CONSTITUTION.includes("17. **Aucune mention `@` nue sur GitHub"), "la correction en vigueur n°17 a disparu de la constitution");
+  const dossier = "ops/direction/routines";
+  for (const f of readdirSync(dossier).filter((x) => x.endsWith(".md"))) {
+    const texte = readFileSync(`${dossier}/${f}`, "utf8");
+    const nues = texte.replace(/`[^`\n]*`/g, "").match(/(?<!\w)@(?!cypriendumez\b)[A-Za-zÀ-ÿ<][\wÀ-ÿ>]*/g) ?? [];
+    assert.deepEqual(nues, [], `${f} : mention(s) @ hors accents graves`);
+    // Une conversion trop large avait coupé `[@Concierge]` en `[`@Concierge`]` : le préfixe du compte-rendu changeait.
+    assert.doesNotMatch(texte, /`\[`@/, `${f} : un nom déjà en code a été remis entre accents graves`);
+  }
+});
 
 test("le studio vidéo (n°85 à 91) : pôle F sous @Mercator, sous-agents hors dépôt, aucune routine", () => {
   // Demandé par Cyprien le 07/12/2026 : ses agents de montage (reels Instagram et TikTok) rejoignent l'équipe
@@ -387,5 +399,6 @@ test("le studio vidéo (n°85 à 91) : pôle F sous @Mercator, sous-agents hors 
   assert.ok(mercator.includes("studio vidéo") && mercator.includes("reels-course"), "@Mercator : sa fiche ne dit pas comment viser un reel du studio");
   assert.ok(CONSTITUTION.includes("**Studio vidéo (07/12/2026)**"), "la correction en vigueur du studio vidéo a disparu de la constitution");
 });
+
 console.log(`\n${passed} test(s) de l'organigramme passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log(`  KO ${f}`); process.exit(1); }

@@ -49,50 +49,50 @@
 // de haut pour la même tuile), que le navigateur étirait ensuite. C'est le défaut de
 // flou déjà corrigé sur la landing, jamais reporté ici. Hauteur désormais IMPOSÉE.
 export const POSTS = [
-  { id: 1, key: "p1", cat: "AI", img: "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?w=600&h=450&fit=crop&q=80", featured: true },
-  { id: 2, key: "p2", cat: "AI", img: "https://images.unsplash.com/photo-1762281429414-5ee5f2dbb243?w=600&h=450&fit=crop&q=80", featured: false },
-  { id: 3, key: "p3", cat: "TRAINING", img: "https://images.unsplash.com/photo-1526676537331-7747bf8278fc?w=600&h=450&fit=crop&q=80", featured: false },
-  { id: 4, key: "p4", cat: "HEALTH", img: "https://images.unsplash.com/photo-1560233026-ad254fa8da38?w=600&h=450&fit=crop&q=80", featured: false },
-  { id: 5, key: "p5", cat: "RACES", img: "https://images.unsplash.com/photo-1761027436967-63584b301a77?w=600&h=450&fit=crop&q=80", featured: false },
-  { id: 6, key: "p6", cat: "AI", img: "https://images.unsplash.com/photo-1761078739194-75cccb8e3195?w=600&h=450&fit=crop&q=80", featured: false },
-  { id: 7, key: "p7", cat: "NUTRITION", img: "https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=600&h=450&fit=crop&q=80", featured: false },
-  { id: 8, key: "p8", cat: "GEAR", img: "https://images.unsplash.com/photo-1555972635-8a10402b49b2?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 1, key: "p1", cat: "AI", img: "/img/unsplash/photo-1485827404703-89b55fcc595e?w=600&h=450&fit=crop&q=80", featured: true },
+  { id: 2, key: "p2", cat: "AI", img: "/img/unsplash/photo-1762281429414-5ee5f2dbb243?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 3, key: "p3", cat: "TRAINING", img: "/img/unsplash/photo-1526676537331-7747bf8278fc?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 4, key: "p4", cat: "HEALTH", img: "/img/unsplash/photo-1560233026-ad254fa8da38?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 5, key: "p5", cat: "RACES", img: "/img/unsplash/photo-1761027436967-63584b301a77?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 6, key: "p6", cat: "AI", img: "/img/unsplash/photo-1761078739194-75cccb8e3195?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 7, key: "p7", cat: "NUTRITION", img: "/img/unsplash/photo-1490645935967-10de6ba17061?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 8, key: "p8", cat: "GEAR", img: "/img/unsplash/photo-1555972635-8a10402b49b2?w=600&h=450&fit=crop&q=80", featured: false },
   // Ajoutés le 21/08/2026. Chacun documente une fonctionnalité RÉELLE mais invisible :
   // le plancher à IMC 21 du mode perte de poids, le guide de renforcement, et le suivi
   // de cycle (`is_female_cycle_sync`, vérifié en base). Photos auditées, sans visage
   // ni marque : conteneurs repas, haltères, vagues abstraites.
-  { id: 9, key: "p9", cat: "HEALTH", img: "https://images.unsplash.com/photo-1543352632-5a4b24e4d2a6?w=600&h=450&fit=crop&q=80", featured: false },
-  { id: 10, key: "p10", cat: "TRAINING", img: "https://images.unsplash.com/photo-1603077492579-39ff927823db?w=600&h=450&fit=crop&q=80", featured: false },
-  { id: 11, key: "p11", cat: "HEALTH", img: "https://images.unsplash.com/photo-1774460261319-cdd3b2363143?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 9, key: "p9", cat: "HEALTH", img: "/img/unsplash/photo-1543352632-5a4b24e4d2a6?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 10, key: "p10", cat: "TRAINING", img: "/img/unsplash/photo-1603077492579-39ff927823db?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 11, key: "p11", cat: "HEALTH", img: "/img/unsplash/photo-1774460261319-cdd3b2363143?w=600&h=450&fit=crop&q=80", featured: false },
   // Ajouté le 21/09/2026 par la routine bimensuelle. Photo prise dans la RÉSERVE
   // (`src/app/blog/reservePhotos.ts`, première entrée libre, thèmes « chaleur/route ») :
   // le CDN d'images d'Unsplash répondait, mais son API de recherche non — impossible donc
   // de découvrir puis d'auditer un identifiant inédit. Celui-ci a malgré tout été
   // retéléchargé au format servi et regardé avant d'être écrit ici.
-  { id: 12, key: "p12", cat: "HEALTH", img: "https://images.unsplash.com/photo-1690644932424-63fdff67172d?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 12, key: "p12", cat: "HEALTH", img: "/img/unsplash/photo-1690644932424-63fdff67172d?w=600&h=450&fit=crop&q=80", featured: false },
   // Ajouté le 01/10/2026 par la routine bimensuelle. Photo prise dans la RÉSERVE
   // (`src/app/blog/reservePhotos.ts`, thèmes « trail/forêt/récupération ») : le CDN
   // d'images d'Unsplash répond, mais son API de recherche reste injoignable depuis le
   // conteneur — impossible donc de découvrir puis d'auditer un identifiant inédit.
   // Celui-ci a été retéléchargé au format servi et regardé avant d'être écrit ici.
-  { id: 13, key: "p13", cat: "HEALTH", img: "https://images.unsplash.com/photo-1592859600972-1b0834d83747?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 13, key: "p13", cat: "HEALTH", img: "/img/unsplash/photo-1592859600972-1b0834d83747?w=600&h=450&fit=crop&q=80", featured: false },
   // Ajoutés le 09/11/2026 par la routine de veille. Photos prises dans la RÉSERVE
   // (`src/app/blog/reservePhotos.ts`), déjà auditées — regardées à nouveau au format
   // servi avant cet ajout pour confirmer leur motif.
-  { id: 14, key: "p14", cat: "GEAR", img: "https://images.unsplash.com/photo-1700745286959-8658de43a15c?w=600&h=450&fit=crop&q=80", featured: false },
-  { id: 15, key: "p15", cat: "GEAR", img: "https://images.unsplash.com/photo-1761660227670-28922e2a69dc?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 14, key: "p14", cat: "GEAR", img: "/img/unsplash/photo-1700745286959-8658de43a15c?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 15, key: "p15", cat: "GEAR", img: "/img/unsplash/photo-1761660227670-28922e2a69dc?w=600&h=450&fit=crop&q=80", featured: false },
   // Ajouté le 09/11/2026 par la routine bimensuelle, SUJET DE SAISON (froid et nuit).
   // Photo prise dans la RÉSERVE (`src/app/blog/reservePhotos.ts`, thème « nuit ») :
   // l'API de recherche d'Unsplash reste injoignable depuis le conteneur, impossible
   // donc de DÉCOUVRIR un identifiant inédit à auditer. Celle-ci — voie lactée au-dessus
   // de sommets enneigés — a été retéléchargée au format servi et regardée avant d'être
   // écrite ici ; elle figure déjà dans AUDITEES.
-  { id: 16, key: "p16", cat: "HEALTH", img: "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 16, key: "p16", cat: "HEALTH", img: "/img/unsplash/photo-1519681393784-d120267933ba?w=600&h=450&fit=crop&q=80", featured: false },
   // Ajouté le 13/11/2026 à la demande de Cyprien (« six questions pour choisir une
   // application »). Photo prise dans la RÉSERVE (`src/app/blog/reservePhotos.ts`),
   // déjà dans AUDITEES : chaînes de montagnes dans la brume, soleil voilé. Retéléchargée
   // au format servi (600×450) et regardée le 13/11/2026 : ni personne ni marque.
-  { id: 17, key: "p17", cat: "AI", img: "https://images.unsplash.com/photo-1762858741992-a254724623bd?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 17, key: "p17", cat: "AI", img: "/img/unsplash/photo-1762858741992-a254724623bd?w=600&h=450&fit=crop&q=80", featured: false },
   // Ajouté le 15/11/2026 par la routine bimensuelle (sujet « sommeil »). La routine avait
   // pris la DERNIÈRE entrée libre de la réserve, une piste de sable en plein soleil, en
   // signalant elle-même qu'elle ne collait pas au sujet (`unsplash.com` ne résout pas
@@ -101,7 +101,7 @@ export const POSTS = [
   // draps blancs froissés sur un lit, fenêtre au-dessus, pénombre bleutée. Téléchargée au
   // format servi (600×450) et regardée ce jour-là : ni personne ni marque. Inscrite dans
   // AUDITEES. La photo du désert est retournée, libre, dans la réserve.
-  { id: 18, key: "p18", cat: "HEALTH", img: "https://images.unsplash.com/photo-1521510535750-13af4de027e4?w=600&h=450&fit=crop&q=80", featured: false },
+  { id: 18, key: "p18", cat: "HEALTH", img: "/img/unsplash/photo-1521510535750-13af4de027e4?w=600&h=450&fit=crop&q=80", featured: false },
 ];
 
 /** Largeur servie aux moteurs et aux réseaux ; 1200 px est le minimum conseillé par Google. */
