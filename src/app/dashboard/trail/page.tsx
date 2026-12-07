@@ -5,6 +5,7 @@ import { ParcoursBrowser } from "@/components/parcours/ParcoursBrowser";
 import { createClient } from "@/lib/supabase/server";
 import { COLONNES_ACCES, profilPeut } from "@/lib/billing/access";
 import { getAccountLang, getPublicLang } from "@/lib/i18n/serverLang";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 /** Le seul libellé qui n'appartient pas à la vue relief : le mode « construire ». */
 const MODE_CONSTRUIRE: Record<string, string> = {
@@ -13,7 +14,7 @@ const MODE_CONSTRUIRE: Record<string, string> = {
 
 // « Carte » dans la navigation depuis le 21/09/2026 (Cyprien) — le nom d'outil « Trail Builder »
 // reste sur la vitrine, où il désigne la fonctionnalité ; ici c'est l'onglet de l'app.
-export const metadata = { title: "Carte" };
+export const generateMetadata = metadataTitre("carte");
 
 export default async function TrailPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q } = await searchParams;

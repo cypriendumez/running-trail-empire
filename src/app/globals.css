@@ -249,11 +249,25 @@
 }
 @media (prefers-reduced-motion: reduce) { .pacevo-point::after { animation: none; } }
 /* L'attribution de la carte, discrète mais lisible (obligatoire par licence) : petite,
-   sur fond blanc translucide, et un ⓘ blanc plutôt qu'un rond noir (27/11/2026). */
+   sur fond blanc translucide (27/11/2026).
+   ⚠️ LE ⓘ DÉCENTRÉ SUR TÉLÉPHONE (06/12/2026) : le bouton était réduit à 22 px alors que
+   son icône (24 px, sans `background-size`) restait calée en haut à gauche, et la boîte
+   repliée gardait le rembourrage de MapLibre (2 px 24 px) : un rond noir tronqué, décalé
+   dans une pastille blanche plus grande que lui. Repliée, la boîte fait EXACTEMENT la
+   taille du bouton ; l'icône est centrée et dessinée en gris, sur un rond blanc ombré
+   comme les autres boutons de la carte. */
 .maplibregl-ctrl-attrib { font-size: 9px; line-height: 14px; background: rgba(255, 255, 255, 0.8) !important; border-radius: 9999px; }
 .maplibregl-ctrl-attrib a { color: #3f3f46; text-decoration: none; }
-.maplibregl-ctrl-attrib.maplibregl-compact { min-height: 22px; }
-.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button { width: 22px; height: 22px; background-color: rgba(255, 255, 255, 0.9); border-radius: 9999px; opacity: 0.85; }
+.maplibregl-ctrl-attrib.maplibregl-compact { min-height: 22px; padding: 3px 32px 3px 10px; }
+.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { padding: 0; min-height: 0; width: 28px; height: 28px; background: transparent !important; }
+.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
+  width: 28px; height: 28px; border-radius: 9999px;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22%2352525b%22%20fill-rule%3D%22evenodd%22%3E%3Cpath%20d%3D%22M4%2010a6%206%200%201%200%2012%200%206%206%200%201%200-12%200m5-3a1%201%200%201%200%202%200%201%201%200%201%200-2%200m0%203a1%201%200%201%201%202%200v3a1%201%200%201%201-2%200%22%2F%3E%3C%2Fsvg%3E");
+  background-size: 22px 22px; background-position: center; background-repeat: no-repeat;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button { background-color: #fff; box-shadow: none; }
 
 /* ══ LA CARTE SUR TÉLÉPHONE (22/09/2026) ═══════════════════════════════════════
    La barre du pouce du constructeur de parcours occupe le bas de la carte. Deux
@@ -289,6 +303,10 @@ html:has([data-tableau-de-bord]) { scroll-padding-top: 4.5rem; }
 #lancement[data-sortie] .lancement-contenu { transform: scale(1.04); }
 #lancement[data-vu] { display: none; }
 html[data-lancement-vu] #lancement { display: none; }
+/* Dans l'appli des stores (attribut posé par le layout racine d'après la signature de la
+   coquille), ce qui porte `data-hors-appli` ne s'affiche pas : connexion Google, espace de
+   facturation du site. `!important` : la règle doit gagner sur `flex`, `grid`, `inline-flex`. */
+html[data-appli] [data-hors-appli] { display: none !important; }
 .lancement-fond {
   background:
     radial-gradient(60% 45% at 50% 38%, rgba(52, 211, 153, .22) 0%, transparent 70%),

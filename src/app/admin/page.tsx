@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AdminDashboard } from "@/components/admin/AdminDashboard";
 import { Metadata } from "next";
 import { Automatisation } from "@/components/admin/Automatisation";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -12,7 +13,7 @@ export default async function AdminPage() {
   // Fetch all profiles
   const { data: profiles } = await supabase
     .from("profiles")
-    .select("id, full_name, email, age, gender, subscription_tier, league, discipline_score, onboarding_completed, created_at, intervals_athlete_id, avatar_url, mode")
+    .select("id, full_name, email, age, gender, subscription_tier, league, discipline_score, onboarding_completed, created_at, intervals_athlete_id, intervals_api_key, avatar_url, mode")
     .order("created_at", { ascending: false });
 
   // Fetch workout counts per user
@@ -25,8 +26,11 @@ export default async function AdminPage() {
       return { data: counts };
     });
 
-  const users = (profiles ?? []).map(p => ({
+  // La clé ne part JAMAIS au navigateur : elle ne sert qu'à juger la montre, comme partout
+  // (`identifiantsDe` : une clé API collée ne relie plus la montre à partir du 31/12/2026).
+  const users = (profiles ?? []).map(({ intervals_api_key: _cle, ...p }) => ({
     ...p,
+    intervals_athlete_id: identifiantsDe({ intervals_athlete_id: p.intervals_athlete_id, intervals_api_key: _cle }) ? p.intervals_athlete_id : null,
     workout_count: (workoutCounts as Record<string, number>)?.[p.id] ?? 0,
   }));
 

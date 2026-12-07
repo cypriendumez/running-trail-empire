@@ -19,17 +19,18 @@ import { seLitEnVitesse, vitesseKmh, kmhDepuisAllure, fmtKmh } from "@/lib/activ
 import { T } from "@/lib/i18n/translations";
 import { pausesDeTrace, vitesseEnMouvement, dureeCourte } from "@/lib/activities/pauses";
 import { journaliserTraceIllisible } from "@/lib/journal/traceIllisible";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Séance" };
+export const generateMetadata = metadataTitre("seance");
 
 const hhmm = (s: number) => {
   const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
   return h > 0 ? `${h}h ${String(m).padStart(2, "0")}` : `${m} min`;
 };
 const pace = (sec: number, km: number) => {
-  const p = sec / km, m = Math.floor(p / 60), s = Math.round(p % 60);
+  const p = sec / km, m = Math.floor(Math.round(p) / 60), s = (Math.round(p) % 60);
   return s === 60 ? `${m + 1}:00 /km` : `${m}:${String(s).padStart(2, "0")} /km`;
 };
 /** Meilleurs efforts à vélo : la distance, pas le nom d'une course à pied. */
@@ -265,7 +266,7 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
             <AnalyseCoach workoutId={idSeance} textes={{
               titre: T[langue]["an.titre"], demander: T[langue]["an.demander"], encours: T[langue]["an.encours"],
               verrou: T[langue]["an.verrou"], offre: T[langue]["an.offre"], echec: T[langue]["an.echec"],
-              memorise: T[langue]["an.memorise"], tronquee: T[langue]["an.tronquee"],
+              memorise: T[langue]["an.memorise"], tronquee: T[langue]["an.tronquee"], mention: T[langue]["an.mention"],
               essentielle: T[langue]["an.essentielle"], essentielleCta: T[langue]["an.essentielleCta"],
             }} />
           )}

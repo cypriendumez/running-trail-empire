@@ -10,6 +10,7 @@ import {
   MapPin, Calendar, BarChart2, Target, Crown, Mountain, CalendarClock, AlertTriangle, Award, Gift, Footprints } from "lucide-react";
 import { iconeBadge, iconeDefi, ICONE_PALIER } from "./iconesLigues";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { LX, UNIT_T, CH_T } from "./leaguesI18n";
 import { BADGE_T } from "./leaguesBadgesI18n";
 
@@ -101,8 +102,10 @@ function Avatar({ name, url, size = 8 }: { name: string; url?: string; size?: nu
 // ── Main Component ─────────────────────────────────────────────────────────────
 export function LeaguesHub({
   userId, profile, myMembership, leagueMembers, computedBadges,
-  myChallenges, availableChallenges, autoChallenges, stats, records, enPanne = false,
+  myChallenges, availableChallenges, autoChallenges, stats, records, enPanne = false, palier = null,
 }: {
+  /** Le palier lu sur les 4 dernières semaines complètes (moteur des ligues), avec le seuil du suivant. */
+  palier?: { palier: string; moyenne: number; seuilSuivant: number | null } | null;
   /** La lecture des séances a ÉCHOUÉ : les statistiques sont à zéro par accident. */
   enPanne?: boolean;
   userId: string;
@@ -130,7 +133,7 @@ export function LeaguesHub({
   const leagues = (myMembership as Record<string, unknown> | null)?.leagues as Record<string, unknown> | null;
   const myScore = Number((myMembership as Record<string, unknown> | null)?.score ?? 0);
   const myRank = Number((myMembership as Record<string, unknown> | null)?.rank ?? 0);
-  const currentTierKey = String(leagues?.tier ?? profile?.league ?? "bronze");
+  const currentTierKey = String(palier?.palier ?? leagues?.tier ?? profile?.league ?? "bronze");
   const tier = TIER_CONFIG[currentTierKey] ?? TIER_CONFIG.bronze;
   const tierKey = TIER_CONFIG[currentTierKey] ? currentTierKey : "bronze";
   const fmtPace = (p: number) => p > 0 ? `${Math.floor(p)}:${String(Math.round((p % 1) * 60)).padStart(2, "0")}` : "—";
@@ -252,6 +255,11 @@ export function LeaguesHub({
                   { label: d["weekScore"], value: myScore > 0 ? `${myScore.toFixed(0)} pts` : "—" },
                   { label: d["badgesUnlocked"], value: `${unlocked.length}/${computedBadges.length}` },
                   { label: d["nextTier"], value: tier.next ? fillT(d["tierLeague"], { t: d[`tier.${tier.next}`] }) : d["maxTier"] },
+                  // Le palier se gagne sur la moyenne des 4 dernières semaines complètes : on dit
+                  // laquelle, et ce qu'il manque, sinon « Bronze » se lit comme une panne.
+                  { label: d["avg4"], value: palier ? (tier.next && palier.seuilSuivant != null
+                    ? fillT(d["avgVal"], { n: Math.round(palier.moyenne), s: palier.seuilSuivant, t: d[`tier.${tier.next}`] })
+                    : `${Math.round(palier.moyenne)} pts`) : "—" },
                 ] as { label: string; value: string }[]).map(s => (
                   <div key={s.label} className="flex justify-between py-1.5 border-b border-zinc-50 last:border-0 md:py-2">
                     <span className="text-zinc-500">{s.label}</span>
@@ -312,6 +320,8 @@ export function LeaguesHub({
                             {i === 0 && <Crown className="w-3.5 h-3.5 inline ml-1 text-yellow-500" />}
                           </div>
                         </div>
+                        {/* Le nom et la photo d'un autre se signalent (audit des stores, 30/11/2026). */}
+                        {!isMe && <BoutonSignaler type="profil" id={m.user_id} />}
 
                         <div className="flex items-center gap-2 shrink-0">
                           <div className="w-20 h-1.5 bg-zinc-100 rounded-full hidden sm:block">

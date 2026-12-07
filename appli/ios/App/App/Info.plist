@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CAPACITOR_DEBUG</key>
+	<string>$(CAPACITOR_DEBUG)</string>
+	<!-- La langue de repli de l'appli. Avec les cinq langues déclarées ci-dessous (et les dossiers
+	     xx.lproj), la fenêtre web annonce au site la langue du téléphone : sans elles, un iPhone
+	     en français demandait le site en anglais (seule langue du gabarit). -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>fr</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>fr</string>
+		<string>en</string>
+		<string>de</string>
+		<string>es</string>
+		<string>pt</string>
+	</array>
+	<key>CFBundleDisplayName</key>
+	<string>Pacevo</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- L'appli ne chiffre rien elle-même : seulement le HTTPS du système. Sans cette clé,
+	     App Store Connect repose la question de l'export à chaque envoi. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<!-- Les textes des demandes d'autorisation, en français ; les quatre autres langues sont dans
+	     xx.lproj/InfoPlist.strings. Chaque clé répond à un usage réel du site :
+	       · position : enregistrer une sortie, centrer la carte, courses et parcours autour de soi ;
+	       · appareil photo : « Prendre une photo » dans le sélecteur de fichier (profil, publication,
+	         message) et le lecteur du code d'un ami (`getUserMedia`, AjouterAmis). Sans la clé, iOS FERME l'appli au moment d'ouvrir l'appareil photo ;
+	       · ajout aux photos : « Enregistrer l'image » d'un appui long. Même fermeture sans la clé. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Pacevo ouvre l’appareil photo quand tu choisis de prendre une photo (profil, publication, message) ou de scanner le code d’un ami.</string>
+	<!-- GPS écran éteint (03/12/2026) : le module BackgroundGeolocation demande l'autorisation
+	     « Toujours » quand une sortie démarre (sa notice exige cette clé, la suivante et
+	     UIBackgroundModes plus bas). La position n'est suivie en arrière-plan QUE pendant une
+	     sortie lancée par « Démarrer », et s'arrête avec elle (src/lib/native/geo.ts). -->
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Pacevo continue d’enregistrer le tracé de ta sortie quand l’écran est verrouillé, du départ que tu lances jusqu’à l’arrêt, et seulement pendant la sortie.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Pacevo utilise ta position pour enregistrer le tracé de ta sortie, centrer la carte et te montrer les parcours et les courses autour de toi.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Pacevo ajoute à tes photos l’image que tu choisis d’enregistrer.</string>
+	<!-- ⚠️ PAS de `UISceneStoryboardFile` ici. Le gabarit de Capacitor 8.5.3 l'ajoutait : comme
+	     SceneDelegate crée déjà la fenêtre, iOS fabriquait à chaque lancement une seconde fenêtre
+	     web inutile (guide « Updating to 8.5 » de Capacitor, relu le 02/12/2026). -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<!-- La position en arrière-plan, pour une sortie en cours seulement (voir plus haut). Rien
+	     d'autre : pas de « remote-notification », qui ne sert qu'aux notifications silencieuses. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<!-- arm64 et non armv7 (valeur du gabarit de Capacitor) : la documentation d'Apple demande
+	     arm64 pour une appli 64 bits. Fixé avant la 1.0 : ensuite, cette liste ne peut plus que
+	     s'assouplir d'une version à l'autre (03/12/2026). -->
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<!-- Portrait seulement, comme l'app installée depuis le navigateur (manifest.json). -->
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<true/>
+</dict>
+</plist>

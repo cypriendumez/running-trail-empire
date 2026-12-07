@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { aConsenti, champsConsentement, COOKIE_ACCORD } from "@/lib/auth/consentement";
+import { aConsenti, champsConsentement, COOKIE_ACCORD, VERSION_CONSENTEMENT } from "@/lib/auth/consentement";
 import { cheminSur } from "@/lib/social/amisLiens";
 
 export async function GET(request: Request) {
@@ -28,11 +28,11 @@ export async function GET(request: Request) {
 
       // ⚠️ L'ACCORD AUX DONNÉES DE SANTÉ (constaté le 11/10/2026) : « Continuer avec Google »
       // sur la page de CONNEXION créait un compte neuf sans jamais montrer la case de
-      // l'inscription. Lancé depuis l'INSCRIPTION, la case a été cochée juste avant (cookie
-      // posé au clic) : on l'enregistre. Sinon, l'écran `/consentement` la demande.
-      // Voir `lib/auth/consentement`.
+      // l'inscription. Lancé depuis l'INSCRIPTION, les DEUX cases ont été cochées juste avant
+      // (cookie posé au clic, valant la version du texte) : on l'enregistre. Sinon, l'écran
+      // `/consentement` les demande. Voir `lib/auth/consentement`.
       const jar = await cookies();
-      const accordCoche = jar.get(COOKIE_ACCORD)?.value === "1";
+      const accordCoche = jar.get(COOKIE_ACCORD)?.value === VERSION_CONSENTEMENT;
       let reponse: NextResponse;
       if (user && !aConsenti(user.app_metadata)) {
         const enregistre = accordCoche
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
       } else {
         reponse = NextResponse.redirect(`${origin}${destination}`);
       }
-      if (accordCoche) reponse.cookies.delete(COOKIE_ACCORD);
+      if (jar.get(COOKIE_ACCORD)) reponse.cookies.delete(COOKIE_ACCORD);
       return reponse;
     }
   }

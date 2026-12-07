@@ -3,10 +3,31 @@
 import type { Lang } from "@/lib/i18n/translations";
 import type { QuestionAptitude } from "@/lib/health/aptitude";
 
+/**
+ * LA CONSIGNE D'URGENCE — une seule phrase par langue, pour le questionnaire (inscription et Santé),
+ * l'attente d'avis, le chat des cours et la douleur dans la poitrine déclarée dans Santé › Douleurs
+ * (audit santé du 30/11/2026 : la poitrine s'y déclarait comme un mollet, sans consigne d'arrêt).
+ * Aucune maladie nommée : des signaux, un geste (s'arrêter), un numéro. Le 15 (SAMU) n'existe qu'en
+ * France ; le 112 répond partout dans l'Union européenne.
+ */
+export const URGENCE: Record<Lang, string> = {
+  fr: "Douleur dans la poitrine, malaise, essoufflement anormal ou palpitations, pendant ou après un effort : arrête-toi et appelle le 15 ou le 112 (le 112 répond partout en Europe).",
+  en: "Chest pain, feeling faint, unusual breathlessness or palpitations, during or after exercise: stop and call 112 (the emergency number everywhere in Europe).",
+  de: "Brustschmerz, Schwäche, ungewöhnliche Atemnot oder Herzrasen, während oder nach einer Belastung: Hör sofort auf und ruf die 112 an (die Notrufnummer in ganz Europa).",
+  es: "Dolor en el pecho, mareo, falta de aire anormal o palpitaciones, durante o después de un esfuerzo: detente y llama al 112 (el número de emergencias en toda Europa).",
+  pt: "Dor no peito, tontura, falta de ar anormal ou palpitações, durante ou depois de um esforço: para e liga 112 (o número de emergência em toda a Europa; no Brasil, 192).",
+};
+
+/** Les numéros à appeler, dans l'ordre affiché (le 15 n'a de sens qu'en France). */
+// 192 = SAMU au Brésil : la langue pt sert aussi les coureurs brésiliens (06/12/2026).
+export const NUMEROS_URGENCE: Record<Lang, readonly string[]> = { fr: ["15", "112"], en: ["112"], de: ["112"], es: ["112"], pt: ["112", "192"] };
+
 export const APTITUDE_UI: Record<Lang, {
   titre: string; aide: string; questions: Record<QuestionAptitude, string>; aucune: string;
   envoyer: string; attenteTitre: string; attente: string; avisBouton: string; avisAide: string;
   ok: string; okAttente: string; okAvis: string; recalcul: string; erreur: string; panne: string; modifier: string; urgence: string; renouveler: string;
+  /** Santé › Douleurs, zone « Poitrine » : l'encadré affiché dès la zone choisie, à toute intensité. */
+  poitrineTitre: string; poitrine: string; poitrineBouton: string; okPoitrine: string; appeler: string;
 }> = {
   fr: {
     titre: "Avant de t'entraîner fort", aide: "Coche ce qui t'est arrivé ces 12 derniers mois, ou ce qui est vrai pour toi. Ces questions ne posent aucun diagnostic : elles disent seulement quand voir un médecin avant les séances intenses.",
@@ -22,7 +43,7 @@ export const APTITUDE_UI: Record<Lang, {
     aucune: "Aucune de ces situations",
     envoyer: "Enregistrer mes réponses",
     attenteTitre: "Avis d'un médecin attendu",
-    attente: "Tu as signalé une situation à faire voir à un médecin. En attendant son avis, ne cours pas : ton plan est recalculé sans course (repos, une marche tranquille reste possible, renforcement doux sans saut). En cas de douleur dans la poitrine, de malaise ou d'essoufflement inhabituel : arrête-toi et appelle le 15 ou le 112.",
+    attente: `Tu as signalé une situation à faire voir à un médecin. En attendant son avis, ne cours pas : ton plan est recalculé sans course (repos, une marche tranquille reste possible, renforcement doux sans saut). ${URGENCE.fr}`,
     avisBouton: "J'ai vu un médecin, il m'autorise à courir",
     avisAide: "C'est toi qui le déclares : Pacevo ne reçoit aucun document médical.",
     ok: "Réponses enregistrées.", okAttente: "Réponses enregistrées : pas de course en attendant l'avis d'un médecin.", okAvis: "C'est noté : la course revient dans ton plan.",
@@ -30,7 +51,12 @@ export const APTITUDE_UI: Record<Lang, {
     panne: "Ton questionnaire d'aptitude n'a pas pu être lu : réessaie dans un instant. En attendant, ton plan n'est pas recalculé.",
     modifier: "Modifier mes réponses au questionnaire d'aptitude",
     renouveler: "Un an a passé depuis tes dernières réponses : mets-les à jour.",
-    urgence: "En cas de douleur dans la poitrine, de malaise ou d'essoufflement inhabituel pendant un effort : arrête-toi et appelle le 15 ou le 112.",
+    urgence: URGENCE.fr,
+    poitrineTitre: "Douleur dans la poitrine : arrête l'effort",
+    poitrine: `Une douleur dans la poitrine ne se traite pas comme une douleur musculaire, même légère. ${URGENCE.fr} Dans tous les cas, vois un médecin avant de reprendre la course. Enregistre-la : ton plan ne proposera plus de course tant que tu n'auras pas indiqué, ici dans Santé, qu'un médecin t'y autorise.`,
+    poitrineBouton: "Enregistrer et retirer la course de mon plan",
+    okPoitrine: "Douleur enregistrée et reportée à ton questionnaire d'aptitude : ne cours pas avant l'avis d'un médecin. La course sort de ton plan jusqu'à ce que tu déclares son accord.",
+    appeler: "Appeler le",
   },
   en: {
     titre: "Before training hard", aide: "Tick what has happened to you in the last 12 months, or what is true for you. These questions make no diagnosis: they only tell you when to see a doctor before intense sessions.",
@@ -46,7 +72,7 @@ export const APTITUDE_UI: Record<Lang, {
     aucune: "None of these",
     envoyer: "Save my answers",
     attenteTitre: "Waiting for a doctor's opinion",
-    attente: "You reported something a doctor should look at. Until then, do not run: your plan is recalculated without running (rest, a gentle walk is still fine, gentle strength work without jumps). If you get chest pain, feel faint or unusually breathless: stop and call 112.",
+    attente: `You reported something a doctor should look at. Until then, do not run: your plan is recalculated without running (rest, a gentle walk is still fine, gentle strength work without jumps). ${URGENCE.en}`,
     avisBouton: "I have seen a doctor who allows me to run",
     avisAide: "You declare it yourself: Pacevo receives no medical document.",
     ok: "Answers saved.", okAttente: "Answers saved: no running until a doctor has given an opinion.", okAvis: "Noted: running is back in your plan.",
@@ -54,7 +80,12 @@ export const APTITUDE_UI: Record<Lang, {
     panne: "Your fitness questionnaire could not be read: try again in a moment. Until then, your plan is not recalculated.",
     modifier: "Change my fitness questionnaire answers",
     renouveler: "A year has passed since your last answers: please update them.",
-    urgence: "If you get chest pain, feel faint or unusually breathless during exercise: stop and call 112.",
+    urgence: URGENCE.en,
+    poitrineTitre: "Chest pain: stop exercising",
+    poitrine: `Chest pain is not treated like muscle pain, even when it is mild. ${URGENCE.en} In any case, see a doctor before running again. Save it: your plan will no longer include any running until you state, here in Health, that a doctor allows it.`,
+    poitrineBouton: "Save and remove running from my plan",
+    okPoitrine: "Pain saved and added to your fitness questionnaire: do not run until a doctor has given an opinion. Running leaves your plan until you declare their approval.",
+    appeler: "Call",
   },
   de: {
     titre: "Bevor du intensiv trainierst", aide: "Kreuze an, was dir in den letzten 12 Monaten passiert ist oder was auf dich zutrifft. Diese Fragen stellen keine Diagnose: Sie sagen nur, wann du vor intensiven Einheiten zum Arzt solltest.",
@@ -70,7 +101,7 @@ export const APTITUDE_UI: Record<Lang, {
     aucune: "Nichts davon",
     envoyer: "Antworten speichern",
     attenteTitre: "Ärztliche Einschätzung ausstehend",
-    attente: "Du hast etwas angegeben, das ärztlich abgeklärt werden sollte. Bis dahin: nicht laufen. Dein Plan wird ohne Laufen neu berechnet (Ruhe, ein ruhiger Spaziergang ist möglich, sanftes Krafttraining ohne Sprünge). Bei Brustschmerz, Schwäche oder ungewöhnlicher Atemnot: aufhören und 112 anrufen.",
+    attente: `Du hast etwas angegeben, das ärztlich abgeklärt werden sollte. Bis dahin: nicht laufen. Dein Plan wird ohne Laufen neu berechnet (Ruhe, ein ruhiger Spaziergang ist möglich, sanftes Krafttraining ohne Sprünge). ${URGENCE.de}`,
     avisBouton: "Ich war beim Arzt und darf laufen",
     avisAide: "Du erklärst es selbst: Pacevo erhält kein medizinisches Dokument.",
     ok: "Antworten gespeichert.", okAttente: "Antworten gespeichert: kein Laufen bis zur ärztlichen Einschätzung.", okAvis: "Notiert: Das Laufen kommt zurück in deinen Plan.",
@@ -78,7 +109,12 @@ export const APTITUDE_UI: Record<Lang, {
     panne: "Dein Fitness-Fragebogen konnte nicht gelesen werden: Versuche es gleich noch einmal. Bis dahin wird dein Plan nicht neu berechnet.",
     modifier: "Meine Antworten zum Fitness-Fragebogen ändern",
     renouveler: "Seit deinen letzten Antworten ist ein Jahr vergangen: Bitte aktualisiere sie.",
-    urgence: "Bei Brustschmerz, Schwäche oder ungewöhnlicher Atemnot während einer Belastung: aufhören und 112 anrufen.",
+    urgence: URGENCE.de,
+    poitrineTitre: "Brustschmerz: Belastung abbrechen",
+    poitrine: `Ein Brustschmerz wird nicht wie ein Muskelschmerz behandelt, auch wenn er leicht ist. ${URGENCE.de} Geh auf jeden Fall zum Arzt, bevor du wieder läufst. Speichere ihn: Dein Plan enthält kein Laufen mehr, bis du hier unter Gesundheit angibst, dass eine Ärztin oder ein Arzt es erlaubt.`,
+    poitrineBouton: "Speichern und Laufen aus meinem Plan nehmen",
+    okPoitrine: "Schmerz gespeichert und in deinen Fitness-Fragebogen übernommen: nicht laufen bis zur ärztlichen Einschätzung. Das Laufen verlässt deinen Plan, bis du die Freigabe angibst.",
+    appeler: "Anrufen:",
   },
   es: {
     titre: "Antes de entrenar fuerte", aide: "Marca lo que te haya pasado en los últimos 12 meses, o lo que sea cierto para ti. Estas preguntas no hacen ningún diagnóstico: solo indican cuándo ver a un médico antes de las sesiones intensas.",
@@ -94,7 +130,7 @@ export const APTITUDE_UI: Record<Lang, {
     aucune: "Ninguna de estas situaciones",
     envoyer: "Guardar mis respuestas",
     attenteTitre: "A la espera de la opinión de un médico",
-    attente: "Has señalado algo que debe ver un médico. Hasta entonces, no corras: tu plan se recalcula sin carrera (descanso, un paseo tranquilo sigue siendo posible, fuerza suave sin saltos). Si tienes dolor en el pecho, un mareo o una falta de aire inusual: para y llama al 112.",
+    attente: `Has señalado algo que debe ver un médico. Hasta entonces, no corras: tu plan se recalcula sin carrera (descanso, un paseo tranquilo sigue siendo posible, fuerza suave sin saltos). ${URGENCE.es}`,
     avisBouton: "He visto a un médico y me autoriza a correr",
     avisAide: "Lo declaras tú: Pacevo no recibe ningún documento médico.",
     ok: "Respuestas guardadas.", okAttente: "Respuestas guardadas: sin correr hasta la opinión de un médico.", okAvis: "Anotado: la carrera vuelve a tu plan.",
@@ -102,7 +138,12 @@ export const APTITUDE_UI: Record<Lang, {
     panne: "No se ha podido leer tu cuestionario de aptitud: inténtalo de nuevo en un momento. Mientras tanto, tu plan no se recalcula.",
     modifier: "Modificar mis respuestas al cuestionario de aptitud",
     renouveler: "Ha pasado un año desde tus últimas respuestas: actualízalas.",
-    urgence: "Si durante un esfuerzo tienes dolor en el pecho, un mareo o una falta de aire inusual: para y llama al 112.",
+    urgence: URGENCE.es,
+    poitrineTitre: "Dolor en el pecho: detén el esfuerzo",
+    poitrine: `Un dolor en el pecho no se trata como un dolor muscular, aunque sea leve. ${URGENCE.es} En cualquier caso, ve a un médico antes de volver a correr. Guárdalo: tu plan dejará de proponer carrera hasta que indiques, aquí en Salud, que un médico te lo permite.`,
+    poitrineBouton: "Guardar y quitar la carrera de mi plan",
+    okPoitrine: "Dolor guardado y añadido a tu cuestionario de aptitud: no corras hasta la opinión de un médico. La carrera sale de tu plan hasta que declares su aprobación.",
+    appeler: "Llamar al",
   },
   pt: {
     titre: "Antes de treinares forte", aide: "Assinala o que te aconteceu nos últimos 12 meses, ou o que é verdade para ti. Estas perguntas não fazem nenhum diagnóstico: só indicam quando ver um médico antes dos treinos intensos.",
@@ -118,7 +159,7 @@ export const APTITUDE_UI: Record<Lang, {
     aucune: "Nenhuma destas situações",
     envoyer: "Guardar as minhas respostas",
     attenteTitre: "À espera da opinião de um médico",
-    attente: "Assinalaste algo que um médico deve ver. Até lá, não corras: o teu plano é recalculado sem corrida (descanso, uma caminhada tranquila continua possível, reforço suave sem saltos). Se sentires dor no peito, tontura ou falta de ar invulgar: para e liga 112.",
+    attente: `Assinalaste algo que um médico deve ver. Até lá, não corras: o teu plano é recalculado sem corrida (descanso, uma caminhada tranquila continua possível, reforço suave sem saltos). ${URGENCE.pt}`,
     avisBouton: "Já vi um médico e ele autoriza-me a correr",
     avisAide: "És tu que o declaras: o Pacevo não recebe nenhum documento médico.",
     ok: "Respostas guardadas.", okAttente: "Respostas guardadas: sem corrida até à opinião de um médico.", okAvis: "Anotado: a corrida volta ao teu plano.",
@@ -126,15 +167,20 @@ export const APTITUDE_UI: Record<Lang, {
     panne: "Não foi possível ler o teu questionário de aptidão: tenta novamente daqui a pouco. Entretanto, o teu plano não é recalculado.",
     modifier: "Alterar as minhas respostas ao questionário de aptidão",
     renouveler: "Passou um ano desde as tuas últimas respostas: atualiza-as.",
-    urgence: "Se durante um esforço sentires dor no peito, tontura ou falta de ar invulgar: para e liga 112.",
+    urgence: URGENCE.pt,
+    poitrineTitre: "Dor no peito: para o esforço",
+    poitrine: `Uma dor no peito não se trata como uma dor muscular, mesmo ligeira. ${URGENCE.pt} Em qualquer caso, vai a um médico antes de voltares a correr. Guarda-a: o teu plano deixa de propor corrida até indicares, aqui em Saúde, que um médico o autoriza.`,
+    poitrineBouton: "Guardar e retirar a corrida do meu plano",
+    okPoitrine: "Dor guardada e acrescentada ao teu questionário de aptidão: não corras antes da opinião de um médico. A corrida sai do teu plano até declarares a aprovação dele.",
+    appeler: "Ligar",
   },
 };
 
 /** La réponse du chat des cours pendant l'attente d'avis (aucun entraînement proposé). */
 export const APTITUDE_CHAT: Record<Lang, string> = {
-  fr: "Ton questionnaire d'aptitude signale une situation à faire voir à un médecin : en attendant son avis, je ne te propose aucun entraînement. Tu peux le déclarer dans Santé dès que tu l'as vu. En cas de douleur dans la poitrine, de malaise ou d'essoufflement inhabituel : arrête-toi et appelle le 15 ou le 112.",
-  en: "Your fitness questionnaire flags something a doctor should look at: until they have given their opinion, I won't suggest any training. You can declare it in Health once you have seen them. If you get chest pain, feel faint or unusually breathless: stop and call 112.",
-  de: "Dein Fitness-Fragebogen nennt etwas, das ärztlich abgeklärt werden sollte: Bis dahin schlage ich dir kein Training vor. Du kannst die Einschätzung unter Gesundheit angeben, sobald du beim Arzt warst. Bei Brustschmerz, Schwäche oder ungewöhnlicher Atemnot: aufhören und 112 anrufen.",
-  es: "Tu cuestionario de aptitud señala algo que debe ver un médico: hasta su opinión, no te propongo ningún entrenamiento. Puedes declararla en Salud en cuanto lo hayas visto. Si tienes dolor en el pecho, un mareo o una falta de aire inusual: para y llama al 112.",
-  pt: "O teu questionário de aptidão assinala algo que um médico deve ver: até à opinião dele, não te proponho nenhum treino. Podes declará-la em Saúde assim que o vires. Se sentires dor no peito, tontura ou falta de ar invulgar: para e liga 112.",
+  fr: `Ton questionnaire d'aptitude signale une situation à faire voir à un médecin : en attendant son avis, je ne te propose aucun entraînement. Tu peux le déclarer dans Santé dès que tu l'as vu. ${URGENCE.fr}`,
+  en: `Your fitness questionnaire flags something a doctor should look at: until they have given their opinion, I won't suggest any training. You can declare it in Health once you have seen them. ${URGENCE.en}`,
+  de: `Dein Fitness-Fragebogen nennt etwas, das ärztlich abgeklärt werden sollte: Bis dahin schlage ich dir kein Training vor. Du kannst die Einschätzung unter Gesundheit angeben, sobald du beim Arzt warst. ${URGENCE.de}`,
+  es: `Tu cuestionario de aptitud señala algo que debe ver un médico: hasta su opinión, no te propongo ningún entrenamiento. Puedes declararla en Salud en cuanto lo hayas visto. ${URGENCE.es}`,
+  pt: `O teu questionário de aptidão assinala algo que um médico deve ver: até à opinião dele, não te proponho nenhum treino. Podes declará-la em Saúde assim que o vires. ${URGENCE.pt}`,
 };

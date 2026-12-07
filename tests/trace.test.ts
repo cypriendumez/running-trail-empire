@@ -168,7 +168,7 @@ function ligne(n: number, pasM: number) {
     assert.match(tb, /const reliefConnu = profil !== null && !altitudeIndispo;/);
     assert.match(tb, /const durationMin: number \| null = [^;]*\(reliefConnu \|\| manualSpeed !== null\)[^;]*: distance > 0 \? null : 0;/, "une durée de plat est estimée sans relief");
     assert.match(tb, /const difficulty: string \| null = !reliefConnu \? null/, "une difficulté « verte » est supposée sans relief");
-    assert.match(tb, /durationMin === null \? "—" : formatDuration\(durationMin\)/, "l'écran affiche une durée inventée");
+    assert.match(tb, /durationMin === null \? "—" : formatDuree\(durationMin\)/, "l'écran affiche une durée inventée");
     const api = codeNu("src/app/api/routes/route.ts");
     assert.ok(!/difficulty \|\| "green"/.test(api), "l'enregistrement remet « facile » à un relief inconnu");
     assert.match(api, /duration_min: typeof duration_min === "number" && Number\.isFinite\(duration_min\) \? Math\.round\(duration_min\) : null/);

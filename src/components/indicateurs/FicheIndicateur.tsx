@@ -123,7 +123,7 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
                 <table className="w-full min-w-[420px] border-separate border-spacing-0 text-sm">
                   <thead>
                     <tr>{tab.colonnes.map((col, i) => (
-                      <th key={col} className={`px-2 pb-2 text-[11px] font-semiboldr text-zinc-400 ${i === 0 ? "text-left" : "text-right"}`}>{col}</th>
+                      <th key={col} className={`px-2 pb-2 text-[11px] font-semibold text-zinc-400 ${i === 0 ? "text-left" : "text-right"}`}>{col}</th>
                     ))}</tr>
                   </thead>
                   <tbody>

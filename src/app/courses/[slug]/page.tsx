@@ -13,6 +13,10 @@ import { articlesPourCourse } from "@/app/blog/maillage";
 import { BLOG } from "@/app/blog/blogI18n";
 import { jourFrance } from "@/lib/races/jourFrance";
 import { mentionDATAtourisme } from "@/lib/races/mentionSource";
+import { estSourceHelloAsso } from "@/lib/races/helloasso";
+import { InscriptionHelloAsso } from "@/components/races/InscriptionHelloAsso";
+import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
+import { lienTopChrono } from "@/lib/races/topchrono";
 import {
   estPubliable, estPubliableSansDate, aUneDate, idDepuisSlug, bornesId, slugCourse, basculeALaLecture,
   titrePage, descriptionPage, dateEnClair,
@@ -32,7 +36,7 @@ const CHAMPS = "id,name,city,department,region,date,distance_km,elevation_gain_m
 // Migration 032 (inscription directe, site officiel, classement, heure, date confirmée).
 // ⚠️ Lus seulement s'ils existent : avant la migration, les demander ferait échouer la
 // requête (42703) et la page répondrait 404 — pour 10 000 pages indexées.
-const CHAMPS_032 = ",site_officiel,inscription_url,resultats_url,resultats_annee,heure_depart,date_confirmee";
+const CHAMPS_032 = ",site_officiel,inscription_url,resultats_url,resultats_annee,heure_depart,date_confirmee,source_date_maj,source_id";
 
 /**
  * ⚠️ RECHERCHE PAR PRÉFIXE D'IDENTIFIANT, PAS PAR NOM. L'adresse se termine par les
@@ -128,6 +132,14 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   const dplus = Number(c.elevation_gain_m);
   const lieu = [c.city, c.department].filter(Boolean).join(", ");
   const insc = lienInscription(c, c);
+  // Course venue d'une association reliée par HelloAsso : leur logo + le lien d'inscription (condition
+  // de HelloAsso), à la place du bouton générique qui l'aurait appelée « site officiel ».
+  const helloasso = estSourceHelloAsso((c as { source_id?: unknown }).source_id) && insc ? insc.url : null;
+  // Course reprise de Sas Depart : mention et lien EXIGÉS par leur accord du 30/11/2026 (lib/races/sasdepart).
+  const sasdepart = lienSasDepart((c as { source_id?: unknown }).source_id);
+  const releveSas = dateReleve((c as { source_date_maj?: unknown }).source_date_maj);
+  // Course reprise de Top Chrono : mention « Source : Top Chrono » et lien promis dans leur accord du 06/12/2026.
+  const topchrono = lienTopChrono((c as { source_id?: unknown }).source_id);
   const classement = lienClassement(c, c);
   const editions = editionsAAfficher((c as { resultats_editions?: unknown }).resultats_editions, classement?.direct ? classement : null, c);
   const parcours = lienSortantPropre((c as { parcours_url?: unknown }).parcours_url);
@@ -216,9 +228,27 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         <p className="mt-6 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-800">{t("date.aConfirmer")}</p>
       )}
 
+      {sasdepart && releveSas && (
+        <p className="mt-6 text-xs text-zinc-500" data-source="sasdepart">
+          {t("sasdepart.avant")}{" "}
+          <a href={sasdepart} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">Sas Depart</a>
+          {t("sasdepart.apres", { date: releveSas })}
+        </p>
+      )}
+
+      {topchrono && (
+        <p className="mt-6 text-xs text-zinc-500" data-source="topchrono">
+          {t("topchrono.source")}{" "}
+          <a href={topchrono} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">Top Chrono</a>
+        </p>
+      )}
+
       {/* Inscription DIRECTE quand la source la donne, sinon le site officiel, sinon la fiche
           du calendrier — nommée comme telle (lib/races/liensCourse). */}
-      {insc && (
+      {helloasso && (
+        <InscriptionHelloAsso url={helloasso} bouton={t("helloasso.bouton")} mention={t("helloasso.mention")} note={t("helloasso.note")} />
+      )}
+      {insc && !helloasso && (
         <a href={insc.url} target="_blank" rel="noopener noreferrer nofollow"
           className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-emerald-700">
           {insc.sorte === "inscription" ? t("cta.inscriptionDirecte")

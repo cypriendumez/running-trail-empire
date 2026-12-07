@@ -75,7 +75,7 @@ const T: Record<Lang, {
 const fill = (s: string, p: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m));
 const LOC: Record<Lang, string> = { fr: "fr-FR", en: "en-GB", de: "de-DE", es: "es-ES", pt: "pt-PT" };
 const jjmm = (lang: Lang, iso: string) => new Intl.DateTimeFormat(LOC[lang], { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
-const duree = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}`;
+const duree = (min: number) => `${Math.floor(Math.round(min) / 60)} h ${String((Math.round(min) % 60)).padStart(2, "0")}`;
 const TON: Record<string, string> = { excellent: "text-emerald-700", bon: "text-emerald-700", moyen: "text-amber-700", alerte: "text-red-700", neutre: "text-zinc-600" };
 
 function Carte({ titre, ind, href, t }: { titre: string; ind: ResumeIndicateur | null; href: string; t: (typeof T)["fr"] }) {

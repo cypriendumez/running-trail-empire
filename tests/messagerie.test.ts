@@ -92,14 +92,18 @@ test("la liste de contacts ne transporte aucun secret de profil", () => {
   // client. Une liste de contacts n'a besoin que d'un nom et d'un identifiant.
   const src = readFileSync("src/app/api/social/amis/route.ts", "utf8");
   assert.ok(/stripProfileSecrets/.test(src), "les profils partent sans être nettoyés");
-  assert.ok(/select\("id, full_name, avatar_url"\)/.test(src),
+  // `onboarding_completed` (06/12/2026) : un athlète inscrit à moitié ne se trouve pas par son nom.
+  assert.ok(/select\("id, full_name, avatar_url(, onboarding_completed)?"\)/.test(src),
     "la requête demande plus que le nom et l'avatar");
   assert.ok(!/intervals|email/i.test(src), "un champ sensible est nommé dans la route");
 });
 
 test("les messages reçus alimentent la boîte ET la pastille", () => {
+  // La page charge par `chargerMessages`, qui lit les QUATRE types (06/12/2026).
   const page = readFileSync("src/app/dashboard/messages/page.tsx", "utf8");
-  assert.ok(/"athlete_message", "athlete_message_sent"/.test(page),
+  assert.ok(/chargerMessages\(sb, createAdminClient\(\), user\.id\)/.test(page), "la page ne passe plus par le chargeur commun");
+  const lib = readFileSync("src/lib/messages/conversation.ts", "utf8");
+  assert.ok(/"athlete_message", "athlete_message_sent"\] as const/.test(lib),
     "les messages entre athlètes n'apparaissent pas dans la boîte");
   const layout = readFileSync("src/app/dashboard/layout.tsx", "utf8");
   assert.ok(/in\("type", \["coach_message", "athlete_message"\]\)[\s\S]{0,40}read", false\)/.test(layout),
@@ -119,9 +123,9 @@ test("l'écran dit à QUI on écrit, et ne cache pas l'absence d'amis", () => {
     const bloc = src.slice(src.indexOf(`  ${lg}: {`), src.indexOf(`  ${lg}: {`) + 1400);
     assert.ok(/"amisVides": "[^"]{40,}"/.test(bloc), `l'explication manque ou est trop courte en ${lg}`);
   }
-  // ⚠️ ET UNE PANNE DE CETTE LISTE NE DOIT PAS EMPORTER LA MESSAGERIE DU COACH.
+  // ⚠️ ET UNE PANNE DE CETTE LISTE NE DOIT PAS EMPORTER LES CONVERSATIONS DÉJÀ LÀ.
   const i = src.indexOf("/api/social/amis");
-  assert.ok(/\.catch\(/.test(src.slice(i, i + 400)),
+  assert.ok(/catch \{ setAmisEchec\(true\); return false;/.test(src.slice(i, i + 700)),
     "un échec de la liste d'amis ferait tomber la messagerie entière");
 });
 
@@ -148,8 +152,10 @@ test("une restauration qui n'a rien restauré ne répond pas « c'est fait »", 
 test("messages privés (30/09/2026) : fils par conversation, Entrée envoie, e-mail au coach à CHAQUE message", () => {
   const src = readFileSync("src/components/messages/MessageThread.tsx", "utf8");
   // Chaque message appartient à UNE conversation — sinon le message d'un ami s'affiche dans le fil du coach.
-  const page = readFileSync("src/app/dashboard/messages/page.tsx", "utf8");
-  assert.ok(/r\.type === "athlete_message" \? String\(d\.from_id \?\? ""\) : r\.type === "athlete_message_sent" \? String\(d\.to_id \?\? ""\) : "coach"/.test(page),
+  // Le rangement par conversation vit dans `ligneVersMsg` (06/12/2026), éprouvé par
+  // `tests/messagerie.crash.test.ts` sur de vraies lignes : ici, seulement qu'il lit le bon champ.
+  const lib = readFileSync("src/lib/messages/conversation.ts", "utf8");
+  assert.ok(/texte\(type === "athlete_message" \? d\.from_id : d\.to_id\)/.test(lib),
     "les messages ne sont plus rangés par conversation");
   assert.ok(/const fil = visibles\.filter\(\(m\) => \(m\.avec \?\? COACH\) === conv\)/.test(src), "le fil mélange les conversations");
   assert.ok(/if \(e\.key === "Enter" && !e\.shiftKey && !e\.nativeEvent\.isComposing\) \{ e\.preventDefault\(\); void doSend\(\); \}/.test(src),

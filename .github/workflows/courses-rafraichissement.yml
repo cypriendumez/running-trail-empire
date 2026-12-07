@@ -154,13 +154,15 @@ jobs:
       - name: Classements des éditions passées — vérification
         run: npx tsx scripts/resultats-editions.ts "$ETAT/editions-resultats.jsonl"
 
+      # ⚠️ PLUS AUCUNE LISTE FINISHERS DANS L'ÉTAT (30/11/2026). Le dépôt est PUBLIC : un artefact
+      # se télécharge par n'importe qui. `slugs-vus.txt` et `a-revoir.txt` sont des identifiants de
+      # fiches finishers.com, dont les conditions interdisent la réutilisation (CPI L342-1) ; la
+      # collecte est arrêtée depuis la PR 114, mais la liste repartait chaque mardi pour 90 jours.
       - name: Garder l'état pour la semaine prochaine
         uses: actions/upload-artifact@v4
         with:
           name: etat-courses
           path: |
-            .cache-courses/slugs-vus.txt
-            .cache-courses/a-revoir.txt
             .cache-courses/resultats-sites.jsonl
             .cache-courses/liens-controle-*.json
             .cache-courses/editions-resultats.jsonl

@@ -118,6 +118,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/contact", freq: "yearly", priority: 0.4 },
     { path: "/mentions-legales", freq: "yearly", priority: 0.3 },
     { path: "/confidentialite", freq: "yearly", priority: 0.3 },
+    { path: "/suppression-compte", freq: "yearly", priority: 0.2 },
     { path: "/terms", freq: "yearly", priority: 0.3 },
     { path: "/robot", freq: "yearly", priority: 0.2 },
   ];

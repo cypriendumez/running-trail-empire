@@ -1,0 +1,5 @@
+/* Demandes d'autorisation, en anglais. Mêmes clés que Info.plist. */
+"NSCameraUsageDescription" = "Pacevo opens the camera when you choose to take a photo (profile, post, message) or to scan a friend’s code.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Pacevo keeps recording the route of your run while the screen is locked, from the start you launch until you stop, and only during the run.";
+"NSLocationWhenInUseUsageDescription" = "Pacevo uses your location to record the route of your run, centre the map and show you routes and races near you.";
+"NSPhotoLibraryAddUsageDescription" = "Pacevo adds to your photos the image you choose to save.";

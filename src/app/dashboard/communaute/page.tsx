@@ -5,8 +5,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { SocialHub, SocleEnAttente } from "@/components/social/SocialHub";
 import { cheminProfil, estUuid } from "@/lib/social/amisLiens";
 import { estComptePrive } from "@/lib/social/confidentialite";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Ajouter des amis" };
+export const generateMetadata = metadataTitre("communaute");
 
 /**
  * « AJOUTER DES AMIS » — l'annuaire social, façon Strava (22/09/2026, refait le 29/11/2026).

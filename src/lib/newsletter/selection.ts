@@ -1,3 +1,4 @@
+import type { Lang } from "@/lib/i18n/base";
 import { RUBRIQUES_LETTRE, FILTRES, PAS_ELITE, PAS_CONSEIL, CONTEXTE_COURSE, COURSE_A_PIED, PROMO, TEST_MATERIEL, HORS_COURSE } from "@/lib/news/rubriques";
 import { collecterSemaine, collecterNutritionSemaine, collecterMaterielSemaine, collecterConseilsSemaine, lienGoogleNews } from "@/lib/news/actualites";
 import { classerALaUne, motsDuTitre, texteDuSujet, type Sujet } from "@/lib/news/alaune";
@@ -13,7 +14,7 @@ import { ordonnerSelon, type Edition } from "@/lib/newsletter/edition";
  * ne connaît pas.
  */
 
-export type Item = { title: string; source: string; link: string; date: string; texte?: string; langue?: "fr" | "en" };
+export type Item = { title: string; source: string; link: string; date: string; texte?: string; langue?: Lang };
 
 export const MINIMUM_ARTICLES = 5;
 /** Sujets proposés au-delà des places de la une, pour que @Gazette ait le choix. */

@@ -101,5 +101,26 @@ test("le résumé de la semaine ne somme pas des NaN", () => {
   assert.ok(!/\?\?\s*0\)/.test(bloc), "la somme est revenue à « ?? 0 », qui ne voit pas les NaN");
 });
 
+test("aucune durée ni allure n'affiche « :60 » ou « '60 » (audit du 07/12/2026)", () => {
+  // Arrondir les SECONDES après avoir tronqué les MINUTES rendait « 16:60 » pour 1019,5 s et
+  // « 3'60/km » pour 239,7 s/km : 61 prédictions fausses entre 12 et 24 km/h de VMA, et la
+  // même formule fabriquait les allures envoyées à la montre (« 4:60-5:20 pace »).
+  for (const s of [959.6, 1019.5, 3599.6, 7199.5]) assert.ok(!/:60|h60/.test(F.fmtTime(s)), `${s} s → ${F.fmtTime(s)}`);
+  assert.equal(F.fmtTime(1019.5), "17:00");
+  for (const p of [191.6, 239.7, 359.5]) assert.ok(!/'60/.test(F.fmtPaceSec(p)), `${p} s/km → ${F.fmtPaceSec(p)}`);
+  assert.equal(F.fmtPaceSec(239.7), "4'00");
+  for (let v = 12; v <= 24; v += 0.01) for (const r of F.racePredictions(v)) {
+    assert.ok(!/:60|'60|h60/.test(r.time + r.pace), `VMA ${v.toFixed(2)} ${r.label} : ${r.time} ${r.pace}`);
+  }
+});
+
+test("le motif « Math.round(x % 60) » ne revient nulle part dans src/", () => {
+  // Arrondir le reste après avoir pris la partie entière des minutes : 28 copies le 07/12/2026.
+  const { execSync } = require("node:child_process") as typeof import("node:child_process");
+  let trouves = "";
+  try { trouves = execSync(String.raw`grep -rnE "Math\.round\([^()]*%\s*60\)" src`, { encoding: "utf8" }); } catch { trouves = ""; }
+  assert.equal(trouves.trim(), "", `arrondi des secondes après coup :\n${trouves}`);
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }

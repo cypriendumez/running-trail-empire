@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { verdictGrossierete } from "@/lib/social/moderation";
 
 /** GET → clubs visibles + ceux dont je suis membre. */
 export async function GET() {
@@ -37,6 +38,14 @@ export async function POST(req: Request) {
   const name = typeof b.name === "string" ? b.name.trim() : "";
   if (name.length < 2 || name.length > 60) {
     return NextResponse.json({ error: "Le nom doit faire entre 2 et 60 caractères" }, { status: 400 });
+  }
+  // Nom, description et ville d'un club se lisent par tous : même filtre que les publications
+  // (03/12/2026, règle 1.2 d'Apple).
+  const vClub = verdictGrossierete([name, b.description, b.city].filter((x) => typeof x === "string").join("\n"));
+  if (!vClub.propre) {
+    return NextResponse.json({ error: vClub.mot
+      ? `Club refusé : « ${vClub.mot} » n'a pas sa place ici.`
+      : "Club refusé : il contient une grossièreté.", motif: "grossierete" }, { status: 422 });
   }
 
   const { data: club, error } = await sb.from("clubs").insert({

@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { Send, Loader2, MessagesSquare, Paperclip, FileText, X, Search, ChevronLeft } from "lucide-react";
 import { timeAgo, fmtFull } from "@/lib/utils/time";
+import { ACCEPT_FICHIERS } from "@/lib/upload/sniff";
 
 type Attachment = { url: string; name: string; type: string };
 type Msg = { from: "client" | "coach"; subject: string; body: string; ts: string; attachments: Attachment[] };
@@ -183,7 +184,7 @@ export function AdminMessages({ conversations, initialClient }: { conversations:
                 </div>
               )}
               <div className="flex items-end gap-2">
-                <input ref={fileRef} type="file" onChange={onFile} className="hidden" accept="image/*,.pdf,.gpx,.fit,.csv,.txt,.doc,.docx" />
+                <input ref={fileRef} type="file" onChange={onFile} className="hidden" accept={ACCEPT_FICHIERS} />
                 <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 hover:bg-zinc-50 disabled:opacity-50" title="Joindre">{uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}</button>
                 <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder={`Répondre à ${current.name.split(" ")[0]}…`}
                   className="flex-1 resize-none rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100" />

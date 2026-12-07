@@ -54,29 +54,31 @@ export function Vignette({ nom, actif, onClick, fond, etiquette, children }: { n
   );
 }
 
-/** Une action secondaire du bloc du bas : icône ronde + son mot, comme sur Strava. */
-export function ActionCarte({ label, onClick, coche, disabled, danger, etroit, children }: { label: string; onClick: () => void; coche?: boolean; disabled?: boolean; danger?: boolean; etroit?: boolean; children: ReactNode }) {
+/** Une action secondaire du bloc du bas : icône ronde + son mot, comme sur Strava.
+ *  `compact` : plus petite sur ordinateur (md+) seulement — la Carte, où le panneau ne doit
+ *  pas cacher le tracé (06/12/2026). Le téléphone garde la cible de 56 px. */
+export function ActionCarte({ label, onClick, coche, disabled, danger, etroit, compact, children }: { label: string; onClick: () => void; coche?: boolean; disabled?: boolean; danger?: boolean; etroit?: boolean; compact?: boolean; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={`flex flex-col items-center gap-1.5 disabled:opacity-35 ${etroit ? "w-[4.25rem]" : "w-24"}`}>
-      <span className={`relative flex h-14 w-14 items-center justify-center rounded-full transition-colors ${coche ? "bg-emerald-50 hover:bg-emerald-100" : danger ? "bg-red-50 hover:bg-red-100" : "bg-zinc-100 hover:bg-zinc-200"}`}>
+    <button type="button" onClick={onClick} disabled={disabled} className={`flex flex-col items-center gap-1.5 disabled:opacity-35 ${etroit ? "w-[4.25rem]" : "w-24"} ${compact ? "md:gap-1" : ""}`}>
+      <span className={`relative flex h-14 w-14 items-center ${compact ? "md:h-10 md:w-10" : ""} justify-center rounded-full transition-colors ${coche ? "bg-emerald-50 hover:bg-emerald-100" : danger ? "bg-red-50 hover:bg-red-100" : "bg-zinc-100 hover:bg-zinc-200"}`}>
         {children}
         {/* La coche dit « c'est ce qui est choisi », comme le sport chez Strava. */}
         {coche && <span className="absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-white"><Check className="h-3 w-3" strokeWidth={3} /></span>}
       </span>
-      <span className="w-full truncate text-center text-[12px] font-semibold text-zinc-700">{label}</span>
+      <span className={`w-full truncate text-center text-[12px] font-semibold text-zinc-700 ${compact ? "md:text-[11px]" : ""}`}>{label}</span>
     </button>
   );
 }
 
 /** LE bouton : celui qu'on cherche du pouce sans regarder, au départ comme à l'arrivée. */
-export function GrosBouton({ label, teinte, onClick, disabled, children }: { label: string; teinte: "emerald" | "rouge"; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+export function GrosBouton({ label, teinte, onClick, disabled, compact, children }: { label: string; teinte: "emerald" | "rouge"; onClick: () => void; disabled?: boolean; compact?: boolean; children: ReactNode }) {
   const vert = teinte === "emerald";
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className="-mt-3 flex w-24 flex-col items-center gap-1.5 disabled:opacity-40">
-      <span className={`flex h-[76px] w-[76px] items-center justify-center rounded-full text-white transition-transform active:scale-95 ${vert ? "bg-emerald-600 shadow-[0_10px_24px_-10px_rgba(5,150,105,0.9)]" : "bg-red-600 shadow-[0_2px_8px_rgba(0,0,0,0.15)]"}`}>
+    <button type="button" onClick={onClick} disabled={disabled} className={`-mt-3 flex w-24 flex-col items-center gap-1.5 disabled:opacity-40 ${compact ? "md:mt-0 md:w-auto md:min-w-20 md:gap-1 md:px-1" : ""}`}>
+      <span className={`flex h-[76px] w-[76px] items-center ${compact ? "md:h-12 md:w-12" : ""} justify-center rounded-full text-white transition-transform active:scale-95 ${vert ? "bg-emerald-600 shadow-[0_10px_24px_-10px_rgba(5,150,105,0.9)]" : "bg-red-600 shadow-[0_2px_8px_rgba(0,0,0,0.15)]"}`}>
         {children}
       </span>
-      <span className={`w-full truncate text-center text-[14px] font-bold ${vert ? "text-emerald-700" : "text-red-700"}`}>{label}</span>
+      <span className={`w-full truncate text-center text-[14px] font-bold ${compact ? "md:w-auto md:overflow-visible md:text-[12px]" : ""} ${vert ? "text-emerald-700" : "text-red-700"}`}>{label}</span>
     </button>
   );
 }

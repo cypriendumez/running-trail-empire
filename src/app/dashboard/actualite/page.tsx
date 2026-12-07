@@ -2,9 +2,11 @@ export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CommunityFeed } from "@/components/community/CommunityFeed";
-import { actualitesEnCache, sansTexte } from "@/lib/news/actualites";
+import { filActualites, sansTexte } from "@/lib/news/actualites";
+import { metadataTitre } from "@/lib/i18n/titresPages";
+import { langueDuCompte } from "@/lib/i18n/serverLang";
 
-export const metadata = { title: "Actualité" };
+export const generateMetadata = metadataTitre("actualite");
 
 /**
  * L'agrégateur d'actualités running, sur sa propre page.
@@ -19,21 +21,22 @@ export default async function ActualitePage() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
   // Le fil « Tout » est rendu PAR LE SERVEUR : les titres sont là dès l'affichage, sans
-  // attendre que le navigateur les demande. Cache partagé chaud → instantané ; cache froid
+  // attendre que le navigateur les demande. Collecte du quart d'heure déjà faite → instantané ; sinon
   // → on n'attend pas plus de 2,5 s, le navigateur prendra le relais.
+  // Le fil de LA LANGUE DU COUREUR (6/12/2026) : un fil allemand pour un compte en allemand.
+  // ⚠️ Même règle que le layout (`preferred_language`, sinon le français) : un repli sur la
+  // langue du navigateur ferait collecter un fil que l'interface, restée en français, jette.
+  const { lang } = await langueDuCompte(sb, user.id, async () => "fr");
   const initial = await Promise.race([
-    actualitesEnCache("all").then(sansTexte).catch(() => null),
+    filActualites("all", lang).then(sansTexte).catch(() => null),
     new Promise<null>((r) => setTimeout(() => r(null), 2500)),
   ]);
   return (
     <>
-      {/* La poignée de main TLS avec les domaines d'images est payée AVANT la première
-          image (mesuré : 766 ms pour la première photo, dont l'essentiel en connexion).
-          Les favicons des éditeurs viennent de DuckDuckGo, une par carte. */}
-      <link rel="preconnect" href="https://images.pexels.com" crossOrigin="" />
-      <link rel="preconnect" href="https://images.unsplash.com" crossOrigin="" />
-      <link rel="preconnect" href="https://icons.duckduckgo.com" crossOrigin="" />
-      <CommunityFeed initial={initial} />
+      {/* Plus de `preconnect` vers Pexels, Unsplash ni DuckDuckGo (03/12/2026) : une pré-connexion
+          ouvre déjà une connexion depuis le navigateur du coureur, donc lui donne son adresse IP.
+          Les photos passent par l'optimiseur d'images, depuis notre domaine ; les sources n'ont plus d'icône. */}
+      <CommunityFeed initial={initial} langueInitiale={lang} />
     </>
   );
 }

@@ -20,7 +20,7 @@ import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
-import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { lecturesSante, testVmaAEviterDe, qualiteAEviterDe } from "@/lib/health/testVmaAEviter";
 
 const decale = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const PANNE: Record<Lang, string> = {
@@ -40,8 +40,8 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
     sb.from("sleep_data").select("date, sleep_score, total_sleep_min").eq("user_id", userId).order("date", { ascending: false }).limit(14),
     sb.from("workouts").select("date, tss, type, duration_seconds").eq("user_id", userId).gte("date", decale(aujourdhui, -365)).order("date", { ascending: false }).limit(1000),
     sb.from("performance_baselines").select("vma_kmh, tested_at").eq("user_id", userId).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
-    sb.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").maybeSingle(),
-    sb.from("training_plans").select("start_date, created_at, race_date").eq("user_id", userId).eq("is_active", true).maybeSingle(),
+    sb.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    sb.from("training_plans").select("start_date, created_at, race_date").eq("user_id", userId).eq("is_active", true).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // ── LA SÉRIE, POUR L'ASSIDUITÉ (06/11/2026) : le score discipline juge ce que le coach a
     // prescrit, avec les règles de la série. Mêmes lectures que le tableau de bord, sur la
     // fenêtre utile (14 jours jugés + 28 de charge pour les protections de surcharge).
@@ -66,11 +66,15 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
   // UNE seule mesure de VFC (rMSSD, ou SDNN d'Apple Watch), état face à SA base :
   // exactement la série que reçoit la carte du tableau de bord (lib/health/vfc).
   const serie = serieVfc((vfc.data ?? []) as Pick<HRVData, "date" | "rmssd" | "sdnn">[]);
-  // Le test VMA n'est conseillé qu'à qui peut le faire : la règle du bandeau du test.
-  const testVmaExclu = await testVmaAEviter(sb, userId);
+  // Le test VMA n'est conseillé qu'à qui peut le faire : la règle du bandeau du test. La séance de
+  // qualité, pareil (fiche VFC) : sur les MÊMES lectures (aptitude, état du coach, antécédents).
+  const lectSante = await lecturesSante(sb, userId);
+  const testVmaExclu = testVmaAEviterDe(...lectSante);
+  const qualiteExclue = qualiteAEviterDe(...lectSante);
   return {
-    lang, aujourdhui, testVmaExclu,
+    lang, aujourdhui, testVmaExclu, qualiteExclue,
     seances: ws,
+    seancesChronos: seancesVma.error ? null : (seancesVma.data ?? []) as NonNullable<DonneesFiche["seancesChronos"]>,
     historique: (historique.data ?? []) as Workout[],
     vfc: serie.lignes,
     metriqueVfc: serie.metrique,

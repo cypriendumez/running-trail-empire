@@ -1,10 +1,13 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  Moteur de ligues — génération hebdo + score + classement.
 //  Score de la semaine = distance + dénivelé + régularité + bonus sortie longue,
-//  calculé sur les séances de la semaine ISO en cours (lundi → dimanche).
+//  calculé sur les séances de COURSE de la semaine ISO en cours (lundi → dimanche).
+//  Palier = moyenne des 4 semaines complètes précédentes, par seuils (`SEUILS_PALIER`).
 //  Idempotent : peut tourner à chaque synchro (upsert par (league_id, user_id)).
 // ─────────────────────────────────────────────────────────────────────────────
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isRun } from "@/lib/intervals/sport";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 const TIER_NAMES: Record<string, string> = {
   bronze: "Ligue Bronze", silver: "Ligue Argent", gold: "Ligue Or", platinum: "Ligue Platine", diamond: "Ligue Diamant",
@@ -26,28 +29,137 @@ export function weeklyScore(m: { km: number; elevM: number; sessions: number; lo
   return Math.min(999.99, Math.round(raw * 100) / 100);
 }
 
+// ── LE PALIER (audit du 07/12/2026) ─────────────────────────────────────────
+// ⚠️ PERSONNE N'AVAIT JAMAIS CHANGÉ DE PALIER. Aucun code n'écrivait `profiles.league` : les
+// 12 profils étaient tous « bronze », et la route n'était appelée par aucune planification
+// (une seule ligue en base, semaine du 08/06/2026, score 0). Choix de Cyprien (07/12/2026) :
+// le palier se lit sur des SEUILS de score, pas sur un classement relatif — chacun monte ou
+// descend selon son propre entraînement, même seul dans sa ligue.
+
+export type Palier = "bronze" | "silver" | "gold" | "platinum" | "diamond";
+export const PALIERS: Palier[] = ["bronze", "silver", "gold", "platinum", "diamond"];
+
+/** Seuil de score hebdomadaire MOYEN pour entrer dans chaque palier. Repères (score de
+ *  `weeklyScore`) : 3 sorties pour 20 km ≈ 44 → Argent ; 4 sorties, 40 km dont une de 10 ≈ 71 → Or ;
+ *  5 sorties, 60 km dont une de 20 ≈ 106 → Platine ; 6 sorties, 90 km dont une de 20 et 600 m D+ ≈ 141 → Diamant. */
+export const SEUILS_PALIER: Record<Palier, number> = { bronze: 0, silver: 25, gold: 50, platinum: 90, diamond: 140 };
+
+/** Nombre de semaines COMPLÈTES (lundi → dimanche) moyennées : la semaine en cours n'y entre
+ *  pas, sinon chacun redescendait tous les lundis matin. */
+export const SEMAINES_PALIER = 4;
+
+export function palierDuScore(moyenne: number): Palier {
+  let p: Palier = "bronze";
+  for (const t of PALIERS) if (Number.isFinite(moyenne) && moyenne >= SEUILS_PALIER[t]) p = t;
+  return p;
+}
+
+type SeanceLigue = { date: string; distance_km?: number | null; elevation_gain_m?: number | null };
+
+/** Le score d'une semaine (lundi `debut`, AAAA-MM-JJ) : les séances fournies doivent être de la
+ *  course à pied — la ligue est une ligue de course (le vélo y comptait jusqu'au 07/12/2026). */
+export function scoreDeLaSemaine(seances: readonly SeanceLigue[], debut: string): number {
+  const fin = decaler(debut, 7);
+  let km = 0, elevM = 0, longestKm = 0;
+  const jours = new Set<string>();
+  for (const w of seances) {
+    const d = String(w.date).slice(0, 10);
+    if (d < debut || d >= fin) continue;
+    const k = Number(w.distance_km);
+    const e = Number(w.elevation_gain_m);
+    if (Number.isFinite(k) && k > 0) { km += k; longestKm = Math.max(longestKm, k); }
+    if (Number.isFinite(e) && e > 0) elevM += e;
+    jours.add(d);
+  }
+  return weeklyScore({ km, elevM, sessions: jours.size, longestKm });
+}
+
+/** Le palier d'un coureur : la moyenne de ses {@link SEMAINES_PALIER} dernières semaines complètes. */
+export function palierDesSeances(seances: readonly SeanceLigue[], now = new Date()): { palier: Palier; moyenne: number } {
+  const { weekStart } = weekBounds(now);
+  let total = 0;
+  for (let i = 1; i <= SEMAINES_PALIER; i++) total += scoreDeLaSemaine(seances, decaler(weekStart, -7 * i));
+  const moyenne = Math.round((total / SEMAINES_PALIER) * 10) / 10;
+  return { palier: palierDuScore(moyenne), moyenne };
+}
+
+function decaler(iso: string, jours: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + jours);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Rang 1 au meilleur score de la ligue ; l'ordre d'entrée ne compte pas. */
+export function classer<M extends { score: number }>(membres: readonly M[]): (M & { rank: number })[] {
+  return [...membres].sort((a, b) => b.score - a.score).map((m, i) => ({ ...m, rank: i + 1 }));
+}
+
 export async function runLeagueUpdate(admin: SupabaseClient): Promise<{ ok: boolean; week: string; tiers: number; members: number; error?: string }> {
   const { weekStart, weekEnd } = weekBounds();
 
   // 1) Tous les athlètes + leur palier.
-  const { data: profiles, error: pErr } = await admin.from("profiles").select("id, league");
-  if (pErr) return { ok: false, week: weekStart, tiers: 0, members: 0, error: pErr.message };
-  const users = (profiles ?? []) as { id: string; league: string | null }[];
+  //    Paginé comme les séances : PostgREST tronque à 1000 lignes sans erreur, et les
+  //    athlètes au-delà ne seraient ni reclassés ni classés.
+  const users: { id: string; league: string | null }[] = [];
+  for (let page = 0; ; page++) {
+    const { data, error: pErr } = await admin.from("profiles").select("id, league")
+      .order("id", { ascending: true }).range(page * 1000, page * 1000 + 999);
+    if (pErr) {
+      await journaliserEchecUneFois(admin, { source: "ligues", message: `profiles: ${causeStable(pErr)}`, url: "/api/cron/leagues" });
+      return { ok: false, week: weekStart, tiers: 0, members: 0, error: pErr.message };
+    }
+    const lignes = (data ?? []) as { id: string; league: string | null }[];
+    users.push(...lignes);
+    if (lignes.length < 1000) break;
+  }
   if (!users.length) return { ok: true, week: weekStart, tiers: 0, members: 0 };
 
-  // 2) Séances de la semaine (tous les athlètes).
-  const { data: wkRows } = await admin
-    .from("workouts")
-    .select("user_id, date, distance_km, elevation_gain_m")
-    .in("user_id", users.map((u) => u.id))
-    .gte("date", weekStart);
-  const perUser: Record<string, { km: number; elevM: number; days: Set<string>; longestKm: number }> = {};
-  for (const u of users) perUser[u.id] = { km: 0, elevM: 0, days: new Set(), longestKm: 0 };
-  for (const w of (wkRows ?? []) as { user_id: string; date: string; distance_km: number | null; elevation_gain_m: number | null }[]) {
-    const acc = perUser[w.user_id]; if (!acc) continue;
-    const km = Number(w.distance_km ?? 0);
-    acc.km += km; acc.elevM += Number(w.elevation_gain_m ?? 0);
-    acc.days.add(String(w.date).slice(0, 10)); acc.longestKm = Math.max(acc.longestKm, km);
+  // 2) Séances de course des 4 semaines complètes + la semaine en cours (tous les athlètes).
+  //    Une lecture en échec ne doit pas se lire « personne n'a couru » : tout le monde
+  //    retomberait en bronze. On s'arrête et on le dit.
+  const debutLecture = decaler(weekStart, -7 * SEMAINES_PALIER);
+  // ⚠️ PostgREST plafonne chaque réponse (1000 lignes par défaut) SANS erreur : une seule
+  // lecture de toutes les séances, tronquée en silence, ferait redescendre des coureurs.
+  // On lit donc par lots d'athlètes, et chaque lot page par page, dans un ordre stable.
+  const PAGE = 1000;
+  const LOT = 50;
+  const wkRows: (SeanceLigue & { user_id: string; sport?: string | null })[] = [];
+  for (let i = 0; i < users.length; i += LOT) {
+    const ids = users.slice(i, i + LOT).map((u) => u.id);
+    for (let page = 0; ; page++) {
+      const { data, error: wErr } = await admin
+        .from("workouts")
+        .select("id, user_id, date, sport, distance_km, elevation_gain_m")
+        .in("user_id", ids)
+        .gte("date", debutLecture)
+        .order("id", { ascending: true })
+        .range(page * PAGE, page * PAGE + PAGE - 1);
+      if (wErr) {
+        // Le journal du workflow est public et n'imprime pas la cause : elle va dans error_logs.
+        await journaliserEchecUneFois(admin, { source: "ligues", message: `workouts: ${causeStable(wErr)}`, url: "/api/cron/leagues" });
+        return { ok: false, week: weekStart, tiers: 0, members: 0, error: `séances : ${wErr.message}` };
+      }
+      const lignes = (data ?? []) as unknown as typeof wkRows;
+      wkRows.push(...lignes);
+      if (lignes.length < PAGE) break;
+    }
+  }
+  const parAthlete = new Map<string, SeanceLigue[]>();
+  for (const w of wkRows) {
+    if (!isRun(w.sport)) continue;
+    parAthlete.set(w.user_id, [...(parAthlete.get(w.user_id) ?? []), w]);
+  }
+
+  // 2 bis) Le palier de chacun, réécrit quand il change (montée comme descente).
+  const echecs: string[] = [];
+  const changes: string[] = [];
+  for (const u of users) {
+    const { palier } = palierDesSeances(parAthlete.get(u.id) ?? []);
+    if ((u.league || "bronze") === palier) continue;
+    const { error } = await admin.from("profiles").update({ league: palier }).eq("id", u.id);
+    if (error) { echecs.push(`palier d'un athlète : ${error.message}`); continue; }
+    u.league = palier;
+    changes.push(u.id);
   }
 
   /**
@@ -62,45 +174,58 @@ export async function runLeagueUpdate(admin: SupabaseClient): Promise<{ ok: bool
    */
   const tiers = [...new Set(users.map((u) => u.league || "bronze"))];
   const leagueIdByTier: Record<string, string> = {};
-  const echecs: string[] = [];
   for (const tier of tiers) {
     const { data: existing, error: eLecture } = await admin.from("leagues")
       .select("id").eq("tier", tier).eq("week_start", weekStart).limit(1).maybeSingle();
     if (eLecture) { echecs.push(`palier ${tier} (lecture) : ${eLecture.message}`); continue; }
     if (existing?.id) { leagueIdByTier[tier] = existing.id as string; continue; }
     const { data: created, error: eCreation } = await admin.from("leagues").insert({
-      tier, name: TIER_NAMES[tier] ?? "Ligue", week_start: weekStart, week_end: weekEnd, rewards: ["Badge exclusif", "Montée de palier"],
+      tier, name: TIER_NAMES[tier] ?? "Ligue", week_start: weekStart, week_end: weekEnd, rewards: [], // la montée ne récompense plus le top 3 : elle suit les seuils (SEUILS_PALIER)
     }).select("id").single();
     if (eCreation || !created?.id) { echecs.push(`palier ${tier} (création) : ${eCreation?.message ?? "aucune ligne rendue"}`); continue; }
     leagueIdByTier[tier] = created.id as string;
   }
 
-  // 4) Upsert des membres avec leur score.
-  const rows: { league_id: string; user_id: string; score: number }[] = [];
-  for (const u of users) {
-    const lid = leagueIdByTier[u.league || "bronze"]; if (!lid) continue;
-    const acc = perUser[u.id];
-    rows.push({ league_id: lid, user_id: u.id, score: weeklyScore({ km: acc.km, elevM: acc.elevM, sessions: acc.days.size, longestKm: acc.longestKm }) });
+  // 4) Membres, score et rang (score décroissant) en UNE écriture : un `update` par
+  //    membre allongeait la fonction sans borne (Vercel Hobby coupe à 10 s par défaut).
+  //    Un rang non écrit laisserait celui de la semaine PRÉCÉDENTE : classement plausible et faux.
+  const rows: { league_id: string; user_id: string; score: number; rank: number }[] = [];
+  for (const lid of Object.values(leagueIdByTier)) {
+    const membres = users
+      .filter((u) => leagueIdByTier[u.league || "bronze"] === lid)
+      .map((u) => ({ league_id: lid, user_id: u.id, score: scoreDeLaSemaine(parAthlete.get(u.id) ?? [], weekStart) }));
+    rows.push(...classer(membres));
   }
+  let membresEcrits = true;
   if (rows.length) {
     const { error } = await admin.from("league_members").upsert(rows, { onConflict: "league_id,user_id" });
-    if (error) echecs.push(`scores des membres : ${error.message}`);
+    if (error) membresEcrits = false;
+    // Sans identifiant : la réponse de la route s'imprime dans un journal GitHub public.
+    if (error) echecs.push(`scores et rangs des membres : ${error.message}`);
   }
 
-  // 5) Rangs par ligue (score décroissant).
-  for (const lid of Object.values(leagueIdByTier)) {
-    const inLeague = rows.filter((r) => r.league_id === lid).sort((a, b) => b.score - a.score);
-    for (let i = 0; i < inLeague.length; i++) {
-      // Un rang non écrit laisse celui de la semaine PRÉCÉDENTE : l'athlète lit un
-      // classement plausible et faux, ce qui est pire qu'un classement absent.
-      const { error } = await admin.from("league_members")
-        .update({ rank: i + 1 }).eq("league_id", lid).eq("user_id", inLeague[i].user_id);
-      if (error) echecs.push(`rang de ${inLeague[i].user_id} : ${error.message}`);
+  // 5) Un athlète qui change de palier en cours de semaine quitte la ligue qu'il avait cette
+  //    semaine : sinon il y reste avec un score et un rang figés, visible des autres membres.
+  // Nouvelle ligue non écrite : on ne retire pas l'ancienne, sinon le coureur n'apparaît
+  // plus dans aucun classement jusqu'au passage suivant.
+  if (changes.length && membresEcrits) {
+    const { data: semaine, error: eSemaine } = await admin.from("leagues").select("id").eq("week_start", weekStart);
+    if (eSemaine) echecs.push(`ligues de la semaine : ${eSemaine.message}`);
+    const ligues = eSemaine ? [] : ((semaine ?? []) as { id: string }[]).map((l) => l.id);
+    for (const id of changes) {
+      const garde = leagueIdByTier[users.find((u) => u.id === id)?.league || "bronze"];
+      // Nouvelle ligue absente (création en échec, déjà signalée) : on ne retire rien.
+      if (!garde) continue;
+      const anciennes = ligues.filter((lid) => lid !== garde);
+      if (!anciennes.length) continue;
+      const { error } = await admin.from("league_members").delete().eq("user_id", id).in("league_id", anciennes);
+      if (error) echecs.push(`ancienne ligue d'un athlète : ${error.message}`);
     }
   }
 
   if (echecs.length) {
     console.error("[ligues] écritures en échec :", echecs);
+    await journaliserEchecUneFois(admin, { source: "ligues", message: `writes: ${echecs.join(" ; ")}`, url: "/api/cron/leagues" });
     return { ok: false, week: weekStart, tiers: Object.keys(leagueIdByTier).length, members: rows.length, error: echecs.join(" ; ") };
   }
   return { ok: true, week: weekStart, tiers: tiers.length, members: rows.length };

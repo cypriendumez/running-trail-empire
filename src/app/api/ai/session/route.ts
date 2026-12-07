@@ -9,6 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { COLONNES_VFC, serieVfc } from "@/lib/health/vfc";
 import { generateContent } from "@/lib/ai/gemini";
+import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import {
   SESSION_CACHE_TYPE, PROFILE_FINGERPRINT_COLUMNS, fingerprint, isCacheUsable, serverDay,
@@ -37,6 +38,10 @@ export async function POST() {
   const refus = await exigeAcces(supabase, user.id, "ia");
   if (refus) return refus.reponse;
 
+  // Aucune donnée vers Gemini sans l'accord santé ET l'accord IA (lib/ai/accordIA, 06/12/2026).
+  const sansAccord = refusSansAccordIA(user.app_metadata);
+  if (sansAccord) return sansAccord;
+
   // ⚠️ AVIS MÉDICAL ATTENDU (questionnaire d'aptitude, Santé lot 3) : aucune séance proposée par le
   // modèle — il pourrait prescrire de l'intensité à un coureur qui a signalé un symptôme cardiaque.
   // Lecture en panne : même refus (dans le doute, rien).
@@ -59,7 +64,7 @@ export async function POST() {
     // (rMSSD, ou SDNN d'Apple Watch) — celle que lira le coach (lib/health/vfc).
     supabase.from("hrv_data").select(COLONNES_VFC).eq("user_id", user.id).order("date", { ascending: false }).limit(14),
     supabase.from("sleep_data").select("date,sleep_score").eq("user_id", user.id).order("date", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("performance_baselines").select("tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     // Volontairement `limit(1)` et non `maybeSingle()` : deux appareils qui ouvrent le
     // tableau de bord en même temps peuvent insérer deux lignes avant que l'une soit

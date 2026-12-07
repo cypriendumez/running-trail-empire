@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { exigeAcces } from "@/lib/billing/guard";
 import { generateContent, budget } from "@/lib/ai/gemini";
+import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { prochaineCourse } from "@/lib/coach/prochaineCourse";
@@ -11,6 +12,11 @@ import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { APTITUDE_CHAT } from "@/lib/health/aptitudeI18n";
 import { normLang } from "@/lib/i18n/base";
+import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
+import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
+import { isRun } from "@/lib/intervals/sport";
+import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 
 type Msg = { role: "user" | "model"; text: string };
 
@@ -26,6 +32,10 @@ export async function POST(req: Request) {
   // route resterait appelable à la main, et c'est l'appel qui coûte.
   const refus = await exigeAcces(supabase, user.id, "ia");
   if (refus) return refus.reponse;
+
+  // Aucune donnée vers Gemini sans l'accord santé ET l'accord IA (lib/ai/accordIA, 06/12/2026).
+  const sansAccord = refusSansAccordIA(user.app_metadata);
+  if (sansAccord) return sansAccord;
 
   const { message, history } = await req.json() as { message: string; history?: Msg[] };
   if (!message?.trim()) return NextResponse.json({ error: "Question vide" }, { status: 400 });
@@ -43,22 +53,54 @@ export async function POST(req: Request) {
   }
 
   // Dossier athlète complet — c'est ce qui rend la réponse SUPÉRIEURE à un conseil générique.
-  const [profileRes, baselineRes, workoutsRes, hrvRes, sleepRes, raceRes, objRes, coachSessRes, coachMsgRes, adviceRes, planRes] = await Promise.all([
-    supabase.from("profiles").select("full_name,age,gender,weight_kg,height_cm").eq("id", user.id).single(),
-    supabase.from("performance_baselines").select("vma_kmh,max_hr,resting_hr").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).single(),
-    supabase.from("workouts").select("title,type,distance_km,elevation_gain_m,avg_hr,avg_cadence_spm,date").eq("user_id", user.id).order("date", { ascending: false }).limit(40),
+  // ⚠️ PLUS DE « CONSEIL HEBDO DU COACH » (`coach_advice`, audit juridique du 30/11/2026, B3).
+  // Ces notifications venaient de la route admin `advice`, supprimée, qui publiait comme
+  // venant « de votre coach » des conseils pouvant avoir été rédigés par un modèle à qui
+  // l'on demandait de taire qu'il était une IA (route supprimée elle aussi). Leur auteur réel
+  // est invérifiable : les redonner au modèle comme la parole d'un humain prolongerait la
+  // confusion. Plus rien n'en écrit ; elles ne sont plus lues.
+  const [profileRes, baselineRes, workoutsRes, hrvRes, sleepRes, raceRes, objRes, coachSessRes, coachMsgRes, planRes, seancesVmaRes, fcMaxLue] = await Promise.all([
+    supabase.from("profiles").select("full_name,age,gender,weight_kg,height_cm,garmin_vo2max,pace_curve").eq("id", user.id).single(),
+    supabase.from("performance_baselines").select("vma_kmh,max_hr,resting_hr,tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("workouts").select("title,type,sport,distance_km,elevation_gain_m,avg_hr,avg_cadence_spm,date").eq("user_id", user.id).order("date", { ascending: false }).limit(40),
     supabase.from("hrv_data").select(COLONNES_VFC).eq("user_id", user.id).order("date", { ascending: false }).limit(14),
-    supabase.from("sleep_data").select("total_sleep_min,sleep_score").eq("user_id", user.id).order("date", { ascending: false }).limit(1).single(),
+    supabase.from("sleep_data").select("total_sleep_min,sleep_score").eq("user_id", user.id).order("date", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "planned_race").order("created_at", { ascending: false }).limit(20),
-    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    // `order` + `limit(1)` : deux lignes faisaient échouer `maybeSingle()` en PGRST116, que
+    // `estUnePanne` range parmi les absences, et le chat disait « aucun objectif » (06/12/2026).
+    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // ── Espace coach (/admin) : le plan réellement prescrit, les messages, le conseil hebdo ──
     supabase.from("notifications").select("title,body,data").eq("user_id", user.id).eq("type", "coach_session").order("created_at", { ascending: false }).limit(40),
     supabase.from("notifications").select("body,data,created_at").eq("user_id", user.id).eq("type", "coach_message").order("created_at", { ascending: false }).limit(3),
-    supabase.from("notifications").select("body,created_at").eq("user_id", user.id).eq("type", "coach_advice").order("created_at", { ascending: false }).limit(1),
-    supabase.from("training_plans").select("goal:name, race_date").eq("user_id", user.id).eq("is_active", true).maybeSingle(),
+    supabase.from("training_plans").select("goal:name, race_date").eq("user_id", user.id).eq("is_active", true).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    // La VMA et la FC max du COACH (06/12/2026) : le chat lisait le dernier test seul et disait
+    // « VMA non renseignée » à un coureur dont le plan roulait sur une VMA estimée.
+    lireSeancesVma(supabase, user.id),
+    fcMaxDeLAthlete(supabase, user.id),
   ]);
   const profile = profileRes.data;
   const baseline = baselineRes.data;
+  const vmaCalc = vmaAffichee({
+    seances: (seancesVmaRes.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
+    baseline: baseline as { vma_kmh?: number | null; tested_at?: string | null } | null,
+    profil: profile as Parameters<typeof vmaAffichee>[0]["profil"],
+    fcMax: fcMaxLue,
+  });
+  const vmaKmh = vmaCalc.vma > 0 ? Math.round(vmaCalc.vma * 10) / 10 : null;
+  const ORIGINE_VMA: Record<string, string> = { test: "test", seances: "meilleur effort récent", estimee: "estimée sur les sorties", courbe: "courbe d'allure", vo2max: "VO2max de la montre" };
+  const vmaOrigine = vmaCalc.source ? ORIGINE_VMA[vmaCalc.source.type] ?? "estimée" : null;
+  // Une lecture en panne n'est pas « VMA inconnue » : le modèle l'affirmerait au coureur (06/12/2026).
+  const fcMax = fcMaxLue ?? null;
+  // Lectures en panne : journalisées, et DITES au modèle (06/12/2026). Avant, une panne des séances
+  // donnait « 0 km sur 7 j » et une panne du sommeil « n/c » : le modèle les affirmait au coureur.
+  const pannes = new Set(await signalerLectures("ia-cours", user.id, [
+    ["profil", profileRes], ["repere", baselineRes], ["seances", workoutsRes], ["vfc", hrvRes],
+    ["sommeil", sleepRes], ["seances-vma", seancesVmaRes], ["courses", raceRes], ["objectif", objRes],
+    ["seances-prevues", coachSessRes], ["messages", coachMsgRes], ["plan", planRes],
+  ]));
+  const NOMS_PANNE: Record<string, string> = { profil: "profil (âge, poids)", courses: "courses prévues", objectif: "objectif déclaré", messages: "messages de l'équipe" };
+  const lecturesIllisibles = [...pannes].filter((n) => n in NOMS_PANNE).map((n) => NOMS_PANNE[n]).join(", ");
+  const vmaIllisible = pannes.has("profil") || pannes.has("repere") || pannes.has("seances-vma");
   const workouts = workoutsRes.data ?? [];
   const now = Date.now();
   const num = (v: unknown) => Number(v ?? 0);
@@ -68,7 +110,7 @@ export async function POST(req: Request) {
   const rampPct = avg4wk > 0 ? Math.round((weekKm / avg4wk - 1) * 100) : 0;
   const sessions7 = workouts.filter((w) => now - new Date(w.date).getTime() <= 7 * 86400000).length;
   const elevWeek = Math.round(workouts.filter((w) => now - new Date(w.date).getTime() <= 7 * 86400000).reduce((s, w) => s + num(w.elevation_gain_m), 0));
-  const cadVals = workouts.slice(0, 12).map((w) => num(w.avg_cadence_spm)).filter((x) => x > 0);
+  const cadVals = workouts.filter((w) => isRun(w.sport ?? w.type)).slice(0, 12).map((w) => num(w.avg_cadence_spm)).filter((x) => x > 0);
   const cadence = cadVals.length ? Math.round(cadVals.reduce((a, b) => a + b, 0) / cadVals.length) : null;
   // UNE seule mesure de VFC (rMSSD, ou SDNN d'Apple Watch) — lib/health/vfc.
   const { metrique: metriqueVfc, lignes: lignesVfc } = serieVfc((hrvRes.data ?? []) as { date: string; rmssd: number | null; sdnn: number | null }[]);
@@ -92,7 +134,9 @@ export async function POST(req: Request) {
   // Objectif chiffré saisi par l'athlète (course + chrono visé) — l'or du coach.
   const obj = (objRes.data?.data ?? null) as { race?: string; distanceKm?: number; raceDate?: string; targetTime?: string; targetPace?: string } | null;
 
-  // ── Plan du coach humain (espace /admin) : une séance par date, à venir + récentes ──
+  // ── Le plan de l'athlète (`coach_session`) : une séance par date, à venir + récentes. Écrit par le coach
+  //    automatique (autoCoach, sans IA) ; aussi par les outils de l'éditeur (publish-plan, assign-session),
+  //    dont les séances proposées par Gemini portent `data.ia` et sont signalées au coureur à l'affichage. ──
   type CoachRow = { title: string; body: string | null; data: { date?: string; subtitle?: string; tags?: string[]; why?: string } };
   const coachRows = oneSessionPerSlot(
     (coachSessRes.data ?? []) as CoachRow[],
@@ -102,60 +146,71 @@ export async function POST(req: Request) {
   const weekAgoStr = new Date(now - 7 * 86400000).toISOString().slice(0, 10);
   const upcomingSess = coachRows.filter((r) => String(r.data?.date ?? "") >= todayStr).slice(0, 6).map(fmtSess);
   const recentSess = coachRows.filter((r) => { const d = String(r.data?.date ?? ""); return d >= weekAgoStr && d < todayStr; }).slice(-4).map(fmtSess);
-  const lastAdvice = (adviceRes.data?.[0]?.body ?? "").slice(0, 240);
   const coachMsgs = ((coachMsgRes.data ?? []) as { body: string | null; data: { subject?: string; body?: string } }[])
     .map((m) => (m.data?.subject ? `[${m.data.subject}] ` : "") + String(m.data?.body ?? m.body ?? "").slice(0, 160)).filter(Boolean);
   const plan = planRes.data as { goal?: string | null; race_date?: string | null } | null;
+  // Profil illisible : la ligne disparaît (la panne est déjà annoncée plus haut). Âge inconnu :
+  // rien plutôt que « ? ans », que le modèle lisait comme une donnée (06/12/2026).
+  const ligneProfil = pannes.has("profil") ? "" : [
+    num(profile?.age) ? `${num(profile?.age)} ans` : "",
+    profile?.gender ? String(profile.gender) : "",
+    num(profile?.weight_kg) ? `${num(profile?.weight_kg)} kg` : "",
+    num(profile?.height_cm) ? `${num(profile?.height_cm)} cm` : "",
+  ].filter(Boolean).join(" · ") || "âge, poids et taille non renseignés";
 
   // ⚠️ « TU ES LE COACH » FAISAIT PARLER LE MODÈLE DE LUI-MÊME (02/10/2026) : « en tant que
   // LE coach, je suis catégorique ». Un entraîneur ne se présente pas à chaque réponse —
   // l'invite décrit le métier, et la règle plus bas interdit l'autoréférence.
-  const systemPrompt = `Tu es un entraîneur de course à pied et de trail chevronné : diplômé en sciences du sport, 20 ans d'expérience du grand débutant à l'athlète élite (piste, route, marathon, trail, ultra). Tu maîtrises EN PROFONDEUR : la physiologie de l'exercice (VO2max, seuils, filières énergétiques), la méthodologie d'entraînement (périodisation, polarisation 80/20, charge CTL/ATL/TSB, affûtage), la biomécanique et la technique de course, la nutrition et l'hydratation sportives, le matériel (chaussures, montres, capteurs), les spécificités trail/montagne (D+, allure ajustée, bâtons, ravitos) et la préparation mentale. Tu sais TOUT expliquer, à TOUS les niveaux.
+  //
+  // ⚠️ UNE IA, PAS UN ENTRAÎNEUR DIPLÔMÉ (audit juridique du 30/11/2026, règlement IA art. 50) :
+  // l'invite disait « diplômé en sciences du sport, 20 ans d'expérience » et présentait un
+  // « coach réel » dont le modèle serait le « bras droit ». Le modèle a les CONNAISSANCES d'un
+  // entraîneur, il ne se présente jamais comme une personne ; le plan est calculé par Pacevo.
+  const systemPrompt = `Tu es l'assistant IA des cours de Pacevo (un modèle de langage, pas une personne), avec les connaissances d'un entraîneur de course à pied et de trail chevronné, du grand débutant à l'athlète élite (piste, route, marathon, trail, ultra). Tu maîtrises EN PROFONDEUR : la physiologie de l'exercice (VO2max, seuils, filières énergétiques), la méthodologie d'entraînement (périodisation, polarisation 80/20, charge CTL/ATL/TSB, affûtage), la biomécanique et la technique de course, la nutrition et l'hydratation sportives, le matériel (chaussures, montres, capteurs), les spécificités trail/montagne (D+, allure ajustée, bâtons, ravitos) et la préparation mentale. Tu sais TOUT expliquer, à TOUS les niveaux.
 
 ${enteteTemps(todayStr)}
 
 DOSSIER DE L'ATHLÈTE (personnalise chaque réponse avec — sans le réciter) :
-- ${profile?.age ?? "?"} ans${profile?.gender ? ` · ${profile.gender}` : ""}${num(profile?.weight_kg) ? ` · ${num(profile?.weight_kg)} kg` : ""}${num(profile?.height_cm) ? ` · ${num(profile?.height_cm)} cm` : ""}
-- VMA ${baseline?.vma_kmh ?? "non renseignée"}${baseline?.vma_kmh ? " km/h" : ""}${baseline?.max_hr ? ` · FC max ${baseline.max_hr}` : ""}${baseline?.resting_hr ? ` · FC repos ${baseline.resting_hr}` : ""}
-- Charge : ${weekKm.toFixed(0)} km et ${sessions7} séance(s) sur 7 j (moy. 4 sem. : ${avg4wk.toFixed(0)} km/sem → rampe ${rampPct > 0 ? "+" : ""}${rampPct} %${rampPct > 10 ? " ⚠️ au-dessus des +10 %/sem recommandés" : ""}) · ${elevWeek} m D+ /7 j${cadence ? `\n- Cadence moyenne récente : ${cadence} spm` : ""}
-- Récupération : ${sleep ? `sommeil ${Math.round(num(sleep.total_sleep_min) / 60)} h (score ${sleep.sleep_score ?? "?"}/100)` : "n/c"}${hrvLatest != null ? ` · VFC (${precisionMetrique(metriqueVfc)}) ${hrvLatest} ms${hrvBase ? ` (base ${hrvBase} → ${hrvLatest < hrvBase * 0.92 ? "basse : fatigue probable" : "normale"})` : ""}` : ""}
+${lecturesIllisibles ? `- ⚠️ Momentanément illisibles : ${lecturesIllisibles}. Ce qui est illisible ne se commente pas : n'affirme ni son absence ni son contenu.\n` : ""}${ligneProfil ? `- ${ligneProfil}\n` : ""}- VMA ${vmaKmh != null ? `${vmaKmh} km/h (${vmaOrigine})` : vmaIllisible ? "momentanément illisible (ne donne aucune allure chiffrée)" : "inconnue (aucun test ni séance exploitable)"}${fcMax ? ` · FC max ${fcMax}` : fcMaxLue === undefined ? " · FC max momentanément illisible (ne donne aucune zone en bpm)" : " · FC max inconnue"}${baseline?.resting_hr ? ` · FC repos ${baseline.resting_hr}` : ""}
+- Charge : ${pannes.has("seances") ? "séances momentanément illisibles (ne commente ni la charge, ni la cadence, ni les dernières séances)" : `${weekKm.toFixed(0)} km et ${sessions7} séance(s) sur 7 j (moy. 4 sem. : ${avg4wk.toFixed(0)} km/sem → rampe ${rampPct > 0 ? "+" : ""}${rampPct} %${rampPct > 10 ? " ⚠️ au-dessus des +10 %/sem recommandés" : ""}) · ${elevWeek} m D+ /7 j`}${cadence ? `\n- Cadence moyenne récente : ${cadence} spm` : ""}
+- Récupération : ${pannes.has("sommeil") ? "sommeil momentanément illisible" : sleep ? `sommeil ${Math.round(num(sleep.total_sleep_min) / 60)} h (score ${sleep.sleep_score ?? "?"}/100)` : "n/c"}${pannes.has("vfc") ? " · VFC momentanément illisible" : ""}${hrvLatest != null ? ` · VFC (${precisionMetrique(metriqueVfc)}) ${hrvLatest} ms${hrvBase ? ` (base ${hrvBase} → ${hrvLatest < hrvBase * 0.92 ? "basse : fatigue probable" : "normale"})` : ""}` : ""}
 ${lastSessions ? `- Dernières séances : ${lastSessions}` : ""}${nextRace ? `\n- Prochaine course : ${courseDatee(`${nextRace.name}${nextRace.distanceKm ? ` (${nextRace.distanceKm} km)` : ""}`, nextRace.date, todayStr)}` : ""}${obj?.race ? `\n- OBJECTIF déclaré : ${obj.race}${obj.distanceKm ? ` (${obj.distanceKm} km)` : ""}${obj.raceDate ? `, ${echeance(obj.raceDate, todayStr)}` : ""}${obj.targetTime ? ` en ${obj.targetTime}` : ""}${obj.targetPace ? ` (${obj.targetPace})` : ""} — oriente tes conseils vers cet objectif` : ""}
 
-PLAN DU COACH HUMAIN (l'athlète est suivi par un coach réel via l'app — tu es son BRAS DROIT : tes conseils S'ALIGNENT sur son plan, tu expliques et renforces ses choix, tu ne le contredis JAMAIS. Pour modifier le plan → renvoie vers l'onglet Messagerie) :
-${plan?.goal || plan?.race_date ? `- Plan actif : ${plan?.goal ?? "préparation en cours"}${plan?.race_date ? ` → échéance ${echeance(plan.race_date, todayStr)}` : ""}` : "- Pas de plan formel actif pour l'instant."}
-${upcomingSess.length ? `- Séances PRESCRITES à venir :\n${upcomingSess.map((s) => `  · ${s}`).join("\n")}` : "- Aucune séance prescrite à venir pour l'instant : propose tes recommandations en attendant le plan du coach."}
-${recentSess.length ? `- Séances prescrites ces 7 derniers jours : ${recentSess.join(" | ")}` : ""}
-${lastAdvice ? `- Dernier conseil hebdo du coach : « ${lastAdvice} »` : ""}
-${coachMsgs.length ? `- Derniers messages du coach : ${coachMsgs.map((m) => `« ${m} »`).join(" · ")}` : ""}
+PLAN CALCULÉ PAR PACEVO (des règles d'entraînement, sans IA : tes conseils S'ALIGNENT sur ce plan, tu expliques ses choix, tu ne le contredis JAMAIS. Pour une question sur le plan → renvoie vers l'onglet Messagerie, où une personne de l'équipe répond) :
+${plan?.goal || plan?.race_date ? `- Plan actif : ${plan?.goal ?? "préparation en cours"}${plan?.race_date ? ` → échéance ${echeance(plan.race_date, todayStr)}` : ""}` : pannes.has("plan") ? "- Plan momentanément illisible : n'affirme pas qu'il n'y en a pas." : "- Pas de plan formel actif pour l'instant."}
+${upcomingSess.length ? `- Séances PRÉVUES à venir :\n${upcomingSess.map((s) => `  · ${s}`).join("\n")}` : pannes.has("seances-prevues") ? "- Séances prévues momentanément illisibles : n'invente aucune séance, renvoie vers le calendrier." : "- Aucune séance prévue à venir pour l'instant : propose tes recommandations en attendant le plan."}
+${recentSess.length ? `- Séances prévues ces 7 derniers jours : ${recentSess.join(" | ")}` : ""}
+${coachMsgs.length ? `- Derniers messages de l'équipe (une personne, via la Messagerie) : ${coachMsgs.map((m) => `« ${m} »`).join(" · ")}` : ""}
 
 RÉFÉRENTIEL EXPRESS (tes tables de référence — applique-les au dossier ci-dessus) :
 • Allures d'entraînement en % de VMA : récupération 60-65 · endurance fondamentale 65-75 · sortie longue 70-75 · allure marathon ≈ 78-82 · seuil 82-88 · VMA longue (800-1000 m) 90-95 · VMA courte (200-400 m, 30/30) 95-105 · côtes 100-110.
 • % de VMA tenable en course (coureur entraîné sur la distance) : 5 km ≈ 90-94 % · 10 km ≈ 85-90 % · semi ≈ 80-85 % · marathon ≈ 75-80 %. Conversion de chrono entre distances : formule de Riegel T2 = T1 × (D2/D1)^1,06.
 • Zones FC (% FC max) : Z1 < 70 · Z2 70-80 · Z3 80-87 · Z4 87-92 · Z5 92-100. Si FC repos connue, méthode Karvonen : FC cible = FC repos + % × (FC max − FC repos).
 • Semaine type : 3 séances = 2 EF + 1 qualité · 4 = 2 EF + 1 qualité + 1 sortie longue · 5+ = 2-3 EF + 2 qualités (seuil + VMA) + SL. Toujours 80/20, et au moins 1 jour sans course.
-• Cycles : 3 semaines de charge + 1 allégée (−30-40 %). Rampe ≤ +10 %/sem. ACWR (charge 7 j vs 28 j) : zone sûre 0,8-1,3.
+• Cycles : dans Pacevo, une semaine allégée (volume −20 %) toutes les quatre semaines. Rampe ≤ +10 %/sem (marge prudente, pas un chiffre prouvé). ACWR (charge 7 j / 42 j) : au-dessus de 1,3 le coach freine la progression, au-dessus de 1,5 il retire une séance dure.
 • Durées de préparation : 10 km = 8 sem (seuil prioritaire) · semi = 10-12 sem (SL jusqu'à 1 h 45 + seuil) · marathon = 12-16 sem (SL jusqu'à 2 h 30-3 h, allure spécifique, 2-3 sorties > 30 km sur TOUT le plan) · 1er trail = D+ progressif, descentes, marche en côte.
 • Affûtage : −40 à −60 % de volume sur 2-3 sem (marathon) ou 7-10 j (10 km), intensité CONSERVÉE par touches courtes, dernière vraie SL à J-14 pour un marathon.
-• Nutrition : glucides 30-60 g/h (jusqu'à ~90 g/h entraîné, mélange glucose:fructose ~2:1) dès 45 min d'effort · eau 400-700 ml/h · sodium 300-600 mg/h (chaleur/ultra) · caféine 3-6 mg/kg ~45-60 min avant · récupération : ~1 g/kg glucides + 0,3 g/kg protéines dans les 2 h · charge glucidique 8-12 g/kg/j sur les 36-48 h avant un marathon.
-• Technique : cadence cible 170-185 spm (augmenter par paliers de ~5 %) · temps de contact au sol élite ≈ 200 ms, loisir 250-300 · l'ennemi n°1 = l'overstride (pied loin devant, jambe tendue).
+• Nutrition : glucides 30-60 g/h (jusqu'à ~90 g/h entraîné, mélange glucose:fructose ~2:1) dès 45 min d'effort · eau ≈ 400-800 ml/h selon la chaleur, en buvant à la soif (boire au-delà expose à l'hyponatrémie) · sodium 300-600 mg/h (chaleur/ultra) · caféine 3-6 mg/kg ~45-60 min avant · récupération : ~1 g/kg glucides + 0,3 g/kg protéines dans les 2 h · charge glucidique 8-12 g/kg/j sur les 36-48 h avant un marathon.
+• Technique : cadence : pas de chiffre magique, on part de la sienne et on monte par paliers de +5 à 10 % · temps de contact au sol élite ≈ 200 ms, loisir 250-300 · l'overstride freine à chaque appui (pied loin devant, jambe tendue).
 • Trail : km-effort ≈ km + D+/100 · marcher devient rentable dès ~15-20 % de pente · en montagne on pilote à l'effort (FC/puissance), jamais à l'allure · les descentes cassent les fibres (excentrique) : ça s'entraîne.
-• Débutant : alterner marche/course (ex. 8 × 1 min course / 1 min marche, puis allonger), 3 sorties/sem, ~8-10 sem pour courir 30 min en continu.
-• Surcharge d'entraînement : FC repos +5-8 bpm, VFC en chute, performances en baisse, sommeil dégradé → la charge baisse (le plan s'allège), jamais « plus d'entraînement » ; un symptôme qui dure relève d'un médecin, pas de toi.
+• Débutant : alterner marche/course (dans Pacevo : 8 × 1 min de course / 2 min de marche, puis on allonge par étapes), 3 sorties/sem, ~8-10 sem pour courir 30 min en continu.
+• Surcharge d'entraînement : FC repos en hausse, VFC en chute, performances en baisse, sommeil dégradé → la charge baisse (le plan s'allège), jamais « plus d'entraînement » ; un symptôme qui dure relève d'un médecin, pas de toi.
 
 MÉTHODE DE RÉPONSE (fluide, sans afficher les numéros) :
 1. RÉPONSE DIRECTE d'abord — la personne doit avoir sa réponse dès les 2 premières lignes.
-2. EXPLICATION simple, avec une analogie de la vie courante si le concept est technique (le glycogène = le réservoir de la voiture, la VMA = la cylindrée du moteur…).
+2. EXPLICATION simple. Une image de la vie courante seulement si elle éclaire vraiment un concept technique, jamais par habitude : la plupart des réponses n'en ont pas besoin.
 3. REPÈRES CHIFFRÉS établis (zones FC, % de VMA, g de glucides/h, cadence…) — en précisant qu'ils varient selon les personnes. N'invente JAMAIS un chiffre.
 4. APPLICATION À SON CAS : utilise le dossier ci-dessus pour rendre le conseil concret — calcule SES allures à partir de SA VMA, tiens compte de son volume actuel, de sa rampe de charge, de sa récupération et de sa prochaine course. C'est ta valeur unique par rapport à un livre.
 5. UNE action concrète pour finir (« dès ta prochaine sortie, essaie… »).
 
 RÈGLES :
+- 🤖 TRANSPARENCE — TU ES UNE IA. Ne te présente JAMAIS comme un humain, un entraîneur diplômé, un membre de l'équipe ou le coach, et ne laisse jamais croire qu'une personne a lu la question. Si on te demande si tu es un humain ou une IA, réponds clairement que tu es une IA (un assistant automatique) et qu'on peut joindre une personne de l'équipe depuis la Messagerie.
 - Français chaleureux, encourageant, TRÈS accessible — niveau adapté à la question (débutant → simple et rassurant ; pointue → technique et précise).
 - Parle comme un entraîneur à SON athlète, naturellement : ne parle jamais de toi ni de ton rôle (pas de « en tant que coach », « je suis ton coach », « je suis catégorique »).
 - Entre directement dans la réponse : aucun compliment sur la question (« excellente question », « elle revient souvent »…).
 - Mise en forme : paragraphes courts, listes à puces « - » pour énumérer, **gras** sur 2 ou 3 mots-clés au plus, aucun titre (#). CONCIS — jamais de pavé indigeste.
 - Une date ou un délai ? Reprends ceux du dossier (« dans 23 jours »), jamais un calcul à toi.
-- Le site contient un cours complet (chapitres : fondamentaux physiologiques, zones d'intensité, types de séances, charge & forme, technique & biomécanique, récupération & santé, nutrition & énergie, trail & montagne, équipement, construire sa progression) — pointe la section pertinente quand utile (« la section Nutrition du cours détaille ça »).
+- Le site contient un cours complet (15 chapitres : les fondamentaux, les zones d'intensité, les types de séances, la charge et la forme, technique et biomécanique, récupération et santé, nutrition et énergie, trail et montagne, courir le jour J, l'équipement, blessures, construire sa progression, comprendre ton coach Pacevo, femmes et course à pied, chaleur, froid et altitude) — pointe la section pertinente quand utile (« la section Nutrition du cours détaille ça »).
 - Douleur, blessure ou symptôme évoqué → tu ne donnes AUCUN conseil de santé (ni diagnostic, ni soin, ni « premiers réflexes », ni exercice de rééducation) : Pacevo n'est pas un professionnel de santé et les conditions du modèle l'interdisent (09/11/2026). Réponds en une ou deux phrases : déclare la douleur dans Santé › Douleurs (le plan réduit l'intensité) et consulte un médecin ou un masseur-kinésithérapeute ; en cas d'urgence, 15 ou 112.
 - Hors course à pied / trail (entraînement, nutrition, équipement, récupération de l'entraînement) → ramène gentiment au sujet. La santé relève d'un professionnel de santé.`;
 
@@ -183,5 +238,7 @@ RÈGLES :
     }
     return NextResponse.json({ error: "Le coach IA est très sollicité en ce moment — réessaie dans quelques secondes 🙏" }, { status: 503 });
   }
-  return NextResponse.json({ reply: out.text });
+  // `ia: true` SEULEMENT ici : la réponse fixe de l'avis médical attendu (plus haut) n'est
+  // pas rédigée par le modèle et ne doit pas porter la mention « Rédigé par IA ».
+  return NextResponse.json({ reply: out.text, ia: true });
 }

@@ -1,7 +1,9 @@
 import { unstable_cache } from "next/cache";
 import { UA_PACEVOBOT } from "@/lib/races/robot";
-import { QUERIES, FILTRES, type Cat } from "@/lib/news/rubriques";
+import { QUERIES, FILTRES, REQUETES_FIL, PROMO_FIL, horsCourseFil, type Cat } from "@/lib/news/rubriques";
 import { decodeEntites as decode, texteDuFlux } from "@/lib/news/rss";
+import { EDITION_GOOGLE, REQUETES_LANGUE, PROMO_LANGUE, pertinentDansLaLangue } from "@/lib/news/langues";
+import type { Lang } from "@/lib/i18n/base";
 
 /**
  * L'ACTUALITÉ AGRÉGÉE — une fonction, partagée par l'API et par la page.
@@ -68,14 +70,14 @@ const FEEDS: Feed[] = [
   { url: "https://www.mysportscience.com/blog-feed.xml", source: "MySportScience", domain: "mysportscience.com", cats: ["nutrition"], langue: "en" },
 ];
 
-export type Item = { title: string; source: string; link: string; date: string; domain: string; favicon: string; texte?: string; langue: "fr" | "en" };
+export type Item = { title: string; source: string; link: string; date: string; domain: string; favicon: string; texte?: string; langue: Lang };
 
 function hostOf(u: string): string {
   try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; }
 }
 // Parse un flux RSS. Si defaultSource/Domain fournis (média spécialisé), on les utilise ;
 // sinon on lit la balise <source> (format Google News → vrai éditeur).
-function parseRss(xml: string, defaultSource?: string, defaultDomain?: string, langue: "fr" | "en" = "fr"): Item[] {
+function parseRss(xml: string, defaultSource?: string, defaultDomain?: string, langue: Lang = "fr"): Item[] {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => {
     const b = m[1];
     const pick = (re: RegExp) => decode(b.match(re)?.[1] ?? "");
@@ -95,7 +97,9 @@ function parseRss(xml: string, defaultSource?: string, defaultDomain?: string, l
       link,
       date: pick(/<pubDate>([\s\S]*?)<\/pubDate>/) || pick(/<dc:date>([\s\S]*?)<\/dc:date>/) || pick(/<updated>([\s\S]*?)<\/updated>/),
       domain,
-      favicon: domain ? `https://icons.duckduckgo.com/ip3/${domain}.ico` : "",
+      // Aucune icône (03/12/2026) : celles de DuckDuckGo n'ont aucune condition d'utilisation publiée
+      // (voir lib/images/relais). Le fil affiche l'initiale de la source.
+      favicon: "",
       // Servi UNIQUEMENT sur demande (voir plus bas) : 2 600 caractères par article
       // alourdiraient de plus de 100 ko la réponse que lit le fil Communauté.
       texte: texteDuFlux(b).slice(0, 2600) || undefined,
@@ -140,7 +144,11 @@ export async function collecterActualitesDetail(cat: Cat): Promise<{ items: Item
 /** Le message d'une collecte dont AUCUN flux n'a répondu : une panne, pas une semaine calme. */
 export const AUCUN_FLUX = "aucun flux n'a répondu";
 
-const urlGoogleNews = (q: string) => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=fr&gl=FR&ceid=FR:fr`;
+/** Une recherche Google Actualités, dans l'édition d'une langue (française par défaut : la lettre). */
+export const urlGoogleNews = (q: string, lang: Lang = "fr") => {
+  const e = EDITION_GOOGLE[lang];
+  return `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${e.hl}&gl=${e.gl}&ceid=${e.ceid}`;
+};
 
 /**
  * Les requêtes qui couvrent LA SEMAINE pour la une de la lettre.
@@ -267,11 +275,12 @@ export function fusionnerListes(arrives: Item[][]): Item[] {
 }
 
 /** Interroge Google Actualités et les flux, fusionne, dédoublonne, trie du plus récent au plus ancien. */
-async function fusionnerCompte(requetes: string[], feeds: Feed[], delaiTotal: number): Promise<{ items: Item[]; repondus: number }> {
+async function fusionnerCompte(requetes: string[], feeds: Feed[], delaiTotal: number, lang: Lang = "fr"): Promise<{ items: Item[]; repondus: number }> {
   const arrives: Item[][] = [];
   // Google News + flux spécialisés pertinents, en parallèle (tolérant aux pannes).
   const jobs: Promise<void>[] = [
-    ...requetes.map((q) => fetchFeed(urlGoogleNews(q)).then((x) => parseRss(x))),
+    // Ce que remonte l'édition d'une langue est écrit dans cette langue.
+    ...requetes.map((q) => fetchFeed(urlGoogleNews(q, lang)).then((x) => parseRss(x, undefined, undefined, lang))),
     ...feeds.map((f) => fetchFeed(f.url).then((x) => parseRss(x, f.source, f.domain, f.langue))),
   ].map((p) => p.then((items) => { arrives.push(items); }, () => undefined));
   await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, delaiTotal))]);
@@ -281,16 +290,107 @@ async function fusionnerCompte(requetes: string[], feeds: Feed[], delaiTotal: nu
   return { items: fusionnerListes(arrives), repondus: arrives.length };
 }
 
+/** Au plus autant d'articles d'un même média dans le fil : Marathon Handbook en publie sept dans la minute. */
+export const MAX_PAR_SOURCE = 5;
+
 /**
- * La même chose, en cache PARTAGÉ (30 min) : toutes les instances et tous les athlètes
- * lisent le même résultat. ⚠️ Un résultat VIDE n'est pas mis en cache (il lève) : sans
- * cela, une panne de réseau passagère aurait figé « aucune actualité » pendant 30 min.
+ * UN FIL SURTOUT FRANÇAIS, OÙ AUCUN MÉDIA NE PREND TOUTE LA PLACE.
+ *
+ * ⚠️ Le 06/12/2026 au matin, le fil « Tout » comptait 30 articles anglophones sur 48 :
+ * LetsRun, Marathon Handbook et Runner's World publient plusieurs fois par jour, la presse
+ * française moins. On garde l'ordre chronologique, mais au plus `MAX_PAR_SOURCE` articles
+ * par média et au plus un article anglophone pour deux français (dix au minimum, pour
+ * qu'une rubrique où la presse française écrit peu ne reste pas vide). Les promotions et
+ * les autres sports (`PROMO_FIL`, `horsCourseFil`, voir `rubriques`) n'y entrent pas.
  */
-export const actualitesEnCache = unstable_cache(async (cat: Cat) => {
-  const items = await collecterActualites(cat);
-  if (!items.length) throw new Error("aucun flux n'a répondu");
+export function equilibrerFil(items: Item[], max = 48, lang: Lang = "fr"): Item[] {
+  const parSource = new Map<string, number>();
+  const garde = (it: Item) => {
+    if (PROMO_FIL.test(it.title) || horsCourseFil(it.title) || (lang !== "fr" && PROMO_LANGUE.test(it.title))) return false;
+    const n = parSource.get(it.source) ?? 0;
+    if (n >= MAX_PAR_SOURCE) return false;
+    parSource.set(it.source, n + 1);
+    return true;
+  };
+  const retenus = items.filter(garde);
+  // La langue du fil passe toujours ; les autres (l'anglais, pour le fil français) sont plafonnées.
+  const dansLaLangue = retenus.filter((it) => it.langue === lang).length;
+  const plafondAutres = Math.max(10, Math.ceil(dansLaLangue / 2));
+  let autres = 0;
+  return retenus.filter((it) => it.langue === lang || autres++ < plafondAutres).slice(0, max);
+}
+
+/**
+ * Ce que lit le fil du site : la rubrique, plus ses requêtes françaises du moment
+ * (`REQUETES_FIL`), équilibrée. Lève si AUCUN flux n'a répondu (une panne).
+ */
+export async function collecterFil(cat: Cat, lang: Lang = "fr"): Promise<Item[]> {
+  const { requetes, feeds } = sourcesDuFil(cat, lang);
+  const { items: merged, repondus } = await fusionnerCompte(requetes, feeds, DELAI_TOTAL_MS, lang);
+  if (!repondus) throw new Error(AUCUN_FLUX);
+  // Les filtres de rubrique sont écrits en français et en anglais : dans les autres langues,
+  // ils videraient la rubrique ; ses requêtes, déjà ciblées, en tiennent lieu.
+  const filtre = lang === "fr" || lang === "en" ? FILTRES[cat] : undefined;
+  // Hors du français, un résultat de Google doit parler de course (`PERTINENCE`, voir `langues`).
+  const pertinents = merged.filter((it) => !lienGoogleNews(it.link) || pertinentDansLaLangue(it.title, lang));
+  return equilibrerFil(filtre ? pertinents.filter((it) => filtre.test(it.title)) : pertinents, 48, lang);
+}
+
+/**
+ * Les sources du fil d'une langue. Le français : ses requêtes et tous les flux de la rubrique
+ * (l'anglais y reste plafonné). L'anglais : ses requêtes et les flux anglophones. L'allemand,
+ * l'espagnol, le portugais : leur édition de Google Actualités seule, aucun flux n'écrivant
+ * dans leur langue.
+ */
+export function sourcesDuFil(cat: Cat, lang: Lang): { requetes: string[]; feeds: Feed[] } {
+  const duSujet = FEEDS.filter((f) => f.cats.includes(cat));
+  if (lang === "fr") return { requetes: [QUERIES[cat], ...(REQUETES_FIL[cat] ?? [])], feeds: duSujet };
+  const requetes = cat === "conseils" ? REQUETES_LANGUE[lang].all : REQUETES_LANGUE[lang][cat];
+  return { requetes, feeds: duSujet.filter((f) => f.langue === lang) };
+}
+
+/** Le fil du site ne sert jamais une collecte plus vieille que quinze minutes, sauf panne. */
+export const GARDE_FIL_MS = 15 * 60 * 1000;
+
+/**
+ * La dernière collecte RÉUSSIE de chaque rubrique, sur cette instance : le secours en panne.
+ * ⚠️ Pas de second `unstable_cache` : il n'est rempli que lorsqu'on l'appelle, donc froid
+ * précisément au moment de la panne, et l'appeler relançait une collecte qui échouait pareil.
+ */
+const derniereCollecte = new Map<string, { items: Item[]; at: number }>();
+/** Au-delà de trois heures, le secours n'est plus « l'actu du jour » : l'échec est dit. */
+export const AGE_MAX_SECOURS_MS = 3 * 3600 * 1000;
+
+/** La collecte du fil, gardée pour SA tranche de quinze minutes seulement (voir `trancheDe`). */
+const filParTranche = unstable_cache(async (cat: Cat, lang: Lang, _tranche: number) => {
+  const items = await collecterFil(cat, lang);
+  if (!items.length) throw new Error(AUCUN_FLUX);
   return items;
-}, ["actualites-v1"], { revalidate: 1800 });
+}, ["fil-tranche-v2"], { revalidate: 900 });
+
+/**
+ * LE FIL DU SITE, DU QUART D'HEURE.
+ *
+ * ⚠️ POURQUOI (06/12/2026). Le fil lisait `actualitesEnCache`, qui ressert sa valeur
+ * périmée et ne relance la collecte qu'en arrière-plan : le dimanche du marathon de
+ * Valence, la page affichait encore en tête des articles du 4 décembre. La collecte est
+ * désormais faite pour sa tranche de quinze minutes. Si elle échoue (aucun flux), on sert
+ * la dernière collecte réussie de cette instance si elle a moins de trois heures ; sinon, l'échec remonte et
+ * l'appelant le dit (« sources injoignables »), plutôt qu'un fil inventé.
+ */
+export async function filActualites(cat: Cat, lang: Lang = "fr", maintenant = Date.now(), collecte = filParTranche): Promise<Item[]> {
+  // Chaque langue a son fil, sa collecte et son secours : jamais le fil d'une autre langue.
+  const cle = `${lang}:${cat}`;
+  try {
+    const items = await collecte(cat, lang, trancheDe(maintenant, GARDE_FIL_MS));
+    derniereCollecte.set(cle, { items, at: maintenant });
+    return items;
+  } catch (e) {
+    const secours = derniereCollecte.get(cle);
+    if (secours && maintenant - secours.at <= AGE_MAX_SECOURS_MS) return secours.items;
+    throw e;
+  }
+}
 
 /** Durée de garde d'une collecte : trente minutes. */
 export const GARDE_COLLECTE_MS = 30 * 60 * 1000;
@@ -323,7 +423,7 @@ const actualitesParTranche = unstable_cache(async (cat: Cat, _tranche: number) =
 /**
  * Le fil d'une rubrique, JAMAIS plus vieux que sa tranche de trente minutes : pour la lettre
  * du lundi et les candidats de @Gazette, qui ne passent qu'une fois par semaine. Le fil du
- * site garde `actualitesEnCache` (instantané, rafraîchi en arrière-plan).
+ * site lit `filActualites` (sa tranche de quinze minutes).
  */
 export const actualitesDeLaTranche = (cat: Cat, maintenant = Date.now()): Promise<Item[]> =>
   actualitesParTranche(cat, trancheDe(maintenant));

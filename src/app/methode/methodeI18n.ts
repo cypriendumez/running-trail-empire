@@ -35,7 +35,7 @@ export const SOURCES: string[] = [
 
 export const METHODE: Record<Lang, PageMethode> = {
   fr: {
-    metaTitle: "Comment Pacevo calcule ton plan · Pacevo",
+    metaTitle: "Comment Pacevo calcule ton plan",
     metaDesc: "VMA, allures, zones cardiaques, charge, fraîcheur, santé : d'où vient chaque chiffre de ton plan, et ce que l'IA fait ou ne fait pas.",
     surtitre: "Méthode",
     titre: "Comment Pacevo calcule ton plan",
@@ -99,7 +99,7 @@ export const METHODE: Record<Lang, PageMethode> = {
     cta: "Essayer Pacevo",
   },
   en: {
-    metaTitle: "How Pacevo builds your plan · Pacevo",
+    metaTitle: "How Pacevo builds your plan",
     metaDesc: "Maximal aerobic speed, paces, heart-rate zones, load, freshness, health: where every figure in your plan comes from, and what AI does or doesn't do.",
     surtitre: "Method",
     titre: "How Pacevo builds your plan",
@@ -163,7 +163,7 @@ export const METHODE: Record<Lang, PageMethode> = {
     cta: "Try Pacevo",
   },
   de: {
-    metaTitle: "Wie Pacevo deinen Plan berechnet · Pacevo",
+    metaTitle: "Wie Pacevo deinen Plan berechnet",
     metaDesc: "Maximale aerobe Geschwindigkeit, Tempi, Herzfrequenzzonen, Belastung, Frische, Gesundheit: woher jede Zahl in deinem Plan kommt und was die KI tut oder nicht tut.",
     surtitre: "Methode",
     titre: "Wie Pacevo deinen Plan berechnet",
@@ -227,7 +227,7 @@ export const METHODE: Record<Lang, PageMethode> = {
     cta: "Pacevo testen",
   },
   es: {
-    metaTitle: "Cómo calcula Pacevo tu plan · Pacevo",
+    metaTitle: "Cómo calcula Pacevo tu plan",
     metaDesc: "VAM, ritmos, zonas cardíacas, carga, frescura, salud: de dónde sale cada cifra de tu plan y qué hace o no hace la IA.",
     surtitre: "Método",
     titre: "Cómo calcula Pacevo tu plan",
@@ -291,7 +291,7 @@ export const METHODE: Record<Lang, PageMethode> = {
     cta: "Probar Pacevo",
   },
   pt: {
-    metaTitle: "Como o Pacevo calcula o teu plano · Pacevo",
+    metaTitle: "Como o Pacevo calcula o teu plano",
     metaDesc: "VAM, ritmos, zonas cardíacas, carga, frescura, saúde: de onde vem cada número do teu plano e o que a IA faz ou não faz.",
     surtitre: "Método",
     titre: "Como o Pacevo calcula o teu plano",
@@ -351,7 +351,7 @@ export const METHODE: Record<Lang, PageMethode> = {
     sourcesTitre: "Em que assentam estes cálculos",
     sourcesAide: "Os trabalhos originais e os que discutem os seus limites, citados tal como foram publicados.",
     maj: "Página mantida em dia com o motor do treinador.",
-    avertissement: "O Pacevo é uma ferramenta de treino, não um dispositivo médico: não diagnostica, trata, cura nem previne nenhuma doença. Antes de começar, ou se tiveres dúvidas sobre a tua saúde, consulta um médico. Emergência: 112.",
+    avertissement: "O Pacevo é uma ferramenta de treino, não um dispositivo médico: não diagnostica, trata, cura nem previne nenhuma doença. Antes de começar, ou se tiveres dúvidas sobre a tua saúde, consulta um médico. Emergência: 112 (no Brasil, 192).",
     cta: "Experimentar o Pacevo",
   },
 };

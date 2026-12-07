@@ -5,7 +5,8 @@
  *   npm run sauvegarde:privee                   → exporte, chiffre, écrit, puis RELIT l'archive
  *   npm run sauvegarde:privee -- --verifie      → déchiffre la dernière archive et recompte tout
  *
- * Destination : ~/Desktop/Pacevo/sauvegardes/ (ou SAUVEGARDE_PRIVEE_DIR), JAMAIS le dépôt.
+ * Destination : ~/Pacevo-donnees/sauvegardes/ (ou SAUVEGARDE_PRIVEE_DIR), JAMAIS le dépôt, JAMAIS un
+ * dossier synchronisé (Bureau, Documents, iCloud…) : voir `dossierSynchronise`.
  * Clé : Trousseau macOS, service « pacevo-sauvegarde », compte « cle ». Sans elle, les
  * archives sont illisibles : Cyprien en garde une copie dans son gestionnaire de mots de passe.
  *
@@ -21,11 +22,11 @@ import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import {
   chiffrer, dechiffrer, dossierAutorise, verifierArchive, nomArchive, archivesASupprimer,
-  empreinte, EXTENSION, type ArchivePrivee,
+  empreinte, EXTENSION, DOSSIER_PAR_DEFAUT, dossierSynchronise, type ArchivePrivee,
 } from "../src/lib/sauvegarde/privee";
 
 const RACINE = path.resolve(__dirname, "..");
-const DOSSIER = process.env.SAUVEGARDE_PRIVEE_DIR ?? path.join(os.homedir(), "Desktop", "Pacevo", "sauvegardes");
+const DOSSIER = process.env.SAUVEGARDE_PRIVEE_DIR ?? path.join(os.homedir(), ...DOSSIER_PAR_DEFAUT);
 const SERVICE = "pacevo-sauvegarde";
 const PAS = 1000;
 
@@ -36,6 +37,9 @@ function echec(message: string): never {
 
 if (!dossierAutorise(DOSSIER, RACINE)) {
   echec(`la destination ${DOSSIER} est dans le dépôt (public) : refusé.`);
+}
+if (dossierSynchronise(DOSSIER, os.homedir())) {
+  echec(`la destination ${DOSSIER} est synchronisée en ligne (iCloud ou autre) : refusé, la politique promet des sauvegardes hors de tout service en ligne.`);
 }
 
 function lireCle(): string | null {

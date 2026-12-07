@@ -32,7 +32,7 @@ const chrono = (s: number) => {
   return `${m}:${String(r).padStart(2, "0")}`;
 };
 const allure = (sec: number, m: number) => {
-  const p = sec / (m / 1000), mm = Math.floor(p / 60), ss = Math.round(p % 60);
+  const p = sec / (m / 1000), mm = Math.floor(Math.round(p) / 60), ss = (Math.round(p) % 60);
   return `${mm}:${String(ss).padStart(2, "0")} /km`;
 };
 

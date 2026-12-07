@@ -34,7 +34,7 @@ export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour:
     sb.from("workouts").select(COLS).eq("user_id", userId).gte("date", decaleJour(jour, -182)).lte("date", jour).order("date", { ascending: false }),
     sb.from("sleep_data").select("date,sleep_score").eq("user_id", userId).gte("date", decaleJour(jour, -27)).lte("date", jour),
     sb.from("hrv_data").select(COLONNES_VFC).eq("user_id", userId).gte("date", decaleJour(jour, -34)).lte("date", jour),
-    sb.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").maybeSingle(),
+    sb.from("notifications").select("data").eq("user_id", userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("notifications").select("data").eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle(),
     sb.from("performance_baselines").select("vma_kmh,max_hr,lt_hr,tested_at").eq("user_id", userId).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("profiles").select("garmin_vo2max,pace_curve,max_hr,garmin_metrics").eq("id", userId).maybeSingle(),

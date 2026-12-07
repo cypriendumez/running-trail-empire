@@ -28,7 +28,7 @@ import { joursAvant, sansAccents, correspond, domaineSource, ficheVerifiable, mo
 import { SITES_EXCLUS } from "../src/lib/races/robot";
 import { normaliserHeure, afficherHeure } from "../src/lib/races/heure";
 import { dateDeLaFiche, doitMettreAJour } from "../src/lib/races/fiche";
-import { analyserReponse, promptRecherche, promptExtraction, libelleFormat, libelleDate, MARQUEUR_INCONNU } from "../src/lib/races/heureWeb";
+import { analyserReponse, promptRecherche, promptExtraction, libelleFormat, libelleDate, MARQUEUR_INCONNU, objectifsAChercher } from "../src/lib/races/heureWeb";
 import { trancheAVerifier, appliquerResultats, verdictDe, estSignalee, urlsSignalees, ETAT_VIDE } from "../src/lib/races/liens";
 
 let passed = 0;
@@ -299,6 +299,23 @@ test("chercher sans accent trouve les courses accentuées", () => {
   assert.ok(correspondCourse(bondues, analyseRecherche("10 km bondues")));
   assert.equal(correspondCourse({ ...bondues, distance_km: 21.1 }, analyseRecherche("10 km bondues")), false, "« 10 km » est une distance, pas un mot");
   assert.deepEqual(analyseRecherche("Semi 21,1 km de Lille"), { mots: ["semi", "lille"], km: 21.1 });
+  // 06/12/2026 : taper le nom exact « 10 km de Sées » cachait son 5 km (72 courses introuvables
+  // par leur propre nom) ; « sees » ramenait « Poussées » et « Champs-Élysées », « ain » 1 084 courses.
+  const sees5 = { name: "10 km de Sées", city: "Sées", department: "Orne", distance_km: 5 };
+  assert.ok(correspondCourse(sees5, analyseRecherche("10 km de Sées")), "le nom de l'épreuve cache un de ses formats");
+  assert.equal(correspondCourse(sees5, analyseRecherche("10 km")), false, "« 10 km » tapé seul reste une distance");
+  assert.equal(correspondCourse({ name: "Les Montées et Poussées d'adrénaline", city: "Cubzac", distance_km: 10 }, analyseRecherche("sees")), false, "un mot court se trouve au milieu d'un autre");
+  assert.equal(correspondCourse({ name: "Le Téléthon d'Ille", city: "Montreuil-sur-Ille", department: "Ille-et-Vilaine", distance_km: 8 }, analyseRecherche("ain")), false, "« ain » ramène tout ce qui finit en -ain");
+  assert.ok(correspondCourse({ name: "Trail de Feillens", city: "Feillens", department: "Ain", distance_km: 10 }, analyseRecherche("ain")));
+  assert.ok(correspondCourse({ name: "Ecotrail de Cavaillon", city: "Cavaillon", distance_km: 20 }, analyseRecherche("trail cavaillon")), "« trail » ne trouve plus « Ecotrail »");
+  // « Corse · 28 courses » disait « 24 sans date annoncée » : le total national, pas la Corse.
+  const hubSansDate = readFileSync("src/components/races/RacesHub.tsx", "utf8");
+  assert.match(hubSansDate, /const nbSansDate = useMemo\(\(\) => filtered\.filter\(\(r\) => r\.date\?\.startsWith\("2099"\)\)\.length, \[filtered\]\)/, "les courses sans date se comptent sur tout le catalogue, pas sur la liste filtrée");
+  assert.doesNotMatch(hubSansDate, /\{races\.filter\(r => r\.date\?\.startsWith\("2099"\)\)\.length/, "le compteur national est revenu sous un filtre");
+  // La carte annonçait 4 309 courses, la liste 4 855 : 546 sans position disparaissaient sans un mot.
+  const carteHors = readFileSync("src/components/races/RacesMapView.tsx", "utf8");
+  assert.match(carteHors, /const nbHorsCarte = useMemo\(\(\) => proximite \? 0 : races\.filter\(\(r\) => !\(r\.latitude && r\.longitude\)/, "les courses absentes de la carte ne sont plus comptées");
+  assert.match(carteHors, /\{nbHorsCarte > 0 && <span[^>]*>· \{nbHorsCarte\.toLocaleString\(lang\)\} \{d\["horsCarte"\]\}<\/span>\}/, "la carte ne dit plus combien de courses elle ne montre pas");
   const hub = readFileSync("src/components/races/RacesHub.tsx", "utf8");
   assert.match(hub, /const matchSearch = !q\.trim\(\) \|\| correspondCourse\(r, aq\);/, "la liste ne cherche plus par mots");
   // La fiche : une page entière au téléphone (elle débordait de 21 px en colonne de 360 px).
@@ -675,8 +692,11 @@ test("la recherche web est réellement activée, sinon le modèle répond de mé
   assert.ok(src.includes("promptExtraction("),
     "l'extraction par format a disparu : on prendrait l'heure du semi pour celle du marathon");
   // On n'écrase jamais ce que l'athlète a saisi lui-même.
-  assert.ok(src.includes("if (o.heureDepart) continue;"),
+  const course = { race: "Marathon de Paris", raceDate: "2099-04-05" };
+  assert.deepEqual(objectifsAChercher([{ data: { ...course, heureDepart: "08:45" } }], "2099-01-01"), [],
     "la recherche écrase une heure saisie par l'athlète, qui en sait plus qu'elle");
+  assert.equal(objectifsAChercher([{ data: course }], "2099-01-01").length, 1, "contre-épreuve : une course sans heure n'est plus cherchée");
+  assert.ok(src.includes("objectifsAChercher(plusRecentParCoureur(lignes), aujourdhui)"), "la tâche ne passe plus par la règle commune");
 });
 
 test("le compteur affiche le nombre de COURSES, pas le nombre de cartes", () => {

@@ -8,10 +8,12 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { remettreFichier } from "@/lib/natif/telecharger";
 import { tracePartiel } from "@/lib/parcours/trace";
 import {
   SPORTS, DIFFICULTES, TYPES, SPORT_META, DIFF_META, SPORT_ACTIVITY, coordFor,
   type ParcoursHdf, type SortKey, type Facets,
+  sportAffiche,
 } from "@/data/parcoursHdf";
 import { tileUrl, thumbZoomFor } from "@/data/famousRoutes";
 import { useT } from "@/lib/i18n/LanguageProvider";
@@ -392,7 +394,9 @@ export function ParcoursBrowser({ initialSearch = "", exportGpx = false }: { ini
       ) : (
         <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 transition-opacity ${loading ? "opacity-60" : ""}`}>
           {data?.items.map((p) => (
-            <ParcoursCard key={p.id} p={p} near={sort === "proche" ? near : null} loading={loadingId === p.id} disabled={loadingId !== null && loadingId !== p.id} onLoad={() => loadOnMap(p)} exportGpx={exportGpx} />
+            // Sous « Running », une voie verte praticable en courant se montre et se charge en course
+            // (`sportAffiche`) : elle se chargeait en vélo, avec l'allure du vélo (relecture du 06/12/2026).
+            <ParcoursCard key={p.id} p={{ ...p, sport: sportAffiche(p, sport) }} near={sort === "proche" ? near : null} loading={loadingId === p.id} disabled={loadingId !== null && loadingId !== p.id} onLoad={() => loadOnMap({ ...p, sport: sportAffiche(p, sport) })} exportGpx={exportGpx} />
           ))}
         </div>
       )}
@@ -476,13 +480,11 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
       // Le même garde-fou qu'au chargement sur la carte : pas de GPX d'un morceau de parcours.
       if (tracePartiel(coords, p.distance_km)) { toast.error(L["t.traceIncomplete"], { id: tid }); return; }
       const blob = new Blob([buildGpx(p.nom, coords, creditTrace(p))], { type: "application/gpx+xml" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${p.nom.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "parcours"}.gpx`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success(L["t.gpxOk"], { id: tid });
+      // Navigateur : téléchargement ; appli des stores : feuille de partage (`remettreFichier`).
+      const remise = await remettreFichier(blob, `${p.nom.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "parcours"}.gpx`);
+      if (remise === "impossible") toast.error(L["t.gpxFail"], { id: tid });
+      else if (remise === "annule") toast.dismiss(tid);
+      else toast.success(L["t.gpxOk"], { id: tid });
     } catch {
       toast.error(L["t.gpxFail"], { id: tid });
     } finally {

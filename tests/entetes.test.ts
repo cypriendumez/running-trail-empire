@@ -234,9 +234,15 @@ void (async () => {
 
   test("les images connues sont autorisées (Actualité, photos, stockage Supabase)", () => {
     const img = prod.d["img-src"] ?? [];
-    // Les icônes des sources de l'Actualité (lib/news/actualites) viennent de icons.duckduckgo.com.
-    for (const h of ["icons.duckduckgo.com", "images.unsplash.com", PROJET, "cdnjs.cloudflare.com"]) {
+    for (const h of [PROJET, "cdnjs.cloudflare.com"]) {
       assert.ok(autorise(img, h), `${h} est hors politique CSP : images vides`);
+    }
+    // 03/12/2026 : les photos Unsplash/Pexels et les icônes de l'Actualité passent par `/img/…` (notre
+    // domaine, `'self'`). Les ré-autoriser rouvrirait la porte à un chargement direct par le navigateur,
+    // qui donnerait l'adresse IP du coureur à ces services (DuckDuckGo est aux États-Unis).
+    assert.ok(img.includes("'self'"), "img-src n'autorise plus notre propre domaine : /img/… serait bloqué");
+    for (const h of ["images.unsplash.com", "images.pexels.com", "icons.duckduckgo.com"]) {
+      assert.ok(!autorise(img, h), `${h} est de nouveau autorisé dans img-src`);
     }
     assert.ok(autorise(prod.d["connect-src"] ?? [], PROJET) && (prod.d["connect-src"] ?? []).includes(`wss://${PROJET}`),
       "Supabase (REST ou temps réel) est bloqué : l'application entière tomberait");

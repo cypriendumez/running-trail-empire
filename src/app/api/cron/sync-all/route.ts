@@ -1,9 +1,11 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { syncAndCoachForUser, shardForPass } from "@/lib/intervals/syncAndCoach";
 import { envoyerRappelsReconduction } from "@/lib/billing/reconduction";
-import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { comptesAvecAccord, separerParAccord, MESSAGE_SANS_ACCORD } from "@/lib/auth/accordsComptes";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 export const runtime = "nodejs";
@@ -53,13 +55,35 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const eligible = (profiles ?? []).filter((p) => p.intervals_athlete_id && p.intervals_api_key);
+  // ⚠️ PAS DE DONNÉES DE SANTÉ SANS ACCORD EN VIGUEUR (audit RGPD du 30/11/2026) : un compte
+  // sans accord, ou avec l'ancienne case unique, est sauté jusqu'à ce qu'il réponde sur
+  // `/consentement`. L'accord n'est lu QUE pour les comptes de la tranche (au plus PER_PASS
+  // lectures, voir `lib/auth/accordsComptes`). Une lecture en panne : personne n'est
+  // synchronisé ce passage-là, mais le rappel de reconduction (plus bas, sans donnée de
+  // santé) part quand même.
+  // `identifiantsDe` (et non les colonnes brutes) : une clé API collée n'est plus un lien
+  // à partir du 31/12/2026 (conditions d'intervals.icu) ; la synchroniser donnerait un 401
+  // journalisé chaque nuit pour un coureur qui doit simplement « Autoriser Pacevo ».
+  const relies = (profiles ?? []).filter((p) => identifiantsDe(p) !== null);
   // Tranche déduite de l'horloge : aucun curseur en base, donc aucun état à corrompre.
-  const { batch, shard, shards } = shardForPass(eligible, { perPass: PER_PASS, everyMinutes: EVERY_MINUTES });
+  const { batch: tranche, shard, shards } = shardForPass(relies, { perPass: PER_PASS, everyMinutes: EVERY_MINUTES });
+  const accords = await comptesAvecAccord(admin, tranche.map((p) => p.id));
+  if (!accords.ok) {
+    // Un incident passager (Auth débordé) se résorbe au passage suivant : console seulement.
+    // Un refus durable va au journal, une fois par jour.
+    if (accords.passager) console.warn("[cron/sync-all] accords santé injoignables, aucun compte synchronisé :", accords.error);
+    else await journaliserEchecUneFois(admin, { source: "sync-cron", url: "/api/cron/sync-all", message: `Accords santé illisibles, aucun compte synchronisé : ${causeStable(accords.error)}` });
+  }
+  const { traites: batch, sautes: sansAccord } = separerParAccord(tranche, accords.ok ? accords.ids : new Set<string>());
+  if (accords.ok && sansAccord) {
+    console.log(`[cron/sync-all] ${sansAccord} compte(s) sauté(s) : aucun accord santé en vigueur`);
+    await journaliserEchecUneFois(admin, { source: "sync-cron", url: "/api/cron/sync-all", message: MESSAGE_SANS_ACCORD, meta: { comptes: sansAccord } });
+  }
 
   const days = 1; // 24 h suffisent pour un balayage fréquent ; le filet de nuit ratisse plus large
   const results: { userId: string; ok: boolean; workouts?: number; coached?: boolean; skipped?: string | null; refus?: number; passagers?: number; error?: string }[] = [];
 
+  let limiteAtteinte = 0;
   for (const profile of batch) {
     try {
       // Chaîne PARTAGÉE (lib/intervals/syncAndCoach) : import, analyses, traces GPS,
@@ -81,6 +105,10 @@ export async function GET(req: Request) {
       if (r.error && !estErreurTransitoire(r.error, r.status ?? null)) {
         await journaliserEchecUneFois(admin, { source: "sync-cron", userId: profile.id, url: "/api/cron/sync-all", message: `Synchronisation refusée : ${r.error}` });
       }
+      // 429 : intervals.icu demande de ralentir. On n'enchaîne PAS les coureurs suivants
+      // (conditions d'API du 31/12/2026 : « back off », pas de sondage en masse) : ils seront
+      // repris à la prochaine exécution.
+      if (r.status === 429) { limiteAtteinte = batch.length - results.length; break; }
     } catch (err) {
       results.push({ userId: profile.id, ok: false, error: String(err) });
       await journaliserEchecUneFois(admin, { source: "sync-cron", userId: profile.id, url: "/api/cron/sync-all", message: `Synchronisation en exception : ${err instanceof Error ? err.message : String(err)}` });
@@ -90,18 +118,21 @@ export async function GET(req: Request) {
   const total = results.reduce((a, r) => a + (r.workouts ?? 0), 0);
   const coached = results.filter((r) => r.coached).length;
   const refus = results.reduce((a, r) => a + (r.refus ?? 0), 0);
-  console.log(`[cron/sync-all] tranche ${shard + 1}/${shards} · ${results.length} athlète(s) · ${total} séance(s) inédite(s) · ${coached} replanification(s) · ${refus} refus d'écriture`);
+  console.log(`[cron/sync-all] tranche ${shard + 1}/${shards} · ${results.length} athlète(s) · ${total} séance(s) inédite(s) · ${coached} replanification(s) · ${refus} refus d'écriture${limiteAtteinte ? ` · limite d'intervals.icu atteinte, ${limiteAtteinte} athlète(s) remis à la prochaine exécution` : ""}`);
 
   // Le rappel légal avant reconduction des abonnements ANNUELS (art. L215-1) se greffe ici :
   // c'est la seule tâche qui tourne chaque jour, et le rappel est idempotent (une échéance
   // n'est annoncée qu'une fois, cf. `lib/billing/reconduction`). Il ne lève jamais.
   const reconduction = await envoyerRappelsReconduction(admin);
 
+  // Accords illisibles : la tâche a échoué pour la synchro, on le dit par le statut (le
+  // workflow le voit), après le rappel de reconduction.
   return NextResponse.json({
-    ok: true, shard: shard + 1, shards, eligible: eligible.length,
+    ok: accords.ok, ...(accords.ok ? {} : { error: "accords_illisibles" }),
+    shard: shard + 1, shards, eligible: relies.length, sans_accord: accords.ok ? sansAccord : null,
     users: results.length, total_activities: total, replanned: coached, refus,
-    echecs: results.filter((r) => !r.ok).length, results, reconduction,
-  });
+    echecs: results.filter((r) => !r.ok).length, limite_atteinte: limiteAtteinte, results, reconduction,
+  }, { status: accords.ok ? 200 : accords.passager ? 503 : 500 });
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────

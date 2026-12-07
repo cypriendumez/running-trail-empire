@@ -217,7 +217,6 @@ export default function OnboardingPage() {
   // Étape Montre (le détail vit dans EtapeMontre.tsx) : la page ne garde que ce dont sa
   // barre d'actions a besoin — la marque choisie et « la clé est enregistrée ».
   const [marque, setMarque] = useState<MarqueId | null>(null);
-  const [watchSaved, setWatchSaved] = useState(false);
 
   const stepIdx = STEPS.indexOf(step);
 
@@ -668,7 +667,6 @@ export default function OnboardingPage() {
         {/* ── 4. MONTRE ── on choisit sa marque, puis on ne lit que ses gestes (12/10/2026). */}
         {step === "watch" && (
           <EtapeMontre tr={tr} cid={cid} marque={marque} onMarque={setMarque}
-            enregistre={watchSaved} onEnregistre={() => setWatchSaved(true)}
             onOAuth={() => handleFinish("oauth")} oauthEnCours={loading} />
         )}
 
@@ -703,7 +701,7 @@ export default function OnboardingPage() {
               ) : <span />}
               {step !== "watch" ? (
                 <button type="button" onClick={continuer} className="btn-brand min-w-[9rem] justify-center">{tr("continuer")}</button>
-              ) : watchSaved || marque === "aucune" ? (
+              ) : marque === "aucune" ? (
                 <button type="button" onClick={handleFinish} disabled={loading} className="btn-brand min-w-[9rem] justify-center disabled:opacity-60">
                   {loading && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
                   {loading ? tr("saving") : tr("wFinish")}

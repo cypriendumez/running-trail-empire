@@ -1,0 +1,49 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  LIGUES — score de la semaine et palier de chaque coureur, une fois par jour.
+#
+#  POURQUOI (07/12/2026) : la route `/api/cron/leagues` existait, mais rien ne l'appelait.
+#  En base, une seule ligue (Bronze, semaine du 08/06/2026, score 0) et les 12 profils en
+#  « bronze » : personne n'avait jamais changé de palier. Le palier suit maintenant la
+#  moyenne des 4 dernières semaines complètes (`SEUILS_PALIER`, src/lib/leagues/engine.ts) ;
+#  la route est idempotente, un passage par jour suffit à tenir le classement à jour.
+#
+#  SECRET : CRON_SECRET, le même que pour sync-coach.
+#  Dépôt public : la réponse n'est PAS imprimée, seulement des totaux.
+# ─────────────────────────────────────────────────────────────────────────────
+name: Ligues — score et palier
+
+on:
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ligues
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ligues:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Calculer les ligues
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::CRON_SECRET manquant dans les secrets du dépôt."
+            exit 1
+          fi
+          http=$(curl --silent --show-error --max-time 120 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -o reponse.json -w '%{http_code}' \
+            "https://pacevo.fr/api/cron/leagues") || true
+          python3 -c 'import json;d=json.load(open("reponse.json"));print("ok=%s semaine=%s paliers=%s membres=%s" % (d.get("ok"), d.get("week"), d.get("tiers"), d.get("members")))' || true
+          if [ "${http}" != "200" ]; then
+            echo "::error::Le calcul des ligues a échoué (HTTP ${http})."
+            exit 1
+          fi

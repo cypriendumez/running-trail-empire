@@ -8,9 +8,10 @@ import { estUnePanne } from "@/lib/dashboard/lectures";
 import { COLONNES_ACCES, rappelPremiumPour, type ProfilAcces } from "@/lib/billing/access";
 import { rappelAffichable, TYPE_RAPPEL_PREMIUM } from "@/lib/coach/rappelPremium";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Calendrier" };
+export const generateMetadata = metadataTitre("calendrier");
 
 export default async function CalendrierPage() {
   const sb = await createClient();
@@ -27,7 +28,7 @@ export default async function CalendrierPage() {
     // `planned_race`, si bien qu'un athlète ayant fixé « Marathon de Lille le 25 octobre »
     // lisait « Aucune course » sur son propre calendrier, et ne voyait nulle part la date
     // qui structure pourtant toute sa préparation.
-    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // Pourquoi le plan de la semaine ressemble à ça (sérialisé par le coach autonome au
     // moment de la génération, donc toujours cohérent avec les séances affichées).
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "auto_coach_state").maybeSingle(),
@@ -68,13 +69,15 @@ export default async function CalendrierPage() {
     (r) => slotKey(r.data as { date?: string; moment?: string } | null),
   );
   const sessions: Planned[] = coachRows.map((r) => {
-    const d = (r.data ?? {}) as { date?: string; sessionType?: string; subtitle?: string; why?: string; feel?: string; tags?: string[]; confirmed?: boolean; i18n?: Record<string, PlannedText> };
+    const d = (r.data ?? {}) as { date?: string; sessionType?: string; subtitle?: string; why?: string; feel?: string; tags?: string[]; confirmed?: boolean; i18n?: Record<string, PlannedText>; ia?: boolean };
     return { date: String(d.date ?? "").slice(0, 10), type: d.sessionType || "Séance", title: r.title || "Séance", detail: d.subtitle || "", why: d.why || "", feel: d.feel || "", tags: Array.isArray(d.tags) ? d.tags : [],
       // Traductions du plan : c'est le composant client qui choisit la langue, pour que
       // le sélecteur de langue s'applique sans recharger la page.
       i18n: d.i18n,
       // Les séances publiées à la main par le coach n'ont pas ce champ → considérées confirmées.
-      confirmed: d.confirmed !== false };
+      confirmed: d.confirmed !== false,
+      // Séance proposée par IA et publiée par l'éditeur : le panneau du jour le dit.
+      ...(d.ia === true ? { ia: true } : {}) };
   }).filter((s) => s.date);
   const notes: CalNote[] = rows.filter((r) => r.type === "client_note").map((r) => {
     const d = (r.data ?? {}) as { date?: string; text?: string };

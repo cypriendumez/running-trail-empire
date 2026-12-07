@@ -14,7 +14,8 @@
  *
  *   npx tsx tests/seo-marque.test.ts
  */
-import { readFileSync, existsSync } from "node:fs";
+import { TITRES_PAGES } from "../src/lib/i18n/titresPages";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   SITE_URL, NOM_MARQUE, TITRE_ACCUEIL, DESCRIPTION_MARQUE,
@@ -209,6 +210,31 @@ verifier("l'article déclare son image de partage (Open Graph)", /images:\s*\[\{
 verifier("l'article déclare son adresse dans Open Graph", /url:\s*`\/blog\/\$\{a\.slug\}`/.test(og));
 verifier("sur X, l'article a SON titre, SA description et SA photo", meta.includes("twitter:") && /title:\s*t\.title/.test(tw) && /description:\s*a\.chapo/.test(tw) && /images:\s*\[photo\.url\]/.test(tw));
 verifier("le JSON-LD de l'article reçoit la photo", /image:\s*photoPartage\(a\.cle\)/.test(pageArticle));
+
+// ── La marque n'est écrite qu'UNE fois dans un titre de page ───────────────────────────
+// Constaté en ligne le 02/12/2026 : l'onglet de /methode affichait « Comment Pacevo calcule
+// ton plan · Pacevo | Pacevo ». Le gabarit du layout racine ajoute déjà « | Pacevo » à tout
+// titre de page : un titre qui se termine lui-même par la marque la répète, dans l'onglet
+// comme dans le résultat de Google. Même relevé : le tableau de bord s'appelait « Dashboard ».
+console.log("\nTitres de page");
+const fichiersApp = (dossier: string): string[] =>
+  readdirSync(dossier, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? fichiersApp(join(dossier, e.name)) : /\.(ts|tsx)$/.test(e.name) ? [join(dossier, e.name)] : []);
+const titresDeclares: { fichier: string; titre: string }[] = [];
+for (const f of fichiersApp("src/app")) {
+  const src = sansComm(readFileSync(f, "utf8"));
+  for (const m of src.matchAll(/\bmetaTitle:\s*"([^"]+)"/g)) titresDeclares.push({ fichier: f, titre: m[1] });
+  for (const m of src.matchAll(/export const metadata(?::\s*Metadata)?\s*=\s*\{\s*title:\s*"([^"]+)"/g)) titresDeclares.push({ fichier: f, titre: m[1] });
+}
+// Les titres d'onglet traduits du tableau de bord (src/lib/i18n/titresPages.ts), dans les 5 langues.
+for (const [cle, t] of Object.entries(TITRES_PAGES)) for (const [lg, titre] of Object.entries(t)) titresDeclares.push({ fichier: `titresPages ${cle}.${lg}`, titre });
+const marqueRepetee = titresDeclares.filter((t) => /pacevo\s*$/i.test(t.titre));
+verifier("le relevé des titres de page n'est pas vide (titres des pages et tables traduites)", titresDeclares.length >= 20, `${titresDeclares.length} titre(s) relevé(s)`);
+verifier("aucun titre de page ne se termine par la marque (le gabarit l'ajoute déjà)", marqueRepetee.length === 0,
+  marqueRepetee.map((t) => `${t.fichier} : « ${t.titre} »`).join("\n      "));
+verifier("le gabarit du layout racine ajoute bien la marque", /template:\s*"%s \| Pacevo"/.test(code("src/app/layout.tsx")));
+verifier("le tableau de bord porte son nom français dans l'onglet", TITRES_PAGES.tableau.fr === "Tableau de bord"
+  && /export const generateMetadata = metadataTitre\("tableau"\)/.test(code("src/app/dashboard/page.tsx")));
 
 console.log(`\n${ok + ko} contrôles marque · ${ko} problème(s)`);
 process.exit(ko ? 1 : 0);

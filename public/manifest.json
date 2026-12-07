@@ -1,7 +1,8 @@
 {
   "name": "Pacevo",
   "short_name": "Pacevo",
-  "description": "L'application hégémonique du running et du trail",
+  "description": "Coach de course à pied et de trail : ta séance du jour, recalculée à chaque synchronisation de ta montre.",
+  "lang": "fr",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#074A32",
@@ -18,13 +19,10 @@
     { "src": "/icons/icon-384x384.png", "sizes": "384x384", "type": "image/png" },
     { "src": "/icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ],
-  "screenshots": [
-    { "src": "/screenshots/dashboard.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide" },
-    { "src": "/screenshots/mobile.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow" }
-  ],
   "shortcuts": [
-    { "name": "Dashboard", "short_name": "Dashboard", "description": "Accéder au tableau de bord", "url": "/dashboard", "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96" }] },
-    { "name": "Courses France", "short_name": "Courses", "description": "Trouver une course", "url": "/dashboard/races" },
-    { "name": "Trail Builder", "short_name": "Trail", "description": "Créer un parcours", "url": "/dashboard/trail" }
+    { "name": "Tableau de bord", "short_name": "Accueil", "description": "Ta séance du jour", "url": "/dashboard", "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96" }] },
+    { "name": "Calendrier", "short_name": "Calendrier", "description": "Tes séances à venir", "url": "/dashboard/calendrier", "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96" }] },
+    { "name": "Enregistrer une sortie", "short_name": "Enregistrer", "description": "Lancer l'enregistrement d'une sortie", "url": "/dashboard/ghost-runner", "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96" }] },
+    { "name": "Carte et parcours", "short_name": "Carte", "description": "Trouver ou tracer un parcours", "url": "/dashboard/trail", "icons": [{ "src": "/icons/icon-96x96.png", "sizes": "96x96" }] }
   ]
 }

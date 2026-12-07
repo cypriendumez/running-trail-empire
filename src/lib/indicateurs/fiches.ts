@@ -31,6 +31,8 @@ export type DonneesFiche = {
   maintenant?: number;
   /** Les 40 dernières séances — EXACTEMENT celles de la carte. */
   seances: Workout[];
+  /** Les séances des 120 jours de la VMA : les chronos qui bornent les prédictions (`socleDesSeances`). */
+  seancesChronos?: { date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null }[] | null;
   /** ~4 mois de séances, pour les graphiques seulement. */
   historique: Workout[];
   /** Mesures de VFC, de la plus récente à la plus ancienne — PASSÉES PAR `serieVfc` : une
@@ -44,6 +46,9 @@ export type DonneesFiche = {
   vma: { vma: number; source: SourceVma | null };
   /** Test VMA à éviter (`testVmaAEviter` : avis médical attendu, marche-course, lecture en panne). */
   testVmaExclu?: boolean;
+  /** Une séance de qualité n'est pas à suggérer (`qualiteAEviterDe` : test VMA à éviter, ou plan du coach
+   *  sans qualité cette semaine) : la fiche VFC ne dit plus « bon jour pour la qualité » (audit santé, 30/11/2026). */
+  qualiteExclue?: boolean;
   objectif: { race: string; distanceKm: number; raceDate: string; targetSeconds: number; targetTime: string } | null;
   plan: { start_date?: string | null; created_at?: string | null; race_date?: string | null } | null;
   fcRepos: number | null;
@@ -165,7 +170,7 @@ function vfc(d: DonneesFiche): Fiche {
   const statut = { ancienne: { libelle: t.ancienne, ton: "neutre" as Ton }, auDessus: { libelle: t.auDessus, ton: "excellent" as Ton }, normale: { libelle: t.normale, ton: "bon" as Ton }, sous: { libelle: t.sous, ton: "alerte" as Ton } }[etat];
   const v = nb(L, s.dernier), b = nb(L, s.base), e = nb(L, Math.abs(ecart));
   const verdict = etat === "ancienne" ? t.verdictAncienne(v, s.jours ?? 0)
-    : etat === "auDessus" ? t.verdictAuDessus(v, e, b) : etat === "normale" ? t.verdictNormale(v, e, b) : t.verdictSous(v, e, b);
+    : etat === "auDessus" ? (d.qualiteExclue ? t.verdictAuDessusSansQualite(v, e, b) : t.verdictAuDessus(v, e, b)) : etat === "normale" ? t.verdictNormale(v, e, b) : t.verdictSous(v, e, b);
   // Le graphe : jusqu'à 60 mesures, et la moyenne glissante de 7 mesures.
   const mesures = d.vfc.slice(0, 60).filter((h) => h.hrv_ms != null).reverse();
   const points: Point[] = mesures.map((h) => ({ date: dateMini(L, h.date), valeur: Number(h.hrv_ms) }));
@@ -198,7 +203,8 @@ function vfc(d: DonneesFiche): Fiche {
     calcul: [t.cBase(s.n, b), t.cEcart(v, b, signe(L, ecart), signe(L, pct, 1)), t.cSeuil(nb(L, seuil))],
     reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes(b, nb(L, seuil)), ["excellent", "bon", "alerte"], etat === "auDessus" ? 0 : etat === "normale" ? 1 : etat === "sous" ? 2 : -1) },
     conseils: [
-      etat === "ancienne" ? t.conseilAncienne : etat === "auDessus" ? t.conseilAuDessus : etat === "normale" ? t.conseilNormale : t.conseilSous,
+      // Plan sans qualité ou cadre de santé : « suis ton plan », jamais « bon jour pour la qualité ».
+      etat === "ancienne" ? t.conseilAncienne : etat === "auDessus" ? (d.qualiteExclue ? t.conseilNormale : t.conseilAuDessus) : etat === "normale" ? t.conseilNormale : t.conseilSous,
       // Apple Watch en réglages par défaut : le réglage qui donne une VFC de nuit.
       ...(d.metriqueVfc === "sdnn" ? [t.conseilSdnn] : []),
       t.conseilGeneral,
@@ -222,7 +228,7 @@ function vitesse(d: DonneesFiche): Fiche {
     : src?.type === "estimee" ? t.srcEstimee
     : src?.type === "courbe" ? t.srcCourbe : src?.type === "vo2max" ? t.srcVo2 : t.srcAucune;
   const vdot = vdotDeVma(vma) ?? 0;
-  const socle = socleDesSeances(d.seances);
+  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos);
   const pret = Math.round(preparationLongue(socle) * 100);
   const penalite = (facteurSocle(42.195, socle) - 1) * 100;
   const lignesPred = DISTANCES.map(({ l, km }) => {
@@ -317,7 +323,7 @@ function objectif(d: DonneesFiche): Fiche {
   const jours = o ? joursEntre(d.aujourdhui, o.raceDate) : null;
   if (!o || jours == null || jours < 0) return { ...base, vide: t.vide, liens: [{ libelle: T.commun.definirObjectif, href: "/dashboard" }] };
   const vma = d.vma.vma;
-  const socle = socleDesSeances(d.seances);
+  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos);
   const p = vma > 0 ? raceProjection(vma, o.distanceKm, o.targetSeconds, jours / 7, null, socle) : null;
   const statut = p ? { acquis: { libelle: t.acquis, ton: "excellent" as Ton }, atteignable: { libelle: t.atteignable, ton: "bon" as Ton }, ambitieux: { libelle: t.ambitieux, ton: "moyen" as Ton }, irrealiste: { libelle: t.irrealiste, ton: "alerte" as Ton } }[p.verdict] : undefined;
   const phase = jours <= 21 ? t.phaseAffutage : jours <= 56 ? t.phaseSpecifique : t.phaseFoncier;

@@ -16,6 +16,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { JOURS_ESSAI } from "@/lib/billing/access";
 import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
 import { Check, Loader2 } from "lucide-react";
@@ -27,21 +28,13 @@ import { Container, Section, SectionHeading } from "@/components/ui/Container";
 import { btnClass } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { LANDING } from "@/components/landing/landingI18n";
-import { estAppliNative } from "@/lib/natif/appli";
+import { estAppliNative, plateformeNative } from "@/lib/natif/appli";
 import { acheterDansLAppli, restaurerAchats, prixDansLAppli } from "@/lib/natif/achat";
+import { ACHAT_NATIF, type PlateformeStore } from "@/lib/natif/achatI18n";
 import { PRODUITS_STORES } from "@/lib/billing/stores";
+import { CHROME } from "@/components/layout/chromeI18n";
 import { createClient } from "@/lib/supabase/client";
 import type { Lang } from "@/lib/i18n/translations";
-
-/** Les messages de l'achat intégré (appli native), dans les cinq langues. */
-const NATIF: Record<Lang, { indispo: string; erreur: string; merci: string; restaurer: string; restaure: string; storeNote: string }> = {
-  fr: { indispo: "L'abonnement dans l'appli n'est pas encore ouvert. Reviens très bientôt.", erreur: "L'achat n'a pas abouti. Aucun montant n'a été prélevé par Pacevo.", merci: "Merci ! Ton abonnement est actif.", restaurer: "Restaurer mes achats", restaure: "Achats restaurés.", storeNote: "Paiement et résiliation par ton compte App Store ou Google Play." },
-  en: { indispo: "In-app subscriptions aren't open yet. Check back very soon.", erreur: "The purchase didn't go through. Pacevo charged nothing.", merci: "Thank you! Your subscription is active.", restaurer: "Restore purchases", restaure: "Purchases restored.", storeNote: "Payment and cancellation through your App Store or Google Play account." },
-  de: { indispo: "Abos in der App sind noch nicht verfügbar. Schau bald wieder vorbei.", erreur: "Der Kauf wurde nicht abgeschlossen. Pacevo hat nichts abgebucht.", merci: "Danke! Dein Abo ist aktiv.", restaurer: "Käufe wiederherstellen", restaure: "Käufe wiederhergestellt.", storeNote: "Zahlung und Kündigung über dein App-Store- oder Google-Play-Konto." },
-  es: { indispo: "La suscripción en la app aún no está disponible. Vuelve muy pronto.", erreur: "La compra no se completó. Pacevo no ha cobrado nada.", merci: "¡Gracias! Tu suscripción está activa.", restaurer: "Restaurar compras", restaure: "Compras restauradas.", storeNote: "Pago y cancelación desde tu cuenta de App Store o Google Play." },
-  pt: { indispo: "A assinatura no app ainda não está disponível. Volte em breve.", erreur: "A compra não foi concluída. A Pacevo não cobrou nada.", merci: "Obrigado! Sua assinatura está ativa.", restaurer: "Restaurar compras", restaure: "Compras restauradas.", storeNote: "Pagamento e cancelamento pela sua conta App Store ou Google Play." },
-};
-
 
 export default function PricingPage() {
   const { lang } = useT();
@@ -59,7 +52,7 @@ export default function PricingPage() {
    * `null` = on ne sait pas encore. Tant qu'on ne sait pas, le bouton reste NEUTRE : on
    * n'affiche pas un chiffre optimiste en attendant la réponse.
    */
-  const [essai, setEssai] = useState<{ connecte: boolean; jours: number } | null>(null);
+  const [essai, setEssai] = useState<{ connecte: boolean; jours: number; vente: boolean; abonnement: "site" | "autre" | null } | null>(null);
   /**
    * DANS L'APPLI DES STORES, L'ACHAT INTÉGRÉ — JAMAIS STRIPE (règle 3.1.1 d'Apple : aucun
    * autre moyen de paiement, ni invitation à en utiliser un). Lu APRÈS le montage : le
@@ -67,20 +60,25 @@ export default function PricingPage() {
    * Les prix affichés sont alors ceux du STORE (ce qui sera réellement facturé), pas ceux du site.
    */
   const [natif, setNatif] = useState(false);
+  const [plateforme, setPlateforme] = useState<PlateformeStore>("ios");
   const [prixStore, setPrixStore] = useState<Record<string, string>>({});
-  const N = NATIF[lang as Lang] ?? NATIF.fr;
+  const N = ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr;
+  /** Les libellés des liens légaux : ceux du pied de page, une seule copie. */
+  const F = (CHROME[lang] ?? CHROME.fr).footer;
   const idUtilisateur = async (): Promise<string | null> => {
     try { return (await createClient().auth.getUser()).data.user?.id ?? null; } catch { return null; }
   };
   useEffect(() => {
     if (!estAppliNative()) return;
     setNatif(true);
+    setPlateforme(plateformeNative() ?? "ios");
     idUtilisateur().then((id) => (id ? prixDansLAppli(id) : {})).then(setPrixStore).catch(() => {});
   }, []);
   useEffect(() => {
     fetch("/api/billing/essai")
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (j && typeof j.jours === "number") setEssai({ connecte: !!j.connecte, jours: j.jours }); })
+      // ⚠️ `vente` absent = fermée : seul un `true` explicite du serveur ouvre la vente.
+      .then((j) => { if (j && typeof j.jours === "number") setEssai({ connecte: !!j.connecte, jours: j.jours, vente: j.vente === true, abonnement: j.abonnement === "site" || j.abonnement === "autre" ? j.abonnement : null }); })
       .catch(() => { /* le bouton reste neutre : mieux qu'un chiffre inventé */ });
   }, []);
 
@@ -90,12 +88,27 @@ export default function PricingPage() {
     return essai.jours > 0 ? P.ctaEssai.replace("{n}", String(essai.jours)) : P.ctaAbo;
   };
 
+  /** Sous le bouton : ce qui sera prélevé, et quand. Rien tant qu'on ne sait pas. */
+  const notePaiement = (formule: "starter" | "premium"): string | null => {
+    if (!essai) return null;
+    const prix = euros(PRIX[formule][periode], lang);
+    const rythme = periode === "an" ? P.rythme.an : P.rythme.mois;
+    return (essai.jours > 0 ? P.noteEssai.replace("{n}", String(essai.jours)) : P.noteAbo)
+      .replace("{prix}", prix).replace("{rythme}", rythme);
+  };
+
   async function souscrireDansLAppli(formule: "starter" | "premium") {
+    // Un abonné du site ne paie pas une seconde fois dans l'appli (règle 3.1.2(b) d'Apple) :
+    // le bouton est déjà remplacé par un message, ceci est le filet. Réponse du serveur absente
+    // (profil illisible, réseau) : on ne sait pas s'il est abonné, donc on n'achète pas.
+    if (!essai) { toast.error(N.inconnu); return; }
+    if (essai.abonnement === "site") { toast(N.dejaAbonne); return; }
     setLoading(formule);
     try {
       const id = await idUtilisateur();
       if (!id) { window.location.href = `/signup?formule=${formule}&periode=${periode}`; return; }
-      const r = await acheterDansLAppli(formule, periode, id);
+      // La vente n'est ouverte que si le serveur l'a dit (`/api/billing/essai`).
+      const r = await acheterDansLAppli(formule, periode, id, essai?.vente === true);
       if (r === "achete") { toast.success(N.merci); window.location.href = "/dashboard"; }
       else if (r === "indisponible") toast.error(N.indispo);
       else if (r === "erreur") toast.error(N.erreur);
@@ -194,29 +207,74 @@ export default function PricingPage() {
                       </li>
                     ))}
                   </ul>
-                  <button onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null}
-                    className={btnClass(vedette ? "secondary" : "primary", "md", "mt-8 w-full disabled:opacity-60")}>
-                    {loading === plan.cle
-                      ? <Loader2 className="h-4 w-4 animate-spin" />
-                      // Le palier gratuit garde son libellé propre (« Créer mon compte ») :
-                      // il ne passe pas par Stripe et n'a donc aucun essai à annoncer.
-                      : plan.cle === "gratuit" ? plan.cta : (libelleAbo() ?? plan.cta)}
-                  </button>
+                  {/* ⚠️ VENTE FERMÉE (`lib/billing/vente` : SIREN, médiateur, début d'activité) :
+                      pas de bouton qui mènerait à un refus, un message honnête à la place —
+                      sur le web comme dans l'appli des stores. */}
+                  {plan.cle !== "gratuit" && essai?.vente === false ? (
+                    <p className={`mt-8 rounded-xl px-4 py-3 text-center text-sm ${vedette ? "bg-white/10 text-white/80" : "bg-zinc-100 text-zinc-600"}`}>
+                      {P.venteFermee}
+                    </p>
+                  ) : plan.cle !== "gratuit" && natif && essai?.abonnement === "site" ? (
+                    // ⚠️ DANS L'APPLI, UN ABONNÉ DU SITE N'ACHÈTE PAS UNE SECONDE FOIS (03/12/2026,
+                    // règle 3.1.2(b)). Son abonnement vaut dans l'appli ; le message ne nomme pas le
+                    // site et n'invite à aucun paiement hors de l'appli (règle 3.1.1).
+                    <p className={`mt-8 rounded-xl px-4 py-3 text-center text-sm ${vedette ? "bg-white/10 text-white/80" : "bg-zinc-100 text-zinc-600"}`}>
+                      {N.dejaAbonne}
+                    </p>
+                  ) : (
+                    <>
+                      <button onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null}
+                        className={btnClass(vedette ? "secondary" : "primary", "md", "mt-8 w-full disabled:opacity-60")}>
+                        {loading === plan.cle
+                          ? <Loader2 className="h-4 w-4 animate-spin" />
+                          // Le palier gratuit garde son libellé propre (« Créer mon compte ») :
+                          // il ne passe pas par Stripe et n'a donc aucun essai à annoncer.
+                          // Tant qu'on ne sait pas, « S'abonner et payer » : aucun essai promis.
+                          // Le libellé de la carte (« Essayer 7 jours ») promettait sept jours
+                          // à quelqu'un qui n'en aurait peut-être aucun.
+                          // ⚠️ DANS L'APPLI, JAMAIS « Essai de N jours » (02/12/2026). Ces jours
+                          // sont le report que le paiement du SITE accorde (`joursEssaiStripe`) ;
+                          // l'achat du store est prélevé aux conditions de sa feuille d'achat,
+                          // d'ordinaire tout de suite. Le bouton annonçait un report que le
+                          // store n'accorde pas.
+                          : plan.cle === "gratuit" ? plan.cta : natif ? P.ctaAbo : (libelleAbo() ?? P.ctaAbo)}
+                      </button>
+                      {/* Ce qui sera prélevé, et quand — sur le web, où ce bouton ouvre Stripe.
+                          Dans l'appli, c'est la feuille d'achat du store qui l'affiche. */}
+                      {plan.cle !== "gratuit" && !natif && notePaiement(plan.cle as "starter" | "premium") && (
+                        <p className={`mt-3 text-xs leading-relaxed ${vedette ? "text-white/60" : "text-zinc-500"}`}>
+                          {notePaiement(plan.cle as "starter" | "premium")}
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
               );
             })}
           </div>
 
-          {/* L'offre étudiante se demande par e-mail, hors de l'appli : interdit dans l'appli des stores. */}
+          {/* L'offre étudiante se demande par e-mail, hors de l'appli : interdit dans l'appli des stores.
+              À sa place, ce qu'Apple exige à l'écran d'achat d'un abonnement (règle 3.1.2) : le
+              renouvellement automatique et la façon de résilier (`N.note`, propre à chaque store),
+              les conditions d'utilisation et la politique de confidentialité. */}
           {natif ? (
-            <div className="mt-8 text-center">
-              <p className="text-sm text-zinc-500">{N.storeNote}</p>
+            <div className="mx-auto mt-8 max-w-2xl text-center">
+              <p className="text-sm leading-relaxed text-zinc-500">{N.note[plateforme]}</p>
+              <p className="mt-3 text-sm text-zinc-500">
+                <Link href="/terms" className="underline underline-offset-2 hover:text-zinc-900">{F.cgu}</Link>
+                <span aria-hidden="true"> · </span>
+                <Link href="/confidentialite" className="underline underline-offset-2 hover:text-zinc-900">{F.privacy}</Link>
+              </p>
               <button type="button" onClick={restaurer} className={btnClass("ghost", "sm", "mt-3")}>{N.restaurer}</button>
             </div>
           ) : (
             <OffreEtudiante texte={P.etudiant} cta={P.etudiantCta} sujet={P.etudiantSujet} />
           )}
-          <p className="mx-auto mt-8 max-w-2xl text-center text-sm leading-relaxed text-zinc-500">{P.apres}</p>
+          {/* ⚠️ PAS DANS L'APPLI (02/12/2026) : ce paragraphe finit par « ta carte bancaire est
+              demandée : l'abonnement est prélevé à la fin des jours d'essai qui te restent », vrai
+              pour le paiement du site, faux pour l'achat du store (ni carte demandée par Pacevo,
+              ni report). La note du store, juste au-dessus, dit ce qui s'applique. */}
+          {!natif && <p className="mx-auto mt-8 max-w-2xl text-center text-sm leading-relaxed text-zinc-500">{P.apres}</p>}
         </Container>
       </Section>
 

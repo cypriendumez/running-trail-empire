@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { JOURS_ESSAI } from "@/lib/billing/access";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight, ChevronRight, Check, Menu, X,
   Bot, Heart, Trophy, Ghost, ShoppingBag, Zap, Watch, Mountain, MapPin, ClipboardList, GraduationCap, Medal,
@@ -52,7 +52,7 @@ const PROGRAMS: { key: string; category: string; photo: string }[] = [
  * et il rend le plus souvent un panoramique. C'est ce qui rendait les cartes floues.
  */
 const photoCarte = (id: string, largeur: number) =>
-  `https://images.unsplash.com/${id}?w=${largeur}&h=${Math.round((largeur * 4) / 3)}&fit=crop&q=82`;
+  `/img/unsplash/${id}?w=${largeur}&h=${Math.round((largeur * 4) / 3)}&fit=crop&q=82`;
 
 /** Paliers du srcset : 1 colonne (mobile), 2 colonnes, puis 3 colonnes en Retina. */
 const LARGEURS_CARTE = [400, 600, 900];
@@ -101,6 +101,13 @@ const STAT_VALUES = CHIFFRES_LANDING;
 // admis, reproduire son LOGO est encadré par la charte de chaque titulaire — Apple étant
 // le plus strict des cinq sur son symbole. C'est un arbitrage assumé, pas un oubli : ne
 // pas les retirer « pour bien faire » sans lui en reparler.
+//
+// ⚠️ SAUF APPLE, RETIRÉ LE 30/11/2026 (audit juridique, accord de Cyprien). La charte
+// d'Apple (« Guidelines for Using Apple Trademarks and Copyrights », lue le 30/11/2026)
+// interdit tout logo ou symbole Apple sur un site web : seul le NOM peut dire la
+// compatibilité. L'Apple Watch s'affiche donc en toutes lettres, et le fichier
+// `public/brands/apple-watch.svg` est supprimé du disque ET du dépôt
+// (`tests/licences-cartes.test.ts`). Ne pas le remettre.
 // `pousse` = la plateforme peut RECEVOIR la séance du jour, pas seulement livrer les
 // données. Les deux sens sont distincts et la page les confondait : sous un titre unique,
 /**
@@ -192,7 +199,7 @@ const SYNC: { nom: string; logo?: string; passerelle?: boolean; passerelleApp?: 
   // sait pousser vers cette plateforme ». Le mettre à vrai ferait entrer Apple dans la ligne
   // des montres à côté de Garmin — une chaîne sans aucune étape à côté d'une chaîne qui
   // exige d'installer une application tierce que ni Pacevo ni intervals.icu ne contrôlent.
-  { nom: "Apple Watch", logo: "apple-watch.svg", passerelle: true, passerelleApp: "Intervals Companion", pousse: false },
+  { nom: "Apple Watch", passerelle: true, passerelleApp: "Intervals Companion", pousse: false },
   // Reçoit la séance sans être une montre : pas de pastille, ligne à part.
   { nom: "Zwift", appli: true, pousse: true },
 ];
@@ -203,6 +210,18 @@ export default function LandingPage() {
   const [periode, setPeriode] = useState<"mois" | "an">("mois");
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // ⚠️ REPLI DE LA PHOTO D'ACCUEIL (30/11/2026, constat de Cyprien sous Safari : le hero
+  // s'affichait parfois tout NOIR, texte présent, photo absente). Les fichiers sont sains
+  // et se décodent ; c'est le décodage AVIF/WebP du navigateur qui échoue par moments. Si
+  // l'image n'a rien pu peindre (`naturalWidth` à 0), on retire les sources AVIF/WebP et
+  // le navigateur retombe sur le JPEG, que tous savent lire. Vérifié aussi après
+  // l'hydratation : l'erreur a pu survenir AVANT que React n'écoute `onError`.
+  const [heroRepli, setHeroRepli] = useState(false);
+  const heroImg = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const img = heroImg.current;
+    if (img && img.complete && img.naturalWidth === 0) setHeroRepli(true);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -424,9 +443,11 @@ export default function LandingPage() {
           gagner de la finesse serait un mauvais échange.
         */}
         <picture>
-          <source type="image/avif" srcSet="/hero-paris-750.avif 750w, /hero-paris.avif 1400w, /hero-paris-1920.avif 1920w, /hero-paris-2560.avif 2560w" sizes="100vw" />
-          <source type="image/webp" srcSet="/hero-paris-750.webp 750w, /hero-paris.webp 1400w, /hero-paris-1920.webp 1920w, /hero-paris-2560.webp 2560w" sizes="100vw" />
+          {!heroRepli && <source type="image/avif" srcSet="/hero-paris-750.avif 750w, /hero-paris.avif 1400w, /hero-paris-1920.avif 1920w, /hero-paris-2560.avif 2560w" sizes="100vw" />}
+          {!heroRepli && <source type="image/webp" srcSet="/hero-paris-750.webp 750w, /hero-paris.webp 1400w, /hero-paris-1920.webp 1920w, /hero-paris-2560.webp 2560w" sizes="100vw" />}
           <img
+            ref={heroImg}
+            onError={() => setHeroRepli(true)}
             src="/hero-paris.jpg"
             srcSet="/hero-paris-750.jpg 750w, /hero-paris.jpg 1400w, /hero-paris-1920.jpg 1920w"
             sizes="100vw"
@@ -460,7 +481,13 @@ export default function LandingPage() {
               existe.
             */
             fetchPriority="high"
-            decoding="async"
+            /*
+              ⚠️ `sync`, PAS `async` (30/11/2026). En décodage asynchrone, Safari peignait
+              parfois le hero avant d'avoir décodé la grande variante, et la zone restait
+              NOIRE (capture de Cyprien). C'est l'image principale de la page : la décoder
+              avec la peinture ne retarde rien d'utile, elle est attendue de toute façon.
+            */
+            decoding="sync"
             /*
               ⚠️ MOBILE ANCRÉ À 70 %, ET C'EST UN CHOIX DE COMPOSITION DE CYPRIEN (14/09/2026).
               Au centrage par défaut, la bande verticale visible sur un téléphone tombait sur
@@ -738,7 +765,8 @@ export default function LandingPage() {
               <button
                 key={code}
                 onClick={() => setActiveCategory(code)}
-                className={`rounded-full px-4 py-2 text-xs font-semiboldr transition ${
+                aria-pressed={activeCategory === code}
+                className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
                   activeCategory === code ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
                 }`}
               >
@@ -747,15 +775,24 @@ export default function LandingPage() {
             ))}
           </div>
 
-          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {/* ⚠️ SUR TÉLÉPHONE, LES NEUF CARTES S'EMPILAIENT : la section mesurait 4 662 px à
+              375 px de large (relevé en ligne le 02/12/2026), près de six écrans de photos
+              à faire défiler AVANT de lire ce que fait Pacevo et combien il coûte. Sous
+              640 px, les cartes défilent désormais de côté, à l'aimant, et la carte suivante
+              dépasse du bord pour montrer qu'il y en a d'autres ; à partir de 640 px, la
+              grille est inchangée. `key` : changer de filtre repart de la première carte. */}
+          <div
+            key={activeCategory}
+            className="-mx-6 mt-8 flex snap-x snap-mandatory scroll-px-6 gap-4 overflow-x-auto px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3"
+          >
             {filtered.map((p) => {
               const it = L.programs.items[p.key];
               return (
-                <Link href="/signup" key={p.key} className="group relative block aspect-[3/4] overflow-hidden rounded-2xl">
+                <Link href="/signup" key={p.key} className="group relative block aspect-[3/4] w-[78%] shrink-0 snap-start overflow-hidden rounded-2xl only:w-full sm:w-auto">
                   <img
                     src={photoCarte(p.photo, 900)}
                     srcSet={LARGEURS_CARTE.map((w) => `${photoCarte(p.photo, w)} ${w}w`).join(", ")}
-                    sizes="(min-width:1024px) 32vw, (min-width:640px) 48vw, 92vw"
+                    sizes="(min-width:1024px) 32vw, (min-width:640px) 48vw, 72vw"
                     alt={it.title} loading="lazy" decoding="async"
                     className="h-full w-full object-cover transition-transform duration-700"
                   />

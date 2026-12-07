@@ -24,6 +24,7 @@ import { aujourdhui, FUSEAU_DEFAUT, instantDuJour } from "@/lib/time/fuseau";
 import { estAdmin } from "@/lib/admin/acces";
 import { normLang } from "@/lib/i18n/base";
 import { relireSemaine } from "@/lib/ai/relectureServeur";
+import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { appliquerAjustements, TYPE_AJUSTEMENTS, type AjustementApplique } from "@/lib/coach/ajustementApplique";
 import { appliquerConseils } from "@/lib/ai/relectureSemaine";
 import { programmeMarcheCourse, FENETRE_JOURS as FENETRE_MARCHE_COURSE, type ProgrammeMarcheCourse } from "@/lib/coach/marcheCourse";
@@ -31,6 +32,7 @@ import { isRun } from "@/lib/intervals/sport";
 import { decaleJour } from "@/lib/streak/compute";
 import { reecritureLue, type SeanceEcrite } from "@/lib/coach/planNotifie";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
+import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { testVmaAttendLaReprise } from "@/lib/health/testVmaAEviter";
 
 type Admin = SupabaseClient;
@@ -48,6 +50,20 @@ const TEST_VMA = {
   es: { title: "Test de VMA (6 min)", subtitle: "Calienta 15 min suave, luego corre 6 min A TOPE (el ritmo más rápido que aguantes), en llano — una pista es ideal. Vuelta a la calma 10 min. Anota la distancia de los 6 min: da tu VMA y desbloquea tu plan.", why: "Tu VMA calibra TODOS tus ritmos, zonas y el coaching. Una sesión, y todo se ajusta a ti. Hasta medirla, no se prescribe ninguna otra sesión.", tags: ["Test", "VMA"] },
   pt: { title: "Teste de VMA (6 min)", subtitle: "Aquece 15 min leve, depois corre 6 min NO MÁXIMO (o ritmo mais rápido que aguentas), em plano — uma pista é ideal. Volta à calma 10 min. Regista a distância dos 6 min: dá a tua VMA e desbloqueia o teu plano.", why: "A tua VMA calibra TODOS os teus ritmos, zonas e o coaching. Uma sessão, e tudo se ajusta a ti. Até ser medida, nenhuma outra sessão é prescrita.", tags: ["Test", "VMA"] },
 } as const;
+
+/**
+ * Un échec d'envoi ou de suppression sur la montre que la passe suivante réparera seule.
+ *  · PAR LE STATUT : 429, 408, 502, 503, 504 (`estErreurTransitoire`) ;
+ *  · une COUPURE : intervals.icu n'a pas répondu (`coupure`, posé par `estCoupureReseau`).
+ * Tout le reste se journalise : 401, 403 (accès retiré), 400 (séance refusée), réponse
+ * inattendue, et toute exception qui n'est pas une coupure, c'est-à-dire une erreur de code
+ * (relecture du 02/12/2026 : « sans statut = passager » la rendait muette à chaque passe).
+ */
+export function echecMontrePassager(r: { error?: string | null; status?: number | null; coupure?: boolean }): boolean {
+  if (r.coupure) return true;
+  if (r.status == null || r.status === 0) return false;
+  return estErreurTransitoire(r.error ?? null, r.status);
+}
 
 /**
  * Le programme marche-course de l'athlète, lu avant le verrou du test VMA : la réponse
@@ -128,6 +144,10 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
         sport: "Run",
       });
       if (r.ok) pushed = 1;
+      // Même règle que le plan : un refus durable se voit dans /admin, un incident passager non.
+      else if (!echecMontrePassager(r)) {
+        await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Test VMA non envoyé à la montre : ${String(r.error ?? "?").slice(0, 160)}` });
+      }
     } catch { /* best effort : la séance reste dans le calendrier même si la montre est injoignable */ }
   }
   return { processed: true, days: 1, pushed, reason: "attente_test_vma", emailed: false, emailSkipped: "test vma requis avant tout plan" };
@@ -317,11 +337,14 @@ export async function autoCoachForUser(
   // moteur seul. Best effort : une panne ou un délai dépassé donne le plan sans conseil.
   const coachAvance = planComplet && profilPeut(acces, "plan_ia");
   const langue = normLang(String((profilAcces as { preferred_language?: string } | null)?.preferred_language ?? "fr"));
-  const relecture = coachAvance
+  // ⚠️ LA RELECTURE ENVOIE TOUT LE DOSSIER DU COACH À GEMINI (antécédents, douleurs, note santé,
+  // VFC, sommeil) : seulement avec l'accord IA du coureur, relu dans Auth (06/12/2026). Sans lui,
+  // le plan part tel que le moteur l'a construit, sans conseil rédigé.
+  const relecture = coachAvance && await accordIADuCompte(admin as unknown as SupabaseClient, userId)
     ? await relireSemaine(admin as unknown as SupabaseClient, { userId, ctx, week, from, lang: langue })
     : null;
   // Le message d'une course C écartée est EN TÊTE du « pourquoi » : `composerPourquoi` garde le début et
-  // coupe la fin du motif pour loger un conseil, puis l'écriture coupe à 640 (relectures du 16/11/2026).
+  // coupe la fin du motif pour loger un conseil, puis l'écriture coupe à 700 (relectures du 16/11/2026).
   // Il est reposé après les conseils par précaution (`avecCourseCEcartee` est idempotente).
   const semaineCoach = relecture?.conseils.length
     ? planALaSensation(ctx, avecCourseCEcartee(ctx, appliquerConseils(week, relecture.conseils), jourPlan))
@@ -370,9 +393,9 @@ export async function autoCoachForUser(
       date: d.date,
       sessionType: d.type,
       subtitle: d.detail.slice(0, 500),
-      // 640 et non plus 400 : le motif du moteur (≤ 400) PLUS le conseil du coach avancé
+      // 700 (POURQUOI_MAX de lib/coach/consignesPlan) et non plus 400 : le motif du moteur (≤ 400) PLUS l'étiquette IA et le conseil
       // (≤ 240), composés par `composerPourquoi` qui garde le total sous cette borne.
-      why: d.why.slice(0, 640),
+      why: d.why.slice(0, 700),
       feel: "",
       tags: d.tags.slice(0, 4),
       confirmed: d.confirmed,
@@ -382,7 +405,7 @@ export async function autoCoachForUser(
       ...(d.i18n ? { i18n: Object.fromEntries(Object.entries(d.i18n).map(([lang, t]) => [lang, {
         title: t.title.slice(0, 80),
         subtitle: t.detail.slice(0, 500),
-        why: t.why.slice(0, 640),
+        why: t.why.slice(0, 700),
         tags: t.tags.slice(0, 4),
       }])) } : {}),
       // Créneau de la journée. SANS lui, la déduplication des écrans (qui porte sur
@@ -451,21 +474,33 @@ export async function autoCoachForUser(
         // À LA SENSATION (grossesse, décision de Cyprien du 20/11/2026) : rien sur la montre — une séance sans
         // cible n'est pas un format éprouvé chez intervals.icu, et toute cible (allure, FC) est écartée. Le
         // chemin « jour sans séance courable » retire aussi ce que le coach y avait posé avant.
-        const built = ctx.pilotageSensation ? null : buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, objectiveRace, ctx.vma, warmMin, coolMin, montre, ciblesFc);
+        const built = ctx.pilotageSensation ? null : buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, objectiveRace, ctx.vma, warmMin, coolMin, montre, ciblesFc, d.moment);
         // ⚠️ UN JOUR SANS SÉANCE COURABLE DOIT ÊTRE NETTOYÉ, PAS IGNORÉ. `continue` seul
         // laissait sur la montre la séance poussée la veille, quand ce jour portait encore
         // un footing. Résultat constaté le 31/08/2026 : plan « Repos », montre « Footing ».
         // Le coureur suit sa montre — il court un jour de récupération prescrit.
         if (!built) {
-          await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date });
+          const s = await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date });
+          // ⚠️ Une suppression ratée laisse la séance d'hier sur la montre un jour de repos :
+          // elle se journalise, sauf un incident passager (429, panne) que la passe suivante
+          // réparera (relecture du 02/12/2026 : le résultat était jeté).
+          if (!s.ok && !echecMontrePassager(s)) {
+            // Message STABLE (sans la date, qui va en `meta`) : une ligne par cause et par jour,
+            // pas une par jour du plan (un accès retiré en écrivait jusqu'à cinq).
+            await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non retirée de la montre (jour sans séance) : ${String(s.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
+          }
           continue;
         }
-        // Le créneau entre dans le NOM : deux séances le même jour, sur la montre, ne
-        // se distinguent autrement que par leur contenu — et on ne lit pas un descriptif
-        // dans une liste de séances à 6 h du matin.
-        const nom = d.moment ? `${built.name} — ${d.moment === "matin" ? "matin" : "soir"}` : built.name;
-        const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: nom, date: d.date, description: built.description, sport: built.sport });
+        // Le créneau (`d.moment`) entre dans le NOM, construit par `nomSeanceMontre` : deux
+        // séances le même jour ne se distinguent pas autrement dans une liste à 6 h du matin.
+        // ⚠️ Jamais ajouté APRÈS coup : le nom repasserait au-delà des 32 octets de Garmin.
+        const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: built.name, date: d.date, description: built.description, sport: built.sport });
         if (r.ok) pushed++;
+        // Un envoi raté durablement laisse la montre sur l'ancienne séance : il se journalise
+        // (un 429 ou une panne passagère, non : la passe suivante renvoie).
+        else if (!echecMontrePassager(r)) {
+          await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non envoyée à la montre : ${String(r.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
+        }
       }
     } catch { /* best effort : le calendrier reste publié même si Garmin est injoignable */ }
   }

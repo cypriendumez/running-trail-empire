@@ -8,6 +8,7 @@ import {
   versCSV, versLivreRecettes, valider, soldeCumule, numeroter, doublonsProbables, parTrimestre,
   modelesRecurrents, evolution, cotisations, type Ecriture, type Reglages, type Sens,
 } from "@/lib/compta/model";
+import { remettreFichier } from "@/lib/natif/telecharger";
 
 /**
  * COMPTABILITÉ — l'écran.
@@ -286,10 +287,7 @@ export function ComptaClient() {
   }
 
   function telecharger(contenu: string, nom: string) {
-    const url = URL.createObjectURL(new Blob([contenu], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = nom; a.click();
-    URL.revokeObjectURL(url);
+    void remettreFichier(new Blob([contenu], { type: "text/csv;charset=utf-8" }), nom);
   }
 
   function exporterLivre() {

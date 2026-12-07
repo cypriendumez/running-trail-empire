@@ -95,7 +95,13 @@ console.log("\n=== BULLE D'AIDE ET CARTE ===\n");
 test("la bulle se retire tant qu'une vue plein écran est ouverte", () => {
   assert.match(CSS, /html\[data-plein-ecran\] \[data-bulle-aide\] \{ display: none !important; \}/);
   const bulle = codeNu("src/components/support/SupportBubble.tsx");
-  assert.equal((bulle.match(/data-bulle-aide/g) ?? []).length, 2, "le bouton ET le panneau de la bulle doivent porter le marqueur");
+  assert.equal((bulle.match(/data-bulle-aide/g) ?? []).length, 1, "le panneau d'aide doit porter le marqueur");
+  // 06/12/2026 : plus de bulle flottante (elle recouvrait le coin des pages, dont la bande de
+  // la Carte) ; sur ordinateur, l'assistant s'ouvre depuis l'en-tête, panneau sous l'en-tête.
+  assert.doesNotMatch(bulle, /fixed bottom-3 right-3/, "la bulle flottante est revenue dans le coin des pages");
+  assert.match(bulle, /md:bottom-auto md:right-6 md:top-\[4\.5rem\]/, "sur ordinateur, le panneau d'aide ne s'ouvre plus sous l'en-tête");
+  const barre = codeNu("src/components/layout/TopBar.tsx");
+  assert.match(barre, /aria-label=\{t\("topbar\.aide"\)\}[\s\S]{0,200}window\.dispatchEvent\(new CustomEvent\(EVENEMENT_AIDE\)\)/, "l'en-tête n'ouvre plus l'assistant");
   assert.match(codeNu("src/components/races/RacesMapView.tsx"), /\n\s*usePleinEcran\(\);/);
   // Le drapeau est `data-plein-ecran` : la clé du dataset doit rester « pleinEcran ».
   assert.match(codeNu("src/lib/ui/pleinEcran.ts"), /const CLE = "pleinEcran";/);

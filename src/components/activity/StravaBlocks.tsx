@@ -22,7 +22,7 @@ export type Chiffre = { label: string; value: string };
 export type EffortVu = { cle: string; label: string; chrono: string; allure: string };
 
 const paceLabel = (secParKm: number) => {
-  const m = Math.floor(secParKm / 60), s = Math.round(secParKm % 60);
+  const m = Math.floor(Math.round(secParKm) / 60), s = (Math.round(secParKm) % 60);
   return s === 60 ? `${m + 1}:00` : `${m}:${String(s).padStart(2, "0")}`;
 };
 

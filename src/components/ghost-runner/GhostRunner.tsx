@@ -14,6 +14,8 @@ import {
 import { toast } from "sonner";
 import type { UserProfile, PerformanceBaseline } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { mentionPlanIa } from "@/lib/ai/mentionIa";
+import { predictRaceSec, type Socle } from "@/lib/running/fitness";
 import { referencesFc, plageFc, cibleEndurance, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
 import { GX, GUIDE, GUIDE_TIP, SPEECH_LANG, fillG } from "./ghostI18n";
 import { messageLecture } from "@/lib/watch/intervals";
@@ -31,6 +33,7 @@ import { BtnCarte, ActionCarte, GrosBouton, TiroirModeles } from "@/components/c
 import { RELIEF, avecCle } from "@/lib/trail/couches";
 import { demanderLocalisation, appareilDe, cleEtapes, etapes, etatPermission, surveillerPermission, type EtatLocalisation, type Appareil } from "@/lib/courses/localisation";
 import { createPortal } from "react-dom";
+import { startRunTracking, gpsNatifDisponible, type GeoPoint } from "@/lib/native/geo";
 
 /** La clé MapTiler (publique) : elle décide quels modèles existent (satellite, relief). */
 const CLE_MAPTILER = process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined;
@@ -47,6 +50,8 @@ const RELIEF_DISPO = avecCle(RELIEF.url, process.env.NEXT_PUBLIC_MAPTILER_KEY ||
 export interface CoachSess {
   title: string; detail: string; date: string; tags: string[];
   i18n?: Record<string, { title?: string; subtitle?: string }>;
+  /** Séance PROPOSÉE par IA et publiée par l'éditeur (`data.ia`) : la liste le dit. */
+  ia?: boolean;
 }
 
 interface GhostRunnerProps {
@@ -60,6 +65,8 @@ interface GhostRunnerProps {
   /** VMA effective, calculée comme celle du coach (courbe d'allure → efforts réels).
    *  Prime sur la baseline, qui n'est renseignée que si l'athlète a fait un test. */
   effectiveVma?: number | null;
+  /** Socle d'endurance (longue sortie, volume, chronos récents) : il ajuste les temps prédits. */
+  socle?: Socle | null;
   coachSessions?: CoachSess[];
   /** Le contact d'urgence enregistré (Santé › Sécurité) : destinataire du lien de suivi
    *  au départ, et du message si un choc reste sans réponse. */
@@ -82,13 +89,22 @@ interface Checkpoint {
   split?: "ahead" | "behind" | "on_pace";
 }
 
-const PRESETS = [
-  { name: "5 km", goal: "sub 20", distance: 5, targetTime: 1200 },
-  { name: "10 km", goal: "sub 45", distance: 10, targetTime: 2700 },
-  { name: "Semi", goal: "sub 1h45", distance: 21.1, targetTime: 6300 },
-  { name: "Marathon", goal: "sub 3h30", distance: 42.2, targetTime: 12600 },
-  { name: "Trail", goal: "25 km", distance: 25, targetTime: 10800 },
+/**
+ * ⚠️ LES OBJECTIFS DU HAUT SONT LES TEMPS PRÉDITS DU COUREUR (Cyprien, 06/12/2026).
+ * Ils étaient écrits en dur, les mêmes pour tout le monde : « 5 km sub 20 » pour un coureur à
+ * 19,5 km/h de VMA (qui le court en 17 min), « Marathon sub 3h30 » à 4:59/km (3h30m10).
+ * Désormais : la prédiction de la carte « Vitesse & prédictions » (`predictRaceSec`, sa VMA et
+ * son socle). Sans VMA, pas de cartes : aucun temps n'est inventé. Le trail n'en a plus : son
+ * temps dépend du dénivelé, qu'aucun chiffre de VMA ne prédit.
+ */
+const DISTANCES_PREDITES = [
+  { name: "5 km", distance: 5 },
+  { name: "10 km", distance: 10 },
+  { name: "Semi", distance: 21.1 },
+  { name: "Marathon", distance: 42.2 },
 ];
+/** L'allure de départ : le milieu de l'endurance (Z2, 60–75 % de la VMA), au lieu de 6:00/km pour tous. */
+export const PCT_VMA_DEPART = 0.675;
 
 /**
  * Bornes des réglages LIBRES.
@@ -123,7 +139,7 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
+export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcMaxObservee = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
@@ -235,7 +251,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   const derniereSauvegardeRef = useRef(0);
   const demarreeARef = useRef(0);
   const [distance, setDistance] = useState(10);
-  const [targetTime, setTargetTime] = useState(3600); // seconds
+  // 10 km à SON allure d'endurance ; sans VMA, 6:00/km reste un point de départ à régler,
+  // jamais présenté comme une mesure (aucune zone ni prédiction ne s'affiche alors).
+  const [targetTime, setTargetTime] = useState(() => (vmaEff != null ? Math.round((10 / (vmaEff * PCT_VMA_DEPART)) * 3600) : 3600)); // seconds
   const [elevation, setElevation] = useState(0);
   const [targetMode, setTargetMode] = useState<"pace" | "hr">("pace");
   /**
@@ -299,7 +317,13 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const synthRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const watchIdRef = useRef<number | null>(null);
+  // ⚠️ LE SUIVI GPS PASSE PAR `startRunTracking` (03/12/2026) : dans l'appli iPhone, le module
+  // natif continue écran verrouillé ; ailleurs, le GPS du navigateur, comme avant. Il rend une
+  // fonction d'arrêt (et non plus un numéro de `watchPosition`).
+  const arretGpsRef = useRef<(() => void) | null>(null);
+  // L'horloge de la séance compte en temps RÉEL : écran éteint, le système ralentit les minuteries
+  // de la page. Compter « +1 par tick » aurait raccourci la durée enregistrée (fausse mesure).
+  const horlogeRef = useRef(0);
   const lastPosRef = useRef<{ lat: number; lng: number; t: number } | null>(null);
   const cpsRef = useRef<Checkpoint[]>([]);
   const elapsedRef = useRef(0);
@@ -570,8 +594,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   function finishSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     const fin = elapsedRef.current;
     speak(fin <= targetTime ? tg("sp.finishHit", { t: formatTime(fin) }) : tg("sp.finishMiss", { t: formatTime(fin), d: formatTime(fin - targetTime) }));
@@ -612,13 +636,39 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   }
 
   // Position GPS réelle (téléphone/montre) → distance + vitesse réelles.
-  function onGpsPosition(pos: GeolocationPosition) {
+  /** Démarre le GPS de la séance ; `enErreur` si aucun point ne peut venir. */
+  function demarrerGps(enErreur: () => void) {
+    arreterGps();
+    // Arrêt demandé avant que le suivi ait démarré (il démarre en asynchrone) : on le coupe dès qu'il répond.
+    let annule = false;
+    arretGpsRef.current = () => { annule = true; };
+    startRunTracking(onGpsPosition, () => enErreur())
+      .then((arret) => { if (annule) arret(); else arretGpsRef.current = arret; })
+      .catch(() => enErreur());
+  }
+  function arreterGps() {
+    arretGpsRef.current?.();
+    arretGpsRef.current = null;
+  }
+
+  /**
+   * Les secondes réellement écoulées depuis le dernier tick compté (0, 1, ou plus quand le
+   * système a retenu les minuteries, écran éteint). L'appelant rejoue un tick par seconde.
+   */
+  function secondesEcoulees(): number {
+    const n = Math.floor((Date.now() - horlogeRef.current) / 1000);
+    if (n <= 0) return 0;
+    horlogeRef.current += n * 1000;
+    return Math.min(n, 6 * 3600); // garde-fou : une horloge système déréglée
+  }
+
+  function onGpsPosition(pos: GeoPoint) {
     if (modeRef.current !== "live") { modeRef.current = "live"; setGpsStatus("live"); }
-    const { latitude, longitude, accuracy, speed } = pos.coords;
+    const { lat: latitude, lng: longitude, accuracy, speed } = pos;
     setGpsAccuracy(accuracy ?? null);
     if (pausedRef.current) { lastPosRef.current = null; return; }
     if (accuracy != null && accuracy > 40) return; // point trop imprécis → ignoré (anti-bruit)
-    const t = pos.timestamp;
+    const t = pos.time;
     const last = lastPosRef.current;
     if (last) {
       const d = haversineM(last.lat, last.lng, latitude, longitude);
@@ -675,6 +725,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     }
   }
 
+  // ⚠️ Dans l'appli des stores (02/12/2026), les boutons qui appellent cette fonction portent
+  // `data-hors-appli` : la fenêtre web d'une appli n'a pas le Bluetooth, le bouton y échouait à
+  // chaque appui, et son message conseille Chrome « ordinateur ou Android » (un bouton mort et le
+  // nom d'une autre plateforme : deux motifs de refus d'Apple, règles 2.1 et 2.3.10). La séance
+  // guidée à la fréquence cardiaque marche sans capteur. À rouvrir le jour où la coquille a un
+  // module Bluetooth natif.
   async function connectHrSensor() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const nav = navigator as Navigator & { bluetooth?: { requestDevice: (o: unknown) => Promise<any> } };
@@ -730,36 +786,38 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
       : tg("sp.hrStart", { m: durationMin, z: zn(hrZone), lo: hrLoRef.current, hi: hrHiRef.current }));
 
     // GPS en bonus (distance réelle + tracé) — la fin de séance reste pilotée par la durée.
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
+    const natif = gpsNatifDisponible();
+    if (natif || (typeof navigator !== "undefined" && navigator.geolocation)) {
       modeRef.current = "pending"; setGpsStatus("searching"); setGpsAccuracy(null);
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        onGpsPosition,
-        () => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("off"); } },
-        { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
-      );
-      window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("off"); } }, 8000);
+      demarrerGps(() => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("off"); } });
+      // Dans l'appli, pas de délai : la question d'autorisation d'iOS peut rester plus de 8 s à l'écran.
+      if (!natif) window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("off"); } }, 8000);
     } else { modeRef.current = "sim"; setGpsStatus("off"); }
 
     const total = durationMin * 60;
+    horlogeRef.current = Date.now();
     intervalRef.current = setInterval(() => {
-      if (pausedRef.current) return;
-      elapsedRef.current += 1;
-      setElapsed(elapsedRef.current);
-      const el = elapsedRef.current;
-      // Annonces de structure : quarts, mi-séance, dernière minute.
-      if (el === Math.round(total / 4)) speakRef.current(d["sp.q1"]);
-      else if (el === Math.round(total / 2)) speakRef.current(tg("sp.half", { hr: liveHrRef.current ? tg("sp.halfHr", { hr: liveHrRef.current }) : "" }));
-      else if (el === Math.round((3 * total) / 4)) speakRef.current(d["sp.q3"]);
-      else if (total - el === 60) speakRef.current(d["sp.lastMin"]);
-      if (!libreRef.current && el >= total) finishHrSession(); // en libre, aucune fin automatique
+      // Une seconde rejouée par seconde réelle (voir `secondesEcoulees`) ; la boucle s'arrête si la séance finit.
+      for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {
+        if (pausedRef.current) break;
+        elapsedRef.current += 1;
+        setElapsed(elapsedRef.current);
+        const el = elapsedRef.current;
+        // Annonces de structure : quarts, mi-séance, dernière minute.
+        if (el === Math.round(total / 4)) speakRef.current(d["sp.q1"]);
+        else if (el === Math.round(total / 2)) speakRef.current(tg("sp.half", { hr: liveHrRef.current ? tg("sp.halfHr", { hr: liveHrRef.current }) : "" }));
+        else if (el === Math.round((3 * total) / 4)) speakRef.current(d["sp.q3"]);
+        else if (total - el === 60) speakRef.current(d["sp.lastMin"]);
+        if (!libreRef.current && el >= total) finishHrSession(); // en libre, aucune fin automatique
+      }
     }, 1000);
   }
 
   function finishHrSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     const avg = hrNRef.current > 0 ? Math.round(hrSumRef.current / hrNRef.current) : null;
     speak(libreRef.current
@@ -795,27 +853,30 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
     speak(libre ? tg("sp.startLibre", { p: formatPace(paceLibre) }) : tg("sp.start", { t: formatTime(targetTime), p: formatPace(targetPace) }));
 
     // GPS réel si disponible (téléphone/montre), sinon mode démo.
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
+    const natif = gpsNatifDisponible();
+    if (natif || (typeof navigator !== "undefined" && navigator.geolocation)) {
       modeRef.current = "pending"; setGpsStatus("searching"); setGpsAccuracy(null);
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        onGpsPosition,
-        () => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("sim"); } },
-        { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
-      );
-      // Pas de fix GPS en 8 s → bascule en mode démo (ne reste pas bloqué).
-      window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("sim"); } }, 8000);
+      demarrerGps(() => { if (modeRef.current !== "live") { modeRef.current = "sim"; setGpsStatus("sim"); } });
+      // Pas de fix GPS en 8 s → bascule en mode démo (ne reste pas bloqué). Pas dans l'appli :
+      // la question d'autorisation d'iOS peut rester plus longtemps à l'écran, et une démo y
+      // ajouterait des kilomètres inventés à une vraie sortie.
+      if (!natif) window.setTimeout(() => { if (modeRef.current === "pending") { modeRef.current = "sim"; setGpsStatus("sim"); } }, 8000);
     } else {
       modeRef.current = "sim"; setGpsStatus("sim");
     }
 
     // Horloge : avance le chrono ; en mode démo, fait aussi avancer la distance.
+    horlogeRef.current = Date.now();
     intervalRef.current = setInterval(() => {
-      if (pausedRef.current) return;
-      elapsedRef.current += 1;
-      setElapsed(elapsedRef.current);
-      if (modeRef.current === "sim") {
-        const noisy = targetPace * (1 + (Math.random() - 0.5) * 0.04);
-        processProgress(elapsedRef.current / 60 / noisy, noisy);
+      // Une seconde rejouée par seconde réelle (voir `secondesEcoulees`) ; la boucle s'arrête si la séance finit.
+      for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {
+        if (pausedRef.current) break;
+        elapsedRef.current += 1;
+        setElapsed(elapsedRef.current);
+        if (modeRef.current === "sim") {
+          const noisy = targetPace * (1 + (Math.random() - 0.5) * 0.04);
+          processProgress(elapsedRef.current / 60 / noisy, noisy);
+        }
       }
     }, 1000);
   }
@@ -842,8 +903,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   function arreterSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     disconnectHrSensor();
     const fin = elapsedRef.current;
@@ -856,8 +917,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   function nouvelleSession() {
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
-    intervalRef.current = null; watchIdRef.current = null;
+    arreterGps();
+    intervalRef.current = null;
     releaseWakeLock();
     disconnectHrSensor();
     if (typeof window !== "undefined") window.speechSynthesis.cancel();
@@ -902,7 +963,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
 
   useEffect(() => () => {
     if (intervalRef.current) clearInterval(intervalRef.current);
-    if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
+    arreterGps();
     try { wakeLockRef.current?.release(); } catch { /* ignore */ }
   }, []);
 
@@ -1050,7 +1111,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   }, []);
 
   useEffect(() => {
-    fetch("/api/watch/status").then((r) => r.json()).then(setWatchStatus).catch(() => setWatchStatus({ connected: false, pushReady: false, device: null }));
+    // Pas de réponse, ou état inconnu (intervals.icu demande d'attendre) : aucun voyant plutôt
+    // qu'un faux « configure ta montre » à un coureur bien relié (02/12/2026).
+    fetch("/api/watch/status").then((r) => (r.ok ? r.json() : null)).then((s) => setWatchStatus(s)).catch(() => setWatchStatus(null));
   }, []);
 
   const progressPct = Math.min(100, (currentKm / distance) * 100);
@@ -1062,6 +1125,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   const onPace = currentPace > 0 && Math.abs(paceDeltaSec) <= 3;
 
   const vma = vmaEff;
+  // Ses temps prédits (même calcul que la carte « Vitesse & prédictions ») : les cartes du haut,
+  // et le seuil au-delà duquel une allure visée est dite intenable sur la distance.
+  const predits = vma != null
+    ? DISTANCES_PREDITES.map((p) => ({ ...p, sec: Math.round(predictRaceSec(vma, p.distance, socle)) })).filter((p) => p.sec > 0)
+    : [];
+  const tempsPreditIci = vma != null && distance > 0 ? predictRaceSec(vma, distance, socle) : 0;
+  /** Le temps prédit, si l'objectif réglé est plus rapide que lui (1 % de marge) ; sinon 0. */
+  const tropRapide = targetMode === "pace" && !libre && tempsPreditIci > 0 && targetTime < tempsPreditIci * 0.99 ? Math.round(tempsPreditIci) : 0;
   // ⚠️ C'ÉTAIT `baseline?.max_hr ?? 190`. La table `performance_baselines` n'est
   // renseignée que si l'athlète a passé un test : chez la plupart, elle est VIDE, et
   // toutes les zones se calculaient donc sur un 190 générique. Sur un compte réel
@@ -1087,10 +1158,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
   // Zones d'allure = bandes de %VMA → fourchette d'allure (rapide → lent) + icône/teinte.
   const zoneBands = [
     { label: d["hz.1"], lo: 0.50, hi: 0.60, tint: "#0ea5e9", Icon: Heart },
-    { label: d["ep.2"], lo: 0.60, hi: 0.75, tint: "#10b981", Icon: Activity },
+    { label: d["hz.2"], lo: 0.60, hi: 0.75, tint: "#10b981", Icon: Activity },
     { label: d["hz.3"], lo: 0.75, hi: 0.85, tint: "#f59e0b", Icon: Gauge },
     { label: d["hz.4"], lo: 0.85, hi: 0.92, tint: "#f97316", Icon: TrendingUp },
-    { label: "VMA", lo: 0.92, hi: 1.00, tint: "#ef4444", Icon: Zap },
+    { label: d["hz.5"], lo: 0.92, hi: 1.00, tint: "#ef4444", Icon: Zap },
   ].map((z) => ({ ...z, paceSlow: 60 / ((vma ?? 0) * z.lo), paceFast: 60 / ((vma ?? 0) * z.hi) }))
     // Sans VMA, AUCUNE zone : rien à afficher, rien à calculer (jamais « NaN » ni « Infinity » à l'écran).
     .filter(() => vma != null);
@@ -1277,7 +1348,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
         ) : hrSensor === "connecting" ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-zinc-600"><Loader2 className="h-3 w-3 animate-spin" /> {d["st.hrConn"]}</span>
         ) : (
-          <button onClick={connectHrSensor}
+          <button onClick={connectHrSensor} data-hors-appli
             className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-white transition-colors hover:bg-emerald-500">
             <Bluetooth className="h-3 w-3" /> {d["st.hrBtn"]}
           </button>
@@ -1742,6 +1813,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                             {isToday && <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">{d["co.today"]}</span>}
                           </div>
                           <p className="mt-0.5 line-clamp-2 text-xs text-zinc-500">{s.i18n?.[lang]?.subtitle || s.detail || d["co.fallback"]}</p>
+                          {s.ia && <p data-ai-generated className="mt-1 text-[11px] text-zinc-500">{mentionPlanIa(lang)}</p>}
                         </div>
                         <span className="self-center whitespace-nowrap text-xs font-semibold text-emerald-600 opacity-0 transition-opacity group-hover:opacity-100">{d["co.load"]}</span>
                       </button>
@@ -1750,6 +1822,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 </div>
               </div>
             )}
+
+            {/* Ce que fait l'écran, dit d'abord (06/12/2026) : on arrivait au milieu de chiffres. */}
+            <div className="mb-4">
+              <h1 className="text-xl font-semibold text-zinc-900">{d["pg.titre"]}</h1>
+              <p className="mt-0.5 text-sm text-zinc-500">{d["pg.sous"]}</p>
+            </div>
 
             {/* Choix de la cible : allure ou fréquence cardiaque */}
             <div className="mb-4 flex gap-1 p-1 bg-zinc-100 rounded-2xl w-fit">
@@ -1810,44 +1888,37 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                 ))}
               </div>
               {/* La zone correspondante est un FAIT calculé sur sa VMA, pas un conseil. */}
-              {vma != null && <p className="mt-3 text-[11px] text-zinc-400">{tg("libre.zone", { z: zoneDeLAllure(paceLibre) })} · {tg("libre.vma", { v: vma })}</p>}
+              {vma != null && <p className="mt-3 text-[11px] text-zinc-400">{tg("libre.zone", { z: zoneDeLAllure(paceLibre) })} · {tg("libre.vma", { v: vma.toLocaleString(lang) })}</p>}
             </div>
             ) : targetMode === "pace" ? (
             <>
-            {/* Presets — objectifs classiques, avec allure requise et faisabilité vs ta VMA */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
-              {PRESETS.map((p) => {
-                const pace = p.targetTime / 60 / p.distance;            // min/km requis
-                // Sans VMA, pas de faisabilité : la pastille ne se calcule pas sur un chiffre inventé.
-                const reqPctVma = vma != null ? (60 / pace) / vma : null; // % de VMA requis
-                // % de VMA soutenable selon la distance (repères physiologiques classiques)
-                const sustainable = p.distance <= 6 ? 0.94 : p.distance <= 12 ? 0.9 : p.distance <= 22 ? 0.85 : 0.8;
-                const feas = reqPctVma == null ? null
-                  : reqPctVma <= sustainable ? { c: "#10b981", l: d["feas.ok"] }
-                  : reqPctVma <= sustainable + 0.05 ? { c: "#f59e0b", l: d["feas.amb"] }
-                  : { c: "#f43f5e", l: d["feas.hard"] };
-                const active = distance === p.distance && targetTime === p.targetTime;
+            {/* Ses temps prédits (VMA + socle) : un clic règle distance et temps. Sans VMA, rien. */}
+            {predits.length > 0 && (
+            <div className="mb-6">
+              <p className="mb-2 text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{d["pr.titre"]}</p>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {predits.map((p) => {
+                const pace = p.sec / 60 / p.distance;
+                const active = distance === p.distance && targetTime === p.sec;
                 return (
                   <button
                     key={p.name}
-                    onClick={() => { setDistance(p.distance); setTargetTime(p.targetTime); }}
-                    title={feas && vma != null ? tg("feas.title", { l: feas.l, v: vma }) : undefined}
+                    onClick={() => { setDistance(p.distance); setTargetTime(p.sec); }}
                     className={`group rounded-2xl border p-3.5 text-left transition duration-200 ${
                       active
                         ? "border-emerald-500 bg-emerald-50/70"
                         : "border-zinc-200 bg-white hover:border-zinc-300 hover:shadow-md"
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className={`text-lg font-semibold leading-tight ${active ? "text-emerald-700" : "text-zinc-900"}`}>{p.name === "Semi" ? d["pr.semi"] : p.name}</span>
-                      {feas && <span className="h-2 w-2 rounded-full" style={{ background: feas.c }} />}
-                    </div>
-                    <div className={`mt-0.5 text-xs font-semibold tabular-nums ${active ? "text-emerald-600" : "text-zinc-500"}`}>{formatPace(pace)} /km</div>
-                    <div className={`mt-1.5 text-[11px] font-semibold ${active ? "text-emerald-600/70" : "text-zinc-400"}`}>{p.goal}</div>
+                    <span className={`block text-lg font-semibold leading-tight ${active ? "text-emerald-700" : "text-zinc-900"}`}>{p.name === "Semi" ? d["pr.semi"] : p.name}</span>
+                    <div className={`mt-0.5 text-sm font-semibold tabular-nums ${active ? "text-emerald-700" : "text-zinc-700"}`}>{formatTime(p.sec)}</div>
+                    <div className={`mt-0.5 text-[11px] font-semibold tabular-nums ${active ? "text-emerald-600/70" : "text-zinc-400"}`}>{formatPace(pace)} /km</div>
                   </button>
                 );
               })}
+              </div>
             </div>
+            )}
 
             {/* Réglages faciles : choisis distance + allure, le temps se calcule tout seul */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
@@ -1860,7 +1931,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                     <button onClick={() => setDistanceKeepPace(distance + 1)} className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-100 font-semibold text-zinc-600 transition-colors hover:bg-emerald-600 hover:text-white">+</button>
                   </div>
                 </div>
-                <div className="mb-3 text-4xl font-semibold tabular-nums text-zinc-900">{distance}<span className="ml-1 text-base font-semibold text-zinc-400">km</span></div>
+                <div className="mb-3 text-4xl font-semibold tabular-nums text-zinc-900">{distance.toLocaleString(lang)}<span className="ml-1 text-base font-semibold text-zinc-400">km</span></div>
                 <input aria-label={d["lb.dist"]} type="range" min={1} max={50} step={0.5} value={Math.min(distance, 50)} onChange={(e) => setDistanceKeepPace(parseFloat(e.target.value))} className="w-full accent-emerald-600" />
                 <div className="mt-3 flex flex-wrap gap-1">
                   {[5, 10, 21.1, 42.2].map((dd) => (
@@ -1899,6 +1970,15 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
               </div>
             </div>
 
+            {/* ⚠️ UNE ALLURE INTENABLE EST DITE (06/12/2026) : « Marathon » puis « Z4 Seuil »
+                réglait un marathon en 2h26 pour un coureur prédit en 2h41, sans un mot. */}
+            {/* `> 0` : un `0 &&` s'affiche « 0 » à l'écran (vu en ligne le 06/12/2026). */}
+            {tropRapide > 0 && (
+              <p role="status" className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                {tg("pr.tropRapide", { d: distance.toLocaleString(lang), t: formatTime(tropRapide) })}
+              </p>
+            )}
+
             {/* ⚠️ LE RÉGLAGE « DÉNIVELÉ D+ » A ÉTÉ RETIRÉ (Cyprien, 27/11/2026 : « il ne sert à
                 rien, ça fait trop de modes sur cet onglet »). Il ne mesurait rien : le D+ CHOISI
                 ici était même enregistré comme celui de la sortie. Le dénivelé réel vient de la
@@ -1910,7 +1990,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
             <div className="mb-6 rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-26px_rgba(16,24,40,0.2)]">
               <div className="mb-3.5 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-zinc-900">{d["ref.title"]}</h3>
-                <span className="rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white shadow-sm" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>VMA {vma} km/h</span>
+                <span className="rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white shadow-sm" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>VMA {vma.toLocaleString(lang)} km/h</span>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {zoneBands.map((z) => (
@@ -1921,7 +2001,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                   >
                     <div className="mb-1.5 flex items-center gap-1.5">
                       <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: `${z.tint}1a`, color: z.tint }}><z.Icon className="h-3.5 w-3.5" /></span>
-                      <span className="truncate text-[11px] font-semibold" style={{ color: z.tint }}>{z.label}</span>
+                      <span className="text-[11px] font-semibold leading-tight" style={{ color: z.tint }}>{z.label}</span>
                     </div>
                     <div className="text-[13px] font-semibold tabular-nums text-zinc-900">{formatPace(z.paceFast)} – {formatPace(z.paceSlow)}<span className="text-[11px] font-medium text-zinc-300"> /km</span></div>
                   </button>
@@ -1967,7 +2047,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                     <Bluetooth className="h-3 w-3" /> {d["hr.on"]}{liveHr != null ? ` · ${liveHr} bpm` : ""}
                   </span>
                 ) : (
-                  <button onClick={connectHrSensor} disabled={hrSensor === "connecting"}
+                  <button onClick={connectHrSensor} data-hors-appli disabled={hrSensor === "connecting"}
                     className={`${CACHE_SUR_ORDINATEUR} inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50`}>
                     {hrSensor === "connecting" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bluetooth className="h-3 w-3" />}
                     {d["hr.connect"]}
@@ -2015,7 +2095,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, fcMaxObservee = n
                         <Bluetooth className="h-3 w-3" /> {d["hr.on"]}{liveHr != null ? ` · ${liveHr} bpm` : ""}
                       </span>
                     ) : (
-                      <button onClick={connectHrSensor} disabled={hrSensor === "connecting"}
+                      <button onClick={connectHrSensor} data-hors-appli disabled={hrSensor === "connecting"}
                         className={`${CACHE_SUR_ORDINATEUR} inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-60`}>
                         {hrSensor === "connecting" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Bluetooth className="h-3 w-3" />}
                         {d["hr.connect"]}

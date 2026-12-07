@@ -208,6 +208,19 @@ test("le hero propose une variante d'au moins 2560 px aux écrans retina", () =>
   assert.ok(max >= 2560, `la plus grande variante AVIF fait ${max}px : un écran 1280@2x en demande 2560`);
 });
 
+test("le hero ne reste pas noir sous Safari : décodage synchrone et repli JPEG", () => {
+  // 30/11/2026 : sous Safari, le hero s'affichait parfois tout noir (photo absente, texte présent).
+  const src = readFileSync("src/app/page.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const i = src.indexOf('src="/hero-paris.jpg"');
+  assert.ok(i > 0, "image du hero introuvable");
+  const balise = src.slice(src.lastIndexOf("<img", i), src.indexOf("/>", i));
+  assert.ok(!/decoding="async"/.test(balise), "le hero est décodé en asynchrone : Safari peut le laisser noir");
+  assert.ok(/onError=\{\(\) => setHeroRepli\(true\)\}/.test(balise), "aucun repli si l'AVIF/WebP ne se décode pas");
+  assert.ok(/\{!heroRepli && <source type="image\/avif"/.test(src) && /\{!heroRepli && <source type="image\/webp"/.test(src),
+    "le repli ne retire pas les sources AVIF/WebP");
+  assert.ok(/naturalWidth === 0\) setHeroRepli\(true\)/.test(src), "une erreur survenue avant l'hydratation n'est pas rattrapée");
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 for (const f of fails) console.log(`  ✗ ${f}`);
 if (fails.length) process.exit(1);

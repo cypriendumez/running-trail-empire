@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loinDuChemin, LOIN_CHEMIN_M, type Troncon } from "../src/lib/trail/itineraire";
 import { chargerProfil } from "../src/lib/trail/altitude";
-import { SPORT_ACTIVITY } from "../src/data/parcoursHdf";
+import { SPORT_ACTIVITY, filterAndSort, sportAffiche, type ParcoursHdf } from "../src/data/parcoursHdf";
 
 let ok = 0;
 const echecs: string[] = [];
@@ -130,7 +130,8 @@ const lire = (p: string) => sansCommentaires(readFileSync(p, "utf8"));
     assert.match(tb, /\{propositions\.length < totalPropo && \(/, "« Afficher plus » a disparu");
     // Tiroir ouvert, un tap sur la carte le referme au lieu de poser un point dessous.
     assert.match(tb, /onClic=\{feuille \? fermerFeuille : tiroirOuvert \? fermerTiroir : navMode \? undefined : handleMapClick\}/);
-    assert.match(tb, /new URLSearchParams\(\{ near: `\$\{lat\.toFixed\(3\)\},\$\{lng\.toFixed\(3\)\}`, sort: "proche", sport: sportPropose/);
+    // 03/12/2026 : la position part arrondie à ~1 km (`arrondiPosition`, relecture de @Trésorier), plus à 100 m.
+    assert.match(tb, /new URLSearchParams\(\{ near: `\$\{arrondiPosition\(lat\)\},\$\{arrondiPosition\(lng\)\}`, sort: "proche", sport: sportPropose/);
     // Une panne n'est pas « aucun parcours ici ».
     assert.match(tb, /if \(!r\.ok \|\| !Array\.isArray\(j\.items\)\) \{ setEtatPropositions\("erreur"\); return; \}/);
     const i18n = readFileSync("src/components/trail/trailI18n.ts", "utf8");
@@ -140,7 +141,7 @@ const lire = (p: string) => sansCommentaires(readFileSync(p, "utf8"));
   });
 
   await test("un parcours proposé se charge par la liste du dessous : mêmes contrôles, aucun tracé inventé", () => {
-    assert.match(tb, /window\.dispatchEvent\(new CustomEvent\("te:chargerParcours", \{ detail: p \}\)\);/);
+    assert.match(tb, /window\.dispatchEvent\(new CustomEvent\("te:chargerParcours", \{ detail: \{ \.\.\.p, sport: sportVu\(p\) \} \}\)\);/, "un parcours se charge avec un autre sport que celui montré (voie verte affichée en course, chargée en vélo)");
     const pb = lire("src/components/parcours/ParcoursBrowser.tsx");
     assert.match(pb, /window\.addEventListener\("te:chargerParcours", demande\);/, "la liste n'écoute plus les demandes de la carte : toucher un parcours ne ferait rien");
     assert.match(pb, /if \(p && typeof p\.id === "number"\) void loadOnMap\(p\);/);
@@ -151,6 +152,35 @@ const lire = (p: string) => sansCommentaires(readFileSync(p, "utf8"));
     assert.match(cd, /const f = m\.queryRenderedFeatures\(\[\[x - 14, y - 14\], \[x \+ 14, y \+ 14\]\], \{ layers: \["propositions"\] \}\)\[0\];\s*\n\s*if \(f\) \{ propositionRef\.current\(Number\(f\.properties\?\.id\)\); return; \}/);
     // Le cadrage d'un parcours chargé laisse l'arrivée AU-DESSUS du bloc de chiffres.
     assert.match(cd, /bottom: Math\.min\(380, h \* 0\.5\)/);
+  });
+
+  // Capture de Cyprien (06/12/2026, Saint-André-lez-Lille) : « je veux un parcours de running
+  // près de chez moi », et la liste de la carte ouvrait sur « Vélo+ 10 », « Nicolas de Clerville ».
+  await test("la carte propose d'abord ce qui se fait à pied, le vélo reste à un toucher", () => {
+    const p = (id: number, sport: string, courable = false) => ({ id, nom: `P${id}`, sport, courable, distance_km: 5, denivele_positif_m: 10, difficulte: "Facile", type_parcours: "Boucle", localisation: { region: "R", departement: "D", ville: "V" } }) as unknown as ParcoursHdf;
+    const tous = [p(1, "Vélo (Route)"), p(2, "VTT"), p(3, "Running"), p(4, "Trail"), p(5, "Randonnée"), p(6, "Vélo (Route)", true)];
+    assert.deepEqual(filterAndSort(tous, { sport: "pied" }).map((x) => x.id).sort(), [3, 4, 5, 6], "« À pied » garde du vélo, ou perd une voie verte courable");
+    assert.equal(filterAndSort(tous, { sport: "all" }).length, 6, "« Tous » a perdu le vélo");
+    assert.match(tb, /useState<"pied" \| "all" \| SportHdf>\("pied"\)/, "la carte s'ouvre de nouveau sur tous les sports, vélo compris");
+    // « Tous » juste après « À pied » : visible sans défiler, la sortie d'une zone sans parcours à pied.
+    assert.match(tb, /\(\["pied", "all"\] as \("pied" \| "all" \| SportHdf\)\[\]\)\.concat\(SPORTS\)/);
+    // La fiche d'un parcours touché dit le même sport que la liste.
+    assert.match(tb, /SPORT_META\[sportVu\(choisi\)\]/);
+    assert.match(tb, /\{P\[`sport\.\$\{sportVu\(choisi\)\}`\] \?\? sportVu\(choisi\)\}/);
+    // Une voie verte courable se montre, se décrit et se CHARGE en course sous « À pied » et
+    // « Running » (activité et allure de course) ; sous « Tous » ou « Vélo », elle reste du vélo.
+    const voieVerte = { sport: "Vélo (Route)" as const, courable: true };
+    assert.equal(SPORT_ACTIVITY[sportAffiche(voieVerte, "pied")], SPORT_ACTIVITY.Running);
+    assert.equal(SPORT_ACTIVITY[sportAffiche(voieVerte, "Running")], SPORT_ACTIVITY.Running, "sous « Running », une voie verte se charge en vélo");
+    assert.equal(sportAffiche(voieVerte, "all"), "Vélo (Route)");
+    assert.equal(sportAffiche(voieVerte, "Vélo (Route)"), "Vélo (Route)");
+    assert.equal(sportAffiche({ sport: "VTT" }, "pied"), "VTT");
+    assert.equal(sportAffiche({ sport: "Trail", courable: true }, "Running"), "Trail");
+    // Et les deux écrans s'en servent, au site d'appel.
+    assert.match(tb, /const sportVu = \(p: ParcoursHdf\): SportHdf => sportAffiche\(p, sportPropose\);/);
+    assert.match(tb, /<IconeSport sport=\{sportVu\(p\)\}/);
+    const pb = lire("src/components/parcours/ParcoursBrowser.tsx");
+    assert.match(pb, /<ParcoursCard key=\{p\.id\} p=\{\{ \.\.\.p, sport: sportAffiche\(p, sport\) \}\}[^\n]*onLoad=\{\(\) => loadOnMap\(\{ \.\.\.p, sport: sportAffiche\(p, sport\) \}\)\}/, "la page Parcours charge une voie verte de l'onglet Running en vélo");
   });
 
   console.log(`\n${ok} test(s) passé(s), ${echecs.length} échec(s)`);

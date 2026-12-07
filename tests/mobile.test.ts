@@ -146,10 +146,12 @@ test("la barre réserve sa place : le pied de page ne finit pas derrière elle",
 test("sur mobile, l'assistant vit dans « Plus », pas en bulle flottante — et il s'ouvre vraiment", () => {
   // Cyprien, 21/09/2026 : la bulle recouvrait le contenu et l'onglet « Plus ».
   const bulle = codeNu("src/components/support/SupportBubble.tsx");
-  assert.ok(/fixed bottom-3 right-3 z-50 hidden [^"`]*md:flex/.test(bulle),
-    "la bulle flottante s'affiche encore sur téléphone (ou a disparu du bureau)");
-  // Cyprien, 30/09/2026 : « le bouton en bas à droite cache des données, mets-le plus petit ».
-  assert.ok(/fixed bottom-3 right-3 z-50 hidden h-10 w-10 /.test(bulle) && !/h-14 w-14/.test(bulle), "la bulle d'aide a regrossi");
+  // 30/09/2026 : « le bouton en bas à droite cache des données ». 06/12/2026 : même à 40 px, il
+  // recouvrait la bande de la Carte : plus AUCUNE bulle flottante, ni téléphone ni ordinateur.
+  // Sur ordinateur, l'assistant s'ouvre depuis l'en-tête (bouton bouée, `hidden md:flex`).
+  assert.ok(!/fixed bottom-\d+ right-\d+ z-50 [^"`]*(h-10 w-10|h-14 w-14)/.test(bulle), "une bulle flottante est revenue");
+  const entete = codeNu("src/components/layout/TopBar.tsx");
+  assert.match(entete, /className="hidden h-10 w-10 items-center justify-center rounded-2xl border border-zinc-200 transition-colors hover:bg-zinc-50 md:flex">\s*<LifeBuoy/, "l'assistant a disparu de l'en-tête de l'ordinateur");
   // Le panneau, lui, doit se poser AU-DESSUS de la barre d'onglets (4 rem), pas dessous.
   assert.ok(/fixed bottom-20 right-5 z-50 flex w-\[min\(420px/.test(bulle),
     "le panneau d'aide ne se place plus au-dessus de la barre d'onglets sur mobile");
@@ -249,8 +251,29 @@ test("sur téléphone, la carte (Trail Builder) sort ses commandes de la carte",
   // droite et le tiroir du bas, comme Enregistrer (tests/carte-construire.test.ts).
   const src = codeNu("src/components/trail/TrailBuilder.tsx");
   assert.ok(!/absolute left-3 right-3 top-3/.test(src), "une barre d'outils est revenue en haut de la carte");
-  assert.match(src, /<div className="mb-2\.5 flex flex-col items-end gap-2">\s*<BtnCarte/, "la colonne de boutons ronds a disparu");
+  assert.match(src, /<div className="mb-2\.5 flex flex-col items-end gap-2[^"]*">\s*<BtnCarte/, "la colonne de boutons ronds a disparu");
   assert.match(src, /rounded-t-\[28px\] bg-white px-4 pb-\[max\(1rem,env\(safe-area-inset-bottom\)\)\]/, "le tiroir du bas a disparu");
+  // Sur ORDINATEUR (capture du 06/12/2026) : le tiroir ne prend plus toute la largeur de la
+  // carte. Une bande basse pleine largeur (chiffres | profil | actions), boutons ronds
+  // au-dessus contre le bord droit ; boutons d'action plus petits sur ordinateur seulement (`compact`).
+  assert.match(src, /absolute inset-x-0 bottom-0 z-\[500\] flex flex-col md:grid md:grid-cols-\[260px_1fr\]/, "sur ordinateur, la bande basse (chiffres | profil | actions) a disparu");
+  // « Colle vraiment, que ça touche » : aucune marge entre la bande et les bords de la carte.
+  assert.doesNotMatch(src, /z-\[500\] flex flex-col md:(inset-x|bottom)-\d/, "sur ordinateur, la bande ne touche plus le bas et les côtés de la carte");
+  assert.equal((src.match(/<ActionCarte etroit compact |<GrosBouton compact /g) ?? []).length, 4, "les boutons d'action de la Carte ont repris leur taille de téléphone sur ordinateur");
+  assert.match(src, /tiroirOuvert \? "hidden" : "md:contents"/, "sur ordinateur, les chiffres et les boutons ne sont plus des cases de la grille");
+  assert.match(src, /md:col-span-2 md:col-start-1 md:row-start-1 md:mb-2 md:mr-3 md:justify-self-end/, "sur ordinateur, les boutons ronds ne sont plus contre le bord droit");
+  assert.match(src, /md:col-start-2 md:row-start-2 md:flex md:min-w-0 md:items-center/, "sur ordinateur, le profil et les actions ne sont plus sur la même rangée que les chiffres");
+  // Textes coupés en ligne (06/12/2026) : « … démarrer vo… » et « Mes parco… ».
+  assert.match(src, /<span className="truncate md:whitespace-normal md:text-center md:leading-tight">\{titreCarte\}<\/span>/, "sur ordinateur, la consigne de la bande est de nouveau coupée");
+  // Profil sans remplissage sur ordinateur (06/12/2026) : deux profils partageaient l'id du dégradé.
+  assert.ok(!/id="elev-grad-lg"|url\(#elev-grad-lg\)/.test(src), "les profils partagent de nouveau un identifiant de dégradé");
+  const prof = src.slice(src.indexOf("function ElevationProfile("));
+  assert.ok(prof.indexOf("useId()") > 0 && prof.indexOf("useId()") < prof.indexOf("if (n < 2) return null;"), "le dégradé n'a plus son identifiant propre, ou le hook vient après un return");
+  // Libellés des actions alignés sur une même ligne, quel que soit le diamètre du rond.
+  assert.equal((src.match(/items-start justify-around md:mx-0 md:ml-auto md:flex-none md:items-end md:gap-1/g) ?? []).length, 2, "les libellés des actions ne sont plus alignés sur ordinateur");
+  const cmd = codeNu("src/components/carte/commandesCarte.tsx");
+  assert.match(cmd, /md:mt-0 md:w-auto md:min-w-20 md:gap-1 md:px-1/, "sur ordinateur, le gros bouton a de nouveau une largeur fixe qui coupe son libellé");
+  assert.match(cmd, /\$\{compact \? "md:w-auto md:overflow-visible md:text-\[12px\]" : ""\}/, "sur ordinateur, le libellé du gros bouton est de nouveau tronqué");
   // Le bandeau « calcul en cours » reste EN HAUT, là où rien ne le cache.
   assert.match(src, /\{routeLoading && \(\s*<div className="pointer-events-none absolute left-1\/2 top-\[max\(0\.75rem/, "le bandeau de calcul a changé de place");
   // Et la navigation l'appelle « Carte », comme l'onglet du téléphone.
@@ -292,7 +315,8 @@ test("plus d'emoji « personnage » pour les sports : des icônes en trait", () 
   assert.match(pb, /<IconeSport sport=\{t\.key\}/, "les onglets de sport n'utilisent plus l'icône partagée");
   assert.match(pb, /<IconeSport sport=\{p\.sport\}/, "la pastille de sport d'un parcours n'utilise plus l'icône partagée");
   const tb = codeNu("src/components/trail/TrailBuilder.tsx");
-  assert.match(tb, /<IconeSport sport=\{activity\}/, "le sélecteur d'activité de la carte est revenu aux emoji");
+  // Le sélecteur d'activité est dans Réglages (le libellé « Temps » n'a plus d'icône : 06/12/2026).
+  assert.match(tb, /\(Object\.keys\(ACTIVITIES\) as ActivityKey\[\]\)\.map\(\(k\) => \([\s\S]{0,400}<IconeSport sport=\{k\}/, "le sélecteur d'activité de la carte est revenu aux emoji");
   assert.ok(!/\{act\.emoji\}|\{cfg\.emoji\}/.test(tb), "un emoji d'activité est encore rendu dans la carte");
 });
 

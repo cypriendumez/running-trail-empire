@@ -222,7 +222,7 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
       const ns = plan.nextSession;
       const r = await fetch("/api/admin/assign-session", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: user, title: ns.title, subtitle: ns.workout, tags: ns.tags, why: [ns.why, ns.feel].filter(Boolean).join(" ") }),
+        body: JSON.stringify({ user_id: user, title: ns.title, subtitle: ns.workout, tags: ns.tags, why: [ns.why, ns.feel].filter(Boolean).join(" "), ia: true }),
       });
       const j = await r.json();
       if (j.ok) toast.success(`Séance envoyée au client 🎯${j.watchSent ? " + sur sa montre ⌚ (ouvre Garmin Connect pour synchroniser)" : ""}`, { duration: 6000 });
@@ -273,7 +273,7 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
           sessions.push({ date: fmt(dt), type: catOf(d.type), title: d.type, detail: d.desc, why: "", feel: "", tags: [] });
         });
       }
-      const r = await fetch("/api/admin/publish-plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: user, sessions, auto }) });
+      const r = await fetch("/api/admin/publish-plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: user, sessions, auto, ia: true }) });
       const j = await r.json();
       if (auto) {
         if (j.ok) setAutoPub({ state: j.skipped ? "skipped" : "done", count: j.count ?? sessions.length });

@@ -5,6 +5,7 @@
 //  FLUX `latlng`, et sous une forme peu évidente — `data` contient les latitudes,
 //  `data2` les longitudes (et non des paires [lat, lon] comme on s'y attendrait).
 // ─────────────────────────────────────────────────────────────────────────────
+import { fetchIntervals } from "@/lib/intervals/limite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { enteteIntervals } from "@/lib/intervals/auth";
 
@@ -15,7 +16,7 @@ export async function activityStartPoint(
   activityId: string, apiKey: string,
 ): Promise<{ lat: number; lon: number } | null> {
   try {
-    const r = await fetch(`${BASE}/activity/${activityId}/streams?types=latlng`, {
+    const r = await fetchIntervals(`${BASE}/activity/${activityId}/streams?types=latlng`, {
       headers: { Authorization: enteteIntervals(apiKey) },
       signal: AbortSignal.timeout(15000),
     });
