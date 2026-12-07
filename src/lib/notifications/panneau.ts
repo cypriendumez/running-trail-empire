@@ -22,7 +22,15 @@ export type LigneNotification = {
   date?: string | null;
   /** `data->>ia` : texte écrit par le modèle (séance proposée par IA et publiée par l'éditeur…). */
   ia?: boolean | string | null;
+  /** `data->>workout_id` : la séance aimée, commentée ou où l'on est mentionné (type « social »). */
+  workout_id?: string | null;
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Où mène une notification sociale : la séance elle-même, ses commentaires ouverts. */
+export const lienSocial = (l: Pick<LigneNotification, "type" | "workout_id">): string | null =>
+  l.type === "social" && typeof l.workout_id === "string" && UUID.test(l.workout_id)
+    ? `/dashboard/activites?seance=${l.workout_id.toLowerCase()}` : null;
 
 /**
  * Les types TOUJOURS rédigés par le modèle : l'analyse de séance des outils de l'éditeur
@@ -48,6 +56,8 @@ export type EntreePanneau = {
   /** Regroupement « plan » dont une PARTIE seulement des séances vient du modèle : la mention
    *  dit « contient au moins une séance proposée par IA », pas « proposé par IA ». */
   iaPartiel: boolean;
+  /** Une entrée cliquable mène ici (aujourd'hui : les notifications sociales). */
+  lien: string | null;
 };
 
 /** Les types qui sont une nouvelle POUR la personne connectée. Tout le reste est du bruit. */
@@ -89,6 +99,7 @@ export function construirePanneau(
       at: l.created_at,
       ia: estIa(l),
       iaPartiel: false,
+      lien: lienSocial(l),
     });
   }
 
@@ -117,6 +128,7 @@ export function construirePanneau(
       // autres n'en viennent pas, la mention le dit (« contient… ») au lieu de tout attribuer à l'IA.
       ia: g.some(estIa),
       iaPartiel: g.some(estIa) && !g.every(estIa),
+      lien: null,
     });
   }
 

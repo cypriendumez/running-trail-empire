@@ -9,8 +9,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { accesSeance, estLigneDeSeance, extraireMentions, lireFilAmis, peutVoirSeance, socialDesSeances, titreSocial, visibilitePostDe } from "../src/lib/social/seances";
+import { accesSeance, estLigneDeSeance, extraireMentions, lireFilAmis, lireSeanceVisible, peutVoirSeance, socialDesSeances, titreSocial, visibilitePostDe } from "../src/lib/social/seances";
 import { SOCIAL_I18N, phraseAimes } from "../src/components/activity/socialI18n";
+import { construirePanneau, lienSocial } from "../src/lib/notifications/panneau";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -245,9 +246,80 @@ test("la route : l'accès d'abord, pas de like à soi, modération, compte priv�
   assert.match(lib, /filter\(\(id\) => id !== o\.de\)/, "on ne se notifie pas soi-même");
   // Le tracé GPS d'un ami ne sort jamais : la carte de ses séances est sans carte.
   const page = code("src/app/dashboard/activites/page.tsx");
-  assert.match(page, /<FeedCard key=\{w\.id\} ligne=\{ligne\} sansTrace="" sansCarte /);
+  assert.match(page, /return <FeedCard ligne=\{ligne\} sansTrace="" sansCarte pied=\{<BarreSociale /);
+  assert.match(page, /\{fil\.seances\.map\(\(x\) => <CarteSeanceAmi key=\{x\.workout\.id\} seance=\{x\} mien=\{false\} /, "le fil Amis passe par la carte sans tracé");
+  assert.match(page, /<CarteSeanceAmi key=\{lue\.workout\.id\} seance=\{lue\} mien=\{lue\.mien\} lang=\{lang\} ouvert \/>/, "la séance ouverte d'une notification aussi");
   assert.match(page, /carte: null, chiffres, auteur,/);
   assert.doesNotMatch(code("src/components/activity/BarreSociale.tsx"), /from "@\/lib\/(social|supabase)/, "composant client : aucun module serveur");
+});
+
+testAsync("séance ouverte depuis une notification : mêmes règles que le fil", async () => {
+  const db = fausseBase(BASE);
+  const a = await lireSeanceVisible(db, MOI, "wa1");
+  assert.ok(a && a !== "introuvable");
+  assert.equal(a.mien, false);
+  assert.equal(a.auteur.id, A);
+  assert.equal(a.social.nbAimeurs, 1);
+  for (const id of ["wa2", "wc", "wd", "we", "wg", "inconnue"]) assert.equal(await lireSeanceVisible(db, MOI, id), "introuvable", id);
+  const f = await lireSeanceVisible(db, MOI, "wf");
+  assert.ok(f && f !== "introuvable");
+  assert.equal(f.workout.duration_seconds, null, "la durée masquée par l'auteur ne sort pas");
+  // Une panne n'est pas « introuvable » : la base qui répond une erreur → null (message de panne).
+  // `apres` : la table répond normalement ses `apres` premiers appels, puis tombe en panne.
+  const enPanne = (table: string, apres = 0): SupabaseClient => {
+    const vraie = fausseBase(BASE) as unknown as { from: (t: string) => Record<string, unknown> };
+    let appels = 0;
+    return { from(t: string) {
+      const q = vraie.from(t);
+      if (t !== table || appels++ < apres) return q;
+      const ko = { data: null, error: { message: "panne" } };
+      const p: Record<string, unknown> = new Proxy(q, { get: (o, k) =>
+        k === "then" ? (ok: (v: unknown) => unknown) => Promise.resolve(ko).then(ok)
+        : k === "maybeSingle" ? () => Promise.resolve(ko)
+        : typeof o[k as string] === "function" ? (...a: unknown[]) => { (o[k as string] as (...x: unknown[]) => unknown)(...a); return p; } : o[k as string] });
+      return p;
+    } } as unknown as SupabaseClient;
+  };
+  assert.equal(await lireSeanceVisible(enPanne("follows"), MOI, "wa1"), null, "panne pendant le contrôle d'accès");
+  assert.equal(await lireSeanceVisible(enPanne("workouts", 1), MOI, "wa1"), null, "panne à la lecture de la séance (après le contrôle)");
+  assert.deepEqual(await accesSeance(enPanne("follows"), MOI, "wa1"), { ok: false, statut: 503 });
+  const m = await lireSeanceVisible(db, F, "wf");
+  assert.ok(m && m !== "introuvable");
+  assert.equal(m.mien, true);
+  assert.equal(m.workout.duration_seconds, 2400, "l'auteur voit sa propre durée");
+  // La fausse base ignore la liste de colonnes : c'est la requête qui la porte.
+  assert.match(code("src/lib/social/seances.ts"), /admin\.from\("workouts"\)\.select\(COLONNES_ACTIVITE_PUBLIQUE\)\.eq\("id", workoutId\)\.maybeSingle\(\)/, "colonnes publiques seulement");
+});
+
+test("notification sociale cliquable : elle mène à la séance, et à rien d'autre", () => {
+  const u = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  assert.equal(lienSocial({ type: "social", workout_id: u }), `/dashboard/activites?seance=${u}`);
+  assert.equal(lienSocial({ type: "social", workout_id: u.toUpperCase() }), `/dashboard/activites?seance=${u}`);
+  assert.equal(lienSocial({ type: "social", workout_id: "//evil.com" }), null);
+  assert.equal(lienSocial({ type: "social", workout_id: null }), null);
+  assert.equal(lienSocial({ type: "coach_message", workout_id: u }), null);
+  const lib = { planMaj: "Plan", seances: (n: number) => `${n}` };
+  const [e] = construirePanneau([{ id: "n1", type: "social", title: "Léa a aimé ta séance", body: null, read: false, created_at: "2026-12-07T10:00:00Z", workout_id: u }], lib);
+  assert.equal(e.lien, `/dashboard/activites?seance=${u}`);
+  const [p] = construirePanneau([{ id: "n2", type: "coach_session", title: "Footing", body: null, read: false, created_at: "2026-12-07T10:00:00Z" }], lib);
+  assert.equal(p.lien, null);
+  assert.match(code("src/app/api/notifications/route.ts"), /\.select\("id, type, title, body, read, created_at, date:data->>date, ia:data->>ia, workout_id:data->>workout_id"\)/);
+  assert.match(code("src/components/layout/TopBar.tsx"), /\{e\.lien \? \(\s*<Link href=\{e\.lien\} onClick=\{\(\) => setOpenNotif\(false\)\}/);
+  const page = code("src/app/dashboard/activites/page.tsx");
+  assert.match(page, /const workoutId = estUuid\(brut\) \? brut : null;\s*const lue = workoutId \? await lireSeanceVisible\(createAdminClient\(\), moi, workoutId\) : "introuvable";/,
+    "un identifiant qui n'est pas un UUID n'interroge pas la base (sinon : « panne » à tort)");
+  assert.match(page, /\{lue === null \? \(\s*<div[^>]*>\s*<AlertTriangle[^>]*\/>\s*<p className="text-sm text-amber-900">\{S\.seancePanne\}<\/p>/, "une panne se dit comme une panne de CETTE séance");
+});
+
+test("commentaires : 10 par minute et par athlète, AVANT toute écriture", () => {
+  const r = code("src/app/api/social/seance/route.ts");
+  assert.match(r, /const COMMENTAIRES_PAR_MINUTE = 10;/);
+  assert.match(r, /if \(!\(await autoriserPartage\(admin, `commentaire:\$\{user\.id\}`, COMMENTAIRES_PAR_MINUTE, 60_000\)\)\) \{\s*return NextResponse\.json\(\{[^}]*motif: "debit" \}, \{ status: 429 \}\)/);
+  const c = r.indexOf('if (action === "commenter")');
+  assert.ok(r.indexOf("if (!autorise) return", c) < r.indexOf("autoriserPartage(admin, `commentaire:", c), "un commentaire refusé ne consomme pas la limite");
+  const lim = r.indexOf("autoriserPartage(admin, `commentaire:");
+  assert.ok(c > 0 && lim > c && lim < r.indexOf('from("post_comments").insert(', c), "la limite tombe avant l'insertion");
+  assert.match(code("src/components/activity/BarreSociale.tsx"), /r\?\.status === 429 \? L\.tropVite/, "le coureur lit pourquoi, dans sa langue");
 });
 
 Promise.all(asynchrones).then(() => {
