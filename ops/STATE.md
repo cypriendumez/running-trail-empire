@@ -120,6 +120,7 @@ toutes les autres viennent de sessions de Cyprien, qui ne sont pas tenues au vis
 | 81 | `@Conductor` | pôle J, fonctions de l'application | DÉFINI | avec la Vague 2 (audit des 6 fonctions) ; à la demande |
 | 82 | `@Cartographe` | pôle I, veille hebdomadaire des parcours légaux (créé le 28/11/2026) | DÉFINI, routine créée le 28/11 | Cartographe (mercredi 2 h) ; méthode `ops/parcours/README.md`, registre `ops/parcours/SOURCES.md` |
 | 83 | `@Dossard` | pôle I, veille hebdomadaire du calendrier des courses (créé le 29/11/2026) | DÉFINI, routine créée le 29/11 | Dossard (jeudi 2 h) ; méthode `ops/courses/README.md`, registre `ops/courses/SOURCES.md` |
+| 85–91 | studio vidéo : `@ChefMonteur`, `@Etalonneur`, `@Truquiste`, `@MonteurAnalyste`, `@StrategeReels`, `@ChefOperateur`, `@IngenieurSon` | pôle F, sous `@Mercator` (reels Instagram et TikTok, 07/12/2026) | n°85 à 88 ACTIFS à la demande (sessions Montage depuis le 03/12) ; n°89 à 91 DÉFINIS le 07/12 | à la demande en session ; sous-agents utilisateur `~/.claude/agents/`, skill `reels-course` ; aucune routine |
 
 ## Unités en Vague 2 (22) et en attente (24)
 

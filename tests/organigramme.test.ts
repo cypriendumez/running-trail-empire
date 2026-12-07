@@ -60,9 +60,9 @@ const lettre = (pole: string) => (pole === "Direction" ? "Direction" : pole[0]);
 const slug = (handle: string) => handle.replace("@", "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const nomme = (texte: string, handle: string) => new RegExp(`${handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9À-ÿ])`).test(texte);
 
-test("84 numéros, de 1 à 84, chacun une fois, et aucun handle en double", () => {
+test("91 numéros, de 1 à 91, chacun une fois, et aucun handle en double", () => {
   const nums = numerotees.map((l) => l.numero as number).sort((a, b) => a - b);
-  assert.deepEqual(nums, Array.from({ length: 84 }, (_, i) => i + 1), "numérotation incomplète ou en double");
+  assert.deepEqual(nums, Array.from({ length: 91 }, (_, i) => i + 1), "numérotation incomplète ou en double");
   const handles = TABLEAU.map((l) => l.agent);
   assert.equal(new Set(handles).size, handles.length, "un agent apparaît deux fois");
 });
@@ -128,7 +128,7 @@ test("tout agent numéroté rend compte au directeur de son pôle, et à lui seu
     assert.equal(l.rendCompteA, attendu, `${l.agent} (n°${n}) rend compte à ${l.rendCompteA}, pas à ${attendu}`);
     verifies++;
   }
-  assert.equal(verifies, 66, `${verifies} agents vérifiés au lieu de 66 (64 postes moins @Nexus, plus @Cartographe n°82, @Dossard n°83 et @Themis n°84)`);
+  assert.equal(verifies, 73, `${verifies} agents vérifiés au lieu de 73 (64 postes moins @Nexus, plus @Cartographe n°82, @Dossard n°83, @Themis n°84 et le studio vidéo n°85 à 91)`);
 });
 
 test("@Vigie, hors numérotation, rend compte à @Architect dans le pôle D", () => {
@@ -363,5 +363,29 @@ test("@Themis (n°84) : le juriste en chef lit sans écrire, cite ses textes, et
   assert.ok(nomme(readFileSync(".claude/agents/tresorier.md", "utf8"), "@Themis"), "@Trésorier : sa fiche ne nomme pas @Themis");
 });
 
+
+test("le studio vidéo (n°85 à 91) : pôle F sous @Mercator, sous-agents hors dépôt, aucune routine", () => {
+  // Demandé par Cyprien le 07/12/2026 : ses agents de montage (reels Instagram et TikTok) rejoignent l'équipe
+  // Pacevo. Leurs fiches vivent dans ~/.claude/agents/ (pas dans le dépôt public, rushes compris) ; ils
+  // travaillent à la demande. Une ligne qui leur prêterait une routine ou un autre chef rougit ici.
+  const studio: Array<[number, string, string]> = [
+    [85, "@ChefMonteur", "chef-monteur"], [86, "@Etalonneur", "etalonneur"], [87, "@Truquiste", "truquiste"],
+    [88, "@MonteurAnalyste", "monteur-analyste"], [89, "@StrategeReels", "stratege-reels"],
+    [90, "@ChefOperateur", "chef-operateur"], [91, "@IngenieurSon", "ingenieur-son"],
+  ];
+  for (const [n, handle, sousAgent] of studio) {
+    const l = parNumero.get(n);
+    assert.ok(l, `n°${n} absent du README`);
+    assert.equal(l.agent, handle, `n°${n}`);
+    assert.equal(lettre(l.pole), "F", `${handle} est dans le pôle F (marketing)`);
+    assert.equal(l.rendCompteA, "@Mercator", `${handle} rend compte à @Mercator`);
+    assert.ok(l.ou.includes(`\`${sousAgent}\``) && l.ou.includes("~/.claude/agents/"), `${handle} : son sous-agent utilisateur « ${sousAgent} » n'est pas nommé`);
+    assert.ok(!/routine/i.test(l.ou), `${handle} : le studio n'a aucune routine (à la demande)`);
+    assert.ok(!existsSync(`.claude/agents/${sousAgent}.md`), `${sousAgent} : la fiche du studio vit hors dépôt, pas dans .claude/agents/`);
+  }
+  const mercator = readFileSync(".claude/agents/mercator.md", "utf8");
+  assert.ok(mercator.includes("studio vidéo") && mercator.includes("reels-course"), "@Mercator : sa fiche ne dit pas comment viser un reel du studio");
+  assert.ok(CONSTITUTION.includes("**Studio vidéo (07/12/2026)**"), "la correction en vigueur du studio vidéo a disparu de la constitution");
+});
 console.log(`\n${passed} test(s) de l'organigramme passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log(`  KO ${f}`); process.exit(1); }
