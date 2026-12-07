@@ -15,7 +15,9 @@ export type ObjectiveInput = {
   /** `false` : défi personnel, pas une course officielle (`lib/coach/prochaineCourse`). */
   officielle?: boolean };
 /** Une course passée, gardée quand un nouvel objectif la remplace. */
-export type CoursePrecedente = { race: string; raceDate: string; distanceKm: number; officielle: boolean };
+export type CoursePrecedente = { race: string; raceDate: string; distanceKm: number; officielle: boolean;
+  /** Le temps visé, gardé pour le trophée « Objectif atteint » (07/12/2026) ; absent avant cette date. */
+  targetSeconds?: number };
 export type ObjectiveData = ObjectiveInput & { targetTime: string; targetPace: string; ts: string; precedente?: CoursePrecedente | null;
   /** Jour (AAAA-MM-JJ) où la préparation de CET objectif a commencé : l'anneau
    *  « préparation » du tableau de bord part de là (`avancementObjectif`). */
@@ -54,14 +56,16 @@ export function debutPreparation(
  * Ses lecteurs ont leur propre fenêtre (4 semaines au plus) : une vieille course s'ignore seule.
  */
 export function coursePrecedente(
-  ancien: { race?: unknown; raceDate?: unknown; distanceKm?: unknown; officielle?: unknown; precedente?: CoursePrecedente | null } | null | undefined,
+  ancien: { race?: unknown; raceDate?: unknown; distanceKm?: unknown; officielle?: unknown; targetSeconds?: unknown; precedente?: CoursePrecedente | null } | null | undefined,
   aujourdhui: string,
 ): CoursePrecedente | null {
   if (!ancien) return null;
   const date = String(ancien.raceDate ?? "").slice(0, 10);
   const km = Number(ancien.distanceKm);
   if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date < aujourdhui && String(ancien.race ?? "").trim() && km > 0) {
-    return { race: String(ancien.race).trim(), raceDate: date, distanceKm: km, officielle: ancien.officielle !== false };
+    const vise = Number(ancien.targetSeconds);
+    return { race: String(ancien.race).trim(), raceDate: date, distanceKm: km, officielle: ancien.officielle !== false,
+      ...(Number.isFinite(vise) && vise > 0 ? { targetSeconds: vise } : {}) };
   }
   return ancien.precedente ?? null;
 }

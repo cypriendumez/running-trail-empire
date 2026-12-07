@@ -476,6 +476,8 @@ async function main() {
     assert.deepEqual(coursePrecedente(sub16, AUJOURDHUI), { ...lille, officielle: true }, "corriger son nouvel objectif efface la course précédente");
     assert.equal(coursePrecedente({ race: "X", raceDate: ilYa(-10), distanceKm: 10 }, AUJOURDHUI), null, "une course à venir est prise pour la précédente");
     assert.equal(coursePrecedente(null, AUJOURDHUI), null);
+    // Le temps visé suit la course devenue précédente : le trophée « Objectif atteint » en a besoin (07/12/2026).
+    assert.equal(coursePrecedente({ ...lille, targetSeconds: 9600 }, AUJOURDHUI)?.targetSeconds, 9600);
   });
 
   await test("nouvel objectif fixé à J+5 : la récupération du marathon tient toujours", async () => {
