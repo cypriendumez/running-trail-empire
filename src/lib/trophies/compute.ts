@@ -264,10 +264,58 @@ export function raceTrophies(workouts: TrophyWorkout[], courses: readonly Course
   }];
 }
 
+/** Un objectif de l'athlète : son objectif en cours ou celui qu'il a remplacé. */
+export type ObjectifConnu = { race?: unknown; date?: unknown; distanceKm?: unknown; targetSeconds?: unknown };
+
+const hms2 = (sec: number) => {
+  const s = Math.round(sec), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h ? `${h}h${String(m).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+};
+
+/**
+ * OBJECTIF ATTEINT (demande de Cyprien, 07/12/2026). Règle choisie : une séance de course à
+ * pied LE JOUR de l'objectif, sur sa distance à ±2 % (l'écart du GPS, comme la borne des
+ * prédictions), courue dans le temps visé ou mieux. Sans temps visé (objectif ancien, ou
+ * course précédente enregistrée avant le 07/12/2026), avoir couru la distance ce jour-là
+ * suffit. Un objectif à venir, ou sans séance qui le prouve, ne décerne rien.
+ * Limite : une séance qui contient l'échauffement dans la même activité ne se lit pas
+ * comme la distance — elle ne décerne rien plutôt que de deviner.
+ */
+export function objectiveTrophies(workouts: TrophyWorkout[], objectifs: readonly ObjectifConnu[] = [], aujourdhui?: string): Trophy[] {
+  const out: Trophy[] = [];
+  const vus = new Set<string>();
+  for (const o of objectifs) {
+    const d = String(o?.date ?? "").slice(0, 10);
+    const km = Number(o?.distanceKm);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(km) || km <= 0 || vus.has(d)) continue;
+    if (aujourdhui && d > aujourdhui) continue;
+    const vise = Number(o?.targetSeconds);
+    const aVise = Number.isFinite(vise) && vise > 0;
+    const preuve = workouts
+      .filter((w) => isRunLike(w) && String(w.date).slice(0, 10) === d
+        && Math.abs(Number(w.distance_km) - km) / km <= 0.02
+        && Number(w.duration_seconds) > 0
+        && (!aVise || Number(w.duration_seconds) <= vise))
+      .sort((a, b) => Number(a.duration_seconds) - Number(b.duration_seconds))[0];
+    if (!preuve) continue;
+    vus.add(d);
+    const nom = String(o?.race ?? "").trim() || preuve.title || "objectif";
+    out.push({
+      id: `objectif-${d}`, kind: "course", label: "Objectif atteint",
+      value: hms2(Number(preuve.duration_seconds)),
+      detail: aVise ? `${nom} · visé ${hms2(vise)} · le ${dateFr(d)}` : `${nom} · le ${dateFr(d)}`,
+      date: d, tier: "or",
+    });
+  }
+  return out;
+}
+
 /** Vitrine complète, du plus marquant au plus anecdotique. */
-export function computeTrophies(workouts: TrophyWorkout[], courses: readonly CourseConnue[] = []): Trophy[] {
+export function computeTrophies(workouts: TrophyWorkout[], courses: readonly CourseConnue[] = [],
+  objectifs: readonly ObjectifConnu[] = [], aujourdhui?: string): Trophy[] {
   const valides = workouts.filter((w) => w.date && Number.isFinite(Date.parse(w.date)));
   return [
+    ...objectiveTrophies(valides, objectifs, aujourdhui),
     ...raceTrophies(valides, courses),
     ...chronoRecords(valides),
     ...personalRecords(valides),

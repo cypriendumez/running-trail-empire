@@ -77,7 +77,7 @@ import {
   type Post as SocialPost,
 } from "../src/lib/social/feed";
 import {
-  computeTrophies, chronoRecords, longestStreak, type TrophyWorkout as TW,
+  computeTrophies, chronoRecords, longestStreak, type TrophyWorkout as TW, type ObjectifConnu,
 } from "../src/lib/trophies/compute";
 import {
   haversine, simplify, encodePolyline, decodePolyline, bboxOverlap, elevationGain, type TrackPoint as TP,
@@ -3013,9 +3013,28 @@ test("une course connue et courue décroche « Courses terminées » (audit du 0
   assert.equal(computeTrophies([W({ date: "2026-10-25", sport: "Ride", distance_km: 60, duration_seconds: 7200 })], [lille]).filter((x) => x.kind === "course").length, 0);
   // La page lit bien l'objectif et le passe au calcul.
   const page = codeOf("src/app/dashboard/trophees/page.tsx");
-  assert.match(page, /computeTrophies\(seances as never, courses\)/);
+  assert.match(page, /computeTrophies\(seances as never, courses,/);
   assert.match(page, /eq\("type", "race_objective"\)/);
 });
+test("« Objectif atteint » : chrono tenu le jour J, sur la distance (demande du 07/12/2026)", () => {
+  const sub16 = { race: "sub 16 min", date: "2026-12-19", distanceKm: 5, targetSeconds: 959 };
+  const obj = (ws: TW[], os: ObjectifConnu[] = [sub16], auj = "2026-12-20") => computeTrophies(ws, [], os, auj).filter((t) => t.id.startsWith("objectif-"));
+  assert.equal(obj([W({ date: "2026-12-19", distance_km: 5.03, duration_seconds: 955 })]).length, 1, "15:55 sur 5,03 km tient les 15:59 visés");
+  assert.equal(obj([W({ date: "2026-12-19", distance_km: 5.03, duration_seconds: 975 })]).length, 0, "16:15 ne tient pas 15:59");
+  assert.equal(obj([W({ date: "2026-12-19", distance_km: 7, duration_seconds: 1500 })]).length, 0, "7 km avec échauffement : on ne devine pas");
+  assert.equal(obj([W({ date: "2026-12-19", distance_km: 5.2, duration_seconds: 950 })]).length, 0, "5,2 km (+4 %) : pas la distance de l'objectif, même sous le chrono");
+  assert.equal(obj([W({ date: "2026-12-18", distance_km: 5, duration_seconds: 900 })]).length, 0, "la veille ne compte pas");
+  assert.equal(obj([W({ date: "2026-12-19", sport: "Ride", distance_km: 5, duration_seconds: 600 })]).length, 0, "le vélo ne compte pas");
+  assert.equal(obj([W({ date: "2026-12-19", distance_km: 5, duration_seconds: 900 })], [sub16], "2026-12-18").length, 0, "un objectif à venir");
+  // Sans temps visé (course précédente enregistrée avant le 07/12/2026) : la distance suffit.
+  const lille = { race: "Marathon International de Lille", date: "2026-10-25", distanceKm: 42.2 };
+  const t = obj([W({ date: "2026-10-25", distance_km: 42.467, duration_seconds: 9696 })], [lille])[0];
+  assert.equal(t?.value, "2h41");
+  assert.match(t?.detail ?? "", /Lille/);
+  // La page passe les objectifs, et la course précédente garde désormais son temps visé.
+  assert.match(codeOf("src/app/dashboard/trophees/page.tsx"), /computeTrophies\(seances as never, courses, objectifs,/);
+});
+
 test("les sports qui ne sont pas de la course ne décernent rien", () => {
   // 200 km de vélo ne font pas un coureur de 200 km.
   assert.deepEqual(computeTrophies([W({ sport: "Ride", distance_km: 200, duration_seconds: 25000 })]), []);

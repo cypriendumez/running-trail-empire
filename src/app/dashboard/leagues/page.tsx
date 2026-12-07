@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { lireReglages } from "@/lib/social/confidentialite";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LeaguesHub } from "@/components/gamification/LeaguesHub";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
+import { palierDesSeances, weekBounds, SEMAINES_PALIER, SEUILS_PALIER, PALIERS } from "@/lib/leagues/engine";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
 import { lecturesEnEchec } from "@/lib/dashboard/lectures";
@@ -31,7 +33,7 @@ export default async function LeaguesPage() {
 
   const [
     profileRes,
-    { data: myMembership },
+    { data: adhesions },
     workoutsRes,
     { data: userBadges },
     { data: challenges },
@@ -47,8 +49,7 @@ export default async function LeaguesPage() {
       .select("score, rank, league_id, leagues(id, tier, name, week_start, week_end, rewards)")
       .eq("user_id", user.id)
       .order("leagues(week_start)", { ascending: false })
-      .limit(1)
-      .single(),
+      .limit(6),
 
     // Workouts this year for badge computation
     supabase
@@ -98,6 +99,26 @@ export default async function LeaguesPage() {
   const workouts = workoutsRes.data;
   const statsEnPanne = lecturesEnEchec([["profil", profileRes], ["seances", workoutsRes]]).length > 0;
   if (statsEnPanne) console.error("[ligues] statistiques illisibles");
+
+  // ── Le palier, lu sur les séances comme le moteur (`runLeagueUpdate`) le calcule : la carte
+  //    ne dépend pas du passage de la tâche planifiée, et dit au coureur où il en est.
+  //    Lecture en échec : pas de palier inventé, la carte retombe sur la ligue enregistrée.
+  const { weekStart } = weekBounds();
+  const palierRes = await supabase.from("workouts").select("date, sport, distance_km, elevation_gain_m")
+    .eq("user_id", user.id).gte("date", decaleJour(weekStart, -7 * SEMAINES_PALIER)).lt("date", weekStart);
+  const palierLu = palierRes.error ? null : palierDesSeances((palierRes.data ?? []).filter((w) => isRun(w.sport)));
+  if (palierRes.error) await journaliserEchecUneFois(null, { source: "ligues", message: `palier: ${causeStable(palierRes.error)}`, userId: user.id, url: "/dashboard/leagues" });
+  const suivant = palierLu ? PALIERS[PALIERS.indexOf(palierLu.palier) + 1] ?? null : null;
+  const palier = palierLu ? { ...palierLu, seuilSuivant: suivant ? SEUILS_PALIER[suivant] : null } : null;
+
+  // ⚠️ Un coureur qui change de palier en cours de semaine a eu deux lignes la même semaine
+  // (relecture du 07/12/2026) : `limit(1)` en prenait une au hasard, et la carte pouvait
+  // dire « Argent » au-dessus du classement Bronze. On prend la ligue de la semaine dont le
+  // palier est celui affiché ; à défaut, la plus récente.
+  const listeAdhesions = (adhesions ?? []) as Record<string, unknown>[];
+  const ligueDe = (a: Record<string, unknown>) => (a.leagues ?? {}) as { tier?: string; week_start?: string };
+  const myMembership = listeAdhesions.find((a) => ligueDe(a).week_start === weekStart && ligueDe(a).tier === palier?.palier)
+    ?? listeAdhesions[0] ?? null;
 
   // If in a league, fetch all members of that league
   let leagueMembers: Record<string, unknown>[] = [];
@@ -390,6 +411,7 @@ export default async function LeaguesPage() {
   return (
     <LeaguesHub
       enPanne={statsEnPanne}
+      palier={palier}
       userId={user.id}
       profile={profile as Record<string, unknown>}
       myMembership={myMembership as Record<string, unknown> | null}
