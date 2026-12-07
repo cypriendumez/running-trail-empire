@@ -17,6 +17,7 @@
 //   • départ et arrivée sont marqués : un aller-retour se lit enfin comme tel.
 // ─────────────────────────────────────────────────────────────────────────────
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
   MapPin, Footprints, Bike, Waves, Sailboat, Snowflake, Mountain,
   Dumbbell, HeartPulse, Flower2, Dribbble, Activity,
@@ -43,6 +44,8 @@ export type LigneFil = {
   /** Plan de la carte + URL déjà construites : le composant ne connaît aucune clé. */
   carte: { plan: PlanCarte; urls: string[] } | null;
   chiffres: { label: string; valeur: string }[];
+  /** Séance d'un AMI : son nom et sa photo en tête de carte (fil « Amis »). */
+  auteur?: { id: string; nom: string; avatar: string | null } | null;
 };
 
 /** Classes ÉCRITES EN ENTIER : Tailwind lit le source, une classe assemblée à
@@ -91,14 +94,34 @@ function Carte({ plan, urls }: { plan: PlanCarte; urls: string[] }) {
   );
 }
 
-export function FeedCard({ ligne, sansTrace }: { ligne: LigneFil; sansTrace: string }) {
+/**
+ * Une séance du fil. `pied` : la barre des likes et commentaires, posée HORS du lien (un
+ * bouton dans un lien ouvrirait la séance à chaque like). `sansCarte` : séance d'un autre
+ * athlète, dont le tracé GPS ne sort jamais (règle de `confidentialite.ts`).
+ */
+export function FeedCard({ ligne, sansTrace, pied, sansCarte = false }: { ligne: LigneFil; sansTrace: string; pied?: ReactNode; sansCarte?: boolean }) {
   return (
+    <article className="overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:border-zinc-300 hover:shadow-md">
+      {ligne.auteur && (
+        <Link href={`/dashboard/athletes/${ligne.auteur.id}`} className="flex items-center gap-3 px-4 pt-4">
+          {ligne.auteur.avatar
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={ligne.auteur.avatar} alt="" className="h-10 w-10 rounded-full object-cover" />
+            : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-700 text-xs font-semibold text-white">
+                {ligne.auteur.nom.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?"}
+              </span>}
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-zinc-900 hover:underline">{ligne.auteur.nom}</span>
+            <span className="block text-xs text-zinc-500 first-letter:uppercase">{ligne.dateLisible}</span>
+          </span>
+        </Link>
+      )}
     <Link
       href={ligne.href}
-      className="group block overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:border-zinc-300 hover:shadow-md"
+      className="group block"
     >
-      <div className="p-4 pb-3">
-        <p className="text-xs font-semibold text-zinc-500 first-letter:uppercase">{ligne.dateLisible}</p>
+      <div className={ligne.auteur ? "p-4 pb-3 pt-3" : "p-4 pb-3"}>
+        {!ligne.auteur && <p className="text-xs font-semibold text-zinc-500 first-letter:uppercase">{ligne.dateLisible}</p>}
         <div className="mt-1 flex items-center gap-2">
           {/* Toutes les sorties de la montre s'appellent « Rouen Course à pied » : sans
               l'icône, quinze cartes portent le même titre et rien ne les distingue. */}
@@ -122,7 +145,7 @@ export function FeedCard({ ligne, sansTrace }: { ligne: LigneFil; sansTrace: str
 
       {/* La carte va BORD À BORD sous les chiffres, comme sur Strava : dans un cadre
           intérieur arrondi, elle se lisait comme une vignette posée dans la carte. */}
-      <div className="border-t border-zinc-100">
+      {!sansCarte && <div className="border-t border-zinc-100">
         {ligne.carte ? <Carte plan={ligne.carte.plan} urls={ligne.carte.urls} /> : (
           // Sans tracé, une simple ligne : un grand cadre vide de la taille d'une carte
           // ferait croire à une carte qui n'a pas chargé.
@@ -131,7 +154,9 @@ export function FeedCard({ ligne, sansTrace }: { ligne: LigneFil; sansTrace: str
             {sansTrace}
           </div>
         )}
-      </div>
+      </div>}
     </Link>
+      {pied}
+    </article>
   );
 }

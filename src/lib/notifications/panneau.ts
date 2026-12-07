@@ -38,7 +38,7 @@ export const estIa = (l: Pick<LigneNotification, "type" | "ia">): boolean =>
 export type EntreePanneau = {
   /** Clé stable : l'identifiant de la ligne, ou `plan:<jour>` pour un regroupement. */
   cle: string;
-  type: "message" | "plan" | "analyse";
+  type: "message" | "plan" | "analyse" | "social";
   titre: string;
   corps: string | null;
   lue: boolean;
@@ -58,6 +58,7 @@ export const TYPES_NOTIFIES = new Set([
   "session_ai_analysis",  // une séance vient d'être analysée
   "seance_analyse",       // idem, forme historique
   "coach_session",        // une séance planifiée — REGROUPÉE par jour
+  "social",               // un ami a aimé, commenté ou mentionné (07/12/2026)
 ]);
 
 const MAX_ENTREES = 10;
@@ -81,7 +82,7 @@ export function construirePanneau(
     }
     entrees.push({
       cle: l.id,
-      type: /message/.test(l.type) ? "message" : "analyse",
+      type: l.type === "social" ? "social" : /message/.test(l.type) ? "message" : "analyse",
       titre: l.title,
       corps: l.body,
       lue: l.read,

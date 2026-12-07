@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { bloqueEntre, bloquesPour } from "@/lib/social/blocages";
 import { cleanBody, canComment, MAX_COMMENT } from "@/lib/social/feed";
 import { verdictGrossierete } from "@/lib/social/moderation";
+import { estLigneDeSeance } from "@/lib/social/seances";
 
 /**
  * Encouragements et commentaires.
@@ -26,8 +27,10 @@ export async function POST(req: Request) {
   // On vérifie que la publication est VISIBLE par le lecteur avant toute écriture.
   // La RLS filtre déjà la lecture, donc une publication invisible remonte `null` :
   // encourager ce qu'on n'a pas le droit de voir devient impossible.
-  const { data: post } = await sb.from("activity_posts").select("id, user_id, visibility, created_at").eq("id", postId).maybeSingle();
-  if (!post) return NextResponse.json({ error: "Publication introuvable" }, { status: 404 });
+  const { data: post } = await sb.from("activity_posts").select("id, user_id, visibility, created_at, body, photo_urls").eq("id", postId).maybeSingle();
+  // Une ligne VIDE est le social d'une séance partagée d'office (07/12/2026) : elle se lit et
+  // s'écrit par `/api/social/seance`, qui applique le réglage COURANT de l'athlète.
+  if (!post || estLigneDeSeance(post)) return NextResponse.json({ error: "Publication introuvable" }, { status: 404 });
   // 29/11/2026 : entre deux comptes bloqués, ni commentaire ni encouragement (relecture :
   // un compte bloqué pouvait encore commenter les publications publiques de l'autre).
   if (String((post as { user_id: string }).user_id) !== user.id) {
@@ -127,9 +130,9 @@ export async function GET(req: Request) {
 
   // La publication d'un compte bloqué (dans un sens ou dans l'autre) : ses commentaires
   // ne se lisent pas plus qu'elle (relecture du 29/11/2026).
-  const { data: post, error: ePost } = await sb.from("activity_posts").select("user_id").eq("id", postId).maybeSingle();
+  const { data: post, error: ePost } = await sb.from("activity_posts").select("user_id, body, photo_urls").eq("id", postId).maybeSingle();
   if (ePost) return NextResponse.json({ error: "Commentaires momentanément illisibles." }, { status: 503 });
-  if (!post) return NextResponse.json({ error: "Publication introuvable" }, { status: 404 });
+  if (!post || estLigneDeSeance(post)) return NextResponse.json({ error: "Publication introuvable" }, { status: 404 });
   const { data, error } = await sb.from("post_comments")
     // Contrainte nommée pour la même raison que dans le fil : sans elle, PostgREST
     // hésite entre plusieurs chemins vers `profiles` et répond 300.

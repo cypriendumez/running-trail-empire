@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { canSee, type Post } from "@/lib/social/feed";
+import { estLigneDeSeance } from "@/lib/social/seances";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/social/amisLiens";
 import { appliquerDetailsMasques, DETAILS_MASQUABLES, estComptePrive, etatDeStatut, lireReglages, normaliserDetails, peutVoirProfil } from "@/lib/social/confidentialite";
@@ -95,7 +96,9 @@ export async function GET(req: Request) {
   const [bloques, reglages] = await Promise.all([bloquesPour(admin, user.id), lireReglages(admin, auteursAutres)]);
   if (bloques === null) return NextResponse.json({ error: "Fil indisponible" }, { status: 503 });
   const posts = ((rows ?? []) as unknown as (Post & Record<string, unknown>)[])
-    .filter((p) => canSee(p, user.id, followingIds) && !bloques.has(String(p.user_id)))
+    // Les lignes VIDES sont le social des séances partagées d'office (07/12/2026) : ce ne
+    // sont pas des publications, et elles suivent le réglage courant ailleurs (onglet Amis).
+    .filter((p) => !estLigneDeSeance(p) && canSee(p, user.id, followingIds) && !bloques.has(String(p.user_id)))
     .map((p) => {
       const w = (p as { workout?: { title?: string | null; duration_seconds?: number | null; elevation_gain_m?: number | null } | null }).workout;
       if (!w || p.user_id === user.id) return p;

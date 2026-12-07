@@ -118,7 +118,7 @@ export async function lireActions(
   const lectures = await Promise.all([
     toutes("ressentis", (a, b) => admin.from("notifications").select("id, user_id, created_at, data").in("user_id", ids).eq("type", "session_feedback").gte("created_at", decaler(depuis, -2) + "T00:00:00Z").order("id").range(a, b)),
     toutes("parcours", (a, b) => admin.from("user_routes").select("id, user_id, created_at, distance_km").in("user_id", ids).gte("created_at", depuisTs).order("id").range(a, b)),
-    toutes("publications", (a, b) => admin.from("activity_posts").select("id, user_id, created_at").in("user_id", ids).gte("created_at", depuisTs).order("id").range(a, b)),
+    toutes("publications", (a, b) => admin.from("activity_posts").select("id, user_id, created_at, body, photo_urls").in("user_id", ids).gte("created_at", depuisTs).order("id").range(a, b)),
     toutes("bravos", (a, b) => admin.from("post_kudos").select("post_id, user_id, created_at, post:activity_posts!post_kudos_post_id_fkey(user_id)").in("user_id", ids).gte("created_at", depuisTs).order("post_id").order("user_id").range(a, b)),
     toutes("commentaires", (a, b) => admin.from("post_comments").select("id, user_id, created_at, post:activity_posts!post_comments_post_id_fkey(user_id)").in("user_id", ids).gte("created_at", depuisTs).order("id").range(a, b)),
     toutes("suivis", (a, b) => admin.from("follows").select("follower_id, following_id, created_at").in("follower_id", ids).eq("status", "accepted").gte("created_at", depuisTs).order("follower_id").order("following_id").range(a, b)),
@@ -148,7 +148,13 @@ export async function lireActions(
   }
   // Un tracé de quelques mètres n'est pas un parcours.
   for (const r of parcours) if (Number(r.distance_km) >= 1) ajouteTs(r.user_id, "parcours", r.created_at);
-  for (const r of publications) ajouteTs(r.user_id, "publication", r.created_at);
+  // Depuis le 07/12/2026, chaque séance est partagée d'office et reçoit une ligne
+  // `activity_posts` VIDE au premier like : seule une publication écrite (un mot ou une photo)
+  // est une action du coureur. Sinon, être aimé rapporterait des points de publication.
+  for (const r of publications) {
+    const ecrite = String(r.body ?? "").trim() !== "" || (Array.isArray(r.photo_urls) && r.photo_urls.length > 0);
+    if (ecrite) ajouteTs(r.user_id, "publication", r.created_at);
+  }
   // Encourager, c'est encourager un AUTRE : se féliciter soi-même ne rapporte rien.
   for (const r of [...bravos, ...commentaires]) {
     const auteur = (r.post as { user_id?: string } | null)?.user_id;
