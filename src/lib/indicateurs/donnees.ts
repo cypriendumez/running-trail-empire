@@ -74,6 +74,7 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
   return {
     lang, aujourdhui, testVmaExclu, qualiteExclue,
     seances: ws,
+    seancesChronos: seancesVma.error ? null : (seancesVma.data ?? []) as NonNullable<DonneesFiche["seancesChronos"]>,
     historique: (historique.data ?? []) as Workout[],
     vfc: serie.lignes,
     metriqueVfc: serie.metrique,

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { PerfTabs } from "@/components/segments/PerfTabs";
 import { computeTrophies } from "@/lib/trophies/compute";
+import { coursesDeLObjectif } from "@/lib/streak/compute";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { TrophyWall, type TexteVitrine } from "@/components/trophies/TrophyWall";
 import { getAccountLang } from "@/lib/i18n/serverLang";
 import { T, fill } from "@/lib/i18n/translations";
@@ -33,8 +35,18 @@ export default async function TropheesPage() {
     .order("date", { ascending: false })
     .limit(2000);
 
+  // Les courses connues (objectif et course précédente) : le type de séance ne dit jamais « course ».
+  // En cas d'échec de lecture, le trophée se tait plutôt que d'inventer : il est journalisé.
+  const { data: objectif, error: eObjectif } = await sb.from("notifications").select("data")
+    .eq("user_id", user.id).eq("type", "race_objective")
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (eObjectif) await journaliserEchecUneFois(null, { source: "trophees", message: `race_objective: ${causeStable(eObjectif)}`, userId: user.id, url: "/dashboard/trophees" });
+  type Objectif = Parameters<typeof coursesDeLObjectif>[0] & { officielle?: unknown; precedente?: { officielle?: unknown } | null };
+  const o = (objectif?.data ?? null) as Objectif;
+  const courses = coursesDeLObjectif(o).map((c, i) => ({ ...c, officielle: i === 0 ? o?.officielle : o?.precedente?.officielle }));
+
   const seances = (workouts ?? []) as { distance_km: number | null; duration_seconds: number | null; elevation_gain_m: number | null }[];
-  const trophies = computeTrophies(seances as never);
+  const trophies = computeTrophies(seances as never, courses);
 
   const somme = (lire: (s: (typeof seances)[number]) => number | null | undefined) =>
     seances.reduce((t, s) => { const v = lire(s); return t + (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0); }, 0);
