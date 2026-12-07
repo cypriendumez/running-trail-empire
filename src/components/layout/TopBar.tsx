@@ -300,7 +300,9 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
                       return (
                         <li key={e.cle} className={`flex gap-3 px-4 py-3 ${e.lue ? "" : "bg-emerald-50/40"}`}>
                           <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600"><Icone className="h-3.5 w-3.5" /></span>
-                          <div className="min-w-0 flex-1">
+                          {/* Notification sociale : un clic ouvre la séance, commentaires dépliés. */}
+                          {e.lien ? (
+                            <Link href={e.lien} onClick={() => setOpenNotif(false)} className="min-w-0 flex-1 rounded-md hover:opacity-80">
                             <div className="text-sm font-medium text-zinc-900 truncate">{e.titre}</div>
                             {e.corps && <div className="text-xs text-zinc-500 line-clamp-2">{e.corps}</div>}
                             {/* Texte du modèle (analyse de séance, séance proposée par IA et publiée
@@ -308,7 +310,18 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
                                 art. 50 ; audit juridique du 30/11/2026). */}
                             {e.ia && <div data-ai-generated className="text-[11px] text-zinc-500 mt-0.5">{e.type !== "plan" ? mentionIa(lang) : e.iaPartiel ? mentionPlanIaPartiel(lang) : mentionPlanIa(lang)}</div>}
                             <div className="text-[11px] text-zinc-500 mt-0.5">{timeAgo(e.at, lang)}</div>
-                          </div>
+                            </Link>
+                          ) : (
+                            <div className="min-w-0 flex-1">
+                            <div className="text-sm font-medium text-zinc-900 truncate">{e.titre}</div>
+                            {e.corps && <div className="text-xs text-zinc-500 line-clamp-2">{e.corps}</div>}
+                            {/* Texte du modèle (analyse de séance, séance proposée par IA et publiée
+                                par l'éditeur) : la mention dans la langue du coureur (règlement IA,
+                                art. 50 ; audit juridique du 30/11/2026). */}
+                            {e.ia && <div data-ai-generated className="text-[11px] text-zinc-500 mt-0.5">{e.type !== "plan" ? mentionIa(lang) : e.iaPartiel ? mentionPlanIaPartiel(lang) : mentionPlanIa(lang)}</div>}
+                            <div className="text-[11px] text-zinc-500 mt-0.5">{timeAgo(e.at, lang)}</div>
+                            </div>
+                          )}
                           {/* Une croix par entrée : elle disparaît, et ne revient pas. */}
                           <button onClick={() => ecarter(e.cle)} aria-label={t("topbar.dismiss")} className="-mr-1 h-6 w-6 shrink-0 self-start rounded-md text-zinc-300 hover:bg-zinc-100 hover:text-zinc-600">
                             <X className="mx-auto h-3.5 w-3.5" />

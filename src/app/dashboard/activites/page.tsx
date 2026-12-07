@@ -19,8 +19,9 @@ import { T, fill } from "@/lib/i18n/translations";
 import { fmtNombre, SANS_VALEUR } from "@/lib/i18n/nombres";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { lireFilAmis, socialDesSeances, SOCIAL_VIDE } from "@/lib/social/seances";
+import { lireFilAmis, lireSeanceVisible, socialDesSeances, SOCIAL_VIDE, type SeanceAmi } from "@/lib/social/seances";
 import { BarreSociale } from "@/components/activity/BarreSociale";
+import { estUuid } from "@/lib/social/amisLiens";
 import { SOCIAL_I18N } from "@/components/activity/socialI18n";
 
 export const generateMetadata = metadataTitre("activites");
@@ -62,7 +63,7 @@ type Brut = {
   title_custom?: string | null;
 };
 
-export default async function ActivitesPage({ searchParams }: { searchParams: Promise<{ p?: string; vue?: string }> }) {
+export default async function ActivitesPage({ searchParams }: { searchParams: Promise<{ p?: string; vue?: string; seance?: string }> }) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
@@ -74,6 +75,8 @@ export default async function ActivitesPage({ searchParams }: { searchParams: Pr
   const page = Math.max(0, Math.min(200, Number(params.p ?? 0) || 0));
   // Deux onglets, comme Strava : « Moi » (mes séances) et « Amis » (le fil des gens que je suis).
   if (params.vue === "amis") return <FilAmis moi={user.id} page={page} lang={lang} />;
+  // Ouverte depuis une notification sociale : la séance seule, commentaires dépliés.
+  if (params.seance !== undefined) return <UneSeance moi={user.id} workoutId={String(params.seance).toLowerCase()} lang={lang} />;
   // Le TOTAL est compté à part. La page annonçait « 15 sorties enregistrées » à un
   // athlète qui en a 332 : la phrase décrivait la page, pas l'historique, et laissait
   // croire que la synchro avait perdu des séances.
@@ -231,7 +234,6 @@ function OngletsActivites({ actif, L }: { actif: "moi" | "amis"; L: { moi: strin
  * masqués sont retirés côté serveur par `lireFilAmis`.
  */
 async function FilAmis({ moi, page, lang }: { moi: string; page: number; lang: Awaited<ReturnType<typeof getAccountLang>> }) {
-  const d = T[lang];
   const S = SOCIAL_I18N[lang] ?? SOCIAL_I18N.fr;
   const fil = await lireFilAmis(createAdminClient(), moi, page, PAR_PAGE);
   const entete = (
@@ -271,28 +273,7 @@ async function FilAmis({ moi, page, lang }: { moi: string; page: number; lang: A
     <div className="mx-auto w-full max-w-4xl sm:px-4 sm:pb-8">
       {entete}
       <div className="space-y-3">
-        {fil.seances.map(({ workout: w, auteur, social }) => {
-          const km = nombre(w.distance_km), sec = nombre(w.duration_seconds), dplus = nombre(w.elevation_gain_m);
-          const kmh = vitesseKmh(km, sec);
-          const moyenne = seLitEnVitesse(w.sport ?? w.type)
-            ? { label: d["feed.speed"], valeur: kmh != null ? `${fmtNombre(kmh, lang, 1)} km/h` : SANS_VALEUR }
-            : { label: d["feed.pace"], valeur: km != null && sec != null && !w.sans_allure ? allure(sec, km, lang) : SANS_VALEUR };
-          const chiffres = [
-            { label: d["feed.distance"], valeur: km != null ? `${fmtNombre(km, lang, 1)} km` : SANS_VALEUR },
-            moyenne,
-            { label: d["feed.time"], valeur: sec != null ? duree(sec) : SANS_VALEUR },
-          ];
-          if (dplus != null) chiffres.push({ label: d["feed.elev"], valeur: `${Math.round(dplus)} m` });
-          const ligne: LigneFil = {
-            href: `/dashboard/athletes/${auteur.id}`,
-            sport: asSport(w.sport ?? w.type),
-            sportLisible: SPORT_LABEL_T[lang][asSport(w.sport ?? w.type)],
-            titre: nomAffiche(null, cleanActivityName(w.title), w.type || w.sport || d["feed.title"]),
-            dateLisible: formatDateCivile(w.date, lang, { weekday: "long", day: "numeric", month: "long" }),
-            carte: null, chiffres, auteur,
-          };
-          return <FeedCard key={w.id} ligne={ligne} sansTrace="" sansCarte pied={<BarreSociale workoutId={w.id} social={social} mien={false} />} />;
-        })}
+        {fil.seances.map((x) => <CarteSeanceAmi key={x.workout.id} seance={x} mien={false} lang={lang} />)}
       </div>
       <p className="mt-4 text-center text-xs text-zinc-500">{S.prive}</p>
       {fil.reste && (
@@ -303,6 +284,64 @@ async function FilAmis({ moi, page, lang }: { moi: string; page: number; lang: A
           </Link>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Une séance d'un autre athlète (ou la mienne ouverte depuis une notification) : chiffres
+ *  publics seulement, jamais de carte, la barre sociale dessous. */
+function CarteSeanceAmi({ seance: { workout: w, auteur, social }, mien, lang, ouvert = false }: { seance: SeanceAmi; mien: boolean; lang: Awaited<ReturnType<typeof getAccountLang>>; ouvert?: boolean }) {
+  const d = T[lang];
+  const km = nombre(w.distance_km), sec = nombre(w.duration_seconds), dplus = nombre(w.elevation_gain_m);
+  const kmh = vitesseKmh(km, sec);
+  const moyenne = seLitEnVitesse(w.sport ?? w.type)
+    ? { label: d["feed.speed"], valeur: kmh != null ? `${fmtNombre(kmh, lang, 1)} km/h` : SANS_VALEUR }
+    : { label: d["feed.pace"], valeur: km != null && sec != null && !w.sans_allure ? allure(sec, km, lang) : SANS_VALEUR };
+  const chiffres = [
+    { label: d["feed.distance"], valeur: km != null ? `${fmtNombre(km, lang, 1)} km` : SANS_VALEUR },
+    moyenne,
+    { label: d["feed.time"], valeur: sec != null ? duree(sec) : SANS_VALEUR },
+  ];
+  if (dplus != null) chiffres.push({ label: d["feed.elev"], valeur: `${Math.round(dplus)} m` });
+  const ligne: LigneFil = {
+    href: `/dashboard/athletes/${auteur.id}`,
+    sport: asSport(w.sport ?? w.type),
+    sportLisible: SPORT_LABEL_T[lang][asSport(w.sport ?? w.type)],
+    titre: nomAffiche(null, cleanActivityName(w.title), w.type || w.sport || d["feed.title"]),
+    dateLisible: formatDateCivile(w.date, lang, { weekday: "long", day: "numeric", month: "long" }),
+    carte: null, chiffres, auteur,
+  };
+  return <FeedCard ligne={ligne} sansTrace="" sansCarte pied={<BarreSociale workoutId={w.id} social={social} mien={mien} ouvertAuDepart={ouvert} />} />;
+}
+
+async function UneSeance({ moi, workoutId: brut, lang }: { moi: string; workoutId: string; lang: Awaited<ReturnType<typeof getAccountLang>> }) {
+  const S = SOCIAL_I18N[lang] ?? SOCIAL_I18N.fr;
+  // Un identifiant qui n'est pas un UUID n'interroge pas la base : il n'existe pas (et la base
+  // répondrait une erreur, affichée à tort comme une panne).
+  const workoutId = estUuid(brut) ? brut : null;
+  const lue = workoutId ? await lireSeanceVisible(createAdminClient(), moi, workoutId) : "introuvable";
+  return (
+    <div className="mx-auto w-full max-w-4xl sm:px-4 sm:pb-8">
+      <PerfTabs />
+      <OngletsActivites actif="amis" L={S} />
+      {lue === null ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+          <p className="text-sm text-amber-900">{S.seancePanne}</p>
+        </div>
+      ) : lue === "introuvable" ? (
+        <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center">
+          <p className="font-semibold text-zinc-900">{S.seanceIntrouvable}</p>
+        </div>
+      ) : (
+        <>
+          <CarteSeanceAmi key={lue.workout.id} seance={lue} mien={lue.mien} lang={lang} ouvert />
+          <p className="mt-4 text-center text-xs text-zinc-500">{S.prive}</p>
+        </>
+      )}
+      <div className="mt-6 text-center">
+        <Link href="/dashboard/activites?vue=amis" className="text-sm font-semibold text-emerald-700 hover:underline">{S.retourAmis}</Link>
+      </div>
     </div>
   );
 }

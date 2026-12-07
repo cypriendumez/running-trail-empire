@@ -209,6 +209,31 @@ export async function lireFilAmis(admin: SupabaseClient, moi: string, page: numb
   };
 }
 
+/**
+ * Une seule séance, ouverte depuis une notification (« Léa a aimé ta séance »). Mêmes règles
+ * que le fil : `accesSeance` d'abord, colonnes publiques seulement, détails masqués par
+ * l'auteur retirés. `"introuvable"` = invisible ou inexistante (on ne dit pas laquelle) ;
+ * `null` = panne.
+ */
+export async function lireSeanceVisible(admin: SupabaseClient, lecteur: string, workoutId: string): Promise<(SeanceAmi & { mien: boolean }) | "introuvable" | null> {
+  const acces = await accesSeance(admin, lecteur, workoutId);
+  if (!acces.ok) return acces.statut === 404 ? "introuvable" : null;
+  const [{ data: w, error: eW }, reglages, fiches, social] = await Promise.all([
+    admin.from("workouts").select(COLONNES_ACTIVITE_PUBLIQUE).eq("id", workoutId).maybeSingle(),
+    lireReglages(admin, [acces.auteur]), fichesDe(admin, [acces.auteur]), socialDesSeances(admin, lecteur, [workoutId]),
+  ]);
+  if (eW || reglages === null || fiches === null || social === null) return null;
+  if (!w) return "introuvable";
+  const seance = { ...(w as unknown as SeanceAmi["workout"]), id: String((w as { id: string }).id) };
+  return {
+    // Ma propre séance : rien à me cacher. Celle d'un autre : ses détails masqués restent au serveur.
+    workout: acces.soiMeme ? seance : appliquerDetailsMasques(seance, normaliserDetails(reglages.get(acces.auteur)?.detailsMasques)),
+    auteur: fiches.get(acces.auteur) ?? { id: acces.auteur, nom: "Athlète", avatar: null },
+    social: social.get(workoutId) ?? SOCIAL_VIDE,
+    mien: acces.soiMeme,
+  };
+}
+
 // ── ACCÈS À UNE SÉANCE ───────────────────────────────────────────────────────
 export type AccesSeance =
   | { ok: true; auteur: string; soiMeme: boolean; suit: boolean; estSuivi: boolean; prive: boolean; reglage: VisibiliteActivites; post: { id: string; visibility: Visibilite; vide: boolean } | null }

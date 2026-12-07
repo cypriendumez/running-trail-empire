@@ -7,6 +7,7 @@ import { canComment, cleanBody, MAX_COMMENT } from "@/lib/social/feed";
 import { verdictGrossierete } from "@/lib/social/moderation";
 import { bloquesPour } from "@/lib/social/blocages";
 import { estUuid } from "@/lib/social/amisLiens";
+import { autoriserPartage } from "@/lib/auth/limiteur";
 
 /**
  * LIKES, COMMENTAIRES ET @MENTIONS SOUS UNE SÉANCE (07/12/2026).
@@ -127,6 +128,12 @@ export async function POST(req: Request) {
       user.id, acces.prive, { suit: acces.suit, estSuivi: acces.estSuivi },
     );
     if (!autorise) return NextResponse.json({ error: "Ce compte est privé : seuls ses amis peuvent commenter.", motif: "compte_prive" }, { status: 403 });
+    // Une rafale de commentaires (script, doigt coincé) inonderait les notifications de
+    // l'auteur et des mentionnés : 10 par minute et par athlète, compteur partagé en base.
+    // Après les refus (vide, grossier, compte privé) : seul un commentaire qui part compte.
+    if (!(await autoriserPartage(admin, `commentaire:${user.id}`, COMMENTAIRES_PAR_MINUTE, 60_000))) {
+      return NextResponse.json({ error: "Doucement : trop de commentaires d'affilée. Réessaie dans une minute.", motif: "debit" }, { status: 429 });
+    }
 
     const postId = acces.post?.id ?? await assurerPost(admin, workoutId, acces.auteur, VISIBILITE_AUTO);
     if (!postId) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
@@ -175,6 +182,7 @@ export async function POST(req: Request) {
  * réglage COURANT.
  */
 const VISIBILITE_AUTO = "followers" as const;
+const COMMENTAIRES_PAR_MINUTE = 10;
 
 /** Les gens que `moi` peut mentionner, retrouvés dans le texte. */
 async function mentionnesDe(admin: ReturnType<typeof createAdminClient>, moi: string, texte: string): Promise<string[]> {

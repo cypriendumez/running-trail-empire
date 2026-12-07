@@ -44,14 +44,14 @@ function TexteAvecMentions({ texte }: { texte: string }) {
   return <>{morceaux.map((m, i) => (i % 2 === 1 ? <span key={i} className="font-semibold text-emerald-700">{m}</span> : <span key={i}>{m}</span>))}</>;
 }
 
-export function BarreSociale({ workoutId, social, mien }: { workoutId: string; social: SocialSeanceClient; mien: boolean }) {
+export function BarreSociale({ workoutId, social, mien, ouvertAuDepart = false }: { workoutId: string; social: SocialSeanceClient; mien: boolean; ouvertAuDepart?: boolean }) {
   const { lang } = useT();
   const L = SOCIAL_I18N[lang] ?? SOCIAL_I18N.fr;
   const [aime, setAime] = useState(social.aime);
   const [kudos, setKudos] = useState(social.kudos);
   const [nbCom, setNbCom] = useState(social.commentaires);
   const [masquee, setMasquee] = useState(social.masquee);
-  const [ouvert, setOuvert] = useState(false);
+  const [ouvert, setOuvert] = useState(ouvertAuDepart);
   const [occupe, setOccupe] = useState(false);
   const enVol = useRef(false);
 
@@ -211,7 +211,7 @@ function Commentaires({ workoutId, seanceMienne, onNombre }: { workoutId: string
     setEnvoi(false);
     // Le texte ne s'efface que s'il est parti. Le message d'erreur est dans la langue du
     // coureur (le serveur répond en français).
-    if (!r?.ok || !j?.commentaire) { toast.error(r?.status === 403 ? L.erreurPrive : r?.status === 422 ? L.erreurGrossier : L.panne); return; }
+    if (!r?.ok || !j?.commentaire) { toast.error(r?.status === 403 ? L.erreurPrive : r?.status === 422 ? L.erreurGrossier : r?.status === 429 ? L.tropVite : L.panne); return; }
     setItems((l) => [...(l ?? []), j.commentaire as Commentaire]);
     setTexte(""); setRequete(null); onNombre(1);
   }
