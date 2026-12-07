@@ -18,6 +18,10 @@ import { getAccountLang } from "@/lib/i18n/serverLang";
 import { T, fill } from "@/lib/i18n/translations";
 import { fmtNombre, SANS_VALEUR } from "@/lib/i18n/nombres";
 import { metadataTitre } from "@/lib/i18n/titresPages";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { lireFilAmis, socialDesSeances, SOCIAL_VIDE } from "@/lib/social/seances";
+import { BarreSociale } from "@/components/activity/BarreSociale";
+import { SOCIAL_I18N } from "@/components/activity/socialI18n";
 
 export const generateMetadata = metadataTitre("activites");
 
@@ -58,14 +62,18 @@ type Brut = {
   title_custom?: string | null;
 };
 
-export default async function ActivitesPage({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
+export default async function ActivitesPage({ searchParams }: { searchParams: Promise<{ p?: string; vue?: string }> }) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
   const lang = await getAccountLang(sb, user.id);
   const d = T[lang];
+  const S = SOCIAL_I18N[lang] ?? SOCIAL_I18N.fr;
+  const params = await searchParams;
 
-  const page = Math.max(0, Math.min(200, Number((await searchParams).p ?? 0) || 0));
+  const page = Math.max(0, Math.min(200, Number(params.p ?? 0) || 0));
+  // Deux onglets, comme Strava : « Moi » (mes séances) et « Amis » (le fil des gens que je suis).
+  if (params.vue === "amis") return <FilAmis moi={user.id} page={page} lang={lang} />;
   // Le TOTAL est compté à part. La page annonçait « 15 sorties enregistrées » à un
   // athlète qui en a 332 : la phrase décrivait la page, pas l'historique, et laissait
   // croire que la synchro avait perdu des séances.
@@ -112,6 +120,9 @@ export default async function ActivitesPage({ searchParams }: { searchParams: Pr
     }
   }
 
+  // Likes et commentaires de mes séances. Une panne : la barre n'apparaît pas (jamais « 0 like »).
+  const social = await socialDesSeances(createAdminClient(), user.id, seances.map((s) => String(s.id)));
+
   const lignes: LigneFil[] = seances.map((s) => {
     const km = nombre(s.distance_km), sec = nombre(s.duration_seconds);
     const dplus = nombre(s.elevation_gain_m);
@@ -152,6 +163,7 @@ export default async function ActivitesPage({ searchParams }: { searchParams: Pr
       {/* Pas de marge haute en plus de celle du tableau de bord : les deux s'additionnaient
           en 56 px de vide au-dessus des onglets, et la carte de la première sortie
           tombait à moitié sous la ligne de flottaison (signalé le 05/12/2026). */}
+      <OngletsActivites actif="moi" L={S} />
       <header className="mb-4">
         <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">{d["feed.title"]}</h1>
         <p className="mt-1 text-sm text-zinc-500">
@@ -171,7 +183,13 @@ export default async function ActivitesPage({ searchParams }: { searchParams: Pr
       ) : (
         <>
           <div className="space-y-3">
-            {lignes.map((l) => <FeedCard key={l.href + l.dateLisible} ligne={l} sansTrace={d["feed.noTrace"]} />)}
+            {lignes.map((l, i) => {
+              const id = String(seances[i].id);
+              return (
+                <FeedCard key={l.href + l.dateLisible} ligne={l} sansTrace={d["feed.noTrace"]}
+                  pied={social ? <BarreSociale workoutId={id} social={social.get(id) ?? SOCIAL_VIDE} mien /> : null} />
+              );
+            })}
           </div>
           {/* MENTION OBLIGATOIRE. Les vignettes ne sont pas des cartes Leaflet : elles
               n'ont pas le bandeau d'attribution intégré, et l'oublier reviendrait à
@@ -191,6 +209,99 @@ export default async function ActivitesPage({ searchParams }: { searchParams: Pr
             </div>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** Les deux onglets du haut. Des liens (pas un état client) : chaque vue a son adresse. */
+function OngletsActivites({ actif, L }: { actif: "moi" | "amis"; L: { moi: string; amis: string } }) {
+  const classe = (on: boolean) => `flex-1 rounded-lg px-4 py-2 text-center text-sm font-semibold transition ${on ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800"}`;
+  return (
+    <nav className="mb-4 flex max-w-xs gap-1 rounded-xl bg-zinc-100 p-1" aria-label={`${L.moi} / ${L.amis}`}>
+      <Link href="/dashboard/activites" className={classe(actif === "moi")} aria-current={actif === "moi" ? "page" : undefined}>{L.moi}</Link>
+      <Link href="/dashboard/activites?vue=amis" className={classe(actif === "amis")} aria-current={actif === "amis" ? "page" : undefined}>{L.amis}</Link>
+    </nav>
+  );
+}
+
+/**
+ * LE FIL « AMIS » : les séances des coureurs que je suis, avec likes, commentaires et
+ * @mentions. Jamais leur tracé GPS (règle de `confidentialite.ts`), et leurs détails
+ * masqués sont retirés côté serveur par `lireFilAmis`.
+ */
+async function FilAmis({ moi, page, lang }: { moi: string; page: number; lang: Awaited<ReturnType<typeof getAccountLang>> }) {
+  const d = T[lang];
+  const S = SOCIAL_I18N[lang] ?? SOCIAL_I18N.fr;
+  const fil = await lireFilAmis(createAdminClient(), moi, page, PAR_PAGE);
+  const entete = (
+    <>
+      <PerfTabs />
+      <OngletsActivites actif="amis" L={S} />
+      <header className="mb-4">
+        <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">{S.amis}</h1>
+        <p className="mt-1 text-sm text-zinc-500">{S.amisSous}</p>
+      </header>
+    </>
+  );
+  if (fil === null) {
+    return (
+      <div className="mx-auto w-full max-w-4xl sm:px-4 sm:pb-8">
+        {entete}
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+          <p className="text-sm text-amber-900">{S.amisPanne}</p>
+        </div>
+      </div>
+    );
+  }
+  if (!fil.seances.length) {
+    return (
+      <div className="mx-auto w-full max-w-4xl sm:px-4 sm:pb-8">
+        {entete}
+        <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center">
+          <p className="font-semibold text-zinc-900">{fil.suivis === 0 ? S.amisVide : S.amisAucuneSeance}</p>
+          {fil.suivis === 0 && <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">{S.amisVideSous}</p>}
+          <Link href="/dashboard/communaute" className="mt-5 inline-block rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700">{S.trouver}</Link>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="mx-auto w-full max-w-4xl sm:px-4 sm:pb-8">
+      {entete}
+      <div className="space-y-3">
+        {fil.seances.map(({ workout: w, auteur, social }) => {
+          const km = nombre(w.distance_km), sec = nombre(w.duration_seconds), dplus = nombre(w.elevation_gain_m);
+          const kmh = vitesseKmh(km, sec);
+          const moyenne = seLitEnVitesse(w.sport ?? w.type)
+            ? { label: d["feed.speed"], valeur: kmh != null ? `${fmtNombre(kmh, lang, 1)} km/h` : SANS_VALEUR }
+            : { label: d["feed.pace"], valeur: km != null && sec != null && !w.sans_allure ? allure(sec, km, lang) : SANS_VALEUR };
+          const chiffres = [
+            { label: d["feed.distance"], valeur: km != null ? `${fmtNombre(km, lang, 1)} km` : SANS_VALEUR },
+            moyenne,
+            { label: d["feed.time"], valeur: sec != null ? duree(sec) : SANS_VALEUR },
+          ];
+          if (dplus != null) chiffres.push({ label: d["feed.elev"], valeur: `${Math.round(dplus)} m` });
+          const ligne: LigneFil = {
+            href: `/dashboard/athletes/${auteur.id}`,
+            sport: asSport(w.sport ?? w.type),
+            sportLisible: SPORT_LABEL_T[lang][asSport(w.sport ?? w.type)],
+            titre: nomAffiche(null, cleanActivityName(w.title), w.type || w.sport || d["feed.title"]),
+            dateLisible: formatDateCivile(w.date, lang, { weekday: "long", day: "numeric", month: "long" }),
+            carte: null, chiffres, auteur,
+          };
+          return <FeedCard key={w.id} ligne={ligne} sansTrace="" sansCarte pied={<BarreSociale workoutId={w.id} social={social} mien={false} />} />;
+        })}
+      </div>
+      <p className="mt-4 text-center text-xs text-zinc-500">{S.prive}</p>
+      {fil.reste && (
+        <div className="mt-6 text-center">
+          <Link href={`/dashboard/activites?vue=amis&p=${page + 1}`}
+            className="inline-block rounded-xl border border-zinc-300 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-700 transition hover:border-zinc-400 hover:bg-zinc-50">
+            {S.plus}
+          </Link>
+        </div>
       )}
     </div>
   );

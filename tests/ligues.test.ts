@@ -322,7 +322,11 @@ const BASE: Record<string, Lignes> = {
     { id: "r2", user_id: MOI, created_at: "2026-12-01T11:00:00Z", distance_km: 0.4 },
   ],
   // Lundi 30/11 à 0 h 30 à Paris = dimanche 29/11 23:30 UTC : c'est la semaine du 30/11.
-  activity_posts: [{ id: "p1", user_id: MOI, created_at: "2026-11-29T23:30:00Z" }],
+  activity_posts: [
+    { id: "p1", user_id: MOI, created_at: "2026-11-29T23:30:00Z", body: "Belle sortie", photo_urls: [] },
+    // Ligne créée d'office au premier like reçu (07/12/2026) : ce n'est pas une publication.
+    { id: "p0", user_id: MOI, created_at: "2026-12-02T10:00:00Z", body: null, photo_urls: [] },
+  ],
   post_kudos: [
     { post_id: "p1", user_id: MOI, created_at: "2026-12-01T10:00:00Z", post: { user_id: MOI } },
     { post_id: "p2", user_id: MOI, created_at: "2026-12-01T10:00:00Z", post: { user_id: AUTRE } },
@@ -353,7 +357,7 @@ testAsync("lireActions : vraie séance, autre coureur, fuseau, plan repos compri
   const o = parCle(actions.get(MOI) ?? []);
   assert.deepEqual(o.ressenti, ["2026-12-01"], "seul le ressenti d'une VRAIE séance compte, au jour de la séance");
   assert.deepEqual(o.parcours, ["2026-12-01"], "un tracé de 400 m n'est pas un parcours");
-  assert.deepEqual(o.publication, ["2026-11-30"], "0 h 30 à Paris le lundi, c'est lundi");
+  assert.deepEqual(o.publication, ["2026-11-30"], "0 h 30 à Paris le lundi, c'est lundi ; une séance seulement aimée n'est pas une publication");
   assert.deepEqual(o.encouragement, ["2026-12-01"], "se féliciter soi-même ne rapporte rien");
   assert.deepEqual(o.ami, ["2026-12-01"], "un suivi par coureur, et seulement accepté");
   assert.deepEqual(o.avisAppli, ["2026-12-03"], "une action datée de demain ne compte pas");

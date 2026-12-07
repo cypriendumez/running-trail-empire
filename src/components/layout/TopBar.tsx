@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, Search, User, Settings, LogOut, CheckCheck, Flag, Route as RouteIcon, Loader2, X, MessageSquare, CalendarCheck, Activity, LifeBuoy } from "lucide-react";
+import { Bell, Search, User, Settings, LogOut, CheckCheck, Flag, Route as RouteIcon, Loader2, X, MessageSquare, CalendarCheck, Activity, LifeBuoy, Heart } from "lucide-react";
 import { EVENEMENT_AIDE } from "@/components/support/evenement";
 import { colorOf } from "@/lib/avatarColors";
 // « Date à venir » existe déjà, traduit, dans le dictionnaire de l'onglet Courses : le
@@ -172,7 +172,7 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
     router.refresh();
   }
 
-  const IconeDe = { message: MessageSquare, plan: CalendarCheck, analyse: Activity } as const;
+  const IconeDe = { message: MessageSquare, plan: CalendarCheck, analyse: Activity, social: Heart } as const;
 
   // L'horodatage des notifications était calculé ICI, en français en dur — une TROISIÈME
   // copie de `timeAgo`, alors que `lib/utils/time` en tient déjà une version traduite.

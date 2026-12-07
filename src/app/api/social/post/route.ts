@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { estLigneDeSeance } from "@/lib/social/seances";
 import { cleanBody, isPublishable, MAX_BODY, type Visibility } from "@/lib/social/feed";
 import { verdictGrossierete } from "@/lib/social/moderation";
 
@@ -67,6 +69,24 @@ export async function POST(req: Request) {
     const { data: w } = await sb.from("workouts")
       .select("id").eq("id", workoutId).eq("user_id", user.id).maybeSingle();
     if (!w) return NextResponse.json({ error: "Séance introuvable" }, { status: 404 });
+    // Une séance est déjà partagée à mes abonnés (onglet « Amis ») : la publier dans le
+    // Club n'a de sens qu'avec un mot ou une photo. Une ligne sans rien serait prise pour
+    // le social de la séance (`estLigneDeSeance`) et n'apparaîtrait nulle part.
+    if (!body && photoUrls.length === 0) {
+      return NextResponse.json({ error: "Ajoute un mot ou une photo : ta séance est déjà visible par tes abonnés." }, { status: 400 });
+    }
+    // Un like ou un commentaire a pu créer la ligne de la séance (vide) : on la complète,
+    // sinon l'index unique sur `workout_id` refuserait la publication (409 à tort).
+    const admin = createAdminClient();
+    const { data: ligne, error: eL } = await admin.from("activity_posts")
+      .select("id, user_id, body, photo_urls").eq("workout_id", workoutId).maybeSingle();
+    if (eL) return NextResponse.json({ error: "Publication impossible" }, { status: 500 });
+    if (ligne && String(ligne.user_id) === user.id && estLigneDeSeance(ligne)) {
+      const { error: eU } = await admin.from("activity_posts")
+        .update({ body, visibility, photo_urls: photoUrls }).eq("id", ligne.id).eq("user_id", user.id);
+      if (eU) return NextResponse.json({ error: "Publication impossible" }, { status: 500 });
+      return NextResponse.json({ id: ligne.id });
+    }
   }
 
   const { data, error } = await sb.from("activity_posts")
