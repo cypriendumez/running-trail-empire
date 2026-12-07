@@ -108,9 +108,9 @@ export function paceOf(durationSeconds?: number | null, distanceKm?: number | nu
   if (!durationSeconds || !distanceKm || distanceKm <= 0) return null;
   const secPerKm = durationSeconds / distanceKm;
   if (!Number.isFinite(secPerKm) || secPerKm <= 0 || secPerKm > 3600) return null;
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
-  return s === 60 ? `${m + 1}'00"` : `${m}'${String(s).padStart(2, "0")}"`;
+  const m = Math.floor(Math.round(secPerKm) / 60);
+  const s = Math.round(secPerKm) % 60;
+  return `${m}'${String(s).padStart(2, "0")}"`;
 }
 
 export type WorkoutSummary = {

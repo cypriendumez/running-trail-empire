@@ -30,7 +30,7 @@ const hhmm = (s: number) => {
   return h > 0 ? `${h}h ${String(m).padStart(2, "0")}` : `${m} min`;
 };
 const pace = (sec: number, km: number) => {
-  const p = sec / km, m = Math.floor(p / 60), s = Math.round(p % 60);
+  const p = sec / km, m = Math.floor(Math.round(p) / 60), s = (Math.round(p) % 60);
   return s === 60 ? `${m + 1}:00 /km` : `${m}:${String(s).padStart(2, "0")} /km`;
 };
 /** Meilleurs efforts à vélo : la distance, pas le nom d'une course à pied. */
