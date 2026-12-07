@@ -23,9 +23,12 @@ export function weekBounds(now = new Date()): { weekStart: string; weekEnd: stri
   return { weekStart: iso(monday), weekEnd: iso(sunday) };
 }
 
+/** Bonus de la plus longue sortie de la semaine : 15 pts dès 20 km, 7 pts dès 10 km. */
+export const bonusSortieLongue = (longestKm: number): number => (longestKm >= 20 ? 15 : longestKm >= 10 ? 7 : 0);
+
 // Score hebdo. numeric(5,2) en base → plafonné < 1000.
 export function weeklyScore(m: { km: number; elevM: number; sessions: number; longestKm: number }): number {
-  const raw = m.km * 1 + m.elevM / 100 + m.sessions * 5 + (m.longestKm >= 20 ? 15 : m.longestKm >= 10 ? 7 : 0);
+  const raw = m.km * 1 + m.elevM / 100 + m.sessions * 5 + bonusSortieLongue(m.longestKm);
   return Math.min(999.99, Math.round(raw * 100) / 100);
 }
 
@@ -56,9 +59,11 @@ export function palierDuScore(moyenne: number): Palier {
 
 type SeanceLigue = { date: string; distance_km?: number | null; elevation_gain_m?: number | null };
 
-/** Le score d'une semaine (lundi `debut`, AAAA-MM-JJ) : les séances fournies doivent être de la
- *  course à pied — la ligue est une ligue de course (le vélo y comptait jusqu'au 07/12/2026). */
-export function scoreDeLaSemaine(seances: readonly SeanceLigue[], debut: string): number {
+/** Le détail du score d'une semaine (lundi `debut`, AAAA-MM-JJ), poste par poste, pour que le
+ *  coureur voie D'OÙ viennent ses points. Les séances fournies doivent être de la course à pied —
+ *  la ligue est une ligue de course (le vélo y comptait jusqu'au 07/12/2026). */
+export type DetailScore = { km: number; dplus: number; jours: number; longueKm: number; bonus: number; total: number };
+export function detailDeLaSemaine(seances: readonly SeanceLigue[], debut: string): DetailScore {
   const fin = decaler(debut, 7);
   let km = 0, elevM = 0, longestKm = 0;
   const jours = new Set<string>();
@@ -71,16 +76,44 @@ export function scoreDeLaSemaine(seances: readonly SeanceLigue[], debut: string)
     if (Number.isFinite(e) && e > 0) elevM += e;
     jours.add(d);
   }
-  return weeklyScore({ km, elevM, sessions: jours.size, longestKm });
+  return {
+    km: Math.round(km * 10) / 10, dplus: Math.round(elevM), jours: jours.size,
+    longueKm: Math.round(longestKm * 10) / 10, bonus: bonusSortieLongue(longestKm),
+    total: weeklyScore({ km, elevM, sessions: jours.size, longestKm }),
+  };
 }
 
-/** Le palier d'un coureur : la moyenne de ses {@link SEMAINES_PALIER} dernières semaines complètes. */
-export function palierDesSeances(seances: readonly SeanceLigue[], now = new Date()): { palier: Palier; moyenne: number } {
+/** Le score d'une semaine (voir {@link detailDeLaSemaine}). */
+export function scoreDeLaSemaine(seances: readonly SeanceLigue[], debut: string): number {
+  return detailDeLaSemaine(seances, debut).total;
+}
+
+/** Le palier d'un coureur : la moyenne de ses {@link SEMAINES_PALIER} dernières semaines complètes.
+ *  `semaines` : le score de chacune, de la plus ancienne à la plus récente. */
+export function palierDesSeances(seances: readonly SeanceLigue[], now = new Date()): { palier: Palier; moyenne: number; semaines: number[] } {
   const { weekStart } = weekBounds(now);
-  let total = 0;
-  for (let i = 1; i <= SEMAINES_PALIER; i++) total += scoreDeLaSemaine(seances, decaler(weekStart, -7 * i));
+  const semaines: number[] = [];
+  for (let i = SEMAINES_PALIER; i >= 1; i--) semaines.push(scoreDeLaSemaine(seances, decaler(weekStart, -7 * i)));
+  const total = semaines.reduce((a, b) => a + b, 0);
   const moyenne = Math.round((total / SEMAINES_PALIER) * 10) / 10;
-  return { palier: palierDuScore(moyenne), moyenne };
+  return { palier: palierDuScore(moyenne), moyenne, semaines };
+}
+
+/**
+ * CE QU'IL FAUT VISER CETTE SEMAINE (07/12/2026, audit de la page Ligues).
+ * Lundi prochain, la moyenne portera sur les 3 dernières semaines complètes ET la semaine en
+ * cours : pour atteindre un seuil S, cette semaine doit valoir au moins 4 × S − (somme des 3).
+ * `monter` : pour entrer dans le palier suivant (null au Diamant) ; `rester` : pour garder le
+ * palier actuel (null en Bronze, on ne descend pas plus bas). Jamais négatif.
+ */
+export function cibleDeLaSemaine(semaines: readonly number[], palier: Palier): { monter: number | null; rester: number | null } {
+  const trois = semaines.slice(-(SEMAINES_PALIER - 1)).reduce((a, b) => a + b, 0);
+  const besoin = (seuil: number) => Math.max(0, Math.ceil(SEMAINES_PALIER * seuil - trois));
+  const suivant = PALIERS[PALIERS.indexOf(palier) + 1];
+  return {
+    monter: suivant ? besoin(SEUILS_PALIER[suivant]) : null,
+    rester: palier === "bronze" ? null : besoin(SEUILS_PALIER[palier]),
+  };
 }
 
 function decaler(iso: string, jours: number): string {
