@@ -62,8 +62,8 @@ export function peutVoirProfil(o: { soiMeme: boolean; prive: boolean; etat: Etat
  *                  choix de Cyprien : un compte privé reste réservé à ses abonnés acceptés) ;
  *  · « abonnes » : seulement les abonnés acceptés ;
  *  · « moi »     : personne d'autre.
- * Seuls sortent date, titre, sport, distance, durée, dénivelé et allure : jamais la FC,
- * le tracé GPS, les notes ni le ressenti.
+ * Sortent date, titre, sport, distance, durée, dénivelé, allure, montre et photos ; le tracé
+ * et la commune de départ seulement pour les abonnés acceptés. Jamais la FC, les notes ni le ressenti.
  */
 export type VisibiliteActivites = "tous" | "abonnes" | "moi";
 export const VISIBILITES_ACTIVITES: readonly VisibiliteActivites[] = ["tous", "abonnes", "moi"];
