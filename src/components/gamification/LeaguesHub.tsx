@@ -4,7 +4,9 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Trophy, Zap, TrendingUp, Lock, CheckCircle, Flame, Medal,
-  MapPin, Calendar, BarChart2, Target, Mountain, CalendarClock, AlertTriangle, Award, Footprints, CalendarDays, Route } from "lucide-react";
+  MapPin, Calendar, BarChart2, Target, Mountain, CalendarClock, AlertTriangle, Award, Footprints, CalendarDays, Route,
+  CalendarCheck, MessageSquareHeart, Map as IconeCarte, Share2, HandHeart, UserPlus, Star, ChevronRight, type LucideIcon } from "lucide-react";
+import Link from "next/link";
 import { iconeBadge, iconeDefi, ICONE_PALIER } from "./iconesLigues";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
@@ -89,6 +91,19 @@ function Avatar({ name, url, size = 8 }: { name: string; url?: string; size?: nu
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 type DetailScore = { km: number; dplus: number; jours: number; longueKm: number; bonus: number; total: number };
+/** Les points d'actions de la semaine (`src/lib/leagues/actions.ts`, recopié ici : composant client). */
+type PointsActions = { lignes: { cle: string; n: number; pts: number }[]; brut: number; total: number };
+
+/** Chaque action : son icône et l'écran où la faire. */
+const ACTIONS: { cle: string; I: LucideIcon; href: string }[] = [
+  { cle: "plan", I: CalendarCheck, href: "/dashboard/calendrier" },
+  { cle: "ressenti", I: MessageSquareHeart, href: "/dashboard" },
+  { cle: "parcours", I: IconeCarte, href: "/dashboard/trail" },
+  { cle: "publication", I: Share2, href: "/dashboard/communaute" },
+  { cle: "encouragement", I: HandHeart, href: "/dashboard/communaute" },
+  { cle: "ami", I: UserPlus, href: "/dashboard/communaute" },
+  { cle: "avisAppli", I: Star, href: "/avis" },
+];
 
 /** Allure en min/km → « m:ss », en secondes ENTIÈRES : 4,999 min/km s'affichait « 4:60 ». */
 export function formaterAllure(p: number): string {
@@ -99,13 +114,16 @@ export function formaterAllure(p: number): string {
 
 /** Les lignes du détail de la semaine, chacune à une décimale, et un total qui est LEUR somme :
  *  le total brut du moteur (10,04 km + 12,34 pts de D+…) s'affichait 0,1 au-dessus des lignes. */
-export function lignesDuDetail(s: DetailScore): { lignes: { cle: string; n: number; pts: number }[]; total: number } {
+export function lignesDuDetail(s: DetailScore, actions?: PointsActions | null): { lignes: { cle: string; n: number; pts: number }[]; total: number } {
   const un = (x: number) => Math.round(x * 10) / 10;
   const lignes = [
     { cle: "week.km", n: s.km, pts: un(s.km) },
     { cle: "week.dplus", n: s.dplus, pts: un(s.dplus / 100) },
     { cle: "week.days", n: s.jours, pts: s.jours * 5 },
     ...(s.bonus > 0 ? [{ cle: "week.long", n: s.longueKm, pts: s.bonus }] : []),
+    // Les actions, puis ce que le plafond retire : le total reste la somme des lignes affichées.
+    ...(actions?.lignes ?? []).map((l) => ({ cle: `act.${l.cle}.l`, n: l.n, pts: l.pts })),
+    ...(actions && actions.brut > actions.total ? [{ cle: "act.plafond", n: actions.total, pts: actions.total - actions.brut }] : []),
   ];
   return { lignes, total: un(lignes.reduce((a, l) => a + l.pts, 0)) };
 }
@@ -113,10 +131,14 @@ export function lignesDuDetail(s: DetailScore): { lignes: { cle: string; n: numb
 export function LeaguesHub({
   userId, profile, myMembership, leagueMembers, computedBadges,
   autoChallenges, stats, records, enPanne = false, palier = null,
-  seuils, totalMembres = 0, classementEnPanne = false,
+  seuils, totalMembres = 0, classementEnPanne = false, bareme, plafondActions,
 }: {
+  /** Barème des points d'actions (points par action, maximum compté par semaine). */
+  bareme: Record<string, { pts: number; max: number }>;
+  /** Plafond hebdomadaire de toutes les actions réunies. */
+  plafondActions: number;
   /** Le palier lu sur les 4 dernières semaines complètes, le détail de la semaine en cours et ce qu'elle doit valoir. */
-  palier?: { palier: string; moyenne: number; seuilSuivant: number | null; seuilActuel: number; semaine: DetailScore; cible: { monter: number | null; rester: number | null } } | null;
+  palier?: { palier: string; moyenne: number; seuilSuivant: number | null; seuilActuel: number; semaine: DetailScore; actions: PointsActions; cible: { monter: number | null; rester: number | null } } | null;
   /** Seuils de moyenne de chaque palier (moteur des ligues), passés par le serveur. */
   seuils: Record<string, number>;
   /** Nombre de membres de la ligue (compté par la base, pas par la liste reçue). */
@@ -289,11 +311,11 @@ export function LeaguesHub({
                 <div className="rounded-2xl bg-zinc-50 p-3">
                   <div className="mb-2 flex items-baseline justify-between">
                     <span className="text-sm font-semibold text-zinc-900">{d["week.title"]}</span>
-                    <span className="text-lg font-semibold tabular-nums text-zinc-900">{dec(lignesDuDetail(palier.semaine).total)} <span className="text-xs font-normal text-zinc-500">pts</span></span>
+                    <span className="text-lg font-semibold tabular-nums text-zinc-900">{dec(lignesDuDetail(palier.semaine, palier.actions).total)} <span className="text-xs font-normal text-zinc-500">pts</span></span>
                   </div>
                   <ul className="space-y-1 text-[13px] text-zinc-600">
-                    {lignesDuDetail(palier.semaine).lignes.map((l) => (
-                      <li key={l.cle} className="flex justify-between"><span>{fillT(d[l.cle], { n: dec(l.n) })}</span><span className="tabular-nums">+{dec(l.pts)}</span></li>
+                    {lignesDuDetail(palier.semaine, palier.actions).lignes.map((l) => (
+                      <li key={l.cle} className="flex justify-between"><span>{fillT(d[l.cle], { n: dec(l.n) })}</span><span className="tabular-nums">{l.pts < 0 ? "−" : "+"}{dec(Math.abs(l.pts))}</span></li>
                     ))}
                   </ul>
                 </div>
@@ -371,6 +393,38 @@ export function LeaguesHub({
                   )}
                 </div>
               )}
+            </div>
+
+            {/* Gagne des points : chaque action, ce qu'elle rapporte, où la faire, et où tu en es. */}
+            <div className="col-span-12 bento-card">
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Star className="w-4 h-4 text-zinc-400" /> {d["act.title"]}</h3>
+                {palier && <span className="text-xs tabular-nums text-zinc-500">{fillT(d["act.semaine"], { n: dec(palier.actions.total), m: plafondActions })}</span>}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {ACTIONS.map(({ cle, I, href }) => {
+                  const b = bareme[cle];
+                  if (!b) return null;
+                  const fait = palier?.actions.lignes.find((l) => l.cle === cle)?.n ?? 0;
+                  const plein = fait >= b.max;
+                  return (
+                    <Link key={cle} href={href}
+                      className={`group flex items-center gap-3 rounded-2xl border p-3 transition ${plein ? "border-emerald-200 bg-emerald-50/50" : "border-zinc-200 bg-white hover:border-zinc-300"}`}>
+                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${plein ? "bg-emerald-100 text-emerald-700" : "bg-zinc-100 text-zinc-600"}`}><I className="h-4 w-4" /></span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="truncate text-sm font-semibold text-zinc-900">{d[`act.${cle}.t`]}</span>
+                          <span className="shrink-0 text-xs font-semibold tabular-nums text-emerald-700">+{b.pts}</span>
+                        </div>
+                        <div className="text-xs text-zinc-500">{d[`act.${cle}.d`]}</div>
+                        {palier && <div className="mt-1 text-[11px] tabular-nums text-zinc-400">{fillT(d["act.compte"], { n: fait, m: b.max })}</div>}
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-zinc-300 group-hover:text-zinc-500" />
+                    </Link>
+                  );
+                })}
+              </div>
+              <p className="mt-3 text-xs text-zinc-500">{fillT(d["act.regle"], { m: plafondActions })}</p>
             </div>
 
             {/* Échelle des ligues : chaque palier avec son seuil de moyenne. */}

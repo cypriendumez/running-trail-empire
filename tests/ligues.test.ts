@@ -7,7 +7,9 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { classer, palierDuScore, palierDesSeances, scoreDeLaSemaine, detailDeLaSemaine, cibleDeLaSemaine, SEUILS_PALIER, weekBounds } from "../src/lib/leagues/engine";
+import { classer, palierDuScore, palierDesSeances, scoreDeLaSemaine, detailDeLaSemaine, cibleDeLaSemaine, scoreTotal, SEUILS_PALIER, weekBounds } from "../src/lib/leagues/engine";
+import { pointsDesActions, lireActions, BAREME, PLAFOND_ACTIONS, type Action } from "../src/lib/leagues/actions";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { formaterAllure, lignesDuDetail } from "../src/components/gamification/LeaguesHub";
 
 let passed = 0; const fails: string[] = [];
@@ -91,7 +93,7 @@ test("le moteur ne compte que la course, écrit le palier en lisant son erreur, 
   assert.doesNotMatch(wf, /cat reponse\.json/, "journal public : la réponse ne s'imprime pas");
   const page = code("src/app/dashboard/leagues/page.tsx");
   assert.match(page, /const coursesPalier = \(palierRes\.data \?\? \[\]\)\.filter\(\(w\) => isRun\(w\.sport\)\);/);
-  assert.match(page, /palierRes\.error \? null : palierDesSeances\(coursesPalier, maintenantAthlete\)/);
+  assert.match(page, /palierRes\.error \|\| eActions \? null : palierDesSeances\(coursesPalier, maintenantAthlete, mesActions\)/);
   assert.match(page, /palier=\{palier\}/);
 });
 
@@ -158,7 +160,7 @@ test("allure et défis de la semaine : une vraie sortie, la semaine du coureur",
   assert.match(page, /weeksElapsed: semainesEntamees/);
   // Une seule semaine pour la carte, le classement et les défis : celle du coureur.
   assert.match(page, /const \{ weekStart \} = weekBounds\(maintenantAthlete\);/);
-  assert.match(page, /palierDesSeances\(coursesPalier, maintenantAthlete\)/);
+  assert.match(page, /palierDesSeances\(coursesPalier, maintenantAthlete, mesActions\)/);
   assert.match(page, /const serieEnPanne = Boolean\(streakPlanRes\.error \|\| workoutsRes\.error\);/);
 });
 
@@ -195,12 +197,179 @@ test("« Ta semaine » : les lignes affichées s'additionnent au total affiché"
   assert.deepEqual(avecBonus.lignes.map((l) => l.cle), ["week.km", "week.dplus", "week.days", "week.long"]);
   assert.equal(avecBonus.total, 21.5 + 0.4 + 5 + 15);
   const hub = code("src/components/gamification/LeaguesHub.tsx");
-  assert.match(hub, /\{dec\(lignesDuDetail\(palier\.semaine\)\.total\)\}/, "le total affiché est celui des lignes");
+  assert.match(hub, /\{dec\(lignesDuDetail\(palier\.semaine, palier\.actions\)\.total\)\}/, "le total affiché est celui des lignes");
   assert.match(hub, /\{d\["lb\.fresh"\]\}/, "le classement dit qu'il est calculé la nuit");
   assert.equal([...readFileSync("src/components/gamification/leaguesI18n.ts", "utf8").matchAll(/"lb\.fresh":/g)].length, 5);
   // Un blocage cache le nom dans le classement comme ailleurs ; panne des blocages = anonyme.
   assert.match(code("src/app/dashboard/leagues/page.tsx"), /const bloques = await bloquesPour\(admin, user\.id\);/);
 });
 
-console.log(`\n${passed} test(s) de ligue passé(s), ${fails.length} échec(s)`);
-if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
+// ── Points d'actions (07/12/2026) ───────────────────────────────────────────
+const act = (cle: Action["cle"], jour: string): Action => ({ cle, jour });
+
+test("points d'actions : un par jour pour le plan et le ressenti, un maximum par action, un plafond", () => {
+  const p = pointsDesActions([
+    act("ressenti", "2026-12-07"), act("ressenti", "2026-12-07"), act("ressenti", "2026-12-08"),
+    act("plan", "2026-12-07"), act("plan", "2026-12-07"),
+    act("parcours", "2026-12-08"), act("parcours", "2026-12-09"), act("parcours", "2026-12-10"),
+    act("ressenti", "2026-12-06"), act("ressenti", "2026-12-14"), // hors de la semaine
+  ], "2026-12-07");
+  const pts = Object.fromEntries(p.lignes.map((l) => [l.cle, [l.n, l.pts]]));
+  assert.deepEqual(pts.ressenti, [2, 2 * BAREME.ressenti.pts], "deux ressentis le même jour = un");
+  assert.deepEqual(pts.plan, [1, BAREME.plan.pts]);
+  assert.deepEqual(pts.parcours, [BAREME.parcours.max, BAREME.parcours.max * BAREME.parcours.pts], "pas plus que le maximum de la semaine");
+  assert.equal(p.brut, p.lignes.reduce((a, l) => a + l.pts, 0));
+  assert.equal(p.total, Math.min(p.brut, PLAFOND_ACTIONS));
+  // Tout au maximum : le plafond s'applique.
+  const tout = (Object.keys(BAREME) as Action["cle"][]).flatMap((cle) =>
+    Array.from({ length: 7 }, (_, k) => act(cle, `2026-12-${String(7 + k).padStart(2, "0")}`)));
+  const plein = pointsDesActions(tout, "2026-12-07");
+  assert.ok(plein.brut > PLAFOND_ACTIONS);
+  assert.equal(plein.total, PLAFOND_ACTIONS, "une semaine d'actions ne dépasse pas le plafond");
+  assert.equal(pointsDesActions([], "2026-12-07").total, 0);
+});
+
+test("le score de la semaine = course + actions plafonnées, et le palier en tient compte", () => {
+  const s = [w("2026-12-08", 10)];
+  assert.equal(scoreTotal(s, [act("plan", "2026-12-08")], "2026-12-07"), scoreDeLaSemaine(s, "2026-12-07") + BAREME.plan.pts);
+  // Quatre semaines de plan suivi tous les jours, sans courir : 21 pts/semaine.
+  const plan: Action[] = [];
+  for (let k = 0; k < 28; k++) plan.push(act("plan", new Date(Date.UTC(2026, 10, 9 + k)).toISOString().slice(0, 10)));
+  const { moyenne, semaines } = palierDesSeances([], LUNDI, plan);
+  assert.deepEqual(semaines, [21, 21, 21, 21]);
+  assert.equal(moyenne, 21);
+  assert.equal(palierDesSeances([w("2026-11-10", 0.5)], LUNDI, plan).palier, "bronze");
+});
+
+test("« Ta semaine » avec les actions : lignes, plafond affiché, somme juste", () => {
+  const det = detailDeLaSemaine([w("2026-12-08", 9.94, 1234)], "2026-12-07");
+  const actions = { lignes: [{ cle: "plan", n: 7, pts: 21 }, { cle: "avisAppli", n: 1, pts: 20 }, { cle: "parcours", n: 1, pts: 10 }], brut: 51, total: 40 };
+  const { lignes, total } = lignesDuDetail(det, actions);
+  assert.deepEqual(lignes.map((l) => l.cle), ["week.km", "week.dplus", "week.days", "act.plan.l", "act.avisAppli.l", "act.parcours.l", "act.plafond"]);
+  assert.equal(lignes.at(-1)!.pts, -11, "le plafond se voit, il ne s'efface pas en silence");
+  assert.equal(total, 27.2 + 40);
+});
+
+test("les actions viennent de tables écrites par l'application, sans tricherie possible", () => {
+  const a = code("src/lib/leagues/actions.ts");
+  // Le comportement (triche, fuseau, plan) est prouvé par la fausse base plus bas.
+  assert.doesNotMatch(a, /community_routes|route_reviews/, "pas de points pour une action qui n'a pas d'écran");
+  const moteur = code("src/lib/leagues/engine.ts");
+  assert.match(moteur, /if \(erreur\) \{\s*await journaliserEchecUneFois\(admin, \{ source: "ligues", message: `actions:/, "le calcul de nuit s'arrête sur une lecture d'actions en échec");
+  assert.match(moteur, /score: scoreTotal\(parAthlete\.get\(u\.id\) \?\? \[\], actionsPar\.get\(u\.id\) \?\? \[\], weekStart\)/);
+  assert.match(moteur, /palierDesSeances\(parAthlete\.get\(u\.id\) \?\? \[\], new Date\(\), actionsPar\.get\(u\.id\) \?\? \[\]\)/);
+  const page = code("src/app/dashboard/leagues/page.tsx");
+  assert.match(page, /await lireActions\(admin, \[user\.id\],/, "la page lit SES actions avec la même fonction que la nuit");
+  // Avis récompensé : la mention doit exister dans les 5 langues et dire le bon nombre de points.
+  const form = readFileSync("src/components/avis/AvisForm.tsx", "utf8");
+  const mentions = [...form.matchAll(/points: "([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(mentions.length, 5);
+  for (const m of mentions) assert.ok(m.includes(String(BAREME.avisAppli.pts)), `mention d'avis récompensé fausse : ${m}`);
+  assert.match(code("src/components/avis/AvisForm.tsx"), /\{t\.points\}/, "la mention est affichée");
+});
+
+// ── lireActions sur une FAUSSE base : ce qui compte, et ce qui ne compte pas ──────────────
+// Chaque table renvoie ses lignes ; `notifications` se distingue par son filtre `type`.
+type Lignes = Record<string, unknown>[];
+function fausseBase(tables: Record<string, Lignes>, enPanne?: string): SupabaseClient {
+  return {
+    from(table: string) {
+      let cle = table;
+      let tri: { col: string; asc: boolean } | null = null; // le PREMIER tri demandé, comme la base
+      const trier = (l: Lignes) => !tri ? l : [...l].sort((x, y) => {
+        const a = String(x[tri!.col]), b = String(y[tri!.col]);
+        return (a < b ? -1 : a > b ? 1 : 0) * (tri!.asc ? 1 : -1);
+      });
+      let sansAttente = false; // `.eq("status", "accepted")` : on retire les demandes en attente
+      const q = {
+        select: () => q, in: () => q, gte: () => q,
+        order: (col: string, o?: { ascending?: boolean }) => { tri ??= { col, asc: o?.ascending !== false }; return q; },
+        eq: (col: string, v: unknown) => { if (col === "type") cle = `${table}:${v}`; if (col === "status" && v === "accepted") sansAttente = true; return q; },
+        range: (a: number) => Promise.resolve(cle === enPanne
+          ? { data: null, error: { message: "panne simulée" } }
+          : { data: a === 0 ? trier((tables[cle] ?? []).filter((l) => !sansAttente || l.status === "accepted")) : [], error: null }),
+      };
+      return q;
+    },
+  } as unknown as SupabaseClient;
+}
+const MOI = "u1", AUTRE = "u2", BLESSE = "u4";
+const BASE: Record<string, Lignes> = {
+  workouts: [
+    { id: "w1", user_id: MOI, date: "2026-12-01", sport: "Run", type: "Run", duration_seconds: 2400, distance_km: 8 },
+    { id: "w4", user_id: BLESSE, date: "2026-12-01", sport: "Run", type: "Run", duration_seconds: 2400, distance_km: 8 },
+    { id: "w9", user_id: AUTRE, date: "2026-12-02", sport: "Run", type: "Run", duration_seconds: 2400, distance_km: 8 },
+  ],
+  "notifications:session_feedback": [
+    { id: 1, user_id: MOI, created_at: "2026-12-01T19:00:00Z", data: { date: "2026-12-05", workout_id: "w1" } }, // vraie séance, date du navigateur FAUSSE
+    { id: 2, user_id: MOI, created_at: "2026-12-02T19:00:00Z", data: { date: "2026-12-03", pain: ["genou"] } }, // douleur SANS séance : ne protège rien
+    { id: 4, user_id: BLESSE, created_at: "2026-12-01T19:00:00Z", data: { date: "2026-12-01", workout_id: "w4", pain: ["genou"] } }, // douleur sur une vraie séance
+    { id: 3, user_id: MOI, created_at: "2026-12-02T19:00:00Z", data: { date: "2026-12-02", workout_id: "w9" } }, // séance d'un autre
+  ],
+  // Le plan : séance le 01/12 (faite), repos le 02/12 (respecté). Pour le 02/12, une prescription
+  // PLUS ANCIENNE disait « Footing » : c'est la plus récente du créneau qui compte.
+  "notifications:coach_session": [
+    { id: 12, user_id: MOI, created_at: "2026-11-20T05:00:00Z", data: { date: "2026-12-02", sessionType: "Footing" } },
+    { id: 10, user_id: MOI, created_at: "2026-11-30T05:00:00Z", data: { date: "2026-12-02", sessionType: "Repos" } },
+    { id: 11, user_id: MOI, created_at: "2026-11-30T05:00:00Z", data: { date: "2026-12-01", sessionType: "Footing" } },
+    // Le 03/12, un footing non couru : MOI n'a déclaré qu'une douleur sans séance (il ne compte
+    // pas) ; BLESSE l'a déclarée sur sa séance du 01/12 (« protégé » : il compte).
+    { id: 13, user_id: MOI, created_at: "2026-11-30T05:00:00Z", data: { date: "2026-12-03", sessionType: "Footing" } },
+    { id: 14, user_id: BLESSE, created_at: "2026-11-30T05:00:00Z", data: { date: "2026-12-03", sessionType: "Footing" } },
+  ],
+  user_routes: [
+    { id: "r1", user_id: MOI, created_at: "2026-12-01T10:00:00Z", distance_km: 6 },
+    { id: "r2", user_id: MOI, created_at: "2026-12-01T11:00:00Z", distance_km: 0.4 },
+  ],
+  // Lundi 30/11 à 0 h 30 à Paris = dimanche 29/11 23:30 UTC : c'est la semaine du 30/11.
+  activity_posts: [{ id: "p1", user_id: MOI, created_at: "2026-11-29T23:30:00Z" }],
+  post_kudos: [
+    { post_id: "p1", user_id: MOI, created_at: "2026-12-01T10:00:00Z", post: { user_id: MOI } },
+    { post_id: "p2", user_id: MOI, created_at: "2026-12-01T10:00:00Z", post: { user_id: AUTRE } },
+  ],
+  post_comments: [],
+  follows: [
+    { follower_id: MOI, following_id: AUTRE, created_at: "2026-12-01T10:00:00Z", status: "accepted" },
+    { follower_id: MOI, following_id: AUTRE, created_at: "2026-12-02T10:00:00Z", status: "accepted" },
+    { follower_id: MOI, following_id: "u3", created_at: "2026-12-02T10:00:00Z", status: "pending" }, // compte privé, en attente
+  ],
+  "notifications:avis": [{ id: 20, user_id: MOI, created_at: "2026-12-03T10:00:00Z" }, { id: 21, user_id: MOI, created_at: "2026-12-09T10:00:00Z" }], // le 2e est À VENIR
+  "notifications:race_objective": [],
+};
+const parCle = (l: readonly Action[]) => {
+  const o: Record<string, string[]> = {};
+  for (const a of l) (o[a.cle] ??= []).push(a.jour);
+  for (const k in o) o[k].sort();
+  return o;
+};
+const asynchrones: Promise<void>[] = [];
+function testAsync(nom: string, fn: () => Promise<void>) {
+  asynchrones.push(fn().then(() => { passed++; console.log(`  OK ${nom}`); },
+    (e) => { fails.push(`${nom} — ${(e as Error).message}`); console.log(`  ✗ ${nom}`); }));
+}
+testAsync("lireActions : vraie séance, autre coureur, fuseau, plan repos compris, suivi unique", async () => {
+  const { actions, erreur } = await lireActions(fausseBase(BASE), [MOI, BLESSE], "2026-11-30", "2026-12-08", "Europe/Paris");
+  assert.equal(erreur, null);
+  const o = parCle(actions.get(MOI) ?? []);
+  assert.deepEqual(o.ressenti, ["2026-12-01"], "seul le ressenti d'une VRAIE séance compte, au jour de la séance");
+  assert.deepEqual(o.parcours, ["2026-12-01"], "un tracé de 400 m n'est pas un parcours");
+  assert.deepEqual(o.publication, ["2026-11-30"], "0 h 30 à Paris le lundi, c'est lundi");
+  assert.deepEqual(o.encouragement, ["2026-12-01"], "se féliciter soi-même ne rapporte rien");
+  assert.deepEqual(o.ami, ["2026-12-01"], "un suivi par coureur, et seulement accepté");
+  assert.deepEqual(o.avisAppli, ["2026-12-03"], "une action datée de demain ne compte pas");
+  assert.deepEqual(o.plan, ["2026-12-01", "2026-12-02"], "séance faite, repos respecté (prescription la plus récente) ; une douleur sans séance ne protège rien");
+  const b = parCle(actions.get(BLESSE) ?? []);
+  assert.deepEqual(b.plan, ["2026-12-03"], "séance évitée sur une douleur déclarée après une vraie séance : protégé");
+  assert.deepEqual(b.ressenti, ["2026-12-01"], "chaque coureur a SES actions");
+});
+testAsync("lireActions : une lecture en échec rend une erreur, jamais zéro point", async () => {
+  for (const t of ["follows", "notifications:coach_session", "workouts"]) {
+    const { erreur } = await lireActions(fausseBase(BASE, t), [MOI], "2026-11-30", "2026-12-08", "Europe/Paris");
+    assert.ok(erreur, `panne de ${t} non signalée`);
+  }
+});
+
+Promise.all(asynchrones).then(() => {
+  console.log(`\n${passed} test(s) de ligue passé(s), ${fails.length} échec(s)`);
+  if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
+});

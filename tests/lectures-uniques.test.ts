@@ -101,6 +101,7 @@ test("les lectures de liste de l'objectif passent par plusRecentParCoureur, avec
     "src/app/api/cron/heure-depart/route.ts": /const aChercher = objectifsAChercher\(plusRecentParCoureur\(lignes\), aujourdhui\);/,
     "src/app/api/cron/resultats-course/route.ts": /const concernes = plusRecentParCoureur\(data\)[\s\S]{0,160}?\.filter\(\(r\) => courseATraiter/,
     "src/app/admin/coach/page.tsx": /for \(const r of plusRecentParCoureur\(\(objRes\.data \?\? \[\]\)/,
+    "src/lib/leagues/actions.ts": /objPar = new Map\(plusRecentParCoureur\(objectifs as/,
   };
   for (const f of new Set(listes)) {
     assert.ok(SITES[f], `${f} : nouvelle lecture de liste de l'objectif, à dédoublonner (plusRecentParCoureur) et à ajouter ici`);
