@@ -11,7 +11,8 @@
 //  interaction (ou si on la masque) : les compteurs de likes et de commentaires sont tenus
 //  par les déclencheurs de la migration 019 (`trg_kudos_compteur`, `trg_comments_compteur`).
 //  ⚠️ Ce qui sort vers un AUTRE athlète : les colonnes publiques de la séance (jamais la FC,
-//  le tracé GPS, les notes ni le ressenti), détails masqués retirés côté serveur.
+//  les notes ni le ressenti), détails masqués retirés côté serveur. Le tracé et la commune
+//  de départ ne partent qu'à l'athlète et à ses abonnés acceptés (`enrichirSeances`).
 // ─────────────────────────────────────────────────────────────────────────────
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
