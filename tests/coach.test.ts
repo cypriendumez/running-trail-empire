@@ -2997,6 +2997,25 @@ test("un compte vide ne reçoit AUCUN trophée", () => {
   assert.deepEqual(computeTrophies([]), []);
   assert.deepEqual(computeTrophies([W({ distance_km: 0, duration_seconds: 0 })]).filter(t => t.kind !== "palier"), []);
 });
+test("une course connue et courue décroche « Courses terminées » (audit du 07/12/2026)", () => {
+  // `workouts.type` est un rôle (easy, trail…) qui ne vaut jamais « race » : le trophée était
+  // impossible, marathon de Lille en 2h41 compris. Il se lit sur les courses CONNUES (objectif).
+  const marathon = W({ date: "2026-10-25", title: "Lille Course à pied", type: "easy", distance_km: 42.467, duration_seconds: 9696 });
+  const echauffement = W({ date: "2026-10-25", type: "easy", distance_km: 2.1, duration_seconds: 777 });
+  const lille = { date: "2026-10-25", distanceKm: 42.2, officielle: true };
+  assert.equal(computeTrophies([marathon, echauffement]).filter((t) => t.kind === "course").length, 0, "prémisse : sans course connue, rien");
+  const t = computeTrophies([marathon, echauffement], [lille]).find((x) => x.kind === "course");
+  assert.equal(t?.value, "1", "le marathon couru compte, une fois, sans son échauffement");
+  assert.match(t?.detail ?? "", /Lille/);
+  // Un défi personnel n'est pas une course ; un footing ce jour-là (< moitié) non plus ; ni le vélo.
+  assert.equal(computeTrophies([marathon], [{ ...lille, officielle: false }]).filter((x) => x.kind === "course").length, 0);
+  assert.equal(computeTrophies([echauffement], [lille]).filter((x) => x.kind === "course").length, 0);
+  assert.equal(computeTrophies([W({ date: "2026-10-25", sport: "Ride", distance_km: 60, duration_seconds: 7200 })], [lille]).filter((x) => x.kind === "course").length, 0);
+  // La page lit bien l'objectif et le passe au calcul.
+  const page = codeOf("src/app/dashboard/trophees/page.tsx");
+  assert.match(page, /computeTrophies\(seances as never, courses\)/);
+  assert.match(page, /eq\("type", "race_objective"\)/);
+});
 test("les sports qui ne sont pas de la course ne décernent rien", () => {
   // 200 km de vélo ne font pas un coureur de 200 km.
   assert.deepEqual(computeTrophies([W({ sport: "Ride", distance_km: 200, duration_seconds: 25000 })]), []);

@@ -311,6 +311,7 @@ export default async function DashboardPage() {
       hrv={vfc.lignes}
       metriqueVfc={vfc.metrique}
       workouts={workoutsRes.data ?? []}
+      seancesChronos={seancesVmaRes.error ? null : (seancesVmaRes.data ?? []) as { date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null }[]}
       plan={planRes.data}
       prWorkouts={prRes.data ?? []}
       premiereSeance={(premiereRes.data as { date?: string } | null)?.date ?? null}

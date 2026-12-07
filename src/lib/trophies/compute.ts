@@ -219,9 +219,39 @@ export function bestVolume(workouts: TrophyWorkout[]): Trophy | null {
   };
 }
 
-/** Courses terminées, reconnues par le type de séance. */
-export function raceTrophies(workouts: TrophyWorkout[]): Trophy[] {
-  const races = workouts.filter((w) => /race|course|compétition|competition/i.test(`${w.type ?? ""}`));
+/** Une course connue de l'athlète : son objectif, ou la course que cet objectif a remplacée. */
+export type CourseConnue = { date?: unknown; distanceKm?: unknown; officielle?: unknown };
+
+/**
+ * Courses terminées.
+ *
+ * ⚠️ LE TYPE DE SÉANCE NE DIT JAMAIS « COURSE » (audit du 07/12/2026). `workouts.type` est un
+ * RÔLE déduit du sport (`roleOf` : easy, trail, recovery…) : le filtre sur /race|course/ ne
+ * trouvait rien, et le trophée était impossible à obtenir, marathon de Lille en 2h41 compris.
+ * Une séance est une course quand elle tombe le jour d'une course CONNUE de l'athlète (son
+ * objectif ou la course précédente, `coursesDeLObjectif`), officielle, et couvre au moins la
+ * moitié de sa distance : la même règle que la récupération d'après-course (`lib/coach/apresCourse`).
+ * Un défi personnel (`officielle: false`) n'est pas une course. Une séance par jour au plus.
+ */
+export function raceTrophies(workouts: TrophyWorkout[], courses: readonly CourseConnue[] = []): Trophy[] {
+  const parDate = new Map<string, TrophyWorkout>();
+  const retenir = (w: TrophyWorkout) => {
+    const d = String(w.date).slice(0, 10);
+    const deja = parDate.get(d);
+    if (!deja || (Number(w.distance_km) || 0) > (Number(deja.distance_km) || 0)) parDate.set(d, w);
+  };
+  for (const w of workouts) if (/race|course|compétition|competition/i.test(`${w.type ?? ""}`)) retenir(w);
+  for (const c of courses) {
+    if (c?.officielle === false) continue;
+    const d = String(c?.date ?? "").slice(0, 10);
+    const km = Number(c?.distanceKm);
+    if (d.length < 10 || !Number.isFinite(km) || km <= 0) continue;
+    const couru = workouts
+      .filter((w) => isRunLike(w) && String(w.date).slice(0, 10) === d && Number(w.distance_km) >= km * 0.5)
+      .sort((a, b) => (Number(b.distance_km) || 0) - (Number(a.distance_km) || 0))[0];
+    if (couru) retenir(couru);
+  }
+  const races = [...parDate.values()];
   if (!races.length) return [];
   const derniere = races.reduce((a, b) => (Date.parse(b.date) > Date.parse(a.date) ? b : a));
   return [{
@@ -235,10 +265,10 @@ export function raceTrophies(workouts: TrophyWorkout[]): Trophy[] {
 }
 
 /** Vitrine complète, du plus marquant au plus anecdotique. */
-export function computeTrophies(workouts: TrophyWorkout[]): Trophy[] {
+export function computeTrophies(workouts: TrophyWorkout[], courses: readonly CourseConnue[] = []): Trophy[] {
   const valides = workouts.filter((w) => w.date && Number.isFinite(Date.parse(w.date)));
   return [
-    ...raceTrophies(valides),
+    ...raceTrophies(valides, courses),
     ...chronoRecords(valides),
     ...personalRecords(valides),
     ...cumulativeMilestones(valides),
