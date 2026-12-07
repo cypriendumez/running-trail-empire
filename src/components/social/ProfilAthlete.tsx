@@ -70,7 +70,7 @@ export function chiffresActivite(a: ActivitePublique): { k: "distance" | "duree"
   const s = typeof a.duration_seconds === "number" && a.duration_seconds > 0 ? a.duration_seconds : null;
   if (km) out.push({ k: "distance", v: `${km.toFixed(2).replace(".", ",")} km` });
   if (s) {
-    const h = Math.floor(s / 3600), mi = Math.floor((s % 3600) / 60), se = Math.round(s % 60);
+    const h = Math.floor(Math.round(s) / 3600), mi = Math.floor((Math.round(s) % 3600) / 60), se = (Math.round(s) % 60);
     out.push({ k: "duree", v: h > 0 ? `${h} h ${String(mi).padStart(2, "0")}` : `${mi} min ${String(se).padStart(2, "0")}` });
   }
   // L'allure n'a de sens qu'à pied, et seulement si distance ET durée sont mesurées.

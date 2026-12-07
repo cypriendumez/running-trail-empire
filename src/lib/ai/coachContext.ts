@@ -38,7 +38,7 @@ import { traduireDouleur } from "@/lib/coach/painZonesI18n";
 
 /** « 4 h 24 » — une dette se lit en heures, pas en 264 minutes. */
 const dureeLoc = (min: number, l: Lang) => {
-  const h = Math.floor(min / 60), m = Math.round(min % 60);
+  const h = Math.floor(Math.round(min) / 60), m = (Math.round(min) % 60);
   if (l === "en") return h ? `${h}h${String(m).padStart(2, "0")}` : `${m}min`;
   if (l === "de") return h ? `${h} Std. ${m} Min.` : `${m} Min.`;
   return h ? `${h} h ${String(m).padStart(2, "0")}` : `${m} min`;
@@ -1282,7 +1282,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
 
   // Allures cibles calculées depuis la VMA (repli si zones non stockées).
   // À la sensation (grossesse) : aucune allure chiffrée, comme sans VMA — « au ressenti » partout.
-  const paceAt = (pct: number) => { if (!vma || sensation) return "?"; const s = 3600 / (vma * pct / 100); return `${Math.floor(s / 60)}'${String(Math.round(s % 60)).padStart(2, "0")}`; };
+  const paceAt = (pct: number) => { if (!vma || sensation) return "?"; const s = 3600 / (vma * pct / 100); return `${Math.floor(Math.round(s) / 60)}'${String((Math.round(s) % 60)).padStart(2, "0")}`; };
   /**
    * L'allure de footing affichée et prescrite : la MESURE d'abord, le modèle ensuite.
    * `easyPaceSource` dit laquelle a servi — un athlète doit pouvoir savoir si son
@@ -1296,9 +1296,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // kiné, coût d'une séance, plancher des footings) : `allureCalcul`, jamais écrite (@HeadCoach, 23/11/2026 : masquer
   // n'est pas effacer ; les sorties d'une grossesse sous « 40 min au plus » tombaient à 15 min).
   const easyPaceSansMasque = easyPaceMesure != null
-    ? `${Math.floor(easyPaceMesure / 60)}'${String(Math.round(easyPaceMesure % 60)).padStart(2, "0")}`
+    ? `${Math.floor(Math.round(easyPaceMesure) / 60)}'${String((Math.round(easyPaceMesure) % 60)).padStart(2, "0")}`
     // Hors sensation, `paceAt(70)` tel quel ; à la sensation (où `paceAt` rend « ? »), le même calcul.
-    : vma ? (sensation ? (() => { const s = 3600 / (vma * 70 / 100); return `${Math.floor(s / 60)}'${String(Math.round(s % 60)).padStart(2, "0")}`; })() : paceAt(70)) : null;
+    : vma ? (sensation ? (() => { const s = 3600 / (vma * 70 / 100); return `${Math.floor(Math.round(s) / 60)}'${String((Math.round(s) % 60)).padStart(2, "0")}`; })() : paceAt(70)) : null;
   const easyPaceLisible = sensation ? null : easyPaceSansMasque;
   /**
    * Allure d'une RÉPÉTITION, plafonnée par ce que l'athlète a réellement produit.
@@ -1315,11 +1315,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     const anchor = paceCurve?.best?.find((b) => Math.abs(b.m - meters) / meters <= 0.25);
     const floorSec = anchor ? anchor.sec / (anchor.m / 1000) : null;
     const sec = floorSec != null ? Math.max(target, floorSec) : target;
-    return `${Math.floor(sec / 60)}'${String(Math.round(sec % 60)).padStart(2, "0")}`;
+    return `${Math.floor(Math.round(sec) / 60)}'${String((Math.round(sec) % 60)).padStart(2, "0")}`;
   };
   const computedPaces = vma ? `Z1 récup ~${paceAt(60)} · Z2 endurance ~${paceAt(70)} · seuil ~${paceAt(85)} · VMA ~${paceAt(100)} (min/km)` : null;
   // Chronos théoriques au potentiel actuel (% VMA soutenable par distance) → réalisme + allures.
-  const predict = (km: number, pct: number) => { if (!vma) return "?"; const sec = km / (vma * pct / 100) * 3600; const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.round(sec % 60); return h ? `${h}h${String(m).padStart(2, "0")}` : `${m}'${String(s).padStart(2, "0")}`; };
+  const predict = (km: number, pct: number) => { if (!vma) return "?"; const sec = km / (vma * pct / 100) * 3600; const h = Math.floor(Math.round(sec) / 3600), m = Math.floor((Math.round(sec) % 3600) / 60), s = (Math.round(sec) % 60); return h ? `${h}h${String(m).padStart(2, "0")}` : `${m}'${String(s).padStart(2, "0")}`; };
   const predictions = vma ? `5K ~${predict(5, 93)} · 10K ~${predict(10, 90)} · semi ~${predict(21.1, 85)} · marathon ~${predict(42.2, 80)}` : null;
 
   // ── BOUCLE ADAPTATIVE — prescrit (séances coach) vs réalisé (workouts) ──
@@ -1435,7 +1435,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // souvent estimée. Quand elle existe, elle prime.
   const pc = paceCurve;
   const csMs = num(pc?.criticalSpeed);
-  const fmtPace = (secPerKm: number) => `${Math.floor(secPerKm / 60)}'${String(Math.round(secPerKm % 60)).padStart(2, "0")}`;
+  const fmtPace = (secPerKm: number) => `${Math.floor(Math.round(secPerKm) / 60)}'${String((Math.round(secPerKm) % 60)).padStart(2, "0")}`;
   // ⚠️ UN TEST DE LACTATE PASSE DEVANT (lib/coach/lactate) : il MESURE le seuil, la vitesse
   // critique l'ajuste sur des efforts. Six mois au plus ; sinon, la vitesse critique.
   // À la sensation, elle n'est ni affichée ni prescrite, mais elle borne encore la DOSE (plafond de Daniels, `progMin`) :
@@ -1445,7 +1445,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const thresholdPace = sensation ? null : thresholdPaceCalcul;
   const bestLine = pc?.best?.length
     ? pc.best.map(b => {
-        const t = b.sec, mm = Math.floor(t / 60), ss = Math.round(t % 60);
+        const t = b.sec, mm = Math.floor(Math.round(t) / 60), ss = (Math.round(t) % 60);
         const per = t / (b.m / 1000);
         return `${b.m >= 1000 ? `${b.m / 1000} km` : `${b.m} m`} en ${mm}:${String(ss).padStart(2, "0")} (${fmtPace(per)}/km)`;
       }).join(" · ")
@@ -3271,7 +3271,7 @@ ${bestLine ? `- 🏅 MEILLEURS EFFORTS RÉELS (42 j) : ${bestLine}\n` : ""}${lim
   // s'écrivait « premier km à 0'00 », une allure inventée (@Sparring, 09/11/2026).
   if (!objective || daysToRace == null || daysToRace < 0 || daysToRace > 35 || !(objective.targetSeconds > 0) || !(objective.distanceKm > 0)) return "";
   const goalSec = objective.targetSeconds / objective.distanceKm;      // s/km visés
-  const fmt = (sc: number) => `${Math.floor(sc / 60)}'${String(Math.round(sc % 60)).padStart(2, "0")}`;
+  const fmt = (sc: number) => `${Math.floor(Math.round(sc) / 60)}'${String((Math.round(sc) % 60)).padStart(2, "0")}`;
   // Négative split : partir 2-3 % au-dessus de l'allure cible et finir en dessous. C'est
   // la stratégie qui produit le plus de records personnels, et la plus dure à tenir sans
   // l'avoir répétée — d'où la simulation à l'entraînement.

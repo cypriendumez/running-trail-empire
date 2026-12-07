@@ -209,7 +209,7 @@ export function durationForType(type: string): number {
 
 // %VMA cible par zone (cohérent avec coachContext : Z1 60 %, Z2 70 %, seuil 86 %, VMA 100 %).
 const ZONE_VMA_PCT: Record<number, number> = { 1: 0.60, 2: 0.70, 3: 0.80, 4: 0.86, 5: 1.00 };
-const fmtPace = (secPerKm: number) => `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, "0")}`;
+const fmtPace = (secPerKm: number) => `${Math.floor(Math.round(secPerKm) / 60)}:${String((Math.round(secPerKm) % 60)).padStart(2, "0")}`;
 
 // Plage d'allure « mm:ss-mm:ss » pour une zone, calculée depuis la VMA (bande ± selon l'intensité).
 function zonePaceRange(vmaKmh: number, zone: number): string | null {

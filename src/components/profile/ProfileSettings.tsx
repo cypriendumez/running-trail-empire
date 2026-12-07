@@ -909,7 +909,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   // ── Graphiques façon Garmin : tendance VO2max + prédicteur de course (allures) ──
   const vo2Hist = Array.isArray(g?.vo2maxHistory) ? g!.vo2maxHistory! : [];
   const fmtD = (s: string) => formatDateCivile(s, lang, { day: "numeric", month: "short" });
-  const secToPace = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
+  const secToPace = (sec: number) => `${Math.floor(Math.round(sec) / 60)}:${String((Math.round(sec) % 60)).padStart(2, "0")}`;
   const vo2ChartData = vo2Hist.map(p => ({ d: fmtD(p.date), v: p.v }));
   const latestVo2pt = vo2Hist.length ? vo2Hist[vo2Hist.length - 1].v : (garminVo2 ?? 0);
   const PRED_LINES = [
@@ -1820,8 +1820,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   ].map(({ label, pct, color }) => {
                     const speedKmh = vma * pct;
                     const secsPerKm = 3600 / speedKmh;
-                    const mins = Math.floor(secsPerKm / 60);
-                    const secs = Math.round(secsPerKm % 60);
+                    const mins = Math.floor(Math.round(secsPerKm) / 60);
+                    const secs = Math.round(secsPerKm) % 60;
                     return (
                       <div key={label} className="bg-zinc-50 rounded-2xl p-3">
                         <div className="text-xs text-zinc-500 mb-1">{label}</div>

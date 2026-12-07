@@ -4637,6 +4637,21 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     assert.equal(r.threat, null, "une journée déjà protégée par la charge ne menace rien");
   });
 
+  test("une séance non reçue alors que la SUIVANTE l'est n'est plus « en attente de synchronisation »", () => {
+    // Audit du 07/12/2026 (compte réel) : footing prescrit le 5/12 et non fait, sortie du 6/12
+    // reçue ; la carte disait encore « En attente de synchronisation : ta séance du 5 déc. ».
+    // La montre avait synchronisé depuis : ce n'est plus une attente, c'est une séance absente.
+    const manque = decaleJour(AUJ, -2);
+    const p = [px(manque, "Endurance"), px(decaleJour(AUJ, -1), "Endurance")];
+    const r = computeStreak({ today: AUJ, workouts: [wk(decaleJour(AUJ, -1))], prescriptions: p, feedbacks: [] });
+    assert.equal(r.threat?.date, manque);
+    assert.equal(r.threat?.suiteRecue, true, "une activité plus récente est arrivée : la synchro a eu lieu");
+    const seul = computeStreak({ today: AUJ, workouts: [], prescriptions: p, feedbacks: [] });
+    assert.equal(seul.threat?.suiteRecue, false, "rien reçu depuis : c'est bien peut-être une synchro en retard");
+    const carte = readFileSync("src/components/dashboard/StreakCard.tsx", "utf8");
+    assert.match(carte, /suiteRecue\s*\?\s*t\("streak\.threatMissing"/, "la carte ne distingue plus les deux cas");
+  });
+
   test("une journée doublée (matin + soir) ne compte que pour UN jour", () => {
     // Le calendrier déduplique par `date#moment`. Une série qui compterait les séances
     // afficherait 2 jours pour une seule journée — et sur-récompenserait le doublage,

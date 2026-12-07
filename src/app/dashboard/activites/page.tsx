@@ -44,7 +44,7 @@ const duree = (s: number) => {
   return h > 0 ? `${h} h ${String(m).padStart(2, "0")}` : `${m} min`;
 };
 const allure = (sec: number, km: number, lang: string) => {
-  const p = sec / km, m = Math.floor(p / 60), s = Math.round(p % 60);
+  const p = sec / km, m = Math.floor(Math.round(p) / 60), s = (Math.round(p) % 60);
   const [mm, ss] = s === 60 ? [m + 1, 0] : [m, s];
   return `${mm}:${String(ss).padStart(2, "0")}${lang === "fr" ? " /km" : "/km"}`;
 };

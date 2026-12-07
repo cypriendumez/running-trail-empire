@@ -67,10 +67,10 @@ export function coursePrecedente(
 }
 
 export const fmtObjectiveTime = (s: number) => {
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.round(s % 60);
+  const h = Math.floor(Math.round(s) / 3600), m = Math.floor((Math.round(s) % 3600) / 60), sec = (Math.round(s) % 60);
   return h ? `${h}h${String(m).padStart(2, "0")}${sec ? `'${String(sec).padStart(2, "0")}` : ""}` : `${m}'${String(sec).padStart(2, "0")}`;
 };
-export const fmtObjectivePace = (secPerKm: number) => `${Math.floor(secPerKm / 60)}'${String(Math.round(secPerKm % 60)).padStart(2, "0")}/km`;
+export const fmtObjectivePace = (secPerKm: number) => `${Math.floor(Math.round(secPerKm) / 60)}'${String((Math.round(secPerKm) % 60)).padStart(2, "0")}/km`;
 
 // Temps cible prédit depuis la VMA quand l'utilisateur n'en fixe pas (ex. « M'entraîner
 // pour cette course »). % de VMA soutenable selon la distance (repères physiologiques
