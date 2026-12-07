@@ -8,6 +8,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isRun } from "@/lib/intervals/sport";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
+import { lireActions, pointsDesActions, type Action } from "@/lib/leagues/actions";
+import { jourLocal } from "@/lib/streak/compute";
 
 const TIER_NAMES: Record<string, string> = {
   bronze: "Ligue Bronze", silver: "Ligue Argent", gold: "Ligue Or", platinum: "Ligue Platine", diamond: "Ligue Diamant",
@@ -88,12 +90,17 @@ export function scoreDeLaSemaine(seances: readonly SeanceLigue[], debut: string)
   return detailDeLaSemaine(seances, debut).total;
 }
 
+/** Le score complet d'une semaine : la course, plus les points d'actions plafonnés (`actions.ts`). */
+export function scoreTotal(seances: readonly SeanceLigue[], actions: readonly Action[], debut: string): number {
+  return Math.min(999.99, Math.round((scoreDeLaSemaine(seances, debut) + pointsDesActions(actions, debut).total) * 100) / 100);
+}
+
 /** Le palier d'un coureur : la moyenne de ses {@link SEMAINES_PALIER} dernières semaines complètes.
  *  `semaines` : le score de chacune, de la plus ancienne à la plus récente. */
-export function palierDesSeances(seances: readonly SeanceLigue[], now = new Date()): { palier: Palier; moyenne: number; semaines: number[] } {
+export function palierDesSeances(seances: readonly SeanceLigue[], now = new Date(), actions: readonly Action[] = []): { palier: Palier; moyenne: number; semaines: number[] } {
   const { weekStart } = weekBounds(now);
   const semaines: number[] = [];
-  for (let i = SEMAINES_PALIER; i >= 1; i--) semaines.push(scoreDeLaSemaine(seances, decaler(weekStart, -7 * i)));
+  for (let i = SEMAINES_PALIER; i >= 1; i--) semaines.push(scoreTotal(seances, actions, decaler(weekStart, -7 * i)));
   const total = semaines.reduce((a, b) => a + b, 0);
   const moyenne = Math.round((total / SEMAINES_PALIER) * 10) / 10;
   return { palier: palierDuScore(moyenne), moyenne, semaines };
@@ -183,11 +190,27 @@ export async function runLeagueUpdate(admin: SupabaseClient): Promise<{ ok: bool
     parAthlete.set(w.user_id, [...(parAthlete.get(w.user_id) ?? []), w]);
   }
 
+  // 2 ter) Les points d'actions (plan suivi, ressentis, parcours, Club, avis…), par lots.
+  //    Une lecture en échec : on s'arrête, comme pour les séances (des points manquants
+  //    feraient redescendre des coureurs).
+  const actionsPar = new Map<string, Action[]>();
+  // Le cron ne connaît pas le fuseau de chacun : il range les actions au jour de Paris
+  // (`FUSEAU_DEFAUT`, celui de presque tous les coureurs), comme `jourLocal()`.
+  const aujourdhui = jourLocal();
+  for (let i = 0; i < users.length; i += LOT) {
+    const { actions, erreur } = await lireActions(admin, users.slice(i, i + LOT).map((u) => u.id), debutLecture, aujourdhui);
+    if (erreur) {
+      await journaliserEchecUneFois(admin, { source: "ligues", message: `actions: ${erreur.split(":")[0]}`, url: "/api/cron/leagues" });
+      return { ok: false, week: weekStart, tiers: 0, members: 0, error: `actions : ${erreur}` };
+    }
+    for (const [id, l] of actions) actionsPar.set(id, l);
+  }
+
   // 2 bis) Le palier de chacun, réécrit quand il change (montée comme descente).
   const echecs: string[] = [];
   const changes: string[] = [];
   for (const u of users) {
-    const { palier } = palierDesSeances(parAthlete.get(u.id) ?? []);
+    const { palier } = palierDesSeances(parAthlete.get(u.id) ?? [], new Date(), actionsPar.get(u.id) ?? []);
     if ((u.league || "bronze") === palier) continue;
     const { error } = await admin.from("profiles").update({ league: palier }).eq("id", u.id);
     if (error) { echecs.push(`palier d'un athlète : ${error.message}`); continue; }
@@ -226,7 +249,7 @@ export async function runLeagueUpdate(admin: SupabaseClient): Promise<{ ok: bool
   for (const lid of Object.values(leagueIdByTier)) {
     const membres = users
       .filter((u) => leagueIdByTier[u.league || "bronze"] === lid)
-      .map((u) => ({ league_id: lid, user_id: u.id, score: scoreDeLaSemaine(parAthlete.get(u.id) ?? [], weekStart) }));
+      .map((u) => ({ league_id: lid, user_id: u.id, score: scoreTotal(parAthlete.get(u.id) ?? [], actionsPar.get(u.id) ?? [], weekStart) }));
     rows.push(...classer(membres));
   }
   let membresEcrits = true;

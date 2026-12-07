@@ -8,6 +8,7 @@ import { bloquesPour } from "@/lib/social/blocages";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LeaguesHub } from "@/components/gamification/LeaguesHub";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
+import { lireActions, pointsDesActions, BAREME, PLAFOND_ACTIONS } from "@/lib/leagues/actions";
 import { palierDesSeances, weekBounds, detailDeLaSemaine, cibleDeLaSemaine, SEMAINES_PALIER, SEUILS_PALIER, PALIERS } from "@/lib/leagues/engine";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
@@ -22,10 +23,8 @@ export default async function LeaguesPage() {
   // Rendue aux États-Unis, cette page datait la veille entre minuit et 6 h heure de
   // Paris. Et deux lectures séparées pourraient tomber de part et d'autre de minuit :
   // la fenêtre des 120 jours et le classement du jour ne diraient alors pas pareil.
-  const aujourdhuiAthlete = jourLocal(
-    new Date(),
-    fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")),
-  );
+  const fuseauAthlete = fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? ""));
+  const aujourdhuiAthlete = jourLocal(new Date(), fuseauAthlete);
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
 
@@ -120,7 +119,13 @@ export default async function LeaguesPage() {
   const palierRes = await supabase.from("workouts").select("date, sport, distance_km, elevation_gain_m")
     .eq("user_id", user.id).gte("date", decaleJour(weekStart, -7 * SEMAINES_PALIER));
   const coursesPalier = (palierRes.data ?? []).filter((w) => isRun(w.sport));
-  const palierLu = palierRes.error ? null : palierDesSeances(coursesPalier, maintenantAthlete);
+  // Les points d'actions (plan suivi, ressentis, parcours, Club, avis), lus par la MÊME fonction
+  // que le calcul de nuit, bornés au coureur. Lecture en échec : pas de palier plutôt qu'un
+  // palier faux (sans ses points, il serait sous-estimé).
+  const { actions: actionsLues, erreur: eActions } = await lireActions(admin, [user.id], decaleJour(weekStart, -7 * SEMAINES_PALIER), aujourdhuiAthlete, fuseauAthlete);
+  if (eActions) await journaliserEchecUneFois(null, { source: "ligues", message: `actions: ${eActions.split(":")[0]}`, userId: user.id, url: "/dashboard/leagues" });
+  const mesActions = actionsLues.get(user.id) ?? [];
+  const palierLu = palierRes.error || eActions ? null : palierDesSeances(coursesPalier, maintenantAthlete, mesActions);
   if (palierRes.error) await journaliserEchecUneFois(null, { source: "ligues", message: `palier: ${causeStable(palierRes.error)}`, userId: user.id, url: "/dashboard/leagues" });
   const suivant = palierLu ? PALIERS[PALIERS.indexOf(palierLu.palier) + 1] ?? null : null;
   const palier = palierLu ? {
@@ -128,6 +133,7 @@ export default async function LeaguesPage() {
     seuilSuivant: suivant ? SEUILS_PALIER[suivant] : null,
     seuilActuel: SEUILS_PALIER[palierLu.palier],
     semaine: detailDeLaSemaine(coursesPalier, weekStart),
+    actions: pointsDesActions(mesActions, weekStart),
     cible: cibleDeLaSemaine(palierLu.semaines, palierLu.palier),
   } : null;
 
@@ -476,6 +482,8 @@ export default async function LeaguesPage() {
       leagueMembers={leagueMembers}
       computedBadges={computedBadges}
       seuils={SEUILS_PALIER}
+      bareme={BAREME}
+      plafondActions={PLAFOND_ACTIONS}
       totalMembres={totalMembres}
       classementEnPanne={classementEnPanne}
       autoChallenges={autoChallenges}
