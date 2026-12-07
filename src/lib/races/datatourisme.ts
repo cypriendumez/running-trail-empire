@@ -59,7 +59,17 @@ export function distancesLues(texte: string): number[] {
 export type EvenementDT = {
   nom: string; commune: string; departement: Departement; date: string; kms: number[];
   lat: number | null; lon: number | null; site: string; uri: string;
+  /** Licence Ouverte, CGU DATAtourisme art. 65 : le créateur de la fiche et sa date de mise à jour se citent. */
+  createur: string; maj: string | null;
 };
+
+/** La date de mise à jour d'une fiche (« 2026-09-01 »), ou `null` si illisible : jamais inventée. */
+export const dateMaj = (v: unknown) => (/^\d{4}-\d{2}-\d{2}/.test(String(v ?? "")) ? String(v).slice(0, 10) : null);
+
+/** Les deux champs de la mention, à écrire À PART de l'insertion (colonnes de la migration 046). */
+export function attributionDT(e: { createur: string; maj: string | null }): { source_createur: string; source_date_maj: string | null } {
+  return { source_createur: e.createur, source_date_maj: e.maj };
+}
 
 /**
  * Une ligne du fichier DATAtourisme est-elle une COURSE À PIED à venir, exploitable ?
@@ -82,11 +92,14 @@ export function evenementCourse(r: Record<string, string>, aujourdhui: string): 
   // s'ouvre pas dans un navigateur (vérifié le 29/09/2026) — la fiche n'aurait aucun lien.
   const site = String(r.Contacts_du_POI ?? "").match(/https?:\/\/[^\s#|<>"]+/)?.[0] ?? null;
   if (!site) return null;
+  // Sans créateur, la mention exigée par la licence est impossible : on n'importe pas.
+  if (!String(r.Createur_de_la_donnee ?? "").trim()) return null;
   const lat = Number(r.Latitude), lon = Number(r.Longitude);
   return {
     nom, commune: commune.trim(), departement, date: dates[0], kms: kms.slice(0, 6),
     lat: Number.isFinite(lat) && lat !== 0 ? lat : null, lon: Number.isFinite(lon) && lon !== 0 ? lon : null,
     site, uri: String(r.URI_ID_du_POI ?? ""),
+    createur: String(r.Createur_de_la_donnee ?? "").trim(), maj: dateMaj(r.Date_de_mise_a_jour),
   };
 }
 
@@ -122,7 +135,7 @@ export function lignesDT(e: EvenementDT, maintenant: string): Record<string, unk
 }
 
 /** Une manifestation sportive datée, pour rapprochement : nom, commune, prochaine date. */
-export type ManifestationDatee = { nom: string; commune: string; date: string };
+export type ManifestationDatee = { nom: string; commune: string; date: string; createur?: string; maj?: string | null };
 
 /** Les manifestations SPORTIVES à venir du fichier, par commune (clé de comparaison). */
 export function manifestationsDatees(rows: Record<string, string>[], aujourdhui: string, jusquA: string): Map<string, ManifestationDatee[]> {
@@ -136,7 +149,8 @@ export function manifestationsDatees(rows: Record<string, string>[], aujourdhui:
     const commune = String(r.Code_postal_et_commune ?? "").split("|")[0].split("#")[1] ?? "";
     if (!date || !commune) continue;
     const k = cleCommune(commune);
-    (out.get(k) ?? out.set(k, []).get(k)!).push({ nom: String(r.Nom_du_POI ?? ""), commune, date });
+    (out.get(k) ?? out.set(k, []).get(k)!).push({ nom: String(r.Nom_du_POI ?? ""), commune, date,
+      createur: String(r.Createur_de_la_donnee ?? "").trim(), maj: dateMaj(r.Date_de_mise_a_jour) });
   }
   return out;
 }
@@ -155,6 +169,11 @@ export const cleCommune = (v: unknown) => String(v ?? "").normalize("NFD").repla
  * n'est pas le « Trail du Haut-Barr »), et au moins deux mots communs quand il y en a deux.
  */
 export function dateRetrouvee(course: { name: string; city: string | null }, parCommune: Map<string, ManifestationDatee[]>): string | null {
+  return manifestationRetrouvee(course, parCommune)?.date ?? null;
+}
+
+/** La manifestation DATAtourisme d'une course (même règle que `dateRetrouvee`), pour citer sa source. */
+export function manifestationRetrouvee(course: { name: string; city: string | null }, parCommune: Map<string, ManifestationDatee[]>): ManifestationDatee | null {
   const motsVille = new Set(motsDistinctifs(String(course.city ?? "")));
   const mots = motsDistinctifs(course.name).filter((m) => !motsVille.has(m));
   if (!mots.length) return null;
@@ -169,6 +188,6 @@ export function dateRetrouvee(course: { name: string; city: string | null }, par
   });
   const dates = [...new Set(candidates.map((c) => c.date))].sort();
   // Deux dates différentes pour la même course : on ne choisit pas au hasard.
-  return dates.length === 1 ? dates[0] : null;
+  return dates.length === 1 ? candidates.find((c) => c.date === dates[0]) ?? null : null;
 }
 const NOM_DE_COURSE = /\b(trail|corrida|foulee|foulees|course|courses|semi|marathon|cross|ekiden|run|running|km|kilometres?)\b/;

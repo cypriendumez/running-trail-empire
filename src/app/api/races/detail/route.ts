@@ -23,7 +23,9 @@ export async function GET(req: NextRequest) {
   if (!id) return NextResponse.json({ error: "id manquant" }, { status: 400 });
   const sb = createAdminClient();
   // Migrations 034 (parcours, veille) puis 033 (éditions passées) — même repli si une colonne manque.
-  const avec034 = await sb.from("races").select(`${CHAMPS}, ${CHAMPS_032}, resultats_editions, parcours_url, veille_at, date`).eq("id", id).single();
+  // Migration 046 (mention de la source DATAtourisme) d'abord, même repli.
+  const avec046 = await sb.from("races").select(`${CHAMPS}, ${CHAMPS_032}, resultats_editions, parcours_url, veille_at, date, source_createur, source_date_maj`).eq("id", id).single();
+  const avec034 = avec046.error?.code === "42703" ? await sb.from("races").select(`${CHAMPS}, ${CHAMPS_032}, resultats_editions, parcours_url, veille_at, date`).eq("id", id).single() : avec046;
   const avec033 = avec034.error?.code === "42703" ? await sb.from("races").select(`${CHAMPS}, ${CHAMPS_032}, resultats_editions`).eq("id", id).single() : avec034;
   const complet = avec033.error?.code === "42703" ? await sb.from("races").select(`${CHAMPS}, ${CHAMPS_032}`).eq("id", id).single() : avec033;
   const { data, error } = complet.error?.code === "42703"

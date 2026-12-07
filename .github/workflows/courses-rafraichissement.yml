@@ -15,7 +15,11 @@
 #      (voir scripts/garde-fous.ts) et l'exécution rougit dans /admin → Automatisation ;
 #   4. retire les épreuves qui ne sont pas de la course à pied et les doublons parfaits, contrôle les liens
 #      « Classement » et « S'inscrire » (deux passages, seuls 404/410 comptent) ;
-#   5. DATAtourisme (Licence Ouverte 2.0) : courses locales et dates retrouvées.
+#   5. DATAtourisme (Licence Ouverte 2.0) : courses locales et dates retrouvées ;
+#   6. AUDIT COMPLET, course par course (29/11/2026, scripts/courses-audit-complet.ts) :
+#      corrections PROUVÉES appliquées avec des seuils, corrections relues par @Dossard et
+#      fusionnées par Cyprien (ops/courses/corrections/*.json) appliquées, rapport gardé en
+#      artefact « audit-courses » pour le passage de @Dossard le jeudi.
 #
 #  ⚠️ L'ÉTAT D'UNE SEMAINE À L'AUTRE EST UN ARTEFACT, PAS UN CACHE. `actions/cache` efface
 #  ce qui n'a pas servi depuis 7 jours — exactement le rythme de ce workflow, qu'un retard
@@ -177,7 +181,44 @@ jobs:
       - name: DATAtourisme — dates des courses « Date à venir »
         run: npx tsx scripts/datatourisme-dates.ts fma.csv --ecrire
 
+      # Licence Ouverte, CGU DATAtourisme art. 65 : créateur et date de mise à jour de chaque fiche.
+      - name: DATAtourisme — mention de la source sur chaque fiche
+        run: npx tsx scripts/datatourisme-attribution.ts fma.csv --ecrire
+
       # Écriture des éditions vérifiées plus haut (cache relu, aucune requête). EN DERNIER :
       # sans la colonne (migration 033), elle s'arrête et le dit (code 2) sans rien bloquer.
       - name: Classements des éditions passées — écriture
         run: npx tsx scripts/resultats-editions.ts "$ETAT/editions-resultats.jsonl" --ecrire
+
+      # AUDIT COMPLET DU CATALOGUE (29/11/2026). APRÈS tout le reste : il voit le catalogue de la
+      # semaine, et son échec ne peut plus empêcher une étape existante (relecture du 29/11).
+      # Seuls les codes dont la correction est PROUVÉE par les données s'appliquent seuls ; pas
+      # geo.etranger, nature.multisport ni distance.lue_dans_la_fiche : ils reposent sur une
+      # déduction, @Dossard les relit (visa @Oracle du 29/11/2026).
+      # les constats « à relire » vont dans l'artefact, que @Dossard relit le jeudi.
+      - name: Audit complet du catalogue (lecture seule)
+        run: npx tsx scripts/courses-audit-complet.ts audit-courses.json --cache-geo "$ETAT/geo"
+
+      - name: Audit — corrections prouvées
+        run: >-
+          npx tsx scripts/courses-corriger.ts audit-courses.json --ecrire --max-retraits 150 --max-modifs 600
+          --codes geo.departement_outremer,geo.departement_corrige,geo.epingle_deplacee,geo.sans_position,geo.departement_de_la_source,type.distance,dplus.zero_inconnu,dplus.aberrant,nom.espaces,nom.parasite,distance.format_enfants,distance.course_enfants,distance.marathon_mal_lu,doublon.edition_datee_existe,doublon.autre_source
+
+      # Corrections relues à la main par @Dossard (une PR par semaine, fusionnée par Cyprien).
+      # Rejouer un fichier déjà appliqué n'écrit rien : chaque ligne vérifie ses valeurs AVANT.
+      - name: Audit — corrections relues et fusionnées (ops/courses/corrections)
+        run: |
+          shopt -s nullglob
+          for f in ops/courses/corrections/*.json; do
+            echo "== $f"
+            npx tsx scripts/courses-corriger.ts "$f" --ecrire --max-retraits 300 --max-modifs 600
+          done
+
+      - name: Audit — rapport pour @Dossard
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-courses
+          path: audit-courses.json
+          retention-days: 30
+          if-no-files-found: warn

@@ -12,6 +12,7 @@ import { texteCourses } from "../coursesI18n";
 import { articlesPourCourse } from "@/app/blog/maillage";
 import { BLOG } from "@/app/blog/blogI18n";
 import { jourFrance } from "@/lib/races/jourFrance";
+import { mentionDATAtourisme } from "@/lib/races/mentionSource";
 import { estSourceHelloAsso } from "@/lib/races/helloasso";
 import { InscriptionHelloAsso } from "@/components/races/InscriptionHelloAsso";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
@@ -47,8 +48,12 @@ async function lire(slug: string): Promise<CoursePublique | null> {
   if (!bornes) return null;
   const sb = createAdminClient();
   // Migrations 034 (parcours) puis 033 (éditions passées), avec le même repli si une colonne manque.
-  const avec034 = await sb.from("races").select(CHAMPS + CHAMPS_032 + ",resultats_editions,parcours_url")
+  // Migration 046 (mention de la source DATAtourisme) d'abord, même repli.
+  const avec046 = await sb.from("races").select(CHAMPS + CHAMPS_032 + ",resultats_editions,parcours_url,source_createur,source_date_maj")
     .gte("id", bornes.bas).lte("id", bornes.haut).limit(2);
+  const avec034 = avec046.error?.code === "42703"
+    ? await sb.from("races").select(CHAMPS + CHAMPS_032 + ",resultats_editions,parcours_url").gte("id", bornes.bas).lte("id", bornes.haut).limit(2)
+    : avec046;
   const avec033 = avec034.error?.code === "42703"
     ? await sb.from("races").select(CHAMPS + CHAMPS_032 + ",resultats_editions").gte("id", bornes.bas).lte("id", bornes.haut).limit(2)
     : avec034;
@@ -126,7 +131,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   const km = Number(c.distance_km);
   const dplus = Number(c.elevation_gain_m);
   const lieu = [c.city, c.department].filter(Boolean).join(", ");
-  const insc = lienInscription(c);
+  const insc = lienInscription(c, c);
   // Course venue d'une association reliée par HelloAsso : leur logo + le lien d'inscription (condition
   // de HelloAsso), à la place du bouton générique qui l'aurait appelée « site officiel ».
   const helloasso = estSourceHelloAsso((c as { source_id?: unknown }).source_id) && insc ? insc.url : null;
@@ -248,6 +253,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-emerald-700">
           {insc.sorte === "inscription" ? t("cta.inscriptionDirecte")
             : insc.sorte === "officiel" ? t("cta.siteOfficiel")
+            : insc.sorte === "recherche" ? t("cta.chercher")
             : t("cta.inscription", { site: nomDestination(insc.url) })}
         </a>
       )}
@@ -290,9 +296,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         </p>
       )}
       {/* Licence Ouverte 2.0 : la réutilisation impose de CITER la source. */}
-      {c.organization === "DATAtourisme" && (
-        <p className="mt-1 text-xs text-zinc-400">{t("source.datatourisme")}</p>
-      )}
+      {/* CGU DATAtourisme art. 65 : le CRÉATEUR de la fiche et sa DATE de mise à jour (migration 046),
+          aussi quand seule la date de la course vient de DATAtourisme. */}
+      {(() => {
+        const m = mentionDATAtourisme(c as { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null });
+        if (!m) return null;
+        return <p className="mt-1 text-xs text-zinc-400">{m.createur ? t("source.datatourismeDetail", { c: m.createur, d: m.maj ?? "—" }) : t("source.datatourisme")}</p>;
+      })()}
       <p className="mt-1 text-xs text-zinc-400">
         {t("cta.avertissement")}
       </p>

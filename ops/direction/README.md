@@ -1,4 +1,4 @@
-# Direction de l'équipe d'agents Pacevo (organigramme, 82 unités + @Vigie)
+# Direction de l'équipe d'agents Pacevo (organigramme, 83 unités + @Vigie)
 
 *Créée le 09/11/2026. Source unique des numéros, des rattachements et des statuts réels : ce fichier.
 `tests/organigramme.test.ts` le relit et refuse tout trou, tout doublon, tout agent sans directeur et toute
@@ -38,7 +38,7 @@ direction s'y ajoute par la correction en vigueur n°15. Dépôt PUBLIC : rien d
   directeur reste « DÉFINI, branché » tant que son premier passage réel n'a pas été lu dans le journal
   (`list_runs`, `get_run_log`) ; il passe « ACTIF (dans …) » ensuite, jamais avant.
 
-## Les 82 numéros + @Vigie
+## Les 84 numéros + @Vigie
 
 Statuts possibles : `ACTIF` (une routine ou une tâche l'exécute vraiment), `VAGUE 2` (défini, à brancher dans
 une routine existante avant avril 2027), `EN ATTENTE` (défini, démarre sur son déclencheur), `APP` (fonction de
@@ -130,13 +130,16 @@ et de `ops/STATE.md`.
 | 80 | @Oracle | I. Données des coureurs | @Atlas | DÉFINI, branché le 28/11 dans Cartographe (premier passage à prouver) | sous-agent `oracle`, routine Cartographe (mercredi 2 h) avant la PR ; à la demande sur toute analyse de données ou formule de prédiction |
 | 81 | @Conductor | J. Dans l'application | @Atlas | DÉFINI, s'active avec la Vague 2 | sous-agent `conductor`, à la demande avant toute PR sur une des six fonctions ; audit de l'existant |
 | 82 | @Cartographe | I. Données des coureurs | @Oracle | DÉFINI, routine créée le 28/11/2026 (premier passage le 02/12 à prouver) | routine cloud Cartographe, mercredi 2 h : parcours de sources à licence ouverte en PR, visas @Trésorier et @Oracle, Cyprien fusionne ; méthode `ops/parcours/README.md` |
+| 83 | @Dossard | I. Données des coureurs | @Oracle | DÉFINI, routine créée le 29/11/2026 (premier passage le 03/12 à prouver) | routine cloud Dossard, jeudi 2 h : relit les constats de l'audit du catalogue des courses (tâche du mardi), écrit les corrections relues dans `ops/courses/corrections/`, cherche des sources de courses légales ; visas @Trésorier et @Oracle, Cyprien fusionne ; méthode `ops/courses/README.md` |
+| 84 | @Themis | H. Finance, administratif, juridique | @Trésorier | DÉFINI le 30/11/2026, à la demande ; premier audit juridique complet le 30/11 | sous-agent `themis` : à appeler avant toute PR, nouvelle source de données, texte public, fiche de store, prix, CGU/CGV, collecte de données ou fonction santé ; droit de veto juridique (ILLÉGAL), que @Trésorier ne lève pas ; alerte directe de @Nexus et de Cyprien ; reçoit la veille de @LegalWatch |
 | — | @Vigie | D. Technique, sécurité, sauvegardes | @Architect | ACTIF (GitHub Actions + UptimeRobot, sans IA) | `vigie.yml` (demandé toutes les 30 min, 3 à 4 h réelles) ; UptimeRobot toutes les 5 min |
 
 Contrôle du décompte : 12 actifs + 11 de direction (définis) + 22 en Vague 2 + 24 en attente + 6 fonctions de
-l'application + 6 numéros fusionnés = 81 numéros, + @Cartographe (n°82, défini le 28/11/2026, routine à prouver) =
-82 numéros, sans trou, + @Vigie.
+l'application + 6 numéros fusionnés = 81 numéros, + @Cartographe (n°82, défini le 28/11/2026, routine à prouver)
++ @Dossard (n°83, défini le 29/11/2026, routine à prouver) + @Themis (n°84, juriste en chef, défini le 30/11/2026)
+= 84 numéros, sans trou, + @Vigie.
 
-## Où chaque directeur s'exécute (aucune routine nouvelle, sauf Cartographe : voir plus bas)
+## Où chaque directeur s'exécute (aucune routine nouvelle, sauf Cartographe et Dossard : voir plus bas)
 
 | Directeur | Sous-agent | Appelé par | Quand | Texte à ajouter |
 |---|---|---|---|---|
@@ -149,16 +152,24 @@ l'application + 6 numéros fusionnés = 81 numéros, + @Cartographe (n°82, déf
 | @Maestro (n°76) | `maestro` | à la demande ; rejoindra la routine où son premier agent (Vague 2) sera branché | — | — |
 | @Mercator (n°77) | `mercator` | routines Blog avant la PR ; Sécurité et veille pour @Radar | 1er/15 à 3 h, lundi 3 h 30, le 5 | `routines/blog-article.md`, `routines/blog-sujets.md`, `routines/securite-et-veille.md` |
 | @Alliance (n°78) | `alliance` | à la demande ; rejoindra la routine de son premier agent actif | — | — |
-| @Trésorier (n°79) | `tresorier` | routine Direction, avec @Greffier ; routine Cartographe (visa légal des sources nouvelles) | vendredi 6 h ; mercredi 2 h | `routines/direction.md`, `routines/cartographe.md` |
-| @Oracle (n°80) | `oracle` | routine Cartographe, avant la PR (visa données) ; à la demande | mercredi 2 h | `routines/cartographe.md` |
+| @Trésorier (n°79) | `tresorier` | routine Direction, avec @Greffier ; routines Cartographe et Dossard (visa légal des sources nouvelles) | vendredi 6 h ; mercredi 2 h ; jeudi 2 h | `routines/direction.md`, `routines/cartographe.md`, `routines/dossard.md` |
+| @Oracle (n°80) | `oracle` | routines Cartographe et Dossard, avant la PR (visa données) ; à la demande | mercredi 2 h ; jeudi 2 h | `routines/cartographe.md`, `routines/dossard.md` |
 | @Conductor (n°81) | `conductor` | à la demande avant toute PR sur une des six fonctions ; audit avec la Vague 2 | — | — |
 
-## La seule routine ajoutée depuis : Cartographe (28/11/2026)
+## Première routine ajoutée depuis : Cartographe (28/11/2026)
 
 Cyprien a demandé le 28/11/2026 un agent qui cherche « une fois par semaine » de nouveaux parcours légaux.
 Ce travail (télécharger des jeux ouverts, mesurer le relief à l'IGN, régénérer le catalogue) ne tient dans
 aucune routine existante : @Cartographe (n°82) a donc la sienne, le mercredi à 2 h, nuit où rien d'autre ne
 tourne. Ses directeurs relisent dans son passage, comme partout ailleurs (`routines/cartographe.md`).
+
+## Seconde routine ajoutée : Dossard (29/11/2026)
+
+Cyprien a demandé le 29/11/2026 un agent qui, chaque semaine, ajoute les nouvelles courses de France et corrige
+celles du catalogue, « en restant dans la légalité ». La base n'est lisible par aucune routine cloud : la tâche
+GitHub du mardi (`courses-rafraichissement.yml`) audite donc tout le catalogue et applique les corrections
+prouvées ; @Dossard (n°83) relit le jeudi à 2 h ce qu'aucune règle ne tranche seule, et propose ses corrections
+en PR (`routines/dossard.md`, méthode `ops/courses/README.md`).
 
 ## Pourquoi pas une routine par directeur
 

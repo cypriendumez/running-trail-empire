@@ -42,6 +42,7 @@ export const TACHES: Tache[] = [
   { fichier: "resultats-course", cadence: "1×/jour", parJour: 1, role: "E-mail « tes résultats sont en ligne » après la course visée" },
   { fichier: "veille-courses", cadence: "2×/jour", parJour: 2, role: "Veille des pages officielles : résultats, dates, inscriptions, parcours (J-12 à J+60)" },
   { fichier: "courses-rafraichissement", cadence: "1×/semaine (mardi)", parJour: 1 / 7, role: "Relit les courses : dates, dénivelés, liens d'inscription et classements" },
+  { fichier: "courses-liens-organisateurs", cadence: "1×/semaine (mercredi)", parJour: 1 / 7, role: "Vide les liens morts et les sites de courses rachetés par des casinos" },
   { fichier: "sites-officiels-gratuits", cadence: "1×/semaine (mercredi)", parJour: 1 / 7, role: "Trouve le site officiel des courses (jogging-plus est mis de côté depuis le 30/11/2026), sans IA" },
   { fichier: "sites-officiels", cadence: "1×/jour (fin de quota)", parJour: 2, role: "Recherche web des sites officiels, avec le reste du quota IA du jour" },
   { fichier: "helloasso-synchro", cadence: "1×/jour", parJour: 1, role: "Relit les courses des associations HelloAsso reliées (clés confiées, activées à la main)" },
