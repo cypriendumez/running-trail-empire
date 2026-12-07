@@ -233,6 +233,18 @@ function serie(debutISO: string, temp: (h: number) => number): ReponseMet {
     assert.equal(await communeServeur(50.63, 3.06, { url: "/api/meteo", userId: "u1", fetch: lille, journal }), "Lille");
     assert.equal(lignes.length, 1, `une panne passe sans trace, ou « pas de ville » est journalisé : ${JSON.stringify(lignes)}`);
     assert.ok(lignes[0].source === "commune" && /REFUSÉE.*403/.test(lignes[0].message) && lignes[0].userId === "u1", JSON.stringify(lignes));
+    // Une panne passagère (délai dépassé) a droit à un second essai ; un refus non (07/12/2026,
+    // « 2°C » sans « Lambersart » sur le tableau de bord de Cyprien).
+    let essais = 0;
+    const lente = (async () => { essais++; if (essais === 1) throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); return new Response(JSON.stringify([{ nom: "Lambersart" }]), { status: 200 }); }) as unknown as typeof fetch;
+    lignes.length = 0;
+    assert.equal(await communeServeur(50.65, 3.03, { url: "/api/meteo", fetch: lente, journal }), "Lambersart", "un seul délai dépassé efface la ville");
+    assert.equal(essais, 2); assert.equal(lignes.length, 0, "une panne rattrapée au second essai est journalisée");
+    let refus = 0;
+    assert.equal(await communeServeur(50.65, 3.03, { url: "/api/meteo", fetch: (async () => { refus++; return new Response("", { status: 403 }); }) as unknown as typeof fetch, journal }), null);
+    assert.equal(refus, 1, "un refus est réessayé");
+    // Une réponse sans ville n'est pas gardée 15 min par le navigateur.
+    assert.match(code("src/app/api/meteo/route.ts"), /"Cache-Control": ville \? "private, max-age=900" : "no-store"/, "une puce sans ville reste collée 15 min");
     // La source est citée dans les mentions légales, dans les 5 langues.
     const legal = readFileSync("src/app/legalI18n.ts", "utf8");
     assert.equal((legal.match(/\(DINUM, geo\.api\.gouv\.fr\)/g) ?? []).length, 5, "l'API Géo n'est pas citée dans les 5 langues");
