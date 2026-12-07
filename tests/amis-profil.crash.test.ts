@@ -289,8 +289,12 @@ test("la page profil : colonnes publiques seulement, masqués et inachevés invi
   const iLecture = p.indexOf('from("workouts")');
   assert.ok(iRegle > 0 && iLecture > iRegle, "les séances sont lues avant de vérifier le droit de les voir");
   assert.match(p, /if \(voitActivites\) \{/, "les séances d'un autre athlète sont lues sans condition");
-  assert.match(p, /\.from\("workouts"\)\.select\(COLONNES_ACTIVITE_PUBLIQUE\)\.eq\("user_id", id\)/, "les séances d'un autre athlète sortent avec d'autres colonnes que les publiques");
-  assert.equal((p.match(/from\("workouts"\)\.select\(/g) ?? []).length, 2, "une lecture de séances contourne les colonnes publiques");
+  // 07/12/2026 : + `title_custom`, le nom choisi par l'athlète, retiré par `appliquerDetailsMasques` s'il masque son titre.
+  assert.match(p, /\.from\("workouts"\)\.select\(`\$\{COLONNES_ACTIVITE_PUBLIQUE\}, title_custom`\)\.eq\("user_id", id\)/, "les séances d'un autre athlète sortent avec d'autres colonnes que les publiques");
+  assert.match(p, /appliquerDetailsMasques\(w as \{[^}]*title_custom/, "le nom choisi sortirait même titre masqué");
+  // 3 lectures : la liste, sa relecture sans `title_custom` si la colonne manque, le total.
+  assert.equal((p.match(/from\("workouts"\)\.select\(/g) ?? []).length, 3, "une lecture de séances contourne les colonnes publiques");
+  assert.match(p, /return lecteur\.from\("workouts"\)\.select\(COLONNES_ACTIVITE_PUBLIQUE\)\.eq\("user_id", id\)/, "la relecture de secours sort d'autres colonnes");
 });
 
 test("le réglage « Compte privé » s'écrit dans le profil, et son échec se dit", () => {

@@ -13,11 +13,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Heart, MessageCircle, EyeOff, Eye, Send, Loader2, Trash2 } from "lucide-react";
+import { Heart, MessageCircle, EyeOff, Eye, Send, Loader2, Trash2, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { timeAgo } from "@/lib/utils/time";
 import { SOCIAL_I18N, phraseAimes } from "./socialI18n";
+import { AjoutPhotos } from "./PhotosSeance";
 
 type Fiche = { id: string; nom: string; avatar: string | null };
 export type SocialSeanceClient = { postId: string | null; kudos: number; commentaires: number; aime: boolean; aimeurs: Fiche[]; nbAimeurs: number; masquee: boolean };
@@ -44,7 +45,12 @@ function TexteAvecMentions({ texte }: { texte: string }) {
   return <>{morceaux.map((m, i) => (i % 2 === 1 ? <span key={i} className="font-semibold text-emerald-700">{m}</span> : <span key={i}>{m}</span>))}</>;
 }
 
-export function BarreSociale({ workoutId, social, mien, ouvertAuDepart = false }: { workoutId: string; social: SocialSeanceClient; mien: boolean; ouvertAuDepart?: boolean }) {
+/**
+ * Sous une séance : qui l'a aimée, puis la barre aimer, commenter, partager. Sur MA séance :
+ * ajouter des photos et la masquer. `titre` : ce que dit le partage. `nbPhotos` : celles déjà
+ * jointes (10 au plus) ; absent = photos indisponibles (migration pas encore passée, panne).
+ */
+export function BarreSociale({ workoutId, social, mien, ouvertAuDepart = false, titre = "", nbPhotos }: { workoutId: string; social: SocialSeanceClient; mien: boolean; ouvertAuDepart?: boolean; titre?: string; nbPhotos?: number }) {
   const { lang } = useT();
   const L = SOCIAL_I18N[lang] ?? SOCIAL_I18N.fr;
   const [aime, setAime] = useState(social.aime);
@@ -81,6 +87,18 @@ export function BarreSociale({ workoutId, social, mien, ouvertAuDepart = false }
     if (j.aime !== suivant) { setAime(j.aime); setKudos((k) => k + (j.aime ? 1 : -1)); }
   }
 
+  // Le partage du téléphone (Messages, WhatsApp…) s'il existe, sinon le lien copié. L'adresse
+  // ouvre la séance pour qui a le droit de la voir, et pour personne d'autre (`accesSeance`).
+  async function partager() {
+    const url = `${window.location.origin}/dashboard/activites?seance=${encodeURIComponent(workoutId)}`;
+    if (typeof navigator.share === "function") {
+      try { await navigator.share({ title: titre || undefined, url }); return; }
+      catch (e) { if ((e as Error)?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast.success(L.lienCopie); }
+    catch { toast.error(L.partagePanne); }
+  }
+
   async function basculerMasque() {
     setOccupe(true);
     const r = await fetch("/api/social/seance", {
@@ -94,46 +112,56 @@ export function BarreSociale({ workoutId, social, mien, ouvertAuDepart = false }
     setMasquee(j.masquee);
   }
 
+  const bouton = "flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition active:scale-[0.97]";
   return (
     <div className="border-t border-zinc-100">
-      {(phrase || aimeurs.length > 0) && !masquee && (
-        <div className="flex items-center gap-2 px-4 pt-3">
-          {aimeurs.length > 0 && (
+      {((phrase || aimeurs.length > 0) && !masquee) || mien ? (
+        <div className="flex min-h-[44px] items-center gap-2 px-4 pt-2.5 sm:px-5">
+          {!masquee && aimeurs.length > 0 && (
             <span className="flex -space-x-2">
-              {aimeurs.slice(0, 3).map((f) => <Pastille key={f.id} f={f} taille={22} />)}
+              {aimeurs.slice(0, 3).map((f) => <Pastille key={f.id} f={f} taille={24} />)}
             </span>
           )}
-          {phrase && <span className="text-xs text-zinc-500">{phrase}</span>}
+          {!masquee && phrase && <span className="min-w-0 truncate text-xs text-zinc-500">{phrase}</span>}
+          {masquee && (
+            <span className="flex min-w-0 items-start gap-1.5 text-xs text-amber-700">
+              <EyeOff className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" /> <span>{L.masquee}. {L.masqueeAide}</span>
+            </span>
+          )}
+          {mien && (
+            <span className="ml-auto flex shrink-0 items-center">
+              {nbPhotos !== undefined && <AjoutPhotos workoutId={workoutId} deja={nbPhotos} compact />}
+              <button type="button" onClick={basculerMasque} disabled={occupe} aria-label={masquee ? L.montrer : L.masquer} title={masquee ? L.montrer : L.masquer}
+                className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-zinc-500 transition hover:bg-zinc-50 disabled:opacity-50">
+                {masquee ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
+                <span className="hidden sm:inline">{masquee ? L.montrer : L.masquer}</span>
+              </button>
+            </span>
+          )}
         </div>
-      )}
-      {masquee && (
-        <p className="flex items-center gap-1.5 px-4 pt-3 text-xs text-amber-700">
-          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> {L.masquee}. {L.masqueeAide}
-        </p>
-      )}
+      ) : null}
       <div className="flex items-center gap-1 px-2 py-1.5">
         {mien ? (
-          <span className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-zinc-500" aria-label={`${kudos} ${L.aime}`}>
-            <Heart className={`h-[18px] w-[18px] ${kudos > 0 ? "fill-emerald-600 text-emerald-600" : ""}`} aria-hidden="true" />
+          <span className={`${bouton} text-zinc-500`} aria-label={`${kudos} ${L.aime}`}>
+            <Heart className={`h-5 w-5 ${kudos > 0 ? "fill-emerald-600 text-emerald-600" : ""}`} aria-hidden="true" />
             {kudos}
           </span>
         ) : (
           <button type="button" onClick={basculerLike} aria-pressed={aime} aria-label={`${L.aimer} (${kudos})`}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition active:scale-95 ${aime ? "text-emerald-700" : "text-zinc-600 hover:bg-zinc-50"}`}>
-            <Heart className={`h-[18px] w-[18px] transition ${aime ? "fill-emerald-600 text-emerald-600" : ""}`} aria-hidden="true" />
+            className={`${bouton} ${aime ? "text-emerald-700" : "text-zinc-700 hover:bg-zinc-50"}`}>
+            <Heart className={`h-5 w-5 transition ${aime ? "scale-110 fill-emerald-600 text-emerald-600" : ""}`} aria-hidden="true" />
             {kudos > 0 ? kudos : aime ? L.aime : L.aimer}
           </button>
         )}
         <button type="button" onClick={() => setOuvert((v) => !v)} aria-expanded={ouvert} aria-label={`${L.commenter} (${nbCom})`}
-          className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-zinc-600 transition hover:bg-zinc-50">
-          <MessageCircle className="h-[18px] w-[18px]" aria-hidden="true" />
+          className={`${bouton} text-zinc-700 hover:bg-zinc-50`}>
+          <MessageCircle className="h-5 w-5" aria-hidden="true" />
           {nbCom > 0 ? nbCom : L.commenter}
         </button>
-        {mien && (
-          <button type="button" onClick={basculerMasque} disabled={occupe}
-            className="ml-auto flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-zinc-500 transition hover:bg-zinc-50 disabled:opacity-50">
-            {masquee ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
-            {masquee ? L.montrer : L.masquer}
+        {!masquee && (
+          <button type="button" onClick={() => void partager()} className={`${bouton} text-zinc-700 hover:bg-zinc-50`}>
+            <Share2 className="h-5 w-5" aria-hidden="true" />
+            {L.partager}
           </button>
         )}
       </div>

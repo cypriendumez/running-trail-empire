@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
+import { photoVueDansClub } from "@/lib/social/photosClub";
 import { SEAU_PJ, cheminValide, peutOuvrir, urlPiece } from "@/lib/messages/piecesJointes";
 
 /**
@@ -11,7 +12,8 @@ import { SEAU_PJ, cheminValide, peutOuvrir, urlPiece } from "@/lib/messages/piec
  * Le fichier TRANSITE PAR LE SERVEUR : aucune adresse de stockage (publique ou signée)
  * n'atteint le navigateur, donc rien de réutilisable ne traîne dans un historique ou un
  * e-mail transféré. Ouvrent le fichier : celui qui l'a déposé, le coach, et le titulaire
- * d'une boîte où un message le porte (un ami destinataire, l'athlète à qui le coach répond).
+ * d'une boîte où un message le porte (un ami destinataire, l'athlète à qui le coach répond),
+ * et qui voit une publication du Club qui le porte (07/12/2026).
  * Tout autre appel reçoit 404 — on ne dit pas qu'un fichier existe à qui ne peut pas le voir.
  */
 const introuvable = () => NextResponse.json({ error: "Pièce introuvable" }, { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -39,6 +41,12 @@ export async function GET(req: Request) {
       .limit(1);
     if (error) { console.error("[piece] contrôle d'accès illisible :", error.message); return introuvable(); }
     recu = (data ?? []).length > 0;
+    // Une photo publiée dans le Club : l'ouvre qui voit la publication (mêmes règles que le fil).
+    if (!recu) {
+      const vue = await photoVueDansClub(admin, user.id, chemin);
+      if (vue === null) { console.error("[piece] publication du Club illisible"); return introuvable(); }
+      recu = vue;
+    }
   }
   if (!peutOuvrir({ chemin, userId: user.id, estCoach, recu })) return introuvable();
 

@@ -20,6 +20,7 @@ import { lienAmi } from "@/lib/social/amisLiens";
 import { BoutonSuivre } from "./BoutonSuivre";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { PROFIL_I18N, avecPrenom, type ProfilDict } from "./profilI18n";
+import { SOCIAL_I18N, remplir } from "@/components/activity/socialI18n";
 
 /** Une séance telle qu'un autre athlète la voit : les colonnes publiques, rien d'autre. */
 export type ActivitePublique = {
@@ -27,7 +28,12 @@ export type ActivitePublique = {
   distance_km?: number | null; duration_seconds?: number | null; elevation_gain_m?: number | null;
   /** Posé par le serveur quand l'athlète a masqué son allure (ou sa durée). */
   sans_allure?: true;
+  /** Le nom choisi par l'athlète (retiré s'il a masqué son titre). */
+  title_custom?: string | null;
 };
+
+/** Une photo de la galerie : l'adresse servie après contrôle, et la séance qu'elle illustre. */
+export type PhotoDeGalerie = { id: string; url: string; workoutId: string };
 
 export type ProfilVu = {
   id: string; nom: string | null; avatar: string | null; ligue: string | null;
@@ -97,7 +103,7 @@ function CarteActivite({ a, lang, d, lien }: { a: ActivitePublique; lang: string
       <div className="flex items-start gap-3">
         <IconeSport a={a} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold text-zinc-900">{a.title?.trim() || d.activiteSansTitre}</p>
+          <p className="truncate text-[15px] font-semibold text-zinc-900">{a.title_custom?.trim() || a.title?.trim() || d.activiteSansTitre}</p>
           <p className="text-xs text-zinc-500">{dateActivite(a.date, lang) ?? ""}</p>
         </div>
       </div>
@@ -115,7 +121,49 @@ function CarteActivite({ a, lang, d, lien }: { a: ActivitePublique; lang: string
   return lien ? <Link href={lien} className={`${cls} transition hover:border-zinc-300 hover:shadow-md`}>{contenu}</Link> : <div className={cls}>{contenu}</div>;
 }
 
-export function ProfilAthlete({ profil, activites }: { profil: ProfilVu; activites: ActivitePublique[] | null }) {
+/**
+ * LA GALERIE (07/12/2026, comme l'onglet Galerie de Strava) : les photos des séances, la plus
+ * récente d'abord ; chacune ouvre sa séance. `null` = panne (on le dit).
+ */
+function Galerie({ photos, soiMeme }: { photos: PhotoDeGalerie[] | null | undefined; soiMeme: boolean }) {
+  const { lang } = useT();
+  const S = SOCIAL_I18N[lang] ?? SOCIAL_I18N.fr;
+  const [tout, setTout] = useState(false);
+  // `undefined` : la fonction n'existe pas encore (migration 054) ; rien à proposer.
+  if (photos === undefined || (photos !== null && !photos.length && !soiMeme)) return null;
+  const montrees = photos ? (tout ? photos : photos.slice(0, 9)) : [];
+  return (
+    <section className="mt-6">
+      <h2 className="mb-3 text-sm font-semibold text-zinc-500">{S.galerie}{photos?.length ? ` (${photos.length})` : ""}</h2>
+      {photos === null ? (
+        <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-6 text-center text-sm text-amber-900">{S.galeriePanne}</p>
+      ) : !photos.length ? (
+        <p className="rounded-2xl border border-dashed border-zinc-200 py-8 text-center text-sm text-zinc-500">{S.galerieVideMoi}</p>
+      ) : (
+        <>
+          <ul className="grid grid-cols-3 gap-1 overflow-hidden rounded-2xl">
+            {montrees.map((p, k) => (
+              <li key={p.id} className="aspect-square bg-zinc-100">
+                <Link href={`/dashboard/activites?seance=${encodeURIComponent(p.workoutId)}`} className="block h-full w-full"
+                  aria-label={remplir(S.photoN, { n: k + 1, t: photos.length })}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.url} alt="" loading="lazy" className="h-full w-full object-cover transition hover:opacity-90" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {!tout && photos.length > 9 && (
+            <button type="button" onClick={() => setTout(true)} className="mt-2 w-full rounded-full py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
+              {S.toutVoir} ({photos.length})
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function ProfilAthlete({ profil, activites, galerie }: { profil: ProfilVu; activites: ActivitePublique[] | null; galerie?: PhotoDeGalerie[] | null }) {
   const { lang } = useT();
   const d = PROFIL_I18N[lang] ?? PROFIL_I18N.fr;
   const prenom = profil.nom?.trim().split(/\s+/)[0] || d.athlete;
@@ -261,6 +309,8 @@ export function ProfilAthlete({ profil, activites }: { profil: ProfilVu; activit
         </div>
       </section>
 
+      {!raison && <Galerie photos={galerie} soiMeme={profil.soiMeme} />}
+
       <section className="mt-6">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-zinc-500">{d.activites}</h2>
@@ -286,8 +336,8 @@ export function ProfilAthlete({ profil, activites }: { profil: ProfilVu; activit
           <div className="space-y-3">
             {activites.map((a) => (
               <CarteActivite key={a.id} a={a} lang={lang} d={d}
-                // Sa propre séance s'ouvre en détail ; celle d'un autre, non (FC, tracé : privés).
-                lien={profil.soiMeme && a.date ? `/dashboard/activite?date=${String(a.date).slice(0, 10)}&dist=${a.distance_km ?? ""}&title=${encodeURIComponent(a.title ?? "")}` : null} />
+                // La page de la séance applique les mêmes règles d'accès (`lireSeanceVisible`).
+                lien={`/dashboard/activites?seance=${encodeURIComponent(a.id)}`} />
             ))}
             {profil.nbActivites !== null && profil.nbActivites > activites.length && (
               <p className="pt-1 text-center text-xs text-zinc-500">{d.dernieresActivites.replace("{n}", String(activites.length))}</p>

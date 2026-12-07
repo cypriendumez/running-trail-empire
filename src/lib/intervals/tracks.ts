@@ -11,6 +11,9 @@ import { fetchIntervals, pauseRestante } from "@/lib/intervals/limite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { simplify, encodePolyline, bboxOf, type TrackPoint } from "@/lib/segments/geo";
 import { enteteIntervals } from "@/lib/intervals/auth";
+import { lieuDuDepart } from "@/lib/social/lieu";
+import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { estAbsente } from "@/lib/social/seanceRiche";
 
 const BASE = "https://intervals.icu/api/v1";
 
@@ -39,6 +42,7 @@ export async function importMissingTracks(
   const lot = restantes.slice(0, max) as { id: string; external_id: string }[];
 
   let imported = 0, withoutGps = 0, failed = 0;
+  let communesCherchees = 0;
 
   for (const w of lot) {
     try {
@@ -79,6 +83,11 @@ export async function importMissingTracks(
       });
       if (error) { failed++; continue; }
       imported++;
+      // La commune de départ (migration 054), pour la carte de la séance. Rien de bloquant :
+      // une panne laisse `lieu` vide et l'onglet « Moi » la recherchera à l'affichage.
+      // Au plus 3 communes par synchro (3 s de délai chacune) : la synchro garde son budget ;
+      // les autres seront cherchées à l'affichage de l'onglet « Moi ».
+      if (communesCherchees < 3) { communesCherchees++; await enregistrerLieu(sb, w.id, light[0]); }
     } catch { failed++; }
   }
 
@@ -134,4 +143,15 @@ async function fetchTrack(activityId: string, apiKey: string): Promise<TrackPoin
     });
   }
   return out;
+}
+
+/** Écrit la commune de départ d'une séance ; colonne absente (migration 054) ou panne : rien. */
+async function enregistrerLieu(sb: SupabaseClient, workoutId: string, depart: { lat: number; lon: number } | undefined): Promise<void> {
+  if (!depart) return;
+  const lieu = await lieuDuDepart(depart.lat, depart.lon);
+  if (lieu === null) return;
+  const { error } = await sb.from("workouts").update({ lieu }).eq("id", workoutId);
+  // Colonne absente (42703 en SQL, PGRST204 par PostgREST : migration 054 à appliquer à la
+  // main) : pas une panne.
+  if (error && !estAbsente(error)) await journaliserEchecUneFois(null, { source: "tracks", message: `commune de départ non écrite : ${error.code ?? ""} ${error.message}` });
 }

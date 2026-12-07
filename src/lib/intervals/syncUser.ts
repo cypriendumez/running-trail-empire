@@ -99,6 +99,8 @@ export async function syncIntervalsForUser(
   // l'écriture ENTIÈRE si l'une d'elles manque (42703). On sonde une fois.
   const probe = await admin.from("workouts").select("sport, external_id, vertical_ratio_pct, hrr_bpm").limit(1);
   const hasNewCols = probe.error?.code !== "42703";
+  // Migration 054 (montre, commune) peut-être pas encore passée : même sonde.
+  const hasAppareil = !(await admin.from("workouts").select("appareil").limit(1)).error;
 
   // La VRAIE température de l'air de chaque séance, là où l'athlète court (jamais le capteur
   // de la montre). Aucune source permise aujourd'hui : vide (voir lib/weather/temperatureSeances).
@@ -116,7 +118,7 @@ export async function syncIntervalsForUser(
     // Construction PARTAGÉE avec l'autre chemin de synchronisation, et testée contre des
     // activités réelles : c'est ici que se logeaient l'arrondi manquant et les noms de
     // champs inexistants.
-    const payload = buildWorkoutRow(act, { userId, type: workoutType, hasNewCols, tempAir: tempsAir.get(String(act.id)) ?? null });
+    const payload = buildWorkoutRow(act, { userId, type: workoutType, hasNewCols, hasAppareil, tempAir: tempsAir.get(String(act.id)) ?? null });
 
     const id = match({ id: act.id, date, title });
     const { error: eEcriture } = id

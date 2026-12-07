@@ -244,12 +244,12 @@ test("la route : l'accès d'abord, pas de like à soi, modération, compte priv�
   const lib = code("src/lib/social/seances.ts");
   assert.match(lib, /if \(error\) await journaliserEchec\(admin, \{ source: "social"/, "une notification ratée est journalisée");
   assert.match(lib, /filter\(\(id\) => id !== o\.de\)/, "on ne se notifie pas soi-même");
-  // Le tracé GPS d'un ami ne sort jamais : la carte de ses séances est sans carte.
+  // 07/12/2026, choix de Cyprien : la carte entière aux ABONNÉS (suivi accepté), sauf si
+  // l'athlète la masque. Les détails et la carte sont filtrés côté serveur (`enrichirSeances`,
+  // figé dans tests/seance-riche.test.ts) ; la carte d'un ami passe par `ligneDe`.
   const page = code("src/app/dashboard/activites/page.tsx");
-  assert.match(page, /return <FeedCard ligne=\{ligne\} sansTrace="" sansCarte pied=\{<BarreSociale /);
-  assert.match(page, /\{fil\.seances\.map\(\(x\) => <CarteSeanceAmi key=\{x\.workout\.id\} seance=\{x\} mien=\{false\} /, "le fil Amis passe par la carte sans tracé");
-  assert.match(page, /<CarteSeanceAmi key=\{lue\.workout\.id\} seance=\{lue\} mien=\{lue\.mien\} lang=\{lang\} ouvert \/>/, "la séance ouverte d'une notification aussi");
-  assert.match(page, /carte: null, chiffres, auteur,/);
+  assert.match(page, /\{fil\.seances\.map\(\(x\) => <CarteSeanceAmi key=\{x\.workout\.id\} seance=\{x\} e=\{enrichi\.get\(x\.workout\.id\) \?\? ENRICHI_VIDE\} /, "le fil Amis passe par les données filtrées");
+  assert.match(page, /const ligne = ligneDe\(w as Brut, e, auteur, lang\);/);
   assert.doesNotMatch(code("src/components/activity/BarreSociale.tsx"), /from "@\/lib\/(social|supabase)/, "composant client : aucun module serveur");
 });
 
@@ -306,7 +306,7 @@ test("notification sociale cliquable : elle mène à la séance, et à rien d'au
   assert.match(code("src/app/api/notifications/route.ts"), /\.select\("id, type, title, body, read, created_at, date:data->>date, ia:data->>ia, workout_id:data->>workout_id"\)/);
   assert.match(code("src/components/layout/TopBar.tsx"), /\{e\.lien \? \(\s*<Link href=\{e\.lien\} onClick=\{\(\) => setOpenNotif\(false\)\}/);
   const page = code("src/app/dashboard/activites/page.tsx");
-  assert.match(page, /const workoutId = estUuid\(brut\) \? brut : null;\s*const lue = workoutId \? await lireSeanceVisible\(createAdminClient\(\), moi, workoutId\) : "introuvable";/,
+  assert.match(page, /const workoutId = estUuid\(brut\) \? brut : null;\s*const admin = createAdminClient\(\);\s*const lue = workoutId \? await lireSeanceVisible\(admin, moi, workoutId\) : "introuvable";/,
     "un identifiant qui n'est pas un UUID n'interroge pas la base (sinon : « panne » à tort)");
   assert.match(page, /\{lue === null \? \(\s*<div[^>]*>\s*<AlertTriangle[^>]*\/>\s*<p className="text-sm text-amber-900">\{S\.seancePanne\}<\/p>/, "une panne se dit comme une panne de CETTE séance");
 });
