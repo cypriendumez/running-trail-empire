@@ -111,6 +111,21 @@ version modifiée de l'itinéraire. Pacevo ne change ni le parcours ni la distan
 le tracé est simplifié pour l'affichage (écart maximal inférieur à 5 m) et son dénivelé est mesuré à l'IGN.
 Un itinéraire en morceaux disjoints n'est pas repris : il faudrait en recoudre les trous par des traits droits.
 
+Accord écrit du Département du 07/12/2026, trois conditions tenues par Pacevo :
+
+- Origine et propriété : chaque itinéraire cite le Département de la Haute-Loire (champ `source`) ET la
+  collectivité qui en est propriétaire (champ `proprietaire`, d'après le champ `structure` de l'API du
+  Département), sur sa fiche, dans son GPX et ici. Propriétaires : le Département de la Haute-Loire, la
+  Communauté d'agglomération du Puy-en-Velay et les communautés de communes Mézenc Loire Meygal, Cayres
+  Pradelles, Brioude Sud Auvergne, des Sucs, Loire Semène, Marches du Velay Rochebaron, du Haut Lignon,
+  Rives du Haut Allier et Haut Pays du Velay, et Auzon Communauté.
+- Nom et numéro : le nom de l'itinéraire est celui du Département, numéro compris (« T01 - … »), sans
+  aucune retouche.
+- Mises à jour : chaque semaine, Pacevo relit l'API du Département : un itinéraire déclaré impraticable,
+  retiré ou dépublié n'est plus proposé ; quand le Département publie une nouvelle version (chemin ou
+  distance), l'ancienne n'est plus proposée et la nouvelle est reprise telle quelle au catalogue (champs
+  `maj_source` et `empreinte_source` : date et empreinte de la version reprise).
+
 La Licence Ouverte (versions 1.0 et 2.0) autorise la réutilisation, y compris commerciale et sous une
 autre licence, à condition de citer la source et sa date de mise à jour, ce que fait ce fichier.
 

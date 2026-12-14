@@ -71,6 +71,17 @@ le champ `count` doit égaler le nombre d'itinéraires reçus), puis les référ
 n'entre qu'après relecture et décision de Cyprien. L'accord écrit du 03/12/2026 vaut pour cette source seule ; s'il
 est retiré ou si la licence change, les parcours se RETIRENT du catalogue. Aucune autre CC BY-ND n'est admise.
 
+**Accord écrit du 07/12/2026, trois conditions** (code : `src/lib/parcours/hauteLoire.ts`) : (1) chaque fiche, son GPX
+et les mentions citent l'origine (« Département de la Haute-Loire ») ET le propriétaire (champ `proprietaire`, tiré du
+champ `structure` de l'API ; liste fermée `HAUTE_LOIRE_STRUCTURES`) ; (2) le nom et le numéro restent ceux du
+Département (ni `nomOuvert` ni `reparerNom`) ; (3) leurs mises à jour sont reprises : chaque lundi,
+`.github/workflows/parcours-haute-loire.yml` → `/api/cron/parcours-haute-loire` masque en production (table
+`parcours_etat_source`, migration 055) un itinéraire impraticable, retiré, dépublié ou republié avec un autre chemin
+ou une autre distance ; puis @Cartographe lance `npx tsx scripts/parcours-haute-loire-reprendre.ts` (à blanc, puis
+`--ecrire`) qui reprend noms et propriétaires, retire de `data/` les fiches retirées ou republiées, et dit comment
+réimporter la nouvelle version (chemin et distance du Département, jamais les nôtres). Les PR dont le nom commence
+par « PR® » restent exclus (décision de Cyprien en attente).
+
 ## 2. Refusées
 
 Une page et une date pour chaque refus ; à défaut, « refus de principe, page non relue » (un refus de principe

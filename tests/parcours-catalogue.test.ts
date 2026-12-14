@@ -1219,7 +1219,7 @@ test("Haute-Loire (CC BY-ND 4.0) : ni comité FFRandonnée, ni PR/GR, ni non pub
   // CC BY-ND, section 3(a)(1) : le lien de la licence et la mention d'une modification (l'allègement), dans chaque langue.
   assert.equal((legal.match(/Haute-Loire[^"]*creativecommons\.org\/licenses\/by-nd\/4\.0[^"]*\b5 m\b/g) ?? []).length, 5, "lien de la licence ou allègement du tracé absent des mentions légales d'une langue");
   // Le GPX téléchargé porte la même mention (il quitte Pacevo sans la page des mentions légales).
-  assert.match(readFileSync("src/components/parcours/ParcoursBrowser.tsx", "utf8"), /licence === "CC BY-ND 4\.0"\s*\?\s*" \(https:\/\/creativecommons\.org\/licenses\/by-nd\/4\.0\/\) ; tracé simplifié pour l'affichage \(écart maximal inférieur à 5 m\)/, "le GPX d'un tracé de la Haute-Loire part sans le lien de la licence ni la mention de l'allègement");
+  assert.match(readFileSync("src/components/parcours/creditTrace.ts", "utf8"), /licence === "CC BY-ND 4\.0"\s*\?\s*" \(https:\/\/creativecommons\.org\/licenses\/by-nd\/4\.0\/\) ; tracé simplifié pour l'affichage \(écart maximal inférieur à 5 m\)/, "le GPX d'un tracé de la Haute-Loire part sans le lien de la licence ni la mention de l'allègement");
   // Le fichier LICENSE à la racine pose l'ODbL sur tout data/ : il doit citer l'exception.
   assert.match(readFileSync("LICENSE", "utf8"), /ODbL[\s\S]{0,200}Haute-Loire[\s\S]{0,120}CC BY-ND 4\.0, hors ODbL/, "LICENSE met les parcours de la Haute-Loire sous ODbL");
   // En vrai : chaque fiche du Département porte sa licence et sa source.

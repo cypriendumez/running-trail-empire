@@ -15,6 +15,7 @@
 import { readFileSync, readdirSync, existsSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import { dansLesListes, nomHauteLoire, proprietaireDe, empreinteTrace, HAUTE_LOIRE_PRATIQUES } from "../src/lib/parcours/hauteLoire";
 import { versWgs84, systemeDe, projectionDuPrj, lireWkb, hexEnOctets, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "./parcours-formats";
 
 type LL = [number, number];
@@ -25,7 +26,9 @@ type Objet = { properties: Record<string, unknown>; geometry: Geometrie | null }
 export type Indice = "Running" | "Trail" | "VTT" | "Vélo (Route)" | "à pied" | null;
 
 /** `longueurKm` : la longueur que la SOURCE annonce, quand elle la donne (contrôle du tracé à l'import). */
-export type CandidatOuvert = { id: string; nom: string; indice: Indice; segments: LL[][]; reseau?: string; longueurKm?: number | null };
+export type CandidatOuvert = { id: string; nom: string; indice: Indice; segments: LL[][]; reseau?: string; longueurKm?: number | null;
+  /** Haute-Loire (accord du 07/12/2026) : propriétaire cité, version de l'API et empreinte du chemin importé. */
+  hauteLoire?: { proprietaire: string; majSource: string; empreinte: string } };
 
 export type SourceOuverte = {
   cle: string;                 // court, stable : entre dans l'identifiant de chaque parcours
@@ -264,13 +267,9 @@ export const balisageGr = (b: string) =>
  * Les identifiants ci-dessous sont ceux de l'API, relus le 03/12/2026 (/api/v2/structure/, /trek_practice/,
  * /trek_network/). Listes FERMÉES : une structure ou une pratique nouvelle reste dehors jusqu'à relecture.
  */
-/** Producteurs repris : le Département (2) et les intercommunalités. Le n° 1, CDRP43, est le comité de la FFRandonnée. */
-export const HAUTE_LOIRE_STRUCTURES = new Set([2, 3, 4, 5, 6, 7, 8, 10, 43, 76, 109, 110]);
-/** Pratiques reprises : 6 Trail, 1 VTT, 14 Gravel, 2 Vélo, 15 Route des Savoir-Faire à vélo. Écartées : 4 Randonnées (PR), 8 Grandes Randonnées, 3 Équestre. */
-export const HAUTE_LOIRE_PRATIQUES: Record<number, Indice> = { 6: "Trail", 1: "VTT", 14: "VTT", 2: "Vélo (Route)", 15: "Vélo (Route)" };
-/** Réseaux admis (liste FERMÉE) : 4 VTT, 7 Gravel, ou aucun. Écartés : ceux de la FFRandonnée (2 PR, 3 GRP,
- *  6 GR), 5 Piste équestre, et tout réseau nouveau jusqu'à relecture. */
-export const HAUTE_LOIRE_RESEAUX_ADMIS = new Set([4, 7]);
+// Listes FERMÉES et propriétaires cités : une seule source, partagée avec la relecture hebdomadaire
+// (`/api/cron/parcours-haute-loire`). Voir src/lib/parcours/hauteLoire.ts.
+export { HAUTE_LOIRE_STRUCTURES, HAUTE_LOIRE_PRATIQUES, HAUTE_LOIRE_RESEAUX_ADMIS } from "../src/lib/parcours/hauteLoire";
 
 /** Vrai si les morceaux d'une géométrie se touchent tous bout à bout (à ~5 m près, la tolérance de
  *  `chainSegmentsMesure`) : un seul tenant, rien à raccorder par un trait droit. */
@@ -297,18 +296,18 @@ export function morceauxContigus(segs: LL[][]): boolean {
   return v.every((_, i) => racine(i) === racine(0));
 }
 
-/** Les itinéraires repris de l'API du Département (pur : rejoué par les tests). */
+/**
+ * Les itinéraires repris de l'API du Département (pur : rejoué par les tests), avec les trois conditions de l'accord
+ * du 07/12/2026 : le PROPRIÉTAIRE (intercommunalité, champ `structure`) porté par la fiche, le NOM tel quel, et
+ * la date de version et l'empreinte du chemin, pour reprendre les mises à jour du Département. Un itinéraire
+ * déclaré impraticable par le Département n'est pas importé.
+ */
 export function lireHauteLoire(os: Objet[]): CandidatOuvert[] {
   const nb = (v: unknown) => (typeof v === "number" ? v : Number.NaN);
-  return os.filter((o) => {
+  return os.filter((o) => dansLesListes(o.properties) && o.properties.impracticable !== true).flatMap((o) => {
     const p = o.properties;
-    const publie = (p.published as Record<string, unknown> | undefined)?.fr === true;
-    const reseaux = Array.isArray(p.networks) ? (p.networks as unknown[]).map(nb) : [];
-    return publie && HAUTE_LOIRE_STRUCTURES.has(nb(p.structure)) && nb(p.practice) in HAUTE_LOIRE_PRATIQUES
-      && reseaux.every((r) => HAUTE_LOIRE_RESEAUX_ADMIS.has(r));
-  }).flatMap((o) => {
-    const p = o.properties;
-    const nom = txt((p.name as Record<string, unknown> | undefined)?.fr);
+    // Le nom et le numéro du Département tels quels (« T01 - … ») : aucun embellissement (condition 2).
+    const nom = nomHauteLoire(p.name);
     // Un tronçon d'une véloroute nationale (« V70 - Via Allier ») : ligne d'un schéma national, comme ailleurs.
     if (/^\s*E?V\s?\d+/i.test(nom)) return [];
     // Les points de l'API portent l'altitude : seule la position est lue (le relief est mesuré à l'IGN).
@@ -319,7 +318,8 @@ export function lireHauteLoire(os: Objet[]): CandidatOuvert[] {
     return [{ id: txt(p.uuid) || txt(p.id), nom, indice: HAUTE_LOIRE_PRATIQUES[nb(p.practice)],
       // Longueur du Département SANS arrondi intermédiaire : la fiche l'arrondit une seule fois au centième
       // (`distanceAffichee`) ; deux arrondis successifs ajoutaient 0,01 km à 12 fiches (7 384,6 m → 7,39).
-      segments, longueurKm: Number.isFinite(nb(p.length_2d)) && nb(p.length_2d) > 0 ? nb(p.length_2d) / 1000 : null }];
+      segments, longueurKm: Number.isFinite(nb(p.length_2d)) && nb(p.length_2d) > 0 ? nb(p.length_2d) / 1000 : null,
+      hauteLoire: { proprietaire: proprietaireDe(p.structure)!, majSource: txt(p.update_datetime), empreinte: empreinteTrace(o.geometry) } }];
   });
 }
 

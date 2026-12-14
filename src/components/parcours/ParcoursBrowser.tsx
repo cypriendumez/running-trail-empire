@@ -18,6 +18,7 @@ import {
 import { tileUrl, thumbZoomFor } from "@/data/famousRoutes";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PX, fillP } from "./parcoursI18n";
+import { creditTrace } from "./creditTrace";
 import { IconeSport } from "./IconeSport";
 import { arrondiPosition } from "@/lib/geo/arrondi";
 
@@ -423,16 +424,6 @@ function escapeXml(s: string): string {
   const map: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" };
   return s.replace(/[<>&'"]/g, (c) => map[c] ?? c);
 }
-/** Le crédit d'un tracé qui ne vient PAS d'OSM (IGN, Métropole) ; `undefined` : celui d'OSM.
- *  CC BY-ND 4.0 (Département de la Haute-Loire) : la licence exige son lien et la mention exacte de la
- *  modification (le tracé est simplifié pour l'affichage, à moins de 5 m près). */
-const creditTrace = (p: { osm_type?: string; source?: string; licence?: string }) =>
-  p.osm_type && p.osm_type !== "relation" && p.osm_type !== "way" && p.source
-    ? `Tracé : ${p.source}${p.licence ? ` — ${p.licence}` : ""}${p.licence === "CC BY-ND 4.0"
-      ? " (https://creativecommons.org/licenses/by-nd/4.0/) ; tracé simplifié pour l'affichage (écart maximal inférieur à 5 m) ; distance : celle du Département"
-      : ""}`
-    : undefined;
-
 /** Mention légale ÉCRITE DANS LE FICHIER GPX (pas à l'écran) : l'attribution exigée par la licence. */
 function buildGpx(name: string, coords: [number, number][], credit?: string): string {
   const seg = coords.map(([lng, lat]) => `      <trkpt lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}"></trkpt>`).join("\n");
@@ -554,7 +545,11 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
         {p.courable && p.sport !== "Running" && <p className="mt-1.5 truncate text-[11px] font-medium text-emerald-600">{L["courable"]}</p>}
         {/* La source d'un parcours qui ne vient pas d'OSM : la Licence Ouverte exige de la citer. */}
         {p.osm_type && p.osm_type !== "relation" && p.osm_type !== "way" && p.source && (
-          <p className="mt-1.5 truncate text-[11px] text-zinc-400">{L["source"]} : {p.source}</p>
+          <p className="mt-1.5 truncate text-[11px] text-zinc-400" title={p.source}>{L["source"]} : {p.source}</p>
+        )}
+        {/* Haute-Loire (accord du 07/12/2026) : l'origine ET le propriétaire, l'intercommunalité qui a créé l'itinéraire. */}
+        {p.proprietaire && (
+          <p className="truncate text-[11px] text-zinc-400" title={p.proprietaire}>{L["proprietaire"]} : {p.proprietaire}</p>
         )}
       </div>
     </button>

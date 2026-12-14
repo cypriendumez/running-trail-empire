@@ -31,6 +31,9 @@ commune, bon sport, aucun doublon, aucune marque.
   Seule exception : le Département de la Haute-Loire (CC BY-ND 4.0, accord écrit du 03/12/2026, décision de
   Cyprien pour cette source SEULE, hors ODbL, chemin et distance jamais changés ; méthode, section 1). Elle ne
   vaut précédent pour aucune autre source.
+  Accord du 07/12/2026 : origine ET propriétaire cités, nom et numéro tels quels, mises à jour reprises. À chaque
+  passage, lancer `npx tsx scripts/parcours-haute-loire-reprendre.ts` (à blanc, puis `--ecrire` dans la PR) :
+  voir ops/parcours/SOURCES.md.
 - **Exclus, toujours** : FFRandonnée et ses comités (GR®, GRP®, PR®), Visorando, AllTrails, Strava, Komoot,
   Wikiloc, OpenRunner, Cirkwi, Outdooractive, Relive, Google My Maps, les plateformes des montres, les
   itinéraires de communauté de l'IGN et toute plateforme de contenus d'utilisateurs, Apidae, les API Geotrek
