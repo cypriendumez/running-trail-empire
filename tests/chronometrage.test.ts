@@ -1,0 +1,450 @@
+/**
+ * Courses reprises de Chronométrage.com (accord écrit du 14/12/2026) : la mention « Source :
+ * Chronométrage.com » avec le lien, le bouton vers LEUR page d'inscription, rien d'autre que nom,
+ * date, ville et distances (ni prix, ni texte, ni photo), la liste d'exclusion qui retire une course
+ * sur demande, et une lecture ratée ou vide qui ne retire rien.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  lienChronometrage, slugDeSource, estSourceChronometrage, evenementDeFiche, evenementsDeListe, lignesChronometrage,
+  kmDuTitre, jourLocal, pageEvenement, CHRONOMETRAGE_EXCLUES, SOURCE_CHRONOMETRAGE, mentionChronometrage, lienChronometrageDuLien,
+} from "../src/lib/races/chronometrage";
+import { synchroniserChronometrage, communeDuCodePostal, SEUILS, RELECTURE_JOURS } from "../src/lib/races/chronometrageSynchro";
+import { construireEmail, LANGS as LANGUES_LETTRE } from "../src/lib/newsletter/email";
+import { estPlateformeInscription } from "../src/lib/races/inscriptionSite";
+import { lienInscription } from "../src/lib/races/liensCourse";
+import { C as T_COURSES } from "../src/app/courses/coursesI18n";
+import { RX } from "../src/components/races/racesI18n";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+let passed = 0; const fails: string[] = [];
+async function test(nom: string, fn: () => void | Promise<void>) {
+  try { await fn(); passed++; console.log(`  ✓ ${nom}`); } catch (e) { fails.push(`${nom} — ${(e as Error).message}`); console.log(`  ✗ ${nom}`); }
+}
+const sans = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+// ─── Pages de Chronométrage.com reconstituées (forme relevée le 14/12/2026) ──────────
+const page = (props: unknown) =>
+  `<html><body><div id="__next"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: props }, page: "/events" })}</script></body></html>`;
+const DESCRIPTION = "Au cœur du Beaujolais, le Trail d’Avenas vous emmène sur des sentiers sauvages";
+const PHOTO = "https://media.dag-system.com/images/1789318524030-1-8531-big.png";
+const poi = (slug: string, extra: Record<string, unknown> = {}) => ({
+  id: 2000, id_personne: 1827787, name: "Trail d'Avenas 2027", slug,
+  short_description: { fr: "Pour cette dixième édition nous vous proposons 3 parcours de 12, 30 et 41KM !" },
+  long_description: { fr: `<p>${DESCRIPTION}</p>` },
+  latitude: 46.1951, longitude: 4.60526, address: "le bourg", city: "AVENAS", region: "Rhône", country: "FR", postal_code: "69430",
+  is_active: true, start_date: "2027-01-17T07:00:29.000Z", end_date: "2027-01-17T13:30:29.000Z", phone: "0600000000", email: "orga@exemple.fr",
+  medias: [{ type: "image", image_type: 2, url: PHOTO }],
+  additional_contacts: [{ raison_sociale: "Amicale", lastname: "NOM", firstname: "Prénom", phone1: "0611111111" }],
+  tourism_category: { id: 24, type: "TRAIL" }, timezone: "Europe/Paris",
+  jetcodes: [
+    { id: 1, type: "eventsubscription", title: "12KM", event_start_date: "2027-01-17T09:45:29.000Z", nb_subscriptions: 298, prices: [{ title: "12KM", price: 15 }] },
+    { id: 2, type: "eventsubscription", title: "30KM", event_start_date: "2027-01-17T08:00:29.000Z", prices: [{ title: "30KM", price: 27 }] },
+    { id: 3, type: "eventsubscription", title: "ENFANT 3KM", event_start_date: "2027-01-17T11:00:29.000Z", prices: [{ title: "ENFANT", price: 3 }] },
+    { id: 4, type: "eventsubscription", title: "Marche 12 Km", event_start_date: "2027-01-17T08:30:29.000Z", prices: [{ title: "Marche", price: 8 }] },
+  ],
+  ...extra,
+});
+const fiche = (slug: string, extra: Record<string, unknown> = {}) => page({ initialPoi: poi(slug, extra) });
+const liste = (slugs: string[]) => page({ initialEvents: { pages: [{ count: slugs.length, result: slugs.map((s) => poi(s)) }] } });
+const MAINTENANT = "2026-12-14T03:25:00.000Z";
+
+// ─── Une base en mémoire qui comprend les quelques requêtes de la synchro ──────────
+type Ligne = Record<string, unknown>;
+type Panne = { table?: string; op: string; error: { message: string; code?: string }; status: number; fois?: number; si?: (filtres: string) => boolean };
+function fausseBase(lignes: Ligne[], o: { examens?: Ligne[] | null; pannes?: Panne[]; avantEcriture?: () => void } = {}) {
+  const ecritures: string[] = [];
+  const examens = o.examens === undefined ? [] : o.examens;   // null : table absente (migration 056 non exécutée)
+  let premiereEcriture = true;
+  const like = (v: unknown, motif: string) => typeof v === "string" && new RegExp(`^${motif.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`).test(v);
+  const from = (table: string) => {
+    let op = "select"; let charge: unknown = null; let de = 0, a = Infinity;
+    const filtres: ((l: Ligne) => boolean)[] = []; const traces: string[] = [];
+    const rangs = table === "chronometrage_examens" ? examens : lignes;
+    const q = {
+      select() { return q; }, order() { return q; },
+      like(c: string, m: string) { filtres.push((l) => like(l[c], m)); return q; },
+      in(c: string, vs: unknown[]) { filtres.push((l) => vs.includes(l[c])); traces.push(`in:${c}:${vs.join(",")}`); return q; },
+      eq(c: string, v: unknown) { filtres.push((l) => l[c] === v); traces.push(`eq:${c}:${String(v)}`); return q; },
+      is(c: string, v: unknown) { filtres.push((l) => (l[c] ?? null) === v); return q; },
+      gte(c: string, v: string) { filtres.push((l) => String(l[c] ?? "") >= v); return q; },
+      range(x: number, y: number) { de = x; a = y; return q; },
+      insert(x: Ligne[]) { op = "insert"; charge = x; return q; },
+      update(x: Ligne) { op = "update"; charge = x; return q; },
+      delete() { op = "delete"; return q; },
+      upsert(x: Ligne[]) { op = "upsert"; charge = x; return q; },
+      then(ok: (r: unknown) => unknown) {
+        const panne = (o.pannes ?? []).find((p) => (p.table ?? "races") === table && p.op === op && (p.fois ?? 1) > 0 && (!p.si || p.si(traces.join(" "))));
+        if (panne) { panne.fois = (panne.fois ?? 1) - 1; return Promise.resolve(ok({ data: null, error: panne.error, status: panne.status })); }
+        if (rangs === null) return Promise.resolve(ok({ data: null, error: { message: "relation does not exist", code: "42P01" }, status: 404 }));
+        const vise = rangs.filter((l) => filtres.every((f) => f(l)));
+        if (op === "select") return Promise.resolve(ok({ data: vise.slice(de, a + 1), error: null, status: 200 }));
+        if (premiereEcriture) { premiereEcriture = false; o.avantEcriture?.(); }
+        const vise2 = rangs.filter((l) => filtres.every((f) => f(l)));
+        ecritures.push(table === "races" ? op : `${table}:${op}`);
+        if (op === "insert") for (const l of charge as Ligne[]) rangs.push({ id: `n${rangs.length}`, ...l });
+        if (op === "upsert") for (const l of charge as Ligne[]) { const i = rangs.findIndex((r) => r.slug === l.slug); if (i >= 0) rangs[i] = l; else rangs.push(l); }
+        if (op === "update") for (const l of vise2) Object.assign(l, charge);
+        if (op === "delete") for (const l of vise2) rangs.splice(rangs.indexOf(l), 1);
+        return Promise.resolve(ok({ data: null, error: null, status: 201 }));
+      },
+    };
+    return q;
+  };
+  return { admin: { from } as unknown as SupabaseClient, lignes, ecritures, examens };
+}
+const repond = (pages: Record<string, string | number | null>) => {
+  const lues: string[] = [];
+  const lire = async (url: string) => {
+    lues.push(url);
+    const p = pages[url];
+    if (p === null || p === undefined) return null;
+    if (typeof p === "number") return new Response("", { status: p });
+    return new Response(p, { status: 200 });
+  };
+  return { lire, lues };
+};
+const geoNul = async () => null;
+const URL_LISTE = "https://www.chronometrage.com/events";
+
+async function main() {
+  await test("le lien de la mention mène à la page de l'événement chez Chronométrage.com", () => {
+    assert.equal(lienChronometrage("chronometrage:traildavenas2027:12"), "https://www.chronometrage.com/events/traildavenas2027");
+    assert.equal(lienChronometrage("chronometrage:corridadenoel-2:21.1"), "https://www.chronometrage.com/events/corridadenoel-2");
+    assert.equal(slugDeSource("chronometrage:lanuitblanchedupilat2027-2:20"), "lanuitblanchedupilat2027-2");
+    assert.equal(estSourceChronometrage("topchrono:a:1"), false);
+  });
+
+  await test("aucune valeur piégée ne devient un lien ni ne fait tomber la fonction", () => {
+    const pieges: unknown[] = [null, undefined, 0, NaN, {}, [], ["chronometrage:x:1"], "", ":", "chronometrage:", "chronometrage::10",
+      "chronometrage:x", "CHRONOMETRAGE:x:1", " chronometrage:x:1", "topchrono:x:1", "chronometrage:https://evil.com:10",
+      "chronometrage://evil.com:10", "chronometrage:../admin:10", "chronometrage:a/b:10", "chronometrage:a?x=1:10",
+      "chronometrage:A:10", "chronometrage:a b:10", "chronometrage:-a:10", "chronometrage:a--b:10", "chronometrage:<script>:10",
+      `chronometrage:${"a".repeat(121)}:10`];
+    for (const p of pieges) {
+      let r: string | null = "pas appelé";
+      assert.doesNotThrow(() => { r = lienChronometrage(p); });
+      assert.equal(r, null, `lien fabriqué depuis ${JSON.stringify(typeof p === "string" ? p : typeof p)}`);
+    }
+  });
+
+  await test("exclusion : une course retirée sur demande n'a plus de mention ni de lien", () => {
+    assert.equal(lienChronometrage("chronometrage:traildavenas2027:12", ["traildavenas2027"]), null);
+    assert.equal(lienChronometrage("chronometrage:traildavenas2027:12", ["autre"]), "https://www.chronometrage.com/events/traildavenas2027");
+    assert.ok(Array.isArray(CHRONOMETRAGE_EXCLUES));
+  });
+
+  await test("le bouton S'inscrire mène à LEUR page d'inscription (aucun dossard vendu chez nous)", () => {
+    const ev = evenementDeFiche(fiche("traildavenas2027"))!;
+    const { lignes } = lignesChronometrage(ev, MAINTENANT);
+    assert.equal(lignes.length, 2);
+    for (const l of lignes) {
+      assert.equal(l.inscription_url, "https://www.chronometrage.com/events/traildavenas2027");
+      assert.equal(l.registration_url, l.inscription_url);
+      assert.deepEqual(lienInscription(l as never, l as never), { url: "https://www.chronometrage.com/events/traildavenas2027", sorte: "inscription" });
+    }
+    assert.equal(estPlateformeInscription("https://www.chronometrage.com/events/traildavenas2027"), true);
+  });
+
+  await test("seuls nom, date, ville et distances sortent : ni prix, ni texte, ni photo, ni contact, ni position", () => {
+    const ev = evenementDeFiche(fiche("traildavenas2027"))!;
+    const { lignes } = lignesChronometrage(ev, MAINTENANT);
+    const permises = new Set(["name", "type", "city", "department", "region", "date", "date_confirmee", "distance_km",
+      "registration_url", "inscription_url", "source_id", "source_createur", "source_maj_at", "source_date_maj"]);
+    for (const l of lignes) for (const k of Object.keys(l)) assert.ok(permises.has(k), `colonne non promise : ${k}`);
+    const tout = JSON.stringify({ ev, lignes });
+    for (const interdit of [DESCRIPTION, "dixième édition", PHOTO, "media.dag-system.com", "price", "prix", "0600000000", "0611111111",
+      "orga@exemple.fr", "Amicale", "46.19", "4.605", "nb_subscriptions", "298"]) {
+      assert.ok(!tout.includes(interdit), `« ${interdit} » est sorti de leur page`);
+    }
+    assert.deepEqual(lignes.map((l) => [l.name, l.date, l.city, l.distance_km, l.department, l.type]), [
+      ["Trail d'Avenas 2027", "2027-01-17", "Avenas", 12, "Rhône", "trail_s"],
+      ["Trail d'Avenas 2027", "2027-01-17", "Avenas", 30, "Rhône", "trail_m"],
+    ]);
+    assert.equal(lignes[0].source_id, "chronometrage:traildavenas2027:12");
+    assert.equal(lignes[0].source_createur, "Chronométrage.com");
+  });
+
+  await test("épreuves : enfants, marche, relais, vélo, repas écartés ; distances lues dans le titre seulement", () => {
+    assert.equal(kmDuTitre("12KM"), 12);
+    assert.equal(kmDuTitre("Trail 21,1 km"), 21.1);
+    assert.equal(kmDuTitre("Trail du Bourdon 20km"), 20);
+    assert.equal(kmDuTitre("Volcanique 15 km"), 15);
+    assert.equal(kmDuTitre("Semi-marathon"), 21.1);
+    for (const t of ["900 M COURSE ENFANTS", "2 KM COURSE ENFANTS", "ENFANT 3KM", "MARCHE 5 KM", "Randonnée nocturne 10 km",
+      "RELAIS 2 X 5KM", "CHALLENGE-EQUIPE-DE-2-CYCLO+TRAIL-5KM", "Repas Accompagnateurs", "La Virada Adultes", "Trail 3 km", "Marche 12 Km",
+      "2 boucles de 5 km", "3 x 6 km", "3X6KM", "Boucle 5 km", "Trail 4 × 10 km"]) {
+      assert.equal(kmDuTitre(t), null, `« ${t} » pris pour une course`);
+    }
+  });
+
+  await test("la date est le jour LOCAL de la course (La Réunion : la veille au soir en UTC)", () => {
+    assert.equal(jourLocal("2026-12-04T21:00:23.000Z", "Indian/Reunion"), "2026-12-05");
+    assert.equal(jourLocal("2027-01-17T07:00:29.000Z", "Europe/Paris"), "2027-01-17");
+    assert.equal(jourLocal("2027-01-17T07:00:29.000Z", "Fuseau/Inconnu"), "2027-01-17");
+    assert.equal(jourLocal("n'importe quoi", "Europe/Paris"), null);
+  });
+
+  await test("une fiche incomplète ou hors de France ne produit aucune ligne (rien d'inventé)", () => {
+    const sansKm = evenementDeFiche(fiche("x", { jetcodes: [{ type: "eventsubscription", title: "La corrida de Noël" }] }))!;
+    assert.equal(lignesChronometrage(sansKm, MAINTENANT).lignes.length, 0);
+    assert.match(String(lignesChronometrage(sansKm, MAINTENANT).incomplete), /distance/);
+    assert.equal(lignesChronometrage(evenementDeFiche(fiche("x", { country: "BE", postal_code: "4000" }))!, MAINTENANT).lignes.length, 0);
+    assert.equal(lignesChronometrage(evenementDeFiche(fiche("x", { postal_code: null }))!, MAINTENANT).lignes.length, 0);
+    assert.equal(evenementDeFiche("<html>autre forme</html>"), null);
+    assert.equal(evenementsDeListe("<html>autre forme</html>"), null);
+    assert.equal(evenementsDeListe(page({ initialEvents: { pages: [{ result: "x" }] } })), null);
+  });
+
+  await test("la commune : nom officiel et position seulement si le NOM concorde (jamais devinée)", async () => {
+    const f = (async () => new Response(JSON.stringify([{ nom: "Le Tampon", centre: { coordinates: [55.5, -21.2] } }]))) as unknown as typeof fetch;
+    assert.equal(await communeDuCodePostal("97430", "Saint-Leu", f), null, "la seule commune du code postal a remplacé la ville");
+    assert.deepEqual(await communeDuCodePostal("97430", "LE TAMPON", f), { nom: "Le Tampon", latitude: -21.2, longitude: 55.5 });
+  });
+
+  await test("synchro à blanc : lit, compte, et n'écrit RIEN", async () => {
+    const base = fausseBase([]);
+    const { lire, lues } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: false, lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(b.erreur, undefined);
+    assert.equal(b.nouvelles.length, 2);
+    assert.deepEqual(base.ecritures, []);
+    assert.equal(base.lignes.length, 0);
+    assert.deepEqual(lues, [URL_LISTE, pageEvenement("traildavenas2027")]);
+  });
+
+  await test("synchro : ajoute, puis ne relit ni ne double une course déjà reprise", async () => {
+    const base = fausseBase([]);
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b1 = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(b1.ajoutees, 2);
+    const r2 = repond({ [URL_LISTE]: liste(["traildavenas2027"]) });
+    const b2 = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire: r2.lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(b2.ajoutees, 0); assert.equal(b2.dejaPresentes, 1);
+    assert.deepEqual(r2.lues, [URL_LISTE], "la fiche d'une course déjà reprise a été relue");
+    assert.equal(base.lignes.length, 2);
+  });
+
+  await test("dédoublonnage : une course déjà là sous une autre source est ENRICHIE de leur lien, pas doublée", async () => {
+    const base = fausseBase([
+      { id: "s1", source_id: "sasdepart:calendrier/rhone-69/#course-trail-davenas:12", name: "Trail d'Avenas", date: "2027-01-17", city: "Avenas", department: "Rhône", distance_km: 12, inscription_url: null },
+      { id: "s2", source_id: "sasdepart:calendrier/rhone-69/#course-trail-davenas:30", name: "Trail d'Avenas", date: "2027-01-17", city: "Avenas", department: "Rhône", distance_km: 30, inscription_url: "https://organisateur.fr/inscription" },
+    ]);
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(b.ajoutees, 0); assert.equal(b.doublons.length, 2);
+    assert.deepEqual(b.enrichies.map((e) => e.id), ["s1"], "un lien déjà posé a été compté pour remplacement");
+    assert.equal(base.lignes.length, 2);
+    assert.equal(base.lignes[0].inscription_url, "https://www.chronometrage.com/events/traildavenas2027");
+    assert.equal(base.lignes[1].inscription_url, "https://organisateur.fr/inscription", "un lien déjà posé a été remplacé");
+  });
+
+  await test("exclusion : la synchro retire leurs lignes et leur lien posé ailleurs, rien d'autre", async () => {
+    const lien = pageEvenement("traildavenas2027");
+    const base = fausseBase([
+      { id: "c1", source_id: "chronometrage:traildavenas2027:12", date: "2027-01-17", inscription_url: lien },
+      { id: "c2", source_id: "chronometrage:traildescastors:11", date: "2027-01-24", inscription_url: pageEvenement("traildescastors") },
+      { id: "s1", source_id: "sasdepart:x:30", date: "2027-01-17", inscription_url: lien },
+      { id: "s2", source_id: "sasdepart:y:10", date: "2027-01-17", inscription_url: "https://organisateur.fr" },
+      { id: "s3", source_id: "sasdepart:z:11", date: "2027-01-24", inscription_url: pageEvenement("traildescastors") },
+    ]);
+    // « leutraildesmusees » : exclue AVANT d'avoir été importée — sa fiche ne doit même pas être lue.
+    const { lire, lues } = repond({ [URL_LISTE]: liste(["traildavenas2027", "traildescastors", "leutraildesmusees"]),
+      [pageEvenement("leutraildesmusees")]: fiche("leutraildesmusees") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["traildavenas2027", "leutraildesmusees"] });
+    assert.equal(b.erreur, undefined);
+    assert.deepEqual(base.lignes.map((l) => l.id), ["c2", "s1", "s2", "s3"]);
+    assert.equal(base.lignes[3].inscription_url, pageEvenement("traildescastors"), "le lien d'une course NON exclue a été retiré");
+    assert.equal(base.lignes[1].inscription_url, null, "leur lien est resté sur la course d'une autre source");
+    assert.equal(base.lignes[2].inscription_url, "https://organisateur.fr");
+    assert.ok(!lues.includes(lien), "la fiche d'une course exclue a été lue");
+    assert.ok(!lues.includes(pageEvenement("leutraildesmusees")), "la fiche d'une course exclue avant import a été lue");
+    assert.equal(b.ajoutees, 0);
+  });
+
+  await test("une lecture ratée, refusée, vide ou de forme changée ne retire RIEN et n'écrit rien", async () => {
+    for (const reponse of [null, 500, 503, liste([]), "<html>autre forme</html>"]) {
+      const base = fausseBase([{ id: "c1", source_id: "chronometrage:traildavenas2027:12", date: "2027-01-17", inscription_url: null }]);
+      const { lire } = repond({ [URL_LISTE]: reponse });
+      const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["traildavenas2027"] });
+      assert.ok(b.erreur, `aucune erreur pour ${String(reponse).slice(0, 20)}`);
+      assert.deepEqual(base.ecritures, [], `écriture après une lecture ${String(reponse).slice(0, 20)}`);
+      assert.equal(base.lignes.length, 1);
+    }
+  });
+
+  await test("garde-fou : au-delà du seuil de retraits, rien n'est écrit", async () => {
+    const n = SEUILS.retraits + 1;
+    const base = fausseBase(Array.from({ length: n }, (_, i) => ({ id: `c${i}`, source_id: `chronometrage:course${i}:10`, date: "2027-01-17", inscription_url: null })));
+    const { lire } = repond({ [URL_LISTE]: liste(["autre"]), [pageEvenement("autre")]: fiche("autre") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT,
+      { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: Array.from({ length: n }, (_, i) => `course${i}`) });
+    assert.match(String(b.erreur), /ARRÊT/);
+    assert.deepEqual(base.ecritures, []);
+    assert.equal(base.lignes.length, n);
+  });
+
+
+  await test("mention : due dès que le bouton d'inscription AFFICHÉ mène chez eux (course enrichie d'une autre source)", () => {
+    const lien = pageEvenement("traildavenas2027");
+    assert.equal(mentionChronometrage({ source_id: "sasdepart:x:12", inscription_url: lien, registration_url: "https://sasdepart.fr/x" }), lien);
+    assert.equal(mentionChronometrage({ source_id: "chronometrage:traildavenas2027:12" }), lien);
+    // Le bouton affiché mène ailleurs (inscription directe chez l'organisateur) : pas de mention.
+    assert.equal(mentionChronometrage({ source_id: "sasdepart:x:12", inscription_url: "https://organisateur.fr", registration_url: lien }), null);
+    assert.equal(mentionChronometrage({ source_id: "sasdepart:x:12", inscription_url: lien }, ["traildavenas2027"]), null, "course exclue");
+    for (const u of [`${lien}/`, `${lien}?x=1`, "https://chronometrage.com/events/traildavenas2027", "https://www.chronometrage.com/events/a/b",
+      "https://www.chronometrage.com.evil.fr/events/x", "http://www.chronometrage.com/events/x", null, 3]) {
+      assert.equal(lienChronometrageDuLien(u), null, `lien reconnu à tort : ${String(u)}`);
+    }
+    const page = sans("src/app/courses/[slug]/page.tsx");
+    assert.match(page, /const chronometrage = mentionChronometrage\(c as /, "la fiche ne regarde que source_id");
+    const route = sans("src/app/api/races/detail/route.ts");
+    assert.match(route, /const chronometrage = mentionChronometrage\(data as /, "la route ne regarde que source_id");
+  });
+
+  await test("lettre hebdomadaire : une course Chronométrage.com part avec « Source : Chronométrage.com » et son lien, en 5 langues", () => {
+    const lien = pageEvenement("traildavenas2027");
+    const attendu: Record<string, string> = { fr: "Source :", en: "Source:", de: "Quelle:", es: "Fuente:", pt: "Fonte:" };
+    for (const l of LANGUES_LETTRE) {
+      const { html, texte } = construireEmail(l, [], [{ nom: "Trail d'Avenas", date: "2027-01-17", ville: "Avenas", distance: 12, url: lien,
+        source: { nom: SOURCE_CHRONOMETRAGE, lien } }], "https://pacevo.fr/d", "https://pacevo.fr");
+      assert.match(html, new RegExp(`${attendu[l]} <a href="${lien.replace(/[.]/g, "\\.")}"[^>]*>Chronométrage\\.com</a>`), `mention absente du HTML en ${l}`);
+      assert.ok(texte.includes(`${attendu[l]} Chronométrage.com (${lien})`), `mention absente du texte brut en ${l}`);
+    }
+    const sansSource = construireEmail("fr", [], [{ nom: "X", date: "2027-01-17", ville: null, distance: null, url: null }], "https://pacevo.fr/d", "https://pacevo.fr");
+    assert.ok(!sansSource.html.includes("Source :"), "une mention sans source");
+    const route = sans("src/app/api/newsletter/weekly/route.ts");
+    assert.match(route, /\.select\("name, date, city, distance_km, registration_url, inscription_url, site_officiel, source_id"\)/, "la lettre ne lit pas la source");
+    assert.match(route, /const lien = mentionChronometrage\(r\) \?\? lienChronometrageDuLien\(r\.registration_url\);\s*return lien \? \{ nom: SOURCE_CHRONOMETRAGE, lien \} : null;/);
+  });
+
+  await test("mémoire : 12 événements refusés devant 1 bon — le bon est importé, les refusés ne sont relus qu'après 7 jours", async () => {
+    const slugs = [...Array.from({ length: 12 }, (_, i) => `kids${i}`), "bon"];
+    const pages: Record<string, string> = { [URL_LISTE]: liste(slugs) };
+    for (const s of slugs) pages[pageEvenement(s)] = fiche(s, { name: `Trail ${s}`, jetcodes: [{ type: "eventsubscription", title: s === "bon" ? "15KM" : "ENFANT 2KM" }] });
+    const base = fausseBase([]);
+    const jour = (j: number) => new Date(Date.parse(MAINTENANT) + j * 864e5).toISOString();
+    const r1 = repond(pages);
+    const b1 = await synchroniserChronometrage(base.admin, "2026-12-14", jour(0), { ecrire: true, lire: r1.lire, geo: geoNul, pauseMs: 0, maxFiches: 12 });
+    assert.equal(b1.ajoutees, 0, "le 1er jour lit les 12 premiers");
+    assert.equal(base.examens!.length, 12);
+    const r2 = repond(pages);
+    const b2 = await synchroniserChronometrage(base.admin, "2026-12-14", jour(1), { ecrire: true, lire: r2.lire, geo: geoNul, pauseMs: 0, maxFiches: 12 });
+    assert.equal(b2.ajoutees, 1, "le bon reste bloqué derrière les refusés");
+    assert.deepEqual(r2.lues, [URL_LISTE, pageEvenement("bon")], "des refusés ont été relus le lendemain");
+    const r3 = repond(pages);
+    await synchroniserChronometrage(base.admin, "2026-12-14", jour(RELECTURE_JOURS - 1), { ecrire: true, lire: r3.lire, geo: geoNul, pauseMs: 0, maxFiches: 12 });
+    assert.deepEqual(r3.lues, [URL_LISTE], "relus avant 7 jours");
+    const r4 = repond(pages);
+    await synchroniserChronometrage(base.admin, "2026-12-14", jour(RELECTURE_JOURS), { ecrire: true, lire: r4.lire, geo: geoNul, pauseMs: 0, maxFiches: 12 });
+    assert.equal(r4.lues.length, 13, "pas relus après 7 jours");
+  });
+
+  await test("mémoire absente (migration 056 non exécutée) : la synchro marche quand même et le signale", async () => {
+    const base = fausseBase([], { examens: null });
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(b.erreur, undefined); assert.equal(b.ajoutees, 2); assert.equal(b.memoire, false);
+    assert.match(b.avertissements.join(" "), /migration 056/);
+  });
+
+  await test("doublon par nom : seulement si la distance concorde (une course en 41 km ne cache pas nos 12 et 30 km)", async () => {
+    const base = fausseBase([
+      { id: "x1", source_id: "autre:1", name: "Trail d'Avenas", date: "2027-01-17", city: "Deux-Grosnes", department: "Rhône", distance_km: 41, inscription_url: null },
+      { id: "x2", source_id: "autre:2", name: "Trail d'Avenas", date: "2027-01-17", city: "Deux-Grosnes", department: "Rhône", distance_km: 30.2, inscription_url: null },
+    ]);
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0 });
+    assert.deepEqual(b.nouvelles.map((l) => l.distance_km), [12], "la 12 km a été perdue, ou la 30 km doublée");
+    assert.equal(b.doublons.length, 1);
+    assert.deepEqual(b.enrichies.map((e) => e.id), ["x2"]);
+    // Une ligne d'une autre source SANS distance couvre le nom : prudence, pas de doublon possible.
+    const base2 = fausseBase([{ id: "y", source_id: "autre:3", name: "Trail d'Avenas", date: "2027-01-17", city: "Ailleurs", department: "Rhône", distance_km: null, inscription_url: null }]);
+    const b2 = await synchroniserChronometrage(base2.admin, "2026-12-14", MAINTENANT, { ecrire: false, lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(b2.nouvelles.length, 0); assert.equal(b2.enrichies.length, 0, "lien posé sur une ligne sans distance");
+  });
+
+  await test("même fournée : deux événements identiques (nom, date, ville, distance) ne font qu'une ligne", async () => {
+    const base = fausseBase([]);
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027", "traildavenas2027-2"]),
+      [pageEvenement("traildavenas2027")]: fiche("traildavenas2027"), [pageEvenement("traildavenas2027-2")]: fiche("traildavenas2027-2") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(b.ajoutees, 2); assert.equal(b.doublons.length, 2);
+  });
+
+  await test("retrait refusé (course liée à un résultat) : les ajouts passent, les autres retraits aussi, l'échec est signalé", async () => {
+    const base = fausseBase([
+      { id: "c1", source_id: "chronometrage:liee:12", date: "2027-01-17", inscription_url: null },
+      { id: "c2", source_id: "chronometrage:libre:12", date: "2027-01-17", inscription_url: null },
+    ], { pannes: [
+      { op: "delete", error: { message: "update or delete on table races violates foreign key constraint", code: "23503" }, status: 409, si: (f) => f.includes("in:id") },
+      { op: "delete", error: { message: "update or delete on table races violates foreign key constraint", code: "23503" }, status: 409, si: (f) => f.includes("eq:id:c1") },
+    ] });
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["liee", "libre"] });
+    assert.equal(b.erreur, undefined);
+    assert.equal(b.ajoutees, 2, "les ajouts du jour ont été bloqués");
+    assert.deepEqual(base.lignes.filter((l) => String(l.source_id).startsWith("chronometrage:li")).map((l) => l.id), ["c1"]);
+    assert.equal(b.retirees, 1);
+    assert.match(b.avertissements.join(" "), /retrait refusé/);
+    const route = sans("src/app/api/cron/chronometrage/route.ts");
+    assert.match(route, /for \(const m of b\.avertissements\) \{\s*await journaliserEchecUneFois\(/, "avertissements non journalisés");
+  });
+
+  await test("passager ou refus : décidé avec le STATUT de la réponse, pas sur le seul message", async () => {
+    const lit = () => repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") }).lire;
+    const panne = (status: number, code?: string) => fausseBase([], { pannes: [{ op: "select", error: { message: "réponse inattendue", code }, status }] });
+    const b503 = await synchroniserChronometrage(panne(503).admin, "2026-12-14", MAINTENANT, { ecrire: true, lire: lit(), geo: geoNul, pauseMs: 0 });
+    assert.ok(b503.erreur); assert.equal(b503.passager, true, "un 503 de la base compté comme refus");
+    const b403 = await synchroniserChronometrage(panne(403, "42501").admin, "2026-12-14", MAINTENANT, { ecrire: true, lire: lit(), geo: geoNul, pauseMs: 0 });
+    assert.ok(b403.erreur); assert.equal(b403.passager, false, "un refus de droits compté comme passager");
+    const bIns = await synchroniserChronometrage(fausseBase([], { pannes: [{ op: "insert", error: { message: "réponse inattendue" }, status: 504 }] }).admin,
+      "2026-12-14", MAINTENANT, { ecrire: true, lire: lit(), geo: geoNul, pauseMs: 0 });
+    assert.equal(bIns.passager, true, "insert : statut ignoré");
+  });
+
+  await test("enrichir : un lien posé ENTRE la lecture et l'écriture (la veille) n'est jamais écrasé", async () => {
+    const lignes: Ligne[] = [{ id: "s1", source_id: "sasdepart:a:12", name: "Trail d'Avenas", date: "2027-01-17", city: "Avenas", department: "Rhône", distance_km: 12, inscription_url: null }];
+    const base = fausseBase(lignes, { avantEcriture: () => { lignes[0].inscription_url = "https://veille.fr/inscription"; } });
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(b.enrichies.length, 1);
+    assert.equal(lignes[0].inscription_url, "https://veille.fr/inscription");
+  });
+
+  await test("la fiche publique affiche « Source : Chronométrage.com » avec le lien, dans les 5 langues", () => {
+    const src = sans("src/app/courses/[slug]/page.tsx");
+    assert.match(src, /\{chronometrage && \(\s*<p[^>]*data-source="chronometrage">\s*\{t\("chronometrage\.source"\)\}\{" "\}\s*<a href=\{chronometrage\}[^>]*>\{SOURCE_CHRONOMETRAGE\}<\/a>/,
+      "le nom Chronométrage.com n'est pas un lien vers leur page");
+    assert.equal(SOURCE_CHRONOMETRAGE, "Chronométrage.com", "le nom promis dans la mention a changé");
+    const attendu: Record<string, string> = { fr: "Source :", en: "Source:", de: "Quelle:", es: "Fuente:", pt: "Fonte:" };
+    for (const l of Object.keys(attendu)) {
+      assert.equal((T_COURSES as Record<string, Record<string, string>>)[l]["chronometrage.source"], attendu[l], `fiche : mention absente en ${l}`);
+      assert.equal(RX[l]["chronometrage.source"], attendu[l], `appli : mention absente en ${l}`);
+    }
+  });
+
+  await test("l'application aussi : la route de détail calcule la mention, le panneau l'affiche avec le lien", () => {
+    const route = sans("src/app/api/races/detail/route.ts");
+    assert.match(route, /mention_chronometrage: \{ lien: chronometrage, nom: SOURCE_CHRONOMETRAGE \}/);
+    const hub = sans("src/components/races/RacesHub.tsx");
+    assert.match(hub, /\?\.mention_chronometrage;/);
+    assert.match(hub, /\{d\["chronometrage\.source"\]\}\{" "\}\s*<a href=\{m\.lien\}[^>]*>\{m\.nom\}<\/a>/, "le panneau n'affiche pas le lien");
+  });
+
+  await test("rafraîchissement : workflow quotidien vers la route protégée par CRON_SECRET, suivi dans la supervision", () => {
+    const wf = readFileSync(".github/workflows/chronometrage.yml", "utf8");
+    assert.match(wf, /cron: "\d+ \d+ \* \* \*"/);
+    assert.match(wf, /https:\/\/pacevo\.fr\/api\/cron\/chronometrage/);
+    const route = sans("src/app/api/cron/chronometrage/route.ts");
+    assert.match(route, /req\.headers\.get\("authorization"\) !== `Bearer \$\{attendu\}`/);
+    assert.match(route, /journaliserEchec(UneFois)?\(admin, e\)/);
+    assert.match(sans("src/lib/cron/supervision.ts"), /fichier: "chronometrage"/);
+  });
+
+  console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
+  for (const f of fails) console.log(`  ✗ ${f}`);
+  if (fails.length) process.exit(1);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

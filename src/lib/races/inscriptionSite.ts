@@ -27,6 +27,8 @@ export const PLATEFORMES_INSCRIPTION = [
   "endurancechrono.com", "sportpro.re", "chronopuces.fr",
   // Relevées sur les échantillons du 30/09/2026 : njuko sert ses inscriptions en « in.njuko.com ».
   "njuko.com", "inscriptions-tiel.com", "sportsnconnect.com", "ikinoa.com", "onsinscrit.com", "chronoboost.fr", "sporkrono.fr",
+  // 14/12/2026 : Chronométrage.com (DAG System) vend les dossards sur la page de chaque événement (accord du même jour).
+  "chronometrage.com",
 ] as const;
 
 // Des calendriers, pas des inscriptions : les proposer serait revenir au point de départ.

@@ -6,6 +6,7 @@ import { lienDesinscription } from "@/lib/newsletter/token";
 import { resumerArticles, traduireTextes, RESUMES_MAX, type ArticleResume } from "@/lib/newsletter/resume";
 import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 import { construireEmail, estLang, type Lang, type Section, type Course } from "@/lib/newsletter/email";
+import { mentionChronometrage, lienChronometrageDuLien, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrage";
 import { RUBRIQUES_LETTRE } from "@/lib/news/rubriques";
 import { motsDuTitre } from "@/lib/news/alaune";
 import { preparerSelection, publiable, MINIMUM_ARTICLES, type Item } from "@/lib/newsletter/selection";
@@ -173,7 +174,7 @@ export async function GET(req: Request) {
     const aujourdhui = new Date().toISOString().slice(0, 10);
     const { data } = await admin
       .from("races")
-      .select("name, date, city, distance_km, registration_url, inscription_url, source_id")
+      .select("name, date, city, distance_km, registration_url, inscription_url, site_officiel, source_id")
       .gte("date", aujourdhui)
       .order("date", { ascending: true })
       .limit(60);
@@ -184,15 +185,22 @@ export async function GET(req: Request) {
       const cle = `${nom.toLowerCase()}::${String(r.city ?? "").toLowerCase()}`;
       if (vues.has(cle)) continue;
       vues.add(cle);
+      const tick = mentionTickRace(r);
+      const chronoInscription = mentionChronometrage(r);
+      const urlCourse = estLienTickRacePacevo(r.inscription_url) ? String(r.inscription_url)
+        : chronoInscription ?? (r.registration_url ? String(r.registration_url) : null);
+      // Un lien Chronométrage.com AFFICHÉ porte toujours sa mention, d'où qu'il vienne.
+      const chrono = chronoInscription ?? lienChronometrageDuLien(urlCourse);
       courses.push({
         nom,
         date: String(r.date),
         ville: r.city ? String(r.city) : null,
         distance: typeof r.distance_km === "number" ? r.distance_km : null,
-        // Un lien d'inscription posé par TickRace passe devant : la mention ci-dessous désigne alors bien le lien affiché.
-        url: estLienTickRacePacevo(r.inscription_url) ? String(r.inscription_url) : r.registration_url ? String(r.registration_url) : null,
-        // Course reprise de TickRace : la mention « Source : TickRace » les suit jusque dans la lettre.
-        source: mentionTickRace(r) ? { nom: "TickRace", lien: mentionTickRace(r)!.lien } : null,
+        // Le lien CLIQUABLE est celui que désigne la mention : un lien d'inscription posé par TickRace ou
+        // par Chronométrage.com (course enrichie) passe devant le lien de l'autre source.
+        url: urlCourse,
+        // Mention promise à la source (TickRace ou Chronométrage.com, accords du 14/12/2026), avec son lien.
+        source: tick ? { nom: "TickRace", lien: tick.lien } : chrono ? { nom: SOURCE_CHRONOMETRAGE, lien: chrono } : null,
       });
       if (courses.length >= 6) break;
     }
