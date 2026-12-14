@@ -25,7 +25,7 @@ import { champsHauteLoire, lireSource } from "../scripts/parcours-importer";
 import { SOURCES_OUVERTES } from "../scripts/parcours-sources-ouvertes";
 import { planReprise } from "../scripts/parcours-haute-loire-reprendre";
 import { auditer } from "../scripts/parcours-auditer";
-import { creditTrace, mentionCourte } from "../src/components/parcours/creditTrace";
+import { creditTrace, mentionCourte, creditExporte, creditCcByNd, traceModifie } from "../src/components/parcours/creditTrace";
 import { PX } from "../src/components/parcours/parcoursI18n";
 import { cleHauteLoireDuCatalogue } from "../src/lib/parcours/catalogue";
 
@@ -95,9 +95,36 @@ test("condition 1 : la carte « Tracer » cite l'origine et la propriété (fich
   assert.match(tb, /propositions\.map\(\(p\) => \{[\s\S]{0,2500}\{mentionCourte\(p\) && <span [^>]*>\{mentionCourte\(p\)\}<\/span>\}/, "la liste « autour d'ici » ne cite ni l'origine ni le propriétaire");
   // Le GPX du builder porte le crédit du parcours chargé.
   assert.match(tb, /function buildGPX\(name: string, pts: LatLng\[\], elevations: number\[\], credit\?: string\)[\s\S]{0,900}<desc>\$\{echapperXml\(credit\)\}<\/desc>/, "buildGPX n'écrit pas le crédit");
-  assert.match(tb, /const gpx = buildGPX\(name, allPoints, elevations, creditCharge\);/, "l'export GPX du builder n'envoie pas le crédit");
   const handler = tb.slice(tb.indexOf("const handler = (e: Event)"), tb.indexOf('window.addEventListener("te:loadRoute", handler)'));
   assert.match(handler, /handleLoadRoute\(\{[\s\S]*\}\);[\s\S]*setCreditCharge\(creditTrace\(detail\)\);/, "le parcours chargé depuis la liste ne garde pas son crédit (ou handleLoadRoute l'efface après)");
+  // Le crédit s'efface avec le tracé (Effacer, chargement d'un parcours enregistré), revient avec « Annuler ».
+  const clear = tb.slice(tb.indexOf("const handleClear = useCallback("), tb.indexOf("// ── GPX export"));
+  assert.match(clear, /redo: redoStack, profil, distance, credit: creditCharge,/, "la photo d'Effacer ne garde pas le crédit");
+  assert.match(clear, /onClick: \(\) => \{[\s\S]*setCreditCharge\(photo\.credit\);[\s\S]*\}/, "Annuler ne rend pas le crédit");
+  assert.match(clear.slice(clear.indexOf("reperesRef.current = [];")), /setRouteName\(""\);\s*setCreditCharge\(undefined\);/, "Effacer garde le crédit du parcours effacé");
+  const charge = tb.slice(tb.indexOf("const handleLoadRoute = useCallback("), tb.indexOf("const handleLoadRoute = useCallback(") + 1500);
+  assert.match(charge, /setRouteName\(route\.name\);\s*setCreditCharge\(undefined\);/, "un parcours enregistré rechargé garde le crédit du précédent");
+  assert.match(charge, /const charges = \{ \[cleTroncon\(a, b\)\]: pts\.slice\(1\) \};\s*tronconsCharges\.current = charges;\s*setTroncons\(charges\);/);
+  // Tracé changé après chargement : le crédit le dit.
+  assert.match(tb, /const gpx = buildGPX\(name, allPoints, elevations, creditExporte\(creditCharge, traceModifie\(troncons, tronconsCharges\.current\)\)\);/, "l'export GPX ne dit pas que le tracé a été modifié");
+  const t1 = [{ lat: 1, lng: 1 }], t2 = [{ lat: 2, lng: 2 }];
+  assert.equal(traceModifie({ a: t1 }, { a: t1 }), false, "un tracé intact passe pour modifié");
+  assert.equal(traceModifie({ a: t1, b: t2 }, { a: t1 }), true, "un point ajouté ne compte pas");
+  assert.equal(traceModifie({ a: t2 }, { a: t1 }), true, "un tronçon recalculé ne compte pas");
+  assert.equal(traceModifie({ a: t1 }, null), true);
+  assert.equal(creditExporte("Tracé : X", true), "Tracé : X (modifié par l'utilisateur)");
+  assert.equal(creditExporte("Tracé : X", false), "Tracé : X");
+  assert.equal(creditExporte(undefined, true), undefined, "un tracé dessiné reçoit un crédit");
+  // Enregistrer une copie CC BY-ND : refusé (aucun champ de user_routes ni du navigateur ne garderait la mention).
+  const credit = creditTrace(p)!;
+  assert.equal(creditCcByNd(credit), true, "le crédit CC BY-ND n'est pas reconnu");
+  assert.equal(creditCcByNd(creditTrace({ ...p, licence: "Licence Ouverte 2.0", proprietaire: undefined })), false);
+  assert.equal(creditCcByNd(undefined), false);
+  const save = tb.slice(tb.indexOf("const handleSave = useCallback("), tb.indexOf("// ── Load saved routes"));
+  const iRefus = save.search(/if \(creditCcByNd\(creditCharge\)\) \{ toast\.error\(d\["t\.saveNd"\]/), iEnvoi = save.indexOf('fetch("/api/routes"');
+  assert.ok(iRefus > 0 && iRefus < iEnvoi, "une copie CC BY-ND s'enregistre sans sa mention");
+  const tr = readFileSync("src/components/trail/trailI18n.ts", "utf8");
+  assert.equal((tr.match(/"t\.saveNd": "[^"]*Haute-Loire[^"]*GPX[^"]*"/g) ?? []).length, 5, "le refus n'est pas expliqué dans les 5 langues");
   // ParcoursBrowser envoie source, licence et propriétaire avec le tracé.
   const pb = nu("src/components/parcours/ParcoursBrowser.tsx");
   assert.match(pb, /new CustomEvent\("te:loadRoute", \{ detail: \{[^}]*osm_type: p\.osm_type, source: p\.source, licence: p\.licence, proprietaire: p\.proprietaire \} \}\)/, "te:loadRoute ne transporte pas l'attribution");
@@ -202,7 +229,7 @@ test("condition 3 : impraticable, retiré, dépublié, republié → masqué ; n
   // Une fiche reprise (Trail) que le Département passe en Randonnée (4) ou en Équestre (3) sort des pratiques reprises.
   assert.equal(e({ practice: 4 }).raison, "dépublié ou hors des listes relues", "passée en Randonnée, elle reste proposée");
   assert.equal(e({ practice: 3 }).masque, true, "passée en Équestre, elle reste proposée");
-  assert.equal(e({ practice: 14 }).masque, false, "passée en Gravel (pratique reprise), elle est masquée");
+  assert.equal(e({ practice: 14 }).masque, false, "passée en Gravel (pratique reprise), elle ne devrait pas être masquée");
   // Une version plus récente : distance changée → masquée ; chemin changé (relu) → masquée ; non relu → visible.
   const recent = "2026-12-14T16:10:38+01:00";
   assert.equal(e({ update_datetime: recent, length_2d: 11200 }).raison, "nouvelle version à reprendre", "une nouvelle distance du Département reste affichée avec l'ancienne");
@@ -233,7 +260,8 @@ test("condition 3 : au-delà du seuil, rien n'est écrit ; une lecture ratée n'
   assert.ok(iListe > 0 && iArret > iListe && iEcrit > iArret, "la relecture écrit avant d'avoir une liste valide ou passé le garde-fou");
   assert.match(route, /const \{ error, status \} = await admin\.from\("parcours_etat_source"\)\.upsert\(/, "l'écriture de l'état ne lit pas son erreur");
   assert.match(route, /estErreurTransitoire\(error, status\)/, "erreur passagère ou refus : l'erreur ET le statut");
-  assert.match(route, /req\.headers\.get\("authorization"\) !== `Bearer \$\{attendu\}`/, "la relecture n'exige plus CRON_SECRET");
+  assert.match(route, /if \(!attendu \|\| req\.headers\.get\("authorization"\) !== `Bearer \$\{attendu\}`\) \{\s*return NextResponse\.json\(\{ error: "Non autorisé" \}, \{ status: 401 \}\);/,
+    "la relecture n'exige plus CRON_SECRET (ou s'ouvre quand le secret manque : « Bearer undefined »)");
   // La table existe dans une migration, sous le nom que lisent la route et la liste.
   assert.match(readFileSync("supabase/migrations/057_parcours_etat_source.sql", "utf8"), /create table if not exists public\.parcours_etat_source[\s\S]*enable row level security/);
   assert.match(nu("src/lib/parcours/etatHauteLoire.ts"), /\.from\("parcours_etat_source"\)/);
@@ -249,6 +277,7 @@ test("condition 3 : la liste des parcours masque et renomme selon l'état relu",
   assert.deepEqual(appliquerEtats(items, ids, etats), [{ id: 2, nom: "B2", proprietaire: "Y" }, { id: 3, nom: "Hors Haute-Loire" }], "masque ou renommage non appliqué");
   assert.equal(appliquerEtats(items, ids, new Map()), items, "sans état, la liste change");
   const route = nu("src/app/api/parcours/route.ts");
+  assert.match(route, /const vue = etats && VUE \? VUE\.items : all;/, "la liste servie n'est pas celle masquée par l'état relu");
   assert.match(route, /const filtered = filterAndSort\(vue, \{/, "la recherche porte sur le catalogue sans l'état relu");
   assert.match(route, /VUE = \{ etats, items: appliquerEtats\(all, IDS_HL, etats\) \}/);
 });
@@ -343,13 +372,19 @@ test("condition 3 : les chemins modifiés sont relus À TOUR DE RÔLE, dans un b
   assert.equal(r.nonRelus, 2);
   const sansBudget = await lireChemins(async () => new Response("{}"), [api({ id: 1 })], 30, 0);
   assert.equal(sansBudget.interrompu, false);
+  assert.equal(sansBudget.rates, 1, "une lecture ratée du lot n'est pas comptée");
+  // Hors du lot de la semaine : en attente, pas un manque (sinon l'avertissement partirait chaque lundi).
+  const cinq = Array.from({ length: 5 }, (_, i) => api({ id: i + 1, uuid: `u-${i + 1}` }));
+  const lot = await lireChemins(async (u) => new Response(JSON.stringify({ uuid: `u-${/trek\/(\d+)\//.exec(u)?.[1]}`, geometry: GEO })), cinq, 2, 0);
+  assert.deepEqual([lot.chemins.size, lot.rates, lot.nonRelus, lot.interrompu], [2, 0, 3, false], "le reliquat hors lot passe pour un manque");
   // Au site d'appel : la route tourne chaque semaine, tient un budget sous maxDuration, et journalise un manque.
   const route = nu("src/app/api/cron/parcours-haute-loire/route.ts");
   assert.match(route, /lireChemins\(lireChemin, aRelire, MAX_CHEMINS, 500,\s*\{ semaine: semaineDe\(new Date\(debut\)\), echeance: debut \+ BUDGET_MS \}\)/, "la route ne passe ni la semaine ni l'échéance");
   const budget = Number(/const BUDGET_MS = ([\d_]+);/.exec(route)?.[1].replace(/_/g, ""));
   const duree = Number(/export const maxDuration = (\d+);/.exec(route)?.[1]) * 1000;
   assert.ok(budget > 0 && budget + 10_000 + 5_000 <= duree, `budget ${budget} ms trop long pour maxDuration ${duree} ms (lecture de 10 s et écriture)`);
-  assert.match(route, /if \(interrompu \|\| nonRelus > 0\) \{\s*await journaliserEchecUneFois\(/, "des chemins non relus ne se journalisent pas");
+  assert.match(route, /const \{ chemins, nonRelus, interrompu, rates \} = await lireChemins\(/);
+  assert.match(route, /if \(interrompu \|\| rates > 0\) \{\s*await journaliserEchecUneFois\(/, "un vrai manque ne se journalise pas, ou l'avertissement part chaque lundi par construction");
 });
 
 (async () => {

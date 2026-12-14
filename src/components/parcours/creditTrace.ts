@@ -10,6 +10,20 @@ export const creditTrace = (p: { osm_type?: string; source?: string; licence?: s
       : ""}`
     : undefined;
 
+/** Le crédit écrit dans un GPX exporté : celui du parcours chargé, et, si le tracé a été changé dans le builder
+ *  après son chargement, la mention qu'il ne s'agit plus de l'itinéraire tel que publié. */
+export const creditExporte = (credit: string | undefined, modifie: boolean) =>
+  credit ? (modifie ? `${credit} (modifié par l'utilisateur)` : credit) : undefined;
+/** Le tracé a-t-il changé depuis son chargement ? Mêmes tronçons (mêmes clés, mêmes tableaux de points) = non :
+ *  un point ajouté puis retiré par « Retour » rend le tracé chargé, et le crédit redevient celui d'origine. */
+export const traceModifie = <T,>(actuels: Record<string, T>, charges: Record<string, T> | null) => {
+  if (!charges) return true;
+  const cles = Object.keys(actuels);
+  return cles.length !== Object.keys(charges).length || cles.some((k) => actuels[k] !== charges[k]);
+};
+/** Un crédit de licence CC BY-ND 4.0 (Haute-Loire) : la copie enregistrée dans « mes parcours » ne le garderait pas. */
+export const creditCcByNd = (credit: string | undefined) => !!credit && credit.includes(" — CC BY-ND 4.0");
+
 /**
  * Mention COURTE d'une fiche sous CC BY-ND 4.0 (Haute-Loire), pour une ligne de liste : l'origine (début de la
  * source, avant la virgule) et le propriétaire. `undefined` pour toute autre licence (la fiche détaillée la cite).

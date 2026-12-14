@@ -62,13 +62,13 @@ export async function GET(req: Request) {
 
   const aRelire = modifiees(fiches, liste);
   const lireChemin = (u: string) => fetch(u, { headers: { "User-Agent": UA_PACEVOBOT, Accept: "application/json" }, signal: AbortSignal.timeout(10_000), cache: "no-store" });
-  const { chemins, nonRelus, interrompu } = await lireChemins(lireChemin, aRelire, MAX_CHEMINS, 500,
+  const { chemins, nonRelus, interrompu, rates } = await lireChemins(lireChemin, aRelire, MAX_CHEMINS, 500,
     { semaine: semaineDe(new Date(debut)), echeance: debut + BUDGET_MS });
-  // Des chemins non relus ne masquent rien (la fiche reste visible) : on le DIT, pour qu'une famine ou un budget
-  // trop court se voie dans /admin au lieu de laisser une nouvelle version jamais vérifiée.
-  if (interrompu || nonRelus > 0) {
+  // Un chemin du lot de la semaine non relu ne masque rien (la fiche reste visible) : on le DIT, pour qu'une lecture
+  // ratée ou un budget trop court se voie dans /admin. Ceux hors du lot attendent leur tour : pas un avertissement.
+  if (interrompu || rates > 0) {
     await journaliserEchecUneFois(admin, { source: SOURCE, url: URL_ROUTE,
-      message: `avertissement : ${nonRelus} chemin(s) modifié(s) non relu(s) sur ${aRelire.length}${interrompu ? ` (arrêt propre : budget de ${BUDGET_MS / 1000} s atteint)` : ""} ; relus à tour de rôle les semaines suivantes`.slice(0, 500) });
+      message: `avertissement : ${rates} chemin(s) du lot de la semaine non relu(s)${interrompu ? ` (arrêt propre : budget de ${BUDGET_MS / 1000} s atteint)` : " (lecture ratée)"} ; ${nonRelus} en attente sur ${aRelire.length} modifiés`.slice(0, 500) });
   }
   const etats = etatsHL(fiches, liste, chemins);
   const arret = arretSiTropDeMasques(etats, max);
@@ -91,7 +91,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     ok: true, fiches: fiches.length, itineraires: liste.length, ecrit: etats.length, masques,
     nomsChanges: etats.filter((e) => e.nom).length, proprietairesChanges: etats.filter((e) => e.proprietaire).length,
-    modifiees: aRelire.length, cheminsNonRelus: nonRelus, budgetAtteint: interrompu,
+    modifiees: aRelire.length, cheminsNonRelus: nonRelus, cheminsRates: rates, budgetAtteint: interrompu,
     aReprendre: etats.filter((e) => e.raison === "nouvelle version à reprendre" || e.nom || e.proprietaire).length,
   });
 }

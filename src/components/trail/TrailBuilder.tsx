@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { SPORTS, sportAffiche, SPORT_META, type ParcoursHdf, type SportHdf } from "@/data/parcoursHdf";
 import { PX } from "@/components/parcours/parcoursI18n";
-import { creditTrace, mentionCourte } from "@/components/parcours/creditTrace";
+import { creditTrace, creditExporte, creditCcByNd, traceModifie, mentionCourte } from "@/components/parcours/creditTrace";
 import Link from "next/link";
 import { IconeSport } from "@/components/parcours/IconeSport";
 import { chargerProfil, type Profil } from "@/lib/trail/altitude";
@@ -343,6 +343,8 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   const [routeName, setRouteName] = useState("");
   /** L'attribution du parcours du catalogue chargé (source, licence, propriétaire), écrite dans son GPX. */
   const [creditCharge, setCreditCharge] = useState<string | undefined>(undefined);
+  /** Les tronçons tels que chargés : un autre objet ensuite = le tracé a été changé dans le builder. */
+  const tronconsCharges = useRef<Record<string, LatLng[]> | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>([]);
 
@@ -531,7 +533,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   const handleClear = useCallback(() => {
     const photo = {
       reperes: reperesRef.current, troncons, routeName, fixes: new Set(tronconsFixes.current),
-      redo: redoStack, profil, distance,
+      redo: redoStack, profil, distance, credit: creditCharge,
     };
     if (photo.reperes.length) {
       toast(d["t.efface"], {
@@ -544,6 +546,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
             setReperes(photo.reperes);
             setTroncons(photo.troncons);
             setRouteName(photo.routeName);
+            setCreditCharge(photo.credit);
             tronconsFixes.current = photo.fixes;
             setRedoStack(photo.redo);
             setProfil(photo.profil);
@@ -564,25 +567,28 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     setRedoStack([]);
     setProfil(null);
     setDistance(0);
-  }, [troncons, routeName, redoStack, profil, distance, d]);
+  }, [troncons, routeName, redoStack, profil, distance, d, creditCharge]);
 
   // ── GPX export ────────────────────────────────────────────────────────────
   const handleExportGPX = useCallback(async () => {
     if (!exportGpx) return;
     if (!allPoints.length) { toast.error(d["t.drawFirst"]); return; }
     const name = routeName || d["defaultRouteName"];
-    const gpx = buildGPX(name, allPoints, elevations, creditCharge);
+    const gpx = buildGPX(name, allPoints, elevations, creditExporte(creditCharge, traceModifie(troncons, tronconsCharges.current)));
     const blob = new Blob([gpx], { type: "application/gpx+xml" });
     // Navigateur : téléchargement ; appli des stores : feuille de partage (`remettreFichier`).
     const remise = await remettreFichier(blob, `${name.replace(/\s+/g, "_")}.gpx`);
     if (remise === "impossible") toast.error(d["t.gpxFail"]);
     else if (remise !== "annule") toast.success(d["t.gpxOk"]);
-  }, [allPoints, elevations, routeName, d, exportGpx, creditCharge]);
+  }, [allPoints, elevations, routeName, d, exportGpx, creditCharge, troncons]);
 
   // ── Save route ─────────────────────────────────────────────────────────────
   const handleSave = useCallback(async () => {
     if (!allPoints.length) { toast.error(d["t.drawFirst"]); return; }
     if (!routeName.trim()) { toast.error(d["t.nameRoute"]); return; }
+    // CC BY-ND (Haute-Loire) : la copie enregistrée (`user_routes` ou ce navigateur) n'a aucun champ pour la mention
+    // d'origine et de propriétaire ; rechargée, elle s'exporterait sans. On refuse, et on dit pourquoi.
+    if (creditCcByNd(creditCharge)) { toast.error(d["t.saveNd"], { duration: 10000 }); return; }
     // Pas d'enregistrement pendant un calcul : la distance ou le D+ écrits seraient faux.
     if (profilEnCours || routeLoading) return;
     setSaving(true);
@@ -634,7 +640,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     } finally {
       setSaving(false);
     }
-  }, [allPoints, routeName, distance, elevGain, durationMin, difficulty, d, profilEnCours, routeLoading]);
+  }, [allPoints, routeName, distance, elevGain, durationMin, difficulty, d, profilEnCours, routeLoading, creditCharge]);
 
   // ── Load saved routes ──────────────────────────────────────────────────────
   const loadSavedRoutes = useCallback(async () => {
@@ -670,7 +676,9 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     const b: Repere = { id: idSuivant.current++, ...pts[pts.length - 1] };
     reperesRef.current = [a, b];
     setReperes([a, b]);
-    setTroncons({ [cleTroncon(a, b)]: pts.slice(1) });
+    const charges = { [cleTroncon(a, b)]: pts.slice(1) };
+    tronconsCharges.current = charges;
+    setTroncons(charges);
     // Le tracé GPS d'un parcours chargé est le VRAI : changer d'activité ne le recalcule pas.
     tronconsFixes.current = new Set([cleTroncon(a, b)]);
     setRedoStack([]);

@@ -222,7 +222,9 @@ export async function lireListe(lire: Lecteur): Promise<ItineraireApi[]> {
  * « modifié » jusqu'à la reprise dans data/ : prendre toujours les `max` premiers relirait chaque semaine les mêmes
  * et laisserait les suivants jamais relus (famine, relecture du 14/12/2026). La liste est rangée par uuid et le
  * départ avance de `max` chaque semaine (`semaine` : numéro de semaine depuis l'époque Unix) : en ⌈n / max⌉
- * semaines, chaque itinéraire modifié a été relu.
+ * semaines, chaque itinéraire modifié a été relu, TANT QUE la liste des modifiés ne change pas : un itinéraire
+ * qui entre ou sort (nouvelle mise à jour, reprise dans data/) décale le rang des autres, et l'un d'eux peut alors
+ * attendre quelques semaines de plus. Aucune garantie de délai n'est donc promise ; le reliquat en attente figure au bilan (`cheminsNonRelus`).
  */
 export function tourDeRole<T extends { uuid: string }>(aRelire: T[], max: number, semaine: number): T[] {
   const n = aRelire.length;
@@ -239,10 +241,12 @@ export const semaineDe = (quand: Date): number => Math.floor(quand.getTime() / (
  * itinéraire, une pause entre deux : l'API est celle du Département), à tour de rôle (`tourDeRole`, semaine
  * `semaine`). Un itinéraire illisible est simplement absent du résultat (il reste visible et sera relu au passage
  * suivant). `echeance` (horodatage en ms, horloge `maintenant`) : aucune lecture ne COMMENCE après ; le reste est
- * compté dans `nonRelus` et `interrompu` le dit (budget de temps de la fonction serveur).
+ * compté dans `nonRelus` et `interrompu` le dit (budget de temps de la fonction serveur). `rates` : les itinéraires
+ * DU LOT de la semaine qui n'ont pas été relus (lecture ratée, réponse d'un autre itinéraire, ou arrêt au budget) ;
+ * ceux hors du lot attendent leur tour (`tourDeRole`) et ne sont pas un manque.
  */
 export async function lireChemins(lire: Lecteur, aRelire: ItineraireApi[], max: number, pauseMs = 500,
-  opts: { semaine?: number; echeance?: number; maintenant?: () => number } = {}): Promise<{ chemins: Map<string, string>; nonRelus: number; interrompu: boolean }> {
+  opts: { semaine?: number; echeance?: number; maintenant?: () => number } = {}): Promise<{ chemins: Map<string, string>; nonRelus: number; interrompu: boolean; rates: number }> {
   const chemins = new Map<string, string>();
   const maintenant = opts.maintenant ?? Date.now;
   const lot = tourDeRole(aRelire, max, opts.semaine ?? 0);
@@ -257,7 +261,7 @@ export async function lireChemins(lire: Lecteur, aRelire: ItineraireApi[], max: 
       if (d.uuid === p.uuid && lignesDe(d.geometry).some((s) => s.length >= 2)) chemins.set(p.uuid, empreinteTrace(d.geometry));
     } catch { /* relu au passage suivant */ }
   }
-  return { chemins, nonRelus: aRelire.length - chemins.size, interrompu };
+  return { chemins, nonRelus: aRelire.length - chemins.size, interrompu, rates: lot.length - chemins.size };
 }
 
 /** L'état relu, tel que la table `parcours_etat_source` le garde. */
