@@ -20,6 +20,8 @@ import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
 import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 import { mentionChronometrage, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrage";
+import { sourceSuivie, lienSortie } from "@/lib/races/sourcesSuivies";
+import { CompteurVueSource } from "@/components/races/CompteurVueSource";
 import {
   estPubliable, estPubliableSansDate, aUneDate, idDepuisSlug, bornesId, slugCourse, basculeALaLecture,
   titrePage, descriptionPage, dateEnClair,
@@ -151,6 +153,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   // Course reprise de Chronométrage.com, OU dont le bouton d'inscription mène chez eux (course enrichie de
   // leur lien) : mention « Source : Chronométrage.com » et lien promis (accord du 14/12/2026).
   const chronometrage = mentionChronometrage(c as Parameters<typeof mentionChronometrage>[0]);
+  // Source PARTENAIRE (Top Chrono, Sas Depart…) : on compte les vues de la fiche et les
+  // clics vers son site, sans aucune donnée personnelle (bilan promis à Top Chrono, migration 055).
+  // Le clic d'INSCRIPTION passe par /api/courses/sortie, qui relit l'adresse en base avant de
+  // rediriger (chez Top Chrono, la page d'inscription EST leur page). La mention « Source : … »
+  // garde son lien DIRECT vers la source : c'est la condition écrite des accords.
+  const suivie = sourceSuivie((c as { source_id?: unknown }).source_id) ? String(c.id) : null;
+  const versInscription = (url: string) => (suivie ? lienSortie(suivie, "inscription") : url);
   const classement = lienClassement(c, c);
   const editions = editionsAAfficher((c as { resultats_editions?: unknown }).resultats_editions, classement?.direct ? classement : null, c);
   const parcours = lienSortantPropre((c as { parcours_url?: unknown }).parcours_url);
@@ -200,6 +209,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
   return (
     <main className="mx-auto max-w-3xl px-5 py-10 sm:py-14">
+      {suivie && <CompteurVueSource raceId={suivie} />}
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}
 
       <nav className="mb-6 text-sm text-zinc-500">
@@ -274,7 +284,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         <InscriptionHelloAsso url={helloasso} bouton={t("helloasso.bouton")} mention={t("helloasso.mention")} note={t("helloasso.note")} />
       )}
       {insc && !helloasso && (
-        <a href={insc.url} target="_blank" rel="noopener noreferrer nofollow"
+        <a href={versInscription(insc.url)} target="_blank" rel="noopener noreferrer nofollow"
           className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-emerald-700">
           {/* TickRace est la plateforme d'inscription, pas le site officiel : on la nomme. */}
           {estLienTickRacePacevo(insc.url) ? t("cta.tickrace")
