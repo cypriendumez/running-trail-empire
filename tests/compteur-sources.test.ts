@@ -1,19 +1,21 @@
 /**
  * Compteur par source de course (bilan promis à Top Chrono, migration 055, plafond 058) : vues des fiches
- * et clics sortants, SANS donnée personnelle. La sortie ne redirige que vers l'adresse lue en base (pas de
- * redirection ouverte) ; une panne renvoie le coureur sur la fiche ou sur /courses et finit dans
+ * et clics sur le bouton d'inscription, SANS donnée personnelle. Le bouton garde son lien DIRECT : le
+ * compteur n'est qu'une balise à côté, sa panne n'a aucun effet sur l'inscription, mais finit dans
  * `error_logs` ; on ne crédite que la source dont la fiche AFFICHE la mention, et un clic ne compte que
- * s'il mène sur son site ; une course retirée par Chronométrage.com n'est ni comptée ni proposée.
+ * s'il mène sur son site ; une course retirée par Chronométrage.com n'est pas comptée.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  traiterSortie, traiterVue, destinationSortie, repliSortie, type LigneCourseSortie, type LectureCourse,
+  traiterVue, traiterClic, destinationInscription, estLocal, type LigneCourseSortie, type LectureCourse,
 } from "../src/lib/races/sortieCourse";
 import {
-  agregerParMois, sourceSuivie, sourceDuLien, sourceCreditee, mentionsDeLaCourse, clicVersLaSource, lienSortie,
-  lienDuBouton, slugFicheValide, SOURCES_SUIVIES, CLE_SOURCE, PLAFOND_JOUR,
+  agregerParMois, sourceSuivie, sourceDuLien, sourceCreditee, mentionsDeLaCourse, clicVersLaSource,
+  SOURCES_SUIVIES, CLE_SOURCE, PLAFOND_JOUR,
 } from "../src/lib/races/sourcesSuivies";
+import { envoyerBalise, estClicCompte, ROUTE_CLIC, ROUTE_VUE } from "../src/lib/races/baliseCompteur";
+import { existsSync } from "node:fs";
 import { estAdresseChronometrage } from "../src/lib/races/chronometrageLien";
 import { lienTopChrono } from "../src/lib/races/topchrono";
 import { lienSasDepart, dateReleve } from "../src/lib/races/sasdepart";
@@ -107,129 +109,123 @@ function deps(opts: Opts = {}) {
     },
   };
 }
-const q = (s: string) => new URLSearchParams(s);
 const h = entetes({ "user-agent": NAVIGATEUR, host: "pacevo.fr" });
 const corps = (race: string, extra: Record<string, unknown> = {}) => JSON.stringify({ race, ...extra });
-const SLUG_TC = "les-foulees-du-verval-saint-denis-10km-1b2c3d4e";
 
 (async () => {
   // ── Sortie : paramètres, redirection, pannes ─────────────────────────────────────────────────
-  await test("une course inconnue : retour sur la fiche (slug valide) ou /courses, rien n'est compté", async () => {
-    const inconnue = "9".repeat(8) + "-0000-4000-8000-000000000009";
-    const x = deps();
-    const r = await traiterSortie(q(`race=${inconnue}&lien=inscription`), h, x.d);
-    assert.deepEqual(r, { statut: 302, destination: "/courses", compte: false, interne: true });
-    const y = deps();
-    const r2 = await traiterSortie(q(`race=${inconnue}&slug=trail-x-y-99999999`), h, y.d);
-    assert.equal(r2.statut === 302 && r2.destination, "/courses/trail-x-y-99999999");
-    assert.deepEqual([...x.comptes, ...y.comptes], []);
+  // ── Le bouton : lien direct, balise à côté ────────────────────────────────────────────────────
+  await test("le bouton d'inscription garde son lien DIRECT ; le compteur écoute seulement son clic", () => {
+    const fiche = sans("src/app/courses/[slug]/page.tsx");
+    assert.match(fiche, /\{insc && !helloasso && \(\s*<a href=\{insc\.url\} target="_blank" rel="noopener noreferrer nofollow" data-compteur-clic=""/);
+    assert.ok(!/api\/courses\/sortie|lienDuBouton|versInscription/.test(fiche), "la fiche fait encore passer le bouton par une redirection");
+    // Plus aucune route de redirection, plus aucun lien vers elle.
+    assert.ok(!existsSync("src/app/api/courses/sortie/route.ts"), "la redirection GET /api/courses/sortie existe encore");
+    const comp = sans("src/components/races/CompteurVueSource.tsx");
+    assert.match(comp, /document\.addEventListener\("click", surClic, true\);/);
+    assert.match(comp, /if \(estClicCompte\(e\.target\)\) envoyerBalise\(ROUTE_CLIC, raceId, env\(\)\);/);
+    assert.ok(!/preventDefault|stopPropagation|location|window\.open|href/.test(comp), "le compteur touche à la navigation");
+    // Le composant client n'importe que React et le module pur de balise (paquet du navigateur).
+    const imports = [...comp.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort();
+    assert.deepEqual(imports, ["@/lib/races/baliseCompteur", "react"]);
+    assert.ok(!/^import/m.test(sans("src/lib/races/baliseCompteur.ts")), "le module de balise importe un module");
+    assert.equal(ROUTE_CLIC, "/api/courses/clic");
+    assert.equal(ROUTE_VUE, "/api/courses/vue");
   });
 
-  await test("un identifiant qui n'est pas un UUID (adresse, injection) : 400 avant toute lecture", async () => {
-    for (const race of ["https://evil.example", "", "abc", `${ID_TC}' or 1=1`, `${ID_TC}x`]) {
-      const x = deps();
-      const r = await traiterSortie(q(`race=${encodeURIComponent(race)}`), h, x.d);
-      assert.equal(r.statut, 400, `« ${race} » accepté`);
-      assert.deepEqual(x.lus, [], "la base est lue pour un identifiant invalide");
+  await test("une panne de la balise n'a aucun effet sur le clic : rien ne lève, repli fetch keepalive", () => {
+    const envois: Array<[string, unknown]> = [];
+    // sendBeacon accepté : un seul envoi, le corps ne porte que la course.
+    envoyerBalise(ROUTE_CLIC, ID_TC, { sendBeacon: (u, d) => { envois.push([u, d]); return true; }, fetch: async () => { throw new Error("ne doit pas partir"); } });
+    assert.equal(envois.length, 1);
+    // sendBeacon refusé ou qui lève : repli fetch keepalive, avec le seul identifiant.
+    const fetchs: Array<[string, RequestInit]> = [];
+    envoyerBalise(ROUTE_CLIC, ID_TC, { sendBeacon: () => false, fetch: async (u, i) => { fetchs.push([u, i]); } });
+    envoyerBalise(ROUTE_CLIC, ID_TC, { sendBeacon: () => { throw new Error("quota"); }, fetch: async (u, i) => { fetchs.push([u, i]); } });
+    assert.equal(fetchs.length, 2);
+    for (const [u, i] of fetchs) {
+      assert.equal(u, "/api/courses/clic");
+      assert.equal(i.keepalive, true);
+      assert.equal(i.body, JSON.stringify({ race: ID_TC }));
     }
-    const x = deps();
-    assert.equal((await traiterSortie(q(`race=${ID_TC}&lien=https://evil.example`), h, x.d)).statut, 400, "type de lien libre accepté");
-  });
-
-  await test("pas de redirection ouverte : adresse EN BASE, ou retour INTERNE validé (jamais hors de pacevo.fr)", async () => {
-    const r = await traiterSortie(q(`race=${ID_TC}&lien=inscription&url=${encodeURIComponent("https://evil.example/phish")}&destination=https://evil.example`), h, deps().d);
-    assert.equal(r.statut === 302 && r.destination, "https://www.topchrono.run/evenements/les-foulees-du-verval-2026/");
-    const s = await traiterSortie(q(`race=${ID_TC}&lien=source`), h, deps().d);
-    assert.equal(s.statut === 302 && s.destination, "https://www.topchrono.run/evenements/les-foulees-du-verval-2026/");
-    assert.equal(destinationSortie({ id: ID_TC, registration_url: "javascript:alert(1)" }, "inscription"), null);
-    assert.equal(destinationSortie({ id: ID_TC, inscription_url: "//evil.example" }, "inscription"), null);
-    // Le slug de repli : forme d'un slug ET fin = 8 premiers caractères de la course ; sinon /courses.
-    for (const slug of ["//evil.example", "https://evil.example", "../admin", "a/b", "trail-x-99999999", "Trail-1b2c3d4e", `${"a".repeat(200)}-1b2c3d4e`, ""]) {
-      assert.equal(repliSortie(slug, ID_TC), "/courses", `slug « ${slug} » accepté`);
+    // Tout en panne : rien ne lève (le navigateur suit le lien direct quoi qu'il arrive).
+    for (const env of [
+      { sendBeacon: () => { throw new Error("x"); }, fetch: () => { throw new Error("y"); } },
+      { fetch: () => Promise.reject(new Error("réseau")) },
+      { fetch: () => undefined as unknown as Promise<unknown> },
+      {},
+    ]) {
+      assert.doesNotThrow(() => envoyerBalise(ROUTE_CLIC, ID_TC, env as never));
     }
-    assert.equal(repliSortie(SLUG_TC, ID_TC), `/courses/${SLUG_TC}`);
-    // La sortie ne lit que `race`, `lien` et `slug` ; la route résout un retour interne sur SON origine.
-    const lib = sans("src/lib/races/sortieCourse.ts");
-    assert.deepEqual([...lib.matchAll(/params\.get\("([a-z]+)"\)/g)].map((m) => m[1]).sort(), ["lien", "race", "slug"]);
-    const route = sans("src/app/api/courses/sortie/route.ts");
-    assert.match(route, /const vers = r\.interne \? new URL\(r\.destination, url\.origin\) : r\.destination;/);
-    assert.match(route, /NextResponse\.redirect\(vers, \{ status: 302/);
-    assert.ok(!/searchParams\.get\(/.test(route), "la route lit elle-même un paramètre");
+    // Seul le bouton marqué déclenche la balise de clic ; une cible étrange ne lève pas.
+    assert.equal(estClicCompte({ closest: (sel: string) => (sel === "a[data-compteur-clic]" ? {} : null) }), true);
+    assert.equal(estClicCompte({ closest: () => null }), false);
+    assert.equal(estClicCompte({ closest: () => { throw new Error("x"); } }), false);
+    assert.equal(estClicCompte(null), false);
+    assert.equal(estClicCompte({}), false);
   });
 
   await test("le clic d'un visiteur vers une source partenaire est compté (source, course)", async () => {
     const x = deps();
-    const r = await traiterSortie(q(`race=${ID_TC}`), h, x.d);
-    assert.equal(r.statut, 302);
+    assert.deepEqual(await traiterClic(corps(ID_TC), h, x.d), { compte: true, raison: "topchrono" });
     assert.deepEqual(x.comptes, [["topchrono", ID_TC]]);
+    assert.deepEqual(x.lus, [ID_TC], "la course n'est pas relue en base");
   });
 
-  await test("robots, éditeur, développement local et source non partenaire : redirigés mais pas comptés", async () => {
+  await test("robots, éditeur, développement local, aperçus Vercel et source non partenaire : pas comptés", async () => {
     for (const ua of ["Googlebot/2.1 (+http://www.google.com/bot.html)", "curl/8.4.0", "", "facebookexternalhit/1.1"]) {
       const x = deps();
-      const r = await traiterSortie(q(`race=${ID_TC}`), entetes({ "user-agent": ua, host: "pacevo.fr" }), x.d);
-      assert.equal(r.statut, 302, `robot « ${ua} » non redirigé`);
-      assert.deepEqual(x.comptes, [], `robot « ${ua} » compté`);
+      assert.equal((await traiterClic(corps(ID_TC), entetes({ "user-agent": ua, host: "pacevo.fr" }), x.d)).compte, false, `robot « ${ua} » compté`);
     }
-    const ed = deps({ editeur: true });
-    await traiterSortie(q(`race=${ID_TC}`), h, ed.d);
-    assert.deepEqual(ed.comptes, [], "l'éditeur se compte lui-même");
-    const loc = deps();
-    await traiterSortie(q(`race=${ID_TC}`), entetes({ "user-agent": NAVIGATEUR, host: "localhost:3000" }), loc.d);
-    assert.deepEqual(loc.comptes, [], "le développement local est compté");
+    assert.equal((await traiterClic(corps(ID_TC), h, deps({ editeur: true }).d)).compte, false, "l'éditeur se compte lui-même");
+    for (const hote of ["localhost:3000", "127.0.0.1", "running-trail-empire-abc123.vercel.app", "RUNNING-TRAIL-EMPIRE.VERCEL.APP:443", "vercel.app"]) {
+      const x = deps();
+      assert.deepEqual(await traiterClic(corps(ID_TC), entetes({ "user-agent": NAVIGATEUR, host: hote }), x.d), { compte: false, raison: "local" }, `${hote} compté`);
+    }
+    for (const hote of ["pacevo.fr", "www.pacevo.fr", "vercel.app.evil.fr", "notvercel.app.pacevo.fr"]) assert.equal(estLocal(hote), false, `${hote} exclu`);
     const autre = deps();
-    const r = await traiterSortie(q(`race=${ID_AUTRE}`), h, autre.d);
-    assert.equal(r.statut === 302 && r.destination, "https://www.finishers.com/course/trail-x");
-    assert.deepEqual(autre.comptes, [], "une source non partenaire est comptée");
+    assert.deepEqual(await traiterClic(corps(ID_AUTRE), h, autre.d), { compte: false, raison: "aucune mention" });
   });
 
-  await test("base en panne : le coureur revient sur la fiche, l'échec va dans error_logs (passager ou refus)", async () => {
+  await test("base en panne : rien n'est compté, l'échec va dans error_logs (passager ou refus), sans identifiant", async () => {
     const passager = deps({ lecture: { data: null, error: { message: "erreur de la passerelle amont" }, status: 503 } });
-    const r = await traiterSortie(q(`race=${ID_TC}&slug=${SLUG_TC}`), h, passager.d);
-    assert.deepEqual(r, { statut: 302, destination: `/courses/${SLUG_TC}`, compte: false, interne: true });
+    assert.deepEqual(await traiterClic(corps(ID_TC), h, passager.d), { compte: false, raison: "course illisible" });
     assert.equal(passager.journal.length, 1, "la panne n'est pas journalisée");
-    assert.match(passager.journal[0], /^Sortie : course illisible \(passager : /);
-    // Un refus de la base (code SQLSTATE, statut 400) n'est pas un passager, même si son texte le laisse croire.
+    assert.match(passager.journal[0], /^Clic : course illisible \(passager : /);
     const refus = deps({ lecture: { data: null, error: { message: "timeout in column", code: "42703" }, status: 400 } });
-    await traiterSortie(q(`race=${ID_TC}`), h, refus.d);
-    assert.match(refus.journal[0] ?? "", /^Sortie : course illisible \(refus : /);
-    // Une exception de la lecture : rattrapée, journalisée, retour sur la fiche.
+    await traiterClic(corps(ID_TC), h, refus.d);
+    assert.match(refus.journal[0] ?? "", /^Clic : course illisible \(refus : /);
     const leve = deps({ lectureLeve: true });
-    const r3 = await traiterSortie(q(`race=${ID_TC}&slug=${SLUG_TC}`), h, leve.d);
-    assert.equal(r3.statut === 302 && r3.destination, `/courses/${SLUG_TC}`);
-    assert.ok(leve.journal.some((m) => /^Sortie : lecture en exception : /.test(m)), "l'exception de lecture est tue");
-    // Aucun identifiant de course dans le journal.
+    assert.equal((await traiterClic(corps(ID_TC), h, leve.d)).compte, false);
+    assert.ok(leve.journal.some((m) => /^Clic : lecture en exception : /.test(m)), "l'exception de lecture est tue");
     for (const m of [...passager.journal, ...refus.journal, ...leve.journal]) assert.ok(!m.includes(ID_TC.slice(0, 8)), `identifiant journalisé : ${m}`);
   });
 
-  await test("session ou comptage en panne : redirection intacte, rien compté, échec journalisé", async () => {
+  await test("session ou comptage en panne : rien compté, échec journalisé", async () => {
     const ed = deps({ editeurLeve: true });
-    const r = await traiterSortie(q(`race=${ID_TC}`), h, ed.d);
-    assert.equal(r.statut === 302 && r.destination, "https://www.topchrono.run/evenements/les-foulees-du-verval-2026/");
+    assert.deepEqual(await traiterClic(corps(ID_TC), h, ed.d), { compte: false, raison: "éditeur" });
     assert.deepEqual(ed.comptes, [], "dans le doute (session illisible), le clic est compté");
-    assert.ok(ed.journal.some((m) => /^Sortie : session illisible : /.test(m)), "la panne de session est tue");
+    assert.ok(ed.journal.some((m) => /^Clic : session illisible : /.test(m)), "la panne de session est tue");
     const cpt = deps({ compterLeve: true });
-    const r2 = await traiterSortie(q(`race=${ID_TC}`), h, cpt.d);
-    assert.equal(r2.statut === 302 && r2.compte, false);
-    assert.ok(cpt.journal.some((m) => /^Sortie : comptage en exception : /.test(m)), "l'exception du comptage est tue");
-    const ech = deps({ compterEchoue: true });
-    const r3 = await traiterSortie(q(`race=${ID_TC}`), h, ech.d);
-    assert.equal(r3.statut === 302 && r3.compte, false, "un incrément refusé est annoncé compté");
+    assert.deepEqual(await traiterClic(corps(ID_TC), h, cpt.d), { compte: false, raison: "comptage échoué" });
+    assert.ok(cpt.journal.some((m) => /^Clic : comptage en exception : /.test(m)), "l'exception du comptage est tue");
+    assert.equal((await traiterClic(corps(ID_TC), h, deps({ compterEchoue: true }).d)).compte, false, "un incrément refusé est annoncé compté");
   });
 
-  await test("les routes : client admin dans un try, chaque panne journalisée, jamais de JSON 503 au coureur", () => {
-    for (const f of ["src/app/api/courses/sortie/route.ts", "src/app/api/courses/vue/route.ts"]) {
-      const src = sans(f);
-      assert.match(src, /try \{ admin = createAdminClient\(\); \} catch \(e\) \{/, `${f} : createAdminClient hors try`);
-      assert.match(src, /journaliserEchecUneFois\(admin, \{ source: "compteur-sources", message, url: "\/api\/courses\/(sortie|vue)", meta \}\)/);
-      assert.ok(!/status: 503/.test(src), `${f} répond 503`);
-    }
-    const sortie = sans("src/app/api/courses/sortie/route.ts");
-    assert.match(sortie, /catch \(e\) \{\s*await journaliser\(`Sortie en exception : \$\{causeStable\(e\)\}`\);\s*return NextResponse\.redirect\(new URL\("\/courses", url\.origin\)/);
-    assert.match(sans("src/app/api/courses/vue/route.ts"), /catch \(e\) \{\s*await journaliser\(`Vue en exception : \$\{causeStable\(e\)\}`\);\s*\}/);
-    // La décision passager / refus passe par estErreurTransitoire, avec le STATUT de la réponse.
-    assert.match(sans("src/lib/races/sortieCourse.ts"), /estErreurTransitoire\(err, lu\.status\)/);
-    assert.match(sans("src/lib/races/sortieCourse.ts"), /return \{ data: \(r\.data as LigneCourseSortie \| null\) \?\? null, error: r\.error \?\? null, status: r\.status \?\? null \};/);
+  await test("les routes : comptent seulement (204), client admin dans un try, chaque panne journalisée", () => {
+    const serveur = sans("src/lib/races/baliseServeur.ts");
+    assert.match(serveur, /try \{ admin = createAdminClient\(\); \} catch \(e\) \{/, "createAdminClient hors try");
+    assert.match(serveur, /journaliserEchecUneFois\(admin, \{ source: "compteur-sources", message, url, meta \}\)/);
+    assert.match(serveur, /catch \(e\) \{\s*await journaliser\(`\$\{type === "vue" \? "Vue" : "Clic"\} en exception : \$\{causeStable\(e\)\}`\);\s*\}\s*return rien\(\);/);
+    assert.match(serveur, /const rien = \(\) => new NextResponse\(null, \{ status: 204/);
+    assert.ok(!/redirect|status: (30\d|503)/.test(serveur), "la réception d'une balise redirige ou répond une erreur");
+    assert.match(sans("src/app/api/courses/vue/route.ts"), /return recevoirBalise\("vue", req\);/);
+    assert.match(sans("src/app/api/courses/clic/route.ts"), /return recevoirBalise\("clic", req\);/);
+    const lib = sans("src/lib/races/sortieCourse.ts");
+    assert.match(lib, /estErreurTransitoire\(err, lu\.status\)/);
+    assert.match(lib, /return \{ data: \(r\.data as LigneCourseSortie \| null\) \?\? null, error: r\.error \?\? null, status: r\.status \?\? null \};/);
+    assert.equal(destinationInscription({ id: ID_TC, registration_url: "javascript:alert(1)" }), null);
+    assert.equal(destinationInscription({ id: ID_TC, inscription_url: "//evil.example" }), null);
   });
 
   // ── Attribution : la mention affichée, rien d'autre ──────────────────────────────────────────
@@ -265,41 +261,25 @@ const SLUG_TC = "les-foulees-du-verval-saint-denis-10km-1b2c3d4e";
 
   await test("un clic ne compte que s'il mène sur le site de la source créditée", async () => {
     const orga = deps();
-    const r = await traiterSortie(q(`race=${ID_TC_ORGA}`), h, orga.d);
-    assert.equal(r.statut === 302 && r.destination, "https://www.club-organisateur.fr/inscription");
+    assert.deepEqual(await traiterClic(corps(ID_TC_ORGA), h, orga.d), { compte: false, raison: "hors du site de la source" });
     assert.deepEqual(orga.comptes, [], "un clic vers l'organisateur est compté pour Top Chrono");
     // …mais sa vue compte (la mention Top Chrono est affichée).
-    const vue = deps();
-    assert.deepEqual(await traiterVue(corps(ID_TC_ORGA), h, vue.d), { compte: true, raison: "topchrono" });
+    assert.deepEqual(await traiterVue(corps(ID_TC_ORGA), h, deps().d), { compte: true, raison: "topchrono" });
     const deux = deps();
-    await traiterSortie(q(`race=${ID_TC_TR}`), h, deux.d);
+    await traiterClic(corps(ID_TC_TR), h, deux.d);
     assert.deepEqual(deux.comptes, [["tickrace", ID_TC_TR]]);
     for (const id of [ID_SAS_SANS_RELEVE, ID_TR_SANS_UTM, ID_PIEGE]) {
       const x = deps();
-      await traiterSortie(q(`race=${id}`), h, x.d);
+      await traiterClic(corps(id), h, x.d);
       assert.deepEqual(x.comptes, [], `${BASE[id].name} : compté sans mention`);
     }
     const sas = deps();
-    await traiterSortie(q(`race=${ID_SAS}`), h, sas.d);
+    await traiterClic(corps(ID_SAS), h, sas.d);
     assert.deepEqual(sas.comptes, [["sasdepart", ID_SAS]]);
     assert.equal(clicVersLaSource(null, "https://www.topchrono.run/"), false);
     assert.equal(clicVersLaSource(sourceSuivie("topchrono:x:1"), "https://www.tickrace.com/courses/x"), false);
   });
 
-  await test("le bouton de la fiche : par la sortie (avec le slug) pour une course créditée, direct sinon", () => {
-    assert.equal(lienDuBouton(null, SLUG_TC, "https://www.club.fr/inscription"), "https://www.club.fr/inscription");
-    assert.equal(lienDuBouton(ID_TC, SLUG_TC, "https://www.topchrono.run/x"), `/api/courses/sortie?race=${ID_TC}&lien=inscription&slug=${SLUG_TC}`);
-    // Un slug qui n'est pas celui de la course n'est pas transmis.
-    assert.equal(lienDuBouton(ID_TC, "autre-course-99999999", "https://x.fr"), `/api/courses/sortie?race=${ID_TC}&lien=inscription`);
-    assert.equal(lienSortie(ID_TC, "inscription"), `/api/courses/sortie?race=${ID_TC}&lien=inscription`);
-    assert.equal(slugFicheValide(SLUG_TC, ID_TC), true);
-    const fiche = sans("src/app/courses/[slug]/page.tsx");
-    assert.match(fiche, /const versInscription = \(url: string\) => lienDuBouton\(suivie, canonique, url\);/);
-    assert.match(fiche, /<a href=\{versInscription\(insc\.url\)\}/);
-    assert.ok(fiche.indexOf("const canonique = slugCourse(c);") < fiche.indexOf("const versInscription"), "`canonique` est lu avant d'être calculé");
-  });
-
-  // ── Vue ─────────────────────────────────────────────────────────────────────────────────────
   await test("vue : comptée pour la source relue en base, jamais pour celle qu'annonce le corps", async () => {
     const x = deps();
     assert.deepEqual(await traiterVue(corps(ID_TC), h, x.d), { compte: true, raison: "topchrono" });
@@ -345,20 +325,20 @@ const SLUG_TC = "les-foulees-du-verval-saint-denis-10km-1b2c3d4e";
     assert.ok(c.journal.some((m) => /^Vue : comptage en exception : /.test(m)));
   });
 
-  await test("course retirée à la demande de Chronométrage.com : ni vue comptée, ni clic ; la sortie renvoie sur /courses", async () => {
+  await test("course retirée à la demande de Chronométrage.com : ni vue ni clic comptés", async () => {
     const v = deps();
     assert.deepEqual(await traiterVue(corps(ID_CH_EXCLUE), h, v.d), { compte: false, raison: "course exclue" });
-    const s = deps();
-    const r = await traiterSortie(q(`race=${ID_CH_EXCLUE}&slug=q-r-10km-1b2c3d4e`), h, s.d);
-    assert.deepEqual(r, { statut: 302, destination: "/courses", compte: false, interne: true });
-    assert.deepEqual([...v.comptes, ...s.comptes], []);
+    const c = deps();
+    assert.deepEqual(await traiterClic(corps(ID_CH_EXCLUE), h, c.d), { compte: false, raison: "course exclue" });
+    assert.deepEqual([...v.comptes, ...c.comptes], []);
     // Sans exclusion, la même course serait comptée : la garde est bien ce qui l'écarte.
-    const sansListe = deps();
-    sansListe.d.exclues = [];
-    assert.equal((await traiterVue(corps(ID_CH_EXCLUE), h, sansListe.d)).compte, true);
+    for (const f of [traiterVue, traiterClic]) {
+      const sansListe = deps();
+      sansListe.d.exclues = [];
+      assert.equal((await f(corps(ID_CH_EXCLUE), h, sansListe.d)).compte, true);
+    }
   });
 
-  // ── TickRace et Chronométrage.com ───────────────────────────────────────────────────────────
   await test("les sources suivies ont chacune une clé admise par la migration 055 et un hôte", () => {
     assert.equal(sourceSuivie("tickrace:trail-x-2027:42:42-km")?.cle, "tickrace");
     assert.equal(sourceSuivie("chronometrage:traildavenas2027:12")?.cle, "chronometrage");
@@ -396,16 +376,13 @@ const SLUG_TC = "les-foulees-du-verval-saint-denis-10km-1b2c3d4e";
       [ID_ENR_CH, "chronometrage", "https://inscription.chronometrage.com/fr/events/course-c/"],
     ];
     for (const [id, cle, dest] of attendus) {
+      assert.equal(destinationInscription(BASE[id]), dest, `${cle} : mauvaise destination`);
       const x = deps();
-      const r = await traiterSortie(q(`race=${id}&lien=inscription`), h, x.d);
-      assert.equal(r.statut === 302 && r.destination, dest, `${cle} : mauvaise destination`);
+      await traiterClic(corps(id), h, x.d);
       assert.deepEqual(x.comptes, [[cle, id]], `${id} : clic non compté pour ${cle}`);
     }
-    assert.equal(destinationSortie(BASE[ID_TR], "source"), TICK);
-    assert.equal(destinationSortie(BASE[ID_CH], "source"), "https://www.chronometrage.com/events/traildavenas2027");
   });
 
-  // ── Base et bilan ───────────────────────────────────────────────────────────────────────────
   await test("un échec d'incrément est journalisé dans error_logs, sans donnée personnelle", async () => {
     const journal: unknown[] = [];
     const appels: unknown[] = [];
@@ -435,12 +412,13 @@ const SLUG_TC = "les-foulees-du-verval-saint-denis-10km-1b2c3d4e";
     for (const f of ["supabase/migrations/055_compteur_sources_courses.sql", "supabase/migrations/058_plafond_compteur_sources.sql"]) {
       assert.ok(!/\b(ip|user_id|visiteur|empreinte|user_agent|appareil|pays|langue|compte)\b/i.test(sqlSansCommentaires(f)), `${f} : une donnée personnelle est apparue`);
     }
-    for (const f of ["src/app/api/courses/sortie/route.ts", "src/app/api/courses/vue/route.ts", "src/lib/races/compteurSources.ts", "src/lib/races/sortieCourse.ts", "src/components/races/CompteurVueSource.tsx"]) {
+    for (const f of ["src/app/api/courses/clic/route.ts", "src/app/api/courses/vue/route.ts", "src/lib/races/baliseServeur.ts", "src/lib/races/compteurSources.ts",
+      "src/lib/races/sortieCourse.ts", "src/lib/races/baliseCompteur.ts", "src/components/races/CompteurVueSource.tsx"]) {
       const src = sans(f);
       assert.ok(!/x-forwarded-for|x-real-ip|empreinteVisiteur|pseudonymeCompte|user\.id|accept-language|x-vercel-ip/i.test(src), `${f} lit une donnée personnelle`);
       assert.ok(!/\.(insert|upsert|update)\(/.test(src), `${f} écrit ailleurs que par la fonction d'incrément`);
     }
-    assert.match(sans("src/components/races/CompteurVueSource.tsx"), /JSON\.stringify\(\{ race: raceId \}\)/);
+    assert.match(sans("src/lib/races/baliseCompteur.ts"), /const corps = JSON\.stringify\(\{ race: raceId \}\);/);
     assert.match(sans("src/lib/races/compteurSources.ts"), /rpc\("compter_source_course", \{ p_source: e\.source, p_race: e\.raceId, p_type: e\.type \}\)/);
   });
 
@@ -476,7 +454,7 @@ const SLUG_TC = "les-foulees-du-verval-saint-denis-10km-1b2c3d4e";
     assert.match(get.slice(0, 300), /const acces = await verdictAdmin\(\);\s*if \(!acces\.ok\)/);
     assert.ok(get.indexOf("verdictAdmin") < get.indexOf("lireBilanSources"), "la lecture précède le contrôle d'accès");
     assert.match(sans("src/app/admin/layout.tsx"), /if \(!estAdmin\(user\?\.email\)\) \{\s*redirect\("\/dashboard"\);/);
-    for (const f of ["src/app/api/courses/sortie/route.ts", "src/app/api/courses/vue/route.ts"]) {
+    for (const f of ["src/app/api/courses/clic/route.ts", "src/app/api/courses/vue/route.ts", "src/lib/races/baliseServeur.ts"]) {
       assert.ok(!/race_source_stats|lireBilanSources/.test(sans(f)), `${f} expose le bilan`);
     }
     const page = sans("src/app/admin/sources-courses/page.tsx");

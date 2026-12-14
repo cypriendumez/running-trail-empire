@@ -14,8 +14,8 @@
  */
 import { lienTopChrono } from "@/lib/races/topchrono";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
-import { lienCourseTickRace, identifiantDeSource, estHoteTickRace, mentionTickRace } from "@/lib/races/tickrace";
-import { PREFIXE_CHRONOMETRAGE, lienChronometrage, estHoteChronometrage } from "@/lib/races/chronometrageLien";
+import { estHoteTickRace, mentionTickRace } from "@/lib/races/tickrace";
+import { PREFIXE_CHRONOMETRAGE, estHoteChronometrage } from "@/lib/races/chronometrageLien";
 import { mentionChronometrage } from "@/lib/races/chronometrage";
 import type { LiensDetail } from "@/lib/races/liensCourse";
 
@@ -28,8 +28,6 @@ export type SourceSuivie = {
   nom: string;
   /** Préfixe de `races.source_id`. */
   prefixe: string;
-  /** La page de la course chez la source, lue dans `source_id` ; `null` si la source n'en donne pas. */
-  lienSource: (sourceId: string) => string | null;
   /**
    * Son site. Un clic n'est compté pour la source que si la destination RÉELLE du bouton est chez elle
    * (`sourceDuLien`) : un clic vers le site de l'organisateur n'est pas un « clic vers leur site ».
@@ -38,16 +36,14 @@ export type SourceSuivie = {
 };
 
 export const SOURCES_SUIVIES: readonly SourceSuivie[] = [
-  { cle: "topchrono", nom: "Top Chrono", prefixe: "topchrono:", lienSource: lienTopChrono,
+  { cle: "topchrono", nom: "Top Chrono", prefixe: "topchrono:",
     hote: (h) => /^(www\.)?topchrono\.run$/i.test(h) },
-  { cle: "sasdepart", nom: "Sas Depart", prefixe: "sasdepart:", lienSource: lienSasDepart,
+  { cle: "sasdepart", nom: "Sas Depart", prefixe: "sasdepart:",
     hote: (h) => /^(www\.)?sasdepart\.fr$/i.test(h) },
   // Accords du 14/12/2026 : leur mention suit aussi le bouton d'inscription quand leur synchro a
   // complété le lien d'une course d'une autre source (`mentionTickRace`, `mentionChronometrage`).
-  { cle: "tickrace", nom: "TickRace", prefixe: "tickrace:",
-    lienSource: (id) => lienCourseTickRace(identifiantDeSource(id)), hote: estHoteTickRace },
-  { cle: "chronometrage", nom: "Chronométrage.com", prefixe: PREFIXE_CHRONOMETRAGE,
-    lienSource: (id) => lienChronometrage(id), hote: estHoteChronometrage },
+  { cle: "tickrace", nom: "TickRace", prefixe: "tickrace:", hote: estHoteTickRace },
+  { cle: "chronometrage", nom: "Chronométrage.com", prefixe: PREFIXE_CHRONOMETRAGE, hote: estHoteChronometrage },
   // ⚠️ PAS HelloAsso : leur condition impose un lien DIRECT vers la page d'inscription
   // (`InscriptionHelloAsso`), donc ses clics ne passeraient pas par le compteur. Compter ses
   // vues sans ses clics donnerait un bilan trompeur (« 0 clic »).
@@ -113,36 +109,8 @@ export const PLAFOND_JOUR = 500;
 
 export const NOM_SOURCE: Record<string, string> = Object.fromEntries(SOURCES_SUIVIES.map((s) => [s.cle, s.nom]));
 
-/** Les deux liens sortants comptés : le bouton d'inscription et la mention « Source : … ». */
-export type LienSortant = "inscription" | "source";
-export const estLienSortant = (v: unknown): v is LienSortant => v === "inscription" || v === "source";
-
 /** Identifiant de course : un UUID, rien d'autre (jamais une adresse). */
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Le lien interne qui compte le clic puis redirige. Il ne porte QUE l'identifiant de la course
- * et le type de lien : la destination est relue en base par `/api/courses/sortie`.
- */
-export function lienSortie(raceId: string, lien: LienSortant, slug?: string): string {
-  const fiche = slug && slugFicheValide(slug, raceId) ? `&slug=${slug}` : "";
-  return `/api/courses/sortie?race=${encodeURIComponent(raceId)}&lien=${lien}${fiche}`;
-}
-
-/**
- * Le slug d'une fiche (`/courses/<slug>`), accepté seulement s'il a la forme d'un slug ET finit par les
- * 8 premiers caractères de la course (`slugCourse`) : la sortie s'en sert pour renvoyer le coureur sur la
- * fiche quand la course est illisible, jamais hors de pacevo.fr.
- */
-export function slugFicheValide(slug: unknown, raceId: string): slug is string {
-  if (typeof slug !== "string" || slug.length > 200 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return false;
-  return slug.endsWith(`-${raceId.replace(/-/g, "").slice(0, 8).toLowerCase()}`) || slug === raceId.replace(/-/g, "").slice(0, 8).toLowerCase();
-}
-
-/** L'adresse du bouton d'inscription de la fiche : par la sortie (comptée) pour une course créditée, sinon directe. */
-export function lienDuBouton(raceIdCredite: string | null, slug: string, url: string): string {
-  return raceIdCredite ? lienSortie(raceIdCredite, "inscription", slug) : url;
-}
 
 // ── Bilan ───────────────────────────────────────────────────────────────────────
 

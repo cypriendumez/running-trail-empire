@@ -20,7 +20,7 @@ import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
 import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 import { mentionChronometrage, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrage";
-import { sourceCreditee, lienDuBouton } from "@/lib/races/sourcesSuivies";
+import { sourceCreditee } from "@/lib/races/sourcesSuivies";
 import { CompteurVueSource } from "@/components/races/CompteurVueSource";
 import {
   estPubliable, estPubliableSansDate, aUneDate, idDepuisSlug, bornesId, slugCourse, basculeALaLecture,
@@ -156,13 +156,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   // Source PARTENAIRE : on compte les vues de la fiche et les clics vers son site, sans aucune donnée
   // personnelle (bilan promis à Top Chrono, migration 055) — SEULEMENT si sa mention ci-dessus est
   // affichée (mêmes valeurs ; deux mentions : celle chez qui mène le bouton, `sourceCreditee`).
-  // Le clic d'INSCRIPTION passe par /api/courses/sortie, qui relit l'adresse en base avant de
-  // rediriger, et ne le compte que s'il mène sur le site de la source. La mention « Source : … »
-  // garde son lien DIRECT vers la source : c'est la condition écrite des accords.
+  // Le bouton d'INSCRIPTION garde son lien DIRECT : `CompteurVueSource` écoute seulement son clic
+  // (`data-compteur-clic`) et envoie une balise à /api/courses/clic, qui relit la course en base et ne
+  // compte que si le bouton mène sur le site de la source. Une panne du compteur n'empêche donc jamais
+  // une inscription. La mention « Source : … » garde aussi son lien direct (condition des accords).
   const suivie = sourceCreditee({
     topchrono: !!topchrono, sasdepart: !!(sasdepart && releveSas), tickrace: !!tickrace, chronometrage: !!chronometrage,
   }, insc?.url) ? String(c.id) : null;
-  const versInscription = (url: string) => lienDuBouton(suivie, canonique, url);
   const classement = lienClassement(c, c);
   const editions = editionsAAfficher((c as { resultats_editions?: unknown }).resultats_editions, classement?.direct ? classement : null, c);
   const parcours = lienSortantPropre((c as { parcours_url?: unknown }).parcours_url);
@@ -287,7 +287,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         <InscriptionHelloAsso url={helloasso} bouton={t("helloasso.bouton")} mention={t("helloasso.mention")} note={t("helloasso.note")} />
       )}
       {insc && !helloasso && (
-        <a href={versInscription(insc.url)} target="_blank" rel="noopener noreferrer nofollow"
+        <a href={insc.url} target="_blank" rel="noopener noreferrer nofollow" data-compteur-clic=""
           className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-emerald-700">
           {/* TickRace est la plateforme d'inscription, pas le site officiel : on la nomme. */}
           {estLienTickRacePacevo(insc.url) ? t("cta.tickrace")
