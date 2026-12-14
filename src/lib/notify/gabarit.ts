@@ -131,7 +131,7 @@ export function coquille(o: {
         </td>
         <td style="padding-left:12px;vertical-align:middle">
           <div style="font:800 19px/1 ${POLICE};letter-spacing:-.02em;color:${VERT}">PACEVO</div>
-          <div style="margin-top:4px;font:500 12px/1.3 ${POLICE};color:#64748b">${esc(DEVISE[o.lang] ?? DEVISE.fr)}</div>
+          <div style="margin-top:4px;font:500 12px/1.3 ${POLICE};color:#475569">${esc(DEVISE[o.lang] ?? DEVISE.fr)}</div>
         </td>
       </tr></table>
     </td></tr>
