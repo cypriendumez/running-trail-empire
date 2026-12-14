@@ -7,7 +7,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { traiterSortie, destinationSortie, type LigneCourseSortie } from "../src/lib/races/sortieCourse";
-import { agregerParMois, sourceSuivie, lienSortie } from "../src/lib/races/sourcesSuivies";
+import { agregerParMois, sourceSuivie, sourceDuLien, sourceDeLaCourse, lienSortie, SOURCES_SUIVIES, CLE_SOURCE } from "../src/lib/races/sourcesSuivies";
+import { estAdresseChronometrage } from "../src/lib/races/chronometrageLien";
 import { compterSource } from "../src/lib/races/compteurSources";
 
 let passed = 0; const fails: string[] = [];
@@ -185,7 +186,8 @@ const h = entetes({ "user-agent": NAVIGATEUR, host: "pacevo.fr" });
 
   await test("la fiche compte la vue et fait passer le bouton d'inscription par la sortie, pour une source suivie", () => {
     const fiche = sans("src/app/courses/[slug]/page.tsx");
-    assert.match(fiche, /const suivie = sourceSuivie\(\(c as \{ source_id\?: unknown \}\)\.source_id\) \? String\(c\.id\) : null;/);
+    assert.match(fiche, /const suivie = sourceDeLaCourse\(\(c as \{ source_id\?: unknown \}\)\.source_id, insc\?\.url\) \? String\(c\.id\) : null;/);
+    assert.ok(fiche.indexOf("const insc = lienInscription(c, c);") < fiche.indexOf("const suivie = "), "`insc` est lu avant d'être calculé");
     assert.match(fiche, /\{suivie && <CompteurVueSource raceId=\{suivie\} \/>\}/);
     assert.match(fiche, /<a href=\{versInscription\(insc\.url\)\}/);
     assert.equal(lienSortie(ID_TC, "inscription"), `/api/courses/sortie?race=${ID_TC}&lien=inscription`);
@@ -194,7 +196,8 @@ const h = entetes({ "user-agent": NAVIGATEUR, host: "pacevo.fr" });
     assert.equal(sourceSuivie(null), null);
     // La vue relit la source en base : un visiteur ne peut pas attribuer une vue à une autre source.
     const vue = sans("src/app/api/courses/vue/route.ts");
-    assert.match(vue, /select\("id,source_id"\)\.eq\("id", race\)/);
+    assert.match(vue, /select\(CHAMPS_SORTIE \+ CHAMPS_SORTIE_032\)\.eq\("id", race\)/);
+    assert.match(vue, /const source = ligne \? sourceDeLaLigne\(ligne\) : null;/);
     assert.match(vue, /if \(estRobot\(req\.headers\.get\("user-agent"\)\)\) return rien\(\);/);
   });
 
@@ -212,6 +215,79 @@ const h = entetes({ "user-agent": NAVIGATEUR, host: "pacevo.fr" });
       { source: "topchrono", nom: "Top Chrono", mois: "2027-02", vues: 4, clics: 0, courses: 1 },
       { source: "topchrono", nom: "Top Chrono", mois: "2027-01", vues: 6, clics: 3, courses: 2 },
     ]);
+  });
+
+  // ── TickRace et Chronométrage.com (accords du 14/12/2026) ─────────────────────────────────────
+  const ID_TR = "1b2c3d4e-0000-4000-8000-000000000003";
+  const ID_CH = "1b2c3d4e-0000-4000-8000-000000000004";
+  const ID_ENR_TR = "1b2c3d4e-0000-4000-8000-000000000005";
+  const ID_ENR_CH = "1b2c3d4e-0000-4000-8000-000000000006";
+  const ID_PIEGE = "1b2c3d4e-0000-4000-8000-000000000007";
+  Object.assign(BASE, {
+    [ID_TR]: { id: ID_TR, name: "Trail de Conques", city: "Conques",
+      inscription_url: "https://www.tickrace.com/courses/trail-tana-quest-almont-les-junies-2026?utm_source=pacevo",
+      source_id: "tickrace:trail-tana-quest-almont-les-junies-2026:42:42-km-trail-marathon-de-conques" },
+    [ID_CH]: { id: ID_CH, name: "Trail d'Avenas", city: "Avenas",
+      inscription_url: "https://www.chronometrage.com/events/traildavenas2027", source_id: "chronometrage:traildavenas2027:12" },
+    // Courses d'une AUTRE source dont la synchro de TickRace / Chronométrage.com a complété le bouton.
+    [ID_ENR_TR]: { id: ID_ENR_TR, name: "Course A", city: "B", source_id: "dt:a",
+      inscription_url: "https://www.tickrace.com/courses/course-a-2027?utm_source=pacevo" },
+    [ID_ENR_CH]: { id: ID_ENR_CH, name: "Course C", city: "D", source_id: "dt:c",
+      inscription_url: "https://inscription.chronometrage.com/fr/events/course-c/" },
+    // Un hôte qui IMITE le leur : ni compté, ni attribué.
+    [ID_PIEGE]: { id: ID_PIEGE, name: "Course E", city: "F", source_id: "dt:e",
+      inscription_url: "https://chronometrage.com.evil.fr/events/course-e" },
+  });
+
+  await test("TickRace et Chronométrage.com sont suivis par leur préfixe, avec une clé admise par la migration 055", () => {
+    assert.equal(sourceSuivie("tickrace:trail-x-2027:42:42-km")?.cle, "tickrace");
+    assert.equal(sourceSuivie("chronometrage:traildavenas2027:12")?.cle, "chronometrage");
+    assert.equal(sourceSuivie("tickracex:y"), null);
+    const cles = SOURCES_SUIVIES.map((s) => s.cle);
+    assert.equal(new Set(cles).size, cles.length, "deux sources partagent une clé");
+    for (const k of cles) assert.match(k, CLE_SOURCE, `clé « ${k} » refusée par le check de la migration 055`);
+  });
+
+  await test("une course complétée par leur lien compte pour eux ; un hôte imité ne compte pour personne", () => {
+    assert.equal(sourceDuLien("https://www.tickrace.com/courses/x?utm_source=pacevo")?.cle, "tickrace");
+    assert.equal(sourceDuLien("https://tickrace.com/courses/x")?.cle, "tickrace");
+    assert.equal(sourceDuLien("https://www.chronometrage.com/events/x")?.cle, "chronometrage");
+    assert.equal(sourceDuLien("http://inscription.chronometrage.com/")?.cle, "chronometrage");
+    for (const u of ["https://chronometrage.com.evil.fr/events/x", "https://evilchronometrage.com/events/x",
+      "https://tickrace.com.evil.fr/courses/x", "https://faketickrace.com/courses/x", "https://evil.tickrace.com/courses/x",
+      "javascript:alert(1)//tickrace.com", "ftp://www.tickrace.com/", "", null, 42]) {
+      assert.equal(sourceDuLien(u), null, `« ${String(u)} » attribué à une source`);
+    }
+    // Préfixe d'abord : une course Top Chrono reste à Top Chrono.
+    assert.equal(sourceDeLaCourse("topchrono:x:1", "https://www.tickrace.com/courses/x")?.cle, "topchrono");
+    assert.equal(sourceDeLaCourse("dt:x", "https://www.tickrace.com/courses/x")?.cle, "tickrace");
+    // Chronométrage.com : la MÊME règle d'hôte que leur mention (estHoteChronometrage), toutes formes d'adresse.
+    for (const u of ["https://www.chronometrage.com/events/a", "https://chronometrage.com./events/a", "https://WWW.Chronometrage.com/fr/events/a/",
+      "https://chronometrage.com.evil.fr/events/a", "https://evilchronometrage.com/events/a", "https://www.tickrace.com/courses/a"]) {
+      assert.equal(sourceDuLien(u)?.cle === "chronometrage", estAdresseChronometrage(u), `« ${u} » : compteur et mention divergent`);
+    }
+  });
+
+  await test("clics TickRace et Chronométrage.com : comptés pour eux, destination lue en base", async () => {
+    const attendus: Array<[string, string, string]> = [
+      [ID_TR, "tickrace", "https://www.tickrace.com/courses/trail-tana-quest-almont-les-junies-2026?utm_source=pacevo"],
+      [ID_CH, "chronometrage", "https://www.chronometrage.com/events/traildavenas2027"],
+      [ID_ENR_TR, "tickrace", "https://www.tickrace.com/courses/course-a-2027?utm_source=pacevo"],
+      [ID_ENR_CH, "chronometrage", "https://inscription.chronometrage.com/fr/events/course-c/"],
+    ];
+    for (const [id, cle, dest] of attendus) {
+      const x = deps();
+      const r = await traiterSortie(q(`race=${id}&lien=inscription`), h, x.d);
+      assert.equal(r.statut === 302 && r.destination, dest, `${cle} : mauvaise destination`);
+      assert.deepEqual(x.comptes, [[cle, id]], `${id} : clic non compté pour ${cle}`);
+    }
+    const piege = deps();
+    const r = await traiterSortie(q(`race=${ID_PIEGE}`), h, piege.d);
+    assert.equal(r.statut, 302);
+    assert.deepEqual(piege.comptes, [], "un hôte imité est compté");
+    // Le lien « source » d'une de leurs courses : leur page, recalculée depuis source_id.
+    assert.equal(destinationSortie(BASE[ID_TR], "source"), "https://www.tickrace.com/courses/trail-tana-quest-almont-les-junies-2026?utm_source=pacevo");
+    assert.equal(destinationSortie(BASE[ID_CH], "source"), "https://www.chronometrage.com/events/traildavenas2027");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

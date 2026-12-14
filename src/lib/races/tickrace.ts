@@ -91,12 +91,15 @@ export function identifiantDeSource(sourceId: unknown): string | null {
   return id.length <= 160 && IDENTIFIANT.test(id) ? id : null;
 }
 
+/** Leur hôte : « tickrace.com » ou « www.tickrace.com », rien d'autre (jamais « tickrace.com.evil.fr »). */
+export const estHoteTickRace = (hostname: string): boolean => /^(www\.)?tickrace\.com$/i.test(hostname);
+
 /** L'identifiant de la page TickRace d'une adresse `https://www.tickrace.com/courses/<id>`, ou `null`. */
 export function identifiantDeLien(url: unknown): string | null {
   if (typeof url !== "string") return null;
   let u: URL;
   try { u = new URL(url); } catch { return null; }
-  if (u.protocol !== "https:" || !/^(www\.)?tickrace\.com$/i.test(u.hostname)) return null;
+  if (u.protocol !== "https:" || !estHoteTickRace(u.hostname)) return null;
   const m = /^\/(?:[a-z]{2}\/)?courses\/([a-z0-9-]+)\/?$/.exec(u.pathname);
   return m && IDENTIFIANT.test(m[1]) ? m[1] : null;
 }

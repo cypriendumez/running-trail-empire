@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { estAdmin } from "@/lib/admin/acces";
 import { compterSource } from "@/lib/races/compteurSources";
-import { traiterSortie, type LigneCourseSortie } from "@/lib/races/sortieCourse";
+import { traiterSortie, CHAMPS_SORTIE as CHAMPS, CHAMPS_SORTIE_032 as CHAMPS_032, type LigneCourseSortie } from "@/lib/races/sortieCourse";
 
 /**
  * GET /api/courses/sortie?race=<uuid>&lien=inscription|source — compte le clic vers le site de la
@@ -12,10 +12,6 @@ import { traiterSortie, type LigneCourseSortie } from "@/lib/races/sortieCourse"
  * Jamais une adresse passée en paramètre : pas de redirection ouverte (lib/races/sortieCourse).
  * Publique, comme la fiche. Aucune donnée personnelle n'est lue pour être écrite.
  */
-const CHAMPS = "id,name,city,registration_url";
-// Migration 032 : colonnes lues seulement si elles existent (même repli que la fiche).
-const CHAMPS_032 = ",inscription_url,site_officiel,source_id";
-
 export async function GET(req: Request) {
   const admin = createAdminClient();
   const url = new URL(req.url);

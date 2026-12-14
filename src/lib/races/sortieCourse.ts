@@ -13,7 +13,7 @@
  */
 import { lienInscription } from "@/lib/races/liensCourse";
 import { estRobot } from "@/lib/visites/empreinte";
-import { estLienSortant, sourceSuivie, UUID, type LienSortant } from "@/lib/races/sourcesSuivies";
+import { estLienSortant, sourceSuivie, sourceDeLaCourse, UUID, type LienSortant, type SourceSuivie } from "@/lib/races/sourcesSuivies";
 
 export type LigneCourseSortie = {
   id: string;
@@ -24,6 +24,15 @@ export type LigneCourseSortie = {
   site_officiel?: string | null;
   source_id?: string | null;
 };
+
+/** Les colonnes lues pour décider de la source et de la destination (vue ET clic). */
+export const CHAMPS_SORTIE = "id,name,city,registration_url";
+/** Migration 032 : lues seulement si elles existent (même repli que la fiche). */
+export const CHAMPS_SORTIE_032 = ",inscription_url,site_officiel,source_id";
+
+/** La source à qui compter cette course : la même règle que la fiche (`sourceDeLaCourse`). */
+export const sourceDeLaLigne = (c: LigneCourseSortie): SourceSuivie | null =>
+  sourceDeLaCourse(c.source_id, lienInscription(c, c)?.url);
 
 export type DependancesSortie = {
   /** La course, `null` si elle n'existe pas ; lève si la base ne répond pas. */
@@ -67,7 +76,7 @@ export async function traiterSortie(
   const destination = destinationSortie(course, lienDemande);
   if (!destination) return { statut: 404, message: "Aucun lien pour cette course." };
 
-  const source = sourceSuivie(course.source_id);
+  const source = sourceDeLaLigne(course);
   let compte = false;
   try {
     const hote = entetes.get("host") ?? "";

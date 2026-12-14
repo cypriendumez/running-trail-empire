@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { estAdmin } from "@/lib/admin/acces";
 import { estRobot } from "@/lib/visites/empreinte";
 import { compterSource } from "@/lib/races/compteurSources";
-import { sourceSuivie, UUID } from "@/lib/races/sourcesSuivies";
+import { UUID } from "@/lib/races/sourcesSuivies";
+import { sourceDeLaLigne, CHAMPS_SORTIE, CHAMPS_SORTIE_032, type LigneCourseSortie } from "@/lib/races/sortieCourse";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 /**
@@ -14,7 +15,8 @@ import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur
  * pendant son rendu serveur ne compterait qu'un rendu par heure, pas les visites.
  *
  * Répond TOUJOURS 204 : personne ne lit la réponse d'une balise.
- * La SOURCE n'est pas crue sur parole : on relit `source_id` de la course en base.
+ * La SOURCE n'est pas crue sur parole : on relit la course en base (`source_id` et liens d'inscription,
+ * même règle que la fiche et le clic : `sourceDeLaLigne`).
  * Aucune donnée personnelle : seule la course est transmise, seul un compteur est écrit.
  */
 const CORPS_MAX = 512;
@@ -36,14 +38,18 @@ export async function POST(req: Request) {
     if (user && estAdmin(user.email)) return rien();
 
     const admin = createAdminClient();
-    const { data, error } = await admin.from("races").select("id,source_id").eq("id", race).maybeSingle();
+    const complet = await admin.from("races").select(CHAMPS_SORTIE + CHAMPS_SORTIE_032).eq("id", race).maybeSingle();
+    const { data, error } = complet.error?.code === "42703"
+      ? await admin.from("races").select(CHAMPS_SORTIE).eq("id", race).maybeSingle()
+      : complet;
     if (error) {
       await journaliserEchecUneFois(admin, { source: "compteur-sources", message: `Vue : course illisible : ${causeStable(error)}`, url: "/api/courses/vue" });
       return rien();
     }
-    const source = sourceSuivie(data?.source_id);
-    if (!data || !source) return rien();
-    await compterSource(admin, { source: source.cle, raceId: String(data.id), type: "vue", url: "/api/courses/vue" });
+    const ligne = (data as LigneCourseSortie | null) ?? null;
+    const source = ligne ? sourceDeLaLigne(ligne) : null;
+    if (!ligne || !source) return rien();
+    await compterSource(admin, { source: source.cle, raceId: String(ligne.id), type: "vue", url: "/api/courses/vue" });
   } catch { /* une balise ne fait jamais tomber une page */ }
   return rien();
 }
