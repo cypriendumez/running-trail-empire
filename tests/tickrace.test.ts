@@ -413,8 +413,11 @@ const propre = (id: string, sid: string, date: string, o: Ligne = {}) =>
     assert.doesNotMatch(sans.html, /Source :/);
     // Le site d'appel : la rubrique lit source_id et inscription_url, et pose la mention.
     const route = codeNu("src/app/api/newsletter/weekly/route.ts");
-    assert.match(route, /\.select\("name, date, city, distance_km, registration_url, inscription_url, source_id"\)/);
-    assert.match(route, /source: mentionTickRace\(r\) \? \{ nom: "TickRace", lien: mentionTickRace\(r\)!\.lien \} : null,/);
+    // Rebase de Chronométrage.com (14/12/2026) : la lettre lit aussi `site_officiel`, et la mention
+    // TickRace passe en tête d'un choix entre les deux sources.
+    assert.match(route, /\.select\("name, date, city, distance_km, registration_url, inscription_url, site_officiel, source_id"\)/);
+    assert.match(route, /const tick = mentionTickRace\(r\);/);
+    assert.match(route, /source: tick \? \{ nom: "TickRace", lien: tick\.lien \} : /);
   });
 
   await test("6. les formats à durée (backyard, 24 h) sont écartés : jamais une boucle affichée comme distance", () => {
@@ -441,7 +444,8 @@ const propre = (id: string, sid: string, date: string, o: Ligne = {}) =>
     assert.match(codeNu("src/app/api/races/detail/route.ts"), /const tickrace = mentionTickRace\(data as/);
     // La lettre : le lien affiché est le lien TickRace quand il existe, comme la mention.
     const route = codeNu("src/app/api/newsletter/weekly/route.ts");
-    assert.match(route, /url: estLienTickRacePacevo\(r\.inscription_url\) \? String\(r\.inscription_url\) : r\.registration_url/);
+    assert.match(route, /const urlCourse = estLienTickRacePacevo\(r\.inscription_url\) \? String\(r\.inscription_url\)\s*: /);
+    assert.match(route, /url: urlCourse,/);
   });
 
   console.log(`\n${passed} réussi(s), ${fails.length} échec(s)`);

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sansCoursesExclues } from "@/lib/races/chronometrageLien";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jourFrance } from "@/lib/races/jourFrance";
 import { compacterCourse } from "@/lib/races/compacter";
@@ -25,9 +26,10 @@ export async function GET() {
   // catalogue entier tomberait. On retombe alors sur les colonnes d'origine.
   let cols = RACE_COLS + COLS_032;
   while (true) {
-    const { data, error } = await supabaseAdmin
+    // Courses retirées à la demande de Chronométrage.com : jamais servies (filtre unique, chronometrageLien).
+    const { data, error } = await sansCoursesExclues(supabaseAdmin
       .from("races")
-      .select(cols)
+      .select(cols))
       .gte("date", today)
       .order("date", { ascending: true })
       // ⚠️ UN `range()` SANS ORDRE TOTAL SAUTE DES LIGNES. Constaté pour de vrai sur la

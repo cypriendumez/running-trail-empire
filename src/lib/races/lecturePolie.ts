@@ -22,12 +22,22 @@ function robotsDe(origine: string): Promise<string | null | "inconnu"> {
   return robots.get(origine)!;
 }
 
+/**
+ * Peut-on lire cette page, et sinon POURQUOI : « non » = un refus (opposition, robots.txt qui
+ * l'interdit, adresse illisible) ; « inconnu » = robots.txt illisible (5xx, délai) — un incident
+ * qui peut passer, que l'appelant classe passager (synchro Chronométrage.com, 14/12/2026).
+ */
+export async function etatLecture(url: string): Promise<"oui" | "non" | "inconnu"> {
+  if (siteExclu(url)) return "non";
+  let u: URL; try { u = new URL(url); } catch { return "non"; }
+  const rb = await robotsDe(u.origin);
+  if (rb === "inconnu") return "inconnu";
+  return robotsAutorise(rb, u.pathname + u.search) ? "oui" : "non";
+}
+
 /** Cette page peut-elle être lue par PacevoBot ? (opposition, puis robots.txt) */
 export async function lectureAutorisee(url: string): Promise<boolean> {
-  if (siteExclu(url)) return false;
-  let u: URL; try { u = new URL(url); } catch { return false; }
-  const rb = await robotsDe(u.origin);
-  return rb !== "inconnu" && robotsAutorise(rb, u.pathname + u.search);
+  return (await etatLecture(url)) === "oui";
 }
 
 /** `fetch`, en s'identifiant, seulement si la page peut être lue ; sinon `null`. */
