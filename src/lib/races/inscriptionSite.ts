@@ -16,6 +16,7 @@
  */
 import { entites, motsDistinctifs } from "./resultatsSite";
 import { domaineDe } from "./destination";
+import { normaliserLienChronometrage } from "./chronometrageLien";
 
 /** Plateformes qui vendent des dossards : un lien vers elles, libellé « inscription », EST l'inscription. */
 export const PLATEFORMES_INSCRIPTION = [
@@ -27,6 +28,8 @@ export const PLATEFORMES_INSCRIPTION = [
   "endurancechrono.com", "sportpro.re", "chronopuces.fr",
   // Relevées sur les échantillons du 30/09/2026 : njuko sert ses inscriptions en « in.njuko.com ».
   "njuko.com", "inscriptions-tiel.com", "sportsnconnect.com", "ikinoa.com", "onsinscrit.com", "chronoboost.fr", "sporkrono.fr",
+  // 14/12/2026 : Chronométrage.com (DAG System) vend les dossards sur la page de chaque événement (accord du même jour).
+  "chronometrage.com",
 ] as const;
 
 // Des calendriers, pas des inscriptions : les proposer serait revenir au point de départ.
@@ -53,7 +56,8 @@ const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 const decode = (u: string) => { try { return decodeURIComponent(u); } catch { return u; } };
 
 export const estPlateformeInscription = (url: string) => {
-  const h = (() => { try { return new URL(url).hostname.toLowerCase(); } catch { return ""; } })();
+  // Point final toléré (« klikego.com. ») : même règle d'hôte que `estHoteChronometrage` (chronometrageLien).
+  const h = (() => { try { return new URL(url).hostname.toLowerCase().replace(/\.$/, ""); } catch { return ""; } })();
   return PLATEFORMES_INSCRIPTION.some((p) => h === p || h.endsWith(`.${p}`));
 };
 
@@ -113,5 +117,7 @@ export function lienInscriptionSite(
   if (!cands.length) return null;
   cands.sort((a, b) => b.score - a.score);
   const { score: _s, ...meilleur } = cands[0];
-  return meilleur;
+  // Chronométrage.com : la page d'événement sous sa forme canonique (« www », https, sans langue ni
+  // requête), celle que reconnaissent la mention et la liste d'exclusion (14/12/2026).
+  return { ...meilleur, url: normaliserLienChronometrage(meilleur.url) };
 }

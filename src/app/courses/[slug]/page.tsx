@@ -1,4 +1,5 @@
 import { notFound, permanentRedirect } from "next/navigation";
+import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -18,6 +19,7 @@ import { InscriptionHelloAsso } from "@/components/races/InscriptionHelloAsso";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
 import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
+import { mentionChronometrage, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrage";
 import {
   estPubliable, estPubliableSansDate, aUneDate, idDepuisSlug, bornesId, slugCourse, basculeALaLecture,
   titrePage, descriptionPage, dateEnClair,
@@ -67,6 +69,8 @@ async function lire(slug: string): Promise<CoursePublique | null> {
   // Deux résultats voudraient dire que huit caractères ne suffisent plus à distinguer :
   // on préfère une page absente à une page qui parlerait d'une autre course.
   if (error || !data || data.length !== 1) return null;
+  // Course retirée à la demande de Chronométrage.com, encore en base : pas de page (404).
+  if (ligneChronometrageExclue(data[0] as { source_id?: unknown })) return null;
   return basculeALaLecture(data[0] as CoursePublique, jourFrance());
 }
 
@@ -144,6 +148,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   // Course reprise de TickRace (ou lien d'inscription complété par TickRace) : mention « Source : TickRace »
   // avec un lien vers tickrace.com, condition 4 de leur accord du 14/12/2026 (lib/races/tickrace).
   const tickrace = mentionTickRace(c as { source_id?: unknown; inscription_url?: unknown });
+  // Course reprise de Chronométrage.com, OU dont le bouton d'inscription mène chez eux (course enrichie de
+  // leur lien) : mention « Source : Chronométrage.com » et lien promis (accord du 14/12/2026).
+  const chronometrage = mentionChronometrage(c as Parameters<typeof mentionChronometrage>[0]);
   const classement = lienClassement(c, c);
   const editions = editionsAAfficher((c as { resultats_editions?: unknown }).resultats_editions, classement?.direct ? classement : null, c);
   const parcours = lienSortantPropre((c as { parcours_url?: unknown }).parcours_url);
@@ -251,6 +258,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         <p className="mt-6 text-xs text-zinc-500" data-source="tickrace">
           {t("tickrace.source")}{" "}
           <a href={tickrace.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">TickRace</a>
+        </p>
+      )}
+
+      {chronometrage && (
+        <p className="mt-6 text-xs text-zinc-500" data-source="chronometrage">
+          {t("chronometrage.source")}{" "}
+          <a href={chronometrage} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">{SOURCE_CHRONOMETRAGE}</a>
         </p>
       )}
 

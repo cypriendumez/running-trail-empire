@@ -6,6 +6,7 @@ import { editionsAAfficher } from "@/lib/races/editionsResultats";
 import { lienSortantPropre } from "@/lib/races/lienPropre";
 import { fillR } from "./racesI18n";
 import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
+import { lienChronometrage, lienChronometrageDuLien, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrageLien";
 
 /**
  * Inscription, site officiel et classement d'une course — le même bloc dans la liste et sur
@@ -27,6 +28,10 @@ export function LiensCourse({ detail, course, d, couleur }: {
   // Course reprise de TickRace (ou lien complété par eux) : bouton qui NOMME la plateforme, et mention
   // « Source : TickRace » (accord du 14/12/2026), dans la liste comme dans la fenêtre de la carte.
   const tickrace = mentionTickRace(detail as { source_id?: unknown; inscription_url?: unknown } | null | undefined);
+  // Course reprise de Chronométrage.com, ou dont le bouton AFFICHÉ (`insc`) mène chez eux (course enrichie
+  // de leur lien) : mention « Source : Chronométrage.com » (accord du 14/12/2026), liste ET carte.
+  const chronometrage =
+    lienChronometrage((detail as { source_id?: unknown } | null | undefined)?.source_id) ?? lienChronometrageDuLien(insc?.url);
   const libelle = insc && estLienTickRacePacevo(insc.url) ? d["reg.tickrace"] : insc?.sorte === "inscription" ? d["reg.inscription"] : insc?.sorte === "officiel" ? d["reg.officiel"] : insc?.sorte === "recherche" ? d["reg.chercher"] : d["register"];
   return (
     <div className="w-full space-y-2">
@@ -43,6 +48,12 @@ export function LiensCourse({ detail, course, d, couleur }: {
         <p className="text-center text-[11px] leading-relaxed text-zinc-500" data-source="tickrace">
           {d["tickrace.source"]}{" "}
           <a href={tickrace.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">TickRace</a>
+        </p>
+      )}
+      {chronometrage && (
+        <p className="text-center text-[11px] leading-relaxed text-zinc-500" data-source="chronometrage">
+          {d["chronometrage.source"]}{" "}
+          <a href={chronometrage} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">{SOURCE_CHRONOMETRAGE}</a>
         </p>
       )}
       {site && (

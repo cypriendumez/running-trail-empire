@@ -49,6 +49,7 @@ export const TACHES: Tache[] = [
   { fichier: "sasdepart", cadence: "1×/jour", parJour: 1, role: "Relit le calendrier Sas Depart (accord CC BY 4.0) : ajoute les nouvelles courses, complète les liens manquants, ne supprime rien" },
   { fichier: "tickrace", cadence: "1×/jour", parJour: 1, role: "Relit la liste TickRace (accord du 14/12/2026, essai jusqu'au 14/06/2027) : ajoute les courses ouvertes, retire celles qui n'y sont plus" },
   { fichier: "parcours-haute-loire", cadence: "1×/semaine (lundi)", parJour: 1 / 7, role: "Relit les parcours du Département de la Haute-Loire : masque un itinéraire impraticable, retiré ou modifié (accord du 07/12/2026)" },
+  { fichier: "chronometrage", cadence: "1×/jour", parJour: 1, role: "Relit le calendrier Chronométrage.com (accord du 14/12/2026) : ajoute les nouvelles courses, complète les liens d'inscription, retire celles exclues sur demande" },
   { fichier: "ligues", cadence: "1×/jour", parJour: 1, role: "Calcule le score de la semaine et le palier de chaque coureur (ligues)" },
   { fichier: "vigie", cadence: "2×/heure", parJour: 48, role: "Vérifie que pacevo.fr répond ; en cas de panne, ouvre un ticket GitHub (e-mail à Cyprien)" },
 ];
