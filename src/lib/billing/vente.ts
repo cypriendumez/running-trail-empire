@@ -38,14 +38,14 @@ export type EtatVente = { ouverte: boolean; manques: ManqueVente[]; essaiLocal?:
  * être essayé qu'APRÈS l'ouverture, donc sur de vrais clients. Elle n'ouvre que si les
  * TROIS conditions tiennent, chacune fermant une façon de l'oublier en production :
  *  · `VENTE_ESSAI_LOCAL=1` posé exprès (une variable oubliée ne suffit pas : il faut « 1 ») ;
- *  · une clé Stripe de TEST (`sk_test_`) : aucun argent réel ne peut circuler ;
+ *  · une clé Stripe de TEST (`sk_test_`, ou restreinte `rk_test_`) : aucun argent réel ne circule ;
  *  · hors de Vercel (`VERCEL` absent) : ni la production ni une préversion ne l'ouvrent,
  *    même si quelqu'un y posait la variable.
  * Les manques restent listés (le journal dit toujours ce qui fermerait la vente réelle).
  */
 export function venteEssaiLocal(env: Record<string, string | undefined> = process.env): boolean {
   return env.VENTE_ESSAI_LOCAL === "1"
-    && (env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_")
+    && /^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY ?? "")
     && !env.VERCEL;
 }
 

@@ -86,6 +86,8 @@ async function main() {
     assert.equal(ouvert.ouverte, true, "[A12a] témoin : variable + clé de test, hors Vercel, la vente d'essai doit s'ouvrir");
     assert.deepEqual(ouvert.manques, ["siren", "mediateur", "debut_activite"], "[A12b] la dérogation efface ce qui fermerait la vente réelle");
     assert.equal(etatVente({ ...ESSAI, STRIPE_SECRET_KEY: "sk_live_factice" }, AVANT).ouverte, false, "[A12c] une clé RÉELLE ouvre la vente avant l'heure");
+    assert.equal(etatVente({ ...ESSAI, STRIPE_SECRET_KEY: "rk_test_factice" }, AVANT).ouverte, true, "[A12h] une clé de test RESTREINTE (rk_test_) n'ouvre pas la vente d'essai");
+    assert.equal(etatVente({ ...ESSAI, STRIPE_SECRET_KEY: "rk_live_factice" }, AVANT).ouverte, false, "[A12i] une clé RÉELLE restreinte ouvre la vente avant l'heure");
     assert.equal(etatVente({ ...ESSAI, VERCEL: "1" }, AVANT).ouverte, false, "[A12d] la dérogation ouvre la vente sur Vercel (production ou préversion)");
     assert.equal(etatVente({ STRIPE_SECRET_KEY: "sk_test_factice" }, AVANT).ouverte, false, "[A12e] une clé de test seule, sans la variable, ouvre la vente");
     assert.equal(etatVente({ ...ESSAI, VENTE_ESSAI_LOCAL: "true" }, AVANT).ouverte, false, "[A12f] une valeur autre que « 1 » ouvre la vente");

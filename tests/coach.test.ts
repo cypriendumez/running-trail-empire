@@ -780,7 +780,9 @@ test("le script de mise en place ne peut pas toucher au compte réel par mégard
   // que la clé est celle du compte réel laisse donc des tarifs fantômes définitifs sur
   // le compte qui encaisse, plus un webhook qui pointe au mauvais endroit.
   const src = codeOf("scripts/stripe-setup.mjs");
-  assert.match(src, /sk_live_/, "le script ne reconnaît pas une clé de mode réel");
+  // Une clé RESTREINTE réelle (`rk_live_`, celle que Stripe propose par défaut depuis 2026)
+  // passait le garde-fou, qui ne connaissait que `sk_live_` (14/12/2026).
+  assert.match(src, /\^\(sk\|rk\)_live_/, "le script ne reconnaît pas une clé de mode réel, standard ET restreinte");
   assert.match(src, /!live/, "le mode réel n'est pas conditionné à un drapeau explicite");
   assert.match(src, /process\.exit\(1\)/, "le script ne s'arrête pas devant une clé de mode réel");
   // Les montants ne doivent JAMAIS être recopiés : ils viennent de la même source que la
