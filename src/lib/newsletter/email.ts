@@ -28,6 +28,8 @@ export type CleSection = "une" | "conseils" | "trail" | "elite" | "materiel" | "
 export type Course = {
   nom: string; date: string; ville: string | null;
   distance: number | null; url: string | null;
+  /** Mention de source exigée par un accord (TickRace, 14/12/2026) : nom affiché et lien. */
+  source?: { nom: string; lien: string } | null;
 };
 
 export type Lang = "fr" | "en" | "de" | "es" | "pt";
@@ -78,6 +80,8 @@ type Chrome = {
   courses: string;
   coursesNote: string;
   voirCourses: string;
+  /** « Source : » devant le nom d'une source citée (TickRace). */
+  source: string;
 };
 
 /**
@@ -105,6 +109,7 @@ const T: Record<Lang, Chrome> = {
     courses: "Les courses qui approchent",
     coursesNote: "Extraites du calendrier de Pacevo. Les modalités font foi sur le site de l'organisateur.",
     voirCourses: "Voir toutes les courses",
+    source: "Source :",
     locale: "fr-FR",
   },
   en: {
@@ -122,6 +127,7 @@ const T: Record<Lang, Chrome> = {
     courses: "Races coming up",
     coursesNote: "Taken from Pacevo's race calendar. The organiser's site is the authority on entry terms.",
     voirCourses: "See all races",
+    source: "Source:",
     locale: "en-GB",
   },
   de: {
@@ -139,6 +145,7 @@ const T: Record<Lang, Chrome> = {
     courses: "Anstehende Rennen",
     coursesNote: "Aus dem Rennkalender von Pacevo. Maßgeblich sind die Angaben des Veranstalters.",
     voirCourses: "Alle Rennen ansehen",
+    source: "Quelle:",
     locale: "de-DE",
   },
   es: {
@@ -156,6 +163,7 @@ const T: Record<Lang, Chrome> = {
     courses: "Carreras que se acercan",
     coursesNote: "Extraídas del calendario de Pacevo. La web del organizador es la referencia para inscribirse.",
     voirCourses: "Ver todas las carreras",
+    source: "Fuente:",
     locale: "es-ES",
   },
   pt: {
@@ -173,6 +181,7 @@ const T: Record<Lang, Chrome> = {
     courses: "Provas que se aproximam",
     coursesNote: "Retiradas do calendário do Pacevo. O site do organizador é a referência para inscrição.",
     voirCourses: "Ver todas as provas",
+    source: "Fonte:",
     locale: "pt-PT",
   },
 };
@@ -238,6 +247,7 @@ export function construireEmail(
   <span style="color:#a1a1aa;font-variant-numeric:tabular-nums">${ech(dateCourse(c.date))}</span>
   ${c.url ? `<a href="${ech(c.url)}" style="color:#18181b;text-decoration:none;font-weight:600">${ech(c.nom)}</a>` : `<span style="font-weight:600">${ech(c.nom)}</span>`}
   <span style="color:#71717a">${[c.ville, c.distance ? `${c.distance} km` : null].filter((x): x is string => Boolean(x)).map(ech).join(" · ")}</span>
+  ${c.source ? `<br><span style="font-size:.74rem;color:#a1a1aa">${ech(t.source)} <a href="${ech(c.source.lien)}" style="color:#71717a">${ech(c.source.nom)}</a></span>` : ""}
 </li>`,
         )
         .join("")}</ul>
@@ -268,7 +278,7 @@ export function construireEmail(
     .map((sec) => `\n\n## ${t.sections[sec.cle].toUpperCase()}\n\n${sec.articles.map((a) => `• ${a.title}\n  ${ligneSource(a, t)} — ${a.link}${a.resume ? `\n  ${a.resume}` : ""}`).join("\n\n")}`)
     .join("");
   const texteCourses = courses.length
-    ? `\n\n## ${t.courses.toUpperCase()}\n\n${courses.map((c) => `• ${dateCourse(c.date)} — ${c.nom}${c.ville ? ` (${c.ville})` : ""}${c.distance ? ` · ${c.distance} km` : ""}${c.url ? `\n  ${c.url}` : ""}`).join("\n")}\n\n${t.coursesNote}`
+    ? `\n\n## ${t.courses.toUpperCase()}\n\n${courses.map((c) => `• ${dateCourse(c.date)} — ${c.nom}${c.ville ? ` (${c.ville})` : ""}${c.distance ? ` · ${c.distance} km` : ""}${c.url ? `\n  ${c.url}` : ""}${c.source ? `\n  ${t.source} ${c.source.nom} (${c.source.lien})` : ""}`).join("\n")}\n\n${t.coursesNote}`
     : "";
 
   const texte = `PACEVO — ${t.surtitre(semaine)}

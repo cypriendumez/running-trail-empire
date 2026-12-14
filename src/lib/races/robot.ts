@@ -43,6 +43,10 @@ export const SITES_EXCLUS: readonly string[] = [
   // encore deux fois par jour pour corriger des types et AJOUTER des formats : elle
   // s'arrête désormais sans requête. Décision de Cyprien : seules les sources légales.
   "le-sportif.com",
+  // 14/12/2026 — tickrace.com : leur accord écrit (lib/races/tickrace) n'autorise la lecture QUE de
+  // la liste llms-full.txt, lue par `lireListeTickRace` sans passer par cette porte. Aucun autre robot
+  // de Pacevo (veille, contrôle des liens, sites officiels) n'ouvre une page de course chez eux.
+  "tickrace.com",
 ];
 
 /** Ce site a-t-il refusé d'être lu ? Une adresse illisible est traitée comme exclue (prudence). */

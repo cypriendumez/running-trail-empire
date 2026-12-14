@@ -5,6 +5,7 @@ import { lienInscription, lienSiteOfficiel, lienClassement, type LiensDetail } f
 import { editionsAAfficher } from "@/lib/races/editionsResultats";
 import { lienSortantPropre } from "@/lib/races/lienPropre";
 import { fillR } from "./racesI18n";
+import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 
 /**
  * Inscription, site officiel et classement d'une course — le même bloc dans la liste et sur
@@ -23,7 +24,10 @@ export function LiensCourse({ detail, course, d, couleur }: {
   // Le tracé publié par l'organisateur (veille des pages officielles, migration 034).
   const parcours = lienSortantPropre(detail?.parcours_url);
   const editions = editionsAAfficher(detail?.resultats_editions, classement?.direct ? classement : null, course);
-  const libelle = insc?.sorte === "inscription" ? d["reg.inscription"] : insc?.sorte === "officiel" ? d["reg.officiel"] : insc?.sorte === "recherche" ? d["reg.chercher"] : d["register"];
+  // Course reprise de TickRace (ou lien complété par eux) : bouton qui NOMME la plateforme, et mention
+  // « Source : TickRace » (accord du 14/12/2026), dans la liste comme dans la fenêtre de la carte.
+  const tickrace = mentionTickRace(detail as { source_id?: unknown; inscription_url?: unknown } | null | undefined);
+  const libelle = insc && estLienTickRacePacevo(insc.url) ? d["reg.tickrace"] : insc?.sorte === "inscription" ? d["reg.inscription"] : insc?.sorte === "officiel" ? d["reg.officiel"] : insc?.sorte === "recherche" ? d["reg.chercher"] : d["register"];
   return (
     <div className="w-full space-y-2">
       {insc && (
@@ -34,6 +38,12 @@ export function LiensCourse({ detail, course, d, couleur }: {
           style={couleur ? { backgroundColor: couleur } : undefined}>
           {insc.sorte === "recherche" ? <Search className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}{libelle}
         </a>
+      )}
+      {tickrace && (
+        <p className="text-center text-[11px] leading-relaxed text-zinc-500" data-source="tickrace">
+          {d["tickrace.source"]}{" "}
+          <a href={tickrace.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">TickRace</a>
+        </p>
       )}
       {site && (
         <a href={site} target="_blank" rel="noopener noreferrer nofollow"

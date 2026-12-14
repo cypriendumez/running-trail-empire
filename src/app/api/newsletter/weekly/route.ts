@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { lienDesinscription } from "@/lib/newsletter/token";
 import { resumerArticles, traduireTextes, RESUMES_MAX, type ArticleResume } from "@/lib/newsletter/resume";
+import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 import { construireEmail, estLang, type Lang, type Section, type Course } from "@/lib/newsletter/email";
 import { RUBRIQUES_LETTRE } from "@/lib/news/rubriques";
 import { motsDuTitre } from "@/lib/news/alaune";
@@ -172,7 +173,7 @@ export async function GET(req: Request) {
     const aujourdhui = new Date().toISOString().slice(0, 10);
     const { data } = await admin
       .from("races")
-      .select("name, date, city, distance_km, registration_url")
+      .select("name, date, city, distance_km, registration_url, inscription_url, source_id")
       .gte("date", aujourdhui)
       .order("date", { ascending: true })
       .limit(60);
@@ -188,7 +189,10 @@ export async function GET(req: Request) {
         date: String(r.date),
         ville: r.city ? String(r.city) : null,
         distance: typeof r.distance_km === "number" ? r.distance_km : null,
-        url: r.registration_url ? String(r.registration_url) : null,
+        // Un lien d'inscription posé par TickRace passe devant : la mention ci-dessous désigne alors bien le lien affiché.
+        url: estLienTickRacePacevo(r.inscription_url) ? String(r.inscription_url) : r.registration_url ? String(r.registration_url) : null,
+        // Course reprise de TickRace : la mention « Source : TickRace » les suit jusque dans la lettre.
+        source: mentionTickRace(r) ? { nom: "TickRace", lien: mentionTickRace(r)!.lien } : null,
       });
       if (courses.length >= 6) break;
     }

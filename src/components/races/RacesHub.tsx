@@ -722,6 +722,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                 ) : null;
               })()}
 
+
               {details[selected.id]?.description && (
                 <p className="text-sm text-zinc-600 leading-relaxed mb-4">{details[selected.id]?.description}</p>
               )}

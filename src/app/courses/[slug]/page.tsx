@@ -17,6 +17,7 @@ import { estSourceHelloAsso } from "@/lib/races/helloasso";
 import { InscriptionHelloAsso } from "@/components/races/InscriptionHelloAsso";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
+import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 import {
   estPubliable, estPubliableSansDate, aUneDate, idDepuisSlug, bornesId, slugCourse, basculeALaLecture,
   titrePage, descriptionPage, dateEnClair,
@@ -140,6 +141,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   const releveSas = dateReleve((c as { source_date_maj?: unknown }).source_date_maj);
   // Course reprise de Top Chrono : mention « Source : Top Chrono » et lien promis dans leur accord du 06/12/2026.
   const topchrono = lienTopChrono((c as { source_id?: unknown }).source_id);
+  // Course reprise de TickRace (ou lien d'inscription complété par TickRace) : mention « Source : TickRace »
+  // avec un lien vers tickrace.com, condition 4 de leur accord du 14/12/2026 (lib/races/tickrace).
+  const tickrace = mentionTickRace(c as { source_id?: unknown; inscription_url?: unknown });
   const classement = lienClassement(c, c);
   const editions = editionsAAfficher((c as { resultats_editions?: unknown }).resultats_editions, classement?.direct ? classement : null, c);
   const parcours = lienSortantPropre((c as { parcours_url?: unknown }).parcours_url);
@@ -243,6 +247,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         </p>
       )}
 
+      {tickrace && (
+        <p className="mt-6 text-xs text-zinc-500" data-source="tickrace">
+          {t("tickrace.source")}{" "}
+          <a href={tickrace.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">TickRace</a>
+        </p>
+      )}
+
       {/* Inscription DIRECTE quand la source la donne, sinon le site officiel, sinon la fiche
           du calendrier — nommée comme telle (lib/races/liensCourse). */}
       {helloasso && (
@@ -251,7 +262,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
       {insc && !helloasso && (
         <a href={insc.url} target="_blank" rel="noopener noreferrer nofollow"
           className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-emerald-700">
-          {insc.sorte === "inscription" ? t("cta.inscriptionDirecte")
+          {/* TickRace est la plateforme d'inscription, pas le site officiel : on la nomme. */}
+          {estLienTickRacePacevo(insc.url) ? t("cta.tickrace")
+            : insc.sorte === "inscription" ? t("cta.inscriptionDirecte")
             : insc.sorte === "officiel" ? t("cta.siteOfficiel")
             : insc.sorte === "recherche" ? t("cta.chercher")
             : t("cta.inscription", { site: nomDestination(insc.url) })}
