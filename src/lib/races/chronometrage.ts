@@ -123,10 +123,14 @@ export function kmDuTitre(titre: string): number | null {
   // Boucles et répétitions (« 2 boucles de 5 km », « 3 x 6 km », « Boucle 5 km ») : le premier
   // « N km » n'est PAS la distance de la course. On ne multiplie pas (le nombre de tours d'une
   // backyard n'est pas fixe) : jamais de distance fausse, l'épreuve est écartée (relecture du 14/12).
-  if (/\bboucles?\b|\d\s*[x×]\s*\d/i.test(titre)) return null;
+  // Tours aussi (« 10 km - 2 tours », « 3 tours de 5 km ») et la répétition écrite à l'envers
+  // (« 5 km x 3 ») ; « Tour du lac 15 km », sans nombre de tours, reste une course (relecture du 14/12).
+  if (/\bboucles?\b|\d\s*[x×]\s*\d|\d\s*(?:km|k)\s*[x×]\s*\d|\d\s*tours?\b|\btours?\s+de\s+\d/i.test(titre)) return null;
   const m = /(\d+(?:[.,]\d+)?)\s*(?:km|k)\b/i.exec(titre);
   if (!m) {
-    if (/semi[- ]?marathon/i.test(titre)) return 21.1;
+    // Le demi AVANT le marathon : « Demi-marathon », « 1/2 Marathon », « ½ marathon » contiennent
+    // « marathon » et rendaient 42,2 km (relecture du 14/12/2026).
+    if (/semi[- ]?marathon|demi[- ]?marathon|1\s*\/\s*2\s*marathon|½\s*marathon/i.test(titre)) return 21.1;
     if (/marathon/i.test(titre)) return 42.2;
     return null;
   }
@@ -144,7 +148,8 @@ export function jourLocal(iso: string | null, fuseau: string): string | null {
   catch { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(t)); }
 }
 
-const PAYS_FRANCE = new Set(["FR", "FRA", "REU", "GLP", "MTQ", "GUF", "MYT"]);
+// ISO alpha-3 ET alpha-2 (« RE », « GP »…) : les deux formes se lisent chez eux selon les fiches.
+const PAYS_FRANCE = new Set(["FR", "FRA", "REU", "GLP", "MTQ", "GUF", "MYT", "RE", "GP", "MQ", "GF", "YT"]);
 
 /** Ville écrite en capitales chez eux (« LE BESSAT ») : remise en casse ordinaire. */
 export function villePropre(v: string): string {

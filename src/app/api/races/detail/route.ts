@@ -2,7 +2,6 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
 import { mentionTickRace } from "@/lib/races/tickrace";
-import { mentionChronometrage, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrage";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { veillerCourse, aRelire } from "@/lib/races/veilleCourse";
 import { jourFrance } from "@/lib/races/jourFrance";
@@ -50,14 +49,10 @@ export async function GET(req: NextRequest) {
   const topchrono = lienTopChrono(src.source_id);
   // Course reprise de TickRace, ou lien complété par eux : « Source : TickRace » (accord du 14/12/2026).
   const tickrace = mentionTickRace(data as { source_id?: unknown; inscription_url?: unknown });
-  // Course reprise de Chronométrage.com, ou dont le bouton d'inscription mène chez eux : la mention
-  // « Source : Chronométrage.com » (accord du 14/12/2026). Le panneau de l'appli l'affiche telle quelle.
-  const chronometrage = mentionChronometrage(data as Parameters<typeof mentionChronometrage>[0]);
   return NextResponse.json({
     ...data,
     ...(lien && releve ? { mention_sasdepart: { lien, releve } } : {}),
     ...(topchrono ? { mention_topchrono: { lien: topchrono } } : {}),
     ...(tickrace ? { mention_tickrace: tickrace } : {}),
-    ...(chronometrage ? { mention_chronometrage: { lien: chronometrage, nom: SOURCE_CHRONOMETRAGE } } : {}),
   });
 }

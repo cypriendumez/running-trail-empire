@@ -10,13 +10,16 @@ import {
   lienChronometrage, slugDeSource, estSourceChronometrage, evenementDeFiche, evenementsDeListe, lignesChronometrage,
   kmDuTitre, jourLocal, pageEvenement, CHRONOMETRAGE_EXCLUES, SOURCE_CHRONOMETRAGE, mentionChronometrage, lienChronometrageDuLien,
 } from "../src/lib/races/chronometrage";
-import { synchroniserChronometrage, communeDuCodePostal, SEUILS, RELECTURE_JOURS } from "../src/lib/races/chronometrageSynchro";
+import { synchroniserChronometrage, communeDuCodePostal, SEUILS, RELECTURE_JOURS, ROBOTS_ILLISIBLE, nomProche, type Lecture } from "../src/lib/races/chronometrageSynchro";
 import { construireEmail, LANGS as LANGUES_LETTRE } from "../src/lib/newsletter/email";
 import { estPlateformeInscription } from "../src/lib/races/inscriptionSite";
 import { lienInscription } from "../src/lib/races/liensCourse";
 import { C as T_COURSES } from "../src/app/courses/coursesI18n";
 import { RX } from "../src/components/races/racesI18n";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { LiensCourse } from "../src/components/races/LiensCourse";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -94,12 +97,13 @@ function fausseBase(lignes: Ligne[], o: { examens?: Ligne[] | null; pannes?: Pan
   };
   return { admin: { from } as unknown as SupabaseClient, lignes, ecritures, examens };
 }
-const repond = (pages: Record<string, string | number | null>) => {
+const repond = (pages: Record<string, string | number | null | typeof ROBOTS_ILLISIBLE>) => {
   const lues: string[] = [];
-  const lire = async (url: string) => {
+  const lire = async (url: string): Promise<Lecture> => {
     lues.push(url);
     const p = pages[url];
     if (p === null || p === undefined) return null;
+    if (p === ROBOTS_ILLISIBLE) return ROBOTS_ILLISIBLE;
     if (typeof p === "number") return new Response("", { status: p });
     return new Response(p, { status: 200 });
   };
@@ -172,9 +176,14 @@ async function main() {
     assert.equal(kmDuTitre("Trail du Bourdon 20km"), 20);
     assert.equal(kmDuTitre("Volcanique 15 km"), 15);
     assert.equal(kmDuTitre("Semi-marathon"), 21.1);
+    // Le demi n'est PAS un marathon (relecture du 14/12/2026 : ces trois titres rendaient 42,2).
+    for (const t of ["Demi-marathon", "Demi Marathon", "1/2 Marathon", "½ marathon"]) assert.equal(kmDuTitre(t), 21.1, t);
+    assert.equal(kmDuTitre("Marathon"), 42.2);
+    assert.equal(kmDuTitre("Tour du lac 15 km"), 15);
     for (const t of ["900 M COURSE ENFANTS", "2 KM COURSE ENFANTS", "ENFANT 3KM", "MARCHE 5 KM", "Randonnée nocturne 10 km",
       "RELAIS 2 X 5KM", "CHALLENGE-EQUIPE-DE-2-CYCLO+TRAIL-5KM", "Repas Accompagnateurs", "La Virada Adultes", "Trail 3 km", "Marche 12 Km",
-      "2 boucles de 5 km", "3 x 6 km", "3X6KM", "Boucle 5 km", "Trail 4 × 10 km"]) {
+      "2 boucles de 5 km", "3 x 6 km", "3X6KM", "Boucle 5 km", "Trail 4 × 10 km",
+      "10 km - 2 tours", "3 tours de 5 km", "5 km x 3", "5KM X 3"]) {
       assert.equal(kmDuTitre(t), null, `« ${t} » pris pour une course`);
     }
   });
@@ -195,6 +204,15 @@ async function main() {
     assert.equal(evenementDeFiche("<html>autre forme</html>"), null);
     assert.equal(evenementsDeListe("<html>autre forme</html>"), null);
     assert.equal(evenementsDeListe(page({ initialEvents: { pages: [{ result: "x" }] } })), null);
+  });
+
+  await test("pays : la France d'outre-mer en ISO alpha-2 (RE, GP, MQ, GF, YT) comme en alpha-3", () => {
+    for (const pays of ["RE", "GP", "MQ", "GF", "YT", "REU", "FR"]) {
+      const ev = evenementDeFiche(fiche("traildavenas2027", { country: pays }))!;
+      assert.ok(lignesChronometrage(ev, MAINTENANT).lignes.length > 0, `${pays} pris pour l'étranger`);
+    }
+    const ev = evenementDeFiche(fiche("traildavenas2027", { country: "BE" }))!;
+    assert.equal(lignesChronometrage(ev, MAINTENANT).lignes.length, 0, "la Belgique prise pour la France");
   });
 
   await test("la commune : nom officiel et position seulement si le NOM concorde (jamais devinée)", async () => {
@@ -263,26 +281,79 @@ async function main() {
     assert.equal(b.ajoutees, 0);
   });
 
-  await test("une lecture ratée, refusée, vide ou de forme changée ne retire RIEN et n'écrit rien", async () => {
-    for (const reponse of [null, 500, 503, liste([]), "<html>autre forme</html>"]) {
+  await test("une lecture ratée, refusée, vide ou de forme changée ne retire RIEN de plus et n'ajoute rien", async () => {
+    for (const reponse of [null, 500, 503, ROBOTS_ILLISIBLE, liste([]), "<html>autre forme</html>"]) {
       const base = fausseBase([{ id: "c1", source_id: "chronometrage:traildavenas2027:12", date: "2027-01-17", inscription_url: null }]);
       const { lire } = repond({ [URL_LISTE]: reponse });
-      const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["traildavenas2027"] });
+      const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0 });
       assert.ok(b.erreur, `aucune erreur pour ${String(reponse).slice(0, 20)}`);
       assert.deepEqual(base.ecritures, [], `écriture après une lecture ${String(reponse).slice(0, 20)}`);
       assert.equal(base.lignes.length, 1);
     }
   });
 
-  await test("garde-fou : au-delà du seuil de retraits, rien n'est écrit", async () => {
+  await test("liste illisible (refus, 5xx, forme changée, robots.txt illisible) : la course EXCLUE est quand même retirée", async () => {
+    for (const reponse of [null, 503, ROBOTS_ILLISIBLE, "<html>autre forme</html>"]) {
+      const base = fausseBase([
+        { id: "c1", source_id: "chronometrage:retiree:12", date: "2027-01-17", inscription_url: null },
+        { id: "c2", source_id: "chronometrage:gardee:12", date: "2027-01-17", inscription_url: null },
+        { id: "s1", source_id: "sasdepart:x:10", date: "2027-01-17", inscription_url: pageEvenement("retiree") },
+      ]);
+      const { lire } = repond({ [URL_LISTE]: reponse });
+      const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["retiree"] });
+      assert.ok(b.erreur, `aucune erreur pour ${String(reponse).slice(0, 20)}`);
+      assert.deepEqual(base.lignes.map((l) => l.id), ["c2", "s1"], `course exclue gardée après ${String(reponse).slice(0, 20)}`);
+      assert.equal(base.lignes[1].inscription_url, null, "leur lien posé ailleurs gardé");
+      assert.equal(b.retirees, 1);
+    }
+  });
+
+  await test("ajout refusé (insert en échec) : le retrait demandé est quand même fait", async () => {
+    const base = fausseBase([{ id: "c1", source_id: "chronometrage:retiree:12", date: "2027-01-17", inscription_url: null }],
+      { pannes: [{ op: "insert", error: { message: "permission denied", code: "42501" }, status: 403 }] });
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["retiree"] });
+    assert.match(String(b.erreur), /ajout refusé/);
+    assert.deepEqual(base.lignes.map((l) => l.id), [], "la course exclue est restée");
+    assert.equal(b.retirees, 1);
+  });
+
+  await test("robots.txt illisible (5xx, délai) : PASSAGER, jamais un refus ; une fiche est reportée, pas notée refusée", async () => {
+    const base = fausseBase([]);
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT,
+      { ecrire: true, lire: repond({ [URL_LISTE]: ROBOTS_ILLISIBLE }).lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(b.passager, true, "robots.txt illisible compté comme refus");
+    const bRefus = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT,
+      { ecrire: true, lire: repond({ [URL_LISTE]: null }).lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(bRefus.passager, false, "un vrai refus compté comme passager");
+    const base2 = fausseBase([]);
+    const b2 = await synchroniserChronometrage(base2.admin, "2026-12-14", MAINTENANT, { ecrire: true, geo: geoNul, pauseMs: 0,
+      lire: repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: ROBOTS_ILLISIBLE }).lire });
+    assert.equal(b2.reportees, 1);
+    assert.deepEqual(b2.examines, [], "fiche notée (refusée) alors que robots.txt était seulement illisible");
+    // Le lecteur par défaut distingue les deux : etatLecture rend « inconnu » pour un robots.txt illisible.
+    const synchro = sans("src/lib/races/chronometrageSynchro.ts");
+    assert.match(synchro, /if \(etat === "inconnu"\) return ROBOTS_ILLISIBLE;/);
+    assert.match(sans("src/lib/races/lecturePolie.ts"), /if \(rb === "inconnu"\) return "inconnu";/);
+  });
+
+  await test("garde-fou : au-delà du seuil de retraits, rien n'est retiré (et c'est signalé)", async () => {
     const n = SEUILS.retraits + 1;
     const base = fausseBase(Array.from({ length: n }, (_, i) => ({ id: `c${i}`, source_id: `chronometrage:course${i}:10`, date: "2027-01-17", inscription_url: null })));
     const { lire } = repond({ [URL_LISTE]: liste(["autre"]), [pageEvenement("autre")]: fiche("autre") });
     const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT,
       { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: Array.from({ length: n }, (_, i) => `course${i}`) });
-    assert.match(String(b.erreur), /ARRÊT/);
-    assert.deepEqual(base.ecritures, []);
-    assert.equal(base.lignes.length, n);
+    assert.match(b.avertissements.join(" "), /ARRÊT des retraits/);
+    assert.ok(!base.ecritures.includes("delete"), "retraits faits au-delà du seuil");
+    assert.equal(base.lignes.filter((l) => String(l.source_id).startsWith("chronometrage:course")).length, n);
+    // Au-delà du seuil d'AJOUTS, rien n'est ajouté.
+    const slugs = Array.from({ length: SEUILS.ajouts }, (_, i) => `ev${i}`);
+    const pages: Record<string, string> = { [URL_LISTE]: liste(slugs) };
+    for (const s of slugs) pages[pageEvenement(s)] = fiche(s, { name: `Trail ${s}` });
+    const base2 = fausseBase([]);
+    const b2 = await synchroniserChronometrage(base2.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire: repond(pages).lire, geo: geoNul, pauseMs: 0, maxFiches: SEUILS.ajouts });
+    assert.match(String(b2.erreur), /ARRÊT/);
+    assert.deepEqual(base2.ecritures, []);
   });
 
 
@@ -299,8 +370,8 @@ async function main() {
     }
     const page = sans("src/app/courses/[slug]/page.tsx");
     assert.match(page, /const chronometrage = mentionChronometrage\(c as /, "la fiche ne regarde que source_id");
-    const route = sans("src/app/api/races/detail/route.ts");
-    assert.match(route, /const chronometrage = mentionChronometrage\(data as /, "la route ne regarde que source_id");
+    // L'application : LiensCourse lit le lien du bouton qu'il AFFICHE (`insc`), pas seulement source_id.
+    assert.match(sans("src/components/races/LiensCourse.tsx"), /\?\? lienChronometrageDuLien\(insc\?\.url\);/, "l'appli ne regarde que source_id");
   });
 
   await test("lettre hebdomadaire : une course Chronométrage.com part avec « Source : Chronométrage.com » et son lien, en 5 langues", () => {
@@ -316,7 +387,14 @@ async function main() {
     assert.ok(!sansSource.html.includes("Source :"), "une mention sans source");
     const route = sans("src/app/api/newsletter/weekly/route.ts");
     assert.match(route, /\.select\("name, date, city, distance_km, registration_url, inscription_url, site_officiel, source_id"\)/, "la lettre ne lit pas la source");
-    assert.match(route, /const lien = mentionChronometrage\(r\) \?\? lienChronometrageDuLien\(r\.registration_url\);\s*return lien \? \{ nom: SOURCE_CHRONOMETRAGE, lien \} : null;/);
+    // Ancré DANS l'objet poussé (relecture du 14/12/2026 : `source: null` au site d'appel survivait).
+    const objet = /courses\.push\(\{([\s\S]*?)\}\);/.exec(route)?.[1] ?? "";
+    assert.match(objet, /\burl: urlCourse,/, "le lien cliquable n'est pas celui que désigne la mention");
+    assert.match(objet, /\bsource: tick \? \{ nom: "TickRace", lien: tick\.lien \} : chrono \? \{ nom: SOURCE_CHRONOMETRAGE, lien: chrono \} : null,/);
+    // Course enrichie (autre source, LEUR lien d'inscription) : le lien cliquable est le leur, pas registration_url.
+    assert.match(route, /const chronoInscription = mentionChronometrage\(r\);/);
+    assert.match(route, /const urlCourse = estLienTickRacePacevo\(r\.inscription_url\) \? String\(r\.inscription_url\)\s*: chronoInscription \?\? \(r\.registration_url \? String\(r\.registration_url\) : null\);/);
+    assert.match(route, /const chrono = chronoInscription \?\? lienChronometrageDuLien\(urlCourse\);/);
   });
 
   await test("mémoire : 12 événements refusés devant 1 bon — le bon est importé, les refusés ne sont relus qu'après 7 jours", async () => {
@@ -341,6 +419,20 @@ async function main() {
     assert.equal(r4.lues.length, 13, "pas relus après 7 jours");
   });
 
+  await test("tri : au jour 8, 12 refusés redevenus dus, listés AVANT 12 événements neufs — les neufs sont lus d'abord", async () => {
+    const refuses = Array.from({ length: 12 }, (_, i) => `kids${i}`), neufs = Array.from({ length: 12 }, (_, i) => `neuf${i}`);
+    const slugs = [...refuses, ...neufs];
+    const pages: Record<string, string> = { [URL_LISTE]: liste(slugs) };
+    for (const s of slugs) pages[pageEvenement(s)] = fiche(s, { name: `Trail ${s}`, jetcodes: [{ type: "eventsubscription", title: s.startsWith("neuf") ? "15KM" : "ENFANT 2KM" }] });
+    const jour = (j: number) => new Date(Date.parse(MAINTENANT) + j * 864e5).toISOString();
+    const base = fausseBase([], { examens: refuses.map((s) => ({ slug: s, resultat: "incomplete", examine_le: jour(0) })) });
+    const r = repond(pages);
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", jour(RELECTURE_JOURS + 1), { ecrire: true, lire: r.lire, geo: geoNul, pauseMs: 0, maxFiches: 12 });
+    assert.deepEqual(r.lues.slice(1), neufs.map(pageEvenement), "des refusés ont été relus avant les neufs");
+    assert.equal(b.ajoutees, 12);
+    assert.equal(b.reportees, 12);
+  });
+
   await test("mémoire absente (migration 056 non exécutée) : la synchro marche quand même et le signale", async () => {
     const base = fausseBase([], { examens: null });
     const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
@@ -363,6 +455,21 @@ async function main() {
     const base2 = fausseBase([{ id: "y", source_id: "autre:3", name: "Trail d'Avenas", date: "2027-01-17", city: "Ailleurs", department: "Rhône", distance_km: null, inscription_url: null }]);
     const b2 = await synchroniserChronometrage(base2.admin, "2026-12-14", MAINTENANT, { ecrire: false, lire, geo: geoNul, pauseMs: 0 });
     assert.equal(b2.nouvelles.length, 0); assert.equal(b2.enrichies.length, 0, "lien posé sur une ligne sans distance");
+  });
+
+  await test("même lieu, même jour, même distance mais AUTRE NOM : ce n'est pas un doublon, rien n'est enrichi", async () => {
+    const base = fausseBase([
+      { id: "z1", source_id: "autre:1", name: "Corrida de la Saint-Sylvestre", date: "2027-01-17", city: "Avenas", department: "Ain", distance_km: 12, inscription_url: null },
+      { id: "z2", source_id: "autre:2", name: "Les Foulées d'Avenas", date: "2027-01-17", city: "Avenas", department: "Ain", distance_km: 30, inscription_url: null },
+    ]);
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: false, lire, geo: geoNul, pauseMs: 0 });
+    assert.deepEqual(b.nouvelles.map((l) => l.distance_km), [12], "une autre course au même lieu a caché la nôtre");
+    assert.deepEqual(b.enrichies.map((e) => e.id), ["z2"], "lien posé sur une autre course du même lieu");
+    assert.equal(nomProche("Trail d'Avenas 2027", "TRAIL D'AVENAS"), true);
+    assert.equal(nomProche("Les Foulées de Beaugeay", "Foulées de Beaugeay 2026"), true);
+    assert.equal(nomProche("Trail d'Avenas 2027", "Corrida de la Saint-Sylvestre"), false);
+    assert.equal(nomProche("Trail du Pilat", "Trail des Crêtes"), false);
   });
 
   await test("même fournée : deux événements identiques (nom, date, ville, distance) ne font qu'une ligne", async () => {
@@ -425,12 +532,28 @@ async function main() {
     }
   });
 
-  await test("l'application aussi : la route de détail calcule la mention, le panneau l'affiche avec le lien", () => {
-    const route = sans("src/app/api/races/detail/route.ts");
-    assert.match(route, /mention_chronometrage: \{ lien: chronometrage, nom: SOURCE_CHRONOMETRAGE \}/);
-    const hub = sans("src/components/races/RacesHub.tsx");
-    assert.match(hub, /\?\.mention_chronometrage;/);
-    assert.match(hub, /\{d\["chronometrage\.source"\]\}\{" "\}\s*<a href=\{m\.lien\}[^>]*>\{m\.nom\}<\/a>/, "le panneau n'affiche pas le lien");
+  await test("l'application aussi : LiensCourse (liste ET fenêtre de la carte) affiche la mention avec le lien, en 5 langues", () => {
+    const lien = pageEvenement("traildavenas2027");
+    const rendu = (detail: Record<string, unknown>, lang = "fr") =>
+      renderToStaticMarkup(createElement(LiensCourse, { detail: detail as never, course: { name: "Trail d'Avenas", date: "2027-01-17" }, d: RX[lang] }));
+    for (const lang of ["fr", "en", "de", "es", "pt"]) {
+      const html = rendu({ source_id: "chronometrage:traildavenas2027:12", inscription_url: lien, registration_url: lien }, lang);
+      assert.ok(html.includes(`data-source="chronometrage"`), `mention absente en ${lang}`);
+      assert.ok(html.includes(`${RX[lang]["chronometrage.source"]} <a href="${lien}"`), `lien de la mention absent en ${lang}`);
+      assert.ok(html.includes(">Chronométrage.com</a>"), `nom absent en ${lang}`);
+    }
+    // Course d'une autre source dont le bouton AFFICHÉ mène chez eux : mention aussi.
+    assert.ok(rendu({ source_id: "sasdepart:x:12", inscription_url: lien }).includes(`data-source="chronometrage"`), "course enrichie sans mention");
+    // Bouton vers l'organisateur : aucune mention.
+    assert.ok(!rendu({ source_id: "sasdepart:x:12", inscription_url: "https://organisateur.fr/inscription" }).includes("chronometrage"));
+    // Le module embarqué dans le navigateur est le module LÉGER (sans la lecture des pages ni les tables).
+    const liens = sans("src/components/races/LiensCourse.tsx");
+    assert.match(liens, /from "@\/lib\/races\/chronometrageLien"/);
+    assert.ok(!/from "@\/lib\/races\/chronometrage"/.test(liens), "LiensCourse importe le module lourd");
+    assert.ok(!/^import /m.test(sans("src/lib/races/chronometrageLien.ts")), "le module léger a des dépendances");
+    // Plus de doublon dans le panneau : la mention vient de LiensCourse, monté par la liste ET la carte.
+    assert.ok(!sans("src/components/races/RacesHub.tsx").includes("chronometrage"), "doublon dans RacesHub");
+    assert.match(sans("src/components/races/RacesMapView.tsx"), /<LiensCourse detail=\{details\[selected\.id\]\}/);
   });
 
   await test("rafraîchissement : workflow quotidien vers la route protégée par CRON_SECRET, suivi dans la supervision", () => {

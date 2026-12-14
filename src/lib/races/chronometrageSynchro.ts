@@ -21,12 +21,12 @@
  *   - NE RETIRE RIEN parce qu'une lecture a échoué, est vide ou a changé de forme : on s'arrête
  *     avant toute écriture. Seule la liste d'exclusion (`CHRONOMETRAGE_EXCLUES`), écrite par un
  *     humain sur demande, retire des lignes — et seulement les leurs (`chronometrage:<slug>:…`) ;
- *     les retraits passent APRÈS les ajouts, ligne par ligne si le lot est refusé (une course
- *     liée à un résultat ne bloque ni les ajouts ni les autres retraits) ;
- *   - au-delà des seuils (`SEUILS`), rien n'est écrit (scripts/garde-fous, même principe).
+ *     les retraits passent AVANT toute lecture chez eux, sous leur propre seuil, ligne par ligne
+ *     si le lot est refusé : ni une lecture ratée ni un ajout refusé ne peut les sauter ;
+ *   - au-delà des seuils (`SEUILS`), rien n'est ajouté (scripts/garde-fous, même principe).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { lirePoliment } from "./lecturePolie";
+import { etatLecture, lirePoliment } from "./lecturePolie";
 import {
   CHRONOMETRAGE_EXCLUES, PREFIXE_CHRONOMETRAGE, URL_LISTE_CHRONOMETRAGE, evenementDeFiche, evenementsDeListe,
   jourLocal, lignesChronometrage, pageEvenement, slugDeSource, estExclue, lienChronometrageDuLien,
@@ -49,9 +49,14 @@ export const SEUILS = { ajouts: 150, retraits: 30, enrichissements: 50 };
 export const RELECTURE_JOURS = 7;
 export const TABLE_EXAMENS = "chronometrage_examens";
 
+/** robots.txt illisible (5xx, délai) : on ne lit pas, mais ce n'est PAS un refus — un incident passager. */
+export const ROBOTS_ILLISIBLE = "robots-illisible" as const;
+export type Lecture = Response | null | typeof ROBOTS_ILLISIBLE;
+
 export type OptionsSynchro = {
   ecrire: boolean;
-  lire?: (url: string) => Promise<Response | null>;
+  /** `null` = lecture refusée (robots.txt, opposition) ; ROBOTS_ILLISIBLE = robots.txt illisible (5xx, délai). */
+  lire?: (url: string) => Promise<Lecture>;
   geo?: typeof communeDuCodePostal;
   exclues?: readonly string[];
   maxFiches?: number;
@@ -65,6 +70,19 @@ const cleLieu = (d: unknown, c: unknown, k: unknown) => `${d}|${norme(c)}|${Math
 const cleNom = (d: unknown, dep: unknown, n: unknown) => `${d}|${norme(dep)}|${norme(n).replace(/\d{4}$/, "")}`;
 /** Même distance (à 0,5 km près), ou distance inconnue chez l'autre ligne. */
 const memeDistance = (a: unknown, b: unknown) => a == null || b == null || !Number.isFinite(Number(a)) || Math.abs(Number(a) - Number(b)) < 0.5;
+/** Les mots qui portent le nom d'une course (sans les mots de toutes les courses ni l'année). */
+const MOTS_COMMUNS = new Set(["trail", "trails", "course", "courses", "corrida", "foulee", "foulees", "nocturne", "edition", "running",
+  "semi", "marathon", "ultra", "cross", "boucle", "boucles", "grand", "petit", "tour", "challenge", "classic"]);
+const motsDe = (s: unknown) => new Set(String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/[^a-z0-9]+/)
+  .filter((m) => m.length >= 4 && !/^\d+$/.test(m) && !MOTS_COMMUNS.has(m)));
+/** Deux noms de la même course : l'un contient l'autre, ou ils partagent un mot propre (« Beaugeay »). */
+export function nomProche(a: unknown, b: unknown): boolean {
+  const na = norme(a).replace(/\d{4}$/, ""), nb = norme(b).replace(/\d{4}$/, "");
+  if (na.length >= 4 && nb.length >= 4 && (na.includes(nb) || nb.includes(na))) return true;
+  const ma = motsDe(a);
+  for (const m of motsDe(b)) if (ma.has(m)) return true;
+  return false;
+}
 /** La table n'existe pas encore (migration 056 non exécutée) : Postgres 42P01, PostgREST PGRST205. */
 const tableAbsente = (e: { code?: string } | null) => e?.code === "42P01" || e?.code === "PGRST205";
 
@@ -86,7 +104,13 @@ export async function communeDuCodePostal(cp: string, ville: string, f: typeof f
   } catch { return null; }
 }
 
-const lireDefaut = (url: string) => lirePoliment(url, { signal: AbortSignal.timeout(20_000) });
+async function lireDefaut(url: string): Promise<Lecture> {
+  // robots.txt est lu une fois par origine (cache de lecturePolie) : `etatLecture` puis `lirePoliment`
+  // ne le relisent pas. Un robots.txt illisible n'est pas un refus : la lecture est remise à demain.
+  const etat = await etatLecture(url);
+  if (etat === "inconnu") return ROBOTS_ILLISIBLE;
+  return etat === "non" ? null : lirePoliment(url, { signal: AbortSignal.timeout(20_000) });
+}
 
 type Existante = { id: string; source_id: string | null; date: string | null; city: string | null; distance_km: number | null;
   department: string | null; name: string | null; inscription_url: string | null };
@@ -101,10 +125,33 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
     avertissements: [], ecrit: false, ajoutees: 0 };
   const echec = (erreur: string, passager = false): BilanChronometrage => ({ ...b, erreur, passager });
 
-  // 1. La liste. Lecture refusée, ratée, vide ou de forme inconnue : on s'arrête, RIEN n'est écrit.
+  // 1. Ce qui est déjà au catalogue sous leur nom, et notre lien posé sur des courses d'autres sources.
+  const { data: deja, error: e1, status: s1 } = await admin.from("races").select("id, source_id, date")
+    .like("source_id", `${PREFIXE_CHRONOMETRAGE}%`);
+  if (e1) return echec(`catalogue illisible : ${e1.message}`, estErreurTransitoire(e1, s1));
+  let nosLignes = (deja ?? []) as { id: string; source_id: string; date: string | null }[];
+  const { data: liens, error: e2, status: s2 } = await admin.from("races").select("id, source_id, inscription_url")
+    .like("inscription_url", "https://www.chronometrage.com/events/%");
+  if (e2) return echec(`catalogue illisible : ${e2.message}`, estErreurTransitoire(e2, s2));
+
+  // 2. RETRAITS DEMANDÉS (liste d'exclusion), AVANT toute lecture chez eux : une demande de retrait
+  // est une promesse faite à Chronométrage.com, que rien ne doit pouvoir sauter — ni une lecture
+  // ratée, ni un robots.txt qui refuse, ni un 5xx, ni un seuil d'ajouts, ni un ajout refusé
+  // (relecture du 14/12/2026 : placés en fin de passage, ils dépendaient de tout le reste).
+  const aRetirer = nosLignes.filter((r) => { const s = slugDeSource(r.source_id); return !!s && estExclue(s, exclues); }).map((r) => r.id);
+  const liensARetirer = ((liens ?? []) as { id: string; source_id: string | null; inscription_url: string }[])
+    .filter((r) => !String(r.source_id ?? "").startsWith(PREFIXE_CHRONOMETRAGE)
+      && exclues.some((s) => r.inscription_url === pageEvenement(s))).map((r) => r.id);
+  b.aRetirer = aRetirer.length; b.liensARetirer = liensARetirer.length;
+  if (o.ecrire) await retirer(admin, aRetirer, liensARetirer, b);
+  const retirees = new Set(aRetirer);
+  nosLignes = nosLignes.filter((r) => !retirees.has(r.id));
+
+  // 3. La liste. Lecture refusée, ratée, vide ou de forme inconnue : on s'arrête, RIEN n'est ajouté.
   let html: string;
   try {
     const r = await lire(URL_LISTE_CHRONOMETRAGE);
+    if (r === ROBOTS_ILLISIBLE) return echec("robots.txt illisible : lecture remise à demain", true);
     if (!r) return echec("lecture refusée (robots.txt ou liste d'opposition)");
     if (!r.ok) return echec(`liste : réponse ${r.status}`, estErreurTransitoire(null, r.status));
     html = await r.text();
@@ -114,26 +161,11 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
   }
   const liste = evenementsDeListe(html);
   if (!liste) return echec("liste illisible : forme de la page changée ?");
-  if (!liste.length) return echec("liste vide : rien n'est retiré ni ajouté");
+  if (!liste.length) return echec("liste vide : rien n'est ajouté");
   b.lues = liste.length;
   const aVenir = liste.filter((e) => e.actif && !estExclue(e.slug, exclues) && (jourLocal(e.debut, "Europe/Paris") ?? "") >= aujourdhui);
   b.aVenir = aVenir.length;
 
-  // 2. Ce qui est déjà au catalogue sous leur nom.
-  const { data: deja, error: e1, status: s1 } = await admin.from("races").select("id, source_id, date")
-    .like("source_id", `${PREFIXE_CHRONOMETRAGE}%`);
-  if (e1) return echec(`catalogue illisible : ${e1.message}`, estErreurTransitoire(e1, s1));
-  const nosLignes = (deja ?? []) as { id: string; source_id: string; date: string | null }[];
-
-  // 3. Retraits demandés (liste d'exclusion) : nos lignes, et notre lien posé sur une course d'une autre source.
-  const aRetirer = nosLignes.filter((r) => { const s = slugDeSource(r.source_id); return !!s && estExclue(s, exclues); }).map((r) => r.id);
-  const { data: liens, error: e2, status: s2 } = await admin.from("races").select("id, source_id, inscription_url")
-    .like("inscription_url", "https://www.chronometrage.com/events/%");
-  if (e2) return echec(`catalogue illisible : ${e2.message}`, estErreurTransitoire(e2, s2));
-  const liensARetirer = ((liens ?? []) as { id: string; source_id: string | null; inscription_url: string }[])
-    .filter((r) => !String(r.source_id ?? "").startsWith(PREFIXE_CHRONOMETRAGE)
-      && exclues.some((s) => r.inscription_url === pageEvenement(s))).map((r) => r.id);
-  b.aRetirer = aRetirer.length; b.liensARetirer = liensARetirer.length;
   // Connus : nos lignes, et les courses d'autres sources qui portent déjà leur lien (enrichies).
   const slugsEnBase = new Set(nosLignes.map((r) => slugDeSource(r.source_id)).filter((s): s is string => !!s));
   for (const r of (liens ?? []) as { inscription_url: string }[]) {
@@ -161,7 +193,9 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
   const dus = candidats.filter((c) => { const t = examineLe.get(c.slug); return t === undefined || !Number.isFinite(t) || t0 - t >= RELECTURE_JOURS * 864e5; });
   b.enAttente = candidats.length - dus.length;
   // Jamais examinés d'abord (ordre de la liste, donc les plus proches), puis les plus anciens examens.
-  dus.sort((x, y) => (examineLe.get(x.slug) ?? -Infinity) - (examineLe.get(y.slug) ?? -Infinity));
+  // (Pas de -Infinity : -Infinity - -Infinity vaut NaN, et un comparateur NaN laisse l'ordre au hasard.)
+  const quand = (slug: string) => { const t = examineLe.get(slug); return t !== undefined && Number.isFinite(t) ? t : -1; };
+  dus.sort((x, y) => quand(x.slug) - quand(y.slug));
 
   // 5. Fiches des événements à examiner, dans la limite du passage.
   const lignes: Record<string, unknown>[] = [];
@@ -174,6 +208,7 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
     let fiche: string;
     try {
       const r = await lire(pageEvenement(e.slug));
+      if (r === ROBOTS_ILLISIBLE) { b.reportees++; continue; }   // passager : ni refus noté, ni mémoire
       if (!r) { b.incompletes.push({ slug: e.slug, raison: "lecture refusée" }); noter(e.slug, "refusee"); continue; }
       if (!r.ok) {
         if (!estErreurTransitoire(null, r.status)) { b.incompletes.push({ slug: e.slug, raison: `réponse ${r.status}` }); noter(e.slug, "refusee"); }
@@ -210,10 +245,11 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
       if (!data || data.length < 1000) break;
     }
   }
-  const parLieu = new Map<string, Existante>(); const parNom = new Map<string, Existante[]>();
+  const parLieu = new Map<string, Existante[]>(); const parNom = new Map<string, Existante[]>();
   for (const r of autres) {
     if (String(r.source_id ?? "").startsWith(PREFIXE_CHRONOMETRAGE)) continue;
-    if (!parLieu.has(cleLieu(r.date, r.city, r.distance_km))) parLieu.set(cleLieu(r.date, r.city, r.distance_km), r);
+    const kl = cleLieu(r.date, r.city, r.distance_km);
+    parLieu.set(kl, [...(parLieu.get(kl) ?? []), r]);
     const kn = cleNom(r.date, r.department, r.name);
     parNom.set(kn, [...(parNom.get(kn) ?? []), r]);
   }
@@ -225,7 +261,9 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
     const kLot = `${cleNom(l.date, l.city, l.name)}|${Math.round(Number(l.distance_km) * 10)}`;
     if (vuesLot.has(kLot)) { b.doublons.push({ ligne: `${l.date} ${l.name} ${l.distance_km} km`, deja: "même fournée" }); continue; }
     vuesLot.add(kLot);
-    const r = parLieu.get(cleLieu(l.date, l.city, l.distance_km))
+    // Même lieu, même jour, même distance ne suffit pas : deux courses différentes partent parfois de la
+    // même ville le même jour (relecture du 14/12/2026). Le nom doit être proche, sinon c'est une autre course.
+    const r = (parLieu.get(cleLieu(l.date, l.city, l.distance_km)) ?? []).find((x) => nomProche(x.name, l.name))
       ?? (parNom.get(cleNom(l.date, l.department, l.name)) ?? []).find((x) => memeDistance(x.distance_km, l.distance_km));
     const slug = slugDeSource(l.source_id) ?? "";
     if (!r) { b.nouvelles.push(l); nouvellesParSlug.set(slug, (nouvellesParSlug.get(slug) ?? 0) + 1); continue; }
@@ -245,8 +283,8 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
   if (!o.ecrire) return b;
 
   // 7. Écritures, sous garde-fous.
-  if (b.nouvelles.length > SEUILS.ajouts || aRetirer.length > SEUILS.retraits || b.enrichies.length > SEUILS.enrichissements) {
-    return echec(`ARRÊT : ${b.nouvelles.length} ajouts, ${aRetirer.length} retraits, ${b.enrichies.length} liens (seuils ${SEUILS.ajouts}/${SEUILS.retraits}/${SEUILS.enrichissements}). Rien n'est écrit.`);
+  if (b.nouvelles.length > SEUILS.ajouts || b.enrichies.length > SEUILS.enrichissements) {
+    return echec(`ARRÊT : ${b.nouvelles.length} ajouts, ${b.enrichies.length} liens (seuils ${SEUILS.ajouts}/${SEUILS.enrichissements}). Rien n'est ajouté.`);
   }
   b.ecrit = true;
   if (b.nouvelles.length) {
@@ -271,9 +309,21 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
       .upsert(b.examines.map((x) => ({ slug: x.slug, resultat: x.resultat, examine_le: maintenant })), { onConflict: "slug" });
     if (error) b.avertissements.push(`mémoire des examens non écrite : ${error.message}`);
   }
-  // Retraits EN DERNIER, et ligne par ligne si le lot est refusé : une course exclue liée à un
-  // résultat (clé étrangère) ne doit bloquer ni les ajouts du jour ni les autres retraits.
+  return b;
+}
+
+/**
+ * Les retraits demandés, sous leur propre seuil, ligne par ligne si le lot est refusé : une course
+ * exclue liée à un résultat (clé étrangère) ne bloque pas les autres. Rien ici n'arrête le passage :
+ * chaque échec devient un avertissement (journalisé par la route), le reste continue.
+ */
+async function retirer(admin: SupabaseClient, aRetirer: string[], liensARetirer: string[], b: BilanChronometrage) {
+  if (aRetirer.length > SEUILS.retraits || liensARetirer.length > SEUILS.retraits) {
+    b.avertissements.push(`ARRÊT des retraits : ${aRetirer.length} courses, ${liensARetirer.length} liens (seuil ${SEUILS.retraits}). Rien n'est retiré.`);
+    return;
+  }
   if (aRetirer.length) {
+    b.ecrit = true;
     const { error, status } = await admin.from("races").delete().in("id", aRetirer).like("source_id", `${PREFIXE_CHRONOMETRAGE}%`);
     if (!error) b.retirees = aRetirer.length;
     else if (estErreurTransitoire(error, status)) b.avertissements.push(`retrait reporté (passager) : ${error.message}`);
@@ -286,9 +336,9 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
     }
   }
   if (liensARetirer.length) {
-    const { error, status } = await admin.from("races").update({ inscription_url: null }).in("id", liensARetirer)
+    b.ecrit = true;
+    const { error } = await admin.from("races").update({ inscription_url: null }).in("id", liensARetirer)
       .like("inscription_url", "https://www.chronometrage.com/events/%");
-    if (error) return echec(`lien non retiré : ${error.message}`, estErreurTransitoire(error, status));
+    if (error) b.avertissements.push(`lien d'une course exclue non retiré : ${error.message}`);
   }
-  return b;
 }
