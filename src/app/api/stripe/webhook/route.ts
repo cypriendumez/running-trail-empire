@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
+import { finPeriodeStripe } from "@/lib/billing/periodeStripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { stripe, accesDuPrice } from "@/lib/stripe/client";
 import type Stripe from "stripe";
@@ -114,8 +115,8 @@ export async function POST(req: Request) {
 
   /** La fin de période, en AAAA-MM-JJ. Stripe la donne en secondes UNIX. */
   const finDe = (sub: Stripe.Subscription): string | null => {
-    const t = (sub as unknown as { current_period_end?: number }).current_period_end;
-    return typeof t === "number" && t > 0 ? new Date(t * 1000).toISOString().slice(0, 10) : null;
+    const t = finPeriodeStripe(sub);
+    return t !== null ? new Date(t * 1000).toISOString().slice(0, 10) : null;
   };
 
   /** L'instant de la souscription : il ouvre les 14 jours de rétractation. */

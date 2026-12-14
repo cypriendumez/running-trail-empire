@@ -21,6 +21,7 @@ export const dynamic = "force-dynamic";
  * résilier ne dépend pas de l'écran utilisé.
  */
 import { NextResponse } from "next/server";
+import { finPeriodeStripe } from "@/lib/billing/periodeStripe";
 import type Stripe from "stripe";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
@@ -29,8 +30,8 @@ import { journaliserEchec } from "@/lib/journal/echecServeur";
 
 /** La fin d'accès d'un abonnement résilié, AAAA-MM-JJ. */
 function finAcces(sub: Stripe.Subscription): string | null {
-  const s = sub as unknown as { cancel_at?: number | null; current_period_end?: number | null };
-  const t = typeof s.cancel_at === "number" && s.cancel_at > 0 ? s.cancel_at : s.current_period_end;
+  const s = sub as unknown as { cancel_at?: number | null };
+  const t = typeof s.cancel_at === "number" && s.cancel_at > 0 ? s.cancel_at : finPeriodeStripe(sub);
   return typeof t === "number" && t > 0 ? new Date(t * 1000).toISOString().slice(0, 10) : null;
 }
 

@@ -198,7 +198,7 @@ export async function POST(req: Request) {
     const action = `${remb}\n${arret}`;
     await envoyerEmail("retractation-editeur", {
       to: [dest], subject: `Rétractation : ${email}`,
-      text: `${nom} (${email}) a renoncé à son abonnement le ${recueLe.toISOString()}.\n${action}\nAccusé de réception : ${envoi.ok ? "envoyé" : `NON ENVOYÉ (${envoi.erreur}) — à renvoyer`}.`,
+      text: `${nom} (${email}) a renoncé à son abonnement le ${recueLe.toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "long", timeStyle: "short" })} (heure de Paris).\n${action}\nAccusé de réception : ${envoi.ok ? "envoyé" : `NON ENVOYÉ (${envoi.erreur}) — à renvoyer`}.`,
     }, { userId: user.id, url: "/api/stripe/retractation" });
   }
 

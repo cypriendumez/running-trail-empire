@@ -20,6 +20,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { emailConfirmationResiliation as mailResil } from "../src/lib/billing/emailsAbonnement";
+import { finPeriodeStripe } from "../src/lib/billing/periodeStripe";
 import { etatVente, raisonVenteFermee, messagePaiement } from "../src/lib/billing/vente";
 import { sirenEditeur } from "../src/lib/brand/statutEditeur";
 import { DEBUT_ACTIVITE } from "../src/lib/brand/editeur";
@@ -408,6 +410,33 @@ async function main() {
       "[A95] la phrase des stores n'est pas réservée à une formule payante sans abonnement Stripe");
     const bloc = src.slice(src.indexOf('setResil("recap")'), src.indexOf('tr("resil.store")'));
     assert.match(bloc, /tr\("resil\.retour"\)/, "[A96] le récapitulatif ne propose plus « Retour »");
+  });
+
+  await t("la fin de période se lit aussi dans les versions récentes de l'API Stripe (défaut du 14/12/2026)", () => {
+    // Forme réelle d'un événement en version 2026-11-18 : plus de `current_period_end` sur l'abonnement.
+    const recente = { object: "subscription", trial_end: 1797853096, items: { data: [{ current_period_end: 1797853096 }] } };
+    assert.equal(finPeriodeStripe(recente), 1797853096, "[A97] la date de fin d'une ligne d'abonnement (API récente) n'est pas lue");
+    assert.equal(finPeriodeStripe({ current_period_end: 1700000000, items: { data: [{ current_period_end: 1 }] } }), 1700000000, "[A98] l'ancien emplacement n'est plus lu en premier");
+    assert.equal(finPeriodeStripe({ items: { data: [] } }), null, "[A99] une date est inventée là où Stripe n'en donne aucune");
+    const webhook = code("src/app/api/stripe/webhook/route.ts"), resil = code("src/app/api/stripe/resiliation/route.ts");
+    assert.match(webhook, /finPeriodeStripe\(sub\)/, "[A100] le webhook lit encore la fin de période à l'ancien seul emplacement");
+    assert.match(resil, /finPeriodeStripe\(sub\)/, "[A101] la résiliation lit encore la fin de période à l'ancien seul emplacement");
+  });
+
+  await t("après une rétractation, le bloc de résiliation disparaît ; le bouton d'essai ne se coupe plus", () => {
+    const ecran = code("src/components/profile/ProfileSettings.tsx");
+    assert.match(ecran, /\{retr !== "fait" && \(\(Boolean\(profile\?\.stripe_subscription_id\)/, "[A102] le bloc « Résilier » reste affiché après une rétractation");
+    const tarifs = code("src/app/pricing/page.tsx");
+    assert.match(tarifs, /"mt-8 w-full !whitespace-normal/, "[A103] le bouton d'essai de la page Tarifs interdit encore le retour à la ligne");
+  });
+
+  await t("les e-mails d'abonnement portent l'habillage Pacevo (logo, bouton), pas du HTML nu", () => {
+    const lien = "https://pacevo.fr/dashboard/profile?onglet=abonnement";
+    const m = mailResil({ lang: "fr", formule: "premium", recueLe: new Date("2026-12-14T11:40:00Z"), finAcces: "2026-12-21", lien } as Parameters<typeof mailResil>[0]);
+    assert.match(m.html, /\/icon\.png" width="34"/, "[A104] l'e-mail de résiliation n'a plus le logo Pacevo");
+    assert.match(m.html, />Gérer mon abonnement<\/a>/, "[A105] le lien de l'onglet Abonnement n'est pas un bouton");
+    assert.ok(!/<p[^>]*>[^<]*https:\/\/pacevo\.fr\/dashboard/.test(m.html), "[A106] l'adresse brute reste écrite dans un paragraphe");
+    assert.match(m.texte, /https:\/\/pacevo\.fr\/dashboard\/profile\?onglet=abonnement/, "[A107] la version texte a perdu le lien");
   });
 
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);
