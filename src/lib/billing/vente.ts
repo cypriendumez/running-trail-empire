@@ -28,7 +28,26 @@ import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { PRIX_AFFICHES, euros } from "@/lib/billing/prix";
 
 export type ManqueVente = "siren" | "mediateur" | "debut_activite";
-export type EtatVente = { ouverte: boolean; manques: ManqueVente[] };
+export type EtatVente = { ouverte: boolean; manques: ManqueVente[]; essaiLocal?: true };
+
+/**
+ * LA DÉROGATION D'ESSAI EN LOCAL (14/12/2026) — tester le parcours de paiement AVANT l'ouverture.
+ *
+ * Le verrou ferme la vente jusqu'au 01/01/2027 : sans dérogation, le parcours complet
+ * (abonnement avec la carte 4242, espace client, résiliation, rétractation) ne pouvait
+ * être essayé qu'APRÈS l'ouverture, donc sur de vrais clients. Elle n'ouvre que si les
+ * TROIS conditions tiennent, chacune fermant une façon de l'oublier en production :
+ *  · `VENTE_ESSAI_LOCAL=1` posé exprès (une variable oubliée ne suffit pas : il faut « 1 ») ;
+ *  · une clé Stripe de TEST (`sk_test_`) : aucun argent réel ne peut circuler ;
+ *  · hors de Vercel (`VERCEL` absent) : ni la production ni une préversion ne l'ouvrent,
+ *    même si quelqu'un y posait la variable.
+ * Les manques restent listés (le journal dit toujours ce qui fermerait la vente réelle).
+ */
+export function venteEssaiLocal(env: Record<string, string | undefined> = process.env): boolean {
+  return env.VENTE_ESSAI_LOCAL === "1"
+    && (env.STRIPE_SECRET_KEY ?? "").startsWith("sk_test_")
+    && !env.VERCEL;
+}
 
 const RAISON: Record<ManqueVente, string> = {
   siren: "aucun SIREN plausible publié dans EDITEUR_STATUT",
@@ -45,6 +64,7 @@ export function etatVente(
   if (!sirenEditeur(env)) manques.push("siren");
   if (!mediateurConso(env)) manques.push("mediateur");
   if (aujourdhui(FUSEAU_DEFAUT, maintenant) < DEBUT_ACTIVITE) manques.push("debut_activite");
+  if (manques.length > 0 && venteEssaiLocal(env)) return { ouverte: true, manques, essaiLocal: true };
   return { ouverte: manques.length === 0, manques };
 }
 

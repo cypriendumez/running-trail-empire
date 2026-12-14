@@ -80,6 +80,18 @@ async function main() {
     assert.equal(etatVente(ENV_COMPLET, new Date("2026-12-31T23:30:00Z")).ouverte, true, "[A12] 0 h 30 à Paris le 1er janvier : la vente est encore fermée");
   });
 
+  await t("la dérogation d'essai n'ouvre qu'en local, avec une clé de test et la variable posée exprès", () => {
+    const ESSAI = { VENTE_ESSAI_LOCAL: "1", STRIPE_SECRET_KEY: "sk_test_factice" };
+    const ouvert = etatVente(ESSAI, AVANT);
+    assert.equal(ouvert.ouverte, true, "[A12a] témoin : variable + clé de test, hors Vercel, la vente d'essai doit s'ouvrir");
+    assert.deepEqual(ouvert.manques, ["siren", "mediateur", "debut_activite"], "[A12b] la dérogation efface ce qui fermerait la vente réelle");
+    assert.equal(etatVente({ ...ESSAI, STRIPE_SECRET_KEY: "sk_live_factice" }, AVANT).ouverte, false, "[A12c] une clé RÉELLE ouvre la vente avant l'heure");
+    assert.equal(etatVente({ ...ESSAI, VERCEL: "1" }, AVANT).ouverte, false, "[A12d] la dérogation ouvre la vente sur Vercel (production ou préversion)");
+    assert.equal(etatVente({ STRIPE_SECRET_KEY: "sk_test_factice" }, AVANT).ouverte, false, "[A12e] une clé de test seule, sans la variable, ouvre la vente");
+    assert.equal(etatVente({ ...ESSAI, VENTE_ESSAI_LOCAL: "true" }, AVANT).ouverte, false, "[A12f] une valeur autre que « 1 » ouvre la vente");
+    assert.equal(etatVente(ENV_COMPLET, APRES).essaiLocal, undefined, "[A12g] la vraie vente se dit vente d'essai");
+  });
+
   await t("côté serveur : /api/stripe/checkout refuse sans SIREN", async () => {
     const sauve = { ...process.env };
     const vraiFetch = globalThis.fetch;
@@ -93,6 +105,7 @@ async function main() {
         MEDIATEUR_NOM: ENV_COMPLET.MEDIATEUR_NOM, MEDIATEUR_SITE: ENV_COMPLET.MEDIATEUR_SITE,
         EDITEUR_STATUT: "Personne physique, micro-entreprise en cours de création, SIREN à venir",
       });
+      delete process.env.VENTE_ESSAI_LOCAL; // la dérogation d'essai rouvrirait la vente ici
       globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
       console.error = (...a: unknown[]) => { erreurs.push(a.map(String).join(" ")); };
       const { POST } = await import("../src/app/api/stripe/checkout/route");
