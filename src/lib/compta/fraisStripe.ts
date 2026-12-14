@@ -10,7 +10,7 @@
  *    Elle est RENDUE (`erreur`) pour que l'appelant la journalise, et l'écriture comptable
  *    porte alors la note « frais à saisir à la main » (`lib/compta/stripe`).
  */
-type FactureLue = { id?: string | null; charge?: string | { id: string } | null };
+type FactureLue = { id?: string | null; charge?: string | { id: string } | null; amount_paid?: unknown };
 type ClientStripe = {
   invoices: { retrieve(id: string): Promise<unknown> };
   charges: { retrieve(id: string, o: { expand: string[] }): Promise<unknown> };
@@ -24,10 +24,15 @@ export async function fraisDeFacture(facture: unknown, client: ClientStripe): Pr
     const inv = facture as FactureLue;
     let chargeId = idCharge(inv);
     if (!chargeId && inv?.id) chargeId = idCharge((await client.invoices.retrieve(inv.id)) as FactureLue);
-    if (!chargeId) return { cents: null, erreur: null }; // facture à 0 € (essai) : aucun paiement, aucun frais
+    // Facture à 0 € (essai) : aucun paiement, aucun frais, rien d'anormal. Une facture PAYÉE
+    // sans paiement lisible, elle, l'est : on le dit (relecture de la PR 198, 14/12/2026),
+    // sinon les frais manquaient de la compta sans que rien ne remonte dans /admin.
+    const paye = typeof inv?.amount_paid === "number" && inv.amount_paid > 0;
+    if (!chargeId) return { cents: null, erreur: paye ? "facture payée sans paiement lisible" : null };
     const ch = (await client.charges.retrieve(chargeId, { expand: ["balance_transaction"] })) as { balance_transaction?: unknown };
     const bt = ch.balance_transaction as { fee?: unknown } | string | null | undefined;
-    return { cents: bt && typeof bt === "object" && typeof bt.fee === "number" ? bt.fee : null, erreur: null };
+    if (bt && typeof bt === "object" && typeof bt.fee === "number") return { cents: bt.fee, erreur: null };
+    return { cents: null, erreur: "transaction de solde illisible (frais absents)" };
   } catch (e) {
     return { cents: null, erreur: e instanceof Error ? e.message : String(e) };
   }

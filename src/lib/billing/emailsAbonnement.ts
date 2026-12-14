@@ -58,6 +58,14 @@ const VOIR_ABO: Record<Lang, string> = {
  * sans l'adresse brute. `mentions` : les derniers paragraphes (article de loi, signature)
  * passent en petit, sous un filet, comme une note.
  */
+const POURQUOI: Record<Lang, string> = {
+  fr: "Tu reçois cet e-mail parce que tu as souscrit un abonnement Pacevo.",
+  en: "You are receiving this email because you subscribed to Pacevo.",
+  de: "Du erhältst diese E-Mail, weil du ein Pacevo-Abo abgeschlossen hast.",
+  es: "Recibes este correo porque te suscribiste a Pacevo.",
+  pt: "Recebes este e-mail porque subscreveste o Pacevo.",
+};
+
 /** Exporté pour les tests (vente-conformite A123). */
 export function enHtml(o: { lang: Lang; objet: string; paragraphes: string[]; mentions?: number; lien?: string }): string {
   const nbMentions = o.mentions ?? 0;
@@ -82,7 +90,9 @@ export function enHtml(o: { lang: Lang; objet: string; paragraphes: string[]; me
     }</div>` : ""}`;
   return coquille({
     lang: o.lang, sujet: o.objet, apercu: o.paragraphes[0] ?? o.objet, contenu, appUrl: SITE_URL,
-    pied: `${echapper(EDITEUR.email)}`,
+    // Le pied disait l'adresse de contact, déjà écrite dans la signature juste au-dessus :
+    // elle apparaissait deux fois (capture du 14/12/2026). Il dit désormais POURQUOI on reçoit ce message.
+    pied: echapper(POURQUOI[o.lang] ?? POURQUOI.fr),
   });
 }
 
