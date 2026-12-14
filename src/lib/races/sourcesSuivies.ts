@@ -13,13 +13,17 @@
  * Module PUR : aucune base, aucun secret. Il est importé par la fiche publique.
  */
 import { lienTopChrono } from "@/lib/races/topchrono";
-import { lienSasDepart } from "@/lib/races/sasdepart";
-import { lienCourseTickRace, identifiantDeSource, estHoteTickRace } from "@/lib/races/tickrace";
+import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
+import { lienCourseTickRace, identifiantDeSource, estHoteTickRace, mentionTickRace } from "@/lib/races/tickrace";
 import { PREFIXE_CHRONOMETRAGE, lienChronometrage, estHoteChronometrage } from "@/lib/races/chronometrageLien";
+import { mentionChronometrage } from "@/lib/races/chronometrage";
+import type { LiensDetail } from "@/lib/races/liensCourse";
+
+export type CleSource = "topchrono" | "sasdepart" | "tickrace" | "chronometrage";
 
 export type SourceSuivie = {
   /** Clé stockée en base : minuscules, chiffres, tirets (même contrainte que la migration 055). */
-  cle: string;
+  cle: CleSource;
   /** Nom affiché dans le bilan. */
   nom: string;
   /** Préfixe de `races.source_id`. */
@@ -27,17 +31,19 @@ export type SourceSuivie = {
   /** La page de la course chez la source, lue dans `source_id` ; `null` si la source n'en donne pas. */
   lienSource: (sourceId: string) => string | null;
   /**
-   * Son site, quand une course d'une AUTRE source peut y mener par son bouton d'inscription (TickRace et
-   * Chronométrage.com complètent les liens d'inscription du catalogue). Absent : seul le préfixe compte.
+   * Son site. Un clic n'est compté pour la source que si la destination RÉELLE du bouton est chez elle
+   * (`sourceDuLien`) : un clic vers le site de l'organisateur n'est pas un « clic vers leur site ».
    */
-  hote?: (hostname: string) => boolean;
+  hote: (hostname: string) => boolean;
 };
 
 export const SOURCES_SUIVIES: readonly SourceSuivie[] = [
-  { cle: "topchrono", nom: "Top Chrono", prefixe: "topchrono:", lienSource: lienTopChrono },
-  { cle: "sasdepart", nom: "Sas Depart", prefixe: "sasdepart:", lienSource: lienSasDepart },
-  // Accords du 14/12/2026. Leur bouton d'inscription mène chez eux, y compris sur une course d'une autre
-  // source que leur synchro a complétée : elle compte alors pour eux (même règle que leur mention).
+  { cle: "topchrono", nom: "Top Chrono", prefixe: "topchrono:", lienSource: lienTopChrono,
+    hote: (h) => /^(www\.)?topchrono\.run$/i.test(h) },
+  { cle: "sasdepart", nom: "Sas Depart", prefixe: "sasdepart:", lienSource: lienSasDepart,
+    hote: (h) => /^(www\.)?sasdepart\.fr$/i.test(h) },
+  // Accords du 14/12/2026 : leur mention suit aussi le bouton d'inscription quand leur synchro a
+  // complété le lien d'une course d'une autre source (`mentionTickRace`, `mentionChronometrage`).
   { cle: "tickrace", nom: "TickRace", prefixe: "tickrace:",
     lienSource: (id) => lienCourseTickRace(identifiantDeSource(id)), hote: estHoteTickRace },
   { cle: "chronometrage", nom: "Chronométrage.com", prefixe: PREFIXE_CHRONOMETRAGE,
@@ -65,13 +71,45 @@ export function sourceDuLien(url: unknown): SourceSuivie | null {
   return SOURCES_SUIVIES.find((s) => s.hote?.(u.hostname)) ?? null;
 }
 
+/** La course telle que les mentions « Source : … » la lisent (fiche publique, détail, lettre). */
+export type CoursePourMentions = LiensDetail & { source_id?: unknown; source_date_maj?: unknown };
+/** Quelles mentions « Source : … » la fiche AFFICHE. */
+export type Mentions = Record<CleSource, boolean>;
+
 /**
- * La source à qui compter une fiche et ses clics : celle de `source_id` d'abord, sinon celle chez qui
- * mène le bouton d'inscription AFFICHÉ (`lienInscription`). Une seule règle pour la vue et le clic.
+ * Les mentions affichées, par LES MÊMES FONCTIONS que la fiche (`courses/[slug]/page.tsx`) et le détail
+ * (`api/races/detail`) : `lienTopChrono`, `lienSasDepart` + `dateReleve`, `mentionTickRace`,
+ * `mentionChronometrage`. Le compteur ne crédite jamais une source que la fiche ne nomme pas.
  */
-export function sourceDeLaCourse(sourceId: unknown, urlInscription: unknown): SourceSuivie | null {
-  return sourceSuivie(sourceId) ?? sourceDuLien(urlInscription);
+export function mentionsDeLaCourse(c: CoursePourMentions): Mentions {
+  return {
+    topchrono: !!lienTopChrono(c.source_id),
+    sasdepart: !!(lienSasDepart(c.source_id) && dateReleve(c.source_date_maj)),
+    tickrace: !!mentionTickRace({ source_id: c.source_id, inscription_url: c.inscription_url }),
+    chronometrage: !!mentionChronometrage(c),
+  };
 }
+
+/**
+ * La source à créditer d'une fiche (vue) : une source dont la mention est affichée, `null` s'il n'y en a
+ * aucune (jamais compté). Deux mentions (Top Chrono + TickRace) : celle chez qui mène le bouton.
+ */
+export function sourceCreditee(m: Mentions, urlBouton: unknown): SourceSuivie | null {
+  const affichees = SOURCES_SUIVIES.filter((s) => m[s.cle]);
+  if (affichees.length === 0) return null;
+  const chezQui = sourceDuLien(urlBouton);
+  return chezQui && affichees.includes(chezQui) ? chezQui : affichees[0];
+}
+
+/** Un clic compte pour la source seulement s'il mène sur SON site. */
+export const clicVersLaSource = (source: SourceSuivie | null, destination: unknown): boolean =>
+  !!source && sourceDuLien(destination) === source;
+
+/**
+ * Plafond par jour et par course, pour les vues comme pour les clics (migration 058, anti-gonflement).
+ * Même valeur que la fonction SQL `compter_source_course`.
+ */
+export const PLAFOND_JOUR = 500;
 
 export const NOM_SOURCE: Record<string, string> = Object.fromEntries(SOURCES_SUIVIES.map((s) => [s.cle, s.nom]));
 
@@ -86,8 +124,24 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  * Le lien interne qui compte le clic puis redirige. Il ne porte QUE l'identifiant de la course
  * et le type de lien : la destination est relue en base par `/api/courses/sortie`.
  */
-export function lienSortie(raceId: string, lien: LienSortant): string {
-  return `/api/courses/sortie?race=${encodeURIComponent(raceId)}&lien=${lien}`;
+export function lienSortie(raceId: string, lien: LienSortant, slug?: string): string {
+  const fiche = slug && slugFicheValide(slug, raceId) ? `&slug=${slug}` : "";
+  return `/api/courses/sortie?race=${encodeURIComponent(raceId)}&lien=${lien}${fiche}`;
+}
+
+/**
+ * Le slug d'une fiche (`/courses/<slug>`), accepté seulement s'il a la forme d'un slug ET finit par les
+ * 8 premiers caractères de la course (`slugCourse`) : la sortie s'en sert pour renvoyer le coureur sur la
+ * fiche quand la course est illisible, jamais hors de pacevo.fr.
+ */
+export function slugFicheValide(slug: unknown, raceId: string): slug is string {
+  if (typeof slug !== "string" || slug.length > 200 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return false;
+  return slug.endsWith(`-${raceId.replace(/-/g, "").slice(0, 8).toLowerCase()}`) || slug === raceId.replace(/-/g, "").slice(0, 8).toLowerCase();
+}
+
+/** L'adresse du bouton d'inscription de la fiche : par la sortie (comptée) pour une course créditée, sinon directe. */
+export function lienDuBouton(raceIdCredite: string | null, slug: string, url: string): string {
+  return raceIdCredite ? lienSortie(raceIdCredite, "inscription", slug) : url;
 }
 
 // ── Bilan ───────────────────────────────────────────────────────────────────────

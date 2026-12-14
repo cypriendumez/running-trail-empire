@@ -20,7 +20,7 @@ import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
 import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 import { mentionChronometrage, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrage";
-import { sourceDeLaCourse, lienSortie } from "@/lib/races/sourcesSuivies";
+import { sourceCreditee, lienDuBouton } from "@/lib/races/sourcesSuivies";
 import { CompteurVueSource } from "@/components/races/CompteurVueSource";
 import {
   estPubliable, estPubliableSansDate, aUneDate, idDepuisSlug, bornesId, slugCourse, basculeALaLecture,
@@ -153,14 +153,16 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   // Course reprise de Chronométrage.com, OU dont le bouton d'inscription mène chez eux (course enrichie de
   // leur lien) : mention « Source : Chronométrage.com » et lien promis (accord du 14/12/2026).
   const chronometrage = mentionChronometrage(c as Parameters<typeof mentionChronometrage>[0]);
-  // Source PARTENAIRE (Top Chrono, Sas Depart, TickRace, Chronométrage.com — ou bouton d'inscription
-  // menant chez l'un d'eux, `sourceDeLaCourse`) : on compte les vues de la fiche et les
-  // clics vers son site, sans aucune donnée personnelle (bilan promis à Top Chrono, migration 055).
+  // Source PARTENAIRE : on compte les vues de la fiche et les clics vers son site, sans aucune donnée
+  // personnelle (bilan promis à Top Chrono, migration 055) — SEULEMENT si sa mention ci-dessus est
+  // affichée (mêmes valeurs ; deux mentions : celle chez qui mène le bouton, `sourceCreditee`).
   // Le clic d'INSCRIPTION passe par /api/courses/sortie, qui relit l'adresse en base avant de
-  // rediriger (chez Top Chrono, la page d'inscription EST leur page). La mention « Source : … »
+  // rediriger, et ne le compte que s'il mène sur le site de la source. La mention « Source : … »
   // garde son lien DIRECT vers la source : c'est la condition écrite des accords.
-  const suivie = sourceDeLaCourse((c as { source_id?: unknown }).source_id, insc?.url) ? String(c.id) : null;
-  const versInscription = (url: string) => (suivie ? lienSortie(suivie, "inscription") : url);
+  const suivie = sourceCreditee({
+    topchrono: !!topchrono, sasdepart: !!(sasdepart && releveSas), tickrace: !!tickrace, chronometrage: !!chronometrage,
+  }, insc?.url) ? String(c.id) : null;
+  const versInscription = (url: string) => lienDuBouton(suivie, canonique, url);
   const classement = lienClassement(c, c);
   const editions = editionsAAfficher((c as { resultats_editions?: unknown }).resultats_editions, classement?.direct ? classement : null, c);
   const parcours = lienSortantPropre((c as { parcours_url?: unknown }).parcours_url);
