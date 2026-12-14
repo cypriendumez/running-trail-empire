@@ -17,6 +17,7 @@ import { Card } from "@/components/ui/Card";
 import { btnClass } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { LANDING, CATEGORY_CODES } from "@/components/landing/landingI18n";
+import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
 import { CHIFFRES_LANDING } from "@/lib/brand/stats";
 // Les montants et le formatage viennent de `lib/billing/prix` — ils étaient
 // recopiés ici, dans /pricing, et une TROISIÈME fois (faux) dans les réglages.
@@ -68,6 +69,12 @@ const PILLAR_ICONS: LucideIcon[] = [Bot, Ghost, Zap];
 // à sa demande ; « Smart Journal vocal » aussi, parce que l'écran n'existe plus depuis le
 // 30/09/2026 — on ne vend pas ce qu'on a retiré.
 const FEATURE_ICONS: LucideIcon[] = [Watch, Heart, Mountain, MapPin, ClipboardList, Trophy, GraduationCap, ShoppingBag, Medal];
+
+// ⚠️ COMPARATEUR DE PRIX ÉTEINT (14/12/2026, `lib/shop/comparateurActif`) : « on ne vend
+// pas ce qu'on a retiré ». La carte « Comparateur de chaussures » (rang 7, même rang dans
+// les 5 langues, et même libellé que la ligne du palier gratuit — tests/comparateur-masque)
+// promet le verdict « ce qui convient à ton kilométrage », qui vit dans la page éteinte.
+const RANG_COMPARATEUR = 7;
 
 // ── CHIFFRES DU BANDEAU — chacun est VÉRIFIABLE, aucun n'est décoratif ──────
 //  « 10k+ coureurs actifs », « 4,9 ★ de note moyenne » et « 98 % de satisfaction »
@@ -859,6 +866,7 @@ export default function LandingPage() {
               employées chacune UNE fois ne classent rien, elles décorent. */}
           <div className="mt-12 grid border-t border-zinc-200 sm:grid-cols-2 sm:gap-x-12 lg:grid-cols-3">
             {L.features.items.map((f, i) => {
+              if (!COMPARATEUR_ACTIF && i === RANG_COMPARATEUR) return null;
               const Icon = FEATURE_ICONS[i];
               return (
                 <div key={f.title} className="flex gap-3.5 border-b border-zinc-200 py-5">
@@ -935,7 +943,7 @@ export default function LandingPage() {
                   </div>
                   <p className={`mt-4 text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.pitch}</p>
                   <ul className="mt-6 flex-1 space-y-3">
-                    {plan.features.map((f) => (
+                    {plan.features.filter((f) => COMPARATEUR_ACTIF || f !== L.features.items[RANG_COMPARATEUR].title).map((f) => (
                       <li key={f} className={`flex items-start gap-2.5 text-sm ${vedette ? "text-white/75" : "text-zinc-600"}`}>
                         <Check className={`mt-0.5 h-4 w-4 flex-shrink-0 ${vedette ? "text-[#34d399]" : "text-[#059669]"}`} />
                         {f}

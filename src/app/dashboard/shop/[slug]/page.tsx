@@ -17,6 +17,7 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -29,6 +30,9 @@ export default async function ModelePage({ params }: { params: Promise<{ slug: s
   const { slug } = await params;
   const m = parSlug(slug);
   if (!m) notFound();
+  // ⚠️ COMPARATEUR DE PRIX ÉTEINT (14/12/2026, `lib/shop/comparateurActif`) : la fiche
+  // publique du même modèle, mêmes cotes, sans offre ni lien marchand.
+  if (!COMPARATEUR_ACTIF) redirect(`/chaussures/${m.slug}`);
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();

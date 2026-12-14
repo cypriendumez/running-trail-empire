@@ -1,0 +1,140 @@
+/**
+ * LE COMPARATEUR DE PRIX EST MASQUÉ (14/12/2026).
+ *
+ * Décision de Cyprien : retirer pour l'instant le comparateur de prix (offres marchandes,
+ * liens vers les enseignes, prix) de l'application et du site public, SANS supprimer le
+ * code, jusqu'à ce que assez de marques aient accepté l'affiliation. Une seule source :
+ * `COMPARATEUR_ACTIF` dans `src/lib/shop/comparateurActif.ts`.
+ *
+ * Ce fichier impose l'état MASQUÉ. Il rougit si le drapeau repasse à `true` : c'est voulu
+ * (mutation prouvée le 14/12/2026). Le jour où l'on rallume, on change la ligne du drapeau
+ * ET on retire ce fichier de la chaîne `test` de package.json.
+ *
+ * ⚠️ CE QUI RESTE, VOLONTAIREMENT, ET QUE CE TEST NE DOIT PAS FAIRE DISPARAÎTRE :
+ *  - le catalogue public `/chaussures` et ses fiches : caractéristiques sourcées, AUCUN prix
+ *    marchand ni lien d'enseigne, 300 pages indexées. Il reste au sitemap et au pied de page
+ *    (`tests/liens.test.ts` l'impose). Seul le prix public conseillé y est masqué.
+ *  - le garage (paires, kilométrage, usure) : il n'affiche aucun prix.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { COMPARATEUR_ACTIF } from "../src/lib/shop/comparateurActif";
+import { NAV_GROUPES, resteMobile } from "../src/components/layout/navigation";
+import { HELP_PAGES } from "../src/data/helpKb";
+import { LANDING } from "../src/components/landing/landingI18n";
+
+let passed = 0; const fails: string[] = [];
+function test(nom: string, fn: () => void) {
+  try { fn(); passed++; console.log(`  OK ${nom}`); }
+  catch (e) { fails.push(`${nom} — ${(e as Error).message}`); console.log(`  ✗ ${nom}`); }
+}
+/** Le code sans commentaires (sans couper `://`) : un commentaire n'est pas une preuve. */
+function code(path: string): string {
+  return readFileSync(path, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+    .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
+}
+
+const PAGE = "src/app/dashboard/shop/page.tsx";
+const FICHE = "src/app/dashboard/shop/[slug]/page.tsx";
+const PUB_FICHE = "src/app/chaussures/[slug]/page.tsx";
+const PUB_INDEX = "src/app/chaussures/page.tsx";
+
+console.log("\nLE DRAPEAU");
+
+test("le comparateur de prix est ÉTEINT, et la source est unique", () => {
+  assert.equal(COMPARATEUR_ACTIF, false, "COMPARATEUR_ACTIF vaut true : le comparateur de prix est rallumé (si c'est voulu, retirer ce test de la chaîne)");
+  const src = code("src/lib/shop/comparateurActif.ts");
+  assert.match(src, /export const COMPARATEUR_ACTIF: boolean = false;/, "la ligne du drapeau a changé de forme");
+});
+
+console.log("\nLE MENU");
+
+test("drapeau éteint ⇒ aucune entrée de menu vers le comparateur (bureau ET téléphone)", () => {
+  const hrefs = NAV_GROUPES.flatMap((g) => g.items.map((i) => i.href));
+  assert.ok(!hrefs.some((h) => h.startsWith("/dashboard/shop")), `entrée de menu vers le comparateur : ${hrefs.filter((h) => h.includes("shop")).join(", ")}`);
+  assert.ok(!NAV_GROUPES.some((g) => g.items.some((i) => i.tk === "nav.shop")), "le libellé « Comparateur » est encore au menu");
+  assert.ok(!resteMobile().some((d) => d.href.startsWith("/dashboard/shop")), "le comparateur est encore dans « Plus » sur téléphone");
+  // L'entrée est GARDÉE par le drapeau, pas supprimée : elle revient en une ligne.
+  assert.match(code("src/components/layout/navigation.ts"),
+    /\.\.\.\(COMPARATEUR_ACTIF \? \[\{ href: "\/dashboard\/shop", icon: ShoppingBag, tk: "nav\.shop" \}\] : \[\]\)/,
+    "l'entrée du comparateur n'est plus gardée par COMPARATEUR_ACTIF");
+});
+
+console.log("\nLES PAGES DU COMPARATEUR");
+
+test("drapeau éteint ⇒ /dashboard/shop et sa fiche redirigent AVANT toute lecture", () => {
+  // Une redirection, pas un 404 : un ancien lien (favori, cours, e-mail) mène au catalogue
+  // public, mêmes modèles, sans prix. Elle doit précéder la session et la lecture des offres.
+  const page = code(PAGE);
+  const garde = page.indexOf('if (!COMPARATEUR_ACTIF) redirect("/chaussures");');
+  assert.ok(garde > 0, "/dashboard/shop ne redirige plus quand le comparateur est éteint");
+  assert.ok(garde < page.indexOf("createClient()") && garde < page.indexOf("offresParEan("), "la redirection arrive après la lecture des offres");
+  const fiche = code(FICHE);
+  const gardeF = fiche.indexOf("if (!COMPARATEUR_ACTIF) redirect(`/chaussures/${m.slug}`);");
+  assert.ok(gardeF > 0, "la fiche du comparateur ne redirige plus vers la fiche publique");
+  assert.ok(gardeF < fiche.indexOf("createClient()") && gardeF < fiche.indexOf("offresPour("), "la redirection de la fiche arrive après la lecture des offres");
+});
+
+test("les composants qui affichent des prix ne sont rendus que par ces deux pages", () => {
+  // Si `GearHub`, `FicheModele`, `PrixOffre` ou `PhotoMarchand` réapparaissaient ailleurs, le
+  // drapeau ne les couvrirait plus.
+  const hors = execSync(
+    "grep -rlE '<(GearHub|FicheModele|PrixOffre|PhotoMarchand|ShoppingHub)[ />]' src --include=*.tsx || true",
+    { encoding: "utf8" },
+  ).split("\n").filter(Boolean)
+    .filter((f) => !f.startsWith("src/components/shop/") && f !== PAGE && f !== FICHE);
+  assert.deepEqual(hors, [], `prix rendus hors des pages gardées : ${hors.join(", ")}`);
+});
+
+console.log("\nLE SITE PUBLIC");
+
+test("sitemap sans les pages du comparateur de prix (le catalogue sans prix y reste)", () => {
+  const src = code("src/app/sitemap.ts");
+  // Toutes les adresses émises (`${BASE}/…`), pas les imports : `@/lib/shop/catalogue`
+  // sert au catalogue public, qui reste.
+  const urls = [...src.matchAll(/\$\{BASE\}(\/[^`"\s]*)/g)].map((m) => m[1]);
+  assert.ok(urls.length > 3, `${urls.length} adresses lues dans le sitemap : la lecture ne prouve rien`);
+  const fautives = urls.filter((u) => /shop|offre|prix|promo|comparateur/i.test(u));
+  assert.deepEqual(fautives, [], `pages du comparateur de prix au sitemap : ${fautives.join(", ")}`);
+  assert.match(src, /\$\{BASE\}\/chaussures`/, "le catalogue public (sans prix) a quitté le sitemap : ce n'était pas demandé");
+});
+
+test("fiche publique : ni prix conseillé, ni promesse du verdict du comparateur éteint", () => {
+  const src = code(PUB_FICHE);
+  assert.match(src, /caracteristiques\(m\)\.filter\(\(c\) => COMPARATEUR_ACTIF \|\| c\.cle !== "prixConseilleEur"\)/,
+    "le prix public conseillé n'est plus masqué sur la fiche publique");
+  assert.match(src, /\{COMPARATEUR_ACTIF \? <section[\s\S]*?porte\.bouton[\s\S]*?<\/section> : null\}/,
+    "l'encart qui renvoie au comparateur connecté n'est plus gardé par le drapeau");
+  assert.match(code(PUB_INDEX), /\{COMPARATEUR_ACTIF \? <section[\s\S]*?porte\.bouton[\s\S]*?<\/section> : null\}/,
+    "l'encart de l'index public n'est plus gardé par le drapeau");
+});
+
+test("accueil : la carte et la ligne « Comparateur » sont retirées, au bon rang dans les 5 langues", () => {
+  const src = code("src/app/page.tsx");
+  assert.match(src, /const RANG_COMPARATEUR = 7;/);
+  assert.match(src, /if \(!COMPARATEUR_ACTIF && i === RANG_COMPARATEUR\) return null;/, "la carte du comparateur n'est plus masquée");
+  assert.match(src, /plan\.features\.filter\(\(f\) => COMPARATEUR_ACTIF \|\| f !== L\.features\.items\[RANG_COMPARATEUR\]\.title\)/,
+    "la ligne du palier gratuit n'est plus masquée");
+  // Le masquage vise un RANG : si une carte est insérée avant, il masquerait la mauvaise.
+  for (const [lg, d] of Object.entries(LANDING)) {
+    const titre = d.features.items[7]?.title ?? "";
+    assert.match(titre, /compar|Vergleich/i, `${lg} : le rang 7 n'est plus le comparateur (« ${titre} »)`);
+    assert.ok(d.pricing.plans[0].features.includes(titre), `${lg} : la ligne du palier gratuit ne porte plus le libellé de la carte`);
+  }
+});
+
+test("aide : l'assistant ne renvoie plus vers un menu qui n'existe pas", () => {
+  assert.ok(!HELP_PAGES.some((p) => p.navKey === "nav.shop"), "une page de l'aide cite encore l'entrée de menu « Comparateur »");
+  for (const p of HELP_PAGES.filter((x) => x.path.startsWith("/dashboard/shop"))) {
+    assert.ok(!/Barre latérale|Depuis le Comparateur/.test(p.how ?? ""), `${p.path} : chemin de clics vers une page éteinte`);
+    assert.match(p.what, /RETIRÉE? POUR L'INSTANT/, `${p.path} : l'aide ne dit pas que la page est retirée`);
+  }
+  const fiche = HELP_PAGES.find((p) => p.path === "/chaussures/[slug]")!;
+  assert.ok(!/prix public conseillé/.test(fiche.what), "l'aide annonce un prix masqué sur la fiche publique");
+});
+
+console.log(`\n${passed} test(s) du comparateur masqué passé(s), ${fails.length} échec(s)`);
+if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }

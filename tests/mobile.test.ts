@@ -16,6 +16,7 @@ import { REQUETE_ORDINATEUR, CACHE_SUR_ORDINATEUR, estOrdinateur } from "../src/
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { NAV_GROUPES, ONGLETS_MOBILE, resteMobile, estActive } from "../src/components/layout/navigation";
+import { COMPARATEUR_ACTIF } from "../src/lib/shop/comparateurActif";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -100,7 +101,9 @@ test("« Plus » range ses rubriques en LISTES, sans trou — et le comparateur 
   assert.ok(/aria-label=\{t\("group\.account"\)\}/.test(src), "le bloc « Compte » n'est plus une rubrique nommée");
   // Le comparateur d'équipement n'a rien de social ; « Mes activités » est du suivi.
   const groupe = (href: string) => NAV_GROUPES.find((g) => g.items.some((it) => it.href === href))?.titleKey;
-  assert.equal(groupe("/dashboard/shop"), "group.gear", "le comparateur d'équipement est rangé ailleurs que dans « Équipement »");
+  // Comparateur de prix éteint (14/12/2026, `lib/shop/comparateurActif`) : son rangement
+  // ne se vérifie que quand l'entrée existe ; son absence, dans tests/comparateur-masque.
+  if (COMPARATEUR_ACTIF) assert.equal(groupe("/dashboard/shop"), "group.gear", "le comparateur d'équipement est rangé ailleurs que dans « Équipement »");
   assert.equal(groupe("/dashboard/activites"), "group.tracking", "« Mes activités » n'est pas rangé dans « Suivi »");
   assert.equal(groupe("/dashboard/messages"), "group.tracking", "la messagerie n'est pas rangée dans « Suivi »");
   // Les libellés de rubrique existent dans les cinq dictionnaires.
@@ -118,7 +121,8 @@ test("le menu va du PLUS UTILISÉ au MOINS UTILE", () => {
   const ordre = NAV_GROUPES.flatMap((g) => g.items.map((d) => d.href));
   assert.deepEqual(ordre.slice(0, 4), ["/dashboard", "/dashboard/calendrier", "/dashboard/ghost-runner", "/dashboard/activites"],
     "l'accueil, la séance du jour, enregistrer, puis relire ce qu'on a couru");
-  assert.equal(ordre.at(-1), "/dashboard/shop", "le comparateur (une paire par saison) ferme la marche");
+  // Comparateur éteint : la synchro montre (réglée une fois) ferme alors la marche.
+  assert.equal(ordre.at(-1), COMPARATEUR_ACTIF ? "/dashboard/shop" : "/dashboard/sync", "le comparateur (une paire par saison) ferme la marche");
   const groupe = (href: string) => NAV_GROUPES.find((g) => g.items.some((it) => it.href === href))?.titleKey;
   assert.equal(groupe("/dashboard/sync"), "group.gear", "la synchro montre (réglée une fois) est revenue au milieu du suivi quotidien");
   assert.equal(NAV_GROUPES.find((g) => g.titleKey === "group.prep")?.items.at(-1)?.href, "/dashboard/pps", "le PPS (une fois par an) ne ferme plus la rubrique « Préparation »");

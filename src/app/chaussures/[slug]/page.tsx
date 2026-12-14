@@ -5,6 +5,7 @@ import { CATALOGUE, parSlug } from "@/lib/shop/catalogue";
 import { caracteristiques, nomComplet, titrePage, descriptionPage, voisins, connues } from "@/lib/shop/publique";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { texteGear } from "../gearI18n";
+import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
 
 /**
  * LA FICHE PUBLIQUE D'UN MODÈLE.
@@ -47,8 +48,12 @@ export default async function FichePublique({ params }: { params: Promise<{ slug
   const lang = await getPublicLang();
   const t = (k: string, p?: Record<string, string | number>) => texteGear(lang, k, p);
 
-  const specs = caracteristiques(m);
-  const nb = connues(m);
+  // ⚠️ COMPARATEUR DE PRIX ÉTEINT (14/12/2026, `lib/shop/comparateurActif`) : aucun prix
+  // sur la page, pas même le prix public conseillé. La ligne est retirée, pas écrite
+  // « non communiqué » : on le connaît, on choisit de ne pas l'afficher.
+  const specs = caracteristiques(m).filter((c) => COMPARATEUR_ACTIF || c.cle !== "prixConseilleEur");
+  // Compté sur les lignes AFFICHÉES : sinon « 8 relevées sur 7 » quand le prix est masqué.
+  const nb = COMPARATEUR_ACTIF ? connues(m) : specs.filter((c) => c.valeur != null).length;
   const proches = voisins(m);
 
   return (
@@ -96,8 +101,10 @@ export default async function FichePublique({ params }: { params: Promise<{ slug
         </section>
       ) : null}
 
-      {/* ── LA PORTE. Ce que la page publique ne fait pas, et qui demande un compte. ── */}
-      <section className="mt-10 rounded-xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
+      {/* ── LA PORTE. Ce que la page publique ne fait pas, et qui demande un compte. ──
+          Masquée tant que le comparateur est éteint : le verdict qu'elle promet vit dans
+          /dashboard/shop, qui redirige ici. La promesse mènerait à une boucle. */}
+      {COMPARATEUR_ACTIF ? <section className="mt-10 rounded-xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
         <h2 className="text-base font-semibold text-emerald-900 dark:text-emerald-200">{t("porte.titre")}</h2>
         <p className="mt-2 text-sm text-emerald-900/80 dark:text-emerald-100/70">
           {t("porte.texte")}
@@ -105,7 +112,7 @@ export default async function FichePublique({ params }: { params: Promise<{ slug
         <Link href="/signup" className="mt-4 inline-block rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">
           {t("porte.bouton")}
         </Link>
-      </section>
+      </section> : null}
 
       {proches.length ? (
         <section className="mt-10">
