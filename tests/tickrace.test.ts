@@ -3,7 +3,8 @@
  * de l'accord, figées une par une.
  *   1. une seule source (llms-full.txt), relue chaque jour, aucune autre page TickRace lue ;
  *   2. une course sortie de la liste disparaît, mais jamais sur une lecture ratée, un fichier vide
- *      ou tronqué, ni au-delà du seuil de retraits ;
+ *      ou tronqué, ni au-delà du seuil de retraits (relevable à la main seulement, par le script) ;
+ *      si la base refuse de la supprimer, elle perd son bouton d'inscription ;
  *   3. le bouton « S'inscrire » mène à la page TickRace avec utm_source=pacevo, query respectée ;
  *   4. ni prix, ni textes, ni photos ; mention « Source : TickRace » vers tickrace.com ; liste
  *      d'exclusion à la demande d'un organisateur ;
@@ -193,7 +194,8 @@ const propre = (id: string, sid: string, date: string, o: Ligne = {}) =>
   });
 
   await test("2. au-delà du seuil de retraits, rien n'est retiré et l'erreur est grave", async () => {
-    const six = Array.from({ length: 6 }, (_, i) => propre(`p${i}`, `tickrace:e${i}-2026:10:10-km`, "2027-03-01"));
+    const six = Array.from({ length: 6 }, (_, i) => propre(`p${i}`, `tickrace:e${i}-2026:10:10-km`, "2027-03-01",
+      { inscription_url: `https://www.tickrace.com/courses/e${i}-2026?utm_source=pacevo`, registration_url: `https://www.tickrace.com/courses/e${i}-2026?utm_source=pacevo` }));
     const base = fausseBase({ races: six });
     const b = await synchroniserTickRace(base.client, catalogue(liste(bloc("a-2026"))), opts());
     assert.match(String(b.erreur), /ARRÊT des retraits/);
@@ -446,6 +448,116 @@ const propre = (id: string, sid: string, date: string, o: Ligne = {}) =>
     const route = codeNu("src/app/api/newsletter/weekly/route.ts");
     assert.match(route, /const urlCourse = estLienTickRacePacevo\(r\.inscription_url\) \? String\(r\.inscription_url\)\s*: /);
     assert.match(route, /url: urlCourse,/);
+  });
+
+  // ═══ Vérification des conditions (14/12/2026) : les trous de la condition 2 ════════════════════
+  await test("2. suppression refusée : la course ne mène plus à une inscription close (liens effacés), les autres partent", async () => {
+    const lien = (id: string) => `https://www.tickrace.com/courses/${id}?utm_source=pacevo`;
+    const base = fausseBase({ races: [
+      propre("lie", "tickrace:x2-2026:10:10-km", "2027-03-01", { inscription_url: lien("x2-2026"), registration_url: lien("x2-2026") }),
+      propre("a", "tickrace:x1-2026:10:10-km", "2027-03-01", { inscription_url: lien("x1-2026"), registration_url: lien("x1-2026") }),
+      propre("g", "tickrace:a-2026:6.5:corrida-6-5-km", "2027-02-13", { inscription_url: lien("a-2026"), registration_url: lien("a-2026") }),
+    ] }, { liees: new Set(["lie"]) });
+    const b = await synchroniserTickRace(base.client, catalogue(liste(bloc("a-2026"))), opts());
+    assert.equal(b.erreur, undefined, b.erreur);
+    const lie = base.tables.races.find((r) => r.id === "lie")!;
+    assert.deepEqual([lie.inscription_url, lie.registration_url], [null, null], "une course sortie de la liste garde son bouton « S'inscrire »");
+    assert.match(b.nonRetirees[0], /liens d'inscription effacés/);
+    assert.ok(!base.tables.races.some((r) => r.id === "a"), "les autres retraits doivent passer");
+    const g = base.tables.races.find((r) => r.id === "g")!;
+    assert.equal(g.inscription_url, lien("a-2026"), "une course encore dans la liste a perdu son lien");
+    // Si l'effacement est refusé aussi, le journal le dit.
+    const b2 = fausseBase({ races: [propre("lie", "tickrace:x2-2026:10:10-km", "2027-03-01", { inscription_url: lien("x2-2026") })] },
+      { liees: new Set(["lie"]), refuse: "update:races" });
+    const r2 = await synchroniserTickRace(b2.client, catalogue(liste(bloc("a-2026"))), opts());
+    assert.equal(r2.erreur, undefined, r2.erreur);
+    assert.match(r2.nonRetirees.join(" "), /liens NON effacés : refus de la base/);
+  });
+
+  await test("2. une course revenue dans la liste retrouve son bouton TickRace (utm_source=pacevo)", async () => {
+    const base = fausseBase({ races: [propre("rev", "tickrace:a-2026:6.5:corrida-6-5-km", "2027-02-13", { inscription_url: null, registration_url: null })] });
+    const b = await synchroniserTickRace(base.client, catalogue(liste(bloc("a-2026"))), opts());
+    assert.equal(b.erreur, undefined, b.erreur);
+    const r = base.tables.races.find((x) => x.id === "rev")!;
+    for (const k of ["inscription_url", "registration_url"]) assert.ok(estLienTickRacePacevo(r[k]), `${k} non rétabli`);
+    // Une ligne qui a déjà ses liens n'est pas réécrite.
+    const ok = "https://www.tickrace.com/courses/a-2026?utm_source=pacevo";
+    const b2 = fausseBase({ races: [propre("ok", "tickrace:a-2026:6.5:corrida-6-5-km", "2027-02-13", { inscription_url: ok, registration_url: ok })] });
+    await synchroniserTickRace(b2.client, catalogue(liste(bloc("a-2026"))), opts());
+    assert.equal(b2.ecrits.filter((e) => e.op === "update" && JSON.stringify(e.valeurs).includes("inscription_url")).length, 0);
+  });
+
+  await test("2. vague de fermetures : seuil relevé À LA MAIN par le script (--max-retraits), jamais par la route", async () => {
+    const six = Array.from({ length: 6 }, (_, i) => propre(`p${i}`, `tickrace:e${i}-2026:10:10-km`, "2027-03-01",
+      { inscription_url: `https://www.tickrace.com/courses/e${i}-2026?utm_source=pacevo`, registration_url: `https://www.tickrace.com/courses/e${i}-2026?utm_source=pacevo` }));
+    const base = fausseBase({ races: six });
+    const b = await synchroniserTickRace(base.client, catalogue(liste(bloc("a-2026"))), opts({ maxRetraits: 6 }));
+    assert.equal(b.erreur, undefined, b.erreur);
+    assert.equal(b.retirees, 6, "le seuil relevé à 6 doit laisser passer les 6 retraits");
+    const b5 = fausseBase({ races: six.map((r) => ({ ...r })) });
+    assert.match(String((await synchroniserTickRace(b5.client, catalogue(liste(bloc("a-2026"))), opts({ maxRetraits: 5 }))).erreur), /ARRÊT des retraits/);
+    const script = codeNu("scripts/tickrace-importer.ts");
+    assert.match(script, /import \{ seuil \} from "\.\/garde-fous";/);
+    assert.match(script, /seuil\(process\.argv, "--max-retraits", -1\)/);
+    assert.match(script, /maxRetraits: MAX_RETRAITS/);
+    assert.doesNotMatch(codeNu("src/app/api/cron/tickrace/route.ts"), /maxRetraits/, "la route sans surveillance ne doit jamais relever le seuil");
+  });
+
+  await test("2. chaque suppression de la synchro ne vise que des lignes tickrace:", () => {
+    const synchro = codeNu("src/lib/races/tickraceSynchro.ts");
+    const suppressions = synchro.match(/\.from\("races"\)\.delete\(\)[^;]*;/g) ?? [];
+    assert.ok(suppressions.length >= 2, "suppressions introuvables");
+    for (const s of suppressions) assert.match(s, /\.like\("source_id", "tickrace:%"\)/, `suppression sans filtre de source : ${s}`);
+  });
+
+  // ═══ Corrections après la double relecture de fix/tickrace-conditions-accord ═══════════════════
+  await test("2. l'effacement de repli ne touche QUE la ligne tickrace: (jamais une course d'une autre source)", async () => {
+    const lien = "https://www.tickrace.com/courses/x2-2026?utm_source=pacevo";
+    // Même id pour deux lignes (cas fabriqué) : seule la garde sur source_id protège l'autre source.
+    const base = fausseBase({ races: [
+      propre("lie", "tickrace:x2-2026:10:10-km", "2027-03-01", { inscription_url: lien, registration_url: lien }),
+      { id: "lie", source_id: "sasdepart:x:10", date: "2026-11-01", name: "autre", inscription_url: "https://in.njuko.com/autre", registration_url: "https://autre.fr" },
+    ] }, { liees: new Set(["lie"]) });
+    await synchroniserTickRace(base.client, catalogue(liste(bloc("a-2026"))), opts());
+    const autre = base.tables.races.find((r) => r.source_id === "sasdepart:x:10")!;
+    assert.deepEqual([autre.inscription_url, autre.registration_url], ["https://in.njuko.com/autre", "https://autre.fr"], "les liens d'une autre source ont été effacés");
+    const synchro = codeNu("src/lib/races/tickraceSynchro.ts");
+    const effacements = synchro.match(/\.from\("races"\)\.update\(\{ inscription_url: null, registration_url: null \}\)[^;]*;/g) ?? [];
+    assert.ok(effacements.length >= 1, "effacement de repli introuvable");
+    for (const e of effacements) assert.match(e, /\.like\("source_id", "tickrace:%"\)/, `effacement sans filtre de source : ${e}`);
+  });
+
+  await test("2. les courses déjà fermées (liens effacés) ne comptent pas dans le seuil de retraits", async () => {
+    const lien = (i: number) => `https://www.tickrace.com/courses/o${i}-2026?utm_source=pacevo`;
+    const base = fausseBase({ races: [
+      // 6 courses liées, déjà fermées un jour précédent : elles ne doivent pas bloquer la route.
+      ...Array.from({ length: 6 }, (_, i) => propre(`f${i}`, `tickrace:f${i}-2026:10:10-km`, "2027-03-01", { inscription_url: null, registration_url: null })),
+      propre("o1", "tickrace:o1-2026:10:10-km", "2027-03-01", { inscription_url: lien(1), registration_url: lien(1) }),
+      propre("g", "tickrace:a-2026:6.5:corrida-6-5-km", "2027-02-13", { inscription_url: lien(9), registration_url: lien(9) }),
+    ] }, { liees: new Set(Array.from({ length: 6 }, (_, i) => `f${i}`)) });
+    const b = await synchroniserTickRace(base.client, catalogue(liste(bloc("a-2026"))), opts());
+    assert.equal(b.erreur, undefined, b.erreur);
+    assert.equal(b.retirees, 1, "la course ouverte sortie de la liste doit être retirée");
+    assert.ok(!base.tables.races.some((r) => r.id === "o1"));
+    assert.equal(b.nonRetirees.length, 6, "les courses liées sont retentées et signalées");
+  });
+
+  await test("5. après la fin de l'essai, aucun lien TickRace n'est rétabli sur une course revenue", async () => {
+    const base2 = fausseBase({ races: [propre("rev", "tickrace:a-2026:6.5:corrida-6-5-km", "2027-07-13", { inscription_url: null, registration_url: null })] });
+    const texte = liste(bloc("a-2026", { formats: ["  - Corrida 6,5 km — 6.5 km — 61 m D+ — 13 juillet 2027 — départ 17:00 — 10 €"] }));
+    const b2 = await synchroniserTickRace(base2.client, catalogue(texte), opts({ aujourdhui: "2027-06-15" }));
+    assert.equal(b2.essaiTermine, true);
+    const r = base2.tables.races[0];
+    assert.deepEqual([r.inscription_url, r.registration_url], [null, null], "un lien a été posé après la fin de l'essai");
+  });
+
+  await test("2. le message d'une suppression refusée garde son suffixe malgré la coupe à 300 caractères", async () => {
+    const base = fausseBase({ races: [propre("lie", "tickrace:x2-2026:10:10-km", "2027-03-01", { inscription_url: "https://www.tickrace.com/courses/x2-2026?utm_source=pacevo" })] },
+      { liees: new Set(["lie"]) });
+    const b = await synchroniserTickRace(base.client, catalogue(liste(bloc("a-2026"))), opts());
+    assert.match(b.nonRetirees[0], /\(lie\) — liens d'inscription effacés — suppression refusée : /);
+    const script = codeNu("scripts/tickrace-importer.ts");
+    assert.match(script, /if \(process\.argv\.includes\("--max-retraits"\) && MAX_RETRAITS < 0\) \{\s*console\.warn\(/, "--max-retraits illisible doit avertir");
   });
 
   console.log(`\n${passed} réussi(s), ${fails.length} échec(s)`);

@@ -15,7 +15,9 @@
  *     posé sur une course d'une autre source est effacé. JAMAIS sur une lecture ratée ou un fichier
  *     refusé par `lireCatalogue`, et JAMAIS au-delà de `seuilRetraits` (même principe que
  *     scripts/garde-fous.ts : mieux vaut un jour sans retrait qu'un calendrier vidé par une liste
- *     de travers). Les courses passées ne sont pas touchées.
+ *     de travers ; le relever = `--max-retraits N` du script d'import, à la main). Une course que la
+ *     base refuse de supprimer (clé étrangère) perd ses liens d'inscription : plus de bouton vers une
+ *     inscription close. Les courses passées ne sont pas touchées.
  *   - `ecrire: false` (import à blanc) calcule exactement le même plan sans aucune écriture.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -89,7 +91,10 @@ const lots = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / LOT) },
 /** Retraits permis en un passage : 5, ou la moitié de ce que TickRace nous a apporté si c'est plus. */
 export const seuilRetraits = (presentes: number) => Math.max(5, Math.ceil(presentes / 2));
 
-type Propre = { id: string; source_id: string; date: string | null; heure_depart: string | null; name: string | null };
+type Propre = {
+  id: string; source_id: string; date: string | null; heure_depart: string | null; name: string | null;
+  inscription_url?: string | null; registration_url?: string | null;
+};
 type Enrichie = { id: string; source_id: string | null; date: string | null; inscription_url: string | null; registration_url: string | null; name: string | null };
 
 export type Options = {
@@ -98,6 +103,13 @@ export type Options = {
   exclues?: readonly string[];
   /** Exemples gardés par rubrique dans le bilan (8 par défaut ; l'import à blanc les veut tous). */
   exemplesMax?: number;
+  /**
+   * Seuil de retraits relevé À LA MAIN (`--max-retraits N` du script d'import, lu par `seuil()` de
+   * scripts/garde-fous) après lecture du plan à blanc : sans lui, une vraie vague de fermetures resterait
+   * bloquée chaque jour par le garde-fou, et la condition 2 ne serait plus tenue. La route quotidienne,
+   * sans surveillance, ne le passe JAMAIS.
+   */
+  maxRetraits?: number;
 };
 
 /** Toutes les lignes d'une requête, par pages de 1 000 (PostgREST coupe sans erreur). */
@@ -154,7 +166,7 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
   }
 
   // 3. Ce qui est déjà en base : nos lignes, nos liens posés ailleurs, et le reste du catalogue concerné.
-  const propres = await toutLire<Propre>((de, a) => admin.from("races").select("id, source_id, date, heure_depart, name")
+  const propres = await toutLire<Propre>((de, a) => admin.from("races").select("id, source_id, date, heure_depart, name, inscription_url, registration_url")
     .like("source_id", "tickrace:%").order("id").range(de, a));
   if ("erreur" in propres) return { ...bilan, erreur: propres.erreur, passager: propres.passager };
   const enrichies = await toutLire<Enrichie>((de, a) => admin.from("races").select("id, source_id, date, inscription_url, registration_url, name")
@@ -193,6 +205,11 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
       if (String(deja.date ?? "").slice(0, 10) !== p.date) maj.date = p.date;
       // La colonne peut rendre « 18:00:00 » : on compare les heures et minutes seulement.
       if (p.heure && String(deja.heure_depart ?? "").slice(0, 5) !== p.heure) maj.heure_depart = p.heure;
+      // Revenue dans la liste après une fermeture dont les liens avaient été effacés (suppression refusée,
+      // étape 6) : le bouton « S'inscrire » revient, toujours avec utm_source=pacevo. Pas après la fin
+      // de l'essai : plus aucun lien posé.
+      if (!bilan.essaiTermine && !deja.inscription_url) maj.inscription_url = p.lien;
+      if (!bilan.essaiTermine && !deja.registration_url) maj.registration_url = p.lien;
       if (Object.keys(maj).length) majDates.push({ id: deja.id, maj });
       continue;
     }
@@ -230,11 +247,16 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
   for (const r of retraits) ex(bilan.exemples.aRetirer, `${String(r.date).slice(0, 10)} ${r.name}`);
   for (const r of liensMorts) ex(bilan.exemples.aRetirer, `${String(r.date).slice(0, 10)} ${r.name} (lien seulement)`);
   const enPlace = propres.lignes.filter((r) => String(r.date ?? "") >= o.aujourdhui).length + nosLiens.length;
-  const max = seuilRetraits(enPlace);
-  const tropDeRetraits = retraits.length + liensMorts.length > max;
+  const max = o.maxRetraits ?? seuilRetraits(enPlace);
+  // Déjà fermées : suppression refusée un jour précédent, liens déjà effacés (étape 6). Elles sont
+  // retentées chaque jour, mais ne comptent pas dans le seuil : sinon quelques courses liées à un
+  // résultat bloqueraient pour toujours tous les autres retraits.
+  const dejaFermees = retraits.filter((r) => !r.inscription_url && !r.registration_url).length;
+  const aCompter = retraits.length - dejaFermees + liensMorts.length;
+  const tropDeRetraits = aCompter > max;
 
   if (!o.ecrire) {
-    if (tropDeRetraits) return { ...bilan, erreur: `ARRÊT des retraits : ${retraits.length + liensMorts.length} à retirer (seuil ${max}) — la liste a peut-être changé de forme` };
+    if (tropDeRetraits) return { ...bilan, erreur: `ARRÊT des retraits : ${aCompter} à retirer (seuil ${max}) — la liste a peut-être changé de forme` };
     return bilan;
   }
 
@@ -257,18 +279,25 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
     if (error) return echec("date du relevé non écrite", error, status);
   }
   if (tropDeRetraits) {
-    return { ...bilan, erreur: `ARRÊT des retraits : ${retraits.length + liensMorts.length} à retirer (seuil ${max}). Rien n'est retiré — la liste a peut-être changé de forme : relire le plan à blanc.` };
+    return { ...bilan, erreur: `ARRÊT des retraits : ${aCompter} à retirer (seuil ${max}). Rien n'est retiré — la liste a peut-être changé de forme : relire le plan à blanc.` };
   }
   for (const lot of lots(retraits)) {
-    const { error } = await admin.from("races").delete().in("id", lot.map((r) => r.id));
+    const { error } = await admin.from("races").delete().in("id", lot.map((r) => r.id)).like("source_id", "tickrace:%");
     if (!error) { bilan.retirees += lot.length; continue; }
     // Une seule course liée ailleurs (race_results, ghost_runner_sessions : clés sans « on delete »)
     // fait refuser tout le lot. Repli ligne par ligne : la course impossible à supprimer est sautée
     // et signalée (la route la journalise une fois par jour), les autres partent quand même.
     for (const r of lot) {
-      const { error: e1 } = await admin.from("races").delete().eq("id", r.id);
-      if (e1) bilan.nonRetirees.push(`${String(r.date ?? "").slice(0, 10)} ${r.name ?? ""} (${r.id}) : ${e1.message}`.slice(0, 300));
-      else bilan.retirees++;
+      const { error: e1 } = await admin.from("races").delete().eq("id", r.id).like("source_id", "tickrace:%");
+      if (!e1) { bilan.retirees++; continue; }
+      // Condition 2 (« retirée, ou signalée comme close ») : à défaut de la supprimer, la course ne mène
+      // plus à une inscription close chez TickRace — ses liens d'inscription (tous posés par nous) sont
+      // effacés. Si la base refuse aussi, le journal le dit.
+      const { error: e2 } = await admin.from("races").update({ inscription_url: null, registration_url: null })
+        .eq("id", r.id).like("source_id", "tickrace:%");
+      const suite = e2 ? `liens NON effacés : ${e2.message}` : "liens d'inscription effacés";
+      // Le suffixe AVANT le message d'erreur : la coupe à 300 caractères ne peut pas le faire disparaître.
+      bilan.nonRetirees.push(`${String(r.date ?? "").slice(0, 10)} ${r.name ?? ""} (${r.id}) — ${suite} — suppression refusée : ${e1.message}`.slice(0, 300));
     }
   }
   for (const r of liensMorts) {
