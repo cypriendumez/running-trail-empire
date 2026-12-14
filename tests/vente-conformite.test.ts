@@ -497,6 +497,7 @@ async function main() {
     const sansCharge = { invoices: { retrieve: async () => ({ id: "in_1", charge: null }) }, charges: { retrieve: async () => ({}) } };
     assert.deepEqual(await fraisDeFacture({ id: "in_1", charge: null, amount_paid: 1499 }, sansCharge), { cents: null, erreur: "facture payée sans paiement lisible" }, "[A125] une facture payée sans paiement lisible passe en silence");
     assert.deepEqual(await fraisDeFacture({ id: "in_0", charge: null, amount_paid: 0 }, sansCharge), { cents: null, erreur: null }, "[A126] une facture d'essai à 0 € est signalée comme une anomalie");
+    assert.deepEqual(await fraisDeFacture({ id: "in_3", charge: null, amount_paid: 1499, paid_out_of_band: true }, sansCharge), { cents: null, erreur: null }, "[A134] une facture marquée payée hors Stripe est signalée comme une anomalie");
     const btChaine = { invoices: { retrieve: async () => ({}) }, charges: { retrieve: async () => ({ balance_transaction: "txn_1" }) } };
     assert.equal((await fraisDeFacture({ id: "in_2", charge: "ch_2", amount_paid: 1499 }, btChaine)).erreur, "transaction de solde illisible (frais absents)", "[A127] une transaction de solde non développée passe en silence");
   });
@@ -513,7 +514,7 @@ async function main() {
     const lien = "https://pacevo.fr/dashboard/profile?onglet=abonnement";
     const m = mailResil({ lang: "fr", formule: "premium", recueLe: new Date("2026-12-14T11:40:00Z"), finAcces: "2026-12-21", lien } as Parameters<typeof mailResil>[0]);
     assert.match(m.html, /<td width="40" height="40" bgcolor="#026e4a"[^>]*background:#026e4a[^>]*>\s*<img src="https:\/\/pacevo\.fr\/icon\.png"[^>]*alt="Pacevo"[^>]*font:700 9px\/40px/, "[A130] le logo bloqué ne laisse plus un carré vert avec son nom tenu dedans (« Pace » coupé, capture du 14/12)");
-    assert.match(m.html, /Ton coach de course à pied et de trail/, "[A131] la devise sous le nom a disparu");
+    assert.match(m.html, /color:#475569">Ton coach de course à pied et de trail/, "[A131] la devise sous le nom a disparu, ou son gris est trop clair (contraste sous 4,5:1)");
     assert.equal(m.html.split("contact@pacevo.fr").length - 1, 1, "[A132] l'adresse de contact est écrite deux fois (signature + pied)");
     assert.match(m.html, /Tu reçois cet e-mail parce que tu as souscrit un abonnement Pacevo\./, "[A133] le pied ne dit plus pourquoi on reçoit l'e-mail");
   });

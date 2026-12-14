@@ -10,7 +10,7 @@
  *    Elle est RENDUE (`erreur`) pour que l'appelant la journalise, et l'écriture comptable
  *    porte alors la note « frais à saisir à la main » (`lib/compta/stripe`).
  */
-type FactureLue = { id?: string | null; charge?: string | { id: string } | null; amount_paid?: unknown };
+type FactureLue = { id?: string | null; charge?: string | { id: string } | null; amount_paid?: unknown; paid_out_of_band?: unknown };
 type ClientStripe = {
   invoices: { retrieve(id: string): Promise<unknown> };
   charges: { retrieve(id: string, o: { expand: string[] }): Promise<unknown> };
@@ -27,7 +27,9 @@ export async function fraisDeFacture(facture: unknown, client: ClientStripe): Pr
     // Facture à 0 € (essai) : aucun paiement, aucun frais, rien d'anormal. Une facture PAYÉE
     // sans paiement lisible, elle, l'est : on le dit (relecture de la PR 198, 14/12/2026),
     // sinon les frais manquaient de la compta sans que rien ne remonte dans /admin.
-    const paye = typeof inv?.amount_paid === "number" && inv.amount_paid > 0;
+    // Une facture marquée « payée hors Stripe » à la main n'a, par nature, aucun paiement à lire :
+    // ce n'est pas une anomalie (relecture de la PR 199).
+    const paye = typeof inv?.amount_paid === "number" && inv.amount_paid > 0 && inv?.paid_out_of_band !== true;
     if (!chargeId) return { cents: null, erreur: paye ? "facture payée sans paiement lisible" : null };
     const ch = (await client.charges.retrieve(chargeId, { expand: ["balance_transaction"] })) as { balance_transaction?: unknown };
     const bt = ch.balance_transaction as { fee?: unknown } | string | null | undefined;

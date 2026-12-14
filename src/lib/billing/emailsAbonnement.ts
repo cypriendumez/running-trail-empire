@@ -44,6 +44,15 @@ const VOIR_ABO: Record<Lang, string> = {
   es: "Gestionar mi suscripción", pt: "Gerir a minha subscrição",
 };
 
+/** Le pied des e-mails d'abonnement : pourquoi on les reçoit (l'adresse est déjà dans la signature). */
+const POURQUOI: Record<Lang, string> = {
+  fr: "Tu reçois cet e-mail parce que tu as souscrit un abonnement Pacevo.",
+  en: "You are receiving this email because you subscribed to Pacevo.",
+  de: "Du erhältst diese E-Mail, weil du ein Pacevo-Abo abgeschlossen hast.",
+  es: "Recibes este correo porque te suscribiste a Pacevo.",
+  pt: "Recebes este e-mail porque subscreveste o Pacevo.",
+};
+
 /**
  * Des paragraphes en texte brut → le même message dans l'HABILLAGE PACEVO (logo, carte,
  * titre, bouton, pied de page), celui des e-mails de plan et de la lettre.
@@ -56,17 +65,8 @@ const VOIR_ABO: Record<Lang, string> = {
  *
  * `lien` : l'adresse qui figure dans un paragraphe devient un vrai bouton ; la phrase reste,
  * sans l'adresse brute. `mentions` : les derniers paragraphes (article de loi, signature)
- * passent en petit, sous un filet, comme une note.
+ * passent en petit, sous un filet, comme une note. Exportée pour les tests (vente-conformite A124).
  */
-const POURQUOI: Record<Lang, string> = {
-  fr: "Tu reçois cet e-mail parce que tu as souscrit un abonnement Pacevo.",
-  en: "You are receiving this email because you subscribed to Pacevo.",
-  de: "Du erhältst diese E-Mail, weil du ein Pacevo-Abo abgeschlossen hast.",
-  es: "Recibes este correo porque te suscribiste a Pacevo.",
-  pt: "Recebes este e-mail porque subscreveste o Pacevo.",
-};
-
-/** Exporté pour les tests (vente-conformite A123). */
 export function enHtml(o: { lang: Lang; objet: string; paragraphes: string[]; mentions?: number; lien?: string }): string {
   const nbMentions = o.mentions ?? 0;
   const corps = o.paragraphes.slice(0, o.paragraphes.length - nbMentions);
