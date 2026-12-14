@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { stripe, accesDuPrice } from "@/lib/stripe/client";
 import type Stripe from "stripe";
 import { ecrituresDeLEvenement } from "@/lib/compta/stripe";
+import { fraisDeFacture } from "@/lib/compta/fraisStripe";
 import { enregistrerEcritures } from "@/lib/compta/enregistrer";
 import { emailEncaissement, emailAlerteCompta } from "@/lib/compta/alerte";
 import { emailEditeur } from "@/lib/admin/acces";
@@ -276,23 +277,13 @@ async function comptabiliser(event: Stripe.Event, req: Request): Promise<void> {
     // rien coûté.
     let fraisCents: number | null = null;
     if (event.type === "invoice.paid") {
-      try {
-        const inv = event.data.object as Stripe.Invoice & { charge?: string | { id: string } | null };
-        let chargeId = typeof inv.charge === "string" ? inv.charge : inv.charge?.id;
-        // ⚠️ VERSION 2026-11-18 (relecture de la PR 198) : l'événement n'a plus `charge`, et
-        // les frais disparaissaient de la compta sans erreur. On relit la facture avec le
-        // client, figé en 2024-06-20, qui la rend encore sous l'ancienne forme.
-        if (!chargeId && inv.id) {
-          const relue = await stripe.invoices.retrieve(inv.id) as Stripe.Invoice & { charge?: string | { id: string } | null };
-          chargeId = typeof relue.charge === "string" ? relue.charge : relue.charge?.id;
-        }
-        if (chargeId) {
-          const ch = await stripe.charges.retrieve(chargeId, { expand: ["balance_transaction"] });
-          const bt = ch.balance_transaction;
-          if (bt && typeof bt !== "string") fraisCents = bt.fee ?? null;
-        }
-      } catch (e) {
-        console.error("[compta] frais Stripe non récupérés :", (e as Error).message);
+      const frais = await fraisDeFacture(event.data.object, stripe);
+      fraisCents = frais.cents;
+      // ⚠️ DANS /admin, PAS SEULEMENT DANS LA CONSOLE (relecture de la PR 198) : une panne
+      // durable de cette lecture vidait les frais de TOUTE la compta sans que personne le voie.
+      if (frais.erreur) {
+        console.error("[compta] frais Stripe non récupérés :", frais.erreur);
+        await journaliserEchecUneFois(null, { source: "compta", url: "/api/stripe/webhook", message: `Frais Stripe non récupérés (à saisir à la main) : ${frais.erreur}` });
       }
     }
 

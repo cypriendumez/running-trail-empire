@@ -21,6 +21,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emailConfirmationResiliation as mailResil, emailRappelReconduction as mailRecond, emailAccuseRetractation as mailRetract } from "../src/lib/billing/emailsAbonnement";
+import { fraisDeFacture } from "../src/lib/compta/fraisStripe";
+import { ecrituresDeLEvenement } from "../src/lib/compta/stripe";
 import { finPeriodeStripe, abonnementDeFacture } from "../src/lib/billing/periodeStripe";
 import { etatVente, raisonVenteFermee, messagePaiement } from "../src/lib/billing/vente";
 import { sirenEditeur } from "../src/lib/brand/statutEditeur";
@@ -448,17 +450,45 @@ async function main() {
     assert.equal(abonnementDeFacture({ parent: null }), null, "[A111] un abonnement est inventé pour une facture qui n'en a pas");
     const webhook = code("src/app/api/stripe/webhook/route.ts");
     assert.match(webhook, /const subId = abonnementDeFacture\(event\.data\.object\)/, "[A112] l'échec de paiement lit encore invoice.subscription seul");
-    assert.match(webhook, /if \(!chargeId && inv\.id\)\s*\{\s*const relue = await stripe\.invoices\.retrieve\(inv\.id\)/, "[A113] les frais d'une facture récente ne sont plus recherchés");
+    assert.match(webhook, /const frais = await fraisDeFacture\(event\.data\.object, stripe\)/, "[A113] les frais d'une facture ne passent plus par fraisDeFacture (relecture en API récente)");
   });
 
   await t("rappel de reconduction et accusé de rétractation gardent leurs mentions dans l'habillage", () => {
     const lien = "https://pacevo.fr/dashboard/profile?onglet=abonnement";
     const r = mailRecond({ lang: "fr", formule: "premium", echeance: "2027-12-21", montantCentimes: 11990, lien } as Parameters<typeof mailRecond>[0]);
-    assert.match(r.html, /L215-1 du code de la consommation/, "[A114] le rappel de reconduction a perdu la mention de l'article L215-1");
+    assert.match(r.html, /font-size:13px[^>]*>Ce message t&#39;est envoyé en application de l&#39;article L215-1 du code/, "[A114] la mention de l'article L215-1 n'est plus en note sous le filet");
     assert.match(r.html, />Gérer mon abonnement<\/a>/, "[A115] le rappel de reconduction n'a plus de bouton vers l'abonnement");
     const a = mailRetract({ lang: "fr", nom: "A <b>", formule: "premium", recueLe: new Date("2026-12-14T11:40:00Z"), souscritLe: null, email: "a@b.fr", rembourseCentimes: 0 } as Parameters<typeof mailRetract>[0]);
     assert.match(a.html, /Garde cet e-mail/, "[A116] l'accusé de rétractation a perdu la phrase qui en fait une preuve");
     assert.ok(!a.html.includes("A <b>") && a.html.includes("A &lt;b&gt;"), "[A117] le nom de l'abonné n'est plus échappé dans l'accusé");
+  });
+
+  await t("compta : un Stripe en panne n'empêche pas l'encaissement et la panne est journalisée", async () => {
+    const enPanne = {
+      invoices: { retrieve: async () => { throw new Error("Stripe indisponible"); } },
+      charges: { retrieve: async () => { throw new Error("jamais appelé"); } },
+    };
+    const facture = { id: "in_1", charge: null, amount_paid: 1499, currency: "eur", number: "F-1", status_transitions: { paid_at: 1797000000 }, created: 1797000000 };
+    const r = await fraisDeFacture(facture, enPanne);
+    assert.deepEqual(r, { cents: null, erreur: "Stripe indisponible" }, "[A118] une panne de Stripe lève une exception ou se tait");
+    const conv = ecrituresDeLEvenement({ id: "evt_1", type: "invoice.paid", data: { object: facture as unknown as Record<string, unknown> } }, r.cents);
+    assert.ok(!conv.ignore && conv.ecritures.length > 0, "[A119] l'encaissement n'est plus écrit quand les frais manquent");
+    assert.match(String(conv.ecritures[0].note), /à saisir à la main/, "[A120] l'écriture ne dit pas que les frais sont à saisir à la main");
+    // API récente : `charge` absent de l'événement, retrouvé en relisant la facture.
+    const sain = {
+      invoices: { retrieve: async () => ({ id: "in_1", charge: "ch_1" }) },
+      charges: { retrieve: async () => ({ balance_transaction: { fee: 47 } }) },
+    };
+    assert.deepEqual(await fraisDeFacture({ id: "in_1", charge: null }, sain), { cents: 47, erreur: null }, "[A121] les frais d'une facture en API récente ne sont pas retrouvés");
+    const webhook = code("src/app/api/stripe/webhook/route.ts");
+    assert.match(webhook, /if \(frais\.erreur\) \{[\s\S]{0,160}journaliserEchecUneFois\(null, \{ source: "compta"/, "[A122] l'échec de lecture des frais n'est pas journalisé dans /admin");
+  });
+
+  await t("e-mails : seul le deux-points qui précède le lien devient un point", () => {
+    const lien = "https://pacevo.fr/dashboard/profile?onglet=abonnement";
+    const m = mailResil({ lang: "fr", formule: "premium", recueLe: new Date("2026-12-14T11:40:00Z"), finAcces: "2026-12-21", lien } as Parameters<typeof mailResil>[0]);
+    assert.match(m.html, /Profil → Abonnement\.<\/p>/, "[A123] « … Abonnement : lien » ne devient pas « … Abonnement. »");
+    assert.match(m.html, /Contrat résilié : abonnement Premium/, "[A124] un deux-points hors du lien a été remplacé");
   });
 
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);

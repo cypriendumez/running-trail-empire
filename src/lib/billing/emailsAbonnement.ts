@@ -64,8 +64,11 @@ function enHtml(o: { lang: Lang; objet: string; paragraphes: string[]; mentions?
   const notes = o.paragraphes.slice(o.paragraphes.length - nbMentions);
   const para = (p: string) => {
     // « … Profil → Abonnement : https://… » → « … Profil → Abonnement. » : le bouton porte le lien.
+    // Seul le deux-points QUI PRÉCÈDE l'adresse devient un point (relecture de la PR 198) :
+    // un autre « … : » en fin de ligne du même paragraphe ne doit pas être touché.
+    const lienRe = o.lien ? o.lien.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
     const sansLien = o.lien && p.includes(o.lien)
-      ? p.split(o.lien).join("").replace(/[\s\u00a0]*:[\s\u00a0]*(?=\n|$)/g, ".")
+      ? p.replace(new RegExp(`[\\s\\u00a0]*:[\\s\\u00a0]*${lienRe}`), ".").split(o.lien).join("")
       : p;
     return `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#1e293b">${echapper(sansLien).replace(/\n/g, "<br>")}</p>`;
   };
