@@ -25,7 +25,7 @@ import { champsHauteLoire, lireSource } from "../scripts/parcours-importer";
 import { SOURCES_OUVERTES } from "../scripts/parcours-sources-ouvertes";
 import { planReprise } from "../scripts/parcours-haute-loire-reprendre";
 import { auditer } from "../scripts/parcours-auditer";
-import { creditTrace, mentionCourte, creditExporte, creditCcByNd, traceModifie } from "../src/components/parcours/creditTrace";
+import { creditTrace, mentionCourte, creditExporte, creditCcByNd, traceModifie, LICENCE_CC_BY_ND, LIEN_CC_BY_ND } from "../src/components/parcours/creditTrace";
 import { PX } from "../src/components/parcours/parcoursI18n";
 import { cleHauteLoireDuCatalogue } from "../src/lib/parcours/catalogue";
 
@@ -85,7 +85,7 @@ test("condition 1 : la fiche servie et le GPX citent l'origine ET le propriétai
 
 test("condition 1 : la carte « Tracer » cite l'origine et la propriété (fiche, liste, GPX)", () => {
   const p = { osm_type: "ouvert", source: "Département de la Haute-Loire, itinéraires du PDESI (12/2026)", licence: "CC BY-ND 4.0", proprietaire: "CC des SUCS" };
-  assert.equal(mentionCourte(p), "Département de la Haute-Loire · CC des SUCS", "la mention courte de la liste");
+  assert.equal(mentionCourte(p), "Département de la Haute-Loire · CC des SUCS · CC BY-ND 4.0", "la mention courte de la liste (origine, propriétaire, licence)");
   assert.equal(mentionCourte({ ...p, licence: "ODbL 1.0" }), undefined, "une mention courte pour une autre licence");
   const tb = nu("src/components/trail/TrailBuilder.tsx");
   // La fiche d'un parcours touché sur la carte : la ligne Propriété (libellé traduit dans les 5 langues).
@@ -128,6 +128,22 @@ test("condition 1 : la carte « Tracer » cite l'origine et la propriété (fich
   // ParcoursBrowser envoie source, licence et propriétaire avec le tracé.
   const pb = nu("src/components/parcours/ParcoursBrowser.tsx");
   assert.match(pb, /new CustomEvent\("te:loadRoute", \{ detail: \{[^}]*osm_type: p\.osm_type, source: p\.source, licence: p\.licence, proprietaire: p\.proprietaire \} \}\)/, "te:loadRoute ne transporte pas l'attribution");
+});
+
+test("licence À L'ÉCRAN (mail au Département du 03/12/2026) : CC BY-ND 4.0 et son lien, liste, fiche Tracer, « autour d'ici »", () => {
+  assert.equal(LIEN_CC_BY_ND, "https://creativecommons.org/licenses/by-nd/4.0/deed.fr");
+  assert.equal(LICENCE_CC_BY_ND, "CC BY-ND 4.0");
+  const lien = String.raw`<a href=\{LIEN_CC_BY_ND\} target="_blank" rel="license noopener noreferrer"[^>]*>\{LICENCE_CC_BY_ND\}<\/a>`;
+  // 1. La carte de la liste : un lien, HORS du bouton de la carte (un lien dans un bouton est du HTML invalide).
+  const pb = nu("src/components/parcours/ParcoursBrowser.tsx");
+  const apresCarte = pb.slice(pb.indexOf("</button>", pb.indexOf("{L[\"proprietaire\"]} : {p.proprietaire}")));
+  assert.match(apresCarte, new RegExp(String.raw`^</button>\s*(?:\{\}\s*)?\{p\.licence === LICENCE_CC_BY_ND && \(\s*<p [^>]*>\s*\{L\["licence"\]\} : ` + lien), "la carte de la liste n'affiche pas la licence et son lien");
+  // 2. La fiche ouverte sur la carte « Tracer ».
+  const tb = nu("src/components/trail/TrailBuilder.tsx");
+  assert.match(tb, new RegExp(String.raw`\{choisi\.licence === LICENCE_CC_BY_ND && <p [^>]*>\{P\["licence"\]\} : ` + lien + "</p>\\}"), "la fiche Tracer n'affiche pas la licence et son lien");
+  // 3. « Autour d'ici » : la mention courte porte la licence (texte : la ligne est un bouton).
+  assert.ok(mentionCourte({ licence: "CC BY-ND 4.0", source: "Département de la Haute-Loire, PDESI", proprietaire: "CAPEV" })?.endsWith(" · CC BY-ND 4.0"), "la liste « autour d'ici » ne cite pas la licence");
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) assert.ok((PX[l] as Record<string, string>)["licence"], `libellé « licence » absent en ${l}`);
 });
 
 test("condition 1 : mentions légales (5 langues), data/LICENCE.md et pied de page citent les propriétaires", () => {

@@ -18,7 +18,7 @@ import {
 import { tileUrl, thumbZoomFor } from "@/data/famousRoutes";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PX, fillP } from "./parcoursI18n";
-import { creditTrace } from "./creditTrace";
+import { creditTrace, LICENCE_CC_BY_ND, LIEN_CC_BY_ND } from "./creditTrace";
 import { IconeSport } from "./IconeSport";
 import { arrondiPosition } from "@/lib/geo/arrondi";
 
@@ -555,6 +555,13 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
         )}
       </div>
     </button>
+      {/* CC BY-ND 4.0 (Haute-Loire) : la licence et son lien, À L'ÉCRAN comme dans le GPX (mail au Département du
+          03/12/2026). La carte est un bouton, où un lien n'a pas sa place : la ligne suit la carte. */}
+      {p.licence === LICENCE_CC_BY_ND && (
+        <p className="mt-1 px-1 text-[11px] text-zinc-400">
+          {L["licence"]} : <a href={LIEN_CC_BY_ND} target="_blank" rel="license noopener noreferrer" className="underline hover:text-zinc-600">{LICENCE_CC_BY_ND}</a>
+        </p>
+      )}
 
       {/* Bouton GPX — télécharge le vrai tracé (montre / téléphone / appli GPS). Formules
           payantes : sans le droit, il mène aux formules au lieu de disparaître. */}

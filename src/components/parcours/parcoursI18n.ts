@@ -8,7 +8,7 @@ export function fillP(s: string, p?: Record<string, string | number>): string {
 
 export const PX: Record<string, Record<string, string>> = {
   fr: {
-    "source": "Source", "courable": "Praticable en courant", "proprietaire": "Propriété",
+    "source": "Source", "courable": "Praticable en courant", "proprietaire": "Propriété", "licence": "Licence",
     "sport.Running": "Running", "sport.Trail": "Trail", "sport.Randonnée": "Randonnée", "sport.Vélo (Route)": "Vélo", "sport.VTT": "VTT",
     "diff.Facile": "Facile", "diff.Moyen": "Moyen", "diff.Difficile": "Difficile",
     "type.Boucle": "Boucle", "type.Aller simple": "Aller simple", "type.Aller-retour": "Aller-retour",
@@ -36,7 +36,7 @@ export const PX: Record<string, Record<string, string>> = {
     "t.gpxOk": "GPX téléchargé — importe-le dans ta montre / appli GPS", "t.gpxFail": "Échec du téléchargement GPX.",
   },
   en: {
-    "source": "Source", "courable": "Runnable", "proprietaire": "Owner",
+    "source": "Source", "courable": "Runnable", "proprietaire": "Owner", "licence": "Licence",
     "sport.Running": "Running", "sport.Trail": "Trail", "sport.Randonnée": "Hiking", "sport.Vélo (Route)": "Bike", "sport.VTT": "MTB",
     "diff.Facile": "Easy", "diff.Moyen": "Moderate", "diff.Difficile": "Hard",
     "type.Boucle": "Loop", "type.Aller simple": "Point to point", "type.Aller-retour": "Out and back",
@@ -64,7 +64,7 @@ export const PX: Record<string, Record<string, string>> = {
     "t.gpxOk": "GPX downloaded — import it into your watch / GPS app", "t.gpxFail": "GPX download failed.",
   },
   de: {
-    "source": "Quelle", "courable": "Auch zum Laufen", "proprietaire": "Eigentümer",
+    "source": "Quelle", "courable": "Auch zum Laufen", "proprietaire": "Eigentümer", "licence": "Lizenz",
     "sport.Running": "Running", "sport.Trail": "Trail", "sport.Randonnée": "Wandern", "sport.Vélo (Route)": "Rad", "sport.VTT": "MTB",
     "diff.Facile": "Leicht", "diff.Moyen": "Mittel", "diff.Difficile": "Schwer",
     "type.Boucle": "Rundkurs", "type.Aller simple": "Einfache Strecke", "type.Aller-retour": "Hin und zurück",
@@ -92,7 +92,7 @@ export const PX: Record<string, Record<string, string>> = {
     "t.gpxOk": "GPX heruntergeladen — importiere ihn in deine Uhr / GPS-App", "t.gpxFail": "GPX-Download fehlgeschlagen.",
   },
   es: {
-    "source": "Fuente", "courable": "Apta para correr", "proprietaire": "Propiedad",
+    "source": "Fuente", "courable": "Apta para correr", "proprietaire": "Propiedad", "licence": "Licencia",
     "sport.Running": "Running", "sport.Trail": "Trail", "sport.Randonnée": "Senderismo", "sport.Vélo (Route)": "Bici", "sport.VTT": "BTT",
     "diff.Facile": "Fácil", "diff.Moyen": "Medio", "diff.Difficile": "Difícil",
     "type.Boucle": "Circular", "type.Aller simple": "Ida", "type.Aller-retour": "Ida y vuelta",
@@ -120,7 +120,7 @@ export const PX: Record<string, Record<string, string>> = {
     "t.gpxOk": "GPX descargado — impórtalo en tu reloj / app GPS", "t.gpxFail": "Error al descargar el GPX.",
   },
   pt: {
-    "source": "Fonte", "courable": "Dá para correr", "proprietaire": "Propriedade",
+    "source": "Fonte", "courable": "Dá para correr", "proprietaire": "Propriedade", "licence": "Licença",
     "sport.Running": "Running", "sport.Trail": "Trail", "sport.Randonnée": "Caminhada", "sport.Vélo (Route)": "Bicicleta", "sport.VTT": "BTT",
     "diff.Facile": "Fácil", "diff.Moyen": "Médio", "diff.Difficile": "Difícil",
     "type.Boucle": "Circular", "type.Aller simple": "Ida", "type.Aller-retour": "Ida e volta",

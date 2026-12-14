@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { SPORTS, sportAffiche, SPORT_META, type ParcoursHdf, type SportHdf } from "@/data/parcoursHdf";
 import { PX } from "@/components/parcours/parcoursI18n";
-import { creditTrace, creditExporte, creditCcByNd, traceModifie, mentionCourte } from "@/components/parcours/creditTrace";
+import { creditTrace, creditExporte, creditCcByNd, traceModifie, mentionCourte, LICENCE_CC_BY_ND, LIEN_CC_BY_ND } from "@/components/parcours/creditTrace";
 import Link from "next/link";
 import { IconeSport } from "@/components/parcours/IconeSport";
 import { chargerProfil, type Profil } from "@/lib/trail/altitude";
@@ -1500,6 +1500,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
           {choisi.osm_type && choisi.osm_type !== "relation" && choisi.osm_type !== "way" && choisi.source && <p className="mt-1.5 text-[12px] text-zinc-400">{P["source"]} : {choisi.source}</p>}
           {/* Haute-Loire (accord du 07/12/2026) : l'origine ET le propriétaire de l'itinéraire. */}
           {choisi.proprietaire && <p className="text-[12px] text-zinc-400">{P["proprietaire"]} : {choisi.proprietaire}</p>}
+          {choisi.licence === LICENCE_CC_BY_ND && <p className="text-[12px] text-zinc-400">{P["licence"]} : <a href={LIEN_CC_BY_ND} target="_blank" rel="license noopener noreferrer" className="underline hover:text-zinc-600">{LICENCE_CC_BY_ND}</a></p>}
           <div className="mt-3 grid grid-cols-2 gap-2">
             <div className="rounded-2xl bg-zinc-50 p-3 text-center">
               <div className="text-[20px] font-bold tabular-nums text-zinc-900">{fmtKm(choisi.distance_km, lang, 1)}</div>
