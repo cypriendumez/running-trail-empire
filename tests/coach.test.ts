@@ -5353,7 +5353,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
       assert.ok(apercu > 0 && carte > apercu, `${lg} : pas de ligne d'aperçu avant la carte`);
       // Le mot-marque est celui du coach — vert — et le logo le même fichier, même taille.
       assert.ok(c.html.includes(`color:#059669">PACEVO`), `${lg} : le mot-marque n'est pas celui du coach`);
-      assert.ok(c.html.includes(`${base}/icon.png" width="34" height="34" alt="Pacevo"`), `${lg} : logo différent de celui du coach`);
+      assert.ok(c.html.includes(`${base}/icon.png" width="40" height="40" alt="Pacevo"`), `${lg} : logo différent de celui du coach`);
       // Le bouton est celui du coach : une cellule verte, pas un lien noir stylé.
       assert.ok(!c.html.includes("#18181b;color:#ffffff"), `${lg} : bouton noir de l'ancien habillage`);
       assert.ok(c.html.includes(`background:#059669;border-radius:11px`), `${lg} : bouton différent de celui du coach`);
