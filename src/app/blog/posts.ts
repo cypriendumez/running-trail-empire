@@ -102,6 +102,15 @@ export const POSTS = [
   // format servi (600×450) et regardée ce jour-là : ni personne ni marque. Inscrite dans
   // AUDITEES. La photo du désert est retournée, libre, dans la réserve.
   { id: 18, key: "p18", cat: "HEALTH", img: "/img/unsplash/photo-1521510535750-13af4de027e4?w=600&h=450&fit=crop&q=80", featured: false },
+  // Ajouté le 14/12/2026 par la routine bimensuelle (sujet « seuil lactique »). Photo
+  // prise dans la RÉSERVE (`src/app/blog/reservePhotos.ts`), PREMIÈRE entrée encore libre :
+  // `unsplash.com` et `api.unsplash.com` restent refusés par le proxy du conteneur (403),
+  // impossible donc d'y DÉCOUVRIR un identifiant inédit à auditer — seul `images.unsplash.com`
+  // répond. ⚠️ Ses thèmes (chaleur, soleil, ultra) ne collent PAS au sujet : aucune photo
+  // libre de la réserve ne porte le thème « seuil » (la seule, photo-1762858741992, sert
+  // déjà à p17). Retéléchargée au format servi (600×450) et regardée le 14/12/2026 : piste
+  // de sable dans un désert, rocher au loin, ni personne ni marque. Déjà dans AUDITEES.
+  { id: 19, key: "p19", cat: "AI", img: "/img/unsplash/photo-1544034287-c9c09e0341a1?w=600&h=450&fit=crop&q=80", featured: false },
 ];
 
 /** Largeur servie aux moteurs et aux réseaux ; 1200 px est le minimum conseillé par Google. */
