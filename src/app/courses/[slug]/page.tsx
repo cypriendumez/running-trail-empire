@@ -17,7 +17,7 @@ import { estSourceHelloAsso } from "@/lib/races/helloasso";
 import { InscriptionHelloAsso } from "@/components/races/InscriptionHelloAsso";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
-import { mentionTickRace } from "@/lib/races/tickrace";
+import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 import {
   estPubliable, estPubliableSansDate, aUneDate, idDepuisSlug, bornesId, slugCourse, basculeALaLecture,
   titrePage, descriptionPage, dateEnClair,
@@ -262,7 +262,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
       {insc && !helloasso && (
         <a href={insc.url} target="_blank" rel="noopener noreferrer nofollow"
           className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-emerald-700">
-          {insc.sorte === "inscription" ? t("cta.inscriptionDirecte")
+          {/* TickRace est la plateforme d'inscription, pas le site officiel : on la nomme. */}
+          {estLienTickRacePacevo(insc.url) ? t("cta.tickrace")
+            : insc.sorte === "inscription" ? t("cta.inscriptionDirecte")
             : insc.sorte === "officiel" ? t("cta.siteOfficiel")
             : insc.sorte === "recherche" ? t("cta.chercher")
             : t("cta.inscription", { site: nomDestination(insc.url) })}

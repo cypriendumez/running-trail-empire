@@ -28,6 +28,10 @@ export async function GET(req: Request) {
     const e = { source: "tickrace", url: "/api/cron/tickrace", message: bilan.erreur.slice(0, 500) };
     if (bilan.passager) await journaliserEchecUneFois(admin, e); else await journaliserEchec(admin, e);
   }
+  // Une course sortie de la liste que la base refuse de supprimer : signalée une fois par jour, sans bloquer.
+  for (const m of "nonRetirees" in bilan ? bilan.nonRetirees : []) {
+    await journaliserEchecUneFois(admin, { source: "tickrace", url: "/api/cron/tickrace", message: `course sortie de TickRace, suppression refusée : ${m}` });
+  }
   if ("essaiTermine" in bilan && bilan.essaiTermine) {
     // Fin de l'essai de 6 mois : plus rien n'est ajouté. Rappel une fois par jour dans le journal.
     await journaliserEchecUneFois(admin, { source: "tickrace", url: "/api/cron/tickrace",

@@ -722,16 +722,6 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                 ) : null;
               })()}
 
-              {(() => {
-                // Mention promise à TickRace (accord du 14/12/2026), calculée par /api/races/detail.
-                const m = (details[selected.id] as { mention_tickrace?: { lien: string } } | undefined)?.mention_tickrace;
-                return m ? (
-                  <p className="-mt-2 mb-4 text-[11px] leading-relaxed text-zinc-500" data-source="tickrace">
-                    {d["tickrace.source"]}{" "}
-                    <a href={m.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">TickRace</a>
-                  </p>
-                ) : null;
-              })()}
 
               {details[selected.id]?.description && (
                 <p className="text-sm text-zinc-600 leading-relaxed mb-4">{details[selected.id]?.description}</p>

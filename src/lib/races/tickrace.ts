@@ -211,8 +211,11 @@ const SPORTS_COURSE = new Set(["trail", "course a pied"]);
 /**
  * Formats écartés : pas une épreuve qu'un coureur prépare seul (relais, équipes, randonnée, marche,
  * courses d'enfants, VTT). Comme pour Top Chrono (marches et courses d'enfants écartées).
+ * ⚠️ Les formats À DURÉE (backyard, « 24h », « 6 heures ») aussi : la liste n'y donne que la longueur
+ * d'UNE boucle (Monastrail : 6,706 km pour 24 h), qui s'afficherait comme la distance de l'épreuve.
+ * Le modèle n'a pas de champ « durée » : les écarter est plus sûr qu'une distance trompeuse.
  */
-const FORMAT_ECARTE = /\b(rando\w*|marche\w*|relais|ekiden|duo|trio|quatuor|equipe|equipes|enfants?|kids?|benjamins?|minimes?|poussins?|eveil|pitchou\w*|lutins?|vtt|vetathlon|velo|orientation|joker)\b/;
+const FORMAT_ECARTE = /\b(rando\w*|marche\w*|relais|ekiden|duo|trio|quatuor|equipe|equipes|enfants?|kids?|benjamins?|minimes?|poussins?|eveil|pitchou\w*|lutins?|vtt|vetathlon|velo|orientation|joker|backyard|last ?man|heures?|\d+ ?h)\b/;
 /** Sous 3 km : des courses d'enfants ou des épreuves annexes. */
 const KM_MIN = 3;
 

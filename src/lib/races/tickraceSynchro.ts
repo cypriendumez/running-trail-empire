@@ -77,7 +77,9 @@ export type PlanAjout = Record<string, unknown>;
 export type BilanTickRace = {
   annoncees: number; epreuves: number; ecarts: Record<Ecart, number>; sansDepartement: number; sansCommune: number;
   nouvelles: number; dejaReprises: number; dejaPresentesAutreSource: number; liensCompletes: number; misesAJour: number;
-  aRetirer: number; retirees: number; liensARetirer: number; liensRetires: number; essaiTermine: boolean;
+  aRetirer: number; retirees: number;
+  /** Courses sorties de la liste que la base refuse de supprimer (liées à un résultat…), une ligne chacune. */
+  nonRetirees: string[]; liensARetirer: number; liensRetires: number; essaiTermine: boolean;
   exemples: { nouvelles: string[]; dejaPresentes: string[]; aRetirer: string[]; sansCommune: string[] };
   erreur?: string; passager?: boolean;
 };
@@ -88,7 +90,7 @@ const lots = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / LOT) },
 export const seuilRetraits = (presentes: number) => Math.max(5, Math.ceil(presentes / 2));
 
 type Propre = { id: string; source_id: string; date: string | null; heure_depart: string | null; name: string | null };
-type Enrichie = { id: string; date: string | null; inscription_url: string | null; registration_url: string | null; name: string | null };
+type Enrichie = { id: string; source_id: string | null; date: string | null; inscription_url: string | null; registration_url: string | null; name: string | null };
 
 export type Options = {
   aujourdhui: string; maintenant: string; ecrire: boolean;
@@ -117,7 +119,7 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
   const bilan: BilanTickRace = {
     annoncees: catalogue.annonce, epreuves: 0, ecarts: { passee: 0, sport: 0, format: 0, sansDistance: 0, sansDate: 0, exclue: 0 },
     sansDepartement: 0, sansCommune: 0, nouvelles: 0, dejaReprises: 0, dejaPresentesAutreSource: 0, liensCompletes: 0, misesAJour: 0,
-    aRetirer: 0, retirees: 0, liensARetirer: 0, liensRetires: 0, essaiTermine: !essaiTickRaceEnCours(o.aujourdhui),
+    aRetirer: 0, retirees: 0, nonRetirees: [], liensARetirer: 0, liensRetires: 0, essaiTermine: !essaiTickRaceEnCours(o.aujourdhui),
     exemples: { nouvelles: [], dejaPresentes: [], aRetirer: [], sansCommune: [] },
   };
   const ex = (l: string[], s: string) => { if (l.length < (o.exemplesMax ?? 8)) l.push(s); };
@@ -155,10 +157,12 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
   const propres = await toutLire<Propre>((de, a) => admin.from("races").select("id, source_id, date, heure_depart, name")
     .like("source_id", "tickrace:%").order("id").range(de, a));
   if ("erreur" in propres) return { ...bilan, erreur: propres.erreur, passager: propres.passager };
-  const enrichies = await toutLire<Enrichie>((de, a) => admin.from("races").select("id, date, inscription_url, registration_url, name")
+  const enrichies = await toutLire<Enrichie>((de, a) => admin.from("races").select("id, source_id, date, inscription_url, registration_url, name")
     .like("inscription_url", "https://www.tickrace.com/%").order("id").range(de, a));
   if ("erreur" in enrichies) return { ...bilan, erreur: enrichies.erreur, passager: enrichies.passager };
-  const nosLiens = enrichies.lignes.filter((r) => estLienTickRacePacevo(r.inscription_url));
+  // Les liens posés sur une course d'une AUTRE source : nos propres lignes (tickrace:) portent aussi ce
+  // lien, mais elles sont comptées et retirées par `propres` — les compter ici les compterait deux fois.
+  const nosLiens = enrichies.lignes.filter((r) => !String(r.source_id ?? "").startsWith("tickrace:") && estLienTickRacePacevo(r.inscription_url));
   const cles = new Map<string, { id: string; inscription_url: string | null; registration_url: string | null; name: string }>();
   for (const dep of new Set(placees.map((p) => p.departement))) {
     const autres = await toutLire<Record<string, unknown>>((de, a) => admin.from("races")
@@ -255,10 +259,17 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
   if (tropDeRetraits) {
     return { ...bilan, erreur: `ARRÊT des retraits : ${retraits.length + liensMorts.length} à retirer (seuil ${max}). Rien n'est retiré — la liste a peut-être changé de forme : relire le plan à blanc.` };
   }
-  for (const ids of lots(retraits.map((r) => r.id))) {
-    const { error, status } = await admin.from("races").delete().in("id", ids);
-    if (error) return echec("retrait refusé", error, status);
-    bilan.retirees += ids.length;
+  for (const lot of lots(retraits)) {
+    const { error } = await admin.from("races").delete().in("id", lot.map((r) => r.id));
+    if (!error) { bilan.retirees += lot.length; continue; }
+    // Une seule course liée ailleurs (race_results, ghost_runner_sessions : clés sans « on delete »)
+    // fait refuser tout le lot. Repli ligne par ligne : la course impossible à supprimer est sautée
+    // et signalée (la route la journalise une fois par jour), les autres partent quand même.
+    for (const r of lot) {
+      const { error: e1 } = await admin.from("races").delete().eq("id", r.id);
+      if (e1) bilan.nonRetirees.push(`${String(r.date ?? "").slice(0, 10)} ${r.name ?? ""} (${r.id}) : ${e1.message}`.slice(0, 300));
+      else bilan.retirees++;
+    }
   }
   for (const r of liensMorts) {
     const maj: Record<string, null> = { inscription_url: null };

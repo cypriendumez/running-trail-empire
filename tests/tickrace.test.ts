@@ -23,6 +23,7 @@ import { lectureAutorisee } from "../src/lib/races/lecturePolie";
 import { TACHES } from "../src/lib/cron/supervision";
 import { C as T_COURSES } from "../src/app/courses/coursesI18n";
 import { RX } from "../src/components/races/racesI18n";
+import { construireEmail } from "../src/lib/newsletter/email";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -67,7 +68,7 @@ TickRace (SAS) est une plateforme web d'inscription.
 
 // ── Fausse base en mémoire (bornes, pages de 1 000, erreurs RETOURNÉES comme Supabase) ─────────
 type Ligne = Record<string, unknown>;
-function fausseBase(tables: Record<string, Ligne[]>, o: { refuse?: string } = {}) {
+function fausseBase(tables: Record<string, Ligne[]>, o: { refuse?: string; liees?: Set<string> } = {}) {
   const ecrits: { op: string; table: string; valeurs?: unknown; ids?: unknown[] }[] = [];
   let n = 1000;
   const client = {
@@ -89,6 +90,8 @@ function fausseBase(tables: Record<string, Ligne[]>, o: { refuse?: string } = {}
           const t = (tables[table] ??= []);
           if (o.refuse === `${op}:${table}`) return Promise.resolve(res({ data: null, error: { message: "refus de la base", code: "42501" }, status: 403 }));
           const vise = t.filter((r) => filtres.every((f) => f(r)));
+          // Une course liée ailleurs (race_results…) : la base refuse TOUTE la suppression qui la vise.
+          if (op === "delete" && vise.some((r) => o.liees?.has(String(r.id)))) return Promise.resolve(res({ data: null, error: { message: "violates foreign key constraint", code: "23503" }, status: 409 }));
           if (op === "insert") { for (const v of valeurs as Ligne[]) t.push({ id: `id-${n++}`, ...v }); ecrits.push({ op, table, valeurs }); }
           if (op === "update") { for (const r of vise) Object.assign(r, valeurs as Ligne); ecrits.push({ op, table, valeurs, ids: vise.map((r) => r.id) }); }
           if (op === "delete") { tables[table] = t.filter((r) => !vise.includes(r)); ecrits.push({ op, table, ids: vise.map((r) => r.id) }); }
@@ -264,7 +267,12 @@ const propre = (id: string, sid: string, date: string, o: Ligne = {}) =>
     assert.match(page, /const tickrace = mentionTickRace\(c as/);
     assert.match(page, /data-source="tickrace">\s*\{t\("tickrace\.source"\)\}\{" "\}\s*<a href=\{tickrace\.lien\}[^>]*>TickRace<\/a>/);
     assert.match(codeNu("src/app/api/races/detail/route.ts"), /\.\.\.\(tickrace \? \{ mention_tickrace: tickrace \} : \{\}\)/);
-    assert.match(codeNu("src/components/races/RacesHub.tsx"), /data-source="tickrace">\s*\{d\["tickrace\.source"\]\}\{" "\}\s*<a href=\{m\.lien\}[^>]*>TickRace<\/a>/);
+    // Liste ET fenêtre de la carte : le bloc des liens d'inscription porte la mention.
+    const liens = codeNu("src/components/races/LiensCourse.tsx");
+    assert.match(liens, /const tickrace = mentionTickRace\(detail as/);
+    assert.match(liens, /data-source="tickrace">\s*\{d\["tickrace\.source"\]\}\{" "\}\s*<a href=\{tickrace\.lien\}[^>]*>TickRace<\/a>/);
+    assert.match(codeNu("src/components/races/RacesHub.tsx"), /<LiensCourse detail=\{details\[selected\.id\]\}/);
+    assert.match(codeNu("src/components/races/RacesMapView.tsx"), /<LiensCourse detail=\{details\[selected\.id\]\}/);
     for (const lang of ["fr", "en", "de", "es", "pt"] as const) {
       assert.ok((T_COURSES as Record<string, Record<string, string>>)[lang]?.["tickrace.source"], `fiche publique : « tickrace.source » manque en ${lang}`);
       assert.ok((RX as Record<string, Record<string, string>>)[lang]?.["tickrace.source"], `panneau : « tickrace.source » manque en ${lang}`);
@@ -333,6 +341,107 @@ const propre = (id: string, sid: string, date: string, o: Ligne = {}) =>
     const b = await synchroniserTickRace(base.client, catalogue(texte), opts({ aujourdhui: "2027-06-15" }));
     assert.equal(b.essaiTermine, true);
     assert.equal(base.tables.races.length, 0, "une course a été ajoutée après la fin de l'essai");
+  });
+
+  // ═══ Corrections après la double relecture (15/12/2026) ══════════════════════════════════════
+  await test("3. le lien d'inscription d'une AUTRE source n'est jamais écrasé", async () => {
+    const base = fausseBase({ races: [
+      { id: "deja", source_id: "sasdepart:x:22", date: "2027-02-13", city: "Mende", department: "Lozère", distance_km: 22, name: "Autre",
+        inscription_url: "https://in.njuko.com/autre", registration_url: "https://autre-course.fr" },
+    ] });
+    const texte = liste(bloc("m-2027", { lieu: "Mende, 48000, dépt. 48 - Lozère, France", formats: ["  - Trail 22 km — 22 km — 13 février 2027 — départ 09:00 — 20 €"] }));
+    const b = await synchroniserTickRace(base.client, catalogue(texte), opts());
+    const deja = base.tables.races.find((r) => r.id === "deja")!;
+    assert.deepEqual([deja.inscription_url, deja.registration_url], ["https://in.njuko.com/autre", "https://autre-course.fr"], "un lien d'une autre source a été remplacé");
+    assert.equal(b.liensCompletes, 0);
+    assert.equal(base.ecrits.filter((e) => e.op === "update" && e.ids?.includes("deja")).length, 0);
+    assert.equal(base.tables.races.length, 1, "doublon créé");
+    // Seul le lien d'inscription directe manque : il est complété, le lien existant de l'autre source reste.
+    const b2 = fausseBase({ races: [{ ...deja, inscription_url: null }] });
+    await synchroniserTickRace(b2.client, catalogue(texte), opts());
+    const d2 = b2.tables.races[0];
+    assert.ok(estLienTickRacePacevo(d2.inscription_url), "le lien manquant n'a pas été complété");
+    assert.equal(d2.registration_url, "https://autre-course.fr", "le lien de l'autre source a été remplacé");
+  });
+
+  await test("2. retirer 3 courses sur 10 passe le garde-fou (nos lignes ne sont pas comptées deux fois)", async () => {
+    const dix = Array.from({ length: 10 }, (_, i) => propre(`p${i}`, `tickrace:e${i}-2026:6.5:corrida-6-5-km`, "2027-02-13",
+      { inscription_url: `https://www.tickrace.com/courses/e${i}-2026?utm_source=pacevo` }));
+    const base = fausseBase({ races: dix });
+    const texte = liste(...Array.from({ length: 7 }, (_, i) => bloc(`e${i}-2026`)));
+    const b = await synchroniserTickRace(base.client, catalogue(texte), opts());
+    assert.equal(b.erreur, undefined, b.erreur);
+    assert.deepEqual([b.aRetirer, b.liensARetirer, b.retirees], [3, 0, 3]);
+    assert.equal(base.tables.races.length, 7);
+  });
+
+  await test("2. une course que la base refuse de supprimer est sautée et signalée, sans bloquer les autres", async () => {
+    const base = fausseBase({ races: [
+      propre("a", "tickrace:x1-2026:10:10-km", "2027-03-01"), propre("lie", "tickrace:x2-2026:10:10-km", "2027-03-01"),
+      propre("c", "tickrace:x3-2026:10:10-km", "2027-03-01"),
+      { id: "autre", source_id: "sasdepart:x:10", date: "2027-03-01", name: "autre", inscription_url: "https://www.tickrace.com/courses/x9-2026?utm_source=pacevo", registration_url: null },
+      ...Array.from({ length: 4 }, (_, i) => propre(`g${i}`, `tickrace:g${i}-2026:6.5:corrida-6-5-km`, "2027-02-13")),
+    ] }, { liees: new Set(["lie"]) });
+    const b = await synchroniserTickRace(base.client, catalogue(liste(...Array.from({ length: 4 }, (_, i) => bloc(`g${i}-2026`)))), opts());
+    assert.equal(b.erreur, undefined, b.erreur);
+    assert.equal(b.retirees, 2);
+    assert.equal(b.nonRetirees.length, 1); assert.match(b.nonRetirees[0], /\(lie\)/);
+    assert.deepEqual(base.tables.races.map((r) => r.id).filter((id) => ["a", "lie", "c"].includes(String(id))), ["lie"]);
+    assert.equal(base.tables.races.find((r) => r.id === "autre")!.inscription_url, null, "le lien mort n'a pas été retiré");
+    assert.match(codeNu("src/app/api/cron/tickrace/route.ts"),
+      /for \(const m of "nonRetirees" in bilan \? bilan\.nonRetirees : \[\]\) \{\s*await journaliserEchecUneFois\(admin,/, "une suppression refusée doit être journalisée");
+  });
+
+  await test("5 bis. bouton « S'inscrire sur TickRace », en 5 langues, sur la fiche et dans la liste", () => {
+    assert.match(codeNu("src/app/courses/[slug]/page.tsx"), /\{estLienTickRacePacevo\(insc\.url\) \? t\("cta\.tickrace"\)/);
+    assert.match(codeNu("src/components/races/LiensCourse.tsx"), /const libelle = insc && estLienTickRacePacevo\(insc\.url\) \? d\["reg\.tickrace"\]/);
+    for (const lang of ["fr", "en", "de", "es", "pt"] as const) {
+      assert.match((T_COURSES as Record<string, Record<string, string>>)[lang]?.["cta.tickrace"] ?? "", /TickRace/, `fiche : cta.tickrace manque en ${lang}`);
+      assert.match((RX as Record<string, Record<string, string>>)[lang]?.["reg.tickrace"] ?? "", /TickRace/, `liste : reg.tickrace manque en ${lang}`);
+    }
+  });
+
+  await test("lettre du lundi : une course TickRace y porte « Source : TickRace » (HTML et texte)", () => {
+    const course = { nom: "Le Trailou", date: "2027-02-14", ville: "Saint-Rome-de-Tarn", distance: 24, url: "https://www.tickrace.com/courses/le-trailou-saint-rome-de-tarn-2027?utm_source=pacevo",
+      source: { nom: "TickRace", lien: LIEN_MENTION_TICKRACE } };
+    for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
+      const m = construireEmail(lg, [], [course], "https://x.fr/d", "https://x.fr");
+      assert.match(m.html, /<a href="https:\/\/www\.tickrace\.com\/"[^>]*>TickRace<\/a>/, `${lg} : mention absente du HTML`);
+      assert.match(m.texte, /TickRace \(https:\/\/www\.tickrace\.com\/\)/, `${lg} : mention absente du texte`);
+    }
+    const sans = construireEmail("fr", [], [{ ...course, source: null }], "https://x.fr/d", "https://x.fr");
+    assert.doesNotMatch(sans.html, /Source :/);
+    // Le site d'appel : la rubrique lit source_id et inscription_url, et pose la mention.
+    const route = codeNu("src/app/api/newsletter/weekly/route.ts");
+    assert.match(route, /\.select\("name, date, city, distance_km, registration_url, inscription_url, source_id"\)/);
+    assert.match(route, /source: mentionTickRace\(r\) \? \{ nom: "TickRace", lien: mentionTickRace\(r\)!\.lien \} : null,/);
+  });
+
+  await test("6. les formats à durée (backyard, 24 h) sont écartés : jamais une boucle affichée comme distance", () => {
+    const [e] = catalogue(liste(bloc("m-2027", { sport: "Trail", formats: [
+      "  - Backyard 24h — 6.706 km — 110 m D+ — 10 avril 2027 — départ 15:00 — 75 €",
+      "  - Les 6 heures — 2.5 km — 10 avril 2027 — départ 10:00 — 20 €",
+      "  - Trail 13 km — 13 km — 10 avril 2027 — départ 09:00 — 12 €",
+    ] }))).evenements;
+    const r = epreuvesDe(e, [], AUJ);
+    assert.deepEqual(r.epreuves.map((x) => x.km), [13]);
+    assert.equal(r.ecarts.format, 2);
+  });
+
+  await test("7. course d'une autre source dont le lien d'inscription est TickRace : mention ET libellé suivent le lien, partout", () => {
+    const enrichie = { source_id: "sasdepart:calendrier/aveyron-12/#course-x:12", inscription_url: "https://www.tickrace.com/courses/x-2027?utm_source=pacevo",
+      registration_url: "https://autre-course.fr" };
+    assert.deepEqual(mentionTickRace(enrichie), { lien: LIEN_MENTION_TICKRACE });
+    // Chaque site d'appel lit bien inscription_url ET source_id avant de décider de la mention.
+    const champs = (f: string) => /const CHAMPS_032 = "([^"]+)"/.exec(codeNu(f))?.[1] ?? "";
+    for (const f of ["src/app/courses/[slug]/page.tsx", "src/app/api/races/detail/route.ts"]) {
+      assert.match(champs(f), /\binscription_url\b/, `${f} : inscription_url n'est pas lu`);
+      assert.match(champs(f), /\bsource_id\b/, `${f} : source_id n'est pas lu`);
+    }
+    assert.match(codeNu("src/app/api/races/detail/route.ts"), /const tickrace = mentionTickRace\(data as/);
+    // La lettre : le lien affiché est le lien TickRace quand il existe, comme la mention.
+    const route = codeNu("src/app/api/newsletter/weekly/route.ts");
+    assert.match(route, /url: estLienTickRacePacevo\(r\.inscription_url\) \? String\(r\.inscription_url\) : r\.registration_url/);
   });
 
   console.log(`\n${passed} réussi(s), ${fails.length} échec(s)`);
