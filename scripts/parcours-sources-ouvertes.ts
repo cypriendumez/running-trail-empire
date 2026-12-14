@@ -263,7 +263,8 @@ export const balisageGr = (b: string) =>
 /**
  * Département de la Haute-Loire : la base des itinéraires du PDESI (portail « Sports Nature Haute-Loire »),
  * servie par l'API Geotrek que le Département a ouverte à Pacevo le 03/12/2026, sous CC BY-ND 4.0, avec la
- * source « Département de la Haute-Loire », SANS les textes ni les photos (accord écrit, preuve hors dépôt).
+ * source « Département de la Haute-Loire », SANS les textes ni les photos (accord écrit, preuve hors dépôt). Second
+ * accord écrit du 07/12/2026 : trois conditions (src/lib/parcours/hauteLoire.ts) et traitements techniques validés.
  * Les identifiants ci-dessous sont ceux de l'API, relus le 03/12/2026 (/api/v2/structure/, /trek_practice/,
  * /trek_network/). Listes FERMÉES : une structure ou une pratique nouvelle reste dehors jusqu'à relecture.
  */

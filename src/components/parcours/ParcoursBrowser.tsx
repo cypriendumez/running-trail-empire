@@ -158,7 +158,9 @@ export function ParcoursBrowser({ initialSearch = "", exportGpx = false }: { ini
         toast.error(L["t.traceIncomplete"], { id: tid });
         return;
       }
-      window.dispatchEvent(new CustomEvent("te:loadRoute", { detail: { id: p.id, name: p.nom, activity: SPORT_ACTIVITY[p.sport], coordinates } }));
+      // L'attribution voyage avec le tracé : le GPX exporté depuis la carte « Tracer » la porte aussi (CC BY-ND : Haute-Loire).
+      window.dispatchEvent(new CustomEvent("te:loadRoute", { detail: { id: p.id, name: p.nom, activity: SPORT_ACTIVITY[p.sport], coordinates,
+        osm_type: p.osm_type, source: p.source, licence: p.licence, proprietaire: p.proprietaire } }));
       toast.success(L["t.traceLoaded"], { id: tid });
     } catch {
       toast.error(L["t.traceErr"], { id: tid });

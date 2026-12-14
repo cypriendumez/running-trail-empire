@@ -28,10 +28,10 @@ commune, bon sport, aucun doublon, aucune marque.
 - **L'application est vendue.** Une source n'entre que si SA page autorise par écrit l'usage commercial, la
   rediffusion et la modification, sous une licence compatible avec l'ODbL 1.0 (Licence Ouverte 1.0 ou 2.0,
   ODbL 1.0, CC0 ; CC BY 4.0 seulement après visa de @Trésorier). Pas de licence écrite = refus. Le doute = refus.
-  Seule exception : le Département de la Haute-Loire (CC BY-ND 4.0, accord écrit du 03/12/2026, décision de
+  Seule exception : le Département de la Haute-Loire (CC BY-ND 4.0, accord écrit du 03/12/2026 pour la licence, décision de
   Cyprien pour cette source SEULE, hors ODbL, chemin et distance jamais changés ; méthode, section 1). Elle ne
   vaut précédent pour aucune autre source.
-  Accord du 07/12/2026 : origine ET propriétaire cités, nom et numéro tels quels, mises à jour reprises. À chaque
+  Second accord écrit, du 07/12/2026 (traitements techniques validés, dont la simplification à moins de 5 m) : origine ET propriétaire cités, nom et numéro tels quels, mises à jour reprises. À chaque
   passage, lancer `npx tsx scripts/parcours-haute-loire-reprendre.ts` (à blanc, puis `--ecrire` dans la PR) :
   voir ops/parcours/SOURCES.md.
 - **Exclus, toujours** : FFRandonnée et ses comités (GR®, GRP®, PR®), Visorando, AllTrails, Strava, Komoot,

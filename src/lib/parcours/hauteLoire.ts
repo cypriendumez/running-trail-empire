@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 
 /**
- * LES PARCOURS DU DÉPARTEMENT DE LA HAUTE-LOIRE ET LEURS TROIS CONDITIONS (accord écrit du 07/12/2026).
+ * LES PARCOURS DU DÉPARTEMENT DE LA HAUTE-LOIRE ET LEURS TROIS CONDITIONS. Deux accords écrits du Département :
+ * le 03/12/2026, la licence CC BY-ND 4.0 et l'ouverture de l'API ; le 07/12/2026, les trois conditions ci-dessous
+ * et les traitements techniques validés (simplification d'affichage à moins de 5 m, distance du Département).
  *
  * Le Département a autorisé l'intégration de ses itinéraires (API Geotrek du PDESI, CC BY-ND 4.0) à trois
  * conditions, tenues ici et dans `scripts/parcours-sources-ouvertes.ts` (`lireHauteLoire`) :
@@ -24,23 +26,24 @@ export const HL_API = "https://admin.sportsnature.hauteloire.fr/api/v2";
 export const HL_PREFIXE_CLE = "ouv-haute-loire-";
 
 /**
- * PROPRIÉTAIRES repris (liste FERMÉE, relue à /api/v2/structure/ le 14/12/2026) : l'identifiant de l'API et le nom
- * CITÉ sur la fiche. Le nom est celui de l'API, seul le sigle est développé (« CC » = communauté de communes).
+ * PROPRIÉTAIRES repris (liste FERMÉE) : l'identifiant de l'API et le nom CITÉ sur la fiche, TEL QUE /api/v2/structure/
+ * le donne (relevé du 14/12/2026 : tests/fixtures/haute-loire-structure-2026-12-14.json). Aucun sigle développé, aucun
+ * article ajouté : on cite la structure comme le Département la nomme (« CD43 » est le Département lui-même).
  * Le n° 1, CDRP43, est le comité de la FFRandonnée : jamais repris. Une structure nouvelle reste dehors jusqu'à relecture.
  */
 export const HAUTE_LOIRE_STRUCTURES: Readonly<Record<number, string>> = {
-  2: "Département de la Haute-Loire",
-  3: "Communauté d'agglomération du Puy-en-Velay (CAPEV)",
-  4: "Communauté de communes Mézenc Loire Meygal",
-  5: "Communauté de communes Cayres Pradelles",
-  6: "Communauté de communes Brioude Sud Auvergne",
-  7: "Communauté de communes des Sucs",
-  8: "Communauté de communes Loire Semène",
-  10: "Communauté de communes Marches du Velay Rochebaron",
-  43: "Communauté de communes du Haut Lignon",
+  2: "CD43",
+  3: "CAPEV",
+  4: "CC Mézenc Loire Meygal",
+  5: "CC Cayres Pradelles",
+  6: "CC Brioude Sud Auvergne",
+  7: "CC des SUCS",
+  8: "CC Loire Semene",
+  10: "CC Marches du Velay Rochebaron",
+  43: "CC Haut Lignon",
   76: "Auzon Communauté",
-  109: "Communauté de communes Rives du Haut Allier",
-  110: "Communauté de communes Haut Pays du Velay",
+  109: "CC Rives du Haut Allier",
+  110: "CC Haut Pays du Velay",
 };
 /** Pratiques reprises : 6 Trail, 1 VTT, 14 Gravel, 2 Vélo, 15 Route des Savoir-Faire à vélo. Écartées : 4 Randonnées (PR), 8 Grandes Randonnées, 3 Équestre. */
 export const HAUTE_LOIRE_PRATIQUES: Readonly<Record<number, "Trail" | "VTT" | "Vélo (Route)">> = { 6: "Trail", 1: "VTT", 14: "VTT", 2: "Vélo (Route)", 15: "Vélo (Route)" };
@@ -215,15 +218,38 @@ export async function lireListe(lire: Lecteur): Promise<ItineraireApi[]> {
 }
 
 /**
- * L'empreinte du chemin publié aujourd'hui pour chaque itinéraire modifié, au plus `max` lectures (une par
- * itinéraire, une pause entre deux : l'API est celle du Département). Un itinéraire illisible est simplement
- * absent du résultat (il reste visible et sera relu au passage suivant).
+ * TOUR DE RÔLE des chemins à relire (pur : testé). Un itinéraire modifié dont le chemin est relu IDENTIQUE reste
+ * « modifié » jusqu'à la reprise dans data/ : prendre toujours les `max` premiers relirait chaque semaine les mêmes
+ * et laisserait les suivants jamais relus (famine, relecture du 14/12/2026). La liste est rangée par uuid et le
+ * départ avance de `max` chaque semaine (`semaine` : numéro de semaine depuis l'époque Unix) : en ⌈n / max⌉
+ * semaines, chaque itinéraire modifié a été relu.
  */
-export async function lireChemins(lire: Lecteur, aRelire: ItineraireApi[], max: number, pauseMs = 500): Promise<{ chemins: Map<string, string>; nonRelus: number }> {
+export function tourDeRole<T extends { uuid: string }>(aRelire: T[], max: number, semaine: number): T[] {
+  const n = aRelire.length;
+  if (n <= max) return aRelire;
+  const ranges = [...aRelire].sort((a, b) => (a.uuid < b.uuid ? -1 : a.uuid > b.uuid ? 1 : 0));
+  const depart = (((Math.floor(semaine) * max) % n) + n) % n;
+  return Array.from({ length: max }, (_, i) => ranges[(depart + i) % n]);
+}
+/** Le numéro de semaine (depuis le jeudi 01/01/1970) d'un instant : il change chaque semaine, à heure fixe. */
+export const semaineDe = (quand: Date): number => Math.floor(quand.getTime() / (7 * 86_400_000));
+
+/**
+ * L'empreinte du chemin publié aujourd'hui pour chaque itinéraire modifié, au plus `max` lectures (une par
+ * itinéraire, une pause entre deux : l'API est celle du Département), à tour de rôle (`tourDeRole`, semaine
+ * `semaine`). Un itinéraire illisible est simplement absent du résultat (il reste visible et sera relu au passage
+ * suivant). `echeance` (horodatage en ms, horloge `maintenant`) : aucune lecture ne COMMENCE après ; le reste est
+ * compté dans `nonRelus` et `interrompu` le dit (budget de temps de la fonction serveur).
+ */
+export async function lireChemins(lire: Lecteur, aRelire: ItineraireApi[], max: number, pauseMs = 500,
+  opts: { semaine?: number; echeance?: number; maintenant?: () => number } = {}): Promise<{ chemins: Map<string, string>; nonRelus: number; interrompu: boolean }> {
   const chemins = new Map<string, string>();
-  const lot = aRelire.slice(0, max);
+  const maintenant = opts.maintenant ?? Date.now;
+  const lot = tourDeRole(aRelire, max, opts.semaine ?? 0);
+  let interrompu = false;
   for (const [i, p] of lot.entries()) {
     if (i && pauseMs) await new Promise((res) => setTimeout(res, pauseMs));
+    if (opts.echeance != null && maintenant() >= opts.echeance) { interrompu = true; break; }
     try {
       const r = await lire(urlItineraire(p.id));
       if (!r.ok) continue;
@@ -231,7 +257,7 @@ export async function lireChemins(lire: Lecteur, aRelire: ItineraireApi[], max: 
       if (d.uuid === p.uuid && lignesDe(d.geometry).some((s) => s.length >= 2)) chemins.set(p.uuid, empreinteTrace(d.geometry));
     } catch { /* relu au passage suivant */ }
   }
-  return { chemins, nonRelus: aRelire.length - chemins.size };
+  return { chemins, nonRelus: aRelire.length - chemins.size, interrompu };
 }
 
 /** L'état relu, tel que la table `parcours_etat_source` le garde. */

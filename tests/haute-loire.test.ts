@@ -17,14 +17,15 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import {
   HAUTE_LOIRE_STRUCTURES, proprietaireDe, nomHauteLoire, distanceDuDepartement, empreinteTrace, validerListe, ErreurLectureHL,
-  etatsHL, modifiees, arretSiTropDeMasques, seuilMasques, appliquerEtats, traceMasque, lireListe, lireChemins, estFicheHL, URL_LISTE,
+  etatsHL, modifiees, tourDeRole, semaineDe, arretSiTropDeMasques, seuilMasques, appliquerEtats, traceMasque, lireListe, lireChemins, estFicheHL, URL_LISTE,
   type FicheHL, type ItineraireApi, type EtatLu,
 } from "../src/lib/parcours/hauteLoire";
 import { lireHauteLoire } from "../scripts/parcours-sources-ouvertes";
 import { champsHauteLoire, lireSource } from "../scripts/parcours-importer";
 import { SOURCES_OUVERTES } from "../scripts/parcours-sources-ouvertes";
 import { planReprise } from "../scripts/parcours-haute-loire-reprendre";
-import { creditTrace } from "../src/components/parcours/creditTrace";
+import { auditer } from "../scripts/parcours-auditer";
+import { creditTrace, mentionCourte } from "../src/components/parcours/creditTrace";
 import { PX } from "../src/components/parcours/parcoursI18n";
 import { cleHauteLoireDuCatalogue } from "../src/lib/parcours/catalogue";
 
@@ -48,7 +49,7 @@ const objet = (props: Record<string, unknown>, geometry: unknown = GEO) => ({ ge
 const api = (o: Partial<ItineraireApi> = {}): ItineraireApi => ({ id: 1, uuid: "u-1", name: { fr: "T01 - Suc de Chapteuil" }, structure: 4, practice: 6,
   networks: [], published: { fr: true }, length_2d: 10606.2, update_datetime: "2026-10-20T17:30:41+02:00", impracticable: false, ...o });
 const fiche = (o: Partial<FicheHL> = {}): FicheHL => ({ osm_id: 9_600_000_001, cle_source: "ouv-haute-loire-u-1", nom: "T01 - Suc de Chapteuil", distance_km: 10.61,
-  licence: "CC BY-ND 4.0", proprietaire: "Communauté de communes Mézenc Loire Meygal", maj_source: "2026-10-20T17:30:41+02:00", empreinte_source: empreinteTrace(GEO), ...o });
+  licence: "CC BY-ND 4.0", proprietaire: "CC Mézenc Loire Meygal", maj_source: "2026-10-20T17:30:41+02:00", empreinte_source: empreinteTrace(GEO), ...o });
 
 const catalogue = JSON.parse(readFileSync("data/parcours_certifies.json", "utf8")) as Record<string, unknown>[];
 const hl = catalogue.filter(estFicheHL);
@@ -57,13 +58,13 @@ const deploye = (JSON.parse(gunzipSync(readFileSync("data/parcours_certifies.min
 // ─── 1. Origine ET propriété ────────────────────────────────────────────────────────────────────────
 test("condition 1 : l'import porte le PROPRIÉTAIRE (champ structure) jusqu'à la fiche", () => {
   const [c] = lireHauteLoire([objet({})] as never[]);
-  assert.equal(c.hauteLoire?.proprietaire, "Communauté de communes Mézenc Loire Meygal", "le propriétaire n'est pas lu du champ structure");
+  assert.equal(c.hauteLoire?.proprietaire, "CC Mézenc Loire Meygal", "le propriétaire n'est pas lu du champ structure");
   assert.equal(lireHauteLoire([objet({ structure: 1 })] as never[]).length, 0, "le CDRP43 (FFRandonnée) entre comme propriétaire");
   assert.equal(proprietaireDe(999), null, "une structure inconnue reçoit un propriétaire");
-  assert.equal(proprietaireDe(2), "Département de la Haute-Loire");
+  assert.equal(proprietaireDe(2), "CD43");
   const src = SOURCES_OUVERTES.find((s) => s.cle === "haute-loire")!;
   const lu = lireSource(src, [objet({ structure: 109 })] as never[], { avecPr: false }).candidats[0];
-  assert.deepEqual(champsHauteLoire(lu), { nom: "T01 - Suc de Chapteuil", proprietaire: "Communauté de communes Rives du Haut Allier",
+  assert.deepEqual(champsHauteLoire(lu), { nom: "T01 - Suc de Chapteuil", proprietaire: "CC Rives du Haut Allier",
     maj_source: "2026-10-20T17:30:41+02:00", empreinte_source: empreinteTrace(GEO) }, "lireSource perd le propriétaire, la version ou l'empreinte");
   // Le site d'appel : la fiche acceptée reçoit ces champs.
   assert.match(nu("scripts/parcours-importer.ts"), /if \(c\.hauteLoire\) Object\.assign\(m, champsHauteLoire\(c\)\);/, "l'import n'écrit plus le propriétaire sur la fiche");
@@ -82,16 +83,54 @@ test("condition 1 : la fiche servie et le GPX citent l'origine ET le propriétai
   assert.match(nu("src/components/parcours/ParcoursBrowser.tsx"), /buildGpx\(p\.nom, coords, creditTrace\(p\)\)/, "le GPX n'est plus écrit avec le crédit complet");
 });
 
+test("condition 1 : la carte « Tracer » cite l'origine et la propriété (fiche, liste, GPX)", () => {
+  const p = { osm_type: "ouvert", source: "Département de la Haute-Loire, itinéraires du PDESI (12/2026)", licence: "CC BY-ND 4.0", proprietaire: "CC des SUCS" };
+  assert.equal(mentionCourte(p), "Département de la Haute-Loire · CC des SUCS", "la mention courte de la liste");
+  assert.equal(mentionCourte({ ...p, licence: "ODbL 1.0" }), undefined, "une mention courte pour une autre licence");
+  const tb = nu("src/components/trail/TrailBuilder.tsx");
+  // La fiche d'un parcours touché sur la carte : la ligne Propriété (libellé traduit dans les 5 langues).
+  assert.match(tb, /\{choisi\.proprietaire && <p [^>]*>\{P\["proprietaire"\]\} : \{choisi\.proprietaire\}<\/p>\}/, "la fiche de la carte « Tracer » ne cite pas le propriétaire");
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) assert.ok((PX[l] as Record<string, string>)["proprietaire"], `libellé « proprietaire » absent en ${l}`);
+  // La liste « autour d'ici » : origine et propriétaire des fiches CC BY-ND.
+  assert.match(tb, /propositions\.map\(\(p\) => \{[\s\S]{0,2500}\{mentionCourte\(p\) && <span [^>]*>\{mentionCourte\(p\)\}<\/span>\}/, "la liste « autour d'ici » ne cite ni l'origine ni le propriétaire");
+  // Le GPX du builder porte le crédit du parcours chargé.
+  assert.match(tb, /function buildGPX\(name: string, pts: LatLng\[\], elevations: number\[\], credit\?: string\)[\s\S]{0,900}<desc>\$\{echapperXml\(credit\)\}<\/desc>/, "buildGPX n'écrit pas le crédit");
+  assert.match(tb, /const gpx = buildGPX\(name, allPoints, elevations, creditCharge\);/, "l'export GPX du builder n'envoie pas le crédit");
+  const handler = tb.slice(tb.indexOf("const handler = (e: Event)"), tb.indexOf('window.addEventListener("te:loadRoute", handler)'));
+  assert.match(handler, /handleLoadRoute\(\{[\s\S]*\}\);[\s\S]*setCreditCharge\(creditTrace\(detail\)\);/, "le parcours chargé depuis la liste ne garde pas son crédit (ou handleLoadRoute l'efface après)");
+  // ParcoursBrowser envoie source, licence et propriétaire avec le tracé.
+  const pb = nu("src/components/parcours/ParcoursBrowser.tsx");
+  assert.match(pb, /new CustomEvent\("te:loadRoute", \{ detail: \{[^}]*osm_type: p\.osm_type, source: p\.source, licence: p\.licence, proprietaire: p\.proprietaire \} \}\)/, "te:loadRoute ne transporte pas l'attribution");
+});
+
 test("condition 1 : mentions légales (5 langues), data/LICENCE.md et pied de page citent les propriétaires", () => {
   const legal = readFileSync("src/app/legalI18n.ts", "utf8");
   assert.equal((legal.match(/"Département de la Haute-Loire[^"]*CC BY-ND 4\.0[^"]*(appartient à la collectivité|belongs to the local authority|gehört der Gebietskörperschaft|pertenece a la entidad local|pertence à entidade local)[^"]*GPX/g) ?? []).length, 5,
     "une langue des mentions légales ne cite pas le propriétaire de chaque itinéraire");
   const licence = readFileSync("data/LICENCE.md", "utf8");
-  for (const nom of ["Communauté d'agglomération du Puy-en-Velay", "Auzon Communauté", "Rives du Haut Allier", "Haut Pays du Velay"])
-    assert.ok(licence.includes(nom), `data/LICENCE.md ne cite pas ${nom}`);
+  for (const nom of Object.values(HAUTE_LOIRE_STRUCTURES))
+    assert.ok(licence.replace(/\s+/g, " ").includes(nom), `data/LICENCE.md ne cite pas ${nom}`);
   assert.match(licence, /champ `proprietaire`/);
   const pied = readFileSync("src/components/parcours/parcoursI18n.ts", "utf8");
   assert.equal((pied.match(/"attrPost": "[^"]*Haute-Loire \(CC BY-ND 4\.0, [^"]*ODbL\) [^"]*(propriétaires|own|gehören|propietarias|proprietárias)/g) ?? []).length, 5, "le pied de la page Parcours ne cite pas les propriétaires dans une langue");
+});
+
+test("condition 1 : chaque propriétaire est nommé TEL QUE l'API /structure/ le donne (relevé daté du 14/12/2026)", () => {
+  const releve = JSON.parse(readFileSync("tests/fixtures/haute-loire-structure-2026-12-14.json", "utf8")) as
+    { releve_le: string; count: number; next: unknown; results: { id: number; name: string }[] };
+  assert.equal(releve.releve_le, "2026-12-14");
+  assert.equal(releve.results.length, releve.count, "relevé tronqué");
+  assert.equal(releve.next, null, "relevé incomplet (page suivante)");
+  const parApi = new Map(releve.results.map((r) => [r.id, r.name]));
+  const repris = Object.entries(HAUTE_LOIRE_STRUCTURES);
+  assert.equal(repris.length, 12, `${repris.length} structures reprises`);
+  for (const [id, nom] of repris) {
+    assert.ok(parApi.has(Number(id)), `structure ${id} absente du relevé de l'API`);
+    assert.equal(nom, parApi.get(Number(id)), `structure ${id} : « ${nom} » au lieu de « ${parApi.get(Number(id))} » (nom de l'API)`);
+  }
+  // Le CDRP43 (FFRandonnée) est dans l'API, jamais parmi les propriétaires repris.
+  assert.equal(parApi.get(1), "CDRP43");
+  assert.ok(!(1 in HAUTE_LOIRE_STRUCTURES), "le CDRP43 est repris");
 });
 
 test("en vrai : chaque fiche de la Haute-Loire (catalogue ET fichier déployé) a son propriétaire de la liste fermée", () => {
@@ -100,6 +139,18 @@ test("en vrai : chaque fiche de la Haute-Loire (catalogue ET fichier déployé) 
   for (const p of hl) assert.ok(permis.has(String(p.proprietaire)), `${p.nom} : propriétaire « ${p.proprietaire} »`);
   assert.equal(deploye.length, hl.length, "le .min.json.gz n'a pas les mêmes fiches de la Haute-Loire (relancer parcours-compacter)");
   for (const p of deploye) assert.ok(permis.has(String(p.proprietaire)) && p.maj_source && p.empreinte_source, `${p.nom} : propriétaire, version ou empreinte absents du fichier déployé`);
+});
+
+test("condition 2 : l'audit du catalogue ne retouche ni le nom ni le sport d'une fiche CC BY-ND", () => {
+  const hl = { osm_id: 9_600_000_002, nom: "GRAVEL TOUR 2", sport: "VTT", distance_km: 42, denivele_positif_m: 600, depart: "Yssingeaux", arrivee: "Yssingeaux", licence: "CC BY-ND 4.0" };
+  const vtt = { ...hl, osm_id: 9_600_000_003, nom: "VTT240" };
+  const autre = { ...hl, osm_id: 5, licence: "ODbL 1.0" };
+  const { gardes, noms, retires } = auditer([hl, vtt, autre] as never[], { "9600000002": { type: "route", route: "hiking", name: "Autre nom" } } as never);
+  assert.equal(retires.length, 0);
+  assert.equal(gardes.find((p) => p.osm_id === hl.osm_id)?.nom, "GRAVEL TOUR 2", "l'audit change la casse du nom du Département");
+  assert.equal(gardes.find((p) => p.osm_id === hl.osm_id)?.sport, "VTT", "l'audit change le sport d'une fiche CC BY-ND");
+  assert.equal(gardes.find((p) => p.osm_id === vtt.osm_id)?.nom, "VTT240", "l'audit ajoute la commune au nom du Département");
+  assert.deepEqual(noms.map((n) => n.id), [5], "seul le nom de la fiche hors CC BY-ND est réparé");
 });
 
 // ─── 2. Nom et numéro tels quels ───────────────────────────────────────────────────────────────────
@@ -148,6 +199,10 @@ test("condition 3 : impraticable, retiré, dépublié, republié → masqué ; n
   assert.equal(e({ published: { fr: false } }).raison, "dépublié ou hors des listes relues");
   assert.equal(e({ structure: 1 }).masque, true, "passé au CDRP43 (FFRandonnée), il reste proposé");
   assert.equal(e({ networks: [2] }).masque, true, "passé au réseau PR, il reste proposé");
+  // Une fiche reprise (Trail) que le Département passe en Randonnée (4) ou en Équestre (3) sort des pratiques reprises.
+  assert.equal(e({ practice: 4 }).raison, "dépublié ou hors des listes relues", "passée en Randonnée, elle reste proposée");
+  assert.equal(e({ practice: 3 }).masque, true, "passée en Équestre, elle reste proposée");
+  assert.equal(e({ practice: 14 }).masque, false, "passée en Gravel (pratique reprise), elle est masquée");
   // Une version plus récente : distance changée → masquée ; chemin changé (relu) → masquée ; non relu → visible.
   const recent = "2026-12-14T16:10:38+01:00";
   assert.equal(e({ update_datetime: recent, length_2d: 11200 }).raison, "nouvelle version à reprendre", "une nouvelle distance du Département reste affichée avec l'ancienne");
@@ -161,7 +216,7 @@ test("condition 3 : impraticable, retiré, dépublié, republié → masqué ; n
   const renomme = e({ name: { fr: "T01 - Suc de Chapteuil (variante)" }, structure: 7 });
   assert.equal(renomme.masque, false);
   assert.equal(renomme.nom, "T01 - Suc de Chapteuil (variante)", "le nouveau nom du Département n'est pas repris");
-  assert.equal(renomme.proprietaire, "Communauté de communes des Sucs", "le nouveau propriétaire n'est pas repris");
+  assert.equal(renomme.proprietaire, "CC des SUCS", "le nouveau propriétaire n'est pas repris");
   assert.equal(e({ name: { fr: "T01 -  Suc de Chapteuil" } }).nom, null, "deux espaces dans l'API passent pour un nouveau nom");
 });
 
@@ -263,6 +318,38 @@ test("condition 3 : la reprise dans data/ suit le Département, sans jamais chan
   assert.equal(lus.length, 2, "plus de lectures que le plafond");
   assert.deepEqual([...c2.keys()], ["u-1"]);
   assert.equal(nonRelus, 2);
+});
+
+test("condition 3 : les chemins modifiés sont relus À TOUR DE RÔLE, dans un budget de temps, et un manque se journalise", async () => {
+  // 7 itinéraires modifiés, 3 lectures par semaine : en 3 semaines, chacun a été relu (avant : toujours les 3 mêmes).
+  const sept = Array.from({ length: 7 }, (_, i) => ({ uuid: `u-${i}` }));
+  const vus = new Set<string>();
+  for (const sem of [2900, 2901, 2902]) {
+    const lot = tourDeRole(sept, 3, sem);
+    assert.equal(lot.length, 3, "le plafond n'est pas tenu");
+    assert.equal(new Set(lot.map((x) => x.uuid)).size, 3, "un itinéraire est lu deux fois dans la même semaine");
+    for (const x of lot) vus.add(x.uuid);
+  }
+  assert.equal(vus.size, 7, `famine : ${7 - vus.size} itinéraire(s) jamais relu(s) en 3 semaines`);
+  assert.notDeepEqual(tourDeRole(sept, 3, 2900), tourDeRole(sept, 3, 2901), "la semaine suivante relit les mêmes");
+  assert.deepEqual(tourDeRole(sept.slice(0, 2), 3, 2900), sept.slice(0, 2), "sous le plafond, tout est relu");
+  assert.equal(semaineDe(new Date("2026-12-14T04:40:00Z")) + 1, semaineDe(new Date("2026-12-21T04:40:00Z")), "deux lundis de suite ne donnent pas deux semaines successives");
+  // Budget : à l'échéance, plus aucune lecture ne commence ; le reste est compté et l'arrêt est dit.
+  let horloge = 0; const lus: string[] = [];
+  const r = await lireChemins(async (u) => { lus.push(u); horloge += 10; return new Response(JSON.stringify({ uuid: "u-1", geometry: GEO })); },
+    [api({ id: 1 }), api({ id: 2, uuid: "u-2" }), api({ id: 3, uuid: "u-3" })], 30, 0, { echeance: 15, maintenant: () => horloge });
+  assert.equal(lus.length, 2, `${lus.length} lecture(s) : l'échéance n'arrête rien`);
+  assert.equal(r.interrompu, true, "l'arrêt au budget n'est pas signalé");
+  assert.equal(r.nonRelus, 2);
+  const sansBudget = await lireChemins(async () => new Response("{}"), [api({ id: 1 })], 30, 0);
+  assert.equal(sansBudget.interrompu, false);
+  // Au site d'appel : la route tourne chaque semaine, tient un budget sous maxDuration, et journalise un manque.
+  const route = nu("src/app/api/cron/parcours-haute-loire/route.ts");
+  assert.match(route, /lireChemins\(lireChemin, aRelire, MAX_CHEMINS, 500,\s*\{ semaine: semaineDe\(new Date\(debut\)\), echeance: debut \+ BUDGET_MS \}\)/, "la route ne passe ni la semaine ni l'échéance");
+  const budget = Number(/const BUDGET_MS = ([\d_]+);/.exec(route)?.[1].replace(/_/g, ""));
+  const duree = Number(/export const maxDuration = (\d+);/.exec(route)?.[1]) * 1000;
+  assert.ok(budget > 0 && budget + 10_000 + 5_000 <= duree, `budget ${budget} ms trop long pour maxDuration ${duree} ms (lecture de 10 s et écriture)`);
+  assert.match(route, /if \(interrompu \|\| nonRelus > 0\) \{\s*await journaliserEchecUneFois\(/, "des chemins non relus ne se journalisent pas");
 });
 
 (async () => {

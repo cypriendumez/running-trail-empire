@@ -99,7 +99,9 @@ cités ci-dessous : un jeu relu dont rien n'a été retenu ne l'est pas.
 ### Département de la Haute-Loire (licence CC BY-ND 4.0, hors ODbL)
 
 - **Département de la Haute-Loire, itinéraires du PDESI (12/2026)** — CC BY-ND 4.0 (https://sportsnature.hauteloire.fr).
-  Licence accordée par écrit par le Département le 03/12/2026 ; l'adresse ci-dessus est celle du portail des itinéraires.
+  Deux accords écrits du Département : le 03/12/2026, la licence (CC BY-ND 4.0) et l'ouverture de son API ; le 07/12/2026,
+  les trois conditions ci-dessous et les traitements techniques (simplification d'affichage à moins de 5 m, distance du
+  Département, dénivelé IGN). L'adresse ci-dessus est celle du portail des itinéraires.
   Texte de la licence : https://creativecommons.org/licenses/by-nd/4.0/deed.fr. Itinéraires de trail, de VTT et de vélo du Plan départemental des espaces,
   sites et itinéraires, mis à la disposition de Pacevo par le Département le 03/12/2026, avec la mention de la
   source « Département de la Haute-Loire ». Ni les textes ni les photographies ne sont repris ; les itinéraires
@@ -111,14 +113,15 @@ version modifiée de l'itinéraire. Pacevo ne change ni le parcours ni la distan
 le tracé est simplifié pour l'affichage (écart maximal inférieur à 5 m) et son dénivelé est mesuré à l'IGN.
 Un itinéraire en morceaux disjoints n'est pas repris : il faudrait en recoudre les trous par des traits droits.
 
-Accord écrit du Département du 07/12/2026, trois conditions tenues par Pacevo :
+Second accord écrit du Département, du 07/12/2026 (le premier, du 03/12/2026, accorde la licence) : traitements
+techniques validés, et trois conditions tenues par Pacevo :
 
 - Origine et propriété : chaque itinéraire cite le Département de la Haute-Loire (champ `source`) ET la
   collectivité qui en est propriétaire (champ `proprietaire`, d'après le champ `structure` de l'API du
-  Département), sur sa fiche, dans son GPX et ici. Propriétaires : le Département de la Haute-Loire, la
-  Communauté d'agglomération du Puy-en-Velay et les communautés de communes Mézenc Loire Meygal, Cayres
-  Pradelles, Brioude Sud Auvergne, des Sucs, Loire Semène, Marches du Velay Rochebaron, du Haut Lignon,
-  Rives du Haut Allier et Haut Pays du Velay, et Auzon Communauté.
+  Département), sur sa fiche, dans son GPX et ici. Propriétaires, nommés tels que l'API du Département les
+  donne (relevé de `/api/v2/structure/` du 14/12/2026) : CD43, CAPEV, CC Mézenc Loire Meygal, CC Cayres
+  Pradelles, CC Brioude Sud Auvergne, CC des SUCS, CC Loire Semene, CC Marches du Velay Rochebaron,
+  CC Haut Lignon, CC Rives du Haut Allier, CC Haut Pays du Velay et Auzon Communauté.
 - Nom et numéro : le nom de l'itinéraire est celui du Département, numéro compris (« T01 - … »), sans
   aucune retouche.
 - Mises à jour : chaque semaine, Pacevo relit l'API du Département : un itinéraire déclaré impraticable,

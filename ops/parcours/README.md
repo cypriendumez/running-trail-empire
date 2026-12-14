@@ -32,7 +32,7 @@ ci-dessous), hors ODbL.
 | CC0, domaine public déclaré par le producteur | acceptée |
 | CC BY 4.0 | à faire viser par `@Trésorier` avant tout import ; **jusqu'à une décision écrite de Cyprien inscrite ici (après avis de `@LegalWatch` sur le texte intégral), piste seulement, jamais importée** |
 | CC BY-SA, CC BY-ND, CC BY-NC (et toute clause « non commercial ») | **refusée** |
-| CC BY-ND 4.0 du **Département de la Haute-Loire** (accord écrit du 03/12/2026) | **acceptée par décision écrite de Cyprien du 03/12/2026**, pour cette source SEULE : parcours hors ODbL (`data/LICENCE.md`), chemin jamais changé (seule la simplification d'affichage, écart maximal < 5 m ; distance du Département ; itinéraire en morceaux disjoints écarté), ni textes ni photos. Ne vaut précédent pour aucune autre source |
+| CC BY-ND 4.0 du **Département de la Haute-Loire** (accords écrits du 03/12/2026, licence, et du 07/12/2026, trois conditions et traitements techniques validés) | **acceptée par décision écrite de Cyprien du 03/12/2026**, pour cette source SEULE : parcours hors ODbL (`data/LICENCE.md`), chemin jamais changé (seule la simplification d'affichage, écart maximal < 5 m ; distance du Département ; itinéraire en morceaux disjoints écarté), ni textes ni photos. Ne vaut précédent pour aucune autre source |
 | Aucune licence écrite, « tous droits réservés », CGU qui interdisent l'extraction ou la réutilisation | **refusée** |
 | API sans licence de réutilisation (Geotrek compris) | **refusée** tant qu'un accord écrit n'est pas arrivé |
 | Jeu republié par un tiers (demande CADA, agrégateur, « miroir ») | **refusée** : seul le producteur fait foi |

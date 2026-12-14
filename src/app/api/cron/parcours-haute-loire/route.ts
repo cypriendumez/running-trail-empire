@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { UA_PACEVOBOT } from "@/lib/races/robot";
-import { lireListe, lireChemins, modifiees, etatsHL, arretSiTropDeMasques, seuilMasques, ErreurLectureHL } from "@/lib/parcours/hauteLoire";
+import { lireListe, lireChemins, semaineDe, modifiees, etatsHL, arretSiTropDeMasques, seuilMasques, ErreurLectureHL } from "@/lib/parcours/hauteLoire";
 import { fichesHauteLoireDuCatalogue, oublierEtatsHauteLoire } from "@/lib/parcours/etatHauteLoire";
 
 /**
@@ -25,10 +25,14 @@ import { fichesHauteLoireDuCatalogue, oublierEtatsHauteLoire } from "@/lib/parco
  * 500 pour ce qui ne passera pas seul (forme de l'API changée, seuil dépassé, refus de la base).
  */
 const MAX_CHEMINS = 30;
+/** Budget de temps des lectures de chemins, compté depuis l'appel : sous `maxDuration` (60 s), avec la marge de
+ *  l'écriture. Une lecture de chemin dure au plus 10 s : la dernière commencée finit avant 45 s. */
+const BUDGET_MS = 35_000;
 const SOURCE = "parcours-haute-loire";
 const URL_ROUTE = "/api/cron/parcours-haute-loire";
 
 export async function GET(req: Request) {
+  const debut = Date.now();
   const attendu = process.env.CRON_SECRET;
   if (!attendu || req.headers.get("authorization") !== `Bearer ${attendu}`) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
@@ -57,7 +61,15 @@ export async function GET(req: Request) {
   }
 
   const aRelire = modifiees(fiches, liste);
-  const { chemins, nonRelus } = await lireChemins(lire, aRelire, MAX_CHEMINS);
+  const lireChemin = (u: string) => fetch(u, { headers: { "User-Agent": UA_PACEVOBOT, Accept: "application/json" }, signal: AbortSignal.timeout(10_000), cache: "no-store" });
+  const { chemins, nonRelus, interrompu } = await lireChemins(lireChemin, aRelire, MAX_CHEMINS, 500,
+    { semaine: semaineDe(new Date(debut)), echeance: debut + BUDGET_MS });
+  // Des chemins non relus ne masquent rien (la fiche reste visible) : on le DIT, pour qu'une famine ou un budget
+  // trop court se voie dans /admin au lieu de laisser une nouvelle version jamais vérifiée.
+  if (interrompu || nonRelus > 0) {
+    await journaliserEchecUneFois(admin, { source: SOURCE, url: URL_ROUTE,
+      message: `avertissement : ${nonRelus} chemin(s) modifié(s) non relu(s) sur ${aRelire.length}${interrompu ? ` (arrêt propre : budget de ${BUDGET_MS / 1000} s atteint)` : ""} ; relus à tour de rôle les semaines suivantes`.slice(0, 500) });
+  }
   const etats = etatsHL(fiches, liste, chemins);
   const arret = arretSiTropDeMasques(etats, max);
   if (arret) return grave(arret);
@@ -79,7 +91,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     ok: true, fiches: fiches.length, itineraires: liste.length, ecrit: etats.length, masques,
     nomsChanges: etats.filter((e) => e.nom).length, proprietairesChanges: etats.filter((e) => e.proprietaire).length,
-    modifiees: aRelire.length, cheminsNonRelus: nonRelus,
+    modifiees: aRelire.length, cheminsNonRelus: nonRelus, budgetAtteint: interrompu,
     aReprendre: etats.filter((e) => e.raison === "nouvelle version à reprendre" || e.nom || e.proprietaire).length,
   });
 }
