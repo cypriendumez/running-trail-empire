@@ -4,6 +4,58 @@
 demande. Fichier PUBLIC : aucune donnée personnelle, aucun chiffre non sourcé, aucune faille non corrigée.
 Ce qui est privé est désigné par son dossier dans `~/Desktop/Pacevo/`, jamais recopié.*
 
+## Semaine du 04/12/2026 au 14/12/2026
+
+Passage de `@Atlas` dans la routine Direction du lundi 14/12. Le passage prévu le vendredi 11/12 n'a laissé aucune trace : le dernier commit de `origin/direction/2026-11-27` datait du 04/12. Verdict d'ensemble : **RENVOYÉ**.
+- Aucune des 54 PR créées depuis le 04/12 (#141 à #194) ne porte de visa de directeur au format exigé (tag, verdict, grille, « Ce que je n'ai pas pu vérifier », « Pour @Atlas »). #146 (Sécurité et veille) cite `@Architect` et `@Mercator` en une phrase chacun, sans grille. #182 (Gazette) est en brouillon « [Sans visa] » après deux RENVOYÉ de `@Maestro`. 50 des 54 PR viennent de sessions de Cyprien.
+- #115 (« [À REVOIR] ») a été fusionnée le 07/12 par le compte propriétaire : décision de Cyprien, rapportée sans être jugée. La routine `@Dossard` (n°83, jeudi 2 h) et `@Themis` (n°84) figurent donc sur `main` (`ops/direction/README.md`, `ops/direction/routines/dossard.md`) sans correction de `ops/CONSTITUTION.md` (les corrections 16 à 18 couvrent Cartographe, les mentions et le studio vidéo). À trancher par Cyprien : écrire la correction, ou retirer la routine.
+- Fusion de `main` dans la branche Direction (ce passage) : `@Strategos` l'a RENVOYÉE (trois leçons du 04/12 supprimées, bloc en double dans `WeatherChip.tsx`). Corrigé : leçons rétablies à l'identique de `f792737b`, `git diff origin/main --stat -- . ':!ops'` vide, leçon du 14/12 ajoutée. Visa non redemandé.
+- `ops/greffier/API-MONTRES.md` : `@Trésorier` a RENVOYÉ l'en-tête (portée du Strava MCP omise, deux « relevé le plus récent », « page inchangée » de Garmin trop fort). Corrigé ; visa non redemandé. Le BLOQUÉ des 27/11 et 04/12 (aucun accès web) est levé selon `@Trésorier`, qui dit avoir relu lui-même les pages le 14/12 ; `@Atlas` n'a pas pu le vérifier.
+- Routines : seuls deux passages sont prouvés, Sécurité et veille (05/12, #146) et Gazette (06/12, #182). Aucune PR de la Gazette pour le 13/12 ; aucune PR de Coach, Bugs, Blog, Cartographe ni Dossard depuis le 07/12 : ni prouvé ni infirmé, journaux à lire.
+- Leçons manquantes : « passage Direction sans trace » (20/11 puis 11/12, cause à établir par le journal), rechute de la Gazette sur la leçon du 27/11 (#182), causes des deux premiers RENVOYÉ de #146, leçons du 04/12 sur #117, #114 et le complément de la Gazette.
+
+Sources : API REST GitHub (PR #115 à #194, `actions/runs` depuis le 07/12 : 125 passages tous réussis, 19 workflows), `git log origin/main --since=2026-12-08` (vide), https://pacevo.fr/version.json (14/12 : `8310cedf`, tête de `main`).
+
+### PR de la semaine
+
+53 fusionnées (#141 à #194 sauf #146 et #182, plus #115 fusionnée le 07/12), aucune fermée sans fusion, aucune créée ni fusionnée depuis le 07/12. Six PR ouvertes, toutes depuis plus de 7 jours : #65 (22 j), #66 (21 j), #73 (17 j), #112 (15 j), #146 (9 j), #182 (8 j). Visa au format : NON pour toutes.
+
+| Pôle | Directeur | PR | Remarque |
+|---|---|---|---|
+| H | `@Trésorier` | #141 à #148, #165, #194 | Droits des abonnés, rétractation et remboursement Google Play, accord Gemini, confidentialité |
+| E | `@Maestro` | #149, #150, #153 à #156, #160, #161, #164, #166 à #169, #171 à #174, #180, #182 à #184, #186, #187, #189 à #193 | Interface, i18n (20 PR touchent un fichier i18n), messagerie, ligues, social |
+| I | `@Oracle` (+ `@Trésorier`) | #115, #159, #162, #176, #178, #179, #181 | Parcours, courses, PPS, résultats |
+| C | `@HeadCoach` | #163, #170, #172, #175, #177, #185 | Santé, cours (VMA, FC max), objectif, prédictions ; SQL 053 remis à Cyprien (#177) |
+| D / F | `@Architect`, `@Mercator` | #146 | Sécurité et veille, visas résumés |
+| B | `@Chancelier` | #151, #152 | Consigne du courrier |
+| A | `@Strategos` | #157, #158 | Mentions nues retirées (correction 17) |
+| F | `@Mercator` | #188 | Studio vidéo (correction 18) |
+
+### Renvoyé à un pôle
+
+- **Cyprien** : `@Dossard` et `@Themis` sur `main` sans correction de la constitution.
+- **Pôle A** : inscrire les leçons manquantes (causes à vérifier d'abord) ; redemander `@Strategos`.
+- **Pôle H** : redemander `@Trésorier` sur l'en-tête de `API-MONTRES.md` ; Strava → intervals.icu → Gemini toujours non vérifié.
+- **Pôle E** : Gazette du 13/12 à lire dans le journal ; #182 reste en brouillon.
+- **Pôles D et F** : recopier les verdicts de #146 au format complet.
+- **Visas des PR de session** : décision attendue de Cyprien depuis le 13/11.
+
+### Dépendances entre pôles
+
+- Texte du plan et montre : #149 et #184 touchent `src/lib/watch/intervals.ts` ; aucun visa `@Architect`.
+- Fonctions de l'IA : #149, #165, #184 ; aucun visa `@Conductor`.
+- Textes légaux : #115, #141, #165, #189, #193, #194 ; aucun visa au format `@Trésorier`.
+- SQL 053 (#177) et 054 (#193) remis à Cyprien : exécution non vérifiée ici.
+- CSP : `next.config.ts` autorise encore des hôtes de tuiles (`*.mapbox.com`, `server.arcgisonline.com`) que `src/` n'appelle pas selon `@Atlas` (grep du 14/12) : `@Architect`.
+
+### Ce qui attend le GO de Cyprien
+
+`@Dossard` et `@Themis` ; PR ouvertes depuis plus de 7 jours (#65, #66, #73, #112, #146, #182) ; SQL 053 et 054 ; CSP ; visas des PR de session ; lecture des journaux des routines. Production : rien à déployer.
+
+### Pour @Nexus (une ligne)
+
+Semaine du 04/12 au 14/12, RENVOYÉ : 54 PR sans visa au format ; `@Dossard` et `@Themis` sur `main` sans correction de la constitution ; Direction du 11/12 et Gazette du 13/12 sans trace ; corrections `@Strategos` et `@Trésorier` faites, visas non redemandés ; production à jour (`8310cedf`).
+
 ## Semaine du 27/11/2026 au 04/12/2026
 
 Passage de `@Atlas` dans la routine Direction du 04/12. Verdict d'ensemble : **RENVOYÉ**.

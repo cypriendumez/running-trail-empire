@@ -46,15 +46,6 @@ const CLE_PLUS_TARD = "pacevo_meteo_plus_tard";
 const CLE_ACCORDE = "pacevo_meteo_accorde";
 type Etat = "attente" | "demander" | "refuse" | "pret";
 
-/* ⚠️ LA POSITION N'EST JAMAIS DEMANDÉE SANS EXPLICATION (03/12/2026, App Store 5.1.1 et Google Play).
- * La puce ouvrait la fenêtre du système dès l'arrivée sur le tableau de bord, sans dire pourquoi.
- * Désormais : autorisation DÉJÀ accordée → la météo comme avant ; refusée → rien (on ne harcèle
- * pas) ; pas encore décidée, ou navigateur qui ne sait pas le dire → une puce « Météo près de
- * toi » qui ouvre une explication, et la fenêtre du système ne s'ouvre qu'après « Autoriser ».
- * « Pas maintenant » la range pour la session (sessionStorage : un simple choix, aucune donnée). */
-const CLE_PLUS_TARD = "pacevo_meteo_plus_tard";
-type Etat = "attente" | "demander" | "refuse" | "pret";
-
 export function WeatherChip() {
   const { lang } = useT();
   const d = METEO_POSITION_I18N[lang] ?? METEO_POSITION_I18N.fr;

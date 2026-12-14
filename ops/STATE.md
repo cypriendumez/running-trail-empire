@@ -1,11 +1,20 @@
 # État de l'équipe d'agents Pacevo
 
-*Tenu par `@Nexus`. Mis à jour le 04/12/2026 vers 6 h (routine Direction : relevé corrigé par `@Atlas`, revérifié par commandes par `@Nexus`) ; auparavant le 27/11/2026 (routine Direction) et le 13/11/2026 à 7 h ; retouché en session le 16/11/2026 (production, PR #47, #51, #54, #55 et #56) et le 19/11/2026 (contrôle des agents : journaux des routines, tâches du Mac, GitHub Actions). Chaque ligne dit ce qui TOURNE VRAIMENT,
+*Tenu par `@Nexus`. Mis à jour le 14/12/2026 (routine Direction du lundi, qui remplace le passage du vendredi 11/12 resté sans trace ; relevé par commandes ci-dessous, point de `@Nexus`) ; auparavant le 04/12/2026 vers 6 h (routine Direction : relevé corrigé par `@Atlas`, revérifié par commandes par `@Nexus`) ; auparavant le 27/11/2026 (routine Direction) et le 13/11/2026 à 7 h ; retouché en session le 16/11/2026 (production, PR #47, #51, #54, #55 et #56) et le 19/11/2026 (contrôle des agents : journaux des routines, tâches du Mac, GitHub Actions). Chaque ligne dit ce qui TOURNE VRAIMENT,
 pas ce qui est prévu : un agent écrit dans la constitution mais sans routine planifiée n'existe pas.*
 
 > ⚠️ **Dépôt PUBLIC** (`cypriendumez/running-trail-empire`). Rien de personnel, de comptable ni
 > de sécurité non corrigée ici : mails, factures, papiers, briefings et sauvegardes vivent
 > UNIQUEMENT dans `~/Desktop/Pacevo/` (hors git). `.gitignore` bloque ces dossiers sous `ops/`.
+
+## Relevé du 14/12/2026 (routine Direction, commandes de ce passage)
+
+- **Production** : pacevo.fr sert `8310cedf` (`version.json`), la tête de `main` (fusion de #194, le 07/12 à 19 h 34). Aucun commit sur `main` depuis 7 jours : rien n'a été fusionné entre le 07/12 et le 14/12. Pas de retard de code.
+- **PR ouvertes (6), toutes en attente de Cyprien depuis plus de 7 jours : file bloquée** : #65 (Gazette du 23/11, brouillon « [Sans visa] », 22 jours), #66 (Coach du 23/11, brouillon « [Sans visa] », 21 jours), #73 (Direction du 27/11, 17 jours : c'est la branche de ce passage), #112 (Gazette du 30/11, 15 jours), #146 (Sécurité et veille du 05/12, 9 jours), #182 (Gazette du 07/12, brouillon « [Sans visa] », 8 jours).
+- **PR fusionnées depuis le 07/12** : #184 à #194 et #115 le 07/12 (toutes des sessions de Cyprien, sauf #115 « [À REVOIR] » et #188, studio vidéo) ; aucune depuis. Aucune PR fermée sans fusion cette semaine.
+- **Routines** : seule trace d'une routine cette semaine : Gazette (#182, 06/12 au soir). Aucune PR « Coach : », « Bugs : », « Blog : » ni de `@Cartographe` ou `@Dossard` depuis le 07/12 : leur passage n'est ni prouvé ni infirmé depuis le cloud (journaux illisibles, limite hebdomadaire possible) ; état inchangé, à lire par Cyprien.
+- **GitHub Actions** (19 workflows, 5 derniers passages de chacun) : tous réussis, y compris `sync-coach` (14/12 05:32 UTC), `vigie` (14/12 08:03 UTC) et `sauvegarde` (13/12 17:58 UTC, dans les 8 jours). `appli-ios` et `appli-android` : dernier passage le 03/12 (sur PR, normal). Aucun échec.
+- **`@Concierge` et `@TimeMachine`** : tâches du Mac, invisibles depuis le cloud ; état inchangé faute de preuve.
 
 ## Calendrier
 
@@ -89,9 +98,9 @@ PR de la semaine viennent de sessions de Cyprien, sauf #73 et #112. Le relevé b
 | 7 | `@SafeRun` | **EXÉCUTÉ** | 16/11 (Coach) : `kine.crash`, `douleurs-course` et `sante` verts ; Kiné IA toujours retiré ; rien à corriger (PR #54). 30/11 : passage Coach sans trace, journal non lu. |
 | 8 | `@Sweeper` | **EXÉCUTÉ** | 08/11 : pacevo.fr joignable depuis le cloud, aucun défaut sur 24 h. Journal du 16/11 à 23 h lu le 19/11 : vrai RAS. Du 17/11 à 23 h au 19/11 à 6 h : quatre passages refusés par la limite hebdomadaire. Depuis le 20/11 (04/12 compris) : aucune PR « Bugs », journaux non lus. |
 | 9 | `@Bunker` | **EXÉCUTÉ** | 08/11 : 23 → 9 failles de dépendances, Next.js 16.4.5, déployé. Restent `zod` (importé nulle part) et la chaîne ESLint (non utilisée). Prochain passage : 05/12. |
-| 10 | `@Vault` | PLANIFIÉ | Sécurité, le 05/12 à 4 h. Lecture seule ; une faille non corrigée ne va jamais dans le dépôt. |
+| 10 | `@Vault` | **EXÉCUTÉ** | 05/12 (Sécurité et veille, PR #146, ouverte) : points de sécurité de la base relevés ; détail dans le compte rendu privé de la routine, jamais dans le dépôt. Lecture seule. |
 | 21 | `@Plume` | **EXÉCUTÉ** | 09/11 : PR #6 fusionnée et en ligne. 15/11 (3 h) : PR #50 « Le sommeil », visa `@Mercator` ACCORDÉ, fusionnée. Blog sujets du 16/11 (journal lu le 19/11) : RENVOYÉ puis VISA ACCORDÉ à 5 sujets. Blog sujets du 23/11 et du 30/11, Blog article du 01/12 : aucune PR, journaux non lus. |
-| 26 | `@Radar` | PLANIFIÉ | Sécurité et veille, le 05/12. Sites des concurrents autorisés dans le réseau cloud. |
+| 26 | `@Radar` | **EXÉCUTÉ** | 05/12 (Sécurité et veille, PR #146, ouverte) : `ops/veille/2026-12.md` (tarifs publics de concurrents ; certains sites illisibles). Non fusionnée. |
 | 34 | `@Greffier` | **EXÉCUTÉ** | 13/11 (Direction) : `ops/greffier/API-MONTRES.md` mis à jour (Strava : interdiction IA confirmée). 27/11 : en-tête relu par mots-clés (COROS : HTTP 403). 04/12 : en-tête relu (HTTP 200 sur Garmin, Suunto, Polar et l'API Policy Strava) ; visa `@Trésorier` BLOQUÉ pour la 2ᵉ fois (voir « BLOQUÉES », point 9). |
 | 48 | `@TimeMachine` | **EXÉCUTÉ** | 08/11 : 1re sauvegarde chiffrée complète de la base, relue et recomptée. Tâche locale chaque dimanche. **Le passage du 15/11 n'a rien produit** (aucune archive, aucune trace de passage dans l'app, cause inconnue) : 11 jours sans sauvegarde privée. Relancé en session le 19/11 : archive du 19/11 VALIDE (51 tables, 20 184 lignes, 12 comptes, 8,9 Mo), 2 archives gardées ; `journal.md` créé dans le dossier des sauvegardes (hors dépôt) pour voir un dimanche manqué. Passage du 22/11 non constaté (Mac, invisible depuis le cloud). |
 | 61 | `@Concierge` | **EXÉCUTÉ** | 09/11 (8 h 05, 1er passage) : 9 fils classés, 1 brouillon propre (trou « à compléter » au lieu d'inventer), 0 envoi, briefing écrit dans `~/Desktop/Pacevo/`. Du 09/11 au 19/11 (relevé sur le Mac) : 8 passages réussis sur 11 jours ; échecs les 11/11 et 19/11 (limite hebdomadaire), aucun passage les 14, 15 et 18/11, plusieurs passages tardifs (Mac éteint ou en veille à 8 h, probablement). Courrier du 19/11 relancé en session. Le connecteur ne voit pas le Spam. Depuis le 20/11 : non constaté (Mac). |
@@ -152,6 +161,8 @@ d'usage. Les 6 fonctions « APP » sont à auditer : certaines existent déjà e
 
 ## À RATTRAPER
 
+- **Passages Direction du 20/11 et du 11/12 sans trace** (ni PR, ni commit ; dernier commit de la branche de la PR #73 avant ce passage : 04/12) : seul le journal dira refus ou passage avorté. La règle candidate de `@Strategos` (« un passage Direction se termine toujours par une trace, même RAS ») a sa 2ᵉ occurrence : à adopter ou non par Cyprien après lecture des journaux. Gazette du 13/12, Cartographe des 02/12 et 09/12, Dossard des 03/12 et 10/12, Coach des 30/11, 07/12 et 14/12, Bugs et Blog depuis le 04/12 : aucune PR, ni prouvé ni infirmé (limite hebdomadaire possible : 50 PR de session sur 54 depuis le 04/12).
+- **Leçons manquantes** (cause à vérifier en session avant d'écrire) : « passage Direction sans trace », rechute de la Gazette sur la leçon du 27/11 (#182), causes des deux premiers RENVOYÉ de #146, leçons du 04/12 sur #117, #114 et le complément de la Gazette.
 - **Limite hebdomadaire** (19/11) : elle a coupé Bugs et le courrier du 17/11 au soir au 19/11 à 12 h. Le
   remède n'est pas technique : moins de sessions en parallèle en début de semaine, ou une offre avec plus
   d'usage. Décision de Cyprien. (65 PR de session cette semaine : la limite reste le premier suspect des passages sans trace.)
@@ -197,7 +208,7 @@ d'usage. Les 6 fonctions « APP » sont à auditer : certaines existent déjà e
 10. **CSP : deux hôtes de tuiles sans appel.** `next.config.ts` autorise encore `server.arcgisonline.com` et `*.mapbox.com`
     (l. 159 et 168), que `src/` n'appelle pas (grep du 04/12). À retirer ou non : `@Architect`, puis GO de Cyprien.
     (L'écart de la politique de confidentialité ouvert par #72 est réglé : voir « Résolues le 04/12 ».)
-11. **PR #65, #66 et #112, en attente de Cyprien.** #65 (Gazette du 23/11) et #66 (Coach du 23/11) : brouillons « [Sans visa] »
+11. **PR #65, #66, #112, #146 et #182, en attente de Cyprien depuis plus de 7 jours** (22, 21, 15, 9 et 8 jours). #65, #66 et #182 : brouillons « [Sans visa] » ; #112 : date passée ; #146 (Sécurité et veille du 05/12) : `next` 16.5.0, `ops/veille/2026-12.md`, visas `@Architect` et `@Mercator` en résumé sans grille ; si fusionnée : `npm run verify`, puis déploiement sur GO (`/deployer`).
     ouverts depuis plus de 7 jours (12 et 11 jours) ; le bloquant du 2ᵉ RENVOYÉ de `@HeadCoach` sur #66 (`noHistory` lu sur les
     60 dernières séances tous sports) n'est pas corrigé : à reprendre en session ou à fermer. #112 (Gazette du 30/11) : date
     passée, « VISA ACCORDÉ » de `@Maestro` sans grille ni « Pour @Atlas » : à fermer ou à garder comme trace.
@@ -206,11 +217,15 @@ d'usage. Les 6 fonctions « APP » sont à auditer : certaines existent déjà e
     visa à redemander. Leçons du 04/12 : `@Strategos` a RENVOYÉ la première (règle rendue conditionnelle à
     `git rev-parse --is-shallow-repository`, signal remis dans le bon sens), texte corrigé, visa non redemandé ; la troisième
     (relevé tronqué) n'a été relue par aucun directeur. Deux tours au plus dans la routine, le troisième est à Cyprien.
-14. **PR #115 « [À REVOIR] » : routine `@Dossard` (n°83) et agent `@Themis` (n°84) hors constitution.** Le corps de la PR
+14. **`@Dossard` (n°83) et `@Themis` (n°84) sur `main` hors constitution.** #115 (« [À REVOIR] ») a été fusionnée le 07/12 par le compte propriétaire : décision de Cyprien, rapportée sans être jugée. `ops/direction/README.md` et `ops/direction/routines/dossard.md` décrivent une routine du jeudi 2 h et un juriste à droit de veto ; aucune correction de `ops/CONSTITUTION.md` ne les couvre (les corrections 16 à 18 : Cartographe, mentions `@`, studio vidéo). Aucun passage de `@Dossard` prouvé. Décision de Cyprien : une correction écrite, ou le retrait.
     annonce une routine du jeudi 2 h « déjà créée » ; aucune correction de `ops/CONSTITUTION.md` ne la couvre (seule exception :
     Cartographe, correction 16). Si elle existe vraiment, elle tourne sans cadre : seul `RemoteTrigger list` le dira. Deux
     relectures ÉCHOUE, deux RENVOYÉ résumés. Décision de Cyprien : une correction écrite, ou le retrait.
-15. **PR #73 (Direction du 27/11, qui porte aussi le passage du 04/12)** : ouverte. Fusion sur GO de Cyprien seulement.
+15. **PR #73 (Direction du 27/11, qui porte aussi les passages du 04/12 et du 14/12)** : ouverte. Fusion sur GO de Cyprien seulement. Au passage du 14/12, la fusion de `main` dans la branche avait supprimé trois leçons du 04/12 et copié un bloc en double dans `WeatherChip.tsx` (RENVOYÉ par `@Strategos`) : leçons rétablies, `WeatherChip.tsx` identique à `main`, contrôle `git diff origin/main --stat -- . ':!ops'` vide avant l'envoi. Visas `@Strategos` et `@Trésorier` (RENVOYÉS ce jour, corrigés) non redemandés.
+
+## Résolues le 14/12/2026
+
+- Production à jour : pacevo.fr sert `8310cedf`, la tête de `main` (fusion de #194, 07/12) ; aucune fusion depuis. 19 workflows, tous les passages relevés réussis ; sauvegarde publique le 13/12.
 
 ## Résolues le 04/12/2026
 
