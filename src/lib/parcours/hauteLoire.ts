@@ -252,3 +252,10 @@ export function appliquerEtats<T extends { id: number; nom: string; proprietaire
     return [{ ...p, ...(e.nom ? { nom: e.nom } : {}), ...(e.proprietaire ? { proprietaire: e.proprietaire } : {}) }];
   });
 }
+
+/**
+ * La fiche est-elle masquée par la relecture (pur : testé) ? Sert à /api/parcours/geometry : le tracé d'un itinéraire
+ * impraticable, retiré ou republié ne se télécharge plus. État illisible (`null`) : rien n'est masqué, comme la liste.
+ */
+export const traceMasque = (cleSource: string | null | undefined, etats: Map<string, EtatLu> | null): boolean =>
+  !!cleSource && etats?.get(cleSource)?.masque === true;

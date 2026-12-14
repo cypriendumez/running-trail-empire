@@ -12,7 +12,7 @@
 #  Une lecture ratée, tronquée ou vide n'écrit rien ; au-delà de 10 % de fiches
 #  à masquer d'un coup, rien n'est écrit non plus (la tâche rougit).
 #
-#  PRÉREQUIS : la table parcours_etat_source (supabase/migrations/055_*.sql,
+#  PRÉREQUIS : la table parcours_etat_source (supabase/migrations/057_parcours_etat_source.sql,
 #  à exécuter à la main dans Supabase).
 #  SECRETS REQUIS : les mêmes que les autres workflows, rien à créer.
 #   • CRON_SECRET  = la MÊME valeur que la variable CRON_SECRET sur Vercel

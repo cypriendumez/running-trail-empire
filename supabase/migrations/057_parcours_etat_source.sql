@@ -1,12 +1,13 @@
 -- ─────────────────────────────────────────────────────────────────────────────
---  055 — L'ÉTAT DES PARCOURS DE LA HAUTE-LOIRE, RELU CHAQUE SEMAINE CHEZ LE DÉPARTEMENT (14/12/2026).
+--  057 — L'ÉTAT DES PARCOURS DE LA HAUTE-LOIRE, RELU CHAQUE SEMAINE CHEZ LE DÉPARTEMENT (14/12/2026).
 --
 --  Accord écrit du Département de la Haute-Loire (07/12/2026), condition 3 : reprendre ses mises à
 --  jour. Le catalogue de parcours vit dans data/ (fichiers déployés, en lecture seule en production) ;
 --  la relecture hebdomadaire (.github/workflows/parcours-haute-loire.yml → /api/cron/parcours-haute-loire)
 --  écrit ici, pour chaque fiche du Département, si elle est MASQUÉE (impraticable, retirée, dépubliée,
 --  ou nouvelle version publiée à reprendre) et le nom ou le propriétaire que le Département a changés.
---  /api/parcours lit cette table (mémoire de 15 min) et masque ces fiches.
+--  /api/parcours lit cette table (mémoire de 15 min) et masque ces fiches ; /api/parcours/geometry
+--  refuse leur tracé (404).
 --
 --  Une lecture ratée de l'API n'écrit rien : l'état de la semaine précédente reste en place.
 --  RLS activée SANS politique : seul le rôle service (routes serveur) lit et écrit.

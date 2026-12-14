@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import {
   HAUTE_LOIRE_STRUCTURES, proprietaireDe, nomHauteLoire, distanceDuDepartement, empreinteTrace, validerListe, ErreurLectureHL,
-  etatsHL, modifiees, arretSiTropDeMasques, seuilMasques, appliquerEtats, lireListe, lireChemins, estFicheHL, URL_LISTE,
+  etatsHL, modifiees, arretSiTropDeMasques, seuilMasques, appliquerEtats, traceMasque, lireListe, lireChemins, estFicheHL, URL_LISTE,
   type FicheHL, type ItineraireApi, type EtatLu,
 } from "../src/lib/parcours/hauteLoire";
 import { lireHauteLoire } from "../scripts/parcours-sources-ouvertes";
@@ -26,6 +26,7 @@ import { SOURCES_OUVERTES } from "../scripts/parcours-sources-ouvertes";
 import { planReprise } from "../scripts/parcours-haute-loire-reprendre";
 import { creditTrace } from "../src/components/parcours/creditTrace";
 import { PX } from "../src/components/parcours/parcoursI18n";
+import { cleHauteLoireDuCatalogue } from "../src/lib/parcours/catalogue";
 
 let ok = 0;
 const echecs: string[] = [];
@@ -179,7 +180,7 @@ test("condition 3 : au-delà du seuil, rien n'est écrit ; une lecture ratée n'
   assert.match(route, /estErreurTransitoire\(error, status\)/, "erreur passagère ou refus : l'erreur ET le statut");
   assert.match(route, /req\.headers\.get\("authorization"\) !== `Bearer \$\{attendu\}`/, "la relecture n'exige plus CRON_SECRET");
   // La table existe dans une migration, sous le nom que lisent la route et la liste.
-  assert.match(readFileSync("supabase/migrations/055_parcours_etat_source.sql", "utf8"), /create table if not exists public\.parcours_etat_source[\s\S]*enable row level security/);
+  assert.match(readFileSync("supabase/migrations/057_parcours_etat_source.sql", "utf8"), /create table if not exists public\.parcours_etat_source[\s\S]*enable row level security/);
   assert.match(nu("src/lib/parcours/etatHauteLoire.ts"), /\.from\("parcours_etat_source"\)/);
   // Planifiée chaque semaine (la supervision la confronte au fichier : tests/automatisation.test.ts).
   assert.match(readFileSync(".github/workflows/parcours-haute-loire.yml", "utf8"), /cron: "40 4 \* \* 1"[\s\S]*\/api\/cron\/parcours-haute-loire/);
@@ -195,6 +196,26 @@ test("condition 3 : la liste des parcours masque et renomme selon l'état relu",
   const route = nu("src/app/api/parcours/route.ts");
   assert.match(route, /const filtered = filterAndSort\(vue, \{/, "la recherche porte sur le catalogue sans l'état relu");
   assert.match(route, /VUE = \{ etats, items: appliquerEtats\(all, IDS_HL, etats\) \}/);
+});
+
+test("condition 3 : le TRACÉ d'une fiche masquée ne se télécharge plus (/api/parcours/geometry)", () => {
+  const etats = new Map<string, EtatLu>([["ouv-haute-loire-a", { masque: true, nom: null, proprietaire: null }], ["ouv-haute-loire-b", { masque: false, nom: "B2", proprietaire: null }]]);
+  assert.equal(traceMasque("ouv-haute-loire-a", etats), true, "le tracé d'un itinéraire masqué reste servi");
+  assert.equal(traceMasque("ouv-haute-loire-b", etats), false, "un nom changé bloque le tracé");
+  assert.equal(traceMasque("ouv-haute-loire-inconnu", etats), false);
+  assert.equal(traceMasque(undefined, etats), false, "une fiche hors Haute-Loire est bloquée");
+  assert.equal(traceMasque("ouv-haute-loire-a", null), false, "un état illisible bloque les tracés (la liste, elle, s'affiche)");
+  // Le catalogue DÉPLOYÉ relie l'identifiant d'une fiche du Département à sa clé ; une fiche d'une autre source, non.
+  const une = deploye[0];
+  assert.equal(cleHauteLoireDuCatalogue(String(une.osm_id)), une.cle_source, "la route du tracé ne retrouve pas la clé d'une fiche du Département");
+  const autre = (JSON.parse(gunzipSync(readFileSync("data/parcours_certifies.min.json.gz")).toString("utf8")) as Record<string, unknown>[]).find((p) => p.osm_type === "ouvert" && !estFicheHL(p))!;
+  assert.equal(cleHauteLoireDuCatalogue(String(autre.osm_id)), undefined);
+  // Le site d'appel : le masque est consulté AVANT de servir le tracé gardé, et répond 404 définitif.
+  const route = nu("src/app/api/parcours/geometry/route.ts");
+  const iMasque = route.search(/if \(cleHL && traceMasque\(cleHL, await etatsHauteLoire\(\)\)\) \{\s*return NextResponse\.json\(\{[^}]*definitif: true \}, \{ status: 404 \}\);/);
+  assert.ok(iMasque > 0, "la route du tracé ne consulte plus le masque de la Haute-Loire (ou ne répond plus 404)");
+  assert.ok(iMasque < route.indexOf("const gardee = await traceGardee("), "le tracé gardé est servi avant le contrôle du masque");
+  assert.match(route, /const cleHL = typeCatalogue === "ouvert" \? cleHauteLoireDuCatalogue\(id\) : undefined;/);
 });
 
 test("condition 3 : l'import ne reprend pas un itinéraire impraticable ; il garde la version et l'empreinte importées", () => {

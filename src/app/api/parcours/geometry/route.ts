@@ -10,7 +10,9 @@ import { denyIfAnonymous } from "@/lib/api/adminGuard";
 import { geometrieVerifiee, refusDefinitif, causes, ErreurSource, echecPassager } from "@/lib/parcours/geometrie";
 import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
-import { estDuCatalogue, distanceDuCatalogue, cleabsDuCatalogue } from "@/lib/parcours/catalogue";
+import { estDuCatalogue, distanceDuCatalogue, cleabsDuCatalogue, cleHauteLoireDuCatalogue } from "@/lib/parcours/catalogue";
+import { traceMasque } from "@/lib/parcours/hauteLoire";
+import { etatsHauteLoire } from "@/lib/parcours/etatHauteLoire";
 import { geometrieIgn, ErreurIgn } from "@/lib/parcours/geometrieIgn";
 import { tracePartiel } from "@/lib/parcours/trace";
 import { MemoireJournal } from "@/lib/parcours/journalTraces";
@@ -214,6 +216,13 @@ export async function GET(req: NextRequest) {
   // Une source sans service à relire (source ouverte, Métropole de Rouen) : jamais d'appel à Overpass
   // pour un identifiant qui n'est pas d'OpenStreetMap.
   const sansSource = typeCatalogue === "ouvert" || typeCatalogue === "metropole";
+  // Haute-Loire (accord du Département du 07/12/2026) : un itinéraire que la relecture hebdomadaire a masqué
+  // (impraticable, retiré, dépublié, republié) ne se télécharge plus, même par son identifiant. Définitif tant
+  // que le Département ne le republie pas.
+  const cleHL = typeCatalogue === "ouvert" ? cleHauteLoireDuCatalogue(id) : undefined;
+  if (cleHL && traceMasque(cleHL, await etatsHauteLoire())) {
+    return NextResponse.json({ error: "Ce parcours n'est plus proposé par le Département de la Haute-Loire.", definitif: true }, { status: 404 });
+  }
   const gardee = await traceGardee(typeCatalogue, id);
   if (gardee.coords) return NextResponse.json({ coordinates: gardee.coords }, { headers: { "Cache-Control": "private, max-age=86400" } });
   // Une source ouverte n'a pas de service à relire. Tranche en PANNE : « réessaie » (503) ;
