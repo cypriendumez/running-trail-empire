@@ -2164,7 +2164,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             {/* ── RÉSILIATION : « Résilier mon abonnement », visible tant qu'un abonnement web
                 court et n'est pas déjà résilié. Le bloc reste affiché après l'envoi pour dire
                 jusqu'à quand l'accès reste ouvert et où part la confirmation. */}
-            {((Boolean(profile?.stripe_subscription_id) && etatAbo?.statut !== "canceled" && !etatAbo?.annuleALaFin) || resil === "fait") && (() => {
+            {/* ⚠️ RIEN APRÈS UNE RÉTRACTATION (14/12/2026) : elle met fin au contrat sur-le-champ.
+                Le bloc restait affiché avec « ton accès reste ouvert jusqu'au … », contredisant
+                l'accusé de rétractation juste au-dessus. */}
+            {retr !== "fait" && ((Boolean(profile?.stripe_subscription_id) && etatAbo?.statut !== "canceled" && !etatAbo?.annuleALaFin) || resil === "fait") && (() => {
               const loc = lang === "fr" ? "fr-FR" : lang;
               const longue = (jourCivil: string) => new Date(`${jourCivil}T12:00:00Z`).toLocaleDateString(loc, { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" });
               const tier = String(profile?.subscription_tier ?? "");

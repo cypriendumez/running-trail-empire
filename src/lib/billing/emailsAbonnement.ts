@@ -13,6 +13,8 @@
  */
 import { EDITEUR } from "@/lib/brand/editeur";
 import { normLang, type Lang } from "@/lib/i18n/translations";
+import { coquille, bouton } from "@/lib/notify/gabarit";
+import { SITE_URL } from "@/lib/brand/entite";
 
 const LOCALE: Record<Lang, string> = { fr: "fr-FR", en: "en-GB", de: "de-DE", es: "es-ES", pt: "pt-PT" };
 
@@ -36,11 +38,52 @@ const heure = (d: Date, lang: Lang) =>
 /** Une date civile AAAA-MM-JJ, écrite en toutes lettres (sans glisser d'un jour). */
 const dateCivile = (jour: string, lang: Lang) => date(new Date(`${jour}T12:00:00Z`), lang);
 
-/** Des paragraphes en texte brut → le même message en HTML minimal. */
-function enHtml(paragraphes: string[]): string {
-  return `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:15px;line-height:1.6;color:#18181b">${
-    paragraphes.map((p) => `<p>${echapper(p).replace(/\n/g, "<br>")}</p>`).join("")
-  }</div>`;
+/** Le libellé du bouton qui mène à l'onglet Abonnement. */
+const VOIR_ABO: Record<Lang, string> = {
+  fr: "Gérer mon abonnement", en: "Manage my subscription", de: "Mein Abo verwalten",
+  es: "Gestionar mi suscripción", pt: "Gerir a minha subscrição",
+};
+
+/**
+ * Des paragraphes en texte brut → le même message dans l'HABILLAGE PACEVO (logo, carte,
+ * titre, bouton, pied de page), celui des e-mails de plan et de la lettre.
+ *
+ * ⚠️ AVANT LE 14/12/2026, CES E-MAILS PARTAIENT EN HTML NU : quelques paragraphes gris, sans
+ * logo ni mise en page, une adresse brute à copier. Ce sont pourtant ceux qu'un abonné garde
+ * comme PREUVE (résiliation, rétractation, reconduction) : ils doivent se reconnaître au
+ * premier coup d'œil comme venant de Pacevo. Le texte, lui, ne change pas d'un mot : seul
+ * l'habillage du HTML est commun (`lib/notify/gabarit`).
+ *
+ * `lien` : l'adresse qui figure dans un paragraphe devient un vrai bouton ; la phrase reste,
+ * sans l'adresse brute. `mentions` : les derniers paragraphes (article de loi, signature)
+ * passent en petit, sous un filet, comme une note.
+ */
+/** Exporté pour les tests (vente-conformite A123). */
+export function enHtml(o: { lang: Lang; objet: string; paragraphes: string[]; mentions?: number; lien?: string }): string {
+  const nbMentions = o.mentions ?? 0;
+  const corps = o.paragraphes.slice(0, o.paragraphes.length - nbMentions);
+  const notes = o.paragraphes.slice(o.paragraphes.length - nbMentions);
+  const para = (p: string) => {
+    // « … Profil → Abonnement : https://… » → « … Profil → Abonnement. » : le bouton porte le lien.
+    // Seul le deux-points QUI PRÉCÈDE l'adresse devient un point (relecture de la PR 198) :
+    // un autre « … : » en fin de ligne du même paragraphe ne doit pas être touché.
+    const lienRe = o.lien ? o.lien.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
+    const sansLien = o.lien && p.includes(o.lien)
+      ? p.replace(new RegExp(`[\\s\\u00a0]*:[\\s\\u00a0]*${lienRe}`), ".").split(o.lien).join("")
+      : p;
+    return `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#1e293b">${echapper(sansLien).replace(/\n/g, "<br>")}</p>`;
+  };
+  const contenu = `
+    <h1 style="margin:0 0 18px;font-size:21px;line-height:1.3;font-weight:700;color:#0f172a">${echapper(o.objet)}</h1>
+    ${corps.map(para).join("")}
+    ${o.lien ? bouton(o.lien, VOIR_ABO[o.lang]) : ""}
+    ${notes.length ? `<div style="margin-top:24px;padding-top:16px;border-top:1px solid #e2e8f0">${
+      notes.map((n) => `<p style="margin:0 0 6px;font-size:13px;line-height:1.5;color:#64748b">${echapper(n).replace(/\n/g, "<br>")}</p>`).join("")
+    }</div>` : ""}`;
+  return coquille({
+    lang: o.lang, sujet: o.objet, apercu: o.paragraphes[0] ?? o.objet, contenu, appUrl: SITE_URL,
+    pied: `${echapper(EDITEUR.email)}`,
+  });
 }
 
 const signature = `${EDITEUR.nom} — ${EDITEUR.email}`;
@@ -255,7 +298,7 @@ export function emailAccuseRetractation(i: AccuseRetractation): { objet: string;
     t.garde,
     signature,
   ];
-  return { objet: t.objet, texte: paragraphes.join("\n\n"), html: enHtml(paragraphes) };
+  return { objet: t.objet, texte: paragraphes.join("\n\n"), html: enHtml({ lang, objet: t.objet, paragraphes, mentions: 1 }) };
 }
 
 // ── RAPPEL AVANT RECONDUCTION D'UN ABONNEMENT ANNUEL ─────────────────────────────
@@ -361,7 +404,7 @@ export function emailRappelReconduction(i: RappelReconduction): { objet: string;
     t.loi,
     signature,
   ];
-  return { objet: t.objet(d), texte: paragraphes.join("\n\n"), html: enHtml(paragraphes) };
+  return { objet: t.objet(d), texte: paragraphes.join("\n\n"), html: enHtml({ lang, objet: t.objet(d), paragraphes, mentions: 2, lien: i.store ? undefined : i.lien }) };
 }
 
 // ── CONFIRMATION D'UNE RÉSILIATION ───────────────────────────────────────────────
@@ -465,5 +508,5 @@ export function emailConfirmationResiliation(i: ConfirmationResiliationEmail): {
     t.loi,
     signature,
   ];
-  return { objet: t.objet, texte: paragraphes.join("\n\n"), html: enHtml(paragraphes) };
+  return { objet: t.objet, texte: paragraphes.join("\n\n"), html: enHtml({ lang, objet: t.objet, paragraphes, mentions: 2, lien: i.lien }) };
 }

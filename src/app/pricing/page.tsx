@@ -224,7 +224,10 @@ export default function PricingPage() {
                   ) : (
                     <>
                       <button onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null}
-                        className={btnClass(vedette ? "secondary" : "primary", "md", "mt-8 w-full disabled:opacity-60")}>
+                        // ⚠️ `!whitespace-normal` (14/12/2026) : `btnClass` interdit le retour à la
+                        // ligne, et « Essai de 7 jours, puis abonnement payant » était coupé aux deux
+                        // bouts dans la carte. Sans `!`, `whitespace-nowrap`, émis APRÈS, l'emporte.
+                        className={btnClass(vedette ? "secondary" : "primary", "md", "mt-8 w-full !whitespace-normal text-center leading-snug disabled:opacity-60")}>
                         {loading === plan.cle
                           ? <Loader2 className="h-4 w-4 animate-spin" />
                           // Le palier gratuit garde son libellé propre (« Créer mon compte ») :

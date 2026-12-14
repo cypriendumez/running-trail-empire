@@ -1,15 +1,17 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
+import { finPeriodeStripe, abonnementDeFacture } from "@/lib/billing/periodeStripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { stripe, accesDuPrice } from "@/lib/stripe/client";
 import type Stripe from "stripe";
 import { ecrituresDeLEvenement } from "@/lib/compta/stripe";
+import { fraisDeFacture } from "@/lib/compta/fraisStripe";
 import { enregistrerEcritures } from "@/lib/compta/enregistrer";
 import { emailEncaissement, emailAlerteCompta } from "@/lib/compta/alerte";
 import { emailEditeur } from "@/lib/admin/acces";
 import { TYPE_ETAT_ABO, type EtatAbonnement } from "@/lib/billing/etatAbonnement";
 import { envoyerEmail } from "@/lib/email/envoyer";
-import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { confirmerResiliation, demandeDeResiliation } from "@/lib/billing/resiliation";
 
 
@@ -114,8 +116,8 @@ export async function POST(req: Request) {
 
   /** La fin de période, en AAAA-MM-JJ. Stripe la donne en secondes UNIX. */
   const finDe = (sub: Stripe.Subscription): string | null => {
-    const t = (sub as unknown as { current_period_end?: number }).current_period_end;
-    return typeof t === "number" && t > 0 ? new Date(t * 1000).toISOString().slice(0, 10) : null;
+    const t = finPeriodeStripe(sub);
+    return t !== null ? new Date(t * 1000).toISOString().slice(0, 10) : null;
   };
 
   /** L'instant de la souscription : il ouvre les 14 jours de rétractation. */
@@ -213,8 +215,7 @@ export async function POST(req: Request) {
      * lien vers le portail. C'est `customer.subscription.deleted` qui coupe, au bout.
      */
     case "invoice.payment_failed": {
-      const inv = event.data.object as Stripe.Invoice & { subscription?: string | { id: string } };
-      const subId = typeof inv.subscription === "string" ? inv.subscription : inv.subscription?.id;
+      const subId = abonnementDeFacture(event.data.object);
       if (!subId) break;
       const { data, error: eQui } = await admin.from("profiles").select("id").eq("stripe_subscription_id", subId).maybeSingle();
       if (eQui) { echecs.push(`athlète illisible pour ${subId} : ${eQui.message}`); break; }
@@ -276,16 +277,13 @@ async function comptabiliser(event: Stripe.Event, req: Request): Promise<void> {
     // rien coûté.
     let fraisCents: number | null = null;
     if (event.type === "invoice.paid") {
-      try {
-        const inv = event.data.object as Stripe.Invoice & { charge?: string | { id: string } };
-        const chargeId = typeof inv.charge === "string" ? inv.charge : inv.charge?.id;
-        if (chargeId) {
-          const ch = await stripe.charges.retrieve(chargeId, { expand: ["balance_transaction"] });
-          const bt = ch.balance_transaction;
-          if (bt && typeof bt !== "string") fraisCents = bt.fee ?? null;
-        }
-      } catch (e) {
-        console.error("[compta] frais Stripe non récupérés :", (e as Error).message);
+      const frais = await fraisDeFacture(event.data.object, stripe);
+      fraisCents = frais.cents;
+      // ⚠️ DANS /admin, PAS SEULEMENT DANS LA CONSOLE (relecture de la PR 198) : une panne
+      // durable de cette lecture vidait les frais de TOUTE la compta sans que personne le voie.
+      if (frais.erreur) {
+        console.error("[compta] frais Stripe non récupérés :", frais.erreur);
+        await journaliserEchecUneFois(null, { source: "compta", url: "/api/stripe/webhook", message: `Frais Stripe non récupérés (à saisir à la main) : ${causeStable(frais.erreur.replace(/\b[a-z]{2,5}_[A-Za-z0-9]{6,}/g, "[id]"))}` });
       }
     }
 

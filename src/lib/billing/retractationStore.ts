@@ -154,7 +154,7 @@ export async function retractationStore(admin: SupabaseClient, d: DemandeStore):
         + `Dans tous les cas, retirer l'accès s'il est encore ouvert.`;
     await envoyerEmail("retractation-editeur", {
       to: [dest], subject: `Rétractation (achat dans l'appli) : ${d.email}`,
-      text: `${d.nom} (${d.email}) a renoncé le ${recueLe.toISOString()} à son abonnement ${d.formule}, payé dans l'appli (${etat.magasin ?? "boutique inconnue"}), souscrit le ${etat.souscritLe}.\n`
+      text: `${d.nom} (${d.email}) a renoncé le ${recueLe.toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "long", timeStyle: "short" })} (heure de Paris) à son abonnement ${d.formule}, payé dans l'appli (${etat.magasin ?? "boutique inconnue"}), souscrit le ${etat.souscritLe}.\n`
         + `${qui}\n`
         + `Accusé de réception : ${envoi.ok ? "envoyé" : `NON ENVOYÉ (${envoi.erreur}) — à renvoyer`}.`,
     }, { userId: d.userId, url: URL });
