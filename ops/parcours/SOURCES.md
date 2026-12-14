@@ -59,6 +59,29 @@ Les jeux ajoutés le 28/11/2026 par la session « nouvelles sources » (branche
 `claude/parcours-nouvelles-sources-8bd5d4`) reçoivent leur ligne ici dès leur fusion : à l'étape 2 de la méthode,
 toute ligne de `data/LICENCE.md` sans ligne dans ce tableau en reçoit une.
 
+### Accord écrit d'un producteur (hors licence ouverte)
+
+| Source | Licence | Ce qui en vient | Vérifié le |
+|---|---|---|---|
+| Département de la Haute-Loire, itinéraires du PDESI (API Geotrek `admin.sportsnature.hauteloire.fr/api/v2/`, ouverte à Pacevo) | CC BY-ND 4.0, deux accords écrits du Département : le 03/12/2026 (licence CC BY-ND 4.0 et ouverture de l'API) et le 07/12/2026 (trois conditions d'intégration ; traitements techniques validés, dont la simplification d'affichage à moins de 5 m) (preuves hors dépôt), exception décidée par Cyprien le 03/12/2026 (`README.md`, section 1) : hors ODbL, ni textes ni photos, source « Département de la Haute-Loire » | trail, VTT, vélo et gravel des structures publiques (Département, intercommunalités) ; écartés : comité FFRandonnée (CDRP43), réseaux PR, GR et GRP, randonnée, équestre, non publiés, tronçons de véloroutes nationales. Le filtre `practice` de l'API ne s'applique pas au format GeoJSON : le tri se fait à la lecture (`lireHauteLoire`). Itinéraire en morceaux disjoints écarté (un seul au 03/12/2026 : « Entre Pays de Blesle et Brivadois »). Distance affichée : celle du Département (`length_2d`) | 03/12/2026 |
+
+**Revérifier la Haute-Loire** (à chaque passage de @Cartographe) : relire l'API (`/api/v2/trek/?format=geojson&page=1&page_size=10000`,
+le champ `count` doit égaler le nombre d'itinéraires reçus), puis les référentiels `structure`, `trek_practice` et
+`trek_network` : une structure, une pratique ou un réseau NOUVEAU (en particulier un réseau de la FFRandonnée)
+n'entre qu'après relecture et décision de Cyprien. Les accords écrits du 03/12/2026 (licence) et du 07/12/2026 (conditions) valent pour cette source seule ; s'il
+est retiré ou si la licence change, les parcours se RETIRENT du catalogue. Aucune autre CC BY-ND n'est admise.
+
+**Second accord écrit, du 07/12/2026 : traitements techniques validés (simplification d'affichage à moins de 5 m, distance du Département) et trois conditions** (code : `src/lib/parcours/hauteLoire.ts`) : (1) chaque fiche, son GPX
+et les mentions citent l'origine (« Département de la Haute-Loire ») ET le propriétaire (champ `proprietaire`, tiré du
+champ `structure` de l'API ; liste fermée `HAUTE_LOIRE_STRUCTURES`) ; (2) le nom et le numéro restent ceux du
+Département (ni `nomOuvert` ni `reparerNom`) ; (3) leurs mises à jour sont reprises : chaque lundi,
+`.github/workflows/parcours-haute-loire.yml` → `/api/cron/parcours-haute-loire` masque en production, liste et tracé (table
+`parcours_etat_source`, migration 057) un itinéraire impraticable, retiré, dépublié ou republié avec un autre chemin
+ou une autre distance ; puis @Cartographe lance `npx tsx scripts/parcours-haute-loire-reprendre.ts` (à blanc, puis
+`--ecrire`) qui reprend noms et propriétaires, retire de `data/` les fiches retirées ou republiées, et dit comment
+réimporter la nouvelle version (chemin et distance du Département, jamais les nôtres). Les PR dont le nom commence
+par « PR® » restent exclus (décision de Cyprien en attente).
+
 ## 2. Refusées
 
 Une page et une date pour chaque refus ; à défaut, « refus de principe, page non relue » (un refus de principe
@@ -82,7 +105,7 @@ ne crée aucun risque, mais il ne vaut pas preuve).
 
 | Source | Ce qui est demandé | Depuis |
 |---|---|---|
-| Six portails Geotrek (départements et parcs) | autorisation écrite de réutilisation commerciale de leurs itinéraires | 28/11/2026 (demandes envoyées par Cyprien ; réponses suivies hors dépôt) |
+| Cinq portails Geotrek (départements et parcs ; la Haute-Loire a répondu, section 1) | autorisation écrite de réutilisation commerciale de leurs itinéraires | 28/11/2026 (demandes envoyées par Cyprien ; réponses suivies hors dépôt) |
 
 Un accord n'est utilisable que s'il autorise par écrit l'usage commercial ET la rediffusion publique sous ODbL
 (le catalogue est publié dans le dépôt public). Cyprien le range hors dépôt et ajoute ici « accord reçu le …

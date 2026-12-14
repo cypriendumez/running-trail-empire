@@ -19,12 +19,15 @@ import { gunzipSync } from "zlib";
 let CLES: Map<string, number> | null = null;
 /** `ign/<osm_id>` → identifiant IGN (`cleabs`) : la route du tracé n'accepte que ceux du catalogue. */
 let SOURCES: Map<string, string> | null = null;
+/** `ouvert/<osm_id>` → `cle_source` des fiches du Département de la Haute-Loire (masque de la relecture hebdomadaire). */
+let CLES_HL: Map<string, string> | null = null;
 
 function cles(): Map<string, number> | null {
   if (CLES) return CLES;
   try {
     const brut = JSON.parse(gunzipSync(fs.readFileSync(path.join(process.cwd(), "data", "parcours_certifies.min.json.gz"))).toString("utf-8")) as { osm_id?: number; osm_type?: string; distance_km?: number; cle_source?: string }[];
     CLES = new Map(brut.filter((p) => Number(p.osm_id) > 0).map((p) => [`${p.osm_type || "relation"}/${p.osm_id}`, Number(p.distance_km) || 0]));
+    CLES_HL = new Map(brut.filter((p) => p.osm_type === "ouvert" && p.cle_source?.startsWith("ouv-haute-loire-")).map((p) => [`ouvert/${p.osm_id}`, p.cle_source!]));
     SOURCES = new Map(brut.filter((p) => p.osm_type === "ign" && p.cle_source?.startsWith("ign-")).map((p) => [`ign/${p.osm_id}`, p.cle_source!.slice(4)]));
     return CLES;
   } catch {
@@ -56,4 +59,13 @@ export function distanceDuCatalogue(type: string, id: string): number | null {
 export function cleabsDuCatalogue(id: string): string | null | undefined {
   if (!cles()) return null;
   return SOURCES?.get(`ign/${id}`);
+}
+
+/**
+ * La `cle_source` d'une fiche du Département de la Haute-Loire (`undefined` : pas une fiche du Département ; `null` :
+ * catalogue illisible). La route du tracé refuse celui d'une fiche que la relecture hebdomadaire a masquée.
+ */
+export function cleHauteLoireDuCatalogue(id: string): string | null | undefined {
+  if (!cles()) return null;
+  return CLES_HL?.get(`ouvert/${id}`);
 }

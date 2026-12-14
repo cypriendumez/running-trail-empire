@@ -15,6 +15,7 @@
 import { readFileSync, readdirSync, existsSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import { dansLesListes, nomHauteLoire, proprietaireDe, empreinteTrace, HAUTE_LOIRE_PRATIQUES } from "../src/lib/parcours/hauteLoire";
 import { versWgs84, systemeDe, projectionDuPrj, lireWkb, hexEnOctets, lireShp, lireDbf, lireGpx, lireWkt, lireCsv } from "./parcours-formats";
 
 type LL = [number, number];
@@ -25,14 +26,20 @@ type Objet = { properties: Record<string, unknown>; geometry: Geometrie | null }
 export type Indice = "Running" | "Trail" | "VTT" | "Vélo (Route)" | "à pied" | null;
 
 /** `longueurKm` : la longueur que la SOURCE annonce, quand elle la donne (contrôle du tracé à l'import). */
-export type CandidatOuvert = { id: string; nom: string; indice: Indice; segments: LL[][]; reseau?: string; longueurKm?: number | null };
+export type CandidatOuvert = { id: string; nom: string; indice: Indice; segments: LL[][]; reseau?: string; longueurKm?: number | null;
+  /** Haute-Loire (accord du 07/12/2026) : propriétaire cité, version de l'API et empreinte du chemin importé. */
+  hauteLoire?: { proprietaire: string; majSource: string; empreinte: string } };
 
 export type SourceOuverte = {
   cle: string;                 // court, stable : entre dans l'identifiant de chaque parcours
   url: string;
   attribution: string;         // « Producteur, jeu (date) » : la Licence Ouverte exige source ET date
-  /** « Licence Ouverte » sans version : telle que le producteur l'affiche (Noisy-le-Grand), page Etalab. */
-  licence: "Licence Ouverte 2.0" | "Licence Ouverte 1.0" | "Licence Ouverte" | "ODbL 1.0";
+  /**
+   * « Licence Ouverte » sans version : telle que le producteur l'affiche (Noisy-le-Grand), page Etalab.
+   * « CC BY-ND 4.0 » : la seule licence non ouverte admise, pour la Haute-Loire seulement (décision de Cyprien du
+   * 03/12/2026, sur l'accord écrit du Département) ; ces parcours sont exclus de l'ODbL du catalogue (data/LICENCE.md).
+   */
+  licence: "Licence Ouverte 2.0" | "Licence Ouverte 1.0" | "Licence Ouverte" | "ODbL 1.0" | "CC BY-ND 4.0";
   page: string;                // où la licence est écrite
   lire: (objets: Objet[]) => CandidatOuvert[];
   /**
@@ -48,6 +55,12 @@ export type SourceOuverte = {
    * laissée à la décision de Cyprien. Un nom absent de la source fait échouer l'import (le visa ne viserait rien).
    */
   ecartesAuVisa?: string[];
+  /**
+   * La distance AFFICHÉE est celle que la source annonce (`longueurKm`), pas celle remesurée sur le tracé : le
+   * Département de la Haute-Loire demande de ne pas modifier ses itinéraires, distance comprise (03/12/2026).
+   * Le tracé reste contrôlé contre elle à l'import (± 15 %).
+   */
+  distanceAnnoncee?: true;
 };
 
 /** Toutes les lignes d'une géométrie (LineString, MultiLineString, GeometryCollection). */
@@ -246,6 +259,70 @@ export function typePr(props: Record<string, unknown>): boolean {
  */
 export const balisageGr = (b: string) =>
   /(?<![\p{L}])GRP?(?![\p{L}])|GR®|blanc[\s/-]*(et)?[\s/-]*rouge|rouge[\s/-]*(et)?[\s/-]*blanc|jaune[\s/-]*(et)?[\s/-]*rouge|rouge[\s/-]*(et)?[\s/-]*jaune/iu.test(b);
+
+/**
+ * Département de la Haute-Loire : la base des itinéraires du PDESI (portail « Sports Nature Haute-Loire »),
+ * servie par l'API Geotrek que le Département a ouverte à Pacevo le 03/12/2026, sous CC BY-ND 4.0, avec la
+ * source « Département de la Haute-Loire », SANS les textes ni les photos (accord écrit, preuve hors dépôt). Second
+ * accord écrit du 07/12/2026 : trois conditions (src/lib/parcours/hauteLoire.ts) et traitements techniques validés.
+ * Les identifiants ci-dessous sont ceux de l'API, relus le 03/12/2026 (/api/v2/structure/, /trek_practice/,
+ * /trek_network/). Listes FERMÉES : une structure ou une pratique nouvelle reste dehors jusqu'à relecture.
+ */
+// Listes FERMÉES et propriétaires cités : une seule source, partagée avec la relecture hebdomadaire
+// (`/api/cron/parcours-haute-loire`). Voir src/lib/parcours/hauteLoire.ts.
+export { HAUTE_LOIRE_STRUCTURES, HAUTE_LOIRE_PRATIQUES, HAUTE_LOIRE_RESEAUX_ADMIS } from "../src/lib/parcours/hauteLoire";
+
+/** Vrai si les morceaux d'une géométrie se touchent tous bout à bout (à ~5 m près, la tolérance de
+ *  `chainSegmentsMesure`) : un seul tenant, rien à raccorder par un trait droit. */
+export function morceauxContigus(segs: LL[][]): boolean {
+  const v = segs.filter((s) => s.length >= 2);
+  if (v.length <= 1) return true;
+  const chef = v.map((_, i) => i);
+  const racine = (i: number) => { while (chef[i] !== i) i = chef[i] = chef[chef[i]]; return i; };
+  // Grille de 1e-4° : deux bouts à moins de 5e-5° tombent dans la même case ou une voisine.
+  const grille = new Map<string, number[]>();
+  const proche = (a: LL, b: LL) => Math.abs(a[0] - b[0]) < 5e-5 && Math.abs(a[1] - b[1]) < 5e-5;
+  v.forEach((s, i) => {
+    for (const x of [s[0], s[s.length - 1]]) {
+      const cx = Math.floor(x[0] / 1e-4), cy = Math.floor(x[1] / 1e-4);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++)
+        for (const j of grille.get(`${cx + dx},${cy + dy}`) ?? []) {
+          const t = v[j];
+          if (proche(x, t[0]) || proche(x, t[t.length - 1])) chef[racine(i)] = racine(j);
+        }
+      const k = `${cx},${cy}`;
+      grille.set(k, [...(grille.get(k) ?? []), i]);
+    }
+  });
+  return v.every((_, i) => racine(i) === racine(0));
+}
+
+/**
+ * Les itinéraires repris de l'API du Département (pur : rejoué par les tests), avec les trois conditions de l'accord
+ * du 07/12/2026 : le PROPRIÉTAIRE (intercommunalité, champ `structure`) porté par la fiche, le NOM tel quel, et
+ * la date de version et l'empreinte du chemin, pour reprendre les mises à jour du Département. Un itinéraire
+ * déclaré impraticable par le Département n'est pas importé.
+ */
+export function lireHauteLoire(os: Objet[]): CandidatOuvert[] {
+  const nb = (v: unknown) => (typeof v === "number" ? v : Number.NaN);
+  return os.filter((o) => dansLesListes(o.properties) && o.properties.impracticable !== true).flatMap((o) => {
+    const p = o.properties;
+    // Le nom et le numéro du Département tels quels (« T01 - … ») : aucun embellissement (condition 2).
+    const nom = nomHauteLoire(p.name);
+    // Un tronçon d'une véloroute nationale (« V70 - Via Allier ») : ligne d'un schéma national, comme ailleurs.
+    if (/^\s*E?V\s?\d+/i.test(nom)) return [];
+    // Les points de l'API portent l'altitude : seule la position est lue (le relief est mesuré à l'IGN).
+    const segments = lignes(o.geometry).map((l) => l.map((q) => [q[0], q[1]] as LL));
+    // CC BY-ND : un tracé en morceaux disjoints serait recousu par des traits droits (trous < 250 m,
+    // `chainSegmentsMesure`), soit un chemin que le Département n'a pas tracé. Il est écarté, pas raccordé.
+    if (!morceauxContigus(segments)) return [];
+    return [{ id: txt(p.uuid) || txt(p.id), nom, indice: HAUTE_LOIRE_PRATIQUES[nb(p.practice)],
+      // Longueur du Département SANS arrondi intermédiaire : la fiche l'arrondit une seule fois au centième
+      // (`distanceAffichee`) ; deux arrondis successifs ajoutaient 0,01 km à 12 fiches (7 384,6 m → 7,39).
+      segments, longueurKm: Number.isFinite(nb(p.length_2d)) && nb(p.length_2d) > 0 ? nb(p.length_2d) / 1000 : null,
+      hauteLoire: { proprietaire: proprietaireDe(p.structure)!, majSource: txt(p.update_datetime), empreinte: empreinteTrace(o.geometry) } }];
+  });
+}
 
 const ODS = (portail: string, jeu: string) => `https://${portail}/api/explore/v2.1/catalog/datasets/${jeu}/exports/geojson`;
 const parObjet = (o: Objet, i: number, cle: string) => txt(o.properties[cle]) || String(i);
@@ -533,4 +610,9 @@ export const SOURCES_OUVERTES: SourceOuverte[] = [
     lire: (os) => [...regrouper(os, (o) => txt(o.properties.nom_b).replace(/d"/g, "d'").toLowerCase())]
       .map(([n, e]) => ({ id: n, nom: txt(e.objets[0].properties.nom_b).replace(/d"/g, "d'").replace(/^./, (c) => c.toUpperCase()), indice: "à pied" as const, segments: e.segments, longueurKm: e.longueurKm })),
     charger: geojson(4326) },
+  // Accord écrit du Département (03/12/2026) : la licence n'est publiée sur aucune page ; `page` est le portail cité.
+  { cle: "haute-loire", url: "https://admin.sportsnature.hauteloire.fr/api/v2/trek/?format=geojson&page=1&page_size=10000",
+    attribution: "Département de la Haute-Loire, itinéraires du PDESI (12/2026)", licence: "CC BY-ND 4.0",
+    page: "https://sportsnature.hauteloire.fr", distanceAnnoncee: true,
+    lire: lireHauteLoire },
 ];

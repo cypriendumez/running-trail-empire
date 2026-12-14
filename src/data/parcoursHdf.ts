@@ -34,6 +34,8 @@ export interface ParcoursHdf {
   /** D'où vient le parcours (attribution exigée par sa licence) : « IGN, BD TOPO® (11/2026) »… */
   source?: string;
   licence?: string;
+  /** À qui appartient l'itinéraire, quand sa licence exige de le citer (Haute-Loire : l'intercommunalité, accord du 07/12/2026). */
+  proprietaire?: string;
   /** Une randonnée courte et plate, PRATICABLE EN COURANT (voir `praticableEnCourant`). */
   courable?: boolean;
 }

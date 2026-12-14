@@ -192,7 +192,8 @@ const reponse = (coords: [number, number][], wps: [number, number][]) =>
     }
     // La photo est prise AVANT de vider : sinon « Annuler » remettrait un tracé vide.
     assert.ok(clear.indexOf("const photo") < clear.indexOf("reperesRef.current = [];"), "la photo est prise après l'effacement");
-    assert.match(clear, /\}, \[troncons, routeName, redoStack, profil, distance, d\]\);/);
+    // Le crédit d'un parcours du catalogue (Haute-Loire) fait partie de la photo : la liste des dépendances le suit.
+    assert.match(clear, /\}, \[troncons, routeName, redoStack, profil, distance, d, creditCharge\]\);/);
     const i18n = readFileSync("src/components/trail/trailI18n.ts", "utf8");
     assert.equal((i18n.match(/"t\.efface":/g) ?? []).length, 5, "t.efface manque dans une langue");
     assert.equal((i18n.match(/"t\.effaceAnnuler":/g) ?? []).length, 5, "t.effaceAnnuler manque dans une langue");

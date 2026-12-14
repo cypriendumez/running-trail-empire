@@ -5,4 +5,5 @@ droit de reproduction, de modification ni de redistribution.
 
 EXCEPTION — les catalogues de parcours du dossier `data/` sont des bases de données dérivées
 d'OpenStreetMap, diffusées sous la licence Open Database License (ODbL) 1.0 : voir
-`data/LICENCE.md`.
+`data/LICENCE.md`. Sauf les parcours du Département de la Haute-Loire et leurs tracés, qui restent sous
+licence CC BY-ND 4.0, hors ODbL (exception décrite dans `data/LICENCE.md`).

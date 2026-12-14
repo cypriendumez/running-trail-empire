@@ -20,7 +20,7 @@
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { traceStockee } from "../src/lib/parcours/tracesStockees";
-import { estAllerRetour, type LL } from "./parcours-importer";
+import { estAllerRetour, cheminFige, type LL } from "./parcours-importer";
 import { champsDuRelief } from "./parcours-denivele-remesurer";
 import { metres, longueurKm, type FicheAudit } from "./parcours-audit-complet";
 import { arreterSiDepasse, seuil } from "./garde-fous";
@@ -65,7 +65,8 @@ export function corriger(p: FicheAudit, c: LL[] | null, geo?: Geo): { fiche: Fic
       faits.push(`type Boucle → Aller simple (bouts à ${Math.round(bouts)} m, D+ ${f.denivele_positif_m} ≠ D− ${Math.abs(f.denivele_negatif_m)})`); f.type_parcours = "Aller simple";
     }
     const km = Math.round(longueurKm(c) * 100) / 100;
-    if (Math.abs(km - f.distance_km) > Math.max(0.2, 0.05 * f.distance_km)) { faits.push(`distance ${f.distance_km} → ${km} km`); f.distance_km = km; }
+    // CC BY-ND : la distance est celle du producteur, jamais celle du tracé allégé.
+    if (!cheminFige(f) && Math.abs(km - f.distance_km) > Math.max(0.2, 0.05 * f.distance_km)) { faits.push(`distance ${f.distance_km} → ${km} km`); f.distance_km = km; }
     // Le point n'est ramené au départ que si le LIEU de ce départ est connu (ou si aucune localisation n'est
     // fournie, dans les tests) : sinon la fiche aurait un point dans un département et un autre affiché.
     const lieuConnu = geo === undefined || (geo.debut !== null && geo.debut !== "echec" && !!geo.debut?.d && !!geo.debut?.r);

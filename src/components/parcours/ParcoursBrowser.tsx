@@ -18,6 +18,7 @@ import {
 import { tileUrl, thumbZoomFor } from "@/data/famousRoutes";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PX, fillP } from "./parcoursI18n";
+import { creditTrace, LICENCE_CC_BY_ND, LIEN_CC_BY_ND } from "./creditTrace";
 import { IconeSport } from "./IconeSport";
 import { arrondiPosition } from "@/lib/geo/arrondi";
 
@@ -157,7 +158,9 @@ export function ParcoursBrowser({ initialSearch = "", exportGpx = false }: { ini
         toast.error(L["t.traceIncomplete"], { id: tid });
         return;
       }
-      window.dispatchEvent(new CustomEvent("te:loadRoute", { detail: { id: p.id, name: p.nom, activity: SPORT_ACTIVITY[p.sport], coordinates } }));
+      // L'attribution voyage avec le tracé : le GPX exporté depuis la carte « Tracer » la porte aussi (CC BY-ND : Haute-Loire).
+      window.dispatchEvent(new CustomEvent("te:loadRoute", { detail: { id: p.id, name: p.nom, activity: SPORT_ACTIVITY[p.sport], coordinates,
+        osm_type: p.osm_type, source: p.source, licence: p.licence, proprietaire: p.proprietaire } }));
       toast.success(L["t.traceLoaded"], { id: tid });
     } catch {
       toast.error(L["t.traceErr"], { id: tid });
@@ -406,7 +409,7 @@ export function ParcoursBrowser({ initialSearch = "", exportGpx = false }: { ini
         <Pagination page={data?.page ?? 1} totalPages={totalPages} onChange={(n) => setPage(n)} prevLabel={L["pagePrev"]} nextLabel={L["pageNext"]} />
       )}
 
-      {/* ── Attribution (obligatoire ODbL) ────────────────────── */}
+      {/* ── Attribution (obligatoire ODbL ; la Haute-Loire, CC BY-ND 4.0, est hors ODbL) ── */}
       <p className="mt-6 text-center text-[11px] text-zinc-400">
         {L["attrPre"]}{" "}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-600">
@@ -423,12 +426,6 @@ function escapeXml(s: string): string {
   const map: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" };
   return s.replace(/[<>&'"]/g, (c) => map[c] ?? c);
 }
-/** Le crédit d'un tracé qui ne vient PAS d'OSM (IGN, Métropole) ; `undefined` : celui d'OSM. */
-const creditTrace = (p: { osm_type?: string; source?: string; licence?: string }) =>
-  p.osm_type && p.osm_type !== "relation" && p.osm_type !== "way" && p.source
-    ? `Tracé : ${p.source}${p.licence ? ` — ${p.licence}` : ""}`
-    : undefined;
-
 /** Mention légale ÉCRITE DANS LE FICHIER GPX (pas à l'écran) : l'attribution exigée par la licence. */
 function buildGpx(name: string, coords: [number, number][], credit?: string): string {
   const seg = coords.map(([lng, lat]) => `      <trkpt lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}"></trkpt>`).join("\n");
@@ -550,10 +547,21 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
         {p.courable && p.sport !== "Running" && <p className="mt-1.5 truncate text-[11px] font-medium text-emerald-600">{L["courable"]}</p>}
         {/* La source d'un parcours qui ne vient pas d'OSM : la Licence Ouverte exige de la citer. */}
         {p.osm_type && p.osm_type !== "relation" && p.osm_type !== "way" && p.source && (
-          <p className="mt-1.5 truncate text-[11px] text-zinc-400">{L["source"]} : {p.source}</p>
+          <p className="mt-1.5 truncate text-[11px] text-zinc-400" title={p.source}>{L["source"]} : {p.source}</p>
+        )}
+        {/* Haute-Loire (accord du 07/12/2026) : l'origine ET le propriétaire, l'intercommunalité qui a créé l'itinéraire. */}
+        {p.proprietaire && (
+          <p className="truncate text-[11px] text-zinc-400" title={p.proprietaire}>{L["proprietaire"]} : {p.proprietaire}</p>
         )}
       </div>
     </button>
+      {/* CC BY-ND 4.0 (Haute-Loire) : la licence et son lien, À L'ÉCRAN comme dans le GPX (mail au Département du
+          03/12/2026). La carte est un bouton, où un lien n'a pas sa place : la ligne suit la carte. */}
+      {p.licence === LICENCE_CC_BY_ND && (
+        <p className="mt-1 px-1 text-[11px] text-zinc-400">
+          {L["licence"]} : <a href={LIEN_CC_BY_ND} target="_blank" rel="license noopener noreferrer" className="underline hover:text-zinc-600">{LICENCE_CC_BY_ND}</a>
+        </p>
+      )}
 
       {/* Bouton GPX — télécharge le vrai tracé (montre / téléphone / appli GPS). Formules
           payantes : sans le droit, il mène aux formules au lieu de disparaître. */}

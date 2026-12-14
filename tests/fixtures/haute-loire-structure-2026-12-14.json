@@ -1,0 +1,61 @@
+{
+  "_relevé": "Réponse brute de https://admin.sportsnature.hauteloire.fr/api/v2/structure/?format=json&page_size=100, lue une fois par PacevoBot le 14/12/2026. Ne pas modifier à la main : HAUTE_LOIRE_STRUCTURES (src/lib/parcours/hauteLoire.ts) est testée contre ce relevé.",
+  "releve_le": "2026-12-14",
+  "count": 13,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": 76,
+      "name": "Auzon Communauté"
+    },
+    {
+      "id": 3,
+      "name": "CAPEV"
+    },
+    {
+      "id": 6,
+      "name": "CC Brioude Sud Auvergne"
+    },
+    {
+      "id": 5,
+      "name": "CC Cayres Pradelles"
+    },
+    {
+      "id": 7,
+      "name": "CC des SUCS"
+    },
+    {
+      "id": 43,
+      "name": "CC Haut Lignon"
+    },
+    {
+      "id": 110,
+      "name": "CC Haut Pays du Velay"
+    },
+    {
+      "id": 8,
+      "name": "CC Loire Semene"
+    },
+    {
+      "id": 10,
+      "name": "CC Marches du Velay Rochebaron"
+    },
+    {
+      "id": 4,
+      "name": "CC Mézenc Loire Meygal"
+    },
+    {
+      "id": 109,
+      "name": "CC Rives du Haut Allier"
+    },
+    {
+      "id": 2,
+      "name": "CD43"
+    },
+    {
+      "id": 1,
+      "name": "CDRP43"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { SPORTS, sportAffiche, SPORT_META, type ParcoursHdf, type SportHdf } from "@/data/parcoursHdf";
 import { PX } from "@/components/parcours/parcoursI18n";
+import { creditTrace, creditExporte, creditCcByNd, traceModifie, mentionCourte, LICENCE_CC_BY_ND, LIEN_CC_BY_ND } from "@/components/parcours/creditTrace";
 import Link from "next/link";
 import { IconeSport } from "@/components/parcours/IconeSport";
 import { chargerProfil, type Profil } from "@/lib/trail/altitude";
@@ -114,14 +115,15 @@ function difficultyColor(d: string | null) {
 /** Un nom de parcours avec « & » ou « < » rendait le fichier GPX invalide. */
 const echapperXml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-function buildGPX(name: string, pts: LatLng[], elevations: number[]): string {
+/** `credit` : l'attribution exigée par la licence d'un parcours du catalogue chargé (`creditTrace`), écrite dans le fichier. */
+function buildGPX(name: string, pts: LatLng[], elevations: number[], credit?: string): string {
   const trk = pts.map((p, i) =>
     `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lng.toFixed(6)}">${elevations[i] != null ? `<ele>${elevations[i].toFixed(1)}</ele>` : ""}</trkpt>`
   ).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Pacevo"
      xmlns="http://www.topografix.com/GPX/1/1">
-  <trk>
+${credit ? `  <metadata><name>${echapperXml(name)}</name><desc>${echapperXml(credit)}</desc></metadata>\n` : ""}  <trk>
     <name>${echapperXml(name)}</name>
     <trkseg>
 ${trk}
@@ -339,6 +341,10 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
 
   // Save
   const [routeName, setRouteName] = useState("");
+  /** L'attribution du parcours du catalogue chargé (source, licence, propriétaire), écrite dans son GPX. */
+  const [creditCharge, setCreditCharge] = useState<string | undefined>(undefined);
+  /** Les tronçons tels que chargés : un autre objet ensuite = le tracé a été changé dans le builder. */
+  const tronconsCharges = useRef<Record<string, LatLng[]> | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>([]);
 
@@ -527,7 +533,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   const handleClear = useCallback(() => {
     const photo = {
       reperes: reperesRef.current, troncons, routeName, fixes: new Set(tronconsFixes.current),
-      redo: redoStack, profil, distance,
+      redo: redoStack, profil, distance, credit: creditCharge,
     };
     if (photo.reperes.length) {
       toast(d["t.efface"], {
@@ -540,6 +546,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
             setReperes(photo.reperes);
             setTroncons(photo.troncons);
             setRouteName(photo.routeName);
+            setCreditCharge(photo.credit);
             tronconsFixes.current = photo.fixes;
             setRedoStack(photo.redo);
             setProfil(photo.profil);
@@ -555,29 +562,33 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     // « REV 6 » puis « Effacer », le nouveau tracé s'appelait encore « REV 6 », et se serait
     // sauvegardé sous ce nom).
     setRouteName("");
+    setCreditCharge(undefined);
     tronconsFixes.current = new Set();
     setRedoStack([]);
     setProfil(null);
     setDistance(0);
-  }, [troncons, routeName, redoStack, profil, distance, d]);
+  }, [troncons, routeName, redoStack, profil, distance, d, creditCharge]);
 
   // ── GPX export ────────────────────────────────────────────────────────────
   const handleExportGPX = useCallback(async () => {
     if (!exportGpx) return;
     if (!allPoints.length) { toast.error(d["t.drawFirst"]); return; }
     const name = routeName || d["defaultRouteName"];
-    const gpx = buildGPX(name, allPoints, elevations);
+    const gpx = buildGPX(name, allPoints, elevations, creditExporte(creditCharge, traceModifie(troncons, tronconsCharges.current)));
     const blob = new Blob([gpx], { type: "application/gpx+xml" });
     // Navigateur : téléchargement ; appli des stores : feuille de partage (`remettreFichier`).
     const remise = await remettreFichier(blob, `${name.replace(/\s+/g, "_")}.gpx`);
     if (remise === "impossible") toast.error(d["t.gpxFail"]);
     else if (remise !== "annule") toast.success(d["t.gpxOk"]);
-  }, [allPoints, elevations, routeName, d, exportGpx]);
+  }, [allPoints, elevations, routeName, d, exportGpx, creditCharge, troncons]);
 
   // ── Save route ─────────────────────────────────────────────────────────────
   const handleSave = useCallback(async () => {
     if (!allPoints.length) { toast.error(d["t.drawFirst"]); return; }
     if (!routeName.trim()) { toast.error(d["t.nameRoute"]); return; }
+    // CC BY-ND (Haute-Loire) : la copie enregistrée (`user_routes` ou ce navigateur) n'a aucun champ pour la mention
+    // d'origine et de propriétaire ; rechargée, elle s'exporterait sans. On refuse, et on dit pourquoi.
+    if (creditCcByNd(creditCharge)) { toast.error(d["t.saveNd"], { duration: 10000 }); return; }
     // Pas d'enregistrement pendant un calcul : la distance ou le D+ écrits seraient faux.
     if (profilEnCours || routeLoading) return;
     setSaving(true);
@@ -629,7 +640,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     } finally {
       setSaving(false);
     }
-  }, [allPoints, routeName, distance, elevGain, durationMin, difficulty, d, profilEnCours, routeLoading]);
+  }, [allPoints, routeName, distance, elevGain, durationMin, difficulty, d, profilEnCours, routeLoading, creditCharge]);
 
   // ── Load saved routes ──────────────────────────────────────────────────────
   const loadSavedRoutes = useCallback(async () => {
@@ -665,11 +676,14 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
     const b: Repere = { id: idSuivant.current++, ...pts[pts.length - 1] };
     reperesRef.current = [a, b];
     setReperes([a, b]);
-    setTroncons({ [cleTroncon(a, b)]: pts.slice(1) });
+    const charges = { [cleTroncon(a, b)]: pts.slice(1) };
+    tronconsCharges.current = charges;
+    setTroncons(charges);
     // Le tracé GPS d'un parcours chargé est le VRAI : changer d'activité ne le recalcule pas.
     tronconsFixes.current = new Set([cleTroncon(a, b)]);
     setRedoStack([]);
     setRouteName(route.name);
+    setCreditCharge(undefined);
     // Un parcours ENREGISTRÉ (identifiant du serveur) : son D+ sera comparé à la mesure du jour.
     aRemesurer.current = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(route.id)
       ? { id: route.id, cle: cleTroncon(a, b), dp: route.elevation_gain_m } : null;
@@ -812,7 +826,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail as
-        { id?: number; name?: string; activity?: string; coordinates?: [number, number][] } | undefined;
+        { id?: number; name?: string; activity?: string; coordinates?: [number, number][]; osm_type?: string; source?: string; licence?: string; proprietaire?: string } | undefined;
       if (!detail?.coordinates || detail.coordinates.length < 2) return;
       // Règle l'activité du Trail Builder sur celle du parcours (sinon un parcours
       // vélo s'afficherait avec une allure de course à pied). La clé arrive déjà
@@ -825,6 +839,8 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
         distance_km: 0, elevation_gain_m: 0, duration_min: 0,
         difficulty: "green", created_at: new Date().toISOString(),
       });
+      // Après handleLoadRoute (qui l'efface) : l'attribution du parcours du catalogue, pour son GPX.
+      setCreditCharge(creditTrace(detail));
       // Sur téléphone, le parcours choisi s'ouvre directement en grand, comme une carte.
       if (window.matchMedia?.("(max-width: 767px)").matches) setPlein(true);
       else sectionCarte.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1323,6 +1339,8 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
                             {km != null && <> · {tb("parcoursA", { d: fmtKm(km, lang, km < 10 ? 1 : 0) })}</>}
                             {p.courable && p.sport !== "Running" && <> · {P["courable"]}</>}
                           </span>
+                          {/* CC BY-ND (Haute-Loire) : origine et propriétaire, dès la liste. */}
+                          {mentionCourte(p) && <span className="block truncate text-[11px] text-zinc-400">{mentionCourte(p)}</span>}
                         </span>
                       </button>
                     );
@@ -1480,6 +1498,9 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
             {choisi.localisation?.region && <span className="truncate">· {choisi.localisation.region}</span>}
           </div>
           {choisi.osm_type && choisi.osm_type !== "relation" && choisi.osm_type !== "way" && choisi.source && <p className="mt-1.5 text-[12px] text-zinc-400">{P["source"]} : {choisi.source}</p>}
+          {/* Haute-Loire (accord du 07/12/2026) : l'origine ET le propriétaire de l'itinéraire. */}
+          {choisi.proprietaire && <p className="text-[12px] text-zinc-400">{P["proprietaire"]} : {choisi.proprietaire}</p>}
+          {choisi.licence === LICENCE_CC_BY_ND && <p className="text-[12px] text-zinc-400">{P["licence"]} : <a href={LIEN_CC_BY_ND} target="_blank" rel="license noopener noreferrer" className="underline hover:text-zinc-600">{LICENCE_CC_BY_ND}</a></p>}
           <div className="mt-3 grid grid-cols-2 gap-2">
             <div className="rounded-2xl bg-zinc-50 p-3 text-center">
               <div className="text-[20px] font-bold tabular-nums text-zinc-900">{fmtKm(choisi.distance_km, lang, 1)}</div>
