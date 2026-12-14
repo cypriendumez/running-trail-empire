@@ -52,7 +52,7 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
   const [{ data: etatLiens }, coursesRes, { count: totalCount }, { data: { user } }] = await Promise.all([
     admin.from("notifications").select("data").eq("type", "races_liens").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sansCoursesExclues(admin.from("races").select(RACE_COLS)).gte("date", today).order("date", { ascending: true }).limit(90),
-    admin.from("races").select("id", { count: "estimated", head: true }).gte("date", today),
+    sansCoursesExclues(admin.from("races").select("id", { count: "estimated", head: true })).gte("date", today),
     sb.auth.getUser(),
   ]);
   const liensMorts = urlsSignalees({ ...ETAT_VIDE, ...((etatLiens?.data ?? {}) as Partial<EtatLiens>) });

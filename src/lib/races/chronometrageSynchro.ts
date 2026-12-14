@@ -128,7 +128,7 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
 
   // 1. Ce qui est déjà au catalogue sous leur nom, et notre lien posé sur des courses d'autres sources.
   // Lues PAR PAGES (order + range) : PostgREST coupe une réponse à 1 000 lignes, et au-delà les retraits
-  // devenaient muets et l'ajout se cognait à `races_name_date_unique` (relecture du 14/12/2026).
+  // devenaient muets et une course déjà reprise était ajoutée une seconde fois (relecture du 14/12/2026).
   const deja = await toutLire<{ id: string; source_id: string; date: string | null }>((de, a) => admin.from("races")
     .select("id, source_id, date").like("source_id", `${PREFIXE_CHRONOMETRAGE}%`).order("id").range(de, a));
   if ("erreur" in deja) return echec(deja.erreur, deja.passager);

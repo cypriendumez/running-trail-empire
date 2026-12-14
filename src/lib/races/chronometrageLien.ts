@@ -57,6 +57,17 @@ export function lienChronometrage(sourceId: unknown, exclues: readonly string[] 
 }
 
 /**
+ * Leur hôte : « chronometrage.com » et TOUT sous-domaine (« www. », « inscription. »…), point final
+ * toléré (« chronometrage.com. ») ; jamais « chronometrage.com.evil.fr » ni « evilchronometrage.com ».
+ * La MÊME règle que les plateformes d'inscription (`estPlateformeInscription`, lib/races/inscriptionSite) :
+ * deux règles différentes donnaient un bouton chez eux sans la mention (relecture du 14/12/2026).
+ */
+export function estHoteChronometrage(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/\.$/, "");
+  return h === "chronometrage.com" || h.endsWith(".chronometrage.com");
+}
+
+/**
  * Le slug d'une adresse de LEUR site, quelle qu'en soit la forme posée par la veille ou à la main :
  * avec ou sans « www. », en http, avec une langue (« /fr/events/x »), une barre finale, une requête ou
  * une ancre (relecture du 14/12/2026 : seule la forme exacte était reconnue, le bouton s'affichait
@@ -67,9 +78,9 @@ function lireLeurAdresse(url: unknown): string | null | undefined {
   let u: URL; try { u = new URL(url.trim()); } catch { return undefined; }
   if (u.protocol !== "https:" && u.protocol !== "http:") return undefined;
   if (u.username || u.password || u.port) return undefined;
-  const hote = u.hostname.toLowerCase();
-  if (hote !== "chronometrage.com" && hote !== "www.chronometrage.com") return undefined;
-  const m = /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/events\/([^/]+)\/?$/i.exec(u.pathname);
+  if (!estHoteChronometrage(u.hostname)) return undefined;
+  // Le slug est le segment qui suit « /events/ » ; la suite du chemin (« …/events/x/inscription ») est ignorée.
+  const m = /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/events\/([^/]+)(?:\/.*)?$/i.exec(u.pathname);
   const slug = m ? m[1].toLowerCase() : null;
   return slug && slugValide(slug) ? slug : null;
 }
@@ -109,6 +120,9 @@ export function ligneChronometrageExclue(r: { source_id?: unknown } | null | und
 /**
  * LE FILTRE UNIQUE DES LECTURES PUBLIQUES de `races` : écarte les lignes des courses exclues, dès la
  * demande, sans attendre la synchro (qui les retire ensuite). Sans exclusion, la requête est inchangée.
+ * ⚠️ Le catalogue public est mis en cache (`unstable_cache`, lib/races/catalogue, tag « catalogue ») :
+ * une exclusion n'y agit qu'à la fin du cache, ou après un `revalidateTag("catalogue")` (fait par la
+ * route de la synchro dès qu'elle retire une ligne).
  * `source_id IS NULL` gardé explicitement : `NOT LIKE` sur NULL rendrait NULL, et la ligne disparaîtrait.
  */
 export function sansCoursesExclues<Q extends { or(filtres: string): Q }>(q: Q, exclues: readonly string[] = CHRONOMETRAGE_EXCLUES): Q {

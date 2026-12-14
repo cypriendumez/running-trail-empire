@@ -56,7 +56,8 @@ const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 const decode = (u: string) => { try { return decodeURIComponent(u); } catch { return u; } };
 
 export const estPlateformeInscription = (url: string) => {
-  const h = (() => { try { return new URL(url).hostname.toLowerCase(); } catch { return ""; } })();
+  // Point final toléré (« klikego.com. ») : même règle d'hôte que `estHoteChronometrage` (chronometrageLien).
+  const h = (() => { try { return new URL(url).hostname.toLowerCase().replace(/\.$/, ""); } catch { return ""; } })();
   return PLATEFORMES_INSCRIPTION.some((p) => h === p || h.endsWith(`.${p}`));
 };
 

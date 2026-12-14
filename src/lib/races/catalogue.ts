@@ -37,7 +37,7 @@ export const regionsAvecCourses = unstable_cache(
     const auj = jourFrance();
     const brutes: string[] = [];
     for (let debut = 0; debut < 50000; debut += PAS) {
-      const { data, error } = await sb.from("races").select("region")
+      const { data, error } = await sansCoursesExclues(sb.from("races").select("region"))
         .gte("date", auj).lt("date", DATE_INCONNUE).not("region", "is", null)
         .order("id", { ascending: true }).range(debut, debut + PAS - 1);
       if (error) break;

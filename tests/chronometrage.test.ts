@@ -62,19 +62,26 @@ function fausseBase(lignes: Ligne[], o: { examens?: Ligne[] | null; pannes?: Pan
   const ecritures: string[] = [];
   const examens = o.examens === undefined ? [] : o.examens;   // null : table absente (migration 056 non exécutée)
   let premiereEcriture = true;
+  // Chaque lecture : sa chaîne d'appels (« like:… order:id range:0-999 ») et le nombre de lignes rendues.
+  const lectures: { table: string; chaine: string; n: number }[] = [];
+  // Sans `order`, Postgres ne garantit AUCUN ordre d'une page à l'autre : la fausse base MÉLANGE alors
+  // ses lignes à chaque lecture (graine changeante) — une pagination sans order perd ou double des lignes.
+  let graine = 7;
+  const melange = <T,>(xs: T[]) => { const r = [...xs]; for (let i = r.length - 1; i > 0; i--) { graine = (graine * 1103515245 + 12345) % 2147483648; const j = graine % (i + 1); [r[i], r[j]] = [r[j], r[i]]; } return r; };
   const like = (v: unknown, motif: string) => typeof v === "string" && new RegExp(`^${motif.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`).test(v);
   const from = (table: string) => {
-    let op = "select"; let charge: unknown = null; let de = 0, a = Infinity;
+    let op = "select"; let charge: unknown = null; let de = 0, a = Infinity; let ordre: string | null = null; const chaine: string[] = [];
     const filtres: ((l: Ligne) => boolean)[] = []; const traces: string[] = [];
     const rangs = table === "chronometrage_examens" ? examens : lignes;
     const q = {
-      select() { return q; }, order() { return q; },
-      like(c: string, m: string) { filtres.push((l) => like(l[c], m)); return q; },
+      select() { return q; },
+      order(c: string) { ordre = c; chaine.push(`order:${c}`); return q; },
+      like(c: string, m: string) { filtres.push((l) => like(l[c], m)); chaine.push(`like:${c}:${m}`); return q; },
       in(c: string, vs: unknown[]) { filtres.push((l) => vs.includes(l[c])); traces.push(`in:${c}:${vs.join(",")}`); return q; },
       eq(c: string, v: unknown) { filtres.push((l) => l[c] === v); traces.push(`eq:${c}:${String(v)}`); return q; },
       is(c: string, v: unknown) { filtres.push((l) => (l[c] ?? null) === v); return q; },
       gte(c: string, v: string) { filtres.push((l) => String(l[c] ?? "") >= v); return q; },
-      range(x: number, y: number) { de = x; a = y; return q; },
+      range(x: number, y: number) { de = x; a = y; chaine.push(`range:${x}-${y}`); return q; },
       insert(x: Ligne[]) { op = "insert"; charge = x; return q; },
       update(x: Ligne) { op = "update"; charge = x; return q; },
       delete() { op = "delete"; return q; },
@@ -85,7 +92,12 @@ function fausseBase(lignes: Ligne[], o: { examens?: Ligne[] | null; pannes?: Pan
         if (rangs === null) return Promise.resolve(ok({ data: null, error: { message: "relation does not exist", code: "42P01" }, status: 404 }));
         const vise = rangs.filter((l) => filtres.every((f) => f(l)));
         // PostgREST plafonne CHAQUE réponse à 1 000 lignes, `range` ou pas (max-rows).
-        if (op === "select") return Promise.resolve(ok({ data: vise.slice(de, Math.min(a + 1, de + 1000)), error: null, status: 200 }));
+        if (op === "select") {
+          const tries = ordre ? [...vise].sort((x, y) => (String(x[ordre!]) < String(y[ordre!]) ? -1 : String(x[ordre!]) > String(y[ordre!]) ? 1 : 0)) : melange(vise);
+          const data = tries.slice(de, Math.min(a + 1, de + 1000));
+          lectures.push({ table, chaine: chaine.join(" "), n: data.length });
+          return Promise.resolve(ok({ data, error: null, status: 200 }));
+        }
         if (premiereEcriture) { premiereEcriture = false; o.avantEcriture?.(); }
         const vise2 = rangs.filter((l) => filtres.every((f) => f(l)));
         ecritures.push(table === "races" ? op : `${table}:${op}`);
@@ -98,7 +110,7 @@ function fausseBase(lignes: Ligne[], o: { examens?: Ligne[] | null; pannes?: Pan
     };
     return q;
   };
-  return { admin: { from } as unknown as SupabaseClient, lignes, ecritures, examens };
+  return { admin: { from } as unknown as SupabaseClient, lignes, ecritures, examens, lectures };
 }
 const repond = (pages: Record<string, string | number | null | typeof ROBOTS_ILLISIBLE>) => {
   const lues: string[] = [];
@@ -325,6 +337,22 @@ async function main() {
     assert.equal(base.lignes.find((l) => l.id === "s1000")?.inscription_url, null, "lien vers la course exclue gardé au-delà de 1 000 lignes");
     assert.deepEqual(lues, [URL_LISTE], "course déjà en base (au-delà de 1 000 lignes) relue pour être ajoutée de nouveau");
     assert.equal(b.ajoutees, 0);
+    // Chaque page est TRIÉE par id avant d'être découpée (sans quoi Postgres rend un ordre arbitraire).
+    const nos = base.lectures.filter((l) => l.chaine.startsWith("like:source_id:chronometrage:%"));
+    const leurs = base.lectures.filter((l) => l.chaine.startsWith("like:inscription_url:%chronometrage.com%"));
+    assert.deepEqual(nos.map((l) => l.chaine), ["like:source_id:chronometrage:% order:id range:0-999", "like:source_id:chronometrage:% order:id range:1000-1999"]);
+    assert.deepEqual(leurs.map((l) => l.chaine), ["like:inscription_url:%chronometrage.com% order:id range:0-999", "like:inscription_url:%chronometrage.com% order:id range:1000-1999"]);
+  });
+
+  await test("pagination : une page incomplète (999 lignes) est la dernière ; la lecture des doublons est triée aussi", async () => {
+    const base = fausseBase(Array.from({ length: 999 }, (_, i) => ({ id: `c${String(i).padStart(4, "0")}`, source_id: `chronometrage:ev${i}:10`, date: "2027-01-17", inscription_url: null })));
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: false, lire, geo: geoNul, pauseMs: 0 });
+    assert.equal(base.lectures.filter((l) => l.chaine.startsWith("like:source_id:chronometrage:%")).length, 1, "page de 999 lignes suivie d'une lecture de plus");
+    // La lecture du reste du catalogue aux mêmes dates (doublons) : triée par id, puis découpée.
+    const autres = base.lectures.filter((l) => l.chaine.includes("range:") && !l.chaine.startsWith("like:"));
+    assert.ok(autres.length >= 1);
+    for (const l of autres) assert.match(l.chaine, /order:id range:\d+-\d+$/, `lecture des doublons sans ordre : ${l.chaine}`);
   });
 
   await test("leur lien posé ailleurs sous une AUTRE forme (http, sans www, /fr/, requête) est retiré aussi s'il mène à une course exclue", async () => {
@@ -337,6 +365,27 @@ async function main() {
     const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["retiree"] });
     assert.equal(b.liensARetirer, 1);
     assert.deepEqual(base.lignes.filter((l) => String(l.id).startsWith("s")).map((l) => l.inscription_url), [null, "https://chronometrage.com/events/gardee", "https://evil.fr/chronometrage.com/events/retiree"]);
+  });
+
+  await test("retrait : la garde « source_id chronometrage:% » protège une ligne d'une autre source au même id", async () => {
+    // Deux lignes partagent l'id « x » (cas d'école) : seule la nôtre peut partir, en lot comme ligne par ligne.
+    for (const repli of [false, true]) {
+      const base = fausseBase([
+        { id: "x", source_id: "chronometrage:retiree:12", date: "2027-01-17", inscription_url: null },
+        { id: "x", source_id: "sasdepart:autre:12", date: "2027-01-17", inscription_url: null },
+      ], { pannes: repli ? [{ op: "delete", error: { message: "violates foreign key constraint", code: "23503" }, status: 409, si: (f) => f.includes("in:id") }] : [] });
+      const { lire } = repond({ [URL_LISTE]: liste(["autre"]), [pageEvenement("autre")]: fiche("autre") });
+      await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["retiree"] });
+      assert.deepEqual(base.lignes.filter((l) => l.id === "x").map((l) => l.source_id), ["sasdepart:autre:12"], `ligne d'une autre source supprimée (repli ${repli})`);
+    }
+  });
+
+  await test("ajout refusé pour de bon (droits, 403/42501) : erreur NON passagère, la tâche rougit", async () => {
+    const base = fausseBase([], { pannes: [{ op: "insert", error: { message: "permission denied", code: "42501" }, status: 403 }] });
+    const { lire } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0 });
+    assert.match(String(b.erreur), /ajout refusé/);
+    assert.equal(b.passager, false);
   });
 
   await test("retrait en 503 : reporté (passager), pas relancé ligne par ligne, rien de retiré", async () => {
@@ -378,8 +427,8 @@ async function main() {
     assert.deepEqual(CHRONOMETRAGE_EXCLUES, []);
     // Chaque lecture publique passe par le filtre (liste, carte, catalogue, recherche, sitemap, tableau de bord)
     // ou écarte la ligne (fiche, détail, lettre).
-    for (const [f, n] of [["src/lib/races/catalogue.ts", 2], ["src/app/api/races/list/route.ts", 1], ["src/app/api/races/search/route.ts", 1],
-      ["src/app/sitemap.ts", 2], ["src/app/dashboard/races/page.tsx", 1]] as const) {
+    for (const [f, n] of [["src/lib/races/catalogue.ts", 3], ["src/app/api/races/list/route.ts", 1], ["src/app/api/races/search/route.ts", 1],
+      ["src/app/sitemap.ts", 2], ["src/app/dashboard/races/page.tsx", 2]] as const) {
       assert.equal((sans(f).match(/sansCoursesExclues\((sb|supabaseAdmin|admin)\s*\.from\("races"\)/g) ?? []).length, n, `${f} lit des courses exclues`);
     }
     assert.match(sans("src/app/api/races/detail/route.ts"), /if \(ligneChronometrageExclue\(data as [^)]*\)\) return NextResponse\.json\(\{ error: "introuvable" \}, \{ status: 404 \}\);/);
@@ -422,7 +471,19 @@ async function main() {
   });
 
   await test("garde-fou : au-delà du seuil de retraits, rien n'est retiré (et c'est signalé)", async () => {
-    const n = SEUILS.retraits + 1;
+    assert.equal(SEUILS.retraits, 30, "seuil de retraits changé sans relecture");
+    // Les LIENS seuls dépassent le seuil (aucune de nos lignes) : la tâche échoue aussi.
+    const liensSeuls = fausseBase(Array.from({ length: 31 }, (_, i) => ({ id: `s${i}`, source_id: `sasdepart:${i}:10`, date: "2027-01-17", inscription_url: pageEvenement(`lien${i}`) })));
+    const bl = await synchroniserChronometrage(liensSeuls.admin, "2026-12-14", MAINTENANT, { ecrire: true, geo: geoNul, pauseMs: 0,
+      lire: repond({ [URL_LISTE]: liste(["autre"]), [pageEvenement("autre")]: fiche("autre") }).lire, exclues: Array.from({ length: 31 }, (_, i) => `lien${i}`) });
+    assert.match(String(bl.erreur), /ARRÊT des retraits/, "31 liens à retirer passés sans arrêt");
+    assert.deepEqual(liensSeuls.ecritures, []);
+    // Exactement au seuil (30) : les retraits se font.
+    const auSeuil = fausseBase(Array.from({ length: 30 }, (_, i) => ({ id: `c${i}`, source_id: `chronometrage:k${i}:10`, date: "2027-01-17", inscription_url: null })));
+    const bs = await synchroniserChronometrage(auSeuil.admin, "2026-12-14", MAINTENANT, { ecrire: true, geo: geoNul, pauseMs: 0,
+      lire: repond({ [URL_LISTE]: liste(["autre"]), [pageEvenement("autre")]: fiche("autre") }).lire, exclues: Array.from({ length: 30 }, (_, i) => `k${i}`) });
+    assert.equal(bs.retirees, 30);
+    const n = 31;
     const base = fausseBase(Array.from({ length: n }, (_, i) => ({ id: `c${i}`, source_id: `chronometrage:course${i}:10`, date: "2027-01-17", inscription_url: null })));
     const { lire } = repond({ [URL_LISTE]: liste(["autre"]), [pageEvenement("autre")]: fiche("autre") });
     const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT,
@@ -459,10 +520,23 @@ async function main() {
       assert.equal(mentionChronometrage({ source_id: "sasdepart:x:12", inscription_url: u }), lien, `bouton sans mention : ${u}`);
       assert.equal(lienChronometrageDuLien(u, ["traildavenas2027"]), null, `exclue sous la forme ${u}`);
     }
+    // Tout sous-domaine et le point final, et la suite du chemin après le slug : même règle que les
+    // plateformes d'inscription (relecture du 14/12/2026 : « inscription.chronometrage.com » donnait un
+    // bouton sans mention, jamais retiré).
+    for (const u of ["https://inscription.chronometrage.com/events/traildavenas2027", "https://www.chronometrage.com./events/traildavenas2027",
+      "https://chronometrage.com/events/traildavenas2027/inscription", "https://a.b.chronometrage.com/fr/events/traildavenas2027/x/y?z=1"]) {
+      assert.equal(lienChronometrageDuLien(u), lien, `forme non reconnue : ${u}`);
+      assert.equal(estPlateformeInscription(u), true, `plateforme non reconnue : ${u}`);
+      assert.equal(lienVersExclue(u, ["traildavenas2027"]), true, `exclue non reconnue sous la forme ${u}`);
+    }
+    for (const u of ["https://www.chronometrage.com.evil.fr/events/x", "https://evilchronometrage.com/events/x", "https://chronometrage.com.evil.fr./events/x"]) {
+      assert.equal(estPlateformeInscription(u), false, `plateforme reconnue à tort : ${u}`);
+    }
     // Leur site sans événement lisible : mention vers leur accueil (le bouton mène bien chez eux).
-    assert.equal(lienChronometrageDuLien("https://www.chronometrage.com/events/a/b"), "https://www.chronometrage.com/");
+    assert.equal(lienChronometrageDuLien("https://www.chronometrage.com/evenements"), "https://www.chronometrage.com/");
+    assert.equal(lienChronometrageDuLien("https://www.chronometrage.com/events/"), "https://www.chronometrage.com/");
     assert.equal(normaliserLienChronometrage("https://organisateur.fr/inscription"), "https://organisateur.fr/inscription");
-    for (const u of ["https://www.chronometrage.com.evil.fr/events/x", "https://evil.fr/https://www.chronometrage.com/events/x",
+    for (const u of ["https://www.chronometrage.com.evil.fr/events/x", "https://evilchronometrage.com/events/x", "https://evil.fr/https://www.chronometrage.com/events/x",
       "https://x@www.chronometrage.com/events/x", "ftp://www.chronometrage.com/events/x", "javascript:alert(1)", null, 3]) {
       assert.equal(lienChronometrageDuLien(u), null, `lien reconnu à tort : ${String(u)}`);
     }
