@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { lienDesinscription } from "@/lib/newsletter/token";
@@ -182,6 +183,8 @@ export async function GET(req: Request) {
     for (const r of data ?? []) {
       const nom = String(r.name ?? "").trim();
       if (!nom) continue;
+      // Course retirée à la demande de Chronométrage.com, encore en base : jamais dans la lettre.
+      if (ligneChronometrageExclue(r)) continue;
       const cle = `${nom.toLowerCase()}::${String(r.city ?? "").toLowerCase()}`;
       if (vues.has(cle)) continue;
       vues.add(cle);

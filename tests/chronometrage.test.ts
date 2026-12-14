@@ -14,6 +14,8 @@ import { synchroniserChronometrage, communeDuCodePostal, SEUILS, RELECTURE_JOURS
 import { construireEmail, LANGS as LANGUES_LETTRE } from "../src/lib/newsletter/email";
 import { estPlateformeInscription } from "../src/lib/races/inscriptionSite";
 import { lienInscription } from "../src/lib/races/liensCourse";
+import { lienInscriptionSite } from "../src/lib/races/inscriptionSite";
+import { sansCoursesExclues, ligneChronometrageExclue, lienVersExclue, normaliserLienChronometrage } from "../src/lib/races/chronometrageLien";
 import { C as T_COURSES } from "../src/app/courses/coursesI18n";
 import { RX } from "../src/components/races/racesI18n";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -82,7 +84,8 @@ function fausseBase(lignes: Ligne[], o: { examens?: Ligne[] | null; pannes?: Pan
         if (panne) { panne.fois = (panne.fois ?? 1) - 1; return Promise.resolve(ok({ data: null, error: panne.error, status: panne.status })); }
         if (rangs === null) return Promise.resolve(ok({ data: null, error: { message: "relation does not exist", code: "42P01" }, status: 404 }));
         const vise = rangs.filter((l) => filtres.every((f) => f(l)));
-        if (op === "select") return Promise.resolve(ok({ data: vise.slice(de, a + 1), error: null, status: 200 }));
+        // PostgREST plafonne CHAQUE réponse à 1 000 lignes, `range` ou pas (max-rows).
+        if (op === "select") return Promise.resolve(ok({ data: vise.slice(de, Math.min(a + 1, de + 1000)), error: null, status: 200 }));
         if (premiereEcriture) { premiereEcriture = false; o.avantEcriture?.(); }
         const vise2 = rangs.filter((l) => filtres.every((f) => f(l)));
         ecritures.push(table === "races" ? op : `${table}:${op}`);
@@ -308,6 +311,87 @@ async function main() {
     }
   });
 
+  await test("plus de 1 000 lignes : leurs lignes sont lues PAR PAGES (retrait fait, course déjà là pas redoublée)", async () => {
+    const lignes: Ligne[] = Array.from({ length: 1000 }, (_, i) => ({ id: `c${String(i).padStart(4, "0")}`, source_id: `chronometrage:ev${i}:10`, date: "2027-01-17", inscription_url: null }));
+    lignes.push({ id: "c1000", source_id: "chronometrage:retiree:12", date: "2027-01-17", inscription_url: null });
+    lignes.push({ id: "c1001", source_id: "chronometrage:traildavenas2027:12", date: "2027-01-17", inscription_url: null });
+    const autres: Ligne[] = Array.from({ length: 1000 }, (_, i) => ({ id: `s${String(i).padStart(4, "0")}`, source_id: `autre:${i}`, date: "2027-01-17", inscription_url: `https://www.chronometrage.com/events/ev${i}` }));
+    autres.push({ id: "s1000", source_id: "autre:x", date: "2027-01-17", inscription_url: pageEvenement("retiree") });
+    const base = fausseBase([...lignes, ...autres]);
+    const { lire, lues } = repond({ [URL_LISTE]: liste(["traildavenas2027"]), [pageEvenement("traildavenas2027")]: fiche("traildavenas2027") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["retiree"] });
+    assert.equal(b.retirees, 1, "retrait muet au-delà de 1 000 lignes");
+    assert.ok(!base.lignes.some((l) => l.id === "c1000"));
+    assert.equal(base.lignes.find((l) => l.id === "s1000")?.inscription_url, null, "lien vers la course exclue gardé au-delà de 1 000 lignes");
+    assert.deepEqual(lues, [URL_LISTE], "course déjà en base (au-delà de 1 000 lignes) relue pour être ajoutée de nouveau");
+    assert.equal(b.ajoutees, 0);
+  });
+
+  await test("leur lien posé ailleurs sous une AUTRE forme (http, sans www, /fr/, requête) est retiré aussi s'il mène à une course exclue", async () => {
+    const base = fausseBase([
+      { id: "s1", source_id: "sasdepart:a:10", date: "2027-01-17", inscription_url: "http://chronometrage.com/fr/events/retiree/?x=1" },
+      { id: "s2", source_id: "sasdepart:b:10", date: "2027-01-17", inscription_url: "https://chronometrage.com/events/gardee" },
+      { id: "s3", source_id: "sasdepart:c:10", date: "2027-01-17", inscription_url: "https://evil.fr/chronometrage.com/events/retiree" },
+    ]);
+    const { lire } = repond({ [URL_LISTE]: liste(["autre"]), [pageEvenement("autre")]: fiche("autre") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["retiree"] });
+    assert.equal(b.liensARetirer, 1);
+    assert.deepEqual(base.lignes.filter((l) => String(l.id).startsWith("s")).map((l) => l.inscription_url), [null, "https://chronometrage.com/events/gardee", "https://evil.fr/chronometrage.com/events/retiree"]);
+  });
+
+  await test("retrait en 503 : reporté (passager), pas relancé ligne par ligne, rien de retiré", async () => {
+    const base = fausseBase([{ id: "c1", source_id: "chronometrage:retiree:12", date: "2027-01-17", inscription_url: null }],
+      { pannes: [{ op: "delete", error: { message: "réponse inattendue" }, status: 503, si: (f) => f.includes("in:id") }] });
+    const { lire } = repond({ [URL_LISTE]: liste(["autre"]), [pageEvenement("autre")]: fiche("autre") });
+    const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT, { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: ["retiree"] });
+    assert.match(b.avertissements.join(" "), /retrait reporté \(passager\)/);
+    assert.equal(b.retirees, 0, "un 503 relancé ligne par ligne comme un refus");
+    assert.equal(base.lignes.filter((l) => l.id === "c1").length, 1);
+  });
+
+  await test("exclusion à l'AFFICHAGE : une course exclue encore en base ne se montre plus nulle part, son lien n'est plus un bouton", () => {
+    const exclues = CHRONOMETRAGE_EXCLUES as string[];
+    exclues.push("retiree");
+    try {
+      // Le filtre unique des lectures publiques : sans toucher aux lignes sans source (NULL).
+      const appels: string[] = [];
+      const q = { or(f: string) { appels.push(f); return q; } };
+      sansCoursesExclues(q);
+      assert.deepEqual(appels, ['source_id.is.null,source_id.not.like."chronometrage:retiree:*"']);
+      const vide: string[] = []; const q2 = { or(f: string) { vide.push(f); return q2; } };
+      sansCoursesExclues(q2, []);
+      assert.deepEqual(vide, [], "filtre posé sans exclusion");
+      assert.equal(ligneChronometrageExclue({ source_id: "chronometrage:retiree:12" }), true);
+      assert.equal(ligneChronometrageExclue({ source_id: "chronometrage:gardee:12" }), false);
+      assert.equal(ligneChronometrageExclue({ source_id: null }), false);
+      // Le bouton passe au lien suivant : jamais vers la course retirée, sous aucune forme.
+      for (const u of [pageEvenement("retiree"), "http://chronometrage.com/fr/events/retiree/?x=1"]) {
+        assert.equal(lienVersExclue(u), true);
+        assert.deepEqual(lienInscription({ inscription_url: u, site_officiel: "https://organisateur.fr", registration_url: u }),
+          { url: "https://organisateur.fr", sorte: "officiel" });
+        assert.equal(lienInscription({ inscription_url: u, registration_url: u }), null);
+        const html = renderToStaticMarkup(createElement(LiensCourse, { detail: { source_id: "sasdepart:x:12", inscription_url: u, site_officiel: "https://organisateur.fr" } as never,
+          course: { name: "X", date: "2027-01-17" }, d: RX.fr }));
+        assert.ok(!html.toLowerCase().includes("chronometrage.com"), `lien vers la course exclue affiché : ${u}`);
+      }
+    } finally { exclues.pop(); }
+    assert.deepEqual(CHRONOMETRAGE_EXCLUES, []);
+    // Chaque lecture publique passe par le filtre (liste, carte, catalogue, recherche, sitemap, tableau de bord)
+    // ou écarte la ligne (fiche, détail, lettre).
+    for (const [f, n] of [["src/lib/races/catalogue.ts", 2], ["src/app/api/races/list/route.ts", 1], ["src/app/api/races/search/route.ts", 1],
+      ["src/app/sitemap.ts", 2], ["src/app/dashboard/races/page.tsx", 1]] as const) {
+      assert.equal((sans(f).match(/sansCoursesExclues\((sb|supabaseAdmin|admin)\s*\.from\("races"\)/g) ?? []).length, n, `${f} lit des courses exclues`);
+    }
+    assert.match(sans("src/app/api/races/detail/route.ts"), /if \(ligneChronometrageExclue\(data as [^)]*\)\) return NextResponse\.json\(\{ error: "introuvable" \}, \{ status: 404 \}\);/);
+    assert.match(sans("src/app/courses/[slug]/page.tsx"), /if \(ligneChronometrageExclue\(data\[0\] as [^)]*\)\) return null;/);
+    assert.match(sans("src/app/api/newsletter/weekly/route.ts"), /if \(ligneChronometrageExclue\(r\)\) continue;/);
+  });
+
+  await test("à l'écriture : un lien d'inscription lu chez un organisateur vers leur site est ramené à la forme canonique", () => {
+    const html = `<a href="http://chronometrage.com/fr/events/traildavenas2027/?utm=x">Inscriptions</a>`;
+    assert.equal(lienInscriptionSite(html, "https://organisateur.fr/", 2026)?.url, pageEvenement("traildavenas2027"));
+  });
+
   await test("ajout refusé (insert en échec) : le retrait demandé est quand même fait", async () => {
     const base = fausseBase([{ id: "c1", source_id: "chronometrage:retiree:12", date: "2027-01-17", inscription_url: null }],
       { pannes: [{ op: "insert", error: { message: "permission denied", code: "42501" }, status: 403 }] });
@@ -343,7 +427,9 @@ async function main() {
     const { lire } = repond({ [URL_LISTE]: liste(["autre"]), [pageEvenement("autre")]: fiche("autre") });
     const b = await synchroniserChronometrage(base.admin, "2026-12-14", MAINTENANT,
       { ecrire: true, lire, geo: geoNul, pauseMs: 0, exclues: Array.from({ length: n }, (_, i) => `course${i}`) });
-    assert.match(b.avertissements.join(" "), /ARRÊT des retraits/);
+    // Une promesse faite à la source : la TÂCHE échoue (500 + error_logs), pas un simple avertissement.
+    assert.match(String(b.erreur), /ARRÊT des retraits/);
+    assert.equal(b.passager, false, "seuil de retraits classé passager : la tâche resterait verte");
     assert.ok(!base.ecritures.includes("delete"), "retraits faits au-delà du seuil");
     assert.equal(base.lignes.filter((l) => String(l.source_id).startsWith("chronometrage:course")).length, n);
     // Au-delà du seuil d'AJOUTS, rien n'est ajouté.
@@ -364,8 +450,20 @@ async function main() {
     // Le bouton affiché mène ailleurs (inscription directe chez l'organisateur) : pas de mention.
     assert.equal(mentionChronometrage({ source_id: "sasdepart:x:12", inscription_url: "https://organisateur.fr", registration_url: lien }), null);
     assert.equal(mentionChronometrage({ source_id: "sasdepart:x:12", inscription_url: lien }, ["traildavenas2027"]), null, "course exclue");
-    for (const u of [`${lien}/`, `${lien}?x=1`, "https://chronometrage.com/events/traildavenas2027", "https://www.chronometrage.com/events/a/b",
-      "https://www.chronometrage.com.evil.fr/events/x", "http://www.chronometrage.com/events/x", null, 3]) {
+    // Toutes les formes de LEUR adresse (relecture du 14/12/2026) : la mention suit, vers la page canonique.
+    for (const u of [`${lien}/`, `${lien}?x=1`, `${lien}#inscription`, "https://chronometrage.com/events/traildavenas2027",
+      "http://www.chronometrage.com/events/traildavenas2027", "https://WWW.Chronometrage.com/fr/events/traildavenas2027/",
+      "https://www.chronometrage.com/en-gb/events/TrailDavenas2027"]) {
+      assert.equal(lienChronometrageDuLien(u), lien, `forme non reconnue : ${u}`);
+      assert.equal(normaliserLienChronometrage(u), lien, `forme non normalisée : ${u}`);
+      assert.equal(mentionChronometrage({ source_id: "sasdepart:x:12", inscription_url: u }), lien, `bouton sans mention : ${u}`);
+      assert.equal(lienChronometrageDuLien(u, ["traildavenas2027"]), null, `exclue sous la forme ${u}`);
+    }
+    // Leur site sans événement lisible : mention vers leur accueil (le bouton mène bien chez eux).
+    assert.equal(lienChronometrageDuLien("https://www.chronometrage.com/events/a/b"), "https://www.chronometrage.com/");
+    assert.equal(normaliserLienChronometrage("https://organisateur.fr/inscription"), "https://organisateur.fr/inscription");
+    for (const u of ["https://www.chronometrage.com.evil.fr/events/x", "https://evil.fr/https://www.chronometrage.com/events/x",
+      "https://x@www.chronometrage.com/events/x", "ftp://www.chronometrage.com/events/x", "javascript:alert(1)", null, 3]) {
       assert.equal(lienChronometrageDuLien(u), null, `lien reconnu à tort : ${String(u)}`);
     }
     const page = sans("src/app/courses/[slug]/page.tsx");

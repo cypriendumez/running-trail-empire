@@ -11,6 +11,7 @@
  * Les lectures vivent donc ici, derrière un cache : le premier visiteur d'une heure les
  * paie, les suivants non.
  */
+import { sansCoursesExclues } from "@/lib/races/chronometrageLien";
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jourFrance } from "@/lib/races/jourFrance";
@@ -63,7 +64,7 @@ export const regionsAvecCourses = unstable_cache(
 export const sansDateAnnoncee = unstable_cache(
   async (canonique: string, combien: number): Promise<CoursePublique[]> => {
     const sb = createAdminClient();
-    let q = sb.from("races").select(CHAMPS)
+    let q = sansCoursesExclues(sb.from("races").select(CHAMPS))
       .gte("date", DATE_INCONNUE)
       .not("registration_url", "is", null)
       .order("name", { ascending: true }).limit(combien);
@@ -79,7 +80,7 @@ export const sansDateAnnoncee = unstable_cache(
 export const prochainesCourses = unstable_cache(
   async (canonique: string, combien: number): Promise<CoursePublique[]> => {
     const sb = createAdminClient();
-    let q = sb.from("races").select(CHAMPS)
+    let q = sansCoursesExclues(sb.from("races").select(CHAMPS))
       .gte("date", jourFrance()).lt("date", DATE_INCONNUE)
       .not("registration_url", "is", null)
       .order("date", { ascending: true }).limit(combien);

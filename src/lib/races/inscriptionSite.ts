@@ -16,6 +16,7 @@
  */
 import { entites, motsDistinctifs } from "./resultatsSite";
 import { domaineDe } from "./destination";
+import { normaliserLienChronometrage } from "./chronometrageLien";
 
 /** Plateformes qui vendent des dossards : un lien vers elles, libellé « inscription », EST l'inscription. */
 export const PLATEFORMES_INSCRIPTION = [
@@ -115,5 +116,7 @@ export function lienInscriptionSite(
   if (!cands.length) return null;
   cands.sort((a, b) => b.score - a.score);
   const { score: _s, ...meilleur } = cands[0];
-  return meilleur;
+  // Chronométrage.com : la page d'événement sous sa forme canonique (« www », https, sans langue ni
+  // requête), celle que reconnaissent la mention et la liste d'exclusion (14/12/2026).
+  return { ...meilleur, url: normaliserLienChronometrage(meilleur.url) };
 }

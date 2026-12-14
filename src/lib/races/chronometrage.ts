@@ -7,7 +7,9 @@
  *   - NOM, DATE, VILLE, DISTANCES seulement ;
  *   - ni prix, ni textes, ni photos (leurs pages en portent : rien de cela ne sort d'ici) ;
  *   - aucun dossard vendu : le bouton « S'inscrire » mène à LEUR page de l'événement ;
- *   - une course corrigée ou retirée sur simple e-mail (`CHRONOMETRAGE_EXCLUES`).
+ *   - une course corrigée ou retirée sur simple e-mail (`CHRONOMETRAGE_EXCLUES`, dans `chronometrageLien.ts` :
+ *     dès l'ajout, la course disparaît de l'affichage par `sansCoursesExclues` / `ligneChronometrageExclue`,
+ *     puis la synchro suivante retire ses lignes).
  *
  * Module PUR : du HTML de leurs pages aux lignes de la table `races`. La lecture (PacevoBot,
  * robots.txt) et l'écriture vivent dans `chronometrageSynchro.ts`.
@@ -41,7 +43,8 @@ import { PREFIXE_CHRONOMETRAGE, SOURCE_CHRONOMETRAGE, CHRONOMETRAGE_EXCLUES, slu
  *     `inscription_url` en premier) mène chez eux : une course d'une autre source que la synchro
  *     a enrichie de leur lien d'inscription (relecture du 14/12/2026 : sans cela, le bouton menait
  *     chez eux et la mention promise n'apparaissait nulle part).
- * Fiche publique, /api/races/detail (donc le panneau de l'appli) et lettre hebdomadaire passent ici.
+ * Fiche publique et lettre hebdomadaire passent ici ; l'appli (liste et fenêtre de la carte) calcule la
+ * même règle dans `components/races/LiensCourse`, avec le module léger `chronometrageLien`.
  */
 export function mentionChronometrage(c: (LiensDetail & { source_id?: unknown }) | null | undefined,
   exclues: readonly string[] = CHRONOMETRAGE_EXCLUES): string | null {

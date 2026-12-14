@@ -1,4 +1,5 @@
 import { notFound, permanentRedirect } from "next/navigation";
+import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -68,6 +69,8 @@ async function lire(slug: string): Promise<CoursePublique | null> {
   // Deux résultats voudraient dire que huit caractères ne suffisent plus à distinguer :
   // on préfère une page absente à une page qui parlerait d'une autre course.
   if (error || !data || data.length !== 1) return null;
+  // Course retirée à la demande de Chronométrage.com, encore en base : pas de page (404).
+  if (ligneChronometrageExclue(data[0] as { source_id?: unknown })) return null;
   return basculeALaLecture(data[0] as CoursePublique, jourFrance());
 }
 

@@ -11,7 +11,9 @@ export const URL_LISTE_CHRONOMETRAGE = "https://www.chronometrage.com/events";
 /**
  * COURSES RETIRÉES À LA DEMANDE DE CHRONOMÉTRAGE.COM (ou de l'organisateur) : le `slug` de la page
  * `/events/<slug>`, avec la date de la demande en commentaire. Une ligne ajoutée ici suffit :
- *   - la course n'est plus importée ni sa mention affichée (`lienChronometrage` rend `null`) ;
+ *   - la course n'est plus importée, et elle disparaît TOUT DE SUITE de l'affichage : ses lignes ne sont
+ *     plus servies (`sansCoursesExclues` sur les lectures publiques, `ligneChronometrageExclue` sur la
+ *     fiche, le détail et la lettre), et un lien vers elle n'est jamais un bouton (`lienVersExclue`) ;
  *   - la synchro suivante (ou `scripts/chronometrage-importer.ts --ecrire`) retire ses lignes
  *     `chronometrage:<slug>:…` du catalogue, et le lien d'inscription posé sur une course d'une
  *     autre source.
@@ -54,11 +56,66 @@ export function lienChronometrage(sourceId: unknown, exclues: readonly string[] 
   return pageEvenement(slug);
 }
 
-/** Le lien d'événement Chronométrage.com reconnu dans une adresse (exacte, rien autour), ou `null`. */
-const LIEN_EVENEMENT = /^https:\/\/www\.chronometrage\.com\/events\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
-export function lienChronometrageDuLien(url: unknown, exclues: readonly string[] = CHRONOMETRAGE_EXCLUES): string | null {
-  if (typeof url !== "string") return null;
-  const slug = LIEN_EVENEMENT.exec(url.trim())?.[1];
-  return slug && slugValide(slug) && !estExclue(slug, exclues) ? pageEvenement(slug) : null;
+/**
+ * Le slug d'une adresse de LEUR site, quelle qu'en soit la forme posée par la veille ou à la main :
+ * avec ou sans « www. », en http, avec une langue (« /fr/events/x »), une barre finale, une requête ou
+ * une ancre (relecture du 14/12/2026 : seule la forme exacte était reconnue, le bouton s'affichait
+ * alors sans la mention promise). `undefined` = pas leur site ; `null` = leur site, sans événement lisible.
+ */
+function lireLeurAdresse(url: unknown): string | null | undefined {
+  if (typeof url !== "string") return undefined;
+  let u: URL; try { u = new URL(url.trim()); } catch { return undefined; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return undefined;
+  if (u.username || u.password || u.port) return undefined;
+  const hote = u.hostname.toLowerCase();
+  if (hote !== "chronometrage.com" && hote !== "www.chronometrage.com") return undefined;
+  const m = /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/events\/([^/]+)\/?$/i.exec(u.pathname);
+  const slug = m ? m[1].toLowerCase() : null;
+  return slug && slugValide(slug) ? slug : null;
 }
 
+export const estAdresseChronometrage = (url: unknown): boolean => lireLeurAdresse(url) !== undefined;
+
+/** L'adresse mène-t-elle à une course RETIRÉE à leur demande ? Alors elle n'est jamais un bouton. */
+export function lienVersExclue(url: unknown, exclues: readonly string[] = CHRONOMETRAGE_EXCLUES): boolean {
+  const slug = lireLeurAdresse(url);
+  return !!slug && estExclue(slug, exclues);
+}
+
+/**
+ * Le lien de la mention pour une adresse de leur site, ou `null` (autre site, ou course exclue) :
+ * la page canonique de l'événement, ou leur page d'accueil si l'adresse ne nomme pas d'événement.
+ */
+export function lienChronometrageDuLien(url: unknown, exclues: readonly string[] = CHRONOMETRAGE_EXCLUES): string | null {
+  const slug = lireLeurAdresse(url);
+  if (slug === undefined) return null;
+  if (slug === null) return "https://www.chronometrage.com/";
+  return estExclue(slug, exclues) ? null : pageEvenement(slug);
+}
+
+/** À l'écriture : une adresse d'événement de leur site ramenée à sa forme canonique ; toute autre, inchangée. */
+export function normaliserLienChronometrage(url: string): string {
+  const slug = lireLeurAdresse(url);
+  return slug ? pageEvenement(slug) : url;
+}
+
+/** Une ligne `chronometrage:<slug exclu>:…` : elle ne s'affiche plus NULLE PART (liste, fiche, carte, lettre). */
+export function ligneChronometrageExclue(r: { source_id?: unknown } | null | undefined,
+  exclues: readonly string[] = CHRONOMETRAGE_EXCLUES): boolean {
+  const slug = slugDeSource(r?.source_id);
+  return !!slug && estExclue(slug, exclues);
+}
+
+/**
+ * LE FILTRE UNIQUE DES LECTURES PUBLIQUES de `races` : écarte les lignes des courses exclues, dès la
+ * demande, sans attendre la synchro (qui les retire ensuite). Sans exclusion, la requête est inchangée.
+ * `source_id IS NULL` gardé explicitement : `NOT LIKE` sur NULL rendrait NULL, et la ligne disparaîtrait.
+ */
+export function sansCoursesExclues<Q extends { or(filtres: string): Q }>(q: Q, exclues: readonly string[] = CHRONOMETRAGE_EXCLUES): Q {
+  let r = q;
+  for (const slug of exclues) {
+    if (!slugValide(slug)) continue;
+    r = r.or(`source_id.is.null,source_id.not.like."${PREFIXE_CHRONOMETRAGE}${slug}:*"`);
+  }
+  return r;
+}

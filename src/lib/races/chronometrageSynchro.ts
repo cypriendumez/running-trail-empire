@@ -31,6 +31,7 @@ import {
   CHRONOMETRAGE_EXCLUES, PREFIXE_CHRONOMETRAGE, URL_LISTE_CHRONOMETRAGE, evenementDeFiche, evenementsDeListe,
   jourLocal, lignesChronometrage, pageEvenement, slugDeSource, estExclue, lienChronometrageDuLien,
 } from "./chronometrage";
+import { estAdresseChronometrage, lienVersExclue } from "./chronometrageLien";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 export type Incomplete = { slug: string; raison: string };
@@ -126,23 +127,30 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
   const echec = (erreur: string, passager = false): BilanChronometrage => ({ ...b, erreur, passager });
 
   // 1. Ce qui est déjà au catalogue sous leur nom, et notre lien posé sur des courses d'autres sources.
-  const { data: deja, error: e1, status: s1 } = await admin.from("races").select("id, source_id, date")
-    .like("source_id", `${PREFIXE_CHRONOMETRAGE}%`);
-  if (e1) return echec(`catalogue illisible : ${e1.message}`, estErreurTransitoire(e1, s1));
-  let nosLignes = (deja ?? []) as { id: string; source_id: string; date: string | null }[];
-  const { data: liens, error: e2, status: s2 } = await admin.from("races").select("id, source_id, inscription_url")
-    .like("inscription_url", "https://www.chronometrage.com/events/%");
-  if (e2) return echec(`catalogue illisible : ${e2.message}`, estErreurTransitoire(e2, s2));
+  // Lues PAR PAGES (order + range) : PostgREST coupe une réponse à 1 000 lignes, et au-delà les retraits
+  // devenaient muets et l'ajout se cognait à `races_name_date_unique` (relecture du 14/12/2026).
+  const deja = await toutLire<{ id: string; source_id: string; date: string | null }>((de, a) => admin.from("races")
+    .select("id, source_id, date").like("source_id", `${PREFIXE_CHRONOMETRAGE}%`).order("id").range(de, a));
+  if ("erreur" in deja) return echec(deja.erreur, deja.passager);
+  let nosLignes = deja.lignes;
+  // Leur lien, sous TOUTES ses formes (sans « www », http, « /fr/events/… », requête) : filtré ensuite par l'hôte.
+  const lus = await toutLire<{ id: string; source_id: string | null; inscription_url: string }>((de, a) => admin.from("races")
+    .select("id, source_id, inscription_url").like("inscription_url", "%chronometrage.com%").order("id").range(de, a));
+  if ("erreur" in lus) return echec(lus.erreur, lus.passager);
+  const liens = lus.lignes.filter((r) => estAdresseChronometrage(r.inscription_url));
 
   // 2. RETRAITS DEMANDÉS (liste d'exclusion), AVANT toute lecture chez eux : une demande de retrait
   // est une promesse faite à Chronométrage.com, que rien ne doit pouvoir sauter — ni une lecture
   // ratée, ni un robots.txt qui refuse, ni un 5xx, ni un seuil d'ajouts, ni un ajout refusé
   // (relecture du 14/12/2026 : placés en fin de passage, ils dépendaient de tout le reste).
   const aRetirer = nosLignes.filter((r) => { const s = slugDeSource(r.source_id); return !!s && estExclue(s, exclues); }).map((r) => r.id);
-  const liensARetirer = ((liens ?? []) as { id: string; source_id: string | null; inscription_url: string }[])
-    .filter((r) => !String(r.source_id ?? "").startsWith(PREFIXE_CHRONOMETRAGE)
-      && exclues.some((s) => r.inscription_url === pageEvenement(s))).map((r) => r.id);
+  const liensARetirer = liens
+    .filter((r) => !String(r.source_id ?? "").startsWith(PREFIXE_CHRONOMETRAGE) && lienVersExclue(r.inscription_url, exclues)).map((r) => r.id);
   b.aRetirer = aRetirer.length; b.liensARetirer = liensARetirer.length;
+  // Au-delà du seuil, la TÂCHE échoue (500, error_logs) : un retrait promis qui n'est pas fait doit se voir.
+  if (aRetirer.length > SEUILS.retraits || liensARetirer.length > SEUILS.retraits) {
+    return echec(`ARRÊT des retraits : ${aRetirer.length} courses, ${liensARetirer.length} liens (seuil ${SEUILS.retraits}). Rien n'est retiré ni ajouté : vérifier la liste d'exclusion.`);
+  }
   if (o.ecrire) await retirer(admin, aRetirer, liensARetirer, b);
   const retirees = new Set(aRetirer);
   nosLignes = nosLignes.filter((r) => !retirees.has(r.id));
@@ -168,9 +176,9 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
 
   // Connus : nos lignes, et les courses d'autres sources qui portent déjà leur lien (enrichies).
   const slugsEnBase = new Set(nosLignes.map((r) => slugDeSource(r.source_id)).filter((s): s is string => !!s));
-  for (const r of (liens ?? []) as { inscription_url: string }[]) {
+  for (const r of liens) {
     const l = lienChronometrageDuLien(r.inscription_url, []);
-    if (l) slugsEnBase.add(l.slice(l.lastIndexOf("/") + 1));
+    if (l && l.includes("/events/")) slugsEnBase.add(l.slice(l.lastIndexOf("/") + 1));
   }
 
   // 4. La mémoire des examens : un refusé n'est relu qu'au plus une fois tous les RELECTURE_JOURS jours.
@@ -313,15 +321,11 @@ export async function synchroniserChronometrage(admin: SupabaseClient, aujourdhu
 }
 
 /**
- * Les retraits demandés, sous leur propre seuil, ligne par ligne si le lot est refusé : une course
+ * Les retraits demandés (seuil vérifié avant l'appel), ligne par ligne si le lot est refusé : une course
  * exclue liée à un résultat (clé étrangère) ne bloque pas les autres. Rien ici n'arrête le passage :
  * chaque échec devient un avertissement (journalisé par la route), le reste continue.
  */
 async function retirer(admin: SupabaseClient, aRetirer: string[], liensARetirer: string[], b: BilanChronometrage) {
-  if (aRetirer.length > SEUILS.retraits || liensARetirer.length > SEUILS.retraits) {
-    b.avertissements.push(`ARRÊT des retraits : ${aRetirer.length} courses, ${liensARetirer.length} liens (seuil ${SEUILS.retraits}). Rien n'est retiré.`);
-    return;
-  }
   if (aRetirer.length) {
     b.ecrit = true;
     const { error, status } = await admin.from("races").delete().in("id", aRetirer).like("source_id", `${PREFIXE_CHRONOMETRAGE}%`);
@@ -338,7 +342,20 @@ async function retirer(admin: SupabaseClient, aRetirer: string[], liensARetirer:
   if (liensARetirer.length) {
     b.ecrit = true;
     const { error } = await admin.from("races").update({ inscription_url: null }).in("id", liensARetirer)
-      .like("inscription_url", "https://www.chronometrage.com/events/%");
+      .like("inscription_url", "%chronometrage.com%");
     if (error) b.avertissements.push(`lien d'une course exclue non retiré : ${error.message}`);
+  }
+}
+
+/** Toutes les lignes d'une lecture, par pages de 1 000 (PostgREST plafonne chaque réponse). */
+async function toutLire<T>(page: (de: number, a: number) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null; status: number }>):
+  Promise<{ lignes: T[] } | { erreur: string; passager: boolean }> {
+  const lignes: T[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error, status } = await page(de, de + 999);
+    if (error) return { erreur: `catalogue illisible : ${error.message}`, passager: estErreurTransitoire(error, status) };
+    const lot = (data ?? []) as T[];
+    lignes.push(...lot);
+    if (lot.length < 1000) return { lignes };
   }
 }

@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { sansCoursesExclues } from "@/lib/races/chronometrageLien";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { positionArrondie, type Point } from "@/lib/races/proximite";
 import { createClient } from "@/lib/supabase/server";
@@ -50,7 +51,7 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
   const sb = await createClient();
   const [{ data: etatLiens }, coursesRes, { count: totalCount }, { data: { user } }] = await Promise.all([
     admin.from("notifications").select("data").eq("type", "races_liens").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    admin.from("races").select(RACE_COLS).gte("date", today).order("date", { ascending: true }).limit(90),
+    sansCoursesExclues(admin.from("races").select(RACE_COLS)).gte("date", today).order("date", { ascending: true }).limit(90),
     admin.from("races").select("id", { count: "estimated", head: true }).gte("date", today),
     sb.auth.getUser(),
   ]);

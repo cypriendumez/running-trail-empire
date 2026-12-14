@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { sansCoursesExclues } from "@/lib/races/chronometrageLien";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jourFrance } from "@/lib/races/jourFrance";
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
   // « Date à venir » étaient exclues. Désormais : un filet en base (accents tolérés, nom
   // OU ville, courses sans date comprises — triées en dernier), puis le tri exact en
   // mémoire avec la même règle que la liste des courses (`correspond`).
-  let query = sb.from("races").select("name, city, distance_km, date, type").gte("date", today);
+  let query = sansCoursesExclues(sb.from("races").select("name, city, distance_km, date, type")).gte("date", today);
   // Filet PRÉCIS en base (expression régulière à classes d'accents, voir `motifRegex`),
   // guillemets obligatoires : `(`, `|` et `[` sont réservés dans un filtre `or` PostgREST.
   for (const w of words) { const m = motifRegex(w); if (m) query = query.or(`name.imatch."${m}",city.imatch."${m}"`); }
