@@ -20,7 +20,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { emailConfirmationResiliation as mailResil, emailRappelReconduction as mailRecond, emailAccuseRetractation as mailRetract } from "../src/lib/billing/emailsAbonnement";
+import { emailConfirmationResiliation as mailResil, emailRappelReconduction as mailRecond, emailAccuseRetractation as mailRetract, enHtml } from "../src/lib/billing/emailsAbonnement";
 import { fraisDeFacture } from "../src/lib/compta/fraisStripe";
 import { ecrituresDeLEvenement } from "../src/lib/compta/stripe";
 import { finPeriodeStripe, abonnementDeFacture } from "../src/lib/billing/periodeStripe";
@@ -481,14 +481,16 @@ async function main() {
     };
     assert.deepEqual(await fraisDeFacture({ id: "in_1", charge: null }, sain), { cents: 47, erreur: null }, "[A121] les frais d'une facture en API récente ne sont pas retrouvés");
     const webhook = code("src/app/api/stripe/webhook/route.ts");
-    assert.match(webhook, /if \(frais\.erreur\) \{[\s\S]{0,160}journaliserEchecUneFois\(null, \{ source: "compta"/, "[A122] l'échec de lecture des frais n'est pas journalisé dans /admin");
+    assert.match(webhook, /if \(frais\.erreur\) \{[\s\S]{0,160}journaliserEchecUneFois\(null, \{ source: "compta"[^\n]*causeStable\(frais\.erreur\.replace\(/, "[A122] l'échec de lecture des frais n'est pas journalisé dans /admin, ou sans cause stable (une ligne par facture)");
   });
 
   await t("e-mails : seul le deux-points qui précède le lien devient un point", () => {
     const lien = "https://pacevo.fr/dashboard/profile?onglet=abonnement";
     const m = mailResil({ lang: "fr", formule: "premium", recueLe: new Date("2026-12-14T11:40:00Z"), finAcces: "2026-12-21", lien } as Parameters<typeof mailResil>[0]);
     assert.match(m.html, /Profil → Abonnement\.<\/p>/, "[A123] « … Abonnement : lien » ne devient pas « … Abonnement. »");
-    assert.match(m.html, /Contrat résilié : abonnement Premium/, "[A124] un deux-points hors du lien a été remplacé");
+    // Le cas qui distingue : un autre « : » en fin de ligne, AVANT la ligne du lien.
+    const h = enHtml({ lang: "fr", objet: "o", paragraphes: ["Deux façons :\nVa sur ton profil : " + lien], lien });
+    assert.match(h, /Deux façons :<br>Va sur ton profil\.<\/p>/, "[A124] un deux-points hors du lien a été remplacé, ou celui du lien ne l'a pas été");
   });
 
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);

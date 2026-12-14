@@ -58,7 +58,8 @@ const VOIR_ABO: Record<Lang, string> = {
  * sans l'adresse brute. `mentions` : les derniers paragraphes (article de loi, signature)
  * passent en petit, sous un filet, comme une note.
  */
-function enHtml(o: { lang: Lang; objet: string; paragraphes: string[]; mentions?: number; lien?: string }): string {
+/** Exporté pour les tests (vente-conformite A123). */
+export function enHtml(o: { lang: Lang; objet: string; paragraphes: string[]; mentions?: number; lien?: string }): string {
   const nbMentions = o.mentions ?? 0;
   const corps = o.paragraphes.slice(0, o.paragraphes.length - nbMentions);
   const notes = o.paragraphes.slice(o.paragraphes.length - nbMentions);

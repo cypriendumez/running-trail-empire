@@ -11,7 +11,7 @@ import { emailEncaissement, emailAlerteCompta } from "@/lib/compta/alerte";
 import { emailEditeur } from "@/lib/admin/acces";
 import { TYPE_ETAT_ABO, type EtatAbonnement } from "@/lib/billing/etatAbonnement";
 import { envoyerEmail } from "@/lib/email/envoyer";
-import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { confirmerResiliation, demandeDeResiliation } from "@/lib/billing/resiliation";
 
 
@@ -283,7 +283,7 @@ async function comptabiliser(event: Stripe.Event, req: Request): Promise<void> {
       // durable de cette lecture vidait les frais de TOUTE la compta sans que personne le voie.
       if (frais.erreur) {
         console.error("[compta] frais Stripe non récupérés :", frais.erreur);
-        await journaliserEchecUneFois(null, { source: "compta", url: "/api/stripe/webhook", message: `Frais Stripe non récupérés (à saisir à la main) : ${frais.erreur}` });
+        await journaliserEchecUneFois(null, { source: "compta", url: "/api/stripe/webhook", message: `Frais Stripe non récupérés (à saisir à la main) : ${causeStable(frais.erreur.replace(/\b[a-z]{2,5}_[A-Za-z0-9]{6,}/g, "[id]"))}` });
       }
     }
 
