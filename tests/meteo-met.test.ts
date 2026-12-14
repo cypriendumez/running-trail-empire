@@ -233,6 +233,18 @@ function serie(debutISO: string, temp: (h: number) => number): ReponseMet {
     assert.equal(await communeServeur(50.63, 3.06, { url: "/api/meteo", userId: "u1", fetch: lille, journal }), "Lille");
     assert.equal(lignes.length, 1, `une panne passe sans trace, ou « pas de ville » est journalisé : ${JSON.stringify(lignes)}`);
     assert.ok(lignes[0].source === "commune" && /REFUSÉE.*403/.test(lignes[0].message) && lignes[0].userId === "u1", JSON.stringify(lignes));
+    // Une panne passagère (délai dépassé) a droit à un second essai ; un refus non (07/12/2026,
+    // « 2°C » sans « Lambersart » sur le tableau de bord de Cyprien).
+    let essais = 0;
+    const lente = (async () => { essais++; if (essais === 1) throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); return new Response(JSON.stringify([{ nom: "Lambersart" }]), { status: 200 }); }) as unknown as typeof fetch;
+    lignes.length = 0;
+    assert.equal(await communeServeur(50.65, 3.03, { url: "/api/meteo", fetch: lente, journal }), "Lambersart", "un seul délai dépassé efface la ville");
+    assert.equal(essais, 2); assert.equal(lignes.length, 0, "une panne rattrapée au second essai est journalisée");
+    let refus = 0;
+    assert.equal(await communeServeur(50.65, 3.03, { url: "/api/meteo", fetch: (async () => { refus++; return new Response("", { status: 403 }); }) as unknown as typeof fetch, journal }), null);
+    assert.equal(refus, 1, "un refus est réessayé");
+    // Une réponse sans ville n'est pas gardée 15 min par le navigateur.
+    assert.match(code("src/app/api/meteo/route.ts"), /"Cache-Control": ville \? "private, max-age=900" : "no-store"/, "une puce sans ville reste collée 15 min");
     // La source est citée dans les mentions légales, dans les 5 langues.
     const legal = readFileSync("src/app/legalI18n.ts", "utf8");
     assert.equal((legal.match(/\(DINUM, geo\.api\.gouv\.fr\)/g) ?? []).length, 5, "l'API Géo n'est pas citée dans les 5 langues");
@@ -267,9 +279,26 @@ function serie(debutISO: string, temp: (h: number) => number): ReponseMet {
   // de bord, sans dire pourquoi. La position n'est plus demandée qu'après une explication et un clic sur « Autoriser ».
   await test("la position n'est demandée qu'après l'explication : déjà accordée → météo, refusée → rien, sinon la puce explique", () => {
     const chip = code("src/components/dashboard/WeatherChip.tsx");
-    assert.equal((chip.match(/getCurrentPosition\(/g) ?? []).length, 1, "une deuxième demande de position contourne l'explication");
+    assert.equal((chip.match(/getCurrentPosition\(|watchPosition\(|addWatcher\(/g) ?? []).length, 0, "la puce demande la position sans passer par positionUneFois");
+    assert.equal((chip.match(/positionUneFois\(/g) ?? []).length, 1, "une deuxième demande de position contourne l'explication");
+    // 06/12/2026 : dans l'appli iPhone, la fenêtre web oublie l'accord à chaque lancement. La position passe par le GPS
+    // natif de l'appli (une seule demande), au premier plan seulement, et le suivi s'arrête à la première position.
+    const geo = code("src/lib/native/geo.ts");
+    const une = geo.slice(geo.indexOf("export function positionUneFois"));
+    assert.ok(une.length > 100, "positionUneFois a disparu");
+    assert.match(une, /if \(isNativeApp\(\) && BG\) \{/, "l'appli repasse par la fenêtre web, qui redemande la position à chaque lancement");
+    assert.match(une, /BG\.addWatcher\(\{ requestPermissions: true, stale: true \}/, "la météo lance un suivi en arrière-plan (backgroundMessage) ou sans demander l'accord");
+    assert.match(une, /if \(id\) BG\.removeWatcher\(\{ id \}\)/, "le suivi natif n'est pas arrêté après la première position");
+    assert.match(une, /refus: err\.code === "NOT_AUTHORIZED"/);
+    assert.match(une, /refus: e\?\.code === 1/);
     assert.match(chip, /void etatPermission\(navigator as never\)\.then\(\(statut\) => \{/);
-    assert.match(chip, /if \(statut === "granted"\) \{ setEtat\("pret"\); lireMeteo\(annule\); \}/, "une autorisation déjà donnée ne montre plus la météo");
+    assert.match(chip, /if \(statut === "granted" \|\| \(statut !== "denied" && dejaAccorde\)\) \{ setEtat\("pret"\); lireMeteo\(annule\); \}/, "une autorisation déjà donnée ne montre plus la météo");
+    // 06/12/2026 (vidéo de Cyprien) : sur iPhone, `permissions.query` répond « prompt » à chaque relance, même après
+    // « Autoriser ». L'accord est retenu sur l'appareil quand le coureur clique « Autoriser », et oublié sur un refus.
+    assert.match(chip, /lireMeteo\(\(\) => false\);\s*try \{ localStorage\.setItem\(CLE_ACCORDE, "1"\); \}/, "« Autoriser » n'est pas retenu : la puce revient à chaque ouverture");
+    assert.match(chip, /const dejaAccorde = \(\(\) => \{ try \{ return localStorage\.getItem\(CLE_ACCORDE\) === "1"; \}/);
+    assert.match(chip, /if \(pos\.refus\) \{ try \{ localStorage\.removeItem\(CLE_ACCORDE\); \}/, "un refus du système laisse l'accord retenu");
+    assert.equal((chip.match(/localStorage\.setItem\(/g) ?? []).length, 1, "l'accord est retenu ailleurs qu'après « Autoriser »");
     assert.match(chip, /else if \(statut === "denied"\) setEtat\("refuse"\);/, "un refus est de nouveau harcelé");
     assert.match(chip, /else setEtat\(plusTard \? "refuse" : "demander"\);/, "sans autorisation, la position est demandée sans explication");
     // `lireMeteo` (qui ouvre la fenêtre du système) n'est appelé qu'à deux endroits : accord déjà donné, et « Autoriser ».

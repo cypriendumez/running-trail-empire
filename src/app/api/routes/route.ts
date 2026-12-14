@@ -80,9 +80,31 @@ export async function PATCH(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
 
-  const body = await req.json().catch(() => ({})) as { id?: string; isFavorite?: boolean };
+  const body = await req.json().catch(() => ({})) as { id?: string; isFavorite?: boolean; elevationGainM?: number };
   const id = typeof body.id === "string" ? body.id : "";
   if (!id) return NextResponse.json({ error: "id requis" }, { status: 400 });
+
+  /**
+   * ── LE D+ D'UN PARCOURS ENREGISTRÉ, REMESURÉ À L'OUVERTURE (crash-test du 06/12/2026) ──
+   * « La cavée aux coqs » affichait +197 m dans « Mes parcours » et 137 m une fois ouvert : le
+   * chiffre de la liste datait de l'ancienne mesure d'altitude (modèle de surface). La Carte
+   * renvoie ici la mesure IGN du même tracé, qui remplace l'ancienne.
+   */
+  if (body.elevationGainM !== undefined) {
+    const dp = body.elevationGainM;
+    if (typeof dp !== "number" || !Number.isFinite(dp) || dp < 0 || dp > 20000) {
+      return NextResponse.json({ error: "elevationGainM invalide" }, { status: 400 });
+    }
+    const { data, error } = await supabase
+      .from("user_routes")
+      .update({ elevation_gain_m: Math.round(dp) })
+      .eq("id", id).eq("user_id", user.id)
+      .select("id, elevation_gain_m").maybeSingle();
+    if (error) return NextResponse.json({ error: "Mise à jour impossible" }, { status: 500 });
+    if (!data) return NextResponse.json({ error: "Parcours introuvable" }, { status: 404 });
+    return NextResponse.json({ ok: true, route: data });
+  }
+
   if (typeof body.isFavorite !== "boolean") return NextResponse.json({ error: "isFavorite requis" }, { status: 400 });
 
   // `eq("user_id")` en plus de l'identifiant : la RLS protège déjà, mais une requête

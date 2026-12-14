@@ -15,11 +15,12 @@ export const URGENCE: Record<Lang, string> = {
   en: "Chest pain, feeling faint, unusual breathlessness or palpitations, during or after exercise: stop and call 112 (the emergency number everywhere in Europe).",
   de: "Brustschmerz, Schwäche, ungewöhnliche Atemnot oder Herzrasen, während oder nach einer Belastung: Hör sofort auf und ruf die 112 an (die Notrufnummer in ganz Europa).",
   es: "Dolor en el pecho, mareo, falta de aire anormal o palpitaciones, durante o después de un esfuerzo: detente y llama al 112 (el número de emergencias en toda Europa).",
-  pt: "Dor no peito, tontura, falta de ar anormal ou palpitações, durante ou depois de um esforço: para e liga 112 (o número de emergência em toda a Europa).",
+  pt: "Dor no peito, tontura, falta de ar anormal ou palpitações, durante ou depois de um esforço: para e liga 112 (o número de emergência em toda a Europa; no Brasil, 192).",
 };
 
 /** Les numéros à appeler, dans l'ordre affiché (le 15 n'a de sens qu'en France). */
-export const NUMEROS_URGENCE: Record<Lang, readonly string[]> = { fr: ["15", "112"], en: ["112"], de: ["112"], es: ["112"], pt: ["112"] };
+// 192 = SAMU au Brésil : la langue pt sert aussi les coureurs brésiliens (06/12/2026).
+export const NUMEROS_URGENCE: Record<Lang, readonly string[]> = { fr: ["15", "112"], en: ["112"], de: ["112"], es: ["112"], pt: ["112", "192"] };
 
 export const APTITUDE_UI: Record<Lang, {
   titre: string; aide: string; questions: Record<QuestionAptitude, string>; aucune: string;

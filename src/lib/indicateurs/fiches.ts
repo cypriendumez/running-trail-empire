@@ -31,6 +31,8 @@ export type DonneesFiche = {
   maintenant?: number;
   /** Les 40 dernières séances — EXACTEMENT celles de la carte. */
   seances: Workout[];
+  /** Les séances des 120 jours de la VMA : les chronos qui bornent les prédictions (`socleDesSeances`). */
+  seancesChronos?: { date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null }[] | null;
   /** ~4 mois de séances, pour les graphiques seulement. */
   historique: Workout[];
   /** Mesures de VFC, de la plus récente à la plus ancienne — PASSÉES PAR `serieVfc` : une
@@ -226,7 +228,7 @@ function vitesse(d: DonneesFiche): Fiche {
     : src?.type === "estimee" ? t.srcEstimee
     : src?.type === "courbe" ? t.srcCourbe : src?.type === "vo2max" ? t.srcVo2 : t.srcAucune;
   const vdot = vdotDeVma(vma) ?? 0;
-  const socle = socleDesSeances(d.seances);
+  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos);
   const pret = Math.round(preparationLongue(socle) * 100);
   const penalite = (facteurSocle(42.195, socle) - 1) * 100;
   const lignesPred = DISTANCES.map(({ l, km }) => {
@@ -321,7 +323,7 @@ function objectif(d: DonneesFiche): Fiche {
   const jours = o ? joursEntre(d.aujourdhui, o.raceDate) : null;
   if (!o || jours == null || jours < 0) return { ...base, vide: t.vide, liens: [{ libelle: T.commun.definirObjectif, href: "/dashboard" }] };
   const vma = d.vma.vma;
-  const socle = socleDesSeances(d.seances);
+  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos);
   const p = vma > 0 ? raceProjection(vma, o.distanceKm, o.targetSeconds, jours / 7, null, socle) : null;
   const statut = p ? { acquis: { libelle: t.acquis, ton: "excellent" as Ton }, atteignable: { libelle: t.atteignable, ton: "bon" as Ton }, ambitieux: { libelle: t.ambitieux, ton: "moyen" as Ton }, irrealiste: { libelle: t.irrealiste, ton: "alerte" as Ton } }[p.verdict] : undefined;
   const phase = jours <= 21 ? t.phaseAffutage : jours <= 56 ? t.phaseSpecifique : t.phaseFoncier;

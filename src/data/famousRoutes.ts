@@ -52,8 +52,8 @@ export function estimateSpeedKmh(r: { sport: RouteSport; distance_km: number; el
 }
 export function formatDurationShort(min: number): string {
   if (!isFinite(min) || min <= 0) return "—";
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
+  const h = Math.floor(Math.round(min) / 60);
+  const m = Math.round(min) % 60;
   return h > 0 ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`;
 }
 

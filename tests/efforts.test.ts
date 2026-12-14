@@ -302,7 +302,7 @@ test("le vélo se lit en km/h, la course en allure — dans le fil ET dans la fi
   assert.equal(vitesseKmh(8.973, 0), null);
   // Le SITE D'APPEL, pas l'import : chaque écran choisit vraiment selon le sport.
   const fil = codeOf("src/app/dashboard/activites/page.tsx");
-  assert.match(fil, /seLitEnVitesse\(s\.sport \?\? s\.type\)[\s\S]{0,40}\? \{ label: d\["feed\.speed"\]/, "le fil n'affiche plus la vitesse du vélo");
+  assert.match(fil, /seLitEnVitesse\(w\.sport \?\? w\.type\)[\s\S]{0,40}\? \{ label: d\["feed\.speed"\]/, "le fil n'affiche plus la vitesse du vélo");
   const fiche = codeOf("src/app/dashboard/activite/page.tsx");
   assert.match(fiche, /enVitesse = seLitEnVitesse\(wk\.sport[^)]*\);/, "la fiche ne choisit plus selon le sport");
   assert.match(fiche, /if \(kmh != null && enVitesse\) chiffres\.push\(\{ label: "Vitesse moyenne"/, "la fiche n'affiche plus la vitesse du vélo");

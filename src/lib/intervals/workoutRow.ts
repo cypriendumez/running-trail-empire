@@ -31,7 +31,19 @@ export type IcuActivity = {
   average_stride?: N; icu_hrr?: { hrr?: N } | null;
   decoupling?: N; average_temp?: N; gap?: N;
   icu_hr_zone_times?: number[] | null; icu_intensity?: N;
+  /** Le nom de la montre (« COROS PACE 4 », « Garmin Forerunner 165 »), s'il est connu. */
+  device_name?: string | null;
 };
+
+/**
+ * Le nom de la montre tel qu'on l'affiche, ou `null`. Jamais deviné : intervals.icu le donne
+ * ou non. Borné (un nom de 2 000 caractères n'est pas une montre) et sans retour à la ligne.
+ */
+export function nomAppareil(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const n = v.replace(/\s+/g, " ").trim();
+  return n && n.length <= 60 ? n : null;
+}
 
 /** Colonnes entières en base : y écrire un flottant fait échouer toute la ligne. */
 export const INTEGER_COLUMNS = [
@@ -53,14 +65,19 @@ export function buildWorkoutRow(
      * remplace pas une vraie température déjà enregistrée par un vide.
      */
     tempAir?: number | null;
+    /** La colonne `appareil` existe (migration 054) : on y écrit la montre, si elle est connue. */
+    hasAppareil?: boolean;
   },
 ): Record<string, unknown> {
+  // Absente → la clé n'est pas écrite : une mise à jour n'efface pas une montre déjà connue.
+  const appareil = opts.hasAppareil ? nomAppareil(act.device_name) : null;
   const title = act.name ?? opts.type;
   return {
     user_id: opts.userId,
     title,
     type: opts.type,
     date: String(act.start_date_local ?? "").split("T")[0],
+    ...(appareil ? { appareil } : {}),
     ...(opts.hasNewCols === false ? {} : {
       sport: sportOf(act.type),
       external_id: act.id != null ? String(act.id) : null,

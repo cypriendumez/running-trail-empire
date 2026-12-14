@@ -73,7 +73,7 @@ export async function POST(req: Request) {
       try {
         // Une lecture en échec ne dit PAS « aucun objectif » : sans réponse, on ne touche à rien.
         const { data: objRow, error: eObjectif } = await admin.from("notifications").select("data")
-          .eq("user_id", user.id).eq("type", "race_objective").maybeSingle();
+          .eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
         if (eObjectif) await echec(`lecture ${eObjectif.code ?? "?"} ${eObjectif.message}`);
         const objectifAVenir = objectifEnCours((objRow as { data?: { raceDate?: unknown } } | null)?.data ?? null, aujourdhui(FUSEAU_DEFAUT));
         const vma = await getEffectiveVma(sb, user.id);

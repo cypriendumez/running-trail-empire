@@ -16,8 +16,15 @@ import type { RaceType } from "@/types";
 // pu fixer (le-sportif, cron `races-types`).
 export function correctedRaceType(distanceKm: number | null | undefined, type: RaceType, nom?: string | null): RaceType {
   const route = type === "road_5k" || type === "road_10k" || type === "semi" || type === "marathon";
-  if (route && !(nom && /trail/i.test(nom) && !/urba/i.test(nom))) return type;
   const d = Number(distanceKm);
+  // ⚠️ LA FAMILLE ROUTE SE LIT AUSSI SUR LA DISTANCE (29/11/2026). Une source rangeait tous
+  // les formats d'un événement sous son type principal : le 10 km du « Marathon de Nantes »
+  // en « Marathon », le 10 km d'un semi en « Semi-marathon » (1 511 lignes au catalogue).
+  // Le filtre « Semi-marathon » montrait donc des 10 km. Mêmes bornes que `typeDe`.
+  if (route && !(nom && /trail/i.test(nom) && !/urba/i.test(nom))) {
+    if (!(d > 0)) return type;
+    return d < 7.5 ? "road_5k" : d < 16 ? "road_10k" : d < 30 ? "semi" : "marathon";
+  }
   if (!(d > 0)) return route ? "trail_s" : type;
   if (d < 30) return "trail_s";
   if (d < 50) return "trail_m";

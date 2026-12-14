@@ -101,3 +101,31 @@ export function analyserReponse(extraction: string, sourcesRecherche: string[] |
   if (!src.length) return { retenue: false, motif: "sans_source" };
   return { retenue: true, heure: h, sources: src.slice(0, 5) };
 }
+
+/** Ce que la recherche d'heure lit d'un objectif (`race_objective.data`). */
+export type ObjectifHeure = { race?: string; raceDate?: string; distanceKm?: number; heureDepart?: string | null; officielle?: boolean;
+  heureSource?: string[] | null; heureCherchéeLe?: string | null };
+
+/**
+ * LES OBJECTIFS À CHERCHER AUJOURD'HUI, DANS L'ORDRE OÙ LES CHERCHER (06/12/2026).
+ *
+ * Exclus : sans course ou sans date, course passée, défi perso (aucun organisateur ne publie son
+ * heure : chercher « Chrono 5 km » dépenserait le quota pour une réponse inventée), heure déjà
+ * connue (saisie ou trouvée), déjà cherché aujourd'hui (l'organisateur ne publie pas deux fois
+ * dans la journée).
+ *
+ * Ordre : jamais cherchés d'abord, puis le plus anciennement cherché, puis la course la plus
+ * proche. Le passage s'arrête avant la limite de temps de la fonction : ceux qui restent passent
+ * EN TÊTE le lendemain, au lieu d'être oubliés comme au-delà de l'ancienne borne de 200 lignes.
+ */
+export function objectifsAChercher<T extends { data: unknown }>(lignes: readonly T[], aujourdhui: string): T[] {
+  const o = (l: T) => (l.data ?? {}) as ObjectifHeure;
+  return lignes
+    .filter((l) => {
+      const x = o(l);
+      return !!x.race && !!x.raceDate && x.raceDate >= aujourdhui && x.officielle !== false
+        && !x.heureDepart && x.heureCherchéeLe !== aujourdhui;
+    })
+    .sort((a, b) => (o(a).heureCherchéeLe ?? "").localeCompare(o(b).heureCherchéeLe ?? "")
+      || String(o(a).raceDate).localeCompare(String(o(b).raceDate)));
+}

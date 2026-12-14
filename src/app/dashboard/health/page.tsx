@@ -26,8 +26,9 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Santé" };
+export const generateMetadata = metadataTitre("sante");
 
 /**
  * Le suivi des douleurs est lu ICI, côté serveur.
@@ -48,6 +49,7 @@ export default async function HealthPage() {
   // Santé, lot 1 (10/11/2026) : une seule liste, ce que la douleur a changé, quand consulter,
   // la charge d'avant, et les consignes du kinésithérapeute.
   let douleurs: (DouleurUnifiee & { libelle?: Record<string, string>; zone?: string })[] = [];
+  let perimees: { cle: string; zone: string; id?: string; derniereIlYaJours: number }[] = [];
   let effets: { qualiteRetiree: number; sortieLongue: { prevueKm: number; reduiteKm: number } | null; lignesDroites: boolean } | null = null;
   let consignes: ConsignesKine | null = null;
   let charge: ChargeAvant | null = null;
@@ -65,7 +67,7 @@ export default async function HealthPage() {
     // (`effectiveVma`, seule définition de l'app) : lus ensemble, en une vague.
     // La consultation du « kiné IA » n'est plus lue : elle est retirée (lib/health/kineIa).
     const [objRes, planRes, profilRes, baseRes, seancesRes, fcMaxVma, seancesVmaRes] = await Promise.all([
-      supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+      supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "planned_race").order("created_at", { ascending: false }).limit(50),
       supabase.from("profiles").select("pace_curve,garmin_vo2max,weight_kg,preferred_language").eq("id", user.id).single(),
       supabase.from("performance_baselines").select("vma_kmh").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
@@ -153,7 +155,7 @@ export default async function HealthPage() {
 
     // ── UNE SEULE LISTE : déclarées (schéma corporel) + cochées après une séance ─────────
     const depuis = (jour: string) => Math.max(0, Math.round((Date.parse(`${jourJ}T12:00:00Z`) - Date.parse(`${jour}T12:00:00Z`)) / 86400000));
-    douleurs = [
+    const declarees = [
       ...suivi.map((z) => {
         const e = etats.find((x) => x.cle === z.cle);
         return {
@@ -162,6 +164,15 @@ export default async function HealthPage() {
           id: e?.id, etat: e?.etat, premier: z.premier, dernier: z.dernier, signalements: z.signalements, tendance: z.tendance,
         };
       }),
+    ];
+    // ⚠️ LE COACH OUBLIE UNE DÉCLARATION APRÈS 14 JOURS, L'ÉCRAN LA MONTRAIT 60 JOURS (06/12/2026).
+    //    Un tibia déclaré le 10/11 restait « ce qui pèse sur ton plan aujourd'hui », avec « ton plan
+    //    sera recalculé avec cette douleur », alors que le coach ne la comptait plus depuis le 25/11.
+    //    Même règle que le coach (`actives`, PEREMPTION_JOURS) ; les plus anciennes sont DITES à part.
+    perimees = declarees.filter((d) => d.derniereIlYaJours > PEREMPTION_JOURS)
+      .map((d) => ({ cle: d.cle, zone: d.zone, id: d.id, derniereIlYaJours: d.derniereIlYaJours }));
+    douleurs = [
+      ...declarees.filter((d) => d.derniereIlYaJours <= PEREMPTION_JOURS),
       ...douleursSeance.map((d) => ({
         cle: d.zone, source: "seance" as const, libelle: d.libelle,
         depuisJours: depuis(d.premiere), derniereIlYaJours: d.ilYaJours,
@@ -217,7 +228,7 @@ export default async function HealthPage() {
   return (
     <>
       <BandeauPanne lectures={pannesVma} lang={langPage ?? await langueEcran(null)} />
-      <HealthCenter suivi={suivi} douleurs={douleurs} effets={effets} consignes={consignes} charge={charge} rappel={rappel}
+      <HealthCenter suivi={suivi} douleurs={douleurs} perimees={perimees} effets={effets} consignes={consignes} charge={charge} rappel={rappel}
         enPanne={enPanne} coursesNutrition={coursesNutrition} poidsKg={poidsKg} recup={recup} aptitude={aptitude} />
     </>
   );

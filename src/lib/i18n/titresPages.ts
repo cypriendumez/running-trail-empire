@@ -1,0 +1,66 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  TITRES D'ONGLET DU TABLEAU DE BORD, dans la langue du coureur (06/12/2026).
+//
+//  27 pages et un layout exportaient un `metadata = { title: "Santé" }` fixe : un coureur anglophone,
+//  allemand ou brésilien voyait toute l'application dans sa langue, sauf l'onglet du
+//  navigateur, son historique et ses favoris, restés en français.
+//
+//  La langue est celle du cookie `pacevo_lang`, que le LanguageProvider du tableau de bord
+//  aligne sur `profiles.preferred_language` dès le premier écran (puis Accept-Language,
+//  jamais « fr » par défaut) : aucune lecture de base de plus par page. Les traductions
+//  reprennent le menu quand le titre français est le même ; sinon, l'ancien titre traduit.
+//
+//  ⚠️ SERVEUR SEULEMENT (lit les cookies) : jamais importé par un composant client.
+// ─────────────────────────────────────────────────────────────────────────────
+import type { Metadata } from "next";
+import type { Lang } from "./translations";
+import { getPublicLang } from "./serverLang";
+
+type Titres = Record<Lang, string>;
+
+export const TITRES_PAGES = {
+  tableau: { fr: "Tableau de bord", en: "Dashboard", de: "Übersicht", es: "Panel", pt: "Painel" },
+  sante: { fr: "Santé", en: "Health", de: "Gesundheit", es: "Salud", pt: "Saúde" },
+  carnet: { fr: "Carnet de rendez-vous", en: "Appointment log", de: "Terminbuch", es: "Agenda de citas", pt: "Agenda de consultas" },
+  parametres: { fr: "Paramètres", en: "Settings", de: "Einstellungen", es: "Ajustes", pt: "Definições" },
+  comparateur: { fr: "Comparateur", en: "Compare", de: "Vergleich", es: "Comparador", pt: "Comparador" },
+  modele: { fr: "Modèle", en: "Model", de: "Modell", es: "Modelo", pt: "Modelo" },
+  profil: { fr: "Profil", en: "Profile", de: "Profil", es: "Perfil", pt: "Perfil" },
+  monProfil: { fr: "Mon profil", en: "My profile", de: "Mein Profil", es: "Mi perfil", pt: "O meu perfil" },
+  jourJ: { fr: "Pack jour J", en: "Race-day pack", de: "Wettkampf-Paket", es: "Pack día D", pt: "Pack dia D" },
+  messagerie: { fr: "Messagerie", en: "Messages", de: "Nachrichten", es: "Mensajes", pt: "Mensagens" },
+  clubs: { fr: "Clubs & Défis", en: "Clubs & Challenges", de: "Clubs & Challenges", es: "Clubes y retos", pt: "Clubes e desafios" },
+  carte: { fr: "Carte", en: "Map", de: "Karte", es: "Mapa", pt: "Mapa" },
+  calendrier: { fr: "Calendrier", en: "Calendar", de: "Kalender", es: "Calendario", pt: "Calendário" },
+  activites: { fr: "Activités", en: "Activities", de: "Aktivitäten", es: "Actividades", pt: "Atividades" },
+  seance: { fr: "Séance", en: "Workout", de: "Einheit", es: "Sesión", pt: "Sessão" },
+  sync: { fr: "Sync Montre", en: "Watch Sync", de: "Uhr-Sync", es: "Sincronizar reloj", pt: "Sincronizar relógio" },
+  ligues: { fr: "Ligues et badges", en: "Leagues and badges", de: "Ligen und Abzeichen", es: "Ligas e insignias", pt: "Ligas e medalhas" },
+  vitrine: { fr: "Vitrine", en: "Trophies", de: "Trophäen", es: "Vitrina", pt: "Vitrine" },
+  survol: { fr: "Survol 3D", en: "3D Flyover", de: "3D-Überflug", es: "Vuelo 3D", pt: "Sobrevoo 3D" },
+  segments: { fr: "Segments", en: "Segments", de: "Segmente", es: "Segmentos", pt: "Segmentos" },
+  journal: { fr: "Journal", en: "Log", de: "Tagebuch", es: "Diario", pt: "Diário" },
+  actualite: { fr: "Actualité", en: "News", de: "Nachrichten", es: "Actualidad", pt: "Notícias" },
+  communaute: { fr: "Ajouter des amis", en: "Add friends", de: "Freunde hinzufügen", es: "Añadir amigos", pt: "Adicionar amigos" },
+  pps: { fr: "Pass Prévention Santé", en: "Race health pass", de: "Gesundheitspass", es: "Pase de salud", pt: "Passe de saúde" },
+  enregistrer: { fr: "Enregistrer", en: "Record", de: "Aufzeichnen", es: "Grabar", pt: "Gravar" },
+  cours: { fr: "Cours du coureur", en: "Runner's lessons", de: "Läuferkurs", es: "Curso del corredor", pt: "Aulas do corredor" },
+  courses: { fr: "Courses France", en: "Races", de: "Rennen", es: "Carreras", pt: "Provas" },
+  plans: { fr: "Plans d'entraînement", en: "Training plans", de: "Trainingspläne", es: "Planes de entrenamiento", pt: "Planos de treino" },
+  indicateur: { fr: "Indicateur", en: "Indicator", de: "Kennzahl", es: "Indicador", pt: "Indicador" },
+} satisfies Record<string, Titres>;
+
+export type PageTitree = keyof typeof TITRES_PAGES;
+
+/** La langue des titres d'onglet : celle du compte, via le cookie que le tableau de bord aligne. */
+export const langueDesTitres = getPublicLang;
+
+/** Le titre d'une page dans la langue du coureur. */
+export async function titrePage(page: PageTitree): Promise<string> {
+  return TITRES_PAGES[page][await langueDesTitres()];
+}
+
+/** À exporter tel quel : `export const generateMetadata = metadataTitre("sante");` */
+export function metadataTitre(page: PageTitree): () => Promise<Metadata> {
+  return async () => ({ title: await titrePage(page) });
+}

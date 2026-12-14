@@ -297,7 +297,7 @@ test("chaque type de contenu a son bouton « Signaler » à l'écran", () => {
     assert.match(codeNu(f), new RegExp(`<BoutonSignaler type="${type}" id=\\{`), `${f} : plus de « Signaler » sur le type ${type}`);
   }
   // Le classement des ligues affiche aussi le nom et la photo des autres.
-  assert.match(codeNu("src/components/gamification/LeaguesHub.tsx"), /\{!isMe && <BoutonSignaler type="profil" id=\{m\.user_id\} \/>\}/);
+  assert.match(codeNu("src/components/gamification/LeaguesHub.tsx"), /\{!isMe && !anonyme && <BoutonSignaler type="profil" id=\{m\.user_id\} \/>\}/);
   // Pas sur ses propres contenus (le serveur refuse de toute façon).
   assert.match(codeNu("src/components/social/SocialHub.tsx"), /\{!c\.mine && <BoutonSignaler type="commentaire"/);
   assert.match(codeNu("src/components/messages/MessageThread.tsx"), /\{!moi && m\.avec && m\.avec !== COACH && \(\s*<BoutonSignaler type="message"/);

@@ -22,7 +22,15 @@ export type LigneNotification = {
   date?: string | null;
   /** `data->>ia` : texte écrit par le modèle (séance proposée par IA et publiée par l'éditeur…). */
   ia?: boolean | string | null;
+  /** `data->>workout_id` : la séance aimée, commentée ou où l'on est mentionné (type « social »). */
+  workout_id?: string | null;
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Où mène une notification sociale : la séance elle-même, ses commentaires ouverts. */
+export const lienSocial = (l: Pick<LigneNotification, "type" | "workout_id">): string | null =>
+  l.type === "social" && typeof l.workout_id === "string" && UUID.test(l.workout_id)
+    ? `/dashboard/activites?seance=${l.workout_id.toLowerCase()}` : null;
 
 /**
  * Les types TOUJOURS rédigés par le modèle : l'analyse de séance des outils de l'éditeur
@@ -38,7 +46,7 @@ export const estIa = (l: Pick<LigneNotification, "type" | "ia">): boolean =>
 export type EntreePanneau = {
   /** Clé stable : l'identifiant de la ligne, ou `plan:<jour>` pour un regroupement. */
   cle: string;
-  type: "message" | "plan" | "analyse";
+  type: "message" | "plan" | "analyse" | "social";
   titre: string;
   corps: string | null;
   lue: boolean;
@@ -48,6 +56,8 @@ export type EntreePanneau = {
   /** Regroupement « plan » dont une PARTIE seulement des séances vient du modèle : la mention
    *  dit « contient au moins une séance proposée par IA », pas « proposé par IA ». */
   iaPartiel: boolean;
+  /** Une entrée cliquable mène ici (aujourd'hui : les notifications sociales). */
+  lien: string | null;
 };
 
 /** Les types qui sont une nouvelle POUR la personne connectée. Tout le reste est du bruit. */
@@ -58,6 +68,7 @@ export const TYPES_NOTIFIES = new Set([
   "session_ai_analysis",  // une séance vient d'être analysée
   "seance_analyse",       // idem, forme historique
   "coach_session",        // une séance planifiée — REGROUPÉE par jour
+  "social",               // un ami a aimé, commenté ou mentionné (07/12/2026)
 ]);
 
 const MAX_ENTREES = 10;
@@ -81,13 +92,14 @@ export function construirePanneau(
     }
     entrees.push({
       cle: l.id,
-      type: /message/.test(l.type) ? "message" : "analyse",
+      type: l.type === "social" ? "social" : /message/.test(l.type) ? "message" : "analyse",
       titre: l.title,
       corps: l.body,
       lue: l.read,
       at: l.created_at,
       ia: estIa(l),
       iaPartiel: false,
+      lien: lienSocial(l),
     });
   }
 
@@ -116,6 +128,7 @@ export function construirePanneau(
       // autres n'en viennent pas, la mention le dit (« contient… ») au lieu de tout attribuer à l'IA.
       ia: g.some(estIa),
       iaPartiel: g.some(estIa) && !g.every(estIa),
+      lien: null,
     });
   }
 

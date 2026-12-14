@@ -57,6 +57,8 @@ interface Props {
   /** La mesure de cette série — la SDNN (Apple Watch par défaut) est signalée sur la carte. */
   metriqueVfc?: MetriqueVfc | null;
   workouts: Workout[];
+  /** Les séances des 120 jours de la VMA (`lireSeancesVma`) : les chronos qui bornent les prédictions. */
+  seancesChronos?: { date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null }[] | null;
   plan: Record<string, unknown> | null;
   /** Séances candidates aux records par distance, chargées sur TOUT l'historique par une
    *  requête dédiée. La liste `workouts` est plafonnée à 40 lignes : s'en servir revenait
@@ -210,7 +212,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, montreReliee = false, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
+export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, montreReliee = false, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -351,7 +353,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
   // ── Données dérivées (toutes calculées depuis le réel — rien d'inventé) ──────────
   // ⚠️ LE SOCLE RÉEL (02/10/2026) : sans lui, le marathon était prédit pour un coureur
   // sans sortie longue ni volume — la prédiction prudente, servie à tout le monde.
-  const predictions = currentVma && currentVma > 0 ? racePredictions(currentVma, socleDesSeances(workouts, jour)) : null;
+  const predictions = currentVma && currentVma > 0 ? racePredictions(currentVma, socleDesSeances(workouts, jour, seancesChronos)) : null;
   const volumeTrend = computeWeeklyTrend(workouts, 6, jour);
   const trendMax = Math.max(1, ...volumeTrend.map((v) => v.km));
   const prevWeeks = volumeTrend.slice(0, -1);
@@ -657,7 +659,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, pla
               <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: readiness.pastille }} />
               {readiness.tagline}
             </p>
-            <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mt-4 sm:flex-wrap sm:overflow-visible">
+            {/* Les pastilles passent à la ligne au lieu de défiler (06/12/2026, Cyprien) : sur iPhone,
+                il fallait faire glisser la rangée pour lire la météo, coupée au bord de l'écran. */}
+            <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4">
               <span className="inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs font-medium tabular-nums text-zinc-600">
                 <Gauge className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {levelLabel}
               </span>

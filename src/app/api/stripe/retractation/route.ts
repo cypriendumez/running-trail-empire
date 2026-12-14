@@ -26,6 +26,7 @@ import { envoyerEmail } from "@/lib/email/envoyer";
 import { emailEditeur } from "@/lib/admin/acces";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { retractationStore } from "@/lib/billing/retractationStore";
 
 type Profil = {
   stripe_subscription_id?: string | null;
@@ -37,8 +38,6 @@ type Profil = {
 };
 
 export async function POST(req: Request) {
-  if (!stripeConfigured) return NextResponse.json({ error: "Paiement non configuré" }, { status: 503 });
-
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -51,13 +50,29 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Indique ton nom et confirme ta rétractation." }, { status: 400 });
   }
 
-  const { data } = await supabase.from("profiles")
+  const { data, error: eProfil } = await supabase.from("profiles")
     .select("stripe_subscription_id, stripe_customer_id, email, full_name, preferred_language, subscription_tier")
     .eq("id", user.id).single();
+  // ⚠️ PROFIL ILLISIBLE ≠ « PAS D'ABONNEMENT DU SITE » : sans cette lecture, un abonné du site
+  // partirait sur le chemin de l'appli et s'entendrait dire « aucun abonnement en cours ».
+  // (PGRST116 = aucune ligne : le profil n'existe pas, ce n'est pas une panne.)
+  if (eProfil && eProfil.code !== "PGRST116") {
+    await journaliserEchec(createAdminClient(), { source: "retractation", userId: user.id, url: "/api/stripe/retractation", message: `Rétractation : profil illisible : ${eProfil.message}` });
+    return NextResponse.json({ error: `Impossible de lire ton abonnement pour le moment. Réessaie, ou écris-nous à ${EDITEUR.email}.` }, { status: 502 });
+  }
   const profil = (data ?? {}) as Profil;
   const subId = profil.stripe_subscription_id;
   const email = profil.email || user.email || "";
-  if (!subId) return NextResponse.json({ error: "Aucun abonnement en cours." }, { status: 400 });
+  // ⚠️ SANS ABONNEMENT DU SITE, C'EST PEUT-ÊTRE UN ACHAT DANS L'APPLI (04/12/2026) : Pacevo
+  // lui doit la même fonction de rétractation, mais le remboursement appartient à la
+  // boutique qui a encaissé (`lib/billing/retractationStore`). Ce chemin ne dépend pas de Stripe.
+  if (!subId) {
+    const r = await retractationStore(createAdminClient(), {
+      userId: user.id, nom, email, lang: profil.preferred_language ?? "fr", formule: profil.subscription_tier ?? "",
+    });
+    return NextResponse.json(r.corps, { status: r.statut });
+  }
+  if (!stripeConfigured) return NextResponse.json({ error: "Paiement non configuré" }, { status: 503 });
 
   const admin = createAdminClient();
 

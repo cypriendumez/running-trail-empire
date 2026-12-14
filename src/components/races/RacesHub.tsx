@@ -10,6 +10,7 @@ import { grouperEvenements } from "@/lib/races/groupes";
 import { joursAvant, domaineSource, ficheVerifiable, analyseRecherche, correspondCourse } from "@/lib/races/temps";
 import { fmtDistance, type UnitSystem } from "@/lib/units";
 import { correctedRaceType } from "@/lib/raceType";
+import { mentionDATAtourisme } from "@/lib/races/mentionSource";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { RX, fillR } from "./racesI18n";
 import { AutourDeMoi } from "./AutourDeMoi";
@@ -250,6 +251,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
   //    ville, même date, même inscription — et repoussait les vraies courses suivantes
   //    hors de l'écran. Mesuré sur le catalogue : 15 000 lignes pour 8 613 événements.
   const evenements = useMemo(() => grouperEvenements(filtered), [filtered]);
+  const nbSansDate = useMemo(() => filtered.filter((r) => r.date?.startsWith("2099")).length, [filtered]);
   const totalPages = Math.ceil(evenements.length / PAGE_SIZE);
   const paginated = evenements.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
@@ -348,7 +350,9 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
               // 8 000 et en haut 14 700 ? »). La sous-ligne dit désormais la RELATION —
               // « dans 8 003 événements » — et l'infobulle l'explique.
               <span className="block text-[11px] text-zinc-400" title={d["f.explication"]}>
-                {tr("f.dansEvts", { e: evenements.length.toLocaleString(lang) })} · {races.filter(r => r.date?.startsWith("2099")).length.toLocaleString(lang)} {d["f.sansDate"]}
+                {/* ⚠️ Compté sur la liste FILTRÉE (06/12/2026) : « Corse · 28 courses » disait
+                    « 24 sans date annoncée », le total national — la Corse n'en a aucune. */}
+                {tr("f.dansEvts", { e: evenements.length.toLocaleString(lang) })}{nbSansDate > 0 && <> · {nbSansDate.toLocaleString(lang)} {d["f.sansDate"]}</>}
               </span>
             )}
           </span>
@@ -581,8 +585,12 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                           Sur un événement à plusieurs formats, les distances parlent
                           d'elles-mêmes et une famille unique serait de toute façon fausse. */}
                       {(() => {
-                        const lib = d[`rt.${correctedRaceType(race.distance_km, race.type, race.name)}`] ?? race.type;
+                        const famille = correctedRaceType(race.distance_km, race.type, race.name);
+                        const lib = d[`rt.${famille}`] ?? race.type;
                         if (evt.formats.length > 1) return null;
+                        // Sur route, la distance affichée dit déjà tout : « 12 km » suivi de
+                        // « 10 km (7,5-16 km) » se lisait comme une contradiction (29/11/2026).
+                        if (["road_5k", "road_10k", "semi", "marathon"].includes(famille)) return null;
                         const distances = evt.formats.map((f) => fmtDistance(f.distance_km, units));
                         if (distances.some((x) => x === lib)) return null;
                         return (
@@ -703,6 +711,17 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                 ) : null;
               })()}
 
+              {(() => {
+                // Mention promise à Top Chrono (accord du 06/12/2026), calculée par /api/races/detail.
+                const m = (details[selected.id] as { mention_topchrono?: { lien: string } } | undefined)?.mention_topchrono;
+                return m ? (
+                  <p className="-mt-2 mb-4 text-[11px] leading-relaxed text-zinc-500" data-source="topchrono">
+                    {d["topchrono.source"]}{" "}
+                    <a href={m.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">Top Chrono</a>
+                  </p>
+                ) : null;
+              })()}
+
               {details[selected.id]?.description && (
                 <p className="text-sm text-zinc-600 leading-relaxed mb-4">{details[selected.id]?.description}</p>
               )}
@@ -797,8 +816,10 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                     {(() => {
                       // Licence Ouverte 2.0 : une fiche DATAtourisme CITE sa source — son lien
                       // mène au site de l'organisateur, qui n'est pas la source des données.
-                      const dom = details[selected.id]?.organization === "DATAtourisme"
-                        ? "DATAtourisme (Licence Ouverte 2.0)"
+                      // CGU DATAtourisme art. 65 : le créateur de la fiche et sa date (migration 046).
+                      const m = mentionDATAtourisme(details[selected.id] as { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null } | undefined);
+                      const dom = m
+                        ? (m.createur ? `${m.createur}, via DATAtourisme${m.maj ? ` (${m.maj})` : ""}, Licence Ouverte (Etalab)` : "DATAtourisme (Licence Ouverte 2.0)")
                         : domaineSource(details[selected.id]?.registration_url);
                       return dom ? (
                         <p className="w-full text-center text-[11px] leading-relaxed text-zinc-400">

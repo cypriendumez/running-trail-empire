@@ -24,7 +24,7 @@ export async function GET() {
   const { data, error } = await sb
     .from("notifications")
     // `ia` : le panneau marque « Rédigé par IA » ce qui vient du modèle (règlement IA, art. 50).
-    .select("id, type, title, body, read, created_at, date:data->>date, ia:data->>ia")
+    .select("id, type, title, body, read, created_at, date:data->>date, ia:data->>ia, workout_id:data->>workout_id")
     .eq("user_id", user.id)
     // ⚠️ LISTE BLANCHE : la table est un fourre-tout (séances, ressenti, état du
     // coach, quotas…). Seules les NOUVELLES pour la personne passent. 60 lignes,

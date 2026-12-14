@@ -202,11 +202,11 @@ export function reponseImmediate(question: string, lang = "fr"): string | null {
 /** Message servi quand l'IA est indisponible ET qu'aucune correspondance n'est trouvée.
  *  Il DIT que l'assistant est dégradé plutôt que de laisser croire à une réponse complète. */
 export const FALLBACK_MISS: Record<string, string> = {
-  fr: "L'assistant IA est momentanément indisponible et je n'ai pas trouvé de réponse toute prête à ta question. Écris à l'équipe depuis la Messagerie : l'équipe te répondra.",
-  en: "The AI assistant is temporarily unavailable and I found no ready-made answer to your question. Write to the team from Messages: the team will reply.",
-  de: "Der KI-Assistent ist vorübergehend nicht verfügbar und ich habe keine vorgefertigte Antwort gefunden. Schreib dem Team über Nachrichten: Das Team antwortet dir.",
-  es: "El asistente de IA no está disponible por ahora y no he encontrado una respuesta preparada. Escribe al equipo desde Mensajería: el equipo te responderá.",
-  pt: "O assistente de IA está indisponível de momento e não encontrei uma resposta pronta. Escreve à equipa a partir das Mensagens: a equipa vai responder-te.",
+  fr: "L'assistant IA est momentanément indisponible et je n'ai pas trouvé de réponse toute prête à ta question. Écris à l'équipe depuis la page Contact : l'équipe te répondra.",
+  en: "The AI assistant is temporarily unavailable and I found no ready-made answer to your question. Write to the team from the Contact page: the team will reply.",
+  de: "Der KI-Assistent ist vorübergehend nicht verfügbar und ich habe keine vorgefertigte Antwort gefunden. Schreib dem Team über die Kontaktseite: Das Team antwortet dir.",
+  es: "El asistente de IA no está disponible por ahora y no he encontrado una respuesta preparada. Escribe al equipo desde la página de Contacto: el equipo te responderá.",
+  pt: "O assistente de IA está indisponível de momento e não encontrei uma resposta pronta. Escreve à equipa a partir da página de Contacto: a equipa vai responder-te.",
 };
 
 /** Bandeau ajouté devant une réponse de repli : l'utilisateur doit savoir qu'il lit une

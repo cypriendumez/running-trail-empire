@@ -77,7 +77,7 @@ import {
   type Post as SocialPost,
 } from "../src/lib/social/feed";
 import {
-  computeTrophies, chronoRecords, longestStreak, type TrophyWorkout as TW,
+  computeTrophies, chronoRecords, longestStreak, type TrophyWorkout as TW, type ObjectifConnu,
 } from "../src/lib/trophies/compute";
 import {
   haversine, simplify, encodePolyline, decodePolyline, bboxOverlap, elevationGain, type TrackPoint as TP,
@@ -2997,6 +2997,44 @@ test("un compte vide ne reçoit AUCUN trophée", () => {
   assert.deepEqual(computeTrophies([]), []);
   assert.deepEqual(computeTrophies([W({ distance_km: 0, duration_seconds: 0 })]).filter(t => t.kind !== "palier"), []);
 });
+test("une course connue et courue décroche « Courses terminées » (audit du 07/12/2026)", () => {
+  // `workouts.type` est un rôle (easy, trail…) qui ne vaut jamais « race » : le trophée était
+  // impossible, marathon de Lille en 2h41 compris. Il se lit sur les courses CONNUES (objectif).
+  const marathon = W({ date: "2026-10-25", title: "Lille Course à pied", type: "easy", distance_km: 42.467, duration_seconds: 9696 });
+  const echauffement = W({ date: "2026-10-25", type: "easy", distance_km: 2.1, duration_seconds: 777 });
+  const lille = { date: "2026-10-25", distanceKm: 42.2, officielle: true };
+  assert.equal(computeTrophies([marathon, echauffement]).filter((t) => t.kind === "course").length, 0, "prémisse : sans course connue, rien");
+  const t = computeTrophies([marathon, echauffement], [lille]).find((x) => x.kind === "course");
+  assert.equal(t?.value, "1", "le marathon couru compte, une fois, sans son échauffement");
+  assert.match(t?.detail ?? "", /Lille/);
+  // Un défi personnel n'est pas une course ; un footing ce jour-là (< moitié) non plus ; ni le vélo.
+  assert.equal(computeTrophies([marathon], [{ ...lille, officielle: false }]).filter((x) => x.kind === "course").length, 0);
+  assert.equal(computeTrophies([echauffement], [lille]).filter((x) => x.kind === "course").length, 0);
+  assert.equal(computeTrophies([W({ date: "2026-10-25", sport: "Ride", distance_km: 60, duration_seconds: 7200 })], [lille]).filter((x) => x.kind === "course").length, 0);
+  // La page lit bien l'objectif et le passe au calcul.
+  const page = codeOf("src/app/dashboard/trophees/page.tsx");
+  assert.match(page, /computeTrophies\(seances as never, courses,/);
+  assert.match(page, /eq\("type", "race_objective"\)/);
+});
+test("« Objectif atteint » : chrono tenu le jour J, sur la distance (demande du 07/12/2026)", () => {
+  const sub16 = { race: "sub 16 min", date: "2026-12-19", distanceKm: 5, targetSeconds: 959 };
+  const obj = (ws: TW[], os: ObjectifConnu[] = [sub16], auj = "2026-12-20") => computeTrophies(ws, [], os, auj).filter((t) => t.id.startsWith("objectif-"));
+  assert.equal(obj([W({ date: "2026-12-19", distance_km: 5.03, duration_seconds: 955 })]).length, 1, "15:55 sur 5,03 km tient les 15:59 visés");
+  assert.equal(obj([W({ date: "2026-12-19", distance_km: 5.03, duration_seconds: 975 })]).length, 0, "16:15 ne tient pas 15:59");
+  assert.equal(obj([W({ date: "2026-12-19", distance_km: 7, duration_seconds: 1500 })]).length, 0, "7 km avec échauffement : on ne devine pas");
+  assert.equal(obj([W({ date: "2026-12-19", distance_km: 5.2, duration_seconds: 950 })]).length, 0, "5,2 km (+4 %) : pas la distance de l'objectif, même sous le chrono");
+  assert.equal(obj([W({ date: "2026-12-18", distance_km: 5, duration_seconds: 900 })]).length, 0, "la veille ne compte pas");
+  assert.equal(obj([W({ date: "2026-12-19", sport: "Ride", distance_km: 5, duration_seconds: 600 })]).length, 0, "le vélo ne compte pas");
+  assert.equal(obj([W({ date: "2026-12-19", distance_km: 5, duration_seconds: 900 })], [sub16], "2026-12-18").length, 0, "un objectif à venir");
+  // Sans temps visé (course précédente enregistrée avant le 07/12/2026) : la distance suffit.
+  const lille = { race: "Marathon International de Lille", date: "2026-10-25", distanceKm: 42.2 };
+  const t = obj([W({ date: "2026-10-25", distance_km: 42.467, duration_seconds: 9696 })], [lille])[0];
+  assert.equal(t?.value, "2h41");
+  assert.match(t?.detail ?? "", /Lille/);
+  // La page passe les objectifs, et la course précédente garde désormais son temps visé.
+  assert.match(codeOf("src/app/dashboard/trophees/page.tsx"), /computeTrophies\(seances as never, courses, objectifs,/);
+});
+
 test("les sports qui ne sont pas de la course ne décernent rien", () => {
   // 200 km de vélo ne font pas un coureur de 200 km.
   assert.deepEqual(computeTrophies([W({ sport: "Ride", distance_km: 200, duration_seconds: 25000 })]), []);
@@ -4637,6 +4675,21 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     assert.equal(r.threat, null, "une journée déjà protégée par la charge ne menace rien");
   });
 
+  test("une séance non reçue alors que la SUIVANTE l'est n'est plus « en attente de synchronisation »", () => {
+    // Audit du 07/12/2026 (compte réel) : footing prescrit le 5/12 et non fait, sortie du 6/12
+    // reçue ; la carte disait encore « En attente de synchronisation : ta séance du 5 déc. ».
+    // La montre avait synchronisé depuis : ce n'est plus une attente, c'est une séance absente.
+    const manque = decaleJour(AUJ, -2);
+    const p = [px(manque, "Endurance"), px(decaleJour(AUJ, -1), "Endurance")];
+    const r = computeStreak({ today: AUJ, workouts: [wk(decaleJour(AUJ, -1))], prescriptions: p, feedbacks: [] });
+    assert.equal(r.threat?.date, manque);
+    assert.equal(r.threat?.suiteRecue, true, "une activité plus récente est arrivée : la synchro a eu lieu");
+    const seul = computeStreak({ today: AUJ, workouts: [], prescriptions: p, feedbacks: [] });
+    assert.equal(seul.threat?.suiteRecue, false, "rien reçu depuis : c'est bien peut-être une synchro en retard");
+    const carte = readFileSync("src/components/dashboard/StreakCard.tsx", "utf8");
+    assert.match(carte, /suiteRecue\s*\?\s*t\("streak\.threatMissing"/, "la carte ne distingue plus les deux cas");
+  });
+
   test("une journée doublée (matin + soir) ne compte que pour UN jour", () => {
     // Le calendrier déduplique par `date#moment`. Une série qui compterait les séances
     // afficherait 2 jours pour une seule journée — et sur-récompenserait le doublage,
@@ -6059,7 +6112,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     assert.ok(/workouts: \(workouts \?\? \[\]\)/.test(src),
       "la série doit lire les activités BRUTES : `allWorkouts` est filtré aux courses, "
       + "le vélo casserait la série ici et la tiendrait sur le tableau de bord");
-    assert.ok(/streak: serie\.current/.test(src), "la statistique d'en-tête doit être la même série");
+    assert.ok(/streak: serieEnPanne \? null : serie\.current/.test(src), "la statistique d'en-tête doit être la même série");
     // Chaque badge affiché doit être traduit dans les 4 langues (le français est le
     // repli codé dans page.tsx). Une clé manquante afficherait l'anglais à un Allemand.
     const i18n = codeOf("src/components/gamification/leaguesBadgesI18n.ts");

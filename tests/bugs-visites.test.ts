@@ -467,7 +467,7 @@ test("la météo : aucun service tiers appelé depuis la page, et ceux du serveu
   assert.match(codeNu("src/components/parcours/ParcoursBrowser.tsx"), /params\.set\("near", `\$\{arrondiPosition\(near\.lat\)\},\$\{arrondiPosition\(near\.lng\)\}`\)/);
   assert.ok(!/toFixed\(4\)/.test(codeNu("src/components/parcours/ParcoursBrowser.tsx")), "position à 11 m dans l'adresse");
   assert.match(codeNu("src/app/api/parcours/route.ts"), /\{ lat: arrondiPosition\(nearRaw\[0\]\), lng: arrondiPosition\(nearRaw\[1\]\) \}/);
-  assert.match(meteo, /const lat = arrondiPosition\(pos\.coords\.latitude\), lon = arrondiPosition\(pos\.coords\.longitude\);/);
+  assert.match(meteo, /const lat = arrondiPosition\(pos\.lat\), lon = arrondiPosition\(pos\.lng\);/);
   assert.ok(!/\$\{pos\.coords/.test(meteo), "une position brute part dans une adresse");
   // Sans ville lisible : pas de puce « lieu » (jamais une ville inventée).
   assert.match(meteo, /\{data\.city && <span/);

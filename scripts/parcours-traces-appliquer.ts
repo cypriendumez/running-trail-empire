@@ -22,10 +22,9 @@ import path from "node:path";
 import { altitudes, denivele, alleger, penteMax, estAllerRetour } from "./parcours-importer";
 export { estAllerRetour };
 import { arreterSiDepasse, seuil } from "./garde-fous";
+import { dureeEstimeeMin, difficulteEffort, type SportEffort } from "../src/lib/trail/effort";
 
 type LL = [number, number];
-const SPEED: Record<string, number> = { "Running": 11, "Trail": 8.5, "Randonnée": 4.8, "Vélo (Route)": 19, "VTT": 13 };
-const CLIMB: Record<string, number> = { "Running": 6, "Trail": 9, "Randonnée": 10, "Vélo (Route)": 4, "VTT": 6 };
 const KCAL: Record<string, number> = { "Running": 65, "Trail": 70, "Randonnée": 55, "Vélo (Route)": 40, "VTT": 50 };
 const fmt = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`; };
 
@@ -37,14 +36,13 @@ export function remesurer<T extends Record<string, unknown> & { sport: string }>
   // Le profil et la plus longue montée venaient de l'ANCIEN tracé : faux désormais, effacés.
   const { profil: _p, montee_max_m: _m, ...reste } = p as Record<string, unknown>;
   void _p; void _m;
-  const duree = Math.round((km / SPEED[sport]) * 60 + (dn.dp / 100) * CLIMB[sport]);
-  const w = sport === "Trail" || sport === "Randonnée" || sport === "VTT" ? 1.3 : 1;
-  const effort = km + (dn.dp / 100) * w;
+  // La règle unique (src/lib/trail/effort) : elle compte aussi les longues descentes.
+  const duree = Math.round(dureeEstimeeMin(sport as SportEffort, km, dn.dp, dn.dm));
   return {
     ...(reste as T), distance_km: Math.round(km * 100) / 100,
     denivele_positif_m: dn.dp, denivele_negatif_m: dn.dm, altitude_min_m: dn.min, altitude_max_m: dn.max,
     duree_min: duree, temps_estime: fmt(duree), calories_kcal: Math.round(km * KCAL[sport] + dn.dp * 0.9),
-    difficulte: effort < 12 ? "Facile" : effort < 28 ? "Moyen" : "Difficile", pente_max_pct: pente,
+    difficulte: difficulteEffort(sport as SportEffort, km, dn.dp, dn.dm), pente_max_pct: pente,
     confiance_distance: "haute (tracé OSM remesuré le 28/11/2026)", confiance_denivele: "IGN RGE ALTI (remesuré le 28/11/2026)",
   };
 }

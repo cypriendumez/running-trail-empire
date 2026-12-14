@@ -1,31 +1,18 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { estLigneDeSeance } from "@/lib/social/seances";
 import { cleanBody, isPublishable, MAX_BODY, type Visibility } from "@/lib/social/feed";
 import { verdictGrossierete } from "@/lib/social/moderation";
+import { photosDePublication } from "@/lib/social/photosClub";
 
 const VISIBILITIES: Visibility[] = ["public", "followers", "private"];
-const MAX_PHOTOS = 4;
-
 /**
- * N'accepte que des URL issues de NOTRE stockage Supabase.
- *
- * Sans ce filtre, le champ serait une porte ouverte : n'importe quelle URL passée
- * dans le corps de la requête s'afficherait dans le fil sous le nom de l'auteur —
- * image d'un autre site, pixel espion mesurant qui lit la publication, ou contenu
- * changé après coup par un tiers. On ne rend que ce qu'on héberge.
+ * Photos : seulement celles que l'auteur a lui-même déposées (`photosDePublication`). Avant le
+ * 07/12/2026, le filtre n'acceptait que le stockage PUBLIC alors que l'envoi renvoie l'adresse
+ * du seau privé : chaque photo était retirée sans un mot.
  */
-function cleanPhotoUrls(input: unknown): string[] {
-  if (!Array.isArray(input)) return [];
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const prefixe = base ? `${base.replace(/\/$/, "")}/storage/v1/object/public/` : null;
-  return input
-    .filter((u): u is string => typeof u === "string")
-    .map((u) => u.trim())
-    .filter((u) => !!prefixe && u.startsWith(prefixe))
-    .slice(0, MAX_PHOTOS);
-}
-
 /** POST { workoutId?, body?, visibility? } → publie une séance ou un billet. */
 export async function POST(req: Request) {
   const sb = await createClient();
@@ -39,7 +26,7 @@ export async function POST(req: Request) {
     ? raw.visibility as Visibility
     : "followers"; // défaut prudent : une trace GPS part du domicile
 
-  const photoUrls = cleanPhotoUrls(raw.photoUrls);
+  const photoUrls = photosDePublication(raw.photoUrls, user.id);
 
   if (!isPublishable(body, workoutId) && photoUrls.length === 0) {
     return NextResponse.json({ error: "Écris quelque chose, ajoute une photo ou choisis une séance" }, { status: 400 });
@@ -67,6 +54,24 @@ export async function POST(req: Request) {
     const { data: w } = await sb.from("workouts")
       .select("id").eq("id", workoutId).eq("user_id", user.id).maybeSingle();
     if (!w) return NextResponse.json({ error: "Séance introuvable" }, { status: 404 });
+    // Une séance est déjà partagée à mes abonnés (onglet « Amis ») : la publier dans le
+    // Club n'a de sens qu'avec un mot ou une photo. Une ligne sans rien serait prise pour
+    // le social de la séance (`estLigneDeSeance`) et n'apparaîtrait nulle part.
+    if (!body && photoUrls.length === 0) {
+      return NextResponse.json({ error: "Ajoute un mot ou une photo : ta séance est déjà visible par tes abonnés." }, { status: 400 });
+    }
+    // Un like ou un commentaire a pu créer la ligne de la séance (vide) : on la complète,
+    // sinon l'index unique sur `workout_id` refuserait la publication (409 à tort).
+    const admin = createAdminClient();
+    const { data: ligne, error: eL } = await admin.from("activity_posts")
+      .select("id, user_id, body, photo_urls").eq("workout_id", workoutId).maybeSingle();
+    if (eL) return NextResponse.json({ error: "Publication impossible" }, { status: 500 });
+    if (ligne && String(ligne.user_id) === user.id && estLigneDeSeance(ligne)) {
+      const { error: eU } = await admin.from("activity_posts")
+        .update({ body, visibility, photo_urls: photoUrls }).eq("id", ligne.id).eq("user_id", user.id);
+      if (eU) return NextResponse.json({ error: "Publication impossible" }, { status: 500 });
+      return NextResponse.json({ id: ligne.id });
+    }
   }
 
   const { data, error } = await sb.from("activity_posts")

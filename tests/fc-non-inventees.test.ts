@@ -301,8 +301,9 @@ async function main() {
     // Les allures de référence : seulement sur une VMA mesurée ; sinon le test (si proposé), sinon rien.
     assert.match(gr, /\{vma == null \? \(proposerTestVma \? <div className="mb-6"><TestVmaBanner measured=\{false\} \/><\/div> : null\) : \(/, "les allures de référence s'affichent sans VMA, ou le test est proposé sans condition");
     // Ce qui en découle ne se calcule plus sur rien : pastilles de faisabilité, zone du mode libre, séance du coach.
-    assert.match(gr, /const reqPctVma = vma != null \? \(60 \/ pace\) \/ vma : null;/, "les pastilles de faisabilité se calculent sans VMA");
-    assert.match(gr, /\{feas && <span className="h-2 w-2 rounded-full"/, "une pastille de faisabilité s'affiche sans VMA");
+    // 06/12/2026 : les pastilles de faisabilité sont remplacées par SES temps prédits (`predictRaceSec`).
+    assert.match(gr, /const predits = vma != null\s*\?/, "des temps prédits se calculent sans VMA");
+    assert.match(gr, /\{predits\.length > 0 && \(/, "les cartes de temps prédits s'affichent sans VMA");
     assert.match(gr, /\{vma != null && <p className="mt-3 text-\[11px\] text-zinc-400">\{tg\("libre\.zone"/, "le mode libre affiche une zone et une VMA inconnues");
     assert.match(gr, /\} else if \(distKm && zone && vmaLoc != null\) \{/, "une séance du coach devine son allure sans VMA");
     // Relecture du 29/11 : sans VMA, la distance changeait mais le temps restait (21 km en 1 h = 2:51/km).

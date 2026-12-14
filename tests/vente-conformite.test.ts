@@ -147,9 +147,11 @@ async function main() {
         from: (table: string) => ({
           insert: (v: Record<string, unknown>) => { if (table === "error_logs") lignes.push(String(v.message)); return Promise.resolve({ error: null }); },
           update: () => ({ eq: () => ({ select: () => Promise.resolve({ data: [{ id: "x" }], error: null }) }) }),
+          // Lecture de l'état d'abonnement (04/12/2026) : aucun état encore.
+          select: () => { const c = { eq: () => c, maybeSingle: () => Promise.resolve({ data: null, error: null }) }; return c; },
         }),
       };
-      return { lignes, run: () => traiterEvenementStore(client as never, { type: "INITIAL_PURCHASE", app_user_id: "ef60cb0c-e5c5-4aa5-b839-e5b5fae6c31e", product_id: PRODUITS_STORES.starter.mois }, vente) };
+      return { lignes, run: () => traiterEvenementStore(client as never, { type: "INITIAL_PURCHASE", app_user_id: "ef60cb0c-e5c5-4aa5-b839-e5b5fae6c31e", product_id: PRODUITS_STORES.starter.mois, store: "APP_STORE" }, vente) };
     };
     const ferme = journal(etatVente({}, AVANT));
     await ferme.run();

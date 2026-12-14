@@ -20,7 +20,8 @@ const AUJ = "2026-09-29";
 const ligne = (o: Partial<Record<string, string>>): Record<string, string> => ({
   Nom_du_POI: "Les 10 km de Cholet", Categories_de_POI: "https://www.datatourisme.fr/ontology/core#SportsEvent|http://schema.org/Event",
   Latitude: "47.06", Longitude: "-0.88", Code_postal_et_commune: "49300#Cholet", Periodes_regroupees: "2026-10-25<->2026-10-25",
-  Contacts_du_POI: "#https://www.10kmcholet.fr/", Description: "", URI_ID_du_POI: "https://data.datatourisme.fr/13/abc", ...o,
+  Contacts_du_POI: "#https://www.10kmcholet.fr/", Description: "", URI_ID_du_POI: "https://data.datatourisme.fr/13/abc",
+  Createur_de_la_donnee: "Office de tourisme du Choletais", Date_de_mise_a_jour: "2026-09-01", ...o,
 } as Record<string, string>);
 
 test("CSV : guillemets, virgules et retours à la ligne DANS un champ", () => {
@@ -48,6 +49,7 @@ test("filtre STRICT : ni marche, ni tarot, ni initiation, ni course à durée, n
   assert.equal(evenementCourse(ligne({ Categories_de_POI: "https://www.datatourisme.fr/ontology/core#CulturalEvent" }), AUJ), null, "pas un événement sportif");
   assert.equal(evenementCourse(ligne({ Periodes_regroupees: "2026-05-01<->2026-05-01" }), AUJ), null, "passée");
   assert.equal(evenementCourse(ligne({ Contacts_du_POI: "" }), AUJ), null, "sans site : aucune fiche sans lien");
+  assert.equal(evenementCourse(ligne({ Createur_de_la_donnee: "" }), AUJ), null, "sans créateur : la mention exigée par la licence serait impossible");
   assert.equal(evenementCourse(ligne({ Nom_du_POI: "Trail des Combrailles", Description: "Venez courir !" }), AUJ), null, "aucune distance lisible");
 });
 
@@ -63,8 +65,16 @@ test("les lignes insérées : une par distance, source nommée, type selon le no
 
 test("Licence Ouverte 2.0 : la source est CITÉE, jamais présentée comme organisateur", () => {
   assert.equal(organisateurReel("DATAtourisme"), "");
-  assert.match(codeNu("src/app/courses/[slug]/page.tsx"), /\{c\.organization === "DATAtourisme" && \(\s*<p[^>]*>\{t\("source\.datatourisme"\)\}<\/p>/);
-  assert.match(codeNu("src/components/races/RacesHub.tsx"), /details\[selected\.id\]\?\.organization === "DATAtourisme"\s*\?\s*"DATAtourisme \(Licence Ouverte 2\.0\)"/);
+  // 29/11/2026 (CGU DATAtourisme art. 65) : la mention nomme le CRÉATEUR de la fiche et sa date ;
+  // « DATAtourisme (Licence Ouverte 2.0) » seul ne reste qu'en repli, tant que la migration 046 manque.
+  const page = codeNu("src/app/courses/[slug]/page.tsx");
+  assert.match(page, /mentionDATAtourisme\(c /);
+  assert.match(page, /t\("source\.datatourismeDetail", \{ c: m\.createur/);
+  assert.match(page, /: t\("source\.datatourisme"\)/);
+  const hub = codeNu("src/components/races/RacesHub.tsx");
+  assert.match(hub, /mentionDATAtourisme\(details\[selected\.id\]/);
+  assert.match(hub, /`\$\{m\.createur\}, via DATAtourisme/);
+  assert.match(hub, /"DATAtourisme \(Licence Ouverte 2\.0\)"/);
   const dico = readFileSync("src/app/courses/coursesI18n.ts", "utf8");
   assert.equal([...dico.matchAll(/"source\.datatourisme": "[^"]*Licence Ouverte 2\.0[^"]*"/g)].length, 5);
 });

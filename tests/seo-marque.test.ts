@@ -14,6 +14,7 @@
  *
  *   npx tsx tests/seo-marque.test.ts
  */
+import { TITRES_PAGES } from "../src/lib/i18n/titresPages";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -225,12 +226,15 @@ for (const f of fichiersApp("src/app")) {
   for (const m of src.matchAll(/\bmetaTitle:\s*"([^"]+)"/g)) titresDeclares.push({ fichier: f, titre: m[1] });
   for (const m of src.matchAll(/export const metadata(?::\s*Metadata)?\s*=\s*\{\s*title:\s*"([^"]+)"/g)) titresDeclares.push({ fichier: f, titre: m[1] });
 }
+// Les titres d'onglet traduits du tableau de bord (src/lib/i18n/titresPages.ts), dans les 5 langues.
+for (const [cle, t] of Object.entries(TITRES_PAGES)) for (const [lg, titre] of Object.entries(t)) titresDeclares.push({ fichier: `titresPages ${cle}.${lg}`, titre });
 const marqueRepetee = titresDeclares.filter((t) => /pacevo\s*$/i.test(t.titre));
 verifier("le relevé des titres de page n'est pas vide (titres des pages et tables traduites)", titresDeclares.length >= 20, `${titresDeclares.length} titre(s) relevé(s)`);
 verifier("aucun titre de page ne se termine par la marque (le gabarit l'ajoute déjà)", marqueRepetee.length === 0,
   marqueRepetee.map((t) => `${t.fichier} : « ${t.titre} »`).join("\n      "));
 verifier("le gabarit du layout racine ajoute bien la marque", /template:\s*"%s \| Pacevo"/.test(code("src/app/layout.tsx")));
-verifier("le tableau de bord porte son nom français dans l'onglet", /export const metadata = \{ title: "Tableau de bord" \}/.test(code("src/app/dashboard/page.tsx")));
+verifier("le tableau de bord porte son nom français dans l'onglet", TITRES_PAGES.tableau.fr === "Tableau de bord"
+  && /export const generateMetadata = metadataTitre\("tableau"\)/.test(code("src/app/dashboard/page.tsx")));
 
 console.log(`\n${ok + ko} contrôles marque · ${ko} problème(s)`);
 process.exit(ko ? 1 : 0);

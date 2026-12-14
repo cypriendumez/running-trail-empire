@@ -134,7 +134,8 @@ test("de bout en bout : la séance du 11/11 partirait en battements sur sa Garmi
 
 test("les quatre envois vers la montre passent les cibles, avec la FC max de la montre", () => {
   assert.match(code("src/lib/ai/autoCoach.ts"), /const ciblesFc = avecFcMaxMontre\(ctx\.ciblesFc, await fcMaxMontre\(\{ athleteId, apiKey \}\)\)/);
-  assert.match(code("src/lib/ai/autoCoach.ts"), /objectiveRace, ctx\.vma, warmMin, coolMin, montre, ciblesFc\)/);
+  assert.match(code("src/lib/ai/autoCoach.ts"), /objectiveRace, ctx\.vma, warmMin, coolMin, montre, ciblesFc, d\.moment\)/,
+    "autoCoach ne passe plus les cibles FC (ou le créneau, ajouté le 05/12/2026 pour le nom à 32 octets)");
   assert.match(code("src/app/api/admin/assign-session/route.ts"), /avecFcMaxMontre\(await ciblesFcPour\(admin, user_id\), await fcMaxMontre\(\{ athleteId, apiKey \}\)\)\)/);
   for (const f of ["src/app/api/admin/publish-plan/route.ts", "src/app/api/admin/repush-watch/route.ts"]) {
     const c = code(f);
@@ -302,7 +303,7 @@ test("UNE seule FC max : coach, zones, discipline, montre, Jour J, bilan, analys
   assert.match(code("src/app/dashboard/jour-j/page.tsx"), /\["repere", baseRes\], \["fc-profil", fcProfilRes\]/, "Jour J ne lit plus l'erreur des lectures de FC");
   assert.match(code("src/app/dashboard/jour-j/page.tsx"), /const fcMax = ePanneFc \? null : fcMaxConnue/, "Jour J calcule une FC max sur une lecture en panne");
   assert.match(code("src/app/api/ai/analyse-seance/route.ts"), /objRes\.error \?\? picRes\.error;/, "l'analyse ne lit plus l'erreur du pic de FC");
-  assert.match(code("src/app/dashboard/ghost-runner/page.tsx"), /await signalerLectures\("ghost-runner", user!\.id, \[\["pic", \{ error: ePic \}\], \["footings", \{ error: eRecentes \}\],\s*\["profil", profileRes\], \["repere", baselineRes\](, \["parcours", \{ error: parcoursRes\.error( \?\? datesRes\.error)? \}\])?\]\);/, "le Ghost Runner ne lit plus l'erreur du pic, des footings, du profil ou du test de référence");
+  assert.match(code("src/app/dashboard/ghost-runner/page.tsx"), /await signalerLectures\("ghost-runner", user!\.id, \[\["pic", \{ error: ePic \}\], \["footings", \{ error: eRecentes \}\],( \["seances", \{ error: eSocle \}\],)?\s*\["profil", profileRes\], \["repere", baselineRes\](, \["parcours", \{ error: parcoursRes\.error( \?\? datesRes\.error)? \}\])?\]\);/, "le Ghost Runner ne lit plus l'erreur du pic, des footings, du profil ou du test de référence");
   // Le coach : zones et discipline des footings lisent la MÊME valeur ; le seuil des zones aussi.
   const c = code("src/lib/ai/coachContext.ts");
   assert.match(c, /const maxHrEff = fcMaxEst;/, "les zones ont retrouvé leur propre FC max");

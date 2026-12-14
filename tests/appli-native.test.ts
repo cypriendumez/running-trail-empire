@@ -192,8 +192,16 @@ function fauxAdmin(o: { profil?: Record<string, unknown> | null; refuseEcriture?
           return Object.assign(Promise.resolve(r), { select: (colonnes = "*") => Promise.resolve(colonnes === "*" ? r : lu(colonnes)) });
         },
       }),
-      select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve(o.refuseLecture
-        ? { data: null, error: { message: "refus" } } : { data: o.profil ?? null, error: null }) }) }),
+      // Filtres enchaînés (`.eq().eq()`), comme la lecture de l'état d'abonnement (04/12/2026).
+      // L'état d'abonnement n'existe pas encore : la table `notifications` répond vide.
+      select: () => {
+        const chaine = {
+          eq: () => chaine,
+          maybeSingle: () => Promise.resolve(table === "notifications" ? { data: null, error: null } : o.refuseLecture
+            ? { data: null, error: { message: "refus" } } : { data: o.profil ?? null, error: null }),
+        };
+        return chaine;
+      },
     }),
   };
   return { client: client as never, ecrits };

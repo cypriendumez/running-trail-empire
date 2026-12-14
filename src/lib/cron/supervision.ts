@@ -42,10 +42,12 @@ export const TACHES: Tache[] = [
   { fichier: "resultats-course", cadence: "1×/jour", parJour: 1, role: "E-mail « tes résultats sont en ligne » après la course visée" },
   { fichier: "veille-courses", cadence: "2×/jour", parJour: 2, role: "Veille des pages officielles : résultats, dates, inscriptions, parcours (J-12 à J+60)" },
   { fichier: "courses-rafraichissement", cadence: "1×/semaine (mardi)", parJour: 1 / 7, role: "Relit les courses : dates, dénivelés, liens d'inscription et classements" },
+  { fichier: "courses-liens-organisateurs", cadence: "1×/semaine (mercredi)", parJour: 1 / 7, role: "Vide les liens morts et les sites de courses rachetés par des casinos" },
   { fichier: "sites-officiels-gratuits", cadence: "1×/semaine (mercredi)", parJour: 1 / 7, role: "Trouve le site officiel des courses (jogging-plus est mis de côté depuis le 30/11/2026), sans IA" },
   { fichier: "sites-officiels", cadence: "1×/jour (fin de quota)", parJour: 2, role: "Recherche web des sites officiels, avec le reste du quota IA du jour" },
   { fichier: "helloasso-synchro", cadence: "1×/jour", parJour: 1, role: "Relit les courses des associations HelloAsso reliées (clés confiées, activées à la main)" },
   { fichier: "sasdepart", cadence: "1×/jour", parJour: 1, role: "Relit le calendrier Sas Depart (accord CC BY 4.0) : ajoute les nouvelles courses, complète les liens manquants, ne supprime rien" },
+  { fichier: "ligues", cadence: "1×/jour", parJour: 1, role: "Calcule le score de la semaine et le palier de chaque coureur (ligues)" },
   { fichier: "vigie", cadence: "2×/heure", parJour: 48, role: "Vérifie que pacevo.fr répond ; en cas de panne, ouvre un ticket GitHub (e-mail à Cyprien)" },
 ];
 

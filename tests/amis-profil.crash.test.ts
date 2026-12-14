@@ -140,9 +140,12 @@ test("une DEMANDE en attente n'est pas un suivi : ni ami, ni messagerie (relectu
   assert.equal(peutEcrire("A", "B", liens), false, "une demande non acceptée ouvre la messagerie d'un compte privé");
   liens[1].status = "accepted";
   assert.equal(peutEcrire("A", "B", liens), true, "une demande acceptée n'ouvre plus la messagerie");
-  for (const f of ["src/app/api/messages/route.ts", "src/app/api/social/amis/route.ts"]) {
-    assert.match(codeNu(f), /\.select\("follower_id,following_id,status"\)\s*\.or\([^)]*\)\s*\.eq\("status", "accepted"\)/, `${f} : les demandes en attente comptent comme des suivis`);
-  }
+  assert.match(codeNu("src/app/api/messages/route.ts"), /\.select\("follower_id,following_id,status"\)\s*\.or\([^)]*\)\s*\.eq\("status", "accepted"\)/, "messages : les demandes en attente comptent comme des suivis");
+  // La liste d'amis lit AUSSI les demandes (06/12/2026, « Demande envoyée » dans la recherche) :
+  // elle doit donc garder le statut et passer par `amisMutuels`, qui écarte les `pending`.
+  const amisRoute = codeNu("src/app/api/social/amis/route.ts");
+  assert.match(amisRoute, /\.select\("follower_id,following_id,status"\)/, "amis : le statut n'est plus lu, une demande compterait comme un suivi");
+  assert.match(amisRoute, /amisMutuels\(user\.id, liens\)/, "amis : la liste n'est plus calculée par amisMutuels");
 });
 
 test("un profil privé ne livre que le nom et la photo à un non-abonné", () => {
@@ -286,8 +289,12 @@ test("la page profil : colonnes publiques seulement, masqués et inachevés invi
   const iLecture = p.indexOf('from("workouts")');
   assert.ok(iRegle > 0 && iLecture > iRegle, "les séances sont lues avant de vérifier le droit de les voir");
   assert.match(p, /if \(voitActivites\) \{/, "les séances d'un autre athlète sont lues sans condition");
-  assert.match(p, /\.from\("workouts"\)\.select\(COLONNES_ACTIVITE_PUBLIQUE\)\.eq\("user_id", id\)/, "les séances d'un autre athlète sortent avec d'autres colonnes que les publiques");
-  assert.equal((p.match(/from\("workouts"\)\.select\(/g) ?? []).length, 2, "une lecture de séances contourne les colonnes publiques");
+  // 07/12/2026 : + `title_custom`, le nom choisi par l'athlète, retiré par `appliquerDetailsMasques` s'il masque son titre.
+  assert.match(p, /\.from\("workouts"\)\.select\(`\$\{COLONNES_ACTIVITE_PUBLIQUE\}, title_custom`\)\.eq\("user_id", id\)/, "les séances d'un autre athlète sortent avec d'autres colonnes que les publiques");
+  assert.match(p, /appliquerDetailsMasques\(w as \{[^}]*title_custom/, "le nom choisi sortirait même titre masqué");
+  // 3 lectures : la liste, sa relecture sans `title_custom` si la colonne manque, le total.
+  assert.equal((p.match(/from\("workouts"\)\.select\(/g) ?? []).length, 3, "une lecture de séances contourne les colonnes publiques");
+  assert.match(p, /return lecteur\.from\("workouts"\)\.select\(COLONNES_ACTIVITE_PUBLIQUE\)\.eq\("user_id", id\)/, "la relecture de secours sort d'autres colonnes");
 });
 
 test("le réglage « Compte privé » s'écrit dans le profil, et son échec se dit", () => {

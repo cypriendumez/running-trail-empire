@@ -33,8 +33,11 @@ const segment = (n: number, f: (i: number) => { lat: number; lon: number }) => A
 console.log("\nLE FIL — une requête, et aucun zéro inventé");
 
 test("les traces sont demandées en UNE fois", () => {
+  // 07/12/2026 : les tracés (et photos, montre, commune) sont lus par `enrichirSeances`, en
+  // une requête groupée, appelée UNE fois pour toute la page.
   const src = codeOf("src/app/dashboard/activites/page.tsx");
-  assert.match(src, /\.in\("workout_id"/, "une requête par carte ferait revenir le défaut des 12 s");
+  assert.match(codeOf("src/lib/social/seanceRiche.ts"), /from\("activity_tracks"\)\.select\("workout_id, points"\)\.in\("workout_id", ids\)/, "une requête par carte ferait revenir le défaut des 12 s");
+  assert.match(src, /enrichirSeances\(sb, user\.id, new Map\(seances\.map\(/, "l'onglet Moi ne lit plus ses tracés en une fois");
   assert.doesNotMatch(src, /for\s*\(\s*const\s+\w+\s+of\s+seances\s*\)\s*\{[\s\S]{0,200}await sb/,
     "une requête est repartie dans une boucle sur les séances");
 });
@@ -112,7 +115,8 @@ test("la taille des tuiles suit le FOURNISSEUR, pas une hypothèse", () => {
   // deux décale la mosaïque d'un demi-écran.
   assert.equal(tailleTuileDe("une-cle"), 512);
   assert.equal(tailleTuileDe(""), 256);
-  assert.match(urlTuile({ z: 12, x: 2050, y: 1400, gauche: 0, haut: 0 }, "abc"), /api\.maptiler\.com\/maps\/[a-z0-9-]+\/12\/2050\/1400\.png\?key=abc/);
+  assert.match(urlTuile({ z: 12, x: 2050, y: 1400, gauche: 0, haut: 0 }, "abc"), /api\.maptiler\.com\/maps\/[a-z0-9-]+\/12\/2050\/1400@2x\.webp\?key=abc/,
+    "tuile MapTiler en 1x : floue sur un écran Retina");
   assert.match(urlTuile({ z: 12, x: 2050, y: 1400, gauche: 0, haut: 0 }, ""), /tile\.openstreetmap\.org\/12\/2050\/1400\.png/);
 });
 
@@ -175,7 +179,7 @@ test("une trace inexploitable ne fabrique pas de carte", () => {
 
 test("la carte remplace le tracé nu dans le fil", () => {
   const src = codeOf("src/app/dashboard/activites/page.tsx");
-  assert.match(src, /planCarte\(allege, \{/, "la vignette ne compose plus de carte");
+  assert.match(src, /planCarte\(trace, \{/, "la vignette ne compose plus de carte");
   assert.match(src, /tailleTuileDe\(CLE_CARTE\)/, "la taille des tuiles n'est plus déduite du fournisseur");
   assert.match(src, /attributionCarte\(CLE_CARTE\)/, "les tuiles seraient affichées sans être créditées");
   const carte = codeOf("src/components/activity/FeedCard.tsx");
@@ -186,7 +190,10 @@ test("la carte remplace le tracé nu dans le fil", () => {
   // écran, exactement le défaut signalé.
   assert.match(carte, /<svg viewBox=\{`0 0 \$\{plan\.largeur\} \$\{plan\.hauteur\}`\}/,
     "la carte n'a plus de viewBox : elle cessera de s'adapter à la largeur du cadre");
-  assert.match(carte, /className="block h-auto w-full/, "la carte ne remplit plus la largeur du cadre");
+  // 07/12/2026 : la carte est la première diapo du bandeau ; c'est la diapo qui fixe la
+  // proportion (pleine largeur), la carte en remplit toute la surface.
+  assert.match(carte, /className="block h-full w-full/, "la carte ne remplit plus son cadre");
+  assert.match(codeOf("src/components/activity/Bandeau.tsx"), /aspect-\[38\/21\] w-full shrink-0/, "la diapo ne prend plus toute la largeur");
   const parPage = Number(codeOf("src/app/dashboard/activites/page.tsx").match(/const PAR_PAGE = (\d+);/)?.[1]);
   assert.ok(parPage >= 1 && parPage <= 15,
     `PAR_PAGE = ${parPage} : les tuiles n'étant plus différées, c'est la pagination qui borne le poids de la page`);
@@ -215,6 +222,20 @@ test("le parcours REMPLIT le cadre, il ne flotte pas au milieu", () => {
     `le tracé n'occupe que ${Math.round((L - 2 * mx) / L * 100)} % de la largeur du cadre`);
   assert.ok((H - 2 * my) / H >= 0.75,
     `le tracé n'occupe que ${Math.round((H - 2 * my) / H * 100)} % de la hauteur du cadre`);
+});
+
+test("départ et arrivée sont marqués, aux bons endroits", () => {
+  // Défaut du 05/12/2026 : un aller-retour de 5,5 km se lisait comme un trait de 2,5 km.
+  const aller = segment(40, (i) => ({ lat: 49.44 + i * 0.0002, lon: 1.10 + i * 0.0003 }));
+  const p = planCarte([...aller, ...[...aller].reverse().map((q) => ({ ...q, lon: q.lon + 0.00001 }))], { largeur: 760, hauteur: 420 })!;
+  const pts = points(p.chemin);
+  assert.deepEqual(p.depart, pts[0], "le départ n'est pas le premier point du tracé");
+  assert.deepEqual(p.arrivee, pts[pts.length - 1], "l'arrivée n'est pas le dernier point du tracé");
+  const carte = codeOf("src/components/activity/FeedCard.tsx");
+  assert.match(carte, /<circle cx=\{depart\.x\} cy=\{depart\.y\}/, "le repère de départ n'est plus dessiné");
+  assert.match(carte, /<circle cx=\{arrivee\.x\} cy=\{arrivee\.y\}/, "le repère d'arrivée n'est plus dessiné");
+  // Dessiné APRÈS le tracé, sinon le trait le recouvre.
+  assert.ok(carte.indexOf("cx={depart.x}") > carte.lastIndexOf("d={plan.chemin}"), "le départ est caché sous le tracé");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

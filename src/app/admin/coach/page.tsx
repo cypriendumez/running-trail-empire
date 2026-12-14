@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { CoachPanel, type CoachClient } from "@/components/admin/CoachPanel";
 import { seriesParAthlete } from "@/lib/health/vfc";
 import { statsVfc } from "@/lib/dashboard/discipline";
+import { plusRecentParCoureur } from "@/lib/coach/objectifRecent";
 
 export const metadata = { title: "Coach — mes clients" };
 
@@ -15,13 +16,13 @@ export default async function CoachPage() {
     sb.from("sleep_data").select("user_id, sleep_score, body_battery_end, date").order("date", { ascending: false }).limit(1500),
     sb.from("hrv_data").select("user_id, date, rmssd, sdnn").order("date", { ascending: false }).limit(1500),
     sb.from("notifications").select("id", { count: "exact", head: true }).eq("type", "client_message").eq("read", false),
-    sb.from("notifications").select("user_id, data").eq("type", "race_objective"),
+    sb.from("notifications").select("user_id, data, created_at").eq("type", "race_objective"),
     sb.from("notifications").select("user_id").eq("type", "client_message").eq("read", false),
   ]);
 
   // Index pour le triage : objectif (date course), messages non lus.
   const objByUser: Record<string, string> = {};
-  for (const r of (objRes.data ?? []) as { user_id: string; data: { raceDate?: string } }[]) if (r.data?.raceDate && !objByUser[r.user_id]) objByUser[r.user_id] = r.data.raceDate;
+  for (const r of plusRecentParCoureur((objRes.data ?? []) as { user_id: string; data: { raceDate?: string }; created_at: string | null }[])) if (r.data?.raceDate && !objByUser[r.user_id]) objByUser[r.user_id] = r.data.raceDate;
   const unreadByUser: Record<string, number> = {};
   for (const r of (msgRes.data ?? []) as { user_id: string }[]) unreadByUser[r.user_id] = (unreadByUser[r.user_id] ?? 0) + 1;
 

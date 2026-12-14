@@ -68,3 +68,42 @@ export async function startRunTracking(onPoint: (p: GeoPoint) => void, onError?:
   onError?.("no_geolocation");
   return () => undefined;
 }
+
+export type PositionUneFois = { ok: true; lat: number; lng: number } | { ok: false; refus: boolean };
+
+/**
+ * Une seule position, pour la météo de l'accueil (06/12/2026, vidéo de Cyprien sur iPhone).
+ * Dans l'appli, `navigator.geolocation` passe par la fenêtre web : iOS y oublie l'accord à chaque
+ * lancement et redemande « pacevo.fr souhaite utiliser votre position ». Le module natif, lui,
+ * demande UNE fois pour l'appli, comme toute appli iPhone. Sans `backgroundMessage`, il ne suit
+ * qu'au premier plan (aucune icône de suivi), et on l'arrête dès la première position.
+ * Hors de l'appli (ou ancienne construction sans le module) : le navigateur, comme avant.
+ */
+export function positionUneFois(delaiMs = 8000): Promise<PositionUneFois> {
+  const BG = cap()?.Plugins?.BackgroundGeolocation;
+  if (isNativeApp() && BG) {
+    return new Promise((resolve) => {
+      let fini = false, id: string | null = null;
+      const finir = (r: PositionUneFois) => {
+        if (fini) return;
+        fini = true;
+        if (id) BG.removeWatcher({ id }).catch(() => undefined);
+        resolve(r);
+      };
+      const minuterie = setTimeout(() => finir({ ok: false, refus: false }), delaiMs);
+      BG.addWatcher({ requestPermissions: true, stale: true }, (loc, err) => {
+        if (err) { clearTimeout(minuterie); finir({ ok: false, refus: err.code === "NOT_AUTHORIZED" }); return; }
+        if (loc) { clearTimeout(minuterie); finir({ ok: true, lat: loc.latitude, lng: loc.longitude }); }
+      }).then((wid) => { id = wid; if (fini) BG.removeWatcher({ id: wid }).catch(() => undefined); })
+        .catch(() => { clearTimeout(minuterie); finir({ ok: false, refus: false }); });
+    });
+  }
+  if (typeof navigator === "undefined" || !navigator.geolocation) return Promise.resolve({ ok: false, refus: false });
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ ok: true, lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      (e) => resolve({ ok: false, refus: e?.code === 1 }),
+      { timeout: delaiMs, maximumAge: 600000 },
+    );
+  });
+}

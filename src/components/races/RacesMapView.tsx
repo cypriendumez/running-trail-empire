@@ -121,6 +121,12 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
   // week-end en font un), puis le nombre de courses. « 14 759 pins » d'un côté et
   // « 8 003 événements » de l'autre, c'était deux chiffres sans lien (Cyprien, 30/09/2026).
   const nbEvenements = useMemo(() => grouperEvenements(filtered).length, [filtered]);
+  // ⚠️ LES COURSES SANS POSITION SONT DITES (06/12/2026) : la carte annonçait 4 309 courses,
+  // la liste 4 855 — 546 sans coordonnées disparaissaient sans un mot (10 km de la Tour Eiffel,
+  // Diagonale des Fous…). On ne les place pas au hasard : on dit combien manquent.
+  const nbHorsCarte = useMemo(() => proximite ? 0 : races.filter((r) => !(r.latitude && r.longitude)
+    && (filterType === "all" || correctedRaceType(r.distance_km, r.type, r.name) === filterType)
+    && matchesDateRange(r.date)).length, [races, proximite, filterType, matchesDateRange]);
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -266,6 +272,7 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
           <span className="text-sm font-semibold tabular-nums text-zinc-900">{nbEvenements.toLocaleString(lang)}</span>
           <span className="text-xs text-zinc-500">{nbEvenements > 1 ? d["events"] : d["f.event"]}</span>
           <span className="hidden text-xs text-zinc-400 md:inline">· {filtered.length.toLocaleString(lang)} {filtered.length > 1 ? d["courses"] : d["course"]}</span>
+          {nbHorsCarte > 0 && <span className="text-xs text-zinc-400">· {nbHorsCarte.toLocaleString(lang)} {d["horsCarte"]}</span>}
         </div>
 
         {/* ⚠️ SUR TÉLÉPHONE, UNE LIGNE QUI DÉFILE (Cyprien, 21/09/2026) : jamais un

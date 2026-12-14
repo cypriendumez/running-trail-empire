@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { AccordIA } from "@/components/auth/AccordIA";
 import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
 
 /**
@@ -25,7 +26,7 @@ export function AnalyseCoach({ workoutId, textes }: {
   workoutId: string;
   textes: { titre: string; demander: string; encours: string; verrou: string; offre: string; echec: string; memorise: string; tronquee: string; mention: string; essentielle: string; essentielleCta: string };
 }) {
-  const [etat, setEtat] = useState<"repos" | "encours" | "faite" | "verrou" | "echec">("repos");
+  const [etat, setEtat] = useState<"repos" | "encours" | "faite" | "verrou" | "echec" | "accord">("repos");
   const [texte, setTexte] = useState("");
   const [memorise, setMemorise] = useState(false);
   const [tronquee, setTronquee] = useState(false);
@@ -43,6 +44,8 @@ export function AnalyseCoach({ workoutId, textes }: {
       // 402 = « Payment Required » : ce n'est pas une panne, c'est une formule trop
       // courte. Le dire tel quel évite de faire passer un verrou commercial pour un bug.
       if (r.status === 402) { setEtat("verrou"); return; }
+      // 403 « accord_ia_requis » : le coureur n'a pas activé les textes rédigés par IA (06/12/2026).
+      if (r.status === 403) { const k = await r.clone().json().catch(() => null); if (k?.error === "accord_ia_requis") { setEtat("accord"); return; } }
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.texte) { setErreur(String(j?.error ?? "")); setEtat("echec"); return; }
       setTexte(String(j.texte)); setMemorise(j.memorise === true); setTronquee(j.tronquee === true); setComplete(j.complete !== false);
@@ -62,6 +65,8 @@ export function AnalyseCoach({ workoutId, textes }: {
       )}
 
       {etat === "encours" && <p className="text-sm text-zinc-500">{textes.encours}</p>}
+
+      {etat === "accord" && <AccordIA etat="inconnu" variante="demande" onReponse={(oui) => { if (oui) demander(); }} />}
 
       {etat === "faite" && (
         <div className="space-y-2" data-ai-generated>

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, Search, User, Settings, LogOut, CheckCheck, Flag, Route as RouteIcon, Loader2, X, MessageSquare, CalendarCheck, Activity } from "lucide-react";
+import { Bell, Search, User, Settings, LogOut, CheckCheck, Flag, Route as RouteIcon, Loader2, X, MessageSquare, CalendarCheck, Activity, LifeBuoy, Heart } from "lucide-react";
+import { EVENEMENT_AIDE } from "@/components/support/evenement";
 import { colorOf } from "@/lib/avatarColors";
 // « Date à venir » existe déjà, traduit, dans le dictionnaire de l'onglet Courses : le
 // redéclarer ici créerait deux libellés pour une même notion, qui divergeraient un jour.
@@ -171,7 +172,7 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
     router.refresh();
   }
 
-  const IconeDe = { message: MessageSquare, plan: CalendarCheck, analyse: Activity } as const;
+  const IconeDe = { message: MessageSquare, plan: CalendarCheck, analyse: Activity, social: Heart } as const;
 
   // L'horodatage des notifications était calculé ICI, en français en dur — une TROISIÈME
   // copie de `timeAgo`, alors que `lib/utils/time` en tient déjà une version traduite.
@@ -247,6 +248,13 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
       </div>
 
       <div className="flex items-center gap-3 ml-auto">
+        {/* L'assistant, à côté de la cloche (Cyprien, 06/12/2026 : la bulle flottante en bas à
+            droite recouvrait le coin des pages, la bande des chiffres de la Carte comprise). */}
+        <button type="button" aria-label={t("topbar.aide")} title={t("topbar.aide")}
+          onClick={() => { setOpenNotif(false); setOpenMenu(false); window.dispatchEvent(new CustomEvent(EVENEMENT_AIDE)); }}
+          className="hidden h-10 w-10 items-center justify-center rounded-2xl border border-zinc-200 transition-colors hover:bg-zinc-50 md:flex">
+          <LifeBuoy className="h-4 w-4 text-zinc-600" />
+        </button>
         {/* Notifications */}
         <div ref={notifRef} className="relative">
           <button
@@ -292,7 +300,9 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
                       return (
                         <li key={e.cle} className={`flex gap-3 px-4 py-3 ${e.lue ? "" : "bg-emerald-50/40"}`}>
                           <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600"><Icone className="h-3.5 w-3.5" /></span>
-                          <div className="min-w-0 flex-1">
+                          {/* Notification sociale : un clic ouvre la séance, commentaires dépliés. */}
+                          {e.lien ? (
+                            <Link href={e.lien} onClick={() => setOpenNotif(false)} className="min-w-0 flex-1 rounded-md hover:opacity-80">
                             <div className="text-sm font-medium text-zinc-900 truncate">{e.titre}</div>
                             {e.corps && <div className="text-xs text-zinc-500 line-clamp-2">{e.corps}</div>}
                             {/* Texte du modèle (analyse de séance, séance proposée par IA et publiée
@@ -300,7 +310,18 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
                                 art. 50 ; audit juridique du 30/11/2026). */}
                             {e.ia && <div data-ai-generated className="text-[11px] text-zinc-500 mt-0.5">{e.type !== "plan" ? mentionIa(lang) : e.iaPartiel ? mentionPlanIaPartiel(lang) : mentionPlanIa(lang)}</div>}
                             <div className="text-[11px] text-zinc-500 mt-0.5">{timeAgo(e.at, lang)}</div>
-                          </div>
+                            </Link>
+                          ) : (
+                            <div className="min-w-0 flex-1">
+                            <div className="text-sm font-medium text-zinc-900 truncate">{e.titre}</div>
+                            {e.corps && <div className="text-xs text-zinc-500 line-clamp-2">{e.corps}</div>}
+                            {/* Texte du modèle (analyse de séance, séance proposée par IA et publiée
+                                par l'éditeur) : la mention dans la langue du coureur (règlement IA,
+                                art. 50 ; audit juridique du 30/11/2026). */}
+                            {e.ia && <div data-ai-generated className="text-[11px] text-zinc-500 mt-0.5">{e.type !== "plan" ? mentionIa(lang) : e.iaPartiel ? mentionPlanIaPartiel(lang) : mentionPlanIa(lang)}</div>}
+                            <div className="text-[11px] text-zinc-500 mt-0.5">{timeAgo(e.at, lang)}</div>
+                            </div>
+                          )}
                           {/* Une croix par entrée : elle disparaît, et ne revient pas. */}
                           <button onClick={() => ecarter(e.cle)} aria-label={t("topbar.dismiss")} className="-mr-1 h-6 w-6 shrink-0 self-start rounded-md text-zinc-300 hover:bg-zinc-100 hover:text-zinc-600">
                             <X className="mx-auto h-3.5 w-3.5" />

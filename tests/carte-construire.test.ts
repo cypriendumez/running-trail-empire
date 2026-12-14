@@ -173,6 +173,31 @@ const reponse = (coords: [number, number][], wps: [number, number][]) =>
     assert.match(tb, /creditPlus=\{d\["credit"\]\}/);
   });
 
+  await test("Échap ferme la feuille, puis le tiroir, puis le plein écran (crash-test du 06/12/2026)", () => {
+    // Avant : seul le plein écran se fermait ; Réglages, Sauvegarder et Calques restaient ouverts.
+    assert.match(tb, /if \(feuille\) setFeuille\(null\);\s*else if \(tiroirOuvert\) setTiroirOuvert\(false\);\s*else setPlein\(false\);/);
+    assert.match(tb, /if \(!feuille && !tiroirOuvert && !plein\) return;/);
+    assert.match(tb, /\}, \[feuille, tiroirOuvert, plein\]\);/);
+  });
+
+  await test("Effacer se rattrape : message « Annuler » qui remet tout le tracé (crash-test du 06/12/2026)", () => {
+    const clear = tb.slice(tb.indexOf("const handleClear = useCallback"), tb.indexOf("// ── GPX export"));
+    assert.ok(clear.length > 100, "précondition : handleClear introuvable");
+    assert.match(clear, /const photo = \{\s*reperes: reperesRef\.current, troncons, routeName, fixes: new Set\(tronconsFixes\.current\),\s*redo: redoStack, profil, distance,/);
+    assert.match(clear, /action: \{\s*label: d\["t\.effaceAnnuler"\],/);
+    for (const remis of ["reperesRef.current = photo.reperes", "setReperes(photo.reperes)", "setTroncons(photo.troncons)",
+      "setRouteName(photo.routeName)", "tronconsFixes.current = photo.fixes", "setRedoStack(photo.redo)",
+      "setProfil(photo.profil)", "setDistance(photo.distance)"]) {
+      assert.ok(clear.includes(remis), `« Annuler » ne remet pas : ${remis}`);
+    }
+    // La photo est prise AVANT de vider : sinon « Annuler » remettrait un tracé vide.
+    assert.ok(clear.indexOf("const photo") < clear.indexOf("reperesRef.current = [];"), "la photo est prise après l'effacement");
+    assert.match(clear, /\}, \[troncons, routeName, redoStack, profil, distance, d\]\);/);
+    const i18n = readFileSync("src/components/trail/trailI18n.ts", "utf8");
+    assert.equal((i18n.match(/"t\.efface":/g) ?? []).length, 5, "t.efface manque dans une langue");
+    assert.equal((i18n.match(/"t\.effaceAnnuler":/g) ?? []).length, 5, "t.effaceAnnuler manque dans une langue");
+  });
+
   await test("la CSP autorise le serveur d'itinéraire, plus le serveur de démonstration", () => {
     const conf = readFileSync("next.config.ts", "utf8");
     assert.ok(conf.includes("https://routing.openstreetmap.de"), "routing.openstreetmap.de absent de connect-src");

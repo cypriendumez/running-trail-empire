@@ -23,14 +23,14 @@ export type EchecCommune = { statut: number | null; passager: boolean; cause: st
 export async function communeDuPoint(
   lat: number,
   lon: number,
-  opts: { fetch?: typeof fetch } = {},
+  opts: { fetch?: typeof fetch; delaiMs?: number } = {},
 ): Promise<{ nom: string | null; echec?: EchecCommune }> {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { nom: null };
   const f = opts.fetch ?? fetch;
   const url = `${URL_API_GEO_COMMUNES}?lat=${lat}&lon=${lon}&fields=nom&format=json`;
   let r: Response;
   try {
-    r = await f(url, { headers: { "User-Agent": UA_PACEVOBOT }, signal: AbortSignal.timeout(5000) });
+    r = await f(url, { headers: { "User-Agent": UA_PACEVOBOT }, signal: AbortSignal.timeout(opts.delaiMs ?? 5000) });
   } catch (e) {
     const cause = `API Géo : ${e instanceof Error ? `${e.name} ${e.message}` : "réseau"}`.slice(0, 160);
     return { nom: null, echec: { statut: null, passager: estErreurTransitoire(cause, null), cause } };

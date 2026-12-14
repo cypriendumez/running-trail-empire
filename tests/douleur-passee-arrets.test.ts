@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { douleursDeSeance } from "../src/lib/health/douleursSeance";
+import { actives, suiviParZone, PEREMPTION_JOURS, type Douleur } from "../src/lib/health/douleurs";
 import { recupAllongee, verdictExecution, ARRET_QUALITE_SEC } from "../src/lib/coach/arretsQualite";
 
 let passed = 0; const fails: string[] = [];
@@ -146,6 +147,23 @@ test("Santé montre les douleurs d'après séance avec leur bouton, sans le dict
   assert.match(ecran, /fetch\("\/api\/health\/douleur-seance"/, "aucun bouton n'appelle la route");
   assert.match(ecran, /onClick=\{\(\) => majDouleurSeance\(d\.cle, true\)\}/, "le bouton « c'est passé » a disparu");
   assert.doesNotMatch(ecran, /painZonesI18n/, "l'écran client importe la table des zones, donc tout le dictionnaire T");
+});
+
+// 06/12/2026 : le tibia déclaré le 10/11 restait « ce qui pèse sur ton plan aujourd'hui » 26 jours plus
+// tard, avec « ton plan sera recalculé avec cette douleur », alors que le coach l'oubliait depuis le 25/11.
+test("l'écran Santé et le coach comptent la même douleur déclarée", () => {
+  const tibia = { date: "2026-11-10", zone: "Tibia droit", slot: "face:shinR", level: 5, etat: "mieux", majA: "2026-11-10" } as Douleur;
+  const rangee = (jour: string) => suiviParZone([{ zone: "Tibia droit", cle: "face:shinR", level: 5, date: "2026-11-10" }], jour)[0];
+  for (const [jour, compte] of [["2026-11-20", true], ["2026-11-24", true], ["2026-11-25", false], ["2026-12-06", false]] as const) {
+    assert.equal(actives([tibia], jour).length > 0, compte, `coach, le ${jour}`);
+    assert.equal(rangee(jour).derniereIlYaJours <= PEREMPTION_JOURS, compte, `écran, le ${jour}`);
+  }
+  const page = codeOf("src/app/dashboard/health/page.tsx");
+  assert.match(page, /perimees = declarees\.filter\(\(d\) => d\.derniereIlYaJours > PEREMPTION_JOURS\)/);
+  assert.match(page, /\.\.\.declarees\.filter\(\(d\) => d\.derniereIlYaJours <= PEREMPTION_JOURS\),/, "une douleur que le coach ne compte plus est de nouveau dite « pèse sur ton plan »");
+  const ecran = codeOf("src/components/health/HealthCenter.tsx");
+  assert.match(ecran, /\{perimees\.length > 0 && \(/, "les douleurs que le coach ne compte plus ne sont plus dites");
+  assert.match(ecran, /tr\("k\.perimee", \{ n: d\.derniereIlYaJours, j: PEREMPTION_JOURS \}\)/);
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

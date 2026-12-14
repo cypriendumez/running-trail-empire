@@ -10,7 +10,7 @@
  */
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
-import { lireCsv, evenementCourse, lignesDT } from "../src/lib/races/datatourisme";
+import { lireCsv, evenementCourse, lignesDT, attributionDT } from "../src/lib/races/datatourisme";
 import { motsDistinctifs } from "../src/lib/races/resultatsSite";
 import { seuil, arreterSiDepasse } from "./garde-fous";
 
@@ -50,8 +50,22 @@ async function main() {
   if (!ECRIRE) { console.log("(à blanc — rien écrit)"); return; }
   arreterSiDepasse([{ quoi: "lignes à insérer", n: aInserer.length, max: MAX_AJOUTS }]);
   if (!aInserer.length) { console.log("rien de nouveau"); return; }
-  const { error } = await sb.from("races").insert(aInserer);
+  // ⚠️ PAS D'IMPORT SANS LA MENTION (29/11/2026, verdict @Trésorier) : la Licence Ouverte et les
+  // CGU DATAtourisme (art. 65) exigent le créateur de chaque fiche et sa date de mise à jour.
+  // Sans les colonnes de la migration 046, la fiche ne pourrait pas les citer : on n'importe rien.
+  const sonde = await sb.from("races").select("source_createur, source_date_maj").limit(1);
+  if (sonde.error && sonde.error.code !== "42703") throw new Error(`sonde de la migration 046 : ${sonde.error.message}`);
+  if (sonde.error) {
+    console.log(`::warning::DATAtourisme : import suspendu, la mention de source est impossible (${sonde.error.message}). Exécuter supabase/migrations/046_attribution_source.sql.`);
+    return;
+  }
+  // La sonde a prouvé les colonnes : la mention part DANS l'insertion, jamais une ligne sans elle
+  // (relecture du 29/11/2026 : deux écritures laissaient une course publiée sans son créateur).
+  const parSource = new Map(nouveaux.flatMap((e) => lignesDT(e, maintenant).map((l) => [String(l.source_id), attributionDT(e)] as const)));
+  const lignesCitees = aInserer.map((l) => ({ ...l, ...parSource.get(String(l.source_id)) }));
+  if (lignesCitees.some((l) => !l.source_createur)) { console.error("une ligne sans créateur : rien n'est inséré"); process.exit(1); }
+  const { error } = await sb.from("races").insert(lignesCitees);
   if (error) { console.error(`insertion : ${error.message}`); process.exit(1); }
-  console.log(`insérées : ${aInserer.length}`);
+  console.log(`insérées : ${lignesCitees.length}`);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

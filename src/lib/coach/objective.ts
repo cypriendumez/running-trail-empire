@@ -15,7 +15,9 @@ export type ObjectiveInput = {
   /** `false` : défi personnel, pas une course officielle (`lib/coach/prochaineCourse`). */
   officielle?: boolean };
 /** Une course passée, gardée quand un nouvel objectif la remplace. */
-export type CoursePrecedente = { race: string; raceDate: string; distanceKm: number; officielle: boolean };
+export type CoursePrecedente = { race: string; raceDate: string; distanceKm: number; officielle: boolean;
+  /** Le temps visé, gardé pour le trophée « Objectif atteint » (07/12/2026) ; absent avant cette date. */
+  targetSeconds?: number };
 export type ObjectiveData = ObjectiveInput & { targetTime: string; targetPace: string; ts: string; precedente?: CoursePrecedente | null;
   /** Jour (AAAA-MM-JJ) où la préparation de CET objectif a commencé : l'anneau
    *  « préparation » du tableau de bord part de là (`avancementObjectif`). */
@@ -54,23 +56,25 @@ export function debutPreparation(
  * Ses lecteurs ont leur propre fenêtre (4 semaines au plus) : une vieille course s'ignore seule.
  */
 export function coursePrecedente(
-  ancien: { race?: unknown; raceDate?: unknown; distanceKm?: unknown; officielle?: unknown; precedente?: CoursePrecedente | null } | null | undefined,
+  ancien: { race?: unknown; raceDate?: unknown; distanceKm?: unknown; officielle?: unknown; targetSeconds?: unknown; precedente?: CoursePrecedente | null } | null | undefined,
   aujourdhui: string,
 ): CoursePrecedente | null {
   if (!ancien) return null;
   const date = String(ancien.raceDate ?? "").slice(0, 10);
   const km = Number(ancien.distanceKm);
   if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date < aujourdhui && String(ancien.race ?? "").trim() && km > 0) {
-    return { race: String(ancien.race).trim(), raceDate: date, distanceKm: km, officielle: ancien.officielle !== false };
+    const vise = Number(ancien.targetSeconds);
+    return { race: String(ancien.race).trim(), raceDate: date, distanceKm: km, officielle: ancien.officielle !== false,
+      ...(Number.isFinite(vise) && vise > 0 ? { targetSeconds: vise } : {}) };
   }
   return ancien.precedente ?? null;
 }
 
 export const fmtObjectiveTime = (s: number) => {
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.round(s % 60);
+  const h = Math.floor(Math.round(s) / 3600), m = Math.floor((Math.round(s) % 3600) / 60), sec = (Math.round(s) % 60);
   return h ? `${h}h${String(m).padStart(2, "0")}${sec ? `'${String(sec).padStart(2, "0")}` : ""}` : `${m}'${String(sec).padStart(2, "0")}`;
 };
-export const fmtObjectivePace = (secPerKm: number) => `${Math.floor(secPerKm / 60)}'${String(Math.round(secPerKm % 60)).padStart(2, "0")}/km`;
+export const fmtObjectivePace = (secPerKm: number) => `${Math.floor(Math.round(secPerKm) / 60)}'${String((Math.round(secPerKm) % 60)).padStart(2, "0")}/km`;
 
 // Temps cible prédit depuis la VMA quand l'utilisateur n'en fixe pas (ex. « M'entraîner
 // pour cette course »). % de VMA soutenable selon la distance (repères physiologiques
@@ -113,9 +117,13 @@ export async function setRaceObjective(admin: SupabaseClient, userId: string, in
    * par `maybeSingle()`, qui ÉCHOUE dès qu'il y a deux lignes : l'objectif ne devenait
    * pas seulement faux, il devenait définitivement illisible, et le seul moyen d'en
    * sortir aurait été une intervention en base.
+   *
+   * Depuis le 06/12/2026, chaque lecture unique de l'objectif prend la ligne la plus récente
+   * (`order created_at desc, limit 1`) : un doublon déjà en base ne casse plus rien, et
+   * l'écriture met à jour cette même ligne (tests/lectures-uniques.test.ts).
    */
   const { data: existing, error: eLecture } = await admin.from("notifications")
-    .select("id, data").eq("user_id", userId).eq("type", "race_objective").maybeSingle();
+    .select("id, data").eq("user_id", userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (eLecture) throw new Error(`objectif illisible : ${eLecture.message}`);
   data.precedente = coursePrecedente(existing?.data as Parameters<typeof coursePrecedente>[0], today);
   data.depuis = debutPreparation(existing?.data as Parameters<typeof debutPreparation>[0], input.raceDate, today);

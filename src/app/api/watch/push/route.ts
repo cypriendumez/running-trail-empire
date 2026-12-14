@@ -18,12 +18,12 @@ function authHeader(apiKey: string) {
 }
 
 const paceStr = (secPerKm: number): string => {
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
+  const m = Math.floor(Math.round(secPerKm) / 60);
+  const s = Math.round(secPerKm) % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
 };
 const fmtClock = (sec: number): string => {
-  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.round(sec % 60);
+  const h = Math.floor(Math.round(sec) / 3600), m = Math.floor((Math.round(sec) % 3600) / 60), s = (Math.round(sec) % 60);
   return h ? `${h}h${String(m).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 };
 

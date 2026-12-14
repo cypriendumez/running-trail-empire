@@ -44,6 +44,17 @@ export function courseTerminee(o: Objectif, aujourdhui: string): { nom: string; 
 }
 
 /**
+ * La course dont on annonce le classement : celle de l'objectif, ou celle qu'un nouvel objectif
+ * vient de remplacer (`precedente`). Fixer son prochain objectif le lendemain d'un marathon ne
+ * doit pas priver du classement de celui-ci. UNE source pour la tâche quotidienne (qui choisit
+ * les coureurs) et pour l'envoi : la tâche ne regardait que l'objectif, et l'envoi, qui savait
+ * lire la course précédente, n'était jamais appelé pour ce coureur (06/12/2026).
+ */
+export function courseATraiter(o: (Objectif & { precedente?: Objectif }) | null | undefined, aujourdhui: string) {
+  return courseTerminee(o, aujourdhui) ?? courseTerminee(o?.precedente, aujourdhui);
+}
+
+/**
  * La ligne du catalogue qui EST cette course : même nom (à l'article et à la typographie
  * près), même date à un jour près, puis la distance la plus proche. Jamais un autre nom.
  */
@@ -147,12 +158,12 @@ export async function envoyerResultatsCourse(admin: SupabaseClient, opts: { user
   if (!p.email) return { sent: false, skipped: "aucune adresse e-mail au profil" };
 
   // 2. La course visée, dans la fenêtre.
-  const { data: obj, error: eo } = await admin.from("notifications").select("data").eq("user_id", opts.userId).eq("type", "race_objective").maybeSingle();
+  const { data: obj, error: eo } = await admin.from("notifications").select("data").eq("user_id", opts.userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (eo) return { sent: false, skipped: `objectif illisible : ${eo.message}` };
   // La course visée, ou celle qu'un nouvel objectif vient de remplacer : fixer son prochain
   // objectif le lendemain d'un marathon ne doit pas priver du classement de celui-ci.
   const o = (obj as { data?: Objectif & { precedente?: Objectif } } | null)?.data;
-  const c = courseTerminee(o, opts.aujourdhui) ?? courseTerminee(o?.precedente, opts.aujourdhui);
+  const c = courseATraiter(o, opts.aujourdhui);
   if (!c) return { sent: false, skipped: "pas de course terminée dans la fenêtre d'envoi" };
 
   // 4. Une seule fois par course (vérifié avant de chercher le lien).

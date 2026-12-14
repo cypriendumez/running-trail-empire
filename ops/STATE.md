@@ -37,10 +37,8 @@ les premières à tomber quand les sessions de la semaine ont consommé la limit
 | Direction Pacevo | `@Nexus`, `@PostMortem`, `@Greffier` (+ `@Atlas`, `@Strategos`, `@Trésorier`, appelés le 13/11, le 27/11 et le 04/12) | vendredi 6 h | Sonnet 5.5 |
 | Gazette Pacevo, édition de la lettre (demandée le 10/11 ; passages prouvés par les PR #51 du 15/11, #65 du 22/11 et #112 du 29/11) | `@Gazette` (+ visa `@Maestro`) : une PR, Cyprien fusionne | dimanche 22 h 30 | Opus 5.5 |
 | Sécurité et veille Pacevo | `@Bunker`, `@Vault`, `@Radar` (+ contrôle de la sauvegarde publique ; + visas `@Architect` et `@Mercator` depuis le 09/11, à prouver) | le 5 du mois, 4 h | Sonnet 5.5 |
-| Cartographe Pacevo (créée le 28/11/2026 ; **1er passage du 02/12 NON PROUVÉ** : ni PR, ni branche, ni trace dans `ops/parcours/`) | `@Cartographe` n°82 (+ visas `@Trésorier` et `@Oracle`) : parcours de sources à licence ouverte en PR, Cyprien fusionne | mercredi 2 h | Fable 5.2 |
-
-Une routine `@Dossard` (n°83, « jeudi 2 h ») est annoncée comme « déjà créée » par le corps de la PR #115 (ouverte) : aucune
-correction de la constitution ne la couvre, aucun passage n'est prouvé. Elle ne figure pas dans ce tableau (voir « BLOQUÉES », point 14).
+| Cartographe Pacevo (créée le 28/11/2026, 1er passage le 02/12 à prouver) | `@Cartographe` n°82 (+ visas `@Trésorier` et `@Oracle`) : parcours de sources à licence ouverte en PR, Cyprien fusionne | mercredi 2 h | Fable 5.2 |
+| Dossard Pacevo (créée le 29/11/2026, 1er passage le 03/12 à prouver) | `@Dossard` n°83 (+ visas `@Trésorier` et `@Oracle`) : relit les constats de l'audit hebdomadaire du calendrier des courses (tâche GitHub du mardi), propose ses corrections et ses sources légales en PR, Cyprien fusionne | jeudi 2 h | Opus 5.5 |
 
 **Tâches locales (Mac de Cyprien, app Claude)** : elles écrivent dans `~/Desktop/Pacevo/`, ce
 qu'une routine cloud ne peut pas faire. Leur état n'est pas visible depuis le cloud.
@@ -135,9 +133,9 @@ Dépendances non relues : `@Architect` sur #74, #98, #121, #134 (`autoPlan.ts`) 
 | 79 | `@Trésorier` | pôle H, finance et juridique | DÉFINI, branché le 09/11 ; appelé le 13/11 (RENVOYÉ), le 27/11 et le 04/12 (BLOQUÉ les deux fois : aucun accès web ; le reste de sa grille PASSE le 04/12) | Direction ; ACTIF après lecture d'un journal Direction |
 | 80 | `@Oracle` | pôle I, données | DÉFINI, branché le 28/11 dans Cartographe ; cité dans #102 et #115 sans visa au format | Cartographe (mercredi 2 h), visa données avant la PR ; à la demande |
 | 81 | `@Conductor` | pôle J, fonctions de l'application | DÉFINI | avec la Vague 2 (audit des 6 fonctions) ; à la demande |
-| 82 | `@Cartographe` | pôle I, veille hebdomadaire des parcours légaux (créé le 28/11/2026, correction 16) | DÉFINI, routine créée le 28/11 ; 1er passage du 02/12 non prouvé (ni PR ni trace) | Cartographe (mercredi 2 h) ; méthode `ops/parcours/README.md`, registre `ops/parcours/SOURCES.md` |
-
-`@Dossard` (n°83) et `@Themis` (n°84) n'existent que dans la PR #115, non fusionnée : ni DÉFINIS ni ACTIFS.
+| 82 | `@Cartographe` | pôle I, veille hebdomadaire des parcours légaux (créé le 28/11/2026) | DÉFINI, routine créée le 28/11 | Cartographe (mercredi 2 h) ; méthode `ops/parcours/README.md`, registre `ops/parcours/SOURCES.md` |
+| 83 | `@Dossard` | pôle I, veille hebdomadaire du calendrier des courses (créé le 29/11/2026) | DÉFINI, routine créée le 29/11 | Dossard (jeudi 2 h) ; méthode `ops/courses/README.md`, registre `ops/courses/SOURCES.md` |
+| 85–91 | studio vidéo : `@ChefMonteur`, `@Etalonneur`, `@Truquiste`, `@MonteurAnalyste`, `@StrategeReels`, `@ChefOperateur`, `@IngenieurSon` | pôle F, sous `@Mercator` (reels Instagram et TikTok, 07/12/2026) | n°85 à 88 ACTIFS à la demande (sessions Montage depuis le 03/12) ; n°89 à 91 DÉFINIS le 07/12 | à la demande en session ; sous-agents utilisateur `~/.claude/agents/`, skill `reels-course` ; aucune routine |
 
 ## Unités en Vague 2 (22) et en attente (24)
 

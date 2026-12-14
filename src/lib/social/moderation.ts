@@ -35,6 +35,10 @@ const GROS_MOTS: Record<string, string[]> = {
     "pute", "putain", "putes", "merde", "merdeux", "chier", "chiotte", "bite", "couille",
     "couilles", "batard", "batarde", "nique", "niquer", "ntm", "tafiole", "pd", "pede",
     "fdp", "trouduc", "foutre", "bordel", "cretin", "debile", "abruti", "cretine",
+    // Ajouts du 06/12/2026 (crash-tests de la messagerie) : ils passaient tous.
+    "enfoire", "enfoiree", "petasse", "pouffiasse", "connar", "tg",
+    // Insultes racistes, antisémites et homophobes : aucune n'était dans la liste.
+    "negre", "negresse", "bougnoule", "bicot", "youpin", "youtre", "tarlouze", "tantouze",
   ],
   en: [
     "fuck", "fucking", "fucker", "fuckers", "motherfucker", "shit", "shitty", "bullshit",
@@ -77,8 +81,44 @@ const INTERDITS = (() => {
 /** Chiffres et symboles utilisés pour maquiller une lettre. */
 const SUBSTITUTIONS: Record<string, string> = {
   "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b",
-  "@": "a", "$": "s", "!": "i", "|": "i", "+": "t",
+  "@": "a", "$": "s", "!": "i", "|": "i", "+": "t", "€": "e",
 };
+
+/**
+ * EXPRESSIONS DE PLUSIEURS MOTS (06/12/2026). « ta gueule » ou « sale con » sont des
+ * insultes alors qu'aucun de leurs mots ne l'est seul : « gueule de bois », « à la con ».
+ * Comparées mot à mot, après la même normalisation que le reste.
+ */
+const EXPRESSIONS = [
+  "ta gueule", "ferme ta gueule", "sale con", "pauvre con", "gros con",
+  "espece de con", "nique ta mere", "fils de chien", "va crever",
+  "shut up", "go to hell", "kill yourself", "kys",
+];
+
+/**
+ * LETTRES QUI SE FONT PASSER POUR DES LATINES (06/12/2026). « соnnard » écrit avec un о
+ * CYRILLIQUE passait : la normalisation retirait la lettre inconnue et comparait « cnnard ».
+ * Les sosies les plus courants (cyrillique, grec) sont ramenés à leur lettre latine.
+ */
+const SOSIES: Record<string, string> = {
+  "а": "a", "в": "b", "е": "e", "ё": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p",
+  "с": "c", "т": "t", "у": "y", "х": "x", "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "ԁ": "d",
+  "α": "a", "β": "b", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "ο": "o", "ρ": "p", "τ": "t", "υ": "u", "χ": "x",
+};
+
+/**
+ * Le texte RAMENÉ À DES LETTRES ORDINAIRES, avant tout découpage (06/12/2026) :
+ *  · NFKC transforme les lettres « de fantaisie » (pleine chasse ｃｏｎ, gras mathématique 𝐜𝐨𝐧)
+ *    en lettres normales — elles passaient toutes ;
+ *  · les caractères INVISIBLES (espace sans chasse, trait d'union conditionnel, joker de
+ *    liaison) sont supprimés : « con\u200bnard » se découpait en « con » + « nard » ;
+ *  · les sosies cyrilliques et grecs deviennent latins.
+ */
+export function prenormaliser(texte: string): string {
+  return texte.normalize("NFKC")
+    .replace(/[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, "")
+    .replace(/./gu, (c) => SOSIES[c.toLowerCase()] ?? c);
+}
 
 /** L'astérisque n'est PAS une lettre déguisée : c'est une lettre CACHÉE (« f*ck »).
  *  La supprimer donnait « fck », qui ne correspond à rien — le contournement le plus
@@ -144,9 +184,10 @@ function estMasque(mot: string): boolean {
  * connard ! » est bien découpé. Traite aussi le cas des lettres espacées
  * (« m e r d e ») en recollant les suites de lettres isolées.
  */
-export function contientGrosMot(texte: string): boolean {
-  if (typeof texte !== "string" || !texte) return false;
-  const mots = texte.split(/[^\p{L}\p{N}@$!|*+]+/u).filter(Boolean);
+export function contientGrosMot(brut: string): boolean {
+  if (typeof brut !== "string" || !brut) return false;
+  const texte = prenormaliser(brut);
+  const mots = texte.split(/[^\p{L}\p{N}@$!|*+€]+/u).filter(Boolean);
   for (const m of mots) {
     if (estException(m)) continue;
     const n = normaliserMot(m);
@@ -171,19 +212,30 @@ export function contientGrosMot(texte: string): boolean {
     }
     suite = "";
   }
-  return false;
+  return expressionInterdite(mots) !== null;
+}
+
+/** Les expressions, normalisées mot à mot une fois pour toutes. */
+const EXPRESSIONS_NORMALISEES = EXPRESSIONS.map((e) => e.split(" ").map(normaliserMot).join(" "));
+
+/** La première expression interdite trouvée dans la suite de mots, ou null. */
+function expressionInterdite(mots: string[]): string | null {
+  const suite = ` ${mots.map(normaliserMot).filter(Boolean).join(" ")} `;
+  const i = EXPRESSIONS_NORMALISEES.findIndex((e) => suite.includes(` ${e} `));
+  return i < 0 ? null : EXPRESSIONS[i];
 }
 
 /** Le premier mot fautif, pour pouvoir le dire à l'auteur — un refus sans motif
  *  donne l'impression d'un bug. */
-export function premierGrosMot(texte: string): string | null {
-  if (typeof texte !== "string" || !texte) return null;
-  for (const m of texte.split(/[^\p{L}\p{N}@$!|*+]+/u).filter(Boolean)) {
+export function premierGrosMot(brut: string): string | null {
+  if (typeof brut !== "string" || !brut) return null;
+  const mots = prenormaliser(brut).split(/[^\p{L}\p{N}@$!|*+€]+/u).filter(Boolean);
+  for (const m of mots) {
     if (estException(m)) continue;
     if (INTERDITS_NORMALISES.has(normaliserMot(m))) return m;
     if (m.includes(JOKER) && estMasque(m)) return m;
   }
-  return null;
+  return expressionInterdite(mots);
 }
 
 /** Nombre de formes surveillées — sert au test qui vérifie que la liste n'a pas été

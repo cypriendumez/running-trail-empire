@@ -14,6 +14,18 @@ const shuffleOptions = (q: QuizQuestion): QuizQuestion => {
 };
 
 type Mode = "express" | "complet";
+type Record_ = { score: number; total: number };
+
+// Le record est gardé AVEC son total (06/12/2026) : seul le score était stocké, et un record fait sur
+// 48 questions se serait affiché « 46/60 » le jour où la banque grandit. Les anciennes clés (score
+// seul) sont ignorées : la banque a changé de taille, l'ancien total n'a plus de sens.
+const cleRecord = (m: Mode) => `cours-quiz-record-${m}`;
+const lireRecord = (m: Mode): Record_ | null => {
+  try {
+    const r = JSON.parse(localStorage.getItem(cleRecord(m)) ?? "null") as Record_ | null;
+    return r && Number.isFinite(r.score) && Number.isFinite(r.total) ? r : null;
+  } catch { return null; }
+};
 
 // Quiz du coureur — banque complète, 2 modes, record sauvegardé, badge, flashcards.
 export function CoursQuiz({ bank, ui }: { bank: QuizQuestion[]; ui: CoursUI["quiz"] }) {
@@ -24,17 +36,13 @@ export function CoursQuiz({ bank, ui }: { bank: QuizQuestion[]; ui: CoursUI["qui
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [wrong, setWrong] = useState<QuizQuestion[]>([]);
-  const [best, setBest] = useState<Record<Mode, number | null>>({ express: null, complet: null });
+  const [best, setBest] = useState<Record<Mode, Record_ | null>>({ express: null, complet: null });
+  const nExpress = Math.min(10, bank.length);
   const [newRecord, setNewRecord] = useState(false);
   const [badge, setBadge] = useState(false);
 
   useEffect(() => {
-    try {
-      setBest({
-        express: localStorage.getItem("cours-quiz-best-express") ? Number(localStorage.getItem("cours-quiz-best-express")) : null,
-        complet: localStorage.getItem("cours-quiz-best-complet") ? Number(localStorage.getItem("cours-quiz-best-complet")) : null,
-      });
-    } catch { /* localStorage indisponible */ }
+    setBest({ express: lireRecord("express"), complet: lireRecord("complet") });
   }, []);
 
   // Les questions ratées alimentent le deck de flashcards (révision espacée).
@@ -50,7 +58,7 @@ export function CoursQuiz({ bank, ui }: { bank: QuizQuestion[]; ui: CoursUI["qui
   };
 
   const start = (m: Mode) => {
-    const drawn = shuffle(bank).slice(0, m === "express" ? 10 : bank.length).map(shuffleOptions);
+    const drawn = shuffle(bank).slice(0, m === "express" ? nExpress : bank.length).map(shuffleOptions);
     setMode(m); setQs(drawn); setIdx(0); setPicked(null); setScore(0); setWrong([]); setNewRecord(false); setBadge(false);
     setPhase("play");
   };
@@ -66,17 +74,22 @@ export function CoursQuiz({ bank, ui }: { bank: QuizQuestion[]; ui: CoursUI["qui
   const next = () => {
     if (idx + 1 >= qs.length) {
       const final = score;
-      try {
-        const key = `cours-quiz-best-${mode}`;
-        const prev = localStorage.getItem(key) ? Number(localStorage.getItem(key)) : null;
-        if (prev == null || final > prev) { localStorage.setItem(key, String(final)); setNewRecord(true); setBest((b) => ({ ...b, [mode]: final })); }
-      } catch { /* ignore */ }
+      // Un record se compare à un record de même total ; la toute première partie n'est pas un « record ».
+      const prev = lireRecord(mode);
+      const meme = prev && prev.total === qs.length ? prev : null;
+      if (!meme || final > meme.score) {
+        const r = { score: final, total: qs.length };
+        try { localStorage.setItem(cleRecord(mode), JSON.stringify(r)); } catch { /* ignore */ }
+        setBest((b) => ({ ...b, [mode]: r }));
+        if (meme) setNewRecord(true);
+      }
       // 🏅 Badge « Expert du cours » : mode Complet réussi à ≥ 90 %.
       if (mode === "complet" && final / qs.length >= 0.9) {
         // ⚠️ Annoncé SEULEMENT une fois enregistré (08/11/2026) : « badge débloqué » s'affichait
         // avant la réponse, et le badge n'apparaissait jamais si l'écriture échouait.
         fetch("/api/cours/badge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ score: final, total: qs.length }) })
-          .then((r) => { if (r.ok) setBadge(true); })
+          // Un badge déjà obtenu n'est pas réannoncé (la route répond `already: true`).
+          .then(async (r) => { if (!r.ok) return; const j = await r.json().catch(() => ({})) as { already?: boolean }; if (!j.already) setBadge(true); })
           .catch(() => { /* hors ligne : pas de badge annoncé, le quiz pourra être refait */ });
       }
       setPhase("done");
@@ -87,7 +100,7 @@ export function CoursQuiz({ bank, ui }: { bank: QuizQuestion[]; ui: CoursUI["qui
 
   const askCoach = (question: QuizQuestion) => {
     document.getElementById("cours-chat")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.dispatchEvent(new CustomEvent("cours:ask", { detail: `${question.q} → « ${question.options[question.answer]} »` }));
+    window.dispatchEvent(new CustomEvent("cours:ask", { detail: `${question.q} → ${question.options[question.answer]}` }));
   };
 
   const pct = qs.length ? Math.round((score / qs.length) * 100) : 0;
@@ -96,17 +109,16 @@ export function CoursQuiz({ bank, ui }: { bank: QuizQuestion[]; ui: CoursUI["qui
 
   return (
     <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
-      <div className="relative overflow-hidden px-5 py-4 text-white" style={{ background: "linear-gradient(170deg,#27272a 0%,#18181b 100%)" }}>
-        <div className="relative z-10 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15"><Trophy className="h-5 w-5 text-amber-300" /></span>
-            <div>
-              <h3 className="font-semibold leading-tight">{ui.title}</h3>
-              <p className="text-[13px] text-white/75">{fill(ui.sub, { n: bank.length })}</p>
-            </div>
+      {/* Même en-tête sobre que les fiches de révision (06/12/2026) : plus de dégradé ni de trophée ambre. */}
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200/80 bg-white"><Trophy className="h-[18px] w-[18px] text-zinc-500" strokeWidth={1.5} /></span>
+          <div>
+            <h3 className="font-semibold leading-tight text-zinc-900">{ui.title}</h3>
+            <p className="text-[13px] text-zinc-500">{fill(ui.sub, { n: bank.length })}</p>
           </div>
-          {phase === "play" && <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold tabular-nums ring-1 ring-white/15">{idx + 1} / {qs.length}</span>}
         </div>
+        {phase === "play" && <span className="px-1 text-xs font-semibold tabular-nums text-zinc-500">{idx + 1} / {qs.length}</span>}
       </div>
 
       <div className="p-5">
@@ -116,16 +128,16 @@ export function CoursQuiz({ bank, ui }: { bank: QuizQuestion[]; ui: CoursUI["qui
               className="group rounded-2xl border border-zinc-200 p-5 text-left transition hover:border-emerald-300 hover:shadow-md">
               <div className="flex items-center justify-between">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50"><Zap className="h-4 w-4 text-emerald-600" /></span>
-                {best.express != null && <span className="text-xs font-semibold text-zinc-400">{fill(ui.record, { score: best.express, total: 10 })}</span>}
+                {best.express != null && <span className="text-xs font-semibold text-zinc-400">{fill(ui.record, { score: best.express.score, total: best.express.total })}</span>}
               </div>
               <div className="mt-3 font-semibold text-zinc-900">{ui.express}</div>
-              <p className="mt-0.5 text-xs text-zinc-500">{ui.expressSub}</p>
+              <p className="mt-0.5 text-xs text-zinc-500">{fill(ui.expressSub, { n: nExpress })}</p>
             </button>
             <button onClick={() => start("complet")}
               className="group rounded-2xl border border-zinc-200 p-5 text-left transition hover:border-emerald-300 hover:shadow-md">
               <div className="flex items-center justify-between">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50"><BookOpen className="h-4 w-4 text-amber-600" /></span>
-                {best.complet != null && <span className="text-xs font-semibold text-zinc-400">{fill(ui.record, { score: best.complet, total: bank.length })}</span>}
+                {best.complet != null && <span className="text-xs font-semibold text-zinc-400">{fill(ui.record, { score: best.complet.score, total: best.complet.total })}</span>}
               </div>
               <div className="mt-3 font-semibold text-zinc-900">{ui.complet}</div>
               <p className="mt-0.5 text-xs text-zinc-500">{fill(ui.completSub, { n: bank.length })}</p>
@@ -163,7 +175,7 @@ export function CoursQuiz({ bank, ui }: { bank: QuizQuestion[]; ui: CoursUI["qui
             {picked != null && (
               <div className="mt-3 rounded-xl bg-zinc-50 px-4 py-3 text-sm text-zinc-600">
                 <b className={picked === q.answer ? "text-emerald-700" : "text-rose-600"}>{picked === q.answer ? ui.exact : ui.wrong}</b>{" "}
-                {q.explain} <a href={`#${q.anchor}`} className="text-zinc-400 underline-offset-2 hover:text-emerald-700 hover:underline">— {q.chapitre}</a>
+                {q.explain} <a href={`#${q.anchor}`} className="text-zinc-400 underline-offset-2 hover:text-emerald-700 hover:underline">({q.chapitre})</a>
               </div>
             )}
             {picked != null && (

@@ -152,7 +152,13 @@ export async function generateContent(
   /** `tools` : passé tel quel à l'API. Sert à activer la recherche web
    *  (`[{ google_search: {} }]`), la seule façon d'obtenir une information qui n'existe
    *  ni dans notre base ni dans les connaissances figées du modèle. */
-  opts: { models?: string[]; retriesPerModel?: number; tools?: unknown } = {},
+  opts: {
+    models?: string[]; retriesPerModel?: number; tools?: unknown;
+    /** Échéance absolue (ms, `Date.now()`) : chaque appel est coupé à cette heure, et aucun essai ne
+     *  démarre après (06/12/2026). Sans elle, un `fetch` bloqué et les réessais pouvaient dépasser la
+     *  limite de la fonction serverless, qui coupait alors l'appelant avant qu'il écrive son état. */
+    jusquA?: number;
+  } = {},
 ): Promise<GeminiResult> {
   // Lue À L'APPEL et non au chargement du module : c'est ce qui rend la chaîne
   // testable sans réseau, et ça reste exact en serverless (l'environnement est prêt).
@@ -189,6 +195,11 @@ export async function generateContent(
 
   for (const model of models) {
     for (let attempt = 0; attempt <= retries; attempt++) {
+      const reste = opts.jusquA === undefined ? undefined : opts.jusquA - Date.now();
+      if (reste !== undefined && reste <= 0) {
+        lastStatus = 504; lastErr = "échéance de l'appelant atteinte";
+        break;
+      }
       try {
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
@@ -196,6 +207,7 @@ export async function generateContent(
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(opts.tools ? { contents, generationConfig, tools: opts.tools } : { contents, generationConfig }),
+            ...(reste !== undefined ? { signal: AbortSignal.timeout(reste) } : {}),
           },
         );
 

@@ -1,0 +1,45 @@
+export const dynamic = "force-dynamic";
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { SEAU_PJ, cheminValide } from "@/lib/messages/piecesJointes";
+import { estUuid } from "@/lib/social/amisLiens";
+import { accesSeance } from "@/lib/social/seances";
+
+/**
+ * GET /api/seance/photo?id=<uuid> — une photo jointe à une séance (07/12/2026).
+ *
+ * Le fichier vit dans le seau PRIVÉ `pieces-jointes` et TRANSITE PAR LE SERVEUR : il n'est
+ * servi qu'à qui voit la séance, par le même contrôle que le fil et la page de la séance
+ * (`accesSeance` : blocage, compte privé, réglage, séance masquée…). Tout autre appel : 404,
+ * sans dire si la photo existe.
+ */
+const introuvable = () => NextResponse.json({ error: "Photo introuvable" }, { status: 404, headers: { "Cache-Control": "no-store" } });
+
+export async function GET(req: Request) {
+  const sb = await createClient();
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const id = new URL(req.url).searchParams.get("id");
+  if (!estUuid(id)) return introuvable();
+
+  const admin = createAdminClient();
+  const { data: photo, error } = await admin.from("seance_photos").select("workout_id, chemin").eq("id", id).maybeSingle();
+  if (error) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
+  if (!photo || !cheminValide(photo.chemin)) return introuvable();
+  const acces = await accesSeance(admin, user.id, String(photo.workout_id));
+  if (!acces.ok) return acces.statut === 404 ? introuvable() : NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
+
+  const { data: fichier, error: eF } = await admin.storage.from(SEAU_PJ).download(String(photo.chemin));
+  if (eF || !fichier) return introuvable();
+  return new NextResponse(fichier.stream(), {
+    headers: {
+      "Content-Type": fichier.type || "application/octet-stream",
+      // Privé (la visibilité peut changer : blocage, séance masquée) mais réutilisable un
+      // court instant par CE navigateur, pour que le fil ne recharge pas chaque photo.
+      "Cache-Control": "private, max-age=300",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Disposition": `inline; filename="photo"`,
+    },
+  });
+}

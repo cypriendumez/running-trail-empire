@@ -133,7 +133,9 @@ export function StreakCard({ streak }: { streak: StreakResult | null }) {
         <p className="text-[13px] font-medium text-zinc-700">{t(cleDuJour(streak.today))}</p>
         <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
           {streak.threat
-            ? t("streak.threat", { d: dateCourte(streak.threat.date) })
+            ? streak.threat.suiteRecue
+              ? t("streak.threatMissing", { d: dateCourte(streak.threat.date), j: dateCourte(streak.threat.judgedOn) })
+              : t("streak.threat", { d: dateCourte(streak.threat.date) })
             : streak.pending > 0
               ? t("streak.lateOk")
               : t("streak.rule")}

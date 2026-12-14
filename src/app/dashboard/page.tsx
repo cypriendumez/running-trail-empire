@@ -21,15 +21,18 @@ import { validerRecordDeclare, type RecordDeclare } from "@/lib/dashboard/record
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { seancesSansRessenti } from "@/lib/dashboard/ressenti";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
-import { accesDe } from "@/lib/billing/access";
+import { accesDe, peut } from "@/lib/billing/access";
 import { estAdmin } from "@/lib/admin/acces";
 import { serieVfc } from "@/lib/health/vfc";
 import type { HRVData } from "@/types";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { AccordIA } from "@/components/auth/AccordIA";
+import { etatAccordIA } from "@/lib/auth/consentement";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Tableau de bord" };
+export const generateMetadata = metadataTitre("tableau");
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -58,7 +61,7 @@ export default async function DashboardPage() {
     supabase.from("profiles").select("*").eq("id", user!.id).single(),
     supabase.from("hrv_data").select("*").eq("user_id", user!.id).order("date", { ascending: false }).limit(14),
     supabase.from("workouts").select("*").eq("user_id", user!.id).order("date", { ascending: false }).limit(40),
-    supabase.from("training_plans").select("*").eq("user_id", user!.id).eq("is_active", true).single(),
+    supabase.from("training_plans").select("*").eq("user_id", user!.id).eq("is_active", true).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("sleep_data").select("total_sleep_min,sleep_score,body_battery_end,deep_sleep_min,rem_sleep_min,date").eq("user_id", user!.id).order("date", { ascending: false }).limit(1).single(),
     // ⚠️ ON NE RAMÈNE QUE LES SÉANCES À VENIR. Cette lecture rapportait les 40
     // dernières séances — 110 Ko mesurés, la plus grosse de la page — pour n'en garder
@@ -67,7 +70,7 @@ export default async function DashboardPage() {
     // touchée : c'est elle qui a besoin du passé.
     supabase.from("notifications").select("title,body,data,created_at").eq("user_id", user!.id).eq("type", "coach_session").gte("data->>date", today).order("created_at", { ascending: false }).limit(40),
     supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "session_feedback").order("created_at", { ascending: false }).limit(60),
-    supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "race_objective").maybeSingle(),
+    supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("performance_baselines").select("vma_kmh,max_hr,tested_at").eq("user_id", user!.id).order("tested_at", { ascending: false }).limit(1).single(),
     // La ligue et le compte des nouveaux inscrits de la semaine ne sont plus lus (09/11/2026) :
     // ils ne servaient qu'aux cartes « Badges » et « Communauté », retirées du tableau de bord.
@@ -292,6 +295,8 @@ export default async function DashboardPage() {
   // Le bilan du matin n'a PAS de carte sur le tableau de bord : Cyprien l'a retirée le 10/11/2026
   // (« vraiment nul » en tête de page). Il se remplit dans Santé › Récupération.
 
+  const etatIA = etatAccordIA(user.app_metadata);
+
   return (
     <>
     {/* ⚠️ LA DEMANDE D'AVIS NE PASSE PLUS AVANT LA SÉANCE DU JOUR. Posée en tête, elle
@@ -306,6 +311,7 @@ export default async function DashboardPage() {
       hrv={vfc.lignes}
       metriqueVfc={vfc.metrique}
       workouts={workoutsRes.data ?? []}
+      seancesChronos={seancesVmaRes.error ? null : (seancesVmaRes.data ?? []) as { date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null }[]}
       plan={planRes.data}
       prWorkouts={prRes.data ?? []}
       premiereSeance={(premiereRes.data as { date?: string } | null)?.date ?? null}
@@ -328,6 +334,10 @@ export default async function DashboardPage() {
       jourAujourdhui={streakToday}
       sansCourse={avisMedicalAttendu}
     />
+    {/* L'accord « textes rédigés par IA », demandé UNE fois à qui n'a jamais répondu (06/12/2026) :
+        sous la séance du jour, jamais avant. Sans réponse, aucun texte n'est rédigé par IA. Pas à un compte
+        dont la formule n'a pas de texte IA : la question ne lui servirait à rien. */}
+    {etatIA === "inconnu" && peut(acces.etat, "ia") && <div className="mt-5"><AccordIA etat={etatIA} variante="question" /></div>}
     <InviteAvis afficher={inviterAvis} />
     </>
   );

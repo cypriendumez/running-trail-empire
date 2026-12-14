@@ -30,6 +30,34 @@ export const QUERIES: Record<Cat, string> = {
   conseils: "conseils entraînement course à pied OR plan d'entraînement running",
 };
 
+/**
+ * LE FIL DU SITE, EN FRANÇAIS ET DU JOUR.
+ *
+ * ⚠️ POURQUOI (06/12/2026, Cyprien, capture à l'appui : « pourquoi il n'y a pas d'articles
+ * pour aujourd'hui alors qu'il y a eu ce matin le marathon de Valence, et ce week-end le
+ * 10 km à Paris ? trouve des actus surtout en France, résultats, chaussures, nourriture,
+ * entraînement »). Le fil « Tout » n'interrogeait Google Actualités qu'avec UNE requête sans
+ * borne de date, triée par pertinence : la presse française y arrivait peu et rarement du
+ * jour, et sept flux anglophones remplissaient le reste. Ces requêtes, bornées à quelques
+ * jours, ramènent la presse française du moment sur chacun des thèmes demandés.
+ * Elles ne servent QUE le fil du site : la lettre du lundi garde ses propres requêtes.
+ */
+export const REQUETES_FIL: Partial<Record<Cat, string[]>> = {
+  all: [
+    "course à pied when:2d",
+    "résultats marathon OR résultats semi-marathon OR résultats 10 km when:3d",
+    "résultats trail OR classement trail when:3d",
+    "chaussure running OR chaussure trail when:4d",
+    "nutrition coureur OR alimentation course à pied OR hydratation coureur when:5d",
+    "entraînement course à pied OR préparation marathon OR conseils running when:4d",
+  ],
+  running: ["course à pied when:2d", "résultats 10 km OR résultats semi-marathon when:3d"],
+  trail: ["trail when:2d", "résultats trail OR classement trail when:3d"],
+  ultra: ["ultra-trail OR ultramarathon OR backyard when:4d"],
+  marathon: ["marathon when:2d", "résultats marathon when:3d"],
+  gear: ["chaussure running OR chaussure trail when:7d", "montre GPS course à pied when:7d"],
+};
+
 export const estCat = (v: unknown): v is Cat =>
   typeof v === "string" && Object.prototype.hasOwnProperty.call(QUERIES, v);
 
@@ -123,7 +151,26 @@ export const CONTEXTE_COURSE =
  * atteint 100 000 € » est une information, et doit rester visible à la une.
  */
 export const PROMO =
-  /perd \d+\s?€|-\s?\d+\s?%|\bpromo|soldes|bon plan|black friday|single day|\b11\.11\b|\bprix (cass|barr)|\d+,\d{2}\s?€|\bà \d+\s?€|tombe à|chute de|d[ée]rap|[àa] saisir|moins ch[eè]re?|r[ée]serves s.[ée]puisent|\boffre/i;
+  /perd \d+\s?€|-\s?\d+\s?%|-\s?\d+\s?€ sur|\b(half|\d+\s?%) off\b|\bpromo|soldes|bon plan|black friday|single day|\b11\.11\b|\bprix (cass|barr)|\d+,\d{2}\s?€|\bà \d+\s?€|tombe à|chute de|d[ée]rap|[àa] saisir|moins ch[eè]re?|r[ée]serves s.[ée]puisent|\boffre/i;
+
+/**
+ * Les promotions, pour le FIL du site : seulement le vocabulaire marchand.
+ *
+ * ⚠️ `PROMO` (fait pour la lettre) contient « tombe à », « chute de », « offre », « dérape » :
+ * appliqué au fil, il retirait « le record d'Espagne du marathon tombe à Valence » ou « le
+ * trail du Mont-Blanc offre un parcours inédit », les titres mêmes du jour de course.
+ */
+export const PROMO_FIL =
+  /perd \d+\s?€|-\s?\d+\s?(%|€) sur|\b(half|\d+\s?%) off\b|\bpromos?\b|\bsoldes\b|bon plan|black friday|\b11\.11\b|\bprix (cass|barr)|[àa] saisir|moins ch[eè]re?|r[ée]serves s.[ée]puisent/i;
+
+/**
+ * Les autres sports, pour le FIL : toujours exclus quand le titre ne parle que d'eux
+ * (biathlon, ski de fond), sinon seulement sans un mot de course à pied. « Un ancien
+ * cycliste termine le marathon en 2 h 50 » reste ; « Biathlon : les résultats » sort.
+ */
+export const AUTRE_SPORT = /biathlon|ski de fond|nage libre|combin[ée] nordique|ski[- ]nordique|saut à ski/i;
+export const horsCourseFil = (titre: string): boolean =>
+  AUTRE_SPORT.test(titre) || (HORS_COURSE.test(titre) && !COURSE_A_PIED.test(titre));
 
 /**
  * Un TEST de matériel, pas un catalogue : la presse française publie surtout des
@@ -131,8 +178,11 @@ export const PROMO =
  */
 export const TEST_MATERIEL = /\btests?\b|test ?:|comparatif|\bavis\b|\bessai\b|on a test|j.ai test|review|\bvs\.?\b/i;
 
-/** Hors course à pied, même quand le vocabulaire y ressemble (« un ensemble de ski technique »). */
-export const HORS_COURSE = /\bski\b|alpinisme|euroligue|\bnba\b|blazers|\bfootball\b|\brugby\b|\bxv de france\b|\btennis\b|\bhandball\b|\bcodes?\b|\bcyclisme\b|\bcyclistes?\b/i;
+/**
+ * Hors course à pied, même quand le vocabulaire y ressemble (« un ensemble de ski technique »).
+ * Le 06/12/2026, « 10 km nage libre » (ski de fond) et les résultats du biathlon entraient dans le fil.
+ */
+export const HORS_COURSE = /\bski\b|alpinisme|euroligue|\bnba\b|blazers|\bfootball\b|\brugby\b|\bxv de france\b|\btennis\b|\bhandball\b|\bcodes?\b|\bcyclisme\b|\bcyclistes?\b|biathlon|ski de fond|nage libre/i;
 
 /**
  * LA COURSE À PIED, ET RIEN D'AUTRE : pour « Conseils », plus strict que `CONTEXTE_COURSE`.

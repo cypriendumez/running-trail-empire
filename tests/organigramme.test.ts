@@ -36,7 +36,7 @@ const DIRECTEURS: Array<[number, string, string]> = [
 
 type Ligne = { numero: number | null; agent: string; pole: string; rendCompteA: string; statut: string; ou: string };
 
-/** Le tableau des 82 numéros + @Vigie, tel que le README l'écrit. Une colonne de plus ou de moins = défaut. */
+/** Le tableau des 84 numéros + @Vigie, tel que le README l'écrit. Une colonne de plus ou de moins = défaut. */
 function lireTableau(): Ligne[] {
   const lignes = README.split("\n");
   const debut = lignes.indexOf(EN_TETE);
@@ -60,9 +60,9 @@ const lettre = (pole: string) => (pole === "Direction" ? "Direction" : pole[0]);
 const slug = (handle: string) => handle.replace("@", "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const nomme = (texte: string, handle: string) => new RegExp(`${handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9À-ÿ])`).test(texte);
 
-test("82 numéros, de 1 à 82, chacun une fois, et aucun handle en double", () => {
+test("91 numéros, de 1 à 91, chacun une fois, et aucun handle en double", () => {
   const nums = numerotees.map((l) => l.numero as number).sort((a, b) => a - b);
-  assert.deepEqual(nums, Array.from({ length: 82 }, (_, i) => i + 1), "numérotation incomplète ou en double");
+  assert.deepEqual(nums, Array.from({ length: 91 }, (_, i) => i + 1), "numérotation incomplète ou en double");
   const handles = TABLEAU.map((l) => l.agent);
   assert.equal(new Set(handles).size, handles.length, "un agent apparaît deux fois");
 });
@@ -128,7 +128,7 @@ test("tout agent numéroté rend compte au directeur de son pôle, et à lui seu
     assert.equal(l.rendCompteA, attendu, `${l.agent} (n°${n}) rend compte à ${l.rendCompteA}, pas à ${attendu}`);
     verifies++;
   }
-  assert.equal(verifies, 64, `${verifies} agents vérifiés au lieu de 64 (64 postes moins @Nexus, plus @Cartographe n°82)`);
+  assert.equal(verifies, 73, `${verifies} agents vérifiés au lieu de 73 (64 postes moins @Nexus, plus @Cartographe n°82, @Dossard n°83, @Themis n°84 et le studio vidéo n°85 à 91)`);
 });
 
 test("@Vigie, hors numérotation, rend compte à @Architect dans le pôle D", () => {
@@ -299,6 +299,105 @@ test("@Cartographe (n°82) : sa fiche, sa méthode et sa routine gardent les rè
     assert.doesNotMatch(texte, /gh pr merge|npm run deploie(?!` \(le push ne déploie pas\))|vercel deploy/i, `${nom} : une commande de fusion ou de déploiement`);
   }
   assert.ok(existsSync("ops/parcours/SOURCES.md") && existsSync("ops/parcours/JOURNAL.md"), "registre ou journal absents : l'agent ne garde plus la mémoire de ses passages");
+});
+
+test("@Dossard (n°83) : sa fiche, sa méthode et sa routine gardent les règles d'une application VENDUE", () => {
+  // Demandé par Cyprien le 29/11/2026 : un agent hebdomadaire pour le calendrier des courses, « en restant dans
+  // la légalité ». Comme pour @Cartographe, chaque règle est ancrée sur sa PHRASE, dans chaque fichier.
+  const l = parNumero.get(83)!;
+  assert.equal(l.agent, "@Dossard");
+  assert.equal(lettre(l.pole), "I", "@Dossard est dans le pôle I (données)");
+  assert.equal(l.rendCompteA, "@Oracle");
+  const plat = (t: string) => t.replace(/^> ?/gm, "").replace(/\s+/g, " ");
+  const fiche = readFileSync(".claude/agents/dossard.md", "utf8");
+  assert.match(fiche.split("\n---\n")[0], /^name: dossard$/m, "fiche : name ≠ dossard");
+  assert.ok(fiche.includes("n°83") && fiche.includes(SENTINELLE), "fiche : numéro ou règle d'arrêt absents");
+  const methode = plat(readFileSync("ops/courses/README.md", "utf8"));
+  const routine = plat(readFileSync("ops/direction/routines/dossard.md", "utf8"));
+  const ficheP = plat(fiche);
+  const exige = (nom: string, texte: string, phrase: string) => assert.ok(texte.includes(phrase), `${nom} : la règle « ${phrase.slice(0, 90)} » a disparu ou changé`);
+  for (const [nom, texte] of [["fiche", ficheP], ["méthode", methode], ["routine", routine]] as const) {
+    assert.match(texte, /usage commercial/, `${nom} : la condition d'usage commercial a disparu`);
+    assert.match(texte, /L342-1/, `${nom} : le droit des bases de données n'est plus écrit`);
+    for (const x of ["Klikego", "Njuko", "running.life", "FFA"]) assert.ok(texte.includes(x), `${nom} : « ${x} » n'est plus refusé`);
+    assert.match(texte, /finishers\.com/, `${nom} : la règle sur finishers.com a disparu`);
+    assert.doesNotMatch(texte, /\b(fusionne|d[ée]ploie|merge)(-la| la PR| les PR)\b/i, `${nom} : une consigne de fusionner ou de déployer`);
+    assert.doesNotMatch(texte, /gh pr merge|vercel deploy/i, `${nom} : une commande de fusion ou de déploiement`);
+  }
+  exige("fiche", ficheP, "**Tu ne fusionnes rien, tu ne pousses jamais sur `main`, tu ne déploies jamais, tu n'écris dans aucune base, tu n'envoies aucun e-mail et ne remplis aucun formulaire.**");
+  exige("fiche", ficheP, "Pas de licence écrite = refus. Le doute = refus.");
+  exige("routine", routine, "Une pull request au plus, Niveau 2. Tu ne fusionnes rien, tu ne pousses jamais sur `main`, tu ne déploies jamais, tu n'écris dans aucune base, tu n'envoies aucun e-mail.");
+  exige("routine", routine, "sans dossier de preuves, son visa est BLOQUÉ.");
+  exige("méthode", methode, "Le doute ne profite jamais à l'import");
+  exige("méthode", methode, "- Fusionner, pousser sur `main`, déployer, écrire dans la base de production");
+  exige("méthode", methode, "**Jamais d'aspiration** d'un site, jamais de contournement");
+  assert.match(routine, /`subagent_type` `tresorier`/, "routine : le visa légal de @Trésorier n'est plus demandé");
+  assert.match(routine, /`subagent_type` `oracle`/, "routine : le visa de @Oracle n'est plus demandé");
+  assert.ok(existsSync("ops/courses/SOURCES.md") && existsSync("ops/courses/JOURNAL.md"), "registre ou journal absents");
+});
+
+test("@Themis (n°84) : le juriste en chef lit sans écrire, cite ses textes, et son veto n'est pas levé par @Trésorier", () => {
+  // Demandé par Cyprien le 30/11/2026 : « un agent qui s'occupe de toute la légalité […] comme un avocat ou un
+  // juge », après que le calendrier a affiché 14 239 courses reprises sans licence et que c'est LUI qui l'a vu.
+  const l = parNumero.get(84)!;
+  assert.equal(l.agent, "@Themis");
+  assert.equal(lettre(l.pole), "H", "@Themis est dans le pôle H (juridique)");
+  assert.equal(l.rendCompteA, "@Trésorier");
+  assert.match(l.statut, /^DÉFINI/);
+  const fiche = readFileSync(".claude/agents/themis.md", "utf8");
+  const tete = fiche.split("\n---\n")[0];
+  assert.match(tete, /^name: themis$/m, "fiche : name ≠ themis");
+  assert.match(tete, /^tools: Read, Grep, Glob, Bash$/m, "fiche : le juriste lit, il n'écrit pas");
+  assert.ok(fiche.includes("n°84") && fiche.includes(SENTINELLE), "fiche : numéro ou règle d'arrêt absents");
+  const plat = fiche.replace(/\s+/g, " ");
+  for (const phrase of [
+    "Tu n'inventes aucune règle, aucun article, aucune jurisprudence.",
+    "Tu ne retires rien toi-même et tu ne fais rien retirer sans l'accord de Cyprien",
+    "quand tu dis ILLÉGAL, @Trésorier ne peut pas passer outre",
+    "pas de licence écrite = refus ; une donnée de santé sans base légale = illégal",
+    "« NON VÉRIFIÉ À LA SOURCE »",
+  ]) assert.ok(plat.includes(phrase), `fiche : la règle « ${phrase.slice(0, 70)} » a disparu ou changé`);
+  for (const domaine of ["RGPD", "L342-1", "App Store Review Guidelines", "Google Play", "2017/745", "2024/1689", "L215-1-1", "L612-1"])
+    assert.ok(fiche.includes(domaine), `fiche : le domaine « ${domaine} » n'est plus couvert`);
+  assert.doesNotMatch(plat, /gh pr merge|vercel deploy|\b(fusionne|d[ée]ploie)(-la| la PR)\b/i, "fiche : une consigne de fusionner ou de déployer");
+  assert.ok(nomme(readFileSync(".claude/agents/tresorier.md", "utf8"), "@Themis"), "@Trésorier : sa fiche ne nomme pas @Themis");
+});
+
+test("aucune mention @ nue dans les textes des routines : sur GitHub, elle notifie un vrai compte (radar, PR 146)", () => {
+  // Correction 17 : un `@Nom` en clair recopié dans une PR notifie l'utilisateur GitHub du même nom.
+  assert.ok(CONSTITUTION.includes("17. **Aucune mention `@` nue sur GitHub"), "la correction en vigueur n°17 a disparu de la constitution");
+  const dossier = "ops/direction/routines";
+  for (const f of readdirSync(dossier).filter((x) => x.endsWith(".md"))) {
+    const texte = readFileSync(`${dossier}/${f}`, "utf8");
+    const nues = texte.replace(/`[^`\n]*`/g, "").match(/(?<!\w)@(?!cypriendumez\b)[A-Za-zÀ-ÿ<][\wÀ-ÿ>]*/g) ?? [];
+    assert.deepEqual(nues, [], `${f} : mention(s) @ hors accents graves`);
+    // Une conversion trop large avait coupé `[@Concierge]` en `[`@Concierge`]` : le préfixe du compte-rendu changeait.
+    assert.doesNotMatch(texte, /`\[`@/, `${f} : un nom déjà en code a été remis entre accents graves`);
+  }
+});
+
+test("le studio vidéo (n°85 à 91) : pôle F sous @Mercator, sous-agents hors dépôt, aucune routine", () => {
+  // Demandé par Cyprien le 07/12/2026 : ses agents de montage (reels Instagram et TikTok) rejoignent l'équipe
+  // Pacevo. Leurs fiches vivent dans ~/.claude/agents/ (pas dans le dépôt public, rushes compris) ; ils
+  // travaillent à la demande. Une ligne qui leur prêterait une routine ou un autre chef rougit ici.
+  const studio: Array<[number, string, string]> = [
+    [85, "@ChefMonteur", "chef-monteur"], [86, "@Etalonneur", "etalonneur"], [87, "@Truquiste", "truquiste"],
+    [88, "@MonteurAnalyste", "monteur-analyste"], [89, "@StrategeReels", "stratege-reels"],
+    [90, "@ChefOperateur", "chef-operateur"], [91, "@IngenieurSon", "ingenieur-son"],
+  ];
+  for (const [n, handle, sousAgent] of studio) {
+    const l = parNumero.get(n);
+    assert.ok(l, `n°${n} absent du README`);
+    assert.equal(l.agent, handle, `n°${n}`);
+    assert.equal(lettre(l.pole), "F", `${handle} est dans le pôle F (marketing)`);
+    assert.equal(l.rendCompteA, "@Mercator", `${handle} rend compte à @Mercator`);
+    assert.ok(l.ou.includes(`\`${sousAgent}\``) && l.ou.includes("~/.claude/agents/"), `${handle} : son sous-agent utilisateur « ${sousAgent} » n'est pas nommé`);
+    assert.ok(!/routine/i.test(l.ou), `${handle} : le studio n'a aucune routine (à la demande)`);
+    assert.ok(!existsSync(`.claude/agents/${sousAgent}.md`), `${sousAgent} : la fiche du studio vit hors dépôt, pas dans .claude/agents/`);
+  }
+  const mercator = readFileSync(".claude/agents/mercator.md", "utf8");
+  assert.ok(mercator.includes("studio vidéo") && mercator.includes("reels-course"), "@Mercator : sa fiche ne dit pas comment viser un reel du studio");
+  assert.ok(CONSTITUTION.includes("**Studio vidéo (07/12/2026)**"), "la correction en vigueur du studio vidéo a disparu de la constitution");
 });
 
 console.log(`\n${passed} test(s) de l'organigramme passé(s), ${fails.length} échec(s)`);

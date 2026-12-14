@@ -1,6 +1,5 @@
 export const dynamic = "force-dynamic";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
-import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
@@ -21,6 +20,7 @@ import { PackJourJVue, VerrouJourJ, SansObjectifJourJ } from "@/components/jourJ
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { getPublicLang } from "@/lib/i18n/serverLang";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 /**
  * /dashboard/jour-j — LE PACK JOUR J (Premium), voir `lib/coach/jourJ`.
@@ -32,7 +32,7 @@ import { getPublicLang } from "@/lib/i18n/serverLang";
  * son dénivelé et sa position ; introuvable, on n'en suppose rien. La météo n'existe qu'à
  * sept jours (fenêtre de prévision) ; avant, la page donne les allures par température.
  */
-export const metadata: Metadata = { title: "Pack jour J" };
+export const generateMetadata = metadataTitre("jourJ");
 
 const COLS = "date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,weather_temp_c";
 
@@ -59,7 +59,7 @@ export default async function PageJourJ() {
   // ⚠️ Les colonnes de FC du profil sont lues À PART (12/11/2026) : ajoutées à la lecture qui porte
   // la porte d'accès, une panne aurait fermé la page entière. Leur erreur est lue plus bas.
   const [objRes, seancesRes, baseRes, fcProfilRes] = await Promise.all([
-    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("workouts").select(COLS).eq("user_id", user.id).gte("date", decaleJour(jour, -182)).order("date", { ascending: false }),
     sb.from("performance_baselines").select("vma_kmh,max_hr,lt_hr,tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("profiles").select("max_hr, garmin_metrics").eq("id", user.id).maybeSingle(),

@@ -7,8 +7,9 @@ import { paceOf } from "@/lib/social/feed";
 import { SurvolChoix } from "@/components/segments/SurvolChoix";
 import { getAccountLang } from "@/lib/i18n/serverLang";
 import { T, fill } from "@/lib/i18n/translations";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Survol 3D" };
+export const generateMetadata = metadataTitre("survol");
 
 /**
  * SURVOL 3D — rejouer une sortie vue du ciel.

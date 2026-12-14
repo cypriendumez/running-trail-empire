@@ -412,7 +412,7 @@ export async function sendPlanSemaineEmail(
   });
 
   const { data: objRow } = await admin.from("notifications").select("data")
-    .eq("user_id", opts.userId).eq("type", "race_objective").maybeSingle();
+    .eq("user_id", opts.userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
   const o = objRow?.data as { race?: string; raceDate?: string } | undefined;
   const jRestants = o?.raceDate
     ? Math.round((Date.parse(`${o.raceDate}T00:00:00Z`) - Date.parse(`${dates[0]}T00:00:00Z`)) / 86_400_000)

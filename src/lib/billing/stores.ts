@@ -30,3 +30,18 @@ export function formuleDuProduit(produitId: unknown): FormuleStore | null {
   }
   return null;
 }
+
+/**
+ * La périodicité d'un produit acheté (« mois » ou « an »), ou `null` s'il n'est pas l'un des
+ * nôtres. L'abonnement ANNUEL pris dans l'appli doit être annoncé avant sa reconduction
+ * (art. L215-1), comme celui du site : sans sa périodicité, le rappel ne partirait jamais.
+ */
+export function periodeDuProduit(produitId: unknown): PeriodeStore | null {
+  const id = String(produitId ?? "").split(":")[0].trim();
+  for (const formule of Object.keys(PRODUITS_STORES) as FormuleStore[]) {
+    for (const periode of Object.keys(PRODUITS_STORES[formule]) as PeriodeStore[]) {
+      if (PRODUITS_STORES[formule][periode] === id) return periode;
+    }
+  }
+  return null;
+}

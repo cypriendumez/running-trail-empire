@@ -8,9 +8,10 @@ import { estUnePanne } from "@/lib/dashboard/lectures";
 import { COLONNES_ACCES, rappelPremiumPour, type ProfilAcces } from "@/lib/billing/access";
 import { rappelAffichable, TYPE_RAPPEL_PREMIUM } from "@/lib/coach/rappelPremium";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Calendrier" };
+export const generateMetadata = metadataTitre("calendrier");
 
 export default async function CalendrierPage() {
   const sb = await createClient();
@@ -27,7 +28,7 @@ export default async function CalendrierPage() {
     // `planned_race`, si bien qu'un athlète ayant fixé « Marathon de Lille le 25 octobre »
     // lisait « Aucune course » sur son propre calendrier, et ne voyait nulle part la date
     // qui structure pourtant toute sa préparation.
-    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").maybeSingle(),
+    sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // Pourquoi le plan de la semaine ressemble à ça (sérialisé par le coach autonome au
     // moment de la génération, donc toujours cohérent avec les séances affichées).
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "auto_coach_state").maybeSingle(),

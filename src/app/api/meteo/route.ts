@@ -33,5 +33,8 @@ export async function GET(req: NextRequest) {
   ]);
   // Pas de température : on le dit (503), la puce ne s'affiche pas. Jamais une valeur par défaut.
   if (temp == null) return NextResponse.json({ error: "Météo indisponible" }, { status: 503 });
-  return NextResponse.json({ temp: Math.round(temp), ville, source: "MET Norway" }, { headers: { "Cache-Control": "private, max-age=900" } });
+  // Sans ville, la réponse n'est PAS gardée par le navigateur : elle collait 15 min à la puce
+  // après une simple panne passagère de l'API Géo (07/12/2026), le rechargement suivant réessaie.
+  return NextResponse.json({ temp: Math.round(temp), ville, source: "MET Norway" },
+    { headers: { "Cache-Control": ville ? "private, max-age=900" : "no-store" } });
 }

@@ -9,8 +9,9 @@ import { douleursDeclarees, traduireDouleur } from "@/lib/coach/painZonesI18n";
 import { TYPE_CONSIGNES, consignesEnVigueur } from "@/lib/health/consignesKine";
 import { isRun } from "@/lib/intervals/sport";
 import { BoutonImprimer } from "./BoutonImprimer";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 
-export const metadata = { title: "Carnet de rendez-vous" };
+export const generateMetadata = metadataTitre("carnet");
 
 /**
  * LE CARNET À APPORTER AU RENDEZ-VOUS (Santé, lot 1, 10/11/2026).

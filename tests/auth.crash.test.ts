@@ -23,7 +23,7 @@ import { fournisseursActifs } from "../src/lib/auth/fournisseurs";
 import { emailInscription, emailReinitialisation } from "../src/lib/auth/emailConfirmation";
 import { statutDepuisUtilisateur, sansMotDePasse, fournisseurDe } from "../src/lib/auth/statut";
 import { autoriser } from "../src/lib/auth/limiteur";
-import { aConsenti, champsConsentement, CONSENTEMENT_EFFACE, COOKIE_ACCORD } from "../src/lib/auth/consentement";
+import { aConsenti, champsConsentement, CONSENTEMENT_EFFACE, COOKIE_ACCORD, champsAccordIA } from "../src/lib/auth/consentement";
 import { ech } from "../src/lib/newsletter/gabarit";
 import { readFileSync } from "node:fs";
 import { suggestionDomaine, distance, domaineRecoitDuCourrier, FOURNISSEURS_COURANTS } from "../src/lib/auth/domaineCourrier";
@@ -421,7 +421,7 @@ console.log(`  ✓ e-mail : ${rendus} rendus (${LANGS.length} langues × ${LIENS
   if (!aConsenti(champsConsentement("ecran"))) fail("aConsenti refuse un accord enregistré", "");
   const ch = champsConsentement("google", new Date("2026-10-11T12:00:00Z"));
   if (ch.consentement_sante_via !== "google" || ch.consentement_sante_le !== "2026-10-11T12:00:00.000Z" || !ch.consentement_version) fail("champsConsentement incomplet", JSON.stringify(ch));
-  if (Object.values(CONSENTEMENT_EFFACE).some((v) => v !== null) || Object.keys(CONSENTEMENT_EFFACE).sort().join() !== Object.keys(ch).sort().join()) fail("CONSENTEMENT_EFFACE n'efface pas tous les champs", "");
+  if (Object.values(CONSENTEMENT_EFFACE).some((v) => v !== null) || Object.keys(CONSENTEMENT_EFFACE).sort().join() !== [...Object.keys(ch), ...Object.keys(champsAccordIA(true))].sort().join()) fail("CONSENTEMENT_EFFACE n'efface pas tous les champs (accord santé ET accord IA)", "");
   pc += 4;
   // b) La route d'inscription : accord exigé et enregistré ; réinscription = mot de passe
   // neutralisé AVANT tout envoi, et aucun lien si la neutralisation échoue.

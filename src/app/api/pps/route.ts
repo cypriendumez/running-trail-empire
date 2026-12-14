@@ -12,7 +12,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import type { PpsStatus } from "@/lib/pps/status";
+import { jourValide, type PpsStatus } from "@/lib/pps/status";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +31,10 @@ export async function POST(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "non authentifié" }, { status: 401 });
 
-  const body = (await req.json().catch(() => ({}))) as Partial<PpsStatus>;
+  // ⚠️ Un corps `null`, un nombre ou un tableau faisaient planter `"x" in body` : une
+  // erreur 500 au lieu d'un refus (sondé le 06/12/2026). Seul un objet est lu.
+  const brut: unknown = await req.json().catch(() => ({}));
+  const body = (brut && typeof brut === "object" && !Array.isArray(brut) ? brut : {}) as Partial<PpsStatus>;
 
   // ⚠️ UN CORPS VIDE N'EST PAS UN EFFACEMENT. Le formulaire qui vide le pass envoie
   // bien les champs, à `null` — c'est une intention. Une requête sans AUCUN champ
@@ -50,11 +53,12 @@ export async function POST(req: Request) {
   // Une date malformée est REFUSÉE, pas rattrapée : un « 2026-13-45 » silencieusement
   // corrigé produirait une échéance fausse, et c'est exactement ce qu'on cherche à
   // éviter — l'athlète croirait son pass valide le jour de sa course.
-  const jour = /^\d{4}-\d{2}-\d{2}$/;
+  // ⚠️ Le format seul ne suffit pas : « 2026-13-45 » passait l'expression et était
+  // ENREGISTRÉ (sondé le 06/12/2026). Le jour doit exister.
   const expiresAt = body.expiresAt ?? null;
   const obtainedAt = body.obtainedAt ?? null;
   for (const [nom, v] of [["expiresAt", expiresAt], ["obtainedAt", obtainedAt]] as const) {
-    if (v !== null && !jour.test(v)) return NextResponse.json({ error: `${nom} invalide` }, { status: 400 });
+    if (v !== null && !jourValide(v)) return NextResponse.json({ error: `${nom} invalide` }, { status: 400 });
   }
   // Une date de DÉLIVRANCE dans le futur décalerait l'expiration d'autant et rendrait le
   // verdict optimiste. L'expiration, elle, est par nature à venir : on ne la borne pas.

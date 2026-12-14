@@ -29,7 +29,7 @@
  *
  * Module PUR (importable par les pages) : l'écriture passe par l'API d'administration.
  */
-export const VERSION_CONSENTEMENT = "2026-11-30";
+export const VERSION_CONSENTEMENT = "2026-12-06";
 
 /**
  * La plus ancienne version d'accord encore valable. Un changement de PURE FORME du texte
@@ -64,8 +64,46 @@ export function champsConsentement(via: ViaConsentement, maintenant = new Date()
   return { consentement_cgu_le: le, consentement_sante_le: le, consentement_sante_via: via, consentement_version: VERSION_CONSENTEMENT };
 }
 
-/** Les mêmes champs, effacés (`null` supprime la clé côté GoTrue). */
-export const CONSENTEMENT_EFFACE = { consentement_cgu_le: null, consentement_sante_le: null, consentement_sante_via: null, consentement_version: null };
+/** Les mêmes champs, effacés (`null` supprime la clé côté GoTrue). L'accord IA part avec eux. */
+export const CONSENTEMENT_EFFACE = { consentement_cgu_le: null, consentement_sante_le: null, consentement_sante_via: null, consentement_version: null, consentement_ia_le: null, consentement_ia_refus_le: null };
+
+/**
+ * L'ACCORD POUR LES TEXTES RÉDIGÉS PAR IA — UN TROISIÈME ACCORD, FACULTATIF (06/12/2026).
+ *
+ * ⚠️ CONSTATÉ PAR LE JURISTE ET LE GARDIEN DES DONNÉES DE SANTÉ (06/12/2026) : l'envoi à Google
+ * (Gemini) était rangé dans l'accord santé OBLIGATOIRE, alors que le plan se calcule sans IA
+ * (`buildWeekPlan` est déterministe) : un accord qu'on ne peut pas refuser sans perdre le
+ * service n'est pas « libre » (RGPD art. 7(4)). Et la politique disait « données
+ * d'entraînement » quand l'invite emporte tout le dossier du coach : antécédents, douleurs,
+ * note santé, bilan du matin, VFC, sommeil (art. 13 ; Apple 5.1.2(i)).
+ *
+ * Désormais Gemini n'est appelé avec les données d'un coureur QUE s'il a dit oui ici, en
+ * plus de l'accord santé. Sans ce oui, le plan, la montre et les analyses calculées restent ;
+ * seuls les textes rédigés par IA disparaissent. Le non est enregistré lui aussi
+ * (`consentement_ia_refus_le`), pour ne pas reposer la question à chaque visite, et chacun
+ * peut changer d'avis dans Paramètres › Compte, aussi simplement qu'il a dit oui (art. 7(3)).
+ */
+export function aAccordIA(appMetadata: Record<string, unknown> | null | undefined): boolean {
+  const le = appMetadata?.consentement_ia_le;
+  return aConsenti(appMetadata) && typeof le === "string" && le.length > 0;
+}
+
+/** Oui, non, ou jamais répondu (on lui pose alors la question une fois). */
+export type EtatAccordIA = "oui" | "non" | "inconnu";
+
+export function etatAccordIA(appMetadata: Record<string, unknown> | null | undefined): EtatAccordIA {
+  if (aAccordIA(appMetadata)) return "oui";
+  const refus = appMetadata?.consentement_ia_refus_le;
+  return typeof refus === "string" && refus.length > 0 ? "non" : "inconnu";
+}
+
+/** Les champs `app_metadata` d'une réponse : l'un daté, l'autre effacé. */
+export function champsAccordIA(accord: boolean, maintenant = new Date()) {
+  const le = maintenant.toISOString();
+  return accord
+    ? { consentement_ia_le: le, consentement_ia_refus_le: null }
+    : { consentement_ia_le: null, consentement_ia_refus_le: le };
+}
 
 /**
  * Les deux cases, telles qu'un corps de requête les transmet. Vrai seulement si CHACUNE est

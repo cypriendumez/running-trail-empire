@@ -351,7 +351,7 @@ export const METHODE: Record<Lang, PageMethode> = {
     sourcesTitre: "Em que assentam estes cálculos",
     sourcesAide: "Os trabalhos originais e os que discutem os seus limites, citados tal como foram publicados.",
     maj: "Página mantida em dia com o motor do treinador.",
-    avertissement: "O Pacevo é uma ferramenta de treino, não um dispositivo médico: não diagnostica, trata, cura nem previne nenhuma doença. Antes de começar, ou se tiveres dúvidas sobre a tua saúde, consulta um médico. Emergência: 112.",
+    avertissement: "O Pacevo é uma ferramenta de treino, não um dispositivo médico: não diagnostica, trata, cura nem previne nenhuma doença. Antes de começar, ou se tiveres dúvidas sobre a tua saúde, consulta um médico. Emergência: 112 (no Brasil, 192).",
     cta: "Experimentar o Pacevo",
   },
 };

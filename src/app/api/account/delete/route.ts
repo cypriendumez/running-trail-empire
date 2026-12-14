@@ -39,7 +39,8 @@ export async function POST() {
    * Ce que ça donne quand la ligne `profiles` ne part pas : le nom, l'âge, le poids,
    * les pathologies déclarées, les notes de santé, les zones de blessure ET la clé
    * d'API intervals.icu restent en base — c'est cette ligne qui les emporte, 35 tables
-   * cascadant depuis `profiles(id)`. L'athlète, lui, ne peut plus se connecter pour
+   * cascadant depuis `profiles(id)` (pas `weight_logs`, qui dépend d'`auth.users` : effacée à part,
+   * plus bas). L'athlète, lui, ne peut plus se connecter pour
    * réessayer : ses données sont non seulement conservées, mais devenues orphelines,
    * rattachées à personne, impossibles à réclamer. On lui a répondu que son compte
    * était supprimé.
@@ -96,6 +97,12 @@ export async function POST() {
     const { error: eLettreAdresse } = await admin.from("newsletter_subscribers").delete().eq("email", user.email.toLowerCase());
     if (eLettreAdresse) return echec("lettre", `${eLettreAdresse.code ?? "?"} ${eLettreAdresse.message}`);
   }
+  // ⚠️ `weight_logs` DÉPEND D'`auth.users`, PAS DE `profiles` (migration 018, gardien des données de
+  // santé, 06/12/2026) : elle ne cascadait qu'à la toute dernière étape (`deleteUser`). Si celle-ci
+  // échouait, la route disait « tes données sont effacées » en gardant les pesées et leur note libre
+  // (« maladie, règles… »). Elles partent ici, comme le reste, avant le profil.
+  const { error: ePesees } = await admin.from("weight_logs").delete().eq("user_id", user.id);
+  if (ePesees) return echec("pesées", `${ePesees.code ?? "?"} ${ePesees.message}`);
   const { error: eJournal } = await admin.from("error_logs").delete().eq("user_id", user.id);
   if (eJournal) return echec("journal", `${eJournal.code ?? "?"} ${eJournal.message}`);
   // Les visites gardent le pseudonyme STABLE du compte (`pseudonymeCompte`), qui les relierait encore
