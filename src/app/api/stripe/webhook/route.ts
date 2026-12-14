@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
-import { finPeriodeStripe } from "@/lib/billing/periodeStripe";
+import { finPeriodeStripe, abonnementDeFacture } from "@/lib/billing/periodeStripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { stripe, accesDuPrice } from "@/lib/stripe/client";
 import type Stripe from "stripe";
@@ -214,8 +214,7 @@ export async function POST(req: Request) {
      * lien vers le portail. C'est `customer.subscription.deleted` qui coupe, au bout.
      */
     case "invoice.payment_failed": {
-      const inv = event.data.object as Stripe.Invoice & { subscription?: string | { id: string } };
-      const subId = typeof inv.subscription === "string" ? inv.subscription : inv.subscription?.id;
+      const subId = abonnementDeFacture(event.data.object);
       if (!subId) break;
       const { data, error: eQui } = await admin.from("profiles").select("id").eq("stripe_subscription_id", subId).maybeSingle();
       if (eQui) { echecs.push(`athlète illisible pour ${subId} : ${eQui.message}`); break; }
@@ -278,8 +277,15 @@ async function comptabiliser(event: Stripe.Event, req: Request): Promise<void> {
     let fraisCents: number | null = null;
     if (event.type === "invoice.paid") {
       try {
-        const inv = event.data.object as Stripe.Invoice & { charge?: string | { id: string } };
-        const chargeId = typeof inv.charge === "string" ? inv.charge : inv.charge?.id;
+        const inv = event.data.object as Stripe.Invoice & { charge?: string | { id: string } | null };
+        let chargeId = typeof inv.charge === "string" ? inv.charge : inv.charge?.id;
+        // ⚠️ VERSION 2026-11-18 (relecture de la PR 198) : l'événement n'a plus `charge`, et
+        // les frais disparaissaient de la compta sans erreur. On relit la facture avec le
+        // client, figé en 2024-06-20, qui la rend encore sous l'ancienne forme.
+        if (!chargeId && inv.id) {
+          const relue = await stripe.invoices.retrieve(inv.id) as Stripe.Invoice & { charge?: string | { id: string } | null };
+          chargeId = typeof relue.charge === "string" ? relue.charge : relue.charge?.id;
+        }
         if (chargeId) {
           const ch = await stripe.charges.retrieve(chargeId, { expand: ["balance_transaction"] });
           const bt = ch.balance_transaction;

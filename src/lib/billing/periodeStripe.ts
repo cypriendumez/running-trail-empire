@@ -18,3 +18,23 @@ export function finPeriodeStripe(sub: unknown): number | null {
   const ligne = s?.items?.data?.[0]?.current_period_end;
   return valide(ligne) ? ligne : null;
 }
+
+/**
+ * L'ABONNEMENT D'UNE FACTURE — même défaut de version (relecture de la PR 198, 14/12/2026).
+ *
+ * En 2026-11-18, `invoice.subscription` n'existe plus : l'abonnement est sous
+ * `parent.subscription_details.subscription`. Le webhook lisait `undefined` sur
+ * `invoice.payment_failed` et s'arrêtait sans rien dire : un abonné dont la carte est refusée
+ * ne voyait jamais le bandeau « mets à jour ta carte ». On lit les deux emplacements.
+ */
+export function abonnementDeFacture(inv: unknown): string | null {
+  const f = inv as {
+    subscription?: unknown;
+    parent?: { subscription_details?: { subscription?: unknown } | null } | null;
+  } | null;
+  const idDe = (v: unknown): string | null =>
+    typeof v === "string" && v ? v
+    : v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string" ? (v as { id: string }).id
+    : null;
+  return idDe(f?.subscription) ?? idDe(f?.parent?.subscription_details?.subscription);
+}

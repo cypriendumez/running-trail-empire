@@ -20,8 +20,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { emailConfirmationResiliation as mailResil } from "../src/lib/billing/emailsAbonnement";
-import { finPeriodeStripe } from "../src/lib/billing/periodeStripe";
+import { emailConfirmationResiliation as mailResil, emailRappelReconduction as mailRecond, emailAccuseRetractation as mailRetract } from "../src/lib/billing/emailsAbonnement";
+import { finPeriodeStripe, abonnementDeFacture } from "../src/lib/billing/periodeStripe";
 import { etatVente, raisonVenteFermee, messagePaiement } from "../src/lib/billing/vente";
 import { sirenEditeur } from "../src/lib/brand/statutEditeur";
 import { DEBUT_ACTIVITE } from "../src/lib/brand/editeur";
@@ -437,6 +437,28 @@ async function main() {
     assert.match(m.html, />Gérer mon abonnement<\/a>/, "[A105] le lien de l'onglet Abonnement n'est pas un bouton");
     assert.ok(!/<p[^>]*>[^<]*https:\/\/pacevo\.fr\/dashboard/.test(m.html), "[A106] l'adresse brute reste écrite dans un paragraphe");
     assert.match(m.texte, /https:\/\/pacevo\.fr\/dashboard\/profile\?onglet=abonnement/, "[A107] la version texte a perdu le lien");
+  });
+
+  await t("une facture en API récente livre encore son abonnement et ses frais (relecture PR 198)", () => {
+    // Forme réelle d'un `invoice.paid` en 2026-11-18 : ni `subscription` ni `charge`.
+    const recente = { object: "invoice", id: "in_x", subscription: null, charge: null, parent: { subscription_details: { subscription: "sub_123" } } };
+    assert.equal(abonnementDeFacture(recente), "sub_123", "[A108] l'abonnement d'une facture récente n'est pas lu : l'échec de paiement passe en silence");
+    assert.equal(abonnementDeFacture({ subscription: "sub_ancien" }), "sub_ancien", "[A109] l'ancien emplacement n'est plus lu");
+    assert.equal(abonnementDeFacture({ subscription: { id: "sub_obj" } }), "sub_obj", "[A110] un abonnement développé (objet) n'est pas lu");
+    assert.equal(abonnementDeFacture({ parent: null }), null, "[A111] un abonnement est inventé pour une facture qui n'en a pas");
+    const webhook = code("src/app/api/stripe/webhook/route.ts");
+    assert.match(webhook, /const subId = abonnementDeFacture\(event\.data\.object\)/, "[A112] l'échec de paiement lit encore invoice.subscription seul");
+    assert.match(webhook, /if \(!chargeId && inv\.id\)\s*\{\s*const relue = await stripe\.invoices\.retrieve\(inv\.id\)/, "[A113] les frais d'une facture récente ne sont plus recherchés");
+  });
+
+  await t("rappel de reconduction et accusé de rétractation gardent leurs mentions dans l'habillage", () => {
+    const lien = "https://pacevo.fr/dashboard/profile?onglet=abonnement";
+    const r = mailRecond({ lang: "fr", formule: "premium", echeance: "2027-12-21", montantCentimes: 11990, lien } as Parameters<typeof mailRecond>[0]);
+    assert.match(r.html, /L215-1 du code de la consommation/, "[A114] le rappel de reconduction a perdu la mention de l'article L215-1");
+    assert.match(r.html, />Gérer mon abonnement<\/a>/, "[A115] le rappel de reconduction n'a plus de bouton vers l'abonnement");
+    const a = mailRetract({ lang: "fr", nom: "A <b>", formule: "premium", recueLe: new Date("2026-12-14T11:40:00Z"), souscritLe: null, email: "a@b.fr", rembourseCentimes: 0 } as Parameters<typeof mailRetract>[0]);
+    assert.match(a.html, /Garde cet e-mail/, "[A116] l'accusé de rétractation a perdu la phrase qui en fait une preuve");
+    assert.ok(!a.html.includes("A <b>") && a.html.includes("A &lt;b&gt;"), "[A117] le nom de l'abonné n'est plus échappé dans l'accusé");
   });
 
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);
