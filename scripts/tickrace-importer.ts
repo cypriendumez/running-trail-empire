@@ -23,6 +23,9 @@ const i = process.argv.indexOf("--fichier");
 const FICHIER = i >= 0 ? process.argv[i + 1] : null;
 /** Absent : le seuil automatique (`seuilRetraits`), le même que la relecture quotidienne. */
 const MAX_RETRAITS = process.argv.includes("--max-retraits") ? seuil(process.argv, "--max-retraits", -1) : -1;
+if (process.argv.includes("--max-retraits") && MAX_RETRAITS < 0) {
+  console.warn(`⚠️ --max-retraits « ${process.argv[process.argv.indexOf("--max-retraits") + 1] ?? ""} » illisible ou négatif : ignoré, seuil automatique appliqué.`);
+}
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 
 async function main() {

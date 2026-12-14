@@ -206,9 +206,10 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
       // La colonne peut rendre « 18:00:00 » : on compare les heures et minutes seulement.
       if (p.heure && String(deja.heure_depart ?? "").slice(0, 5) !== p.heure) maj.heure_depart = p.heure;
       // Revenue dans la liste après une fermeture dont les liens avaient été effacés (suppression refusée,
-      // étape 6) : le bouton « S'inscrire » revient, toujours avec utm_source=pacevo.
-      if (!deja.inscription_url) maj.inscription_url = p.lien;
-      if (!deja.registration_url) maj.registration_url = p.lien;
+      // étape 6) : le bouton « S'inscrire » revient, toujours avec utm_source=pacevo. Pas après la fin
+      // de l'essai : plus aucun lien posé.
+      if (!bilan.essaiTermine && !deja.inscription_url) maj.inscription_url = p.lien;
+      if (!bilan.essaiTermine && !deja.registration_url) maj.registration_url = p.lien;
       if (Object.keys(maj).length) majDates.push({ id: deja.id, maj });
       continue;
     }
@@ -247,10 +248,15 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
   for (const r of liensMorts) ex(bilan.exemples.aRetirer, `${String(r.date).slice(0, 10)} ${r.name} (lien seulement)`);
   const enPlace = propres.lignes.filter((r) => String(r.date ?? "") >= o.aujourdhui).length + nosLiens.length;
   const max = o.maxRetraits ?? seuilRetraits(enPlace);
-  const tropDeRetraits = retraits.length + liensMorts.length > max;
+  // Déjà fermées : suppression refusée un jour précédent, liens déjà effacés (étape 6). Elles sont
+  // retentées chaque jour, mais ne comptent pas dans le seuil : sinon quelques courses liées à un
+  // résultat bloqueraient pour toujours tous les autres retraits.
+  const dejaFermees = retraits.filter((r) => !r.inscription_url && !r.registration_url).length;
+  const aCompter = retraits.length - dejaFermees + liensMorts.length;
+  const tropDeRetraits = aCompter > max;
 
   if (!o.ecrire) {
-    if (tropDeRetraits) return { ...bilan, erreur: `ARRÊT des retraits : ${retraits.length + liensMorts.length} à retirer (seuil ${max}) — la liste a peut-être changé de forme` };
+    if (tropDeRetraits) return { ...bilan, erreur: `ARRÊT des retraits : ${aCompter} à retirer (seuil ${max}) — la liste a peut-être changé de forme` };
     return bilan;
   }
 
@@ -273,7 +279,7 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
     if (error) return echec("date du relevé non écrite", error, status);
   }
   if (tropDeRetraits) {
-    return { ...bilan, erreur: `ARRÊT des retraits : ${retraits.length + liensMorts.length} à retirer (seuil ${max}). Rien n'est retiré — la liste a peut-être changé de forme : relire le plan à blanc.` };
+    return { ...bilan, erreur: `ARRÊT des retraits : ${aCompter} à retirer (seuil ${max}). Rien n'est retiré — la liste a peut-être changé de forme : relire le plan à blanc.` };
   }
   for (const lot of lots(retraits)) {
     const { error } = await admin.from("races").delete().in("id", lot.map((r) => r.id)).like("source_id", "tickrace:%");
@@ -290,7 +296,8 @@ export async function synchroniserTickRace(admin: SupabaseClient, catalogue: Cat
       const { error: e2 } = await admin.from("races").update({ inscription_url: null, registration_url: null })
         .eq("id", r.id).like("source_id", "tickrace:%");
       const suite = e2 ? `liens NON effacés : ${e2.message}` : "liens d'inscription effacés";
-      bilan.nonRetirees.push(`${String(r.date ?? "").slice(0, 10)} ${r.name ?? ""} (${r.id}) : ${e1.message} — ${suite}`.slice(0, 300));
+      // Le suffixe AVANT le message d'erreur : la coupe à 300 caractères ne peut pas le faire disparaître.
+      bilan.nonRetirees.push(`${String(r.date ?? "").slice(0, 10)} ${r.name ?? ""} (${r.id}) — ${suite} — suppression refusée : ${e1.message}`.slice(0, 300));
     }
   }
   for (const r of liensMorts) {
