@@ -1118,7 +1118,13 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                       : sourceVma.type === "estimee" ? t("dash.vma.src.estimee")
                       : sourceVma.type === "courbe" ? t("dash.vma.src.courbe")
                       : sourceVma.type === "vo2max" ? t("dash.vma.src.vo2max") : null}
-                  {" · "}{t("dash.vma.maj")}
+                  {/* « Recalculée à chaque synchro » faisait attendre un chiffre qui bouge (Cyprien,
+                      15/12/2026) : une VMA tirée du MEILLEUR effort des 120 jours, ou d'un test, ne
+                      bouge pas tant qu'on ne fait pas mieux. On dit jusqu'à quand, et comment la faire évoluer. */}
+                  {" · "}{sourceVma.type === "seances" && sourceVma.date && (sourceVma.km ?? 0) > 0 && sourceVma.jusquAu
+                    ? t("dash.vma.jusqua", { d: formatDateCivile(sourceVma.jusquAu, lang, { day: "numeric", month: "long" }) })
+                    : sourceVma.type === "test" && sourceVma.date ? t("dash.vma.figeTest")
+                    : t("dash.vma.maj")}
                 </div>
               )}
               <div className="mt-4 grid grid-cols-2 gap-2.5">
