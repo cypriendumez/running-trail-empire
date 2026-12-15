@@ -137,6 +137,20 @@ export function estTronquee(candidat: unknown): boolean {
   return (candidat as { finishReason?: string } | null)?.finishReason === "MAX_TOKENS";
 }
 
+/**
+ * Un texte qui s'arrête au milieu d'une phrase.
+ *
+ * ⚠️ SERT AUX RÉPONSES DÉJÀ MÉMORISÉES, dont on n'a plus le `finishReason` (15/12/2026) :
+ * l'analyse de séance avait enregistré « … à une allure de 4'5 » et la resservait à chaque
+ * ouverture comme une analyse finie. Une réponse complète finit par un signe de fin
+ * (ponctuation, guillemet, parenthèse, émoji) ; un chiffre ou une lettre nue, jamais.
+ */
+export function texteInacheve(texte: string | null | undefined): boolean {
+  const t = (texte ?? "").trim();
+  if (!t) return true;
+  return /[\p{L}\p{N},;:'’\-–—]$/u.test(t);
+}
+
 export function budget(raisonnement: number, reponse: number): GenConfig {
   return { maxOutputTokens: raisonnement + reponse, thinkingConfig: { thinkingBudget: raisonnement } };
 }
