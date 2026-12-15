@@ -1,4 +1,5 @@
 import { CLE_EN_COURS, CLE_ATTENTE } from "@/lib/courses/horsLigne";
+import { CLE_POSITION_CARTE } from "@/lib/carte/dernierePosition";
 
 /**
  * SE DÉCONNECTER, PROPREMENT — une seule fonction pour la barre latérale, la barre du
@@ -18,6 +19,9 @@ export async function deconnexion(): Promise<void> {
   // « Déconnexion », pas à chaque page où vit un bouton de déconnexion (toutes).
   try { const { createClient } = await import("@/lib/supabase/client"); await createClient().auth.signOut(); } catch { /* la session est peut-être déjà morte */ }
   try { localStorage.removeItem(CLE_EN_COURS); localStorage.removeItem(CLE_ATTENTE); } catch { /* stockage refusé */ }
+  // La dernière position où s'est ouverte la Carte (≈ 1 km) : la personne suivante sur cet
+  // appareil n'a pas à voir la carte s'ouvrir chez la précédente.
+  try { localStorage.removeItem(CLE_POSITION_CARTE); } catch { /* stockage refusé */ }
   // ⚠️ ET LE RESTE DE CE QUI EST PERSONNEL (08/11/2026) : brouillons de messages, révisions
   // du cours. Les préférences d'affichage (son, thème) restent. Les parcours `trail_routes`
   // AUSSI : quand la sauvegarde en ligne a échoué, ils ne vivent QUE là (« Enregistré dans

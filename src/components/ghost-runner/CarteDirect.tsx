@@ -4,9 +4,10 @@ import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
-  ATTRIBUTION_PLAN, REPLI_PLAN, STYLE_PLAN_URL, peinturesNuit, stylePacevo, type CalqueCarte, type FondCarte,
+  ATTRIBUTION_PLAN, REPLI_PLAN, peinturesNuit, stylePacevo, type CalqueCarte, type FondCarte,
 } from "@/lib/courses/fondsCarte";
 import { RELIEF, avecCle } from "@/lib/trail/couches";
+import { styleBrutPlan } from "@/lib/carte/stylePlan";
 
 /**
  * LA CARTE DE L'ÉCRAN « ENREGISTRER » — comme Strava : la position d'abord.
@@ -77,9 +78,11 @@ function styleRepli(): maplibregl.StyleSpecification {
 
 async function stylePlan(): Promise<maplibregl.StyleSpecification> {
   try {
-    const r = await fetch(STYLE_PLAN_URL);
-    if (!r.ok) return styleRepli();
-    const brut = await r.json() as maplibregl.StyleSpecification & { sources: Record<string, { attribution?: string }> };
+    // ⚠️ LA DEMANDE EST SOUVENT DÉJÀ PARTIE (15/12/2026) : la page de la Carte la lance dès
+    // son évaluation, en même temps que le code de MapLibre (`lib/carte/stylePlan`). On la
+    // reprend ici au lieu de la refaire — et elle arrive avec ses tuiles déjà décrites.
+    const brut = await styleBrutPlan();
+    if (!brut) return styleRepli();
     const style = stylePacevo(brut as unknown as { layers: { id: string; type: string }[] }) as unknown as maplibregl.StyleSpecification;
     // L'attribution est portée par la source : MapLibre l'affiche d'elle-même.
     const om = (style.sources as Record<string, { attribution?: string }>).openmaptiles;
@@ -88,6 +91,20 @@ async function stylePlan(): Promise<maplibregl.StyleSpecification> {
   } catch {
     return styleRepli();
   }
+}
+
+/**
+ * DÉMARRER LA CARTE AVANT D'EN AVOIR BESOIN (15/12/2026). Appelé dès que ce module arrive,
+ * avant même que le composant soit monté : le style part, et les « workers » de MapLibre
+ * (qui téléchargent `/maplibre-gl-worker.mjs`, ≈ 500 kB, et découpent les tuiles) naissent
+ * tout de suite au lieu d'attendre la création de la carte. Sans effet la seconde fois.
+ */
+let prechauffee = false;
+export function prechaufferCarte(): void {
+  if (prechauffee || typeof window === "undefined") return;
+  prechauffee = true;
+  void styleBrutPlan();
+  try { maplibregl.prewarm(); } catch { /* la carte les créera elle-même */ }
 }
 
 export function CarteDirect({
