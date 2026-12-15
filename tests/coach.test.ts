@@ -2809,7 +2809,9 @@ test("la cadence est convertie en PAS par minute, pas laissée en tours", () => 
   // jambe) là où la base stocke 174 pas/min (deux jambes). La courbe affichait donc 89
   // sous une carte annonçant 174 — l'athlète aurait cru sa cadence effondrée.
   const code = codeOf("src/app/dashboard/activite/page.tsx");
-  const ligne = code.split("\n").find((l) => /titre: "Cadence"/.test(l)) ?? "";
+  // La courbe est repérée par sa clé stable (`cle: "cadence"`) : son titre est traduit.
+  const ligne = code.split("\n").find((l) => /cle: "cadence"/.test(l)) ?? "";
+  assert.ok(ligne !== "", "la courbe de cadence n'est plus repérable dans la page");
   assert.ok(/\*\s*2/.test(ligne), "la cadence doit être doublée pour passer en pas/min");
 });
 test("le détail d'une séance ne bloque jamais sur ses blocs facultatifs", () => {

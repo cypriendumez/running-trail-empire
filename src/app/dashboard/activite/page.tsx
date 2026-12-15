@@ -7,7 +7,7 @@ import { encodePolyline, simplify, type TrackPoint } from "@/lib/segments/geo";
 import { StravaBlocks, type Chiffre, type EffortVu } from "@/components/activity/StravaBlocks";
 import { AnalyseCoach } from "@/components/activity/AnalyseCoach";
 import { meilleursEfforts, chrono as fmtChrono, allure as fmtAllure } from "@/lib/activities/efforts";
-import { MetricChart } from "@/components/activity/MetricChart";
+import { MetricChart, type ChiffreCourbe } from "@/components/activity/MetricChart";
 import { SessionSegments, type EffortVue } from "@/components/activity/SessionSegments";
 import { leaderboard, type StoredEffort } from "@/lib/segments/match";
 import { lireEfforts } from "@/lib/segments/efforts";
@@ -70,7 +70,7 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
   let splits: ReturnType<typeof computeSplits> = [];
   let profil: ReturnType<typeof elevationProfile> = null;
   const chiffres: Chiffre[] = [];
-  let courbes: { titre: string; unite: string; couleur: string; points: { d: number; v: number }[]; resume: { label: string; value: string }[] }[] = [];
+  let courbes: { cle: string; titre: string; unite: string; couleur: string; points: { d: number; v: number }[]; chiffres: ChiffreCourbe[]; moyenne: ChiffreCourbe }[] = [];
   let effortsVus: EffortVue[] = [];
   let efforts: EffortVu[] = [];
   let forme: Chiffre[] = [];
@@ -188,27 +188,27 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
           // Les flux sont stockés aux positions 4, 5 et 6 des points. Chaque courbe
           // n'apparaît que si la métrique existe VRAIMENT sur la sortie.
           const moy = (v: { d: number; v: number }[]) => v.reduce((a, b) => a + b.v, 0) / v.length;
+          // Couleurs sémantiques, les mêmes d'une séance à l'autre : FC en rouge, cadence en
+          // bleu (la teinte « polar » du thème), puissance en ambre.
           const defs = [
-            { titre: "Fréquence cardiaque", unite: "bpm", couleur: "#ef4444", lire: (q: TrackPoint) => (q as unknown as { hr?: number }).hr },
+            { cle: "fc", titre: T[langue]["act.fc"], unite: "bpm", couleur: "#ef4444", lire: (q: TrackPoint) => (q as unknown as { hr?: number }).hr },
             // ⚠️ FACTEUR 2 SUR LA CADENCE. intervals.icu renvoie des TOURS par minute (une
             // jambe), alors que la montre, la base (`avg_cadence_spm` = 174) et le reste
             // de l'app raisonnent en PAS par minute (deux jambes). Sans cette conversion,
             // la courbe affichait 89 sous une carte annonçant 174 : l'athlète aurait cru
             // sa cadence effondrée, et les seuils du coach (« sous 170, cadence basse »)
             // se seraient déclenchés à tort.
-            { titre: "Cadence", unite: "ppm", couleur: "#ec4899", lire: (q: TrackPoint) => { const c = (q as unknown as { cad?: number }).cad; return typeof c === "number" ? c * 2 : undefined; } },
-            { titre: "Puissance", unite: "W", couleur: "#a855f7", lire: (q: TrackPoint) => (q as unknown as { pw?: number }).pw },
+            { cle: "cadence", titre: T[langue]["act.cadence"], unite: "ppm", couleur: "#0284c7", lire: (q: TrackPoint) => { const c = (q as unknown as { cad?: number }).cad; return typeof c === "number" ? c * 2 : undefined; } },
+            { cle: "puissance", titre: T[langue]["act.puissance"], unite: "W", couleur: "#d97706", lire: (q: TrackPoint) => (q as unknown as { pw?: number }).pw },
           ];
           courbes = defs.flatMap((d) => {
             const serie = metricSeries(pts, d.lire as never);
             if (!serie) return [];
             const vals = serie.map((x) => x.v);
+            const moyenne = { label: T[langue]["act.moy"], valeur: moy(serie) };
             return [{
-              titre: d.titre, unite: d.unite, couleur: d.couleur, points: serie,
-              resume: [
-                { label: `${d.titre} moy.`, value: `${Math.round(moy(serie))} ${d.unite}` },
-                { label: `${d.titre} max.`, value: `${Math.round(Math.max(...vals))} ${d.unite}` },
-              ],
+              cle: d.cle, titre: d.titre, unite: d.unite, couleur: d.couleur, points: serie, moyenne,
+              chiffres: [moyenne, { label: T[langue]["act.max"], valeur: Math.max(...vals) }],
             }];
           });
 
@@ -270,7 +270,13 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
               essentielle: T[langue]["an.essentielle"], essentielleCta: T[langue]["an.essentielleCta"],
             }} />
           )}
-          {courbes.map((c) => <MetricChart key={c.titre} {...c} />)}
+          {/* Les courbes partagent UNE carte, séparées d'un filet : trois cartes empilées
+              répétaient trois fois le même cadre pour une même lecture le long de la sortie. */}
+          {courbes.length > 0 && (
+            <section className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+              {courbes.map((c) => <MetricChart key={c.cle} {...c} />)}
+            </section>
+          )}
         </div>
       )}
     </div>
