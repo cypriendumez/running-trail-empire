@@ -220,7 +220,8 @@ test("le budget de raisonnement est séparé de la réponse", () => {
   // le raisonnement mange la réponse, qui sort coupée en étant servie comme un succès.
   const src = codeAnalyse();
   assert.match(src, /budget\(\d+, /, "appel sans réserve de raisonnement : la réponse sortira tronquée");
-  assert.match(src, /tronquee: r\.tronquee === true/, "la troncature n'est plus signalée à l'athlète");
+  assert.match(src, /if \(r\.tronquee === true\) \{/, "la troncature n'est plus lue");
+  assert.match(src, /memorise: false, tronquee: true/, "la troncature n'est plus signalée à l'athlète");
 });
 
 test("l'affichage suit le verrou, il ne le remplace pas", () => {
@@ -233,7 +234,7 @@ test("l'affichage suit le verrou, il ne le remplace pas", () => {
   assert.match(src, /\{!complete && \(/, "l'analyse essentielle ne dit plus ce que Premium ajoute");
   const route = codeAnalyse();
   assert.match(route, /memorise: true, complete: memoComplet \}/, "une analyse mémorisée ne dit plus si elle est complète");
-  assert.match(route, /tronquee: r\.tronquee === true, complete: complet \}/, "une analyse fraîche ne dit plus si elle est complète");
+  assert.match(route, /tronquee: false, complete: complet \}/, "une analyse fraîche ne dit plus si elle est complète");
 });
 
 test("Premium reçoit des DIMENSIONS en plus, pas des mots en plus", () => {
@@ -584,7 +585,7 @@ test("le jour de la course visée, la séance est jugée comme la course, pas co
   // La route : objectif lu avec le reste, course prioritaire sur la séance du coach, mémoire marquée.
   const src = codeOf("src/app/api/ai/analyse-seance/route.ts");
   assert.match(src, /course \? \{ type: TYPE_COURSE, titre: course\.nom \|\| null, detail: null \}\s*: p \?/, "la séance du coach passe encore avant la course");
-  assert.match(src, /complete: complet, lang, course: course != null \}/, "l'analyse mémorisée ne dit pas si elle a reconnu la course");
+  assert.match(src, /complete: complet, lang, course: course != null, entiere: true \}/, "l'analyse mémorisée ne dit pas si elle a reconnu la course");
 });
 
 test("une analyse coupée n'est ni mémorisée ni resservie (15/12/2026)", () => {
@@ -597,7 +598,9 @@ test("une analyse coupée n'est ni mémorisée ni resservie (15/12/2026)", () =>
   assert.equal(texteInacheve("Tu as couru à « allure seuil »"), false);
   assert.equal(texteInacheve(""), true);
   const src = codeOf("src/app/api/ai/analyse-seance/route.ts");
-  assert.match(src, /const memoCoupe = texteInacheve\(memo\?\.body\);/, "la mémoire coupée n'est plus détectée");
+  assert.match(src, /const memoCoupe = !memoEntiere && texteInacheve\(memo\?\.body\);/, "la mémoire coupée n'est plus détectée, ou une analyse marquée entière est rejugée au texte (boucle de repaiement)");
+  assert.match(src, /const memoEntiere = \(memo\?\.data as [^;]*\)\?\.entiere === true;/, "le marqueur d'analyse entière n'est plus lu");
+  assert.match(src, /course: course != null, entiere: true \}/, "une analyse finie n'est plus marquée entière : sans point final, elle serait repayée à chaque ouverture");
   assert.match(src, /if \(memo\?\.body && !memoCoupe && /, "une analyse mémorisée coupée est resservie");
   assert.ok(!/memo\?\.body \? resservir\(\)/.test(src), "un repli ressert encore une analyse coupée");
   const iCoupe = src.indexOf("if (r.tronquee === true) {");

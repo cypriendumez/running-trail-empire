@@ -2,8 +2,12 @@
 import { useState } from "react";
 import {
   ArrowLeft, ChevronRight, Gauge, Footprints, Bike, TrendingUp, Info,
-  Timer, Route, Medal, Mountain, Zap, HeartPulse, Scale,
+  Timer, Route, Medal, Mountain, Zap, HeartPulse, Scale, Play, CalendarDays,
 } from "lucide-react";
+import Link from "next/link";
+import { btnClass } from "@/components/ui/Button";
+import { peutDemarrer } from "@/lib/plans/demarrer";
+import { DemarrerPlan, type ObjectifActuel } from "./DemarrerPlan";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PROGRAMMES, genererPlan, volumeTotal, type CleProgramme, type Niveau } from "@/lib/plans/catalogue";
 import { PLANS_I18N } from "./plansI18n";
@@ -49,11 +53,27 @@ const ICONE: Record<CleProgramme, typeof Gauge> = {
   debutant: Footprints, vitesse: Zap, blessure: HeartPulse, poids: Scale,
 };
 
-export function PlansView({ niveau, volumeKm }: { niveau: Niveau; volumeKm: number }) {
+export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chronosEstimes, vma }: {
+  niveau: Niveau;
+  /** Volume hebdomadaire réel (médiane) ; `null` = l'historique ne permet pas de conclure. */
+  volumeKm: number | null;
+  /** Jour civil du coureur (serveur) : la date de course proposée en part. */
+  aujourdhui: string;
+  objectifActuel: ObjectifActuel;
+  /** Chrono estimé depuis la VMA, par plan « course » ; absent sans VMA. */
+  chronosEstimes: Partial<Record<CleProgramme, number>>;
+  vma: number | null;
+}) {
   const { lang } = useT();
   const t = PLANS_I18N[lang] ?? PLANS_I18N.fr;
   const [choisi, setChoisi] = useState<CleProgramme | null>(null);
   const [semaines, setSemaines] = useState<number | null>(null);
+  /** Ouvert par le bouton « Démarrer » d'une carte : le formulaire arrive déplié. */
+  const [demarrage, setDemarrage] = useState(false);
+  const ouvrir = (cle: CleProgramme, demarrer: boolean) => {
+    setChoisi(cle); setSemaines(PROGRAMMES[cle].semaines[0]); setDemarrage(demarrer);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   if (!choisi) {
     return (
@@ -81,8 +101,10 @@ export function PlansView({ niveau, volumeKm }: { niveau: Niveau; volumeKm: numb
             </span>
             <div className="min-w-0">
               <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{t.volumeActuel}</div>
+              {/* Sans historique suffisant, on le DIT : « 0 km/sem » se lisait comme une mesure. */}
               <div className="text-base font-semibold leading-tight text-zinc-900 sm:text-lg">
-                {volumeKm} <span className="text-sm font-medium text-zinc-400">{t.parSemaine}</span>
+                {volumeKm == null ? <span className="text-sm font-medium text-zinc-500">{t.volumeInconnu}</span>
+                  : <>{volumeKm} <span className="text-sm font-medium text-zinc-400">{t.parSemaine}</span></>}
               </div>
             </div>
           </div>
@@ -100,10 +122,14 @@ export function PlansView({ niveau, volumeKm }: { niveau: Niveau; volumeKm: numb
                 const Icone = ICONE[cle];
                 const photo = PHOTOS_PROGRAMMES[PHOTO[cle]];
                 const distance = prog.distanceKm != null && groupe.cle === "course" ? `${prog.distanceKm} km` : null;
+                const demarrable = groupe.cle === "course" && peutDemarrer(cle);
+                // ⚠️ UNE CARTE, DEUX ACTIONS NOMMÉES (Cyprien, 15/12/2026 : « je ne vois pas de
+                // bouton lancer »). Toute la carte reste cliquable pour VOIR le plan (le bouton
+                // « Voir le plan » s'étend sur elle par son `after:`) ; « Démarrer », au-dessus,
+                // pose l'objectif de course du coach (DemarrerPlan → /api/objective).
                 return (
-                  <button
+                  <article
                     key={cle}
-                    onClick={() => { setChoisi(cle); setSemaines(prog.semaines[0]); window.scrollTo({ top: 0, behavior: "smooth" }); }}
                     className="group relative flex overflow-hidden rounded-2xl bg-white text-left shadow-sm ring-1 ring-inset ring-zinc-200 transition duration-300 hover:shadow-xl hover:ring-zinc-300 sm:flex-col sm:rounded-2xl"
                   >
                     {/* ── LA PHOTO ── vignette carrée sur téléphone (une liste se parcourt
@@ -145,10 +171,22 @@ export function PlansView({ niveau, volumeKm }: { niveau: Niveau; volumeKm: numb
                         <span className="contents sm:hidden"><Chip>{prog.semaines[0]} {t.semaines}</Chip></span>
                         {prog.marcheCourse && <Chip icone={<Footprints className="h-3 w-3" />}>{t.marcheCourse}</Chip>}
                         {prog.sansImpactPct > 0 && <Chip icone={<Bike className="h-3 w-3" />}>{prog.sansImpactPct} %</Chip>}
-                        <ChevronRight className="ml-auto h-4 w-4 text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-emerald-600" />
+                      </div>
+                      <div className="mt-3 flex items-center gap-2 sm:mt-auto sm:pt-4">
+                        {demarrable && (
+                          <button type="button" onClick={() => ouvrir(cle, true)}
+                            className={btnClass("primary", "sm", "relative z-10 px-3 py-1.5")}>
+                            <Play className="h-3.5 w-3.5" /> {t.demarrer}
+                          </button>
+                        )}
+                        <button type="button" onClick={() => ouvrir(cle, false)}
+                          className="ml-auto inline-flex items-center gap-0.5 rounded-lg py-1.5 pl-2 text-[13px] font-semibold text-zinc-600 transition-colors after:absolute after:inset-0 after:rounded-2xl group-hover:text-emerald-700 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-zinc-900">
+                          {t.choisir}
+                          <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+                        </button>
                       </div>
                     </div>
-                  </button>
+                  </article>
                 );
               })}
             </div>
@@ -159,7 +197,7 @@ export function PlansView({ niveau, volumeKm }: { niveau: Niveau; volumeKm: numb
   }
 
   const prog = PROGRAMMES[choisi];
-  const plan = genererPlan({ programme: choisi, niveau, volumeDepartKm: volumeKm, semaines: semaines ?? prog.semaines[0] });
+  const plan = genererPlan({ programme: choisi, niveau, volumeDepartKm: volumeKm ?? 0, semaines: semaines ?? prog.semaines[0] });
 
   return (
     <div className="space-y-6">
@@ -195,6 +233,21 @@ export function PlansView({ niveau, volumeKm }: { niveau: Niveau; volumeKm: numb
           >{n} {t.semaines}</button>
         ))}
       </div>
+
+      {/* Le branchement sur le coach : un formulaire réel pour les plans « course », une
+          phrase franche pour les autres (aucun objectif à poser, donc aucun faux bouton). */}
+      {peutDemarrer(choisi) ? (
+        <DemarrerPlan key={choisi} cle={choisi} semaines={semaines ?? prog.semaines[0]} t={t} lang={lang}
+          aujourdhui={aujourdhui} objectifActuel={objectifActuel} chronoEstime={chronosEstimes[choisi] ?? null}
+          vma={vma} ouvertAuDepart={demarrage} />
+      ) : (
+        <section className="flex flex-col gap-3 rounded-2xl bg-white p-4 ring-1 ring-inset ring-zinc-200 sm:flex-row sm:items-center sm:gap-5 sm:p-5">
+          <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-zinc-600">{t.sansDemarrage}</p>
+          <Link href="/dashboard/calendrier" className={btnClass("secondary", "md", "w-full sm:w-auto")}>
+            <CalendarDays className="h-4 w-4" /> {t.voirCalendrier}
+          </Link>
+        </section>
+      )}
 
       <p className="flex items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-800 ring-1 ring-inset ring-amber-100">
         <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />{t.avertissement}

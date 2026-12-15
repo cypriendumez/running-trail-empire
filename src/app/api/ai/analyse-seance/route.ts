@@ -88,7 +88,11 @@ export async function POST(req: Request) {
   const memoCourse = (memo?.data as { course?: boolean } | null | undefined)?.course === true;
   // ⚠️ UNE ANALYSE COUPÉE NE SE RESSERT PAS (15/12/2026). « … à une allure de 4'5 » avait été
   // mémorisée et revenait à chaque ouverture, pour toujours. On la réécrit, sur la même ligne.
-  const memoCoupe = texteInacheve(memo?.body);
+  // Une analyse écrite depuis le 15/12/2026 porte `entiere: true` (finishReason lu à l'écriture) :
+  // elle n'est JAMAIS rejugée par la forme du texte, sinon une analyse finie sans point final
+  // serait repayée à chaque ouverture. Seules les anciennes, sans marqueur, sont jugées au texte.
+  const memoEntiere = (memo?.data as { entiere?: boolean } | null | undefined)?.entiere === true;
+  const memoCoupe = !memoEntiere && texteInacheve(memo?.body);
   if (memo?.body && !memoCoupe && (memoComplet || !complet) && (memoCourse || !(await estJourDeCourse(supabase, user.id, workoutId)))) return resservir();
 
   // ── 2. Verrou d'abonnement — APRÈS le cache, AVANT le modèle.
@@ -250,7 +254,7 @@ export async function POST(req: Request) {
   // cette analyse serait resservie À JAMAIS dans une langue que le coureur n'a pas choisie (13/11/2026).
   if (!profilLu) {
     console.warn("[analyse-seance] profil illisible : analyse servie dans la langue du navigateur, non mémorisée");
-    return NextResponse.json({ ok: true, texte, memorise: false, tronquee: r.tronquee === true, complete: complet });
+    return NextResponse.json({ ok: true, texte, memorise: false, tronquee: false, complete: complet });
   }
 
   // ── 6. Mémorisation. Une séance passée ne change plus : on ne la repaiera jamais.
@@ -261,7 +265,7 @@ export async function POST(req: Request) {
   const ligne = {
     title: `Analyse — ${String(s.date).slice(0, 10)}`,
     body: texte,
-    data: { workout_id: workoutId, date: String(s.date).slice(0, 10), complete: complet, lang, course: course != null },
+    data: { workout_id: workoutId, date: String(s.date).slice(0, 10), complete: complet, lang, course: course != null, entiere: true },
   };
   // L'analyse essentielle remplacée par la complète : la MÊME ligne, pas une seconde — la
   // lecture du cache n'en prend qu'une, au hasard de l'ordre de la base.
@@ -274,7 +278,7 @@ export async function POST(req: Request) {
     await journaliserEchec(null, { source: "analyse-seance", userId: user.id, url: "/api/ai/analyse-seance", message: `Analyse non mémorisée, quota repayé à la réouverture : ${eIns.code ?? "?"} ${eIns.message}` });
   }
 
-  return NextResponse.json({ ok: true, texte, memorise: false, tronquee: r.tronquee === true, complete: complet });
+  return NextResponse.json({ ok: true, texte, memorise: false, tronquee: false, complete: complet });
 }
 
 /**
