@@ -85,7 +85,7 @@ test("la page : deux gestes en tête, les étapes seulement s'il faut agir, l'ex
   assert.match(p, /const agir = ppsDemandeAction\(ppsVerdict\(status, prochaineCourse, new Date\(`\$\{today\}T12:00:00`\)\)\);/);
   assert.match(p, /\{agir && \(\s*<section/, "les étapes s'affichent à qui a déjà un pass valable");
   assert.match(p, /<section id="mon-pps"/, "l'ancre du bouton ne mène plus nulle part");
-  assert.match(p, /<details className="group mt-4/);
+  assert.match(p, /<details className="group mt-\d/, "l'explication n'est plus repliée");
   assert.match(p, /\[&::-webkit-details-marker\]:hidden/, "Safari affiche un triangle orphelin");
   const c = codeNu("src/components/pps/PpsStatusCard.tsx");
   assert.match(c, /\{ancreSaisie && \(\s*<a href=\{ancreSaisie\}/);
