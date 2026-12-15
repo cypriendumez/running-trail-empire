@@ -16,6 +16,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, Phone, CheckCircle2 } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { SectionReglage } from "./Section";
 
 const TX: Record<string, Record<string, string>> = {
   fr: { titre: "Contact d'urgence", desc: "La personne à prévenir pendant une sortie : l'enregistrement lui prépare un SMS avec ton lien de suivi en direct. Pacevo n'appelle et n'écrit à personne tout seul.", nom: "Prénom Nom", nomPh: "Jean Dupont", tel: "Téléphone", enregistrer: "Enregistrer le contact", ok: "Contact enregistré.", ko: "Contact non enregistré — réessaie.", appeler: "Appeler" },
@@ -49,10 +50,8 @@ export function ContactUrgence({ initial }: { initial: { nom: string; tel: strin
 
   const champ = "w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm transition-colors focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-100";
   return (
-    <section id="contact-urgence" className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-      <h2 className="text-base font-semibold text-zinc-900">{t("titre")}</h2>
-      <p className="mt-0.5 text-sm text-zinc-500">{t("desc")}</p>
-      <div className="mt-4 grid max-w-xl gap-3 sm:grid-cols-2">
+    <SectionReglage id="contact-urgence" className="scroll-mt-20" titre={t("titre")} desc={t("desc")}>
+      <div className="grid max-w-xl gap-3 sm:grid-cols-2">
         <label htmlFor={`${id}-n`} className="block">
           <span className="mb-1 block text-[13px] font-semibold text-zinc-600">{t("nom")}</span>
           <input id={`${id}-n`} value={nom} onChange={(e) => setNom(e.target.value)} placeholder={t("nomPh")} autoComplete="off" className={champ} />
@@ -74,6 +73,6 @@ export function ContactUrgence({ initial }: { initial: { nom: string; tel: strin
           </a>
         )}
       </div>
-    </section>
+    </SectionReglage>
   );
 }

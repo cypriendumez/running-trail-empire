@@ -324,11 +324,13 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
           {selected && (
             <motion.div
               key={selected.id}
-              initial={{ x: 360, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: 360, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 320, damping: 32 }}
-              className="w-[340px] flex-shrink-0 bg-white border-l border-zinc-200 flex flex-col overflow-hidden shadow-2xl"
+              initial={{ y: 16, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 16, opacity: 0 }}
+              transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+              // ⚠️ SUR TÉLÉPHONE, UNE FEUILLE EN BAS DE L'ÉCRAN (15/12/2026) : la colonne de 340 px
+              // ne laissait que 35 px de carte sur un écran de 375. À partir de sm, la colonne revient.
+              className="fixed inset-x-0 bottom-0 z-[1100] flex max-h-[78vh] flex-col overflow-hidden rounded-t-2xl border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-xl sm:static sm:z-auto sm:max-h-none sm:w-[340px] sm:flex-shrink-0 sm:rounded-none sm:border-l sm:border-t-0 sm:pb-0"
             >
               {/* Header */}
               <div className="p-5 border-b border-zinc-100">
@@ -365,10 +367,10 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
               {/* Stats */}
               <div className="grid grid-cols-2 gap-px bg-zinc-100">
                 {[
-                  { icon: <Zap className="w-3.5 h-3.5 text-emerald-500" />, label: d["l.distance"], value: `${selected.distance_km} km` },
-                  { icon: <Mountain className="w-3.5 h-3.5 text-amber-500" />, label: "D+", value: (selected.elevation_gain_m ?? 0) > 0 ? `+${Number(selected.elevation_gain_m).toLocaleString(lang)} m` : "—" },
-                  { icon: <Calendar className="w-3.5 h-3.5 text-blue-500" />, label: d["l.date"], value: selected.date?.startsWith("2099") ? d["dateTBD"] : formatDateCivile(selected.date, lang, { weekday: "long", day: "numeric", month: "long" }) },
-                  { icon: <MapPin className="w-3.5 h-3.5 text-red-400" />, label: d["l.place"], value: selected.city ? `${selected.city}${selected.department ? ` (${selected.department})` : ""}` : (selected.department || "—") },
+                  { icon: <Zap className="w-3.5 h-3.5 text-zinc-400" />, label: d["l.distance"], value: `${selected.distance_km} km` },
+                  { icon: <Mountain className="w-3.5 h-3.5 text-zinc-400" />, label: "D+", value: (selected.elevation_gain_m ?? 0) > 0 ? `+${Number(selected.elevation_gain_m).toLocaleString(lang)} m` : "—" },
+                  { icon: <Calendar className="w-3.5 h-3.5 text-zinc-400" />, label: d["l.date"], value: selected.date?.startsWith("2099") ? d["dateTBD"] : formatDateCivile(selected.date, lang, { weekday: "long", day: "numeric", month: "long" }) },
+                  { icon: <MapPin className="w-3.5 h-3.5 text-zinc-400" />, label: d["l.place"], value: selected.city ? `${selected.city}${selected.department ? ` (${selected.department})` : ""}` : (selected.department || "—") },
                 ].map(m => (
                   <div key={m.label} className="bg-white p-3">
                     <div className="flex items-center gap-1.5 text-xs text-zinc-400 font-medium mb-0.5">

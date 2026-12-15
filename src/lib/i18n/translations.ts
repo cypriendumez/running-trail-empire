@@ -704,7 +704,7 @@ export const T: Record<Lang, Dict> = {
     "map.osm": "Pacevo · Daten © OpenStreetMap", "auth.emailPh": "du@beispiel.de",
     "set.title": "Einstellungen", "set.subtitle": "Verwalte dein Konto, deine Sicherheit und deine Einstellungen.",
     "tab.profile": "Profil", "tab.privacy": "Privatsphäre", "tab.security": "Sicherheit", "tab.notifications": "Benachrichtigungen",
-    "tab.preferences": "Einstellungen", "tab.connections": "Verbindungen", "tab.account": "Konto",
+    "tab.preferences": "Allgemein", "tab.connections": "Verbindungen", "tab.account": "Konto",
     "set.photo.title": "Profilbild", "set.photo.desc": "Es erscheint auf deinem Dashboard und bei deinem Coach.",
     "set.photo.change": "Bild ändern", "set.photo.hint": "JPG, PNG, WebP oder GIF · max. 5 MB",
     "set.color.title": "Profilfarbe", "set.color.desc": "Für deinen Avatar, wenn du kein Bild hast — überall in der App sichtbar.",
