@@ -9,11 +9,34 @@ import type { Lang } from "@/lib/i18n/translations";
 import type { CleProgramme } from "@/lib/plans/catalogue";
 import { PROGRAMMES } from "@/lib/plans/catalogue";
 import {
-  chronoEnParties, corpsObjectif, dateCibleParDefaut, decalerJour, partiesEnSecondes, verifierDemarrage,
+  chronoEnParties, corpsObjectif, dateCibleParDefaut, decalerJour, partiesEnSecondes, textesFormule, verifierDemarrage,
+  type FormulePlan,
 } from "@/lib/plans/demarrer";
 import type { PlansDict } from "./plansI18n";
 
 /** L'objectif à venir du coureur, lu au serveur ; « illisible » si la lecture a échoué. */
+
+/**
+ * CE QUE FAIT LA FORMULE DU COUREUR, en une phrase, et ce que l'abonnement ajoute
+ * (15/12/2026). Rien si le profil n'a pas pu être lu : mieux vaut se taire qu'annoncer
+ * la mauvaise formule.
+ */
+function LigneFormule({ formule, t, lang }: { formule: FormulePlan | null; t: PlansDict; lang: Lang }) {
+  if (!formule) return null;
+  const { lit, ajout } = textesFormule(formule, t, lang);
+  return (
+    <div className="mt-3 rounded-xl bg-zinc-50 px-3 py-2.5 text-[13px] leading-relaxed text-zinc-700 ring-1 ring-inset ring-zinc-200">
+      <p>{lit}</p>
+      {ajout && (
+        <p className="mt-1.5 text-zinc-600">
+          {ajout}{" "}
+          <Link href="/pricing" className="font-medium text-[#047857] underline underline-offset-2">{t.voirFormules}</Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export type ObjectifActuel = { race: string; raceDate: string; distanceKm: number | null } | "illisible" | null;
 
 const champCls = "w-full rounded-xl bg-white px-3 py-2.5 text-sm text-zinc-900 ring-1 ring-inset ring-zinc-200 outline-none transition-shadow placeholder:text-zinc-400 focus:ring-2 focus:ring-[#059669]";
@@ -32,10 +55,11 @@ const remplir = (gabarit: string, v: Record<string, string>) => gabarit.replace(
  * aujourd'hui + durée choisie ; chrono = estimation VMA affichée comme telle, ou vide.
  */
 export function DemarrerPlan({
-  cle, semaines, t, lang, aujourdhui, objectifActuel, chronoEstime, vma, ouvertAuDepart,
+  cle, semaines, t, lang, aujourdhui, objectifActuel, chronoEstime, vma, ouvertAuDepart, formule,
 }: {
   cle: CleProgramme; semaines: number; t: PlansDict; lang: Lang; aujourdhui: string;
   objectifActuel: ObjectifActuel; chronoEstime: number | null; vma: number | null; ouvertAuDepart: boolean;
+  formule: FormulePlan | null;
 }) {
   const router = useRouter();
   const distanceKm = PROGRAMMES[cle].distanceKm!;
@@ -115,6 +139,7 @@ export function DemarrerPlan({
         <div className="min-w-0 flex-1">
           <h2 className="text-[15px] font-semibold tracking-tight text-zinc-900">{t.brancherTitre}</h2>
           <p className="mt-0.5 text-[13px] leading-relaxed text-zinc-500">{t.brancherTexte}</p>
+          <LigneFormule formule={formule} t={t} lang={lang} />
         </div>
         <button type="button" onClick={() => setOuvert(true)} className={btnClass("primary", "md", "w-full sm:w-auto")}>
           <Play className="h-4 w-4" /> {t.demarrerCePlan}
@@ -138,6 +163,7 @@ export function DemarrerPlan({
       <header>
         <h2 id="demarrer-titre" className="text-[15px] font-semibold tracking-tight text-zinc-900">{t.brancherTitre}</h2>
         <p className="mt-0.5 text-[13px] leading-relaxed text-zinc-500">{t.brancherTexte}</p>
+        <LigneFormule formule={formule} t={t} lang={lang} />
       </header>
 
       {objectifActuel && (

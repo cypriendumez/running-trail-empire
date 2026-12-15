@@ -1,4 +1,6 @@
 import { PROGRAMMES, type CleProgramme } from "@/lib/plans/catalogue";
+import { PRIX_AFFICHES, euros } from "@/lib/billing/prix";
+import type { Acces, LecturePlan } from "@/lib/billing/access";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  DÉMARRER UN PLAN = FIXER L'OBJECTIF DE COURSE DU COACH (15/12/2026).
@@ -90,4 +92,42 @@ export function corpsObjectif(o: {
     raceDate: o.raceDate,
     officielle: nom.length > 0,
   };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  CE QUE FAIT LA FORMULE DU COUREUR, DIT SOUS LE BOUTON (15/12/2026).
+//
+//  Cyprien : « tout le monde peut avoir accès aux plans même sans abonnement. Sans
+//  abonnement : pas spécifique du tout, il met son objectif et on lui crée des séances
+//  faisables. Avec l'abonnement : des séances bien plus spécifiques, qui analysent ses
+//  anciennes séances, son sommeil… ». Le moteur fait déjà cette différence
+//  (`lectureDuCoach` → `buildAthleteContext({ objectifSeul | essentielle })`) ; l'écran,
+//  lui, promettait à tous un plan « ajusté chaque jour à ta forme ».
+//
+//  ⚠️ LES PRIX VIENNENT DE `lib/billing/prix`, jamais d'un nombre recopié dans un libellé.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** La formule vue par l'écran des plans : ce que lit son plan, et l'essai restant. */
+export type FormulePlan = { lecture: LecturePlan; etat: Acces; joursEssai: number | null };
+
+/** Les libellés utilisés (sous-ensemble de `PlansDict`, `app/dashboard/plans/plansI18n`). */
+export type TextesFormule = Record<
+  "formuleObjectif" | "formuleEssentielle" | "formuleComplete" | "formuleEssai" | "ajoutGratuit" | "ajoutStarter" | "ajoutEssai", string>;
+
+/**
+ * La phrase « ce que fait ta formule » et, s'il y a lieu, « ce que l'abonnement ajoute ».
+ * `ajout` est `null` pour Premium : il n'y a rien au-dessus.
+ */
+export function textesFormule(f: FormulePlan, t: TextesFormule, lang: string): { lit: string; ajout: string | null } {
+  const v = {
+    starter: euros(PRIX_AFFICHES.starter.mois, lang),
+    premium: euros(PRIX_AFFICHES.premium.mois, lang),
+    n: String(f.joursEssai ?? ""),
+  };
+  const r = (g: string) => g.replace(/\{(\w+)\}/g, (_, k: keyof typeof v) => v[k] ?? "");
+  if (f.lecture === "objectif") return { lit: r(t.formuleObjectif), ajout: r(t.ajoutGratuit) };
+  if (f.lecture === "essentielle") return { lit: r(t.formuleEssentielle), ajout: r(t.ajoutStarter) };
+  // Lecture complète : l'essai le dit (et dit ce qui suit), Premium n'a rien à ajouter.
+  if (f.etat === "essai" && f.joursEssai != null) return { lit: r(t.formuleEssai), ajout: r(t.ajoutEssai) };
+  return { lit: r(t.formuleComplete), ajout: null };
 }

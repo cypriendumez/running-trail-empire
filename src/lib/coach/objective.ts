@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { autoCoachForUser } from "@/lib/ai/autoCoach";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -158,9 +160,24 @@ export async function setRaceObjective(admin: SupabaseClient, userId: string, in
     const { error: eEtat } = await admin.from("notifications")
       .delete().eq("user_id", userId).eq("type", "auto_coach_state");
     if (eEtat) console.error("[objectif] coach auto non débloqué, le plan ne sera pas régénéré :", eEtat.message);
-    const { data: creds } = await admin.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", userId).single();
-    if (creds?.intervals_athlete_id && creds?.intervals_api_key) {
-      await autoCoachForUser(admin, { userId, athleteId: String(creds.intervals_athlete_id), apiKey: String(creds.intervals_api_key) });
+    // ⚠️ LE PLAN SE RECONSTRUIT AUSSI SANS MONTRE (15/12/2026). La régénération n'avait lieu
+    // que si intervals.icu était relié : un coureur sans montre qui pressait « Démarrer ce
+    // plan » (page Plans) voyait ses séances auto à venir PURGÉES juste au-dessus, et son
+    // calendrier restait VIDE jusqu'au filet de nuit (3 h 30). Or le plan glissant ne dépend
+    // pas de la montre : `autoCoachForUser` le construit pour tout le monde (gratuit : sur
+    // l'objectif seul) et n'envoie au poignet que si une montre est reliée ET la formule le
+    // permet. Même appel que le cron de nuit : identifiants au sens de `identifiantsDe`
+    // (une clé collée ne relie plus la montre après le 31/12/2026), sinon `null`.
+    const { data: creds, error: eCreds } = await admin.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", userId).maybeSingle();
+    // Lecture en panne : on ne reconstruit PAS. Sans savoir si une montre est reliée, un plan
+    // bâti « sans montre » laisserait au poignet d'un abonné les séances de l'ancien objectif ;
+    // la synchro suivante (2 min) ou le filet de nuit reconstruiront avec les bons identifiants.
+    if (eCreds) {
+      await journaliserEchecUneFois(admin, { source: "objectif", userId, message: `Identifiants de montre illisibles, plan non reconstruit : ${eCreds.code ?? "?"} ${eCreds.message}` });
+    } else {
+      const ids = identifiantsDe(creds ?? null);
+      const r = await autoCoachForUser(admin, { userId, athleteId: ids?.athleteId ?? null, apiKey: ids?.apiKey ?? null });
+      if (!r.processed && r.reason !== "essai_expire") console.error("[objectif] plan non reconstruit :", r.reason ?? "?");
     }
   } catch { /* best-effort : l'objectif reste enregistré quoi qu'il arrive */ }
 
