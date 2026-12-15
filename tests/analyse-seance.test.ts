@@ -585,7 +585,7 @@ test("le jour de la course visée, la séance est jugée comme la course, pas co
   // La route : objectif lu avec le reste, course prioritaire sur la séance du coach, mémoire marquée.
   const src = codeOf("src/app/api/ai/analyse-seance/route.ts");
   assert.match(src, /course \? \{ type: TYPE_COURSE, titre: course\.nom \|\| null, detail: null \}\s*: p \?/, "la séance du coach passe encore avant la course");
-  assert.match(src, /complete: complet, lang, course: course != null, entiere: true \}/, "l'analyse mémorisée ne dit pas si elle a reconnu la course");
+  assert.match(src, /complete: complet, lang, course: course != null, entiere: true, redaction: 2 \}/, "l'analyse mémorisée ne dit pas si elle a reconnu la course");
 });
 
 test("une analyse coupée n'est ni mémorisée ni resservie (15/12/2026)", () => {
@@ -598,9 +598,9 @@ test("une analyse coupée n'est ni mémorisée ni resservie (15/12/2026)", () =>
   assert.equal(texteInacheve("Tu as couru à « allure seuil »"), false);
   assert.equal(texteInacheve(""), true);
   const src = codeOf("src/app/api/ai/analyse-seance/route.ts");
-  assert.match(src, /const memoCoupe = !memoEntiere && texteInacheve\(memo\?\.body\);/, "la mémoire coupée n'est plus détectée, ou une analyse marquée entière est rejugée au texte (boucle de repaiement)");
+  assert.match(src, /const memoCoupe = \(!memoEntiere && texteInacheve\(memo\?\.body\)\) \|\| memoEnLettres;/, "la mémoire coupée n'est plus détectée, ou une analyse marquée entière est rejugée au texte (boucle de repaiement)");
   assert.match(src, /const memoEntiere = \(memo\?\.data as [^;]*\)\?\.entiere === true;/, "le marqueur d'analyse entière n'est plus lu");
-  assert.match(src, /course: course != null, entiere: true \}/, "une analyse finie n'est plus marquée entière : sans point final, elle serait repayée à chaque ouverture");
+  assert.match(src, /course: course != null, entiere: true, redaction: 2 \}/, "une analyse finie n'est plus marquée entière : sans point final, elle serait repayée à chaque ouverture");
   assert.match(src, /if \(memo\?\.body && !memoCoupe && /, "une analyse mémorisée coupée est resservie");
   assert.ok(!/memo\?\.body \? resservir\(\)/.test(src), "un repli ressert encore une analyse coupée");
   const iCoupe = src.indexOf("if (r.tronquee === true) {");
@@ -608,6 +608,19 @@ test("une analyse coupée n'est ni mémorisée ni resservie (15/12/2026)", () =>
   assert.ok(iCoupe > 0 && iCoupe < iInsert, "une réponse coupée est mémorisée");
   assert.match(src.slice(iCoupe, iCoupe + 700), /return NextResponse\.json\(\{ ok: true, texte, memorise: false, tronquee: true/, "la réponse coupée n'est plus renvoyée avant la mémorisation");
   assert.match(src, /budget\(0, complet \? \d{3,} : \d{3,}\)/, "le raisonnement mange de nouveau la réponse");
+});
+
+test("l'analyse écrit ses chiffres en chiffres et tutoie (15/12/2026)", () => {
+  // Vu en production : « dix virgule zéro un kilomètres en quarante-neuf minutes », à la troisième
+  // personne. La règle « aucun chiffre qui ne figure pas » était lue à la lettre.
+  const faits = faitsDeSeance(SEANCE, { fcMax: 200 }, [], null);
+  for (const complet of [true, false]) {
+    const invite = inviteAnalyse(faits, "fr", complet);
+    assert.match(invite, /s'écrivent EN CHIFFRES/, "rien n'empêche plus les nombres en toutes lettres");
+    assert.match(invite, /Parle DIRECTEMENT à l'athlète, à la deuxième personne/, "rien n'impose plus de s'adresser à l'athlète");
+  }
+  const src = codeOf("src/app/api/ai/analyse-seance/route.ts");
+  assert.match(src, /const memoEnLettres = memoRedaction < 2 && !!memo\?\.body && !\/\\d\/\.test\(memo\.body\);/, "les analyses écrites en toutes lettres ne sont plus refaites");
 });
 
 console.log(`\n${passed} test(s) d'analyse passé(s), ${fails.length} échec(s)`);

@@ -146,6 +146,12 @@ export function inviteAnalyse(faits: FaitsSeance, lang: Lang, complet: boolean):
     "",
     "RÈGLES ABSOLUES :",
     "- N'écris AUCUN chiffre qui ne figure pas ci-dessous. Aucune estimation, aucun ordre de grandeur.",
+    // ⚠️ SANS RAISONNEMENT, LA RÈGLE CI-DESSUS ÉTAIT LUE À LA LETTRE (15/12/2026) : le modèle écrivait
+    // « dix virgule zéro un kilomètres », « quatre minutes cinquante-cinq », et parlait de l'athlète
+    // à la troisième personne en récitant tous les faits. Ces trois lignes le lui interdisent.
+    "- Les chiffres fournis s'écrivent EN CHIFFRES, comme ci-dessous (« 10,01 km », « 4'55/km », « 170 bpm ») : jamais en toutes lettres.",
+    "- Parle DIRECTEMENT à l'athlète, à la deuxième personne (« tu as couru… ») : jamais « une course a eu lieu » ni « l'athlète ».",
+    "- Ne récite pas les faits un à un : garde ceux qui expliquent la séance, et dis ce qu'ils signifient.",
     "- Ce qui est listé comme inconnu doit être DIT inconnu, jamais comblé.",
     ...(faits.exploitable ? [] : [
       "- ⚠️ CETTE SÉANCE N'EST PAS INTERPRÉTABLE (voir ce qu'on ne sait pas). Dis-le en une",
