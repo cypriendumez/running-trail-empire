@@ -92,7 +92,12 @@ export async function POST(req: Request) {
   // elle n'est JAMAIS rejugée par la forme du texte, sinon une analyse finie sans point final
   // serait repayée à chaque ouverture. Seules les anciennes, sans marqueur, sont jugées au texte.
   const memoEntiere = (memo?.data as { entiere?: boolean } | null | undefined)?.entiere === true;
-  const memoCoupe = !memoEntiere && texteInacheve(memo?.body);
+  // ⚠️ ÉCRITE SANS AUCUN CHIFFRE = LE DÉFAUT DU 15/12/2026 (nombres en toutes lettres, avant
+  // `redaction: 2`). Réécrite une fois ; une ligne `redaction: 2` n'est jamais rejugée ainsi
+  // (une séance non interprétable peut légitimement n'avoir aucun chiffre).
+  const memoRedaction = (memo?.data as { redaction?: number } | null | undefined)?.redaction ?? 1;
+  const memoEnLettres = memoRedaction < 2 && !!memo?.body && !/\d/.test(memo.body);
+  const memoCoupe = (!memoEntiere && texteInacheve(memo?.body)) || memoEnLettres;
   if (memo?.body && !memoCoupe && (memoComplet || !complet) && (memoCourse || !(await estJourDeCourse(supabase, user.id, workoutId)))) return resservir();
 
   // ── 2. Verrou d'abonnement — APRÈS le cache, AVANT le modèle.
@@ -265,7 +270,7 @@ export async function POST(req: Request) {
   const ligne = {
     title: `Analyse — ${String(s.date).slice(0, 10)}`,
     body: texte,
-    data: { workout_id: workoutId, date: String(s.date).slice(0, 10), complete: complet, lang, course: course != null, entiere: true },
+    data: { workout_id: workoutId, date: String(s.date).slice(0, 10), complete: complet, lang, course: course != null, entiere: true, redaction: 2 },
   };
   // L'analyse essentielle remplacée par la complète : la MÊME ligne, pas une seconde — la
   // lecture du cache n'en prend qu'une, au hasard de l'ordre de la base.
