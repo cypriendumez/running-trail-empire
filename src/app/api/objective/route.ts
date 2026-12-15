@@ -1,7 +1,10 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { normaliserHeure } from "@/lib/races/heure";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { aujourdhui, fuseauOuDefaut, jourCivilExiste } from "@/lib/time/fuseau";
+import { decaleJour } from "@/lib/streak/compute";
 import { emailEditeur } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { setRaceObjective } from "@/lib/coach/objective";
@@ -42,7 +45,13 @@ export async function POST(req: Request) {
 
   if (!race) return NextResponse.json({ error: "Nom de la course requis" }, { status: 400 });
   if (!(distanceKm > 0) || distanceKm > 500) return NextResponse.json({ error: "Distance invalide" }, { status: 400 });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raceDate)) return NextResponse.json({ error: "Date invalide" }, { status: 400 });
+  if (!jourCivilExiste(raceDate)) return NextResponse.json({ error: "Date invalide" }, { status: 400 });
+  // ⚠️ UNE COURSE DÉJÀ PASSÉE N'EST PAS UN OBJECTIF (15/12/2026) : la route l'acceptait, et le
+  // coach aurait périodisé vers une date révolue. Le jour même reste permis (jour de course),
+  // dans le fuseau du coureur. Au-delà de 3 ans, c'est une faute de frappe sur l'année.
+  const jour = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+  if (raceDate < jour) return NextResponse.json({ error: "Cette date est déjà passée" }, { status: 400 });
+  if (raceDate > decaleJour(jour, 3 * 366)) return NextResponse.json({ error: "Date trop lointaine" }, { status: 400 });
   if (targetSeconds == null || targetSeconds <= 0) return NextResponse.json({ error: "Temps visé invalide (hh:mm:ss)" }, { status: 400 });
 
   const admin = createAdminClient();

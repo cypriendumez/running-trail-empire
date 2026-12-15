@@ -58,6 +58,9 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const workoutId = String((body as { workoutId?: unknown })?.workoutId ?? "").trim();
   if (!workoutId) return NextResponse.json({ error: "workoutId manquant" }, { status: 400 });
+  // Un identifiant qui n'est pas un UUID faisait échouer la requête Postgres : 500 « Séance
+  // illisible », comme une panne (15/12/2026). C'est une demande invalide : 400.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workoutId)) return NextResponse.json({ error: "workoutId invalide" }, { status: 400 });
 
   // ── 1. La réponse mémorisée d'abord : elle évite l'appel ET le verrou n'a pas à
   //       repayer un texte déjà produit pour cet athlète.
