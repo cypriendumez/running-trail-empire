@@ -12,7 +12,8 @@ import { repereDuJourCoureur } from "@/lib/time/fuseau";
 
 /** D'où vient la VMA affichée (dates au format AAAA-MM-JJ). */
 export type SourceVma =
-  | { type: "seances"; date: string | null; km: number | null }
+  /** `jusquAu` : le DERNIER jour où cet effort compte encore (`dernierJourEffort`), sauf effort meilleur d'ici là. */
+  | { type: "seances"; date: string | null; km: number | null; jusquAu?: string | null }
   /** Estimée depuis les sorties récentes (`vmaEstimeeDesSorties`) : aucun effort maximal mesuré. */
   | { type: "estimee" }
   | { type: "test"; date: string | null }
@@ -33,6 +34,27 @@ export const PLAFOND_SEANCES_VMA = 500;
 /** Premier jour lu (« AAAA-MM-JJ ») : un jour de marge, la fenêtre exacte est appliquée par `effortDesSeances`. */
 export function debutFenetreVma(maintenant = repereDuJourCoureur()): string {
   return new Date(maintenant - (JOURS_VMA + 1) * 86400000).toISOString().slice(0, 10);
+}
+
+/**
+ * LE DERNIER JOUR OÙ UN EFFORT FONDE ENCORE LA VMA « SÉANCES » (« AAAA-MM-JJ »), d'après sa date civile.
+ *
+ * Cyprien, 15/12/2026 : « c'est normal que les prédictions ne bougent plus ? ». Oui : sa VMA de 19,5 km/h
+ * vient de son marathon de Lille du 25/10 (42,5 km en 2 h 41 min 36 s), son MEILLEUR effort des
+ * {@link JOURS_VMA} jours. Ses 10 km en 49 min ne le battent pas (et, à 80 % de la FC max, ne sont pas des
+ * efforts maximaux) : la VMA, donc les prédictions, restent les mêmes jusqu'à ce qu'il fasse mieux ou que
+ * le marathon sorte de la fenêtre. Mais la carte disait « recalculée à chaque synchro », ce qui fait
+ * attendre un chiffre qui bouge. Elle dit désormais jusqu'à quand ce chiffre tient.
+ *
+ * Même règle que `meilleurEffort` à l'instant `repereDuJourCoureur()` (fin du jour du coureur) : une
+ * séance datée D compte tant que `fin du jour − D ≤ JOURS_VMA jours`, soit jusqu'au jour D + JOURS_VMA − 1.
+ * `tests/predictions-figees.test.ts` vérifie que ce jour-là elle compte et que le lendemain elle ne compte plus.
+ */
+export function dernierJourEffort(date: string | null | undefined): string | null {
+  const j = String(date ?? "").slice(0, 10);
+  const t = Date.parse(`${j}T12:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(j) || !Number.isFinite(t)) return null;
+  return new Date(t + (JOURS_VMA - 1) * 86400000).toISOString().slice(0, 10);
 }
 
 /** Facteur d'acclimatation à la chaleur, déduit des séances elles-mêmes (jours ≥ 25 °C sur 30 jours),
@@ -140,7 +162,7 @@ export function vmaAffichee(i: {
   // D'OÙ VIENT LE CHIFFRE — sans quoi « 19,8 km/h » ne disait pas s'il suivait la forme
   // ou datait de six mois. Il la suit (recalculé à chaque affichage) ; on le montre.
   const source: SourceVma | null = calc.source === "séances" && effort
-    ? { type: "seances", date: effort.date, km: effort.distanceKm }
+    ? { type: "seances", date: effort.date, km: effort.distanceKm, jusquAu: dernierJourEffort(effort.date) }
     : calc.source === "séances" && seancesVma?.estimee ? { type: "estimee" }
     : calc.source === "test"
       ? { type: "test", date: String(i.baseline?.tested_at ?? "").slice(0, 10) || null }
