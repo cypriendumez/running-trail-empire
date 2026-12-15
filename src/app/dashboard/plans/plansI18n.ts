@@ -18,6 +18,8 @@ export type PlansDict = {
   phases: Record<"Reprise" | "Base" | "Développement" | "Spécifique" | "Affûtage", string>;
   decharge: string; marcheCourse: string; sansImpact: string; aucuneQualite: string;
   total: string; avertissement: string; complement: string;
+  /** Graphique de périodisation : titre, semaine la plus chargée, abréviation de « semaine ». */
+  graphTitre: string; pic: string; semAbrege: string;
   noms: Record<CleProgramme, string>;
   pitchs: Record<CleProgramme, string>;
   /** Démarrer un plan = fixer l'objectif de course du coach (lib/plans/demarrer). */
@@ -66,7 +68,8 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     colSemaine: "Sem.", colPhase: "Phase", colVolume: "Volume", colLongue: "Sortie longue", colQualite: "Qualité", colSansImpact: "Sans impact",
     phases: { "Reprise": "Reprise", "Base": "Base", "Développement": "Développement", "Spécifique": "Spécifique", "Affûtage": "Affûtage" },
     decharge: "décharge", marcheCourse: "Marche/course", sansImpact: "Volume sans impact", aucuneQualite: "—",
-    total: "Volume total", avertissement: "Ce plan part du volume que tu cours DÉJÀ. Si tu reprends après une coupure, repars plus bas que ce qu'il indique.",
+    total: "Volume total", avertissement: "Ce plan part du volume que tu cours déjà. Si tu reprends après une coupure, repars plus bas que ce qu'il indique.",
+    graphTitre: "Volume par semaine", pic: "Semaine la plus chargée", semAbrege: "S",
     complement: "En complément du coach",
     noms: NOMS_FR,
     pitchs: {
@@ -110,7 +113,8 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     colSemaine: "Wk", colPhase: "Phase", colVolume: "Volume", colLongue: "Long run", colQualite: "Quality", colSansImpact: "Impact-free",
     phases: { "Reprise": "Return", "Base": "Base", "Développement": "Build", "Spécifique": "Specific", "Affûtage": "Taper" },
     decharge: "deload", marcheCourse: "Walk/run", sansImpact: "Impact-free volume", aucuneQualite: "—",
-    total: "Total volume", avertissement: "This plan starts from the volume you ALREADY run. If you are coming back from a break, start lower than it says.",
+    total: "Total volume", avertissement: "This plan starts from the volume you already run. If you are coming back from a break, start lower than it says.",
+    graphTitre: "Volume per week", pic: "Biggest week", semAbrege: "W",
     complement: "Alongside the coach",
     noms: { km5: "5 kilometres", km10: "10 kilometres", semi: "Half marathon", marathon: "Marathon", trail: "Trail running", debutant: "Start running", vitesse: "Improve your speed", blessure: "Return after injury", poids: "Running for weight loss" },
     pitchs: {
@@ -154,7 +158,8 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     colSemaine: "Wo", colPhase: "Phase", colVolume: "Umfang", colLongue: "Langer Lauf", colQualite: "Qualität", colSansImpact: "Ohne Stoß",
     phases: { "Reprise": "Wiedereinstieg", "Base": "Grundlage", "Développement": "Aufbau", "Spécifique": "Spezifisch", "Affûtage": "Tapering" },
     decharge: "Entlastung", marcheCourse: "Geh/Lauf", sansImpact: "Umfang ohne Stoßbelastung", aucuneQualite: "—",
-    total: "Gesamtumfang", avertissement: "Dieser Plan geht von dem Umfang aus, den du BEREITS läufst. Nach einer Pause starte niedriger als angegeben.",
+    total: "Gesamtumfang", avertissement: "Dieser Plan geht von dem Umfang aus, den du bereits läufst. Nach einer Pause starte niedriger als angegeben.",
+    graphTitre: "Umfang pro Woche", pic: "Umfangreichste Woche", semAbrege: "W",
     complement: "Ergänzend zum Coach",
     noms: { km5: "5 Kilometer", km10: "10 Kilometer", semi: "Halbmarathon", marathon: "Marathon", trail: "Trailrunning", debutant: "Mit dem Laufen beginnen", vitesse: "Schneller werden", blessure: "Rückkehr nach Verletzung", poids: "Laufen zum Abnehmen" },
     pitchs: {
@@ -198,7 +203,8 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     colSemaine: "Sem.", colPhase: "Fase", colVolume: "Volumen", colLongue: "Tirada larga", colQualite: "Calidad", colSansImpact: "Sin impacto",
     phases: { "Reprise": "Retorno", "Base": "Base", "Développement": "Desarrollo", "Spécifique": "Específico", "Affûtage": "Afinamiento" },
     decharge: "descarga", marcheCourse: "Caminar/correr", sansImpact: "Volumen sin impacto", aucuneQualite: "—",
-    total: "Volumen total", avertissement: "Este plan parte del volumen que YA corres. Si vuelves de un parón, empieza más abajo de lo que indica.",
+    total: "Volumen total", avertissement: "Este plan parte del volumen que ya corres. Si vuelves de un parón, empieza más abajo de lo que indica.",
+    graphTitre: "Volumen por semana", pic: "Semana más cargada", semAbrege: "S",
     complement: "Junto al entrenador",
     noms: { km5: "5 kilómetros", km10: "10 kilómetros", semi: "Media maratón", marathon: "Maratón", trail: "Trail running", debutant: "Empezar a correr", vitesse: "Mejorar tu velocidad", blessure: "Volver tras una lesión", poids: "Correr para perder peso" },
     pitchs: {
@@ -242,7 +248,8 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     colSemaine: "Sem.", colPhase: "Fase", colVolume: "Volume", colLongue: "Longão", colQualite: "Qualidade", colSansImpact: "Sem impacto",
     phases: { "Reprise": "Retorno", "Base": "Base", "Développement": "Desenvolvimento", "Spécifique": "Específico", "Affûtage": "Afinamento" },
     decharge: "descarga", marcheCourse: "Caminhar/correr", sansImpact: "Volume sem impacto", aucuneQualite: "—",
-    total: "Volume total", avertissement: "Este plano parte do volume que JÁ corres. Se voltas de uma paragem, começa abaixo do que indica.",
+    total: "Volume total", avertissement: "Este plano parte do volume que já corres. Se voltas de uma paragem, começa abaixo do que indica.",
+    graphTitre: "Volume por semana", pic: "Semana mais carregada", semAbrege: "S",
     complement: "A par do treinador",
     noms: { km5: "5 quilómetros", km10: "10 quilómetros", semi: "Meia maratona", marathon: "Maratona", trail: "Trail running", debutant: "Começar a correr", vitesse: "Melhorar a velocidade", blessure: "Voltar após lesão", poids: "Correr para perder peso" },
     pitchs: {

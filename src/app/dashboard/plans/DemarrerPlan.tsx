@@ -16,7 +16,7 @@ import type { PlansDict } from "./plansI18n";
 /** L'objectif à venir du coureur, lu au serveur ; « illisible » si la lecture a échoué. */
 export type ObjectifActuel = { race: string; raceDate: string; distanceKm: number | null } | "illisible" | null;
 
-const champCls = "w-full rounded-xl bg-white px-3 py-2.5 text-sm text-zinc-900 ring-1 ring-inset ring-zinc-200 outline-none transition-shadow placeholder:text-zinc-400 focus:ring-2 focus:ring-[#059669]";
+const champCls = "w-full rounded-lg bg-white px-3 py-2.5 text-sm text-zinc-900 ring-1 ring-inset ring-zinc-200 outline-none transition-shadow placeholder:text-zinc-400 focus:ring-2 focus:ring-[#059669]";
 const libelleCls = "mb-1.5 block text-[13px] font-medium text-zinc-700";
 const aideCls = "mt-1.5 block text-[12px] leading-snug text-zinc-500";
 const caseChrono = "w-full min-w-0 bg-transparent p-0 text-center text-lg font-semibold tabular-nums text-zinc-900 outline-none placeholder:text-zinc-300 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
@@ -87,19 +87,19 @@ export function DemarrerPlan({
   // ── Succès : l'objectif est posé, on montre où le voir ──
   if (succes) {
     return (
-      <section aria-live="polite" className="rounded-2xl bg-emerald-50 p-4 ring-1 ring-inset ring-emerald-200 sm:p-5">
+      <section aria-live="polite" className="rounded-2xl bg-white p-4 ring-1 ring-inset ring-zinc-200 sm:p-5">
         <div className="flex items-start gap-3">
-          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[#059669] text-white">
-            <Check className="h-4 w-4" />
+          <span className="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#059669] text-white">
+            <Check className="h-3.5 w-3.5" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-semibold tracking-tight text-emerald-950">{remplir(t.succesTitre, { race: succes.race })}</h2>
-            <p className="mt-0.5 text-[13px] text-emerald-900/80">{dateLisible(succes.raceDate)}</p>
-            <p className="mt-2 text-[13px] leading-relaxed text-emerald-900">{t.succesTexte}</p>
+            <h2 className="text-[15px] font-semibold text-zinc-900">{remplir(t.succesTitre, { race: succes.race })}</h2>
+            <p className="mt-0.5 text-[13px] tabular-nums text-zinc-500">{dateLisible(succes.raceDate)}</p>
+            <p className="mt-2 text-[13px] leading-relaxed text-zinc-600">{t.succesTexte}</p>
             {succes.avertissements.map((a, i) => (
-              <p key={i} className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 ring-1 ring-inset ring-amber-200">{a}</p>
+              <p key={i} className="mt-2 border-l-2 border-amber-300 pl-3 text-[13px] leading-relaxed text-zinc-700">{a}</p>
             ))}
-            <Link href="/dashboard/calendrier" className={btnClass("primary", "sm", "mt-3.5")}>
+            <Link href="/dashboard/calendrier" className={btnClass("brand", "sm", "mt-4")}>
               <CalendarDays className="h-3.5 w-3.5" /> {t.voirCalendrier}
             </Link>
           </div>
@@ -111,12 +111,12 @@ export function DemarrerPlan({
   // ── Replié : une ligne qui dit ce que fait le bouton, et le bouton ──
   if (!ouvert) {
     return (
-      <section className="flex flex-col gap-3 rounded-2xl bg-white p-4 ring-1 ring-inset ring-zinc-200 sm:flex-row sm:items-center sm:gap-5 sm:p-5">
+      <section className="flex flex-col gap-3 border-y border-zinc-200 py-4 sm:flex-row sm:items-center sm:gap-6">
         <div className="min-w-0 flex-1">
-          <h2 className="text-[15px] font-semibold tracking-tight text-zinc-900">{t.brancherTitre}</h2>
-          <p className="mt-0.5 text-[13px] leading-relaxed text-zinc-500">{t.brancherTexte}</p>
+          <h2 className="text-[15px] font-semibold text-zinc-900">{t.brancherTitre}</h2>
+          <p className="mt-0.5 max-w-2xl text-[13px] leading-relaxed text-zinc-500">{t.brancherTexte}</p>
         </div>
-        <button type="button" onClick={() => setOuvert(true)} className={btnClass("primary", "md", "w-full sm:w-auto")}>
+        <button type="button" onClick={() => setOuvert(true)} className={btnClass("brand", "md", "w-full sm:w-auto")}>
           <Play className="h-4 w-4" /> {t.demarrerCePlan}
         </button>
       </section>
@@ -136,13 +136,13 @@ export function DemarrerPlan({
   return (
     <section aria-labelledby="demarrer-titre" className="rounded-2xl bg-white p-4 ring-1 ring-inset ring-zinc-200 sm:p-6">
       <header>
-        <h2 id="demarrer-titre" className="text-[15px] font-semibold tracking-tight text-zinc-900">{t.brancherTitre}</h2>
+        <h2 id="demarrer-titre" className="text-[15px] font-semibold text-zinc-900">{t.brancherTitre}</h2>
         <p className="mt-0.5 text-[13px] leading-relaxed text-zinc-500">{t.brancherTexte}</p>
       </header>
 
       {objectifActuel && (
-        <p className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[13px] leading-relaxed text-amber-900 ring-1 ring-inset ring-amber-200">
-          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+        <p className="mt-4 flex items-start gap-2 text-[13px] leading-relaxed text-zinc-700">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-amber-600" strokeWidth={1.5} />
           {objectifActuel === "illisible" ? t.objectifIllisible
             : remplir(t.objectifActuel, { race: objectifActuel.race, date: dateLisible(objectifActuel.raceDate) })}
         </p>
@@ -165,7 +165,7 @@ export function DemarrerPlan({
 
         <div>
           <span className={libelleCls}>{t.champChrono} · {kmTexte} km</span>
-          <div className="flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 ring-1 ring-inset ring-zinc-200 focus-within:ring-2 focus-within:ring-[#059669]">
+          <div className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 ring-1 ring-inset ring-zinc-200 focus-within:ring-2 focus-within:ring-[#059669]">
             {partie("h", t.heures, 99, "h")}
             <span aria-hidden className="pb-4 text-lg font-semibold text-zinc-300">:</span>
             {partie("m", t.minutes, 59, "min")}
@@ -190,7 +190,7 @@ export function DemarrerPlan({
             </p>
             <div className="flex gap-2">
               <button type="button" onClick={() => setConfirmation(false)} disabled={envoi} className={btnClass("ghost", "md", "flex-1 sm:flex-none")}>{t.annuler}</button>
-              <button type="button" onClick={enregistrer} disabled={envoi} className={btnClass("primary", "md", "flex-1 sm:flex-none")}>
+              <button type="button" onClick={enregistrer} disabled={envoi} className={btnClass("brand", "md", "flex-1 sm:flex-none")}>
                 {envoi ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {envoi ? t.enCours : t.ouiRemplacer}
               </button>
             </div>
@@ -198,7 +198,7 @@ export function DemarrerPlan({
         ) : (
           <>
             <p className="flex-1 text-[12px] leading-snug text-zinc-500">{t.repere}</p>
-            <button type="button" onClick={enregistrer} disabled={envoi} className={btnClass("primary", "md", "w-full sm:w-auto")}>
+            <button type="button" onClick={enregistrer} disabled={envoi} className={btnClass("brand", "md", "w-full sm:w-auto")}>
               {envoi ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} {envoi ? t.enCours : t.demarrerCePlan}
             </button>
           </>

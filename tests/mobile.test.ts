@@ -465,18 +465,21 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   assert.match(gr, /\? \(libre \? d\["md\.libre"\] : d\["md\.objectif"\]\)/, "le titre du bloc répète de nouveau le mode (« Allure »)");
 });
 
-test("sur téléphone, les plans d'entraînement se lisent en petites cartes et en liste empilée", () => {
+test("sur téléphone, les plans d'entraînement se lisent en lignes compactes et en liste empilée", () => {
   const src = codeNu("src/app/dashboard/plans/PlansView.tsx");
-  // 28/09/2026 : les cartes portent désormais les photos de la page d'accueil. Sur téléphone,
-  // une LISTE à vignettes (photo 112 px à gauche, texte à droite) : 4 plans par écran à
-  // 375 px, autant que les deux colonnes de petites cartes d'avant, et lisibles.
-  assert.match(src, /grid grid-cols-1 gap-2\.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3/, "la grille des plans a changé sur téléphone");
-  assert.match(src, /group relative flex overflow-hidden rounded-2xl [^"]*sm:flex-col sm:rounded-2xl/, "la carte n'est plus une ligne compacte sur téléphone");
-  assert.match(src, /relative h-auto w-28 flex-shrink-0 [^"]*sm:aspect-\[4\/3\] sm:w-full/, "la vignette photo n'est plus compacte sur téléphone");
-  assert.match(src, /flex min-w-0 flex-1 flex-col p-3\.5 sm:p-4/, "les cartes de plans ont repris un grand rembourrage sur téléphone");
-  // Le tableau des semaines (7 colonnes) ne tient pas en 375 px : une liste empilée le remplace.
-  assert.match(src, /space-y-1\.5 sm:hidden/, "la liste empilée des semaines a disparu sur téléphone");
-  assert.match(src, /hidden [^"]*sm:block/, "le tableau des semaines s'affiche aussi sur téléphone (7 colonnes en 375 px)");
+  // 15/12/2026 (« ça fait trop IA ») : la grille de grosses cartes photo devient UNE LISTE,
+  // une ligne par plan (distance en chiffres de dossard, nom, description, actions). Sur
+  // téléphone, la ligne garde un petit rembourrage et la photo n'apparaît qu'au détail.
+  const liste = src.slice(0, src.indexOf("const prog = PROGRAMMES[choisi];"));
+  assert.ok(liste.length > 0 && src.includes("const prog = PROGRAMMES[choisi];"), "la vue liste n'est plus repérable");
+  assert.match(liste, /<ul className="divide-y divide-zinc-100 overflow-hidden rounded-2xl/, "les plans ne sont plus une liste à lignes");
+  assert.match(liste, /<li key=\{cle\} className="group relative flex gap-4 px-4 py-4 [^"]*sm:px-5/, "les lignes de plans ont repris un grand rembourrage sur téléphone");
+  assert.doesNotMatch(liste, /<img/, "la liste des plans affiche de nouveau une photo par plan (grosses cartes)");
+  assert.doesNotMatch(liste, /grid-cols-3/, "la liste des plans est redevenue une grille de cartes");
+  // Le tableau des semaines (5 colonnes, 640 px) ne tient pas en 375 px : une liste empilée le remplace.
+  assert.match(src, /<ul className="divide-y divide-zinc-100 border-t border-zinc-200 sm:hidden">/, "la liste empilée des semaines a disparu sur téléphone");
+  assert.match(src, /hidden [^"]*sm:block/, "le tableau des semaines s'affiche aussi sur téléphone (5 colonnes en 375 px)");
+  assert.match(src, /min-w-\[640px\]/, "le tableau des semaines n'a plus de largeur minimale (colonnes écrasées)");
 });
 
 test("les libellés de la barre existent dans les cinq langues", () => {

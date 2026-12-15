@@ -19,13 +19,17 @@ import { useFuseau } from "@/lib/time/FuseauProvider";
 import { PPS_T } from "@/lib/pps/ppsI18n";
 import { PPS_URL, ppsVerdict, type PpsStatus, type PpsVerdict } from "@/lib/pps/status";
 
-/** Palette par verdict : le vert ne doit jamais servir à annoncer une échéance ratée. */
-const TON: Record<PpsVerdict["kind"], { bg: string; ring: string; fg: string; icon: typeof ShieldCheck }> = {
-  valide:             { bg: "bg-emerald-50",  ring: "ring-emerald-200/70", fg: "text-emerald-700", icon: ShieldCheck },
-  licencie:           { bg: "bg-emerald-50",  ring: "ring-emerald-200/70", fg: "text-emerald-700", icon: ShieldCheck },
-  inconnu:            { bg: "bg-amber-50",    ring: "ring-amber-200/70",   fg: "text-amber-700",   icon: ShieldQuestion },
-  expire:             { bg: "bg-rose-50",     ring: "ring-rose-200/70",    fg: "text-rose-700",    icon: ShieldAlert },
-  expireAvantCourse:  { bg: "bg-rose-50",     ring: "ring-rose-200/70",    fg: "text-rose-700",    icon: ShieldAlert },
+/**
+ * Couleur par verdict : le vert ne doit jamais servir à annoncer une échéance ratée.
+ * (Refonte du 15/12/2026, « ça fait trop IA ».) La carte elle-même reste blanche : seule
+ * l'icône porte le verdict — un fond rose ou ambre plein criait.
+ */
+const TON: Record<PpsVerdict["kind"], { fg: string; icon: typeof ShieldCheck }> = {
+  valide:             { fg: "text-emerald-600", icon: ShieldCheck },
+  licencie:           { fg: "text-emerald-600", icon: ShieldCheck },
+  inconnu:            { fg: "text-amber-600",   icon: ShieldQuestion },
+  expire:             { fg: "text-rose-600",    icon: ShieldAlert },
+  expireAvantCourse:  { fg: "text-rose-600",    icon: ShieldAlert },
 };
 
 export function usePpsTextes() {
@@ -59,18 +63,16 @@ export function PpsStatusCard({
   const doitAgir = v.kind === "inconnu" || v.kind === "expire" || v.kind === "expireAvantCourse";
 
   return (
-    <div className={`rounded-2xl ${ton.bg} ring-1 ${ton.ring} ${compact ? "p-3.5" : "p-5"}`}>
+    <div className={`rounded-2xl bg-white ring-1 ring-inset ring-zinc-200 ${compact ? "p-3.5" : "p-4 sm:p-5"}`}>
       <div className="flex items-start gap-3">
-        <span className={`mt-0.5 flex ${compact ? "h-8 w-8" : "h-10 w-10"} flex-shrink-0 items-center justify-center rounded-xl bg-white/70 ${ton.fg}`}>
-          <Icon className={compact ? "h-4 w-4" : "h-5 w-5"} />
-        </span>
+        <Icon aria-hidden strokeWidth={1.5} className={`mt-0.5 flex-shrink-0 ${ton.fg} ${compact ? "h-4 w-4" : "h-5 w-5"}`} />
         <div className="min-w-0 flex-1">
-          <p className={`font-semibold ${ton.fg} ${compact ? "text-[13px]" : "text-[15px]"} leading-snug`}>{titre}</p>
+          <p className={`font-semibold ${v.kind === "expire" || v.kind === "expireAvantCourse" ? "text-rose-700" : "text-zinc-900"} ${compact ? "text-[13px]" : "text-[15px]"} leading-snug`}>{titre}</p>
           {v.kind === "inconnu" && <p className="mt-0.5 text-[13px] text-zinc-600">{t.vInconnuAide}</p>}
           {/* Le rappel accompagne TOUT verdict chiffré : nous ne vérifions rien auprès
               de la fédération, et l'athlète doit le savoir avant de s'y fier. */}
           {v.kind !== "licencie" && v.kind !== "inconnu" && (
-            <p className="mt-1 text-[11.5px] leading-relaxed text-zinc-500">{t.avertissement}</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-zinc-500">{t.avertissement}</p>
           )}
         </div>
         {/* Le tarif et la durée sont annoncés par le bandeau de la page PPS : les répéter
@@ -79,20 +81,20 @@ export function PpsStatusCard({
       {/* Les gestes sous la carte, sur toute sa largeur : dans la colonne du texte, le
           bouton passait sur deux lignes au téléphone. */}
       {showCta && doitAgir && (
-        <div className={`mt-3 flex gap-2 ${compact ? "flex-wrap items-center pl-11" : "flex-col sm:flex-row sm:flex-wrap sm:items-center sm:pl-[52px]"}`}>
+        <div className={`mt-3 flex gap-2 ${compact ? "flex-wrap items-center pl-7" : "flex-col sm:flex-row sm:flex-wrap sm:items-center sm:pl-8"}`}>
           <a href={PPS_URL} target="_blank" rel="noopener noreferrer"
-             className="inline-flex items-center justify-center gap-1.5 min-h-10 rounded-xl bg-zinc-900 px-3.5 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-zinc-800">
+             className="inline-flex items-center justify-center gap-1.5 min-h-10 rounded-xl bg-[#059669] px-3.5 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#047857]">
             {t.cta} <ExternalLink className="h-3.5 w-3.5" />
           </a>
           {ancreSaisie && (
             <a href={ancreSaisie}
-               className={`inline-flex items-center justify-center gap-1.5 min-h-10 rounded-xl bg-white/70 px-3.5 py-2.5 text-[13px] font-semibold ring-1 ring-inset ${ton.ring} ${ton.fg} transition-colors hover:bg-white`}>
+               className="inline-flex items-center justify-center gap-1.5 min-h-10 rounded-xl bg-white px-3.5 py-2.5 text-[13px] font-semibold text-zinc-700 ring-1 ring-inset ring-zinc-200 transition-colors hover:bg-zinc-50">
               {v.kind === "inconnu" ? t.dejaUnPass : t.verifTitre} <ArrowDown className="h-3.5 w-3.5" />
             </a>
           )}
           {onMasquer && (
             <button type="button" onClick={onMasquer}
-                    className={`inline-flex items-center justify-center min-h-10 rounded-xl bg-white/70 px-3 py-2 text-[12px] font-semibold ring-1 ring-inset ${ton.ring} ${ton.fg} transition-colors hover:bg-white`}>
+                    className="inline-flex items-center justify-center min-h-10 rounded-xl px-3 py-2 text-[12px] font-semibold text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900">
               {t.masquer}
             </button>
           )}
