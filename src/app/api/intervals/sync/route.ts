@@ -1,5 +1,5 @@
 export const dynamic = "force-dynamic";
-import { fetchIntervals, pauseRestante, PAUSE_PAR_DEFAUT_S } from "@/lib/intervals/limite";
+import { fetchIntervals, pauseRestante, PAUSE_PAR_DEFAUT_S, estCoupureReseau } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -85,10 +85,19 @@ export async function GET(req: Request) {
   let activitiesRes: Response, wellnessRes: Response;
   try {
     [activitiesRes, wellnessRes] = await Promise.all([lireIcu("activities"), lireIcu("wellness")]);
-  } catch {
-    // Passager par nature (estCoupureReseau) : console seulement, le passage suivant réessaie.
-    console.warn("[intervals/sync] intervals.icu injoignable");
-    return echec("injoignable", "Intervals.icu ne répond pas pour le moment.", 503);
+  } catch (e) {
+    // Une COUPURE (délai dépassé, connexion refusée) est passagère : console seulement, le
+    // passage suivant réessaie. Toute autre exception est un défaut de Pacevo : elle se
+    // journalise, sinon la synchro raterait à chaque clic sans que personne le voie.
+    if (estCoupureReseau(e)) {
+      console.warn("[intervals/sync] intervals.icu injoignable");
+      return echec("injoignable", "Intervals.icu ne répond pas pour le moment.", 503);
+    }
+    await journaliserEchecUneFois(null, {
+      source: "synchro", userId: user.id, url: "/api/intervals/sync",
+      message: `Appel à intervals.icu en échec : ${e instanceof Error ? `${e.name} ${e.message}` : String(e)}`,
+    });
+    return echec("serveur", "La synchronisation n'a pas abouti.", 500);
   }
   const existingWorkoutsResult = await supabase.from("workouts").select("id, date, title, external_id")
     .eq("user_id", user.id).gte("date", oldest).lte("date", newest);
@@ -214,17 +223,19 @@ export async function GET(req: Request) {
         // Le lot est repris séance par séance : c'est la cause de CHAQUE refus qui compte.
         for (const p of toInsert) {
           const { error: eInsert } = await supabase.from("workouts").insert(p);
-          let e2 = eInsert;
+          let e2: { code?: string; message: string } | null = eInsert;
           // ⚠️ 23505 : la séance EXISTE déjà (index unique user_id, external_id). Deux
           // synchronisations se sont croisées — double clic sur « Synchroniser », la page et
           // AutoSync, ou l'alerte d'intervals.icu. Ce n'est ni un refus ni une nouveauté : on
           // met à jour la ligne existante, comme `syncUser`. Sans cela, l'écran affichait une
           // « erreur » et le journal un faux refus à chaque croisement.
           if (e2?.code === "23505" && p.external_id) {
-            const { error: eDejaLa } = await supabase.from("workouts").update(p)
-              .eq("user_id", user.id).eq("external_id", String(p.external_id));
-            if (!eDejaLa) { freshWorkouts--; synced.workouts++; continue; }
-            e2 = eDejaLa;
+            // `.select("id")` : une mise à jour qui ne touche AUCUNE ligne (RLS, ligne effacée
+            // entre-temps) ne renvoie pas d'erreur. Sans lignes rendues, rien n'est synchronisé.
+            const { data: majDejaLa, error: eDejaLa } = await supabase.from("workouts").update(p)
+              .eq("user_id", user.id).eq("external_id", String(p.external_id)).select("id");
+            if (!eDejaLa && (majDejaLa?.length ?? 0) > 0) { freshWorkouts--; synced.workouts++; continue; }
+            e2 = eDejaLa ?? { code: "0_ligne", message: "doublon introuvable : aucune ligne mise à jour" };
           }
           if (!e2) synced.workouts++;
           // Une séance refusée n'est pas « du neuf » : elle ne doit pas republier le plan.

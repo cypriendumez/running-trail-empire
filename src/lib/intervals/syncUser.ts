@@ -65,7 +65,8 @@ export async function syncIntervalsForUser(
     lireListe<IntervalsActivity>(activitiesRes),
     wellnessRes.ok ? lireListe<IntervalsWellness>(wellnessRes) : Promise.resolve(null),
   ]);
-  if (!lues) return { synced: 0, error: "Réponse d'intervals.icu illisible (activités)" };
+  // 502 : une réponse tronquée est PASSAGÈRE (estErreurTransitoire), comme une 502 reçue.
+  if (!lues) return { synced: 0, error: "Réponse d'intervals.icu illisible (activités)", status: 502 };
   const activities: IntervalsActivity[] = lues;
   const wellness: IntervalsWellness[] = wellnessLu ?? [];
 

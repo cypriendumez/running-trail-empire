@@ -162,12 +162,14 @@ test("synchro serveur : HTML, JSON tronqué, 401, 503, coupure, lecture ratée, 
     let r = await syncIntervalsForUser(a.client, OPTS);
     assert.match(r.error ?? "", /illisible/, "une page HTML doit rendre une cause, pas lever");
     assert.equal(a.ops.filter((o) => o.table === "workouts" && o.action !== "select").length, 0);
-    assert.equal(estErreurTransitoire(r.error, r.status ?? null), false, "une réponse illisible doit partir au journal");
+    assert.equal(r.status, 502, "une réponse tronquée doit porter un statut 502");
+    assert.equal(estErreurTransitoire(r.error, r.status ?? null), true, "une réponse tronquée est passagère : le passage suivant réessaie");
 
     // b. JSON tronqué : pareil.
     fauxIntervals({ activities: () => new Response('[{"id":"i1","type":"Ru', { status: 200 }) });
     r = await syncIntervalsForUser(fauxAdmin(() => ({})).client, OPTS);
     assert.match(r.error ?? "", /illisible/);
+    assert.equal(r.status, 502);
 
     // c. Jeton révoqué : 401, refus durable → « refusé » (journalisé, alerte acquittée).
     fauxIntervals({ activities: () => json({ error: "unauthorized" }, 401) });
@@ -223,6 +225,30 @@ test("synchro serveur : HTML, JSON tronqué, 401, 503, coupure, lecture ratée, 
   }
 });
 
+// ── 5 bis. Le ton : l'appli tutoie partout ───────────────────────────────────────
+test("les textes français de Sync Montre tutoient (aucun « vous », « votre », « -ez »)", () => {
+  const src = readFileSync("src/app/dashboard/sync/syncI18n.tsx", "utf8");
+  const lignes = src.split("\n");
+  const blocsFr: string[] = [];
+  for (const nom of ["export const SY: ", "export const SY_NODES", "export const SY_ETAT"]) {
+    const i = lignes.findIndex((l) => l.startsWith(nom));
+    assert.ok(i >= 0, `bloc introuvable : ${nom}`);
+    const a = lignes.findIndex((l, k) => k > i && l.startsWith("  fr: {"));
+    const b = lignes.findIndex((l, k) => k > a && l.startsWith("  en: {"));
+    assert.ok(a > i && b > a, `bloc fr introuvable : ${nom}`);
+    blocsFr.push(...lignes.slice(a, b));
+  }
+  // Les VALEURS seulement (les clés et commentaires ne parlent pas au coureur).
+  const textes = blocsFr.join("\n").match(/"(?:[^"\\]|\\.)*"|<>[\s\S]*?<\/>/g) ?? [];
+  assert.ok(textes.length > 100, "le bloc fr n'est plus lu");
+  const vouvoie = textes.filter((t) => /(^|[^\p{L}])(vous|votre|vos|[\p{L}]+ez)(?![\p{L}])/iu.test(t));
+  assert.deepEqual(vouvoie, [], "l'appli tutoie : ces textes vouvoient");
+  // Le portugais aussi tutoie (« tu », « teu ») : pas de « você », « o seu », « Tente ».
+  const iPt = lignes.findIndex((l, k) => k > lignes.findIndex((x) => x.startsWith("export const SY_ETAT")) && l.startsWith("  pt: {"));
+  const pt = lignes.slice(iPt).join("\n");
+  assert.ok(!/(^|[^\p{L}])(você|seu|sua|seus|suas|Tente|Escolha|Recarregue)(?![\p{L}])/u.test(pt), "le portugais de SY_ETAT vouvoie");
+});
+
 // ── 6. La route du navigateur (le code, faute de session dans un test) ─────────
 test("la route du navigateur : accord santé, période, coupure, refus classé et journalisé, réponse illisible, 23505", () => {
   const src = code("src/app/api/intervals/sync/route.ts");
@@ -231,12 +257,12 @@ test("la route du navigateur : accord santé, période, coupure, refus classé e
   assert.ok(iAccord < src.indexOf("fetchIntervals("), "l'accord doit être lu avant d'appeler intervals.icu");
   assert.match(src, /const plage = plageSynchro\(url\.searchParams\);\s*if \(!plage\) return echec\("periode_invalide"/);
   assert.ok(!/parseInt\(/.test(src), "`days=abc` refait tomber la route");
-  assert.match(src, /try \{\s*\[activitiesRes, wellnessRes\] = await Promise\.all\(\[lireIcu\("activities"\), lireIcu\("wellness"\)\]\);\s*\} catch \{[\s\S]{0,120}return echec\("injoignable"/, "une coupure refait une 500");
+  assert.match(src, /try \{\s*\[activitiesRes, wellnessRes\] = await Promise\.all\(\[lireIcu\("activities"\), lireIcu\("wellness"\)\]\);\s*\} catch \(e\) \{[\s\S]{0,300}if \(estCoupureReseau\(e\)\) \{[\s\S]{0,120}return echec\("injoignable", [^;]*, 503\);\s*\}\s*await journaliserEchecUneFois\(null, \{\s*source: "synchro", userId: user\.id, url: "\/api\/intervals\/sync",[\s\S]{0,200}\}\);\s*return echec\("serveur", [^;]*, 500\);/, "une exception qui n'est pas une coupure passe pour « injoignable », sans journal");
   assert.match(src, /const \{ code, passager \} = classerRefusIntervals\(activitiesRes\.status\);\s*if \(!passager\) \{\s*await journaliserEchecUneFois\(/, "un refus durable d'intervals.icu n'atteint pas error_logs");
   assert.ok(!/detail:/.test(src), "le corps brut d'intervals.icu repart à l'écran");
   assert.ok(!/activitiesRes\.json\(\)|wellnessRes\.json\(\)/.test(src), "`res.json()` refait tomber la route sur une page HTML");
   assert.match(src, /const lues = await lireListe<IntervalsActivity>\(activitiesRes\);\s*if \(!lues\) \{\s*await journaliserEchecUneFois\(/);
-  assert.match(src, /if \(e2\?\.code === "23505" && p\.external_id\) \{[\s\S]{0,200}\.update\(p\)\s*\.eq\("user_id", user\.id\)\.eq\("external_id"/, "deux synchros croisées affichent une fausse erreur");
+  assert.match(src, /if \(e2\?\.code === "23505" && p\.external_id\) \{[\s\S]{0,200}\.update\(p\)\s*\.eq\("user_id", user\.id\)\.eq\("external_id", String\(p\.external_id\)\)\.select\("id"\);\s*if \(!eDejaLa && \(majDejaLa\?\.length \?\? 0\) > 0\) \{ freshWorkouts--; synced\.workouts\+\+; continue; \}\s*e2 = eDejaLa \?\? \{/, "deux synchros croisées : une mise à jour qui ne touche aucune ligne compte pour synchronisée");
   for (const c of ["eProfil", "repli.error"]) assert.match(src, new RegExp(`if \\(${c.replace(".", "\\.")}\\) return NextResponse\\.json\\([^\\n]*status: 503`), `${c} : la page ne lit plus « base illisible » (503)`);
 });
 
