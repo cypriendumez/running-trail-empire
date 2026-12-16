@@ -243,10 +243,11 @@ test("les textes français de Sync Montre tutoient (aucun « vous », « votre �
   assert.ok(textes.length > 100, "le bloc fr n'est plus lu");
   const vouvoie = textes.filter((t) => /(^|[^\p{L}])(vous|votre|vos|[\p{L}]+ez)(?![\p{L}])/iu.test(t));
   assert.deepEqual(vouvoie, [], "l'appli tutoie : ces textes vouvoient");
-  // Le portugais aussi tutoie (« tu », « teu ») : pas de « você », « o seu », « Tente ».
+  // Le portugais aussi tutoie (« tu », « teu ») : pas de « você », « o seu », « tente » (casse ignorée :
+  // « tente novamente » en milieu de phrase passait, 16/12/2026).
   const iPt = lignes.findIndex((l, k) => k > lignes.findIndex((x) => x.startsWith("export const SY_ETAT")) && l.startsWith("  pt: {"));
   const pt = lignes.slice(iPt).join("\n");
-  assert.ok(!/(^|[^\p{L}])(você|seu|sua|seus|suas|Tente|Escolha|Recarregue)(?![\p{L}])/u.test(pt), "le portugais de SY_ETAT vouvoie");
+  assert.ok(!/(^|[^\p{L}])(você|seu|sua|seus|suas|tente|escolha|recarregue)(?![\p{L}])/iu.test(pt), "le portugais de SY_ETAT vouvoie");
 });
 
 // ── 6. La route du navigateur (le code, faute de session dans un test) ─────────

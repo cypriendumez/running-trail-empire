@@ -429,10 +429,10 @@ export const SY_ETAT: Record<"fr" | "en" | "de" | "es" | "pt", Record<CleEtatSyn
   pt: {
     "err.acces_retire": "O Intervals.icu recusa o acesso ao Pacevo: a autorização foi retirada ou já não é válida. Volta a ligar o teu relógio, com um clique e sem perder nada.",
     "err.limite": "O Intervals.icu pede para aguardar um pouco antes da próxima sincronização. Tenta novamente dentro de alguns minutos.",
-    "err.injoignable": "O Intervals.icu não está a responder neste momento. As tuas sessões não se perdem: tente novamente dentro de alguns minutos.",
-    "err.en_panne": "O Intervals.icu respondeu com um erro. As tuas sessões não se perdem: tente novamente dentro de alguns minutos. Se continuar, a equipa Pacevo já foi avisada.",
+    "err.injoignable": "O Intervals.icu não está a responder neste momento. As tuas sessões não se perdem: tenta novamente dentro de alguns minutos.",
+    "err.en_panne": "O Intervals.icu respondeu com um erro. As tuas sessões não se perdem: tenta novamente dentro de alguns minutos. Se continuar, a equipa Pacevo já foi avisada.",
     "err.reponse_illisible": "O Intervals.icu enviou uma resposta incompleta. Tenta novamente dentro de alguns minutos; a equipa Pacevo já foi avisada.",
-    "err.base_illisible": "O Pacevo não consegue ler os teus dados neste momento. Nada se perde: tente novamente daqui a pouco.",
+    "err.base_illisible": "O Pacevo não consegue ler os teus dados neste momento. Nada se perde: tenta novamente daqui a pouco.",
     "err.accord_sante_requis": "Para importar os teus dados de saúde (frequência cardíaca, sono), o Pacevo precisa do teu consentimento.",
     "err.periode_invalide": "Não foi possível ler este período. Escolhe outro.",
     "err.session": "A tua sessão expirou. Volta a entrar e relança a sincronização.",
