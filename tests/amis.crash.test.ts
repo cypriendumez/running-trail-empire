@@ -83,14 +83,17 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
     assert.equal(cheminSur(undefined, "/x"), "/x", "le défaut est paramétrable");
   });
 
-  await test("la route de suivi : uuid vérifié AVANT la requête, visibilité lue en admin, soi-même exclu", () => {
+  await test("la route de suivi : uuid vérifié AVANT la requête, visibilité lue en admin, soi-même exclu", async () => {
     const src = codeNu("src/app/api/social/follow/route.ts");
     const iGarde = src.indexOf("!estUuid(id)");
     const iEq = src.indexOf('query.eq("id", id');
     assert.ok(iGarde > 0 && iEq > iGarde, "l'identifiant n'est pas vérifié avant le `.eq` sur la colonne uuid (PostgREST lèverait)");
     assert.match(src, /athletesMasques\(createAdminClient\(\)\)/, "la visibilité « communauté » n'est plus lue avec le client admin : la case décochée par un autre athlète serait ignorée");
     assert.ok(!/hiddenAthletes\(sb\)/.test(src), "l'ancienne lecture avec la session de l'athlète est revenue");
-    assert.match(src, /a\.id !== user\.id/, "l'athlète peut se retrouver lui-même dans sa liste");
+    // 16/12/2026 : le filtre vit dans `dansAnnuaire` (visibilite.ts), appelé avec MON identifiant.
+    assert.match(src, /const garde = dansAnnuaire\(masques, bloques, user\.id\);/, "l'athlète peut se retrouver lui-même dans sa liste");
+    const { dansAnnuaire } = await import("../src/lib/social/visibilite");
+    assert.equal([{ id: "moi" }, { id: "autre" }].filter(dansAnnuaire(new Set(), new Set(), "moi")).length, 1, "l'athlète peut se retrouver lui-même dans sa liste");
     assert.match(src, /status: 404/, "un athlète introuvable doit répondre 404, pas 200 vide");
   });
 
@@ -119,13 +122,15 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
     const iGarde = src.indexOf("estUuid(id)");
     const iReq = src.indexOf('.eq("id", valide)');
     assert.ok(iGarde > 0 && iReq > iGarde, "la page interroge la base avec un identifiant non vérifié");
-    assert.match(src, /p\.onboarding_completed === true && !estMasque\(masques, valide\)/, "un compte inachevé ou masqué serait dévoilé par son identifiant");
-    assert.match(src, /full_name\?\.trim\(\)\.split\(\/\\s\+\/\)\[0\]/, "la page affiche plus que le prénom");
-    assert.match(src, /<RetenirIntention id=\{valide\} \/>/, "l'intention de suivre n'est plus retenue avant la connexion");
+    // 16/12/2026 : un masqué n'apparaît que par SON lien (jeton vérifié) — `accesAthlete`, testé dans amis-intuitif.
+    assert.match(src, /const acces = accesAthlete\(\{ soiMeme: false, inscrit: p\?\.onboarding_completed === true, masque: estMasque\(masques, valide\), parLien: jeton !== null \}\);\s*if \(p && acces !== "aucun"\)/, "un compte inachevé ou masqué serait dévoilé par son identifiant");
+    assert.match(src, /const jeton = valide && typeof c === "string" && jetonValide\(valide, c\) \? c : null;/, "un jeton non vérifié ouvre la page");
+    assert.match(src, /full_name: prenomSeul\(p\.full_name\)/, "la page affiche plus que le prénom");
+    assert.match(src, /<RetenirIntention id=\{valide\} jeton=\{jeton\} \/>/, "l'intention de suivre n'est plus retenue avant la connexion");
     // 29/11/2026 (Cyprien) : le lien et le QR code ouvrent le PROFIL de celui qui partage.
-    assert.match(src, /if \(user && valide\) redirect\(cheminProfil\(valide\)\);/, "un visiteur connecté n'est plus envoyé sur le profil de celui qui l'invite");
-    assert.match(src, /\/login\?next=\$\{encodeURIComponent\(cheminProfil\(valide\)\)\}/, "après connexion, le visiteur ne revient plus sur le profil");
-    assert.match(codeNu("src/app/amis/[id]/RetenirIntention.tsx"), /localStorage\.setItem\(CLE_SUIVRE, id\)/);
+    assert.match(src, /if \(user && valide\) redirect\(cheminProfil\(valide, jeton\)\);/, "un visiteur connecté n'est plus envoyé sur le profil de celui qui l'invite");
+    assert.match(src, /\/login\?next=\$\{encodeURIComponent\(cheminProfil\(valide, jeton\)\)\}/, "après connexion, le visiteur ne revient plus sur le profil");
+    assert.match(codeNu("src/app/amis/[id]/RetenirIntention.tsx"), /localStorage\.setItem\(CLE_SUIVRE, intentionDe\(id, jeton\)\)/);
     // Et le moteur de recherche n'indexe pas ces pages (un prénom derrière un identifiant).
     assert.match(readFileSync("src/app/robots.ts", "utf8"), /"\/amis\/"/, "robots.txt n'exclut plus /amis/");
     // /login honore `next` — filtré.
@@ -137,12 +142,12 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
     // l'e-mail de confirmation et le questionnaire) et mène au profil de l'athlète.
     const rep = codeNu("src/components/social/ReprendreInvitation.tsx");
     assert.match(rep, /localStorage\.removeItem\(CLE_SUIVRE\)/, "l'intention n'est jamais effacée : le profil se rouvrirait à chaque visite");
-    assert.match(rep, /if \(estUuid\(id\) && id\.toLowerCase\(\) !== moi\) router\.push\(cheminProfil\(/, "une intention absurde ou « me suivre moi-même » n'est pas écartée");
+    assert.match(rep, /const intention = lireIntention\(brut\);\s*if \(intention && intention\.id !== moi\) router\.push\(cheminProfil\(intention\.id, intention\.jeton\)\)/, "une intention absurde ou « me suivre moi-même » n'est pas écartée");
     assert.match(codeNu("src/app/dashboard/layout.tsx"), /<ReprendreInvitation moi=\{user\.id\} \/>/, "l'intention n'est plus reprise après l'inscription");
     assert.match(codeNu("src/app/dashboard/communaute/page.tsx"), /if \(estUuid\(suivre\)\) redirect\(cheminProfil\(/, "`?suivre=` ne mène plus au profil (et reste dans l'adresse)");
     const src = codeNu("src/components/social/AjouterAmis.tsx");
     // Le scanner n'accepte que les liens Pacevo de CETTE origine.
-    assert.match(src, /idDepuisLien\(c\.rawValue, origine\)/, "le scanner navigue sur n'importe quel QR code");
+    assert.match(src, /invitationDepuisLien\(c\.rawValue, origine\)/, "le scanner navigue sur n'importe quel QR code");
     // Le QR code est rendu en <path>, jamais en HTML injecté. Depuis le 12/10/2026, il vit
     // dans un composant PARTAGÉ (le questionnaire s'en sert pour l'Apple Watch) : la règle
     // le suit là-bas, et l'annuaire doit bien s'en servir plutôt que d'en refaire un.

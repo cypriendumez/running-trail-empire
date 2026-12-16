@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { Logo } from "@/components/brand/Logo";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { athletesMasques, estMasque } from "@/lib/social/visibilite";
+import { accesAthlete, athletesMasques, estMasque, prenomSeul } from "@/lib/social/visibilite";
 import { cheminProfil, estUuid } from "@/lib/social/amisLiens";
+import { jetonValide } from "@/lib/social/jetonInvitation";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { AMI_I18N, textesInvitation } from "./amiI18n";
 import { RetenirIntention } from "./RetenirIntention";
@@ -23,18 +24,23 @@ export const metadata = { title: "Invitation" };
  *    pour que le suivi se fasse juste après — sinon le lien scanné serait perdu
  *    à la première redirection vers /login.
  *
- * ⚠️ ON NE MONTRE QUE LE PRÉNOM ET L'AVATAR, et rien si l'athlète s'est masqué
- * (Paramètres › Confidentialité) ou n'a pas fini son inscription : un identifiant
- * deviné ne doit rien apprendre sur quelqu'un qui n'a pas choisi d'être trouvable.
+ * ⚠️ ON NE MONTRE QUE LE PRÉNOM ET L'AVATAR, et rien si l'athlète n'a pas fini son
+ * inscription. Un athlète MASQUÉ (Paramètres › Confidentialité › Recherche) n'apparaît
+ * que par SON lien, celui qu'il a partagé (`?c=<jeton>`, 16/12/2026 : « le lien doit
+ * vraiment mener au coureur qui l'a partagé ») : l'identifiant seul, qui circule ailleurs,
+ * ne le dévoile pas.
  */
-export default async function AmiPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AmiPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ c?: string | string[] }> }) {
   const { id } = await params;
+  const { c } = await searchParams;
   // `id` est une colonne uuid : filtrer la forme AVANT la requête, sinon PostgREST lève.
   const valide = estUuid(id) ? id.toLowerCase() : null;
+  // Le jeton n'est gardé que s'il est CELUI de cet athlète : un faux ne traverse pas.
+  const jeton = valide && typeof c === "string" && jetonValide(valide, c) ? c : null;
 
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
-  if (user && valide) redirect(cheminProfil(valide));
+  if (user && valide) redirect(cheminProfil(valide, jeton));
 
   let athlete: { full_name: string | null; avatar_url: string | null } | null = null;
   // ⚠️ UNE PANNE N'EST PAS « INVITATION INTROUVABLE » (crash test du 16/12/2026) : la lecture
@@ -47,18 +53,20 @@ export default async function AmiPage({ params }: { params: Promise<{ id: string
       admin.from("profiles").select("full_name, avatar_url, onboarding_completed").eq("id", valide).maybeSingle(),
       athletesMasques(admin),
     ]);
-    // Les réglages illisibles masquent tout le monde (`*`, jamais exposer) : c'est aussi une panne.
-    if (error || masques.has("*")) {
+    // Les réglages illisibles masquent tout le monde (`*`, jamais exposer) : c'est aussi une
+    // panne — sauf par le lien de l'athlète, qui mène à lui masqué ou non.
+    if (error || (masques.has("*") && !jeton)) {
       panne = true;
       console.error("[amis] invitation illisible :", error?.code ?? "reglages");
     }
     const p = data as { full_name?: string | null; avatar_url?: string | null; onboarding_completed?: boolean | null } | null;
-    if (p && p.onboarding_completed === true && !estMasque(masques, valide)) {
-      athlete = { full_name: p.full_name ?? null, avatar_url: p.avatar_url ?? null };
+    const acces = accesAthlete({ soiMeme: false, inscrit: p?.onboarding_completed === true, masque: estMasque(masques, valide), parLien: jeton !== null });
+    if (p && acces !== "aucun") {
+      athlete = { full_name: prenomSeul(p.full_name), avatar_url: p.avatar_url ?? null };
     }
   }
 
-  const prenom = athlete?.full_name?.trim().split(/\s+/)[0] || null;
+  const prenom = prenomSeul(athlete?.full_name);
   const initiale = (prenom ?? "?")[0]?.toUpperCase() ?? "?";
   // Page publique : la langue vient du navigateur (cookie, puis Accept-Language).
   const L = AMI_I18N[await getPublicLang()] ?? AMI_I18N.fr;
@@ -69,7 +77,7 @@ export default async function AmiPage({ params }: { params: Promise<{ id: string
       <Logo size={40} />
       {athlete && valide ? (
         <>
-          <RetenirIntention id={valide} />
+          <RetenirIntention id={valide} jeton={jeton} />
           {athlete.avatar_url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={athlete.avatar_url} alt="" className="mt-8 h-20 w-20 rounded-full object-cover ring-4 ring-white shadow" />
@@ -79,7 +87,7 @@ export default async function AmiPage({ params }: { params: Promise<{ id: string
           <h1 className="mt-5 text-2xl font-semibold tracking-tight text-zinc-900">{textes.titre}</h1>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-zinc-500">{textes.sous}</p>
           <div className="mt-7 flex w-full max-w-xs flex-col gap-2">
-            <Link href={`/login?next=${encodeURIComponent(cheminProfil(valide))}`} className="rounded-full bg-emerald-600 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700">{L.connexion}</Link>
+            <Link href={`/login?next=${encodeURIComponent(cheminProfil(valide, jeton))}`} className="rounded-full bg-emerald-600 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700">{L.connexion}</Link>
             <Link href="/signup" className="rounded-full border border-zinc-200 bg-white py-3 text-sm font-semibold text-zinc-800 transition hover:border-zinc-300">{L.inscription}</Link>
           </div>
         </>

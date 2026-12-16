@@ -125,7 +125,9 @@ test("les suggestions n'affichent ni moi, ni un second compte à mon nom (consta
     assert.equal(memeNom(a, b), false, `homonyme inventé : ${JSON.stringify([a, b])}`);
   }
   const r = codeNu("src/app/api/social/follow/route.ts");
-  assert.match(r, /a\.id !== user\.id/, "mon propre compte revient dans la liste");
+  // 16/12/2026 : le filtre vit dans `dansAnnuaire` (visibilite.ts), appelé avec MON identifiant.
+  assert.match(r, /const garde = dansAnnuaire\(masques, bloques, user\.id\);/, "mon propre compte revient dans la liste");
+  assert.match(codeNu("src/lib/social/visibilite.ts"), /a\.id !== moi/, "mon propre compte revient dans la liste");
   assert.match(r, /sb\.from\(TABLE_ATHLETES\)\.select\("full_name"\)\.eq\("id", user\.id\)\.maybeSingle\(\)/);
   assert.match(r, /suggestable\(visible, user\.id, new Set\(statuts\.keys\(\)\)\)\s*\.filter\(\(a\) => !memeNom\(a\.full_name, \(moi as \{ full_name\?: string \| null \} \| null\)\?\.full_name\)\)/, "un second compte à mon nom m'est suggéré");
   // Seulement les suggestions : la recherche trouve toujours un vrai homonyme.
@@ -158,7 +160,7 @@ test("au-delà de 200 candidats, la bonne personne est trouvée (lecture par pag
 });
 
 test("son propre lien collé : une réponse encore en route ne s'affiche pas", () => {
-  assert.match(codeNu("src/components/social/AjouterAmis.tsx"), /if \(colle === moi\.id\) \{ tour\.current\+\+; return; \}/);
+  assert.match(codeNu("src/components/social/AjouterAmis.tsx"), /if \(colle === moi\.id \|\| jetonColle\) \{ tour\.current\+\+; return; \}/);
 });
 
 // ── 2. Un lien collé ─────────────────────────────────────────────────────────
@@ -188,7 +190,7 @@ test("le bouton envoie l'action voulue, jamais une bascule", () => {
   assert.equal(actionPour("suivi"), "retirer");
   assert.equal(actionPour("attente"), "retirer");
   const b = codeNu("src/components/social/BoutonSuivre.tsx");
-  assert.match(b, /JSON\.stringify\(\{ athleteId: id, action: actionPour\(avant\) \}\)/, "le bouton n'envoie plus d'action : un double clic retire le suivi");
+  assert.match(b, /JSON\.stringify\(\{ athleteId: id, action: actionPour\(avant\), \.\.\.\(jeton \? \{ jeton \} : \{\}\) \}\)/, "le bouton n'envoie plus d'action : un double clic retire le suivi");
 });
 
 test("retirer un ami ou annuler une demande demande un second geste", () => {

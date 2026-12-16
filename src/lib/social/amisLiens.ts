@@ -8,8 +8,16 @@
 /** Clé locale où la page publique /amis/<id> dépose l'intention de suivre avant la connexion. */
 export const CLE_SUIVRE = "pacevo.suivre";
 
+/**
+ * Le jeton d'invitation (`?c=`, voir `jetonInvitation.ts`, serveur) : 22 caractères base64url.
+ * Il permet au lien PARTAGÉ par un coureur masqué de mener à lui (16/12/2026).
+ */
+export const JETON = /^[A-Za-z0-9_-]{22}$/;
+export const estJeton = (v: unknown): v is string => typeof v === "string" && JETON.test(v);
+const avecJeton = (chemin: string, jeton?: string | null) => (estJeton(jeton) ? `${chemin}?c=${jeton}` : chemin);
+
 /** Le profil d'un athlète dans l'application : là où mènent le QR code et le lien partagé. */
-export const cheminProfil = (id: string) => `/dashboard/athletes/${id}`;
+export const cheminProfil = (id: string, jeton?: string | null) => avecJeton(`/dashboard/athletes/${id}`, jeton);
 
 /** Un identifiant Supabase : un UUID, et rien d'autre. */
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,8 +31,8 @@ export const estUuid = (v: unknown): v is string => typeof v === "string" && UUI
  * connecté, et le tableau de bord le renverrait vers /login en PERDANT le lien. La
  * page `/amis/<id>` reste lisible sans compte et garde l'intention jusqu'à la connexion.
  */
-export function lienAmi(origine: string, id: string): string {
-  return `${origine.replace(/\/+$/, "")}/amis/${id}`;
+export function lienAmi(origine: string, id: string, jeton?: string | null): string {
+  return avecJeton(`${origine.replace(/\/+$/, "")}/amis/${id}`, jeton);
 }
 
 /**
@@ -33,13 +41,33 @@ export function lienAmi(origine: string, id: string): string {
  * carte de visite) ne doit jamais devenir une navigation.
  */
 export function idDepuisLien(texte: unknown, origine?: string): string | null {
+  return invitationDepuisLien(texte, origine)?.id ?? null;
+}
+
+/** L'athlète ET le jeton d'un lien d'invitation (le jeton : `null` s'il manque ou n'en a pas la forme). */
+export function invitationDepuisLien(texte: unknown, origine?: string): { id: string; jeton: string | null } | null {
   if (typeof texte !== "string" || texte.length > 300) return null;
   let url: URL;
   try { url = new URL(texte.trim()); } catch { return null; }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   if (origine && url.origin !== origine) return null;
   const m = url.pathname.match(/^\/amis\/([^/]+)\/?$/);
-  return m && estUuid(m[1]) ? m[1].toLowerCase() : null;
+  if (!m || !estUuid(m[1])) return null;
+  const c = url.searchParams.get("c");
+  return { id: m[1].toLowerCase(), jeton: estJeton(c) ? c : null };
+}
+
+/**
+ * L'intention retenue avant la connexion (`CLE_SUIVRE`) : « <id> » ou « <id>.<jeton> ».
+ * Le jeton doit traverser l'inscription, sinon le lien d'un coureur masqué ne mènerait plus
+ * à lui une fois l'ami inscrit.
+ */
+export const intentionDe = (id: string, jeton?: string | null) => (estJeton(jeton) ? `${id}.${jeton}` : id);
+export function lireIntention(v: unknown): { id: string; jeton: string | null } | null {
+  if (typeof v !== "string") return null;
+  const [id, jeton, ...reste] = v.split(".");
+  if (reste.length || !estUuid(id)) return null;
+  return { id: id.toLowerCase(), jeton: estJeton(jeton) ? jeton : null };
 }
 
 /**
@@ -81,9 +109,14 @@ export function cheminSur(next: unknown, defaut = "/dashboard"): string {
  * recherche : l'identifiant, en minuscules ; `null` pour un nom ordinaire.
  */
 export function lienColle(texte: unknown): string | null {
+  return invitationColle(texte)?.id ?? null;
+}
+
+/** Comme `lienColle`, avec le jeton d'invitation porté par le lien collé (`null` sinon). */
+export function invitationColle(texte: unknown): { id: string; jeton: string | null } | null {
   if (typeof texte !== "string" || texte.length > 300) return null;
   const t = texte.trim();
-  if (estUuid(t)) return t.toLowerCase();
-  return /^https?:\/\//i.test(t) ? idDepuisLien(t) : null;
+  if (estUuid(t)) return { id: t.toLowerCase(), jeton: null };
+  return /^https?:\/\//i.test(t) ? invitationDepuisLien(t) : null;
 }
 

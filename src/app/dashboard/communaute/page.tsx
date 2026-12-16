@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { SocialHub, SocleEnAttente } from "@/components/social/SocialHub";
 import { cheminProfil, estUuid } from "@/lib/social/amisLiens";
 import { estComptePrive } from "@/lib/social/confidentialite";
+import { jetonInvitation } from "@/lib/social/jetonInvitation";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const generateMetadata = metadataTitre("communaute");
@@ -54,6 +55,8 @@ export default async function CommunautePage({ searchParams }: { searchParams: P
         abonnements: abonnements.error ? null : abonnements.count ?? 0,
         // Réglage illisible : aucune étiquette plutôt qu'un « public » ou un cadenas inventés.
         prive: prive ?? undefined,
+        // Mon jeton d'invitation : mon lien et mon QR code mènent à moi, même si je suis masqué.
+        jeton: jetonInvitation(user.id),
       }}
     />
   );
