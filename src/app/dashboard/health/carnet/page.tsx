@@ -112,10 +112,11 @@ export default async function CarnetPage() {
       <section>
         <h2 className="mb-2 text-sm font-semibold text-zinc-900">{t.douleurs}</h2>
         {lignes.length === 0 ? <p className="text-[12px] text-zinc-500">{t.aucune}</p> : (
-          <table className="w-full border-collapse">
+          // Cinq colonnes sur 375 px : le tableau défile seul plutôt que d'élargir toute la page.
+          <div className="overflow-x-auto"><table className="w-full border-collapse">
             <thead><tr><th className={th}>{t.date}</th><th className={th}>{t.zone}</th><th className={th}>{t.niveau}</th><th className={th}>{t.etat}</th><th className={th}>{t.origine}</th></tr></thead>
             <tbody>{lignes.map((l, i) => <tr key={i}><td className={td}>{jjmm(l.date)}</td><td className={td}>{l.zone}</td><td className={td}>{l.niveau}</td><td className={td}>{l.etat}</td><td className={td}>{l.origine}</td></tr>)}</tbody>
-          </table>
+          </table></div>
         )}
       </section>
 
