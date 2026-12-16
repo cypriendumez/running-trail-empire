@@ -5,6 +5,7 @@ import { isRun } from "@/lib/intervals/sport";
 import { createClient } from "@/lib/supabase/server";
 import { lireReglages } from "@/lib/social/confidentialite";
 import { bloquesPour } from "@/lib/social/blocages";
+import { athletesMasques, membreAnonyme } from "@/lib/social/visibilite";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LeaguesHub } from "@/components/gamification/LeaguesHub";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
@@ -202,13 +203,18 @@ export default async function LeaguesPage() {
     // était vide jusqu'au 07/12/2026, il ne doit pas rouvrir ce que le blocage ferme ailleurs.
     // Blocages illisibles : tout le monde anonyme (jamais exposer).
     const bloques = await bloquesPour(admin, user.id);
+    // ⚠️ MASQUÉ DE LA COMMUNAUTÉ (relecture du 16/12/2026) : « visible dans la communauté »
+    // décoché cachait l'athlète partout (recherche, suggestions, invitation), sauf ici, où seul
+    // `leaguePublic` comptait. Masqué = anonyme, même si `leaguePublic` est vrai. Réglages
+    // illisibles : `*`, tout le monde anonyme (jamais exposer).
+    const masques = await athletesMasques(admin);
     // ⚠️ ET L'IDENTIFIANT AUSSI (relecture du 29/11/2026) : retirer le nom en laissant
     // `user_id` dans la page ne cachait rien, l'identifiant ouvre le profil. Un membre
     // anonyme reçoit un identifiant neutre, propre à cette page.
     leagueMembers = leagueMembers.map((m, i) => {
       const id = String(m.user_id);
       if (id === user.id) return m;
-      const cache = reglages === null || reglages.get(id)?.leaguePublic === false || bloques === null || bloques.has(id);
+      const cache = membreAnonyme({ id, reglages, bloques, masques });
       return cache ? { ...m, user_id: `anonyme-${i}`, profiles: { full_name: null, avatar_url: null } } : m;
     });
   }

@@ -18,7 +18,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { statsDuProfil, serieDeJours, avancementObjectifs, premierJourALire, bornesDuJour } from "../src/lib/profile/statsProfil";
+import { statsDuProfil, serieDeJours, avancementObjectifs, premierJourALire, bornesDuJour, statsInconnues, compteur } from "../src/lib/profile/statsProfil";
+import { membreAnonyme } from "../src/lib/social/visibilite";
 import { classer, semaineDuCalcul, cibleDeLaSemaine, palierDuScore, scoresEnDirect, SEUILS_PALIER, PALIERS } from "../src/lib/leagues/engine";
 import { rangOrdinal } from "../src/components/gamification/LeaguesHub";
 import { LX } from "../src/components/gamification/leaguesI18n";
@@ -63,7 +64,7 @@ test("profil : l'année et le mois suivent le jour du coureur, pas l'horloge du 
   const p = code("src/app/dashboard/profile/page.tsx");
   assert.doesNotMatch(p, /getFullYear\(\)|getMonth\(\)/, "la page relit l'année sur l'horloge du serveur");
   assert.match(p, /const jour = aujourdhui\(fuseauOuDefaut\(decodeURIComponent\(\(await cookies\(\)\)\.get\("pacevo_tz"\)/, "le jour du coureur vient du cookie pacevo_tz");
-  assert.match(p, /const stats = statsDuProfil\(seances, jour\);/);
+  assert.match(p, /: statsDuProfil\(seances, jour\);/);
 });
 
 test("profil : la course est mise en avant, le vélo et la marche ne vont que dans la répartition", () => {
@@ -217,6 +218,37 @@ test("contact : l'éditeur vient de la source unique, l'objet du mail est tradui
   assert.doesNotMatch(c, /<form|fetch\(/);
 });
 
+
+test("profil : séances illisibles → des tirets sous le bandeau, jamais « 0 km, 0 séance, 0 jour »", () => {
+  const s = statsInconnues();
+  for (const v of [s.kmYear, s.kmMonth, s.sessionsMonth, s.longestRun, s.streak]) assert.equal(compteur(v), "—");
+  assert.equal(s.bySport, null, "la répartition par sport s'afficherait à 0 km");
+  assert.equal(compteur(0), 0, "un vrai zéro reste un zéro");
+  assert.equal(compteur(12.6), 13);
+  assert.equal(compteur(NaN), "—");
+  const p = code("src/app/dashboard/profile/page.tsx");
+  assert.match(p, /const stats = eSeances \? statsInconnues\(\) : statsDuProfil\(seances, jour\);/, "une panne s'affichait « 0 km »");
+  assert.match(p, /const objectifs = eSeances \? \(goals \?\? \[\]\) : avancementObjectifs\(/, "une panne remettait les objectifs à 0 %");
+  const f = code("src/components/profile/ProfileSettings.tsx");
+  assert.doesNotMatch(f, /Math\.round\(stats\.|\{stats\.streak\}|value=\{stats\.sessionsMonth\}/, "un compteur s'affiche encore sans passer par compteur()");
+  for (const k of ["kmYear", "kmMonth", "sessionsMonth", "longestRun"]) assert.match(f, new RegExp(`value=\\{compteur\\(stats\\.${k}\\)\\}`), `${k} sans tiret possible`);
+  assert.match(f, /\{compteur\(stats\.streak\)\}/);
+});
+
+test("ligues : un membre masqué de la communauté reste anonyme, même avec « visible dans les ligues »", () => {
+  const reglages = new Map<string, Record<string, unknown>>([["m", { leaguePublic: true, communityVisible: false }], ["v", { leaguePublic: true }]]);
+  const base = { reglages, bloques: new Set<string>(), masques: new Set(["m"]) };
+  assert.equal(membreAnonyme({ ...base, id: "m" }), true, "le masqué apparaissait avec son nom");
+  assert.equal(membreAnonyme({ ...base, id: "v" }), false, "un membre visible garde son nom");
+  assert.equal(membreAnonyme({ ...base, id: "v", masques: new Set(["*"]) }), true, "réglages illisibles : anonyme");
+  assert.equal(membreAnonyme({ ...base, id: "v", reglages: null }), true);
+  assert.equal(membreAnonyme({ ...base, id: "v", bloques: null }), true);
+  assert.equal(membreAnonyme({ ...base, id: "v", bloques: new Set(["v"]) }), true);
+  assert.equal(membreAnonyme({ ...base, id: "x", reglages: new Map([["x", { leaguePublic: false }]]) }), true);
+  const p = code("src/app/dashboard/leagues/page.tsx");
+  assert.match(p, /const masques = await athletesMasques\(admin\);/);
+  assert.match(p, /const cache = membreAnonyme\(\{ id, reglages, bloques, masques \}\);/);
+});
 
 // ── CONSTATS DU 16/12/2026 SUR LE COMPTE DE CYPRIEN ─────────────────────────
 testAsync("ligues : le classement se recalcule avec la formule de la carte, et une panne rend null", async () => {

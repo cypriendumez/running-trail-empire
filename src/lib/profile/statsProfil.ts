@@ -93,6 +93,15 @@ export function statsDuProfil(seances: readonly SeanceProfil[], aujourdhui: stri
   };
 }
 
+/** Un compteur à l'écran : arrondi, ou un tiret quand il est inconnu (lecture en panne). */
+export const compteur = (n: number | null | undefined): string | number =>
+  n == null || !Number.isFinite(n) ? "—" : Math.round(n);
+
+/** Les compteurs quand les séances n'ont pas pu être lues : INCONNUS (un tiret à l'écran), pas zéro. */
+export function statsInconnues(): { kmYear: null; kmMonth: null; sessionsMonth: null; longestRun: null; streak: null; bySport: null } {
+  return { kmYear: null, kmMonth: null, sessionsMonth: null, longestRun: null, streak: null, bySport: null };
+}
+
 /** Le jour le plus ancien à lire pour que `statsDuProfil` et `avancementObjectifs` soient justes. */
 export function premierJourALire(aujourdhui: string): string {
   const { debutAnnee, debutSemaine } = bornesDuJour(aujourdhui);

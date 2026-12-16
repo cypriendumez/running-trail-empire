@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
-import { statsDuProfil, avancementObjectifs, premierJourALire, type SeanceProfil } from "@/lib/profile/statsProfil";
+import { statsDuProfil, statsInconnues, avancementObjectifs, premierJourALire, type SeanceProfil } from "@/lib/profile/statsProfil";
 import { ProfileSettings } from "@/components/profile/ProfileSettings";
 import { indexLeger } from "@/lib/shop/indexLeger";
 import { stripProfileSecrets } from "@/lib/profile/safe";
@@ -98,9 +98,11 @@ export default async function ProfilePage() {
 
   // ── STATISTIQUES : course mise en avant, répartition par sport, série (`lib/profile/statsProfil`).
   const seances = seancesLues ?? [];
-  const stats = statsDuProfil(seances, jour);
+  // ⚠️ SÉANCES ILLISIBLES : des tirets, pas « 0 km, 0 séance, 0 jour » sous le bandeau de panne
+  // (relecture du 16/12/2026). Les objectifs gardent leur valeur enregistrée.
+  const stats = eSeances ? statsInconnues() : statsDuProfil(seances, jour);
   // Les objectifs « km par semaine / par mois » avancent avec les séances (ils restaient à 0 %).
-  const objectifs = avancementObjectifs(goals ?? [], seances, jour);
+  const objectifs = eSeances ? (goals ?? []) : avancementObjectifs(goals ?? [], seances, jour);
 
   // Une panne est DITE au coureur (12/11/2026) : sa VMA ou ses zones retomberaient sans un mot.
   return (

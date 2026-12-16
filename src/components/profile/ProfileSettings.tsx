@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { remettreFichier } from "@/lib/natif/telecharger";
 import { usePlateformeNative } from "@/lib/natif/useAppli";
 import { ACHAT_NATIF, GESTION_ABONNEMENTS } from "@/lib/natif/achatI18n";
+import { compteur } from "@/lib/profile/statsProfil";
 import { verifierTexte } from "@/lib/social/verifierTexte";
 import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { languageOptions } from "@/i18n/config";
@@ -268,13 +269,15 @@ export interface SportSplit { road: number; trail: number; bike: number; hike: n
 
 interface Stats {
   /** Course à pied uniquement (route + trail) — le chiffre qu'utilise aussi le coach. */
-  kmYear: number;
-  kmMonth: number;
-  sessionsMonth: number;
+  // `null` partout : les séances n'ont pas pu être lues (le bandeau de panne le dit) — un tiret,
+  // jamais « 0 km » ni « 0 jour » sous le bandeau (relecture du 16/12/2026).
+  kmYear: number | null;
+  kmMonth: number | null;
+  sessionsMonth: number | null;
   /** Plus longue COURSE : une sortie vélo de 62 km n'est pas un record de coureur. */
-  longestRun: number;
-  streak: number;
-  bySport?: { year: SportSplit; month: SportSplit };
+  longestRun: number | null;
+  streak: number | null;
+  bySport?: { year: SportSplit; month: SportSplit } | null;
 }
 
 interface Goal {
@@ -1004,10 +1007,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               {tr("hero.score", { n: Math.round(Number(profile?.discipline_score)) })}
             </span>
             )}
-            {stats.streak > 0 && (
+            {(stats.streak ?? 0) > 0 && (
               <span className="text-xs text-orange-500 font-semibold flex items-center gap-1">
                 <Flame className="w-3 h-3" />
-                {tr(stats.streak > 1 ? "hero.streakP" : "hero.streak", { n: stats.streak })}
+                {tr((stats.streak ?? 0) > 1 ? "hero.streakP" : "hero.streak", { n: stats.streak ?? 0 })}
               </span>
             )}
           </div>
@@ -1016,10 +1019,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
 
       {/* ── Stats banner ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard label={tr("stat.kmYear")} value={Math.round(stats.kmYear)} unit="km" icon={<TrendingUp className="w-3.5 h-3.5" />} color="bg-emerald-50" />
-        <StatCard label={tr("stat.kmMonth")} value={Math.round(stats.kmMonth)} unit="km" icon={<Calendar className="w-3.5 h-3.5" />} color="bg-blue-50" />
-        <StatCard label={tr("stat.sessions")} value={stats.sessionsMonth} icon={<Zap className="w-3.5 h-3.5" />} color="bg-violet-50" />
-        <StatCard label={tr("stat.longest")} value={Math.round(stats.longestRun)} unit="km" icon={<Trophy className="w-3.5 h-3.5" />} color="bg-orange-50" />
+        <StatCard label={tr("stat.kmYear")} value={compteur(stats.kmYear)} unit="km" icon={<TrendingUp className="w-3.5 h-3.5" />} color="bg-emerald-50" />
+        <StatCard label={tr("stat.kmMonth")} value={compteur(stats.kmMonth)} unit="km" icon={<Calendar className="w-3.5 h-3.5" />} color="bg-blue-50" />
+        <StatCard label={tr("stat.sessions")} value={compteur(stats.sessionsMonth)} icon={<Zap className="w-3.5 h-3.5" />} color="bg-violet-50" />
+        <StatCard label={tr("stat.longest")} value={compteur(stats.longestRun)} unit="km" icon={<Trophy className="w-3.5 h-3.5" />} color="bg-orange-50" />
       </div>
 
       {/* ── Répartition par discipline ──
@@ -1621,15 +1624,15 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               <div className="text-sm font-semibold mb-3 text-zinc-300">{tr("goals.context")}</div>
               <div className="grid grid-cols-3 gap-4 text-center">
                 <div>
-                  <div className="text-2xl font-semibold">{Math.round(stats.kmMonth)}</div>
+                  <div className="text-2xl font-semibold">{compteur(stats.kmMonth)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxMonth")}</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold">{Math.round(stats.kmYear)}</div>
+                  <div className="text-2xl font-semibold">{compteur(stats.kmYear)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxYear")}</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold">{stats.streak}</div>
+                  <div className="text-2xl font-semibold">{compteur(stats.streak)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxStreak")}</div>
                 </div>
               </div>
