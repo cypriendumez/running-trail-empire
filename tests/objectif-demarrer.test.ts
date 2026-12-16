@@ -232,6 +232,18 @@ async function main() {
     assert.equal(pose.planReconstruit, false, "l'écran annoncerait un plan reconstruit");
   });
 
+  await test("sans VMA, séances du jour ILLISIBLES : dans le doute, test VMA posé DEMAIN, séance du jour gardée, panne journalisée", async () => {
+    // Rien de couru aujourd'hui dans les données : seule la PANNE peut reporter le test.
+    const tables = sansVma(false);
+    let servie = 0;
+    const panne: Panne = (t, op, c) => (t === "workouts" && op === "select" && c.trim() === "id" ? (servie++, { code: "57014", message: "statement timeout" }) : null);
+    await setRaceObjective(fauxClient(tables, panne), U, OBJECTIF, { autoCoach: autoCoachForUser });
+    assert.ok(servie > 0, "la panne n'a pas été servie : la sonde ne prouve rien");
+    assert.deepEqual(testsVma(tables), [decale(1)], `une panne de lecture pose le test VMA aujourd'hui (${testsVma(tables).join(", ") || "aucun"})`);
+    assert.ok(titresAVenir(tables).includes(`${AUJ} Seuil du jour`), "une panne de lecture efface la séance du jour");
+    assert.ok((tables.error_logs ?? []).some((l) => l.source === "coach-auto" && /test VMA reporté à demain/.test(String(l.message))), "la panne n'atteint pas error_logs");
+  });
+
   console.log(`\n${passed} test(s) de « Démarrer » passé(s), ${fails.length} échec(s)`);
   if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
 }
