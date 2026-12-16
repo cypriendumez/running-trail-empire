@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 /**
  * L'ABONNEMENT VU DEPUIS LE COMPTE.
@@ -36,7 +37,11 @@ export async function GET() {
     .select("unsubscribed")
     .eq("email", u.email)
     .maybeSingle();
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  // ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : le texte de Postgres part dans error_logs.
+  if (error) {
+    await journaliserEchec(null, { source: "newsletter", userId: u.id, url: "/api/newsletter/preference", message: `Abonnement à la lettre illisible : ${causeStable(error)}` });
+    return NextResponse.json({ ok: false, error: "Abonnement illisible pour le moment. Réessaie dans un instant.", code: "lecture" }, { status: 500 });
+  }
 
   // Jamais inscrit et inscrit-puis-parti sont deux états différents : le premier propose
   // de s'abonner, le second de revenir. L'écran doit pouvoir les distinguer.
@@ -61,7 +66,10 @@ export async function POST(req: Request) {
     { email: u.email, user_id: u.id, unsubscribed: !abonne },
     { onConflict: "email" },
   );
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  if (error) {
+    await journaliserEchec(admin, { source: "newsletter", userId: u.id, url: "/api/newsletter/preference", message: `Choix d'abonnement à la lettre non enregistré : ${causeStable(error)}` });
+    return NextResponse.json({ ok: false, error: "Choix non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true, abonne });
 }

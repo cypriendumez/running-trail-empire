@@ -40,7 +40,14 @@ export function causeStable(e: unknown): string {
     const message = e && typeof e === "object" && typeof (e as { message?: unknown }).message === "string"
       ? (e as { message: string }).message : null;
     const brut = message ? message : e instanceof Error ? e.name : String(e);
-    return brut.replace(/\b[0-9a-f]{8,}(?:-[0-9a-f]{4,})*\b/gi, "[id]").replace(/\d+/g, "#").slice(0, 160);
+    // ⚠️ LA VALEUR SAISIE, CITÉE PAR POSTGRES, NE PART PAS DANS LE JOURNAL (16/12/2026) :
+    // `invalid input syntax for type numeric: "72,5"`, `invalid input value for enum …: "…"`
+    // recopient ce que le coureur a envoyé (un poids, une note). Les noms de table et de
+    // colonne (`relation "x"`, `column "y"`), sans deux-points devant, restent : ce sont eux
+    // qui disent quoi réparer.
+    return brut
+      .replace(/:\s*"[^"]*"/g, ': "[valeur]"').replace(/:\s*'[^']*'/g, ": '[valeur]'")
+      .replace(/\b[0-9a-f]{8,}(?:-[0-9a-f]{4,})*\b/gi, "[id]").replace(/\d+/g, "#").slice(0, 160);
   } catch {
     return "cause illisible";
   }

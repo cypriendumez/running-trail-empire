@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 interface ReviewRow { route_ref: string; rating: number }
 
@@ -77,6 +78,10 @@ export async function POST(req: NextRequest) {
     .select()
     .single();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : le texte de Postgres part dans error_logs.
+  if (error) {
+    await journaliserEchec(null, { source: "avis-parcours", userId: user.id, url: "/api/community/reviews", message: `Avis sur un parcours non enregistré : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Avis non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
   return NextResponse.json({ review: data });
 }

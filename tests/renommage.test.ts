@@ -242,7 +242,8 @@ test("une écriture muette est impossible", () => {
   // répondrait « enregistré » sur une écriture qui n'a rien écrit.
   const src = codeOf("src/app/api/workouts/renommer/route.ts");
   assert.match(src, /const \{ error \} = await sb\.from\("workouts"\)\.update/, "l'erreur d'écriture n'est plus lue");
-  assert.match(src, /if \(error\) return NextResponse\.json/, "l'échec d'écriture n'est plus signalé");
+  // Depuis le 16/12/2026 la branche journalise d'abord (error_logs), puis répond 500 sans le texte de Postgres.
+  assert.match(src, /if \(error\) \{\s*await journaliserEchec\([^\n]*causeStable\(error\)[^\n]*\n\s*return NextResponse\.json\(\{ error: "Enregistrement impossible", code: "enregistrement" \}, \{ status: 500 \}\)/, "l'échec d'écriture n'est plus signalé");
 });
 
 test("une colonne absente se DIT, elle ne plante pas", () => {

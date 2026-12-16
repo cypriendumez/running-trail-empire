@@ -7,7 +7,7 @@ import {
 } from "@/lib/weight/energy";
 import { weightTrainingRules } from "@/lib/weight/coaching";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
-import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { fetchWorkouts } from "@/lib/weight/seances";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -186,7 +186,7 @@ export async function POST(req: Request) {
     }
 
     const { error } = await sb.from("profiles").update(patch).eq("id", user.id);
-    if (error) return NextResponse.json({ error: migrationHint(error.message) }, { status: 500 });
+    if (error) return echecEcriture(user.id, error, "Réglages du mode poids non enregistrés", "enregistrement");
     return NextResponse.json({ ok: true });
   }
 
@@ -205,7 +205,7 @@ export async function POST(req: Request) {
 
   const { error } = await sb.from("weight_logs")
     .upsert({ user_id: user.id, date, weight_kg: weightKg, note }, { onConflict: "user_id,date" });
-  if (error) return NextResponse.json({ error: migrationHint(error.message) }, { status: 500 });
+  if (error) return echecEcriture(user.id, error, "Pesée non enregistrée", "enregistrement");
 
   // Le profil suit la dernière pesée du jour : c'est lui que lisent le calcul de charge,
   // les zones de puissance et la dépense des séances. Le laisser figé à la valeur de
@@ -223,7 +223,7 @@ export async function POST(req: Request) {
       // Le poids lui-même reste hors du message (donnée de santé).
       await journaliserEchec(null, {
         source: "poids", userId: user.id, url: "/api/weight",
-        message: `Pesée enregistrée mais profil non mis à jour : ${eProfil.code ?? "?"} ${eProfil.message}`,
+        message: `Pesée enregistrée mais profil non mis à jour : ${eProfil.code ?? "?"} ${causeStable(eProfil)}`,
       });
     }
   }
@@ -240,14 +240,25 @@ export async function DELETE(req: Request) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NextResponse.json({ error: "Date invalide" }, { status: 400 });
 
   const { error } = await sb.from("weight_logs").delete().eq("user_id", user.id).eq("date", date);
-  if (error) return NextResponse.json({ error: migrationHint(error.message) }, { status: 500 });
+  if (error) return echecEcriture(user.id, error, "Pesée non supprimée", "suppression");
   return NextResponse.json({ ok: true });
 }
 
 /** Une table ou colonne absente = migration 018 non exécutée. On le DIT, au lieu de
  *  laisser remonter un code PostgREST que personne ne sait interpréter. */
-function migrationHint(msg: string): string {
+function migrationHint(msg: string): string | null {
   return /does not exist|42P01|42703|schema cache/i.test(msg)
     ? "Le mode perte de poids nécessite la migration 018 (supabase/migrations/018_perte_de_poids.sql), pas encore exécutée sur cette base."
-    : msg;
+    : null;
+}
+
+/**
+ * ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : hors migration manquante, `migrationHint`
+ * renvoyait le texte brut de Postgres. La cause part dans error_logs, sans le poids saisi
+ * (`causeStable` retire chiffres et valeurs citées : c'est une donnée de santé).
+ */
+async function echecEcriture(userId: string, error: { message: string; code?: string }, quoi: string, code: "enregistrement" | "suppression") {
+  await journaliserEchec(null, { source: "poids", userId, url: "/api/weight", message: `${quoi} : ${error.code ?? "?"} ${causeStable(error)}` });
+  const migration = migrationHint(`${error.code ?? ""} ${error.message}`);
+  return NextResponse.json({ error: migration ?? `${quoi}. Réessaie dans un instant.`, code }, { status: 500 });
 }
