@@ -169,7 +169,9 @@ test("l'aperçu « comme un inconnu » ne s'ouvre que sur SON profil, et appliqu
 
 test("les ligues : l'option « avec mon nom » est enfin LUE (elle ne faisait rien)", () => {
   const l = codeNu("src/app/dashboard/leagues/page.tsx");
-  assert.match(l, /const cache = reglages === null \|\| reglages\.get\(id\)\?\.leaguePublic === false \|\| bloques === null \|\| bloques\.has\(id\);/, "l'option des ligues est de nouveau ignorée (ou une panne expose les noms)");
+  // 16/12/2026 : la règle vit dans `membreAnonyme` (visibilite.ts), qui lit aussi « masqué de la communauté ».
+  assert.match(l, /const cache = membreAnonyme\(\{ id, reglages, bloques, masques \}\);/, "la page des ligues ne passe plus par la règle d'anonymat");
+  assert.match(codeNu("src/lib/social/visibilite.ts"), /return o\.reglages === null \|\| o\.reglages\.get\(o\.id\)\?\.leaguePublic === false\s*\|\| o\.bloques === null \|\| o\.bloques\.has\(o\.id\) \|\| estMasque\(o\.masques, o\.id\);/, "l'option des ligues est de nouveau ignorée (ou une panne expose les noms)");
   assert.match(l, /cache \? \{ \.\.\.m, user_id: `anonyme-\$\{i\}`, profiles: \{ full_name: null, avatar_url: null \} \}/, "un membre anonyme garde son identifiant (qui ouvre son profil)");
   assert.match(l, /if \(id === user\.id\) return m;/, "le coureur ne se voit plus lui-même");
 });
