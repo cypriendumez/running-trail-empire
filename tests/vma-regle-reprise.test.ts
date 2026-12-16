@@ -1,0 +1,193 @@
+/**
+ * LA VMA APRÈS UNE COUPURE, UNE BLESSURE OU UN EFFORT ISOLÉ (règle validée par Cyprien le 16/12/2026,
+ * proposée par @HeadCoach).
+ *
+ *  1. Le test VMA prime, mais il PÉRIME : plus de 120 jours, ou une coupure / une douleur déclarée
+ *     depuis. Il n'est alors plus « la VMA sûre », et le coach le sait (date du test dans le contexte).
+ *  2. Après une coupure ou une blessure, seuls les efforts d'APRÈS la reprise comptent ; sans effort
+ *     depuis, AUCUNE VMA n'est fabriquée : « à remesurer », à l'écran et au coach.
+ *  3. Un effort isolé ne fixe plus les allures : on retient le 2e meilleur effort (un seul : gardé).
+ *  4. Les efforts sans FC sont écartés, comme ceux en forte descente (World Athletics, 1 m par km).
+ *  5. Aucune décroissance selon l'âge dans la fenêtre.
+ *
+ * Jour figé (16/12/2026), PASSÉ à chaque fonction fenêtrée : le test ne rougit pas quand le calendrier avance.
+ *
+ *   npx tsx tests/vma-regle-reprise.test.ts
+ */
+process.env.TZ = "UTC";   // le fuseau des fonctions Vercel — AVANT toute date
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { finDuJourCoureur } from "../src/lib/time/fuseau";
+import { effectiveVma, meilleurEffort, testValable, effortEnDescente, vmaFromEffort } from "../src/lib/running/fitness";
+import { vmaAffichee, repriseVma } from "../src/lib/dashboard/vmaAffichee";
+import { derniereBlessureDeclaree } from "../src/lib/dashboard/seancesVma";
+import { motifVma } from "../src/lib/coach/vmaMotif";
+
+let passed = 0; const fails: string[] = [];
+function test(nom: string, fn: () => void) {
+  try { fn(); passed++; console.log("  ✓ " + nom); }
+  catch (e) { fails.push(`${nom} — ${(e as Error).message}`); console.log("  ✗ " + nom + "\n      " + (e as Error).message); }
+}
+const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+const J = "2026-12-16";
+const M = finDuJourCoureur(J, "Europe/Paris");
+const jour = (n: number) => { const d = new Date(`${J}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+type S = { date: string; type: string; sport: string; distance_km: number; duration_seconds: number; avg_hr: number | null; max_hr: number | null; elevation_gain_m: number; elevation_loss_m: number };
+const footing = (n: number): S => ({ date: jour(n), type: "easy", sport: "run", distance_km: 10, duration_seconds: 3300, avg_hr: 140, max_hr: 152, elevation_gain_m: 50, elevation_loss_m: 50 });
+const course = (n: number, km: number, sec: number, o: Partial<S> = {}): S =>
+  ({ date: jour(n), type: "race", sport: "run", distance_km: km, duration_seconds: sec, avg_hr: 172, max_hr: 186, elevation_gain_m: 40, elevation_loss_m: 40, ...o });
+/** Trois footings par semaine, du jour `de` (le plus ancien) au jour `a` (le plus récent), en jours passés. */
+const footings = (de: number, a: number): S[] => { const r: S[] = []; for (let n = de; n >= a; n--) if (n % 7 === 1 || n % 7 === 3 || n % 7 === 5) r.push(footing(n)); return r; };
+const FC = 188;
+const vma = (km: number, sec: number) => vmaFromEffort(km, sec)!;
+
+console.log("\nVMA — la règle du 16/12/2026 (reprise, test qui périme, effort confirmé)");
+
+test("coureur qui progresse : la VMA suit ses efforts récents, le 2e meilleur", () => {
+  const s = [...footings(118, 1), course(110, 10, 2700), course(70, 10, 2640), course(30, 10, 2580), course(8, 10, 2520)];
+  const r = vmaAffichee({ seances: s, baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(r.vma, vma(10, 2580), "le 2e meilleur effort (42'00 il y a 30 j) fixe la VMA");
+  assert.equal(r.source?.type, "seances");
+  assert.equal(r.source?.type === "seances" ? r.source.efforts : -1, 4, "quatre efforts valables");
+  assert.equal(r.effort?.aussiFixePar, jour(8), "le meilleur effort (42'00) est nommé : sa sortie de fenêtre change le chiffre");
+  assert.equal(r.reprise, null, "pas de coupure : trois sorties par semaine sans trou de six jours");
+});
+
+test("aucune décroissance selon l'âge : un effort de J-115 compte entier dans la fenêtre", () => {
+  const s = [course(115, 10, 2400), course(110, 10, 2460)];
+  const e = meilleurEffort(s, FC, 120, 1, M);
+  assert.equal(e?.vma, vma(10, 2460), "le 2e effort, à sa valeur pleine (aucun coefficient d'âge)");
+});
+
+test("reprise après une coupure : l'ancien record ne compte plus, seul l'effort d'après la reprise", () => {
+  // Record à 40'00 avant un arrêt de 28 jours, reprise depuis le J-20, un 10 km en 44'00 au J-5.
+  const s = [...footings(118, 49), course(60, 10, 2400), ...footings(20, 1), course(5, 10, 2640)];
+  const r = vmaAffichee({ seances: s, baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.ok(r.reprise && r.reprise.cause === "arret", "la coupure est vue");
+  assert.equal(r.vma, vma(10, 2640), "seul le 10 km d'après la reprise (44'00) compte");
+  assert.notEqual(r.vma, vma(10, 2400), "le record d'avant (40'00) ne pilote plus les allures");
+});
+
+test("un arrêt court (8 à 14 jours) n'est pas une coupure : la VMA d'avant tient (Daniels : −1,5 % à 10 jours)", () => {
+  // Arrêt de 11 jours (du J-31 au J-21), reprise depuis : le record d'avant compte encore, le test aussi.
+  const s = [...footings(118, 32), course(60, 10, 2400), course(40, 10, 2460), ...footings(20, 1)];
+  const r = vmaAffichee({ seances: s, baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(r.reprise, null, "onze jours sans courir ne sont pas une coupure pour la VMA");
+  assert.equal(r.vma, vma(10, 2460));
+  const t = vmaAffichee({ seances: s, baseline: { vma_kmh: 18, tested_at: jour(45) }, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(t.source?.type, "test", "un test d'avant un arrêt de 11 jours règle encore les allures");
+});
+
+test("reprise sans aucun effort depuis : aucune VMA fabriquée, « à remesurer »", () => {
+  const s = [...footings(118, 49), course(60, 10, 2400), ...footings(20, 1)];
+  const r = vmaAffichee({ seances: s, baseline: null, profil: { garmin_vo2max: 60, pace_curve: null }, fcMax: FC, maintenant: M });
+  assert.equal(r.vma, 0, "aucune VMA");
+  assert.equal(r.source?.type, "aRemesurer", "l'écran dit « à remesurer »");
+  // La VO2max de la montre attend 42 jours de sorties après la reprise (ici 19) ; la courbe, idem.
+  const e = effectiveVma({ fromRuns: null, garminVo2: 60, reprise: r.reprise, maintenant: M });
+  assert.equal(e.vma, null, "ni la VO2max d'avant la reprise, ni une estimation des footings du retour");
+  assert.equal(e.aRemesurer, true);
+  // Après 42 jours de sorties depuis la reprise, la VO2max de la montre revient (elle a été remise à jour).
+  const tard = effectiveVma({ garminVo2: 60, reprise: { cause: "arret", le: jour(80), enCours: false, repriseLe: jour(50) }, maintenant: M });
+  assert.equal(tard.source, "vo2max");
+  const m = motifVma({ testPerime: null, aRemesurer: true, test: "propose" });
+  assert.match(m?.fr ?? "", /VMA à remesurer/, "le plan le dit au coureur");
+});
+
+test("blessure déclarée : les efforts du jour et d'avant ne comptent plus", () => {
+  const s = [...footings(118, 1), course(40, 10, 2400), course(30, 10, 2460), course(12, 10, 2520), course(3, 10, 2580)];
+  const blessureAu = derniereBlessureDeclaree([{ data: { date: jour(20) } }, { data: { date: jour(12) } }]);
+  assert.equal(blessureAu, jour(12), "la DERNIÈRE déclaration");
+  const r = vmaAffichee({ seances: s, baseline: null, profil: null, fcMax: FC, blessureAu, maintenant: M });
+  assert.equal(r.reprise?.cause, "blessure");
+  assert.equal(r.vma, vma(10, 2580), "seul l'effort d'après la déclaration (J-3) compte, celui du jour même non");
+});
+
+test("effort isolé (GPS) : le 2e meilleur effort est retenu", () => {
+  const s = [...footings(118, 1), course(50, 10, 1980), course(40, 10, 2580), course(20, 10, 2640)];
+  const r = vmaAffichee({ seances: s, baseline: null, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(r.vma, vma(10, 2580), "le 10 km en 33'00 (GPS) ne fixe pas les allures");
+  assert.ok(r.vma < vma(10, 1980));
+});
+
+test("un seul effort valable : il est gardé (efforts: 1)", () => {
+  const e = meilleurEffort([course(10, 10, 2580)], FC, 120, 1, M);
+  assert.equal(e?.vma, vma(10, 2580));
+  assert.equal(e?.efforts, 1);
+});
+
+test("une séance importée deux fois ne se confirme pas elle-même", () => {
+  const e = meilleurEffort([course(10, 10, 1980), course(10, 10, 1980), course(20, 10, 2640)], FC, 120, 1, M);
+  assert.equal(e?.vma, vma(10, 2640), "le doublon compte une fois : le 2e effort est le 44'00");
+});
+
+test("test VMA récent : il prime sur les efforts et la courbe", () => {
+  const s = [...footings(118, 1), course(20, 10, 2400), course(10, 10, 2400)];
+  const r = vmaAffichee({ seances: s, baseline: { vma_kmh: 18, tested_at: jour(30) }, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(r.vma, 18);
+  assert.equal(r.source?.type, "test");
+  assert.equal(r.testPerime, null);
+});
+
+test("test VMA de plus de 120 jours : périmé, la VMA vient des efforts, le coach propose un nouveau test", () => {
+  const s = [...footings(118, 1), course(40, 10, 2520), course(20, 5, 1230)];
+  const r = vmaAffichee({ seances: s, baseline: { vma_kmh: 18, tested_at: jour(150) }, profil: null, fcMax: FC, maintenant: M });
+  assert.notEqual(r.source?.type, "test", "un test de 150 jours ne règle plus les allures");
+  assert.deepEqual(r.testPerime, { date: jour(150), raison: "age", jours: 150 });
+  assert.ok(r.vma > 0 && r.vma < 18);
+  // Même bord que les efforts : un test compte exactement les jours où un effort du même jour compterait.
+  for (let n = 117; n <= 123; n++)
+    assert.equal(testValable(jour(n), M, null) == null, meilleurEffort([course(n, 10, 2580)], FC, 120, 1, M) != null, `test et effort de J-${n} : même verdict`);
+  assert.equal(testValable(jour(119), M, null), null, "à J-119, il compte encore");
+  assert.equal(testValable(jour(121), M, null)?.raison, "age");
+  const m = motifVma({ testPerime: r.testPerime, aRemesurer: false, test: "propose" });
+  assert.match(m?.fr ?? "", /refais un test VMA/, "le plan propose de refaire un test");
+  assert.doesNotMatch(motifVma({ testPerime: r.testPerime, aRemesurer: false, test: "non" })?.fr ?? "", /refais/, "jamais à qui le test n'est pas permis");
+});
+
+test("test VMA fait avant une coupure : périmé (raison « arret »)", () => {
+  const s = [...footings(118, 49), course(60, 10, 2400), ...footings(20, 1), course(5, 10, 2640)];
+  const r = vmaAffichee({ seances: s, baseline: { vma_kmh: 18, tested_at: jour(55) }, profil: null, fcMax: FC, maintenant: M });
+  assert.equal(r.testPerime?.raison, "arret");
+  assert.equal(r.vma, vma(10, 2640));
+});
+
+test("test VMA sans date : il ne se suppose pas récent", () => {
+  assert.equal(testValable(null, M, null)?.raison, "sans-date");
+  assert.equal(effectiveVma({ vmaStored: 18, testedAt: null, maintenant: M }).source, null);
+});
+
+test("effort sans FC : écarté (ni effort, ni estimation)", () => {
+  const s = [...footings(118, 1), course(30, 10, 2400, { avg_hr: null, max_hr: null }), course(10, 5, 1140, { avg_hr: null, max_hr: null }), course(20, 10, 2640)];
+  const e = meilleurEffort(s, FC, 120, 1, M);
+  assert.equal(e?.vma, vma(10, 2640), "seul l'effort avec FC compte");
+  assert.equal(e?.efforts, 1);
+  const r = vmaAffichee({ seances: s.map((w) => ({ ...w, avg_hr: null, max_hr: null })), baseline: null, profil: null, fcMax: null, maintenant: M });
+  assert.equal(r.vma, 0, "sans aucune FC : aucune VMA, pas une estimation à 80 % supposés");
+});
+
+test("effort en forte descente : écarté (World Athletics, 1 m par km de perte nette)", () => {
+  assert.equal(effortEnDescente({ distance_km: 10, elevation_gain_m: 20, elevation_loss_m: 40 }), true, "2 m/km de perte nette");
+  assert.equal(effortEnDescente({ distance_km: 10, elevation_gain_m: 30, elevation_loss_m: 40 }), false, "1 m/km pile : homologable");
+  assert.equal(effortEnDescente({ distance_km: 10, elevation_gain_m: 0, elevation_loss_m: 0 }), false, "sans dénivelé enregistré");
+  const e = meilleurEffort([course(30, 10, 2160, { elevation_gain_m: 10, elevation_loss_m: 160 }), course(20, 10, 2580), course(10, 10, 2640)], FC, 120, 1, M);
+  assert.equal(e?.vma, vma(10, 2640), "la descente sortie, le 2e effort est le 44'00");
+});
+
+test("la reprise de plus de 120 jours ne borne plus rien", () => {
+  const s = [...footings(118, 1), course(30, 10, 2580), course(10, 10, 2640)];
+  assert.equal(repriseVma(s, M, jour(130)), null);
+});
+
+test("le coach lit la règle : test daté, reprise, « à remesurer » dans son contexte", () => {
+  const c = code("src/lib/ai/coachContext.ts");
+  assert.match(c, /testedAt: b\?\.tested_at/, "le coach passe la date du test à effectiveVma");
+  assert.match(c, /reprise: repriseDeLaVma/, "le coach passe la reprise à effectiveVma");
+  assert.match(c, /TEST VMA PÉRIMÉ/, "le contexte dit le test périmé");
+  assert.match(c, /VMA À REMESURER/, "le contexte dit « à remesurer »");
+  assert.match(c, /infoFlags\.push\(vmaMotif\)/, "le plan l'affiche au coureur");
+});
+
+console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
+if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }

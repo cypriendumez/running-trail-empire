@@ -21,6 +21,7 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { metadataTitre } from "@/lib/i18n/titresPages";
+import { lireDerniereBlessure } from "@/lib/dashboard/seancesVma";
 
 /**
  * /dashboard/jour-j — LE PACK JOUR J (Premium), voir `lib/coach/jourJ`.
@@ -34,7 +35,7 @@ import { metadataTitre } from "@/lib/i18n/titresPages";
  */
 export const generateMetadata = metadataTitre("jourJ");
 
-const COLS = "date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,weather_temp_c";
+const COLS = "date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,weather_temp_c,elevation_gain_m,elevation_loss_m";
 
 export default async function PageJourJ() {
   const sb = await createClient();
@@ -58,16 +59,18 @@ export default async function PageJourJ() {
   const jour = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
   // ⚠️ Les colonnes de FC du profil sont lues À PART (12/11/2026) : ajoutées à la lecture qui porte
   // la porte d'accès, une panne aurait fermé la page entière. Leur erreur est lue plus bas.
-  const [objRes, seancesRes, baseRes, fcProfilRes] = await Promise.all([
+  const [objRes, seancesRes, baseRes, fcProfilRes, blessureRes] = await Promise.all([
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("workouts").select(COLS).eq("user_id", user.id).gte("date", decaleJour(jour, -182)).order("date", { ascending: false }),
     sb.from("performance_baselines").select("vma_kmh,max_hr,lt_hr,tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("profiles").select("max_hr, garmin_metrics").eq("id", user.id).maybeSingle(),
+    // La dernière blessure déclarée borne la VMA (16/12/2026), comme sur chaque écran.
+    lireDerniereBlessure(sb, user.id),
   ]);
   // Toutes les lectures de la page, journalisées dans error_logs (12/11/2026) — AVANT le retour « sans
   // objectif » : une panne de l'objectif n'est pas « aucun objectif ». « Aucune ligne » n'est pas une panne.
   const pannes = await signalerLectures("jour-j", user.id, [["objectif", objRes], ["seances", seancesRes],
-    ["repere", baseRes], ["fc-profil", fcProfilRes]]);
+    ["repere", baseRes], ["fc-profil", fcProfilRes], ["seances", blessureRes]]);
   type Obj = { race: string; raceDate: string; distanceKm: number; targetSeconds: number; officielle?: boolean };
   const objectif = objectifEnCours(objRes.data?.data as Obj | null, jour);
   // Objectif illisible : on le DIT, au lieu d'inviter à en fixer un qu'il a peut-être déjà (12/11/2026).
@@ -98,7 +101,7 @@ export default async function PageJourJ() {
     seances: seances as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: p as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: ePanneFc ? undefined : fcMax,
+    fcMax: ePanneFc ? undefined : fcMax, blessureAu: blessureRes.blessureAu,
   });
 
   // La course dans le catalogue — nom ET date exacts, sinon rien n'est supposé.

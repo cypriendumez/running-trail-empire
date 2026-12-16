@@ -4,23 +4,51 @@
  * deux écrans qui recalculeraient chacun la VMA finiraient par diverger — c'est
  * exactement l'histoire de `effectiveVma` (quatre chaînes, quatre chiffres).
  */
-import { meilleurEffort, effectiveVma, type MeilleurEffort } from "@/lib/running/fitness";
+import { meilleurEffort, effectiveVma, type MeilleurEffort, type RepriseVma, type TestPerime } from "@/lib/running/fitness";
+import { repriseDuDernierArret } from "@/lib/coach/repriseArret";
 import { fcMaxPourEfforts } from "@/lib/coach/fcCible";
 import { isRun } from "@/lib/intervals/sport";
 import { heatAcclimation } from "@/lib/weather/meteo";
-import { repereDuJourCoureur } from "@/lib/time/fuseau";
+import { repereDuJourCoureur, aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
 /** D'où vient la VMA affichée (dates au format AAAA-MM-JJ). */
 export type SourceVma =
   /** `jusquAu` : le DERNIER jour où cet effort compte encore (`dernierJourEffort`), sauf effort meilleur d'ici là. */
-  | { type: "seances"; date: string | null; km: number | null; jusquAu?: string | null }
+  | { type: "seances"; date: string | null; km: number | null; jusquAu?: string | null; efforts?: number }
   /** Estimée depuis les sorties récentes (`vmaEstimeeDesSorties`) : aucun effort maximal mesuré. */
   | { type: "estimee" }
   | { type: "test"; date: string | null }
   | { type: "courbe" }
-  | { type: "vo2max" };
+  | { type: "vo2max" }
+  /** Après une coupure ou une blessure déclarée, aucune mesure depuis : AUCUNE VMA n'est fabriquée (16/12/2026). */
+  | { type: "aRemesurer"; cause: RepriseVma["cause"]; le: string; repriseLe: string | null };
 
 type SeanceVma = Parameters<typeof meilleurEffort>[0][number] & { max_hr?: number | null; sport?: string | null };
+
+/** Le jour civil du coureur à l'instant `maintenant` (fin de son jour, par défaut). */
+const jourDe = (maintenant: number) => aujourdhui(FUSEAU_DEFAUT, new Date(maintenant));
+
+/**
+ * LA REPRISE QUI BORNE LA VMA (règle du 16/12/2026) : la plus RÉCENTE de la dernière coupure (arrêt de
+ * plus de 14 jours, lu par la règle de reprise elle-même, `repriseDuDernierArret`, sur les courses des
+ * séances lues) et de la dernière blessure déclarée (`lireSeancesVma`). `null` sans l'une ni l'autre, ou
+ * quand elle a plus de {@link JOURS_VMA} jours : tout ce que la VMA lit lui est alors postérieur.
+ * ⚠️ Lue sur les SÉANCES DE LA VMA (120 jours, tous sports, sans plafond en nombre) : le coach et chaque
+ * écran voient la même. Un arrêt commencé avant la fenêtre ne s'y voit pas, mais tout effort de la
+ * fenêtre lui est alors postérieur : rien n'est perdu.
+ */
+export function repriseVma(seances: readonly SeanceVma[], maintenant = repereDuJourCoureur(), blessureAu: string | null = null): RepriseVma | null {
+  const jour = jourDe(maintenant);
+  const courus = (seances ?? []).filter((w) => isRun(w.sport)).map((w) => String(w.date ?? "").slice(0, 10));
+  const a = repriseDuDernierArret(courus, jour);
+  const arret: RepriseVma | null = a ? { cause: "arret", le: a.avantLe, enCours: a.enCours, repriseLe: a.repriseLe } : null;
+  const b = /^\d{4}-\d{2}-\d{2}$/.test(String(blessureAu ?? "")) && String(blessureAu) <= jour
+    ? { cause: "blessure" as const, le: String(blessureAu), enCours: false, repriseLe: null } : null;
+  const r = arret && b ? (b.le > arret.le ? b : arret) : arret ?? b;
+  if (!r) return null;
+  const age = Math.round((Date.parse(`${jour}T12:00:00Z`) - Date.parse(`${r.le}T12:00:00Z`)) / 86400000);
+  return age > JOURS_VMA ? null : r;
+}
 
 /** La fenêtre de la VMA « séances », en JOURS : les courses des 120 derniers jours, AUCUN plafond en
  *  nombre (13/11/2026). C'est la fenêtre de forme de `meilleurEffort` (un record de mars ne pilote pas
@@ -51,6 +79,7 @@ export function debutFenetreVma(maintenant = repereDuJourCoureur()): string {
  * `tests/predictions-figees.test.ts` vérifie que ce jour-là elle compte et que le lendemain elle ne compte plus.
  */
 export function dernierJourEffort(date: string | null | undefined): string | null {
+  // (Depuis le 16/12/2026, l'effort RETENU est le 2e meilleur : voir `jusquAuDe`.)
   const j = String(date ?? "").slice(0, 10);
   const t = Date.parse(`${j}T12:00:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(j) || !Number.isFinite(t)) return null;
@@ -81,11 +110,20 @@ export function joursChaudsDesSeances(seances: readonly { date?: string | null; 
  * conditions avec l'acclimatation à la chaleur. `seances` peut en porter plus (plus anciennes) : la
  * fenêtre est appliquée ici, quel que soit l'ordre.
  */
-export function effortDesSeances(seances: readonly SeanceVma[], fcMax: number | null | undefined, maintenant = repereDuJourCoureur()): MeilleurEffort | null {
+export function effortDesSeances(seances: readonly SeanceVma[], fcMax: number | null | undefined, maintenant = repereDuJourCoureur(), apresLe: string | null = null): MeilleurEffort | null {
   const debut = debutFenetreVma(maintenant);
   const lues = (seances ?? []).filter((w) => String(w.date ?? "").slice(0, 10) >= debut);
   const courses = lues.filter((w) => isRun(w.sport));
-  return meilleurEffort(courses, fcMaxPourEfforts(fcMax, courses), JOURS_VMA, acclimatationDesSeances(lues, maintenant), maintenant);
+  return meilleurEffort(courses, fcMaxPourEfforts(fcMax, courses), JOURS_VMA, acclimatationDesSeances(lues, maintenant), maintenant, apresLe);
+}
+
+/**
+ * JUSQU'À QUAND LE CHIFFRE TIENT, sauf nouvel effort : le dernier jour de l'effort retenu, ou plus tôt si
+ * le meilleur effort qui le « confirme » sort de la fenêtre avant lui (le 3e prendrait alors la place).
+ */
+export function jusquAuDe(effort: Pick<MeilleurEffort, "date" | "aussiFixePar">): string | null {
+  const a = dernierJourEffort(effort.date), b = dernierJourEffort(effort.aussiFixePar);
+  return a && b ? (a < b ? a : b) : a;
 }
 
 /** La fenêtre de la VMA ESTIMÉE, en jours : les sorties récentes, pas le souvenir d'un pic. */
@@ -98,7 +136,11 @@ export const JOURS_VMA_ESTIMEE = 45;
  * le plan était calé dessus pendant que les écrans affichaient « pas de VMA » et que les envois admin
  * partaient sans allures. Choix de Cyprien (17/11/2026) : la même partout, dite « estimée ».
  */
-export function vmaEstimeeDesSorties(seances: readonly SeanceVma[], fcMax: number | null | undefined, maintenant = repereDuJourCoureur()): number | null {
+export function vmaEstimeeDesSorties(seances: readonly SeanceVma[], fcMax: number | null | undefined, maintenant = repereDuJourCoureur(), apresLe: string | null = null): number | null {
+  // Après une coupure ou une blessure (règle du 16/12/2026) : PAS d'estimation. « Sans aucun effort depuis la
+  // reprise, aucune VMA n'est fabriquée » : une estimation tirée des footings du retour, par une table de parts
+  // de VMA, en serait une. L'état « à remesurer » le dit à la place.
+  if (apresLe) return null;
   let best = 0;
   for (const w of seances ?? []) {
     if (!isRun(w.sport)) continue;
@@ -107,10 +149,14 @@ export function vmaEstimeeDesSorties(seances: readonly SeanceVma[], fcMax: numbe
     if (maintenant - new Date(String(w.date ?? "")).getTime() > JOURS_VMA_ESTIMEE * 86400000) continue;
     const spd = km / (sec / 3600);
     if (!(spd > 6) || spd > 25) continue; // garde-fous : données aberrantes
-    // Part de VMA déduite de l'intensité (% de la FC max) ; sans FC, hypothèse modérée prudente.
+    // SANS FC, LA SORTIE EST ÉCARTÉE (règle du 16/12/2026, comme les efforts) : sa part de VMA serait une
+    // hypothèse (0,80). Constaté au rejeu : un 5 km couru sans cardio, écarté des efforts, revenait ici à
+    // 0,80 et donnait 18,8 km/h quand ses efforts mesurés en donnaient 16,5.
+    const hr = Number(w.avg_hr) > 0 ? Number(w.avg_hr) : null;
+    if (hr == null) continue;
+    // Part de VMA déduite de l'intensité (% de la FC max) ; FC max inconnue : hypothèse modérée prudente.
     let frac = 0.80;
-    const hr = w.avg_hr ?? null;
-    if (hr && fcMax) {
+    if (fcMax) {
       const pct = hr / fcMax;
       frac = pct >= 0.95 ? 0.93 : pct >= 0.90 ? 0.90 : pct >= 0.85 ? 0.86 : pct >= 0.80 ? 0.81 : pct >= 0.75 ? 0.77 : 0.72;
     }
@@ -124,11 +170,11 @@ export function vmaEstimeeDesSorties(seances: readonly SeanceVma[], fcMax: numbe
  * LA VMA « SÉANCES », pour le coach, les écrans ET `getEffectiveVma` : le meilleur effort réel des
  * {@link JOURS_VMA} jours, sinon l'estimation des sorties récentes (`estimee: true`, à dire comme telle).
  */
-export function vmaDesSeances(seances: readonly SeanceVma[], fcMax: number | null | undefined, maintenant = repereDuJourCoureur()):
+export function vmaDesSeances(seances: readonly SeanceVma[], fcMax: number | null | undefined, maintenant = repereDuJourCoureur(), reprise: RepriseVma | null = null):
   { vma: number; effort: MeilleurEffort | null; estimee: boolean } | null {
-  const effort = effortDesSeances(seances, fcMax, maintenant);
+  const effort = effortDesSeances(seances, fcMax, maintenant, reprise?.le ?? null);
   if (effort) return { vma: effort.vma, effort, estimee: false };
-  const v = vmaEstimeeDesSorties(seances, fcMax, maintenant);
+  const v = vmaEstimeeDesSorties(seances, fcMax, maintenant, reprise?.le ?? null);
   return v != null ? { vma: v, effort: null, estimee: true } : null;
 }
 
@@ -136,10 +182,15 @@ export function vmaAffichee(i: {
   /** Les séances lues (au moins les {@link JOURS_VMA} derniers jours, tous sports : `lireSeancesVma`). */
   seances: readonly SeanceVma[];
   baseline: { vma_kmh?: number | null; tested_at?: string | null } | null;
-  profil: { garmin_vo2max?: number | null; pace_curve?: { best?: { m: number; sec: number }[] } | null } | null;
+  profil: { garmin_vo2max?: number | null; pace_curve?: { best?: { m: number; sec: number }[]; at?: string | null } | null } | null;
   /** La FC max COMMUNE (`fcMaxConnue` / `fcMaxDeLAthlete`) ; `undefined` = lecture en panne. */
   fcMax: number | null | undefined;
-}): { vma: number; source: SourceVma | null; effort: MeilleurEffort | null } {
+  /** Le jour de la dernière blessure déclarée (`lireSeancesVma().blessureAu`). */
+  blessureAu?: string | null;
+  /** L'instant d'où se comptent les fenêtres : la fin du jour du coureur par défaut. */
+  maintenant?: number;
+}): { vma: number; source: SourceVma | null; effort: MeilleurEffort | null; testPerime: TestPerime | null; reprise: RepriseVma | null } {
+  const maintenant = i.maintenant ?? repereDuJourCoureur();
   const garminVo2 = Number(i.profil?.garmin_vo2max) || 0;
   // VMA : test → efforts réels (reflète l'allure de course) → dérivée de la VO2max Garmin (repli).
   // MÊME calcul que le coach — la même fonction, pas une chaîne parallèle. Celle-ci
@@ -151,22 +202,29 @@ export function vmaAffichee(i: {
   // de 40 km à 25 km/h donnait une « VMA » de ~25 km/h, que `effectiveVma` retenait (la plus haute).
   // Le tri par la FC les écartait par hasard ; sans FC max, plus rien ne les arrêtait.
   // 17/11/2026 : `vmaDesSeances`, la même que le coach — l'effort réel, sinon l'estimation des sorties.
-  const seancesVma = vmaDesSeances(i.seances, i.fcMax);
+  // 16/12/2026 : la reprise (coupure ou blessure déclarée) borne toutes les sources, le test périme.
+  const reprise = repriseVma(i.seances, maintenant, i.blessureAu ?? null);
+  const seancesVma = vmaDesSeances(i.seances, i.fcMax, maintenant, reprise);
   const effort = seancesVma?.effort ?? null;
   const calc = effectiveVma({
     vmaStored: Number(i.baseline?.vma_kmh) || null,
+    testedAt: i.baseline?.tested_at ?? null,
     paceCurveBest: i.profil?.pace_curve?.best,
+    courbeAu: i.profil?.pace_curve?.at ?? null,
     garminVo2: garminVo2 || null,
     fromRuns: seancesVma?.vma ?? null,
+    reprise,
+    maintenant,
   });
   // D'OÙ VIENT LE CHIFFRE — sans quoi « 19,8 km/h » ne disait pas s'il suivait la forme
   // ou datait de six mois. Il la suit (recalculé à chaque affichage) ; on le montre.
   const source: SourceVma | null = calc.source === "séances" && effort
-    ? { type: "seances", date: effort.date, km: effort.distanceKm, jusquAu: dernierJourEffort(effort.date) }
+    ? { type: "seances", date: effort.date, km: effort.distanceKm, jusquAu: jusquAuDe(effort), efforts: effort.efforts }
     : calc.source === "séances" && seancesVma?.estimee ? { type: "estimee" }
     : calc.source === "test"
       ? { type: "test", date: String(i.baseline?.tested_at ?? "").slice(0, 10) || null }
       : calc.source === "courbe" ? { type: "courbe" }
-      : calc.source === "vo2max" ? { type: "vo2max" } : null;
-  return { vma: calc.vma ?? 0, source, effort };
+      : calc.source === "vo2max" ? { type: "vo2max" }
+      : calc.aRemesurer && reprise ? { type: "aRemesurer", cause: reprise.cause, le: reprise.le, repriseLe: reprise.repriseLe } : null;
+  return { vma: calc.vma ?? 0, source, effort, testPerime: calc.testPerime, reprise };
 }

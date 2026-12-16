@@ -201,7 +201,9 @@ async function main() {
     // (@HeadCoach, 16/11/2026 : 17 km/h à 0 h 30, 15,2 à 9 h, avec un 10 km à J-120).
     const vmaAvec = async (J: string, age: number, h: number, m: number) => {
       const tables = { profiles: [profil(5)], performance_baselines: [],
-        workouts: [...nn(60).filter((n) => n % 7 !== 3).map((n) => sortie(J, n, "easy", 8)),
+        // Des footings sur 125 jours, pas 60 : sans eux, l'effort de J-119 précédait 58 jours sans courir, une
+        // coupure (règle du 16/12/2026) qui l'écarte à toute heure ; la scène porte sur le bord de la fenêtre.
+        workouts: [...nn(125).filter((n) => n % 7 !== 3).map((n) => sortie(J, n, "easy", 8)),
           { ...sortie(J, age, "race", 10), duration_seconds: 2100, avg_hr: 176, max_hr: 186 }] };
       const ctx = await aLInstant(aParis(J, h, m), () => buildAthleteContext(fauxClient(tables), "u"));
       return ctx.vma;

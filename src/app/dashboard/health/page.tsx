@@ -4,7 +4,6 @@ import { HealthCenter } from "@/components/health/HealthCenter";
 import { suiviParZone, actives, etatDe, type Signalement, type Douleur } from "@/lib/health/douleurs";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { estUnePanne } from "@/lib/dashboard/lectures";
-import { effectiveVma } from "@/lib/running/fitness";
 import { coursesPourNutrition, type CourseNutri } from "@/lib/health/coursesNutrition";
 import { douleursDeSeance, type DouleurSeance } from "@/lib/health/douleursSeance";
 import { PEREMPTION_JOURS } from "@/lib/health/douleurs";
@@ -20,7 +19,7 @@ import { chargerDonnees } from "@/lib/indicateurs/donnees";
 import { TYPE_BILAN } from "@/lib/health/bilanMatin";
 import { donneesRecup, bilansRecents, type DonneesRecup } from "@/lib/health/recuperation";
 import { TYPE_APTITUDE, lireAptitude, avisAttendu, aRenouveler } from "@/lib/health/aptitude";
-import { vmaDesSeances } from "@/lib/dashboard/vmaAffichee";
+import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
@@ -70,7 +69,7 @@ export default async function HealthPage() {
       supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "planned_race").order("created_at", { ascending: false }).limit(50),
       supabase.from("profiles").select("pace_curve,garmin_vo2max,weight_kg,preferred_language").eq("id", user.id).single(),
-      supabase.from("performance_baselines").select("vma_kmh").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
+      supabase.from("performance_baselines").select("vma_kmh, tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("workouts").select("date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,weather_temp_c").eq("user_id", user.id).order("date", { ascending: false }).limit(200),
       // La FC max COMMUNE trie les efforts de la VMA (12/11/2026), comme partout.
       fcMaxDeLAthlete(supabase, user.id),
@@ -80,14 +79,14 @@ export default async function HealthPage() {
     // Journalisées dans error_logs (12/11/2026), le test de référence compris (`vma_kmh`, première source de la VMA).
     pannesVma = await signalerLectures("sante", user.id, [["objectif", objRes], ["courses", planRes], ["profil", profilRes], ["seances", seancesRes], ["seances", seancesVmaRes], ["repere", baseRes]]);
     langPage = await langueEcran((profilRes.data as { preferred_language?: string } | null)?.preferred_language);
-    const { vma } = effectiveVma({
-      vmaStored: baseRes.data?.vma_kmh ?? null,
-      paceCurveBest: (profilRes.data?.pace_curve as { best?: { m: number; sec: number }[] } | null)?.best ?? null,
-      garminVo2: profilRes.data?.garmin_vo2max ?? null,
-      // LA VMA « séances » (`vmaDesSeances`, 17/11/2026 : l'effort réel, sinon l'estimation), celle du coach : avant, 200 séances TOUS
-      // sports sans aucun tri — un coureur lisait ici 29,3 km/h (un vélo) quand le coach disait 19,1.
-      fromRuns: vmaDesSeances((seancesVmaRes.data ?? []) as never, fcMaxVma)?.vma ?? null,
-    });
+    // LA VMA du coach (`vmaAffichee`, 16/12/2026) : avant, 200 séances TOUS sports sans aucun tri — un coureur
+    // lisait ici 29,3 km/h (un vélo) quand le coach disait 19,1.
+    const vma = vmaAffichee({
+      seances: (seancesVmaRes.data ?? []) as never,
+      baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
+      profil: profilRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
+      fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu,
+    }).vma || null;
     coursesNutrition = coursesPourNutrition(
       objRes.data?.data as Parameters<typeof coursesPourNutrition>[0],
       (planRes.data ?? []).map((r) => r.data as Parameters<typeof coursesPourNutrition>[1][number]),

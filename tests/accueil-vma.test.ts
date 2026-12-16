@@ -49,7 +49,7 @@ test("la page transmet la source, et la carte l'affiche", () => {
   // page détaillée) : c'est LÀ que la VMA et sa source doivent venir du même effort.
   assert.match(codeNu("src/lib/dashboard/vmaAffichee.ts"), /fromRuns: seancesVma\?\.vma \?\? null/, "la VMA et sa source viendraient de deux recherches différentes");
   const page = codeNu("src/app/dashboard/page.tsx");
-  assert.match(page, /const \{ vma: currentVma, source: sourceVma \} = vmaAffichee\(\{/);
+  assert.match(page, /const \{ vma: currentVma, source: sourceVma(?:, testPerime: testVmaPerime)? \} = vmaAffichee\(\{/);
   assert.match(page, /sourceVma=\{sourceVma\}/);
   const carte = codeNu("src/components/dashboard/BentoDashboard.tsx");
   for (const k of ["dash.vma.src.seances", "dash.vma.src.test", "dash.vma.src.courbe", "dash.vma.src.vo2max", "dash.vma.maj"]) {

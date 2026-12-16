@@ -2,11 +2,10 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { createClient } from "@/lib/supabase/server";
-import { effectiveVma } from "@/lib/running/fitness";
 import { robustWeeklyKm } from "@/lib/running/volume";
 import { niveauDeVma } from "@/lib/plans/catalogue";
 import { PlansView } from "./PlansView";
-import { vmaDesSeances } from "@/lib/dashboard/vmaAffichee";
+import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
@@ -47,7 +46,7 @@ export default async function PlansPage() {
 
   const [profRes, baseRes, woRes, fcMaxVma, seancesVmaRes, objRes] = await Promise.all([
     supabase.from("profiles").select(`garmin_vo2max, pace_curve, preferred_language, ${COLONNES_ACCES}`).eq("id", user.id).maybeSingle(),
-    supabase.from("performance_baselines").select("vma_kmh").eq("user_id", user.id)
+    supabase.from("performance_baselines").select("vma_kmh, tested_at").eq("user_id", user.id)
       .order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("workouts").select("date, type, sport, distance_km, duration_seconds, avg_hr, max_hr, weather_temp_c")
       .eq("user_id", user.id).order("date", { ascending: false }).limit(120),
@@ -64,14 +63,14 @@ export default async function PlansPage() {
   // Une panne n'est pas « aucune donnée » (12/11/2026) : le niveau et le volume affichés retomberaient en silence.
   const pannes = await signalerLectures("plans", user.id, [["seances", woRes], ["seances", seancesVmaRes], ["repere", baseRes], ["profil", profRes], ["objectif", objRes]]);
   const wks = (woRes.data ?? []) as { date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null; avg_hr?: number | null; max_hr?: number | null }[];
-  const vma = effectiveVma({
-    vmaStored: Number((baseRes.data as { vma_kmh?: number } | null)?.vma_kmh) || null,
-    paceCurveBest: ((profRes.data as { pace_curve?: { best?: { m: number; sec: number }[] } | null } | null)?.pace_curve)?.best,
-    garminVo2: Number((profRes.data as { garmin_vo2max?: number } | null)?.garmin_vo2max) || null,
-    // LA VMA « séances » (`vmaDesSeances`, 17/11/2026 : l'effort réel, sinon l'estimation) : celle du coach et de chaque écran —
-    // les courses des 120 derniers jours (`lireSeancesVma`, 13/11/2026), FC max commune, chaleur.
-    fromRuns: vmaDesSeances((seancesVmaRes.data ?? []) as never, fcMaxVma)?.vma ?? null,
-  }).vma;
+  // LA VMA du coach et de chaque écran (`vmaAffichee`, 16/12/2026 : test qui périme, reprise, effort confirmé) —
+  // les courses des 120 derniers jours (`lireSeancesVma`, 13/11/2026), FC max commune, chaleur.
+  const vma = vmaAffichee({
+    seances: (seancesVmaRes.data ?? []) as never,
+    baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
+    profil: profRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
+    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu,
+  }).vma || null;
 
   // `null` si l'historique ne permet pas de conclure : la vue le dit alors franchement,
   // au lieu d'afficher un volume de départ qui n'existe pas.

@@ -189,11 +189,11 @@ export default async function DashboardPage() {
   const wks = (workoutsRes.data ?? []) as { date: string; type?: string | null; distance_km?: number | null; duration_seconds?: number | null; avg_hr?: number | null; max_hr?: number | null; tss?: number | null }[];
   // VMA et sa source : le module partagé avec la page détaillée (lib/dashboard/vmaAffichee),
   // lui-même branché sur `effectiveVma` — une seule chaîne de VMA dans toute l'application.
-  const { vma: currentVma, source: sourceVma } = vmaAffichee({
+  const { vma: currentVma, source: sourceVma, testPerime: testVmaPerime } = vmaAffichee({
     seances: (seancesVmaRes.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
-    profil: profileRes.data as { garmin_vo2max?: number | null; pace_curve?: { best?: { m: number; sec: number }[] } | null } | null,
-    fcMax: fcMaxVma,
+    profil: profileRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
+    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu,
   });
   // Sur l'historique de charge d'UN AN (pas les 40 dernières séances) et au jour de
   // l'athlète (pas celui de Paris) : la même série que la carte Charge & affûtage.
@@ -328,6 +328,7 @@ export default async function DashboardPage() {
       montreReliee={!!(profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key && !cleApiCoupee((profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key, jourCoupure())}
       currentVma={currentVma}
       sourceVma={sourceVma}
+      testVmaPerime={testVmaPerime ? { date: testVmaPerime.date, raison: testVmaPerime.raison } : null}
       loadRisk={risk}
       streak={streak}
       acces={acces}

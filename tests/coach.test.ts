@@ -2120,7 +2120,10 @@ const COURBE = [{ m: 400, sec: 75 }, { m: 1000, sec: 205 }, { m: 3000, sec: 662 
 
 test("un test VMA enregistré prime sur tout le reste", () => {
   // C'est la seule valeur MESURÉE ; les autres sont des déductions.
-  const r = effectiveVma({ vmaStored: 16, paceCurveBest: COURBE, garminVo2: 63, fromRuns: 18.7 });
+  // Depuis le 16/12/2026, un test DATÉ et de moins de 120 jours (sans date, il périme : voir
+  // tests/vma-regle-reprise.test.ts). Jour figé, passé à la fonction fenêtrée.
+  const r = effectiveVma({ vmaStored: 16, testedAt: "2026-11-20", paceCurveBest: COURBE, garminVo2: 63, fromRuns: 18.7,
+    maintenant: Date.parse("2026-12-16T22:59:59Z") });
   assert.equal(r.vma, 16);
   assert.equal(r.source, "test");
 });
@@ -2146,9 +2149,9 @@ test("quand la courbe est la meilleure, c'est elle qui gagne", () => {
 });
 
 test("sans courbe ni VO2max, on retombe sur les séances — jamais sur zéro", () => {
-  assert.deepEqual(effectiveVma({ fromRuns: 15.4 }), { vma: 15.4, source: "séances" });
+  assert.deepEqual(effectiveVma({ fromRuns: 15.4 }), { vma: 15.4, source: "séances", testPerime: null, aRemesurer: false });
   // Aucune source du tout : `null`, pas `0`. Un zéro se propagerait en allures absurdes.
-  assert.deepEqual(effectiveVma({}), { vma: null, source: null });
+  assert.deepEqual(effectiveVma({}), { vma: null, source: null, testPerime: null, aRemesurer: false });
 });
 
 test("aucune chaîne parallèle ne recalcule la VMA dans son coin", () => {
@@ -2157,7 +2160,10 @@ test("aucune chaîne parallèle ne recalcule la VMA dans son coin", () => {
   // Le tableau de bord passe par `vmaAffichee` (partagé avec la page détaillée), qui passe
   // par `effectiveVma` : c'est ce module-là qui est contrôlé, et la page doit l'appeler.
   assert.match(codeOf("src/app/dashboard/page.tsx"), /vmaAffichee\(\{/, "le tableau de bord ne passe plus par la VMA partagée");
-  for (const f of ["src/lib/dashboard/vmaAffichee.ts", "src/app/dashboard/profile/page.tsx", "src/lib/ai/coachContext.ts"]) {
+  // Le profil passe lui aussi par `vmaAffichee` depuis le 16/12/2026 (le test qui périme, la reprise).
+  assert.match(codeOf("src/app/dashboard/profile/page.tsx"), /vmaAffichee\(\{/, "le profil ne passe plus par la VMA partagée");
+  assert.ok(!/vmaFromVo2max\(/.test(codeOf("src/app/dashboard/profile/page.tsx")), "le profil rebâtit une chaîne de VMA à la main");
+  for (const f of ["src/lib/dashboard/vmaAffichee.ts", "src/lib/ai/coachContext.ts"]) {
     const src = codeOf(f);
     assert.ok(/effectiveVma\(/.test(src), `${f} ne passe pas par effectiveVma`);
     // `vmaFromVo2max` ne doit plus être appelée hors de la fonction commune : c'est

@@ -80,7 +80,7 @@ export default async function CoursPage() {
       seances: (seancesRes.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
       baseline: baselineRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
       profil: profileRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
-      fcMax: fcMaxLue,
+      fcMax: fcMaxLue, blessureAu: seancesRes.blessureAu,
     }).vma;
     vma = v > 0 ? Math.round(v * 10) / 10 : null;
     const cads = (workoutsRes.data ?? []).filter((w) => isRun(w.sport ?? w.type)).slice(0, 12)
