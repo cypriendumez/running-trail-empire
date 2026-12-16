@@ -1,7 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
-import { modeRemesure, REMESURE_T } from "@/lib/coach/remesureVma";
+import { modeRemesure, REMESURE_COACH_FR } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { vmaDesSeances, acclimatationDesSeances, joursChaudsDesSeances, repriseVma, vmaAffichee } from "@/lib/dashboard/vmaAffichee";
@@ -1888,7 +1888,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
   // test est déconseillé (antécédent, avis médical, douleur, marche-course).
   const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
-    testPropose: testVma === "propose" });
+    reprise: !!(repriseIntensite || marcheSortie), testPropose: testVma === "propose" });
   const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma, remesure });
   if (vmaMotif) infoFlags.push(vmaMotif);
   // Le catalogue de séances de l'IA : sans la catégorie « test » (demi-Cooper, 3 km à fond…) quand le test VMA
@@ -1906,7 +1906,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
       ? ` · ⚠️ TEST VMA PÉRIMÉ : test du ${testPerime.date ?? "?"}${testPerime.jours != null ? ` (${testPerime.jours} j)` : ""}, ${({ age: `plus de ${JOURS_TEST_VMA} jours`, arret: "fait AVANT sa dernière coupure", blessure: "fait AVANT sa dernière douleur déclarée", "sans-date": "sans date" } as const)[testPerime.raison]} → il ne règle plus les allures ; ${consigneTest}`
       : "";
   const ligneVmaARemesurer = vmaARemesurer && repriseDeLaVma
-    ? ` · ⚠️ VMA À REMESURER : ${repriseDeLaVma.cause === "blessure" ? `douleur déclarée le ${repriseDeLaVma.le}` : repriseDeLaVma.enCours ? `aucune course depuis le ${repriseDeLaVma.le}` : `reprise le ${repriseDeLaVma.repriseLe ?? "?"} après un arrêt`}, et AUCUNE mesure depuis → aucune allure chiffrée ; NE SUPPOSE PAS sa VMA d'avant ; ${REMESURE_T.fr[remesure]}${remesure === "effort" ? ` (${consigneTest})` : remesure === "effort-test" ? "" : " Ne lui décris AUCUN effort intense pour la remesurer."}`
+    ? ` · ⚠️ VMA À REMESURER : ${repriseDeLaVma.cause === "blessure" ? `douleur déclarée le ${repriseDeLaVma.le}` : repriseDeLaVma.enCours ? `aucune course depuis le ${repriseDeLaVma.le}` : `reprise le ${repriseDeLaVma.repriseLe ?? "?"} après un arrêt`}, et AUCUNE mesure depuis → aucune allure chiffrée ; NE SUPPOSE PAS sa VMA d'avant ; ${REMESURE_COACH_FR[remesure]}${remesure === "effort" ? ` (${consigneTest})` : remesure === "effort-test" ? "" : " ; ne lui décris AUCUN effort intense pour la remesurer"}`
     : "";
   if (bilan && effetDuBilan.stressHaut) infoFlags.push(tr((l) => BILAN_T[l].stress(bilan.stress)));
   if (pains.length) redFlags.push(tr((l) => MOTIF_T[l].douleur(pains.map((x) => traduireDouleur(x, l)).join(", "))));

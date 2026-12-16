@@ -139,12 +139,14 @@ await test("le coach, douleur active et aucun test : le verrou ne prescrit pas l
 
 
 /** Ce qui décrit un effort intense ou le test, dans les 5 langues. */
-const INTENSE = /à fond|85 ?%|test VMA|run hard|MAS test|voller Kraft|vVO.?max-Test|a tope|test de VAM|a fundo|teste de VAM|soutenu|sustained|zügige|sostenido|sustentado/i;
+const INTENSE = /à fond|85 ?%|test VMA|run hard|MAS test|voller Kraft|vVO.?max-Test|a tope|test de VAM|a fundo|teste de VAM|soutenu|sustained|zügige|anhaltend|sostenido|sustentado/i;
 const LANGS = ["fr", "en", "de", "es", "pt"] as const;
 const contexteAvec = (workouts: Ligne[], notifications: Ligne[], profil: Ligne = {}) => aLaDate(J, () =>
   buildAthleteContext(fauxClient({ profiles: [{ ...PROFIL, ...profil }], performance_baselines: [], workouts, notifications }), "u", {}));
 /** La VMA est « à remesurer » : une course il y a 30 jours, une douleur déclarée il y a 10 jours, des footings depuis. */
 const COURSE_AVANT: Ligne = { ...COURSE, date: pj(30) };
+/** La ligne « VMA À REMESURER » du dossier du coach. */
+const segment = (t: string) => (t.match(/VMA À REMESURER[^\n]*/) ?? [""])[0];
 
 await test("« à remesurer » : aucun effort intense ni test décrit sur une douleur, un antécédent ou en marche-course (5 langues, 4 textes)", async () => {
   // La décision des écrans (Profil, tuile du tableau de bord), sur leurs vraies lectures.
@@ -170,27 +172,88 @@ await test("« à remesurer » : aucun effort intense ni test décrit sur une do
   }
   // Contre-épreuve : sans rien, l'écran décrit l'effort soutenu ET le test (le motif sait donc rougir).
   assert.equal(modeRemesureDe(ok, okEtat, undefined, sans), "effort-test");
-  // En reprise (test à éviter, rien d'autre) : l'effort soutenu, SANS le test.
-  assert.equal(modeRemesureDe(ok, { data: { data: { repriseArret: "sans-qualite" } }, error: null }, undefined, sans), "effort", "reprise : le test est cité");
+  // En reprise après un arrêt (test à éviter, rien d'autre) : ni l'effort chiffré ni le test, la séance soutenue viendra du plan.
+  assert.equal(modeRemesureDe(ok, { data: { data: { repriseArret: "sans-qualite" } }, error: null }, undefined, sans), "reprise", "reprise : l'écran décrit l'effort de 2 km à 85 %");
   for (const l of LANGS) assert.match(REMESURE_T[l]["effort-test"], INTENSE, `${l} : contre-épreuve`);
   assert.match(REMESURE_T.fr["effort-test"], /effort soutenu et continu d'au moins 2 km avec la fréquence cardiaque \(moyenne d'au moins 85 % de ta FC max\), ou un test VMA/);
   assert.doesNotMatch(REMESURE_T.fr.effort, /test VMA/, "l'effort sans test cite le test");
   // Le coach : sa ligne « VMA À REMESURER » et le motif du plan, sur un vrai contexte.
-  const segment = (t: string) => (t.match(/VMA À REMESURER[^\n]*/) ?? [""])[0];
   const blesse = await contexteAvec([...FOOTINGS, COURSE_AVANT], [douleurDeclaree(10)]);
   assert.match(segment(blesse.text), /VMA À REMESURER/, "précondition : la VMA est à remesurer");
   assert.match(segment(blesse.text), /quand la douleur sera passée/);
   assert.doesNotMatch(segment(blesse.text), INTENSE, "le coach décrit un effort intense à un coureur blessé");
-  const cardio = await contexteAvec([...FOOTINGS, COURSE_AVANT], [douleurDeclaree(10, "resolu")], { health_conditions: ["cardiaque"] });
-  // Sous cadre de santé, le coach reçoit un AUTRE dossier, sans ligne VMA : rien n'y décrit l'effort qui remesure.
-  assert.doesNotMatch(cardio.text, /effort soutenu|85 ?% de ta FC max|recommande-lui un test VMA/, "le coach décrit un effort intense à qui l'effort maximal est interdit");
   // Contre-épreuve du coach : douleur passée et rien d'interdit → l'effort soutenu est décrit.
   const gueri = await contexteAvec([...FOOTINGS, COURSE_AVANT], [douleurDeclaree(10, "resolu")]);
   assert.match(segment(gueri.text), /effort soutenu et continu d'au moins 2 km/, "contre-épreuve : le coach ne décrit plus rien");
+  // La ligne du coach parle DU coureur, en minuscules après « ; » (comme le reste de son dossier).
+  assert.match(segment(gueri.text), /NE SUPPOSE PAS sa VMA d'avant ; un effort soutenu et continu d'au moins 2 km avec la fréquence cardiaque \(moyenne d'au moins 85 % de sa FC max\)/, "le coach parle au coureur ou en majuscule");
+  assert.match(segment(blesse.text), /; sa VMA sera remesurée quand la douleur sera passée ; ne lui décris AUCUN effort intense/, "le coach parle au coureur ou en majuscule");
+  assert.doesNotMatch(segment(blesse.text) + segment(gueri.text), /\bta (VMA|FC)\b|; [A-Z][a-z]/, "le dossier du coach tutoie ou met une majuscule après « ; »");
   // modeRemesure garde son ordre : l'interdit médical passe avant la douleur, la douleur avant la marche-course.
-  assert.equal(modeRemesure({ medecin: true, douleurActive: true, marcheCourse: true, testPropose: true }), "medecin");
-  assert.equal(modeRemesure({ medecin: false, douleurActive: true, marcheCourse: true, testPropose: true }), "douleur");
-  assert.equal(modeRemesure({ medecin: false, douleurActive: false, marcheCourse: true, testPropose: true }), "marche");
+  assert.equal(modeRemesure({ medecin: true, douleurActive: true, marcheCourse: true, reprise: true, testPropose: true }), "medecin");
+  assert.equal(modeRemesure({ medecin: false, douleurActive: true, marcheCourse: true, reprise: true, testPropose: true }), "douleur");
+  assert.equal(modeRemesure({ medecin: false, douleurActive: false, marcheCourse: true, reprise: true, testPropose: true }), "marche");
+  assert.equal(modeRemesure({ medecin: false, douleurActive: false, marcheCourse: false, reprise: true, testPropose: false }), "reprise");
+  assert.equal(modeRemesure({ medecin: false, douleurActive: false, marcheCourse: false, reprise: false, testPropose: false }), "effort");
+});
+
+/** Les petites sorties de 3 km d'un vrai débutant en marche-course. */
+const PETITES: Ligne[] = [8, 6, 4, 2].map((n) => ({ user_id: "u", date: pj(n), type: "easy", sport: "run", distance_km: 3, duration_seconds: 1500, avg_hr: 135, max_hr: 150, elevation_gain_m: 10, elevation_loss_m: 10, tss: 20 }));
+/** Avis médical attendu : une douleur à la poitrine cochée au questionnaire d'aptitude, aucun avis. */
+const AVIS_ATTENDU: Ligne = { user_id: "u", type: "aptitude", created_at: pj(5), data: { oui: ["poitrine"], date: pj(5), avisMedecin: null } };
+/** Le motif du plan (ce que lit le coureur, `readiness.reasonsAll`) qui parle de la VMA à remesurer, 5 langues. */
+const motifRemesure = (ctx: { readiness: { reasonsAll: Record<string, string>[] } }) => {
+  const m = ctx.readiness.reasonsAll.filter((r) => /remesur/.test(r.fr));
+  assert.equal(m.length, 1, `précondition : un seul motif « à remesurer » dans le plan (${m.length})`);
+  return m[0];
+};
+/** L'effort chiffré ou le test, dans les 5 langues (le texte de la reprise dit « séance soutenue », sans chiffre). */
+const EFFORT_CHIFFRE = /85 ?%|\b2 km|test VMA|MAS test|vVO2max-Test|test de VAM|teste de VAM/;
+
+await test("le MOTIF DU PLAN sur un vrai contexte : médecin, avis attendu, marche-course, reprise ne décrivent aucun effort ; le guéri, si", async () => {
+  // Cardiaque (effort maximal interdit, cadre de santé) : douleur passée, VMA à remesurer.
+  const cardio = await contexteAvec([...FOOTINGS, COURSE_AVANT], [douleurDeclaree(10, "resolu")], { health_conditions: ["cardiaque"] });
+  // Avis médical attendu (questionnaire d'aptitude), sans antécédent.
+  const avis = await contexteAvec([...FOOTINGS, COURSE_AVANT], [douleurDeclaree(10, "resolu"), AVIS_ATTENDU]);
+  // Vraie marche-course : ne court pas 30 min d'affilée, quelques sorties de 3 km.
+  const marche = await contexteAvec([COURSE_AVANT, ...PETITES], [douleurDeclaree(10, "resolu")], { peut_courir_30min: false });
+  // Reprise après un arrêt de ~20 jours (footings jusqu'à J-25, rien, puis trois footings) : la règle de reprise court.
+  const reprise = await contexteAvec([...FOOTINGS.filter((w) => String(w.date) <= pj(25)), COURSE_AVANT,
+    ...[5, 3, 1].map((n) => ({ ...FOOTINGS[0], date: pj(n), distance_km: 6, duration_seconds: 2100 }))], []);
+  assert.ok(typeof reprise.weekPlan?.repriseArret === "string", "précondition : la règle de reprise court");
+  // Témoin : douleur passée, rien d'interdit, aucune reprise.
+  const gueri = await contexteAvec([...FOOTINGS, COURSE_AVANT], [douleurDeclaree(10, "resolu")]);
+  const cas: [string, Record<string, string>, RegExp][] = [
+    ["cardiaque", motifRemesure(cardio), /Ta VMA sera remesurée avec l'accord de ton médecin\./],
+    ["avis médical attendu", motifRemesure(avis), /Ta VMA sera remesurée avec l'accord de ton médecin\./],
+    ["marche-course", motifRemesure(marche), /Ta VMA sera remesurée quand tu courras en continu\./],
+  ];
+  for (const [nom, m, attendu] of cas) {
+    assert.match(m.fr, attendu, `${nom} : le motif du plan ne dit pas ce qui remesurera (${m.fr})`);
+    for (const l of LANGS) assert.doesNotMatch(m[l], INTENSE, `${nom}, ${l} : le motif du plan décrit un effort intense (${m[l]})`);
+  }
+  const mr = motifRemesure(reprise);
+  assert.match(mr.fr, /Ta VMA sera remesurée quand ton plan te proposera une séance soutenue\./, `reprise : ${mr.fr}`);
+  for (const l of LANGS) assert.doesNotMatch(mr[l], EFFORT_CHIFFRE, `reprise, ${l} : le motif chiffre l'effort ou cite le test (${mr[l]})`);
+  assert.match(segment(reprise.text), /sa VMA sera remesurée quand son plan lui proposera une séance soutenue, après la reprise ; ne lui décris AUCUN effort intense/,
+    "reprise : la ligne du coach décrit l'effort");
+  // Contre-épreuve : le témoin guéri lit l'effort (le motif sait rougir), et le test.
+  const mg = motifRemesure(gueri);
+  assert.match(mg.fr, /Un effort soutenu et continu d'au moins 2 km avec la fréquence cardiaque \(moyenne d'au moins 85 % de ta FC max\), ou un test VMA, la remesurera\./, `témoin : ${mg.fr}`);
+  for (const l of LANGS) assert.match(mg[l], INTENSE, `témoin, ${l} : contre-épreuve`);
+  // Sans le mode passé par le coach, la décision du test suffit : après la reprise → « reprise ».
+  const seul = motifVma({ testPerime: null, aRemesurer: true, test: "apres-reprise" })!;
+  assert.match(seul.fr, /quand ton plan te proposera une séance soutenue/, "motifVma : « après la reprise » décrit l'effort");
+});
+
+await test("allemand : une seule graphie (vVO2max, comme translations.ts) et « anhaltende » pour « soutenu »", () => {
+  for (const f of ["src/lib/i18n/translations.ts", "src/lib/coach/remesureVma.ts", "src/lib/coach/vmaMotif.ts", "src/lib/coach/allureInconnue.ts",
+    "src/lib/health/effortMaximal.ts", "src/components/profile/ProfileSettings.tsx", "src/app/methode/methodeI18n.ts"])
+    assert.doesNotMatch(code(f), /vVO\u2082max/, `${f} : la graphie « vVO₂max » (indice) côtoie « vVO2max »`);
+  assert.match(REMESURE_T.de.effort, /^Eine anhaltende, durchgehende Belastung von mindestens 2 km/, "de : l'effort n'est plus « anhaltend »");
+  assert.match(REMESURE_T.de["effort-test"], /^Eine anhaltende, durchgehende Belastung/, "de : l'effort et le test ne sont plus « anhaltend »");
+  for (const f of ["src/lib/coach/remesureVma.ts", "src/app/methode/methodeI18n.ts"])
+    assert.doesNotMatch(code(f), /zügige, durchgehende/, `${f} : « zügige » (rapide) est de retour pour « soutenu »`);
 });
 
 await test("le catalogue de séances de l'IA perd la catégorie « test » quand le test n'est pas proposé", async () => {

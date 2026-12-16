@@ -12,7 +12,7 @@ import type { Lang } from "@/lib/i18n/translations";
 const AU_RESSENTI: Record<Lang, string> = {
   fr: " au ressenti (allure à chiffrer avec un test VMA)",
   en: " by feel (pace to be set with a VO₂max test)",
-  de: " nach Gefühl (Tempo per vVO₂max-Test bestimmen)",
+  de: " nach Gefühl (Tempo per vVO2max-Test bestimmen)",
   es: " por sensaciones (ritmo a fijar con un test de VAM)",
   pt: " pela sensação (ritmo a definir com um teste de VAM)",
 };

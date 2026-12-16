@@ -5,21 +5,23 @@
 //  ⚠️ L'EFFORT QUI REMESURE EST UN EFFORT INTENSE : 2 km soutenus à au moins 85 % de la FC max, c'est presque
 //  le test sous un autre nom. Il n'est donc décrit QUE si le test lui-même ne serait pas déconseillé : jamais
 //  sur une douleur active, ni à qui l'effort maximal est interdit (antécédent, avis médical attendu), ni en
-//  marche-course. Une lecture en panne ne décrit aucun effort non plus.
+//  marche-course. Une lecture en panne ne décrit aucun effort non plus. En REPRISE après un arrêt, aucune séance
+//  dure n'est permise : on ne décrit pas l'effort, le plan le proposera quand la reprise sera finie.
 //  Le critère réel (`meilleurEffort`, lib/running/fitness) : un effort CONTINU d'au moins EFFORT_MIN_KM km, FC
 //  moyenne d'au moins EFFORT_PART_FC_MAX de la FC max. « Soutenu », pas « à fond ».
 // ─────────────────────────────────────────────────────────────────────────────
 import type { Lang } from "@/lib/i18n/translations";
 import { EFFORT_MIN_KM, EFFORT_PART_FC_MAX } from "@/lib/running/fitness";
 
-export type ModeRemesure = "effort-test" | "effort" | "douleur" | "medecin" | "marche" | "plus-tard";
+export type ModeRemesure = "effort-test" | "effort" | "douleur" | "medecin" | "marche" | "reprise" | "plus-tard";
 
 /**
- * L'ordre : effort maximal interdit ou avis médical attendu, puis douleur active, puis marche-course ; sinon
- * l'effort soutenu, avec le test s'il est proposé maintenant.
+ * L'ordre : effort maximal interdit ou avis médical attendu, puis douleur active, puis marche-course, puis
+ * reprise après un arrêt ; sinon l'effort soutenu, avec le test s'il est proposé maintenant.
  */
-export function modeRemesure(i: { medecin: boolean; douleurActive: boolean; marcheCourse: boolean; testPropose: boolean }): ModeRemesure {
-  return i.medecin ? "medecin" : i.douleurActive ? "douleur" : i.marcheCourse ? "marche" : i.testPropose ? "effort-test" : "effort";
+export function modeRemesure(i: { medecin: boolean; douleurActive: boolean; marcheCourse: boolean; reprise: boolean; testPropose: boolean }): ModeRemesure {
+  return i.medecin ? "medecin" : i.douleurActive ? "douleur" : i.marcheCourse ? "marche" : i.reprise ? "reprise"
+    : i.testPropose ? "effort-test" : "effort";
 }
 
 const K = EFFORT_MIN_KM, P = Math.round(EFFORT_PART_FC_MAX * 100);
@@ -32,6 +34,7 @@ export const REMESURE_T: Record<Lang, Record<ModeRemesure, string>> = {
     douleur: "Ta VMA sera remesurée quand la douleur sera passée.",
     medecin: "Ta VMA sera remesurée avec l'accord de ton médecin.",
     marche: "Ta VMA sera remesurée quand tu courras en continu.",
+    reprise: "Ta VMA sera remesurée quand ton plan te proposera une séance soutenue.",
     "plus-tard": "Ta VMA sera remesurée dès que ton plan le permettra.",
   },
   en: {
@@ -40,15 +43,17 @@ export const REMESURE_T: Record<Lang, Record<ModeRemesure, string>> = {
     douleur: "Your MAS will be measured again once the pain has gone.",
     medecin: "Your MAS will be measured again with your doctor's approval.",
     marche: "Your MAS will be measured again once you run continuously.",
+    reprise: "Your MAS will be measured again once your plan offers you a sustained session.",
     "plus-tard": "Your MAS will be measured again as soon as your plan allows.",
   },
   de: {
-    effort: `Eine zügige, durchgehende Belastung von mindestens ${K} km mit Herzfrequenz (Durchschnitt mindestens ${P} % deiner maximalen Herzfrequenz) misst sie neu.`,
-    "effort-test": `Eine zügige, durchgehende Belastung von mindestens ${K} km mit Herzfrequenz (Durchschnitt mindestens ${P} % deiner maximalen Herzfrequenz) oder ein vVO₂max-Test misst sie neu.`,
-    douleur: "Deine vVO₂max wird neu gemessen, sobald der Schmerz vorbei ist.",
-    medecin: "Deine vVO₂max wird mit dem Einverständnis deines Arztes neu gemessen.",
-    marche: "Deine vVO₂max wird neu gemessen, sobald du durchgehend läufst.",
-    "plus-tard": "Deine vVO₂max wird neu gemessen, sobald dein Plan es erlaubt.",
+    effort: `Eine anhaltende, durchgehende Belastung von mindestens ${K} km mit Herzfrequenz (Durchschnitt mindestens ${P} % deiner maximalen Herzfrequenz) misst sie neu.`,
+    "effort-test": `Eine anhaltende, durchgehende Belastung von mindestens ${K} km mit Herzfrequenz (Durchschnitt mindestens ${P} % deiner maximalen Herzfrequenz) oder ein vVO2max-Test misst sie neu.`,
+    douleur: "Deine vVO2max wird neu gemessen, sobald der Schmerz vorbei ist.",
+    medecin: "Deine vVO2max wird mit dem Einverständnis deines Arztes neu gemessen.",
+    marche: "Deine vVO2max wird neu gemessen, sobald du durchgehend läufst.",
+    reprise: "Deine vVO2max wird neu gemessen, sobald dein Plan dir wieder eine anhaltende Belastung vorschlägt.",
+    "plus-tard": "Deine vVO2max wird neu gemessen, sobald dein Plan es erlaubt.",
   },
   es: {
     effort: `Un esfuerzo sostenido y continuo de al menos ${K} km con frecuencia cardiaca (media de al menos el ${P} % de tu FC máxima) la volverá a medir.`,
@@ -56,6 +61,7 @@ export const REMESURE_T: Record<Lang, Record<ModeRemesure, string>> = {
     douleur: "Tu VAM se volverá a medir cuando el dolor haya pasado.",
     medecin: "Tu VAM se volverá a medir con el visto bueno de tu médico.",
     marche: "Tu VAM se volverá a medir cuando corras de forma continua.",
+    reprise: "Tu VAM se volverá a medir cuando tu plan te proponga una sesión sostenida.",
     "plus-tard": "Tu VAM se volverá a medir en cuanto tu plan lo permita.",
   },
   pt: {
@@ -64,6 +70,21 @@ export const REMESURE_T: Record<Lang, Record<ModeRemesure, string>> = {
     douleur: "A tua VAM voltará a ser medida quando a dor tiver passado.",
     medecin: "A tua VAM voltará a ser medida com o acordo do teu médico.",
     marche: "A tua VAM voltará a ser medida quando correres de forma contínua.",
+    reprise: "A tua VAM voltará a ser medida quando o teu plano te propuser uma sessão sustentada.",
     "plus-tard": "A tua VAM voltará a ser medida assim que o teu plano o permitir.",
   },
+};
+
+/**
+ * La même décision, pour le dossier du coach (IA) : en minuscules (la phrase suit un « ; ») et à la troisième
+ * personne, comme le reste du dossier, qui parle DU coureur et non AU coureur.
+ */
+export const REMESURE_COACH_FR: Record<ModeRemesure, string> = {
+  effort: `un effort soutenu et continu d'au moins ${K} km avec la fréquence cardiaque (moyenne d'au moins ${P} % de sa FC max) la remesurera`,
+  "effort-test": `un effort soutenu et continu d'au moins ${K} km avec la fréquence cardiaque (moyenne d'au moins ${P} % de sa FC max), ou un test VMA, la remesurera`,
+  douleur: "sa VMA sera remesurée quand la douleur sera passée",
+  medecin: "sa VMA sera remesurée avec l'accord de son médecin",
+  marche: "sa VMA sera remesurée quand il courra en continu",
+  reprise: "sa VMA sera remesurée quand son plan lui proposera une séance soutenue, après la reprise",
+  "plus-tard": "sa VMA sera remesurée dès que son plan le permettra",
 };

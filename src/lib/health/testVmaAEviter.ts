@@ -52,16 +52,18 @@ export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?:
 /**
  * CE QUI REMESURERA LA VMA « À REMESURER », pour les écrans (Profil, tuile du tableau de bord), sur les MÊMES
  * lectures que la règle du test : une panne ne décrit aucun effort (« plus-tard ») ; puis effort maximal
- * interdit ou avis médical, douleur active, marche-course (lib/coach/remesureVma) ; sinon l'effort soutenu, avec
+ * interdit ou avis médical, douleur active, marche-course, reprise après un arrêt (lib/coach/remesureVma) ; sinon l'effort soutenu, avec
  * le test seulement s'il n'est pas à éviter (16/12/2026).
  */
 export function modeRemesureDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture, douleur?: LectureDouleur): ModeRemesure {
   if (aptitude.error || etatCoach.error || profil?.error || douleur?.error) return "plus-tard";
-  const etat = (etatCoach.data as { data?: { marcheCourse?: { etape?: unknown } | null; douleurActive?: unknown } } | null)?.data;
+  const etat = (etatCoach.data as { data?: { marcheCourse?: { etape?: unknown } | null; repriseArret?: unknown; douleurActive?: unknown } } | null)?.data;
   return modeRemesure({
     medecin: avisMedicalEnAttenteDe(aptitude) || effortMaximalInterdit((profil?.data as { health_conditions?: unknown } | null)?.health_conditions),
     douleurActive: !!douleur?.active || etat?.douleurActive === true,
     marcheCourse: typeof etat?.marcheCourse?.etape === "number",
+    // La reprise après un arrêt, écrite par le coach dans son état (`repriseArret`, même lecture que la règle du test).
+    reprise: typeof etat?.repriseArret === "string",
     testPropose: !testVmaAEviterDe(aptitude, etatCoach, profil, douleur),
   });
 }

@@ -52,11 +52,11 @@ export const VMA_T: Record<Lang, Textes> = {
   },
   de: {
     raison: { age: `er ist älter als ${N} Tage`, arret: "er liegt vor deiner letzten Pause", blessure: "er liegt vor deinem zuletzt gemeldeten Schmerz", "sans-date": "er hat kein Datum" },
-    perime: (d, r) => `dein vVO₂max-Test${d ? ` vom ${d}` : ""} bestimmt deine Tempi nicht mehr (${r})`,
-    refais: ": mach einen neuen vVO₂max-Test, um sie neu einzustellen",
+    perime: (d, r) => `dein vVO2max-Test${d ? ` vom ${d}` : ""} bestimmt deine Tempi nicht mehr (${r})`,
+    refais: ": mach einen neuen vVO2max-Test, um sie neu einzustellen",
     apresReprise: ": ein neuer Test wird dir nach dem Wiedereinstieg vorgeschlagen",
     apresDouleur: ": ein neuer Test wird dir vorgeschlagen, sobald der Schmerz vorbei ist",
-    aRemesurer: "vVO₂max seit deinem Wiedereinstieg neu zu messen: kein Tempo wird beziffert",
+    aRemesurer: "vVO2max seit deinem Wiedereinstieg neu zu messen: kein Tempo wird beziffert",
   },
   es: {
     raison: { age: `tiene más de ${N} días`, arret: "es anterior a tu último parón", blessure: "es anterior a tu último dolor declarado", "sans-date": "no tiene fecha" },
@@ -91,7 +91,7 @@ export function testVmaPermis(i: { interdit: boolean; douleurActive: boolean; en
 
 /** Le motif du plan, ou `null`. */
 /** Sans mode explicite (appelants qui n'en savent pas plus), il se déduit du seul `test` — jamais un effort décrit à qui le test n'est pas permis. */
-const MODE_PAR_TEST: Record<TestVmaPermis, ModeRemesure> = { propose: "effort-test", "apres-reprise": "effort", "apres-douleur": "douleur", non: "plus-tard" };
+const MODE_PAR_TEST: Record<TestVmaPermis, ModeRemesure> = { propose: "effort-test", "apres-reprise": "reprise", "apres-douleur": "douleur", non: "plus-tard" };
 
 export function motifVma(i: { testPerime: TestPerime | null; aRemesurer: boolean; test: TestVmaPermis; remesure?: ModeRemesure }): I18nText | null {
   const morceaux: ((l: Lang) => string)[] = [];

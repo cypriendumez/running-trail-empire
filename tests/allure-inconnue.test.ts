@@ -21,9 +21,9 @@ test("la séance au seuil relevée sur le plan gratuit : « à ~?/km » devient 
   const t = "Corps : Seuil continu (SOUS-seuil) : 16 min d'un bloc à ~?/km → le plus exigeant mentalement";
   assert.equal(sansAllureInconnue(t, "fr"), "Corps : Seuil continu (SOUS-seuil) : 16 min d'un bloc au ressenti (allure à chiffrer avec un test VMA) → le plus exigeant mentalement");
   assert.match(sansAllureInconnue("16 min in one block at ~?/km", "en"), /by feel \(pace to be set with a VO₂max test\)$/);
-  assert.equal(sansAllureInconnue("16 Min am Stück zu ~?/km", "de"), "16 Min am Stück nach Gefühl (Tempo per vVO₂max-Test bestimmen)", "la préposition reste devant « nach Gefühl »");
+  assert.equal(sansAllureInconnue("16 Min am Stück zu ~?/km", "de"), "16 Min am Stück nach Gefühl (Tempo per vVO2max-Test bestimmen)", "la préposition reste devant « nach Gefühl »");
   assert.equal(sansAllureInconnue("5×400 m a ~?/km, rec 45 s", "es"), "5×400 m por sensaciones (ritmo a fijar con un test de VAM), rec 45 s");
-  assert.equal(sansAllureInconnue("Block bei ~?/km", "de"), "Block nach Gefühl (Tempo per vVO₂max-Test bestimmen)");
+  assert.equal(sansAllureInconnue("Block bei ~?/km", "de"), "Block nach Gefühl (Tempo per vVO2max-Test bestimmen)");
 });
 
 test("aucun gabarit des 5 langues ne garde de « ? » d'allure quand la VMA manque", () => {

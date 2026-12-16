@@ -206,7 +206,7 @@ test("douleur active : le motif du plan n'invite pas au test (5 langues) ; coach
   for (const aRemesurer of [false, true]) {
     const m = motifVma({ testPerime: r.testPerime, aRemesurer, test });
     for (const l of ["fr", "en", "de", "es", "pt"] as const) {
-      assert.doesNotMatch(m?.[l] ?? "", /refais|new MAS test|neuen vVO₂max-Test|nuevo test de VAM para|novo teste de VAM para|ou un test VMA|or a MAS test|oder ein vVO₂max-Test|o un test de VAM|ou um teste de VAM/i,
+      assert.doesNotMatch(m?.[l] ?? "", /refais|new MAS test|neuen vVO2max-Test|nuevo test de VAM para|novo teste de VAM para|ou un test VMA|or a MAS test|oder ein vVO2max-Test|o un test de VAM|ou um teste de VAM/i,
         `${l} : le motif invite au test sur une douleur active`);
     }
     assert.match(m?.fr ?? "", /quand la douleur sera passée/, "le motif dit quand le test viendra");
@@ -240,14 +240,15 @@ test("« à remesurer » : le texte promet ce qui remesure VRAIMENT (≥ 2 km co
   const f = code("src/lib/running/fitness.ts");
   assert.match(f, /export const EFFORT_MIN_KM = 2;/);
   // Une seule source pour le motif, le Profil et la tuile (lib/coach/remesureVma) : « soutenu », pas « à fond ».
-  const motif = motifVma({ testPerime: null, aRemesurer: true, test: "apres-reprise" })!;
+  // Le mode « effort » (l'effort décrit, sans le test) ; « après la reprise » a désormais son propre texte, sans chiffre.
+  const motif = motifVma({ testPerime: null, aRemesurer: true, test: "non", remesure: "effort" })!;
   for (const l of ["fr", "en", "de", "es", "pt"] as const) {
     assert.match(motif[l], /85 ?%/, `${l} : le motif ne dit plus la FC moyenne exigée`);
     assert.doesNotMatch(motif[l], /à fond|run hard|voller Kraft|a tope|a fundo/, `${l} : « à fond » est de retour (le critère est un effort soutenu)`);
   }
   assert.match(motif.fr, /effort soutenu et continu d'au moins 2 km/);
   const methode = code("src/app/methode/methodeI18n.ts");
-  assert.equal((methode.match(/(effort soutenu et continu|sustained, continuous effort|zügige, durchgehende Belastung|esfuerzo sostenido y continuo|esforço sustentado e contínuo) (d'au moins|of at least|von mindestens|de al menos|de pelo menos) \$\{EFFORT_MIN_KM\} km/g) ?? []).length, 5, "la page Méthode ne dit plus « soutenu » dans les 5 langues");
+  assert.equal((methode.match(/(effort soutenu et continu|sustained, continuous effort|anhaltende, durchgehende Belastung|esfuerzo sostenido y continuo|esforço sustentado e contínuo) (d'au moins|of at least|von mindestens|de al menos|de pelo menos) \$\{EFFORT_MIN_KM\} km/g) ?? []).length, 5, "la page Méthode ne dit plus « soutenu » dans les 5 langues");
   for (const f of ["src/lib/i18n/translations.ts", "src/components/profile/ProfileSettings.tsx", "src/app/methode/methodeI18n.ts", "src/lib/coach/remesureVma.ts"])
     assert.doesNotMatch(code(f), /km (à fond|run hard|mit voller Kraft|a tope|a fundo) \(/, `${f} : « à fond » est de retour`);
 });
