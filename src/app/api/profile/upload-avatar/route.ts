@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Aucun fichier fourni" }, { status: 400 });
   }
   if (file.size > MAX_SIZE) {
-    return NextResponse.json({ error: "Fichier trop volumineux (max 5 Mo)", code: "trop_lourd" }, { status: 400 });
+    return NextResponse.json({ error: "Fichier trop volumineux (max 5 Mo)", code: "trop_lourd", max: MAX_SIZE / (1024 * 1024) }, { status: 400 });
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());

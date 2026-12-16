@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const form = await req.formData();
   const file = form.get("file");
   if (!(file instanceof File)) return NextResponse.json({ error: "Aucun fichier" }, { status: 400 });
-  if (file.size > MAX) return NextResponse.json({ error: "Fichier trop lourd (max 10 Mo)", code: "trop_lourd" }, { status: 400 });
+  if (file.size > MAX) return NextResponse.json({ error: "Fichier trop lourd (max 10 Mo)", code: "trop_lourd", max: MAX / (1024 * 1024) }, { status: 400 });
 
   // ── TYPE DE FICHIER : liste blanche, et type DÉDUIT DU CONTENU ──────────────
   // Le seau était PUBLIC (jusqu'au 01/10/2026) et le type repris tel quel du navigateur. N'importe quel

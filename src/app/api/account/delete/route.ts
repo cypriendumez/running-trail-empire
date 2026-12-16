@@ -69,7 +69,8 @@ export async function POST() {
   const echec = async (etape: string, cause: string) => {
     await journaliserEchec(admin, { source: "compte", userId: user.id, url: "/api/account/delete", message: `Suppression de compte arrêtée (${etape}) : ${cause}` });
     const message = entame ? EN_PARTIE + (resilie ? " Ton abonnement est déjà résilié : tu ne seras plus prélevé." : "") : RIEN_EFFACE;
-    return NextResponse.json({ error: message }, { status: 500 });
+    // Le code porte le même sens dans les 5 langues (lib/i18n/erreurServeur, CODES_ERREUR).
+    return NextResponse.json({ error: message, code: entame ? (resilie ? "en_partie_resilie" : "en_partie") : "rien_efface" }, { status: 500 });
   };
   const { data: montre, error: eMontre } = await admin.from("profiles").select("intervals_api_key").eq("id", user.id).maybeSingle();
   if (eMontre) return echec("lecture du profil", `${eMontre.code ?? "?"} ${eMontre.message}`);

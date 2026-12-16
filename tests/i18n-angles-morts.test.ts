@@ -567,7 +567,7 @@ test("un code d'erreur se traduit dans les 5 langues (objectif, envoi de fichier
   const codes = Object.keys(CODES_ERREUR.fr);
   for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const c of codes) assert.ok(CODES_ERREUR[l][c as keyof (typeof CODES_ERREUR)["fr"]], `${l} : pas de texte pour « ${c} »`);
   assert.equal(messageApi({ error: "Distance invalide", code: "distance_invalide" }, "de", "x"), CODES_ERREUR.de.distance_invalide);
-  assert.equal(messageApi({ error: "Fichier trop lourd (max 10 Mo)", code: "trop_lourd" }, "es", "x"), CODES_ERREUR.es.trop_lourd);
+  assert.equal(messageApi({ error: "Fichier trop lourd (max 10 Mo)", code: "trop_lourd" }, "es", "x"), "Archivo demasiado grande.", "sans limite connue, la parenthèse disparaît");
   assert.equal(messageApi({ error: "Phrase du serveur.", code: "inconnu" }, "en", "repli"), "repli", "un code inconnu affiche le français du serveur");
   // Chaque refus de ces routes porte un code connu (hors 401) : sinon l'écran retombe sur un repli vague.
   for (const r of ["src/app/api/objective/route.ts", "src/app/api/upload/route.ts", "src/app/api/profile/upload-avatar/route.ts", "src/app/api/calendar-entry/route.ts"]) {
@@ -620,6 +620,37 @@ test("les refus de cadence (commentaires, contacts) sont traduits par l'écran d
   assert.match(barre, /r\?\.status === 429 \? L\.tropVite/, "le 429 des commentaires n'a plus son message traduit");
   const amis = sansCommentaires(readFileSync(join(ROOT, "src/components/social/AjouterAmis.tsx"), "utf8"));
   assert.match(amis, /if \(r\.status === 429\) \{ toast\.error\(d\.contactsDebit\)/, "le 429 des contacts n'a plus son message traduit");
+});
+
+test("suppression du compte interrompue : le sens de la route (rien effacé, en partie, abonnement résilié) arrive dans la langue du coureur", () => {
+  const route = sansCommentaires(readFileSync(join(ROOT, "src/app/api/account/delete/route.ts"), "utf8"));
+  assert.match(route, /code: entame \? \(resilie \? "en_partie_resilie" : "en_partie"\) : "rien_efface"/, "la route ne dit plus par un code ce qui a été effacé");
+  const reglages = sansCommentaires(readFileSync(join(ROOT, "src/components/settings/SettingsView.tsx"), "utf8"));
+  assert.match(reglages, /else \{ toast\.error\(messageApi\(j, lang, lt\("echec"\)\)/, "l'écran retombe sur « Échec, réessaie » au lieu de dire ce qui est effacé");
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    const t = CODES_ERREUR[l];
+    assert.ok(t.rien_efface && t.en_partie && t.en_partie_resilie, `${l} : un texte de suppression manque`);
+    assert.ok(t.en_partie_resilie.length > t.en_partie.length, `${l} : la résiliation de l'abonnement n'est pas dite`);
+    for (const c of ["rien_efface", "en_partie", "en_partie_resilie"] as const) assert.notEqual(messageApi({ error: "x", code: c }, l, "Échec, réessaie"), "Échec, réessaie", `${l} : ${c} donne le repli générique`);
+  }
+  // Le français dit EXACTEMENT ce que dit la route (même sens, mêmes mots).
+  const rien = /const RIEN_EFFACE = "([^"]+)"/.exec(route)?.[1];
+  const partie = /const EN_PARTIE = "([^"]+)"/.exec(route)?.[1];
+  assert.equal(CODES_ERREUR.fr.rien_efface, rien, "rien_efface ne dit plus la même chose que la route");
+  assert.equal(CODES_ERREUR.fr.en_partie, partie, "en_partie ne dit plus la même chose que la route");
+});
+
+test("« fichier trop lourd » rend la limite appliquée : 5 Mo une photo, 10 Mo une pièce jointe", () => {
+  const avatar = sansCommentaires(readFileSync(join(ROOT, "src/app/api/profile/upload-avatar/route.ts"), "utf8"));
+  const pj = sansCommentaires(readFileSync(join(ROOT, "src/app/api/upload/route.ts"), "utf8"));
+  assert.match(avatar, /code: "trop_lourd", max: MAX_SIZE \/ \(1024 \* 1024\)/, "la photo de profil ne dit plus sa limite");
+  assert.match(pj, /code: "trop_lourd", max: MAX \/ \(1024 \* 1024\)/, "la pièce jointe ne dit plus sa limite");
+  assert.equal(messageApi({ code: "trop_lourd", max: 5 }, "fr", "x"), "Fichier trop lourd (max 5 Mo).");
+  assert.equal(messageApi({ code: "trop_lourd", max: 10 }, "en", "x"), "File too large (max 10 MB).");
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    assert.match(messageApi({ code: "trop_lourd", max: 10 }, l, "x"), /\b10\b/, `${l} : la limite n'est pas affichée`);
+    assert.ok(!/\{max\}/.test(messageApi({ code: "trop_lourd" }, l, "x")), `${l} : « {max} » s'affiche tel quel sans limite`);
+  }
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

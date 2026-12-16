@@ -21,39 +21,45 @@ import type { Lang } from "@/lib/i18n/translations";
 
 export type CodeErreur =
   | "trop_lourd" | "format" | "indisponible" | "enregistrement" | "lecture"
+  | "rien_efface" | "en_partie" | "en_partie_resilie" | "note_vide"
   | "nom_requis" | "heure_invalide" | "distance_invalide" | "date_invalide" | "date_passee" | "date_lointaine" | "temps_invalide";
 
 export const CODES_ERREUR: Record<Lang, Record<CodeErreur, string>> = {
   fr: {
-    trop_lourd: "Fichier trop lourd.", format: "Format de fichier non accepté.",
+    trop_lourd: "Fichier trop lourd (max {max} Mo).",
+    rien_efface: "Suppression impossible pour l'instant : rien n'a été effacé, ton compte est intact. Réessaie dans un instant, ou écris-nous.", en_partie: "Suppression interrompue avant la fin : ton compte existe encore, mais ta photo, tes pièces jointes ou ton inscription à la lettre ont pu être déjà effacées. Réessaie pour terminer, ou écris-nous.", en_partie_resilie: "Suppression interrompue avant la fin : ton compte existe encore, mais ta photo, tes pièces jointes ou ton inscription à la lettre ont pu être déjà effacées. Réessaie pour terminer, ou écris-nous. Ton abonnement est déjà résilié : tu ne seras plus prélevé.", note_vide: "La note est vide.", format: "Format de fichier non accepté.",
     indisponible: "Envoi de fichiers indisponible pour le moment.", enregistrement: "Enregistrement impossible. Réessaie dans un instant.",
     lecture: "Lecture impossible. Réessaie dans un instant.", nom_requis: "Indique le nom de la course.",
     heure_invalide: "Heure de départ illisible (ex. 9h30).", distance_invalide: "Distance invalide.", date_invalide: "Date invalide.",
     date_passee: "Cette date est déjà passée.", date_lointaine: "Date trop lointaine.", temps_invalide: "Temps visé invalide (hh:mm:ss).",
   },
   en: {
-    trop_lourd: "File too large.", format: "File format not accepted.",
+    trop_lourd: "File too large (max {max} MB).",
+    rien_efface: "Deletion isn't possible right now: nothing has been erased, your account is intact. Try again in a moment, or write to us.", en_partie: "Deletion stopped before the end: your account still exists, but your photo, your attachments or your newsletter subscription may already have been erased. Try again to finish, or write to us.", en_partie_resilie: "Deletion stopped before the end: your account still exists, but your photo, your attachments or your newsletter subscription may already have been erased. Try again to finish, or write to us. Your subscription is already cancelled: you won't be charged again.", note_vide: "The note is empty.", format: "File format not accepted.",
     indisponible: "File upload is unavailable right now.", enregistrement: "Couldn't save. Try again in a moment.",
     lecture: "Couldn't load. Try again in a moment.", nom_requis: "Enter the race name.",
     heure_invalide: "Start time not readable (e.g. 9:30).", distance_invalide: "Invalid distance.", date_invalide: "Invalid date.",
     date_passee: "This date has already passed.", date_lointaine: "Date too far ahead.", temps_invalide: "Invalid target time (hh:mm:ss).",
   },
   de: {
-    trop_lourd: "Datei zu groß.", format: "Dateiformat nicht akzeptiert.",
+    trop_lourd: "Datei zu groß (max. {max} MB).",
+    rien_efface: "Löschen gerade nicht möglich: Nichts wurde gelöscht, dein Konto ist unverändert. Versuch es gleich noch einmal oder schreib uns.", en_partie: "Löschen vor dem Ende abgebrochen: Dein Konto besteht noch, aber dein Foto, deine Anhänge oder dein Newsletter-Abo können schon gelöscht sein. Versuch es erneut, um es abzuschließen, oder schreib uns.", en_partie_resilie: "Löschen vor dem Ende abgebrochen: Dein Konto besteht noch, aber dein Foto, deine Anhänge oder dein Newsletter-Abo können schon gelöscht sein. Versuch es erneut, um es abzuschließen, oder schreib uns. Dein Abo ist bereits gekündigt: Es wird nichts mehr abgebucht.", note_vide: "Die Notiz ist leer.", format: "Dateiformat nicht akzeptiert.",
     indisponible: "Datei-Upload gerade nicht verfügbar.", enregistrement: "Speichern nicht möglich. Versuch es gleich noch einmal.",
     lecture: "Laden nicht möglich. Versuch es gleich noch einmal.", nom_requis: "Gib den Namen des Wettkampfs ein.",
     heure_invalide: "Startzeit nicht lesbar (z. B. 9:30).", distance_invalide: "Ungültige Distanz.", date_invalide: "Ungültiges Datum.",
     date_passee: "Dieses Datum liegt schon in der Vergangenheit.", date_lointaine: "Datum zu weit in der Zukunft.", temps_invalide: "Ungültige Zielzeit (hh:mm:ss).",
   },
   es: {
-    trop_lourd: "Archivo demasiado grande.", format: "Formato de archivo no aceptado.",
+    trop_lourd: "Archivo demasiado grande (máx. {max} MB).",
+    rien_efface: "No se puede eliminar ahora: no se ha borrado nada, tu cuenta está intacta. Inténtalo de nuevo en un momento o escríbenos.", en_partie: "Eliminación interrumpida antes del final: tu cuenta sigue existiendo, pero tu foto, tus adjuntos o tu suscripción a la newsletter pueden haberse borrado ya. Inténtalo de nuevo para terminar o escríbenos.", en_partie_resilie: "Eliminación interrumpida antes del final: tu cuenta sigue existiendo, pero tu foto, tus adjuntos o tu suscripción a la newsletter pueden haberse borrado ya. Inténtalo de nuevo para terminar o escríbenos. Tu suscripción ya está cancelada: no se te cobrará más.", note_vide: "La nota está vacía.", format: "Formato de archivo no aceptado.",
     indisponible: "El envío de archivos no está disponible ahora.", enregistrement: "No se pudo guardar. Inténtalo de nuevo en un momento.",
     lecture: "No se pudo cargar. Inténtalo de nuevo en un momento.", nom_requis: "Indica el nombre de la carrera.",
     heure_invalide: "Hora de salida ilegible (ej. 9:30).", distance_invalide: "Distancia no válida.", date_invalide: "Fecha no válida.",
     date_passee: "Esta fecha ya ha pasado.", date_lointaine: "Fecha demasiado lejana.", temps_invalide: "Tiempo objetivo no válido (hh:mm:ss).",
   },
   pt: {
-    trop_lourd: "Ficheiro demasiado grande.", format: "Formato de ficheiro não aceite.",
+    trop_lourd: "Ficheiro demasiado grande (máx. {max} MB).",
+    rien_efface: "Não é possível apagar agora: nada foi apagado, a tua conta está intacta. Tenta de novo daqui a pouco ou escreve-nos.", en_partie: "Eliminação interrompida antes do fim: a tua conta ainda existe, mas a tua foto, os teus anexos ou a tua subscrição da newsletter podem já ter sido apagados. Tenta de novo para terminar ou escreve-nos.", en_partie_resilie: "Eliminação interrompida antes do fim: a tua conta ainda existe, mas a tua foto, os teus anexos ou a tua subscrição da newsletter podem já ter sido apagados. Tenta de novo para terminar ou escreve-nos. A tua subscrição já está cancelada: não voltarás a ser cobrado.", note_vide: "A nota está vazia.", format: "Formato de ficheiro não aceite.",
     indisponible: "O envio de ficheiros não está disponível agora.", enregistrement: "Não foi possível guardar. Tenta de novo daqui a pouco.",
     lecture: "Não foi possível carregar. Tenta de novo daqui a pouco.", nom_requis: "Indica o nome da prova.",
     heure_invalide: "Hora de partida ilegível (ex. 9:30).", distance_invalide: "Distância inválida.", date_invalide: "Data inválida.",
@@ -81,8 +87,15 @@ export function erreurServeur(erreur: unknown, lang: Lang | string, repli: strin
 
 /** Une réponse d'API entière (`{ code?, error? }`) : son code traduit, sinon `erreurServeur`. */
 export function messageApi(reponse: unknown, lang: Lang | string, repli: string): string {
-  const r = (reponse && typeof reponse === "object" ? reponse : {}) as { code?: unknown; error?: unknown };
+  const r = (reponse && typeof reponse === "object" ? reponse : {}) as { code?: unknown; error?: unknown; max?: unknown };
   const table = CODES_ERREUR[lang as Lang] ?? CODES_ERREUR.fr;
-  if (typeof r.code === "string" && r.code in table) return table[r.code as CodeErreur];
+  if (typeof r.code === "string" && r.code in table) {
+    const texte = table[r.code as CodeErreur];
+    // `{max}` : la limite que la route a appliquée (5 Mo une photo, 10 Mo une pièce jointe).
+    // Sans elle, on retire la parenthèse plutôt que d'inventer un chiffre.
+    return typeof r.max === "number" && Number.isFinite(r.max)
+      ? texte.replace("{max}", String(r.max))
+      : texte.replace(/\s*\([^()]*\{max\}[^()]*\)/, "");
+  }
   return erreurServeur(r.error, lang, repli);
 }

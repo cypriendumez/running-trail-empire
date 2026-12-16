@@ -26,7 +26,7 @@ export async function POST(req: Request) {
 
   let row;
   if (b.kind === "race") {
-    if (!b.name?.trim()) return NextResponse.json({ error: "Nom de course requis" }, { status: 400 });
+    if (!b.name?.trim()) return NextResponse.json({ error: "Nom de course requis", code: "nom_requis" }, { status: 400 });
     const distanceKm = b.distanceKm != null && b.distanceKm !== "" ? Number(b.distanceKm) : null;
     row = {
       user_id: user.id, type: "planned_race", title: b.name.slice(0, 80),
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       data: { date, name: String(b.name).slice(0, 80), location: String(b.location ?? "").slice(0, 80), priorite: prioriteDe(b.priorite), distanceKm: distanceKm != null && isFinite(distanceKm) ? distanceKm : null, ts: new Date().toISOString() },
     };
   } else {
-    if (!b.text?.trim()) return NextResponse.json({ error: "Note vide" }, { status: 400 });
+    if (!b.text?.trim()) return NextResponse.json({ error: "Note vide", code: "note_vide" }, { status: 400 });
     row = {
       user_id: user.id, type: "client_note", title: "Note",
       body: b.text.slice(0, 200),
