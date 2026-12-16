@@ -171,7 +171,14 @@ await test("« à remesurer » : aucun effort intense ni test décrit sur une do
     }
   }
   // Contre-épreuve : sans rien, l'écran décrit l'effort soutenu ET le test (le motif sait donc rougir).
-  assert.equal(modeRemesureDe(ok, okEtat, undefined, sans), "effort-test");
+  const etatVide = { data: { data: {} }, error: null };
+  assert.equal(modeRemesureDe(ok, etatVide, undefined, sans), "effort-test");
+  // État du coach jamais écrit (aucune ligne, aucune erreur) : la reprise ne s'y lit pas, aucun effort décrit.
+  assert.equal(modeRemesureDe(ok, okEtat, undefined, sans), "plus-tard", "état du coach absent : l'écran décrit l'effort chiffré");
+  assert.equal(modeRemesureDe(ok, { data: { data: null }, error: null }, undefined, sans), "plus-tard", "état du coach sans données : l'écran décrit l'effort chiffré");
+  // Les décisions qui ne dépendent pas de l'état tiennent sans lui.
+  assert.equal(modeRemesureDe(ok, okEtat, undefined, avecDouleur), "douleur");
+  assert.equal(modeRemesureDe(ok, okEtat, cardiaque, sans), "medecin");
   // En reprise après un arrêt (test à éviter, rien d'autre) : ni l'effort chiffré ni le test, la séance soutenue viendra du plan.
   assert.equal(modeRemesureDe(ok, { data: { data: { repriseArret: "sans-qualite" } }, error: null }, undefined, sans), "reprise", "reprise : l'écran décrit l'effort de 2 km à 85 %");
   for (const l of LANGS) assert.match(REMESURE_T[l]["effort-test"], INTENSE, `${l} : contre-épreuve`);
@@ -221,6 +228,18 @@ await test("le MOTIF DU PLAN sur un vrai contexte : médecin, avis attendu, marc
   const reprise = await contexteAvec([...FOOTINGS.filter((w) => String(w.date) <= pj(25)), COURSE_AVANT,
     ...[5, 3, 1].map((n) => ({ ...FOOTINGS[0], date: pj(n), distance_km: 6, duration_seconds: 2100 }))], []);
   assert.ok(typeof reprise.weekPlan?.repriseArret === "string", "précondition : la règle de reprise court");
+  // Marche de sortie d'un arrêt de plus de 28 jours (33 jours, reprise il y a 30 jours : règle d'intensité finie,
+  // `marcheSortie` en cours, `repriseIntensite` nulle).
+  const sortie = await contexteAvec([...FOOTINGS.filter((w) => String(w.date) <= pj(63) || String(w.date) >= pj(30)),
+    { ...COURSE, date: pj(68) }], []);
+  assert.equal(sortie.weekPlan?.repriseArret ?? null, null, "précondition : plus de règle de reprise");
+  assert.equal(sortie.weekPlan?.sortieReprise, true, "précondition : la marche de sortie court");
+  const ms = motifRemesure(sortie);
+  assert.match(ms.fr, /Ta VMA sera remesurée quand ton plan te proposera une séance soutenue\./, `marche de sortie : ${ms.fr}`);
+  for (const l of LANGS) assert.doesNotMatch(ms[l], EFFORT_CHIFFRE, `marche de sortie, ${l} : le motif chiffre l'effort ou cite le test (${ms[l]})`);
+  assert.match(segment(sortie.text), /sa VMA sera remesurée quand son plan lui proposera une séance soutenue, après la reprise ; ne lui décris AUCUN effort intense/,
+    "marche de sortie : la ligne du coach décrit l'effort");
+  assert.doesNotMatch(segment(sortie.text), EFFORT_CHIFFRE, "marche de sortie : la ligne du coach chiffre l'effort");
   // Témoin : douleur passée, rien d'interdit, aucune reprise.
   const gueri = await contexteAvec([...FOOTINGS, COURSE_AVANT], [douleurDeclaree(10, "resolu")]);
   const cas: [string, Record<string, string>, RegExp][] = [

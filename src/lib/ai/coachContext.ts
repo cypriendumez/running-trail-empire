@@ -1886,7 +1886,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente, douleurActive: pains.length > 0,
     enReprise: !!(repriseIntensite || marcheSortie) });
   // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
-  // test est déconseillé (antécédent, avis médical, douleur, marche-course).
+  // test est déconseillé (antécédent, avis médical, douleur, marche-course, reprise après un arrêt ou marche de sortie).
   const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
     reprise: !!(repriseIntensite || marcheSortie), testPropose: testVma === "propose" });
   const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma, remesure });
