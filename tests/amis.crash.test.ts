@@ -122,7 +122,7 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
     const iGarde = src.indexOf("estUuid(id)");
     const iReq = src.indexOf('.eq("id", valide)');
     assert.ok(iGarde > 0 && iReq > iGarde, "la page interroge la base avec un identifiant non vérifié");
-    // 16/12/2026 : un masqué n'apparaît que par SON lien (jeton vérifié) — `accesAthlete`, testé dans amis-intuitif.
+    // 16/12/2026 : un masqué n'apparaît que par SON lien (jeton vérifié) — `accesAthlete`, testé dans confidentialite.crash.
     assert.match(src, /const acces = accesAthlete\(\{ soiMeme: false, inscrit: p\?\.onboarding_completed === true, masque: estMasque\(masques, valide\), parLien: jeton !== null \}\);\s*if \(p && acces !== "aucun"\)/, "un compte inachevé ou masqué serait dévoilé par son identifiant");
     assert.match(src, /const jeton = valide && typeof c === "string" && jetonValide\(valide, c\) \? c : null;/, "un jeton non vérifié ouvre la page");
     assert.match(src, /full_name: prenomSeul\(p\.full_name\)/, "la page affiche plus que le prénom");

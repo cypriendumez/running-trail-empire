@@ -237,6 +237,8 @@ test("le lien d'un coureur masqué mène à lui : jeton vérifié, page, profil 
   assert.equal(accesAthlete({ soiMeme: false, inscrit: true, masque: true, parLien: true }), "lien", "le lien d'un masqué ne mène toujours à personne");
   assert.equal(accesAthlete({ soiMeme: false, inscrit: false, masque: true, parLien: true }), "aucun", "un compte inachevé s'ouvre par un lien");
   assert.equal(accesAthlete({ soiMeme: false, inscrit: true, masque: false, parLien: false }), "complet");
+  assert.equal(accesAthlete({ soiMeme: false, inscrit: true, masque: true, parLien: false }), "aucun", "un masqué s'ouvre SANS son lien");
+  assert.equal(accesAthlete({ soiMeme: true, inscrit: false, masque: true, parLien: false }), "complet", "on ne se voit plus soi-même (masqué ou inachevé)");
   // L'abonnement (POST /api/social/follow) : le lien permet de suivre (ou de demander) un masqué…
   assert.equal(await athleteAccessible(fauxAdmin({ reglages: MASQUE_A }), A, B, { parLien: true }), true, "on ne peut pas suivre un masqué par son lien");
   // … mais pas un inachevé, ni quelqu'un qui nous a bloqués (ou qu'on a bloqué).
@@ -265,6 +267,11 @@ test("le jeton ne se devine pas : il n'ouvre que son coureur, et seulement avec 
     assert.equal(jetonValide(A, x, CLE), false, `accepté : ${JSON.stringify(x)}`);
   }
   for (const id of [undefined, null, "", "pas-un-uuid", 42]) assert.equal(jetonValide(id, j, CLE), false);
+  // La comparaison se fait à temps constant : un `===` laisserait mesurer, caractère par
+  // caractère, combien du jeton est juste.
+  const jt = codeNu("src/lib/social/jetonInvitation.ts");
+  assert.match(jt, /return a\.length === b\.length && timingSafeEqual\(a, b\);/, "le jeton n'est plus comparé à temps constant");
+  assert.doesNotMatch(jt, /attendu === jeton|jeton === attendu/, "le jeton est comparé par `===`");
   // Le module de jeton (node:crypto, clé du serveur) ne part jamais dans un composant client.
   for (const f of ["src/components/social/AjouterAmis.tsx", "src/components/social/ProfilAthlete.tsx", "src/components/social/BoutonSuivre.tsx", "src/lib/social/amisLiens.ts"]) {
     assert.doesNotMatch(codeNu(f), /jetonInvitation"/, `${f} importe le module serveur du jeton`);
