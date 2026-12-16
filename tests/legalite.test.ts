@@ -172,7 +172,18 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     // donné par une case distincte, envoi à Gemini, chemin du retrait). Le même jour : ce que l'IA rédige, le plan calculé sans IA, Anthropic retiré.
     // Puis 03/12/2026 : l'appli des stores (RevenueCat ; Apple seul pour l'achat et les notifications, Google absent tant qu'aucun code ne lui envoie rien ; achats parmi les données, formule seule gardée). Texte modifié → date avancée ici.
     // Puis 06/12/2026 : l'envoi à Gemini sort de l'accord santé (accord à part, facultatif) et la politique dit tout ce qu'il reçoit.
-    assert.match(lire("src/app/confidentialite/page.tsx"), /date="06\/12\/2026"/);
+    // Puis 16/12/2026 : la dernière position gardée sur l'appareil pour ouvrir la Carte plus vite
+    // (arrondie ≈ 1 km, 30 jours, jamais envoyée, effacée à la déconnexion), dans les cinq langues.
+    assert.match(lire("src/app/confidentialite/page.tsx"), /date="16\/12\/2026"/);
+    {
+      const leg = lire("src/app/legalI18n.ts");
+      for (const re of [/Dernière position sur ton appareil[^"]*30 jours[^"]*jamais envoyée[^"]*déconnexion/,
+        /Last location on your device[^"]*30 days[^"]*never sent[^"]*log out/,
+        /Letzter Standort auf deinem Gerät[^"]*30 Tage[^"]*nie an unsere Server[^"]*Abmelden/,
+        /Última ubicación en tu dispositivo[^"]*30 días[^"]*nunca se envía[^"]*cerrar sesión/,
+        /Última localização no teu dispositivo[^"]*30 dias[^"]*nunca é enviada[^"]*sessão/])
+        assert.match(leg, re, "la politique ne dit plus que la carte garde la dernière position sur l'appareil");
+    }
     // Les conditions ont changé le même jour (aucune plateforme nommée), puis le 04/12/2026
     // (achat dans l'appli iPhone : Apple encaisse et rembourse) : leur date suit.
     // Puis le 06/12/2026 : l'IA ne rédige que si le coureur l'a accepté.

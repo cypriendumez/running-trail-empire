@@ -24,6 +24,7 @@ import { estAdmin } from "@/lib/admin/acces";
 import { EcranLancement } from "@/components/layout/EcranLancement";
 import { MiseAJour } from "@/components/layout/MiseAJour";
 import PushNatif from "@/components/natif/PushNatif";
+import RetourAndroid from "@/components/natif/RetourAndroid";
 import { DecorLancement } from "@/components/layout/DecorLancement";
 import { aConsenti } from "@/lib/auth/consentement";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
@@ -103,6 +104,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <MiseAJour />
         {/* L'appli iPhone : jeton des notifications renouvelé, toucher une notification ouvre sa page. */}
         <PushNatif />
+        {/* L'appli Android : le bouton retour ferme d'abord la fenêtre ouverte, et ne tue jamais l'appli. */}
+        <RetourAndroid />
         <MessageNotifier />
         {/* Les courses enregistrées sans réseau repartent dès que le réseau revient. */}
         <FileAttenteCourses />

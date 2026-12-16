@@ -22,7 +22,7 @@ export const PX: Record<string, Record<string, string>> = {
     "f.diff": "Difficulté", "f.type": "Type", "f.region": "Région", "f.dept": "Département", "f.dist": "Distance",
     "distAll": "— toutes", "distMax": "≤ {n} km", "chooseRegion": "Choisir une région", "reset": "Réinitialiser",
     "loading": "Chargement…", "realRoutes": "parcours réels", "pageOf": "Page {p} / {t}",
-    "errLoad": "Impossible de charger les parcours.", "empty": "Aucun parcours ne correspond à votre recherche.", "resetFilters": "Réinitialiser les filtres",
+    "errLoad": "Impossible de charger les parcours.", "empty": "Aucun parcours ne correspond à ta recherche.", "resetFilters": "Réinitialiser les filtres",
     "attrPre": "Parcours & tracés : données ©", "attrLink": "les contributeurs OpenStreetMap", "attrPost": "(licence ODbL). Aussi : IGN, BD TOPO® (11/2026) et RGE ALTI® (altitudes), Métropole Rouen Normandie (Licence Ouverte 2.0), Département de la Haute-Loire (CC BY-ND 4.0, hors ODbL) et les collectivités propriétaires de ses itinéraires, citées sur chaque fiche.",
     "distToTrace": "Distance au tracé", "kmAway": "à {n} km", "loadingTrace": "Chargement du tracé…",
     "gpxAria": "Télécharger le GPX de {name}", "gpxTitle": "Télécharger le tracé GPX (montre / appli GPS)",

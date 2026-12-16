@@ -2604,8 +2604,11 @@ test("l'allure du survol est celle du MOMENT, pas la moyenne figée", () => {
   // insensible à la disparition de l'une d'elles.
   assert.ok(/const paceAct = /.test(code), "l'allure instantanée n'est plus CALCULÉE");
   assert.ok(/valeur=\{paceTexte\}/.test(code), "l'allure instantanée n'est plus AFFICHÉE");
-  assert.ok(/paceAct != null \? "Allure" : "Allure moy\."/.test(code),
+  // Libellés traduits depuis le 16/12/2026 (segmentsI18n) : on vise la clé ET son texte français.
+  assert.ok(/paceAct != null \? d\.allure : d\.allureMoy/.test(code),
     "à défaut d'allure instantanée, le libellé doit DIRE que c'est une moyenne");
+  const seg = readFileSync("src/components/segments/segmentsI18n.ts", "utf8");
+  assert.ok(/allure: "Allure", allureMoy: "Allure moy\."/.test(seg), "le libellé français de la moyenne a perdu « moy. »");
 });
 test("l'allure instantanée écarte les valeurs aberrantes", () => {
   // À l'arrêt le GPS produit des allures délirantes ; les afficher ferait passer une

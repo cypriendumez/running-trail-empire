@@ -16,6 +16,7 @@ import { splitPace, type Split } from "@/lib/segments/splits";
 import { SegmentMapLazy } from "@/components/segments/SegmentMapLazy";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { kmhDepuisAllure, chiffreKmh } from "@/lib/activities/vitesse";
+import { fmtNombre } from "@/lib/i18n/nombres";
 import { MetricChart } from "@/components/activity/MetricChart";
 
 export type Chiffre = { label: string; value: string };
@@ -45,7 +46,7 @@ export function StravaBlocks({ polyline, chiffres, splits, profil, efforts = [],
   /** Vélo : le découpage se lit en km/h, pas en allure (lib/activities/vitesse). */
   enVitesse?: boolean;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   // Barres proportionnelles à l'allure : la plus rapide occupe toute la largeur.
   // ⚠️ L'échelle et le « plus rapide » se calculent sur les kilomètres PLEINS : le
   // dernier tronçon (souvent quelques dizaines de mètres) a une allure trop bruitée
@@ -160,7 +161,7 @@ export function StravaBlocks({ polyline, chiffres, splits, profil, efforts = [],
               <span className="flex items-baseline gap-1.5 text-xs text-zinc-500">
                 {t("act.moy")}
                 <span className="text-sm font-semibold tabular-nums text-zinc-900">
-                  {kmhMoy != null ? `${chiffreKmh(kmhMoy)} km/h` : `${paceLabel(allureMoy)} /km`}
+                  {kmhMoy != null ? `${chiffreKmh(kmhMoy, lang)} km/h` : `${paceLabel(allureMoy)} /km`}
                 </span>
               </span>
             )}
@@ -177,7 +178,7 @@ export function StravaBlocks({ polyline, chiffres, splits, profil, efforts = [],
               return (
                 <div key={s.km} className={`grid grid-cols-[2rem_3.25rem_1fr_2.75rem] items-center gap-3 px-4 py-[5px] text-sm ${rapide ? "bg-emerald-50" : ""}`}>
                   <span className="tabular-nums text-zinc-500">{s.km}</span>
-                  <span className={`tabular-nums ${rapide ? "font-semibold text-emerald-700" : "font-medium text-zinc-900"}`}>{kmh != null ? chiffreKmh(kmh) : pace ? paceLabel(pace) : "—"}</span>
+                  <span className={`tabular-nums ${rapide ? "font-semibold text-emerald-700" : "font-medium text-zinc-900"}`}>{kmh != null ? chiffreKmh(kmh, lang) : pace ? paceLabel(pace) : "—"}</span>
                   {/* La piste occupe TOUJOURS toute la colonne : les mentions (plus rapide,
                       tronçon partiel, arrêt) passent dessous, sinon elles raccourciraient la
                       piste de leur ligne et décaleraient le repère de moyenne. */}
@@ -197,7 +198,7 @@ export function StravaBlocks({ polyline, chiffres, splits, profil, efforts = [],
                         {/* Le tronçon incomplet est ÉTIQUETÉ, jamais présenté comme un km plein. */}
                         {s.partial && (
                           <span className="text-[10px] tabular-nums text-zinc-400">
-                            {s.distanceKm.toFixed(2).replace(".", ",")} km
+                            {fmtNombre(s.distanceKm, lang, 2)} km
                           </span>
                         )}
                         {/* L'arrêt est AFFICHÉ, pas gommé. L'allure ci-contre l'exclut
@@ -231,10 +232,10 @@ export function StravaBlocks({ polyline, chiffres, splits, profil, efforts = [],
 
 /** Profil d'altitude : même instrument que les courbes de la séance, en gris terrain. */
 function ProfilAltitude({ points }: { points: { d: number; alt: number }[] }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   return (
     <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
-      <MetricChart cle="altitude" titre={t("act.altitude")} unite="m" couleur="#71717a" etendue
+      <MetricChart cle="altitude" titre={t("act.altitude")} unite="m" couleur="#71717a" etendue lang={lang}
         points={points.map((p) => ({ d: p.d, v: p.alt }))} />
     </section>
   );

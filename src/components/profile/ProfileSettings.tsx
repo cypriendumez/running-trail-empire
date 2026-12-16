@@ -9,10 +9,12 @@ import { toast } from "sonner";
 import { remettreFichier } from "@/lib/natif/telecharger";
 import { usePlateformeNative } from "@/lib/natif/useAppli";
 import { ACHAT_NATIF, GESTION_ABONNEMENTS } from "@/lib/natif/achatI18n";
+import { compteur } from "@/lib/profile/statsProfil";
 import { verifierTexte } from "@/lib/social/verifierTexte";
 import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { LX } from "@/components/gamification/leaguesI18n";
 import { trouver, cotesPourGarage, type ModeleLeger } from "@/lib/shop/indexLeger";
 import { vo2maxEstimate, vo2maxLabel, racePredictions, predictRaceSec, type VmaSource } from "@/lib/running/fitness";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
@@ -25,9 +27,9 @@ import { messageAbo, type EtatAbonnement } from "@/lib/billing/etatAbonnement";
 import { fenetreRetractation } from "@/lib/billing/retractation";
 import {
   User, Activity, Footprints, CreditCard, Target, Bell,
-  Flame, TrendingUp, Zap, Trophy, Calendar, Plus, Trash2,
-  Shield, ChevronRight, Heart, Wind, Clock, BarChart2,
-  CheckCircle, X, Save, AlertCircle, Star, Camera, Loader2, Download,
+  Flame, Trophy, Plus, Trash2,
+  Shield, ChevronRight, Heart, Clock, BarChart2,
+  CheckCircle, X, Save, AlertCircle, Camera, Loader2, Download,
 } from "lucide-react";
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { ageEntier, estMajeur } from "@/lib/legal/age";
@@ -43,7 +45,7 @@ const P: Record<string, Record<string, string>> = {
     "tab.profile": "Profil", "tab.goals": "Objectifs", "tab.performance": "Performance", "tab.shoes": "Chaussures", "tab.subscription": "Abonnement",
     "common.save": "Enregistrer", "common.saving": "Sauvegarde…", "common.cancel": "Annuler", "common.add": "Ajouter",
     "hero.myProfile": "Mon profil", "hero.score": "Score {n}/100", "hero.streak": "{n} jour de suite", "hero.streakP": "{n} jours de suite",
-    "stat.kmYear": "Km courus cette année", "stat.kmMonth": "Km courus ce mois", "stat.sessions": "Séances de course", "stat.longest": "Plus longue course",
+    "stat.kmYear": "Km courus cette année", "stat.kmMonth": "Km courus ce mois", "stat.sessions": "Séances de course ce mois", "stat.longest": "Plus longue course",
     "split.title": "Répartition par discipline", "split.year": "cette année", "split.road": "Course route", "split.trail": "Trail", "split.bike": "Vélo", "split.hike": "Randonnée / marche",
     "split.note": "Les compteurs ci-dessus ne comptent que la course à pied — c'est aussi ce que le coach utilise pour dimensionner tes séances. Le vélo et la randonnée comptent dans ta fatigue, pas dans ton volume de course.",
     "pi.title": "Informations personnelles",
@@ -81,7 +83,7 @@ const P: Record<string, Record<string, string>> = {
     "sub.renouvelle": "Prochain prélèvement le {d}", "sub.annule": "Résilié — ton accès reste ouvert jusqu'au {d}", "sub.essaiApple": "Essai gratuit jusqu'au {d} : pour ne pas être prélevé, résilie au moins 24 heures avant.", "sub.renouvelleApple": "Renouvellement le {d} (Apple peut prélever jusqu'à 24 heures avant).", "sub.essaiStore": "Essai gratuit jusqu'au {d}", "sub.renouvelleStore": "Renouvellement le {d}", "sub.essai": "Essai gratuit jusqu'au {d}, aucun prélèvement d'ici là", "sub.echec": "Ton dernier paiement a échoué. Mets ta carte à jour pour ne pas perdre l'accès.", "sub.manage": "Gérer mon abonnement", "sub.manageDesc": "Changer de formule, passer au tarif annuel, mettre à jour ta carte, récupérer tes factures ou résilier.", "sub.manageCta": "Ouvrir mon espace de facturation", "sub.manageOpening": "Ouverture…", "sub.manageErr": "Impossible d'ouvrir l'espace de facturation. Réessaie dans un instant.", "sub.cancelNote": "Si tu résilies, ton accès reste ouvert jusqu'à la fin de la période déjà payée — aucun prélèvement ensuite.", "sub.secure": "Paiement et facturation gérés par Stripe. Pacevo ne voit jamais ton numéro de carte.", "sub.goPro": "Passer à Starter ou Premium", "sub.unlock": "Débloquez le module IA", "sub.perMonth": "/mois", "sub.yearly": "{an}/an · {mois} mois offerts", "sub.trial": "Voir les formules : il te reste {n} jours d'essai", "sub.voir": "Voir les formules", "sub.venteFermee": "Les abonnements payants ne sont pas encore ouverts. Ton compte gratuit reste disponible.",
     "resil.title": "Résilier mon abonnement", "resil.desc": "Tu peux mettre fin à ton abonnement à tout moment, sans frais et sans te justifier.", "resil.cta": "Résilier mon abonnement", "resil.recapTitle": "Récapitulatif avant résiliation", "resil.recapContrat": "Contrat : abonnement {f}.", "resil.recapFin": "Ton accès reste ouvert jusqu'au {d}. Aucun prélèvement après cette date.", "resil.recapFinInconnue": "Ton accès reste ouvert jusqu'à la fin de la période déjà payée. Aucun prélèvement ensuite.", "resil.recapEffets": "Ensuite, ton compte passe au palier gratuit : rien n'est effacé, tes activités continuent d'être synchronisées.", "resil.recapEmail": "Une confirmation te sera envoyée par e-mail à {email}.", "resil.confirm": "Confirmer la résiliation", "resil.sending": "Envoi…", "resil.ok": "C'est fait : ta résiliation est enregistrée.", "resil.okFin": "Ton accès reste ouvert jusqu'au {d}, sans aucun prélèvement ensuite.", "resil.okEmail": "Une confirmation part par e-mail à {email}.", "resil.err": "Ta résiliation n'a pas pu être enregistrée. Réessaie dans un instant, ou écris-nous à {email}.", "resil.retour": "Retour", "resil.store": "Abonnement souscrit dans l'application iOS ou Android ? Il se résilie dans la gestion des abonnements de ton compte : sur iPhone, Réglages → ton nom → Abonnements ; sur Android, Play Store → ta photo → Paiements et abonnements → Abonnements.",
     "retr.title": "Droit de rétractation", "retr.descEssaiStore": "Tu as commencé ton essai gratuit le {d} dans l'application. Tu peux renoncer au contrat jusqu'au {fin} inclus, sans te justifier : rien n'a été prélevé.", "retr.okEssaiApple": "Rien n'a été prélevé : il n'y a rien à rembourser. Pour ne pas être prélevé, arrête le renouvellement dans la section « Gérer les abonnements » des réglages de ton compte Apple, au moins 24 heures avant la fin de l'essai.", "retr.okEssaiStore": "Rien n'a été prélevé : il n'y a rien à rembourser. Pour ne pas être prélevé à la fin de l'essai, arrête le renouvellement dans la gestion des abonnements de ton compte.", "retr.descStore": "Tu as souscrit ton abonnement le {d} dans l'application. Tu peux y renoncer jusqu'au {fin} inclus, sans te justifier. Le paiement a été encaissé par la boutique d'applications : l'accusé de réception te dira comment être remboursé, et ce qu'il faut faire sans attendre.", "retr.okStore": "Ta demande est enregistrée. Lis l'accusé de réception dès aujourd'hui : il te dit comment être remboursé.", "retr.desc": "Tu as souscrit ton abonnement le {d}. Tu peux y renoncer jusqu'au {fin} inclus, sans te justifier : tu paies seulement la part du service déjà fournie, le reste t'est remboursé.", "retr.cta": "Renoncer au contrat ici", "retr.formTitle": "Confirmer ta rétractation", "retr.nom": "Ton nom et prénom", "retr.contrat": "Contrat concerné : abonnement {f}, souscrit le {d}.", "retr.accuse": "L'accusé de réception sera envoyé à {email}.", "retr.confirm": "Confirmer ma rétractation", "retr.sending": "Envoi…", "retr.ok": "C'est fait : ta rétractation est enregistrée. Un accusé de réception vient de partir à {email}.", "retr.okSansAccuse": "C'est fait : ta rétractation est enregistrée. L'accusé de réception n'a pas pu partir à {email} : fais une capture de cet écran, et écris-nous à {contact} pour le recevoir.", "retr.okApple": "Pour être remboursé, demande-le aussi à Apple aujourd'hui même, depuis l'historique des achats de ton compte Apple ou en écrivant à rightofwithdrawal@apple.com : envoie ta demande avant la fin des 14 jours qui suivent la réception du reçu d'Apple.", "retr.okRembourse": "Remboursement : {m}, sous 14 jours au plus tard, sur ton moyen de paiement.", "retr.okRien": "Rien n'avait été prélevé : il n'y a rien à rembourser.", "retr.okManuel": "La part non utilisée de ton paiement te sera remboursée sous 14 jours au plus tard.", "retr.err": "La demande n'a pas pu être envoyée. Réessaie dans un instant, ou écris-nous à {email}.",
-    "t.saveErr": "Erreur lors de la sauvegarde", "t.saveOk": "Profil mis à jour", "t.uploadErr": "Erreur lors de l'upload", "t.photoOk": "Photo de profil mise à jour", "t.netErr": "Erreur réseau", "t.goalsSql": "Objectifs pas encore activés — lance le SQL fourni dans Supabase.", "t.createErr": "Erreur lors de la création", "t.goalAdd": "Objectif ajouté", "t.goalDel": "Objectif supprimé", "t.addErr": "Erreur lors de l'ajout", "t.shoeAdd": "Chaussure ajoutée", "t.shoeDel": "Chaussure retirée du garage", "t.exportOk": "Tes données ont été exportées (JSON).", "t.exportErr": "Export impossible, réessaie.",
+    "t.saveErr": "Erreur lors de la sauvegarde", "t.saveOk": "Profil mis à jour", "t.uploadErr": "Erreur lors de l'upload", "t.photoOk": "Photo de profil mise à jour", "t.netErr": "Erreur réseau", "t.goalsSql": "Les objectifs ne sont pas disponibles pour le moment. Réessaie plus tard.", "t.createErr": "Erreur lors de la création", "t.goalAdd": "Objectif ajouté", "t.goalDel": "Objectif supprimé", "t.addErr": "Erreur lors de l'ajout", "t.shoeAdd": "Chaussure ajoutée", "t.shoeDel": "Chaussure retirée du garage", "t.exportOk": "Tes données ont été exportées (JSON).", "t.exportErr": "Export impossible, réessaie.",
   },
   en: {
     "tab.profile": "Profile", "tab.goals": "Goals", "tab.performance": "Performance", "tab.shoes": "Shoes", "tab.subscription": "Subscription",
@@ -125,7 +127,7 @@ const P: Record<string, Record<string, string>> = {
     "sub.renouvelle": "Next charge on {d}", "sub.annule": "Cancelled — your access stays open until {d}", "sub.essaiApple": "Free trial until {d}: to avoid being charged, cancel at least 24 hours before.", "sub.renouvelleApple": "Renews on {d} (Apple may charge up to 24 hours before).", "sub.essaiStore": "Free trial until {d}", "sub.renouvelleStore": "Renews on {d}", "sub.essai": "Free trial until {d}, nothing charged before then", "sub.echec": "Your last payment failed. Update your card to keep your access.", "sub.manage": "Manage my subscription", "sub.manageDesc": "Switch plan, move to yearly billing, update your card, download invoices or cancel.", "sub.manageCta": "Open my billing portal", "sub.manageOpening": "Opening…", "sub.manageErr": "Could not open the billing portal. Try again in a moment.", "sub.cancelNote": "If you cancel, your access stays open until the end of the period you already paid for — nothing is charged after that.", "sub.secure": "Payments and billing handled by Stripe. Pacevo never sees your card number.", "sub.goPro": "Upgrade to Starter or Premium", "sub.unlock": "Unlock the AI module", "sub.perMonth": "/mo", "sub.yearly": "{an}/yr · {mois} months free", "sub.trial": "See the plans: {n} trial days left", "sub.voir": "See the plans", "sub.venteFermee": "Paid subscriptions are not open yet. Your free account remains available.",
     "resil.title": "Cancel my subscription", "resil.desc": "You can end your subscription at any time, free of charge and without giving a reason.", "resil.cta": "Cancel my subscription", "resil.recapTitle": "Summary before cancelling", "resil.recapContrat": "Contract: {f} subscription.", "resil.recapFin": "Your access stays open until {d}. Nothing is charged after that date.", "resil.recapFinInconnue": "Your access stays open until the end of the period already paid for. Nothing is charged after that.", "resil.recapEffets": "After that, your account moves to the free tier: nothing is deleted and your activities keep syncing.", "resil.recapEmail": "A confirmation will be emailed to {email}.", "resil.confirm": "Confirm cancellation", "resil.sending": "Sending…", "resil.ok": "Done: your cancellation is recorded.", "resil.okFin": "Your access stays open until {d}, with nothing charged after that.", "resil.okEmail": "A confirmation is on its way to {email}.", "resil.err": "Your cancellation could not be recorded. Try again in a moment, or write to us at {email}.", "resil.retour": "Back", "resil.store": "Subscribed in the iOS or Android app? You cancel it in your account's subscription settings: on iPhone, Settings → your name → Subscriptions; on Android, Play Store → your photo → Payments & subscriptions → Subscriptions.",
     "retr.title": "Right of withdrawal", "retr.descEssaiStore": "You started your free trial on {d} in the app. You can withdraw from the contract until {fin} inclusive, without giving a reason: nothing has been charged.", "retr.okEssaiApple": "Nothing has been charged: there is nothing to refund. To avoid being charged, stop the renewal in the subscription management section of your Apple account settings at least 24 hours before the trial ends.", "retr.okEssaiStore": "Nothing has been charged: there is nothing to refund. To avoid being charged when the trial ends, stop the renewal in your account's subscription settings.", "retr.descStore": "You took out your subscription on {d} in the app. You can withdraw until {fin} inclusive, without giving a reason. The payment was collected by the app store: the acknowledgement will tell you how to get your refund, and what to do without delay.", "retr.okStore": "Your request is recorded. Read the acknowledgement today: it tells you how to get your refund.", "retr.desc": "You took out your subscription on {d}. You can withdraw until {fin} inclusive, without giving a reason: you only pay for the part of the service already provided, the rest is refunded.", "retr.cta": "Withdraw from contract here", "retr.formTitle": "Confirm your withdrawal", "retr.nom": "Your full name", "retr.contrat": "Contract concerned: {f} subscription, taken out on {d}.", "retr.accuse": "The acknowledgement will be sent to {email}.", "retr.confirm": "Confirm my withdrawal", "retr.sending": "Sending…", "retr.ok": "Done: your withdrawal is recorded. An acknowledgement has just been sent to {email}.", "retr.okSansAccuse": "Done: your withdrawal is recorded. The acknowledgement could not be sent to {email}: take a screenshot of this screen, and write to us at {contact} to receive it.", "retr.okApple": "To get your refund, also ask Apple today, from the purchase history of your Apple account or by writing to rightofwithdrawal@apple.com: send your request before the end of the 14 days after you receive Apple's receipt.", "retr.okRembourse": "Refund: {m}, within 14 days at the latest, to your payment method.", "retr.okRien": "Nothing had been charged: there is nothing to refund.", "retr.okManuel": "The unused part of your payment will be refunded within 14 days at the latest.", "retr.err": "The request could not be sent. Try again in a moment, or write to us at {email}.",
-    "t.saveErr": "Error while saving", "t.saveOk": "Profile updated", "t.uploadErr": "Upload error", "t.photoOk": "Profile photo updated", "t.netErr": "Network error", "t.goalsSql": "Goals not enabled yet — run the provided SQL in Supabase.", "t.createErr": "Error while creating", "t.goalAdd": "Goal added", "t.goalDel": "Goal deleted", "t.addErr": "Error while adding", "t.shoeAdd": "Shoe added", "t.shoeDel": "Shoe removed from garage", "t.exportOk": "Your data has been exported (JSON).", "t.exportErr": "Export failed, try again.",
+    "t.saveErr": "Error while saving", "t.saveOk": "Profile updated", "t.uploadErr": "Upload error", "t.photoOk": "Profile photo updated", "t.netErr": "Network error", "t.goalsSql": "Goals are not available right now. Try again later.", "t.createErr": "Error while creating", "t.goalAdd": "Goal added", "t.goalDel": "Goal deleted", "t.addErr": "Error while adding", "t.shoeAdd": "Shoe added", "t.shoeDel": "Shoe removed from garage", "t.exportOk": "Your data has been exported (JSON).", "t.exportErr": "Export failed, try again.",
   },
   de: {
     "tab.profile": "Profil", "tab.goals": "Ziele", "tab.performance": "Leistung", "tab.shoes": "Schuhe", "tab.subscription": "Abo",
@@ -169,7 +171,7 @@ const P: Record<string, Record<string, string>> = {
     "sub.renouvelle": "Nächste Abbuchung am {d}", "sub.annule": "Gekündigt — dein Zugang bleibt bis zum {d}", "sub.essaiApple": "Kostenlos testen bis {d}: Damit nichts abgebucht wird, kündige mindestens 24 Stunden vorher.", "sub.renouvelleApple": "Verlängerung am {d} (Apple kann bis zu 24 Stunden vorher abbuchen).", "sub.essaiStore": "Kostenlos testen bis {d}", "sub.renouvelleStore": "Verlängerung am {d}", "sub.essai": "Kostenlos testen bis {d}, vorher wird nichts abgebucht", "sub.echec": "Deine letzte Zahlung ist fehlgeschlagen. Aktualisiere deine Karte, um den Zugang zu behalten.", "sub.manage": "Abo verwalten", "sub.manageDesc": "Tarif wechseln, auf Jahreszahlung umstellen, Karte aktualisieren, Rechnungen laden oder kündigen.", "sub.manageCta": "Rechnungsbereich öffnen", "sub.manageOpening": "Wird geöffnet…", "sub.manageErr": "Der Rechnungsbereich lässt sich nicht öffnen. Versuch es gleich noch einmal.", "sub.cancelNote": "Bei einer Kündigung bleibt dein Zugang bis zum Ende des bereits bezahlten Zeitraums bestehen — danach wird nichts mehr abgebucht.", "sub.secure": "Zahlung und Abrechnung über Stripe. Pacevo sieht deine Kartennummer nie.", "sub.goPro": "Auf Starter oder Premium wechseln", "sub.unlock": "KI-Modul freischalten", "sub.perMonth": "/Monat", "sub.yearly": "{an}/Jahr · {mois} Monate geschenkt", "sub.trial": "Tarife ansehen: noch {n} Testtage", "sub.voir": "Tarife ansehen", "sub.venteFermee": "Kostenpflichtige Abos sind noch nicht verfügbar. Dein Gratis-Konto bleibt dir erhalten.",
     "resil.title": "Mein Abo kündigen", "resil.desc": "Du kannst dein Abo jederzeit kündigen, kostenlos und ohne Begründung.", "resil.cta": "Mein Abo kündigen", "resil.recapTitle": "Zusammenfassung vor der Kündigung", "resil.recapContrat": "Vertrag: {f}-Abo.", "resil.recapFin": "Dein Zugang bleibt bis zum {d} offen. Danach wird nichts mehr abgebucht.", "resil.recapFinInconnue": "Dein Zugang bleibt bis zum Ende des bereits bezahlten Zeitraums offen. Danach wird nichts mehr abgebucht.", "resil.recapEffets": "Danach wechselt dein Konto auf die Gratis-Stufe: Nichts wird gelöscht, deine Aktivitäten werden weiter synchronisiert.", "resil.recapEmail": "Eine Bestätigung wird per E-Mail an {email} gesendet.", "resil.confirm": "Kündigung bestätigen", "resil.sending": "Wird gesendet…", "resil.ok": "Erledigt: Deine Kündigung ist erfasst.", "resil.okFin": "Dein Zugang bleibt bis zum {d} offen, danach wird nichts mehr abgebucht.", "resil.okEmail": "Eine Bestätigung ist unterwegs an {email}.", "resil.err": "Deine Kündigung konnte nicht erfasst werden. Versuch es gleich noch einmal oder schreib uns an {email}.", "resil.retour": "Zurück", "resil.store": "In der iOS- oder Android-App abonniert? Du kündigst in der Abo-Verwaltung deines Kontos: auf dem iPhone Einstellungen → dein Name → Abonnements; auf Android Play Store → dein Profilbild → Zahlungen und Abos → Abos.",
     "retr.title": "Widerrufsrecht", "retr.descEssaiStore": "Du hast deine kostenlose Testphase am {d} in der App begonnen. Du kannst den Vertrag bis einschließlich {fin} ohne Angabe von Gründen widerrufen: Es wurde nichts abgebucht.", "retr.okEssaiApple": "Es wurde nichts abgebucht: Es gibt nichts zu erstatten. Damit nichts abgebucht wird, stoppe die Verlängerung in der Abo-Verwaltung in den Einstellungen deines Apple-Kontos mindestens 24 Stunden vor dem Ende der Testphase.", "retr.okEssaiStore": "Es wurde nichts abgebucht: Es gibt nichts zu erstatten. Damit am Ende der Testphase nichts abgebucht wird, stoppe die Verlängerung in der Abo-Verwaltung deines Kontos.", "retr.descStore": "Du hast dein Abo am {d} in der App abgeschlossen. Du kannst es bis einschließlich {fin} ohne Angabe von Gründen widerrufen. Die Zahlung hat der App-Store eingezogen: Die Eingangsbestätigung erklärt dir, wie du deine Erstattung erhältst und was du sofort tun solltest.", "retr.okStore": "Dein Antrag ist gespeichert. Lies die Eingangsbestätigung noch heute: Sie erklärt dir, wie du deine Erstattung erhältst.", "retr.desc": "Du hast dein Abo am {d} abgeschlossen. Du kannst es bis einschließlich {fin} ohne Angabe von Gründen widerrufen: Du zahlst nur den bereits erbrachten Teil der Leistung, der Rest wird erstattet.", "retr.cta": "Vertrag hier widerrufen", "retr.formTitle": "Widerruf bestätigen", "retr.nom": "Dein vollständiger Name", "retr.contrat": "Betroffener Vertrag: {f}-Abo, abgeschlossen am {d}.", "retr.accuse": "Die Eingangsbestätigung wird an {email} gesendet.", "retr.confirm": "Widerruf bestätigen", "retr.sending": "Wird gesendet…", "retr.ok": "Erledigt: Dein Widerruf ist erfasst. Eine Eingangsbestätigung wurde gerade an {email} gesendet.", "retr.okSansAccuse": "Erledigt: Dein Widerruf ist erfasst. Die Eingangsbestätigung konnte nicht an {email} gesendet werden: Mach ein Bildschirmfoto davon und schreib uns an {contact}, um sie zu erhalten.", "retr.okApple": "Für die Erstattung wende dich noch heute auch an Apple, über den Kaufverlauf deines Apple-Kontos oder per E-Mail an rightofwithdrawal@apple.com: Sende deinen Antrag vor Ablauf von 14 Tagen nach Erhalt der Quittung von Apple ab.", "retr.okRembourse": "Erstattung: {m}, spätestens innerhalb von 14 Tagen, auf dein Zahlungsmittel.", "retr.okRien": "Es war nichts abgebucht: Es gibt nichts zu erstatten.", "retr.okManuel": "Der nicht genutzte Teil deiner Zahlung wird spätestens innerhalb von 14 Tagen erstattet.", "retr.err": "Die Anfrage konnte nicht gesendet werden. Versuche es gleich noch einmal oder schreib uns an {email}.",
-    "t.saveErr": "Fehler beim Speichern", "t.saveOk": "Profil aktualisiert", "t.uploadErr": "Upload-Fehler", "t.photoOk": "Profilbild aktualisiert", "t.netErr": "Netzwerkfehler", "t.goalsSql": "Ziele noch nicht aktiviert — führe das bereitgestellte SQL in Supabase aus.", "t.createErr": "Fehler beim Erstellen", "t.goalAdd": "Ziel hinzugefügt", "t.goalDel": "Ziel gelöscht", "t.addErr": "Fehler beim Hinzufügen", "t.shoeAdd": "Schuh hinzugefügt", "t.shoeDel": "Schuh aus der Garage entfernt", "t.exportOk": "Deine Daten wurden exportiert (JSON).", "t.exportErr": "Export fehlgeschlagen, versuche es erneut.",
+    "t.saveErr": "Fehler beim Speichern", "t.saveOk": "Profil aktualisiert", "t.uploadErr": "Upload-Fehler", "t.photoOk": "Profilbild aktualisiert", "t.netErr": "Netzwerkfehler", "t.goalsSql": "Ziele sind gerade nicht verfügbar. Versuch es später erneut.", "t.createErr": "Fehler beim Erstellen", "t.goalAdd": "Ziel hinzugefügt", "t.goalDel": "Ziel gelöscht", "t.addErr": "Fehler beim Hinzufügen", "t.shoeAdd": "Schuh hinzugefügt", "t.shoeDel": "Schuh aus der Garage entfernt", "t.exportOk": "Deine Daten wurden exportiert (JSON).", "t.exportErr": "Export fehlgeschlagen, versuche es erneut.",
   },
   es: {
     "tab.profile": "Perfil", "tab.goals": "Objetivos", "tab.performance": "Rendimiento", "tab.shoes": "Zapatillas", "tab.subscription": "Suscripción",
@@ -213,7 +215,7 @@ const P: Record<string, Record<string, string>> = {
     "sub.renouvelle": "Próximo cobro el {d}", "sub.annule": "Cancelada — tu acceso sigue abierto hasta el {d}", "sub.essaiApple": "Prueba gratuita hasta el {d}: para que no se te cobre, cancela al menos 24 horas antes.", "sub.renouvelleApple": "Renovación el {d} (Apple puede cobrar hasta 24 horas antes).", "sub.essaiStore": "Prueba gratuita hasta el {d}", "sub.renouvelleStore": "Renovación el {d}", "sub.essai": "Prueba gratuita hasta el {d}, sin ningún cobro antes", "sub.echec": "Tu último pago ha fallado. Actualiza tu tarjeta para no perder el acceso.", "sub.manage": "Gestionar mi suscripción", "sub.manageDesc": "Cambiar de plan, pasar a la tarifa anual, actualizar tu tarjeta, descargar facturas o cancelar.", "sub.manageCta": "Abrir mi área de facturación", "sub.manageOpening": "Abriendo…", "sub.manageErr": "No se ha podido abrir el área de facturación. Inténtalo dentro de un momento.", "sub.cancelNote": "Si cancelas, tu acceso sigue abierto hasta el final del periodo ya pagado — después no se cobra nada.", "sub.secure": "Pagos y facturación gestionados por Stripe. Pacevo nunca ve el número de tu tarjeta.", "sub.goPro": "Pasar a Starter o Premium", "sub.unlock": "Desbloquea el módulo IA", "sub.perMonth": "/mes", "sub.yearly": "{an}/año · {mois} meses gratis", "sub.trial": "Ver los planes: te quedan {n} días de prueba", "sub.voir": "Ver los planes", "sub.venteFermee": "Las suscripciones de pago aún no están abiertas. Tu cuenta gratuita sigue disponible.",
     "resil.title": "Cancelar mi suscripción", "resil.desc": "Puedes poner fin a tu suscripción en cualquier momento, sin coste y sin justificarte.", "resil.cta": "Cancelar mi suscripción", "resil.recapTitle": "Resumen antes de cancelar", "resil.recapContrat": "Contrato: suscripción {f}.", "resil.recapFin": "Tu acceso sigue abierto hasta el {d}. No se cobra nada después de esa fecha.", "resil.recapFinInconnue": "Tu acceso sigue abierto hasta el final del periodo ya pagado. No se cobra nada después.", "resil.recapEffets": "Después, tu cuenta pasa al nivel gratuito: no se borra nada y tus actividades se siguen sincronizando.", "resil.recapEmail": "Recibirás una confirmación por correo en {email}.", "resil.confirm": "Confirmar la cancelación", "resil.sending": "Enviando…", "resil.ok": "Hecho: tu cancelación está registrada.", "resil.okFin": "Tu acceso sigue abierto hasta el {d}, sin ningún cobro después.", "resil.okEmail": "Te hemos enviado una confirmación a {email}.", "resil.err": "No se ha podido registrar tu cancelación. Inténtalo dentro de un momento o escríbenos a {email}.", "resil.retour": "Volver", "resil.store": "¿Te suscribiste en la app iOS o Android? Se cancela en la gestión de suscripciones de tu cuenta: en iPhone, Ajustes → tu nombre → Suscripciones; en Android, Play Store → tu foto → Pagos y suscripciones → Suscripciones.",
     "retr.title": "Derecho de desistimiento", "retr.descEssaiStore": "Empezaste tu prueba gratuita el {d} en la aplicación. Puedes desistir del contrato hasta el {fin} inclusive, sin justificarte: no se ha cobrado nada.", "retr.okEssaiApple": "No se ha cobrado nada: no hay nada que reembolsar. Para que no se te cobre, detén la renovación en la gestión de suscripciones de los ajustes de tu cuenta de Apple al menos 24 horas antes de que termine la prueba.", "retr.okEssaiStore": "No se ha cobrado nada: no hay nada que reembolsar. Para que no se te cobre al terminar la prueba, detén la renovación en la gestión de suscripciones de tu cuenta.", "retr.descStore": "Contrataste tu suscripción el {d} en la aplicación. Puedes desistir hasta el {fin} inclusive, sin justificarte. El pago lo cobró la tienda de aplicaciones: el acuse de recibo te indicará cómo obtener el reembolso y qué hacer sin esperar.", "retr.okStore": "Tu solicitud está registrada. Lee el acuse de recibo hoy mismo: te indica cómo obtener el reembolso.", "retr.desc": "Contrataste tu suscripción el {d}. Puedes desistir hasta el {fin} inclusive, sin justificarlo: solo pagas la parte del servicio ya prestada y se te reembolsa el resto.", "retr.cta": "Desistir del contrato aquí", "retr.formTitle": "Confirmar tu desistimiento", "retr.nom": "Tu nombre y apellidos", "retr.contrat": "Contrato afectado: suscripción {f}, contratada el {d}.", "retr.accuse": "El acuse de recibo se enviará a {email}.", "retr.confirm": "Confirmar mi desistimiento", "retr.sending": "Enviando…", "retr.ok": "Hecho: tu desistimiento está registrado. Acabamos de enviar un acuse de recibo a {email}.", "retr.okSansAccuse": "Hecho: tu desistimiento está registrado. No se pudo enviar el acuse de recibo a {email}: haz una captura de esta pantalla y escríbenos a {contact} para recibirlo.", "retr.okApple": "Para obtener el reembolso, solicítalo también hoy mismo a Apple, desde el historial de compras de tu cuenta de Apple o escribiendo a rightofwithdrawal@apple.com: envía tu solicitud antes de que terminen los 14 días siguientes a la recepción del recibo de Apple.", "retr.okRembourse": "Reembolso: {m}, en un plazo máximo de 14 días, en tu medio de pago.", "retr.okRien": "No se había cobrado nada: no hay nada que reembolsar.", "retr.okManuel": "La parte no utilizada de tu pago se te reembolsará en un plazo máximo de 14 días.", "retr.err": "No se pudo enviar la solicitud. Vuelve a intentarlo en un momento o escríbenos a {email}.",
-    "t.saveErr": "Error al guardar", "t.saveOk": "Perfil actualizado", "t.uploadErr": "Error al subir", "t.photoOk": "Foto de perfil actualizada", "t.netErr": "Error de red", "t.goalsSql": "Objetivos aún no activados — ejecuta el SQL proporcionado en Supabase.", "t.createErr": "Error al crear", "t.goalAdd": "Objetivo añadido", "t.goalDel": "Objetivo eliminado", "t.addErr": "Error al añadir", "t.shoeAdd": "Zapatilla añadida", "t.shoeDel": "Zapatilla retirada del garaje", "t.exportOk": "Tus datos se han exportado (JSON).", "t.exportErr": "Exportación fallida, inténtalo de nuevo.",
+    "t.saveErr": "Error al guardar", "t.saveOk": "Perfil actualizado", "t.uploadErr": "Error al subir", "t.photoOk": "Foto de perfil actualizada", "t.netErr": "Error de red", "t.goalsSql": "Los objetivos no están disponibles por ahora. Inténtalo más tarde.", "t.createErr": "Error al crear", "t.goalAdd": "Objetivo añadido", "t.goalDel": "Objetivo eliminado", "t.addErr": "Error al añadir", "t.shoeAdd": "Zapatilla añadida", "t.shoeDel": "Zapatilla retirada del garaje", "t.exportOk": "Tus datos se han exportado (JSON).", "t.exportErr": "Exportación fallida, inténtalo de nuevo.",
   },
   pt: {
     "tab.profile": "Perfil", "tab.goals": "Objetivos", "tab.performance": "Desempenho", "tab.shoes": "Ténis", "tab.subscription": "Subscrição",
@@ -257,7 +259,7 @@ const P: Record<string, Record<string, string>> = {
     "sub.renouvelle": "Próxima cobrança a {d}", "sub.annule": "Cancelada — o teu acesso fica aberto até {d}", "sub.essaiApple": "Teste grátis até {d}: para não seres cobrado, cancela pelo menos 24 horas antes.", "sub.renouvelleApple": "Renovação a {d} (a Apple pode cobrar até 24 horas antes).", "sub.essaiStore": "Teste grátis até {d}", "sub.renouvelleStore": "Renovação a {d}", "sub.essai": "Teste grátis até {d}, sem qualquer cobrança antes", "sub.echec": "O teu último pagamento falhou. Atualiza o cartão para não perderes o acesso.", "sub.manage": "Gerir a minha subscrição", "sub.manageDesc": "Mudar de plano, passar à tarifa anual, atualizar o cartão, obter as faturas ou cancelar.", "sub.manageCta": "Abrir a minha área de faturação", "sub.manageOpening": "A abrir…", "sub.manageErr": "Não foi possível abrir a área de faturação. Tenta daqui a pouco.", "sub.cancelNote": "Se cancelares, o acesso fica aberto até ao fim do período já pago — depois não há qualquer cobrança.", "sub.secure": "Pagamentos e faturação geridos pela Stripe. A Pacevo nunca vê o número do teu cartão.", "sub.goPro": "Passar a Starter ou Premium", "sub.unlock": "Desbloqueia o módulo IA", "sub.perMonth": "/mês", "sub.yearly": "{an}/ano · {mois} meses grátis", "sub.trial": "Ver os planos: restam-te {n} dias de teste", "sub.voir": "Ver os planos", "sub.venteFermee": "As subscrições pagas ainda não estão abertas. A tua conta gratuita continua disponível.",
     "resil.title": "Cancelar a minha subscrição", "resil.desc": "Podes terminar a tua subscrição a qualquer momento, sem custos e sem justificação.", "resil.cta": "Cancelar a minha subscrição", "resil.recapTitle": "Resumo antes de cancelar", "resil.recapContrat": "Contrato: subscrição {f}.", "resil.recapFin": "O teu acesso fica aberto até {d}. Nada é cobrado depois dessa data.", "resil.recapFinInconnue": "O teu acesso fica aberto até ao fim do período já pago. Nada é cobrado depois.", "resil.recapEffets": "Depois, a tua conta passa ao nível gratuito: nada é apagado e as tuas atividades continuam a sincronizar.", "resil.recapEmail": "Vais receber uma confirmação por e-mail em {email}.", "resil.confirm": "Confirmar o cancelamento", "resil.sending": "A enviar…", "resil.ok": "Feito: o teu cancelamento está registado.", "resil.okFin": "O teu acesso fica aberto até {d}, sem qualquer cobrança depois.", "resil.okEmail": "Enviámos uma confirmação para {email}.", "resil.err": "Não foi possível registar o teu cancelamento. Tenta daqui a pouco ou escreve-nos para {email}.", "resil.retour": "Voltar", "resil.store": "Subscreveste na app iOS ou Android? Cancela-se na gestão de subscrições da tua conta: no iPhone, Definições → o teu nome → Subscrições; no Android, Play Store → a tua foto → Pagamentos e subscrições → Subscrições.",
     "retr.title": "Direito de retratação", "retr.descEssaiStore": "Começaste o teu teste gratuito a {d} na aplicação. Podes retratar-te do contrato até {fin}, inclusive, sem justificação: nada foi cobrado.", "retr.okEssaiApple": "Nada foi cobrado: não há nada a reembolsar. Para não seres cobrado, para a renovação na gestão de subscrições das definições da tua conta Apple pelo menos 24 horas antes do fim do teste.", "retr.okEssaiStore": "Nada foi cobrado: não há nada a reembolsar. Para não seres cobrado no fim do teste, para a renovação na gestão de subscrições da tua conta.", "retr.descStore": "Fizeste a tua subscrição a {d} na aplicação. Podes retratar-te até {fin}, inclusive, sem justificação. O pagamento foi cobrado pela loja de aplicações: o aviso de receção indica-te como obter o reembolso e o que fazer sem esperar.", "retr.okStore": "O teu pedido está registado. Lê o aviso de receção ainda hoje: indica-te como obter o reembolso.", "retr.desc": "Fizeste a tua subscrição a {d}. Podes retratar-te até {fin}, inclusive, sem justificação: pagas apenas a parte do serviço já prestada e o resto é reembolsado.", "retr.cta": "Retratar-me do contrato aqui", "retr.formTitle": "Confirmar a tua retratação", "retr.nom": "O teu nome completo", "retr.contrat": "Contrato em causa: subscrição {f}, feita a {d}.", "retr.accuse": "O aviso de receção será enviado para {email}.", "retr.confirm": "Confirmar a minha retratação", "retr.sending": "A enviar…", "retr.ok": "Feito: a tua retratação está registada. Acabámos de enviar um aviso de receção para {email}.", "retr.okSansAccuse": "Feito: a tua retratação está registada. Não foi possível enviar o aviso de receção para {email}: faz uma captura deste ecrã e escreve-nos para {contact} para o receberes.", "retr.okApple": "Para seres reembolsado, pede-o também hoje mesmo à Apple, no histórico de compras da tua conta Apple ou escrevendo para rightofwithdrawal@apple.com: envia o teu pedido antes de terminarem os 14 dias seguintes à receção do recibo da Apple.", "retr.okRembourse": "Reembolso: {m}, no prazo máximo de 14 dias, no teu meio de pagamento.", "retr.okRien": "Não tinha sido cobrado nenhum valor: não há nada a reembolsar.", "retr.okManuel": "A parte não utilizada do teu pagamento será reembolsada no prazo máximo de 14 dias.", "retr.err": "Não foi possível enviar o pedido. Tenta novamente daqui a pouco ou escreve-nos para {email}.",
-    "t.saveErr": "Erro ao guardar", "t.saveOk": "Perfil atualizado", "t.uploadErr": "Erro no envio", "t.photoOk": "Foto de perfil atualizada", "t.netErr": "Erro de rede", "t.goalsSql": "Objetivos ainda não ativados — executa o SQL fornecido no Supabase.", "t.createErr": "Erro ao criar", "t.goalAdd": "Objetivo adicionado", "t.goalDel": "Objetivo eliminado", "t.addErr": "Erro ao adicionar", "t.shoeAdd": "Ténis adicionado", "t.shoeDel": "Ténis removido da garagem", "t.exportOk": "Os teus dados foram exportados (JSON).", "t.exportErr": "Exportação falhou, tenta novamente.",
+    "t.saveErr": "Erro ao guardar", "t.saveOk": "Perfil atualizado", "t.uploadErr": "Erro no envio", "t.photoOk": "Foto de perfil atualizada", "t.netErr": "Erro de rede", "t.goalsSql": "Os objetivos não estão disponíveis de momento. Tenta mais tarde.", "t.createErr": "Erro ao criar", "t.goalAdd": "Objetivo adicionado", "t.goalDel": "Objetivo eliminado", "t.addErr": "Erro ao adicionar", "t.shoeAdd": "Ténis adicionado", "t.shoeDel": "Ténis removido da garagem", "t.exportOk": "Os teus dados foram exportados (JSON).", "t.exportErr": "Exportação falhou, tenta novamente.",
   },
 };
 
@@ -268,13 +270,15 @@ export interface SportSplit { road: number; trail: number; bike: number; hike: n
 
 interface Stats {
   /** Course à pied uniquement (route + trail) — le chiffre qu'utilise aussi le coach. */
-  kmYear: number;
-  kmMonth: number;
-  sessionsMonth: number;
+  // `null` partout : les séances n'ont pas pu être lues (le bandeau de panne le dit) — un tiret,
+  // jamais « 0 km » ni « 0 jour » sous le bandeau (relecture du 16/12/2026).
+  kmYear: number | null;
+  kmMonth: number | null;
+  sessionsMonth: number | null;
   /** Plus longue COURSE : une sortie vélo de 62 km n'est pas un record de coureur. */
-  longestRun: number;
-  streak: number;
-  bySport?: { year: SportSplit; month: SportSplit };
+  longestRun: number | null;
+  streak: number | null;
+  bySport?: { year: SportSplit; month: SportSplit } | null;
 }
 
 interface Goal {
@@ -310,6 +314,12 @@ function calcZones(maxHr: number, tr: Tr) {
   ];
 }
 
+// Le nom de chaque onglet dans l'adresse (`?onglet=`) : « garage » et « abonnement » sont ceux
+// des liens déjà envoyés (questionnaire de ressenti, rappel avant reconduction).
+const ONGLET_ADRESSE: Record<string, string> = {
+  profile: "profil", goals: "objectifs", performance: "performance", shoes: "garage", subscription: "abonnement",
+};
+
 // ── Goal types config (label traduit via labelKey) ─────────────────────────────
 const GOAL_TYPES = [
   { value: "race", labelKey: "gt.race", icon: "", unit: "km" },
@@ -320,14 +330,15 @@ const GOAL_TYPES = [
 ];
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
-function StatCard({ label, value, unit, icon, color }: {
-  label: string; value: string | number; unit?: string; icon: React.ReactNode; color: string;
+// Un chiffre du bandeau : une cellule d'un même panneau, plus une carte par chiffre.
+function StatCard({ label, value, unit }: {
+  label: string; value: string | number; unit?: string;
 }) {
   return (
-    <div className="flex flex-col gap-1 rounded-2xl border border-zinc-200/80 bg-white p-4">
-      <div className="flex items-center gap-1.5 text-[13px] text-zinc-500"><span className="text-zinc-400">{icon}</span>{label}</div>
-      <div className="text-2xl font-semibold tracking-tight tabular-nums text-zinc-900">
-        {value}<span className="text-sm font-medium text-zinc-500 ml-1">{unit}</span>
+    <div className="flex min-w-0 flex-col gap-1 bg-white px-4 py-4 sm:px-5">
+      <div className="text-[13px] leading-snug text-zinc-500">{label}</div>
+      <div className="text-2xl font-semibold tabular-nums text-zinc-900">
+        {value}{unit && <span className="ml-1 text-sm font-medium text-zinc-500">{unit}</span>}
       </div>
     </div>
   );
@@ -554,7 +565,28 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("onglet") === "garage") setTab("shoes");
     if (new URLSearchParams(window.location.search).get("onglet") === "abonnement") setTab("subscription");
+    const o = new URLSearchParams(window.location.search).get("onglet");
+    const depuisAdresse = Object.entries(ONGLET_ADRESSE).find(([, v]) => v === o)?.[0];
+    if (depuisAdresse && depuisAdresse !== "shoes" && depuisAdresse !== "subscription") setTab(depuisAdresse);
   }, []);
+  // Sur téléphone, la ligne d'onglets défile : l'onglet ouvert par un lien (« Abonnement », le
+  // dernier) restait hors de l'écran. On l'y ramène.
+  const railOnglets = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const rail = railOnglets.current;
+    const actif = rail?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (rail && actif && rail.scrollWidth > rail.clientWidth) rail.scrollLeft = Math.max(0, actif.offsetLeft - 12);
+  }, [tab]);
+  // L'onglet ouvert s'inscrit dans l'adresse (15/12/2026) : un rechargement ou un retour
+  // arrière rouvre le même onglet, et le lien se partage (« ?onglet=garage »).
+  const ouvrirOnglet = (v: string) => {
+    setTab(v);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("onglet", ONGLET_ADRESSE[v] ?? v);
+      window.history.replaceState(window.history.state, "", url);
+    } catch { /* adresse non modifiable : l'onglet s'ouvre quand même */ }
+  };
   const [saving, setSaving] = useState(false);
   /** Verdict « peux-tu doubler ? », demandé au serveur QUAND l'athlète coche la case.
    *  Sans lui, il coche, ne voit rien changer dans son plan, et conclut que c'est cassé
@@ -950,7 +982,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     <div className="max-w-3xl mx-auto space-y-6 pb-16">
 
       {/* ── Hero card ── */}
-      <div className="bento-card flex items-center gap-5">
+      <div className="flex items-center gap-4 px-1 sm:gap-5">
         {/* Avatar with upload */}
         <div className="relative shrink-0 group">
           <input
@@ -963,7 +995,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={uploadingAvatar}
-            className="w-20 h-20 rounded-2xl overflow-hidden shadow-lg relative focus:outline-none"
+            className="relative h-16 w-16 overflow-hidden rounded-2xl ring-1 ring-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:h-20 sm:w-20"
             title={tr("photo.change")}
           >
             {avatarUrl ? (
@@ -982,83 +1014,93 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               }
             </div>
           </button>
-          {/* Online dot */}
-          <span className="absolute -bottom-1 -right-1 w-6 h-6 bg-emerald-500 rounded-full border-2 border-white flex items-center justify-center pointer-events-none">
-            <span className="w-2 h-2 rounded-full bg-white" />
-          </span>
+          {/* Plus de pastille verte « en ligne » : rien ne la calculait, elle était toujours
+              allumée (15/12/2026). */}
         </div>
         <div className="flex-1 min-w-0">
-          <h1 className="text-2xl font-semibold text-zinc-900">{form.full_name || tr("hero.myProfile")}</h1>
+          <h1 className="truncate text-2xl font-semibold text-zinc-900">{form.full_name || tr("hero.myProfile")}</h1>
           {form.bio && <p className="text-sm text-zinc-500 mt-0.5 line-clamp-1">{form.bio}</p>}
           <div className="flex items-center gap-2 mt-2 flex-wrap">
-            <span className={`text-xs px-2.5 py-1 rounded-lg font-semibold capitalize ${leagueStyle}`}>
-              {league.charAt(0).toUpperCase()}{league.slice(1)}
-            </span>
-            <span className="text-xs text-zinc-500 flex items-center gap-1">
-              <Star className="w-3 h-3 text-yellow-400 fill-yellow-400" />
-              {tr("hero.score", { n: Math.round(Number(profile?.discipline_score ?? 0)) })}
-            </span>
-            {stats.streak > 0 && (
-              <span className="text-xs text-orange-500 font-semibold flex items-center gap-1">
-                <Flame className="w-3 h-3" />
-                {tr(stats.streak > 1 ? "hero.streakP" : "hero.streak", { n: stats.streak })}
+            {/* Le palier de ligue, traduit : la clé brute (« silver ») s'affichait telle quelle. */}
+            <Link href="/dashboard/leagues" className={`rounded-md px-2 py-0.5 text-xs font-semibold ${leagueStyle}`}>
+              {LX[lang]?.[`tier.${league}`] ?? LX.fr[`tier.${league}`] ?? league}
+            </Link>
+            {/* ⚠️ `discipline_score` N'EST CALCULÉ PAR RIEN (16/12/2026) : la colonne vaut 0 par défaut,
+                « Score 0/100 » se lisait comme une mesure. Pas de score tant qu'aucun n'est calculé. */}
+            {Number(profile?.discipline_score) > 0 && (
+              <span className="text-xs tabular-nums text-zinc-500">
+                {tr("hero.score", { n: Math.round(Number(profile?.discipline_score)) })}
+              </span>
+            )}
+            {(stats.streak ?? 0) > 0 && (
+              <span className="flex items-center gap-1 text-xs font-medium text-zinc-600">
+                <Flame className="h-3 w-3 text-orange-500" />
+                {tr((stats.streak ?? 0) > 1 ? "hero.streakP" : "hero.streak", { n: stats.streak ?? 0 })}
               </span>
             )}
           </div>
         </div>
       </div>
 
-      {/* ── Stats banner ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard label={tr("stat.kmYear")} value={Math.round(stats.kmYear)} unit="km" icon={<TrendingUp className="w-3.5 h-3.5" />} color="bg-emerald-50" />
-        <StatCard label={tr("stat.kmMonth")} value={Math.round(stats.kmMonth)} unit="km" icon={<Calendar className="w-3.5 h-3.5" />} color="bg-blue-50" />
-        <StatCard label={tr("stat.sessions")} value={stats.sessionsMonth} icon={<Zap className="w-3.5 h-3.5" />} color="bg-violet-50" />
-        <StatCard label={tr("stat.longest")} value={Math.round(stats.longestRun)} unit="km" icon={<Trophy className="w-3.5 h-3.5" />} color="bg-orange-50" />
-      </div>
-
-      {/* ── Répartition par discipline ──
-          Les compteurs ci-dessus ne comptent que la COURSE. Le reste de l'activité
-          n'est pas effacé pour autant : il est montré à part, là où il ne fausse rien. */}
-      {stats.bySport && (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4">
-          <div className="flex items-baseline justify-between mb-3">
-            <span className="text-xs font-semibold text-zinc-500 first-letter:uppercase">{tr("split.title")}</span>
-            <span className="text-[11px] text-zinc-500">{tr("split.year")}</span>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {([
-              ["split.road", stats.bySport.year.road, "bg-emerald-500"],
-              ["split.trail", stats.bySport.year.trail, "bg-lime-600"],
-              ["split.bike", stats.bySport.year.bike, "bg-sky-500"],
-              ["split.hike", stats.bySport.year.hike, "bg-amber-500"],
-            ] as const).map(([key, value, dot]) => (
-              <div key={key} className="rounded-xl bg-zinc-50 px-3 py-2.5">
-                <div className="flex items-center gap-1.5 mb-1">
-                  <span className={`h-2 w-2 rounded-full ${dot}`} />
-                  <span className="text-[11px] font-medium text-zinc-600">{tr(key)}</span>
-                </div>
-                <div className="text-lg font-semibold text-zinc-900 tabular-nums">
-                  {Math.round(value)}<span className="text-xs font-semibold text-zinc-500 ml-0.5">km</span>
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">{tr("split.note")}</p>
+      {/* ── Chiffres de l'année : UN panneau, quatre cellules séparées d'un filet (15/12/2026 :
+          quatre cartes identiques côte à côte, plus une cinquième dessous, se lisaient comme un
+          gabarit). La répartition par discipline en est la ligne du bas. ── */}
+      <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+        <div className="grid grid-cols-2 gap-px bg-zinc-100 sm:grid-cols-4">
+          <StatCard label={tr("stat.kmYear")} value={compteur(stats.kmYear)} unit="km" />
+          <StatCard label={tr("stat.kmMonth")} value={compteur(stats.kmMonth)} unit="km" />
+          <StatCard label={tr("stat.sessions")} value={compteur(stats.sessionsMonth)} />
+          <StatCard label={tr("stat.longest")} value={compteur(stats.longestRun)} unit="km" />
         </div>
-      )}
 
-      {/* ── Tabs ── */}
-      <div className="flex gap-1 p-1 bg-zinc-100 rounded-2xl overflow-x-auto">
-        {tabs.map(t => (
-          <button key={t.v} onClick={() => setTab(t.v)}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition ${
-              tab === t.v ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700"
-            }`}>
-            <t.icon className="w-3.5 h-3.5" />
-            {t.l}
-          </button>
-        ))}
-      </div>
+        {/* ── Répartition par discipline ──
+            Les compteurs ci-dessus ne comptent que la COURSE. Le reste de l'activité
+            n'est pas effacé pour autant : il est montré à part, là où il ne fausse rien. */}
+        {stats.bySport && (
+          <div className="border-t border-zinc-100 px-4 py-4 sm:px-5">
+            <div className="mb-2.5 flex items-baseline justify-between gap-3">
+              <span className="text-[13px] font-medium text-zinc-700 first-letter:uppercase">{tr("split.title")}</span>
+              <span className="text-xs text-zinc-500">{tr("split.year")}</span>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+              {([
+                ["split.road", stats.bySport.year.road, "bg-emerald-500"],
+                ["split.trail", stats.bySport.year.trail, "bg-lime-600"],
+                ["split.bike", stats.bySport.year.bike, "bg-sky-500"],
+                ["split.hike", stats.bySport.year.hike, "bg-amber-500"],
+              ] as const).map(([key, value, dot]) => (
+                <div key={key} className="min-w-0">
+                  <dt className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-500">
+                    <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${dot}`} />
+                    <span className="truncate">{tr(key)}</span>
+                  </dt>
+                  <dd className="mt-0.5 pl-3 text-sm font-semibold tabular-nums text-zinc-900">
+                    {Math.round(value)}<span className="ml-0.5 text-xs font-medium text-zinc-500">km</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-3 text-xs leading-relaxed text-zinc-500">{tr("split.note")}</p>
+          </div>
+        )}
+      </section>
+
+      {/* ── Onglets : un trait sous l'onglet ouvert, à la couleur de la marque, au lieu d'une
+          piste grise de pastilles. Une ligne qui défile au doigt sur téléphone. ── */}
+      <nav aria-label={tr("hero.myProfile")}
+        className="-mx-3 border-b border-zinc-200 px-3 md:mx-0 md:px-0">
+        <div ref={railOnglets} className="relative flex gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {tabs.map(t => (
+            <button key={t.v} type="button" onClick={() => ouvrirOnglet(t.v)} aria-current={tab === t.v ? "page" : undefined}
+              className={`-mb-px flex h-11 flex-shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-sm font-medium transition-colors focus:outline-none focus-visible:text-zinc-900 ${
+                tab === t.v ? "border-emerald-600 text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-800"
+              }`}>
+              <t.icon className={`h-4 w-4 ${tab === t.v ? "text-emerald-600" : "text-zinc-400"}`} strokeWidth={1.75} />
+              {t.l}
+            </button>
+          ))}
+        </div>
+      </nav>
 
       <AnimatePresence mode="wait">
         {/* ── PROFIL tab ── */}
@@ -1100,8 +1142,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 </div>
                 {[{k:"age",l:tr("f.age")},{k:"height_cm",l:tr("f.height")},{k:"weight_kg",l:tr("f.weight")}].map(({k,l}) => (
                   <div key={k}>
-                    <label htmlFor={`${cid}-k`} className="text-xs font-medium text-zinc-500 block mb-1">{l}</label>
-                    <input id={`${cid}-k`} type="number" value={(form as unknown as Record<string,string>)[k]}
+                    <label htmlFor={`${cid}-${k}`} className="text-xs font-medium text-zinc-500 block mb-1">{l}</label>
+                    <input id={`${cid}-${k}`} type="number" value={(form as unknown as Record<string,string>)[k]}
                       onChange={e => setForm(f => ({...f, [k]: e.target.value}))}
                       className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   </div>
@@ -1611,19 +1653,19 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             )}
 
             {/* Quick stats for goals context */}
-            <div className="bento-card bg-gradient-to-br from-zinc-900 to-zinc-800 text-white">
-              <div className="text-sm font-semibold mb-3 text-zinc-300">{tr("goals.context")}</div>
+            <div className="bento-card">
+              <div className="text-[13px] font-medium mb-3 text-zinc-500">{tr("goals.context")}</div>
               <div className="grid grid-cols-3 gap-4 text-center">
                 <div>
-                  <div className="text-2xl font-semibold">{Math.round(stats.kmMonth)}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{compteur(stats.kmMonth)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxMonth")}</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold">{Math.round(stats.kmYear)}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{compteur(stats.kmYear)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxYear")}</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold">{stats.streak}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{compteur(stats.streak)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxStreak")}</div>
                 </div>
               </div>
@@ -1642,14 +1684,16 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 <>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {[
-                      { label: tr("perf.vma"), value: effVma > 0 ? `${effVma}` : "—", unit: "km/h", icon: <Wind className="w-4 h-4 text-blue-500" />, bg: "bg-blue-50" },
-                      { label: tr("perf.maxHr"), value: maxHr > 0 ? `${maxHr}` : "—", unit: "bpm", icon: <Heart className="w-4 h-4 text-red-500" />, bg: "bg-red-50" },
-                      { label: tr("perf.restHr"), value: restHr ? `${restHr}` : "—", unit: restHr ? "bpm" : "", icon: <Heart className="w-4 h-4 text-emerald-500" />, bg: "bg-emerald-50" },
-                      { label: tr("perf.lt"), value: ltHrEff ? `${ltHrEff}` : "—", unit: ltHrEff ? "bpm" : "", icon: <Zap className="w-4 h-4 text-orange-500" />, bg: "bg-orange-50" },
+                      { label: tr("perf.vma"), value: effVma > 0 ? `${effVma}` : "—", unit: "km/h" },
+                      { label: tr("perf.maxHr"), value: maxHr > 0 ? `${maxHr}` : "—", unit: "bpm" },
+                      { label: tr("perf.restHr"), value: restHr ? `${restHr}` : "—", unit: restHr ? "bpm" : "" },
+                      { label: tr("perf.lt"), value: ltHrEff ? `${ltHrEff}` : "—", unit: ltHrEff ? "bpm" : "" },
                     ].map(m => (
-                      <div key={m.label} className={`${m.bg} rounded-2xl p-4`}>
-                        <div className="flex items-center gap-1.5 text-xs text-zinc-500 mb-1">{m.icon}{m.label}</div>
-                        <div className="text-xl font-semibold text-zinc-900">{String(m.value)}<span className="text-xs font-medium text-zinc-500 ml-1">{m.unit}</span></div>
+                      // Quatre tuiles neutres : une teinte par tuile (bleu, rouge, vert, orange) ne
+                      // disait rien de plus que le libellé (15/12/2026).
+                      <div key={m.label} className="rounded-xl bg-zinc-50 p-4">
+                        <div className="mb-1 text-xs text-zinc-500">{m.label}</div>
+                        <div className="text-xl font-semibold tabular-nums text-zinc-900">{String(m.value)}<span className="text-xs font-medium text-zinc-500 ml-1">{m.unit}</span></div>
                       </div>
                     ))}
                   </div>
@@ -1712,13 +1756,13 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Activity className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.loadTitle")}</h3>
                 <div className="grid grid-cols-3 gap-3">
                   {[
-                    { label: tr("perf.fitness"), value: g.ctl != null ? `${g.ctl}` : "—", color: "text-blue-600", bg: "bg-blue-50" },
-                    { label: tr("perf.fatigue"), value: g.atl != null ? `${g.atl}` : "—", color: "text-orange-600", bg: "bg-orange-50" },
-                    { label: tr("perf.form"), value: (g.ctl != null && g.atl != null) ? (g.ctl - g.atl > 0 ? `+${g.ctl - g.atl}` : `${g.ctl - g.atl}`) : "—", color: "text-emerald-600", bg: "bg-emerald-50" },
+                    { label: tr("perf.fitness"), value: g.ctl != null ? `${g.ctl}` : "—" },
+                    { label: tr("perf.fatigue"), value: g.atl != null ? `${g.atl}` : "—" },
+                    { label: tr("perf.form"), value: (g.ctl != null && g.atl != null) ? (g.ctl - g.atl > 0 ? `+${g.ctl - g.atl}` : `${g.ctl - g.atl}`) : "—" },
                   ].map(m => (
-                    <div key={m.label} className={`${m.bg} rounded-2xl p-4 text-center`}>
+                    <div key={m.label} className="rounded-xl bg-zinc-50 p-4 text-center">
                       <div className="text-xs text-zinc-500 mb-1">{m.label}</div>
-                      <div className={`text-2xl font-semibold ${m.color}`}>{m.value}</div>
+                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{m.value}</div>
                     </div>
                   ))}
                 </div>
@@ -1729,7 +1773,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             {/* Prédictions de chrono par distance */}
             {predictions.length > 0 && (
               <div className="bento-card space-y-3">
-                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Trophy className="w-4 h-4 text-amber-500" /> {tr("perf.predTitle")}</h3>
+                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Trophy className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.predTitle")}</h3>
                 <p className="text-xs text-zinc-500 -mt-1">{tr(clePredictions(vmaSource, !!fitness?.testVmaExclu))}</p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {predictions.map((p, i) => (
@@ -1771,14 +1815,14 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             {/* HR Zones — sans FC max connue, on le DIT (12/11/2026) au lieu d'une carte qui disparaît. */}
             {!zones && (
               <div className="bento-card">
-                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Heart className="w-4 h-4 text-red-500" /> {tr("perf.zonesTitle")}</h3>
+                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Heart className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.zonesTitle")}</h3>
                 <p className="mt-2 text-sm text-zinc-600">{tr(fitness?.fcMaxPanne ? "perf.zonesPanne" : "perf.zonesInconnues")}</p>
               </div>
             )}
             {zones && (
               <div className="bento-card space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Heart className="w-4 h-4 text-red-500" /> {tr("perf.zonesTitle")}</h3>
+                  <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Heart className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.zonesTitle")}</h3>
                   <span className="text-xs text-zinc-500">{tr("perf.maxHrLabel", { n: maxHr })}</span>
                 </div>
                 <div className="space-y-3">
@@ -2280,9 +2324,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             )}
 
             {profile?.subscription_tier === "free" && (
-              <div className="bento-card bg-gradient-to-br from-zinc-900 to-zinc-800 text-white">
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="p-2 bg-white/10 rounded-xl"><Star className="w-5 h-5 text-yellow-400 fill-yellow-400" /></div>
+              <div className="bento-card-dark text-white">
+                <div className="mb-4">
                   <div>
                     <div className="font-semibold text-lg">{tr("sub.goPro")}</div>
                     <div className="text-zinc-400 text-sm">{tr("sub.unlock")}</div>

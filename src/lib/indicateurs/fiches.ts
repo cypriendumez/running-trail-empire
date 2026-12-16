@@ -265,7 +265,11 @@ function vitesse(d: DonneesFiche): Fiche {
         ? t.cSocle(nb(L, socle.sortieLongueKm ?? 0, 1), nb(L, socle.volumeHebdoKm ?? 0), String(pret), `+${nb(L, penalite, 1)} %`)
         : t.cSocleInconnu,
     ],
-    conseils: [...(src?.type !== "test" && src?.type !== "estimee" && !d.testVmaExclu ? [t.conseilTest] : []), t.conseilProgres, ...(pret < 100 ? [t.conseilLong] : [])],
+    // Pourquoi le chiffre ne bouge pas, et comment le faire évoluer (Cyprien, 15/12/2026 : « c'est normal
+    // que les prédictions ne bougent plus ? ») : meilleur effort des 120 jours → jusqu'à quand ; test → le refaire.
+    conseils: [
+      ...(src?.type === "seances" && src.jusquAu ? [t.conseilFige(dateCourte(L, src.jusquAu))] : src?.type === "test" && src.date && !d.testVmaExclu ? [t.conseilRetest] : []),
+      ...(src?.type !== "test" && src?.type !== "estimee" && !d.testVmaExclu ? [t.conseilTest] : []), t.conseilProgres, ...(pret < 100 ? [t.conseilLong] : [])],
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }, { libelle: T.commun.voirCours, href: "/dashboard/cours" }],
   };
 }

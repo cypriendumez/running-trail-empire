@@ -52,6 +52,14 @@ export function WeatherChip() {
   const [data, setData] = useState<{ temp: number; city: string } | null>(null);
   const [etat, setEtat] = useState<Etat>("attente");
   const [explication, setExplication] = useState(false);
+  // Échap referme l'explication — et le bouton retour d'Android, qui envoie Échap à toute fenêtre
+  // ouverte (`src/lib/natif/retour.ts`) : sans cet écouteur, le retour ne la fermait pas.
+  useEffect(() => {
+    if (!explication) return;
+    const echap = (e: KeyboardEvent) => { if (e.key === "Escape") setExplication(false); };
+    window.addEventListener("keydown", echap);
+    return () => window.removeEventListener("keydown", echap);
+  }, [explication]);
 
   // Lit la position (le système ne la demande que si elle n'est pas déjà accordée) puis la météo.
   const lireMeteo = useCallback((annule: () => boolean) => {

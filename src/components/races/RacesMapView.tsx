@@ -13,6 +13,8 @@ import { LiensCourse } from "./LiensCourse";
 import { usePleinEcran } from "@/lib/ui/pleinEcran";
 import { dansLeRayon, type Point, type Proximite } from "@/lib/races/proximite";
 import { formatDateCivile } from "@/lib/time/fuseau";
+import { echapDuRetour } from "@/lib/natif/retour";
+import { estChampDeSaisie } from "@/lib/ui/clavier";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import { aujourdhui } from "@/lib/time/fuseau";
 
@@ -66,6 +68,20 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
   // reste, et se réaligne à chaque nouvelle liste.
   useEffect(() => { setRaces(initialRaces); }, [initialRaces]);
   const [selected, setSelected] = useState<Race | null>(null);
+  // Échap (et le bouton retour d'Android, qui l'envoie à toute fenêtre ouverte : `src/lib/natif/retour.ts`)
+  // referme d'abord la fiche, puis la carte. Sans lui, le retour quittait la page des courses.
+  // Ignoré quand un filtre ouvert l'a déjà pris (`defaultPrevented`, `BarreFiltres`).
+  useEffect(() => {
+    const echap = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Échap tapé dans un champ (recherche, au clavier d'ordinateur) ne ferme pas la carte ;
+      // celui du bouton retour d'Android, si.
+      if (estChampDeSaisie(e.target as HTMLElement | null) && !echapDuRetour(e)) return;
+      if (selected) setSelected(null); else onClose();
+    };
+    window.addEventListener("keydown", echap);
+    return () => window.removeEventListener("keydown", echap);
+  }, [selected, onClose]);
   // Champs lourds chargés à la demande quand une course est sélectionnée (hors payload de liste).
   const [details, setDetails] = useState<Record<string, Partial<Race>>>({});
   useEffect(() => {
@@ -249,6 +265,7 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      role="dialog" aria-modal="true" aria-label={d["map"]}
       className="fixed inset-0 z-50 flex flex-col bg-slate-50"
     >
       {/* ── Barre du haut ───────────────────────────────────────────────────
@@ -317,18 +334,23 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
       </div>
 
       {/* ── Map + side panel ─────────────────────────────────────────────── */}
-      <div className="flex flex-1 min-h-0">
+      {/* ⚠️ SUR TÉLÉPHONE, LA FICHE PASSE PAR-DESSUS LA CARTE (16/12/2026) : à côté, ses 340 px
+          laissaient 35 px de carte sur un écran de 375 px. `relative` : la fiche s'y place ; z-[1100] :
+          au-dessus des calques de Leaflet (400 à 1000), qui ne forment pas de contexte à part. */}
+      <div className="relative flex flex-1 min-h-0">
         <div ref={mapRef} className="flex-1 h-full" />
 
         <AnimatePresence>
           {selected && (
             <motion.div
               key={selected.id}
-              initial={{ x: 360, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: 360, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 320, damping: 32 }}
-              className="w-[340px] flex-shrink-0 bg-white border-l border-zinc-200 flex flex-col overflow-hidden shadow-2xl"
+              initial={{ y: 16, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 16, opacity: 0 }}
+              transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+              // ⚠️ SUR TÉLÉPHONE, UNE FEUILLE EN BAS DE L'ÉCRAN (15/12/2026) : la colonne de 340 px
+              // ne laissait que 35 px de carte sur un écran de 375. À partir de sm, la colonne revient.
+              className="fixed inset-x-0 bottom-0 z-[1100] flex max-h-[78vh] flex-col overflow-hidden rounded-t-2xl border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-xl sm:static sm:z-auto sm:max-h-none sm:w-[340px] sm:flex-shrink-0 sm:rounded-none sm:border-l sm:border-t-0 sm:pb-0"
             >
               {/* Header */}
               <div className="p-5 border-b border-zinc-100">
@@ -341,10 +363,12 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
                     {selected.is_itra_certified && ` • ITRA ${selected.itra_points}pts`}
                   </span>
                   <button
+                    type="button"
                     onClick={() => setSelected(null)}
-                    className="p-1.5 hover:bg-zinc-100 rounded-lg transition-colors"
+                    aria-label={d["close"]}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-zinc-100 sm:h-8 sm:w-8"
                   >
-                    <X className="w-4 h-4 text-zinc-400" />
+                    <X className="w-4 h-4 text-zinc-500" aria-hidden="true" />
                   </button>
                 </div>
                 <h2 className="text-lg font-semibold text-zinc-900 leading-snug">{selected.name}</h2>
@@ -365,10 +389,10 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
               {/* Stats */}
               <div className="grid grid-cols-2 gap-px bg-zinc-100">
                 {[
-                  { icon: <Zap className="w-3.5 h-3.5 text-emerald-500" />, label: d["l.distance"], value: `${selected.distance_km} km` },
-                  { icon: <Mountain className="w-3.5 h-3.5 text-amber-500" />, label: "D+", value: (selected.elevation_gain_m ?? 0) > 0 ? `+${Number(selected.elevation_gain_m).toLocaleString(lang)} m` : "—" },
-                  { icon: <Calendar className="w-3.5 h-3.5 text-blue-500" />, label: d["l.date"], value: selected.date?.startsWith("2099") ? d["dateTBD"] : formatDateCivile(selected.date, lang, { weekday: "long", day: "numeric", month: "long" }) },
-                  { icon: <MapPin className="w-3.5 h-3.5 text-red-400" />, label: d["l.place"], value: selected.city ? `${selected.city}${selected.department ? ` (${selected.department})` : ""}` : (selected.department || "—") },
+                  { icon: <Zap className="w-3.5 h-3.5 text-zinc-400" />, label: d["l.distance"], value: `${selected.distance_km} km` },
+                  { icon: <Mountain className="w-3.5 h-3.5 text-zinc-400" />, label: "D+", value: (selected.elevation_gain_m ?? 0) > 0 ? `+${Number(selected.elevation_gain_m).toLocaleString(lang)} m` : "—" },
+                  { icon: <Calendar className="w-3.5 h-3.5 text-zinc-400" />, label: d["l.date"], value: selected.date?.startsWith("2099") ? d["dateTBD"] : formatDateCivile(selected.date, lang, { weekday: "long", day: "numeric", month: "long" }) },
+                  { icon: <MapPin className="w-3.5 h-3.5 text-zinc-400" />, label: d["l.place"], value: selected.city ? `${selected.city}${selected.department ? ` (${selected.department})` : ""}` : (selected.department || "—") },
                 ].map(m => (
                   <div key={m.label} className="bg-white p-3">
                     <div className="flex items-center gap-1.5 text-xs text-zinc-400 font-medium mb-0.5">

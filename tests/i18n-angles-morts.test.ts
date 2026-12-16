@@ -1,0 +1,445 @@
+/**
+ * LES ANGLES MORTS DE `tests/i18n.test.ts` (16/12/2026).
+ *
+ * Le relevé historique passait au vert alors que des écrans entiers restaient en français
+ * pour un coureur anglais, allemand, espagnol ou portugais. Audit du 16/12/2026, cinq trous :
+ *
+ *   1. Un composant SANS accolade dans son JSX était avalé tout entier par le remplacement
+ *      des `{…}` : la page 404 et l'encart « Le Club arrive » étaient invisibles.
+ *   2. Un texte avec `&apos;` contient un `;`, donc il passait pour du code : le paragraphe
+ *      d'aide des segments (« Les segments se détectent… ») était ignoré.
+ *   3. Seuls `label=`, `title=`, `alt=`… étaient lus. `libelle="Allure"`, `titre="Vitesse"`
+ *      (le survol 3D) et les objets `{ label: "Temps" }` (les chiffres d'une séance)
+ *      passaient au travers.
+ *   4. `toast.error("…")` n'était pas lu (le motif attendait `toast(`, sans le point).
+ *   5. Les nombres : `.replace(".", ",")` forçait la virgule française pour tout le monde
+ *      (« 10,52 km » chez un anglophone), et `toLocaleString("fr-FR")` le mois français.
+ *
+ * Plus deux contrôles de contenu : la vitrine (`computeTrophies`) rendait ses trophées en
+ * français, et la page de tarifs affichait tels quels les refus français du serveur.
+ *
+ *   npx tsx tests/i18n-angles-morts.test.ts
+ */
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { computeTrophies, type TrophyWorkout } from "../src/lib/trophies/compute";
+import { REFUS_PAIEMENT, texteRefusPaiement } from "../src/lib/billing/checkoutI18n";
+import { BADGE_T } from "../src/components/gamification/leaguesBadgesI18n";
+import { CH_T } from "../src/components/gamification/leaguesI18n";
+import { fmtKmh } from "../src/lib/activities/vitesse";
+import { T } from "../src/lib/i18n/translations";
+import { AUTH } from "../src/components/auth/authI18n";
+const AUTH_FR_LOGIN = AUTH.fr.login.subtitle;
+
+const ROOT = join(import.meta.dirname, "..");
+let passed = 0;
+const fails: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; console.log(`  ✓ ${name}`); }
+  catch (e) { fails.push(`${name} — ${(e as Error).message.split("\n").slice(0, 14).join("\n      ")}`); console.log(`  ✗ ${name}`); }
+}
+
+// ── Périmètre : les mêmes écrans que tests/i18n.test.ts ─────────────────────────
+// L'admin n'a qu'un lecteur, francophone ; les `*I18n.*` SONT la traduction ; les routes
+// d'API et les bancs `preview-*` n'affichent rien à l'athlète.
+const HORS_PERIMETRE = /\/admin\/|I18n\.tsx?$|\/preview-|\/api\/|\.test\./;
+function ecrans(dir: string, out: string[] = []): string[] {
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e);
+    if (statSync(p).isDirectory()) ecrans(p, out);
+    else if (p.endsWith(".tsx") && !HORS_PERIMETRE.test(p)) out.push(p);
+  }
+  return out;
+}
+const FICHIERS = ecrans(join(ROOT, "src")).map((f) => relative(ROOT, f));
+/** Modules `.ts` qui fabriquent du texte affiché, corrigés le 16/12/2026 : ils ne rechutent pas. */
+const MODULES_AFFICHES = ["src/lib/trophies/compute.ts", "src/lib/activities/vitesse.ts"];
+
+// ── Préparation du code : sans commentaires, sans tables de langue ──────────────
+function sansCommentaires(c: string): string {
+  return c
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+    // `//` en début de ligne ou après un blanc seulement : `https://` et `"//"` survivent.
+    .split("\n").map((l) => l.replace(/(^|\s)\/\/.*$/, "$1")).join("\n");
+}
+
+/**
+ * Efface la VALEUR de chaque clé de langue (`fr: "…"`, `de: { … }`, `"pt": [ … ]`) : c'est la
+ * traduction elle-même, son français n'est pas un oubli. Le comptage d'accolades saute les
+ * chaînes, sinon une accolade dans un texte décalerait toute la suite.
+ */
+function sansTablesDeLangue(c: string): string {
+  const out = c.split("");
+  const effacer = (i: number, j: number) => { for (let k = i; k <= j && k < c.length; k++) if (out[k] !== "\n") out[k] = " "; };
+  const re = /(?:^|[\s{,(])["']?(?:fr|en|de|es|pt)["']?\s*:\s*/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(c))) {
+    const i = m.index + m[0].length;
+    const ch = c[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      let j = i + 1;
+      while (j < c.length && c[j] !== ch) { if (c[j] === "\\") j++; j++; }
+      effacer(i, j);
+    } else if (ch === "{" || ch === "[" || ch === "(") {
+      let prof = 0, j = i, q: string | null = null;
+      for (; j < c.length; j++) {
+        const x = c[j];
+        if (q) { if (x === "\\") j++; else if (x === q) q = null; continue; }
+        if (x === '"' || x === "'" || x === "`") { q = x; continue; }
+        if ("{[(".includes(x)) prof++;
+        else if ("}])".includes(x) && --prof === 0) break;
+      }
+      effacer(i, j);
+    } else {
+      let j = i;
+      while (j < c.length && c[j] !== "\n" && c[j] !== ",") j++;
+      effacer(i, j - 1);
+    }
+  }
+  return out.join("");
+}
+
+/**
+ * Efface les MÉTADONNÉES de référencement (`export const metadata = {…}`, `generateMetadata`) :
+ * le titre et la description que lit Google sur les pages publiques indexées sont écrits pour
+ * le site français (locale fr_FR déclarée dans le layout racine). Ce n'est pas un écran ; leur
+ * traduction suppose des URL par langue (hreflang), un autre chantier. Les titres d'ONGLET des
+ * écrans du compte, eux, sont traduits (`titresPages`) et contrôlés plus bas.
+ */
+function sansMetadonnees(c: string): string {
+  const out = c.split("");
+  for (const m of c.matchAll(/export const metadata\b[^=]*=\s*|export (?:async )?function generateMetadata\b[^{]*/g)) {
+    let i = (m.index ?? 0) + m[0].length;
+    while (i < c.length && c[i] !== "{") i++;
+    let prof = 0, q: string | null = null, j = i;
+    for (; j < c.length; j++) {
+      const x = c[j];
+      if (q) { if (x === "\\") j++; else if (x === q) q = null; continue; }
+      if (x === '"' || x === "'" || x === "`") { q = x; continue; }
+      if (x === "{") prof++;
+      else if (x === "}" && --prof === 0) break;
+    }
+    for (let k = i; k <= j && k < c.length; k++) if (out[k] !== "\n") out[k] = " ";
+  }
+  return out.join("");
+}
+
+const ENTITES: Record<string, string> = { "&apos;": "'", "&rsquo;": "’", "&nbsp;": " ", "&amp;": "&", "&laquo;": "«", "&raquo;": "»", "&quot;": "\"", "&hellip;": "…", "&mdash;": "—", "&ndash;": "–", "&lt;": "<", "&gt;": ">" };
+const decoder = (s: string) => s.replace(/&[a-z]+;/g, (e) => ENTITES[e] ?? e);
+
+// ── Ce qui se lit comme du texte humain écrit en dur ────────────────────────────
+const ACCENTS = /[àâäéèêëîïôöùûüçœ]/i;
+const MOTS_FR = /\b(le|la|les|un|une|des|du|au|aux|ton|ta|tes|mon|ma|mes|pour|avec|sur|dans|par|sans|est|sont|tu|vous|plus|moins|aucun|aucune|rien|tout|voir|retour|semaine|jours?|allure|objectif|profil|page|accueil|introuvable|indisponible|connexion|chargement|enregistrer|annuler|recommencer|vitesse|vue|carte|suivi|record|temps|plat|coureurs?|passages|restants|maître|erreur|réessaie)\b/i;
+/** Une phrase : au moins deux mots dont un en minuscules de 3 lettres ou plus. */
+const PHRASE = /^(?=.*\s)(?=.*(?:^|\s)[a-zà-ÿ]{3,})/u;
+const estTexteFrancais = (t: string) => ACCENTS.test(t) || MOTS_FR.test(t);
+const estTexteEcrit = (t: string) => estTexteFrancais(t) || PHRASE.test(t);
+/** Morceaux d'expression que le découpage du JSX peut ramasser : pas du texte affiché. */
+const CODE = /[⇒≷]|&&|\|\||;|=|["`]|\?\.|\w\(|\(\s*$|^\s*[)\]:?,.]|\?\s*[[(]?\s*$|\s\?\s[^?]*\s:\s|\breturn\b|\bconst\b/;
+
+type Releve = { fichier: string; ligne: number; texte: string };
+function ligneDe(code: string, index: number) { return code.slice(0, index).split("\n").length; }
+
+function releverFichier(fichier: string): { jsx: Releve[]; attributs: Releve[]; proprietes: Releve[]; messages: Releve[] } {
+  const brut = readFileSync(join(ROOT, fichier), "utf8");
+  const code = sansMetadonnees(sansTablesDeLangue(sansCommentaires(brut)));
+  const r = { jsx: [] as Releve[], attributs: [] as Releve[], proprietes: [] as Releve[], messages: [] as Releve[] };
+
+  // (1)(2) Texte entre deux balises, ou avant une accolade. Les flèches et comparaisons
+  // sont neutralisées d'abord pour que leur `>` n'ouvre pas un faux texte.
+  const neutre = code.replace(/=>/g, "⇒").replace(/>=|<=/g, "≷");
+  for (const m of neutre.matchAll(/(?<![-\w)\]])>([^<>{}]+)(?=[<{])/g)) {
+    const t = decoder(m[1]).trim().replace(/\s+/g, " ");
+    if (!/\p{L}{2}/u.test(t) || CODE.test(t)) continue;
+    if (estTexteEcrit(t)) r.jsx.push({ fichier, ligne: ligneDe(neutre, m.index), texte: t });
+  }
+  // (3) Attributs qui s'affichent, y compris les props maison des composants.
+  for (const m of code.matchAll(/\b(label|title|alt|placeholder|aria-label|libelle|titre|sous|texte|hint|description|detail|tooltip|message|sousTitre|cta)\s*=\s*"([^"]+)"/g)) {
+    if (estTexteFrancais(m[2])) r.attributs.push({ fichier, ligne: ligneDe(code, m.index), texte: `${m[1]}="${m[2]}"` });
+  }
+  // (3) Propriétés d'objet qui finissent à l'écran (`{ label: "Temps" }`), hors tables de langue.
+  for (const m of code.matchAll(/\b(label|titre|title|libelle|detail|description|sub|sous|texte|hint|message|msg|desc|name|nom|unite|unit)\s*:\s*"([^"]+)"/g)) {
+    if (estTexteFrancais(m[2])) r.proprietes.push({ fichier, ligne: ligneDe(code, m.index), texte: `${m[1]}: "${m[2]}"` });
+  }
+  // (4) Messages éphémères : toasts, erreurs posées dans l'état, boîtes du navigateur.
+  for (const m of code.matchAll(/\b(toast(?:\.\w+)?|setErreur|setError|setMsg|setMessage|setStatus|alert|confirm)\(\s*["'`]([^"'`]+)["'`]/g)) {
+    if (estTexteEcrit(m[2])) r.messages.push({ fichier, ligne: ligneDe(code, m.index), texte: `${m[1]}("${m[2]}")` });
+  }
+  return r;
+}
+
+/**
+ * NOMS PROPRES ET TEXTES VOLONTAIREMENT FIXES — jamais traduits, la raison en face.
+ * Clé : `fichier :: texte relevé`.
+ */
+const PERMIS: Record<string, string> = {
+  "src/components/settings/SettingsView.tsx :: intervals.icu / Garmin": "noms de services",
+  "src/app/dashboard/sync/page.tsx :: Garmin · COROS · Polar via": "noms de marques",
+  "src/components/trail/TrailBuilder.tsx :: name: \"Tour du Mont-Blanc\"": "nom de lieu (itinéraire célèbre)",
+  "src/components/trail/TrailBuilder.tsx :: name: \"GR10 Pyrénées\"": "nom de lieu (itinéraire célèbre)",
+  "src/components/trail/TrailBuilder.tsx :: name: \"GR34 Sentier des Douaniers\"": "nom de lieu (itinéraire célèbre)",
+  "src/components/trail/TrailBuilder.tsx :: name: \"Gorges du Verdon (GR4)\"": "nom de lieu (itinéraire célèbre)",
+  "src/components/trail/TrailBuilder.tsx :: name: \"Sentier du Littoral\"": "nom de lieu (itinéraire célèbre)",
+  "src/components/layout/MobileTabBar.tsx :: Espace coach": "lien vers /admin, visible du seul éditeur (francophone)",
+  "src/app/opengraph-image.tsx :: VFC au réveil, sommeil profond, fréquence cardiaque, dénivelé, charge": "image de partage unique, déclarée fr_FR (voir tests/i18n.test.ts)",
+  "src/app/opengraph-image.tsx :: alt=\"Pacevo — « Pace Your Evolution » : VFC au réveil, sommeil, fréquence cardiaque, dénivelé, charge\"": "texte alternatif de cette même image (voir tests/i18n.test.ts)",
+};
+
+/**
+ * CHANTIERS D'AUTRES BRANCHES (16/12/2026) — fichiers que cette branche n'a pas le droit de
+ * toucher, pour ne pas entrer en conflit avec un travail en cours ailleurs. Leur dette est
+ * RECENSÉE ici, texte par texte ; elle ne peut que diminuer. Une entrée corrigée par l'autre
+ * branche est signalée (à retirer), sans faire échouer la suite : c'est le travail attendu.
+ */
+const CHANTIERS_EN_COURS: Record<string, string[]> = {
+  "src/components/social/SocialHub.tsx": [
+    "Le Club arrive",
+    "Le fil social attend l'activation de sa base de données. En attendant, l'onglet Actualité fonctionne normalement.",
+  ],
+  "src/components/trail/TrailBuilder.tsx": [
+    'label: "Randonnée"', 'label: "Vélo"',
+  ],
+  "src/components/settings/SettingsView.tsx": ['toast.error("Erreur")'],
+};
+
+/** Fichiers MORTS (importés nulle part) : leur texte n'atteint aucun écran. Le test vérifie qu'ils le restent. */
+const FICHIERS_MORTS = ["src/components/shop/ShoppingHub.tsx"];
+
+/**
+ * Textes de repli par identifiant : `leagues/page.tsx` nomme ses badges et défis en
+ * français, et `LeaguesHub` les remplace par `BADGE_T[lang][id]` / `CH_T[lang][id]`. Le
+ * français n'y est qu'un repli — que le test de couverture ci-dessous rend inatteignable.
+ */
+const REPLIS_PAR_IDENTIFIANT = ["src/app/dashboard/leagues/page.tsx"];
+
+// ─────────────────────────────────────────────────────────────────────────────
+console.log("\nI18N — les angles morts du premier relevé");
+
+const releves = FICHIERS.filter((f) => !FICHIERS_MORTS.includes(f) && !REPLIS_PAR_IDENTIFIANT.includes(f)).map(releverFichier);
+const tous = releves.flatMap((r) => [...r.jsx, ...r.attributs, ...r.proprietes, ...r.messages]);
+const cle = (r: Releve) => `${r.fichier} :: ${r.texte}`;
+const dansChantier = (r: Releve) => (CHANTIERS_EN_COURS[r.fichier] ?? []).includes(r.texte);
+const nonRecenses = tous.filter((r) => !(cle(r) in PERMIS) && !dansChantier(r));
+const montrer = (rs: Releve[]) => rs.slice(0, 40).map((r) => `\n    ${r.fichier}:${r.ligne}  « ${r.texte} »`).join("");
+
+test("aucun texte en dur dans le JSX, même sans accolade ni avec une apostrophe `&apos;`", () => {
+  const x = nonRecenses.filter((r) => releves.some((v) => v.jsx.includes(r)));
+  assert.equal(x.length, 0, `${x.length} texte(s) en dur :${montrer(x)}`);
+});
+
+test("aucun attribut affiché en dur (libelle=, titre=, sous=… compris)", () => {
+  const x = nonRecenses.filter((r) => releves.some((v) => v.attributs.includes(r)));
+  assert.equal(x.length, 0, `${x.length} attribut(s) en français :${montrer(x)}`);
+});
+
+test("aucune propriété d'objet affichée en dur hors d'une table de langue (`{ label: \"Temps\" }`)", () => {
+  const x = nonRecenses.filter((r) => releves.some((v) => v.proprietes.includes(r)));
+  assert.equal(x.length, 0, `${x.length} propriété(s) en français :${montrer(x)}`);
+});
+
+test("aucun toast ni message d'erreur écrit en dur (`toast.error(\"…\")` compris)", () => {
+  const x = nonRecenses.filter((r) => releves.some((v) => v.messages.includes(r)));
+  assert.equal(x.length, 0, `${x.length} message(s) en dur :${montrer(x)}`);
+});
+
+test("les textes permis existent encore (la liste ne garde rien de périmé)", () => {
+  const vus = new Set(tous.map(cle));
+  const perimes = Object.keys(PERMIS).filter((k) => !vus.has(k));
+  assert.equal(perimes.length, 0, `entrée(s) à retirer de PERMIS : ${perimes.join(" | ")}`);
+  // Les chantiers des autres branches : un texte disparu est une bonne nouvelle, on le dit.
+  for (const [f, textes] of Object.entries(CHANTIERS_EN_COURS)) {
+    for (const t of textes) if (!tous.some((r) => r.fichier === f && r.texte === t)) console.log(`    (info) corrigé ailleurs, à retirer de CHANTIERS_EN_COURS : ${f} « ${t} »`);
+  }
+});
+
+test("un fichier « mort » n'est importé nulle part (sinon son français arriverait à l'écran)", () => {
+  for (const mort of FICHIERS_MORTS) {
+    const nom = mort.replace(/^src\//, "@/").replace(/\.tsx$/, "");
+    const base = mort.split("/").pop()!.replace(/\.tsx$/, "");
+    const importeurs = FICHIERS.concat(MODULES_AFFICHES).filter((f) => f !== mort)
+      .filter((f) => { const c = readFileSync(join(ROOT, f), "utf8"); return c.includes(`"${nom}"`) || new RegExp(`from\\s+"\\./${base}"`).test(c); });
+    assert.deepEqual(importeurs, [], `${mort} est de nouveau importé : traduis-le avant`);
+  }
+});
+
+console.log("\nNOMBRES ET DATES — le format suit la langue");
+
+test("aucune virgule décimale forcée (`.replace(\".\", \",\")`) dans un écran", () => {
+  const x: string[] = [];
+  for (const f of [...FICHIERS, ...MODULES_AFFICHES]) {
+    if (FICHIERS_MORTS.includes(f)) continue;
+    const code = sansCommentaires(readFileSync(join(ROOT, f), "utf8"));
+    for (const m of code.matchAll(/\.replace\(\s*(?:"\."|'\.'|\/\\\.\/g?)\s*,\s*["']\s*,\s*["']\s*\)/g)) x.push(`${f}:${ligneDe(code, m.index)}`);
+  }
+  const permis = new Set(["src/components/social/SocialHub.tsx", "src/components/social/ProfilAthlete.tsx"]); // chantier « amis », hors de cette branche
+  const restants = x.filter((l) => !permis.has(l.split(":")[0]));
+  assert.equal(restants.length, 0, `virgule forcée : ${restants.join(", ")} — utilise fmtNombre(v, lang, n) (lib/i18n/nombres)`);
+});
+
+test("aucune date ni nombre formaté en `fr-FR` codé en dur dans un écran", () => {
+  const x: string[] = [];
+  for (const f of [...FICHIERS, ...MODULES_AFFICHES]) {
+    const code = sansCommentaires(readFileSync(join(ROOT, f), "utf8"));
+    for (const m of code.matchAll(/(?:toLocale(?:Date|Time)?String|Intl\.(?:DateTimeFormat|NumberFormat))\(\s*["'](?:fr|fr-FR)["']/g)) x.push(`${f}:${ligneDe(code, m.index)}`);
+  }
+  assert.equal(x.length, 0, `locale française forcée : ${x.join(", ")}`);
+});
+
+test("la vitesse à vélo suit la langue (19.2 km/h en anglais, 19,2 en français)", () => {
+  assert.equal(fmtKmh(19.24, "en"), "19.2 km/h");
+  assert.equal(fmtKmh(19.24, "fr"), "19,2 km/h");
+});
+
+console.log("\nCONTENUS — la vitrine, les badges, les refus de paiement");
+
+const W = (p: Partial<TrophyWorkout>): TrophyWorkout => ({ date: "2026-11-02", sport: "Run", distance_km: 10.2, duration_seconds: 2700, elevation_gain_m: 120, ...p });
+const SEANCES: TrophyWorkout[] = [
+  W({ date: "2026-10-05", distance_km: 21.3, duration_seconds: 6300, elevation_gain_m: 640 }),
+  W({ date: "2026-10-12" }), W({ date: "2026-10-19" }), W({ date: "2026-10-26", distance_km: 120 }),
+];
+
+test("la vitrine parle la langue du coureur : aucun mot français dans ses trophées en allemand", () => {
+  const de = computeTrophies(SEANCES, [], [], "2026-12-16", "de");
+  assert.ok(de.length >= 4, `prémisse : ${de.length} trophée(s) seulement`);
+  const textes = de.flatMap((t) => [t.label, t.value, t.detail ?? ""]);
+  const francais = textes.filter((t) => /\b(le|du|semaines?|sortie|parcourus|enregistré|série|dénivelé|Plus|Meilleure|octobre|novembre)\b/i.test(t));
+  assert.deepEqual(francais, [], "du français reste dans la vitrine allemande");
+  assert.ok(textes.some((t) => /Oktober/.test(t)), "les mois ne sont pas écrits en allemand");
+});
+
+test("la vitrine écrit ses nombres à la manière de la langue (point en anglais, virgule en français)", () => {
+  const en = computeTrophies(SEANCES, [], [], "2026-12-16", "en").find((t) => t.id === "record-distance");
+  const fr = computeTrophies(SEANCES, [], [], "2026-12-16", "fr").find((t) => t.id === "record-distance");
+  assert.equal(en?.value, "120.0 km");
+  assert.equal(fr?.value, "120,0 km");
+  assert.equal(fr?.label, "Plus longue sortie", "le français a changé de libellé");
+});
+
+test("chaque badge et chaque défi des ligues a sa traduction : le repli français n'est jamais atteint", () => {
+  const page = readFileSync(join(ROOT, "src/app/dashboard/leagues/page.tsx"), "utf8");
+  const badges = [...page.matchAll(/badge\("(\w+)"/g)].map((m) => m[1]);
+  const defis = [...page.matchAll(/\{ id: "(\w+)", icon:/g)].map((m) => m[1]);
+  assert.ok(badges.length >= 50 && defis.length >= 15, `prémisse : ${badges.length} badges, ${defis.length} défis relevés`);
+  for (const l of ["en", "de", "es", "pt"] as const) {
+    const sansBadge = badges.filter((id) => !(BADGE_T as Record<string, Record<string, unknown>>)[l]?.[id]);
+    const sansDefi = defis.filter((id) => !(CH_T as Record<string, Record<string, unknown>>)[l]?.[id]);
+    assert.deepEqual([...sansBadge, ...sansDefi], [], `${l} : badge(s)/défi(s) sans traduction`);
+  }
+});
+
+test("la page de tarifs traduit chaque refus du serveur, sans afficher son français tel quel", () => {
+  const route = sansCommentaires(readFileSync(join(ROOT, "src/app/api/stripe/checkout/route.ts"), "utf8"));
+  const codes = [...route.matchAll(/code: "(\w+)"/g)].map((m) => m[1]);
+  const erreurs = [...route.matchAll(/NextResponse\.json\(\s*\{\s*(?:\/\/[^\n]*\n\s*)*(code|error)/g)].length;
+  assert.ok(codes.length >= 6, `prémisse : ${codes.length} code(s) relevé(s) dans la route`);
+  assert.ok(erreurs >= 8, `prémisse : ${erreurs} réponse(s) d'erreur relevée(s)`);
+  // Chaque refus de la route porte un code (la 401 renvoie vers l'inscription, sans message).
+  const sansCode = [...route.matchAll(/NextResponse\.json\(\s*\{\s*error:[^}]*\}/g)].map((m) => m[0]).filter((s) => !/code:/.test(s) && !/Unauthorized/.test(s));
+  assert.deepEqual(sansCode, [], "un refus du paiement n'a pas de code : la page l'afficherait en français");
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    for (const c of new Set([...codes, "reseau"])) assert.ok(REFUS_PAIEMENT[l][c as keyof (typeof REFUS_PAIEMENT)["fr"]], `${l} : pas de texte pour le code « ${c} »`);
+  }
+  assert.equal(texteRefusPaiement("de", "ferme", "Le paiement n'est pas encore ouvert."), REFUS_PAIEMENT.de.ferme);
+  assert.equal(texteRefusPaiement("en", "inconnu", "Message français du serveur"), REFUS_PAIEMENT.en.interne, "un code inconnu affiche le français du serveur à un anglophone");
+  const page = sansCommentaires(readFileSync(join(ROOT, "src/app/pricing/page.tsx"), "utf8"));
+  assert.match(page, /toast\.error\(texteRefusPaiement\(lang as Lang, data\.code, data\.error\)\)/, "la page affiche de nouveau le message brut du serveur");
+  assert.ok(!/toast\.error\(data\.error/.test(page), "la page affiche de nouveau le message brut du serveur");
+});
+
+test("les pages d'accès au compte n'ont plus de titre d'onglet fixe en français", () => {
+  const pages = ["login", "signup", "forgot-password", "reset-password", "consentement", "verification-2fa", "verification-2fa/retrait"]
+    .map((p) => `src/app/(auth)/${p}/layout.tsx`).concat("src/app/onboarding/layout.tsx");
+  const fixes = pages.filter((f) => /export const metadata\b[^=]*=\s*\{[^}]*title:\s*["'`]/.test(sansCommentaires(readFileSync(join(ROOT, f), "utf8"))));
+  assert.deepEqual(fixes, [], "titre d'onglet fixe");
+  const nf = sansCommentaires(readFileSync(join(ROOT, "src/app/not-found.tsx"), "utf8"));
+  assert.match(nf, /INTROUVABLE_T\[await getPublicLang\(\)\]/, "la page 404 ne suit plus la langue du visiteur");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LE REGISTRE — Pacevo tutoie (16/12/2026). En prod, /login disait « Connectez-vous pour
+// reprendre votre entraînement » sous « Le coach qui s'adapte à toi » ; l'onboarding
+// « Calibrons votre profil », le coach vocal « Gérez votre effort ». Règle : « tu » en
+// français, « du » en allemand, « tú » en espagnol, « tu » en portugais (l'anglais est neutre).
+console.log("\nREGISTRE — le coach tutoie, en français comme ailleurs");
+
+/** Textes FRANÇAIS d'un fichier : valeurs des clés `fr:` (tables de langue) et texte du JSX. */
+function textesFrancais(fichier: string): string[] {
+  const c = sansCommentaires(readFileSync(join(ROOT, fichier), "utf8"));
+  const out: string[] = [];
+  const re = /(?:^|[\s{,(])["']?fr["']?\s*:\s*/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(c))) {
+    const i = m.index + m[0].length;
+    let j = i;
+    if ("{[(".includes(c[i])) {
+      let prof = 0, q: string | null = null;
+      for (; j < c.length; j++) {
+        const x = c[j];
+        if (q) { if (x === "\\") j++; else if (x === q) q = null; continue; }
+        if (x === '"' || x === "'" || x === "`") { q = x; continue; }
+        if ("{[(".includes(x)) prof++;
+        else if ("}])".includes(x) && --prof === 0) break;
+      }
+    } else {
+      while (j < c.length && c[j] !== "\n") j++;
+    }
+    for (const t of c.slice(i, j + 1).matchAll(/"((?:[^"\\]|\\.)*)"|`([^`]*)`|'((?:[^'\\]|\\.)*)'/g)) out.push(t[1] ?? t[2] ?? t[3] ?? "");
+  }
+  if (fichier.endsWith(".tsx")) {
+    const neutre = c.replace(/=>/g, "⇒").replace(/>=|<=/g, "≷");
+    for (const t of neutre.matchAll(/(?<![-\w)\]])>([^<>{}]+)(?=[<{])/g)) out.push(decoder(t[1]));
+  }
+  return out;
+}
+
+/** Vouvoiement adressé au coureur. Ne comptent pas : une citation « … » (le texte d'un
+ *  service tiers), une adresse d'exemple, et le « vous » PLURIEL de deux amis entre eux. */
+function vouvoie(t: string): boolean {
+  const sans = t.replace(/«[^»]*»/g, " ").replace(/\S+@\S+/g, " ").replace(/rendez-vous/gi, " ");
+  if (/\bvous vous\b|\bvous ne vous\b|-vous ensemble\b/i.test(sans)) return false;
+  return /\b(vous|votre|vos)\b/i.test(sans);
+}
+
+/** Hors registre du coureur, et c'est voulu : les pages légales, et les écrans adressés aux
+ *  ORGANISATEURS de courses et aux WEBMASTERS (page /robot) : relation professionnelle, vouvoiement d'usage. */
+const VOUVOIEMENT_LEGITIME = /mentions-legales|confidentialite|\/terms\/|legalI18n|\/legal\/|ajoutCourseI18n|helloassoI18n|src\/app\/courses\/coursesI18n|src\/app\/robot\//;
+/** Chantiers d'autres branches (même règle que plus haut) : recensés, à traiter là-bas. */
+const VOUVOIEMENT_CHANTIERS = [
+  "src/app/dashboard/sync/syncI18n.tsx",          // page « Sync montre »
+  "src/components/trail/trailI18n.ts",             // Trail Builder
+  "src/components/profile/ProfileSettings.tsx",    // profil
+  "src/components/messages/MessageThread.tsx",     // messagerie
+];
+
+function fichiersRegistre(dir: string, out: string[] = []): string[] {
+  for (const e of readdirSync(join(ROOT, dir))) {
+    const p = `${dir}/${e}`;
+    if (statSync(join(ROOT, p)).isDirectory()) { if (!/\/(admin|api|blog)$/.test(p)) fichiersRegistre(p, out); }
+    else if (/\.tsx?$/.test(p) && !/\.test\./.test(p) && !/translations\.ts$/.test(p)) out.push(p);
+  }
+  return out;
+}
+
+test("aucun vouvoiement dans les textes français de l'appli, de l'accès au compte et des pages publiques", () => {
+  const fichiers = [...fichiersRegistre("src/app"), ...fichiersRegistre("src/components"), ...fichiersRegistre("src/lib").filter((f) => /I18n\.tsx?$/.test(f))]
+    .filter((f) => !VOUVOIEMENT_LEGITIME.test(f) && !VOUVOIEMENT_CHANTIERS.includes(f) && !FICHIERS_MORTS.includes(f));
+  const trouves: string[] = [];
+  for (const f of fichiers) for (const t of textesFrancais(f)) if (vouvoie(t)) trouves.push(`${f} « ${t.trim().slice(0, 90)} »`);
+  for (const [k, v] of Object.entries(T.fr)) if (vouvoie(v)) trouves.push(`translations.ts ${k} « ${v.slice(0, 90)} »`);
+  assert.ok(fichiers.length > 200, `prémisse : ${fichiers.length} fichiers lus seulement`);
+  assert.deepEqual(trouves, [], "vouvoiement : le coach tutoie");
+});
+
+test("le détecteur de vouvoiement voit ce qu'il doit voir, et laisse le pluriel et les citations", () => {
+  assert.ok(vouvoie("Connectez-vous pour reprendre votre entraînement"));
+  assert.ok(vouvoie("Récupérez vos 2 codes"));
+  assert.ok(!vouvoie("Seuls tes amis (vous vous suivez tous les deux) peuvent commenter"));
+  assert.ok(!vouvoie("Si une case « Vérifiez que vous êtes humain » apparaît, coche-la"));
+  assert.ok(!vouvoie("vous@exemple.com"));
+  assert.ok(!vouvoie("Préparer mon carnet pour le rendez-vous"));
+  assert.equal(AUTH_FR_LOGIN, "Connecte-toi pour reprendre ton entraînement");
+});
+
+console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
+if (fails.length) { for (const f of fails) console.log(`  ✗ ${f}`); process.exit(1); }

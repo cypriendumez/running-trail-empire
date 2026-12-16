@@ -359,7 +359,7 @@ async function main() {
     const src = codeOf("src/components/ghost-runner/GhostRunner.tsx");
     assert.doesNotMatch(src, /watchPosition|clearWatch/, "le GPS du navigateur appelé en direct : rien en arrière-plan");
     assert.equal(src.split("demarrerGps(() =>").length - 1, 2, "les deux séances ne passent pas par demarrerGps");
-    assert.match(src, /startRunTracking\(onGpsPosition, \(\) => enErreur\(\)\)\s*\.then\(\(arret\) => \{ if \(annule\) arret\(\); else arretGpsRef\.current = arret; \}\)\s*\.catch\(\(\) => enErreur\(\)\)/);
+    assert.match(src, /startRunTracking\(onGpsPosition, (?:\(\) => enErreur\(\)|\(e: ErreurGps\) => \{ if \(e === "refus"\) setGpsRefus\(true\); enErreur\(\); \})\)\s*\.then\(\(arret\) => \{ if \(annule\) arret\(\); else arretGpsRef\.current = arret; \}\)\s*\.catch\(\(\) => enErreur\(\)\)/);
     assert.equal(src.split("if (!natif) window.setTimeout(").length - 1, 2, "la démo de 8 s s'enclenche dans l'appli");
     assert.equal(src.split("for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {").length - 1, 2);
     assert.equal(src.split("horlogeRef.current = Date.now();").length - 1, 2);

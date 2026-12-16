@@ -4,6 +4,7 @@
 //  déclencheur (l'ouverture de l'app et le cron quotidien s'en servent aussi).
 // ─────────────────────────────────────────────────────────────────────────────
 import { fetchIntervals } from "./limite";
+import { lireListe } from "./echecSynchro";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildWorkoutRow, makeMatcher } from "./workoutRow";
 import { ligneSommeil, ligneVfc, type IcuWellness } from "./wellnessRow";
@@ -56,13 +57,22 @@ export async function syncIntervalsForUser(
     return { synced: 0, error: `Intervals.icu ${activitiesRes.status}`, status: activitiesRes.status };
   }
 
-  const [activities, wellness]: [IntervalsActivity[], IntervalsWellness[]] = await Promise.all([
-    activitiesRes.json(),
-    wellnessRes.ok ? wellnessRes.json() : Promise.resolve([]),
+  // ⚠️ UNE RÉPONSE ILLISIBLE (page HTML, JSON tronqué, objet au lieu d'une liste) faisait
+  // lever `res.json()` ou `.map` : un bien-être abîmé emportait aussi les séances. Les
+  // séances illisibles arrêtent la synchro, avec une cause lisible ; le bien-être illisible
+  // est dit dans `failures`, et les séances passent quand même.
+  const [lues, wellnessLu] = await Promise.all([
+    lireListe<IntervalsActivity>(activitiesRes),
+    wellnessRes.ok ? lireListe<IntervalsWellness>(wellnessRes) : Promise.resolve(null),
   ]);
+  // 502 : une réponse tronquée est PASSAGÈRE (estErreurTransitoire), comme une 502 reçue.
+  if (!lues) return { synced: 0, error: "Réponse d'intervals.icu illisible (activités)", status: 502 };
+  const activities: IntervalsActivity[] = lues;
+  const wellness: IntervalsWellness[] = wellnessLu ?? [];
 
   let synced = 0;
   const failures: string[] = [];
+  if (wellnessRes.ok && !wellnessLu) failures.push("Bien-être intervals.icu : réponse illisible");
   // ⚠️ UN BIEN-ÊTRE REFUSÉ N'EST PAS « AUCUNE MESURE » (08/11/2026) : un 4xx/5xx donnait une
   // liste vide sans un mot, et le coach lisait « pas de VFC ». Un 502/503/504 est compté
   // comme passager par `journaliserRefus` ; un 401/403 (accès retiré) part au journal.
@@ -85,9 +95,17 @@ export async function syncIntervalsForUser(
   const ri = (v: number | null | undefined) => (v != null ? Math.round(v) : null);
 
   const dates = [...new Set(activities.map(a => a.start_date_local?.split("T")[0]).filter(Boolean))] as string[];
-  const existing = dates.length
-    ? (await admin.from("workouts").select("id, date, title, external_id").eq("user_id", userId).in("date", dates)).data ?? []
-    : [];
+  // ⚠️ SANS LES SÉANCES DÉJÀ EN BASE, ON NE SAIT PAS LESQUELLES SONT NOUVELLES (16/12/2026).
+  // L'erreur n'était pas lue : une lecture ratée donnait `[]`, chaque activité devenait une
+  // insertion — un doublon pour toute ligne historique sans identifiant d'origine, et un
+  // « du neuf » qui republiait le plan. On s'arrête, comme la route du navigateur, avec un
+  // statut 503 : `estErreurTransitoire` le classe passager, le passage suivant réessaie.
+  let existing: unknown[] = [];
+  if (dates.length) {
+    const lu = await admin.from("workouts").select("id, date, title, external_id").eq("user_id", userId).in("date", dates);
+    if (lu.error) return { synced: 0, error: `Séances en base illisibles : ${lu.error.code ?? "?"} ${lu.error.message}`, status: lu.status || 503 };
+    existing = lu.data ?? [];
+  }
   // Appariement. L'identifiant d'origine est exact ; (date, titre) ne l'est pas, car
   // Garmin nomme les sorties d'après la ville et deux séances le même jour partagent
   // le même titre. On ne s'en sert donc QUE pour les lignes historiques encore sans

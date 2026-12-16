@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CalendarPlus, Check, ChevronDown, Copy, Loader2 } from "lucide-react";
 import type { Lang } from "@/lib/i18n/base";
+import { SectionReglage } from "./Section";
 
 /**
  * MES SÉANCES DANS MON AGENDA — Paramètres → Connexions.
@@ -314,10 +315,8 @@ export function AbonnementCalendrier({ lang }: { lang: Lang }) {
   };
 
   return (
-    <section ref={section} className="scroll-mt-20 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-      <h2 className="text-base font-semibold text-zinc-900">{t("titre")}</h2>
-      <p className="mt-0.5 text-sm text-zinc-500">{t("desc")}</p>
-      <div className="mt-4 space-y-3">
+    <SectionReglage sectionRef={section} className="scroll-mt-20" titre={t("titre")} desc={t("desc")}>
+      <div className="space-y-3">
         {depuisLien && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-800 ring-1 ring-amber-100">{t("depuisLien")}</p>}
         {etat.k === "lecture" && <Loader2 role="status" aria-label="…" className="h-5 w-5 animate-spin text-zinc-400" />}
         {etat.k === "illisible" && <p className="text-sm text-zinc-500">{t("illisible")}</p>}
@@ -382,6 +381,6 @@ export function AbonnementCalendrier({ lang }: { lang: Lang }) {
           </>
         )}
       </div>
-    </section>
+    </SectionReglage>
   );
 }

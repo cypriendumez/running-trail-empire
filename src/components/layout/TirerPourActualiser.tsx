@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { RotateCw } from "lucide-react";
+import { estAppliNative } from "@/lib/natif/appli";
 
 /**
  * « TIRER POUR ACTUALISER » DANS L'APPLICATION INSTALLÉE.
@@ -32,10 +33,15 @@ function zoneDefilanteNonEnHaut(el: Element | null): boolean {
   return false;
 }
 
+/**
+ * ⚠️ L'APPLI DES STORES COMPTE (16/12/2026). Sa fenêtre web n'est ni « standalone » ni
+ * `navigator.standalone` : le geste n'y était jamais branché, et Capacitor n'en ajoute aucun.
+ * L'appli n'avait donc AUCUN moyen d'actualiser une page.
+ */
 export function estApplicationInstallee(): boolean {
   if (typeof window === "undefined") return false;
   const nav = window.navigator as Navigator & { standalone?: boolean };
-  return nav.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true;
+  return nav.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true || estAppliNative();
 }
 
 export default function TirerPourActualiser() {
@@ -52,6 +58,8 @@ export default function TirerPourActualiser() {
       depart.current = null;
       if (e.touches.length !== 1 || window.scrollY > 0) return;
       if (document.documentElement.dataset.pleinEcran) return;
+      // Une course en cours (`useGarderPage`) : recharger l'arrêterait, même hors du plein écran.
+      if (document.documentElement.dataset.pageGardee !== undefined) return;
       const cible = e.target instanceof Element ? e.target : null;
       if (cible?.closest(EXCLUS) || zoneDefilanteNonEnHaut(cible)) return;
       depart.current = e.touches[0].clientY;

@@ -136,7 +136,8 @@ export function MenuPastille({ libelle, titre, texte, icone: Icone, actif = fals
     feuille ? (
       <>
         <div ref={voileRef} aria-hidden onClick={() => fermer(true)} className="fixed inset-0 z-[90] bg-zinc-950/40" />
-        <div ref={panneauRef} id={id} role="dialog" aria-label={titre ?? libelle} onKeyDown={clavier} onBlur={sortie}
+        {/* Modale (voile dessous) : le bouton retour d'Android la ferme d'abord (`src/lib/natif/retour.ts`). */}
+        <div ref={panneauRef} id={id} role="dialog" aria-modal="true" aria-label={titre ?? libelle} onKeyDown={clavier} onBlur={sortie}
           className="fixed inset-x-0 bottom-0 z-[90] max-h-[80vh] overflow-y-auto overscroll-contain rounded-t-3xl bg-white px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2 shadow-2xl">
           <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-zinc-200" aria-hidden />
           <div className="mb-1 flex items-center justify-between pl-3">

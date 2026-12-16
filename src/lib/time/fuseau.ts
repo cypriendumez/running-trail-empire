@@ -70,6 +70,16 @@ export function jourCivil(instant: Date | number | string, tz: string): string {
   }).format(d);
 }
 
+/**
+ * « AAAA-MM-JJ » désigne-t-il un jour qui EXISTE ? Le motif seul laissait passer le 31 février
+ * (15/12/2026) : `new Date("2027-02-31")` glisse au 3 mars, et l'objectif aurait visé un autre jour.
+ */
+export function jourCivilExiste(jour: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) return false;
+  const d = new Date(`${jour}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === jour;
+}
+
 /** Le jour d'aujourd'hui pour l'athlète. `maintenant` est injectable pour les tests. */
 export function aujourdhui(tz: string, maintenant: Date = new Date()): string {
   return jourCivil(maintenant, tz);

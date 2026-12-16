@@ -31,7 +31,8 @@ export type DefiVue = {
   mien: boolean;
 };
 
-const nb = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1).replace(".", ","));
+// Le séparateur décimal suit la langue (16/12/2026) : la virgule était forcée pour tous.
+const nb = (v: number, lang: string) => v.toLocaleString(lang, { maximumFractionDigits: 1 });
 
 export function ClubsHub({ clubs, defis }: { clubs: ClubVue[]; defis: DefiVue[] }) {
   const { t } = useT();
@@ -125,7 +126,7 @@ function CarteDefi({ d }: { d: DefiVue }) {
             {!d.mien && <BoutonSignaler type="defi" id={d.id} />}
           </div>
           <p className="mt-0.5 text-xs text-zinc-500">
-            {metricLabel(d.metric, lang)} · {t("clubs.goal")} {nb(d.target)} {metricUnit(d.metric, lang)} · {etat}
+            {metricLabel(d.metric, lang)} · {t("clubs.goal")} {nb(d.target, lang)} {metricUnit(d.metric, lang)} · {etat}
           </p>
           {d.description && <p className="mt-1 text-sm text-zinc-600">{d.description}</p>}
         </div>
@@ -141,7 +142,7 @@ function CarteDefi({ d }: { d: DefiVue }) {
         <div className="mb-1 flex items-baseline justify-between text-xs">
           {/* La valeur RÉELLE, jamais plafonnée : 150 km sur un défi de 100 doit
               s'afficher 150, même si la barre, elle, est pleine. */}
-          <span className="font-semibold text-zinc-900">{nb(d.value)} {metricUnit(d.metric, lang)}</span>
+          <span className="font-semibold text-zinc-900">{nb(d.value, lang)} {metricUnit(d.metric, lang)}</span>
           <span className="text-zinc-400">{Math.round(d.ratio * 100)} %</span>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-zinc-100">
@@ -168,7 +169,7 @@ function CarteDefi({ d }: { d: DefiVue }) {
                 </span>
                 {l.done && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}
                 <span className="shrink-0 tabular-nums font-semibold text-zinc-900">
-                  {nb(l.value)} <span className="text-xs font-normal text-zinc-400">{metricUnit(d.metric, lang)}</span>
+                  {nb(l.value, lang)} <span className="text-xs font-normal text-zinc-400">{metricUnit(d.metric, lang)}</span>
                 </span>
               </div>
             ))}

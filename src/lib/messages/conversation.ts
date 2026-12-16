@@ -157,3 +157,59 @@ export function repereHoraire(avant: Msg | undefined, m: Msg): boolean {
   const ecart = Date.parse(m.ts) - Date.parse(avant.ts);
   return !Number.isFinite(ecart) || ecart > 30 * 60_000;
 }
+
+/**
+ * POURQUOI UN ENVOI A ÉCHOUÉ, en code stable (16/12/2026). La route répondait des phrases
+ * françaises que l'écran affichait telles quelles : un coureur anglais, allemand, espagnol ou
+ * portugais lisait « Message refusé : … » ou « Tu envoies beaucoup de messages d'un coup ».
+ * La route envoie désormais un `code` ; l'écran le traduit dans les 5 langues.
+ */
+export type CodeEnvoi =
+  | "vide" | "trop_long" | "invalide" | "grossierete" | "pas_ami" | "cadence" | "panne" | "introuvable";
+export const CODES_ENVOI: readonly CodeEnvoi[] = ["vide", "trop_long", "invalide", "grossierete", "pas_ami", "cadence", "panne", "introuvable"];
+
+/** Le code d'une réponse d'échec : celui de la route s'il est connu, sinon déduit du statut HTTP. */
+export function codeEchec(statut: number, corps: unknown): CodeEnvoi {
+  const c = corps && typeof corps === "object" ? (corps as { code?: unknown; motif?: unknown }) : {};
+  if (typeof c.code === "string" && (CODES_ENVOI as readonly string[]).includes(c.code)) return c.code as CodeEnvoi;
+  if (c.motif === "grossierete") return "grossierete";
+  if (statut === 413) return "trop_long";
+  if (statut === 422) return "grossierete";
+  if (statut === 403) return "pas_ami";
+  if (statut === 429) return "cadence";
+  if (statut === 404) return "introuvable";
+  if (statut === 400) return "invalide";
+  return "panne";
+}
+
+/** Un morceau de message : du texte, ou un lien web cliquable. */
+export type Morceau = { texte: string; lien?: string };
+
+/**
+ * Découpe un message en texte et liens CLIQUABLES (16/12/2026 : un lien collé restait du texte
+ * mort, à recopier à la main sur téléphone). Seuls `http(s)://` et `www.` deviennent des liens :
+ * jamais `javascript:`, `data:` ni un autre protocole. La ponctuation finale (« . , ; : ! ? »
+ * et la parenthèse fermante orpheline) reste hors du lien.
+ */
+export function decouperLiens(texte: string): Morceau[] {
+  if (typeof texte !== "string" || !texte) return [];
+  const out: Morceau[] = [];
+  const re = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
+  let dernier = 0;
+  for (const m of texte.matchAll(re)) {
+    let brut = m[0];
+    // Ponctuation de fin de phrase, et « ) » sans « ( » dans le lien : hors du lien.
+    while (/[.,;:!?'»]$/.test(brut) || (brut.endsWith(")") && (brut.match(/\(/g)?.length ?? 0) < (brut.match(/\)/g)?.length ?? 0))) brut = brut.slice(0, -1);
+    const debut = m.index ?? 0;
+    if (brut.length < 5) continue;
+    if (debut > dernier) out.push({ texte: texte.slice(dernier, debut) });
+    const url = /^www\./i.test(brut) ? `https://${brut}` : brut;
+    let sur: string | undefined;
+    // L'expression ne retient que `http(s)://` et `www.` : le protocole est sûr par construction.
+    try { sur = new URL(url).href; } catch { /* adresse mal formée : reste du texte */ }
+    out.push(sur ? { texte: brut, lien: sur } : { texte: brut });
+    dernier = debut + brut.length;
+  }
+  if (dernier < texte.length) out.push({ texte: texte.slice(dernier) });
+  return out;
+}

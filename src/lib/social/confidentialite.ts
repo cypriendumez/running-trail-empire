@@ -18,6 +18,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 /** Le statut d'un suivi vu par celui qui suit. */
 export type EtatSuivi = "aucun" | "attente" | "suivi";
 
+/** Ce que le bouton demande au serveur, selon l'état qu'il AFFICHE. */
+export const actionPour = (e: EtatSuivi): "suivre" | "retirer" => (e === "aucun" ? "suivre" : "retirer");
+
 /** Statut à écrire dans `follows` quand on suit quelqu'un. */
 export const statutNouveauSuivi = (cibleEstPrivee: boolean): "pending" | "accepted" =>
   cibleEstPrivee ? "pending" : "accepted";

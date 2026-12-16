@@ -48,6 +48,16 @@ export const TITRES_PAGES = {
   courses: { fr: "Courses France", en: "Races", de: "Rennen", es: "Carreras", pt: "Provas" },
   plans: { fr: "Plans d'entraînement", en: "Training plans", de: "Trainingspläne", es: "Planes de entrenamiento", pt: "Planos de treino" },
   indicateur: { fr: "Indicateur", en: "Indicator", de: "Kennzahl", es: "Indicador", pt: "Indicador" },
+  // Pages d'accès au compte et premier questionnaire (16/12/2026) : mêmes titres fixes en
+  // français, alors que leur contenu suit déjà la langue du visiteur.
+  connexion: { fr: "Connexion", en: "Log in", de: "Anmelden", es: "Iniciar sesión", pt: "Iniciar sessão" },
+  inscription: { fr: "Créer un compte", en: "Create an account", de: "Konto erstellen", es: "Crear una cuenta", pt: "Criar uma conta" },
+  motDePasseOublie: { fr: "Mot de passe oublié", en: "Forgot password", de: "Passwort vergessen", es: "Contraseña olvidada", pt: "Palavra-passe esquecida" },
+  nouveauMotDePasse: { fr: "Nouveau mot de passe", en: "New password", de: "Neues Passwort", es: "Nueva contraseña", pt: "Nova palavra-passe" },
+  accord: { fr: "Ton accord", en: "Your consent", de: "Deine Zustimmung", es: "Tu consentimiento", pt: "O teu consentimento" },
+  deuxFacteurs: { fr: "Double authentification", en: "Two-factor authentication", de: "Zwei-Faktor-Authentifizierung", es: "Verificación en dos pasos", pt: "Autenticação de dois fatores" },
+  retraitDeuxFacteurs: { fr: "Retirer la double authentification", en: "Remove two-factor authentication", de: "Zwei-Faktor-Authentifizierung entfernen", es: "Quitar la verificación en dos pasos", pt: "Remover a autenticação de dois fatores" },
+  premiersPas: { fr: "Premiers pas", en: "Getting started", de: "Erste Schritte", es: "Primeros pasos", pt: "Primeiros passos" },
 } satisfies Record<string, Titres>;
 
 export type PageTitree = keyof typeof TITRES_PAGES;

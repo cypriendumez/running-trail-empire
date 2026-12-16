@@ -34,6 +34,9 @@ import { verifierTexte } from "@/lib/social/verifierTexte";
 import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
 import { deconnexion } from "@/lib/auth/deconnexion";
+import { formatInstant } from "@/lib/time/fuseau";
+import { useFuseau } from "@/lib/time/FuseauProvider";
+import { PanneauReglages, SectionReglage } from "./Section";
 
 type Profile = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -50,14 +53,9 @@ const TABS = [
 ] as const;
 type TabKey = (typeof TABS)[number]["k"];
 
+// Une section d'un panneau (voir `Section.tsx`) : plus une carte par réglage.
 function Card({ title, desc, children }: { title: string; desc?: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-      <h2 className="text-base font-semibold text-zinc-900">{title}</h2>
-      {desc && <p className="mt-0.5 text-sm text-zinc-500">{desc}</p>}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
+  return <SectionReglage titre={title} desc={desc}>{children}</SectionReglage>;
 }
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -80,7 +78,7 @@ const SX: Record<string, Record<string, string>> = {
     "pv.title": "Confidentialité", "pv.desc": "Contrôle ta visibilité auprès des autres coureurs.",
     "pv.league": "Profil visible dans les Ligues", "pv.leagueD": "Apparais dans les classements hebdomadaires.",
     "pv.activites": "Qui voit mes activités", "pv.act.tous": "Tout le monde", "pv.act.abonnes": "Mes abonnés", "pv.act.moi": "Moi seul", "pv.prive": "Compte privé", "pv.priveD": "Tu choisis qui te suit : chaque nouvel abonné t'envoie une demande. Sans ton accord, il ne voit que ton nom et ta photo. Tes abonnés actuels le restent.", "pv.community": "Apparaître dans la Communauté", "pv.communityD": "Ton nom et tes parcours partagés restent visibles.",
-    "saved": "Préférence enregistrée",
+    "saved": "Préférence enregistrée", "echec": "Échec, réessaie", "gererAbo": "Gérer mon abonnement",
   },
   en: {
     "np.title": "Notification preferences", "np.desc": "Choose what you want to receive.",
@@ -91,7 +89,7 @@ const SX: Record<string, Record<string, string>> = {
     "pv.title": "Privacy", "pv.desc": "Control your visibility to other runners.",
     "pv.league": "Profile visible in Leagues", "pv.leagueD": "Appear in the weekly rankings.",
     "pv.activites": "Who sees my activities", "pv.act.tous": "Everyone", "pv.act.abonnes": "My followers", "pv.act.moi": "Only me", "pv.prive": "Private account", "pv.priveD": "You choose who follows you: every new follower sends you a request. Until you accept, they only see your name and photo. Your current followers stay.", "pv.community": "Appear in the Community", "pv.communityD": "Your name and shared routes stay visible.",
-    "saved": "Preference saved",
+    "saved": "Preference saved", "echec": "Failed, try again", "gererAbo": "Manage my subscription",
   },
   de: {
     "np.title": "Benachrichtigungen", "np.desc": "Wähle, was du erhalten möchtest.",
@@ -102,7 +100,7 @@ const SX: Record<string, Record<string, string>> = {
     "pv.title": "Privatsphäre", "pv.desc": "Steuere deine Sichtbarkeit für andere Läufer.",
     "pv.league": "Profil in Ligen sichtbar", "pv.leagueD": "Erscheine in den Wochenranglisten.",
     "pv.activites": "Wer sieht meine Aktivitäten", "pv.act.tous": "Alle", "pv.act.abonnes": "Meine Follower", "pv.act.moi": "Nur ich", "pv.prive": "Privates Konto", "pv.priveD": "Du entscheidest, wer dir folgt: Jeder neue Follower schickt dir eine Anfrage. Ohne deine Zustimmung sieht er nur Name und Foto. Deine bisherigen Follower bleiben.", "pv.community": "In der Community erscheinen", "pv.communityD": "Dein Name und geteilte Strecken bleiben sichtbar.",
-    "saved": "Einstellung gespeichert",
+    "saved": "Einstellung gespeichert", "echec": "Fehlgeschlagen, versuch es erneut", "gererAbo": "Abo verwalten",
   },
   es: {
     "np.title": "Preferencias de notificación", "np.desc": "Elige qué quieres recibir.",
@@ -113,7 +111,7 @@ const SX: Record<string, Record<string, string>> = {
     "pv.title": "Privacidad", "pv.desc": "Controla tu visibilidad ante otros corredores.",
     "pv.league": "Perfil visible en las Ligas", "pv.leagueD": "Aparece en las clasificaciones semanales.",
     "pv.activites": "Quién ve mis actividades", "pv.act.tous": "Todos", "pv.act.abonnes": "Mis seguidores", "pv.act.moi": "Solo yo", "pv.prive": "Cuenta privada", "pv.priveD": "Tú eliges quién te sigue: cada nuevo seguidor te envía una solicitud. Sin tu permiso, solo ve tu nombre y tu foto. Tus seguidores actuales se mantienen.", "pv.community": "Aparecer en la Comunidad", "pv.communityD": "Tu nombre y rutas compartidas siguen visibles.",
-    "saved": "Preferencia guardada",
+    "saved": "Preferencia guardada", "echec": "Error, inténtalo de nuevo", "gererAbo": "Gestionar mi suscripción",
   },
   pt: {
     "np.title": "Preferências de notificação", "np.desc": "Escolhe o que queres receber.",
@@ -124,16 +122,16 @@ const SX: Record<string, Record<string, string>> = {
     "pv.title": "Privacidade", "pv.desc": "Controla a tua visibilidade para outros corredores.",
     "pv.league": "Perfil visível nas Ligas", "pv.leagueD": "Aparece nas classificações semanais.",
     "pv.activites": "Quem vê as minhas atividades", "pv.act.tous": "Todos", "pv.act.abonnes": "Os meus seguidores", "pv.act.moi": "Só eu", "pv.prive": "Conta privada", "pv.priveD": "Escolhes quem te segue: cada novo seguidor envia-te um pedido. Sem o teu acordo, só vê o teu nome e a tua foto. Os teus seguidores atuais mantêm-se.", "pv.community": "Aparecer na Comunidade", "pv.communityD": "O teu nome e percursos partilhados ficam visíveis.",
-    "saved": "Preferência guardada",
+    "saved": "Preferência guardada", "echec": "Falhou, tenta de novo", "gererAbo": "Gerir a minha subscrição",
   },
 };
 
 function ToggleRow({ label, desc, on, onToggle }: { label: string; desc?: string; on: boolean; onToggle: () => void }) {
   return (
-    <button onClick={onToggle} className="flex w-full items-center justify-between gap-3 rounded-xl bg-zinc-50 p-4 text-left transition-colors hover:bg-zinc-100">
+    <button type="button" role="switch" aria-checked={on} onClick={onToggle} className="flex w-full items-center justify-between gap-4 py-3 text-left first:pt-0 last:pb-0">
       <span className="min-w-0">
-        <span className="block text-sm font-semibold text-zinc-800">{label}</span>
-        {desc && <span className="mt-0.5 block text-xs text-zinc-400">{desc}</span>}
+        <span className="block text-sm font-medium text-zinc-900">{label}</span>
+        {desc && <span className="mt-0.5 block text-[13px] text-zinc-500">{desc}</span>}
       </span>
       <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${on ? "bg-emerald-500" : "bg-zinc-300"}`}>
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${on ? "left-[22px]" : "left-0.5"}`} />
@@ -146,22 +144,36 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
   const router = useRouter();
   const sb = createClient();
   const { t, lang, setLang } = useT();
+  const fuseau = useFuseau();
   const plateforme = usePlateformeNative();
   const [tab, setTab] = useState<TabKey>("profil");
-  // `?onglet=` ouvre un onglet précis : « confidentialite » (le lien « Compte public /
-  // privé » de la page Ajouter des amis) mène à Préférences, où vit la carte. Lu après le
-  // montage : au rendu serveur, l'onglet par défaut, sans écart d'hydratation.
+  // `?onglet=` ouvre un onglet précis : « confidentialite » (le lien « Compte public / privé »
+  // de la page Ajouter des amis), « securite » (l'enregistrement de sortie, sans contact
+  // d'urgence). Lu après le montage : au rendu serveur, l'onglet par défaut, sans écart
+  // d'hydratation.
   useEffect(() => {
     const o = new URLSearchParams(window.location.search).get("onglet");
     const cible = o;
     if (cible && TABS.some((x) => x.k === cible)) setTab(cible as TabKey);
   }, []);
-  // « Paramètres › Sécurité » s'ouvre directement depuis un lien (`?onglet=securite`) —
-  // l'enregistrement de sortie y renvoie quand aucun contact d'urgence n'est enregistré.
+  // Sur téléphone, la ligne d'onglets défile : l'onglet ouvert par un lien (« Konto », le
+  // dernier) restait hors de l'écran, et rien ne disait où l'on était. On l'y ramène.
+  const railRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    const o = new URLSearchParams(window.location.search).get("onglet");
-    if (o && TABS.some((x) => x.k === o)) setTab(o as TabKey);
-  }, []);
+    const rail = railRef.current;
+    const actif = rail?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (rail && actif && rail.scrollWidth > rail.clientWidth) rail.scrollLeft = Math.max(0, actif.offsetLeft - 12);
+  }, [tab]);
+  // L'onglet choisi s'inscrit dans l'adresse (15/12/2026) : un rechargement, un lien copié ou
+  // un retour depuis une autre page rouvrent le même onglet au lieu de « Profil ».
+  const ouvrirOnglet = (k: TabKey) => {
+    setTab(k);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("onglet", k);
+      window.history.replaceState(window.history.state, "", url);
+    } catch { /* adresse non modifiable : l'onglet s'ouvre quand même */ }
+  };
 
   // ── Préférences serveur (couleur, unités, début de semaine) ──
   const [color, setColor] = useState(s(settings.avatarColor) || "emerald");
@@ -173,8 +185,8 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
       const j = await r.json();
       if (j.ok) { toast.success(label); router.refresh(); return true; }
-      toast.error(j.error || "Échec");
-    } catch { toast.error("Erreur"); }
+      toast.error(j.error || lt("echec"));
+    } catch { toast.error(lt("echec")); }
     return false;
   };
   const ac = colorOf(color);
@@ -263,8 +275,8 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       const r = await fetch("/api/profile/upload-avatar", { method: "POST", body: fd });
       const j = await r.json();
       if (j.url) { setAvatar(j.url); toast.success(t("toast.photoOk")); router.refresh(); }
-      else toast.error(j.error || "Échec");
-    } catch { toast.error("Erreur"); }
+      else toast.error(j.error || lt("echec"));
+    } catch { toast.error(lt("echec")); }
     finally { setUploadingAvatar(false); if (fileRef.current) fileRef.current.value = ""; }
   };
 
@@ -333,7 +345,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       setPerm(etat === "active" ? "granted" : etat === "bloque" ? "denied" : etat === "indispo" ? "unsupported" : "default");
       if (etat === "active") toast.success(t("set.notif.on"));
       else if (etat === "bloque") toast(PUSH_NATIF_BLOQUE[lang as Lang] ?? PUSH_NATIF_BLOQUE.fr, { duration: 8000 });
-      else toast.error("—");
+      else toast.error(lt("echec"));
       return;
     }
     try {
@@ -342,8 +354,8 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       if (etat === "active") toast.success(t("set.notif.on"));
       else if (etat === "bloque") toast(t("set.notif.hintBlocked"));
       else if (etat === "indispo") toast(PWA_I18N[lang]?.pushInstallFirst ?? PWA_I18N.fr.pushInstallFirst, { duration: 8000 });
-      else toast.error("—");
-    } catch { toast.error("—"); }
+      else toast.error(lt("echec"));
+    } catch { toast.error(lt("echec")); }
   };
   const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem("rte:sound", v ? "on" : "off"); } catch { /* ignore */ } toast(v ? "" : ""); };
 
@@ -361,35 +373,42 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       // Données effacées mais identifiant de connexion resté (fin à la main) : on déconnecte
       // aussi, en le disant ; rester connecté à un compte sans profil ne mène nulle part.
       if (j.ok || j.donneesEffacees) { if (!j.ok) toast.error(j.error); await deconnexion(); router.push("/login"); }
-      else { toast.error(j.error || "Échec"); setDeleting(false); }
-    } catch { toast.error("Erreur"); setDeleting(false); }
+      else { toast.error(j.error || lt("echec")); setDeleting(false); }
+    } catch { toast.error(lt("echec")); setDeleting(false); }
   };
 
   return (
     <div className="mx-auto max-w-5xl">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">{t("set.title")}</h1>
+      <header className="mb-5 md:mb-8">
+        <h1 className="text-2xl font-semibold text-zinc-900">{t("set.title")}</h1>
         <p className="mt-1 text-sm text-zinc-500">{t("set.subtitle")}</p>
       </header>
 
-      <div className="flex flex-col gap-6 md:flex-row">
-        {/* Rail d'onglets */}
-        <nav className="flex gap-1.5 overflow-x-auto pb-1 md:w-56 md:flex-shrink-0 md:flex-col md:overflow-visible md:pb-0">
+      <div className="flex flex-col gap-5 md:flex-row md:gap-8">
+        {/* Rail d'onglets : une ligne qui défile au doigt sur téléphone, une colonne à partir
+            de md. L'onglet ouvert est une surface blanche liserée, pas un aplat noir : il se
+            repère sans écraser le reste de la page. */}
+        <nav ref={railRef} aria-label={t("set.title")}
+          className="relative -mx-3 flex gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:sticky md:top-20 md:mx-0 md:w-52 md:flex-shrink-0 md:flex-col md:self-start md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden">
           {TABS.map((tb) => {
             const active = tab === tb.k;
             return (
-              <button key={tb.k} onClick={() => setTab(tb.k)}
-                className={`flex flex-shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${active ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100"}`}>
-                <tb.icon className="h-[18px] w-[18px] flex-shrink-0" /> {t(tb.tk)}
+              <button key={tb.k} type="button" onClick={() => ouvrirOnglet(tb.k)} aria-current={active ? "page" : undefined}
+                className={`flex h-10 flex-shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${active ? "bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"}`}>
+                <tb.icon className={`h-4 w-4 flex-shrink-0 ${active ? "text-emerald-600" : "text-zinc-400"}`} strokeWidth={1.75} /> {t(tb.tk)}
               </button>
             );
           })}
         </nav>
 
-        {/* Contenu */}
-        <div className="min-w-0 flex-1 space-y-5">
+        {/* Contenu : le nom de l'onglet, puis UN panneau (voir `Section.tsx`). La
+            confidentialité porte déjà son propre titre. */}
+        <div className="min-w-0 flex-1 space-y-4">
+          {tab !== "confidentialite" && (
+            <h2 className="text-lg font-semibold text-zinc-900">{t(TABS.find((x) => x.k === tab)?.tk ?? "tab.profile")}</h2>
+          )}
           {tab === "profil" && (
-            <>
+            <PanneauReglages>
               <Card title={t("set.photo.title")} desc={t("set.photo.desc")}>
                 <div className="flex items-center gap-5">
                   <span className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-full text-2xl font-semibold ring-4 ring-zinc-50" style={{ background: ac.bg, color: ac.fg }}>
@@ -431,17 +450,17 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                   <Field label={t("set.fullname")}><input value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputCls} /></Field>
                   <Field label={t("set.email")}><input value={email} disabled className={inputCls + " cursor-not-allowed opacity-60"} /></Field>
                   <p className="text-xs text-zinc-400">{t("set.emailHint")}</p>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <button onClick={saveProfile} disabled={savingProfile} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50">{savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {t("set.save")}</button>
                     <Link href="/dashboard/profile" className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:underline">{t("set.fullProfile")} <ChevronRight className="h-4 w-4" /></Link>
                   </div>
                 </div>
               </Card>
-            </>
+            </PanneauReglages>
           )}
 
           {tab === "securite" && (
-            <>
+            <PanneauReglages>
               <Card title={t("set.pwd.title")} desc={t("set.pwd.desc")}>
                 <div className="max-w-sm space-y-4">
                   {/* Identifiant CACHÉ juste avant le mot de passe actuel (09/11/2026) : sans lui, Chrome
@@ -480,11 +499,11 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
               <Card title={t("set.session")}>
                 <button onClick={signOut} className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-semibold text-zinc-700 transition-colors hover:bg-red-50 hover:text-red-600"><LogOut className="h-4 w-4" /> {t("set.logout")}</button>
               </Card>
-            </>
+            </PanneauReglages>
           )}
 
           {tab === "notifications" && (
-            <>
+            <PanneauReglages>
               <Card title={t("set.notif.title")} desc={t("set.notif.desc")}>
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50 p-4">
                   <div className="flex items-center gap-3">
@@ -508,7 +527,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
               </Card>
 
               <Card title={lt("np.title")} desc={lt("np.desc")}>
-                <div className="space-y-2.5">
+                <div className="divide-y divide-zinc-100">
                   <ToggleRow label={lt("np.session")} desc={lt("np.sessionD")} on={sessionReminders} onToggle={() => togglePref("sessionReminders", !sessionReminders, setSessionReminders)} />
                   <ToggleRow label={lt("np.digest")} desc={lt("np.digestD")} on={weeklyDigest} onToggle={() => togglePref("weeklyDigest", !weeklyDigest, setWeeklyDigest)} />
                   <ToggleRow label={lt("np.recovery")} desc={lt("np.recoveryD")} on={recoveryAlerts} onToggle={() => togglePref("recoveryAlerts", !recoveryAlerts, setRecoveryAlerts)} />
@@ -517,15 +536,15 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
               </Card>
 
               <Card title={t("set.sound.title")} desc={t("set.sound.desc")}>
-                <button onClick={toggleSound} className="flex w-full items-center justify-between gap-3 rounded-xl bg-zinc-50 p-4 text-left transition-colors hover:bg-zinc-100">
-                  <span className="flex items-center gap-3">
-                    <span className={`flex h-10 w-10 items-center justify-center rounded-full ${sound ? "bg-emerald-100 text-emerald-600" : "bg-zinc-200 text-zinc-400"}`}>{sound ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}</span>
-                    <span className="text-sm font-semibold text-zinc-800">{t("set.sound.label")}</span>
+                <button type="button" role="switch" aria-checked={sound} onClick={toggleSound} className="flex w-full items-center justify-between gap-4 text-left">
+                  <span className="flex items-center gap-2.5">
+                    {sound ? <Volume2 className="h-4 w-4 text-zinc-400" strokeWidth={1.75} /> : <VolumeX className="h-4 w-4 text-zinc-400" strokeWidth={1.75} />}
+                    <span className="text-sm font-medium text-zinc-900">{t("set.sound.label")}</span>
                   </span>
                   <span className={`relative h-6 w-11 rounded-full transition-colors ${sound ? "bg-emerald-500" : "bg-zinc-300"}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${sound ? "left-[22px]" : "left-0.5"}`} /></span>
                 </button>
               </Card>
-            </>
+            </PanneauReglages>
           )}
 
           {tab === "confidentialite" && (
@@ -533,7 +552,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
           )}
 
           {tab === "preferences" && (
-            <>
+            <PanneauReglages>
               <Card title={t("set.units.title")} desc={t("set.units.desc")}>
                 <div className="inline-flex rounded-xl border border-zinc-200 p-1">
                   {(["metric", "imperial"] as const).map((k) => (
@@ -568,11 +587,11 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                 </div>
               </Card>
 
-            </>
+            </PanneauReglages>
           )}
 
           {tab === "connexions" && (
-            <>
+            <PanneauReglages>
             <Card title={t("set.conn.title")} desc={t("set.conn.desc")}>
               <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-100 p-4">
                 <div className="flex items-center gap-3">
@@ -586,31 +605,42 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
               </div>
             </Card>
             <AbonnementCalendrier lang={lang} />
-            </>
+            </PanneauReglages>
           )}
 
           {tab === "compte" && (
             <>
+              <PanneauReglages>
               <Card title={t("set.sub.title")}>
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-100">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50 p-4">
                   <div>
-                    <div className="text-xs font-semibold text-emerald-700 first-letter:uppercase">{t("set.sub.current")}</div>
+                    <div className="text-[13px] text-zinc-500">{t("set.sub.current")}</div>
                     <div className="text-lg font-semibold capitalize text-zinc-900">{tier === "free" ? t("set.sub.free") : tier}</div>
                   </div>
-                  <CreditCard className="h-7 w-7 text-emerald-400" />
+                  <CreditCard className="h-5 w-5 text-zinc-400" strokeWidth={1.5} />
                 </div>
-                {createdAt && <p className="mt-3 text-xs text-zinc-400">{t("set.sub.since")} {new Date(createdAt).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" })}.</p>}
+                {/* La date d'inscription, écrite sur son jour UTC : le serveur (autre fuseau) et le
+                    navigateur rendent le même texte, sans erreur d'hydratation la nuit. */}
+                {createdAt && <p className="mt-3 text-xs text-zinc-500">{t("set.sub.since")} {formatInstant(createdAt, lang, fuseau, { day: "numeric", month: "long", year: "numeric" })}</p>}
+                {/* Résilier, changer de formule, factures : tout vit dans Profil › Abonnement. On y
+                    menait seulement par le menu du profil ; on le cherchait ici. */}
+                <Link href="/dashboard/profile?onglet=abonnement" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:underline">
+                  {lt("gererAbo")} <ChevronRight className="h-4 w-4" />
+                </Link>
               </Card>
 
               {/* L'accord IA se retire ici aussi simplement qu'il s'est donné (RGPD art. 7(3), 06/12/2026). */}
               <Card title={(ACCORD_IA[lang as Lang] ?? ACCORD_IA.fr).titre}>
                 <AccordIA lang={lang as Lang} etat={etatIA} variante="reglage" />
               </Card>
+              </PanneauReglages>
+
+              <PanneauReglages danger>
 
               <Card title={t("set.danger.title")} desc={t("set.danger.desc")}>
-                <div className="rounded-xl border border-red-200 bg-red-50/50 p-4">
+                <div>
                   <div className="flex items-start gap-3">
-                    <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-500" />
+                    <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-500" strokeWidth={1.75} />
                     <div className="flex-1">
                       <div className="text-sm font-semibold text-red-800">{t("set.danger.delete")}</div>
                       <p className="mt-0.5 text-xs text-red-600"><b>SUPPRIMER</b> {t("set.danger.confirm")}</p>
@@ -630,6 +660,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                   </div>
                 </div>
               </Card>
+              </PanneauReglages>
             </>
           )}
         </div>

@@ -27,15 +27,18 @@ function noterPause(r: Response): void {
 /** Le serveur n'a pas su dire si l'historique est à importer : on repose la question, pas sans fin. */
 const QUESTIONS_PREMIER_IMPORT = 3;
 
-const L: Record<string, { enCours: string; fini: string; fini1: string; vide: string }> = {
-  fr: { enCours: "Import des séances de la montre", fini: "{n} séances importées depuis la montre", fini1: "1 séance importée depuis la montre", vide: "Aucune séance sur intervals.icu pour l'instant. Elles arriveront ici d'elles-mêmes." },
-  en: { enCours: "Importing sessions from the watch", fini: "{n} sessions imported from the watch", fini1: "1 session imported from the watch", vide: "No sessions on intervals.icu yet. They will show up here on their own." },
-  de: { enCours: "Einheiten der Uhr werden importiert", fini: "{n} Einheiten von der Uhr importiert", fini1: "1 Einheit von der Uhr importiert", vide: "Noch keine Einheiten auf intervals.icu. Sie erscheinen hier von selbst." },
-  es: { enCours: "Importando las sesiones del reloj", fini: "{n} sesiones importadas del reloj", fini1: "1 sesión importada del reloj", vide: "Aún no hay sesiones en intervals.icu. Aparecerán aquí por sí solas." },
-  pt: { enCours: "A importar as sessões do relógio", fini: "{n} sessões importadas do relógio", fini1: "1 sessão importada do relógio", vide: "Ainda não há sessões no intervals.icu. Vão aparecer aqui sozinhas." },
+const L: Record<string, { enCours: string; fini: string; fini1: string; vide: string; acces: string; relier: string }> = {
+  fr: { enCours: "Import des séances de la montre", fini: "{n} séances importées depuis la montre", fini1: "1 séance importée depuis la montre", vide: "Aucune séance sur intervals.icu pour l'instant. Elles arriveront ici d'elles-mêmes.", acces: "Les séances de la montre n'arrivent plus : Intervals.icu refuse l'accès à Pacevo.", relier: "Relier la montre" },
+  en: { enCours: "Importing sessions from the watch", fini: "{n} sessions imported from the watch", fini1: "1 session imported from the watch", vide: "No sessions on intervals.icu yet. They will show up here on their own.", acces: "Watch sessions are no longer coming through: Intervals.icu refuses access to Pacevo.", relier: "Link the watch" },
+  de: { enCours: "Einheiten der Uhr werden importiert", fini: "{n} Einheiten von der Uhr importiert", fini1: "1 Einheit von der Uhr importiert", vide: "Noch keine Einheiten auf intervals.icu. Sie erscheinen hier von selbst.", acces: "Die Einheiten der Uhr kommen nicht mehr an: Intervals.icu verweigert Pacevo den Zugriff.", relier: "Uhr verbinden" },
+  es: { enCours: "Importando las sesiones del reloj", fini: "{n} sesiones importadas del reloj", fini1: "1 sesión importada del reloj", vide: "Aún no hay sesiones en intervals.icu. Aparecerán aquí por sí solas.", acces: "Las sesiones del reloj ya no llegan: Intervals.icu deniega el acceso a Pacevo.", relier: "Vincular el reloj" },
+  pt: { enCours: "A importar as sessões do relógio", fini: "{n} sessões importadas do relógio", fini1: "1 sessão importada do relógio", vide: "Ainda não há sessões no intervals.icu. Vão aparecer aqui sozinhas.", acces: "As sessões do relógio já não chegam: o Intervals.icu recusa o acesso ao Pacevo.", relier: "Ligar o relógio" },
 };
 
-type Bandeau = { phase: "import"; fait: number; total: number } | { phase: "fini"; n: number } | { phase: "vide" } | null;
+/** Le bandeau « accès retiré » n'apparaît qu'une fois par visite : AutoSync repasse toutes les 2 min. */
+const CLE_ACCES_SIGNALE = "pacevo_acces_retire_signale";
+
+type Bandeau = { phase: "import"; fait: number; total: number } | { phase: "fini"; n: number } | { phase: "vide" } | { phase: "acces" } | null;
 
 /**
  * Composant (monté dans le layout dashboard) qui garde les activités fraîches SANS action
@@ -109,6 +112,21 @@ export function AutoSync() {
       } catch { /* le passage de la nuit recalculera le plan */ }
     };
 
+    /**
+     * ⚠️ UN ACCÈS RETIRÉ NE RESTE PAS MUET (16/12/2026). Le coureur qui retire Pacevo de son
+     * compte intervals.icu (ou dont l'autorisation n'est plus valable) ne voyait rien : ce
+     * composant tait les erreurs, et seul un clic sur « Synchroniser » le disait. Son plan
+     * restait figé. On le dit une fois par visite, avec le chemin pour relier la montre.
+     */
+    const signalerSiAccesRetire = async (r: Response) => {
+      if (r.ok || stopped) return;
+      const j = await r.json().catch(() => null) as { code?: unknown } | null;
+      if (j?.code !== "acces_retire" || stopped) return;
+      try { if (sessionStorage.getItem(CLE_ACCES_SIGNALE)) return; sessionStorage.setItem(CLE_ACCES_SIGNALE, "1"); } catch { /* stockage refusé : on le dit quand même */ }
+      setBandeau({ phase: "acces" });
+      plusTard(() => setBandeau((b) => (b?.phase === "acces" ? null : b)), 20_000);
+    };
+
     const premierImport = async (annoncer: boolean) => {
       const tranches = tranchesPremierImport(Date.now());
       // Écrite AVANT le premier appel : si l'onglet se ferme, l'import reprendra.
@@ -125,6 +143,7 @@ export function AutoSync() {
           // 429 : on retient le délai ; la tranche n'a pas répondu, l'import reprendra après.
           if (r.status === 429) noterPause(r);
           data = r.ok ? await r.json() : null;
+          if (!r.ok) await signalerSiAccesRetire(r);
         } catch { /* coupure : la tranche n'a pas répondu */ }
         // La montre a été déliée entre-temps : il n'y a plus rien à importer.
         if (data?.configured === false) {
@@ -161,7 +180,8 @@ export function AutoSync() {
         setBandeau({ phase: "vide" });
         plusTard(() => setBandeau(null), 10_000);
       } else {
-        setBandeau(null);
+        // L'avis « accès retiré » (posé pendant l'import) reste affiché.
+        setBandeau((b) => (b?.phase === "acces" ? b : null));
       }
     };
 
@@ -195,7 +215,8 @@ export function AutoSync() {
         if (Date.now() - last < THROTTLE_MS) return;
         const reponse = await fetch(`/api/intervals/sync?days=${AUTO_SYNC_DAYS}`);
         if (reponse.status === 429) { noterPause(reponse); return; }
-        const data = reponse.ok ? await reponse.json() : null;
+        if (!reponse.ok) { await signalerSiAccesRetire(reponse); return; }
+        const data = await reponse.json();
         if (data?.synced) {
           localStorage.setItem(STORAGE_KEY, String(Date.now()));
           const total = (data.synced.workouts ?? 0) + (data.synced.hrv ?? 0) + (data.synced.sleep ?? 0);
@@ -236,6 +257,7 @@ export function AutoSync() {
           {bandeau.phase === "import" && <>{d.enCours}… <span className="tabular-nums text-zinc-300">{bandeau.fait}/{bandeau.total}</span></>}
           {bandeau.phase === "fini" && (bandeau.n === 1 ? d.fini1 : d.fini.replace("{n}", String(bandeau.n)))}
           {bandeau.phase === "vide" && d.vide}
+          {bandeau.phase === "acces" && <>{d.acces}{" "}<a href="/dashboard/sync" className="pointer-events-auto font-semibold text-emerald-300 underline underline-offset-2">{d.relier}</a></>}
         </span>
       </div>
     </div>

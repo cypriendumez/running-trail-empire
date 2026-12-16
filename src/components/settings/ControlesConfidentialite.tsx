@@ -231,19 +231,19 @@ export function ControlesConfidentialite({ userId, prive: priveInitial, settings
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-bold text-zinc-900">{d.titre}</h2>
+        <h2 className="text-lg font-semibold text-zinc-900">{d.titre}</h2>
         <p className="mt-0.5 text-sm text-zinc-500">{d.sous}</p>
       </div>
 
       <section>
-        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-zinc-500">{d.ouApparais}</h3>
+        <h3 className="mb-2 px-1 text-[13px] font-medium text-zinc-500">{d.ouApparais}</h3>
         <div className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
           <Ligne k="profil" /><Ligne k="activites" /><Ligne k="recherche" /><Ligne k="ligues" />
         </div>
       </section>
 
       <section>
-        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-zinc-500">{d.supplementaires}</h3>
+        <h3 className="mb-2 px-1 text-[13px] font-medium text-zinc-500">{d.supplementaires}</h3>
         <div className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
           <Ligne k="details" /><Ligne k="bloques" />
           {prive && (
@@ -346,7 +346,7 @@ function Feuille({ titre, intro, d, onFermer, children }: { titre: string; intro
       <div role="dialog" aria-modal="true" aria-label={titre}
         className="relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-4 shadow-2xl sm:rounded-3xl sm:pb-5">
         <div className="mb-3 flex items-start justify-between gap-3">
-          <h3 className="text-lg font-bold text-zinc-900">{titre}</h3>
+          <h3 className="text-lg font-semibold text-zinc-900">{titre}</h3>
           <button type="button" onClick={onFermer} aria-label={d.fermer} className="rounded-full p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"><X className="h-5 w-5" /></button>
         </div>
         {intro && <p className="mb-4 text-sm leading-relaxed text-zinc-500">{intro}</p>}

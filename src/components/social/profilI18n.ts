@@ -12,7 +12,7 @@ export type ProfilDict = Record<
   | "activites" | "aucuneActivite" | "aucuneActiviteMoi" | "activitesCacheesTitre" | "cacheAbonnes" | "cacheMoi"
   | "activiteSansTitre" | "distance" | "duree" | "allure" | "denivele" | "dernieresActivites" | "quiVoit"
   | "apercuBandeau" | "apercuQuitter" | "confidentialite" | "plusOptions" | "bloquer" | "bloquerConfirme" | "bloqueOk" | "debloqueOk"
-  | "debloquer" | "bloqueTitre" | "bloqueSous",
+  | "debloquer" | "bloqueTitre" | "bloqueSous" | "retirerQ" | "annulerQ" | "suivreRetour",
   string
 >;
 
@@ -33,6 +33,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     qrTitre: "Ton QR code", qrSous: "À scanner avec l'appareil photo : il ouvre ton profil.", pourToi: "Suggestions pour toi",
     erreur: "Action impossible, réessaie.", dejaSuivi: "Tu suis déjà tous les athlètes suggérés.", athlete: "Athlète",
     publierTitre: "Partager une séance", reessayer: "Réessayer", indispo: "Profil momentanément indisponible. Réessaie dans un instant.", activites: "Activités", aucuneActivite: "{prenom} n'a encore aucune activité.", aucuneActiviteMoi: "Aucune activité pour l'instant : relie ta montre et elles apparaîtront ici.", activitesCacheesTitre: "Activités masquées", cacheAbonnes: "{prenom} montre ses activités à ses abonnés seulement. Abonne-toi pour les voir.", cacheMoi: "{prenom} garde ses activités pour lui.", activiteSansTitre: "Activité", distance: "Distance", duree: "Durée", allure: "Allure", denivele: "Dénivelé +", dernieresActivites: "Les {n} dernières activités", quiVoit: "Qui voit mes activités ?", apercuBandeau: "Aperçu : ton profil tel qu'un inscrit qui ne te suit pas le voit.", apercuQuitter: "Quitter l'aperçu", confidentialite: "Confidentialité", plusOptions: "Plus d'options", bloquer: "Bloquer {prenom}", bloquerConfirme: "Bloquer {prenom} ? Vous ne vous verrez plus (profil, recherche, activités) et vos abonnements mutuels seront retirés.", bloqueOk: "{prenom} est bloqué.", debloqueOk: "{prenom} est débloqué.", debloquer: "Débloquer", bloqueTitre: "Tu as bloqué {prenom}", bloqueSous: "Vous ne vous voyez plus. Débloque pour retrouver son profil.",
+    retirerQ: "Ne plus suivre ?", annulerQ: "Annuler la demande ?", suivreRetour: "Suivre en retour",
   },
   en: {
     abonnes: "Followers", abonnements: "Following", publications: "Posts",
@@ -50,6 +51,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     qrTitre: "Your QR code", qrSous: "Scan it with the camera: it opens your profile.", pourToi: "Suggested for you",
     erreur: "Something went wrong, try again.", dejaSuivi: "You already follow every suggested athlete.", athlete: "Athlete",
     publierTitre: "Share a run", reessayer: "Try again", indispo: "Profile unavailable right now. Try again in a moment.", activites: "Activities", aucuneActivite: "{prenom} has no activities yet.", aucuneActiviteMoi: "No activities yet: connect your watch and they'll appear here.", activitesCacheesTitre: "Activities hidden", cacheAbonnes: "{prenom} only shows activities to followers. Follow to see them.", cacheMoi: "{prenom} keeps their activities private.", activiteSansTitre: "Activity", distance: "Distance", duree: "Time", allure: "Pace", denivele: "Elevation gain", dernieresActivites: "Latest {n} activities", quiVoit: "Who sees my activities?", apercuBandeau: "Preview: your profile as a member who doesn't follow you sees it.", apercuQuitter: "Exit preview", confidentialite: "Privacy", plusOptions: "More options", bloquer: "Block {prenom}", bloquerConfirme: "Block {prenom}? You won't see each other anymore (profile, search, activities) and your mutual follows will be removed.", bloqueOk: "{prenom} is blocked.", debloqueOk: "{prenom} is unblocked.", debloquer: "Unblock", bloqueTitre: "You blocked {prenom}", bloqueSous: "You no longer see each other. Unblock to see their profile again.",
+    retirerQ: "Unfollow?", annulerQ: "Cancel request?", suivreRetour: "Follow back",
   },
   de: {
     abonnes: "Follower", abonnements: "Folge ich", publications: "Beiträge",
@@ -67,6 +69,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     qrTitre: "Dein QR-Code", qrSous: "Mit der Kamera scannen: Er öffnet dein Profil.", pourToi: "Vorschläge für dich",
     erreur: "Aktion nicht möglich, versuche es erneut.", dejaSuivi: "Du folgst schon allen vorgeschlagenen Athleten.", athlete: "Athlet",
     publierTitre: "Einheit teilen", reessayer: "Erneut versuchen", indispo: "Profil gerade nicht verfügbar. Versuche es gleich noch einmal.", activites: "Aktivitäten", aucuneActivite: "{prenom} hat noch keine Aktivitäten.", aucuneActiviteMoi: "Noch keine Aktivitäten: Verbinde deine Uhr, dann erscheinen sie hier.", activitesCacheesTitre: "Aktivitäten verborgen", cacheAbonnes: "{prenom} zeigt Aktivitäten nur Followern. Folge, um sie zu sehen.", cacheMoi: "{prenom} behält die Aktivitäten für sich.", activiteSansTitre: "Aktivität", distance: "Distanz", duree: "Zeit", allure: "Tempo", denivele: "Höhenmeter", dernieresActivites: "Die letzten {n} Aktivitäten", quiVoit: "Wer sieht meine Aktivitäten?", apercuBandeau: "Vorschau: dein Profil, wie ein Mitglied es sieht, das dir nicht folgt.", apercuQuitter: "Vorschau beenden", confidentialite: "Privatsphäre", plusOptions: "Weitere Optionen", bloquer: "{prenom} blockieren", bloquerConfirme: "{prenom} blockieren? Ihr seht euch nicht mehr (Profil, Suche, Aktivitäten) und gegenseitiges Folgen wird entfernt.", bloqueOk: "{prenom} ist blockiert.", debloqueOk: "{prenom} ist nicht mehr blockiert.", debloquer: "Blockierung aufheben", bloqueTitre: "Du hast {prenom} blockiert", bloqueSous: "Ihr seht euch nicht mehr. Hebe die Blockierung auf, um das Profil wieder zu sehen.",
+    retirerQ: "Nicht mehr folgen?", annulerQ: "Anfrage zurückziehen?", suivreRetour: "Zurückfolgen",
   },
   es: {
     abonnes: "Seguidores", abonnements: "Siguiendo", publications: "Publicaciones",
@@ -84,6 +87,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     qrTitre: "Tu código QR", qrSous: "Escanéalo con la cámara: abre tu perfil.", pourToi: "Sugerencias para ti",
     erreur: "No se pudo hacer, inténtalo de nuevo.", dejaSuivi: "Ya sigues a todos los atletas sugeridos.", athlete: "Atleta",
     publierTitre: "Compartir una salida", reessayer: "Reintentar", indispo: "Perfil no disponible ahora mismo. Inténtalo de nuevo en un momento.", activites: "Actividades", aucuneActivite: "{prenom} aún no tiene actividades.", aucuneActiviteMoi: "Aún no hay actividades: conecta tu reloj y aparecerán aquí.", activitesCacheesTitre: "Actividades ocultas", cacheAbonnes: "{prenom} solo muestra sus actividades a sus seguidores. Síguele para verlas.", cacheMoi: "{prenom} guarda sus actividades para sí.", activiteSansTitre: "Actividad", distance: "Distancia", duree: "Tiempo", allure: "Ritmo", denivele: "Desnivel +", dernieresActivites: "Las {n} últimas actividades", quiVoit: "¿Quién ve mis actividades?", apercuBandeau: "Vista previa: tu perfil tal como lo ve un miembro que no te sigue.", apercuQuitter: "Salir de la vista previa", confidentialite: "Privacidad", plusOptions: "Más opciones", bloquer: "Bloquear a {prenom}", bloquerConfirme: "¿Bloquear a {prenom}? Ya no os veréis (perfil, búsqueda, actividades) y se quitarán los seguimientos mutuos.", bloqueOk: "{prenom} está bloqueado.", debloqueOk: "{prenom} está desbloqueado.", debloquer: "Desbloquear", bloqueTitre: "Has bloqueado a {prenom}", bloqueSous: "Ya no os veis. Desbloquea para volver a ver su perfil.",
+    retirerQ: "¿Dejar de seguir?", annulerQ: "¿Cancelar la solicitud?", suivreRetour: "Seguir también",
   },
   pt: {
     abonnes: "Seguidores", abonnements: "A seguir", publications: "Publicações",
@@ -101,6 +105,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     qrTitre: "O teu código QR", qrSous: "Lê-o com a câmara: abre o teu perfil.", pourToi: "Sugestões para ti",
     erreur: "Não foi possível, tenta novamente.", dejaSuivi: "Já segues todos os atletas sugeridos.", athlete: "Atleta",
     publierTitre: "Partilhar uma saída", reessayer: "Tentar de novo", indispo: "Perfil indisponível de momento. Tenta novamente daqui a pouco.", activites: "Atividades", aucuneActivite: "{prenom} ainda não tem atividades.", aucuneActiviteMoi: "Ainda sem atividades: liga o teu relógio e elas aparecem aqui.", activitesCacheesTitre: "Atividades ocultas", cacheAbonnes: "{prenom} só mostra as atividades aos seguidores. Segue para as ver.", cacheMoi: "{prenom} guarda as atividades para si.", activiteSansTitre: "Atividade", distance: "Distância", duree: "Tempo", allure: "Ritmo", denivele: "Desnível +", dernieresActivites: "As {n} últimas atividades", quiVoit: "Quem vê as minhas atividades?", apercuBandeau: "Pré-visualização: o teu perfil tal como um membro que não te segue o vê.", apercuQuitter: "Sair da pré-visualização", confidentialite: "Privacidade", plusOptions: "Mais opções", bloquer: "Bloquear {prenom}", bloquerConfirme: "Bloquear {prenom}? Deixam de se ver (perfil, pesquisa, atividades) e os seguimentos mútuos são removidos.", bloqueOk: "{prenom} está bloqueado.", debloqueOk: "{prenom} está desbloqueado.", debloquer: "Desbloquear", bloqueTitre: "Bloqueaste {prenom}", bloqueSous: "Deixaram de se ver. Desbloqueia para voltar a ver o perfil.",
+    retirerQ: "Deixar de seguir?", annulerQ: "Cancelar o pedido?", suivreRetour: "Seguir de volta",
   },
 };
 

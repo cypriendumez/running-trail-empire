@@ -14,6 +14,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { isRun as isRunSport } from "@/lib/intervals/sport";
+import { fill, type Lang } from "@/lib/i18n/base";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import { TROPHEES_T } from "./trophiesI18n";
 
 export type Tier = "bronze" | "argent" | "or" | "platine";
 
@@ -39,8 +42,10 @@ export type TrophyWorkout = {
   elevation_gain_m?: number | null;
 };
 
-const km1 = (n: number) => `${n.toFixed(1).replace(".", ",")} km`;
-const dateFr = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+// La langue suit l'athlète (16/12/2026) : virgule ou point décimal, mois écrit dans sa langue.
+const km1 = (n: number, lang: Lang = "fr") => `${fmtNombre(n, lang, 1)} km`;
+const dateFr = (iso: string, lang: Lang = "fr") => new Date(iso).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" });
+const mots = (lang: Lang) => TROPHEES_T[lang] ?? TROPHEES_T.fr;
 
 /** Durée en h/min, sans jamais afficher « 0 h ». */
 export function hms(secondes: number): string {
@@ -66,11 +71,11 @@ const isRunLike = (w: TrophyWorkout) => {
 };
 
 /** Distances de référence, avec la TOLÉRANCE assumée et affichée. */
-const REFERENCES: { key: string; label: string; km: number }[] = [
-  { key: "5k", label: "5 km", km: 5 },
-  { key: "10k", label: "10 km", km: 10 },
-  { key: "semi", label: "Semi-marathon", km: 21.0975 },
-  { key: "marathon", label: "Marathon", km: 42.195 },
+const REFERENCES: { key: string; label: (lang: Lang) => string; km: number }[] = [
+  { key: "5k", label: () => "5 km", km: 5 },
+  { key: "10k", label: () => "10 km", km: 10 },
+  { key: "semi", label: (l) => mots(l).semi, km: 21.0975 },
+  { key: "marathon", label: (l) => mots(l).marathon, km: 42.195 },
 ];
 
 /**
@@ -82,7 +87,7 @@ const REFERENCES: { key: string; label: string; km: number }[] = [
  * entre la référence et +6 %, et on AFFICHE la distance réelle. Élargir la fenêtre
  * ferait passer un 9,2 km pour un record sur 10 km : un chrono flatteur et faux.
  */
-export function chronoRecords(workouts: TrophyWorkout[]): Trophy[] {
+export function chronoRecords(workouts: TrophyWorkout[], lang: Lang = "fr"): Trophy[] {
   const out: Trophy[] = [];
   for (const ref of REFERENCES) {
     const candidats = workouts.filter((w) =>
@@ -93,9 +98,9 @@ export function chronoRecords(workouts: TrophyWorkout[]): Trophy[] {
     out.push({
       id: `chrono-${ref.key}`,
       kind: "chrono",
-      label: ref.label,
+      label: ref.label(lang),
       value: hms(best.duration_seconds!),
-      detail: `${km1(best.distance_km!)} le ${dateFr(best.date)}`,
+      detail: fill(mots(lang).chronoDetail, { km: km1(best.distance_km!, lang), date: dateFr(best.date, lang) }),
       date: best.date,
     });
   }
@@ -103,7 +108,7 @@ export function chronoRecords(workouts: TrophyWorkout[]): Trophy[] {
 }
 
 /** Records bruts : la plus longue sortie, le plus gros dénivelé. */
-export function personalRecords(workouts: TrophyWorkout[]): Trophy[] {
+export function personalRecords(workouts: TrophyWorkout[], lang: Lang = "fr"): Trophy[] {
   const runs = workouts.filter(isRunLike);
   const out: Trophy[] = [];
 
@@ -111,8 +116,8 @@ export function personalRecords(workouts: TrophyWorkout[]): Trophy[] {
     .reduce<TrophyWorkout | null>((a, b) => (!a || (b.distance_km ?? 0) > (a.distance_km ?? 0) ? b : a), null);
   if (longest) {
     out.push({
-      id: "record-distance", kind: "record", label: "Plus longue sortie",
-      value: km1(longest.distance_km!), detail: dateFr(longest.date), date: longest.date,
+      id: "record-distance", kind: "record", label: mots(lang).plusLongue,
+      value: km1(longest.distance_km!, lang), detail: dateFr(longest.date, lang), date: longest.date,
     });
   }
 
@@ -120,8 +125,8 @@ export function personalRecords(workouts: TrophyWorkout[]): Trophy[] {
     .reduce<TrophyWorkout | null>((a, b) => (!a || (b.elevation_gain_m ?? 0) > (a.elevation_gain_m ?? 0) ? b : a), null);
   if (climb) {
     out.push({
-      id: "record-denivele", kind: "record", label: "Plus gros dénivelé",
-      value: `${Math.round(climb.elevation_gain_m!)} m D+`, detail: dateFr(climb.date), date: climb.date,
+      id: "record-denivele", kind: "record", label: mots(lang).plusGrosDeniv,
+      value: fill(mots(lang).deniv, { n: fmtNombre(climb.elevation_gain_m, lang, 0) }), detail: dateFr(climb.date, lang), date: climb.date,
     });
   }
   return out;
@@ -140,7 +145,7 @@ const PALIERS_DPLUS: { m: number; tier: Tier }[] = [
  * grimé en trophée. Le total réel est rappelé en détail pour que le chiffre soit
  * vérifiable par l'athlète.
  */
-export function cumulativeMilestones(workouts: TrophyWorkout[]): Trophy[] {
+export function cumulativeMilestones(workouts: TrophyWorkout[], lang: Lang = "fr"): Trophy[] {
   const runs = workouts.filter(isRunLike);
   const totalKm = runs.reduce((s, w) => s + (w.distance_km ?? 0), 0);
   const totalD = runs.reduce((s, w) => s + (w.elevation_gain_m ?? 0), 0);
@@ -150,8 +155,8 @@ export function cumulativeMilestones(workouts: TrophyWorkout[]): Trophy[] {
     if (totalKm >= p.km) {
       out.push({
         id: `palier-km-${p.km}`, kind: "palier", tier: p.tier,
-        label: `${p.km.toLocaleString("fr-FR")} km parcourus`,
-        value: `${Math.round(totalKm).toLocaleString("fr-FR")} km`, detail: "Total enregistré",
+        label: fill(mots(lang).paliersKm, { n: fmtNombre(p.km, lang, 0) }),
+        value: `${fmtNombre(totalKm, lang, 0)} km`, detail: mots(lang).totalEnregistre,
       });
     }
   }
@@ -159,8 +164,8 @@ export function cumulativeMilestones(workouts: TrophyWorkout[]): Trophy[] {
     if (totalD >= p.m) {
       out.push({
         id: `palier-dplus-${p.m}`, kind: "palier", tier: p.tier,
-        label: `${p.m.toLocaleString("fr-FR")} m de D+`,
-        value: `${Math.round(totalD).toLocaleString("fr-FR")} m`, detail: "Total enregistré",
+        label: fill(mots(lang).paliersDplus, { n: fmtNombre(p.m, lang, 0) }),
+        value: `${fmtNombre(totalD, lang, 0)} m`, detail: mots(lang).totalEnregistre,
       });
     }
   }
@@ -183,7 +188,7 @@ function weekKey(iso: string): string {
  * En SEMAINES et non en jours : une série quotidienne pousse à courir blessé, ce
  * qu'un coach ne doit jamais récompenser.
  */
-export function longestStreak(workouts: TrophyWorkout[]): Trophy | null {
+export function longestStreak(workouts: TrophyWorkout[], lang: Lang = "fr"): Trophy | null {
   const weeks = [...new Set(workouts.filter(isRunLike).filter((w) => (w.distance_km ?? 0) > 0).map((w) => weekKey(w.date)))].sort();
   if (!weeks.length) return null;
 
@@ -196,14 +201,14 @@ export function longestStreak(workouts: TrophyWorkout[]): Trophy | null {
   if (best < 2) return null; // une semaine isolée n'est pas une série
   return {
     id: "serie-semaines", kind: "serie",
-    label: "Plus longue série", value: `${best} semaines`,
-    detail: `Sans interruption, jusqu'au ${dateFr(bestEnd)}`, date: bestEnd,
+    label: mots(lang).serie, value: fill(mots(lang).semaines, { n: best }),
+    detail: fill(mots(lang).serieDetail, { date: dateFr(bestEnd, lang) }), date: bestEnd,
     tier: best >= 52 ? "platine" : best >= 26 ? "or" : best >= 12 ? "argent" : "bronze",
   };
 }
 
 /** Meilleure semaine en volume — le repère de charge le plus parlant. */
-export function bestVolume(workouts: TrophyWorkout[]): Trophy | null {
+export function bestVolume(workouts: TrophyWorkout[], lang: Lang = "fr"): Trophy | null {
   const parSemaine = new Map<string, number>();
   for (const w of workouts.filter(isRunLike)) {
     const km = w.distance_km ?? 0;
@@ -214,8 +219,8 @@ export function bestVolume(workouts: TrophyWorkout[]): Trophy | null {
   if (!parSemaine.size) return null;
   const [semaine, km] = [...parSemaine.entries()].reduce((a, b) => (b[1] > a[1] ? b : a));
   return {
-    id: "volume-semaine", kind: "volume", label: "Meilleure semaine",
-    value: km1(km), detail: `Semaine du ${dateFr(semaine)}`, date: semaine,
+    id: "volume-semaine", kind: "volume", label: mots(lang).meilleureSemaine,
+    value: km1(km, lang), detail: fill(mots(lang).semaineDu, { date: dateFr(semaine, lang) }), date: semaine,
   };
 }
 
@@ -233,7 +238,7 @@ export type CourseConnue = { date?: unknown; distanceKm?: unknown; officielle?: 
  * moitié de sa distance : la même règle que la récupération d'après-course (`lib/coach/apresCourse`).
  * Un défi personnel (`officielle: false`) n'est pas une course. Une séance par jour au plus.
  */
-export function raceTrophies(workouts: TrophyWorkout[], courses: readonly CourseConnue[] = []): Trophy[] {
+export function raceTrophies(workouts: TrophyWorkout[], courses: readonly CourseConnue[] = [], lang: Lang = "fr"): Trophy[] {
   const parDate = new Map<string, TrophyWorkout>();
   const retenir = (w: TrophyWorkout) => {
     const d = String(w.date).slice(0, 10);
@@ -256,9 +261,9 @@ export function raceTrophies(workouts: TrophyWorkout[], courses: readonly Course
   const derniere = races.reduce((a, b) => (Date.parse(b.date) > Date.parse(a.date) ? b : a));
   return [{
     id: "courses-terminees", kind: "course",
-    label: races.length > 1 ? "Courses terminées" : "Première course",
+    label: races.length > 1 ? mots(lang).courses : mots(lang).premiereCourse,
     value: String(races.length),
-    detail: `Dernière : ${derniere.title || "course"} le ${dateFr(derniere.date)}`,
+    detail: fill(mots(lang).derniereCourse, { nom: derniere.title || mots(lang).courseParDefaut, date: dateFr(derniere.date, lang) }),
     date: derniere.date,
     tier: races.length >= 20 ? "platine" : races.length >= 10 ? "or" : races.length >= 3 ? "argent" : "bronze",
   }];
@@ -281,7 +286,7 @@ const hms2 = (sec: number) => {
  * Limite : une séance qui contient l'échauffement dans la même activité ne se lit pas
  * comme la distance — elle ne décerne rien plutôt que de deviner.
  */
-export function objectiveTrophies(workouts: TrophyWorkout[], objectifs: readonly ObjectifConnu[] = [], aujourdhui?: string): Trophy[] {
+export function objectiveTrophies(workouts: TrophyWorkout[], objectifs: readonly ObjectifConnu[] = [], aujourdhui?: string, lang: Lang = "fr"): Trophy[] {
   const out: Trophy[] = [];
   const vus = new Set<string>();
   for (const o of objectifs) {
@@ -299,11 +304,13 @@ export function objectiveTrophies(workouts: TrophyWorkout[], objectifs: readonly
       .sort((a, b) => Number(a.duration_seconds) - Number(b.duration_seconds))[0];
     if (!preuve) continue;
     vus.add(d);
-    const nom = String(o?.race ?? "").trim() || preuve.title || "objectif";
+    const nom = String(o?.race ?? "").trim() || preuve.title || mots(lang).objectifParDefaut;
     out.push({
-      id: `objectif-${d}`, kind: "course", label: "Objectif atteint",
+      id: `objectif-${d}`, kind: "course", label: mots(lang).objectifAtteint,
       value: hms2(Number(preuve.duration_seconds)),
-      detail: aVise ? `${nom} · visé ${hms2(vise)} · le ${dateFr(d)}` : `${nom} · le ${dateFr(d)}`,
+      detail: aVise
+        ? fill(mots(lang).objectifVise, { nom, vise: hms2(vise), date: dateFr(d, lang) })
+        : fill(mots(lang).objectifSansVise, { nom, date: dateFr(d, lang) }),
       date: d, tier: "or",
     });
   }
@@ -312,14 +319,14 @@ export function objectiveTrophies(workouts: TrophyWorkout[], objectifs: readonly
 
 /** Vitrine complète, du plus marquant au plus anecdotique. */
 export function computeTrophies(workouts: TrophyWorkout[], courses: readonly CourseConnue[] = [],
-  objectifs: readonly ObjectifConnu[] = [], aujourdhui?: string): Trophy[] {
+  objectifs: readonly ObjectifConnu[] = [], aujourdhui?: string, lang: Lang = "fr"): Trophy[] {
   const valides = workouts.filter((w) => w.date && Number.isFinite(Date.parse(w.date)));
   return [
-    ...objectiveTrophies(valides, objectifs, aujourdhui),
-    ...raceTrophies(valides, courses),
-    ...chronoRecords(valides),
-    ...personalRecords(valides),
-    ...cumulativeMilestones(valides),
-    ...[longestStreak(valides), bestVolume(valides)].filter((t): t is Trophy => !!t),
+    ...objectiveTrophies(valides, objectifs, aujourdhui, lang),
+    ...raceTrophies(valides, courses, lang),
+    ...chronoRecords(valides, lang),
+    ...personalRecords(valides, lang),
+    ...cumulativeMilestones(valides, lang),
+    ...[longestStreak(valides, lang), bestVolume(valides, lang)].filter((t): t is Trophy => !!t),
   ];
 }
