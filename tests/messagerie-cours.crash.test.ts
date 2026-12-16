@@ -121,8 +121,10 @@ const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//
   await test("la cadence vaut aussi pour les messages au coach (chacun envoie un e-mail)", () => {
     const coach = route.slice(route.indexOf("const { data: recentsCoach"), route.indexOf('user_id: user.id, type: "client_message"'));
     assert.match(coach, /\.eq\("type", "client_message"\)/);
-    assert.match(coach, /cadenceDepassee\(\(recentsCoach \?\? \[\]\)/);
-    assert.match(coach, /"cadence", 429/);
+    // La condition COMPLÈTE : une lecture en échec journalise, sinon la cadence dépassée REFUSE.
+    // (Une ancre partielle laissait passer `false && cadenceDepassee(...)`, relecture du 16/12/2026.)
+    assert.match(coach, /if \(eCadenceCoach\) console\.error\([^;]*\);\s*else if \(cadenceDepassee\(\(recentsCoach \?\? \[\]\)\.map\(\(r\) => r\.created_at\)\)\) \{\s*return echec\([^;]*"cadence", 429\);\s*\}/,
+      "la cadence des messages au coach ne refuse plus (condition neutralisée ou réponse changée)");
   });
   await test("chaque refus porte son code", () => {
     for (const c of ["vide", "pas_ami", "cadence", "panne", "introuvable"]) assert.match(route, new RegExp(`"${c}", \\d{3}`), `aucun refus « ${c} »`);

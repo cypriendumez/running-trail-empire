@@ -25,7 +25,7 @@ import {
   avancerGps, classerErreurGps, signalPerdu, echantillonnerTrace, seuilMouvement, haversineM,
   ETAT_INITIAL, VITESSE_MAX_MPS, SIGNAL_PERDU_MS, POINTS_TRACE_MAX, type EtatGps, type PointGps,
 } from "../src/lib/enregistrer/gps";
-import { envoyerAttente, mettreEnAttente, lireAttente } from "../src/lib/courses/horsLigne";
+import { envoyerAttente, mettreEnAttente, lireAttente, reponseEnvoi } from "../src/lib/courses/horsLigne";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void | Promise<void>) {
@@ -174,6 +174,31 @@ function rejouer(points: PointGps[], etat: EtatGps = ETAT_INITIAL) {
     assert.match(fa, /if \(abandonnees > 0\) toast\.error\(t\.abandon/, "l'écran ne dit plus qu'une course a été abandonnée");
   });
 
+  await test("SESSION EXPIRÉE (401/403) : la course est gardée, jamais « trop courte ou incohérente »", async () => {
+    assert.deepEqual(reponseEnvoi(401, false), { ok: false, session: true });
+    assert.deepEqual(reponseEnvoi(403, false), { ok: false, session: true });
+    assert.equal(reponseEnvoi(400, false).refusee, true, "une course invalide (400) reste un refus");
+    assert.equal(reponseEnvoi(422, false).refusee, true);
+    assert.equal(reponseEnvoi(500, false).refusee, false);
+    assert.deepEqual(reponseEnvoi(200, true), { ok: true });
+    assert.equal(reponseEnvoi(200, false).ok, false, "200 sans `ok` n'est pas un enregistrement");
+    const st = stockage();
+    mettreEnAttente(st, corps);
+    let session = false, abandon = 0;
+    for (let i = 0; i < 5; i++) { const r = await envoyerAttente(st, async () => reponseEnvoi(401, false)); session ||= r.session; abandon += r.abandonnees; }
+    assert.equal(lireAttente(st).length, 1, "la course a été jetée sur une session expirée");
+    assert.equal(lireAttente(st)[0].tentatives, 0, "une session expirée a compté comme un refus");
+    assert.equal(abandon, 0); assert.equal(session, true, "l'écran ne saura pas qu'il faut se reconnecter");
+    // Les deux écrans passent par là.
+    const fa = codeNu("src/components/courses/FileAttenteCourses.tsx");
+    assert.match(fa, /return reponseEnvoi\(r\.status, Boolean\(/);
+    assert.match(fa, /if \(session\) toast\.error\(t\.session/);
+    const ecran = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+    const i401 = ecran.indexOf("if (r.status === 401 || r.status === 403) { mettreEnAttente(st, corps); effacerEnCours(st); toast.error(d[\"t.session\"]");
+    assert.ok(i401 > 0, "l'écran Enregistrer ne garde plus la course sur une session expirée");
+    assert.ok(i401 < ecran.indexOf("if (r.status >= 400 && r.status < 500) { toast.error(j.code"), "le 401 est jugé APRÈS le refus générique");
+  });
+
   console.log("\nRoute /api/workouts/log");
   const route = codeNu("src/app/api/workouts/log/route.ts");
   await test("la route sous-échantillonne le tracé au lieu de le couper", () => {
@@ -219,7 +244,7 @@ function rejouer(points: PointGps[], etat: EtatGps = ETAT_INITIAL) {
   await test("les nouveaux textes existent dans les 5 langues", async () => {
     const { GX } = await import("../src/components/ghost-runner/ghostI18n");
     for (const lg of ["fr", "en", "de", "es", "pt"]) {
-      for (const k of ["st.refus", "st.perdu", "st.ecran", "t.tropCourt", "t.gpsTrouve", "t.incoherente"]) {
+      for (const k of ["st.refus", "st.perdu", "st.ecran", "t.tropCourt", "t.gpsTrouve", "t.incoherente", "t.session"]) {
         assert.ok((GX[lg]?.[k] ?? "").length > 20, `${lg} : « ${k} » manque`);
       }
     }

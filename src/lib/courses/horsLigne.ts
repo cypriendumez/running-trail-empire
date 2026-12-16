@@ -86,6 +86,20 @@ export const retirerAttente = (st: Stockage | null | undefined, id: string): voi
   ecrire(st, CLE_ATTENTE, lireAttente(st).filter((c) => c.id !== id));
 };
 
+export type ReponseEnvoi = { ok: boolean; refusee?: boolean; session?: boolean };
+
+/**
+ * Classe la réponse de `/api/workouts/log` (16/12/2026). ⚠️ 401 / 403 = SESSION EXPIRÉE, pas
+ * une course invalide : comptées comme « refusées », trois essais suffisaient à jeter la course
+ * avec le message « trop courte ou incohérente ». Elles sont gardées, et l'écran dit de se
+ * reconnecter. Seuls les autres 4xx (la route juge la course invalide) sont des refus.
+ */
+export function reponseEnvoi(statut: number, corpsOk: boolean): ReponseEnvoi {
+  if (statut >= 200 && statut < 300 && corpsOk) return { ok: true };
+  if (statut === 401 || statut === 403) return { ok: false, session: true };
+  return { ok: false, refusee: statut >= 400 && statut < 500 };
+}
+
 /**
  * Renvoie la file, une course à la fois, dans l'ordre. `envoyer` renvoie vrai si le serveur
  * a ACCEPTÉ (réponse ok). Une réponse refusée (4xx : course invalide) sort la course de la
@@ -94,14 +108,16 @@ export const retirerAttente = (st: Stockage | null | undefined, id: string): voi
  */
 export async function envoyerAttente(
   st: Stockage | null | undefined,
-  envoyer: (corps: CourseEnAttente["corps"]) => Promise<{ ok: boolean; refusee?: boolean }>,
-): Promise<{ envoyees: number; restantes: number; abandonnees: number }> {
-  let envoyees = 0, abandonnees = 0;
+  envoyer: (corps: CourseEnAttente["corps"]) => Promise<ReponseEnvoi>,
+): Promise<{ envoyees: number; restantes: number; abandonnees: number; session: boolean }> {
+  let envoyees = 0, abandonnees = 0, session = false;
   for (const c of lireAttente(st)) {
-    let r: { ok: boolean; refusee?: boolean };
+    let r: ReponseEnvoi;
     try { r = await envoyer(c.corps); }
     catch { break; } // réseau absent : on garde tout, on réessaiera
     if (r.ok) { retirerAttente(st, c.id); envoyees++; continue; }
+    // Session expirée : rien n'est compté, tout est gardé ; l'appelant demande de se reconnecter.
+    if (r.session) { session = true; break; }
     // ⚠️ UNE PANNE DU SERVEUR (5xx) N'EST PAS UN REFUS (16/12/2026) : elle comptait comme une
     // tentative refusée, et trois pannes d'affilée JETAIENT la course. On la garde, comme sans
     // réseau, et on arrête le tour.
@@ -115,5 +131,5 @@ export async function envoyerAttente(
     // et le coureur l'attendait dans son historique. L'appelant le dit à l'écran.
     abandonnees += avant.length - maj.length;
   }
-  return { envoyees, restantes: lireAttente(st).length, abandonnees };
+  return { envoyees, restantes: lireAttente(st).length, abandonnees, session };
 }
