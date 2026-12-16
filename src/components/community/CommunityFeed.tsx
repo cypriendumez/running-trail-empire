@@ -217,11 +217,14 @@ const memoire = new Map<Cle, { items: Item[]; at: number }>();
 const enVol = new Map<Cle, Promise<Item[]>>();
 const frais = (k: Cle) => { const m = memoire.get(k); return !!m && Date.now() - m.at < FRAICHEUR_MS; };
 /**
- * En panne, la mémoire n'est ressortie que si elle a moins de trois heures : au-delà, ce
+ * En panne, la mémoire n'est ressortie que si elle a moins de 24 heures : au-delà, ce
  * n'est plus l'actu du jour, et l'écran dit « aucune actualité » plutôt que de la présenter
  * comme fraîche (c'était le défaut d'origine sous un autre chemin).
+ * ⚠️ Même limite que le fil servi à l'ouverture (`FRAIS_IMMEDIAT_MS`, 24 h, 16/12/2026) :
+ * à trois heures, un fil de vingt heures affiché tout de suite DISPARAISSAIT de l'écran
+ * dès que son rafraîchissement échouait.
  */
-const SECOURS_MAX_MS = 3 * 3600 * 1000;
+const SECOURS_MAX_MS = 24 * 3600 * 1000;
 const secours = (k: Cle): Item[] => { const m = memoire.get(k); return m && Date.now() - m.at < SECOURS_MAX_MS ? m.items : []; };
 function lireRubrique(c: Cat, l: Lang, forcer = false): Promise<Item[]> {
   const k = cleDe(c, l);
@@ -249,8 +252,8 @@ export function CommunityFeed({ initial, initialAt, langueInitiale = "fr" }: { i
   const { t, lang } = useT();
   const tr = (k: string) => L[lang]?.[k] ?? L.fr[k] ?? k;
   // Le fil du serveur remplace une mémoire qui n'est plus fraîche. Il est daté de SA collecte
-  // (`initialAt`, 16/12/2026) : le serveur sert désormais tout de suite un fil de moins d'une
-  // heure ; s'il a plus de dix minutes, le navigateur le redemande aussitôt, en arrière-plan.
+  // (`initialAt`, 16/12/2026) : le serveur sert désormais tout de suite un fil de moins de
+  // 24 heures ; s'il a plus de dix minutes, le navigateur le redemande aussitôt, en arrière-plan.
   if (initial?.length && !frais(cleDe("all", langueInitiale))) memoire.set(cleDe("all", langueInitiale), { items: initial, at: initialAt ?? Date.now() });
   const [cat, setCat] = useState<Cat>("all");
   // ⚠️ Au rendu serveur, `memoire` (niveau du module) est partagée entre les requêtes : la lire

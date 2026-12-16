@@ -115,8 +115,9 @@ test("le navigateur redemande une rubrique gardée depuis plus de dix minutes", 
   assert.match(c, /if \(!forcer && frais\(k\)\) return Promise\.resolve/);
   assert.match(c, /if \(deja && !forcer && frais\(k\)\) \{ setRafraichit\(false\); return; \}/, "une mémoire périmée n'est plus redemandée");
   assert.match(c, /if \(courante\.current === k\)/, "une réponse tardive écrase la rubrique affichée");
-  // En panne, un fil de plus de trois heures n'est plus ressorti comme s'il était du jour.
-  assert.match(c, /const SECOURS_MAX_MS = 3 \* 3600 \* 1000;/);
+  // En panne, un fil de plus de 24 heures n'est plus ressorti comme s'il était du jour ;
+  // en deçà, il reste à l'écran (même limite que le fil servi à l'ouverture, 16/12/2026).
+  assert.match(c, /const SECOURS_MAX_MS = 24 \* 3600 \* 1000;/);
   assert.match(c, /return items\.length \? items : secours\(k\);/, "une panne réaffiche un fil périmé sans limite");
   assert.match(c, /\.catch\(\(\) => secours\(k\)\)/, "une panne réaffiche un fil périmé sans limite");
   // L'application laissée ouverte sur la page : au retour au premier plan, on redemande.
@@ -265,8 +266,10 @@ test("la route, la page et le navigateur demandent le fil de LA langue de l'util
     const ok = async (_c: unknown, _l: unknown, tranche: number) => { vus.push(tranche); return [art(1, "u-Trail", "fr")]; };
     assert.equal((await filActualites("ultra", "fr", t0, ok)).length, 1);
     assert.equal((await filActualites("ultra", "fr", t0 + 3600_000, panne))[0].source, "u-Trail", "la panne vide le fil malgré une collecte réussie");
-    // Trois heures plus tard, ce n'est plus l'actu du jour : l'échec est dit, pas maquillé.
-    await assert.rejects(filActualites("ultra", "fr", t0 + 4 * 3600_000, panne), /aucun flux/, "un secours de plus de trois heures est servi");
+    // Vingt heures plus tard, le fil de la veille reste servi en panne (comme à l'ouverture de la page).
+    assert.equal((await filActualites("ultra", "fr", t0 + 20 * 3600_000, panne))[0].source, "u-Trail", "en panne, un fil de 20 h disparaît alors qu'il est servi à l'ouverture");
+    // Vingt-cinq heures plus tard, ce n'est plus l'actu du jour : l'échec est dit, pas maquillé.
+    await assert.rejects(filActualites("ultra", "fr", t0 + 25 * 3600_000, panne), /aucun flux/, "un secours de plus de 24 heures est servi");
     // Une nouvelle tranche toutes les quinze minutes : 9 h 00 et 9 h 16 ne partagent pas la collecte.
     await filActualites("ultra", "fr", t0 + 16 * 60_000, ok);
     assert.notEqual(vus[0], vus[1]);
