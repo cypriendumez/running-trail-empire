@@ -242,8 +242,8 @@ async function main() {
     assert.equal(clePredictions("test", false), "perf.predDescTest");
     assert.match(src, /tr\(fitness\?\.testVmaExclu \|\| fitness\?\.douleurActive \? "perf\.emptyDescSansTest" : "perf\.emptyDesc"\)/, "l'état vide du Profil invite au test un coureur exempté");
     // Lisible sur le blanc de la carte : zinc-300 ≈ 1,5:1, zinc-400 ≈ 2,6:1, zinc-500 ≈ 4,8:1 (4,5 exigés).
-    // Depuis le 16/12/2026, « VMA à remesurer » passe avant (après une coupure, sans mesure depuis) : il ne cite le test que s'il est permis et qu'aucune douleur n'est active.
-    assert.match(src, /<p className="text-zinc-500 text-sm">\{tr\("perf\.emptyTitle"\)\}<\/p>\s*<p className="text-zinc-500 text-xs mt-1">\{fitness\?\.aRemesurer \? tr\(fitness\?\.testVmaExclu \|\| fitness\?\.douleurActive \? "perf\.aRemesurer" : "perf\.aRemesurerAvecTest", \{ km: EFFORT_MIN_KM, pct: Math\.round\(EFFORT_PART_FC_MAX \* 100\) \}\) : tr\(fitness\?\.testVmaExclu/, "l'état vide du Profil est illisible sur fond blanc");
+    // Depuis le 16/12/2026, « VMA à remesurer » passe avant (après une coupure, sans mesure depuis) : ce qui la remesurera suit la décision du test (lib/coach/remesureVma).
+    assert.match(src, /<p className="text-zinc-500 text-sm">\{tr\("perf\.emptyTitle"\)\}<\/p>\s*<p className="text-zinc-500 text-xs mt-1">\{fitness\?\.aRemesurer \? `\$\{tr\("perf\.aRemesurer"\)\} \$\{REMESURE_T\[lang\]\[fitness\?\.remesure \?\? "plus-tard"\]\}` : tr\(fitness\?\.testVmaExclu/, "l'état vide du Profil est illisible sur fond blanc");
     assert.match(src, /tr\(clePredictions\(vmaSource, !!\(fitness\?\.testVmaExclu \|\| fitness\?\.douleurActive\)\)\)/, "la légende des prédictions ne lit plus l'exemption");
   });
 

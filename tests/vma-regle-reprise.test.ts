@@ -212,7 +212,7 @@ test("douleur active : le motif du plan n'invite pas au test (5 langues) ; coach
     assert.match(m?.fr ?? "", /quand la douleur sera passée/, "le motif dit quand le test viendra");
   }
   // « À remesurer » sans douleur et test permis : le test est cité comme moyen de remesurer.
-  assert.match(motifVma({ testPerime: null, aRemesurer: true, test: "propose" })?.fr ?? "", /effort continu d'au moins 2 km à fond \(fréquence cardiaque moyenne d'au moins 85 % de ta FC max\), ou un test VMA/);
+  assert.match(motifVma({ testPerime: null, aRemesurer: true, test: "propose" })?.fr ?? "", /effort soutenu et continu d'au moins 2 km avec la fréquence cardiaque \(moyenne d'au moins 85 % de ta FC max\), ou un test VMA/);
   // Le coach lit les douleurs actives ; sa consigne le dit.
   const c = code("src/lib/ai/coachContext.ts");
   assert.match(c, /testVmaPermis\(\{ interdit: noMaxEffort \|\| !!marcheCourse \|\| aptitudeAttente, douleurActive: pains\.length > 0,/, "le coach ne lit plus les douleurs pour le test");
@@ -223,7 +223,13 @@ test("douleur active : le motif du plan n'invite pas au test (5 langues) ; coach
   assert.match(page, /const douleurActive = douleur\.active \|\| douleur\.error != null;/, "le Profil ne lit plus les douleurs");
   assert.match(page, /testPerime, aRemesurer, douleurActive,/, "le Profil ne passe plus l'état des douleurs");
   assert.match(code("src/components/profile/ProfileSettings.tsx"), /tr\(fitness\?\.douleurActive \? "perf\.testApresDouleur" : "perf\.refaisTest"\)/, "le Profil invite au test sur une douleur");
-  assert.match(code("src/components/profile/ProfileSettings.tsx"), /tr\(fitness\?\.testVmaExclu \|\| fitness\?\.douleurActive \? "perf\.aRemesurer" : "perf\.aRemesurerAvecTest"/, "« à remesurer » cite le test sur une douleur");
+  // « À remesurer » : le Profil et la tuile prennent le mode décidé côté serveur avec la règle du test.
+  assert.match(code("src/components/profile/ProfileSettings.tsx"), /\$\{tr\("perf\.aRemesurer"\)\} \$\{REMESURE_T\[lang\]\[fitness\?\.remesure \?\? "plus-tard"\]\}/, "« à remesurer » du Profil ne suit plus la décision du test");
+  assert.match(page, /remesure: modeRemesureDe\(\.\.\.lectSante\)/, "le Profil ne passe plus le mode de remesure");
+  const dash = code("src/app/dashboard/page.tsx");
+  assert.match(dash, /const remesureVma = modeRemesureDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes\);/, "la tuile ne lit plus la décision du test");
+  assert.match(dash, /remesureVma=\{remesureVma\}/);
+  assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /\$\{t\("dash\.vma\.aRemesurer"\)\} \$\{REMESURE_T\[lang\]\[remesureVma\]\}/, "la tuile ne suit plus la décision du test");
 });
 
 test("« à remesurer » : le texte promet ce qui remesure VRAIMENT (≥ 2 km continus avec la FC)", () => {
@@ -233,16 +239,17 @@ test("« à remesurer » : le texte promet ce qui remesure VRAIMENT (≥ 2 km co
   assert.doesNotMatch(tous, /séance dure, avec la fréquence|hard session, with heart rate|harte Einheit mit Herzfrequenz|sesión dura, con frecuencia|sessão dura, com frequência/, "la « séance dure » est de retour");
   const f = code("src/lib/running/fitness.ts");
   assert.match(f, /export const EFFORT_MIN_KM = 2;/);
-  assert.match(code("src/lib/i18n/translations.ts"), /effort continu d'au moins 2 km à fond \(fréquence cardiaque moyenne d'au moins 85 % de ta FC max\)/);
-  // « À fond » et le seuil de FC dans les 5 langues : un footing de 5 km ne doit pas paraître suffire.
-  const motif = motifVma({ testPerime: null, aRemesurer: true, test: "non" })!;
-  for (const l of ["fr", "en", "de", "es", "pt"] as const)
+  // Une seule source pour le motif, le Profil et la tuile (lib/coach/remesureVma) : « soutenu », pas « à fond ».
+  const motif = motifVma({ testPerime: null, aRemesurer: true, test: "apres-reprise" })!;
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
     assert.match(motif[l], /85 ?%/, `${l} : le motif ne dit plus la FC moyenne exigée`);
-  assert.match(motif.fr, /à fond/);
-  for (const [f, n] of [["src/lib/i18n/translations.ts", 5], ["src/components/profile/ProfileSettings.tsx", 10], ["src/app/methode/methodeI18n.ts", 5]] as const) {
-    const vus = (code(f).match(/(d'au moins|at least|mindestens|al menos|pelo menos) (2|\{km\}|\$\{EFFORT_MIN_KM\}) km (à fond|run hard|mit voller Kraft|a tope|a fundo) \(/g) ?? []).length;
-    assert.equal(vus, n, `${f} : ${vus} texte(s) « à remesurer » précisent l'effort à fond, ${n} attendus`);
+    assert.doesNotMatch(motif[l], /à fond|run hard|voller Kraft|a tope|a fundo/, `${l} : « à fond » est de retour (le critère est un effort soutenu)`);
   }
+  assert.match(motif.fr, /effort soutenu et continu d'au moins 2 km/);
+  const methode = code("src/app/methode/methodeI18n.ts");
+  assert.equal((methode.match(/(effort soutenu et continu|sustained, continuous effort|zügige, durchgehende Belastung|esfuerzo sostenido y continuo|esforço sustentado e contínuo) (d'au moins|of at least|von mindestens|de al menos|de pelo menos) \$\{EFFORT_MIN_KM\} km/g) ?? []).length, 5, "la page Méthode ne dit plus « soutenu » dans les 5 langues");
+  for (const f of ["src/lib/i18n/translations.ts", "src/components/profile/ProfileSettings.tsx", "src/app/methode/methodeI18n.ts", "src/lib/coach/remesureVma.ts"])
+    assert.doesNotMatch(code(f), /km (à fond|run hard|mit voller Kraft|a tope|a fundo) \(/, `${f} : « à fond » est de retour`);
 });
 
 test("la même VMA partout : aucune lecture de `vma_kmh` brut hors des sources (relecture du 16/12/2026)", () => {

@@ -12,14 +12,13 @@
 //  `test` dit ce qui est permis : « propose », « apres-reprise » (le test viendra après la reprise),
 //  « apres-douleur » (il viendra quand la douleur sera passée), « non » (pas permis : on n'en parle pas).
 //
-//  Ce qui remesure la VMA, c'est ce que `meilleurEffort` retient VRAIMENT : une course ou un effort continu
-//  d'au moins EFFORT_MIN_KM km avec la FC (moyenne d'au moins 85 % de la FC max), ou un test VMA. « Une
-//  séance dure » ne suffit pas : un fractionné, en moyenne, reste sous ce seuil.
+//  Ce qui remesure la VMA « à remesurer » (et ce qu'on en dit selon le cadre de santé) : lib/coach/remesureVma.
 // ─────────────────────────────────────────────────────────────────────────────
 import type { Lang } from "@/lib/i18n/translations";
 import { tr, type I18nText } from "@/lib/i18n/multi";
 import { formatDateCivile } from "@/lib/time/fuseau";
-import { EFFORT_MIN_KM, EFFORT_PART_FC_MAX, JOURS_TEST_VMA, type TestPerime } from "@/lib/running/fitness";
+import { JOURS_TEST_VMA, type TestPerime } from "@/lib/running/fitness";
+import { REMESURE_T, type ModeRemesure } from "@/lib/coach/remesureVma";
 
 type Raison = TestPerime["raison"];
 export type TestVmaPermis = "propose" | "apres-reprise" | "apres-douleur" | "non";
@@ -30,11 +29,9 @@ type Textes = {
   apresReprise: string;
   apresDouleur: string;
   aRemesurer: string;
-  /** Ce qui la remesure, avec ou sans le test (selon `test`). */
-  mesure: (avecTest: boolean) => string;
 };
 
-const N = JOURS_TEST_VMA, K = EFFORT_MIN_KM, P = Math.round(EFFORT_PART_FC_MAX * 100);
+const N = JOURS_TEST_VMA;
 
 export const VMA_T: Record<Lang, Textes> = {
   fr: {
@@ -44,7 +41,6 @@ export const VMA_T: Record<Lang, Textes> = {
     apresReprise: " : un nouveau test te sera proposé une fois la reprise passée",
     apresDouleur: " : un nouveau test te sera proposé quand la douleur sera passée",
     aRemesurer: "VMA à remesurer depuis ta reprise : aucune allure n'est chiffrée",
-    mesure: (t) => ` tant qu'une course ou un effort continu d'au moins ${K} km à fond (fréquence cardiaque moyenne d'au moins ${P} % de ta FC max)${t ? ", ou un test VMA," : ""} ne l'a pas mesurée`,
   },
   en: {
     raison: { age: `it is more than ${N} days old`, arret: "it predates your last break", blessure: "it predates your last reported pain", "sans-date": "it has no date" },
@@ -53,7 +49,6 @@ export const VMA_T: Record<Lang, Textes> = {
     apresReprise: ": a new test will be offered once your comeback is over",
     apresDouleur: ": a new test will be offered once the pain has gone",
     aRemesurer: "MAS to be measured again since your comeback: no pace is set",
-    mesure: (t) => ` until a race or a continuous effort of at least ${K} km run hard (average heart rate at least ${P}% of your max)${t ? ", or a MAS test," : ""} has measured it`,
   },
   de: {
     raison: { age: `er ist älter als ${N} Tage`, arret: "er liegt vor deiner letzten Pause", blessure: "er liegt vor deinem zuletzt gemeldeten Schmerz", "sans-date": "er hat kein Datum" },
@@ -62,7 +57,6 @@ export const VMA_T: Record<Lang, Textes> = {
     apresReprise: ": ein neuer Test wird dir nach dem Wiedereinstieg vorgeschlagen",
     apresDouleur: ": ein neuer Test wird dir vorgeschlagen, sobald der Schmerz vorbei ist",
     aRemesurer: "vVO₂max seit deinem Wiedereinstieg neu zu messen: kein Tempo wird beziffert",
-    mesure: (t) => `, bis ein Wettkampf oder eine durchgehende Belastung von mindestens ${K} km mit voller Kraft (Durchschnittspuls mindestens ${P} % deiner maximalen Herzfrequenz)${t ? " oder ein vVO₂max-Test" : ""} sie gemessen hat`,
   },
   es: {
     raison: { age: `tiene más de ${N} días`, arret: "es anterior a tu último parón", blessure: "es anterior a tu último dolor declarado", "sans-date": "no tiene fecha" },
@@ -71,7 +65,6 @@ export const VMA_T: Record<Lang, Textes> = {
     apresReprise: ": se te propondrá un nuevo test cuando termine la vuelta",
     apresDouleur: ": se te propondrá un nuevo test cuando el dolor haya pasado",
     aRemesurer: "VAM por volver a medir desde tu vuelta: ningún ritmo se cifra",
-    mesure: (t) => ` hasta que una carrera o un esfuerzo continuo de al menos ${K} km a tope (frecuencia cardiaca media de al menos el ${P} % de tu FC máxima)${t ? ", o un test de VAM," : ""} la haya medido`,
   },
   pt: {
     raison: { age: `tem mais de ${N} dias`, arret: "é anterior à tua última paragem", blessure: "é anterior à tua última dor declarada", "sans-date": "não tem data" },
@@ -80,7 +73,6 @@ export const VMA_T: Record<Lang, Textes> = {
     apresReprise: ": um novo teste ser-te-á proposto quando o regresso terminar",
     apresDouleur: ": um novo teste ser-te-á proposto quando a dor tiver passado",
     aRemesurer: "VAM por voltar a medir desde o teu regresso: nenhum ritmo é cifrado",
-    mesure: (t) => ` até uma prova ou um esforço contínuo de pelo menos ${K} km a fundo (frequência cardíaca média de pelo menos ${P} % da tua FC máxima)${t ? ", ou um teste de VAM," : ""} a ter medido`,
   },
 };
 
@@ -98,7 +90,10 @@ export function testVmaPermis(i: { interdit: boolean; douleurActive: boolean; en
 }
 
 /** Le motif du plan, ou `null`. */
-export function motifVma(i: { testPerime: TestPerime | null; aRemesurer: boolean; test: TestVmaPermis }): I18nText | null {
+/** Sans mode explicite (appelants qui n'en savent pas plus), il se déduit du seul `test` — jamais un effort décrit à qui le test n'est pas permis. */
+const MODE_PAR_TEST: Record<TestVmaPermis, ModeRemesure> = { propose: "effort-test", "apres-reprise": "effort", "apres-douleur": "douleur", non: "plus-tard" };
+
+export function motifVma(i: { testPerime: TestPerime | null; aRemesurer: boolean; test: TestVmaPermis; remesure?: ModeRemesure }): I18nText | null {
   const morceaux: ((l: Lang) => string)[] = [];
   const t = i.testPerime;
   if (t) {
@@ -106,8 +101,10 @@ export function motifVma(i: { testPerime: TestPerime | null; aRemesurer: boolean
     morceaux.push((l) => VMA_T[l].perime(t.date ? formatDateCivile(t.date, l, { day: "numeric", month: "long", year: "numeric" }) : "", VMA_T[l].raison[t.raison])
       + (i.aRemesurer ? "" : suite(l, i.test)));
   }
-  // « À remesurer » : le test n'est cité comme moyen que s'il est proposé MAINTENANT (jamais sur une douleur active).
-  if (i.aRemesurer) morceaux.push((l) => VMA_T[l].aRemesurer + VMA_T[l].mesure(i.test === "propose") + (i.test === "propose" ? "" : suite(l, i.test)));
+  // « À remesurer » : ce qui la remesurera suit la décision du test (lib/coach/remesureVma) ; aucun effort intense
+  // n'est décrit sur une douleur active, à qui l'effort maximal est interdit, ni en marche-course.
+  const mode = i.remesure ?? MODE_PAR_TEST[i.test];
+  if (i.aRemesurer) morceaux.push((l) => `${VMA_T[l].aRemesurer}. ${REMESURE_T[l][mode]}`);
   if (!morceaux.length) return null;
   return tr((l) => morceaux.map((m) => m(l)).join(" ; "));
 }

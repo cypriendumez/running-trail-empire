@@ -15,6 +15,7 @@
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
+import { modeRemesure, type ModeRemesure } from "@/lib/coach/remesureVma";
 
 type Lecteur = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Lecture = { data?: unknown; error?: unknown };
@@ -46,6 +47,23 @@ export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?:
   if (effortMaximalInterdit((profil?.data as { health_conditions?: unknown } | null)?.health_conditions)) return true;
   const etat = (etatCoach.data as { data?: { marcheCourse?: { etape?: unknown } | null; repriseArret?: unknown; douleurActive?: unknown } } | null)?.data;
   return typeof etat?.marcheCourse?.etape === "number" || typeof etat?.repriseArret === "string" || etat?.douleurActive === true;
+}
+
+/**
+ * CE QUI REMESURERA LA VMA « À REMESURER », pour les écrans (Profil, tuile du tableau de bord), sur les MÊMES
+ * lectures que la règle du test : une panne ne décrit aucun effort (« plus-tard ») ; puis effort maximal
+ * interdit ou avis médical, douleur active, marche-course (lib/coach/remesureVma) ; sinon l'effort soutenu, avec
+ * le test seulement s'il n'est pas à éviter (16/12/2026).
+ */
+export function modeRemesureDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture, douleur?: LectureDouleur): ModeRemesure {
+  if (aptitude.error || etatCoach.error || profil?.error || douleur?.error) return "plus-tard";
+  const etat = (etatCoach.data as { data?: { marcheCourse?: { etape?: unknown } | null; douleurActive?: unknown } } | null)?.data;
+  return modeRemesure({
+    medecin: avisMedicalEnAttenteDe(aptitude) || effortMaximalInterdit((profil?.data as { health_conditions?: unknown } | null)?.health_conditions),
+    douleurActive: !!douleur?.active || etat?.douleurActive === true,
+    marcheCourse: typeof etat?.marcheCourse?.etape === "number",
+    testPropose: !testVmaAEviterDe(aptitude, etatCoach, profil, douleur),
+  });
 }
 
 /**

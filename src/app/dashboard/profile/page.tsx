@@ -14,7 +14,7 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
-import { lecturesSante, testVmaAEviterDe } from "@/lib/health/testVmaAEviter";
+import { lecturesSante, testVmaAEviterDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const generateMetadata = metadataTitre("monProfil");
@@ -123,7 +123,7 @@ export default async function ProfilePage() {
       shoes={shoes ?? []}
       goals={objectifs}
       stats={stats}
-      fitness={{ estimatedVma, vmaSource, testVmaExclu, testPerime, aRemesurer, douleurActive, fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
+      fitness={{ estimatedVma, vmaSource, testVmaExclu, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
       userId={user!.id}
       catalogue={indexLeger()}
       etatAbo={litEtatAbo((ligneAbo as { data?: unknown } | null)?.data ?? null)}

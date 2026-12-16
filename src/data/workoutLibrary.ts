@@ -210,8 +210,9 @@ export function pickWorkouts(opts: { level?: Level; goal?: Goal; categories?: Wo
 }
 
 // Catalogue condensé (texte) à injecter dans le prompt : l'IA pioche et adapte.
-export function buildSessionCatalog(opts: { level?: Level; goal?: Goal } = {}): string {
-  const picked = pickWorkouts(opts);
+/** `sansTest` : sans la catégorie « test » (efforts maximaux), quand le test VMA n'est pas proposé (16/12/2026). */
+export function buildSessionCatalog(opts: { level?: Level; goal?: Goal; sansTest?: boolean } = {}): string {
+  const picked = pickWorkouts(opts).filter((w) => !(opts.sansTest && w.category === "test"));
   const byCat = new Map<WorkoutCategory, WorkoutTemplate[]>();
   for (const w of picked) { const a = byCat.get(w.category) ?? []; a.push(w); byCat.set(w.category, a); }
   const order: WorkoutCategory[] = ["recovery", "endurance", "long", "tempo", "threshold", "vo2max", "speed", "hills", "race_specific", "trail", "strength", "drills", "cross", "test"];

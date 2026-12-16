@@ -16,6 +16,7 @@ import Link from "next/link";
 import type { UserProfile, HRVData, Workout } from "@/types";
 import { robustWeeklyKm } from "@/lib/running/volume";
 import { racePredictions, fmtPaceSec, fmtTime } from "@/lib/running/fitness";
+import { REMESURE_T, type ModeRemesure } from "@/lib/coach/remesureVma";
 import { TaperingWidget } from "@/components/dashboard/TaperingWidget";
 import { WeatherChip } from "@/components/dashboard/WeatherChip";
 import { SessionFeedback, type ChaussureGarage } from "@/components/dashboard/SessionFeedback";
@@ -90,6 +91,8 @@ interface Props {
   sourceVma?: SourceVma | null;
   /** Le test enregistré ne règle plus les allures (règle du 16/12/2026) : sa date et pourquoi. */
   testVmaPerime?: { date: string | null; raison: string } | null;
+  /** Ce qui remesurera une VMA « à remesurer », décidé côté serveur avec la règle du test (`modeRemesureDe`). */
+  remesureVma?: ModeRemesure;
   loadRisk?: { acwr: number; monotony: number; deload: boolean; level: string; reason: string; base?: boolean };
   /** Série calculée à la lecture (lib/streak) — jamais stockée, donc réparable. */
   streak?: StreakResult | null;
@@ -214,7 +217,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, montreReliee = false, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
+export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, montreReliee = false, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -1149,7 +1152,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             <div className="flex flex-col items-center justify-center py-8 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-50"><Gauge className="h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} /></div>
               {/* Après une coupure ou une blessure, sans mesure depuis : on le DIT, on ne fabrique rien (16/12/2026). */}
-              <p className="max-w-[210px] text-xs text-zinc-400">{sourceVma?.type === "aRemesurer" ? t("dash.vma.aRemesurer") : t("dash.vma.empty")}</p>
+              <p className="max-w-[210px] text-xs text-zinc-400">{sourceVma?.type === "aRemesurer" ? `${t("dash.vma.aRemesurer")} ${REMESURE_T[lang][remesureVma]}` : t("dash.vma.empty")}</p>
               {testVmaPerime && <p className="mt-1 max-w-[210px] text-[11px] text-amber-700">{t("dash.vma.testPerime", { d: testVmaPerime.date ? formatDateCivile(testVmaPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "—" })}</p>}
             </div>
           )}

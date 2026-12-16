@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
+import { modeRemesure, REMESURE_T } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { vmaDesSeances, acclimatationDesSeances, joursChaudsDesSeances, repriseVma, vmaAffichee } from "@/lib/dashboard/vmaAffichee";
@@ -1278,7 +1279,6 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const libGoal: Goal = !objective ? "general"
     : (/trail|utmb|ultra|vertical|\bkv\b|montagne/i.test(objective.race) || (objective.distanceKm ?? 0) > 45) ? ((objective.distanceKm ?? 0) > 60 ? "ultra" : "trail")
     : (objective.distanceKm ?? 99) <= 5 ? "5k" : (objective.distanceKm ?? 99) <= 10 ? "10k" : (objective.distanceKm ?? 99) <= 21.5 ? "semi" : "marathon";
-  const catalog = buildSessionCatalog({ level: libLevel, goal: libGoal });
 
   // Phase de périodisation (selon l'échéance) → oriente l'emphase des séances.
   const phase = objective?.raceDate && weeksToRace != null
@@ -1885,8 +1885,15 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // déclarées encore actives. Le test attend qu'elle soit passée, et le motif comme la consigne le disent.
   const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente, douleurActive: pains.length > 0,
     enReprise: !!(repriseIntensite || marcheSortie) });
-  const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma });
+  // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
+  // test est déconseillé (antécédent, avis médical, douleur, marche-course).
+  const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
+    testPropose: testVma === "propose" });
+  const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma, remesure });
   if (vmaMotif) infoFlags.push(vmaMotif);
+  // Le catalogue de séances de l'IA : sans la catégorie « test » (demi-Cooper, 3 km à fond…) quand le test VMA
+  // n'est pas proposé maintenant (douleur, reprise, effort maximal interdit, marche-course ; 16/12/2026).
+  const catalog = buildSessionCatalog({ level: libLevel, goal: libGoal, sansTest: testVma !== "propose" });
   // LE TEST ET SON ÂGE, DITS AU COACH (16/12/2026) : un test périme à JOURS_TEST_VMA jours ou à la première
   // coupure / douleur déclarée qui le suit. Sans cette ligne, l'IA lisait « VMA 18 » sans savoir qu'elle datait.
   const consigneTest = testVma === "propose" ? "propose-lui d'en refaire un"
@@ -1899,7 +1906,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
       ? ` · ⚠️ TEST VMA PÉRIMÉ : test du ${testPerime.date ?? "?"}${testPerime.jours != null ? ` (${testPerime.jours} j)` : ""}, ${({ age: `plus de ${JOURS_TEST_VMA} jours`, arret: "fait AVANT sa dernière coupure", blessure: "fait AVANT sa dernière douleur déclarée", "sans-date": "sans date" } as const)[testPerime.raison]} → il ne règle plus les allures ; ${consigneTest}`
       : "";
   const ligneVmaARemesurer = vmaARemesurer && repriseDeLaVma
-    ? ` · ⚠️ VMA À REMESURER : ${repriseDeLaVma.cause === "blessure" ? `douleur déclarée le ${repriseDeLaVma.le}` : repriseDeLaVma.enCours ? `aucune course depuis le ${repriseDeLaVma.le}` : `reprise le ${repriseDeLaVma.repriseLe ?? "?"} après un arrêt`}, et AUCUNE mesure depuis → aucune allure chiffrée ; NE SUPPOSE PAS sa VMA d'avant ; seule une course ou un effort continu d'au moins ${EFFORT_MIN_KM} km avec la FC (moyenne d'au moins ${Math.round(EFFORT_PART_FC_MAX * 100)} % de la FC max)${testVma === "propose" ? ", ou un test VMA," : ""} la remesurera${testVma === "propose" ? "" : ` (${consigneTest})`}`
+    ? ` · ⚠️ VMA À REMESURER : ${repriseDeLaVma.cause === "blessure" ? `douleur déclarée le ${repriseDeLaVma.le}` : repriseDeLaVma.enCours ? `aucune course depuis le ${repriseDeLaVma.le}` : `reprise le ${repriseDeLaVma.repriseLe ?? "?"} après un arrêt`}, et AUCUNE mesure depuis → aucune allure chiffrée ; NE SUPPOSE PAS sa VMA d'avant ; ${REMESURE_T.fr[remesure]}${remesure === "effort" ? ` (${consigneTest})` : remesure === "effort-test" ? "" : " Ne lui décris AUCUN effort intense pour la remesurer."}`
     : "";
   if (bilan && effetDuBilan.stressHaut) infoFlags.push(tr((l) => BILAN_T[l].stress(bilan.stress)));
   if (pains.length) redFlags.push(tr((l) => MOTIF_T[l].douleur(pains.map((x) => traduireDouleur(x, l)).join(", "))));

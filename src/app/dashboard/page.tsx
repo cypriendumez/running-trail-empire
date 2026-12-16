@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { AnalyseMemorisee } from "@/lib/dashboard/derniereAnalyse";
 import { BentoDashboard } from "@/components/dashboard/BentoDashboard";
 import { TYPE_APTITUDE } from "@/lib/health/aptitude";
-import { testVmaAEviterDe, avisMedicalEnAttenteDe } from "@/lib/health/testVmaAEviter";
+import { testVmaAEviterDe, avisMedicalEnAttenteDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { InviteAvis } from "@/components/dashboard/InviteAvis";
@@ -273,6 +273,8 @@ export default async function DashboardPage() {
   const douleurRes = await lireDouleurActive(supabase, user!.id).catch((e: unknown) => ({ active: true, error: e }));
   if (douleurRes.error) await signalerLectures("dashboard", user!.id, [["donnees", { error: douleurRes.error as never }]]);
   const sansTestVma = testVmaAEviterDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes);
+  // Ce que la tuile VMA dit de la remesure suit la même décision (lib/coach/remesureVma, 16/12/2026).
+  const remesureVma = modeRemesureDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes);
   // ⚠️ « PAS DE COURSE » N'EST PAS « PAS DE TEST » : la carte « Avis médical attendu » ne vaut que pour
   // l'avis d'un médecin (ou un questionnaire illisible). Un coureur en marche-course court, en alternance.
   const avisMedicalAttendu = avisMedicalEnAttenteDe({ data: lignesApt, error: eApt });
@@ -333,6 +335,7 @@ export default async function DashboardPage() {
       currentVma={currentVma}
       sourceVma={sourceVma}
       testVmaPerime={testVmaPerime ? { date: testVmaPerime.date, raison: testVmaPerime.raison } : null}
+      remesureVma={remesureVma}
       loadRisk={risk}
       streak={streak}
       acces={acces}

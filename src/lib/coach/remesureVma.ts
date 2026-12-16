@@ -1,0 +1,69 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  CE QUI REMESURERA LA VMA « À REMESURER » — une seule décision et un seul texte, pour le plan (motif), le
+//  coach, le Profil et la tuile du tableau de bord (relecture @HeadCoach du 16/12/2026).
+//
+//  ⚠️ L'EFFORT QUI REMESURE EST UN EFFORT INTENSE : 2 km soutenus à au moins 85 % de la FC max, c'est presque
+//  le test sous un autre nom. Il n'est donc décrit QUE si le test lui-même ne serait pas déconseillé : jamais
+//  sur une douleur active, ni à qui l'effort maximal est interdit (antécédent, avis médical attendu), ni en
+//  marche-course. Une lecture en panne ne décrit aucun effort non plus.
+//  Le critère réel (`meilleurEffort`, lib/running/fitness) : un effort CONTINU d'au moins EFFORT_MIN_KM km, FC
+//  moyenne d'au moins EFFORT_PART_FC_MAX de la FC max. « Soutenu », pas « à fond ».
+// ─────────────────────────────────────────────────────────────────────────────
+import type { Lang } from "@/lib/i18n/translations";
+import { EFFORT_MIN_KM, EFFORT_PART_FC_MAX } from "@/lib/running/fitness";
+
+export type ModeRemesure = "effort-test" | "effort" | "douleur" | "medecin" | "marche" | "plus-tard";
+
+/**
+ * L'ordre : effort maximal interdit ou avis médical attendu, puis douleur active, puis marche-course ; sinon
+ * l'effort soutenu, avec le test s'il est proposé maintenant.
+ */
+export function modeRemesure(i: { medecin: boolean; douleurActive: boolean; marcheCourse: boolean; testPropose: boolean }): ModeRemesure {
+  return i.medecin ? "medecin" : i.douleurActive ? "douleur" : i.marcheCourse ? "marche" : i.testPropose ? "effort-test" : "effort";
+}
+
+const K = EFFORT_MIN_KM, P = Math.round(EFFORT_PART_FC_MAX * 100);
+
+/** Une phrase complète, à placer après « VMA à remesurer … ». */
+export const REMESURE_T: Record<Lang, Record<ModeRemesure, string>> = {
+  fr: {
+    effort: `Un effort soutenu et continu d'au moins ${K} km avec la fréquence cardiaque (moyenne d'au moins ${P} % de ta FC max) la remesurera.`,
+    "effort-test": `Un effort soutenu et continu d'au moins ${K} km avec la fréquence cardiaque (moyenne d'au moins ${P} % de ta FC max), ou un test VMA, la remesurera.`,
+    douleur: "Ta VMA sera remesurée quand la douleur sera passée.",
+    medecin: "Ta VMA sera remesurée avec l'accord de ton médecin.",
+    marche: "Ta VMA sera remesurée quand tu courras en continu.",
+    "plus-tard": "Ta VMA sera remesurée dès que ton plan le permettra.",
+  },
+  en: {
+    effort: `A sustained, continuous effort of at least ${K} km with heart rate (average at least ${P}% of your max HR) will measure it again.`,
+    "effort-test": `A sustained, continuous effort of at least ${K} km with heart rate (average at least ${P}% of your max HR), or a MAS test, will measure it again.`,
+    douleur: "Your MAS will be measured again once the pain has gone.",
+    medecin: "Your MAS will be measured again with your doctor's approval.",
+    marche: "Your MAS will be measured again once you run continuously.",
+    "plus-tard": "Your MAS will be measured again as soon as your plan allows.",
+  },
+  de: {
+    effort: `Eine zügige, durchgehende Belastung von mindestens ${K} km mit Herzfrequenz (Durchschnitt mindestens ${P} % deiner maximalen Herzfrequenz) misst sie neu.`,
+    "effort-test": `Eine zügige, durchgehende Belastung von mindestens ${K} km mit Herzfrequenz (Durchschnitt mindestens ${P} % deiner maximalen Herzfrequenz) oder ein vVO₂max-Test misst sie neu.`,
+    douleur: "Deine vVO₂max wird neu gemessen, sobald der Schmerz vorbei ist.",
+    medecin: "Deine vVO₂max wird mit dem Einverständnis deines Arztes neu gemessen.",
+    marche: "Deine vVO₂max wird neu gemessen, sobald du durchgehend läufst.",
+    "plus-tard": "Deine vVO₂max wird neu gemessen, sobald dein Plan es erlaubt.",
+  },
+  es: {
+    effort: `Un esfuerzo sostenido y continuo de al menos ${K} km con frecuencia cardiaca (media de al menos el ${P} % de tu FC máxima) la volverá a medir.`,
+    "effort-test": `Un esfuerzo sostenido y continuo de al menos ${K} km con frecuencia cardiaca (media de al menos el ${P} % de tu FC máxima), o un test de VAM, la volverá a medir.`,
+    douleur: "Tu VAM se volverá a medir cuando el dolor haya pasado.",
+    medecin: "Tu VAM se volverá a medir con el visto bueno de tu médico.",
+    marche: "Tu VAM se volverá a medir cuando corras de forma continua.",
+    "plus-tard": "Tu VAM se volverá a medir en cuanto tu plan lo permita.",
+  },
+  pt: {
+    effort: `Um esforço sustentado e contínuo de pelo menos ${K} km com frequência cardíaca (média de pelo menos ${P} % da tua FC máxima) voltará a medi-la.`,
+    "effort-test": `Um esforço sustentado e contínuo de pelo menos ${K} km com frequência cardíaca (média de pelo menos ${P} % da tua FC máxima), ou um teste de VAM, voltará a medi-la.`,
+    douleur: "A tua VAM voltará a ser medida quando a dor tiver passado.",
+    medecin: "A tua VAM voltará a ser medida com o acordo do teu médico.",
+    marche: "A tua VAM voltará a ser medida quando correres de forma contínua.",
+    "plus-tard": "A tua VAM voltará a ser medida assim que o teu plano o permitir.",
+  },
+};
