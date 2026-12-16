@@ -14,8 +14,6 @@ import {
 } from "@/lib/plans/demarrer";
 import type { PlansDict } from "./plansI18n";
 
-/** L'objectif à venir du coureur, lu au serveur ; « illisible » si la lecture a échoué. */
-
 /**
  * CE QUE FAIT LA FORMULE DU COUREUR, en une phrase, et ce que l'abonnement ajoute
  * (15/12/2026). Rien si le profil n'a pas pu être lu : mieux vaut se taire qu'annoncer
@@ -37,6 +35,7 @@ function LigneFormule({ formule, t, lang }: { formule: FormulePlan | null; t: Pl
   );
 }
 
+/** L'objectif à venir du coureur, lu au serveur ; « illisible » si la lecture a échoué. */
 export type ObjectifActuel = { race: string; raceDate: string; distanceKm: number | null } | "illisible" | null;
 
 const champCls = "w-full rounded-xl bg-white px-3 py-2.5 text-sm text-zinc-900 ring-1 ring-inset ring-zinc-200 outline-none transition-shadow placeholder:text-zinc-400 focus:ring-2 focus:ring-[#059669]";
@@ -50,8 +49,8 @@ const remplir = (gabarit: string, v: Record<string, string>) => gabarit.replace(
  * « DÉMARRER CE PLAN » — le seul bouton de la page qui écrit quelque chose.
  *
  * Il pose l'objectif de course par `POST /api/objective`, la route de la carte Objectif du
- * tableau de bord (→ `setRaceObjective` : écriture de `race_objective`, purge des séances
- * auto à venir, régénération du plan glissant). Distance = celle du plan ; date proposée =
+ * tableau de bord (→ `setRaceObjective` : écriture de `race_objective`, puis reconstruction
+ * du plan glissant par `autoCoachForUser`, qui remplace lui-même les séances à venir). Distance = celle du plan ; date proposée =
  * aujourd'hui + durée choisie ; chrono = estimation VMA affichée comme telle, ou vide.
  */
 export function DemarrerPlan({
@@ -95,6 +94,8 @@ export function DemarrerPlan({
       } | null;
       // Le succès ne se dit QUE sur la réponse `ok` de la route : elle répond 500 quand
       // l'objectif n'a pas été écrit (`setRaceObjective` lève).
+      // 403 : l'accord santé manque (la route le refuse) ; on le dit au lieu d'un « réessaie ».
+      if (r.status === 403) { setErreur(t.errAccordSante); setConfirmation(false); return; }
       if (!r.ok || !j?.ok) { setErreur(t.errEchec); setConfirmation(false); return; }
       const avertissements = [
         ...(Array.isArray(j.avertissementsAge) ? j.avertissementsAge.map((a) => String(a?.texte ?? "")) : []),

@@ -87,7 +87,8 @@ async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMa
 }
 
 /**
- * Prescrit UNIQUEMENT le test VMA : purge le plan à venir, pose la séance test du jour,
+ * Prescrit UNIQUEMENT le test VMA : purge le plan à venir, pose la séance test du jour (demain si
+ * une séance est déjà enregistrée aujourd'hui),
  * la pousse sur la montre (séance libre, sans allure cible — c'est un effort maximal).
  */
 async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?: string | null; apiKey?: string | null; pushToWatch?: boolean }): Promise<AutoResult> {
@@ -105,8 +106,24 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
     .eq("user_id", userId).eq("type", "coach_session").order("created_at", { ascending: false }).limit(1).maybeSingle();
   const lue = !eAvant && derniere != null && (derniere.data as { testVma?: boolean } | null)?.testVma === true
     && derniere.read === true && derniere.title === T.title.slice(0, 80) && derniere.body === T.subtitle.slice(0, 200);
+  // ⚠️ LE JOUR 0 GELÉ VAUT AUSSI POUR LE TEST (relecture du headcoach, 16/12/2026). Le test effaçait et
+  // réécrivait AUJOURD'HUI même quand une séance y était déjà enregistrée : la prescription courue
+  // disparaissait, et un « 6 min À FOND » tombait le soir d'une sortie. Séance enregistrée aujourd'hui,
+  // ou lecture en panne (dans le doute) : on ne touche qu'à partir de DEMAIN, et le test s'y pose.
+  const { data: doneToday, error: eDone } = await admin.from("workouts")
+    .select("id").eq("user_id", userId).eq("date", today).limit(1);
+  if (eDone) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances du jour illisibles, test VMA reporté à demain : ${eDone.code ?? "?"} ${causeStable(eDone.message)}` });
+  const jourTest = eDone != null || (doneToday?.length ?? 0) > 0 ? decaleJour(today, 1) : today;
+  // AVANT la purge : le plan qu'elle va effacer, pour le remettre si le test est refusé (même règle
+  // que le plan normal). Illisible : on ne purge pas — un calendrier vide serait pire que l'ancien plan.
+  const { data: lignesAvant, error: eLecture } = await admin.from("notifications").select("title, body, read, data")
+    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", jourTest);
+  if (eLecture) {
+    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA non posé, plan à venir illisible : ${eLecture.code ?? "?"} ${causeStable(eLecture.message)}` });
+    return { processed: false, reason: `lecture test vma: ${eLecture.message}` };
+  }
   const { error: ePurge } = await admin.from("notifications").delete()
-    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", today);
+    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", jourTest);
   // ⚠️ Ces deux échecs ne se voyaient qu'au passage du cron de nuit (relecture du 09/11/2026) :
   // les déclencheurs de jour (synchro, Santé, VMA…) ignorent `processed: false`. Journalisés ici,
   // une fois par jour et par cause.
@@ -118,7 +135,7 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
   const { error } = await admin.from("notifications").insert({
     user_id: userId, type: "coach_session", title: T.title.slice(0, 80), body: T.subtitle.slice(0, 200), read: lue,
     data: {
-      from: "coach-auto", date: today, sessionType: "Test", subtitle: T.subtitle.slice(0, 500),
+      from: "coach-auto", date: jourTest, sessionType: "Test", subtitle: T.subtitle.slice(0, 500),
       why: T.why.slice(0, 400), feel: "", tags: [...T.tags], confirmed: true, testVma: true,
       i18n: Object.fromEntries((["en", "de", "es", "pt"] as const).map((l) => [l, {
         title: TEST_VMA[l].title.slice(0, 80), subtitle: TEST_VMA[l].subtitle.slice(0, 500),
@@ -127,7 +144,17 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
     },
   });
   if (error) {
-    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA non écrit : ${error.code ?? "?"} ${causeStable(error.message)}` });
+    // La purge est faite : on remet le plan relu juste avant, sinon le calendrier reste VIDE.
+    let restaure = false;
+    if (lignesAvant?.length) {
+      const { error: eRetour } = await admin.from("notifications").insert(lignesAvant.map((l) => ({
+        user_id: userId, type: "coach_session", title: l.title, body: l.body, read: l.read, data: l.data,
+      })));
+      restaure = !eRetour;
+    }
+    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA non écrit : ${error.code ?? "?"} ${causeStable(error.message)}`,
+      // L'issue pour le calendrier, hors du message : il reste stable pour le dédoublonnage.
+      meta: { planPrecedent: restaure ? "remis" : lignesAvant?.length ? "NON remis, calendrier vide" : "aucun" } });
     return { processed: false, reason: error.message };
   }
 
@@ -139,7 +166,7 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
   if (ids?.athleteId && ids.apiKey) {
     try {
       const r = await pushIntervalsWorkout({
-        athleteId: ids.athleteId, apiKey: ids.apiKey, userId, name: T.title, date: today,
+        athleteId: ids.athleteId, apiKey: ids.apiKey, userId, name: T.title, date: jourTest,
         description: "Échauffement 15 min très facile (Z1).\n6 min À FOND — allure la plus rapide tenable, terrain plat.\nRetour au calme 10 min.\nRelève la distance des 6 min dans Pacevo : elle fixe ta VMA.",
         sport: "Run",
       });

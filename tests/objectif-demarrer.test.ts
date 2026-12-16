@@ -27,7 +27,7 @@ async function test(nom: string, fn: () => Promise<void>) {
 type Ligne = Record<string, unknown>;
 type Erreur = { code: string; message: string };
 /** Une panne à servir : table, opération, colonnes lues → erreur, ou rien. */
-type Panne = (table: string, op: string, colonnes: string) => Erreur | null;
+type Panne = (table: string, op: string, colonnes: string, valeurs?: Ligne | Ligne[] | null) => Erreur | null;
 
 /**
  * Un faux client Supabase EN MÉMOIRE : `select`, `insert`, `update`, `delete`, avec `eq`, `gte`,
@@ -57,7 +57,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne: Panne = () => null) 
     q.update = (v: Ligne) => { op = "update"; valeurs = v; return q; };
     q.delete = () => { op = "delete"; return q; };
     const executer = (): { data: unknown; error: Erreur | null } => {
-      const err = panne(table, op, colonnes);
+      const err = panne(table, op, colonnes, valeurs);
       if (err) return { data: null, error: err };
       const vises = t.filter((l) => filtres.every((f) => f(l)));
       if (op === "insert") {
@@ -189,6 +189,47 @@ async function main() {
     assert.ok(venir.includes(`${AUJ} Seuil du jour`), `une panne de lecture dégèle le jour 0 et réécrit la séance du jour : ${venir.join(" | ")}`);
     assert.ok(!venir.some((l) => /Ancien/.test(l)), `le plan n'est plus reconstruit à partir de demain : ${venir.join(" | ")}`);
     assert.ok((tables.error_logs ?? []).some((l) => l.source === "coach-auto" && /Séances du jour illisibles/.test(String(l.message))), "la panne n'atteint pas error_logs");
+  });
+
+  // ── Sans VMA mesurée : le coach prescrit d'abord le test VMA (`prescrireTestVma`) ──
+  const sansVma = (avecSeanceDuJour: boolean): Record<string, Ligne[]> => ({
+    profiles: [{ id: U, created_at: "2026-01-01T00:00:00Z", subscription_tier: "free", email: null, preferred_language: "fr",
+      health_conditions: [], full_name: "Test", age: 35, days_per_week: 5, available_days: [0, 1, 2, 3, 4, 5, 6], target_weekly_km: 40,
+      injury_zones: [], health_declared: true, intervals_athlete_id: null, intervals_api_key: null }],
+    performance_baselines: [],
+    workouts: [...(avecSeanceDuJour ? [{ user_id: U, date: AUJ, type: "easy", sport: "run", distance_km: 8, duration_seconds: 2700 }] : []),
+      ...Array.from({ length: 12 }, (_, i) => ({ user_id: U, date: decale(-(i * 2 + 2)), type: "easy", sport: "run", distance_km: 8, duration_seconds: 2700 }))],
+    notifications: planEnPlace(),
+  });
+  const testsVma = (tables: Record<string, Ligne[]>) => (tables.notifications ?? [])
+    .filter((l) => l.type === "coach_session" && (l.data as Ligne).testVma === true).map((l) => String((l.data as Ligne).date));
+
+  await test("sans VMA, séance déjà courue aujourd'hui : la séance du jour est gardée et le test VMA posé DEMAIN", async () => {
+    const tables = sansVma(true);
+    const pose = await setRaceObjective(fauxClient(tables), U, OBJECTIF, { autoCoach: autoCoachForUser });
+    const venir = titresAVenir(tables);
+    assert.deepEqual(testsVma(tables), [decale(1)], `le test VMA n'est pas posé demain (${testsVma(tables).join(", ") || "aucun"})`);
+    assert.ok(venir.includes(`${AUJ} Seuil du jour`), `la séance du jour, déjà courue, est effacée par le test : ${venir.join(" | ")}`);
+    assert.ok(!venir.some((l) => /Ancien/.test(l)), `l'ancien plan survit à côté du test : ${venir.join(" | ")}`);
+    assert.equal(pose.planReconstruit, true);
+    // Contre-épreuve : rien de couru aujourd'hui → le test est posé aujourd'hui.
+    const libre = sansVma(false);
+    await setRaceObjective(fauxClient(libre), U, OBJECTIF, { autoCoach: autoCoachForUser });
+    assert.deepEqual(testsVma(libre), [AUJ], "sans séance du jour, le test n'est plus posé aujourd'hui : la sonde ne prouve rien");
+  });
+
+  await test("sans VMA, écriture du test REFUSÉE : le plan précédent est remis, l'échec journalisé, l'écran le dit (succesSansPlan)", async () => {
+    const tables = sansVma(false);
+    const avant = titresAVenir(tables);
+    const panne: Panne = (t, op, _c, v) => (t === "notifications" && op === "insert"
+      && [v].flat().some((l) => ((l as Ligne | null)?.data as Ligne | undefined)?.testVma === true) ? { code: "42501", message: "permission denied" } : null);
+    const pose = await setRaceObjective(fauxClient(tables, panne), U, OBJECTIF, { autoCoach: autoCoachForUser });
+    assert.deepEqual(titresAVenir(tables), avant, `le refus du test laisse un calendrier vide : ${titresAVenir(tables).join(" | ") || "(vide)"}`);
+    const j = (tables.error_logs ?? []).find((l) => l.source === "coach-auto" && /Test VMA non écrit/.test(String(l.message)));
+    assert.ok(j, "le refus du test n'atteint pas error_logs");
+    assert.equal((j!.meta as Ligne | undefined)?.planPrecedent, "remis", "le journal ne dit pas que le plan précédent a été remis");
+    // « Ton calendrier garde ses séances actuelles ; le coach réessaiera cette nuit » : vrai ici.
+    assert.equal(pose.planReconstruit, false, "l'écran annoncerait un plan reconstruit");
   });
 
   console.log(`\n${passed} test(s) de « Démarrer » passé(s), ${fails.length} échec(s)`);

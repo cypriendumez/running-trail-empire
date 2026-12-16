@@ -110,6 +110,15 @@ test("la route de « Démarrer » a le temps de reconstruire le plan (comme /api
   assert.match(code("src/app/api/objective/route.ts"), /export const maxDuration = 60;/, "la route retombe sur la durée par défaut de Vercel");
 });
 
+test("sans accord santé, /api/objective refuse (403) et l'écran le dit dans la langue du coureur", () => {
+  const route = code("src/app/api/objective/route.ts");
+  assert.match(route, /if \(!aConsenti\(user\.app_metadata\)\) return NextResponse\.json\(\{ error: "accord_sante_requis" \}, \{ status: 403 \}\);/, "la route accepte un compte sans accord santé");
+  assert.ok(route.indexOf("aConsenti(user.app_metadata)") < route.indexOf("await setRaceObjective("), "l'accord est vérifié après l'écriture");
+  const vue = code("src/app/dashboard/plans/DemarrerPlan.tsx");
+  assert.match(vue, /if \(r\.status === 403\) \{ setErreur\(t\.errAccordSante\);/, "le refus s'affiche comme une panne passagère");
+  for (const lang of LANGS) assert.ok(PLANS_I18N[lang].errAccordSante.trim(), `${lang}.errAccordSante est vide`);
+});
+
 test("plan non reconstruit : l'écran le dit au lieu d'annoncer le succès", () => {
   const vue = code("src/app/dashboard/plans/DemarrerPlan.tsx");
   assert.match(vue, /planEnAttente: j\.objective\?\.planReconstruit === false/, "la réponse `planReconstruit` n'est plus lue");
@@ -125,16 +134,20 @@ test("AUCUN texte de la page Plans ne promet « 7 jours » ni « une séance cha
   const chaqueJour = /chaque jour|tous les jours|une par jour|every day|each day|one a day|jeden Tag|täglich|eine pro Tag|cada día|todos los días|una al día|cada dia|todos os dias|uma por dia/i;
   const textes = (v: unknown, chemin: string): [string, string][] => typeof v === "string" ? [[chemin, v]]
     : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => textes(x, `${chemin}.${k}`)) : [];
-  const testVma: Record<(typeof LANGS)[number], RegExp> = { fr: /test VMA/, en: /VMA test/, de: /VMA-Test/, es: /test de VMA/, pt: /teste de VMA/ };
+  // « PEUT commencer par un test VMA », jamais « commence par » : la marche-course, la reprise, l'avis médical
+  // attendu et les antécédents (cardiaque, covid long, grossesse) n'ont pas de test (relecture du headcoach, 16/12/2026).
+  const testVma: Record<(typeof LANGS)[number], RegExp> = { fr: /peut commencer par un test VMA/, en: /may start with a VMA test/, de: /kann er mit einem VMA-Test beginnen/, es: /puede empezar con un test de VMA/, pt: /pode começar por um teste de VMA/ };
+  const testCertain = /il commence par un test|it starts with a VMA test|beginnt er mit einem VMA-Test|empieza con un test de VMA|começa por um teste de VMA/;
   for (const lang of LANGS) {
     const tous = textes(PLANS_I18N[lang], lang);
     assert.ok(tous.length > 40, `${lang} : les textes de la page ne sont plus parcourus (${tous.length})`);
     for (const [chemin, texte] of tous) {
       assert.ok(!septJours.test(texte), `${chemin} promet « 7 jours » : un coureur sans VMA mesurée ne reçoit d'abord que le test`);
       assert.ok(!chaqueJour.test(texte), `${chemin} promet une séance ou un ajustement chaque jour : il y a des jours de repos`);
+      assert.ok(!testCertain.test(texte), `${chemin} annonce un test VMA (effort maximal) comme certain, y compris à qui n'en aura pas`);
     }
     for (const cle of ["brancherTexte", "succesTexte"] as const) {
-      assert.match(PLANS_I18N[lang][cle], testVma[lang], `${lang}.${cle} ne dit plus que le test VMA peut venir d'abord`);
+      assert.match(PLANS_I18N[lang][cle], testVma[lang], `${lang}.${cle} ne dit plus que le test VMA PEUT venir d'abord (sans le promettre)`);
     }
   }
 });
