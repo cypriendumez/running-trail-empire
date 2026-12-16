@@ -544,6 +544,11 @@ export function bestVmaFromWorkouts(
  */
 export const PERTE_NETTE_MAX_M_PAR_KM = 1;
 
+/** Distance minimale d'un effort retenu (km) : en deçà, la VMA tirée du chrono n'est pas fiable. */
+export const EFFORT_MIN_KM = 2;
+/** Part de la FC max qu'un effort doit atteindre EN MOYENNE sur la séance pour être dit maximal. */
+export const EFFORT_PART_FC_MAX = 0.85;
+
 export function effortEnDescente(w: { distance_km?: number | null; elevation_gain_m?: number | null; elevation_loss_m?: number | null }): boolean {
   const km = Number(w.distance_km), dPlus = Number(w.elevation_gain_m), dMoins = Number(w.elevation_loss_m);
   if (!(km > 0) || w.elevation_loss_m == null || w.elevation_gain_m == null || !Number.isFinite(dPlus) || !Number.isFinite(dMoins)) return false;
@@ -597,12 +602,12 @@ export function meilleurEffort(
   for (const w of workouts) {
     if (w.date && (now - new Date(w.date).getTime()) > windowDays * 86400000) continue;
     if (apresLe && !(String(w.date ?? "").slice(0, 10) > apresLe)) continue;
-    if (!w.distance_km || w.distance_km < 2 || !w.duration_seconds) continue;
+    if (!w.distance_km || w.distance_km < EFFORT_MIN_KM || !w.duration_seconds) continue;
     if (/strength|renfo|muscu/i.test(String(w.type ?? ""))) continue;
     // Sans FC, rien ne dit que l'effort était maximal : écarté (règle du 16/12/2026).
     if (!(Number(w.avg_hr) > 0)) continue;
     // Effort vraiment maximal exigé : si on a la FC max, il faut ≥ 85 % de la FC max.
-    if (maxHr && maxHr > 120 && w.avg_hr != null && w.avg_hr < maxHr * 0.85) continue;
+    if (maxHr && maxHr > 120 && w.avg_hr != null && w.avg_hr < maxHr * EFFORT_PART_FC_MAX) continue;
     // Une descente nette gonfle le chrono : écartée (World Athletics, 1 m par km).
     if (effortEnDescente(w)) continue;
     const cle = `${String(w.date ?? "").slice(0, 10)}|${w.distance_km}|${w.duration_seconds}`;

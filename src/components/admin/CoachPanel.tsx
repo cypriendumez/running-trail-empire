@@ -33,7 +33,9 @@ type Detail = {
   hrv: { date: string; hrv_ms: number; physiological_state?: string }[];
   hrvMetrique?: "rmssd" | "sdnn" | null;
   sleep: { date: string; total_sleep_min?: number; sleep_score?: number; body_battery_end?: number }[];
-  baseline: { vma_kmh?: number; ftp_watts?: number; max_hr?: number; resting_hr?: number } | null;
+  baseline: { ftp_watts?: number; max_hr?: number; resting_hr?: number } | null;
+  /** La VMA de partout (`getEffectiveVma`) : `null` = inconnue (à mesurer), `vmaPanne` = lecture en panne. */
+  vma?: number | null; vmaPanne?: boolean;
   plan: { race_date?: string; goal?: string } | null;
 };
 
@@ -173,12 +175,12 @@ export function CoachPanel({ clients, unread = 0 }: { clients: CoachClient[]; un
                   <div className="flex items-center gap-2 text-sm text-zinc-400 py-4"><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</div>
                 ) : (
                   <>
-                    {detail?.baseline && (detail.baseline.vma_kmh != null || detail.baseline.max_hr != null) && (
+                    {detail && (detail.vma != null || detail.vmaPanne || detail.baseline?.max_hr != null) && (
                       <div className="flex flex-wrap gap-2 mb-3 text-xs">
-                        {detail.baseline.vma_kmh != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">VMA <b>{detail.baseline.vma_kmh}</b> km/h</span>}
-                        {detail.baseline.max_hr != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FC max <b>{detail.baseline.max_hr}</b></span>}
-                        {detail.baseline.resting_hr != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FC repos <b>{detail.baseline.resting_hr}</b></span>}
-                        {detail.baseline.ftp_watts != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FTP <b>{detail.baseline.ftp_watts}</b> W</span>}
+                        {(detail.vma != null || detail.vmaPanne) && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">VMA <b>{detail.vmaPanne ? "illisible" : detail.vma}</b>{detail.vmaPanne ? "" : " km/h"}</span>}
+                        {detail.baseline?.max_hr != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FC max <b>{detail.baseline.max_hr}</b></span>}
+                        {detail.baseline?.resting_hr != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FC repos <b>{detail.baseline.resting_hr}</b></span>}
+                        {detail.baseline?.ftp_watts != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">FTP <b>{detail.baseline.ftp_watts}</b> W</span>}
                         {detail.profile?.age != null && <span className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700">{detail.profile.age} ans · {detail.profile.weight_kg ?? "?"} kg</span>}
                       </div>
                     )}

@@ -1,6 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
-import { motifVma } from "@/lib/coach/vmaMotif";
+import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { vmaDesSeances, acclimatationDesSeances, joursChaudsDesSeances, repriseVma, vmaAffichee } from "@/lib/dashboard/vmaAffichee";
@@ -20,7 +20,7 @@ import { weightCoachBlock, weightTrainingRules, type WeightTrainingRules } from 
 import { terrainCoachBlock } from "@/data/terrainCatalog";
 import { altitudeLossPct, heatAdvice, windAdvice, heatAcclimation, type DayWeather } from "@/lib/weather/meteo";
 import { previsionsServeur } from "@/lib/weather/meteoServeur";
-import { vmaFromPaceCurve, effectiveVma, easyPaceFromHeartRate, predictRaceSec } from "@/lib/running/fitness";
+import { vmaFromPaceCurve, effectiveVma, easyPaceFromHeartRate, predictRaceSec, JOURS_TEST_VMA, EFFORT_MIN_KM, EFFORT_PART_FC_MAX } from "@/lib/running/fitness";
 import { isRun } from "@/lib/intervals/sport";
 import { summarizeCross, fmtMinutes, type CrossSummary } from "@/lib/coach/crossTraining";
 import { computeQualityBudget } from "@/lib/coach/qualityBudget";
@@ -967,16 +967,6 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     fromRuns: objectifSeul ? null : vmaDesSeances(seancesVma as never, fcMaxEst, now, repriseDeLaVma)?.vma ?? null,
   });
   const vmaIsEst = vmaSource !== "test" && vma != null;
-  // LE TEST ET SON ÂGE, DITS AU COACH (16/12/2026) : un test périme à 120 jours ou à la première coupure /
-  // douleur déclarée qui le suit. Sans cette ligne, l'IA lisait « VMA 18 » sans savoir qu'elle datait.
-  const ligneTestVma = vmaSource === "test" && b?.tested_at
-    ? ` (test VMA du ${String(b.tested_at).slice(0, 10)} : il périme à 120 jours, ou dès une coupure ou une douleur déclarée)`
-    : testPerime
-      ? ` · ⚠️ TEST VMA PÉRIMÉ : test du ${testPerime.date ?? "?"}${testPerime.jours != null ? ` (${testPerime.jours} j)` : ""}, ${({ age: "plus de 120 jours", arret: "fait AVANT sa dernière coupure", blessure: "fait AVANT sa dernière douleur déclarée", "sans-date": "sans date" } as const)[testPerime.raison]} → il ne règle plus les allures ; propose-lui d'en refaire un (après la reprise s'il reprend, jamais s'il a un effort maximal interdit)`
-      : "";
-  const ligneVmaARemesurer = vmaARemesurer && repriseDeLaVma
-    ? ` · ⚠️ VMA À REMESURER : ${repriseDeLaVma.cause === "blessure" ? `douleur déclarée le ${repriseDeLaVma.le}` : repriseDeLaVma.enCours ? `aucune course depuis le ${repriseDeLaVma.le}` : `reprise le ${repriseDeLaVma.repriseLe ?? "?"} après un arrêt`}, et AUCUNE mesure depuis → aucune allure chiffrée ; NE SUPPOSE PAS sa VMA d'avant ; une course ou une séance dure avec la FC la remesurera`
-    : "";
 
   /**
    * ALLURE D'ENDURANCE : MESURÉE en zone 2, pas déduite d'un pourcentage de VMA.
@@ -1891,10 +1881,26 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   if (malaiseApresEffort) infoFlags.push(tr((l) => MALAISE_T[l].motif));
   // LA VMA QUI NE TIENT PLUS (règle du 16/12/2026) : test périmé (le coach propose d'en refaire un, après la
   // reprise s'il y en a une, jamais à qui le test n'est pas permis) ou VMA à remesurer depuis la reprise.
-  const testVmaPermis = !noMaxEffort && !marcheCourse && !aptitudeAttente;
-  const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer,
-    test: !testVmaPermis ? "non" : repriseIntensite || marcheSortie ? "apres-reprise" : "propose" });
+  // ⚠️ JAMAIS UN TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026) : `pains` = les douleurs
+  // déclarées encore actives. Le test attend qu'elle soit passée, et le motif comme la consigne le disent.
+  const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente, douleurActive: pains.length > 0,
+    enReprise: !!(repriseIntensite || marcheSortie) });
+  const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma });
   if (vmaMotif) infoFlags.push(vmaMotif);
+  // LE TEST ET SON ÂGE, DITS AU COACH (16/12/2026) : un test périme à JOURS_TEST_VMA jours ou à la première
+  // coupure / douleur déclarée qui le suit. Sans cette ligne, l'IA lisait « VMA 18 » sans savoir qu'elle datait.
+  const consigneTest = testVma === "propose" ? "propose-lui d'en refaire un"
+    : testVma === "apres-reprise" ? "un nouveau test viendra APRÈS la reprise, ne le prescris pas maintenant"
+    : testVma === "apres-douleur" ? "DOULEUR ACTIVE : ne propose AUCUN test à fond, il viendra quand la douleur sera passée"
+    : "le test VMA n'est pas permis à ce coureur, n'en parle pas";
+  const ligneTestVma = vmaSource === "test" && b?.tested_at
+    ? ` (test VMA du ${String(b.tested_at).slice(0, 10)} : il périme à ${JOURS_TEST_VMA} jours, ou dès une coupure ou une douleur déclarée)`
+    : testPerime
+      ? ` · ⚠️ TEST VMA PÉRIMÉ : test du ${testPerime.date ?? "?"}${testPerime.jours != null ? ` (${testPerime.jours} j)` : ""}, ${({ age: `plus de ${JOURS_TEST_VMA} jours`, arret: "fait AVANT sa dernière coupure", blessure: "fait AVANT sa dernière douleur déclarée", "sans-date": "sans date" } as const)[testPerime.raison]} → il ne règle plus les allures ; ${consigneTest}`
+      : "";
+  const ligneVmaARemesurer = vmaARemesurer && repriseDeLaVma
+    ? ` · ⚠️ VMA À REMESURER : ${repriseDeLaVma.cause === "blessure" ? `douleur déclarée le ${repriseDeLaVma.le}` : repriseDeLaVma.enCours ? `aucune course depuis le ${repriseDeLaVma.le}` : `reprise le ${repriseDeLaVma.repriseLe ?? "?"} après un arrêt`}, et AUCUNE mesure depuis → aucune allure chiffrée ; NE SUPPOSE PAS sa VMA d'avant ; seule une course ou un effort continu d'au moins ${EFFORT_MIN_KM} km avec la FC (moyenne d'au moins ${Math.round(EFFORT_PART_FC_MAX * 100)} % de la FC max)${testVma === "propose" ? ", ou un test VMA," : ""} la remesurera${testVma === "propose" ? "" : ` (${consigneTest})`}`
+    : "";
   if (bilan && effetDuBilan.stressHaut) infoFlags.push(tr((l) => BILAN_T[l].stress(bilan.stress)));
   if (pains.length) redFlags.push(tr((l) => MOTIF_T[l].douleur(pains.map((x) => traduireDouleur(x, l)).join(", "))));
   // ── LA CHARGE SEULE NE SUFFIT PLUS À DÉCLARER ROUGE ─────────────────────────
@@ -3273,7 +3279,7 @@ ${elev ? `- ${elev.rule}` : ""}
 ${tempRule ? `- MÉTÉO AUJOURD'HUI : ${tempRule}` : ""}${hotDays.length ? `\n- 🔥 CHALEUR ANNONCÉE : ${hotDays.slice(0, 4).map(f => `${f.date.slice(8)}/${f.date.slice(5, 7)} ${Math.round(f.tempMax)}°C`).join(" · ")} → déplace les séances de qualité de ces jours-là tôt le matin, ou échange-les avec un jour plus frais de la semaine. Prévois-le MAINTENANT, pas la veille.` : ""}
 
 CAPACITÉS (tests)
-- VMA : ${vma ?? "?"} km/h${vmaIsEst ? ` ⚠️ ESTIMÉE depuis ses séances (aucun test VMA ${testPerime ? "valable" : "enregistré"}) → recommande-lui un test VMA pour affiner, et reste un cran prudent sur la 1re séance VMA` : ""}${ligneTestVma}${ligneVmaARemesurer} · FC max ${maxHr ?? (vmaIsEst && fcMaxEst ? `~${fcMaxEst} (${fcMaxSource === "seuil" ? "déduite du seuil mesuré" : "obs."})` : "?")} · FC repos ${restHr ?? "?"} · FC seuil ${ltHr ?? "?"}
+- VMA : ${vma ?? "?"} km/h${vmaIsEst ? ` ⚠️ ESTIMÉE depuis ses séances (aucun test VMA ${testPerime ? "valable" : "enregistré"}) → recommande-lui un test VMA pour affiner, et reste un cran prudent sur la 1re séance VMA` : ""}${ligneTestVma}${ligneVmaARemesurer} · FC max ${maxHr ?? (fcMaxEst ? `~${fcMaxEst} (${fcMaxSource === "seuil" ? "déduite du seuil mesuré" : "obs."})` : "?")} · FC repos ${restHr ?? "?"} · FC seuil ${ltHr ?? "?"}
 - Zones FC : Z2 facile ${hrZone(0.6, 0.7) ?? "?"} · Z4 seuil ${hrZone(0.8, 0.9) ?? "?"}
 - Zones allure : ${paceZones ?? (computedPaces ? `(calculées depuis la VMA) ${computedPaces}` : "non renseignées")}
 - Chronos théoriques au potentiel actuel (depuis la VMA) : ${predictions ?? "?"}

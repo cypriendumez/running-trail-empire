@@ -163,7 +163,8 @@ export default async function GhostRunnerPage() {
    * test (il débloque le plan complet du coach) : il peut donc encore proposer le test quand ces zones-ci
    * s'affichent. « Montre reliée » = identifiants intervals.icu présents, pas forcément des données reçues.
    */
-  const vmaConnue = (Number((baselineRes.data as { vma_kmh?: number } | null)?.vma_kmh) || 0) > 0 || effectiveVma != null;
+  // 16/12/2026 : `getEffectiveVma` seul (un test périmé ne compte plus comme « VMA connue »).
+  const vmaConnue = effectiveVma != null;
   const montreReliee = identifiantsDe(profileRes.data as never) != null;
   let proposerTestVma = false;
   if (!vmaConnue && montreReliee) {

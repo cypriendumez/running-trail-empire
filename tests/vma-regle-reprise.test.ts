@@ -17,11 +17,12 @@
 process.env.TZ = "UTC";   // le fuseau des fonctions Vercel — AVANT toute date
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import { finDuJourCoureur } from "../src/lib/time/fuseau";
 import { effectiveVma, meilleurEffort, testValable, effortEnDescente, vmaFromEffort } from "../src/lib/running/fitness";
 import { vmaAffichee, repriseVma } from "../src/lib/dashboard/vmaAffichee";
 import { derniereBlessureDeclaree } from "../src/lib/dashboard/seancesVma";
-import { motifVma } from "../src/lib/coach/vmaMotif";
+import { motifVma, testVmaPermis } from "../src/lib/coach/vmaMotif";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -44,7 +45,7 @@ const vma = (km: number, sec: number) => vmaFromEffort(km, sec)!;
 
 console.log("\nVMA — la règle du 16/12/2026 (reprise, test qui périme, effort confirmé)");
 
-test("coureur qui progresse : la VMA suit ses efforts récents, le 2e meilleur", () => {
+test("coureur qui progresse : la VMA retient le 2e meilleur effort, avec un effort de retard", () => {
   const s = [...footings(118, 1), course(110, 10, 2700), course(70, 10, 2640), course(30, 10, 2580), course(8, 10, 2520)];
   const r = vmaAffichee({ seances: s, baseline: null, profil: null, fcMax: FC, maintenant: M });
   assert.equal(r.vma, vma(10, 2580), "le 2e meilleur effort (42'00 il y a 30 j) fixe la VMA");
@@ -187,6 +188,70 @@ test("le coach lit la règle : test daté, reprise, « à remesurer » dans son 
   assert.match(c, /TEST VMA PÉRIMÉ/, "le contexte dit le test périmé");
   assert.match(c, /VMA À REMESURER/, "le contexte dit « à remesurer »");
   assert.match(c, /infoFlags\.push\(vmaMotif\)/, "le plan l'affiche au coureur");
+  // VMA inconnue mais FC max connue : la ligne du contexte dit la FC max, pas « FC max ? » (relecture du 16/12/2026).
+  assert.match(c, /· FC max \$\{maxHr \?\? \(fcMaxEst \? `~\$\{fcMaxEst\}/, "la FC max connue n'est dite qu'avec une VMA estimée");
+});
+
+test("douleur active : JAMAIS d'invitation au test à fond, ni au plan, ni au coach, ni au Profil (relecture du 16/12/2026)", () => {
+  // Test VMA fait avant une douleur déclarée (périmé, raison « blessure »), et la douleur est toujours active.
+  const s = [...footings(118, 1), course(30, 10, 2460)];
+  const blessureAu = derniereBlessureDeclaree([{ data: { date: jour(10) } }]);
+  const r = vmaAffichee({ seances: s, baseline: { vma_kmh: 18, tested_at: jour(40) }, profil: null, fcMax: FC, blessureAu, maintenant: M });
+  assert.equal(r.testPerime?.raison, "blessure");
+  const test = testVmaPermis({ interdit: false, douleurActive: true, enReprise: false });
+  assert.equal(test, "apres-douleur", "la douleur active passe avant la proposition du test");
+  assert.equal(testVmaPermis({ interdit: false, douleurActive: true, enReprise: true }), "apres-douleur", "et avant la reprise");
+  assert.equal(testVmaPermis({ interdit: true, douleurActive: true, enReprise: false }), "non", "un test interdit le reste");
+  for (const aRemesurer of [false, true]) {
+    const m = motifVma({ testPerime: r.testPerime, aRemesurer, test });
+    for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+      assert.doesNotMatch(m?.[l] ?? "", /refais|new MAS test|neuen vVO₂max-Test|nuevo test de VAM para|novo teste de VAM para|ou un test VMA|or a MAS test|oder ein vVO₂max-Test|o un test de VAM|ou um teste de VAM/i,
+        `${l} : le motif invite au test sur une douleur active`);
+    }
+    assert.match(m?.fr ?? "", /quand la douleur sera passée/, "le motif dit quand le test viendra");
+  }
+  // « À remesurer » sans douleur et test permis : le test est cité comme moyen de remesurer.
+  assert.match(motifVma({ testPerime: null, aRemesurer: true, test: "propose" })?.fr ?? "", /effort continu d'au moins 2 km avec la fréquence cardiaque, ou un test VMA/);
+  // Le coach lit les douleurs actives ; sa consigne le dit.
+  const c = code("src/lib/ai/coachContext.ts");
+  assert.match(c, /testVmaPermis\(\{ interdit: noMaxEffort \|\| !!marcheCourse \|\| aptitudeAttente, douleurActive: pains\.length > 0,/, "le coach ne lit plus les douleurs pour le test");
+  assert.match(c, /testVma === "apres-douleur" \? "DOULEUR ACTIVE : ne propose AUCUN test à fond/);
+  // Le Profil : l'état des douleurs (panne comprise) écarte « Refais un test ».
+  const page = code("src/app/dashboard/profile/page.tsx");
+  assert.match(page, /const douleurActive = douleur\.active \|\| douleur\.error != null;/, "le Profil ne lit plus les douleurs");
+  assert.match(page, /testPerime, aRemesurer, douleurActive,/, "le Profil ne passe plus l'état des douleurs");
+  assert.match(code("src/components/profile/ProfileSettings.tsx"), /tr\(fitness\?\.douleurActive \? "perf\.testApresDouleur" : "perf\.refaisTest"\)/, "le Profil invite au test sur une douleur");
+  assert.match(code("src/components/profile/ProfileSettings.tsx"), /tr\(fitness\?\.testVmaExclu \|\| fitness\?\.douleurActive \? "perf\.aRemesurer" : "perf\.aRemesurerAvecTest"/, "« à remesurer » cite le test sur une douleur");
+});
+
+test("« à remesurer » : le texte promet ce qui remesure VRAIMENT (≥ 2 km continus avec la FC)", () => {
+  // meilleurEffort n'accepte qu'un effort d'au moins EFFORT_MIN_KM km à au moins 85 % de la FC max : une
+  // « séance dure » de fractionné ne remesure rien.
+  const tous = ["src/lib/i18n/translations.ts", "src/components/profile/ProfileSettings.tsx", "src/app/methode/methodeI18n.ts", "src/lib/coach/vmaMotif.ts"].map(code).join("\n");
+  assert.doesNotMatch(tous, /séance dure, avec la fréquence|hard session, with heart rate|harte Einheit mit Herzfrequenz|sesión dura, con frecuencia|sessão dura, com frequência/, "la « séance dure » est de retour");
+  const f = code("src/lib/running/fitness.ts");
+  assert.match(f, /export const EFFORT_MIN_KM = 2;/);
+  assert.match(code("src/lib/i18n/translations.ts"), /effort continu d'au moins 2 km avec la fréquence cardiaque/);
+});
+
+test("la même VMA partout : aucune lecture de `vma_kmh` brut hors des sources (relecture du 16/12/2026)", () => {
+  // Un `vma_kmh` lu tel quel ignore la péremption du test, la reprise et « à remesurer ». Seuls le lisent : les
+  // sources (fitness, vmaAffichee, /api/vma qui l'écrit), le coach qui le passe à effectiveVma, le Profil qui le
+  // soumet à `testValable`, et les deux signaux « un test existe » (verrou du coach, bandeau du test).
+  const PERMIS = ["src/lib/running/fitness.ts", "src/lib/dashboard/vmaAffichee.ts", "src/app/api/vma/route.ts", "src/lib/ai/coachContext.ts",
+    "src/app/dashboard/profile/page.tsx", "src/components/profile/ProfileSettings.tsx", "src/lib/ai/autoCoach.ts", "src/app/dashboard/page.tsx"];
+  const fichiers = execSync("grep -rlE 'vma_kmh' src --include=*.ts --include=*.tsx || true", { encoding: "utf8" }).trim().split("\n").filter(Boolean);
+  const lecteurs = fichiers.filter((f) => /[.]vma_kmh\b/.test(code(f)));
+  assert.deepEqual(lecteurs.filter((f) => !PERMIS.includes(f)), [], "une lecture de vma_kmh brut est de retour");
+  // Les sept endroits corrigés passent par la VMA commune.
+  for (const f of ["src/app/dashboard/ghost-runner/page.tsx", "src/app/api/watch/push/route.ts", "src/app/api/admin/coach-analyze/route.ts",
+    "src/app/api/admin/analyze-session/route.ts", "src/app/api/admin/generate-plan/route.ts", "src/app/api/admin/client-detail/route.ts"])
+    assert.match(code(f), /getEffectiveVma\((supabase|admin), user(_id|!?\.id)\)/, `${f} ne passe plus par getEffectiveVma`);
+  assert.match(code("src/components/ghost-runner/GhostRunner.tsx"), /const vmaEff: number \| null = effectiveVma \?\? null;/);
+  // Sans VMA, aucun seuil fabriqué n'est écrit chez intervals.icu (l'allure CIBLE n'est pas un seuil mesuré).
+  const push = code("src/app/api/watch/push/route.ts");
+  assert.doesNotMatch(push, /1000 \/ \(targetSeconds \/ distanceKm\)/, "le seuil retombe sur l'allure cible de la séance");
+  assert.match(push, /if \(vma != null && vma > 0\) \{\s*const thrMps = \(vma \* 0\.88\) \/ 3\.6;/, "un seuil est écrit sans VMA");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

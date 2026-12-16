@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -90,16 +91,18 @@ export async function POST(req: Request) {
       const settings = (await ssRes.json()) as { id: number; types?: string[]; threshold_pace?: number | null }[];
       const run = settings.find((s) => (s.types ?? []).some((t) => /Run/i.test(String(t))));
       if (run && (run.threshold_pace == null || run.threshold_pace <= 0)) {
-        const { data: base } = await supabase
-          .from("performance_baselines").select("vma_kmh")
-          .eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).single();
-        const vma = Number((base as { vma_kmh?: number } | null)?.vma_kmh) || 0;
-        const thrMps = vma > 0 ? (vma * 0.88) / 3.6 : 1000 / (targetSeconds / distanceKm); // m/s ≈ allure seuil
-        await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {
-          method: "PUT",
-          headers: authHeader(API_KEY),
-          body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
-        }).catch(() => undefined);
+        // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026) : un test périmé, ou « à remesurer » après une
+        // coupure, n'écrit plus de seuil chez intervals.icu. Sans VMA, AUCUN seuil n'est écrit : l'ancien repli
+        // (l'allure CIBLE de cette séance prise pour l'allure seuil) inscrivait un objectif comme une mesure.
+        const vma = await getEffectiveVma(supabase, user.id);
+        if (vma != null && vma > 0) {
+          const thrMps = (vma * 0.88) / 3.6; // m/s ≈ allure seuil (88 % de la VMA)
+          await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {
+            method: "PUT",
+            headers: authHeader(API_KEY),
+            body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
+          }).catch(() => undefined);
+        }
       }
     }
   } catch { /* best effort : on continue même si le réglage échoue */ }

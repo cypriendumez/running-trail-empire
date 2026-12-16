@@ -11,6 +11,7 @@ import { testValable } from "@/lib/running/fitness";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
+import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
@@ -87,6 +88,11 @@ export default async function ProfilePage() {
   // partageait pas. `vmaSource` dit laquelle des sources a gagné.
   // Le test VMA (6 min à fond) n'est pas proposé à qui en est exempté : la règle du bandeau du test.
   const testVmaExclu = await testVmaAEviter(supabase, user!.id);
+  // ⚠️ PAS D'INVITATION AU TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026). Lecture en panne :
+  // journalisée, et aucune invitation (on ne suppose pas « pas de douleur »).
+  const douleur = await lireDouleurActive(supabase, user!.id);
+  if (douleur.error) await signalerLectures("profil", user!.id, [["donnees", { error: douleur.error }]]);
+  const douleurActive = douleur.active || douleur.error != null;
   // LA VMA du coach et de chaque écran (`vmaAffichee`, 16/12/2026 : reprise, effort confirmé), HORS test : le
   // composant lit le test lui-même (il peut être saisi ici sans recharger), mais ne le retient que s'il n'est
   // pas périmé (`testPerime`, même règle que `effectiveVma`).
@@ -116,7 +122,7 @@ export default async function ProfilePage() {
       shoes={shoes ?? []}
       goals={objectifs}
       stats={stats}
-      fitness={{ estimatedVma, vmaSource, testVmaExclu, testPerime, aRemesurer, fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
+      fitness={{ estimatedVma, vmaSource, testVmaExclu, testPerime, aRemesurer, douleurActive, fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
       userId={user!.id}
       catalogue={indexLeger()}
       etatAbo={litEtatAbo((ligneAbo as { data?: unknown } | null)?.data ?? null)}

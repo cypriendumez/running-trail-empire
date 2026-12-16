@@ -16,7 +16,7 @@ import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { LX } from "@/components/gamification/leaguesI18n";
 import { trouver, cotesPourGarage, type ModeleLeger } from "@/lib/shop/indexLeger";
-import { vo2maxEstimate, vo2maxLabel, racePredictions, predictRaceSec, type VmaSource } from "@/lib/running/fitness";
+import { vo2maxEstimate, vo2maxLabel, racePredictions, predictRaceSec, JOURS_TEST_VMA, EFFORT_MIN_KM, type VmaSource } from "@/lib/running/fitness";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
@@ -68,12 +68,14 @@ const P: Record<string, Record<string, string>> = {
     "perf.title": "Données de performance", "perf.vma": "VMA", "perf.maxHr": "FC Max", "perf.restHr": "FC Repos", "perf.lt": "Seuil lactique",
     "perf.vmaWarn": "VMA estimée depuis tes meilleures séances (pas de test enregistré). Fais un test VMA pour des allures et prédictions exactes.",
     "perf.vmaWarnSansTest": "VMA estimée depuis tes séances, faute de mesure enregistrée.",
-    "perf.testPerime.age": "Ton test VMA du {d} a plus de 120 jours : il ne règle plus tes allures.",
+    "perf.testPerime.age": "Ton test VMA du {d} a plus de {n} jours : il ne règle plus tes allures.",
     "perf.testPerime.arret": "Ton test VMA du {d} date d'avant ta dernière coupure : il ne règle plus tes allures.",
     "perf.testPerime.blessure": "Ton test VMA du {d} date d'avant ta dernière douleur déclarée : il ne règle plus tes allures.",
     "perf.testPerime.sans-date": "Ton test VMA n'a pas de date : il ne règle plus tes allures.",
     "perf.refaisTest": "Refais un test VMA pour les recaler.",
-    "perf.aRemesurer": "VMA à remesurer : depuis ta reprise, aucune séance n'a encore mesuré ta forme. Une course ou une séance dure, avec la fréquence cardiaque, la remesurera.",
+    "perf.testApresDouleur": "Un nouveau test te sera proposé quand la douleur sera passée.",
+    "perf.aRemesurer": "VMA à remesurer : depuis ta reprise, aucune séance n'a encore mesuré ta forme. Une course ou un effort continu d'au moins {km} km avec la fréquence cardiaque la remesurera.",
+    "perf.aRemesurerAvecTest": "VMA à remesurer : depuis ta reprise, aucune séance n'a encore mesuré ta forme. Une course ou un effort continu d'au moins {km} km avec la fréquence cardiaque, ou un test VMA, la remesurera.",
     "perf.emptyDescSansTest": "Aucune séance ne permet encore d'estimer ta VMA.",
     "perf.predDescTestSansTest": "Estimées depuis ta VMA enregistrée.",
     "perf.predDescSessSansTest": "Estimées depuis ta VMA (tes séances récentes).",
@@ -118,12 +120,14 @@ const P: Record<string, Record<string, string>> = {
     "perf.title": "Performance data", "perf.vma": "vVO2max", "perf.maxHr": "Max HR", "perf.restHr": "Resting HR", "perf.lt": "Lactate threshold",
     "perf.vmaWarn": "vVO2max estimated from your best sessions (no test on record). Take a vVO2max test for exact paces and predictions.",
     "perf.vmaWarnSansTest": "vVO2max estimated from your sessions, with no measurement on record.",
-    "perf.testPerime.age": "Your vVO2max test of {d} is more than 120 days old: it no longer sets your paces.",
-    "perf.testPerime.arret": "Your vVO2max test of {d} predates your last break: it no longer sets your paces.",
-    "perf.testPerime.blessure": "Your vVO2max test of {d} predates your last reported pain: it no longer sets your paces.",
-    "perf.testPerime.sans-date": "Your vVO2max test has no date: it no longer sets your paces.",
-    "perf.refaisTest": "Take a new vVO2max test to reset them.",
-    "perf.aRemesurer": "vVO2max to be measured again: since you resumed, no session has measured your fitness yet. A race or a hard session, with heart rate, will measure it again.",
+    "perf.testPerime.age": "Your MAS test of {d} is more than {n} days old: it no longer sets your paces.",
+    "perf.testPerime.arret": "Your MAS test of {d} predates your last break: it no longer sets your paces.",
+    "perf.testPerime.blessure": "Your MAS test of {d} predates your last reported pain: it no longer sets your paces.",
+    "perf.testPerime.sans-date": "Your MAS test has no date: it no longer sets your paces.",
+    "perf.refaisTest": "Take a new MAS test to reset them.",
+    "perf.testApresDouleur": "A new test will be offered once the pain has gone.",
+    "perf.aRemesurer": "MAS to be measured again: since your comeback, no session has measured your fitness yet. A race or a continuous effort of at least {km} km with heart rate will measure it.",
+    "perf.aRemesurerAvecTest": "MAS to be measured again: since your comeback, no session has measured your fitness yet. A race or a continuous effort of at least {km} km with heart rate, or a MAS test, will measure it.",
     "perf.emptyDescSansTest": "Your sessions can't estimate your vVO2max yet.",
     "perf.predDescTestSansTest": "Estimated from your recorded vVO2max.",
     "perf.predDescSessSansTest": "Estimated from your vVO2max (your recent sessions).",
@@ -168,12 +172,14 @@ const P: Record<string, Record<string, string>> = {
     "perf.title": "Leistungsdaten", "perf.vma": "vVO2max", "perf.maxHr": "Max. Puls", "perf.restHr": "Ruhepuls", "perf.lt": "Laktatschwelle",
     "perf.vmaWarn": "vVO2max aus deinen besten Einheiten geschätzt (kein Test gespeichert). Mach einen vVO2max-Test für exakte Tempi und Prognosen.",
     "perf.vmaWarnSansTest": "vVO2max aus deinen Einheiten geschätzt, ohne gespeicherte Messung.",
-    "perf.testPerime.age": "Dein vVO2max-Test vom {d} ist älter als 120 Tage: er bestimmt deine Tempi nicht mehr.",
+    "perf.testPerime.age": "Dein vVO2max-Test vom {d} ist älter als {n} Tage: er bestimmt deine Tempi nicht mehr.",
     "perf.testPerime.arret": "Dein vVO2max-Test vom {d} liegt vor deiner letzten Pause: er bestimmt deine Tempi nicht mehr.",
     "perf.testPerime.blessure": "Dein vVO2max-Test vom {d} liegt vor deinem zuletzt gemeldeten Schmerz: er bestimmt deine Tempi nicht mehr.",
     "perf.testPerime.sans-date": "Dein vVO2max-Test hat kein Datum: er bestimmt deine Tempi nicht mehr.",
     "perf.refaisTest": "Mach einen neuen vVO2max-Test, um sie neu einzustellen.",
-    "perf.aRemesurer": "vVO2max neu zu messen: seit deinem Wiedereinstieg hat noch keine Einheit deine Form gemessen. Ein Wettkampf oder eine harte Einheit mit Herzfrequenz misst sie neu.",
+    "perf.testApresDouleur": "Ein neuer Test wird dir vorgeschlagen, sobald der Schmerz vorbei ist.",
+    "perf.aRemesurer": "vVO2max neu zu messen: seit deinem Wiedereinstieg hat noch keine Einheit deine Form gemessen. Ein Wettkampf oder eine durchgehende Belastung von mindestens {km} km mit Herzfrequenz misst sie neu.",
+    "perf.aRemesurerAvecTest": "vVO2max neu zu messen: seit deinem Wiedereinstieg hat noch keine Einheit deine Form gemessen. Ein Wettkampf oder eine durchgehende Belastung von mindestens {km} km mit Herzfrequenz oder ein vVO2max-Test misst sie neu.",
     "perf.emptyDescSansTest": "Deine Einheiten erlauben noch keine Schätzung deiner vVO2max.",
     "perf.predDescTestSansTest": "Geschätzt aus deiner gespeicherten vVO2max.",
     "perf.predDescSessSansTest": "Geschätzt aus deiner vVO2max (deine letzten Einheiten).",
@@ -218,12 +224,14 @@ const P: Record<string, Record<string, string>> = {
     "perf.title": "Datos de rendimiento", "perf.vma": "VAM", "perf.maxHr": "FC Máx", "perf.restHr": "FC Reposo", "perf.lt": "Umbral láctico",
     "perf.vmaWarn": "VAM estimada a partir de tus mejores sesiones (sin test registrado). Haz un test de VAM para ritmos y predicciones exactas.",
     "perf.vmaWarnSansTest": "VAM estimada a partir de tus sesiones, sin medición registrada.",
-    "perf.testPerime.age": "Tu test de VAM del {d} tiene más de 120 días: ya no marca tus ritmos.",
+    "perf.testPerime.age": "Tu test de VAM del {d} tiene más de {n} días: ya no marca tus ritmos.",
     "perf.testPerime.arret": "Tu test de VAM del {d} es anterior a tu último parón: ya no marca tus ritmos.",
     "perf.testPerime.blessure": "Tu test de VAM del {d} es anterior a tu último dolor declarado: ya no marca tus ritmos.",
     "perf.testPerime.sans-date": "Tu test de VAM no tiene fecha: ya no marca tus ritmos.",
     "perf.refaisTest": "Haz un nuevo test de VAM para ajustarlos.",
-    "perf.aRemesurer": "VAM por volver a medir: desde tu vuelta, ninguna sesión ha medido aún tu forma. Una carrera o una sesión dura, con frecuencia cardiaca, la volverá a medir.",
+    "perf.testApresDouleur": "Se te propondrá un nuevo test cuando el dolor haya pasado.",
+    "perf.aRemesurer": "VAM por volver a medir: desde tu vuelta, ninguna sesión ha medido aún tu forma. Una carrera o un esfuerzo continuo de al menos {km} km, con frecuencia cardiaca, la volverá a medir.",
+    "perf.aRemesurerAvecTest": "VAM por volver a medir: desde tu vuelta, ninguna sesión ha medido aún tu forma. Una carrera o un esfuerzo continuo de al menos {km} km, con frecuencia cardiaca, o un test de VAM, la volverá a medir.",
     "perf.emptyDescSansTest": "Tus sesiones aún no permiten estimar tu VAM.",
     "perf.predDescTestSansTest": "Estimadas a partir de tu VAM registrada.",
     "perf.predDescSessSansTest": "Estimadas a partir de tu VAM (tus sesiones recientes).",
@@ -268,12 +276,14 @@ const P: Record<string, Record<string, string>> = {
     "perf.title": "Dados de desempenho", "perf.vma": "VAM", "perf.maxHr": "FC Máx", "perf.restHr": "FC Repouso", "perf.lt": "Limiar de lactato",
     "perf.vmaWarn": "VAM estimada a partir das tuas melhores sessões (sem teste registado). Faz um teste de VAM para ritmos e previsões exatas.",
     "perf.vmaWarnSansTest": "VAM estimada a partir das tuas sessões, sem medição registada.",
-    "perf.testPerime.age": "O teu teste de VAM de {d} tem mais de 120 dias: já não define os teus ritmos.",
+    "perf.testPerime.age": "O teu teste de VAM de {d} tem mais de {n} dias: já não define os teus ritmos.",
     "perf.testPerime.arret": "O teu teste de VAM de {d} é anterior à tua última paragem: já não define os teus ritmos.",
     "perf.testPerime.blessure": "O teu teste de VAM de {d} é anterior à tua última dor declarada: já não define os teus ritmos.",
     "perf.testPerime.sans-date": "O teu teste de VAM não tem data: já não define os teus ritmos.",
     "perf.refaisTest": "Faz um novo teste de VAM para os acertar.",
-    "perf.aRemesurer": "VAM por voltar a medir: desde o teu regresso, nenhuma sessão mediu ainda a tua forma. Uma prova ou uma sessão dura, com frequência cardíaca, voltará a medi-la.",
+    "perf.testApresDouleur": "Um novo teste ser-te-á proposto quando a dor tiver passado.",
+    "perf.aRemesurer": "VAM por voltar a medir: desde o teu regresso, nenhuma sessão mediu ainda a tua forma. Uma prova ou um esforço contínuo de pelo menos {km} km, com frequência cardíaca, voltará a medi-la.",
+    "perf.aRemesurerAvecTest": "VAM por voltar a medir: desde o teu regresso, nenhuma sessão mediu ainda a tua forma. Uma prova ou um esforço contínuo de pelo menos {km} km, com frequência cardíaca, ou um teste de VAM, voltará a medi-la.",
     "perf.emptyDescSansTest": "As tuas sessões ainda não permitem estimar a tua VAM.",
     "perf.predDescTestSansTest": "Estimadas a partir da tua VAM registada.",
     "perf.predDescSessSansTest": "Estimadas a partir da tua VAM (as tuas sessões recentes).",
@@ -429,6 +439,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   fitness?: { estimatedVma: number | null; vmaSource?: VmaSource; /** Test VMA à éviter (avis médical attendu, marche-course) : pas d'invitation. */ testVmaExclu?: boolean;
     /** Le test enregistré ne règle plus les allures (`testValable`, 16/12/2026), `null` s'il les règle. */ testPerime?: { date: string | null; raison: string; jours: number | null } | null;
     /** Après une coupure ou une blessure, aucune mesure depuis : la VMA est à remesurer. */ aRemesurer?: boolean;
+    /** Une douleur est active (ou sa lecture en panne) : AUCUNE invitation au test à fond (16/12/2026). */ douleurActive?: boolean;
     /** La FC max COMMUNE (`fcMaxDeLAthlete`), pas un simple pic. */ fcMax: number | null; /** Lecture de la FC max en panne. */ fcMaxPanne?: boolean; garminVo2max?: number | null;
     garmin?: { vo2max?: number | null; restingHR?: number | null; lthr?: number | null; thresholdPaceSecPerKm?: number | null; ctl?: number | null; atl?: number | null; vo2maxHistory?: { date: string; v: number }[] | null } | null };
   userId: string;
@@ -1738,7 +1749,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   {testPerime && (
                     <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-700">
                       <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
-                      <span>{tr(`perf.testPerime.${testPerime.raison}`, { d: testPerime.date ? formatDateCivile(testPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "" })}{fitness?.testVmaExclu ? "" : ` ${tr("perf.refaisTest")}`}</span>
+                      <span>{tr(`perf.testPerime.${testPerime.raison}`, { n: JOURS_TEST_VMA, d: testPerime.date ? formatDateCivile(testPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "" })}{fitness?.testVmaExclu ? "" : ` ${tr(fitness?.douleurActive ? "perf.testApresDouleur" : "perf.refaisTest")}`}</span>
                     </div>
                   )}
                   {vmaSource === "séances" && (
@@ -1789,8 +1800,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   <AlertCircle className="w-8 h-8 text-zinc-300 mx-auto mb-2" />
                   {/* Après une coupure ou une blessure, sans mesure depuis : on le DIT, on ne fabrique rien (16/12/2026). */}
                   <p className="text-zinc-500 text-sm">{tr("perf.emptyTitle")}</p>
-                  <p className="text-zinc-500 text-xs mt-1">{fitness?.aRemesurer ? tr("perf.aRemesurer") : tr(fitness?.testVmaExclu ? "perf.emptyDescSansTest" : "perf.emptyDesc")}</p>
-                  {testPerime && <p className="text-amber-700 text-xs mt-1">{tr(`perf.testPerime.${testPerime.raison}`, { d: testPerime.date ? formatDateCivile(testPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "" })}</p>}
+                  <p className="text-zinc-500 text-xs mt-1">{fitness?.aRemesurer ? tr(fitness?.testVmaExclu || fitness?.douleurActive ? "perf.aRemesurer" : "perf.aRemesurerAvecTest", { km: EFFORT_MIN_KM }) : tr(fitness?.testVmaExclu ? "perf.emptyDescSansTest" : "perf.emptyDesc")}</p>
+                  {testPerime && <p className="text-amber-700 text-xs mt-1">{tr(`perf.testPerime.${testPerime.raison}`, { n: JOURS_TEST_VMA, d: testPerime.date ? formatDateCivile(testPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "" })}</p>}
                 </div>
               )}
             </div>
