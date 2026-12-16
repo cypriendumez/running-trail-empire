@@ -14,6 +14,7 @@ import { SUPPRESSION_COMPTE } from "../src/app/suppression-compte/textes";
 import { T } from "../src/lib/i18n/translations";
 import { EDITEUR } from "../src/lib/brand/editeur";
 import { LEGAL } from "../src/app/legalI18n";
+import { motSuppression, suppressionConfirmee } from "../src/lib/i18n/motSuppression";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -42,10 +43,25 @@ test("le chemin décrit est celui de l'écran, mot pour mot, dans les cinq langu
     assert.ok(s1.includes(`${d["nav.settings"]} › ${d["tab.account"]}`), `${lg} : le chemin vers l'onglet ne correspond plus à l'écran`);
     assert.ok(s1.includes(d["set.danger.title"]), `${lg} : « ${d["set.danger.title"]} » absent`);
     assert.ok(s1.includes(d["set.danger.cta"]), `${lg} : le bouton « ${d["set.danger.cta"]} » absent`);
-    // Le mot à taper est le même dans toutes les langues : c'est celui que l'écran exige.
-    assert.ok(s1.includes("SUPPRIMER"), `${lg} : le mot de confirmation manque`);
+    // Le mot à taper est celui de la langue du coureur, le même que l'écran exige (16/12/2026).
+    assert.ok(s1.includes(motSuppression(lg)), `${lg} : le mot de confirmation « ${motSuppression(lg)} » manque`);
+    if (lg !== "fr") assert.ok(!s1.includes("SUPPRIMER"), `${lg} : la page demande encore de taper un mot français`);
   }
-  assert.match(code("src/components/settings/SettingsView.tsx"), /disabled=\{delText !== "SUPPRIMER" \|\| deleting\}/);
+  const ecran = code("src/components/settings/SettingsView.tsx");
+  assert.match(ecran, /disabled=\{!suppressionConfirmee\(delText, lang\) \|\| deleting\}/);
+  assert.match(ecran, /if \(!suppressionConfirmee\(delText, lang\)\) return;/);
+  assert.ok(!/"SUPPRIMER"/.test(ecran), "l'écran exige encore le mot français en dur");
+});
+
+test("le mot de confirmation : un par langue, saisie tolérante, rien d'autre ne passe", () => {
+  assert.equal(motSuppression("en"), "DELETE");
+  assert.equal(motSuppression("de"), "LÖSCHEN");
+  assert.ok(suppressionConfirmee(" delete ", "en"), "la casse ou les espaces bloquent un coureur anglais");
+  assert.ok(suppressionConfirmee("löschen", "de"), "le Ö minuscule n'est pas reconnu");
+  assert.ok(suppressionConfirmee("SUPPRIMER", "fr"));
+  assert.ok(!suppressionConfirmee("SUPPRIMER", "en"), "en anglais, le mot français suffit encore");
+  assert.ok(!suppressionConfirmee("", "fr"), "une saisie vide supprime le compte");
+  assert.ok(!suppressionConfirmee("SUPPRIME", "fr"));
 });
 
 test("sans accès au compte : l'adresse de l'éditeur, un délai, aucun mot de passe demandé", () => {

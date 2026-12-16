@@ -14,6 +14,7 @@ import {
 import { AVATAR_COLORS, colorOf } from "@/lib/avatarColors";
 import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { motSuppression, suppressionConfirmee } from "@/lib/i18n/motSuppression";
 import type { Lang } from "@/lib/i18n/translations";
 import { activerPush } from "@/lib/push/client";
 import { activerPushNatif, etatPushNatif, pushNatifDisponible } from "@/lib/push/natif";
@@ -370,7 +371,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
   const signOut = async () => { await deconnexion(); router.push("/login"); };
 
   const deleteAccount = async () => {
-    if (delText !== "SUPPRIMER") return;
+    if (!suppressionConfirmee(delText, lang)) return;
     setDeleting(true);
     try {
       const r = await fetch("/api/account/delete", { method: "POST" });
@@ -653,7 +654,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                     <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-500" strokeWidth={1.75} />
                     <div className="flex-1">
                       <div className="text-sm font-semibold text-red-800">{t("set.danger.delete")}</div>
-                      <p className="mt-0.5 text-xs text-red-600"><b>SUPPRIMER</b> {t("set.danger.confirm")}</p>
+                      <p className="mt-0.5 text-xs text-red-600"><b>{motSuppression(lang)}</b> {t("set.danger.confirm")}</p>
                       {/* ⚠️ UN ABONNEMENT PRIS DANS L'APPLI DES STORES NE S'ARRÊTE PAS AVEC LE COMPTE
                           (02/12/2026). `/api/account/delete` résilie l'abonnement Stripe ; Apple et
                           Google, eux, gardent la main sur le leur. Sans cette phrase, quelqu'un
@@ -663,8 +664,8 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                           l'aide d'Apple recommande à cet endroit (règle 5.1.1(v), 03/12/2026). */}
                       {tier !== "free" && plateforme && <a href={GESTION_ABONNEMENTS[plateforme]} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-red-800 underline underline-offset-2">{(ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr).gerer} <ExternalLink className="h-3.5 w-3.5" /></a>}
                       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                        <input value={delText} onChange={(e) => setDelText(e.target.value)} placeholder="SUPPRIMER" className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 sm:w-48" />
-                        <button onClick={deleteAccount} disabled={delText !== "SUPPRIMER" || deleting} className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40">{deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} {t("set.danger.cta")}</button>
+                        <input value={delText} onChange={(e) => setDelText(e.target.value)} placeholder={motSuppression(lang)} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 sm:w-48" />
+                        <button onClick={deleteAccount} disabled={!suppressionConfirmee(delText, lang) || deleting} className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40">{deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} {t("set.danger.cta")}</button>
                       </div>
                     </div>
                   </div>

@@ -66,7 +66,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
     sections: [
       { title: "1. From the app or the website", list: [
         "Log in, then open Settings › Account.",
-        "In “Danger zone”, type SUPPRIMER and tap “Delete permanently”.",
+        "In “Danger zone”, type DELETE and tap “Delete permanently”.",
         "Deletion is immediate and cannot be undone.",
       ] },
       { title: "2. Without access to your account", paras: [
@@ -104,7 +104,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
     sections: [
       { title: "1. In der App oder auf der Website", list: [
         "Melde dich an und öffne Einstellungen › Konto.",
-        "Gib unter „Gefahrenzone“ SUPPRIMER ein und tippe auf „Endgültig löschen“.",
+        "Gib unter „Gefahrenzone“ LÖSCHEN ein und tippe auf „Endgültig löschen“.",
         "Die Löschung erfolgt sofort und kann nicht rückgängig gemacht werden.",
       ] },
       { title: "2. Ohne Zugang zu deinem Konto", paras: [
@@ -142,7 +142,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
     sections: [
       { title: "1. Desde la aplicación o el sitio web", list: [
         "Inicia sesión y abre Ajustes › Cuenta.",
-        "En «Zona sensible», escribe SUPPRIMER y pulsa «Eliminar definitivamente».",
+        "En «Zona sensible», escribe ELIMINAR y pulsa «Eliminar definitivamente».",
         "La eliminación es inmediata y no se puede deshacer.",
       ] },
       { title: "2. Sin acceso a tu cuenta", paras: [
@@ -180,7 +180,7 @@ export const SUPPRESSION_COMPTE: Record<Lang, LegalPage> = {
     sections: [
       { title: "1. A partir da aplicação ou do site", list: [
         "Inicia sessão e abre Definições › Conta.",
-        "Em «Zona sensível», escreve SUPPRIMER e toca em «Eliminar definitivamente».",
+        "Em «Zona sensível», escreve ELIMINAR e toca em «Eliminar definitivamente».",
         "A eliminação é imediata e não pode ser anulada.",
       ] },
       { title: "2. Sem acesso à tua conta", paras: [
