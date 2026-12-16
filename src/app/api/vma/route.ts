@@ -35,8 +35,14 @@ export async function GET() {
   const admin = createAdminClient();
   // Même lecture que le verrou du coach (autoCoach) et que effectiveVma : la ligne la plus
   // récente de performance_baselines. `vma_kmh` est NOT NULL → une ligne = une VMA mesurée.
-  const { data: base } = await admin.from("performance_baselines")
+  const { data: base, error } = await admin.from("performance_baselines")
     .select("vma_kmh").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle();
+  // Une lecture en échec n'est pas « aucune VMA mesurée » (crash test du 16/12/2026) : répondre
+  // `measured: false` remettrait le coureur devant le test qu'il a déjà fait.
+  if (error) {
+    console.error("[api/vma] lecture :", error.message);
+    return NextResponse.json({ error: "Lecture impossible. Réessaie." }, { status: 503 });
+  }
   const vma = Number((base as { vma_kmh?: number } | null)?.vma_kmh) || null;
   return NextResponse.json({ measured: vma != null && vma > 0, vma });
 }

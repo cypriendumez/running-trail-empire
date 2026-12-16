@@ -43,7 +43,7 @@ const P: Record<string, Record<string, string>> = {
     "tab.profile": "Profil", "tab.goals": "Objectifs", "tab.performance": "Performance", "tab.shoes": "Chaussures", "tab.subscription": "Abonnement",
     "common.save": "Enregistrer", "common.saving": "Sauvegarde…", "common.cancel": "Annuler", "common.add": "Ajouter",
     "hero.myProfile": "Mon profil", "hero.score": "Score {n}/100", "hero.streak": "{n} jour de suite", "hero.streakP": "{n} jours de suite",
-    "stat.kmYear": "Km courus cette année", "stat.kmMonth": "Km courus ce mois", "stat.sessions": "Séances de course", "stat.longest": "Plus longue course",
+    "stat.kmYear": "Km courus cette année", "stat.kmMonth": "Km courus ce mois", "stat.sessions": "Séances de course ce mois", "stat.longest": "Plus longue course",
     "split.title": "Répartition par discipline", "split.year": "cette année", "split.road": "Course route", "split.trail": "Trail", "split.bike": "Vélo", "split.hike": "Randonnée / marche",
     "split.note": "Les compteurs ci-dessus ne comptent que la course à pied — c'est aussi ce que le coach utilise pour dimensionner tes séances. Le vélo et la randonnée comptent dans ta fatigue, pas dans ton volume de course.",
     "pi.title": "Informations personnelles",
@@ -994,10 +994,16 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             <span className={`text-xs px-2.5 py-1 rounded-lg font-semibold capitalize ${leagueStyle}`}>
               {league.charAt(0).toUpperCase()}{league.slice(1)}
             </span>
+            {/* ⚠️ `discipline_score` N'EST CALCULÉ PAR RIEN (16/12/2026) : la fonction SQL
+                `compute_discipline_score` n'est appelée par aucun code ni aucune planification, et la
+                colonne vaut 0 par défaut. « Score 0/100 » à un coureur à 2 190 km dans l'année se lisait
+                comme une mesure. Pas de score affiché tant qu'aucun n'est calculé. */}
+            {Number(profile?.discipline_score) > 0 && (
             <span className="text-xs text-zinc-500 flex items-center gap-1">
               <Star className="w-3 h-3 text-yellow-400 fill-yellow-400" />
-              {tr("hero.score", { n: Math.round(Number(profile?.discipline_score ?? 0)) })}
+              {tr("hero.score", { n: Math.round(Number(profile?.discipline_score)) })}
             </span>
+            )}
             {stats.streak > 0 && (
               <span className="text-xs text-orange-500 font-semibold flex items-center gap-1">
                 <Flame className="w-3 h-3" />
@@ -1100,8 +1106,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 </div>
                 {[{k:"age",l:tr("f.age")},{k:"height_cm",l:tr("f.height")},{k:"weight_kg",l:tr("f.weight")}].map(({k,l}) => (
                   <div key={k}>
-                    <label htmlFor={`${cid}-k`} className="text-xs font-medium text-zinc-500 block mb-1">{l}</label>
-                    <input id={`${cid}-k`} type="number" value={(form as unknown as Record<string,string>)[k]}
+                    <label htmlFor={`${cid}-${k}`} className="text-xs font-medium text-zinc-500 block mb-1">{l}</label>
+                    <input id={`${cid}-${k}`} type="number" value={(form as unknown as Record<string,string>)[k]}
                       onChange={e => setForm(f => ({...f, [k]: e.target.value}))}
                       className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   </div>

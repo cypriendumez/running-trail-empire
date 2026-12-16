@@ -128,11 +128,33 @@ export function lignesDuDetail(s: DetailScore, actions?: PointsActions | null): 
   return { lignes, total: un(lignes.reduce((a, l) => a + l.pts, 0)) };
 }
 
+/**
+ * Le rang en toutes lettres, selon la langue (constat du 16/12/2026 : « 1e / 3 » en français).
+ * fr 1er, 2e · en 1st, 2nd, 3rd, 11th · de 1. · es et pt 1.º
+ */
+export function rangOrdinal(n: number, lang: string): string {
+  if (!Number.isFinite(n) || n < 1) return String(n);
+  const k = Math.round(n);
+  switch (lang) {
+    case "fr": return k === 1 ? "1er" : `${k}e`;
+    case "en": {
+      const dz = k % 100, u = k % 10;
+      const suf = dz >= 11 && dz <= 13 ? "th" : u === 1 ? "st" : u === 2 ? "nd" : u === 3 ? "rd" : "th";
+      return `${k}${suf}`;
+    }
+    case "de": return `${k}.`;
+    case "es": case "pt": return `${k}.º`;
+    default: return k === 1 ? "1er" : `${k}e`;
+  }
+}
+
 export function LeaguesHub({
   userId, profile, myMembership, leagueMembers, computedBadges,
   autoChallenges, stats, records, enPanne = false, palier = null,
-  seuils, totalMembres = 0, classementEnPanne = false, bareme, plafondActions,
+  seuils, totalMembres = 0, classementEnPanne = false, classementEnDirect = false, bareme, plafondActions,
 }: {
+  /** Les scores du classement viennent d'être recalculés avec la formule de la carte (sinon : ceux de la nuit). */
+  classementEnDirect?: boolean;
   /** Barème des points d'actions (points par action, maximum compté par semaine). */
   bareme: Record<string, { pts: number; max: number }>;
   /** Plafond hebdomadaire de toutes les actions réunies. */
@@ -177,6 +199,8 @@ export function LeaguesHub({
   const dec = (n: number) => n.toLocaleString(lang, { maximumFractionDigits: 1 });
   const nom = (k: string | undefined) => (k ? d[`tier.${k}`] : "");
 
+  // Le rang enregistré par le calcul de nuit (`classer`, ex aequo partagés) ; à défaut, la place.
+  const rangAffiche = (m: LeagueMember, i: number) => (Number(m.rank) > 0 ? Number(m.rank) : i + 1);
   // Leaderboard: sort by score desc (copie : ne pas trier la prop en place)
   const members = [...(leagueMembers as unknown as LeagueMember[])].sort((a, b) => b.score - a.score);
   const nbMembres = Math.max(totalMembres, members.length);
@@ -324,7 +348,7 @@ export function LeaguesHub({
               {myRank > 0 && (
                 <div className="flex justify-between border-t border-zinc-100 pt-3 text-sm">
                   <span className="text-zinc-500">{d["myRank"]}</span>
-                  <span className="font-semibold text-zinc-900">{fillT(d["rankVal"], { n: myRank, m: nbMembres })}</span>
+                  <span className="font-semibold text-zinc-900">{fillT(d["rankVal"], { n: rangOrdinal(myRank, lang), m: nbMembres })}</span>
                 </div>
               )}
             </div>
@@ -334,8 +358,9 @@ export function LeaguesHub({
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <h3 className="font-semibold text-zinc-900">{d["lb.title"]}</h3>
-                  {/* Le classement est écrit la nuit, la carte « Ta semaine » se calcule en direct. */}
-                  <p className="text-xs text-zinc-500">{d["lb.fresh"]}</p>
+                  {/* En direct : les mêmes points que la carte « Ta semaine ». Sinon (lecture en
+                      échec), les scores de la nuit, et on le dit. */}
+                  <p className="text-xs text-zinc-500">{classementEnDirect ? d["lb.live"] : d["lb.fresh"]}</p>
                 </div>
                 {nbMembres > 0 && <span className="text-xs text-zinc-500">{nbMembres} {nbMembres > 1 ? d["participants"] : d["participant"]}</span>}
               </div>
@@ -363,7 +388,9 @@ export function LeaguesHub({
                       <div key={m.user_id}
                         className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${isMe ? "bg-emerald-50 ring-1 ring-emerald-200" : "hover:bg-zinc-50"} ${i >= 10 ? "mt-2 border-t border-dashed border-zinc-200 pt-3" : ""}`}
                       >
-                        <div className="w-7 shrink-0 text-center text-sm font-semibold tabular-nums text-zinc-500">{i + 1}</div>
+                        {/* Le RANG du classement (ex aequo à égalité : « 1, 1, 3 »), pas la position dans la
+                            liste : deux coureurs à égalité s'affichaient 1er et 2e au hasard de la lecture. */}
+                        <div className="w-7 shrink-0 text-center text-sm font-semibold tabular-nums text-zinc-500">{rangAffiche(m, i)}</div>
 
                         <Avatar name={displayName} url={avatarUrl} size={8} />
 
