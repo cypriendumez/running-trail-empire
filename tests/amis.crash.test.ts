@@ -86,7 +86,7 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
   await test("la route de suivi : uuid vérifié AVANT la requête, visibilité lue en admin, soi-même exclu", () => {
     const src = codeNu("src/app/api/social/follow/route.ts");
     const iGarde = src.indexOf("!estUuid(id)");
-    const iEq = src.indexOf('query.eq("id", id)');
+    const iEq = src.indexOf('query.eq("id", id');
     assert.ok(iGarde > 0 && iEq > iGarde, "l'identifiant n'est pas vérifié avant le `.eq` sur la colonne uuid (PostgREST lèverait)");
     assert.match(src, /athletesMasques\(createAdminClient\(\)\)/, "la visibilité « communauté » n'est plus lue avec le client admin : la case décochée par un autre athlète serait ignorée");
     assert.ok(!/hiddenAthletes\(sb\)/.test(src), "l'ancienne lecture avec la session de l'athlète est revenue");

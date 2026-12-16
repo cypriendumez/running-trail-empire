@@ -129,7 +129,7 @@ test("un compte bloqué disparaît partout : profil, recherche, contacts, fil, a
   assert.match(codeNu("src/app/api/social/feed/route.ts"), /athleteAccessible\(createAdminClient\(\), auteur, user\.id\)/, "le fil d'un athlète ignore le blocage");
   const contacts = codeNu("src/app/api/social/contacts/route.ts");
   assert.match(contacts, /!bloques\.has\(p\.id\)/, "les contacts montrent les comptes bloqués");
-  assert.match(contacts, /if \(error \|\| eSuivis \|\| bloques === null\) return NextResponse\.json\([^;]*status: 503 \}\);/, "une panne des abonnements affiche « Suivre » à un abonné (le clic le désabonnerait)");
+  assert.match(contacts, /if \(error \|\| eSuivis \|\| bloques === null \|\| masques\.has\("\*"\)\) return NextResponse\.json\([^;]*status: 503 \}\);/, "une panne des abonnements affiche « Suivre » à un abonné (le clic le désabonnerait)");
   const vis = codeNu("src/lib/social/visibilite.ts");
   assert.match(vis, /visiteur \? bloqueEntre\(admin, id, visiteur\)/);
   assert.match(vis, /if \(error \|\| bloque === null\) return null;/, "une panne des blocages passe pour « accessible »");

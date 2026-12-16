@@ -40,7 +40,8 @@ export async function POST(req: Request) {
   ]);
   // ⚠️ Une panne des abonnements n'est pas « je ne suis personne » (29/11/2026) : le bouton
   // afficherait « Suivre » à un abonné, et le clic (une bascule) le désabonnerait.
-  if (error || eSuivis || bloques === null) return NextResponse.json({ error: "Lecture impossible" }, { status: 503 });
+  // `athletesMasques` en panne masque tout le monde : « aucun contact sur Pacevo » serait faux.
+  if (error || eSuivis || bloques === null || masques.has("*")) return NextResponse.json({ error: "Lecture impossible" }, { status: 503 });
 
   const statuts = new Map((following ?? []).map((f) => [String((f as { following_id: string }).following_id), String((f as { status: string }).status)]));
   const athletes = ((profils ?? []) as { id: string; full_name?: string | null; avatar_url?: string | null; onboarding_completed?: boolean | null }[])

@@ -475,7 +475,7 @@ test("la comptabilité ne s'affiche pas sur des réglages ou un journal d'accès
 // ── 7. Défauts moyens : ce que le coureur voit ──────────────────────────────────
 test("une panne ne se lit plus comme « personne », « pas en favori » ou « aucun parcours »", () => {
   const follow = codeNu("src/app/api/social/follow/route.ts");
-  assert.match(follow, /if \(eAthletes \|\| eSuivis \|\| bloques === null\) \{\s*return NextResponse\.json\([\s\S]{0,120}status: 503/,
+  assert.match(follow, /if \(eAthletes \|\| eSuivis \|\| bloques === null \|\| masques\.has\("\*"\)\) \{\s*return NextResponse\.json\([\s\S]{0,120}status: 503/,
     "des suivis illisibles affichent « Suivre » pour des gens suivis, et le clic retire le suivi");
   assert.match(codeNu("src/app/api/races/favori/route.ts"), /if \(eLecture\) return NextResponse\.json\([\s\S]{0,80}status: 503/, "le retrait d'un favori répond « fait » sans rien supprimer");
   assert.match(codeNu("src/app/api/routes/route.ts"), /if \(repli\.error\) return NextResponse\.json\([\s\S]{0,80}status: 503/, "des parcours illisibles deviennent « aucun parcours »");

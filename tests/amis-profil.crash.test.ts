@@ -233,7 +233,7 @@ test("suivre : le statut se décide côté serveur, jamais d'après le client", 
   assert.match(r, /const prive = await estComptePrive\(createAdminClient\(\), athleteId\);\s*if \(prive === null\) return NextResponse\.json\([^;]*status: 503 \}\);\s*const statut = statutNouveauSuivi\(prive\);/, "un compte privé ne reçoit plus de demande (ou une panne passe pour un réglage)");
   assert.match(r, /\.insert\(\{ follower_id: user\.id, following_id: athleteId, status: statut \}\)/, "le statut inséré ne vient plus du serveur");
   assert.doesNotMatch(r, /status: body|status: req|\bstatus: (["'])accepted\1 \}\)/, "un suivi s'insère de nouveau « accepté » d'office");
-  assert.match(r, /if \(!estUuid\(athleteId\)\)/, "un identifiant absurde part en base (500 au lieu de 400)");
+  assert.match(r, /if \(!estUuid\(corps\.athleteId\)\)/, "un identifiant absurde part en base (500 au lieu de 400)");
   assert.match(r, /if \(eLecture\) return NextResponse\.json/, "une lecture en échec passe pour « pas encore suivi »");
 });
 

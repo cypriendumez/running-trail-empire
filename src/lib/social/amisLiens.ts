@@ -75,3 +75,15 @@ export function cheminSur(next: unknown, defaut = "/dashboard"): string {
   if (!next.startsWith("/") || next.startsWith("//") || /[\\\s]/.test(next) || /^\/[^/]*:/.test(next.split("?")[0])) return defaut;
   return next;
 }
+
+/**
+ * Un lien de profil Pacevo (`…/amis/<id>`) ou un identifiant collé dans la barre de
+ * recherche : l'identifiant, en minuscules ; `null` pour un nom ordinaire.
+ */
+export function lienColle(texte: unknown): string | null {
+  if (typeof texte !== "string" || texte.length > 300) return null;
+  const t = texte.trim();
+  if (estUuid(t)) return t.toLowerCase();
+  return /^https?:\/\//i.test(t) ? idDepuisLien(t) : null;
+}
+

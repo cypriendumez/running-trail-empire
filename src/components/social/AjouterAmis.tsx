@@ -24,7 +24,7 @@ import { QrSvg } from "@/components/ui/QrSvg";
 import { toast } from "sonner";
 import { Search, Users, BookUser, QrCode, Share2, ScanLine, X, Loader2, Lock, Globe, ChevronRight, Check } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
-import { cheminProfil, idDepuisLien, lienAmi } from "@/lib/social/amisLiens";
+import { cheminProfil, idDepuisLien, lienAmi, lienColle } from "@/lib/social/amisLiens";
 import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { FeuilleInvitation } from "./FeuilleInvitation";
 import { BoutonSuivre } from "./BoutonSuivre";
@@ -54,6 +54,10 @@ const T: Record<string, Record<string, string>> = {
     qrScanIndispo: "Pour scanner le code d'un ami, ouvre l'appareil photo de ton téléphone et vise son code.",
     qrCamEchec: "Caméra inaccessible", qrPasPacevo: "Ce code n'est pas un code Pacevo", fermer: "Fermer",
     suivreCarte: "Suivre {nom} ?", introuvable: "Athlète introuvable", indispo: "Liste momentanément indisponible, réessaie dans un instant.",
+    pasEncore: "Pas encore sur Pacevo ? Envoie-lui ton lien.", toi: "C'est ton propre lien : envoie-le à tes amis pour qu'ils te suivent.",
+    lienIntrouvable: "Ce lien ne mène à aucun profil visible.", demandePartie: "Cette demande a été annulée entre-temps.",
+    teSuit: "Te suit désormais", ami: "Ami", videAbonnes: "Personne ne te suit encore. Partage ton lien ou ton QR code.",
+    videAbonnements: "Tu ne suis personne pour l'instant. Cherche un ami par son nom.",
   },
   en: {
     suggestions: "Suggestions", contacts: "Contacts", qr: "QR code", resultats: "Results",
@@ -70,6 +74,10 @@ const T: Record<string, Record<string, string>> = {
     qrScanIndispo: "To scan a friend's code, open your phone camera and point it at their code.",
     qrCamEchec: "Camera unavailable", qrPasPacevo: "This isn't a Pacevo code", fermer: "Close",
     suivreCarte: "Follow {nom}?", introuvable: "Athlete not found", indispo: "List unavailable right now, try again in a moment.",
+    pasEncore: "Not on Pacevo yet? Send them your link.", toi: "That's your own link: send it to your friends so they can follow you.",
+    lienIntrouvable: "This link doesn't lead to any visible profile.", demandePartie: "This request was cancelled in the meantime.",
+    teSuit: "Now follows you", ami: "Friend", videAbonnes: "Nobody follows you yet. Share your link or QR code.",
+    videAbonnements: "You don't follow anyone yet. Search for a friend by name.",
   },
   de: {
     suggestions: "Vorschläge", contacts: "Kontakte", qr: "QR-Code", resultats: "Ergebnisse",
@@ -86,6 +94,10 @@ const T: Record<string, Record<string, string>> = {
     qrScanIndispo: "Um den Code eines Freundes zu scannen, öffne die Kamera deines Telefons und richte sie auf seinen Code.",
     qrCamEchec: "Kamera nicht verfügbar", qrPasPacevo: "Das ist kein Pacevo-Code", fermer: "Schließen",
     suivreCarte: "{nom} folgen?", introuvable: "Athlet nicht gefunden", indispo: "Liste gerade nicht verfügbar, versuche es gleich noch einmal.",
+    pasEncore: "Noch nicht bei Pacevo? Schick ihm deinen Link.", toi: "Das ist dein eigener Link: Schick ihn deinen Freunden, damit sie dir folgen.",
+    lienIntrouvable: "Dieser Link führt zu keinem sichtbaren Profil.", demandePartie: "Diese Anfrage wurde inzwischen zurückgezogen.",
+    teSuit: "Folgt dir jetzt", ami: "Freund", videAbonnes: "Noch folgt dir niemand. Teile deinen Link oder QR-Code.",
+    videAbonnements: "Du folgst noch niemandem. Suche einen Freund nach seinem Namen.",
   },
   es: {
     suggestions: "Sugerencias", contacts: "Contactos", qr: "Código QR", resultats: "Resultados",
@@ -102,6 +114,10 @@ const T: Record<string, Record<string, string>> = {
     qrScanIndispo: "Para escanear el código de un amigo, abre la cámara de tu teléfono y apunta a su código.",
     qrCamEchec: "Cámara no disponible", qrPasPacevo: "Este no es un código Pacevo", fermer: "Cerrar",
     suivreCarte: "¿Seguir a {nom}?", introuvable: "Atleta no encontrado", indispo: "Lista no disponible ahora mismo, inténtalo de nuevo en un momento.",
+    pasEncore: "¿Aún no está en Pacevo? Envíale tu enlace.", toi: "Es tu propio enlace: envíalo a tus amigos para que te sigan.",
+    lienIntrouvable: "Este enlace no lleva a ningún perfil visible.", demandePartie: "Esta solicitud se canceló mientras tanto.",
+    teSuit: "Ahora te sigue", ami: "Amigo", videAbonnes: "Nadie te sigue todavía. Comparte tu enlace o tu código QR.",
+    videAbonnements: "Aún no sigues a nadie. Busca a un amigo por su nombre.",
   },
   pt: {
     suggestions: "Sugestões", contacts: "Contactos", qr: "Código QR", resultats: "Resultados",
@@ -118,6 +134,10 @@ const T: Record<string, Record<string, string>> = {
     qrScanIndispo: "Para ler o código de um amigo, abre a câmara do telemóvel e aponta para o código dele.",
     qrCamEchec: "Câmara indisponível", qrPasPacevo: "Este não é um código Pacevo", fermer: "Fechar",
     suivreCarte: "Seguir {nom}?", introuvable: "Atleta não encontrado", indispo: "Lista indisponível de momento, tenta novamente daqui a pouco.",
+    pasEncore: "Ainda não está na Pacevo? Envia-lhe a tua ligação.", toi: "É a tua própria ligação: envia-a aos teus amigos para te seguirem.",
+    lienIntrouvable: "Esta ligação não leva a nenhum perfil visível.", demandePartie: "Este pedido foi cancelado entretanto.",
+    teSuit: "Agora segue-te", ami: "Amigo", videAbonnes: "Ainda ninguém te segue. Partilha a tua ligação ou o teu código QR.",
+    videAbonnements: "Ainda não segues ninguém. Procura um amigo pelo nome.",
   },
 };
 
@@ -158,29 +178,49 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
   // ⚠️ Une panne n'est PAS « personne à suggérer » : elle a son propre écran, avec « Réessayer ».
   const [panne, setPanne] = useState(false);
   const [feuille, setFeuille] = useState(false);
+  // Le compteur d'abonnés suit les demandes acceptées sur cette page.
+  const [abonnes, setAbonnes] = useState(moi.abonnes);
+  const unAbonneDePlus = useCallback(() => setAbonnes((n) => (typeof n === "number" ? n + 1 : n)), []);
+  const [reseau, setReseau] = useState<"abonnes" | "abonnements" | null>(null);
   const [origine, setOrigine] = useState<string | null>(null);
   useEffect(() => { setOrigine(window.location.origin); }, []);
   // Le lien PERSONNEL (/amis/<id>) : il ouvre le PROFIL de celui qui l'envoie, où l'ami
   // le suit d'un geste (et, sans compte, après son inscription).
   const invitation = { texte: d.inviteTexte, sujet: d.inviteSujet, url: origine ? lienAmi(origine, moi.id) : "" };
 
+  // ⚠️ RECHERCHE (16/12/2026) : des espaces seuls ne sont pas une recherche ; un lien de
+  // profil (ou un identifiant) COLLÉ dans la barre ouvre cet athlète au lieu de chercher
+  // « https://… » dans les noms ; et une réponse en retard (« ab » arrivé après « abc »)
+  // ne remplace plus les résultats de la frappe suivante.
+  const recherche = q.trim();
+  const colle = lienColle(recherche);
+  const tour = useRef(0);
   const load = useCallback(async (query: string) => {
+    const n = ++tour.current;
+    const id = lienColle(query);
     try {
-      const r = await fetch(`/api/social/follow?q=${encodeURIComponent(query)}`);
+      const r = await fetch(id ? `/api/social/follow?id=${id}` : `/api/social/follow?q=${encodeURIComponent(query)}`);
+      if (n !== tour.current) return;
+      // Un lien vers personne (ou vers un compte masqué) : aucun résultat, ce n'est pas une panne.
+      if (id && r.status === 404) { setPanne(false); setAthletes([]); return; }
       // ⚠️ Une panne n'est pas « personne à suggérer » (08/11/2026) : on garde la liste
       // affichée et on le dit.
       if (!r.ok) { toast.error(d.indispo); setPanne(true); return; }
       const j = await r.json();
+      if (n !== tour.current) return;
       setPanne(false);
-      setAthletes(j.athletes ?? []);
-    } catch { toast.error(d.indispo); setPanne(true); }
+      setAthletes(id ? (j.athlete ? [j.athlete] : []) : j.athletes ?? []);
+    } catch { if (n === tour.current) { toast.error(d.indispo); setPanne(true); } }
   }, [d]);
 
-  // Recherche différée : sans ce délai, chaque frappe déclenchait une requête.
+  // Recherche différée : sans ce délai, chaque frappe déclenchait une requête. Pendant
+  // l'attente, le squelette : jamais les suggestions affichées sous « Résultats ».
   useEffect(() => {
-    const id = setTimeout(() => void load(q), q ? 300 : 0);
+    if (colle === moi.id) return;
+    setAthletes(null);
+    const id = setTimeout(() => void load(recherche), recherche ? 300 : 0);
     return () => clearTimeout(id);
-  }, [q, load]);
+  }, [recherche, colle, moi.id, load]);
 
   // ⚠️ PLUS DE `navigator.share` NU : sur Mac, choisir une application dans la feuille du
   // système levait une erreur, affichée « Partage impossible », et Instagram n'y figurait
@@ -197,11 +237,20 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
   const liste = (vide: string) => panne && athletes === null ? (
     <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-8 text-center">
       <p className="text-sm text-amber-900">{d.indispo}</p>
-      <button type="button" onClick={() => { setPanne(false); void load(q); }} className="mt-3 rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white">{p.reessayer}</button>
+      <button type="button" onClick={() => { setPanne(false); void load(recherche); }} className="mt-3 rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white">{p.reessayer}</button>
     </div>
-  ) : athletes === null ? <Squelette /> : athletes.length === 0
-    ? <p className="rounded-2xl border border-dashed border-zinc-200 py-10 text-center text-sm text-zinc-500">{vide}</p>
-    : grille(athletes);
+  ) : athletes === null ? <Squelette /> : athletes.length === 0 ? (
+    <div className="rounded-2xl border border-dashed border-zinc-200 px-4 py-10 text-center">
+      <p className="text-sm text-zinc-600">{vide}</p>
+      {/* Personne à ce nom : la suite logique est de l'inviter, pas de rester devant un vide. */}
+      {recherche && <>
+        <p className="mt-1 text-xs text-zinc-500">{d.pasEncore}</p>
+        <button type="button" onClick={inviter} className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-[13px] font-semibold text-white transition-colors hover:bg-zinc-700">
+          <Share2 className="h-4 w-4" />{d.inviter}
+        </button>
+      </>}
+    </div>
+  ) : grille(athletes);
 
   const grille = (liste: Athlete[]) => (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
@@ -212,14 +261,14 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
   return (
     <div className="mx-auto w-full max-w-7xl px-4 pb-20 pt-5 sm:px-6 sm:pt-8 lg:px-8">
       <header className="mb-6 sm:mb-8">
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">{p.titrePage}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl">{p.titrePage}</h1>
         <p className="mt-1.5 text-sm text-zinc-500 sm:text-[15px]">{p.sousPage}</p>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-8">
         <div className="min-w-0">
           {/* Les demandes d'abonnement d'abord sur téléphone : c'est à elles qu'on répond. */}
-          <div className="mb-5 lg:hidden"><Demandes p={p} /></div>
+          <div className="mb-5 lg:hidden"><Demandes p={p} d={d} onAccepte={unAbonneDePlus} /></div>
 
           <div className="relative">
             <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-zinc-400" />
@@ -232,11 +281,16 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
             )}
           </div>
 
-          {q ? (
+          {recherche ? (
             /* La recherche prend la main sur l'onglet, quel qu'il soit. */
             <section className="mt-6">
               <h2 className="mb-3 text-sm font-semibold text-zinc-500">{d.resultats}</h2>
-              {liste(t("club.noMatch", { q }))}
+              {colle === moi.id ? (
+                <div className="rounded-2xl border border-dashed border-zinc-200 px-4 py-10 text-center">
+                  <p className="text-sm text-zinc-600">{d.toi}</p>
+                  <Link href={cheminProfil(moi.id)} className="mt-4 inline-flex h-9 items-center rounded-full border border-zinc-200 px-4 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">{p.voirProfil}</Link>
+                </div>
+              ) : liste(colle ? d.lienIntrouvable : t("club.noMatch", { q: recherche }))}
             </section>
           ) : (
             <>
@@ -267,10 +321,11 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-          <CarteMoi moi={moi} p={p} origine={origine} onPartager={inviter} />
-          <div className="hidden lg:block"><Demandes p={p} /></div>
+          <CarteMoi moi={{ ...moi, abonnes }} p={p} origine={origine} onPartager={inviter} onReseau={setReseau} />
+          <div className="hidden lg:block"><Demandes p={p} d={d} onAccepte={unAbonneDePlus} /></div>
         </aside>
       </div>
+      {reseau && <Reseau vue={reseau} p={p} d={d} onFermer={() => setReseau(null)} />}
       {origine && <FeuilleInvitation ouverte={feuille} onFermer={() => setFeuille(false)} invitation={invitation} />}
     </div>
   );
@@ -280,7 +335,7 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
 function CarteAthlete({ a, p }: { a: Athlete; p: ProfilDict }) {
   const { t } = useT();
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-zinc-200/80 bg-white p-4 text-center shadow-sm transition hover:border-zinc-300 hover:shadow-md sm:p-5">
+    <div className="flex flex-col items-center rounded-2xl border border-zinc-200/80 bg-white p-4 text-center transition-colors hover:border-zinc-300 sm:p-5">
       <Link href={cheminProfil(a.id)} className="group flex w-full flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
         <Avatar a={a} size={64} />
         <span className="mt-3 line-clamp-2 text-[15px] font-semibold leading-tight text-zinc-900 group-hover:underline">{a.full_name || p.athlete}</span>
@@ -296,24 +351,33 @@ function CarteAthlete({ a, p }: { a: Athlete; p: ProfilDict }) {
 }
 
 /** « Ton profil » : qui tu es pour les autres, en un coup d'œil, et de quoi le partager. */
-function CarteMoi({ moi, p, origine, onPartager }: { moi: Moi; p: ProfilDict; origine: string | null; onPartager: () => void }) {
+function CarteMoi({ moi, p, origine, onPartager, onReseau }: { moi: Moi; p: ProfilDict; origine: string | null; onPartager: () => void; onReseau: (v: "abonnes" | "abonnements") => void }) {
   const lien = origine ? lienAmi(origine, moi.id) : null;
   return (
-    <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-sm">
-      <div className="h-16 bg-gradient-to-br from-emerald-600 via-emerald-700 to-zinc-900" />
-      <div className="-mt-9 px-5 pb-5">
-        <div className="rounded-full ring-4 ring-white w-fit"><Avatar a={{ full_name: moi.nom, avatar_url: moi.avatar }} size={64} /></div>
-        <p className="mt-2 text-xs font-semibold text-zinc-500">{p.monProfil}</p>
-        <p className="truncate text-lg font-bold text-zinc-900">{moi.nom || p.athlete}</p>
+    <section className="rounded-2xl border border-zinc-200/80 bg-white p-5">
+      <div className="flex items-center gap-3">
+        <Avatar a={{ full_name: moi.nom, avatar_url: moi.avatar }} size={56} />
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-zinc-500">{p.monProfil}</p>
+          <p className="truncate text-lg font-semibold text-zinc-900">{moi.nom || p.athlete}</p>
+        </div>
+      </div>
+      <div>
         {moi.prive !== undefined && <Link href="/dashboard/settings?onglet=confidentialite" title={p.rendrePrive}
           className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-200">
           {moi.prive ? <Lock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
           {moi.prive ? p.prive : p.public}
           <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
         </Link>}
-        <div className="mt-4 grid grid-cols-2 divide-x divide-zinc-100 rounded-2xl bg-zinc-50 py-3 text-center">
-          <div><div className="text-lg font-bold tabular-nums text-zinc-900">{moi.abonnes ?? "—"}</div><div className="text-[11px] font-medium text-zinc-500">{p.abonnes}</div></div>
-          <div><div className="text-lg font-bold tabular-nums text-zinc-900">{moi.abonnements ?? "—"}</div><div className="text-[11px] font-medium text-zinc-500">{p.abonnements}</div></div>
+        {/* Chaque compteur ouvre sa liste : c'est là qu'on retire un ami ou annule une demande. */}
+        <div className="mt-4 grid grid-cols-2 gap-2 text-center">
+          {(["abonnes", "abonnements"] as const).map((k) => (
+            <button key={k} type="button" onClick={() => onReseau(k)}
+              className="rounded-xl bg-zinc-50 py-3 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+              <span className="block text-lg font-semibold tabular-nums text-zinc-900">{moi[k] ?? "—"}</span>
+              <span className="block text-xs font-medium text-zinc-500">{p[k]}</span>
+            </button>
+          ))}
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Link href={cheminProfil(moi.id)} className="flex h-10 items-center justify-center rounded-full border border-zinc-200 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">{p.voirProfil}</Link>
@@ -333,9 +397,15 @@ function CarteMoi({ moi, p, origine, onPartager }: { moi: Moi; p: ProfilDict; or
   );
 }
 
-/** Les demandes d'abonnement (compte privé) : accepter ou refuser d'un geste. */
-function Demandes({ p }: { p: ProfilDict }) {
-  const [demandes, setDemandes] = useState<Athlete[] | null>(null);
+/**
+ * Les demandes d'abonnement (compte privé) : accepter ou refuser d'un geste.
+ *
+ * ⚠️ 16/12/2026 : accepter ne fait pas un AMI. La messagerie ne s'ouvre qu'entre abonnés
+ * mutuels : une demande acceptée reste donc affichée avec « Suivre en retour » (si je ne
+ * le suis pas déjà), au lieu de disparaître en laissant croire que tout est fait.
+ */
+function Demandes({ p, d, onAccepte }: { p: ProfilDict; d: Record<string, string>; onAccepte: () => void }) {
+  const [demandes, setDemandes] = useState<(Athlete & { acceptee?: boolean })[] | null>(null);
   const [occupe, setOccupe] = useState<string | null>(null);
   // ⚠️ Des demandes illisibles ne sont pas « aucune demande » (relecture du 29/11) : un
   // compte privé croirait n'en avoir aucune et les demandeurs resteraient bloqués.
@@ -352,7 +422,7 @@ function Demandes({ p }: { p: ProfilDict }) {
   useEffect(() => { void charger(); }, [charger]);
   if (panne) {
     return (
-      <section className="flex items-center justify-between gap-3 rounded-3xl border border-amber-200 bg-amber-50 px-4 py-3">
+      <section className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
         <p className="text-sm text-amber-900">{p.demandes} : {p.indispo}</p>
         <button type="button" onClick={() => void charger()} className="shrink-0 rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white">{p.reessayer}</button>
       </section>
@@ -361,35 +431,52 @@ function Demandes({ p }: { p: ProfilDict }) {
   // Rien à montrer tant qu'il n'y a pas de demande : un cadre vide encombrerait la page.
   if (!demandes?.length) return null;
   async function repondre(id: string, accepter: boolean) {
+    if (occupe) return;
     setOccupe(id);
     try {
       const r = await fetch("/api/social/demandes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ followerId: id, accepter }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok && r.status !== 404) throw new Error(j.error || p.erreur);
-      setDemandes((l) => l?.filter((x) => x.id !== id) ?? null);
+      // La demande a été annulée entre-temps : on le dit, et elle quitte la liste.
+      if (r.status === 404) { toast.info(d.demandePartie); setDemandes((l) => l?.filter((x) => x.id !== id) ?? null); }
+      else if (!r.ok) throw new Error(p.erreur);
+      else if (accepter) {
+        onAccepte();
+        setDemandes((l) => l?.map((x) => (x.id === id ? { ...x, acceptee: true } : x)) ?? null);
+      } else setDemandes((l) => l?.filter((x) => x.id !== id) ?? null);
     } catch (e) { toast.error((e as Error).message || p.erreur); }
     setOccupe(null);
   }
+  const enAttente = demandes.filter((a) => !a.acceptee).length;
   return (
-    <section className="rounded-3xl border border-emerald-200 bg-emerald-50/50 p-4">
-      <h2 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
-        {p.demandes}<span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] text-white">{demandes.length}</span>
+    <section className="rounded-2xl border border-zinc-200/80 bg-white p-4">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
+        {p.demandes}{enAttente > 0 && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] tabular-nums text-white">{enAttente}</span>}
       </h2>
-      <ul className="mt-3 space-y-2.5">
+      <ul className="mt-3 space-y-2">
         {demandes.map((a) => (
-          <li key={a.id} className="flex items-center gap-3 rounded-2xl bg-white p-2.5 shadow-sm">
+          <li key={a.id} className="flex items-center gap-3 rounded-xl bg-zinc-50 p-2">
             <Link href={cheminProfil(a.id)} className="flex min-w-0 flex-1 items-center gap-2.5">
               <Avatar a={a} size={40} />
-              <span className="truncate text-sm font-semibold text-zinc-900">{a.full_name || p.athlete}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-zinc-900">{a.full_name || p.athlete}</span>
+                {a.acceptee && <span className="block truncate text-xs text-zinc-500">{d.teSuit}</span>}
+              </span>
             </Link>
-            <button type="button" onClick={() => repondre(a.id, true)} disabled={occupe === a.id} aria-label={p.accepter} title={p.accepter}
-              className="flex h-9 items-center gap-1 rounded-full bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
-              <Check className="h-3.5 w-3.5" />{p.accepter}
-            </button>
-            <button type="button" onClick={() => repondre(a.id, false)} disabled={occupe === a.id} aria-label={p.refuser} title={p.refuser}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 text-zinc-500 hover:bg-zinc-50 disabled:opacity-60">
-              <X className="h-4 w-4" />
-            </button>
+            {a.acceptee ? (
+              etatDe(a) === "suivi"
+                ? <span className="flex h-9 items-center gap-1 px-2 text-xs font-semibold text-emerald-700"><Check className="h-4 w-4" />{d.ami}</span>
+                : <div className="w-36 shrink-0"><BoutonSuivre id={a.id} etat={etatDe(a)} libelleSuivre={p.suivreRetour} /></div>
+            ) : (
+              <>
+                <button type="button" onClick={() => repondre(a.id, true)} disabled={occupe === a.id}
+                  className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-emerald-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60">
+                  {occupe === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{p.accepter}
+                </button>
+                <button type="button" onClick={() => repondre(a.id, false)} disabled={occupe === a.id} aria-label={p.refuser} title={p.refuser}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-500 transition-colors hover:bg-zinc-100 disabled:opacity-60">
+                  <X className="h-4 w-4" />
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>
@@ -397,15 +484,84 @@ function Demandes({ p }: { p: ProfilDict }) {
   );
 }
 
+/**
+ * MES ABONNÉS ET MES ABONNEMENTS (16/12/2026). Avant, les deux compteurs de « Ton profil »
+ * ne menaient nulle part : pour retirer un ami ou annuler une demande, il fallait retrouver
+ * son profil par la recherche. La liste vient de `/api/social/amis` (`reseau`), qui ne rend
+ * que nom, photo et identifiant.
+ */
+function Reseau({ vue, p, d, onFermer }: { vue: "abonnes" | "abonnements"; p: ProfilDict; d: Record<string, string>; onFermer: () => void }) {
+  type Proche = { id: string; nom: string; avatar: string | null; ilMeSuit: boolean; jeSuis: "accepted" | "pending" | null; ami: boolean };
+  const [liste, setListe] = useState<Proche[] | null>(null);
+  const [panne, setPanne] = useState(false);
+  const charger = useCallback(async () => {
+    setPanne(false);
+    try {
+      const r = await fetch("/api/social/amis");
+      if (!r.ok) { setPanne(true); return; }
+      const j = await r.json();
+      setListe(Array.isArray(j.reseau) ? j.reseau : []);
+    } catch { setPanne(true); }
+  }, []);
+  useEffect(() => { void charger(); }, [charger]);
+  useEffect(() => {
+    const echap = (e: KeyboardEvent) => { if (e.key === "Escape") onFermer(); };
+    window.addEventListener("keydown", echap);
+    return () => window.removeEventListener("keydown", echap);
+  }, [onFermer]);
+  const gens = (liste ?? []).filter((x) => (vue === "abonnes" ? x.ilMeSuit : x.jeSuis !== null));
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-zinc-900/40 sm:items-center" onClick={onFermer}>
+      <div role="dialog" aria-modal="true" aria-label={vue === "abonnes" ? p.abonnes : p.abonnements}
+        className="flex max-h-[80vh] w-full flex-col rounded-t-2xl bg-white sm:max-w-md sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
+          <h2 className="text-base font-semibold text-zinc-900">{vue === "abonnes" ? p.abonnes : p.abonnements}</h2>
+          <button type="button" onClick={onFermer} aria-label={d.fermer} className="rounded-full p-2 text-zinc-500 hover:bg-zinc-100"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="overflow-y-auto p-4">
+          {panne ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-6 text-center">
+              <p className="text-sm text-amber-900">{d.indispo}</p>
+              <button type="button" onClick={() => void charger()} className="mt-3 rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white">{p.reessayer}</button>
+            </div>
+          ) : liste === null ? (
+            <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-14 rounded-xl bg-zinc-100" />)}</div>
+          ) : gens.length === 0 ? (
+            <p className="py-8 text-center text-sm text-zinc-500">{vue === "abonnes" ? d.videAbonnes : d.videAbonnements}</p>
+          ) : (
+            <ul className="space-y-2">
+              {gens.map((x) => (
+                <li key={x.id} className="flex items-center gap-3">
+                  <Link href={cheminProfil(x.id)} className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <Avatar a={{ full_name: x.nom, avatar_url: x.avatar }} size={40} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-zinc-900">{x.nom || p.athlete}</span>
+                      {x.ami && <span className="block text-xs text-zinc-500">{d.ami}</span>}
+                    </span>
+                  </Link>
+                  <div className="w-36 shrink-0">
+                    <BoutonSuivre id={x.id} etat={x.jeSuis === "accepted" ? "suivi" : x.jeSuis === "pending" ? "attente" : "aucun"}
+                      libelleSuivre={x.ilMeSuit ? p.suivreRetour : undefined} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** L'invitation des amis qui ne sont pas encore sur Pacevo. */
 function BandeauInvitation({ p, d, onInviter }: { p: ProfilDict; d: Record<string, string>; onInviter: () => void }) {
   return (
-    <section className="mt-8 flex flex-col items-start gap-4 overflow-hidden rounded-3xl bg-gradient-to-br from-zinc-900 via-zinc-900 to-emerald-900 p-6 text-white sm:flex-row sm:items-center sm:justify-between sm:p-7">
+    <section className="mt-8 flex flex-col items-start gap-4 rounded-2xl bg-zinc-900 p-6 text-white sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h2 className="text-lg font-bold">{p.invitationTitre}</h2>
-        <p className="mt-1 max-w-md text-sm text-white/70">{p.invitationSous}</p>
+        <h2 className="text-lg font-semibold">{p.invitationTitre}</h2>
+        <p className="mt-1 max-w-md text-sm text-zinc-300">{p.invitationSous}</p>
       </div>
-      <button type="button" onClick={onInviter} className="flex h-11 w-full flex-shrink-0 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-zinc-900 transition hover:bg-emerald-50 sm:w-auto">
+      <button type="button" onClick={onInviter} className="flex h-11 w-full flex-shrink-0 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-zinc-900 transition-colors hover:bg-zinc-100 sm:w-auto">
         <Share2 className="h-4 w-4" />{d.inviter}
       </button>
     </section>

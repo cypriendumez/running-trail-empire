@@ -7,6 +7,7 @@ import { athleteAccessible, athletesMasques, bloquesPour, estMasque } from "@/li
 import { estUuid } from "@/lib/social/amisLiens";
 import { estComptePrive, etatDeStatut, statutNouveauSuivi } from "@/lib/social/confidentialite";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { memeNom, motifRecherche, motsRecherche, nomCorrespond } from "@/lib/social/rechercheNom";
 
 /**
  * Colonnes publiques d'un athlète — ÉNUMÉRÉES, jamais `select("*")` suivi d'un
@@ -41,16 +42,25 @@ export async function GET(req: Request) {
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
 
   const params = new URL(req.url).searchParams;
-  const q = params.get("q")?.trim().slice(0, 80) ?? "";
+  // ⚠️ RECHERCHE SANS JOKER NI ACCENT (16/12/2026) : « % » tapé listait tout le monde, et
+  // « elodie » ne trouvait pas « Élodie ». Voir `lib/social/rechercheNom`.
+  const mots = motsRecherche(params.get("q"));
+  const motif = motifRecherche(mots);
+  const q = motif !== null;
+  // Une recherche sans lettre ni chiffre (« % », « *** ») ne trouve personne : ce n'est
+  // pas une demande de suggestions.
+  if (!motif && (params.get("q") ?? "").trim() !== "") return NextResponse.json({ athletes: [] });
   const id = params.get("id");
   // ⚠️ `id` est une colonne uuid : un `.eq` sur « n'importe quoi » LÈVE côté PostgREST
   // (400) au lieu de répondre « rien ». On filtre la forme avant de demander.
   if (id !== null && !estUuid(id)) return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
 
-  let query = sb.from(TABLE_ATHLETES).select(ATHLETE_COLS).eq("onboarding_completed", true).limit(30);
-  if (id) query = query.eq("id", id);
-  else if (q) query = query.ilike("full_name", `%${q}%`);
-  const [{ data: rows, error: eAthletes }, { data: following, error: eSuivis }, masques, bloques] = await Promise.all([
+  // En recherche, le motif est large (lettres accentuables en « _ ») : on lit plus de
+  // candidats, triés ensuite mot par mot, puis on garde les 30 premiers.
+  let query = sb.from(TABLE_ATHLETES).select(ATHLETE_COLS).eq("onboarding_completed", true).limit(id ? 1 : q ? 200 : 30);
+  if (id) query = query.eq("id", id.toLowerCase());
+  else if (motif) query = query.ilike("full_name", motif);
+  const [{ data: rows, error: eAthletes }, { data: following, error: eSuivis }, masques, bloques, { data: moi }] = await Promise.all([
     query,
     // Toutes MES lignes, en attente comprises : une demande envoyée à un compte privé
     // s'affiche « Demande envoyée », pas « Suivre » (qui la renverrait en double).
@@ -58,11 +68,16 @@ export async function GET(req: Request) {
     athletesMasques(createAdminClient()),
     // Comptes bloqués (29/11/2026), dans les deux sens : ni suggérés, ni trouvés.
     bloquesPour(createAdminClient(), user.id),
+    // Mon nom, pour écarter mes homonymes des SUGGESTIONS (un second compte à mon nom).
+    // Illisible : aucun homonyme écarté, rien d'autre ne change (simple filtre de confort).
+    sb.from(TABLE_ATHLETES).select("full_name").eq("id", user.id).maybeSingle(),
   ]);
   // ⚠️ UNE PANNE N'EST PAS « PERSONNE À SUIVRE » NI « JE NE SUIS PERSONNE » (08/11/2026). La
   // seconde était la pire : chaque bouton affichait « Suivre » pour des gens déjà suivis, et
   // le clic (une BASCULE) retirait le suivi — dont dépend la messagerie.
-  if (eAthletes || eSuivis || bloques === null) {
+  // `athletesMasques` en panne masque TOUT LE MONDE (« * ») : afficher alors « aucun
+  // athlète » ferait passer une panne pour un annuaire vide.
+  if (eAthletes || eSuivis || bloques === null || masques.has("*")) {
     return NextResponse.json({ error: "Liste momentanément indisponible, réessaie dans un instant." }, { status: 503 });
   }
 
@@ -74,7 +89,10 @@ export async function GET(req: Request) {
     const cache = is_private === true && !followingIds.has(a.id);
     return { ...a, ...(cache ? { league: null, discipline_score: null } : {}), following: followingIds.has(a.id), etat: etatDeStatut(statuts.get(a.id)) };
   };
-  const visible = ((rows ?? []) as { id: string }[]).filter((a) => !estMasque(masques, a.id) && a.id !== user.id && !bloques.has(a.id));
+  const visible = ((rows ?? []) as { id: string; full_name?: string | null }[])
+    .filter((a) => !estMasque(masques, a.id) && a.id !== user.id && !bloques.has(a.id))
+    .filter((a) => !q || nomCorrespond(a.full_name, mots))
+    .slice(0, 30);
 
   if (id) {
     const a = visible[0];
@@ -87,43 +105,58 @@ export async function GET(req: Request) {
     // suggestion on écarte les athlètes déjà suivis : proposer de suivre quelqu'un
     // qu'on suit déjà donne l'impression que le bouton est cassé.
     // Une demande en attente n'est pas reproposée en suggestion non plus.
-    athletes: (q ? visible : suggestable(visible, user.id, new Set(statuts.keys())))
+    athletes: (q ? visible : suggestable(visible, user.id, new Set(statuts.keys()))
+      .filter((a) => !memeNom(a.full_name, (moi as { full_name?: string | null } | null)?.full_name)))
       .map(avecEtat),
     followingCount: followingIds.size,
   });
 }
 
 /**
- * POST { athleteId } → suit / ne suit plus (bascule).
- * Vers un compte PRIVÉ, suivre envoie une DEMANDE (`pending`) ; la bascule l'annule.
+ * POST { athleteId, action? } → suit ou ne suit plus.
+ * Vers un compte PRIVÉ, suivre envoie une DEMANDE (`pending`) ; « retirer » l'annule.
+ *
+ * ⚠️ `action: "suivre" | "retirer"` (16/12/2026) : la BASCULE seule transformait un
+ * double clic, ou un clic sur un écran périmé (autre onglet, autre appareil), en
+ * l'inverse de ce que l'athlète voulait : « Suivre » sur quelqu'un qu'on suivait déjà
+ * le RETIRAIT, et coupait la messagerie avec lui. Une action dite ne s'inverse jamais :
+ * « suivre » un athlète déjà suivi répond son état, « retirer » un athlète non suivi
+ * répond « aucun ». Sans `action`, l'ancienne bascule reste (anciens écrans en cache).
  */
 export async function POST(req: Request) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
 
-  const { athleteId, seulementSuivre } = await req.json().catch(() => ({})) as { athleteId?: string; seulementSuivre?: unknown };
-  if (!athleteId) return NextResponse.json({ error: "Athlète manquant" }, { status: 400 });
+  const corps = await req.json().catch(() => ({})) as { athleteId?: unknown; seulementSuivre?: unknown; action?: unknown };
+  if (corps.action !== undefined && corps.action !== "suivre" && corps.action !== "retirer") {
+    return NextResponse.json({ error: "Action invalide" }, { status: 400 });
+  }
+  const action = corps.action as "suivre" | "retirer" | undefined;
+  const seulementSuivre = corps.seulementSuivre === true || action === "suivre";
+  if (!corps.athleteId) return NextResponse.json({ error: "Athlète manquant" }, { status: 400 });
+  if (!estUuid(corps.athleteId)) return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
+  // Un lien collé en majuscules reste le même athlète (la base compare des uuid en minuscules).
+  const athleteId = corps.athleteId.toLowerCase();
   // La base porte déjà la contrainte `follows_pas_soi_meme`, mais un 500 SQL est une
   // mauvaise réponse à une erreur prévisible : on répond proprement.
   if (athleteId === user.id) return NextResponse.json({ error: "On ne se suit pas soi-même" }, { status: 400 });
-  if (!estUuid(athleteId)) return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
 
   const { data: existing, error: eLecture } = await sb.from("follows")
-    .select("follower_id").eq("follower_id", user.id).eq("following_id", athleteId).maybeSingle();
+    .select("follower_id, status").eq("follower_id", user.id).eq("following_id", athleteId).maybeSingle();
   // Une lecture en échec n'est pas « je ne le suis pas » : insérer donnerait un doublon refusé.
   if (eLecture) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
 
-  // « Suivre en retour » de la messagerie (06/12/2026) : un écran périmé (autre onglet, autre
-  // appareil) ne doit JAMAIS transformer « suivre » en « ne plus suivre ». Ce mode ne retire rien :
-  // déjà suivi (ou demandé), on répond l'état tel qu'il est.
-  if (existing && seulementSuivre === true) {
-    const { data: ligne, error: eStatut } = await sb.from("follows")
-      .select("status").eq("follower_id", user.id).eq("following_id", athleteId).maybeSingle();
-    if (eStatut) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
-    const statut = (ligne as { status?: string } | null)?.status ?? "accepted";
+  // « Suivre en retour » de la messagerie (06/12/2026), et `action: "suivre"` : un écran
+  // périmé ne doit JAMAIS transformer « suivre » en « ne plus suivre ». Ce mode ne retire
+  // rien : déjà suivi (ou demandé), on répond l'état tel qu'il est.
+  if (existing && seulementSuivre) {
+    const statut = (existing as { status?: string } | null)?.status ?? "accepted";
     return NextResponse.json({ following: statut === "accepted", etat: etatDeStatut(statut) });
   }
+  // `action: "retirer"` sur un athlète qu'on ne suit (déjà) plus : rien à faire, et surtout
+  // pas un nouveau suivi.
+  if (!existing && action === "retirer") return NextResponse.json({ following: false, etat: "aucun" });
 
   if (existing) {
     /**
@@ -156,6 +189,16 @@ export async function POST(req: Request) {
   const statut = statutNouveauSuivi(prive);
   const { error } = await sb.from("follows")
     .insert({ follower_id: user.id, following_id: athleteId, status: statut });
+  // Deux clics simultanés : le second insert bute sur la clé primaire (23505). Le suivi
+  // EXISTE, c'est un succès — on relit son statut plutôt que d'annoncer un échec.
+  if (error?.code === "23505") {
+    const { data: ligne, error: eRelue } = await sb.from("follows")
+      .select("status").eq("follower_id", user.id).eq("following_id", athleteId).maybeSingle();
+    if (!eRelue && ligne) {
+      const st = (ligne as { status?: string }).status;
+      return NextResponse.json({ following: st === "accepted", etat: etatDeStatut(st) });
+    }
+  }
   if (error) {
     await journaliserEchec(createAdminClient(), { source: "suivi", userId: user.id, message: `Suivi non enregistré (${error.code ?? "?"}) : ${error.message}` });
     return NextResponse.json({ error: "Impossible de suivre cet athlète" }, { status: 500 });
