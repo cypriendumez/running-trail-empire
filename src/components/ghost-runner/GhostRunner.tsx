@@ -477,6 +477,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       // Refusée par le serveur (course invalide) : on le dit, on ne met pas en file — une
       // course refusée trois fois de suite y resterait pour rien.
       // Le texte vient de NOS libellés (5 langues), pas du message français de la route.
+      // 401/403 = session expirée, pas une course invalide : on la GARDE et on dit de se reconnecter.
+      if (r.status === 401 || r.status === 403) { mettreEnAttente(st, corps); effacerEnCours(st); toast.error(d["t.session"], { duration: 10000 }); return; }
       if (r.status >= 400 && r.status < 500) { toast.error(j.code === "trop_courte" ? d["t.tropCourt"] : j.code === "incoherente" ? d["t.incoherente"] : d["t.saveErr"]); return; }
       mettreEnAttente(st, corps); effacerEnCours(st); toast.info(d["t.queued"], { duration: 8000 });
     } catch {
