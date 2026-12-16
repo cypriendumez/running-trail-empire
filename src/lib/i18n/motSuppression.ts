@@ -3,8 +3,9 @@ import type { Lang } from "@/lib/i18n/base";
 /**
  * LE MOT À TAPER POUR SUPPRIMER SON COMPTE, DANS LA LANGUE DU COUREUR (16/12/2026).
  * Il était « SUPPRIMER » partout : un coureur anglais ou allemand devait taper un mot
- * français. Source unique, lue par l'écran (Paramètres › Zone sensible) et par la page
- * publique /suppression-compte, pour que les deux disent toujours le même mot.
+ * français. Source unique de l'écran (Paramètres › Zone sensible). La page publique
+ * /suppression-compte et l'assistant d'aide (`src/data/helpKb.ts`) écrivent le mot en dur :
+ * `tests/suppression-compte.test.ts` les tient au même mot que cette table.
  */
 export const MOT_SUPPRESSION: Record<Lang, string> = {
   fr: "SUPPRIMER",
