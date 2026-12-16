@@ -18,6 +18,8 @@ import { predictTargetSeconds } from "@/lib/coach/objective";
 import { PLANS_A_DEMARRER } from "@/lib/plans/demarrer";
 import { PROGRAMMES, type CleProgramme } from "@/lib/plans/catalogue";
 import type { ObjectifActuel } from "./DemarrerPlan";
+import type { FormulePlan } from "@/lib/plans/demarrer";
+import { accesDe, lectureDuPlan, COLONNES_ACCES, type ProfilAcces } from "@/lib/billing/access";
 
 export const dynamic = "force-dynamic";
 export const generateMetadata = metadataTitre("plans");
@@ -44,7 +46,7 @@ export default async function PlansPage() {
   const jour = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
 
   const [profRes, baseRes, woRes, fcMaxVma, seancesVmaRes, objRes] = await Promise.all([
-    supabase.from("profiles").select("garmin_vo2max, pace_curve, preferred_language").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select(`garmin_vo2max, pace_curve, preferred_language, ${COLONNES_ACCES}`).eq("id", user.id).maybeSingle(),
     supabase.from("performance_baselines").select("vma_kmh").eq("user_id", user.id)
       .order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("workouts").select("date, type, sport, distance_km, duration_seconds, avg_hr, max_hr, weather_temp_c")
@@ -95,12 +97,22 @@ export default async function PlansPage() {
     }
   }
 
+  // CE QUE LE PLAN DE CETTE FORMULE LIT, dit sous le bouton « Démarrer » (15/12/2026) : le
+  // gratuit reçoit un plan bâti sur l'objectif seul, l'abonné un plan qui lit ses séances.
+  // Profil illisible : on ne dit rien plutôt que d'annoncer la mauvaise formule.
+  const profilAcces = profRes.error ? null : (profRes.data as ProfilAcces | null);
+  const etatAcces = profilAcces ? accesDe(profilAcces) : null;
+  const lecturePlan = profilAcces ? lectureDuPlan(profilAcces) : null;
+  const formule: FormulePlan | null = etatAcces && lecturePlan
+    ? { lecture: lecturePlan, etat: etatAcces.etat, joursEssai: etatAcces.joursRestants }
+    : null;
+
   // Une panne est DITE au coureur (12/11/2026) : son niveau et son volume seraient faux sans un mot.
   return (
     <>
       <BandeauPanne lectures={pannes} lang={await langueEcran((profRes.data as { preferred_language?: string } | null)?.preferred_language)} />
       <PlansView niveau={niveauDeVma(vma)} volumeKm={volume == null ? null : Math.round(volume)}
-        aujourdhui={jour} objectifActuel={objectifActuel} chronosEstimes={chronosEstimes} vma={vma} />
+        aujourdhui={jour} objectifActuel={objectifActuel} chronosEstimes={chronosEstimes} vma={vma} formule={formule} />
     </>
   );
 }

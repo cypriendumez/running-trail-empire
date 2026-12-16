@@ -186,7 +186,7 @@ test("invitation : sans prénom, une phrase entière dans les cinq langues ; ave
 test("invitation : une panne de lecture n'est pas « invitation introuvable »", () => {
   const p = code("src/app/amis/[id]/page.tsx");
   assert.match(p, /const \[\{ data, error \}, masques\]/, "l'erreur de lecture du profil n'était pas lue");
-  assert.match(p, /if \(error \|\| masques\.has\("\*"\)\) \{\s*panne = true;/);
+  assert.match(p, /if \(error \|\| \(masques\.has\("\*"\) && !jeton\)\) \{\s*panne = true;/);
   assert.match(p, /\{panne \? L\.panne : L\.introuvable\}/);
   assert.match(p, /textesInvitation\(L, prenom\)/);
   // La page ne montre que le prénom et l'avatar : jamais l'adresse, ni une donnée de santé.

@@ -72,7 +72,7 @@ test("le bouton Inviter et « Partager mon lien » ouvrent la feuille — plus d
   assert.ok(!/navigator\.share|nav\.share/.test(src), "le partage nu du navigateur est revenu (« Partage impossible » sur Mac)");
   assert.match(src, /<FeuilleInvitation ouverte=\{feuille\} onFermer=\{\(\) => setFeuille\(false\)\} invitation=\{invitation\} \/>/);
   assert.match(src, /onPartager=\{inviter\}/, "le bouton du QR code ne passe plus par la feuille");
-  assert.match(src, /url: origine \? lienAmi\(origine, moi\.id\) : ""/, "l'invitation n'envoie plus le lien PERSONNEL");
+  assert.match(src, /url: origine \? lienAmi\(origine, moi\.id, moi\.jeton\) : ""/, "l'invitation n'envoie plus le lien PERSONNEL");
 });
 
 test("la feuille : copie et ouverture dans le MÊME geste, et « Plus » retombe sur la copie", () => {

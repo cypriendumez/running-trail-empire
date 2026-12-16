@@ -3,8 +3,9 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { suggestable } from "@/lib/social/feed";
-import { athleteAccessible, athletesMasques, bloquesPour, estMasque } from "@/lib/social/visibilite";
+import { athleteAccessible, athletesMasques, bloquesPour, dansAnnuaire } from "@/lib/social/visibilite";
 import { estUuid } from "@/lib/social/amisLiens";
+import { jetonValide } from "@/lib/social/jetonInvitation";
 import { estComptePrive, etatDeStatut, statutNouveauSuivi } from "@/lib/social/confidentialite";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
 import { chercherParPages, memeNom, motifsRecherche, motsRecherche, nomCorrespond } from "@/lib/social/rechercheNom";
@@ -80,7 +81,9 @@ export async function GET(req: Request) {
   if (eHors || eSuivis || bloques === null || masques.has("*")) {
     return NextResponse.json({ error: "Liste momentanément indisponible, réessaie dans un instant." }, { status: 503 });
   }
-  const garde = (a: { id: string }) => !estMasque(masques, a.id) && a.id !== user.id && !bloques.has(a.id);
+  // Masqué = absent de l'annuaire, même avec son lien (16/12/2026) : le lien ouvre son profil,
+  // la recherche ne le trouve jamais.
+  const garde = dansAnnuaire(masques, bloques, user.id);
 
   // ⚠️ LA RECHERCHE SE LIT PAR PAGES (relecture du 16/12/2026). Le motif est large (lettres
   // accentuables en « _ ») : avec une seule lecture de 200 lignes sans ordre, le vrai
@@ -150,7 +153,7 @@ export async function POST(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
 
-  const corps = await req.json().catch(() => ({})) as { athleteId?: unknown; seulementSuivre?: unknown; action?: unknown };
+  const corps = await req.json().catch(() => ({})) as { athleteId?: unknown; seulementSuivre?: unknown; action?: unknown; jeton?: unknown };
   if (corps.action !== undefined && corps.action !== "suivre" && corps.action !== "retirer") {
     return NextResponse.json({ error: "Action invalide" }, { status: 400 });
   }
@@ -199,8 +202,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ following: false, etat: "aucun" });
   }
   // On ne s'abonne pas à un athlète masqué, inachevé ou inexistant : son identifiant ne
-  // doit pas suffire à recevoir ses publications « abonnés ».
-  const accessible = await athleteAccessible(createAdminClient(), athleteId, user.id);
+  // doit pas suffire à recevoir ses publications « abonnés ». Exception (16/12/2026) : le
+  // LIEN qu'un athlète masqué a partagé (jeton vérifié) permet de le suivre, ou de lui
+  // envoyer la demande s'il est privé. Ses publications restent fermées (fil, profil).
+  const parLien = jetonValide(athleteId, corps.jeton);
+  const accessible = await athleteAccessible(createAdminClient(), athleteId, user.id, { parLien });
   if (accessible === null) return NextResponse.json({ error: "Réessaie dans un instant." }, { status: 503 });
   if (!accessible) return NextResponse.json({ error: "Athlète introuvable" }, { status: 404 });
   // ⚠️ LE STATUT SE DÉCIDE ICI, JAMAIS CHEZ LE CLIENT : un compte privé reçoit une

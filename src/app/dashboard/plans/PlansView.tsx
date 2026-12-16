@@ -8,23 +8,12 @@ import Link from "next/link";
 import { btnClass } from "@/components/ui/Button";
 import { peutDemarrer } from "@/lib/plans/demarrer";
 import { DemarrerPlan, type ObjectifActuel } from "./DemarrerPlan";
+import type { FormulePlan } from "@/lib/plans/demarrer";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PROGRAMMES, genererPlan, volumeTotal, type CleProgramme, type Niveau } from "@/lib/plans/catalogue";
 import { PLANS_I18N } from "./plansI18n";
-import { PHOTOS_PROGRAMMES, photoUnsplash, type ClePhotoProgramme } from "@/lib/brand/photosProgrammes";
-
-/**
- * LES PHOTOS DE LA PAGE D'ACCUEIL, REPRISES ICI (Cyprien, 28/09/2026 : « améliore le
- * design, tu peux remettre ces images »). Mêmes photos auditées — aucun visage
- * identifiable, aucune marque lisible —, lues dans la MÊME liste que l'accueil.
- * Les clés de l'accueil sont historiques : « km10 » y est la carte 5 km, « endurance » la 10 km.
- */
-const PHOTO: Record<CleProgramme, ClePhotoProgramme> = {
-  km5: "km10", km10: "endurance", semi: "semi", marathon: "marathon", trail: "trail",
-  debutant: "beginner", vitesse: "speed", blessure: "injury", poids: "weightloss",
-};
-/** Largeurs servies à la photo du plan choisi (320 px Retina au plus à côté du titre, pleine largeur sur téléphone). */
-const LARGEURS_PHOTO = [480, 640, 960];
+import { APERCUS_PHOTOS } from "@/lib/brand/photosProgrammes";
+import { PHOTO, attributsPhoto, flouSvg, prechargerPhoto } from "./photoPlan";
 
 /**
  * TEINTE PAR PHASE (refonte du 15/12/2026, « ça fait trop IA ») : une seule gamme, l'émeraude
@@ -60,7 +49,7 @@ const ICONE: Record<CleProgramme, typeof Gauge> = {
   debutant: Footprints, vitesse: Zap, blessure: HeartPulse, poids: Scale,
 };
 
-export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chronosEstimes, vma }: {
+export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chronosEstimes, vma, formule }: {
   niveau: Niveau;
   /** Volume hebdomadaire réel (médiane) ; `null` = l'historique ne permet pas de conclure. */
   volumeKm: number | null;
@@ -70,6 +59,8 @@ export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chrono
   /** Chrono estimé depuis la VMA, par plan « course » ; absent sans VMA. */
   chronosEstimes: Partial<Record<CleProgramme, number>>;
   vma: number | null;
+  /** Ce que lit le plan de la formule du coureur ; `null` si le profil n'a pas pu être lu. */
+  formule: FormulePlan | null;
 }) {
   const { lang } = useT();
   const t = PLANS_I18N[lang] ?? PLANS_I18N.fr;
@@ -133,8 +124,18 @@ export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chrono
                 // bouton lancer »). Toute la ligne reste cliquable pour VOIR le plan (le bouton
                 // « Voir le plan » s'étend sur elle par son `after:`) ; « Démarrer », au-dessus,
                 // pose l'objectif de course du coach (DemarrerPlan → /api/objective).
+                // Le préchargement suit l'INTENTION sur toute la ligne : la souris qui la survole, le
+                // clavier qui y arrive, l'appui d'un stylet ou d'une souris. ⚠️ AU DOIGT, PAS À L'APPUI :
+                // un `pointerdown` tactile part aussi au début d'un simple défilement, et faire défiler la
+                // liste téléchargeait alors une photo par ligne touchée. Le doigt précharge au `pointerup`,
+                // que le navigateur n'envoie PAS quand il a pris le geste pour un défilement (`pointercancel`).
+                const precharger = () => prechargerPhoto(cle);
                 return (
-                  <li key={cle} className="group relative flex gap-4 px-4 py-4 transition-colors hover:bg-zinc-50 sm:gap-5 sm:px-5">
+                  <li key={cle} className="group relative flex gap-4 px-4 py-4 transition-colors hover:bg-zinc-50 sm:gap-5 sm:px-5"
+                    onPointerEnter={(e) => { if (e.pointerType === "mouse") precharger(); }}
+                    onPointerDown={(e) => { if (e.pointerType !== "touch") precharger(); }}
+                    onPointerUp={(e) => { if (e.pointerType === "touch") precharger(); }}
+                    onFocus={precharger}>
                     <div className="flex w-12 flex-shrink-0 flex-col pt-0.5 sm:w-16">
                       {distance != null ? (
                         <>
@@ -175,7 +176,8 @@ export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chrono
 
   const prog = PROGRAMMES[choisi];
   const plan = genererPlan({ programme: choisi, niveau, volumeDepartKm: volumeKm ?? 0, semaines: semaines ?? prog.semaines[0] });
-  const photo = PHOTOS_PROGRAMMES[PHOTO[choisi]];
+  const photo = attributsPhoto(choisi);
+  const apercu = APERCUS_PHOTOS[PHOTO[choisi]];
   const estCourse = GROUPES[0].plans.includes(choisi);
   // `pic` s'affiche (le vrai maximum) ; `volMax` ne sert qu'à l'échelle des barres (jamais 0).
   const pic = Math.max(0, ...plan.map((w) => w.volumeKm));
@@ -222,13 +224,17 @@ export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chrono
             <span className="text-[13px] text-zinc-500">{t.semaines}</span>
           </div>
         </div>
+        {/* LA PHOTO DU HAUT, AFFICHÉE SANS ATTENTE (16/12/2026) : préchargée au survol de la ligne
+            (`prechargerPhoto`), demandée en priorité haute et sans chargement différé, et posée sur
+            son aperçu (teinte moyenne + miniature floue, dans le code) : jamais de trou blanc ni gris.
+            `key` : changer de plan remonte la balise, l'ancienne photo ne reste pas affichée. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={photoUnsplash(photo, 640, 3 / 4)}
-          srcSet={LARGEURS_PHOTO.map((w) => `${photoUnsplash(photo, w, 3 / 4)} ${w}w`).join(", ")}
-          sizes="(min-width: 1024px) 320px, (min-width: 640px) 240px, 100vw"
-          alt="" decoding="async"
-          className="order-first aspect-[16/7] w-full rounded-2xl bg-zinc-100 object-cover sm:order-none sm:aspect-[4/3]"
+          key={choisi}
+          src={photo.src} srcSet={photo.srcSet} sizes={photo.sizes}
+          alt="" loading="eager" fetchPriority="high"
+          style={{ backgroundColor: apercu.teinte, backgroundImage: `url("${flouSvg(apercu.flou)}")`, backgroundSize: "cover", backgroundPosition: "center" }}
+          className="order-first aspect-[16/7] w-full rounded-2xl object-cover sm:order-none sm:aspect-[4/3]"
         />
       </header>
 
@@ -237,7 +243,7 @@ export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chrono
       {peutDemarrer(choisi) ? (
         <DemarrerPlan key={choisi} cle={choisi} semaines={semaines ?? prog.semaines[0]} t={t} lang={lang}
           aujourdhui={aujourdhui} objectifActuel={objectifActuel} chronoEstime={chronosEstimes[choisi] ?? null}
-          vma={vma} ouvertAuDepart={demarrage} />
+          vma={vma} ouvertAuDepart={demarrage} formule={formule} />
       ) : (
         <section className="flex flex-col gap-3 border-y border-zinc-200 py-4 sm:flex-row sm:items-center sm:gap-6">
           <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-zinc-600">{t.sansDemarrage}</p>

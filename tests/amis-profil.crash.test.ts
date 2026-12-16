@@ -68,7 +68,7 @@ test("le lien partagé et le QR code mènent au profil de celui qui partage", ()
   assert.equal(idDepuisLien(url, "https://pacevo.fr"), ID, "le scanner ne relit plus le lien qu'il a lui-même produit");
   assert.equal(cheminProfil(ID), `/dashboard/athletes/${ID}`);
   const page = codeNu("src/app/amis/[id]/page.tsx");
-  assert.match(page, /if \(user && valide\) redirect\(cheminProfil\(valide\)\);/);
+  assert.match(page, /if \(user && valide\) redirect\(cheminProfil\(valide, jeton\)\);/);
   assert.equal(CLE_SUIVRE, "pacevo.suivre", "la clé change : une intention déposée avant la mise à jour serait perdue");
 });
 
@@ -281,7 +281,7 @@ test("la page profil : colonnes publiques seulement, masqués et inachevés invi
   const p = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
   assert.match(p, /from\("athletes_publics"\)\.select\("id, full_name, avatar_url, league, onboarding_completed"\)/, "le profil lit d'autres colonnes que les publiques");
   assert.doesNotMatch(p, /from\("profiles"\)\.select\("\*"\)/, "le profil lit `profiles` en entier (clé intervals.icu, e-mail…)");
-  assert.match(p, /a\.onboarding_completed !== true \|\| estMasque\(masques, id\)/, "un compte masqué ou inachevé se dévoile par son identifiant");
+  assert.match(p, /const acces = accesAthlete\(\{ soiMeme, inscrit: a\?\.onboarding_completed === true, masque: estMasque\(masques, id\), parLien: jeton !== null \}\);\s*if \(!a \|\| acces === "aucun"\) return introuvable;/, "un compte masqué ou inachevé se dévoile par son identifiant");
   assert.match(p, /const visible = peutVoirProfil\(\{ soiMeme, prive, etat \}\);/);
   assert.match(p, /const id = estUuid\(brut\) \? brut\.toLowerCase\(\) : null;/, "un identifiant absurde part en base");
   // Les séances d'un autre athlète : SEULEMENT si la règle l'autorise, colonnes publiques seulement.
@@ -313,7 +313,7 @@ test("la page « Ajouter des amis » : pleine largeur, sans « Fil », chaque ca
   const a = codeNu("src/components/social/AjouterAmis.tsx");
   assert.match(a, /max-w-7xl/, "la page est de nouveau étroite");
   assert.match(a, /<Link href=\{cheminProfil\(a\.id\)\}/, "une carte d'athlète n'ouvre plus son profil");
-  assert.match(a, /onScan=\{\(id\) => router\.push\(cheminProfil\(id\)\)\}/, "un code scanné ne mène plus au profil");
+  assert.match(a, /onScan=\{\(id, jeton\) => router\.push\(cheminProfil\(id, jeton\)\)\}/, "un code scanné ne mène plus au profil");
   assert.doesNotMatch(codeNu("src/components/social/SocialHub.tsx"), /Rss|club\.tab\.feed/, "le bouton « Fil » est revenu");
   // Inconnu = « — », jamais un 0 inventé.
   assert.match(codeNu("src/app/dashboard/communaute/page.tsx"), /abonnes: abonnes\.error \? null : abonnes\.count \?\? 0/);

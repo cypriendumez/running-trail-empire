@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { bloqueEntre } from "./blocages";
+import type { EtatSuivi } from "./confidentialite";
+import type { ProfilVu } from "@/components/social/ProfilAthlete";
 
 /**
  * Les athlètes qui ont décoché « visible dans la communauté » (Paramètres).
@@ -37,7 +39,7 @@ export const estMasque = (masques: Set<string>, id: string) => masques.has("*") 
  * identifiant suffisait à lire les publications d'un athlète qui s'était masqué, ou à
  * s'abonner à lui. Une seule règle, appelée par les trois.
  */
-export async function athleteAccessible(admin: SupabaseClient, id: string, visiteur?: string): Promise<boolean | null> {
+export async function athleteAccessible(admin: SupabaseClient, id: string, visiteur?: string, o?: { parLien?: boolean }): Promise<boolean | null> {
   const [{ data, error }, masques, bloque] = await Promise.all([
     admin.from("athletes_publics").select("onboarding_completed").eq("id", id).maybeSingle(),
     athletesMasques(admin),
@@ -47,8 +49,56 @@ export async function athleteAccessible(admin: SupabaseClient, id: string, visit
   if (error || bloque === null) return null;
   if (!data || (data as { onboarding_completed?: boolean | null }).onboarding_completed !== true) return false;
   if (bloque) return false;
+  // Le lien PARTAGÉ par l'athlète (jeton vérifié, `jetonInvitation.ts`) passe le masquage, et
+  // lui seul : ni l'inscription inachevée, ni un blocage. Masqué ou non, il mène à lui : la
+  // liste des masqués n'a alors pas d'importance (même illisible).
+  if (o?.parLien) return true;
   return !estMasque(masques, id);
 }
+
+/**
+ * CE QU'UN AUTRE ATHLÈTE VOIT D'UN ATHLÈTE (16/12/2026, décision de Cyprien : « le lien doit
+ * VRAIMENT mener au coureur qui l'a partagé, sinon il ne sert à rien »).
+ *  · « complet » : la règle habituelle (compte privé, réglages d'activités) s'applique ensuite ;
+ *  · « lien »    : athlète MASQUÉ, ouvert par SON lien (jeton vérifié) : prénom, photo et de quoi
+ *                  le suivre (ou lui envoyer la demande, compte privé). Rien d'autre : ni ligue,
+ *                  ni compteurs, ni activités, ni photos, même pour un abonné ;
+ *  · « aucun »   : introuvable (inscription inachevée, ou masqué sans son lien).
+ * Masqué reste masqué PARTOUT ailleurs : recherche, suggestions, contacts, ligues, fil.
+ */
+export type AccesAthlete = "complet" | "lien" | "aucun";
+export function accesAthlete(o: { soiMeme: boolean; inscrit: boolean; masque: boolean; parLien: boolean }): AccesAthlete {
+  if (o.soiMeme) return "complet";
+  if (!o.inscrit) return "aucun";
+  if (!o.masque) return "complet";
+  return o.parLien ? "lien" : "aucun";
+}
+
+/** Le prénom seul, comme sur la page d'invitation : un lien partagé ne livre pas le nom complet. */
+export const prenomSeul = (nom: string | null | undefined): string | null => nom?.trim().split(/\s+/)[0] || null;
+
+/**
+ * LE PROFIL D'UN MASQUÉ OUVERT PAR SON LIEN, construit ici et nulle part ailleurs : prénom,
+ * photo, état du bouton, privé ou non (pour dire « demande »). Ni ligue, ni compteurs, ni
+ * activités, ni photos : tout le reste est `null` ou absent, quoi qu'on passe en entrée.
+ */
+export function profilParLien(o: { id: string; nom: string | null; avatar: string | null; prive: boolean; etat: EtatSuivi; bloque: boolean; jeton: string | null }): ProfilVu {
+  return {
+    id: o.id, nom: prenomSeul(o.nom), avatar: o.avatar, ligue: null,
+    abonnes: null, abonnements: null, nbActivites: null,
+    prive: o.prive, etat: o.etat, soiMeme: false, visible: false,
+    activitesCachees: o.bloque ? "bloque" : "masque", bloque: o.bloque,
+    parLien: true, jeton: o.jeton,
+  };
+}
+
+/**
+ * Un athlète figure-t-il dans l'ANNUAIRE de `moi` (recherche, suggestions, lien collé sans
+ * jeton) ? Ni masqué (ni liste illisible « * »), ni moi-même, ni bloqué dans un sens ou l'autre.
+ * Le jeton d'invitation n'entre JAMAIS ici : masqué reste introuvable par la recherche.
+ */
+export const dansAnnuaire = (masques: Set<string>, bloques: Set<string>, moi: string) =>
+  (a: { id: string }) => !estMasque(masques, a.id) && a.id !== moi && !bloques.has(a.id);
 
 /**
  * Un membre d'une ligue apparaît-il SANS nom ni photo pour le visiteur ? Oui s'il a décoché

@@ -114,12 +114,14 @@ test("page serveur : l'objectif actuel est lu (ligne la plus récente), sa panne
 });
 
 test("les nouveaux libellés existent et sont remplis dans les cinq langues", () => {
-  const cles = ["demarrer", "demarrerCePlan", "brancherTexte", "champDate", "dateProposee", "nomDefaut", "objectifActuel", "confirmer", "errEchec", "succesTitre", "succesTexte", "voirCalendrier", "sansDemarrage", "volumeInconnu"] as const;
+  const cles = ["demarrer", "demarrerCePlan", "brancherTexte", "champDate", "dateProposee", "nomDefaut", "objectifActuel", "confirmer", "errEchec", "succesTitre", "succesTexte", "succesSansPlan", "voirCalendrier", "sansDemarrage", "volumeInconnu"] as const;
   for (const lang of ["fr", "en", "de", "es", "pt"] as const) {
     for (const c of cles) assert.ok(String(PLANS_I18N[lang][c] ?? "").trim(), `${lang}.${c} manque`);
     assert.match(PLANS_I18N[lang].nomDefaut, /\{km\}/, `${lang}.nomDefaut ne porte plus la distance`);
     assert.match(PLANS_I18N[lang].dateProposee, /\{n\}/, `${lang}.dateProposee ne porte plus la durée`);
-    assert.match(PLANS_I18N[lang].brancherTexte, /7/, `${lang}.brancherTexte ne dit plus « 7 prochains jours »`);
+    // Plus de « 7 prochains jours » (16/12/2026) : un coureur sans VMA mesurée reçoit d'abord le test seul.
+    // L'interdit couvre toute la page : tests/plans-formule.test.ts.
+    assert.doesNotMatch(PLANS_I18N[lang].brancherTexte, /\b7\b/, `${lang}.brancherTexte promet de nouveau 7 jours`);
   }
 });
 

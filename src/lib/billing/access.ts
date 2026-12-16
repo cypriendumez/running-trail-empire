@@ -250,6 +250,29 @@ export function lectureDuCoach(p: ProfilAcces | null | undefined, maintenant?: n
 }
 
 /**
+ * CE QUE LE PLAN DE CE COMPTE LIT, EN UN MOT — pour que l'écran le DISE (15/12/2026).
+ *
+ * Cyprien, sur la page Plans : « quand j'appuie sur Démarrer, est-ce que ça crée un plan selon
+ * mes anciennes séances ? ». L'écran promettait à tous « il les ajuste chaque jour à ta forme »,
+ * vrai pour un abonné, faux pour le gratuit dont le plan se bâtit sur l'objectif seul.
+ *
+ *  · `objectif`    : gratuit — objectif + déclaré (+ kilomètres courus, garde-fou de volume) ;
+ *  · `essentielle` : Starter — séances, FC, charge, sommeil, ressenti… sans VFC ni foulée ;
+ *  · `complete`    : Premium et essai — tout ;
+ *  · `null`        : aucun plan produit (aucune formule actuelle n'est dans ce cas).
+ *
+ * ⚠️ DÉDUIT DE `lectureDuCoach`, la fonction qui choisit les lectures du coach : ce que dit
+ * l'écran et ce que lit le moteur ne peuvent pas diverger.
+ */
+export type LecturePlan = "objectif" | "essentielle" | "complete";
+export function lectureDuPlan(p: ProfilAcces | null | undefined, maintenant?: number): LecturePlan | null {
+  const { objectifSeul, essentielle } = lectureDuCoach(p, maintenant);
+  if (objectifSeul) return "objectif";
+  if (!profilPeut(p, "plan", maintenant)) return null;
+  return essentielle ? "essentielle" : "complete";
+}
+
+/**
  * LE RAPPEL « PREMIUM AURAIT CHANGÉ TON PLAN » S'ADRESSE-T-IL À CE COMPTE ?
  *
  * À celui dont le plan est construit avec la lecture ESSENTIELLE, et à lui seul : c'est

@@ -24,7 +24,7 @@ import { QrSvg } from "@/components/ui/QrSvg";
 import { toast } from "sonner";
 import { Search, Users, BookUser, QrCode, Share2, ScanLine, X, Loader2, Lock, Globe, ChevronRight, Check } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
-import { cheminProfil, idDepuisLien, lienAmi, lienColle } from "@/lib/social/amisLiens";
+import { cheminProfil, invitationColle, invitationDepuisLien, lienAmi, vueLienColle } from "@/lib/social/amisLiens";
 import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { FeuilleInvitation } from "./FeuilleInvitation";
 import { BoutonSuivre } from "./BoutonSuivre";
@@ -33,7 +33,8 @@ import { PROFIL_I18N, type ProfilDict } from "./profilI18n";
 export type Athlete = { id: string; full_name?: string | null; avatar_url?: string | null; league?: string | null; discipline_score?: number | null; following: boolean; etat?: EtatSuivi };
 
 /** Moi, tel que la colonne « Ton profil » l'affiche (chargé côté serveur). */
-export type Moi = { id: string; nom: string | null; avatar?: string | null; abonnes?: number | null; abonnements?: number | null; prive?: boolean };
+/** `jeton` : mon jeton d'invitation (serveur) ; mon lien et mon QR code mènent à moi même masqué. */
+export type Moi = { id: string; nom: string | null; avatar?: string | null; abonnes?: number | null; abonnements?: number | null; prive?: boolean; jeton?: string | null };
 
 const etatDe = (a: Athlete): EtatSuivi => a.etat ?? (a.following ? "suivi" : "aucun");
 const ligue = (l?: string | null) => (l ? l.charAt(0).toUpperCase() + l.slice(1) : null);
@@ -198,18 +199,22 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
   useEffect(() => { setOrigine(window.location.origin); }, []);
   // Le lien PERSONNEL (/amis/<id>) : il ouvre le PROFIL de celui qui l'envoie, où l'ami
   // le suit d'un geste (et, sans compte, après son inscription).
-  const invitation = { texte: d.inviteTexte, sujet: d.inviteSujet, url: origine ? lienAmi(origine, moi.id) : "" };
+  const invitation = { texte: d.inviteTexte, sujet: d.inviteSujet, url: origine ? lienAmi(origine, moi.id, moi.jeton) : "" };
 
   // ⚠️ RECHERCHE (16/12/2026) : des espaces seuls ne sont pas une recherche ; un lien de
   // profil (ou un identifiant) COLLÉ dans la barre ouvre cet athlète au lieu de chercher
   // « https://… » dans les noms ; et une réponse en retard (« ab » arrivé après « abc »)
   // ne remplace plus les résultats de la frappe suivante.
   const recherche = q.trim();
-  const colle = lienColle(recherche);
+  const invitationCollee = invitationColle(recherche);
+  const colle = invitationCollee?.id ?? null;
+  // Le jeton du lien collé : il ne sert que si l'annuaire ne trouve pas l'athlète (masqué),
+  // pour proposer d'ouvrir son profil, où le jeton est revérifié (`vueLienColle`).
+  const jetonColle = invitationCollee?.jeton ?? null;
   const tour = useRef(0);
   const load = useCallback(async (query: string) => {
     const n = ++tour.current;
-    const id = lienColle(query);
+    const id = invitationColle(query)?.id ?? null;
     try {
       const r = await fetch(id ? `/api/social/follow?id=${id}` : `/api/social/follow?q=${encodeURIComponent(query)}`);
       if (n !== tour.current) return;
@@ -249,6 +254,7 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
   ];
 
   // La liste : la panne d'abord (jamais un faux vide), puis le chargement, le vide, la grille.
+  const vueColle = vueLienColle({ colle, jeton: jetonColle, moi: moi.id, athletes, panne });
   const liste = (vide: string) => panne && athletes === null ? (
     <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-8 text-center">
       <p className="text-sm text-amber-900">{d.indispo}</p>
@@ -300,10 +306,14 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
             /* La recherche prend la main sur l'onglet, quel qu'il soit. */
             <section className="mt-6">
               <h2 className="mb-3 text-sm font-semibold text-zinc-500">{d.resultats}</h2>
-              {colle === moi.id ? (
+              {vueColle === "moi" ? (
                 <div className="rounded-2xl border border-dashed border-zinc-200 px-4 py-10 text-center">
                   <p className="text-sm text-zinc-600">{d.toi}</p>
                   <Link href={cheminProfil(moi.id)} className="mt-4 inline-flex h-9 items-center rounded-full border border-zinc-200 px-4 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">{p.voirProfil}</Link>
+                </div>
+              ) : vueColle === "ouvrir" && colle ? (
+                <div className="rounded-2xl border border-dashed border-zinc-200 px-4 py-10 text-center">
+                  <Link href={cheminProfil(colle, jetonColle)} className="inline-flex h-9 items-center rounded-full bg-emerald-600 px-4 text-[13px] font-semibold text-white hover:bg-emerald-700">{p.voirSonProfil}</Link>
                 </div>
               ) : liste(colle ? d.lienIntrouvable : t("club.noMatch", { q: recherche }))}
               {tronque && athletes !== null && <p className="mt-3 text-center text-xs text-zinc-500">{d.tropDeNoms}</p>}
@@ -329,7 +339,7 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
 
               {onglet === "contacts" && <Contacts d={d} dd={dd} grille={grille} />}
 
-              {onglet === "qr" && <CodeQr moi={moi} d={d} p={p} onPartager={inviter} onScan={(id) => router.push(cheminProfil(id))} />}
+              {onglet === "qr" && <CodeQr moi={moi} d={d} p={p} onPartager={inviter} onScan={(id, jeton) => router.push(cheminProfil(id, jeton))} />}
             </>
           )}
 
@@ -368,7 +378,7 @@ function CarteAthlete({ a, p }: { a: Athlete; p: ProfilDict }) {
 
 /** « Ton profil » : qui tu es pour les autres, en un coup d'œil, et de quoi le partager. */
 function CarteMoi({ moi, p, origine, onPartager, onReseau }: { moi: Moi; p: ProfilDict; origine: string | null; onPartager: () => void; onReseau: (v: "abonnes" | "abonnements") => void }) {
-  const lien = origine ? lienAmi(origine, moi.id) : null;
+  const lien = origine ? lienAmi(origine, moi.id, moi.jeton) : null;
   return (
     <section className="rounded-2xl border border-zinc-200/80 bg-white p-5">
       <div className="flex items-center gap-3">
@@ -642,11 +652,11 @@ function Contacts({ d, dd, grille }: {
 }
 
 /** L'onglet QR code : mon code (à faire scanner) et, quand le navigateur sait lire, un scanner. */
-function CodeQr({ moi, d, p, onScan, onPartager }: { moi: Moi; d: Record<string, string>; p: ProfilDict; onScan: (id: string) => void; onPartager: () => void }) {
+function CodeQr({ moi, d, p, onScan, onPartager }: { moi: Moi; d: Record<string, string>; p: ProfilDict; onScan: (id: string, jeton: string | null) => void; onPartager: () => void }) {
   const [origine, setOrigine] = useState<string | null>(null);
   const [scan, setScan] = useState(false);
   useEffect(() => { setOrigine(window.location.origin); }, []);
-  const lien = origine ? lienAmi(origine, moi.id) : null;
+  const lien = origine ? lienAmi(origine, moi.id, moi.jeton) : null;
 
   return (
     <div className="mt-6">
@@ -665,13 +675,13 @@ function CodeQr({ moi, d, p, onScan, onPartager }: { moi: Moi; d: Record<string,
             </button>
           : <p className="px-2 text-center text-xs leading-relaxed text-zinc-500">{d.qrScanIndispo}</p>)}
       </div>
-      {scan && origine && <Scanner origine={origine} d={d} onFermer={() => setScan(false)} onTrouve={(id) => { setScan(false); onScan(id); }} />}
+      {scan && origine && <Scanner origine={origine} d={d} onFermer={() => setScan(false)} onTrouve={(id, jeton) => { setScan(false); onScan(id, jeton); }} />}
     </div>
   );
 }
 
 /** Lecture en direct par la caméra — uniquement là où `BarcodeDetector` existe. */
-function Scanner({ origine, d, onFermer, onTrouve }: { origine: string; d: Record<string, string>; onFermer: () => void; onTrouve: (id: string) => void }) {
+function Scanner({ origine, d, onFermer, onTrouve }: { origine: string; d: Record<string, string>; onFermer: () => void; onTrouve: (id: string, jeton: string | null) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     let flux: MediaStream | null = null;
@@ -691,8 +701,8 @@ function Scanner({ origine, d, onFermer, onTrouve }: { origine: string; d: Recor
           try {
             const codes = await detecteur.detect(video.current);
             for (const c of codes) {
-              const id = idDepuisLien(c.rawValue, origine);
-              if (id) { fini = true; arreter(); onTrouve(id); return; }
+              const inv = invitationDepuisLien(c.rawValue, origine);
+              if (inv) { fini = true; arreter(); onTrouve(inv.id, inv.jeton); return; }
               if (!avertit) { avertit = true; toast.info(d.qrPasPacevo); }
             }
           } catch { /* une image non décodable : on réessaie au tour suivant */ }
