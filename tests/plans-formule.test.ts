@@ -110,15 +110,32 @@ test("la route de « Démarrer » a le temps de reconstruire le plan (comme /api
   assert.match(code("src/app/api/objective/route.ts"), /export const maxDuration = 60;/, "la route retombe sur la durée par défaut de Vercel");
 });
 
-test("l'écran ne promet ni « 7 jours » à qui reçoit d'abord le test VMA, ni « une séance par jour » au gratuit", () => {
-  const septJours: Record<(typeof LANGS)[number], RegExp> = { fr: /7 (prochains )?jours/i, en: /7 days/i, de: /7 Tage/i, es: /7 (próximos )?días/i, pt: /7 dias/i };
-  const parJour: Record<(typeof LANGS)[number], RegExp> = { fr: /une par jour|chaque jour/i, en: /one a day|every day/i, de: /eine pro Tag|jeden Tag/i, es: /una al día|cada día/i, pt: /uma por dia|cada dia/i };
+test("plan non reconstruit : l'écran le dit au lieu d'annoncer le succès", () => {
+  const vue = code("src/app/dashboard/plans/DemarrerPlan.tsx");
+  assert.match(vue, /planEnAttente: j\.objective\?\.planReconstruit === false/, "la réponse `planReconstruit` n'est plus lue");
+  assert.match(vue, /\{succes\.planEnAttente \? t\.succesSansPlan : t\.succesTexte\}/, "un plan non reconstruit s'affiche comme un succès");
+  for (const lang of LANGS) assert.ok(PLANS_I18N[lang].succesSansPlan.trim(), `${lang}.succesSansPlan est vide`);
+});
+
+test("AUCUN texte de la page Plans ne promet « 7 jours » ni « une séance chaque jour », dans les cinq langues", () => {
+  // Le gratuit n'a que les jours qu'il a choisis (avec du repos) ; un coureur sans VMA mesurée
+  // reçoit d'abord le test VMA seul. Tout texte de la page est contrôlé, `brancherTexte`
+  // (lu AVANT le clic) comme `succesTexte` (lu après) : relecture indépendante du 16/12/2026.
+  const septJours = /\b(7|sept|seven|sieben|siete|sete)\s+(prochains\s+|próximos\s+|nächsten\s+)?(jours|days|Tage|días|dias)\b/i;
+  const chaqueJour = /chaque jour|tous les jours|une par jour|every day|each day|one a day|jeden Tag|täglich|eine pro Tag|cada día|todos los días|una al día|cada dia|todos os dias|uma por dia/i;
+  const textes = (v: unknown, chemin: string): [string, string][] => typeof v === "string" ? [[chemin, v]]
+    : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => textes(x, `${chemin}.${k}`)) : [];
   const testVma: Record<(typeof LANGS)[number], RegExp> = { fr: /test VMA/, en: /VMA test/, de: /VMA-Test/, es: /test de VMA/, pt: /teste de VMA/ };
   for (const lang of LANGS) {
-    const t = PLANS_I18N[lang];
-    assert.ok(!septJours[lang].test(t.succesTexte), `${lang}.succesTexte annonce 7 jours au coureur sans VMA mesurée, qui ne reçoit que le test`);
-    assert.match(t.succesTexte, testVma[lang], `${lang}.succesTexte ne dit plus que le test VMA peut venir d'abord`);
-    assert.ok(!parJour[lang].test(t.formuleObjectif), `${lang}.formuleObjectif promet une séance par jour (il y a des jours de repos)`);
+    const tous = textes(PLANS_I18N[lang], lang);
+    assert.ok(tous.length > 40, `${lang} : les textes de la page ne sont plus parcourus (${tous.length})`);
+    for (const [chemin, texte] of tous) {
+      assert.ok(!septJours.test(texte), `${chemin} promet « 7 jours » : un coureur sans VMA mesurée ne reçoit d'abord que le test`);
+      assert.ok(!chaqueJour.test(texte), `${chemin} promet une séance ou un ajustement chaque jour : il y a des jours de repos`);
+    }
+    for (const cle of ["brancherTexte", "succesTexte"] as const) {
+      assert.match(PLANS_I18N[lang][cle], testVma[lang], `${lang}.${cle} ne dit plus que le test VMA peut venir d'abord`);
+    }
   }
 });
 

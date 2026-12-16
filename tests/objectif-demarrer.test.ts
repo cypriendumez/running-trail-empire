@@ -101,7 +101,8 @@ async function main() {
   await test("sans montre, le plan se reconstruit quand même : autoCoachForUser appelé, identifiants à null", async () => {
     const appels: { athleteId?: string | null; apiKey?: string | null }[] = [];
     const tables: Record<string, Ligne[]> = { profiles: [{ id: U, intervals_athlete_id: null, intervals_api_key: null }], notifications: planEnPlace() };
-    await setRaceObjective(fauxClient(tables), U, OBJECTIF, { autoCoach: async (_a, o) => { appels.push(o); return succes(); } });
+    const pose = await setRaceObjective(fauxClient(tables), U, OBJECTIF, { autoCoach: async (_a, o) => { appels.push(o); return succes(); } });
+    assert.equal(pose.planReconstruit, true, "un plan reconstruit n'est pas annoncé comme tel");
     assert.equal(appels.length, 1, "le plan n'est pas reconstruit pour un coureur sans montre");
     assert.equal(appels[0].athleteId, null); assert.equal(appels[0].apiKey, null);
     assert.ok(tables.notifications.some((l) => l.type === "race_objective"), "l'objectif n'est pas écrit");
@@ -117,7 +118,8 @@ async function main() {
     const avant = titresAVenir(tables);
     let appele = false;
     const panne: Panne = (t, op, c) => (t === "profiles" && op === "select" && c.includes("intervals_api_key") ? { code: "57014", message: "statement timeout" } : null);
-    await setRaceObjective(fauxClient(tables, panne), U, OBJECTIF, { autoCoach: async () => { appele = true; return succes(); } });
+    const pose = await setRaceObjective(fauxClient(tables, panne), U, OBJECTIF, { autoCoach: async () => { appele = true; return succes(); } });
+    assert.equal(pose.planReconstruit, false, "l'écran annoncerait un plan reconstruit");
     assert.equal(appele, false, "un plan « sans montre » est bâti alors qu'on ignore si une montre est reliée");
     assert.deepEqual(titresAVenir(tables), avant, "le calendrier est vidé alors que le plan ne sera pas reconstruit");
     const j = journal(tables);
@@ -130,7 +132,8 @@ async function main() {
     const tables: Record<string, Ligne[]> = { profiles: [{ id: U }], notifications: planEnPlace() };
     const avant = titresAVenir(tables);
     const panne: Panne = (t, op, c) => (t === "profiles" && op === "select" && c.includes("subscription_tier") ? { code: "PGRST000", message: "panne" } : null);
-    await setRaceObjective(fauxClient(tables, panne), U, OBJECTIF, { autoCoach: autoCoachForUser });
+    const pose = await setRaceObjective(fauxClient(tables, panne), U, OBJECTIF, { autoCoach: autoCoachForUser });
+    assert.equal(pose.planReconstruit, false, "le renoncement du coach s'afficherait comme un succès");
     assert.deepEqual(titresAVenir(tables), avant, "« plan laissé en place » laisse un calendrier vide");
     assert.ok(journal(tables).some((l) => /Plan non reconstruit après l'objectif : profil illisible/.test(String(l.message))), "le renoncement n'atteint pas error_logs sous la source « objectif »");
   });
@@ -139,10 +142,12 @@ async function main() {
     const tables: Record<string, Ligne[]> = { profiles: [{ id: U }], notifications: planEnPlace() };
     const data = await setRaceObjective(fauxClient(tables), U, OBJECTIF, { autoCoach: async () => { throw new Error("contexte en panne"); } });
     assert.equal(data.race, "Semi de Lille");
+    assert.equal(data.planReconstruit, false, "une exception s'afficherait comme un plan reconstruit");
     assert.ok(journal(tables).some((l) => /Reconstruction du plan interrompue : contexte en panne/.test(String(l.message))), "l'exception est avalée en silence");
     // Le compte en consultation, lui, n'est pas un échec.
     const t2: Record<string, Ligne[]> = { profiles: [{ id: U }], notifications: [] };
-    await setRaceObjective(fauxClient(t2), U, OBJECTIF, { autoCoach: async () => ({ processed: false, reason: "essai_expire" }) });
+    const expire = await setRaceObjective(fauxClient(t2), U, OBJECTIF, { autoCoach: async () => ({ processed: false, reason: "essai_expire" }) });
+    assert.equal(expire.planReconstruit, null, "un compte en consultation se verrait promettre un nouvel essai cette nuit");
     assert.equal(journal(t2).length, 0, "un compte expiré remplit le journal à chaque objectif");
   });
 
@@ -164,6 +169,26 @@ async function main() {
     assert.ok(!venir.some((l) => /Ancien/.test(l)), `le plan de l'ancien objectif n'est pas remplacé : ${venir.join(" | ")}`);
     assert.ok(venir.filter((l) => l > `${AUJ}~`).length >= 3, `le nouveau plan n'est pas écrit : ${venir.join(" | ")}`);
     assert.ok(tables.notifications.some((l) => l.type === "coach_session" && (l.data as Ligne).date === decale(-1)), "l'historique d'hier a disparu");
+  });
+
+  await test("séances du jour ILLISIBLES : le vrai autoCoachForUser garde le jour 0 gelé et journalise la panne", async () => {
+    const ilYa = (n: number) => decale(-n);
+    const tables: Record<string, Ligne[]> = {
+      profiles: [{ id: U, created_at: "2026-01-01T00:00:00Z", subscription_tier: "free", email: null, preferred_language: "fr",
+        health_conditions: [], full_name: "Test", age: 35, days_per_week: 5, available_days: [0, 1, 2, 3, 4, 5, 6], target_weekly_km: 40,
+        injury_zones: [], health_declared: true, intervals_athlete_id: null, intervals_api_key: null }],
+      performance_baselines: [{ user_id: U, vma_kmh: 15, tested_at: ilYa(20) }],
+      // Rien d'enregistré aujourd'hui dans les données : seule la PANNE peut garder le jour 0.
+      workouts: Array.from({ length: 12 }, (_, i) => ({ user_id: U, date: ilYa(i * 2 + 2), type: "easy", sport: "run", distance_km: 8, duration_seconds: 2700 })),
+      notifications: planEnPlace(),
+    };
+    // La lecture « une séance aujourd'hui ? » (`select("id")` sur workouts) tombe en panne.
+    const panne: Panne = (t, op, c) => (t === "workouts" && op === "select" && c.trim() === "id" ? { code: "57014", message: "statement timeout" } : null);
+    await setRaceObjective(fauxClient(tables, panne), U, OBJECTIF, { autoCoach: autoCoachForUser });
+    const venir = titresAVenir(tables);
+    assert.ok(venir.includes(`${AUJ} Seuil du jour`), `une panne de lecture dégèle le jour 0 et réécrit la séance du jour : ${venir.join(" | ")}`);
+    assert.ok(!venir.some((l) => /Ancien/.test(l)), `le plan n'est plus reconstruit à partir de demain : ${venir.join(" | ")}`);
+    assert.ok((tables.error_logs ?? []).some((l) => l.source === "coach-auto" && /Séances du jour illisibles/.test(String(l.message))), "la panne n'atteint pas error_logs");
   });
 
   console.log(`\n${passed} test(s) de « Démarrer » passé(s), ${fails.length} échec(s)`);

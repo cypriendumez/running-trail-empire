@@ -72,7 +72,7 @@ export function DemarrerPlan({
   const [confirmation, setConfirmation] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [succes, setSucces] = useState<{ race: string; raceDate: string; avertissements: string[] } | null>(null);
+  const [succes, setSucces] = useState<{ race: string; raceDate: string; avertissements: string[]; planEnAttente: boolean } | null>(null);
 
   const kmTexte = distanceKm.toLocaleString(lang);
   const dateLisible = (d: string) => formatDateCivile(d, lang, { day: "numeric", month: "long", year: "numeric" });
@@ -91,6 +91,7 @@ export function DemarrerPlan({
       });
       const j = await r.json().catch(() => null) as {
         ok?: boolean; avertissementsAge?: { texte?: string }[]; avertissementsRealisme?: string[];
+        objective?: { planReconstruit?: boolean | null };
       } | null;
       // Le succès ne se dit QUE sur la réponse `ok` de la route : elle répond 500 quand
       // l'objectif n'a pas été écrit (`setRaceObjective` lève).
@@ -99,7 +100,9 @@ export function DemarrerPlan({
         ...(Array.isArray(j.avertissementsAge) ? j.avertissementsAge.map((a) => String(a?.texte ?? "")) : []),
         ...(Array.isArray(j.avertissementsRealisme) ? j.avertissementsRealisme.map(String) : []),
       ].filter(Boolean);
-      setSucces({ race: corps.race, raceDate: corps.raceDate, avertissements });
+      // L'objectif est écrit, mais le plan n'a pas suivi (`planReconstruit: false`) : on le dit
+      // franchement au lieu d'annoncer un calendrier qui ne bougera pas avant la nuit.
+      setSucces({ race: corps.race, raceDate: corps.raceDate, avertissements, planEnAttente: j.objective?.planReconstruit === false });
       router.refresh();
     } catch {
       setErreur(t.errEchec); setConfirmation(false);
@@ -119,7 +122,7 @@ export function DemarrerPlan({
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold tracking-tight text-emerald-950">{remplir(t.succesTitre, { race: succes.race })}</h2>
             <p className="mt-0.5 text-[13px] text-emerald-900/80">{dateLisible(succes.raceDate)}</p>
-            <p className="mt-2 text-[13px] leading-relaxed text-emerald-900">{t.succesTexte}</p>
+            <p className="mt-2 text-[13px] leading-relaxed text-emerald-900">{succes.planEnAttente ? t.succesSansPlan : t.succesTexte}</p>
             {succes.avertissements.map((a, i) => (
               <p key={i} className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 ring-1 ring-inset ring-amber-200">{a}</p>
             ))}

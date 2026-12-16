@@ -297,9 +297,13 @@ export async function autoCoachForUser(
   // touche qu'à partir de demain. Le suivi d'adhérence (prescrit vs réalisé) en
   // dépend aussi — comparer le réalisé à une prescription réécrite après coup ne
   // mesure plus rien.
-  const { data: doneToday } = await admin.from("workouts")
+  // ⚠️ UNE LECTURE EN PANNE N'EST PAS « RIEN COURU AUJOURD'HUI » (relecture du 16/12/2026) : son
+  // erreur n'était pas lue, et une panne DÉGELAIT le jour 0 — la séance déjà courue était réécrite.
+  // Dans le doute, le jour 0 reste gelé (on ne touche qu'à partir de demain), et on journalise.
+  const { data: doneToday, error: eDone } = await admin.from("workouts")
     .select("id").eq("user_id", userId).eq("date", today).limit(1);
-  const dayZeroFrozen = (doneToday?.length ?? 0) > 0;
+  if (eDone) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances du jour illisibles, jour 0 laissé gelé : ${eDone.code ?? "?"} ${causeStable(eDone.message)}` });
+  const dayZeroFrozen = eDone != null || (doneToday?.length ?? 0) > 0;
   const from = dayZeroFrozen ? semaineMoteur[1].date : today;
 
   // ── LES AJUSTEMENTS QUE L'ATHLÈTE A APPLIQUÉS (« Un avis sur ma semaine », Premium) ──

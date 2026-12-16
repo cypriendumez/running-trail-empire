@@ -97,10 +97,16 @@ export function predictTargetSeconds(distanceKm: number, vmaKmh: number): number
 //      plan précédent remis si le nouveau est refusé) et re-pousse la montre.
 /** Ce que `setRaceObjective` appelle pour reconstruire le plan : injectable pour les tests. */
 export type DependancesObjectif = { autoCoach: typeof autoCoachForUser };
+/**
+ * L'objectif enregistré, et ce qu'est devenu le plan : `true` reconstruit, `false` NON
+ * reconstruit (panne, renoncement du coach : l'écran le dit au lieu d'annoncer un succès),
+ * `null` aucune reconstruction prévue (compte en consultation). Non stocké.
+ */
+export type ObjectifPose = ObjectiveData & { planReconstruit: boolean | null };
 export async function setRaceObjective(
   admin: SupabaseClient, userId: string, input: ObjectiveInput,
   deps: DependancesObjectif = { autoCoach: autoCoachForUser },
-): Promise<ObjectiveData> {
+): Promise<ObjectifPose> {
   const today = aujourdhui(FUSEAU_DEFAUT);
   const data: ObjectiveData = {
     race: input.race, distanceKm: input.distanceKm, raceDate: input.raceDate, targetSeconds: input.targetSeconds,
@@ -158,6 +164,7 @@ export async function setRaceObjective(
    * à remettre). La purge appartient désormais au seul `autoCoachForUser` (`date >= from`) ;
    * le test VMA purge lui aussi ce qu'il remplace (`prescrireTestVma`).
    */
+  let planReconstruit: boolean | null = false;
   try {
     // Les identifiants D'ABORD : sans eux, on ne touche à rien.
     const { data: creds, error: eCreds } = await admin.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", userId).maybeSingle();
@@ -185,6 +192,7 @@ export async function setRaceObjective(
       const ids = identifiantsDe(creds ?? null);
       const r = await deps.autoCoach(admin, { userId, athleteId: ids?.athleteId ?? null, apiKey: ids?.apiKey ?? null });
       // Un compte en consultation (`essai_expire`) ne reçoit plus de plan : c'est voulu, pas un échec.
+      planReconstruit = r.processed ? true : r.reason === "essai_expire" ? null : false;
       if (!r.processed && r.reason !== "essai_expire") {
         await journaliserEchecUneFois(admin, { source: "objectif", userId, message: `Plan non reconstruit après l'objectif : ${causeStable(r.reason ?? r.emailSkipped ?? "motif inconnu")}` });
       }
@@ -194,5 +202,5 @@ export async function setRaceObjective(
     await journaliserEchecUneFois(admin, { source: "objectif", userId, message: `Reconstruction du plan interrompue : ${causeStable(e)}` });
   }
 
-  return data;
+  return { ...data, planReconstruit };
 }
