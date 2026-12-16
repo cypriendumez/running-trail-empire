@@ -53,7 +53,7 @@ export default async function TropheesPage() {
   // Objectifs atteints : l'objectif en cours (une fois sa date passée) et celui qu'il a remplacé.
   const objectifs = [o, o?.precedente].filter((x) => x != null)
     .map((x) => ({ race: x!.race, date: x!.raceDate, distanceKm: x!.distanceKm, targetSeconds: x!.targetSeconds }));
-  const trophies = computeTrophies(seances as never, courses, objectifs, jourLocal(new Date(), fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? ""))));
+  const trophies = computeTrophies(seances as never, courses, objectifs, jourLocal(new Date(), fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? ""))), lang);
 
   const somme = (lire: (s: (typeof seances)[number]) => number | null | undefined) =>
     seances.reduce((t, s) => { const v = lire(s); return t + (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0); }, 0);

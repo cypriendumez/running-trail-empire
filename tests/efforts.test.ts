@@ -305,7 +305,9 @@ test("le vélo se lit en km/h, la course en allure — dans le fil ET dans la fi
   assert.match(fil, /seLitEnVitesse\(w\.sport \?\? w\.type\)[\s\S]{0,40}\? \{ label: d\["feed\.speed"\]/, "le fil n'affiche plus la vitesse du vélo");
   const fiche = codeOf("src/app/dashboard/activite/page.tsx");
   assert.match(fiche, /enVitesse = seLitEnVitesse\(wk\.sport[^)]*\);/, "la fiche ne choisit plus selon le sport");
-  assert.match(fiche, /if \(kmh != null && enVitesse\) chiffres\.push\(\{ label: "Vitesse moyenne"/, "la fiche n'affiche plus la vitesse du vélo");
+  assert.match(fiche, /if \(kmh != null && enVitesse\) chiffres\.push\(\{ label: CS\.vitesseMoy/, "la fiche n'affiche plus la vitesse du vélo");
+  // Libellé traduit depuis le 16/12/2026 : le français reste « Vitesse moyenne ».
+  assert.match(readFileSync("src/app/dashboard/activite/activiteI18n.ts", "utf8"), /vitesseMoy: "Vitesse moyenne"/, "libellé français de la vitesse du vélo");
   assert.match(fiche, /"id, title, sport,/, "la fiche ne lit plus le sport : tout se lirait en allure");
 });
 
@@ -316,17 +318,18 @@ test("à vélo, les meilleurs efforts et le découpage au kilomètre se lisent a
   assert.equal(kmhDepuisAllure(0), null, "une allure nulle devient une vitesse infinie");
   assert.equal(chiffreKmh(19.25), "19,3");
   assert.equal(fmtKmh(19.24), "19,2 km/h");
+  assert.equal(fmtKmh(19.24, "en"), "19.2 km/h", "la vitesse garde une virgule française en anglais");
   const fiche = codeOf("src/app/dashboard/activite/page.tsx");
-  assert.match(fiche, /allure: kmhEffort != null \? fmtKmh\(kmhEffort\) : fmtAllure\(e\.allureSecKm\)/,
+  assert.match(fiche, /allure: kmhEffort != null \? fmtKmh\(kmhEffort, langue\) : fmtAllure\(e\.allureSecKm\)/,
     "les meilleurs efforts à vélo sont revenus en allure");
   assert.match(fiche, /const kmhEffort = enVitesse \? kmhDepuisAllure\(e\.allureSecKm\) : null/, "les meilleurs efforts ne suivent plus le sport");
   // « Semi-marathon » ne se dit pas à vélo : la distance est nommée.
-  assert.match(fiche, /LIBELLE_VELO[^=]*= \{ semi: "21,1 km", marathon: "42,2 km" \}/);
-  assert.match(fiche, /label: \(enVitesse && LIBELLE_VELO\[e\.cle\]\)/, "le vélo affiche encore « Semi-marathon »");
+  assert.match(fiche, /LIBELLE_VELO[^=]*= \{ semi: 21\.1, marathon: 42\.2 \}/);
+  assert.match(fiche, /label: \(enVitesse && LIBELLE_VELO\[e\.cle\] != null \? `\$\{fmtNombre\(LIBELLE_VELO\[e\.cle\], langue, 1\)\} km` : null\)/, "le vélo affiche encore « Semi-marathon »");
   assert.match(fiche, /<StravaBlocks[\s\S]{0,200}enVitesse=\{enVitesse\}/, "la fiche ne transmet plus le sport au découpage");
   const blocs = codeOf("src/components/activity/StravaBlocks.tsx");
   assert.match(blocs, /const kmh = enVitesse && pace \? kmhDepuisAllure\(pace\) : null;/, "le découpage ne calcule plus la vitesse");
-  assert.match(blocs, /\{kmh != null \? chiffreKmh\(kmh\) : pace \? paceLabel\(pace\) : "—"\}/, "le découpage à vélo est revenu en allure");
+  assert.match(blocs, /\{kmh != null \? chiffreKmh\(kmh, lang\) : pace \? paceLabel\(pace\) : "—"\}/, "le découpage à vélo est revenu en allure");
   assert.match(blocs, /\{enVitesse \? "km\/h" : t\("feed\.pace"\)\}/, "l'en-tête du découpage ne dit plus « km/h » à vélo");
   assert.match(blocs, /t\(enVitesse \? "act\.splitsNoteKmh" : "act\.splitsNote"\)/, "la note du découpage parle encore d'allure à vélo");
 });

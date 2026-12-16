@@ -7,6 +7,8 @@
 //  ici, pour que le fil et la fiche ne puissent pas se contredire.
 // ─────────────────────────────────────────────────────────────────────────────
 import { asSport, type Sport } from "@/lib/intervals/sport";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import type { Lang } from "@/lib/i18n/base";
 
 /** Sports dont la moyenne se lit en km/h. Le vélo couvre route, VTT, gravel,
  *  home-trainer et VAE (`lib/intervals/sport`). */
@@ -29,7 +31,8 @@ export const kmhDepuisAllure = (secParKm: number): number | null =>
   Number.isFinite(secParKm) && secParKm > 0 ? 3600 / secParKm : null;
 
 /** « 19,2 » : le chiffre seul, quand l'unité est déjà dans l'en-tête de colonne. */
-export const chiffreKmh = (kmh: number): string => kmh.toFixed(1).replace(".", ",");
+// Le séparateur décimal suit la langue (16/12/2026) : « 19,2 » en français, « 19.2 » en anglais.
+export const chiffreKmh = (kmh: number, lang: Lang | string = "fr"): string => fmtNombre(kmh, lang, 1);
 
 /** « 19,2 km/h ». */
-export const fmtKmh = (kmh: number): string => `${chiffreKmh(kmh)} km/h`;
+export const fmtKmh = (kmh: number, lang: Lang | string = "fr"): string => `${chiffreKmh(kmh, lang)} km/h`;

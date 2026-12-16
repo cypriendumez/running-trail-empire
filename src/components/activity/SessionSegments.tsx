@@ -16,6 +16,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Medal, Crown } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { fill } from "@/lib/i18n/base";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import { SEGMENTS_T } from "@/components/segments/segmentsI18n";
 
 export type EffortVue = {
   id: string;
@@ -37,12 +40,12 @@ const allure = (sec: number, m: number) => {
 };
 
 export function SessionSegments({ efforts }: { efforts: EffortVue[] }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   if (!efforts.length) return null;
   return (
     <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
       <h2 className="border-b border-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-900">
-        Segments · {efforts.length}
+        {fill((SEGMENTS_T[lang] ?? SEGMENTS_T.fr).segmentsSeance, { n: efforts.length })}
       </h2>
       <div className="divide-y divide-zinc-50">
         {efforts.map((e) => (
@@ -54,7 +57,7 @@ export function SessionSegments({ efforts }: { efforts: EffortVue[] }) {
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold text-zinc-900">{e.name}</div>
               <div className="text-xs text-zinc-500">
-                {(e.distance_m / 1000).toFixed(2).replace(".", ",")} km · {allure(e.elapsed_seconds, e.distance_m)}
+                {fmtNombre(e.distance_m / 1000, lang, 2)} km · {allure(e.elapsed_seconds, e.distance_m)}
                 {/* Le rang n'est affiché QUE s'il existe ; « 1er sur 1 » resterait
                     exact mais flatteur, donc on précise toujours le total. */}
                 {e.rang != null && ` · ${t("seg.rank", { n: e.rang, total: e.total })}`}

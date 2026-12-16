@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { fmtNombre } from "@/lib/i18n/nombres";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getAccountLang } from "@/lib/i18n/serverLang";
@@ -133,7 +134,7 @@ export default async function CarnetPage() {
           <tbody>{recentes.map((s, i) => (
             <tr key={i}>
               <td className={td}>{jjmm(s.date)}</td>
-              <td className={td}>{s.distance_km != null ? `${Number(s.distance_km).toFixed(1).replace(".", ",")} km` : "—"}</td>
+              <td className={td}>{s.distance_km != null ? `${fmtNombre(s.distance_km, lang, 1)} km` : "—"}</td>
               <td className={td}>{s.duration_seconds ? duree(s.duration_seconds) : "—"}</td>
               <td className={td}>{s.avg_hr ? `${s.avg_hr} bpm` : "—"}</td>
             </tr>

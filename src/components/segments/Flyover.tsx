@@ -18,6 +18,8 @@ import { Play, Pause, RotateCcw, Loader2 } from "lucide-react";
 import { decodePolyline } from "@/lib/segments/geo";
 import { poseAt, capLisse } from "@/lib/segments/flyover";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import { SEGMENTS_T } from "./segmentsI18n";
 
 const MAPTILER = process.env.NEXT_PUBLIC_MAPTILER_KEY || "";
 
@@ -59,13 +61,13 @@ const VITESSES = [
 ] as const;
 
 const ANGLES = [
-  { label: "Carte", pitch: 0, zoom: 15.4 },      // vue du dessus, lecture du tracé
-  { label: "Suivi", pitch: 52, zoom: 14.9 },     // caméra rapprochée, on voit la rue
+  { cle: "angleCarte", pitch: 0, zoom: 15.4 },      // vue du dessus, lecture du tracé
+  { cle: "angleSuivi", pitch: 52, zoom: 14.9 },     // caméra rapprochée, on voit la rue
   // « Panorama » reproduit le rendu de référence : caméra HAUTE et très reculée, si
   // bien que l'horizon et le ciel entrent dans le cadre. C'est ce qui donne
   // l'impression de survol — au ras du sol, on ne voit qu'un fond de carte qui défile.
   // Le zoom faible fait aussi apparaître les noms de villes, qui situent la sortie.
-  { label: "Panorama", pitch: 72, zoom: 11.6 },
+  { cle: "anglePanorama", pitch: 72, zoom: 11.6 },
 ] as const;
 
 /** Vue ouverte par défaut : le panorama, c'est lui qu'on vient voir. */
@@ -79,7 +81,8 @@ export function Flyover({ polyline, altitudes, paces, stats }: {
   paces?: (number | null)[] | null;
   stats: FlyoverStats;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const d = SEGMENTS_T[lang] ?? SEGMENTS_T.fr;
   const conteneur = useRef<HTMLDivElement | null>(null);
   const carte = useRef<MapLibreMap | null>(null);
   const anim = useRef<number | null>(null);
@@ -113,7 +116,7 @@ export function Flyover({ polyline, altitudes, paces, stats }: {
 
   useEffect(() => {
     if (!conteneur.current || points.length < 2) return;
-    if (!MAPTILER) { setErreur("Carte indisponible : aucune clé MapTiler configurée."); return; }
+    if (!MAPTILER) { setErreur(d.sansCle); return; }
 
     const coords = points.map((p) => [p.lon, p.lat] as [number, number]);
     const map = new MapLibreMap({
@@ -136,14 +139,14 @@ export function Flyover({ polyline, altitudes, paces, stats }: {
     });
     carte.current = map;
 
-    map.on("error", (e: { error?: { message?: string } }) => setErreur(e?.error?.message ?? "La carte n'a pas pu se charger."));
+    map.on("error", (e: { error?: { message?: string } }) => setErreur(e?.error?.message ?? d.echecCarte));
 
     // Un spinner éternel est le pire état possible : l'athlète attend une carte qui
     // ne viendra pas, sans jamais savoir pourquoi. Au bout de 15 s sans événement
     // `load`, on l'annonce franchement.
     const minuteur = setTimeout(() => {
       if (!carte.current?.isStyleLoaded()) {
-        setErreur("La carte 3D n'a pas réussi à se charger dans ce navigateur. Les cartes 2D (Segments, Carte de chaleur) fonctionnent normalement.");
+        setErreur(d.echec3d);
       }
     }, 15000);
 
@@ -392,7 +395,7 @@ export function Flyover({ polyline, altitudes, paces, stats }: {
   if (erreur) {
     return (
       <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center">
-        <p className="font-semibold text-zinc-900">Survol indisponible</p>
+        <p className="font-semibold text-zinc-900">{d.indisponible}</p>
         <p className="mt-1 text-sm text-zinc-500">{erreur}</p>
       </div>
     );
@@ -434,33 +437,33 @@ export function Flyover({ polyline, altitudes, paces, stats }: {
         <div className="text-center text-sm font-semibold">{stats.title}</div>
         <div className="mt-3 flex justify-center gap-10">
           {paceTexte && (
-            <Chiffre libelle={paceAct != null ? "Allure" : "Allure moy."} valeur={paceTexte} unite="/km" />
+            <Chiffre libelle={paceAct != null ? d.allure : d.allureMoy} valeur={paceTexte} unite="/km" />
           )}
-          {altAct != null && <Chiffre libelle="Altitude" valeur={String(Math.round(altAct))} unite="m" />}
+          {altAct != null && <Chiffre libelle={d.altitude} valeur={String(Math.round(altAct))} unite="m" />}
           {kmParcourus != null && (
-            <Chiffre libelle="Distance" valeur={kmParcourus.toFixed(1).replace(".", ",")} unite="km" />
+            <Chiffre libelle={d.distance} valeur={fmtNombre(kmParcourus, lang, 1)} unite="km" />
           )}
         </div>
       </div>
 
       {/* Réglages — appliqués IMMÉDIATEMENT, même en pleine lecture. */}
       <div className="absolute inset-x-0 bottom-16 flex flex-wrap items-center justify-center gap-2 px-4">
-        <Groupe titre="Vitesse">
+        <Groupe titre={d.vitesse}>
           {VITESSES.map((v, i) => (
             <Pastille key={v.label} actif={i === vitesse} onClick={() => setVitesse(i)}>{v.label}</Pastille>
           ))}
         </Groupe>
-        <Groupe titre="Vue">
+        <Groupe titre={d.vue}>
           {ANGLES.map((a, i) => (
-            <Pastille key={a.label} actif={i === angle} onClick={() => setAngle(i)}>{a.label}</Pastille>
+            <Pastille key={a.cle} actif={i === angle} onClick={() => setAngle(i)}>{d[a.cle]}</Pastille>
           ))}
         </Groupe>
-        <Groupe titre="Zoom">
+        <Groupe titre={d.zoom}>
           {/* Bornes serrées : au-delà de ±1,5 on ne distingue plus la trace, ou on ne
               voit plus que le sol. Laisser un zoom libre inviterait à se perdre. */}
           <Pastille actif={false} onClick={() => setZoomDelta((z) => Math.max(-1.5, z - 0.5))}>−</Pastille>
           <span className="px-1 text-[11px] tabular-nums text-white/80">
-            {zoomDelta === 0 ? "0" : (zoomDelta > 0 ? "+" : "") + zoomDelta.toString().replace(".", ",")}
+            {zoomDelta === 0 ? "0" : (zoomDelta > 0 ? "+" : "") + zoomDelta.toLocaleString(lang)}
           </span>
           <Pastille actif={false} onClick={() => setZoomDelta((z) => Math.min(1.5, z + 0.5))}>+</Pastille>
         </Groupe>
@@ -471,7 +474,7 @@ export function Flyover({ polyline, altitudes, paces, stats }: {
           className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg transition hover:bg-emerald-400">
           {prechauffe ? <Loader2 className="h-5 w-5 animate-spin" /> : joue ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
         </button>
-        <button onClick={rejouer} title="Recommencer"
+        <button onClick={rejouer} title={d.recommencer}
           className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition hover:bg-white/25">
           <RotateCcw className="h-4 w-4" />
         </button>
