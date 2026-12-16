@@ -19,6 +19,8 @@ import { isRun } from "@/lib/intervals/sport";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 
 type Msg = { role: "user" | "model"; text: string };
+/** Longueur maximale d'une question au chat du cours (le champ la borne aussi). */
+const QUESTION_MAX = 1500;
 
 export async function POST(req: Request) {
   const supabase = await createClient();
@@ -37,8 +39,17 @@ export async function POST(req: Request) {
   const sansAccord = refusSansAccordIA(user.app_metadata);
   if (sansAccord) return sansAccord;
 
-  const { message, history } = await req.json() as { message: string; history?: Msg[] };
-  if (!message?.trim()) return NextResponse.json({ error: "Question vide" }, { status: 400 });
+  // ⚠️ CORPS CONTRÔLÉ (16/12/2026) : un corps illisible ou un `message` non textuel faisait un
+  // 500 ; une question de 50 000 caractères partait entière au modèle (coût, quota partagé) ;
+  // un rôle forgé dans l'historique faisait échouer l'appel à Gemini.
+  const brut = await req.json().catch(() => null) as { message?: unknown; history?: unknown } | null;
+  const message = typeof brut?.message === "string" ? brut.message : "";
+  if (!message.trim()) return NextResponse.json({ error: "Question vide" }, { status: 400 });
+  if (message.length > QUESTION_MAX) return NextResponse.json({ error: "Question trop longue", code: "trop_long" }, { status: 413 });
+  const history: Msg[] = Array.isArray(brut?.history)
+    ? (brut!.history as unknown[]).filter((m): m is Msg => !!m && typeof m === "object"
+      && ((m as Msg).role === "user" || (m as Msg).role === "model") && typeof (m as Msg).text === "string")
+    : [];
 
   // ⚠️ AVIS MÉDICAL ATTENDU (questionnaire d'aptitude, Santé lot 3) : le modèle reçoit le dossier de
   // l'athlète et l'invite propose des séances — il pourrait conseiller du fractionné à un coureur

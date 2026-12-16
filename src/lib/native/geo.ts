@@ -7,6 +7,8 @@
 //  native lit le plugin injecté dans window.Capacitor (présent uniquement dans l'app).
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { classerErreurGps, type ErreurGps } from "@/lib/enregistrer/gps";
+
 export type GeoPoint = { lat: number; lng: number; accuracy: number | null; speed: number | null; time: number };
 
 type CapPlugins = {
@@ -37,7 +39,7 @@ export const gpsNatifDisponible = (): boolean => isNativeApp() && !!cap()?.Plugi
  * Démarre le suivi GPS de la course. Renvoie une fonction d'arrêt.
  * En app native → enregistre en arrière-plan (écran éteint). En web → écran allumé requis.
  */
-export async function startRunTracking(onPoint: (p: GeoPoint) => void, onError?: (e: string) => void): Promise<() => void> {
+export async function startRunTracking(onPoint: (p: GeoPoint) => void, onError?: (e: ErreurGps) => void): Promise<() => void> {
   const BG = cap()?.Plugins?.BackgroundGeolocation;
   // ── App native : géolocalisation en arrière-plan (comme Strava) ──
   if (isNativeApp() && BG) {
@@ -50,7 +52,8 @@ export async function startRunTracking(onPoint: (p: GeoPoint) => void, onError?:
         distanceFilter: 5,
       },
       (loc, err) => {
-        if (err) { onError?.(err.code ?? err.message ?? "gps_error"); return; }
+        // L'erreur est CLASSÉE (refus, indisponible, délai) : l'écran dit la vraie raison (16/12/2026).
+        if (err) { onError?.(classerErreurGps(err)); return; }
         if (loc) onPoint({ lat: loc.latitude, lng: loc.longitude, accuracy: loc.accuracy ?? null, speed: loc.speed ?? null, time: loc.time ?? Date.now() });
       },
     );
@@ -60,12 +63,12 @@ export async function startRunTracking(onPoint: (p: GeoPoint) => void, onError?:
   if (typeof navigator !== "undefined" && navigator.geolocation) {
     const wid = navigator.geolocation.watchPosition(
       (pos) => onPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy ?? null, speed: pos.coords.speed ?? null, time: pos.timestamp }),
-      (e) => onError?.(e.message),
+      (e) => onError?.(classerErreurGps(e)),
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
     );
     return () => navigator.geolocation.clearWatch(wid);
   }
-  onError?.("no_geolocation");
+  onError?.("indisponible");
   return () => undefined;
 }
 

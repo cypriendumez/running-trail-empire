@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { echantillonnerTrace, VITESSE_MOYENNE_MAX_KMH } from "@/lib/enregistrer/gps";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 // POST /api/workouts/log — enregistre une course faite au TÉLÉPHONE (GPS, sans montre),
 // façon Strava : distance, durée, allure, D+, FC + tracé GPS → apparaît dans l'historique.
@@ -15,7 +17,12 @@ export async function POST(req: Request) {
   const distance_km = Number(b.distanceKm) || 0;
   const duration_seconds = Math.round(Number(b.durationSeconds) || 0);
   if (!(distance_km > 0.1) || !(duration_seconds > 30)) {
-    return NextResponse.json({ error: "Course trop courte pour être enregistrée." }, { status: 400 });
+    return NextResponse.json({ error: "Course trop courte pour être enregistrée.", code: "trop_courte" }, { status: 400 });
+  }
+  // ⚠️ UNE MOYENNE IMPOSSIBLE N'EST PAS UNE COURSE (16/12/2026) : un trajet en voiture ou un
+  // saut GPS donnait « 40 km en 30 min » dans l'historique, puis dans la charge et la VMA estimée.
+  if (distance_km / (duration_seconds / 3600) > VITESSE_MOYENNE_MAX_KMH) {
+    return NextResponse.json({ error: "Distance incohérente avec la durée : séance non enregistrée.", code: "incoherente" }, { status: 422 });
   }
   const date = typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(b.date) ? b.date.slice(0, 10) : aujourdhui(FUSEAU_DEFAUT);
 
@@ -25,7 +32,9 @@ export async function POST(req: Request) {
     const pts = b.track
       .filter((p: unknown): p is [number, number] => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))
       .map((p: [number, number]) => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]);
-    if (pts.length > 1) notes = "[GPS]" + JSON.stringify(pts.slice(0, 500));
+    // Sous-échantillonné sur TOUTE la course (premier et dernier points gardés) : `slice(0, 500)`
+    // coupait le tracé d'une heure au bout de huit minutes.
+    if (pts.length > 1) notes = "[GPS]" + JSON.stringify(echantillonnerTrace(pts));
   }
 
   const row = {
@@ -59,15 +68,20 @@ export async function POST(req: Request) {
     const repli = await sb.from("workouts").insert({ ...row, source: "manual" }).select("id").single();
     data = repli.data; error = repli.error;
     if (!error) {
-      try {
-        await createAdminClient().from("error_logs").insert({
-          user_id: user.id, source: "workouts/log", url: "/api/workouts/log",
-          message: "Repli source=manual : l'énumération wearable_source n'a pas « phone_gps » (migration 030 à passer)",
-          meta: { workout_id: data?.id ?? null },
-        });
-      } catch { /* le journal ne doit pas faire échouer l'enregistrement */ }
+      // `journaliserEchec` lit l'erreur de son écriture et ne lève jamais.
+      await journaliserEchec(createAdminClient(), {
+        source: "workouts/log", userId: user.id, url: "/api/workouts/log",
+        message: "Repli source=manual : l'énumération wearable_source n'a pas « phone_gps » (migration 030 à passer)",
+        meta: { workout_id: data?.id ?? null },
+      });
     }
   }
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    // ⚠️ L'ÉCHEC ÉTAIT MUET (16/12/2026) : la course partait dans la file du téléphone, mais
+    // personne ne voyait dans /admin que l'écriture échouait. Et le message brut de la base
+    // ne regarde pas le coureur.
+    await journaliserEchec(createAdminClient(), { source: "workouts/log", userId: user.id, url: "/api/workouts/log", message: causeStable(error) });
+    return NextResponse.json({ error: "Enregistrement momentanément impossible.", code: "panne" }, { status: 500 });
+  }
   return NextResponse.json({ ok: true, id: data?.id });
 }

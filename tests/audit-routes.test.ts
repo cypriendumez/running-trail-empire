@@ -496,8 +496,9 @@ test("le badge, le pass PPS et la messagerie attendent la réponse avant de l'an
   assert.match(pps, /if \(!res\?\.ok\) \{ setEtat\("echec"\); return; \}/, "« Enregistré » s'affiche sur un refus");
   assert.equal(readFileSync("src/lib/pps/ppsI18n.ts", "utf8").split("echecEnregistrement: \"").length - 1, 5, "le message d'échec du PPS manque dans une langue");
   const msg = codeNu("src/app/api/messages/route.ts");
-  assert.match(msg, /if \(eLiens\) return NextResponse\.json\([\s\S]{0,100}status: 503/, "une panne répond « vous ne pouvez pas écrire » (403)");
-  assert.match(msg, /if \(eNoms\) return NextResponse\.json\([\s\S]{0,100}status: 503/, "« Un athlète » est de nouveau figé dans un message sur une panne");
+  // Depuis le 16/12/2026, les refus passent par `echec(texte, code, statut)`.
+  assert.match(msg, /if \(eLiens\) return (?:NextResponse\.json\([\s\S]{0,100}status: 503|echec\([^;]{0,100}"panne", 503\))/, "une panne répond « vous ne pouvez pas écrire » (403)");
+  assert.match(msg, /if \(eNoms\) return (?:NextResponse\.json\([\s\S]{0,100}status: 503|echec\([^;]{0,100}"panne", 503\))/, "« Un athlète » est de nouveau figé dans un message sur une panne");
 });
 
 test("l'assistant ne pose aucun diagnostic sur un état de compte illisible", () => {

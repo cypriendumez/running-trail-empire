@@ -61,7 +61,8 @@ test("le droit d'écrire est vérifié À L'ENVOI, pas seulement à l'affichage"
     .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
   assert.ok(/peutEcrire\(user\.id, destinataire,/.test(src), "la route n'applique plus la règle d'amitié");
   const i = src.indexOf("peutEcrire(user.id, destinataire,");
-  assert.ok(/status: 403/.test(src.slice(i, i + 400)), "un envoi non autorisé n'est pas refusé");
+  // Le refus passe par `echec(texte, code, statut)` depuis le 16/12/2026 (code traduit par l'écran).
+  assert.ok(/status: 403|"pas_ami", 403\)/.test(src.slice(i, i + 400)), "un envoi non autorisé n'est pas refusé");
   // L'ordre compte : la vérification doit précéder l'écriture.
   assert.ok(i < src.indexOf("athlete_message"), "le message est écrit avant d'être autorisé");
 });
@@ -140,8 +141,8 @@ test("une restauration qui n'a rien restauré ne répond pas « c'est fait »", 
     .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
   const i = src.indexOf('action === "restore"');
   assert.ok(i > 0, "la branche de restauration a disparu");
-  const bloc = src.slice(i, i + 900);
-  assert.ok(/if \(!row\) return NextResponse\.json\([\s\S]{0,80}status: 404/.test(bloc),
+  const bloc = src.slice(i, i + 1400);
+  assert.ok(/if \(!row\) return (?:NextResponse\.json\([\s\S]{0,80}status: 404|echec\("Message introuvable", "introuvable", 404\))/.test(bloc),
     "une restauration sans ligne correspondante répond de nouveau « ok »");
   // L'échec de l'écriture elle-même doit aussi se voir.
   assert.ok(/if \(eMaj\)/.test(bloc), "une écriture ratée passerait pour une réussite");

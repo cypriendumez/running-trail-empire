@@ -33,7 +33,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { ACCEPT_FICHIERS } from "@/lib/upload/sniff";
-import { COACH, MAX_MESSAGE, fusionner, memePaquet, repereHoraire, type Attachment, type Msg } from "@/lib/messages/conversation";
+import { COACH, MAX_MESSAGE, fusionner, memePaquet, repereHoraire, codeEchec, decouperLiens, type Attachment, type Msg } from "@/lib/messages/conversation";
 
 export type { Attachment, Msg };
 
@@ -47,7 +47,7 @@ const estProvisoire = (id: string) => id.startsWith("tmp-");
 const M: Record<string, Record<string, string>> = {
   fr: {
     "titre": "Messages", "searchPh": "Rechercher un abonné", "coachYou": "Ton coach", "sla": "Répond sous 24-48 h",
-    "amis": "Tes amis", "amisVides": "Aucun ami pour l'instant. Pour échanger, il faut vous suivre mutuellement : cherche un de tes abonnés ci-dessus et suis-le en retour.",
+    "amis": "Tes amis", "amisVides": "Aucun ami pour l'instant. Pour écrire à quelqu'un, chacun doit suivre l'autre : cherche un de tes abonnés ci-dessus et suis-le en retour.",
     "toi": "Toi", "ami": "Ami", "retour": "Retour", "aujourdhui": "Aujourd'hui", "hier": "Hier",
     "vide.coach": "Une question, un imprévu, une douleur, un objectif ? Écris à ton coach, il te répond ici.",
     "vide.ami": "Écris le premier message à {nom}.",
@@ -55,18 +55,19 @@ const M: Record<string, Record<string, string>> = {
     "suppr": "Supprimer", "supprime": "Message supprimé", "annuler": "Annuler",
     "mail": "Écrire par e-mail", "mailNote": "Tes messages au coach arrivent aussi directement dans sa boîte mail.",
     "messages": "Messages", "copier": "Copier", "copie": "Message copié", "envoye": "Envoyé", "envoi": "Envoi…",
-    "plusAmi": "Vous ne vous suivez plus mutuellement : tu ne peux plus écrire à {nom}. Suivez-vous de nouveau depuis son profil pour reprendre la conversation.",
+    "plusAmi": "{nom} et toi ne vous suivez plus l'un l'autre : tu ne peux plus lui écrire. Pour reprendre la conversation, suis {nom} depuis son profil ; tu pourras lui écrire dès qu'il ou elle te suivra en retour.",
     "erreurLecture": "Tes messages n'ont pas pu être chargés. Recharge la page dans un instant.",
     "profil": "Voir le profil", "supprFail": "Suppression impossible, le message est revenu", "restFail": "Restauration impossible",
     "actions": "Actions sur le message", "nonLu": "Nouveau",
     "reseau": "Abonnés et abonnements", "teSuit": "Te suit", "tuSuis": "Tu le suis", "demande": "Demande envoyée",
     "aucunResultat": "Personne de ce nom parmi tes abonnés et abonnements.",
     "suivreRetour": "Suivre en retour pour écrire", "suivreEchec": "Suivi impossible pour l'instant, réessaie.",
-    "attenteRetour": "{nom} doit te suivre en retour pour que vous puissiez échanger.",
-    "attenteDemande": "Ta demande à {nom} attend sa réponse : vous pourrez échanger dès qu'elle sera acceptée.",
+    "attenteRetour": "{nom} doit te suivre en retour pour que tu puisses lui écrire.",
+    "attenteDemande": "Ta demande à {nom} attend sa réponse : tu pourras lui écrire dès qu'elle sera acceptée.",
     "accueil.titre": "Tes messages", "accueil.texte": "Cherche un de tes abonnés en haut pour lui écrire, ou touche un ami.",
     "trouverAmis": "Trouver des amis", "amisEchec": "Tes abonnés n'ont pas pu être chargés.", "reessayer": "Réessayer", "chargement": "Chargement…",
     "suggestions": "Suggestions",
+    "e.vide": "Écris un message ou joins un fichier.", "e.trop_long": "Message trop long ({max} caractères au plus).", "e.invalide": "Message illisible, réessaie.", "e.grossierete": "Message refusé : « {mot} » n'a pas sa place ici.", "e.grossiereteSansMot": "Message refusé : il contient une grossièreté.", "e.pas_ami": "Tu ne peux pas écrire à cette personne : chacun doit suivre l'autre.", "e.cadence": "Tu envoies beaucoup de messages d'un coup : patiente une minute.", "e.panne": "Envoi momentanément impossible : ton message est resté dans le champ, réessaie dans un instant.", "e.introuvable": "Ce message n'existe plus.", "e.horsLigne": "Pas de réseau : ton message est resté dans le champ, il partira quand tu le renverras.",
     "t.upFail": "Envoi du fichier échoué", "t.upErr": "Fichier impossible à envoyer", "t.fail": "Échec", "t.sendErr": "Envoi impossible",
   },
   en: {
@@ -79,7 +80,7 @@ const M: Record<string, Record<string, string>> = {
     "suppr": "Delete", "supprime": "Message deleted", "annuler": "Undo",
     "mail": "Write by email", "mailNote": "Your messages to the coach also land straight in their inbox.",
     "messages": "Messages", "copier": "Copy", "copie": "Message copied", "envoye": "Sent", "envoi": "Sending…",
-    "plusAmi": "You no longer follow each other: you can't write to {nom} anymore. Follow each other again from their profile to pick the conversation back up.",
+    "plusAmi": "You and {nom} no longer follow each other: you can't write to them anymore. To pick the conversation back up, follow {nom} from their profile; you can write again as soon as they follow you back.",
     "erreurLecture": "Your messages couldn't be loaded. Reload the page in a moment.",
     "profil": "View profile", "supprFail": "Couldn't delete — the message is back", "restFail": "Couldn't restore",
     "actions": "Message actions", "nonLu": "New",
@@ -91,6 +92,7 @@ const M: Record<string, Record<string, string>> = {
     "accueil.titre": "Your messages", "accueil.texte": "Search one of your followers above to write to them, or tap a friend.",
     "trouverAmis": "Find friends", "amisEchec": "Your followers couldn't be loaded.", "reessayer": "Try again", "chargement": "Loading…",
     "suggestions": "Suggestions",
+    "e.vide": "Write a message or attach a file.", "e.trop_long": "Message too long ({max} characters max).", "e.invalide": "Message could not be read, try again.", "e.grossierete": "Message rejected: “{mot}” has no place here.", "e.grossiereteSansMot": "Message rejected: it contains a swear word.", "e.pas_ami": "You can't write to this person: you need to follow each other.", "e.cadence": "You are sending a lot of messages at once: wait a minute.", "e.panne": "Sending is temporarily unavailable: your message stayed in the box, try again in a moment.", "e.introuvable": "This message no longer exists.", "e.horsLigne": "No network: your message stayed in the box, it will go when you send it again.",
     "t.upFail": "File upload failed", "t.upErr": "Couldn't upload the file", "t.fail": "Failed", "t.sendErr": "Couldn't send",
   },
   de: {
@@ -103,7 +105,7 @@ const M: Record<string, Record<string, string>> = {
     "suppr": "Löschen", "supprime": "Nachricht gelöscht", "annuler": "Rückgängig",
     "mail": "Per E-Mail schreiben", "mailNote": "Deine Nachrichten an den Coach landen auch direkt in seinem Postfach.",
     "messages": "Nachrichten", "copier": "Kopieren", "copie": "Nachricht kopiert", "envoye": "Gesendet", "envoi": "Wird gesendet…",
-    "plusAmi": "Ihr folgt euch nicht mehr gegenseitig: Du kannst {nom} nicht mehr schreiben. Folgt euch über das Profil wieder, um das Gespräch fortzusetzen.",
+    "plusAmi": "Du und {nom} folgt euch nicht mehr gegenseitig: Du kannst {nom} nicht mehr schreiben. Um das Gespräch fortzusetzen, folge {nom} über das Profil; du kannst wieder schreiben, sobald {nom} dir zurückfolgt.",
     "erreurLecture": "Deine Nachrichten konnten nicht geladen werden. Lade die Seite gleich neu.",
     "profil": "Profil ansehen", "supprFail": "Löschen nicht möglich — die Nachricht ist zurück", "restFail": "Wiederherstellen nicht möglich",
     "actions": "Aktionen zur Nachricht", "nonLu": "Neu",
@@ -115,6 +117,7 @@ const M: Record<string, Record<string, string>> = {
     "accueil.titre": "Deine Nachrichten", "accueil.texte": "Suche oben einen deiner Follower, um ihm zu schreiben, oder tippe auf einen Freund.",
     "trouverAmis": "Freunde finden", "amisEchec": "Deine Follower konnten nicht geladen werden.", "reessayer": "Erneut versuchen", "chargement": "Wird geladen…",
     "suggestions": "Vorschläge",
+    "e.vide": "Schreib eine Nachricht oder hänge eine Datei an.", "e.trop_long": "Nachricht zu lang (höchstens {max} Zeichen).", "e.invalide": "Nachricht nicht lesbar, versuch es noch einmal.", "e.grossierete": "Nachricht abgelehnt: „{mot}“ hat hier keinen Platz.", "e.grossiereteSansMot": "Nachricht abgelehnt: Sie enthält ein Schimpfwort.", "e.pas_ami": "Du kannst dieser Person nicht schreiben: Ihr müsst euch gegenseitig folgen.", "e.cadence": "Du sendest viele Nachrichten auf einmal: Warte eine Minute.", "e.panne": "Senden gerade nicht möglich: Deine Nachricht ist im Feld geblieben, versuch es gleich noch einmal.", "e.introuvable": "Diese Nachricht gibt es nicht mehr.", "e.horsLigne": "Kein Netz: Deine Nachricht ist im Feld geblieben und geht raus, wenn du sie erneut sendest.",
     "t.upFail": "Datei-Upload fehlgeschlagen", "t.upErr": "Datei konnte nicht hochgeladen werden", "t.fail": "Fehlgeschlagen", "t.sendErr": "Senden nicht möglich",
   },
   es: {
@@ -127,7 +130,7 @@ const M: Record<string, Record<string, string>> = {
     "suppr": "Eliminar", "supprime": "Mensaje eliminado", "annuler": "Deshacer",
     "mail": "Escribir por e-mail", "mailNote": "Tus mensajes al coach también llegan directamente a su correo.",
     "messages": "Mensajes", "copier": "Copiar", "copie": "Mensaje copiado", "envoye": "Enviado", "envoi": "Enviando…",
-    "plusAmi": "Ya no os seguís mutuamente: no puedes escribir a {nom}. Volved a seguiros desde su perfil para retomar la conversación.",
+    "plusAmi": "{nom} y tú ya no os seguís mutuamente: no puedes escribirle. Para retomar la conversación, sigue a {nom} desde su perfil; podrás escribirle en cuanto te siga de vuelta.",
     "erreurLecture": "No se pudieron cargar tus mensajes. Recarga la página en un momento.",
     "profil": "Ver perfil", "supprFail": "No se pudo eliminar: el mensaje ha vuelto", "restFail": "No se pudo restaurar",
     "actions": "Acciones del mensaje", "nonLu": "Nuevo",
@@ -139,6 +142,7 @@ const M: Record<string, Record<string, string>> = {
     "accueil.titre": "Tus mensajes", "accueil.texte": "Busca arriba a uno de tus seguidores para escribirle, o toca a un amigo.",
     "trouverAmis": "Encontrar amigos", "amisEchec": "No se pudieron cargar tus seguidores.", "reessayer": "Reintentar", "chargement": "Cargando…",
     "suggestions": "Sugerencias",
+    "e.vide": "Escribe un mensaje o adjunta un archivo.", "e.trop_long": "Mensaje demasiado largo ({max} caracteres como máximo).", "e.invalide": "No se pudo leer el mensaje, inténtalo de nuevo.", "e.grossierete": "Mensaje rechazado: «{mot}» no tiene cabida aquí.", "e.grossiereteSansMot": "Mensaje rechazado: contiene una palabrota.", "e.pas_ami": "No puedes escribir a esta persona: tenéis que seguiros mutuamente.", "e.cadence": "Estás enviando muchos mensajes seguidos: espera un minuto.", "e.panne": "Envío no disponible por ahora: tu mensaje sigue en el campo, inténtalo en un momento.", "e.introuvable": "Este mensaje ya no existe.", "e.horsLigne": "Sin red: tu mensaje sigue en el campo, saldrá cuando lo vuelvas a enviar.",
     "t.upFail": "Error al subir el archivo", "t.upErr": "No se pudo subir el archivo", "t.fail": "Error", "t.sendErr": "No se pudo enviar",
   },
   pt: {
@@ -151,7 +155,7 @@ const M: Record<string, Record<string, string>> = {
     "suppr": "Eliminar", "supprime": "Mensagem eliminada", "annuler": "Anular",
     "mail": "Escrever por e-mail", "mailNote": "As tuas mensagens ao coach também chegam diretamente à caixa de correio dele.",
     "messages": "Mensagens", "copier": "Copiar", "copie": "Mensagem copiada", "envoye": "Enviada", "envoi": "A enviar…",
-    "plusAmi": "Já não se seguem mutuamente: não podes escrever a {nom}. Voltem a seguir-se a partir do perfil para retomar a conversa.",
+    "plusAmi": "Tu e {nom} já não se seguem mutuamente: não podes escrever-lhe. Para retomar a conversa, segue {nom} a partir do perfil; poderás escrever-lhe assim que te seguir de volta.",
     "erreurLecture": "Não foi possível carregar as tuas mensagens. Recarrega a página daqui a pouco.",
     "profil": "Ver perfil", "supprFail": "Não foi possível eliminar — a mensagem voltou", "restFail": "Não foi possível restaurar",
     "actions": "Ações da mensagem", "nonLu": "Nova",
@@ -163,6 +167,7 @@ const M: Record<string, Record<string, string>> = {
     "accueil.titre": "As tuas mensagens", "accueil.texte": "Pesquisa acima um dos teus seguidores para lhe escrever, ou toca num amigo.",
     "trouverAmis": "Encontrar amigos", "amisEchec": "Não foi possível carregar os teus seguidores.", "reessayer": "Tentar de novo", "chargement": "A carregar…",
     "suggestions": "Sugestões",
+    "e.vide": "Escreve uma mensagem ou anexa um ficheiro.", "e.trop_long": "Mensagem demasiado longa ({max} caracteres no máximo).", "e.invalide": "Não foi possível ler a mensagem, tenta de novo.", "e.grossierete": "Mensagem recusada: «{mot}» não tem lugar aqui.", "e.grossiereteSansMot": "Mensagem recusada: contém um palavrão.", "e.pas_ami": "Não podes escrever a esta pessoa: têm de se seguir mutuamente.", "e.cadence": "Estás a enviar muitas mensagens de uma vez: espera um minuto.", "e.panne": "Envio indisponível de momento: a tua mensagem ficou no campo, tenta daqui a pouco.", "e.introuvable": "Esta mensagem já não existe.", "e.horsLigne": "Sem rede: a tua mensagem ficou no campo, segue quando a voltares a enviar.",
     "t.upFail": "Falha no envio do ficheiro", "t.upErr": "Não foi possível enviar o ficheiro", "t.fail": "Falhou", "t.sendErr": "Não foi possível enviar",
   },
 };
@@ -210,6 +215,12 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
   const [body, setBody] = useState("");
   const [pending, setPending] = useState<Attachment[]>([]);
   const [sending, setSending] = useState(false);
+  /**
+   * ⚠️ LE VERROU DU DOUBLE ENVOI EST UNE RÉFÉRENCE, PAS UN ÉTAT (16/12/2026). `sending` ne
+   * change qu'au rendu suivant : deux appuis rapides (ou Entrée puis le bouton) voyaient tous
+   * deux `false` et envoyaient deux fois le même message.
+   */
+  const envoiRef = useRef(false);
   const [uploading, setUploading] = useState(false);
   /** Pourquoi le dernier envoi a été refusé — affiché SOUS le champ, là où l'on regarde. */
   const [erreur, setErreur] = useState("");
@@ -360,7 +371,10 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
   };
 
   const doSend = async () => {
-    if ((!body.trim() && pending.length === 0) || sending) return;
+    if ((!body.trim() && pending.length === 0) || envoiRef.current) return;
+    // Hors ligne : on ne fait pas semblant d'envoyer. Le texte reste dans le champ, on le dit.
+    if (typeof navigator !== "undefined" && navigator.onLine === false) { setErreur(d["e.horsLigne"]); return; }
+    envoiRef.current = true;
     setSending(true); setErreur("");
     const texte = body, pieces = pending, ici = conv, dest = aQui;
     // Le message apparaît AUSSITÔT (« Envoi… ») ; le champ se vide comme dans toute messagerie.
@@ -376,16 +390,22 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
     try {
       // Pas d'objet à remplir : la route le déduit du texte pour l'e-mail du coach.
       const r = await fetch("/api/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subject: "", body: texte, attachments: pieces, to: aQui || undefined }) });
-      const j = await r.json().catch(() => ({})) as { ok?: boolean; id?: string; error?: string };
+      const j = await r.json().catch(() => ({})) as { ok?: boolean; id?: string; error?: string; code?: string; mot?: string | null };
       if (r.ok && j.ok && j.id) {
         setMsgs((m) => m.map((x) => (x.id === tmp ? { ...x, id: j.id! } : x)));
         try { localStorage.removeItem(brouillonCle(ici)); } catch { /* */ }
       } else if (r.ok && j.ok) {
         // Parti, mais sans identifiant : le prochain rafraîchissement le remplacera.
         void rafraichir();
-      } else echec(j.error || d["t.fail"]);
-    } catch { echec(d["t.sendErr"]); }
-    finally { setSending(false); }
+      } else {
+        // La raison, dans la langue du coureur (la route répond un code, plus une phrase française).
+        const code = codeEchec(r.status, j);
+        echec(code === "grossierete"
+          ? (j.mot ? tr("e.grossierete", { mot: j.mot }) : d["e.grossiereteSansMot"])
+          : tr(`e.${code}`, { max: String(MAX_MESSAGE) }));
+      }
+    } catch { echec(typeof navigator !== "undefined" && navigator.onLine === false ? d["e.horsLigne"] : d["e.panne"]); }
+    finally { envoiRef.current = false; setSending(false); }
   };
 
   // ⚠️ SUPPRIMER ET RESTAURER LISENT LA RÉPONSE (06/12/2026). Un échec laissait le message
@@ -621,7 +641,15 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
                   {/* La bulle se TOUCHE (téléphone) ; au clavier et à la souris, le bouton « ⋯ » à côté. */}
                   <div onClick={() => setChoisi(ouvert ? null : m.id)}
                     className={`max-w-[75%] cursor-pointer px-4 py-2 text-left text-[15px] leading-snug transition-opacity ${coins} ${moi ? "bg-gradient-to-br from-emerald-500 to-teal-600 text-white" : "bg-zinc-100 text-zinc-900"} ${provisoire ? "opacity-60" : ""}`}>
-                    {m.body && <span className="block whitespace-pre-wrap break-words">{m.body}</span>}
+                    {/* Les adresses web deviennent des liens (http/https seulement, nouvel onglet, sans référent). */}
+                    {m.body && (
+                      <span className="block whitespace-pre-wrap break-words">
+                        {decouperLiens(m.body).map((p, k) => p.lien
+                          ? <a key={k} href={p.lien} target="_blank" rel="noopener noreferrer nofollow ugc" onClick={(e) => e.stopPropagation()}
+                              className={`underline underline-offset-2 ${moi ? "text-white" : "text-emerald-700"}`}>{p.texte}</a>
+                          : <Fragment key={k}>{p.texte}</Fragment>)}
+                      </span>
+                    )}
                     {m.attachments.length > 0 && (
                       <span className={`flex flex-col gap-1 ${m.body ? "mt-1.5" : ""}`}>
                         {m.attachments.map((a, k) => a.type?.startsWith("image/") ? (
