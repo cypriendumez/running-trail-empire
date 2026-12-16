@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
   const baseline = baselineRes.data;
   // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026), pas `vma_kmh` brut : un test périmé, ou « à remesurer »
   // après une coupure, ne part plus à l'IA comme une mesure. `undefined` = lecture en panne (dite telle).
-  const vmaEff = await getEffectiveVma(admin, user_id).catch(() => undefined);
+  const vmaEff = await getEffectiveVma(admin, user_id).catch(async (e: unknown) => { await journaliserEchec(admin, { source: "admin-vma", userId: user_id, message: `VMA illisible : ${causeStable(e)}` }); return undefined; });
   const objective = objRes.data?.data as { race?: string; distanceKm?: number; raceDate?: string; targetTime?: string; targetPace?: string } | null;
   const daysToRace = objective?.raceDate ? Math.ceil((new Date(objective.raceDate + "T00:00:00").getTime() - Date.now()) / 86400000) : null;
   const objTxt = objective
@@ -158,7 +159,7 @@ export async function POST(req: NextRequest) {
       gender: profile?.gender,
       weight_kg: profile?.weight_kg,
       mode: profile?.mode,
-      vma_kmh: vmaEff ?? null,
+      vma_kmh: vmaEff === undefined ? "illisible" : vmaEff,
       max_hr: baseline?.max_hr,
       resting_hr: baseline?.resting_hr,
     },

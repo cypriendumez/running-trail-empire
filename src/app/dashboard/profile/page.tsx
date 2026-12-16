@@ -11,11 +11,10 @@ import { testValable } from "@/lib/running/fitness";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
-import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
-import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { lecturesSante, testVmaAEviterDe } from "@/lib/health/testVmaAEviter";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const generateMetadata = metadataTitre("monProfil");
@@ -87,11 +86,13 @@ export default async function ProfilePage() {
   // ignorait la VO2max de la montre : le profil affichait une VMA que le plan ne
   // partageait pas. `vmaSource` dit laquelle des sources a gagné.
   // Le test VMA (6 min à fond) n'est pas proposé à qui en est exempté : la règle du bandeau du test.
-  const testVmaExclu = await testVmaAEviter(supabase, user!.id);
-  // ⚠️ PAS D'INVITATION AU TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026). Lecture en panne :
-  // journalisée, et aucune invitation (on ne suppose pas « pas de douleur »).
-  const douleur = await lireDouleurActive(supabase, user!.id);
-  if (douleur.error) await signalerLectures("profil", user!.id, [["donnees", { error: douleur.error }]]);
+  // ⚠️ LA DOULEUR ACTIVE EST DANS LA RÈGLE (16/12/2026) : `testVmaAEviterDe` l'écarte déjà ; `douleurActive`
+  // ne sert qu'à dire POURQUOI (« un nouveau test te sera proposé quand la douleur sera passée »). Lecture en
+  // panne : journalisée, et aucune invitation (on ne suppose pas « pas de douleur »).
+  const lectSante = await lecturesSante(supabase, user!.id);
+  const testVmaExclu = testVmaAEviterDe(...lectSante);
+  const douleur = lectSante[3];
+  if (douleur.error) await signalerLectures("profil", user!.id, [["donnees", { error: douleur.error as never }]]);
   const douleurActive = douleur.active || douleur.error != null;
   // LA VMA du coach et de chaque écran (`vmaAffichee`, 16/12/2026 : reprise, effort confirmé), HORS test : le
   // composant lit le test lui-même (il peut être saisi ici sans recharger), mais ne le retient que s'il n'est

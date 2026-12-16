@@ -192,7 +192,8 @@ test("le coach lit la règle : test daté, reprise, « à remesurer » dans son 
   assert.match(c, /· FC max \$\{maxHr \?\? \(fcMaxEst \? `~\$\{fcMaxEst\}/, "la FC max connue n'est dite qu'avec une VMA estimée");
 });
 
-test("douleur active : JAMAIS d'invitation au test à fond, ni au plan, ni au coach, ni au Profil (relecture du 16/12/2026)", () => {
+// Le COMPORTEMENT (lecture des douleurs, règle des écrans, contexte et verrou du coach) : tests/vma-douleur-sans-test.test.ts.
+test("douleur active : le motif du plan n'invite pas au test (5 langues) ; coach et Profil câblés sur la douleur (lecture du code)", () => {
   // Test VMA fait avant une douleur déclarée (périmé, raison « blessure »), et la douleur est toujours active.
   const s = [...footings(118, 1), course(30, 10, 2460)];
   const blessureAu = derniereBlessureDeclaree([{ data: { date: jour(10) } }]);
@@ -211,13 +212,14 @@ test("douleur active : JAMAIS d'invitation au test à fond, ni au plan, ni au co
     assert.match(m?.fr ?? "", /quand la douleur sera passée/, "le motif dit quand le test viendra");
   }
   // « À remesurer » sans douleur et test permis : le test est cité comme moyen de remesurer.
-  assert.match(motifVma({ testPerime: null, aRemesurer: true, test: "propose" })?.fr ?? "", /effort continu d'au moins 2 km avec la fréquence cardiaque, ou un test VMA/);
+  assert.match(motifVma({ testPerime: null, aRemesurer: true, test: "propose" })?.fr ?? "", /effort continu d'au moins 2 km à fond \(fréquence cardiaque moyenne d'au moins 85 % de ta FC max\), ou un test VMA/);
   // Le coach lit les douleurs actives ; sa consigne le dit.
   const c = code("src/lib/ai/coachContext.ts");
   assert.match(c, /testVmaPermis\(\{ interdit: noMaxEffort \|\| !!marcheCourse \|\| aptitudeAttente, douleurActive: pains\.length > 0,/, "le coach ne lit plus les douleurs pour le test");
   assert.match(c, /testVma === "apres-douleur" \? "DOULEUR ACTIVE : ne propose AUCUN test à fond/);
   // Le Profil : l'état des douleurs (panne comprise) écarte « Refais un test ».
   const page = code("src/app/dashboard/profile/page.tsx");
+  assert.match(page, /const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);\s*const douleur = lectSante\[3\];/, "le Profil ne lit plus la règle commune (douleur comprise)");
   assert.match(page, /const douleurActive = douleur\.active \|\| douleur\.error != null;/, "le Profil ne lit plus les douleurs");
   assert.match(page, /testPerime, aRemesurer, douleurActive,/, "le Profil ne passe plus l'état des douleurs");
   assert.match(code("src/components/profile/ProfileSettings.tsx"), /tr\(fitness\?\.douleurActive \? "perf\.testApresDouleur" : "perf\.refaisTest"\)/, "le Profil invite au test sur une douleur");
@@ -231,17 +233,34 @@ test("« à remesurer » : le texte promet ce qui remesure VRAIMENT (≥ 2 km co
   assert.doesNotMatch(tous, /séance dure, avec la fréquence|hard session, with heart rate|harte Einheit mit Herzfrequenz|sesión dura, con frecuencia|sessão dura, com frequência/, "la « séance dure » est de retour");
   const f = code("src/lib/running/fitness.ts");
   assert.match(f, /export const EFFORT_MIN_KM = 2;/);
-  assert.match(code("src/lib/i18n/translations.ts"), /effort continu d'au moins 2 km avec la fréquence cardiaque/);
+  assert.match(code("src/lib/i18n/translations.ts"), /effort continu d'au moins 2 km à fond \(fréquence cardiaque moyenne d'au moins 85 % de ta FC max\)/);
+  // « À fond » et le seuil de FC dans les 5 langues : un footing de 5 km ne doit pas paraître suffire.
+  const motif = motifVma({ testPerime: null, aRemesurer: true, test: "non" })!;
+  for (const l of ["fr", "en", "de", "es", "pt"] as const)
+    assert.match(motif[l], /85 ?%/, `${l} : le motif ne dit plus la FC moyenne exigée`);
+  assert.match(motif.fr, /à fond/);
+  for (const [f, n] of [["src/lib/i18n/translations.ts", 5], ["src/components/profile/ProfileSettings.tsx", 10], ["src/app/methode/methodeI18n.ts", 5]] as const) {
+    const vus = (code(f).match(/(d'au moins|at least|mindestens|al menos|pelo menos) (2|\{km\}|\$\{EFFORT_MIN_KM\}) km (à fond|run hard|mit voller Kraft|a tope|a fundo) \(/g) ?? []).length;
+    assert.equal(vus, n, `${f} : ${vus} texte(s) « à remesurer » précisent l'effort à fond, ${n} attendus`);
+  }
 });
 
 test("la même VMA partout : aucune lecture de `vma_kmh` brut hors des sources (relecture du 16/12/2026)", () => {
   // Un `vma_kmh` lu tel quel ignore la péremption du test, la reprise et « à remesurer ». Seuls le lisent : les
   // sources (fitness, vmaAffichee, /api/vma qui l'écrit), le coach qui le passe à effectiveVma, le Profil qui le
   // soumet à `testValable`, et les deux signaux « un test existe » (verrou du coach, bandeau du test).
+  // Plus `migrate-full`, qui ne fait que CRÉER la colonne (SQL).
   const PERMIS = ["src/lib/running/fitness.ts", "src/lib/dashboard/vmaAffichee.ts", "src/app/api/vma/route.ts", "src/lib/ai/coachContext.ts",
-    "src/app/dashboard/profile/page.tsx", "src/components/profile/ProfileSettings.tsx", "src/lib/ai/autoCoach.ts", "src/app/dashboard/page.tsx"];
+    "src/app/dashboard/profile/page.tsx", "src/components/profile/ProfileSettings.tsx", "src/lib/ai/autoCoach.ts", "src/app/dashboard/page.tsx",
+    "src/app/api/admin/migrate-full/route.ts"];
+  // Une LECTURE = toute occurrence de `vma_kmh` hors commentaires, hors `.select("…")` et hors clé de propriété
+  // (`vma_kmh:` / `vma_kmh?:` : écriture ou type) : `.vma_kmh`, `{ vma_kmh }`, `["vma_kmh"]` comptent tous.
+  const lectures = (src: string) => (src.replace(/\.select\(\s*(["'`])[^"'`]*\1/g, ".select(").replace(/\bvma_kmh\??\s*:/g, "").match(/\bvma_kmh\b/g) ?? []).length;
+  assert.equal(lectures(`const { vma_kmh } = b;`), 1, "précondition : la déstructuration est vue");
+  assert.equal(lectures(`const v = b["vma_kmh"];`), 1, "précondition : l'accès par crochets est vu");
+  assert.equal(lectures(`sb.from("performance_baselines").select("vma_kmh, tested_at"); const t: { vma_kmh?: number } = { vma_kmh: 1 };`), 0, "précondition : select, type et écriture ne sont pas des lectures");
   const fichiers = execSync("grep -rlE 'vma_kmh' src --include=*.ts --include=*.tsx || true", { encoding: "utf8" }).trim().split("\n").filter(Boolean);
-  const lecteurs = fichiers.filter((f) => /[.]vma_kmh\b/.test(code(f)));
+  const lecteurs = fichiers.filter((f) => lectures(code(f)) > 0);
   assert.deepEqual(lecteurs.filter((f) => !PERMIS.includes(f)), [], "une lecture de vma_kmh brut est de retour");
   // Les sept endroits corrigés passent par la VMA commune.
   for (const f of ["src/app/dashboard/ghost-runner/page.tsx", "src/app/api/watch/push/route.ts", "src/app/api/admin/coach-analyze/route.ts",

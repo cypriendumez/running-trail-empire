@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { COLONNES_VFC, serieVfc } from "@/lib/health/vfc";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
     admin.from("training_plans").select("race_date, goal:name").eq("user_id", user_id).eq("is_active", true).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026), pas `vma_kmh` brut : un test périmé, ou « à remesurer »
     // après une coupure, ne part plus à l'IA comme une mesure. `undefined` = lecture en panne (dite telle).
-    getEffectiveVma(admin, user_id).catch(() => undefined),
+    getEffectiveVma(admin, user_id).catch(async (e: unknown) => { await journaliserEchec(admin, { source: "admin-vma", userId: user_id, message: `VMA illisible : ${causeStable(e)}` }); return undefined; }),
   ]);
 
   // UNE mesure de VFC, état face à SA base (lib/health/vfc).

@@ -14,9 +14,12 @@
  */
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
+import { lireDouleurActive } from "@/lib/health/douleurActive";
 
 type Lecteur = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Lecture = { data?: unknown; error?: unknown };
+/** Une douleur active, lue par `lireDouleurActive` (mêmes règles que le coach). */
+export type LectureDouleur = { active: boolean; error?: unknown };
 
 /**
  * L'AVIS D'UN MÉDECIN EST-IL ATTENDU ? — la décision « pas de course » (carte « Avis médical attendu »
@@ -35,11 +38,14 @@ export function avisMedicalEnAttenteDe(aptitude: Lecture): boolean {
  * `aptitude`, liste), l'état du coach (`notifications`, type `auto_coach_state`, une ligne) et le
  * profil (`health_conditions`). Sans profil passé, les antécédents ne sont pas lus.
  */
-export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture): boolean {
+export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture, douleur?: LectureDouleur): boolean {
   if (avisMedicalEnAttenteDe(aptitude) || etatCoach.error || profil?.error) return true;
+  // ⚠️ JAMAIS UN TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026), posé ICI une seule fois pour
+  // tous les écrans : la lecture des douleurs (`lireDouleurActive`, en panne = douleur), ou l'état du coach.
+  if (douleur && (douleur.error || douleur.active)) return true;
   if (effortMaximalInterdit((profil?.data as { health_conditions?: unknown } | null)?.health_conditions)) return true;
-  const etat = (etatCoach.data as { data?: { marcheCourse?: { etape?: unknown } | null; repriseArret?: unknown } } | null)?.data;
-  return typeof etat?.marcheCourse?.etape === "number" || typeof etat?.repriseArret === "string";
+  const etat = (etatCoach.data as { data?: { marcheCourse?: { etape?: unknown } | null; repriseArret?: unknown; douleurActive?: unknown } } | null)?.data;
+  return typeof etat?.marcheCourse?.etape === "number" || typeof etat?.repriseArret === "string" || etat?.douleurActive === true;
 }
 
 /**
@@ -53,6 +59,15 @@ export function testVmaAttendLaReprise(semaine: { repriseArret?: string | null; 
 }
 
 /**
+ * LE TEST VMA ATTEND-IL LA FIN D'UNE DOULEUR ? — une douleur ACTIVE dans le contexte du coach (`douleursActives` :
+ * déclarée au schéma corporel ou cochée après une séance, 14 jours, « c'est passé »). Le verrou du test ne
+ * prescrit pas « 6 min à fond » sur une douleur (relecture du 16/12/2026) ; l'état du coach l'écrit pour les écrans.
+ */
+export function testVmaAttendLaDouleur(ctx: { douleursActives?: readonly string[] | null } | null | undefined): boolean {
+  return (ctx?.douleursActives?.length ?? 0) > 0;
+}
+
+/**
  * UNE SÉANCE DE QUALITÉ EST-ELLE À NE PAS SUGGÉRER ? — la fiche VFC disait « c'est le bon jour pour la
  * séance de qualité » sans regarder le cadre de santé (audit santé du 30/11/2026, I3) : elle poussait à
  * l'intensité le coureur à qui le plan l'interdit. À éviter : tout ce qui écarte le test VMA (avis d'un
@@ -61,22 +76,22 @@ export function testVmaAttendLaReprise(semaine: { repriseArret?: string | null; 
  * active, consignes du kiné, récupération d'après-course…), comme la phrase du jour du tableau de bord
  * (`phraseDuJour`). Dans le doute, on ne pousse pas l'intensité.
  */
-export function qualiteAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture): boolean {
-  if (testVmaAEviterDe(aptitude, etatCoach, profil)) return true;
+export function qualiteAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture, douleur?: LectureDouleur): boolean {
+  if (testVmaAEviterDe(aptitude, etatCoach, profil, douleur)) return true;
   return (etatCoach.data as { data?: { qBudget?: unknown } } | null)?.data?.qBudget === 0;
 }
 
-/** Les trois lectures des deux règles : aptitude (dernière ligne), état du coach, antécédents. */
-export async function lecturesSante(sb: Lecteur, userId: string): Promise<[Lecture, Lecture, Lecture]> {
+/** Les quatre lectures des deux règles : aptitude (dernière ligne), état du coach, antécédents, douleurs actives. */
+export async function lecturesSante(sb: Lecteur, userId: string): Promise<[Lecture, Lecture, Lecture, LectureDouleur]> {
   return Promise.all([
     sb.from("notifications").select("data").eq("user_id", userId).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1),
     sb.from("notifications").select("data").eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle(),
     sb.from("profiles").select("health_conditions").eq("id", userId).maybeSingle(),
-  ]);
+    lireDouleurActive(sb as never, userId).catch((e: unknown) => ({ active: true, error: e })),
+  ]) as Promise<[Lecture, Lecture, Lecture, LectureDouleur]>;
 }
 
 /** La même règle, lectures comprises. */
 export async function testVmaAEviter(sb: Lecteur, userId: string): Promise<boolean> {
-  const [apt, etat, profil] = await lecturesSante(sb, userId);
-  return testVmaAEviterDe(apt, etat, profil);
+  return testVmaAEviterDe(...await lecturesSante(sb, userId));
 }

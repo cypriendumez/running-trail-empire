@@ -19,7 +19,7 @@
 import type { Lang } from "@/lib/i18n/translations";
 import { tr, type I18nText } from "@/lib/i18n/multi";
 import { formatDateCivile } from "@/lib/time/fuseau";
-import { EFFORT_MIN_KM, JOURS_TEST_VMA, type TestPerime } from "@/lib/running/fitness";
+import { EFFORT_MIN_KM, EFFORT_PART_FC_MAX, JOURS_TEST_VMA, type TestPerime } from "@/lib/running/fitness";
 
 type Raison = TestPerime["raison"];
 export type TestVmaPermis = "propose" | "apres-reprise" | "apres-douleur" | "non";
@@ -34,7 +34,7 @@ type Textes = {
   mesure: (avecTest: boolean) => string;
 };
 
-const N = JOURS_TEST_VMA, K = EFFORT_MIN_KM;
+const N = JOURS_TEST_VMA, K = EFFORT_MIN_KM, P = Math.round(EFFORT_PART_FC_MAX * 100);
 
 export const VMA_T: Record<Lang, Textes> = {
   fr: {
@@ -44,7 +44,7 @@ export const VMA_T: Record<Lang, Textes> = {
     apresReprise: " : un nouveau test te sera proposé une fois la reprise passée",
     apresDouleur: " : un nouveau test te sera proposé quand la douleur sera passée",
     aRemesurer: "VMA à remesurer depuis ta reprise : aucune allure n'est chiffrée",
-    mesure: (t) => ` tant qu'une course ou un effort continu d'au moins ${K} km avec la fréquence cardiaque${t ? ", ou un test VMA," : ""} ne l'a pas mesurée`,
+    mesure: (t) => ` tant qu'une course ou un effort continu d'au moins ${K} km à fond (fréquence cardiaque moyenne d'au moins ${P} % de ta FC max)${t ? ", ou un test VMA," : ""} ne l'a pas mesurée`,
   },
   en: {
     raison: { age: `it is more than ${N} days old`, arret: "it predates your last break", blessure: "it predates your last reported pain", "sans-date": "it has no date" },
@@ -53,7 +53,7 @@ export const VMA_T: Record<Lang, Textes> = {
     apresReprise: ": a new test will be offered once your comeback is over",
     apresDouleur: ": a new test will be offered once the pain has gone",
     aRemesurer: "MAS to be measured again since your comeback: no pace is set",
-    mesure: (t) => ` until a race or a continuous effort of at least ${K} km with heart rate${t ? ", or a MAS test," : ""} has measured it`,
+    mesure: (t) => ` until a race or a continuous effort of at least ${K} km run hard (average heart rate at least ${P}% of your max)${t ? ", or a MAS test," : ""} has measured it`,
   },
   de: {
     raison: { age: `er ist älter als ${N} Tage`, arret: "er liegt vor deiner letzten Pause", blessure: "er liegt vor deinem zuletzt gemeldeten Schmerz", "sans-date": "er hat kein Datum" },
@@ -62,7 +62,7 @@ export const VMA_T: Record<Lang, Textes> = {
     apresReprise: ": ein neuer Test wird dir nach dem Wiedereinstieg vorgeschlagen",
     apresDouleur: ": ein neuer Test wird dir vorgeschlagen, sobald der Schmerz vorbei ist",
     aRemesurer: "vVO₂max seit deinem Wiedereinstieg neu zu messen: kein Tempo wird beziffert",
-    mesure: (t) => `, bis ein Wettkampf oder eine durchgehende Belastung von mindestens ${K} km mit Herzfrequenz${t ? " oder ein vVO₂max-Test" : ""} sie gemessen hat`,
+    mesure: (t) => `, bis ein Wettkampf oder eine durchgehende Belastung von mindestens ${K} km mit voller Kraft (Durchschnittspuls mindestens ${P} % deiner maximalen Herzfrequenz)${t ? " oder ein vVO₂max-Test" : ""} sie gemessen hat`,
   },
   es: {
     raison: { age: `tiene más de ${N} días`, arret: "es anterior a tu último parón", blessure: "es anterior a tu último dolor declarado", "sans-date": "no tiene fecha" },
@@ -71,7 +71,7 @@ export const VMA_T: Record<Lang, Textes> = {
     apresReprise: ": se te propondrá un nuevo test cuando termine la vuelta",
     apresDouleur: ": se te propondrá un nuevo test cuando el dolor haya pasado",
     aRemesurer: "VAM por volver a medir desde tu vuelta: ningún ritmo se cifra",
-    mesure: (t) => ` hasta que una carrera o un esfuerzo continuo de al menos ${K} km con frecuencia cardiaca${t ? ", o un test de VAM," : ""} la haya medido`,
+    mesure: (t) => ` hasta que una carrera o un esfuerzo continuo de al menos ${K} km a tope (frecuencia cardiaca media de al menos el ${P} % de tu FC máxima)${t ? ", o un test de VAM," : ""} la haya medido`,
   },
   pt: {
     raison: { age: `tem mais de ${N} dias`, arret: "é anterior à tua última paragem", blessure: "é anterior à tua última dor declarada", "sans-date": "não tem data" },
@@ -80,7 +80,7 @@ export const VMA_T: Record<Lang, Textes> = {
     apresReprise: ": um novo teste ser-te-á proposto quando o regresso terminar",
     apresDouleur: ": um novo teste ser-te-á proposto quando a dor tiver passado",
     aRemesurer: "VAM por voltar a medir desde o teu regresso: nenhum ritmo é cifrado",
-    mesure: (t) => ` até uma prova ou um esforço contínuo de pelo menos ${K} km com frequência cardíaca${t ? ", ou um teste de VAM," : ""} a ter medido`,
+    mesure: (t) => ` até uma prova ou um esforço contínuo de pelo menos ${K} km a fundo (frequência cardíaca média de pelo menos ${P} % da tua FC máxima)${t ? ", ou um teste de VAM," : ""} a ter medido`,
   },
 };
 

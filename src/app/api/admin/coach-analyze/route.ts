@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
   const hrv = serie.lignes[0] ?? null;
   // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026), pas `vma_kmh` brut : un test périmé, ou « à remesurer »
   // après une coupure, ne part plus à l'IA comme une mesure. `undefined` = lecture en panne (dite telle).
-  const vmaEff = await getEffectiveVma(admin, user_id).catch(() => undefined);
+  const vmaEff = await getEffectiveVma(admin, user_id).catch(async (e: unknown) => { await journaliserEchec(admin, { source: "admin-vma", userId: user_id, message: `VMA illisible : ${causeStable(e)}` }); return undefined; });
   const p = profileRes.data, w = workoutsRes.data ?? [], sleep = sleepRes.data, base = baselineRes.data, plan = planRes.data;
   const recent = w.filter((x) => new Date(x.date).getTime() > Date.now() - 14 * 86400000);
   const weekKm = w.filter((x) => new Date(x.date).getTime() > Date.now() - 7 * 86400000).reduce((s, x) => s + (x.distance_km ?? 0), 0);

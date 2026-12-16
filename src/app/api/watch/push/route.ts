@@ -94,7 +94,10 @@ export async function POST(req: Request) {
         // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026) : un test périmé, ou « à remesurer » après une
         // coupure, n'écrit plus de seuil chez intervals.icu. Sans VMA, AUCUN seuil n'est écrit : l'ancien repli
         // (l'allure CIBLE de cette séance prise pour l'allure seuil) inscrivait un objectif comme une mesure.
-        const vma = await getEffectiveVma(supabase, user.id);
+        const vma = await getEffectiveVma(supabase, user.id).catch(async (e: unknown) => {
+          await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `VMA illisible, seuil non écrit : ${causeStable(e)}` });
+          return null;
+        });
         if (vma != null && vma > 0) {
           const thrMps = (vma * 0.88) / 3.6; // m/s ≈ allure seuil (88 % de la VMA)
           await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {

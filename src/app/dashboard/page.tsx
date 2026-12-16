@@ -7,6 +7,7 @@ import type { AnalyseMemorisee } from "@/lib/dashboard/derniereAnalyse";
 import { BentoDashboard } from "@/components/dashboard/BentoDashboard";
 import { TYPE_APTITUDE } from "@/lib/health/aptitude";
 import { testVmaAEviterDe, avisMedicalEnAttenteDe } from "@/lib/health/testVmaAEviter";
+import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { InviteAvis } from "@/components/dashboard/InviteAvis";
 import { momentFavorable } from "@/lib/avis/invite";
@@ -268,7 +269,10 @@ export default async function DashboardPage() {
   // LA règle partagée (`testVmaAEviterDe`) : elle protège aussi quand l'état du coach est illisible,
   // ce que la copie d'ici ignorait (un coureur en marche-course aurait vu « 6 min À FOND »).
   // Le profil (déjà lu, `select("*")`) porte les antécédents qui interdisent l'effort maximal (19/11/2026).
-  const sansTestVma = testVmaAEviterDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes);
+  // Une douleur ACTIVE l'écarte aussi (16/12/2026), lue avec les règles du coach ; en panne, pas d'invitation.
+  const douleurRes = await lireDouleurActive(supabase, user!.id).catch((e: unknown) => ({ active: true, error: e }));
+  if (douleurRes.error) await signalerLectures("dashboard", user!.id, [["donnees", { error: douleurRes.error as never }]]);
+  const sansTestVma = testVmaAEviterDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes);
   // ⚠️ « PAS DE COURSE » N'EST PAS « PAS DE TEST » : la carte « Avis médical attendu » ne vaut que pour
   // l'avis d'un médecin (ou un questionnaire illisible). Un coureur en marche-course court, en alternance.
   const avisMedicalAttendu = avisMedicalEnAttenteDe({ data: lignesApt, error: eApt });

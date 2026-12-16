@@ -33,7 +33,7 @@ import { decaleJour } from "@/lib/streak/compute";
 import { reecritureLue, type SeanceEcrite } from "@/lib/coach/planNotifie";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
-import { testVmaAttendLaReprise } from "@/lib/health/testVmaAEviter";
+import { testVmaAttendLaReprise, testVmaAttendLaDouleur } from "@/lib/health/testVmaAEviter";
 
 type Admin = SupabaseClient;
 
@@ -300,7 +300,8 @@ export async function autoCoachForUser(
   // d'arrêt recevait un effort maximal le jour même, là où son plan lui interdit toute séance dure. Tant que la
   // règle de reprise ou sa marche de sortie dure (`testVmaAttendLaReprise`), il reçoit son plan, aux allures au
   // ressenti ; le test revient ensuite. Contexte illisible : dans le doute, pas d'effort maximal (retour ci-dessus).
-  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan)) {
+  // ⚠️ NI SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026) : le test attend qu'elle soit passée (`testVmaAttendLaDouleur`).
+  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)) {
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet });
   }
 
@@ -596,6 +597,8 @@ export async function autoCoachForUser(
     marcheCourse: ctx.marcheCourse ? { etape: ctx.marcheCourse.etape, total: ctx.marcheCourse.total } : null,
     // Et pendant une reprise après un arrêt, marche de sortie comprise (`lib/health/testVmaAEviter`).
     repriseArret: testVmaAttendLaReprise(ctx.weekPlan) ? ctx.weekPlan.repriseArret ?? "sortie" : null,
+    // Relu par la règle commune (`testVmaAEviterDe`) : pas d'invitation au test tant qu'une douleur est active.
+    douleurActive: testVmaAttendLaDouleur(ctx),
     advice: ctx.readiness.advice.slice(0, 400),
     qBudget: ctx.weekPlan.qBudget,
     // La dernière qualité n'a survécu que grâce au plancher « préparation en cours » :

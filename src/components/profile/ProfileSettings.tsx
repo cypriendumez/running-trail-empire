@@ -16,7 +16,7 @@ import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { LX } from "@/components/gamification/leaguesI18n";
 import { trouver, cotesPourGarage, type ModeleLeger } from "@/lib/shop/indexLeger";
-import { vo2maxEstimate, vo2maxLabel, racePredictions, predictRaceSec, JOURS_TEST_VMA, EFFORT_MIN_KM, type VmaSource } from "@/lib/running/fitness";
+import { vo2maxEstimate, vo2maxLabel, racePredictions, predictRaceSec, JOURS_TEST_VMA, EFFORT_MIN_KM, EFFORT_PART_FC_MAX, type VmaSource } from "@/lib/running/fitness";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
@@ -74,8 +74,8 @@ const P: Record<string, Record<string, string>> = {
     "perf.testPerime.sans-date": "Ton test VMA n'a pas de date : il ne règle plus tes allures.",
     "perf.refaisTest": "Refais un test VMA pour les recaler.",
     "perf.testApresDouleur": "Un nouveau test te sera proposé quand la douleur sera passée.",
-    "perf.aRemesurer": "VMA à remesurer : depuis ta reprise, aucune séance n'a encore mesuré ta forme. Une course ou un effort continu d'au moins {km} km avec la fréquence cardiaque la remesurera.",
-    "perf.aRemesurerAvecTest": "VMA à remesurer : depuis ta reprise, aucune séance n'a encore mesuré ta forme. Une course ou un effort continu d'au moins {km} km avec la fréquence cardiaque, ou un test VMA, la remesurera.",
+    "perf.aRemesurer": "VMA à remesurer : depuis ta reprise, aucune séance n'a encore mesuré ta forme. Une course ou un effort continu d'au moins {km} km à fond (fréquence cardiaque moyenne d'au moins {pct} % de ta FC max) la remesurera.",
+    "perf.aRemesurerAvecTest": "VMA à remesurer : depuis ta reprise, aucune séance n'a encore mesuré ta forme. Une course ou un effort continu d'au moins {km} km à fond (fréquence cardiaque moyenne d'au moins {pct} % de ta FC max), ou un test VMA, la remesurera.",
     "perf.emptyDescSansTest": "Aucune séance ne permet encore d'estimer ta VMA.",
     "perf.predDescTestSansTest": "Estimées depuis ta VMA enregistrée.",
     "perf.predDescSessSansTest": "Estimées depuis ta VMA (tes séances récentes).",
@@ -126,8 +126,8 @@ const P: Record<string, Record<string, string>> = {
     "perf.testPerime.sans-date": "Your MAS test has no date: it no longer sets your paces.",
     "perf.refaisTest": "Take a new MAS test to reset them.",
     "perf.testApresDouleur": "A new test will be offered once the pain has gone.",
-    "perf.aRemesurer": "MAS to be measured again: since your comeback, no session has measured your fitness yet. A race or a continuous effort of at least {km} km with heart rate will measure it.",
-    "perf.aRemesurerAvecTest": "MAS to be measured again: since your comeback, no session has measured your fitness yet. A race or a continuous effort of at least {km} km with heart rate, or a MAS test, will measure it.",
+    "perf.aRemesurer": "MAS to be measured again: since your comeback, no session has measured your fitness yet. A race or a continuous effort of at least {km} km run hard (average heart rate at least {pct}% of your max) will measure it.",
+    "perf.aRemesurerAvecTest": "MAS to be measured again: since your comeback, no session has measured your fitness yet. A race or a continuous effort of at least {km} km run hard (average heart rate at least {pct}% of your max), or a MAS test, will measure it.",
     "perf.emptyDescSansTest": "Your sessions can't estimate your vVO2max yet.",
     "perf.predDescTestSansTest": "Estimated from your recorded vVO2max.",
     "perf.predDescSessSansTest": "Estimated from your vVO2max (your recent sessions).",
@@ -178,8 +178,8 @@ const P: Record<string, Record<string, string>> = {
     "perf.testPerime.sans-date": "Dein vVO2max-Test hat kein Datum: er bestimmt deine Tempi nicht mehr.",
     "perf.refaisTest": "Mach einen neuen vVO2max-Test, um sie neu einzustellen.",
     "perf.testApresDouleur": "Ein neuer Test wird dir vorgeschlagen, sobald der Schmerz vorbei ist.",
-    "perf.aRemesurer": "vVO2max neu zu messen: seit deinem Wiedereinstieg hat noch keine Einheit deine Form gemessen. Ein Wettkampf oder eine durchgehende Belastung von mindestens {km} km mit Herzfrequenz misst sie neu.",
-    "perf.aRemesurerAvecTest": "vVO2max neu zu messen: seit deinem Wiedereinstieg hat noch keine Einheit deine Form gemessen. Ein Wettkampf oder eine durchgehende Belastung von mindestens {km} km mit Herzfrequenz oder ein vVO2max-Test misst sie neu.",
+    "perf.aRemesurer": "vVO2max neu zu messen: seit deinem Wiedereinstieg hat noch keine Einheit deine Form gemessen. Ein Wettkampf oder eine durchgehende Belastung von mindestens {km} km mit voller Kraft (Durchschnittspuls mindestens {pct} % deiner maximalen Herzfrequenz) misst sie neu.",
+    "perf.aRemesurerAvecTest": "vVO2max neu zu messen: seit deinem Wiedereinstieg hat noch keine Einheit deine Form gemessen. Ein Wettkampf oder eine durchgehende Belastung von mindestens {km} km mit voller Kraft (Durchschnittspuls mindestens {pct} % deiner maximalen Herzfrequenz) oder ein vVO2max-Test misst sie neu.",
     "perf.emptyDescSansTest": "Deine Einheiten erlauben noch keine Schätzung deiner vVO2max.",
     "perf.predDescTestSansTest": "Geschätzt aus deiner gespeicherten vVO2max.",
     "perf.predDescSessSansTest": "Geschätzt aus deiner vVO2max (deine letzten Einheiten).",
@@ -230,8 +230,8 @@ const P: Record<string, Record<string, string>> = {
     "perf.testPerime.sans-date": "Tu test de VAM no tiene fecha: ya no marca tus ritmos.",
     "perf.refaisTest": "Haz un nuevo test de VAM para ajustarlos.",
     "perf.testApresDouleur": "Se te propondrá un nuevo test cuando el dolor haya pasado.",
-    "perf.aRemesurer": "VAM por volver a medir: desde tu vuelta, ninguna sesión ha medido aún tu forma. Una carrera o un esfuerzo continuo de al menos {km} km, con frecuencia cardiaca, la volverá a medir.",
-    "perf.aRemesurerAvecTest": "VAM por volver a medir: desde tu vuelta, ninguna sesión ha medido aún tu forma. Una carrera o un esfuerzo continuo de al menos {km} km, con frecuencia cardiaca, o un test de VAM, la volverá a medir.",
+    "perf.aRemesurer": "VAM por volver a medir: desde tu vuelta, ninguna sesión ha medido aún tu forma. Una carrera o un esfuerzo continuo de al menos {km} km a tope (frecuencia cardiaca media de al menos el {pct} % de tu FC máxima) la volverá a medir.",
+    "perf.aRemesurerAvecTest": "VAM por volver a medir: desde tu vuelta, ninguna sesión ha medido aún tu forma. Una carrera o un esfuerzo continuo de al menos {km} km a tope (frecuencia cardiaca media de al menos el {pct} % de tu FC máxima), o un test de VAM, la volverá a medir.",
     "perf.emptyDescSansTest": "Tus sesiones aún no permiten estimar tu VAM.",
     "perf.predDescTestSansTest": "Estimadas a partir de tu VAM registrada.",
     "perf.predDescSessSansTest": "Estimadas a partir de tu VAM (tus sesiones recientes).",
@@ -282,8 +282,8 @@ const P: Record<string, Record<string, string>> = {
     "perf.testPerime.sans-date": "O teu teste de VAM não tem data: já não define os teus ritmos.",
     "perf.refaisTest": "Faz um novo teste de VAM para os acertar.",
     "perf.testApresDouleur": "Um novo teste ser-te-á proposto quando a dor tiver passado.",
-    "perf.aRemesurer": "VAM por voltar a medir: desde o teu regresso, nenhuma sessão mediu ainda a tua forma. Uma prova ou um esforço contínuo de pelo menos {km} km, com frequência cardíaca, voltará a medi-la.",
-    "perf.aRemesurerAvecTest": "VAM por voltar a medir: desde o teu regresso, nenhuma sessão mediu ainda a tua forma. Uma prova ou um esforço contínuo de pelo menos {km} km, com frequência cardíaca, ou um teste de VAM, voltará a medi-la.",
+    "perf.aRemesurer": "VAM por voltar a medir: desde o teu regresso, nenhuma sessão mediu ainda a tua forma. Uma prova ou um esforço contínuo de pelo menos {km} km a fundo (frequência cardíaca média de pelo menos {pct} % da tua FC máxima) voltará a medi-la.",
+    "perf.aRemesurerAvecTest": "VAM por voltar a medir: desde o teu regresso, nenhuma sessão mediu ainda a tua forma. Uma prova ou um esforço contínuo de pelo menos {km} km a fundo (frequência cardíaca média de pelo menos {pct} % da tua FC máxima), ou um teste de VAM, voltará a medi-la.",
     "perf.emptyDescSansTest": "As tuas sessões ainda não permitem estimar a tua VAM.",
     "perf.predDescTestSansTest": "Estimadas a partir da tua VAM registada.",
     "perf.predDescSessSansTest": "Estimadas a partir da tua VAM (as tuas sessões recentes).",
@@ -1755,7 +1755,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   {vmaSource === "séances" && (
                     <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-700">
                       <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
-                      <span>{tr(fitness?.testVmaExclu ? "perf.vmaWarnSansTest" : "perf.vmaWarn")}</span>
+                      <span>{tr(fitness?.testVmaExclu || fitness?.douleurActive ? "perf.vmaWarnSansTest" : "perf.vmaWarn")}</span>
                     </div>
                   )}
 
@@ -1800,7 +1800,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   <AlertCircle className="w-8 h-8 text-zinc-300 mx-auto mb-2" />
                   {/* Après une coupure ou une blessure, sans mesure depuis : on le DIT, on ne fabrique rien (16/12/2026). */}
                   <p className="text-zinc-500 text-sm">{tr("perf.emptyTitle")}</p>
-                  <p className="text-zinc-500 text-xs mt-1">{fitness?.aRemesurer ? tr(fitness?.testVmaExclu || fitness?.douleurActive ? "perf.aRemesurer" : "perf.aRemesurerAvecTest", { km: EFFORT_MIN_KM }) : tr(fitness?.testVmaExclu ? "perf.emptyDescSansTest" : "perf.emptyDesc")}</p>
+                  <p className="text-zinc-500 text-xs mt-1">{fitness?.aRemesurer ? tr(fitness?.testVmaExclu || fitness?.douleurActive ? "perf.aRemesurer" : "perf.aRemesurerAvecTest", { km: EFFORT_MIN_KM, pct: Math.round(EFFORT_PART_FC_MAX * 100) }) : tr(fitness?.testVmaExclu || fitness?.douleurActive ? "perf.emptyDescSansTest" : "perf.emptyDesc")}</p>
                   {testPerime && <p className="text-amber-700 text-xs mt-1">{tr(`perf.testPerime.${testPerime.raison}`, { n: JOURS_TEST_VMA, d: testPerime.date ? formatDateCivile(testPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "" })}</p>}
                 </div>
               )}
@@ -1830,7 +1830,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             {predictions.length > 0 && (
               <div className="bento-card space-y-3">
                 <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Trophy className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.predTitle")}</h3>
-                <p className="text-xs text-zinc-500 -mt-1">{tr(clePredictions(vmaSource, !!fitness?.testVmaExclu))}</p>
+                <p className="text-xs text-zinc-500 -mt-1">{tr(clePredictions(vmaSource, !!(fitness?.testVmaExclu || fitness?.douleurActive)))}</p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {predictions.map((p, i) => (
                     <div key={p.label} className="rounded-2xl bg-zinc-50 p-4 text-center">
