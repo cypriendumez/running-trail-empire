@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 export async function GET() {
   const supabase = await createClient();
@@ -63,7 +64,11 @@ export async function POST(req: NextRequest) {
     .select()
     .single();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : le texte de Postgres part dans error_logs.
+  if (error) {
+    await journaliserEchec(null, { source: "parcours", userId: user.id, url: "/api/routes", message: `Parcours non enregistré : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Parcours non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
   return NextResponse.json({ route: data });
 }
 
@@ -145,6 +150,9 @@ export async function DELETE(req: NextRequest) {
     .eq("id", id)
     .eq("user_id", user.id);
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await journaliserEchec(null, { source: "parcours", userId: user.id, url: "/api/routes", message: `Parcours non supprimé : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Parcours non supprimé. Réessaie dans un instant.", code: "suppression" }, { status: 500 });
+  }
   return NextResponse.json({ ok: true });
 }

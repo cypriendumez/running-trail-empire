@@ -12,6 +12,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { jourValide, type PpsStatus } from "@/lib/pps/status";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
@@ -89,7 +90,11 @@ export async function POST(req: Request) {
   const { error } = existing?.id
     ? await sb.from("notifications").update({ data: status }).eq("id", existing.id)
     : await sb.from("notifications").insert(row);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : le texte de Postgres part dans error_logs.
+  if (error) {
+    await journaliserEchec(null, { source: "pps", userId: user.id, url: "/api/pps", message: `Pass santé non enregistré : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Pass santé non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true, status });
 }

@@ -170,11 +170,14 @@ export async function POST() {
     // La réponse est `ok` : sans journal, ce coût caché (quota Gemini repayé) n'existait pour personne.
     if (eCache) {
       console.error("[séance IA] cache non écrit, la séance sera regénérée :", eCache.message);
-      await journaliserEchec(admin, { source: "seance-ia", userId: user.id, url: "/api/ai/session", message: `Cache de la séance IA non écrit, quota repayé au prochain affichage : ${eCache.code ?? "?"} ${eCache.message}` });
+      await journaliserEchec(admin, { source: "seance-ia", userId: user.id, url: "/api/ai/session", message: `Cache de la séance IA non écrit, quota repayé au prochain affichage : ${eCache.code ?? "?"} ${causeStable(eCache)}` });
     }
 
     return NextResponse.json({ session });
   } catch (e) {
-    return NextResponse.json({ error: `Erreur IA: ${(e as Error).message}` }, { status: 502 });
+    // ⚠️ JAMAIS le message brut de Gemini À L'ÉCRAN (16/12/2026) : il part dans error_logs.
+    // Une ligne par cause et par jour : un quota épuisé repasse à chaque affichage du tableau de bord.
+    await journaliserEchecUneFois(null, { source: "seance-ia", userId: user.id, url: "/api/ai/session", message: `Séance IA non générée : ${causeStable(e)}` });
+    return NextResponse.json({ error: "Séance du jour indisponible pour le moment. Réessaie dans un instant.", code: "lecture" }, { status: 502 });
   }
 }

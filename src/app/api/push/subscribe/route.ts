@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 /**
  * ENREGISTRE L'ABONNEMENT PUSH DU NAVIGATEUR POUR L'ATHLÈTE CONNECTÉ.
@@ -33,6 +34,10 @@ export async function POST(req: Request) {
     user_agent: (req.headers.get("user-agent") || "").slice(0, 300),
   }, { onConflict: "endpoint" });
 
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  // ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : le texte de Postgres part dans error_logs.
+  if (error) {
+    await journaliserEchec(admin, { source: "push", userId: user.id, url: "/api/push/subscribe", message: `Abonnement push non enregistré : ${causeStable(error)}` });
+    return NextResponse.json({ ok: false, error: "Abonnement aux notifications impossible. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
   return NextResponse.json({ ok: true });
 }
