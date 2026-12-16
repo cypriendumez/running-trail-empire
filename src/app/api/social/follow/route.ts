@@ -7,7 +7,7 @@ import { athleteAccessible, athletesMasques, bloquesPour, estMasque } from "@/li
 import { estUuid } from "@/lib/social/amisLiens";
 import { estComptePrive, etatDeStatut, statutNouveauSuivi } from "@/lib/social/confidentialite";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
-import { memeNom, motifRecherche, motsRecherche, nomCorrespond } from "@/lib/social/rechercheNom";
+import { chercherParPages, memeNom, motifsRecherche, motsRecherche, nomCorrespond } from "@/lib/social/rechercheNom";
 
 /**
  * Colonnes publiques d'un athlète — ÉNUMÉRÉES, jamais `select("*")` suivi d'un
@@ -45,7 +45,8 @@ export async function GET(req: Request) {
   // ⚠️ RECHERCHE SANS JOKER NI ACCENT (16/12/2026) : « % » tapé listait tout le monde, et
   // « elodie » ne trouvait pas « Élodie ». Voir `lib/social/rechercheNom`.
   const mots = motsRecherche(params.get("q"));
-  const motif = motifRecherche(mots);
+  const motifs = motifsRecherche(mots);
+  const motif = motifs[0] ?? null;
   const q = motif !== null;
   // Une recherche sans lettre ni chiffre (« % », « *** ») ne trouve personne : ce n'est
   // pas une demande de suggestions.
@@ -55,13 +56,12 @@ export async function GET(req: Request) {
   // (400) au lieu de répondre « rien ». On filtre la forme avant de demander.
   if (id !== null && !estUuid(id)) return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
 
-  // En recherche, le motif est large (lettres accentuables en « _ ») : on lit plus de
-  // candidats, triés ensuite mot par mot, puis on garde les 30 premiers.
-  let query = sb.from(TABLE_ATHLETES).select(ATHLETE_COLS).eq("onboarding_completed", true).limit(id ? 1 : q ? 200 : 30);
+  // Hors recherche : un athlète (lien scanné) ou 30 suggestions. La recherche se lit plus bas,
+  // par pages, une fois connus les masqués et les bloqués.
+  let query = sb.from(TABLE_ATHLETES).select(ATHLETE_COLS).eq("onboarding_completed", true).limit(id ? 1 : 30);
   if (id) query = query.eq("id", id.toLowerCase());
-  else if (motif) query = query.ilike("full_name", motif);
-  const [{ data: rows, error: eAthletes }, { data: following, error: eSuivis }, masques, bloques, { data: moi }] = await Promise.all([
-    query,
+  const [{ data: rowsHors, error: eHors }, { data: following, error: eSuivis }, masques, bloques, { data: moi }] = await Promise.all([
+    q && !id ? Promise.resolve({ data: [] as unknown[], error: null }) : query,
     // Toutes MES lignes, en attente comprises : une demande envoyée à un compte privé
     // s'affiche « Demande envoyée », pas « Suivre » (qui la renverrait en double).
     sb.from("follows").select("following_id, status").eq("follower_id", user.id),
@@ -77,8 +77,30 @@ export async function GET(req: Request) {
   // le clic (une BASCULE) retirait le suivi — dont dépend la messagerie.
   // `athletesMasques` en panne masque TOUT LE MONDE (« * ») : afficher alors « aucun
   // athlète » ferait passer une panne pour un annuaire vide.
-  if (eAthletes || eSuivis || bloques === null || masques.has("*")) {
+  if (eHors || eSuivis || bloques === null || masques.has("*")) {
     return NextResponse.json({ error: "Liste momentanément indisponible, réessaie dans un instant." }, { status: 503 });
+  }
+  const garde = (a: { id: string }) => !estMasque(masques, a.id) && a.id !== user.id && !bloques.has(a.id);
+
+  // ⚠️ LA RECHERCHE SE LIT PAR PAGES (relecture du 16/12/2026). Le motif est large (lettres
+  // accentuables en « _ ») : avec une seule lecture de 200 lignes sans ordre, le vrai
+  // « Élodie » pouvait être coupé AVANT le tri mot par mot, en silence. On lit par pages de
+  // 200, dans un ordre stable (id), jusqu'à 30 correspondances ou la fin, au plus 5 pages ;
+  // au-delà, la réponse le dit (`tronque`) et l'écran demande de préciser.
+  let tronque = false;
+  let rows: unknown[] | null = rowsHors;
+  if (q && !id) {
+    const resultat = await chercherParPages(
+      (de, a) => {
+        let page = sb.from(TABLE_ATHLETES).select(ATHLETE_COLS).eq("onboarding_completed", true);
+        for (const m of motifs) page = page.ilike("full_name", m);
+        return page.order("id").range(de, a);
+      },
+      (a: { id: string; full_name?: string | null }) => garde(a) && nomCorrespond(a.full_name, mots),
+    );
+    if (!resultat) return NextResponse.json({ error: "Liste momentanément indisponible, réessaie dans un instant." }, { status: 503 });
+    rows = resultat.trouves;
+    tronque = resultat.tronque;
   }
 
   const statuts = new Map((following ?? []).map((f) => [String((f as { following_id: string }).following_id), String((f as { status: string }).status)]));
@@ -90,8 +112,7 @@ export async function GET(req: Request) {
     return { ...a, ...(cache ? { league: null, discipline_score: null } : {}), following: followingIds.has(a.id), etat: etatDeStatut(statuts.get(a.id)) };
   };
   const visible = ((rows ?? []) as { id: string; full_name?: string | null }[])
-    .filter((a) => !estMasque(masques, a.id) && a.id !== user.id && !bloques.has(a.id))
-    .filter((a) => !q || nomCorrespond(a.full_name, mots))
+    .filter(garde)
     .slice(0, 30);
 
   if (id) {
@@ -109,6 +130,7 @@ export async function GET(req: Request) {
       .filter((a) => !memeNom(a.full_name, (moi as { full_name?: string | null } | null)?.full_name)))
       .map(avecEtat),
     followingCount: followingIds.size,
+    ...(tronque ? { tronque: true } : {}),
   });
 }
 

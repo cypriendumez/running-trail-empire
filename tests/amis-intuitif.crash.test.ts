@@ -19,15 +19,20 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { memeNom, motifRecherche, motsRecherche, nomCorrespond, sansAccents } from "../src/lib/social/rechercheNom";
+import { chercherParPages, memeNom, motifRecherche, motifsRecherche, motsRecherche, nomCorrespond, sansAccents } from "../src/lib/social/rechercheNom";
 import { lienColle, lienAmi } from "../src/lib/social/amisLiens";
 import { actionPour } from "../src/lib/social/confidentialite";
 import { PROFIL_I18N } from "../src/components/social/profilI18n";
 
 let passed = 0; const fails: string[] = [];
-function test(nom: string, fn: () => void) {
-  try { fn(); passed++; console.log("  OK " + nom); }
-  catch (e) { fails.push(`${nom} — ${(e as Error).message}`); console.log("  ✗ " + nom + "\n      " + (e as Error).message); }
+const enAttente: Promise<void>[] = [];
+function test(nom: string, fn: () => void | Promise<void>) {
+  const echec = (e: unknown) => { fails.push(`${nom} — ${(e as Error).message}`); console.log("  ✗ " + nom + "\n      " + (e as Error).message); };
+  try {
+    const r = fn();
+    if (r instanceof Promise) enAttente.push(r.then(() => { passed++; console.log("  OK " + nom); }, echec));
+    else { passed++; console.log("  OK " + nom); }
+  } catch (e) { echec(e); }
 }
 /** Le code sans ses commentaires (sans couper les `://`). */
 const codeNu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
@@ -39,8 +44,8 @@ const ilike = (nom: string, motif: string) =>
 /** La recherche complète : la base filtre par le motif, puis le serveur trie mot par mot. */
 const trouve = (nom: string, q: string) => {
   const mots = motsRecherche(q);
-  const motif = motifRecherche(mots);
-  return motif !== null && ilike(nom, motif) && nomCorrespond(nom, mots);
+  const motifs = motifsRecherche(mots);
+  return motifs.length > 0 && motifs.every((m) => ilike(nom, m)) && nomCorrespond(nom, mots);
 };
 
 console.log("\n=== AJOUTER DES AMIS — PARCOURS D'UN DÉBUTANT ===\n");
@@ -48,10 +53,14 @@ console.log("\n=== AJOUTER DES AMIS — PARCOURS D'UN DÉBUTANT ===\n");
 // ── 1. Recherche ─────────────────────────────────────────────────────────────
 test("les accents ne comptent pas, dans un sens comme dans l'autre", () => {
   for (const [nom, q] of [["Élodie Martin", "elodie"], ["Elodie Martin", "Élodie"], ["Léa", "lea"], ["François Pérez", "francois"],
-    ["Núria", "nuria"], ["Jürgen Müller", "muller"], ["ÇA VA", "ça"], ["Zoë", "ZOE"]] as const) {
+    ["Núria", "nuria"], ["Jürgen Müller", "muller"], ["ÇA VA", "ça"], ["Zoë", "ZOE"],
+    // Lettres sans accent combinable et ligatures (relecture du 16/12) : la base garde la lettre d'origine.
+    ["Søren Kierkegaard", "soren"], ["Søren", "SØREN"], ["Łukasz Kowalski", "lukasz"], ["Johann Strauß", "strauss"],
+    ["Johann Strauss", "strauß"], ["Ærø Hansen", "aero"], ["Cœur Vaillant", "coeur"], ["Coeur Vaillant", "cœur"], ["Thomas Đoković", "dokovic"]] as const) {
     assert.ok(trouve(nom, q), `« ${q} » ne trouve pas « ${nom} »`);
   }
   assert.equal(sansAccents("ÉÈÊËéèêë"), "eeeeeeee");
+  assert.equal(sansAccents("ØøŁłßÆæŒœĐđ"), "oolls" + "saeaeoeoedd");
 });
 
 test("plusieurs mots, dans n'importe quel ordre, tirets et apostrophes compris", () => {
@@ -68,8 +77,9 @@ test("aucun caractère tapé ne devient un joker SQL (%, _, *, \\)", () => {
   for (const q of ["%", "_", "*", "\\", "%%%", "a%b", "_e_", "jean*", "100%", "a\\%"]) {
     const motif = motifRecherche(motsRecherche(q));
     if (motif === null) continue;
-    assert.match(motif, /^%[_bdfghjkmpqrtvwx0-9]*%$/, `motif dangereux pour « ${q} » : ${motif}`);
-    assert.ok(!motif.slice(1, -1).includes("%") && !motif.includes("*") && !motif.includes("\\"), `joker transmis pour « ${q} »`);
+    // Seuls « _ », des lettres sûres et les « % » que pose le serveur (ligatures) : rien du texte tapé.
+    assert.match(motif, /^%[_%bfgjkmpqrvwx0-9]*%$/, `motif dangereux pour « ${q} » : ${motif}`);
+    assert.ok(!motif.includes("*") && !motif.includes("\\"), `joker transmis pour « ${q} »`);
   }
   // « % » seul ne doit lister personne : il n'y a aucun mot à chercher.
   assert.equal(motifRecherche(motsRecherche("%")), null);
@@ -89,15 +99,21 @@ test("entrées absurdes : jamais de plantage, jamais de recherche fantôme", () 
   assert.ok(motsRecherche("a ".repeat(500)).length <= 5, "un paragraphe collé devient 500 mots");
   assert.ok(motsRecherche("x".repeat(5000)).join("").length <= 80, "une chaîne géante n'est pas bornée");
   // Le motif part du mot le plus long, le plus sélectif.
-  assert.equal(motifRecherche(motsRecherche("al bertrand")), "%b_rtr__d%");
+  assert.equal(motifRecherche(motsRecherche("al bertrand")), "%b_r_r___%");
+  // Un motif par mot (les 3 plus longs), sans ordre imposé : bien plus sélectif.
+  assert.deepEqual(motifsRecherche(motsRecherche("jean dupont")), ["%__p___%", "%j___%"]);
+  assert.equal(motifsRecherche(motsRecherche("a b c d e")).length, 3);
 });
 
 test("la route cherche avec le motif sûr et trie mot par mot ; plus jamais `%${q}%`", () => {
   const r = codeNu("src/app/api/social/follow/route.ts");
   assert.doesNotMatch(r, /ilike\("full_name", `%\$\{q\}%`\)/, "la recherche brute (jokers, accents) est revenue");
-  assert.match(r, /const mots = motsRecherche\(params\.get\("q"\)\);\s*const motif = motifRecherche\(mots\);/);
-  assert.match(r, /else if \(motif\) query = query\.ilike\("full_name", motif\);/);
-  assert.match(r, /\.filter\(\(a\) => !q \|\| nomCorrespond\(a\.full_name, mots\)\)\s*\.slice\(0, 30\)/, "les candidats larges ne sont plus triés (ou plus bornés à 30)");
+  assert.match(r, /const mots = motsRecherche\(params\.get\("q"\)\);\s*const motifs = motifsRecherche\(mots\);/);
+  assert.match(r, /for \(const m of motifs\) page = page\.ilike\("full_name", m\);\s*return page\.order\("id"\)\.range\(de, a\);/, "la recherche n'est plus lue par pages, dans un ordre stable, avec tous les mots");
+  assert.match(r, /\(a: \{ id: string; full_name\?: string \| null \}\) => garde\(a\) && nomCorrespond\(a\.full_name, mots\)/, "les candidats larges ne sont plus triés mot par mot");
+  assert.match(r, /if \(!resultat\) return NextResponse\.json\([^;]*status: 503 \}\);/, "une page illisible passe pour « personne »");
+  assert.match(r, /\.\.\.\(tronque \? \{ tronque: true \} : \{\}\)/, "la borne atteinte ne se dit plus");
+  assert.match(codeNu("src/components/social/AjouterAmis.tsx"), /\{tronque && athletes !== null && <p[^>]*>\{d\.tropDeNoms\}<\/p>\}/, "l'écran ne dit plus que la recherche a été bornée");
 });
 
 test("les suggestions n'affichent ni moi, ni un second compte à mon nom (constat en production du 16/12)", () => {
@@ -114,6 +130,35 @@ test("les suggestions n'affichent ni moi, ni un second compte à mon nom (consta
   assert.match(r, /suggestable\(visible, user\.id, new Set\(statuts\.keys\(\)\)\)\s*\.filter\(\(a\) => !memeNom\(a\.full_name, \(moi as \{ full_name\?: string \| null \} \| null\)\?\.full_name\)\)/, "un second compte à mon nom m'est suggéré");
   // Seulement les suggestions : la recherche trouve toujours un vrai homonyme.
   assert.match(r, /athletes: \(q \? visible : suggestable/);
+});
+
+test("au-delà de 200 candidats, la bonne personne est trouvée (lecture par pages)", async () => {
+  // 450 homonymes larges (« Elena … » passe le motif de « elodie »), la vraie Élodie au 330e rang.
+  const motifs = motifsRecherche(motsRecherche("elodie"));
+  const base = Array.from({ length: 450 }, (_, i) => ({ id: String(i).padStart(4, "0"), full_name: i === 330 ? "Élodie Martin" : `Elena ${i}` }));
+  assert.ok(base.filter((l) => motifs.every((m) => ilike(l.full_name, m))).length > 400, "la base factice ne tend pas assez de candidats");
+  const lectures: [number, number][] = [];
+  const lire = async (de: number, a: number) => {
+    lectures.push([de, a]);
+    return { data: base.filter((l) => motifs.every((m) => ilike(l.full_name, m))).slice(de, a + 1), error: null };
+  };
+  const r = await chercherParPages(lire, (l) => nomCorrespond(l.full_name, motsRecherche("elodie")));
+  assert.ok(r, "la recherche est tombée en panne");
+  assert.deepEqual(r!.trouves.map((l) => l.full_name), ["Élodie Martin"], "Élodie, au-delà de la 200e ligne, est coupée en silence");
+  assert.equal(r!.tronque, false, "la fin des candidats est prise pour une borne");
+  assert.deepEqual(lectures, [[0, 199], [200, 399], [400, 599]], "les pages ne se suivent pas");
+  // Borne atteinte : on le dit. Panne : null.
+  const sansFin = async (de: number, a: number) => ({ data: Array.from({ length: a - de + 1 }, (_, i) => ({ full_name: `Elena ${de + i}` })), error: null });
+  const borne = await chercherParPages(sansFin, () => false);
+  assert.equal(borne?.tronque, true, "5 pages pleines sans fin ne se signalent pas");
+  assert.equal(await chercherParPages(async () => ({ data: null, error: { message: "timeout" } }), () => true), null, "une page illisible passe pour « personne »");
+  // 30 correspondances suffisent : on s'arrête.
+  const nb = await chercherParPages(async (de, a) => ({ data: Array.from({ length: a - de + 1 }, (_, i) => de + i), error: null }), () => true);
+  assert.equal(nb?.trouves.length, 30);
+});
+
+test("son propre lien collé : une réponse encore en route ne s'affiche pas", () => {
+  assert.match(codeNu("src/components/social/AjouterAmis.tsx"), /if \(colle === moi\.id\) \{ tour\.current\+\+; return; \}/);
 });
 
 // ── 2. Un lien collé ─────────────────────────────────────────────────────────
@@ -133,7 +178,7 @@ test("une réponse en retard ne remplace pas les résultats de la frappe suivant
   const a = codeNu("src/components/social/AjouterAmis.tsx");
   assert.match(a, /const n = \+\+tour\.current;/);
   assert.ok((a.match(/n !== tour\.current\) return;/g) ?? []).length >= 2, "la réponse d'une ancienne frappe s'affiche");
-  assert.match(a, /setAthletes\(null\);\s*const id = setTimeout/, "les suggestions restent affichées sous « Résultats » pendant la recherche");
+  assert.match(a, /setAthletes\(null\);\s*setTronque\(false\);\s*const id = setTimeout/, "les suggestions restent affichées sous « Résultats » pendant la recherche");
   assert.match(a, /const recherche = q\.trim\(\);/, "des espaces seuls passent pour une recherche");
 });
 
@@ -169,7 +214,7 @@ test("la route : une action dite ne s'inverse jamais, un doublon simultané est 
 
 // ── 4. Pannes déguisées en vide ──────────────────────────────────────────────
 test("masqués illisibles = panne dite, jamais « aucun athlète » ni « aucun contact »", () => {
-  assert.match(codeNu("src/app/api/social/follow/route.ts"), /if \(eAthletes \|\| eSuivis \|\| bloques === null \|\| masques\.has\("\*"\)\) \{\s*return NextResponse\.json\([^;]*status: 503 \}\);/);
+  assert.match(codeNu("src/app/api/social/follow/route.ts"), /if \(eHors \|\| eSuivis \|\| bloques === null \|\| masques\.has\("\*"\)\) \{\s*return NextResponse\.json\([^;]*status: 503 \}\);/);
   assert.match(codeNu("src/app/api/social/contacts/route.ts"), /if \(error \|\| eSuivis \|\| bloques === null \|\| masques\.has\("\*"\)\) return NextResponse\.json\([^;]*status: 503 \}\);/);
 });
 
@@ -208,7 +253,7 @@ test("les erreurs du bouton et les nouveaux textes existent dans les 5 langues",
     for (const k of ["retirerQ", "annulerQ", "suivreRetour"] as const) assert.ok(PROFIL_I18N[lg][k]?.trim(), `${lg}.${k} manque`);
   }
   const a = readFileSync("src/components/social/AjouterAmis.tsx", "utf8");
-  for (const k of ["pasEncore", "toi", "lienIntrouvable", "demandePartie", "teSuit", "ami", "videAbonnes", "videAbonnements"]) {
+  for (const k of ["tropDeNoms", "pasEncore", "toi", "lienIntrouvable", "demandePartie", "teSuit", "ami", "videAbonnes", "videAbonnements"]) {
     assert.equal((a.match(new RegExp(`\\b${k}: "[^"]+"`, "g")) ?? []).length, 5, `« ${k} » n'existe pas dans les 5 langues`);
   }
 });
@@ -218,5 +263,7 @@ test("design : plus de dégradé de couleur sur la page « Ajouter des amis »",
   assert.doesNotMatch(a, /bg-gradient-to/, "un dégradé émeraude → noir est revenu");
 });
 
-console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
-if (fails.length) process.exit(1);
+void Promise.all(enAttente).then(() => {
+  console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
+  if (fails.length) process.exit(1);
+});

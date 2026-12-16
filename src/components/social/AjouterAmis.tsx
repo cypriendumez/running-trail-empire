@@ -58,6 +58,7 @@ const T: Record<string, Record<string, string>> = {
     lienIntrouvable: "Ce lien ne mène à aucun profil visible.", demandePartie: "Cette demande a été annulée entre-temps.",
     teSuit: "Te suit désormais", ami: "Ami", videAbonnes: "Personne ne te suit encore. Partage ton lien ou ton QR code.",
     videAbonnements: "Tu ne suis personne pour l'instant. Cherche un ami par son nom.",
+    tropDeNoms: "Beaucoup de noms se ressemblent : ajoute un nom de famille pour trouver la bonne personne.",
   },
   en: {
     suggestions: "Suggestions", contacts: "Contacts", qr: "QR code", resultats: "Results",
@@ -78,6 +79,7 @@ const T: Record<string, Record<string, string>> = {
     lienIntrouvable: "This link doesn't lead to any visible profile.", demandePartie: "This request was cancelled in the meantime.",
     teSuit: "Now follows you", ami: "Friend", videAbonnes: "Nobody follows you yet. Share your link or QR code.",
     videAbonnements: "You don't follow anyone yet. Search for a friend by name.",
+    tropDeNoms: "Many names look alike: add a last name to find the right person.",
   },
   de: {
     suggestions: "Vorschläge", contacts: "Kontakte", qr: "QR-Code", resultats: "Ergebnisse",
@@ -98,6 +100,7 @@ const T: Record<string, Record<string, string>> = {
     lienIntrouvable: "Dieser Link führt zu keinem sichtbaren Profil.", demandePartie: "Diese Anfrage wurde inzwischen zurückgezogen.",
     teSuit: "Folgt dir jetzt", ami: "Freund", videAbonnes: "Noch folgt dir niemand. Teile deinen Link oder QR-Code.",
     videAbonnements: "Du folgst noch niemandem. Suche einen Freund nach seinem Namen.",
+    tropDeNoms: "Viele Namen ähneln sich: Füge einen Nachnamen hinzu, um die richtige Person zu finden.",
   },
   es: {
     suggestions: "Sugerencias", contacts: "Contactos", qr: "Código QR", resultats: "Resultados",
@@ -118,6 +121,7 @@ const T: Record<string, Record<string, string>> = {
     lienIntrouvable: "Este enlace no lleva a ningún perfil visible.", demandePartie: "Esta solicitud se canceló mientras tanto.",
     teSuit: "Ahora te sigue", ami: "Amigo", videAbonnes: "Nadie te sigue todavía. Comparte tu enlace o tu código QR.",
     videAbonnements: "Aún no sigues a nadie. Busca a un amigo por su nombre.",
+    tropDeNoms: "Muchos nombres se parecen: añade un apellido para encontrar a la persona correcta.",
   },
   pt: {
     suggestions: "Sugestões", contacts: "Contactos", qr: "Código QR", resultats: "Resultados",
@@ -138,6 +142,7 @@ const T: Record<string, Record<string, string>> = {
     lienIntrouvable: "Esta ligação não leva a nenhum perfil visível.", demandePartie: "Este pedido foi cancelado entretanto.",
     teSuit: "Agora segue-te", ami: "Amigo", videAbonnes: "Ainda ninguém te segue. Partilha a tua ligação ou o teu código QR.",
     videAbonnements: "Ainda não segues ninguém. Procura um amigo pelo nome.",
+    tropDeNoms: "Muitos nomes são parecidos: acrescenta um apelido para encontrar a pessoa certa.",
   },
 };
 
@@ -175,6 +180,8 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
   const [onglet, setOnglet] = useState<"suggestions" | "contacts" | "qr">("suggestions");
   const [q, setQ] = useState("");
   const [athletes, setAthletes] = useState<Athlete[] | null>(null);
+  // Le serveur a lu sa borne de pages sans tout parcourir : on demande de préciser.
+  const [tronque, setTronque] = useState(false);
   // ⚠️ Une panne n'est PAS « personne à suggérer » : elle a son propre écran, avec « Réessayer ».
   const [panne, setPanne] = useState(false);
   const [feuille, setFeuille] = useState(false);
@@ -209,6 +216,7 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
       const j = await r.json();
       if (n !== tour.current) return;
       setPanne(false);
+      setTronque(j.tronque === true);
       setAthletes(id ? (j.athlete ? [j.athlete] : []) : j.athletes ?? []);
     } catch { if (n === tour.current) { toast.error(d.indispo); setPanne(true); } }
   }, [d]);
@@ -216,8 +224,10 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
   // Recherche différée : sans ce délai, chaque frappe déclenchait une requête. Pendant
   // l'attente, le squelette : jamais les suggestions affichées sous « Résultats ».
   useEffect(() => {
-    if (colle === moi.id) return;
+    // Une réponse encore en route (frappe précédente) ne doit pas s'afficher sous ce message.
+    if (colle === moi.id) { tour.current++; return; }
     setAthletes(null);
+    setTronque(false);
     const id = setTimeout(() => void load(recherche), recherche ? 300 : 0);
     return () => clearTimeout(id);
   }, [recherche, colle, moi.id, load]);
@@ -291,6 +301,7 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
                   <Link href={cheminProfil(moi.id)} className="mt-4 inline-flex h-9 items-center rounded-full border border-zinc-200 px-4 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">{p.voirProfil}</Link>
                 </div>
               ) : liste(colle ? d.lienIntrouvable : t("club.noMatch", { q: recherche }))}
+              {tronque && athletes !== null && <p className="mt-3 text-center text-xs text-zinc-500">{d.tropDeNoms}</p>}
             </section>
           ) : (
             <>
