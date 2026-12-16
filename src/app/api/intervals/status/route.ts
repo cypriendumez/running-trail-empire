@@ -55,8 +55,21 @@ export async function GET() {
     : null;
   const premierImport = premierImportDu(configured, seances);
 
+  // `derniereSeance` : QUAND la dernière séance de montre est arrivée chez Pacevo (16/12/2026).
+  // Un débutant ne savait pas si « connecté » voulait dire « ça marche » : la page n'affichait
+  // une heure qu'après un clic sur « Synchroniser » dans la même visite. `created_at` est
+  // l'heure d'arrivée réelle de la ligne (une mise à jour ne la change pas), `date` le jour de
+  // la sortie. Aucune séance : `null`. Lecture ratée : `"illisible"`, jamais « aucune ».
+  let derniereSeance: { recueLe: string; date: string } | null | "illisible" = null;
+  if (configured) {
+    const { data: d, error: eDerniere } = await supabase.from("workouts").select("created_at, date")
+      .eq("user_id", user.id).not("external_id", "is", null)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    derniereSeance = eDerniere ? "illisible" : d?.created_at ? { recueLe: String(d.created_at), date: String(d.date) } : null;
+  }
+
   // `oauth` : le bouton « Autoriser Pacevo sur intervals.icu » peut-il être proposé ? Seulement
   // quand l'identifiant ET le secret de l'application sont dans l'environnement — sinon il
   // mènerait à une erreur. Un booléen : rien de l'application ne sort.
-  return NextResponse.json({ configured, source: configured ? "profile" : null, oauth: !!configurationOAuth(), premierImport });
+  return NextResponse.json({ configured, source: configured ? "profile" : null, oauth: !!configurationOAuth(), derniereSeance, premierImport });
 }
