@@ -34,7 +34,8 @@ import { verifierTexte } from "@/lib/social/verifierTexte";
 import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
 import { deconnexion } from "@/lib/auth/deconnexion";
-import { formatDateCivile } from "@/lib/time/fuseau";
+import { formatInstant } from "@/lib/time/fuseau";
+import { useFuseau } from "@/lib/time/FuseauProvider";
 import { PanneauReglages, SectionReglage } from "./Section";
 
 type Profile = Record<string, unknown>;
@@ -143,6 +144,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
   const router = useRouter();
   const sb = createClient();
   const { t, lang, setLang } = useT();
+  const fuseau = useFuseau();
   const plateforme = usePlateformeNative();
   const [tab, setTab] = useState<TabKey>("profil");
   // `?onglet=` ouvre un onglet précis : « confidentialite » (le lien « Compte public / privé »
@@ -619,7 +621,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                 </div>
                 {/* La date d'inscription, écrite sur son jour UTC : le serveur (autre fuseau) et le
                     navigateur rendent le même texte, sans erreur d'hydratation la nuit. */}
-                {createdAt && <p className="mt-3 text-xs text-zinc-500">{t("set.sub.since")} {formatDateCivile(createdAt, lang, { day: "numeric", month: "long", year: "numeric" })}</p>}
+                {createdAt && <p className="mt-3 text-xs text-zinc-500">{t("set.sub.since")} {formatInstant(createdAt, lang, fuseau, { day: "numeric", month: "long", year: "numeric" })}</p>}
                 {/* Résilier, changer de formule, factures : tout vit dans Profil › Abonnement. On y
                     menait seulement par le menu du profil ; on le cherchait ici. */}
                 <Link href="/dashboard/profile?onglet=abonnement" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:underline">

@@ -343,10 +343,12 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
                     {selected.is_itra_certified && ` • ITRA ${selected.itra_points}pts`}
                   </span>
                   <button
+                    type="button"
                     onClick={() => setSelected(null)}
-                    className="p-1.5 hover:bg-zinc-100 rounded-lg transition-colors"
+                    aria-label={d["close"]}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-zinc-100 sm:h-8 sm:w-8"
                   >
-                    <X className="w-4 h-4 text-zinc-400" />
+                    <X className="w-4 h-4 text-zinc-500" aria-hidden="true" />
                   </button>
                 </div>
                 <h2 className="text-lg font-semibold text-zinc-900 leading-snug">{selected.name}</h2>
