@@ -79,3 +79,26 @@ export type ClePhotoProgramme = keyof typeof PHOTOS_PROGRAMMES;
  */
 export const photoUnsplash = (id: string, largeur: number, ratio: number) =>
   `/img/unsplash/${id}?w=${largeur}&h=${Math.round(largeur * ratio)}&fit=crop&q=82`;
+
+/**
+ * CE QUI S'AFFICHE AVANT LA PHOTO (16/12/2026, Cyprien : « quand on clique sur un plan, la photo
+ * doit s'afficher TOUT DE SUITE »). Mesuré : la photo d'un plan n'était demandée qu'APRÈS le clic,
+ * au relais `/img/unsplash` ; à froid (cache Vercel MISS) il répondait en 0,6 à 1 s, pour 45 à
+ * 256 ko de JPEG. Pendant ce temps, un rectangle gris vide.
+ *
+ * Chaque photo porte donc, DANS le code (aucune requête) : sa teinte moyenne et une miniature de
+ * 16 × 12 px (WebP, ~100 octets) que le navigateur agrandit en flou sous la vraie photo. Les deux
+ * ont été calculées sur le recadrage 3/4 servi (`photoUnsplash(…, 480, 3 / 4)`), le 16/12/2026.
+ * ⚠️ Une photo remplacée ci-dessus doit voir son aperçu recalculé, sinon le flou montre l'ancienne.
+ */
+export const APERCUS_PHOTOS: Record<ClePhotoProgramme, { teinte: string; flou: string }> = {
+  km10: { teinte: "#978470", flou: "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoQAAwAA4BaJYgCdAEQNO4SMvBAAP7tsKKTbscphbCjf3zeVRzLzTOCemM7e3iZRAqMUB7Nb9DZ77D/vSpGnwAA" },
+  endurance: { teinte: "#37332f", flou: "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACQAQCdASoQAAwAA4BaJZwAAiVyIuAA/vK2DWcFhh7cWSqPVVIXOqOhsWetqhyqrDelapJjUAzkA8UERnLAqQXLwAA=" },
+  semi: { teinte: "#7e8794", flou: "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAwAgCdASoQAAwAA4BaJQBOj+AQVBW1+XM2wAD707sJvvUsi98VtKh5pAyzshyDn91b6yZPvG6BolGDbNdFiAyyzdp/0ABnW9JLg8zYacpNSJYe1K+AAA==" },
+  marathon: { teinte: "#5e5a56", flou: "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAACQAQCdASoQAAwAA4BaJYwAAaWddkAA/vM02nrp7ozxlILbXhJvcBKZFC4CbZZ8G713bdgDWlXZtoHAUCtA6QkAVrNPSRfiVsz9ufr4xygoAA==" },
+  trail: { teinte: "#79a6b9", flou: "data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAAAwAgCdASoQAAwAA4BaJbACdADcJrkpkdVhAAD+6IjWpUuAj6hmvlysTaKt5SIvPYzhDV5pZdXjs1qlFUIP6K9csYRVPEaM8V2OwYUn2DOjA+BetrxCXCFbedqxbF+uy8BBpb7ymAAAAA==" },
+  beginner: { teinte: "#706f6d", flou: "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoQAAwAA4BaJZQAAjuoQiP6AAD+5rv4BOKgMHJ1aegz0Oc1NLVasuglH4evgleddPHtQpEUgrcUALnBeIGCc9pbOntP+zAJsAAAAA==" },
+  speed: { teinte: "#8c7352", flou: "data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAAAwAgCdASoQAAwAA4BaJbACdAEe/+T3PkKAAAD+67F0H0Utmhtxns9ayen/w0838OubnVC/VmrX63I7wFeAB+Hy+U52eamEDuV9sv6Rl/jQKX5pIX/oCP+nBHsGfgnjIMJUBkLj/2UEIaaeqIAAAA==" },
+  injury: { teinte: "#bbb1b6", flou: "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAACwAQCdASoQAAwAA4BaJQBOgBS6ANeAAP7wG3uMlPlR1sPse9chEXsn9mqds6VYimUhaGDE9aj+aLv06+sPDRpI6xzBgksiTX5XwXFhg4AAAA==" },
+  weightloss: { teinte: "#3a3838", flou: "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoQAAwAA4BaJZwAAxdGQge2YxgAAMtP8qpB3y/57t7V+BtygQ+j2jdiTcyzIXrc8qIChGcn+dP49cVpo77LLgn1ec2m6cTa13jgAA==" },
+};
