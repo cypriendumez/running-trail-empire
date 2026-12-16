@@ -184,6 +184,7 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
    * dernière trace GPS donné par la page. Lu une fois, au montage (composant chargé côté
    * navigateur seulement : pas d'écart d'hydratation). Le GPS n'est jamais attendu.
    */
+  // Figé au montage, volontairement : la carte est déjà créée sur ce centre ; un recentrage passe par `allerA`.
   const [centre] = useState(() => dernierePositionCarte() ?? centrePage ?? null);
   const sectionCarte = useRef<HTMLElement>(null);
 

@@ -4,6 +4,7 @@ import { useEffect, useState , useId } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { deconnexion } from "@/lib/auth/deconnexion";
 import { toast } from "sonner";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthShell } from "@/components/auth/AuthShell";
@@ -64,7 +65,9 @@ export default function ResetPasswordPage() {
       return;
     }
     toast.success(L.updated, { duration: 6000 });
-    await createClient().auth.signOut();
+    // `deconnexion()` et pas `signOut()` seul : elle vide aussi ce que l'appareil garde
+    // (brouillons, courses en attente, dernière position de la carte…).
+    await deconnexion();
     router.push("/login");
   }
 

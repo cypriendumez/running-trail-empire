@@ -126,7 +126,8 @@ async function main() {
     assert.ok(i > 0 && i < lazy.indexOf("export function TrailBuilderLazy"), "le préchargement n'est plus au niveau du module (il attendrait le montage)");
     const bloc = lazy.slice(i, lazy.indexOf("}", lazy.indexOf("prechaufferCarte")) + 1);
     assert.match(bloc, /prechargerStylePlan\(\);/, "le style n'est plus demandé tôt");
-    assert.match(bloc, /void import\("\.\/TrailBuilder"\);/, "le code du constructeur n'est plus demandé tôt");
+    assert.match(bloc, /void import\("\.\/TrailBuilder"\)\.catch\(/, "le code du constructeur n'est plus demandé tôt, ou son échec n'est plus rattrapé (rejet non géré → error_logs)");
+    assert.match(bloc, /import\("@\/components\/ghost-runner\/CarteDirect"\)[^;]*\.catch\(/, "l'échec du préchargement de la carte n'est plus rattrapé");
     assert.match(bloc, /import\("@\/components\/ghost-runner\/CarteDirect"\)\.then\(\(m\) => m\.prechaufferCarte\(\)\)/, "MapLibre n'est plus demandé en même temps que le constructeur");
   });
 

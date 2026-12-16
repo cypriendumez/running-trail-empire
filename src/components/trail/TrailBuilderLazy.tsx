@@ -18,7 +18,7 @@ import { SqueletteCarte } from "./SqueletteCarte";
  */
 if (typeof window !== "undefined") {
   prechargerStylePlan();
-  void import("./TrailBuilder");
+  void import("./TrailBuilder").catch(() => { /* next/dynamic réessaiera au montage */ });
   void import("@/components/ghost-runner/CarteDirect").then((m) => m.prechaufferCarte()).catch(() => { /* la carte réessaiera en se montant */ });
 }
 
