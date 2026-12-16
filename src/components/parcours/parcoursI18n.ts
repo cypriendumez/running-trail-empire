@@ -15,7 +15,7 @@ export const PX: Record<string, Record<string, string>> = {
     "sort.recommande": "Pertinence", "sort.proche": "Près de moi", "sort.distance-asc": "Distance ↑", "sort.distance-desc": "Distance ↓",
     "sort.denivele-desc": "Dénivelé ↓", "sort.denivele-asc": "Dénivelé ↑", "sort.alpha": "A → Z",
     "allTab": "Tous", "allF": "Toutes", "allM": "Tous",
-    "title": "Parcours · France", "subtitle": "Vrais itinéraires partout en France — cliquez : le tracé GPS réel se charge sur la carte ci-dessus.",
+    "title": "Parcours · France", "subtitle": "Vrais itinéraires partout en France — clique : le tracé GPS réel se charge sur la carte ci-dessus.",
     "hide": "Masquer", "filters": "Filtres",
     "searchSr": "Rechercher un parcours, un lieu", "searchPh": "Rechercher un parcours, un département… (ex : Verdon, GR20)", "clearSearch": "Effacer la recherche",
     "nearMe": "Près de moi", "nearTitle": "Trier les parcours du plus proche de ta position", "sortAria": "Trier les parcours",

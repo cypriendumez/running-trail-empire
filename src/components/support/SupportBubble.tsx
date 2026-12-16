@@ -19,6 +19,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { RichText } from "@/components/ui/RichText";
 import { EVENEMENT_AIDE } from "./evenement";
 import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 type Msg = { role: "user" | "model"; text: string; source?: "base" | "memoire"; ia?: boolean };
 
@@ -111,7 +112,7 @@ export function SupportBubble() {
         body: JSON.stringify({ message: q, lang, history }),
       });
       const j = await res.json();
-      setMsgs((m) => [...m, { role: "model", text: j.reply || `${j.error || t("err")}`, source: j.source, ia: j.ia === true }]);
+      setMsgs((m) => [...m, { role: "model", text: j.reply || erreurServeur(j.error, lang, t("err")), source: j.source, ia: j.ia === true }]);
     } catch {
       setMsgs((m) => [...m, { role: "model", text: `${t("err")}` }]);
     } finally { setBusy(false); }

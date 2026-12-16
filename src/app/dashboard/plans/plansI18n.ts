@@ -1,5 +1,6 @@
 import type { Lang } from "@/lib/i18n/translations";
 import type { CleProgramme } from "@/lib/plans/catalogue";
+import { PHASES_I18N, type NomPhase } from "@/lib/plans/phasesI18n";
 
 /**
  * Libellés de la page « Plans d'entraînement ».
@@ -15,7 +16,7 @@ export type PlansDict = {
   choisir: string; retour: string;
   groupeCourse: string; groupeSansCourse: string;
   colSemaine: string; colPhase: string; colVolume: string; colLongue: string; colQualite: string; colSansImpact: string;
-  phases: Record<"Reprise" | "Base" | "Développement" | "Spécifique" | "Affûtage", string>;
+  phases: Record<NomPhase, string>;
   decharge: string; marcheCourse: string; sansImpact: string; aucuneQualite: string;
   total: string; avertissement: string; complement: string;
   /** Graphique de périodisation : titre, semaine la plus chargée, abréviation de « semaine ». */
@@ -80,7 +81,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     choisir: "Voir le plan", retour: "Tous les plans",
     groupeCourse: "Préparer une course", groupeSansCourse: "Sans course à préparer",
     colSemaine: "Sem.", colPhase: "Phase", colVolume: "Volume", colLongue: "Sortie longue", colQualite: "Qualité", colSansImpact: "Sans impact",
-    phases: { "Reprise": "Reprise", "Base": "Base", "Développement": "Développement", "Spécifique": "Spécifique", "Affûtage": "Affûtage" },
+    phases: PHASES_I18N.fr,
     decharge: "décharge", marcheCourse: "Marche/course", sansImpact: "Volume sans impact", aucuneQualite: "—",
     total: "Volume total", avertissement: "Ce plan part du volume que tu cours déjà. Si tu reprends après une coupure, repars plus bas que ce qu'il indique.",
     graphTitre: "Volume par semaine", pic: "Semaine la plus chargée", semAbrege: "S",
@@ -135,7 +136,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     choisir: "View plan", retour: "All plans",
     groupeCourse: "Training for a race", groupeSansCourse: "No race to prepare",
     colSemaine: "Wk", colPhase: "Phase", colVolume: "Volume", colLongue: "Long run", colQualite: "Quality", colSansImpact: "Impact-free",
-    phases: { "Reprise": "Return", "Base": "Base", "Développement": "Build", "Spécifique": "Specific", "Affûtage": "Taper" },
+    phases: PHASES_I18N.en,
     decharge: "deload", marcheCourse: "Walk/run", sansImpact: "Impact-free volume", aucuneQualite: "—",
     total: "Total volume", avertissement: "This plan starts from the volume you already run. If you are coming back from a break, start lower than it says.",
     graphTitre: "Volume per week", pic: "Biggest week", semAbrege: "W",
@@ -190,7 +191,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     choisir: "Plan ansehen", retour: "Alle Pläne",
     groupeCourse: "Auf einen Wettkampf hin", groupeSansCourse: "Ohne Wettkampf",
     colSemaine: "Wo", colPhase: "Phase", colVolume: "Umfang", colLongue: "Langer Lauf", colQualite: "Qualität", colSansImpact: "Ohne Stoß",
-    phases: { "Reprise": "Wiedereinstieg", "Base": "Grundlage", "Développement": "Aufbau", "Spécifique": "Spezifisch", "Affûtage": "Tapering" },
+    phases: PHASES_I18N.de,
     decharge: "Entlastung", marcheCourse: "Geh/Lauf", sansImpact: "Umfang ohne Stoßbelastung", aucuneQualite: "—",
     total: "Gesamtumfang", avertissement: "Dieser Plan geht von dem Umfang aus, den du bereits läufst. Nach einer Pause starte niedriger als angegeben.",
     graphTitre: "Umfang pro Woche", pic: "Umfangreichste Woche", semAbrege: "W",
@@ -245,7 +246,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     choisir: "Ver el plan", retour: "Todos los planes",
     groupeCourse: "Preparar una carrera", groupeSansCourse: "Sin carrera que preparar",
     colSemaine: "Sem.", colPhase: "Fase", colVolume: "Volumen", colLongue: "Tirada larga", colQualite: "Calidad", colSansImpact: "Sin impacto",
-    phases: { "Reprise": "Retorno", "Base": "Base", "Développement": "Desarrollo", "Spécifique": "Específico", "Affûtage": "Afinamiento" },
+    phases: PHASES_I18N.es,
     decharge: "descarga", marcheCourse: "Caminar/correr", sansImpact: "Volumen sin impacto", aucuneQualite: "—",
     total: "Volumen total", avertissement: "Este plan parte del volumen que ya corres. Si vuelves de un parón, empieza más abajo de lo que indica.",
     graphTitre: "Volumen por semana", pic: "Semana más cargada", semAbrege: "S",
@@ -300,7 +301,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     choisir: "Ver o plano", retour: "Todos os planos",
     groupeCourse: "Preparar uma prova", groupeSansCourse: "Sem prova para preparar",
     colSemaine: "Sem.", colPhase: "Fase", colVolume: "Volume", colLongue: "Longão", colQualite: "Qualidade", colSansImpact: "Sem impacto",
-    phases: { "Reprise": "Retorno", "Base": "Base", "Développement": "Desenvolvimento", "Spécifique": "Específico", "Affûtage": "Afinamento" },
+    phases: PHASES_I18N.pt,
     decharge: "descarga", marcheCourse: "Caminhar/correr", sansImpact: "Volume sem impacto", aucuneQualite: "—",
     total: "Volume total", avertissement: "Este plano parte do volume que já corres. Se voltas de uma paragem, começa abaixo do que indica.",
     graphTitre: "Volume por semana", pic: "Semana mais carregada", semAbrege: "S",

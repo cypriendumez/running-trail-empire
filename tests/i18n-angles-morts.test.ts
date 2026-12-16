@@ -30,6 +30,14 @@ import { CH_T } from "../src/components/gamification/leaguesI18n";
 import { fmtKmh } from "../src/lib/activities/vitesse";
 import { T } from "../src/lib/i18n/translations";
 import { AUTH } from "../src/components/auth/authI18n";
+import { SOCLE_T } from "../src/components/social/SocialHub";
+import { TB as TRAIL_I18N } from "../src/components/trail/trailI18n";
+import { erreurServeur } from "../src/lib/i18n/erreurServeur";
+import { PHASES_I18N, nomPhase } from "../src/lib/plans/phasesI18n";
+import { PLANS_I18N } from "../src/app/dashboard/plans/plansI18n";
+import { genererPlan, PROGRAMMES } from "../src/lib/plans/catalogue";
+import { chiffresActivite } from "../src/components/social/ProfilAthlete";
+import { statLine } from "../src/lib/social/feed";
 const AUTH_FR_LOGIN = AUTH.fr.login.subtitle;
 
 const ROOT = join(import.meta.dirname, "..");
@@ -54,7 +62,7 @@ function ecrans(dir: string, out: string[] = []): string[] {
 }
 const FICHIERS = ecrans(join(ROOT, "src")).map((f) => relative(ROOT, f));
 /** Modules `.ts` qui fabriquent du texte affiché, corrigés le 16/12/2026 : ils ne rechutent pas. */
-const MODULES_AFFICHES = ["src/lib/trophies/compute.ts", "src/lib/activities/vitesse.ts"];
+const MODULES_AFFICHES = ["src/lib/trophies/compute.ts", "src/lib/activities/vitesse.ts", "src/lib/social/feed.ts"];
 
 // ── Préparation du code : sans commentaires, sans tables de langue ──────────────
 function sansCommentaires(c: string): string {
@@ -193,14 +201,9 @@ const PERMIS: Record<string, string> = {
  * branche est signalée (à retirer), sans faire échouer la suite : c'est le travail attendu.
  */
 const CHANTIERS_EN_COURS: Record<string, string[]> = {
-  "src/components/social/SocialHub.tsx": [
-    "Le Club arrive",
-    "Le fil social attend l'activation de sa base de données. En attendant, l'onglet Actualité fonctionne normalement.",
-  ],
-  "src/components/trail/TrailBuilder.tsx": [
-    'label: "Randonnée"', 'label: "Vélo"',
-  ],
-  "src/components/settings/SettingsView.tsx": ['toast.error("Erreur")'],
+  // Vidé le 16/12/2026 (branche fix/finitions-langues) : l'encart « Le Club arrive » de
+  // SocialHub, les `label: "Randonnée"`/`"Vélo"` du Trail Builder et le `toast.error("Erreur")`
+  // des Paramètres sont traduits ou retirés. Une rechute fait rougir les tests ci-dessous.
 };
 
 /** Fichiers MORTS (importés nulle part) : leur texte n'atteint aucun écran. Le test vérifie qu'ils le restent. */
@@ -272,9 +275,9 @@ test("aucune virgule décimale forcée (`.replace(\".\", \",\")`) dans un écran
     const code = sansCommentaires(readFileSync(join(ROOT, f), "utf8"));
     for (const m of code.matchAll(/\.replace\(\s*(?:"\."|'\.'|\/\\\.\/g?)\s*,\s*["']\s*,\s*["']\s*\)/g)) x.push(`${f}:${ligneDe(code, m.index)}`);
   }
-  const permis = new Set(["src/components/social/SocialHub.tsx", "src/components/social/ProfilAthlete.tsx"]); // chantier « amis », hors de cette branche
-  const restants = x.filter((l) => !permis.has(l.split(":")[0]));
-  assert.equal(restants.length, 0, `virgule forcée : ${restants.join(", ")} — utilise fmtNombre(v, lang, n) (lib/i18n/nombres)`);
+  // Plus aucune exception depuis le 16/12/2026 : le profil d'un ami (ProfilAthlete), le
+  // compositeur et le fil (SocialHub, lib/social/feed) écrivaient « 10,00 km » à un anglophone.
+  assert.equal(x.length, 0, `virgule forcée : ${x.join(", ")} — utilise fmtNombre(v, lang, n) (lib/i18n/nombres)`);
 });
 
 test("aucune date ni nombre formaté en `fr-FR` codé en dur dans un écran", () => {
@@ -363,11 +366,12 @@ test("les pages d'accès au compte n'ont plus de titre d'onglet fixe en françai
 // français, « du » en allemand, « tú » en espagnol, « tu » en portugais (l'anglais est neutre).
 console.log("\nREGISTRE — le coach tutoie, en français comme ailleurs");
 
-/** Textes FRANÇAIS d'un fichier : valeurs des clés `fr:` (tables de langue) et texte du JSX. */
-function textesFrancais(fichier: string): string[] {
+/** Textes d'une LANGUE dans un fichier : valeurs des clés `fr:` (ou `de:`…) des tables de langue,
+ *  et, pour le français, le texte du JSX. */
+function textesFrancais(fichier: string, langue: "fr" | "en" | "de" | "es" | "pt" = "fr"): string[] {
   const c = sansCommentaires(readFileSync(join(ROOT, fichier), "utf8"));
   const out: string[] = [];
-  const re = /(?:^|[\s{,(])["']?fr["']?\s*:\s*/g;
+  const re = new RegExp(`(?:^|[\\s{,(])["']?${langue}["']?\\s*:\\s*`, "g");
   let m: RegExpExecArray | null;
   while ((m = re.exec(c))) {
     const i = m.index + m[0].length;
@@ -386,31 +390,35 @@ function textesFrancais(fichier: string): string[] {
     }
     for (const t of c.slice(i, j + 1).matchAll(/"((?:[^"\\]|\\.)*)"|`([^`]*)`|'((?:[^'\\]|\\.)*)'/g)) out.push(t[1] ?? t[2] ?? t[3] ?? "");
   }
-  if (fichier.endsWith(".tsx")) {
+  if (fichier.endsWith(".tsx") && langue === "fr") {
     const neutre = c.replace(/=>/g, "⇒").replace(/>=|<=/g, "≷");
     for (const t of neutre.matchAll(/(?<![-\w)\]])>([^<>{}]+)(?=[<{])/g)) out.push(decoder(t[1]));
   }
   return out;
 }
 
+/** Mots en « -ez » qui ne sont pas des impératifs. */
+const PAS_IMPERATIF = /^(chez|assez|nez|rez)$/i;
+
 /** Vouvoiement adressé au coureur. Ne comptent pas : une citation « … » (le texte d'un
  *  service tiers), une adresse d'exemple, et le « vous » PLURIEL de deux amis entre eux. */
 function vouvoie(t: string): boolean {
-  const sans = t.replace(/«[^»]*»/g, " ").replace(/\S+@\S+/g, " ").replace(/rendez-vous/gi, " ");
-  if (/\bvous vous\b|\bvous ne vous\b|-vous ensemble\b/i.test(sans)) return false;
-  return /\b(vous|votre|vos)\b/i.test(sans);
+  const sans = t.replace(/«[^»]*»/g, " ").replace(/“[^”]*”/g, " ").replace(/\S+@\S+/g, " ").replace(/rendez-vous/gi, " ");
+  if (/\bvous vous\b|\bvous ne vous\b|-vous ensemble\b|\bet toi (?:ne )?vous\b/i.test(sans)) return false;
+  if (/\b(vous|votre|vos)\b/i.test(sans)) return true;
+  // L'IMPÉRATIF au vouvoiement, sans « vous » (16/12/2026) : « Cliquez sur la carte »,
+  // « Tracez d'abord un parcours », « Répétez le mot de passe » passaient au travers.
+  for (const m of sans.matchAll(/(?:^|[^\p{L}-])(\p{L}{2,}ez)(?!\p{L})/gu)) if (!PAS_IMPERATIF.test(m[1])) return true;
+  return false;
 }
 
 /** Hors registre du coureur, et c'est voulu : les pages légales, et les écrans adressés aux
  *  ORGANISATEURS de courses et aux WEBMASTERS (page /robot) : relation professionnelle, vouvoiement d'usage. */
 const VOUVOIEMENT_LEGITIME = /mentions-legales|confidentialite|\/terms\/|legalI18n|\/legal\/|ajoutCourseI18n|helloassoI18n|src\/app\/courses\/coursesI18n|src\/app\/robot\//;
 /** Chantiers d'autres branches (même règle que plus haut) : recensés, à traiter là-bas. */
-const VOUVOIEMENT_CHANTIERS = [
-  "src/app/dashboard/sync/syncI18n.tsx",          // page « Sync montre »
-  "src/components/trail/trailI18n.ts",             // Trail Builder
-  "src/components/profile/ProfileSettings.tsx",    // profil
-  "src/components/messages/MessageThread.tsx",     // messagerie
-];
+// Vidé le 16/12/2026 (fix/finitions-langues) : Sync montre, Trail Builder, profil et
+// messagerie tutoient. Ne rien y remettre : corriger le texte.
+const VOUVOIEMENT_CHANTIERS: string[] = [];
 
 function fichiersRegistre(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(join(ROOT, dir))) {
@@ -434,11 +442,109 @@ test("aucun vouvoiement dans les textes français de l'appli, de l'accès au com
 test("le détecteur de vouvoiement voit ce qu'il doit voir, et laisse le pluriel et les citations", () => {
   assert.ok(vouvoie("Connectez-vous pour reprendre votre entraînement"));
   assert.ok(vouvoie("Récupérez vos 2 codes"));
+  // L'impératif seul, sans « vous » : c'est ce qui restait dans le Trail Builder et le profil.
+  assert.ok(vouvoie("Cliquez sur la carte pour démarrer"));
+  assert.ok(vouvoie("Tracez d'abord un parcours"));
+  assert.ok(vouvoie("Fixez-vous une course cible"));
+  assert.ok(vouvoie("Débloquez le module IA"));
+  assert.ok(!vouvoie("Clique sur la carte pour démarrer ton parcours"));
+  assert.ok(!vouvoie("Pas assez de données, chez toi comme ailleurs"));
+  assert.ok(!vouvoie("{nom} et toi ne vous suivez plus l'un l'autre"), "le « vous » de deux amis est un pluriel");
   assert.ok(!vouvoie("Seuls tes amis (vous vous suivez tous les deux) peuvent commenter"));
   assert.ok(!vouvoie("Si une case « Vérifiez que vous êtes humain » apparaît, coche-la"));
   assert.ok(!vouvoie("vous@exemple.com"));
   assert.ok(!vouvoie("Préparer mon carnet pour le rendez-vous"));
   assert.equal(AUTH_FR_LOGIN, "Connecte-toi pour reprendre ton entraînement");
+});
+
+test("l'allemand de la messagerie dit « du » et « ihr », jamais un « Sie » ni un « Ihr » qui se lit comme le vouvoiement", () => {
+  const de = textesFrancais("src/components/messages/MessageThread.tsx", "de");
+  assert.ok(de.length > 40, `prémisse : ${de.length} texte(s) allemand(s) lus seulement`);
+  assert.ok(de.some((t) => /\bihr\b/.test(t)) && de.some((t) => /\bdu\b|\bdein/i.test(t)), "prémisse : le du et le ihr de deux amis ne sont plus lus");
+  // « Sie » ou « Ihr » en tête de proposition (après « : ») se lit comme le vouvoiement :
+  // « Nachricht abgelehnt: Sie enthält… », « Ihr müsst euch gegenseitig folgen ».
+  const formels = de.filter((t) => /\b(Sie|Ihnen|Ihr|Ihre[mnrs]?)\b/.test(t));
+  assert.deepEqual(formels, [], "registre allemand ambigu dans la messagerie");
+});
+
+console.log("\nFINITIONS DU 16/12/2026 — ce qui était en dur, en français, ou mal formaté");
+
+test("l'encart d'attente de la page amis (SocleEnAttente) parle les 5 langues", () => {
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    assert.ok(SOCLE_T[l]?.titre && SOCLE_T[l]?.texte, `${l} : texte manquant`);
+    if (l !== "fr") assert.notEqual(SOCLE_T[l].texte, SOCLE_T.fr.texte, `${l} : le texte est resté en français`);
+  }
+  const code = sansCommentaires(readFileSync(join(ROOT, "src/components/social/SocialHub.tsx"), "utf8"));
+  assert.match(code, /function SocleEnAttente\(\) \{\s*const \{ lang \} = useT\(\);\s*const s = SOCLE_T\[lang as Lang\]/, "l'encart ne lit plus la langue du coureur");
+});
+
+test("le Trail Builder nomme chaque activité par sa clé traduite, dans les 5 langues", () => {
+  const code = sansCommentaires(readFileSync(join(ROOT, "src/components/trail/TrailBuilder.tsx"), "utf8"));
+  const bloc = code.slice(code.indexOf("const ACTIVITIES = {"), code.indexOf("} as const;", code.indexOf("const ACTIVITIES = {")));
+  const cles = [...bloc.matchAll(/^\s+(\w+):\s*\{/gm)].map((m) => m[1]);
+  assert.deepEqual(cles, ["course", "trail", "marche", "velo", "vtt"], "prémisse : les activités ne sont plus lues");
+  assert.ok(!/\blabel\s*:/.test(bloc), "un libellé en dur est revenu dans ACTIVITIES (il doit vivre dans trailI18n)");
+  assert.match(code, /\{d\[`act\.\$\{k\}`\]\}/, "le sélecteur n'affiche plus la clé traduite");
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const k of cles) {
+    assert.ok((TRAIL_I18N as Record<string, Record<string, string>>)[l]?.[`act.${k}`], `${l} : pas de libellé pour act.${k}`);
+  }
+  assert.equal((TRAIL_I18N as Record<string, Record<string, string>>).en["act.marche"], "Hiking");
+});
+
+test("une erreur d'API ne s'affiche en français qu'à un francophone, et jamais sous forme de code", () => {
+  assert.equal(erreurServeur("Objectif non enregistré. Réessaie dans un instant.", "fr", "repli"), "Objectif non enregistré. Réessaie dans un instant.");
+  assert.equal(erreurServeur("Objectif non enregistré. Réessaie dans un instant.", "de", "Ziel nicht gespeichert"), "Ziel nicht gespeichert");
+  assert.equal(erreurServeur("accord_sante_requis", "fr", "repli"), "repli", "un code s'affiche tel quel");
+  assert.equal(erreurServeur("Unauthorized", "fr", "repli"), "repli");
+  assert.equal(erreurServeur(undefined, "fr", "repli"), "repli");
+  assert.equal(erreurServeur({ message: "x" }, "fr", "repli"), "repli");
+});
+
+test("aucun écran n'affiche tel quel le `error` (ou `message`) d'une réponse d'API", () => {
+  // `toast.error(j.error || repli)`, `setErreur(j?.error ?? t.erreur)`, `throw new Error(j.error || …)` :
+  // le français du serveur arrivait chez un coureur allemand. Passer par erreurServeur(…, lang, repli),
+  // ou traduire un code (`t.erreurs[j.error]`, `texteRefusPaiement`, `messageRefusMotDePasse`).
+  const x: string[] = [];
+  for (const f of FICHIERS) {
+    const code = sansCommentaires(readFileSync(join(ROOT, f), "utf8"));
+    const motif = /\b(?:toast(?:\.\w+)?|set[A-Z]\w*|throw new Error)\(\s*(?:String\()?\w+\??\.(?:error|message)\b\s*(?:\|\||\?\?|\)|,)|\btext:\s*\w+\.reply\s*\|\|\s*`?\$?\{?\w+\??\.error\b|\bmessage:\s*typeof \w+\?\.error === "string" \? \w+\.error\b/g;
+    for (const m of code.matchAll(motif)) x.push(`${f}:${ligneDe(code, m.index)}  ${m[0]}`);
+  }
+  assert.deepEqual(x, [], "message d'API affiché brut");
+  // Les écrans les plus vus passent bien par le garde (la règle ci-dessus ne se contourne pas en silence).
+  for (const [f, n] of [["src/components/training/CalendarView.tsx", 3], ["src/components/settings/SettingsView.tsx", 4], ["src/components/dashboard/ObjectiveCard.tsx", 1], ["src/components/dashboard/SessionFeedback.tsx", 1]] as const) {
+    const vus = (sansCommentaires(readFileSync(join(ROOT, f), "utf8")).match(/erreurServeur\(\w+\??\.error, lang, /g) ?? []).length;
+    assert.ok(vus >= n, `${f} : ${vus} appel(s) à erreurServeur, ${n} attendu(s)`);
+  }
+});
+
+test("les phases du plan s'affichent dans la langue du coureur (Plans ET calendrier), la clé reste française", () => {
+  const phases = new Set<string>();
+  for (const cle of Object.keys(PROGRAMMES)) for (const n of ["debutant", "confirme"] as const) {
+    const prog = PROGRAMMES[cle as keyof typeof PROGRAMMES];
+    for (const sem of prog.semaines) for (const w of genererPlan({ programme: cle as keyof typeof PROGRAMMES, niveau: n, volumeDepartKm: 40, semaines: sem })) phases.add(w.phase);
+  }
+  assert.ok(phases.size >= 4, `prémisse : ${phases.size} phase(s) produite(s) par le catalogue`);
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    for (const p of phases) assert.ok(PHASES_I18N[l][p as keyof (typeof PHASES_I18N)["fr"]], `${l} : la phase « ${p} » n'a pas de nom`);
+    assert.deepEqual(PLANS_I18N[l].phases, PHASES_I18N[l], `${l} : la page Plans et le calendrier ne disent plus le même mot`);
+  }
+  assert.equal(nomPhase("Spécifique", "de"), "Spezifisch");
+  assert.equal(nomPhase("affûtage", "en"), "Taper", "la casse de auto_coach_state n'est pas reconnue");
+  assert.equal(nomPhase("Base", "fr"), "Base");
+  const cal = sansCommentaires(readFileSync(join(ROOT, "src/components/training/CalendarView.tsx"), "utf8"));
+  assert.match(cal, /\$\{t\("cal\.why\.phase"\)\} \$\{nomPhase\(state\.phase, lang\)\}/, "le calendrier écrit de nouveau la phase brute, en français");
+  // Affichage seulement : le texte envoyé à la montre ne passe jamais par la traduction.
+  const montre = readFileSync(join(ROOT, "src/lib/watch/intervals.ts"), "utf8");
+  assert.ok(!/phasesI18n|nomPhase/.test(montre), "la montre lit une phase traduite");
+});
+
+test("les chiffres d'une activité sur le profil d'un ami suivent la langue (10.00 km en anglais)", () => {
+  const a = { id: "1", distance_km: 10, duration_seconds: 3600, sport: "running" };
+  assert.equal(chiffresActivite(a, "en").find((c) => c.k === "distance")?.v, "10.00 km");
+  assert.equal(chiffresActivite(a, "fr").find((c) => c.k === "distance")?.v, "10,00 km");
+  assert.equal(statLine({ distance_km: 11.8 }, "en")[0].value, "11.8 km");
+  assert.equal(statLine({ distance_km: 11.8 }, "de")[0].value, "11,8 km");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

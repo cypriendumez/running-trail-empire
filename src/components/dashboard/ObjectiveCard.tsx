@@ -14,6 +14,7 @@ import { useFuseau } from "@/lib/time/FuseauProvider";
 import { jourLocal } from "@/lib/streak/compute";
 import { avancementObjectif } from "@/lib/dashboard/fenetre";
 import { estOfficielle } from "@/lib/coach/prochaineCourse";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 export type Objective = {
   race: string; distanceKm: number; raceDate: string; heureDepart?: string | null;
@@ -166,7 +167,7 @@ export function ObjectiveCard({ objective, derniereCourse = null, currentVma, au
         setEditing(false);
         router.refresh();
       }
-      else toast.error(j.error || t("obj.fail"));
+      else toast.error(erreurServeur(j.error, lang, t("obj.fail")));
     } catch { toast.error(t("obj.saveFail")); }
     finally { setSaving(false); }
   };

@@ -21,6 +21,7 @@ import { PX, fillP } from "./parcoursI18n";
 import { creditTrace, LICENCE_CC_BY_ND, LIEN_CC_BY_ND } from "./creditTrace";
 import { IconeSport } from "./IconeSport";
 import { arrondiPosition } from "@/lib/geo/arrondi";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 // Onglets sport : clé canonique (libellé traduit et icône au rendu).
 const SPORT_TABS: { key: string }[] = [{ key: "all" }, ...SPORTS.map((s) => ({ key: s }))];
@@ -108,7 +109,7 @@ export function ParcoursBrowser({ initialSearch = "", exportGpx = false }: { ini
       .then((r) => r.json())
       .then((json) => {
         if (id !== reqId.current) return;
-        if (json.error && !json.items?.length) { setError(json.error); setData(null); }
+        if (json.error && !json.items?.length) { setError(erreurServeur(json.error, lang, L["errLoad"])); setData(null); }
         else { setError(null); setData(json); }
         if (json.facets?.regions?.length) setFacets(json.facets);
       })

@@ -3,6 +3,8 @@ import { useState } from "react";
 import { ArrowRight, Loader2, Lock, RotateCw, ScanSearch, TriangleAlert } from "lucide-react";
 import { AccordIA } from "@/components/auth/AccordIA";
 import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
+import { useT } from "@/lib/i18n/LanguageProvider";
 
 /**
  * L'ANALYSE DE LA SÉANCE, rédigée par l'IA (Gemini).
@@ -27,6 +29,7 @@ export function AnalyseCoach({ workoutId, textes }: {
   workoutId: string;
   textes: { titre: string; demander: string; encours: string; verrou: string; offre: string; echec: string; memorise: string; tronquee: string; mention: string; essentielle: string; essentielleCta: string };
 }) {
+  const { lang } = useT();
   const [etat, setEtat] = useState<"repos" | "encours" | "faite" | "verrou" | "echec" | "accord">("repos");
   const [texte, setTexte] = useState("");
   const [memorise, setMemorise] = useState(false);
@@ -48,7 +51,7 @@ export function AnalyseCoach({ workoutId, textes }: {
       // 403 « accord_ia_requis » : le coureur n'a pas activé les textes rédigés par IA (06/12/2026).
       if (r.status === 403) { const k = await r.clone().json().catch(() => null); if (k?.error === "accord_ia_requis") { setEtat("accord"); return; } }
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j?.texte) { setErreur(String(j?.error ?? "")); setEtat("echec"); return; }
+      if (!r.ok || !j?.texte) { setErreur(erreurServeur(j?.error, lang, "")); setEtat("echec"); return; }
       setTexte(String(j.texte)); setMemorise(j.memorise === true); setTronquee(j.tronquee === true); setComplete(j.complete !== false);
       setEtat("faite");
     } catch { setEtat("echec"); }

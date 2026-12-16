@@ -616,7 +616,7 @@ function Contacts({ d, dd, grille }: {
       const j = await r.json().catch(() => ({}));
       // Trop d'appariements dans l'heure (429) : on dit QUOI faire, pas « lecture impossible ».
       if (r.status === 429) { toast.error(d.contactsDebit); setChargement(false); return; }
-      if (!r.ok) throw new Error(j.error);
+      if (!r.ok) throw new Error("contacts"); // le catch montre d.contactsEchec, traduit
       setBilan({ soumis: choisis.length, athletes: j.athletes ?? [] });
     } catch (e) {
       if ((e as { name?: string })?.name !== "AbortError") toast.error(d.contactsEchec);

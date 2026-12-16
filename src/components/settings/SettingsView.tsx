@@ -37,6 +37,7 @@ import { deconnexion } from "@/lib/auth/deconnexion";
 import { formatInstant } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import { PanneauReglages, SectionReglage } from "./Section";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 type Profile = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -185,7 +186,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
       const j = await r.json();
       if (j.ok) { toast.success(label); router.refresh(); return true; }
-      toast.error(j.error || lt("echec"));
+      toast.error(erreurServeur(j.error, lang, lt("echec")));
     } catch { toast.error(lt("echec")); }
     return false;
   };
@@ -275,7 +276,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       const r = await fetch("/api/profile/upload-avatar", { method: "POST", body: fd });
       const j = await r.json();
       if (j.url) { setAvatar(j.url); toast.success(t("toast.photoOk")); router.refresh(); }
-      else toast.error(j.error || lt("echec"));
+      else toast.error(erreurServeur(j.error, lang, lt("echec")));
     } catch { toast.error(lt("echec")); }
     finally { setUploadingAvatar(false); if (fileRef.current) fileRef.current.value = ""; }
   };
@@ -292,7 +293,9 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
     setSavingProfile(true);
     const { error } = await sb.from("profiles").update({ full_name: fullName.trim() }).eq("id", userId);
     setSavingProfile(false);
-    if (error) toast.error(error.message); else { toast.success(t("toast.profileOk")); router.refresh(); }
+    // Le `{ error }` est lu comme avant, mais son texte (anglais, technique, de Supabase)
+    // n'est plus montré : un message traduit, et le détail reste dans la console.
+    if (error) { console.error("profil non enregistré", error); toast.error(lt("echec")); } else { toast.success(t("toast.profileOk")); router.refresh(); }
   };
 
   // ⚠️ PAR NOTRE ROUTE, PLUS PAR `sb.auth.updateUser()` (08/11/2026) : le serveur applique les
@@ -329,7 +332,9 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
     setSavingEmail(true);
     const { error } = await sb.auth.updateUser({ email: newEmail.trim() });
     setSavingEmail(false);
-    if (error) toast.error(error.message);
+    // Même règle : Supabase répond en anglais (« Email rate limit exceeded »…). Le trop-plein
+    // de demandes a son propre message ; le reste, l'échec traduit.
+    if (error) { console.error("e-mail non changé", error); toast.error(error.status === 429 ? AUTH_L.login.errRate : lt("echec")); }
     else { toast.success(`${t("toast.emailSent")} ${newEmail}`); setNewEmail(""); }
   };
 
@@ -372,8 +377,8 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       const j = await r.json();
       // Données effacées mais identifiant de connexion resté (fin à la main) : on déconnecte
       // aussi, en le disant ; rester connecté à un compte sans profil ne mène nulle part.
-      if (j.ok || j.donneesEffacees) { if (!j.ok) toast.error(j.error); await deconnexion(); router.push("/login"); }
-      else { toast.error(j.error || lt("echec")); setDeleting(false); }
+      if (j.ok || j.donneesEffacees) { if (!j.ok) toast.error(erreurServeur(j.error, lang, lt("echec"))); await deconnexion(); router.push("/login"); }
+      else { toast.error(erreurServeur(j.error, lang, lt("echec"))); setDeleting(false); }
     } catch { toast.error(lt("echec")); setDeleting(false); }
   };
 

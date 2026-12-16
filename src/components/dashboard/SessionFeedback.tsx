@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Check, CheckCircle2, Footprints, Loader2, MessageSquareHeart } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { kmApres, type SeanceRessenti } from "@/lib/dashboard/ressenti";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 /**
  * Une séance SANS NOM est désignée par son type (lib/dashboard/ressenti) : le code technique
@@ -112,7 +113,7 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
         if (j.chaussureErreur) toast.warning(t("fb.shoeFail"));
         toast.success(t("fb.ok"));
         suivante(true);
-      } else toast.error(j.error || t("fb.fail"));
+      } else toast.error(erreurServeur(j.error, lang, t("fb.fail")));
     } catch { toast.error(t("fb.fail")); }
     finally { setSending(false); }
   };

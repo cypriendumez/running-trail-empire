@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 // ⚠️ `lib/avis/bornes`, PAS `lib/avis/store` : le store importe le filtre de
 // grossièretés, et l'importer ici enverrait ses 106 racines dans le bundle public.
 import { TEXTE_MIN, TEXTE_MAX } from "@/lib/avis/bornes";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 /**
  * ÉCRIRE SON AVIS — réservé aux comptes existants.
@@ -82,7 +83,7 @@ export function AvisForm() {
         body: JSON.stringify({ note, texte }),
       });
       const j = await r.json();
-      if (!r.ok || !j.ok) { setErreur(j?.error ?? t.erreur); setEtat("pret"); return; }
+      if (!r.ok || !j.ok) { setErreur(erreurServeur(j?.error, lang, t.erreur)); setEtat("pret"); return; }
       setEtat("merci");
       // ⚠️ L'avis est publié dès l'écriture (le filtre de grossièretés a tourné AVANT
       // l'insertion, cf. /api/avis). La liste est rendue côté serveur : sans ce
