@@ -220,7 +220,7 @@ async function main() {
     const patch = src.slice(src.indexOf("export async function PATCH"), src.indexOf("export async function DELETE"));
     assert.match(patch, /\.eq\("id", b\.id\)\.eq\("user_id", user\.id\)\.eq\("type", "planned_race"\)\.maybeSingle\(\)/, "la priorité d'une course d'un autre athlète peut changer");
     assert.match(patch, /\.update\(\{ data \}\)\.eq\("id", b\.id\)\.eq\("user_id", user\.id\)/, "l'écriture n'est pas bornée à l'athlète");
-    assert.match(patch, /if \(error\) return NextResponse\.json/, "l'échec de l'écriture passe inaperçu");
+    assert.match(patch, /if \(error\) \{\s*await journaliserEchec\([^;]*;\s*return NextResponse\.json\(\{ error: "[^"]+", code: "enregistrement" \}, \{ status: 500 \}\)/, "l'échec de l'écriture passe inaperçu");
   });
 
   await test("la page Courses n'invente plus de date et envoie la priorité A", () => {

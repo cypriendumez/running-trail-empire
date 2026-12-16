@@ -32,7 +32,7 @@ import { T } from "../src/lib/i18n/translations";
 import { AUTH } from "../src/components/auth/authI18n";
 import { SOCLE_T } from "../src/components/social/SocialHub";
 import { TB as TRAIL_I18N } from "../src/components/trail/trailI18n";
-import { erreurServeur } from "../src/lib/i18n/erreurServeur";
+import { erreurServeur, messageApi, CODES_ERREUR } from "../src/lib/i18n/erreurServeur";
 import { PHASES_I18N, nomPhase } from "../src/lib/plans/phasesI18n";
 import { PLANS_I18N } from "../src/app/dashboard/plans/plansI18n";
 import { genererPlan, PROGRAMMES } from "../src/lib/plans/catalogue";
@@ -512,9 +512,9 @@ test("aucun écran n'affiche tel quel le `error` (ou `message`) d'une réponse d
   }
   assert.deepEqual(x, [], "message d'API affiché brut");
   // Les écrans les plus vus passent bien par le garde (la règle ci-dessus ne se contourne pas en silence).
-  for (const [f, n] of [["src/components/training/CalendarView.tsx", 3], ["src/components/settings/SettingsView.tsx", 4], ["src/components/dashboard/ObjectiveCard.tsx", 1], ["src/components/dashboard/SessionFeedback.tsx", 1]] as const) {
-    const vus = (sansCommentaires(readFileSync(join(ROOT, f), "utf8")).match(/erreurServeur\(\w+\??\.error, lang, /g) ?? []).length;
-    assert.ok(vus >= n, `${f} : ${vus} appel(s) à erreurServeur, ${n} attendu(s)`);
+  for (const [f, n] of [["src/components/training/CalendarView.tsx", 3], ["src/components/settings/SettingsView.tsx", 3], ["src/components/dashboard/ObjectiveCard.tsx", 1], ["src/components/dashboard/SessionFeedback.tsx", 1]] as const) {
+    const vus = (sansCommentaires(readFileSync(join(ROOT, f), "utf8")).match(/(?:erreurServeur\(\w+\??\.error|messageApi\(\w+), lang, /g) ?? []).length;
+    assert.ok(vus >= n, `${f} : ${vus} appel(s) à erreurServeur/messageApi, ${n} attendu(s)`);
   }
 });
 
@@ -545,6 +545,81 @@ test("les chiffres d'une activité sur le profil d'un ami suivent la langue (10.
   assert.equal(chiffresActivite(a, "fr").find((c) => c.k === "distance")?.v, "10,00 km");
   assert.equal(statLine({ distance_km: 11.8 }, "en")[0].value, "11.8 km");
   assert.equal(statLine({ distance_km: 11.8 }, "de")[0].value, "11,8 km");
+});
+
+console.log("\nERREURS D'API — relecture de Maestro, 16/12/2026");
+
+test("erreurServeur refuse le texte technique anglais, même chez un francophone, et traite les accents comme les autres lettres", () => {
+  for (const brut of [
+    "duplicate key value violates unique constraint \"notifications_pkey\"",
+    "permission denied for table notifications",
+    "JWT expired",
+    "Erreur upload : new row violates row-level security policy",
+    "The resource already exists",
+    "TypeError: fetch failed",
+  ]) assert.equal(erreurServeur(brut, "fr", "repli"), "repli", `« ${brut} » s'affiche au coureur`);
+  // Un seul mot est un code, accentué ou non : même traitement.
+  for (const code of ["Échec", "Réessaie", "accord_sante_requis", "trop_lourd", "Unauthorized"]) assert.equal(erreurServeur(code, "fr", "repli"), "repli", `« ${code} » passe pour une phrase`);
+  assert.equal(erreurServeur("Cette date est déjà passée", "fr", "repli"), "Cette date est déjà passée", "une vraie phrase française est masquée");
+});
+
+test("un code d'erreur se traduit dans les 5 langues (objectif, envoi de fichier, calendrier)", () => {
+  const codes = Object.keys(CODES_ERREUR.fr);
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const c of codes) assert.ok(CODES_ERREUR[l][c as keyof (typeof CODES_ERREUR)["fr"]], `${l} : pas de texte pour « ${c} »`);
+  assert.equal(messageApi({ error: "Distance invalide", code: "distance_invalide" }, "de", "x"), CODES_ERREUR.de.distance_invalide);
+  assert.equal(messageApi({ error: "Fichier trop lourd (max 10 Mo)", code: "trop_lourd" }, "es", "x"), CODES_ERREUR.es.trop_lourd);
+  assert.equal(messageApi({ error: "Phrase du serveur.", code: "inconnu" }, "en", "repli"), "repli", "un code inconnu affiche le français du serveur");
+  // Chaque refus de ces routes porte un code connu (hors 401) : sinon l'écran retombe sur un repli vague.
+  for (const r of ["src/app/api/objective/route.ts", "src/app/api/upload/route.ts", "src/app/api/profile/upload-avatar/route.ts", "src/app/api/calendar-entry/route.ts"]) {
+    const code = sansCommentaires(readFileSync(join(ROOT, r), "utf8"));
+    for (const m of code.matchAll(/code: "(\w+)"/g)) assert.ok(m[1] in CODES_ERREUR.fr, `${r} : code « ${m[1]} » sans traduction`);
+  }
+  const obj = sansCommentaires(readFileSync(join(ROOT, "src/app/api/objective/route.ts"), "utf8"));
+  const sansCode = [...obj.matchAll(/NextResponse\.json\(\{ error: "[^"]*"( \})/g)].map((m) => m[0]).filter((x) => !/Non authentifié|accord_sante_requis/.test(x));
+  assert.deepEqual(sansCode, [], "un refus de /api/objective n'a pas de code : un coureur allemand lirait un repli vague");
+  for (const r of ["src/app/api/upload/route.ts", "src/app/api/profile/upload-avatar/route.ts"]) {
+    const code = sansCommentaires(readFileSync(join(ROOT, r), "utf8"));
+    assert.match(code, /code: "trop_lourd"/, `${r} : le refus de taille n'a plus de code`);
+    assert.match(code, /code: "format"/, `${r} : le refus de format n'a plus de code`);
+  }
+  for (const [f, re] of [
+    ["src/components/dashboard/ObjectiveCard.tsx", /messageApi\(j, lang, t\("obj\.fail"\)\)/],
+    ["src/components/settings/SettingsView.tsx", /messageApi\(j, lang, lt\("echec"\)\)/],
+    ["src/components/profile/ProfileSettings.tsx", /messageApi\(json, lang, tr\("t\.uploadErr"\)\)/],
+    ["src/components/messages/MessageThread.tsx", /messageApi\(j, lang, d\["t\.upFail"\]\)/],
+  ] as const) assert.match(sansCommentaires(readFileSync(join(ROOT, f), "utf8")), re, `${f} : le code de la route n'est plus traduit`);
+});
+
+test("les routes du calendrier et des envois ne renvoient jamais `error.message` (Postgres, Storage) : le détail va dans error_logs", () => {
+  const routes = { "src/app/api/calendar-entry/route.ts": 4, "src/app/api/profile/upload-avatar/route.ts": 2, "src/app/api/upload/route.ts": 1 } as const;
+  for (const [r, n] of Object.entries(routes)) {
+    const code = sansCommentaires(readFileSync(join(ROOT, r), "utf8"));
+    const fuites = [...code.matchAll(/error:\s*(?:\w+\??\.message\b|"[^"]*"\s*\+\s*\w+\??\.message\b|`[^`]*\$\{\w+\??\.message\})/g)].map((m) => m[0]);
+    assert.deepEqual(fuites, [], `${r} : le texte brut d'une erreur part à l'écran`);
+    const journaux = (code.match(/await journaliserEchec\(/g) ?? []).length;
+    assert.ok(journaux >= n, `${r} : ${journaux} journalisation(s), ${n} attendue(s) — un échec n'est plus tracé`);
+  }
+});
+
+test("suppression du compte, données déjà effacées : un message dédié, pas « Échec, réessaie »", () => {
+  const code = sansCommentaires(readFileSync(join(ROOT, "src/components/settings/SettingsView.tsx"), "utf8"));
+  assert.match(code, /if \(j\.ok \|\| j\.donneesEffacees\) \{\s*if \(!j\.ok\) toast\.error\(lt\("donneesEffacees"\)/, "les données effacées s'annoncent de nouveau comme un échec à réessayer");
+  const textes = [...code.matchAll(/"donneesEffacees": "([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(textes.length, 5, `${textes.length} langue(s) seulement pour « données effacées »`);
+  for (const t of textes) assert.ok(!/réessaie|try again|versuch es erneut|inténtalo de nuevo|tenta de novo/i.test(t), `« ${t} » invite à réessayer`);
+});
+
+test("changement d'e-mail : une adresse déjà prise a son message traduit, avant le repli générique", () => {
+  const code = sansCommentaires(readFileSync(join(ROOT, "src/components/settings/SettingsView.tsx"), "utf8"));
+  assert.match(code, /error\.code === "email_exists" \? lt\("emailExiste"\) : lt\("echec"\)/, "l'adresse déjà utilisée retombe sur « Échec, réessaie »");
+  assert.equal((code.match(/"emailExiste": "/g) ?? []).length, 5, "« adresse déjà utilisée » manque dans une langue");
+});
+
+test("les refus de cadence (commentaires, contacts) sont traduits par l'écran d'après le statut 429", () => {
+  const barre = sansCommentaires(readFileSync(join(ROOT, "src/components/activity/BarreSociale.tsx"), "utf8"));
+  assert.match(barre, /r\?\.status === 429 \? L\.tropVite/, "le 429 des commentaires n'a plus son message traduit");
+  const amis = sansCommentaires(readFileSync(join(ROOT, "src/components/social/AjouterAmis.tsx"), "utf8"));
+  assert.match(amis, /if \(r\.status === 429\) \{ toast\.error\(d\.contactsDebit\)/, "le 429 des contacts n'a plus son message traduit");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

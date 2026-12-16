@@ -34,7 +34,7 @@ import {
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { ageEntier, estMajeur } from "@/lib/legal/age";
 import { TestLactateCard } from "@/components/profile/TestLactateCard";
-import { erreurServeur } from "@/lib/i18n/erreurServeur";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 // ── i18n local (5 langues) — la page Profil naît traduite. ──────────────────────
 type Tr = (k: string, p?: Record<string, string | number>) => string;
@@ -775,7 +775,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
       const res = await fetch("/api/profile/upload-avatar", { method: "POST", body: fd });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(erreurServeur(json.error, lang, tr("t.uploadErr")));
+        toast.error(messageApi(json, lang, tr("t.uploadErr")));
         return;
       }
       setAvatarUrl(json.url);

@@ -37,7 +37,7 @@ import { deconnexion } from "@/lib/auth/deconnexion";
 import { formatInstant } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import { PanneauReglages, SectionReglage } from "./Section";
-import { erreurServeur } from "@/lib/i18n/erreurServeur";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 type Profile = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -79,7 +79,7 @@ const SX: Record<string, Record<string, string>> = {
     "pv.title": "Confidentialité", "pv.desc": "Contrôle ta visibilité auprès des autres coureurs.",
     "pv.league": "Profil visible dans les Ligues", "pv.leagueD": "Apparais dans les classements hebdomadaires.",
     "pv.activites": "Qui voit mes activités", "pv.act.tous": "Tout le monde", "pv.act.abonnes": "Mes abonnés", "pv.act.moi": "Moi seul", "pv.prive": "Compte privé", "pv.priveD": "Tu choisis qui te suit : chaque nouvel abonné t'envoie une demande. Sans ton accord, il ne voit que ton nom et ta photo. Tes abonnés actuels le restent.", "pv.community": "Apparaître dans la Communauté", "pv.communityD": "Ton nom et tes parcours partagés restent visibles.",
-    "saved": "Préférence enregistrée", "echec": "Échec, réessaie", "gererAbo": "Gérer mon abonnement",
+    "saved": "Préférence enregistrée", "echec": "Échec, réessaie", "donneesEffacees": "Tes données sont effacées. Seule la fermeture de ton identifiant de connexion a échoué : elle sera terminée à la main, tu n'as rien à refaire. Tu peux aussi nous écrire.", "emailExiste": "Cette adresse est déjà utilisée par un autre compte.", "gererAbo": "Gérer mon abonnement",
   },
   en: {
     "np.title": "Notification preferences", "np.desc": "Choose what you want to receive.",
@@ -90,7 +90,7 @@ const SX: Record<string, Record<string, string>> = {
     "pv.title": "Privacy", "pv.desc": "Control your visibility to other runners.",
     "pv.league": "Profile visible in Leagues", "pv.leagueD": "Appear in the weekly rankings.",
     "pv.activites": "Who sees my activities", "pv.act.tous": "Everyone", "pv.act.abonnes": "My followers", "pv.act.moi": "Only me", "pv.prive": "Private account", "pv.priveD": "You choose who follows you: every new follower sends you a request. Until you accept, they only see your name and photo. Your current followers stay.", "pv.community": "Appear in the Community", "pv.communityD": "Your name and shared routes stay visible.",
-    "saved": "Preference saved", "echec": "Failed, try again", "gererAbo": "Manage my subscription",
+    "saved": "Preference saved", "echec": "Failed, try again", "donneesEffacees": "Your data has been erased. Only closing your sign-in failed: it will be finished by hand, there is nothing for you to redo. You can also write to us.", "emailExiste": "This address is already used by another account.", "gererAbo": "Manage my subscription",
   },
   de: {
     "np.title": "Benachrichtigungen", "np.desc": "Wähle, was du erhalten möchtest.",
@@ -101,7 +101,7 @@ const SX: Record<string, Record<string, string>> = {
     "pv.title": "Privatsphäre", "pv.desc": "Steuere deine Sichtbarkeit für andere Läufer.",
     "pv.league": "Profil in Ligen sichtbar", "pv.leagueD": "Erscheine in den Wochenranglisten.",
     "pv.activites": "Wer sieht meine Aktivitäten", "pv.act.tous": "Alle", "pv.act.abonnes": "Meine Follower", "pv.act.moi": "Nur ich", "pv.prive": "Privates Konto", "pv.priveD": "Du entscheidest, wer dir folgt: Jeder neue Follower schickt dir eine Anfrage. Ohne deine Zustimmung sieht er nur Name und Foto. Deine bisherigen Follower bleiben.", "pv.community": "In der Community erscheinen", "pv.communityD": "Dein Name und geteilte Strecken bleiben sichtbar.",
-    "saved": "Einstellung gespeichert", "echec": "Fehlgeschlagen, versuch es erneut", "gererAbo": "Abo verwalten",
+    "saved": "Einstellung gespeichert", "echec": "Fehlgeschlagen, versuch es erneut", "donneesEffacees": "Deine Daten sind gelöscht. Nur das Schließen deines Logins ist fehlgeschlagen: Es wird von Hand abgeschlossen, du musst nichts erneut tun. Du kannst uns auch schreiben.", "emailExiste": "Diese Adresse wird schon von einem anderen Konto verwendet.", "gererAbo": "Abo verwalten",
   },
   es: {
     "np.title": "Preferencias de notificación", "np.desc": "Elige qué quieres recibir.",
@@ -112,7 +112,7 @@ const SX: Record<string, Record<string, string>> = {
     "pv.title": "Privacidad", "pv.desc": "Controla tu visibilidad ante otros corredores.",
     "pv.league": "Perfil visible en las Ligas", "pv.leagueD": "Aparece en las clasificaciones semanales.",
     "pv.activites": "Quién ve mis actividades", "pv.act.tous": "Todos", "pv.act.abonnes": "Mis seguidores", "pv.act.moi": "Solo yo", "pv.prive": "Cuenta privada", "pv.priveD": "Tú eliges quién te sigue: cada nuevo seguidor te envía una solicitud. Sin tu permiso, solo ve tu nombre y tu foto. Tus seguidores actuales se mantienen.", "pv.community": "Aparecer en la Comunidad", "pv.communityD": "Tu nombre y rutas compartidas siguen visibles.",
-    "saved": "Preferencia guardada", "echec": "Error, inténtalo de nuevo", "gererAbo": "Gestionar mi suscripción",
+    "saved": "Preferencia guardada", "echec": "Error, inténtalo de nuevo", "donneesEffacees": "Tus datos se han borrado. Solo falló el cierre de tu acceso: se completará a mano, no tienes que repetir nada. También puedes escribirnos.", "emailExiste": "Esta dirección ya la usa otra cuenta.", "gererAbo": "Gestionar mi suscripción",
   },
   pt: {
     "np.title": "Preferências de notificação", "np.desc": "Escolhe o que queres receber.",
@@ -123,7 +123,7 @@ const SX: Record<string, Record<string, string>> = {
     "pv.title": "Privacidade", "pv.desc": "Controla a tua visibilidade para outros corredores.",
     "pv.league": "Perfil visível nas Ligas", "pv.leagueD": "Aparece nas classificações semanais.",
     "pv.activites": "Quem vê as minhas atividades", "pv.act.tous": "Todos", "pv.act.abonnes": "Os meus seguidores", "pv.act.moi": "Só eu", "pv.prive": "Conta privada", "pv.priveD": "Escolhes quem te segue: cada novo seguidor envia-te um pedido. Sem o teu acordo, só vê o teu nome e a tua foto. Os teus seguidores atuais mantêm-se.", "pv.community": "Aparecer na Comunidade", "pv.communityD": "O teu nome e percursos partilhados ficam visíveis.",
-    "saved": "Preferência guardada", "echec": "Falhou, tenta de novo", "gererAbo": "Gerir a minha subscrição",
+    "saved": "Preferência guardada", "echec": "Falhou, tenta de novo", "donneesEffacees": "Os teus dados foram apagados. Só falhou o fecho do teu acesso: será concluído à mão, não tens de repetir nada. Também nos podes escrever.", "emailExiste": "Este endereço já é usado por outra conta.", "gererAbo": "Gerir a minha subscrição",
   },
 };
 
@@ -276,7 +276,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       const r = await fetch("/api/profile/upload-avatar", { method: "POST", body: fd });
       const j = await r.json();
       if (j.url) { setAvatar(j.url); toast.success(t("toast.photoOk")); router.refresh(); }
-      else toast.error(erreurServeur(j.error, lang, lt("echec")));
+      else toast.error(messageApi(j, lang, lt("echec")));
     } catch { toast.error(lt("echec")); }
     finally { setUploadingAvatar(false); if (fileRef.current) fileRef.current.value = ""; }
   };
@@ -334,7 +334,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
     setSavingEmail(false);
     // Même règle : Supabase répond en anglais (« Email rate limit exceeded »…). Le trop-plein
     // de demandes a son propre message ; le reste, l'échec traduit.
-    if (error) { console.error("e-mail non changé", error); toast.error(error.status === 429 ? AUTH_L.login.errRate : lt("echec")); }
+    if (error) { console.error("e-mail non changé", error); toast.error(error.status === 429 ? AUTH_L.login.errRate : error.code === "email_exists" ? lt("emailExiste") : lt("echec")); }
     else { toast.success(`${t("toast.emailSent")} ${newEmail}`); setNewEmail(""); }
   };
 
@@ -377,7 +377,12 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
       const j = await r.json();
       // Données effacées mais identifiant de connexion resté (fin à la main) : on déconnecte
       // aussi, en le disant ; rester connecté à un compte sans profil ne mène nulle part.
-      if (j.ok || j.donneesEffacees) { if (!j.ok) toast.error(erreurServeur(j.error, lang, lt("echec"))); await deconnexion(); router.push("/login"); }
+      if (j.ok || j.donneesEffacees) {
+        // ⚠️ DONNÉES DÉJÀ EFFACÉES (relecture du 16/12/2026) : pas d'« Échec, réessaie » ici,
+        // il n'y a rien à refaire. On dit ce qui est fait et ce qui reste (le compte de
+        // connexion, supprimé à la main par l'éditeur).
+        if (!j.ok) toast.error(lt("donneesEffacees"), { duration: 12000 });
+        await deconnexion(); router.push("/login"); }
       else { toast.error(erreurServeur(j.error, lang, lt("echec"))); setDeleting(false); }
     } catch { toast.error(lt("echec")); setDeleting(false); }
   };

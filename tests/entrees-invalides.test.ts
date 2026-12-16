@@ -23,7 +23,7 @@ test("un jour qui n'existe pas n'est pas une date", () => {
 
 test("objectif : date réelle, ni passée ni dans plus de 3 ans, au jour du coureur", () => {
   const src = code("src/app/api/objective/route.ts");
-  assert.match(src, /if \(!jourCivilExiste\(raceDate\)\) return NextResponse\.json\(\{ error: "Date invalide" \}, \{ status: 400 \}\);/, "le 31 février est accepté");
+  assert.match(src, /if \(!jourCivilExiste\(raceDate\)\) return NextResponse\.json\(\{ error: "Date invalide", code: "date_invalide" \}, \{ status: 400 \}\);/, "le 31 février est accepté");
   assert.match(src, /if \(raceDate < jour\) return NextResponse\.json\(/, "une course déjà passée devient l'objectif du coach");
   assert.match(src, /if \(raceDate > decaleJour\(jour, 3 \* 366\)\) return/, "une année mal tapée (2207) devient l'objectif");
   assert.match(src, /const jour = aujourdhui\(fuseauOuDefaut\(decodeURIComponent\(\(await cookies\(\)\)\.get\("pacevo_tz"\)/, "« aujourd'hui » n'est plus le jour du coureur");

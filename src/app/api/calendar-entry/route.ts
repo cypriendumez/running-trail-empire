@@ -8,7 +8,7 @@ import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { prioriteDe } from "@/lib/coach/saison";
 import { objectifEnCours } from "@/lib/coach/prochaineCourse";
 import { autoCoachForUser } from "@/lib/ai/autoCoach";
-import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 // POST /api/calendar-entry — le client ajoute une note ou une course planifiée à un jour.
 //   {date, kind:"note", text}  OU  {date, kind:"race", name, location?, distanceKm?}
@@ -45,7 +45,12 @@ export async function POST(req: Request) {
   }
 
   const { data, error } = await admin.from("notifications").insert(row).select("id").single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : le texte de Postgres (« duplicate key… »,
+  // « permission denied… ») partait tel quel dans le toast. Le détail va dans error_logs.
+  if (error) {
+    await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `Entrée du calendrier non ajoutée : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Ajout impossible. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
 
   // « M'entraîner pour cette course » (priorité A) → l'objectif DÉCLARÉ, mais seulement s'il
   // n'y en a pas déjà un à venir. ⚠️ Avant la saison (05/11/2026), TOUTE course ajoutée avec
@@ -102,11 +107,17 @@ export async function PATCH(req: Request) {
   // L'identifiant de l'athlète vient de la SESSION : on ne touche qu'à SES courses.
   const { data: ligne, error: eLecture } = await admin.from("notifications").select("id, data")
     .eq("id", b.id).eq("user_id", user.id).eq("type", "planned_race").maybeSingle();
-  if (eLecture) return NextResponse.json({ error: eLecture.message }, { status: 500 });
+  if (eLecture) {
+    await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `Course du calendrier illisible : ${causeStable(eLecture)}` });
+    return NextResponse.json({ error: "Course illisible pour le moment. Réessaie dans un instant.", code: "lecture" }, { status: 500 });
+  }
   if (!ligne) return NextResponse.json({ error: "Course introuvable" }, { status: 404 });
   const data = { ...((ligne as { data?: Record<string, unknown> }).data ?? {}), priorite: prioriteDe(b.priorite) };
   const { error } = await admin.from("notifications").update({ data }).eq("id", b.id).eq("user_id", user.id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `Priorité de course non enregistrée : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Priorité non enregistrée. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
   const { data: creds } = await admin.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", user.id).maybeSingle();
   await autoCoachForUser(admin, {
     userId: user.id,
@@ -126,6 +137,9 @@ export async function DELETE(req: Request) {
   if (!id) return NextResponse.json({ error: "id requis" }, { status: 400 });
   const admin = createAdminClient();
   const { error } = await admin.from("notifications").delete().eq("id", id).eq("user_id", user.id).in("type", ["client_note", "planned_race"]);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `Entrée du calendrier non supprimée : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Suppression impossible. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
   return NextResponse.json({ ok: true });
 }

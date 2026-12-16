@@ -25,7 +25,7 @@ import { PPS_T } from "@/lib/pps/ppsI18n";
 import { ppsVerdict, type PpsStatus, cleBandeauPps } from "@/lib/pps/status";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
-import { erreurServeur } from "@/lib/i18n/erreurServeur";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 // La carte (mapbox-gl + leaflet) est LOURDE : on la charge à la demande (quand l'utilisateur
 // ouvre la carte), pas au chargement de la page → liste des courses bien plus rapide.
@@ -222,7 +222,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
         // « ton coach en tiendra compte » serait faux si l'objectif n'a pas pu être posé.
         if (j.objectifPose === false) toast.error(d["t.objectifRate"]);
         else toast.success(d["t.added"]);
-      } else toast.error(erreurServeur(j.error, lang, d["t.fail"]));
+      } else toast.error(messageApi(j, lang, d["t.fail"]));
     } catch { toast.error(d["t.saveErr"]); }
     finally { setPlanning(false); }
   };

@@ -28,7 +28,7 @@ import type { Lang } from "@/lib/i18n/translations";
 import { fmtNombre } from "@/lib/i18n/nombres";
 import { toast } from "sonner";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
-import { erreurServeur } from "@/lib/i18n/erreurServeur";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 type Author = { id: string; full_name?: string | null; avatar_url?: string | null };
 export type Workout = {
@@ -128,7 +128,7 @@ export function Composer({ workouts, onPublished }: { workouts: Workout[]; onPub
         // On n'ajoute la vignette QUE si le serveur a bien renvoyé une URL : afficher
         // une image locale « en attente » ferait croire à un envoi réussi qui ne l'est pas.
         if (r.ok && j.url) setPhotos((p) => [...p, j.url].slice(0, 4));
-        else setErr(erreurServeur(j.error, lang, t("club.err.photo")));
+        else setErr(messageApi(j, lang, t("club.err.photo")));
       } catch { setErr(t("club.err.upload")); }
     }
     setUploading(false);

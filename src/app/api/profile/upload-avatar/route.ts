@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sniffImage } from "@/lib/upload/sniff";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 export const runtime = "nodejs";
 
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Aucun fichier fourni" }, { status: 400 });
   }
   if (file.size > MAX_SIZE) {
-    return NextResponse.json({ error: "Fichier trop volumineux (max 5 Mo)" }, { status: 400 });
+    return NextResponse.json({ error: "Fichier trop volumineux (max 5 Mo)", code: "trop_lourd" }, { status: 400 });
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
   //    (le seau `avatars` est PUBLIC et servi avec ce type). Même garde que /api/upload.
   const contentType = sniffImage(buffer);
   if (!contentType) {
-    return NextResponse.json({ error: "Format non accepté (JPEG, PNG, WebP, GIF uniquement)." }, { status: 415 });
+    return NextResponse.json({ error: "Format non accepté (JPEG, PNG, WebP, GIF uniquement).", code: "format" }, { status: 415 });
   }
   const ext = contentType.split("/")[1].replace("jpeg", "jpg");
   const path = `${user.id}/avatar.${ext}`;
@@ -53,8 +54,11 @@ export async function POST(req: NextRequest) {
       upsert: true,
     });
 
+  // ⚠️ JAMAIS le texte du Storage ou de Postgres à l'écran (16/12/2026) : « Erreur upload : » suivi
+  // de l'anglais brut partait dans le toast. Le détail va dans error_logs.
   if (upErr) {
-    return NextResponse.json({ error: "Erreur upload : " + upErr.message }, { status: 500 });
+    await journaliserEchec(null, { source: "avatar", userId: user.id, url: "/api/profile/upload-avatar", message: `Photo de profil non envoyée : ${causeStable(upErr)}` });
+    return NextResponse.json({ error: "Photo non enregistrée. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
   }
 
   // 5. URL publique
@@ -69,7 +73,8 @@ export async function POST(req: NextRequest) {
     .eq("id", user.id);
 
   if (dbErr) {
-    return NextResponse.json({ error: "Erreur mise à jour profil : " + dbErr.message }, { status: 500 });
+    await journaliserEchec(null, { source: "avatar", userId: user.id, url: "/api/profile/upload-avatar", message: `Photo de profil non reliée au profil : ${causeStable(dbErr)}` });
+    return NextResponse.json({ error: "Photo non enregistrée. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
   }
 
   // URL avec cache-buster

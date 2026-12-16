@@ -18,7 +18,7 @@ import { formatDateCivile } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import type { RappelAffiche } from "@/lib/coach/rappelPremium";
 import { nomPhase } from "@/lib/plans/phasesI18n";
-import { erreurServeur } from "@/lib/i18n/erreurServeur";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 /** Le même jour dans une autre langue — affichage seulement (cf. lib/ai/planI18n.ts). */
 export type PlannedText = { title?: string; subtitle?: string; why?: string; tags?: string[] };
@@ -269,7 +269,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
         : { date: sel, kind: "note", text: noteText };
       const r = await fetch("/api/calendar-entry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const j = await r.json();
-      if (!j.ok) { toast.error(erreurServeur(j.error, lang, t("cal.toast.failed"))); return; }
+      if (!j.ok) { toast.error(messageApi(j, lang, t("cal.toast.failed"))); return; }
       if (adding === "race") {
         setRaces((rs) => [...rs, { id: j.id, date: sel, name: race.name, location: race.location, distanceKm: race.distanceKm ? Number(race.distanceKm) : null, priorite: race.priorite }]);
         // La course est enregistrée, mais l'objectif qu'elle devait poser a échoué (journalisé
@@ -292,7 +292,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
     try {
       const r = await fetch("/api/calendar-entry", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, priorite }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.ok) { toast.error(erreurServeur(j.error, lang, t("cal.toast.failed"))); return; }
+      if (!r.ok || !j.ok) { toast.error(messageApi(j, lang, t("cal.toast.failed"))); return; }
       setRaces((rs) => rs.map((x) => (x.id === id ? { ...x, priorite } : x)));
       toast.success(t("cal.toast.prioOk"));
     } catch { toast.error(t("cal.toast.failed")); }
@@ -305,7 +305,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
       if (j.ok) {
         if (kind === "race") setRaces((rs) => rs.filter((x) => x.id !== id));
         else setNotes((ns) => ns.filter((x) => x.id !== id));
-      } else toast.error(erreurServeur(j.error, lang, t("cal.toast.failed")));
+      } else toast.error(messageApi(j, lang, t("cal.toast.failed")));
     } catch { toast.error(t("cal.toast.delFailed")); }
   };
 

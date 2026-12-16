@@ -34,7 +34,7 @@ import { EDITEUR } from "@/lib/brand/editeur";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { ACCEPT_FICHIERS } from "@/lib/upload/sniff";
 import { COACH, MAX_MESSAGE, fusionner, memePaquet, repereHoraire, codeEchec, decouperLiens, type Attachment, type Msg } from "@/lib/messages/conversation";
-import { erreurServeur } from "@/lib/i18n/erreurServeur";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 export type { Attachment, Msg };
 
@@ -366,7 +366,7 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
       const r = await fetch("/api/upload", { method: "POST", body: fd });
       const j = await r.json();
       if (j.ok) setPending((p) => [...p, { url: j.url, name: j.name, type: j.type }]);
-      else toast.error(erreurServeur(j.error, lang, d["t.upFail"]));
+      else toast.error(messageApi(j, lang, d["t.upFail"]));
     } catch { toast.error(d["t.upErr"]); }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = ""; }
   };

@@ -511,7 +511,7 @@ test("l'assistant ne pose aucun diagnostic sur un état de compte illisible", ()
 test("la déconnexion des Réglages vide l'appareil comme les autres", () => {
   const reglages = codeNu("src/components/settings/SettingsView.tsx");
   assert.match(reglages, /const signOut = async \(\) => \{ await deconnexion\(\);/, "le bouton « Déconnexion » des Réglages laisse séances, tracés et brouillons sur l'appareil");
-  assert.match(reglages, /if \(j\.ok \|\| j\.donneesEffacees\) \{ if \(!j\.ok\) toast\.error\(erreurServeur\(j\.error, lang, lt\("echec"\)\)\); await deconnexion\(\);/, "la suppression du compte laisse les données sur l'appareil");
+  assert.match(reglages, /if \(j\.ok \|\| j\.donneesEffacees\) \{\s*if \(!j\.ok\) toast\.error\(lt\("donneesEffacees"\)[^;]*\);\s*await deconnexion\(\);/, "la suppression du compte laisse les données sur l'appareil");
   assert.ok(!/await sb\.auth\.signOut\(\)/.test(reglages), "un signOut sans ménage est revenu");
   const dec = codeNu("src/lib/auth/deconnexion.ts");
   assert.match(dec, /const perso = \/\^\(rte:draft:\|cours-\)\/;/, "les brouillons ou les révisions restent après la déconnexion");
