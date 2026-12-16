@@ -6,6 +6,7 @@ import { Home, Map, CalendarDays, LayoutGrid, X, User, Settings, LogOut, ShieldC
 import { EVENEMENT_AIDE } from "@/components/support/evenement";
 import { deconnexion } from "@/lib/auth/deconnexion";
 import { cn } from "@/lib/utils/cn";
+import { useClavierOuvert } from "@/lib/ui/clavier";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { NAV_GROUPES, ONGLETS_MOBILE, resteMobile, estActive } from "./navigation";
 
@@ -51,6 +52,8 @@ export function MobileTabBar({ unreadMessages = 0, estEditeur, avertissement }: 
   const { t, lang } = useT();
   const d = T[lang] ?? T.fr;
   const [ouvert, setOuvert] = useState(false);
+  // Pendant la saisie, la barre se retire : elle montait sur le clavier (`src/lib/ui/clavier.ts`).
+  const clavier = useClavierOuvert();
 
   // Naviguer referme la feuille : sinon elle reste ouverte PAR-DESSUS la page demandée.
   useEffect(() => { setOuvert(false); }, [pathname]);
@@ -197,7 +200,7 @@ export function MobileTabBar({ unreadMessages = 0, estEditeur, avertissement }: 
       {/* La barre elle-même. */}
       <nav
         aria-label={d.tout}
-        className="fixed inset-x-0 bottom-0 z-[60] border-t border-zinc-200 bg-white md:hidden"
+        className={cn("fixed inset-x-0 bottom-0 z-[60] border-t border-zinc-200 bg-white md:hidden", clavier && !ouvert && "hidden")}
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <div className="grid grid-cols-5" style={{ height: HAUTEUR }}>

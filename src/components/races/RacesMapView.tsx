@@ -66,6 +66,17 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
   // reste, et se réaligne à chaque nouvelle liste.
   useEffect(() => { setRaces(initialRaces); }, [initialRaces]);
   const [selected, setSelected] = useState<Race | null>(null);
+  // Échap (et le bouton retour d'Android, qui l'envoie à toute fenêtre ouverte : `src/lib/natif/retour.ts`)
+  // referme d'abord la fiche, puis la carte. Sans lui, le retour quittait la page des courses.
+  // Ignoré quand un filtre ouvert l'a déjà pris (`defaultPrevented`, `BarreFiltres`).
+  useEffect(() => {
+    const echap = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (selected) setSelected(null); else onClose();
+    };
+    window.addEventListener("keydown", echap);
+    return () => window.removeEventListener("keydown", echap);
+  }, [selected, onClose]);
   // Champs lourds chargés à la demande quand une course est sélectionnée (hors payload de liste).
   const [details, setDetails] = useState<Record<string, Partial<Race>>>({});
   useEffect(() => {
@@ -249,6 +260,7 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      role="dialog" aria-modal="true" aria-label={d["map"]}
       className="fixed inset-0 z-50 flex flex-col bg-slate-50"
     >
       {/* ── Barre du haut ───────────────────────────────────────────────────
@@ -317,7 +329,10 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
       </div>
 
       {/* ── Map + side panel ─────────────────────────────────────────────── */}
-      <div className="flex flex-1 min-h-0">
+      {/* ⚠️ SUR TÉLÉPHONE, LA FICHE PASSE PAR-DESSUS LA CARTE (16/12/2026) : à côté, ses 340 px
+          laissaient 35 px de carte sur un écran de 375 px. `relative` : la fiche s'y place ; z-[1100] :
+          au-dessus des calques de Leaflet (400 à 1000), qui ne forment pas de contexte à part. */}
+      <div className="relative flex flex-1 min-h-0">
         <div ref={mapRef} className="flex-1 h-full" />
 
         <AnimatePresence>
@@ -328,7 +343,7 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: 360, opacity: 0 }}
               transition={{ type: "spring", stiffness: 320, damping: 32 }}
-              className="w-[340px] flex-shrink-0 bg-white border-l border-zinc-200 flex flex-col overflow-hidden shadow-2xl"
+              className="absolute inset-0 z-[1100] w-full sm:static sm:z-auto sm:w-[340px] flex-shrink-0 bg-white border-l border-zinc-200 flex flex-col overflow-hidden shadow-2xl"
             >
               {/* Header */}
               <div className="p-5 border-b border-zinc-100">

@@ -2,6 +2,7 @@
 
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { usePleinEcran } from "@/lib/ui/pleinEcran";
+import { useGarderPage } from "@/lib/ui/garderPage";
 import { useState, useEffect, useRef, useCallback, useMemo, useId, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -211,6 +212,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // en « grand écran » pour une carte absente, et la page figée ne défilait plus jusqu'à
   // « Envoyer vers ma montre ».
   usePleinEcran(plein && carteRendue);
+  // En pleine course (pause comprise), un « retour » ne quitte plus la page : le geste du bord
+  // d'écran l'arrêtait sans le vouloir (`src/lib/ui/garderPage.ts`).
+  useGarderPage(phase === "running");
   const sectionCarte = useRef<HTMLElement | null>(null);
   /**
    * ── LA VUE, COMME STRAVA (Cyprien, 27/11/2026, vidéo de Strava à l'appui) ──
@@ -1065,6 +1069,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     document.addEventListener("fullscreenchange", surPlein);
     return () => { window.removeEventListener("keydown", surTouche); document.removeEventListener("fullscreenchange", surPlein); };
   }, [plein]);
+  // La feuille « position » se referme à Échap, que le bouton retour d'Android envoie à toute
+  // fenêtre ouverte (`src/lib/natif/retour.ts`).
+  useEffect(() => {
+    if (!geoFeuille) return;
+    const echap = (e: KeyboardEvent) => { if (e.key === "Escape") setGeoFeuille(false); };
+    window.addEventListener("keydown", echap);
+    return () => window.removeEventListener("keydown", echap);
+  }, [geoFeuille]);
 
   /**
    * Demande la position. `parGeste` : l'athlète vient de toucher « Activer » ou le bouton
