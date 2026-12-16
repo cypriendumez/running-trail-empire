@@ -71,6 +71,19 @@ export function lireIntention(v: unknown): { id: string; jeton: string | null } 
 }
 
 /**
+ * OÙ MÈNE /amis/<id> (16/12/2026). Sans compte (ou identifiant invalide) : la page publique,
+ * qui retient l'intention. Connecté avec un compte prêt : tout droit sur le profil. Connecté
+ * mais sans accord santé ou questionnaire inachevé (ou profil illisible) : le tableau de bord
+ * le renverrait vers /consentement ou /onboarding, qu'aucun `?c=` ne traverse. On RETIENT donc
+ * l'intention (id et jeton vérifié) AVANT d'y aller : `ReprendreInvitation` la reprend à la fin.
+ */
+export type PorteInvitation = "page" | "profil" | "retenir";
+export function porteInvitation(o: { connecte: boolean; idValide: boolean; consenti: boolean; profilIncomplet: boolean }): PorteInvitation {
+  if (!o.connecte || !o.idValide) return "page";
+  return o.consenti && !o.profilIncomplet ? "profil" : "retenir";
+}
+
+/**
  * Les adresses e-mail à comparer aux comptes — nettoyées, dédoublonnées, bornées.
  *
  * ⚠️ BORNÉES (100) : le sélecteur de contacts peut renvoyer un carnet entier ; sans

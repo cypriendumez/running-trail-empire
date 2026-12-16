@@ -38,6 +38,8 @@ import { PLANS_I18N } from "../src/app/dashboard/plans/plansI18n";
 import { genererPlan, PROGRAMMES } from "../src/lib/plans/catalogue";
 import { chiffresActivite } from "../src/components/social/ProfilAthlete";
 import { statLine } from "../src/lib/social/feed";
+import { causeStable } from "../src/lib/journal/echecServeur";
+import { sansAdresse } from "../src/lib/journal/sansAdresse";
 const AUTH_FR_LOGIN = AUTH.fr.login.subtitle;
 
 const ROOT = join(import.meta.dirname, "..");
@@ -651,6 +653,91 @@ test("« fichier trop lourd » rend la limite appliquée : 5 Mo une photo, 10 Mo
     assert.match(messageApi({ code: "trop_lourd", max: 10 }, l, "x"), /\b10\b/, `${l} : la limite n'est pas affichée`);
     assert.ok(!/\{max\}/.test(messageApi({ code: "trop_lourd" }, l, "x")), `${l} : « {max} » s'affiche tel quel sans limite`);
   }
+});
+
+// ── Aucune route d'API (hors admin et cron) ne renvoie le texte brut d'une erreur ─────
+// Relevé du 16/12/2026 : ~36 sites répondaient `{ error: x.message }` (Postgres, Storage,
+// Gemini, intervals.icu). L'écran le masquait (`erreurServeur`), mais le détail n'était écrit
+// nulle part : il partait au navigateur, et nulle part ailleurs. Règle : une phrase française
+// écrite à la main + un `code`, le détail dans error_logs (`journaliserEchec` + `causeStable`).
+/** Fuite : une clé de réponse dont la valeur contient `.message`, ou `String(e)`, sur la même expression. */
+const FUITE_MESSAGE = /\b(?:error|detail|details|erreur|hint)\s*:\s*(?:[^,}\n]*?\.message\b|String\(\s*\w+\s*\))/g;
+/** Exceptions JUSTIFIÉES : chaque entrée doit encore fuir (sinon elle est périmée et se retire). */
+const FUITES_ADMISES: Record<string, string> = {
+  // Réservées à l'admin (`denyIfNotAdmin`) : un seul lecteur, qui a besoin de la cause.
+  "src/app/api/races/seed/route.ts": "admin seul (denyIfNotAdmin)",
+  "src/app/api/races/dedup/route.ts": "admin seul (denyIfNotAdmin)",
+  "src/app/api/races/sync/route.ts": "admin seul (denyIfNotAdmin) ou CRON_SECRET",
+  "src/app/api/races/geocode/route.ts": "admin seul (denyIfNotAdmin)",
+  // Appelées par un workflow avec un secret : le journal du workflow lit la cause.
+  "src/app/api/shop/import-feed/route.ts": "CRON_SECRET ou ADMIN_SECRET, appelée par un workflow",
+  "src/app/api/newsletter/weekly/route.ts": "cron de la lettre (CRON_SECRET)",
+  // Lue par la routine @Gazette ; aucune base touchée (la collecte de flux RSS), rien écrit par choix.
+  "src/app/api/newsletter/candidats/route.ts": "point lu par @Gazette, erreur de collecte de flux, pas de Supabase",
+  // Fonctions internes : le texte part dans le journal de la route, la réponse ne rend qu'un code.
+  "src/app/api/auth/mot-de-passe/route.ts": "objet interne passé à changerMotDePasse, qui ne rend qu'un code",
+  "src/app/api/auth/2fa/retirer/route.ts": "objet interne passé à retirerDeuxFacteurs, qui ne rend qu'un code",
+};
+function routesApi(dir: string, out: string[] = []): string[] {
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e);
+    if (statSync(p).isDirectory()) { if (e !== "admin" && e !== "cron") routesApi(p, out); }
+    else if (/\.tsx?$/.test(e)) out.push(relative(ROOT, p));
+  }
+  return out;
+}
+
+test("aucune route d'API (hors admin et cron) ne renvoie `error.message` : une phrase écrite à la main, un code, le détail dans error_logs", () => {
+  const routes = routesApi(join(ROOT, "src/app/api"));
+  assert.ok(routes.length > 100, `${routes.length} routes seulement : le parcours de src/app/api est cassé`);
+  const fuites: string[] = [];
+  const admisesVues = new Set<string>();
+  for (const r of routes) {
+    const code = sansCommentaires(readFileSync(join(ROOT, r), "utf8"));
+    const hits = [...code.matchAll(FUITE_MESSAGE)].map((m) => m[0]);
+    if (!hits.length) continue;
+    if (r in FUITES_ADMISES) { admisesVues.add(r); continue; }
+    fuites.push(`${r} : ${hits.join(" | ")}`);
+  }
+  assert.deepEqual(fuites, [], "le texte brut d'une erreur repart au navigateur (journaliserEchec + phrase + code)");
+  const perimees = Object.keys(FUITES_ADMISES).filter((r) => !admisesVues.has(r));
+  assert.deepEqual(perimees, [], "exception périmée : la route ne fuit plus, retire-la de FUITES_ADMISES");
+  // Le motif attrape bien les formes réelles corrigées le 16/12/2026.
+  for (const brut of [
+    `{ error: error.message }`, `{ ok: false, error: erreur.message }`, `{ error: "Fil indisponible", detail: error.message }`,
+    "{ error: `Erreur IA: ${(e as Error).message}` }", `{ error: migrationHint(error.message) }`, `{ error: x.error.message }`,
+  ]) assert.ok(new RegExp(FUITE_MESSAGE.source).test(brut), `motif aveugle à « ${brut} »`);
+
+  // Les routes corrigées journalisent chacune de leurs fuites passées, et leurs codes se traduisent.
+  const corrigees: Record<string, number> = {
+    "src/app/api/feedback/route.ts": 3, "src/app/api/push/subscribe/route.ts": 1, "src/app/api/push/unsubscribe/route.ts": 1,
+    "src/app/api/avis/route.ts": 1, "src/app/api/pps/route.ts": 1, "src/app/api/newsletter/preference/route.ts": 2,
+    "src/app/api/community/routes/route.ts": 2, "src/app/api/community/reviews/route.ts": 1, "src/app/api/races/favori/route.ts": 2,
+    "src/app/api/races/list/route.ts": 1, "src/app/api/routes/route.ts": 2, "src/app/api/weight/route.ts": 1,
+    "src/app/api/workouts/renommer/route.ts": 1, "src/app/api/social/feed/route.ts": 1, "src/app/api/activity-detail/route.ts": 1,
+    "src/app/api/ai/session/route.ts": 1,
+  };
+  for (const [r, n] of Object.entries(corrigees)) {
+    const code = sansCommentaires(readFileSync(join(ROOT, r), "utf8"));
+    const journaux = (code.match(/await journaliserEchec(?:UneFois)?\([^\n]*causeStable\(/g) ?? []).length;
+    assert.ok(journaux >= n, `${r} : ${journaux} journalisation(s) avec causeStable, ${n} attendue(s) — un échec n'est plus tracé`);
+    for (const m of code.matchAll(/code: "(\w+)"/g)) assert.ok(m[1] in CODES_ERREUR.fr, `${r} : code « ${m[1]} » sans traduction`);
+  }
+});
+
+test("causeStable : ni valeur saisie, ni chiffre, ni adresse dans error_logs (donnée de santé ou personnelle)", () => {
+  assert.equal(causeStable({ message: 'invalid input syntax for type numeric: "72,5 kg"' }), 'invalid input syntax for type numeric: "[valeur]"', "la valeur saisie (un poids) part dans le journal");
+  assert.equal(causeStable({ message: "invalid input value for enum douleur: 'genou gauche'" }), "invalid input value for enum douleur: '[valeur]'");
+  assert.equal(causeStable({ message: 'column "weight_kg" of relation "weight_logs" does not exist' }), 'column "weight_kg" of relation "weight_logs" does not exist', "les noms de colonne et de table, utiles au diagnostic, ont disparu");
+  assert.equal(causeStable({ message: "value too long for type character varying(80)" }), "value too long for type character varying(#)");
+  assert.equal(sansAdresse(causeStable({ message: "duplicate key for jean.dupont@exemple.fr" })), "duplicate key for [adresse]", "une adresse passe dans le journal");
+  // Le vrai message de V8 sur une réponse de l'IA mal formée recopie le texte du modèle.
+  let erreurJson: unknown = null;
+  try { JSON.parse('{"titre": "Footing", "why": tendinite du genou gauche}'); } catch (e) { erreurJson = e; }
+  assert.ok(erreurJson instanceof SyntaxError, "le JSON de test aurait dû être refusé");
+  const cause = causeStable(erreurJson);
+  assert.ok(!/tendinite|genou/.test(cause), `un extrait de la réponse de l'IA (santé) part dans le journal : ${cause}`);
+  assert.equal(cause, "SyntaxError (JSON illisible)");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sansCoursesExclues } from "@/lib/races/chronometrageLien";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { jourFrance } from "@/lib/races/jourFrance";
 import { compacterCourse } from "@/lib/races/compacter";
 
@@ -40,7 +41,12 @@ export async function GET() {
       .order("id")
       .range(from, from + PAGE - 1);
     if (error?.code === "42703" && cols !== RACE_COLS) { cols = RACE_COLS; continue; }
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    // ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : le texte de Postgres part dans error_logs.
+    // Route PUBLIQUE, appelée par chaque visiteur du catalogue : une ligne par cause et par jour.
+    if (error) {
+      await journaliserEchecUneFois(supabaseAdmin, { source: "catalogue-courses", url: "/api/races/list", message: `Catalogue des courses illisible : ${causeStable(error)}` });
+      return NextResponse.json({ error: "Catalogue des courses indisponible. Réessaie dans un instant.", code: "lecture" }, { status: 500 });
+    }
     if (!data?.length) break;
     allRaces.push(...data.map((r) => compacterCourse(r as unknown as Record<string, unknown>)));
     if (data.length < PAGE) break;

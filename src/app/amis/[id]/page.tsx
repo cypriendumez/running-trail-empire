@@ -4,7 +4,8 @@ import { Logo } from "@/components/brand/Logo";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accesAthlete, athletesMasques, estMasque, prenomSeul } from "@/lib/social/visibilite";
-import { cheminProfil, estUuid } from "@/lib/social/amisLiens";
+import { cheminProfil, estUuid, porteInvitation } from "@/lib/social/amisLiens";
+import { aConsenti } from "@/lib/auth/consentement";
 import { jetonValide } from "@/lib/social/jetonInvitation";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { AMI_I18N, textesInvitation } from "./amiI18n";
@@ -40,7 +41,21 @@ export default async function AmiPage({ params, searchParams }: { params: Promis
 
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
-  if (user && valide) redirect(cheminProfil(valide, jeton));
+  if (user && valide) {
+    // ⚠️ COMPTE PAS ENCORE PRÊT (16/12/2026) : le tableau de bord renvoie vers /consentement ou
+    // /onboarding et le `?c=` s'y perdait. L'intention est retenue ICI, avant tout détour.
+    // Profil illisible : on retient aussi (sans risque, le profil revérifie le jeton).
+    const { data: moi, error: eMoi } = await sb.from("profiles").select("onboarding_completed").eq("id", user.id).maybeSingle();
+    const profilIncomplet = !!eMoi || (moi !== null && (moi as { onboarding_completed?: boolean | null }).onboarding_completed !== true);
+    const porte = porteInvitation({ connecte: true, idValide: true, consenti: aConsenti(user.app_metadata), profilIncomplet });
+    if (porte === "profil") redirect(cheminProfil(valide, jeton));
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#FAFAFA]">
+        <Logo size={40} />
+        <RetenirIntention id={valide} jeton={jeton} suite={cheminProfil(valide, jeton)} />
+      </main>
+    );
+  }
 
   let athlete: { full_name: string | null; avatar_url: string | null } | null = null;
   // ⚠️ UNE PANNE N'EST PAS « INVITATION INTROUVABLE » (crash test du 16/12/2026) : la lecture

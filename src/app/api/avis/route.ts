@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { TYPE_AVIS, refusDe, avisDe, litAvis } from "@/lib/avis/store";
 import { emailEditeur } from "@/lib/admin/acces";
 import { envoyerEmail } from "@/lib/email/envoyer";
@@ -67,7 +68,11 @@ export async function POST(req: Request) {
         user_id: user.id, type: TYPE_AVIS, title: "avis", body: "", data: avis,
       })).error;
 
-  if (erreur) return NextResponse.json({ ok: false, error: erreur.message }, { status: 500 });
+  // ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : le texte de Postgres part dans error_logs.
+  if (erreur) {
+    await journaliserEchec(admin, { source: "avis", userId: user.id, url: "/api/avis", message: `Avis non enregistré : ${causeStable(erreur)}` });
+    return NextResponse.json({ ok: false, error: "Avis non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
 
   /**
    * ── PRÉVENIR L'ÉDITEUR ─────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { verifierTitre, verifierDescription, type Refus } from "@/lib/activities/renommage";
 import { COLONNES_EDITION, colonnesEditionPresentes } from "@/lib/activities/colonnes";
 
@@ -67,7 +68,11 @@ export async function POST(req: Request) {
   // Supabase RETOURNE son erreur, il ne la lève pas : sans cette lecture, la route
   // répondrait « enregistré » sur une écriture qui n'a rien écrit.
   const { error } = await sb.from("workouts").update(patch).eq("id", id).eq("user_id", user.id);
-  if (error) return NextResponse.json({ error: "Enregistrement impossible", detail: error.message }, { status: 500 });
+  // ⚠️ PLUS DE `detail: error.message` (16/12/2026) : le texte de Postgres partait au navigateur.
+  if (error) {
+    await journaliserEchec(null, { source: "renommage", userId: user.id, url: "/api/workouts/renommer", message: `Titre ou description de séance non enregistré : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Enregistrement impossible", code: "enregistrement" }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true, ...patch });
 }

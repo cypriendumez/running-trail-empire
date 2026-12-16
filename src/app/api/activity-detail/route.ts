@@ -3,6 +3,7 @@ import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 
@@ -192,6 +193,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ activity, series, power, laps, elevGain, elevLoss });
   } catch (e) {
     const fb = await fromWorkout(admin, user.id, day, distance_km).catch(() => null);
-    return fb ? NextResponse.json(fb) : NextResponse.json({ error: `Erreur réseau: ${(e as Error).message}` }, { status: 502 });
+    if (fb) return NextResponse.json(fb);
+    // ⚠️ JAMAIS le message brut de l'exception À L'ÉCRAN (16/12/2026) : il part dans error_logs.
+    await journaliserEchec(admin, { source: "detail-seance", userId: user.id, url: "/api/activity-detail", message: `Détail de séance illisible (intervals.icu) : ${causeStable(e)}` });
+    return NextResponse.json({ error: "Détail de la séance indisponible pour le moment. Réessaie dans un instant.", code: "lecture" }, { status: 502 });
   }
 }
