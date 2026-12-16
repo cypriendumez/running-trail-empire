@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { remettreFichier } from "@/lib/natif/telecharger";
 import { usePlateformeNative } from "@/lib/natif/useAppli";
 import { ACHAT_NATIF, GESTION_ABONNEMENTS } from "@/lib/natif/achatI18n";
+import { compteur } from "@/lib/profile/statsProfil";
 import { verifierTexte } from "@/lib/social/verifierTexte";
 import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { languageOptions } from "@/i18n/config";
@@ -44,7 +45,7 @@ const P: Record<string, Record<string, string>> = {
     "tab.profile": "Profil", "tab.goals": "Objectifs", "tab.performance": "Performance", "tab.shoes": "Chaussures", "tab.subscription": "Abonnement",
     "common.save": "Enregistrer", "common.saving": "Sauvegarde…", "common.cancel": "Annuler", "common.add": "Ajouter",
     "hero.myProfile": "Mon profil", "hero.score": "Score {n}/100", "hero.streak": "{n} jour de suite", "hero.streakP": "{n} jours de suite",
-    "stat.kmYear": "Km courus cette année", "stat.kmMonth": "Km courus ce mois", "stat.sessions": "Séances de course", "stat.longest": "Plus longue course",
+    "stat.kmYear": "Km courus cette année", "stat.kmMonth": "Km courus ce mois", "stat.sessions": "Séances de course ce mois", "stat.longest": "Plus longue course",
     "split.title": "Répartition par discipline", "split.year": "cette année", "split.road": "Course route", "split.trail": "Trail", "split.bike": "Vélo", "split.hike": "Randonnée / marche",
     "split.note": "Les compteurs ci-dessus ne comptent que la course à pied — c'est aussi ce que le coach utilise pour dimensionner tes séances. Le vélo et la randonnée comptent dans ta fatigue, pas dans ton volume de course.",
     "pi.title": "Informations personnelles",
@@ -269,13 +270,15 @@ export interface SportSplit { road: number; trail: number; bike: number; hike: n
 
 interface Stats {
   /** Course à pied uniquement (route + trail) — le chiffre qu'utilise aussi le coach. */
-  kmYear: number;
-  kmMonth: number;
-  sessionsMonth: number;
+  // `null` partout : les séances n'ont pas pu être lues (le bandeau de panne le dit) — un tiret,
+  // jamais « 0 km » ni « 0 jour » sous le bandeau (relecture du 16/12/2026).
+  kmYear: number | null;
+  kmMonth: number | null;
+  sessionsMonth: number | null;
   /** Plus longue COURSE : une sortie vélo de 62 km n'est pas un record de coureur. */
-  longestRun: number;
-  streak: number;
-  bySport?: { year: SportSplit; month: SportSplit };
+  longestRun: number | null;
+  streak: number | null;
+  bySport?: { year: SportSplit; month: SportSplit } | null;
 }
 
 interface Goal {
@@ -1022,13 +1025,17 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             <Link href="/dashboard/leagues" className={`rounded-md px-2 py-0.5 text-xs font-semibold ${leagueStyle}`}>
               {LX[lang]?.[`tier.${league}`] ?? LX.fr[`tier.${league}`] ?? league}
             </Link>
-            <span className="text-xs tabular-nums text-zinc-500">
-              {tr("hero.score", { n: Math.round(Number(profile?.discipline_score ?? 0)) })}
-            </span>
-            {stats.streak > 0 && (
+            {/* ⚠️ `discipline_score` N'EST CALCULÉ PAR RIEN (16/12/2026) : la colonne vaut 0 par défaut,
+                « Score 0/100 » se lisait comme une mesure. Pas de score tant qu'aucun n'est calculé. */}
+            {Number(profile?.discipline_score) > 0 && (
+              <span className="text-xs tabular-nums text-zinc-500">
+                {tr("hero.score", { n: Math.round(Number(profile?.discipline_score)) })}
+              </span>
+            )}
+            {(stats.streak ?? 0) > 0 && (
               <span className="flex items-center gap-1 text-xs font-medium text-zinc-600">
                 <Flame className="h-3 w-3 text-orange-500" />
-                {tr(stats.streak > 1 ? "hero.streakP" : "hero.streak", { n: stats.streak })}
+                {tr((stats.streak ?? 0) > 1 ? "hero.streakP" : "hero.streak", { n: stats.streak ?? 0 })}
               </span>
             )}
           </div>
@@ -1040,10 +1047,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
           gabarit). La répartition par discipline en est la ligne du bas. ── */}
       <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
         <div className="grid grid-cols-2 gap-px bg-zinc-100 sm:grid-cols-4">
-          <StatCard label={tr("stat.kmYear")} value={Math.round(stats.kmYear)} unit="km" />
-          <StatCard label={tr("stat.kmMonth")} value={Math.round(stats.kmMonth)} unit="km" />
-          <StatCard label={tr("stat.sessions")} value={stats.sessionsMonth} />
-          <StatCard label={tr("stat.longest")} value={Math.round(stats.longestRun)} unit="km" />
+          <StatCard label={tr("stat.kmYear")} value={compteur(stats.kmYear)} unit="km" />
+          <StatCard label={tr("stat.kmMonth")} value={compteur(stats.kmMonth)} unit="km" />
+          <StatCard label={tr("stat.sessions")} value={compteur(stats.sessionsMonth)} />
+          <StatCard label={tr("stat.longest")} value={compteur(stats.longestRun)} unit="km" />
         </div>
 
         {/* ── Répartition par discipline ──
@@ -1135,8 +1142,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 </div>
                 {[{k:"age",l:tr("f.age")},{k:"height_cm",l:tr("f.height")},{k:"weight_kg",l:tr("f.weight")}].map(({k,l}) => (
                   <div key={k}>
-                    <label htmlFor={`${cid}-k`} className="text-xs font-medium text-zinc-500 block mb-1">{l}</label>
-                    <input id={`${cid}-k`} type="number" value={(form as unknown as Record<string,string>)[k]}
+                    <label htmlFor={`${cid}-${k}`} className="text-xs font-medium text-zinc-500 block mb-1">{l}</label>
+                    <input id={`${cid}-${k}`} type="number" value={(form as unknown as Record<string,string>)[k]}
                       onChange={e => setForm(f => ({...f, [k]: e.target.value}))}
                       className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   </div>
@@ -1650,15 +1657,15 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               <div className="text-[13px] font-medium mb-3 text-zinc-500">{tr("goals.context")}</div>
               <div className="grid grid-cols-3 gap-4 text-center">
                 <div>
-                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{Math.round(stats.kmMonth)}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{compteur(stats.kmMonth)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxMonth")}</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{Math.round(stats.kmYear)}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{compteur(stats.kmYear)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxYear")}</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{stats.streak}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{compteur(stats.streak)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxStreak")}</div>
                 </div>
               </div>

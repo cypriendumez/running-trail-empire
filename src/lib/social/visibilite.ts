@@ -50,4 +50,20 @@ export async function athleteAccessible(admin: SupabaseClient, id: string, visit
   return !estMasque(masques, id);
 }
 
+/**
+ * Un membre d'une ligue apparaît-il SANS nom ni photo pour le visiteur ? Oui s'il a décoché
+ * « profil visible dans les ligues » OU « visible dans la communauté » (relecture du 16/12/2026 :
+ * ce second réglage n'était pas lu par les ligues), s'il y a un blocage entre eux, ou si l'une des
+ * lectures a échoué (`null`, ou `*` pour les masqués) : jamais exposer sur une panne.
+ */
+export function membreAnonyme(o: {
+  id: string;
+  reglages: Map<string, Record<string, unknown>> | null;
+  bloques: Set<string> | null;
+  masques: Set<string>;
+}): boolean {
+  return o.reglages === null || o.reglages.get(o.id)?.leaguePublic === false
+    || o.bloques === null || o.bloques.has(o.id) || estMasque(o.masques, o.id);
+}
+
 export { bloquesPour } from "./blocages";

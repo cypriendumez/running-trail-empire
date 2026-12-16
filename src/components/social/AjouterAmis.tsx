@@ -49,6 +49,7 @@ const T: Record<string, Record<string, string>> = {
     contactsIndispo: "Ton navigateur ne donne pas accès aux contacts du téléphone (c'est le cas sur iPhone). Invite tes amis par message : une fois inscrits, tu les retrouves dans Suggestions.",
     contactsBilan: "{n} contacts choisis · {m} déjà sur Pacevo", contactsAucun: "Aucun de ces contacts n'a encore de compte Pacevo.",
     contactsEchec: "Lecture des contacts impossible",
+    contactsDebit: "Trop de recherches de contacts d'affilée : réessaie dans une heure.",
     qrExplique: "Fais scanner ce code par un ami avec l'appareil photo de son téléphone : il arrive directement sur ton invitation.",
     qrPartager: "Partager mon lien", qrScanner: "Scanner un code",
     qrScanIndispo: "Pour scanner le code d'un ami, ouvre l'appareil photo de ton téléphone et vise son code.",
@@ -70,6 +71,7 @@ const T: Record<string, Record<string, string>> = {
     contactsIndispo: "Your browser doesn't give access to the phone's contacts (that's the case on iPhone). Invite your friends by message: once signed up, you'll find them under Suggestions.",
     contactsBilan: "{n} contacts picked · {m} already on Pacevo", contactsAucun: "None of these contacts has a Pacevo account yet.",
     contactsEchec: "Couldn't read contacts",
+    contactsDebit: "Too many contact searches in a row: try again in an hour.",
     qrExplique: "Have a friend scan this code with their phone camera: they land straight on your invitation.",
     qrPartager: "Share my link", qrScanner: "Scan a code",
     qrScanIndispo: "To scan a friend's code, open your phone camera and point it at their code.",
@@ -91,6 +93,7 @@ const T: Record<string, Record<string, string>> = {
     contactsIndispo: "Dein Browser gibt keinen Zugriff auf die Kontakte des Telefons (so ist es auf dem iPhone). Lade deine Freunde per Nachricht ein: nach der Anmeldung findest du sie unter Vorschläge.",
     contactsBilan: "{n} Kontakte gewählt · {m} bereits bei Pacevo", contactsAucun: "Keiner dieser Kontakte hat bisher ein Pacevo-Konto.",
     contactsEchec: "Kontakte konnten nicht gelesen werden",
+    contactsDebit: "Zu viele Kontaktsuchen hintereinander: versuche es in einer Stunde erneut.",
     qrExplique: "Lass einen Freund diesen Code mit der Kamera seines Telefons scannen: er landet direkt auf deiner Einladung.",
     qrPartager: "Meinen Link teilen", qrScanner: "Code scannen",
     qrScanIndispo: "Um den Code eines Freundes zu scannen, öffne die Kamera deines Telefons und richte sie auf seinen Code.",
@@ -112,6 +115,7 @@ const T: Record<string, Record<string, string>> = {
     contactsIndispo: "Tu navegador no da acceso a los contactos del teléfono (es el caso en iPhone). Invita a tus amigos por mensaje: una vez registrados, los encontrarás en Sugerencias.",
     contactsBilan: "{n} contactos elegidos · {m} ya en Pacevo", contactsAucun: "Ninguno de estos contactos tiene todavía cuenta en Pacevo.",
     contactsEchec: "No se pudieron leer los contactos",
+    contactsDebit: "Demasiadas búsquedas de contactos seguidas: inténtalo de nuevo dentro de una hora.",
     qrExplique: "Haz que un amigo escanee este código con la cámara de su teléfono: llegará directamente a tu invitación.",
     qrPartager: "Compartir mi enlace", qrScanner: "Escanear un código",
     qrScanIndispo: "Para escanear el código de un amigo, abre la cámara de tu teléfono y apunta a su código.",
@@ -133,6 +137,7 @@ const T: Record<string, Record<string, string>> = {
     contactsIndispo: "O teu navegador não dá acesso aos contactos do telemóvel (é o caso no iPhone). Convida os teus amigos por mensagem: depois de inscritos, encontra-los em Sugestões.",
     contactsBilan: "{n} contactos escolhidos · {m} já na Pacevo", contactsAucun: "Nenhum destes contactos tem ainda conta na Pacevo.",
     contactsEchec: "Não foi possível ler os contactos",
+    contactsDebit: "Demasiadas pesquisas de contactos seguidas: tenta novamente daqui a uma hora.",
     qrExplique: "Pede a um amigo para ler este código com a câmara do telemóvel: chega diretamente ao teu convite.",
     qrPartager: "Partilhar a minha ligação", qrScanner: "Ler um código",
     qrScanIndispo: "Para ler o código de um amigo, abre a câmara do telemóvel e aponta para o código dele.",
@@ -598,7 +603,9 @@ function Contacts({ d, dd, grille }: {
       const choisis = await (navigator as NavigateurContacts).contacts!.select(["email", "name"], { multiple: true });
       const emails = choisis.flatMap((c) => c.email ?? []);
       const r = await fetch("/api/social/contacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ emails }) });
-      const j = await r.json();
+      const j = await r.json().catch(() => ({}));
+      // Trop d'appariements dans l'heure (429) : on dit QUOI faire, pas « lecture impossible ».
+      if (r.status === 429) { toast.error(d.contactsDebit); setChargement(false); return; }
       if (!r.ok) throw new Error(j.error);
       setBilan({ soumis: choisis.length, athletes: j.athletes ?? [] });
     } catch (e) {
