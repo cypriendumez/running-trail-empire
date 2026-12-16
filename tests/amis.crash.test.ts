@@ -189,7 +189,8 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
     const src = codeNu("src/app/api/workouts/log/route.ts");
     assert.match(src, /if \(tentative\.error && \/wearable_source\/\.test\(tentative\.error\.message\)\)/, "le repli sur « manual » a disparu : chaque course du téléphone refinit en 500 tant que la 030 n'est pas passée");
     assert.match(src, /insert\(\{ \.\.\.row, source: "manual" \}\)/);
-    assert.match(src, /from\("error_logs"\)\.insert\(/, "le repli n'est pas journalisé : une course sauvée sous une mauvaise étiquette resterait un secret");
+    // Depuis le 16/12/2026, par `journaliserEchec` (qui écrit dans error_logs et lit son erreur).
+    assert.match(src, /from\("error_logs"\)\.insert\(|await journaliserEchec\(createAdminClient\(\), \{\s*source: "workouts\/log"[^}]*Repli source=manual/, "le repli n'est pas journalisé : une course sauvée sous une mauvaise étiquette resterait un secret");
   });
 
   // ── Crash-tests HTTP réels, si un serveur de développement tourne ────────────

@@ -200,7 +200,7 @@ const ligne = (id: string, type: string, data: Record<string, unknown>, read = t
   await test("la route lit le corps sans lever (texte non JSON → 400)", () => {
     const src = codeNu("src/app/api/messages/route.ts");
     assert.match(src, /await req\.json\(\)\.catch\(\(\) => null\)/, "un corps non JSON refait un 500");
-    assert.match(src, /const v = validerEnvoi\(brut\);\s*if \(!v\.ok\) return NextResponse\.json\(\{ error: v\.erreur \}, \{ status: v\.statut \}\)/);
+    assert.match(src, /const v = validerEnvoi\(brut\);\s*if \(!v\.ok\) return (?:NextResponse\.json\(\{ error: v\.erreur \}, \{ status: v\.statut \}\)|echec\(v\.erreur, v\.statut === 413 \? "trop_long" : "invalide", v\.statut\))/);
     assert.ok(!/b\.body\?\.trim\(\)/.test(src), "la lecture qui plantait sur un nombre est revenue");
   });
 
@@ -217,7 +217,8 @@ const ligne = (id: string, type: string, data: Record<string, unknown>, read = t
     assert.equal(cadenceDepassee([], maintenant), false);
     const src = codeNu("src/app/api/messages/route.ts");
     const i = src.indexOf("cadenceDepassee(");
-    assert.ok(i > 0 && /status: 429/.test(src.slice(i, i + 300)), "l'inondation n'est plus refusée en 429");
+    // Depuis le 16/12/2026 les refus passent par `echec(texte, code, statut)` (code traduit à l'écran).
+    assert.ok(i > 0 && /status: 429|"cadence", 429\)/.test(src.slice(i, i + 300)), "l'inondation n'est plus refusée en 429");
     assert.ok(i > src.indexOf("peutEcrire(user.id, destinataire,") && i < src.indexOf('type: "athlete_message",'), "la cadence n'est pas vérifiée avant l'écriture");
     // Une lecture en panne n'empêche pas d'écrire : ce n'est pas un abus.
     assert.match(src, /if \(eCadence\) console\.error/, "une panne de la lecture de cadence bloque tous les envois, ou passe sans trace");
@@ -277,7 +278,7 @@ const ligne = (id: string, type: string, data: Record<string, unknown>, read = t
     const iFiltre = src.indexOf("verdictGrossierete(");
     assert.ok(iFiltre > 0 && iFiltre < src.indexOf("const destinataire ="), "le filtre ne couvre plus que les messages entre athlètes");
     assert.match(src.slice(iFiltre, iFiltre + 200), /atts\.map\(\(a\) => a\.name\)/, "les noms de pièces jointes ne sont plus filtrés");
-    assert.match(src, /status: 422 \}/);
+    assert.match(src, /status: 422 \}|"grossierete", 422,/);
     // Et la liste ne part pas dans le navigateur.
     assert.ok(!/social\/moderation/.test(codeNu("src/components/messages/MessageThread.tsx")), "la liste de grossièretés part dans le navigateur");
     assert.ok(!/social\/moderation|supabase/.test(codeNu("src/lib/messages/conversation.ts")), "le module importé par le client tire du code serveur");

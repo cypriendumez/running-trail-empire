@@ -35,6 +35,8 @@ export type CourseEnAttente = {
   corps: {
     title: string; distanceKm: number; durationSeconds: number;
     elevationGain?: number; track?: PointTrace[]; type: string;
+    /** Jour du DÉPART (AAAA-MM-JJ, fuseau du coureur) : une course envoyée le lendemain garde son jour. */
+    date?: string;
   };
   tentatives: number;
 };
@@ -93,17 +95,25 @@ export const retirerAttente = (st: Stockage | null | undefined, id: string): voi
 export async function envoyerAttente(
   st: Stockage | null | undefined,
   envoyer: (corps: CourseEnAttente["corps"]) => Promise<{ ok: boolean; refusee?: boolean }>,
-): Promise<{ envoyees: number; restantes: number }> {
-  let envoyees = 0;
+): Promise<{ envoyees: number; restantes: number; abandonnees: number }> {
+  let envoyees = 0, abandonnees = 0;
   for (const c of lireAttente(st)) {
     let r: { ok: boolean; refusee?: boolean };
     try { r = await envoyer(c.corps); }
     catch { break; } // réseau absent : on garde tout, on réessaiera
     if (r.ok) { retirerAttente(st, c.id); envoyees++; continue; }
-    // Refusée par le serveur : on compte, et on abandonne à la 3e.
-    const maj = lireAttente(st).map((x) => (x.id === c.id ? { ...x, tentatives: x.tentatives + 1 } : x))
+    // ⚠️ UNE PANNE DU SERVEUR (5xx) N'EST PAS UN REFUS (16/12/2026) : elle comptait comme une
+    // tentative refusée, et trois pannes d'affilée JETAIENT la course. On la garde, comme sans
+    // réseau, et on arrête le tour.
+    if (r.refusee !== true) break;
+    // Refusée par le serveur (4xx : course invalide) : on compte, et on abandonne à la 3e.
+    const avant = lireAttente(st);
+    const maj = avant.map((x) => (x.id === c.id ? { ...x, tentatives: x.tentatives + 1 } : x))
       .filter((x) => x.tentatives < 3);
     ecrire(st, CLE_ATTENTE, maj);
+    // ⚠️ UNE COURSE ABANDONNÉE SE COMPTE (16/12/2026) : elle sortait de la file sans un mot,
+    // et le coureur l'attendait dans son historique. L'appelant le dit à l'écran.
+    abandonnees += avant.length - maj.length;
   }
-  return { envoyees, restantes: lireAttente(st).length };
+  return { envoyees, restantes: lireAttente(st).length, abandonnees };
 }
