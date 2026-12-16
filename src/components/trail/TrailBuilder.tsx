@@ -30,9 +30,14 @@ import { calquesDisponibles, fondsDisponibles, type CalqueCarte, type FondCarte,
 import { fondParDefaut } from "@/lib/trail/fondParActivite";
 import { RELIEF, avecCle } from "@/lib/trail/couches";
 import { BtnCarte, ActionCarte, GrosBouton, TiroirModeles } from "@/components/carte/commandesCarte";
+import { dernierePositionCarte, noterPositionCarte } from "@/lib/carte/dernierePosition";
 
 // La même carte qu'« Enregistrer » (vectorielle, MapLibre), chargée seulement côté navigateur.
-const CarteDirect = dynamic(() => import("@/components/ghost-runner/CarteDirect").then((m) => m.CarteDirect), { ssr: false });
+// ⚠️ Pendant son arrivée, le fond beige de la carte (pas un blanc) : la page ne clignote pas.
+const CarteDirect = dynamic(() => import("@/components/ghost-runner/CarteDirect").then((m) => m.CarteDirect), {
+  ssr: false,
+  loading: () => <div aria-hidden="true" className="h-full w-full animate-pulse bg-[#f2f1ed]" />,
+});
 /** La clé MapTiler (publique) : elle décide quels modèles existent (satellite, relief). */
 const CLE_MAPTILER = process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined;
 /** Le relief 3D n'existe qu'avec la clé (cf. lib/trail/couches). */
@@ -159,7 +164,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 type Repere = LatLng & { id: number };
 const COULEUR_DEPART = "#22c55e", COULEUR_ETAPE = "#3b82f6", COULEUR_ARRIVEE = "#ef4444";
 
-export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
+export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }: {
   centre?: { lat: number; lon: number } | null;
   /** Remonte la trace construite, pour que la vue relief l'affiche telle quelle. */
   onTrace?: (points: { lat: number; lon: number }[]) => void;
@@ -173,6 +178,14 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
   const tb = (k: string, p?: Record<string, string | number>) => fillT(d[k] ?? k, p);
   // Traduit les descripteurs de relief des presets (« vallonné »/« plat »/« variable »), garde le reste (distances) intact.
   const tbDesc = (s: string) => d[`desc.${s}`] ?? s;
+  /**
+   * OÙ LA CARTE S'OUVRE, DÈS LA PREMIÈRE IMAGE (15/12/2026) : la dernière position lue sur
+   * CET appareil (arrondie à ≈ 1 km, `lib/carte/dernierePosition`), sinon le centre de la
+   * dernière trace GPS donné par la page. Lu une fois, au montage (composant chargé côté
+   * navigateur seulement : pas d'écart d'hydratation). Le GPS n'est jamais attendu.
+   */
+  // Figé au montage, volontairement : la carte est déjà créée sur ce centre ; un recentrage passe par `allerA`.
+  const [centre] = useState(() => dernierePositionCarte() ?? centrePage ?? null);
   const sectionCarte = useRef<HTMLElement>(null);
 
   /**
@@ -857,6 +870,7 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
       (pos) => {
         const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setMaPosition(p);
+        noterPositionCarte(p.lat, p.lng);
         allerA({ centre: [p.lat, p.lng], zoom: 15 });
       },
       () => toast.error(d["t.gpsDenied"]),
@@ -884,6 +898,11 @@ export function TrailBuilder({ centre, onTrace, exportGpx = false }: {
           if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
           vueAutoFaite.current = true; // le recentrage sur le dernier parcours ne passe plus derrière
           setMaPosition(p);
+          noterPositionCarte(p.lat, p.lng);
+          // La carte s'est ouverte sur la dernière position connue : si l'athlète est toujours
+          // dans le même coin (< 1,5 km), on ne la fait pas voler pour si peu — le point bleu
+          // se pose, la vue (peut-être déjà déplacée par l'athlète) reste.
+          if (centre && distanceKm({ lat: centre.lat, lng: centre.lon }, p) < 1.5) return;
           allerA({ centre: [p.lat, p.lng], zoom: 13 });
         },
         () => { /* position indisponible : la carte garde l'historique, sans message */ },
