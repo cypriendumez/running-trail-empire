@@ -731,6 +731,13 @@ test("causeStable : ni valeur saisie, ni chiffre, ni adresse dans error_logs (do
   assert.equal(causeStable({ message: 'column "weight_kg" of relation "weight_logs" does not exist' }), 'column "weight_kg" of relation "weight_logs" does not exist', "les noms de colonne et de table, utiles au diagnostic, ont disparu");
   assert.equal(causeStable({ message: "value too long for type character varying(80)" }), "value too long for type character varying(#)");
   assert.equal(sansAdresse(causeStable({ message: "duplicate key for jean.dupont@exemple.fr" })), "duplicate key for [adresse]", "une adresse passe dans le journal");
+  // Le vrai message de V8 sur une réponse de l'IA mal formée recopie le texte du modèle.
+  let erreurJson: unknown = null;
+  try { JSON.parse('{"titre": "Footing", "why": tendinite du genou gauche}'); } catch (e) { erreurJson = e; }
+  assert.ok(erreurJson instanceof SyntaxError, "le JSON de test aurait dû être refusé");
+  const cause = causeStable(erreurJson);
+  assert.ok(!/tendinite|genou/.test(cause), `un extrait de la réponse de l'IA (santé) part dans le journal : ${cause}`);
+  assert.equal(cause, "SyntaxError (JSON illisible)");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
