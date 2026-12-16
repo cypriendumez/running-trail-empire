@@ -10,6 +10,9 @@ import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { temperaturesAir, positionHabituelle, enInterieur } from "@/lib/weather/temperatureSeances";
 import { fusionnerMetriquesGarmin, aDesMetriques } from "@/lib/intervals/metriquesGarmin";
+import { aConsenti } from "@/lib/auth/consentement";
+import { classerRefusIntervals, lireListe, plageSynchro, type CodeEchecSynchro } from "@/lib/intervals/echecSynchro";
+import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 
 const BASE = "https://intervals.icu/api/v1";
 
@@ -26,10 +29,22 @@ export async function GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  // Chaque échec porte une CAUSE stable (`code`), que la page traduit dans la langue du
+  // coureur avec ce qu'il peut faire (lib/intervals/echecSynchro). `error` reste en français
+  // pour les journaux et les anciens appelants.
+  const echec = (code: CodeEchecSynchro, error: string, status: number) =>
+    NextResponse.json({ error, code }, { status });
+
+  // ⚠️ PAS DE DONNÉES DE SANTÉ SANS ACCORD EN VIGUEUR (RGPD art. 9). La porte n'existait que
+  // pour les pages (`dashboard/layout`) et les tâches de fond (`lib/auth/accordsComptes`) :
+  // cette route importait FC, VFC et sommeil pour tout compte connecté qui l'appelait — un
+  // onglet resté ouvert après la montée de version de l'accord, ou un appel direct.
+  if (!aConsenti(user.app_metadata)) return echec("accord_sante_requis", "Accord santé requis avant toute synchronisation.", 403);
+
   const url = new URL(req.url);
-  const days = parseInt(url.searchParams.get("days") ?? "14");
-  const oldest = url.searchParams.get("oldest") ?? new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
-  const newest = url.searchParams.get("newest") ?? new Date().toISOString().split("T")[0];
+  const plage = plageSynchro(url.searchParams);
+  if (!plage) return echec("periode_invalide", "Période de synchronisation illisible.", 400);
+  const { oldest, newest } = plage;
 
   // Load credentials: user profile first, then global env vars
   const { data: profile, error: eProfil } = await supabase
@@ -61,16 +76,22 @@ export async function GET(req: Request) {
   }
 
   // ── Fetch ICU data + existing DB workouts in parallel ──────
-  const [activitiesRes, wellnessRes, existingWorkoutsResult] = await Promise.all([
-    fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/activities?oldest=${oldest}&newest=${newest}`, {
-      headers: authHeader(API_KEY),
-    }),
-    fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/wellness?oldest=${oldest}&newest=${newest}`, {
-      headers: authHeader(API_KEY),
-    }),
-    supabase.from("workouts").select("id, date, title, external_id")
-      .eq("user_id", user.id).gte("date", oldest).lte("date", newest),
-  ]);
+  // ⚠️ UNE COUPURE N'EST PAS UNE 500. `fetch` LÈVE quand intervals.icu ne répond pas : la
+  // route tombait, et la page affichait le HTML d'erreur de Next. Le délai borné laisse aussi
+  // le temps de répondre avant que Vercel ne coupe la fonction (une 504 en HTML).
+  const lireIcu = (chemin: string) => fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/${chemin}?oldest=${oldest}&newest=${newest}`, {
+    headers: authHeader(API_KEY), signal: AbortSignal.timeout(20_000),
+  });
+  let activitiesRes: Response, wellnessRes: Response;
+  try {
+    [activitiesRes, wellnessRes] = await Promise.all([lireIcu("activities"), lireIcu("wellness")]);
+  } catch {
+    // Passager par nature (estCoupureReseau) : console seulement, le passage suivant réessaie.
+    console.warn("[intervals/sync] intervals.icu injoignable");
+    return echec("injoignable", "Intervals.icu ne répond pas pour le moment.", 503);
+  }
+  const existingWorkoutsResult = await supabase.from("workouts").select("id, date, title, external_id")
+    .eq("user_id", user.id).gte("date", oldest).lte("date", newest);
 
   // 429 (reçu, ou rendu par `fetchIntervals` pendant une pause) : on transmet le délai au
   // navigateur, qui attend avant de relancer (components/AutoSync).
@@ -79,22 +100,40 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Intervals.icu demande d'attendre avant la prochaine synchronisation.", retryAfter: attente }, { status: 429, headers: { "Retry-After": String(attente) } });
   }
   if (!activitiesRes.ok) {
-    const body = await activitiesRes.text().catch(() => "");
-    return NextResponse.json({
-      error: `Intervals.icu fetch failed (HTTP ${activitiesRes.status})`,
-      detail: body.slice(0, 300),
-      athleteId: ATHLETE_ID,
-    }, { status: 502 });
+    // ⚠️ UN ACCÈS RETIRÉ SE DIT ET SE JOURNALISE (16/12/2026). Le corps brut d'intervals.icu
+    // (souvent du HTML) partait à l'écran, et rien n'atteignait `error_logs` : AutoSync,
+    // l'appelant le plus fréquent, ne lit pas les erreurs. Un refus durable (401/403, 404, 500)
+    // part au journal une fois par jour ; un incident passager (502/503/504) non :
+    // `estErreurTransitoire` tranche sur le STATUT (lib/intervals/echecSynchro).
+    const { code, passager } = classerRefusIntervals(activitiesRes.status);
+    if (!passager) {
+      await journaliserEchecUneFois(null, {
+        source: "synchro", userId: user.id, url: "/api/intervals/sync",
+        message: `Synchronisation refusée par intervals.icu (HTTP ${activitiesRes.status})`,
+      });
+    }
+    return echec(code, code === "acces_retire"
+      ? "Intervals.icu refuse l'accès : autorise de nouveau Pacevo."
+      : `Intervals.icu a répondu une erreur (HTTP ${activitiesRes.status}).`, passager ? 503 : 502);
   }
 
-  const activities: IntervalsActivity[] = await activitiesRes.json();
+  // ⚠️ UNE RÉPONSE ILLISIBLE N'EST PAS « 0 SÉANCE », ET NE FAIT PAS TOMBER LA ROUTE.
+  // `res.json()` levait sur une page HTML ou un JSON tronqué : 500 de Next.
+  const lues = await lireListe<IntervalsActivity>(activitiesRes);
+  if (!lues) {
+    await journaliserEchecUneFois(null, { source: "synchro", userId: user.id, url: "/api/intervals/sync", message: "Réponse d'intervals.icu illisible (activités)" });
+    return echec("reponse_illisible", "Intervals.icu a renvoyé une réponse illisible.", 502);
+  }
+  const activities: IntervalsActivity[] = lues;
   let synced = { workouts: 0, hrv: 0, sleep: 0 };
   const syncErrors: string[] = [];
   // ⚠️ UN BIEN-ÊTRE REFUSÉ N'EST PAS « AUCUNE MESURE ». Un 4xx/5xx d'intervals.icu donnait
   // une liste vide sans un mot : ni VFC ni sommeil importés, et le coach lisait « pas de
   // mesure ». On continue avec les séances, mais on le dit.
-  const wellness: IntervalsWellness[] = wellnessRes.ok ? await wellnessRes.json() : [];
+  const wellnessLu = wellnessRes.ok ? await lireListe<IntervalsWellness>(wellnessRes) : null;
+  const wellness: IntervalsWellness[] = wellnessLu ?? [];
   if (!wellnessRes.ok) syncErrors.push(`Bien-être intervals.icu : HTTP ${wellnessRes.status}`);
+  else if (!wellnessLu) syncErrors.push("Bien-être intervals.icu : réponse illisible");
   let freshWorkouts = 0;   // insertions uniquement (cf. plus bas)
 
   // ── Sync activities → workouts ──────────────────────────────
@@ -174,9 +213,22 @@ export async function GET(req: Request) {
       } else {
         // Le lot est repris séance par séance : c'est la cause de CHAQUE refus qui compte.
         for (const p of toInsert) {
-          const { error: e2 } = await supabase.from("workouts").insert(p);
+          const { error: eInsert } = await supabase.from("workouts").insert(p);
+          let e2 = eInsert;
+          // ⚠️ 23505 : la séance EXISTE déjà (index unique user_id, external_id). Deux
+          // synchronisations se sont croisées — double clic sur « Synchroniser », la page et
+          // AutoSync, ou l'alerte d'intervals.icu. Ce n'est ni un refus ni une nouveauté : on
+          // met à jour la ligne existante, comme `syncUser`. Sans cela, l'écran affichait une
+          // « erreur » et le journal un faux refus à chaque croisement.
+          if (e2?.code === "23505" && p.external_id) {
+            const { error: eDejaLa } = await supabase.from("workouts").update(p)
+              .eq("user_id", user.id).eq("external_id", String(p.external_id));
+            if (!eDejaLa) { freshWorkouts--; synced.workouts++; continue; }
+            e2 = eDejaLa;
+          }
           if (!e2) synced.workouts++;
-          else syncErrors.push(`${p.date} « ${p.title} » : ${e2.code ?? "?"} ${e2.message}`);
+          // Une séance refusée n'est pas « du neuf » : elle ne doit pas republier le plan.
+          else { freshWorkouts--; syncErrors.push(`${p.date} « ${p.title} » : ${e2.code ?? "?"} ${e2.message}`); }
         }
       }
     }

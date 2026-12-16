@@ -6,7 +6,10 @@ import { Watch, RefreshCw, CheckCircle2, Activity, Zap, Heart, Moon, Battery, Al
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { DonneesDemandees } from "@/components/intervals/DonneesDemandees";
 import { EVENEMENT_SYNCHRO, demanderPremierImport } from "@/lib/intervals/premierImport";
-import { SY, SY_NODES, fillY } from "./syncI18n";
+import { SY, SY_NODES, SY_ETAT, fillY } from "./syncI18n";
+import { actionPour, codeDeReponse, type CodeEchecSynchro } from "@/lib/intervals/echecSynchro";
+import { avecUnite, nombre } from "@/lib/intervals/affichageSeance";
+import { formatDateCivile } from "@/lib/time/fuseau";
 import { cleanActivityName } from "@/lib/utils/activityName";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -90,16 +93,44 @@ export default function SyncPage() {
   const d = SY[lang] ?? SY.fr;
   const ty = (k: string, p?: Record<string, string | number>) => fillY(d[k] ?? k, p);
   const nodes = SY_NODES[lang] ?? SY_NODES.fr;
+  const e = SY_ETAT[lang as keyof typeof SY_ETAT] ?? SY_ETAT.fr;
+  /** « il y a 3 min », « hier »… dans la langue du coureur. Rendu dans le navigateur seulement
+   *  (valeurs lues après le chargement) : pas d'écart serveur/navigateur (#418). */
+  const quand = (iso: string): string => {
+    const t = Date.parse(iso);
+    if (Number.isNaN(t)) return "—";
+    const s = Math.round((t - Date.now()) / 1000);
+    const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+    const a = Math.abs(s);
+    if (a < 60) return rtf.format(Math.min(0, s), "second");
+    if (a < 3600) return rtf.format(Math.round(s / 60), "minute");
+    if (a < 86400) return rtf.format(Math.round(s / 3600), "hour");
+    if (a < 7 * 86400) return rtf.format(Math.round(s / 86400), "day");
+    return new Date(t).toLocaleDateString(lang, { day: "numeric", month: "long" });
+  };
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState(0); // 0-100
   const [syncResult, setSyncResult] = useState<SyncStats | null>(null);
-  const [syncError, setSyncError] = useState<string | null>(null);
+  // Une CAUSE, traduite à l'affichage, jamais le texte français de la route (16/12/2026).
+  const [syncError, setSyncError] = useState<CodeEchecSynchro | null>(null);
+  // ⚠️ DOUBLE CLIC : `setSyncing(true)` ne désactive le bouton qu'au rendu suivant ; deux clics
+  // rapprochés lançaient deux synchronisations qui se croisaient. Le verrou est synchrone.
+  const syncEnCours = useRef(false);
+  const [donneesIllisibles, setDonneesIllisibles] = useState(false);
+  const [credsIllisibles, setCredsIllisibles] = useState(false);
+  const [disconnectEchec, setDisconnectEchec] = useState(false);
+  // Quand la dernière séance de montre est ARRIVÉE (`/api/intervals/status`), et la dernière
+  // vérification réussie de ce navigateur (AutoSync). Mesures, jamais une valeur par défaut.
+  const [derniereSeance, setDerniereSeance] = useState<{ recueLe: string; date: string } | null | "illisible" | undefined>(undefined);
+  const [derniereVerif, setDerniereVerif] = useState<number | null>(null);
   const [days, setDays] = useState(30);
   const [activities, setActivities] = useState<RecentActivity[]>([]);
   const [wellness, setWellness] = useState<WellnessDay[]>([]);
   const [metriqueVfc, setMetriqueVfc] = useState<"rmssd" | "sdnn" | null>(null);
-  const [loadingData, setLoadingData] = useState(false);
+  // ⚠️ `true` DÈS LE PREMIER RENDU (16/12/2026) : à `false`, la page affichait « Aucune activité —
+  // synchronisez » pendant les 3 à 8 s du premier chargement, à un coureur qui en a 186.
+  const [loadingData, setLoadingData] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"activities" | "wellness" | "setup">("activities");
 
@@ -128,6 +159,8 @@ export default function SyncPage() {
         const d = await r.json();
         if (g !== generationStatut.current) return;
         setConfigured(d.configured ?? false); setOauth(d.oauth === true);
+        setDerniereSeance(d.derniereSeance === "illisible" || d.derniereSeance === null || (d.derniereSeance && typeof d.derniereSeance.recueLe === "string") ? d.derniereSeance : undefined);
+        try { const v = Number(localStorage.getItem("rte_last_auto_sync")); setDerniereVerif(v > 0 ? v : null); } catch { /* stockage refusé */ }
       })
       .catch(() => {
         if (g !== generationStatut.current) return;
@@ -140,12 +173,14 @@ export default function SyncPage() {
   useEffect(() => {
     checkStatus();
     // Load existing credentials (masked)
+    // ⚠️ Une réponse ratée n'est pas « aucun identifiant » : l'écran le dit.
     fetch("/api/intervals/credentials")
-      .then(r => r.json())
-      .then(d => {
+      .then(async r => {
+        if (!r.ok) throw new Error(String(r.status));
+        const d = await r.json();
         setExistingCreds({ athleteId: d.athleteId, apiKeyMasked: d.apiKeyMasked, mode: d.mode ?? null, coupee: d.coupee === true });
       })
-      .catch(() => {});
+      .catch(() => setCredsIllisibles(true));
   }, []);
 
   // Retour de l'écran d'autorisation d'intervals.icu : on lit le statut, puis l'adresse
@@ -166,7 +201,11 @@ export default function SyncPage() {
 
   async function handleDeleteCredentials() {
     if (!confirm(d["cf.delete"])) return;
-    await fetch("/api/intervals/credentials", { method: "DELETE" });
+    setDisconnectEchec(false);
+    // ⚠️ La réponse est LUE : un refus laissait l'écran dire « déconnecté » alors que la
+    // montre restait reliée (identifiants toujours en base).
+    const ok = await fetch("/api/intervals/credentials", { method: "DELETE" }).then(r => r.ok).catch(() => false);
+    if (!ok) { setDisconnectEchec(true); return; }
     setExistingCreds(null);
     checkStatus();
   }
@@ -174,14 +213,21 @@ export default function SyncPage() {
   // Load recent data from Supabase
   const loadData = useCallback(async () => {
     setLoadingData(true);
+    // ⚠️ UNE PANNE N'EST PAS « AUCUNE ACTIVITÉ » (16/12/2026) : une réponse ratée laissait la
+    // liste vide et « synchronisez pour importer vos données » — le coureur relançait une
+    // synchro qui n'y pouvait rien. Elle s'affiche maintenant comme une panne.
+    let panne = false;
     try {
       const [actRes, wellRes] = await Promise.all([
         fetch(`/api/intervals/data?type=activities&days=${days}`),
         fetch(`/api/intervals/data?type=wellness&days=${days}`),
       ]);
-      if (actRes.ok) { const d = await actRes.json(); setActivities(d.activities ?? []); }
-      if (wellRes.ok) { const d = await wellRes.json(); setWellness(d.wellness ?? []); setMetriqueVfc(d.metriqueVfc ?? null); }
+      if (actRes.ok) { const d = await actRes.json(); setActivities(d.activities ?? []); } else panne = true;
+      if (wellRes.ok) { const d = await wellRes.json(); setWellness(d.wellness ?? []); setMetriqueVfc(d.metriqueVfc ?? null); } else panne = true;
+    } catch {
+      panne = true;
     } finally {
+      setDonneesIllisibles(panne);
       setLoadingData(false);
     }
   }, [days]);
@@ -199,6 +245,8 @@ export default function SyncPage() {
   }, [loadData]);
 
   async function handleSync() {
+    if (syncEnCours.current) return;
+    syncEnCours.current = true;
     setSyncing(true);
     setSyncError(null);
     setSyncResult(null);
@@ -210,7 +258,10 @@ export default function SyncPage() {
     const now = new Date();
     for (let offset = 0; offset < days; offset += CHUNK) {
       const chunkDays = Math.min(CHUNK, days - offset);
-      const newest = new Date(now.getTime() - offset * 86400000);
+      // ⚠️ La tranche la plus récente va jusqu'au LENDEMAIN UTC : `newest` est un jour local
+      // pour intervals.icu, et une sortie courue juste après minuit à Paris porte encore la
+      // veille en UTC (même règle que lib/intervals/echecSynchro › plageSynchro).
+      const newest = new Date(now.getTime() - (offset === 0 ? -1 : offset) * 86400000);
       const oldest = new Date(now.getTime() - (offset + chunkDays) * 86400000);
       chunks.unshift({
         oldest: oldest.toISOString().split("T")[0],
@@ -220,48 +271,64 @@ export default function SyncPage() {
 
     const totals = { workouts: 0, hrv: 0, sleep: 0 };
     const allErrors: string[] = [];
+    let echecSync: CodeEchecSynchro | null = null;
+    let faites = 0;
 
     try {
       for (let i = 0; i < chunks.length; i++) {
         const { oldest, newest } = chunks[i];
-        const res = await fetch(`/api/intervals/sync?oldest=${oldest}&newest=${newest}`);
-        const data = await res.json();
-        // 429 : intervals.icu demande d'attendre. Le message de la route est en français seulement.
-        if (res.status === 429) throw new Error(d["err.pause"]);
-        if (!res.ok) throw new Error(data.error ?? d["err.sync"]);
-        // « Pas de montre » se répond maintenant 200 avec un drapeau (ce n'est pas une
-        // panne) : on affiche quand même le message, l'utilisateur a cliqué exprès.
-        if (data.configured === false) throw new Error(d["err.notConfigured"] ?? d["err.sync"]);
+        let res: Response;
+        try { res = await fetch(`/api/intervals/sync?oldest=${oldest}&newest=${newest}`); }
+        catch { echecSync = "serveur"; break; }
+        // ⚠️ Le corps peut ne PAS être du JSON (504 de Vercel en HTML) : `res.json()` levait, et
+        // l'écran affichait « SyntaxError: Unexpected token '<' ».
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) { echecSync = codeDeReponse(res.status, data); break; }
+        // « Pas de montre » se répond 200 avec un drapeau (ce n'est pas une panne) : on bascule
+        // sur l'invitation à relier la montre, l'utilisateur a cliqué exprès.
+        if (data.configured === false) { setConfigured(false); break; }
         totals.workouts += data.synced?.workouts ?? 0;
         totals.hrv += data.synced?.hrv ?? 0;
         totals.sleep += data.synced?.sleep ?? 0;
         if (data.errors?.length) allErrors.push(...data.errors);
+        faites++;
         setSyncProgress(Math.round(((i + 1) / chunks.length) * 100));
       }
 
-      setSyncResult({ ...totals, errors: allErrors });
-      setLastSyncTime(new Date().toLocaleString(lang));
-      await loadData();
-    } catch (e) {
-      setSyncError(String(e).replace("Error: ", ""));
+      // Ce qui a été importé avant l'échec reste dit : on ne cache pas un succès partiel.
+      if (faites > 0) {
+        setSyncResult({ ...totals, errors: allErrors });
+        setLastSyncTime(new Date().toLocaleString(lang));
+        try { localStorage.setItem("rte_last_auto_sync", String(Date.now())); } catch { /* stockage refusé */ }
+        setDerniereVerif(Date.now());
+      }
+      setSyncError(echecSync);
+      if (faites > 0) { await loadData(); checkStatus(); }
+    } catch {
+      setSyncError("serveur");
     } finally {
+      syncEnCours.current = false;
       setSyncing(false);
     }
   }
 
-  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function handleFileUpload(ev: React.ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0];
     if (!file) return;
     const formData = new FormData();
     formData.append("file", file);
     try {
       const res = await fetch("/api/intervals/import-gpx", { method: "POST", body: formData });
-      const data = await res.json();
-      if (res.ok) {
+      // Le corps peut ne pas être du JSON (504 en HTML) ; la cause se traduit, jamais le texte
+      // français de la route (16/12/2026).
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
         alert(ty("al.imported", { name: data.name ?? file.name }));
         loadData();
       } else {
-        alert(ty("al.importErr", { e: data.error }));
+        const cle = `gpx.${String(data?.code ?? "")}` as keyof typeof e;
+        const cause = cle in e ? e[cle] : data?.code === "session" ? e["err.session"] : data?.code === "accord_sante_requis" ? e["err.accord_sante_requis"] : d["al.importFail"];
+        alert(cause);
       }
     } catch {
       alert(d["al.importFail"]);
@@ -304,6 +371,31 @@ export default function SyncPage() {
              d["st.notConfigured"]}
           </div>
         </div>
+
+        {/* ── Où en est la connexion, pour un débutant (16/12/2026) ──
+            « Connecté » ne disait pas si ça marchait : on montre QUAND la dernière séance est
+            arrivée, et la dernière vérification de ce navigateur. Sans montre, on dit quoi faire. */}
+        {configured === true && (
+          <div role="status" className="rounded-2xl border border-zinc-200/70 bg-white px-4 py-3 text-sm text-zinc-600">
+            <p className="font-medium text-zinc-800">
+              {derniereSeance === "illisible" ? e["st.lastSeanceIllisible"]
+                : derniereSeance ? fillY(e["st.lastSeance"], { t: quand(derniereSeance.recueLe) })
+                : derniereSeance === null ? e["st.noSeance"] : null}
+            </p>
+            {derniereVerif != null && <p className="mt-0.5 text-xs text-zinc-500">{fillY(e["st.lastCheck"], { t: quand(new Date(derniereVerif).toISOString()) })}</p>}
+            <p className="mt-1 text-xs text-zinc-500">{e["st.auto"]}</p>
+          </div>
+        )}
+        {configured === false && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p className="font-semibold">{e["nc.title"]}</p>
+            <p className="mt-1">{e["nc.desc"]}</p>
+            <button type="button" onClick={() => setActiveTab("setup")}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700">
+              <Watch aria-hidden="true" className="h-4 w-4" /> {e["nc.cta"]}
+            </button>
+          </div>
+        )}
 
         {/* ── Sync bar ── */}
         <div className="rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_14px_36px_-22px_rgba(16,24,40,0.18)]">
@@ -362,16 +454,32 @@ export default function SyncPage() {
           )}
 
           {syncError && (
-            <div className="mt-3 flex items-center gap-2 text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              {syncError}
+            <div role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+              <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p>{e[`err.${syncError}`]}</p>
+                {/* Ce que le coureur peut FAIRE : jamais un message sans issue. */}
+                {(() => {
+                  const action = actionPour(syncError);
+                  const cls = "mt-2 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700";
+                  if (action === "relier") return <button type="button" className={cls} onClick={() => setActiveTab("setup")}><Link2 aria-hidden="true" className="h-3.5 w-3.5" /> {e["act.relier"]}</button>;
+                  if (action === "reconnecter") return <a className={cls} href="/login">{e["act.reconnecter"]}</a>;
+                  if (action === "consentir") return <a className={cls} href="/consentement?next=/dashboard/sync">{e["act.consentir"]}</a>;
+                  if (action === "reessayer") return <button type="button" className={cls} onClick={handleSync} disabled={syncing}><RefreshCw aria-hidden="true" className="h-3.5 w-3.5" /> {e["act.reessayer"]}</button>;
+                  return null;
+                })()}
+              </div>
             </div>
           )}
 
-          {/* Sync errors (if any) */}
+          {/* Écritures refusées : dites simplement, le détail technique replié pour le support. */}
           {syncResult && syncResult.errors && syncResult.errors.length > 0 && (
-            <div className="mt-3 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-xs text-red-700">
-              <span className="font-semibold">{ty("r.errors", { n: syncResult.errors.length })}</span>{syncResult.errors[0]}
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+              <p className="font-semibold">{fillY(e["r.partial"], { n: syncResult.errors.length })}</p>
+              <details className="mt-1">
+                <summary className="cursor-pointer">{e["r.details"]}</summary>
+                <p className="mt-1 break-words font-mono">{syncResult.errors[0]}</p>
+              </details>
             </div>
           )}
         </div>
@@ -417,7 +525,8 @@ export default function SyncPage() {
         )}
 
         {/* ── Tabs ── */}
-        <div className="flex w-fit gap-1 rounded-2xl bg-zinc-100/80 p-1 ring-1 ring-zinc-200/60">
+        {/* 375 px : trois colonnes égales (« Wohlbefinden », « Configuración » débordaient de 65 px). */}
+        <div className="grid w-full grid-cols-3 gap-1 rounded-2xl bg-zinc-100/80 p-1 ring-1 ring-zinc-200/60 sm:flex sm:w-fit">
           {([
             { key: "activities", label: d["tab.activities"], icon: Activity },
             { key: "wellness", label: d["tab.wellness"], icon: Heart },
@@ -426,9 +535,9 @@ export default function SyncPage() {
             const active = activeTab === key;
             return (
               <button key={key} onClick={() => setActiveTab(key)}
-                className={`relative flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${active ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-700"}`}>
+                className={`relative flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-1.5 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm ${active ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-700"}`}>
                 {active && <motion.span layoutId="sync-tab-pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} className="absolute inset-0 rounded-xl bg-white shadow-sm" />}
-                <span className="relative flex items-center gap-1.5"><Icon className="h-4 w-4" />{label}</span>
+                <span className="relative flex min-w-0 items-center gap-1.5"><Icon aria-hidden="true" className="hidden h-4 w-4 flex-shrink-0 sm:block" /><span className="truncate">{label}</span></span>
               </button>
             );
           })}
@@ -452,11 +561,16 @@ export default function SyncPage() {
             </div>
 
             {/* Activities list */}
-            {loadingData ? (
-              <div className="flex justify-center py-12">
-                <RefreshCw className="w-6 h-6 animate-spin text-zinc-300" />
+            {donneesIllisibles && !loadingData && (
+              <div role="alert" className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0" /> {e["err.donnees"]}
               </div>
-            ) : activities.length === 0 ? (
+            )}
+            {loadingData ? (
+              <div aria-busy="true" aria-label={d["syncing"]} className="space-y-2">
+                {[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-zinc-100" />)}
+              </div>
+            ) : activities.length === 0 && donneesIllisibles ? null : activities.length === 0 ? (
               <div className="flex flex-col items-center rounded-2xl border border-zinc-200 bg-white py-16 text-center">
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-50 ring-1 ring-zinc-100"><Activity className="h-7 w-7 text-zinc-300" /></div>
                 <p className="mt-3 text-sm text-zinc-400">{d["act.empty"]}</p>
@@ -473,7 +587,7 @@ export default function SyncPage() {
                   <div className="grid grid-cols-3 gap-3">
                     <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 text-center">
                       <Activity className="mx-auto mb-1.5 h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} />
-                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{Math.round(totalKm)}</div>
+                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{nombre(totalKm, lang)}</div>
                       <div className="text-xs text-zinc-500">km</div>
                     </div>
                     <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 text-center">
@@ -497,16 +611,16 @@ export default function SyncPage() {
                 <div className="divide-y divide-zinc-50">
                   {activities.map((act, i) => (
                     <motion.div key={act.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.02, 0.25), duration: 0.2 }}
-                      className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-zinc-50">
+                      className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-zinc-50 sm:gap-4 sm:px-5">
                       <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-600">{(() => { const I = activityIcon(act.type); return <I className="h-5 w-5" />; })()}</span>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-zinc-900 truncate">{cleanActivityName(act.name) || act.type || d["act.fallback"]}</p>
-                        <p className="text-xs text-zinc-400">{act.date}</p>
+                        <p className="text-xs text-zinc-400">{act.date ? formatDateCivile(act.date, lang, { weekday: "short", day: "numeric", month: "short" }) : ""}</p>
                       </div>
-                      <div className="flex items-center gap-5 text-xs text-zinc-500">
+                      <div className="flex flex-shrink-0 items-center gap-3 text-xs text-zinc-500 sm:gap-5">
                         {act.distance_km && (
                           <div className="text-center">
-                            <div className="font-semibold text-zinc-800">{act.distance_km.toFixed(1)}</div>
+                            <div className="font-semibold text-zinc-800">{nombre(act.distance_km, lang, 1)}</div>
                             <div>km</div>
                           </div>
                         )}
@@ -523,29 +637,29 @@ export default function SyncPage() {
                           </div>
                         )}
                         {act.tss && (
-                          <div className="text-center">
+                          <div className="hidden text-center sm:block">
                             <div className="font-semibold tabular-nums text-zinc-900">{act.tss}</div>
                             <div>TSS</div>
                           </div>
                         )}
                         {act.training_effect && (
-                          <div className={`text-center font-semibold ${act.training_effect >= 4 ? "text-red-500" : act.training_effect >= 3 ? "text-orange-500" : "text-emerald-500"}`}>
-                            <div>{act.training_effect.toFixed(1)}</div>
+                          <div className={`hidden text-center font-semibold sm:block ${act.training_effect >= 4 ? "text-red-500" : act.training_effect >= 3 ? "text-orange-500" : "text-emerald-500"}`}>
+                            <div>{nombre(act.training_effect, lang, 1)}</div>
                             <div className="font-normal">TE</div>
                           </div>
                         )}
                       </div>
                       {/* Biomechanics badge */}
                       {(act.vertical_oscillation_cm || act.ground_contact_time_ms) && (
-                        <div className="flex gap-1.5">
+                        <div className="hidden gap-1.5 md:flex">
                           {act.vertical_oscillation_cm && (
                             <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium">
-                              {act.vertical_oscillation_cm.toFixed(1)}cm osc
+                              {avecUnite(act.vertical_oscillation_cm, "cm", lang, 1)} osc
                             </span>
                           )}
                           {act.ground_contact_time_ms && (
                             <span className="px-2 py-0.5 bg-zinc-100 text-zinc-600 rounded-md text-xs font-medium">
-                              {act.ground_contact_time_ms}ms GCT
+                              {avecUnite(act.ground_contact_time_ms, "ms", lang)} GCT
                             </span>
                           )}
                         </div>
@@ -562,11 +676,16 @@ export default function SyncPage() {
         {/* ── Wellness tab ── */}
         {activeTab === "wellness" && (
           <div className="space-y-4">
-            {loadingData ? (
-              <div className="flex justify-center py-12">
-                <RefreshCw className="w-6 h-6 animate-spin text-zinc-300" />
+            {donneesIllisibles && !loadingData && (
+              <div role="alert" className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0" /> {e["err.donnees"]}
               </div>
-            ) : wellness.length === 0 ? (
+            )}
+            {loadingData ? (
+              <div aria-busy="true" aria-label={d["syncing"]} className="space-y-2">
+                {[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-zinc-100" />)}
+              </div>
+            ) : wellness.length === 0 && donneesIllisibles ? null : wellness.length === 0 ? (
               <div className="bg-white rounded-2xl border border-zinc-200 py-16 text-center">
                 <Heart className="w-10 h-10 text-zinc-200 mx-auto mb-3" />
                 <p className="text-zinc-400 text-sm">{d["well.empty"]}</p>
@@ -607,13 +726,13 @@ export default function SyncPage() {
                         return (
                           <tr key={w.date} className="hover:bg-zinc-50 transition-colors">
                             <td className="px-5 py-3 text-zinc-700 font-medium">
-                              {new Date(w.date + "T12:00:00").toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "short" })}
+                              {formatDateCivile(w.date, lang, { weekday: "short", day: "numeric", month: "short" })}
                             </td>
                             <td className="px-3 py-3 text-center">
-                              {w.hrv ? <span className={`font-semibold ${etat?.valeur ?? "text-zinc-700"}`}>{w.hrv} ms</span> : <span className="text-zinc-300">—</span>}
+                              {w.hrv ? <span className={`font-semibold ${etat?.valeur ?? "text-zinc-700"}`}>{avecUnite(w.hrv, "ms", lang)}</span> : <span className="text-zinc-300">—</span>}
                             </td>
                             <td className="px-3 py-3 text-center">
-                              {w.sleep_h ? <span className="font-semibold text-zinc-800">{w.sleep_h.toFixed(1)}h</span> : <span className="text-zinc-300">—</span>}
+                              {w.sleep_h ? <span className="font-semibold text-zinc-800">{avecUnite(w.sleep_h, "h", lang, 1)}</span> : <span className="text-zinc-300">—</span>}
                             </td>
                             <td className="px-3 py-3 text-center">
                               {w.sleep_score ? (
@@ -626,7 +745,7 @@ export default function SyncPage() {
                               {w.body_battery ? <span className="font-semibold tabular-nums text-zinc-900">{w.body_battery}</span> : <span className="text-zinc-300">—</span>}
                             </td>
                             <td className="px-3 py-3 text-center">
-                              {w.spo2 ? <span className="font-medium text-zinc-700">{w.spo2.toFixed(1)}%</span> : <span className="text-zinc-300">—</span>}
+                              {w.spo2 ? <span className="font-medium text-zinc-700">{avecUnite(w.spo2, "%", lang, 1)}</span> : <span className="text-zinc-300">—</span>}
                             </td>
                             <td className="px-3 py-3 text-center">
                               {state && <span className={`px-2 py-0.5 rounded-lg text-xs font-semibold ${state.color}`}>{state.label}</span>}
@@ -646,6 +765,12 @@ export default function SyncPage() {
         {activeTab === "setup" && (
           <div className="space-y-4">
 
+            {credsIllisibles && (
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.creds"]}</p>
+            )}
+            {disconnectEchec && (
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{e["err.disconnect"]}</p>
+            )}
             {/* ── Already connected banner ── */}
             {configured && existingCreds?.athleteId && (
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex items-center gap-4">

@@ -3,19 +3,28 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { COLONNES_VFC, serieVfc } from "@/lib/health/vfc";
+import { aConsenti } from "@/lib/auth/consentement";
 
 export async function GET(req: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Données de santé (FC, VFC, sommeil) : pas sans accord en vigueur (RGPD art. 9).
+  if (!aConsenti(user.app_metadata)) return NextResponse.json({ error: "Accord santé requis.", code: "accord_sante_requis" }, { status: 403 });
 
   const url = new URL(req.url);
   const type = url.searchParams.get("type") ?? "activities";
-  const days = parseInt(url.searchParams.get("days") ?? "30");
+  // `days=abc` donnait `new Date(NaN).toISOString()`, qui LÈVE : une 500 de Next.
+  const brut = Number(url.searchParams.get("days") ?? "30");
+  const days = Number.isInteger(brut) && brut >= 1 ? Math.min(brut, 3650) : 30;
+  // ⚠️ UNE LECTURE RATÉE N'EST PAS « AUCUNE SÉANCE » (16/12/2026). L'erreur n'était pas lue :
+  // une panne affichait « Aucune activité — synchronisez », et le coureur relançait une
+  // synchro qui n'y pouvait rien. 503 : la page dit « illisible pour le moment ».
+  const illisible = () => NextResponse.json({ error: "Tes données sont momentanément illisibles.", code: "base_illisible" }, { status: 503 });
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
   if (type === "activities") {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("workouts")
       .select(`
         id, title, type, date, duration_seconds, distance_km,
@@ -27,6 +36,7 @@ export async function GET(req: Request) {
       .gte("date", since)
       .order("date", { ascending: false })
       .limit(Math.min(days * 3, 2000));
+    if (error) return illisible();
 
     const activities = (data ?? []).map(w => ({
       id: w.id,
@@ -53,6 +63,8 @@ export async function GET(req: Request) {
       supabase.from("hrv_data").select(COLONNES_VFC).eq("user_id", user.id).gte("date", since).order("date", { ascending: false }).limit(Math.min(days, 2000)),
       supabase.from("sleep_data").select("date, total_sleep_min, sleep_score, body_battery_end, spo2_avg").eq("user_id", user.id).gte("date", since).order("date", { ascending: false }).limit(Math.min(days, 2000)),
     ]);
+
+    if (hrvRes.error || sleepRes.error) return illisible();
 
     // UNE seule mesure de VFC (rMSSD, ou SDNN d'Apple Watch) : la colonne montre la valeur
     // et l'état DANS cette mesure, face à la base de l'athlète (lib/health/vfc). Un jour

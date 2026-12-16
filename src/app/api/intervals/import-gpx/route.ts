@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { aujourdhui, jourCivil, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { sportDuGpx, idExterneGpx, parseGPX } from "@/lib/intervals/gpx";
+import { aConsenti } from "@/lib/auth/consentement";
+import { journaliserEchec } from "@/lib/journal/echecServeur";
 
 export const runtime = "nodejs";
 
@@ -19,15 +21,19 @@ function haversine(a: { lat: number; lng: number }, b: { lat: number; lng: numbe
 export async function POST(req: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Unauthorized", code: "session" }, { status: 401 });
+  // Une séance (FC, trace GPS) est une donnée de santé : pas sans accord en vigueur (RGPD art. 9).
+  if (!aConsenti(user.app_metadata)) return NextResponse.json({ error: "Accord santé requis.", code: "accord_sante_requis" }, { status: 403 });
 
-  const formData = await req.formData();
-  const file = formData.get("file") as File | null;
-  if (!file) return NextResponse.json({ error: "No file" }, { status: 400 });
+  // `code` : la page traduit la cause dans la langue du coureur (`gpx.<code>`, syncI18n).
+  // Le texte `error` reste en français pour les journaux.
+  const formData = await req.formData().catch(() => null);
+  const file = formData?.get("file") as File | null;
+  if (!file || typeof file === "string") return NextResponse.json({ error: "No file", code: "sans_fichier" }, { status: 400 });
 
   const ext = file.name.split(".").pop()?.toLowerCase();
   if (ext !== "gpx") {
-    return NextResponse.json({ error: "Seuls les fichiers GPX sont supportés pour l'instant" }, { status: 400 });
+    return NextResponse.json({ error: "Seuls les fichiers GPX sont supportés pour l'instant", code: "format" }, { status: 400 });
   }
 
   const xml = await file.text();
@@ -36,7 +42,7 @@ export async function POST(req: Request) {
   // Un fichier sans aucun point ni repère n'est pas un GPX (les séances sans trace, en salle,
   // sont refusées juste après : sans heures de passage, ni durée ni date réelles).
   if (points.length === 0 && !xml.includes("<trkpt") && !xml.includes("<wpt")) {
-    return NextResponse.json({ error: "Fichier GPX invalide ou vide" }, { status: 400 });
+    return NextResponse.json({ error: "Fichier GPX invalide ou vide", code: "invalide" }, { status: 400 });
   }
 
   // ⚠️ UNE SÉANCE SANS TRACE NI HEURES DE PASSAGE N'EST PAS UNE SÉANCE (08/11/2026). Sans
@@ -45,10 +51,10 @@ export async function POST(req: Request) {
   // datée d'aujourd'hui, entrait dans le volume et les records comme une mesure. Un
   // itinéraire préparé (sans heures) n'est pas une activité : on le dit.
   if (points.length < 2) {
-    return NextResponse.json({ error: "Ce fichier ne contient pas de trace d'activité (aucun point de passage)." }, { status: 400 });
+    return NextResponse.json({ error: "Ce fichier ne contient pas de trace d'activité (aucun point de passage).", code: "sans_points" }, { status: 400 });
   }
   if (!points[0].time || !points[points.length - 1].time) {
-    return NextResponse.json({ error: "Ce fichier n'a pas d'heures de passage : sans durée ni date réelles, la séance fausserait ton volume et tes records. Exporte l'activité enregistrée par ta montre, pas un itinéraire." }, { status: 400 });
+    return NextResponse.json({ error: "Ce fichier n'a pas d'heures de passage : sans durée ni date réelles, la séance fausserait ton volume et tes records. Exporte l'activité enregistrée par ta montre, pas un itinéraire.", code: "sans_heures" }, { status: 400 });
   }
 
   // Calculate distance
@@ -83,8 +89,8 @@ export async function POST(req: Request) {
     const { data: deja, error: eDeja } = await supabase.from("workouts").select("id")
       .eq("user_id", user.id).eq("external_id", externalId).limit(1).maybeSingle();
     // Sans réponse, on ne sait pas si elle est déjà là : l'insérer pourrait la doubler.
-    if (eDeja) return NextResponse.json({ error: "Vérification impossible pour le moment, réessaie dans un instant." }, { status: 503 });
-    if (deja) return NextResponse.json({ error: "Cette activité est déjà importée." }, { status: 409 });
+    if (eDeja) return NextResponse.json({ error: "Vérification impossible pour le moment, réessaie dans un instant.", code: "illisible" }, { status: 503 });
+    if (deja) return NextResponse.json({ error: "Cette activité est déjà importée.", code: "deja" }, { status: 409 });
   }
 
   const { data, error } = await supabase.from("workouts").insert({
@@ -104,6 +110,11 @@ export async function POST(req: Request) {
     .select()
     .single();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // ⚠️ Le message brut de la base partait à l'écran (en anglais), et nulle part ailleurs.
+  if (error) {
+    if (error.code === "23505") return NextResponse.json({ error: "Cette activité est déjà importée.", code: "deja" }, { status: 409 });
+    await journaliserEchec(null, { source: "import-gpx", userId: user.id, url: "/api/intervals/import-gpx", message: `Séance GPX refusée : ${error.code ?? "?"} ${error.message}` });
+    return NextResponse.json({ error: "Import refusé par la base.", code: "refus" }, { status: 500 });
+  }
   return NextResponse.json({ ok: true, name, distanceKm, elevGain, durationSec, sport, workout: data });
 }
