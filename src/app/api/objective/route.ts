@@ -1,4 +1,6 @@
 export const dynamic = "force-dynamic";
+// Comme /api/cron/auto-coach : la route reconstruit le plan (`autoCoachForUser`, relecture Gemini bornée à 8 s comprise).
+export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { normaliserHeure } from "@/lib/races/heure";
 import { createClient } from "@/lib/supabase/server";

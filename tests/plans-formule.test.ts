@@ -100,7 +100,26 @@ test("« Démarrer » reconstruit le plan aussi SANS montre (setRaceObjective)",
   const corps = src.slice(debut, src.indexOf("\n}\n", debut));
   assert.ok(!/if\s*\([^)]*intervals_(api_key|athlete_id)/.test(corps), "la reconstruction du plan est de nouveau conditionnée à une montre reliée");
   assert.match(corps, /const ids = identifiantsDe\(creds \?\? null\);/, "les identifiants ne passent plus par identifiantsDe");
-  assert.match(corps, /await autoCoachForUser\(admin, \{ userId, athleteId: ids\?\.athleteId \?\? null, apiKey: ids\?\.apiKey \?\? null \}\)/, "le plan n'est plus reconstruit pour un coureur sans montre");
+  assert.match(corps, /await deps\.autoCoach\(admin, \{ userId, athleteId: ids\?\.athleteId \?\? null, apiKey: ids\?\.apiKey \?\? null \}\)/, "le plan n'est plus reconstruit pour un coureur sans montre");
+  // L'injection ne sert qu'aux tests : en production, c'est bien le coach qui reconstruit.
+  assert.match(corps, /deps: DependancesObjectif = \{ autoCoach: autoCoachForUser \}/, "par défaut, « Démarrer » n'appelle plus autoCoachForUser");
+  // Le comportement (calendrier intact sur une panne, jour 0 gardé, journal) : tests/objectif-demarrer.test.ts.
+});
+
+test("la route de « Démarrer » a le temps de reconstruire le plan (comme /api/cron/auto-coach)", () => {
+  assert.match(code("src/app/api/objective/route.ts"), /export const maxDuration = 60;/, "la route retombe sur la durée par défaut de Vercel");
+});
+
+test("l'écran ne promet ni « 7 jours » à qui reçoit d'abord le test VMA, ni « une séance par jour » au gratuit", () => {
+  const septJours: Record<(typeof LANGS)[number], RegExp> = { fr: /7 (prochains )?jours/i, en: /7 days/i, de: /7 Tage/i, es: /7 (próximos )?días/i, pt: /7 dias/i };
+  const parJour: Record<(typeof LANGS)[number], RegExp> = { fr: /une par jour|chaque jour/i, en: /one a day|every day/i, de: /eine pro Tag|jeden Tag/i, es: /una al día|cada día/i, pt: /uma por dia|cada dia/i };
+  const testVma: Record<(typeof LANGS)[number], RegExp> = { fr: /test VMA/, en: /VMA test/, de: /VMA-Test/, es: /test de VMA/, pt: /teste de VMA/ };
+  for (const lang of LANGS) {
+    const t = PLANS_I18N[lang];
+    assert.ok(!septJours[lang].test(t.succesTexte), `${lang}.succesTexte annonce 7 jours au coureur sans VMA mesurée, qui ne reçoit que le test`);
+    assert.match(t.succesTexte, testVma[lang], `${lang}.succesTexte ne dit plus que le test VMA peut venir d'abord`);
+    assert.ok(!parJour[lang].test(t.formuleObjectif), `${lang}.formuleObjectif promet une séance par jour (il y a des jours de repos)`);
+  }
 });
 
 test("l'écran des plans lit la formule par la source unique et l'affiche sous « Démarrer »", () => {
