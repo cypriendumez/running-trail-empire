@@ -6,7 +6,7 @@ export type ProfilDict = Record<
   | "abonnes" | "abonnements" | "publications" | "suivre" | "suivi" | "demandeEnvoyee" | "annulerDemande"
   | "public" | "prive" | "priveTitre" | "priveSous" | "soiMeme" | "modifier" | "partager" | "lienCopie"
   | "copieKo" | "aucunePublication" | "aucunePublicationMoi" | "introuvable" | "introuvableSous" | "retour"
-  | "monProfil" | "voirProfil" | "demandes" | "accepter" | "refuser" | "demandesVide" | "rendrePrive"
+  | "monProfil" | "voirProfil" | "voirSonProfil" | "demandes" | "accepter" | "refuser" | "demandesVide" | "rendrePrive"
   | "titrePage" | "sousPage" | "invitationTitre" | "invitationSous" | "qrTitre" | "qrSous" | "pourToi"
   | "erreur" | "dejaSuivi" | "athlete" | "publierTitre" | "reessayer" | "indispo"
   | "activites" | "aucuneActivite" | "aucuneActiviteMoi" | "activitesCacheesTitre" | "cacheAbonnes" | "cacheMoi"
@@ -26,7 +26,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     lienCopie: "Lien du profil copié", copieKo: "Copie impossible",
     aucunePublication: "{prenom} n'a encore rien publié.", aucunePublicationMoi: "Tu n'as encore rien publié. Partage ta dernière séance avec tes abonnés.",
     introuvable: "Athlète introuvable", introuvableSous: "Ce profil n'existe pas ou n'est pas visible.", retour: "Retour à Ajouter des amis",
-    monProfil: "Ton profil", voirProfil: "Voir mon profil", demandes: "Demandes d'abonnement",
+    monProfil: "Ton profil", voirProfil: "Voir mon profil", voirSonProfil: "Voir son profil", demandes: "Demandes d'abonnement",
     accepter: "Accepter", refuser: "Refuser", demandesVide: "Aucune demande en attente.", rendrePrive: "Choisir public ou privé",
     titrePage: "Ajouter des amis", sousPage: "Suis des coureurs, partage tes séances, motivez-vous ensemble.",
     invitationTitre: "Invite tes amis", invitationSous: "Ils arrivent directement sur ton profil, et te suivent en un geste.",
@@ -44,7 +44,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     lienCopie: "Profile link copied", copieKo: "Couldn't copy",
     aucunePublication: "{prenom} hasn't posted anything yet.", aucunePublicationMoi: "You haven't posted anything yet. Share your latest run with your followers.",
     introuvable: "Athlete not found", introuvableSous: "This profile doesn't exist or isn't visible.", retour: "Back to Add friends",
-    monProfil: "Your profile", voirProfil: "View my profile", demandes: "Follow requests",
+    monProfil: "Your profile", voirProfil: "View my profile", voirSonProfil: "View their profile", demandes: "Follow requests",
     accepter: "Accept", refuser: "Decline", demandesVide: "No pending requests.", rendrePrive: "Choose public or private",
     titrePage: "Add friends", sousPage: "Follow runners, share your runs, keep each other going.",
     invitationTitre: "Invite your friends", invitationSous: "They land straight on your profile and follow you in one tap.",
@@ -62,7 +62,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     lienCopie: "Profil-Link kopiert", copieKo: "Kopieren nicht möglich",
     aucunePublication: "{prenom} hat noch nichts gepostet.", aucunePublicationMoi: "Du hast noch nichts gepostet. Teile deinen letzten Lauf mit deinen Followern.",
     introuvable: "Athlet nicht gefunden", introuvableSous: "Dieses Profil existiert nicht oder ist nicht sichtbar.", retour: "Zurück zu Freunde hinzufügen",
-    monProfil: "Dein Profil", voirProfil: "Mein Profil ansehen", demandes: "Follower-Anfragen",
+    monProfil: "Dein Profil", voirProfil: "Mein Profil ansehen", voirSonProfil: "Profil ansehen", demandes: "Follower-Anfragen",
     accepter: "Annehmen", refuser: "Ablehnen", demandesVide: "Keine offenen Anfragen.", rendrePrive: "Öffentlich oder privat wählen",
     titrePage: "Freunde hinzufügen", sousPage: "Folge Läufern, teile deine Einheiten, motiviert euch gegenseitig.",
     invitationTitre: "Lade deine Freunde ein", invitationSous: "Sie landen direkt auf deinem Profil und folgen dir mit einem Tipp.",
@@ -80,7 +80,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     lienCopie: "Enlace del perfil copiado", copieKo: "No se pudo copiar",
     aucunePublication: "{prenom} aún no ha publicado nada.", aucunePublicationMoi: "Aún no has publicado nada. Comparte tu última salida con tus seguidores.",
     introuvable: "Atleta no encontrado", introuvableSous: "Este perfil no existe o no es visible.", retour: "Volver a Añadir amigos",
-    monProfil: "Tu perfil", voirProfil: "Ver mi perfil", demandes: "Solicitudes de seguimiento",
+    monProfil: "Tu perfil", voirProfil: "Ver mi perfil", voirSonProfil: "Ver su perfil", demandes: "Solicitudes de seguimiento",
     accepter: "Aceptar", refuser: "Rechazar", demandesVide: "No hay solicitudes pendientes.", rendrePrive: "Elegir público o privado",
     titrePage: "Añadir amigos", sousPage: "Sigue a corredores, comparte tus salidas, motivaos juntos.",
     invitationTitre: "Invita a tus amigos", invitationSous: "Llegan directamente a tu perfil y te siguen con un toque.",
@@ -98,7 +98,7 @@ export const PROFIL_I18N: Record<string, ProfilDict> = {
     lienCopie: "Ligação do perfil copiada", copieKo: "Não foi possível copiar",
     aucunePublication: "{prenom} ainda não publicou nada.", aucunePublicationMoi: "Ainda não publicaste nada. Partilha a tua última saída com os teus seguidores.",
     introuvable: "Atleta não encontrado", introuvableSous: "Este perfil não existe ou não está visível.", retour: "Voltar a Adicionar amigos",
-    monProfil: "O teu perfil", voirProfil: "Ver o meu perfil", demandes: "Pedidos para seguir",
+    monProfil: "O teu perfil", voirProfil: "Ver o meu perfil", voirSonProfil: "Ver o perfil", demandes: "Pedidos para seguir",
     accepter: "Aceitar", refuser: "Recusar", demandesVide: "Sem pedidos pendentes.", rendrePrive: "Escolher pública ou privada",
     titrePage: "Adicionar amigos", sousPage: "Segue corredores, partilha as tuas saídas, motivem-se juntos.",
     invitationTitre: "Convida os teus amigos", invitationSous: "Chegam diretamente ao teu perfil e seguem-te com um toque.",

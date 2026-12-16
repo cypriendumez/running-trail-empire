@@ -24,7 +24,7 @@ import { QrSvg } from "@/components/ui/QrSvg";
 import { toast } from "sonner";
 import { Search, Users, BookUser, QrCode, Share2, ScanLine, X, Loader2, Lock, Globe, ChevronRight, Check } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
-import { cheminProfil, invitationColle, invitationDepuisLien, lienAmi } from "@/lib/social/amisLiens";
+import { cheminProfil, invitationColle, invitationDepuisLien, lienAmi, vueLienColle } from "@/lib/social/amisLiens";
 import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { FeuilleInvitation } from "./FeuilleInvitation";
 import { BoutonSuivre } from "./BoutonSuivre";
@@ -208,8 +208,8 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
   const recherche = q.trim();
   const invitationCollee = invitationColle(recherche);
   const colle = invitationCollee?.id ?? null;
-  // Un lien collé AVEC jeton (coureur masqué) ne passe pas par la recherche, qui ne le trouve
-  // jamais : on propose d'ouvrir son profil, où le jeton est vérifié.
+  // Le jeton du lien collé : il ne sert que si l'annuaire ne trouve pas l'athlète (masqué),
+  // pour proposer d'ouvrir son profil, où le jeton est revérifié (`vueLienColle`).
   const jetonColle = invitationCollee?.jeton ?? null;
   const tour = useRef(0);
   const load = useCallback(async (query: string) => {
@@ -235,12 +235,12 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
   // l'attente, le squelette : jamais les suggestions affichées sous « Résultats ».
   useEffect(() => {
     // Une réponse encore en route (frappe précédente) ne doit pas s'afficher sous ce message.
-    if (colle === moi.id || jetonColle) { tour.current++; return; }
+    if (colle === moi.id) { tour.current++; return; }
     setAthletes(null);
     setTronque(false);
     const id = setTimeout(() => void load(recherche), recherche ? 300 : 0);
     return () => clearTimeout(id);
-  }, [recherche, colle, jetonColle, moi.id, load]);
+  }, [recherche, colle, moi.id, load]);
 
   // ⚠️ PLUS DE `navigator.share` NU : sur Mac, choisir une application dans la feuille du
   // système levait une erreur, affichée « Partage impossible », et Instagram n'y figurait
@@ -254,6 +254,7 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
   ];
 
   // La liste : la panne d'abord (jamais un faux vide), puis le chargement, le vide, la grille.
+  const vueColle = vueLienColle({ colle, jeton: jetonColle, moi: moi.id, athletes, panne });
   const liste = (vide: string) => panne && athletes === null ? (
     <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-8 text-center">
       <p className="text-sm text-amber-900">{d.indispo}</p>
@@ -305,14 +306,14 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
             /* La recherche prend la main sur l'onglet, quel qu'il soit. */
             <section className="mt-6">
               <h2 className="mb-3 text-sm font-semibold text-zinc-500">{d.resultats}</h2>
-              {colle === moi.id ? (
+              {vueColle === "moi" ? (
                 <div className="rounded-2xl border border-dashed border-zinc-200 px-4 py-10 text-center">
                   <p className="text-sm text-zinc-600">{d.toi}</p>
                   <Link href={cheminProfil(moi.id)} className="mt-4 inline-flex h-9 items-center rounded-full border border-zinc-200 px-4 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">{p.voirProfil}</Link>
                 </div>
-              ) : colle && jetonColle ? (
+              ) : vueColle === "ouvrir" && colle ? (
                 <div className="rounded-2xl border border-dashed border-zinc-200 px-4 py-10 text-center">
-                  <Link href={cheminProfil(colle, jetonColle)} className="inline-flex h-9 items-center rounded-full bg-emerald-600 px-4 text-[13px] font-semibold text-white hover:bg-emerald-700">{p.voirProfil}</Link>
+                  <Link href={cheminProfil(colle, jetonColle)} className="inline-flex h-9 items-center rounded-full bg-emerald-600 px-4 text-[13px] font-semibold text-white hover:bg-emerald-700">{p.voirSonProfil}</Link>
                 </div>
               ) : liste(colle ? d.lienIntrouvable : t("club.noMatch", { q: recherche }))}
               {tronque && athletes !== null && <p className="mt-3 text-center text-xs text-zinc-500">{d.tropDeNoms}</p>}

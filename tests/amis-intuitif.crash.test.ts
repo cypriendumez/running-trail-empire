@@ -160,7 +160,7 @@ test("au-delà de 200 candidats, la bonne personne est trouvée (lecture par pag
 });
 
 test("son propre lien collé : une réponse encore en route ne s'affiche pas", () => {
-  assert.match(codeNu("src/components/social/AjouterAmis.tsx"), /if \(colle === moi\.id \|\| jetonColle\) \{ tour\.current\+\+; return; \}/);
+  assert.match(codeNu("src/components/social/AjouterAmis.tsx"), /if \(colle === moi\.id\) \{ tour\.current\+\+; return; \}/);
 });
 
 // ── 2. Un lien collé ─────────────────────────────────────────────────────────
@@ -173,7 +173,7 @@ test("un lien de profil ou un identifiant collé ouvre l'athlète ; un nom reste
   }
   const a = codeNu("src/components/social/AjouterAmis.tsx");
   assert.match(a, /fetch\(id \? `\/api\/social\/follow\?id=\$\{id\}` : `\/api\/social\/follow\?q=\$\{encodeURIComponent\(query\)\}`\)/, "un lien collé est cherché comme un nom");
-  assert.match(a, /colle === moi\.id \?/, "son propre lien collé affiche « introuvable » au lieu de le dire");
+  assert.match(a, /vueColle === "moi" \?/, "son propre lien collé affiche « introuvable » au lieu de le dire");
 });
 
 test("une réponse en retard ne remplace pas les résultats de la frappe suivante", () => {
@@ -252,7 +252,7 @@ test("les erreurs du bouton et les nouveaux textes existent dans les 5 langues",
   assert.match(b, /throw new Error\(r\.status === 404 \? d\.introuvable : d\.erreur\)/, "le bouton affiche le texte français du serveur");
   assert.doesNotMatch(b, /j\.error/, "le bouton affiche de nouveau le texte français du serveur");
   for (const lg of ["fr", "en", "de", "es", "pt"]) {
-    for (const k of ["retirerQ", "annulerQ", "suivreRetour"] as const) assert.ok(PROFIL_I18N[lg][k]?.trim(), `${lg}.${k} manque`);
+    for (const k of ["retirerQ", "annulerQ", "suivreRetour", "voirSonProfil"] as const) assert.ok(PROFIL_I18N[lg][k]?.trim(), `${lg}.${k} manque`);
   }
   const a = readFileSync("src/components/social/AjouterAmis.tsx", "utf8");
   for (const k of ["tropDeNoms", "pasEncore", "toi", "lienIntrouvable", "demandePartie", "teSuit", "ami", "videAbonnes", "videAbonnements"]) {

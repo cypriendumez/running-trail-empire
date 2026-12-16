@@ -312,6 +312,35 @@ test("par son lien, rien d'autre ne fuit : prénom et photo, ni ligue, ni compte
   assert.match(codeNu("src/app/amis/[id]/page.tsx"), /athlete = \{ full_name: prenomSeul\(p\.full_name\), avatar_url: p\.avatar_url \?\? null \};/);
 });
 
+test("un lien `?c=` collé dans la recherche : la carte (avec Suivre) d'un coureur visible, « Voir son profil » pour un masqué", async () => {
+  const { invitationColle, vueLienColle } = await import("../src/lib/social/amisLiens");
+  const { jetonInvitation } = await import("../src/lib/social/jetonInvitation");
+  const { PROFIL_I18N } = await import("../src/components/social/profilI18n");
+  const colle = invitationColle(`https://pacevo.fr/amis/${A}?c=${jetonInvitation(A, CLE)}`)!;
+  assert.ok(colle.jeton, "le jeton du lien collé est perdu");
+  const vue = (athletes: { id: string }[] | null, panne = false) => vueLienColle({ colle: colle.id, jeton: colle.jeton, moi: B, athletes, panne });
+  // Coureur VISIBLE : l'annuaire le trouve → sa carte et Suivre, pas un simple bouton.
+  assert.equal(vue([{ id: A }]), "liste", "le lien d'un coureur visible n'affiche plus sa carte avec Suivre");
+  // Pendant la lecture et en panne : la liste garde la main (squelette, panne dite).
+  assert.equal(vue(null), "liste", "« ouvrir le profil » s'affiche avant que l'annuaire ait répondu");
+  assert.equal(vue([], true), "liste", "une panne passe pour un coureur masqué");
+  // Coureur MASQUÉ : l'annuaire ne le trouve pas (404) → ouvrir son profil, jeton compris.
+  assert.equal(vue([]), "ouvrir", "le lien d'un coureur masqué ne mène plus à lui depuis la recherche");
+  // Sans jeton, un introuvable reste introuvable ; mon propre lien se dit.
+  assert.equal(vueLienColle({ colle: A, jeton: null, moi: B, athletes: [], panne: false }), "liste");
+  assert.equal(vueLienColle({ colle: B, jeton: colle.jeton, moi: B, athletes: null, panne: false }), "moi");
+  // Le bouton parle du profil d'un AUTRE (« Voir son profil »), dans les 5 langues.
+  for (const lg of ["fr", "en", "de", "es", "pt"]) {
+    assert.ok(PROFIL_I18N[lg].voirSonProfil?.trim(), `${lg}.voirSonProfil manque`);
+    assert.notEqual(PROFIL_I18N[lg].voirSonProfil, PROFIL_I18N[lg].voirProfil, `${lg} : « Voir mon profil » pour le profil d'un autre`);
+  }
+  assert.equal(PROFIL_I18N.fr.voirSonProfil, "Voir son profil");
+  const a = codeNu("src/components/social/AjouterAmis.tsx");
+  assert.match(a, /const vueColle = vueLienColle\(\{ colle, jeton: jetonColle, moi: moi\.id, athletes, panne \}\);/, "l'écran ne passe plus par `vueLienColle`");
+  assert.match(a, /\{p\.voirSonProfil\}/, "le bouton dit « Voir mon profil » pour le profil d'un autre");
+  assert.doesNotMatch(a, /colle === moi\.id \|\| jetonColle/, "un lien avec jeton saute de nouveau la recherche");
+});
+
 void Promise.all(enAttente).then(() => {
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
   if (fails.length) { for (const f of fails) console.log(`  ✗ ${f}`); process.exit(1); }

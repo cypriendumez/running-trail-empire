@@ -112,6 +112,22 @@ export function lienColle(texte: unknown): string | null {
   return invitationColle(texte)?.id ?? null;
 }
 
+/**
+ * CE QU'AFFICHE UN LIEN COLLÉ DANS LA RECHERCHE (relecture du 16/12/2026). Tout lien partagé
+ * porte désormais `?c=`, celui d'un coureur VISIBLE aussi : on cherche donc d'abord
+ * l'identifiant dans l'annuaire, et sa carte (avec Suivre) s'affiche (« liste »). On ne propose
+ * « ouvrir le profil » (« ouvrir ») que si l'annuaire ne le trouve pas ET que le lien porte un
+ * jeton : c'est le coureur masqué, dont le profil revérifie le jeton. Pendant la lecture
+ * (`athletes === null`) ou une panne, la liste garde la main (squelette, message de panne).
+ */
+export type VueLienColle = "moi" | "ouvrir" | "liste";
+export function vueLienColle(o: { colle: string | null; jeton: string | null; moi: string; athletes: readonly { id: string }[] | null; panne: boolean }): VueLienColle {
+  if (o.colle === null) return "liste";
+  if (o.colle === o.moi) return "moi";
+  if (!o.jeton || o.panne || o.athletes === null) return "liste";
+  return o.athletes.some((a) => a.id === o.colle) ? "liste" : "ouvrir";
+}
+
 /** Comme `lienColle`, avec le jeton d'invitation porté par le lien collé (`null` sinon). */
 export function invitationColle(texte: unknown): { id: string; jeton: string | null } | null {
   if (typeof texte !== "string" || texte.length > 300) return null;
