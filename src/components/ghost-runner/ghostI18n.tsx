@@ -77,7 +77,7 @@ export const GX: Record<string, Record<string, string>> = {
     "t.watchErr": "Envoi impossible, réessaie.", "t.connErr": "Connexion impossible. Réessaie.",
     "name.hr": "Objectif cardio {z} {m} min", "name.pace": "Objectif chrono {d} km en {t}",
     "sp.finishHit": "Arrivée ! Temps final : {t}. Objectif atteint, bravo.", "sp.finishMiss": "Arrivée ! Temps final : {t}. Objectif manqué de {d}.",
-    "sp.kmAhead": "Kilomètre {km}. {s} secondes d'avance. Gérez votre effort.", "sp.kmBehind": "Kilomètre {km}. {s} secondes de retard. Accélérez légèrement.", "sp.kmOn": "Kilomètre {km}. Parfait, vous êtes dans l'objectif.",
+    "sp.kmAhead": "Kilomètre {km}. {s} secondes d'avance. Gère ton effort.", "sp.kmBehind": "Kilomètre {km}. {s} secondes de retard. Accélère légèrement.", "sp.kmOn": "Kilomètre {km}. Parfait, tu es dans l'objectif.",
     "sp.hrHigh": "Cardio {hr}, trop haut. Ralentis un peu.", "sp.hrLow": "Cardio {hr}, un peu bas. Accélère légèrement.",
     "sp.hrStart": "Départ ! {m} minutes en {z}. Reste entre {lo} et {hi} battements par minute.",
     "sp.q1": "Premier quart. Trouve ton rythme.", "sp.half": "Mi-séance.{hr} Continue comme ça.", "sp.halfHr": " Cardio {hr}.",

@@ -29,11 +29,12 @@ function pasDistance(dMax: number): number {
   return [0.5, 1, 2, 5, 10, 20, 25, 50, 100].find((s) => dMax / s <= 6) ?? 200;
 }
 
-const fmtKm = (d: number) => (Number.isInteger(d) ? String(d) : d.toFixed(1).replace(".", ","));
+// Le séparateur décimal suit la langue (16/12/2026) : la virgule était forcée pour tous.
+const fmtKm = (d: number, lang: string) => d.toLocaleString(lang, { maximumFractionDigits: 1 });
 
 export type ChiffreCourbe = { label: string; valeur: number };
 
-export function MetricChart({ cle, titre, unite, couleur, points, chiffres = [], moyenne, etendue = false, hauteur = "h-32 sm:h-36" }: {
+export function MetricChart({ cle, titre, unite, couleur, points, chiffres = [], moyenne, etendue = false, hauteur = "h-32 sm:h-36", lang = "fr" }: {
   /** Identifiant stable (« fc », « cadence »…) : sert à nommer le dégradé du SVG. */
   cle: string;
   titre: string;
@@ -47,6 +48,8 @@ export function MetricChart({ cle, titre, unite, couleur, points, chiffres = [],
   /** Affiche l'étendue « min – max » en en-tête (profil d'altitude). */
   etendue?: boolean;
   hauteur?: string;
+  /** Langue de l'athlète : virgule ou point dans l'axe des distances. Pas de `useT` : la page serveur rend ce composant. */
+  lang?: string;
 }) {
   if (points.length < 2) return null;
   const W = 1000, H = 200;
@@ -135,9 +138,9 @@ export function MetricChart({ cle, titre, unite, couleur, points, chiffres = [],
         <div className="relative mt-1.5 h-3 text-[10px] tabular-nums leading-none text-zinc-400">
           <span className="absolute left-0">0</span>
           {ticksX.map((d) => (
-            <span key={`x-${d}`} className="absolute -translate-x-1/2" style={{ left: `${(d / dMax) * 100}%` }}>{fmtKm(d)}</span>
+            <span key={`x-${d}`} className="absolute -translate-x-1/2" style={{ left: `${(d / dMax) * 100}%` }}>{fmtKm(d, lang)}</span>
           ))}
-          <span className="absolute right-0">{fmtKm(Math.round(dMax * 10) / 10)} km</span>
+          <span className="absolute right-0">{fmtKm(Math.round(dMax * 10) / 10, lang)} km</span>
         </div>
       </div>
     </div>

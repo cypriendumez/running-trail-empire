@@ -14,10 +14,10 @@ export async function POST(req: Request) {
     // paiement Stripe est refusée — ou retirée. La page d'abonnement de l'appli passe par
     // l'achat intégré (lib/natif/achat) ; ce refus est le filet si un lien y menait quand même.
     if (estAppliNativeUA(req.headers.get("user-agent"))) {
-      return NextResponse.json({ error: "Dans l'appli, l'abonnement se prend par l'achat intégré." }, { status: 403 });
+      return NextResponse.json({ error: "Dans l'appli, l'abonnement se prend par l'achat intégré.", code: "appli" }, { status: 403 });
     }
     if (!stripeConfigured) {
-      return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt." }, { status: 503 });
+      return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt.", code: "ferme" }, { status: 503 });
     }
     // ⚠️ PAS DE VENTE AVANT QUE L'IDENTITÉ LÉGALE SOIT COMPLÈTE : SIREN publié, médiateur
     // nommé, début d'activité atteint (`lib/billing/vente`, le verrou UNIQUE). Seul le
@@ -27,14 +27,14 @@ export async function POST(req: Request) {
     const vente = etatVente();
     if (!vente.ouverte) {
       console.error(`[stripe] paiement refusé : ${raisonVenteFermee(vente)}`);
-      return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt." }, { status: 503 });
+      return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt.", code: "ferme" }, { status: 503 });
     }
     // Deux formules × deux périodicités. L'ancien contrat n'acceptait que
     // « monthly » / « yearly » : une périodicité seule ne suffit plus à désigner un
     // tarif depuis qu'il y a deux formules.
     const { formule, periode } = await req.json() as { formule?: unknown; periode?: unknown };
     if (!estFormule(formule) || !estPeriode(periode)) {
-      return NextResponse.json({ error: "Formule ou périodicité inconnue" }, { status: 400 });
+      return NextResponse.json({ error: "Formule ou périodicité inconnue", code: "formule" }, { status: 400 });
     }
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     const attendu = TARIFS[formule][periode].centimes;
     if (!prixStripe || prixStripe.unit_amount !== attendu || prixStripe.currency !== "eur") {
       console.error(`[stripe] paiement refusé : ${formule}/${periode} vaut ${prixStripe?.unit_amount ?? "?"} ${prixStripe?.currency ?? "(aucun tarif)"} chez Stripe, ${attendu} eur affichés`);
-      return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt." }, { status: 503 });
+      return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt.", code: "ferme" }, { status: 503 });
     }
 
     // `created_at` et `subscription_tier` servent à calculer les jours d'essai RESTANTS :
@@ -63,7 +63,7 @@ export async function POST(req: Request) {
     // client était créé et remplaçait l'ancien lien (l'abonnement existant devenait orphelin),
     // et `created_at` absent valait un essai gratuit de 7 jours que personne n'avait décidé.
     if (eProfil || !profile) {
-      return NextResponse.json({ error: "Paiement indisponible pour le moment, réessaie dans un instant." }, { status: 503 });
+      return NextResponse.json({ error: "Paiement indisponible pour le moment, réessaie dans un instant.", code: "indispo" }, { status: 503 });
     }
 
     // ⚠️ JAMAIS UN SECOND ABONNEMENT (03/12/2026, `lib/billing/abonnementEnCours`). Un abonné
@@ -73,6 +73,8 @@ export async function POST(req: Request) {
     const enCours = abonnementEnCours(profile);
     if (enCours) {
       return NextResponse.json({
+        // `code` : la page de tarifs affiche le message dans la langue du visiteur (16/12/2026).
+        code: enCours === "site" ? "deja_site" : "deja_autre",
         error: enCours === "site"
           ? "Tu es déjà abonné. Pour changer de formule ou de rythme, passe par Profil → Abonnement."
           : "Ton compte a déjà un abonnement actif, pris dans l'application mobile ou offert. Il se gère là où il a été souscrit.",
@@ -107,7 +109,7 @@ export async function POST(req: Request) {
          */
         console.error("[stripe] lien client non enregistré, paiement refusé :", error.message);
         return NextResponse.json(
-          { error: "Impossible de préparer le paiement pour le moment. Réessaie dans un instant." },
+          { error: "Impossible de préparer le paiement pour le moment. Réessaie dans un instant.", code: "indispo" },
           { status: 500 },
         );
       }
@@ -190,6 +192,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ url: session.url });
   } catch (err) {
     console.error("Stripe checkout error:", err);
-    return NextResponse.json({ error: "Internal error" }, { status: 500 });
+    return NextResponse.json({ error: "Internal error", code: "interne" }, { status: 500 });
   }
 }

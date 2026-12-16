@@ -17,6 +17,8 @@ import { colonnesEditionPresentes, COLONNES_EDITION } from "@/lib/activities/col
 import { nomAffiche } from "@/lib/activities/renommage";
 import { seLitEnVitesse, vitesseKmh, kmhDepuisAllure, fmtKmh } from "@/lib/activities/vitesse";
 import { T } from "@/lib/i18n/translations";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import { CHIFFRES_SEANCE } from "./activiteI18n";
 import { pausesDeTrace, vitesseEnMouvement, dureeCourte } from "@/lib/activities/pauses";
 import { journaliserTraceIllisible } from "@/lib/journal/traceIllisible";
 import { metadataTitre } from "@/lib/i18n/titresPages";
@@ -34,7 +36,8 @@ const pace = (sec: number, km: number) => {
   return s === 60 ? `${m + 1}:00 /km` : `${m}:${String(s).padStart(2, "0")} /km`;
 };
 /** Meilleurs efforts à vélo : la distance, pas le nom d'une course à pied. */
-const LIBELLE_VELO: Record<string, string> = { semi: "21,1 km", marathon: "42,2 km" };
+// En nombre, pas en texte : « 21,1 km » écrit en dur gardait sa virgule pour un anglophone.
+const LIBELLE_VELO: Record<string, number> = { semi: 21.1, marathon: 42.2 };
 
 /**
  * Détail d'une séance.
@@ -114,21 +117,22 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
             titreMontre: String(wk.title ?? ""),
           };
         }
+        const CS = CHIFFRES_SEANCE[langue] ?? CHIFFRES_SEANCE.fr;
         const km = Number(wk.distance_km ?? 0), sec = Number(wk.duration_seconds ?? 0);
         // On n'ajoute une case QUE si la mesure existe : une grille de tirets
         // ferait passer une séance mal enregistrée pour une séance sans effort.
-        if (km > 0) chiffres.push({ label: "Distance", value: `${km.toFixed(2).replace(".", ",")} km` });
-        if (sec > 0) chiffres.push({ label: "Temps", value: hhmm(sec) });
+        if (km > 0) chiffres.push({ label: CS.distance, value: `${fmtNombre(km, langue, 2)} km` });
+        if (sec > 0) chiffres.push({ label: CS.temps, value: hhmm(sec) });
         // Le vélo se lit en km/h, comme dans le fil (lib/activities/vitesse) — moyenne,
         // meilleurs efforts et découpage au kilomètre.
         enVitesse = seLitEnVitesse(wk.sport as string | null);
         const kmh = vitesseKmh(km, sec);
-        if (kmh != null && enVitesse) chiffres.push({ label: "Vitesse moyenne", value: fmtKmh(kmh) });
-        else if (km > 0 && sec > 0) chiffres.push({ label: "Allure moyenne", value: pace(sec, km) });
-        if (Number(wk.elevation_gain_m ?? 0) > 0) chiffres.push({ label: "Dénivelé +", value: `${Math.round(Number(wk.elevation_gain_m))} m` });
-        if (Number(wk.avg_hr ?? 0) > 0) chiffres.push({ label: "FC moyenne", value: `${Math.round(Number(wk.avg_hr))} bpm` });
-        if (Number(wk.avg_cadence_spm ?? 0) > 0) chiffres.push({ label: "Cadence moy.", value: `${Math.round(Number(wk.avg_cadence_spm))} ppm` });
-        if (Number(wk.avg_power_watts ?? 0) > 0) chiffres.push({ label: "Puissance moy.", value: `${Math.round(Number(wk.avg_power_watts))} W` });
+        if (kmh != null && enVitesse) chiffres.push({ label: CS.vitesseMoy, value: fmtKmh(kmh, langue) });
+        else if (km > 0 && sec > 0) chiffres.push({ label: CS.allureMoy, value: pace(sec, km) });
+        if (Number(wk.elevation_gain_m ?? 0) > 0) chiffres.push({ label: CS.denivele, value: `${fmtNombre(Number(wk.elevation_gain_m), langue, 0)} m` });
+        if (Number(wk.avg_hr ?? 0) > 0) chiffres.push({ label: CS.fcMoy, value: `${Math.round(Number(wk.avg_hr))} bpm` });
+        if (Number(wk.avg_cadence_spm ?? 0) > 0) chiffres.push({ label: CS.cadenceMoy, value: `${Math.round(Number(wk.avg_cadence_spm))} ppm` });
+        if (Number(wk.avg_power_watts ?? 0) > 0) chiffres.push({ label: CS.puissanceMoy, value: `${Math.round(Number(wk.avg_power_watts))} W` });
 
         // ⚠️ Chaque case n'apparaît QUE si la mesure existe. `training_effect` et
         // `ground_contact_ms` sont NULS sur 60 séances sur 60 (vérifié) : les afficher
@@ -138,9 +142,9 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
         const foulee = nb(wk.stride_length_m), ratio = nb(wk.vertical_ratio_pct), osc = nb(wk.vertical_oscillation_cm);
         const fcMax = nb(wk.max_hr);
         if (gap != null) forme.push({ label: T[langue]["frm.gap"], value: `${Math.floor(gap)}:${String(Math.round((gap % 1) * 60)).padStart(2, "0")} /km` });
-        if (foulee != null) forme.push({ label: T[langue]["frm.foulee"], value: `${foulee.toFixed(2).replace(".", ",")} m` });
-        if (ratio != null) forme.push({ label: T[langue]["frm.ratio"], value: `${ratio.toFixed(1).replace(".", ",")} %` });
-        if (osc != null) forme.push({ label: T[langue]["frm.osc"], value: `${osc.toFixed(1).replace(".", ",")} cm` });
+        if (foulee != null) forme.push({ label: T[langue]["frm.foulee"], value: `${fmtNombre(foulee, langue, 2)} m` });
+        if (ratio != null) forme.push({ label: T[langue]["frm.ratio"], value: `${fmtNombre(ratio, langue, 1)} %` });
+        if (osc != null) forme.push({ label: T[langue]["frm.osc"], value: `${fmtNombre(osc, langue, 1)} cm` });
         if (fcMax != null) forme.push({ label: T[langue]["frm.fcmax"], value: `${Math.round(fcMax)} bpm` });
         if (tss != null) forme.push({ label: T[langue]["frm.tss"], value: String(Math.round(tss)) });
         if (inten != null) forme.push({ label: T[langue]["frm.intensite"], value: `${Math.round(inten)} %` });
@@ -178,9 +182,9 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
             const kmhEffort = enVitesse ? kmhDepuisAllure(e.allureSecKm) : null;
             return {
               // « Semi-marathon » ne veut rien dire à vélo : on y nomme la distance.
-              cle: e.cle, label: (enVitesse && LIBELLE_VELO[e.cle]) || (T[langue][`eff.${e.cle}` as keyof (typeof T)["fr"]] ?? e.cle),
+              cle: e.cle, label: (enVitesse && LIBELLE_VELO[e.cle] != null ? `${fmtNombre(LIBELLE_VELO[e.cle], langue, 1)} km` : null) || (T[langue][`eff.${e.cle}` as keyof (typeof T)["fr"]] ?? e.cle),
               chrono: fmtChrono(e.secondes),
-              allure: kmhEffort != null ? fmtKmh(kmhEffort) : fmtAllure(e.allureSecKm),
+              allure: kmhEffort != null ? fmtKmh(kmhEffort, langue) : fmtAllure(e.allureSecKm),
             };
           });
 
@@ -274,7 +278,7 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
               répétaient trois fois le même cadre pour une même lecture le long de la sortie. */}
           {courbes.length > 0 && (
             <section className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
-              {courbes.map((c) => <MetricChart key={c.cle} {...c} />)}
+              {courbes.map((c) => <MetricChart key={c.cle} {...c} lang={langue} />)}
             </section>
           )}
         </div>

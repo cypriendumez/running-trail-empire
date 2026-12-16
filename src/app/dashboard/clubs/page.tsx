@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { challengeProgress, challengeLeaderboard, daysLeft, notStarted, type Challenge, type ChallengeWorkout } from "@/lib/challenges/progress";
 import { ClubsHub, type ClubVue, type DefiVue } from "@/components/clubs/ClubsHub";
 import { metadataTitre } from "@/lib/i18n/titresPages";
+import { getAccountLang } from "@/lib/i18n/serverLang";
+import { CLUBS_PAGE_T } from "./clubsPageI18n";
 
 export const generateMetadata = metadataTitre("clubs");
 
@@ -18,6 +20,7 @@ export default async function ClubsPage() {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
+  const txt = CLUBS_PAGE_T[await getAccountLang(sb, user.id)] ?? CLUBS_PAGE_T.fr;
 
   const [clubsRes, membresRes, defisRes, partsRes, workoutsRes] = await Promise.all([
     sb.from("clubs").select("id, name, description, city, visibility, member_count")
@@ -35,10 +38,9 @@ export default async function ClubsPage() {
   if (clubsRes.error || defisRes.error) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <p className="text-lg font-semibold text-zinc-900">Clubs &amp; Défis en attente d&apos;activation</p>
+        <p className="text-lg font-semibold text-zinc-900">{txt.attenteTitre}</p>
         <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500">
-          La migration 020 n&apos;a pas encore été exécutée dans Supabase. Le reste de
-          l&apos;application fonctionne normalement.
+          {txt.attenteTexte}
         </p>
       </div>
     );
@@ -76,7 +78,7 @@ export default async function ClubsPage() {
       ]);
       const nomDe = new Map((noms ?? []).map((n) => {
         const x = n as { id: string; full_name: string | null };
-        return [String(x.id), x.full_name || "Athlète"];
+        return [String(x.id), x.full_name || txt.athlete];
       }));
       const parAthlete = new Map<string, ChallengeWorkout[]>();
       for (const w of (seances ?? []) as Record<string, unknown>[]) {
@@ -88,7 +90,7 @@ export default async function ClubsPage() {
         const inscritsDefi = participants.filter((p) => String(p.challenge_id) === ch.id).map((p) => String(p.user_id));
         const lignes = challengeLeaderboard(ch, inscritsDefi.map((uid) => ({ userId: uid, workouts: parAthlete.get(uid) ?? [] })));
         classements.set(ch.id, lignes.map((l) => ({
-          userId: l.userId, name: nomDe.get(l.userId) ?? "Athlète", value: l.value, rank: l.rank, done: l.done,
+          userId: l.userId, name: nomDe.get(l.userId) ?? txt.athlete, value: l.value, rank: l.rank, done: l.done,
         })));
       }
     }
