@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { CLE_SUIVRE, cheminProfil, estUuid } from "@/lib/social/amisLiens";
+import { CLE_SUIVRE, cheminProfil, lireIntention } from "@/lib/social/amisLiens";
 
 /**
  * L'INVITATION REPRISE APRÈS L'INSCRIPTION (29/11/2026).
@@ -15,9 +15,11 @@ import { CLE_SUIVRE, cheminProfil, estUuid } from "@/lib/social/amisLiens";
 export function ReprendreInvitation({ moi }: { moi: string }) {
   const router = useRouter();
   useEffect(() => {
-    let id: string | null = null;
-    try { id = localStorage.getItem(CLE_SUIVRE); localStorage.removeItem(CLE_SUIVRE); } catch { return; }
-    if (estUuid(id) && id.toLowerCase() !== moi) router.push(cheminProfil(id.toLowerCase()));
+    let brut: string | null = null;
+    try { brut = localStorage.getItem(CLE_SUIVRE); localStorage.removeItem(CLE_SUIVRE); } catch { return; }
+    // « <id> » ou « <id>.<jeton> » (lien d'un coureur masqué) : le jeton suit jusqu'au profil.
+    const intention = lireIntention(brut);
+    if (intention && intention.id !== moi) router.push(cheminProfil(intention.id, intention.jeton));
   }, [moi, router]);
   return null;
 }

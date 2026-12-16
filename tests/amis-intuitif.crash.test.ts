@@ -125,7 +125,9 @@ test("les suggestions n'affichent ni moi, ni un second compte à mon nom (consta
     assert.equal(memeNom(a, b), false, `homonyme inventé : ${JSON.stringify([a, b])}`);
   }
   const r = codeNu("src/app/api/social/follow/route.ts");
-  assert.match(r, /a\.id !== user\.id/, "mon propre compte revient dans la liste");
+  // 16/12/2026 : le filtre vit dans `dansAnnuaire` (visibilite.ts), appelé avec MON identifiant.
+  assert.match(r, /const garde = dansAnnuaire\(masques, bloques, user\.id\);/, "mon propre compte revient dans la liste");
+  assert.match(codeNu("src/lib/social/visibilite.ts"), /a\.id !== moi/, "mon propre compte revient dans la liste");
   assert.match(r, /sb\.from\(TABLE_ATHLETES\)\.select\("full_name"\)\.eq\("id", user\.id\)\.maybeSingle\(\)/);
   assert.match(r, /suggestable\(visible, user\.id, new Set\(statuts\.keys\(\)\)\)\s*\.filter\(\(a\) => !memeNom\(a\.full_name, \(moi as \{ full_name\?: string \| null \} \| null\)\?\.full_name\)\)/, "un second compte à mon nom m'est suggéré");
   // Seulement les suggestions : la recherche trouve toujours un vrai homonyme.
@@ -171,7 +173,7 @@ test("un lien de profil ou un identifiant collé ouvre l'athlète ; un nom reste
   }
   const a = codeNu("src/components/social/AjouterAmis.tsx");
   assert.match(a, /fetch\(id \? `\/api\/social\/follow\?id=\$\{id\}` : `\/api\/social\/follow\?q=\$\{encodeURIComponent\(query\)\}`\)/, "un lien collé est cherché comme un nom");
-  assert.match(a, /colle === moi\.id \?/, "son propre lien collé affiche « introuvable » au lieu de le dire");
+  assert.match(a, /vueColle === "moi" \?/, "son propre lien collé affiche « introuvable » au lieu de le dire");
 });
 
 test("une réponse en retard ne remplace pas les résultats de la frappe suivante", () => {
@@ -188,7 +190,7 @@ test("le bouton envoie l'action voulue, jamais une bascule", () => {
   assert.equal(actionPour("suivi"), "retirer");
   assert.equal(actionPour("attente"), "retirer");
   const b = codeNu("src/components/social/BoutonSuivre.tsx");
-  assert.match(b, /JSON\.stringify\(\{ athleteId: id, action: actionPour\(avant\) \}\)/, "le bouton n'envoie plus d'action : un double clic retire le suivi");
+  assert.match(b, /JSON\.stringify\(\{ athleteId: id, action: actionPour\(avant\), \.\.\.\(jeton \? \{ jeton \} : \{\}\) \}\)/, "le bouton n'envoie plus d'action : un double clic retire le suivi");
 });
 
 test("retirer un ami ou annuler une demande demande un second geste", () => {
@@ -250,7 +252,7 @@ test("les erreurs du bouton et les nouveaux textes existent dans les 5 langues",
   assert.match(b, /throw new Error\(r\.status === 404 \? d\.introuvable : d\.erreur\)/, "le bouton affiche le texte français du serveur");
   assert.doesNotMatch(b, /j\.error/, "le bouton affiche de nouveau le texte français du serveur");
   for (const lg of ["fr", "en", "de", "es", "pt"]) {
-    for (const k of ["retirerQ", "annulerQ", "suivreRetour"] as const) assert.ok(PROFIL_I18N[lg][k]?.trim(), `${lg}.${k} manque`);
+    for (const k of ["retirerQ", "annulerQ", "suivreRetour", "voirSonProfil"] as const) assert.ok(PROFIL_I18N[lg][k]?.trim(), `${lg}.${k} manque`);
   }
   const a = readFileSync("src/components/social/AjouterAmis.tsx", "utf8");
   for (const k of ["tropDeNoms", "pasEncore", "toi", "lienIntrouvable", "demandePartie", "teSuit", "ami", "videAbonnes", "videAbonnements"]) {

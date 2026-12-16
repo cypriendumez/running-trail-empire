@@ -25,8 +25,10 @@ export const CONFIRMATION_MS = 4000;
  *    pour voir ce que c'était se désabonnait aussitôt — et coupait la messagerie avec un ami.
  *  · L'erreur se dit dans la langue de l'athlète (le serveur répond en français).
  */
-export function BoutonSuivre({ id, etat, onChange, grand = false, libelleSuivre }: {
+export function BoutonSuivre({ id, etat, onChange, grand = false, libelleSuivre, jeton }: {
   id: string; etat: EtatSuivi; onChange?: (e: EtatSuivi) => void; grand?: boolean;
+  /** Le jeton du lien d'un athlète masqué (16/12/2026) : sans lui, le serveur répond « introuvable ». */
+  jeton?: string | null;
   /** « Suivre en retour » dans les demandes acceptées. */
   libelleSuivre?: string;
 }) {
@@ -44,7 +46,7 @@ export function BoutonSuivre({ id, etat, onChange, grand = false, libelleSuivre 
     setConfirme(false);
     try {
       const r = await fetch("/api/social/follow", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ athleteId: id, action: actionPour(avant) }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ athleteId: id, action: actionPour(avant), ...(jeton ? { jeton } : {}) }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(r.status === 404 ? d.introuvable : d.erreur);
