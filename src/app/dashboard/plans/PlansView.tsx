@@ -11,59 +11,8 @@ import { DemarrerPlan, type ObjectifActuel } from "./DemarrerPlan";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PROGRAMMES, genererPlan, volumeTotal, type CleProgramme, type Niveau } from "@/lib/plans/catalogue";
 import { PLANS_I18N } from "./plansI18n";
-import { APERCUS_PHOTOS, PHOTOS_PROGRAMMES, photoUnsplash, type ClePhotoProgramme } from "@/lib/brand/photosProgrammes";
-
-/**
- * LES PHOTOS DE LA PAGE D'ACCUEIL, REPRISES ICI (Cyprien, 28/09/2026 : « améliore le
- * design, tu peux remettre ces images »). Mêmes photos auditées — aucun visage
- * identifiable, aucune marque lisible —, lues dans la MÊME liste que l'accueil.
- * Les clés de l'accueil sont historiques : « km10 » y est la carte 5 km, « endurance » la 10 km.
- */
-const PHOTO: Record<CleProgramme, ClePhotoProgramme> = {
-  km5: "km10", km10: "endurance", semi: "semi", marathon: "marathon", trail: "trail",
-  debutant: "beginner", vitesse: "speed", blessure: "injury", poids: "weightloss",
-};
-/** Largeurs servies à la photo du plan choisi (320 px Retina au plus à côté du titre, pleine largeur sur téléphone). */
-const LARGEURS_PHOTO = [480, 640, 960];
-/** La place réelle de la photo : 320 px à côté du titre (≥ 1024), 240 px (≥ 640), pleine largeur sur téléphone. */
-const TAILLES_PHOTO = "(min-width: 1024px) 320px, (min-width: 640px) 240px, 100vw";
-
-/**
- * Les attributs de la photo d'un plan, UNE seule source pour la balise ET le préchargement : si
- * les deux divergeaient (une largeur, un `sizes`), le navigateur préchargerait un fichier que la
- * page ne demande jamais, et le préchargement ne servirait à rien sans que rien ne le signale.
- */
-function attributsPhoto(cle: CleProgramme) {
-  const photo = PHOTOS_PROGRAMMES[PHOTO[cle]];
-  return {
-    src: photoUnsplash(photo, 640, 3 / 4),
-    srcSet: LARGEURS_PHOTO.map((w) => `${photoUnsplash(photo, w, 3 / 4)} ${w}w`).join(", "),
-    sizes: TAILLES_PHOTO,
-  };
-}
-
-/**
- * PRÉCHARGER LA PHOTO DÈS L'INTENTION (16/12/2026). La page d'un plan n'est pas une route : c'est
- * un état de cette vue, donc ni `priority` ni le prefetch de `<Link>` ne peuvent rien demander
- * avant le clic. Mesuré sur pacevo.fr : à froid, le relais `/img/unsplash` répondait en 0,6 à 1 s
- * après le clic. Au survol, au focus ou au premier contact du doigt sur la ligne, on demande la
- * MÊME image (même `srcset`, même `sizes` : le navigateur choisit le même fichier) et on la
- * décode : au clic, elle sort du cache. Une seule fois par plan et par visite.
- */
-const prechargees = new Set<CleProgramme>();
-function prechargerPhoto(cle: CleProgramme) {
-  if (prechargees.has(cle) || typeof window === "undefined") return;
-  prechargees.add(cle);
-  const { src, srcSet, sizes } = attributsPhoto(cle);
-  const img = new window.Image();
-  img.fetchPriority = "high";
-  // `sizes` et `srcset` AVANT `src` : sinon le navigateur part sur `src` (640 px) puis change d'avis.
-  img.sizes = sizes;
-  img.srcset = srcSet;
-  img.src = src;
-  // Un échec ici n'est pas une panne : la balise de la page redemandera l'image et l'affichera ou non.
-  img.decode().catch(() => prechargees.delete(cle));
-}
+import { APERCUS_PHOTOS } from "@/lib/brand/photosProgrammes";
+import { PHOTO, attributsPhoto, flouSvg, prechargerPhoto } from "./photoPlan";
 
 /**
  * TEINTE PAR PHASE (refonte du 15/12/2026, « ça fait trop IA ») : une seule gamme, l'émeraude
@@ -172,11 +121,18 @@ export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chrono
                 // bouton lancer »). Toute la ligne reste cliquable pour VOIR le plan (le bouton
                 // « Voir le plan » s'étend sur elle par son `after:`) ; « Démarrer », au-dessus,
                 // pose l'objectif de course du coach (DemarrerPlan → /api/objective).
-                // Le préchargement suit l'INTENTION sur toute la ligne (souris, clavier, doigt).
+                // Le préchargement suit l'INTENTION sur toute la ligne : la souris qui la survole, le
+                // clavier qui y arrive, l'appui d'un stylet ou d'une souris. ⚠️ AU DOIGT, PAS À L'APPUI :
+                // un `pointerdown` tactile part aussi au début d'un simple défilement, et faire défiler la
+                // liste téléchargeait alors une photo par ligne touchée. Le doigt précharge au `pointerup`,
+                // que le navigateur n'envoie PAS quand il a pris le geste pour un défilement (`pointercancel`).
                 const precharger = () => prechargerPhoto(cle);
                 return (
                   <li key={cle} className="group relative flex gap-4 px-4 py-4 transition-colors hover:bg-zinc-50 sm:gap-5 sm:px-5"
-                    onPointerEnter={precharger} onFocus={precharger} onTouchStart={precharger}>
+                    onPointerEnter={(e) => { if (e.pointerType === "mouse") precharger(); }}
+                    onPointerDown={(e) => { if (e.pointerType !== "touch") precharger(); }}
+                    onPointerUp={(e) => { if (e.pointerType === "touch") precharger(); }}
+                    onFocus={precharger}>
                     <div className="flex w-12 flex-shrink-0 flex-col pt-0.5 sm:w-16">
                       {distance != null ? (
                         <>
@@ -274,7 +230,7 @@ export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chrono
           key={choisi}
           src={photo.src} srcSet={photo.srcSet} sizes={photo.sizes}
           alt="" loading="eager" fetchPriority="high"
-          style={{ backgroundColor: apercu.teinte, backgroundImage: `url(${apercu.flou})`, backgroundSize: "cover", backgroundPosition: "center" }}
+          style={{ backgroundColor: apercu.teinte, backgroundImage: `url("${flouSvg(apercu.flou)}")`, backgroundSize: "cover", backgroundPosition: "center" }}
           className="order-first aspect-[16/7] w-full rounded-2xl object-cover sm:order-none sm:aspect-[4/3]"
         />
       </header>
