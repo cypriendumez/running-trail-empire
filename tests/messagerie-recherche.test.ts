@@ -94,7 +94,8 @@ test("« Suivre en retour » ne s'offre qu'à un abonné que je ne suis pas, et 
   // Et la route, même appelée par un écran périmé, ne retire rien en mode « suivre seulement ».
   assert.match(v, /JSON\.stringify\(\{ athleteId: id, seulementSuivre: true \}\)/, "l'appel n'est pas en mode « suivre seulement »");
   const f = codeNu("src/app/api/social/follow/route.ts");
-  const iMode = f.indexOf("if (existing && seulementSuivre === true)"), iRetrait = f.indexOf('.from("follows").delete()');
+  const iMode = f.indexOf("if (existing && seulementSuivre)"), iRetrait = f.indexOf('.from("follows").delete()');
+  assert.match(f, /const seulementSuivre = corps\.seulementSuivre === true \|\| action === "suivre";/, "le mode « suivre seulement » ne lit plus la demande de la messagerie");
   assert.ok(iMode > 0 && iMode < iRetrait, "le mode « suivre seulement » ne passe pas avant le retrait");
   assert.ok(!/delete\(\)/.test(f.slice(iMode, f.indexOf("if (existing) {", iMode))), "le mode « suivre seulement » peut retirer un suivi");
   assert.match(v, /lien\?\.ilMeSuit && !lien\.jeSuis \?/, "le bouton s'affiche sans vérifier qu'il me suit et que je ne le suis pas");
