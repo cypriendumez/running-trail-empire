@@ -15,6 +15,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Activity, ArrowLeft, Ban, Bike, Eye, Footprints, Globe, Lock, Mountain, MoreHorizontal, Pencil, Share2, Shield, Waves } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import type { Lang } from "@/lib/i18n/translations";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { lienAmi } from "@/lib/social/amisLiens";
 import { BoutonSuivre } from "./BoutonSuivre";
@@ -74,11 +77,11 @@ export function dateActivite(iso: string | null | undefined, lang: string): stri
 }
 
 /** Les chiffres d'une activité : seulement ceux qui existent (jamais un 0 inventé). */
-export function chiffresActivite(a: ActivitePublique): { k: "distance" | "duree" | "allure" | "denivele"; v: string }[] {
+export function chiffresActivite(a: ActivitePublique, lang: Lang | string = "fr"): { k: "distance" | "duree" | "allure" | "denivele"; v: string }[] {
   const out: { k: "distance" | "duree" | "allure" | "denivele"; v: string }[] = [];
   const km = typeof a.distance_km === "number" && a.distance_km > 0 ? a.distance_km : null;
   const s = typeof a.duration_seconds === "number" && a.duration_seconds > 0 ? a.duration_seconds : null;
-  if (km) out.push({ k: "distance", v: `${km.toFixed(2).replace(".", ",")} km` });
+  if (km) out.push({ k: "distance", v: `${fmtNombre(km, lang, 2)} km` });
   if (s) {
     const h = Math.floor(Math.round(s) / 3600), mi = Math.floor((Math.round(s) % 3600) / 60), se = (Math.round(s) % 60);
     out.push({ k: "duree", v: h > 0 ? `${h} h ${String(mi).padStart(2, "0")}` : `${mi} min ${String(se).padStart(2, "0")}` });
@@ -112,7 +115,7 @@ function CarteActivite({ a, lang, d, lien }: { a: ActivitePublique; lang: string
         </div>
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-        {chiffresActivite(a).map((c) => (
+        {chiffresActivite(a, lang).map((c) => (
           <div key={c.k}>
             <dt className="text-[11px] font-medium text-zinc-500">{LIB[c.k]}</dt>
             <dd className="text-[17px] font-bold tabular-nums text-zinc-900">{c.v}</dd>
@@ -204,7 +207,7 @@ export function ProfilAthlete({ profil, activites, galerie }: { profil: ProfilVu
     try {
       const r = await fetch("/api/social/bloquer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ athleteId: profil.id, bloquer }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || d.erreur);
+      if (!r.ok) throw new Error(erreurServeur(j.error, lang, d.erreur));
       toast.success(avecPrenom(bloquer ? d.bloqueOk : d.debloqueOk, prenom));
       router.refresh();
     } catch (e) { toast.error((e as Error).message || d.erreur); }

@@ -85,12 +85,14 @@ const FAMOUS_ROUTES: FamousRoute[] = [
 // ⚠️ 27/11/2026 (Cyprien : « course à pied, VTT, vélo, trail, randonnée ») : le VTT
 // n'existait pas (un parcours VTT se chargeait en vélo de route, à 19 km/h), et « marche »
 // est affichée « Randonnée » — c'est ce que les parcours du catalogue y rangent.
+// Les libellés affichés vivent dans `trailI18n` (`act.<clé>`), dans les 5 langues : plus de
+// `label` français ici (16/12/2026), il n'était lu nulle part.
 const ACTIVITIES = {
-  course: { label: "Course",    emoji: "",  primary: "pace"  },
-  trail:  { label: "Trail",     emoji: "",  primary: "pace"  },
-  marche: { label: "Randonnée", emoji: "", primary: "speed" },
-  velo:   { label: "Vélo",      emoji: "",  primary: "speed" },
-  vtt:    { label: "VTT",       emoji: "",  primary: "speed" },
+  course: { emoji: "",  primary: "pace"  },
+  trail:  { emoji: "",  primary: "pace"  },
+  marche: { emoji: "", primary: "speed" },
+  velo:   { emoji: "",  primary: "speed" },
+  vtt:    { emoji: "",  primary: "speed" },
 } as const;
 type ActivityKey = keyof typeof ACTIVITIES;
 

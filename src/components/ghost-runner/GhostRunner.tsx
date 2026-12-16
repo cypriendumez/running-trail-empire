@@ -36,6 +36,7 @@ import { demanderLocalisation, appareilDe, cleEtapes, etapes, etatPermission, su
 import { createPortal } from "react-dom";
 import { startRunTracking, gpsNatifDisponible, type GeoPoint } from "@/lib/native/geo";
 import { avancerGps, signalPerdu, ETAT_INITIAL, type EtatGps, type ErreurGps } from "@/lib/enregistrer/gps";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 /** La clé MapTiler (publique) : elle décide quels modèles existent (satellite, relief). */
 const CLE_MAPTILER = process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined;
@@ -999,8 +1000,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
         // marque dans le titre, UNE ligne pour savoir où la trouver — ni émoji, ni majuscules.
         toast.success(m ? tg("w.envoye", { m }) : d["w.envoyeSans"], { description: ou, duration: 8000 });
       }
-      else if (j.needsSetup) toast.error(j.message ?? d["t.watchSetup"], { duration: 5000 });
-      else toast.error(j.error ?? d["t.watchErr"]);
+      else if (j.needsSetup) toast.error(erreurServeur(j.message, lang, d["t.watchSetup"]), { duration: 5000 });
+      else toast.error(erreurServeur(j.error, lang, d["t.watchErr"]));
     } catch {
       toast.error(d["t.connErr"]);
     } finally {

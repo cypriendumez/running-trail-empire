@@ -34,6 +34,7 @@ import { EDITEUR } from "@/lib/brand/editeur";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { ACCEPT_FICHIERS } from "@/lib/upload/sniff";
 import { COACH, MAX_MESSAGE, fusionner, memePaquet, repereHoraire, codeEchec, decouperLiens, type Attachment, type Msg } from "@/lib/messages/conversation";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 export type { Attachment, Msg };
 
@@ -97,7 +98,7 @@ const M: Record<string, Record<string, string>> = {
   },
   de: {
     "titre": "Nachrichten", "searchPh": "Follower suchen", "coachYou": "Dein Coach", "sla": "Antwortet innerhalb von 24-48 h",
-    "amis": "Deine Freunde", "amisVides": "Noch keine Freunde. Um zu schreiben, folgt euch gegenseitig: Suche oben einen deiner Follower und folge ihm zurück.",
+    "amis": "Deine Freunde", "amisVides": "Noch keine Freunde. Um euch zu schreiben, müsst ihr euch gegenseitig folgen: Suche oben einen deiner Follower und folge ihm zurück.",
     "toi": "Du", "ami": "Freund", "retour": "Zurück", "aujourdhui": "Heute", "hier": "Gestern",
     "vide.coach": "Eine Frage, etwas Unvorhergesehenes, ein Schmerz, ein Ziel? Schreib deinem Coach — die Antwort kommt hier an.",
     "vide.ami": "Schreib {nom} die erste Nachricht.",
@@ -113,11 +114,11 @@ const M: Record<string, Record<string, string>> = {
     "aucunResultat": "Niemand mit diesem Namen unter deinen Followern und Gefolgten.",
     "suivreRetour": "Zurückfolgen, um zu schreiben", "suivreEchec": "Folgen gerade nicht möglich, versuch es erneut.",
     "attenteRetour": "{nom} muss dir zurückfolgen, damit ihr schreiben könnt.",
-    "attenteDemande": "Deine Anfrage an {nom} wartet auf Antwort: Ihr könnt schreiben, sobald sie angenommen ist.",
+    "attenteDemande": "Deine Anfrage an {nom} wartet auf Antwort. Sobald sie angenommen ist, könnt ihr euch schreiben.",
     "accueil.titre": "Deine Nachrichten", "accueil.texte": "Suche oben einen deiner Follower, um ihm zu schreiben, oder tippe auf einen Freund.",
     "trouverAmis": "Freunde finden", "amisEchec": "Deine Follower konnten nicht geladen werden.", "reessayer": "Erneut versuchen", "chargement": "Wird geladen…",
     "suggestions": "Vorschläge",
-    "e.vide": "Schreib eine Nachricht oder hänge eine Datei an.", "e.trop_long": "Nachricht zu lang (höchstens {max} Zeichen).", "e.invalide": "Nachricht nicht lesbar, versuch es noch einmal.", "e.grossierete": "Nachricht abgelehnt: „{mot}“ hat hier keinen Platz.", "e.grossiereteSansMot": "Nachricht abgelehnt: Sie enthält ein Schimpfwort.", "e.pas_ami": "Du kannst dieser Person nicht schreiben: Ihr müsst euch gegenseitig folgen.", "e.cadence": "Du sendest viele Nachrichten auf einmal: Warte eine Minute.", "e.panne": "Senden gerade nicht möglich: Deine Nachricht ist im Feld geblieben, versuch es gleich noch einmal.", "e.introuvable": "Diese Nachricht gibt es nicht mehr.", "e.horsLigne": "Kein Netz: Deine Nachricht ist im Feld geblieben und geht raus, wenn du sie erneut sendest.",
+    "e.vide": "Schreib eine Nachricht oder hänge eine Datei an.", "e.trop_long": "Nachricht zu lang (höchstens {max} Zeichen).", "e.invalide": "Nachricht nicht lesbar, versuch es noch einmal.", "e.grossierete": "Nachricht abgelehnt: „{mot}“ hat hier keinen Platz.", "e.grossiereteSansMot": "Nachricht abgelehnt, weil sie ein Schimpfwort enthält.", "e.pas_ami": "Du kannst dieser Person nicht schreiben, solange ihr euch nicht gegenseitig folgt.", "e.cadence": "Du sendest viele Nachrichten auf einmal: Warte eine Minute.", "e.panne": "Senden gerade nicht möglich: Deine Nachricht ist im Feld geblieben, versuch es gleich noch einmal.", "e.introuvable": "Diese Nachricht gibt es nicht mehr.", "e.horsLigne": "Kein Netz: Deine Nachricht ist im Feld geblieben und geht raus, wenn du sie erneut sendest.",
     "t.upFail": "Datei-Upload fehlgeschlagen", "t.upErr": "Datei konnte nicht hochgeladen werden", "t.fail": "Fehlgeschlagen", "t.sendErr": "Senden nicht möglich",
   },
   es: {
@@ -365,7 +366,7 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
       const r = await fetch("/api/upload", { method: "POST", body: fd });
       const j = await r.json();
       if (j.ok) setPending((p) => [...p, { url: j.url, name: j.name, type: j.type }]);
-      else toast.error(j.error || d["t.upFail"]);
+      else toast.error(messageApi(j, lang, d["t.upFail"]));
     } catch { toast.error(d["t.upErr"]); }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = ""; }
   };

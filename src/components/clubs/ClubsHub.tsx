@@ -14,6 +14,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 export type ClubVue = {
   id: string; name: string; description: string | null; city: string | null;
@@ -185,7 +186,7 @@ function CarteDefi({ d }: { d: DefiVue }) {
 }
 
 function CarteClub({ c }: { c: ClubVue }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(c.joined);
@@ -198,7 +199,7 @@ function CarteClub({ c }: { c: ClubVue }) {
       body: JSON.stringify({ clubId: c.id }),
     });
     const j = await r.json();
-    if (r.ok) { setJoined((v) => !v); router.refresh(); } else setErr(j.error ?? t("clubs.err.action"));
+    if (r.ok) { setJoined((v) => !v); router.refresh(); } else setErr(erreurServeur(j.error, lang, t("clubs.err.action")));
     setBusy(false);
   }
 
@@ -236,7 +237,7 @@ function CarteClub({ c }: { c: ClubVue }) {
 }
 
 function FormClub({ onDone }: { onDone: () => void }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const router = useRouter();
   const [name, setName] = useState(""); const [city, setCity] = useState("");
   const [desc, setDesc] = useState(""); const [prive, setPrive] = useState(false);
@@ -249,7 +250,7 @@ function FormClub({ onDone }: { onDone: () => void }) {
       body: JSON.stringify({ name, city, description: desc, visibility: prive ? "private" : "public" }),
     });
     const j = await r.json();
-    if (!r.ok) { setErr(j.error ?? t("clubs.err.create")); setBusy(false); return; }
+    if (!r.ok) { setErr(erreurServeur(j.error, lang, t("clubs.err.create"))); setBusy(false); return; }
     onDone(); router.refresh(); setBusy(false);
   }
 
@@ -297,7 +298,7 @@ function FormDefi({ clubs, onDone }: { clubs: ClubVue[]; onDone: () => void }) {
       body: JSON.stringify({ name, metric, target: Number(target), startsOn, endsOn, clubId: clubId || undefined }),
     });
     const j = await r.json();
-    if (!r.ok) { setErr(j.error ?? t("clubs.err.create")); setBusy(false); return; }
+    if (!r.ok) { setErr(erreurServeur(j.error, lang, t("clubs.err.create"))); setBusy(false); return; }
     onDone(); router.refresh(); setBusy(false);
   }
 

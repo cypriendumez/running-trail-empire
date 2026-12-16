@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Gauge, Loader2, Check, ChevronRight } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { vmaFrom6min } from "@/lib/running/fitness";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 /**
  * ENREGISTRER SON TEST VMA — le point de sortie du verrou.
@@ -101,7 +102,7 @@ export function TestVmaBanner({ measured }: { measured: boolean }) {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const j = await r.json();
-      if (!r.ok || !j.ok) { setErreur(j?.error ?? t.erreur); setEtat("pret"); return; }
+      if (!r.ok || !j.ok) { setErreur(erreurServeur(j?.error, lang, t.erreur)); setEtat("pret"); return; }
       setEtat("merci");
       // Le plan complet vient d'être régénéré côté serveur : on rafraîchit pour l'afficher.
       router.refresh();

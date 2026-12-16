@@ -45,19 +45,19 @@ export async function POST(req: Request) {
   // Un défi personnel n'a pas d'heure de départ fixée par un organisateur.
   const heureDepart = officielle && body.startTime ? normaliserHeure(body.startTime) : null;
   if (officielle && body.startTime && !heureDepart) {
-    return NextResponse.json({ error: "Heure de départ invalide (ex. 9h30)" }, { status: 400 });
+    return NextResponse.json({ error: "Heure de départ invalide (ex. 9h30)", code: "heure_invalide" }, { status: 400 });
   }
 
-  if (!race) return NextResponse.json({ error: "Nom de la course requis" }, { status: 400 });
-  if (!(distanceKm > 0) || distanceKm > 500) return NextResponse.json({ error: "Distance invalide" }, { status: 400 });
-  if (!jourCivilExiste(raceDate)) return NextResponse.json({ error: "Date invalide" }, { status: 400 });
+  if (!race) return NextResponse.json({ error: "Nom de la course requis", code: "nom_requis" }, { status: 400 });
+  if (!(distanceKm > 0) || distanceKm > 500) return NextResponse.json({ error: "Distance invalide", code: "distance_invalide" }, { status: 400 });
+  if (!jourCivilExiste(raceDate)) return NextResponse.json({ error: "Date invalide", code: "date_invalide" }, { status: 400 });
   // ⚠️ UNE COURSE DÉJÀ PASSÉE N'EST PAS UN OBJECTIF (15/12/2026) : la route l'acceptait, et le
   // coach aurait périodisé vers une date révolue. Le jour même reste permis (jour de course),
   // dans le fuseau du coureur. Au-delà de 3 ans, c'est une faute de frappe sur l'année.
   const jour = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
-  if (raceDate < jour) return NextResponse.json({ error: "Cette date est déjà passée" }, { status: 400 });
-  if (raceDate > decaleJour(jour, 3 * 366)) return NextResponse.json({ error: "Date trop lointaine" }, { status: 400 });
-  if (targetSeconds == null || targetSeconds <= 0) return NextResponse.json({ error: "Temps visé invalide (hh:mm:ss)" }, { status: 400 });
+  if (raceDate < jour) return NextResponse.json({ error: "Cette date est déjà passée", code: "date_passee" }, { status: 400 });
+  if (raceDate > decaleJour(jour, 3 * 366)) return NextResponse.json({ error: "Date trop lointaine", code: "date_lointaine" }, { status: 400 });
+  if (targetSeconds == null || targetSeconds <= 0) return NextResponse.json({ error: "Temps visé invalide (hh:mm:ss)", code: "temps_invalide" }, { status: 400 });
 
   const admin = createAdminClient();
   // Écriture de l'objectif + re-synchronisation des séances (centralisé).
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     data = await setRaceObjective(admin, user.id, { race, distanceKm, raceDate, targetSeconds, heureDepart, officielle });
   } catch (e) {
     console.error("[objectif]", (e as Error).message);
-    return NextResponse.json({ error: "Objectif non enregistré. Réessaie dans un instant." }, { status: 500 });
+    return NextResponse.json({ error: "Objectif non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
   }
 
   // Alerte e-mail au coach (best-effort) — même pattern que /api/feedback.

@@ -17,6 +17,8 @@ import { Pencil, Check, X, Loader2 } from "lucide-react";
 // ⚠️ `bornes` et NON `renommage` : ce dernier importe la liste de grossièretés, qui
 // partirait alors en clair dans le JavaScript public (régression déjà vécue).
 import { TITRE_MAX, DESCRIPTION_MAX } from "@/lib/activities/bornes";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
+import { useT } from "@/lib/i18n/LanguageProvider";
 
 type Props = {
   id: string;
@@ -31,6 +33,7 @@ type Props = {
 };
 
 export function EditerSortie({ id, titreAffiche, titrePerso, description, textes }: Props) {
+  const { lang } = useT();
   const router = useRouter();
   const [ouvert, setOuvert] = useState(false);
   const [titre, setTitre] = useState(titrePerso);
@@ -48,7 +51,7 @@ export function EditerSortie({ id, titreAffiche, titrePerso, description, textes
       const j = await r.json().catch(() => ({})) as { error?: string };
       // ⚠️ `fetch` ne LÈVE pas sur un 4xx/5xx : sans ce test, un refus de modération
       // s'afficherait comme un enregistrement réussi.
-      if (!r.ok) { setErreur(j.error || textes.echec); return; }
+      if (!r.ok) { setErreur(erreurServeur(j.error, lang, textes.echec)); return; }
       setOuvert(false);
       router.refresh();
     } catch {
