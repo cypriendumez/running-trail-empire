@@ -13,6 +13,8 @@ import { LiensCourse } from "./LiensCourse";
 import { usePleinEcran } from "@/lib/ui/pleinEcran";
 import { dansLeRayon, type Point, type Proximite } from "@/lib/races/proximite";
 import { formatDateCivile } from "@/lib/time/fuseau";
+import { echapDuRetour } from "@/lib/natif/retour";
+import { estChampDeSaisie } from "@/lib/ui/clavier";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import { aujourdhui } from "@/lib/time/fuseau";
 
@@ -72,6 +74,9 @@ export function RacesMapView({ races: initialRaces, onClose, findPlanned, onTrai
   useEffect(() => {
     const echap = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Échap tapé dans un champ (recherche, au clavier d'ordinateur) ne ferme pas la carte ;
+      // celui du bouton retour d'Android, si.
+      if (estChampDeSaisie(e.target as HTMLElement | null) && !echapDuRetour(e)) return;
       if (selected) setSelected(null); else onClose();
     };
     window.addEventListener("keydown", echap);

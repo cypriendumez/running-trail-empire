@@ -45,8 +45,18 @@ export function fenetreOuverte(doc: DocumentVu): boolean {
  */
 export function fermerFenetre(): void {
   const cible = (document.activeElement as HTMLElement | null) ?? document.body;
-  cible.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+  const ev = new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true });
+  // Marqué : une fenêtre qui ignore Échap tapé DANS un champ (recherche de la carte) doit quand
+  // même se fermer au bouton retour, qui l'envoie depuis l'élément actif, champ compris.
+  Object.defineProperty(ev, MARQUE_RETOUR, { value: true });
+  cible.dispatchEvent(ev);
 }
+
+const MARQUE_RETOUR = "pacevoRetourAndroid";
+
+/** Cet Échap vient-il du bouton retour d'Android (et non d'un clavier) ? */
+export const echapDuRetour = (e: unknown): boolean =>
+  typeof e === "object" && e !== null && (e as Record<string, unknown>)[MARQUE_RETOUR] === true;
 
 type Ecouteur = { remove: () => Promise<void> | void };
 type ModuleApp = {
@@ -69,6 +79,8 @@ export function brancherRetourAndroid(): () => void {
       if (action === "fermer") fermerFenetre();
       else if (action === "precedent") window.history.back();
       // Ranger, pas tuer : `minimizeApp` (Android seulement) remet l'appli en arrière-plan.
+      // Repli sur `exitApp` si le module ne l'a pas (version de `@capacitor/app` sans lui) : c'est
+      // ce que faisait Capacitor sans écouteur ; sans ce repli, le bouton ne ferait plus RIEN.
       else void (App.minimizeApp ?? App.exitApp)?.call(App)?.catch(() => undefined);
     })).catch(() => null);
   } catch {

@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { actionRetour, fenetreOuverte } from "../src/lib/natif/retour";
+import { actionRetour, echapDuRetour, fenetreOuverte, fermerFenetre } from "../src/lib/natif/retour";
 import { armerGarde, estEntreeGardee } from "../src/lib/ui/garderPage";
 import { estChampDeSaisie } from "../src/lib/ui/clavier";
 
@@ -88,6 +88,31 @@ test("la carte des courses est une fenêtre : Échap ferme la fiche, puis la car
   assert.match(src, /if \(selected\) setSelected\(null\); else onClose\(\);/);
   assert.match(src, /e\.defaultPrevented\) return;/, "Échap pris par un filtre ouvert fermerait aussi la carte");
   assert.match(codeNu("src/components/races/BarreFiltres.tsx"), /role="dialog" aria-modal="true"/, "la feuille des filtres (téléphone) n'est plus vue comme ouverte par le bouton retour");
+});
+
+test("l'Échap du bouton retour est marqué, part de l'élément actif et remonte", () => {
+  const g = globalThis as Record<string, unknown>;
+  const avant = { document: g.document, KeyboardEvent: g.KeyboardEvent };
+  const recus: unknown[] = [];
+  class FauxClavier { key: string; bubbles: boolean; constructor(_t: string, i: { key: string; bubbles: boolean }) { this.key = i.key; this.bubbles = i.bubbles; } }
+  const champ = { dispatchEvent: (e: unknown) => { recus.push(e); return true; } };
+  g.KeyboardEvent = FauxClavier;
+  g.document = { activeElement: champ, body: {} };
+  try { fermerFenetre(); } finally { g.document = avant.document; g.KeyboardEvent = avant.KeyboardEvent; }
+  assert.equal(recus.length, 1, "aucun Échap envoyé à l'élément actif");
+  const e = recus[0] as { key: string; bubbles: boolean };
+  assert.equal(e.key, "Escape"); assert.equal(e.bubbles, true);
+  assert.equal(echapDuRetour(e), true, "l'Échap du retour n'est pas marqué : la carte ne se fermerait pas depuis sa recherche");
+  assert.equal(echapDuRetour({ key: "Escape" }), false, "un Échap de clavier passerait pour le bouton retour");
+  assert.equal(echapDuRetour(null), false);
+});
+
+test("carte des courses : Échap tapé dans un champ ne ferme rien, sauf s'il vient du bouton retour", () => {
+  const src = codeNu("src/components/races/RacesMapView.tsx");
+  const corps = src.slice(src.indexOf("const echap = (e: KeyboardEvent)"), src.indexOf('window.addEventListener("keydown", echap)'));
+  assert.match(corps, /if \(estChampDeSaisie\(e\.target as HTMLElement \| null\) && !echapDuRetour\(e\)\) return;/,
+    "Échap dans la recherche de la carte ferme toute la carte (ou le retour Android ne la ferme plus depuis un champ)");
+  assert.ok(corps.indexOf("estChampDeSaisie") < corps.indexOf("onClose()"), "le contrôle du champ doit précéder la fermeture");
 });
 
 // ── Garde pendant une course ───────────────────────────────────────────────────────────
