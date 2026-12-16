@@ -62,6 +62,21 @@ test("le mot de confirmation : un par langue, saisie tolérante, rien d'autre ne
   assert.ok(!suppressionConfirmee("SUPPRIMER", "en"), "en anglais, le mot français suffit encore");
   assert.ok(!suppressionConfirmee("", "fr"), "une saisie vide supprime le compte");
   assert.ok(!suppressionConfirmee("SUPPRIME", "fr"));
+  assert.ok(suppressionConfirmee("lo\u0308schen", "de"), "un Ö décomposé (O + tréma, collé) bloque un coureur allemand");
+});
+
+test("l'assistant d'aide et toute la page publique donnent le bon mot dans chaque langue", () => {
+  const aide = code("src/data/helpKb.ts");
+  for (const lg of LANGUES) assert.ok(aide.includes(motSuppression(lg)), `assistant d'aide : le mot « ${motSuppression(lg)} » manque`);
+  assert.ok(!/taper SUPPRIMER puis/.test(aide), "l'assistant d'aide dit encore de taper SUPPRIMER à tout le monde");
+  for (const lg of LANGUES) {
+    if (lg === "fr") continue;
+    const page = JSON.stringify(SUPPRESSION_COMPTE[lg]);
+    assert.ok(!page.includes("SUPPRIMER"), `${lg} : la page publique cite encore le mot français`);
+  }
+  const ecran = code("src/components/settings/SettingsView.tsx");
+  assert.match(ecran, /<b>\{motSuppression\(lang\)\}<\/b>/, "le mot affiché n'est plus celui exigé");
+  assert.match(ecran, /placeholder=\{motSuppression\(lang\)\}/);
 });
 
 test("sans accès au compte : l'adresse de l'éditeur, un délai, aucun mot de passe demandé", () => {

@@ -20,5 +20,6 @@ export function motSuppression(lang: Lang): string {
 
 /** La saisie confirme-t-elle la suppression ? Espaces et casse ignorés (« delete » passe). */
 export function suppressionConfirmee(saisie: string, lang: Lang): boolean {
-  return saisie.trim().toLocaleUpperCase("fr") === motSuppression(lang);
+  // `normalize` : un « Ö » collé en deux caractères (O + tréma) reste un Ö.
+  return saisie.normalize("NFC").trim().toLocaleUpperCase("fr") === motSuppression(lang);
 }
