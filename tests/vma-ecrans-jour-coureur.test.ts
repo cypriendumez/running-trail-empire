@@ -84,8 +84,10 @@ const JOURS: [string, [number, number][]][] = [["2026-11-18", [[0, 30], [9, 0], 
 
 const facile = (J: string, n: number) => ({ user_id: "u", date: jourMoins(J, n), type: "easy", sport: "run", distance_km: 8, duration_seconds: 2640, avg_hr: 140, max_hr: 152 });
 /** Un 10 km couru à fond (≈ 17 km/h) à J-`age`, au milieu de footings qui ne comptent pas pour la VMA. */
+// Des footings sur 125 jours, pas 60 : sans eux, l'effort de J-119 précédait 58 jours sans courir, une coupure
+// (règle du 16/12/2026) qui l'écarte à toute heure ; la scène porte sur le bord de la fenêtre.
 const seancesAvecEffort = (J: string, age: number) => [
-  ...Array.from({ length: 60 }, (_, k) => k + 1).filter((n) => n % 7 !== 3 && n !== age).map((n) => facile(J, n)),
+  ...Array.from({ length: 125 }, (_, k) => k + 1).filter((n) => n % 7 !== 3 && n !== age).map((n) => facile(J, n)),
   { user_id: "u", date: jourMoins(J, age), type: "race", sport: "run", distance_km: 10, duration_seconds: 2100, avg_hr: 176, max_hr: 186 },
 ];
 /** Sans FC max déclarée : le pic des 183 jours fait la FC max (195 à J-183 ; 200 à J-184, hors fenêtre). */

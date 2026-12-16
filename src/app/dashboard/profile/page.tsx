@@ -1,20 +1,20 @@
 export const dynamic = "force-dynamic";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
+import { aujourdhui, fuseauOuDefaut, repereDuJourCoureur } from "@/lib/time/fuseau";
 import { statsDuProfil, statsInconnues, avancementObjectifs, premierJourALire, type SeanceProfil } from "@/lib/profile/statsProfil";
 import { ProfileSettings } from "@/components/profile/ProfileSettings";
 import { indexLeger } from "@/lib/shop/indexLeger";
 import { stripProfileSecrets } from "@/lib/profile/safe";
 import { TYPE_ETAT_ABO, litEtatAbo } from "@/lib/billing/etatAbonnement";
-import { effectiveVma } from "@/lib/running/fitness";
+import { testValable } from "@/lib/running/fitness";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
-import { vmaDesSeances } from "@/lib/dashboard/vmaAffichee";
+import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
-import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { lecturesSante, testVmaAEviterDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const generateMetadata = metadataTitre("monProfil");
@@ -50,7 +50,7 @@ export default async function ProfilePage() {
     { data: shoes },
     { data: seancesLues, error: eSeances },
     { data: goals, error: eObjectifs },
-    { data: recentWk, error: eRecentWk },
+    { data: recentWk, error: eRecentWk, blessureAu },
     { data: ligneAbo },
     fcMaxCommune,
   ] = await Promise.all([
@@ -82,19 +82,28 @@ export default async function ProfilePage() {
   // MÊME ORDRE DE FIABILITÉ QUE LE COACH : meilleurs efforts mesurés d'abord, et
   // course à pied uniquement. Sans cela le profil affichait une VMA que le plan
   // d'entraînement contredisait — et une sortie vélo pouvait la produire.
-  const paceCurveBest = ((profile as { pace_curve?: { best?: { m: number; sec: number }[] } | null } | null)?.pace_curve)?.best;
   // MÊME calcul que le coach (lib/running/fitness → effectiveVma). Cette chaîne-ci
   // ignorait la VO2max de la montre : le profil affichait une VMA que le plan ne
   // partageait pas. `vmaSource` dit laquelle des sources a gagné.
   // Le test VMA (6 min à fond) n'est pas proposé à qui en est exempté : la règle du bandeau du test.
-  const testVmaExclu = await testVmaAEviter(supabase, user!.id);
-  const { vma: estimatedVma, source: vmaSource } = effectiveVma({
-    paceCurveBest,
-    garminVo2: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null,
-    // LA VMA « séances » (`vmaDesSeances`, 17/11/2026 : l'effort réel, sinon l'estimation) : celle du coach et de chaque écran —
-    // les courses des 120 derniers jours (`lireSeancesVma`, 13/11/2026), FC max commune, chaleur.
-    fromRuns: vmaDesSeances(rw, fcMaxCommune)?.vma ?? null,
-  });
+  // ⚠️ LA DOULEUR ACTIVE EST DANS LA RÈGLE (16/12/2026) : `testVmaAEviterDe` l'écarte déjà ; `douleurActive`
+  // ne sert qu'à dire POURQUOI (« un nouveau test te sera proposé quand la douleur sera passée »). Lecture en
+  // panne : journalisée, et aucune invitation (on ne suppose pas « pas de douleur »).
+  const lectSante = await lecturesSante(supabase, user!.id);
+  const testVmaExclu = testVmaAEviterDe(...lectSante);
+  const douleur = lectSante[3];
+  if (douleur.error) await signalerLectures("profil", user!.id, [["donnees", { error: douleur.error as never }]]);
+  const douleurActive = douleur.active || douleur.error != null;
+  // LA VMA du coach et de chaque écran (`vmaAffichee`, 16/12/2026 : reprise, effort confirmé), HORS test : le
+  // composant lit le test lui-même (il peut être saisi ici sans recharger), mais ne le retient que s'il n'est
+  // pas périmé (`testPerime`, même règle que `effectiveVma`).
+  const horsTest = vmaAffichee({ seances: rw as never, baseline: null, profil: profile as Parameters<typeof vmaAffichee>[0]["profil"], fcMax: fcMaxCommune, blessureAu });
+  const estimatedVma = horsTest.vma || null;
+  const vmaSource = horsTest.source?.type === "seances" || horsTest.source?.type === "estimee" ? "séances" as const
+    : horsTest.source?.type === "courbe" ? "courbe" as const : horsTest.source?.type === "vo2max" ? "vo2max" as const : null;
+  const testPerime = Number((baseline as { vma_kmh?: number } | null)?.vma_kmh) > 0
+    ? testValable((baseline as { tested_at?: string | null } | null)?.tested_at, repereDuJourCoureur(), horsTest.reprise) : null;
+  const aRemesurer = horsTest.source?.type === "aRemesurer";
 
   // ── STATISTIQUES : course mise en avant, répartition par sport, série (`lib/profile/statsProfil`).
   const seances = seancesLues ?? [];
@@ -114,7 +123,7 @@ export default async function ProfilePage() {
       shoes={shoes ?? []}
       goals={objectifs}
       stats={stats}
-      fitness={{ estimatedVma, vmaSource, testVmaExclu, fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
+      fitness={{ estimatedVma, vmaSource, testVmaExclu, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
       userId={user!.id}
       catalogue={indexLeger()}
       etatAbo={litEtatAbo((ligneAbo as { data?: unknown } | null)?.data ?? null)}

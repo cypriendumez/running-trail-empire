@@ -327,6 +327,27 @@ export function joursCourusPourArret(
  * `arretJours` compte les jours SANS COURIR dans les deux états.
  */
 function dernierArret(joursCourus: readonly string[], aujourdhui: string): ArretVu | null {
+  return dernierArretDate(joursCourus, aujourdhui)?.vu ?? null;
+}
+
+/**
+ * LA COUPURE QUI COMPTE POUR LA VMA (règle validée par Cyprien le 16/12/2026, proposée par @HeadCoach) :
+ * le DERNIER arrêt LONG (`arretLong` : plus de {@link ARRET_LONG_JOURS} jours sans courir), lu par la même
+ * détection que la règle de reprise (`dernierArret`), daté. `repriseLe` = le jour de la première sortie qui
+ * l'a suivi (`null` tant que l'athlète n'a pas repris), `avantLe` = sa dernière sortie d'avant.
+ * ⚠️ PAS DÈS 6 JOURS : l'en-tête de ce module le dit, sourcé (Daniels, table VDOT O2) : 10 jours d'arrêt
+ * retirent 1,5 % au VDOT, 14 jours 2,7 %. Effacer la VMA (« à remesurer ») après une semaine de vacances
+ * contredirait cette source ; la règle de reprise borne déjà volume et intensité de 6 à 14 jours. Au-delà
+ * de 14 jours, la qualité attend la seconde moitié de la reprise : la forme d'avant ne pilote plus.
+ * Après cette coupure, un effort d'avant ne dit plus la forme du moment : `lib/dashboard/vmaAffichee` l'écarte.
+ */
+export function repriseDuDernierArret(joursCourus: readonly string[], aujourdhui: string):
+  { arretJours: number; enCours: boolean; avantLe: string; repriseLe: string | null } | null {
+  const a = dernierArretDate(joursCourus, aujourdhui, ARRET_LONG_JOURS + 1);
+  return a ? { arretJours: a.vu.arretJours, enCours: a.vu.enCours, avantLe: a.avantLe, repriseLe: a.repriseLe } : null;
+}
+
+function dernierArretDate(joursCourus: readonly string[], aujourdhui: string, minJours = ARRET_MIN_JOURS): { vu: ArretVu; avantLe: string; repriseLe: string | null } | null {
   const jours = joursDistincts(joursCourus, aujourdhui);
   if (!jours.length) return null;
   // Toujours à l'arrêt : les jours écoulés depuis la dernière sortie, aujourd'hui compris.
@@ -337,12 +358,12 @@ function dernierArret(joursCourus: readonly string[], aujourdhui: string): Arret
   // « déjà repris » lira demain (`ecart - 1`). Borner `depuis` lui-même décalait la règle d'un
   // jour aux deux bouts : au 6ᵉ jour, une reprise annoncée puis oubliée après la sortie (5 jours
   // d'arrêt) ; au 29ᵉ, aucune reprise, puis une reprise le lendemain (28 jours d'arrêt).
-  if (depuis - 1 >= ARRET_MIN_JOURS) return { arretJours: depuis - 1, enCours: true, joursRepris: 0, depuisJours: depuis };
+  if (depuis - 1 >= minJours) return { vu: { arretJours: depuis - 1, enCours: true, joursRepris: 0, depuisJours: depuis }, avantLe: jours[jours.length - 1], repriseLe: null };
   // Déjà repris : le DERNIER arrêt d'au moins 6 jours, et le temps écoulé depuis la sortie qui l'a suivi.
   for (let i = jours.length - 1; i > 0; i--) {
     const ecart = ecartJours(jours[i], jours[i - 1]);
-    if (ecart == null || ecart - 1 < ARRET_MIN_JOURS) continue;
-    return { arretJours: ecart - 1, enCours: false, joursRepris: ecartJours(aujourdhui, jours[i]) ?? Infinity };
+    if (ecart == null || ecart - 1 < minJours) continue;
+    return { vu: { arretJours: ecart - 1, enCours: false, joursRepris: ecartJours(aujourdhui, jours[i]) ?? Infinity }, avantLe: jours[i - 1], repriseLe: jours[i] };
   }
   return null;
 }

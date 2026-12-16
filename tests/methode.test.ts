@@ -85,7 +85,9 @@ test("FC max : une valeur sous 150 battements est écartée ; Karvonen sous le s
 test("VMA : le test de 6 minutes, la plus haute des estimations ; le modèle de Daniels et Gilbert", () => {
   assert.match(texte("vma"), /6 minutes[\s\S]*la plus haute de ces estimations[\s\S]*VO2max de la montre est elle-même une estimation/);
   assert.equal(effectiveVma({ garminVo2: 40, fromRuns: 17.5 }).vma, 17.5, "la VMA n'est plus la plus haute des estimations");
-  assert.equal(effectiveVma({ vmaStored: 15, fromRuns: 17.5 }).vma, 15, "le test n'a plus la priorité");
+  // Un test DATÉ de moins de 120 jours (règle du 16/12/2026), jour figé passé à la fonction.
+  assert.equal(effectiveVma({ vmaStored: 15, testedAt: "2026-11-01", fromRuns: 17.5, maintenant: Date.parse("2026-12-16T22:59:59Z") }).vma, 15, "le test n'a plus la priorité");
+  assert.match(texte("vma"), /120 jours au plus[\s\S]*plus de 14 jours[\s\S]*2e meilleur effort/, "la page ne dit plus quand le test périme ni l'effort confirmé");
   // Daniels et Gilbert : les PRÉDICTIONS seulement ; les allures viennent du seuil mesuré, de la VMA, de la FC.
   const [predictions, entrainement] = fr.rubriques.find((r) => r.id === "allures")!.paras;
   assert.match(predictions, /Daniels et Gilbert[\s\S]*VO2max/, "les prédictions ne sont plus attribuées à Daniels et Gilbert (part de la VO2max)");

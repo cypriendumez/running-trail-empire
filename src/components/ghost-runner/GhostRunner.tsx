@@ -151,7 +151,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // sur ses vraies séances). ⚠️ PLUS DE 16 PAR DÉFAUT (29/11/2026) : sans test ni montre,
   // l'écran affichait « VMA 16 km/h » et des allures de zones calculées dessus — un chiffre
   // plausible présenté comme une mesure. Inconnue = `null` : pas de zones, pas de pastilles.
-  const vmaEff: number | null = (baseline?.vma_kmh && baseline.vma_kmh > 0 ? baseline.vma_kmh : null) ?? effectiveVma ?? null;
+  // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026) : le test n'y prime que tant qu'il tient (120 jours, ni
+  // coupure ni douleur depuis), et « à remesurer » y est `null`. Relire `baseline.vma_kmh` ici ressuscitait
+  // un test périmé.
+  const vmaEff: number | null = effectiveVma ?? null;
   const { lang } = useT();
   const d = GX[lang] ?? GX.fr;
   const tg = (k: string, p?: Record<string, string | number>) => fillG(d[k] ?? k, p);

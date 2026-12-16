@@ -81,7 +81,7 @@ export const EFFORT_MAX_T: Record<Lang, { motif: (sansIntensite: boolean) => str
     : "health history you declared: no VO₂max work or test, at most one low-threshold session a week — only your doctor can lift this limit" },
   de: { motif: (s) => s
     ? "angegebene Vorgeschichte: vorerst keine Intensität, nur lockere Ausdauer — nur deine Ärztin oder dein Arzt kann diese Grenze aufheben"
-    : "angegebene Vorgeschichte: kein vVO₂max-Training und kein Test, höchstens eine Einheit an der unteren Schwelle pro Woche — nur deine Ärztin oder dein Arzt kann diese Grenze aufheben" },
+    : "angegebene Vorgeschichte: kein vVO2max-Training und kein Test, höchstens eine Einheit an der unteren Schwelle pro Woche — nur deine Ärztin oder dein Arzt kann diese Grenze aufheben" },
   es: { motif: (s) => s
     ? "antecedente declarado en tu salud: ninguna intensidad por ahora, solo resistencia suave — solo tu médico puede levantar este límite"
     : "antecedente declarado en tu salud: ni VAM ni test, como mucho una sesión de umbral bajo por semana — solo tu médico puede levantar este límite" },

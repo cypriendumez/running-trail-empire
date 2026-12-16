@@ -3,13 +3,14 @@ export const maxDuration = 300; // le coach accepte d'attendre une analyse profo
 import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getEffectiveVma } from "@/lib/ai/coachContext";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { buildAthleteContext, classifyRun, type AthleteContext } from "@/lib/ai/coachContext";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthCoachLines } from "@/data/healthCatalog";
 import { terrainCoachBlock } from "@/data/terrainCatalog";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
-import { journaliserEchec } from "@/lib/journal/echecServeur";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 import { enteteIntervals } from "@/lib/intervals/auth";
@@ -108,7 +109,7 @@ export async function POST(req: Request) {
       fetchIntervals(`${BASE}/activity/${id}`, { headers: auth, signal: AbortSignal.timeout(20000) }).catch(() => null),
       fetchIntervals(`${BASE}/activity/${id}/intervals`, { headers: auth, signal: AbortSignal.timeout(20000) }).catch(() => null),
       fetchIntervals(`${BASE}/activity/${id}/streams?types=time,heartrate,velocity_smooth,watts`, { headers: auth, signal: AbortSignal.timeout(25000) }).catch(() => null),
-      admin.from("performance_baselines").select("vma_kmh,max_hr,resting_hr").eq("user_id", user_id).order("tested_at", { ascending: false }).limit(1).single(),
+      admin.from("performance_baselines").select("max_hr,resting_hr").eq("user_id", user_id).order("tested_at", { ascending: false }).limit(1).single(),
       admin.from("workouts").select("date,title,type,distance_km,duration_seconds,tss,avg_hr,max_hr").eq("user_id", user_id).order("date", { ascending: false }).limit(20),
       admin.from("hrv_data").select(COLONNES_VFC).eq("user_id", user_id).order("date", { ascending: false }).limit(14),
       admin.from("sleep_data").select("sleep_score,total_sleep_min").eq("user_id", user_id).order("date", { ascending: false }).limit(1).single(),
@@ -126,6 +127,9 @@ export async function POST(req: Request) {
     if (enPanne.length) return NextResponse.json({ error: `Données illisibles (${enPanne.join(", ")}) : analyse non écrite, réessaie dans un instant.` }, { status: 503 });
     const a: Record<string, unknown> = fullRes && fullRes.ok ? await fullRes.json() : act;
     const baseline = baseRes.data;
+    // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026), pas `vma_kmh` brut : un test périmé, ou « à remesurer »
+    // après une coupure, ne part plus à l'IA comme une mesure. `undefined` = lecture en panne (dite telle).
+    const vmaEff = await getEffectiveVma(admin, user_id).catch(async (e: unknown) => { await journaliserEchec(admin, { source: "admin-vma", userId: user_id, message: `VMA illisible : ${causeStable(e)}` }); return undefined; });
     // La dernière VFC dans LA mesure de l'athlète, état face à SA base (lib/health/vfc).
     const serieHrv = serieVfc((hrvRes.data ?? []) as { date: string; rmssd: number | null; sdnn: number | null }[]);
     const hrv = serieHrv.lignes[0] ?? null;
@@ -218,7 +222,7 @@ Forme CTL ${n(a.icu_ctl) != null ? Math.round(n(a.icu_ctl)!) : "?"} · Fatigue A
 Répartition zones FC : ${zoneStr || "n/d"}
 TOURS (un par un) :
   ${lapsStr || "n/d"}
-CONTEXTE ATHLÈTE : VMA ${baseline?.vma_kmh ?? "?"} km/h · FC max ${baseline?.max_hr ?? "?"} · FC repos ${baseline?.resting_hr ?? "?"} · volume 7j ${weekKm.toFixed(0)} km · charge 14j ${tss14.toFixed(0)} TSS
+CONTEXTE ATHLÈTE : VMA ${(vmaEff === undefined ? "illisible" : vmaEff == null ? "inconnue (à mesurer : aucun test valable ni effort retenu)" : `${vmaEff} km/h`)} · FC max ${baseline?.max_hr ?? "?"} · FC repos ${baseline?.resting_hr ?? "?"} · volume 7j ${weekKm.toFixed(0)} km · charge 14j ${tss14.toFixed(0)} TSS
 PROFIL : ${p?.age ?? "?"} ans · ${p?.gender === "female" ? "femme" : p?.gender === "male" ? "homme" : "sexe ?"} · ${profExp} · terrain ${profTerrain}${profElev ? ` · ${profElev}` : ""}${terrBlock.paceMeaningless ? "  ⚠️ il court sur une surface où l'allure /km n'est PAS comparable au bitume (sable : +45 s à 1 min 30/km ; montagne ; neige) : juge l'effort à la FC, pas à l'allure." : ""}
 SANTÉ (à prendre en compte dans la lecture de la séance) : ${profHealth}
 RÉCUPÉRATION (dernier relevé) : VFC ${hrv?.hrv_ms ?? "?"} ms${hrv ? ` (${precisionMetrique(serieHrv.metrique)}) · état ${hrv.physiological_state} face à sa base` : ""} · sommeil ${sleep?.sleep_score ?? "?"}/100${sleep?.total_sleep_min ? ` (${Math.round(sleep.total_sleep_min / 60)}h)` : ""}

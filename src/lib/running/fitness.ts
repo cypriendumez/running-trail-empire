@@ -6,7 +6,7 @@ import { jourLocal, ecartJours, MIN_JOURS_CHARGE } from "@/lib/streak/compute";
 // ─────────────────────────────────────────────────────────────────────────────
 import { heatAdvice } from "@/lib/weather/meteo";
 import { vdotDe, vmaDeVdot, vdotDeVma, tempsPourVdot, facteurSocle, SL_PLANCHER_KM, SL_PRET_KM, type Socle } from "./vdot";
-import { repereDuJourCoureur } from "@/lib/time/fuseau";
+import { repereDuJourCoureur, aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 export type { Socle } from "./vdot";
 
 export const RACE_DISTANCES: { label: string; km: number }[] = [
@@ -383,43 +383,147 @@ export function vmaFromPaceCurve(best: { m: number; sec: number }[] | null | und
  * plus favorable est la plus proche de la vérité. Le même raisonnement que
  * `vmaFromPaceCurve` applique déjà entre ses propres points.
  *
- * Un test enregistré garde la priorité absolue : c'est la seule valeur MESURÉE.
+ * Un test enregistré garde la priorité : c'est la seule valeur MESURÉE. Mais il PÉRIME (règle validée
+ * par Cyprien le 16/12/2026, voir plus bas `testValable`).
+ *
+ * ── LA RÈGLE DU 16/12/2026 (proposée par @HeadCoach, validée par Cyprien) ──────────────────────────────
+ * DÉFAUT RÉEL : la VMA prenait le MEILLEUR effort des 120 jours, le test ne périmait jamais, et la plus
+ * haute des trois sources gagnait. Un 10 km de mars réglait encore les allures d'août ; un effort isolé
+ * (GPS qui saute) ou d'avant une coupure fixait toutes les allures. Désormais :
+ *  1. le test prime tant qu'il est VALABLE : 120 jours au plus ({@link JOURS_TEST_VMA}), et aucune coupure
+ *     ni blessure déclarée depuis. Sinon il est « périmé » (`testPerime`), dit au coureur et au coach ;
+ *  2. après une coupure ou une blessure déclarée (`reprise`), seules les mesures POSTÉRIEURES comptent ;
+ *     la courbe (42 j) et la VO2max de la montre (non datée chez nous) attendent que leur fenêtre soit
+ *     entière après la reprise ; sans aucune mesure depuis, AUCUNE VMA n'est fabriquée (`aRemesurer`) ;
+ *  3. un effort est confirmé par un second : `meilleurEffort` retient le 2e meilleur (voir sa doc) ;
+ *  4. les efforts sans FC ou en forte descente sont écartés ;
+ *  5. aucune décroissance selon l'âge de l'effort : un effort valable compte entier, ou pas du tout.
  */
 export type VmaSource = "test" | "courbe" | "vo2max" | "séances" | null;
+
+/** Durée de validité d'un test VMA, en jours : la fenêtre de forme des efforts (`meilleurEffort`), pas une
+ *  seconde constante. Un test de plus de 120 jours ne vaut pas mieux qu'un effort de plus de 120 jours. */
+export const JOURS_TEST_VMA = 120;
+/** Fenêtre de la courbe d'allure d'intervals.icu (`fetchPaceCurve` : `curves=42d`). */
+export const JOURS_COURBE = 42;
+
+/**
+ * LA REPRISE QUI BORNE LES MESURES : après une coupure (dernier arrêt de plus de 14 jours,
+ * `repriseDuDernierArret`) ou une blessure déclarée, seules les mesures datées APRÈS `le` comptent.
+ * `le` = la dernière sortie d'avant l'arrêt, ou le jour de la déclaration (un effort du même jour est
+ * écarté : la douleur suit souvent la séance qui l'a causée).
+ */
+export type RepriseVma = {
+  cause: "arret" | "blessure";
+  /** Dernier jour « d'avant » (AAAA-MM-JJ) : seules les mesures STRICTEMENT postérieures comptent. */
+  le: string;
+  /** `true` tant qu'aucune sortie n'a suivi l'arrêt (l'athlète n'a pas repris). */
+  enCours: boolean;
+  /** Le jour de la reprise (première sortie après l'arrêt), ou `null`. */
+  repriseLe: string | null;
+};
+
+/** Pourquoi un test n'est plus pris comme VMA sûre. */
+export type TestPerime = {
+  date: string | null;
+  raison: "age" | "arret" | "blessure" | "sans-date";
+  /** Âge du test en jours (`null` sans date). */
+  jours: number | null;
+};
+
+const MS_JOUR = 86400000;
+/** Jours entre deux dates civiles (`fin - debut`), `NaN` si l'une est illisible. */
+function joursEntre(debut: string, fin: string): number {
+  const a = Date.parse(`${String(debut).slice(0, 10)}T12:00:00Z`), b = Date.parse(`${String(fin).slice(0, 10)}T12:00:00Z`);
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.round((b - a) / MS_JOUR) : Number.NaN;
+}
+
+/**
+ * LE TEST EST-IL ENCORE UNE VMA SÛRE ? `null` s'il l'est, sinon la raison.
+ * Même âge que les efforts : il compte tant que `maintenant − date ≤ 120 jours` (fin du jour du coureur).
+ * Il périme aussi dès qu'une coupure ou une blessure déclarée lui est POSTÉRIEURE : un test fait AVANT un
+ * arrêt de six semaines ne dit plus rien des allures du retour.
+ */
+export function testValable(testedAt: string | null | undefined, maintenant: number, reprise: RepriseVma | null | undefined): TestPerime | null {
+  const date = /^\d{4}-\d{2}-\d{2}/.test(String(testedAt ?? "")) ? String(testedAt).slice(0, 10) : null;
+  const t = date ? new Date(date).getTime() : Number.NaN;
+  // Sans date, on ne peut pas dire qu'il est récent : on le dit, on ne le suppose pas.
+  if (!date || !Number.isFinite(t)) return { date: null, raison: "sans-date", jours: null };
+  const jours = Math.floor((maintenant - t) / MS_JOUR);
+  if (maintenant - t > JOURS_TEST_VMA * MS_JOUR) return { date, raison: "age", jours };
+  if (reprise && !(date > reprise.le)) return { date, raison: reprise.cause, jours };
+  return null;
+}
 
 export function effectiveVma(i: {
   /** `performance_baselines.vma_kmh` — un vrai test, s'il existe. */
   vmaStored?: number | null;
+  /** `performance_baselines.tested_at` — OBLIGATOIRE dès qu'un test est passé : sans date, il périme. */
+  testedAt?: string | null;
   /** `profiles.pace_curve.best` — meilleurs efforts continus. */
   paceCurveBest?: { m: number; sec: number }[] | null;
+  /** `profiles.pace_curve.at` — jour du relevé de la courbe (elle couvre les 42 jours qui le précèdent). */
+  courbeAu?: string | null;
   /** VO2max mesurée par la montre (`profiles.garmin_vo2max`). */
   garminVo2?: number | null;
-  /** Repli quand ni courbe ni VO2max : les efforts soutenus de l'historique. */
+  /** Les efforts soutenus de l'historique, DÉJÀ bornés à la reprise (`vmaDesSeances`). */
   fromRuns?: number | null;
-}): { vma: number | null; source: VmaSource } {
-  if (i.vmaStored != null && i.vmaStored > 0) return { vma: i.vmaStored, source: "test" };
-  const curve = vmaFromPaceCurve(i.paceCurveBest);
-  const vo2 = i.garminVo2 != null && i.garminVo2 > 0 ? vmaFromVo2max(i.garminVo2) : null;
+  /** La dernière coupure ou blessure déclarée (`repriseVma`), `null` sans. */
+  reprise?: RepriseVma | null;
+  /** L'instant d'où se comptent les âges (fin du jour du coureur par défaut). */
+  maintenant?: number;
+}): { vma: number | null; source: VmaSource; testPerime: TestPerime | null; aRemesurer: boolean } {
+  const maintenant = i.maintenant ?? repereDuJourCoureur();
+  const reprise = i.reprise ?? null;
+  const jour = aujourdhui(FUSEAU_DEFAUT, new Date(maintenant));
+  let testPerime: TestPerime | null = null;
+  if (i.vmaStored != null && i.vmaStored > 0) {
+    testPerime = testValable(i.testedAt, maintenant, reprise);
+    if (!testPerime) return { vma: i.vmaStored, source: "test", testPerime: null, aRemesurer: false };
+  }
+  // LA COURBE : 42 jours de meilleurs efforts, sans dire de quelle séance vient chaque point. Elle ne compte
+  // donc que si TOUTE sa fenêtre est postérieure à la reprise, et si elle n'est pas plus vieille que la
+  // fenêtre de forme (un relevé de mai ne pilote pas décembre, même raison que les efforts).
+  const ageCourbe = i.courbeAu ? joursEntre(i.courbeAu, jour) : Number.NaN;
+  const courbeLisible = !i.courbeAu || (Number.isFinite(ageCourbe) && ageCourbe <= JOURS_TEST_VMA);
+  const courbeApresReprise = !reprise || (!!i.courbeAu && joursEntre(reprise.le, i.courbeAu) > JOURS_COURBE);
+  const curve = courbeLisible && courbeApresReprise ? vmaFromPaceCurve(i.paceCurveBest) : null;
+  // LA VO2max DE LA MONTRE : une valeur non datée chez nous (le dernier relevé du wellness). Après une
+  // reprise, on ne peut pas prouver qu'elle est postérieure : elle attend, comme la courbe, que la reprise
+  // ait {@link JOURS_COURBE} jours de sorties (choix du 16/12/2026, écrit dans le rapport : aucune durée sourcée de la
+  // mise à jour de la VO2max des montres n'est connue ; on reprend la fenêtre de la courbe plutôt qu'en
+  // inventer une). Sans cette garde, une VO2max d'avant une coupure l'emportait sur « à remesurer ».
+  // Comptés depuis la REPRISE (la première sortie d'après l'arrêt), pas depuis le début de l'arrêt : la
+  // montre ne remet sa VO2max à jour qu'avec des sorties courues.
+  const vo2Apres = !reprise || (!reprise.enCours && joursEntre(reprise.repriseLe ?? reprise.le, jour) > JOURS_COURBE);
+  const vo2 = vo2Apres && i.garminVo2 != null && i.garminVo2 > 0 ? vmaFromVo2max(i.garminVo2) : null;
   const runs = i.fromRuns != null && i.fromRuns > 0 ? i.fromRuns : null;
-  // LES TROIS SOURCES SE COMPARENT, la plus haute gagne — et on NOMME celle qui a gagné,
+  // LES SOURCES RESTANTES SE COMPARENT, la plus haute gagne — et on NOMME celle qui a gagné,
   // pour que l'athlète puisse vérifier d'où sort son chiffre au lieu de le subir.
   //
   // Les efforts réels ne sont plus un simple REPLI : depuis qu'ils sont relus dans leurs
   // conditions (chaleur), ils redeviennent la mesure la plus directe qu'on ait. Les
   // reléguer derrière une courbe d'allure polluée par un été à 31 °C revenait à jeter
-  // la meilleure donnée disponible.
+  // la meilleure donnée disponible. ⚠️ Le « max » ne réintroduit pas le défaut : chaque source a
+  // DÉJÀ passé sa propre garde (2e effort, reprise, âge) avant d'entrer ici.
   const candidats: { v: number; s: VmaSource }[] = [
     ...(curve != null ? [{ v: curve, s: "courbe" as const }] : []),
     ...(vo2 != null ? [{ v: vo2, s: "vo2max" as const }] : []),
     ...(runs != null ? [{ v: runs, s: "séances" as const }] : []),
   ];
-  if (!candidats.length) return { vma: null, source: null };
+  // Après une coupure ou une blessure, sans aucune mesure depuis : à remesurer, on ne fabrique rien.
+  if (!candidats.length) return { vma: null, source: null, testPerime, aRemesurer: reprise != null };
   const gagnant = candidats.reduce((a, b) => (b.v > a.v ? b : a));
-  return { vma: gagnant.v, source: gagnant.s };
+  return { vma: gagnant.v, source: gagnant.s, testPerime, aRemesurer: false };
 }
 
-/** La séance qui donne la VMA « séances » : sa valeur, et de QUAND et de QUOI elle date. */
-export type MeilleurEffort = { vma: number; date: string | null; distanceKm: number };
+/**
+ * L'effort qui donne la VMA « séances » : sa valeur, de QUAND et de QUOI il date.
+ * `efforts` : le nombre d'efforts valables de la fenêtre (1 = une seule séance, gardée telle quelle).
+ * `aussiFixePar` : la date de l'AUTRE effort dont la sortie de la fenêtre changerait le chiffre (le
+ * meilleur, quand le 2e est retenu et qu'un 3e attend derrière), sinon `null`.
+ */
+export type MeilleurEffort = { vma: number; date: string | null; distanceKm: number; efforts: number; aussiFixePar: string | null };
 
 export function bestVmaFromWorkouts(
   ...args: Parameters<typeof meilleurEffort>
@@ -428,15 +532,49 @@ export function bestVmaFromWorkouts(
 }
 
 /**
+ * PERTE NETTE DE DÉNIVELÉ au-delà de laquelle un effort « en descente » ne dit pas la VMA : 1 m par km.
+ * SOURCE : World Athletics, homologation des records sur route : la baisse d'altitude entre le départ et
+ * l'arrivée ne doit pas dépasser 1/1000 (1 m par km), faute de quoi la course n'est pas homologuable (un
+ * marathon de Boston, à environ 3 m/km de perte nette, ne l'est pas). La perte nette d'une séance, c'est
+ * exactement `D− − D+` (altitude de départ moins altitude d'arrivée).
+ * ⚠️ Le dénivelé d'une montre est bruité : sur une boucle plate, D− et D+ peuvent différer de quelques
+ * mètres. La garde ne peut qu'ÉCARTER un effort (jamais gonfler la VMA), et un écart de 1 m par km sur
+ * 10 km, c'est déjà 10 m de plus en descente qu'en montée.
+ * Une séance sans dénivelé enregistré (0 / 0, la valeur par défaut de la colonne) n'est pas écartée.
+ */
+export const PERTE_NETTE_MAX_M_PAR_KM = 1;
+
+/** Distance minimale d'un effort retenu (km) : en deçà, la VMA tirée du chrono n'est pas fiable. */
+export const EFFORT_MIN_KM = 2;
+/** Part de la FC max qu'un effort doit atteindre EN MOYENNE sur la séance pour être dit maximal. */
+export const EFFORT_PART_FC_MAX = 0.85;
+
+export function effortEnDescente(w: { distance_km?: number | null; elevation_gain_m?: number | null; elevation_loss_m?: number | null }): boolean {
+  const km = Number(w.distance_km), dPlus = Number(w.elevation_gain_m), dMoins = Number(w.elevation_loss_m);
+  if (!(km > 0) || w.elevation_loss_m == null || w.elevation_gain_m == null || !Number.isFinite(dPlus) || !Number.isFinite(dMoins)) return false;
+  return dMoins > dPlus && (dMoins - dPlus) / km > PERTE_NETTE_MAX_M_PAR_KM;
+}
+
+/**
  * ⚠️ LA MÊME RECHERCHE, MAIS QUI DIT D'OÙ VIENT LE CHIFFRE. « 19,8 km/h — VMA estimée »
  * ne permettait pas de savoir si la carte suivait la forme ou datait de six mois
  * (Cyprien, 28/09/2026 : « est-ce que ça se met régulièrement à jour ? »). Elle suit :
  * c'était son semi de Lambersart du 24/08, relu à 23,9 °C. Il faut pouvoir le LIRE.
+ *
+ * ⚠️ DEPUIS LE 16/12/2026, CE N'EST PLUS LE MEILLEUR EFFORT, C'EST L'EFFORT CONFIRMÉ. Un effort isolé
+ * (GPS qui saute, course en descente mal relevée) fixait à lui seul toutes les allures. On retient le
+ * 2e MEILLEUR effort : aucun seuil de « proximité » sourcé n'existe dans le code pour dire qu'un second
+ * effort « confirme » le premier, on n'en invente pas. Avec un seul effort valable, on le garde, comme
+ * avant (`efforts: 1`). Deux lignes identiques (même jour, même distance, même durée : une séance
+ * importée deux fois) ne comptent qu'une fois : une séance ne se confirme pas elle-même.
+ * ÉCARTÉS : les efforts sans FC (on ne peut pas dire qu'ils étaient maximaux) et ceux en forte descente
+ * (`effortEnDescente`). AUCUNE décroissance selon l'âge : dans la fenêtre, un effort compte entier.
  */
 export function meilleurEffort(
   workouts: { date?: string; distance_km?: number | null; duration_seconds?: number | null; type?: string | null; avg_hr?: number | null;
     /** Température du jour de la séance. Sans elle, aucune correction n'est appliquée. */
-    weather_temp_c?: number | null }[],
+    weather_temp_c?: number | null;
+    elevation_gain_m?: number | null; elevation_loss_m?: number | null }[],
   maxHr?: number | null,
   /**
    * Fenêtre de FORME (jours). Sans elle, un record vieux de cinq mois sert encore de
@@ -455,20 +593,35 @@ export function meilleurEffort(
    * (@HeadCoach, 16/11/2026 : 17 puis 15,2 km/h, 29 s/km au seuil).
    */
   maintenant = repereDuJourCoureur(),
+  /** Après une coupure ou une blessure déclarée : seuls les efforts STRICTEMENT postérieurs à ce jour comptent. */
+  apresLe: string | null = null,
 ): MeilleurEffort | null {
-  let best: MeilleurEffort | null = null;
   const now = maintenant;
+  const vus = new Set<string>();
+  const valables: { vma: number; date: string | null; distanceKm: number }[] = [];
   for (const w of workouts) {
     if (w.date && (now - new Date(w.date).getTime()) > windowDays * 86400000) continue;
-    if (!w.distance_km || w.distance_km < 2 || !w.duration_seconds) continue;
+    if (apresLe && !(String(w.date ?? "").slice(0, 10) > apresLe)) continue;
+    if (!w.distance_km || w.distance_km < EFFORT_MIN_KM || !w.duration_seconds) continue;
     if (/strength|renfo|muscu/i.test(String(w.type ?? ""))) continue;
-    // Effort vraiment maximal exigé : si on a la FC, il faut ≥ 85 % de la FC max.
-    if (maxHr && maxHr > 120 && w.avg_hr != null && w.avg_hr < maxHr * 0.85) continue;
+    // Sans FC, rien ne dit que l'effort était maximal : écarté (règle du 16/12/2026).
+    if (!(Number(w.avg_hr) > 0)) continue;
+    // Effort vraiment maximal exigé : si on a la FC max, il faut ≥ 85 % de la FC max.
+    if (maxHr && maxHr > 120 && w.avg_hr != null && w.avg_hr < maxHr * EFFORT_PART_FC_MAX) continue;
+    // Une descente nette gonfle le chrono : écartée (World Athletics, 1 m par km).
+    if (effortEnDescente(w)) continue;
+    const cle = `${String(w.date ?? "").slice(0, 10)}|${w.distance_km}|${w.duration_seconds}`;
+    if (vus.has(cle)) continue;
+    vus.add(cle);
     // L'effort est relu DANS SES CONDITIONS : un 10 km à 31 °C ne vaut pas le même
     // chrono qu'à 13 °C, et le lire brut faisait s'effondrer la VMA chaque été.
     const sec = dureeEnConditionsNeutres(w.duration_seconds, w.distance_km, w.weather_temp_c, heatFactor);
     const v = vmaFromEffort(w.distance_km, sec);
-    if (v != null && (best == null || v > best.vma)) best = { vma: v, date: w.date ? String(w.date).slice(0, 10) : null, distanceKm: w.distance_km };
+    if (v != null) valables.push({ vma: v, date: w.date ? String(w.date).slice(0, 10) : null, distanceKm: w.distance_km });
   }
-  return best;
+  if (!valables.length) return null;
+  // Tri stable : à VMA égale, le plus récent d'abord (il restera le plus longtemps dans la fenêtre).
+  valables.sort((a, b) => b.vma - a.vma || String(b.date ?? "").localeCompare(String(a.date ?? "")));
+  if (valables.length === 1) return { ...valables[0], efforts: 1, aussiFixePar: null };
+  return { ...valables[1], efforts: valables.length, aussiFixePar: valables.length >= 3 ? valables[0].date : null };
 }

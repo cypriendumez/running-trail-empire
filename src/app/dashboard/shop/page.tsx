@@ -4,11 +4,10 @@ import { createClient } from "@/lib/supabase/server";
 import { GearHub } from "@/components/shop/GearHub";
 import { CATALOGUE } from "@/lib/shop/catalogue";
 import { construireProfil } from "@/lib/shop/profilAthlete";
-import { effectiveVma } from "@/lib/running/fitness";
 import { texteShop } from "@/components/shop/shopI18n";
 import { offresParEan } from "@/lib/shop/offres";
 import { langueDuCompte } from "@/lib/shop/langue";
-import { vmaDesSeances } from "@/lib/dashboard/vmaAffichee";
+import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
@@ -48,7 +47,7 @@ export default async function ShopPage() {
       .eq("user_id", user.id).eq("is_active", true),
     supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("profiles").select("pace_curve,garmin_vo2max,preferred_language").eq("id", user.id).single(),
-    supabase.from("performance_baselines").select("vma_kmh").eq("user_id", user.id)
+    supabase.from("performance_baselines").select("vma_kmh, tested_at").eq("user_id", user.id)
       .order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     // La FC max COMMUNE trie les efforts de la VMA (12/11/2026), comme partout.
     fcMaxDeLAthlete(supabase, user.id),
@@ -63,14 +62,14 @@ export default async function ShopPage() {
   const tx = (k: string, p?: Record<string, string | number>) => texteShop(lang, k, p);
   // La VMA passe par `effectiveVma` : c'est la SEULE définition de l'app, et elle nomme
   // sa source. Recalculer autrement ici ferait diverger la fiche du tableau de bord.
-  const { vma } = effectiveVma({
-    vmaStored: baseRes.data?.vma_kmh ?? null,
-    paceCurveBest: (profilRes.data?.pace_curve as { best?: { m: number; sec: number }[] } | null)?.best ?? null,
-    garminVo2: profilRes.data?.garmin_vo2max ?? null,
-    // LA VMA « séances » (`vmaDesSeances`, 17/11/2026 : l'effort réel, sinon l'estimation), celle du coach : avant, 200 séances TOUS
-    // sports sans aucun tri — la VMA de la recommandation pouvait venir d'une sortie vélo.
-    fromRuns: vmaDesSeances((seancesVmaRes.data ?? []) as never, fcMaxVma)?.vma ?? null,
-  });
+  // LA VMA du coach (`vmaAffichee`, 16/12/2026) : avant, 200 séances TOUS sports sans aucun tri — la VMA de
+  // la recommandation pouvait venir d'une sortie vélo.
+  const vma = vmaAffichee({
+    seances: (seancesVmaRes.data ?? []) as never,
+    baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
+    profil: profilRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
+    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu,
+  }).vma || null;
 
   // ⚠️ UNE PANNE DE LECTURE N'EST PAS « AUCUNE OFFRE ». Si `product_offers` devient
   //    illisible, la page continue de rendre le comparateur — sans prix — au lieu de

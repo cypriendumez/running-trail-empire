@@ -190,7 +190,7 @@ async function main() {
     assert.match(dash, /const avisMedicalAttendu = avisMedicalEnAttenteDe\(\{ data: lignesApt, error: eApt \}\);/, "la carte « pas de course » ne lit plus le seul questionnaire");
     assert.match(dash, /sansCourse=\{avisMedicalAttendu\}/, "la carte « Avis médical attendu » suit la règle du test (marche-course, panne de l'état du coach)");
     // Le bandeau du tableau de bord applique LA règle, avec ses propres lectures.
-    assert.match(code("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes\);/,
+    assert.match(code("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes\);/,
       "le bandeau du tableau de bord ne passe plus par la règle partagée");
   });
 
@@ -215,8 +215,8 @@ async function main() {
       }
     }
     const profil = code("src/components/profile/ProfileSettings.tsx");
-    assert.match(profil, /tr\(fitness\?\.testVmaExclu \? "perf\.vmaWarnSansTest" : "perf\.vmaWarn"\)/, "le profil invite au test un coureur exempté");
-    assert.match(code("src/app/dashboard/profile/page.tsx"), /const testVmaExclu = await testVmaAEviter\(supabase, user!\.id\);/, "le profil ne lit plus la règle du test à éviter");
+    assert.match(profil, /tr\(fitness\?\.testVmaExclu \|\| fitness\?\.douleurActive \? "perf\.vmaWarnSansTest" : "perf\.vmaWarn"\)/, "le profil invite au test un coureur exempté");
+    assert.match(code("src/app/dashboard/profile/page.tsx"), /const lectSante = await lecturesSante\(supabase, user!\.id\);\s*const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);/, "le profil ne lit plus la règle du test à éviter");
     assert.match(code("src/lib/indicateurs/donnees.ts"), /const lectSante = await lecturesSante\(sb, userId\);\s*const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);/, "la fiche ne lit plus la règle du test à éviter");
   });
 
@@ -240,10 +240,11 @@ async function main() {
     // Sans exemption, rien ne change : les légendes d'origine.
     assert.equal(clePredictions("séances", false), "perf.predDescSess");
     assert.equal(clePredictions("test", false), "perf.predDescTest");
-    assert.match(src, /tr\(fitness\?\.testVmaExclu \? "perf\.emptyDescSansTest" : "perf\.emptyDesc"\)/, "l'état vide du Profil invite au test un coureur exempté");
+    assert.match(src, /tr\(fitness\?\.testVmaExclu \|\| fitness\?\.douleurActive \? "perf\.emptyDescSansTest" : "perf\.emptyDesc"\)/, "l'état vide du Profil invite au test un coureur exempté");
     // Lisible sur le blanc de la carte : zinc-300 ≈ 1,5:1, zinc-400 ≈ 2,6:1, zinc-500 ≈ 4,8:1 (4,5 exigés).
-    assert.match(src, /<p className="text-zinc-500 text-sm">\{tr\("perf\.emptyTitle"\)\}<\/p>\s*<p className="text-zinc-500 text-xs mt-1">\{tr\(fitness\?\.testVmaExclu/, "l'état vide du Profil est illisible sur fond blanc");
-    assert.match(src, /tr\(clePredictions\(vmaSource, !!fitness\?\.testVmaExclu\)\)/, "la légende des prédictions ne lit plus l'exemption");
+    // Depuis le 16/12/2026, « VMA à remesurer » passe avant (après une coupure, sans mesure depuis) : ce qui la remesurera suit la décision du test (lib/coach/remesureVma).
+    assert.match(src, /<p className="text-zinc-500 text-sm">\{tr\("perf\.emptyTitle"\)\}<\/p>\s*<p className="text-zinc-500 text-xs mt-1">\{fitness\?\.aRemesurer \? `\$\{tr\("perf\.aRemesurer"\)\} \$\{REMESURE_T\[lang\]\[fitness\?\.remesure \?\? "plus-tard"\]\}` : tr\(fitness\?\.testVmaExclu/, "l'état vide du Profil est illisible sur fond blanc");
+    assert.match(src, /tr\(clePredictions\(vmaSource, !!\(fitness\?\.testVmaExclu \|\| fitness\?\.douleurActive\)\)\)/, "la légende des prédictions ne lit plus l'exemption");
   });
 
   await test("une seule recherche d'effort dans tout src/ : `effortDesSeances` n'est appelée que par `vmaDesSeances`", () => {
@@ -260,8 +261,10 @@ async function main() {
     assert.match(montre, /lireFootingsFc\(sb, userId, maintenant\)/, "la montre ne lit plus les footings par la lecture commune");
     assert.match(coach, /const fcFootings = fcDesFootings\(/, "le coach ne filtre plus ses footings comme la montre");
     assert.doesNotMatch(coach, /function estimateVmaFromRuns/, "le coach garde sa propre estimation de VMA");
-    assert.match(coach, /fromRuns: objectifSeul \? null : vmaDesSeances\(seancesVma as never, fcMaxEst, now\)\?\.vma \?\? null,/, "la VMA du coach ne passe plus par vmaDesSeances");
-    assert.match(coach, /const seances = vmaDesSeances\(\(woRes\.data \?\? \[\]\) as never, await fcMaxDeLAthlete\(sb, userId\)\);/, "getEffectiveVma ne passe plus par vmaDesSeances");
+    assert.match(coach, /fromRuns: objectifSeul \? null : vmaDesSeances\(seancesVma as never, fcMaxEst, now, repriseDeLaVma\)\?\.vma \?\? null,/, "la VMA du coach ne passe plus par vmaDesSeances");
+    // Depuis le 16/12/2026, getEffectiveVma passe par `vmaAffichee` (qui appelle `vmaDesSeances`) : test daté, reprise.
+    assert.match(coach, /const v = vmaAffichee\(\{\s*seances: \(woRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: await fcMaxDeLAthlete\(sb, userId\), blessureAu: woRes\.blessureAu,/, "getEffectiveVma ne passe plus par vmaDesSeances");
+    assert.match(code("src/lib/dashboard/vmaAffichee.ts"), /const seancesVma = vmaDesSeances\(i\.seances, i\.fcMax, maintenant, reprise\);/, "vmaAffichee ne passe plus par vmaDesSeances");
     assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /sourceVma\.type === "estimee" \? t\("dash\.vma\.src\.estimee"\)/, "le tableau de bord ne dit pas que la VMA est estimée");
     assert.match(code("src/lib/indicateurs/fiches.ts"), /src\?\.type === "estimee" \? t\.srcEstimee/, "la fiche vitesse ne dit pas que la VMA est estimée");
   });

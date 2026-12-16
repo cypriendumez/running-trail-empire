@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     seances: (seancesVmaRes.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: baseline as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: profile as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: fcMaxLue,
+    fcMax: fcMaxLue, blessureAu: seancesVmaRes.blessureAu,
   });
   const vmaKmh = vmaCalc.vma > 0 ? Math.round(vmaCalc.vma * 10) / 10 : null;
   const ORIGINE_VMA: Record<string, string> = { test: "test", seances: "meilleur effort récent", estimee: "estimée sur les sorties", courbe: "courbe d'allure", vo2max: "VO2max de la montre" };

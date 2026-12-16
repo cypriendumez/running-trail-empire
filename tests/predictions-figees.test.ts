@@ -54,17 +54,26 @@ test("été comme hiver, et sur d'autres dates : annonce et calcul ne divergent 
 
 test("le cas de Cyprien : 10 km en 49 min ne déplacent pas la VMA du marathon, et la source dit jusqu'à quand", () => {
   const dixKm = { date: "2026-12-15", sport: "Run", type: "Run", distance_km: 10.012, duration_seconds: 2954, avg_hr: 170, max_hr: 184, weather_temp_c: null };
-  const r = vmaAffichee({ seances: [dixKm, marathon], baseline: null, profil: { garmin_vo2max: 59, pace_curve: { best: [{ m: 5000, sec: 1231 }] } }, fcMax: 212 });
+  // Ses footings de reprise, tous les trois jours après ses 11 jours d'arrêt (du 06/11 au 12/12) : sans eux, la
+  // fixture montrait 50 jours sans courir, une coupure (règle du 16/12/2026) qui efface le marathon. Un arrêt
+  // de 11 jours n'en est pas une (Daniels : −1,5 % au VDOT à 10 jours, lib/coach/repriseArret).
+  const footings = Array.from({ length: 13 }, (_, k) => ({ date: new Date(Date.parse("2026-11-06T12:00:00Z") + k * 3 * 86400000).toISOString().slice(0, 10),
+    sport: "Run", type: "Run", distance_km: 8, duration_seconds: 8 * 330, avg_hr: 140, max_hr: 155, weather_temp_c: null }));
+  // Jour figé, passé à la fonction fenêtrée (le lendemain du 10 km).
+  const r = vmaAffichee({ seances: [dixKm, ...footings, marathon], baseline: null, profil: { garmin_vo2max: 59, pace_curve: { best: [{ m: 5000, sec: 1231 }] } }, fcMax: 212,
+    maintenant: repereDuJourCoureur(midi("2026-12-16")) });
+  assert.equal(r.reprise, null, "onze jours d'arrêt après le marathon ne sont pas une coupure");
   assert.equal(r.vma, 19.5);
-  assert.deepEqual(r.source, { type: "seances", date: "2026-10-25", km: 42.467, jusquAu: "2027-02-21" });
+  assert.deepEqual(r.source, { type: "seances", date: "2026-10-25", km: 42.467, jusquAu: "2027-02-21", efforts: 1 });
 });
 
 test("la carte n'annonce plus « recalculée à chaque synchro » pour un chiffre figé", () => {
   const carte = codeNu("src/components/dashboard/BentoDashboard.tsx");
-  assert.match(carte, /sourceVma\.jusquAu\s*\?\s*t\("dash\.vma\.jusqua", \{ d: formatDateCivile\(sourceVma\.jusquAu/, "la carte doit dire jusqu'à quand tient la VMA « séances »");
+  // Depuis le 16/12/2026 : « 2e meilleur effort » quand il y en a deux ou plus (jusqua2), sinon le texte d'avant.
+  assert.match(carte, /sourceVma\.jusquAu\s*\?\s*t\(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2" : "dash\.vma\.jusqua", \{ d: formatDateCivile\(sourceVma\.jusquAu/, "la carte doit dire jusqu'à quand tient la VMA « séances »");
   assert.match(carte, /sourceVma\.type === "test" && sourceVma\.date \? t\("dash\.vma\.figeTest"\)/, "la carte doit dire qu'une VMA de test ne bouge qu'au test suivant");
   const fiche = codeNu("src/lib/indicateurs/fiches.ts");
-  assert.match(fiche, /src\.jusquAu \? \[t\.conseilFige\(dateCourte\(L, src\.jusquAu\)\)\]/, "la fiche « Vitesse & prédictions » doit l'expliquer aussi");
+  assert.match(fiche, /src\.jusquAu \? \[\(\(src\.efforts \?\? 1\) >= 2 \? t\.conseilFige2 : t\.conseilFige\)\(dateCourte\(L, src\.jusquAu\)\)\]/, "la fiche « Vitesse & prédictions » doit l'expliquer aussi");
 });
 
 test("les cinq langues disent la fenêtre réelle et la date", () => {
@@ -73,8 +82,11 @@ test("les cinq langues disent la fenêtre réelle et la date", () => {
     assert.ok(dict["dash.vma.jusqua"]?.includes("{d}"), `${lang} : dash.vma.jusqua sans {d}`);
     assert.ok(dict["dash.vma.jusqua"]?.includes(String(JOURS_VMA)), `${lang} : dash.vma.jusqua ne dit pas ${JOURS_VMA} jours`);
     assert.ok((dict["dash.vma.figeTest"] ?? "").length > 10, `${lang} : dash.vma.figeTest manquant`);
+    assert.ok(dict["dash.vma.jusqua2"]?.includes("{d}") && dict["dash.vma.jusqua2"].includes(String(JOURS_VMA)), `${lang} : dash.vma.jusqua2 sans date ou sans fenêtre`);
     const v = (TEXTES as Record<string, { vitesse: { conseilFige: (f: string) => string; conseilRetest: string } }>)[lang].vitesse;
     const c = v.conseilFige("@@");
+    const c2 = (v as unknown as { conseilFige2: (f: string) => string }).conseilFige2("@@");
+    assert.ok(c2.includes("@@") && c2.includes(String(JOURS_VMA)), `${lang} : conseilFige2 sans date ou sans fenêtre`);
     assert.ok(c.includes("@@") && c.includes(String(JOURS_VMA)), `${lang} : conseilFige sans date ou sans fenêtre`);
     assert.ok(v.conseilRetest.length > 20, `${lang} : conseilRetest manquant`);
   }
