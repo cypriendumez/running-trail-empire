@@ -11,7 +11,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { equilibrerFil, filActualitesDate, FRAIS_IMMEDIAT_MS, type Item, type FilDate } from "../src/lib/news/actualites";
+import { equilibrerFil, filActualitesDate, filActualites, FRAIS_IMMEDIAT_MS, FRAIS_ACTUALISATION_MS, AGE_MAX_SECOURS_MS, type Item, type FilDate } from "../src/lib/news/actualites";
 import { horsCourseFil, FILTRES, sansFauxAmis } from "../src/lib/news/rubriques";
 import { categorieDe } from "../src/lib/news/categorie";
 
@@ -87,9 +87,9 @@ test("l'étiquette d'un article suit son sujet", () => {
     const r1 = await filActualitesDate("trail", "fr", t0, collecte, async () => fil(t0 - 40 * 60_000));
     assert.equal(collectes, 0, "la page attend une collecte alors qu'un fil de 40 min est en cache");
     assert.equal(r1.at, t0 - 40 * 60_000, "la date de collecte est perdue");
-    // Plus vieux qu'une heure : ce n'est plus « du moment », on collecte.
+    // Plus vieux que 24 heures : ce n'est plus « du moment », on collecte.
     const r2 = await filActualitesDate("marathon", "fr", t0, collecte, async () => fil(t0 - FRAIS_IMMEDIAT_MS - 60_000));
-    assert.equal(collectes, 1, "un fil de plus d'une heure est servi comme du moment");
+    assert.equal(collectes, 1, "un fil de plus de 24 heures est servi comme du moment");
     assert.equal(r2.items[0].title, "Collecte neuve : marathon");
     // Cache partagé vide ou en échec : on collecte.
     await filActualitesDate("ultra", "fr", t0, collecte, async () => { throw new Error("vide"); });
@@ -98,8 +98,34 @@ test("l'étiquette d'un article suit son sujet", () => {
     let lu = 0;
     await filActualitesDate("ultra", "fr", t0 + 60_000, collecte, async () => { lu++; return fil(t0); });
     assert.equal(lu + collectes, 2, "une instance qui vient de collecter redemande le fil");
-    passed++; console.log("  ✓ un fil de moins d'une heure est servi sans attendre, sinon on collecte");
+    passed++; console.log("  ✓ un fil de moins de 24 heures est servi sans attendre, sinon on collecte");
   } catch (e) { fails.push(`fil sans attendre — ${(e as Error).message}`); console.log("  ✗ fil sans attendre"); }
+
+  // ─── 16/12/2026 : la page s'ouvre avec un fil de la veille, l'API le rafraîchit ───
+  // Cyprien : un fil d'un à trois jours affiché tout de suite lui va, la page doit s'ouvrir
+  // instantanément. Avec une limite d'une heure, le fil partagé de quelques heures (peu de
+  // visiteurs) faisait encore attendre une collecte à presque chaque ouverture.
+  try {
+    assert.equal(FRAIS_IMMEDIAT_MS, 24 * 3600_000, "le fil servi à l'ouverture n'est plus limité à 24 heures");
+    assert.equal(FRAIS_ACTUALISATION_MS, 3600_000, "le rafraîchissement par l'API accepte un fil de plus d'une heure");
+    assert.ok(AGE_MAX_SECOURS_MS >= FRAIS_IMMEDIAT_MS, "en panne, un fil servi à l'ouverture serait refusé comme trop vieux");
+    let collectes = 0;
+    const collecte = async () => { collectes++; return [art(3, "Collecte neuve : trail")]; };
+    const vieux = fil(t0 - 20 * 3600_000);
+    // La page : un fil de 20 heures est servi TOUT DE SUITE, avec sa vraie date de collecte.
+    const page = await filActualitesDate("trail", "en", t0, collecte, async () => vieux);
+    assert.equal(collectes, 0, "la page attend une collecte alors qu'un fil de 20 h est en cache");
+    assert.equal(page.at, vieux.at, "la date du fil servi est maquillée");
+    // L'API (le rafraîchissement du navigateur, l'ancien fil restant affiché) : elle collecte.
+    const api = await filActualites("trail", "de", t0, collecte, async () => vieux);
+    assert.equal(collectes, 1, "le rafraîchissement renvoie le même fil de 20 h : les articles récents n'arrivent jamais");
+    assert.equal(api[0].title, "Collecte neuve : trail");
+    // Le rafraîchissement échoue : le fil de 20 h (déjà à l'écran) reste servi, rien n'est inventé.
+    const panne = async (): Promise<Item[]> => { throw new Error("aucun flux n'a répondu"); };
+    const secours = await filActualites("trail", "es", t0, panne, async () => vieux);
+    assert.equal(secours[0].title, vieux.items[0].title, "en panne, l'API vide un fil que la page vient d'afficher");
+    passed++; console.log("  ✓ la page sert un fil de 20 h sans attendre, l'API le rafraîchit, la panne le garde");
+  } catch (e) { fails.push(`fil de la veille — ${(e as Error).message}`); console.log("  ✗ fil de la veille"); }
 
   test("la page n'attend plus le fil pour s'afficher, et le fil partagé a une clé fixe", () => {
     const page = sansCommentaires("src/app/dashboard/actualite/page.tsx");
