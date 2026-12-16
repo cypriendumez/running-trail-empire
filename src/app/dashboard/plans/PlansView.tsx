@@ -8,6 +8,7 @@ import Link from "next/link";
 import { btnClass } from "@/components/ui/Button";
 import { peutDemarrer } from "@/lib/plans/demarrer";
 import { DemarrerPlan, type ObjectifActuel } from "./DemarrerPlan";
+import type { FormulePlan } from "@/lib/plans/demarrer";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { PROGRAMMES, genererPlan, volumeTotal, type CleProgramme, type Niveau } from "@/lib/plans/catalogue";
 import { PLANS_I18N } from "./plansI18n";
@@ -60,7 +61,7 @@ const ICONE: Record<CleProgramme, typeof Gauge> = {
   debutant: Footprints, vitesse: Zap, blessure: HeartPulse, poids: Scale,
 };
 
-export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chronosEstimes, vma }: {
+export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chronosEstimes, vma, formule }: {
   niveau: Niveau;
   /** Volume hebdomadaire réel (médiane) ; `null` = l'historique ne permet pas de conclure. */
   volumeKm: number | null;
@@ -70,6 +71,8 @@ export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chrono
   /** Chrono estimé depuis la VMA, par plan « course » ; absent sans VMA. */
   chronosEstimes: Partial<Record<CleProgramme, number>>;
   vma: number | null;
+  /** Ce que lit le plan de la formule du coureur ; `null` si le profil n'a pas pu être lu. */
+  formule: FormulePlan | null;
 }) {
   const { lang } = useT();
   const t = PLANS_I18N[lang] ?? PLANS_I18N.fr;
@@ -237,7 +240,7 @@ export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chrono
       {peutDemarrer(choisi) ? (
         <DemarrerPlan key={choisi} cle={choisi} semaines={semaines ?? prog.semaines[0]} t={t} lang={lang}
           aujourdhui={aujourdhui} objectifActuel={objectifActuel} chronoEstime={chronosEstimes[choisi] ?? null}
-          vma={vma} ouvertAuDepart={demarrage} />
+          vma={vma} ouvertAuDepart={demarrage} formule={formule} />
       ) : (
         <section className="flex flex-col gap-3 border-y border-zinc-200 py-4 sm:flex-row sm:items-center sm:gap-6">
           <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-zinc-600">{t.sansDemarrage}</p>

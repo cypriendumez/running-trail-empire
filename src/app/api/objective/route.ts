@@ -1,10 +1,13 @@
 export const dynamic = "force-dynamic";
+// Comme /api/cron/auto-coach : la route reconstruit le plan (`autoCoachForUser`, relecture Gemini bornée à 8 s comprise).
+export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { normaliserHeure } from "@/lib/races/heure";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { aujourdhui, fuseauOuDefaut, jourCivilExiste } from "@/lib/time/fuseau";
 import { decaleJour } from "@/lib/streak/compute";
+import { aConsenti } from "@/lib/auth/consentement";
 import { emailEditeur } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { setRaceObjective } from "@/lib/coach/objective";
@@ -26,6 +29,8 @@ export async function POST(req: Request) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  // Sans accord santé, aucun plan (l'objectif alimente le coach, qui lit des données de santé).
+  if (!aConsenti(user.app_metadata)) return NextResponse.json({ error: "accord_sante_requis" }, { status: 403 });
 
   const body = await req.json().catch(() => ({})) as { race?: string; distanceKm?: number; targetTime?: string; raceDate?: string; startTime?: string; officielle?: boolean };
   // Défi personnel (test chrono, tentative de record) : seul un `false` explicite le dit.

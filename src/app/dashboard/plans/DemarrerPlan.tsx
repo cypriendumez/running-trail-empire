@@ -9,9 +9,31 @@ import type { Lang } from "@/lib/i18n/translations";
 import type { CleProgramme } from "@/lib/plans/catalogue";
 import { PROGRAMMES } from "@/lib/plans/catalogue";
 import {
-  chronoEnParties, corpsObjectif, dateCibleParDefaut, decalerJour, partiesEnSecondes, verifierDemarrage,
+  chronoEnParties, corpsObjectif, dateCibleParDefaut, decalerJour, partiesEnSecondes, textesFormule, verifierDemarrage,
+  type FormulePlan,
 } from "@/lib/plans/demarrer";
 import type { PlansDict } from "./plansI18n";
+
+/**
+ * CE QUE FAIT LA FORMULE DU COUREUR, en une phrase, et ce que l'abonnement ajoute
+ * (15/12/2026). Rien si le profil n'a pas pu être lu : mieux vaut se taire qu'annoncer
+ * la mauvaise formule.
+ */
+function LigneFormule({ formule, t, lang }: { formule: FormulePlan | null; t: PlansDict; lang: Lang }) {
+  if (!formule) return null;
+  const { lit, ajout } = textesFormule(formule, t, lang);
+  return (
+    <div className="mt-3 rounded-xl bg-zinc-50 px-3 py-2.5 text-[13px] leading-relaxed text-zinc-700 ring-1 ring-inset ring-zinc-200">
+      <p>{lit}</p>
+      {ajout && (
+        <p className="mt-1.5 text-zinc-600">
+          {ajout}{" "}
+          <Link href="/pricing" className="font-medium text-[#047857] underline underline-offset-2">{t.voirFormules}</Link>
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** L'objectif à venir du coureur, lu au serveur ; « illisible » si la lecture a échoué. */
 export type ObjectifActuel = { race: string; raceDate: string; distanceKm: number | null } | "illisible" | null;
@@ -27,15 +49,16 @@ const remplir = (gabarit: string, v: Record<string, string>) => gabarit.replace(
  * « DÉMARRER CE PLAN » — le seul bouton de la page qui écrit quelque chose.
  *
  * Il pose l'objectif de course par `POST /api/objective`, la route de la carte Objectif du
- * tableau de bord (→ `setRaceObjective` : écriture de `race_objective`, purge des séances
- * auto à venir, régénération du plan glissant). Distance = celle du plan ; date proposée =
+ * tableau de bord (→ `setRaceObjective` : écriture de `race_objective`, puis reconstruction
+ * du plan glissant par `autoCoachForUser`, qui remplace lui-même les séances à venir). Distance = celle du plan ; date proposée =
  * aujourd'hui + durée choisie ; chrono = estimation VMA affichée comme telle, ou vide.
  */
 export function DemarrerPlan({
-  cle, semaines, t, lang, aujourdhui, objectifActuel, chronoEstime, vma, ouvertAuDepart,
+  cle, semaines, t, lang, aujourdhui, objectifActuel, chronoEstime, vma, ouvertAuDepart, formule,
 }: {
   cle: CleProgramme; semaines: number; t: PlansDict; lang: Lang; aujourdhui: string;
   objectifActuel: ObjectifActuel; chronoEstime: number | null; vma: number | null; ouvertAuDepart: boolean;
+  formule: FormulePlan | null;
 }) {
   const router = useRouter();
   const distanceKm = PROGRAMMES[cle].distanceKm!;
@@ -48,7 +71,7 @@ export function DemarrerPlan({
   const [confirmation, setConfirmation] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [succes, setSucces] = useState<{ race: string; raceDate: string; avertissements: string[] } | null>(null);
+  const [succes, setSucces] = useState<{ race: string; raceDate: string; avertissements: string[]; planEnAttente: boolean } | null>(null);
 
   const kmTexte = distanceKm.toLocaleString(lang);
   const dateLisible = (d: string) => formatDateCivile(d, lang, { day: "numeric", month: "long", year: "numeric" });
@@ -67,15 +90,20 @@ export function DemarrerPlan({
       });
       const j = await r.json().catch(() => null) as {
         ok?: boolean; avertissementsAge?: { texte?: string }[]; avertissementsRealisme?: string[];
+        objective?: { planReconstruit?: boolean | null };
       } | null;
       // Le succès ne se dit QUE sur la réponse `ok` de la route : elle répond 500 quand
       // l'objectif n'a pas été écrit (`setRaceObjective` lève).
+      // 403 : l'accord santé manque (la route le refuse) ; on le dit au lieu d'un « réessaie ».
+      if (r.status === 403) { setErreur(t.errAccordSante); setConfirmation(false); return; }
       if (!r.ok || !j?.ok) { setErreur(t.errEchec); setConfirmation(false); return; }
       const avertissements = [
         ...(Array.isArray(j.avertissementsAge) ? j.avertissementsAge.map((a) => String(a?.texte ?? "")) : []),
         ...(Array.isArray(j.avertissementsRealisme) ? j.avertissementsRealisme.map(String) : []),
       ].filter(Boolean);
-      setSucces({ race: corps.race, raceDate: corps.raceDate, avertissements });
+      // L'objectif est écrit, mais le plan n'a pas suivi (`planReconstruit: false`) : on le dit
+      // franchement au lieu d'annoncer un calendrier qui ne bougera pas avant la nuit.
+      setSucces({ race: corps.race, raceDate: corps.raceDate, avertissements, planEnAttente: j.objective?.planReconstruit === false });
       router.refresh();
     } catch {
       setErreur(t.errEchec); setConfirmation(false);
@@ -95,7 +123,7 @@ export function DemarrerPlan({
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold text-zinc-900">{remplir(t.succesTitre, { race: succes.race })}</h2>
             <p className="mt-0.5 text-[13px] tabular-nums text-zinc-500">{dateLisible(succes.raceDate)}</p>
-            <p className="mt-2 text-[13px] leading-relaxed text-zinc-600">{t.succesTexte}</p>
+            <p className="mt-2 text-[13px] leading-relaxed text-zinc-600">{succes.planEnAttente ? t.succesSansPlan : t.succesTexte}</p>
             {succes.avertissements.map((a, i) => (
               <p key={i} className="mt-2 border-l-2 border-amber-300 pl-3 text-[13px] leading-relaxed text-zinc-700">{a}</p>
             ))}
@@ -115,6 +143,7 @@ export function DemarrerPlan({
         <div className="min-w-0 flex-1">
           <h2 className="text-[15px] font-semibold text-zinc-900">{t.brancherTitre}</h2>
           <p className="mt-0.5 max-w-2xl text-[13px] leading-relaxed text-zinc-500">{t.brancherTexte}</p>
+          <LigneFormule formule={formule} t={t} lang={lang} />
         </div>
         <button type="button" onClick={() => setOuvert(true)} className={btnClass("brand", "md", "w-full sm:w-auto")}>
           <Play className="h-4 w-4" /> {t.demarrerCePlan}
@@ -138,6 +167,7 @@ export function DemarrerPlan({
       <header>
         <h2 id="demarrer-titre" className="text-[15px] font-semibold text-zinc-900">{t.brancherTitre}</h2>
         <p className="mt-0.5 text-[13px] leading-relaxed text-zinc-500">{t.brancherTexte}</p>
+        <LigneFormule formule={formule} t={t} lang={lang} />
       </header>
 
       {objectifActuel && (

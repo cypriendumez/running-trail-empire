@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { autoCoachForUser } from "@/lib/ai/autoCoach";
+import { identifiantsDe } from "@/lib/intervals/identifiants";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -88,11 +90,23 @@ export function predictTargetSeconds(distanceKm: number, vmaKmh: number): number
 
 // Enregistre / met à jour l'objectif de course ET re-synchronise les séances :
 //   1) upsert de la notification `race_objective` (un seul objectif actif par client),
-//   2) purge des séances AUTO à venir (from:"coach-auto") — préserve l'historique et
-//      les séances assignées par un vrai coach (from:"coach"),
+//   2) lecture des identifiants de montre, AVANT toute écriture destructive,
 //   3) déblocage du coach auto (`auto_coach_state`),
-//   4) régénération immédiate (best-effort) → re-push montre qui remplace l'ancienne.
-export async function setRaceObjective(admin: SupabaseClient, userId: string, input: ObjectiveInput): Promise<ObjectiveData> {
+//   4) reconstruction immédiate par `autoCoachForUser`, montre ou non : c'est LUI qui
+//      remplace les séances à venir (jour 0 gelé si une séance y est déjà enregistrée,
+//      plan précédent remis si le nouveau est refusé) et re-pousse la montre.
+/** Ce que `setRaceObjective` appelle pour reconstruire le plan : injectable pour les tests. */
+export type DependancesObjectif = { autoCoach: typeof autoCoachForUser };
+/**
+ * L'objectif enregistré, et ce qu'est devenu le plan : `true` reconstruit, `false` NON
+ * reconstruit (panne, renoncement du coach : l'écran le dit au lieu d'annoncer un succès),
+ * `null` aucune reconstruction prévue (compte en consultation). Non stocké.
+ */
+export type ObjectifPose = ObjectiveData & { planReconstruit: boolean | null };
+export async function setRaceObjective(
+  admin: SupabaseClient, userId: string, input: ObjectiveInput,
+  deps: DependancesObjectif = { autoCoach: autoCoachForUser },
+): Promise<ObjectifPose> {
   const today = aujourdhui(FUSEAU_DEFAUT);
   const data: ObjectiveData = {
     race: input.race, distanceKm: input.distanceKm, raceDate: input.raceDate, targetSeconds: input.targetSeconds,
@@ -138,31 +152,55 @@ export async function setRaceObjective(admin: SupabaseClient, userId: string, in
     : await admin.from("notifications").insert({ user_id: userId, type: "race_objective", ...row });
   if (eEcriture) throw new Error(`objectif non enregistré : ${eEcriture.message}`);
 
+  /**
+   * ⚠️ PLUS AUCUNE PURGE DES SÉANCES ICI (relectures du 16/12/2026).
+   *
+   * On effaçait les séances `coach-auto` à venir (date >= aujourd'hui) AVANT de savoir si le
+   * plan serait reconstruit. Or `autoCoachForUser` peut renoncer — profil, VMA, aptitude ou
+   * contexte illisibles : « plan laissé en place » —, et la lecture des identifiants ci-dessous
+   * peut échouer : le coureur se retrouvait avec un calendrier VIDE. Elle effaçait aussi la
+   * prescription du jour déjà courue, que `autoCoachForUser` garde (jour 0 gelé), et rendait
+   * inopérante sa remise du plan précédent quand le nouveau est refusé (il n'y avait plus rien
+   * à remettre). La purge appartient désormais au seul `autoCoachForUser` (`date >= from`) ;
+   * le test VMA purge lui aussi ce qu'il remplace (`prescrireTestVma`).
+   */
+  let planReconstruit: boolean | null = false;
   try {
-    const { data: autoSessions } = await admin.from("notifications")
-      .select("id, data").eq("user_id", userId).eq("type", "coach_session");
-    const staleIds = (autoSessions ?? [])
-      .filter((r) => { const dd = (r.data ?? {}) as { from?: string; date?: string }; return dd.from === "coach-auto" && String(dd.date ?? "") >= today; })
-      .map((r) => r.id);
-    // ⚠️ VOLONTAIREMENT « AU MIEUX », MAIS PLUS MUET. L'intention du `catch` ci-dessous
-    // est juste : l'objectif est déjà enregistré, une replanification ratée ne doit pas
-    // l'effacer. Sauf qu'un client Supabase RETOURNE ses erreurs au lieu de les lever —
-    // le `catch` ne voyait donc rien. Or si `auto_coach_state` n'est pas purgé, le coach
-    // reste bloqué et le calendrier ne bouge pas : l'athlète fixe un marathon et ne voit
-    // rien changer. C'est exactement la plainte « le coach ignore ma course », et sans
-    // trace elle est indiagnosticable. On continue, mais on écrit.
-    if (staleIds.length) {
-      const { error } = await admin.from("notifications").delete().in("id", staleIds);
-      if (error) console.error("[objectif] séances auto non purgées :", error.message);
-    }
+    // Les identifiants D'ABORD : sans eux, on ne touche à rien.
+    const { data: creds, error: eCreds } = await admin.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", userId).maybeSingle();
+    // ⚠️ VOLONTAIREMENT « AU MIEUX », MAIS PLUS MUET. Un client Supabase RETOURNE ses erreurs
+    // au lieu de les lever. Si `auto_coach_state` n'est pas purgé, le coach reste bloqué
+    // (`syncAndCoach` espace ses passages sur son horodatage) : on continue, mais on écrit.
     const { error: eEtat } = await admin.from("notifications")
       .delete().eq("user_id", userId).eq("type", "auto_coach_state");
-    if (eEtat) console.error("[objectif] coach auto non débloqué, le plan ne sera pas régénéré :", eEtat.message);
-    const { data: creds } = await admin.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", userId).single();
-    if (creds?.intervals_athlete_id && creds?.intervals_api_key) {
-      await autoCoachForUser(admin, { userId, athleteId: String(creds.intervals_athlete_id), apiKey: String(creds.intervals_api_key) });
+    if (eEtat) await journaliserEchecUneFois(admin, { source: "objectif", userId, message: `Coach auto non débloqué : ${eEtat.code ?? "?"} ${causeStable(eEtat.message)}` });
+    // Lecture en panne : on ne reconstruit PAS, et le plan en place reste. Sans savoir si une
+    // montre est reliée, un plan bâti « sans montre » laisserait au poignet d'un abonné les
+    // séances de l'ancien objectif. Le filet de nuit (cron de 3 h 30) reconstruira ; pour un
+    // coureur relié, une séance nouvelle synchronisée aussi. Pour un coureur SANS montre,
+    // seul le cron de nuit repasse : aucune synchro de jour ne reconstruit son plan.
+    if (eCreds) {
+      await journaliserEchecUneFois(admin, { source: "objectif", userId, message: `Identifiants de montre illisibles, plan non reconstruit : ${eCreds.code ?? "?"} ${causeStable(eCreds.message)}` });
+    } else {
+      // ⚠️ LE PLAN SE RECONSTRUIT AUSSI SANS MONTRE (15/12/2026). La régénération n'avait lieu
+      // que si intervals.icu était relié : un coureur sans montre qui pressait « Démarrer ce
+      // plan » gardait le plan de l'ancien objectif jusqu'au filet de nuit. Or le plan glissant
+      // ne dépend pas de la montre : `autoCoachForUser` le construit pour tout le monde
+      // (gratuit : sur l'objectif seul) et n'envoie au poignet que si une montre est reliée ET
+      // la formule le permet. Même appel que le cron de nuit : identifiants au sens de
+      // `identifiantsDe` (une clé collée ne relie plus la montre après le 31/12/2026), sinon `null`.
+      const ids = identifiantsDe(creds ?? null);
+      const r = await deps.autoCoach(admin, { userId, athleteId: ids?.athleteId ?? null, apiKey: ids?.apiKey ?? null });
+      // Un compte en consultation (`essai_expire`) ne reçoit plus de plan : c'est voulu, pas un échec.
+      planReconstruit = r.processed ? true : r.reason === "essai_expire" ? null : false;
+      if (!r.processed && r.reason !== "essai_expire") {
+        await journaliserEchecUneFois(admin, { source: "objectif", userId, message: `Plan non reconstruit après l'objectif : ${causeStable(r.reason ?? r.emailSkipped ?? "motif inconnu")}` });
+      }
     }
-  } catch { /* best-effort : l'objectif reste enregistré quoi qu'il arrive */ }
+  } catch (e) {
+    // L'objectif reste enregistré quoi qu'il arrive ; l'exception, elle, atteint le journal.
+    await journaliserEchecUneFois(admin, { source: "objectif", userId, message: `Reconstruction du plan interrompue : ${causeStable(e)}` });
+  }
 
-  return data;
+  return { ...data, planReconstruit };
 }
