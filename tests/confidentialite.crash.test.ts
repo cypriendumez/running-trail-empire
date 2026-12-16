@@ -348,6 +348,124 @@ test("un lien `?c=` collé dans la recherche : la carte (avec Suivre) d'un coure
   assert.doesNotMatch(a, /colle === moi\.id \|\| jetonColle/, "un lien avec jeton saute de nouveau la recherche");
 });
 
+// ── Clé dédiée du jeton d'invitation (16/12/2026) ──────────────────────────────
+// `INVITATION_HMAC_SECRET` d'abord ; absente, l'ancienne clé (même jeton qu'avant) ; aucune
+// des deux : pas de jeton. Et les liens déjà partagés restent acceptés quand on l'ajoute.
+// Les tests asynchrones s'entrelacent : chaque passage par l'environnement attend le précédent.
+let fileEnv: Promise<unknown> = Promise.resolve();
+function avecEnv<T>(env: { dediee?: string; ancienne?: string }, fn: () => T | Promise<T>): Promise<T> {
+  const tour = fileEnv.then(() => sousEnv(env, fn));
+  fileEnv = tour.catch(() => undefined);
+  return tour;
+}
+async function sousEnv<T>(env: { dediee?: string; ancienne?: string }, fn: () => T | Promise<T>): Promise<T> {
+  const avant = { d: process.env.INVITATION_HMAC_SECRET, a: process.env.SUPABASE_SERVICE_ROLE_KEY };
+  const poser = (k: string, v: string | undefined) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; };
+  poser("INVITATION_HMAC_SECRET", env.dediee); poser("SUPABASE_SERVICE_ROLE_KEY", env.ancienne);
+  try { return await fn(); } finally { poser("INVITATION_HMAC_SECRET", avant.d); poser("SUPABASE_SERVICE_ROLE_KEY", avant.a); }
+}
+// La formule d'AVANT, recopiée ici : le jeton des liens déjà partagés ne doit pas bouger.
+const ancienneFormule = async (id: string, cle: string) => {
+  const { createHmac } = await import("node:crypto");
+  const k = createHmac("sha256", cle).update("pacevo/amis/invitation/v1").digest();
+  return createHmac("sha256", k).update(id.toLowerCase()).digest().subarray(0, 16).toString("base64url");
+};
+const DEDIEE = "cle-dediee-de-test", ANCIENNE = "cle-service-de-test";
+
+test("clé dédiée présente : le jeton est fabriqué avec elle, pas avec l'ancienne", async () => {
+  const { jetonInvitation, jetonValide } = await import("../src/lib/social/jetonInvitation");
+  await avecEnv({ dediee: DEDIEE, ancienne: ANCIENNE }, async () => {
+    const j = jetonInvitation(A)!;
+    assert.equal(j, await ancienneFormule(A, DEDIEE), "la clé dédiée n'est pas utilisée");
+    assert.notEqual(j, await ancienneFormule(A, ANCIENNE), "le jeton est encore signé par l'ancienne clé");
+    assert.equal(jetonValide(A, j), true, "le jeton de la clé dédiée est refusé");
+    assert.equal(jetonValide(B, j), false);
+  });
+  // Seule la clé dédiée (sans l'ancienne) : elle suffit.
+  await avecEnv({ dediee: DEDIEE }, async () => {
+    assert.equal(jetonInvitation(A), await ancienneFormule(A, DEDIEE));
+    assert.equal(jetonValide(A, jetonInvitation(A)), true);
+  });
+});
+
+test("clé dédiée absente (ou vide) : l'ancienne clé, et EXACTEMENT le jeton d'avant", async () => {
+  const { jetonInvitation, jetonValide } = await import("../src/lib/social/jetonInvitation");
+  for (const dediee of [undefined, ""]) {
+    await avecEnv({ dediee, ancienne: ANCIENNE }, async () => {
+      const avant = await ancienneFormule(A, ANCIENNE);
+      assert.equal(jetonInvitation(A), avant, `les liens déjà partagés changent de jeton (clé dédiée ${JSON.stringify(dediee)})`);
+      assert.equal(jetonValide(A, avant), true, "un lien déjà partagé ne mène plus à son coureur");
+      assert.equal(jetonValide(A, await ancienneFormule(A, DEDIEE)), false, "un jeton d'une autre clé passe");
+    });
+  }
+});
+
+test("ni clé dédiée ni ancienne clé : aucun jeton, aucun accepté", async () => {
+  const { jetonInvitation, jetonValide } = await import("../src/lib/social/jetonInvitation");
+  for (const vide of [undefined, ""]) {
+    await avecEnv({ dediee: vide, ancienne: vide }, async () => {
+      assert.equal(jetonInvitation(A), null, "un jeton est calculé sans clé (devinable)");
+      for (const cle of [DEDIEE, ANCIENNE, "", "undefined"]) assert.equal(jetonValide(A, await ancienneFormule(A, cle)), false, `accepté sans clé : ${cle}`);
+    });
+  }
+  // Aucune valeur par défaut codée en dur dans le module.
+  assert.doesNotMatch(codeNu("src/lib/social/jetonInvitation.ts"), /(INVITATION_HMAC_SECRET|SUPABASE_SERVICE_ROLE_KEY)\s*(\?\?|\|\|)\s*["'`]/, "une clé de repli est codée en dur");
+});
+
+test("la clé dédiée ajoutée, les liens DÉJÀ partagés (ancienne clé) restent acceptés, à temps constant", async () => {
+  const { jetonInvitation, jetonValide } = await import("../src/lib/social/jetonInvitation");
+  const ancien = await ancienneFormule(A, ANCIENNE);
+  await avecEnv({ dediee: DEDIEE, ancienne: ANCIENNE }, async () => {
+    assert.equal(jetonValide(A, ancien), true, "ajouter la clé dédiée casse les liens déjà partagés");
+    assert.equal(jetonValide(B, ancien), false, "l'ancien jeton de A ouvre B");
+    assert.equal(jetonValide(A, await ancienneFormule(A, "une-troisieme-cle")), false, "n'importe quelle clé passe");
+    assert.notEqual(jetonInvitation(A), ancien, "la fabrication reste sur l'ancienne clé");
+  });
+  // Sans l'ancienne clé, l'ancien jeton ne vaut plus rien (la clé dédiée seule ne l'ouvre pas).
+  await avecEnv({ dediee: DEDIEE }, () => assert.equal(jetonValide(A, ancien), false, "l'ancien jeton passe sans l'ancienne clé"));
+  // Les deux comparaisons à temps constant, sans court-circuit sur la première.
+  const jt = codeNu("src/lib/social/jetonInvitation.ts");
+  assert.match(jt, /return a\.length === b\.length && timingSafeEqual\(a, b\);/);
+  assert.match(jt, /for \(const m of cles\) ok = egalA\(id, jeton, m\) \|\| ok;/, "la vérification s'arrête à la première clé (durée révélatrice) ou n'essaie plus chaque clé");
+});
+
+test("compte pas encore prêt : l'intention (id + jeton vérifié) est retenue AVANT le détour par l'accord ou le questionnaire", async () => {
+  const { porteInvitation, cheminProfil, intentionDe, lireIntention } = await import("../src/lib/social/amisLiens");
+  const { jetonInvitation } = await import("../src/lib/social/jetonInvitation");
+  // La décision.
+  assert.equal(porteInvitation({ connecte: false, idValide: true, consenti: false, profilIncomplet: true }), "page", "un visiteur sans compte n'a plus la page publique");
+  assert.equal(porteInvitation({ connecte: true, idValide: false, consenti: true, profilIncomplet: false }), "page", "un identifiant invalide part vers un profil");
+  assert.equal(porteInvitation({ connecte: true, idValide: true, consenti: true, profilIncomplet: false }), "profil", "un compte prêt ne va plus tout droit au profil");
+  assert.equal(porteInvitation({ connecte: true, idValide: true, consenti: false, profilIncomplet: false }), "retenir", "sans accord santé, le jeton se perd sur /consentement");
+  assert.equal(porteInvitation({ connecte: true, idValide: true, consenti: true, profilIncomplet: true }), "retenir", "questionnaire inachevé : le jeton se perd sur /onboarding");
+  // Ce qui est retenu se reprend tel quel à la fin (`ReprendreInvitation` → `lireIntention`).
+  const j = jetonInvitation(A, CLE)!;
+  assert.deepEqual(lireIntention(intentionDe(A, j)), { id: A, jeton: j });
+  assert.equal(cheminProfil(A, j), `/dashboard/athletes/${A}?c=${j}`);
+  // Câblage : la page lit l'accord et le questionnaire, ne redirige tout droit que pour un compte
+  // prêt, et sinon retient AVANT de partir ; rien de l'athlète n'est lu ni affiché sur ce chemin.
+  const p = codeNu("src/app/amis/[id]/page.tsx");
+  const iUser = p.indexOf("if (user && valide) {");
+  const iFin = p.indexOf("let athlete");
+  assert.ok(iUser > 0 && iFin > iUser, "le chemin du visiteur connecté a disparu");
+  const bloc = p.slice(iUser, iFin);
+  assert.match(bloc, /const porte = porteInvitation\(\{ connecte: true, idValide: true, consenti: aConsenti\(user\.app_metadata\), profilIncomplet \}\);/, "la page ne lit plus l'accord santé");
+  assert.match(bloc, /\.from\("profiles"\)\.select\("onboarding_completed"\)\.eq\("id", user\.id\)/, "la page ne lit plus le questionnaire du visiteur");
+  assert.match(bloc, /const profilIncomplet = !!eMoi \|\| \(moi !== null && \(moi as \{ onboarding_completed\?: boolean \| null \}\)\.onboarding_completed !== true\);/, "un profil illisible ou inachevé part sans retenir");
+  assert.match(bloc, /if \(porte === "profil"\) redirect\(cheminProfil\(valide, jeton\)\);/);
+  assert.match(bloc, /<RetenirIntention id=\{valide\} jeton=\{jeton\} suite=\{cheminProfil\(valide, jeton\)\} \/>/, "l'intention n'est pas retenue avant le détour");
+  assert.doesNotMatch(bloc, /full_name|avatar_url|athlete/, "le chemin « retenir » affiche quelque chose de l'athlète");
+  // Le jeton retenu est celui VÉRIFIÉ (un faux ne traverse pas), lu avant ce chemin.
+  assert.ok(p.indexOf("jetonValide(valide, c)") < iUser, "le jeton retenu n'est pas vérifié");
+  // Le composant écrit le stockage AVANT de partir.
+  const r = codeNu("src/app/amis/[id]/RetenirIntention.tsx");
+  const iEcrit = r.indexOf("localStorage.setItem(CLE_SUIVRE, intentionDe(id, jeton))");
+  const iPart = r.indexOf("if (suite) router.replace(suite);");
+  assert.ok(iEcrit > 0 && iPart > iEcrit, "on part vers le profil avant d'avoir retenu l'intention");
+  // Et c'est bien `ReprendreInvitation` (tableau de bord) qui la reprend.
+  assert.match(codeNu("src/components/social/ReprendreInvitation.tsx"), /const intention = lireIntention\(brut\);\s*if \(intention && intention\.id !== moi\) router\.push\(cheminProfil\(intention\.id, intention\.jeton\)\);/);
+});
+
 void Promise.all(enAttente).then(() => {
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
   if (fails.length) { for (const f of fails) console.log(`  ✗ ${f}`); process.exit(1); }

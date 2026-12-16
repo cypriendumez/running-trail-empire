@@ -68,7 +68,7 @@ test("le lien partagé et le QR code mènent au profil de celui qui partage", ()
   assert.equal(idDepuisLien(url, "https://pacevo.fr"), ID, "le scanner ne relit plus le lien qu'il a lui-même produit");
   assert.equal(cheminProfil(ID), `/dashboard/athletes/${ID}`);
   const page = codeNu("src/app/amis/[id]/page.tsx");
-  assert.match(page, /if \(user && valide\) redirect\(cheminProfil\(valide, jeton\)\);/);
+  assert.match(page, /if \(porte === "profil"\) redirect\(cheminProfil\(valide, jeton\)\);/);
   assert.equal(CLE_SUIVRE, "pacevo.suivre", "la clé change : une intention déposée avant la mise à jour serait perdue");
 });
 

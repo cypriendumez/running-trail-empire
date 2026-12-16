@@ -128,7 +128,7 @@ const ID = "6e390574-3290-4882-8cd5-e3e2f8924ea1";
     assert.match(src, /full_name: prenomSeul\(p\.full_name\)/, "la page affiche plus que le prénom");
     assert.match(src, /<RetenirIntention id=\{valide\} jeton=\{jeton\} \/>/, "l'intention de suivre n'est plus retenue avant la connexion");
     // 29/11/2026 (Cyprien) : le lien et le QR code ouvrent le PROFIL de celui qui partage.
-    assert.match(src, /if \(user && valide\) redirect\(cheminProfil\(valide, jeton\)\);/, "un visiteur connecté n'est plus envoyé sur le profil de celui qui l'invite");
+    assert.match(src, /if \(porte === "profil"\) redirect\(cheminProfil\(valide, jeton\)\);/, "un visiteur connecté n'est plus envoyé sur le profil de celui qui l'invite");
     assert.match(src, /\/login\?next=\$\{encodeURIComponent\(cheminProfil\(valide, jeton\)\)\}/, "après connexion, le visiteur ne revient plus sur le profil");
     assert.match(codeNu("src/app/amis/[id]/RetenirIntention.tsx"), /localStorage\.setItem\(CLE_SUIVRE, intentionDe\(id, jeton\)\)/);
     // Et le moteur de recherche n'indexe pas ces pages (un prénom derrière un identifiant).
