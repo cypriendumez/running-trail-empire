@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { equilibrerFil, filActualites, MAX_PAR_SOURCE, sourcesDuFil, urlGoogleNews, type Item } from "../src/lib/news/actualites";
+import { equilibrerFil, filActualites as filActualitesBrut, MAX_PAR_SOURCE, sourcesDuFil, urlGoogleNews, type Item } from "../src/lib/news/actualites";
 import { pertinentDansLaLangue, estLangueFil, REQUETES_LANGUE } from "../src/lib/news/langues";
 import type { Lang } from "../src/lib/i18n/base";
 import { REQUETES_FIL, horsCourseFil, PROMO_FIL } from "../src/lib/news/rubriques";
@@ -102,7 +102,7 @@ test("le fil est collecté pour sa tranche de quinze minutes", () => {
   assert.match(lib, /await collecte\(cat, lang, trancheDe\(maintenant, GARDE_FIL_MS\)\)/);
   assert.match(lib, /GARDE_FIL_MS = 15 \* 60 \* 1000/);
   // La page et la route lisent ce fil-là.
-  assert.match(sansCommentaires("src/app/dashboard/actualite/page.tsx"), /filActualites\("all", lang\)/);
+  assert.match(sansCommentaires("src/app/dashboard/actualite/page.tsx"), /filActualitesDate\("all", lang\)/);
   const route = sansCommentaires("src/app/api/community/news/route.ts");
   assert.match(route, /sansTexte\(await filActualites\(cat, lang\)\)/);
   assert.doesNotMatch(route, /stale-while-revalidate=86400/, "le CDN ressert de nouveau un fil de la veille");
@@ -239,7 +239,7 @@ test("la route, la page et le navigateur demandent le fil de LA langue de l'util
   const route = sansCommentaires("src/app/api/community/news/route.ts");
   assert.match(route, /const lang = estLangueFil\(demandeLangue\) \? demandeLangue : "fr";/, "une langue inconnue passe telle quelle");
   const page = sansCommentaires("src/app/dashboard/actualite/page.tsx");
-  assert.match(page, /<CommunityFeed initial=\{initial\} langueInitiale=\{lang\} \/>/, "le fil du serveur est pris pour celui de n'importe quelle langue");
+  assert.match(page, /<CommunityFeed initial=\{initial\} initialAt=\{fil\?\.at\} langueInitiale=\{lang\} \/>/, "le fil du serveur est pris pour celui de n'importe quelle langue");
   const c = sansCommentaires("src/components/community/CommunityFeed.tsx");
   assert.match(c, /fetch\(`\/api\/community\/news\?cat=\$\{c\}&lang=\$\{l\}`\)/, "le navigateur ne dit plus la langue");
   assert.match(c, /const cleDe = \(c: Cat, l: Lang\): Cle => `\$\{l\}:\$\{c\}`;/, "la mémoire mêle les langues");
@@ -256,6 +256,9 @@ test("la route, la page et le navigateur demandent le fil de LA langue de l'util
   // En panne, la dernière collecte RÉUSSIE est servie ; sans elle, l'échec remonte.
   const panne = async () => { throw new Error("aucun flux n'a répondu"); };
   const t0 = Date.UTC(2026, 11, 6, 9, 0);
+  // Le fil partagé (`filPartage`) est vide ici : on exerce la collecte de la tranche et le secours.
+  const vide = async (): Promise<never> => { throw new Error("cache vide"); };
+  const filActualites = (c: Parameters<typeof filActualitesBrut>[0], l: Lang, m: number, col: Parameters<typeof filActualitesBrut>[3]) => filActualitesBrut(c, l, m, col, vide);
   try {
     await assert.rejects(filActualites("ultra", "fr", t0, panne), /aucun flux/);
     const vus: number[] = [];

@@ -369,27 +369,83 @@ const filParTranche = unstable_cache(async (cat: Cat, lang: Lang, _tranche: numb
 }, ["fil-tranche-v2"], { revalidate: 900 });
 
 /**
- * LE FIL DU SITE, DU QUART D'HEURE.
+ * LE DERNIER FIL CONNU, PARTAGÉ ENTRE LES INSTANCES, servi sans attendre.
  *
- * ⚠️ POURQUOI (06/12/2026). Le fil lisait `actualitesEnCache`, qui ressert sa valeur
- * périmée et ne relance la collecte qu'en arrière-plan : le dimanche du marathon de
- * Valence, la page affichait encore en tête des articles du 4 décembre. La collecte est
- * désormais faite pour sa tranche de quinze minutes. Si elle échoue (aucun flux), on sert
- * la dernière collecte réussie de cette instance si elle a moins de trois heures ; sinon, l'échec remonte et
- * l'appelant le dit (« sources injoignables »), plutôt qu'un fil inventé.
+ * ⚠️ POURQUOI (16/12/2026, Cyprien : « les photos et les articles mettent du temps à
+ * charger, je veux que ce soit instantané »). Le fil n'était gardé que pour SA tranche de
+ * quinze minutes (`filParTranche`) : la clé change toutes les quinze minutes, et avec
+ * quelques visiteurs par heure, presque chaque visite tombait sur une tranche VIDE. La page
+ * attendait alors la collecte (jusqu'à 2,5 s), puis abandonnait ; le navigateur relançait
+ * une seconde collecte par l'API (jusqu'à 5 s). Soit 3 à 8 s d'écran vide, à chaque fois.
+ * Cette entrée-ci a une clé FIXE : `unstable_cache` la sert tout de suite et la
+ * rafraîchit en arrière-plan passé dix minutes. Elle porte sa date de collecte, pour ne
+ * jamais servir comme « du moment » un fil trop vieux (voir `FRAIS_IMMEDIAT_MS`).
  */
-export async function filActualites(cat: Cat, lang: Lang = "fr", maintenant = Date.now(), collecte = filParTranche): Promise<Item[]> {
+const filPartage = unstable_cache(async (cat: Cat, lang: Lang): Promise<FilDate> => {
+  const items = await collecterFil(cat, lang);
+  if (!items.length) throw new Error(AUCUN_FLUX);
+  return { items, at: Date.now() };
+}, ["fil-partage-v1"], { revalidate: 600 });
+
+/** Un fil et l'instant de sa collecte. */
+export type FilDate = { items: Item[]; at: number };
+
+/**
+ * Un fil collecté il y a moins d'une heure est servi TOUT DE SUITE (et rafraîchi derrière,
+ * pour le visiteur suivant). Au-delà, on attend une collecte neuve : le dimanche du
+ * marathon de Valence (06/12/2026), un fil de la veille servi « instantanément » montrait
+ * les articles du 4 décembre.
+ */
+export const FRAIS_IMMEDIAT_MS = 60 * 60 * 1000;
+
+/**
+ * LE FIL DU SITE, AVEC SA DATE DE COLLECTE.
+ *
+ * Dans l'ordre, et on s'arrête au premier qui convient :
+ *   1. la dernière collecte de CETTE instance, si elle a moins de quinze minutes (aucun
+ *      aller-retour) ;
+ *   2. le dernier fil partagé (`filPartage`), s'il a moins d'une heure ;
+ *   3. une collecte de la tranche de quinze minutes, attendue (le cas d'une page que
+ *      personne n'a ouverte depuis plus d'une heure, ou d'un cache vidé par un déploiement).
+ * Si la collecte échoue (aucun flux), on sert la dernière collecte réussie de cette
+ * instance si elle a moins de trois heures ; sinon, l'échec remonte et l'appelant le dit
+ * (« sources injoignables »), plutôt qu'un fil inventé.
+ */
+export async function filActualitesDate(
+  cat: Cat, lang: Lang = "fr", maintenant = Date.now(),
+  collecte = filParTranche,
+  partage: (cat: Cat, lang: Lang) => Promise<FilDate> = filPartage,
+): Promise<FilDate> {
   // Chaque langue a son fil, sa collecte et son secours : jamais le fil d'une autre langue.
   const cle = `${lang}:${cat}`;
+  const local = derniereCollecte.get(cle);
+  if (local && maintenant - local.at < GARDE_FIL_MS) return local;
+  try {
+    const p = await partage(cat, lang);
+    if (p.items.length && maintenant - p.at <= FRAIS_IMMEDIAT_MS) {
+      if (!local || p.at > local.at) derniereCollecte.set(cle, p);
+      return p;
+    }
+  } catch { /* le cache partagé est vide ou sa collecte a échoué : on collecte ci-dessous */ }
   try {
     const items = await collecte(cat, lang, trancheDe(maintenant, GARDE_FIL_MS));
-    derniereCollecte.set(cle, { items, at: maintenant });
-    return items;
+    const frais = { items, at: maintenant };
+    derniereCollecte.set(cle, frais);
+    return frais;
   } catch (e) {
     const secours = derniereCollecte.get(cle);
-    if (secours && maintenant - secours.at <= AGE_MAX_SECOURS_MS) return secours.items;
+    if (secours && maintenant - secours.at <= AGE_MAX_SECOURS_MS) return secours;
     throw e;
   }
+}
+
+/** Le fil du site, sans sa date (la route d'API, la lettre). */
+export async function filActualites(
+  cat: Cat, lang: Lang = "fr", maintenant = Date.now(),
+  collecte = filParTranche,
+  partage: (cat: Cat, lang: Lang) => Promise<FilDate> = filPartage,
+): Promise<Item[]> {
+  return (await filActualitesDate(cat, lang, maintenant, collecte, partage)).items;
 }
 
 /** Durée de garde d'une collecte : trente minutes. */
