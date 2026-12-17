@@ -314,7 +314,7 @@ async function main() {
     // La décision, côté serveur : montre reliée (identifiants À LUI) ET test permis (règle de santé partagée).
     const page = codeNu("src/app/dashboard/ghost-runner/page.tsx");
     assert.match(page, /const montreReliee = identifiantsDe\(profileRes\.data as never\) != null;/, "la montre reliée n'est plus lue par identifiantsDe");
-    assert.match(page, /if \(!vmaConnue && montreReliee\) \{\s*proposerTestVma = !\(await testVmaAEviter\(supabase, user!\.id\)/, "le test est proposé sans montre, ou sans la règle de santé (avis médical, antécédent, reprise)");
+    assert.match(page, /if \(!vmaConnue && montreReliee && !testDejaFait\) \{\s*proposerTestVma = !\(await testVmaAEviter\(supabase, user!\.id\)/, "le test est proposé sans montre, ou sans la règle de santé (avis médical, antécédent, reprise)");
     assert.match(page, /testVmaAEviter\(supabase, user!\.id\)\.catch\(\(e\) => \{[\s\S]{0,220}?return true;\s*\}\)\);/, "une lecture en panne pousse un effort maximal");
     assert.match(page, /proposerTestVma=\{proposerTestVma\}/, "la décision n'arrive plus jusqu'à l'écran");
   });
