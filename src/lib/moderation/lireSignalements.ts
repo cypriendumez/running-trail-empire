@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cheminProfil } from "@/lib/social/amisLiens";
 import { urlPhotoSeance } from "@/lib/social/seanceRiche";
-import { litAvis } from "@/lib/avis/store";
 import { tableSignalementsAbsente } from "./signaler";
 import type { Motif, TypeContenu } from "./signalementTypes";
 import { tableSignalementsIaAbsente } from "./signalementIa";
@@ -55,7 +54,8 @@ async function contenus(admin: SupabaseClient, type: TypeContenu, ids: string[])
     case "seance": return lire("workouts", "id, title, title_custom, description", (r) => [coupe(r.title_custom ?? r.title, 80), coupe(r.description)].filter(Boolean).join(" — ") || null);
     // La photo s'ouvre par sa route, qui la sert à l'éditeur (`/api/seance/photo`).
     case "photo": return lire("seance_photos", "id, workout_id", (r) => `photo : ${urlPhotoSeance(String(r.id))}`);
-    case "avis": return lire("notifications", "id, data", (r) => { const a = litAvis(r.data); return a ? `${a.note}/5 — ${coupe(a.texte) ?? ""}${a.publie ? "" : " (dépublié)"}` : null; });
+    // Sans `lib/avis/store` (liste des grossièretés) : ce module est atteint depuis un écran client.
+    case "avis": return lire("notifications", "id, data", (r) => { const a = r.data as { note?: unknown; texte?: unknown; publie?: unknown } | null; const t = coupe(a?.texte); return t ? `${typeof a?.note === "number" ? a.note : "?"}/5 — ${t}${a?.publie === true ? "" : " (dépublié)"}` : null; });
     case "profil": return lire("profiles", "id, full_name, avatar_url", (r) => [coupe(r.full_name, 80), typeof r.avatar_url === "string" && r.avatar_url ? `photo : ${r.avatar_url}` : null].filter(Boolean).join(" · ") || null);
   }
 }

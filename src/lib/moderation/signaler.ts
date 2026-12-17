@@ -7,7 +7,6 @@ import { envoyerEmail } from "@/lib/email/envoyer";
 import { esc } from "@/lib/notify/gabarit";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { accesSeance, type AccesSeance } from "@/lib/social/seances";
-import { TYPE_AVIS, litAvis } from "@/lib/avis/store";
 import { PRECISIONS_MAX, TYPES_CONTENU_048, estMotif, estTypeContenu, type Motif, type TypeContenu } from "./signalementTypes";
 
 /**
@@ -142,10 +141,12 @@ async function auteurDe(d: DepsSignalement, type: TypeContenu, id: string): Prom
     }
     case "avis": {
       // Un avis PUBLIÉ sur /avis (page publique) : la ligne appartient à son auteur.
-      const { data, error } = await d.admin.from("notifications").select("user_id, data").eq("id", id).eq("type", TYPE_AVIS).maybeSingle();
+      // (Lu ici sans `lib/avis/store` : il importe la liste des grossièretés, et ce module est
+      // atteint, par ses types, depuis un écran client — tests/chiffres.test.ts.)
+      const { data, error } = await d.admin.from("notifications").select("user_id, data").eq("id", id).eq("type", "avis").maybeSingle();
       if (error) return "panne";
-      const avis = data ? litAvis((data as { data?: unknown }).data ?? null) : null;
-      if (!avis?.publie) return "introuvable";
+      const avis = (data as { data?: { publie?: unknown; texte?: unknown } | null } | null)?.data;
+      if (avis?.publie !== true || typeof avis.texte !== "string" || !avis.texte.trim()) return "introuvable";
       const auteur = (data as { user_id?: unknown }).user_id;
       return { auteur: typeof auteur === "string" && auteur ? auteur.toLowerCase() : null };
     }
