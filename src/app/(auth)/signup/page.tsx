@@ -37,7 +37,7 @@ export default function SignupPage() {
    * même page ne peuvent pas entrer en collision.
    */
   const cid = useId();
-  const { lang } = useT();
+  const { lang, t } = useT();
   const L = (AUTH[lang] ?? AUTH.fr).signup;
   const M = (AUTH[lang] ?? AUTH.fr).mdp;
   const C = (AUTH[lang] ?? AUTH.fr).captcha;
@@ -241,7 +241,7 @@ export default function SignupPage() {
           </div>
           <div>
             <label htmlFor={`${cid}-email`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.email}</label>
-            <input id={`${cid}-email`} type="email" value={form.email} onChange={(e) => update("email", e.target.value)} onBlur={verifierAdresse} placeholder="marie@exemple.com" autoComplete="email" required aria-invalid={domaineMort || aide ? true : undefined} aria-describedby={domaineMort ? `${cid}-email-erreur` : aide ? `${cid}-email-compte` : undefined} className={inputCls} />
+            <input id={`${cid}-email`} type="email" value={form.email} onChange={(e) => update("email", e.target.value)} onBlur={verifierAdresse} placeholder={t("auth.emailPh")} autoComplete="email" required aria-invalid={domaineMort || aide ? true : undefined} aria-describedby={domaineMort ? `${cid}-email-erreur` : aide ? `${cid}-email-compte` : undefined} className={inputCls} />
             {aide && <AideCompte id={`${cid}-email-compte`} situation={aide} email={form.email} lang={lang} />}
             {domaineMort && (
               <p id={`${cid}-email-erreur`} role="alert" className="mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">

@@ -34,7 +34,7 @@ import { computeForme, socleDesSeances } from "@/lib/dashboard/forme";
 import { etapesSeance } from "@/lib/dashboard/etapes";
 import { ZONE_NORMALE_VFC } from "@/lib/health/vfc";
 import { derniereAnalyse, lienSeance, type AnalyseMemorisee } from "@/lib/dashboard/derniereAnalyse";
-import { computeDistancePRs, type RecordDeclare } from "@/lib/dashboard/records";
+import { computeDistancePRs, nomDistance, type RecordDeclare } from "@/lib/dashboard/records";
 import { AjoutRecord } from "@/components/dashboard/AjoutRecord";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
@@ -94,7 +94,7 @@ interface Props {
   testVmaPerime?: { date: string | null; raison: string } | null;
   /** Ce qui remesurera une VMA « à remesurer », décidé côté serveur avec la règle du test (`modeRemesureDe`). */
   remesureVma?: ModeRemesure;
-  loadRisk?: { acwr: number; monotony: number; deload: boolean; level: string; reason: string; base?: boolean };
+  loadRisk?: { acwr: number; monotony: number; deload: boolean; level: string; reason: string; cause?: "charge" | "monotonie" | "hausse" | null; hausse?: number; base?: boolean };
   /** Série calculée à la lecture (lib/streak) — jamais stockée, donc réparable. */
   streak?: StreakResult | null;
   /** État d'abonnement, déduit du profil (lib/billing/access). */
@@ -141,7 +141,7 @@ const KPI_LABELS: Record<string, { form: string; hrv: string; vma: string; vol: 
 const HERO_LABELS: Record<string, { goal: string; plan: string; sept: string }> = {
   fr: { goal: "Objectif", plan: "Voir mon plan", sept: "7 j" },
   en: { goal: "Goal", plan: "View my plan", sept: "7 d" },
-  de: { goal: "Ziel", plan: "Mein Plan ansehen", sept: "7 T" },
+  de: { goal: "Ziel", plan: "Meinen Plan ansehen", sept: "7 T" },
   es: { goal: "Objetivo", plan: "Ver mi plan", sept: "7 d" },
   pt: { goal: "Objetivo", plan: "Ver o meu plano", sept: "7 d" },
 };
@@ -150,7 +150,7 @@ const HERO_LABELS: Record<string, { goal: string; plan: string; sept: string }> 
 const NEXT_LABELS: Record<string, { next: string; details: string }> = {
   fr: { next: "Prochaine séance", details: "Détails de la séance" },
   en: { next: "Next session", details: "Session details" },
-  de: { next: "Nächste Einheit", details: "Einheit-Details" },
+  de: { next: "Nächste Einheit", details: "Einheitsdetails" },
   es: { next: "Próxima sesión", details: "Detalles de la sesión" },
   pt: { next: "Próxima sessão", details: "Detalhes da sessão" },
 };
@@ -396,11 +396,11 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
       <div className="mb-3 grid grid-cols-2 gap-3">
         <div>
           <div className="text-2xl font-semibold tracking-tight tabular-nums text-zinc-900">{hm(freshSleep.total_sleep_min)}</div>
-          <div className="text-xs text-zinc-400">{t("dash.sleep.total")}</div>
+          <div className="text-xs text-zinc-500">{t("dash.sleep.total")}</div>
         </div>
         <div>
           <div className="text-2xl font-semibold tracking-tight tabular-nums text-zinc-900">{freshSleep.sleep_score}<span className="text-sm font-normal text-zinc-400">/100</span></div>
-          <div className="text-xs text-zinc-400">{t("dash.sleep.score")}</div>
+          <div className="text-xs text-zinc-500">{t("dash.sleep.score")}</div>
         </div>
       </div>
       {(freshSleep.deep_sleep_min > 0 || freshSleep.rem_sleep_min > 0) && (
@@ -428,7 +428,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
         <div className="flex items-center gap-2">
           <div className="metric-label">{t("dash.key.title")}</div>
           {sansCourse ? null : aiSession ? (
-            <span className="text-[11px] text-zinc-400">{t("dash.key.aiCoach")}</span>
+            <span className="text-[11px] text-zinc-500">{t("dash.key.aiCoach")}</span>
           ) : !aiTried ? (
             <span className="animate-pulse text-[11px] text-zinc-300">{t("dash.key.aiLoading")}</span>
           ) : null}
@@ -474,7 +474,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
         {/* « Récentes » ne disait pas jusqu'où : ce sont les séances CHARGÉES (les 40
             dernières), pas tout l'historique — d'où la date de la plus ancienne. Les records
             sur toute la carrière sont dans le rail (« Records personnels »). */}
-        <div className="mb-3 text-[11px] text-zinc-400">{t("dash.records.sub", { date: formatDateCivile(records.depuis, lang, { day: "numeric", month: "long" }) })}</div>
+        <div className="mb-3 text-[11px] text-zinc-500">{t("dash.records.sub", { date: formatDateCivile(records.depuis, lang, { day: "numeric", month: "long" }) })}</div>
         <div className="space-y-2.5">
           {rows.map((r) => (
             <div key={r.label} className="flex items-center gap-3">
@@ -671,9 +671,12 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
               <span className="inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs font-medium tabular-nums text-zinc-600">
                 <Gauge className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {levelLabel}
               </span>
-              <span className="inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs font-medium tabular-nums text-zinc-600">
-                <Activity className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {weeklyKm.toFixed(0)} km · {hl.sept}
-              </span>
+              {/* Sans aucune séance (compte sans montre), « 0 km · 7 j » se lisait comme une mesure. */}
+              {!noData && (
+                <span className="inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs font-medium tabular-nums text-zinc-600">
+                  <Activity className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} /> {nf(weeklyKm, 0)} km · {hl.sept}
+                </span>
+              )}
               {/* Plus de pastille « série » ici (audit du 09/11/2026) : la carte Série, juste sous la
                   séance, dit la même chose avec ses quatorze jours. */}
               <WeatherChip />
@@ -698,7 +701,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                       className="transition-[stroke-dasharray] duration-700" />
                   </svg>
                   <div className="absolute inset-0 flex items-center justify-center leading-none">
-                    <span className="text-sm font-semibold tabular-nums text-zinc-900 sm:text-xl">{objProgress ?? "—"}<span className="text-[11px] text-zinc-400 sm:text-xs">%</span></span>
+                    <span className="text-sm font-semibold tabular-nums text-zinc-900 sm:text-xl">{objProgress ?? "—"}<span className="text-[11px] text-zinc-500 sm:text-xs">%</span></span>
                   </div>
                 </div>
               </div>
@@ -760,7 +763,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           <Shield className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-500" />
           <div className="flex-1">
             <p className="font-semibold text-red-800">{t("dash.deload.title")}</p>
-            <p className="mt-0.5 text-sm text-red-600">{loadRisk.reason}. {t("dash.deload.desc")}</p>
+            {/* La cause, composée dans la langue du coureur : `reason` est une phrase française
+                (audit du 17/12/2026, elle s'affichait telle quelle en anglais). */}
+            <p className="mt-0.5 text-sm text-red-600">{loadRisk.cause ? `${t(`dash.deload.why.${loadRisk.cause}`, { pct: pourcent(loadRisk.hausse ?? 0, lang) })}. ` : ""}{t("dash.deload.desc")}</p>
           </div>
         </div>
       )}
@@ -931,7 +936,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
                     <span className="text-[2rem] font-semibold leading-none tracking-tight tabular-nums text-zinc-900">{forme.total}</span>
-                    <span className="mt-1 text-[11px] leading-none text-zinc-400">{fl.of}</span>
+                    <span className="mt-1 text-[11px] leading-none text-zinc-500">{fl.of}</span>
                   </div>
                 </div>
                 <span className="text-[11px] font-medium leading-none text-zinc-500">{fl.rate(forme.total)}</span>
@@ -963,7 +968,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 10 km parfaitement préparé lisait 40 % d'endurance. La carte dit désormais
                 sur quoi elle compte — et quand elle n'a pas d'objectif, elle le dit aussi
                 au lieu de faire passer un repère générique pour la mesure de l'athlète. */}
-            <div className="mt-3 border-t border-zinc-100 pt-2.5 text-[11px] leading-relaxed text-zinc-400">
+            <div className="mt-3 border-t border-zinc-100 pt-2.5 text-[11px] leading-relaxed text-zinc-500">
               {forme.reference === "objectif" && forme.cibleLongueKm != null
                 ? (forme.cibleVolumeKm != null
                   ? t("dash.forme.ref", { l: forme.cibleLongueKm, v: forme.cibleVolumeKm })
@@ -984,14 +989,14 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 point faible qui n'en est pas un. */}
             <div className="mt-4 grid grid-cols-2 gap-3 border-t border-zinc-100 pt-3.5">
               <div>
-                <div className="text-[11px] font-medium text-zinc-400">{fl.fort}</div>
+                <div className="text-[11px] font-medium text-zinc-500">{fl.fort}</div>
                 <div className="mt-0.5 flex items-baseline gap-1.5">
                   <span className="text-sm font-semibold text-zinc-900">{formeExtremes.fort.label}</span>
                   <span className="text-xs tabular-nums text-zinc-500">{formeExtremes.fort.val}%</span>
                 </div>
               </div>
               <div>
-                <div className="text-[11px] font-medium text-zinc-400">{formeExtremes.plat ? "\u00a0" : fl.faible}</div>
+                <div className="text-[11px] font-medium text-zinc-500">{formeExtremes.plat ? "\u00a0" : fl.faible}</div>
                 <div className="mt-0.5 flex items-baseline gap-1.5">
                   {formeExtremes.plat ? (
                     <span className="text-sm font-semibold text-zinc-500">{fl.equilibre}</span>
@@ -1011,7 +1016,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 <Target className="h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} />
               </div>
               <p className="text-sm font-medium text-zinc-600">{t("dash.discipline.emptyTitle")}</p>
-              <p className="mt-1 max-w-[210px] text-xs text-zinc-400">{t("dash.discipline.emptyDesc")}</p>
+              <p className="mt-1 max-w-[210px] text-xs text-zinc-500">{t("dash.discipline.emptyDesc")}</p>
             </div>
           )}
         </motion.div>
@@ -1041,7 +1046,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 )}
               </div>
               {hrvBaseline != null && (
-                <div className="mt-1 text-[11px] text-zinc-400">
+                <div className="mt-1 text-[11px] text-zinc-500">
                   {t("dash.hrv.baseline")}{deuxPoints}<span className="font-medium text-zinc-500">{hrvBaseline} ms</span>
                   {hrvDelta != null && <span> · {hrvDansNorme ? t("dash.hrv.norme") : hrvDelta >= 0 ? t("dash.hrv.above") : t("dash.hrv.below")}</span>}
                 </div>
@@ -1057,7 +1062,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   se compare qu'à elle-même. On nomme la mesure, et le réglage qui donne la
                   VFC de nuit. */}
               {metriqueVfc === "sdnn" && hrvLatest != null && (
-                <div className="mt-1 max-w-[16rem] text-[11px] leading-snug text-zinc-400">{t("dash.hrv.sdnn")}</div>
+                <div className="mt-1 max-w-[16rem] text-[11px] leading-snug text-zinc-500">{t("dash.hrv.sdnn")}</div>
               )}
             </div>
           </div>
@@ -1078,7 +1083,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 <div className="flex items-center gap-2.5 rounded-xl bg-zinc-50 px-3 py-2.5">
                   <Heart className="h-4 w-4 flex-shrink-0 text-zinc-400" strokeWidth={1.5} />
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold tabular-nums text-zinc-900">{Math.round(restingHr)}<span className="ml-0.5 text-[11px] font-normal text-zinc-400">bpm</span></div>
+                    <div className="text-sm font-semibold tabular-nums text-zinc-900">{Math.round(restingHr)}<span className="ml-0.5 text-[11px] font-normal text-zinc-500">bpm</span></div>
                     <div className="truncate text-[11px] text-zinc-500">{vit.hr}</div>
                   </div>
                 </div>
@@ -1110,7 +1115,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 <span className="text-4xl font-semibold tracking-tight tabular-nums text-zinc-900">{nf(currentVma ?? 0)}</span>
                 <span className="text-sm text-zinc-400">km/h</span>
               </div>
-              <div className="text-[11px] text-zinc-400">{t("dash.vma.sub")}</div>
+              <div className="text-[11px] text-zinc-500">{t("dash.vma.sub")}</div>
               {sourceVma && (
                 <div className="mt-0.5 text-[11px] leading-snug text-zinc-500">
                   {/* Une séance sans distance mesurée ne se cite pas « (0 km) ». */}
@@ -1142,9 +1147,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
               <div className="mt-4 grid grid-cols-2 gap-2.5">
                 {predictions.map((p) => (
                   <div key={p.label} className="rounded-xl bg-zinc-50 px-3 py-2.5">
-                    <div className="text-[12px] text-zinc-500">{p.label}</div>
+                    <div className="text-[12px] text-zinc-500">{nomDistance(p.cle, lang)}</div>
                     <div className="mt-0.5 text-lg font-semibold tabular-nums text-zinc-900">{p.time}</div>
-                    <div className="text-[11px] tabular-nums text-zinc-400">{p.pace}</div>
+                    <div className="text-[11px] tabular-nums text-zinc-500">{p.pace}</div>
                   </div>
                 ))}
               </div>
@@ -1153,7 +1158,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             <div className="flex flex-col items-center justify-center py-8 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-50"><Gauge className="h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} /></div>
               {/* Après une coupure ou une blessure, sans mesure depuis : on le DIT, on ne fabrique rien (16/12/2026). */}
-              <p className="max-w-[210px] text-xs text-zinc-400">{sourceVma?.type === "aRemesurer" ? `${t("dash.vma.aRemesurer")} ${REMESURE_T[lang][remesureVma]}` : t("dash.vma.empty")}</p>
+              <p className="max-w-[210px] text-xs text-zinc-500">{sourceVma?.type === "aRemesurer" ? `${t("dash.vma.aRemesurer")} ${REMESURE_T[lang][remesureVma]}` : t("dash.vma.empty")}</p>
               {testVmaPerime && <p className="mt-1 max-w-[210px] text-[11px] text-amber-700">{t("dash.vma.testPerime", { d: testVmaPerime.date ? formatDateCivile(testVmaPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "—" })}</p>}
             </div>
           )}
@@ -1190,7 +1195,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             {weekSummary.sessions === 0 ? (
               <div className="flex h-full min-h-[140px] flex-col items-center justify-center text-center">
                 <p className="text-sm font-medium text-zinc-600">{t("dash.weekly.vide")}</p>
-                {runs[0] && <p className="mt-1 text-xs text-zinc-400">{t("dash.weekly.derniere", { d: formatDateCivile(String(runs[0].date).slice(0, 10), lang, { day: "numeric", month: "long" }) })}</p>}
+                {runs[0] && <p className="mt-1 text-xs text-zinc-500">{t("dash.weekly.derniere", { d: formatDateCivile(String(runs[0].date).slice(0, 10), lang, { day: "numeric", month: "long" }) })}</p>}
               </div>
             ) : (
               <MiniBarres barres={weeklyData.map((d) => ({ jour: d.day, valeur: d.km }))} libelle={t("dash.chart.distance")} unite="km" lang={lang} />
@@ -1223,7 +1228,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 {/* ⚠️ LA DATE (09/11/2026). Sans elle, « Dernière séance » se lisait comme celle
                     d'hier : la carte montrait un footing du 25/10, quinze jours plus tôt, sous
                     un graphique de la semaine entièrement vide. */}
-                <span className="ml-auto flex-shrink-0 text-xs text-zinc-400">{formatDateCivile(String(w0.date).slice(0, 10), lang, { weekday: "short", day: "numeric", month: "short" })}</span>
+                <span className="ml-auto flex-shrink-0 text-xs text-zinc-500">{formatDateCivile(String(w0.date).slice(0, 10), lang, { weekday: "short", day: "numeric", month: "short" })}</span>
               </div>
               <div className="grid grid-cols-3 gap-x-4 gap-y-5 sm:grid-cols-4">
                 {lastMetrics.map((m) => (
@@ -1272,7 +1277,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="font-medium text-zinc-900 text-sm truncate group-hover:text-emerald-700">{cleanActivityName(w.title)}</div>
-                    <div className="text-xs text-zinc-400">
+                    <div className="text-xs text-zinc-500">
                       {formatDateCivile(String(w.date).slice(0, 10), lang, { weekday: "long", day: "numeric", month: "short" })}
                     </div>
                   </div>
@@ -1329,7 +1334,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             <div>
               <div className="metric-label">{t("dash.acwr.title")}</div>
             <VersFiche cle="acwr" titre={t("dash.acwr.title")} lang={lang} />
-              <div className="mt-0.5 text-[11px] text-zinc-400">{t("dash.acwr.sub")}</div>
+              <div className="mt-0.5 text-[11px] text-zinc-500">{t("dash.acwr.sub")}</div>
             </div>
           </div>
           {/* ⚠️ RATIO NUL ≠ PAS DE DONNÉES (audit du 09/11/2026). Sans course depuis sept jours, la
@@ -1358,7 +1363,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   </div>
                   <div className="absolute h-4 w-1.5 rounded-full bg-zinc-900 ring-2 ring-white" style={{ top: -3, left: `calc(${pos}% - 3px)` }} />
                   {ticks.map((tk) => (
-                    <span key={tk.v} className="absolute top-4 -translate-x-1/2 text-[11px] tabular-nums text-zinc-400" style={{ left: `${tk.p}%` }}>{tk.v}</span>
+                    <span key={tk.v} className="absolute top-4 -translate-x-1/2 text-[11px] tabular-nums text-zinc-500" style={{ left: `${tk.p}%` }}>{tk.v}</span>
                   ))}
                 </div>
                 <div className="flex items-center gap-3 text-xs">
@@ -1371,7 +1376,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           })() : (
             <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-50"><Gauge className="h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} /></div>
-              <p className="max-w-[230px] text-xs text-zinc-400">{t("dash.acwr.empty")}</p>
+              <p className="max-w-[230px] text-xs text-zinc-500">{t("dash.acwr.empty")}</p>
             </div>
           )}
         </motion.div>
@@ -1385,15 +1390,16 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             <VersFiche cle="volume" titre={t("dash.volume.title")} lang={lang} />
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="metric-value text-zinc-900">{nf(weeklyKm)}</span>
-            <span className="text-sm text-zinc-400">km</span>
+            {/* Aucune séance : un tiret, pas « 0,0 km » donné pour une mesure. */}
+            <span className="metric-value text-zinc-900">{noData ? "—" : nf(weeklyKm)}</span>
+            {!noData && <span className="text-sm text-zinc-400">km</span>}
             {volumeDelta != null && Math.abs(volumeDelta) >= 0.5 && (
               <span className={`ml-auto inline-flex items-center gap-0.5 text-xs font-medium tabular-nums ${volumeDelta >= 0 ? "text-emerald-700" : "text-amber-700"}`}>
                 {volumeDelta >= 0 ? "↑" : "↓"} {Math.abs(volumeDelta).toFixed(0)} km
               </span>
             )}
           </div>
-          <div className="text-[11px] text-zinc-400">{volumeDelta != null ? t(volumeRefLabel) : " "}</div>
+          <div className="text-[11px] text-zinc-500">{volumeDelta != null ? t(volumeRefLabel) : " "}</div>
           <div className="mt-3 flex h-14 items-end gap-1.5">
             {volumeTrend.map((v, i) => (
               <div key={i} className="flex-1 rounded-t-md"
@@ -1401,7 +1407,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 title={`${nf(v.km)} km`} />
             ))}
           </div>
-          <div className="mt-1 text-center text-[11px] text-zinc-400">{t("dash.volume.trend")}</div>
+          <div className="mt-1 text-center text-[11px] text-zinc-500">{t("dash.volume.trend")}</div>
           {/* ⚠️ PLUS DE 60 KM ÉCRITS EN DUR (06/11/2026). La barre se remplissait par rapport à
               60 km pour TOUT LE MONDE, sous « Objectif : selon plan ». Elle se mesure à la cible
               de la semaine fixée par le coach ; sinon à la capacité démontrée ; sinon, pas de
@@ -1411,7 +1417,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
               <div className="h-full rounded-full bg-[#059669]" style={{ width: `${Math.min((weeklyKm / refVolume) * 100, 100)}%` }} />
             </div>
           )}
-          <div className="mt-1 text-xs text-zinc-400">{t("dash.volume.goal")}{deuxPoints}{refVolume != null && refVolume > 0 ? `${nf(refVolume, 0)} km${cibleVolumeKm != null && cibleVolumeKm > 0 ? ` · ${t("dash.volume.perPlan")}` : ""}` : t("dash.volume.goalNone")}</div>
+          <div className="mt-1 text-xs text-zinc-500">{t("dash.volume.goal")}{deuxPoints}{refVolume != null && refVolume > 0 ? `${nf(refVolume, 0)} km${cibleVolumeKm != null && cibleVolumeKm > 0 ? ` · ${t("dash.volume.perPlan")}` : ""}` : t("dash.volume.goalNone")}</div>
         </motion.div>
 
         {/* Zones d'entraînement (FC) — temps par zone + verdict de polarisation 80/20 */}
@@ -1422,7 +1428,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             <div className="metric-label">{zl.title}</div>
             <VersFiche cle="zones" titre={zl.title} lang={lang} />
           </div>
-          <div className="mb-3 text-[11px] text-zinc-400">{zl.sub}</div>
+          <div className="mb-3 text-[11px] text-zinc-500">{zl.sub}</div>
           {hrZones.total > 0 ? (() => {
             const r = 34, C = 2 * Math.PI * r;
             let acc = 0;
@@ -1448,7 +1454,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
                       <span className="text-lg font-semibold tabular-nums text-zinc-900">{easyPct}%</span>
-                      <span className="text-[11px] text-zinc-400">Z1–Z2</span>
+                      <span className="text-[11px] text-zinc-500">Z1–Z2</span>
                     </div>
                   </div>
                   {/* ⚠️ `min-w-0` — SANS LUI, LES MINUTES SORTENT DE LA CARTE. Un élément
@@ -1465,7 +1471,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                       <div key={i} className="flex items-center gap-2">
                         <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ background: sg.color }} />
                         <span className="min-w-0 flex-1 truncate text-zinc-500">{zl.z[i]}</span>
-                        <span className="flex-shrink-0 font-semibold tabular-nums text-zinc-900">{sg.min}<span className="ml-0.5 text-[11px] font-normal text-zinc-400">{zl.min}</span></span>
+                        <span className="flex-shrink-0 font-semibold tabular-nums text-zinc-900">{sg.min}<span className="ml-0.5 text-[11px] font-normal text-zinc-500">{zl.min}</span></span>
                       </div>
                     ))}
                   </div>
@@ -1473,7 +1479,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 {/* Sur quoi ce graphe est calculé, écrit noir sur blanc. Un verdict
                     « Trop d'intensité » qui n'annonce pas son échantillon n'est pas
                     vérifiable — et celui-ci s'appuyait jusqu'ici sur des randonnées. */}
-                <div className="mt-2.5 text-[11px] text-zinc-400">
+                <div className="mt-2.5 text-[11px] text-zinc-500">
                   {t(hrZones.seances > 1 ? "dash.zones.basis" : "dash.zones.basis1", { n: hrZones.seances })}
                 </div>
                 <div className="mt-2 border-t border-zinc-100 pt-2.5 text-xs font-semibold" style={{ color: good ? "#059669" : "#EA580C" }}>
@@ -1484,7 +1490,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           })() : (
             <div className="flex flex-col items-center justify-center py-8 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-50"><Flame className="h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} /></div>
-              <p className="max-w-[200px] text-xs text-zinc-400">{t("dash.intensity.empty")}</p>
+              <p className="max-w-[200px] text-xs text-zinc-500">{t("dash.intensity.empty")}</p>
             </div>
           )}
         </motion.div>
@@ -1523,7 +1529,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           <div className="group relative bento-card">
             <div className="metric-label">{al.titre}</div>
             <VersPage href={lienSeance(analyse.seance)} titre={al.titre} lang={lang} />
-            <div className="mt-1 text-[11px] text-zinc-400">
+            <div className="mt-1 text-[11px] text-zinc-500">
               {al.seance} · {formatDateCivile(String(analyse.seance.date).slice(0, 10), lang, { day: "numeric", month: "long" })}
               {Number(analyse.seance.distance_km) > 0 && <> · {(Math.round(Number(analyse.seance.distance_km) * 10) / 10).toLocaleString(lang)} km</>}
             </div>
@@ -1564,7 +1570,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   className="transition-[stroke-dasharray] duration-700" />
               </svg>
               <div className="absolute inset-0 flex items-center justify-center text-lg font-semibold tabular-nums text-zinc-900">
-                {disc.hasData ? disc.total : "—"}<span className="text-xs text-zinc-400">%</span>
+                {disc.hasData ? disc.total : "—"}<span className="text-xs text-zinc-500">%</span>
               </div>
             </div>
             {/* ⚠️ LES TROIS COMPOSANTES, PLUS LA PHRASE DE L'EN-TÊTE (06/11/2026). La carte
@@ -1585,7 +1591,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             </div>
           </div>
           {disc.hasData && (disc.precision == null || disc.consistency == null || disc.recovery == null) && (
-            <p className="mt-2 text-[11px] leading-snug text-zinc-400">{t("dash.discipline.absent")}</p>
+            <p className="mt-2 text-[11px] leading-snug text-zinc-500">{t("dash.discipline.absent")}</p>
           )}
           {/* Les conseils de CE score, dans sa page détaillée — le bouton ouvrait le Kiné IA
               (Santé), sans rapport avec lui, alors que le reste de la carte mène déjà ici. */}
@@ -1610,7 +1616,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   <span className="text-sm text-zinc-500">{pr.label}</span>
                   <span className="flex items-center gap-2">
                     <span className="text-sm font-medium tabular-nums text-zinc-900">{pr.time}</span>
-                    <span className="hidden text-[11px] tabular-nums text-zinc-400 sm:inline" title={pr.course ?? undefined}>{pr.date}</span>
+                    <span className="hidden text-[11px] tabular-nums text-zinc-500 sm:inline" title={pr.course ?? undefined}>{pr.date}</span>
                     {/* « Déclaré » : saisi par l'athlète, pas mesuré — on ne le fait jamais
                         passer pour une donnée de montre. */}
                     {pr.source === "declare" ? (
@@ -1620,7 +1626,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                         {t("dash.rec.declare")}
                       </button>
                     ) : (
-                      <span className="w-6 text-right text-[11px] text-zinc-400">{ABREV_RECORD[lang] ?? "RP"}</span>
+                      <span className="w-6 text-right text-[11px] text-zinc-500">{ABREV_RECORD[lang] ?? "RP"}</span>
                     )}
                   </span>
                 </div>
@@ -1633,7 +1639,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 historique partiel n'est pas faux, il est INCOMPLET — et le dire est la
                 seule façon de ne pas contredire l'athlète sur sa propre histoire. */}
             {premiereSeance && (
-              <p className="mt-3 border-t border-zinc-100 pt-2.5 text-[11px] leading-snug text-zinc-400">
+              <p className="mt-3 border-t border-zinc-100 pt-2.5 text-[11px] leading-snug text-zinc-500">
                 {t("dash.rec.depuis", { d: formatDateCivile(String(premiereSeance).slice(0, 10), lang, { month: "long", year: "numeric" }) })}
               </p>
             )}

@@ -9,8 +9,10 @@ import { vdotDe, vmaDeVdot, vdotDeVma, tempsPourVdot, facteurSocle, SL_PLANCHER_
 import { repereDuJourCoureur, aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 export type { Socle } from "./vdot";
 
-export const RACE_DISTANCES: { label: string; km: number }[] = [
-  { label: "5 km", km: 5 }, { label: "10 km", km: 10 }, { label: "Semi", km: 21.0975 }, { label: "Marathon", km: 42.195 },
+// `label` est le nom FRANÇAIS ; l'interface affiche `nomDistance(cle, lang)` (lib/dashboard/records) :
+// « Semi » s'affichait tel quel dans les cinq langues (audit du 17/12/2026).
+export const RACE_DISTANCES: { label: string; cle: "5k" | "10k" | "semi" | "marathon"; km: number }[] = [
+  { label: "5 km", cle: "5k", km: 5 }, { label: "10 km", cle: "10k", km: 10 }, { label: "Semi", cle: "semi", km: 21.0975 }, { label: "Marathon", cle: "marathon", km: 42.195 },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -222,10 +224,10 @@ export const fmtPaceSec = (secPerKm: number): string =>
   `${Math.floor(Math.round(secPerKm) / 60)}'${String((Math.round(secPerKm) % 60)).padStart(2, "0")}`;
 
 // Prédictions complètes par distance depuis la VMA.
-export function racePredictions(vma: number, socle?: number | Socle | null): { label: string; km: number; time: string; pace: string }[] {
+export function racePredictions(vma: number, socle?: number | Socle | null): { label: string; cle: "5k" | "10k" | "semi" | "marathon"; km: number; time: string; pace: string }[] {
   return RACE_DISTANCES.map(d => {
     const sec = predictRaceSec(vma, d.km, socle);
-    return { label: d.label, km: d.km, time: fmtTime(sec), pace: fmtPaceSec(sec / d.km) + "/km" };
+    return { label: d.label, cle: d.cle, km: d.km, time: fmtTime(sec), pace: fmtPaceSec(sec / d.km) + "/km" };
   });
 }
 
@@ -292,7 +294,15 @@ export function chargesQuotidiennes(
 }
 
 export type LoadRisk = {
-  acwr: number; monotony: number; deload: boolean; level: "ok" | "vigilance" | "deload"; reason: string;
+  acwr: number; monotony: number; deload: boolean; level: "ok" | "vigilance" | "deload";
+  /** Phrase FRANÇAISE (journaux, lecture humaine). L'interface ne l'affiche plus : elle compose
+   *  son texte dans la langue du coureur à partir de `cause` et `hausse` (audit du 17/12/2026 :
+   *  « charge aiguë +60 % vs ta moyenne » s'affichait en français sur un tableau de bord anglais). */
+  reason: string;
+  /** Pourquoi le niveau n'est pas « ok » : `charge` (ACWR > 1,5), `monotonie` (> 2,2), `hausse` (ACWR > 1,3). */
+  cause: "charge" | "monotonie" | "hausse" | null;
+  /** Hausse de la charge aiguë sur la moyenne chronique, en % entier (0 sans base). */
+  hausse: number;
   /** La base chronique suffit-elle pour qu'un ratio veuille dire quelque chose ? (≥ MIN_JOURS_CHARGE
    *  journées actives sur 28). Sans elle, `acwr` vaut 0 et ne se lit PAS comme une sous-charge. */
   base?: boolean;
@@ -329,10 +339,12 @@ export function loadRisk(
   const monotony = mean > 0 ? Math.round((mean / sd) * 10) / 10 : 0;
   const deload = acwr > 1.5 || monotony > 2.2;
   const level: LoadRisk["level"] = deload ? "deload" : (acwr > 1.3 || monotony > 1.8 ? "vigilance" : "ok");
-  const reason = acwr > 1.5 ? `charge aiguë +${Math.round((acwr - 1) * 100)} % vs ta moyenne (risque blessure)`
-    : monotony > 2.2 ? "entraînement trop monotone (varie l'intensité, ajoute un vrai repos)"
-    : acwr > 1.3 ? "charge en hausse — surveille la récupération" : "";
-  return { acwr, monotony, deload, level, reason, base };
+  const hausse = acwr > 0 ? Math.round((acwr - 1) * 100) : 0;
+  const cause: LoadRisk["cause"] = acwr > 1.5 ? "charge" : monotony > 2.2 ? "monotonie" : acwr > 1.3 ? "hausse" : null;
+  const reason = cause === "charge" ? `charge aiguë +${hausse} % vs ta moyenne (risque blessure)`
+    : cause === "monotonie" ? "entraînement trop monotone (varie l'intensité, ajoute un vrai repos)"
+    : cause === "hausse" ? "charge en hausse — surveille la récupération" : "";
+  return { acwr, monotony, deload, level, reason, cause, hausse, base };
 }
 
 // Meilleure VMA estimée depuis l'historique : UNIQUEMENT des efforts réellement

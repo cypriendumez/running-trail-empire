@@ -17,6 +17,7 @@ import {
 } from "@/data/parcoursHdf";
 import { tileUrl, thumbZoomFor } from "@/data/famousRoutes";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { fmtNombre } from "@/lib/i18n/nombres";
 import { PX, fillP } from "./parcoursI18n";
 import { creditTrace, LICENCE_CC_BY_ND, LIEN_CC_BY_ND } from "./creditTrace";
 import { IconeSport } from "./IconeSport";
@@ -526,7 +527,7 @@ function ParcoursCard({ p, near, loading, disabled, onLoad, exportGpx }: { p: Pa
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[13px] text-zinc-700 font-semibold">
           {p.distance_km > 0 ? (
             <>
-              <span className="flex items-center gap-1"><RouteIcon className="w-3.5 h-3.5 text-emerald-600" />{p.distance_km.toFixed(1)} km</span>
+              <span className="flex items-center gap-1"><RouteIcon className="w-3.5 h-3.5 text-emerald-600" />{fmtNombre(p.distance_km, lang, 1)} km</span>
               {p.temps_estime !== "—" && <span className="flex items-center gap-1"><Timer className="w-3.5 h-3.5 text-zinc-400" />{p.temps_estime}</span>}
             </>
           ) : (

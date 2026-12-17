@@ -5,6 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { fmtNombre } from "@/lib/i18n/nombres";
+import { formatDateCivile } from "@/lib/time/fuseau";
 import { FlyoverLazy } from "./FlyoverLazy";
 import type { FlyoverStats } from "./Flyover";
 
@@ -41,7 +42,7 @@ export function SurvolChoix({ sorties, choisie, polyline, altitudes, paces, stat
                   active ? "border-emerald-500 bg-emerald-50" : "border-zinc-200 bg-white hover:border-zinc-300"}`}>
                 <div className="font-semibold text-zinc-800">{s.label}</div>
                 <div className="text-zinc-500">
-                  {new Date(s.date).toLocaleDateString(lang, { day: "numeric", month: "short", year: "2-digit" })}
+                  {formatDateCivile(s.date, lang, { day: "numeric", month: "short", year: "2-digit" })}
                   {s.km ? ` · ${fmtNombre(s.km, lang, 1)} km` : ""}
                 </div>
               </button>

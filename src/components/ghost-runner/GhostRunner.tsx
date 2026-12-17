@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import type { UserProfile, PerformanceBaseline } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { fmtNombre } from "@/lib/i18n/nombres";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { predictRaceSec, type Socle } from "@/lib/running/fitness";
 import { referencesFc, plageFc, cibleEndurance, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
@@ -1270,7 +1271,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
           ]
         : [
             { l: d["lv.time"], v: formatTime(elapsed) },
-            { l: d["lb.dist"], v: currentKm.toFixed(2), u: "km" },
+            { l: d["lb.dist"], v: fmtNombre(currentKm, lang, 2), u: "km" },
             { l: d["lv.curPace"], v: currentPace > 0 ? formatPace(currentPace) : "—", u: "/km" },
           ];
   const titreCarte = seanceChargee
@@ -1477,7 +1478,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
           <div className={legende}>{d["lv.left"]}</div>
         </div>
         <div>
-          <div className={chiffreMoyen}>{gpsStatus === "live" ? currentKm.toFixed(2) : fcMoy ?? "—"}</div>
+          <div className={chiffreMoyen}>{gpsStatus === "live" ? fmtNombre(currentKm, lang, 2) : fcMoy ?? "—"}</div>
           <div className={legende}>{gpsStatus === "live" ? `${d["lb.dist"]} (km)` : `${d["lv.avgHr"]} (bpm)`}</div>
         </div>
       </div>
@@ -1490,7 +1491,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   ) : (
     <>
       <div>
-        <div className={`${chiffreGeant} text-zinc-900`}>{currentKm.toFixed(2)}</div>
+        <div className={`${chiffreGeant} text-zinc-900`}>{fmtNombre(currentKm, lang, 2)}</div>
         <div className={legende}>{d["lb.dist"]} (km)</div>
       </div>
       <div className="grid w-full max-w-md grid-cols-2 gap-6">
