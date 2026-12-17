@@ -699,7 +699,10 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
       const footingMin = Math.max(5, totalMin - n - Math.ceil((n * 20) / 60));
       const lignes: string[] = [];
       for (let i = 1; i <= n; i++) {
-        lignes.push(`- ${metres / 1000}km Ligne droite ${i}/${n} allure de course`);
+        // Distance en MÈTRES au format documenté d'intervals.icu : « For meters, use `mtr` » (« 500mtr »),
+        // forum.intervals.icu/t/workout-builder-syntax-quick-guide/123701, § 2 « Duration and distance »
+        // (vérifié le 17/12/2026). « 0.08km » n'était écrit nulle part ailleurs ni prouvé.
+        lignes.push(`- ${metres}mtr Ligne droite ${i}/${n} allure de course`);
         lignes.push(doux(1, "Trot"));
       }
       return [doux(footingMin, libelle), ...lignes].join("\n");

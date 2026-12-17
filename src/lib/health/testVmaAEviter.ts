@@ -99,6 +99,8 @@ export function testVmaAttendLaDouleur(ctx: { douleursActives?: readonly string[
 
 /** Pas de test VMA (6 min à fond) dans les jours qui précèdent une course : la course compte plus que la mesure. */
 export const JOURS_SANS_TEST_AVANT_COURSE = 10;
+/** Après une course déclarée dont aucune récupération n'est calculée (17/12/2026, relecture @HeadCoach). */
+export const JOURS_SANS_TEST_APRES_COURSE = 3;
 
 /**
  * LE TEST VMA ATTEND-IL UNE COURSE ? (17/12/2026) — le coach pouvait poser « 6 min À FOND » deux jours avant
@@ -108,9 +110,6 @@ export const JOURS_SANS_TEST_AVANT_COURSE = 10;
  * et toute la récupération d'après-course (`lib/coach/apresCourse`, dès le lendemain) : la règle de
  * récupération existante, sans autre seuil. `aujourdhui` est FOURNI (jour du coureur), jamais lu de l'horloge.
  */
-/** Après une course déclarée dont aucune récupération n'est calculée (17/12/2026, relecture @HeadCoach). */
-export const JOURS_SANS_TEST_APRES_COURSE = 3;
-
 export function testVmaAttendLaCourse(
   ctx: { prochaineCourse?: { date: string } | null; derniereCoursePassee?: { date: string } | null; recuperation?: unknown } | null | undefined,
   aujourdhui: string,
@@ -130,6 +129,19 @@ export function testVmaAttendLaCourse(
   const jours = ecartJours(String(date).slice(0, 10), aujourdhui);
   // Une course passée (jours < 0) ne compte pas : sa récupération, elle, est lue au-dessus.
   return jours != null && jours >= 0 && jours <= JOURS_SANS_TEST_AVANT_COURSE;
+}
+
+/**
+ * LA FENÊTRE OÙ LE TEST SE POSERAIT : le jour du coureur ET le lendemain (`prescrireTestVma` le reporte à demain
+ * quand une séance est déjà enregistrée aujourd'hui). UNE seule fonction pour le verrou du coach (autoCoach), son
+ * état (bandeau, Profil, tuile) et le motif du plan (coachContext) : à J-11, le plan disait « refais un test »
+ * pendant que le Profil disait « après ta course » (double relecture du 17/12/2026).
+ */
+export function testVmaAttendLaCourseAutour(ctx: Parameters<typeof testVmaAttendLaCourse>[0], aujourdhui: string): boolean {
+  const d = new Date(`${String(aujourdhui).slice(0, 10)}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  const demain = Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : aujourdhui;
+  return testVmaAttendLaCourse(ctx, aujourdhui) || testVmaAttendLaCourse(ctx, demain);
 }
 
 /**

@@ -34,7 +34,7 @@ import { reecritureLue, type SeanceEcrite } from "@/lib/coach/planNotifie";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { estCoupureReseau } from "@/lib/intervals/limite";
-import { testVmaAttendLaReprise, testVmaAttendLaDouleur, testVmaAttendLaCourse } from "@/lib/health/testVmaAEviter";
+import { testVmaAttendLaReprise, testVmaAttendLaDouleur, testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
 
 type Admin = SupabaseClient;
 
@@ -306,7 +306,7 @@ export async function autoCoachForUser(
   // deux jours avant une course. Lu au jour du coureur ET au lendemain, où le test se pose si une séance est
   // déjà enregistrée aujourd'hui (`prescrireTestVma`).
   const jourCoureur = ctx.jour0 ?? aujourdhui(FUSEAU_DEFAUT);
-  const courseProche = testVmaAttendLaCourse(ctx, jourCoureur) || testVmaAttendLaCourse(ctx, decaleJour(jourCoureur, 1));
+  const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
   if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !courseProche) {
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet });
   }

@@ -104,8 +104,11 @@ for (const [name, ctx] of cases) {
         // sans allure connue) : elle doit seulement être positive et raisonnable (17/12/2026).
         const km = l.match(/^- (\d+(?:\.\d+)?)km /);
         if (km) { if (!(Number(km[1]) > 0 && Number(km[1]) <= 100)) problems.push(`étape en distance invalide : ${l}`); continue; }
+        // « 80mtr » : des mètres, syntaxe documentée d'intervals.icu (jamais 80 minutes).
+        const mtr = l.match(/^- (\d+)mtr /);
+        if (mtr) { if (!(Number(mtr[1]) > 0 && Number(mtr[1]) <= 5000)) problems.push(`étape en mètres invalide : ${l}`); continue; }
         if (!/^- \d+[ms] /.test(l)) problems.push(`étape invalide : ${l}`);
-        const m = l.match(/^- (\d+)([ms])/);
+        const m = l.match(/^- (\d+)([ms]) /);
         const sec = m ? Number(m[1]) * (m[2] === "m" ? 60 : 1) : 0;
         if (sec <= 0) problems.push(`étape de durée nulle : ${l}`);
         if (sec > 5 * 3600) problems.push(`étape de plus de 5 h : ${l}`);

@@ -42,14 +42,15 @@ const Q = QUALITE_T.fr, P = PLAN_T.fr, D = DOUBLE_T.fr;
 const ECH = 20, RAC = 10;
 const qualite = (corps: string) => P.qualiteDetail(ECH, corps, RAC, false, false, false);
 
-type Etape = { ligne: string; sec: number | null; km: number | null; label: string; pace: boolean; hr: boolean };
+type Etape = { ligne: string; sec: number | null; km: number | null; mtr: number | null; label: string; pace: boolean; hr: boolean };
 /** Les étapes que la montre reçoit, avec leur durée (s) — `null` pour une distance. */
 function etapes(description: string): Etape[] {
   return description.split("\n").filter((l) => l.startsWith("- ")).map((ligne) => {
-    const m = ligne.match(/^- (?:(\d+)(m|s)|(\d+(?:\.\d+)?)km) (.*)$/);
+    // « 80mtr » : des MÈTRES (syntaxe d'intervals.icu), jamais 80 minutes.
+    const m = ligne.match(/^- (?:(\d+)(m|s)|(\d+(?:\.\d+)?)km|(\d+)mtr) (.*)$/);
     assert.ok(m, `étape illisible : ${ligne}`);
     const sec = m[1] ? Number(m[1]) * (m[2] === "m" ? 60 : 1) : null;
-    return { ligne, sec, km: m[3] ? Number(m[3]) : null, label: m[4], pace: /\bpace\b/.test(ligne), hr: /\bHR\b/.test(ligne) };
+    return { ligne, sec, km: m[3] ? Number(m[3]) : null, mtr: m[4] ? Number(m[4]) : null, label: m[5], pace: /\bpace\b/.test(ligne), hr: /\bHR\b/.test(ligne) };
   });
 }
 /** Le CORPS : tout sauf l'échauffement et le retour au calme. */
@@ -246,7 +247,7 @@ async function main() {
       const e = montre(P.veilleTitre, P.veilleDetail, "Récup Récup Veille de course", 17, marque)!;
       const lignes = e.filter((x) => /Ligne droite/.test(x.label));
       assert.equal(lignes.length, 3, `${marque} : lignes droites reçues :\n${e.map((x) => x.ligne).join("\n")}`);
-      assert.ok(lignes.every((x) => x.km === 0.08 && !x.pace && !x.hr), `${marque} : une ligne droite n'est pas de 80 m sans cible inventée`);
+      assert.ok(lignes.every((x) => x.mtr === 80 && /^- 80mtr /.test(x.ligne) && !x.pace && !x.hr), `${marque} : une ligne droite n'est pas de 80 m sans cible inventée`);
       // Le temps chronométré (footing + trots) + ~20 s par ligne droite = 20 min, à la minute près.
       const total = somme(e.filter((x) => x.sec !== null)) + 3 * 20;
       assert.ok(Math.abs(total - 20 * 60) <= 60, `${marque} : séance de ${total / 60} min au lieu de 20 :\n${e.map((x) => x.ligne).join("\n")}`);

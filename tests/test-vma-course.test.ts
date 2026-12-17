@@ -11,9 +11,10 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { testVmaAttendLaCourse, testVmaAEviterDe, modeRemesureDe, JOURS_SANS_TEST_AVANT_COURSE } from "../src/lib/health/testVmaAEviter";
+import { testVmaAttendLaCourse, testVmaAttendLaCourseAutour, testVmaAEviterDe, modeRemesureDe, JOURS_SANS_TEST_AVANT_COURSE } from "../src/lib/health/testVmaAEviter";
 import { prochaineCourse } from "../src/lib/coach/prochaineCourse";
 import { motifVma, testVmaPermis, VMA_T } from "../src/lib/coach/vmaMotif";
+import { sansAllureInconnue } from "../src/lib/coach/allureInconnue";
 import { modeRemesure, REMESURE_T } from "../src/lib/coach/remesureVma";
 
 let passed = 0; const fails: string[] = [];
@@ -80,7 +81,7 @@ test("état « courseProche » : le bandeau du test se tait", () => {
 console.log("\nLE VERROU DU COACH (site d'appel)");
 const coach = codeNu("src/lib/ai/autoCoach.ts");
 test("autoCoach ne prescrit pas le test quand une course est proche, au jour du coureur et au lendemain", () => {
-  assert.match(coach, /const courseProche = testVmaAttendLaCourse\(ctx, jourCoureur\) \|\| testVmaAttendLaCourse\(ctx, decaleJour\(jourCoureur, 1\)\);/);
+  assert.match(coach, /const courseProche = testVmaAttendLaCourseAutour\(ctx, jourCoureur\);/);
   assert.match(coach, /if \(testVmaDu && [^{]*&& !courseProche\) \{\s*return prescrireTestVma\(/);
 });
 test("autoCoach écrit « courseProche » dans son état, que les écrans relisent", () => {
@@ -106,7 +107,7 @@ test("le motif n'invite plus à refaire le test, dans les 5 langues, et dit qu'i
     assert.ok(!m[l].includes(VMA_T[l].refais), `${l} : « refais un test » à J-2 : ${m[l]}`);
     assert.ok(m[l].endsWith(VMA_T[l].apresCourse), `${l} : ${m[l]}`);
   }
-  assert.match(m.fr, /un nouveau test te sera proposé après ta course$/);
+  assert.match(m.fr, /un nouveau test te sera proposé après ta course et ta récupération$/);
 });
 test("VMA à remesurer à J-2 ET pendant une récupération : aucun effort décrit, la remesure attend la course", () => {
   const recup = testVmaPermis({ interdit: false, douleurActive: false, enReprise: false,
@@ -136,11 +137,38 @@ test("hors course, sans autre empêchement, le test reste proposé (contre-poids
 });
 test("le coach lit la course pour le test (site d'appel) : catalogue sans test, consigne et remesure sans invitation", () => {
   const c = codeNu("src/lib/ai/coachContext.ts");
-  assert.match(c, /const courseProcheTest = testVmaAttendLaCourse\(\{ prochaineCourse: prochaineCourseVue, derniereCoursePassee: derniereCoursePasseeVue, recuperation: recup \}, todayStr\);/);
+  assert.match(c, /const courseProcheTest = testVmaAttendLaCourseAutour\(\{ prochaineCourse: prochaineCourseVue, derniereCoursePassee: derniereCoursePasseeVue, recuperation: recup \}, todayStr\);/);
   assert.match(c, /testVmaPermis\(\{[^}]*courseProche: courseProcheTest \}\)/);
   assert.match(c, /buildSessionCatalog\(\{[^}]*sansTest: testVma !== "propose" \}\)/);
   assert.match(c, /modeRemesure\(\{[^}]*course: courseProcheTest, testPropose: testVma === "propose" \}\)/);
   assert.match(c, /const consigneTest = testVma === "propose" \? "propose-lui d'en refaire un"[\s\S]{0,400}testVma === "apres-course" \? "COURSE PROCHE/);
+});
+
+console.log("\nMÊME FENÊTRE PARTOUT, SÉANCES SANS ALLURE, ATHLÈTE SANS HISTORIQUE");
+test("la fenêtre du test : le jour du coureur ET le lendemain (J-11 compte, J-12 non)", () => {
+  assert.equal(testVmaAttendLaCourse(course("2026-12-28"), JOUR), false, "précondition : J-11 seul, hors fenêtre");
+  assert.equal(testVmaAttendLaCourseAutour(course("2026-12-28"), JOUR), true, "J-11 : le test se poserait demain, à J-10");
+  assert.equal(testVmaAttendLaCourseAutour(course("2026-12-29"), JOUR), false, "J-12");
+  assert.equal(testVmaAttendLaCourseAutour(course("2026-12-17"), JOUR), true, "jour de course");
+});
+test("le coach et le motif lisent la MÊME fonction (plus de « refais un test » à J-11 contre « après ta course »)", () => {
+  assert.match(coach, /testVmaAttendLaCourseAutour\(ctx, jourCoureur\)/);
+  assert.doesNotMatch(coach, /testVmaAttendLaCourse\(/, "autoCoach a sa propre fenêtre");
+  const c = codeNu("src/lib/ai/coachContext.ts");
+  assert.match(c, /const courseProcheTest = testVmaAttendLaCourseAutour\(/);
+  assert.doesNotMatch(c, /testVmaAttendLaCourse\(/, "le contexte a sa propre fenêtre");
+});
+test("séance de qualité sans VMA près d'une course : « au ressenti » SANS renvoi au test VMA", () => {
+  const t = sansAllureInconnue("Corps : 3×8 min à ~?/km", "fr", testVmaPermis({ interdit: false, douleurActive: false, enReprise: false, courseProche: true }) !== "propose");
+  assert.doesNotMatch(t, /test VMA/, t);
+  assert.match(sansAllureInconnue("Corps : 3×8 min à ~?/km", "fr", false), /test VMA/, "précondition : hors course, le renvoi au test reste");
+  const c = codeNu("src/lib/ai/coachContext.ts");
+  assert.equal(c.match(/sansAllureInconnue\([^;]*?, l, testVma !== "propose"\)/g)?.length, 2, "les deux appels lisent l'état réel du test");
+  assert.doesNotMatch(c, /sansAllureInconnue\([^;]*?, l, noMaxEffort\)/, "un appel lit encore le seul antécédent");
+});
+test("athlète sans historique : le test à fond n'est proposé à l'IA que si le test est proposé", () => {
+  const c = codeNu("src/lib/ai/coachContext.ts");
+  assert.match(c, /ATHLÈTE SANS HISTORIQUE[^`]*\$\{testVma === "propose" \? "propose-lui un test simple[^"]*" : `ne lui propose AUCUN test à fond pour l'instant \(\$\{consigneTest\}\)`\}/);
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
