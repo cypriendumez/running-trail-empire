@@ -35,6 +35,8 @@ import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { ACCEPT_FICHIERS } from "@/lib/upload/sniff";
 import { COACH, MAX_MESSAGE, fusionner, memePaquet, repereHoraire, codeEchec, decouperLiens, type Attachment, type Msg } from "@/lib/messages/conversation";
 import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
+import { useAppliNative } from "@/lib/natif/useAppli";
+import { cibleLien } from "@/lib/natif/liens";
 
 export type { Attachment, Msg };
 
@@ -233,6 +235,9 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
   const saisieRef = useRef<HTMLTextAreaElement>(null);
   /** Suppressions / restaurations pas encore confirmées : le rafraîchissement ne les écrase pas. */
   const enCoursRef = useRef<Set<string>>(new Set());
+  /** Dans l'appli, un lien vers Pacevo (pièce jointe, page du site) reste dans l'appli : en
+   *  nouvel onglet, Capacitor l'ouvrirait dans Safari, sans la session (`src/lib/natif/liens.ts`). */
+  const natif = useAppliNative();
   const conv = aQui || COACH;
 
   // ⚠️ LA LISTE VIENT DU SERVEUR, ET LE DROIT D'ÉCRIRE Y EST REVÉRIFIÉ. Ce qu'on
@@ -646,7 +651,7 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
                     {m.body && (
                       <span className="block whitespace-pre-wrap break-words">
                         {decouperLiens(m.body).map((p, k) => p.lien
-                          ? <a key={k} href={p.lien} target="_blank" rel="noopener noreferrer nofollow ugc" onClick={(e) => e.stopPropagation()}
+                          ? <a key={k} href={p.lien} target={cibleLien(p.lien, natif)} rel="noopener noreferrer nofollow ugc" onClick={(e) => e.stopPropagation()}
                               className={`underline underline-offset-2 ${moi ? "text-white" : "text-emerald-700"}`}>{p.texte}</a>
                           : <Fragment key={k}>{p.texte}</Fragment>)}
                       </span>
@@ -655,9 +660,9 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
                       <span className={`flex flex-col gap-1 ${m.body ? "mt-1.5" : ""}`}>
                         {m.attachments.map((a, k) => a.type?.startsWith("image/") ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <a key={k} href={a.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}><img src={a.url} alt={a.name} className="max-h-60 rounded-2xl object-cover" /></a>
+                          <a key={k} href={a.url} target={cibleLien(a.url, natif)} rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}><img src={a.url} alt={a.name} className="max-h-60 rounded-2xl object-cover" /></a>
                         ) : (
-                          <a key={k} href={a.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+                          <a key={k} href={a.url} target={cibleLien(a.url, natif)} rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
                             className={`flex items-center gap-1.5 text-sm underline underline-offset-2 ${moi ? "text-white" : "text-emerald-700"}`}>
                             <FileText className="h-4 w-4 flex-shrink-0" /><span className="max-w-[200px] truncate">{a.name}</span>
                           </a>
