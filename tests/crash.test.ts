@@ -100,6 +100,10 @@ for (const [name, ctx] of cases) {
       }
       const b = buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, null, ctx.vma, 15, 10);
       if (b) for (const l of b.description.split("\n").filter((x) => x.startsWith("- "))) {
+        // Une étape en DISTANCE est légitime (ligne droite de 80 m de la veille de course, corps en km
+        // sans allure connue) : elle doit seulement être positive et raisonnable (17/12/2026).
+        const km = l.match(/^- (\d+(?:\.\d+)?)km /);
+        if (km) { if (!(Number(km[1]) > 0 && Number(km[1]) <= 100)) problems.push(`étape en distance invalide : ${l}`); continue; }
         if (!/^- \d+[ms] /.test(l)) problems.push(`étape invalide : ${l}`);
         const m = l.match(/^- (\d+)([ms])/);
         const sec = m ? Number(m[1]) * (m[2] === "m" ? 60 : 1) : 0;
