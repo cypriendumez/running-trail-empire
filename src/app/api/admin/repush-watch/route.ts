@@ -62,7 +62,7 @@ export async function POST(req: Request) {
   const montre = await litMontre({ athleteId, apiKey });
   const ciblesFc = avecFcMaxMontre(await ciblesFcPour(admin, user_id), await fcMaxMontre({ athleteId, apiKey }));
   const results = await Promise.all(sessions.map(async (r) => {
-    const d = (r.data ?? {}) as { date?: string; sessionType?: string; subtitle?: string };
+    const d = (r.data ?? {}) as { date?: string; sessionType?: string; subtitle?: string; moment?: string };
     const date = String(d.date ?? "").slice(0, 10);
     if (!date) return false;
     // À la sensation (grossesse, 20/11/2026) : rien sur la montre.
@@ -71,7 +71,9 @@ export async function POST(req: Request) {
       `${d.sessionType || ""} ${r.title || ""}`, objectiveRace, vma, warmMin, coolMin, montre, ciblesFc,
     );
     if (!built) return false; // repos / renfo : pas de séance montre
-    const res = await pushIntervalsWorkout({ athleteId, apiKey, userId: user_id, name: built.name, date, description: built.description, sport: built.sport });
+    // Le créneau d'un jour à deux séances entre dans l'identifiant : sans lui, le soir effaçait le matin.
+    const creneau = d.moment === "matin" || d.moment === "soir" ? d.moment : null;
+    const res = await pushIntervalsWorkout({ athleteId, apiKey, userId: user_id, name: built.name, date, description: built.description, sport: built.sport, creneau });
     return res.ok;
   }));
 

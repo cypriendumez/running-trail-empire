@@ -15,7 +15,7 @@ import { buildWeekPlan, consignesSurPlan, avecCourseCEcartee, planALaSensation, 
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { estQualitePrescrite } from "@/lib/coach/qualiteRecente";
-import { pushIntervalsWorkout, supprimerIntervalsWorkout, buildWorkoutDescription, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
+import { pushIntervalsWorkout, supprimerIntervalsWorkout, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
 import { profilPeut, lectureDuCoach, rappelPremiumPour, COLONNES_ACCES } from "@/lib/billing/access";
 import { actualiserRappelPremium, type IssueRappel } from "@/lib/ai/rappelPremiumServeur";
@@ -512,7 +512,7 @@ export async function autoCoachForUser(
         // un footing. Résultat constaté le 31/08/2026 : plan « Repos », montre « Footing ».
         // Le coureur suit sa montre — il court un jour de récupération prescrit.
         if (!built) {
-          const s = await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date });
+          const s = await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date, creneau: d.moment });
           // ⚠️ Une suppression ratée laisse la séance d'hier sur la montre un jour de repos :
           // elle se journalise, sauf un incident passager (429, panne) que la passe suivante
           // réparera (relecture du 02/12/2026 : le résultat était jeté).
@@ -521,12 +521,18 @@ export async function autoCoachForUser(
             // pas une par jour du plan (un accès retiré en écrivait jusqu'à cinq).
             await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non retirée de la montre (jour sans séance) : ${String(s.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
           }
+          // Une séance VMA dont la conversion ne lit pas les fractions ne part pas (aucune cible
+          // inventée) : c'est un texte du plan à corriger, il se voit dans /admin (17/12/2026).
+          if (!ctx.pilotageSensation && motifSansMontre(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`) === "fractions illisibles") {
+            await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: "Séance non envoyée à la montre : fractions VMA illisibles", meta: { date: d.date, titre: d.title } });
+          }
           continue;
         }
         // Le créneau (`d.moment`) entre dans le NOM, construit par `nomSeanceMontre` : deux
         // séances le même jour ne se distinguent pas autrement dans une liste à 6 h du matin.
         // ⚠️ Jamais ajouté APRÈS coup : le nom repasserait au-delà des 32 octets de Garmin.
-        const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: built.name, date: d.date, description: built.description, sport: built.sport });
+        // Le créneau entre aussi dans l'IDENTIFIANT : sans lui, le soir effaçait le matin (17/12/2026).
+        const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: built.name, date: d.date, description: built.description, sport: built.sport, creneau: d.moment });
         if (r.ok) pushed++;
         // Un envoi raté durablement laisse la montre sur l'ancienne séance : il se journalise
         // (un 429 ou une panne passagère, non : la passe suivante renvoie).
