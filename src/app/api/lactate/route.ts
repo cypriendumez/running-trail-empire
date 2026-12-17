@@ -2,7 +2,8 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { autoCoachForUser } from "@/lib/ai/autoCoach";
+import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { validerTestLactate, fmtAllure, TYPE_TEST_LACTATE, type TestLactate } from "@/lib/coach/lactate";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
@@ -47,20 +48,13 @@ export async function POST(req: Request) {
     data: test,
   });
   if (error) {
-    console.error("[api/lactate] test non enregistré :", error.message);
+    await journaliserEchec(admin, { source: "lactate", userId: user.id, url: "/api/lactate", message: `Test de lactate non enregistré : ${error.code ?? "?"} ${causeStable(error)}` });
     return NextResponse.json({ error: "enregistrement" }, { status: 500 });
   }
 
   // Les allures changent : plan régénéré tout de suite. Best effort — le test est déjà
   // enregistré, et le cron de nuit rattraperait un échec ici.
-  const { data: creds } = await admin.from("profiles")
-    .select("intervals_athlete_id, intervals_api_key").eq("id", user.id).maybeSingle();
-  await autoCoachForUser(admin, {
-    userId: user.id,
-    athleteId: (creds?.intervals_athlete_id as string | null) ?? null,
-    apiKey: (creds?.intervals_api_key as string | null) ?? null,
-    notify: true,
-  }).catch(() => { /* le cron rattrapera */ });
+  await replanifierApresAction(admin, { userId: user.id, source: "lactate", url: "/api/lactate", apres: "un test de lactate", notify: true });
 
   return NextResponse.json({ ok: true, test });
 }

@@ -1,5 +1,5 @@
 export const dynamic = "force-dynamic";
-import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { causeStable, journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { NextResponse } from "next/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -13,11 +13,18 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data: profile } = await supabase
+  // ⚠️ UNE LECTURE EN PANNE N'EST PAS « AUCUN IDENTIFIANT » (17/12/2026) : `hasCredentials:
+  // false` disait au coureur relié que sa montre ne l'était pas. Réponse « inconnu » (503,
+  // l'onglet Sync affiche « illisible ») et journal. `maybeSingle` : profil absent = non relié.
+  const { data: profile, error: eProfil } = await supabase
     .from("profiles")
     .select("intervals_athlete_id, intervals_api_key")
     .eq("id", user.id)
-    .single();
+    .maybeSingle();
+  if (eProfil) {
+    await journaliserEchecUneFois(null, { source: "montre-identifiants", userId: user.id, url: "/api/intervals/credentials", message: `Identifiants de montre illisibles : ${eProfil.code ?? "?"} ${causeStable(eProfil)}` });
+    return NextResponse.json({ inconnu: true }, { status: 503, headers: { "Retry-After": "60" } });
+  }
 
   // ⚠️ Un jeton OAuth (« oauth:… ») ne se montre pas, même tronqué : ses quatre premiers
   // caractères seraient toujours « oaut ». L'écran affiche « autorisation intervals.icu ».

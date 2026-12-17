@@ -48,11 +48,18 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ connected: false, pushReady: false, device: null });
 
-  const { data: profile } = await supabase
+  // ⚠️ UNE LECTURE EN PANNE N'EST PAS « PAS DE MONTRE » (17/12/2026) : `connected: false`
+  // allumait « configure ta montre » chez un coureur relié. Même réponse que pour un 429 :
+  // état inconnu, l'écran n'affiche aucun voyant. `maybeSingle` : profil absent = non relié.
+  const { data: profile, error: eProfil } = await supabase
     .from("profiles")
     .select("intervals_athlete_id, intervals_api_key")
     .eq("id", user.id)
-    .single();
+    .maybeSingle();
+  if (eProfil) {
+    await journaliserEchecUneFois(null, { source: "montre-etat", userId: user.id, url: "/api/watch/status", message: `Identifiants de montre illisibles : ${eProfil.code ?? "?"} ${causeStable(eProfil)}` });
+    return NextResponse.json({ inconnu: true }, { status: 503, headers: { "Retry-After": "60" } });
+  }
   // ⚠️ AUCUN REPLI SUR LES VARIABLES D'ENVIRONNEMENT — voir `lib/intervals/identifiants`.
   // Le `|| process.env.INTERVALS_ICU_*` qui était ici donnait le compte de l'ÉDITEUR à
   // tout athlète qui n'a pas branché sa montre : ses séances partaient sur le poignet

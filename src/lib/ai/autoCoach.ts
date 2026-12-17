@@ -33,6 +33,7 @@ import { decaleJour } from "@/lib/streak/compute";
 import { reecritureLue, type SeanceEcrite } from "@/lib/coach/planNotifie";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
+import { estCoupureReseau } from "@/lib/intervals/limite";
 import { testVmaAttendLaReprise, testVmaAttendLaDouleur } from "@/lib/health/testVmaAEviter";
 
 type Admin = SupabaseClient;
@@ -534,7 +535,15 @@ export async function autoCoachForUser(
           await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non envoyée à la montre : ${String(r.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
         }
       }
-    } catch { /* best effort : le calendrier reste publié même si Garmin est injoignable */ }
+    } catch (e) {
+      // Le calendrier reste publié même si la montre est injoignable : on ne fait pas échouer
+      // le plan. Mais l'exception n'est plus avalée (17/12/2026) : une réponse mal formée ou
+      // une erreur de code laissait la montre sur l'ancienne semaine sans que personne le
+      // sache. Une simple coupure réseau, que la passe suivante réparera, n'est pas écrite.
+      if (!estCoupureReseau(e)) {
+        await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Semaine non envoyée à la montre : ${causeStable(e)}` });
+      }
+    }
   }
 
   // 4) PRÉVENIR L'ATHLÈTE — sinon la replanification instantanée ne sert à rien.

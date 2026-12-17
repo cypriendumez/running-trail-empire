@@ -2,7 +2,8 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { autoCoachForUser } from "@/lib/ai/autoCoach";
+import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { etatValide } from "@/lib/health/douleurs";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
     .eq("id", ligne).eq("user_id", user.id).eq("type", "pain_report")
     .maybeSingle();
   if (erreurLecture) {
-    console.error("[santé] douleur illisible :", erreurLecture.message);
+    await journaliserEchec(null, { source: "douleur", userId: user.id, url: "/api/health/douleur", message: `Douleur illisible : ${erreurLecture.code ?? "?"} ${causeStable(erreurLecture)}` });
     return NextResponse.json({ ok: false, error: "lecture" }, { status: 500 });
   }
   if (!avant) return NextResponse.json({ ok: false, error: "introuvable" }, { status: 404 });
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
   const { error } = await supabase.from("notifications")
     .update({ data: fusion }).eq("id", ligne).eq("user_id", user.id).eq("type", "pain_report");
   if (error) {
-    console.error("[santé] état de douleur non enregistré :", error.message);
+    await journaliserEchec(null, { source: "douleur", userId: user.id, url: "/api/health/douleur", message: `État de douleur non enregistré : ${error.code ?? "?"} ${causeStable(error)}` });
     return NextResponse.json({ ok: false, error: "ecriture" }, { status: 500 });
   }
   // ══ LE COACH DOIT LE PRENDRE EN COMPTE TOUT DE SUITE ═══════════════════════════
@@ -67,15 +68,12 @@ export async function POST(req: Request) {
   //
   // Même motif que `/api/vma` : best effort, le cron de nuit rattrape un échec. Le plan
   // est DÉTERMINISTE (`autoPlan`), donc cette régénération ne consomme aucun appel d'IA.
-  const admin = createAdminClient();
-  const { data: creds } = await admin.from("profiles")
-    .select("intervals_athlete_id, intervals_api_key").eq("id", user.id).maybeSingle();
-  await autoCoachForUser(admin, {
-    userId: user.id,
-    athleteId: (creds?.intervals_athlete_id as string | null) ?? null,
-    apiKey: (creds?.intervals_api_key as string | null) ?? null,
+  // Identifiants illisibles : pas de plan « sans montre » qui laisserait au poignet la séance
+  // dure d'avant ; l'échec va au journal (`replanifierApresAction`).
+  await replanifierApresAction(createAdminClient(), {
+    userId: user.id, source: "douleur", url: "/api/health/douleur", apres: "un changement de douleur",
     notify: false, // l'athlète vient d'agir : il n'a pas besoin qu'on l'en prévienne par e-mail
-  }).catch((e) => console.error("[santé] replanification après changement de douleur :", e));
+  });
 
   return NextResponse.json({ ok: true, etat: valide });
 }

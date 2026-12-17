@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { montreDe } from "@/lib/watch/intervals";
-import { causeStable, journaliserEchec } from "@/lib/journal/echecServeur";
+import { causeStable, journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 const BASE = "https://intervals.icu/api/v1";
@@ -60,12 +60,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Durée et zone FC requises." }, { status: 400 });
   }
 
-  // Identifiants intervals.icu (profil de l'athlète, sinon variables d'env).
-  const { data: profile } = await supabase
+  // Identifiants intervals.icu : ceux du profil de l'athlète, et rien d'autre.
+  // ⚠️ UNE LECTURE EN PANNE N'EST PAS « PAS DE MONTRE » (17/12/2026). L'erreur n'était pas
+  // lue : un coureur bien relié lisait « Connecte d'abord ta montre » pendant un hoquet de
+  // la base. On répond « inconnu » (503, réessaie) et on journalise. `maybeSingle` : un
+  // profil absent reste « non relié », pas une panne.
+  const { data: profile, error: eProfil } = await supabase
     .from("profiles")
     .select("intervals_athlete_id, intervals_api_key")
     .eq("id", user.id)
-    .single();
+    .maybeSingle();
+  if (eProfil) {
+    await journaliserEchecUneFois(null, { source: "montre-envoi", userId: user.id, url: "/api/watch/push", message: `Identifiants de montre illisibles : ${eProfil.code ?? "?"} ${causeStable(eProfil)}` });
+    return NextResponse.json({ ok: false, inconnu: true, error: "Profil illisible pour le moment. Réessaie dans une minute." }, { status: 503, headers: { "Retry-After": "60" } });
+  }
   // ⚠️ AUCUN REPLI SUR LES VARIABLES D'ENVIRONNEMENT — voir `lib/intervals/identifiants`.
   // Le `|| process.env.INTERVALS_ICU_*` qui était ici donnait le compte de l'ÉDITEUR à
   // tout athlète qui n'a pas branché sa montre : ses séances partaient sur le poignet
