@@ -121,7 +121,7 @@ export function testVmaAttendLaCourse(
   const passee = ctx?.derniereCoursePassee?.date;
   if (passee) {
     const ecart = ecartJours(aujourdhui, String(passee).slice(0, 10));
-    if (ecart >= 1 && ecart <= JOURS_SANS_TEST_APRES_COURSE) return true;
+    if (ecart != null && ecart >= 1 && ecart <= JOURS_SANS_TEST_APRES_COURSE) return true;
   }
   const date = ctx?.prochaineCourse?.date;
   if (!date) return false;
