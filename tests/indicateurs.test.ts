@@ -70,7 +70,7 @@ test("Score de forme : même total que computeForme avec les mêmes entrées", (
     const f = computeForme(d.seances, d.vma.vma, disc.recovery, disc.consistency, d.objectif ? { distanceKm: 42.195, targetSeconds: d.objectif.targetSeconds } : null, d.aujourdhui);
     assert.equal(ficheIndicateur("forme", d).valeur, String(f.total), `cible ${cible}`);
     assert.equal(ficheIndicateur("discipline", d).valeur, String(disc.total));
-    assert.ok(f.speed < 100 || cible !== cibles[1], "le profil ambitieux doit laisser l'axe vitesse sous 100");
+    assert.ok(f.speed! < 100 || cible !== cibles[1], "le profil ambitieux doit laisser l'axe vitesse sous 100");
     totaux.add(f.total);
   }
   assert.ok(totaux.size >= 2, "les trois profils donnent le même total : le test ne distingue rien");

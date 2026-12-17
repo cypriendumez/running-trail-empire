@@ -220,12 +220,24 @@ test("la fenêtre de 14 jours se compte en jours civils de l'athlète", () => {
   assert.doesNotMatch(codeNu("src/lib/dashboard/discipline.ts"), /now - new Date\(w\.date\)/, "la fenêtre suit de nouveau l'horloge de la machine");
 });
 
+test("score de forme : une VMA à remesurer laisse la vitesse ABSENTE, pas à 0 % (17/12/2026)", () => {
+  // Vu en production le 17/12 : après la règle VMA du 16/12 (reprise, test périmé), la carte
+  // affichait « Vitesse 0 % », « À travailler : Vitesse 0 % », et le total tombait à 49.
+  const w = Array.from({ length: 12 }, (_, i) => ({ date: `2026-10-${String(10 + i * 2).padStart(2, "0")}`, sport: "run", distance_km: 12 }));
+  const sansVma = computeForme(w, 0, 60, 40, { distanceKm: 5, targetSeconds: 960 }, "2026-11-06");
+  assert.equal(sansVma.speed, null, "une VMA inconnue a produit une vitesse chiffrée");
+  assert.equal(sansVma.total, Math.round((sansVma.endurance + 60 + 40) / 3), `total ${sansVma.total} : la vitesse absente a pesé dans la moyenne`);
+  const sansObjectif = computeForme(w, 0, null, null, null, "2026-11-06");
+  assert.equal(sansObjectif.speed, null);
+  assert.equal(sansObjectif.total, sansObjectif.endurance);
+});
+
 test("score de forme : une composante absente est écartée de la moyenne, pas comptée zéro", () => {
   const w = Array.from({ length: 12 }, (_, i) => ({ date: `2026-10-${String(10 + i * 2).padStart(2, "0")}`, sport: "run", distance_km: 12 }));
   const sans = computeForme(w, 18, null, null, null, "2026-11-06");
-  assert.equal(sans.total, Math.round((sans.endurance + sans.speed) / 2), `total ${sans.total} : les absentes ont tiré la moyenne vers le bas`);
+  assert.equal(sans.total, Math.round((sans.endurance + sans.speed!) / 2), `total ${sans.total} : les absentes ont tiré la moyenne vers le bas`);
   const avec = computeForme(w, 18, 60, 40, null, "2026-11-06");
-  assert.equal(avec.total, Math.round((avec.endurance + avec.speed + 60 + 40) / 4));
+  assert.equal(avec.total, Math.round((avec.endurance + avec.speed! + 60 + 40) / 4));
 });
 
 test("une VFC fraîche compte encore", () => {
@@ -459,6 +471,8 @@ test("aucune entrée absurde ne fait sortir un axe de 0–100 ni n'en fait un Na
       const v = f[c];
       // Absente si et seulement si elle manquait à l'entrée : jamais inventée, jamais perdue.
       if (r === null && (c === "recovery" || c === "regularity")) { assert.equal(v, null, `${c} inventée : ${v}`); continue; }
+      // Sans VMA mesurée, la vitesse est absente (17/12/2026), jamais 0 %.
+      if (c === "speed" && !(vma > 0)) { assert.equal(v, null, `vitesse inventée sans VMA : ${v}`); continue; }
       assert.ok(v != null && v >= 0 && v <= 100, `${c} = ${v} (vma ${vma}, r ${r}, objectif ${JSON.stringify(o)})`);
     }
   }
