@@ -121,7 +121,7 @@ export const CHAPTERS_FR: ChapterContent[] = [
   },
   {
     id: "materiel", title: "10 · L'équipement du coureur",
-    intro: "Pas besoin de tout acheter : ce qui compte vraiment pour le confort et la prévention.",
+    intro: "Pas besoin de tout acheter : ce qui compte vraiment pour le confort et pour limiter le risque de blessure.",
     concepts: [
       { term: "Les chaussures", short: "le seul achat vraiment important", def: "La « meilleure » chaussure n'existe pas : la meilleure pour TOI est celle dans laquelle tu te sens immédiatement bien. Le confort ressenti est le critère de choix le mieux étayé, mieux que le type de pied ou la pronation.", why: "Essaie en fin de journée (pied légèrement gonflé, comme en course), avec tes chaussettes de running, et garde une demi-pointure de marge.", repere: "Durée de vie ≈ 500-800 km selon modèle et gabarit" },
       { term: "Drop & amorti", short: "le jargon des étiquettes, décodé", def: "Drop = différence de hauteur talon-avant-pied (0 à 12 mm). Amorti = capacité de la semelle à absorber l'impact. Un drop plus bas sollicite plus le mollet et le tendon d'Achille.", why: "Si tu changes de drop, fais une transition progressive sur plusieurs semaines : c'est un changement de contrainte pour les tissus." },
@@ -132,8 +132,8 @@ export const CHAPTERS_FR: ChapterContent[] = [
     ],
   },
   {
-    id: "blessures", title: "11 · Blessures : comprendre & prévenir",
-    intro: "D'où viennent les blessures du coureur, comment les prévenir, et quand s'arrêter.",
+    id: "blessures", title: "11 · Blessures : comprendre & limiter le risque",
+    intro: "D'où viennent les blessures du coureur, comment en limiter le risque, et quand s'arrêter.",
     concepts: [
       { term: "D'où viennent les blessures ?", short: "rarement de la chaussure, presque toujours de la charge", def: "La grande majorité des blessures du coureur sont des blessures de surcharge : trop, trop vite, trop tôt — une progression de volume ou d'intensité que les tissus n'ont pas eu le temps d'encaisser.", why: "C'est pour ça que la progressivité et les semaines allégées ne sont pas des détails.", repere: "Ratio de charge 7 j / 42 j : 0,8 à 1,3 = zone habituelle (voir chapitre 4)" },
       { term: "Douleur normale ou signal d'alerte ?", def: "Normale : courbatures diffuses, gêne qui « chauffe » et disparaît à l'effort, ≤ 3/10. Alerte : douleur précise et localisée, qui augmente pendant l'effort, fait boiter, réveille la nuit, ou persiste plus de 48 h.", why: "Continuer à courir sur un signal d'alerte transforme 10 jours d'adaptation en 3 mois d'arrêt.", repere: "Règle simple : ≤ 3/10 et stable = surveille · ≥ 4/10 ou croissante = stoppe et consulte · douleur dans la poitrine, quelle qu'elle soit = arrête et appelle le 15 ou le 112" },

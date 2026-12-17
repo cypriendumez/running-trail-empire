@@ -8,6 +8,7 @@ import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { buildAthleteContext, classifyRun, type AthleteContext } from "@/lib/ai/coachContext";
+import { contexteSansPrenom } from "@/lib/ai/sansPrenom";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthCoachLines } from "@/data/healthCatalog";
 import { terrainCoachBlock } from "@/data/terrainCatalog";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
@@ -286,7 +287,7 @@ Le plan "week" couvre 7 jours (la séance d'AUJOURD'HUI = nextSession est le 1er
     // Contexte illisible : on ne sait pas s'il a un cadre — dans le doute, rien (@HeadCoach, 20/11/2026).
     if (!ctx) return NextResponse.json({ error: "Contexte du coureur illisible : pas de plan rédigé par l'IA, réessaie dans un instant." }, { status: 503 });
     if (ctx.cadreSante) return NextResponse.json({ error: "Coureur sous cadre de santé : pas de plan rédigé par l'IA, le plan du coach s'applique." }, { status: 409 });
-    const planInput = summary + (ctx ? `\n\n═══ CONTEXTE APPROFONDI DE L'ATHLÈTE ═══\n${ctx.text}` : "");
+    const planInput = summary + (ctx ? `\n\n═══ CONTEXTE APPROFONDI DE L'ATHLÈTE ═══\n${contexteSansPrenom(ctx.text)}` : "");
 
     const settled = await Promise.allSettled([
       gem("gemini-2.5-flash", [analysisSystem, summary], { temperature: 0.55, maxOutputTokens: 6000, thinkingConfig: { thinkingBudget: 3000 } }),

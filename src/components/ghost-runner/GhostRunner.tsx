@@ -28,7 +28,7 @@ import dynamic from "next/dynamic";
 const CarteDirect = dynamic(() => import("./CarteDirect").then((m) => m.CarteDirect), { ssr: false });
 import { sauverEnCours, lireEnCours, effacerEnCours, mettreEnAttente, vautEnregistrement, INTERVALLE_SAUVEGARDE_MS, type CourseEnCours } from "@/lib/courses/horsLigne";
 import { fermerCanal } from "@/lib/courses/canalPartage";
-import { avancer, intensite, idPartage, lienSuivi, lienSms, messageAlerte, messageDepart, type EtatVeille } from "@/lib/courses/veille";
+import { avancer, intensite, idPartage, traceADiffuser, lienSuivi, lienSms, messageAlerte, messageDepart, type EtatVeille } from "@/lib/courses/veille";
 import { createClient } from "@/lib/supabase/client";
 import { calquesDisponibles, fondsDisponibles, type CalqueCarte, type FondCarte, type IdCalque, type IdFond } from "@/lib/courses/fondsCarte";
 import { sortiesDepuis, type ParcoursDate } from "@/lib/courses/mesParcours";
@@ -513,6 +513,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     try {
       const client = createClient();
       const canal = client.channel(`run-${id}`, { config: { broadcast: { self: false } } });
+      // Un proche qui ouvre le lien en cours de route demande le tracé (`req`) : il reçoit ce qui
+      // est déjà parcouru, sans les 200 premiers mètres (`traceADiffuser`), comme sur la Carte.
+      canal.on("broadcast", { event: "req" }, () => {
+        void canal.send({ type: "broadcast", event: "route", payload: { coordinates: traceADiffuser(trackRef.current.map(([lat, lng]) => ({ lat, lng }))) } });
+      });
       canal.subscribe();
       partageClientRef.current = client;
       partageCanalRef.current = canal as unknown as { send: (m: unknown) => void; unsubscribe: () => void };
@@ -911,7 +916,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     // qu'on veut (message, WhatsApp…). Le réserver aux comptes ayant rempli le contact
     // d'urgence, c'était priver du partage ceux qui en ont le plus besoin — ceux qui
     // n'ont rien configuré.
-    if (idp && typeof window !== "undefined") setDepartPret(lienSuivi(window.location.origin, idp));
+    if (!idp) toast.error(d["veille.partageImpossible"]);
+    else if (typeof window !== "undefined") setDepartPret(lienSuivi(window.location.origin, idp));
     speak(libre ? tg("sp.startLibre", { p: formatPace(paceLibre) }) : tg("sp.start", { t: formatTime(targetTime), p: formatPace(targetPace) }));
 
     // GPS réel si disponible (téléphone/montre), sinon mode démo.

@@ -121,7 +121,7 @@ export const CHAPTERS_EN: ChapterContent[] = [
   },
   {
     id: "materiel", title: "10 · The runner's gear",
-    intro: "No need to buy everything: what really matters for comfort and prevention.",
+    intro: "No need to buy everything: what really matters for comfort and for limiting injury risk.",
     concepts: [
       { term: "Shoes", short: "the only purchase that really matters", def: "The \"best\" shoe doesn't exist: the best one for you is the one you feel good in straight away. Perceived comfort is the best-supported selection criterion, better than foot type or pronation.", why: "Try them on at the end of the day (foot slightly swollen, as in a race), with your running socks, and keep half a size of spare room.", repere: "Lifespan ≈ 500-800 km depending on model and body type" },
       { term: "Drop & cushioning", short: "the label jargon, decoded", def: "Drop = the height difference between heel and forefoot (0 to 12 mm). Cushioning = the sole's ability to absorb impact. A lower drop loads the calf and Achilles tendon more.", why: "If you change drop, make a gradual transition over several weeks: it's a change of load for your tissues." },
@@ -132,8 +132,8 @@ export const CHAPTERS_EN: ChapterContent[] = [
     ],
   },
   {
-    id: "blessures", title: "11 · Injuries: understand & prevent",
-    intro: "Where running injuries come from, how to prevent them, and when to stop.",
+    id: "blessures", title: "11 · Injuries: understand & limit the risk",
+    intro: "Where running injuries come from, how to limit the risk, and when to stop.",
     concepts: [
       { term: "Where do injuries come from?", short: "rarely the shoe, almost always the load", def: "The vast majority of running injuries are overload injuries: too much, too fast, too soon, a progression in volume or intensity the tissues haven't had time to absorb.", why: "That's why gradual progression and lighter weeks are not details.", repere: "7 d / 42 d load ratio: 0.8 to 1.3 = usual range (see chapter 4)" },
       { term: "Normal pain or warning sign?", def: "Normal: diffuse soreness, a niggle that \"warms up\" and disappears with effort, ≤ 3/10. Warning: pain that is precise and localised, increases during the effort, makes you limp, wakes you at night, or lasts more than 48 h.", why: "Running through a warning sign turns 10 days of adaptation into 3 months off.", repere: "Simple rule: ≤ 3/10 and stable = monitor · ≥ 4/10 or rising = stop and get checked · chest pain of any kind = stop and call emergency services (112 or your local number)" },

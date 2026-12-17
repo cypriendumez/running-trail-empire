@@ -121,7 +121,7 @@ export const CHAPTERS_PT: ChapterContent[] = [
   },
   {
     id: "materiel", title: "10 · O equipamento do corredor",
-    intro: "Não é preciso comprar tudo: o que conta mesmo para o conforto e a prevenção.",
+    intro: "Não é preciso comprar tudo: o que conta mesmo para o conforto e para limitar o risco de lesão.",
     concepts: [
       { term: "As sapatilhas", short: "a única compra mesmo importante", def: "A «melhor» sapatilha não existe: a melhor para ti é aquela em que te sentes imediatamente bem. O conforto sentido é o critério de escolha mais bem fundamentado, mais do que o tipo de pé ou a pronação.", why: "Experimenta ao fim do dia (pé ligeiramente inchado, como em prova), com as tuas meias de corrida, e guarda meio número de folga.", repere: "Vida útil ≈ 500-800 km consoante o modelo e a constituição" },
       { term: "Drop e amortecimento", short: "o jargão das etiquetas, descodificado", def: "Drop = diferença de altura entre o calcanhar e o antepé (0 a 12 mm). Amortecimento = capacidade da sola para absorver o impacto. Um drop mais baixo solicita mais o gémeo e o tendão de Aquiles.", why: "Se mudares de drop, faz uma transição progressiva ao longo de várias semanas: é uma mudança de carga para os tecidos." },
@@ -132,8 +132,8 @@ export const CHAPTERS_PT: ChapterContent[] = [
     ],
   },
   {
-    id: "blessures", title: "11 · Lesões: compreender e prevenir",
-    intro: "De onde vêm as lesões do corredor, como as prevenir, e quando parar.",
+    id: "blessures", title: "11 · Lesões: compreender e limitar o risco",
+    intro: "De onde vêm as lesões do corredor, como limitar o risco, e quando parar.",
     concepts: [
       { term: "De onde vêm as lesões?", short: "raramente da sapatilha, quase sempre da carga", def: "A esmagadora maioria das lesões do corredor são lesões de sobrecarga: demasiado, demasiado depressa, demasiado cedo, uma progressão de volume ou de intensidade que os tecidos não tiveram tempo de encaixar.", why: "É por isso que a progressividade e as semanas aliviadas não são pormenores.", repere: "Rácio de carga 7 d / 42 d: 0,8 a 1,3 = zona habitual (ver capítulo 4)" },
       { term: "Dor normal ou sinal de alerta?", def: "Normal: dores musculares difusas, incómodo que «aquece» e desaparece com o esforço, ≤ 3/10. Alerta: dor precisa e localizada, que aumenta durante o esforço, faz coxear, acorda-te de noite ou persiste mais de 48 h.", why: "Continuar a correr com um sinal de alerta transforma 10 dias de adaptação em 3 meses de paragem.", repere: "Regra simples: ≤ 3/10 e estável = vigia · ≥ 4/10 ou a crescer = para e consulta · dor no peito, seja ela qual for = para e liga para o 112 (192 no Brasil)" },

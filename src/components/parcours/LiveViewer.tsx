@@ -27,8 +27,12 @@ export function LiveViewer({ id }: { id: string }) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let channel: any = null;
     let client: ReturnType<typeof createClient> | null = null;
-    /** Le tracé affiché : ce que le coureur a déjà parcouru (réponse à `req`), puis chaque position reçue. */
-    const trace: [number, number][] = [];
+    /**
+     * Le tracé affiché : ce que le coureur a déjà parcouru (réponse à `req`, REMPLACÉE à chaque
+     * réponse : un autre spectateur qui arrive la fait renvoyer à tous), puis les positions reçues.
+     */
+    let deja: [number, number][] = [];
+    const positions: [number, number][] = [];
 
     import("leaflet").then((L) => {
       if (cancelled || !mapContainer.current || mapRef.current) return;
@@ -45,6 +49,7 @@ export function LiveViewer({ id }: { id: string }) {
       const dessiner = (cadrer: boolean) => {
         if (lineRef.current) map.removeLayer(lineRef.current as L.Layer);
         lineRef.current = null;
+        const trace = [...deja, ...positions];
         if (trace.length < 2) return;
         const casing = L.polyline(trace, { color: "#ffffff", weight: 7, opacity: 0.9 });
         const core = L.polyline(trace, { color: "#2563eb", weight: 4 });
@@ -55,9 +60,10 @@ export function LiveViewer({ id }: { id: string }) {
       channel.on("broadcast", { event: "route" }, (msg: { payload?: { coordinates?: [number, number][] } }) => {
         const coords = msg.payload?.coordinates;
         if (!Array.isArray(coords)) return;
-        const deja = coords.filter((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1])).map(([lng, lat]) => [lat, lng] as [number, number]);
-        trace.unshift(...deja);
-        dessiner(trace.length >= 2);
+        deja = coords.filter((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1])).map(([lng, lat]) => [lat, lng] as [number, number]);
+        // Les positions reçues AVANT cette réponse sont déjà dans le tracé renvoyé : on ne garde que la suite.
+        positions.length = 0;
+        dessiner(deja.length >= 2);
       });
 
       channel.on("broadcast", { event: "pos" }, (msg: { payload?: { lat?: number; lng?: number; remaining?: number } }) => {
@@ -65,8 +71,8 @@ export function LiveViewer({ id }: { id: string }) {
         if (typeof lat !== "number" || typeof lng !== "number") return;
         setHasPos(true);
         if (typeof msg.payload?.remaining === "number") setRemaining(msg.payload.remaining);
-        trace.push([lat, lng]);
-        if (trace.length > 5000) trace.shift();
+        positions.push([lat, lng]);
+        if (positions.length > 5000) positions.shift();
         dessiner(false);
         if (dotRef.current) {
           (dotRef.current as L.Marker).setLatLng([lat, lng]);

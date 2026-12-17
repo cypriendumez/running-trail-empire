@@ -23,6 +23,7 @@ import { LEGAL } from "../src/app/legalI18n";
 import { SUPPRESSION_COMPTE } from "../src/app/suppression-compte/textes";
 import { idPartage, traceADiffuser, ALPHABET_PARTAGE, LONGUEUR_PARTAGE } from "../src/lib/courses/veille";
 import { supprimerClientRevenueCat } from "../src/lib/natif/revenuecatServeur";
+import { contexteSansPrenom } from "../src/lib/ai/sansPrenom";
 import { lireParcoursLocaux, ecrireParcoursLocaux, effacerParcoursLocaux, cleParcoursLocaux, ANCIENNE_CLE_PARCOURS } from "../src/lib/carte/parcoursLocaux";
 
 let passed = 0; const fails: string[] = [];
@@ -63,6 +64,14 @@ async function main() {
       /mesure préventive|preventive measure|medida preventiva|präventionsmaßnahme/i,
       /sans (te |se |vous )?blesser|without injur|ohne verletz|sin lesionar|sem (se |te )?lesionar|sem lesões/i,
       /spare you the|erspart dir die|poupar-te a lesão|beugt [^."]{0,40}vor/i,
+      // 2e passe (@gardien-donnees-sante, 17/12/2026) : une blessure NOMMÉE « évitée », un titre « & prévenir »,
+      // « anti-blessure », la « prévention des entorses ».
+      /(évite|evita|prevents|verhindert)\s+(la |el |a |das |the )?[^."]{0,30}(périostite|periostitis|periostite|shin splint|schienbeinkanten|entorse|sprain|esguince|verstauchung|tendinite|tendinopath)/i,
+      /(comprendre|understand|verstehen|comprender|compreender)\s*(&|y|e|und)\s*(prévenir|prevent|vorbeugen|prevenir)/i,
+      /(comment les prévenir|how to prevent them|wie du ihnen vorbeugst|cómo prevenirlas|como as prevenir)/i,
+      /anti-?blessure|anti-?injury/i,
+      /(prévention|prevention|prävention|prevención|prevenção|vorbeugung)\s+(des |de |of |von )?(entorse|sprain|esguince|verstauch)/i,
+      /(confort et la prévention|comfort and prevention|Komfort und Prävention|comodidad y la prevención|conforto e a prevenção)/i,
     ];
     const trouves: string[] = [];
     for (const f of fichiers("src")) {
@@ -87,6 +96,8 @@ async function main() {
     const renfo = [...plan.matchAll(/renfoWhy: "([^"]+)"/g)].map((m) => m[1]);
     assert.equal(renfo.length, 5);
     for (const t of renfo) assert.match(t, /limiter le risque|limiting injury risk|Verletzungsrisiko zu senken|limitar el riesgo|limitar o risco/, t);
+    // L'étiquette des séances de renfo ne s'affiche plus « Prévention » (la clé interne reste).
+    assert.ok(!/"Prévention": "(Prévention|Prevention|Prävention|Prevención|Prevenção)"/.test(plan), "l'étiquette « Prévention » s'affiche encore");
   });
 
   // ── 2. POLITIQUE DE CONFIDENTIALITÉ ───────────────────────────────────────────
@@ -187,6 +198,16 @@ async function main() {
     const req = tb.slice(tb.indexOf('{ event: "req" }'), tb.indexOf('{ event: "req" }') + 300);
     assert.match(req, /traceADiffuser\(parcourusRef\.current\)/, "la réponse à `req` n'est plus le tracé parcouru");
     assert.ok(!/allPointsRef/.test(req), "la réponse à `req` renvoie de nouveau le parcours prévu");
+    // « Enregistrer » répond aussi à `req`, avec le même filtre ; sans identifiant sûr, il le DIT.
+    const gr = code("src/components/ghost-runner/GhostRunner.tsx");
+    assert.match(gr, /event: "req" \}[\s\S]{0,200}traceADiffuser\(trackRef\.current/, "« Enregistrer » ne renvoie pas le tracé parcouru filtré");
+    assert.match(gr, /if \(!idp\) toast\.error\(d\["veille\.partageImpossible"\]\)/, "partage impossible tu");
+    // Le spectateur REMPLACE le tracé reçu (un 2e spectateur le fait renvoyer à tous) au lieu de l'empiler.
+    const lv = code("src/components/parcours/LiveViewer.tsx");
+    assert.ok(!/\.unshift\(/.test(lv), "le tracé reçu s'empile de nouveau (segment parasite)");
+    assert.match(lv, /deja = coords/, "le tracé reçu ne remplace plus l'ancien");
+    // Au-delà de 5 000 points, le départ (masqué) reste le premier point.
+    assert.ok(!/pts\.shift\(\)/.test(code("src/components/trail/TrailBuilder.tsx")), "le départ peut sortir du tracé, et son masque avec");
   });
 
   await test("à l'arrêt du partage, le canal est RETIRÉ (removeChannel), sur la Carte, dans « Enregistrer » et chez le spectateur", () => {
@@ -226,6 +247,15 @@ async function main() {
       assert.ok(!/\ba\.name\b|\bx\.title\b|name: prenom|\bprenom\b/.test(src), `${f} : un nom part encore à l'IA`);
     }
     assert.ok(!/select\("title,/.test(code("src/app/api/admin/coach-analyze/route.ts")), "coach-analyze lit encore le titre des séances");
+    // Le contexte du coach (`buildAthleteContext`) porte le prénom sur sa ligne de profil : retiré avant l'envoi.
+    assert.equal(contexteSansPrenom("PROFIL\n- Camille · 34 ans · femme · 60 kg\n- ANCIENNETÉ : 3 ans"), "PROFIL\n- l'athlète · 34 ans · femme · 60 kg\n- ANCIENNETÉ : 3 ans");
+    assert.equal(contexteSansPrenom("- Athlète · ? ans · sexe ?"), "- l'athlète · ? ans · sexe ?");
+    assert.match(readFileSync("src/lib/ai/coachContext.ts", "utf8"), /^- \$\{prenomSeul\} · \$\{p\?\.age \?\? "\?"\} ans · /m, "la ligne de profil du contexte a changé de forme : relire contexteSansPrenom");
+    for (const f of ["generate-plan", "analyze-session"]) {
+      const src = code(`src/app/api/admin/${f}/route.ts`);
+      assert.ok(!/\$\{ctx\.text\}/.test(src), `${f} : le contexte part avec le prénom`);
+      assert.match(src, /contexteSansPrenom\(ctx\.text\)/, `${f} : contexte non nettoyé`);
+    }
   });
 
   // ── 7. ÉNUMÉRATION DES COMPTES ────────────────────────────────────────────────

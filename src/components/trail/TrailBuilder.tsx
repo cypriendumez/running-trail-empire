@@ -1011,12 +1011,16 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
   }, [sharing, shareId]);
 
   // Diffuse la position à chaque mise à jour GPS, et la garde dans le tracé parcouru (un point tous
-  // les 10 m au moins, 5 000 au plus : une sortie de 50 km).
+  // les 10 m au moins ; au-delà de 5 000, un sur deux, départ gardé).
   useEffect(() => {
     if (sharing && shareChanRef.current && userPos) {
       const pts = parcourusRef.current;
       const dernier = pts[pts.length - 1];
-      if (!dernier || distanceKm(dernier, userPos) >= 0.01) { pts.push({ lat: userPos.lat, lng: userPos.lng }); if (pts.length > 5000) pts.shift(); }
+      if (!dernier || distanceKm(dernier, userPos) >= 0.01) {
+        pts.push({ lat: userPos.lat, lng: userPos.lng });
+        // Au-delà de 5 000 points, un sur deux : le PREMIER (le départ, que `traceADiffuser` masque) reste.
+        if (pts.length > 5000) parcourusRef.current = pts.filter((_, i) => i % 2 === 0);
+      }
       shareChanRef.current.send({ type: "broadcast", event: "pos", payload: { lat: userPos.lat, lng: userPos.lng, remaining: navRemainingKm } });
     }
   }, [userPos, sharing, navRemainingKm]);

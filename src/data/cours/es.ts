@@ -121,7 +121,7 @@ export const CHAPTERS_ES: ChapterContent[] = [
   },
   {
     id: "materiel", title: "10 · El equipo del corredor",
-    intro: "No hace falta comprarlo todo: lo que cuenta de verdad para la comodidad y la prevención.",
+    intro: "No hace falta comprarlo todo: lo que cuenta de verdad para la comodidad y para limitar el riesgo de lesión.",
     concepts: [
       { term: "Las zapatillas", short: "la única compra realmente importante", def: "La «mejor» zapatilla no existe: la mejor para ti es aquella en la que te sientes bien de inmediato. La comodidad percibida es el criterio de elección mejor respaldado, por encima del tipo de pie o de la pronación.", why: "Pruébalas al final del día (pie ligeramente hinchado, como en carrera), con tus calcetines de running, y deja media talla de margen.", repere: "Vida útil ≈ 500-800 km según modelo y corpulencia" },
       { term: "Drop y amortiguación", short: "la jerga de las etiquetas, descifrada", def: "Drop = diferencia de altura entre talón y antepié (0 a 12 mm). Amortiguación = capacidad de la suela para absorber el impacto. Un drop más bajo exige más al gemelo y al tendón de Aquiles.", why: "Si cambias de drop, haz una transición progresiva de varias semanas: es un cambio de carga para los tejidos." },
@@ -132,8 +132,8 @@ export const CHAPTERS_ES: ChapterContent[] = [
     ],
   },
   {
-    id: "blessures", title: "11 · Lesiones: comprender y prevenir",
-    intro: "De dónde vienen las lesiones del corredor, cómo prevenirlas y cuándo parar.",
+    id: "blessures", title: "11 · Lesiones: comprender y limitar el riesgo",
+    intro: "De dónde vienen las lesiones del corredor, cómo limitar el riesgo y cuándo parar.",
     concepts: [
       { term: "¿De dónde vienen las lesiones?", short: "rara vez de la zapatilla, casi siempre de la carga", def: "La inmensa mayoría de las lesiones del corredor son lesiones por sobrecarga: demasiado, demasiado rápido, demasiado pronto, es decir, una progresión de volumen o de intensidad que los tejidos no han tenido tiempo de asimilar.", why: "Por eso la progresividad y las semanas de descarga no son detalles.", repere: "Ratio de carga 7 d / 42 d: 0,8 a 1,3 = zona habitual (ver capítulo 4)" },
       { term: "¿Dolor normal o señal de alerta?", def: "Normal: agujetas difusas, molestia que «calienta» y desaparece con el esfuerzo, ≤ 3/10. Alerta: dolor preciso y localizado, que aumenta durante el esfuerzo, te hace cojear, te despierta por la noche o persiste más de 48 h.", why: "Seguir corriendo sobre una señal de alerta convierte 10 días de adaptación en 3 meses de parón.", repere: "Regla simple: ≤ 3/10 y estable = vigila · ≥ 4/10 o creciente = para y consulta · dolor en el pecho, sea cual sea = para y llama al 112" },

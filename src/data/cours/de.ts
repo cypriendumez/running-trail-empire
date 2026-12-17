@@ -121,7 +121,7 @@ export const CHAPTERS_DE: ChapterContent[] = [
   },
   {
     id: "materiel", title: "10 · Die Ausrüstung des Läufers",
-    intro: "Du musst nicht alles kaufen: was für Komfort und Prävention wirklich zählt.",
+    intro: "Du musst nicht alles kaufen: was für Komfort und ein geringeres Verletzungsrisiko wirklich zählt.",
     concepts: [
       { term: "Die Schuhe", short: "der einzige wirklich wichtige Kauf", def: "Den „besten“ Schuh gibt es nicht: Der beste für DICH ist der, in dem du dich sofort wohlfühlst. Der gefühlte Komfort ist das am besten belegte Auswahlkriterium, besser als Fußtyp oder Pronation.", why: "Probiere am Ende des Tages an (leicht geschwollener Fuß, wie im Rennen), mit deinen Laufsocken, und lass eine halbe Größe Luft.", repere: "Lebensdauer ≈ 500-800 km je nach Modell und Körperbau" },
       { term: "Sprengung & Dämpfung", short: "der Etiketten-Jargon, entschlüsselt", def: "Sprengung (Drop) = Höhenunterschied zwischen Ferse und Vorfuß (0 bis 12 mm). Dämpfung = Fähigkeit der Sohle, den Aufprall zu absorbieren. Eine niedrigere Sprengung belastet Wade und Achillessehne stärker.", why: "Wenn du die Sprengung wechselst, mach eine schrittweise Umstellung über mehrere Wochen: Für das Gewebe ist das eine neue Belastung." },
@@ -132,8 +132,8 @@ export const CHAPTERS_DE: ChapterContent[] = [
     ],
   },
   {
-    id: "blessures", title: "11 · Verletzungen: verstehen & vorbeugen",
-    intro: "Woher Läuferverletzungen kommen, wie du ihnen vorbeugst und wann du aufhören solltest.",
+    id: "blessures", title: "11 · Verletzungen: verstehen & das Risiko senken",
+    intro: "Woher Läuferverletzungen kommen, wie du das Risiko senkst und wann du aufhören solltest.",
     concepts: [
       { term: "Woher kommen Verletzungen?", short: "selten vom Schuh, fast immer von der Belastung", def: "Die große Mehrheit der Läuferverletzungen sind Überlastungsverletzungen: zu viel, zu schnell, zu früh, also eine Umfangs- oder Intensitätssteigerung, die das Gewebe nicht verkraften konnte.", why: "Deshalb sind schrittweise Steigerung und Entlastungswochen keine Nebensächlichkeiten.", repere: "Belastungsverhältnis 7 T / 42 T: 0,8 bis 1,3 = übliche Zone (siehe Kapitel 4)" },
       { term: "Normaler Schmerz oder Warnsignal?", def: "Normal: diffuser Muskelkater, ein Ziehen, das sich „warmläuft“ und bei Belastung verschwindet, ≤ 3/10. Warnsignal: präziser, lokalisierter Schmerz, der während der Belastung zunimmt, dich humpeln lässt, dich nachts weckt oder länger als 48 h anhält.", why: "Auf ein Warnsignal hinwegzulaufen macht aus 10 Tagen Anpassung 3 Monate Pause.", repere: "Einfache Regel: ≤ 3/10 und stabil = beobachten · ≥ 4/10 oder zunehmend = stoppen und abklären lassen · Schmerz in der Brust, egal wie stark = anhalten und 112 anrufen" },
