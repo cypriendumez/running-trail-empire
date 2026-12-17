@@ -49,8 +49,10 @@ test("le lendemain d'une course : la récupération en cours écarte le test (r�
 test("le lendemain d'une course sans distance ou non enregistrée (aucune récupération calculée) : test à éviter", () => {
   const ctx = { prochaineCourse: null, derniereCoursePassee: { date: "2026-12-16" }, recuperation: null };
   assert.equal(testVmaAttendLaCourse(ctx, JOUR), true);
-  // Le surlendemain, sans récupération calculée : aucun seuil inventé au-delà du lendemain.
-  assert.equal(testVmaAttendLaCourse({ ...ctx, derniereCoursePassee: { date: "2026-12-15" } }, JOUR), false);
+  // J+2 et J+3 sans récupération calculée : toujours écartés (avis @HeadCoach) ; J+4 : de nouveau possible.
+  assert.equal(testVmaAttendLaCourse({ ...ctx, derniereCoursePassee: { date: "2026-12-15" } }, JOUR), true, "test à fond à J+2 d'une course déclarée");
+  assert.equal(testVmaAttendLaCourse({ ...ctx, derniereCoursePassee: { date: "2026-12-14" } }, JOUR), true, "test à fond à J+3 d'une course déclarée");
+  assert.equal(testVmaAttendLaCourse({ ...ctx, derniereCoursePassee: { date: "2026-12-13" } }, JOUR), false, "le test reste bloqué sans fin après une course");
 });
 test("le contexte expose la dernière course passée, déclarée (saison et objectif remplacé)", () => {
   const src = codeNu("src/lib/ai/coachContext.ts");

@@ -106,6 +106,9 @@ export const JOURS_SANS_TEST_AVANT_COURSE = 10;
  * et toute la récupération d'après-course (`lib/coach/apresCourse`, dès le lendemain) : la règle de
  * récupération existante, sans autre seuil. `aujourdhui` est FOURNI (jour du coureur), jamais lu de l'horloge.
  */
+/** Après une course déclarée dont aucune récupération n'est calculée (17/12/2026, relecture @HeadCoach). */
+export const JOURS_SANS_TEST_APRES_COURSE = 3;
+
 export function testVmaAttendLaCourse(
   ctx: { prochaineCourse?: { date: string } | null; derniereCoursePassee?: { date: string } | null; recuperation?: unknown } | null | undefined,
   aujourdhui: string,
@@ -113,9 +116,13 @@ export function testVmaAttendLaCourse(
   if (ctx?.recuperation) return true;
   // ⚠️ LE LENDEMAIN D'UNE COURSE DÉCLARÉE, MÊME SANS RÉCUPÉRATION CALCULÉE (relecture @HeadCoach, 17/12/2026) :
   // `apresCourse` exige une distance connue et une sortie enregistrée (règle de CHARGE). Un verrou d'effort
-  // maximal ne demande pas la preuve que la course a été courue : le lendemain reste écarté.
+  // maximal ne demande pas la preuve que la course a été courue : les JOURS_SANS_TEST_APRES_COURSE jours
+  // qui suivent restent écartés (avis @HeadCoach : un marathon couru sans montre, test à fond dès J+2 = non).
   const passee = ctx?.derniereCoursePassee?.date;
-  if (passee && ecartJours(aujourdhui, String(passee).slice(0, 10)) === 1) return true;
+  if (passee) {
+    const ecart = ecartJours(aujourdhui, String(passee).slice(0, 10));
+    if (ecart >= 1 && ecart <= JOURS_SANS_TEST_APRES_COURSE) return true;
+  }
   const date = ctx?.prochaineCourse?.date;
   if (!date) return false;
   const jours = ecartJours(String(date).slice(0, 10), aujourdhui);
