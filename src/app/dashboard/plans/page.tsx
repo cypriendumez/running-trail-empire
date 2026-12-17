@@ -110,7 +110,7 @@ export default async function PlansPage() {
   return (
     <>
       <BandeauPanne lectures={pannes} lang={await langueEcran((profRes.data as { preferred_language?: string } | null)?.preferred_language)} />
-      <PlansView niveau={niveauDeVma(vma)} volumeKm={volume == null ? null : Math.round(volume)}
+      <PlansView niveau={niveauDeVma(vma)} niveauConnu={vma != null} volumeKm={volume == null ? null : Math.round(volume)}
         aujourdhui={jour} objectifActuel={objectifActuel} chronosEstimes={chronosEstimes} vma={vma} formule={formule} />
     </>
   );
