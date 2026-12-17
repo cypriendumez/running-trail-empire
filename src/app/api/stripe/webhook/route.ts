@@ -13,13 +13,20 @@ import { TYPE_ETAT_ABO, type EtatAbonnement } from "@/lib/billing/etatAbonnement
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { confirmerResiliation, demandeDeResiliation } from "@/lib/billing/resiliation";
+import { evenementHorsMode, livemodeDuCorps, modeDeLEvenement } from "@/lib/stripe/mode";
 
 
 export async function POST(req: Request) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   // Sans secret, la signature ne peut pas être vérifiée : on REFUSE. Accepter
   // « faute de mieux » reviendrait à laisser n'importe qui offrir un abonnement Pro.
-  if (!secret) return NextResponse.json({ error: "Webhook non configuré" }, { status: 503 });
+  // ⚠️ CES REFUS ÉTAIENT MUETS (14/12/2026) : Stripe a reçu des 503 puis des signatures refusées
+  // pendant trois jours sans une ligne dans `error_logs` ; seul son e-mail d'alerte l'a dit.
+  // Une ligne par jour et par cause : de quoi le voir dans /admin sans noyer le journal.
+  if (!secret) {
+    await journaliserEchecUneFois(null, { source: "stripe", url: "/api/stripe/webhook", message: "Webhook Stripe refusé (503) : STRIPE_WEBHOOK_SECRET absent sur le serveur" });
+    return NextResponse.json({ error: "Webhook non configuré" }, { status: 503 });
+  }
   const body = await req.text();
   const sig = req.headers.get("stripe-signature");
   if (!sig) return NextResponse.json({ error: "Signature manquante" }, { status: 400 });
@@ -28,10 +35,32 @@ export async function POST(req: Request) {
   try {
     event = stripe.webhooks.constructEvent(body, sig, secret);
   } catch {
+    // Le corps n'est pas authentifié : on n'en tire que le mode, pour orienter le diagnostic
+    // (un événement de test refusé = endpoint de l'environnement de test, autre secret).
+    const mode = modeDeLEvenement(livemodeDuCorps(body));
+    await journaliserEchecUneFois(null, {
+      source: "stripe", url: "/api/stripe/webhook",
+      message: `Signature Stripe refusée (événement ${mode === "test" ? "de test" : mode === "reel" ? "réel" : "de mode inconnu"}) : STRIPE_WEBHOOK_SECRET n'est pas le secret de l'endpoint qui envoie`,
+    });
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
   const admin = createAdminClient();
+
+  // ── UN ÉVÉNEMENT DE L'AUTRE MODE N'ÉCRIT RIEN ──────────────────────────────
+  // ⚠️ AVANT la comptabilité et le `switch` : un paiement de test (carte 4242) donnerait sinon
+  // un vrai accès Premium et une recette fictive au journal. 200 et non 4xx : le réémettre
+  // n'y changerait rien, et Stripe finirait par désactiver l'endpoint.
+  const horsMode = evenementHorsMode(event.livemode, process.env.STRIPE_SECRET_KEY);
+  if (horsMode) {
+    await journaliserEchecUneFois(admin, {
+      source: "stripe", url: "/api/stripe/webhook",
+      message: `Événement Stripe ${horsMode === "test" ? "de test" : "réel"} ignoré : la clé du serveur est en mode ${horsMode === "test" ? "réel" : "test"}. Retirer cet endpoint de l'autre environnement Stripe.`,
+    // Un événement de test ignoré est du bruit (une ligne par semaine). Un événement RÉEL ignoré
+    // est un incident — quelqu'un a payé sans recevoir d'accès : une ligne par jour.
+    }, (horsMode === "reel" ? 1 : 7) * 24 * 3600 * 1000);
+    return NextResponse.json({ received: true, ignore: "mode" });
+  }
 
   /**
    * LES ÉCRITURES QUI DONNENT OU RETIRENT L'ACCÈS, ET LEURS ÉCHECS.
