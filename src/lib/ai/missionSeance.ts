@@ -8,6 +8,20 @@
  */
 import type { CadreSante } from "@/lib/coach/cadreSante";
 import { COACH_SYSTEM, COACH_SYSTEM_CADRE } from "@/lib/ai/coachContext";
+import type { Lang } from "@/lib/i18n/translations";
+
+/**
+ * LA LANGUE DE LA RÉPONSE (audit du 17/12/2026). L'invite est en français et ne disait pas dans
+ * quelle langue répondre : un coureur anglophone recevait sa séance de repli en français. Le
+ * dossier reste en français ; le titre, la description, les étiquettes et la raison sont écrits
+ * dans la langue du compte. Rien n'est ajouté en français : l'invite d'avant, mot pour mot.
+ */
+const NOM_LANGUE: Record<Lang, string> = {
+  fr: "français (tutoiement)", en: "anglais", de: "allemand (« du »)", es: "espagnol (« tú »)", pt: "portugais européen (« tu »)",
+};
+export function consigneLangue(lang: Lang): string {
+  return lang === "fr" ? "" : `\n\nLANGUE : écris "title", "subtitle", "tags" et "why" en ${NOM_LANGUE[lang] ?? NOM_LANGUE.en}, en t'adressant directement à l'athlète. Les clés JSON restent en anglais.`;
+}
 
 type CtxMission = { cadreSante?: CadreSante | null; malaiseApresEffort?: boolean };
 
@@ -43,7 +57,7 @@ export function missionSeanceDuJour(c: CtxMission): string {
  * coureur ordinaire, l'invite d'avant, mot pour mot. Sous cadre, le système du cadre, une mission « DANS son
  * cadre » et un format sans « allure/zone » ni étiquettes « VMA, Allure marathon » (@HeadCoach, relecteur).
  */
-export function inviteSeanceDuJour(ctx: CtxMission & { text: string }, jour: string): string {
+export function inviteSeanceDuJour(ctx: CtxMission & { text: string }, jour: string, lang: Lang = "fr"): string {
   if (!ctx.cadreSante) return `${COACH_SYSTEM}
 
 VOICI L'ATHLÈTE (analyse CHAQUE ligne) :
@@ -53,7 +67,7 @@ MISSION : recommande LA séance-clé à faire AUJOURD'HUI (${jour}), parfaitemen
 ${missionSeanceDuJour(ctx)}
 
 Réponds UNIQUEMENT par un objet JSON valide (aucun texte autour) :
-{"title":"nom court de la séance","subtitle":"description concrète : structure, allure/zone, durée/distance","tags":["2 à 3 tags très courts ex Z2, 10 km, VMA, Allure marathon"],"why":"1 phrase de justification personnalisée citant une donnée clé FOURNIE ci-dessus (sommeil, charge, objectif, ou VFC si elle y figure) — jamais une donnée absente"}`;
+{"title":"nom court de la séance","subtitle":"description concrète : structure, allure/zone, durée/distance","tags":["2 à 3 tags très courts ex Z2, 10 km, VMA, Allure marathon"],"why":"1 phrase de justification personnalisée citant une donnée clé FOURNIE ci-dessus (sommeil, charge, objectif, ou VFC si elle y figure) — jamais une donnée absente"}${consigneLangue(lang)}`;
   return `${COACH_SYSTEM_CADRE}
 
 VOICI L'ATHLÈTE (analyse CHAQUE ligne) :
@@ -63,5 +77,5 @@ MISSION : recommande LA séance à faire AUJOURD'HUI (${jour}), DANS son cadre d
 ${missionSeanceDuJour(ctx)}
 
 Réponds UNIQUEMENT par un objet JSON valide (aucun texte autour) :
-{"title":"nom court de la séance","subtitle":"description concrète : structure et durée${ctx.cadreSante.sensation ? ", à la sensation" : ""}","tags":["2 à 3 tags très courts ex ${ctx.cadreSante.niveau === "sansSeance" ? "Repos, Mobilité, Renfo doux" : "Endurance, Facile"}"],"why":"1 phrase de justification personnalisée citant une donnée clé FOURNIE ci-dessus (sommeil, charge, ou VFC si elle y figure) — jamais une donnée absente, jamais la cause médicale du cadre"}`;
+{"title":"nom court de la séance","subtitle":"description concrète : structure et durée${ctx.cadreSante.sensation ? ", à la sensation" : ""}","tags":["2 à 3 tags très courts ex ${ctx.cadreSante.niveau === "sansSeance" ? "Repos, Mobilité, Renfo doux" : "Endurance, Facile"}"],"why":"1 phrase de justification personnalisée citant une donnée clé FOURNIE ci-dessus (sommeil, charge, ou VFC si elle y figure) — jamais une donnée absente, jamais la cause médicale du cadre"}${consigneLangue(lang)}`;
 }

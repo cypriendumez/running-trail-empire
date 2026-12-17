@@ -5,11 +5,23 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { ArrowLeft, Loader2, Activity, HeartPulse, Gauge, Zap, Footprints, Mountain, Clock, TrendingUp, Thermometer, Send, CalendarDays, Watch, RefreshCw, CheckCircle2, CalendarClock, FileText } from "lucide-react";
+import type { Lang } from "@/lib/i18n/base";
+import { fill } from "@/lib/i18n/base";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import { messageApi } from "@/lib/i18n/erreurServeur";
+import { formatDateCivile } from "@/lib/time/fuseau";
+import { uniteCadence } from "@/lib/activities/detailSeanceI18n";
+import {
+  allureDepuisMps, chiffresEnTete, construireSections, fmtAllureMin, graduationsAllure, textesDetail, type CleSection,
+} from "@/lib/activities/detailSeance";
 
 type SeriesPoint = { km: number | null; min: number | null; pace: number | null; hr: number | null; power: number | null; cad: number | null; alt: number | null };
 type PowerStat = { avg: number; max: number; np: number | null } | null;
 type Lap = { km: number; dur: number | null; paceMps: number | null; gapMps: number | null; hr: number | null; hrMax: number | null; cad: number | null; power: number | null; zone: number | null; intensity: number | null; elev: number | null; type: string | null };
-type Detail = { activity: Record<string, unknown> | null; series: SeriesPoint[] | null; power: PowerStat; laps: Lap[] | null; elevGain: number | null; elevLoss: number | null };
+// `origine: "seance"` : la route n'a pas trouvé la séance chez intervals.icu et renvoie celle
+// que Pacevo a enregistrée (course faite au téléphone) — le pied de page ne dit pas alors
+// « données intervals.icu ».
+type Detail = { activity: Record<string, unknown> | null; series: SeriesPoint[] | null; power: PowerStat; laps: Lap[] | null; origine?: "seance" };
 type NextSession = { title: string; workout: string; why: string; feel: string; tags: string[] };
 type WeekDay = { label: string; type: string; desc: string };
 type MacroWeek = { week: number; phase: string; volumeKm: number; quality: string[]; longRunKm: number; focus: string };
@@ -48,82 +60,27 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-const n = (v: unknown): number | null => (typeof v === "number" && isFinite(v) ? v : null);
-const paceStr = (mps: number | null) => (mps && mps > 0.3 ? `${Math.floor(1000 / 60 / mps)}'${String(Math.round(((1000 / 60 / mps) % 1) * 60)).padStart(2, "0")}` : "—");
-const fmtT = (s: number | null) => (s != null ? `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}${s < 3600 ? "" : ""}` : "—");
 const fmtTm = (s: number | null) => (s != null ? (s >= 3600 ? `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}` : `${Math.floor(s / 60)}'${String(s % 60).padStart(2, "0")}`) : "—");
 
 const ZONE_COLORS = ["#9ca3af", "#22c55e", "#3b82f6", "#f59e0b", "#ef4444", "#a21caf", "#7c3aed"];
-const ZONE_LABELS = ["Z1 Récup", "Z2 Endurance", "Z3 Tempo", "Z4 Seuil", "Z5 VO2max", "Z6", "Z7"];
 
-type Item = { label: string; val: string | number; unit?: string };
-type Section = { title: string; icon: typeof Activity; color: string; items: Item[] };
+// L'icône et la couleur de chaque panneau ; les chiffres et les libellés viennent de
+// `lib/activities/detailSeance` (testés, traduits dans les 5 langues).
+const SECTION_UI: Record<CleSection, { icon: typeof Activity; color: string }> = {
+  charge: { icon: TrendingUp, color: "#7c3aed" }, cardio: { icon: HeartPulse, color: "#ef4444" },
+  allure: { icon: Gauge, color: "#2563eb" }, puissance: { icon: Zap, color: "#8b5cf6" },
+  cadence: { icon: Footprints, color: "#db2777" }, forme: { icon: TrendingUp, color: "#059669" },
+  denivele: { icon: Mountain, color: "#d97706" }, temps: { icon: Clock, color: "#0d9488" },
+  conditions: { icon: Thermometer, color: "#64748b" },
+};
 
-function buildSections(a: Record<string, unknown>, power: PowerStat, elev: { gain: number | null; loss: number | null }): Section[] {
-  const sp = n(a.average_speed);
-  const mk = (raw: (Item | null)[]): Item[] => raw.filter((x): x is Item => x !== null);
-  const it = (label: string, v: string | number | null, unit?: string): Item | null => (v !== null && v !== "" ? { label, val: v, unit } : null);
-  return [
-    { title: "Charge & intensité", icon: TrendingUp, color: "#7c3aed", items: mk([
-      it("Charge (TSS)", n(a.icu_training_load) != null ? Math.round(n(a.icu_training_load)!) : null),
-      it("Intensité", n(a.icu_intensity) != null ? Math.round(n(a.icu_intensity)!) : null, "%"),
-      it("TRIMP", n(a.trimp) != null ? Math.round(n(a.trimp)!) : null),
-      it("Charge HR", n(a.hr_load) != null ? Math.round(n(a.hr_load)!) : null),
-      it("Indice polarisation", n(a.polarization_index) != null ? Math.round(n(a.polarization_index)! * 100) / 100 : null),
-      it("TE aérobie", n(a.aerobic_te) != null ? Math.round(n(a.aerobic_te)! * 10) / 10 : null),
-    ]) },
-    { title: "Cardio", icon: HeartPulse, color: "#ef4444", items: mk([
-      it("FC moyenne", n(a.average_heartrate), "bpm"),
-      it("FC max", n(a.max_heartrate), "bpm"),
-      it("FC repos", n(a.icu_resting_hr), "bpm"),
-      it("LTHR", n(a.lthr), "bpm"),
-      it("Décrochage card.", n(a.decoupling) != null ? Math.round(n(a.decoupling)! * 10) / 10 : null, "%"),
-    ]) },
-    { title: "Allure & vitesse", icon: Gauge, color: "#2563eb", items: mk([
-      it("Allure moy", sp ? paceStr(sp) : null, "/km"),
-      it("Allure GAP", n(a.gap) ? paceStr(n(a.gap)) : null, "/km"),
-      it("Vitesse moy", sp ? Math.round(sp * 36) / 10 : null, "km/h"),
-      it("Vitesse max", n(a.max_speed) ? Math.round(n(a.max_speed)! * 36) / 10 : null, "km/h"),
-    ]) },
-    { title: "Puissance", icon: Zap, color: "#8b5cf6", items: mk([
-      it("Puissance moy", power?.avg ?? null, "W"),
-      it("Puissance max", power?.max ?? null, "W"),
-      it("Puissance NP", power?.np ?? null, "W"),
-    ]) },
-    { title: "Cadence & foulée", icon: Footprints, color: "#db2777", items: mk([
-      it("Cadence", n(a.average_cadence) != null ? Math.round(n(a.average_cadence)! * 2) : null, "spm"),
-      it("Foulée", n(a.average_stride) != null ? Math.round(n(a.average_stride)! * 100) / 100 : null, "m"),
-    ]) },
-    { title: "Forme & fatigue", icon: TrendingUp, color: "#059669", items: mk([
-      it("Forme (CTL)", n(a.icu_ctl) != null ? Math.round(n(a.icu_ctl)!) : null),
-      it("Fatigue (ATL)", n(a.icu_atl) != null ? Math.round(n(a.icu_atl)!) : null),
-    ]) },
-    { title: "Dénivelé & altitude", icon: Mountain, color: "#d97706", items: mk([
-      it("Distance", n(a.distance) != null ? Math.round(n(a.distance)! / 100) / 10 : null, "km"),
-      it("Dénivelé +", elev.gain ?? (n(a.total_elevation_gain) != null ? Math.round(n(a.total_elevation_gain)!) : null), "m"),
-      it("Dénivelé −", elev.loss ?? (n(a.total_elevation_loss) != null ? Math.round(n(a.total_elevation_loss)!) : null), "m"),
-      it("Altitude moy", n(a.average_altitude) != null ? Math.round(n(a.average_altitude)!) : null, "m"),
-      it("Altitude max", n(a.max_altitude) != null ? Math.round(n(a.max_altitude)!) : null, "m"),
-    ]) },
-    { title: "Temps", icon: Clock, color: "#0d9488", items: mk([
-      it("Temps en mouvement", fmtT(n(a.moving_time))),
-      it("Temps total", fmtT(n(a.elapsed_time))),
-      it("Nb d'intervalles", n(a.icu_lap_count) != null ? Math.round(n(a.icu_lap_count)!) : null),
-    ]) },
-    { title: "Conditions", icon: Thermometer, color: "#64748b", items: mk([
-      it("Calories", n(a.calories), "kcal"),
-      it("Température", n(a.average_temp) != null ? Math.round(n(a.average_temp)!) : null, "°C"),
-      it("Poids", n(a.icu_weight), "kg"),
-      it("Appareil", typeof a.device_name === "string" ? a.device_name : null),
-    ]) },
-  ].filter((s) => s.items.length > 0);
-}
-
-const CHART_FMT: Record<string, (v: number) => string> = { pace: (v) => `${Math.floor(v)}'${String(Math.round((v % 1) * 60)).padStart(2, "0")}` };
-function Chart({ data, dataKey, label, color, unit, reversed }: { data: SeriesPoint[]; dataKey: "pace" | "hr" | "power" | "cad" | "alt"; label: string; color: string; unit: string; reversed?: boolean }) {
+function Chart({ data, dataKey, label, color, unit, lang }: { data: SeriesPoint[]; dataKey: "pace" | "hr" | "power" | "cad" | "alt"; label: string; color: string; unit: string; lang: Lang }) {
   const pts = data.filter((d) => d[dataKey] != null && d.km != null);
   if (pts.length < 4) return null;
-  const fmt = CHART_FMT[dataKey] ?? ((v: number) => `${Math.round(v)}`);
+  // L'allure se lit à l'envers (le plus rapide en haut) et sur des repères ronds : l'échelle
+  // « auto » de Recharts graduait à côté de la courbe (voir `graduationsAllure`).
+  const echelle = dataKey === "pace" ? graduationsAllure(pts.map((d) => d.pace)) : null;
+  const fmt = dataKey === "pace" ? fmtAllureMin : (v: number) => fmtNombre(v, lang, 0);
   const gid = `sd_${dataKey}`;
   return (
     <div className="rounded-2xl border border-zinc-100 bg-white p-3.5">
@@ -139,10 +96,12 @@ function Chart({ data, dataKey, label, color, unit, reversed }: { data: SeriesPo
               <stop offset="100%" stopColor={color} stopOpacity={0.03} />
             </linearGradient>
           </defs>
-          <XAxis dataKey="km" tick={{ fontSize: 10, fill: "#a1a1aa" }} tickLine={false} axisLine={false} minTickGap={34} tickFormatter={(v) => `${v}`} />
-          <YAxis width={34} reversed={reversed} domain={["auto", "auto"]} tick={{ fontSize: 10, fill: "#a1a1aa" }} tickLine={false} axisLine={false} tickFormatter={fmt} />
-          <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e4e4e7", fontSize: 12, padding: "6px 10px", boxShadow: "0 6px 16px rgba(0,0,0,.07)" }} labelFormatter={(v) => `${v} km`} formatter={(v: number) => [`${fmt(v)} ${unit}`, label]} />
-          <Area type="monotone" dataKey={dataKey} stroke={color} strokeWidth={2.2} fill={`url(#${gid})`} dot={false} isAnimationActive={false} />
+          <XAxis dataKey="km" tick={{ fontSize: 10, fill: "#a1a1aa" }} tickLine={false} axisLine={false} minTickGap={34} tickFormatter={(v: number) => fmtNombre(v, lang, 1)} />
+          {echelle
+            ? <YAxis width={34} reversed domain={echelle.domaine} ticks={echelle.ticks} interval={0} allowDataOverflow tick={{ fontSize: 10, fill: "#a1a1aa" }} tickLine={false} axisLine={false} tickFormatter={fmt} />
+            : <YAxis width={34} domain={["auto", "auto"]} tick={{ fontSize: 10, fill: "#a1a1aa" }} tickLine={false} axisLine={false} tickFormatter={fmt} />}
+          <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e4e4e7", fontSize: 12, padding: "6px 10px", boxShadow: "0 6px 16px rgba(0,0,0,.07)" }} labelFormatter={(v: number) => `${fmtNombre(v, lang, 2)} km`} formatter={(v: number) => [`${fmt(v)} ${unit}`, label]} />
+          <Area type="monotone" dataKey={dataKey} stroke={color} strokeWidth={2.2} fill={`url(#${gid})`} baseValue={echelle ? "dataMax" : undefined} dot={false} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
     </div>
@@ -161,7 +120,12 @@ function TYPE_COLOR(t: string): { bg: string; fg: string } {
   return { bg: "#d1fae5", fg: "#047857" };
 }
 
-export function SessionDetail({ user, date, dist, title, clientMode = false }: { user: string; date: string; dist?: string; title?: string; clientMode?: boolean }) {
+/**
+ * `lang` : la langue du COMPTE, lue côté serveur par la page (`getAccountLang`). L'espace
+ * coach ne la passe pas : il reste en français, sa seule langue.
+ */
+export function SessionDetail({ user, date, dist, title, clientMode = false, lang = "fr" }: { user: string; date: string; dist?: string; title?: string; clientMode?: boolean; lang?: Lang }) {
+  const t = textesDetail(lang);
   const [data, setData] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -186,10 +150,12 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
     try {
       const r = await fetch(clientMode ? "/api/activity-detail" : "/api/admin/activity-detail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: user, date, distance_km: dist ? Number(dist) : undefined }) });
       const j = await r.json();
-      if (j.error) setErr(j.error); else setData(j);
-    } catch { setErr("Impossible de charger la séance"); }
+      // Côté coureur, le message passe par son code traduit (`messageApi`) : le texte français
+      // du serveur ne s'affiche qu'à un francophone. Le coach garde le message brut.
+      if (j.error) setErr(clientMode ? messageApi(j, lang, t.echec) : j.error); else setData(j);
+    } catch { setErr(t.echec); }
     finally { setLoading(false); }
-  }, [user, date, dist, clientMode]);
+  }, [user, date, dist, clientMode, lang, t.echec]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -312,24 +278,18 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
   };
 
   const a = data?.activity ?? null;
-  const sections = a ? buildSections(a, data?.power ?? null, { gain: data?.elevGain ?? null, loss: data?.elevLoss ?? null }) : [];
   const series = data?.series ?? null;
   const laps = data?.laps ?? null;
+  const sections = a ? construireSections(a, data?.power ?? null, lang, { toursAffiches: laps && laps.length > 1 ? laps.length : null }) : [];
   const hasLapPower = !!laps?.some((l) => l.power != null);
   const zones = a && Array.isArray(a.icu_hr_zone_times) ? (a.icu_hr_zone_times as number[]) : null;
   const zTot = zones?.reduce((x, y) => x + (y || 0), 0) ?? 0;
 
   // En-tête (chiffres clés)
-  const headline: Item[] = a ? [
-    { label: "Distance", val: n(a.distance) != null ? Math.round(n(a.distance)! / 100) / 10 : "—", unit: "km" },
-    { label: "Durée", val: fmtT(n(a.moving_time)) },
-    { label: "Allure", val: n(a.average_speed) ? paceStr(n(a.average_speed)) : "—", unit: "/km" },
-    { label: "Charge", val: n(a.icu_training_load) != null ? Math.round(n(a.icu_training_load)!) : "—" },
-    { label: "FC moy", val: n(a.average_heartrate) ?? "—", unit: "bpm" },
-    { label: "D+", val: data?.elevGain ?? (n(a.total_elevation_gain) != null ? Math.round(n(a.total_elevation_gain)!) : "—"), unit: "m" },
-  ] : [];
+  const headline = a ? chiffresEnTete(a, lang) : [];
 
   const nMetrics = sections.reduce((s, sec) => s + sec.items.length, 0);
+  const nomZone = (i: number) => (t.zones[i] ? `Z${i + 1} ${t.zones[i]}` : `Z${i + 1}`);
 
   return (
     <div className="min-h-screen ">
@@ -337,12 +297,12 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
       <div className="relative overflow-hidden text-white" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
         <div className="relative z-10 mx-auto max-w-6xl px-5 py-6 sm:py-8">
           <Link href={clientMode ? "/dashboard" : "/admin/coach"} className="inline-flex items-center gap-1.5 text-sm text-white/80 hover:text-white transition-colors">
-            <ArrowLeft className="h-4 w-4" /> {clientMode ? "Retour au tableau de bord" : "Retour aux clients"}
+            <ArrowLeft className="h-4 w-4" /> {clientMode ? t.retourClient : t.retourAdmin}
           </Link>
           <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{title || (a?.name as string) || "Séance"}</h1>
-              <p className="mt-1 text-sm text-white/75 first-letter:uppercase">{new Date(date).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{title || (a?.name as string) || t.seance}</h1>
+              <p className="mt-1 text-sm text-white/75 first-letter:uppercase">{formatDateCivile(date, lang, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
             </div>
             {!clientMode && (
             <div className="flex flex-wrap items-center gap-2">
@@ -377,7 +337,7 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
 
       <div className="mx-auto max-w-6xl px-5 py-6 space-y-6">
         {loading ? (
-          <div className="flex items-center gap-2 py-16 text-zinc-400 justify-center"><Loader2 className="h-5 w-5 animate-spin" /> Chargement des données intervals.icu…</div>
+          <div className="flex items-center gap-2 py-16 text-zinc-400 justify-center"><Loader2 className="h-5 w-5 animate-spin" /> {t.chargement}</div>
         ) : err ? (
           <div className="rounded-2xl border border-red-100 bg-red-50 p-5 text-sm text-red-700">{err}</div>
         ) : a ? (
@@ -545,10 +505,10 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
 
             {/* Sections de métriques */}
             <div className="grid gap-4 lg:grid-cols-2">
-              {sections.map((sec) => (
-                <div key={sec.title} className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+              {sections.map((sec) => { const ui = SECTION_UI[sec.cle]; return (
+                <div key={sec.cle} className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
                   <div className="mb-3 flex items-center gap-2.5">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-xl text-white" style={{ background: sec.color }}><sec.icon className="h-4 w-4" /></span>
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl text-white" style={{ background: ui.color }}><ui.icon className="h-4 w-4" /></span>
                     <h2 className="font-semibold text-zinc-900">{sec.title}</h2>
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -560,21 +520,21 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
                     ))}
                   </div>
                 </div>
-              ))}
+              ); })}
             </div>
 
             {/* Zones FC */}
             {zones && zTot > 0 && (
               <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <h2 className="mb-3 font-semibold text-zinc-900">Temps par zone de fréquence cardiaque</h2>
+                <h2 className="mb-3 font-semibold text-zinc-900">{t.titreZones}</h2>
                 <div className="mb-3 flex h-4 overflow-hidden rounded-full bg-zinc-100">
-                  {zones.map((s, i) => (s > 0 ? <div key={i} style={{ width: `${(s / zTot) * 100}%`, background: ZONE_COLORS[i % ZONE_COLORS.length] }} title={`${ZONE_LABELS[i] ?? `Z${i + 1}`} : ${Math.round(s / 60)} min`} /> : null))}
+                  {zones.map((s, i) => (s > 0 ? <div key={i} style={{ width: `${(s / zTot) * 100}%`, background: ZONE_COLORS[i % ZONE_COLORS.length] }} title={`${nomZone(i)} : ${Math.round(s / 60)} min`} /> : null))}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1.5">
                   {zones.map((s, i) => (s > 0 ? (
                     <div key={i} className="flex items-center gap-1.5 text-xs text-zinc-600">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: ZONE_COLORS[i % ZONE_COLORS.length] }} />
-                      {ZONE_LABELS[i] ?? `Z${i + 1}`} · <b>{Math.round(s / 60)} min</b> ({Math.round((s / zTot) * 100)}%)
+                      {nomZone(i)} · <b>{Math.round(s / 60)} min</b> ({lang === "en" ? `${fmtNombre((s / zTot) * 100, lang, 0)}%` : `${fmtNombre((s / zTot) * 100, lang, 0)}\u202f%`})
                     </div>
                   ) : null))}
                 </div>
@@ -584,13 +544,13 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
             {/* Graphiques */}
             {series && series.length > 4 && (
               <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <h2 className="mb-3 font-semibold text-zinc-900">Courbes de la séance <span className="text-xs font-normal text-zinc-400">· axe = distance (km)</span></h2>
+                <h2 className="mb-3 font-semibold text-zinc-900">{t.titreCourbes} <span className="text-xs font-normal text-zinc-400">· {t.axeDistance}</span></h2>
                 <div className="grid gap-3 lg:grid-cols-2">
-                  <Chart data={series} dataKey="pace" label="Allure" unit="/km" color="#2563eb" reversed />
-                  <Chart data={series} dataKey="hr" label="Fréquence cardiaque" unit="bpm" color="#ef4444" />
-                  <Chart data={series} dataKey="power" label="Puissance" unit="W" color="#8b5cf6" />
-                  <Chart data={series} dataKey="cad" label="Cadence" unit="spm" color="#db2777" />
-                  <Chart data={series} dataKey="alt" label="Altitude" unit="m" color="#10b981" />
+                  <Chart data={series} dataKey="pace" label={t.allure} unit="/km" color="#2563eb" lang={lang} />
+                  <Chart data={series} dataKey="hr" label={t.courbeFc} unit="bpm" color="#ef4444" lang={lang} />
+                  <Chart data={series} dataKey="power" label={t.sPuissance} unit="W" color="#8b5cf6" lang={lang} />
+                  <Chart data={series} dataKey="cad" label={t.cadence} unit={uniteCadence(lang)} color="#db2777" lang={lang} />
+                  <Chart data={series} dataKey="alt" label={t.courbeAltitude} unit="m" color="#10b981" lang={lang} />
                 </div>
               </div>
             )}
@@ -598,37 +558,37 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
             {/* Tours / splits */}
             {laps && laps.length > 1 && (
               <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <h2 className="mb-3 font-semibold text-zinc-900">Tours / intervalles <span className="text-xs font-normal text-zinc-400">({laps.length})</span></h2>
+                <h2 className="mb-3 font-semibold text-zinc-900">{t.titreTours} <span className="text-xs font-normal text-zinc-400">({laps.length})</span></h2>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-zinc-100 text-left text-[11px] text-zinc-400 first-letter:uppercase">
                         <th className="py-2 pr-3 font-semibold">#</th>
-                        <th className="py-2 pr-3 font-semibold">Distance</th>
-                        <th className="py-2 pr-3 font-semibold">Temps</th>
-                        <th className="py-2 pr-3 font-semibold">Allure</th>
-                        <th className="py-2 pr-3 font-semibold">GAP</th>
-                        <th className="py-2 pr-3 font-semibold">FC moy</th>
-                        <th className="py-2 pr-3 font-semibold">FC max</th>
-                        <th className="py-2 pr-3 font-semibold">Cadence</th>
-                        {hasLapPower && <th className="py-2 pr-3 font-semibold">Puiss.</th>}
-                        <th className="py-2 pr-3 font-semibold">D+</th>
-                        <th className="py-2 font-semibold">Zone</th>
+                        <th className="py-2 pr-3 font-semibold">{t.distance}</th>
+                        <th className="py-2 pr-3 font-semibold">{t.colTemps}</th>
+                        <th className="py-2 pr-3 font-semibold">{t.allure}</th>
+                        <th className="py-2 pr-3 font-semibold">{t.colGap}</th>
+                        <th className="py-2 pr-3 font-semibold">{t.fcMoy}</th>
+                        <th className="py-2 pr-3 font-semibold">{t.fcMax}</th>
+                        <th className="py-2 pr-3 font-semibold">{t.cadence} <span className="font-normal">({uniteCadence(lang)})</span></th>
+                        {hasLapPower && <th className="py-2 pr-3 font-semibold">{t.colPuissance}</th>}
+                        <th className="py-2 pr-3 font-semibold">{t.dPlus}</th>
+                        <th className="py-2 font-semibold">{t.colZone}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {laps.map((l, i) => (
                         <tr key={i} className="border-b border-zinc-50 last:border-0">
                           <td className="py-2 pr-3 font-semibold text-zinc-400">{i + 1}</td>
-                          <td className="py-2 pr-3 text-zinc-800">{l.km} km</td>
+                          <td className="py-2 pr-3 text-zinc-800">{fmtNombre(l.km, lang, 2)} km</td>
                           <td className="py-2 pr-3 text-zinc-600">{fmtTm(l.dur)}</td>
-                          <td className="py-2 pr-3 font-semibold text-zinc-900">{paceStr(l.paceMps)}<span className="text-[10px] font-normal text-zinc-400">/km</span></td>
-                          <td className="py-2 pr-3 text-zinc-500">{paceStr(l.gapMps)}</td>
+                          <td className="py-2 pr-3 font-semibold text-zinc-900">{allureDepuisMps(l.paceMps)}<span className="text-[10px] font-normal text-zinc-400">/km</span></td>
+                          <td className="py-2 pr-3 text-zinc-500">{allureDepuisMps(l.gapMps)}</td>
                           <td className="py-2 pr-3 text-zinc-600">{l.hr ?? "—"}</td>
                           <td className="py-2 pr-3 text-zinc-400">{l.hrMax ?? "—"}</td>
                           <td className="py-2 pr-3 text-zinc-600">{l.cad ?? "—"}</td>
                           {hasLapPower && <td className="py-2 pr-3 text-zinc-600">{l.power != null ? `${l.power} W` : "—"}</td>}
-                          <td className="py-2 pr-3 text-zinc-400">{l.elev != null ? `${l.elev}m` : "—"}</td>
+                          <td className="py-2 pr-3 text-zinc-400">{l.elev != null ? `${fmtNombre(l.elev, lang, 0)} m` : "—"}</td>
                           <td className="py-2">{l.zone != null ? <span className="inline-block rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-white" style={{ background: ZONE_COLORS[(l.zone - 1) % ZONE_COLORS.length] }}>Z{l.zone}</span> : "—"}</td>
                         </tr>
                       ))}
@@ -639,7 +599,12 @@ export function SessionDetail({ user, date, dist, title, clientMode = false }: {
             )}
 
             <div className="flex items-center justify-between pb-4 text-[11px] text-zinc-400">
-              <span>⚡ Données live intervals.icu · {nMetrics} métriques{series ? ` · ${series.length} points de mesure` : ""}{laps ? ` · ${laps.length} tours` : ""}</span>
+              <span>{[
+                data?.origine === "seance" ? t.sourcePacevo : t.sourceIntervals,
+                fill(t.metriques, { n: nMetrics }),
+                series ? fill(t.points, { n: series.length }) : null,
+                laps ? fill(t.tours, { n: laps.length }) : null,
+              ].filter(Boolean).join(" · ")}</span>
               {!clientMode && (
               <button onClick={() => sendToAI()} disabled={analyzing} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
                 {analyzing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Relancer l&apos;analyse

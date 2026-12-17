@@ -308,7 +308,8 @@ test("un objectif de course non écrit ne se déclare pas enregistré", () => {
 
   // Et la route doit TRADUIRE cette levée, pas la laisser filer en 500 opaque.
   const route = codeNu("src/app/api/objective/route.ts");
-  assert.ok(/catch[\s\S]{0,200}status:\s*500/.test(route),
+  // 400 caractères : le `catch` écrit désormais aussi l'échec dans `error_logs` (17/12/2026).
+  assert.ok(/catch[\s\S]{0,400}status:\s*500/.test(route),
     "la route ne rattrape plus l'échec d'enregistrement de l'objectif");
 });
 

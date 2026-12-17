@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { autoCoachForUser } from "@/lib/ai/autoCoach";
+import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  GÉNÉRATION IMMÉDIATE DU PLAN — appelée à la fin de l'onboarding.
@@ -48,16 +48,10 @@ export async function POST() {
     }
   }
 
-  // La clé intervals.icu est lue ici pour la passer au générateur (poussée montre) et
-  // ne quitte jamais le serveur — elle n'apparaît dans aucune réponse.
-  const { data: creds } = await admin.from("profiles")
-    .select("intervals_athlete_id, intervals_api_key").eq("id", user.id).maybeSingle();
-
-  const r = await autoCoachForUser(admin, {
-    userId: user.id,
-    athleteId: (creds?.intervals_athlete_id as string | null) ?? null,
-    apiKey: (creds?.intervals_api_key as string | null) ?? null,
-  }).catch((e) => ({ processed: false, reason: String((e as Error).message) }));
+  // La clé intervals.icu est lue (par `replanifierApresAction`) pour la passer au générateur
+  // (poussée montre) et ne quitte jamais le serveur — elle n'apparaît dans aucune réponse.
+  // Identifiants illisibles ou exception : journalisés, et le motif rendu reste générique.
+  const r = await replanifierApresAction(admin, { userId: user.id, source: "coach-generer", url: "/api/coach/generate", apres: "une génération demandée" });
 
   // `days`/`pushed` sont des compteurs, jamais de données sensibles.
   return NextResponse.json({ ok: r.processed, ...r });

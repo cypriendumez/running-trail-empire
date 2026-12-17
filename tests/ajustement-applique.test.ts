@@ -166,7 +166,7 @@ test("la route Appliquer : Premium, rien du navigateur, et « c'est fait » seul
   assert.match(src, /exigeAcces\(supabase, user\.id, "plan_ia"\)/, "la route n'est plus réservée à Premium");
   assert.doesNotMatch(src, /req\.json\(|request\.json\(/, "la route lit de nouveau ce qu'envoie le navigateur");
   assert.match(src, /eq\("type", TYPE_PROPOSITION\)/, "la route n'applique plus la proposition mémorisée par le serveur");
-  assert.match(src, /await autoCoachForUser\(admin/, "la route ne fait plus appliquer par le moteur");
+  assert.match(src, /await replanifierApresAction\(admin/, "la route ne fait plus appliquer par le moteur");
   assert.match(src, /if \(!tenu\)/, "la route ne vérifie plus que la séance a changé");
   assert.match(src, /await ecrire\(anciens\)/, "un ajustement refusé par le moteur reste enregistré");
 });

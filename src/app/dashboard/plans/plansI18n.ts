@@ -12,6 +12,8 @@ import { PHASES_I18N, type NomPhase } from "@/lib/plans/phasesI18n";
 export type PlansDict = {
   titre: string; sousTitre: string;
   niveau: string; niveaux: Record<"debutant" | "intermediaire" | "confirme" | "elite", string>;
+  /** VMA inconnue ou à remesurer : le niveau n'est pas affiché comme mesuré (17/12/2026). */
+  niveauInconnu: string;
   volumeActuel: string; parSemaine: string; duree: string; semaines: string;
   choisir: string; retour: string;
   groupeCourse: string; groupeSansCourse: string;
@@ -76,6 +78,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     sansDemarrage: "Ce plan n'a pas de course à viser : il ne se branche pas sur le coach. C'est un repère. Ton coach, lui, prépare déjà ton calendrier.",
     volumeInconnu: "à mesurer",
     titre: "Plans d'entraînement", sousTitre: "Des plans complets, construits sur ton volume actuel et ton niveau. Ils complètent le coach : lui décide de ta séance de demain, ceux-ci montrent la trajectoire des prochains mois.",
+    niveauInconnu: "À évaluer",
     niveau: "Ton niveau", niveaux: { debutant: "Débutant", intermediaire: "Intermédiaire", confirme: "Confirmé", elite: "Élite" },
     volumeActuel: "Ton volume actuel", parSemaine: "km/sem", duree: "Durée", semaines: "semaines",
     choisir: "Voir le plan", retour: "Tous les plans",
@@ -131,6 +134,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     sansDemarrage: "This plan has no race to aim for, so it does not connect to the coach. It is a guide. Your coach already prepares your calendar.",
     volumeInconnu: "not measured yet",
     titre: "Training plans", sousTitre: "Complete plans built on YOUR current volume and level. They complement the coach: it decides tomorrow's session, these show the months ahead.",
+    niveauInconnu: "To be assessed",
     niveau: "Your level", niveaux: { debutant: "Beginner", intermediaire: "Intermediate", confirme: "Advanced", elite: "Elite" },
     volumeActuel: "Your current volume", parSemaine: "km/wk", duree: "Length", semaines: "weeks",
     choisir: "View plan", retour: "All plans",
@@ -186,6 +190,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     sansDemarrage: "Dieser Plan hat keinen Wettkampf als Ziel und wird daher nicht mit dem Coach verbunden. Er dient zur Orientierung. Dein Coach bereitet deinen Kalender bereits vor.",
     volumeInconnu: "noch nicht gemessen",
     titre: "Trainingspläne", sousTitre: "Vollständige Pläne, gebaut auf DEINEM aktuellen Umfang und Niveau. Sie ergänzen den Coach: er entscheidet über morgen, diese zeigen die nächsten Monate.",
+    niveauInconnu: "Noch offen",
     niveau: "Dein Niveau", niveaux: { debutant: "Anfänger", intermediaire: "Fortgeschritten", confirme: "Erfahren", elite: "Elite" },
     volumeActuel: "Dein aktueller Umfang", parSemaine: "km/Wo", duree: "Dauer", semaines: "Wochen",
     choisir: "Plan ansehen", retour: "Alle Pläne",
@@ -241,6 +246,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     sansDemarrage: "Este plan no tiene carrera a la que apuntar: no se conecta con el entrenador. Es una referencia. Tu entrenador ya prepara tu calendario.",
     volumeInconnu: "por medir",
     titre: "Planes de entrenamiento", sousTitre: "Planes completos construidos sobre TU volumen actual y tu nivel. Complementan al entrenador: él decide la sesión de mañana, estos muestran los próximos meses.",
+    niveauInconnu: "Por evaluar",
     niveau: "Tu nivel", niveaux: { debutant: "Principiante", intermediaire: "Intermedio", confirme: "Avanzado", elite: "Élite" },
     volumeActuel: "Tu volumen actual", parSemaine: "km/sem", duree: "Duración", semaines: "semanas",
     choisir: "Ver el plan", retour: "Todos los planes",
@@ -296,6 +302,7 @@ export const PLANS_I18N: Record<Lang, PlansDict> = {
     sansDemarrage: "Este plano não tem prova como alvo: não se liga ao treinador. É uma referência. O teu treinador já prepara o teu calendário.",
     volumeInconnu: "por medir",
     titre: "Planos de treino", sousTitre: "Planos completos construídos sobre O TEU volume atual e o teu nível. Complementam o treinador: ele decide a sessão de amanhã, estes mostram os próximos meses.",
+    niveauInconnu: "A avaliar",
     niveau: "O teu nível", niveaux: { debutant: "Iniciante", intermediaire: "Intermédio", confirme: "Avançado", elite: "Elite" },
     volumeActuel: "O teu volume atual", parSemaine: "km/sem", duree: "Duração", semaines: "semanas",
     choisir: "Ver o plano", retour: "Todos os planos",

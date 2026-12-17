@@ -16,6 +16,7 @@ export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendPlanSemaineEmail } from "@/lib/notify/planSemaine";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 export async function GET(req: Request) {
   const secret = req.headers.get("authorization")?.replace("Bearer ", "");
@@ -42,7 +43,10 @@ export async function GET(req: Request) {
   const admin = createAdminClient();
   const { data: profiles, error } = await admin
     .from("profiles").select("id").eq("onboarding_completed", true);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await journaliserEchec(admin, { source: "plan-semaine", url: "/api/cron/plan-semaine", message: `Liste des athlètes illisible, aucun e-mail : ${error.code ?? "?"} ${causeStable(error)}` });
+    return NextResponse.json({ error: "athletes_illisibles" }, { status: 500 });
+  }
 
   // Le lundi de la semaine qui commence. Un appel forcé un autre jour part du lundi
   // PRÉCÉDENT, pour que le tableau corresponde à la semaine en cours.
@@ -53,7 +57,11 @@ export async function GET(req: Request) {
   const resultats: { userId: string; sent: boolean; skipped?: string }[] = [];
   for (const p of profiles ?? []) {
     const r = await sendPlanSemaineEmail(admin, { userId: p.id as string, lundi: dateLundi, blanc })
-      .catch((e) => ({ sent: false, skipped: String((e as Error).message) }));
+      .catch(async (e: unknown) => {
+        // `sendPlanSemaineEmail` ne doit jamais lever : s'il le fait, c'est un défaut à voir.
+        await journaliserEchec(admin, { source: "plan-semaine", userId: p.id as string, url: "/api/cron/plan-semaine", message: `Envoi du plan de la semaine en exception : ${causeStable(e)}` });
+        return { sent: false, skipped: "exception" };
+      });
     resultats.push({ userId: p.id as string, ...r });
   }
 

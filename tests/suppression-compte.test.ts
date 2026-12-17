@@ -157,5 +157,14 @@ test("cinq langues complètes, mêmes sections, et aucun magasin ni système de 
   }
 });
 
+test("la page Profil renvoie au bouton de suppression de l'app, pas à un e-mail (App Store 5.1.1(v), 17/12/2026)", () => {
+  // Vu sur pacevo.fr le 17/12 : « pour supprimer ton compte, écris à … — suppression sous 30 jours ».
+  // Apple refuse une application dont le compte ne se supprime que par e-mail.
+  const profil = code("src/components/profile/ProfileSettings.tsx");
+  assert.match(profil, /tr\("gdpr\.delPre"\)\}<Link href="\/dashboard\/settings\?onglet=compte"/, "le profil ne renvoie plus au bouton de suppression");
+  assert.doesNotMatch(profil, /gdpr\.delPre"\)\}<b>\{EDITEUR\.email\}/, "le profil renvoie de nouveau à un e-mail");
+  assert.doesNotMatch(profil, /sous 30 jours|within 30 days/, "le profil promet encore une suppression sous 30 jours");
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }

@@ -19,7 +19,7 @@ import { mentionIa } from "@/lib/ai/mentionIa";
 
 const BASE = "https://intervals.icu/api/v1";
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const gUrl = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
+const gUrl = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`; // clé dans l'en-tête `x-goog-api-key`, jamais dans l'URL
 
 const n = (v: unknown): number | null => (typeof v === "number" && isFinite(v) ? v : null);
 const pace = (mps: number | null) => (mps && mps > 0.3 ? `${Math.floor(1000 / 60 / mps)}'${String(Math.round(((1000 / 60 / mps) % 1) * 60)).padStart(2, "0")}` : "?");
@@ -54,7 +54,7 @@ function enforceQuality(week: Record<string, unknown>[], wp: AthleteContext["wee
 
 async function gem(model: string, parts: string[], cfg: Record<string, unknown>): Promise<string> {
   const r = await fetch(gUrl(model), {
-    method: "POST", headers: { "Content-Type": "application/json" },
+    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY ?? "" },
     body: JSON.stringify({ contents: parts.map((text) => ({ role: "user", parts: [{ text }] })), generationConfig: cfg }),
     signal: AbortSignal.timeout(240000),
   });

@@ -9,7 +9,7 @@ import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`; // clé dans l'en-tête `x-goog-api-key`, jamais dans l'URL
 
 // POST /api/admin/coach-analyze {user_id} — analyse IA d'un client + séance proposée.
 export async function POST(req: Request) {
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   const weekKm = w.filter((x) => new Date(x.date).getTime() > Date.now() - 7 * 86400000).reduce((s, x) => s + (x.distance_km ?? 0), 0);
   const km14 = recent.reduce((s, x) => s + (x.distance_km ?? 0), 0);
   const fmtP = (pace?: number) => (pace ? `${Math.floor(pace)}'${String(Math.round((pace % 1) * 60)).padStart(2, "0")}` : "?");
-  const sessionsTxt = recent.map((x) => `${x.date} · ${x.title ?? x.type} : ${x.distance_km ?? "?"} km, allure ${fmtP(x.avg_pace_min_km)}/km, FC ${x.avg_hr ?? "?"}/${x.max_hr ?? "?"}, cadence ${x.avg_cadence_spm ?? "?"} spm, foulée ${x.stride_length_m ?? "?"} m, charge ${x.tss ?? "?"}, D+${x.elevation_gain_m ?? 0} m`).join("\n  ") || "aucune séance récente";
+  const sessionsTxt = recent.map((x) => `${x.date} · ${x.title ?? x.type} : ${x.distance_km ?? "?"} km, allure ${fmtP(x.avg_pace_min_km)}/km, FC ${x.avg_hr ?? "?"}/${x.max_hr ?? "?"}, cadence ${x.avg_cadence_spm ?? "?"} spm, foulée ${x.stride_length_m ?? "?"} m, charge ${x.tss ?? "?"}, D+${x.elevation_gain_m ?? "?"} m`).join("\n  ") || "aucune séance récente";
   const tss14 = recent.reduce((s, x) => s + (x.tss ?? 0), 0);
   const daysToRace = plan?.race_date ? Math.ceil((new Date(plan.race_date).getTime() - Date.now()) / 86400000) : null;
   const memo = (memoRes.data ?? []) as { data?: { date?: string; analysis?: string } }[];
@@ -80,7 +80,7 @@ Réponds UNIQUEMENT en JSON valide :
   try {
     const res = await fetch(GEMINI_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY ?? "" },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 800, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } } }),
     });
     if (!res.ok) return NextResponse.json({ error: res.status === 429 ? "Quota IA atteint" : `IA indisponible (${res.status})` }, { status: 502 });

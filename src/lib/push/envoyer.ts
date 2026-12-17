@@ -2,7 +2,7 @@ import webpush from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { configApns, envoyerApns } from "@/lib/push/apns";
-import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 /**
  * ENVOI D'UNE NOTIFICATION PUSH À UN ATHLÈTE — LA PORTE UNIQUE.
@@ -38,9 +38,15 @@ function configurer(): boolean {
 export async function envoyerPush(userId: string, charge: ChargePush): Promise<{ envoyes: number; morts: number }> {
   if (!userId) return { envoyes: 0, morts: 0 };
   // Les deux canaux sont indépendants : le navigateur (VAPID) et l'appli iPhone (Apple).
+  // Une exception d'un canal ne fait pas tomber l'autre, mais elle va au journal (17/12/2026) :
+  // avalée, une configuration cassée privait tout le monde de notifications sans un mot.
+  const canal = (source: string) => async (e: unknown) => {
+    await journaliserEchecUneFois(null, { source, userId, message: `Notification non envoyée (exception) : ${causeStable(e)}` });
+    return { envoyes: 0, morts: 0 };
+  };
   const [web, natif] = await Promise.all([
-    envoyerPushWeb(userId, charge).catch(() => ({ envoyes: 0, morts: 0 })),
-    envoyerPushNatif(userId, charge).catch(() => ({ envoyes: 0, morts: 0 })),
+    envoyerPushWeb(userId, charge).catch(canal("push_web")),
+    envoyerPushNatif(userId, charge).catch(canal("push_natif")),
   ]);
   return { envoyes: web.envoyes + natif.envoyes, morts: web.morts + natif.morts };
 }
@@ -84,7 +90,11 @@ async function envoyerPushWeb(userId: string, charge: ChargePush): Promise<{ env
     .from("push_subscriptions")
     .select("endpoint, p256dh, auth")
     .eq("user_id", userId);
-  if (error || !data?.length) return { envoyes: 0, morts: 0 };
+  if (error) {
+    await journaliserEchecUneFois(admin, { source: "push_web", userId, message: `Abonnements illisibles : ${error.code ?? "?"} ${causeStable(error)}` });
+    return { envoyes: 0, morts: 0 };
+  }
+  if (!data?.length) return { envoyes: 0, morts: 0 };
 
   const payload = JSON.stringify({
     title: charge.title,
@@ -111,7 +121,10 @@ async function envoyerPushWeb(userId: string, charge: ChargePush): Promise<{ env
           // d'écrire à un endpoint mort à chaque envoi, en silence).
           const { error: eSuppr } = await admin.from("push_subscriptions").delete().eq("endpoint", s.endpoint as string);
           if (eSuppr) console.error("[push] suppression d'un abonnement mort échouée :", eSuppr.message);
+          return;
         }
+        // Tout autre refus (clés VAPID, service du navigateur) : une ligne par jour et par cause.
+        await journaliserEchecUneFois(admin, { source: "push_web", userId, message: `Le service du navigateur refuse la notification : ${code ?? "?"} ${causeStable(e)}` });
       }
     }),
   );

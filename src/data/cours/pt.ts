@@ -373,7 +373,7 @@ export const UI_PT: CoursUI = {
   askCoach: "Aprofundar com o coach",
   askCoachQuestion: "Explica-me o essencial do capítulo «{chapter}» e aplica-o ao meu perfil e ao meu treino atual.",
   whyLabel: "Porquê?", repereLabel: "Referências:", persoLabel: "Para ti:",
-  objectifLabel: "No fim deste capítulo saberás", erreursLabel: "Os erros clássicos", actionLabel: "Para fazer esta semana", sourcesLabel: "Fontes (PubMed)",
+  objectifLabel: "No fim deste capítulo saberás:", erreursLabel: "Os erros clássicos", actionLabel: "Para fazer esta semana", sourcesLabel: "Fontes (PubMed)",
   progression: { lu: "Lido", marquer: "Marcar como lido", marque: "Capítulo lido", compteur: "{n}/{total} capítulos lidos" },
   perso: {
     vma: "VAM {vma} km/h → o teu ritmo de VAM ≈ {pace}/km",

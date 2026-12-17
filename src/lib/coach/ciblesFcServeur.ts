@@ -12,6 +12,7 @@ import { referencesFc, ciblesFcAthlete, premierJourFootingsFc, estTypeDur, maxDe
 import { isRun } from "@/lib/intervals/sport";
 import { previsionsServeur } from "@/lib/weather/meteoServeur";
 import { repereDuJourCoureur } from "@/lib/time/fuseau";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 type Lecteur = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -90,7 +91,13 @@ export async function ciblesFcPour(sb: Lecteur, userId: string, maintenant = rep
       lireFootingsFc(sb, userId, maintenant),
     ]);
     // Supabase RETOURNE son erreur : une lecture ratée ne doit pas fabriquer des cibles.
-    if (profil.error || base.error || fcMax.error || footings.error) return null;
+    // ⚠️ Mais elle ne se tait plus (17/12/2026) : `null` envoie la séance SANS cible de FC à la
+    // montre, exactement comme pour un coureur sans référence — personne ne voyait la différence.
+    const panne = profil.error ?? base.error ?? fcMax.error ?? footings.error;
+    if (panne) {
+      await journaliserEchecUneFois(null, { source: "cibles-fc", userId, message: `Cibles de FC non calculées, lecture en panne : ${panne.code ?? "?"} ${causeStable(panne)}` });
+      return null;
+    }
     const p = (profil.data ?? null) as Record<string, unknown> | null;
     const b = (base.data ?? null) as Record<string, unknown> | null;
     const garmin = (p?.garmin_metrics ?? null) as Record<string, unknown> | null;
@@ -109,7 +116,8 @@ export async function ciblesFcPour(sb: Lecteur, userId: string, maintenant = rep
     const froid = lat != null && lon != null ? airFroid((await previsionsServeur(lat, lon, { userId, url: "ciblesFc" })).days) : false;
     const refs = avecSaison(refs0, await picsSaison(sb, userId, maintenant), froid);
     return ciblesFcAthlete(refs, fcs);
-  } catch {
+  } catch (e) {
+    await journaliserEchecUneFois(null, { source: "cibles-fc", userId, message: `Cibles de FC non calculées (exception) : ${causeStable(e)}` });
     return null;
   }
 }

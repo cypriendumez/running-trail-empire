@@ -426,7 +426,7 @@ async function main() {
     // La politique (§5) annonce « ton prénom s'il figure dans ton profil » : le repli de l'e-mail
     // (`email.split("@")[0]`) envoyait une partie de l'adresse à Apple sans le dire.
     const src = codeOf("src/lib/notify/planReady.ts");
-    const appel = src.slice(src.indexOf("void envoyerPush("), src.indexOf("}).catch(", src.indexOf("void envoyerPush(")));
+    const appel = src.slice(src.indexOf("await envoyerPush("), src.indexOf("}).catch(", src.indexOf("await envoyerPush(")));
     assert.ok(appel.length > 0, "l'envoi de la notification a disparu de planReady");
     assert.doesNotMatch(appel, /firstName|email/, "la notification reprend un prénom tiré de l'adresse");
     assert.match(appel, /body: prenomProfil \? `\$\{prenomProfil\}, ta séance du jour t'attend\.` : "Ta séance du jour t'attend\.",/);

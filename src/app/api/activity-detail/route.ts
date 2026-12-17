@@ -40,14 +40,17 @@ async function fromWorkout(admin: ReturnType<typeof createAdminClient>, userId: 
     // 165 »). Ici, dans le repli — une séance absente d'intervals.icu — on ne connaît
     // que le CANAL d'entrée. Le montrer comme un appareil afficherait
     // « Appareil : GARMIN_CONNECT », qui n'est le nom d'aucune montre. Une séance au
-    // téléphone, elle, dit vrai : l'appareil EST le téléphone.
-    device_name: w.source === "phone_gps" ? "Téléphone (GPS)" : null,
+    // téléphone, elle, dit vrai : l'appareil EST le téléphone. Il part en CODE, que l'écran
+    // traduit (« Phone (GPS) » pour un anglophone), pas en français écrit ici.
+    device_name: null,
+    appareil: w.source === "phone_gps" ? "telephone_gps" : null,
   };
-  return { activity, series: null, power: null, laps: null, elevGain: w.elevation_gain_m ?? null, elevLoss: w.elevation_loss_m ?? null };
+  // `origine` : l'écran ne doit pas signer « données intervals.icu » une séance qui n'en vient pas.
+  return { activity, series: null, power: null, laps: null, origine: "seance" as const };
 }
 
 // POST /api/activity-detail {date, distance_km}  (version CLIENT : l'athlète connecté voit SA séance)
-// → { activity, series, power, laps, elevGain, elevLoss }
+// → { activity, series, power, laps, origine? }
 export async function POST(req: Request) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
@@ -67,7 +70,7 @@ export async function POST(req: Request) {
   const KEY = ids?.apiKey;
   if (!ATH || !KEY) {
     const fb = await fromWorkout(admin, user.id, date.slice(0, 10), distance_km);
-    return fb ? NextResponse.json(fb) : NextResponse.json({ error: "Connecte ta montre (intervals.icu) pour le détail complet." }, { status: 503 });
+    return fb ? NextResponse.json(fb) : NextResponse.json({ error: "Connecte ta montre (intervals.icu) pour le détail complet.", code: "montre_requise" }, { status: 503 });
   }
 
   const day = date.slice(0, 10);
@@ -75,11 +78,11 @@ export async function POST(req: Request) {
 
   try {
     const listRes = await fetchIntervals(`${BASE}/athlete/${ATH}/activities?oldest=${day}&newest=${day}`, { headers: auth, signal: AbortSignal.timeout(20000) });
-    if (!listRes.ok) return NextResponse.json({ error: `Intervals.icu HTTP ${listRes.status}` }, { status: 502 });
+    if (!listRes.ok) return NextResponse.json({ error: `Intervals.icu HTTP ${listRes.status}`, code: "lecture" }, { status: 502 });
     const list = await listRes.json();
     if (!Array.isArray(list) || list.length === 0) {
       const fb = await fromWorkout(admin, user.id, day, distance_km);
-      return fb ? NextResponse.json(fb) : NextResponse.json({ error: "Activité introuvable" }, { status: 404 });
+      return fb ? NextResponse.json(fb) : NextResponse.json({ error: "Activité introuvable", code: "introuvable" }, { status: 404 });
     }
     let matched = list[0];
     if (distance_km != null && list.length > 1) {
@@ -120,7 +123,6 @@ export async function POST(req: Request) {
 
     let series: SeriesPoint[] | null = null;
     let power: { avg: number; max: number; np: number | null } | null = null;
-    let elevGain: number | null = null, elevLoss: number | null = null;
     if (streamRes && streamRes.ok) {
       const streams = await streamRes.json();
       if (Array.isArray(streams)) {
@@ -171,26 +173,18 @@ export async function POST(req: Request) {
             }
             power = { avg: Math.round(avg), max: Math.round(max), np: np != null ? Math.round(np) : null };
           }
-          const alt = S.altitude;
-          if (Array.isArray(alt) && alt.length > 10) {
-            const W = 5;
-            const sm: number[] = [];
-            for (let i = 0; i < alt.length; i++) {
-              let s = 0, c = 0;
-              for (let j = Math.max(0, i - W); j <= Math.min(alt.length - 1, i + W); j++) { const v = alt[j]; if (typeof v === "number" && isFinite(v)) { s += v; c++; } }
-              if (c) sm.push(s / c);
-            }
-            if (sm.length > 10) {
-              let g = 0, l = 0, ref: number | null = null;
-              for (const v of sm) { if (ref == null) { ref = v; continue; } if (v >= ref + 0.5) { g += v - ref; ref = v; } else if (v <= ref - 0.5) { l += ref - v; ref = v; } }
-              elevGain = Math.round(g); elevLoss = Math.round(l);
-            }
-          }
+          // ⚠️ PLUS DE DÉNIVELÉ RECALCULÉ ICI (17/12/2026). Le recalcul sur le flux d'altitude
+          // lissé passait devant celui d'intervals.icu : la page de séance affichait « D+ 33 m »
+          // en haut et « 72 m » plus bas et dans la liste. Une seule source, celle que la synchro
+          // range dans `workouts` (`deniveleSeance`, lib/activities/detailSeance). Si elle est
+          // fausse, c'est à la synchro de la corriger, pour tous les écrans à la fois.
+          // (Le recalcul se voulait plus proche de Garmin que la correction d'altitude
+          // d'intervals.icu ; cela n'a jamais été mesuré, et il ne servait qu'à cette page.)
         }
       }
     }
 
-    return NextResponse.json({ activity, series, power, laps, elevGain, elevLoss });
+    return NextResponse.json({ activity, series, power, laps });
   } catch (e) {
     const fb = await fromWorkout(admin, user.id, day, distance_km).catch(() => null);
     if (fb) return NextResponse.json(fb);

@@ -227,7 +227,7 @@ test("la vitesse se mesure au chrono visé quand il existe", () => {
   const ambitieux = formeAu(seances(12, 10), 17, 80, 80, { distanceKm: 10, targetSeconds: 1700 });
   const modeste = formeAu(seances(12, 10), 17, 80, 80, { distanceKm: 10, targetSeconds: 3600 });
   assert.notEqual(ambitieux.speed, sansCible.speed, "le chrono visé ne change rien à l'axe vitesse");
-  assert.ok(modeste.speed >= ambitieux.speed,
+  assert.ok(modeste.speed! >= ambitieux.speed!,
     `un objectif plus modeste doit être plus facilement atteint : ${modeste.speed} vs ${ambitieux.speed}`);
 });
 
@@ -244,7 +244,7 @@ test("tous les axes restent bornés entre 0 et 100, quoi qu'on envoie", () => {
   ];
   for (const f of cas) {
     for (const [k, v] of Object.entries({ total: f.total, endurance: f.endurance, speed: f.speed, recovery: f.recovery, regularity: f.regularity })) {
-      if (v === null && (k === "recovery" || k === "regularity")) continue;
+      if (v === null && (k === "recovery" || k === "regularity" || k === "speed")) continue; // vitesse absente sans VMA (17/12/2026)
       assert.ok(v != null && sain(v) && v >= 0 && v <= 100, `${k} vaut ${v}`);
     }
   }

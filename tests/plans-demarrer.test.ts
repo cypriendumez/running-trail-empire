@@ -125,5 +125,15 @@ test("les nouveaux libellés existent et sont remplis dans les cinq langues", ()
   }
 });
 
+test("sans VMA, le niveau s'affiche « à évaluer », jamais « Débutant » inventé (17/12/2026)", () => {
+  // Vu sur pacevo.fr le 17/12 : « Ton niveau : Débutant » pour un coureur à 16'07 au 5 km,
+  // dont la VMA était « à remesurer ». Le plan reste bâti prudemment, l'écran ne ment plus.
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) assert.ok(PLANS_I18N[l].niveauInconnu, `niveauInconnu manque en ${l}`);
+  const page = code("src/app/dashboard/plans/page.tsx");
+  assert.match(page, /niveauConnu=\{vma != null\}/, "la page ne dit plus si le niveau est mesuré");
+  const vue = code("src/app/dashboard/plans/PlansView.tsx");
+  assert.match(vue, /niveauConnu \? t\.niveaux\[niveau\] : t\.niveauInconnu/, "la vue affiche le niveau par défaut comme une mesure");
+});
+
 console.log(`\n${passed} test(s) de démarrage des plans passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }

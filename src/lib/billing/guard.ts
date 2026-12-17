@@ -14,6 +14,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { accesDe, peut, motifRefus, COLONNES_ACCES, type Capacite, type EtatAcces } from "@/lib/billing/access";
 import { consommerAppelIA } from "@/lib/billing/aiQuota";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 // Réexporté pour que les appelants n'aient qu'un import à faire.
 export { COLONNES_ACCES };
@@ -48,7 +49,12 @@ export async function exigeAcces(
    * la facture reste bornée ; c'est la cécité qu'on corrige ici.
    */
   const { data, error: eProfil } = await supabase.from("profiles").select(COLONNES_ACCES).eq("id", userId).maybeSingle();
-  if (eProfil) console.error("[accès] profil illisible, repli sur l'essai :", eProfil.message);
+  // La console ne suffisait pas : personne ne la lit. Une ligne par compte et par jour dans
+  // `error_logs` (cette porte est franchie à chaque appel d'une route payante).
+  if (eProfil) {
+    console.error("[accès] profil illisible, repli sur l'essai :", eProfil.message);
+    await journaliserEchecUneFois(null, { source: "acces", userId, message: `Profil illisible, repli sur l'essai : ${eProfil.code ?? "?"} ${causeStable(eProfil)}` });
+  }
   const acces = accesDe(data as { created_at?: string | null; subscription_tier?: string | null } | null);
 
   // ── PLAFOND JOURNALIER ──────────────────────────────────────────────────────

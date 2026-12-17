@@ -61,8 +61,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Non configuré" }, { status: 503 });
   }
 
-  const livraison = lireLivraison(await req.json().catch(() => null));
-  if (!livraison) return NextResponse.json({ error: "Format inattendu" }, { status: 400 });
+  // ⚠️ CORPS ILLISIBLE OU INATTENDU (17/12/2026). Toute réponse hors 2xx fait renvoyer l'alerte.
+  //  · JSON illisible : souvent un corps TRONQUÉ en route — le renvoi peut réussir → 400.
+  //  · JSON lisible, secret JUSTE, mais sans `events` : c'est intervals.icu qui a changé son
+  //    format. Le renvoyer ne changera rien : on acquitte (200) et on le JOURNALISE, sinon plus
+  //    aucune alerte ne passerait sans que personne le sache.
+  //  · Sans secret valable (robot, curieux) : 400, sans rien écrire.
+  const corps: unknown = await req.json().catch(() => undefined);
+  if (corps === undefined) return NextResponse.json({ error: "Corps illisible" }, { status: 400 });
+  const livraison = lireLivraison(corps);
+  if (!livraison) {
+    const secretRecu = corps && typeof corps === "object" ? (corps as { secret?: unknown }).secret : undefined;
+    if (!secretValide(secretRecu, attendu)) return NextResponse.json({ error: "Format inattendu" }, { status: 400 });
+    await journaliserEchecUneFois(null, { source: "intervals-webhook", url: ROUTE, message: "Alerte intervals.icu au format inattendu (sans liste « events ») : acquittée, non traitée" });
+    return NextResponse.json({ ok: false, error: "Format inattendu" }, { status: 200 });
+  }
   if (!secretValide(livraison.secret, attendu)) {
     // Seul symptôme d'un secret désaccordé entre intervals.icu et Vercel : sans cette ligne,
     // chaque alerte serait refusée sans que personne le sache. Le panneau regroupe sur le
@@ -87,9 +100,15 @@ export async function POST(req: Request) {
     .select("id, intervals_athlete_id, intervals_api_key").in("intervals_athlete_id", variantes);
   if (error) {
     // Sans les profils, aucune alerte ne trouve son athlète : qu'intervals.icu la renvoie.
-    if (estErreurTransitoire(error, status)) console.warn("[webhook/intervals] profils injoignables :", error.message);
-    else await journaliser(null, `Alerte intervals.icu : profils illisibles (${error.code ?? "?"} ${error.message})`, {});
-    return NextResponse.json({ error: "Base indisponible" }, { status: 503 });
+    // ⚠️ 503 SEULEMENT SI RÉESSAYER PEUT RÉUSSIR (17/12/2026) : un refus durable (colonne,
+    // droits) répondait 503 lui aussi, et intervals.icu renvoyait l'alerte pour rien. Il est
+    // journalisé et acquitté ; la synchro de fond (AutoSync, balayage) rattrape la séance.
+    if (estErreurTransitoire(error, status)) {
+      console.warn("[webhook/intervals] profils injoignables :", error.message);
+      return NextResponse.json({ error: "Base indisponible" }, { status: 503 });
+    }
+    await journaliser(null, `Alerte intervals.icu : profils illisibles, alerte acquittée (${error.code ?? "?"} ${causeStable(error)})`, {});
+    return NextResponse.json({ ok: false, error: "Base indisponible" }, { status: 200 });
   }
 
   const bilans: Bilan[] = [];

@@ -7,7 +7,7 @@ import { setRaceObjective, predictTargetSeconds } from "@/lib/coach/objective";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { prioriteDe } from "@/lib/coach/saison";
 import { objectifEnCours } from "@/lib/coach/prochaineCourse";
-import { autoCoachForUser } from "@/lib/ai/autoCoach";
+import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 // POST /api/calendar-entry — le client ajoute une note ou une course planifiée à un jour.
@@ -118,13 +118,7 @@ export async function PATCH(req: Request) {
     await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `Priorité de course non enregistrée : ${causeStable(error)}` });
     return NextResponse.json({ error: "Priorité non enregistrée. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
   }
-  const { data: creds } = await admin.from("profiles").select("intervals_athlete_id, intervals_api_key").eq("id", user.id).maybeSingle();
-  await autoCoachForUser(admin, {
-    userId: user.id,
-    athleteId: (creds?.intervals_athlete_id as string | null) ?? null,
-    apiKey: (creds?.intervals_api_key as string | null) ?? null,
-    notify: false,
-  }).catch(() => { /* le cron rattrapera */ });
+  await replanifierApresAction(admin, { userId: user.id, source: "calendrier", url: "/api/calendar-entry", apres: "un changement de priorité", notify: false });
   return NextResponse.json({ ok: true, priorite: data.priorite });
 }
 

@@ -49,8 +49,11 @@ const ICONE: Record<CleProgramme, typeof Gauge> = {
   debutant: Footprints, vitesse: Zap, blessure: HeartPulse, poids: Scale,
 };
 
-export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chronosEstimes, vma, formule }: {
+export function PlansView({ niveau, niveauConnu = true, volumeKm, aujourdhui, objectifActuel, chronosEstimes, vma, formule }: {
   niveau: Niveau;
+  /** `false` : VMA inconnue ou à remesurer. Le plan reste bâti prudemment (débutant), mais l'écran
+   *  ne l'annonce pas comme le niveau du coureur (« Débutant » pour un 16'07 au 5 km, 17/12/2026). */
+  niveauConnu?: boolean;
   /** Volume hebdomadaire réel (médiane) ; `null` = l'historique ne permet pas de conclure. */
   volumeKm: number | null;
   /** Jour civil du coureur (serveur) : la date de course proposée en part. */
@@ -87,7 +90,7 @@ export function PlansView({ niveau, volumeKm, aujourdhui, objectifActuel, chrono
           <dl className="flex items-stretch gap-6 sm:gap-8">
             <div>
               <dt className="text-[13px] text-zinc-500">{t.niveau}</dt>
-              <dd className="mt-0.5 text-lg font-semibold text-zinc-900">{t.niveaux[niveau]}</dd>
+              <dd className="mt-0.5 text-lg font-semibold text-zinc-900">{niveauConnu ? t.niveaux[niveau] : t.niveauInconnu}</dd>
             </div>
             <span aria-hidden className="w-px bg-zinc-200" />
             <div>

@@ -128,7 +128,7 @@ test("la carte du rail montre les trois composantes, plus la phrase de l'en-têt
   assert.ok(rail.length > 0, "carte du rail introuvable");
   assert.doesNotMatch(rail, /readiness\.tagline/, "la carte répète de nouveau la phrase de l'en-tête");
   for (const c of ["precision", "consistency", "recovery"]) assert.ok(rail.includes(`["dash.discipline.${c}", disc.${c}]`), `composante ${c} absente de la carte`);
-  assert.match(rail, /valeur == null \? "—" : `\$\{valeur\} %`/, "une composante sans mesure s'affiche comme un nombre");
+  assert.match(rail, /valeur == null \? "—" : pourcent\(valeur, lang\)/, "une composante sans mesure s'affiche comme un nombre");
   for (const lang of ["fr", "en", "de", "es", "pt"] as const) assert.ok((T[lang] as Record<string, string>)["dash.discipline.absent"], `dash.discipline.absent manque en ${lang}`);
 });
 
@@ -220,12 +220,37 @@ test("la fenêtre de 14 jours se compte en jours civils de l'athlète", () => {
   assert.doesNotMatch(codeNu("src/lib/dashboard/discipline.ts"), /now - new Date\(w\.date\)/, "la fenêtre suit de nouveau l'horloge de la machine");
 });
 
+test("l'analyse IA d'une autre langue n'est pas montrée sous l'interface (17/12/2026)", () => {
+  // Vu le 17/12 : interface passée en anglais, analyse mémorisée en français, montrée telle quelle.
+  const seances = [{ id: "w1", date: "2026-12-15", distance_km: 10, title: "Footing" }];
+  const fr = [{ body: "Tu as couru 10 km.", data: { workout_id: "w1", lang: "fr" } }];
+  assert.equal(derniereAnalyse(seances as never, fr, "en")?.texte, null, "une analyse française montrée sous l'interface anglaise");
+  assert.equal(derniereAnalyse(seances as never, fr, "fr")?.texte, "Tu as couru 10 km.");
+  // Les analyses d'avant le champ `lang` restent montrées (aucune n'est perdue).
+  assert.equal(derniereAnalyse(seances as never, [{ body: "Ancienne.", data: { workout_id: "w1" } }], "en")?.texte, "Ancienne.");
+  const route = codeNu("src/app/api/ai/analyse-seance/route.ts");
+  assert.match(route, /memoAutreLangue/, "la route resservait une analyse d'une autre langue");
+  assert.match(route, /!memoAutreLangue && \(memoComplet/, "le cache ne vérifie plus la langue avant de resservir");
+});
+
+test("score de forme : une VMA à remesurer laisse la vitesse ABSENTE, pas à 0 % (17/12/2026)", () => {
+  // Vu en production le 17/12 : après la règle VMA du 16/12 (reprise, test périmé), la carte
+  // affichait « Vitesse 0 % », « À travailler : Vitesse 0 % », et le total tombait à 49.
+  const w = Array.from({ length: 12 }, (_, i) => ({ date: `2026-10-${String(10 + i * 2).padStart(2, "0")}`, sport: "run", distance_km: 12 }));
+  const sansVma = computeForme(w, 0, 60, 40, { distanceKm: 5, targetSeconds: 960 }, "2026-11-06");
+  assert.equal(sansVma.speed, null, "une VMA inconnue a produit une vitesse chiffrée");
+  assert.equal(sansVma.total, Math.round((sansVma.endurance + 60 + 40) / 3), `total ${sansVma.total} : la vitesse absente a pesé dans la moyenne`);
+  const sansObjectif = computeForme(w, 0, null, null, null, "2026-11-06");
+  assert.equal(sansObjectif.speed, null);
+  assert.equal(sansObjectif.total, sansObjectif.endurance);
+});
+
 test("score de forme : une composante absente est écartée de la moyenne, pas comptée zéro", () => {
   const w = Array.from({ length: 12 }, (_, i) => ({ date: `2026-10-${String(10 + i * 2).padStart(2, "0")}`, sport: "run", distance_km: 12 }));
   const sans = computeForme(w, 18, null, null, null, "2026-11-06");
-  assert.equal(sans.total, Math.round((sans.endurance + sans.speed) / 2), `total ${sans.total} : les absentes ont tiré la moyenne vers le bas`);
+  assert.equal(sans.total, Math.round((sans.endurance + sans.speed!) / 2), `total ${sans.total} : les absentes ont tiré la moyenne vers le bas`);
   const avec = computeForme(w, 18, 60, 40, null, "2026-11-06");
-  assert.equal(avec.total, Math.round((avec.endurance + avec.speed + 60 + 40) / 4));
+  assert.equal(avec.total, Math.round((avec.endurance + avec.speed! + 60 + 40) / 4));
 });
 
 test("une VFC fraîche compte encore", () => {
@@ -295,7 +320,7 @@ test("elle montre l'analyse mémorisée de la dernière séance, la vraie (le ma
 });
 
 test("le tableau de bord lit les analyses mémorisées et n'en déclenche aucune", () => {
-  assert.match(BENTO, /const analyse = derniereAnalyse\(runs, analyses\);/);
+  assert.match(BENTO, /const analyse = derniereAnalyse\(runs, analyses, lang\);/);
   assert.doesNotMatch(BENTO, /api\/ai\/analyse-seance/, "le tableau de bord déclenche un appel payant au modèle");
   assert.match(codeNu("src/app/dashboard/page.tsx"), /\.eq\("type", "seance_analyse"\)\.order\("created_at", \{ ascending: false \}\)\.limit\(20\)/,
     "la page ne charge plus les analyses mémorisées");
@@ -459,6 +484,8 @@ test("aucune entrée absurde ne fait sortir un axe de 0–100 ni n'en fait un Na
       const v = f[c];
       // Absente si et seulement si elle manquait à l'entrée : jamais inventée, jamais perdue.
       if (r === null && (c === "recovery" || c === "regularity")) { assert.equal(v, null, `${c} inventée : ${v}`); continue; }
+      // Sans VMA mesurée, la vitesse est absente (17/12/2026), jamais 0 %.
+      if (c === "speed" && !(vma > 0)) { assert.equal(v, null, `vitesse inventée sans VMA : ${v}`); continue; }
       assert.ok(v != null && v >= 0 && v <= 100, `${c} = ${v} (vma ${vma}, r ${r}, objectif ${JSON.stringify(o)})`);
     }
   }

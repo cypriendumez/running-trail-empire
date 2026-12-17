@@ -6,7 +6,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { exigeAcces } from "@/lib/billing/guard";
-import { autoCoachForUser } from "@/lib/ai/autoCoach";
+import { replanifierApresAction, IDENTIFIANTS_ILLISIBLES } from "@/lib/coach/replanifierApresAction";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { TYPE_PROPOSITION, type Ajustement } from "@/lib/ai/ajustement";
 import { TYPE_AJUSTEMENTS, type AjustementApplique } from "@/lib/coach/ajustementApplique";
 
@@ -83,21 +84,27 @@ export async function POST() {
   const ecrire = (liste: AjustementApplique[]) => ligne?.id
     ? admin.from("notifications").update({ data: { ajustements: liste } }).eq("id", ligne.id)
     : admin.from("notifications").insert({ user_id: user.id, type: TYPE_AJUSTEMENTS, title: "ajustements", body: "", read: true, data: { ajustements: liste } });
+  const journal = (message: string) => journaliserEchec(admin, { source: "ajustement", userId: user.id, url: "/api/ai/ajustement/appliquer", message });
   const { error: eEcriture } = await ecrire([...anciens, nouveau]);
   if (eEcriture) {
-    console.error("[ajustement] non enregistré :", eEcriture.message);
+    await journal(`Ajustement non enregistré : ${eEcriture.code ?? "?"} ${causeStable(eEcriture)}`);
     return NextResponse.json({ ok: false, error: "indisponible" }, { status: 503 });
   }
 
   // ── 4. Replanifier tout de suite : le moteur applique, publie, envoie à la montre ──
-  const { data: creds } = await admin.from("profiles")
-    .select("intervals_athlete_id, intervals_api_key").eq("id", user.id).maybeSingle();
-  await autoCoachForUser(admin, {
-    userId: user.id,
-    athleteId: (creds?.intervals_athlete_id as string | null) ?? null,
-    apiKey: (creds?.intervals_api_key as string | null) ?? null,
+  // Identifiants illisibles : on ne replanifie pas (la relecture ci-dessous constate alors
+  // « refusé » et retire l'ajustement) ; l'échec va au journal.
+  const replan = await replanifierApresAction(admin, {
+    userId: user.id, source: "ajustement", url: "/api/ai/ajustement/appliquer", apres: "un ajustement appliqué",
     notify: false, // l'athlète vient d'agir : pas d'e-mail pour le lui annoncer
-  }).catch((e) => console.error("[ajustement] replanification :", e));
+  });
+  // Panne de lecture (identifiants illisibles, déjà journalisée) : ce n'est PAS un refus du
+  // moteur. On retire l'ajustement et on dit « réessaie », pas « refusé » (relecture 17/12/2026).
+  if (replan.processed === false && replan.reason === IDENTIFIANTS_ILLISIBLES) {
+    const { error } = await ecrire(anciens);
+    if (error) await journal(`Ajustement non replanifié, mais non retiré : ${error.code ?? "?"} ${causeStable(error)}`);
+    return NextResponse.json({ ok: false, error: "indisponible" }, { status: 503 });
+  }
 
   // ── 5. Relire : la séance a-t-elle VRAIMENT changé ? ───────────────────────
   const apres = await lireTypes();
@@ -108,12 +115,12 @@ export async function POST() {
   if (!tenu) {
     // Le moteur l'a refusé (ou n'a pas pu replanifier) : on le retire, on ne promet rien.
     const { error } = await ecrire(anciens);
-    if (error) console.error("[ajustement] refusé, mais non retiré :", error.message);
+    if (error) await journal(`Ajustement refusé par le moteur, mais non retiré : ${error.code ?? "?"} ${causeStable(error)}`);
     return NextResponse.json({ ok: false, error: "ajustement_refuse" }, { status: 422 });
   }
 
   // ── 6. La proposition est consommée : un second clic n'appliquerait rien deux fois ──
   const { error: eConso } = await admin.from("notifications").delete().eq("user_id", user.id).eq("type", TYPE_PROPOSITION);
-  if (eConso) console.error("[ajustement] proposition non consommée :", eConso.message);
+  if (eConso) await journal(`Proposition d'ajustement non consommée : ${eConso.code ?? "?"} ${causeStable(eConso)}`);
   return NextResponse.json({ ok: true });
 }

@@ -11,6 +11,7 @@ import { aConsenti } from "@/lib/auth/consentement";
 import { emailEditeur } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { setRaceObjective } from "@/lib/coach/objective";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { envoyerEmail } from "@/lib/email/envoyer";
 
 // POST /api/objective {race, distanceKm, targetTime, raceDate, startTime?, officielle?}
@@ -68,7 +69,7 @@ export async function POST(req: Request) {
   try {
     data = await setRaceObjective(admin, user.id, { race, distanceKm, raceDate, targetSeconds, heureDepart, officielle });
   } catch (e) {
-    console.error("[objectif]", (e as Error).message);
+    await journaliserEchec(admin, { source: "objectif", userId: user.id, url: "/api/objective", message: `Objectif non enregistré : ${causeStable(e)}` });
     return NextResponse.json({ error: "Objectif non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
   }
 

@@ -949,7 +949,11 @@ async function main() {
 
   await test("la boutique ne nomme pas l'autre plateforme (elle s'affiche dans l'appli iPhone)", () => {
     // 03/12/2026 : deux montres Samsung portaient l'étiquette « Android », visible sur iPhone (règle 2.3.10).
-    assert.doesNotMatch(codeNu("src/components/shop/ShoppingHub.tsx"), /"Android"/, "une étiquette « Android » est revenue dans la boutique");
+    // ShoppingHub (le catalogue simulé, qui portait ces étiquettes) est supprimé depuis le 17/12/2026 :
+    // la boutique, ce sont désormais ces trois composants.
+    for (const f of ["GearHub", "FicheModele", "PrixOffre"]) {
+      assert.doesNotMatch(codeNu(`src/components/shop/${f}.tsx`), /"Android"/, `une étiquette « Android » est revenue dans la boutique (${f})`);
+    }
   });
 
   await test("dans l'appli, le capteur cardio Bluetooth n'est pas proposé (la fenêtre web d'une appli ne l'a pas)", () => {

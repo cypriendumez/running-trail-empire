@@ -74,6 +74,9 @@ export type SessionSignals = {
   baselineTestedAt: string | null;
   /** Colonnes de profil ci-dessus (santé, terrain, disponibilités, poids…). */
   profile: Record<string, unknown> | null;
+  /** Langue du compte : la séance est ÉCRITE dans cette langue (audit du 17/12/2026). Sans elle
+   *  dans l'empreinte, une séance mémorisée en français restait servie après un passage à l'anglais. */
+  lang?: string | null;
 };
 
 /**
@@ -108,6 +111,7 @@ export function fingerprint(signals: SessionSignals): string {
     objective: signals.objective ?? null,
     baselineTestedAt: signals.baselineTestedAt,
     profile: kept,
+    lang: signals.lang ?? null,
   });
   return createHash("sha256").update(material).digest("hex").slice(0, 32);
 }
@@ -125,5 +129,5 @@ export function isCacheUsable(entry: CachedEntry | null | undefined, day: string
   return !!s && typeof s.title === "string" && s.title.length > 0 && Array.isArray(s.tags);
 }
 
-/** Jour serveur utilisé comme clé — même base que le « jour » écrit dans le prompt. */
+/** Jour UTC — repli seulement : la route prend le jour CIVIL du coureur (`aujourdhui(fuseau)`, lib/time). */
 export const serverDay = (now: Date = new Date()): string => now.toISOString().slice(0, 10);

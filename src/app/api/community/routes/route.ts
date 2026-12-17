@@ -3,9 +3,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
-// GET /api/community/routes?sport=course  → liste des parcours publics partagés
+// GET /api/community/routes?sport=course  → liste des parcours partagés (connecté seulement)
+//
+// ⚠️ NI TRACÉ NI POSITION (17/12/2026) : la liste était lisible sans compte et servait chaque
+// tracé complet (`coordinates`) avec son point `lat`/`lng`. Un parcours tracé depuis chez soi
+// donnait l'adresse de son auteur à quiconque. Aucun écran ne lit cette liste aujourd'hui : elle
+// exige une session et ne livre plus que la fiche (nom, sport, mesures, commune).
 export async function GET(req: NextRequest) {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
   const { searchParams } = new URL(req.url);
   const sport = searchParams.get("sport");
 
@@ -13,7 +20,7 @@ export async function GET(req: NextRequest) {
   // auteur à quiconque, connecté ou non.
   let query = supabase
     .from("community_routes")
-    .select("id, author_name, name, sport, coordinates, distance_km, elevation_gain_m, duration_min, difficulty, region, city, lat, lng, description, created_at")
+    .select("id, author_name, name, sport, distance_km, elevation_gain_m, duration_min, difficulty, region, city, description, created_at")
     .eq("is_public", true)
     .order("created_at", { ascending: false })
     .limit(500);

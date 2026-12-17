@@ -101,7 +101,14 @@ export async function POST(req: Request) {
   const memoRedaction = (memo?.data as { redaction?: number } | null | undefined)?.redaction ?? 1;
   const memoEnLettres = memoRedaction < 2 && !!memo?.body && !/\d/.test(memo.body);
   const memoCoupe = (!memoEntiere && texteInacheve(memo?.body)) || memoEnLettres;
-  if (memo?.body && !memoCoupe && (memoComplet || !complet) && (memoCourse || !(await estJourDeCourse(supabase, user.id, workoutId)))) return resservir();
+  // ⚠️ LA LANGUE DE L'ANALYSE MÉMORISÉE (17/12/2026). Un coureur passé du français à l'anglais
+  // relisait son analyse en français sous une interface anglaise (vu sur pacevo.fr le 17/12) :
+  // le cache ignorait la langue. Une analyse écrite dans une autre langue que celle du compte
+  // est réécrite (sur la même ligne) ; elle reste servie si le modèle est hors d'atteinte.
+  const { lang, profilLu } = await langueDuCompte(supabase, user.id);
+  const memoLang = (memo?.data as { lang?: string } | null | undefined)?.lang;
+  const memoAutreLangue = profilLu && typeof memoLang === "string" && memoLang !== lang;
+  if (memo?.body && !memoCoupe && !memoAutreLangue && (memoComplet || !complet) && (memoCourse || !(await estJourDeCourse(supabase, user.id, workoutId)))) return resservir();
 
   // ── 2. Verrou d'abonnement — APRÈS le cache, AVANT le modèle.
   //       Plafond du jour atteint pendant une mise à niveau : l'analyse déjà écrite reste lisible.
@@ -231,7 +238,6 @@ export async function POST(req: Request) {
   // ── 5. Le modèle. Il rédige, il ne calcule pas.
   // ⚠️ LA LANGUE DU COMPTE, PAS LE FRANÇAIS EN DUR. L'invite imposait « en français » :
   // un client allemand voyait le bouton traduit et recevait une analyse française.
-  const { lang, profilLu } = await langueDuCompte(supabase, user.id);
   const invite = inviteAnalyse(faits, lang, complet);
 
   const r = await generateContent(

@@ -7,6 +7,7 @@
  * `vfc`) ne sert qu'aux graphiques. Aucun texte n'est inventé : tout découle des chiffres.
  */
 import type { Lang } from "@/lib/i18n/translations";
+import { compteARebours } from "@/lib/i18n/compteARebours";
 import type { HRVData, Workout } from "@/types";
 import { TEXTES } from "./textes";
 import type { CleIndicateur, Composante, Fiche, Point, Ton } from "./types";
@@ -108,7 +109,8 @@ function forme(d: DonneesFiche): Fiche {
   const x = f.details;
   const comps = [
     { cle: "endurance", libelle: t.endurance, val: f.endurance, detail: t.dEndurance(nb(L, x.plusLongueKm, 1), nb(L, x.refLongueKm), nb(L, x.volumeMoyenKm, 1), nb(L, x.refVolumeKm)) },
-    { cle: "vitesse", libelle: t.vitesse, val: f.speed, detail: x.modeVitesse === "objectif" && x.chronoPreditSec && d.objectif
+    { cle: "vitesse", libelle: t.vitesse, val: f.speed, detail: f.speed == null ? t.dVitesseInconnue
+      : x.modeVitesse === "objectif" && x.chronoPreditSec && d.objectif
       ? t.dVitesseObjectif(fmtTime(x.chronoPreditSec), d.objectif.targetTime) : t.dVitesseVma(nb(L, d.vma.vma, 1)) },
     { cle: "recuperation", libelle: t.recuperation, val: f.recovery, detail: t.dRecup(disc.details.sommeil != null ? nb(L, disc.details.sommeil) : null, disc.details.signalVfc != null ? nb(L, disc.details.signalVfc) : null) },
     { cle: "regularite", libelle: t.regularite, val: f.regularity, detail: t.dRegularite(disc.details.tenues, disc.details.jugees) },
@@ -142,9 +144,10 @@ function forme(d: DonneesFiche): Fiche {
       ? { libelle: c.libelle, valeur: "—", ton: "neutre", detail: c.detail }
       : { libelle: c.libelle, valeur: String(c.val), unite: "%", part: c.val, ton: tonScore(c.val), detail: c.detail }),
     calcul: [
-      t.cTotal(String(f.endurance), String(f.speed), String(f.recovery ?? "—"), String(f.regularity ?? "—"), String(f.total)),
+      t.cTotal(String(f.endurance), String(f.speed ?? "—"), String(f.recovery ?? "—"), String(f.regularity ?? "—"), String(f.total)),
       t.cEndurance(nb(L, x.plusLongueKm, 1), nb(L, x.refLongueKm), nb(L, x.volumeMoyenKm, 1), nb(L, x.refVolumeKm), String(f.endurance)),
-      x.modeVitesse === "objectif" && x.chronoPreditSec && d.objectif
+      f.speed == null ? t.dVitesseInconnue
+        : x.modeVitesse === "objectif" && x.chronoPreditSec && d.objectif
         ? t.cVitesseObjectif(d.objectif.targetTime, fmtTime(x.chronoPreditSec), String(f.speed))
         : t.cVitesseVma(nb(L, d.vma.vma, 1), String(f.speed)),
       t.cRecup(String(f.recovery ?? "—")),
@@ -355,7 +358,7 @@ function objectif(d: DonneesFiche): Fiche {
   if (jours <= 42) conseils.push(t.conseilNutrition);
   return {
     ...base,
-    valeur: `J-${jours}`,
+    valeur: compteARebours(jours, L),
     statut,
     verdict: t.verdict(o.race, dateLongue(L, o.raceDate), jours, o.targetTime, p ? fmtTime(p.nowSec) : "—"),
     composantes,

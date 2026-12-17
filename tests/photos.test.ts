@@ -158,7 +158,7 @@ test("le scanner voit réellement le source", () => {
   assert.ok(TOUS.length > 100, `seulement ${TOUS.length} fichiers scannés`);
   for (const attendu of [
     "app/page.tsx", "app/blog/page.tsx",
-    "components/community/CommunityFeed.tsx", "components/shop/ShoppingHub.tsx",
+    "components/community/CommunityFeed.tsx", "components/dashboard/BentoDashboard.tsx",
   ]) {
     assert.ok(
       TOUS.some((f) => relative(SRC, f.p).replace(/\\/g, "/") === attendu),
@@ -166,7 +166,9 @@ test("le scanner voit réellement le source", () => {
     );
   }
   const total = TOUS.reduce((n, f) => n + idsDe(f.code).length, 0);
-  assert.ok(total > 40, `seulement ${total} identifiants de photo trouvés — la regex ne mord plus`);
+  // Seuil abaissé de 40 à 30 le 17/12/2026 : ShoppingHub (catalogue simulé, ~47 images non auditées) est
+  // supprimé ; il en reste 40, ce qui prouve toujours que la regex mord.
+  assert.ok(total > 30, `seulement ${total} identifiants de photo trouvés — la regex ne mord plus`);
 });
 
 test("le retrait des commentaires ne casse pas les URL", () => {

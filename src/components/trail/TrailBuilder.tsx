@@ -1412,7 +1412,7 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
             <LigneReglage label={d["tg.elev"]}><Toggle id="tg-elev-m" checked={showElevation} onChange={setShowElevation} label="" /></LigneReglage>
           </div>
           <p className="mt-4 text-[15px] font-bold text-zinc-900">{d["activite"]}</p>
-          <div className="mt-2 grid grid-cols-5 gap-1.5">
+          <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-5">
             {(Object.keys(ACTIVITIES) as ActivityKey[]).map((k) => (
               <button key={k} type="button" onClick={() => { setActivity(k); setManualSpeed(null); }} aria-pressed={activity === k}
                 className={`flex flex-col items-center gap-1 rounded-2xl px-2 py-2.5 text-[11px] font-semibold ${activity === k ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-700"}`}>

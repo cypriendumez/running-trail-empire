@@ -20,6 +20,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncIntervalsForUser } from "./syncUser";
 import { journaliserRefus, type CanalSynchro } from "./refusSynchro";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 /** Jamais deux republications à moins de 10 min : chacune réécrit le calendrier ET
  *  pousse cinq séances sur la montre. */
@@ -93,7 +94,9 @@ export async function importTracksBestEffort(
   try {
     const { importMissingTracks } = await import("./tracks");
     return await importMissingTracks(admin, { userId: opts.userId, apiKey: opts.apiKey, max: opts.max ?? TRACKS_PER_PASS });
-  } catch {
+  } catch (e) {
+    // Jamais bloquant, mais plus muet (17/12/2026) : une ligne par jour et par compte.
+    await journaliserEchecUneFois(admin, { source: "traces", userId: opts.userId, message: `Import des traces en exception : ${causeStable(e)}` });
     return { imported: 0, withoutGps: 0, failed: 0, remaining: 0 };
   }
 }
@@ -112,8 +115,16 @@ export async function replanIfFresh(
 ): Promise<{ replanned: boolean; skipped: SyncReport["skipped"]; emailed?: boolean; emailSkipped?: string }> {
   if (opts.fresh <= 0) return { replanned: false, skipped: "rien de neuf" };
   try {
-    const { data: st } = await admin.from("notifications").select("data")
+    const { data: st, error: eSt } = await admin.from("notifications").select("data")
       .eq("user_id", opts.userId).eq("type", "auto_coach_state").maybeSingle();
+    // ⚠️ L'HORODATAGE ILLISIBLE N'EST PAS « JAMAIS REPUBLIÉ » (17/12/2026). L'`error` n'était
+    // pas lu : `lastAt` manquait, le garde des 10 minutes sautait, et des alertes rapprochées
+    // replanifiaient (et poussaient à la montre) à chaque passage. Comme `objective.ts` : on ne
+    // replanifie pas sur une lecture en panne ; le passage de nuit reconstruit le plan.
+    if (eSt) {
+      await journaliserEchecUneFois(admin, { source: "coach-auto", userId: opts.userId, message: `Dernier passage du coach illisible, replanification remise : ${eSt.code ?? "?"} ${causeStable(eSt)}` });
+      return { replanned: false, skipped: "erreur" };
+    }
     const lastAt = (st?.data as { at?: string } | null)?.at;
     if (lastAt && Date.now() - new Date(lastAt).getTime() <= REPLAN_MIN_INTERVAL_MS) {
       return { replanned: false, skipped: "republié il y a moins de 10 min" };
@@ -124,9 +135,10 @@ export async function replanIfFresh(
     // de nuit, lui, appelle `autoCoachForUser` sans ce drapeau.
     const r = await autoCoachForUser(admin, { userId: opts.userId, athleteId: opts.athleteId, apiKey: opts.apiKey, notify: true });
     return { replanned: !!r.processed, skipped: r.processed ? null : "erreur", emailed: r.emailed, emailSkipped: r.emailSkipped };
-  } catch {
+  } catch (e) {
     // Le plan sera de toute façon recalculé au passage suivant : on ne fait pas échouer
-    // la synchronisation pour une replanification.
+    // la synchronisation pour une replanification. Mais l'exception va au journal.
+    await journaliserEchecUneFois(admin, { source: "coach-auto", userId: opts.userId, message: `Replanification après une séance en exception : ${causeStable(e)}` });
     return { replanned: false, skipped: "erreur" };
   }
 }
