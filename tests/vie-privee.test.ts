@@ -141,6 +141,53 @@ test("photo WebP : EXIF et XMP partent, la taille RIFF est recalculée, les drap
   assert.equal(webpSansMetadonnees(u8(txt("RIFF"), le32(999), txt("WEBP"))), null, "une taille RIFF hors fichier passe");
 });
 
+test("photo : liste blanche — APP3 à APP13 (C2PA en APP11), APP15 partent, APP14 Adobe reste ; PNG : tIME et blocs inconnus partent", () => {
+  const ADOBE = seg(0xee, [...txt("Adobe"), 0, 100, 0, 0, 0, 0, 1]);
+  const sale = u8(SOI, APP0, seg(0xe3, txt("app3-perso")), seg(0xeb, txt("JUMBF-c2pa-auteur")), seg(0xef, txt("app15-perso")), ADOBE, ICC, DQT, SOF, SOS, SCAN, EOI);
+  assert.deepEqual([...jpegSansMetadonnees(sale)!], [...u8(SOI, APP0, ADOBE, ICC, DQT, SOF, SOS, SCAN, EOI)], "un segment hors liste blanche reste, ou APP14 part");
+  const png = u8(SIG, IHDR, chunk("tIME", [7, 234, 12, 17, 1, 2, 3]), chunk("prVt", txt("chez-moi")), chunk("pHYs", [0, 0, 11, 19, 0, 0, 11, 19, 1]), IDAT, IEND);
+  assert.deepEqual([...pngSansMetadonnees(png)!], [...u8(SIG, IHDR, chunk("pHYs", [0, 0, 11, 19, 0, 0, 11, 19, 1]), IDAT, IEND)], "tIME ou un bloc inconnu reste, ou pHYs part");
+});
+
+test("photo : un fichier piégé de 10 Mo (un marqueur tous les 2 octets) se nettoie vite et en peu de morceaux", () => {
+  const n = 10 * 1024 * 1024;
+  // JPEG : SOI, puis des `FF 01` (marqueur sans longueur), un APP1 à retirer, EOI.
+  const exif = seg(0xe1, txt("Exif\0\0GPS"));
+  const j = new Uint8Array(n); j.set(SOI, 0);
+  for (let k = 2; k < n - 2 - exif.length; k += 2) { j[k] = 0xff; j[k + 1] = 0x01; }
+  j.set(exif, n - 2 - exif.length); j.set(EOI, n - 2);
+  // JPEG bis : des segments DRI de 6 octets (avec longueur, donc gardés un à un sans les plages).
+  const dri = seg(0xdd, [0, 0]);
+  const j2 = new Uint8Array(n); j2.set(SOI, 0);
+  let q = 2; for (; q + dri.length <= n - 2 - exif.length; q += dri.length) j2.set(dri, q);
+  j2.set(exif, q); q += exif.length; j2.set(EOI, q);
+  const j2net = j2.subarray(0, q + 2);
+  // PNG : des blocs IDAT vides (12 octets) gardés, un tEXt à retirer, IEND.
+  const vide = chunk("IDAT", []), texte = chunk("tEXt", txt("a\0b"));
+  const nb = Math.floor((n - 8 - IHDR.length - texte.length - IEND.length) / vide.length);
+  const p = new Uint8Array(8 + IHDR.length + nb * vide.length + texte.length + IEND.length);
+  let o = 0; for (const part of [SIG, IHDR]) { p.set(part, o); o += part.length; }
+  for (let k = 0; k < nb; k++) { p.set(vide, o); o += vide.length; }
+  p.set(texte, o); o += texte.length; p.set(IEND, o);
+  // WebP : des blocs « ALPH » vides (8 octets) gardés, un EXIF à retirer.
+  const alph = bloc("ALPH", []), ex = bloc("EXIF", txt("GPS1"));
+  const nw = Math.floor((n - 12 - ex.length) / alph.length);
+  const corps = new Uint8Array(nw * alph.length + ex.length);
+  for (let k = 0; k < nw; k++) corps.set(alph, k * alph.length);
+  corps.set(ex, nw * alph.length);
+  const w = riff([...corps]);
+  for (const [nom, f, octets] of [["JPEG", jpegSansMetadonnees, j], ["JPEG à segments", jpegSansMetadonnees, j2net], ["PNG", pngSansMetadonnees, p], ["WebP", webpSansMetadonnees, w]] as const) {
+    const stats = { morceaux: 0 };
+    const t = performance.now();
+    const net = f(octets, stats);
+    const ms = performance.now() - t;
+    assert.ok(net && !contient(net, "GPS") && !contient(net, "tEXt"), `${nom} : métadonnée restante`);
+    // Un morceau par segment RETIRÉ (+ la fin), jamais un par segment lu : 1 retrait ici.
+    assert.ok(stats.morceaux <= 3, `${nom} : ${stats.morceaux} morceaux (un par segment lu : mémoire de la fonction épuisée)`);
+    assert.ok(ms < 600, `${nom} : ${Math.round(ms)} ms pour 10 Mo`);
+  }
+});
+
 test("photo : la photo de profil et les photos du Club et des messages sont nettoyées AVANT l'envoi, ou refusées", () => {
   const av = code("src/app/api/profile/upload-avatar/route.ts");
   assert.match(av, /const propre = sansMetadonnees\(buffer, contentType\);\s*if \(!propre\) \{\s*return NextResponse\.json\([\s\S]{0,160}status: 415/, "l'avatar ne passe plus par le nettoyage");
