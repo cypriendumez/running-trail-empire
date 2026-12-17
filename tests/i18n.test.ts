@@ -264,5 +264,20 @@ test("le compte à rebours « J-2 » suit la langue (17/12/2026)", () => {
   }
 });
 
+test("le menu n'a pas deux entrées au même nom dans une langue (17/12/2026)", () => {
+  // Vu sur pacevo.fr le 17/12 en allemand : « Nachrichten » pour les Messages ET pour les Actualités.
+  for (const lang of ["fr", "en", "de", "es", "pt"] as const) {
+    const d = T[lang] as Record<string, string>;
+    const vus = new Map<string, string>();
+    for (const [cle, val] of Object.entries(d)) {
+      if (!cle.startsWith("nav.") || ["nav.performances", "nav.collapse", "nav.menu", "nav.logout"].includes(cle)) continue;
+      const deja = vus.get(val);
+      if (deja && (cle === "nav.news" || cle === "nav.messaging" || deja === "nav.news" || deja === "nav.messaging"))
+        assert.fail(`${lang} : « ${val} » sert à ${deja} et à ${cle}`);
+      vus.set(val, cle);
+    }
+  }
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log(`  ✗ ${f}`); process.exit(1); }

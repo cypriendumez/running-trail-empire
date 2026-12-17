@@ -624,7 +624,7 @@ export const T: Record<Lang, Dict> = {
     "nav.plans": "Trainingspläne", "nav.dashboard": "Übersicht", "nav.calendar": "Kalender", "nav.pps": "Gesundheitspass", "nav.races": "Rennen",
     "nav.trail": "Karte", "nav.ghost": "Aufzeichnen", "nav.ghostMobile": "Aufzeichnen", "nav.courses": "Kurse",
     "nav.health": "Gesundheit", "nav.messaging": "Nachrichten", "nav.sync": "Uhr-Sync",
-    "nav.flyover": "3D-Überflug", "nav.segments": "Segmente", "nav.performances": "Meine Aktivitäten", "nav.trophies": "Trophäen", "nav.leagues": "Ligen", "nav.shop": "Vergleich", "nav.clubs": "Clubs & Challenges", "nav.community": "Freunde hinzufügen", "nav.news": "Nachrichten", "nav.profile": "Profil",
+    "nav.flyover": "3D-Überflug", "nav.segments": "Segmente", "nav.performances": "Meine Aktivitäten", "nav.trophies": "Trophäen", "nav.leagues": "Ligen", "nav.shop": "Vergleich", "nav.clubs": "Clubs & Challenges", "nav.community": "Freunde hinzufügen", "nav.news": "Neuigkeiten", "nav.profile": "Profil",
     "nav.settings": "Einstellungen", "nav.logout": "Abmelden", "nav.collapse": "Einklappen", "nav.menu": "Menü",
     "group.training": "Training", "group.prep": "Vorbereitung", "group.tracking": "Tracking", "group.club": "Community", "group.gear": "Ausrüstung", "group.account": "Konto",
     "topbar.search": "Rennen oder Strecke suchen…",
