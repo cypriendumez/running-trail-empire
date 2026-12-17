@@ -411,6 +411,14 @@ test("séance importée : un dénivelé absent reste absent (null), jamais « 0 
   assert.equal(mesure.elevation_loss_m, 12);
 });
 
+test("ajustement : une panne de lecture dit « réessaie » (503), jamais « refusé » ; un D+ inconnu n'est pas dit 0 à l'IA (relecture 17/12/2026)", () => {
+  const c = codeNu("src/app/api/ai/ajustement/appliquer/route.ts");
+  assert.match(c, /const replan = await replanifierApresAction\(/, "le résultat de la replanification n'est pas lu");
+  assert.match(c, /if \(replan\.processed === false && replan\.reason === IDENTIFIANTS_ILLISIBLES\) \{[\s\S]{0,260}?error: "indisponible" \}, \{ status: 503 \}/, "une panne de base est annoncée « ajustement refusé »");
+  const coach = codeNu("src/app/api/admin/coach-analyze/route.ts");
+  assert.doesNotMatch(coach, /elevation_gain_m \?\? 0/, "un dénivelé inconnu part à l'IA comme « D+0 m »");
+});
+
 Promise.all(enAttente).then(() => {
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
   if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }

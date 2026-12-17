@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   const weekKm = w.filter((x) => new Date(x.date).getTime() > Date.now() - 7 * 86400000).reduce((s, x) => s + (x.distance_km ?? 0), 0);
   const km14 = recent.reduce((s, x) => s + (x.distance_km ?? 0), 0);
   const fmtP = (pace?: number) => (pace ? `${Math.floor(pace)}'${String(Math.round((pace % 1) * 60)).padStart(2, "0")}` : "?");
-  const sessionsTxt = recent.map((x) => `${x.date} · ${x.title ?? x.type} : ${x.distance_km ?? "?"} km, allure ${fmtP(x.avg_pace_min_km)}/km, FC ${x.avg_hr ?? "?"}/${x.max_hr ?? "?"}, cadence ${x.avg_cadence_spm ?? "?"} spm, foulée ${x.stride_length_m ?? "?"} m, charge ${x.tss ?? "?"}, D+${x.elevation_gain_m ?? 0} m`).join("\n  ") || "aucune séance récente";
+  const sessionsTxt = recent.map((x) => `${x.date} · ${x.title ?? x.type} : ${x.distance_km ?? "?"} km, allure ${fmtP(x.avg_pace_min_km)}/km, FC ${x.avg_hr ?? "?"}/${x.max_hr ?? "?"}, cadence ${x.avg_cadence_spm ?? "?"} spm, foulée ${x.stride_length_m ?? "?"} m, charge ${x.tss ?? "?"}, D+${x.elevation_gain_m ?? "?"} m`).join("\n  ") || "aucune séance récente";
   const tss14 = recent.reduce((s, x) => s + (x.tss ?? 0), 0);
   const daysToRace = plan?.race_date ? Math.ceil((new Date(plan.race_date).getTime() - Date.now()) / 86400000) : null;
   const memo = (memoRes.data ?? []) as { data?: { date?: string; analysis?: string } }[];
