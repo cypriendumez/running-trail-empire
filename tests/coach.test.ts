@@ -509,9 +509,7 @@ test("toute route d'administration est protégée", () => {
     // d'une intention.
     // `verdictAdmin` (14/09/2026) est `gardeAdmin` qui distingue « refus » de « service
     // d'authentification indisponible » — même exigence, réponse 503 au lieu de 403.
-    // `denyIfNotAdmin` (lib/api/adminGuard, 17/12/2026 : /api/admin/signalements/action) : compte
-    // éditeur ET appareil de confiance, comme `estAdmin` + `appareilRefuse`.
-    if (!/ADMIN_SECRET|x-admin-secret|ADMIN_EMAIL|is_admin|isAdmin|estAdmin|gardeAdmin|verdictAdmin|denyIfNotAdmin\(req\)/.test(src)) unguarded.push(entry.name);
+    if (!/ADMIN_SECRET|x-admin-secret|ADMIN_EMAIL|is_admin|isAdmin|estAdmin|gardeAdmin|verdictAdmin/.test(src)) unguarded.push(entry.name);
     // ⚠️ ET L'ADRESSE NE DOIT PLUS ÊTRE RECOPIÉE. Treize routes en portaient leur propre
     // exemplaire. Le jour où l'éditeur change — une vente, par exemple — il faut les
     // retrouver toutes : en manquer une laisse soit une porte ouverte à l'ancien

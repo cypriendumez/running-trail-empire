@@ -215,9 +215,9 @@ test("jamais un compte éditeur, jamais soi-même ; un refus de l'API est lu", a
   assert.ok(!refus.ops.some((o) => o.table === "signalements" && o.action === "update"), "marqué traité alors que l'auteur n'est pas suspendu");
 });
 
-test("la route est gardée (denyIfNotAdmin) AVANT toute lecture ; l'écran a les deux boutons", () => {
+test("la route est gardée (compte éditeur ET appareil de confiance) AVANT toute lecture ; l'écran a les deux boutons", () => {
   const src = codeNu("src/app/api/admin/signalements/action/route.ts");
-  const garde = src.indexOf("if (await denyIfNotAdmin(req)) return NextResponse.json(");
+  const garde = src.indexOf("if (!user || !estAdmin(user?.email) || await appareilRefuse(user.id)) {");
   assert.ok(garde > 0, "plus de garde admin");
   for (const apres of ["createAdminClient()", "agirSurSignalement(", "req.json("]) assert.ok(src.indexOf(apres) > garde, `${apres} avant la garde`);
   const ecran = codeNu("src/components/admin/SignalementsAdmin.tsx");

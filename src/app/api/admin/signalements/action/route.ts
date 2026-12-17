@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { denyIfNotAdmin } from "@/lib/api/adminGuard";
+import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { estUuid } from "@/lib/social/amisLiens";
 import { agirSurSignalement, estActionEditeur } from "@/lib/moderation/actionsEditeur";
 
@@ -15,9 +15,12 @@ import { agirSurSignalement, estActionEditeur } from "@/lib/moderation/actionsEd
  * `/admin` protège les pages, une route d'API s'appelle directement.
  */
 export async function POST(req: Request) {
-  if (await denyIfNotAdmin(req)) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  // Même garde que `denyIfNotAdmin` (compte éditeur ET appareil de confiance), écrite comme
+  // les autres routes d'admin : il nous faut aussi l'identifiant de l'éditeur pour le journal.
   const { data: { user } } = await (await createClient()).auth.getUser();
-  if (!user) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  if (!user || !estAdmin(user?.email) || await appareilRefuse(user.id)) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
   const { id, action } = (await req.json().catch(() => ({}))) as { id?: unknown; action?: unknown };
   if (!estUuid(id) || !estActionEditeur(action)) {
     return NextResponse.json({ ok: false, error: "id et action (retirer | suspendre) attendus" }, { status: 400 });
