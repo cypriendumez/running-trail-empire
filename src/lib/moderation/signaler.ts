@@ -6,7 +6,9 @@ import { emailEditeur } from "@/lib/admin/acces";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { esc } from "@/lib/notify/gabarit";
 import { EDITEUR } from "@/lib/brand/editeur";
-import { PRECISIONS_MAX, estMotif, estTypeContenu, type Motif, type TypeContenu } from "./signalementTypes";
+import { accesSeance, type AccesSeance } from "@/lib/social/seances";
+import { TYPE_AVIS, litAvis } from "@/lib/avis/store";
+import { PRECISIONS_MAX, TYPES_CONTENU_048, estMotif, estTypeContenu, type Motif, type TypeContenu } from "./signalementTypes";
 
 /**
  * SIGNALER UN CONTENU — la logique de `POST /api/signalements` (30/11/2026, audit des
@@ -25,6 +27,15 @@ import { PRECISIONS_MAX, estMotif, estTypeContenu, type Motif, type TypeContenu 
  *    de santé, ni texte d'autrui dans la table ou dans l'e-mail ;
  *  · tant que la migration 048 n'est pas passée, la table n'existe pas : la route le DIT
  *    (503, journalisé), elle ne répond jamais un faux « merci ».
+ *
+ * 17/12/2026 (audit Apple 1.2) : + la séance, la photo de séance et l'avis publié. Ces trois-là,
+ * et le commentaire sous une séance, ne se relisent PAS avec la session : la RLS de `workouts`,
+ * de `seance_photos` et de `post_comments` ne suit pas les règles du fil (blocage, compte privé,
+ * réglage de visibilité), que seul le serveur applique (`accesSeance`). On les relit donc avec
+ * le client admin, APRÈS avoir vérifié que le signaleur voit la séance — invisible = introuvable.
+ * Tant que la migration 059 n'est pas passée, la base refuse ces trois types : le signalement
+ * est rangé sous le PROFIL de l'auteur (type déjà accepté, contenu nommé dans les précisions),
+ * et l'absence de la migration est journalisée. Le signaleur n'y perd rien, l'éditeur non plus.
  */
 
 export type CodeSignalement = "non_authentifie" | "trop" | "invalide" | "introuvable" | "soi_meme" | "pas_encore" | "panne";
@@ -40,6 +51,8 @@ export type DepsSignalement = {
   autoriser: (cle: string) => Promise<boolean>;
   /** Prévient l'éditeur d'un NOUVEAU signalement. Ne lève jamais. */
   prevenir: (s: { id: string | null; type: TypeContenu; motif: Motif }) => Promise<void>;
+  /** Le signaleur voit-il cette séance ? Par défaut `accesSeance` (les règles du fil). */
+  acces?: (workoutId: string) => Promise<AccesSeance>;
 };
 
 /** Au plus 10 signalements par heure et par compte : assez pour un vrai problème, trop peu pour inonder. */
@@ -62,6 +75,11 @@ export function tableSignalementsAbsente(e: { code?: string | null; message?: st
   return e.code === "42P01" || e.code === "PGRST205" || (/signalements/.test(e.message ?? "") && /does not exist|schema cache|introuvable/i.test(e.message ?? ""));
 }
 
+/** La contrainte de 048 refuse le type (migration 059 pas exécutée). */
+export function typeRefuseParLaBase(e: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  return !!e && e.code === "23514" && /signalements_type_valide/.test(e.message ?? "");
+}
+
 /** Le texte libre : sans caractères de contrôle, borné, `null` s'il est vide. */
 export function nettoyerPrecisions(v: unknown): string | null {
   if (typeof v !== "string") return null;
@@ -72,6 +90,9 @@ export function nettoyerPrecisions(v: unknown): string | null {
 
 type Lu = { auteur: string | null } | "introuvable" | "panne";
 
+/** Table pas encore créée (photos de séance avant 054) : rien à signaler, pas une panne. */
+const absente = (e: { code?: string | null } | null) => e?.code === "42P01" || e?.code === "PGRST205" || e?.code === "42703";
+
 /** L'auteur du contenu, tel que le signaleur peut le voir. */
 async function auteurDe(d: DepsSignalement, type: TypeContenu, id: string): Promise<Lu> {
   const une = async (table: string, colonne: string): Promise<Lu> => {
@@ -81,9 +102,50 @@ async function auteurDe(d: DepsSignalement, type: TypeContenu, id: string): Prom
     const v = (data as unknown as Record<string, unknown>)[colonne];
     return { auteur: typeof v === "string" && v ? v.toLowerCase() : null };
   };
+  const voitSeance = async (workoutId: string): Promise<"oui" | "introuvable" | "panne"> => {
+    const a = await (d.acces ?? ((w: string) => accesSeance(d.admin, d.userId, w)))(workoutId);
+    return a.ok ? "oui" : a.statut === 404 ? "introuvable" : "panne";
+  };
   switch (type) {
     case "post": return une("activity_posts", "user_id");
-    case "commentaire": return une("post_comments", "user_id");
+    case "commentaire": {
+      // Sous une SÉANCE, la RLS de `post_comments` ne dit pas qui voit quoi : relu par le
+      // serveur, après `accesSeance`. Sous une publication du Club : la session, comme avant.
+      const { data: c, error: eC } = await d.admin.from("post_comments").select("user_id, post_id").eq("id", id).maybeSingle();
+      if (eC) return "panne";
+      if (!c) return "introuvable";
+      const { data: p, error: eP } = await d.admin.from("activity_posts").select("workout_id").eq("id", String((c as { post_id: string }).post_id)).maybeSingle();
+      if (eP) return "panne";
+      const workoutId = (p as { workout_id?: string | null } | null)?.workout_id;
+      if (!workoutId) return une("post_comments", "user_id");
+      const v = await voitSeance(String(workoutId));
+      if (v !== "oui") return v;
+      const auteur = (c as { user_id?: unknown }).user_id;
+      return { auteur: typeof auteur === "string" && auteur ? auteur.toLowerCase() : null };
+    }
+    case "seance": {
+      const a = await (d.acces ?? ((w: string) => accesSeance(d.admin, d.userId, w)))(id);
+      if (!a.ok) return a.statut === 404 ? "introuvable" : "panne";
+      return { auteur: a.auteur.toLowerCase() };
+    }
+    case "photo": {
+      const { data, error } = await d.admin.from("seance_photos").select("workout_id, user_id").eq("id", id).maybeSingle();
+      if (error) return absente(error) ? "introuvable" : "panne";
+      if (!data) return "introuvable";
+      const v = await voitSeance(String((data as { workout_id: string }).workout_id));
+      if (v !== "oui") return v;
+      const auteur = (data as { user_id?: unknown }).user_id;
+      return { auteur: typeof auteur === "string" && auteur ? auteur.toLowerCase() : null };
+    }
+    case "avis": {
+      // Un avis PUBLIÉ sur /avis (page publique) : la ligne appartient à son auteur.
+      const { data, error } = await d.admin.from("notifications").select("user_id, data").eq("id", id).eq("type", TYPE_AVIS).maybeSingle();
+      if (error) return "panne";
+      const avis = data ? litAvis((data as { data?: unknown }).data ?? null) : null;
+      if (!avis?.publie) return "introuvable";
+      const auteur = (data as { user_id?: unknown }).user_id;
+      return { auteur: typeof auteur === "string" && auteur ? auteur.toLowerCase() : null };
+    }
     case "club": return une("clubs", "created_by");
     case "defi": return une("challenges", "created_by");
     case "message": {
@@ -120,10 +182,18 @@ export async function signaler(d: DepsSignalement, corps: unknown): Promise<Repo
   if (lu.auteur === d.userId) return refus(400, "soi_meme");
 
   // Écrit avec la SESSION : la politique de 048 (le signaleur n'insère que pour lui) s'applique.
-  const { data, error } = await d.sb.from("signalements").upsert(
-    { signaleur: d.userId, type_contenu: type, contenu_id: id, auteur_id: lu.auteur, motif, precisions },
+  const ecrire = (ligne: { type_contenu: TypeContenu; contenu_id: string; precisions: string | null }) => d.sb.from("signalements").upsert(
+    { signaleur: d.userId, auteur_id: lu.auteur, motif, ...ligne },
     { onConflict: "signaleur,type_contenu,contenu_id", ignoreDuplicates: true },
   ).select("id");
+  let { data, error } = await ecrire({ type_contenu: type, contenu_id: id, precisions });
+  // Migration 059 pas encore passée : la base refuse séance, photo et avis. Le signalement
+  // n'est pas perdu : il va sous le PROFIL de l'auteur, le contenu nommé dans les précisions.
+  if (error && typeRefuseParLaBase(error) && !(TYPES_CONTENU_048 as readonly string[]).includes(type) && lu.auteur) {
+    await journaliserEchecUneFois(d.admin, { source: "signalement", userId: d.userId, url: "/api/signalements", message: "Type de signalement refusé par la base : migration 059 à exécuter" });
+    const repli = `[${type} ${id}]${precisions ? ` ${precisions}` : ""}`.slice(0, PRECISIONS_MAX);
+    ({ data, error } = await ecrire({ type_contenu: "profil", contenu_id: lu.auteur, precisions: repli }));
+  }
   if (error) {
     if (tableSignalementsAbsente(error)) {
       await journaliserEchecUneFois(d.admin, { source: "signalement", userId: d.userId, url: "/api/signalements", message: "Table signalements absente : migration 048 à exécuter" });
@@ -142,6 +212,7 @@ export async function signaler(d: DepsSignalement, corps: unknown): Promise<Repo
 const LIBELLE_TYPE: Record<TypeContenu, string> = {
   post: "une publication", commentaire: "un commentaire", message: "un message privé",
   club: "un club", defi: "un défi", profil: "un profil",
+  seance: "une séance", photo: "une photo de séance", avis: "un avis publié",
 };
 const LIBELLE_MOTIF: Record<Motif, string> = {
   harcelement: "harcèlement", haine: "propos haineux", sexuel: "contenu sexuel",

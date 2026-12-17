@@ -15,6 +15,7 @@ import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { erreurServeur } from "@/lib/i18n/erreurServeur";
+import { REFUS_GROSSIERETE } from "@/lib/social/moderationI18n";
 
 export type ClubVue = {
   id: string; name: string; description: string | null; city: string | null;
@@ -249,8 +250,9 @@ function FormClub({ onDone }: { onDone: () => void }) {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, city, description: desc, visibility: prive ? "private" : "public" }),
     });
-    const j = await r.json();
-    if (!r.ok) { setErr(erreurServeur(j.error, lang, t("clubs.err.create"))); setBusy(false); return; }
+    const j = await r.json().catch(() => null);
+    // Un refus pour grossièreté dit son vrai motif, dans la langue du coureur (audit Apple 1.2).
+    if (!r.ok) { setErr(j?.motif === "grossierete" ? REFUS_GROSSIERETE[lang] ?? REFUS_GROSSIERETE.fr : erreurServeur(j?.error, lang, t("clubs.err.create"))); setBusy(false); return; }
     onDone(); router.refresh(); setBusy(false);
   }
 
@@ -297,8 +299,9 @@ function FormDefi({ clubs, onDone }: { clubs: ClubVue[]; onDone: () => void }) {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, metric, target: Number(target), startsOn, endsOn, clubId: clubId || undefined }),
     });
-    const j = await r.json();
-    if (!r.ok) { setErr(erreurServeur(j.error, lang, t("clubs.err.create"))); setBusy(false); return; }
+    const j = await r.json().catch(() => null);
+    // Un refus pour grossièreté dit son vrai motif, dans la langue du coureur (audit Apple 1.2).
+    if (!r.ok) { setErr(j?.motif === "grossierete" ? REFUS_GROSSIERETE[lang] ?? REFUS_GROSSIERETE.fr : erreurServeur(j?.error, lang, t("clubs.err.create"))); setBusy(false); return; }
     onDone(); router.refresh(); setBusy(false);
   }
 

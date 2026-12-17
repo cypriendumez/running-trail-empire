@@ -10,8 +10,15 @@
  * se retrouvent dans les `check` de la migration 048 ; un test vérifie qu'elles concordent.
  */
 
-/** Les contenus écrits par les inscrits et vus par d'autres. */
-export const TYPES_CONTENU = ["post", "commentaire", "message", "club", "defi", "profil"] as const;
+/**
+ * Les contenus écrits par les inscrits et vus par d'autres. `seance`, `photo` et `avis`
+ * (17/12/2026, audit Apple 1.2) : le fil des séances d'amis, la visionneuse de photos et les
+ * avis publiés sur /avis n'avaient aucun bouton « Signaler ». Ils exigent la migration 059
+ * (contrainte élargie) ; d'ici là, `signaler.ts` les range sous le profil de leur auteur.
+ */
+export const TYPES_CONTENU = ["post", "commentaire", "message", "club", "defi", "profil", "seance", "photo", "avis"] as const;
+/** Les types que la contrainte de la migration 048 connaît déjà (avant 059). */
+export const TYPES_CONTENU_048 = ["post", "commentaire", "message", "club", "defi", "profil"] as const;
 export type TypeContenu = (typeof TYPES_CONTENU)[number];
 
 /** Une liste COURTE : au-delà de six choix, on ne lit plus, on clique au hasard. */
