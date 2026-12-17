@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
+import { testVmaAttendLaCourse } from "@/lib/health/testVmaAEviter";
 import { modeRemesure, REMESURE_COACH_FR } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
@@ -1711,6 +1712,16 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     ...coursesPassees(saison, todayStr).map((c) => ({ nom: c.nom, date: c.date, distanceKm: c.distanceKm ?? 0 })),
   ];
   const sortiesCourues = runs.map((w) => ({ date: String(w.date), distanceKm: num(w.distance_km) }));
+  // La prochaine course (source unique) et la dernière course passée DÉCLARÉE (courue ou non) : le verrou du test
+  // VMA (`testVmaAttendLaCourse`) les lit, ici pour le motif et la consigne, et dans autoCoach (17/12/2026).
+  const prochaineCourseVue = (() => { const c = prochaineCourseDe(objectifDeclare, planifiees, todayStr); return c ? { nom: c.nom, date: c.date } : null; })();
+  const derniereCoursePasseeVue = (() => {
+    const passees = [
+      ...saison.map((c) => ({ nom: c.nom, date: c.date })),
+      ...(objectifDeclare?.precedente?.raceDate ? [{ nom: String(objectifDeclare.precedente.race ?? ""), date: String(objectifDeclare.precedente.raceDate).slice(0, 10) }] : []),
+    ].filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.date) && c.date < todayStr).sort((a, b) => b.date.localeCompare(a.date));
+    return passees[0] ?? null;
+  })();
   const recup = candidatsRecup
     .map((course) => apresCourse({ course, sorties: sortiesCourues, aujourdhui: todayStr }))
     .filter((r): r is NonNullable<ReturnType<typeof apresCourse>> => r != null)
@@ -1891,8 +1902,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // reprise s'il y en a une, jamais à qui le test n'est pas permis) ou VMA à remesurer depuis la reprise.
   // ⚠️ JAMAIS UN TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026) : `pains` = les douleurs
   // déclarées encore actives. Le test attend qu'elle soit passée, et le motif comme la consigne le disent.
+  // ⚠️ NI PRÈS D'UNE COURSE (10 jours avant, récupération, jours qui suivent ; 17/12/2026) : même règle que le
+  // verrou du coach (`testVmaAttendLaCourse`), au jour du coureur. Le motif disait « refais un test VMA » à J-2.
+  const courseProcheTest = testVmaAttendLaCourse({ prochaineCourse: prochaineCourseVue, derniereCoursePassee: derniereCoursePasseeVue, recuperation: recup }, todayStr);
   const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente, douleurActive: pains.length > 0,
-    enReprise: !!(repriseIntensite || marcheSortie) });
+    enReprise: !!(repriseIntensite || marcheSortie), courseProche: courseProcheTest });
   // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
   // test est déconseillé (antécédent, avis médical, douleur, marche-course, reprise après un arrêt ou marche de sortie).
   const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
@@ -1907,6 +1921,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const consigneTest = testVma === "propose" ? "propose-lui d'en refaire un"
     : testVma === "apres-reprise" ? "un nouveau test viendra APRÈS la reprise, ne le prescris pas maintenant"
     : testVma === "apres-douleur" ? "DOULEUR ACTIVE : ne propose AUCUN test à fond, il viendra quand la douleur sera passée"
+    : testVma === "apres-course" ? "COURSE PROCHE (ou tout juste courue) : ne propose AUCUN test à fond, il viendra après la course et sa récupération"
     : "le test VMA n'est pas permis à ce coureur, n'en parle pas";
   const ligneTestVma = vmaSource === "test" && b?.tested_at
     ? ` (test VMA du ${String(b.tested_at).slice(0, 10)} : il périme à ${JOURS_TEST_VMA} jours, ou dès une coupure ou une douleur déclarée)`
@@ -3536,14 +3551,8 @@ ${catalog}`;
     recuperation: recup ? { course: recup.nom, reprise: recup.reprise, fin: recup.fin, phase: recup.phase } : null,
     marcheCourse: marcheCourse ? { etape: marcheCourse.etape, total: marcheCourse.total, seance: marcheCourse.seance } : null,
     courseCEcartee: cEcartee,
-    derniereCoursePassee: (() => {
-      const passees = [
-        ...saison.map((c) => ({ nom: c.nom, date: c.date })),
-        ...(objectifDeclare?.precedente?.raceDate ? [{ nom: String(objectifDeclare.precedente.race ?? ""), date: String(objectifDeclare.precedente.raceDate).slice(0, 10) }] : []),
-      ].filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.date) && c.date < todayStr).sort((a, b) => b.date.localeCompare(a.date));
-      return passees[0] ?? null;
-    })(),
-    prochaineCourse: (() => { const c = prochaineCourseDe(objectifDeclare, planifiees, todayStr); return c ? { nom: c.nom, date: c.date } : null; })(),
+    derniereCoursePassee: derniereCoursePasseeVue,
+    prochaineCourse: prochaineCourseVue,
     courseSecondaire: secondaire
       ? { idx: secondaire.idx, nom: secondaire.course.nom, distanceKm: secondaire.course.distanceKm, priorite: secondaire.course.priorite }
       : null,

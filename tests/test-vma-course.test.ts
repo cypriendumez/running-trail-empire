@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { testVmaAttendLaCourse, testVmaAEviterDe, JOURS_SANS_TEST_AVANT_COURSE } from "../src/lib/health/testVmaAEviter";
 import { prochaineCourse } from "../src/lib/coach/prochaineCourse";
+import { motifVma, testVmaPermis, VMA_T } from "../src/lib/coach/vmaMotif";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -56,7 +57,8 @@ test("le lendemain d'une course sans distance ou non enregistrée (aucune récup
 });
 test("le contexte expose la dernière course passée, déclarée (saison et objectif remplacé)", () => {
   const src = codeNu("src/lib/ai/coachContext.ts");
-  assert.match(src, /derniereCoursePassee: \(\(\) => \{\s*const passees = \[\s*\.\.\.saison\.map/);
+  assert.match(src, /const derniereCoursePasseeVue = \(\(\) => \{\s*const passees = \[\s*\.\.\.saison\.map/);
+  assert.match(src, /derniereCoursePassee: derniereCoursePasseeVue,/);
   assert.match(src, /objectifDeclare\?\.precedente\?\.raceDate/);
 });
 test("la source unique écarte la course passée et rend la plus proche (objectif ou calendrier)", () => {
@@ -85,7 +87,41 @@ test("autoCoach écrit « courseProche » dans son état, que les écrans relise
 });
 test("le contexte du coach lit la prochaine course par la source unique, au jour du coureur", () => {
   const ctx = codeNu("src/lib/ai/coachContext.ts");
-  assert.match(ctx, /prochaineCourse: \(\(\) => \{ const c = prochaineCourseDe\(objectifDeclare, planifiees, todayStr\);/);
+  assert.match(ctx, /const prochaineCourseVue = \(\(\) => \{ const c = prochaineCourseDe\(objectifDeclare, planifiees, todayStr\);/);
+  assert.match(ctx, /prochaineCourse: prochaineCourseVue,/);
+});
+
+console.log("\nLE MOTIF DU PLAN ET LA CONSIGNE : TEST PÉRIMÉ, COURSE À J-2");
+// Un test VMA de 150 jours (périmé) et une course dans 2 jours, au même jour figé.
+const testPerime = { date: "2026-07-20", raison: "age" as const, jours: 150 };
+const permis = testVmaPermis({ interdit: false, douleurActive: false, enReprise: false,
+  courseProche: testVmaAttendLaCourse({ prochaineCourse: { date: "2026-12-19" }, recuperation: null }, JOUR) });
+test("course à J-2 : le test VMA « attend la course »", () => assert.equal(permis, "apres-course"));
+test("le motif n'invite plus à refaire le test, dans les 5 langues, et dit qu'il viendra après la course", () => {
+  const m = motifVma({ testPerime, aRemesurer: false, test: permis })!;
+  const propose = motifVma({ testPerime, aRemesurer: false, test: "propose" })!;
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    assert.ok(propose[l].includes(VMA_T[l].refais), `précondition ${l} : hors course, le motif invite au test`);
+    assert.ok(!m[l].includes(VMA_T[l].refais), `${l} : « refais un test » à J-2 : ${m[l]}`);
+    assert.ok(m[l].endsWith(VMA_T[l].apresCourse), `${l} : ${m[l]}`);
+  }
+  assert.match(m.fr, /un nouveau test te sera proposé après ta course$/);
+});
+test("VMA à remesurer près d'une course : aucun effort-test décrit (effort soutenu seulement)", () => {
+  const m = motifVma({ testPerime: null, aRemesurer: true, test: permis })!;
+  assert.doesNotMatch(m.fr, /test VMA/, m.fr);
+});
+test("hors course, sans autre empêchement, le test reste proposé (contre-poids)", () => {
+  assert.equal(testVmaPermis({ interdit: false, douleurActive: false, enReprise: false,
+    courseProche: testVmaAttendLaCourse({ prochaineCourse: { date: "2027-03-01" }, recuperation: null }, JOUR) }), "propose");
+});
+test("le coach lit la course pour le test (site d'appel) : catalogue sans test, consigne et remesure sans invitation", () => {
+  const c = codeNu("src/lib/ai/coachContext.ts");
+  assert.match(c, /const courseProcheTest = testVmaAttendLaCourse\(\{ prochaineCourse: prochaineCourseVue, derniereCoursePassee: derniereCoursePasseeVue, recuperation: recup \}, todayStr\);/);
+  assert.match(c, /testVmaPermis\(\{[^}]*courseProche: courseProcheTest \}\)/);
+  assert.match(c, /buildSessionCatalog\(\{[^}]*sansTest: testVma !== "propose" \}\)/);
+  assert.match(c, /testPropose: testVma === "propose"/);
+  assert.match(c, /const consigneTest = testVma === "propose" \? "propose-lui d'en refaire un"[\s\S]{0,400}testVma === "apres-course" \? "COURSE PROCHE/);
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
