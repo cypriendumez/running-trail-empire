@@ -1910,7 +1910,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
   // test est déconseillé (antécédent, avis médical, douleur, marche-course, reprise après un arrêt ou marche de sortie).
   const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
-    reprise: !!(repriseIntensite || marcheSortie), testPropose: testVma === "propose" });
+    reprise: !!(repriseIntensite || marcheSortie), course: courseProcheTest, testPropose: testVma === "propose" });
   const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma, remesure });
   if (vmaMotif) infoFlags.push(vmaMotif);
   // Le catalogue de séances de l'IA : sans la catégorie « test » (demi-Cooper, 3 km à fond…) quand le test VMA

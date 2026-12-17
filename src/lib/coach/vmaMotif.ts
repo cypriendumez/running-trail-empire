@@ -99,7 +99,7 @@ export function testVmaPermis(i: { interdit: boolean; douleurActive: boolean; en
 
 /** Le motif du plan, ou `null`. */
 /** Sans mode explicite (appelants qui n'en savent pas plus), il se déduit du seul `test` — jamais un effort décrit à qui le test n'est pas permis. */
-const MODE_PAR_TEST: Record<TestVmaPermis, ModeRemesure> = { propose: "effort-test", "apres-reprise": "reprise", "apres-douleur": "douleur", "apres-course": "effort", non: "plus-tard" };
+const MODE_PAR_TEST: Record<TestVmaPermis, ModeRemesure> = { propose: "effort-test", "apres-reprise": "reprise", "apres-douleur": "douleur", "apres-course": "course", non: "plus-tard" };
 
 export function motifVma(i: { testPerime: TestPerime | null; aRemesurer: boolean; test: TestVmaPermis; remesure?: ModeRemesure }): I18nText | null {
   const morceaux: ((l: Lang) => string)[] = [];

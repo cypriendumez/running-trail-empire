@@ -11,9 +11,10 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { testVmaAttendLaCourse, testVmaAEviterDe, JOURS_SANS_TEST_AVANT_COURSE } from "../src/lib/health/testVmaAEviter";
+import { testVmaAttendLaCourse, testVmaAEviterDe, modeRemesureDe, JOURS_SANS_TEST_AVANT_COURSE } from "../src/lib/health/testVmaAEviter";
 import { prochaineCourse } from "../src/lib/coach/prochaineCourse";
 import { motifVma, testVmaPermis, VMA_T } from "../src/lib/coach/vmaMotif";
+import { modeRemesure, REMESURE_T } from "../src/lib/coach/remesureVma";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -107,9 +108,27 @@ test("le motif n'invite plus à refaire le test, dans les 5 langues, et dit qu'i
   }
   assert.match(m.fr, /un nouveau test te sera proposé après ta course$/);
 });
-test("VMA à remesurer près d'une course : aucun effort-test décrit (effort soutenu seulement)", () => {
-  const m = motifVma({ testPerime: null, aRemesurer: true, test: permis })!;
-  assert.doesNotMatch(m.fr, /test VMA/, m.fr);
+test("VMA à remesurer à J-2 ET pendant une récupération : aucun effort décrit, la remesure attend la course", () => {
+  const recup = testVmaPermis({ interdit: false, douleurActive: false, enReprise: false,
+    courseProche: testVmaAttendLaCourse({ prochaineCourse: null, recuperation: { course: "10 km", reprise: "2026-12-20" } }, JOUR) });
+  assert.equal(recup, "apres-course");
+  for (const [cas, test, testPerimeCas] of [["J-2", permis, null], ["récupération", recup, null], ["J-2, test périmé", permis, testPerime]] as const) {
+    // Le mode passé tel que le coach le calcule, et le mode déduit du seul état du test.
+    for (const remesure of [modeRemesure({ medecin: false, douleurActive: false, marcheCourse: false, reprise: false, course: true, testPropose: false }), undefined]) {
+      const m = motifVma({ testPerime: testPerimeCas, aRemesurer: true, test, remesure })!;
+      for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+        assert.ok(m[l].includes(REMESURE_T[l].course), `${cas} (${l}) : ${m[l]}`);
+        assert.ok(!m[l].includes(REMESURE_T[l].effort) && !/\b2 km\b/.test(m[l]), `${cas} (${l}) : effort décrit : ${m[l]}`);
+      }
+    }
+  }
+});
+test("Profil et tuile (modeRemesureDe) : état « courseProche » → mode « course », sans effort décrit", () => {
+  const ok2 = { data: [], error: null };
+  const etatC = (data: Record<string, unknown>) => ({ data: { data }, error: null });
+  assert.equal(modeRemesureDe(ok2, etatC({ courseProche: false })), "effort-test", "précondition : hors course, l'effort-test est décrit");
+  assert.equal(modeRemesureDe(ok2, etatC({ courseProche: true })), "course");
+  assert.equal(modeRemesure({ medecin: false, douleurActive: false, marcheCourse: false, reprise: true, course: true, testPropose: false }), "reprise", "la reprise reste avant la course");
 });
 test("hors course, sans autre empêchement, le test reste proposé (contre-poids)", () => {
   assert.equal(testVmaPermis({ interdit: false, douleurActive: false, enReprise: false,
@@ -120,7 +139,7 @@ test("le coach lit la course pour le test (site d'appel) : catalogue sans test, 
   assert.match(c, /const courseProcheTest = testVmaAttendLaCourse\(\{ prochaineCourse: prochaineCourseVue, derniereCoursePassee: derniereCoursePasseeVue, recuperation: recup \}, todayStr\);/);
   assert.match(c, /testVmaPermis\(\{[^}]*courseProche: courseProcheTest \}\)/);
   assert.match(c, /buildSessionCatalog\(\{[^}]*sansTest: testVma !== "propose" \}\)/);
-  assert.match(c, /testPropose: testVma === "propose"/);
+  assert.match(c, /modeRemesure\(\{[^}]*course: courseProcheTest, testPropose: testVma === "propose" \}\)/);
   assert.match(c, /const consigneTest = testVma === "propose" \? "propose-lui d'en refaire un"[\s\S]{0,400}testVma === "apres-course" \? "COURSE PROCHE/);
 });
 

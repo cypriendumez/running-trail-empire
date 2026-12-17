@@ -68,6 +68,8 @@ export function modeRemesureDe(aptitude: Lecture, etatCoach: Lecture, profil?: L
     marcheCourse: typeof etat?.marcheCourse?.etape === "number",
     // La reprise après un arrêt, écrite par le coach dans son état (`repriseArret`, même lecture que la règle du test).
     reprise: typeof etat?.repriseArret === "string",
+    // Près d'une course ou pendant sa récupération (`courseProche`, écrit par le coach) : aucun effort décrit.
+    course: (etat as { courseProche?: unknown } | undefined)?.courseProche === true,
     testPropose: !testVmaAEviterDe(aptitude, etatCoach, profil, douleur),
   });
   // ⚠️ ÉTAT DU COACH ABSENT (jamais écrit, sans erreur ; relecture du 16/12/2026) : la reprise et la marche-course
