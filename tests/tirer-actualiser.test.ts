@@ -68,7 +68,6 @@ test("les éléments collants du tableau de bord se calent sous l'entête (4 rem
   const cas: [string, RegExp][] = [
     ["src/components/dashboard/BentoDashboard.tsx", /lg:sticky lg:top-\[5\.5rem\]/],
     ["src/components/shop/GearHub.tsx", /lg:sticky lg:top-20/],
-    ["src/components/shop/ShoppingHub.tsx", /sticky top-20/],
     ["src/components/cours/CoursSommaire.tsx", /sticky top-\[5\.5rem\]/],
   ];
   for (const [f, re] of cas) {

@@ -288,7 +288,7 @@ test("passé à Premium, une séance relue en Starter est relue EN ENTIER, dans 
   // Sans ça, l'abonné qui monte en gamme rouvrait ses séances et lisait pour toujours
   // l'analyse courte, mémorisée du temps de Starter.
   const src = codeAnalyse();
-  // `!memoAutreLangue` (940e395a, 17/12/2026) : une analyse écrite dans une autre langue que celle du compte est réécrite, elle aussi.
+  // `!memoAutreLangue` (17/12/2026, commit 940e395a) : une analyse écrite dans une autre langue est réécrite.
   assert.match(src, /if \(memo\?\.body && !memoCoupe && !memoAutreLangue && \(memoComplet \|\| !complet\) && \(memoCourse \|\| !\(await estJourDeCourse\(supabase, user\.id, workoutId\)\)\)\) return/, "l'analyse essentielle est resservie à Premium");
   assert.match(src, /const memoComplet = memo\?\.data\?\.complete \?\? memo\?\.data\?\.longue \?\? false;/, "les analyses complètes d'avant le 30/10 seraient refaites et repayées");
   assert.match(src, /memo\?\.id\s*\?\s*await admin\.from\("notifications"\)\.update\(ligne\)\.eq\("id", memo\.id\)/, "la version complète s'ajoute au lieu de remplacer : le cache n'en lit qu'une, au hasard");

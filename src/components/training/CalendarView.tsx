@@ -458,9 +458,9 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
       {/* Barre de contrôle : navigation période + bascule de vue */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
-          <button onClick={() => setOffset((o) => o - 4)} aria-label="prev" className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-800"><ChevronLeft className="h-4 w-4" /></button>
+          <button onClick={() => setOffset((o) => o - 4)} aria-label={t("cal.prevPeriod")} className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-800"><ChevronLeft className="h-4 w-4" /></button>
           <button onClick={() => setOffset(0)} disabled={offset === 0} className="rounded-xl border border-zinc-200 px-3 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-40">{t("cal.today")}</button>
-          <button onClick={() => setOffset((o) => o + 4)} aria-label="next" className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-800"><ChevronRight className="h-4 w-4" /></button>
+          <button onClick={() => setOffset((o) => o + 4)} aria-label={t("cal.nextPeriod")} className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-800"><ChevronRight className="h-4 w-4" /></button>
           <span className="ml-2 hidden text-sm font-semibold text-zinc-500 first-letter:uppercase sm:inline">{rangeLabel}</span>
         </div>
         <div className="flex items-center gap-1 rounded-xl bg-zinc-100 p-1 text-sm font-semibold">
@@ -663,7 +663,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
                         <button key={i} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pickRace(s)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-amber-50">
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-semibold text-zinc-800">{s.name}</span>
-                            <span className="block truncate text-[11px] text-zinc-400">{[s.city, s.date ? new Date(s.date).toLocaleDateString(lang, { day: "numeric", month: "short", year: "numeric" }) : ""].filter(Boolean).join(" · ")}</span>
+                            <span className="block truncate text-[11px] text-zinc-400">{[s.city, s.date ? formatDateCivile(s.date, lang, { day: "numeric", month: "short", year: "numeric" }) : ""].filter(Boolean).join(" · ")}</span>
                           </span>
                           {s.distanceKm != null && <span className="flex-shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">{fmtDistance(s.distanceKm, units)}</span>}
                         </button>

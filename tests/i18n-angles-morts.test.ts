@@ -209,7 +209,8 @@ const CHANTIERS_EN_COURS: Record<string, string[]> = {
 };
 
 /** Fichiers MORTS (importés nulle part) : leur texte n'atteint aucun écran. Le test vérifie qu'ils le restent. */
-const FICHIERS_MORTS = ["src/components/shop/ShoppingHub.tsx"];
+// ShoppingHub, le seul qui y figurait, est supprimé (17/12/2026) : `tests/coach.test.ts` vérifie qu'il ne revient pas.
+const FICHIERS_MORTS: string[] = [];
 
 /**
  * Textes de repli par identifiant : `leagues/page.tsx` nomme ses badges et défis en
