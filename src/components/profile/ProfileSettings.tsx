@@ -741,7 +741,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
      * d'emporter tout le profil — mais chaque échec est désormais compté et dit.
      */
     const echecs: string[] = [];
-    const noter = (e: { message: string } | null, quoi: string) => { if (e) echecs.push(`${quoi}: ${e.message}`); };
+    // La valeur saisie que Postgres cite (`: "…"`) ne part pas dans le journal (santé, bio).
+    const noter = (e: { message: string; code?: string } | null, quoi: string) => {
+      if (e) echecs.push(`${quoi}: ${e.code ?? "?"} ${e.message.replace(/:\s*"[^"]*"/g, ': "[valeur]"').slice(0, 160)}`);
+    };
 
     const { error: eOpt } = await supabase.from("profiles").update({
       bio: form.bio,
@@ -802,7 +805,16 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
 
     setSaving(false);
     if (error || echecs.length) {
-      if (echecs.length) console.error("[profil] champs non enregistrés :", echecs);
+      noter(error, "profil");
+      console.error("[profil] champs non enregistrés :", echecs);
+      // ⚠️ LA CONSOLE DU NAVIGATEUR N'EST LUE PAR PERSONNE (17/12/2026) : le coureur voyait le
+      // toast, /admin › Bugs rien. Même chemin que l'inscription (`/api/log-error`).
+      try {
+        fetch("/api/log-error", {
+          method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+          body: JSON.stringify({ source: "profil", message: echecs.join(" · "), url: location.href, meta: { echecs } }),
+        }).catch(() => {});
+      } catch { /* le journal ne doit pas ajouter une erreur à l'erreur */ }
       toast.error(tr("t.saveErr"));
     } else toast.success(tr("t.saveOk"));
   }

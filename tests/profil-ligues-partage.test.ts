@@ -127,7 +127,7 @@ test("profil : chaque étiquette du formulaire (âge, taille, poids) mène à SO
 
 test("profil : une panne de lecture de la VMA n'est pas « aucune VMA mesurée »", () => {
   const v = code("src/app/api/vma/route.ts");
-  assert.match(v, /const \{ data: base, error \} = await admin\.from\("performance_baselines"\)[\s\S]{0,250}if \(error\) \{[\s\S]{0,200}status: 503/);
+  assert.match(v, /const \{ data: base, error \} = await admin\.from\("performance_baselines"\)[\s\S]{0,250}if \(error\) \{[\s\S]{0,400}status: 503/); // 400 : le bloc journalise aussi (17/12/2026)
 });
 
 // ── LIGUES ──────────────────────────────────────────────────────────────────

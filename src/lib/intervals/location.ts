@@ -8,6 +8,7 @@
 import { fetchIntervals } from "@/lib/intervals/limite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { enteteIntervals } from "@/lib/intervals/auth";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 const BASE = "https://intervals.icu/api/v1";
 
@@ -43,9 +44,13 @@ export async function refreshAthleteLocation(
   if (opts.lastLocAt && Date.now() - new Date(opts.lastLocAt).getTime() < 24 * 3600_000) return null;
   const pt = await activityStartPoint(opts.activityId, opts.apiKey);
   if (!pt) return null;
-  await admin.from("profiles")
+  // Best effort (colonnes de la migration 013, appliquée à la main), mais plus muet (17/12/2026) :
+  // `.then(() => {}, () => {})` jetait l'`error` RETOURNÉ et la position restait figée sans
+  // que personne le sache. Une ligne par jour et par CAUSE (`userId` en `meta`) : une colonne
+  // absente touche tous les comptes, une ligne par compte noierait le journal.
+  const { error } = await admin.from("profiles")
     .update({ last_lat: pt.lat, last_lon: pt.lon, last_loc_at: new Date().toISOString() })
-    .eq("id", opts.userId)
-    .then(() => {}, () => {});   // colonnes de la migration 013 : best-effort
+    .eq("id", opts.userId);
+  if (error) await journaliserEchecUneFois(admin, { source: "position", message: `Position d'entraînement non enregistrée : ${error.code ?? "?"} ${causeStable(error)}`, meta: { userId: opts.userId } });
   return pt;
 }

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { validerRecordDeclare, type CleDistance } from "@/lib/dashboard/records";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 /**
  * RECORDS DÉCLARÉS — un record couru AVANT l'historique de la montre (voir
@@ -26,14 +27,14 @@ export async function POST(req: Request) {
   const { data: existant, error: eLecture } = await supabase.from("notifications").select("id")
     .eq("user_id", user.id).eq("type", TYPE).eq("data->>distance", rec.distance).limit(1).maybeSingle();
   if (eLecture) {
-    console.error("[records] lecture :", eLecture.message);
+    await journaliserEchec(null, { source: "records", userId: user.id, url: "/api/records", message: `Record déclaré illisible : ${eLecture.code ?? "?"} ${causeStable(eLecture)}` });
     return NextResponse.json({ ok: false, error: "lecture" }, { status: 500 });
   }
   const { error } = existant
     ? await supabase.from("notifications").update({ data: rec }).eq("id", (existant as { id: string }).id).eq("user_id", user.id)
     : await supabase.from("notifications").insert({ user_id: user.id, type: TYPE, title: "Record déclaré", body: "", read: true, data: rec });
   if (error) {
-    console.error("[records] écriture :", error.message);
+    await journaliserEchec(null, { source: "records", userId: user.id, url: "/api/records", message: `Record déclaré non enregistré : ${error.code ?? "?"} ${causeStable(error)}` });
     return NextResponse.json({ ok: false, error: "ecriture" }, { status: 500 });
   }
   return NextResponse.json({ ok: true, record: rec });
@@ -52,7 +53,7 @@ export async function DELETE(req: Request) {
   const { error } = await supabase.from("notifications").delete()
     .eq("user_id", user.id).eq("type", TYPE).eq("data->>distance", distance);
   if (error) {
-    console.error("[records] suppression :", error.message);
+    await journaliserEchec(null, { source: "records", userId: user.id, url: "/api/records", message: `Record déclaré non supprimé : ${error.code ?? "?"} ${causeStable(error)}` });
     return NextResponse.json({ ok: false, error: "ecriture" }, { status: 500 });
   }
   return NextResponse.json({ ok: true });

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { bboxOverlap, bboxOf, type TrackPoint } from "@/lib/segments/geo";
 import { findEfforts, type SegmentDef } from "@/lib/segments/match";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 /**
  * APPARIEMENT : confronte les traces importées au catalogue de segments et
@@ -21,6 +22,10 @@ export async function POST(req: Request) {
 
   const { workoutId } = await req.json().catch(() => ({})) as { workoutId?: string };
   const admin = createAdminClient();
+  // Chaque panne va aussi au journal (17/12/2026) : un 503 ou un 500 que seul le navigateur
+  // voit ne dit rien à /admin. Une ligne par jour, par compte et par cause.
+  const journal = (quoi: string, e: { code?: string | null }) =>
+    journaliserEchecUneFois(admin, { source: "segments", userId: user.id, url: "/api/segments/match", message: `${quoi} : ${e.code ?? "?"} ${causeStable(e)}` });
 
   // Traces à traiter : celle demandée, ou toutes celles qui portent des coordonnées.
   let q = admin.from("activity_tracks")
@@ -30,12 +35,14 @@ export async function POST(req: Request) {
   // Chaque lecture est lue (audit du 08/11/2026) : une panne n'est ni « aucune trace », ni
   // « aucun segment », ni une séance sans date.
   const { data: tracks, error: eTraces } = await q.limit(50);
+  if (eTraces) await journal("Traces illisibles", eTraces);
   if (eTraces) return NextResponse.json({ error: "Traces momentanément illisibles." }, { status: 503 });
   if (!tracks?.length) return NextResponse.json({ efforts: 0, message: "Aucune trace à analyser." });
 
   const { data: segments, error: eSegments } = await sb.from("segments")
     .select("id, distance_m, start_lat, start_lon, end_lat, end_lon, min_lat, max_lat, min_lon, max_lon")
     .limit(500);
+  if (eSegments) await journal("Segments illisibles", eSegments);
   if (eSegments) return NextResponse.json({ error: "Segments momentanément illisibles." }, { status: 503 });
   if (!segments?.length) return NextResponse.json({ efforts: 0, message: "Aucun segment au catalogue." });
 
@@ -44,6 +51,7 @@ export async function POST(req: Request) {
   const { data: workouts, error: eSeances } = await admin.from("workouts")
     .select("id, date").eq("user_id", user.id)
     .in("id", (tracks as { workout_id: string }[]).map((t) => String(t.workout_id)));
+  if (eSeances) await journal("Séances illisibles", eSeances);
   if (eSeances) return NextResponse.json({ error: "Séances momentanément illisibles." }, { status: 503 });
   const dateDe = new Map((workouts ?? []).map((w) => [String((w as { id: string }).id), String((w as { date: string }).date)]));
 
@@ -92,7 +100,10 @@ export async function POST(req: Request) {
   // ré-appariement ne peut donc pas gonfler les classements ni le titre de Maître.
   const { error } = await admin.from("segment_efforts")
     .upsert(aInserer, { onConflict: "segment_id,workout_id", ignoreDuplicates: true });
-  if (error) return NextResponse.json({ error: "Enregistrement impossible" }, { status: 500 });
+  if (error) {
+    await journal("Passages de segments non enregistrés", error);
+    return NextResponse.json({ error: "Enregistrement impossible" }, { status: 500 });
+  }
 
   return NextResponse.json({ efforts: aInserer.length, sansDate });
 }

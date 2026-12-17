@@ -12,7 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { simplify, encodePolyline, bboxOf, type TrackPoint } from "@/lib/segments/geo";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { lieuDuDepart } from "@/lib/social/lieu";
-import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { estAbsente } from "@/lib/social/seanceRiche";
 
 const BASE = "https://intervals.icu/api/v1";
@@ -30,12 +30,21 @@ export async function importMissingTracks(
 ): Promise<{ imported: number; withoutGps: number; failed: number; remaining: number }> {
   const max = opts.max ?? 8;
 
-  const [{ data: workouts }, { data: done }] = await Promise.all([
+  const [{ data: workouts, error: eSeances }, { data: done, error: eFaites }] = await Promise.all([
     sb.from("workouts").select("id, external_id")
       .eq("user_id", opts.userId).not("external_id", "is", null)
       .order("date", { ascending: false }).limit(1000),
     sb.from("activity_tracks").select("workout_id").eq("user_id", opts.userId),
   ]);
+  // ⚠️ UNE LECTURE EN PANNE N'EST NI « RIEN À IMPORTER » NI « RIEN DÉJÀ FAIT » (17/12/2026).
+  // `done` illisible vidait `traitees` : le lot repartait chercher chez intervals.icu des traces
+  // déjà en base (quota de l'athlète), et chaque insertion en double comptait un échec. On
+  // n'importe rien à ce passage, et on le dit.
+  const ePanne = eSeances ?? eFaites;
+  if (ePanne) {
+    await journaliserEchecUneFois(sb, { source: "traces", userId: opts.userId, message: `${eSeances ? "Séances" : "Traces déjà importées"} illisibles, import remis : ${ePanne.code ?? "?"} ${causeStable(ePanne)}` });
+    return { imported: 0, withoutGps: 0, failed: 0, remaining: 0 };
+  }
 
   const traitees = new Set((done ?? []).map((t) => String((t as { workout_id: string }).workout_id)));
   const restantes = (workouts ?? []).filter((w) => !traitees.has(String((w as { id: string }).id)));

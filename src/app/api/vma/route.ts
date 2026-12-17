@@ -2,7 +2,8 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { autoCoachForUser } from "@/lib/ai/autoCoach";
+import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { vmaFrom6min } from "@/lib/running/fitness";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 
@@ -40,7 +41,7 @@ export async function GET() {
   // Une lecture en échec n'est pas « aucune VMA mesurée » (crash test du 16/12/2026) : répondre
   // `measured: false` remettrait le coureur devant le test qu'il a déjà fait.
   if (error) {
-    console.error("[api/vma] lecture :", error.message);
+    await journaliserEchec(admin, { source: "vma", userId: user.id, url: "/api/vma", message: `VMA illisible : ${error.code ?? "?"} ${causeStable(error)}` });
     return NextResponse.json({ error: "Lecture impossible. Réessaie." }, { status: 503 });
   }
   const vma = Number((base as { vma_kmh?: number } | null)?.vma_kmh) || null;
@@ -83,21 +84,15 @@ export async function POST(req: Request) {
     tested_at: aujourdhui(FUSEAU_DEFAUT),
   });
   if (error) {
-    console.error("[api/vma] baseline non enregistrée :", error.message);
+    await journaliserEchec(admin, { source: "vma", userId: user.id, url: "/api/vma", message: `VMA non enregistrée : ${error.code ?? "?"} ${causeStable(error)}` });
     return NextResponse.json({ error: "Enregistrement impossible. Réessaie." }, { status: 500 });
   }
 
   // Plan complet régénéré tout de suite : le verrou est levé (une VMA existe désormais),
   // autoCoachForUser produit maintenant la vraie semaine au lieu du seul test. Best effort :
   // la VMA est déjà enregistrée, et le cron de nuit rattraperait un échec ici.
-  const { data: creds } = await admin.from("profiles")
-    .select("intervals_athlete_id, intervals_api_key").eq("id", user.id).maybeSingle();
-  await autoCoachForUser(admin, {
-    userId: user.id,
-    athleteId: (creds?.intervals_athlete_id as string | null) ?? null,
-    apiKey: (creds?.intervals_api_key as string | null) ?? null,
-    notify: true,
-  }).catch(() => { /* le cron rattrapera */ });
+  // Identifiants illisibles ou échec : journalisé, le cron de nuit rattrapera.
+  await replanifierApresAction(admin, { userId: user.id, source: "vma", url: "/api/vma", apres: "une VMA enregistrée", notify: true });
 
   return NextResponse.json({ ok: true, vma });
 }

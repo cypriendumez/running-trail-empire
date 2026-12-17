@@ -142,7 +142,7 @@ test("les quatre envois vers la montre passent les cibles, avec la FC max de la 
     assert.match(c, /const ciblesFc = avecFcMaxMontre\(await ciblesFcPour\(admin, user_id\), await fcMaxMontre\(\{ athleteId, apiKey \}\)\)/, f);
     assert.match(c, /warmMin, coolMin, montre, ciblesFc[,)]/, f);
   }
-  assert.match(code("src/lib/coach/ciblesFcServeur.ts"), /if \(profil\.error \|\| base\.error \|\| fcMax\.error \|\| footings\.error\) return null;/, "une lecture ratée fabriquerait des cibles");
+  assert.match(code("src/lib/coach/ciblesFcServeur.ts"), /const panne = profil\.error \?\? base\.error \?\? fcMax\.error \?\? footings\.error;\s*if \(panne\) \{[\s\S]{0,300}?return null;/, "une lecture ratée fabriquerait des cibles");
 });
 
 console.log("\nLA FC MAX ACTUELLE — montre d'abord, sinon le pic des six derniers mois");

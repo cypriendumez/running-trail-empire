@@ -159,14 +159,15 @@ test("changer l'état d'une douleur replanifie tout de suite", () => {
   // affichait TOUJOURS « douleur en cours » comme motif du jour. Sans replanification,
   // l'athlète conclut que son geste n'a servi à rien.
   const r = codeNu("src/app/api/health/douleur/route.ts");
-  assert.match(r, /await autoCoachForUser\(admin, \{/, "changer l'état d'une douleur ne replanifie plus : le motif figé de la séance resterait celui d'hier");
+  assert.match(r, /await replanifierApresAction\(createAdminClient\(\), \{/, "changer l'état d'une douleur ne replanifie plus : le motif figé de la séance resterait celui d'hier");
   assert.match(r, /notify: false/, "une replanification déclenchée par l'athlète lui envoie un e-mail : il vient d'agir, il le sait");
   // Elle vient APRÈS l'écriture : replanifier sur une donnée pas encore écrite ne
   // changerait rien, et masquerait l'échec de l'écriture.
   const iEcrit = r.indexOf(".update({ data: fusion })");
-  // ⚠️ L'APPEL, PAS L'IMPORT : `import { autoCoachForUser }` est en tête de fichier et
-  // passerait donc toujours « avant » l'écriture.
-  const iPlan = r.indexOf("await autoCoachForUser(admin");
+  // ⚠️ L'APPEL, PAS L'IMPORT : `import { replanifierApresAction }` est en tête de fichier et
+  // passerait donc toujours « avant » l'écriture. (Depuis le 17/12/2026, la replanification
+  // passe par `replanifierApresAction`, qui lit l'erreur des identifiants et journalise.)
+  const iPlan = r.indexOf("await replanifierApresAction(");
   assert.ok(iEcrit > 0 && iPlan > iEcrit, "la replanification passe avant l'écriture de l'état");
   // ⚠️ ON N'ÉCRIT QUE SUR SES PROPRES LIGNES : sans `user_id`, un identifiant suffirait
   // à modifier le dossier de santé d'un autre.
