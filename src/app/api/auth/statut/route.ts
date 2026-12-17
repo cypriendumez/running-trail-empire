@@ -7,8 +7,9 @@ import { autoriserPartage, ipDe } from "@/lib/auth/limiteur";
 /**
  * « CETTE ADRESSE A-T-ELLE UN COMPTE, ET COMMENT S'OUVRE-T-IL ? »
  *
- * Interrogée par l'inscription (dès qu'on quitte le champ e-mail) et par la connexion (après
- * un échec), pour dire la VRAIE raison : aucun compte, compte ouvert avec Google, adresse pas
+ * Interrogée par la connexion, et seulement APRÈS un échec (plus par l'inscription à la sortie du
+ * champ e-mail depuis le 17/12/2026 : c'était une énumération des comptes sans mot de passe ni
+ * CAPTCHA), pour dire la VRAIE raison : aucun compte, compte ouvert avec Google, adresse pas
  * encore confirmée, ou mot de passe faux. Voir `lib/auth/statut.ts` pour la décision.
  *
  * Ne rend que `{ compte, methodes }` — jamais un nom, un identifiant ou une date.

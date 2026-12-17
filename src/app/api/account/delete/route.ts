@@ -6,7 +6,8 @@ import { estJetonOAuth, jetonDe } from "@/lib/intervals/auth";
 import { revoquer } from "@/lib/intervals/oauth";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { SEAU_PJ } from "@/lib/messages/piecesJointes";
-import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { supprimerClientRevenueCat, NOM_CLE_REVENUECAT } from "@/lib/natif/revenuecatServeur";
 import { pseudonymeCompte, selVisites } from "@/lib/visites/empreinte";
 
 /**
@@ -150,6 +151,20 @@ export async function POST() {
   if (estJetonOAuth(jeton) && !(await revoquer(jetonDe(String(jeton))))) {
     // Pacevo reste autorisé chez intervals.icu pour un compte effacé : écrit, pour finir à la main.
     await journaliserEchec(admin, { source: "compte", userId: user.id, url: "/api/account/delete", message: "Autorisation intervals.icu non révoquée à la suppression du compte" });
+  }
+
+  // ⚠️ LE CLIENT REVENUECAT AUSSI (audit App Store, 17/12/2026) : l'appli iPhone l'a créé sous
+  // l'identifiant du compte (`lib/natif/achat.ts`). APRÈS le profil (les données de Pacevo d'abord),
+  // et sans jamais retenir la suppression : un refus ou une panne est écrit pour être fini à la main
+  // dans le tableau de bord RevenueCat. Sans clé secrète sur ce serveur : une ligne par jour, pas une
+  // par compte (la cause est la même pour tous).
+  const rc = await supprimerClientRevenueCat(user.id);
+  if (!rc.ok) {
+    if (rc.raison === "cle_absente") {
+      await journaliserEchecUneFois(admin, { source: "compte", url: "/api/account/delete", message: `Client RevenueCat non supprimé à la suppression d'un compte : ${NOM_CLE_REVENUECAT} absente sur ce serveur` });
+    } else {
+      await journaliserEchec(admin, { source: "compte", userId: user.id, url: "/api/account/delete", message: `Client RevenueCat non supprimé à la suppression du compte (${rc.raison === "refus" ? `HTTP ${rc.statut}` : `réseau : ${rc.cause}`}) : à effacer à la main` });
+    }
   }
 
   // Seconde passe sur les visites (3e verdict de @Trésorier) : une page vue PENDANT la suppression a pu

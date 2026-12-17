@@ -376,7 +376,9 @@ console.log(`  ✓ e-mail : ${rendus} rendus (${LANGS.length} langues × ${LIENS
   if (!/<BoutonsOAuth/.test(pLogin) || !/<BoutonsOAuth/.test(pSignup)) fail("la connexion et l'inscription n'offrent pas les mêmes boutons", "« fais vraiment les mêmes modes » (Cyprien, 11/10/2026)");
   if (!/<BoutonsOAuth[^>]*avant=\{accordDonne\}/.test(pSignup)) fail("« Continuer avec Google » sur l'inscription contourne la case d'accord", "consentement aux données de santé non recueilli");
   if (!/fetch\("\/api\/auth\/statut"/.test(pLogin)) fail("la connexion ne cherche pas la vraie cause de l'échec", "« incorrect » pour un compte qui s'ouvre avec Google");
-  if (!/onBlur=\{verifierAdresse\}/.test(pSignup)) fail("l'inscription n'avertit pas dès la saisie de l'adresse", "");
+  // Inversé le 17/12/2026 (audit App Store / RGPD) : demander le statut à la sortie du champ e-mail,
+  // sans mot de passe ni CAPTCHA, disait à n'importe qui si une adresse avait un compte.
+  if (/fetch\("\/api\/auth\/statut"/.test(pSignup) || /onBlur=\{verifierAdresse\}/.test(pSignup)) fail("l'inscription interroge /api/auth/statut avant tout envoi", "énumération des comptes par adresse");
   if (!/"compte_existant"/.test(pSignup) || !/<AideCompte/.test(pSignup)) fail("l'inscription n'affiche pas « compte existant »", "");
   if (!/"aucun_compte"/.test(pForgot) || !/<AideCompte/.test(pForgot)) fail("« mot de passe oublié » n'affiche pas « aucun compte »", "");
   for (const c of ["compte_existant", "aucun_compte", "via_oauth", "mauvais_mot_de_passe", "a_confirmer"]) {

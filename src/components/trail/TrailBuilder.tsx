@@ -24,13 +24,23 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { TB, fillT } from "./trailI18n";
 import { GX } from "@/components/ghost-runner/ghostI18n";
 import { fmtNombre, fmtKm } from "@/lib/i18n/nombres";
-import { idPartage } from "@/lib/courses/veille";
+import { idPartage, traceADiffuser } from "@/lib/courses/veille";
+import { fermerCanal } from "@/lib/courses/canalPartage";
+import { lireParcoursLocaux, ecrireParcoursLocaux } from "@/lib/carte/parcoursLocaux";
 import { usePleinEcran } from "@/lib/ui/pleinEcran";
 import { calquesDisponibles, fondsDisponibles, type CalqueCarte, type FondCarte, type IdCalque, type IdFond } from "@/lib/courses/fondsCarte";
 import { fondParDefaut } from "@/lib/trail/fondParActivite";
 import { RELIEF, avecCle } from "@/lib/trail/couches";
 import { BtnCarte, ActionCarte, GrosBouton, TiroirModeles } from "@/components/carte/commandesCarte";
 import { dernierePositionCarte, noterPositionCarte } from "@/lib/carte/dernierePosition";
+
+/**
+ * L'identifiant du compte connecté, lu dans la session locale (sans aller-retour réseau). Les parcours
+ * gardés dans ce navigateur sont rangés PAR COMPTE (`lib/carte/parcoursLocaux`, 17/12/2026).
+ */
+async function idCompteLocal(): Promise<string | null> {
+  try { const { data } = await createClient().auth.getSession(); return data.session?.user.id ?? null; } catch { return null; }
+}
 
 // La même carte qu'« Enregistrer » (vectorielle, MapLibre), chargée seulement côté navigateur.
 // ⚠️ Pendant son arrivée, le fond beige de la carte (pas un blanc) : la page ne clignote pas.
@@ -50,7 +60,7 @@ interface SavedRoute {
   name: string;
   coordinates: [number, number][];
   distance_km: number;
-  elevation_gain_m: number;
+  elevation_gain_m: number | null;
   duration_min: number | null;
   difficulty: string | null;
   created_at: string;
@@ -403,6 +413,8 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
   const [shareId, setShareId] = useState<string | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const shareChanRef = useRef<any>(null);
+  /** Les points RÉELLEMENT parcourus depuis le début du partage (le seul tracé qu'un spectateur reçoit). */
+  const parcourusRef = useRef<LatLng[]>([]);
 
   // ── Relier deux points par le vrai chemin (lib/trail/itineraire) ──────────────
   const relier = useCallback(async (depuis: Repere, vers: Repere, recalcul = false) => {
@@ -634,7 +646,10 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
         // Ses parcours « enregistrés » vivaient donc dans un seul navigateur —
         // perdus au vidage du cache, invisibles depuis le téléphone, absents de
         // toute sauvegarde. Un repli qui se félicite est pire qu'une erreur franche.
-        const routes = JSON.parse(localStorage.getItem("trail_routes") || "[]");
+        // Rangés sous le COMPTE (17/12/2026) : sans compte lisible, rien n'est gardé, et on le dit.
+        const uid = await idCompteLocal();
+        if (!uid) { toast.error(d["t.saveErr"]); return; }
+        const routes = lireParcoursLocaux<SavedRoute>(uid);
         routes.unshift({
           id: Date.now().toString(),
           name: routeName,
@@ -645,8 +660,8 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
           difficulty,
           created_at: new Date().toISOString(),
         });
-        localStorage.setItem("trail_routes", JSON.stringify(routes.slice(0, 20)));
-        setSavedRoutes(routes);
+        ecrireParcoursLocaux(uid, routes);
+        setSavedRoutes(routes.slice(0, 20));
         // `warning` et non `success` : rien n'a été enregistré en ligne.
         toast.warning(d["t.savedLocal"], { duration: 8000 });
       }
@@ -660,6 +675,9 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
   // ── Load saved routes ──────────────────────────────────────────────────────
   const loadSavedRoutes = useCallback(async () => {
     setLoadingRoutes(true);
+    // Lu d'abord : c'est aussi là que l'ancienne clé commune `trail_routes` est versée dans le compte.
+    const uid = await idCompteLocal();
+    const local = uid ? lireParcoursLocaux<SavedRoute>(uid) : [];
     try {
       const res = await fetch("/api/routes");
       if (res.ok) {
@@ -675,8 +693,7 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
         toast.error(d["t.loadErr"]);
       }
     } catch { toast.error(d["t.loadErr"]); }
-    // Fallback to localStorage
-    const local = JSON.parse(localStorage.getItem("trail_routes") || "[]");
+    // Repli sur les parcours de CE compte gardés dans ce navigateur.
     setSavedRoutes(local);
     setLoadingRoutes(false);
   }, [d]);
@@ -748,9 +765,8 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
       } catch { /* hors ligne : on ne sait pas, on ne retire rien */ }
     }
     if (!supprime) { toast.error(d["t.delErr"]); return; }
-    const local = JSON.parse(localStorage.getItem("trail_routes") || "[]");
-    const updated = local.filter((r: SavedRoute) => r.id !== id);
-    localStorage.setItem("trail_routes", JSON.stringify(updated));
+    const uid = await idCompteLocal();
+    if (uid) ecrireParcoursLocaux(uid, lireParcoursLocaux<SavedRoute>(uid).filter((r) => r.id !== id));
     setSavedRoutes(prev => prev.filter(r => r.id !== id));
     toast.success(d["t.deleted"]);
   }, [d]);
@@ -777,9 +793,8 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
       if (!r.ok) throw new Error(String(r.status));
       // Le miroir local sert de repli quand la base est indisponible : le laisser
       // diverger ferait réapparaître l'ancien état au rechargement.
-      const local = JSON.parse(localStorage.getItem("trail_routes") || "[]") as SavedRoute[];
-      localStorage.setItem("trail_routes", JSON.stringify(
-        local.map((x) => x.id === route.id ? { ...x, is_favorite: voulu } : x)));
+      const uid = await idCompteLocal();
+      if (uid) ecrireParcoursLocaux(uid, lireParcoursLocaux<SavedRoute>(uid).map((x) => x.id === route.id ? { ...x, is_favorite: voulu } : x));
     } catch {
       setSavedRoutes(prev => trier(prev.map(r => r.id === route.id ? { ...r, is_favorite: !voulu } : r)));
       toast.error(d["t.favErr"] ?? "Favori non enregistré");
@@ -954,6 +969,9 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
     // ⚠️ CET IDENTIFIANT EST LE SEUL SECRET DU LIEN DE SUIVI GPS EN DIRECT (08/11/2026) :
     // `Math.random` n'est pas fait pour ça. Même tirage que la veille de course.
     const sid = idPartage();
+    // Sans générateur sûr, pas de lien plutôt qu'un lien devinable (audit du 17/12/2026).
+    if (!sid) { toast.error(d["t.shareImpossible"]); return; }
+    parcourusRef.current = [];
     setShareId(sid);
     setSharing(true);
     setNavMode(true);
@@ -969,26 +987,36 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
   }, [d]);
 
   // Canal de diffusion (répond aux spectateurs qui demandent le tracé).
+  //
+  // ⚠️ AUDIT APP STORE / VIE PRIVÉE (17/12/2026) : à la demande `req`, on renvoyait le parcours PRÉVU
+  // en entier — là où le coureur n'était pas encore passé, et son point de départ (souvent la porte de
+  // chez lui). On ne renvoie plus que ce qu'il a RÉELLEMENT parcouru depuis le début du partage, sans
+  // les 200 premiers mètres (`traceADiffuser`). Et à l'arrêt, le canal est RETIRÉ du client
+  // (`removeChannel`), pas seulement désabonné : plus rien n'y répond.
   useEffect(() => {
     if (!sharing || !shareId) {
-      if (shareChanRef.current) { try { shareChanRef.current.unsubscribe(); } catch { /* ignore */ } shareChanRef.current = null; }
+      if (shareChanRef.current) { void fermerCanal(createClient(), shareChanRef.current); shareChanRef.current = null; }
+      parcourusRef.current = [];
       return;
     }
     const supabase = createClient();
     const chan = supabase.channel(`run-${shareId}`, { config: { broadcast: { self: false } } });
     chan.on("broadcast", { event: "req" }, () => {
-      // Le tracé ACTUEL (réf.), pas celui de l'ouverture du partage.
-      chan.send({ type: "broadcast", event: "route", payload: { coordinates: allPointsRef.current.map((p) => [p.lng, p.lat]) } });
+      chan.send({ type: "broadcast", event: "route", payload: { coordinates: traceADiffuser(parcourusRef.current) } });
     });
     chan.subscribe();
     shareChanRef.current = chan;
-    return () => { try { chan.unsubscribe(); } catch { /* ignore */ } if (shareChanRef.current === chan) shareChanRef.current = null; };
+    return () => { void fermerCanal(supabase, chan); if (shareChanRef.current === chan) shareChanRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharing, shareId]);
 
-  // Diffuse la position à chaque mise à jour GPS.
+  // Diffuse la position à chaque mise à jour GPS, et la garde dans le tracé parcouru (un point tous
+  // les 10 m au moins, 5 000 au plus : une sortie de 50 km).
   useEffect(() => {
     if (sharing && shareChanRef.current && userPos) {
+      const pts = parcourusRef.current;
+      const dernier = pts[pts.length - 1];
+      if (!dernier || distanceKm(dernier, userPos) >= 0.01) { pts.push({ lat: userPos.lat, lng: userPos.lng }); if (pts.length > 5000) pts.shift(); }
       shareChanRef.current.send({ type: "broadcast", event: "pos", payload: { lat: userPos.lat, lng: userPos.lng, remaining: navRemainingKm } });
     }
   }, [userPos, sharing, navRemainingKm]);

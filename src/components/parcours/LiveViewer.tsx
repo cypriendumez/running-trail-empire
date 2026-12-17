@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { fill } from "@/lib/i18n/base";
 import { fmtNombre } from "@/lib/i18n/nombres";
 import { SUIVI_DIRECT_T } from "./liveViewerI18n";
+import { fermerCanal } from "@/lib/courses/canalPartage";
 
 // Page publique : reçoit en temps réel la position d'un coureur qui partage sa
 // sortie (Supabase Realtime broadcast) et l'affiche bouger sur la carte.
@@ -25,6 +26,9 @@ export function LiveViewer({ id }: { id: string }) {
     let cancelled = false;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let channel: any = null;
+    let client: ReturnType<typeof createClient> | null = null;
+    /** Le tracé affiché : ce que le coureur a déjà parcouru (réponse à `req`), puis chaque position reçue. */
+    const trace: [number, number][] = [];
 
     import("leaflet").then((L) => {
       if (cancelled || !mapContainer.current || mapRef.current) return;
@@ -33,17 +37,27 @@ export function LiveViewer({ id }: { id: string }) {
       mapRef.current = map;
 
       const supabase = createClient();
+      client = supabase;
       channel = supabase.channel(`run-${id}`, { config: { broadcast: { self: false } } });
+
+      // Le tracé n'est plus le parcours PRÉVU (audit du 17/12/2026) : le coureur ne renvoie que ce
+      // qu'il a déjà parcouru, sans ses 200 premiers mètres ; la ligne s'allonge ensuite à chaque position.
+      const dessiner = (cadrer: boolean) => {
+        if (lineRef.current) map.removeLayer(lineRef.current as L.Layer);
+        lineRef.current = null;
+        if (trace.length < 2) return;
+        const casing = L.polyline(trace, { color: "#ffffff", weight: 7, opacity: 0.9 });
+        const core = L.polyline(trace, { color: "#2563eb", weight: 4 });
+        lineRef.current = L.layerGroup([casing, core]).addTo(map);
+        if (cadrer) map.fitBounds(L.latLngBounds(trace), { padding: [40, 40] });
+      };
 
       channel.on("broadcast", { event: "route" }, (msg: { payload?: { coordinates?: [number, number][] } }) => {
         const coords = msg.payload?.coordinates;
-        if (!coords || coords.length < 2) return;
-        const latlngs = coords.map(([lng, lat]) => [lat, lng] as [number, number]);
-        if (lineRef.current) map.removeLayer(lineRef.current as L.Layer);
-        const casing = L.polyline(latlngs, { color: "#ffffff", weight: 7, opacity: 0.9 });
-        const core = L.polyline(latlngs, { color: "#2563eb", weight: 4 });
-        lineRef.current = L.layerGroup([casing, core]).addTo(map);
-        map.fitBounds(L.latLngBounds(latlngs), { padding: [40, 40] });
+        if (!Array.isArray(coords)) return;
+        const deja = coords.filter((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1])).map(([lng, lat]) => [lat, lng] as [number, number]);
+        trace.unshift(...deja);
+        dessiner(trace.length >= 2);
       });
 
       channel.on("broadcast", { event: "pos" }, (msg: { payload?: { lat?: number; lng?: number; remaining?: number } }) => {
@@ -51,6 +65,9 @@ export function LiveViewer({ id }: { id: string }) {
         if (typeof lat !== "number" || typeof lng !== "number") return;
         setHasPos(true);
         if (typeof msg.payload?.remaining === "number") setRemaining(msg.payload.remaining);
+        trace.push([lat, lng]);
+        if (trace.length > 5000) trace.shift();
+        dessiner(false);
         if (dotRef.current) {
           (dotRef.current as L.Marker).setLatLng([lat, lng]);
         } else {
@@ -71,7 +88,7 @@ export function LiveViewer({ id }: { id: string }) {
 
     return () => {
       cancelled = true;
-      try { channel?.unsubscribe(); } catch { /* ignore */ }
+      void fermerCanal(client, channel);
       (mapRef.current as { remove?: () => void } | null)?.remove?.();
       mapRef.current = null;
     };

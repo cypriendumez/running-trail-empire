@@ -26,8 +26,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Ce coureur n'a pas donné son accord pour les textes rédigés par IA : rien n'est envoyé à Gemini." }, { status: 409 });
   }
   const [profileRes, workoutsRes, hrvRes, sleepRes, baselineRes, planRes, memoRes] = await Promise.all([
-    admin.from("profiles").select("full_name,age,weight_kg,height_cm").eq("id", user_id).single(),
-    admin.from("workouts").select("title,type,date,distance_km,elevation_gain_m,duration_seconds,avg_hr,max_hr,avg_pace_min_km,avg_cadence_spm,tss,stride_length_m").eq("user_id", user_id).order("date", { ascending: false }).limit(25),
+    admin.from("profiles").select("age,weight_kg,height_cm").eq("id", user_id).single(),
+    admin.from("workouts").select("type,date,distance_km,elevation_gain_m,duration_seconds,avg_hr,max_hr,avg_pace_min_km,avg_cadence_spm,tss,stride_length_m").eq("user_id", user_id).order("date", { ascending: false }).limit(25),
     admin.from("hrv_data").select(COLONNES_VFC).eq("user_id", user_id).order("date", { ascending: false }).limit(14),
     admin.from("sleep_data").select("total_sleep_min,sleep_score,body_battery_end").eq("user_id", user_id).order("date", { ascending: false }).limit(1).single(),
     admin.from("performance_baselines").select("max_hr,resting_hr").eq("user_id", user_id).order("tested_at", { ascending: false }).limit(1).single(),
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   const weekKm = w.filter((x) => new Date(x.date).getTime() > Date.now() - 7 * 86400000).reduce((s, x) => s + (x.distance_km ?? 0), 0);
   const km14 = recent.reduce((s, x) => s + (x.distance_km ?? 0), 0);
   const fmtP = (pace?: number) => (pace ? `${Math.floor(pace)}'${String(Math.round((pace % 1) * 60)).padStart(2, "0")}` : "?");
-  const sessionsTxt = recent.map((x) => `${x.date} · ${x.title ?? x.type} : ${x.distance_km ?? "?"} km, allure ${fmtP(x.avg_pace_min_km)}/km, FC ${x.avg_hr ?? "?"}/${x.max_hr ?? "?"}, cadence ${x.avg_cadence_spm ?? "?"} spm, foulée ${x.stride_length_m ?? "?"} m, charge ${x.tss ?? "?"}, D+${x.elevation_gain_m ?? "?"} m`).join("\n  ") || "aucune séance récente";
+  const sessionsTxt = recent.map((x) => `${x.date} · ${x.type ?? "séance"} : ${x.distance_km ?? "?"} km, allure ${fmtP(x.avg_pace_min_km)}/km, FC ${x.avg_hr ?? "?"}/${x.max_hr ?? "?"}, cadence ${x.avg_cadence_spm ?? "?"} spm, foulée ${x.stride_length_m ?? "?"} m, charge ${x.tss ?? "?"}, D+${x.elevation_gain_m ?? "?"} m`).join("\n  ") || "aucune séance récente";
   const tss14 = recent.reduce((s, x) => s + (x.tss ?? 0), 0);
   const daysToRace = plan?.race_date ? Math.ceil((new Date(plan.race_date).getTime() - Date.now()) / 86400000) : null;
   const memo = (memoRes.data ?? []) as { data?: { date?: string; analysis?: string } }[];
@@ -54,9 +54,11 @@ export async function POST(req: Request) {
 
   // Une IA qui rédige un BROUILLON pour l'éditeur, jamais « le coach » (audit juridique du
   // 30/11/2026). Rien ici n'est écrit chez le coureur : la réponse revient à l'écran admin.
-  // Le prénom seul (premier mot du profil) part au modèle, comme pour le coureur (06/12/2026).
-  const prenom = String(p?.full_name ?? "").trim().split(/\s+/)[0] || "cet athlète";
-  const prompt = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON PRÉCIS pour l'éditeur de Pacevo, à propos de ${prenom}. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme son coach ni comme une personne. Analyse sa charge des 2 dernières semaines et prescris LA séance optimale pour aujourd'hui.
+  // ⚠️ NI PRÉNOM NI NOM D'ACTIVITÉ À L'IA (audit App Store, 17/12/2026) : « l'athlète » suffit à
+  // l'invite, et le nom libre d'une sortie (« footing avec Julie », « kiné genou ») peut nommer
+  // un tiers ou dire la santé. Seul le TYPE de séance part.
+  const athlete = "l'athlète";
+  const prompt = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON PRÉCIS pour l'éditeur de Pacevo, à propos de ${athlete}. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme son coach ni comme une personne. Analyse sa charge des 2 dernières semaines et prescris LA séance optimale pour aujourd'hui.
 
 PROFIL : ${p?.age ?? "?"} ans · ${p?.weight_kg ?? "?"} kg · VMA ${(vmaEff === undefined ? "illisible" : vmaEff == null ? "inconnue (à mesurer : aucun test valable ni effort retenu)" : `${vmaEff} km/h`)} · FC max ${base?.max_hr ?? "?"} · FC repos ${base?.resting_hr ?? "?"}
 RÉCUPÉRATION : VFC ${hrv ? `${hrv.hrv_ms} ms, ${precisionMetrique(serie.metrique)}, le ${hrv.date} (${hrv.physiological_state} face à sa base)` : "non synchronisée"} · sommeil ${sleep?.sleep_score ?? "non synchronisé"}
