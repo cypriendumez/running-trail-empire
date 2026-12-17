@@ -189,7 +189,8 @@ test("Vitesse : six distances, cinq allures d'entraînement + l'allure marathon 
 
 test("Objectif : J-x, prédit et projeté ; l'écart d'allure se lit PAR KILOMÈTRE, puis sur la course", () => {
   const f = ficheIndicateur("objectif", donnees());
-  assert.equal(f.valeur, "J-30");
+  // Trait d'union INSÉCABLE (U+2011) depuis a2f17c4a : « J‑30 » ne se coupe plus en fin de ligne (lib/i18n/compteARebours).
+  assert.equal(f.valeur, "J\u201130");
   // L'écart total (« 1 min ») affiché seul sous « Allure visée » se lisait « 1 min au kilomètre ».
   const allure = f.composantes!.find((c) => c.unite === "/km")!;
   assert.match(allure.detail, /^\d+,\d s\/km (plus vite|de marge).*, soit (\d+ s|\d+ min( \d\d)?) sur la course\.$/, allure.detail);
