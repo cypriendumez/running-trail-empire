@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState , useId} from "react";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, type TurnstileRef } from "@/components/auth/Turnstile";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Loader2, Check } from "lucide-react";
@@ -147,7 +147,7 @@ export default function SignupPage() {
     }
     if (!rep?.ok || !j?.ok) {
       // Mot de passe refusé (règles, ou déjà fuité selon Have I Been Pwned) : la cause exacte.
-      toast.error(messageRefusMotDePasse(j?.error, M) ?? (j?.error === "grossierete" ? (REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr) : j?.error === "captcha_refuse" ? C.refuse : j?.error === "trop_de_liens" ? A.tropDeLiens : j?.error === "accord_requis" ? A.consentement : rep?.status === 429 ? Lc.errRate : A.envoiImpossible), { duration: 8000 });
+      toast.error(messageRefusMotDePasse(j?.error, M) ?? (j?.error === "grossierete" ? (REFUS_GROSSIERETE[lang as Lang] ?? REFUS_GROSSIERETE.fr) : j?.error === "captcha_refuse" ? messageCaptcha(C, "refuse") : j?.error === "trop_de_liens" ? A.tropDeLiens : j?.error === "accord_requis" ? A.consentement : rep?.status === 429 ? Lc.errRate : A.envoiImpossible), { duration: 8000 });
       return;
     }
     setStep("verify");
@@ -190,6 +190,10 @@ export default function SignupPage() {
           <p className="text-zinc-500 mb-8">
             {pre}<strong className="text-zinc-900">{form.email}</strong>{post}
           </p>
+          {/* DANS L'APPLI SEULEMENT (17/12/2026) : le lien du mail s'ouvre dans le navigateur, pas
+              dans l'appli. Sans cette phrase, la personne confirmait dans Safari et ne savait pas
+              qu'il fallait revenir se connecter ici. `data-seul-appli` : posé par le serveur. */}
+          <p data-seul-appli className="-mt-5 mb-8 text-sm text-zinc-600">{L.verifyAppli}</p>
           <Link href="/login" onClick={() => memoriserEmail(form.email)} className="btn-brand justify-center inline-flex w-full">
             {L.goLogin}
           </Link>

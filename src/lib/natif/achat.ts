@@ -15,14 +15,25 @@ import { moduleNatif, plateformeNative } from "@/lib/natif/appli";
 import { PRODUITS_STORES, type FormuleStore, type PeriodeStore } from "@/lib/billing/stores";
 
 type ProduitStore = { identifier: string; priceString?: string };
+/** Ce que RevenueCat dit du client (`CustomerInfo`) : seuls les droits actifs nous servent. */
+type InfoClient = { entitlements?: { active?: Record<string, unknown> } };
+/**
+ * L'API du module « Purchases », relue dans `@revenuecat/purchases-capacitor` 13.7.4 (la version
+ * de `appli/package.json`, `dist/esm/definitions.d.ts`) : `configure`, `isConfigured`, `logIn`,
+ * `restorePurchases` → `{ customerInfo }`, `getProducts`, `purchaseStoreProduct`.
+ */
 type ModuleAchats = {
   configure(o: { apiKey: string; appUserID: string }): Promise<void>;
+  isConfigured?(): Promise<{ isConfigured: boolean }>;
+  logIn?(o: { appUserID: string }): Promise<{ customerInfo?: InfoClient; created?: boolean }>;
   getProducts(o: { productIdentifiers: string[] }): Promise<{ products: ProduitStore[] }>;
   purchaseStoreProduct(o: { product: ProduitStore }): Promise<unknown>;
-  restorePurchases(): Promise<unknown>;
+  restorePurchases(): Promise<{ customerInfo?: InfoClient } | unknown>;
 };
 
 export type ResultatAchat = "achete" | "annule" | "indisponible" | "erreur";
+/** « Restaurer mes achats » : `rien` = le store n'a rendu AUCUN droit actif (17/12/2026). */
+export type ResultatRestauration = "restaure" | "rien" | "annule" | "indisponible" | "erreur";
 
 /** La clé publique RevenueCat de la plateforme, ou `null` si elle n'est pas posée. */
 export function cleRevenueCat(plateforme: "ios" | "android" | null): string | null {
@@ -31,16 +42,37 @@ export function cleRevenueCat(plateforme: "ios" | "android" | null): string | nu
   return cle && cle.trim() ? cle.trim() : null;
 }
 
-let configurePour: string | null = null;
+/**
+ * ⚠️ `configure` UNE SEULE FOIS, PUIS `logIn` (17/12/2026). Auparavant, chaque changement de compte
+ * rappelait `configure` : RevenueCat recrée alors son instance (la documentation demande de ne
+ * l'appeler qu'une fois), et l'acheteur pouvait rester rattaché à l'ancien identifiant. Le module
+ * natif survit au rechargement de la page : `isConfigured` le dit, et un module déjà configuré
+ * change de compte par `logIn`. Les appels sont mis en file : deux écrans qui demandent le module
+ * en même temps (prix, restauration) ne le configurent pas deux fois.
+ */
+let identifiePour: string | null = null;
+let file: Promise<unknown> = Promise.resolve();
 async function achats(userId: string): Promise<ModuleAchats | null> {
   const m = moduleNatif<ModuleAchats>("Purchases");
   const cle = cleRevenueCat(plateformeNative());
   if (!m || !cle) return null;
-  if (configurePour !== userId) {
-    await m.configure({ apiKey: cle, appUserID: userId });
-    configurePour = userId;
-  }
+  const etape = file.then(async () => {
+    if (identifiePour === userId) return;
+    const dejaConfigure = identifiePour !== null
+      || (m.isConfigured ? (await m.isConfigured().catch(() => ({ isConfigured: false }))).isConfigured === true : false);
+    if (dejaConfigure && m.logIn) await m.logIn({ appUserID: userId });
+    else await m.configure({ apiKey: cle, appUserID: userId });
+    identifiePour = userId;
+  });
+  file = etape.catch(() => {});
+  await etape;
   return m;
+}
+
+/** Le client a-t-il au moins un droit ACTIF (abonnement en cours) ? */
+export function aUnDroitActif(info: unknown): boolean {
+  const actifs = (info as InfoClient | null | undefined)?.entitlements?.active;
+  return !!actifs && typeof actifs === "object" && Object.keys(actifs).length > 0;
 }
 
 /** L'annulation par l'acheteur n'est pas une panne (code RevenueCat 1 / `userCancelled`). */
@@ -72,13 +104,19 @@ export async function acheterDansLAppli(formule: FormuleStore, periode: PeriodeS
   }
 }
 
-/** « Restaurer mes achats » : exigé par Apple pour tout abonnement vendu dans l'appli. */
-export async function restaurerAchats(userId: string): Promise<ResultatAchat> {
+/**
+ * « Restaurer mes achats » : exigé par Apple pour tout abonnement vendu dans l'appli.
+ *
+ * ⚠️ « Achats restaurés » SEULEMENT SI UN DROIT EST ACTIF (17/12/2026). `restorePurchases` réussit
+ * aussi pour un compte qui n'a jamais rien acheté : l'écran disait « Achats restaurés » à un
+ * examinateur qui n'avait rien restauré. Sans droit actif dans `customerInfo`, c'est `rien`.
+ */
+export async function restaurerAchats(userId: string): Promise<ResultatRestauration> {
   try {
     const m = await achats(userId);
     if (!m) return "indisponible";
-    await m.restorePurchases();
-    return "achete";
+    const r = await m.restorePurchases();
+    return aUnDroitActif((r as { customerInfo?: unknown } | null)?.customerInfo) ? "restaure" : "rien";
   } catch (e) {
     return estAnnulation(e) ? "annule" : "erreur";
   }

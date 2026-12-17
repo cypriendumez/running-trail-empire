@@ -48,6 +48,18 @@ export type TextesAchat = {
    */
   dejaAbonne: string;
   inconnu: string;
+  /** « Restaurer mes achats » sans aucun droit actif rendu par le store (17/12/2026). */
+  rien: string;
+  /** En haut de la page des formules dans l'appli, à la place de l'en-tête du site. */
+  retour: string;
+  /** Le store n'a rendu aucun prix : on le dit, avec un bouton pour redemander. */
+  prixIndispo: string;
+  reessayer: string;
+  /** Les prix du store se lisent pour un compte : un visiteur non connecté est invité à se connecter. */
+  prixConnexion: string;
+  seConnecter: string;
+  /** Carte Gratuit, pour un compte connecté qui n'a ni essai ni abonnement en cours. */
+  formuleActuelle: string;
 };
 
 export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
@@ -68,6 +80,13 @@ export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
     gerer: "Gérer mes abonnements",
     dejaAbonne: "Ton compte a déjà un abonnement actif, pris en dehors de cette application. Il reste valable ici : rien à racheter.",
     inconnu: "Impossible de vérifier ton abonnement pour l'instant : aucun achat n'est lancé, réessaie dans un instant.",
+    rien: "Aucun achat à restaurer : aucun abonnement Pacevo en cours n'a été trouvé sur ce compte.",
+    retour: "Retour au tableau de bord",
+    prixIndispo: "Les prix ne se sont pas chargés. Vérifie ta connexion, puis réessaie.",
+    reessayer: "Réessayer",
+    prixConnexion: "Connecte-toi pour voir les prix de l'abonnement dans l'appli.",
+    seConnecter: "Se connecter",
+    formuleActuelle: "Ta formule actuelle",
   },
   en: {
     indispo: "In-app subscriptions aren't open yet. Check back very soon.",
@@ -86,6 +105,13 @@ export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
     gerer: "Manage my subscriptions",
     dejaAbonne: "Your account already has an active subscription, taken outside this app. It is valid here too: nothing to buy again.",
     inconnu: "Your subscription can't be checked right now: no purchase was started, try again in a moment.",
+    rien: "No purchases to restore: no active Pacevo subscription was found on this account.",
+    retour: "Back to dashboard",
+    prixIndispo: "Prices didn't load. Check your connection, then try again.",
+    reessayer: "Try again",
+    prixConnexion: "Log in to see the subscription prices in the app.",
+    seConnecter: "Log in",
+    formuleActuelle: "Your current plan",
   },
   de: {
     indispo: "Abos in der App sind noch nicht verfügbar. Schau bald wieder vorbei.",
@@ -104,6 +130,13 @@ export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
     gerer: "Meine Abos verwalten",
     dejaAbonne: "Dein Konto hat bereits ein aktives Abo, außerhalb dieser App abgeschlossen. Es gilt auch hier: Du musst nichts erneut kaufen.",
     inconnu: "Dein Abo kann gerade nicht geprüft werden: Es wurde kein Kauf gestartet, versuch es gleich noch einmal.",
+    rien: "Keine Käufe zum Wiederherstellen: Auf diesem Konto wurde kein aktives Pacevo-Abo gefunden.",
+    retour: "Zurück zum Dashboard",
+    prixIndispo: "Die Preise wurden nicht geladen. Prüfe deine Verbindung und versuch es erneut.",
+    reessayer: "Erneut versuchen",
+    prixConnexion: "Melde dich an, um die Abopreise in der App zu sehen.",
+    seConnecter: "Anmelden",
+    formuleActuelle: "Dein aktueller Tarif",
   },
   es: {
     indispo: "La suscripción en la app aún no está disponible. Vuelve muy pronto.",
@@ -122,6 +155,13 @@ export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
     gerer: "Gestionar mis suscripciones",
     dejaAbonne: "Tu cuenta ya tiene una suscripción activa, contratada fuera de esta app. También vale aquí: no hay nada que volver a comprar.",
     inconnu: "No se puede comprobar tu suscripción ahora mismo: no se ha iniciado ninguna compra, inténtalo de nuevo en un momento.",
+    rien: "No hay compras que restaurar: no se ha encontrado ninguna suscripción activa a Pacevo en esta cuenta.",
+    retour: "Volver al panel",
+    prixIndispo: "Los precios no se han cargado. Comprueba tu conexión y vuelve a intentarlo.",
+    reessayer: "Reintentar",
+    prixConnexion: "Inicia sesión para ver los precios de la suscripción en la app.",
+    seConnecter: "Iniciar sesión",
+    formuleActuelle: "Tu plan actual",
   },
   pt: {
     indispo: "A subscrição na app ainda não está disponível. Volta muito em breve.",
@@ -140,5 +180,12 @@ export const ACHAT_NATIF: Record<Lang, TextesAchat> = {
     gerer: "Gerir as minhas subscrições",
     dejaAbonne: "A tua conta já tem uma subscrição ativa, feita fora desta app. Também vale aqui: não há nada a voltar a comprar.",
     inconnu: "Não é possível verificar a tua subscrição agora: nenhuma compra foi iniciada, tenta de novo daqui a pouco.",
+    rien: "Não há compras para restaurar: não foi encontrada nenhuma subscrição Pacevo ativa nesta conta.",
+    retour: "Voltar ao painel",
+    prixIndispo: "Os preços não carregaram. Verifica a tua ligação e tenta de novo.",
+    reessayer: "Tentar de novo",
+    prixConnexion: "Inicia sessão para ver os preços da subscrição na app.",
+    seConnecter: "Iniciar sessão",
+    formuleActuelle: "O teu plano atual",
   },
 };

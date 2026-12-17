@@ -20,6 +20,8 @@ import { APTITUDE_UI } from "@/lib/health/aptitudeI18n";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import type { Lang } from "@/lib/i18n/translations";
 import { causeSansValeur } from "@/lib/journal/causeSansValeur";
+import { ecrireLangueInscription } from "@/lib/i18n/langueInscription";
+import { AUTH } from "@/components/auth/authI18n";
 
 /**
  * LE QUESTIONNAIRE D'INSCRIPTION — refondu le 11/10/2026.
@@ -149,6 +151,9 @@ export default function OnboardingPage() {
   const cid = useId();
   const router = useRouter();
   const { lang } = useT();
+  // `?confirme=1` : posé par /auth/confirm. Lu après le montage, sans écart d'hydratation.
+  const [confirme, setConfirme] = useState(false);
+  useEffect(() => { setConfirme(new URLSearchParams(window.location.search).get("confirme") === "1"); }, []);
   const tr = (k: string, v?: Record<string, string | number>) => {
     let s = (OB[lang] ?? OB.fr)[k] ?? OB.fr[k] ?? k;
     // `split/join` et non `replace` : une phrase peut citer deux fois la même variable
@@ -404,6 +409,11 @@ export default function OnboardingPage() {
         .update({ peut_courir_30min: profile.peut_courir_30min === "oui" }).eq("id", user.id);
       if (e30) journaliserFacultatif("marche-course", causeSansValeur(e30));
     }
+    // LA LANGUE DU COMPTE (17/12/2026) : celle dans laquelle le questionnaire vient d'être rempli.
+    // Sans elle, la colonne gardait son défaut « fr » et le tableau de bord s'ouvrait en français.
+    // Écriture séparée, qui n'écrase pas une langue déjà choisie ; non bloquante, jamais muette.
+    const { error: eLangue } = await ecrireLangueInscription(supabase as unknown as Parameters<typeof ecrireLangueInscription>[0], user.id, lang);
+    if (eLangue) journaliserFacultatif("langue du compte", causeSansValeur(eLangue));
 
     if (profileError || echecs.length) {
       if (profileError) echecs.unshift(`profil: ${causeSansValeur(profileError)}`);
@@ -482,6 +492,13 @@ export default function OnboardingPage() {
       </header>
 
       <main className="mx-auto max-w-2xl px-4 pb-44 pt-8 sm:px-6 sm:pt-12">
+        {/* Arrivée par le lien de confirmation du mail, ouvert dans le navigateur : un compte créé
+            dans l'appli peut y revenir (17/12/2026). Pas dans l'appli elle-même (`data-hors-appli`). */}
+        {confirme && (
+          <p data-hors-appli role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            {(AUTH[lang as Lang] ?? AUTH.fr).signup.confirmeAppli}
+          </p>
+        )}
         {step !== "done" && (
           <>
             <h1 ref={titreRef} tabIndex={-1} className="text-[26px] font-semibold leading-tight tracking-tight text-zinc-900 outline-none sm:text-3xl">
