@@ -239,6 +239,31 @@ async function main() {
     assert.ok(montre("Marche/course", P.mcContinu(20), "Marche/course"));
   });
 
+  await test("veille de course : 20 min au total comme le texte (plus 15 + 10 + 10), les 3 lignes droites de 80 m à la fin", () => {
+    // Défaut du 17/12/2026 : la veille partait en 35 min (échauffement et retour au calme du
+    // profil ajoutés autour d'un « corps » de 10 min), et sans ses lignes droites.
+    for (const marque of ["Garmin", "Coros"]) {
+      const e = montre(P.veilleTitre, P.veilleDetail, "Récup Récup Veille de course", 17, marque)!;
+      const lignes = e.filter((x) => /Ligne droite/.test(x.label));
+      assert.equal(lignes.length, 3, `${marque} : lignes droites reçues :\n${e.map((x) => x.ligne).join("\n")}`);
+      assert.ok(lignes.every((x) => x.km === 0.08 && !x.pace && !x.hr), `${marque} : une ligne droite n'est pas de 80 m sans cible inventée`);
+      // Le temps chronométré (footing + trots) + ~20 s par ligne droite = 20 min, à la minute près.
+      const total = somme(e.filter((x) => x.sec !== null)) + 3 * 20;
+      assert.ok(Math.abs(total - 20 * 60) <= 60, `${marque} : séance de ${total / 60} min au lieu de 20 :\n${e.map((x) => x.ligne).join("\n")}`);
+      assert.ok(!e.some((x) => /Échauffement|Retour au calme/.test(x.label)), `${marque} : échauffement ajouté à un footing de 20 min`);
+      assert.ok(/Footing/.test(e[0].label) && /Ligne droite|Trot/.test(e[e.length - 1].label), `${marque} : les lignes droites ne sont pas à la fin`);
+    }
+    // Sans lignes droites (effort maximal interdit) : 20 min, d'un seul bloc, en Z1.
+    const sans = montre(P.veilleTitre, P.veilleDetailSansLignes, "Récup Récup Veille de course")!;
+    assert.deepEqual(sans.map((x) => [x.sec, x.hr]), [[20 * 60, true]], sans.map((x) => x.ligne).join("\n"));
+  });
+  await test("avant-veille de course : 30 min comme le texte, plus 35", () => {
+    for (const d of [P.avantVeilleDetail, P.avantVeilleDetailSansAllure]) {
+      const e = montre(P.avantVeilleTitre, d, "Récup Récup Affûtage")!;
+      assert.equal(somme(e), 30 * 60, e.map((x) => x.ligne).join("\n"));
+    }
+  });
+
   console.log("\nALLURES");
   await test("allures sur deux chiffres de minutes, et « 3h30 » n'est pas une allure", () => {
     assert.equal(parsePaceSec("Corps : ~4 km en Z2 (~13'11/km)"), 13 * 60 + 11);
