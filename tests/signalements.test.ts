@@ -228,6 +228,8 @@ test("précisions : bornées, sans caractères de contrôle, vides = null", () =
   assert.equal(nettoyerPrecisions("   "), null);
   assert.equal(nettoyerPrecisions(42), null);
   assert.equal(nettoyerPrecisions("a\u0000b\nc"), "ab\nc");
+  // Le préfixe du repli (« [photo <id>] ») ne se forge pas depuis le texte libre.
+  assert.equal(nettoyerPrecisions("[photo 33333333-3333-4333-8333-333333333333] x"), "(photo 33333333-3333-4333-8333-333333333333] x");
   assert.equal(tableSignalementsAbsente({ code: "42P01", message: 'relation "signalements" does not exist' }), true);
   assert.equal(tableSignalementsAbsente({ code: "57014", message: "timeout" }), false);
 });

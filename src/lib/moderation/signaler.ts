@@ -84,7 +84,10 @@ export function typeRefuseParLaBase(e: { code?: string | null; message?: string 
 export function nettoyerPrecisions(v: unknown): string | null {
   if (typeof v !== "string") return null;
   // eslint-disable-next-line no-control-regex
-  const t = v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, PRECISIONS_MAX);
+  const t = v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim()
+    // Un « [ » en tête est réservé au repli d'avant 059 (« [photo <id>] ») : le signaleur ne doit
+    // pas pouvoir faire viser à l'éditeur un autre contenu que celui qu'il signale.
+    .replace(/^\[+/, "(").slice(0, PRECISIONS_MAX);
   return t || null;
 }
 
