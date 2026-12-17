@@ -254,7 +254,9 @@ test("la livraison n'échoue que si au moins une synchro peut réussir en réess
 test("la route ne répond une erreur que pour un format, un secret ou un incident passager", () => {
   const code = codeSeul(ROUTE);
   const statuts = [...code.matchAll(/status:\s*(\d{3})/g)].map((m) => Number(m[1]));
-  assert.deepEqual([...new Set(statuts)].sort(), [400, 401, 503], `statuts inattendus : ${statuts.join(", ")}`);
+  // 200 écrit en clair (17/12/2026) : un refus DURABLE (profils illisibles hors incident passager,
+  // format changé par intervals.icu) est acquitté et journalisé — le renvoyer ne servirait à rien.
+  assert.deepEqual([...new Set(statuts)].sort(), [200, 400, 401, 503], `statuts inattendus : ${statuts.join(", ")}`);
   assert.ok(/status:\s*statut\b/.test(code) && /statutHttp\(/.test(code), "le statut final ne passe plus par statutHttp");
 });
 

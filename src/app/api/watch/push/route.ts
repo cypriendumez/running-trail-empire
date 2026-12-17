@@ -108,15 +108,22 @@ export async function POST(req: Request) {
         });
         if (vma != null && vma > 0) {
           const thrMps = (vma * 0.88) / 3.6; // m/s ≈ allure seuil (88 % de la VMA)
-          await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {
+          // La réponse est LUE (17/12/2026) : un refus durable laissait la séance sans allure.
+          const put = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {
             method: "PUT",
             headers: authHeader(API_KEY),
             body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
-          }).catch(() => undefined);
+          }).catch((e: unknown) => (estCoupureReseau(e) ? null : Promise.reject(e)));
+          if (put && !put.ok && !estErreurTransitoire(null, put.status)) {
+            await journaliserEchecUneFois(null, { source: "montre-envoi", userId: user.id, url: "/api/watch/push", message: `Allure seuil non réglée chez intervals.icu : ${put.status}` });
+          }
         }
       }
     }
-  } catch { /* best effort : on continue même si le réglage échoue */ }
+  } catch (e) {
+    // Best effort : la séance part même si le réglage échoue ; une coupure se tait, le reste se journalise.
+    if (!estCoupureReseau(e)) await journaliserEchecUneFois(null, { source: "montre-envoi", userId: user.id, url: "/api/watch/push", message: `Réglage de l'allure seuil en exception : ${causeStable(e)}` });
+  }
 
   // ── Construit la séance selon la cible : ALLURE (distance + allure) ou FC (durée + zone cardiaque).
   const HR_ZONE_LABEL = ["", "Z1 Récup", "Z2 Endurance", "Z3 Tempo", "Z4 Seuil", "Z5 VO2max"];

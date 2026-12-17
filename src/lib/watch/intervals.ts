@@ -792,19 +792,29 @@ export function nomSeanceMontre(icone: string, seance: string, objectif?: string
 // intervals.icu n'envoie l'allure cible à Garmin QUE si une « allure seuil de course » est définie.
 // On la renseigne depuis la VMA (≈ 88 % VMA) si elle est absente — sinon les séances « allure »
 // arrivent sur la montre SANS allure. Best-effort, idempotent (n'écrase jamais une valeur existante).
-export async function ensureRunThresholdPace(opts: { athleteId: string; apiKey: string; vmaKmh?: number | null }): Promise<void> {
+//
+// ⚠️ LE RÉSULTAT EST RENDU, PLUS JETÉ (17/12/2026). Le PUT partait sans que sa réponse soit lue
+// (`.catch(() => undefined)`, aucun `res.ok`) : un refus laissait toutes les séances « allure »
+// arriver sans allure, en silence. Ce module est aussi chargé par le navigateur (Ghost Runner) :
+// il ne peut pas écrire `error_logs` lui-même, c'est l'appelant serveur qui journalise.
+export type ReglageSeuil = { ok: boolean; status?: number | null; error?: string | null; coupure?: boolean };
+export async function ensureRunThresholdPace(opts: { athleteId: string; apiKey: string; vmaKmh?: number | null }): Promise<ReglageSeuil> {
   const { athleteId, apiKey, vmaKmh } = opts;
-  if (!(vmaKmh && vmaKmh > 0)) return;
+  if (!(vmaKmh && vmaKmh > 0)) return { ok: true };
   try {
     const ssRes = await fetchIntervals(`${BASE}/athlete/${athleteId}/sport-settings`, { headers: authHeader(apiKey) });
-    if (!ssRes.ok) return;
+    if (!ssRes.ok) return { ok: false, status: ssRes.status, error: `lecture des réglages : ${ssRes.status}` };
     const settings = (await ssRes.json()) as { id: number; types?: string[]; threshold_pace?: number | null }[];
     const run = settings.find((s) => (s.types ?? []).some((t) => /Run/i.test(String(t))));
-    if (!run || (run.threshold_pace != null && run.threshold_pace > 0)) return; // déjà défini → on n'écrase pas
+    if (!run || (run.threshold_pace != null && run.threshold_pace > 0)) return { ok: true }; // déjà défini → on n'écrase pas
     const thrMps = (vmaKmh * 0.88) / 3.6; // allure seuil ≈ 88 % VMA, en m/s
-    await fetchIntervals(`${BASE}/athlete/${athleteId}/sport-settings/${run.id}`, {
+    const put = await fetchIntervals(`${BASE}/athlete/${athleteId}/sport-settings/${run.id}`, {
       method: "PUT", headers: authHeader(apiKey),
       body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
-    }).catch(() => undefined);
-  } catch { /* best effort : la séance part même si le réglage échoue */ }
+    });
+    return put.ok ? { ok: true } : { ok: false, status: put.status, error: `écriture de l'allure seuil : ${put.status}` };
+  } catch (e) {
+    // Best effort : la séance part même si le réglage échoue.
+    return { ok: false, status: null, coupure: estCoupureReseau(e), error: e instanceof Error ? e.message : String(e) };
+  }
 }

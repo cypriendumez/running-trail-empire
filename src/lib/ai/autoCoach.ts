@@ -490,7 +490,11 @@ export async function autoCoachForUser(
       const { data: prof } = await admin.from("profiles").select("*").eq("id", userId).maybeSingle();
       const warmMin = (prof?.warmup_min as number | null | undefined) ?? null;
       const coolMin = (prof?.cooldown_min as number | null | undefined) ?? null;
-      await ensureRunThresholdPace({ athleteId, apiKey, vmaKmh: ctx.vma });
+      // Un refus durable du réglage (séances « allure » sans allure sur la montre) se journalise.
+      const seuil = await ensureRunThresholdPace({ athleteId, apiKey, vmaKmh: ctx.vma });
+      if (!seuil.ok && !echecMontrePassager(seuil)) {
+        await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Allure seuil non réglée chez intervals.icu : ${causeStable(seuil.error ?? "?")}` });
+      }
       // UNE seule lecture pour toute la semaine : la montre ne change pas entre deux jours
       // du même plan, et un appel par jour ferait sept requêtes pour une seule réponse.
       const montre = await litMontre({ athleteId, apiKey });
