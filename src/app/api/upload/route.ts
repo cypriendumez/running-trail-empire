@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sniffType } from "@/lib/upload/sniff";
+import { sansMetadonnees } from "@/lib/images/sansMetadonnees";
 import { SEAU_PJ, cheminPiece, urlPiece } from "@/lib/messages/piecesJointes";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
@@ -49,12 +50,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Format non accepté. Images (JPEG, PNG, GIF, WebP) et PDF uniquement.", code: "format" }, { status: 415 });
   }
 
+  // ⚠️ SANS LA POSITION GPS (17/12/2026) : une photo du Club ou d'un message est lue par d'autres
+  // coureurs, et son EXIF dit où elle a été prise (souvent le domicile). Les métadonnées partent
+  // AVANT l'envoi ; une image qu'on ne sait pas nettoyer est refusée, jamais envoyée telle quelle.
+  const propre = sansMetadonnees(buf, contentType);
+  if (!propre) {
+    return NextResponse.json({ error: "Image illisible. Images (JPEG, PNG, GIF, WebP) et PDF uniquement.", code: "format" }, { status: 415 });
+  }
+
   const motif = await seauPrive();
   if (motif) { console.error("[upload]", motif); return NextResponse.json({ error: "Envoi de fichiers indisponible pour le moment.", code: "indisponible" }, { status: 503 }); }
   // Le chemin ne garde ni le nom du fichier ni la date : deux identifiants, et l'extension
   // réécrite d'après le type RÉEL (« photo.html » ne peut pas rester .html).
   const path = cheminPiece(user.id, crypto.randomUUID(), contentType);
-  const { error } = await createAdminClient().storage.from(SEAU_PJ).upload(path, buf, { contentType, upsert: false });
+  const { error } = await createAdminClient().storage.from(SEAU_PJ).upload(path, Buffer.from(propre), { contentType, upsert: false });
   // ⚠️ Jamais le texte brut du Storage à l'écran (16/12/2026) : il part dans error_logs.
   if (error) {
     await journaliserEchec(null, { source: "piece-jointe", userId: user.id, url: "/api/upload", message: `Pièce jointe non envoyée : ${causeStable(error)}` });

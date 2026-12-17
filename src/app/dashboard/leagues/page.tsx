@@ -5,7 +5,8 @@ import { isRun } from "@/lib/intervals/sport";
 import { createClient } from "@/lib/supabase/server";
 import { lireReglages } from "@/lib/social/confidentialite";
 import { bloquesPour } from "@/lib/social/blocages";
-import { athletesMasques, membreAnonyme } from "@/lib/social/visibilite";
+import { athletesMasques, membreAnonyme, nomDansLigue } from "@/lib/social/visibilite";
+import { amisMutuels, type Lien } from "@/lib/social/amis";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LeaguesHub } from "@/components/gamification/LeaguesHub";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
@@ -211,11 +212,22 @@ export default async function LeaguesPage() {
     // ⚠️ ET L'IDENTIFIANT AUSSI (relecture du 29/11/2026) : retirer le nom en laissant
     // `user_id` dans la page ne cachait rien, l'identifiant ouvre le profil. Un membre
     // anonyme reçoit un identifiant neutre, propre à cette page.
+    // ⚠️ LE PRÉNOM SEUL POUR UN INCONNU (17/12/2026) : sans réglage choisi, un membre
+    // apparaissait avec son nom complet à tout le classement. Nom complet pour un ami (suivi
+    // réciproque) ou pour qui a choisi « visible » ; liens illisibles : personne n'est ami.
+    const { data: liens, error: eLiens } = await admin.from("follows").select("follower_id,following_id,status")
+      .or(`follower_id.eq.${user.id},following_id.eq.${user.id}`);
+    if (eLiens) await journaliserEchecUneFois(null, { source: "ligues", message: `amis: ${causeStable(eLiens)}, prenoms seuls`, userId: user.id, url: "/dashboard/leagues" });
+    const amis = new Set(eLiens ? [] : amisMutuels(user.id, (liens ?? []) as Lien[]));
+    const avecNomVu = (m: Record<string, unknown>, id: string) => {
+      const fiche = m.profiles as { full_name: string | null; avatar_url: string | null } | null;
+      return fiche ? { ...m, profiles: { ...fiche, full_name: nomDansLigue({ id, nom: fiche.full_name, reglages, amis }) } } : m;
+    };
     leagueMembers = leagueMembers.map((m, i) => {
       const id = String(m.user_id);
       if (id === user.id) return m;
       const cache = membreAnonyme({ id, reglages, bloques, masques });
-      return cache ? { ...m, user_id: `anonyme-${i}`, profiles: { full_name: null, avatar_url: null } } : m;
+      return cache ? { ...m, user_id: `anonyme-${i}`, profiles: { full_name: null, avatar_url: null } } : avecNomVu(m, id);
     });
   }
 

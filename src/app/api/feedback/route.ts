@@ -152,9 +152,12 @@ export async function POST(req: Request) {
       await envoyerEmail("ressenti", {
           to: [COACH_EMAIL],
           reply_to: (prof?.email as string) || undefined,
-          // ⚠️ L'objet porte le verdict EN PREMIER : c'est la seule partie visible dans
-          // une liste de messages, et c'est là que le tri se fait réellement.
-          subject: `${alerte ? "⚠️" : "🏃"} ${name} · RPE ${r}/10${douleurs.length ? " · douleur" : ""}${title ? ` — ${title}` : ""}`,
+          // ⚠️ OBJET NEUTRE (17/12/2026) : l'objet s'affiche sur l'écran verrouillé, dans les
+          // notifications et les listes de messages. Il portait le nom (ou l'ADRESSE) du coureur,
+          // son RPE et « douleur » : une donnée de santé nominative lisible sans ouvrir le
+          // message. Le détail est dans le corps, et seulement là. Le VERDICT reste en tête (le
+          // coach trie ses alertes d'un coup d'œil), mais anonyme : « À regarder » ou « RAS ».
+          subject: `${alerte ? "À regarder" : "RAS"} · nouveau ressenti de séance`,
           text: `${name} vient de noter sa séance${title ? ` « ${title}` + " »" : ""} :\n\n• Ressenti d'effort : ${r}/10\n• Douleurs : ${painTxt}\n${note ? `• Note : « ${note} »\n` : ""}\n→ ${BASE}/admin`,
           html: coquilleEmail({ base: BASE, corps, pied }),
         }, { userId: user.id, url: "/api/feedback" });

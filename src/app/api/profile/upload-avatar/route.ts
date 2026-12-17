@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sniffImage } from "@/lib/upload/sniff";
+import { sansMetadonnees } from "@/lib/images/sansMetadonnees";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 export const runtime = "nodejs";
@@ -43,13 +44,20 @@ export async function POST(req: NextRequest) {
   if (!contentType) {
     return NextResponse.json({ error: "Format non accepté (JPEG, PNG, WebP, GIF uniquement).", code: "format" }, { status: 415 });
   }
+  // ⚠️ SANS LA POSITION GPS (17/12/2026) : le seau est PUBLIC, et une photo de téléphone porte
+  //    dans son EXIF l'endroit de la prise de vue, souvent le domicile. Les métadonnées partent
+  //    AVANT l'envoi ; une image qu'on ne sait pas nettoyer est refusée, jamais envoyée telle quelle.
+  const propre = sansMetadonnees(buffer, contentType);
+  if (!propre) {
+    return NextResponse.json({ error: "Image illisible (JPEG, PNG, WebP, GIF uniquement).", code: "format" }, { status: 415 });
+  }
   const ext = contentType.split("/")[1].replace("jpeg", "jpg");
   const path = `${user.id}/avatar.${ext}`;
 
   // 4. Upload via le client admin (contourne la RLS)
   const { error: upErr } = await createAdminClient().storage
     .from("avatars")
-    .upload(path, buffer, {
+    .upload(path, Buffer.from(propre), {
       contentType,
       upsert: true,
     });

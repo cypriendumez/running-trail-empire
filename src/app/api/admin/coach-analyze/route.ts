@@ -9,7 +9,7 @@ import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`; // clé dans l'en-tête `x-goog-api-key`, jamais dans l'URL
 
 // POST /api/admin/coach-analyze {user_id} — analyse IA d'un client + séance proposée.
 export async function POST(req: Request) {
@@ -80,7 +80,7 @@ Réponds UNIQUEMENT en JSON valide :
   try {
     const res = await fetch(GEMINI_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY ?? "" },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 800, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } } }),
     });
     if (!res.ok) return NextResponse.json({ error: res.status === 429 ? "Quota IA atteint" : `IA indisponible (${res.status})` }, { status: 502 });

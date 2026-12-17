@@ -116,4 +116,21 @@ export function membreAnonyme(o: {
     || o.bloques === null || o.bloques.has(o.id) || estMasque(o.masques, o.id);
 }
 
+/**
+ * LE NOM D'UN MEMBRE DE LIGUE (non anonyme) VU PAR UN AUTRE (17/12/2026). Le réglage « profil
+ * visible dans les ligues » vaut « visible » tant qu'il n'a jamais été touché (Paramètres,
+ * `b("leaguePublic", true)`) : un inscrit qui n'a rien choisi apparaissait avec son NOM COMPLET
+ * dans le classement de dizaines d'inconnus. Le nom complet reste pour un ami (suivi réciproque)
+ * ou pour qui a choisi « visible » lui-même ; tout autre voit le prénom seul.
+ */
+export function nomDansLigue(o: {
+  id: string;
+  nom: string | null;
+  reglages: Map<string, Record<string, unknown>> | null;
+  amis: Set<string>;
+}): string | null {
+  if (o.amis.has(o.id) || o.reglages?.get(o.id)?.leaguePublic === true) return o.nom;
+  return prenomSeul(o.nom);
+}
+
 export { bloquesPour } from "./blocages";

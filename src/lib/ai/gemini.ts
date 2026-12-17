@@ -216,10 +216,12 @@ export async function generateContent(
       }
       try {
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+          // ⚠️ LA CLÉ DANS L'EN-TÊTE, JAMAIS DANS L'URL (17/12/2026) : une URL se recopie dans les
+          // erreurs, les traces et les journaux ; `x-goog-api-key` est l'en-tête documenté par Google.
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             body: JSON.stringify(opts.tools ? { contents, generationConfig, tools: opts.tools } : { contents, generationConfig }),
             ...(reste !== undefined ? { signal: AbortSignal.timeout(reste) } : {}),
           },
