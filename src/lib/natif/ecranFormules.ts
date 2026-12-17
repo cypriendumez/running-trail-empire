@@ -19,11 +19,6 @@ export function carteGratuite(essai: EtatEssai): "creer" | "actuelle" | "rien" |
   return essai.abonnement === null && essai.jours === 0 ? "actuelle" : "rien";
 }
 
-/** La ligne « N jours d'essai offerts à l'inscription » : dans l'appli, à un visiteur sans compte seulement. */
-export function ligneEssaiDansLAppli(essai: EtatEssai): boolean {
-  return essai !== null && !essai.connecte;
-}
-
 export type EtatPrix = "attente" | "pret" | "vide" | "deconnecte";
 
 /**

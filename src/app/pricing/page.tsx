@@ -31,7 +31,7 @@ import { LANDING } from "@/components/landing/landingI18n";
 import { estAppliNative, plateformeNative } from "@/lib/natif/appli";
 import { acheterDansLAppli, restaurerAchats, prixDansLAppli } from "@/lib/natif/achat";
 import { ACHAT_NATIF, type PlateformeStore } from "@/lib/natif/achatI18n";
-import { carteGratuite, chargerPrixStore, ligneEssaiDansLAppli, type EtatEssai, type EtatPrix } from "@/lib/natif/ecranFormules";
+import { carteGratuite, chargerPrixStore, type EtatEssai, type EtatPrix } from "@/lib/natif/ecranFormules";
 import { texteRefusPaiement } from "@/lib/billing/checkoutI18n";
 import { PRODUITS_STORES } from "@/lib/billing/stores";
 import { CHROME } from "@/components/layout/chromeI18n";
@@ -206,10 +206,11 @@ export default function PricingPage() {
             </div>
           </div>
 
-          {/* Dans l'appli, l'essai de l'inscription ne s'annonce qu'à un visiteur SANS compte : un
-              compte dont l'essai est fini lisait « 7 jours d'essai offerts ». Tant qu'on ne sait pas
-              qui regarde, la ligne reste masquée dans l'appli. */}
-          <p data-hors-appli={ligneEssaiDansLAppli(essai) ? undefined : ""} className="mt-4 text-center text-sm text-zinc-500">{P.essai.replace("{n}", String(JOURS_ESSAI))}</p>
+          {/* PAS DANS L'APPLI (17/12/2026, relecture @Maestro) : « 7 jours d'essai offerts à
+              l'inscription, sans carte bancaire » ne parle pas de l'abonnement vendu par le store,
+              prélevé dès l'achat, mais un examinateur pouvait les confondre ; et un compte dont
+              l'essai est fini le lisait aussi. */}
+          <p data-hors-appli className="mt-4 text-center text-sm text-zinc-500">{P.essai.replace("{n}", String(JOURS_ESSAI))}</p>
 
           {/* Dans l'appli : le store n'a rendu aucun prix, ou la personne n'est pas connectée. */}
           {etatPrix === "vide" && (
@@ -234,6 +235,9 @@ export default function PricingPage() {
               // Carte Gratuit d'un compte connecté : jamais « Créer mon compte ». « Ta formule
               // actuelle » seulement s'il n'a ni essai ni abonnement en cours ; sinon, rien.
               const gratuit = plan.cle === "gratuit" ? carteGratuite(essai) : null;
+              // ⚠️ DANS L'APPLI, PAS D'ACHAT SANS SON PRIX (17/12/2026, relecture @Maestro) : store muet ou
+              // visiteur sans compte, la carte n'a pas de chiffre ; son bouton ne s'active pas.
+              const achatSansPrix = natif && plan.cle !== "gratuit" && !prixDuStore;
               return (
                 <div key={plan.cle}
                   className={`relative flex flex-col rounded-2xl p-8 ${vedette ? "bg-zinc-950 text-white ring-2 ring-[#059669]" : "bg-white ring-1 ring-inset ring-zinc-200"}`}>
@@ -300,7 +304,7 @@ export default function PricingPage() {
                     <>
                       {/* Tant qu'on ne sait pas qui regarde, « Créer mon compte » reste masqué dans
                           l'appli : la personne y est presque toujours déjà connectée. */}
-                      <button data-hors-appli={gratuit === "inconnu" ? "" : undefined} onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null}
+                      <button data-hors-appli={gratuit === "inconnu" ? "" : undefined} onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null || achatSansPrix}
                         // ⚠️ `!whitespace-normal` (14/12/2026) : `btnClass` interdit le retour à la
                         // ligne, et « Essai de 7 jours, puis abonnement payant » était coupé aux deux
                         // bouts dans la carte. Sans `!`, `whitespace-nowrap`, émis APRÈS, l'emporte.

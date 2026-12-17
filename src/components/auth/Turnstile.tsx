@@ -121,7 +121,7 @@ export async function jetonPourEnvoi(
 ): Promise<string | null> {
   // Widget absent (ne devrait pas arriver avec la clé posée) : on le dit, jamais d'abandon muet.
   if (!widget.current && actuel) return actuel;
-  if (!widget.current) { toast.error(messages.delai, { id: TOAST_CAPTCHA, duration: 10000 }); return null; }
+  if (!widget.current) { toast.error(messageCaptcha(messages, "delai"), { id: TOAST_CAPTCHA, duration: 10000 }); return null; }
   const w = widget.current;
   // Cas normal : le jeton, préparé dès l'affichage du formulaire, est là et valable → l'envoi part.
   const frais = w.jetonFrais();

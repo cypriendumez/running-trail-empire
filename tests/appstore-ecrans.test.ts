@@ -34,7 +34,7 @@ import { CHROME } from "../src/components/layout/chromeI18n";
 import { PRIX_AFFICHES, euros, MOIS_OFFERTS_MAX } from "../src/lib/billing/prix";
 import { JOURS_ESSAI } from "../src/lib/billing/access";
 import { ACHAT_NATIF } from "../src/lib/natif/achatI18n";
-import { carteGratuite, chargerPrixStore, ligneEssaiDansLAppli } from "../src/lib/natif/ecranFormules";
+import { carteGratuite, chargerPrixStore } from "../src/lib/natif/ecranFormules";
 import { restaurerAchats, prixDansLAppli, aUnDroitActif } from "../src/lib/natif/achat";
 import { AUTH } from "../src/components/auth/authI18n";
 import { jetonPourEnvoi, messageCaptcha, type TurnstileRef } from "../src/components/auth/Turnstile";
@@ -134,11 +134,11 @@ async function main() {
     assert.match(page, /<button data-hors-appli=\{gratuit === "inconnu" \? "" : undefined\}/);
   });
 
-  await test("la ligne d'essai, dans l'appli, ne s'adresse qu'à un visiteur sans compte (jamais à un essai fini)", () => {
-    assert.equal(ligneEssaiDansLAppli(null), false);
-    assert.equal(ligneEssaiDansLAppli({ connecte: true, jours: 0, vente: true, abonnement: null }), false, "un compte à l'essai fini lit « 7 jours d'essai offerts »");
-    assert.equal(ligneEssaiDansLAppli({ connecte: false, jours: 7, vente: true, abonnement: null }), true);
-    assert.match(codeNu("src/app/pricing/page.tsx"), /<p data-hors-appli=\{ligneEssaiDansLAppli\(essai\) \? undefined : ""\}[^>]*>\{P\.essai\.replace/);
+  await test("dans l'appli, ni ligne d'essai « sans carte bancaire », ni bouton d'achat sans son prix", () => {
+    const page = codeNu("src/app/pricing/page.tsx");
+    assert.match(page, /<p data-hors-appli className="[^"]*">\{P\.essai\.replace/, "la ligne d'essai de l'inscription s'affiche dans l'appli");
+    assert.match(page, /const achatSansPrix = natif && plan\.cle !== "gratuit" && !prixDuStore;/);
+    assert.match(page, /disabled=\{loading !== null \|\| achatSansPrix\}/, "dans l'appli, « S'abonner » reste actif sur une carte sans prix");
   });
 
   await test("prix du store : connexion demandée sans compte, message et « Réessayer » sans prix, jamais d'attente sans fin", async () => {
@@ -295,6 +295,7 @@ async function main() {
       assert.ok(c.appli.indisponible.includes(c.appli.reessayer) && c.appli.delai.includes(c.appli.reessayer), `${l} : le message ne nomme pas le bouton « ${c.appli.reessayer} »`);
       assert.match(c.indisponible, /pacevo\.fr/, `${l} : témoin, le message du site a changé`);
     }
+    assert.doesNotMatch(codeNu("src/components/auth/Turnstile.tsx"), /toast\.error\(messages\.(delai|indisponible)/, "un échec du CAPTCHA affiche encore le texte du site dans l'appli");
     // Hors de l'appli : le texte du site. Dans l'appli : celui de l'appli, et le widget est prévenu.
     assert.equal(messageCaptcha(AUTH.en.captcha, "indisponible"), AUTH.en.captcha.indisponible);
     const recus: string[] = [];
