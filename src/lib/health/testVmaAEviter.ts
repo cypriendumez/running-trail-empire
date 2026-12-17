@@ -16,6 +16,7 @@ import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude"
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { modeRemesure, type ModeRemesure } from "@/lib/coach/remesureVma";
+import { ecartJours } from "@/lib/coach/recuperation";
 
 type Lecteur = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Lecture = { data?: unknown; error?: unknown };
@@ -46,7 +47,10 @@ export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?:
   if (douleur && (douleur.error || douleur.active)) return true;
   if (effortMaximalInterdit((profil?.data as { health_conditions?: unknown } | null)?.health_conditions)) return true;
   const etat = (etatCoach.data as { data?: { marcheCourse?: { etape?: unknown } | null; repriseArret?: unknown; douleurActive?: unknown } } | null)?.data;
-  return typeof etat?.marcheCourse?.etape === "number" || typeof etat?.repriseArret === "string" || etat?.douleurActive === true;
+  // ⚠️ NI DANS LES JOURS QUI PRÉCÈDENT UNE COURSE, NI PENDANT LA RÉCUPÉRATION QUI LA SUIT (17/12/2026) :
+  // écrit par le coach dans son état (`testVmaAttendLaCourse`), relu ici pour tous les écrans.
+  return typeof etat?.marcheCourse?.etape === "number" || typeof etat?.repriseArret === "string" || etat?.douleurActive === true
+    || (etat as { courseProche?: unknown } | undefined)?.courseProche === true;
 }
 
 /**
@@ -89,6 +93,28 @@ export function testVmaAttendLaReprise(semaine: { repriseArret?: string | null; 
  */
 export function testVmaAttendLaDouleur(ctx: { douleursActives?: readonly string[] | null } | null | undefined): boolean {
   return (ctx?.douleursActives?.length ?? 0) > 0;
+}
+
+/** Pas de test VMA (6 min à fond) dans les jours qui précèdent une course : la course compte plus que la mesure. */
+export const JOURS_SANS_TEST_AVANT_COURSE = 10;
+
+/**
+ * LE TEST VMA ATTEND-IL UNE COURSE ? (17/12/2026) — le coach pouvait poser « 6 min À FOND » deux jours avant
+ * une course à un coureur qui n'a jamais fait de test : aucune règle ne regardait la date de la course. À
+ * éviter : une course (objectif ou calendrier, A, B ou C ; `lib/coach/prochaineCourse`, la source unique,
+ * qui écarte déjà les courses passées) dans les `JOURS_SANS_TEST_AVANT_COURSE` jours, jour de course compris,
+ * et toute la récupération d'après-course (`lib/coach/apresCourse`, dès le lendemain) : la règle de
+ * récupération existante, sans autre seuil. `aujourdhui` est FOURNI (jour du coureur), jamais lu de l'horloge.
+ */
+export function testVmaAttendLaCourse(
+  ctx: { prochaineCourse?: { date: string } | null; recuperation?: unknown } | null | undefined, aujourdhui: string,
+): boolean {
+  if (ctx?.recuperation) return true;
+  const date = ctx?.prochaineCourse?.date;
+  if (!date) return false;
+  const jours = ecartJours(String(date).slice(0, 10), aujourdhui);
+  // Une course passée (jours < 0) ne compte pas : sa récupération, elle, est lue au-dessus.
+  return jours != null && jours >= 0 && jours <= JOURS_SANS_TEST_AVANT_COURSE;
 }
 
 /**

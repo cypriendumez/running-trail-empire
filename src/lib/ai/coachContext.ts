@@ -53,7 +53,7 @@ import { programmeMarcheCourse, dureesMarcheCourse, type SeanceMarcheCourse } fr
 import { testEnVigueur, allureFacileMaxSec, fmtAllure, TYPE_TEST_LACTATE, type TestLactate } from "@/lib/coach/lactate";
 import { courseCEcarteeDe, type CourseCEcartee } from "@/lib/coach/courseCEcartee";
 import { coursesDeSaison, prochaineCourseA, courseSecondaireDeLaSemaine, coursesPassees, PART_VOLUME_COURSE_B, type Priorite } from "@/lib/coach/saison";
-import { objectifEnCours, estOfficielle } from "@/lib/coach/prochaineCourse";
+import { objectifEnCours, estOfficielle, prochaineCourse as prochaineCourseDe } from "@/lib/coach/prochaineCourse";
 import { decaleJour } from "@/lib/streak/compute";
 import { niveauDeVma } from "@/lib/running/niveau";
 import { libellesActifs, PEREMPTION_JOURS, type Douleur } from "@/lib/health/douleurs";
@@ -391,6 +391,10 @@ export type AthleteContext = {
   marcheCourse?: { etape: number; total: number; seance: SeanceMarcheCourse } | null;
   /** Course B ou C dans les sept jours du plan (`lib/coach/saison`), hors objectif visé. */
   courseSecondaire?: { idx: number; nom: string; distanceKm: number | null; priorite: Priorite } | null;
+  /** La prochaine course, quelle qu'elle soit (objectif déclaré ou calendrier, A, B ou C), par la source
+   *  unique (`lib/coach/prochaineCourse`), au jour du coureur. Lue par le verrou du test VMA
+   *  (`testVmaAttendLaCourse`) : pas de test à fond dans les jours qui la précèdent (17/12/2026). */
+  prochaineCourse?: { nom: string; date: string } | null;
   /** La course C écartée de la semaine (lib/coach/courseCEcartee), calculée UNE fois ici, avec le jour 0
    *  du coureur (son fuseau) : le plan la lit telle quelle. Recalculée dans le plan avec l'horloge du
    *  serveur (UTC), elle pouvait le contredire entre 23 h et minuit (relecture du 13/11/2026). */
@@ -666,8 +670,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // L'objectif DÉCLARÉ reste la course que l'athlète a fixée ; l'objectif VISÉ est la
   // course A la plus proche — la sienne, ou une course A du calendrier qui vient avant.
   // Une saison à deux pics se prépare ainsi l'un après l'autre.
-  const saison = coursesDeSaison(objectifDeclare,
-    ((planifieesRes as { data?: { data?: Record<string, unknown> }[] | null } | null)?.data ?? []).map((r) => r.data ?? {}));
+  const planifiees = ((planifieesRes as { data?: { data?: Record<string, unknown> }[] | null } | null)?.data ?? []).map((r) => r.data ?? {});
+  const saison = coursesDeSaison(objectifDeclare, planifiees);
   const objectifDeclareEnCours = objectifEnCours(objectifDeclare, aujourdhui(FUSEAU_DEFAUT));
   const courseA = prochaineCourseA(saison, aujourdhui(FUSEAU_DEFAUT));
   const objective: CoachObjective | null = courseA && !courseA.declaree
@@ -3528,6 +3532,7 @@ ${catalog}`;
     recuperation: recup ? { course: recup.nom, reprise: recup.reprise, fin: recup.fin, phase: recup.phase } : null,
     marcheCourse: marcheCourse ? { etape: marcheCourse.etape, total: marcheCourse.total, seance: marcheCourse.seance } : null,
     courseCEcartee: cEcartee,
+    prochaineCourse: (() => { const c = prochaineCourseDe(objectifDeclare, planifiees, todayStr); return c ? { nom: c.nom, date: c.date } : null; })(),
     courseSecondaire: secondaire
       ? { idx: secondaire.idx, nom: secondaire.course.nom, distanceKm: secondaire.course.distanceKm, priorite: secondaire.course.priorite }
       : null,

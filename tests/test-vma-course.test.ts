@@ -1,0 +1,79 @@
+/**
+ * PAS DE TEST VMA À FOND JUSTE AVANT UNE COURSE (décision du 17/12/2026).
+ *
+ * Défaut : la règle du test VMA (`testVmaAEviterDe`, et le verrou du coach dans `autoCoach`) ne regardait
+ * pas la date de la prochaine course. Un coureur qui n'avait jamais fait de test pouvait recevoir
+ * « 6 min À FOND » deux jours avant une course. Règle : aucun test dans les 10 jours qui la précèdent
+ * (jour de course compris), ni pendant la récupération d'après-course (règle existante, `apresCourse`).
+ * Une course passée ne compte pas. Toutes les dates sont FIGÉES et passées aux fonctions.
+ *
+ *   npx tsx tests/test-vma-course.test.ts
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { testVmaAttendLaCourse, testVmaAEviterDe, JOURS_SANS_TEST_AVANT_COURSE } from "../src/lib/health/testVmaAEviter";
+import { prochaineCourse } from "../src/lib/coach/prochaineCourse";
+
+let passed = 0; const fails: string[] = [];
+function test(nom: string, fn: () => void) {
+  try { fn(); passed++; console.log("  ✓ " + nom); }
+  catch (e) { fails.push(`${nom} — ${(e as Error).message}`); console.log("  ✗ " + nom + "\n      " + (e as Error).message); }
+}
+/** Le source sans ses commentaires — sans couper les `://` des adresses. */
+const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
+  .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
+
+const JOUR = "2026-12-17";
+const course = (date: string) => ({ prochaineCourse: { date }, recuperation: null });
+
+console.log("\nLA RÈGLE, À DATE FIGÉE");
+test("le seuil est de 10 jours", () => assert.equal(JOURS_SANS_TEST_AVANT_COURSE, 10));
+test("course dans 2 jours : test à éviter (le défaut constaté)", () => {
+  assert.equal(testVmaAttendLaCourse(course("2026-12-19"), JOUR), true);
+});
+test("jour de course, J-1, J-10 : test à éviter", () => {
+  for (const d of ["2026-12-17", "2026-12-18", "2026-12-27"]) assert.equal(testVmaAttendLaCourse(course(d), JOUR), true, d);
+});
+test("J-11 et plus loin : le test reste possible", () => {
+  for (const d of ["2026-12-28", "2027-03-01"]) assert.equal(testVmaAttendLaCourse(course(d), JOUR), false, d);
+});
+test("aucune course, ou une course PASSÉE sans récupération : le test reste possible", () => {
+  assert.equal(testVmaAttendLaCourse({ prochaineCourse: null, recuperation: null }, JOUR), false);
+  assert.equal(testVmaAttendLaCourse(course("2026-12-15"), JOUR), false, "une course passée bloque encore le test");
+  assert.equal(testVmaAttendLaCourse(null, JOUR), false);
+});
+test("le lendemain d'une course : la récupération en cours écarte le test (règle existante)", () => {
+  const ctx = { prochaineCourse: null, recuperation: { course: "10 km de Lyon", reprise: "2026-12-20", fin: "2026-12-23", phase: "sans-intensite" } };
+  assert.equal(testVmaAttendLaCourse(ctx, JOUR), true);
+});
+test("la source unique écarte la course passée et rend la plus proche (objectif ou calendrier)", () => {
+  const c = prochaineCourse({ race: "Marathon", raceDate: "2027-04-11", distanceKm: 42.2 },
+    [{ name: "Cross d'hier", date: "2026-12-16" }, { name: "10 km de Noël", date: "2026-12-19" }], JOUR);
+  assert.equal(c?.date, "2026-12-19");
+  assert.equal(testVmaAttendLaCourse({ prochaineCourse: c, recuperation: null }, JOUR), true);
+});
+
+console.log("\nLES ÉCRANS (testVmaAEviterDe) RELISENT L'ÉTAT DU COACH");
+const ok = { data: [], error: null };
+const etat = (data: Record<string, unknown>) => ({ data: { data }, error: null });
+test("état « courseProche » : le bandeau du test se tait", () => {
+  assert.equal(testVmaAEviterDe(ok, etat({ courseProche: false })), false, "précondition : rien d'écarté");
+  assert.equal(testVmaAEviterDe(ok, etat({ courseProche: true })), true);
+});
+
+console.log("\nLE VERROU DU COACH (site d'appel)");
+const coach = codeNu("src/lib/ai/autoCoach.ts");
+test("autoCoach ne prescrit pas le test quand une course est proche, au jour du coureur et au lendemain", () => {
+  assert.match(coach, /const courseProche = testVmaAttendLaCourse\(ctx, jourCoureur\) \|\| testVmaAttendLaCourse\(ctx, decaleJour\(jourCoureur, 1\)\);/);
+  assert.match(coach, /if \(testVmaDu && [^{]*&& !courseProche\) \{\s*return prescrireTestVma\(/);
+});
+test("autoCoach écrit « courseProche » dans son état, que les écrans relisent", () => {
+  assert.match(coach, /const stateData = \{[\s\S]*?\n\s*courseProche,\n/);
+});
+test("le contexte du coach lit la prochaine course par la source unique, au jour du coureur", () => {
+  const ctx = codeNu("src/lib/ai/coachContext.ts");
+  assert.match(ctx, /prochaineCourse: \(\(\) => \{ const c = prochaineCourseDe\(objectifDeclare, planifiees, todayStr\);/);
+});
+
+console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
+if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
