@@ -16,3 +16,12 @@ export function compteARebours(jours: number, lang: Lang | string): string {
   // Trait d'union insécable : « J‑2 » ne se coupe jamais en fin de ligne.
   return `${l}‑${jours}`;
 }
+
+/**
+ * UN POURCENTAGE ÉCRIT SELON LA LANGUE (17/12/2026). La même carte écrivait « 63% » (forme)
+ * et « 56 % » (discipline) : l'anglais colle le signe, le français, l'allemand, l'espagnol et
+ * le portugais le séparent d'une espace fine insécable.
+ */
+export function pourcent(valeur: number, lang: Lang | string): string {
+  return lang === "en" ? `${valeur}%` : `${valeur} %`;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { compteARebours } from "@/lib/i18n/compteARebours";
+import { compteARebours, pourcent } from "@/lib/i18n/compteARebours";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
@@ -345,7 +345,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
     : t("dash.coach.badge");
 
   // La dernière séance COURUE et son analyse mémorisée (lib/dashboard/derniereAnalyse).
-  const analyse = derniereAnalyse(runs, analyses);
+  const analyse = derniereAnalyse(runs, analyses, lang);
   // Dernière séance : on n'affiche que les métriques réellement disponibles (pas de "--" vide).
   // ⚠️ LA MÊME SÉANCE QUE L'ANALYSE QUAND ELLES TOMBENT LE MÊME JOUR (audit du 09/11/2026). Le
   // 25/10, « Dernière séance » montrait le retour au calme de 2,1 km et « Analyse IA », juste à
@@ -947,7 +947,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     {/* `gap-2` + `truncate` : « Récupération72% » collé sur une carte étroite. */}
                     <div className="mb-1 flex justify-between gap-2 text-xs">
                       <span className="min-w-0 truncate text-zinc-500">{m.label}</span>
-                      <span className="flex-shrink-0 font-medium tabular-nums text-zinc-900">{m.val == null ? "—" : `${m.val}%`}</span>
+                      <span className="flex-shrink-0 font-medium tabular-nums text-zinc-900">{m.val == null ? "—" : pourcent(m.val, lang)}</span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-zinc-100">
                       <div className="h-full rounded-full"
@@ -1579,7 +1579,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
               ] as const).map(([cle, valeur]) => (
                 <div key={cle} className="flex items-center justify-between gap-2 text-xs">
                   <span className="min-w-0 truncate text-zinc-500">{t(cle)}</span>
-                  <span className="flex-shrink-0 font-semibold tabular-nums text-zinc-900">{valeur == null ? "—" : `${valeur} %`}</span>
+                  <span className="flex-shrink-0 font-semibold tabular-nums text-zinc-900">{valeur == null ? "—" : pourcent(valeur, lang)}</span>
                 </div>
               ))}
             </div>
