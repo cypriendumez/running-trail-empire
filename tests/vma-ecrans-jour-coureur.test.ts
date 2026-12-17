@@ -190,6 +190,14 @@ async function main() {
     assert.doesNotMatch(code("src/lib/coach/fcMaxServeur.ts"), /Date\.now\(\)/, "fcMaxDeLAthlete lit l'heure du serveur dans son corps");
   });
 
+  await test("Enregistrer : le « premier pas, ton plan se débloque » ne revient pas pour un test périmé (17/12/2026)", () => {
+    // Vu sur pacevo.fr le 17/12 : coureur au plan complet, test VMA « à remesurer », course dans 2 jours :
+    // la page Enregistrer lui disait « c'est la seule séance pour l'instant » et proposait le test à fond.
+    const page = code("src/app/dashboard/ghost-runner/page.tsx");
+    assert.match(page, /const testDejaFait = !!\(baselineRes\.data[^;]*\?\.tested_at;/, "la page ne regarde plus si un test existe");
+    assert.match(page, /if \(!vmaConnue && montreReliee && !testDejaFait\)/, "le bandeau du premier test revient pour un test périmé");
+  });
+
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
   if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
 }
