@@ -19,6 +19,7 @@ import { QUESTIONS_APTITUDE, TYPE_APTITUDE, validerAptitude, type QuestionAptitu
 import { APTITUDE_UI } from "@/lib/health/aptitudeI18n";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import type { Lang } from "@/lib/i18n/translations";
+import { causeSansValeur } from "@/lib/journal/causeSansValeur";
 
 /**
  * LE QUESTIONNAIRE D'INSCRIPTION — refondu le 11/10/2026.
@@ -328,7 +329,8 @@ export default function OnboardingPage() {
      * dès sa première minute dans l'application — et rien, nulle part, ne le dit.
      */
     const echecs: string[] = [];
-    const noter = (e: { message: string } | null, quoi: string) => { if (e) echecs.push(`${quoi}: ${e.message}`); };
+    // ⚠️ Le CODE et la colonne, jamais `message` : Postgres y recopie la valeur saisie (17/12/2026).
+    const noter = (e: { code?: string; message: string } | null, quoi: string) => { if (e) echecs.push(`${quoi}: ${causeSansValeur(e)}`); };
     noter(eContexte, "contexte et santé");
 
     // Le questionnaire d'aptitude, écrit AVANT que le plan ne soit bâti (plus bas) : sinon le
@@ -381,18 +383,18 @@ export default function OnboardingPage() {
         resting_hr: parseInt(fc.resting_hr) || null,
       }).eq("id", user.id);
       if (eFc) {
-        console.error("[inscription] FC déclarées non enregistrées :", eFc.message);
+        console.error("[inscription] FC déclarées non enregistrées :", causeSansValeur(eFc));
         // Facultatives, donc non bloquantes — mais plus jamais muettes : la console du
         // navigateur n'est lue par personne, le journal /admin › Bugs l'est.
         fetch("/api/log-error", {
           method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
-          body: JSON.stringify({ source: "onboarding", message: `fc: ${eFc.message}`, url: location.href }),
+          body: JSON.stringify({ source: "onboarding", message: `fc: ${causeSansValeur(eFc)}`, url: location.href }),
         }).catch(() => {});
       }
     }
     if (volume != null) {
       const { error: eVol } = await supabase.from("profiles").update({ target_weekly_km: volume }).eq("id", user.id);
-      if (eVol) journaliserFacultatif("volume visé", eVol.message);
+      if (eVol) journaliserFacultatif("volume visé", causeSansValeur(eVol));
     }
     // Marche-course : écriture ISOLÉE et non bloquante, comme le volume visé — la colonne
     // `peut_courir_30min` vient d'un SQL lancé à la main. Plus d'un an de pratique : la
@@ -400,11 +402,11 @@ export default function OnboardingPage() {
     if (profile.running_years === 0 && profile.peut_courir_30min) {
       const { error: e30 } = await supabase.from("profiles")
         .update({ peut_courir_30min: profile.peut_courir_30min === "oui" }).eq("id", user.id);
-      if (e30) journaliserFacultatif("marche-course", e30.message);
+      if (e30) journaliserFacultatif("marche-course", causeSansValeur(e30));
     }
 
     if (profileError || echecs.length) {
-      if (profileError) echecs.unshift(`profil: ${profileError.message}`);
+      if (profileError) echecs.unshift(`profil: ${causeSansValeur(profileError)}`);
       console.error("[inscription] champs non enregistrés :", echecs);
       // ⚠️ LA CONSOLE DU NAVIGATEUR N'EST LUE PAR PERSONNE. Le premier vrai inscrit a vu ce
       // toast le 14/09/2026 (politique RLS absente sur performance_baselines) : l'échec n'a
