@@ -107,9 +107,15 @@ export const JOURS_SANS_TEST_AVANT_COURSE = 10;
  * récupération existante, sans autre seuil. `aujourdhui` est FOURNI (jour du coureur), jamais lu de l'horloge.
  */
 export function testVmaAttendLaCourse(
-  ctx: { prochaineCourse?: { date: string } | null; recuperation?: unknown } | null | undefined, aujourdhui: string,
+  ctx: { prochaineCourse?: { date: string } | null; derniereCoursePassee?: { date: string } | null; recuperation?: unknown } | null | undefined,
+  aujourdhui: string,
 ): boolean {
   if (ctx?.recuperation) return true;
+  // ⚠️ LE LENDEMAIN D'UNE COURSE DÉCLARÉE, MÊME SANS RÉCUPÉRATION CALCULÉE (relecture @HeadCoach, 17/12/2026) :
+  // `apresCourse` exige une distance connue et une sortie enregistrée (règle de CHARGE). Un verrou d'effort
+  // maximal ne demande pas la preuve que la course a été courue : le lendemain reste écarté.
+  const passee = ctx?.derniereCoursePassee?.date;
+  if (passee && ecartJours(aujourdhui, String(passee).slice(0, 10)) === 1) return true;
   const date = ctx?.prochaineCourse?.date;
   if (!date) return false;
   const jours = ecartJours(String(date).slice(0, 10), aujourdhui);

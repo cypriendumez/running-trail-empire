@@ -46,6 +46,17 @@ test("le lendemain d'une course : la récupération en cours écarte le test (r�
   const ctx = { prochaineCourse: null, recuperation: { course: "10 km de Lyon", reprise: "2026-12-20", fin: "2026-12-23", phase: "sans-intensite" } };
   assert.equal(testVmaAttendLaCourse(ctx, JOUR), true);
 });
+test("le lendemain d'une course sans distance ou non enregistrée (aucune récupération calculée) : test à éviter", () => {
+  const ctx = { prochaineCourse: null, derniereCoursePassee: { date: "2026-12-16" }, recuperation: null };
+  assert.equal(testVmaAttendLaCourse(ctx, JOUR), true);
+  // Le surlendemain, sans récupération calculée : aucun seuil inventé au-delà du lendemain.
+  assert.equal(testVmaAttendLaCourse({ ...ctx, derniereCoursePassee: { date: "2026-12-15" } }, JOUR), false);
+});
+test("le contexte expose la dernière course passée, déclarée (saison et objectif remplacé)", () => {
+  const src = codeNu("src/lib/ai/coachContext.ts");
+  assert.match(src, /derniereCoursePassee: \(\(\) => \{\s*const passees = \[\s*\.\.\.saison\.map/);
+  assert.match(src, /objectifDeclare\?\.precedente\?\.raceDate/);
+});
 test("la source unique écarte la course passée et rend la plus proche (objectif ou calendrier)", () => {
   const c = prochaineCourse({ race: "Marathon", raceDate: "2027-04-11", distanceKm: 42.2 },
     [{ name: "Cross d'hier", date: "2026-12-16" }, { name: "10 km de Noël", date: "2026-12-19" }], JOUR);

@@ -686,7 +686,12 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
     const totalMin = footing ? Number(footing[1]) : 0;
     if (!corpsTete && totalMin >= 10 && totalMin <= 90) {
       const libelle = /très facile/i.test(rawDetail || "") ? "Footing très facile" : "Footing facile";
-      const doux = (min: number, label: string) => fc ? etapeBpm(min, fc.recup, label, maxFc) : zoneStep(min, 1, v, label, null, true);
+      // La zone du TEXTE : « FC Z1 » (veille) en récupération, « FC Z1-Z2 » (avant-veille) en endurance
+      // facile, comme la branche des footings (relecture @HeadCoach, 17/12/2026).
+      const enZ2 = /\bZ1\s*-\s*Z2\b/i.test(rawDetail || "");
+      const doux = (min: number, label: string) => enZ2
+        ? (fc ? etapeBpm(min, fc.endurance, label, maxFc) : zoneStep(min, 2, v, label, null, true))
+        : (fc ? etapeBpm(min, fc.recup, label, maxFc) : zoneStep(min, 1, v, label, null, true));
       const ld = (rawDetail || "").match(/(\d{1,2})\s*lignes?\s+droites?\s+de\s+(\d{2,3})\s*m\b/i);
       const n = ld ? Math.min(10, Number(ld[1])) : 0;
       if (!n) return doux(totalMin, libelle);

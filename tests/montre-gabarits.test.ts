@@ -257,11 +257,20 @@ async function main() {
     const sans = montre(P.veilleTitre, P.veilleDetailSansLignes, "Récup Récup Veille de course")!;
     assert.deepEqual(sans.map((x) => [x.sec, x.hr]), [[20 * 60, true]], sans.map((x) => x.ligne).join("\n"));
   });
-  await test("avant-veille de course : 30 min comme le texte, plus 35", () => {
+  await test("avant-veille de course : 30 min comme le texte, plus 35, en Z2 comme « FC Z1-Z2 »", () => {
     for (const d of [P.avantVeilleDetail, P.avantVeilleDetailSansAllure]) {
       const e = montre(P.avantVeilleTitre, d, "Récup Récup Affûtage")!;
       assert.equal(somme(e), 30 * 60, e.map((x) => x.ligne).join("\n"));
+      assert.ok(e.every((x) => /\bZ2 HR\b/.test(x.ligne)), `zone : ${e.map((x) => x.ligne).join("\n")}`);
     }
+  });
+  await test("cibles de FC mesurées : la veille en plage de récupération, l'avant-veille en plage d'endurance", () => {
+    const cibles = { endurance: { lo: 140, hi: 150 }, recup: { lo: 120, hi: 130 }, plafondFooting: 160, maxMontre: 200 } as unknown as Parameters<typeof buildWorkoutDescription>[8];
+    const lignes = (t: string, d: string, ty: string) => buildWorkoutDescription(t, d, ty, null, 17, 15, 10, "Garmin", cibles)!.description.split("\n").filter((l) => l.startsWith("- "));
+    const veille = lignes(P.veilleTitre, P.veilleDetail, "Récup Récup Veille de course");
+    assert.match(veille[0], /^- Footing très facile 16m 60-65% HR$/, veille.join("\n"));
+    const avant = lignes(P.avantVeilleTitre, P.avantVeilleDetail, "Récup Récup Affûtage");
+    assert.deepEqual(avant, ["- Footing facile 30m 70-75% HR"]);
   });
 
   console.log("\nALLURES");

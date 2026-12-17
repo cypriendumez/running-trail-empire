@@ -395,6 +395,10 @@ export type AthleteContext = {
    *  unique (`lib/coach/prochaineCourse`), au jour du coureur. Lue par le verrou du test VMA
    *  (`testVmaAttendLaCourse`) : pas de test à fond dans les jours qui la précèdent (17/12/2026). */
   prochaineCourse?: { nom: string; date: string } | null;
+  /** La dernière course passée (objectif déclaré, objectif remplacé ou calendrier), DÉCLARÉE : courue
+   *  ou non, distance connue ou non. Le verrou du test VMA en écarte le lendemain même quand la
+   *  récupération (`apresCourse`) n'a rien pu calculer (relecture @HeadCoach, 17/12/2026). */
+  derniereCoursePassee?: { nom: string; date: string } | null;
   /** La course C écartée de la semaine (lib/coach/courseCEcartee), calculée UNE fois ici, avec le jour 0
    *  du coureur (son fuseau) : le plan la lit telle quelle. Recalculée dans le plan avec l'horloge du
    *  serveur (UTC), elle pouvait le contredire entre 23 h et minuit (relecture du 13/11/2026). */
@@ -3532,6 +3536,13 @@ ${catalog}`;
     recuperation: recup ? { course: recup.nom, reprise: recup.reprise, fin: recup.fin, phase: recup.phase } : null,
     marcheCourse: marcheCourse ? { etape: marcheCourse.etape, total: marcheCourse.total, seance: marcheCourse.seance } : null,
     courseCEcartee: cEcartee,
+    derniereCoursePassee: (() => {
+      const passees = [
+        ...saison.map((c) => ({ nom: c.nom, date: c.date })),
+        ...(objectifDeclare?.precedente?.raceDate ? [{ nom: String(objectifDeclare.precedente.race ?? ""), date: String(objectifDeclare.precedente.raceDate).slice(0, 10) }] : []),
+      ].filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.date) && c.date < todayStr).sort((a, b) => b.date.localeCompare(a.date));
+      return passees[0] ?? null;
+    })(),
     prochaineCourse: (() => { const c = prochaineCourseDe(objectifDeclare, planifiees, todayStr); return c ? { nom: c.nom, date: c.date } : null; })(),
     courseSecondaire: secondaire
       ? { idx: secondaire.idx, nom: secondaire.course.nom, distanceKm: secondaire.course.distanceKm, priorite: secondaire.course.priorite }
