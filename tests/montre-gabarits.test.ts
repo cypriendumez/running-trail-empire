@@ -11,7 +11,8 @@
  *   · le bloc à allure de course d'une sortie longue spécifique (et la fin d'une progressive) perdu ;
  *   · un corps en kilomètres sans durée envoyé en 15 min ;
  *   · « 13'11/km » lu 3'11/km, « 3h30 » lu comme une allure ;
- *   · le fartlek « à la sensation » envoyé à l'allure VMA, récup 45 s au lieu d'une minute ;
+ *   · le fartlek « à la sensation » envoyé à l'allure VMA (puis, première correction refusée
+ *     par @HeadCoach, en Z5 de FC) : rien de structuré ne part, comme pour la grossesse ;
  *   · le seuil progressif envoyé uniforme à l'allure de départ.
  * Ce test fait passer chaque gabarit dans la conversion et compare la DURÉE du corps et le
  * NOMBRE D'EFFORTS reçus à ce que dit le texte.
@@ -24,7 +25,7 @@ import { QUALITE_T } from "../src/lib/ai/qualityI18n";
 import { PLAN_T } from "../src/lib/ai/planI18n";
 import { DOUBLE_T } from "../src/lib/coach/doubleSessionsI18n";
 import {
-  buildWorkoutDescription, parsePaceSec, pushIntervalsWorkout, supprimerIntervalsWorkout, idSeanceCoach,
+  buildWorkoutDescription, parsePaceSec, parseReps, pushIntervalsWorkout, supprimerIntervalsWorkout, idSeanceCoach, motifSansMontre,
 } from "../src/lib/watch/intervals";
 import { _figerJourCoupure } from "../src/lib/intervals/auth";
 
@@ -77,7 +78,6 @@ async function main() {
     ["trenteTrente", Q.trenteTrente(12, "3'20"), "VMA Qualité", 12 * 30 + 11 * 30, 12],
     // 2 blocs de 6 × 300 m (60 s), récup 45 s, 3 min entre les blocs.
     ["vmaDeuxBlocs", Q.vmaDeuxBlocs(6, "3'20"), "VMA Qualité", 12 * 60 + 10 * 45 + 180, 12],
-    ["fartlek", Q.fartlek(8), "VMA Qualité", 8 * 60 + 7 * 60, 8],
     ["seuilFractionne", Q.seuilFractionne(3, 8, "4'10"), "Seuil Qualité", 3 * 480 + 2 * 120, 3],
     ["seuilLongSous", Q.seuilLongSous(15, "4'25"), "Seuil Qualité", 2 * 900 + 180, 2],
     ["seuilReference", Q.seuilReference(4, 8, "4'10"), "Seuil Qualité", 4 * 480 + 3 * 120, 4],
@@ -107,7 +107,7 @@ async function main() {
   // Couverture : tout gabarit ajouté au menu de qualité doit entrer dans ce tableau.
   await test("le tableau couvre TOUS les gabarits de QUALITE_T.fr", () => {
     const vus = new Set(cas.map((c) => c[0]));
-    const manquants = Object.keys(Q).filter((k) => !["objectif", "specSansAllure"].includes(k) && !vus.has(k));
+    const manquants = Object.keys(Q).filter((k) => !["objectif", "specSansAllure", "fartlek"].includes(k) && !vus.has(k));
     assert.deepEqual(manquants, [], `gabarits non vérifiés : ${manquants.join(", ")}`);
   });
   for (const [nom, texte, type, attendu, nEfforts] of cas) {
@@ -128,12 +128,18 @@ async function main() {
       assert.ok(efforts(e).every((x) => (x.sec ?? 0) <= 160), "un effort plus long que le plus long de la série");
     }
   });
-  await test("une VMA dont les fractions sont illisibles ne part jamais à l'allure VMA d'un bloc", () => {
-    for (const marque of ["Garmin", "Coros"]) {
-      const e = montre("Séance VMA", qualite("VMA libre : enchaîne des fractions courtes à ~3'20/km"), "VMA Qualité", 17, marque)!;
-      assert.ok(!corps(e).some((x) => x.pace), `${marque} : allure VMA sur un bloc continu :\n${e.map((x) => x.ligne).join("\n")}`);
-      // Et pas de mélange sur une Coros : toute la séance au cœur.
-      if (marque === "Coros") assert.ok(e.every((x) => x.hr && !x.pace), `Coros : mélange de métriques :\n${e.map((x) => x.ligne).join("\n")}`);
+  await test("une VMA dont les fractions sont illisibles ne part PAS (ni allure VMA, ni Z5 continue), motif lisible", () => {
+    const d = qualite("VMA libre : enchaîne des fractions courtes à ~3'20/km");
+    for (const marque of ["Garmin", "Coros"]) assert.equal(montre("Séance VMA", d, "VMA Qualité", 17, marque), null, `${marque} : séance inventée`);
+    assert.equal(motifSansMontre("Séance VMA", d, "VMA Qualité"), "fractions illisibles");
+    // …mais un format LU ne passe pas pour illisible.
+    assert.equal(motifSansMontre("Séance VMA", qualite(Q.vmaCourte(10, "3'20")), "VMA Qualité"), null);
+  });
+  await test("aucun gabarit ne porte une étape CONTINUE de 5 min ou plus en Z5", () => {
+    for (const [nom, texte, type] of cas) for (const marque of ["Garmin", "Coros"]) {
+      const e = montre("Séance", qualite(texte), type, 17, marque) ?? [];
+      const z5 = e.filter((x) => /\bZ5 HR\b/.test(x.ligne) && (x.sec ?? 0) >= 300);
+      assert.deepEqual(z5.map((x) => x.ligne), [], `${nom} (${marque})`);
     }
   });
   await test("blocs « 2×(6×300 m) » : la récup ENTRE les blocs vaut 3 min, une seule fois", () => {
@@ -142,12 +148,16 @@ async function main() {
     assert.equal(entre.length, 1);
     assert.equal(entre[0].sec, 180);
   });
-  await test("fartlek « à la sensation » : aucune allure, récup d'UNE minute", () => {
-    for (const marque of ["Garmin", "Coros"]) {
-      const e = montre("Séance VMA", qualite(Q.fartlek(8)), "VMA Qualité", 17, marque)!;
-      assert.ok(!e.some((x) => x.pace), `${marque} : allure envoyée :\n${e.map((x) => x.ligne).join("\n")}`);
-      assert.ok(corps(e).filter((x) => /Récup/.test(x.label)).every((x) => x.sec === 60), "récup différente de 1 min");
+  await test("fartlek « à la sensation » : aucune cible (ni allure, ni Z5) — rien de structuré ne part", () => {
+    // Le texte est lu (8 × 1 min / 1 min) : c'est un CHOIX de ne rien envoyer, pas un échec de lecture.
+    const r = parseReps(Q.fartlek(8), null)!;
+    assert.deepEqual([r.reps, r.workSec, r.recSec, r.paceSec], [8, 60, 60, null]);
+    for (const marque of ["Garmin", "Coros", null]) {
+      const b = buildWorkoutDescription("Séance VMA", qualite(Q.fartlek(8)), "VMA Qualité", null, 17, 15, 10, marque, null);
+      assert.ok(!/\bpace\b|Z5 HR/.test(b?.description ?? ""), `${marque} : cible envoyée :\n${b?.description}`);
+      assert.equal(b, null);
     }
+    assert.equal(motifSansMontre("Séance VMA", qualite(Q.fartlek(8)), "VMA Qualité"), "sensation");
   });
   await test("seuil progressif : 4 paliers, de 4'30 à 4'10/km, chacun plus rapide que le précédent", () => {
     const e = montre("Séance au seuil", qualite(Q.seuilProgressif(24, "4'30", "4'10")), "Seuil Qualité")!;
@@ -290,6 +300,16 @@ async function main() {
     const src = codeNu("src/lib/ai/autoCoach.ts");
     assert.match(src, /pushIntervalsWorkout\(\{[^}]*\bdate: d\.date\b[^}]*creneau: d\.moment[^}]*\}\)/);
     assert.match(src, /supprimerIntervalsWorkout\(\{[^}]*\bdate: d\.date\b[^}]*creneau: d\.moment[^}]*\}\)/);
+  });
+  await test("repush-watch passe le créneau du jour à l'envoi (site d'appel)", () => {
+    const src = codeNu("src/app/api/admin/repush-watch/route.ts");
+    assert.match(src, /const creneau = d\.moment === "matin" \|\| d\.moment === "soir" \? d\.moment : null;/);
+    assert.match(src, /pushIntervalsWorkout\(\{[^}]*\bdate\b[^}]*\bcreneau\b[^}]*\}\)/);
+  });
+  await test("le coach JOURNALISE une séance VMA aux fractions illisibles (site d'appel)", () => {
+    const src = codeNu("src/lib/ai/autoCoach.ts");
+    assert.ok(/motifSansMontre\(d\.title, d\.detail,[^\n]{0,60}=== "fractions illisibles"\) \{\s*await journaliserEchecUneFois\(admin, \{ source: "montre-envoi"/.test(src),
+      "autoCoach ne journalise pas les fractions illisibles");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

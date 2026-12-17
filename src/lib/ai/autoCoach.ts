@@ -15,7 +15,7 @@ import { buildWeekPlan, consignesSurPlan, avecCourseCEcartee, planALaSensation, 
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { estQualitePrescrite } from "@/lib/coach/qualiteRecente";
-import { pushIntervalsWorkout, supprimerIntervalsWorkout, buildWorkoutDescription, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
+import { pushIntervalsWorkout, supprimerIntervalsWorkout, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
 import { profilPeut, lectureDuCoach, rappelPremiumPour, COLONNES_ACCES } from "@/lib/billing/access";
 import { actualiserRappelPremium, type IssueRappel } from "@/lib/ai/rappelPremiumServeur";
@@ -520,6 +520,11 @@ export async function autoCoachForUser(
             // Message STABLE (sans la date, qui va en `meta`) : une ligne par cause et par jour,
             // pas une par jour du plan (un accès retiré en écrivait jusqu'à cinq).
             await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non retirée de la montre (jour sans séance) : ${String(s.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
+          }
+          // Une séance VMA dont la conversion ne lit pas les fractions ne part pas (aucune cible
+          // inventée) : c'est un texte du plan à corriger, il se voit dans /admin (17/12/2026).
+          if (!ctx.pilotageSensation && motifSansMontre(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`) === "fractions illisibles") {
+            await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: "Séance non envoyée à la montre : fractions VMA illisibles", meta: { date: d.date, titre: d.title } });
           }
           continue;
         }

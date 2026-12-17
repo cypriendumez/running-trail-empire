@@ -446,8 +446,7 @@ export function effortsDe(b: RepBlock): { sec: number; label: string; recApres: 
 function repSteps(b: RepBlock, vmaKmh: number | null, zone: number, hill?: boolean, recupPace?: string | null): string {
   const fmt = (sec: number) => (sec % 60 === 0 ? `${sec / 60}m` : `${sec}s`);
   // En côte, une allure au km n'a aucun sens : on pilote à la fréquence cardiaque.
-  // « À la sensation » non plus : le texte dit de ne pas regarder la montre.
-  const range = hill || b.sensation ? `Z${zone} HR` : b.paceSec
+  const range = hill ? `Z${zone} HR` : b.paceSec
     ? `${fmtPace(Math.max(120, b.paceSec - fourchetteAllure(zone)))}-${fmtPace(b.paceSec + fourchetteAllure(zone))} pace`
     : (vmaKmh ? `${zonePaceRange(vmaKmh, zone)} pace` : `Z${zone} HR`);
   const out: string[] = [];
@@ -550,6 +549,35 @@ export function paliersProgressifs(corps: string): string | null {
   return out.join("\n");
 }
 
+/**
+ * POURQUOI UNE SÉANCE COURABLE NE PART PAS SUR LA MONTRE (17/12/2026, relecture @HeadCoach).
+ *
+ * · « à la sensation » (fartlek « sans montre ») : aucune cible n'est juste. Une allure
+ *   contredit le texte ; une FC non plus — le cœur n'atteint pas la Z5 en 60 s et ne
+ *   redescend pas en Z1 en 60 s, la montre sonnerait sans arrêt. Et une étape SANS cible
+ *   n'est pas un format éprouvé chez intervals.icu (`montres.crash` l'interdit). Même
+ *   réponse que pour la grossesse (« à la sensation », 20/11/2026) : rien de structuré.
+ * · « fractions illisibles » : une séance VMA dont on ne sait pas lire les répétitions.
+ *   Le repli était un bloc CONTINU de 10 min à l'allure VMA, puis en Z5 — 10 min au-delà de
+ *   90 % de la FC max, que personne ne prescrit. On n'invente pas de séance : rien ne part,
+ *   et l'appelant le JOURNALISE (c'est un texte du plan que la conversion ne sait pas lire).
+ */
+export type MotifSansMontre = "sensation" | "fractions illisibles";
+function raisonSansMontre(typeMin: string, detail: string, reps: RepBlock | null): MotifSansMontre | null {
+  const s = typeMin.toLowerCase();
+  const t = (detail || "").replace(/\u00a0/g, " ").toLowerCase();
+  if (/repos|rest|renfo|muscu|gainage|force|ppg|marche\/course|vélo|velo|bike|cycl|home ?trainer|\bride\b/.test(s) || /^\s*course\b/.test(s)) return null;
+  if (/[àa] la sensation/.test(t)) return "sensation";
+  if (/récup|recup|long|endurance|footing|fond|easy/.test(s)) return null;
+  const vma = !/spéci|specif|allure|objectif|seuil|tempo/.test(s) && /vma|fractionn|interval|piste|fartlek|30\/30/.test(s);
+  const enCote = /c[ôo]te|mont[ée]e|hill/.test(`${s} ${t}`);
+  return vma && !reps && !enCote ? "fractions illisibles" : null;
+}
+/** Le motif, lu comme `buildWorkoutDescription` lit la séance — pour que l'appelant le journalise. */
+export function motifSansMontre(title: string, detail: string, type: string): MotifSansMontre | null {
+  return raisonSansMontre(type, detail, parseReps(detail, parsePaceSec(`${title} ${detail}`)));
+}
+
 export function stepsForType(type: string, durationMin: number, vmaKmh?: number | null, mainPaceSec?: number | null, warmMin?: number | null, coolMin?: number | null, reps?: RepBlock | null, rawDetail?: string, toutEnAllure?: boolean, ciblesFc?: CiblesFc | null): string | null {
   const s = (type || "").toLowerCase();
   // ⚠️ BORNÉ EN HAUT AUSSI. `durationForType` plafonne à 90 min, mais la durée peut venir
@@ -578,17 +606,7 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
    * juste dans l'autre sens. L'homogénéité s'obtient ici en restant en FC de bout en bout.
    */
   const enCote = /c[ôo]te|mont[ée]e|hill/.test(`${s} ${(rawDetail || "").toLowerCase()}`);
-  /**
-   * ⚠️ MÊME RÈGLE QUAND LE CORPS N'A PAS D'ALLURE À VISER (17/12/2026) : un fartlek « à la
-   * sensation », ou une VMA dont les fractions sont illisibles (le bloc continu ne porte
-   * jamais l'allure VMA, voir plus bas). Le corps part au cœur ; toute la séance aussi, sinon
-   * une Coros recevrait un mélange et viderait une étape sur deux.
-   */
-  const corpsAuCoeur = !/long|endurance|footing|fond|easy|récup|recup/.test(s) && (
-    /[àa] la sensation/i.test(rawDetail || "")
-    || (!reps && !/spéci|specif|allure|objectif|seuil|tempo/.test(s) && /vma|fractionn|interval|piste|fartlek|30\/30/.test(s)));
-  const enFc = enCote || corpsAuCoeur;
-  const douxHr = !toutEnAllure || enFc;
+  const douxHr = !toutEnAllure || enCote;
   const alluredouce = toutEnAllure && !v && p ? p + 60 : null;
   /**
    * ⚠️ DES BATTEMENTS, PLUS DES « ZONES » (07/11/2026). « Z1 HR » renvoyait aux zones réglées
@@ -607,7 +625,7 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
    * une même notion finissent par diverger, et une récup plus rapide que l'échauffement
    * serait une prescription absurde. `null` en mode Garmin → la récup reste en FC.
    */
-  const recupPace = toutEnAllure && !enFc
+  const recupPace = toutEnAllure && !enCote
     ? (echauffement("x", 1).match(/\d+:\d+-\d+:\d+ pace/)?.[0] ?? null)
     : fc ? plageEnPctMax(fc.recup, maxFc) : null;
   /**
@@ -643,6 +661,8 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
    * de course », « Marche/course ») ne compte pas.
    */
   if (/^\s*course\b/.test(s)) return null;
+  // « À la sensation » ou fractions VMA illisibles : rien de structuré (voir `motifSansMontre`).
+  if (raisonSansMontre(s, rawDetail ?? "", reps ?? null)) return null;
   // MARCHE/COURSE (programme des débutants complets) : chaque bascule entre course et
   // marche est une étape que la montre annonce. Sans elle, le débutant recevait un footing
   // continu de la durée totale — exactement ce qu'il ne peut pas encore faire.
@@ -721,10 +741,8 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
       // Bloc continu : en CÔTE on pilote à la fréquence cardiaque, jamais à l'allure —
       // une allure au km ne veut rien dire en montée. Les répétitions le faisaient déjà,
       // le bloc continu, non : le drapeau `hill` ne lui était pas transmis.
-      // ⚠️ JAMAIS L'ALLURE VMA SUR UN BLOC CONTINU (17/12/2026) : une VMA se court en
-      // fractions. Un format illisible (« 10 min à 105 % de la VMA » d'un bloc, constaté sur
-      // le 30/30 et la pyramide) partait à une allure intenable ; il part au cœur.
-      block ?? zoneStep(bodyMin ?? main, quality, v, quality === 5 ? "VMA" : quality === 3 ? "Seuil bas" : "Seuil", hill || quality === 5 ? null : p, hill || quality === 5),
+      // Une VMA n'arrive JAMAIS ici en bloc continu : `raisonSansMontre` l'a écartée plus haut.
+      block ?? zoneStep(bodyMin ?? main, quality, v, quality === 5 ? "VMA" : quality === 3 ? "Seuil bas" : "Seuil", hill ? null : p, hill),
       echauffement("Retour au calme", cool),
     ].join("\n");
   }
