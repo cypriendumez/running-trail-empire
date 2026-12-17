@@ -375,6 +375,14 @@ testAsync("lireActions : une lecture en échec rend une erreur, jamais zéro poi
   }
 });
 
+test("trophées : le nom du palier suit la langue (« Gold », pas « Or », 17/12/2026)", () => {
+  const page = code("src/app/dashboard/trophees/page.tsx");
+  assert.match(page, /en: \{ bronze: "Bronze", argent: "Silver", or: "Gold", platine: "Platinum" \}/, "paliers anglais absents");
+  assert.match(page, /paliers: PALIERS\[/, "les paliers ne sont plus passés au mur");
+  const mur = code("src/components/trophies/TrophyWall.tsx");
+  assert.match(mur, /\{paliers\[t\.tier\] \?\? t\.tier\}/, "le mur affiche la clé française du palier");
+});
+
 Promise.all(asynchrones).then(() => {
   console.log(`\n${passed} test(s) de ligue passé(s), ${fails.length} échec(s)`);
   if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }

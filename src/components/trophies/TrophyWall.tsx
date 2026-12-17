@@ -16,7 +16,7 @@
 //     parle cinq langues.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Trophy as TrophyIcon, Timer, Mountain, Flame, CalendarRange, Medal } from "lucide-react";
-import type { Trophy } from "@/lib/trophies/compute";
+import type { Trophy, Tier } from "@/lib/trophies/compute";
 
 /** Palier → barre latérale + teinte de l'icône. Les trophées SANS palier (chronos,
  *  records) restent neutres : ils ne se hiérarchisent pas, ils se battent. */
@@ -33,10 +33,12 @@ const ICONS: Record<Trophy["kind"], typeof TrophyIcon> = {
 
 export type TexteVitrine = {
   vide: string; videSub: string;
+  /** Le nom du palier dans la langue du coureur (17/12/2026 : « Or » s'affichait en anglais). */
+  paliers: Record<Tier, string>;
   sections: { kinds: Trophy["kind"][]; titre: string; sous: string }[];
 };
 
-function Card({ t }: { t: Trophy }) {
+function Card({ t, paliers }: { t: Trophy; paliers: Record<Tier, string> }) {
   const Icon = ICONS[t.kind] ?? TrophyIcon;
   const style = t.tier ? TIER_STYLE[t.tier] : null;
   return (
@@ -50,7 +52,7 @@ function Card({ t }: { t: Trophy }) {
           </div>
           {t.tier && (
             <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${style?.puce} first-letter:uppercase`}>
-              {t.tier}
+              {paliers[t.tier] ?? t.tier}
             </span>
           )}
         </div>
@@ -88,7 +90,7 @@ export function TrophyWall({ trophies, textes }: { trophies: Trophy[]; textes: T
               <p className="truncate text-xs text-zinc-500">{s.sous}</p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((t) => <Card key={t.id} t={t} />)}
+              {items.map((t) => <Card key={t.id} t={t} paliers={textes.paliers} />)}
             </div>
           </section>
         );
