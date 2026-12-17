@@ -898,15 +898,12 @@ test("le portail de résiliation est servi par une route, et pas seulement écri
 });
 
 console.log("\nINTÉGRITÉ COMMERCIALE");
-test("le catalogue simulé est signalé comme tel à l'écran", () => {
+test("le catalogue simulé n'existe plus", () => {
   // Bug réel : la boutique affichait des prix INVENTÉS attribués à de vraies enseignes
   // (i-Run, Alltricks, Lepape, Ekosport, Décathlon) avec leurs vraies adresses, sans
-  // aucune mention visible. Le seul mot « simulé » vivait dans un commentaire de code.
-  const src = readFileSync("src/components/shop/ShoppingHub.tsx", "utf8");
-  assert.ok(/demo\.title/.test(src) && /demo\.body/.test(src), "aucun avertissement de démonstration rendu à l'écran");
-  for (const lang of ["Catalogue de démonstration", "Demo catalogue", "Demo-Katalog", "Catálogo de demostración", "Catálogo de demonstração"]) {
-    assert.ok(src.includes(lang), `avertissement manquant en une langue : ${lang}`);
-  }
+  // aucune mention visible. Le composant (`ShoppingHub`), importé nulle part depuis, est
+  // supprimé le 17/12/2026 : il ne peut plus être rebranché par mégarde.
+  assert.ok(!existsSync("src/components/shop/ShoppingHub.tsx"), "le catalogue simulé aux prix inventés est de retour");
 });
 test("les services externes gratuits ne sont pas ouverts aux anonymes", () => {
   // Overpass et le géocodage sont des services communautaires à quotas stricts : une
