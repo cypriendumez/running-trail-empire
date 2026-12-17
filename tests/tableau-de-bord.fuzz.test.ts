@@ -74,8 +74,9 @@ test("score de forme : axes dans 0–100 ou absents, jamais NaN", () => {
     const rec = nombre(0, 100), reg = peut(0.2) ? null : nombre(0, 100);
     const obj = peut(0.3) ? null : { distanceKm: nombre(1, 200), targetSeconds: nombre(600, 100000) };
     const f = computeForme(w, nombre(5, 30) ?? 0, rec, reg, obj, AUJ);
-    for (const c of ["total", "endurance", "speed"] as const) assert.ok(dansLeDomaine(f[c], 0, 100), `tour ${k} : ${c} = ${f[c]}`);
-    for (const c of ["recovery", "regularity"] as const) assert.ok(f[c] === null || dansLeDomaine(f[c], 0, 100), `tour ${k} : ${c} = ${f[c]}`);
+    for (const c of ["total", "endurance"] as const) assert.ok(dansLeDomaine(f[c], 0, 100), `tour ${k} : ${c} = ${f[c]}`);
+    // La vitesse sans VMA est ABSENTE depuis le 17/12/2026 (plus de « Vitesse 0 % ») : null ou 0–100.
+    for (const c of ["speed", "recovery", "regularity"] as const) assert.ok(f[c] === null || dansLeDomaine(f[c], 0, 100), `tour ${k} : ${c} = ${f[c]}`);
     assert.ok(sansNaN({ ...f.details, chronoPreditSec: f.details.chronoPreditSec ?? 0 }), `tour ${k} : détails ${JSON.stringify(f.details)}`);
   }
 });
