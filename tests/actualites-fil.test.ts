@@ -185,6 +185,14 @@ test("hors du français, un titre de Google qui ne parle pas de course est écar
     ["Das Weihnachtsgeschäft läuft gut an", "de"],
     ["Der Trail der Gefühle: Filmkritik", "de"],
     ["Hay que correr riesgos en la economía", "es"],
+    // 17/12/2026, vus sur pacevo.fr en anglais (en tête du fil pour le premier).
+    ["Marathon vs Coral Shores - Boys And Girls Varsity Soccer 12/17/2026 | Watch Live & On Demand", "en"],
+    ["Bungie Announces Free Marathon Starter Edition", "en"],
+    ["Marathon Is Officially Going Free-to-Play 1 Year After Release", "en"],
+    ["Marathon: Everything New In The Symbiosis Update", "en"],
+    ["Marathon Gets Free-To-Play \"Starter Edition\" in Bungie's Latest Attempt To Save Extraction Shooter", "en"],
+    ["Predicting Which Runners Benefit From Belmont's Tapeta", "en"],
+    ["2026 Business Awards Winners and Runners-Up", "en"],
   ];
   for (const [t, l] of bruit) assert.equal(pertinentDansLaLangue(t, l), false, `gardé à tort : ${t}`);
   const vrais: [string, Lang][] = [
@@ -203,6 +211,8 @@ test("hors du français, un titre de Google qui ne parle pas de course est écar
     ["Corrida de rua junta 5 mil pessoas no Porto", "pt"],
     ["Maratona de Lisboa: carros cortados no centro", "pt"],
     ["Jakob Ingebrigtsen breaks 5000m record", "en"],
+    ["Derby Half Marathon: record field of 3,000 runners", "en"],
+    ["Kipchoge vs Bekele: the marathon rivalry revisited", "en"],
     ["Jogging im Winter: Tipps", "de"],
     ["Correr en invierno: consejos", "es"],
     ["Correr à noite: dicas de segurança", "pt"],

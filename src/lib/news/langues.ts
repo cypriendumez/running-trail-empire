@@ -116,10 +116,12 @@ export const REQUETES_LANGUE: Record<Exclude<Lang, "fr">, Record<Exclude<Cat, "c
  * « Marathon Digital » ; « maratona » en portugais, un set de volley « en marathon ».
  * Un titre doit donc porter un mot de course (`garde`) et aucun intrus connu (`ecarte`).
  */
+// en.ecarte, 17/12/2026 : vu sur pacevo.fr en anglais, en tête du fil, un match de foot (« Marathon vs
+// Coral Shores »), le jeu vidéo « Marathon » de Bungie, des courses de chevaux, les « runners-up » d'un prix.
 export const PERTINENCE: Record<Exclude<Lang, "fr">, { garde: RegExp; ecarte: RegExp }> = {
   en: {
     garde: /marathon|\brunners?\b|\brunning (shoes?|watch|race|club|training|form|coach|tips|injur|economy|pace|plan|gear)|\b(5|10|21|42)k\b|half[- ]marathon|ultra(marathon|[- ]?trail|runner)|\btrail (run|race|shoe)|world athletics|track and field|road race|cross[- ]country|\b\d{4,5}\s?m(eters?)?\b|\bsub[- ]?2\b|parkrun|utmb|western states|hardrock|\bmile\b.*\b(record|run)|\b(hoka|asics|brooks|saucony|nike|adidas|on cloud|new balance|garmin|coros)\b.*\b(review|tested|shoe)/i,
-    ecarte: /running (for|mate|back|game|out of)|run defense|power station|reelection|election|senat|\bstocks?\b|share price|shares (fell|rose|jump|drop|slid|surg)|crypto|\bnfl\b|\bnba\b|\bmlb\b|oakland|marathon digital|marathon petroleum/i,
+    ecarte: /running (for|mate|back|game|out of)|run defense|power station|reelection|election|senat|\bstocks?\b|share price|shares (fell|rose|jump|drop|slid|surg)|crypto|\bnfl\b|\bnba\b|\bmlb\b|oakland|marathon digital|marathon petroleum|varsity|soccer|basketball|volleyball|hockey|softball|baseball|watch live|bungie|extraction shooter|starter edition|free[- ]to[- ]play|playstation|\bps5\b|xbox|nintendo|video ?game|gameplay|patch notes|symbiosis update|\bhorses?\b|thoroughbred|tapeta|\bjockey|racehorse|runners?[- ]ups?\b|business awards/i,
   },
   de: {
     garde: /\blauf|\bläuf|lauf\b|laufschuh|läufer|jogging|marathon|trailrun|\btrail\b|ultratrail|ultramarathon|leichtathlet|\b(5|10|21)\s?km\b|parkrun/i,
