@@ -7,10 +7,13 @@
  * (donc souvent les départs de chez soi) de la précédente, et la suppression du compte les
  * laissait sur le téléphone.
  *
- * Désormais : une clé PAR COMPTE (`trail_routes:<identifiant>`). L'ancienne clé est versée
- * une fois dans le compte courant au premier chargement (migration douce : ce sont, en
- * pratique, les parcours de la personne qui utilise l'appareil), puis retirée. La suppression
- * du compte efface sa clé (`deconnexion({ compteSupprime: true })`).
+ * Désormais : une clé PAR COMPTE (`trail_routes:<identifiant>`). L'ancienne clé commune est
+ * SUPPRIMÉE au premier chargement, SANS ÊTRE LUE (seconde relecture du 17/12/2026) : rien ne dit à
+ * qui elle appartient, et la verser dans le compte ouvert donnerait à une personne les parcours
+ * (donc les départs de chez soi) d'une autre. Ce qui se perd : uniquement les copies de SECOURS,
+ * écrites là quand l'enregistrement en ligne avait échoué ; un parcours enregistré en ligne vit
+ * dans `user_routes` et ne passe jamais par ce stockage. La suppression du compte efface sa clé
+ * (`deconnexion({ compteSupprime: true })`).
  */
 export const ANCIENNE_CLE_PARCOURS = "trail_routes";
 export const PREFIXE_PARCOURS = "trail_routes:";
@@ -28,20 +31,10 @@ function lire<T>(stockage: Stockage, cle: string): T[] {
   } catch { return []; }
 }
 
-/** Les parcours locaux du compte, après avoir versé l'ancienne clé commune (une seule fois). */
+/** Les parcours locaux du compte. L'ancienne clé commune est retirée, jamais lue. */
 export function lireParcoursLocaux<T extends AvecId>(idCompte: string, stockage: Stockage = localStorage): T[] {
-  const cle = cleParcoursLocaux(idCompte);
-  const anciens = stockage.getItem(ANCIENNE_CLE_PARCOURS);
-  if (anciens != null) {
-    const vus = new Set<string>();
-    const fusion = [...lire<T>(stockage, cle), ...lire<T>(stockage, ANCIENNE_CLE_PARCOURS)]
-      .filter((r) => r && typeof r.id === "string" && !vus.has(r.id) && (vus.add(r.id), true))
-      .slice(0, MAX_PARCOURS_LOCAUX);
-    stockage.setItem(cle, JSON.stringify(fusion));
-    stockage.removeItem(ANCIENNE_CLE_PARCOURS);
-    return fusion;
-  }
-  return lire<T>(stockage, cle);
+  stockage.removeItem(ANCIENNE_CLE_PARCOURS);
+  return lire<T>(stockage, cleParcoursLocaux(idCompte));
 }
 
 export function ecrireParcoursLocaux<T>(idCompte: string, parcours: T[], stockage: Stockage = localStorage): void {

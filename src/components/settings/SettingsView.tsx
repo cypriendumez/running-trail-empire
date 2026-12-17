@@ -383,7 +383,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
         // il n'y a rien à refaire. On dit ce qui est fait et ce qui reste (le compte de
         // connexion, supprimé à la main par l'éditeur).
         if (!j.ok) toast.error(lt("donneesEffacees"), { duration: 12000 });
-        await deconnexion(); router.push("/login"); }
+        await deconnexion({ compteSupprime: true }); router.push("/login"); }
       else { toast.error(messageApi(j, lang, lt("echec")), { duration: 12000 }); setDeleting(false); }
     } catch { toast.error(lt("echec")); setDeleting(false); }
   };

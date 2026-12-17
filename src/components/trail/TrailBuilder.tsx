@@ -675,7 +675,7 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
   // ── Load saved routes ──────────────────────────────────────────────────────
   const loadSavedRoutes = useCallback(async () => {
     setLoadingRoutes(true);
-    // Lu d'abord : c'est aussi là que l'ancienne clé commune `trail_routes` est versée dans le compte.
+    // Lu d'abord : c'est aussi là que l'ancienne clé commune `trail_routes` est supprimée (jamais lue).
     const uid = await idCompteLocal();
     const local = uid ? lireParcoursLocaux<SavedRoute>(uid) : [];
     try {

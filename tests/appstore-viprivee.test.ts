@@ -24,6 +24,7 @@ import { SUPPRESSION_COMPTE } from "../src/app/suppression-compte/textes";
 import { idPartage, traceADiffuser, ALPHABET_PARTAGE, LONGUEUR_PARTAGE } from "../src/lib/courses/veille";
 import { supprimerClientRevenueCat } from "../src/lib/natif/revenuecatServeur";
 import { contexteSansPrenom } from "../src/lib/ai/sansPrenom";
+import { compteDisparuSelonServeur } from "../src/lib/auth/deconnexion";
 import { lireParcoursLocaux, ecrireParcoursLocaux, effacerParcoursLocaux, cleParcoursLocaux, ANCIENNE_CLE_PARCOURS } from "../src/lib/carte/parcoursLocaux";
 
 let passed = 0; const fails: string[] = [];
@@ -221,22 +222,45 @@ async function main() {
   });
 
   // ── 5. PARCOURS LOCAUX PAR COMPTE ─────────────────────────────────────────────
-  await test("parcours locaux : rangés par compte, l'ancienne clé versée une fois au compte courant, effacés avec le compte", () => {
+  await test("parcours locaux : rangés par compte, l'ancienne clé commune supprimée sans être lue, effacés avec le compte", () => {
     const m = new Map<string, string>();
-    const st = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+    const lus: string[] = [];
+    const st = { getItem: (k: string) => (lus.push(k), m.get(k) ?? null), setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
     m.set(ANCIENNE_CLE_PARCOURS, JSON.stringify([{ id: "1", name: "Ancien" }]));
-    assert.deepEqual(lireParcoursLocaux("A", st).map((r) => r.id), ["1"]);
+    assert.deepEqual(lireParcoursLocaux("A", st), [], "l'ancienne clé commune est versée dans le compte ouvert");
     assert.equal(m.has(ANCIENNE_CLE_PARCOURS), false, "l'ancienne clé commune reste");
+    assert.ok(!lus.includes(ANCIENNE_CLE_PARCOURS), "l'ancienne clé commune est encore lue");
+    assert.equal(m.has(cleParcoursLocaux("A")), false, "un compte reçoit des parcours qu'il n'a pas enregistrés");
     assert.deepEqual(lireParcoursLocaux("B", st), [], "un autre compte voit les parcours du premier");
     ecrireParcoursLocaux("A", [{ id: "2" }, { id: "1" }], st);
     assert.deepEqual(lireParcoursLocaux<{ id: string }>("A", st).map((r) => r.id), ["2", "1"]);
+    assert.deepEqual(lireParcoursLocaux("B", st), [], "un autre compte voit les parcours du premier");
     effacerParcoursLocaux("A", st);
     assert.equal(m.has(cleParcoursLocaux("A")), false);
     const tb = code("src/components/trail/TrailBuilder.tsx");
     assert.ok(!/"trail_routes"/.test(tb), "TrailBuilder écrit encore la clé commune");
     const dec = code("src/lib/auth/deconnexion.ts");
-    assert.match(dec, /code === "user_not_found"/, "la déconnexion ne reconnaît plus un compte supprimé");
+    assert.match(dec, /if \(!compteDisparu && idCompte\) compteDisparu = await compteDisparuSelonServeur\(sb\.auth\);/, "la déconnexion ne demande plus au serveur si le compte existe");
     assert.match(dec, /if \(compteDisparu\) \{ try \{ effacerParcoursLocaux\(idCompte\)/, "un compte supprimé laisse ses parcours sur l'appareil");
+  });
+
+  await test("compte supprimé reconnu : user_not_found en 403 (réponse réelle de GoTrue), jamais sur un doute", async () => {
+    const client = (r: unknown) => ({ getUser: async () => r as { error: { code?: string; status?: number } | null } });
+    assert.equal(await compteDisparuSelonServeur(client({ error: { code: "user_not_found", status: 403 } })), true, "un 403 user_not_found n'est pas reconnu");
+    assert.equal(await compteDisparuSelonServeur(client({ error: { status: 404 } })), true);
+    assert.equal(await compteDisparuSelonServeur(client({ error: { code: "bad_jwt", status: 403 } })), false, "un 403 quelconque efface les parcours");
+    assert.equal(await compteDisparuSelonServeur(client({ error: { code: "session_expired", status: 401 } })), false);
+    assert.equal(await compteDisparuSelonServeur(client({ error: null })), false, "un compte vivant perd ses parcours");
+    assert.equal(await compteDisparuSelonServeur({ getUser: async () => { throw new Error("hors ligne"); } }), false, "hors ligne, on détruit sur un doute");
+  });
+
+  await test("Réglages : la suppression du compte déconnecte en le disant, sur ses DEUX sorties réussies", () => {
+    const r = code("src/components/settings/SettingsView.tsx");
+    const corps = r.slice(r.indexOf("const deleteAccount = async"), r.indexOf("return (", r.indexOf("const deleteAccount = async")));
+    const bloc = corps.slice(corps.indexOf("if (j.ok || j.donneesEffacees) {"), corps.indexOf("else {"));
+    assert.ok(bloc.length > 0, "la sortie « compte supprimé » des Réglages a changé de forme");
+    assert.match(bloc, /if \(!j\.ok\) toast\.error\(lt\("donneesEffacees"\)[^;]*\);\s*await deconnexion\(\{ compteSupprime: true \}\); router\.push\("\/login"\); \}/, "une sortie de la suppression (ok ou données effacées) ne dit pas que le compte est supprimé");
+    assert.equal((bloc.match(/deconnexion\(/g) || []).length, 1);
   });
 
   // ── 6. ROUTES ADMIN → GEMINI ──────────────────────────────────────────────────

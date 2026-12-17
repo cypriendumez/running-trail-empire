@@ -3,6 +3,21 @@ import { CLE_POSITION_CARTE } from "@/lib/carte/dernierePosition";
 import { effacerParcoursLocaux } from "@/lib/carte/parcoursLocaux";
 
 /**
+ * LE SERVEUR D'AUTHENTIFICATION DIT-IL QUE CE COMPTE N'EXISTE PLUS ? (seconde relecture, 17/12/2026)
+ * GoTrue répond `user_not_found` avec le statut **403** (et non 404) quand le jeton désigne un compte
+ * supprimé : on se fie au code, le statut 404 n'est qu'un filet. Toute autre erreur, ou pas de réponse
+ * (hors ligne), = on ne sait pas : `false`, on ne détruit rien sur un doute.
+ */
+export async function compteDisparuSelonServeur(
+  auth: { getUser: () => Promise<{ error: { code?: string; status?: number } | null }> },
+): Promise<boolean> {
+  try {
+    const { error } = await auth.getUser();
+    return !!error && (error.code === "user_not_found" || error.status === 404);
+  } catch { return false; }
+}
+
+/**
  * SE DÉCONNECTER, PROPREMENT — une seule fonction pour la barre latérale, la barre du
  * haut et la barre d'onglets du téléphone.
  *
@@ -23,7 +38,7 @@ export async function deconnexion(options: { compteSupprime?: boolean } = {}): P
   // navigateur (`trail_routes:<compte>`) RESTENT à une simple déconnexion (ils n'existent parfois que là),
   // mais pas après la suppression du compte. On le sait de deux façons : l'appelant le dit
   // (`compteSupprime`), ou le serveur d'authentification répond que ce compte n'existe plus
-  // (`user_not_found`) — c'est ce qui arrive juste après `/api/account/delete`, quel que soit l'écran
+  // (`user_not_found`, que GoTrue rend en 403, pas en 404) — c'est ce qui arrive juste après `/api/account/delete`, quel que soit l'écran
   // qui appelle ensuite `deconnexion()`. Sans réponse (hors ligne), on garde : on ne détruit pas sur un doute.
   let idCompte: string | null = null;
   let compteDisparu = options.compteSupprime === true;
@@ -31,12 +46,7 @@ export async function deconnexion(options: { compteSupprime?: boolean } = {}): P
     const { createClient } = await import("@/lib/supabase/client");
     const sb = createClient();
     try { idCompte = (await sb.auth.getSession()).data.session?.user.id ?? null; } catch { /* session illisible */ }
-    if (!compteDisparu && idCompte) {
-      try {
-        const { error } = await sb.auth.getUser();
-        if (error && ((error as { code?: string }).code === "user_not_found" || error.status === 404)) compteDisparu = true;
-      } catch { /* hors ligne : on garde */ }
-    }
+    if (!compteDisparu && idCompte) compteDisparu = await compteDisparuSelonServeur(sb.auth);
     await sb.auth.signOut();
   } catch { /* la session est peut-être déjà morte */ }
   if (compteDisparu) { try { effacerParcoursLocaux(idCompte); } catch { /* stockage refusé */ } }
