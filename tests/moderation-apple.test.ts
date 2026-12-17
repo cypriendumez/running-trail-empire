@@ -168,6 +168,21 @@ test("chaque type va dans SA table ; un message ne touche que la copie reçue", 
   assert.ok(!avis.ops.some((o) => o.action === "delete"), "un avis supprimé au lieu d'être dépublié");
 });
 
+test("signalement de REPLI (avant 059, rangé sous le profil) : « Retirer » vise la photo nommée, jamais la photo de profil", async () => {
+  const f = monter("profil", { signalement: { data: { id: SIG, type_contenu: "profil", contenu_id: AMI, auteur_id: AMI, precisions: `[photo ${CONTENU}] insulte` } } });
+  const r = await agirSurSignalement(f.client, { editeur: MOI, id: SIG, action: "retirer" });
+  assert.deepEqual(r, { ok: true, detail: "Contenu supprimé." });
+  const sup = f.ops.find((o) => o.action === "delete");
+  assert.equal(sup?.table, "seance_photos");
+  assert.ok(sup?.filtres.includes(`eq:id,${CONTENU}`));
+  assert.ok(!f.ops.some((o) => o.table === "profiles"), "la photo de profil retirée à la place du contenu signalé");
+  // Un vrai signalement de profil retire bien la photo de profil.
+  const vrai = monter("profil", { signalement: { data: { id: SIG, type_contenu: "profil", contenu_id: AMI, auteur_id: AMI, precisions: "photo choquante" } } });
+  assert.equal((await agirSurSignalement(vrai.client, { editeur: MOI, id: SIG, action: "retirer" })).ok, true);
+  assert.ok(vrai.ops.some((o) => o.table === "profiles" && o.action === "update"));
+  assert.match(codeNu("src/components/admin/SignalementsAdmin.tsx"), /RETRAIT\[contenuVise\(s\.type, s\.contenuId, s\.precisions\)\.type\]/, "la confirmation annonce la photo de profil");
+});
+
 test("une suppression en ERREUR : 500, journalisée, le signalement reste à traiter", async () => {
   const f = monter("post", { suppression: { error: { message: "permission denied", code: "42501" } } });
   const r = await agirSurSignalement(f.client, { editeur: MOI, id: SIG, action: "retirer" });

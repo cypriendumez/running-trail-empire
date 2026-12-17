@@ -30,3 +30,13 @@ export const PRECISIONS_MAX = 500;
 
 export const estTypeContenu = (v: unknown): v is TypeContenu => typeof v === "string" && (TYPES_CONTENU as readonly string[]).includes(v);
 export const estMotif = (v: unknown): v is Motif => typeof v === "string" && (MOTIFS as readonly string[]).includes(v);
+
+/**
+ * Le contenu VRAIMENT visé par un signalement. Avant la migration 059, une séance, une photo
+ * ou un avis est rangé sous le profil de son auteur, le contenu nommé en tête des précisions
+ * (« [seance <id>] … ») : « Retirer » doit viser CE contenu, pas la photo de profil.
+ */
+export function contenuVise(type: TypeContenu, contenuId: string, precisions: string | null | undefined): { type: TypeContenu; id: string } {
+  const m = type === "profil" ? /^\[(seance|photo|avis) ([0-9a-f-]{36})\]/.exec(precisions ?? "") : null;
+  return m ? { type: m[1] as TypeContenu, id: m[2] } : { type, id: contenuId };
+}

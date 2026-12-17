@@ -10,6 +10,7 @@ import { useState } from "react";
 import { ArrowLeft, Ban, Check, Flag, Loader2, RotateCcw, Trash2 } from "lucide-react";
 import type { SignalementIaVu, SignalementVu } from "@/lib/moderation/lireSignalements";
 import { formatInstant, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { contenuVise } from "@/lib/moderation/signalementTypes";
 
 const TYPE: Record<SignalementVu["type"], string> = {
   post: "Publication", commentaire: "Commentaire", message: "Message privé", club: "Club", defi: "Défi", profil: "Profil",
@@ -62,7 +63,7 @@ export function SignalementsAdmin({ initial, indisponible, initialIa = [], indis
   const [fait, setFait] = useState<Record<string, string>>({});
   async function agir(s: SignalementVu, action: "retirer" | "suspendre") {
     const question = action === "retirer"
-      ? `Retirer ce contenu ? Cela va ${RETRAIT[s.type]}. C'est définitif.`
+      ? `Retirer ce contenu ? Cela va ${RETRAIT[contenuVise(s.type, s.contenuId, s.precisions).type]}. C'est définitif.`
       : `Suspendre ${s.auteur?.nom ?? "l'auteur"} ? Il ne pourra plus se connecter (réversible seulement dans Supabase › Authentication).`;
     if (!window.confirm(question)) return;
     setOccupe(`${s.id}:${action}`); setErreur(null);

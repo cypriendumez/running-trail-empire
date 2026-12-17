@@ -5,7 +5,7 @@ import { SEAU_PJ, urlPiece } from "@/lib/messages/piecesJointes";
 import { assurerPost } from "@/lib/social/seances";
 import { TYPE_AVIS, litAvis } from "@/lib/avis/store";
 import { tableSignalementsAbsente } from "./signaler";
-import { estTypeContenu, type TypeContenu } from "./signalementTypes";
+import { contenuVise, estTypeContenu, type TypeContenu } from "./signalementTypes";
 
 /**
  * CE QUE L'ÉDITEUR FAIT D'UN SIGNALEMENT (17/12/2026, audit Apple 1.2).
@@ -119,16 +119,18 @@ export async function suspendreAuteur(admin: SupabaseClient, auteur: string, edi
 
 /** Le geste de l'éditeur sur le signalement `id` : relit la ligne, agit, marque traité, journalise. */
 export async function agirSurSignalement(admin: SupabaseClient, o: { editeur: string; id: string; action: ActionEditeur }): Promise<ResultatAction> {
-  const { data: s, error: eS } = await admin.from("signalements").select("id, type_contenu, contenu_id, auteur_id").eq("id", o.id).maybeSingle();
+  const { data: s, error: eS } = await admin.from("signalements").select("id, type_contenu, contenu_id, auteur_id, precisions").eq("id", o.id).maybeSingle();
   if (eS) return tableSignalementsAbsente(eS) ? ko(503, "Table signalements absente : migration 048 à exécuter.") : ko(503, "Signalement illisible, réessaie.");
   if (!s) return ko(404, "Signalement introuvable");
-  const ligne = s as { type_contenu: unknown; contenu_id: string; auteur_id: string | null };
+  const ligne = s as { type_contenu: unknown; contenu_id: string; auteur_id: string | null; precisions?: string | null };
   if (!estTypeContenu(ligne.type_contenu)) return ko(400, "Type de contenu inconnu");
-  const type = ligne.type_contenu;
+  // Signalement de repli (avant 059) : on vise la séance, la photo ou l'avis nommé, pas le profil.
+  const vise = contenuVise(ligne.type_contenu, ligne.contenu_id, ligne.precisions);
+  const type = vise.type;
 
   let detail: string;
   if (o.action === "retirer") {
-    const r = await retirerContenu(admin, type, ligne.contenu_id);
+    const r = await retirerContenu(admin, type, vise.id);
     if (!r.ok) {
       await journaliserEchec(admin, { source: "moderation", userId: o.editeur, url: URL_ROUTE, message: `Contenu NON retiré (${type}) : ${r.cause}`, meta: { signalement: o.id } });
       return ko(500, "Contenu non retiré, réessaie (l'échec est au journal).");
@@ -148,7 +150,7 @@ export async function agirSurSignalement(admin: SupabaseClient, o: { editeur: st
   await journaliserEchec(admin, {
     source: "moderation", userId: o.editeur, url: URL_ROUTE,
     message: o.action === "retirer" ? `Éditeur : contenu retiré (${type})` : "Éditeur : auteur suspendu",
-    meta: { signalement: o.id, type, contenu: ligne.contenu_id, auteur: ligne.auteur_id },
+    meta: { signalement: o.id, type, contenu: vise.id, auteur: ligne.auteur_id },
   });
   const { error: eT } = await admin.from("signalements").update({ statut: "traite", traite_at: new Date().toISOString() }).eq("id", o.id);
   if (eT) {
