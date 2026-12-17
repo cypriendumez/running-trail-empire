@@ -512,7 +512,7 @@ export async function autoCoachForUser(
         // un footing. Résultat constaté le 31/08/2026 : plan « Repos », montre « Footing ».
         // Le coureur suit sa montre — il court un jour de récupération prescrit.
         if (!built) {
-          const s = await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date });
+          const s = await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date, creneau: d.moment });
           // ⚠️ Une suppression ratée laisse la séance d'hier sur la montre un jour de repos :
           // elle se journalise, sauf un incident passager (429, panne) que la passe suivante
           // réparera (relecture du 02/12/2026 : le résultat était jeté).
@@ -526,7 +526,8 @@ export async function autoCoachForUser(
         // Le créneau (`d.moment`) entre dans le NOM, construit par `nomSeanceMontre` : deux
         // séances le même jour ne se distinguent pas autrement dans une liste à 6 h du matin.
         // ⚠️ Jamais ajouté APRÈS coup : le nom repasserait au-delà des 32 octets de Garmin.
-        const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: built.name, date: d.date, description: built.description, sport: built.sport });
+        // Le créneau entre aussi dans l'IDENTIFIANT : sans lui, le soir effaçait le matin (17/12/2026).
+        const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: built.name, date: d.date, description: built.description, sport: built.sport, creneau: d.moment });
         if (r.ok) pushed++;
         // Un envoi raté durablement laisse la montre sur l'ancienne séance : il se journalise
         // (un 429 ou une panne passagère, non : la passe suivante renvoie).

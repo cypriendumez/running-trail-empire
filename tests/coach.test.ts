@@ -5721,7 +5721,10 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
         `${d.type} annoncé ${km} km (~${Math.round(attendu)} min) : la montre fait courir ${minutes} min`);
       // Et l'échauffement reste à la mesure de la séance : le corps en est l'essentiel. Un
       // footing de 24 min ne se court pas en 15 min d'échauffement et 5 min de footing.
-      const corps = Number((w?.description ?? "").match(/^- (\d+)m [^\n]*Endurance facile/m)?.[1] ?? 0);
+      // Le CORPS compte aussi le bloc de fin d'une sortie longue (« Fin accélérée », « Allure
+      // spécifique ») : depuis le 17/12/2026 il part sur la montre, il n'est plus fondu dans l'endurance.
+      const corps = [...(w?.description ?? "").matchAll(/^- (\d+)m [^\n]*(?:Endurance facile|Fin accélérée|Allure spécifique)/gm)]
+        .reduce((t, m) => t + Number(m[1]), 0);
       assert.ok(corps >= minutes / 2, `${d.type} de ${minutes} min : seulement ${corps} min de corps`);
     }
   });
