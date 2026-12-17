@@ -1715,7 +1715,7 @@ async function main() {
     // Le coach ne prescrit le test qu'une fois le contexte bâti, et hors reprise ; il écrit l'état que le bandeau relit.
     const ac = codeNu("src/lib/ai/autoCoach.ts");
     assert.match(ac, /if \(!\(await marcheCourseDe\(admin, userId\)\)\) testVmaDu = true;/);
-    assert.match(ac, /if \(testVmaDu && !testVmaAttendLaReprise\(ctx\.weekPlan\) && !testVmaAttendLaDouleur\(ctx\)\) \{\s*return prescrireTestVma\(/, "le test VMA est prescrit pendant une reprise après un arrêt");
+    assert.match(ac, /if \(testVmaDu && !testVmaAttendLaReprise\(ctx\.weekPlan\) && !testVmaAttendLaDouleur\(ctx\)(?: && [^{]*)?\) \{\s*return prescrireTestVma\(/, "le test VMA est prescrit pendant une reprise après un arrêt");
     assert.ok(ac.indexOf("const ctx = await buildAthleteContext(") < ac.indexOf("if (testVmaDu && !testVmaAttendLaReprise("), "le test VMA est décidé avant que le contexte soit bâti");
     assert.equal(ac.match(/prescrireTestVma\(admin, \{/g)?.length, 1, "le test VMA est prescrit à un autre endroit, sans la garde de la reprise");
     assert.match(ac, /repriseArret: testVmaAttendLaReprise\(ctx\.weekPlan\) \? ctx\.weekPlan\.repriseArret \?\? "sortie" : null,/, "l'état du coach ne dit pas la reprise au bandeau du test");
