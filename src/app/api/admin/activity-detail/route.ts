@@ -85,7 +85,6 @@ export async function POST(req: Request) {
     // 4) Construction des séries downsamplées + puissance.
     let series: SeriesPoint[] | null = null;
     let power: { avg: number; max: number; np: number | null } | null = null;
-    let elevGain: number | null = null, elevLoss: number | null = null;
     if (streamRes && streamRes.ok) {
       const streams = await streamRes.json();
       if (Array.isArray(streams)) {
@@ -140,29 +139,18 @@ export async function POST(req: Request) {
             }
             power = { avg: Math.round(avg), max: Math.round(max), np: np != null ? Math.round(np) : null };
           }
-
-          // D+/D- barométriques : altitude device lissée (±5) + seuil 0,5 m ≈ valeur Garmin,
-          // au lieu de la correction DEM d'intervals qui gonfle le dénivelé sur terrain plat.
-          const alt = S.altitude;
-          if (Array.isArray(alt) && alt.length > 10) {
-            const W = 5;
-            const sm: number[] = [];
-            for (let i = 0; i < alt.length; i++) {
-              let s = 0, c = 0;
-              for (let j = Math.max(0, i - W); j <= Math.min(alt.length - 1, i + W); j++) { const v = alt[j]; if (typeof v === "number" && isFinite(v)) { s += v; c++; } }
-              if (c) sm.push(s / c);
-            }
-            if (sm.length > 10) {
-              let g = 0, l = 0, ref: number | null = null;
-              for (const v of sm) { if (ref == null) { ref = v; continue; } if (v >= ref + 0.5) { g += v - ref; ref = v; } else if (v <= ref - 0.5) { l += ref - v; ref = v; } }
-              elevGain = Math.round(g); elevLoss = Math.round(l);
-            }
-          }
+          // ⚠️ PLUS DE DÉNIVELÉ RECALCULÉ ICI (17/12/2026). Le recalcul sur le flux d'altitude
+          // lissé passait devant celui d'intervals.icu : la page de séance affichait « D+ 33 m »
+          // en haut et « 72 m » plus bas et dans la liste. Une seule source, celle que la synchro
+          // range dans `workouts` (`deniveleSeance`, lib/activities/detailSeance). Si elle est
+          // fausse, c'est à la synchro de la corriger, pour tous les écrans à la fois.
+          // (Le recalcul se voulait plus proche de Garmin que la correction d'altitude
+          // d'intervals.icu ; cela n'a jamais été mesuré, et il ne servait qu'à cette page.)
         }
       }
     }
 
-    return NextResponse.json({ activity, series, power, laps, elevGain, elevLoss });
+    return NextResponse.json({ activity, series, power, laps });
   } catch (e) {
     return NextResponse.json({ error: `Erreur réseau: ${(e as Error).message}` }, { status: 502 });
   }

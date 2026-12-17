@@ -19,6 +19,7 @@ import { seLitEnVitesse, vitesseKmh, kmhDepuisAllure, fmtKmh } from "@/lib/activ
 import { T } from "@/lib/i18n/translations";
 import { fmtNombre } from "@/lib/i18n/nombres";
 import { CHIFFRES_SEANCE } from "./activiteI18n";
+import { uniteCadence } from "@/lib/activities/detailSeanceI18n";
 import { pausesDeTrace, vitesseEnMouvement, dureeCourte } from "@/lib/activities/pauses";
 import { journaliserTraceIllisible } from "@/lib/journal/traceIllisible";
 import { metadataTitre } from "@/lib/i18n/titresPages";
@@ -131,7 +132,7 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
         else if (km > 0 && sec > 0) chiffres.push({ label: CS.allureMoy, value: pace(sec, km) });
         if (Number(wk.elevation_gain_m ?? 0) > 0) chiffres.push({ label: CS.denivele, value: `${fmtNombre(Number(wk.elevation_gain_m), langue, 0)} m` });
         if (Number(wk.avg_hr ?? 0) > 0) chiffres.push({ label: CS.fcMoy, value: `${Math.round(Number(wk.avg_hr))} bpm` });
-        if (Number(wk.avg_cadence_spm ?? 0) > 0) chiffres.push({ label: CS.cadenceMoy, value: `${Math.round(Number(wk.avg_cadence_spm))} ppm` });
+        if (Number(wk.avg_cadence_spm ?? 0) > 0) chiffres.push({ label: CS.cadenceMoy, value: `${Math.round(Number(wk.avg_cadence_spm))} ${uniteCadence(langue)}` });
         if (Number(wk.avg_power_watts ?? 0) > 0) chiffres.push({ label: CS.puissanceMoy, value: `${Math.round(Number(wk.avg_power_watts))} W` });
 
         // ⚠️ Chaque case n'apparaît QUE si la mesure existe. `training_effect` et
@@ -202,7 +203,7 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
             // la courbe affichait 89 sous une carte annonçant 174 : l'athlète aurait cru
             // sa cadence effondrée, et les seuils du coach (« sous 170, cadence basse »)
             // se seraient déclenchés à tort.
-            { cle: "cadence", titre: T[langue]["act.cadence"], unite: "ppm", couleur: "#0284c7", lire: (q: TrackPoint) => { const c = (q as unknown as { cad?: number }).cad; return typeof c === "number" ? c * 2 : undefined; } },
+            { cle: "cadence", titre: T[langue]["act.cadence"], unite: uniteCadence(langue), couleur: "#0284c7", lire: (q: TrackPoint) => { const c = (q as unknown as { cad?: number }).cad; return typeof c === "number" ? c * 2 : undefined; } },
             { cle: "puissance", titre: T[langue]["act.puissance"], unite: "W", couleur: "#d97706", lire: (q: TrackPoint) => (q as unknown as { pw?: number }).pw },
           ];
           courbes = defs.flatMap((d) => {
@@ -249,7 +250,7 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-6">
-      <SessionDetail clientMode user="" date={date} dist={sp.dist}
+      <SessionDetail clientMode lang={langue} user="" date={date} dist={sp.dist}
         title={sortie ? nomAffiche(sortie.titrePerso, cleanActivityName(sortie.titreMontre) || sp.title, "") || undefined
                       : cleanActivityName(sp.title) || undefined} />
       {sortie && (

@@ -1275,9 +1275,14 @@ test("le détail d'une séance nomme l'appareil, jamais le canal de synchro", ()
     "le canal de synchronisation est renvoyé comme s'il était un nom d'appareil",
   );
 
-  // Et l'écran doit toujours l'afficher : l'exposer sans le rendre ne vaut rien.
+  // Et l'écran doit toujours l'afficher : l'exposer sans le rendre ne vaut rien. Depuis le
+  // 17/12/2026, les cases du détail sont construites (et traduites) par
+  // `lib/activities/detailSeance`, que l'écran appelle.
+  const cases = sansCommentaires(readFileSync(join(ROOT, "src/lib/activities/detailSeance.ts"), "utf8"));
+  assert.match(cases, /it\(t\.appareil, appareil\)/, "le détail ne construit plus la case de l'appareil");
+  assert.match(cases, /typeof a\.device_name === "string"/, "la case de l'appareil ne lit plus le nom de l'appareil");
   const ecran = sansCommentaires(readFileSync(join(ROOT, "src/components/admin/SessionDetail.tsx"), "utf8"));
-  assert.match(ecran, /a\.device_name/, "l'écran de détail n'affiche plus l'appareil");
+  assert.match(ecran, /construireSections\(a, /, "l'écran de détail n'affiche plus les cases (appareil compris)");
 });
 
 test("l'alerte de ressenti se trie d'un coup d'œil", () => {
