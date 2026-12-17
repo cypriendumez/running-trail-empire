@@ -116,7 +116,7 @@ export const T: Record<Lang, Dict> = {
     "set.notif.enable": "Activer", "set.notif.hintEnable": "Clique pour autoriser les notifications.",
     "set.notif.hintBlocked": "Réactive-les dans les réglages de ton navigateur.", "set.notif.hintOn": "Tu recevras les alertes de message.",
     "set.sound.title": "Son", "set.sound.desc": "Un petit signal sonore à la réception d'un nouveau message.", "set.sound.label": "Son des messages",
-    "set.units.title": "Unités", "set.units.desc": "S'applique aux distances du calendrier et des courses. Le reste de l'app reste en kilomètres.",
+    "set.units.title": "Unités", "set.units.desc": "S'applique aux distances du calendrier et des courses. Le reste de l'app s'affiche en kilomètres.",
     "set.units.km": "Kilomètres (km)", "set.units.mi": "Miles (mi)",
     "set.week.title": "Début de semaine", "set.week.desc": "Le premier jour de ton calendrier.", "set.week.mon": "Lundi", "set.week.sun": "Dimanche",
     "set.lang.title": "Langue & région", "set.lang.desc": "La langue de l'interface — appliquée immédiatement.", "set.lang.label": "Langue",

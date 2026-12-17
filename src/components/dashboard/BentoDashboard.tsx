@@ -992,7 +992,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 <div className="text-[11px] font-medium text-zinc-500">{fl.fort}</div>
                 <div className="mt-0.5 flex items-baseline gap-1.5">
                   <span className="text-sm font-semibold text-zinc-900">{formeExtremes.fort.label}</span>
-                  <span className="text-xs tabular-nums text-zinc-500">{formeExtremes.fort.val}%</span>
+                  <span className="text-xs tabular-nums text-zinc-500">{pourcent(formeExtremes.fort.val, lang)}</span>
                 </div>
               </div>
               <div>
@@ -1003,7 +1003,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   ) : (
                     <>
                       <span className="text-sm font-semibold text-zinc-900">{formeExtremes.faible.label}</span>
-                      <span className="text-xs tabular-nums text-zinc-500">{formeExtremes.faible.val}%</span>
+                      <span className="text-xs tabular-nums text-zinc-500">{pourcent(formeExtremes.faible.val, lang)}</span>
                     </>
                   )}
                 </div>
@@ -1453,7 +1453,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                       ))}
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <span className="text-lg font-semibold tabular-nums text-zinc-900">{easyPct}%</span>
+                      <span className="text-lg font-semibold tabular-nums text-zinc-900">{pourcent(easyPct, lang)}</span>
                       <span className="text-[11px] text-zinc-500">Z1–Z2</span>
                     </div>
                   </div>

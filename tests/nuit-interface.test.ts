@@ -175,5 +175,13 @@ test("le Trail Builder ne serre pas cinq activités sur 375 px", () => {
   assert.match(codeNu("src/components/trail/TrailBuilder.tsx"), /grid grid-cols-3 gap-1\.5 sm:grid-cols-5/);
 });
 
+test("aucun pourcentage écrit à la main sur le tableau de bord ni la page séance (relecture @Maestro, 17/12/2026)", () => {
+  // « 63 % » dans les barres et « 63% » sous Point fort, dans la même carte : tout passe par pourcent().
+  const bento = readFileSync("src/components/dashboard/BentoDashboard.tsx", "utf8");
+  assert.doesNotMatch(bento, /\}%</, "un pourcentage colle encore « % » à la main dans BentoDashboard");
+  const detail = readFileSync("src/components/admin/SessionDetail.tsx", "utf8");
+  assert.doesNotMatch(detail, /\} %\)/, "la légende des zones écrit « 42 % » en anglais");
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }

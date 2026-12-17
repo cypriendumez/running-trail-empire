@@ -534,7 +534,7 @@ export function SessionDetail({ user, date, dist, title, clientMode = false, lan
                   {zones.map((s, i) => (s > 0 ? (
                     <div key={i} className="flex items-center gap-1.5 text-xs text-zinc-600">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: ZONE_COLORS[i % ZONE_COLORS.length] }} />
-                      {nomZone(i)} · <b>{Math.round(s / 60)} min</b> ({fmtNombre((s / zTot) * 100, lang, 0)} %)
+                      {nomZone(i)} · <b>{Math.round(s / 60)} min</b> ({lang === "en" ? `${fmtNombre((s / zTot) * 100, lang, 0)}%` : `${fmtNombre((s / zTot) * 100, lang, 0)}\u202f%`})
                     </div>
                   ) : null))}
                 </div>
