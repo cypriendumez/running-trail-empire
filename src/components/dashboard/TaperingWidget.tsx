@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { compteARebours } from "@/lib/i18n/compteARebours";
 import { motion } from "framer-motion";
 import { Target, Calendar, AlertTriangle } from "lucide-react";
 import type { Workout } from "@/types";
@@ -57,7 +58,7 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
         {isTaperingWindow ? (
           <span className="flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-700">
             <Calendar className="h-3 w-3" />
-            J-{daysToRace}
+            {compteARebours(daysToRace, lang)}
           </span>
         ) : null}
       </div>

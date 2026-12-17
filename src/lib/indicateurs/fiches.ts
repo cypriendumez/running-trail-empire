@@ -7,6 +7,7 @@
  * `vfc`) ne sert qu'aux graphiques. Aucun texte n'est inventé : tout découle des chiffres.
  */
 import type { Lang } from "@/lib/i18n/translations";
+import { compteARebours } from "@/lib/i18n/compteARebours";
 import type { HRVData, Workout } from "@/types";
 import { TEXTES } from "./textes";
 import type { CleIndicateur, Composante, Fiche, Point, Ton } from "./types";
@@ -357,7 +358,7 @@ function objectif(d: DonneesFiche): Fiche {
   if (jours <= 42) conseils.push(t.conseilNutrition);
   return {
     ...base,
-    valeur: `J-${jours}`,
+    valeur: compteARebours(jours, L),
     statut,
     verdict: t.verdict(o.race, dateLongue(L, o.raceDate), jours, o.targetTime, p ? fmtTime(p.nowSec) : "—"),
     composantes,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { compteARebours } from "@/lib/i18n/compteARebours";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
@@ -309,7 +310,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
 
   // Séance-clé du jour : l'algo s'affiche INSTANTANÉMENT (repli fiable),
   // puis la version IA (Gemini) le remplace dès qu'elle répond (badge ✨).
-  const keySession = recommendSession({ state, weeklyKm, workouts, sleep, raceDate, jour, t, recuperation: !!planCoach?.recuperation, mesureFraiche: hrvFraiche });
+  const keySession = recommendSession({ state, weeklyKm, workouts, sleep, raceDate, jour, t, lang, recuperation: !!planCoach?.recuperation, mesureFraiche: hrvFraiche });
   // Séance prescrite par le coach = prioritaire, et affichée dans la langue de l'athlète.
   // La résolution se fait ici, côté client : le sélecteur de langue est instantané.
   const coachKey = coachSession
@@ -706,7 +707,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     la course le disent déjà. */}
                 <div className="hidden text-[13px] text-zinc-500 sm:mt-1.5 sm:block">{hl.goal}</div>
                 <div className="flex items-baseline gap-2 sm:block">
-                  <span className="text-[1.5rem] font-semibold leading-none tracking-tight tabular-nums text-zinc-900 sm:text-[2.25rem]">J‑{objDaysTo}</span>
+                  <span className="text-[1.5rem] font-semibold leading-none tracking-tight tabular-nums text-zinc-900 sm:text-[2.25rem]">{compteARebours(objDaysTo, lang)}</span>
                   <span className="min-w-0 truncate text-sm font-medium text-zinc-900 sm:mt-1 sm:block">{objective.race}</span>
                 </div>
                 {/* La distance : un objectif nommé « sub 16 min » ne dit pas sur quelle course. */}
@@ -1656,11 +1657,13 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
 type KeyTag = { l: string; c: string };
 type KeySession = { title: string; subtitle: string; accent: string; tags: KeyTag[]; why: string };
 
-function recommendSession({ state, weeklyKm, workouts, sleep, raceDate, jour, t, recuperation = false, mesureFraiche = false }: {
+function recommendSession({ state, weeklyKm, workouts, sleep, raceDate, jour, t, lang = "fr", recuperation = false, mesureFraiche = false }: {
   state: string; weeklyKm: number; workouts: Workout[];
   sleep?: { sleep_score: number } | null; raceDate: string | null;
   /** Jour civil de l'athlète : le week-end et le compte à rebours ne dépendent pas de la machine. */
   jour: string; t: TFn;
+  /** Langue du compte à rebours (« J-2 » en français, « D-2 » en anglais…). */
+  lang?: string;
   /** Récupération d'après-course en cours (le coach) : aucune intensité, aucune sortie longue. */
   recuperation?: boolean;
   /** La VFC du jour est-elle FRAÎCHE ? Sans elle, `state` vaut « optimal » PAR DÉFAUT. */
@@ -1685,7 +1688,7 @@ function recommendSession({ state, weeklyKm, workouts, sleep, raceDate, jour, t,
   };
   if (daysToRace != null && daysToRace >= 0 && daysToRace <= 10) return {
     title: t("dash.rec.taper.title"), accent: "#0284C7", subtitle: t("dash.rec.taper.sub", { days: daysToRace }),
-    tags: [{ l: "Z2", c: Z2 }, { l: t("dash.tag.short"), c: NEU }, { l: `J-${daysToRace}`, c: Z1 }],
+    tags: [{ l: "Z2", c: Z2 }, { l: t("dash.tag.short"), c: NEU }, { l: compteARebours(daysToRace, lang), c: Z1 }],
     why: t("dash.rec.taper.why"),
   };
   // ⚠️ LE REPLI NE PROPOSE PLUS D'INTENSITÉ À L'AVEUGLE (06/11/2026). Quand le coach n'a

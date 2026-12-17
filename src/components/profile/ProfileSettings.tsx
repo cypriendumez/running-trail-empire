@@ -1,6 +1,7 @@
 "use client";
 
 import { tousLesModeles, suggererModeles, toutesLesMarques, compact } from "@/lib/gear/modelesChaussures";
+import { compteARebours } from "@/lib/i18n/compteARebours";
 import { useState, useRef, useEffect , useId, useMemo } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -1668,7 +1669,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                               {goal.current_value} / {goal.target_value} {gt?.unit}
                               {daysLeft !== null && (
                                 <span className={`ml-2 font-medium ${daysLeft < 30 ? "text-orange-500" : "text-zinc-400"}`}>
-                                  · {daysLeft > 0 ? `J-${daysLeft}` : tr("goals.past")}
+                                  · {daysLeft > 0 ? compteARebours(daysLeft, lang) : tr("goals.past")}
                                 </span>
                               )}
                             </div>

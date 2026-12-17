@@ -250,5 +250,19 @@ test("les paramètres d'une phrase sont les mêmes dans toutes les langues", () 
   }
 });
 
+test("le compte à rebours « J-2 » suit la langue (17/12/2026)", () => {
+  // Vu sur pacevo.fr le 17/12 : « J‑2 », notation française, sur un tableau de bord en anglais.
+  const { compteARebours } = require("../src/lib/i18n/compteARebours") as typeof import("../src/lib/i18n/compteARebours");
+  assert.equal(compteARebours(2, "fr"), "J\u20112");
+  assert.equal(compteARebours(2, "en"), "D\u20112");
+  assert.equal(compteARebours(2, "de"), "T\u20112");
+  const fichiers = ["src/components/dashboard/BentoDashboard.tsx", "src/components/dashboard/TaperingWidget.tsx",
+    "src/components/dashboard/ObjectiveCard.tsx", "src/components/profile/ProfileSettings.tsx", "src/lib/indicateurs/fiches.ts"];
+  for (const f of fichiers) {
+    const code = sansCommentaires(readFileSync(join(ROOT, f), "utf8"));
+    assert.doesNotMatch(code, /`J[-\u2011]\$\{|>\s*J[-\u2011]\{/, `${f} écrit encore « J-n » en dur, quelle que soit la langue`);
+  }
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log(`  ✗ ${f}`); process.exit(1); }
