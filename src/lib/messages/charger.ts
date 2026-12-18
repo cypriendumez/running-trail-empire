@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { lignesVersMsgs, NB_CHARGES, TYPES_MESSAGES, TYPES_RECUS, type Msg } from "./conversation";
+import { bloquesPour } from "@/lib/social/blocages";
 
 /**
  * Les messages d'un athlète : les PLUS RÉCENTS, remis dans l'ordre chronologique.
@@ -20,7 +21,12 @@ export async function chargerMessages(
     .eq("user_id", userId).in("type", [...TYPES_MESSAGES])
     .order("created_at", { ascending: false }).limit(NB_CHARGES);
   if (error) return { msgs: [], erreur: error.message };
-  const msgs = lignesVersMsgs(data);
+  // ⚠️ UN COMPTE BLOQUÉ DISPARAÎT DE LA MESSAGERIE, DANS LES DEUX SENS (17/12/2026, audit Apple
+  // 1.2) : l'ancienne conversation restait affichée après un blocage. Une lecture des blocages
+  // en panne n'est pas « personne de bloqué » : on ne montre rien plutôt qu'un fil bloqué.
+  const bloques = await bloquesPour(admin, userId);
+  if (bloques === null) return { msgs: [], erreur: "blocages illisibles" };
+  const msgs = lignesVersMsgs(data).filter((m) => !m.avec || !bloques.has(m.avec));
   if (msgs.some((m) => m.nonLu)) {
     const { error: eLu } = await admin.from("notifications").update({ read: true })
       .eq("user_id", userId).in("type", [...TYPES_RECUS]).eq("read", false);

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { prenomSeul } from "@/lib/social/visibilite";
+import { verdictGrossierete } from "@/lib/social/moderation";
 
 /**
  * CE QU'UN AVIS MONTRE DE SON AUTEUR (17/12/2026) : la route est PUBLIQUE (aucune session
@@ -68,6 +69,14 @@ export async function POST(req: NextRequest) {
 
   const { ref, rating, comment } = await req.json();
   if (!ref || !rating) return NextResponse.json({ error: "Parcours et note requis" }, { status: 400 });
+  // ⚠️ L'AVIS SUR UN PARCOURS EST PUBLIC (17/12/2026, audit Apple 1.2) : le commentaire passait
+  // sans le filtre des grossièretés. Il porte sur les MOTS, jamais sur la note.
+  const vAvis = verdictGrossierete(typeof comment === "string" ? comment : "");
+  if (!vAvis.propre) {
+    return NextResponse.json({ error: vAvis.mot
+      ? `Avis refusé : « ${vAvis.mot} » n'a pas sa place ici.`
+      : "Avis refusé : il contient une grossièreté.", motif: "grossierete" }, { status: 422 });
+  }
 
   let author = "Coureur";
   const { data: prof } = await supabase.from("profiles").select("full_name").eq("id", user.id).single();

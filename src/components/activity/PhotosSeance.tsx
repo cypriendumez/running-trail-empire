@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight, ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { SOCIAL_I18N, remplir } from "./socialI18n";
+import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 
 const MAX = 10;
 
@@ -95,6 +96,7 @@ export function GrillePhotos({ photos, mien }: { photos: { id: string; url: stri
   const [ouverte, setOuverte] = useState<number | null>(null);
   const declencheur = useRef<HTMLButtonElement | null>(null);
   const fermerBtn = useRef<HTMLButtonElement>(null);
+  const boite = useRef<HTMLDivElement>(null);
   const visibles = photos.filter((p) => !retirees.has(p.id));
 
   // La visionneuse : focus sur « Fermer » à l'ouverture, Échap ferme, ← → changent de photo,
@@ -108,6 +110,9 @@ export function GrillePhotos({ photos, mien }: { photos: { id: string; url: stri
     const avant = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const touche = (e: KeyboardEvent) => {
+      // La fenêtre « Signaler » ouverte par-dessus garde son clavier (Échap, Tab, flèches).
+      const cible = e.target instanceof Element ? e.target : null;
+      if (cible?.closest('[role="dialog"]') && !boite.current?.contains(cible)) return;
       if (e.key === "Escape") setOuverte(null);
       if (e.key === "ArrowRight") setOuverte((k) => (k === null ? k : Math.min(nb - 1, k + 1)));
       if (e.key === "ArrowLeft") setOuverte((k) => (k === null ? k : Math.max(0, k - 1)));
@@ -155,7 +160,7 @@ export function GrillePhotos({ photos, mien }: { photos: { id: string; url: stri
         ))}
       </ul>
       {grande && ouverte !== null && (
-        <div role="dialog" aria-modal="true" aria-label={`${L.visionneuse}, ${libelle(ouverte)}`} onClick={() => setOuverte(null)}
+        <div ref={boite} role="dialog" aria-modal="true" aria-label={`${L.visionneuse}, ${libelle(ouverte)}`} onClick={() => setOuverte(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/90 p-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={grande.url} alt="" onClick={(e) => e.stopPropagation()} className="max-h-full max-w-full rounded-lg object-contain" />
@@ -163,6 +168,12 @@ export function GrillePhotos({ photos, mien }: { photos: { id: string; url: stri
             className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25">
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
+          {/* Apple 1.2 (17/12/2026) : la photo d'un autre se signale. Le clic ne ferme pas la visionneuse. */}
+          {!mien && (
+            <span className="absolute left-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/15" onClick={(e) => e.stopPropagation()}>
+              <BoutonSignaler type="photo" id={grande.id} />
+            </span>
+          )}
           {ouverte > 0 && (
             <button type="button" onClick={(e) => { e.stopPropagation(); setOuverte(ouverte - 1); }} aria-label={L.precedent}
               className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25">

@@ -25,7 +25,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback, Fragment } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Paperclip, Trash2, FileText, X, Mail, Search, GraduationCap, ChevronLeft, Copy, MoreHorizontal, UserPlus, MessageCircle } from "lucide-react";
+import { Loader2, Paperclip, Trash2, FileText, X, Mail, Search, GraduationCap, ChevronLeft, Copy, MoreHorizontal, UserPlus, MessageCircle, Ban } from "lucide-react";
 import { timeAgo } from "@/lib/utils/time";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import { formatInstant, jourCivil } from "@/lib/time/fuseau";
@@ -70,6 +70,7 @@ const M: Record<string, Record<string, string>> = {
     "accueil.titre": "Tes messages", "accueil.texte": "Cherche un de tes abonnés en haut pour lui écrire, ou touche un ami.",
     "trouverAmis": "Trouver des amis", "amisEchec": "Tes abonnés n'ont pas pu être chargés.", "reessayer": "Réessayer", "chargement": "Chargement…",
     "suggestions": "Suggestions",
+    "bloquer": "Bloquer", "bloquerConfirme": "Bloquer {nom} ? Plus aucun message ne passera entre {nom} et toi, et cette conversation disparaîtra.", "bloqueOk": "{nom} est bloqué(e).", "bloquerEchec": "Blocage impossible pour l'instant, réessaie.", "bloqueFil": "Tu as bloqué {nom} : plus aucun message ne passe entre {nom} et toi. Tu peux le ou la débloquer dans tes réglages de confidentialité.",
     "e.vide": "Écris un message ou joins un fichier.", "e.trop_long": "Message trop long ({max} caractères au plus).", "e.invalide": "Message illisible, réessaie.", "e.grossierete": "Message refusé : « {mot} » n'a pas sa place ici.", "e.grossiereteSansMot": "Message refusé : il contient une grossièreté.", "e.pas_ami": "Tu ne peux pas écrire à cette personne : chacun doit suivre l'autre.", "e.cadence": "Tu envoies beaucoup de messages d'un coup : patiente une minute.", "e.panne": "Envoi momentanément impossible : ton message est resté dans le champ, réessaie dans un instant.", "e.introuvable": "Ce message n'existe plus.", "e.horsLigne": "Pas de réseau : ton message est resté dans le champ, il partira quand tu le renverras.",
     "t.upFail": "Envoi du fichier échoué", "t.upErr": "Fichier impossible à envoyer", "t.fail": "Échec", "t.sendErr": "Envoi impossible",
   },
@@ -95,6 +96,7 @@ const M: Record<string, Record<string, string>> = {
     "accueil.titre": "Your messages", "accueil.texte": "Search one of your followers above to write to them, or tap a friend.",
     "trouverAmis": "Find friends", "amisEchec": "Your followers couldn't be loaded.", "reessayer": "Try again", "chargement": "Loading…",
     "suggestions": "Suggestions",
+    "bloquer": "Block", "bloquerConfirme": "Block {nom}? You won't be able to message each other, and this conversation will disappear.", "bloqueOk": "{nom} is blocked.", "bloquerEchec": "Couldn't block right now, try again.", "bloqueFil": "You blocked {nom}: you can no longer message each other. You can unblock them in your privacy settings.",
     "e.vide": "Write a message or attach a file.", "e.trop_long": "Message too long ({max} characters max).", "e.invalide": "Message could not be read, try again.", "e.grossierete": "Message rejected: “{mot}” has no place here.", "e.grossiereteSansMot": "Message rejected: it contains a swear word.", "e.pas_ami": "You can't write to this person: you need to follow each other.", "e.cadence": "You are sending a lot of messages at once: wait a minute.", "e.panne": "Sending is temporarily unavailable: your message stayed in the box, try again in a moment.", "e.introuvable": "This message no longer exists.", "e.horsLigne": "No network: your message stayed in the box, it will go when you send it again.",
     "t.upFail": "File upload failed", "t.upErr": "Couldn't upload the file", "t.fail": "Failed", "t.sendErr": "Couldn't send",
   },
@@ -120,6 +122,7 @@ const M: Record<string, Record<string, string>> = {
     "accueil.titre": "Deine Nachrichten", "accueil.texte": "Suche oben einen deiner Follower, um ihm zu schreiben, oder tippe auf einen Freund.",
     "trouverAmis": "Freunde finden", "amisEchec": "Deine Follower konnten nicht geladen werden.", "reessayer": "Erneut versuchen", "chargement": "Wird geladen…",
     "suggestions": "Vorschläge",
+    "bloquer": "Blockieren", "bloquerConfirme": "{nom} blockieren? Du und {nom} könnt euch nicht mehr schreiben, und diese Unterhaltung verschwindet.", "bloqueOk": "{nom} ist blockiert.", "bloquerEchec": "Blockieren gerade nicht möglich, versuch es noch einmal.", "bloqueFil": "Du hast {nom} blockiert: Du und {nom} könnt euch nicht mehr schreiben. Du kannst die Blockierung in deinen Datenschutzeinstellungen aufheben.",
     "e.vide": "Schreib eine Nachricht oder hänge eine Datei an.", "e.trop_long": "Nachricht zu lang (höchstens {max} Zeichen).", "e.invalide": "Nachricht nicht lesbar, versuch es noch einmal.", "e.grossierete": "Nachricht abgelehnt: „{mot}“ hat hier keinen Platz.", "e.grossiereteSansMot": "Nachricht abgelehnt, weil sie ein Schimpfwort enthält.", "e.pas_ami": "Du kannst dieser Person nicht schreiben, solange ihr euch nicht gegenseitig folgt.", "e.cadence": "Du sendest viele Nachrichten auf einmal: Warte eine Minute.", "e.panne": "Senden gerade nicht möglich: Deine Nachricht ist im Feld geblieben, versuch es gleich noch einmal.", "e.introuvable": "Diese Nachricht gibt es nicht mehr.", "e.horsLigne": "Kein Netz: Deine Nachricht ist im Feld geblieben und geht raus, wenn du sie erneut sendest.",
     "t.upFail": "Datei-Upload fehlgeschlagen", "t.upErr": "Datei konnte nicht hochgeladen werden", "t.fail": "Fehlgeschlagen", "t.sendErr": "Senden nicht möglich",
   },
@@ -145,6 +148,7 @@ const M: Record<string, Record<string, string>> = {
     "accueil.titre": "Tus mensajes", "accueil.texte": "Busca arriba a uno de tus seguidores para escribirle, o toca a un amigo.",
     "trouverAmis": "Encontrar amigos", "amisEchec": "No se pudieron cargar tus seguidores.", "reessayer": "Reintentar", "chargement": "Cargando…",
     "suggestions": "Sugerencias",
+    "bloquer": "Bloquear", "bloquerConfirme": "¿Bloquear a {nom}? No podréis escribiros y esta conversación desaparecerá.", "bloqueOk": "{nom} está bloqueado/a.", "bloquerEchec": "No se puede bloquear ahora mismo, inténtalo de nuevo.", "bloqueFil": "Has bloqueado a {nom}: ya no podéis escribiros. Puedes desbloquearlo/a en tus ajustes de privacidad.",
     "e.vide": "Escribe un mensaje o adjunta un archivo.", "e.trop_long": "Mensaje demasiado largo ({max} caracteres como máximo).", "e.invalide": "No se pudo leer el mensaje, inténtalo de nuevo.", "e.grossierete": "Mensaje rechazado: «{mot}» no tiene cabida aquí.", "e.grossiereteSansMot": "Mensaje rechazado: contiene una palabrota.", "e.pas_ami": "No puedes escribir a esta persona: tenéis que seguiros mutuamente.", "e.cadence": "Estás enviando muchos mensajes seguidos: espera un minuto.", "e.panne": "Envío no disponible por ahora: tu mensaje sigue en el campo, inténtalo en un momento.", "e.introuvable": "Este mensaje ya no existe.", "e.horsLigne": "Sin red: tu mensaje sigue en el campo, saldrá cuando lo vuelvas a enviar.",
     "t.upFail": "Error al subir el archivo", "t.upErr": "No se pudo subir el archivo", "t.fail": "Error", "t.sendErr": "No se pudo enviar",
   },
@@ -170,6 +174,7 @@ const M: Record<string, Record<string, string>> = {
     "accueil.titre": "As tuas mensagens", "accueil.texte": "Pesquisa acima um dos teus seguidores para lhe escrever, ou toca num amigo.",
     "trouverAmis": "Encontrar amigos", "amisEchec": "Não foi possível carregar os teus seguidores.", "reessayer": "Tentar de novo", "chargement": "A carregar…",
     "suggestions": "Sugestões",
+    "bloquer": "Bloquear", "bloquerConfirme": "Bloquear {nom}? Deixarão de poder escrever-se e esta conversa vai desaparecer.", "bloqueOk": "{nom} está bloqueado/a.", "bloquerEchec": "Não é possível bloquear agora, tenta novamente.", "bloqueFil": "Bloqueaste {nom}: já não se podem escrever. Podes desbloquear nas definições de privacidade.",
     "e.vide": "Escreve uma mensagem ou anexa um ficheiro.", "e.trop_long": "Mensagem demasiado longa ({max} caracteres no máximo).", "e.invalide": "Não foi possível ler a mensagem, tenta de novo.", "e.grossierete": "Mensagem recusada: «{mot}» não tem lugar aqui.", "e.grossiereteSansMot": "Mensagem recusada: contém um palavrão.", "e.pas_ami": "Não podes escrever a esta pessoa: têm de se seguir mutuamente.", "e.cadence": "Estás a enviar muitas mensagens de uma vez: espera um minuto.", "e.panne": "Envio indisponível de momento: a tua mensagem ficou no campo, tenta daqui a pouco.", "e.introuvable": "Esta mensagem já não existe.", "e.horsLigne": "Sem rede: a tua mensagem ficou no campo, segue quando a voltares a enviar.",
     "t.upFail": "Falha no envio do ficheiro", "t.upErr": "Não foi possível enviar o ficheiro", "t.fail": "Falhou", "t.sendErr": "Não foi possível enviar",
   },
@@ -359,6 +364,30 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
       else setTimeout(() => saisieRef.current?.focus(), 50);
     } catch { setErreur(d["suivreEchec"]); }
     finally { setSuivi(false); }
+  };
+
+  /**
+   * BLOQUER depuis la conversation (17/12/2026, audit Apple 1.2) : à côté de « Signaler ». La
+   * route coupe les abonnements dans les deux sens ; ici, le fil se ferme à l'écriture tout de
+   * suite, et la conversation disparaît au rafraîchissement suivant (`chargerMessages` écarte
+   * les comptes bloqués, dans les deux sens).
+   * Rien ne disparaît tant que le serveur n'a pas répondu oui.
+   */
+  const [bloques, setBloques] = useState<Set<string>>(new Set());
+  const [blocage, setBlocage] = useState(false);
+  const bloquer = async (id: string, nom: string) => {
+    if (blocage || !window.confirm(tr("bloquerConfirme", { nom }))) return;
+    setBlocage(true);
+    try {
+      const r = await fetch("/api/social/bloquer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ athleteId: id, bloquer: true }) });
+      const j = await r.json().catch(() => ({})) as { ok?: boolean; bloque?: boolean };
+      if (!r.ok || !j.ok || j.bloque !== true) { toast.error(d["bloquerEchec"]); return; }
+      setBloques((b) => new Set(b).add(id));
+      setChoisi(null);
+      toast.success(tr("bloqueOk", { nom }));
+      void chargerAmis();
+    } catch { toast.error(d["bloquerEchec"]); }
+    finally { setBlocage(false); }
   };
 
   const ouvrir = (id: string) => { setAQui(id === COACH ? "" : id); setOuverte(true); setQuery(""); setTimeout(() => saisieRef.current?.focus(), 50); };
@@ -694,6 +723,13 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
                     {!moi && m.avec && m.avec !== COACH && (
                       <BoutonSignaler type="message" id={m.id} className="bg-zinc-100 text-zinc-500" />
                     )}
+                    {/* … et l'auteur se bloque, au même endroit (Apple 1.2, 17/12/2026). */}
+                    {!moi && m.avec && m.avec !== COACH && !bloques.has(m.avec) && (
+                      <button type="button" onClick={() => void bloquer(m.avec!, nomConv)} disabled={blocage}
+                        className="flex items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 text-xs font-semibold text-zinc-700 hover:bg-red-50 hover:text-red-700 disabled:opacity-50">
+                        <Ban className="h-3.5 w-3.5" />{d["bloquer"]}
+                      </button>
+                    )}
                   </div>
                 )}
                 {/* Sous MON dernier message : où il en est. */}
@@ -705,7 +741,10 @@ export function MessageThread({ initial, lectureEnEchec = false }: { initial: Ms
           })}
         </div>
 
-        {plusAmi ? (
+        {aQui && bloques.has(aQui) ? (
+          // Bloqué à l'instant : ni « suivre », ni lien vers le profil, ni champ d'écriture.
+          <p role="status" className="border-t border-zinc-100 px-4 py-4 text-center text-[13px] leading-relaxed text-zinc-600">{tr("bloqueFil", { nom: nomConv })}</p>
+        ) : plusAmi ? (
           // Pas (ou plus) ami : on dit POURQUOI, et le seul geste qui débloque quand il existe.
           <div className="border-t border-zinc-100 px-4 py-4 text-center">
             {lien?.ilMeSuit && !lien.jeSuis ? (
