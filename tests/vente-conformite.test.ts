@@ -25,7 +25,7 @@ import { fraisDeFacture } from "../src/lib/compta/fraisStripe";
 import { ecrituresDeLEvenement } from "../src/lib/compta/stripe";
 import { finPeriodeStripe, abonnementDeFacture } from "../src/lib/billing/periodeStripe";
 import { etatVente, raisonVenteFermee, messagePaiement } from "../src/lib/billing/vente";
-import { sirenEditeur } from "../src/lib/brand/statutEditeur";
+import { sirenEditeur, statutEditeurPourLangue } from "../src/lib/brand/statutEditeur";
 import { DEBUT_ACTIVITE } from "../src/lib/brand/editeur";
 import { traiterEvenementStore } from "../src/lib/billing/revenuecat";
 import { PRODUITS_STORES } from "../src/lib/billing/stores";
@@ -517,6 +517,17 @@ async function main() {
     assert.match(m.html, /color:#475569">Ton coach de course à pied et de trail/, "[A131] la devise sous le nom a disparu, ou son gris est trop clair (contraste sous 4,5:1)");
     assert.equal(m.html.split("contact@pacevo.fr").length - 1, 1, "[A132] l'adresse de contact est écrite deux fois (signature + pied)");
     assert.match(m.html, /Tu reçois cet e-mail parce que tu as souscrit un abonnement Pacevo\./, "[A133] le pied ne dit plus pourquoi on reçoit l'e-mail");
+  });
+
+  await t("mentions légales : le statut bilingue ne s'affiche que dans la langue de la page (audit du 18/12)", () => {
+    const env = { EDITEUR_STATUT: `Entrepreneur individuel (EI) — SIREN ${SIREN_OK} / Sole trader (EI) — SIREN ${SIREN_OK}` };
+    assert.equal(statutEditeurPourLangue("fr", env), `Entrepreneur individuel (EI) — SIREN ${SIREN_OK}`, "[A134] la page française affiche aussi la moitié anglaise du statut");
+    assert.equal(statutEditeurPourLangue("de", env), `Sole trader (EI) — SIREN ${SIREN_OK}`, "[A135] les autres langues n'ont pas la moitié anglaise");
+    assert.equal(statutEditeurPourLangue("fr", { EDITEUR_STATUT: `EI, SIREN ${SIREN_OK}` }), `EI, SIREN ${SIREN_OK}`, "[A136] un statut sans « / » est coupé");
+    assert.equal(sirenEditeur(env), "123456782", "[A137] la vente ne lit plus le SIREN du statut bilingue");
+    const legal = readFileSync("src/app/legalI18n.ts", "utf8");
+    assert.equal((legal.match(/statutEditeurPourLangue\("(fr|en|de|es|pt)"\)/g) ?? []).length, 5, "[A138] une des cinq pages légales n'affiche pas le statut dans sa langue");
+    assert.doesNotMatch(legal, /statutEditeur\(\)/, "[A139] une page légale affiche encore le statut entier");
   });
 
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);

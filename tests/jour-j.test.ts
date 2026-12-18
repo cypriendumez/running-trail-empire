@@ -180,5 +180,16 @@ test("la projection au jour J dit si la progression est MESURÉE ou SUPPOSÉE (1
   }
 });
 
+test("la mise en garde « par la chaleur » ne s'affiche pas quand la prévision ne coûte rien (11 °C, 18/12/2026)", () => {
+  // Le modèle : rien à 11 °C, une pénalité par forte chaleur.
+  assert.equal(penaliteChaleurCourse(11, null), 0);
+  assert.ok(penaliteChaleurCourse(28, 60) > 0);
+  const vue = codeNu("src/components/jourJ/PackJourJVue.tsx");
+  // La phrase est conditionnée : sans prévision, ou si la prévision coûte de l'allure.
+  assert.match(vue, /\(!pack\.meteo\.prevue \|\| penaliteChaleurCourse\(pack\.meteo\.prevue\.tempC, pack\.meteo\.prevue\.humidite\) > 0\) && \(\s*<p[^>]*>\{t\.chaleur\}<\/p>/);
+  // Et elle n'est affichée nulle part ailleurs sans condition.
+  assert.equal((vue.match(/\{t\.chaleur\}/g) ?? []).length, 1);
+});
+
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) { for (const f of fails) console.log("  ✗ " + f); process.exit(1); }
