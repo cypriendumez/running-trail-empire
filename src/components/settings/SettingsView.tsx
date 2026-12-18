@@ -4,7 +4,7 @@ import { ContactUrgence } from "./ContactUrgence";
 import { useState, useRef, useEffect } from "react";
 import { ControlesConfidentialite } from "./ControlesConfidentialite";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -23,7 +23,7 @@ import { estAppliNative } from "@/lib/natif/appli";
 import { PWA_I18N } from "@/components/pwa/pwaI18n";
 import { AUTH } from "@/components/auth/authI18n";
 import { ReglesMotDePasse, messageRefusMotDePasse } from "@/components/auth/ReglesMotDePasse";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, type TurnstileRef } from "@/components/auth/Turnstile";
 import { DeuxFacteurs } from "./DeuxFacteurs";
 import { AccordIA } from "@/components/auth/AccordIA";
 import { ACCORD_IA } from "@/components/auth/accordIAI18n";
@@ -36,12 +36,16 @@ import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n
 import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
 import { deconnexion } from "@/lib/auth/deconnexion";
 import { formatInstant } from "@/lib/time/fuseau";
+import { EDITEUR } from "@/lib/brand/editeur";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import { PanneauReglages, SectionReglage } from "./Section";
 import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 type Profile = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
+
+/** L'ancre de la zone de suppression (menu Plus → « Supprimer mon compte »). */
+const ANCRE_SUPPRESSION = "supprimer-compte";
 
 const TABS = [
   { k: "profil", tk: "tab.profile", icon: User },
@@ -76,55 +80,50 @@ const SX: Record<string, Record<string, string>> = {
     "np.session": "Rappels de séance", "np.sessionD": "Avant chaque séance planifiée.",
     "np.digest": "Résumé hebdomadaire", "np.digestD": "Ton bilan de la semaine par e-mail, chaque lundi.",
     "np.recovery": "Alertes de récupération", "np.recoveryD": "Si ta VFC chute ou en cas de surcharge détectée.",
-    "np.coach": "Conseils du coach", "np.coachD": "Recommandations personnalisées après tes séances.",
     "pv.title": "Confidentialité", "pv.desc": "Contrôle ta visibilité auprès des autres coureurs.",
     "pv.league": "Profil visible dans les Ligues", "pv.leagueD": "Apparais dans les classements hebdomadaires.",
     "pv.activites": "Qui voit mes activités", "pv.act.tous": "Tout le monde", "pv.act.abonnes": "Mes abonnés", "pv.act.moi": "Moi seul", "pv.prive": "Compte privé", "pv.priveD": "Tu choisis qui te suit : chaque nouvel abonné t'envoie une demande. Sans ton accord, il ne voit que ton nom et ta photo. Tes abonnés actuels le restent.", "pv.community": "Apparaître dans la Communauté", "pv.communityD": "Ton nom et tes parcours partagés restent visibles.",
-    "saved": "Préférence enregistrée", "echec": "Échec, réessaie", "donneesEffacees": "Tes données sont effacées. Seule la fermeture de ton identifiant de connexion a échoué : elle sera terminée à la main, tu n'as rien à refaire. Tu peux aussi nous écrire.", "emailExiste": "Cette adresse est déjà utilisée par un autre compte.", "gererAbo": "Gérer mon abonnement",
+    "saved": "Préférence enregistrée", "echec": "Échec, réessaie", "donneesEffacees": "Tes données sont effacées. Seule la fermeture de ton identifiant de connexion a échoué : elle sera terminée à la main, tu n'as rien à refaire. Tu peux aussi nous écrire.", "emailExiste": "Cette adresse est déjà utilisée par un autre compte.", "gererAbo": "Gérer mon abonnement", "contact": "Contact", "contactD": "Une question, un souci, une demande sur tes données : écris-nous à",
   },
   en: {
     "np.title": "Notification preferences", "np.desc": "Choose what you want to receive.",
     "np.session": "Session reminders", "np.sessionD": "Before each planned session.",
     "np.digest": "Weekly digest", "np.digestD": "Your weekly recap by email, every Monday.",
     "np.recovery": "Recovery alerts", "np.recoveryD": "If your HRV drops or overload is detected.",
-    "np.coach": "Coach tips", "np.coachD": "Personalised recommendations after your sessions.",
     "pv.title": "Privacy", "pv.desc": "Control your visibility to other runners.",
     "pv.league": "Profile visible in Leagues", "pv.leagueD": "Appear in the weekly rankings.",
     "pv.activites": "Who sees my activities", "pv.act.tous": "Everyone", "pv.act.abonnes": "My followers", "pv.act.moi": "Only me", "pv.prive": "Private account", "pv.priveD": "You choose who follows you: every new follower sends you a request. Until you accept, they only see your name and photo. Your current followers stay.", "pv.community": "Appear in the Community", "pv.communityD": "Your name and shared routes stay visible.",
-    "saved": "Preference saved", "echec": "Failed, try again", "donneesEffacees": "Your data has been erased. Only closing your sign-in failed: it will be finished by hand, there is nothing for you to redo. You can also write to us.", "emailExiste": "This address is already used by another account.", "gererAbo": "Manage my subscription",
+    "saved": "Preference saved", "echec": "Failed, try again", "donneesEffacees": "Your data has been erased. Only closing your sign-in failed: it will be finished by hand, there is nothing for you to redo. You can also write to us.", "emailExiste": "This address is already used by another account.", "gererAbo": "Manage my subscription", "contact": "Contact", "contactD": "A question, a problem, a request about your data: write to us at",
   },
   de: {
     "np.title": "Benachrichtigungen", "np.desc": "Wähle, was du erhalten möchtest.",
     "np.session": "Trainingserinnerungen", "np.sessionD": "Vor jeder geplanten Einheit.",
     "np.digest": "Wochenrückblick", "np.digestD": "Deine Wochenbilanz per E-Mail, jeden Montag.",
     "np.recovery": "Erholungswarnungen", "np.recoveryD": "Wenn deine HRV sinkt oder Überlastung erkannt wird.",
-    "np.coach": "Coach-Tipps", "np.coachD": "Persönliche Empfehlungen nach deinen Einheiten.",
     "pv.title": "Privatsphäre", "pv.desc": "Steuere deine Sichtbarkeit für andere Läufer.",
     "pv.league": "Profil in Ligen sichtbar", "pv.leagueD": "Erscheine in den Wochenranglisten.",
     "pv.activites": "Wer sieht meine Aktivitäten", "pv.act.tous": "Alle", "pv.act.abonnes": "Meine Follower", "pv.act.moi": "Nur ich", "pv.prive": "Privates Konto", "pv.priveD": "Du entscheidest, wer dir folgt: Jeder neue Follower schickt dir eine Anfrage. Ohne deine Zustimmung sieht er nur Name und Foto. Deine bisherigen Follower bleiben.", "pv.community": "In der Community erscheinen", "pv.communityD": "Dein Name und geteilte Strecken bleiben sichtbar.",
-    "saved": "Einstellung gespeichert", "echec": "Fehlgeschlagen, versuch es erneut", "donneesEffacees": "Deine Daten sind gelöscht. Nur das Schließen deines Logins ist fehlgeschlagen: Es wird von Hand abgeschlossen, du musst nichts erneut tun. Du kannst uns auch schreiben.", "emailExiste": "Diese Adresse wird schon von einem anderen Konto verwendet.", "gererAbo": "Abo verwalten",
+    "saved": "Einstellung gespeichert", "echec": "Fehlgeschlagen, versuch es erneut", "donneesEffacees": "Deine Daten sind gelöscht. Nur das Schließen deines Logins ist fehlgeschlagen: Es wird von Hand abgeschlossen, du musst nichts erneut tun. Du kannst uns auch schreiben.", "emailExiste": "Diese Adresse wird schon von einem anderen Konto verwendet.", "gererAbo": "Abo verwalten", "contact": "Kontakt", "contactD": "Eine Frage, ein Problem, ein Anliegen zu deinen Daten: Schreib uns an",
   },
   es: {
     "np.title": "Preferencias de notificación", "np.desc": "Elige qué quieres recibir.",
     "np.session": "Recordatorios de sesión", "np.sessionD": "Antes de cada sesión planificada.",
     "np.digest": "Resumen semanal", "np.digestD": "Tu balance semanal por correo, cada lunes.",
     "np.recovery": "Alertas de recuperación", "np.recoveryD": "Si tu VFC baja o se detecta sobrecarga.",
-    "np.coach": "Consejos del coach", "np.coachD": "Recomendaciones personalizadas tras tus sesiones.",
     "pv.title": "Privacidad", "pv.desc": "Controla tu visibilidad ante otros corredores.",
     "pv.league": "Perfil visible en las Ligas", "pv.leagueD": "Aparece en las clasificaciones semanales.",
     "pv.activites": "Quién ve mis actividades", "pv.act.tous": "Todos", "pv.act.abonnes": "Mis seguidores", "pv.act.moi": "Solo yo", "pv.prive": "Cuenta privada", "pv.priveD": "Tú eliges quién te sigue: cada nuevo seguidor te envía una solicitud. Sin tu permiso, solo ve tu nombre y tu foto. Tus seguidores actuales se mantienen.", "pv.community": "Aparecer en la Comunidad", "pv.communityD": "Tu nombre y rutas compartidas siguen visibles.",
-    "saved": "Preferencia guardada", "echec": "Error, inténtalo de nuevo", "donneesEffacees": "Tus datos se han borrado. Solo falló el cierre de tu acceso: se completará a mano, no tienes que repetir nada. También puedes escribirnos.", "emailExiste": "Esta dirección ya la usa otra cuenta.", "gererAbo": "Gestionar mi suscripción",
+    "saved": "Preferencia guardada", "echec": "Error, inténtalo de nuevo", "donneesEffacees": "Tus datos se han borrado. Solo falló el cierre de tu acceso: se completará a mano, no tienes que repetir nada. También puedes escribirnos.", "emailExiste": "Esta dirección ya la usa otra cuenta.", "gererAbo": "Gestionar mi suscripción", "contact": "Contacto", "contactD": "Una pregunta, un problema, una solicitud sobre tus datos: escríbenos a",
   },
   pt: {
     "np.title": "Preferências de notificação", "np.desc": "Escolhe o que queres receber.",
     "np.session": "Lembretes de sessão", "np.sessionD": "Antes de cada sessão planeada.",
     "np.digest": "Resumo semanal", "np.digestD": "O teu balanço da semana por e-mail, todas as segundas.",
     "np.recovery": "Alertas de recuperação", "np.recoveryD": "Se a tua VFC descer ou em caso de sobrecarga.",
-    "np.coach": "Conselhos do treinador", "np.coachD": "Recomendações personalizadas após as sessões.",
     "pv.title": "Privacidade", "pv.desc": "Controla a tua visibilidade para outros corredores.",
     "pv.league": "Perfil visível nas Ligas", "pv.leagueD": "Aparece nas classificações semanais.",
     "pv.activites": "Quem vê as minhas atividades", "pv.act.tous": "Todos", "pv.act.abonnes": "Os meus seguidores", "pv.act.moi": "Só eu", "pv.prive": "Conta privada", "pv.priveD": "Escolhes quem te segue: cada novo seguidor envia-te um pedido. Sem o teu acordo, só vê o teu nome e a tua foto. Os teus seguidores atuais mantêm-se.", "pv.community": "Aparecer na Comunidade", "pv.communityD": "O teu nome e percursos partilhados ficam visíveis.",
-    "saved": "Preferência guardada", "echec": "Falhou, tenta de novo", "donneesEffacees": "Os teus dados foram apagados. Só falhou o fecho do teu acesso: será concluído à mão, não tens de repetir nada. Também nos podes escrever.", "emailExiste": "Este endereço já é usado por outra conta.", "gererAbo": "Gerir a minha subscrição",
+    "saved": "Preferência guardada", "echec": "Falhou, tenta de novo", "donneesEffacees": "Os teus dados foram apagados. Só falhou o fecho do teu acesso: será concluído à mão, não tens de repetir nada. Também nos podes escrever.", "emailExiste": "Este endereço já é usado por outra conta.", "gererAbo": "Gerir a minha subscrição", "contact": "Contacto", "contactD": "Uma pergunta, um problema, um pedido sobre os teus dados: escreve-nos para",
   },
 };
 
@@ -153,11 +152,22 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
   // de la page Ajouter des amis), « securite » (l'enregistrement de sortie, sans contact
   // d'urgence). Lu après le montage : au rendu serveur, l'onglet par défaut, sans écart
   // d'hydratation.
+  //
+  // ⚠️ SUIVI À CHAQUE NAVIGATION, PAS SEULEMENT AU MONTAGE (17/12/2026) : l'entrée « Supprimer mon
+  // compte » du menu Plus mène ici depuis les Réglages eux-mêmes ; lu une seule fois, le lien
+  // changeait l'adresse sans ouvrir l'onglet Compte.
+  const ongletDemande = useSearchParams()?.get("onglet") ?? null;
   useEffect(() => {
-    const o = new URLSearchParams(window.location.search).get("onglet");
-    const cible = o;
+    const cible = ongletDemande;
     if (cible && TABS.some((x) => x.k === cible)) setTab(cible as TabKey);
-  }, []);
+  }, [ongletDemande]);
+  // `#supprimer-compte` (menu Plus) : la zone de suppression est en bas de l'onglet Compte, hors
+  // de l'écran d'un iPhone. On l'amène au milieu une fois l'onglet rendu.
+  useEffect(() => {
+    if (tab !== "compte" || window.location.hash !== `#${ANCRE_SUPPRESSION}`) return;
+    const id = requestAnimationFrame(() => document.getElementById(ANCRE_SUPPRESSION)?.scrollIntoView({ block: "center" }));
+    return () => cancelAnimationFrame(id);
+  }, [tab, ongletDemande]);
   // Sur téléphone, la ligne d'onglets défile : l'onglet ouvert par un lien (« Konto », le
   // dernier) restait hors de l'écran, et rien ne disait où l'on était. On l'y ramène.
   const railRef = useRef<HTMLElement>(null);
@@ -173,6 +183,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
     try {
       const url = new URL(window.location.href);
       url.searchParams.set("onglet", k);
+      url.hash = "";
       window.history.replaceState(window.history.state, "", url);
     } catch { /* adresse non modifiable : l'onglet s'ouvre quand même */ }
   };
@@ -199,7 +210,8 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
   const [sessionReminders, setSessionReminders] = useState(boolPref("sessionReminders", true));
   const [weeklyDigest, setWeeklyDigest] = useState(boolPref("weeklyDigest", true));
   const [recoveryAlerts, setRecoveryAlerts] = useState(boolPref("recoveryAlerts", true));
-  const [coachTips, setCoachTips] = useState(boolPref("coachTips", true));
+  // « Conseils du coach » (coachTips) retiré de l'écran le 17/12/2026 : la préférence
+  // n'était lue nulle part, l'interrupteur ne commandait rien. L'API l'accepte encore.
   // Ligues, communauté, compte privé, activités : tout est dans l'onglet « Confidentialité »
   // (ControlesConfidentialite, 29/11/2026).
   // ⚠️ L'interrupteur REVIENT EN ARRIÈRE si le serveur refuse (relecture du 29/11/2026) :
@@ -322,7 +334,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
     widgetMdp.current?.reinitialiser(); // un jeton ne sert qu'une fois
     if (!rep?.ok || !j?.ok) {
       if (j?.error === "actuel_requis") setAUnMdp(true);
-      if (j?.error === "captcha_refuse") return toast.error(AUTH_L.captcha.refuse, { duration: 8000 });
+      if (j?.error === "captcha_refuse") return toast.error(messageCaptcha(AUTH_L.captcha, "refuse"), { duration: 8000 });
       return toast.error(messageRefusMotDePasse(j?.error, M) ?? M.echec, { duration: 8000 });
     }
     toast.success(t("toast.pwdOk")); setPwd(""); setPwd2(""); setPwdActuel("");
@@ -383,7 +395,10 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
         // il n'y a rien à refaire. On dit ce qui est fait et ce qui reste (le compte de
         // connexion, supprimé à la main par l'éditeur).
         if (!j.ok) toast.error(lt("donneesEffacees"), { duration: 12000 });
-        await deconnexion(); router.push("/login"); }
+        // Compte entièrement supprimé : la page de connexion le DIT (`?compte=supprime`) au lieu
+        // de laisser la personne devant un formulaire vide, sans savoir si c'est fait (17/12/2026).
+        // Les deux sorties réussies effacent aussi les parcours gardés sur l'appareil.
+        await deconnexion({ compteSupprime: true }); router.push(j.ok ? "/login?compte=supprime" : "/login"); }
       else { toast.error(messageApi(j, lang, lt("echec")), { duration: 12000 }); setDeleting(false); }
     } catch { toast.error(lt("echec")); setDeleting(false); }
   };
@@ -542,7 +557,6 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                   <ToggleRow label={lt("np.session")} desc={lt("np.sessionD")} on={sessionReminders} onToggle={() => togglePref("sessionReminders", !sessionReminders, setSessionReminders)} />
                   <ToggleRow label={lt("np.digest")} desc={lt("np.digestD")} on={weeklyDigest} onToggle={() => togglePref("weeklyDigest", !weeklyDigest, setWeeklyDigest)} />
                   <ToggleRow label={lt("np.recovery")} desc={lt("np.recoveryD")} on={recoveryAlerts} onToggle={() => togglePref("recoveryAlerts", !recoveryAlerts, setRecoveryAlerts)} />
-                  <ToggleRow label={lt("np.coach")} desc={lt("np.coachD")} on={coachTips} onToggle={() => togglePref("coachTips", !coachTips, setCoachTips)} />
                 </div>
               </Card>
 
@@ -644,17 +658,28 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
               <Card title={(ACCORD_IA[lang as Lang] ?? ACCORD_IA.fr).titre}>
                 <AccordIA lang={lang as Lang} etat={etatIA} variante="reglage" />
               </Card>
+
+              {/* Une adresse pour nous joindre, sans quitter l'appli (17/12/2026) : source unique,
+                  l'identité de l'éditeur (`lib/brand/editeur`). */}
+              <Card title={lt("contact")}>
+                <p className="text-sm text-zinc-600">
+                  {lt("contactD")}{" "}
+                  <a href={`mailto:${EDITEUR.email}`} className="font-semibold text-emerald-700 underline underline-offset-2">{EDITEUR.email}</a>
+                </p>
+              </Card>
               </PanneauReglages>
 
               <PanneauReglages danger>
 
               <Card title={t("set.danger.title")} desc={t("set.danger.desc")}>
-                <div>
+                <div id={ANCRE_SUPPRESSION} className="scroll-mt-24">
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-500" strokeWidth={1.75} />
                     <div className="flex-1">
                       <div className="text-sm font-semibold text-red-800">{t("set.danger.delete")}</div>
-                      <p className="mt-0.5 text-xs text-red-600"><b>{motSuppression(lang)}</b> {t("set.danger.confirm")}</p>
+                      {/* « Tape DELETE pour confirmer » : le verbe manquait (« DELETE to confirm »). Le mot
+                          reste en gras, à sa place dans la phrase de chaque langue. */}
+                      <p className="mt-0.5 text-xs text-red-600">{t("set.danger.confirm").split("{mot}")[0]}<b>{motSuppression(lang)}</b>{t("set.danger.confirm").split("{mot}")[1] ?? ""}</p>
                       {/* ⚠️ UN ABONNEMENT PRIS DANS L'APPLI DES STORES NE S'ARRÊTE PAS AVEC LE COMPTE
                           (02/12/2026). `/api/account/delete` résilie l'abonnement Stripe ; Apple et
                           Google, eux, gardent la main sur le leur. Sans cette phrase, quelqu'un

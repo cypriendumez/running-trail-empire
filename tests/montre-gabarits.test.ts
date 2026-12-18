@@ -42,14 +42,15 @@ const Q = QUALITE_T.fr, P = PLAN_T.fr, D = DOUBLE_T.fr;
 const ECH = 20, RAC = 10;
 const qualite = (corps: string) => P.qualiteDetail(ECH, corps, RAC, false, false, false);
 
-type Etape = { ligne: string; sec: number | null; km: number | null; label: string; pace: boolean; hr: boolean };
+type Etape = { ligne: string; sec: number | null; km: number | null; mtr: number | null; label: string; pace: boolean; hr: boolean };
 /** Les étapes que la montre reçoit, avec leur durée (s) — `null` pour une distance. */
 function etapes(description: string): Etape[] {
   return description.split("\n").filter((l) => l.startsWith("- ")).map((ligne) => {
-    const m = ligne.match(/^- (?:(\d+)(m|s)|(\d+(?:\.\d+)?)km) (.*)$/);
+    // « 80mtr » : des MÈTRES (syntaxe d'intervals.icu), jamais 80 minutes.
+    const m = ligne.match(/^- (?:(\d+)(m|s)|(\d+(?:\.\d+)?)km|(\d+)mtr) (.*)$/);
     assert.ok(m, `étape illisible : ${ligne}`);
     const sec = m[1] ? Number(m[1]) * (m[2] === "m" ? 60 : 1) : null;
-    return { ligne, sec, km: m[3] ? Number(m[3]) : null, label: m[4], pace: /\bpace\b/.test(ligne), hr: /\bHR\b/.test(ligne) };
+    return { ligne, sec, km: m[3] ? Number(m[3]) : null, mtr: m[4] ? Number(m[4]) : null, label: m[5], pace: /\bpace\b/.test(ligne), hr: /\bHR\b/.test(ligne) };
   });
 }
 /** Le CORPS : tout sauf l'échauffement et le retour au calme. */
@@ -237,6 +238,40 @@ async function main() {
     assert.ok(montre(P.veilleTitre, P.veilleDetail, "Récup Récup Veille de course"));
     assert.ok(montre(P.avantVeilleTitre, P.avantVeilleDetail, "Récup Récup Affûtage"));
     assert.ok(montre("Marche/course", P.mcContinu(20), "Marche/course"));
+  });
+
+  await test("veille de course : 20 min au total comme le texte (plus 15 + 10 + 10), les 3 lignes droites de 80 m à la fin", () => {
+    // Défaut du 17/12/2026 : la veille partait en 35 min (échauffement et retour au calme du
+    // profil ajoutés autour d'un « corps » de 10 min), et sans ses lignes droites.
+    for (const marque of ["Garmin", "Coros"]) {
+      const e = montre(P.veilleTitre, P.veilleDetail, "Récup Récup Veille de course", 17, marque)!;
+      const lignes = e.filter((x) => /Ligne droite/.test(x.label));
+      assert.equal(lignes.length, 3, `${marque} : lignes droites reçues :\n${e.map((x) => x.ligne).join("\n")}`);
+      assert.ok(lignes.every((x) => x.mtr === 80 && /^- 80mtr /.test(x.ligne) && !x.pace && !x.hr), `${marque} : une ligne droite n'est pas de 80 m sans cible inventée`);
+      // Le temps chronométré (footing + trots) + ~20 s par ligne droite = 20 min, à la minute près.
+      const total = somme(e.filter((x) => x.sec !== null)) + 3 * 20;
+      assert.ok(Math.abs(total - 20 * 60) <= 60, `${marque} : séance de ${total / 60} min au lieu de 20 :\n${e.map((x) => x.ligne).join("\n")}`);
+      assert.ok(!e.some((x) => /Échauffement|Retour au calme/.test(x.label)), `${marque} : échauffement ajouté à un footing de 20 min`);
+      assert.ok(/Footing/.test(e[0].label) && /Ligne droite|Trot/.test(e[e.length - 1].label), `${marque} : les lignes droites ne sont pas à la fin`);
+    }
+    // Sans lignes droites (effort maximal interdit) : 20 min, d'un seul bloc, en Z1.
+    const sans = montre(P.veilleTitre, P.veilleDetailSansLignes, "Récup Récup Veille de course")!;
+    assert.deepEqual(sans.map((x) => [x.sec, x.hr]), [[20 * 60, true]], sans.map((x) => x.ligne).join("\n"));
+  });
+  await test("avant-veille de course : 30 min comme le texte, plus 35, en Z2 comme « FC Z1-Z2 »", () => {
+    for (const d of [P.avantVeilleDetail, P.avantVeilleDetailSansAllure]) {
+      const e = montre(P.avantVeilleTitre, d, "Récup Récup Affûtage")!;
+      assert.equal(somme(e), 30 * 60, e.map((x) => x.ligne).join("\n"));
+      assert.ok(e.every((x) => /\bZ2 HR\b/.test(x.ligne)), `zone : ${e.map((x) => x.ligne).join("\n")}`);
+    }
+  });
+  await test("cibles de FC mesurées : la veille en plage de récupération, l'avant-veille en plage d'endurance", () => {
+    const cibles = { endurance: { lo: 140, hi: 150 }, recup: { lo: 120, hi: 130 }, plafondFooting: 160, maxMontre: 200 } as unknown as Parameters<typeof buildWorkoutDescription>[8];
+    const lignes = (t: string, d: string, ty: string) => buildWorkoutDescription(t, d, ty, null, 17, 15, 10, "Garmin", cibles)!.description.split("\n").filter((l) => l.startsWith("- "));
+    const veille = lignes(P.veilleTitre, P.veilleDetail, "Récup Récup Veille de course");
+    assert.match(veille[0], /^- Footing très facile 16m 60-65% HR$/, veille.join("\n"));
+    const avant = lignes(P.avantVeilleTitre, P.avantVeilleDetail, "Récup Récup Affûtage");
+    assert.deepEqual(avant, ["- Footing facile 30m 70-75% HR"]);
   });
 
   console.log("\nALLURES");

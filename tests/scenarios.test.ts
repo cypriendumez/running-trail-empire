@@ -173,8 +173,15 @@ for (const { name, ctx } of scenarios) {
     const b = buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, null, ctx.vma, 15, 10);
     if (!b) continue;
     const tot = b.description.split("\n").filter((l) => l.startsWith("- "))
-      .reduce((s2, l) => { const m = l.match(/^- (\d+)([ms])/); return s2 + (m ? Number(m[1]) * (m[2] === "m" ? 60 : 1) : 0); }, 0) / 60;
-    if (tot < 25) fail("séance montre trop courte pour être utile", `${name} → ${d.type} : ${Math.round(tot)} min`);
+      .reduce((s2, l) => { const m = l.match(/^- (\d+)([ms]) /); return s2 + (m ? Number(m[1]) * (m[2] === "m" ? 60 : 1) : 0); }, 0) / 60;
+    // ⚠️ VEILLE ET AVANT-VEILLE DE COURSE (17/12/2026) : leur texte prescrit « N min de footing » au total
+    // (20, 30), sans échauffement ni retour au calme. La montre doit dire N, pas monter à 25 ou 35 :
+    // chaque ligne droite (en distance) compte pour ~20 s.
+    const footingEcrit = /récup/i.test(d.type) ? Number(d.detail.match(/^\s*(\d{1,3})\s*min de footing\b/)?.[1] ?? 0) : 0;
+    if (footingEcrit) {
+      const lignesDroites = b.description.split("\n").filter((l) => /^- \d+mtr Ligne droite/.test(l)).length;
+      if (Math.abs(tot + lignesDroites / 3 - footingEcrit) > 1) fail("veille de course : montre et texte en désaccord", `${name} → ${Math.round(tot)} min pour ${footingEcrit}`);
+    } else if (tot < 25) fail("séance montre trop courte pour être utile", `${name} → ${d.type} : ${Math.round(tot)} min`);
     if (tot > 300) fail("séance montre déraisonnablement longue", `${name} → ${d.type} : ${Math.round(tot)} min`);
   }
   // Une semaine d'affûtage doit être plus légère qu'une semaine normale.
@@ -198,8 +205,11 @@ for (const { name, ctx } of scenarios) {
     const b = buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, null, ctx.vma, 15, 10);
     if (!b) continue;
     const lines = b.description.split("\n").filter((l) => l.startsWith("- "));
-    if (lines.length < 3) fail("séance montre incomplète", `${name} → ${d.type} : ${lines.length} étapes`);
-    for (const l of lines) if (!/^- \d+[ms] /.test(l)) fail("étape montre mal formée", `${name} → ${l}`);
+    // Un footing de veille ou d'avant-veille n'a ni échauffement ni retour au calme : un bloc lui suffit.
+    const footingSeul = /récup/i.test(d.type) && /^\s*\d{1,3}\s*min de footing\b/.test(d.detail);
+    if (lines.length < 3 && !footingSeul) fail("séance montre incomplète", `${name} → ${d.type} : ${lines.length} étapes`);
+    // Une ligne droite part en DISTANCE (80 m) : le texte n'en donne pas la durée.
+    for (const l of lines) if (!/^- \d+[ms] /.test(l) && !/^- \d{2,3}mtr Ligne droite \d+\/\d+ /.test(l)) fail("étape montre mal formée", `${name} → ${l}`);
     const seg = d.detail.toLowerCase().split(/corps[^:]*:/)[1];
     // Sur une séance à répétitions (« 3×10 min »), le premier nombre est la durée d'UNE
     // répétition, pas celle du corps : la comparaison n'a de sens que sur un bloc continu.
@@ -209,7 +219,7 @@ for (const { name, ctx } of scenarios) {
       const site = h ? Number(h[1]) * 60 + Number(h[2] ?? 0) : Number(head.match(/(\d{1,3})\s*min/)?.[1] ?? 0);
       if (site > 0) {
         const body = lines.slice(1, -1).reduce((s, l) => {
-          const m = l.match(/^- (\d+)([ms])/); return s + (m ? Number(m[1]) * (m[2] === "m" ? 60 : 1) : 0);
+          const m = l.match(/^- (\d+)([ms]) /); return s + (m ? Number(m[1]) * (m[2] === "m" ? 60 : 1) : 0);
         }, 0) / 60;
         if (Math.abs(body - site) > 2) fail("site et montre en désaccord", `${name} → ${d.type} : site ${site} min, montre ${Math.round(body)} min`);
       }

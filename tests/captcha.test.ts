@@ -306,8 +306,9 @@ void (async () => {
   await test("l'envoi dit pourquoi il abandonne (bloqueur, délai, page quittée)", () => {
     // Quel message : seul un script BLOQUÉ parle de bloqueur de publicité.
     const src = code("src/components/auth/Turnstile.tsx");
-    assert.match(src, /toast\.error\(bloque \? messages\.indisponible : messages\.delai/, "un simple délai est attribué à un bloqueur de publicité");
-    assert.match(src, /if \(!widget\.current\) \{ toast\.error\(messages\.delai/, "widget absent : l'envoi est abandonné sans un mot");
+    // Depuis le 17/12/2026, le texte passe par `messageCaptcha` (version de l'appli, sans « recharge la page »).
+    assert.match(src, /toast\.error\(messageCaptcha\(messages, bloque \? "indisponible" : "delai"\)/, "un simple délai est attribué à un bloqueur de publicité");
+    assert.match(src, /if \(!widget\.current\) \{ toast\.error\(messageCaptcha\(messages, "delai"\)/, "widget absent : l'envoi est abandonné sans un mot");
     assert.match(src, /if \(abandonne\) \{ toast\.dismiss\(TOAST_CAPTCHA\); return null; \}/, "formulaire quitté pendant l'attente : un message d'échec surgit sur la page suivante");
     assert.match(src, /useEffect\(\(\) => \(\) => a\.abandonner\(\), \[a\]\);/, "au démontage, l'attente reste pendante 15 s");
   });

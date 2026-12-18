@@ -114,8 +114,14 @@ test("le plan déterministe n'est plus présenté comme un « coach IA »", () =
   const hints = [...PROFIL.matchAll(/"f\.expHint": "([^"]*)"/g)].map((m) => m[1]);
   assert.equal(hints.length, 5, "f.expHint introuvable dans les 5 langues");
   for (const h of hints) assert.doesNotMatch(h, /\bIA\b|\bAI\b|KI-/, `« IA » dans f.expHint : ${h}`);
+});
+
+test("aucun interrupteur « Conseils du coach » : la préférence coachTips ne commandait rien", () => {
+  // Défaut du 17/12/2026 : l'interrupteur s'enregistrait mais aucun code ne lisait coachTips.
   const reglages = codeNu("src/components/settings/SettingsView.tsx");
-  for (const m of reglages.matchAll(/"np\.coach": "([^"]*)"/g)) assert.doesNotMatch(m[1], /\bIA\b|\bAI\b|KI-/, `« IA » dans np.coach : ${m[1]}`);
+  assert.ok(/<ToggleRow\b/.test(reglages), "plus aucun ToggleRow : le test ne vise plus le bon écran");
+  assert.doesNotMatch(reglages, /coachTips/, "l'écran des réglages manipule de nouveau coachTips");
+  assert.doesNotMatch(reglages, /"np\.coachD?"/, "la clé np.coach / np.coachD est revenue dans les réglages");
 });
 
 test("« passe sur un chiffre » devient « touche un chiffre pour voir son sens »", () => {

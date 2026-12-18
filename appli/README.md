@@ -23,6 +23,7 @@ compilera sur GitHub. Rien n'est envoyé à Google. Suite et démarches :
 | `ios/App/App.xcodeproj` | Le projet Xcode (Swift Package Manager, pas de CocoaPods) |
 | `ios/App/App/Info.plist` | Langues, textes des autorisations, iPhone seul, portrait |
 | `ios/App/App/xx.lproj/InfoPlist.strings` | Les textes des autorisations en fr, en, de, es, pt |
+| `ios/App/App/PrivacyInfo.xcprivacy` | Le manifeste de confidentialité d'Apple : aucun suivi, les données de la fiche (section 7), l'API à motif requis réellement appelée |
 | `ios/App/App/SceneDelegate.swift` | La fenêtre web, avec le geste « glisser pour revenir » |
 | `ios/App/ExportOptions.plist` | Réglages de l'envoi vers App Store Connect |
 | `store/fiche-app-store.md` | Les textes de la fiche du store et les réponses aux questionnaires d'Apple |
@@ -32,6 +33,8 @@ compilera sur GitHub. Rien n'est envoyé à Google. Suite et démarches :
 | `store/fiche-google-play.md` | La fiche Google Play, les formulaires de la Play Console et ce qui reste à faire |
 | `../.github/workflows/appli-android.yml` | Contrôle à chaque pull request, AAB signé à la demande, sur une machine ubuntu de GitHub |
 | `scripts/adresse-android.cjs` | Crochet `capacitor:copy:after` : retire la barre finale de l'adresse dans la copie Android (sinon Capacitor retombe en silence sur l'ancien pont, ouvert aux iframes) |
+| `scripts/gps-pendant-utilisation.cjs` | Crochet `capacitor:update:before` : corrige le module GPS installé par `npm ci` pour qu'il ne demande que « Pendant l'utilisation », jamais « Toujours » |
+| `scripts/signer-archive.sh` | Signe l'archive non signée comme Xcode (cadres embarqués d'abord, puis l'appli) et la contrôle ; lancé par les deux tâches du flux iPhone |
 | `.gitignore` | Aucune clé, aucun compte de service, aucun `google-services.json` dans le dépôt public |
 
 Ne sont **pas** dans git (reconstruits par `npx cap sync ios`) : `node_modules/`,
@@ -133,6 +136,41 @@ Chacun est gardé par `tests/appli-native.test.ts` (qui rejoue aussi la page de 
   fenêtre web inutile (guide « Updating to 8.5 » de Capacitor).
 - **Geste « retour »** (`FenetrePacevo`) : l'appli n'a ni barre d'adresse ni bouton Retour ;
   c'est le seul chemin pour revenir d'une page hors de Pacevo (autorisation intervals.icu).
+- **Position « Pendant l'utilisation » seulement, jamais « Toujours »** (17/12/2026). Le module
+  `@capacitor-community/background-geolocation` 1.3.2 demandait « Toujours » dès qu'une sortie
+  démarrait (`backgroundMessage`), et tentait de monter un accord déjà donné. Il n'en a pas
+  besoin : avec « Pendant l'utilisation », une sortie lancée au premier plan continue d'être
+  suivie écran verrouillé (`allowsBackgroundLocationUpdates`, `UIBackgroundModes` = location),
+  avec la pilule bleue (documentation de Core Location). Le module vient de npm et le paquet Swift
+  le compile depuis `node_modules` : le crochet `scripts/gps-pendant-utilisation.cjs`
+  (`capacitor:update:before`, donc à chaque `npx cap sync`) le corrige après chaque `npm ci`.
+  Capacitor lance ses crochets lui-même : `npm ci --ignore-scripts` ne les empêche pas, et un
+  échec de ce crochet arrête la synchro. Il ne reconnaît que le texte exact de la 1.3.2 : une
+  autre version fait échouer la synchro, à relire avant de compiler. Le flux relit le module
+  après la synchro et cherche `requestAlwaysAuthorization` dans l'appli compilée. Info.plist et
+  les cinq `InfoPlist.strings` n'ont donc plus de phrase pour « Toujours », et la phrase de
+  « Pendant l'utilisation » dit le suivi écran verrouillé.
+- **Manifeste de confidentialité** (`PrivacyInfo.xcprivacy`, 17/12/2026) : aucun suivi, aucun
+  domaine de suivi ; les données de la section 7 de `store/fiche-app-store.md`, toutes liées au
+  compte, avec ses finalités (« App Functionality », et « Analytics » là où la fiche le dit).
+  API à motif requis : `UserDefaults` (motif CA92.1) seulement, appelée par PurchasesHybridCommon
+  (module d'achat RevenueCat, compilé dans l'appli) ; les sources iOS des autres modules et de
+  l'appli n'en appellent aucune (relu le 17/12/2026). Capacitor, Cordova et RevenueCat portent
+  leurs propres manifestes. À relire à chaque montée de version d'un module, avec le formulaire
+  « Confidentialité de l'app » d'App Store Connect, qui doit dire la même chose.
+- **Signature de l'archive** (`scripts/signer-archive.sh`, 17/12/2026) : l'archive est construite
+  sans signature, puis signée « ad hoc » de l'intérieur vers l'extérieur, comme Xcode : chaque
+  cadre embarqué (`Frameworks/*.framework` : Capacitor, Cordova) d'abord, puis l'appli avec ses
+  droits. Signer l'appli seule laissait les cadres sans signature, et `codesign --verify --deep`
+  ne le voyait pas (essai sur une appli factice) : chaque cadre est vérifié à part. Le contrôle
+  des pull requests construit la même archive Release et la signe par le même script, sans
+  secret : un défaut de signature apparaît dès la pull request.
+- **Aucun lien vers Pacevo en nouvel onglet** (17/12/2026). Capacitor iOS confie à Safari toute
+  nouvelle fenêtre (`target="_blank"`, `window.open`), pacevo.fr compris
+  (`WebViewDelegationHandler`, `createWebViewWith`) : la page y perd la session, et une page
+  tarifs y montrerait le paiement du site. Un lien interne passe par `cibleLien`
+  (`src/lib/natif/liens.ts`), qui retire la cible dans l'appli ; `tests/appli-native.test.ts`
+  recense chaque lien en nouvel onglet et chaque `window.open` de `src/`.
 
 ## Ce que le site fait autrement dans l'appli
 
@@ -203,6 +241,8 @@ Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyan
     le tracé couvre toute la sortie (pas de ligne droite sur la partie écran éteint), la durée est
     la vraie, et la petite pilule bleue de position s'est affichée pendant la sortie. Après
     « Arrêter », plus de pilule. Noter aussi si les annonces vocales parlaient écran verrouillé.
+    La demande de position ne propose que « Pendant l'utilisation » (jamais « Toujours »), et
+    Réglages → Pacevo → Position n'affiche pas « Toujours » coché après la sortie.
 16. Notifications : Réglages → Notifications → « Activer » ; la demande d'iOS s'affiche, puis
     « Activées ». Une ligne apparaît dans `push_natifs`. Tant que « Conseils du coach IA » est
     éteint dans le profil, une phrase sous le bouton dit de l'allumer : l'allumer (sans cet
@@ -226,8 +266,9 @@ Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyan
   `src/lib/push/natif.ts` → jeton gardé par `/api/push/natif` dans `push_natifs` → envoi à
   Apple par `src/lib/push/apns.ts`, appelé par `envoyerPush` (aujourd'hui pour « plan prêt »
   seulement). Il faut encore : la capacité Push Notifications sur l'identifiant de l'appli, la
-  clé APNs et les variables `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_P8` sur Vercel, la table
-  (`supabase/migrations/050_push_natifs.sql`, à exécuter à la main). TestFlight et l'App Store
+  clé APNs et les variables `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_P8` sur Vercel (la table
+  `push_natifs`, `supabase/migrations/050_push_natifs.sql`, existe : exécutée par Cyprien le
+  03/12/2026). TestFlight et l'App Store
   utilisent l'environnement de production d'Apple ; `APNS_ENV=sandbox` seulement pour une
   construction installée depuis Xcode. Pari du flux : l'archive non signée reçoit le droit
   `aps-environment` par une signature locale, contrôlée ; l'export le garde-t-il ? À voir à
@@ -257,16 +298,19 @@ Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyan
 - **Liens universels** (ouvrir l'appli depuis un lien pacevo.fr) : pas encore. Il faut
   l'identifiant d'équipe Apple pour le fichier `apple-app-site-association` ET le droit
   « Associated Domains » dans l'appli, ce qui oblige à revoir l'envoi sans signature du flux.
-- **Manifeste de confidentialité** (`PrivacyInfo.xcprivacy`) : pas encore ajouté ; à trancher
-  au premier envoi, selon ce qu'App Store Connect réclame.
+- **Manifeste de confidentialité** : ajouté le 17/12/2026 (voir « Les réglages »). Seul l'envoi
+  à App Store Connect dira s'il manque une API à motif requis dans un module (Apple l'écrit par
+  e-mail, ou refuse l'envoi) ; le rapport de confidentialité de Xcode (Organizer → archive →
+  « Generate Privacy Report ») se relit sur un Mac avec Xcode.
 - La documentation de Capacitor dit de `server.url` qu'il n'est « pas prévu pour la
   production ». C'est pourtant le principe même de cette coquille : choix assumé, à réexaminer
   si Apple refuse l'appli pour ce motif.
 
 ## Suite du chantier
 
-1. Première compilation réelle : le contrôle du flux GitHub, qui part à la pull request apportant
-   ce dossier. Corriger ce qu'il révèle, regarder ses captures.
+1. Première compilation réelle : faite. Le contrôle du flux GitHub (compilation, lancement dans un
+   simulateur d'iPhone) est au vert depuis le 03/12/2026, dernier passage le 17/12/2026. Il
+   repart à chaque pull request qui touche l'appli : regarder ses captures.
 2. Compte Apple Developer de particulier (choix du 03/12/2026 ; règle 5.1.1(ix) et rendez-vous
    avec Apple avant de soumettre : `store/fiche-app-store.md`, section 1). Puis fiche de l'app,
    demande d'accès à l'API et clé d'API App Store Connect, fusion du flux dans main, premier

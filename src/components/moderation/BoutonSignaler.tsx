@@ -132,6 +132,10 @@ function FenetreSignalement({ type, id, d, fermer }: { type: TypeContenu; id: st
             </div>
           </form>
         )}
+        {/* Apple 1.2 : un moyen de joindre l'éditeur, visible là où l'on signale. */}
+        <p className="mt-4 border-t border-zinc-100 pt-3 text-center text-xs text-zinc-500">
+          {d.contact} <a href={`mailto:${EDITEUR.email}`} className="font-semibold text-zinc-700 underline underline-offset-2">{EDITEUR.email}</a>
+        </p>
       </div>
     </div>
   );

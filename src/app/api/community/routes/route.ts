@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
+import { verdictGrossierete } from "@/lib/social/moderation";
 
 // GET /api/community/routes?sport=course  → liste des parcours partagés (connecté seulement)
 //
@@ -53,6 +54,15 @@ export async function POST(req: NextRequest) {
   }
   if (!["course", "trail", "velo", "marche"].includes(sport)) {
     return NextResponse.json({ error: "Sport invalide" }, { status: 400 });
+  }
+
+  // ⚠️ UN PARCOURS PARTAGÉ EST LU PAR TOUS (17/12/2026, audit Apple 1.2) : nom, description,
+  // région et ville passaient sans le filtre des grossièretés, contrairement au Club.
+  const vParcours = verdictGrossierete([name, description, region, city].filter((x) => typeof x === "string").join("\n"));
+  if (!vParcours.propre) {
+    return NextResponse.json({ error: vParcours.mot
+      ? `Parcours refusé : « ${vParcours.mot} » n'a pas sa place ici.`
+      : "Parcours refusé : il contient une grossièreté.", motif: "grossierete" }, { status: 422 });
   }
 
   // ⚠️ AUCUNE MESURE INVENTÉE (audit du 08/11/2026) : `|| 0` publiait « D+ 0 m » ou « 0 min »

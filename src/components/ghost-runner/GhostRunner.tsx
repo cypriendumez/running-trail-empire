@@ -27,7 +27,8 @@ import { useFuseau } from "@/lib/time/FuseauProvider";
 import dynamic from "next/dynamic";
 const CarteDirect = dynamic(() => import("./CarteDirect").then((m) => m.CarteDirect), { ssr: false });
 import { sauverEnCours, lireEnCours, effacerEnCours, mettreEnAttente, vautEnregistrement, INTERVALLE_SAUVEGARDE_MS, type CourseEnCours } from "@/lib/courses/horsLigne";
-import { avancer, intensite, idPartage, lienSuivi, lienSms, messageAlerte, messageDepart, type EtatVeille } from "@/lib/courses/veille";
+import { fermerCanal } from "@/lib/courses/canalPartage";
+import { avancer, intensite, idPartage, traceADiffuser, lienSuivi, lienSms, messageAlerte, messageDepart, type EtatVeille } from "@/lib/courses/veille";
 import { createClient } from "@/lib/supabase/client";
 import { calquesDisponibles, fondsDisponibles, type CalqueCarte, type FondCarte, type IdCalque, type IdFond } from "@/lib/courses/fondsCarte";
 import { sortiesDepuis, type ParcoursDate } from "@/lib/courses/mesParcours";
@@ -178,6 +179,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   /** L'identifiant du partage en cours (`/suivre/<id>`), ou null si on ne partage pas. */
   const [partageId, setPartageId] = useState<string | null>(null);
   const partageCanalRef = useRef<{ send: (m: unknown) => void; unsubscribe: () => void } | null>(null);
+  /** Le client qui a ouvert le canal : c'est lui qui le retire à l'arrêt (`fermerCanal`). */
+  const partageClientRef = useRef<ReturnType<typeof createClient> | null>(null);
   /** L'état de la veille : calme → choc → alerte. */
   const veilleRef = useRef<EtatVeille>({ phase: "calme" });
   const [chocDetecte, setChocDetecte] = useState(false);
@@ -501,22 +504,36 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
    * la page publique `/suivre/<id>` écoute déjà (événement `pos`). Rien de nouveau à
    * apprendre côté spectateur, et aucun compte à créer de son côté.
    */
-  function demarrerPartage(): string {
+  function demarrerPartage(): string | null {
+    // Sans générateur sûr (`idPartage` rend null), pas de lien plutôt qu'un lien devinable : la
+    // course démarre quand même, sans partage (audit du 17/12/2026).
     const id = idPartage();
+    if (!id) return null;
     setPartageId(id);
     try {
-      const canal = createClient().channel(`run-${id}`, { config: { broadcast: { self: false } } });
+      const client = createClient();
+      const canal = client.channel(`run-${id}`, { config: { broadcast: { self: false } } });
+      // Un proche qui ouvre le lien en cours de route demande le tracé (`req`) : il reçoit ce qui
+      // est déjà parcouru, sans les 200 premiers mètres (`traceADiffuser`), comme sur la Carte.
+      canal.on("broadcast", { event: "req" }, () => {
+        void canal.send({ type: "broadcast", event: "route", payload: { coordinates: traceADiffuser(trackRef.current.map(([lat, lng]) => ({ lat, lng }))) } });
+      });
       canal.subscribe();
+      partageClientRef.current = client;
       partageCanalRef.current = canal as unknown as { send: (m: unknown) => void; unsubscribe: () => void };
     } catch { /* sans réseau, le lien existe quand même : il s'animera dès le retour */ }
     return id;
   }
 
+  /** À l'arrêt, le canal est RETIRÉ du client (`removeChannel`), pas seulement désabonné. */
   function arreterPartage() {
-    try { partageCanalRef.current?.unsubscribe(); } catch { /* déjà fermé */ }
+    void fermerCanal(partageClientRef.current, partageCanalRef.current);
     partageCanalRef.current = null;
+    partageClientRef.current = null;
     setPartageId(null);
   }
+  // En quittant l'écran sans « Arrêter » : le canal se ferme aussi.
+  useEffect(() => () => { void fermerCanal(partageClientRef.current, partageCanalRef.current); }, []);
 
   /** Prépare le SMS au contact d'urgence (départ ou alerte) et l'ouvre d'un geste. */
   function prevenirContact(corps: string) {
@@ -899,7 +916,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     // qu'on veut (message, WhatsApp…). Le réserver aux comptes ayant rempli le contact
     // d'urgence, c'était priver du partage ceux qui en ont le plus besoin — ceux qui
     // n'ont rien configuré.
-    if (typeof window !== "undefined") setDepartPret(lienSuivi(window.location.origin, idp));
+    if (!idp) toast.error(d["veille.partageImpossible"]);
+    else if (typeof window !== "undefined") setDepartPret(lienSuivi(window.location.origin, idp));
     speak(libre ? tg("sp.startLibre", { p: formatPace(paceLibre) }) : tg("sp.start", { t: formatTime(targetTime), p: formatPace(targetPace) }));
 
     // GPS réel si disponible (téléphone/montre), sinon mode démo.

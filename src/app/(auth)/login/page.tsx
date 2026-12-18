@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState , useId} from "react";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, type TurnstileRef } from "@/components/auth/Turnstile";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -49,6 +49,14 @@ export default function LoginPage() {
   const L = (AUTH[lang] ?? AUTH.fr).login;
   const A = (AUTH[lang] ?? AUTH.fr).aide;
   const C = (AUTH[lang] ?? AUTH.fr).captcha;
+
+  // Ce qui vient de se passer AILLEURS (17/12/2026) : compte supprimé (Réglages), mot de passe
+  // changé (lien du mail, ouvert dans le navigateur). Lu après le montage : pas d'écart d'hydratation.
+  const [annonce, setAnnonce] = useState<string | null>(null);
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    setAnnonce(p.get("compte") === "supprime" ? L.compteSupprime : p.get("mdp") === "change" ? L.mdpChange : null);
+  }, [L]);
 
   // Surface une erreur renvoyée par /auth/callback ou /auth/confirm
   useEffect(() => {
@@ -100,10 +108,15 @@ export default function LoginPage() {
     const brut = message.toLowerCase();
     if (brut.includes("not confirmed")) return { cas: "a_confirmer" };
     if (brut.includes("invalid")) {
+      // ⚠️ UN JETON CAPTCHA NEUF (17/12/2026) : la route l'exige (énumération des comptes), et celui
+      // de la connexion vient d'être consommé par GoTrue. Sans jeton : le message générique, rien de plus.
+      const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, null, C) : null;
+      if (CLE_TURNSTILE && !jeton) return { cas: "message", texte: messageErreurConnexion(message, L) };
       const r = await fetch("/api/auth/statut", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, ...(jeton ? { captcha: jeton } : {}) }),
       }).catch(() => null);
+      widget.current?.reinitialiser();
       if (r?.status === 429) return { cas: "message", texte: L.errRate };
       const s = r?.ok ? ((await r.json().catch(() => null)) as StatutCompte | null) : null;
       if (s?.compte === "aucun") return { cas: "aucun_compte" };
@@ -129,7 +142,7 @@ export default function LoginPage() {
     // Un jeton ne sert qu'une fois : on en redemande un pour l'essai suivant, réussi ou non.
     widget.current?.reinitialiser();
     if (error && (error as { code?: string }).code === "captcha_failed") {
-      setAide({ cas: "message", texte: C.refuse });
+      setAide({ cas: "message", texte: messageCaptcha(C, "refuse") });
       setLoading(false);
       return;
     }
@@ -178,6 +191,10 @@ export default function LoginPage() {
           <h1 className="text-2xl font-semibold text-zinc-900">{L.title}</h1>
           <p className="text-zinc-500 text-sm mt-1">{L.subtitle}</p>
         </div>
+
+        {annonce && (
+          <p role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{annonce}</p>
+        )}
 
         {/* Les mêmes boutons que sur l'inscription (composant partagé). */}
         <BoutonsOAuth lang={lang} separateur />

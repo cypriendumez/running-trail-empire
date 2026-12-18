@@ -373,12 +373,18 @@ async function main() {
 
   console.log("\nLA COQUILLE IPHONE (appli/)");
 
-  await test("Info.plist et les 5 langues : arrière-plan « location » seul, et la phrase de l'autorisation « Toujours »", () => {
-    const plist = brut("appli/ios/App/App/Info.plist");
+  await test("Info.plist et les 5 langues : arrière-plan « location » seul, et la phrase de « Pendant l'utilisation » (plus de « Toujours » depuis le 17/12/2026)", () => {
+    // Le suivi écran verrouillé tourne avec « Pendant l'utilisation » : le module GPS est corrigé
+    // pour ne plus demander « Toujours » (appli/scripts/gps-pendant-utilisation.cjs, gardé par
+    // tests/appli-native.test.ts), et la phrase de « Toujours » a quitté l'appli.
+    const plist = brut("appli/ios/App/App/Info.plist").replace(/<!--[\s\S]*?-->/g, "");
     assert.match(plist, /<key>UIBackgroundModes<\/key>\s*<array>\s*<string>location<\/string>\s*<\/array>/);
-    assert.match(plist, /<key>NSLocationAlwaysAndWhenInUseUsageDescription<\/key>\s*<string>[^<]{40,}<\/string>/);
+    assert.doesNotMatch(plist, /NSLocationAlways/, "l'appli déclare de nouveau une autorisation « Toujours »");
+    assert.match(plist, /<key>NSLocationWhenInUseUsageDescription<\/key>\s*<string>[^<]{40,}<\/string>/);
     for (const l of ["fr", "en", "de", "es", "pt"]) {
-      assert.match(brut(`appli/ios/App/App/${l}.lproj/InfoPlist.strings`), /"NSLocationAlwaysAndWhenInUseUsageDescription" = "[^"]{40,}";/, `langue ${l}`);
+      const strings = brut(`appli/ios/App/App/${l}.lproj/InfoPlist.strings`);
+      assert.match(strings, /"NSLocationWhenInUseUsageDescription" = "[^"]{40,}";/, `langue ${l}`);
+      assert.doesNotMatch(strings, /NSLocationAlways/, `langue ${l} : phrase de « Toujours » revenue`);
     }
   });
 
@@ -407,11 +413,16 @@ async function main() {
   });
 
   await test("le flux remet les droits dans l'archive non signée et échoue s'ils manquent", () => {
+    // Depuis le 17/12/2026, la signature est dans un script commun aux deux tâches du flux
+    // (appli/scripts/signer-archive.sh, détaillé et rejoué par tests/appli-native.test.ts).
     const y = brut(".github/workflows/appli-ios.yml");
-    const i = y.indexOf('codesign --force --sign - --entitlements App/App.entitlements "$APP"');
+    const i = y.indexOf('bash ../../scripts/signer-archive.sh "$APP" App/App.entitlements', y.indexOf("Pacevo.xcarchive"));
     assert.ok(i > -1, "archive sans droits : aucune notification n'arriverait");
     assert.ok(i < y.indexOf("xcodebuild -exportArchive"), "droits remis après l'export");
-    assert.match(y, /if ! codesign -d --entitlements - "\$APP" 2>\/dev\/null \| grep -q "aps-environment"; then\s*echo "::error::[^"]*"\s*exit 1/);
+    const sh = brut("appli/scripts/signer-archive.sh");
+    assert.match(sh, /codesign --force --sign - --timestamp=none --entitlements "\$DROITS" "\$APP"/);
+    assert.match(sh, /plutil -convert xml1 -o "\$DROITS" "\$DROITS_SOURCE"/);
+    assert.match(sh, /if ! codesign -d --entitlements - "\$APP" 2>\/dev\/null \| grep -q "aps-environment"; then\s*echo "::error::[^"]*"\s*exit 1/);
   });
 
   await test("la table : jeton unique, RLS avec politique, aucun « drop »", () => {

@@ -84,12 +84,12 @@ test("le seuil de choc est franc, et l'intensité se lit en g", () => {
 
 test("l'identifiant de partage est imprévisible et ne dit rien de l'athlète", () => {
   const vus = new Set<string>();
-  for (let i = 0; i < 500; i++) vus.add(idPartage());
+  for (let i = 0; i < 500; i++) vus.add(idPartage() ?? "");
   assert.equal(vus.size, 500, "deux identifiants de partage identiques en 500 tirages");
-  for (const id of [...vus].slice(0, 20)) assert.match(id, /^[a-z0-9]{9}$/, `identifiant mal formé : ${id}`);
-  // Sans crypto (vieux navigateur), on tire quand même quelque chose d'aléatoire.
-  assert.match(idPartage(null), /^[a-z0-9]{9}$/);
-  assert.notEqual(idPartage(null), idPartage(null));
+  // 17/12/2026 (audit App Store) : 22 signes (≥ 16 exigés), plus 9.
+  for (const id of [...vus].slice(0, 20)) assert.match(id, /^[a-z0-9]{22}$/, `identifiant mal formé : ${id}`);
+  // Sans générateur sûr, PAS de lien : `Math.random` n'est plus un repli pour le seul secret du suivi GPS.
+  assert.equal(idPartage(null), null);
 });
 
 test("les messages disent qui, où, et quoi faire — et ne dépassent pas un SMS raisonnable", () => {

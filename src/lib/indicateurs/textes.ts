@@ -140,7 +140,7 @@ const FR = {
     conseilPrecisionFacile: "Il manque une séance de qualité : ajoute du seuil ou de la VMA une fois par semaine.",
     conseilAssiduite: "Vise des créneaux fixes : la régularité construit plus que les grosses semaines isolées.",
     conseilRecup: "Ta récupération est le maillon faible : sommeil et jours sans course font partie de l'entraînement.",
-    pourquoi: "La discipline prédit la progression mieux que le volume : courir facile la plupart du temps, régulièrement, et récupérer, c'est ce que font les coureurs qui progressent sans se blesser.",
+    pourquoi: "La discipline prédit la progression mieux que le volume : courir facile la plupart du temps, régulièrement, et récupérer, c'est ce que font les coureurs qui progressent dans la durée.",
   },
   objectif: {
     titre: "Objectif principal",
@@ -365,7 +365,7 @@ const EN: Textes = {
     conseilPrecisionFacile: "A quality session is missing: add threshold or intervals once a week.",
     conseilAssiduite: "Aim for fixed time slots: consistency builds more than big isolated weeks.",
     conseilRecup: "Recovery is your weak link: sleep and days off running are part of training.",
-    pourquoi: "Discipline predicts progress better than volume: running easy most of the time, regularly, and recovering is what runners who improve without injury do.",
+    pourquoi: "Discipline predicts progress better than volume: running easy most of the time, regularly, and recovering is what runners who keep improving over time do.",
   },
   objectif: {
     titre: "Main goal",
@@ -588,7 +588,7 @@ const DE: Textes = {
     conseilPrecisionFacile: "Es fehlt eine Qualitätseinheit: Ergänze einmal pro Woche Schwelle oder Intervalle.",
     conseilAssiduite: "Plane feste Zeiten: Regelmäßigkeit bringt mehr als einzelne große Wochen.",
     conseilRecup: "Die Erholung ist dein Schwachpunkt: Schlaf und laufreie Tage gehören zum Training.",
-    pourquoi: "Disziplin sagt Fortschritt besser voraus als Umfang: meist locker, regelmäßig laufen und erholen — so verbessern sich Läufer ohne Verletzung.",
+    pourquoi: "Disziplin sagt Fortschritt besser voraus als Umfang: meist locker, regelmäßig laufen und erholen — so verbessern sich Läufer auf Dauer.",
   },
   objectif: {
     titre: "Hauptziel",
@@ -811,7 +811,7 @@ const ES: Textes = {
     conseilPrecisionFacile: "Falta una sesión de calidad: añade umbral o series una vez por semana.",
     conseilAssiduite: "Busca horarios fijos: la regularidad construye más que semanas grandes aisladas.",
     conseilRecup: "La recuperación es tu punto débil: el sueño y los días sin correr forman parte del entrenamiento.",
-    pourquoi: "La disciplina predice el progreso mejor que el volumen: correr suave la mayor parte del tiempo, con regularidad, y recuperar es lo que hacen quienes mejoran sin lesionarse.",
+    pourquoi: "La disciplina predice el progreso mejor que el volumen: correr suave la mayor parte del tiempo, con regularidad, y recuperar es lo que hacen quienes mejoran a largo plazo.",
   },
   objectif: {
     titre: "Objetivo principal",
@@ -1034,7 +1034,7 @@ const PT: Textes = {
     conseilPrecisionFacile: "Falta uma sessão de qualidade: acrescenta limiar ou séries uma vez por semana.",
     conseilAssiduite: "Procura horários fixos: a regularidade constrói mais do que semanas grandes isoladas.",
     conseilRecup: "A recuperação é o teu ponto fraco: o sono e os dias sem correr fazem parte do treino.",
-    pourquoi: "A disciplina prevê o progresso melhor do que o volume: correr leve a maior parte do tempo, com regularidade, e recuperar é o que fazem os corredores que progridem sem se lesionar.",
+    pourquoi: "A disciplina prevê o progresso melhor do que o volume: correr leve a maior parte do tempo, com regularidade, e recuperar é o que fazem os corredores que progridem de forma duradoura.",
   },
   objectif: {
     titre: "Objetivo principal",

@@ -5,6 +5,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import type { Lang } from "@/lib/i18n/translations";
 import { LOCALE, nLoc } from "@/lib/i18n/multi";
 import { FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 
 /**
  * NOTES ET AVIS — le bloc de synthèse, les filtres, et la liste.
@@ -26,7 +27,7 @@ import { FUSEAU_DEFAUT } from "@/lib/time/fuseau";
  * toujours de « tout », et le tri par défaut est le plus RÉCENT — pas le mieux noté.
  * Filtrer les avis négatifs tombe sous la même interdiction que les inventer.
  */
-export type AvisPublie = { note: number; texte: string; auteur: string; at: string; reponse?: string; reponseAt?: string };
+export type AvisPublie = { id?: string; note: number; texte: string; auteur: string; at: string; reponse?: string; reponseAt?: string };
 
 type Tri = "recent" | "haut" | "bas";
 
@@ -192,13 +193,17 @@ export function AvisListe({ avis }: { avis: AvisPublie[] }) {
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           {liste.map((a) => (
-            <article key={`${a.auteur}-${a.at}`} className="rounded-2xl bg-zinc-50 p-5">
+            <article key={a.id ?? `${a.auteur}-${a.at}`} className="rounded-2xl bg-zinc-50 p-5">
               <div className="flex items-start justify-between gap-3">
                 <Etoiles note={a.note} />
                 <time className="shrink-0 text-xs text-zinc-400" dateTime={a.at}>{dateAvis(a.at, lang)}</time>
               </div>
               <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-zinc-800">{a.texte}</p>
-              <p className="mt-3 text-xs font-medium text-zinc-500">{a.auteur}</p>
+              <div className="mt-3 flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-zinc-500">{a.auteur}</p>
+                {/* Apple 1.2 (17/12/2026) : un avis publié se signale. */}
+                {a.id && <BoutonSignaler type="avis" id={a.id} />}
+              </div>
               {/* ⚠️ LA RÉPONSE S'AFFICHE SOUS L'AVIS, JAMAIS À SA PLACE : c'est ce qui rend
                   vraie la promesse « publiés tels qu'ils sont écrits ». Le texte de
                   l'athlète reste intact et vérifiable, la réponse est attribuée. */}

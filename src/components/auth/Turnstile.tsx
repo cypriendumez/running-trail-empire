@@ -3,6 +3,10 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { creerAttenteJeton, type ResultatJeton } from "@/lib/auth/attenteJeton";
+import { estAppliNative } from "@/lib/natif/appli";
+import { AUTH } from "@/components/auth/authI18n";
+import type { Lang } from "@/lib/i18n/translations";
+import { useAppliNative } from "@/lib/natif/useAppli";
 
 /**
  * LE WIDGET CLOUDFLARE TURNSTILE (anti-robots), en sommeil sans clé.
@@ -61,6 +65,8 @@ export type TurnstileRef = {
   caseAffichee: () => boolean;
   /** Amène le widget (et sa case) au milieu de l'écran : sur téléphone, le clavier ou la notification la cachaient. */
   montrer: () => void;
+  /** L'attente a échoué (aucun jeton) : dans l'appli, le widget montre « Réessayer » sous lui. */
+  signalerEchec?: () => void;
 };
 
 /**
@@ -86,7 +92,19 @@ export const ATTENTE_JETON_MS = 15_000;
  */
 export const ATTENTE_CASE_MS = 90_000;
 
-type MessagesCaptcha = { attente: string; cocher: string; indisponible: string; delai: string };
+type TextesAppli = { refuse: string; indisponible: string; delai: string; reessayer: string };
+type MessagesCaptcha = { attente: string; cocher: string; indisponible: string; delai: string; refuse?: string; appli?: TextesAppli };
+
+/**
+ * LE MESSAGE D'ÉCHEC À AFFICHER, DANS L'APPLI OU SUR LE SITE (17/12/2026). Sur le site : « recharge la
+ * page », « désactive ton bloqueur de publicité pour pacevo.fr ». Dans l'appli des stores, ni l'un ni
+ * l'autre n'a de sens (pas de bouton pour recharger, pas de bloqueur) : le texte renvoie au bouton
+ * « Réessayer » du widget. Aussi pour le refus du serveur (`captcha_failed`), lu par les pages.
+ */
+export function messageCaptcha(m: MessagesCaptcha, cle: "refuse" | "indisponible" | "delai"): string {
+  if (estAppliNative() && m.appli) return m.appli[cle];
+  return m[cle] ?? m.delai;
+}
 
 /**
  * LE JETON D'UN ENVOI (29/11/2026, capture de Cyprien sur Safari). Auparavant, un clic sur
@@ -103,7 +121,7 @@ export async function jetonPourEnvoi(
 ): Promise<string | null> {
   // Widget absent (ne devrait pas arriver avec la clé posée) : on le dit, jamais d'abandon muet.
   if (!widget.current && actuel) return actuel;
-  if (!widget.current) { toast.error(messages.delai, { id: TOAST_CAPTCHA, duration: 10000 }); return null; }
+  if (!widget.current) { toast.error(messageCaptcha(messages, "delai"), { id: TOAST_CAPTCHA, duration: 10000 }); return null; }
   const w = widget.current;
   // Cas normal : le jeton, préparé dès l'affichage du formulaire, est là et valable → l'envoi part.
   const frais = w.jetonFrais();
@@ -137,7 +155,7 @@ export async function jetonPourEnvoi(
 
 /** Une attente finie : la case vient d'apparaître → on attend la coche ; sinon, c'est la fin. */
 function suite(w: TurnstileRef, r: ResultatJeton, messages: MessagesCaptcha): Promise<string | null> | string | null {
-  return r.interaction ? attendreLaCase(w, messages) : finir(r, messages);
+  return r.interaction ? attendreLaCase(w, messages) : finir(r, messages, w);
 }
 
 /**
@@ -151,15 +169,16 @@ async function attendreLaCase(w: TurnstileRef, messages: MessagesCaptcha): Promi
   w.montrer();
   const r = await w.attendreJeton(ATTENTE_CASE_MS);
   // Seconde apparition (Cloudflare a renouvelé sa case) : on ne boucle pas, on rend la main.
-  return finir({ ...r, interaction: false }, messages);
+  return finir({ ...r, interaction: false }, messages, w);
 }
 
 /** La fin d'une attente : le jeton, ou le message qui dit pourquoi on abandonne. */
-function finir({ jeton, bloque, abandonne }: ResultatJeton, messages: Pick<MessagesCaptcha, "indisponible" | "delai">): string | null {
+function finir({ jeton, bloque, abandonne }: ResultatJeton, messages: MessagesCaptcha, w?: TurnstileRef): string | null {
   if (jeton) { toast.dismiss(TOAST_CAPTCHA); return jeton; }
   // Le formulaire a disparu pendant l'attente : rien à dire, surtout pas sur la page suivante.
   if (abandonne) { toast.dismiss(TOAST_CAPTCHA); return null; }
-  toast.error(bloque ? messages.indisponible : messages.delai, { id: TOAST_CAPTCHA, duration: 10000 });
+  w?.signalerEchec?.();
+  toast.error(messageCaptcha(messages, bloque ? "indisponible" : "delai"), { id: TOAST_CAPTCHA, duration: 10000 });
   return null;
 }
 
@@ -204,6 +223,9 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
     // 0 : le widget invisible du départ. Chaque relance (`relancer`) le recrée, visible.
     const [relances, setRelances] = useState(0);
     const relance = useRef(false);
+    // Dans l'appli : une attente a échoué → « Réessayer » sous le widget (jamais « recharge la page »).
+    const appli = useAppliNative();
+    const [echec, setEchec] = useState(false);
     const attente = useRef<ReturnType<typeof creerAttenteJeton> | null>(null);
     attente.current ??= creerAttenteJeton();
     const a = attente.current;
@@ -235,6 +257,7 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
       },
       caseAffichee: () => a.caseAffichee(),
       montrer: () => boite.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }),
+      signalerEchec: () => setEchec(true),
     }), [publier, a]);
 
     useEffect(() => {
@@ -276,7 +299,32 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
       };
     }, [langue, publier, a, relances]);
 
+    /**
+     * « RÉESSAYER » (appli des stores, 17/12/2026) : recrée le widget, visible, et repart de zéro —
+     * script redemandé s'il ne s'était pas chargé. C'est ce que « recharge la page » obtenait, sans
+     * quitter un formulaire déjà rempli. Une personne qui le touche veut voir le widget : la règle
+     * « une seule relance automatique par page » ne s'y applique pas.
+     */
+    const reessayer = () => {
+      setEchec(false);
+      toast.dismiss(TOAST_CAPTCHA);
+      relance.current = true;
+      setRelances((n) => n + 1);
+    };
+
     if (!CLE_TURNSTILE) return null;
-    return <div ref={boite} className="flex justify-center empty:hidden" />;
+    const R = (AUTH[(langue ?? "fr") as Lang] ?? AUTH.fr).captcha.appli;
+    return (
+      <>
+        <div ref={boite} className="flex justify-center empty:hidden" />
+        {appli && echec && (
+          <div className="flex justify-center">
+            <button type="button" onClick={reessayer} className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-semibold text-zinc-800 active:bg-zinc-100">
+              {R.reessayer}
+            </button>
+          </div>
+        )}
+      </>
+    );
   },
 );
