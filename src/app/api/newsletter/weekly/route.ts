@@ -11,7 +11,7 @@ import { mentionChronometrage, lienChronometrageDuLien, SOURCE_CHRONOMETRAGE } f
 import { RUBRIQUES_LETTRE } from "@/lib/news/rubriques";
 import { motsDuTitre } from "@/lib/news/alaune";
 import { preparerSelection, publiable, MINIMUM_ARTICLES, type Item } from "@/lib/newsletter/selection";
-import { lireEdition } from "@/lib/newsletter/edition";
+import { lireEdition, validerEdition, type LectureEdition } from "@/lib/newsletter/edition";
 import { aujourdhui } from "@/lib/time/fuseau";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { envoyerEmail } from "@/lib/email/envoyer";
@@ -49,11 +49,36 @@ import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 // Le plafond n'appartient pas à cette route : c'est celui du résumeur. Un plafond local
 // aurait pu le dépasser sans erreur — et les articles en trop disparaissaient du rendu.
 
-export async function GET(req: Request) {
+const autorise = (req: Request) => {
   const secret = req.headers.get("authorization")?.replace("Bearer ", "");
-  if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  return !!process.env.CRON_SECRET && secret === process.env.CRON_SECRET;
+};
+
+export async function GET(req: Request) {
+  if (!autorise(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  return envoyerLettre(req, null);
+}
+
+/**
+ * L'ÉDITION APPORTÉE PAR L'ACTION GITHUB (18/12/2026). La lettre lisait l'édition de @Gazette
+ * sur raw.githubusercontent.com : un dépôt PRIVÉ y répond 404, et la lettre serait partie
+ * sans le choix du rédacteur, en disant seulement « aucune édition publiée ». L'action, qui
+ * a accès au dépôt même privé, envoie donc le fichier dans le corps de la requête. Le corps
+ * passe par la MÊME validation que la lecture en ligne : il ne peut que réordonner.
+ */
+export async function POST(req: Request) {
+  if (!autorise(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const brut = await req.text();
+  if (brut.length > 64_000) return NextResponse.json({ error: "édition trop longue" }, { status: 413 });
+  let json: unknown = null;
+  try { json = brut.trim() ? JSON.parse(brut) : null; } catch { json = null; }
+  const lecture: LectureEdition = json === null
+    ? { edition: null, raison: "édition envoyée illisible ou vide" }
+    : validerEdition(json, aujourdhui("Europe/Paris"));
+  return envoyerLettre(req, lecture);
+}
+
+async function envoyerLettre(req: Request, editionFournie: LectureEdition | null) {
   // ── L'APERÇU : toute la chaîne, sauf l'envoi ─────────────────────────────────
   // `?apercu=fr` (ou en, de, es, pt) construit la lettre exactement comme le lundi —
   // collecte, une, rubriques, résumés, traduction — et la RENVOIE au lieu de l'envoyer.
@@ -82,7 +107,7 @@ export async function GET(req: Request) {
   // @Gazette ; son édition (`lib/newsletter/edition`) ne fait que réordonner ces candidats.
   // Une édition absente ou refusée ne bloque rien : la lettre part avec son propre ordre,
   // et la réponse (journal de l'action GitHub) dit pourquoi.
-  const lecture = await lireEdition(aujourdhui("Europe/Paris"));
+  const lecture = editionFournie ?? await lireEdition(aujourdhui("Europe/Paris"));
   const { parRubrique, une, sujetsUne, dejaALaUne, texteUne, mediasUne, recents, echecSemaine, pannes } =
     await preparerSelection({ base: BASE, edition: lecture.edition });
   // ⚠️ Une collecte en échec ne coûte que sa rubrique (elle retombe sur le fil), mais elle ne

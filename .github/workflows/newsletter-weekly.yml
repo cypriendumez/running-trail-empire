@@ -43,8 +43,21 @@ concurrency:
 jobs:
   envoyer:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 10
     steps:
+      # L'édition de @Gazette se lit dans le dépôt, pas sur raw.githubusercontent.com : un dépôt
+      # PRIVÉ y répond 404 (18/12/2026). Seul le fichier de l'édition est récupéré.
+      - name: Récupérer l'édition de @Gazette
+        uses: actions/checkout@v4
+        # Un checkout raté ne doit pas priver les abonnés de la lettre : on retombe sur la lecture en ligne.
+        continue-on-error: true
+        with:
+          sparse-checkout: ops/gazette
+          sparse-checkout-cone-mode: true
+          persist-credentials: false
+
       - name: Envoyer le résumé
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
@@ -54,9 +67,17 @@ jobs:
             echo "::error::CRON_SECRET manquant dans les secrets du dépôt."
             exit 1
           fi
-          reponse=$(curl -sS --max-time 120 -w '\n%{http_code}' \
-            -H "Authorization: Bearer ${CRON_SECRET}" \
-            "https://pacevo.fr/api/newsletter/weekly")
+          # Une édition présente part dans le corps (POST) ; sans elle, la route lit en ligne (GET).
+          if [ -s ops/gazette/edition.json ]; then
+            reponse=$(curl -sS --max-time 120 -w '\n%{http_code}' -X POST \
+              -H "Authorization: Bearer ${CRON_SECRET}" -H "Content-Type: application/json" \
+              --data-binary @ops/gazette/edition.json \
+              "https://pacevo.fr/api/newsletter/weekly")
+          else
+            reponse=$(curl -sS --max-time 120 -w '\n%{http_code}' \
+              -H "Authorization: Bearer ${CRON_SECRET}" \
+              "https://pacevo.fr/api/newsletter/weekly")
+          fi
           corps=$(printf '%s' "$reponse" | sed '$d')
           code=$(printf '%s' "$reponse" | tail -n1)
           echo "HTTP ${code}"
