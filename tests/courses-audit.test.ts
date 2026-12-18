@@ -335,6 +335,37 @@ test("DATAtourisme : l'import et la reprise des dates écrivent la mention, et s
   assert.match(nu("src/components/races/RacesHub.tsx"), /mentionDATAtourisme\(/, "la fiche de l'application ne cite plus le créateur");
 });
 
+test("commune ou nom illisible (U+FFFD, import du 08/12/2026) : constat à relire, jamais réparé au jugé", () => {
+  const a = L({ name: "LUCHON ANETO TRAIL", city: "Bagn\uFFFD\uFFFDres-de-Luchon", department: "Haute-Garonne", distance_km: 42, type: "trail_m" });
+  const r = controleCourse(a, [a]);
+  assert.deepEqual(r.constats.map((c) => c.code), ["texte.illisible"]);
+  assert.match(r.constats[0].detail, /city/);
+  assert.ok(!r.ops.some((o) => o.action === "modifier" && "city" in o.champs), "la ville ne se devine pas");
+  const n = L({ name: "Trail des Hautes-Vosges \uFFFD", city: "Le Ménil", department: "Vosges", distance_km: 30, type: "trail_m" });
+  assert.match(controleCourse(n, [n]).constats.find((c) => c.code === "texte.illisible")?.detail ?? "", /name/);
+  const ok = L({ name: "Trail Barèges - Pic du Midi", city: "Barèges", department: "Hautes-Pyrénées", distance_km: 26, type: "trail_m" });
+  assert.ok(!controleCourse(ok, [ok]).constats.some((c) => c.code === "texte.illisible"), "un accent juste n'est pas illisible");
+});
+test("DATAtourisme : une fiche au nom ou à la commune illisible n'est pas importée (doublons du 08/12/2026)", () => {
+  const ligne = { Categories_de_POI: "https://schema.org/SportsEvent", Nom_du_POI: "Trail des Hautes-Vosges 14 km", Periodes_regroupees: "2027-03-06<->2027-03-06",
+    Code_postal_et_commune: "88160#Le M\uFFFD\uFFFDnil", Contacts_du_POI: "#https://trail-hautes-vosges.example", Createur_de_la_donnee: "OT des Ballons", Date_de_mise_a_jour: "2026-07-11" };
+  assert.equal(evenementCourse(ligne, "2026-12-14"), null, "commune illisible importée");
+  assert.equal(evenementCourse({ ...ligne, Nom_du_POI: "Trail des Hautes-Vosges 14 km \uFFFD", Code_postal_et_commune: "88160#Le Ménil" }, "2026-12-14"), null, "nom illisible importé");
+  assert.equal(evenementCourse({ ...ligne, Code_postal_et_commune: "88160#Le Ménil" }, "2026-12-14")?.commune, "Le Ménil", "la fiche lisible doit passer");
+});
+
+test("fiches illisibles et opérations non appliquées : comptées et signalées, jamais en silence (relecture du 14/12/2026)", () => {
+  const nu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
+  const imp = nu("scripts/datatourisme-importer.ts");
+  assert.match(imp, /texteIllisible\(r\.Nom_du_POI\) \|\| texteIllisible\(r\.Code_postal_et_commune\)/, "l'importeur ne compte plus les fiches illisibles");
+  assert.match(imp, /if \(illisibles\.length\) console\.log\(`::warning::/, "les fiches illisibles ne sont plus signalées");
+  assert.match(imp, /illisibles: illisibles\.length/, "le résumé de l'import ne dit plus combien de fiches sont illisibles");
+  const cor = nu("scripts/courses-corriger.ts");
+  assert.match(cor, /else if \(x\.count === 0\) \{ const e = [^\n]*console\.log\("  écartée", e\)/, "une ligne non touchée à l'écriture n'est plus journalisée");
+  assert.match(cor, /if \(ok < modifs\.length \|\| retires < retraits\.length\)\s*console\.log\(`::warning::/, "les opérations non appliquées ne sont plus signalées");
+  // Un fichier déjà appliqué est rejoué chaque mardi : ses écartées attendues ne doivent pas déclencher l'avertissement.
+  assert.doesNotMatch(cor, /::warning::[^\n]*ecartees\.length|ecartees\.length\)\s*console\.log\(`::warning::/, "avertissement à chaque rejeu d'un fichier déjà appliqué");
+});
 test("garde-fous des scripts d'écriture, ancrés au site d'appel", () => {
   const nu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
   for (const f of ["scripts/datatourisme-importer.ts", "scripts/datatourisme-dates.ts"])

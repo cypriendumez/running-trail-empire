@@ -373,6 +373,9 @@ export function controleCourse(l: LigneAudit, freres: readonly LigneAudit[], mem
     else ops.push({ id: l.id, action: "modifier", code: "nom.espaces", champs: { name: propre }, avant: { name: l.name }, raison: `« ${l.name} »` });
   }
   if (nomParasite(l.name)) ops.push({ id: l.id, action: "retirer", code: "nom.parasite", raison: "texte de navigation repris d'une page de calendrier", ligne: resume(l) });
+  // Texte illisible : à relire, jamais réparé au jugé (la lettre perdue ne se devine pas).
+  const illisibles = (["name", "city"] as const).filter((k) => texteIllisible(l[k]));
+  if (illisibles.length) constats.push({ id: l.id, code: "texte.illisible", detail: `${resume(l)} : ${illisibles.join(" et ")} contient le caractère de remplacement U+FFFD` });
 
   // Le nom annonce un semi ou un marathon que l'événement n'a pas : à relire, jamais deviné.
   const n = forme(l.name);
@@ -381,6 +384,15 @@ export function controleCourse(l: LigneAudit, freres: readonly LigneAudit[], mem
     constats.push({ id: l.id, code: "distance.semi_absent", detail: `${resume(l)} : formats ${kms.join(", ")} km` });
   return { ops, constats };
 }
+
+/**
+ * UN TEXTE MAL DÉCODÉ. Vu le 14/12/2026 : l'import DATAtourisme du 08/12 a écrit
+ * « Bagn‹?›‹?›res-de-Luchon » et « Le M‹?›‹?›nil » (caractère de remplacement U+FFFD à la place
+ * des lettres accentuées). Ces villes n'étant dans aucun référentiel, l'audit restait muet,
+ * et le rapprochement par commune de l'import ne reconnaissait plus les courses déjà au
+ * catalogue : 9 lignes mal décodées, dont des doublons.
+ */
+export const texteIllisible = (v: unknown) => String(v ?? "").includes("\uFFFD");
 
 /** « Janvier 2026 CarteFévrier 2026Mars 2026… » : le menu d'un calendrier pris pour un nom. */
 export function nomParasite(nom: unknown): boolean {

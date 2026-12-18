@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { lireCsv, evenementCourse, lignesDT, attributionDT } from "../src/lib/races/datatourisme";
 import { motsDistinctifs } from "../src/lib/races/resultatsSite";
+import { texteIllisible } from "../src/lib/races/auditCatalogue";
 import { seuil, arreterSiDepasse } from "./garde-fous";
 
 const ECRIRE = process.argv.includes("--ecrire");
@@ -25,8 +26,12 @@ const ville = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/
 async function main() {
   const lignes = lireCsv(readFileSync(fichier, "utf8"));
   const tete = lignes[0];
-  const evts = lignes.slice(1).map((l) => Object.fromEntries(tete.map((c, i) => [c, l[i] ?? ""])))
-    .map((r) => evenementCourse(r, aujourdhui)).filter((e): e is NonNullable<typeof e> => !!e);
+  const fiches = lignes.slice(1).map((l) => Object.fromEntries(tete.map((c, i) => [c, l[i] ?? ""])));
+  const evts = fiches.map((r) => evenementCourse(r, aujourdhui)).filter((e): e is NonNullable<typeof e> => !!e);
+  // Les fiches sportives au nom ou à la commune illisibles (U+FFFD) sont refusées par
+  // `evenementCourse` : on les COMPTE et on le dit, sinon un fichier mal décodé tarirait l'import en silence.
+  const illisibles = fiches.filter((r) => /SportsEvent/.test(r.Categories_de_POI ?? "") && (texteIllisible(r.Nom_du_POI) || texteIllisible(r.Code_postal_et_commune)));
+  if (illisibles.length) console.log(`::warning::DATAtourisme : ${illisibles.length} fiche(s) sportive(s) au nom ou à la commune illisible(s), non importée(s) : ${illisibles.slice(0, 5).map((r) => `${r.Nom_du_POI} (${String(r.Code_postal_et_commune ?? "").split("|")[0]})`).join(" ; ")}`);
 
   const parVille = new Map<string, string[][]>(); const sources = new Set<string>();
   for (let p = 0; ; p++) {
@@ -45,7 +50,7 @@ async function main() {
   const nouveaux = evts.filter((e) => !deja(e.nom, e.commune));
   const maintenant = new Date().toISOString();
   const aInserer = nouveaux.flatMap((e) => lignesDT(e, maintenant)).filter((l) => !sources.has(String(l.source_id)));
-  console.log(JSON.stringify({ manifestations: lignes.length - 1, coursesStrictes: evts.length, dejaAuCatalogue: evts.length - nouveaux.length, nouveauxEvenements: nouveaux.length, lignes: aInserer.length }, null, 1));
+  console.log(JSON.stringify({ manifestations: lignes.length - 1, illisibles: illisibles.length, coursesStrictes: evts.length, dejaAuCatalogue: evts.length - nouveaux.length, nouveauxEvenements: nouveaux.length, lignes: aInserer.length }, null, 1));
   for (const e of nouveaux) console.log(`  ${e.date} ${e.nom} (${e.commune}, ${e.departement.nom}) ${e.kms.join("/")} km — ${e.site.slice(0, 50)}`);
   if (!ECRIRE) { console.log("(à blanc — rien écrit)"); return; }
   arreterSiDepasse([{ quoi: "lignes à insérer", n: aInserer.length, max: MAX_AJOUTS }]);
