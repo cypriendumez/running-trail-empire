@@ -147,6 +147,20 @@ Dans cet ordre :
 API Géo, data.gouv.fr), ses conditions se relisent et se notent (page, date) ; une ligne sans page ni date = aucun
 appel de données à ce service.
 
+**Astuces de recherche (14/12/2026)** :
+- Toute la recherche data.gouv.fr tient dans UN script qui enchaîne les mots de la liste ci-dessus, page par page,
+  et garde le JSON de chaque jeu (`license`, organisation et badge `certified`, `last_modified`, `harvest.domain`,
+  ressources) : 706 jeux en 19 mots, 400 sous licence acceptée et absents du catalogue. Filtrer ensuite par titre
+  (exclure stationnement, comptage, location de vélos, PPR « boucle de… », accessibilité…).
+- `harvest.domain` dit où le fichier est vraiment servi : un portail de collectivité est souvent refusé par le réseau
+  cloud. Les fichiers déposés sur `static.data.gouv.fr` passent : les traiter en premier.
+- Le champ `checksum` (SHA-1) de chaque ressource se compare au fichier téléchargé (`sha1sum`) : preuve que le
+  fichier lu est celui que le producteur a publié ; la SHA-256 du dossier de preuves s'ajoute.
+- Lire la `description` du jeu avant le fichier : « issues du site … », « association », « base Data ES »,
+  « PDIPR », « GR » suffisent souvent à classer le jeu (tiers ou PR) sans rien télécharger.
+- Les conditions de l'API Géo ne sont pas dans le HTML de https://geo.api.gouv.fr/faq mais dans le script de la page
+  (`_next/static/chunks/pages/faq-*.js`).
+
 **Un producteur qui ne publie aucune date de mise à jour** : pas d'import (la Licence Ouverte exige la date dans
 l'attribution, et on ne la fabrique pas) ; la source va en « Pistes » avec la question à lui poser.
 
