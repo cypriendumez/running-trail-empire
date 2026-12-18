@@ -1903,7 +1903,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ JAMAIS UN TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026) : `pains` = les douleurs
   // déclarées encore actives. Le test attend qu'elle soit passée, et le motif comme la consigne le disent.
   // ⚠️ NI PRÈS D'UNE COURSE (10 jours avant, récupération, jours qui suivent ; 17/12/2026) : même règle que le
-  // verrou du coach (`testVmaAttendLaCourse`), au jour du coureur. Le motif disait « refais un test VMA » à J-2.
+  // verrou du coach (`testVmaAttendLaCourseAutour` : jour du coureur et lendemain). Le motif disait « refais un test VMA » à J-2.
   const courseProcheTest = testVmaAttendLaCourseAutour({ prochaineCourse: prochaineCourseVue, derniereCoursePassee: derniereCoursePasseeVue, recuperation: recup }, todayStr);
   const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente, douleurActive: pains.length > 0,
     enReprise: !!(repriseIntensite || marcheSortie), courseProche: courseProcheTest });
