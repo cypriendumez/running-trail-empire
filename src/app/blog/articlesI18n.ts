@@ -36,6 +36,70 @@ export type TraductionArticle = {
 /** langue → slug → texte traduit. Partiel : ce qui manque retombe sur le français. */
 export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticle>>> = {
   en: {
+    "seuil-lactique-pourquoi-le-coach-le-vise": {
+      chapo:
+        "Your plan says \"threshold pace\", \"sub-threshold\", \"zone 2\". Behind those words lies a physiological boundary, twenty-five ways of defining it, and a precise reason why your plan targets it.",
+      avertissement:
+        "A maximal exercise test, with or without lactate sampling, is not a trivial exercise, and this article is no substitute for medical advice. If you have a history of heart problems, if you are coming back after a long break, or if intense effort brings on chest pain, faintness or unusual breathlessness, talk to a doctor before scheduling threshold sessions.",
+      blocs: [
+        {
+          h: "The threshold is two breakpoints, not one",
+          p: [
+            "The review by Faude and colleagues (2009) gives the framework for it: the aerobic-anaerobic transition. During an incremental test, blood lactate rises exponentially, and two breakpoints follow one another.",
+            "The first is the intensity at which lactate begins to rise above its baseline value. The second is the highest intensity at which production and elimination remain in equilibrium — the maximal lactate steady state, or MLSS. Its abstract does not settle which of the two deserves the name \"threshold\": it presents them as the two bounds of a single transition.",
+            "That same review located 25 different threshold concepts, sorted into three families: those that fix an arbitrary blood lactate value, those that look for the first rise above baseline, and those that aim at the MLSS or at a distinct change in slope. \"Your threshold\", then, is first of all one definition out of twenty-five. In Pacevo, the vocabulary is settled by the code: the first threshold bounds easy endurance, the second gives the pace of threshold sessions.",
+          ],
+        },
+        {
+          h: "Why the threshold, and at which distances",
+          p: [
+            "Because the blood lactate response predicts performance well — but not at every distance. The review by Denadai and Greco (2022) sorts them out. In well-trained runners of homogeneous level, over 1500 m it is the velocity associated with VO2max that \"seems\" to predict performance best, not lactate; over 3000 m, that velocity and the blood lactate response together.",
+            "For the long events — 5000 m, 10,000 m, marathon, ultramarathon — the authors hedge: the blood lactate response \"seems\" to be the main predictor. And in the same abstract they state a limit that tempers the previous sentence: for the 800 m and for the ultramarathon, no body of evidence is accumulating in homogeneous groups of well-trained runners.",
+            "The link with \"the threshold\" runs through there: thresholds are derived from that curve, as Faude recalls. And across 32 studies examining the relationship between thresholds and endurance performance, the overwhelming majority report strong linear correlations, and particularly for running.",
+          ],
+        },
+        {
+          h: "Why not simply a percentage of max heart rate",
+          p: [
+            "That is the question put by the review of Jamnick and colleagues (2020), and its answer is harsh. Prescribing intensity from a fixed percentage of a maximal anchor — VO2max, HRmax, the maximum work rate of an incremental test — has little merit for provoking the disturbances specific to a given exercise domain. That review covers exercise in general, not only running.",
+            "What it retains, cautiously: there is \"some evidence\" supporting the validity of the first lactate threshold, the gas exchange threshold and the ventilatory threshold for separating the moderate domain from the heavy domain. For the next boundary, the one separating heavy from severe, it judges the evidence weak for most commonly used methods, with the exception of critical power and critical speed.",
+            "Keep the conclusion as it stands: percentages of a maximum come off badly, and for the upper boundary only critical power and critical speed escape that verdict — the latter being the one Pacevo uses as its measured threshold. The review states its limit: an acute response does not settle what the long-term adaptations will be, and training studies are needed to decide.",
+          ],
+        },
+        {
+          h: "A boundary researchers do not place in the same spot",
+          p: [
+            "If you are after a single value, the literature will not give you one. The article by Jones and colleagues (2019) examines the two candidates for the title of maximal metabolic steady state: MLSS and critical power, often treated as synonymous.",
+            "They are not. Methodological differences mean MLSS falls at a somewhat lower power or running speed, and that exercise at critical power is sustainable for no more than roughly 20 to 30 minutes. The authors argue the opposite of the common view: it is MLSS, as defined, that underestimates the actual maximal metabolic steady state.",
+            "\"Your\" threshold pace, then, has no single value: it depends on the method, and two recognised methods do not land in the same place.",
+          ],
+        },
+        {
+          h: "How the people who do this for a living train",
+          p: [
+            "The systematic review by Casado and colleagues (2022) gathered ten articles on highly trained and elite middle- and long-distance runners. The dominant pattern there is pyramidal: volume decreases from zone 1 — at or below the first threshold — towards zone 2, between the two thresholds, then towards zone 3, above the second.",
+            "Note how those zones are bounded: by the two thresholds, ventilatory or lactate (2 and 4 mmol/L). In those studies of elite runners, sessions at the second threshold and sessions in zone 3 were each used at least once per week.",
+            "The review notes that marathoners lean pyramidal and 1500 m runners lean polarized. Its conclusion, though, is a recommendation, not an observation: traditional periodization on a hard day, easy day basis, and a shift from pyramidal — used in the preparatory and precompetitive periods — towards polarized in competition.",
+          ],
+        },
+        {
+          h: "What the studies do not show",
+          p: [
+            "The superiority of one distribution over another is far less established than you hear. The meta-analysis by Silva Oliveira and colleagues (2024) pools 17 studies and 437 participants to compare the polarized distribution with the others.",
+            "Its positive result is narrow: an advantage on VO2peak, a standardized mean difference of 0.24 (95% CI: 0.01 to 0.48), and only in interventions shorter than twelve weeks (0.40) and in highly trained athletes (0.46).",
+            "On the rest, nothing demonstrated. Time trial: -0.01 (-0.28 to 0.25). Time to exhaustion: 0.30 (-0.20 to 0.79). Speed or power at the second threshold: 0.04 (-0.21 to 0.29). Anyone selling you a distribution as a secret is selling you something other than the literature.",
+          ],
+        },
+        {
+          h: "What Pacevo does with the threshold",
+          p: [
+            "The app does not manufacture your threshold for want of a measurement. Measurement comes before estimation: a lactate test you enter drives your paces for 180 days; failing that, the critical velocity from intervals.icu, fitted to your actual efforts; and only failing that, 86% of your maximal aerobic speed.",
+            "Threshold volume is accumulated below it: long blocks are held about 8 seconds per kilometre slower than threshold pace, and only the short intervals touch the real threshold. The double threshold — two sessions on the same day — is offered only from 90 km per week and four years of running.",
+            "Lastly, the threshold doubles as a diagnosis: if your critical velocity falls below 86% of your maximal aerobic speed, where the plan expects 88 to 92%, it ranks the threshold among your limiting factors — plenty of engine, not yet the ability to hold it. And when a lactate test is in force, easy pace stays at least 10 seconds per kilometre below the first threshold. These margins, floors and percentages are house guardrails: they come from the code, not from the publications cited.",
+          ],
+        },
+      ],
+    },
     "courir-dans-le-froid-et-la-nuit": {
       chapo:
         "Over a marathon, air temperature weighs more than any other climatic parameter, and it is above the optimum that speeds fall and withdrawal rates rise. The cold side, it does not describe. What it does document in winter lies elsewhere: your airways, and, once darkness falls, being recognised by a driver.",

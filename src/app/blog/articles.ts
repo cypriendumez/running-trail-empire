@@ -1478,6 +1478,106 @@ export const ARTICLES: Article[] = [
       },
     ],
   },
+  // ══════════════════════════════════════════════════════════════════════════
+  {
+    slug: "seuil-lactique-pourquoi-le-coach-le-vise",
+    cle: "p19",
+    maj: "14 décembre 2026",
+    chapo:
+      "Ton plan écrit « allure seuil », « sous-seuil », « zone 2 ». Derrière ces mots il y a une frontière physiologique, vingt-cinq façons de la définir, et une raison précise pour laquelle ton plan la vise.",
+    avertissement:
+      "Un test à l'effort maximal, avec ou sans prélèvement de lactate, n'est pas un exercice anodin, et cet article ne remplace pas un avis médical. Si tu as un antécédent cardiaque, si tu reprends après une longue interruption, ou si un effort intense te provoque douleur thoracique, malaise ou essoufflement inhabituel, parles-en à un médecin avant de programmer des séances au seuil.",
+    blocs: [
+      {
+        h: "Le seuil, ce sont deux ruptures, pas une",
+        p: [
+          "La revue de Faude et ses collègues (2009) en donne le cadre : la transition aérobie-anaérobie. Lors d'un test progressif, le lactate sanguin s'élève de façon exponentielle, et deux points de rupture se succèdent.",
+          "Le premier est l'intensité à laquelle le lactate commence à monter au-dessus de sa valeur de base. Le second est l'intensité la plus élevée à laquelle production et élimination restent en équilibre — le maximal lactate steady state, ou MLSS. Son résumé ne tranche pas lequel des deux mérite le nom de « seuil » : il les présente comme les deux bornes d'une même transition.",
+          "La même revue a recensé 25 concepts de seuil différents, rangés en trois familles : ceux qui fixent une lactatémie arbitraire, ceux qui cherchent la première élévation au-dessus de la base, et ceux qui visent le MLSS ou un changement net de pente. « Ton seuil », c'est donc d'abord une définition parmi vingt-cinq. Dans Pacevo, le vocabulaire est fixé par le code : le seuil 1 borne l'endurance facile, le seuil 2 donne l'allure des séances au seuil.",
+        ],
+      },
+      {
+        h: "Pourquoi lui, et à quelles distances",
+        p: [
+          "Parce que la réponse lactique prédit bien la performance — mais pas à toutes les distances. La revue de Denadai et Greco (2022) fait le tri. Chez des coureurs bien entraînés de niveau homogène, sur 1500 m c'est la vitesse associée à la VO2max qui « semble » le mieux prédire, pas le lactate ; sur 3000 m, cette vitesse et la réponse lactique ensemble.",
+          "Pour les épreuves longues — 5000 m, 10 000 m, marathon, ultra — les auteurs prennent des précautions : la réponse lactique « semble » en être le principal prédicteur. Et ils posent, dans le même résumé, une limite qui tempère la phrase précédente : pour le 800 m et pour l'ultra, aucun faisceau de preuves ne s'accumule chez des coureurs bien entraînés de niveau homogène.",
+          "Le lien avec « le seuil » passe par là : les seuils se tirent de cette courbe, comme le rappelle Faude. Et sur 32 études examinant le lien entre seuils et performance en endurance, la grande majorité rapporte de fortes corrélations linéaires, particulièrement pour la course à pied.",
+        ],
+      },
+      {
+        h: "Pourquoi pas un simple pourcentage de FC max",
+        p: [
+          "C'est la question que pose la revue de Jamnick et ses collègues (2020). Sa réponse est sévère. Prescrire l'intensité à partir d'un pourcentage fixe d'un repère maximal — VO2max, FC max, vitesse maximale d'un test progressif — n'a que peu d'intérêt pour provoquer les perturbations propres à un domaine d'effort donné. Cette revue porte sur l'exercice en général, pas sur la seule course.",
+          "Ce qu'elle retient, prudemment : il existe « quelques éléments » en faveur de la validité du premier seuil lactique, du seuil d'échange gazeux et du seuil ventilatoire pour séparer le domaine modéré du domaine lourd. Pour la frontière suivante, celle qui sépare le lourd du sévère, elle juge les preuves faibles pour la plupart des méthodes courantes, à l'exception de la puissance critique et de la vitesse critique.",
+          "Garde la conclusion telle quelle : les pourcentages d'un maximum en sortent mal, et pour la frontière haute, seules la puissance critique et la vitesse critique échappent à ce verdict — cette dernière étant celle que Pacevo utilise comme seuil mesuré. La revue pose enfin sa limite : une réponse aiguë ne préjuge pas des adaptations à long terme, et il faut des études d'entraînement pour trancher.",
+        ],
+      },
+      {
+        h: "Une frontière que les chercheurs ne situent pas au même endroit",
+        p: [
+          "Si tu cherches une valeur unique, la littérature ne te la donnera pas. L'article de Jones et ses collègues (2019) examine les deux candidats au titre d'état métabolique stable maximal : le MLSS et la puissance critique, souvent traités comme synonymes.",
+          "Ils ne le sont pas. Des différences de méthode font que le MLSS tombe à une puissance ou une vitesse un peu plus basse, et que l'exercice à la puissance critique n'est tenable qu'environ 20 à 30 minutes. Les auteurs y défendent l'inverse de l'opinion courante : c'est le MLSS, tel qu'on le définit, qui sous-estime le véritable état stable maximal.",
+          "« Ton » allure seuil n'a donc pas une valeur unique : elle dépend de la méthode, et deux méthodes reconnues ne tombent pas au même endroit.",
+        ],
+      },
+      {
+        h: "Comment s'entraînent ceux dont c'est le métier",
+        p: [
+          "La revue systématique de Casado et ses collègues (2022) a réuni dix articles sur les coureurs de demi-fond et de fond de très haut niveau. Le schéma dominant y est pyramidal : le volume décroît de la zone 1 — au niveau ou en dessous du premier seuil — vers la zone 2, comprise entre les deux seuils, puis vers la zone 3, au-dessus du second.",
+          "Note comment ces zones sont bornées : par les deux seuils, ventilatoires ou lactiques (2 et 4 mmol/L). Dans ces études d'élites, séances au second seuil et séances en zone 3 ont été employées au moins une fois par semaine chacune.",
+          "La revue relève que les marathoniens tirent vers le pyramidal et les 1500 m vers le polarisé. Sa conclusion, elle, est une recommandation, pas une observation : périodisation traditionnelle en alternance jour dur, jour facile, et bascule du pyramidal — employé en périodes préparatoire et pré-compétitive — vers le polarisé en compétition.",
+        ],
+      },
+      {
+        h: "Ce que les études ne montrent pas",
+        p: [
+          "La supériorité d'une répartition sur une autre est bien moins établie qu'on ne l'entend. La méta-analyse de Silva Oliveira et ses collègues (2024) rassemble 17 études et 437 participants pour comparer la distribution polarisée aux autres.",
+          "Son résultat positif est étroit : un avantage sur la VO2peak, différence moyenne standardisée de 0,24 (IC 95 % : 0,01 à 0,48), et seulement dans les interventions de moins de douze semaines (0,40) et chez les athlètes très entraînés (0,46).",
+          "Sur le reste, rien de démontré. Contre-la-montre : -0,01 (-0,28 à 0,25). Temps limite : 0,30 (-0,20 à 0,79). Vitesse ou puissance au second seuil : 0,04 (-0,21 à 0,29). Qui te vend une répartition comme un secret te vend autre chose que de la littérature.",
+        ],
+      },
+      {
+        h: "Ce que Pacevo fait du seuil",
+        p: [
+          "L'application ne fabrique pas ton seuil faute de mesure. La mesure passe devant l'estimation : un test de lactate saisi pilote les allures pendant 180 jours ; à défaut, la vitesse critique d'intervals.icu, ajustée sur tes efforts réels ; à défaut seulement, 86 % de ta VMA.",
+          "Le volume au seuil se fait en dessous : les blocs longs sont tenus environ 8 secondes au kilomètre plus lentement que l'allure seuil, et seules les fractions courtes touchent le seuil réel. Le double seuil — deux séances le même jour — n'est proposé qu'à partir de 90 km par semaine et quatre ans de pratique.",
+          "Le seuil sert enfin de diagnostic : si ta vitesse critique tombe sous 86 % de ta VMA, là où le plan en attend 88 à 92 %, il le range parmi tes facteurs limitants — de la cylindrée, pas encore la capacité de la tenir. Et quand un test de lactate est en vigueur, l'allure facile reste au moins 10 secondes au kilomètre sous le seuil 1. Ces écarts, planchers et pourcentages sont des garde-fous maison : ils viennent du code, pas des publications citées.",
+        ],
+      },
+    ],
+    sources: [
+      {
+        label:
+          "Faude O et al. Lactate threshold concepts: how valid are they? Sports Med, 2009",
+        url: "https://pubmed.ncbi.nlm.nih.gov/19453206/",
+      },
+      {
+        label:
+          "Denadai BS, Greco CC. Could middle- and long-distance running performance of well-trained athletes be best predicted by the same aerobic parameters? Curr Res Physiol, 2022",
+        url: "https://pubmed.ncbi.nlm.nih.gov/35800136/",
+      },
+      {
+        label:
+          "Jamnick NA et al. An Examination and Critique of Current Methods to Determine Exercise Intensity. Sports Med, 2020",
+        url: "https://pubmed.ncbi.nlm.nih.gov/32729096/",
+      },
+      {
+        label:
+          "Jones AM et al. The maximal metabolic steady state: redefining the 'gold standard'. Physiol Rep, 2019",
+        url: "https://pubmed.ncbi.nlm.nih.gov/31124324/",
+      },
+      {
+        label:
+          "Casado A et al. Training Periodization, Methods, Intensity Distribution, and Volume in Highly Trained and Elite Distance Runners: A Systematic Review. Int J Sports Physiol Perform, 2022",
+        url: "https://pubmed.ncbi.nlm.nih.gov/35418513/",
+      },
+      {
+        label:
+          "Silva Oliveira P et al. Comparison of Polarized Versus Other Types of Endurance Training Intensity Distribution on Athletes' Endurance Performance: A Systematic Review with Meta-analysis. Sports Med, 2024",
+        url: "https://pubmed.ncbi.nlm.nih.gov/38717713/",
+      },
+    ],
+  },
 ];
 
 /** Clé d'article → slug, pour que l'index sache quelles cartes sont cliquables. */
