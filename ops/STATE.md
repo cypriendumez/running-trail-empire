@@ -1,11 +1,21 @@
 # État de l'équipe d'agents Pacevo
 
-*Tenu par `@Nexus`. Mis à jour le 14/12/2026 (routine Direction du lundi, qui remplace le passage du vendredi 11/12 resté sans trace ; relevé par commandes ci-dessous, point de `@Nexus`) ; auparavant le 04/12/2026 vers 6 h (routine Direction : relevé corrigé par `@Atlas`, revérifié par commandes par `@Nexus`) ; auparavant le 27/11/2026 (routine Direction) et le 13/11/2026 à 7 h ; retouché en session le 16/11/2026 (production, PR #47, #51, #54, #55 et #56) et le 19/11/2026 (contrôle des agents : journaux des routines, tâches du Mac, GitHub Actions). Chaque ligne dit ce qui TOURNE VRAIMENT,
+*Tenu par `@Nexus`. Mis à jour le 18/12/2026 (routine Direction du vendredi, relevé par commandes) ; auparavant le 14/12/2026 (routine Direction du lundi, qui remplace le passage du vendredi 11/12 resté sans trace ; relevé par commandes ci-dessous, point de `@Nexus`) ; auparavant le 04/12/2026 vers 6 h (routine Direction : relevé corrigé par `@Atlas`, revérifié par commandes par `@Nexus`) ; auparavant le 27/11/2026 (routine Direction) et le 13/11/2026 à 7 h ; retouché en session le 16/11/2026 (production, PR #47, #51, #54, #55 et #56) et le 19/11/2026 (contrôle des agents : journaux des routines, tâches du Mac, GitHub Actions). Chaque ligne dit ce qui TOURNE VRAIMENT,
 pas ce qui est prévu : un agent écrit dans la constitution mais sans routine planifiée n'existe pas.*
 
 > ⚠️ **Dépôt PUBLIC** (`cypriendumez/running-trail-empire`). Rien de personnel, de comptable ni
 > de sécurité non corrigée ici : mails, factures, papiers, briefings et sauvegardes vivent
 > UNIQUEMENT dans `~/Desktop/Pacevo/` (hors git). `.gitignore` bloque ces dossiers sous `ops/`.
+
+## Relevé du 18/12/2026 (routine Direction, commandes de ce passage)
+
+- **Production** : pacevo.fr sert `716d8558` (`version.json`), la tête de `main` (fusion de #217, le 17/12 à 13 h 36). Pas de retard de code.
+- **PR fusionnées depuis le 14/12** : #198 à #206 et #208 à #217, toutes ouvertes en session par Cyprien. Aucune fermée sans fusion.
+- **PR ouvertes (10)** : #65 (26 j), #66 (25 j), #73 (21 j, branche de ce passage), #112 (19 j), #146 (13 j), #182 (12 j) : file bloquée, en attente de Cyprien depuis plus de 7 jours. Plus #195 (`@Dossard`), #196 (`@Cartographe`), #197 et #207 (Blog, deux PR sur le même article `p19`, verdicts contraires de `@Mercator` sur la photo).
+- **Routines** : passages prouvés par une PR ou un bilan : Cartographe (16/12), Dossard (17/12), Blog (15/12). Aucune trace de Coach, Gazette ni Bugs cette semaine : ni prouvé ni infirmé depuis le cloud.
+- **GitHub Actions** (22 workflows, 5 derniers passages) : tous réussis sauf `newsletter-weekly` : étape « Envoyer le plan de la semaine » en échec le 15/12 à 02:28 UTC (GitHub a lancé le lundi 06:30 UTC un mardi ; la route répond `skippedGlobal`) : **le plan de la semaine du 14/12 n'est parti à personne**. Décision de Cyprien (envoi aux coureurs). `sauvegarde` réussie le 13/12 (dans les 8 jours), `sync-coach` le 18/12 à 02:03 UTC, `vigie` le 18/12 à 02:47 UTC.
+- **Montres** : relevé `@Greffier` du 18/12, VISA `@Trésorier` ACCORDÉ ; COROS illisible (HTTP 403).
+- **`@Concierge` et `@TimeMachine`** : tâches du Mac, invisibles depuis le cloud ; état inchangé faute de preuve.
 
 ## Relevé du 14/12/2026 (routine Direction, commandes de ce passage)
 
@@ -161,6 +171,7 @@ d'usage. Les 6 fonctions « APP » sont à auditer : certaines existent déjà e
 
 ## À RATTRAPER
 
+- **Plan de la semaine du 14/12 : parti à personne.** `newsletter-weekly` a tourné le mardi 15/12 à 02:28 UTC et `plan-semaine` a refusé (« ce n'est pas lundi », journal 49447057019). Le même retard de GitHub produirait le même résultat lundi 21/12. Décision de Cyprien : second créneau ou tolérance de retard bornée sur la route (correctif en session, déploiement sur GO) ; un envoi de rattrapage est un envoi aux coureurs (Niveau 3).
 - **Passages Direction du 20/11 et du 11/12 sans trace** (ni PR, ni commit ; dernier commit de la branche de la PR #73 avant ce passage : 04/12) : seul le journal dira refus ou passage avorté. La règle candidate de `@Strategos` (« un passage Direction se termine toujours par une trace, même RAS ») a sa 2ᵉ occurrence : à adopter ou non par Cyprien après lecture des journaux. Gazette du 13/12, Cartographe des 02/12 et 09/12, Dossard des 03/12 et 10/12, Coach des 30/11, 07/12 et 14/12, Bugs et Blog depuis le 04/12 : aucune PR, ni prouvé ni infirmé (limite hebdomadaire possible : 50 PR de session sur 54 depuis le 04/12).
 - **Leçons manquantes** (cause à vérifier en session avant d'écrire) : « passage Direction sans trace », rechute de la Gazette sur la leçon du 27/11 (#182), causes des deux premiers RENVOYÉ de #146, leçons du 04/12 sur #117, #114 et le complément de la Gazette.
 - **Limite hebdomadaire** (19/11) : elle a coupé Bugs et le courrier du 17/11 au soir au 19/11 à 12 h. Le
@@ -201,27 +212,23 @@ d'usage. Les 6 fonctions « APP » sont à auditer : certaines existent déjà e
    #64 (20/11), #67 et #70 (26/11) ; détail et limites dans `ops/sparring/PROFILS.md`, profil 4. Restent ouverts :
    le retour d'un coup du volume à la fin de la reprise, et la suite ouverte par `@HeadCoach` pour `@PhysioLab`
    (une pause courte pendant la reprise d'un long arrêt fait perdre ses protections).
-9. **Visa `@Trésorier` sur `ops/greffier/API-MONTRES.md` : BLOQUÉ pour la 2ᵉ fois de suite** (Direction du 27/11 et du 04/12,
-   même cause : le sous-agent n'a aucun accès web ; le reste de sa grille PASSE le 04/12). COROS : HTTP 403 les 13/11 et
-   27/11, dernière vérification le 08/11. Pour lever, **avant le 11/12** : accorder la lecture web au sous-agent (réglage de
-   Cyprien seul), ou faire joindre par `@Greffier` des extraits datés et cités sur lesquels porte le visa (leçon du 04/12).
+9. **COROS illisible** : HTTP 403 aux relevés des 13/11, 27/11, 14/12 et 18/12 ; dernière vérification réelle le 08/11. Visa `@Trésorier` sur `ops/greffier/API-MONTRES.md` : BLOQUÉ les 27/11 et 04/12 (aucun accès web), RENVOYÉ le 14/12 (corrigé), ACCORDÉ le 18/12 (relevé relu par lui sur les pages officielles). Au prochain relevé : citer l'offre Garmin « Personal », l'état d'intervals.icu et la section 3.5 de Strava.
 10. **CSP : deux hôtes de tuiles sans appel.** `next.config.ts` autorise encore `server.arcgisonline.com` et `*.mapbox.com`
     (l. 159 et 168), que `src/` n'appelle pas (grep du 04/12). À retirer ou non : `@Architect`, puis GO de Cyprien.
     (L'écart de la politique de confidentialité ouvert par #72 est réglé : voir « Résolues le 04/12 ».)
-11. **PR #65, #66, #112, #146 et #182, en attente de Cyprien depuis plus de 7 jours** (22, 21, 15, 9 et 8 jours). #65, #66 et #182 : brouillons « [Sans visa] » ; #112 : date passée ; #146 (Sécurité et veille du 05/12) : `next` 16.5.0, `ops/veille/2026-12.md`, visas `@Architect` et `@Mercator` en résumé sans grille ; si fusionnée : `npm run verify`, puis déploiement sur GO (`/deployer`).
-    ouverts depuis plus de 7 jours (12 et 11 jours) ; le bloquant du 2ᵉ RENVOYÉ de `@HeadCoach` sur #66 (`noHistory` lu sur les
-    60 dernières séances tous sports) n'est pas corrigé : à reprendre en session ou à fermer. #112 (Gazette du 30/11) : date
-    passée, « VISA ACCORDÉ » de `@Maestro` sans grille ni « Pour @Atlas » : à fermer ou à garder comme trace.
+11. **PR #65, #66, #112, #146 et #182, en attente de Cyprien depuis plus de 7 jours** (26, 25, 19, 13 et 12 jours). #65, #66 et #182 : brouillons « [Sans visa] » ; sur #66, le bloquant du 2ᵉ RENVOYÉ de `@HeadCoach` (`noHistory` lu sur les 60 dernières séances tous sports) n'est pas corrigé : à reprendre en session ou à fermer. #112 : date passée, « VISA ACCORDÉ » de `@Maestro` sans grille : à fermer ou à garder comme trace. #146 (Sécurité et veille du 05/12) : `next` 16.5.0, `ops/veille/2026-12.md`, visas `@Architect` et `@Mercator` en résumé sans grille ; si fusionnée : `npm run verify`, puis déploiement sur GO (`/deployer`).
 12. **Passage Direction du 20/11 sans trace** : voir « À RATTRAPER ».
 13. **Leçons sans visa complet.** Leçons du 27/11 : visa `@Strategos` RENVOYÉ au second passage, leçons corrigées, nouveau
     visa à redemander. Leçons du 04/12 : `@Strategos` a RENVOYÉ la première (règle rendue conditionnelle à
     `git rev-parse --is-shallow-repository`, signal remis dans le bon sens), texte corrigé, visa non redemandé ; la troisième
     (relevé tronqué) n'a été relue par aucun directeur. Deux tours au plus dans la routine, le troisième est à Cyprien.
-14. **`@Dossard` (n°83) et `@Themis` (n°84) sur `main` hors constitution.** #115 (« [À REVOIR] ») a été fusionnée le 07/12 par le compte propriétaire : décision de Cyprien, rapportée sans être jugée. `ops/direction/README.md` et `ops/direction/routines/dossard.md` décrivent une routine du jeudi 2 h et un juriste à droit de veto ; aucune correction de `ops/CONSTITUTION.md` ne les couvre (les corrections 16 à 18 : Cartographe, mentions `@`, studio vidéo). Aucun passage de `@Dossard` prouvé. Décision de Cyprien : une correction écrite, ou le retrait.
-    annonce une routine du jeudi 2 h « déjà créée » ; aucune correction de `ops/CONSTITUTION.md` ne la couvre (seule exception :
-    Cartographe, correction 16). Si elle existe vraiment, elle tourne sans cadre : seul `RemoteTrigger list` le dira. Deux
-    relectures ÉCHOUE, deux RENVOYÉ résumés. Décision de Cyprien : une correction écrite, ou le retrait.
+14. **`@Dossard` (n°83) et `@Themis` (n°84) sur `main` hors constitution.** #115 (« [À REVOIR] ») a été fusionnée le 07/12 par le compte propriétaire : décision de Cyprien, rapportée sans être jugée. `ops/direction/README.md` et `ops/direction/routines/dossard.md` décrivent une routine du jeudi 2 h et un juriste à droit de veto ; aucune correction de `ops/CONSTITUTION.md` ne les couvre (les corrections 16 à 18 : Cartographe, mentions `@`, studio vidéo). La routine tourne pourtant (PR #195 du 14/12, bilan du 17/12), donc sans cadre écrit. Décision de Cyprien : une correction écrite, ou le retrait.
 15. **PR #73 (Direction du 27/11, qui porte aussi les passages du 04/12 et du 14/12)** : ouverte. Fusion sur GO de Cyprien seulement. Au passage du 14/12, la fusion de `main` dans la branche avait supprimé trois leçons du 04/12 et copié un bloc en double dans `WeatherChip.tsx` (RENVOYÉ par `@Strategos`) : leçons rétablies, `WeatherChip.tsx` identique à `main`, contrôle `git diff origin/main --stat -- . ':!ops'` vide avant l'envoi. Visas `@Strategos` et `@Trésorier` (RENVOYÉS ce jour, corrigés) non redemandés.
+16. **Blog : article `p19` en double.** #197 (14/12) et #207 (15/12, « [Sans visa] ») : mêmes sept fichiers et même photo de partage ; `@Mercator` vise #197 en résumé et RENVOIE #207 pour cette photo, déjà refusée le 16/11. `unsplash.com` est injoignable depuis la routine. Décision de Cyprien : garder une PR, fermer l'autre, choisir la photo. Chiffres de santé de `p19` sans visa `@HeadCoach`.
+17. **`@Cartographe` BLOQUÉ par le réseau** (bilan du 16/12, #196) : pages des conditions de la Géoplateforme, d'Overpass et du portail de la Haute-Loire refusées (403) depuis le cloud : aucun import. Dates de licence à reprendre (Lyon, Lisières de l'Oise, Saint-Malo, Strasbourg). Décision de Cyprien : ouvrir ces domaines au réseau des routines, ou importer en session.
+18. **Seuil de distance des courses** : `sasdepartReleve.ts` (l. 110) et `tickrace.ts` (l. 223) gardent dès 3 km, `KM_MIN = 4` dans `auditCatalogue.ts` (l. 271) : l'audit du mardi retire ce que l'import remet. Correctif à écrire après la fusion ou la fermeture de #195 (même fichier), visa `@Oracle`. Le contrôle des opérations de l'audit reste BLOQUÉ (artefact GitHub refusé).
+19. **SQL remis à Cyprien** : 056 (#203) et 057 (#202, déjà en ligne : sans elle, selon son corps, « la relecture répond 500 ») ; 058 dite exécutée dans #205 ; 055 sans mention d'exécution. Non vérifiable depuis la routine : à confirmer par Cyprien.
+20. **Visas de la semaine du 14/12** : seule #195 porte un visa au format (`@Oracle`). `@Atlas` : RENVOYÉ ; dépendances non relues (`@Architect` #216, `@Conductor` #208, #209, #211, #215, #216, `@HeadCoach` p19, `@Trésorier` et `@Oracle` sur les courses et parcours). #214 et #215 (fusionnées) écrivent deux directeurs sans accents graves (correction 17).
 
 ## Résolues le 14/12/2026
 

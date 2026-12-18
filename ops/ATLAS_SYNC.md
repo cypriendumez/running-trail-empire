@@ -4,6 +4,81 @@
 demande. Fichier PUBLIC : aucune donnée personnelle, aucun chiffre non sourcé, aucune faille non corrigée.
 Ce qui est privé est désigné par son dossier dans `~/Desktop/Pacevo/`, jamais recopié.*
 
+## Semaine du 14/12/2026 au 18/12/2026
+
+Passage de `@Atlas` dans la routine Direction du vendredi 18/12. Verdict d'ensemble : **RENVOYÉ**.
+- 23 PR créées depuis le 14/12 (#195 à #217) : 19 fusionnées (#198 à #206, #208 à #217), toutes issues de sessions de Cyprien ; 4 ouvertes, issues de routines (#195, #196, #197, #207) ; aucune fermée sans fusion. Une seule porte un visa de directeur au format : #195 (`@Oracle`, VISA ACCORDÉ, grille complète).
+- #197 et #207 sont deux PR ouvertes du Blog sur le même article (clé `p19`, seuil lactique). Elles touchent les mêmes sept fichiers et ajoutent la même photo de partage (`photo-1544034287-c9c09e0341a1`). `@Mercator` accorde son visa à #197, en résumé, en laissant la photo « à ta main », et renvoie #207 parce que cette photo « ne colle pas au sujet ». La grille de #207 dit « absence de doublon PASSE » alors que #197 est ouverte.
+- #214 et #215 (fusionnées) écrivent `@Maestro` et `@HeadCoach` en clair dans leur corps : rechute de la correction 17 (leçon inscrite le 18/12).
+- Leçons du 18/12 : `@Strategos` les a RENVOYÉES pour 4 corrections de texte, faites. Relues par `@Atlas` contre le code de `main`, le diff de #195 et le journal du passage 49447057019 : PASSE. Les chiffres 45 et 49 de `@Dossard` ne sont pas vérifiables depuis le dépôt, et la leçon le dit. Visa `@Strategos` non redemandé.
+- Relevé `@Greffier` du 18/12 (`ops/greffier/API-MONTRES.md`) : VISA ACCORDÉ par `@Trésorier`. Au prochain relevé, citer l'offre Garmin « Personal », l'état d'intervals.icu et la section 3.5 de Strava. COROS reste illisible (HTTP 403).
+- `ops/STATE.md` : fragments en double aux points 11 et 14 des « BLOQUÉES » ; en-tête daté du 14/12 (corrigés par `@Nexus` dans ce passage).
+
+Sources : API REST GitHub (PR #195 à #217 : corps, fichiers, fusion ; commentaires de #195 et #196 ; passage 49447057019 et historique de `newsletter-weekly`) ; `git log origin/main` (tête `716d8558`, fusion de #217 le 17/12) ; https://pacevo.fr/version.json relu par la routine le 18/12 (`716d8558`) ; `git diff -- ops/memory ops/greffier` de la branche Direction.
+
+### PR de la semaine
+
+19 fusionnées, 4 ouvertes créées cette semaine, aucune fermée sans fusion. Dix PR ouvertes au total : #65 (26 j), #66 (25 j), #73 (21 j, porte ce passage), #112 (19 j), #146 (13 j), #182 (12 j), #195, #196, #197 (4 j), #207 (3 j).
+
+| PR | Pôle | Directeur | Visa au format | Verdict / remarque |
+|---|---|---|---|---|
+| #195 | I | `@Oracle` (+ `@Trésorier`) | OUI (`@Oracle`) | VISA ACCORDÉ au 2ᵉ passage ; `@Trésorier` « non requis ». Ouverte ; bilan `@Dossard` du 17/12 en commentaire |
+| #196 | I | `@Oracle` + `@Trésorier` | NON | Bilan `@Cartographe` sans parcours (méthode, étape 7). Ouverte ; bilans du 16/12 en commentaire |
+| #197 | F | `@Mercator` (+ `@HeadCoach`) | NON (résumé, sans grille) | Blog `p19` ; photo laissée à Cyprien |
+| #207 | F | `@Mercator` (+ `@HeadCoach`) | NON (« [Sans visa] ») | RENVOYÉ : photo déjà refusée le 16/11 ; texte validé. Doublon de #197 |
+| #198, #199, #200, #217 | H / D | `@Trésorier`, `@Architect` | NON | Paiement Stripe, e-mails d'abonnement, webhook |
+| #201, #203, #205, #206 | I / H | `@Oracle`, `@Trésorier` | NON | Courses partenaires (accords du 14/12) ; SQL 055, 056, 058 ; workflows `tickrace.yml`, `chronometrage.yml` |
+| #202 | I / H | `@Oracle`, `@Trésorier` | NON | 247 parcours de la Haute-Loire ; SQL 057 avant mise en ligne ; workflow `parcours-haute-loire.yml` |
+| #204 | G / H | `@Alliance`, `@Trésorier` | NON | Comparateur de prix masqué, balise d'affiliation |
+| #208, #209 | J / C | `@Conductor` | NON | Analyse de séance par l'IA |
+| #210, #211 | E (+ H, J) | `@Maestro` | NON | Intégrations du 16/12 (i18n, textes légaux, facturation, IA) |
+| #212, #213, #214 | E / D | `@Maestro`, `@Architect` | NON (`@Maestro` cité en résumé dans #212 et #214) | Langues, erreurs des routes, suppression du compte |
+| #215 | C | `@HeadCoach` | NON (« HOMOLOGUÉ » résumé) | VMA |
+| #216 | D / E / J | `@Architect`, `@Maestro`, `@Conductor` | NON | Montre, vie privée, langues, IA (125 fichiers) |
+
+### Renvoyé à un pôle
+
+- **Cyprien** : garder une seule des PR `p19` (#197 ou #207), fermer l'autre, décider de la photo.
+- **Pôle F (`@Mercator`)** : verdicts contraires sur la même photo ; verdicts de #197 et #207 à recopier au format complet.
+- **Pôle A (`@PostMortem`)** : leçons encore manquantes : `@Cartographe` 14/12 (deux) et 16/12 (deux) ; photo de la réserve (à fusionner avec la leçon Blog du 09/11) ; doublon de PR du Blog (cause à établir dans le journal).
+- **Pôle I (`@Dossard`, visa `@Oracle`)** : correctif du seuil de distance (`sasdepartReleve.ts:110` et `tickrace.ts:223` à 3 km, contre `KM_MIN = 4` dans `auditCatalogue.ts:271`) après la fusion ou la fermeture de #195.
+- **Pôle I (`@Cartographe`)** : dates de licence à reprendre (Lyon, Lisières de l'Oise, Saint-Malo, Strasbourg) et adresse de l'adaptateur `lunel-pedestre` (HTTP 404 selon le bilan du 16/12).
+- **Visas des PR de session** : décision attendue de Cyprien depuis le 13/11 ; 19 PR de session cette semaine.
+
+### Dépendances entre pôles
+
+- **Texte du plan et montre (`@Architect`)** : #216 touche `src/lib/watch/intervals.ts` ; aucun visa.
+- **Fonctions de l'IA (`@Conductor`)** : #208, #209, #211, #215, #216 ; aucun visa.
+- **Chiffres de santé dans le blog (`@HeadCoach`)** : `p19` cite 86 % de la VMA et une zone de FC au seuil ; aucun visa.
+- **Prix, facturation, texte légal (`@Trésorier`)** : #198, #199, #200, #210, #211, #216, #202, #204 ; aucun visa au format.
+- **Courses et parcours (`@Oracle` ET `@Trésorier`)** : #196, #201, #202, #203, #205, #206 ; seule #195 a son visa `@Oracle`.
+- **#195 et le correctif `KM_MIN`** : même fichier (`auditCatalogue.ts`), une PR à la fois.
+- **SQL remis à Cyprien** : 056 (#203) et 057 (#202) ; 058 dit exécuté dans le corps de #205 ; 055 non vérifié.
+
+### Passages de routines
+
+- **Prouvés** : Cartographe le 16/12 (BLOQUÉ pour l'import : conditions IGN et Overpass, portail de la Haute-Loire refusés par le réseau) ; Dossard le 17/12 (FAIT en partie : artefact d'audit illisible, boucle de retraits trouvée) ; Blog le 15/12 (#207).
+- **Sans trace** : Gazette du 13/12, Coach du 14/12, Bugs. Ni prouvé ni infirmé (journaux illisibles depuis le cloud).
+- **GitHub Actions** (22 workflows) : tout réussi sauf `newsletter-weekly` : le 15/12 à 02:28 UTC (un mardi), l'étape « Envoyer le plan de la semaine » a échoué avec `skippedGlobal` : le plan de la semaine n'est parti à personne. Retards des lundis précédents : 23/11 à 18:39, 30/11 à 19:38, 07/12 à 20:04 UTC pour une planification à 06:30 UTC. Sauvegarde publique réussie le 13/12.
+- **Tâches du Mac** (`@Concierge`, `@TimeMachine`) : invisibles depuis le cloud.
+
+### À RATTRAPER et BLOQUÉES
+
+- **À RATTRAPER** : plan de la semaine du 14/12 non envoyé ; journaux de la Gazette du 13/12, du Coach du 14/12 et de Bugs ; leçons manquantes.
+- **BLOQUÉES** : import `@Cartographe` (réseau) ; contrôle des opérations de l'audit des courses (artefact refusé) ; correctif `KM_MIN` (attend #195) ; photo de `p19` (`unsplash.com` injoignable) ; Strava → intervals.icu → Gemini non vérifié ; `@Dossard` et `@Themis` hors constitution ; sauvegarde quotidienne de l'hébergeur.
+
+### Ce qui attend le GO de Cyprien
+
+- **Plan de la semaine** : second créneau ou tolérance de retard bornée sur `plan-semaine` (envoi aux coureurs, Niveau 3).
+- **PR ouvertes** : #195, #196, #197 ou #207 (une seule), #65, #66, #73, #112, #146, #182.
+- **Réseau des routines** : Géoplateforme, Overpass, portail de la Haute-Loire, artefacts GitHub, `unsplash.com`.
+- **SQL** 056 et 057 (et 055 si ce n'est pas fait).
+- **Production** : rien à déployer (`716d8558` servi, tête de `main`).
+
+### Pour `@Nexus` (une ligne)
+
+Semaine du 14 au 18/12, RENVOYÉ : 23 PR (#195 à #217), un seul visa au format (#195) ; deux PR du Blog sur le même article avec des verdicts contraires sur la même photo ; mentions nues dans #214 et #215 ; plan de la semaine non envoyé le 15/12 ; leçons du 18/12 PASSE ; Cartographe BLOQUÉ par le réseau ; production à jour.
+
 ## Semaine du 04/12/2026 au 14/12/2026
 
 Passage de `@Atlas` dans la routine Direction du lundi 14/12. Le passage prévu le vendredi 11/12 n'a laissé aucune trace : le dernier commit de `origin/direction/2026-11-27` datait du 04/12. Verdict d'ensemble : **RENVOYÉ**.
