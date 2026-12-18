@@ -44,8 +44,12 @@ export function LiveViewer({ id }: { id: string }) {
       client = supabase;
       channel = supabase.channel(`run-${id}`, { config: { broadcast: { self: false } } });
 
-      // Le tracé n'est plus le parcours PRÉVU (audit du 17/12/2026) : le coureur ne renvoie que ce
-      // qu'il a déjà parcouru, sans ses 200 premiers mètres ; la ligne s'allonge ensuite à chaque position.
+      // Le tracé n'est plus le parcours PRÉVU (audit du 17/12/2026) : à un spectateur qui ARRIVE en cours
+      // de route, le coureur ne renvoie que ce qu'il a déjà parcouru, sans ses 200 premiers mètres.
+      // ⚠️ CE MASQUE NE VAUT QUE POUR CE RENVOI (seconde relecture, 17/12/2026 ; la politique de
+      // confidentialité, § 2, dit la même chose) : une personne qui suit DÈS LE DÉPART reçoit chaque
+      // position (`pos`) depuis le départ, et voit donc la position en direct dès le départ. Si un autre
+      // spectateur arrive ensuite, la ligne de chacun est redessinée depuis le renvoi (départ masqué).
       const dessiner = (cadrer: boolean) => {
         if (lineRef.current) map.removeLayer(lineRef.current as L.Layer);
         lineRef.current = null;

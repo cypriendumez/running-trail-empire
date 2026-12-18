@@ -224,6 +224,11 @@ async function main() {
     const lv = code("src/components/parcours/LiveViewer.tsx");
     assert.ok(!/\.unshift\(/.test(lv), "le tracé reçu s'empile de nouveau (segment parasite)");
     assert.match(lv, /deja = coords/, "le tracé reçu ne remplace plus l'ancien");
+    // Code et politique disent la même chose : le masque des 200 m ne vaut QUE pour le renvoi à un spectateur
+    // qui arrive ; qui suit dès le départ voit la position dès le départ (commentaire lu brut, à dessein).
+    const lvBrut = readFileSync("src/components/parcours/LiveViewer.tsx", "utf8");
+    assert.match(lvBrut, /CE MASQUE NE VAUT QUE POUR CE RENVOI[\s\S]{0,300}suit DÈS LE DÉPART[\s\S]{0,200}voit donc la position en direct dès le départ/, "le commentaire de LiveViewer contredit la politique (suivi dès le départ)");
+    assert.match(JSON.stringify(LEGAL.fr.privacy.sections[1]), /une personne qui suit dès le départ voit ta position en direct dès le départ/, "la politique ne dit plus ce que voit qui suit dès le départ");
     // Au-delà de 5 000 points, le départ (masqué) reste le premier point.
     assert.ok(!/pts\.shift\(\)/.test(code("src/components/trail/TrailBuilder.tsx")), "le départ peut sortir du tracé, et son masque avec");
   });
