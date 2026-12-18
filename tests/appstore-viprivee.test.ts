@@ -122,6 +122,10 @@ async function main() {
       const secs = LEGAL[lg].privacy.sections;
       const s2 = JSON.stringify(secs[1]), s5 = JSON.stringify(secs[4]), s7 = JSON.stringify(secs[6]);
       assert.match(s2, /Supabase Realtime/, `${lg} §2 : le canal du suivi en direct n'est pas nommé`);
+      // Les copies de secours des parcours (`trail_routes:<compte>`) : effacées à la SUPPRESSION, gardées à la déconnexion.
+      const local = (secs[1].list ?? []).find((x) => /(ce navigateur|this browser|diesem Browser|este navegador|neste navegador)/.test(x) && /(Parcours|Routes|Strecken|Recorridos|Percursos)/.test(x)) ?? "";
+      assert.ok(local, `${lg} §2 : les parcours gardés dans le navigateur ne sont pas déclarés`);
+      assert.match(local, /(effacée à la suppression du compte, pas à la déconnexion|erased when you delete your account, not when you log out|bei der Kontolöschung gelöscht, nicht beim Abmelden|Se borra al suprimir la cuenta, no al cerrar sesión|apagada ao eliminares a conta, não ao terminares a sessão)/, `${lg} §2 : le sort des parcours du navigateur (suppression / déconnexion) n'est pas dit`);
       assert.match(s5, /"Supabase — [^"]*Realtime/, `${lg} §5 : Supabase n'est pas déclaré comme relais du suivi en direct`);
       const resend = (s5.match(/"Resend — [^"]*"/) ?? [""])[0];
       assert.ok(/\b30\b/.test(resend) && /resend\.com\/docs/.test(resend), `${lg} §5 : la durée chez Resend n'est pas dite avec sa source`);
