@@ -482,7 +482,7 @@ test("le lundi d'envoi : le jour même si c'est lundi, sinon le prochain", () =>
 
 test("la lettre lit l'édition et la passe à la sélection ; la sélection l'applique à la une et aux rubriques", () => {
   const route = sansCommentaires("src/app/api/newsletter/weekly/route.ts");
-  assert.match(route, /const lecture = await lireEdition\(aujourdhui\("Europe\/Paris"\)\);/);
+  assert.match(route, /const lecture = editionFournie \?\? await lireEdition\(aujourdhui\("Europe\/Paris"\)\);/);
   assert.match(route, /await preparerSelection\(\{ base: BASE, edition: lecture\.edition \}\)/, "l'édition est lue mais pas appliquée");
   assert.match(route, /edition: lecture\.edition \? \{ pour: lecture\.edition\.pour, appliquee: true \} : \{ appliquee: false, raison: lecture\.raison \}/, "la réponse ne dit plus si l'édition a servi");
   const sel = sansCommentaires("src/lib/newsletter/selection.ts");
@@ -641,6 +641,17 @@ async function avecReseau<T>(flux: () => Response, fn: () => Promise<T>): Promis
     const calme = await selectionAvec(filSain, () => rss(["Un article du mois dernier"], ilYaUnMois));
     assert.deepEqual(calme.pannes, []);
     assert.equal(calme.echecSemaine, null);
+  });
+
+  test("dépôt privé : l'action envoie l'édition de @Gazette, la route la valide comme en ligne (18/12/2026)", () => {
+    const wf = readFileSync(".github/workflows/newsletter-weekly.yml", "utf8");
+    assert.match(wf, /uses: actions\/checkout@v4[\s\S]*?sparse-checkout: ops\/gazette/, "l'action ne récupère plus l'édition dans le dépôt");
+    assert.match(wf, /if \[ -s ops\/gazette\/edition\.json \]; then[\s\S]*?-X POST[\s\S]*?--data-binary @ops\/gazette\/edition\.json/, "l'édition n'est plus envoyée dans le corps");
+    const route = sansCommentaires("src/app/api/newsletter/weekly/route.ts");
+    // Le POST est gardé par le même secret que le GET, AVANT de lire le corps.
+    assert.match(route, /export async function POST\(req: Request\) \{\s*if \(!autorise\(req\)\) return NextResponse\.json\(\{ error: "Unauthorized" \}, \{ status: 401 \}\);\s*const brut = await req\.text\(\);/, "le POST lit le corps sans vérifier le secret");
+    assert.match(route, /validerEdition\(json, aujourdhui\("Europe\/Paris"\)\)/, "l'édition envoyée échappe à la validation");
+    assert.match(route, /const lecture = editionFournie \?\? await lireEdition\(/, "l'édition envoyée n'est pas utilisée");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

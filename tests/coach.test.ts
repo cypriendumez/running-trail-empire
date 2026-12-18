@@ -4310,7 +4310,8 @@ test("chaque étape du lundi se suffit à elle-même", () => {
   // L'invariant qui l'aurait attrapé : un script qui LIT `$reponse` doit l'AVOIR DÉFINIE.
   const wf = readFileSync(".github/workflows/newsletter-weekly.yml", "utf8");
   const blocs = wf.split(/^ {6}- name: /m).slice(1);
-  assert.equal(blocs.length, 2, `${blocs.length} étape(s) dans le workflow du lundi, 2 attendues`);
+  // 3 étapes depuis le 18/12/2026 : récupérer l'édition de @Gazette (dépôt privé), le résumé, le plan.
+  assert.equal(blocs.length, 3, `${blocs.length} étape(s) dans le workflow du lundi, 3 attendues`);
   for (const b of blocs) {
     const nom = b.split("\n")[0];
     if (!/\$reponse|\$\{reponse/.test(b)) continue;
