@@ -25,6 +25,9 @@ const CHAMPS = [
   // 27/11/2026 : les parcours IGN et Métropole portent leur tracé (pas d'OSM où le relire),
   // et chaque parcours sa source — la Licence Ouverte exige de la citer.
   "coordinates", "source", "licence", "cle_source",
+  // 14/12/2026, accord de la Haute-Loire : le propriétaire cité sur la fiche, la version de l'API et l'empreinte du
+  // chemin, que la relecture hebdomadaire (/api/cron/parcours-haute-loire) compare à ce que publie le Département.
+  "proprietaire", "maj_source", "empreinte_source",
 ] as const;
 
 const SOURCE = "data/parcours_certifies.json";

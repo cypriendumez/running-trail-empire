@@ -25,6 +25,7 @@ import { PPS_T } from "@/lib/pps/ppsI18n";
 import { ppsVerdict, type PpsStatus, cleBandeauPps } from "@/lib/pps/status";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 // La carte (mapbox-gl + leaflet) est LOURDE : on la charge à la demande (quand l'utilisateur
 // ouvre la carte), pas au chargement de la page → liste des courses bien plus rapide.
@@ -221,7 +222,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
         // « ton coach en tiendra compte » serait faux si l'objectif n'a pas pu être posé.
         if (j.objectifPose === false) toast.error(d["t.objectifRate"]);
         else toast.success(d["t.added"]);
-      } else toast.error(j.error || d["t.fail"]);
+      } else toast.error(messageApi(j, lang, d["t.fail"]));
     } catch { toast.error(d["t.saveErr"]); }
     finally { setPlanning(false); }
   };
@@ -294,9 +295,52 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
 
   return (
     <div className="flex flex-col gap-4 h-full">
+      {/* ── En-tête : le titre de la page et son compteur, la carte à droite (15/12/2026).
+          La page n'avait pas de titre : on arrivait sur un champ de recherche sans savoir où
+          l'on était. ───────────────────────────────────────────────────────────────── */}
+      <header className="flex items-end justify-between gap-3 px-1">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold text-zinc-900">{t("nav.races")}</h1>
+          <p className="mt-0.5 text-sm text-zinc-500">
+            <span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-zinc-700">
+              {loadingAll && <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />}
+              {/* ⚠️ LE GRAND NOMBRE COMPTE LES COURSES, PAS LES CARTES. Une « course »
+                  pour un coureur, c'est un dossard : le 10 km et le 42 km d'un même
+                  week-end sont deux courses différentes, qu'on prépare différemment et
+                  qu'on ne peut pas courir toutes les deux. Afficher 8 975 (le nombre
+                  d'ÉVÉNEMENTS) donnait l'impression d'un catalogue deux fois plus
+                  pauvre qu'il n'est — alors que rien n'avait été retiré : le
+                  regroupement ne change que la mise en page des cartes.
+                  La sous-ligne dit combien d'événements cela représente, ce qui explique
+                  l'écart avec le nombre de cartes affichées. */}
+              {(loadingAll && !search && region === "Toutes" && raceType === "all" && !dateFrom && !proximite ? (totalCount ?? filtered.length) : filtered.length).toLocaleString(lang)} {filtered.length > 1 || loadingAll ? d["courses"] : d["course"]}
+            </span>
+            {!loadingAll && (
+              // ⚠️ « 14 759 courses » en haut, « 8 003 événements » en bas de page : deux
+              // nombres sans lien apparent (Cyprien, 30/09/2026 : « pourquoi il annonce
+              // 8 000 et en haut 14 700 ? »). La sous-ligne dit désormais la RELATION —
+              // « dans 8 003 événements » — et l'infobulle l'explique.
+              <span className="text-zinc-500" title={d["f.explication"]}>{" · "}
+                {/* ⚠️ Compté sur la liste FILTRÉE (06/12/2026) : « Corse · 28 courses » disait
+                    « 24 sans date annoncée », le total national — la Corse n'en a aucune. */}
+                {tr("f.dansEvts", { e: evenements.length.toLocaleString(lang) })}{nbSansDate > 0 && <> · {nbSansDate.toLocaleString(lang)} {d["f.sansDate"]}</>}
+              </span>
+            )}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowMap(true)}
+          className="flex h-10 flex-shrink-0 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        >
+          <Map className="h-4 w-4 text-zinc-500" strokeWidth={1.75} />
+          {d["map"]}
+        </button>
+      </header>
+
       {/* ⚠️ 17 000 COURSES QUI DISPARAISSENT NE SONT PAS « AUCUNE COURSE ». */}
       {enPanne && (
-        <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm">
+        <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm">
           <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-rose-500" />
           <p className="text-rose-800">{t("races.enPanne")}</p>
         </div>
@@ -315,55 +359,20 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
         )}
       </AnimatePresence>
 
-      {/* ── Header bar ─────────────────────────────────────────────────── */}
+
+      {/* ── Recherche et filtres ─────────────────────────────────────────── */}
       <div className="bento-card p-4">
-        {/* Sur téléphone, le compteur et le bouton Carte passent sous le champ de recherche
-            (ils sortaient de l'écran à droite, vu le 21/09/2026). Le champ garde toute la
-            largeur ; à partir de sm, une seule ligne comme avant. */}
-        <div className="flex flex-wrap items-center gap-3 mb-3">
-          <div className="flex w-full flex-1 items-center gap-2 px-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl sm:w-auto">
-            <Search className="w-4 h-4 text-zinc-400 flex-shrink-0" />
-            <input
-              value={search}
-              onChange={e => handleFilterChange(() => setSearch(e.target.value))}
-              placeholder={d["searchPh"]}
-              className="bg-transparent text-sm text-zinc-700 placeholder:text-zinc-400 outline-none flex-1"
-            />
-          </div>
-          <span className="ml-auto flex-shrink-0 text-right">
-            <span className="flex items-center justify-end gap-1.5 text-sm font-semibold text-zinc-600">
-              {loadingAll && <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />}
-              {/* ⚠️ LE GRAND NOMBRE COMPTE LES COURSES, PAS LES CARTES. Une « course »
-                  pour un coureur, c'est un dossard : le 10 km et le 42 km d'un même
-                  week-end sont deux courses différentes, qu'on prépare différemment et
-                  qu'on ne peut pas courir toutes les deux. Afficher 8 975 (le nombre
-                  d'ÉVÉNEMENTS) donnait l'impression d'un catalogue deux fois plus
-                  pauvre qu'il n'est — alors que rien n'avait été retiré : le
-                  regroupement ne change que la mise en page des cartes.
-                  La sous-ligne dit combien d'événements cela représente, ce qui explique
-                  l'écart avec le nombre de cartes affichées. */}
-              {(loadingAll && !search && region === "Toutes" && raceType === "all" && !dateFrom && !proximite ? (totalCount ?? filtered.length) : filtered.length).toLocaleString(lang)} {filtered.length > 1 || loadingAll ? d["courses"] : d["course"]}
-            </span>
-            {!loadingAll && (
-              // ⚠️ « 14 759 courses » en haut, « 8 003 événements » en bas de page : deux
-              // nombres sans lien apparent (Cyprien, 30/09/2026 : « pourquoi il annonce
-              // 8 000 et en haut 14 700 ? »). La sous-ligne dit désormais la RELATION —
-              // « dans 8 003 événements » — et l'infobulle l'explique.
-              <span className="block text-[11px] text-zinc-400" title={d["f.explication"]}>
-                {/* ⚠️ Compté sur la liste FILTRÉE (06/12/2026) : « Corse · 28 courses » disait
-                    « 24 sans date annoncée », le total national — la Corse n'en a aucune. */}
-                {tr("f.dansEvts", { e: evenements.length.toLocaleString(lang) })}{nbSansDate > 0 && <> · {nbSansDate.toLocaleString(lang)} {d["f.sansDate"]}</>}
-              </span>
-            )}
-          </span>
-          <button
-            onClick={() => setShowMap(true)}
-            className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition bg-zinc-900 text-white hover:bg-zinc-800"
-          >
-            <Map className="w-3.5 h-3.5" />
-            {d["map"]}
-          </button>
-        </div>
+        <label className="mb-3 flex h-11 w-full items-center gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 transition-colors focus-within:border-emerald-500 focus-within:bg-white">
+          <Search className="h-4 w-4 flex-shrink-0 text-zinc-400" />
+          <span className="sr-only">{d["searchPh"]}</span>
+          <input
+            type="search"
+            value={search}
+            onChange={e => handleFilterChange(() => setSearch(e.target.value))}
+            placeholder={d["searchPh"]}
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-zinc-800 outline-none placeholder:text-zinc-400 sm:text-sm"
+          />
+        </label>
 
         {/* Filters — UNE LIGNE qui défile au doigt sur téléphone (29/09/2026, « on défile
             trop ») : empilés, les six filtres prenaient un écran entier avant la première
@@ -466,9 +475,17 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
         <div className={`flex-1 grid content-start gap-2 min-w-0 overflow-auto ${selected ? "grid-cols-1" : "grid-cols-1 xl:grid-cols-2"}`}>
           {paginated.length === 0 ? (
             <div className="bento-card text-center py-16 col-span-full">
-              <Globe className="w-10 h-10 text-zinc-300 mx-auto mb-3" />
-              <p className="text-zinc-500 font-medium">{d["empty.title"]}</p>
-              <p className="text-zinc-400 text-sm mt-1">{proximite ? tr("near.empty", { n: proximite.rayonKm }) : d["empty.sub"]}</p>
+              <Globe className="mx-auto mb-3 h-8 w-8 text-zinc-300" strokeWidth={1.5} />
+              <p className="font-medium text-zinc-700">{d["empty.title"]}</p>
+              <p className="mt-1 text-sm text-zinc-500">{proximite ? tr("near.empty", { n: proximite.rayonKm }) : d["empty.sub"]}</p>
+              {/* La sortie, sous la phrase qui constate le vide : le bouton « Effacer » de la
+                  barre est hors de vue quand on a fait défiler. */}
+              {nbFiltres > 0 && !enPanne && (
+                <button type="button" onClick={effacerFiltres}
+                  className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50">
+                  <X className="h-4 w-4" aria-hidden /> {d["f.effacer"]}
+                </button>
+              )}
             </div>
           ) : (
             paginated.map((evt, i) => {
@@ -480,16 +497,16 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: Math.min(i * 0.015, 0.3) }}
                 onClick={() => openRace(race)}
-                className={`bento-card cursor-pointer !p-4 !rounded-2xl transition hover:shadow-md ${selected?.id === race.id ? "ring-2 ring-emerald-500 bg-emerald-50/30" : ""}`}
+                className={`bento-card cursor-pointer !p-4 !rounded-2xl ${selected?.id === race.id ? "!border-emerald-500 ring-1 ring-emerald-500" : ""}`}
               >
                 <div className="flex items-start gap-3.5">
-                  <div
-                    className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
-                    style={{ background: `linear-gradient(135deg, ${DIFF_COLORS[race.difficulty] || "#22c55e"} 0%, ${DIFF_COLORS[race.difficulty] || "#22c55e"}cc 100%)` }}
-                  >
+                  {/* Route ou sentier, en une icône au trait sur une tuile neutre : la couleur de
+                      difficulté n'apparaît plus qu'une fois, dans la pastille à droite (elle
+                      colorait la tuile ET l'étiquette, en dégradé). */}
+                  <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-500">
                     {isTrailType(correctedRaceType(race.distance_km, race.type, race.name))
-                      ? <Mountain className="h-5 w-5" />
-                      : <Footprints className="h-5 w-5" />}
+                      ? <Mountain className="h-[18px] w-[18px]" strokeWidth={1.75} />
+                      : <Footprints className="h-[18px] w-[18px]" strokeWidth={1.75} />}
                   </div>
                   <div className="flex-1 min-w-0 py-0.5">
                     <div className="flex items-start justify-between gap-2">
@@ -506,10 +523,8 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                             : "text-zinc-300 hover:bg-zinc-100 hover:text-rose-400"}`}>
                           <Heart className="h-4 w-4" fill={favoris.has(race.id) ? "currentColor" : "none"} />
                         </button>
-                        <span
-                          className="px-2 py-0.5 rounded-lg text-xs font-semibold text-white"
-                          style={{ backgroundColor: DIFF_COLORS[race.difficulty] || "#22c55e" }}
-                        >
+                        <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-zinc-600">
+                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: DIFF_COLORS[race.difficulty] || "#22c55e" }} aria-hidden />
                           {d[`diff.${race.difficulty}`] || d["diff.green"]}
                         </span>
                       </span>
@@ -546,7 +561,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                           Chacun est cliquable : c'est la distance qui intéresse, pas
                           l'événement en bloc. */}
                       <span className="flex flex-wrap items-center gap-1">
-                        <Zap className="w-3 h-3 text-emerald-500" />
+                        <Zap className="w-3 h-3 text-zinc-400" />
                         {/* Une pastille PAR DISTANCE : deux lignes de 10 km (deux sources, ou
                             élite et populaire) s'affichaient « 10 km 10 km » — lu comme un bug. */}
                         {evt.formats.filter((f, i, t) => t.findIndex((x) => fmtDistance(x.distance_km, units) === fmtDistance(f.distance_km, units)) === i).map((f) => (
@@ -658,17 +673,16 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
               className="bento-card fixed inset-0 z-[70] overflow-auto !rounded-none pt-[calc(1rem+env(safe-area-inset-top))] md:static md:z-auto md:w-[360px] md:flex-shrink-0 md:!rounded-2xl md:pt-6"
             >
               <button
+                type="button"
                 onClick={() => setSelected(null)}
-                className="text-xs text-zinc-400 hover:text-zinc-600 mb-3"
+                className="-ml-2 mb-2 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 md:h-8"
               >
-                ✕ {d["close"]}
+                <X className="h-4 w-4" /> {d["close"]}
               </button>
 
               <div className="mb-4">
-                <div
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold text-white mb-2"
-                  style={{ backgroundColor: DIFF_COLORS[selected.difficulty] || "#22c55e" }}
-                >
+                <div className="mb-2 inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: DIFF_COLORS[selected.difficulty] || "#22c55e" }} aria-hidden />
                   {d[`rt.${correctedRaceType(selected.distance_km, selected.type, selected.name)}`] ?? selected.type}
                   {selected.is_itra_certified && ` • ITRA ${selected.itra_points}pts`}
                 </div>
@@ -688,7 +702,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                   ...(heureLisible(details[selected.id]?.heure_depart) ? [{ label: d["l.depart"], value: heureLisible(details[selected.id]?.heure_depart) as string }] : []),
                 ].map(m => (
                   <div key={m.label} className="bg-zinc-50 rounded-xl p-3">
-                    <div className="text-xs text-zinc-400 font-medium">{m.label}</div>
+                    <div className="text-xs text-zinc-500">{m.label}</div>
                     <div className="font-semibold text-zinc-900 text-sm mt-0.5 leading-snug">{m.value}</div>
                   </div>
                 ))}
@@ -722,6 +736,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                 ) : null;
               })()}
 
+
               {details[selected.id]?.description && (
                 <p className="text-sm text-zinc-600 leading-relaxed mb-4">{details[selected.id]?.description}</p>
               )}
@@ -738,7 +753,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-zinc-400">{tl.km} km</span>
                           <span className="font-semibold text-zinc-900 text-sm flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-amber-500" />
+                            <Clock className="w-3 h-3 text-zinc-400" />
                             {Math.floor(tl.time_limit_seconds / 3600)}h{String(Math.floor((tl.time_limit_seconds % 3600) / 60)).padStart(2, "0")}
                           </span>
                         </div>

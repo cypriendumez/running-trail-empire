@@ -93,6 +93,11 @@ export const NOMS_DISTANCE: Record<string, Record<CleDistance, string>> = {
   pt: { "5k": "5 km", "10k": "10 km", semi: "Meia", marathon: "Maratona" },
 };
 
+/** Le nom d'une distance dans la langue du coureur (français si la langue est inconnue). */
+export function nomDistance(cle: CleDistance, lang: string): string {
+  return (NOMS_DISTANCE[lang] ?? NOMS_DISTANCE.fr)[cle];
+}
+
 /**
  * Un record reçu du navigateur, validé — ou `null`. `aujourdhui` est FOURNI (jour de
  * l'athlète) : un record « de demain » n'est pas un record.

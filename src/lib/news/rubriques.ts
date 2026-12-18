@@ -94,8 +94,10 @@ export const FILTRES: Partial<Record<Cat, RegExp>> = {
   // titre « Matériel & chaussures ». ⚠️ Exiger un mot générique ne suffit PAS : un test
   // de chaussure s'intitule souvent par le seul nom du modèle (« Nnormal Kjerag 02 Keeps
   // the Kilian-Level Agility »). Les marques font donc partie du filtre.
+  // « basket » seul au singulier est le SPORT (« - Basket - NBA », 16/12/2026) : seules « des
+  // baskets » ou « une basket de running » sont des chaussures.
   gear:
-    /chaussure|\bshoes?\b|sneaker|basket|montre|\bwatch\b|cardio|capteur|\btests?\b|comparatif|mat[ée]riel|[ée]quipement|\bgear\b|review|semelle|midsole|outsole|\bdrop\b|carbon plate|\bfoam\b|\bsacs?\b|b[âa]tons?\b|veste|nike|adidas|asics|hoka|salomon|saucony|brooks|new balance|altra|la sportiva|nnormal|mizuno|\bpuma\b|garmin|coros|suunto|polar|merrell|inov-?8|dynafit|topo athletic|scarpa|vaporfly|alphafly|kayano|nimbus|speedgoat/i,
+    /chaussure|\bshoes?\b|sneaker|\bbaskets\b|\bbasket (de |pour )?(running|course|trail)|montre|\bwatch\b|cardio|capteur|\btests?\b|comparatif|mat[ée]riel|[ée]quipement|\bgear\b|review|semelle|midsole|outsole|\bdrop\b|carbon plate|\bfoam\b|\bsacs?\b|b[âa]tons?\b|veste|nike|adidas|asics|hoka|salomon|saucony|brooks|new balance|altra|la sportiva|nnormal|mizuno|\bpuma\b|garmin|coros|suunto|polar|merrell|inov-?8|dynafit|topo athletic|scarpa|vaporfly|alphafly|kayano|nimbus|speedgoat/i,
   elite:
     /jornet|walmsley|dauwalter|kipchoge|record|championnat|mondiaux|world championship|vainqueur|remporte|\bwins?\b|\bwon\b|s.impose|\bgagne|triomphe|victoire|podium|r[ée]sultats?|results|utmb|western states|golden trail|diamond league|olympi|champion/i,
 };
@@ -169,8 +171,37 @@ export const PROMO_FIL =
  * cycliste termine le marathon en 2 h 50 » reste ; « Biathlon : les résultats » sort.
  */
 export const AUTRE_SPORT = /biathlon|ski de fond|nage libre|combin[ée] nordique|ski[- ]nordique|saut à ski/i;
-export const horsCourseFil = (titre: string): boolean =>
-  AUTRE_SPORT.test(titre) || (HORS_COURSE.test(titre) && !COURSE_A_PIED.test(titre));
+export const horsCourseFil = (titre: string): boolean => {
+  if (AUTRE_SPORT.test(titre)) return true;
+  // Le mot de course doit rester une fois les faux amis retirés : « Trail » dans
+  // « Portland Trail Blazers » n'est pas du trail.
+  const parleDeCourse = COURSE_A_PIED.test(sansFauxAmis(titre));
+  return (HORS_COURSE.test(titre) || BASKET_FIL.test(titre) || FAUX_AMIS.test(titre)) && !parleDeCourse;
+};
+
+/**
+ * LES FAUX AMIS DU VOCABULAIRE DE LA COURSE : un mot de course (« trail », « marathon »,
+ * « course ») pris dans une expression qui parle d'autre chose.
+ *
+ * ⚠️ POURQUOI (16/12/2026, capture de Cyprien en production). « Portland Trail Blazers -
+ * Denver Nuggets en direct - Basket - NBA » (Eurosport) ouvrait le fil, étiqueté « Matériel ».
+ * `HORS_COURSE` le reconnaissait bien (« Blazers », « NBA »), mais `COURSE_A_PIED` y lisait
+ * « Trail » et le gardait ; « Basket » le classait ensuite en « Matériel » (une basket est
+ * une chaussure). Un titre ne parle de course que si un mot de course reste une fois ces
+ * expressions retirées.
+ */
+export const FAUX_AMIS =
+  /trail[- ]?blazers?|\bx[- ]?trail\b|campaign trail|paper trail|oregon trail|trail of tears|marathon (digital|petroleum|oil|budg[ée]taire|de n[ée]gociations?|parlementaire|l[ée]gislatif|diplomatique|judiciaire|de s[ée]ries|t[ée]l[ée]vis[ée])|course[- ]poursuite|course (aux armements|à l.armement|à la pr[ée]sidence|à l.[ée]lys[ée]e|au tr[ôo]ne|à la mairie|aux voix|contre la montre pour)/i;
+// Une copie globale pour `replace` : un `/g` passé à `.test()` garde sa position d'un appel à l'autre.
+const FAUX_AMIS_TOUS = new RegExp(FAUX_AMIS.source, "gi");
+export const sansFauxAmis = (titre: string): string => titre.replace(FAUX_AMIS_TOUS, " ");
+
+/**
+ * Le basket, pour le FIL seulement : la lettre garde `HORS_COURSE` tel quel. « basket » au
+ * SINGULIER et seul désigne le sport (« - Basket - NBA ») ; « des baskets », « basket de
+ * running » sont des chaussures, et un mot de course les garde de toute façon.
+ */
+export const BASKET_FIL = /basket-?ball|\bbasket\b|euroleague|euroligue|\bwnba\b|\bnba\b|betclic [ée]lite/i;
 
 /**
  * Un TEST de matériel, pas un catalogue : la presse française publie surtout des

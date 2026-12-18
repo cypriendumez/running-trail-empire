@@ -17,6 +17,9 @@
 import { Crown, Timer, Users, Repeat, TrendingUp } from "lucide-react";
 import { SegmentMapLazy } from "./SegmentMapLazy";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { fill } from "@/lib/i18n/base";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import { SEGMENTS_T } from "./segmentsI18n";
 
 export type SegmentVue = {
   id: string; name: string; distance_m: number; elevation_gain_m: number;
@@ -35,14 +38,14 @@ function chrono(sec: number): string {
 }
 
 export function SegmentList({ segments }: { segments: SegmentVue[] }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const d = SEGMENTS_T[lang] ?? SEGMENTS_T.fr;
   if (!segments.length) {
     return (
       <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center">
         <p className="font-semibold text-zinc-900">{t("seg.vide")}</p>
         <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500">
-          Les segments se détectent automatiquement dans tes traces : il faut avoir
-          parcouru une même portion plusieurs fois pour qu&apos;elle en devienne un.
+          {d.videAide}
         </p>
       </div>
     );
@@ -63,26 +66,26 @@ export function SegmentList({ segments }: { segments: SegmentVue[] }) {
                 <h2 className="truncate font-semibold text-zinc-900">{s.name}</h2>
                 {s.jeSuisMaitre && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 first-letter:uppercase">
-                    <Crown className="h-3 w-3" /> {s.maitreExAequo ? "Maître ex æquo" : "Maître"}
+                    <Crown className="h-3 w-3" /> {s.maitreExAequo ? d.maitreExAequo : d.maitre}
                   </span>
                 )}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500">
-                <span>{(s.distance_m / 1000).toFixed(2).replace(".", ",")} km</span>
+                <span>{fmtNombre(s.distance_m / 1000, lang, 2)} km</span>
                 {s.elevation_gain_m > 0
-                  ? <span className="inline-flex items-center gap-1"><TrendingUp className="h-3 w-3" />{s.elevation_gain_m} m D+{s.avg_grade_pct ? ` · ${String(s.avg_grade_pct).replace(".", ",")} %` : ""}</span>
-                  : <span>plat</span>}
-                <span className="inline-flex items-center gap-1"><Repeat className="h-3 w-3" /> {s.passages} passages</span>
-                <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" /> {s.coureurs} coureur{s.coureurs > 1 ? "s" : ""}</span>
+                  ? <span className="inline-flex items-center gap-1"><TrendingUp className="h-3 w-3" />{fmtNombre(s.elevation_gain_m, lang, 0)} m D+{s.avg_grade_pct ? ` · ${Number(s.avg_grade_pct).toLocaleString(lang, { maximumFractionDigits: 1 })} %` : ""}</span>
+                  : <span>{d.plat}</span>}
+                <span className="inline-flex items-center gap-1"><Repeat className="h-3 w-3" /> {fill(d.passages, { n: s.passages })}</span>
+                <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" /> {fill(s.coureurs > 1 ? d.coureurs : d.coureur, { n: s.coureurs })}</span>
               </div>
             </div>
 
             <div className="flex items-center gap-6">
               <div className="text-right">
-                <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">Record</div>
+                <div className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{d.record}</div>
                 {/* Pas de record = pas de tiret trompeur : on dit qu'il n'y en a pas. */}
                 <div className="text-xl font-semibold text-zinc-900">
-                  {s.record != null ? chrono(s.record) : <span className="text-sm font-medium text-zinc-400">aucun</span>}
+                  {s.record != null ? chrono(s.record) : <span className="text-sm font-medium text-zinc-400">{d.aucunRecord}</span>}
                 </div>
               </div>
               <div className="text-right">
@@ -102,8 +105,8 @@ export function SegmentList({ segments }: { segments: SegmentVue[] }) {
               <Timer className="h-3.5 w-3.5" />
               <span>
                 <strong>{t("seg.master")}</strong> — {t("seg.masterCount", { n: s.maitreCount })}
-                {s.jeSuisMaitre ? " (c'est toi)" : ""}
-                {s.maitreExAequo ? " · plusieurs ex æquo" : ""}
+                {s.jeSuisMaitre ? d.cEstToi : ""}
+                {s.maitreExAequo ? d.plusieursExAequo : ""}
               </span>
             </div>
           )}

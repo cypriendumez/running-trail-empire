@@ -1275,9 +1275,14 @@ test("le détail d'une séance nomme l'appareil, jamais le canal de synchro", ()
     "le canal de synchronisation est renvoyé comme s'il était un nom d'appareil",
   );
 
-  // Et l'écran doit toujours l'afficher : l'exposer sans le rendre ne vaut rien.
+  // Et l'écran doit toujours l'afficher : l'exposer sans le rendre ne vaut rien. Depuis le
+  // 17/12/2026, les cases du détail sont construites (et traduites) par
+  // `lib/activities/detailSeance`, que l'écran appelle.
+  const cases = sansCommentaires(readFileSync(join(ROOT, "src/lib/activities/detailSeance.ts"), "utf8"));
+  assert.match(cases, /it\(t\.appareil, appareil\)/, "le détail ne construit plus la case de l'appareil");
+  assert.match(cases, /typeof a\.device_name === "string"/, "la case de l'appareil ne lit plus le nom de l'appareil");
   const ecran = sansCommentaires(readFileSync(join(ROOT, "src/components/admin/SessionDetail.tsx"), "utf8"));
-  assert.match(ecran, /a\.device_name/, "l'écran de détail n'affiche plus l'appareil");
+  assert.match(ecran, /construireSections\(a, /, "l'écran de détail n'affiche plus les cases (appareil compris)");
 });
 
 test("l'alerte de ressenti se trie d'un coup d'œil", () => {
@@ -1676,13 +1681,23 @@ test("chaque chiffre des pages de connexion porte le libellé de ce qu'il compte
   // donc chaque libellé d'auth à celui de l'accueil pour la MÊME valeur.
   assert.equal(CHIFFRES_AUTH[0], CHIFFRES.parcours);
   assert.equal(CHIFFRES_AUTH[1], CHIFFRES.plan);
-  assert.equal(CHIFFRES_AUTH[2], CHIFFRES.modeles);
+  assert.equal(CHIFFRES_AUTH[2], CHIFFRES.langues);
   for (const lg of Object.keys(LANDING) as (keyof typeof LANDING)[]) {
-    const [, plan, modeles] = AUTH[lg].shell.stats;
+    const [, plan, langues] = AUTH[lg].shell.stats;
     assert.equal(plan.toLowerCase(), LANDING[lg].stats.plan.toLowerCase(),
       `${lg} : « ${CHIFFRES.plan} » s'affiche sous « ${plan} » à la connexion`);
-    assert.equal(modeles.toLowerCase(), LANDING[lg].stats.replan.toLowerCase(),
-      `${lg} : « ${CHIFFRES.modeles} » s'affiche sous « ${modeles} » à la connexion`);
+    assert.equal(langues.toLowerCase(), LANDING[lg].stats.langs.toLowerCase(),
+      `${lg} : « ${CHIFFRES.langues} » s'affiche sous « ${langues} » à la connexion`);
+  }
+});
+
+test("aucune page n'annonce des chaussures « comparées » tant que le comparateur est masqué (16/12/2026)", () => {
+  // Cyprien, 16/12/2026 : « 300 chaussures comparées, c'est faux ». Le comparateur de prix
+  // est masqué depuis le 14/12 : on peut annoncer des FICHES, pas une comparaison.
+  const textes = JSON.stringify((Object.keys(LANDING) as (keyof typeof LANDING)[])
+    .map((lg) => [AUTH[lg].shell.stats, LANDING[lg].stats])).toLowerCase();
+  for (const mot of ["comparées", "compared", "im vergleich", "comparadas", "comparados"]) {
+    assert.ok(!textes.includes(mot), `« ${mot} » est encore annoncé sur l'accueil ou la connexion`);
   }
 });
 

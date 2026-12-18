@@ -103,7 +103,9 @@ test("la carte s'ouvre où l'athlète EST, si la localisation est déjà autoris
     "la position est demandée sans autorisation préalable : une fenêtre surgirait à l'ouverture");
   // Un tracé commencé (ou un parcours chargé) ne se fait pas arracher la vue.
   assert.match(bloc, /if \(annule \|\| reperesRef\.current\.length > 0\) return;/, "la carte saute ailleurs pendant qu'on trace");
-  assert.match(bloc, /vueAutoFaite\.current = true;[\s\S]{0,120}allerA\(\{ centre: \[p\.lat, p\.lng\], zoom: 13 \}\);/);
+  // 15/12/2026 : entre les deux, la position est retenue pour la prochaine ouverture et le
+  // vol est sauté si la carte montre déjà ce coin (tests/carte-immediate.test.ts) — d'où 300.
+  assert.match(bloc, /vueAutoFaite\.current = true;[\s\S]{0,300}allerA\(\{ centre: \[p\.lat, p\.lng\], zoom: 13 \}\);/);
 });
 
 test("D+, distance et temps : même taille, même unité en petit gris (06/12/2026)", () => {

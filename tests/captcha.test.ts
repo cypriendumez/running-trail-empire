@@ -195,7 +195,7 @@ void (async () => {
   await test("les messages existent dans les cinq langues, et la politique ne nomme Cloudflare qu'avec la clé", () => {
     for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
       const c = AUTH[lg].captcha;
-      assert.ok(c?.attente && c?.refuse && c?.indisponible && c?.delai && (lg === "fr" || (c.refuse !== AUTH.fr.captcha.refuse && c.indisponible !== AUTH.fr.captcha.indisponible && c.delai !== AUTH.fr.captcha.delai)), `${lg} : messages CAPTCHA absents ou non traduits`);
+      assert.ok(c?.attente && c?.cocher && c?.refuse && c?.indisponible && c?.delai && (lg === "fr" || (c.refuse !== AUTH.fr.captcha.refuse && c.indisponible !== AUTH.fr.captcha.indisponible && c.delai !== AUTH.fr.captcha.delai)), `${lg} : messages CAPTCHA absents ou non traduits`);
       assert.doesNotMatch(c.attente, /réessaie|try again|erneut|vuelve a intentarlo|tenta de novo/i, `${lg} : l'attente demande encore de recliquer, alors que l'envoi repart seul`);
     }
     const legal = code("src/app/legalI18n.ts");
@@ -219,7 +219,7 @@ void (async () => {
   });
 
   await test("un clic avant le jeton ATTEND le jeton puis repart (Safari, 29/11/2026)", async () => {
-    const messages = { attente: "A", indisponible: "BLOQUEUR", delai: "DELAI" };
+    const messages = { attente: "A", cocher: "COCHER", indisponible: "BLOQUEUR", delai: "DELAI" };
     /** Un faux widget : rend les résultats donnés, attente après attente ; compte les relances. */
     const faux = (suite: ResultatJeton[], delais: number[] = [], relances = { n: 0 }) => ({
       current: {
@@ -227,10 +227,15 @@ void (async () => {
         attendreJeton: async (d: number) => { delais.push(d); return suite[Math.min(delais.length - 1, suite.length - 1)]; },
         relancer: () => { relances.n++; },
         estVisible: () => relances.n > 0,
+        jetonFrais: () => null,
+        caseAffichee: () => false,
+        montrer: () => {},
       } as TurnstileRef,
     });
     const rien: ResultatJeton = { jeton: null, bloque: false };
-    assert.equal(await jetonPourEnvoi(faux([{ jeton: "ignore", bloque: false }]), "deja-la", messages), "deja-la", "un jeton déjà là n'est pas utilisé");
+    const pret = faux([{ jeton: "ignore", bloque: false }]);
+    pret.current.jetonFrais = () => "deja-la";
+    assert.equal(await jetonPourEnvoi(pret, "deja-la", messages), "deja-la", "un jeton déjà là n'est pas utilisé");
     const delais: number[] = [];
     const sansRelance = { n: 0 };
     assert.equal(await jetonPourEnvoi(faux([{ jeton: "arrive", bloque: false }], delais, sansRelance), null, messages), "arrive", "le jeton arrivé pendant l'attente n'est pas rendu");
@@ -252,7 +257,7 @@ void (async () => {
     // Capture de Cyprien : « Vérification anti-robot en cours » puis « n'aboutit pas », deux fois de
     // suite au journal (12 h 05, 12 h 06 UTC), aucune erreur du widget : le widget invisible ne
     // répondait plus, et chaque clic attendait le même widget bloqué jusqu'au rechargement.
-    const messages = { attente: "A", indisponible: "BLOQUEUR", delai: "DELAI" };
+    const messages = { attente: "A", cocher: "COCHER", indisponible: "BLOQUEUR", delai: "DELAI" };
     const delais: number[] = [];
     const relances = { n: 0 };
     const w = {
@@ -261,6 +266,9 @@ void (async () => {
         attendreJeton: async (d: number) => { delais.push(d); return relances.n > 0 ? { jeton: "apres-relance", bloque: false } : { jeton: null, bloque: false }; },
         relancer: () => { relances.n++; },
         estVisible: () => relances.n > 0,
+        jetonFrais: () => null,
+        caseAffichee: () => false,
+        montrer: () => {},
       } as TurnstileRef,
     };
     assert.equal(await jetonPourEnvoi(w, null, messages), "apres-relance", "le jeton du widget relancé n'est pas utilisé");
@@ -271,7 +279,7 @@ void (async () => {
     // Toujours rien après la relance : l'échec est dit, sans boucle de relances.
     const rel2 = { n: 0 };
     const delais2: number[] = [];
-    const toujoursRien = { current: { reinitialiser: () => {}, attendreJeton: async (d: number) => { delais2.push(d); return { jeton: null, bloque: false }; }, relancer: () => { rel2.n++; }, estVisible: () => rel2.n > 0 } as TurnstileRef };
+    const toujoursRien = { current: { reinitialiser: () => {}, attendreJeton: async (d: number) => { delais2.push(d); return { jeton: null, bloque: false }; }, relancer: () => { rel2.n++; }, estVisible: () => rel2.n > 0, jetonFrais: () => null, caseAffichee: () => false, montrer: () => {} } as TurnstileRef };
     assert.equal(await jetonPourEnvoi(toujoursRien, null, messages), null);
     assert.equal(rel2.n, 1, "le widget est relancé en boucle");
     // Relecture du 02/12 : au clic SUIVANT, le widget est visible (case peut-être en cours) — on
@@ -279,7 +287,7 @@ void (async () => {
     assert.equal(await jetonPourEnvoi(toujoursRien, null, messages), null);
     assert.equal(rel2.n, 1, "un second clic détruit le widget visible et sa case en cours");
     assert.deepEqual(delais2.slice(2), [delais2[1]], "au second clic, l'attente n'est pas directement la longue");
-    assert.match(src0(), /relancer: \(\) => \{ if \(relance\.current\) return; relance\.current = true; setRelances\(\(n\) => n \+ 1\); \}/, "le composant relance plusieurs fois par page");
+    assert.match(src0(), /relancer: \(\) => \{ if \(relance\.current \|\| a\.caseAffichee\(\)\) return; relance\.current = true; setRelances\(\(n\) => n \+ 1\); \}/, "le composant relance plusieurs fois par page");
     // Le widget relancé se MONTRE (case, « Succès », message de Cloudflare), et il est bien recréé.
     const src = code("src/components/auth/Turnstile.tsx");
     assert.match(src, /appearance: relances > 0 \? "always" : "interaction-only"/, "le widget relancé reste invisible : la personne ne voit toujours rien");

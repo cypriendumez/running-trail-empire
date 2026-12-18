@@ -1,23 +1,32 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
+import { finPeriodeStripe, abonnementDeFacture } from "@/lib/billing/periodeStripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { stripe, accesDuPrice } from "@/lib/stripe/client";
 import type Stripe from "stripe";
 import { ecrituresDeLEvenement } from "@/lib/compta/stripe";
+import { fraisDeFacture } from "@/lib/compta/fraisStripe";
 import { enregistrerEcritures } from "@/lib/compta/enregistrer";
 import { emailEncaissement, emailAlerteCompta } from "@/lib/compta/alerte";
 import { emailEditeur } from "@/lib/admin/acces";
 import { TYPE_ETAT_ABO, type EtatAbonnement } from "@/lib/billing/etatAbonnement";
 import { envoyerEmail } from "@/lib/email/envoyer";
-import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { confirmerResiliation, demandeDeResiliation } from "@/lib/billing/resiliation";
+import { evenementHorsMode, livemodeDuCorps, modeDeLEvenement } from "@/lib/stripe/mode";
 
 
 export async function POST(req: Request) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   // Sans secret, la signature ne peut pas être vérifiée : on REFUSE. Accepter
   // « faute de mieux » reviendrait à laisser n'importe qui offrir un abonnement Pro.
-  if (!secret) return NextResponse.json({ error: "Webhook non configuré" }, { status: 503 });
+  // ⚠️ CES REFUS ÉTAIENT MUETS (14/12/2026) : Stripe a reçu des 503 puis des signatures refusées
+  // pendant trois jours sans une ligne dans `error_logs` ; seul son e-mail d'alerte l'a dit.
+  // Une ligne par jour et par cause : de quoi le voir dans /admin sans noyer le journal.
+  if (!secret) {
+    await journaliserEchecUneFois(null, { source: "stripe", url: "/api/stripe/webhook", message: "Webhook Stripe refusé (503) : STRIPE_WEBHOOK_SECRET absent sur le serveur" });
+    return NextResponse.json({ error: "Webhook non configuré" }, { status: 503 });
+  }
   const body = await req.text();
   const sig = req.headers.get("stripe-signature");
   if (!sig) return NextResponse.json({ error: "Signature manquante" }, { status: 400 });
@@ -26,10 +35,32 @@ export async function POST(req: Request) {
   try {
     event = stripe.webhooks.constructEvent(body, sig, secret);
   } catch {
+    // Le corps n'est pas authentifié : on n'en tire que le mode, pour orienter le diagnostic
+    // (un événement de test refusé = endpoint de l'environnement de test, autre secret).
+    const mode = modeDeLEvenement(livemodeDuCorps(body));
+    await journaliserEchecUneFois(null, {
+      source: "stripe", url: "/api/stripe/webhook",
+      message: `Signature Stripe refusée (événement ${mode === "test" ? "de test" : mode === "reel" ? "réel" : "de mode inconnu"}) : STRIPE_WEBHOOK_SECRET n'est pas le secret de l'endpoint qui envoie`,
+    });
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
   const admin = createAdminClient();
+
+  // ── UN ÉVÉNEMENT DE L'AUTRE MODE N'ÉCRIT RIEN ──────────────────────────────
+  // ⚠️ AVANT la comptabilité et le `switch` : un paiement de test (carte 4242) donnerait sinon
+  // un vrai accès Premium et une recette fictive au journal. 200 et non 4xx : le réémettre
+  // n'y changerait rien, et Stripe finirait par désactiver l'endpoint.
+  const horsMode = evenementHorsMode(event.livemode, process.env.STRIPE_SECRET_KEY);
+  if (horsMode) {
+    await journaliserEchecUneFois(admin, {
+      source: "stripe", url: "/api/stripe/webhook",
+      message: `Événement Stripe ${horsMode === "test" ? "de test" : "réel"} ignoré : la clé du serveur est en mode ${horsMode === "test" ? "réel" : "test"}. Retirer cet endpoint de l'autre environnement Stripe.`,
+    // Un événement de test ignoré est du bruit (une ligne par semaine). Un événement RÉEL ignoré
+    // est un incident — quelqu'un a payé sans recevoir d'accès : une ligne par jour.
+    }, (horsMode === "reel" ? 1 : 7) * 24 * 3600 * 1000);
+    return NextResponse.json({ received: true, ignore: "mode" });
+  }
 
   /**
    * LES ÉCRITURES QUI DONNENT OU RETIRENT L'ACCÈS, ET LEURS ÉCHECS.
@@ -114,8 +145,8 @@ export async function POST(req: Request) {
 
   /** La fin de période, en AAAA-MM-JJ. Stripe la donne en secondes UNIX. */
   const finDe = (sub: Stripe.Subscription): string | null => {
-    const t = (sub as unknown as { current_period_end?: number }).current_period_end;
-    return typeof t === "number" && t > 0 ? new Date(t * 1000).toISOString().slice(0, 10) : null;
+    const t = finPeriodeStripe(sub);
+    return t !== null ? new Date(t * 1000).toISOString().slice(0, 10) : null;
   };
 
   /** L'instant de la souscription : il ouvre les 14 jours de rétractation. */
@@ -213,8 +244,7 @@ export async function POST(req: Request) {
      * lien vers le portail. C'est `customer.subscription.deleted` qui coupe, au bout.
      */
     case "invoice.payment_failed": {
-      const inv = event.data.object as Stripe.Invoice & { subscription?: string | { id: string } };
-      const subId = typeof inv.subscription === "string" ? inv.subscription : inv.subscription?.id;
+      const subId = abonnementDeFacture(event.data.object);
       if (!subId) break;
       const { data, error: eQui } = await admin.from("profiles").select("id").eq("stripe_subscription_id", subId).maybeSingle();
       if (eQui) { echecs.push(`athlète illisible pour ${subId} : ${eQui.message}`); break; }
@@ -276,16 +306,13 @@ async function comptabiliser(event: Stripe.Event, req: Request): Promise<void> {
     // rien coûté.
     let fraisCents: number | null = null;
     if (event.type === "invoice.paid") {
-      try {
-        const inv = event.data.object as Stripe.Invoice & { charge?: string | { id: string } };
-        const chargeId = typeof inv.charge === "string" ? inv.charge : inv.charge?.id;
-        if (chargeId) {
-          const ch = await stripe.charges.retrieve(chargeId, { expand: ["balance_transaction"] });
-          const bt = ch.balance_transaction;
-          if (bt && typeof bt !== "string") fraisCents = bt.fee ?? null;
-        }
-      } catch (e) {
-        console.error("[compta] frais Stripe non récupérés :", (e as Error).message);
+      const frais = await fraisDeFacture(event.data.object, stripe);
+      fraisCents = frais.cents;
+      // ⚠️ DANS /admin, PAS SEULEMENT DANS LA CONSOLE (relecture de la PR 198) : une panne
+      // durable de cette lecture vidait les frais de TOUTE la compta sans que personne le voie.
+      if (frais.erreur) {
+        console.error("[compta] frais Stripe non récupérés :", frais.erreur);
+        await journaliserEchecUneFois(null, { source: "compta", url: "/api/stripe/webhook", message: `Frais Stripe non récupérés (à saisir à la main) : ${causeStable(frais.erreur.replace(/\b[a-z]{2,5}_[A-Za-z0-9]{6,}/g, "[id]"))}` });
       }
     }
 

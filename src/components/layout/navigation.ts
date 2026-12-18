@@ -2,6 +2,7 @@ import {
   LayoutDashboard, CalendarDays, ClipboardList, MapPin, ShieldCheck, Mountain, Ghost,
   GraduationCap, Heart, MessagesSquare, Watch, UserPlus, Newspaper, Activity, Medal, ShoppingBag,
 } from "lucide-react";
+import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
 
 /**
  * LA LISTE DES DESTINATIONS DE L'ESPACE CONNECTÉ — UNE SEULE, POUR LES DEUX NAVIGATIONS.
@@ -85,7 +86,9 @@ export const NAV_GROUPES: Groupe[] = [
     titleKey: "group.gear",
     items: [
       { href: "/dashboard/sync", icon: Watch, tk: "nav.sync" },
-      { href: "/dashboard/shop", icon: ShoppingBag, tk: "nav.shop" },
+      // ⚠️ COMPARATEUR DE PRIX ÉTEINT (14/12/2026) : l'entrée ne revient qu'avec le drapeau
+      // `COMPARATEUR_ACTIF` (lib/shop/comparateurActif), la seule ligne à changer.
+      ...(COMPARATEUR_ACTIF ? [{ href: "/dashboard/shop", icon: ShoppingBag, tk: "nav.shop" }] : []),
     ],
   },
 ];

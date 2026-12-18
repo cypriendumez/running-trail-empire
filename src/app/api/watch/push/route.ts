@@ -1,11 +1,12 @@
 export const dynamic = "force-dynamic";
+import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { estCoupureReseau, fetchIntervals } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { montreDe } from "@/lib/watch/intervals";
-import { causeStable, journaliserEchec } from "@/lib/journal/echecServeur";
+import { causeStable, journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 const BASE = "https://intervals.icu/api/v1";
@@ -59,12 +60,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Durée et zone FC requises." }, { status: 400 });
   }
 
-  // Identifiants intervals.icu (profil de l'athlète, sinon variables d'env).
-  const { data: profile } = await supabase
+  // Identifiants intervals.icu : ceux du profil de l'athlète, et rien d'autre.
+  // ⚠️ UNE LECTURE EN PANNE N'EST PAS « PAS DE MONTRE » (17/12/2026). L'erreur n'était pas
+  // lue : un coureur bien relié lisait « Connecte d'abord ta montre » pendant un hoquet de
+  // la base. On répond « inconnu » (503, réessaie) et on journalise. `maybeSingle` : un
+  // profil absent reste « non relié », pas une panne.
+  const { data: profile, error: eProfil } = await supabase
     .from("profiles")
     .select("intervals_athlete_id, intervals_api_key")
     .eq("id", user.id)
-    .single();
+    .maybeSingle();
+  if (eProfil) {
+    await journaliserEchecUneFois(null, { source: "montre-envoi", userId: user.id, url: "/api/watch/push", message: `Identifiants de montre illisibles : ${eProfil.code ?? "?"} ${causeStable(eProfil)}` });
+    return NextResponse.json({ ok: false, inconnu: true, error: "Profil illisible pour le moment. Réessaie dans une minute." }, { status: 503, headers: { "Retry-After": "60" } });
+  }
   // ⚠️ AUCUN REPLI SUR LES VARIABLES D'ENVIRONNEMENT — voir `lib/intervals/identifiants`.
   // Le `|| process.env.INTERVALS_ICU_*` qui était ici donnait le compte de l'ÉDITEUR à
   // tout athlète qui n'a pas branché sa montre : ses séances partaient sur le poignet
@@ -90,19 +99,31 @@ export async function POST(req: Request) {
       const settings = (await ssRes.json()) as { id: number; types?: string[]; threshold_pace?: number | null }[];
       const run = settings.find((s) => (s.types ?? []).some((t) => /Run/i.test(String(t))));
       if (run && (run.threshold_pace == null || run.threshold_pace <= 0)) {
-        const { data: base } = await supabase
-          .from("performance_baselines").select("vma_kmh")
-          .eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).single();
-        const vma = Number((base as { vma_kmh?: number } | null)?.vma_kmh) || 0;
-        const thrMps = vma > 0 ? (vma * 0.88) / 3.6 : 1000 / (targetSeconds / distanceKm); // m/s ≈ allure seuil
-        await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {
-          method: "PUT",
-          headers: authHeader(API_KEY),
-          body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
-        }).catch(() => undefined);
+        // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026) : un test périmé, ou « à remesurer » après une
+        // coupure, n'écrit plus de seuil chez intervals.icu. Sans VMA, AUCUN seuil n'est écrit : l'ancien repli
+        // (l'allure CIBLE de cette séance prise pour l'allure seuil) inscrivait un objectif comme une mesure.
+        const vma = await getEffectiveVma(supabase, user.id).catch(async (e: unknown) => {
+          await journaliserEchec(null, { source: "montre-envoi", userId: user.id, message: `VMA illisible, seuil non écrit : ${causeStable(e)}` });
+          return null;
+        });
+        if (vma != null && vma > 0) {
+          const thrMps = (vma * 0.88) / 3.6; // m/s ≈ allure seuil (88 % de la VMA)
+          // La réponse est LUE (17/12/2026) : un refus durable laissait la séance sans allure.
+          const put = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/sport-settings/${run.id}`, {
+            method: "PUT",
+            headers: authHeader(API_KEY),
+            body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
+          }).catch((e: unknown) => (estCoupureReseau(e) ? null : Promise.reject(e)));
+          if (put && !put.ok && !estErreurTransitoire(null, put.status)) {
+            await journaliserEchecUneFois(null, { source: "montre-envoi", userId: user.id, url: "/api/watch/push", message: `Allure seuil non réglée chez intervals.icu : ${put.status}` });
+          }
+        }
       }
     }
-  } catch { /* best effort : on continue même si le réglage échoue */ }
+  } catch (e) {
+    // Best effort : la séance part même si le réglage échoue ; une coupure se tait, le reste se journalise.
+    if (!estCoupureReseau(e)) await journaliserEchecUneFois(null, { source: "montre-envoi", userId: user.id, url: "/api/watch/push", message: `Réglage de l'allure seuil en exception : ${causeStable(e)}` });
+  }
 
   // ── Construit la séance selon la cible : ALLURE (distance + allure) ou FC (durée + zone cardiaque).
   const HR_ZONE_LABEL = ["", "Z1 Récup", "Z2 Endurance", "Z3 Tempo", "Z4 Seuil", "Z5 VO2max"];

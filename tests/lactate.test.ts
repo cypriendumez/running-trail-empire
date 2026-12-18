@@ -141,7 +141,7 @@ async function main() {
     assert.match(src, /const \{ data: \{ user \} \} = await sb\.auth\.getUser\(\);/);
     assert.match(src, /validerTestLactate\(body, aujourdhui\(FUSEAU_DEFAUT\)\)/, "la saisie n'est pas contrôlée côté serveur");
     assert.match(src, /user_id: user\.id, type: TYPE_TEST_LACTATE/, "l'identifiant ne vient pas de la session");
-    assert.match(src, /if \(error\) \{\s*console\.error\(/, "l'échec de l'écriture est muet");
+    assert.match(src, /if \(error\) \{\s*await journaliserEchec\(admin, \{ source: "lactate"/, "l'échec de l'écriture est muet (ou seulement dans la console, que personne ne lit)");
     const exports = [...src.matchAll(/^export (?:const|async function|function) (\w+)/gm)].map((m) => m[1]);
     assert.deepEqual(exports.sort(), ["GET", "POST", "dynamic"], `export interdit dans une route Next : ${exports}`);
   });

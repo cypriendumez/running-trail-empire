@@ -7,7 +7,7 @@ import { coquilleEmail, ech } from "@/lib/newsletter/gabarit";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { kmApres } from "@/lib/dashboard/ressenti";
 import { douleursDeclarees } from "@/lib/coach/painZonesI18n";
-import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { autoCoachForUser } from "@/lib/ai/autoCoach";
 
 // POST /api/feedback {workout_id?, date, title, rpe (0-10), pain: string[], note, chaussure_id?}
@@ -29,14 +29,21 @@ export async function POST(req: Request) {
   let seance: { id: string; distance_km: number | null } | null = null;
   if (typeof workout_id === "string" && workout_id) {
     const { data: w, error: ew } = await admin.from("workouts").select("id, distance_km").eq("id", workout_id).eq("user_id", user.id).maybeSingle();
-    if (ew) return NextResponse.json({ error: ew.message }, { status: 500 });
+    // ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : le texte de Postgres part dans error_logs.
+    if (ew) {
+      await journaliserEchec(admin, { source: "feedback", userId: user.id, url: "/api/feedback", message: `Séance du ressenti illisible : ${causeStable(ew)}` });
+      return NextResponse.json({ error: "Ressenti non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+    }
     seance = (w as { id: string; distance_km: number | null } | null) ?? null;
     // Déjà renseignée (double clic, deux onglets) : on ne l'enregistre pas deux fois — et
     // surtout on n'ajoute pas deux fois ses kilomètres à la paire.
     if (seance) {
       const { data: deja, error: ed } = await admin.from("notifications").select("id").eq("user_id", user.id)
         .eq("type", "session_feedback").eq("data->>workout_id", seance.id).limit(1);
-      if (ed) return NextResponse.json({ error: ed.message }, { status: 500 });
+      if (ed) {
+        await journaliserEchec(admin, { source: "feedback", userId: user.id, url: "/api/feedback", message: `Ressenti déjà donné ? Lecture impossible : ${causeStable(ed)}` });
+        return NextResponse.json({ error: "Ressenti non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+      }
       if (deja?.length) return NextResponse.json({ ok: true, deja: true });
     }
   }
@@ -57,7 +64,10 @@ export async function POST(req: Request) {
       ts: new Date().toISOString(),
     },
   });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await journaliserEchec(admin, { source: "feedback", userId: user.id, url: "/api/feedback", message: `Ressenti non enregistré : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Ressenti non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
 
   // ── CHAUSSURES ─────────────────────────────────────────────────────────────
   // ⚠️ `shoes.current_km` n'avait AUCUN écrivain : la jauge d'usure ne pouvait rien dire.
@@ -142,9 +152,12 @@ export async function POST(req: Request) {
       await envoyerEmail("ressenti", {
           to: [COACH_EMAIL],
           reply_to: (prof?.email as string) || undefined,
-          // ⚠️ L'objet porte le verdict EN PREMIER : c'est la seule partie visible dans
-          // une liste de messages, et c'est là que le tri se fait réellement.
-          subject: `${alerte ? "⚠️" : "🏃"} ${name} · RPE ${r}/10${douleurs.length ? " · douleur" : ""}${title ? ` — ${title}` : ""}`,
+          // ⚠️ OBJET NEUTRE (17/12/2026) : l'objet s'affiche sur l'écran verrouillé, dans les
+          // notifications et les listes de messages. Il portait le nom (ou l'ADRESSE) du coureur,
+          // son RPE et « douleur » : une donnée de santé nominative lisible sans ouvrir le
+          // message. Le détail est dans le corps, et seulement là. Le VERDICT reste en tête (le
+          // coach trie ses alertes d'un coup d'œil), mais anonyme : « À regarder » ou « RAS ».
+          subject: `${alerte ? "À regarder" : "RAS"} · nouveau ressenti de séance`,
           text: `${name} vient de noter sa séance${title ? ` « ${title}` + " »" : ""} :\n\n• Ressenti d'effort : ${r}/10\n• Douleurs : ${painTxt}\n${note ? `• Note : « ${note} »\n` : ""}\n→ ${BASE}/admin`,
           html: coquilleEmail({ base: BASE, corps, pied }),
         }, { userId: user.id, url: "/api/feedback" });

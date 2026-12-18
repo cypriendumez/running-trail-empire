@@ -142,7 +142,7 @@ test("le petit texte des écrans denses reste lisible", () => {
    * parfaitement lisible sur les fonds sombres de ces mêmes fichiers, et 18 d'entre eux
    * y figurent. Un remplacement en masse aurait dégradé ce qui allait bien.
    */
-  const fichiers = ["FicheModele", "PrixOffre", "GearHub", "ShoppingHub"]
+  const fichiers = ["FicheModele", "PrixOffre", "GearHub"]
     .map((n) => `src/components/shop/${n}.tsx`);
   const coupables: string[] = [];
   for (const f of fichiers) {

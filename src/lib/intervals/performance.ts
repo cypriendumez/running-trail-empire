@@ -11,6 +11,7 @@
 import { fetchIntervals } from "@/lib/intervals/limite";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { enteteIntervals } from "@/lib/intervals/auth";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 const BASE = "https://intervals.icu/api/v1";
 const auth = (apiKey: string) => ({ Authorization: enteteIntervals(apiKey) });
@@ -360,9 +361,10 @@ export async function refreshPerformance(
       if (!cont?.id) return;
       const drift = await cardiacDrift(String(cont.id), opts.apiKey);
       if (drift == null) return;
-      await admin.from("workouts").update({ cardiac_decoupling: drift })
-        .eq("user_id", opts.userId).eq("external_id", String(cont.id))
-        .then(() => {}, () => {});
+      // L'`error` RETOURNÉ était jeté (`.then(() => {}, () => {})`) : il va au journal (17/12/2026).
+      const { error } = await admin.from("workouts").update({ cardiac_decoupling: drift })
+        .eq("user_id", opts.userId).eq("external_id", String(cont.id));
+      if (error) await journaliserEchecUneFois(admin, { source: "performance", message: `Dérive cardiaque non enregistrée : ${error.code ?? "?"} ${causeStable(error)}`, meta: { userId: opts.userId } });
     } catch { /* best-effort */ }
   })();
 
@@ -392,7 +394,9 @@ export async function refreshPerformance(
   }
   if (exec) patch.last_quality_exec = exec;
   if (!Object.keys(patch).length) return;
-  await admin.from("profiles").update(patch).eq("id", opts.userId).then(() => {}, () => {});
+  // Même règle : une colonne absente ou un refus ne se taisent plus (une ligne par jour et par cause).
+  const { error: ePatch } = await admin.from("profiles").update(patch).eq("id", opts.userId);
+  if (ePatch) await journaliserEchecUneFois(admin, { source: "performance", message: `Courbe d'allure / exécution non enregistrées : ${ePatch.code ?? "?"} ${causeStable(ePatch)}`, meta: { userId: opts.userId, colonnes: Object.keys(patch) } });
 }
 
 /**

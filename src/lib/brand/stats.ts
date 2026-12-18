@@ -71,9 +71,14 @@ export const CHIFFRES_LANDING = [
   CHIFFRES.langues,
 ] as const;
 
-/** Les 3 chiffres du panneau de marque des pages d'auth. */
+/**
+ * Les 3 chiffres du panneau de marque des pages d'auth.
+ * ⚠️ « 300+ chaussures comparées » y était FAUX depuis le 14/12/2026 : le comparateur de
+ * prix est masqué (`COMPARATEUR_ACTIF`), rien n'est comparé. Remplacé le 16/12/2026 par
+ * les langues, recomptées sur `LANGS` par `tests/chiffres.test.ts`.
+ */
 export const CHIFFRES_AUTH = [
   CHIFFRES.parcours,
   CHIFFRES.plan,
-  CHIFFRES.modeles,
+  CHIFFRES.langues,
 ] as const;

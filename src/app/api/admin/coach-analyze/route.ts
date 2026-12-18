@@ -1,13 +1,15 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getEffectiveVma } from "@/lib/ai/coachContext";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
 import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`; // clé dans l'en-tête `x-goog-api-key`, jamais dans l'URL
 
 // POST /api/admin/coach-analyze {user_id} — analyse IA d'un client + séance proposée.
 export async function POST(req: Request) {
@@ -28,7 +30,7 @@ export async function POST(req: Request) {
     admin.from("workouts").select("title,type,date,distance_km,elevation_gain_m,duration_seconds,avg_hr,max_hr,avg_pace_min_km,avg_cadence_spm,tss,stride_length_m").eq("user_id", user_id).order("date", { ascending: false }).limit(25),
     admin.from("hrv_data").select(COLONNES_VFC).eq("user_id", user_id).order("date", { ascending: false }).limit(14),
     admin.from("sleep_data").select("total_sleep_min,sleep_score,body_battery_end").eq("user_id", user_id).order("date", { ascending: false }).limit(1).single(),
-    admin.from("performance_baselines").select("vma_kmh,max_hr,resting_hr").eq("user_id", user_id).order("tested_at", { ascending: false }).limit(1).single(),
+    admin.from("performance_baselines").select("max_hr,resting_hr").eq("user_id", user_id).order("tested_at", { ascending: false }).limit(1).single(),
     admin.from("training_plans").select("race_date, goal:name").eq("user_id", user_id).eq("is_active", true).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     admin.from("notifications").select("data,created_at").eq("user_id", user_id).eq("type", "session_ai_analysis").order("created_at", { ascending: false }).limit(3),
   ]);
@@ -36,12 +38,15 @@ export async function POST(req: Request) {
   // La dernière VFC dans LA mesure de l'athlète, état face à SA base (lib/health/vfc).
   const serie = serieVfc((hrvRes.data ?? []) as { date: string; rmssd: number | null; sdnn: number | null }[]);
   const hrv = serie.lignes[0] ?? null;
+  // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026), pas `vma_kmh` brut : un test périmé, ou « à remesurer »
+  // après une coupure, ne part plus à l'IA comme une mesure. `undefined` = lecture en panne (dite telle).
+  const vmaEff = await getEffectiveVma(admin, user_id).catch(async (e: unknown) => { await journaliserEchec(admin, { source: "admin-vma", userId: user_id, message: `VMA illisible : ${causeStable(e)}` }); return undefined; });
   const p = profileRes.data, w = workoutsRes.data ?? [], sleep = sleepRes.data, base = baselineRes.data, plan = planRes.data;
   const recent = w.filter((x) => new Date(x.date).getTime() > Date.now() - 14 * 86400000);
   const weekKm = w.filter((x) => new Date(x.date).getTime() > Date.now() - 7 * 86400000).reduce((s, x) => s + (x.distance_km ?? 0), 0);
   const km14 = recent.reduce((s, x) => s + (x.distance_km ?? 0), 0);
   const fmtP = (pace?: number) => (pace ? `${Math.floor(pace)}'${String(Math.round((pace % 1) * 60)).padStart(2, "0")}` : "?");
-  const sessionsTxt = recent.map((x) => `${x.date} · ${x.title ?? x.type} : ${x.distance_km ?? "?"} km, allure ${fmtP(x.avg_pace_min_km)}/km, FC ${x.avg_hr ?? "?"}/${x.max_hr ?? "?"}, cadence ${x.avg_cadence_spm ?? "?"} spm, foulée ${x.stride_length_m ?? "?"} m, charge ${x.tss ?? "?"}, D+${x.elevation_gain_m ?? 0} m`).join("\n  ") || "aucune séance récente";
+  const sessionsTxt = recent.map((x) => `${x.date} · ${x.title ?? x.type} : ${x.distance_km ?? "?"} km, allure ${fmtP(x.avg_pace_min_km)}/km, FC ${x.avg_hr ?? "?"}/${x.max_hr ?? "?"}, cadence ${x.avg_cadence_spm ?? "?"} spm, foulée ${x.stride_length_m ?? "?"} m, charge ${x.tss ?? "?"}, D+${x.elevation_gain_m ?? "?"} m`).join("\n  ") || "aucune séance récente";
   const tss14 = recent.reduce((s, x) => s + (x.tss ?? 0), 0);
   const daysToRace = plan?.race_date ? Math.ceil((new Date(plan.race_date).getTime() - Date.now()) / 86400000) : null;
   const memo = (memoRes.data ?? []) as { data?: { date?: string; analysis?: string } }[];
@@ -53,7 +58,7 @@ export async function POST(req: Request) {
   const prenom = String(p?.full_name ?? "").trim().split(/\s+/)[0] || "cet athlète";
   const prompt = `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON PRÉCIS pour l'éditeur de Pacevo, à propos de ${prenom}. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme son coach ni comme une personne. Analyse sa charge des 2 dernières semaines et prescris LA séance optimale pour aujourd'hui.
 
-PROFIL : ${p?.age ?? "?"} ans · ${p?.weight_kg ?? "?"} kg · VMA ${base?.vma_kmh ?? "?"} km/h · FC max ${base?.max_hr ?? "?"} · FC repos ${base?.resting_hr ?? "?"}
+PROFIL : ${p?.age ?? "?"} ans · ${p?.weight_kg ?? "?"} kg · VMA ${(vmaEff === undefined ? "illisible" : vmaEff == null ? "inconnue (à mesurer : aucun test valable ni effort retenu)" : `${vmaEff} km/h`)} · FC max ${base?.max_hr ?? "?"} · FC repos ${base?.resting_hr ?? "?"}
 RÉCUPÉRATION : VFC ${hrv ? `${hrv.hrv_ms} ms, ${precisionMetrique(serie.metrique)}, le ${hrv.date} (${hrv.physiological_state} face à sa base)` : "non synchronisée"} · sommeil ${sleep?.sleep_score ?? "non synchronisé"}
 CHARGE : ${weekKm.toFixed(0)} km / 7 j · ${km14.toFixed(0)} km / 14 j · ${recent.length} séances · charge cumulée ${tss14.toFixed(0)} TSS / 14 j
 COURSE CIBLE : ${daysToRace != null ? `J-${daysToRace}` : "aucune"} ${plan?.goal ? `(objectif : ${plan.goal})` : ""}
@@ -75,7 +80,7 @@ Réponds UNIQUEMENT en JSON valide :
   try {
     const res = await fetch(GEMINI_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY ?? "" },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 800, responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } } }),
     });
     if (!res.ok) return NextResponse.json({ error: res.status === 429 ? "Quota IA atteint" : `IA indisponible (${res.status})` }, { status: 502 });

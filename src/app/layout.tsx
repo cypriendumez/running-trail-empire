@@ -112,6 +112,10 @@ export default async function RootLayout({
           « Encountered a script tag » (constaté le 09/11/2026). `suppressHydrationWarning` sur
           <html> : l'attribut posé avant l'hydratation est voulu. */}
       <head>
+        {/* impact.com (réseau d'affiliation, programme New Balance EMEA) prouve la propriété de
+            pacevo.fr par cette balise, recopiée telle quelle (attribut `value`, pas `content`).
+            Valeur publique, sans secret : la retirer fait perdre la vérification du compte. */}
+        <meta name="impact-site-verification" {...{ value: "0017b620-6f54-4aed-bb4b-96395df28108" }} />
         <script dangerouslySetInnerHTML={{ __html: `try{if(sessionStorage.getItem(${JSON.stringify(CLE_SESSION_LANCEMENT)}))document.documentElement.setAttribute("data-lancement-vu","")}catch(e){}` }} />
       </head>
       <body className="font-sans">

@@ -24,8 +24,11 @@ import { Heart, MessageCircle, UserPlus, Trash2, Send, ImagePlus, X, Loader2 } f
 import { AjouterAmis, type Moi } from "./AjouterAmis";
 import { timeAgo, statLine, likesLabel } from "@/lib/social/feed";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import type { Lang } from "@/lib/i18n/translations";
+import { fmtNombre } from "@/lib/i18n/nombres";
 import { toast } from "sonner";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 type Author = { id: string; full_name?: string | null; avatar_url?: string | null };
 export type Workout = {
@@ -60,14 +63,22 @@ function Avatar({ author, size = 40 }: { author?: Author | null; size?: number }
  * État honnête : on DIT que la fonctionnalité attend son activation, au lieu
  * d'afficher un fil vide qui laisserait croire que personne ne publie.
  */
+/** Textes de l'état d'attente, dans les 5 langues (ils étaient en dur, en français, jusqu'au 16/12/2026). */
+export const SOCLE_T: Record<Lang, { titre: string; texte: string }> = {
+  fr: { titre: "Les amis arrivent bientôt", texte: "Cette page attend l'activation de sa base de données. Le reste de l'appli fonctionne normalement." },
+  en: { titre: "Friends are coming soon", texte: "This page is waiting for its database to be switched on. The rest of the app works as usual." },
+  de: { titre: "Freunde kommen bald", texte: "Diese Seite wartet auf die Freischaltung ihrer Datenbank. Der Rest der App funktioniert ganz normal." },
+  es: { titre: "Los amigos llegan pronto", texte: "Esta página espera la activación de su base de datos. El resto de la app funciona con normalidad." },
+  pt: { titre: "Os amigos chegam em breve", texte: "Esta página aguarda a ativação da sua base de dados. O resto da app funciona normalmente." },
+};
+
 export function SocleEnAttente() {
+  const { lang } = useT();
+  const s = SOCLE_T[lang as Lang] ?? SOCLE_T.fr;
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-16 text-center">
-      <p className="text-lg font-semibold text-zinc-900">Le Club arrive</p>
-      <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500">
-        Le fil social attend l&apos;activation de sa base de données. En attendant,
-        l&apos;onglet Actualité fonctionne normalement.
-      </p>
+      <p className="text-lg font-semibold text-zinc-900">{s.titre}</p>
+      <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500">{s.texte}</p>
     </div>
   );
 }
@@ -98,7 +109,7 @@ export function Composer({ workouts, onPublished }: { workouts: Workout[]; onPub
         body: JSON.stringify({ body, workoutId, visibility, photoUrls: photos }),
       });
       const j = await r.json();
-      if (!r.ok) { setErr(j.error ?? t("club.err.publish")); setBusy(false); return; }
+      if (!r.ok) { setErr(erreurServeur(j.error, lang, t("club.err.publish"))); setBusy(false); return; }
       setBody(""); setWorkoutId(null); setPhotos([]); setOpen(false); onPublished();
     } catch { setErr(t("club.err.publish")); }
     setBusy(false);
@@ -117,7 +128,7 @@ export function Composer({ workouts, onPublished }: { workouts: Workout[]; onPub
         // On n'ajoute la vignette QUE si le serveur a bien renvoyé une URL : afficher
         // une image locale « en attente » ferait croire à un envoi réussi qui ne l'est pas.
         if (r.ok && j.url) setPhotos((p) => [...p, j.url].slice(0, 4));
-        else setErr(j.error ?? t("club.err.photo"));
+        else setErr(messageApi(j, lang, t("club.err.photo")));
       } catch { setErr(t("club.err.upload")); }
     }
     setUploading(false);
@@ -170,7 +181,7 @@ export function Composer({ workouts, onPublished }: { workouts: Workout[]; onPub
                   <div className="font-semibold text-zinc-800">{w.title || w.type || t("club.session")}</div>
                   <div className="text-zinc-500">
                     {w.date ? new Date(w.date).toLocaleDateString(lang, { day: "numeric", month: "short" }) : ""}
-                    {w.distance_km ? ` · ${w.distance_km.toFixed(1).replace(".", ",")} km` : ""}
+                    {w.distance_km ? ` · ${fmtNombre(w.distance_km, lang, 1)} km` : ""}
                   </div>
                 </button>
               );
@@ -316,7 +327,7 @@ export function PostCard({ post, onChange }: { post: Post; onChange: () => void 
 }
 
 function Comments({ postId }: { postId: string }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [items, setItems] = useState<Comment[] | null>(null);
   const [panne, setPanne] = useState(false);
   const [text, setText] = useState("");
@@ -342,7 +353,7 @@ function Comments({ postId }: { postId: string }) {
     }).catch(() => null);
     setBusy(false);
     // Le texte n'est effacé que s'il est parti : un refus le laissait disparaître sans un mot.
-    if (!r?.ok) { const j = await r?.json().catch(() => null); toast.error(j?.error || t("club.commentIndispo")); return; }
+    if (!r?.ok) { const j = await r?.json().catch(() => null); toast.error(erreurServeur(j?.error, lang, t("club.commentIndispo"))); return; }
     setText(""); void load();
   }
 

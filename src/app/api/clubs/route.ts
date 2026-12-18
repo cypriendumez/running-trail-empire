@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { verdictGrossierete } from "@/lib/social/moderation";
+import { tableAbsente } from "@/lib/calendrier/abonnement";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 /** GET → clubs visibles + ceux dont je suis membre. */
 export async function GET() {
@@ -9,14 +11,22 @@ export async function GET() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
 
-  const [{ data: clubs, error }, { data: mine }] = await Promise.all([
+  const [{ data: clubs, error }, { data: mine, error: eMine }] = await Promise.all([
     sb.from("clubs").select("id, name, description, city, visibility, member_count, created_at")
       .order("member_count", { ascending: false }).limit(50),
     sb.from("club_members").select("club_id, role").eq("user_id", user.id),
   ]);
   // Les tables arrivent par une migration MANUELLE (020) : tant qu'elle n'est pas
   // passée, on le DIT au lieu de laisser la page tomber en erreur.
-  if (error) return NextResponse.json({ ready: false, clubs: [] });
+  // ⚠️ SEULE UNE TABLE ABSENTE EST « PAS PRÊT » (17/12/2026) : toute erreur répondait
+  // `ready: false`, sans journal — une panne passagère passait pour une fonction pas encore
+  // ouverte, et une adhésion illisible faisait de chaque club un club « non rejoint ».
+  if (error && tableAbsente(error)) return NextResponse.json({ ready: false, clubs: [] });
+  const panne = error ?? eMine;
+  if (panne) {
+    await journaliserEchecUneFois(null, { source: "clubs", userId: user.id, url: "/api/clubs", message: `Clubs illisibles : ${panne.code ?? "?"} ${causeStable(panne)}` });
+    return NextResponse.json({ error: "Clubs illisibles pour le moment. Réessaie dans un instant." }, { status: 503, headers: { "Retry-After": "30" } });
+  }
 
   const roles = new Map((mine ?? []).map((m) => [String((m as { club_id: string }).club_id), String((m as { role: string }).role)]));
   return NextResponse.json({

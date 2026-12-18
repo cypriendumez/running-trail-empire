@@ -37,6 +37,7 @@ import { lignesDuBilan, empreinteBilan, chrono, type FaitsBilan } from "@/lib/ai
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { decaleJour } from "@/lib/streak/compute";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 /**
  * Une journée du plan. `titre` est déjà dans la langue de l'athlète.
@@ -380,8 +381,19 @@ export async function sendPlanSemaineEmail(
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return { sent: false, skipped: "RESEND_API_KEY absente" };
 
-  const { data: prof } = await admin.from("profiles")
+  // ⚠️ UNE LECTURE EN PANNE N'ENVOIE RIEN (17/12/2026). Supabase RETOURNE ses erreurs : les
+  // séances illisibles devenaient « aucune séance », l'objectif illisible disparaissait du
+  // courriel. Un e-mail au plan vide ou faux vaut moins que pas d'e-mail : on s'abstient,
+  // et l'échec va au journal (une fois par jour et par compte).
+  const panne = async (quoi: string, e: { code?: string | null } | unknown): Promise<EnvoiSemaine> => {
+    const code = (e as { code?: string | null } | null)?.code ?? "?";
+    await journaliserEchecUneFois(admin, { source: "plan-semaine", userId: opts.userId, url: "lib/notify/planSemaine", message: `${quoi} illisible, e-mail non envoyé : ${code} ${causeStable(e)}` });
+    return { sent: false, skipped: `${quoi} illisible` };
+  };
+
+  const { data: prof, error: eProf } = await admin.from("profiles")
     .select(`email, full_name, preferred_language, notif_coach, ${COLONNES_ACCES}`).eq("id", opts.userId).maybeSingle();
+  if (eProf) return panne("profil", eProf);
   const p = prof as { email?: string | null; full_name?: string | null; preferred_language?: string | null; notif_coach?: boolean | null; created_at?: string | null; subscription_tier?: string | null } | null;
   if (!p?.notif_coach) return { sent: false, skipped: "notifications du coach désactivées dans le profil" };
   if (!p.email) return { sent: false, skipped: "aucune adresse e-mail au profil" };
@@ -390,9 +402,10 @@ export async function sendPlanSemaineEmail(
     ? (p.preferred_language as Lang) : "fr";
   const dates = septJours(opts.lundi ? new Date(`${opts.lundi}T00:00:00Z`) : new Date());
 
-  const { data: rows } = await admin.from("notifications")
+  const { data: rows, error: eRows } = await admin.from("notifications")
     .select("title, data").eq("user_id", opts.userId).eq("type", "coach_session")
     .gte("data->>date", dates[0]).lte("data->>date", dates[6]);
+  if (eRows) return panne("plan", eRows);
 
   // ⚠️ UNE SEULE SÉANCE PAR DATE. Le plan est republié plusieurs fois par jour : sans
   // déduplication, un même mardi apparaîtrait trois fois dans le tableau.
@@ -411,8 +424,9 @@ export async function sendPlanSemaineEmail(
     return { date: d, titre: e?.titre ?? null, repos: e?.repos ?? false, ...(e?.ia ? { ia: true } : {}) };
   });
 
-  const { data: objRow } = await admin.from("notifications").select("data")
+  const { data: objRow, error: eObj } = await admin.from("notifications").select("data")
     .eq("user_id", opts.userId).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (eObj) return panne("objectif", eObj);
   const o = objRow?.data as { race?: string; raceDate?: string } | undefined;
   const jRestants = o?.raceDate
     ? Math.round((Date.parse(`${o.raceDate}T00:00:00Z`) - Date.parse(`${dates[0]}T00:00:00Z`)) / 86_400_000)
@@ -426,9 +440,14 @@ export async function sendPlanSemaineEmail(
   const etat = accesDe(p).etat;
   let bilan: BilanEmail | null = null;
   if (peut(etat, "bilan")) {
-    const faits = await faitsDeLaSemaine(admin, opts.userId, decaleJour(dates[0], -1)).catch(() => null);
+    // Un bilan incalculable n'empêche pas le plan de partir, mais ne se tait plus.
+    const faits = await faitsDeLaSemaine(admin, opts.userId, decaleJour(dates[0], -1)).catch(async (e: unknown) => {
+      await journaliserEchecUneFois(admin, { source: "plan-semaine", userId: opts.userId, url: "lib/notify/planSemaine", message: `Bilan de la semaine non calculé, e-mail envoyé sans lui : ${causeStable(e)}` });
+      return null;
+    });
     // Une semaine sans course n'a pas de bilan : un bloc « 0 séance » n'apprend rien.
     if (faits && faits.seances > 0) {
+      // Mémo illisible : le bilan part avec ses seuls chiffres (texte du coach absent, pas inventé).
       const { data: memo } = await admin.from("notifications").select("data")
         .eq("user_id", opts.userId).eq("type", TYPE_BILAN).maybeSingle();
       const prec = memo?.data as { empreinte?: string; texte?: string } | null;

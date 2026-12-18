@@ -19,17 +19,18 @@ import { socleDesSeances } from "@/lib/dashboard/forme";
 import { serieVfc, COLONNES_VFC } from "@/lib/health/vfc";
 import { fcMaxConnue, picFcObserve, seuilMesure } from "@/lib/coach/fcCible";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
+import { lireDerniereBlessure } from "@/lib/dashboard/seancesVma";
 
 /** La ligne où le bilan rédigé est mémorisé (une par athlète, avec l'empreinte de ses faits). */
 export const TYPE_BILAN = "ai_bilan";
-const COLS = "date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,elevation_gain_m,hr_zone_seconds,cardiac_decoupling,weather_temp_c";
+const COLS = "date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,elevation_gain_m,elevation_loss_m,hr_zone_seconds,cardiac_decoupling,weather_temp_c";
 
 /**
  * Les faits de la semaine de sept jours qui finit le jour civil `jour` (AAAA-MM-JJ).
  * `null` si les séances sont illisibles : pas de bilan plutôt qu'un bilan vide.
  */
 export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour: string): Promise<FaitsBilan | null> {
-  const [seancesRes, sommeilRes, vfcRes, objRes, etatRes, baseRes, profilRes] = await Promise.all([
+  const [seancesRes, sommeilRes, vfcRes, objRes, etatRes, baseRes, profilRes, blessureRes] = await Promise.all([
     // Six mois : la tendance d'efficacité se lit sur des blocs de quatre semaines.
     sb.from("workouts").select(COLS).eq("user_id", userId).gte("date", decaleJour(jour, -182)).lte("date", jour).order("date", { ascending: false }),
     sb.from("sleep_data").select("date,sleep_score").eq("user_id", userId).gte("date", decaleJour(jour, -27)).lte("date", jour),
@@ -38,6 +39,8 @@ export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour:
     sb.from("notifications").select("data").eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle(),
     sb.from("performance_baselines").select("vma_kmh,max_hr,lt_hr,tested_at").eq("user_id", userId).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     sb.from("profiles").select("garmin_vo2max,pace_curve,max_hr,garmin_metrics").eq("id", userId).maybeSingle(),
+    // La dernière blessure déclarée borne la VMA (16/12/2026), comme sur chaque écran.
+    lireDerniereBlessure(sb, userId),
   ]);
   if (seancesRes.error) {
     await signalerLectures("bilan", userId, [["seances", seancesRes]]);
@@ -55,8 +58,9 @@ export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour:
   // coureur lisait une pente ici et une autre (ou aucune) côté coach.
   // ⚠️ Une panne n'est pas « FC max inconnue » (12/11/2026) : sans ces deux lectures, pas de bilan
   // plutôt qu'un bilan qui affirmerait ne pas connaître la FC max (même règle que les séances).
-  if (baseRes.error || profilRes.error) {
-    await signalerLectures("bilan", userId, [["repere", baseRes], ["profil", profilRes]]);
+  // La blessure déclarée aussi (16/12/2026) : une panne n'est pas « aucune blessure ».
+  if (baseRes.error || profilRes.error || blessureRes.error) {
+    await signalerLectures("bilan", userId, [["repere", baseRes], ["profil", profilRes], ["seances", blessureRes]]);
     return null;
   }
   const base = baseRes.data as { max_hr?: number | null; lt_hr?: number | null } | null;
@@ -72,7 +76,7 @@ export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour:
     seances: seances as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: profilRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax,
+    fcMax, blessureAu: blessureRes.blessureAu,
   });
 
   return faitsDuBilan({

@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { equilibrerFil, filActualites, MAX_PAR_SOURCE, sourcesDuFil, urlGoogleNews, type Item } from "../src/lib/news/actualites";
+import { equilibrerFil, filActualites as filActualitesBrut, MAX_PAR_SOURCE, sourcesDuFil, urlGoogleNews, type Item } from "../src/lib/news/actualites";
 import { pertinentDansLaLangue, estLangueFil, REQUETES_LANGUE } from "../src/lib/news/langues";
 import type { Lang } from "../src/lib/i18n/base";
 import { REQUETES_FIL, horsCourseFil, PROMO_FIL } from "../src/lib/news/rubriques";
@@ -102,7 +102,7 @@ test("le fil est collecté pour sa tranche de quinze minutes", () => {
   assert.match(lib, /await collecte\(cat, lang, trancheDe\(maintenant, GARDE_FIL_MS\)\)/);
   assert.match(lib, /GARDE_FIL_MS = 15 \* 60 \* 1000/);
   // La page et la route lisent ce fil-là.
-  assert.match(sansCommentaires("src/app/dashboard/actualite/page.tsx"), /filActualites\("all", lang\)/);
+  assert.match(sansCommentaires("src/app/dashboard/actualite/page.tsx"), /filActualitesDate\("all", lang\)/);
   const route = sansCommentaires("src/app/api/community/news/route.ts");
   assert.match(route, /sansTexte\(await filActualites\(cat, lang\)\)/);
   assert.doesNotMatch(route, /stale-while-revalidate=86400/, "le CDN ressert de nouveau un fil de la veille");
@@ -115,8 +115,9 @@ test("le navigateur redemande une rubrique gardée depuis plus de dix minutes", 
   assert.match(c, /if \(!forcer && frais\(k\)\) return Promise\.resolve/);
   assert.match(c, /if \(deja && !forcer && frais\(k\)\) \{ setRafraichit\(false\); return; \}/, "une mémoire périmée n'est plus redemandée");
   assert.match(c, /if \(courante\.current === k\)/, "une réponse tardive écrase la rubrique affichée");
-  // En panne, un fil de plus de trois heures n'est plus ressorti comme s'il était du jour.
-  assert.match(c, /const SECOURS_MAX_MS = 3 \* 3600 \* 1000;/);
+  // En panne, un fil de plus de 24 heures n'est plus ressorti comme s'il était du jour ;
+  // en deçà, il reste à l'écran (même limite que le fil servi à l'ouverture, 16/12/2026).
+  assert.match(c, /const SECOURS_MAX_MS = 24 \* 3600 \* 1000;/);
   assert.match(c, /return items\.length \? items : secours\(k\);/, "une panne réaffiche un fil périmé sans limite");
   assert.match(c, /\.catch\(\(\) => secours\(k\)\)/, "une panne réaffiche un fil périmé sans limite");
   // L'application laissée ouverte sur la page : au retour au premier plan, on redemande.
@@ -184,6 +185,14 @@ test("hors du français, un titre de Google qui ne parle pas de course est écar
     ["Das Weihnachtsgeschäft läuft gut an", "de"],
     ["Der Trail der Gefühle: Filmkritik", "de"],
     ["Hay que correr riesgos en la economía", "es"],
+    // 17/12/2026, vus sur pacevo.fr en anglais (en tête du fil pour le premier).
+    ["Marathon vs Coral Shores - Boys And Girls Varsity Soccer 12/17/2026 | Watch Live & On Demand", "en"],
+    ["Bungie Announces Free Marathon Starter Edition", "en"],
+    ["Marathon Is Officially Going Free-to-Play 1 Year After Release", "en"],
+    ["Marathon: Everything New In The Symbiosis Update", "en"],
+    ["Marathon Gets Free-To-Play \"Starter Edition\" in Bungie's Latest Attempt To Save Extraction Shooter", "en"],
+    ["Predicting Which Runners Benefit From Belmont's Tapeta", "en"],
+    ["2026 Business Awards Winners and Runners-Up", "en"],
   ];
   for (const [t, l] of bruit) assert.equal(pertinentDansLaLangue(t, l), false, `gardé à tort : ${t}`);
   const vrais: [string, Lang][] = [
@@ -202,6 +211,8 @@ test("hors du français, un titre de Google qui ne parle pas de course est écar
     ["Corrida de rua junta 5 mil pessoas no Porto", "pt"],
     ["Maratona de Lisboa: carros cortados no centro", "pt"],
     ["Jakob Ingebrigtsen breaks 5000m record", "en"],
+    ["Derby Half Marathon: record field of 3,000 runners", "en"],
+    ["Kipchoge vs Bekele: the marathon rivalry revisited", "en"],
     ["Jogging im Winter: Tipps", "de"],
     ["Correr en invierno: consejos", "es"],
     ["Correr à noite: dicas de segurança", "pt"],
@@ -239,7 +250,7 @@ test("la route, la page et le navigateur demandent le fil de LA langue de l'util
   const route = sansCommentaires("src/app/api/community/news/route.ts");
   assert.match(route, /const lang = estLangueFil\(demandeLangue\) \? demandeLangue : "fr";/, "une langue inconnue passe telle quelle");
   const page = sansCommentaires("src/app/dashboard/actualite/page.tsx");
-  assert.match(page, /<CommunityFeed initial=\{initial\} langueInitiale=\{lang\} \/>/, "le fil du serveur est pris pour celui de n'importe quelle langue");
+  assert.match(page, /<CommunityFeed initial=\{initial\} initialAt=\{fil\?\.at\} langueInitiale=\{lang\} \/>/, "le fil du serveur est pris pour celui de n'importe quelle langue");
   const c = sansCommentaires("src/components/community/CommunityFeed.tsx");
   assert.match(c, /fetch\(`\/api\/community\/news\?cat=\$\{c\}&lang=\$\{l\}`\)/, "le navigateur ne dit plus la langue");
   assert.match(c, /const cleDe = \(c: Cat, l: Lang\): Cle => `\$\{l\}:\$\{c\}`;/, "la mémoire mêle les langues");
@@ -256,14 +267,19 @@ test("la route, la page et le navigateur demandent le fil de LA langue de l'util
   // En panne, la dernière collecte RÉUSSIE est servie ; sans elle, l'échec remonte.
   const panne = async () => { throw new Error("aucun flux n'a répondu"); };
   const t0 = Date.UTC(2026, 11, 6, 9, 0);
+  // Le fil partagé (`filPartage`) est vide ici : on exerce la collecte de la tranche et le secours.
+  const vide = async (): Promise<never> => { throw new Error("cache vide"); };
+  const filActualites = (c: Parameters<typeof filActualitesBrut>[0], l: Lang, m: number, col: Parameters<typeof filActualitesBrut>[3]) => filActualitesBrut(c, l, m, col, vide);
   try {
     await assert.rejects(filActualites("ultra", "fr", t0, panne), /aucun flux/);
     const vus: number[] = [];
     const ok = async (_c: unknown, _l: unknown, tranche: number) => { vus.push(tranche); return [art(1, "u-Trail", "fr")]; };
     assert.equal((await filActualites("ultra", "fr", t0, ok)).length, 1);
     assert.equal((await filActualites("ultra", "fr", t0 + 3600_000, panne))[0].source, "u-Trail", "la panne vide le fil malgré une collecte réussie");
-    // Trois heures plus tard, ce n'est plus l'actu du jour : l'échec est dit, pas maquillé.
-    await assert.rejects(filActualites("ultra", "fr", t0 + 4 * 3600_000, panne), /aucun flux/, "un secours de plus de trois heures est servi");
+    // Vingt heures plus tard, le fil de la veille reste servi en panne (comme à l'ouverture de la page).
+    assert.equal((await filActualites("ultra", "fr", t0 + 20 * 3600_000, panne))[0].source, "u-Trail", "en panne, un fil de 20 h disparaît alors qu'il est servi à l'ouverture");
+    // Vingt-cinq heures plus tard, ce n'est plus l'actu du jour : l'échec est dit, pas maquillé.
+    await assert.rejects(filActualites("ultra", "fr", t0 + 25 * 3600_000, panne), /aucun flux/, "un secours de plus de 24 heures est servi");
     // Une nouvelle tranche toutes les quinze minutes : 9 h 00 et 9 h 16 ne partagent pas la collecte.
     await filActualites("ultra", "fr", t0 + 16 * 60_000, ok);
     assert.notEqual(vus[0], vus[1]);

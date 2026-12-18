@@ -36,6 +36,7 @@
  * Module à part de la route : elle reste le chemin du site, et les tests qui la lisent visent
  * ses propres appels (trace, remboursement Stripe, accusé).
  */
+import { formatInstant } from "@/lib/time/fuseau";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TYPE_ETAT_ABO, litEtatAbo } from "@/lib/billing/etatAbonnement";
 import { fenetreRetractation, TYPE_RETRACTATION } from "@/lib/billing/retractation";
@@ -154,7 +155,7 @@ export async function retractationStore(admin: SupabaseClient, d: DemandeStore):
         + `Dans tous les cas, retirer l'accès s'il est encore ouvert.`;
     await envoyerEmail("retractation-editeur", {
       to: [dest], subject: `Rétractation (achat dans l'appli) : ${d.email}`,
-      text: `${d.nom} (${d.email}) a renoncé le ${recueLe.toISOString()} à son abonnement ${d.formule}, payé dans l'appli (${etat.magasin ?? "boutique inconnue"}), souscrit le ${etat.souscritLe}.\n`
+      text: `${d.nom} (${d.email}) a renoncé le ${formatInstant(recueLe, "fr-FR", "Europe/Paris", { dateStyle: "long", timeStyle: "short" })} (heure de Paris) à son abonnement ${d.formule}, payé dans l'appli (${etat.magasin ?? "boutique inconnue"}), souscrit le ${etat.souscritLe}.\n`
         + `${qui}\n`
         + `Accusé de réception : ${envoi.ok ? "envoyé" : `NON ENVOYÉ (${envoi.erreur}) — à renvoyer`}.`,
     }, { userId: d.userId, url: URL });

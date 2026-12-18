@@ -68,7 +68,7 @@ test("le lien partagé et le QR code mènent au profil de celui qui partage", ()
   assert.equal(idDepuisLien(url, "https://pacevo.fr"), ID, "le scanner ne relit plus le lien qu'il a lui-même produit");
   assert.equal(cheminProfil(ID), `/dashboard/athletes/${ID}`);
   const page = codeNu("src/app/amis/[id]/page.tsx");
-  assert.match(page, /if \(user && valide\) redirect\(cheminProfil\(valide\)\);/);
+  assert.match(page, /if \(porte === "profil"\) redirect\(cheminProfil\(valide, jeton\)\);/);
   assert.equal(CLE_SUIVRE, "pacevo.suivre", "la clé change : une intention déposée avant la mise à jour serait perdue");
 });
 
@@ -233,7 +233,7 @@ test("suivre : le statut se décide côté serveur, jamais d'après le client", 
   assert.match(r, /const prive = await estComptePrive\(createAdminClient\(\), athleteId\);\s*if \(prive === null\) return NextResponse\.json\([^;]*status: 503 \}\);\s*const statut = statutNouveauSuivi\(prive\);/, "un compte privé ne reçoit plus de demande (ou une panne passe pour un réglage)");
   assert.match(r, /\.insert\(\{ follower_id: user\.id, following_id: athleteId, status: statut \}\)/, "le statut inséré ne vient plus du serveur");
   assert.doesNotMatch(r, /status: body|status: req|\bstatus: (["'])accepted\1 \}\)/, "un suivi s'insère de nouveau « accepté » d'office");
-  assert.match(r, /if \(!estUuid\(athleteId\)\)/, "un identifiant absurde part en base (500 au lieu de 400)");
+  assert.match(r, /if \(!estUuid\(corps\.athleteId\)\)/, "un identifiant absurde part en base (500 au lieu de 400)");
   assert.match(r, /if \(eLecture\) return NextResponse\.json/, "une lecture en échec passe pour « pas encore suivi »");
 });
 
@@ -281,7 +281,7 @@ test("la page profil : colonnes publiques seulement, masqués et inachevés invi
   const p = codeNu("src/app/dashboard/athletes/[id]/page.tsx");
   assert.match(p, /from\("athletes_publics"\)\.select\("id, full_name, avatar_url, league, onboarding_completed"\)/, "le profil lit d'autres colonnes que les publiques");
   assert.doesNotMatch(p, /from\("profiles"\)\.select\("\*"\)/, "le profil lit `profiles` en entier (clé intervals.icu, e-mail…)");
-  assert.match(p, /a\.onboarding_completed !== true \|\| estMasque\(masques, id\)/, "un compte masqué ou inachevé se dévoile par son identifiant");
+  assert.match(p, /const acces = accesAthlete\(\{ soiMeme, inscrit: a\?\.onboarding_completed === true, masque: estMasque\(masques, id\), parLien: jeton !== null \}\);\s*if \(!a \|\| acces === "aucun"\) return introuvable;/, "un compte masqué ou inachevé se dévoile par son identifiant");
   assert.match(p, /const visible = peutVoirProfil\(\{ soiMeme, prive, etat \}\);/);
   assert.match(p, /const id = estUuid\(brut\) \? brut\.toLowerCase\(\) : null;/, "un identifiant absurde part en base");
   // Les séances d'un autre athlète : SEULEMENT si la règle l'autorise, colonnes publiques seulement.
@@ -313,7 +313,7 @@ test("la page « Ajouter des amis » : pleine largeur, sans « Fil », chaque ca
   const a = codeNu("src/components/social/AjouterAmis.tsx");
   assert.match(a, /max-w-7xl/, "la page est de nouveau étroite");
   assert.match(a, /<Link href=\{cheminProfil\(a\.id\)\}/, "une carte d'athlète n'ouvre plus son profil");
-  assert.match(a, /onScan=\{\(id\) => router\.push\(cheminProfil\(id\)\)\}/, "un code scanné ne mène plus au profil");
+  assert.match(a, /onScan=\{\(id, jeton\) => router\.push\(cheminProfil\(id, jeton\)\)\}/, "un code scanné ne mène plus au profil");
   assert.doesNotMatch(codeNu("src/components/social/SocialHub.tsx"), /Rss|club\.tab\.feed/, "le bouton « Fil » est revenu");
   // Inconnu = « — », jamais un 0 inventé.
   assert.match(codeNu("src/app/dashboard/communaute/page.tsx"), /abonnes: abonnes\.error \? null : abonnes\.count \?\? 0/);

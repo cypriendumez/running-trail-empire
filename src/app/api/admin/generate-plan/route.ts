@@ -3,6 +3,8 @@ import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
+import { getEffectiveVma } from "@/lib/ai/coachContext";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accordIADuCompte } from "@/lib/ai/accordIA";
 import { estAdmin, appareilRefuse } from "@/lib/admin/acces";
@@ -13,7 +15,7 @@ import { mentionPlanIaEnvoye } from "@/lib/ai/mentionIa";
 const GEMINI_KEY = process.env.GEMINI_API_KEY;
 // gemini-2.5-flash = free tier, gemini-2.5-flash = requires billing
 const GEMINI_URL = (model: string = "gemini-2.5-flash") =>
-  `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_KEY}`;
+  `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`; // clé dans l'en-tête `x-goog-api-key`, jamais dans l'URL
 const ICU_BASE = "https://intervals.icu/api/v1";
 
 function icuAuth(apiKey: string) {
@@ -46,6 +48,9 @@ export async function POST(req: NextRequest) {
 
   const profile = profileRes.data;
   const baseline = baselineRes.data;
+  // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026), pas `vma_kmh` brut : un test périmé, ou « à remesurer »
+  // après une coupure, ne part plus à l'IA comme une mesure. `undefined` = lecture en panne (dite telle).
+  const vmaEff = await getEffectiveVma(admin, user_id).catch(async (e: unknown) => { await journaliserEchec(admin, { source: "admin-vma", userId: user_id, message: `VMA illisible : ${causeStable(e)}` }); return undefined; });
   const objective = objRes.data?.data as { race?: string; distanceKm?: number; raceDate?: string; targetTime?: string; targetPace?: string } | null;
   const daysToRace = objective?.raceDate ? Math.ceil((new Date(objective.raceDate + "T00:00:00").getTime() - Date.now()) / 86400000) : null;
   const objTxt = objective
@@ -154,7 +159,7 @@ export async function POST(req: NextRequest) {
       gender: profile?.gender,
       weight_kg: profile?.weight_kg,
       mode: profile?.mode,
-      vma_kmh: baseline?.vma_kmh,
+      vma_kmh: vmaEff === undefined ? "illisible" : vmaEff,
       max_hr: baseline?.max_hr,
       resting_hr: baseline?.resting_hr,
     },
@@ -177,7 +182,7 @@ export async function POST(req: NextRequest) {
   // Step 1 — Gemini Flash: analysis
   const analysisRes = await fetch(GEMINI_URL("gemini-2.5-flash"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY ?? "" },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: `Analyse les données d'entraînement de cet athlète (source: ${athleteData.data_source}) et génère un rapport JSON.\n\nDONNÉES COMPLÈTES:\n${JSON.stringify(athleteData, null, 2)}\n\nRéponds UNIQUEMENT en JSON valide:\n{"summary":"Synthèse 2 phrases précises avec chiffres","training_load":"low|moderate|high|very_high","recovery_status":"recovered|adequate|fatigued|overreached","hrv_trend":"improving|stable|declining","fitness_trend":"improving|stable|declining","strengths":["point fort précis"],"areas_to_improve":["point précis"],"risk_flags":[],"next_week_recommendation":"recommandation précise"}` }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 1200, responseMimeType: "application/json" },
@@ -197,9 +202,9 @@ export async function POST(req: NextRequest) {
   // Step 2 — Gemini: coaching plan
   const planRes = await fetch(GEMINI_URL("gemini-2.5-flash"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY ?? "" },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de plan "${planType}" pour ${prenom || "l'athlète"}, que l'éditeur de Pacevo enverra. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme un coach, un entraîneur ou une personne. Tu appliques les connaissances d'un entraîneur de trail chevronné.\n\nANALYSE (basée sur données ${athleteData.data_source}):\n${JSON.stringify(analysis, null, 2)}\n\nPROFIL:\n- VMA: ${baseline?.vma_kmh ?? "?"}km/h | FC max: ${baseline?.max_hr ?? "?"}bpm | FC repos: ${baseline?.resting_hr ?? "?"}bpm | Mode: ${profile?.mode}${coachNote ? `\n\nNOTE DE L'ÉDITEUR: ${coachNote}` : ""}\n\n🎯 OBJECTIF: ${objTxt}\n→ S'il y a une course cible : ajuste CHAQUE séance vers elle (allure/distance spécifiques, terrain) et affûtage si elle approche. SINON : progression GLOBALE (base aérobie + VMA/seuil progressifs) selon le profil, l'historique et la récupération.\n→ RESPECTE la « STRUCTURE CIBLE DE LA SEMAINE » du contexte (le NOMBRE de séances de qualité indiqué). Le 80/20 est une répartition du VOLUME (temps), PAS du nombre de séances : un objectif chrono garde ≥ 2 séances de qualité spécifique/semaine (VMA + seuil/allure objectif). Ne propose JAMAIS une semaine quasi 100 % footing — ça sous-entraîne. 3-8 j sans courir ≠ désentraînement : 1 footing de reprise puis on enchaîne la qualité.\n\n⏸️ REPOS RÉCENT: ${daysSinceLast ?? "?"} j depuis la dernière séance, ${restDays7} j sans courir sur 7j${daysSinceLast != null && daysSinceLast >= 3 ? " → REPRISE progressive, pas de grosse séance d'emblée" : ""}.${ctx ? `\n\nCONTEXTE APPROFONDI (analyse-le pour personnaliser, pioche dans la palette) :\n${ctx.text}` : ""}\n\nSTRUCTURE OBLIGATOIRE:\n**Bilan** : 2-3 phrases sur les séances analysées (cite des chiffres réels)\n**Plan semaine — "${planType}"** :\n- Lundi : [type] [durée] [intensité] [allure/FC cible]\n- Mardi : ...\n- (tous les jours)\n**Point clé** : 1 conseil technique prioritaire\n\nTon : direct et exigeant, sans jamais te faire passer pour une personne ni pour un coach. 300 mots max.` }] }],
+      contents: [{ role: "user", parts: [{ text: `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de plan "${planType}" pour ${prenom || "l'athlète"}, que l'éditeur de Pacevo enverra. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme un coach, un entraîneur ou une personne. Tu appliques les connaissances d'un entraîneur de trail chevronné.\n\nANALYSE (basée sur données ${athleteData.data_source}):\n${JSON.stringify(analysis, null, 2)}\n\nPROFIL:\n- VMA: ${(vmaEff === undefined ? "illisible" : vmaEff == null ? "inconnue (à mesurer : aucun test valable ni effort retenu)" : `${vmaEff} km/h`)} | FC max: ${baseline?.max_hr ?? "?"}bpm | FC repos: ${baseline?.resting_hr ?? "?"}bpm | Mode: ${profile?.mode}${coachNote ? `\n\nNOTE DE L'ÉDITEUR: ${coachNote}` : ""}\n\n🎯 OBJECTIF: ${objTxt}\n→ S'il y a une course cible : ajuste CHAQUE séance vers elle (allure/distance spécifiques, terrain) et affûtage si elle approche. SINON : progression GLOBALE (base aérobie + VMA/seuil progressifs) selon le profil, l'historique et la récupération.\n→ RESPECTE la « STRUCTURE CIBLE DE LA SEMAINE » du contexte (le NOMBRE de séances de qualité indiqué). Le 80/20 est une répartition du VOLUME (temps), PAS du nombre de séances : un objectif chrono garde ≥ 2 séances de qualité spécifique/semaine (VMA + seuil/allure objectif). Ne propose JAMAIS une semaine quasi 100 % footing — ça sous-entraîne. 3-8 j sans courir ≠ désentraînement : 1 footing de reprise puis on enchaîne la qualité.\n\n⏸️ REPOS RÉCENT: ${daysSinceLast ?? "?"} j depuis la dernière séance, ${restDays7} j sans courir sur 7j${daysSinceLast != null && daysSinceLast >= 3 ? " → REPRISE progressive, pas de grosse séance d'emblée" : ""}.${ctx ? `\n\nCONTEXTE APPROFONDI (analyse-le pour personnaliser, pioche dans la palette) :\n${ctx.text}` : ""}\n\nSTRUCTURE OBLIGATOIRE:\n**Bilan** : 2-3 phrases sur les séances analysées (cite des chiffres réels)\n**Plan semaine — "${planType}"** :\n- Lundi : [type] [durée] [intensité] [allure/FC cible]\n- Mardi : ...\n- (tous les jours)\n**Point clé** : 1 conseil technique prioritaire\n\nTon : direct et exigeant, sans jamais te faire passer pour une personne ni pour un coach. 300 mots max.` }] }],
       generationConfig: { temperature: 0.6, maxOutputTokens: 1200 },
     }),
   });

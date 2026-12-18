@@ -1,4 +1,5 @@
 import { notFound, permanentRedirect } from "next/navigation";
+import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -17,6 +18,10 @@ import { estSourceHelloAsso } from "@/lib/races/helloasso";
 import { InscriptionHelloAsso } from "@/components/races/InscriptionHelloAsso";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
+import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
+import { mentionChronometrage, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrage";
+import { sourceCreditee } from "@/lib/races/sourcesSuivies";
+import { CompteurVueSource } from "@/components/races/CompteurVueSource";
 import {
   estPubliable, estPubliableSansDate, aUneDate, idDepuisSlug, bornesId, slugCourse, basculeALaLecture,
   titrePage, descriptionPage, dateEnClair,
@@ -66,6 +71,8 @@ async function lire(slug: string): Promise<CoursePublique | null> {
   // Deux résultats voudraient dire que huit caractères ne suffisent plus à distinguer :
   // on préfère une page absente à une page qui parlerait d'une autre course.
   if (error || !data || data.length !== 1) return null;
+  // Course retirée à la demande de Chronométrage.com, encore en base : pas de page (404).
+  if (ligneChronometrageExclue(data[0] as { source_id?: unknown })) return null;
   return basculeALaLecture(data[0] as CoursePublique, jourFrance());
 }
 
@@ -140,6 +147,22 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   const releveSas = dateReleve((c as { source_date_maj?: unknown }).source_date_maj);
   // Course reprise de Top Chrono : mention « Source : Top Chrono » et lien promis dans leur accord du 06/12/2026.
   const topchrono = lienTopChrono((c as { source_id?: unknown }).source_id);
+  // Course reprise de TickRace (ou lien d'inscription complété par TickRace) : mention « Source : TickRace »
+  // avec un lien vers tickrace.com, condition 4 de leur accord du 14/12/2026 (lib/races/tickrace).
+  const tickrace = mentionTickRace(c as { source_id?: unknown; inscription_url?: unknown });
+  // Course reprise de Chronométrage.com, OU dont le bouton d'inscription mène chez eux (course enrichie de
+  // leur lien) : mention « Source : Chronométrage.com » et lien promis (accord du 14/12/2026).
+  const chronometrage = mentionChronometrage(c as Parameters<typeof mentionChronometrage>[0]);
+  // Source PARTENAIRE : on compte les vues de la fiche et les clics vers son site, sans aucune donnée
+  // personnelle (bilan promis à Top Chrono, migration 055) — SEULEMENT si sa mention ci-dessus est
+  // affichée (mêmes valeurs ; deux mentions : celle chez qui mène le bouton, `sourceCreditee`).
+  // Le bouton d'INSCRIPTION garde son lien DIRECT : `CompteurVueSource` écoute seulement son clic
+  // (`data-compteur-clic`) et envoie une balise à /api/courses/clic, qui relit la course en base et ne
+  // compte que si le bouton mène sur le site de la source. Une panne du compteur n'empêche donc jamais
+  // une inscription. La mention « Source : … » garde aussi son lien direct (condition des accords).
+  const suivie = sourceCreditee({
+    topchrono: !!topchrono, sasdepart: !!(sasdepart && releveSas), tickrace: !!tickrace, chronometrage: !!chronometrage,
+  }, insc?.url) ? String(c.id) : null;
   const classement = lienClassement(c, c);
   const editions = editionsAAfficher((c as { resultats_editions?: unknown }).resultats_editions, classement?.direct ? classement : null, c);
   const parcours = lienSortantPropre((c as { parcours_url?: unknown }).parcours_url);
@@ -189,6 +212,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
   return (
     <main className="mx-auto max-w-3xl px-5 py-10 sm:py-14">
+      {suivie && <CompteurVueSource raceId={suivie} />}
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}
 
       <nav className="mb-6 text-sm text-zinc-500">
@@ -243,15 +267,31 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         </p>
       )}
 
+      {tickrace && (
+        <p className="mt-6 text-xs text-zinc-500" data-source="tickrace">
+          {t("tickrace.source")}{" "}
+          <a href={tickrace.lien} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">TickRace</a>
+        </p>
+      )}
+
+      {chronometrage && (
+        <p className="mt-6 text-xs text-zinc-500" data-source="chronometrage">
+          {t("chronometrage.source")}{" "}
+          <a href={chronometrage} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">{SOURCE_CHRONOMETRAGE}</a>
+        </p>
+      )}
+
       {/* Inscription DIRECTE quand la source la donne, sinon le site officiel, sinon la fiche
           du calendrier — nommée comme telle (lib/races/liensCourse). */}
       {helloasso && (
         <InscriptionHelloAsso url={helloasso} bouton={t("helloasso.bouton")} mention={t("helloasso.mention")} note={t("helloasso.note")} />
       )}
       {insc && !helloasso && (
-        <a href={insc.url} target="_blank" rel="noopener noreferrer nofollow"
+        <a href={insc.url} target="_blank" rel="noopener noreferrer nofollow" data-compteur-clic=""
           className="mt-8 inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-emerald-700">
-          {insc.sorte === "inscription" ? t("cta.inscriptionDirecte")
+          {/* TickRace est la plateforme d'inscription, pas le site officiel : on la nomme. */}
+          {estLienTickRacePacevo(insc.url) ? t("cta.tickrace")
+            : insc.sorte === "inscription" ? t("cta.inscriptionDirecte")
             : insc.sorte === "officiel" ? t("cta.siteOfficiel")
             : insc.sorte === "recherche" ? t("cta.chercher")
             : t("cta.inscription", { site: nomDestination(insc.url) })}

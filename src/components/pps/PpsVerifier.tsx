@@ -16,8 +16,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarCheck, Check, X, Loader2, Info } from "lucide-react";
+import { Check, X, Loader2, Info } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { btnClass } from "@/components/ui/Button";
 import { PPS_T } from "@/lib/pps/ppsI18n";
 import { couvertureCourses, expirationDouteuse, ppsExpiration, formaterSaisieDate, saisieVersJour, jourVersSaisie, jourValide, type PpsStatus } from "@/lib/pps/status";
 import { jourCivil } from "@/lib/time/fuseau";
@@ -83,41 +84,38 @@ export function PpsVerifier({
 
   return (
     <div className="rounded-2xl border border-zinc-200/70 bg-white p-4 sm:p-6">
-      <div className="flex items-center gap-2.5">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-white"><CalendarCheck className="h-4.5 w-4.5" /></span>
-        <h2 className="text-[17px] font-semibold tracking-tight text-zinc-900">{t.verifTitre}</h2>
-      </div>
+      <h2 className="text-[17px] font-semibold text-zinc-900">{t.verifTitre}</h2>
 
-      <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-zinc-200 p-3.5 transition-colors hover:bg-zinc-50">
+      <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 p-3.5 transition-colors hover:bg-zinc-50">
         <input type="checkbox" checked={licensed} onChange={(e) => setLicensed(e.target.checked)}
                className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500" />
         <span>
           <span className="block text-sm font-semibold text-zinc-900">{t.licencieCase}</span>
-          <span className="block text-[12.5px] text-zinc-500">{t.licencieAide}</span>
+          <span className="block text-[13px] text-zinc-500">{t.licencieAide}</span>
         </span>
       </label>
 
       {!licensed && (
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="pps-n" className="mb-1.5 block text-[12px] font-semibold text-zinc-500 first-letter:uppercase">{t.champNumero}</label>
+            <label htmlFor="pps-n" className="mb-1.5 block text-[13px] font-medium text-zinc-700">{t.champNumero}</label>
             <input id="pps-n" value={numero} onChange={(e) => setNumero(e.target.value)}
                    placeholder="PA00A000AA0" spellCheck={false} autoComplete="off"
-                   className={`w-full rounded-xl border px-3.5 py-2.5 font-mono text-sm uppercase tracking-wider outline-none focus:ring-2 ${numeroDouteux ? "border-amber-400 focus:border-amber-500 focus:ring-amber-500/20" : "border-zinc-200 focus:border-emerald-500 focus:ring-emerald-500/20"}`} />
-            <p className={`mt-1 text-[11.5px] ${numeroDouteux ? "text-amber-600" : "text-zinc-400"}`}>
+                   className={`w-full rounded-lg border px-3.5 py-2.5 font-mono text-sm uppercase tracking-wider outline-none focus:ring-2 ${numeroDouteux ? "border-amber-400 focus:border-amber-500 focus:ring-amber-500/20" : "border-zinc-200 focus:border-emerald-500 focus:ring-emerald-500/20"}`} />
+            <p className={`mt-1 text-[12px] ${numeroDouteux ? "text-amber-600" : "text-zinc-500"}`}>
               {numeroDouteux ? t.numeroFormat : t.champNumeroAide}
             </p>
           </div>
           <div>
-            <label htmlFor="pps-e" className="mb-1.5 block text-[12px] font-semibold text-zinc-500 first-letter:uppercase">{t.champDate}</label>
+            <label htmlFor="pps-e" className="mb-1.5 block text-[13px] font-medium text-zinc-700">{t.champDate}</label>
             <input id="pps-e" type="text" inputMode="numeric" value={saisieDate}
                    ref={champDate} placeholder={t.champDateExemple} autoComplete="off" aria-describedby="pps-e-aide"
                    aria-invalid={dateBancale || (montrerErreurDate && dateIncomplete)}
                    onChange={(e) => { setSaisieDate(formaterSaisieDate(e.target.value)); setMontrerErreurDate(false); }}
-                   className={`w-full rounded-xl border px-3.5 py-2.5 font-mono text-sm tracking-wider outline-none focus:ring-2 ${dateBancale || (montrerErreurDate && dateIncomplete) ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/20" : "border-zinc-200 focus:border-emerald-500 focus:ring-emerald-500/20"}`} />
+                   className={`w-full rounded-lg border px-3.5 py-2.5 font-mono text-sm tracking-wider outline-none focus:ring-2 ${dateBancale || (montrerErreurDate && dateIncomplete) ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/20" : "border-zinc-200 focus:border-emerald-500 focus:ring-emerald-500/20"}`} />
             {/* Relié au champ, et lu dès qu'il signale une erreur : « invalide » seul ne dit pas pourquoi. */}
             <p id="pps-e-aide" role={dateBancale || (montrerErreurDate && dateIncomplete) ? "alert" : anneeDouteuse ? "status" : undefined}
-               className={`mt-1 text-[11.5px] ${dateBancale || (montrerErreurDate && dateIncomplete) ? "text-rose-600" : "text-zinc-400"}`}>
+               className={`mt-1 text-[12px] ${dateBancale || (montrerErreurDate && dateIncomplete) ? "text-rose-600" : "text-zinc-500"}`}>
               {dateBancale || (montrerErreurDate && dateIncomplete) ? t.dateInvalide : anneeDouteuse ? <span className="font-medium text-amber-600">{t.anneeDouteuse}</span> : t.champDateAide}
             </p>
           </div>
@@ -125,7 +123,7 @@ export function PpsVerifier({
       )}
 
       {/* ── LA RÉPONSE ─────────────────────────────────────────────────────── */}
-      <div className="mt-5 rounded-2xl bg-zinc-50 p-4 ring-1 ring-zinc-200/70">
+      <div className="mt-6 border-t border-zinc-100 pt-5">
         <p className={`text-[15px] font-semibold leading-snug ${!licensed && res.expire ? "text-rose-700" : "text-zinc-900"}`}>
           {licensed ? t.jusquALicencie
             : res.derniereDate && res.expire ? t.jusquAExpire(jourLisible(res.derniereDate, lang))
@@ -135,22 +133,22 @@ export function PpsVerifier({
 
         {(licensed || res.derniereDate) && (
           <div className="mt-4">
-            <p className="text-[11px] font-semibold text-zinc-400 first-letter:uppercase">{t.mesCourses}</p>
+            <p className="text-[13px] text-zinc-500">{t.mesCourses}</p>
             {res.courses.length === 0 ? (
               <Link href="/dashboard/races" className="mt-2 block text-[13px] text-zinc-500 underline decoration-zinc-300 underline-offset-2 hover:text-zinc-800">{t.aucuneCourse}</Link>
             ) : (
-              <ul className="mt-2 space-y-1.5">
+              <ul className="mt-2 divide-y divide-zinc-100">
                 {res.courses.slice(0, 6).map((c, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-[13.5px]">
-                    <span className={`mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full ${c.couverte ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
-                      {c.couverte ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                  <li key={i} className="flex items-start gap-2.5 py-2 text-[14px]">
+                    <span className={`mt-0.5 flex-shrink-0 ${c.couverte ? "text-emerald-600" : "text-rose-600"}`}>
+                      {c.couverte ? <Check className="h-4 w-4" strokeWidth={2} /> : <X className="h-4 w-4" strokeWidth={2} />}
                     </span>
                     {/* Sur téléphone, le nom prenait la place de la date et du verdict : « Cor… ».
                         Le nom a sa ligne, la date et le verdict la suivante. */}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-zinc-800">{c.nom}</span>
-                      <span className="block text-[12px] text-zinc-500">
-                        {jourLisible(c.date, lang)} · <span className={`font-semibold ${c.couverte ? "text-emerald-600" : "text-rose-600"}`}>{c.couverte ? t.couverte : t.nonCouverte}</span>
+                      <span className="block text-[12px] tabular-nums text-zinc-500">
+                        {jourLisible(c.date, lang)} · <span className={`font-medium ${c.couverte ? "text-emerald-700" : "text-rose-700"}`}>{c.couverte ? t.couverte : t.nonCouverte}</span>
                       </span>
                     </span>
                   </li>
@@ -162,12 +160,12 @@ export function PpsVerifier({
 
         {/* Le rappel est DANS la réponse, pas en note de bas de page : c'est lui qui
             empêche l'athlète de prendre une pastille verte pour une validation. */}
-        <p className="mt-4 flex gap-2 text-[11.5px] leading-relaxed text-zinc-500">
-          <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />{t.pasDeVerification}
+        <p className="mt-4 flex gap-2 text-[12px] leading-relaxed text-zinc-500">
+          <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" strokeWidth={1.5} />{t.pasDeVerification}
         </p>
       </div>
 
-      <button onClick={enregistrer} disabled={etat === "envoi"} className="btn-brand mt-5 disabled:opacity-60">
+      <button onClick={enregistrer} disabled={etat === "envoi"} className={btnClass("brand", "md", "mt-5 w-full sm:w-auto")}>
         {etat === "envoi" ? <Loader2 className="h-4 w-4 animate-spin" /> : etat === "ok" ? <Check className="h-4 w-4" /> : null}
         {etat === "ok" ? t.enregistre : t.enregistrer}
       </button>

@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * LE BLOC PRIX D'UNE CARTE — ce qu'on a relevé, chez qui, et quand.
  *
@@ -10,6 +12,7 @@
  * c'est cette confusion-là qu'on interdit ici, pas l'affichage d'un prix.
  */
 import { remisePourcent, estFraiche, type Offre } from "@/lib/shop/offres";
+import { useT } from "@/lib/i18n/LanguageProvider";
 
 export function PrixOffre({ offre, conseille, tx, compact = false }: {
   offre: Offre | null;
@@ -17,6 +20,7 @@ export function PrixOffre({ offre, conseille, tx, compact = false }: {
   tx: (k: string, p?: Record<string, string | number>) => string;
   compact?: boolean;
 }) {
+  const { lang } = useT();
   const remise = offre ? remisePourcent(Number(offre.price), conseille) : null;
 
   if (!offre) {
@@ -34,7 +38,7 @@ export function PrixOffre({ offre, conseille, tx, compact = false }: {
     <div>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="text-[19px] font-semibold tracking-tight text-zinc-900">
-          {Number(offre.price).toFixed(2).replace(".", ",")} €
+          {Number(offre.price).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
         </span>
         {remise != null && (
           <>

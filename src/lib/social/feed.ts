@@ -8,6 +8,8 @@
 //  simplement la séance de quelqu'un à qui ne devait pas la voir.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { fmtNombre } from "@/lib/i18n/nombres";
+
 export type Visibility = "public" | "followers" | "private";
 
 export type Post = {
@@ -127,7 +129,7 @@ export function statLine(w: WorkoutSummary, lang = "fr"): { label: string; value
   const T = STAT_T[lang] ?? STAT_T.fr;
   const out: { label: string; value: string }[] = [];
   if (w.distance_km && w.distance_km > 0) {
-    out.push({ label: T.distance, value: `${w.distance_km.toFixed(1).replace(".", ",")} km` });
+    out.push({ label: T.distance, value: `${fmtNombre(w.distance_km, lang, 1)} km` });
   }
   if (w.duration_seconds && w.duration_seconds > 0) {
     const h = Math.floor(w.duration_seconds / 3600);

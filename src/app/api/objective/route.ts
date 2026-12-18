@@ -1,10 +1,17 @@
 export const dynamic = "force-dynamic";
+// Comme /api/cron/auto-coach : la route reconstruit le plan (`autoCoachForUser`, relecture Gemini bornée à 8 s comprise).
+export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { normaliserHeure } from "@/lib/races/heure";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { aujourdhui, fuseauOuDefaut, jourCivilExiste } from "@/lib/time/fuseau";
+import { decaleJour } from "@/lib/streak/compute";
+import { aConsenti } from "@/lib/auth/consentement";
 import { emailEditeur } from "@/lib/admin/acces";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { setRaceObjective } from "@/lib/coach/objective";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { envoyerEmail } from "@/lib/email/envoyer";
 
 // POST /api/objective {race, distanceKm, targetTime, raceDate, startTime?, officielle?}
@@ -23,6 +30,8 @@ export async function POST(req: Request) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  // Sans accord santé, aucun plan (l'objectif alimente le coach, qui lit des données de santé).
+  if (!aConsenti(user.app_metadata)) return NextResponse.json({ error: "accord_sante_requis" }, { status: 403 });
 
   const body = await req.json().catch(() => ({})) as { race?: string; distanceKm?: number; targetTime?: string; raceDate?: string; startTime?: string; officielle?: boolean };
   // Défi personnel (test chrono, tentative de record) : seul un `false` explicite le dit.
@@ -37,13 +46,19 @@ export async function POST(req: Request) {
   // Un défi personnel n'a pas d'heure de départ fixée par un organisateur.
   const heureDepart = officielle && body.startTime ? normaliserHeure(body.startTime) : null;
   if (officielle && body.startTime && !heureDepart) {
-    return NextResponse.json({ error: "Heure de départ invalide (ex. 9h30)" }, { status: 400 });
+    return NextResponse.json({ error: "Heure de départ invalide (ex. 9h30)", code: "heure_invalide" }, { status: 400 });
   }
 
-  if (!race) return NextResponse.json({ error: "Nom de la course requis" }, { status: 400 });
-  if (!(distanceKm > 0) || distanceKm > 500) return NextResponse.json({ error: "Distance invalide" }, { status: 400 });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raceDate)) return NextResponse.json({ error: "Date invalide" }, { status: 400 });
-  if (targetSeconds == null || targetSeconds <= 0) return NextResponse.json({ error: "Temps visé invalide (hh:mm:ss)" }, { status: 400 });
+  if (!race) return NextResponse.json({ error: "Nom de la course requis", code: "nom_requis" }, { status: 400 });
+  if (!(distanceKm > 0) || distanceKm > 500) return NextResponse.json({ error: "Distance invalide", code: "distance_invalide" }, { status: 400 });
+  if (!jourCivilExiste(raceDate)) return NextResponse.json({ error: "Date invalide", code: "date_invalide" }, { status: 400 });
+  // ⚠️ UNE COURSE DÉJÀ PASSÉE N'EST PAS UN OBJECTIF (15/12/2026) : la route l'acceptait, et le
+  // coach aurait périodisé vers une date révolue. Le jour même reste permis (jour de course),
+  // dans le fuseau du coureur. Au-delà de 3 ans, c'est une faute de frappe sur l'année.
+  const jour = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+  if (raceDate < jour) return NextResponse.json({ error: "Cette date est déjà passée", code: "date_passee" }, { status: 400 });
+  if (raceDate > decaleJour(jour, 3 * 366)) return NextResponse.json({ error: "Date trop lointaine", code: "date_lointaine" }, { status: 400 });
+  if (targetSeconds == null || targetSeconds <= 0) return NextResponse.json({ error: "Temps visé invalide (hh:mm:ss)", code: "temps_invalide" }, { status: 400 });
 
   const admin = createAdminClient();
   // Écriture de l'objectif + re-synchronisation des séances (centralisé).
@@ -54,8 +69,8 @@ export async function POST(req: Request) {
   try {
     data = await setRaceObjective(admin, user.id, { race, distanceKm, raceDate, targetSeconds, heureDepart, officielle });
   } catch (e) {
-    console.error("[objectif]", (e as Error).message);
-    return NextResponse.json({ error: "Objectif non enregistré. Réessaie dans un instant." }, { status: 500 });
+    await journaliserEchec(admin, { source: "objectif", userId: user.id, url: "/api/objective", message: `Objectif non enregistré : ${causeStable(e)}` });
+    return NextResponse.json({ error: "Objectif non enregistré. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
   }
 
   // Alerte e-mail au coach (best-effort) — même pattern que /api/feedback.

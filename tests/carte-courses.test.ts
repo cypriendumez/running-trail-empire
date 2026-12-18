@@ -66,8 +66,12 @@ test("la liste des courses est dense et sur deux colonnes en large — sauf quan
   // s'adapte au nombre de colonnes déclarées.
   assert.ok(!/xl:col-span-2/.test(hub), "col-span-2 est revenu : il fabrique une colonne fantôme quand le panneau est ouvert");
   assert.equal([...hub.matchAll(/col-span-full/g)].length, 2, "la pagination et l'état vide ne couvrent plus toutes les colonnes");
-  // Et sur téléphone, le compteur + le bouton Carte passent sous la recherche au lieu de sortir de l'écran.
-  assert.match(hub, /<div className="flex flex-wrap items-center gap-3 mb-3">/, "l'entête de recherche ne se replie plus sur téléphone : le bouton Carte sort de l'écran");
+  // Et sur téléphone, le bouton Carte ne sort pas de l'écran. Depuis le 15/12/2026, il est à droite
+  // du TITRE (colonne `min-w-0` qui cède la place, bouton `flex-shrink-0`), et la recherche a sa
+  // propre ligne, sur toute la largeur.
+  assert.match(hub, /<header className="flex items-end justify-between gap-3 px-1">\s*<div className="min-w-0">\s*<h1/, "le titre ne cède plus la place : le bouton Carte sort de l'écran sur téléphone");
+  assert.match(hub, /onClick=\{\(\) => setShowMap\(true\)\}\s*className="flex h-10 flex-shrink-0 /, "le bouton Carte peut de nouveau être écrasé ou poussé hors de l'écran");
+  assert.match(hub, /<label className="mb-3 flex h-11 w-full items-center/, "la recherche ne prend plus toute la largeur sur téléphone");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

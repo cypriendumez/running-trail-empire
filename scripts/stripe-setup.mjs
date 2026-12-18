@@ -20,7 +20,7 @@
  * le rejouer sans crainte quand on passe du mode test au mode réel.
  *
  * ── GARDE-FOU MODE RÉEL ─────────────────────────────────────────────────────
- * ⚠️ Une clé `sk_live_` est REFUSÉE sans `--live`. Créer des produits sur un compte réel
+ * ⚠️ Une clé réelle (`sk_live_`, ou restreinte `rk_live_`) est REFUSÉE sans `--live`. Créer des produits sur un compte réel
  * par mégarde, en croyant travailler en test, laisse des tarifs fantômes qu'on ne peut
  * pas supprimer — Stripe ne permet que de les archiver. Le mode réel doit être un acte
  * volontaire, pas le résultat d'une variable oubliée.
@@ -41,10 +41,11 @@ const live = process.argv.includes("--live");
 if (!cle) {
   console.error("✗ STRIPE_SECRET_KEY est vide dans .env.local.");
   console.error("  Récupère une clé de TEST sur https://dashboard.stripe.com/test/apikeys");
-  console.error("  (elle commence par sk_test_), colle-la, puis relance.");
+  console.error("  (elle commence par sk_test_ ou rk_test_), colle-la, puis relance.");
   process.exit(1);
 }
-if (cle.startsWith("sk_live_") && !live) {
+const cleReelle = /^(sk|rk)_live_/.test(cle);
+if (cleReelle && !live) {
   console.error("✗ Clé de mode RÉEL détectée, et --live n'a pas été passé.");
   console.error("  Créer des tarifs par mégarde sur un compte réel laisse des lignes");
   console.error("  qu'on ne peut plus supprimer, seulement archiver. Relance avec --live");
@@ -63,7 +64,7 @@ if (!/^https:\/\//.test(siteUrl)) {
 const { PRIX_AFFICHES } = await import("../src/lib/billing/prix.ts");
 
 const stripe = new Stripe(cle, { apiVersion: "2024-06-20" });
-const mode = cle.startsWith("sk_live_") ? "RÉEL" : "test";
+const mode = cleReelle ? "RÉEL" : "test";
 console.log(`\n▸ Compte Stripe en mode ${mode} · site ${siteUrl}\n`);
 
 const FORMULES = [

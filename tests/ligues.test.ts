@@ -198,7 +198,8 @@ test("« Ta semaine » : les lignes affichées s'additionnent au total affiché"
   assert.equal(avecBonus.total, 21.5 + 0.4 + 5 + 15);
   const hub = code("src/components/gamification/LeaguesHub.tsx");
   assert.match(hub, /\{dec\(lignesDuDetail\(palier\.semaine, palier\.actions\)\.total\)\}/, "le total affiché est celui des lignes");
-  assert.match(hub, /\{d\["lb\.fresh"\]\}/, "le classement dit qu'il est calculé la nuit");
+  // 16/12/2026 : le classement est recalculé en direct ; s'il retombe sur la nuit, il le dit encore.
+  assert.match(hub, /\{classementEnDirect \? d\["lb\.live"\] : d\["lb\.fresh"\]\}/, "le classement dit d'où viennent ses points");
   assert.equal([...readFileSync("src/components/gamification/leaguesI18n.ts", "utf8").matchAll(/"lb\.fresh":/g)].length, 5);
   // Un blocage cache le nom dans le classement comme ailleurs ; panne des blocages = anonyme.
   assert.match(code("src/app/dashboard/leagues/page.tsx"), /const bloques = await bloquesPour\(admin, user\.id\);/);
@@ -257,7 +258,8 @@ test("les actions viennent de tables écrites par l'application, sans tricherie 
   const moteur = code("src/lib/leagues/engine.ts");
   assert.match(moteur, /if \(erreur\) \{\s*await journaliserEchecUneFois\(admin, \{ source: "ligues", message: `actions:/, "le calcul de nuit s'arrête sur une lecture d'actions en échec");
   assert.match(moteur, /score: scoreTotal\(parAthlete\.get\(u\.id\) \?\? \[\], actionsPar\.get\(u\.id\) \?\? \[\], weekStart\)/);
-  assert.match(moteur, /palierDesSeances\(parAthlete\.get\(u\.id\) \?\? \[\], new Date\(\), actionsPar\.get\(u\.id\) \?\? \[\]\)/);
+  // Le repère est le jour de Paris (`semaineDuCalcul`, 16/12/2026), plus l'horloge UTC.
+  assert.match(moteur, /palierDesSeances\(parAthlete\.get\(u\.id\) \?\? \[\], repere, actionsPar\.get\(u\.id\) \?\? \[\]\)/);
   const page = code("src/app/dashboard/leagues/page.tsx");
   assert.match(page, /await lireActions\(admin, \[user\.id\],/, "la page lit SES actions avec la même fonction que la nuit");
   // Avis récompensé : la mention doit exister dans les 5 langues et dire le bon nombre de points.
@@ -371,6 +373,14 @@ testAsync("lireActions : une lecture en échec rend une erreur, jamais zéro poi
     const { erreur } = await lireActions(fausseBase(BASE, t), [MOI], "2026-11-30", "2026-12-08", "Europe/Paris");
     assert.ok(erreur, `panne de ${t} non signalée`);
   }
+});
+
+test("trophées : le nom du palier suit la langue (« Gold », pas « Or », 17/12/2026)", () => {
+  const page = code("src/app/dashboard/trophees/page.tsx");
+  assert.match(page, /en: \{ bronze: "Bronze", argent: "Silver", or: "Gold", platine: "Platinum" \}/, "paliers anglais absents");
+  assert.match(page, /paliers: PALIERS\[/, "les paliers ne sont plus passés au mur");
+  const mur = code("src/components/trophies/TrophyWall.tsx");
+  assert.match(mur, /\{paliers\[t\.tier\] \?\? t\.tier\}/, "le mur affiche la clé française du palier");
 });
 
 Promise.all(asynchrones).then(() => {

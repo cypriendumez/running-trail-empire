@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { fmtNombre } from "@/lib/i18n/nombres";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getAccountLang } from "@/lib/i18n/serverLang";
@@ -111,10 +112,11 @@ export default async function CarnetPage() {
       <section>
         <h2 className="mb-2 text-sm font-semibold text-zinc-900">{t.douleurs}</h2>
         {lignes.length === 0 ? <p className="text-[12px] text-zinc-500">{t.aucune}</p> : (
-          <table className="w-full border-collapse">
+          // Cinq colonnes sur 375 px : le tableau défile seul plutôt que d'élargir toute la page.
+          <div className="overflow-x-auto"><table className="w-full border-collapse">
             <thead><tr><th className={th}>{t.date}</th><th className={th}>{t.zone}</th><th className={th}>{t.niveau}</th><th className={th}>{t.etat}</th><th className={th}>{t.origine}</th></tr></thead>
             <tbody>{lignes.map((l, i) => <tr key={i}><td className={td}>{jjmm(l.date)}</td><td className={td}>{l.zone}</td><td className={td}>{l.niveau}</td><td className={td}>{l.etat}</td><td className={td}>{l.origine}</td></tr>)}</tbody>
-          </table>
+          </table></div>
         )}
       </section>
 
@@ -133,7 +135,7 @@ export default async function CarnetPage() {
           <tbody>{recentes.map((s, i) => (
             <tr key={i}>
               <td className={td}>{jjmm(s.date)}</td>
-              <td className={td}>{s.distance_km != null ? `${Number(s.distance_km).toFixed(1).replace(".", ",")} km` : "—"}</td>
+              <td className={td}>{s.distance_km != null ? `${fmtNombre(s.distance_km, lang, 1)} km` : "—"}</td>
               <td className={td}>{s.duration_seconds ? duree(s.duration_seconds) : "—"}</td>
               <td className={td}>{s.avg_hr ? `${s.avg_hr} bpm` : "—"}</td>
             </tr>

@@ -137,7 +137,6 @@ const HORS_TRADUCTION: Record<string, string> = {
   // l'image dit désormais « parcours · chaussures ».
   "parcours ·": "libellé du gabarit de l'image de partage ; les nombres viennent de CHIFFRES",
   "Tracé © les contributeurs OpenStreetMap (ODbL)": "mention légale ÉCRITE DANS LE FICHIER GPX exporté, pas à l'écran — la licence ODbL impose l'attribution, la traduire l'affaiblirait",
-  "Tracé :": "même mention légale du GPX exporté, pour un parcours IGN ou Métropole (Licence Ouverte : citer la source) — 28/11/2026",
 };
 
 /**
@@ -247,6 +246,35 @@ test("les paramètres d'une phrase sont les mêmes dans toutes les langues", () 
     for (const l of langs) {
       if (l === "fr") continue;
       assert.equal(params(T[l][k] ?? ""), attendu, `${k} en ${l} : paramètres « ${params(T[l][k] ?? "")} » ≠ « ${attendu} » du français`);
+    }
+  }
+});
+
+test("le compte à rebours « J-2 » suit la langue (17/12/2026)", () => {
+  // Vu sur pacevo.fr le 17/12 : « J‑2 », notation française, sur un tableau de bord en anglais.
+  const { compteARebours } = require("../src/lib/i18n/compteARebours") as typeof import("../src/lib/i18n/compteARebours");
+  assert.equal(compteARebours(2, "fr"), "J\u20112");
+  assert.equal(compteARebours(2, "en"), "D\u20112");
+  assert.equal(compteARebours(2, "de"), "T\u20112");
+  const fichiers = ["src/components/dashboard/BentoDashboard.tsx", "src/components/dashboard/TaperingWidget.tsx",
+    "src/components/dashboard/ObjectiveCard.tsx", "src/components/profile/ProfileSettings.tsx", "src/lib/indicateurs/fiches.ts"];
+  for (const f of fichiers) {
+    const code = sansCommentaires(readFileSync(join(ROOT, f), "utf8"));
+    assert.doesNotMatch(code, /`J[-\u2011]\$\{|>\s*J[-\u2011]\{/, `${f} écrit encore « J-n » en dur, quelle que soit la langue`);
+  }
+});
+
+test("le menu n'a pas deux entrées au même nom dans une langue (17/12/2026)", () => {
+  // Vu sur pacevo.fr le 17/12 en allemand : « Nachrichten » pour les Messages ET pour les Actualités.
+  for (const lang of ["fr", "en", "de", "es", "pt"] as const) {
+    const d = T[lang] as Record<string, string>;
+    const vus = new Map<string, string>();
+    for (const [cle, val] of Object.entries(d)) {
+      if (!cle.startsWith("nav.") || ["nav.performances", "nav.collapse", "nav.menu", "nav.logout"].includes(cle)) continue;
+      const deja = vus.get(val);
+      if (deja && (cle === "nav.news" || cle === "nav.messaging" || deja === "nav.news" || deja === "nav.messaging"))
+        assert.fail(`${lang} : « ${val} » sert à ${deja} et à ${cle}`);
+      vus.set(val, cle);
     }
   }
 });

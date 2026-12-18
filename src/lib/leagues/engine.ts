@@ -129,13 +129,72 @@ function decaler(iso: string, jours: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Rang 1 au meilleur score de la ligue ; l'ordre d'entrée ne compte pas. */
+/**
+ * Rang 1 au meilleur score de la ligue ; l'ordre d'entrée ne compte pas.
+ *
+ * ⚠️ LES EX AEQUO PARTAGENT LEUR RANG (crash test du 16/12/2026) : « 1, 1, 3 », comme un
+ * classement sportif. Le rang suivait l'ordre de lecture des profils (leur identifiant) :
+ * de deux coureurs à 40 points, l'un était « 1er » et l'autre « 2e » au hasard, et tous les
+ * coureurs sans séance de la semaine (score 0) recevaient des places différentes pour un
+ * même zéro. Un score non numérique compte pour 0 : il ne doit pas casser le tri.
+ */
 export function classer<M extends { score: number }>(membres: readonly M[]): (M & { rank: number })[] {
-  return [...membres].sort((a, b) => b.score - a.score).map((m, i) => ({ ...m, rank: i + 1 }));
+  const val = (m: M) => (Number.isFinite(Number(m.score)) ? Number(m.score) : 0);
+  const tries = [...membres].sort((a, b) => val(b) - val(a));
+  let rang = 0;
+  return tries.map((m, i) => {
+    if (i === 0 || val(m) !== val(tries[i - 1])) rang = i + 1;
+    return { ...m, rank: rang };
+  });
 }
 
-export async function runLeagueUpdate(admin: SupabaseClient): Promise<{ ok: boolean; week: string; tiers: number; members: number; error?: string }> {
-  const { weekStart, weekEnd } = weekBounds();
+/**
+ * LA SEMAINE DU CALCUL DE NUIT, AU JOUR DE PARIS (crash test du 16/12/2026).
+ * `runLeagueUpdate` prenait la semaine sur l'horloge UTC (`weekBounds()` sans argument) mais
+ * rangeait les actions au jour de Paris (`jourLocal()`) : lancé le lundi entre 0 h et 2 h
+ * (relance à la main du workflow, file d'attente de GitHub), il réécrivait le classement de la
+ * semaine FINIE avec les actions du lundi, et ouvrait la nouvelle semaine un jour en retard.
+ * Le cron ne connaît pas le fuseau de chacun : il prend celui de presque tous (`FUSEAU_DEFAUT`),
+ * le même que pour les actions. Les dates des séances sont des jours civils.
+ */
+export function semaineDuCalcul(maintenant: Date = new Date()): { jour: string; repere: Date; weekStart: string; weekEnd: string } {
+  const jour = jourLocal(maintenant);
+  const repere = new Date(`${jour}T12:00:00Z`);
+  return { jour, repere, ...weekBounds(repere) };
+}
+
+/**
+ * LE CLASSEMENT EN DIRECT (constat du 16/12/2026 sur le compte de Cyprien) : la carte « Ta
+ * semaine » affichait 33,7 pts, calculés à l'instant, et le classement « 3 », écrit par le calcul
+ * de nuit — deux chiffres pour la même semaine, sans que rien ne dise lequel croire. La page
+ * recalcule donc le score de chaque membre de SA ligue avec la même formule (`scoreTotal` : course
+ * + actions plafonnées), sur les mêmes lectures. `null` = une lecture a échoué : la page retombe
+ * alors sur les scores de la nuit, et le dit.
+ */
+export async function scoresEnDirect(
+  admin: SupabaseClient, ids: readonly string[], weekStart: string, aujourdhui: string, tz?: string,
+): Promise<Map<string, number> | null> {
+  const scores = new Map<string, number>();
+  if (!ids.length) return scores;
+  const parAthlete = new Map<string, SeanceLigue[]>();
+  for (let page = 0; ; page++) {
+    const { data, error } = await admin.from("workouts")
+      .select("id, user_id, date, sport, distance_km, elevation_gain_m")
+      .in("user_id", [...ids]).gte("date", weekStart)
+      .order("id", { ascending: true }).range(page * 1000, page * 1000 + 999);
+    if (error) return null;
+    const lignes = (data ?? []) as (SeanceLigue & { user_id: string; sport?: string | null })[];
+    for (const w of lignes) if (isRun(w.sport)) parAthlete.set(w.user_id, [...(parAthlete.get(w.user_id) ?? []), w]);
+    if (lignes.length < 1000) break;
+  }
+  const { actions, erreur } = await lireActions(admin, ids, weekStart, aujourdhui, tz);
+  if (erreur) return null;
+  for (const id of ids) scores.set(id, scoreTotal(parAthlete.get(id) ?? [], actions.get(id) ?? [], weekStart));
+  return scores;
+}
+
+export async function runLeagueUpdate(admin: SupabaseClient, maintenant: Date = new Date()): Promise<{ ok: boolean; week: string; tiers: number; members: number; error?: string }> {
+  const { weekStart, weekEnd, jour: aujourdhui, repere } = semaineDuCalcul(maintenant);
 
   // 1) Tous les athlètes + leur palier.
   //    Paginé comme les séances : PostgREST tronque à 1000 lignes sans erreur, et les
@@ -195,8 +254,8 @@ export async function runLeagueUpdate(admin: SupabaseClient): Promise<{ ok: bool
   //    feraient redescendre des coureurs).
   const actionsPar = new Map<string, Action[]>();
   // Le cron ne connaît pas le fuseau de chacun : il range les actions au jour de Paris
-  // (`FUSEAU_DEFAUT`, celui de presque tous les coureurs), comme `jourLocal()`.
-  const aujourdhui = jourLocal();
+  // (`FUSEAU_DEFAUT`, celui de presque tous les coureurs) — `aujourdhui`, lu plus haut par
+  // `semaineDuCalcul`, avec la semaine elle-même.
   for (let i = 0; i < users.length; i += LOT) {
     const { actions, erreur } = await lireActions(admin, users.slice(i, i + LOT).map((u) => u.id), debutLecture, aujourdhui);
     if (erreur) {
@@ -210,7 +269,7 @@ export async function runLeagueUpdate(admin: SupabaseClient): Promise<{ ok: bool
   const echecs: string[] = [];
   const changes: string[] = [];
   for (const u of users) {
-    const { palier } = palierDesSeances(parAthlete.get(u.id) ?? [], new Date(), actionsPar.get(u.id) ?? []);
+    const { palier } = palierDesSeances(parAthlete.get(u.id) ?? [], repere, actionsPar.get(u.id) ?? []);
     if ((u.league || "bronze") === palier) continue;
     const { error } = await admin.from("profiles").update({ league: palier }).eq("id", u.id);
     if (error) { echecs.push(`palier d'un athlète : ${error.message}`); continue; }

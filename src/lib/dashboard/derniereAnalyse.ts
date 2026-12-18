@@ -12,7 +12,7 @@
  */
 
 export type SeanceListee = { id?: string | null; date: string; distance_km?: number | null; title?: string | null; sport?: string | null };
-export type AnalyseMemorisee = { body: string | null; data: { workout_id?: unknown; date?: unknown } | null };
+export type AnalyseMemorisee = { body: string | null; data: { workout_id?: unknown; date?: unknown; lang?: unknown } | null };
 
 export type DerniereAnalyse = {
   seance: SeanceListee;
@@ -24,7 +24,12 @@ export type DerniereAnalyse = {
  * Le dernier JOUR couru, et sa séance : celle qui a une analyse si l'une d'elles en a une,
  * sinon la plus longue (le marathon, pas les 2 km de retour au calme du même jour).
  */
-export function derniereAnalyse(seances: readonly SeanceListee[], analyses: readonly AnalyseMemorisee[]): DerniereAnalyse | null {
+/**
+ * `lang` (17/12/2026) : une analyse écrite dans une autre langue que celle de l'interface n'est
+ * pas montrée sur le tableau de bord (un texte français sous une interface anglaise) ; la carte
+ * propose alors de la lire, et la route la réécrit dans la bonne langue.
+ */
+export function derniereAnalyse(seances: readonly SeanceListee[], analyses: readonly AnalyseMemorisee[], lang?: string): DerniereAnalyse | null {
   const jours = seances.map((s) => String(s.date ?? "").slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   if (!jours.length) return null;
   const dernier = jours.sort().at(-1)!;
@@ -33,6 +38,8 @@ export function derniereAnalyse(seances: readonly SeanceListee[], analyses: read
   for (const a of analyses) {
     const id = String(a.data?.workout_id ?? "");
     const texte = String(a.body ?? "").trim();
+    const langue = a.data?.lang;
+    if (lang && typeof langue === "string" && langue !== lang) continue;
     if (id && texte && !parSeance.has(id)) parSeance.set(id, texte);
   }
   const analysee = duJour.find((s) => s.id && parSeance.has(String(s.id)));

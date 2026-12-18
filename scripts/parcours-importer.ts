@@ -48,6 +48,10 @@ export type Candidat = {
   attribution?: string; licence?: string; indice?: Indice;
   /** La longueur que la source annonce (km), quand elle la donne : le tracé mesuré doit s'en approcher. */
   longueurSourceKm?: number | null;
+  /** La source exige que sa distance soit affichée telle quelle (`SourceOuverte.distanceAnnoncee`). */
+  distanceAnnoncee?: boolean;
+  /** Haute-Loire (accord du 07/12/2026) : propriétaire cité, version de l'API, empreinte du chemin ; nom gardé tel quel. */
+  hauteLoire?: { proprietaire: string; majSource: string; empreinte: string };
   osm?: { id: number; route: string };
   nature?: string;            // IGN : « Itinéraire cyclable », « Itinéraire de randonnée pédestre »…
   segments?: LL[][];          // géométrie fournie par la source (Métropole, IGN)
@@ -376,7 +380,7 @@ export function lireSource(src: SourceOuverte, tous: { properties: Record<string
     // Deux objets de même identifiant : le second écraserait la mesure du premier.
     if (vues.has(c.id)) { non("identifiant en double"); continue; }
     vues.add(c.id);
-    candidats.push({ cle: `ouv-${src.cle}-${c.id}`, source: "ouvert", nom: c.nom, segments: c.segments, attribution: src.attribution, licence: src.licence, indice: c.indice, longueurSourceKm: c.longueurKm ?? null });
+    candidats.push({ cle: `ouv-${src.cle}-${c.id}`, source: "ouvert", nom: c.nom, segments: c.segments, attribution: src.attribution, licence: src.licence, indice: c.indice, longueurSourceKm: c.longueurKm ?? null, ...(src.distanceAnnoncee ? { distanceAnnoncee: true } : {}), ...(c.hauteLoire ? { hauteLoire: c.hauteLoire } : {}) });
   }
   return { candidats, ecartes, absentsDuVisa };
 }
@@ -401,7 +405,10 @@ async function candidatsOuverts(dossier: string, seules?: string[]): Promise<{ c
       if (!r.ok) throw new Error(`${src.cle} : ${r.status} (${u})`);
       writeFileSync(g, Buffer.from(await r.arrayBuffer()));
     }
-    const tous = src.charger ? src.charger(f) : (JSON.parse(readFileSync(f, "utf8")) as { features?: { properties: Record<string, unknown> }[] }).features ?? [];
+    const brut = src.charger ? null : (JSON.parse(readFileSync(f, "utf8")) as { count?: unknown; next?: unknown; features?: { properties: Record<string, unknown> }[] });
+    const tous = src.charger ? src.charger(f) : brut?.features ?? [];
+    const incomplete = pageIncomplete(brut, tous.length);
+    if (incomplete) throw new Error(`${src.cle} : ${incomplete}`);
     const { candidats: lus, ecartes: e, absentsDuVisa } = lireSource(src, tous as never[], { avecPr: process.argv.includes("--avec-pr-pdipr") });
     if (absentsDuVisa.length) throw new Error(`${src.cle} : ligne écartée au visa introuvable dans la source : ${absentsDuVisa.join(" ; ")}`);
     candidats.push(...lus);
@@ -564,6 +571,38 @@ async function mesurer(c: Candidat, idSynthetique: number): Promise<{ ok: Mesure
  */
 export const longueurCoherente = (mesureKm: number, sourceKm: number | null | undefined) =>
   sourceKm == null || !(sourceKm > 0) || Math.abs(mesureKm - sourceKm) <= Math.max(0.15 * sourceKm, 0.3);
+
+/**
+ * Une fiche dont la licence interdit toute version modifiée (CC BY-ND 4.0 : Département de la Haute-Loire) :
+ * aucun script du catalogue n'en change le chemin, le sens ni la distance (la retirer reste permis).
+ * Toute condition de licence propre à une source s'écrit ici ET dans chaque script d'écriture (visa du 03/12/2026).
+ */
+export const cheminFige = (p: object) => (p as { licence?: unknown }).licence === "CC BY-ND 4.0";
+
+/** La distance de la fiche : celle de la source quand elle l'exige (Haute-Loire), sinon celle mesurée sur le tracé. */
+export const distanceAffichee = (mesureKm: number, c: { distanceAnnoncee?: boolean; longueurSourceKm?: number | null }) =>
+  // Arrondi au centième sans le piège du binaire (7,385 vaut 7,38499… en flottant) : d'abord au millionième.
+  c.distanceAnnoncee && c.longueurSourceKm != null && c.longueurSourceKm > 0 ? Math.round(Math.round(c.longueurSourceKm * 1e6) / 1e4) / 100 : mesureKm;
+
+/**
+ * Les champs d'une fiche de la Haute-Loire qui tiennent l'accord du 07/12/2026 (pur : testé) : le nom du Département
+ * tel quel, le PROPRIÉTAIRE cité (intercommunalité), la version de l'API et l'empreinte du chemin importé, que la
+ * relecture hebdomadaire compare à ce que le Département publie.
+ */
+export const champsHauteLoire = (c: Pick<Candidat, "nom" | "hauteLoire">) => c.hauteLoire
+  ? { nom: c.nom, proprietaire: c.hauteLoire.proprietaire, maj_source: c.hauteLoire.majSource, empreinte_source: c.hauteLoire.empreinte }
+  : {};
+
+/**
+ * Une réponse d'API paginée (Geotrek : `count`, `next`) lue en entier ? Sinon la raison, et l'import s'arrête :
+ * un import tronqué passerait sans bruit (des parcours manqueraient, ou seraient retirés au passage suivant).
+ */
+export function pageIncomplete(brut: { count?: unknown; next?: unknown } | null, recus: number): string | null {
+  if (!brut) return null;
+  if (typeof brut.next === "string" && brut.next.trim()) return `page suivante non lue (${brut.next})`;
+  if (typeof brut.count === "number" && brut.count !== recus) return `${recus} objets reçus sur ${brut.count} annoncés (page tronquée)`;
+  return null;
+}
 
 /**
  * Le nom d'un parcours d'une source ouverte, lisible dans une liste (28/11/2026) : tout en majuscules
@@ -807,6 +846,7 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
       // L'attribution d'une source ouverte est celle d'AUJOURD'HUI, pas celle mise en cache avec la
       // mesure (une date de mise à jour corrigée après la mesure ne doit pas rester fausse).
       const m = { ...r.ok, ...(c.source !== "osm" ? { osm_id: ids.get(c.cle)! } : {}), ...(c.source === "ouvert" ? { source: c.attribution, licence: c.licence } : {}) } as Mesure & { lat: number; lng: number; sport: string; osm_id: number };
+      m.distance_km = distanceAffichee(m.distance_km, c);
       if (dejaAuCatalogue(m, actuel)) { compter("déjà au catalogue (départ et longueur)"); continue; }
       const d = grille.doublon(m.coords as LL[]);
       if (d) { compter(d.startsWith("cat-") ? "déjà au catalogue (même tracé)" : "doublon d'une autre source"); continue; }
@@ -819,7 +859,9 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
       // une mesure en cache plus ancienne que la règle ; l'attribution OSM dit d'où vient le relief.
       Object.assign(m, champsDuRelief(m, { dp: Number(m.denivele_positif_m), dm: Math.abs(Number(m.denivele_negatif_m)), min: Number(m.altitude_min_m), max: Number(m.altitude_max_m), pente: Number(m.pente_max_pct) }));
       m.source = sourceAvecRelief(m.source as string, m.osm_type as string);
-      if (c.source === "ouvert") m.nom = nomOuvert(String(m.nom), m.depart as string | null);
+      // Haute-Loire : le nom et le numéro du Département tels quels (condition 2 de l'accord du 07/12/2026).
+      if (c.source === "ouvert" && !c.hauteLoire) m.nom = nomOuvert(String(m.nom), m.depart as string | null);
+      if (c.hauteLoire) Object.assign(m, champsHauteLoire(c));
       acceptes.push(m);
     }
     const compte = (f: (m: Mesure) => string) => acceptes.reduce<Record<string, number>>((a, m) => { a[f(m)] = (a[f(m)] ?? 0) + 1; return a; }, {});

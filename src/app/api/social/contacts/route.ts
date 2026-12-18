@@ -5,6 +5,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { athletesMasques, bloquesPour, estMasque } from "@/lib/social/visibilite";
 import { etatDeStatut } from "@/lib/social/confidentialite";
 import { normaliserEmails } from "@/lib/social/amisLiens";
+import { autoriserPartage } from "@/lib/auth/limiteur";
+
+/**
+ * ⚠️ BORNE PAR HEURE, PAS SEULEMENT PAR REQUÊTE (crash test du 16/12/2026). Cent adresses par
+ * appel ne protégeaient de rien : un compte pouvait rappeler la route en boucle et apprendre,
+ * cent par cent, quelles adresses ont un compte Pacevo (et le nom qui va avec). Un vrai carnet
+ * se compare en un ou deux appels ; dix par heure laissent réessayer sans ouvrir d'annuaire.
+ */
+const APPARIEMENTS_PAR_HEURE = 10;
 
 /**
  * POST { emails: string[] } → les athlètes Pacevo qui portent l'une de ces adresses.
@@ -29,6 +38,11 @@ export async function POST(req: Request) {
   if (emails.length === 0) return NextResponse.json({ athletes: [], soumis: 0 });
 
   const admin = createAdminClient();
+  // Compteur partagé entre instances (repli mémoire si la base ne répond pas). Seul un appel qui
+  // compare vraiment des adresses compte : une liste vide est déjà sortie plus haut.
+  if (!(await autoriserPartage(admin, `contacts:${user.id}`, APPARIEMENTS_PAR_HEURE, 3_600_000))) {
+    return NextResponse.json({ error: "Trop de recherches de contacts d'affilée. Réessaie dans une heure.", motif: "debit" }, { status: 429 });
+  }
   const [{ data: profils, error }, { data: following, error: eSuivis }, masques, bloques] = await Promise.all([
     // `profiles` (pas la vue) : l'adresse n'est pas une colonne publique — c'est
     // précisément pour ça qu'on la lit ICI, avec le client admin, et qu'on ne la rend pas.
@@ -40,7 +54,8 @@ export async function POST(req: Request) {
   ]);
   // ⚠️ Une panne des abonnements n'est pas « je ne suis personne » (29/11/2026) : le bouton
   // afficherait « Suivre » à un abonné, et le clic (une bascule) le désabonnerait.
-  if (error || eSuivis || bloques === null) return NextResponse.json({ error: "Lecture impossible" }, { status: 503 });
+  // `athletesMasques` en panne masque tout le monde : « aucun contact sur Pacevo » serait faux.
+  if (error || eSuivis || bloques === null || masques.has("*")) return NextResponse.json({ error: "Lecture impossible" }, { status: 503 });
 
   const statuts = new Map((following ?? []).map((f) => [String((f as { following_id: string }).following_id), String((f as { status: string }).status)]));
   const athletes = ((profils ?? []) as { id: string; full_name?: string | null; avatar_url?: string | null; onboarding_completed?: boolean | null }[])

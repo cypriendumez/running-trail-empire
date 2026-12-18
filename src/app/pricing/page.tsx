@@ -31,6 +31,7 @@ import { LANDING } from "@/components/landing/landingI18n";
 import { estAppliNative, plateformeNative } from "@/lib/natif/appli";
 import { acheterDansLAppli, restaurerAchats, prixDansLAppli } from "@/lib/natif/achat";
 import { ACHAT_NATIF, type PlateformeStore } from "@/lib/natif/achatI18n";
+import { texteRefusPaiement } from "@/lib/billing/checkoutI18n";
 import { PRODUITS_STORES } from "@/lib/billing/stores";
 import { CHROME } from "@/components/layout/chromeI18n";
 import { createClient } from "@/lib/supabase/client";
@@ -136,18 +137,18 @@ export default function PricingPage() {
         // Une périodicité seule ne désigne plus un tarif : il y a deux formules.
         body: JSON.stringify({ formule, periode }),
       });
-      const data = (await res.json()) as { url?: string; error?: string };
+      const data = (await res.json()) as { url?: string; error?: string; code?: string };
       // ⚠️ 401 = pas de compte, pas une panne. Le message brut du serveur est
       // « Unauthorized » — un mot anglais et technique, affiché à quelqu'un dont le seul
       // tort est de ne pas être inscrit. On l'emmène s'inscrire, en gardant la formule
       // qu'il visait pour qu'il la retrouve après création du compte.
       if (res.status === 401) { window.location.href = `/signup?formule=${formule}&periode=${periode}`; return; }
       if (data.url) window.location.href = data.url;
-      // Le message du serveur est affiché TEL QUEL : c'est lui qui sait pourquoi
-      // ça a échoué — paiement pas encore ouvert, session expirée, tarif inconnu.
-      else toast.error(data.error || "Erreur lors de la création du paiement");
+      // C'est le serveur qui sait pourquoi ça a échoué (paiement pas encore ouvert, tarif
+      // inconnu…) ; son `code` choisit le texte dans la langue du visiteur (16/12/2026).
+      else toast.error(texteRefusPaiement(lang as Lang, data.code, data.error));
     } catch {
-      toast.error("Erreur réseau");
+      toast.error(texteRefusPaiement(lang as Lang, "reseau"));
     } finally {
       setLoading(null);
     }
@@ -224,7 +225,10 @@ export default function PricingPage() {
                   ) : (
                     <>
                       <button onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null}
-                        className={btnClass(vedette ? "secondary" : "primary", "md", "mt-8 w-full disabled:opacity-60")}>
+                        // ⚠️ `!whitespace-normal` (14/12/2026) : `btnClass` interdit le retour à la
+                        // ligne, et « Essai de 7 jours, puis abonnement payant » était coupé aux deux
+                        // bouts dans la carte. Sans `!`, `whitespace-nowrap`, émis APRÈS, l'emporte.
+                        className={btnClass(vedette ? "secondary" : "primary", "md", "mt-8 w-full !whitespace-normal text-center leading-snug disabled:opacity-60")}>
                         {loading === plan.cle
                           ? <Loader2 className="h-4 w-4 animate-spin" />
                           // Le palier gratuit garde son libellé propre (« Créer mon compte ») :

@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { exigeAcces } from "@/lib/billing/guard";
 import { COLONNES_ACCES, profilPeut } from "@/lib/billing/access";
-import { generateContent, budget } from "@/lib/ai/gemini";
+import { generateContent, budget, texteInacheve } from "@/lib/ai/gemini";
 import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import { faitsDeSeance, courseDuJour, TYPE_COURSE, type SeanceBrute, type ContexteSeance, type ObjectifAvecPrecedente } from "@/lib/ai/analyseSeance";
 import { inviteAnalyse } from "@/lib/ai/inviteAnalyse";
@@ -58,6 +58,9 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const workoutId = String((body as { workoutId?: unknown })?.workoutId ?? "").trim();
   if (!workoutId) return NextResponse.json({ error: "workoutId manquant" }, { status: 400 });
+  // Un identifiant qui n'est pas un UUID faisait échouer la requête Postgres : 500 « Séance
+  // illisible », comme une panne (15/12/2026). C'est une demande invalide : 400.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workoutId)) return NextResponse.json({ error: "workoutId invalide" }, { status: 400 });
 
   // ── 1. La réponse mémorisée d'abord : elle évite l'appel ET le verrou n'a pas à
   //       repayer un texte déjà produit pour cet athlète.
@@ -86,17 +89,36 @@ export async function POST(req: Request) {
   // mémorisées avant la reconnaissance du jour de course n'ont pas `data.course` : si la séance
   // était la course, on la relit à la place de l'ancienne (même ligne, voir plus bas).
   const memoCourse = (memo?.data as { course?: boolean } | null | undefined)?.course === true;
-  if (memo?.body && (memoComplet || !complet) && (memoCourse || !(await estJourDeCourse(supabase, user.id, workoutId)))) return resservir();
+  // ⚠️ UNE ANALYSE COUPÉE NE SE RESSERT PAS (15/12/2026). « … à une allure de 4'5 » avait été
+  // mémorisée et revenait à chaque ouverture, pour toujours. On la réécrit, sur la même ligne.
+  // Une analyse écrite depuis le 15/12/2026 porte `entiere: true` (finishReason lu à l'écriture) :
+  // elle n'est JAMAIS rejugée par la forme du texte, sinon une analyse finie sans point final
+  // serait repayée à chaque ouverture. Seules les anciennes, sans marqueur, sont jugées au texte.
+  const memoEntiere = (memo?.data as { entiere?: boolean } | null | undefined)?.entiere === true;
+  // ⚠️ ÉCRITE SANS AUCUN CHIFFRE = LE DÉFAUT DU 15/12/2026 (nombres en toutes lettres, avant
+  // `redaction: 2`). Réécrite une fois ; une ligne `redaction: 2` n'est jamais rejugée ainsi
+  // (une séance non interprétable peut légitimement n'avoir aucun chiffre).
+  const memoRedaction = (memo?.data as { redaction?: number } | null | undefined)?.redaction ?? 1;
+  const memoEnLettres = memoRedaction < 2 && !!memo?.body && !/\d/.test(memo.body);
+  const memoCoupe = (!memoEntiere && texteInacheve(memo?.body)) || memoEnLettres;
+  // ⚠️ LA LANGUE DE L'ANALYSE MÉMORISÉE (17/12/2026). Un coureur passé du français à l'anglais
+  // relisait son analyse en français sous une interface anglaise (vu sur pacevo.fr le 17/12) :
+  // le cache ignorait la langue. Une analyse écrite dans une autre langue que celle du compte
+  // est réécrite (sur la même ligne) ; elle reste servie si le modèle est hors d'atteinte.
+  const { lang, profilLu } = await langueDuCompte(supabase, user.id);
+  const memoLang = (memo?.data as { lang?: string } | null | undefined)?.lang;
+  const memoAutreLangue = profilLu && typeof memoLang === "string" && memoLang !== lang;
+  if (memo?.body && !memoCoupe && !memoAutreLangue && (memoComplet || !complet) && (memoCourse || !(await estJourDeCourse(supabase, user.id, workoutId)))) return resservir();
 
   // ── 2. Verrou d'abonnement — APRÈS le cache, AVANT le modèle.
   //       Plafond du jour atteint pendant une mise à niveau : l'analyse déjà écrite reste lisible.
   const refus = await exigeAcces(supabase, user.id, "ia");
-  if (refus) return memo?.body ? resservir() : refus.reponse;
+  if (refus) return memo?.body && !memoCoupe ? resservir() : refus.reponse;
 
   // Aucune donnée vers Gemini sans l'accord santé ET l'accord IA (lib/ai/accordIA, 06/12/2026).
   // L'analyse déjà écrite reste lisible : la relire n'envoie rien.
   const sansAccord = refusSansAccordIA(user.app_metadata);
-  if (sansAccord) return memo?.body ? resservir() : sansAccord;
+  if (sansAccord) return memo?.body && !memoCoupe ? resservir() : sansAccord;
 
   // ── 3. La séance, et elle doit appartenir à l'appelant.
   const { data: seance, error: eSeance } = await supabase.from("workouts").select(COLS)
@@ -216,27 +238,37 @@ export async function POST(req: Request) {
   // ── 5. Le modèle. Il rédige, il ne calcule pas.
   // ⚠️ LA LANGUE DU COMPTE, PAS LE FRANÇAIS EN DUR. L'invite imposait « en français » :
   // un client allemand voyait le bouton traduit et recevait une analyse française.
-  const { lang, profilLu } = await langueDuCompte(supabase, user.id);
   const invite = inviteAnalyse(faits, lang, complet);
 
   const r = await generateContent(
     [{ role: "user", parts: [{ text: invite }] }],
-    // Le raisonnement se paie SUR le budget de sortie : sans réserve dédiée, la réponse
-    // sortait coupée en pleine phrase tout en étant servie comme un succès.
-    { ...budget(300, complet ? 560 : 320), temperature: 0.6 },
+    // Le raisonnement se paie SUR le budget de sortie. ⚠️ AUCUN RAISONNEMENT ICI (15/12/2026) :
+    // avec 300 jetons « réservés », le modèle en a quand même dépensé presque tout le budget et
+    // l'analyse s'est arrêtée à « … à une allure de 4'5 ». Tout est déjà calculé dans les faits :
+    // le modèle rédige, il n'a rien à déduire. La réserve de réponse couvre le texte entier.
+    { ...budget(0, complet ? 900 : 520), temperature: 0.6 },
   );
   if (!r.ok || !r.text?.trim()) {
     // La version complète n'a pas pu s'écrire : l'essentielle déjà mémorisée vaut mieux qu'une erreur.
-    if (memo?.body) return resservir();
+    if (memo?.body && !memoCoupe) return resservir();
     return NextResponse.json({ error: r.ok ? "Réponse vide du modèle." : r.error }, { status: r.ok ? 502 : (r.status ?? 502) });
   }
   const texte = r.text.trim();
+  // ⚠️ UNE RÉPONSE COUPÉE N'EST PAS MÉMORISÉE : elle serait resservie pour toujours. On la
+  // montre, en disant qu'elle est interrompue, et la prochaine ouverture la réécrit.
+  // `finishReason` fait foi ici ; `texteInacheve` ne sert qu'aux réponses mémorisées sans lui
+  // (sinon un texte fini sans point final serait repayé à chaque ouverture).
+  if (r.tronquee === true) {
+    console.warn("[analyse-seance] réponse coupée, non mémorisée", r.usage ?? "");
+    await journaliserEchec(null, { source: "analyse-seance", userId: user.id, url: "/api/ai/analyse-seance", message: `Analyse coupée (${r.model}, sortie ${r.usage?.sortie ?? "?"}, raisonnement ${r.usage?.raisonnement ?? "?"}) : non mémorisée` });
+    return NextResponse.json({ ok: true, texte, memorise: false, tronquee: true, complete: complet });
+  }
 
   // Profil illisible : la langue est un repli (navigateur). Le cache ignore la langue : mémorisée,
   // cette analyse serait resservie À JAMAIS dans une langue que le coureur n'a pas choisie (13/11/2026).
   if (!profilLu) {
     console.warn("[analyse-seance] profil illisible : analyse servie dans la langue du navigateur, non mémorisée");
-    return NextResponse.json({ ok: true, texte, memorise: false, tronquee: r.tronquee === true, complete: complet });
+    return NextResponse.json({ ok: true, texte, memorise: false, tronquee: false, complete: complet });
   }
 
   // ── 6. Mémorisation. Une séance passée ne change plus : on ne la repaiera jamais.
@@ -247,7 +279,7 @@ export async function POST(req: Request) {
   const ligne = {
     title: `Analyse — ${String(s.date).slice(0, 10)}`,
     body: texte,
-    data: { workout_id: workoutId, date: String(s.date).slice(0, 10), complete: complet, lang, course: course != null },
+    data: { workout_id: workoutId, date: String(s.date).slice(0, 10), complete: complet, lang, course: course != null, entiere: true, redaction: 2 },
   };
   // L'analyse essentielle remplacée par la complète : la MÊME ligne, pas une seconde — la
   // lecture du cache n'en prend qu'une, au hasard de l'ordre de la base.
@@ -260,7 +292,7 @@ export async function POST(req: Request) {
     await journaliserEchec(null, { source: "analyse-seance", userId: user.id, url: "/api/ai/analyse-seance", message: `Analyse non mémorisée, quota repayé à la réouverture : ${eIns.code ?? "?"} ${eIns.message}` });
   }
 
-  return NextResponse.json({ ok: true, texte, memorise: false, tronquee: r.tronquee === true, complete: complet });
+  return NextResponse.json({ ok: true, texte, memorise: false, tronquee: false, complete: complet });
 }
 
 /**

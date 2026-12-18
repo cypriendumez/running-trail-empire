@@ -163,10 +163,18 @@ export default async function GhostRunnerPage() {
    * test (il débloque le plan complet du coach) : il peut donc encore proposer le test quand ces zones-ci
    * s'affichent. « Montre reliée » = identifiants intervals.icu présents, pas forcément des données reçues.
    */
-  const vmaConnue = (Number((baselineRes.data as { vma_kmh?: number } | null)?.vma_kmh) || 0) > 0 || effectiveVma != null;
+  // 16/12/2026 : `getEffectiveVma` seul (un test périmé ne compte plus comme « VMA connue »).
+  const vmaConnue = effectiveVma != null;
   const montreReliee = identifiantsDe(profileRes.data as never) != null;
+  // ⚠️ LE BANDEAU « PREMIER PAS » N'EST PAS POUR UN TEST PÉRIMÉ (17/12/2026). Il dit « c'est la seule
+  // séance pour l'instant, ton plan se débloque » : vu sur pacevo.fr chez un coureur au plan complet, à
+  // 2 jours de sa course. La même règle que le tableau de bord (`vmaMesuree`) : un test déjà enregistré,
+  // même ancien, ferme ce bandeau (une ligne `performance_baselines` datée) ; la remesure passe par la tuile « VMA à remesurer » et le coach.
+  // Présence d'une ligne de test (sa date), sans en lire la VMA brute (tests/vma-regle-reprise : la valeur
+  // ne se lit qu'à travers `getEffectiveVma`, qui la dit ici « à remesurer »).
+  const testDejaFait = !!(baselineRes.data as { tested_at?: string | null } | null)?.tested_at;
   let proposerTestVma = false;
-  if (!vmaConnue && montreReliee) {
+  if (!vmaConnue && montreReliee && !testDejaFait) {
     proposerTestVma = !(await testVmaAEviter(supabase, user!.id).catch((e) => {
       console.error("[ghost-runner] règle du test VMA illisible :", e instanceof Error ? e.message : String(e));
       return true; // dans le doute, on ne pousse pas un effort maximal

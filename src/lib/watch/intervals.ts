@@ -223,15 +223,23 @@ function zonePaceRange(vmaKmh: number, zone: number): string | null {
 // Une étape : ALLURE cible avec libellé d'intensité. Priorité à l'allure EXPLICITE prescrite par le
 // coach (paceSec → colle exactement à ce qu'affiche le calendrier client), sinon l'allure de la zone
 // calculée depuis la VMA, sinon repli cible FC. Garmin n'alerte que sur UNE cible/étape → l'allure.
-function zoneStep(durMin: number, zone: number, vmaKmh: number | null, label: string, paceSec?: number | null, hrOnly?: boolean): string {
-  const d = Math.max(1, Math.round(durMin));
+/**
+ * Durée d'une étape : des MINUTES (« 40m »), ou une DISTANCE déjà écrite (« 16km »).
+ * ⚠️ Chez intervals.icu, « m » veut dire MINUTES : une distance s'écrit en « km ».
+ */
+const dureeEtape = (dur: number | string) => (typeof dur === "string" ? dur : `${Math.max(1, Math.round(dur))}m`);
+/** Distance d'une étape au format intervals.icu (« 4km », « 12.5km »). */
+const kmEtape = (km: number) => `${Math.round(km * 10) / 10}km`;
+
+function zoneStep(durMin: number | string, zone: number, vmaKmh: number | null, label: string, paceSec?: number | null, hrOnly?: boolean): string {
+  const d = dureeEtape(durMin);
   // Échauffement / retour au calme : pilotés à la FRÉQUENCE CARDIAQUE (jamais à l'allure)
   // → on monte/descend en température par la FC, pas en visant un chrono.
-  if (hrOnly) return `- ${d}m Z${zone} HR ${label}`;
+  if (hrOnly) return `- ${d} Z${zone} HR ${label}`;
   let range: string | null = null;
   if (paceSec && paceSec > 0) range = `${fmtPace(Math.max(120, paceSec - fourchetteAllure(zone)))}-${fmtPace(paceSec + fourchetteAllure(zone))}`;
   else if (vmaKmh) range = zonePaceRange(vmaKmh, zone);
-  return range ? `- ${d}m ${range} pace ${label}` : `- ${d}m Z${zone} HR ${label}`;
+  return range ? `- ${d} ${range} pace ${label}` : `- ${d} Z${zone} HR ${label}`;
 }
 
 /**
@@ -251,13 +259,22 @@ export const FOURCHETTE_ENDURANCE_SEC = 8;
 /** La fourchette d'une zone : qualité (≥ 3) ou endurance. */
 export const fourchetteAllure = (zone: number): number => (zone >= 3 ? FOURCHETTE_QUALITE_SEC : FOURCHETTE_ENDURANCE_SEC);
 
+/** Allure la plus lente qu'on lit comme une allure (20'00/km) : la marche rapide d'un débutant. */
+export const ALLURE_MAX_SEC = 1200;
+
 // Extrait l'allure prescrite d'un texte de séance : « 4'20/km », « 4:20/km », « à 4'20 ».
+//
+// ⚠️ MINUTES SUR UN OU DEUX CHIFFRES, ET PLUS DE « h » (17/12/2026). Un seul chiffre de
+// minutes lisait « 13'11/km » (coureur lent, marche-course) comme 3'11/km : la montre lui
+// demandait d'aller quatre fois plus vite. Et « h » comme séparateur prenait l'objectif
+// « marathon à 3h30 » pour une allure de 3'30/km. Le garde-fou haut passe de 10'00 à
+// 20'00/km pour que ces coureurs gardent leur allure au lieu de la perdre.
 export function parsePaceSec(text: string): number | null {
   const t = (text || "").toLowerCase();
-  const m = t.match(/(\d)\s*['’h:]\s*(\d{2})\s*\/?\s*km/) || t.match(/[àa]\s*(\d)\s*['’h:]\s*(\d{2})/);
+  const m = t.match(/(?<!\d)(\d{1,2})\s*['’:]\s*(\d{2})\s*\/?\s*km/) || t.match(/[àa]\s*(\d{1,2})\s*['’:]\s*(\d{2})(?!\d)/);
   if (!m) return null;
   const sec = (+m[1]) * 60 + (+m[2]);
-  return sec >= 150 && sec <= 600 ? sec : null; // garde-fou : 2'30–10'00/km
+  return sec >= 150 && sec <= ALLURE_MAX_SEC && +m[2] < 60 ? sec : null; // garde-fou : 2'30–20'00/km
 }
 
 // ── FRACTIONNÉ RÉEL POUR LA MONTRE ──────────────────────────────────────────
@@ -274,7 +291,17 @@ export type RepBlock = {
    *  un bloc UNIFORME à l'allure sous-seuil : l'athlète ne touchait jamais le seuil, et
    *  le format perdait exactement ce qui en fait l'intérêt. */
   alt?: { aSec: number; aPaceSec: number; bSec: number; bPaceSec: number };
+  /** Efforts de durées DIFFÉRENTES (pyramide « 200-400-…-200 m ») : remplace `reps × workSec`.
+   *  Chaque récup vaut alors `recSec`, ou la durée de l'effort qui précède si `recEgalEffort`. */
+  serie?: number[];
+  recEgalEffort?: boolean;
+  /** Blocs de répétitions « 2×(6×300 m) » : `n` blocs de `reps` efforts, `recSec` entre deux blocs. */
+  blocs?: { n: number; recSec: number };
+  /** « À la sensation » : aucune cible d'allure, l'effort se pilote au cœur. */
+  sensation?: boolean;
 };
+
+const secDe = (n: number, u: string) => (/min|mn/.test(u) ? n * 60 : n);
 
 /**
  * Alternance « en alternant N min à ~A/km … / M min à ~B/km ».
@@ -293,7 +320,69 @@ export function parseAlternation(text: string): RepBlock["alt"] | null {
 }
 
 export function parseReps(text: string, fallbackPaceSec: number | null): RepBlock | null {
-  const t = (text || "").replace(/\u00a0/g, " ").toLowerCase();
+  const t = (text || "").replace(/ /g, " ").toLowerCase();
+  // « À LA SENSATION » (fartlek « sans montre ») : aucune allure, ni lue ni déduite de la VMA.
+  // L'allure VMA y partait quand même, sur une séance dont le texte dit de ne pas regarder la montre.
+  const sensation = /[àa] la sensation/.test(t);
+  const paceSec = sensation ? null : (parsePaceSec(text) ?? fallbackPaceSec);
+  // Durée d'un effort. Une distance n'est convertie que si l'on connaît l'allure :
+  // envoyer une distance en pas de temps sans allure donnerait n'importe quoi.
+  const effortSec = (val: number, unit: string): number | null => {
+    let s: number;
+    if (unit === "min" || unit === "mn") s = val * 60;
+    else if (unit === "s" || unit === '"') s = val;
+    else if (unit === "km") { if (!paceSec) return null; s = val * paceSec; }
+    else { if (!paceSec) return null; s = (val / 1000) * paceSec; }  // mètres
+    s = Math.round(s);
+    return s >= 15 && s <= 30 * 60 ? s : null;
+  };
+  // Récupération : « récup 45 s », « récup 1 min 30 », « récup 2 min ». Une récup
+  // décrite sans durée (« récup descente trottinée ») retombe sur une valeur sûre.
+  const recupLue = (): number | null => {
+    const r = t.match(/r[ée]cup[^.]{0,24}?(\d{1,3})\s*(min|mn|s\b)(?:\s*(\d{1,2}))?/);
+    if (!r) return null;
+    const n = Number(r[1]);
+    const sec = /min|mn/.test(r[2]) ? n * 60 + (r[3] ? Number(r[3]) : 0) : n;
+    return Math.min(600, Math.max(15, sec));
+  };
+  const recDefaut = (workSec: number) => Math.min(180, Math.max(45, Math.round(workSec * 0.6)));
+
+  // ── PYRAMIDE « 200-400-600-800-600-400-200 m » ─────────────────────────────
+  // Lue comme rien du tout jusqu'au 17/12/2026 : la montre recevait 10 min CONTINUES à
+  // 105 % de la VMA, une séance impossible à tenir.
+  const pyr = t.match(/(?<![\d/-])(\d{2,4}(?:\s*-\s*\d{2,4}){2,})\s*m\b/);
+  if (pyr) {
+    const serie = pyr[1].split("-").map((x) => effortSec(Number(x.trim()), "m"));
+    if (serie.some((x) => x === null)) return null;
+    const s = serie as number[];
+    const recEgalEffort = /r[ée]cup\s*=\s*(?:le\s+)?temps/.test(t);
+    const recSec = recupLue() ?? recDefaut(Math.max(...s));
+    return { reps: s.length, workSec: Math.max(...s), recSec, paceSec, serie: s, ...(recEgalEffort ? { recEgalEffort } : {}), ...(sensation ? { sensation } : {}) };
+  }
+
+  // ── BLOCS « 2×(6×300 m) …, récup 45 s, 3 min entre blocs » ─────────────────
+  // Seuls les 6 efforts du premier bloc partaient, sans la récup entre les blocs.
+  const bl = t.match(/(\d{1,2})\s*[×x]\s*\(\s*(\d{1,2})\s*[×x]\s*(\d{1,4}(?:[.,]\d+)?)\s*(m|km|min|mn|s)\b\s*\)/);
+  if (bl) {
+    const n = Number(bl[1]), reps = Number(bl[2]);
+    const workSec = effortSec(Number(bl[3].replace(",", ".")), bl[4]);
+    if (!(n >= 2 && n <= 6 && reps >= 2 && reps <= 30) || workSec === null) return null;
+    const eb = t.match(/(\d{1,2})\s*(min|mn)\s*(?:de récup\w*\s*)?entre\s+(?:les\s+|deux\s+)?blocs/);
+    const recBloc = eb ? Math.min(600, Math.max(60, Number(eb[1]) * 60)) : 180;
+    return { reps, workSec, recSec: recupLue() ?? recDefaut(workSec), paceSec, blocs: { n, recSec: recBloc }, ...(sensation ? { sensation } : {}) };
+  }
+
+  // ── PAIRES « 12×(30 s vif / 30 s trottiné) » ───────────────────────────────
+  // Le 30/30 partait lui aussi en bloc continu : ni décompte, ni bip de récupération.
+  const pr = t.match(/(\d{1,2})\s*[×x]\s*\(\s*(\d{1,3})\s*(min|mn|s)\b[^/)]*\/\s*(\d{1,3})\s*(min|mn|s)\b[^)]*\)/);
+  if (pr) {
+    const reps = Number(pr[1]);
+    const workSec = secDe(Number(pr[2]), pr[3]);
+    const recSec = secDe(Number(pr[4]), pr[5]);
+    if (!(reps >= 2 && reps <= 40) || workSec < 10 || workSec > 30 * 60 || recSec < 10 || recSec > 600) return null;
+    return { reps, workSec, recSec, paceSec, ...(sensation ? { sensation } : {}) };
+  }
+
   // N × valeur unité   (× ou x, avec ou sans espaces)
   const m = t.match(/(\d{1,2})\s*[×x]\s*(\d{1,4}(?:[.,]\d+)?)\s*(m\b|km\b|min\b|mn\b|s\b|")/);
   if (!m) return null;
@@ -301,29 +390,45 @@ export function parseReps(text: string, fallbackPaceSec: number | null): RepBloc
   const val = Number(String(m[2]).replace(",", "."));
   const unit = m[3].trim();
   if (!(reps >= 2 && reps <= 30) || !(val > 0)) return null;
+  const workSec = effortSec(val, unit);
+  if (workSec === null) return null;
 
-  const paceSec = parsePaceSec(text) ?? fallbackPaceSec;
+  // Sans le mot « récup », la récup se lit après la barre : « 8×1 min vif / 1 min facile »
+  // (fartlek). Elle partait à 45 s, valeur par défaut, au lieu de la minute écrite.
+  const apresBarre = t.slice((m.index ?? 0) + m[0].length).match(/^[^/,.→]{0,30}\/\s*(\d{1,3})\s*(min|mn|s)\b/);
+  const recSec = recupLue()
+    ?? (apresBarre ? Math.min(600, Math.max(15, secDe(Number(apresBarre[1]), apresBarre[2]))) : null)
+    ?? recDefaut(workSec);
+  return { reps, workSec, recSec, paceSec, alt: parseAlternation(text) ?? undefined, ...(sensation ? { sensation } : {}) };
+}
 
-  // Durée d'un effort. Une distance n'est convertie que si l'on connaît l'allure :
-  // envoyer une distance en pas de temps sans allure donnerait n'importe quoi.
-  let workSec: number;
-  if (unit === "min" || unit === "mn") workSec = val * 60;
-  else if (unit === "s" || unit === '"') workSec = val;
-  else if (unit === "km") { if (!paceSec) return null; workSec = val * paceSec; }
-  else { if (!paceSec) return null; workSec = (val / 1000) * paceSec; }  // mètres
-  workSec = Math.round(workSec);
-  if (workSec < 15 || workSec > 30 * 60) return null;
-
-  // Récupération : « récup 45 s », « récup 1 min 30 », « récup 2 min ». Une récup
-  // décrite sans durée (« récup descente trottinée ») retombe sur une valeur sûre.
-  let recSec = Math.min(180, Math.max(45, Math.round(workSec * 0.6)));
-  const r = t.match(/r[ée]cup[^.]{0,24}?(\d{1,3})\s*(min|mn|s\b)(?:\s*(\d{1,2}))?/);
-  if (r) {
-    const n = Number(r[1]);
-    recSec = /min|mn/.test(r[2]) ? n * 60 + (r[3] ? Number(r[3]) : 0) : n;
-    recSec = Math.min(600, Math.max(15, recSec));
+/**
+ * Les EFFORTS d'un bloc de répétitions, dans l'ordre, avec la récup qui suit chacun
+ * (`null` après le dernier : le retour au calme enchaîne). Source unique de `repSteps` et
+ * des tests, qui comptent ce que la montre reçoit.
+ */
+export function effortsDe(b: RepBlock): { sec: number; label: string; recApres: number | null; recLabel: string }[] {
+  const out: { sec: number; label: string; recApres: number | null; recLabel: string }[] = [];
+  if (b.serie?.length) {
+    b.serie.forEach((sec, i) => out.push({
+      sec, label: `Effort ${i + 1}/${b.serie!.length}`,
+      recApres: i < b.serie!.length - 1 ? (b.recEgalEffort ? sec : b.recSec) : null, recLabel: "Récup",
+    }));
+    return out;
   }
-  return { reps, workSec, recSec, paceSec, alt: parseAlternation(text) ?? undefined };
+  const nb = b.blocs?.n ?? 1;
+  for (let k = 1; k <= nb; k++) {
+    for (let i = 1; i <= b.reps; i++) {
+      const finBloc = i === b.reps;
+      out.push({
+        sec: b.workSec,
+        label: nb > 1 ? `Effort ${i}/${b.reps} bloc ${k}/${nb}` : `Effort ${i}/${b.reps}`,
+        recApres: !finBloc ? b.recSec : k < nb ? b.blocs!.recSec : null,
+        recLabel: !finBloc ? "Récup" : "Récup entre blocs",
+      });
+    }
+  }
+  return out;
 }
 
 /**
@@ -346,23 +451,25 @@ function repSteps(b: RepBlock, vmaKmh: number | null, zone: number, hill?: boole
     : (vmaKmh ? `${zonePaceRange(vmaKmh, zone)} pace` : `Z${zone} HR`);
   const out: string[] = [];
   const rangeAt = (sec: number) => `${fmtPace(Math.max(120, sec - FOURCHETTE_QUALITE_SEC))}-${fmtPace(sec + FOURCHETTE_QUALITE_SEC)} pace`;
-  for (let i = 1; i <= b.reps; i++) {
-    if (b.alt && !hill) {
+  const simple = !b.serie?.length && !b.blocs;
+  for (const [idx, e] of effortsDe(b).entries()) {
+    if (simple && b.alt && !hill) {
       // Over-under : on déroule l'alternance À L'INTÉRIEUR de la répétition. Un bloc
       // uniforme à l'allure la plus lente aurait supprimé tout l'intérêt du format.
+      const i = idx + 1;
       const cycles = Math.max(1, Math.round(b.workSec / (b.alt.aSec + b.alt.bSec)));
       for (let c = 1; c <= cycles; c++) {
         out.push(`- ${fmt(b.alt.aSec)} ${rangeAt(b.alt.aPaceSec)} Sous-seuil ${i}/${b.reps}`);
         out.push(`- ${fmt(b.alt.bSec)} ${rangeAt(b.alt.bPaceSec)} Au seuil ${i}/${b.reps}`);
       }
     } else {
-      out.push(`- ${fmt(b.workSec)} ${range} Effort ${i}/${b.reps}`);
+      out.push(`- ${fmt(e.sec)} ${range} ${e.label}`);
     }
     // Pas de récupération après la dernière : le retour au calme enchaîne.
     // La RÉCUP suit la même métrique que le reste de la séance. En FC au milieu de blocs
     // d'allure, elle recréait le mélange que `toutEnAllure` cherche à supprimer — et ce
     // sont justement les séances de qualité, où perdre la cible d'allure coûte le plus.
-    if (i < b.reps) out.push(`- ${fmt(b.recSec)} ${recupPace ?? "Z1 HR"} Récup`);
+    if (e.recApres !== null) out.push(`- ${fmt(e.recApres)} ${recupPace ?? "Z1 HR"} ${e.recLabel}`);
   }
   return out.join("\n");
 }
@@ -419,8 +526,57 @@ export function etapesMarcheCourse(detail: string): string | null {
  * montre affiche (après la cible, intervals.icu l'ignore) ; les battements en % de la FC max
  * que la montre applique (`plageEnPctMax`) — « 143-153bpm » arrivait sans aucune cible.
  */
-const etapeBpm = (durMin: number, pl: PlageFc, label: string, max: number) =>
-  `- ${label} ${Math.max(1, Math.round(durMin))}m ${plageEnPctMax(pl, max)}`;
+const etapeBpm = (durMin: number | string, pl: PlageFc, label: string, max: number) =>
+  `- ${label} ${dureeEtape(durMin)} ${plageEnPctMax(pl, max)}`;
+
+/**
+ * SEUIL PROGRESSIF « 24 min en partant à ~4'30/km et en accélérant tous les 6 min pour finir
+ * à ~4'10/km » : un palier par tranche, de l'allure de départ à celle d'arrivée. Envoyé jusqu'ici
+ * en un bloc uniforme à l'allure de DÉPART : la progression, qui est toute la séance, manquait.
+ */
+export function paliersProgressifs(corps: string): string | null {
+  const m = (corps || "").toLowerCase().match(/(\d{1,3})\s*min en partant à\s*~?\s*(\d{1,2})\s*['’:]\s*(\d{2})\s*\/\s*km.*?tous les\s*(\d{1,2})\s*min.*?finir à\s*~?\s*(\d{1,2})\s*['’:]\s*(\d{2})\s*\/\s*km/);
+  if (!m) return null;
+  const total = Number(m[1]), pas = Number(m[4]);
+  const depart = Number(m[2]) * 60 + Number(m[3]), arrivee = Number(m[5]) * 60 + Number(m[6]);
+  const n = Math.round(total / pas);
+  if (!(n >= 2 && n <= 10) || n * pas !== total || !(depart >= 150 && arrivee >= 150 && depart <= ALLURE_MAX_SEC)) return null;
+  const out: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const allure = Math.round(depart + ((arrivee - depart) * i) / (n - 1));
+    out.push(`- ${pas}m ${fmtPace(Math.max(120, allure - FOURCHETTE_QUALITE_SEC))}-${fmtPace(allure + FOURCHETTE_QUALITE_SEC)} pace Palier ${i + 1}/${n}`);
+  }
+  return out.join("\n");
+}
+
+/**
+ * POURQUOI UNE SÉANCE COURABLE NE PART PAS SUR LA MONTRE (17/12/2026, relecture @HeadCoach).
+ *
+ * · « à la sensation » (fartlek « sans montre ») : aucune cible n'est juste. Une allure
+ *   contredit le texte ; une FC non plus — le cœur n'atteint pas la Z5 en 60 s et ne
+ *   redescend pas en Z1 en 60 s, la montre sonnerait sans arrêt. Et une étape SANS cible
+ *   n'est pas un format éprouvé chez intervals.icu (`montres.crash` l'interdit). Même
+ *   réponse que pour la grossesse (« à la sensation », 20/11/2026) : rien de structuré.
+ * · « fractions illisibles » : une séance VMA dont on ne sait pas lire les répétitions.
+ *   Le repli était un bloc CONTINU de 10 min à l'allure VMA, puis en Z5 — 10 min au-delà de
+ *   90 % de la FC max, que personne ne prescrit. On n'invente pas de séance : rien ne part,
+ *   et l'appelant le JOURNALISE (c'est un texte du plan que la conversion ne sait pas lire).
+ */
+export type MotifSansMontre = "sensation" | "fractions illisibles";
+function raisonSansMontre(typeMin: string, detail: string, reps: RepBlock | null): MotifSansMontre | null {
+  const s = typeMin.toLowerCase();
+  const t = (detail || "").replace(/\u00a0/g, " ").toLowerCase();
+  if (/repos|rest|renfo|muscu|gainage|force|ppg|marche\/course|vélo|velo|bike|cycl|home ?trainer|\bride\b/.test(s) || /^\s*course\b/.test(s)) return null;
+  if (/[àa] la sensation/.test(t)) return "sensation";
+  if (/récup|recup|long|endurance|footing|fond|easy/.test(s)) return null;
+  const vma = !/spéci|specif|allure|objectif|seuil|tempo/.test(s) && /vma|fractionn|interval|piste|fartlek|30\/30/.test(s);
+  const enCote = /c[ôo]te|mont[ée]e|hill/.test(`${s} ${t}`);
+  return vma && !reps && !enCote ? "fractions illisibles" : null;
+}
+/** Le motif, lu comme `buildWorkoutDescription` lit la séance — pour que l'appelant le journalise. */
+export function motifSansMontre(title: string, detail: string, type: string): MotifSansMontre | null {
+  return raisonSansMontre(type, detail, parseReps(detail, parsePaceSec(`${title} ${detail}`)));
+}
 
 export function stepsForType(type: string, durationMin: number, vmaKmh?: number | null, mainPaceSec?: number | null, warmMin?: number | null, coolMin?: number | null, reps?: RepBlock | null, rawDetail?: string, toutEnAllure?: boolean, ciblesFc?: CiblesFc | null): string | null {
   const s = (type || "").toLowerCase();
@@ -481,10 +637,13 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
    * envoyait 10 ; une sortie longue de 1 h 02 arrivait à 37 min. Le corps est désormais
    * lu tel qu'il est écrit, ce qui garantit que les deux affichages coïncident.
    */
+  const corpsTete = (() => {
+    const seg = (rawDetail || "").replace(/\u00a0/g, " ").toLowerCase().split(/corps[^:]*:/)[1];
+    return seg ? seg.split(/→|\n/)[0] : null;
+  })();
   const bodyMin = (() => {
-    const seg = (rawDetail || "").toLowerCase().split(/corps[^:]*:/)[1];
-    if (!seg) return null;
-    const head = seg.split(/→|\n/)[0];
+    const head = corpsTete;
+    if (!head) return null;
     const h = head.match(/(\d+)\s*h\s*(\d{1,2})?/);
     const n = h ? Number(h[1]) * 60 + (h[2] ? Number(h[2]) : 0)
       : Number(head.match(/(\d{1,3})\s*min/)?.[1] ?? 0);
@@ -493,6 +652,17 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
 
   if (/repos|rest/.test(s)) return null;
   if (/renfo|muscu|gainage|force|ppg/.test(s)) return null; // pas une course
+  /**
+   * ⚠️ LE JOUR DE COURSE N'EST PAS UN ENTRAÎNEMENT (17/12/2026). Il tombait dans la branche
+   * par défaut et partait en « footing » de 15 min, ou en « seuil » de 10 min pour une course
+   * objectif : au départ d'un marathon, la montre proposait une séance d'entraînement.
+   * Rien n'est envoyé ; l'appelant nettoie le jour (la séance d'hier ne doit pas y rester).
+   * Le TYPE commence par « Course » (autoPlan) : un mot « course » plus loin (« Récup Veille
+   * de course », « Marche/course ») ne compte pas.
+   */
+  if (/^\s*course\b/.test(s)) return null;
+  // « À la sensation » ou fractions VMA illisibles : rien de structuré (voir `motifSansMontre`).
+  if (raisonSansMontre(s, rawDetail ?? "", reps ?? null)) return null;
   // MARCHE/COURSE (programme des débutants complets) : chaque bascule entre course et
   // marche est une étape que la montre annonce. Sans elle, le débutant recevait un footing
   // continu de la durée totale — exactement ce qu'il ne peut pas encore faire.
@@ -511,11 +681,45 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
     return [zoneStep(warm, 1, v, "Échauffement", null, true), zoneStep(main, 1, v, "Récup", null, true), zoneStep(cool, 1, v, "Retour au calme", null, true)].join("\n");
   }
   if (/long|endurance|footing|fond|easy/.test(s)) {
-    const main = bodyMin ?? Math.max(15, d - warm - cool);
+    /**
+     * LE BLOC DE FIN D'UNE SORTIE LONGUE (17/12/2026). « …, puis 4 km à 4'50/km sur jambes
+     * fatiguées » (spécifique) et « dont les 3 derniers kilomètres accélérés » (progressive)
+     * disparaissaient : la montre ne gardait que l'endurance, et le seul passage qui faisait
+     * de la séance une séance spécifique n'existait pas au poignet.
+     */
+    const tete = corpsTete ?? "";
+    const spec = tete.match(/puis\s+(\d+(?:[.,]\d+)?)\s*km\s*à\s*~?\s*(\d{1,2})\s*['’:]\s*(\d{2})\s*\/\s*km/);
+    const prog = tete.match(/dont les\s+(\d+(?:[.,]\d+)?)\s+derniers kilom[eè]tres\s+acc[ée]l[ée]r[ée]s(?:\s*à\s*~?\s*(\d{1,2})\s*['’:]\s*(\d{2})\s*\/\s*km)?/);
+    // L'allure d'ENDURANCE est celle écrite avant le bloc : sans elle, la première allure du
+    // texte (« 4'50/km », celle du bloc) devenait la cible de toute la sortie.
+    const pZ2 = spec || prog ? parsePaceSec(tete.split(/puis|dont/)[0]) : p;
+    // ⚠️ CORPS EN KILOMÈTRES SANS DURÉE (« ~16 km », allure inconnue) : 15 min partaient sur la
+    // montre — la durée de l'échauffement, lue comme celle de la séance. La distance part telle quelle.
+    const kmCorps = Number(tete.match(/^\s*~?\s*(\d+(?:[.,]\d+)?)\s*km/)?.[1]?.replace(",", ".") ?? 0);
+    let main: number | string = bodyMin ?? (kmCorps > 0 ? kmEtape(kmCorps) : Math.max(15, d - warm - cool));
+    const fin: string[] = [];
+    // Le bloc part en MINUTES quand son allure est connue (format éprouvé des autres étapes),
+    // en distance sinon : une durée sans allure serait inventée.
+    const duree = (km: number, allure: number | null): number | string => (allure ? (km * allure) / 60 : kmEtape(km));
+    if (spec) {
+      const km = Number(spec[1].replace(",", "."));
+      const allure = Number(spec[2]) * 60 + Number(spec[3]);
+      fin.push(zoneStep(duree(km, allure), 4, v, "Allure spécifique", allure));
+    } else if (prog) {
+      const km = Number(prog[1].replace(",", "."));
+      const pFin = prog[2] ? Number(prog[2]) * 60 + Number(prog[3]) : null;
+      // Les derniers km sont DANS le corps : on les retire de l'endurance (au temps de l'allure
+      // d'endurance, ou en distance si le corps est en distance).
+      const pEnd = pZ2 ?? (v ? 3600 / (v * ZONE_VMA_PCT[2]) : null);
+      if (typeof main === "number" && bodyMin && pEnd) main = Math.max(5, bodyMin - (km * pEnd) / 60);
+      else if (typeof main === "string" && kmCorps > km) main = kmEtape(kmCorps - km);
+      const pZ3 = pFin ?? (v ? 3600 / (v * ZONE_VMA_PCT[3]) : null);
+      fin.push(zoneStep(duree(km, pZ3), 3, v, "Fin accélérée", pFin));
+    }
     // Footing et sortie longue : le corps à la FC quand on la connaît — l'endurance se règle
     // au cœur, pas au chrono ; l'allure prescrite reste dans la note de la séance.
-    const corps = fc ? etapeBpm(main, fc.endurance, "Endurance facile", maxFc) : zoneStep(main, 2, v, "Endurance facile", p);
-    return [echauffement("Échauffement", warm), corps, echauffement("Retour au calme", cool)].join("\n");
+    const corps = fc ? etapeBpm(main, fc.endurance, "Endurance facile", maxFc) : zoneStep(main, 2, v, "Endurance facile", pZ2);
+    return [echauffement("Échauffement", warm), corps, ...fin, echauffement("Retour au calme", cool)].join("\n");
   }
   // Durée explicitement annoncée pour le CORPS de séance : sans ça, « 25 min d'un bloc »
   // se retrouvait amputé de l'échauffement et arrivait à 10 min sur la montre.
@@ -530,13 +734,14 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
     // Vraies répétitions quand le libellé en contient ; sinon bloc continu (seuil continu…).
     // Le mot « côte » est dans le LIBELLÉ de la séance, pas dans son type (« VMA »).
     const hill = enCote;
-    const block = reps ? repSteps(reps, v, quality, hill, recupPace) : null;
+    const block = reps ? repSteps(reps, v, quality, hill, recupPace) : (!hill ? paliersProgressifs(corpsTete ?? "") : null);
     const main = Math.max(10, d - warm - cool);
     return [
       echauffement("Échauffement", warm),
       // Bloc continu : en CÔTE on pilote à la fréquence cardiaque, jamais à l'allure —
       // une allure au km ne veut rien dire en montée. Les répétitions le faisaient déjà,
       // le bloc continu, non : le drapeau `hill` ne lui était pas transmis.
+      // Une VMA n'arrive JAMAIS ici en bloc continu : `raisonSansMontre` l'a écartée plus haut.
       block ?? zoneStep(bodyMin ?? main, quality, v, quality === 5 ? "VMA" : quality === 3 ? "Seuil bas" : "Seuil", hill ? null : p, hill),
       echauffement("Retour au calme", cool),
     ].join("\n");
@@ -546,14 +751,40 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
   return [echauffement("Échauffement", warm), corps, echauffement("Retour au calme", cool)].join("\n");
 }
 
+export type Creneau = "matin" | "soir";
+
+/**
+ * L'IDENTIFIANT D'UNE SÉANCE COACH chez intervals.icu (`external_id`).
+ *
+ * ⚠️ LE CRÉNEAU EN FAIT PARTIE (17/12/2026). Un jour à deux séances (double seuil, footing du
+ * matin) poussait matin puis soir sous le MÊME identifiant : le soir supprimait le matin, et
+ * chaque passe recommençait. La montre n'avait que la séance du soir, recréée sans fin.
+ * Une séance unique garde l'identifiant historique : rien ne bouge pour les autres jours.
+ */
+export function idSeanceCoach(userId: string, date: string, creneau?: Creneau | null): string {
+  return creneau ? `rte-coach-${userId}-${date}-${creneau}` : `rte-coach-${userId}-${date}`;
+}
+const TOUS_CRENEAUX = [null, "matin", "soir"] as const;
+
 // Crée (en remplaçant l'éventuelle séance coach déjà présente) une séance dans le
 // calendrier intervals.icu du client → synchronisée sur sa montre.
 export async function pushIntervalsWorkout(opts: {
   athleteId: string; apiKey: string; userId: string;
   name: string; date: string; description: string; sport?: "Run" | "Ride";
+  /** Créneau d'un jour à deux séances. Absent : séance unique du jour. */
+  creneau?: Creneau | null;
 }): Promise<{ ok: boolean; eventId?: number; error?: string; unchanged?: boolean; status?: number | null; coupure?: boolean }> {
   const { athleteId, apiKey, userId, name, date, description, sport } = opts;
-  const extId = `rte-coach-${userId}-${date}`;
+  const creneau = opts.creneau ?? null;
+  const extId = idSeanceCoach(userId, date, creneau);
+  /**
+   * Les identifiants PÉRIMÉS du même jour, à retirer : la séance unique d'hier quand le jour
+   * devient double (sinon elle s'ajoute au matin et au soir), le matin et le soir quand il
+   * redevient simple. Jamais l'autre créneau d'un jour double : ce serait le défaut corrigé.
+   */
+  const perimes = new Set<string>(creneau
+    ? [idSeanceCoach(userId, date)]
+    : TOUS_CRENEAUX.filter((c) => c).map((c) => idSeanceCoach(userId, date, c)));
   const event = {
     category: "WORKOUT",
     start_date_local: `${date}T00:00:00`,
@@ -564,6 +795,8 @@ export async function pushIntervalsWorkout(opts: {
   };
   try {
     let mine: { id: number; name?: string; description?: string; updated?: string }[] = [];
+    let anciennes: { id: number }[] = [];
+    let garder: { id: number } | null = null;
     const existRes = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
     // ⚠️ LISTE ILLISIBLE = ON N'ENVOIE PAS. Lue comme vide, elle faisait sauter la suppression
     // de l'ancienne séance, et le POST la doublait sur la montre (relecture du 02/12/2026).
@@ -575,6 +808,7 @@ export async function pushIntervalsWorkout(opts: {
       // On ne touche QUE la séance coach du jour : elle n'écrase jamais un défi Ghost
       // Runner, et vice-versa (ils coexistent sur le calendrier).
       mine = existing.filter((e) => e.external_id === extId);
+      anciennes = existing.filter((e) => !!e.external_id && perimes.has(e.external_id));
       // Séance inchangée → on ne réécrit RIEN. Le plan est recalculé plusieurs fois par
       // jour et retombe presque toujours sur la même séance ; toute écriture relance une
       // synchronisation Garmin inutile. Ne pas toucher est ici la bonne action.
@@ -590,7 +824,8 @@ export async function pushIntervalsWorkout(opts: {
       // bonne version, sans revenir au va-et-vient permanent d'origine.
       const same = mine.find((e) => e.name === event.name && e.description === description);
       const staleH = same?.updated ? (Date.now() - new Date(same.updated).getTime()) / 3600_000 : Infinity;
-      if (same && staleH < 20) return { ok: true, eventId: same.id, unchanged: true };
+      garder = same && staleH < 20 ? same : null;
+      if (garder && !anciennes.length) return { ok: true, eventId: garder.id, unchanged: true };
     }
 
     // RECRÉATION UNIQUEMENT SI LA SÉANCE A CHANGÉ.
@@ -607,15 +842,18 @@ export async function pushIntervalsWorkout(opts: {
     // On recrée donc, mais SEULEMENT quand le contenu diffère — cas devenu rare depuis
     // que les séances identiques sont court-circuitées plus haut. La création, elle, est
     // le chemin dont on sait qu'il pousse vers Garmin.
-    if (mine.length) {
+    // La séance du jour est à jour : seules les séances PÉRIMÉES partent, sans rien recréer.
+    const aRetirer = [...(garder ? [] : mine), ...anciennes];
+    if (aRetirer.length) {
       // ⚠️ Un DELETE refusé (429 compris) est une RÉPONSE, pas une exception : le `.catch`
       // seul ne le voyait pas. On ne recrée pas par-dessus une ancienne séance restée en
       // place : la montre en aurait deux (relecture du 02/12/2026).
-      const suppr = await Promise.all(mine.map((e) =>
+      const suppr = await Promise.all(aRetirer.map((e) =>
         fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
       const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
       if (rate !== undefined) return { ok: false, error: `HTTP ${rate || "réseau"} à la suppression de l'ancienne séance`, status: rate || null, coupure: rate === 0 };
     }
+    if (garder) return { ok: true, eventId: garder.id, unchanged: true };
 
     const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events`, { method: "POST", headers: authHeader(apiKey), body: JSON.stringify(event) });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}`, status: res.status };
@@ -651,16 +889,24 @@ export async function pushIntervalsWorkout(opts: {
  */
 export async function supprimerIntervalsWorkout(opts: {
   athleteId: string; apiKey: string; userId: string; date: string;
+  /**
+   * Créneau d'un jour à deux séances : seule CETTE séance part (le soir devenu renforcement
+   * ne retire pas le footing du matin). Absent : toutes les séances coach du jour, créneaux
+   * compris — un jour devenu repos ne garde ni son matin ni son soir.
+   */
+  creneau?: Creneau | null;
 }): Promise<{ ok: boolean; supprimees: number; error?: string; status?: number | null; coupure?: boolean }> {
   const { athleteId, apiKey, userId, date } = opts;
-  const extId = `rte-coach-${userId}-${date}`;
+  const cibles = new Set<string>(opts.creneau
+    ? [idSeanceCoach(userId, date, opts.creneau)]
+    : TOUS_CRENEAUX.map((c) => idSeanceCoach(userId, date, c)));
   try {
     const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${date}&newest=${date}`, { headers: authHeader(apiKey) });
     if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}`, status: res.status };
     // Corps illisible : une réponse reçue, donc avec son statut (pas une coupure).
     const existing = await res.json().catch(() => null);
     if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue", status: res.status };
-    const miennes = (existing as { id: number; external_id?: string }[]).filter((e) => e.external_id === extId);
+    const miennes = (existing as { id: number; external_id?: string }[]).filter((e) => !!e.external_id && cibles.has(e.external_id));
     if (!miennes.length) return { ok: true, supprimees: 0 };
     // Seules les suppressions RÉUSSIES comptent (un 429 est une réponse, pas une exception :
     // relecture du 02/12/2026). Une séance restée sur la montre doit se dire.
@@ -792,19 +1038,29 @@ export function nomSeanceMontre(icone: string, seance: string, objectif?: string
 // intervals.icu n'envoie l'allure cible à Garmin QUE si une « allure seuil de course » est définie.
 // On la renseigne depuis la VMA (≈ 88 % VMA) si elle est absente — sinon les séances « allure »
 // arrivent sur la montre SANS allure. Best-effort, idempotent (n'écrase jamais une valeur existante).
-export async function ensureRunThresholdPace(opts: { athleteId: string; apiKey: string; vmaKmh?: number | null }): Promise<void> {
+//
+// ⚠️ LE RÉSULTAT EST RENDU, PLUS JETÉ (17/12/2026). Le PUT partait sans que sa réponse soit lue
+// (`.catch(() => undefined)`, aucun `res.ok`) : un refus laissait toutes les séances « allure »
+// arriver sans allure, en silence. Ce module est aussi chargé par le navigateur (Ghost Runner) :
+// il ne peut pas écrire `error_logs` lui-même, c'est l'appelant serveur qui journalise.
+export type ReglageSeuil = { ok: boolean; status?: number | null; error?: string | null; coupure?: boolean };
+export async function ensureRunThresholdPace(opts: { athleteId: string; apiKey: string; vmaKmh?: number | null }): Promise<ReglageSeuil> {
   const { athleteId, apiKey, vmaKmh } = opts;
-  if (!(vmaKmh && vmaKmh > 0)) return;
+  if (!(vmaKmh && vmaKmh > 0)) return { ok: true };
   try {
     const ssRes = await fetchIntervals(`${BASE}/athlete/${athleteId}/sport-settings`, { headers: authHeader(apiKey) });
-    if (!ssRes.ok) return;
+    if (!ssRes.ok) return { ok: false, status: ssRes.status, error: `lecture des réglages : ${ssRes.status}` };
     const settings = (await ssRes.json()) as { id: number; types?: string[]; threshold_pace?: number | null }[];
     const run = settings.find((s) => (s.types ?? []).some((t) => /Run/i.test(String(t))));
-    if (!run || (run.threshold_pace != null && run.threshold_pace > 0)) return; // déjà défini → on n'écrase pas
+    if (!run || (run.threshold_pace != null && run.threshold_pace > 0)) return { ok: true }; // déjà défini → on n'écrase pas
     const thrMps = (vmaKmh * 0.88) / 3.6; // allure seuil ≈ 88 % VMA, en m/s
-    await fetchIntervals(`${BASE}/athlete/${athleteId}/sport-settings/${run.id}`, {
+    const put = await fetchIntervals(`${BASE}/athlete/${athleteId}/sport-settings/${run.id}`, {
       method: "PUT", headers: authHeader(apiKey),
       body: JSON.stringify({ threshold_pace: Math.round(thrMps * 1000) / 1000 }),
-    }).catch(() => undefined);
-  } catch { /* best effort : la séance part même si le réglage échoue */ }
+    });
+    return put.ok ? { ok: true } : { ok: false, status: put.status, error: `écriture de l'allure seuil : ${put.status}` };
+  } catch (e) {
+    // Best effort : la séance part même si le réglage échoue.
+    return { ok: false, status: null, coupure: estCoupureReseau(e), error: e instanceof Error ? e.message : String(e) };
+  }
 }

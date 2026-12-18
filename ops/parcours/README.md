@@ -22,6 +22,9 @@ que si sa source autorise, **par écrit, sur sa propre page**, les quatre usages
 3. la **modification** (le tracé est simplifié, remesuré, découpé, renommé) ;
 4. sous une licence **compatible avec l'ODbL 1.0**, la licence du catalogue (`data/LICENCE.md`).
 
+Une seule exception, décidée par Cyprien le 03/12/2026 : le Département de la Haute-Loire (CC BY-ND 4.0, ligne du tableau
+ci-dessous), hors ODbL.
+
 | Licence | Décision |
 |---|---|
 | Licence Ouverte / Etalab 1.0 ou 2.0 | acceptée (citer le producteur ET la date de mise à jour) |
@@ -29,6 +32,7 @@ que si sa source autorise, **par écrit, sur sa propre page**, les quatre usages
 | CC0, domaine public déclaré par le producteur | acceptée |
 | CC BY 4.0 | à faire viser par `@Trésorier` avant tout import ; **jusqu'à une décision écrite de Cyprien inscrite ici (après avis de `@LegalWatch` sur le texte intégral), piste seulement, jamais importée** |
 | CC BY-SA, CC BY-ND, CC BY-NC (et toute clause « non commercial ») | **refusée** |
+| CC BY-ND 4.0 du **Département de la Haute-Loire** (accords écrits du 03/12/2026, licence, et du 07/12/2026, trois conditions et traitements techniques validés) | **acceptée par décision écrite de Cyprien du 03/12/2026**, pour cette source SEULE : parcours hors ODbL (`data/LICENCE.md`), chemin jamais changé (seule la simplification d'affichage, écart maximal < 5 m ; distance du Département ; itinéraire en morceaux disjoints écarté), ni textes ni photos. Ne vaut précédent pour aucune autre source |
 | Aucune licence écrite, « tous droits réservés », CGU qui interdisent l'extraction ou la réutilisation | **refusée** |
 | API sans licence de réutilisation (Geotrek compris) | **refusée** tant qu'un accord écrit n'est pas arrivé |
 | Jeu republié par un tiers (demande CADA, agrégateur, « miroir ») | **refusée** : seul le producteur fait foi |
@@ -54,7 +58,8 @@ une source nouvelle, le visa l'estime (sur OpenStreetMap) et nomme dans `ecartes
 
 **Le catalogue reste publié sous ODbL, à l'identique, dans le dépôt public** (les mentions légales le
 promettent). Un accord écrit (Geotrek ou autre) n'est utilisable que s'il autorise l'usage commercial ET la
-rediffusion publique sous ODbL ; sinon, pas d'import.
+rediffusion publique sous ODbL ; sinon, pas d'import. Seule exception : la Haute-Loire (CC BY-ND 4.0, ligne du tableau
+ci-dessus), dont les parcours sont sortis de l'ODbL dans `data/LICENCE.md`.
 
 **Le droit des bases de données** (code de la propriété intellectuelle, articles L342-1 et L342-2) : un GPX
 offert au téléchargement n'est pas une licence, et l'extraction répétée et systématique de petites parties
@@ -161,8 +166,10 @@ la semaine suivante (sauf si sa page a changé).
   source d'altitude (open-meteo et les modèles de surface sont interdits : un « 138 m » sur un parcours plat
   est né de là, 28/11/2026).
 - Puis : `scripts/parcours-orienter-montee.ts --ecrire` (un aller simple à pied dans le sens de la montée),
-  `scripts/parcours-corriger-coherence.ts --ecrire` (type, distance, point de départ, lieu, licence),
-  `scripts/parcours-compacter.ts`.
+  `scripts/parcours-corriger-coherence.ts --ecrire` (type, distance, point de départ, lieu, licence). Ces
+  scripts, comme `parcours-traces-appliquer.ts`, sautent les fiches CC BY-ND (`cheminFige`) : ni sens, ni
+  distance, ni remesure. Toute condition de licence propre à une source devient une exclusion dans CHAQUE
+  script d'écriture du catalogue, prouvée par un test qui rougit. Enfin : `scripts/parcours-compacter.ts`.
 - **Plafond** : au plus 5 000 parcours ajoutés par passage : passe TOUJOURS `--max-ajouts 5000` à l'import (le
   défaut du script, 30 000, est fait pour un import national lancé en session), et AUCUN
   parcours existant retiré, sauf licence retirée (étape 2) ou doublon prouvé par le tracé.
@@ -188,7 +195,8 @@ la semaine suivante (sauf si sa page a changé).
 - Contrôle à la main de **20 parcours ajoutés tirés au hasard** (graine notée dans la PR) : le nom
   correspond-il au tracé (commune, lieu-dit, boucle ou aller) ? le départ est-il dans la commune affichée ?
   le dénivelé est-il plausible pour la région (plat en Flandre, fort en montagne) ? la distance de la fiche
-  est-elle celle du tracé ? Un seul faux = la source entière est revue avant la PR.
+  est-elle celle du tracé (Haute-Loire, CC BY-ND : celle annoncée par le Département, `length_2d`) ? Un seul
+  faux = la source entière est revue avant la PR.
 - Doublons : aucun parcours ajouté dont le tracé recouvre à plus de 80 % un parcours déjà au catalogue.
 
 ### 6. Vérifier et livrer

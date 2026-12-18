@@ -5,11 +5,13 @@ import { isRun } from "@/lib/intervals/sport";
 import { createClient } from "@/lib/supabase/server";
 import { lireReglages } from "@/lib/social/confidentialite";
 import { bloquesPour } from "@/lib/social/blocages";
+import { athletesMasques, membreAnonyme, nomDansLigue } from "@/lib/social/visibilite";
+import { amisMutuels, type Lien } from "@/lib/social/amis";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LeaguesHub } from "@/components/gamification/LeaguesHub";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { lireActions, pointsDesActions, BAREME, PLAFOND_ACTIONS } from "@/lib/leagues/actions";
-import { palierDesSeances, weekBounds, detailDeLaSemaine, cibleDeLaSemaine, SEMAINES_PALIER, SEUILS_PALIER, PALIERS } from "@/lib/leagues/engine";
+import { palierDesSeances, weekBounds, detailDeLaSemaine, cibleDeLaSemaine, scoreTotal, scoresEnDirect, classer, SEMAINES_PALIER, SEUILS_PALIER, PALIERS } from "@/lib/leagues/engine";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
 import { lecturesEnEchec } from "@/lib/dashboard/lectures";
@@ -144,7 +146,7 @@ export default async function LeaguesPage() {
   const listeAdhesions = (adhesions ?? []) as Record<string, unknown>[];
   const ligueDe = (a: Record<string, unknown>) => (a.leagues ?? {}) as { tier?: string; week_start?: string };
   const deLaSemaine = listeAdhesions.filter((a) => ligueDe(a).week_start === weekStart);
-  const myMembership = deLaSemaine.find((a) => ligueDe(a).tier === palier?.palier) ?? deLaSemaine[0] ?? null;
+  let myMembership = deLaSemaine.find((a) => ligueDe(a).tier === palier?.palier) ?? deLaSemaine[0] ?? null;
 
   // Les membres de SA ligue, lus par le serveur (voir plus haut : aucune politique de lecture
   // côté coureur). Les noms aussi : `profiles` n'est lisible que pour soi-même, et chaque
@@ -152,6 +154,9 @@ export default async function LeaguesPage() {
   let leagueMembers: Record<string, unknown>[] = [];
   let totalMembres = 0;
   let classementEnPanne = Boolean(adhesionRes.error);
+  // Le classement se recalcule EN DIRECT avec la formule de la carte (voir `scoresEnDirect`) ;
+  // faux = scores de la nuit, et l'écran le dit.
+  let classementEnDirect = false;
   const leagueId = (myMembership as Record<string, unknown> | null)?.league_id as string | null;
   if (leagueId) {
     const { data, error, count } = await admin
@@ -165,7 +170,21 @@ export default async function LeaguesPage() {
       await journaliserEchecUneFois(null, { source: "ligues", message: `membres: ${causeStable(error)}`, userId: user.id, url: "/dashboard/leagues" });
     }
     totalMembres = count ?? (data ?? []).length;
-    const lignes = (data ?? []) as { score: number; rank: number | null; user_id: string }[];
+    let lignes = (data ?? []) as { score: number; rank: number | null; user_id: string }[];
+    // ⚠️ MÊME CHIFFRE QUE LA CARTE « TA SEMAINE » (constat du 16/12/2026 : 33,7 pts sur la carte,
+    // « 3 » dans le classement). Mon score est exactement celui de la carte (mêmes séances, mêmes
+    // actions) ; celui des autres, la même formule sur leurs séances de la semaine.
+    if (!error && lignes.length) {
+      const direct = await scoresEnDirect(admin, lignes.map((m) => m.user_id), weekStart, aujourdhuiAthlete, fuseauAthlete);
+      if (direct === null) await journaliserEchecUneFois(null, { source: "ligues", message: "classement en direct: lecture en échec, scores de la nuit", userId: user.id, url: "/dashboard/leagues" });
+      else {
+        const monScore = palierRes.error || eActions ? direct.get(user.id) ?? 0 : scoreTotal(coursesPalier, mesActions, weekStart);
+        lignes = classer(lignes.map((m) => ({ ...m, score: m.user_id === user.id ? monScore : direct.get(m.user_id) ?? 0 })));
+        classementEnDirect = true;
+        const moi = lignes.find((m) => m.user_id === user.id);
+        if (moi && myMembership) myMembership = { ...myMembership, score: moi.score, rank: moi.rank };
+      }
+    }
     const autres = lignes.map((m) => m.user_id).filter((id) => id !== user.id);
     const { data: noms, error: eNoms } = autres.length
       ? await admin.from("profiles").select("id, full_name, avatar_url").in("id", autres)
@@ -185,14 +204,30 @@ export default async function LeaguesPage() {
     // était vide jusqu'au 07/12/2026, il ne doit pas rouvrir ce que le blocage ferme ailleurs.
     // Blocages illisibles : tout le monde anonyme (jamais exposer).
     const bloques = await bloquesPour(admin, user.id);
+    // ⚠️ MASQUÉ DE LA COMMUNAUTÉ (relecture du 16/12/2026) : « visible dans la communauté »
+    // décoché cachait l'athlète partout (recherche, suggestions, invitation), sauf ici, où seul
+    // `leaguePublic` comptait. Masqué = anonyme, même si `leaguePublic` est vrai. Réglages
+    // illisibles : `*`, tout le monde anonyme (jamais exposer).
+    const masques = await athletesMasques(admin);
     // ⚠️ ET L'IDENTIFIANT AUSSI (relecture du 29/11/2026) : retirer le nom en laissant
     // `user_id` dans la page ne cachait rien, l'identifiant ouvre le profil. Un membre
     // anonyme reçoit un identifiant neutre, propre à cette page.
+    // ⚠️ LE PRÉNOM SEUL POUR UN INCONNU (17/12/2026) : sans réglage choisi, un membre
+    // apparaissait avec son nom complet à tout le classement. Nom complet pour un ami (suivi
+    // réciproque) ou pour qui a choisi « visible » ; liens illisibles : personne n'est ami.
+    const { data: liens, error: eLiens } = await admin.from("follows").select("follower_id,following_id,status")
+      .or(`follower_id.eq.${user.id},following_id.eq.${user.id}`);
+    if (eLiens) await journaliserEchecUneFois(null, { source: "ligues", message: `amis: ${causeStable(eLiens)}, prenoms seuls`, userId: user.id, url: "/dashboard/leagues" });
+    const amis = new Set(eLiens ? [] : amisMutuels(user.id, (liens ?? []) as Lien[]));
+    const avecNomVu = (m: Record<string, unknown>, id: string) => {
+      const fiche = m.profiles as { full_name: string | null; avatar_url: string | null } | null;
+      return fiche ? { ...m, profiles: { ...fiche, full_name: nomDansLigue({ id, nom: fiche.full_name, reglages, amis }) } } : m;
+    };
     leagueMembers = leagueMembers.map((m, i) => {
       const id = String(m.user_id);
       if (id === user.id) return m;
-      const cache = reglages === null || reglages.get(id)?.leaguePublic === false || bloques === null || bloques.has(id);
-      return cache ? { ...m, user_id: `anonyme-${i}`, profiles: { full_name: null, avatar_url: null } } : m;
+      const cache = membreAnonyme({ id, reglages, bloques, masques });
+      return cache ? { ...m, user_id: `anonyme-${i}`, profiles: { full_name: null, avatar_url: null } } : avecNomVu(m, id);
     });
   }
 
@@ -486,6 +521,7 @@ export default async function LeaguesPage() {
       plafondActions={PLAFOND_ACTIONS}
       totalMembres={totalMembres}
       classementEnPanne={classementEnPanne}
+      classementEnDirect={classementEnDirect}
       autoChallenges={autoChallenges}
       stats={{ totalKm: Math.round(totalKm), streak: serieEnPanne ? null : serie.current, sessions: allWorkouts.length, elevation: Math.round(totalElev) }}
       records={records}

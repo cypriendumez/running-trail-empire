@@ -780,7 +780,9 @@ test("le script de mise en place ne peut pas toucher au compte réel par mégard
   // que la clé est celle du compte réel laisse donc des tarifs fantômes définitifs sur
   // le compte qui encaisse, plus un webhook qui pointe au mauvais endroit.
   const src = codeOf("scripts/stripe-setup.mjs");
-  assert.match(src, /sk_live_/, "le script ne reconnaît pas une clé de mode réel");
+  // Une clé RESTREINTE réelle (`rk_live_`, celle que Stripe propose par défaut depuis 2026)
+  // passait le garde-fou, qui ne connaissait que `sk_live_` (14/12/2026).
+  assert.match(src, /\^\(sk\|rk\)_live_/, "le script ne reconnaît pas une clé de mode réel, standard ET restreinte");
   assert.match(src, /!live/, "le mode réel n'est pas conditionné à un drapeau explicite");
   assert.match(src, /process\.exit\(1\)/, "le script ne s'arrête pas devant une clé de mode réel");
   // Les montants ne doivent JAMAIS être recopiés : ils viennent de la même source que la
@@ -896,15 +898,12 @@ test("le portail de résiliation est servi par une route, et pas seulement écri
 });
 
 console.log("\nINTÉGRITÉ COMMERCIALE");
-test("le catalogue simulé est signalé comme tel à l'écran", () => {
+test("le catalogue simulé n'existe plus", () => {
   // Bug réel : la boutique affichait des prix INVENTÉS attribués à de vraies enseignes
   // (i-Run, Alltricks, Lepape, Ekosport, Décathlon) avec leurs vraies adresses, sans
-  // aucune mention visible. Le seul mot « simulé » vivait dans un commentaire de code.
-  const src = readFileSync("src/components/shop/ShoppingHub.tsx", "utf8");
-  assert.ok(/demo\.title/.test(src) && /demo\.body/.test(src), "aucun avertissement de démonstration rendu à l'écran");
-  for (const lang of ["Catalogue de démonstration", "Demo catalogue", "Demo-Katalog", "Catálogo de demostración", "Catálogo de demonstração"]) {
-    assert.ok(src.includes(lang), `avertissement manquant en une langue : ${lang}`);
-  }
+  // aucune mention visible. Le composant (`ShoppingHub`), importé nulle part depuis, est
+  // supprimé le 17/12/2026 : il ne peut plus être rebranché par mégarde.
+  assert.ok(!existsSync("src/components/shop/ShoppingHub.tsx"), "le catalogue simulé aux prix inventés est de retour");
 });
 test("les services externes gratuits ne sont pas ouverts aux anonymes", () => {
   // Overpass et le géocodage sont des services communautaires à quotas stricts : une
@@ -2118,7 +2117,10 @@ const COURBE = [{ m: 400, sec: 75 }, { m: 1000, sec: 205 }, { m: 3000, sec: 662 
 
 test("un test VMA enregistré prime sur tout le reste", () => {
   // C'est la seule valeur MESURÉE ; les autres sont des déductions.
-  const r = effectiveVma({ vmaStored: 16, paceCurveBest: COURBE, garminVo2: 63, fromRuns: 18.7 });
+  // Depuis le 16/12/2026, un test DATÉ et de moins de 120 jours (sans date, il périme : voir
+  // tests/vma-regle-reprise.test.ts). Jour figé, passé à la fonction fenêtrée.
+  const r = effectiveVma({ vmaStored: 16, testedAt: "2026-11-20", paceCurveBest: COURBE, garminVo2: 63, fromRuns: 18.7,
+    maintenant: Date.parse("2026-12-16T22:59:59Z") });
   assert.equal(r.vma, 16);
   assert.equal(r.source, "test");
 });
@@ -2144,9 +2146,9 @@ test("quand la courbe est la meilleure, c'est elle qui gagne", () => {
 });
 
 test("sans courbe ni VO2max, on retombe sur les séances — jamais sur zéro", () => {
-  assert.deepEqual(effectiveVma({ fromRuns: 15.4 }), { vma: 15.4, source: "séances" });
+  assert.deepEqual(effectiveVma({ fromRuns: 15.4 }), { vma: 15.4, source: "séances", testPerime: null, aRemesurer: false });
   // Aucune source du tout : `null`, pas `0`. Un zéro se propagerait en allures absurdes.
-  assert.deepEqual(effectiveVma({}), { vma: null, source: null });
+  assert.deepEqual(effectiveVma({}), { vma: null, source: null, testPerime: null, aRemesurer: false });
 });
 
 test("aucune chaîne parallèle ne recalcule la VMA dans son coin", () => {
@@ -2155,7 +2157,10 @@ test("aucune chaîne parallèle ne recalcule la VMA dans son coin", () => {
   // Le tableau de bord passe par `vmaAffichee` (partagé avec la page détaillée), qui passe
   // par `effectiveVma` : c'est ce module-là qui est contrôlé, et la page doit l'appeler.
   assert.match(codeOf("src/app/dashboard/page.tsx"), /vmaAffichee\(\{/, "le tableau de bord ne passe plus par la VMA partagée");
-  for (const f of ["src/lib/dashboard/vmaAffichee.ts", "src/app/dashboard/profile/page.tsx", "src/lib/ai/coachContext.ts"]) {
+  // Le profil passe lui aussi par `vmaAffichee` depuis le 16/12/2026 (le test qui périme, la reprise).
+  assert.match(codeOf("src/app/dashboard/profile/page.tsx"), /vmaAffichee\(\{/, "le profil ne passe plus par la VMA partagée");
+  assert.ok(!/vmaFromVo2max\(/.test(codeOf("src/app/dashboard/profile/page.tsx")), "le profil rebâtit une chaîne de VMA à la main");
+  for (const f of ["src/lib/dashboard/vmaAffichee.ts", "src/lib/ai/coachContext.ts"]) {
     const src = codeOf(f);
     assert.ok(/effectiveVma\(/.test(src), `${f} ne passe pas par effectiveVma`);
     // `vmaFromVo2max` ne doit plus être appelée hors de la fonction commune : c'est
@@ -2602,8 +2607,11 @@ test("l'allure du survol est celle du MOMENT, pas la moyenne figée", () => {
   // insensible à la disparition de l'une d'elles.
   assert.ok(/const paceAct = /.test(code), "l'allure instantanée n'est plus CALCULÉE");
   assert.ok(/valeur=\{paceTexte\}/.test(code), "l'allure instantanée n'est plus AFFICHÉE");
-  assert.ok(/paceAct != null \? "Allure" : "Allure moy\."/.test(code),
+  // Libellés traduits depuis le 16/12/2026 (segmentsI18n) : on vise la clé ET son texte français.
+  assert.ok(/paceAct != null \? d\.allure : d\.allureMoy/.test(code),
     "à défaut d'allure instantanée, le libellé doit DIRE que c'est une moyenne");
+  const seg = readFileSync("src/components/segments/segmentsI18n.ts", "utf8");
+  assert.ok(/allure: "Allure", allureMoy: "Allure moy\."/.test(seg), "le libellé français de la moyenne a perdu « moy. »");
 });
 test("l'allure instantanée écarte les valeurs aberrantes", () => {
   // À l'arrêt le GPS produit des allures délirantes ; les afficher ferait passer une
@@ -2807,7 +2815,9 @@ test("la cadence est convertie en PAS par minute, pas laissée en tours", () => 
   // jambe) là où la base stocke 174 pas/min (deux jambes). La courbe affichait donc 89
   // sous une carte annonçant 174 — l'athlète aurait cru sa cadence effondrée.
   const code = codeOf("src/app/dashboard/activite/page.tsx");
-  const ligne = code.split("\n").find((l) => /titre: "Cadence"/.test(l)) ?? "";
+  // La courbe est repérée par sa clé stable (`cle: "cadence"`) : son titre est traduit.
+  const ligne = code.split("\n").find((l) => /cle: "cadence"/.test(l)) ?? "";
+  assert.ok(ligne !== "", "la courbe de cadence n'est plus repérable dans la page");
   assert.ok(/\*\s*2/.test(ligne), "la cadence doit être doublée pour passer en pas/min");
 });
 test("le détail d'une séance ne bloque jamais sur ses blocs facultatifs", () => {
@@ -5351,7 +5361,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
       assert.ok(apercu > 0 && carte > apercu, `${lg} : pas de ligne d'aperçu avant la carte`);
       // Le mot-marque est celui du coach — vert — et le logo le même fichier, même taille.
       assert.ok(c.html.includes(`color:#059669">PACEVO`), `${lg} : le mot-marque n'est pas celui du coach`);
-      assert.ok(c.html.includes(`${base}/icon.png" width="34" height="34" alt="Pacevo"`), `${lg} : logo différent de celui du coach`);
+      assert.ok(c.html.includes(`${base}/icon.png" width="40" height="40" alt="Pacevo"`), `${lg} : logo différent de celui du coach`);
       // Le bouton est celui du coach : une cellule verte, pas un lien noir stylé.
       assert.ok(!c.html.includes("#18181b;color:#ffffff"), `${lg} : bouton noir de l'ancien habillage`);
       assert.ok(c.html.includes(`background:#059669;border-radius:11px`), `${lg} : bouton différent de celui du coach`);
@@ -5708,7 +5718,10 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
         `${d.type} annoncé ${km} km (~${Math.round(attendu)} min) : la montre fait courir ${minutes} min`);
       // Et l'échauffement reste à la mesure de la séance : le corps en est l'essentiel. Un
       // footing de 24 min ne se court pas en 15 min d'échauffement et 5 min de footing.
-      const corps = Number((w?.description ?? "").match(/^- (\d+)m [^\n]*Endurance facile/m)?.[1] ?? 0);
+      // Le CORPS compte aussi le bloc de fin d'une sortie longue (« Fin accélérée », « Allure
+      // spécifique ») : depuis le 17/12/2026 il part sur la montre, il n'est plus fondu dans l'endurance.
+      const corps = [...(w?.description ?? "").matchAll(/^- (\d+)m [^\n]*(?:Endurance facile|Fin accélérée|Allure spécifique)/gm)]
+        .reduce((t, m) => t + Number(m[1]), 0);
       assert.ok(corps >= minutes / 2, `${d.type} de ${minutes} min : seulement ${corps} min de corps`);
     }
   });

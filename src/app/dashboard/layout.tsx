@@ -24,6 +24,7 @@ import { estAdmin } from "@/lib/admin/acces";
 import { EcranLancement } from "@/components/layout/EcranLancement";
 import { MiseAJour } from "@/components/layout/MiseAJour";
 import PushNatif from "@/components/natif/PushNatif";
+import RetourAndroid from "@/components/natif/RetourAndroid";
 import { DecorLancement } from "@/components/layout/DecorLancement";
 import { aConsenti } from "@/lib/auth/consentement";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
@@ -44,7 +45,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // deux machines ne sont pas le même jour.
   const fuseau = decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "");
 
-  const [{ data: profile, error: eProfil }, { count: unreadMessages }, { data: settingsRow }, { data: seancesVma, error: eSeancesVma }, { data: testVma, error: eTestVma }, fcMaxVma] = await Promise.all([
+  const [{ data: profile, error: eProfil }, { count: unreadMessages }, { data: settingsRow }, { data: seancesVma, error: eSeancesVma, blessureAu }, { data: testVma, error: eTestVma }, fcMaxVma] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).single(),
     supabase.from("notifications").select("id", { count: "exact", head: true })
       // La pastille compte AUSSI les messages d'athlètes : un message qu'on ne voit pas
@@ -67,7 +68,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     seances: (seancesVma ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: testVma,
     profil: profile as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: fcMaxVma,
+    fcMax: fcMaxVma, blessureAu,
   }).vma);
   const avatarColor = String(((settingsRow?.data ?? {}) as Record<string, unknown>).avatarColor ?? "emerald");
   const brutMasquees = ((settingsRow?.data ?? {}) as Record<string, unknown>).notifsMasquees;
@@ -103,6 +104,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <MiseAJour />
         {/* L'appli iPhone : jeton des notifications renouvelé, toucher une notification ouvre sa page. */}
         <PushNatif />
+        {/* L'appli Android : le bouton retour ferme d'abord la fenêtre ouverte, et ne tue jamais l'appli. */}
+        <RetourAndroid />
         <MessageNotifier />
         {/* Les courses enregistrées sans réseau repartent dès que le réseau revient. */}
         <FileAttenteCourses />

@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { idCourseValide } from "@/lib/races/favoris";
 
 export const TYPE_FAVORI = "race_favori";
@@ -47,7 +48,11 @@ export async function POST(req: Request) {
       // rechargement, sans que l'athlète puisse comprendre pourquoi.
       const { error } = await admin.from("notifications").delete()
         .eq("user_id", user.id).eq("type", TYPE_FAVORI).eq("data->>raceId", raceId);
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      // ⚠️ JAMAIS `error.message` À L'ÉCRAN (16/12/2026) : le texte de Postgres part dans error_logs.
+      if (error) {
+        await journaliserEchec(admin, { source: "favoris-course", userId: user.id, url: "/api/races/favori", message: `Favori non retiré : ${causeStable(error)}` });
+        return NextResponse.json({ error: "Favori non retiré. Réessaie dans un instant.", code: "suppression" }, { status: 500 });
+      }
     }
     return NextResponse.json({ ok: true, favori: false });
   }
@@ -59,6 +64,9 @@ export async function POST(req: Request) {
     title: "Course en favori", body: raceId,
     data: { raceId, at: new Date().toISOString() },
   });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await journaliserEchec(admin, { source: "favoris-course", userId: user.id, url: "/api/races/favori", message: `Favori non ajouté : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Favori non ajouté. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
   return NextResponse.json({ ok: true, favori: true });
 }

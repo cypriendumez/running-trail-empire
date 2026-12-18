@@ -10,6 +10,14 @@ import { nettoyerPieces } from "@/lib/messages/piecesJointes";
 import { verdictGrossierete } from "@/lib/social/moderation";
 import { TYPES_MESSAGES, validerEnvoi, cadenceDepassee, CADENCE_FENETRE_MS, CADENCE_MAX } from "@/lib/messages/conversation";
 import { chargerMessages } from "@/lib/messages/charger";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
+
+/**
+ * Un échec qui regarde le coureur porte un `code` (traduit par l'écran dans les 5 langues :
+ * `codeEchec` dans lib/messages/conversation). Le texte reste pour les anciens écrans.
+ */
+const echec = (error: string, code: string, status: number, extra: Record<string, unknown> = {}) =>
+  NextResponse.json({ error, code, ...extra }, { status });
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 // Seules NOS pièces jointes (dépôt privé, /api/messages/piece) sont acceptées : un lien
@@ -55,37 +63,45 @@ export async function POST(req: Request) {
 
   if (brut.action === "restore") {
     const b = { id: typeof brut.id === "string" ? brut.id : "" };
-    if (!b.id) return NextResponse.json({ error: "id requis" }, { status: 400 });
-    const { data: row } = await admin.from("notifications").select("data").eq("id", b.id).eq("user_id", user.id)
-      .in("type", [...TYPES_MESSAGES]).single();
+    if (!b.id) return echec("id requis", "invalide", 400);
+    // ⚠️ `maybeSingle` + erreur LUE (16/12/2026) : une panne de lecture répondait « Message
+    // introuvable » (404), comme si le message n'existait plus. 503 : réessayable.
+    const { data: row, error: eLu } = await admin.from("notifications").select("data").eq("id", b.id).eq("user_id", user.id)
+      .in("type", [...TYPES_MESSAGES]).maybeSingle();
+    if (eLu) return echec("Restauration momentanément impossible", "panne", 503);
     // ⚠️ « ok: true » ÉTAIT RENVOYÉ MÊME QUAND RIEN N'AVAIT ÉTÉ RESTAURÉ. Le filtre sur
     // `user_id` protège bien — un message d'autrui n'est jamais touché, vérifié — mais
     // la réponse affirmait le contraire de ce qui s'était passé. Un athlète dont la
     // restauration échoue (identifiant périmé, message déjà supprimé) lisait « c'est
     // fait » et cherchait ensuite son message dans une corbeille où il était resté.
-    if (!row) return NextResponse.json({ error: "Message introuvable" }, { status: 404 });
+    if (!row) return echec("Message introuvable", "introuvable", 404);
     const { error: eMaj } = await admin.from("notifications")
       .update({ data: { ...(row.data as object), deleted: false } })
       .eq("id", b.id).eq("user_id", user.id);
-    if (eMaj) return NextResponse.json({ error: "Restauration impossible" }, { status: 500 });
+    if (eMaj) {
+      await journaliserEchec(admin, { source: "messages", userId: user.id, url: "/api/messages", message: `restauration : ${causeStable(eMaj)}` });
+      return echec("Restauration impossible", "panne", 500);
+    }
     return NextResponse.json({ ok: true });
   }
 
   const v = validerEnvoi(brut);
-  if (!v.ok) return NextResponse.json({ error: v.erreur }, { status: v.statut });
+  if (!v.ok) return echec(v.erreur, v.statut === 413 ? "trop_long" : "invalide", v.statut);
   // Plus d'objet dans la messagerie (30/09/2026) : un objet envoyé à la main reste lu comme texte.
   const b = { ...v.envoi, subject: typeof brut.subject === "string" ? brut.subject.slice(0, 120) : "" };
   const atts = cleanAtt(b.attachments);
-  if (!b.body.trim() && atts.length === 0) return NextResponse.json({ error: "Message vide" }, { status: 400 });
+  if (!b.body.trim() && atts.length === 0) return echec("Message vide", "vide", 400);
 
   // ⚠️ PAS D'INSULTES DANS LA MESSAGERIE, QUEL QUE SOIT LE DESTINATAIRE (06/12/2026). Le filtre
   // ne couvrait que les messages entre athlètes ; il s'applique désormais aussi au coach, et
   // relit les NOMS des pièces jointes (« connard.pdf » passait).
   const vMsg = verdictGrossierete(`${b.subject}\n${b.body}\n${atts.map((a) => a.name).join("\n")}`);
   if (!vMsg.propre) {
+    // Forme gardée telle quelle (tests de la porte de modération, renommage.test.ts) ; `code` et
+    // `mot` permettent à l'écran de dire le refus dans la langue du coureur.
     return NextResponse.json({ error: vMsg.mot
       ? `Message refusé : « ${vMsg.mot} » n'a pas sa place ici.`
-      : "Message refusé : il contient une grossièreté.", motif: "grossierete" }, { status: 422 });
+      : "Message refusé : il contient une grossièreté.", motif: "grossierete", code: "grossierete", mot: vMsg.mot ?? null }, { status: 422 });
   }
 
   // ── MESSAGE À UN AUTRE ATHLÈTE ─────────────────────────────────────────────
@@ -105,11 +121,11 @@ export async function POST(req: Request) {
       .eq("status", "accepted");
     // ⚠️ Une panne n'est pas un refus de droit (08/11/2026) : elle répondait « Vous ne pouvez
     // pas écrire à cet athlète » (403, que personne ne journalise). 503, réessayable.
-    if (eLiens) return NextResponse.json({ error: "Envoi momentanément impossible, réessaie dans un instant." }, { status: 503 });
+    if (eLiens) return echec("Envoi momentanément impossible, réessaie dans un instant.", "panne", 503);
     if (!peutEcrire(user.id, destinataire, (liens ?? []) as Lien[])) {
       // On ne dit pas si la personne existe : répondre « athlète inconnu » d'un côté et
       // « pas ami » de l'autre laisserait deviner qui est inscrit.
-      return NextResponse.json({ error: "Vous ne pouvez pas écrire à cet athlète." }, { status: 403 });
+      return echec("Vous ne pouvez pas écrire à cet athlète.", "pas_ami", 403);
     }
     // ⚠️ PAS D'INONDATION (06/12/2026) : rien n'empêchait un script d'envoyer mille messages à
     // un ami en une minute. Une lecture en échec ne bloque pas l'envoi (la panne n'est pas un
@@ -119,7 +135,7 @@ export async function POST(req: Request) {
       .gte("created_at", new Date(Date.now() - CADENCE_FENETRE_MS).toISOString()).limit(CADENCE_MAX);
     if (eCadence) console.error("[messages] cadence illisible :", eCadence.message);
     else if (cadenceDepassee((recents ?? []).map((r) => r.created_at))) {
-      return NextResponse.json({ error: "Tu envoies beaucoup de messages d'un coup : patiente une minute." }, { status: 429 });
+      return echec("Tu envoies beaucoup de messages d'un coup : patiente une minute.", "cadence", 429);
     }
     // Les deux noms en une lecture. Celui du DESTINATAIRE est recopié dans le message :
     // la conversation doit rester nommée chez l'expéditeur même le jour où ils ne se
@@ -127,7 +143,7 @@ export async function POST(req: Request) {
     const { data: noms, error: eNoms } = await admin.from("profiles").select("id, full_name").in("id", [user.id, destinataire]);
     // Sans les noms, « Un athlète » et un destinataire vide seraient FIGÉS dans le message
     // pour toujours : on n'écrit pas un nom inventé, on attend que la base réponde.
-    if (eNoms) return NextResponse.json({ error: "Envoi momentanément impossible, réessaie dans un instant." }, { status: 503 });
+    if (eNoms) return echec("Envoi momentanément impossible, réessaie dans un instant.", "panne", 503);
     const nomDe = (id: string) => String(noms?.find((p) => p.id === id)?.full_name ?? "").trim();
     const expediteur = nomDe(user.id) || "Un athlète";
     const contenu = {
@@ -146,7 +162,12 @@ export async function POST(req: Request) {
         title: (b.subject?.trim() || "Message").slice(0, 80),
         body: (b.body || `📎 ${atts.length} pièce(s) jointe(s)`).slice(0, 200), data: contenu },
     ]).select("id, type");
-    if (eEnvoi) return NextResponse.json({ error: eEnvoi.message }, { status: 500 });
+    // ⚠️ L'ÉCHEC D'ÉCRITURE ÉTAIT MUET CÔTÉ ÉDITEUR, ET BAVARD CÔTÉ COUREUR (16/12/2026) : le
+    // message brut de la base partait à l'écran, et rien n'arrivait dans /admin › Bugs.
+    if (eEnvoi) {
+      await journaliserEchec(admin, { source: "messages", userId: user.id, url: "/api/messages", message: `envoi à un athlète : ${causeStable(eEnvoi)}` });
+      return echec("Envoi momentanément impossible, réessaie dans un instant.", "panne", 500);
+    }
     // ⚠️ L'IDENTIFIANT DE LA COPIE DE L'EXPÉDITEUR EST RENVOYÉ. Sans lui, l'écran rangeait
     // le message sous un identifiant provisoire : le supprimer aussitôt appelait DELETE
     // sur un identifiant que la base ne connaît pas — refusé, et le message revenait au
@@ -155,13 +176,27 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, a: destinataire, id: envoye?.id });
   }
 
+  // ⚠️ LA CADENCE VAUT AUSSI POUR LE COACH (16/12/2026) : chaque message au coach envoie un
+  // e-mail. Sans limite, un script (ou un bouton maintenu) remplissait sa boîte et vidait le
+  // quota d'e-mails de Pacevo — les liens de connexion des autres coureurs ne partaient plus.
+  const { data: recentsCoach, error: eCadenceCoach } = await admin.from("notifications").select("created_at")
+    .eq("user_id", user.id).eq("type", "client_message")
+    .gte("created_at", new Date(Date.now() - CADENCE_FENETRE_MS).toISOString()).limit(CADENCE_MAX);
+  if (eCadenceCoach) console.error("[messages] cadence (coach) illisible :", eCadenceCoach.message);
+  else if (cadenceDepassee((recentsCoach ?? []).map((r) => r.created_at))) {
+    return echec("Tu envoies beaucoup de messages d'un coup : patiente une minute.", "cadence", 429);
+  }
+
   const { data: ins, error } = await admin.from("notifications").insert({
     user_id: user.id, type: "client_message",
     title: (b.subject?.trim() || "Message").slice(0, 80),
     body: (b.body || (atts.length ? `📎 ${atts.length} pièce(s) jointe(s)` : "")).slice(0, 200),
     data: { from: "client", subject: b.subject, body: b.body, attachments: atts, ts: new Date().toISOString() },
   }).select("id").single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    await journaliserEchec(admin, { source: "messages", userId: user.id, url: "/api/messages", message: `envoi au coach : ${causeStable(error)}` });
+    return echec("Envoi momentanément impossible, réessaie dans un instant.", "panne", 500);
+  }
 
   // ── CHAQUE MESSAGE AU COACH ARRIVE AUSSI DANS SA BOÎTE MAIL ─────────────────
   //
@@ -219,21 +254,26 @@ export async function DELETE(req: Request) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id");
   // Un message encore provisoire à l'écran (`tmp-…`) n'existe pas en base : 404 net.
-  if (!id) return NextResponse.json({ error: "id requis" }, { status: 400 });
+  if (!id) return echec("id requis", "invalide", 400);
   const admin = createAdminClient();
   // ⚠️ LES QUATRE TYPES (30/09/2026). Seuls les messages avec le coach étaient acceptés :
   // supprimer un message échangé avec un AMI répondait 404, l'écran l'effaçait quand
   // même, et il revenait au rechargement. Chacun ne supprime que SA copie (filtre
   // `user_id`) — l'autre athlète garde la sienne, comme dans toute messagerie privée.
-  const { data: row } = await admin.from("notifications").select("data").eq("id", id).eq("user_id", user.id)
-    .in("type", ["client_message", "coach_message", "athlete_message", "athlete_message_sent"]).single();
+  const { data: row, error: eLu } = await admin.from("notifications").select("data").eq("id", id).eq("user_id", user.id)
+    .in("type", [...TYPES_MESSAGES]).maybeSingle();
+  // Une panne de lecture n'est pas « introuvable » (16/12/2026) : 503, réessayable.
+  if (eLu) return echec("Suppression momentanément impossible", "panne", 503);
   // ⚠️ LE PENDANT DU DÉFAUT DÉJÀ CORRIGÉ SUR LA RESTAURATION. Là, une restauration qui
   // n'avait rien restauré répondait « c'est fait » ; ici, une suppression qui n'a rien
   // supprimé faisait de même — le message disparaissait de l'écran et revenait au
   // rechargement. Et l'athlète le supprimait peut-être pour de bonnes raisons.
-  if (!row) return NextResponse.json({ error: "Message introuvable" }, { status: 404 });
+  if (!row) return echec("Message introuvable", "introuvable", 404);
   const { error } = await admin.from("notifications")
     .update({ data: { ...(row.data as object), deleted: true } }).eq("id", id).eq("user_id", user.id);
-  if (error) return NextResponse.json({ error: "Suppression impossible" }, { status: 500 });
+  if (error) {
+    await journaliserEchec(admin, { source: "messages", userId: user.id, url: "/api/messages", message: `suppression : ${causeStable(error)}` });
+    return echec("Suppression impossible", "panne", 500);
+  }
   return NextResponse.json({ ok: true });
 }

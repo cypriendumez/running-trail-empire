@@ -142,7 +142,7 @@ test("les quatre envois vers la montre passent les cibles, avec la FC max de la 
     assert.match(c, /const ciblesFc = avecFcMaxMontre\(await ciblesFcPour\(admin, user_id\), await fcMaxMontre\(\{ athleteId, apiKey \}\)\)/, f);
     assert.match(c, /warmMin, coolMin, montre, ciblesFc[,)]/, f);
   }
-  assert.match(code("src/lib/coach/ciblesFcServeur.ts"), /if \(profil\.error \|\| base\.error \|\| fcMax\.error \|\| footings\.error\) return null;/, "une lecture ratée fabriquerait des cibles");
+  assert.match(code("src/lib/coach/ciblesFcServeur.ts"), /const panne = profil\.error \?\? base\.error \?\? fcMax\.error \?\? footings\.error;\s*if \(panne\) \{[\s\S]{0,300}?return null;/, "une lecture ratée fabriquerait des cibles");
 });
 
 console.log("\nLA FC MAX ACTUELLE — montre d'abord, sinon le pic des six derniers mois");
@@ -298,7 +298,7 @@ test("UNE seule FC max : coach, zones, discipline, montre, Jour J, bilan, analys
   // Les sélections lisent bien ce que la définition commune consomme.
   assert.match(code("src/lib/ai/bilanDonnees.ts"), /select\("garmin_vo2max,pace_curve,max_hr,garmin_metrics"\)/, "le bilan ne lit plus la FC max du profil ni de la montre");
   assert.match(code("src/lib/ai/bilanDonnees.ts"), /select\("vma_kmh,max_hr,lt_hr,tested_at"\)/, "le bilan ne lit plus le seuil mesuré");
-  assert.match(code("src/lib/ai/bilanDonnees.ts"), /if \(baseRes\.error \|\| profilRes\.error\) \{[\s\S]{0,160}return null;/, "le bilan ne lit plus l'erreur des lectures de FC");
+  assert.match(code("src/lib/ai/bilanDonnees.ts"), /if \(baseRes\.error \|\| profilRes\.error \|\| blessureRes\.error\) \{[\s\S]{0,200}return null;/, "le bilan ne lit plus l'erreur des lectures de FC");
   assert.match(code("src/app/dashboard/jour-j/page.tsx"), /sb\.from\("profiles"\)\.select\("max_hr, garmin_metrics"\)/, "Jour J ne lit plus la FC du profil à part (elle mettrait en jeu la porte d'accès)");
   assert.match(code("src/app/dashboard/jour-j/page.tsx"), /\["repere", baseRes\], \["fc-profil", fcProfilRes\]/, "Jour J ne lit plus l'erreur des lectures de FC");
   assert.match(code("src/app/dashboard/jour-j/page.tsx"), /const fcMax = ePanneFc \? null : fcMaxConnue/, "Jour J calcule une FC max sur une lecture en panne");
@@ -351,29 +351,31 @@ test("la VMA estimée trie ses efforts avec la FC max COMMUNE, partout (Cyprien,
     assert.equal(avec, sans, `FC max ${fcMax} : la sortie vélo a changé la VMA affichée (${sans} → ${avec})`);
   }
   const v = code("src/lib/dashboard/vmaAffichee.ts");
-  assert.match(v, /const courses = lues\.filter\(\(w\) => isRun\(w\.sport\)\);\s*return meilleurEffort\(courses, fcMaxPourEfforts\(fcMax, courses\), JOURS_VMA, acclimatationDesSeances\(lues, maintenant\), maintenant\);/, "effortDesSeances trie de nouveau avec son propre pic, lit d'autres sports ou oublie la chaleur");
-  assert.match(v, /const seancesVma = vmaDesSeances\(i\.seances, i\.fcMax\);\s*const effort = seancesVma\?\.effort \?\? null;/, "vmaAffichee a de nouveau son propre calcul d'effort");
+  assert.match(v, /const courses = lues\.filter\(\(w\) => isRun\(w\.sport\)\);\s*return meilleurEffort\(courses, fcMaxPourEfforts\(fcMax, courses\), JOURS_VMA, acclimatationDesSeances\(lues, maintenant\), maintenant, apresLe\);/, "effortDesSeances trie de nouveau avec son propre pic, lit d'autres sports ou oublie la chaleur");
+  assert.match(v, /const seancesVma = vmaDesSeances\(i\.seances, i\.fcMax, maintenant, reprise\);\s*const effort = seancesVma\?\.effort \?\? null;/, "vmaAffichee a de nouveau son propre calcul d'effort");
   assert.doesNotMatch(v, /obsMaxHr/, "vmaAffichee recalcule son propre pic");
   // Chaque écran passe la FC max COMMUNE (lue par fcMaxDeLAthlete, ou déjà calculée par fcMaxConnue).
   const sites: [string, RegExp[]][] = [
     ["src/app/dashboard/layout.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /fcMax: fcMaxVma,/]],
     ["src/app/dashboard/page.tsx", [/fcMaxDeLAthlete\(supabase, user!\.id\),/, /fcMax: fcMaxVma,/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as /, /lireSeancesVma\(supabase, user!\.id\),/]],
-    ["src/lib/indicateurs/donnees.ts", [/fcMaxDeLAthlete\(sb, userId\),/, /profil: p, fcMax: fcMaxVma \}/, /vmaAffichee\(\{ seances: \(seancesVma\.data \?\? \[\]\) as /, /lireSeancesVma\(sb, userId\),/, /serieRessentis, seancesVma\]\.filter\(\(r\) => estUnePanne\(r\)\)/]],
+    ["src/lib/indicateurs/donnees.ts", [/fcMaxDeLAthlete\(sb, userId\),/, /profil: p, fcMax: fcMaxVma, blessureAu: seancesVma\.blessureAu \}/, /vmaAffichee\(\{ seances: \(seancesVma\.data \?\? \[\]\) as /, /lireSeancesVma\(sb, userId\),/, /serieRessentis, seancesVma\]\.filter\(\(r\) => estUnePanne\(r\)\)/]],
     ["src/app/dashboard/jour-j/page.tsx", [/seances: seances as Parameters<typeof vmaAffichee>/]],
     ["src/lib/ai/bilanDonnees.ts", [/seances: seances as Parameters<typeof vmaAffichee>/]],
     ["src/app/dashboard/jour-j/page.tsx", [/fcMax: ePanneFc \? undefined : fcMax,/]],
-    ["src/lib/ai/bilanDonnees.ts", [/profil: profilRes\.data as [^\n]*,\s*fcMax,\s*\}\);/]],
-    ["src/lib/ai/coachContext.ts", [/const seances = vmaDesSeances\(\(woRes\.data \?\? \[\]\) as never, await fcMaxDeLAthlete\(sb, userId\)\);/, /fromRuns: seances\?\.vma \?\? null,/,
-      /fromRuns: objectifSeul \? null : vmaDesSeances\(seancesVma as never, fcMaxEst, now\)\?\.vma \?\? null,/,
+    ["src/lib/ai/bilanDonnees.ts", [/profil: profilRes\.data as [^\n]*,\s*fcMax, blessureAu: blessureRes\.blessureAu,\s*\}\);/]],
+    // getEffectiveVma passe par `vmaAffichee` depuis le 16/12/2026 (test daté, reprise), FC max commune comprise.
+    ["src/lib/ai/coachContext.ts", [/fcMax: await fcMaxDeLAthlete\(sb, userId\), blessureAu: woRes\.blessureAu,/,
+      /fromRuns: objectifSeul \? null : vmaDesSeances\(seancesVma as never, fcMaxEst, now, repriseDeLaVma\)\?\.vma \?\? null,/,
       /objectifSeul \? nonLu\(\) : lireSeancesVma\(sb, userId, now\),/, /lireSeancesVma\(sb, userId\),\s*sb\.from\("profiles"\)\.select\("\*"\)\.eq\("id", userId\)\.maybeSingle\(\),/,
       /const seancesVma = seancesVmaRes\.error \? workouts : /,
       /if \(seancesVmaRes\.error\) \{[\s\S]{0,300}await journaliserEchecUneFois\(null, \{ source: "coach-vma", userId,/, /const acclimVma = acclimatationDesSeances\(workouts as never, now\);/]],
-    ["src/app/dashboard/plans/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /fromRuns: vmaDesSeances\(\(seancesVmaRes\.data \?\? \[\]\) as never, fcMaxVma\)\?\.vma \?\? null,/, /lireSeancesVma\(supabase, user\.id\),/]],
+    // 16/12/2026 : ces écrans passent par `vmaAffichee` (test daté, reprise, blessure), avec la FC max commune.
+    ["src/app/dashboard/plans/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: fcMaxVma, blessureAu: seancesVmaRes\.blessureAu,/, /lireSeancesVma\(supabase, user\.id\),/]],
     ["src/app/dashboard/layout.tsx", [/lireSeancesVma\(supabase, user\.id\),/]],
-    ["src/app/dashboard/health/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /fromRuns: vmaDesSeances\(\(seancesVmaRes\.data \?\? \[\]\) as never, fcMaxVma\)\?\.vma \?\? null,/, /lireSeancesVma\(supabase, user\.id\),/]],
-    ["src/app/dashboard/shop/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /fromRuns: vmaDesSeances\(\(seancesVmaRes\.data \?\? \[\]\) as never, fcMaxVma\)\?\.vma \?\? null,/, /lireSeancesVma\(supabase, user\.id\),/]],
-    ["src/app/dashboard/shop/[slug]/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /fromRuns: vmaDesSeances\(\(seancesVmaRes\.data \?\? \[\]\) as never, fcMaxVma\)\?\.vma \?\? null,/, /lireSeancesVma\(supabase, user\.id\),/]],
-    ["src/app/dashboard/profile/page.tsx", [/fcMaxDeLAthlete\(supabase, user!\.id\),/, /fromRuns: vmaDesSeances\(rw, fcMaxCommune\)\?\.vma \?\? null,/, /lireSeancesVma\(supabase, user!\.id\),/,
+    ["src/app/dashboard/health/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: fcMaxVma, blessureAu: seancesVmaRes\.blessureAu,/, /lireSeancesVma\(supabase, user\.id\),/]],
+    ["src/app/dashboard/shop/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: fcMaxVma, blessureAu: seancesVmaRes\.blessureAu,/, /lireSeancesVma\(supabase, user\.id\),/]],
+    ["src/app/dashboard/shop/[slug]/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: fcMaxVma, blessureAu: seancesVmaRes\.blessureAu,/, /lireSeancesVma\(supabase, user\.id\),/]],
+    ["src/app/dashboard/profile/page.tsx", [/fcMaxDeLAthlete\(supabase, user!\.id\),/, /vmaAffichee\(\{ seances: rw as never, baseline: null, profil: [^\n]*, fcMax: fcMaxCommune, blessureAu \}\)/, /lireSeancesVma\(supabase, user!\.id\),/,
       /const fcMaxPanne = fcMaxCommune === undefined && fcMaxZones == null;/, /fcMax: fcMaxZones, fcMaxPanne,/,
       /const fcMaxZones = fcMaxCommune !== undefined \? fcMaxCommune : \(Number\(\(baseline as \{ max_hr\?: number \} \| null\)\?\.max_hr\) \|\| null\);/, /fcMax: fcMaxZones,/]],
     ["src/components/profile/ProfileSettings.tsx", [/const maxHr = fitness\?\.fcMax \?\? 0;/, /\{!zones && \([\s\S]{0,300}tr\(fitness\?\.fcMaxPanne \? "perf\.zonesPanne" : "perf\.zonesInconnues"\)/]],
@@ -445,7 +447,7 @@ test("chaque écran de VMA signale ses pannes dans error_logs : séances, test d
   // L'appel qui porte l'OBJECTIF (pas le premier, celui du profil, toujours avant).
   assert.ok(jj.indexOf('["objectif", objRes]') > 0 && jj.indexOf('["objectif", objRes]') < jj.indexOf("return <SansObjectifJourJ"), "Jour J journalise l'objectif après le retour « sans objectif »");
   // Le bilan journalise avant de renoncer.
-  assert.match(code("src/lib/ai/bilanDonnees.ts"), /await signalerLectures\("bilan", userId, \[\["repere", baseRes\], \["profil", profilRes\]\]\);\s*return null;/);
+  assert.match(code("src/lib/ai/bilanDonnees.ts"), /await signalerLectures\("bilan", userId, \[\["repere", baseRes\], \["profil", profilRes\], \["seances", blessureRes\]\]\);\s*return null;/);
 });
 
 test("UN seul calcul de « meilleur effort » dans tout src/ : `effortDesSeances` (12/11/2026)", () => {
@@ -462,11 +464,12 @@ test("effortDesSeances : les courses des 120 derniers jours, FC max commune, cha
   // 1. LES 120 DERNIERS JOURS, SANS PLAFOND EN NOMBRE (13/11/2026) : un record d'il y a 100 jours compte même
   //    derrière 200 séances plus récentes (vélo compris) ; un record d'il y a 130 jours ne compte plus.
   const recentes = Array.from({ length: 200 }, (_, k) => ({ date: jour(1 + k % 90), sport: k % 4 ? "bike" : "run", type: "x", distance_km: 10, duration_seconds: 3000, avg_hr: 170, max_hr: 185 }));
-  const record = run(100, 10, 2100);
+  // Deux records (16/12/2026 : c'est le 2e meilleur effort qui fixe la VMA, un record isolé ne la déplace plus).
+  const record = run(100, 10, 2100), record2 = run(101, 10, 2100);
   const sansRecord = effortDesSeances(recentes, 190)!.vma;
-  assert.ok(effortDesSeances([...recentes, record], 190)!.vma > sansRecord, "un record d'il y a 100 jours, derrière 200 séances plus récentes, ne compte pas : la VMA est encore plafonnée en nombre");
-  assert.ok(effortDesSeances([record, ...recentes], 190)!.vma > sansRecord, "l'ordre des séances change le résultat");
-  assert.equal(effortDesSeances([...recentes, { ...record, date: jour(130) }], 190)!.vma, sansRecord, "un record d'il y a 130 jours compte encore, alors que la fenêtre de forme est dépassée");
+  assert.ok(effortDesSeances([...recentes, record, record2], 190)!.vma > sansRecord, "un record d'il y a 100 jours, derrière 200 séances plus récentes, ne compte pas : la VMA est encore plafonnée en nombre");
+  assert.ok(effortDesSeances([record2, record, ...recentes], 190)!.vma > sansRecord, "l'ordre des séances change le résultat");
+  assert.equal(effortDesSeances([...recentes, { ...record, date: jour(130) }, { ...record2, date: jour(131) }], 190)!.vma, sansRecord, "un record d'il y a 130 jours compte encore, alors que la fenêtre de forme est dépassée");
   // …et la fenêtre s'applique AVANT le tri des efforts : sans FC max connue, le pic des courses trie les
   // efforts. Un vieux pic à 200 (il y a 150 jours, Jour J et le bilan lisent 182 jours) ferait passer une
   // course récente à 165 de moyenne pour facile, et la VMA changerait selon l'écran.

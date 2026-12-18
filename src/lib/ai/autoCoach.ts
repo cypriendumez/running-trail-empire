@@ -15,7 +15,7 @@ import { buildWeekPlan, consignesSurPlan, avecCourseCEcartee, planALaSensation, 
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { estQualitePrescrite } from "@/lib/coach/qualiteRecente";
-import { pushIntervalsWorkout, supprimerIntervalsWorkout, buildWorkoutDescription, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
+import { pushIntervalsWorkout, supprimerIntervalsWorkout, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
 import { profilPeut, lectureDuCoach, rappelPremiumPour, COLONNES_ACCES } from "@/lib/billing/access";
 import { actualiserRappelPremium, type IssueRappel } from "@/lib/ai/rappelPremiumServeur";
@@ -33,7 +33,8 @@ import { decaleJour } from "@/lib/streak/compute";
 import { reecritureLue, type SeanceEcrite } from "@/lib/coach/planNotifie";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
-import { testVmaAttendLaReprise } from "@/lib/health/testVmaAEviter";
+import { estCoupureReseau } from "@/lib/intervals/limite";
+import { testVmaAttendLaReprise, testVmaAttendLaDouleur } from "@/lib/health/testVmaAEviter";
 
 type Admin = SupabaseClient;
 
@@ -87,7 +88,8 @@ async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMa
 }
 
 /**
- * Prescrit UNIQUEMENT le test VMA : purge le plan à venir, pose la séance test du jour,
+ * Prescrit UNIQUEMENT le test VMA : purge le plan à venir, pose la séance test du jour (demain si
+ * une séance est déjà enregistrée aujourd'hui),
  * la pousse sur la montre (séance libre, sans allure cible — c'est un effort maximal).
  */
 async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?: string | null; apiKey?: string | null; pushToWatch?: boolean }): Promise<AutoResult> {
@@ -105,8 +107,24 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
     .eq("user_id", userId).eq("type", "coach_session").order("created_at", { ascending: false }).limit(1).maybeSingle();
   const lue = !eAvant && derniere != null && (derniere.data as { testVma?: boolean } | null)?.testVma === true
     && derniere.read === true && derniere.title === T.title.slice(0, 80) && derniere.body === T.subtitle.slice(0, 200);
+  // ⚠️ LE JOUR 0 GELÉ VAUT AUSSI POUR LE TEST (relecture du headcoach, 16/12/2026). Le test effaçait et
+  // réécrivait AUJOURD'HUI même quand une séance y était déjà enregistrée : la prescription courue
+  // disparaissait, et un « 6 min À FOND » tombait le soir d'une sortie. Séance enregistrée aujourd'hui,
+  // ou lecture en panne (dans le doute) : on ne touche qu'à partir de DEMAIN, et le test s'y pose.
+  const { data: doneToday, error: eDone } = await admin.from("workouts")
+    .select("id").eq("user_id", userId).eq("date", today).limit(1);
+  if (eDone) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances du jour illisibles, test VMA reporté à demain : ${eDone.code ?? "?"} ${causeStable(eDone.message)}` });
+  const jourTest = eDone != null || (doneToday?.length ?? 0) > 0 ? decaleJour(today, 1) : today;
+  // AVANT la purge : le plan qu'elle va effacer, pour le remettre si le test est refusé (même règle
+  // que le plan normal). Illisible : on ne purge pas — un calendrier vide serait pire que l'ancien plan.
+  const { data: lignesAvant, error: eLecture } = await admin.from("notifications").select("title, body, read, data")
+    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", jourTest);
+  if (eLecture) {
+    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA non posé, plan à venir illisible : ${eLecture.code ?? "?"} ${causeStable(eLecture.message)}` });
+    return { processed: false, reason: `lecture test vma: ${eLecture.message}` };
+  }
   const { error: ePurge } = await admin.from("notifications").delete()
-    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", today);
+    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", jourTest);
   // ⚠️ Ces deux échecs ne se voyaient qu'au passage du cron de nuit (relecture du 09/11/2026) :
   // les déclencheurs de jour (synchro, Santé, VMA…) ignorent `processed: false`. Journalisés ici,
   // une fois par jour et par cause.
@@ -118,7 +136,7 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
   const { error } = await admin.from("notifications").insert({
     user_id: userId, type: "coach_session", title: T.title.slice(0, 80), body: T.subtitle.slice(0, 200), read: lue,
     data: {
-      from: "coach-auto", date: today, sessionType: "Test", subtitle: T.subtitle.slice(0, 500),
+      from: "coach-auto", date: jourTest, sessionType: "Test", subtitle: T.subtitle.slice(0, 500),
       why: T.why.slice(0, 400), feel: "", tags: [...T.tags], confirmed: true, testVma: true,
       i18n: Object.fromEntries((["en", "de", "es", "pt"] as const).map((l) => [l, {
         title: TEST_VMA[l].title.slice(0, 80), subtitle: TEST_VMA[l].subtitle.slice(0, 500),
@@ -127,7 +145,17 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
     },
   });
   if (error) {
-    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA non écrit : ${error.code ?? "?"} ${causeStable(error.message)}` });
+    // La purge est faite : on remet le plan relu juste avant, sinon le calendrier reste VIDE.
+    let restaure = false;
+    if (lignesAvant?.length) {
+      const { error: eRetour } = await admin.from("notifications").insert(lignesAvant.map((l) => ({
+        user_id: userId, type: "coach_session", title: l.title, body: l.body, read: l.read, data: l.data,
+      })));
+      restaure = !eRetour;
+    }
+    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA non écrit : ${error.code ?? "?"} ${causeStable(error.message)}`,
+      // L'issue pour le calendrier, hors du message : il reste stable pour le dédoublonnage.
+      meta: { planPrecedent: restaure ? "remis" : lignesAvant?.length ? "NON remis, calendrier vide" : "aucun" } });
     return { processed: false, reason: error.message };
   }
 
@@ -139,7 +167,7 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
   if (ids?.athleteId && ids.apiKey) {
     try {
       const r = await pushIntervalsWorkout({
-        athleteId: ids.athleteId, apiKey: ids.apiKey, userId, name: T.title, date: today,
+        athleteId: ids.athleteId, apiKey: ids.apiKey, userId, name: T.title, date: jourTest,
         description: "Échauffement 15 min très facile (Z1).\n6 min À FOND — allure la plus rapide tenable, terrain plat.\nRetour au calme 10 min.\nRelève la distance des 6 min dans Pacevo : elle fixe ta VMA.",
         sport: "Run",
       });
@@ -273,7 +301,8 @@ export async function autoCoachForUser(
   // d'arrêt recevait un effort maximal le jour même, là où son plan lui interdit toute séance dure. Tant que la
   // règle de reprise ou sa marche de sortie dure (`testVmaAttendLaReprise`), il reçoit son plan, aux allures au
   // ressenti ; le test revient ensuite. Contexte illisible : dans le doute, pas d'effort maximal (retour ci-dessus).
-  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan)) {
+  // ⚠️ NI SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026) : le test attend qu'elle soit passée (`testVmaAttendLaDouleur`).
+  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)) {
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet });
   }
 
@@ -297,9 +326,13 @@ export async function autoCoachForUser(
   // touche qu'à partir de demain. Le suivi d'adhérence (prescrit vs réalisé) en
   // dépend aussi — comparer le réalisé à une prescription réécrite après coup ne
   // mesure plus rien.
-  const { data: doneToday } = await admin.from("workouts")
+  // ⚠️ UNE LECTURE EN PANNE N'EST PAS « RIEN COURU AUJOURD'HUI » (relecture du 16/12/2026) : son
+  // erreur n'était pas lue, et une panne DÉGELAIT le jour 0 — la séance déjà courue était réécrite.
+  // Dans le doute, le jour 0 reste gelé (on ne touche qu'à partir de demain), et on journalise.
+  const { data: doneToday, error: eDone } = await admin.from("workouts")
     .select("id").eq("user_id", userId).eq("date", today).limit(1);
-  const dayZeroFrozen = (doneToday?.length ?? 0) > 0;
+  if (eDone) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances du jour illisibles, jour 0 laissé gelé : ${eDone.code ?? "?"} ${causeStable(eDone.message)}` });
+  const dayZeroFrozen = eDone != null || (doneToday?.length ?? 0) > 0;
   const from = dayZeroFrozen ? semaineMoteur[1].date : today;
 
   // ── LES AJUSTEMENTS QUE L'ATHLÈTE A APPLIQUÉS (« Un avis sur ma semaine », Premium) ──
@@ -457,7 +490,11 @@ export async function autoCoachForUser(
       const { data: prof } = await admin.from("profiles").select("*").eq("id", userId).maybeSingle();
       const warmMin = (prof?.warmup_min as number | null | undefined) ?? null;
       const coolMin = (prof?.cooldown_min as number | null | undefined) ?? null;
-      await ensureRunThresholdPace({ athleteId, apiKey, vmaKmh: ctx.vma });
+      // Un refus durable du réglage (séances « allure » sans allure sur la montre) se journalise.
+      const seuil = await ensureRunThresholdPace({ athleteId, apiKey, vmaKmh: ctx.vma });
+      if (!seuil.ok && !echecMontrePassager(seuil)) {
+        await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Allure seuil non réglée chez intervals.icu : ${causeStable(seuil.error ?? "?")}` });
+      }
       // UNE seule lecture pour toute la semaine : la montre ne change pas entre deux jours
       // du même plan, et un appel par jour ferait sept requêtes pour une seule réponse.
       const montre = await litMontre({ athleteId, apiKey });
@@ -480,7 +517,7 @@ export async function autoCoachForUser(
         // un footing. Résultat constaté le 31/08/2026 : plan « Repos », montre « Footing ».
         // Le coureur suit sa montre — il court un jour de récupération prescrit.
         if (!built) {
-          const s = await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date });
+          const s = await supprimerIntervalsWorkout({ athleteId, apiKey, userId, date: d.date, creneau: d.moment });
           // ⚠️ Une suppression ratée laisse la séance d'hier sur la montre un jour de repos :
           // elle se journalise, sauf un incident passager (429, panne) que la passe suivante
           // réparera (relecture du 02/12/2026 : le résultat était jeté).
@@ -489,12 +526,18 @@ export async function autoCoachForUser(
             // pas une par jour du plan (un accès retiré en écrivait jusqu'à cinq).
             await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non retirée de la montre (jour sans séance) : ${String(s.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
           }
+          // Une séance VMA dont la conversion ne lit pas les fractions ne part pas (aucune cible
+          // inventée) : c'est un texte du plan à corriger, il se voit dans /admin (17/12/2026).
+          if (!ctx.pilotageSensation && motifSansMontre(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`) === "fractions illisibles") {
+            await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: "Séance non envoyée à la montre : fractions VMA illisibles", meta: { date: d.date, titre: d.title } });
+          }
           continue;
         }
         // Le créneau (`d.moment`) entre dans le NOM, construit par `nomSeanceMontre` : deux
         // séances le même jour ne se distinguent pas autrement dans une liste à 6 h du matin.
         // ⚠️ Jamais ajouté APRÈS coup : le nom repasserait au-delà des 32 octets de Garmin.
-        const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: built.name, date: d.date, description: built.description, sport: built.sport });
+        // Le créneau entre aussi dans l'IDENTIFIANT : sans lui, le soir effaçait le matin (17/12/2026).
+        const r = await pushIntervalsWorkout({ athleteId, apiKey, userId, name: built.name, date: d.date, description: built.description, sport: built.sport, creneau: d.moment });
         if (r.ok) pushed++;
         // Un envoi raté durablement laisse la montre sur l'ancienne séance : il se journalise
         // (un 429 ou une panne passagère, non : la passe suivante renvoie).
@@ -502,7 +545,15 @@ export async function autoCoachForUser(
           await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séance non envoyée à la montre : ${String(r.error ?? "?").slice(0, 160)}`, meta: { date: d.date } });
         }
       }
-    } catch { /* best effort : le calendrier reste publié même si Garmin est injoignable */ }
+    } catch (e) {
+      // Le calendrier reste publié même si la montre est injoignable : on ne fait pas échouer
+      // le plan. Mais l'exception n'est plus avalée (17/12/2026) : une réponse mal formée ou
+      // une erreur de code laissait la montre sur l'ancienne semaine sans que personne le
+      // sache. Une simple coupure réseau, que la passe suivante réparera, n'est pas écrite.
+      if (!estCoupureReseau(e)) {
+        await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Semaine non envoyée à la montre : ${causeStable(e)}` });
+      }
+    }
   }
 
   // 4) PRÉVENIR L'ATHLÈTE — sinon la replanification instantanée ne sert à rien.
@@ -565,6 +616,8 @@ export async function autoCoachForUser(
     marcheCourse: ctx.marcheCourse ? { etape: ctx.marcheCourse.etape, total: ctx.marcheCourse.total } : null,
     // Et pendant une reprise après un arrêt, marche de sortie comprise (`lib/health/testVmaAEviter`).
     repriseArret: testVmaAttendLaReprise(ctx.weekPlan) ? ctx.weekPlan.repriseArret ?? "sortie" : null,
+    // Relu par la règle commune (`testVmaAEviterDe`) : pas d'invitation au test tant qu'une douleur est active.
+    douleurActive: testVmaAttendLaDouleur(ctx),
     advice: ctx.readiness.advice.slice(0, 400),
     qBudget: ctx.weekPlan.qBudget,
     // La dernière qualité n'a survécu que grâce au plancher « préparation en cours » :

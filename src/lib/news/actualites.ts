@@ -358,8 +358,13 @@ export const GARDE_FIL_MS = 15 * 60 * 1000;
  * précisément au moment de la panne, et l'appeler relançait une collecte qui échouait pareil.
  */
 const derniereCollecte = new Map<string, { items: Item[]; at: number }>();
-/** Au-delà de trois heures, le secours n'est plus « l'actu du jour » : l'échec est dit. */
-export const AGE_MAX_SECOURS_MS = 3 * 3600 * 1000;
+/**
+ * En panne, le secours a la même limite que le fil servi tout de suite (`FRAIS_IMMEDIAT_MS`,
+ * 24 h) : un fil qu'on affiche sans attendre quand les sources répondent ne devient pas
+ * « trop vieux » parce qu'elles ne répondent plus. Au-delà, l'échec est dit, jamais maquillé.
+ * (Il était de trois heures quand le fil immédiat était limité à une heure.)
+ */
+export const AGE_MAX_SECOURS_MS = 24 * 3600 * 1000;
 
 /** La collecte du fil, gardée pour SA tranche de quinze minutes seulement (voir `trancheDe`). */
 const filParTranche = unstable_cache(async (cat: Cat, lang: Lang, _tranche: number) => {
@@ -369,27 +374,107 @@ const filParTranche = unstable_cache(async (cat: Cat, lang: Lang, _tranche: numb
 }, ["fil-tranche-v2"], { revalidate: 900 });
 
 /**
- * LE FIL DU SITE, DU QUART D'HEURE.
+ * LE DERNIER FIL CONNU, PARTAGÉ ENTRE LES INSTANCES, servi sans attendre.
  *
- * ⚠️ POURQUOI (06/12/2026). Le fil lisait `actualitesEnCache`, qui ressert sa valeur
- * périmée et ne relance la collecte qu'en arrière-plan : le dimanche du marathon de
- * Valence, la page affichait encore en tête des articles du 4 décembre. La collecte est
- * désormais faite pour sa tranche de quinze minutes. Si elle échoue (aucun flux), on sert
- * la dernière collecte réussie de cette instance si elle a moins de trois heures ; sinon, l'échec remonte et
- * l'appelant le dit (« sources injoignables »), plutôt qu'un fil inventé.
+ * ⚠️ POURQUOI (16/12/2026, Cyprien : « les photos et les articles mettent du temps à
+ * charger, je veux que ce soit instantané »). Le fil n'était gardé que pour SA tranche de
+ * quinze minutes (`filParTranche`) : la clé change toutes les quinze minutes, et avec
+ * quelques visiteurs par heure, presque chaque visite tombait sur une tranche VIDE. La page
+ * attendait alors la collecte (jusqu'à 2,5 s), puis abandonnait ; le navigateur relançait
+ * une seconde collecte par l'API (jusqu'à 5 s). Soit 3 à 8 s d'écran vide, à chaque fois.
+ * Cette entrée-ci a une clé FIXE : `unstable_cache` la sert tout de suite et la
+ * rafraîchit en arrière-plan passé dix minutes. Elle porte sa date de collecte, pour ne
+ * jamais servir comme « du moment » un fil trop vieux (voir `FRAIS_IMMEDIAT_MS`).
  */
-export async function filActualites(cat: Cat, lang: Lang = "fr", maintenant = Date.now(), collecte = filParTranche): Promise<Item[]> {
+const filPartage = unstable_cache(async (cat: Cat, lang: Lang): Promise<FilDate> => {
+  const items = await collecterFil(cat, lang);
+  if (!items.length) throw new Error(AUCUN_FLUX);
+  return { items, at: Date.now() };
+}, ["fil-partage-v1"], { revalidate: 600 });
+
+/** Un fil et l'instant de sa collecte. */
+export type FilDate = { items: Item[]; at: number };
+
+/**
+ * LA PAGE S'OUVRE TOUT DE SUITE avec un fil collecté il y a moins de 24 heures.
+ *
+ * ⚠️ POURQUOI (16/12/2026, Cyprien : un fil d'un à trois jours affiché tout de suite lui
+ * va, ce qui compte est que la page s'ouvre instantanément). La limite était d'une heure :
+ * avec peu de visiteurs, le dernier fil partagé avait presque toujours plus d'une heure, et
+ * la page attendait encore une collecte (jusqu'à 2,5 s). On prend 24 h, le bas de sa
+ * fourchette, pour rester frais. Ce fil porte sa VRAIE date de collecte (`at`), jamais
+ * maquillée en « maintenant ».
+ *
+ * Le fil récent arrive ensuite SANS BLOQUER l'affichage, par deux chemins :
+ *   - `filPartage` (`unstable_cache`, 10 min) relance sa collecte en arrière-plan dès qu'on
+ *     le lit périmé : le visiteur suivant a le fil neuf ;
+ *   - le navigateur, qui voit `at` vieux de plus de dix minutes, redemande aussitôt le fil
+ *     par l'API (`filActualites`), qui n'accepte pas plus vieux que `FRAIS_ACTUALISATION_MS`
+ *     et attend une collecte neuve, pendant que l'ancien fil reste affiché.
+ * Le dimanche du marathon de Valence (06/12/2026), le fil de la veille servi seul, SANS
+ * cette relève, montrait les articles du 4 décembre.
+ */
+export const FRAIS_IMMEDIAT_MS = 24 * 3600 * 1000;
+
+/**
+ * L'âge maximal du fil rendu par l'API, lue par le navigateur pour RAFRAÎCHIR un fil déjà
+ * affiché (ou une rubrique demandée) : une heure. Ce n'est pas le fil de l'ouverture de la
+ * page ; ici, attendre une collecte ne retarde aucun affichage.
+ */
+export const FRAIS_ACTUALISATION_MS = 60 * 60 * 1000;
+
+/**
+ * LE FIL DU SITE, AVEC SA DATE DE COLLECTE.
+ *
+ * Dans l'ordre, et on s'arrête au premier qui convient :
+ *   1. la dernière collecte de CETTE instance, si elle a moins de quinze minutes (aucun
+ *      aller-retour) ;
+ *   2. le dernier fil partagé (`filPartage`), s'il a moins de `fraisMax` : 24 h pour la
+ *      page (`FRAIS_IMMEDIAT_MS`), une heure pour l'API (`FRAIS_ACTUALISATION_MS`) ;
+ *   3. une collecte de la tranche de quinze minutes, attendue (le cas d'une page que
+ *      personne n'a ouverte depuis 24 h, ou d'un cache vidé par un déploiement).
+ * Si la collecte échoue (aucun flux), on sert le dernier fil connu de cette instance s'il a
+ * moins de 24 h (`AGE_MAX_SECOURS_MS`) ; sinon, l'échec remonte et l'appelant le dit
+ * (« sources injoignables »), plutôt qu'un fil inventé.
+ */
+export async function filActualitesDate(
+  cat: Cat, lang: Lang = "fr", maintenant = Date.now(),
+  collecte = filParTranche,
+  partage: (cat: Cat, lang: Lang) => Promise<FilDate> = filPartage,
+  fraisMax = FRAIS_IMMEDIAT_MS,
+): Promise<FilDate> {
   // Chaque langue a son fil, sa collecte et son secours : jamais le fil d'une autre langue.
   const cle = `${lang}:${cat}`;
+  const local = derniereCollecte.get(cle);
+  if (local && maintenant - local.at < GARDE_FIL_MS) return local;
+  try {
+    const p = await partage(cat, lang);
+    if (p.items.length) {
+      // Gardé comme secours même s'il est trop vieux pour être servi ici : si la collecte
+      // ci-dessous échoue, il vaut mieux que rien (dans la limite de `AGE_MAX_SECOURS_MS`).
+      if (!local || p.at > local.at) derniereCollecte.set(cle, p);
+      if (maintenant - p.at <= fraisMax) return p;
+    }
+  } catch { /* le cache partagé est vide ou sa collecte a échoué : on collecte ci-dessous */ }
   try {
     const items = await collecte(cat, lang, trancheDe(maintenant, GARDE_FIL_MS));
-    derniereCollecte.set(cle, { items, at: maintenant });
-    return items;
+    const frais = { items, at: maintenant };
+    derniereCollecte.set(cle, frais);
+    return frais;
   } catch (e) {
     const secours = derniereCollecte.get(cle);
-    if (secours && maintenant - secours.at <= AGE_MAX_SECOURS_MS) return secours.items;
+    if (secours && maintenant - secours.at <= AGE_MAX_SECOURS_MS) return secours;
     throw e;
   }
+}
+
+/** Le fil du site, sans sa date, pour la route d'API : le rafraîchissement, jamais plus vieux qu'une heure. */
+export async function filActualites(
+  cat: Cat, lang: Lang = "fr", maintenant = Date.now(),
+  collecte = filParTranche,
+  partage: (cat: Cat, lang: Lang) => Promise<FilDate> = filPartage,
+): Promise<Item[]> {
+  return (await filActualitesDate(cat, lang, maintenant, collecte, partage, FRAIS_ACTUALISATION_MS)).items;
 }
 
 /** Durée de garde d'une collecte : trente minutes. */

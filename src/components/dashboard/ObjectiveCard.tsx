@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { compteARebours } from "@/lib/i18n/compteARebours";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import { useFuseau } from "@/lib/time/FuseauProvider";
 import { jourLocal } from "@/lib/streak/compute";
 import { avancementObjectif } from "@/lib/dashboard/fenetre";
 import { estOfficielle } from "@/lib/coach/prochaineCourse";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 export type Objective = {
   race: string; distanceKm: number; raceDate: string; heureDepart?: string | null;
@@ -166,7 +168,7 @@ export function ObjectiveCard({ objective, derniereCourse = null, currentVma, au
         setEditing(false);
         router.refresh();
       }
-      else toast.error(j.error || t("obj.fail"));
+      else toast.error(messageApi(j, lang, t("obj.fail")));
     } catch { toast.error(t("obj.saveFail")); }
     finally { setSaving(false); }
   };
@@ -191,7 +193,7 @@ export function ObjectiveCard({ objective, derniereCourse = null, currentVma, au
             <p className="mt-0.5 flex flex-wrap gap-x-3 text-[13px] text-zinc-500">
               <span className="tabular-nums">{objective.distanceKm.toLocaleString(lang)} km</span>
               <span>{formatDateCivile(objective.raceDate, lang, { day: "numeric", month: "long", year: "numeric" })}</span>
-              {daysTo != null && daysTo >= 0 && <span className="font-semibold tabular-nums text-[#059669]">J-{daysTo}</span>}
+              {daysTo != null && daysTo >= 0 && <span className="font-semibold tabular-nums text-[#059669]">{compteARebours(daysTo, lang)}</span>}
               {/* Le pack jour J (Premium) : visible pour tous, la page dit ce qu'il contient à qui ne l'a pas. */}
               <Link href="/dashboard/jour-j" className="inline-flex items-center gap-1 font-semibold text-emerald-700 underline-offset-2 hover:underline">
                 <Flag className="h-3 w-3" /> {t("obj.packJourJ")}

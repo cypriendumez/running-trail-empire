@@ -88,10 +88,16 @@ export function buildWorkoutRow(
       // `icu_hrr` est un OBJET ; seule la chute de FC nous intéresse.
       hrr_bpm: ri(act.icu_hrr?.hrr),
     }),
+    // ⚠️ `duration_seconds` est NOT NULL avec `CHECK (duration_seconds > 0)` en base (relevé
+    // le 17/12/2026) : une durée absente ne peut pas y rester absente. Le plancher d'1 s reste,
+    // faute de mieux (le changer demande une migration : colonne facultative).
     duration_seconds: Math.max(1, ri(act.moving_time ?? act.elapsed_time) ?? 1),
     distance_km: act.distance ? act.distance / 1000 : null,
-    elevation_gain_m: ri(act.total_elevation_gain) ?? 0,
-    elevation_loss_m: ri(act.total_elevation_loss) ?? 0,
+    // ⚠️ UN DÉNIVELÉ ABSENT N'EST PAS « 0 m » (17/12/2026). Les colonnes acceptent null (vérifié
+    // en base) : `?? 0` inscrivait comme mesure un plat qui n'a jamais été mesuré (tapis, montre
+    // sans baromètre), et les cumuls de D+ le comptaient. Null = inconnu, affiché « — ».
+    elevation_gain_m: ri(act.total_elevation_gain),
+    elevation_loss_m: ri(act.total_elevation_loss),
     avg_hr: ri(act.average_heartrate),
     max_hr: ri(act.max_heartrate),
     avg_pace_min_km: act.average_speed ? Math.min(999, 1000 / 60 / act.average_speed) : null,

@@ -475,7 +475,7 @@ test("la comptabilité ne s'affiche pas sur des réglages ou un journal d'accès
 // ── 7. Défauts moyens : ce que le coureur voit ──────────────────────────────────
 test("une panne ne se lit plus comme « personne », « pas en favori » ou « aucun parcours »", () => {
   const follow = codeNu("src/app/api/social/follow/route.ts");
-  assert.match(follow, /if \(eAthletes \|\| eSuivis \|\| bloques === null\) \{\s*return NextResponse\.json\([\s\S]{0,120}status: 503/,
+  assert.match(follow, /if \(eHors \|\| eSuivis \|\| bloques === null \|\| masques\.has\("\*"\)\) \{\s*return NextResponse\.json\([\s\S]{0,120}status: 503/,
     "des suivis illisibles affichent « Suivre » pour des gens suivis, et le clic retire le suivi");
   assert.match(codeNu("src/app/api/races/favori/route.ts"), /if \(eLecture\) return NextResponse\.json\([\s\S]{0,80}status: 503/, "le retrait d'un favori répond « fait » sans rien supprimer");
   assert.match(codeNu("src/app/api/routes/route.ts"), /if \(repli\.error\) return NextResponse\.json\([\s\S]{0,80}status: 503/, "des parcours illisibles deviennent « aucun parcours »");
@@ -496,8 +496,9 @@ test("le badge, le pass PPS et la messagerie attendent la réponse avant de l'an
   assert.match(pps, /if \(!res\?\.ok\) \{ setEtat\("echec"\); return; \}/, "« Enregistré » s'affiche sur un refus");
   assert.equal(readFileSync("src/lib/pps/ppsI18n.ts", "utf8").split("echecEnregistrement: \"").length - 1, 5, "le message d'échec du PPS manque dans une langue");
   const msg = codeNu("src/app/api/messages/route.ts");
-  assert.match(msg, /if \(eLiens\) return NextResponse\.json\([\s\S]{0,100}status: 503/, "une panne répond « vous ne pouvez pas écrire » (403)");
-  assert.match(msg, /if \(eNoms\) return NextResponse\.json\([\s\S]{0,100}status: 503/, "« Un athlète » est de nouveau figé dans un message sur une panne");
+  // Depuis le 16/12/2026, les refus passent par `echec(texte, code, statut)`.
+  assert.match(msg, /if \(eLiens\) return (?:NextResponse\.json\([\s\S]{0,100}status: 503|echec\([^;]{0,100}"panne", 503\))/, "une panne répond « vous ne pouvez pas écrire » (403)");
+  assert.match(msg, /if \(eNoms\) return (?:NextResponse\.json\([\s\S]{0,100}status: 503|echec\([^;]{0,100}"panne", 503\))/, "« Un athlète » est de nouveau figé dans un message sur une panne");
 });
 
 test("l'assistant ne pose aucun diagnostic sur un état de compte illisible", () => {
@@ -510,7 +511,7 @@ test("l'assistant ne pose aucun diagnostic sur un état de compte illisible", ()
 test("la déconnexion des Réglages vide l'appareil comme les autres", () => {
   const reglages = codeNu("src/components/settings/SettingsView.tsx");
   assert.match(reglages, /const signOut = async \(\) => \{ await deconnexion\(\);/, "le bouton « Déconnexion » des Réglages laisse séances, tracés et brouillons sur l'appareil");
-  assert.match(reglages, /if \(j\.ok \|\| j\.donneesEffacees\) \{ if \(!j\.ok\) toast\.error\(j\.error\); await deconnexion\(\);/, "la suppression du compte laisse les données sur l'appareil");
+  assert.match(reglages, /if \(j\.ok \|\| j\.donneesEffacees\) \{\s*if \(!j\.ok\) toast\.error\(lt\("donneesEffacees"\)[^;]*\);\s*await deconnexion\(\);/, "la suppression du compte laisse les données sur l'appareil");
   assert.ok(!/await sb\.auth\.signOut\(\)/.test(reglages), "un signOut sans ménage est revenu");
   const dec = codeNu("src/lib/auth/deconnexion.ts");
   assert.match(dec, /const perso = \/\^\(rte:draft:\|cours-\)\/;/, "les brouillons ou les révisions restent après la déconnexion");

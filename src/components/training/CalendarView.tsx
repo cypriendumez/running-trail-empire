@@ -17,6 +17,8 @@ import { AvisCoach } from "@/components/training/AvisCoach";
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import type { RappelAffiche } from "@/lib/coach/rappelPremium";
+import { nomPhase } from "@/lib/plans/phasesI18n";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 /** Le même jour dans une autre langue — affichage seulement (cf. lib/ai/planI18n.ts). */
 export type PlannedText = { title?: string; subtitle?: string; why?: string; tags?: string[] };
@@ -267,7 +269,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
         : { date: sel, kind: "note", text: noteText };
       const r = await fetch("/api/calendar-entry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const j = await r.json();
-      if (!j.ok) { toast.error(j.error || t("cal.toast.failed")); return; }
+      if (!j.ok) { toast.error(messageApi(j, lang, t("cal.toast.failed"))); return; }
       if (adding === "race") {
         setRaces((rs) => [...rs, { id: j.id, date: sel, name: race.name, location: race.location, distanceKm: race.distanceKm ? Number(race.distanceKm) : null, priorite: race.priorite }]);
         // La course est enregistrée, mais l'objectif qu'elle devait poser a échoué (journalisé
@@ -290,7 +292,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
     try {
       const r = await fetch("/api/calendar-entry", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, priorite }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.ok) { toast.error(j.error || t("cal.toast.failed")); return; }
+      if (!r.ok || !j.ok) { toast.error(messageApi(j, lang, t("cal.toast.failed"))); return; }
       setRaces((rs) => rs.map((x) => (x.id === id ? { ...x, priorite } : x)));
       toast.success(t("cal.toast.prioOk"));
     } catch { toast.error(t("cal.toast.failed")); }
@@ -303,7 +305,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
       if (j.ok) {
         if (kind === "race") setRaces((rs) => rs.filter((x) => x.id !== id));
         else setNotes((ns) => ns.filter((x) => x.id !== id));
-      } else toast.error(j.error || t("cal.toast.failed"));
+      } else toast.error(messageApi(j, lang, t("cal.toast.failed")));
     } catch { toast.error(t("cal.toast.delFailed")); }
   };
 
@@ -456,9 +458,9 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
       {/* Barre de contrôle : navigation période + bascule de vue */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
-          <button onClick={() => setOffset((o) => o - 4)} aria-label="prev" className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-800"><ChevronLeft className="h-4 w-4" /></button>
+          <button onClick={() => setOffset((o) => o - 4)} aria-label={t("cal.prevPeriod")} className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-800"><ChevronLeft className="h-4 w-4" /></button>
           <button onClick={() => setOffset(0)} disabled={offset === 0} className="rounded-xl border border-zinc-200 px-3 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-40">{t("cal.today")}</button>
-          <button onClick={() => setOffset((o) => o + 4)} aria-label="next" className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-800"><ChevronRight className="h-4 w-4" /></button>
+          <button onClick={() => setOffset((o) => o + 4)} aria-label={t("cal.nextPeriod")} className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-800"><ChevronRight className="h-4 w-4" /></button>
           <span className="ml-2 hidden text-sm font-semibold text-zinc-500 first-letter:uppercase sm:inline">{rangeLabel}</span>
         </div>
         <div className="flex items-center gap-1 rounded-xl bg-zinc-100 p-1 text-sm font-semibold">
@@ -661,7 +663,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
                         <button key={i} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pickRace(s)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-amber-50">
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-semibold text-zinc-800">{s.name}</span>
-                            <span className="block truncate text-[11px] text-zinc-400">{[s.city, s.date ? new Date(s.date).toLocaleDateString(lang, { day: "numeric", month: "short", year: "numeric" }) : ""].filter(Boolean).join(" · ")}</span>
+                            <span className="block truncate text-[11px] text-zinc-400">{[s.city, s.date ? formatDateCivile(s.date, lang, { day: "numeric", month: "short", year: "numeric" }) : ""].filter(Boolean).join(" · ")}</span>
                           </span>
                           {s.distanceKm != null && <span className="flex-shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">{fmtDistance(s.distanceKm, units)}</span>}
                         </button>
@@ -871,7 +873,7 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
               s'il la connaît vraiment. Voir `lib/races/heure`. */}
           {afficherHeure(state.heureDepart) && ` · ${afficherHeure(state.heureDepart)}`}
           {dLeft != null && dLeft >= 0 && ` · ${t("cal.why.daysLeft", { n: dLeft })}`}
-          {state.phase && ` · ${t("cal.why.phase")} ${state.phase}`}
+          {state.phase && ` · ${t("cal.why.phase")} ${nomPhase(state.phase, lang)}`}
         </p>
       )}
 

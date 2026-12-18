@@ -803,7 +803,7 @@ Réponds UNIQUEMENT par un objet JSON valide (aucun texte autour) :
     assert.match(sous, /structure et durée, à la sensation/);
     assert.match(inviteSeanceDuJour({ text: "D", cadreSante: cadreDeSante({ avisMedical: true, marcheCourse: null, consignes: null, conditions: [] }) }, "lundi"), /ex Repos, Mobilité, Renfo doux/, "avis médical attendu : l'exemple d'étiquettes propose de l'endurance");
     // La route, la relecture et les routes admin passent par ces fonctions, ou refusent sous cadre.
-    assert.match(codeNu("src/app/api/ai/session/route.ts"), /const prompt = inviteSeanceDuJour\(ctx, jour\);/, "la route ne passe plus par l'invite");
+    assert.match(codeNu("src/app/api/ai/session/route.ts"), /const prompt = inviteSeanceDuJour\(ctx, jour, lang\);/, "la route ne passe plus par l'invite");
     assert.doesNotMatch(codeNu("src/app/api/ai/session/route.ts"), /COACH_SYSTEM/, "la route écrit encore son propre système");
     assert.match(codeNu("src/lib/ai/relectureServeur.ts"), /systeme: systemeCoach\(o\.ctx\)/, "la relecture Premium garde le système ordinaire");
     for (const r of ["src/app/api/admin/analyze-session/route.ts", "src/app/api/admin/generate-plan/route.ts"]) {

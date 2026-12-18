@@ -70,7 +70,7 @@ test("Score de forme : même total que computeForme avec les mêmes entrées", (
     const f = computeForme(d.seances, d.vma.vma, disc.recovery, disc.consistency, d.objectif ? { distanceKm: 42.195, targetSeconds: d.objectif.targetSeconds } : null, d.aujourdhui);
     assert.equal(ficheIndicateur("forme", d).valeur, String(f.total), `cible ${cible}`);
     assert.equal(ficheIndicateur("discipline", d).valeur, String(disc.total));
-    assert.ok(f.speed < 100 || cible !== cibles[1], "le profil ambitieux doit laisser l'axe vitesse sous 100");
+    assert.ok(f.speed! < 100 || cible !== cibles[1], "le profil ambitieux doit laisser l'axe vitesse sous 100");
     totaux.add(f.total);
   }
   assert.ok(totaux.size >= 2, "les trois profils donnent le même total : le test ne distingue rien");
@@ -189,7 +189,7 @@ test("Vitesse : six distances, cinq allures d'entraînement + l'allure marathon 
 
 test("Objectif : J-x, prédit et projeté ; l'écart d'allure se lit PAR KILOMÈTRE, puis sur la course", () => {
   const f = ficheIndicateur("objectif", donnees());
-  assert.equal(f.valeur, "J-30");
+  assert.equal(f.valeur, "J\u201130", "le compte à rebours ne passe plus par compteARebours (trait d’union insécable, commit a2f17c4a)");
   // L'écart total (« 1 min ») affiché seul sous « Allure visée » se lisait « 1 min au kilomètre ».
   const allure = f.composantes!.find((c) => c.unite === "/km")!;
   assert.match(allure.detail, /^\d+,\d s\/km (plus vite|de marge).*, soit (\d+ s|\d+ min( \d\d)?) sur la course\.$/, allure.detail);

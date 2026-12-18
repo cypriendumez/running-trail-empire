@@ -24,6 +24,15 @@ export const generateMetadata = metadataTitre("vitrine");
  * au-dessus. Aucun total n'est stocké, donc aucun ne peut se désynchroniser de
  * l'historique — et une valeur manquante n'est jamais comptée comme un zéro.
  */
+/** Le nom des paliers de trophée, par langue (17/12/2026 : « Or » s'affichait en anglais). */
+const PALIERS = {
+  fr: { bronze: "Bronze", argent: "Argent", or: "Or", platine: "Platine" },
+  en: { bronze: "Bronze", argent: "Silver", or: "Gold", platine: "Platinum" },
+  de: { bronze: "Bronze", argent: "Silber", or: "Gold", platine: "Platin" },
+  es: { bronze: "Bronce", argent: "Plata", or: "Oro", platine: "Platino" },
+  pt: { bronze: "Bronze", argent: "Prata", or: "Ouro", platine: "Platina" },
+} as const;
+
 export default async function TropheesPage() {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
@@ -53,7 +62,7 @@ export default async function TropheesPage() {
   // Objectifs atteints : l'objectif en cours (une fois sa date passée) et celui qu'il a remplacé.
   const objectifs = [o, o?.precedente].filter((x) => x != null)
     .map((x) => ({ race: x!.race, date: x!.raceDate, distanceKm: x!.distanceKm, targetSeconds: x!.targetSeconds }));
-  const trophies = computeTrophies(seances as never, courses, objectifs, jourLocal(new Date(), fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? ""))));
+  const trophies = computeTrophies(seances as never, courses, objectifs, jourLocal(new Date(), fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? ""))), lang);
 
   const somme = (lire: (s: (typeof seances)[number]) => number | null | undefined) =>
     seances.reduce((t, s) => { const v = lire(s); return t + (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0); }, 0);
@@ -67,6 +76,7 @@ export default async function TropheesPage() {
   const textes: TexteVitrine = {
     vide: d["tro.empty"],
     videSub: d["feed.emptySub"],
+    paliers: PALIERS[lang as keyof typeof PALIERS] ?? PALIERS.fr,
     sections: [
       { kinds: ["course"], titre: d["vit.secCourses"], sous: d["vit.secCoursesSub"] },
       { kinds: ["chrono"], titre: d["vit.secChronos"], sous: d["vit.secChronosSub"] },

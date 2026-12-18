@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { COLONNES_ACCES, profilPeut } from "@/lib/billing/access";
 import { getAccountLang, getPublicLang } from "@/lib/i18n/serverLang";
 import { metadataTitre } from "@/lib/i18n/titresPages";
+import { preconnect } from "react-dom";
 
 /** Le seul libellé qui n'appartient pas à la vue relief : le mode « construire ». */
 const MODE_CONSTRUIRE: Record<string, string> = {
@@ -17,19 +18,21 @@ const MODE_CONSTRUIRE: Record<string, string> = {
 export const generateMetadata = metadataTitre("carte");
 
 export default async function TrailPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  /**
+   * ⚠️ LA CARTE VIENT D'OPENFREEMAP (style, description des tuiles, tuiles, polices) :
+   * on ouvre la connexion À LA PREMIÈRE LIGNE DU HTML, pendant que le navigateur télécharge
+   * encore le code de la page — sinon la poignée de main (DNS, TCP, TLS : 3 allers-retours,
+   * bien plus d'une demi-seconde en 4G) n'aurait commencé qu'une fois MapLibre arrivé.
+   * `anonymous` : les demandes de MapLibre sont des `fetch` CORS sans cookies, qui ne
+   * réutilisent pas une connexion ouverte « avec identifiants ».
+   */
+  preconnect("https://tiles.openfreemap.org", { crossOrigin: "anonymous" });
   const { q } = await searchParams;
 
   // Le droit d'export est lu ICI, côté serveur, et descend en propriété : le composant
   // client n'a pas à relire la formule.
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
-  const { data: profil } = user
-    ? await sb.from("profiles").select(COLONNES_ACCES).eq("id", user.id).maybeSingle()
-    : { data: null };
-  // La langue du compte : la vue relief nomme des institutions (IGN, swisstopo, USGS) qui
-  // ne se traduisent pas, mais tout ce qui les décrit, si.
-  const langue = user ? await getAccountLang(sb, user.id) : await getPublicLang();
-
   /**
    * OÙ OUVRIR LA CARTE.
    *
@@ -47,13 +50,25 @@ export default async function TrailPage({ searchParams }: { searchParams: Promis
    * `user_routes` est vide, y compris pour un compte actif depuis des mois — le
    * recentrage n'aurait donc jamais eu lieu. Les traces, elles, sont 330.
    */
-  const { data: derniereTrace } = user
-    ? await sb.from("activity_tracks")
-        .select("min_lat, max_lat, min_lon, max_lon")
-        .eq("user_id", user.id).eq("has_gps", true)
-        .not("min_lat", "is", null)
-        .order("fetched_at", { ascending: false }).limit(1).maybeSingle()
-    : { data: null };
+  // La langue du compte : la vue relief nomme des institutions (IGN, swisstopo, USGS) qui
+  // ne se traduisent pas, mais tout ce qui les décrit, si.
+  //
+  // ⚠️ LES TROIS LECTURES PARTENT ENSEMBLE (15/12/2026) : elles se suivaient (profil, puis
+  // langue, puis trace), trois allers-retours vers la base bout à bout avant que le moindre
+  // octet de la carte parte vers le navigateur.
+  const [{ data: profil }, langue, { data: derniereTrace }] = await Promise.all([
+    user
+      ? sb.from("profiles").select(COLONNES_ACCES).eq("id", user.id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    user ? getAccountLang(sb, user.id) : getPublicLang(),
+    user
+      ? sb.from("activity_tracks")
+          .select("min_lat, max_lat, min_lon, max_lon")
+          .eq("user_id", user.id).eq("has_gps", true)
+          .not("min_lat", "is", null)
+          .order("fetched_at", { ascending: false }).limit(1).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
 
   const t = derniereTrace as { min_lat?: number; max_lat?: number; min_lon?: number; max_lon?: number } | null;
   // Le centre des bornes, et seulement s'il est plausible : une inversion lat/lon ou une

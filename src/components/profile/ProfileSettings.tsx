@@ -1,6 +1,7 @@
 "use client";
 
 import { tousLesModeles, suggererModeles, toutesLesMarques, compact } from "@/lib/gear/modelesChaussures";
+import { compteARebours } from "@/lib/i18n/compteARebours";
 import { useState, useRef, useEffect , useId, useMemo } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -9,12 +10,16 @@ import { toast } from "sonner";
 import { remettreFichier } from "@/lib/natif/telecharger";
 import { usePlateformeNative } from "@/lib/natif/useAppli";
 import { ACHAT_NATIF, GESTION_ABONNEMENTS } from "@/lib/natif/achatI18n";
+import { compteur } from "@/lib/profile/statsProfil";
 import { verifierTexte } from "@/lib/social/verifierTexte";
 import { REFUS_GROSSIERETE, VERIF_IMPOSSIBLE } from "@/lib/social/moderationI18n";
 import { languageOptions } from "@/i18n/config";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { nomDistance } from "@/lib/dashboard/records";
+import { LX } from "@/components/gamification/leaguesI18n";
 import { trouver, cotesPourGarage, type ModeleLeger } from "@/lib/shop/indexLeger";
-import { vo2maxEstimate, vo2maxLabel, racePredictions, predictRaceSec, type VmaSource } from "@/lib/running/fitness";
+import { vo2maxEstimate, vo2maxLabel, racePredictions, predictRaceSec, JOURS_TEST_VMA, type VmaSource } from "@/lib/running/fitness";
+import { REMESURE_T, type ModeRemesure } from "@/lib/coach/remesureVma";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
@@ -25,13 +30,14 @@ import { messageAbo, type EtatAbonnement } from "@/lib/billing/etatAbonnement";
 import { fenetreRetractation } from "@/lib/billing/retractation";
 import {
   User, Activity, Footprints, CreditCard, Target, Bell,
-  Flame, TrendingUp, Zap, Trophy, Calendar, Plus, Trash2,
-  Shield, ChevronRight, Heart, Wind, Clock, BarChart2,
-  CheckCircle, X, Save, AlertCircle, Star, Camera, Loader2, Download,
+  Flame, Trophy, Plus, Trash2,
+  Shield, ChevronRight, Heart, Clock, BarChart2,
+  CheckCircle, X, Save, AlertCircle, Camera, Loader2, Download,
 } from "lucide-react";
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { ageEntier, estMajeur } from "@/lib/legal/age";
 import { TestLactateCard } from "@/components/profile/TestLactateCard";
+import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
 // ── i18n local (5 langues) — la page Profil naît traduite. ──────────────────────
 type Tr = (k: string, p?: Record<string, string | number>) => string;
@@ -43,13 +49,13 @@ const P: Record<string, Record<string, string>> = {
     "tab.profile": "Profil", "tab.goals": "Objectifs", "tab.performance": "Performance", "tab.shoes": "Chaussures", "tab.subscription": "Abonnement",
     "common.save": "Enregistrer", "common.saving": "Sauvegarde…", "common.cancel": "Annuler", "common.add": "Ajouter",
     "hero.myProfile": "Mon profil", "hero.score": "Score {n}/100", "hero.streak": "{n} jour de suite", "hero.streakP": "{n} jours de suite",
-    "stat.kmYear": "Km courus cette année", "stat.kmMonth": "Km courus ce mois", "stat.sessions": "Séances de course", "stat.longest": "Plus longue course",
+    "stat.kmYear": "Km courus cette année", "stat.kmMonth": "Km courus ce mois", "stat.sessions": "Séances de course ce mois", "stat.longest": "Plus longue course",
     "split.title": "Répartition par discipline", "split.year": "cette année", "split.road": "Course route", "split.trail": "Trail", "split.bike": "Vélo", "split.hike": "Randonnée / marche",
     "split.note": "Les compteurs ci-dessus ne comptent que la course à pied — c'est aussi ce que le coach utilise pour dimensionner tes séances. Le vélo et la randonnée comptent dans ta fatigue, pas dans ton volume de course.",
     "pi.title": "Informations personnelles",
     "photo.title": "Photo de profil", "photo.hint": "JPG, PNG, WebP · max 5 Mo", "photo.uploading": "Upload…", "photo.change": "Changer la photo",
     "f.name": "Nom complet", "f.age": "Âge", "t.ageMin": "Pacevo est réservé aux personnes majeures : l'âge doit être de 18 ans ou plus.", "f.height": "Taille (cm)", "f.weight": "Poids (kg)", "f.lang": "Langue", "f.bio": "Bio courte", "f.bioPh": "Coureur trail passionné, objectif UTMB 2027…", "f.warmup": "⏱️ Échauffement habituel", "f.cooldown": "Retour au calme habituel", "f.wcHint": "Cale l'échauffement et le retour au calme (fréquence cardiaque douce, Z1) des séances envoyées à ta montre. Le corps de séance garde ses allures précises.", "f.longMode": "Sorties longues", "f.longRun": "En course", "f.longBike": "En vélo", "f.longHint": "Beaucoup de pros remplacent la sortie longue par du vélo : même volume aérobie, sans l'impact. Ton coach et l'IA s'adaptent automatiquement.",
-    "f.exp": "Ancienneté en course à pied", "f.exp0": "< 1 an", "f.exp1": "1 an", "f.exp2": "2 ans", "f.exp4": "3-5 ans", "f.exp8": "6-10 ans", "f.exp12": "10 ans +", "f.expHint": "Ton cœur progresse en semaines, tes tendons en années. Le coach IA s'en sert pour plafonner la charge et éviter la blessure du coureur qui va trop vite.", "f.terr": "Terrain habituel", "f.terrHint": "Sur sable ou en montagne, l'allure au km ne veut plus rien dire : le coach bascule sur la fréquence cardiaque et la durée.", "f.elev": "Rapport au dénivelé", "f.elevEvite": "Je l'évite", "f.elevModere": "Modéré", "f.elevAime": "J'aime ça", "f.elevSpec": "Mon terrain", "f.elevHint": "Détermine la place des côtes et du D+ dans tes semaines.",
+    "f.exp": "Ancienneté en course à pied", "f.exp0": "< 1 an", "f.exp1": "1 an", "f.exp2": "2 ans", "f.exp4": "3-5 ans", "f.exp8": "6-10 ans", "f.exp12": "10 ans +", "f.expHint": "Ton cœur progresse en semaines, tes tendons en années. Ton plan s'en sert pour plafonner la charge et éviter la blessure du coureur qui va trop vite.", "f.terr": "Terrain habituel", "f.terrHint": "Sur sable ou en montagne, l'allure au km ne veut plus rien dire : le coach bascule sur la fréquence cardiaque et la durée.", "f.elev": "Rapport au dénivelé", "f.elevEvite": "Je l'évite", "f.elevModere": "Modéré", "f.elevAime": "J'aime ça", "f.elevSpec": "Mon terrain", "f.elevHint": "Détermine la place des côtes et du D+ dans tes semaines.",
     "f.q30": "Peux-tu courir 30 minutes sans t'arrêter ?", "f.q30Oui": "Oui", "f.q30Non": "Pas encore", "f.q30Hint": "« Pas encore » : ton plan suit le programme marche-course, sans test VMA, jusqu'à 30 minutes de course d'affilée.",
     "f.dpw": "Séances de course par semaine", "f.dpwHint": "Un plan qu'on ne peut pas suivre ne sert à rien : le coach ne dépassera jamais ce nombre.", "f.days": "Jours disponibles", "f.daysHint": "Décoche les jours où courir est impossible.", "f.dayShort": "D,L,M,M,J,V,S",
     "h.title": "Santé & antécédents", "h.sub": "Privé. Sert à ton coach IA pour ne jamais te prescrire une séance qui te mettrait en danger.", "h.cond": "Pathologies", "h.inj": "Zones de blessure récurrentes", "h.notes": "Autre chose à signaler ?", "h.notesPh": "Traitement en cours, opération, contre-indication du médecin…", "h.disc": "Pacevo ne remplace pas un avis médical. En cas de doute, consulte un professionnel de santé.",
@@ -59,12 +65,19 @@ const P: Record<string, Record<string, string>> = {
     "double.title": "Deux séances par jour", "double.checking": "Vérification de ton volume et de ta forme…", "double.checkFail": "Impossible de vérifier maintenant — le réglage est bien enregistré, le coach appliquera ses propres critères.", "double.ok": "C'est bon : le coach pourra scinder une sortie facile en deux dès que ce sera utile.", "double.blocked": "Enregistré, mais le coach ne doublera pas encore :", "double.kept": "Ton réglage est conservé : dès que ce point sera levé, le plan se scindera tout seul.", "double.noThreshold": "Le double SEUIL (méthode norvégienne) reste hors de portée pour l'instant :", "double.hint": "Le coach pourra scinder une sortie facile en deux (matin + soir) quand ton volume le justifie. Même volume, mieux absorbé — il te dira ce qui manque tant qu'il ne le fait pas.", "privacy.lien": "Contrôles de confidentialité", "privacy.lienHint": "Compte public ou privé, qui voit tes activités, comptes bloqués.", "privacy.private": "Compte privé", "privacy.privateHint": "Chaque nouvel abonné t'envoie une demande ; sans ton accord, il ne voit que ton nom et ta photo. Seuls tes amis (vous vous suivez tous les deux) peuvent commenter.", "privacy.publicHint": "N'importe qui peut commenter les publications que tu rends visibles.",
     "double.seuilTitle": "Méthode norvégienne : double seuil", "double.seuilHint": "Deux journées par semaine avec deux séances au seuil (matin et soir), toutes deux sous le seuil. Réservé aux gros volumes : le coach vérifie ton volume et ton ancienneté.", "double.seuilOk": "Le coach posera deux journées de double seuil par semaine, dès que ta fraîcheur le permet (ni affûtage ni récupération).",
     "guard.title": "Le coach allège quand tu es fatigué", "guard.desc": "Ce n'est pas une option à activer. Dès que ta VFC baisse, que tu signales une douleur, que ton ressenti monte ou que ta charge grimpe trop vite, le coach retire de l'intensité de la semaine — pour tout le monde, à chaque replanification.", "guard.voir": "Voir pourquoi dans le calendrier →",
-    "gdpr.title": "Données & confidentialité", "gdpr.desc": "Conformément au RGPD, tu peux récupérer toutes tes données à tout moment.", "gdpr.export": "Exporter mes données (JSON)", "gdpr.exporting": "Export…", "gdpr.privacy": "Politique de confidentialité", "gdpr.delPre": "Pour supprimer ton compte et toutes tes données, écris à ", "gdpr.delPost": " — suppression sous 30 jours.",
-    "goals.title": "Mes objectifs", "goals.summary": "{a} en cours · {b} atteints", "goals.new": "Nouvel objectif", "goals.type": "Type", "goals.name": "Nom", "goals.namePhRace": "Marathon de Paris 2027", "goals.namePhOther": "Objectif hebdo", "goals.targetVal": "Valeur cible ({unit})", "goals.targetValPh": "42.2", "goals.targetDate": "Date cible", "goals.create": "Créer l'objectif", "goals.emptyTitle": "Aucun objectif défini", "goals.emptyDesc": "Fixez-vous une course cible, un volume hebdo…", "goals.achieved": "Atteint ✓", "goals.past": "Passé", "goals.context": "Contexte actuel", "goals.ctxMonth": "km ce mois", "goals.ctxYear": "km cette année", "goals.ctxStreak": "jours de suite",
+    "gdpr.title": "Données & confidentialité", "gdpr.desc": "Conformément au RGPD, tu peux récupérer toutes tes données à tout moment.", "gdpr.export": "Exporter mes données (JSON)", "gdpr.exporting": "Export…", "gdpr.privacy": "Politique de confidentialité", "gdpr.delPre": "Pour supprimer ton compte et toutes tes données toi-même, va dans ", "gdpr.delLien": "Paramètres › Compte", "gdpr.delPost": " (effacement immédiat).",
+    "goals.title": "Mes objectifs", "goals.summary": "{a} en cours · {b} atteints", "goals.new": "Nouvel objectif", "goals.type": "Type", "goals.name": "Nom", "goals.namePhRace": "Marathon de Paris 2027", "goals.namePhOther": "Objectif hebdo", "goals.targetVal": "Valeur cible ({unit})", "goals.targetValPh": "42.2", "goals.targetDate": "Date cible", "goals.create": "Créer l'objectif", "goals.emptyTitle": "Aucun objectif défini", "goals.emptyDesc": "Fixe-toi une course cible, un volume hebdo…", "goals.achieved": "Atteint ✓", "goals.past": "Passé", "goals.context": "Contexte actuel", "goals.ctxMonth": "km ce mois", "goals.ctxYear": "km cette année", "goals.ctxStreak": "jours de suite",
     "gt.race": "Course cible", "gt.weekly": "Km hebdo", "gt.monthly": "Km mensuel", "gt.pace": "Allure cible", "gt.weight": "Poids cible",
     "perf.title": "Données de performance", "perf.vma": "VMA", "perf.maxHr": "FC Max", "perf.restHr": "FC Repos", "perf.lt": "Seuil lactique",
     "perf.vmaWarn": "VMA estimée depuis tes meilleures séances (pas de test enregistré). Fais un test VMA pour des allures et prédictions exactes.",
     "perf.vmaWarnSansTest": "VMA estimée depuis tes séances, faute de mesure enregistrée.",
+    "perf.testPerime.age": "Ton test VMA du {d} a plus de {n} jours : il ne règle plus tes allures.",
+    "perf.testPerime.arret": "Ton test VMA du {d} date d'avant ta dernière coupure : il ne règle plus tes allures.",
+    "perf.testPerime.blessure": "Ton test VMA du {d} date d'avant ta dernière douleur déclarée : il ne règle plus tes allures.",
+    "perf.testPerime.sans-date": "Ton test VMA n'a pas de date : il ne règle plus tes allures.",
+    "perf.refaisTest": "Refais un test VMA pour les recaler.",
+    "perf.testApresDouleur": "Un nouveau test te sera proposé quand la douleur sera passée.",
+    "perf.aRemesurer": "VMA à remesurer : depuis ta reprise, aucune séance n'a encore mesuré ta forme.",
     "perf.emptyDescSansTest": "Aucune séance ne permet encore d'estimer ta VMA.",
     "perf.predDescTestSansTest": "Estimées depuis ta VMA enregistrée.",
     "perf.predDescSessSansTest": "Estimées depuis ta VMA (tes séances récentes).",
@@ -75,13 +88,13 @@ const P: Record<string, Record<string, string>> = {
     "perf.loadTitle": "Forme & charge", "perf.fitness": "Condition", "perf.fatigue": "Fatigue", "perf.form": "Forme", "perf.loadHint": "Condition = forme de fond · Fatigue = charge récente · Forme = fraîcheur (positif = frais).", "perf.thresholdPace": "Allure seuil",
     "zone.z1": "Récupération", "zone.z1d": "Récupération active, ultra-endurance", "zone.z2": "Aérobie", "zone.z2d": "Base aérobie, sorties longues", "zone.z3": "Tempo", "zone.z3d": "Seuil aérobie, tempo", "zone.z4": "Seuil", "zone.z4d": "Seuil lactique, intervalles", "zone.z5": "VO2max", "zone.z5d": "Effort maximal, VMA",
     "pace.z2": "Z2 (endurance)", "pace.tempo": "Tempo (Z3-Z4)", "pace.seuil": "Seuil (Z4)", "pace.vma": "VMA (Z5)",
-    "shoes.title": "Mon Garage", "shoes.unknown": "Kilométrage inconnu", "shoes.kmSet": "Indique les km parcourus", "shoes.kmPh": "km", "shoes.dropLabel": "de drop", "shoes.stackLabel": "de semelle", "shoes.fromCatalogue": "Cotes reprises de la fiche Pacevo : {cotes}.", "shoes.count": "{n} paire active", "shoes.countP": "{n} paires actives", "shoes.new": "Nouvelle paire", "shoes.brand": "Marque", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Modèle", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Durée de vie (km)", "shoes.buyDate": "Date d'achat", "shoes.addGarage": "Ajouter au garage", "shoes.suggestHint": "Commence à taper la marque puis le modèle — on te suggère les modèles populaires.", "shoes.emptyTitle": "Aucune chaussure dans le garage", "shoes.emptyDesc": "Ajoutez vos paires pour suivre leur kilométrage", "shoes.replace": "À remplacer", "shoes.watch": "Surveiller", "shoes.good": "Bon état", "shoes.km": "{cur} km parcourus · {rem} km restants",
+    "shoes.title": "Mon Garage", "shoes.unknown": "Kilométrage inconnu", "shoes.kmSet": "Indique les km parcourus", "shoes.kmPh": "km", "shoes.dropLabel": "de drop", "shoes.stackLabel": "de semelle", "shoes.fromCatalogue": "Cotes reprises de la fiche Pacevo : {cotes}.", "shoes.count": "{n} paire active", "shoes.countP": "{n} paires actives", "shoes.new": "Nouvelle paire", "shoes.brand": "Marque", "shoes.brandPh": "Nike, Hoka, Salomon…", "shoes.model": "Modèle", "shoes.modelPh": "Vaporfly 3, Speedgoat…", "shoes.life": "Durée de vie (km)", "shoes.buyDate": "Date d'achat", "shoes.addGarage": "Ajouter au garage", "shoes.suggestHint": "Commence à taper la marque puis le modèle — on te suggère les modèles populaires.", "shoes.emptyTitle": "Aucune chaussure dans le garage", "shoes.emptyDesc": "Ajoute tes paires pour suivre leur kilométrage", "shoes.replace": "À remplacer", "shoes.watch": "Surveiller", "shoes.good": "Bon état", "shoes.km": "{cur} km parcourus · {rem} km restants",
     "sub.title": "Abonnement actuel", "sub.plan": "Plan {tier}", "sub.freeDesc": "Accès limité aux fonctionnalités de base", "sub.proDesc": "Accès complet à toutes les fonctionnalités", "sub.active": "✓ Actif", "sub.free": "Gratuit", "sub.pro": "Pro",
     "feat.dash": "Dashboard & statistiques", "feat.journal": "Journal intelligent (NLP)", "feat.plans3": "Plans d'entraînement (3 max)", "feat.plansUnli": "Plans d'entraînement illimités", "feat.coach": "Analyses et conseils rédigés par IA (Gemini)", "feat.ghost": "Ghost Runner IA", "feat.vma": "Analyses VMA & zones cardiaques", "feat.sync": "Sync montres GPS (Garmin, Polar…)", "feat.shop": "Shopping Hub & recommandations", "feat.leagues": "Ligues & classements",
-    "sub.renouvelle": "Prochain prélèvement le {d}", "sub.annule": "Résilié — ton accès reste ouvert jusqu'au {d}", "sub.essaiApple": "Essai gratuit jusqu'au {d} : pour ne pas être prélevé, résilie au moins 24 heures avant.", "sub.renouvelleApple": "Renouvellement le {d} (Apple peut prélever jusqu'à 24 heures avant).", "sub.essaiStore": "Essai gratuit jusqu'au {d}", "sub.renouvelleStore": "Renouvellement le {d}", "sub.essai": "Essai gratuit jusqu'au {d}, aucun prélèvement d'ici là", "sub.echec": "Ton dernier paiement a échoué. Mets ta carte à jour pour ne pas perdre l'accès.", "sub.manage": "Gérer mon abonnement", "sub.manageDesc": "Changer de formule, passer au tarif annuel, mettre à jour ta carte, récupérer tes factures ou résilier.", "sub.manageCta": "Ouvrir mon espace de facturation", "sub.manageOpening": "Ouverture…", "sub.manageErr": "Impossible d'ouvrir l'espace de facturation. Réessaie dans un instant.", "sub.cancelNote": "Si tu résilies, ton accès reste ouvert jusqu'à la fin de la période déjà payée — aucun prélèvement ensuite.", "sub.secure": "Paiement et facturation gérés par Stripe. Pacevo ne voit jamais ton numéro de carte.", "sub.goPro": "Passer à Starter ou Premium", "sub.unlock": "Débloquez le module IA", "sub.perMonth": "/mois", "sub.yearly": "{an}/an · {mois} mois offerts", "sub.trial": "Voir les formules : il te reste {n} jours d'essai", "sub.voir": "Voir les formules", "sub.venteFermee": "Les abonnements payants ne sont pas encore ouverts. Ton compte gratuit reste disponible.",
+    "sub.renouvelle": "Prochain prélèvement le {d}", "sub.annule": "Résilié — ton accès reste ouvert jusqu'au {d}", "sub.essaiApple": "Essai gratuit jusqu'au {d} : pour ne pas être prélevé, résilie au moins 24 heures avant.", "sub.renouvelleApple": "Renouvellement le {d} (Apple peut prélever jusqu'à 24 heures avant).", "sub.essaiStore": "Essai gratuit jusqu'au {d}", "sub.renouvelleStore": "Renouvellement le {d}", "sub.essai": "Essai gratuit jusqu'au {d}, aucun prélèvement d'ici là", "sub.echec": "Ton dernier paiement a échoué. Mets ta carte à jour pour ne pas perdre l'accès.", "sub.manage": "Gérer mon abonnement", "sub.manageDesc": "Changer de formule, passer au tarif annuel, mettre à jour ta carte, récupérer tes factures ou résilier.", "sub.manageCta": "Ouvrir mon espace de facturation", "sub.manageOpening": "Ouverture…", "sub.manageErr": "Impossible d'ouvrir l'espace de facturation. Réessaie dans un instant.", "sub.cancelNote": "Si tu résilies, ton accès reste ouvert jusqu'à la fin de la période déjà payée — aucun prélèvement ensuite.", "sub.secure": "Paiement et facturation gérés par Stripe. Pacevo ne voit jamais ton numéro de carte.", "sub.goPro": "Passer à Starter ou Premium", "sub.unlock": "Débloque le module IA", "sub.perMonth": "/mois", "sub.yearly": "{an}/an · {mois} mois offerts", "sub.trial": "Voir les formules : il te reste {n} jours d'essai", "sub.voir": "Voir les formules", "sub.venteFermee": "Les abonnements payants ne sont pas encore ouverts. Ton compte gratuit reste disponible.",
     "resil.title": "Résilier mon abonnement", "resil.desc": "Tu peux mettre fin à ton abonnement à tout moment, sans frais et sans te justifier.", "resil.cta": "Résilier mon abonnement", "resil.recapTitle": "Récapitulatif avant résiliation", "resil.recapContrat": "Contrat : abonnement {f}.", "resil.recapFin": "Ton accès reste ouvert jusqu'au {d}. Aucun prélèvement après cette date.", "resil.recapFinInconnue": "Ton accès reste ouvert jusqu'à la fin de la période déjà payée. Aucun prélèvement ensuite.", "resil.recapEffets": "Ensuite, ton compte passe au palier gratuit : rien n'est effacé, tes activités continuent d'être synchronisées.", "resil.recapEmail": "Une confirmation te sera envoyée par e-mail à {email}.", "resil.confirm": "Confirmer la résiliation", "resil.sending": "Envoi…", "resil.ok": "C'est fait : ta résiliation est enregistrée.", "resil.okFin": "Ton accès reste ouvert jusqu'au {d}, sans aucun prélèvement ensuite.", "resil.okEmail": "Une confirmation part par e-mail à {email}.", "resil.err": "Ta résiliation n'a pas pu être enregistrée. Réessaie dans un instant, ou écris-nous à {email}.", "resil.retour": "Retour", "resil.store": "Abonnement souscrit dans l'application iOS ou Android ? Il se résilie dans la gestion des abonnements de ton compte : sur iPhone, Réglages → ton nom → Abonnements ; sur Android, Play Store → ta photo → Paiements et abonnements → Abonnements.",
     "retr.title": "Droit de rétractation", "retr.descEssaiStore": "Tu as commencé ton essai gratuit le {d} dans l'application. Tu peux renoncer au contrat jusqu'au {fin} inclus, sans te justifier : rien n'a été prélevé.", "retr.okEssaiApple": "Rien n'a été prélevé : il n'y a rien à rembourser. Pour ne pas être prélevé, arrête le renouvellement dans la section « Gérer les abonnements » des réglages de ton compte Apple, au moins 24 heures avant la fin de l'essai.", "retr.okEssaiStore": "Rien n'a été prélevé : il n'y a rien à rembourser. Pour ne pas être prélevé à la fin de l'essai, arrête le renouvellement dans la gestion des abonnements de ton compte.", "retr.descStore": "Tu as souscrit ton abonnement le {d} dans l'application. Tu peux y renoncer jusqu'au {fin} inclus, sans te justifier. Le paiement a été encaissé par la boutique d'applications : l'accusé de réception te dira comment être remboursé, et ce qu'il faut faire sans attendre.", "retr.okStore": "Ta demande est enregistrée. Lis l'accusé de réception dès aujourd'hui : il te dit comment être remboursé.", "retr.desc": "Tu as souscrit ton abonnement le {d}. Tu peux y renoncer jusqu'au {fin} inclus, sans te justifier : tu paies seulement la part du service déjà fournie, le reste t'est remboursé.", "retr.cta": "Renoncer au contrat ici", "retr.formTitle": "Confirmer ta rétractation", "retr.nom": "Ton nom et prénom", "retr.contrat": "Contrat concerné : abonnement {f}, souscrit le {d}.", "retr.accuse": "L'accusé de réception sera envoyé à {email}.", "retr.confirm": "Confirmer ma rétractation", "retr.sending": "Envoi…", "retr.ok": "C'est fait : ta rétractation est enregistrée. Un accusé de réception vient de partir à {email}.", "retr.okSansAccuse": "C'est fait : ta rétractation est enregistrée. L'accusé de réception n'a pas pu partir à {email} : fais une capture de cet écran, et écris-nous à {contact} pour le recevoir.", "retr.okApple": "Pour être remboursé, demande-le aussi à Apple aujourd'hui même, depuis l'historique des achats de ton compte Apple ou en écrivant à rightofwithdrawal@apple.com : envoie ta demande avant la fin des 14 jours qui suivent la réception du reçu d'Apple.", "retr.okRembourse": "Remboursement : {m}, sous 14 jours au plus tard, sur ton moyen de paiement.", "retr.okRien": "Rien n'avait été prélevé : il n'y a rien à rembourser.", "retr.okManuel": "La part non utilisée de ton paiement te sera remboursée sous 14 jours au plus tard.", "retr.err": "La demande n'a pas pu être envoyée. Réessaie dans un instant, ou écris-nous à {email}.",
-    "t.saveErr": "Erreur lors de la sauvegarde", "t.saveOk": "Profil mis à jour", "t.uploadErr": "Erreur lors de l'upload", "t.photoOk": "Photo de profil mise à jour", "t.netErr": "Erreur réseau", "t.goalsSql": "Objectifs pas encore activés — lance le SQL fourni dans Supabase.", "t.createErr": "Erreur lors de la création", "t.goalAdd": "Objectif ajouté", "t.goalDel": "Objectif supprimé", "t.addErr": "Erreur lors de l'ajout", "t.shoeAdd": "Chaussure ajoutée", "t.shoeDel": "Chaussure retirée du garage", "t.exportOk": "Tes données ont été exportées (JSON).", "t.exportErr": "Export impossible, réessaie.",
+    "t.saveErr": "Erreur lors de la sauvegarde", "t.saveOk": "Profil mis à jour", "t.uploadErr": "Erreur lors de l'upload", "t.photoOk": "Photo de profil mise à jour", "t.netErr": "Erreur réseau", "t.goalsSql": "Les objectifs ne sont pas disponibles pour le moment. Réessaie plus tard.", "t.createErr": "Erreur lors de la création", "t.goalAdd": "Objectif ajouté", "t.goalDel": "Objectif supprimé", "t.addErr": "Erreur lors de l'ajout", "t.shoeAdd": "Chaussure ajoutée", "t.shoeDel": "Chaussure retirée du garage", "t.exportOk": "Tes données ont été exportées (JSON).", "t.exportErr": "Export impossible, réessaie.",
   },
   en: {
     "tab.profile": "Profile", "tab.goals": "Goals", "tab.performance": "Performance", "tab.shoes": "Shoes", "tab.subscription": "Subscription",
@@ -93,7 +106,7 @@ const P: Record<string, Record<string, string>> = {
     "pi.title": "Personal information",
     "photo.title": "Profile photo", "photo.hint": "JPG, PNG, WebP · max 5 MB", "photo.uploading": "Uploading…", "photo.change": "Change photo",
     "f.name": "Full name", "f.age": "Age", "t.ageMin": "Pacevo is for adults only: age must be 18 or over.", "f.height": "Height (cm)", "f.weight": "Weight (kg)", "f.lang": "Language", "f.bio": "Short bio", "f.bioPh": "Passionate trail runner, UTMB 2027 goal…", "f.warmup": "⏱️ Usual warm-up", "f.cooldown": "Usual cool-down", "f.wcHint": "Sets the warm-up and cool-down (easy heart rate, Z1) of the sessions sent to your watch. The main set keeps its exact paces.", "f.longMode": "Long sessions", "f.longRun": "Running", "f.longBike": "Cycling", "f.longHint": "Many pros swap the long run for cycling: same aerobic volume, no impact. Your coach and the AI adapt automatically.",
-    "f.exp": "Running experience", "f.exp0": "< 1 year", "f.exp1": "1 year", "f.exp2": "2 years", "f.exp4": "3-5 years", "f.exp8": "6-10 years", "f.exp12": "10+ years", "f.expHint": "Your heart adapts in weeks, your tendons in years. The AI coach uses this to cap training load and prevent overuse injuries.", "f.terr": "Usual terrain", "f.terrHint": "On sand or in the mountains, pace per km means nothing: your coach switches to heart rate and duration.", "f.elev": "Relationship with elevation", "f.elevEvite": "I avoid it", "f.elevModere": "Moderate", "f.elevAime": "I enjoy it", "f.elevSpec": "My terrain", "f.elevHint": "Sets how much hill work and vertical gain your weeks contain.",
+    "f.exp": "Running experience", "f.exp0": "< 1 year", "f.exp1": "1 year", "f.exp2": "2 years", "f.exp4": "3-5 years", "f.exp8": "6-10 years", "f.exp12": "10+ years", "f.expHint": "Your heart adapts in weeks, your tendons in years. Your plan uses this to cap training load and prevent overuse injuries.", "f.terr": "Usual terrain", "f.terrHint": "On sand or in the mountains, pace per km means nothing: your coach switches to heart rate and duration.", "f.elev": "Relationship with elevation", "f.elevEvite": "I avoid it", "f.elevModere": "Moderate", "f.elevAime": "I enjoy it", "f.elevSpec": "My terrain", "f.elevHint": "Sets how much hill work and vertical gain your weeks contain.",
     "f.q30": "Can you run for 30 minutes without stopping?", "f.q30Oui": "Yes", "f.q30Non": "Not yet", "f.q30Hint": "“Not yet”: your plan follows the walk/run programme, with no VO2max test, until you run 30 minutes non-stop.",
     "f.dpw": "Runs per week", "f.dpwHint": "A plan you can't follow is worthless: your coach will never exceed this number.", "f.days": "Available days", "f.daysHint": "Untick the days when running is impossible.", "f.dayShort": "S,M,T,W,T,F,S",
     "h.title": "Health & history", "h.sub": "Private. Used by your AI coach to never prescribe a session that could put you at risk.", "h.cond": "Conditions", "h.inj": "Recurring injury areas", "h.notes": "Anything else we should know?", "h.notesPh": "Current medication, surgery, doctor's restriction…", "h.disc": "Pacevo is not a substitute for medical advice. When in doubt, consult a healthcare professional.",
@@ -103,12 +116,19 @@ const P: Record<string, Record<string, string>> = {
     "double.title": "Two sessions a day", "double.checking": "Checking your volume and form…", "double.checkFail": "Cannot check right now — the setting is saved, and the coach will apply its own criteria.", "double.ok": "All set: the coach may split an easy run in two as soon as it helps.", "double.blocked": "Saved, but the coach will not double yet:", "double.kept": "Your setting is kept: as soon as this is cleared, the plan will split on its own.", "double.noThreshold": "Double THRESHOLD (Norwegian method) is out of reach for now:", "double.hint": "The coach may split an easy run in two (morning + evening) when your volume justifies it. Same volume, better absorbed — it will tell you what is missing until then.", "privacy.lien": "Privacy controls", "privacy.lienHint": "Public or private account, who sees your activities, blocked accounts.", "privacy.private": "Private account", "privacy.privateHint": "Every new follower sends you a request; until you accept, they only see your name and photo. Only your friends (you follow each other) can comment.", "privacy.publicHint": "Anyone can comment on the posts you make visible.",
     "double.seuilTitle": "Norwegian method: double threshold", "double.seuilHint": "Two days a week with two threshold sessions (morning and evening), both below threshold. For high mileage only: the coach checks your volume and experience.", "double.seuilOk": "The coach will set two double-threshold days a week, whenever your freshness allows (no taper, no recovery).",
     "guard.title": "Your coach eases off when you're tired", "guard.desc": "This is not a setting to switch on. As soon as your HRV drops, you report a pain, your perceived effort climbs or your load rises too fast, the coach takes intensity out of the week — for everyone, at every replanning.", "guard.voir": "See why in your calendar →",
-    "gdpr.title": "Data & privacy", "gdpr.desc": "Under GDPR, you can retrieve all your data at any time.", "gdpr.export": "Export my data (JSON)", "gdpr.exporting": "Exporting…", "gdpr.privacy": "Privacy policy", "gdpr.delPre": "To delete your account and all your data, email ", "gdpr.delPost": " — deletion within 30 days.",
+    "gdpr.title": "Data & privacy", "gdpr.desc": "Under GDPR, you can retrieve all your data at any time.", "gdpr.export": "Export my data (JSON)", "gdpr.exporting": "Exporting…", "gdpr.privacy": "Privacy policy", "gdpr.delPre": "To delete your account and all your data yourself, go to ", "gdpr.delLien": "Settings › Account", "gdpr.delPost": " (deleted immediately).",
     "goals.title": "My goals", "goals.summary": "{a} ongoing · {b} achieved", "goals.new": "New goal", "goals.type": "Type", "goals.name": "Name", "goals.namePhRace": "Paris Marathon 2027", "goals.namePhOther": "Weekly goal", "goals.targetVal": "Target value ({unit})", "goals.targetValPh": "42.2", "goals.targetDate": "Target date", "goals.create": "Create goal", "goals.emptyTitle": "No goal set", "goals.emptyDesc": "Set yourself a target race, a weekly volume…", "goals.achieved": "Achieved ✓", "goals.past": "Past", "goals.context": "Current context", "goals.ctxMonth": "km this month", "goals.ctxYear": "km this year", "goals.ctxStreak": "days in a row",
     "gt.race": "Target race", "gt.weekly": "Weekly km", "gt.monthly": "Monthly km", "gt.pace": "Target pace", "gt.weight": "Target weight",
     "perf.title": "Performance data", "perf.vma": "vVO2max", "perf.maxHr": "Max HR", "perf.restHr": "Resting HR", "perf.lt": "Lactate threshold",
     "perf.vmaWarn": "vVO2max estimated from your best sessions (no test on record). Take a vVO2max test for exact paces and predictions.",
     "perf.vmaWarnSansTest": "vVO2max estimated from your sessions, with no measurement on record.",
+    "perf.testPerime.age": "Your MAS test of {d} is more than {n} days old: it no longer sets your paces.",
+    "perf.testPerime.arret": "Your MAS test of {d} predates your last break: it no longer sets your paces.",
+    "perf.testPerime.blessure": "Your MAS test of {d} predates your last reported pain: it no longer sets your paces.",
+    "perf.testPerime.sans-date": "Your MAS test has no date: it no longer sets your paces.",
+    "perf.refaisTest": "Take a new MAS test to reset them.",
+    "perf.testApresDouleur": "A new test will be offered once the pain has gone.",
+    "perf.aRemesurer": "MAS to be measured again: since your comeback, no session has measured your fitness yet.",
     "perf.emptyDescSansTest": "Your sessions can't estimate your vVO2max yet.",
     "perf.predDescTestSansTest": "Estimated from your recorded vVO2max.",
     "perf.predDescSessSansTest": "Estimated from your vVO2max (your recent sessions).",
@@ -125,7 +145,7 @@ const P: Record<string, Record<string, string>> = {
     "sub.renouvelle": "Next charge on {d}", "sub.annule": "Cancelled — your access stays open until {d}", "sub.essaiApple": "Free trial until {d}: to avoid being charged, cancel at least 24 hours before.", "sub.renouvelleApple": "Renews on {d} (Apple may charge up to 24 hours before).", "sub.essaiStore": "Free trial until {d}", "sub.renouvelleStore": "Renews on {d}", "sub.essai": "Free trial until {d}, nothing charged before then", "sub.echec": "Your last payment failed. Update your card to keep your access.", "sub.manage": "Manage my subscription", "sub.manageDesc": "Switch plan, move to yearly billing, update your card, download invoices or cancel.", "sub.manageCta": "Open my billing portal", "sub.manageOpening": "Opening…", "sub.manageErr": "Could not open the billing portal. Try again in a moment.", "sub.cancelNote": "If you cancel, your access stays open until the end of the period you already paid for — nothing is charged after that.", "sub.secure": "Payments and billing handled by Stripe. Pacevo never sees your card number.", "sub.goPro": "Upgrade to Starter or Premium", "sub.unlock": "Unlock the AI module", "sub.perMonth": "/mo", "sub.yearly": "{an}/yr · {mois} months free", "sub.trial": "See the plans: {n} trial days left", "sub.voir": "See the plans", "sub.venteFermee": "Paid subscriptions are not open yet. Your free account remains available.",
     "resil.title": "Cancel my subscription", "resil.desc": "You can end your subscription at any time, free of charge and without giving a reason.", "resil.cta": "Cancel my subscription", "resil.recapTitle": "Summary before cancelling", "resil.recapContrat": "Contract: {f} subscription.", "resil.recapFin": "Your access stays open until {d}. Nothing is charged after that date.", "resil.recapFinInconnue": "Your access stays open until the end of the period already paid for. Nothing is charged after that.", "resil.recapEffets": "After that, your account moves to the free tier: nothing is deleted and your activities keep syncing.", "resil.recapEmail": "A confirmation will be emailed to {email}.", "resil.confirm": "Confirm cancellation", "resil.sending": "Sending…", "resil.ok": "Done: your cancellation is recorded.", "resil.okFin": "Your access stays open until {d}, with nothing charged after that.", "resil.okEmail": "A confirmation is on its way to {email}.", "resil.err": "Your cancellation could not be recorded. Try again in a moment, or write to us at {email}.", "resil.retour": "Back", "resil.store": "Subscribed in the iOS or Android app? You cancel it in your account's subscription settings: on iPhone, Settings → your name → Subscriptions; on Android, Play Store → your photo → Payments & subscriptions → Subscriptions.",
     "retr.title": "Right of withdrawal", "retr.descEssaiStore": "You started your free trial on {d} in the app. You can withdraw from the contract until {fin} inclusive, without giving a reason: nothing has been charged.", "retr.okEssaiApple": "Nothing has been charged: there is nothing to refund. To avoid being charged, stop the renewal in the subscription management section of your Apple account settings at least 24 hours before the trial ends.", "retr.okEssaiStore": "Nothing has been charged: there is nothing to refund. To avoid being charged when the trial ends, stop the renewal in your account's subscription settings.", "retr.descStore": "You took out your subscription on {d} in the app. You can withdraw until {fin} inclusive, without giving a reason. The payment was collected by the app store: the acknowledgement will tell you how to get your refund, and what to do without delay.", "retr.okStore": "Your request is recorded. Read the acknowledgement today: it tells you how to get your refund.", "retr.desc": "You took out your subscription on {d}. You can withdraw until {fin} inclusive, without giving a reason: you only pay for the part of the service already provided, the rest is refunded.", "retr.cta": "Withdraw from contract here", "retr.formTitle": "Confirm your withdrawal", "retr.nom": "Your full name", "retr.contrat": "Contract concerned: {f} subscription, taken out on {d}.", "retr.accuse": "The acknowledgement will be sent to {email}.", "retr.confirm": "Confirm my withdrawal", "retr.sending": "Sending…", "retr.ok": "Done: your withdrawal is recorded. An acknowledgement has just been sent to {email}.", "retr.okSansAccuse": "Done: your withdrawal is recorded. The acknowledgement could not be sent to {email}: take a screenshot of this screen, and write to us at {contact} to receive it.", "retr.okApple": "To get your refund, also ask Apple today, from the purchase history of your Apple account or by writing to rightofwithdrawal@apple.com: send your request before the end of the 14 days after you receive Apple's receipt.", "retr.okRembourse": "Refund: {m}, within 14 days at the latest, to your payment method.", "retr.okRien": "Nothing had been charged: there is nothing to refund.", "retr.okManuel": "The unused part of your payment will be refunded within 14 days at the latest.", "retr.err": "The request could not be sent. Try again in a moment, or write to us at {email}.",
-    "t.saveErr": "Error while saving", "t.saveOk": "Profile updated", "t.uploadErr": "Upload error", "t.photoOk": "Profile photo updated", "t.netErr": "Network error", "t.goalsSql": "Goals not enabled yet — run the provided SQL in Supabase.", "t.createErr": "Error while creating", "t.goalAdd": "Goal added", "t.goalDel": "Goal deleted", "t.addErr": "Error while adding", "t.shoeAdd": "Shoe added", "t.shoeDel": "Shoe removed from garage", "t.exportOk": "Your data has been exported (JSON).", "t.exportErr": "Export failed, try again.",
+    "t.saveErr": "Error while saving", "t.saveOk": "Profile updated", "t.uploadErr": "Upload error", "t.photoOk": "Profile photo updated", "t.netErr": "Network error", "t.goalsSql": "Goals are not available right now. Try again later.", "t.createErr": "Error while creating", "t.goalAdd": "Goal added", "t.goalDel": "Goal deleted", "t.addErr": "Error while adding", "t.shoeAdd": "Shoe added", "t.shoeDel": "Shoe removed from garage", "t.exportOk": "Your data has been exported (JSON).", "t.exportErr": "Export failed, try again.",
   },
   de: {
     "tab.profile": "Profil", "tab.goals": "Ziele", "tab.performance": "Leistung", "tab.shoes": "Schuhe", "tab.subscription": "Abo",
@@ -137,7 +157,7 @@ const P: Record<string, Record<string, string>> = {
     "pi.title": "Persönliche Daten",
     "photo.title": "Profilbild", "photo.hint": "JPG, PNG, WebP · max. 5 MB", "photo.uploading": "Hochladen…", "photo.change": "Bild ändern",
     "f.name": "Vollständiger Name", "f.age": "Alter", "t.ageMin": "Pacevo ist nur für Volljährige: Das Alter muss mindestens 18 Jahre betragen.", "f.height": "Größe (cm)", "f.weight": "Gewicht (kg)", "f.lang": "Sprache", "f.bio": "Kurz-Bio", "f.bioPh": "Begeisterter Trailrunner, Ziel UTMB 2027…", "f.warmup": "⏱️ Übliches Aufwärmen", "f.cooldown": "Übliches Auslaufen", "f.wcHint": "Legt Aufwärmen und Auslaufen (lockere Herzfrequenz, Z1) der an deine Uhr gesendeten Einheiten fest. Der Hauptteil behält seine genauen Tempi.", "f.longMode": "Lange Einheiten", "f.longRun": "Laufen", "f.longBike": "Radfahren", "f.longHint": "Viele Profis ersetzen den langen Lauf durch Radfahren: gleiches aerobes Volumen, ohne Belastung. Dein Coach und die KI passen sich automatisch an.",
-    "f.exp": "Lauferfahrung", "f.exp0": "< 1 Jahr", "f.exp1": "1 Jahr", "f.exp2": "2 Jahre", "f.exp4": "3-5 Jahre", "f.exp8": "6-10 Jahre", "f.exp12": "10+ Jahre", "f.expHint": "Dein Herz passt sich in Wochen an, deine Sehnen in Jahren. Der KI-Coach begrenzt damit die Belastung und beugt Überlastungsverletzungen vor.", "f.terr": "Übliches Terrain", "f.terrHint": "Auf Sand oder im Gebirge sagt das Tempo pro km nichts aus: Dein Coach steuert über Herzfrequenz und Dauer.", "f.elev": "Verhältnis zu Höhenmetern", "f.elevEvite": "Ich meide sie", "f.elevModere": "Moderat", "f.elevAime": "Mag ich", "f.elevSpec": "Mein Terrain", "f.elevHint": "Bestimmt den Anteil an Bergläufen und Höhenmetern in deinen Wochen.",
+    "f.exp": "Lauferfahrung", "f.exp0": "< 1 Jahr", "f.exp1": "1 Jahr", "f.exp2": "2 Jahre", "f.exp4": "3-5 Jahre", "f.exp8": "6-10 Jahre", "f.exp12": "10+ Jahre", "f.expHint": "Dein Herz passt sich in Wochen an, deine Sehnen in Jahren. Dein Plan begrenzt damit die Belastung und beugt Überlastungsverletzungen vor.", "f.terr": "Übliches Terrain", "f.terrHint": "Auf Sand oder im Gebirge sagt das Tempo pro km nichts aus: Dein Coach steuert über Herzfrequenz und Dauer.", "f.elev": "Verhältnis zu Höhenmetern", "f.elevEvite": "Ich meide sie", "f.elevModere": "Moderat", "f.elevAime": "Mag ich", "f.elevSpec": "Mein Terrain", "f.elevHint": "Bestimmt den Anteil an Bergläufen und Höhenmetern in deinen Wochen.",
     "f.q30": "Kannst du 30 Minuten am Stück laufen?", "f.q30Oui": "Ja", "f.q30Non": "Noch nicht", "f.q30Hint": "„Noch nicht“: Dein Plan folgt dem Geh-Lauf-Programm, ohne VMA-Test, bis du 30 Minuten am Stück läufst.",
     "f.dpw": "Läufe pro Woche", "f.dpwHint": "Ein Plan, dem du nicht folgen kannst, ist wertlos: Dein Coach überschreitet diese Zahl nie.", "f.days": "Verfügbare Tage", "f.daysHint": "Hake die Tage ab, an denen Laufen unmöglich ist.", "f.dayShort": "S,M,D,M,D,F,S",
     "h.title": "Gesundheit & Vorgeschichte", "h.sub": "Privat. Dein KI-Coach nutzt dies, um dir nie eine riskante Einheit zu verordnen.", "h.cond": "Erkrankungen", "h.inj": "Wiederkehrende Verletzungsbereiche", "h.notes": "Sonst noch etwas?", "h.notesPh": "Laufende Medikation, Operation, ärztliche Einschränkung…", "h.disc": "Pacevo ersetzt keine ärztliche Beratung. Im Zweifel wende dich an medizinisches Fachpersonal.",
@@ -147,12 +167,19 @@ const P: Record<string, Record<string, string>> = {
     "double.title": "Zwei Einheiten pro Tag", "double.checking": "Umfang und Form werden geprüft…", "double.checkFail": "Prüfung derzeit nicht möglich — die Einstellung ist gespeichert, der Coach wendet seine eigenen Kriterien an.", "double.ok": "Passt: Der Coach kann einen lockeren Lauf teilen, sobald es sinnvoll ist.", "double.blocked": "Gespeichert, aber der Coach verdoppelt noch nicht:", "double.kept": "Deine Einstellung bleibt erhalten: Sobald das erfüllt ist, teilt sich der Plan von selbst.", "double.noThreshold": "Doppelte SCHWELLE (norwegische Methode) ist vorerst außer Reichweite:", "double.hint": "Der Coach kann einen lockeren Lauf teilen (morgens + abends), wenn dein Umfang es rechtfertigt. Gleicher Umfang, besser verkraftet — bis dahin sagt er dir, was fehlt.", "privacy.lien": "Privatsphäre-Einstellungen", "privacy.lienHint": "Öffentliches oder privates Konto, wer deine Aktivitäten sieht, blockierte Konten.", "privacy.private": "Privates Konto", "privacy.privateHint": "Jeder neue Follower schickt dir eine Anfrage; ohne deine Zustimmung sieht er nur Name und Foto. Nur deine Freunde (ihr folgt euch gegenseitig) können kommentieren.", "privacy.publicHint": "Jede Person kann die Beiträge kommentieren, die du sichtbar machst.",
     "double.seuilTitle": "Norwegische Methode: doppelte Schwelle", "double.seuilHint": "Zwei Tage pro Woche mit zwei Schwelleneinheiten (morgens und abends), beide unter der Schwelle. Nur für hohe Umfänge: Der Coach prüft deinen Umfang und deine Erfahrung.", "double.seuilOk": "Der Coach plant zwei Tage mit doppelter Schwelle pro Woche, sobald deine Frische es erlaubt (kein Tapering, keine Erholung).",
     "guard.title": "Dein Coach nimmt Tempo raus, wenn du müde bist", "guard.desc": "Das ist keine Option zum Einschalten. Sobald deine HRV sinkt, du Schmerzen meldest, dein Empfinden steigt oder deine Belastung zu schnell wächst, nimmt der Coach Intensität aus der Woche — bei allen, bei jeder Neuplanung.", "guard.voir": "Im Kalender nachlesen, warum →",
-    "gdpr.title": "Daten & Datenschutz", "gdpr.desc": "Gemäß DSGVO kannst du jederzeit alle deine Daten abrufen.", "gdpr.export": "Meine Daten exportieren (JSON)", "gdpr.exporting": "Export…", "gdpr.privacy": "Datenschutzerklärung", "gdpr.delPre": "Um dein Konto und alle Daten zu löschen, schreibe an ", "gdpr.delPost": " — Löschung innerhalb von 30 Tagen.",
+    "gdpr.title": "Daten & Datenschutz", "gdpr.desc": "Gemäß DSGVO kannst du jederzeit alle deine Daten abrufen.", "gdpr.export": "Meine Daten exportieren (JSON)", "gdpr.exporting": "Export…", "gdpr.privacy": "Datenschutzerklärung", "gdpr.delPre": "Um dein Konto und alle deine Daten selbst zu löschen, öffne ", "gdpr.delLien": "Einstellungen › Konto", "gdpr.delPost": " (sofortige Löschung).",
     "goals.title": "Meine Ziele", "goals.summary": "{a} laufend · {b} erreicht", "goals.new": "Neues Ziel", "goals.type": "Typ", "goals.name": "Name", "goals.namePhRace": "Marathon Paris 2027", "goals.namePhOther": "Wochenziel", "goals.targetVal": "Zielwert ({unit})", "goals.targetValPh": "42.2", "goals.targetDate": "Zieldatum", "goals.create": "Ziel erstellen", "goals.emptyTitle": "Kein Ziel festgelegt", "goals.emptyDesc": "Setze dir ein Zielrennen, ein Wochenvolumen…", "goals.achieved": "Erreicht ✓", "goals.past": "Vorbei", "goals.context": "Aktueller Kontext", "goals.ctxMonth": "km diesen Monat", "goals.ctxYear": "km dieses Jahr", "goals.ctxStreak": "Tage in Folge",
     "gt.race": "Zielrennen", "gt.weekly": "Wochen-km", "gt.monthly": "Monats-km", "gt.pace": "Zieltempo", "gt.weight": "Zielgewicht",
     "perf.title": "Leistungsdaten", "perf.vma": "vVO2max", "perf.maxHr": "Max. Puls", "perf.restHr": "Ruhepuls", "perf.lt": "Laktatschwelle",
     "perf.vmaWarn": "vVO2max aus deinen besten Einheiten geschätzt (kein Test gespeichert). Mach einen vVO2max-Test für exakte Tempi und Prognosen.",
     "perf.vmaWarnSansTest": "vVO2max aus deinen Einheiten geschätzt, ohne gespeicherte Messung.",
+    "perf.testPerime.age": "Dein vVO2max-Test vom {d} ist älter als {n} Tage: er bestimmt deine Tempi nicht mehr.",
+    "perf.testPerime.arret": "Dein vVO2max-Test vom {d} liegt vor deiner letzten Pause: er bestimmt deine Tempi nicht mehr.",
+    "perf.testPerime.blessure": "Dein vVO2max-Test vom {d} liegt vor deinem zuletzt gemeldeten Schmerz: er bestimmt deine Tempi nicht mehr.",
+    "perf.testPerime.sans-date": "Dein vVO2max-Test hat kein Datum: er bestimmt deine Tempi nicht mehr.",
+    "perf.refaisTest": "Mach einen neuen vVO2max-Test, um sie neu einzustellen.",
+    "perf.testApresDouleur": "Ein neuer Test wird dir vorgeschlagen, sobald der Schmerz vorbei ist.",
+    "perf.aRemesurer": "vVO2max neu zu messen: seit deinem Wiedereinstieg hat noch keine Einheit deine Form gemessen.",
     "perf.emptyDescSansTest": "Deine Einheiten erlauben noch keine Schätzung deiner vVO2max.",
     "perf.predDescTestSansTest": "Geschätzt aus deiner gespeicherten vVO2max.",
     "perf.predDescSessSansTest": "Geschätzt aus deiner vVO2max (deine letzten Einheiten).",
@@ -169,7 +196,7 @@ const P: Record<string, Record<string, string>> = {
     "sub.renouvelle": "Nächste Abbuchung am {d}", "sub.annule": "Gekündigt — dein Zugang bleibt bis zum {d}", "sub.essaiApple": "Kostenlos testen bis {d}: Damit nichts abgebucht wird, kündige mindestens 24 Stunden vorher.", "sub.renouvelleApple": "Verlängerung am {d} (Apple kann bis zu 24 Stunden vorher abbuchen).", "sub.essaiStore": "Kostenlos testen bis {d}", "sub.renouvelleStore": "Verlängerung am {d}", "sub.essai": "Kostenlos testen bis {d}, vorher wird nichts abgebucht", "sub.echec": "Deine letzte Zahlung ist fehlgeschlagen. Aktualisiere deine Karte, um den Zugang zu behalten.", "sub.manage": "Abo verwalten", "sub.manageDesc": "Tarif wechseln, auf Jahreszahlung umstellen, Karte aktualisieren, Rechnungen laden oder kündigen.", "sub.manageCta": "Rechnungsbereich öffnen", "sub.manageOpening": "Wird geöffnet…", "sub.manageErr": "Der Rechnungsbereich lässt sich nicht öffnen. Versuch es gleich noch einmal.", "sub.cancelNote": "Bei einer Kündigung bleibt dein Zugang bis zum Ende des bereits bezahlten Zeitraums bestehen — danach wird nichts mehr abgebucht.", "sub.secure": "Zahlung und Abrechnung über Stripe. Pacevo sieht deine Kartennummer nie.", "sub.goPro": "Auf Starter oder Premium wechseln", "sub.unlock": "KI-Modul freischalten", "sub.perMonth": "/Monat", "sub.yearly": "{an}/Jahr · {mois} Monate geschenkt", "sub.trial": "Tarife ansehen: noch {n} Testtage", "sub.voir": "Tarife ansehen", "sub.venteFermee": "Kostenpflichtige Abos sind noch nicht verfügbar. Dein Gratis-Konto bleibt dir erhalten.",
     "resil.title": "Mein Abo kündigen", "resil.desc": "Du kannst dein Abo jederzeit kündigen, kostenlos und ohne Begründung.", "resil.cta": "Mein Abo kündigen", "resil.recapTitle": "Zusammenfassung vor der Kündigung", "resil.recapContrat": "Vertrag: {f}-Abo.", "resil.recapFin": "Dein Zugang bleibt bis zum {d} offen. Danach wird nichts mehr abgebucht.", "resil.recapFinInconnue": "Dein Zugang bleibt bis zum Ende des bereits bezahlten Zeitraums offen. Danach wird nichts mehr abgebucht.", "resil.recapEffets": "Danach wechselt dein Konto auf die Gratis-Stufe: Nichts wird gelöscht, deine Aktivitäten werden weiter synchronisiert.", "resil.recapEmail": "Eine Bestätigung wird per E-Mail an {email} gesendet.", "resil.confirm": "Kündigung bestätigen", "resil.sending": "Wird gesendet…", "resil.ok": "Erledigt: Deine Kündigung ist erfasst.", "resil.okFin": "Dein Zugang bleibt bis zum {d} offen, danach wird nichts mehr abgebucht.", "resil.okEmail": "Eine Bestätigung ist unterwegs an {email}.", "resil.err": "Deine Kündigung konnte nicht erfasst werden. Versuch es gleich noch einmal oder schreib uns an {email}.", "resil.retour": "Zurück", "resil.store": "In der iOS- oder Android-App abonniert? Du kündigst in der Abo-Verwaltung deines Kontos: auf dem iPhone Einstellungen → dein Name → Abonnements; auf Android Play Store → dein Profilbild → Zahlungen und Abos → Abos.",
     "retr.title": "Widerrufsrecht", "retr.descEssaiStore": "Du hast deine kostenlose Testphase am {d} in der App begonnen. Du kannst den Vertrag bis einschließlich {fin} ohne Angabe von Gründen widerrufen: Es wurde nichts abgebucht.", "retr.okEssaiApple": "Es wurde nichts abgebucht: Es gibt nichts zu erstatten. Damit nichts abgebucht wird, stoppe die Verlängerung in der Abo-Verwaltung in den Einstellungen deines Apple-Kontos mindestens 24 Stunden vor dem Ende der Testphase.", "retr.okEssaiStore": "Es wurde nichts abgebucht: Es gibt nichts zu erstatten. Damit am Ende der Testphase nichts abgebucht wird, stoppe die Verlängerung in der Abo-Verwaltung deines Kontos.", "retr.descStore": "Du hast dein Abo am {d} in der App abgeschlossen. Du kannst es bis einschließlich {fin} ohne Angabe von Gründen widerrufen. Die Zahlung hat der App-Store eingezogen: Die Eingangsbestätigung erklärt dir, wie du deine Erstattung erhältst und was du sofort tun solltest.", "retr.okStore": "Dein Antrag ist gespeichert. Lies die Eingangsbestätigung noch heute: Sie erklärt dir, wie du deine Erstattung erhältst.", "retr.desc": "Du hast dein Abo am {d} abgeschlossen. Du kannst es bis einschließlich {fin} ohne Angabe von Gründen widerrufen: Du zahlst nur den bereits erbrachten Teil der Leistung, der Rest wird erstattet.", "retr.cta": "Vertrag hier widerrufen", "retr.formTitle": "Widerruf bestätigen", "retr.nom": "Dein vollständiger Name", "retr.contrat": "Betroffener Vertrag: {f}-Abo, abgeschlossen am {d}.", "retr.accuse": "Die Eingangsbestätigung wird an {email} gesendet.", "retr.confirm": "Widerruf bestätigen", "retr.sending": "Wird gesendet…", "retr.ok": "Erledigt: Dein Widerruf ist erfasst. Eine Eingangsbestätigung wurde gerade an {email} gesendet.", "retr.okSansAccuse": "Erledigt: Dein Widerruf ist erfasst. Die Eingangsbestätigung konnte nicht an {email} gesendet werden: Mach ein Bildschirmfoto davon und schreib uns an {contact}, um sie zu erhalten.", "retr.okApple": "Für die Erstattung wende dich noch heute auch an Apple, über den Kaufverlauf deines Apple-Kontos oder per E-Mail an rightofwithdrawal@apple.com: Sende deinen Antrag vor Ablauf von 14 Tagen nach Erhalt der Quittung von Apple ab.", "retr.okRembourse": "Erstattung: {m}, spätestens innerhalb von 14 Tagen, auf dein Zahlungsmittel.", "retr.okRien": "Es war nichts abgebucht: Es gibt nichts zu erstatten.", "retr.okManuel": "Der nicht genutzte Teil deiner Zahlung wird spätestens innerhalb von 14 Tagen erstattet.", "retr.err": "Die Anfrage konnte nicht gesendet werden. Versuche es gleich noch einmal oder schreib uns an {email}.",
-    "t.saveErr": "Fehler beim Speichern", "t.saveOk": "Profil aktualisiert", "t.uploadErr": "Upload-Fehler", "t.photoOk": "Profilbild aktualisiert", "t.netErr": "Netzwerkfehler", "t.goalsSql": "Ziele noch nicht aktiviert — führe das bereitgestellte SQL in Supabase aus.", "t.createErr": "Fehler beim Erstellen", "t.goalAdd": "Ziel hinzugefügt", "t.goalDel": "Ziel gelöscht", "t.addErr": "Fehler beim Hinzufügen", "t.shoeAdd": "Schuh hinzugefügt", "t.shoeDel": "Schuh aus der Garage entfernt", "t.exportOk": "Deine Daten wurden exportiert (JSON).", "t.exportErr": "Export fehlgeschlagen, versuche es erneut.",
+    "t.saveErr": "Fehler beim Speichern", "t.saveOk": "Profil aktualisiert", "t.uploadErr": "Upload-Fehler", "t.photoOk": "Profilbild aktualisiert", "t.netErr": "Netzwerkfehler", "t.goalsSql": "Ziele sind gerade nicht verfügbar. Versuch es später erneut.", "t.createErr": "Fehler beim Erstellen", "t.goalAdd": "Ziel hinzugefügt", "t.goalDel": "Ziel gelöscht", "t.addErr": "Fehler beim Hinzufügen", "t.shoeAdd": "Schuh hinzugefügt", "t.shoeDel": "Schuh aus der Garage entfernt", "t.exportOk": "Deine Daten wurden exportiert (JSON).", "t.exportErr": "Export fehlgeschlagen, versuche es erneut.",
   },
   es: {
     "tab.profile": "Perfil", "tab.goals": "Objetivos", "tab.performance": "Rendimiento", "tab.shoes": "Zapatillas", "tab.subscription": "Suscripción",
@@ -181,7 +208,7 @@ const P: Record<string, Record<string, string>> = {
     "pi.title": "Información personal",
     "photo.title": "Foto de perfil", "photo.hint": "JPG, PNG, WebP · máx. 5 MB", "photo.uploading": "Subiendo…", "photo.change": "Cambiar foto",
     "f.name": "Nombre completo", "f.age": "Edad", "t.ageMin": "Pacevo es solo para mayores de edad: la edad debe ser de 18 años o más.", "f.height": "Altura (cm)", "f.weight": "Peso (kg)", "f.lang": "Idioma", "f.bio": "Bio corta", "f.bioPh": "Corredor de trail apasionado, objetivo UTMB 2027…", "f.warmup": "⏱️ Calentamiento habitual", "f.cooldown": "Vuelta a la calma habitual", "f.wcHint": "Fija el calentamiento y la vuelta a la calma (frecuencia cardíaca suave, Z1) de las sesiones enviadas a tu reloj. La parte principal mantiene sus ritmos exactos.", "f.longMode": "Sesiones largas", "f.longRun": "Corriendo", "f.longBike": "En bici", "f.longHint": "Muchos pros sustituyen la tirada larga por bici: mismo volumen aeróbico, sin impacto. Tu entrenador y la IA se adaptan automáticamente.",
-    "f.exp": "Antigüedad corriendo", "f.exp0": "< 1 año", "f.exp1": "1 año", "f.exp2": "2 años", "f.exp4": "3-5 años", "f.exp8": "6-10 años", "f.exp12": "10+ años", "f.expHint": "Tu corazón se adapta en semanas, tus tendones en años. El entrenador IA lo usa para limitar la carga y evitar lesiones por exceso.", "f.terr": "Terreno habitual", "f.terrHint": "En arena o en montaña, el ritmo por km no significa nada: tu entrenador pasa a frecuencia cardíaca y duración.", "f.elev": "Relación con el desnivel", "f.elevEvite": "Lo evito", "f.elevModere": "Moderado", "f.elevAime": "Me gusta", "f.elevSpec": "Mi terreno", "f.elevHint": "Define cuántas cuestas y desnivel tendrán tus semanas.",
+    "f.exp": "Antigüedad corriendo", "f.exp0": "< 1 año", "f.exp1": "1 año", "f.exp2": "2 años", "f.exp4": "3-5 años", "f.exp8": "6-10 años", "f.exp12": "10+ años", "f.expHint": "Tu corazón se adapta en semanas, tus tendones en años. Tu plan lo usa para limitar la carga y evitar lesiones por exceso.", "f.terr": "Terreno habitual", "f.terrHint": "En arena o en montaña, el ritmo por km no significa nada: tu entrenador pasa a frecuencia cardíaca y duración.", "f.elev": "Relación con el desnivel", "f.elevEvite": "Lo evito", "f.elevModere": "Moderado", "f.elevAime": "Me gusta", "f.elevSpec": "Mi terreno", "f.elevHint": "Define cuántas cuestas y desnivel tendrán tus semanas.",
     "f.q30": "¿Puedes correr 30 minutos sin parar?", "f.q30Oui": "Sí", "f.q30Non": "Todavía no", "f.q30Hint": "«Todavía no»: tu plan sigue el programa de caminar y correr, sin test de VMA, hasta que corras 30 minutos seguidos.",
     "f.dpw": "Carreras por semana", "f.dpwHint": "Un plan que no puedes seguir no sirve: tu entrenador nunca superará este número.", "f.days": "Días disponibles", "f.daysHint": "Desmarca los días en que correr es imposible.", "f.dayShort": "D,L,M,X,J,V,S",
     "h.title": "Salud y antecedentes", "h.sub": "Privado. Tu entrenador IA lo usa para no prescribirte nunca una sesión que te ponga en riesgo.", "h.cond": "Patologías", "h.inj": "Zonas de lesión recurrentes", "h.notes": "¿Algo más que debamos saber?", "h.notesPh": "Tratamiento en curso, operación, contraindicación médica…", "h.disc": "Pacevo no sustituye el consejo médico. Ante la duda, consulta a un profesional sanitario.",
@@ -191,12 +218,19 @@ const P: Record<string, Record<string, string>> = {
     "double.title": "Dos sesiones al día", "double.checking": "Comprobando tu volumen y tu forma…", "double.checkFail": "No se puede comprobar ahora — el ajuste está guardado y el entrenador aplicará sus criterios.", "double.ok": "Listo: el entrenador podrá dividir una tirada suave en cuanto sea útil.", "double.blocked": "Guardado, pero el entrenador aún no doblará:", "double.kept": "Tu ajuste se conserva: en cuanto se resuelva, el plan se dividirá solo.", "double.noThreshold": "El doble UMBRAL (método noruego) queda fuera de alcance por ahora:", "double.hint": "El entrenador podrá dividir una tirada suave en dos (mañana + tarde) cuando tu volumen lo justifique. Mismo volumen, mejor asimilado — hasta entonces te dirá qué falta.", "privacy.lien": "Controles de privacidad", "privacy.lienHint": "Cuenta pública o privada, quién ve tus actividades, cuentas bloqueadas.", "privacy.private": "Cuenta privada", "privacy.privateHint": "Cada nuevo seguidor te envía una solicitud; sin tu permiso, solo ve tu nombre y tu foto. Solo tus amigos (os seguís mutuamente) pueden comentar.", "privacy.publicHint": "Cualquiera puede comentar las publicaciones que hagas visibles.",
     "double.seuilTitle": "Método noruego: doble umbral", "double.seuilHint": "Dos días por semana con dos sesiones de umbral (mañana y tarde), ambas por debajo del umbral. Solo para grandes volúmenes: el entrenador comprueba tu volumen y tu experiencia.", "double.seuilOk": "El entrenador pondrá dos días de doble umbral por semana, en cuanto tu frescura lo permita (ni puesta a punto ni recuperación).",
     "guard.title": "Tu entrenador afloja cuando estás cansado", "guard.desc": "No es una opción que haya que activar. En cuanto tu VFC baja, señalas un dolor, tu sensación sube o tu carga crece demasiado rápido, el entrenador quita intensidad de la semana: para todos, en cada replanificación.", "guard.voir": "Ver por qué en el calendario →",
-    "gdpr.title": "Datos y privacidad", "gdpr.desc": "Conforme al RGPD, puedes recuperar todos tus datos en cualquier momento.", "gdpr.export": "Exportar mis datos (JSON)", "gdpr.exporting": "Exportando…", "gdpr.privacy": "Política de privacidad", "gdpr.delPre": "Para eliminar tu cuenta y todos tus datos, escribe a ", "gdpr.delPost": " — eliminación en 30 días.",
+    "gdpr.title": "Datos y privacidad", "gdpr.desc": "Conforme al RGPD, puedes recuperar todos tus datos en cualquier momento.", "gdpr.export": "Exportar mis datos (JSON)", "gdpr.exporting": "Exportando…", "gdpr.privacy": "Política de privacidad", "gdpr.delPre": "Para borrar tu cuenta y todos tus datos tú mismo, ve a ", "gdpr.delLien": "Ajustes › Cuenta", "gdpr.delPost": " (borrado inmediato).",
     "goals.title": "Mis objetivos", "goals.summary": "{a} en curso · {b} logrados", "goals.new": "Nuevo objetivo", "goals.type": "Tipo", "goals.name": "Nombre", "goals.namePhRace": "Maratón de París 2027", "goals.namePhOther": "Objetivo semanal", "goals.targetVal": "Valor objetivo ({unit})", "goals.targetValPh": "42.2", "goals.targetDate": "Fecha objetivo", "goals.create": "Crear objetivo", "goals.emptyTitle": "Ningún objetivo definido", "goals.emptyDesc": "Fíjate una carrera objetivo, un volumen semanal…", "goals.achieved": "Logrado ✓", "goals.past": "Pasado", "goals.context": "Contexto actual", "goals.ctxMonth": "km este mes", "goals.ctxYear": "km este año", "goals.ctxStreak": "días seguidos",
     "gt.race": "Carrera objetivo", "gt.weekly": "Km semanal", "gt.monthly": "Km mensual", "gt.pace": "Ritmo objetivo", "gt.weight": "Peso objetivo",
     "perf.title": "Datos de rendimiento", "perf.vma": "VAM", "perf.maxHr": "FC Máx", "perf.restHr": "FC Reposo", "perf.lt": "Umbral láctico",
     "perf.vmaWarn": "VAM estimada a partir de tus mejores sesiones (sin test registrado). Haz un test de VAM para ritmos y predicciones exactas.",
     "perf.vmaWarnSansTest": "VAM estimada a partir de tus sesiones, sin medición registrada.",
+    "perf.testPerime.age": "Tu test de VAM del {d} tiene más de {n} días: ya no marca tus ritmos.",
+    "perf.testPerime.arret": "Tu test de VAM del {d} es anterior a tu último parón: ya no marca tus ritmos.",
+    "perf.testPerime.blessure": "Tu test de VAM del {d} es anterior a tu último dolor declarado: ya no marca tus ritmos.",
+    "perf.testPerime.sans-date": "Tu test de VAM no tiene fecha: ya no marca tus ritmos.",
+    "perf.refaisTest": "Haz un nuevo test de VAM para ajustarlos.",
+    "perf.testApresDouleur": "Se te propondrá un nuevo test cuando el dolor haya pasado.",
+    "perf.aRemesurer": "VAM por volver a medir: desde tu vuelta, ninguna sesión ha medido aún tu forma.",
     "perf.emptyDescSansTest": "Tus sesiones aún no permiten estimar tu VAM.",
     "perf.predDescTestSansTest": "Estimadas a partir de tu VAM registrada.",
     "perf.predDescSessSansTest": "Estimadas a partir de tu VAM (tus sesiones recientes).",
@@ -213,7 +247,7 @@ const P: Record<string, Record<string, string>> = {
     "sub.renouvelle": "Próximo cobro el {d}", "sub.annule": "Cancelada — tu acceso sigue abierto hasta el {d}", "sub.essaiApple": "Prueba gratuita hasta el {d}: para que no se te cobre, cancela al menos 24 horas antes.", "sub.renouvelleApple": "Renovación el {d} (Apple puede cobrar hasta 24 horas antes).", "sub.essaiStore": "Prueba gratuita hasta el {d}", "sub.renouvelleStore": "Renovación el {d}", "sub.essai": "Prueba gratuita hasta el {d}, sin ningún cobro antes", "sub.echec": "Tu último pago ha fallado. Actualiza tu tarjeta para no perder el acceso.", "sub.manage": "Gestionar mi suscripción", "sub.manageDesc": "Cambiar de plan, pasar a la tarifa anual, actualizar tu tarjeta, descargar facturas o cancelar.", "sub.manageCta": "Abrir mi área de facturación", "sub.manageOpening": "Abriendo…", "sub.manageErr": "No se ha podido abrir el área de facturación. Inténtalo dentro de un momento.", "sub.cancelNote": "Si cancelas, tu acceso sigue abierto hasta el final del periodo ya pagado — después no se cobra nada.", "sub.secure": "Pagos y facturación gestionados por Stripe. Pacevo nunca ve el número de tu tarjeta.", "sub.goPro": "Pasar a Starter o Premium", "sub.unlock": "Desbloquea el módulo IA", "sub.perMonth": "/mes", "sub.yearly": "{an}/año · {mois} meses gratis", "sub.trial": "Ver los planes: te quedan {n} días de prueba", "sub.voir": "Ver los planes", "sub.venteFermee": "Las suscripciones de pago aún no están abiertas. Tu cuenta gratuita sigue disponible.",
     "resil.title": "Cancelar mi suscripción", "resil.desc": "Puedes poner fin a tu suscripción en cualquier momento, sin coste y sin justificarte.", "resil.cta": "Cancelar mi suscripción", "resil.recapTitle": "Resumen antes de cancelar", "resil.recapContrat": "Contrato: suscripción {f}.", "resil.recapFin": "Tu acceso sigue abierto hasta el {d}. No se cobra nada después de esa fecha.", "resil.recapFinInconnue": "Tu acceso sigue abierto hasta el final del periodo ya pagado. No se cobra nada después.", "resil.recapEffets": "Después, tu cuenta pasa al nivel gratuito: no se borra nada y tus actividades se siguen sincronizando.", "resil.recapEmail": "Recibirás una confirmación por correo en {email}.", "resil.confirm": "Confirmar la cancelación", "resil.sending": "Enviando…", "resil.ok": "Hecho: tu cancelación está registrada.", "resil.okFin": "Tu acceso sigue abierto hasta el {d}, sin ningún cobro después.", "resil.okEmail": "Te hemos enviado una confirmación a {email}.", "resil.err": "No se ha podido registrar tu cancelación. Inténtalo dentro de un momento o escríbenos a {email}.", "resil.retour": "Volver", "resil.store": "¿Te suscribiste en la app iOS o Android? Se cancela en la gestión de suscripciones de tu cuenta: en iPhone, Ajustes → tu nombre → Suscripciones; en Android, Play Store → tu foto → Pagos y suscripciones → Suscripciones.",
     "retr.title": "Derecho de desistimiento", "retr.descEssaiStore": "Empezaste tu prueba gratuita el {d} en la aplicación. Puedes desistir del contrato hasta el {fin} inclusive, sin justificarte: no se ha cobrado nada.", "retr.okEssaiApple": "No se ha cobrado nada: no hay nada que reembolsar. Para que no se te cobre, detén la renovación en la gestión de suscripciones de los ajustes de tu cuenta de Apple al menos 24 horas antes de que termine la prueba.", "retr.okEssaiStore": "No se ha cobrado nada: no hay nada que reembolsar. Para que no se te cobre al terminar la prueba, detén la renovación en la gestión de suscripciones de tu cuenta.", "retr.descStore": "Contrataste tu suscripción el {d} en la aplicación. Puedes desistir hasta el {fin} inclusive, sin justificarte. El pago lo cobró la tienda de aplicaciones: el acuse de recibo te indicará cómo obtener el reembolso y qué hacer sin esperar.", "retr.okStore": "Tu solicitud está registrada. Lee el acuse de recibo hoy mismo: te indica cómo obtener el reembolso.", "retr.desc": "Contrataste tu suscripción el {d}. Puedes desistir hasta el {fin} inclusive, sin justificarlo: solo pagas la parte del servicio ya prestada y se te reembolsa el resto.", "retr.cta": "Desistir del contrato aquí", "retr.formTitle": "Confirmar tu desistimiento", "retr.nom": "Tu nombre y apellidos", "retr.contrat": "Contrato afectado: suscripción {f}, contratada el {d}.", "retr.accuse": "El acuse de recibo se enviará a {email}.", "retr.confirm": "Confirmar mi desistimiento", "retr.sending": "Enviando…", "retr.ok": "Hecho: tu desistimiento está registrado. Acabamos de enviar un acuse de recibo a {email}.", "retr.okSansAccuse": "Hecho: tu desistimiento está registrado. No se pudo enviar el acuse de recibo a {email}: haz una captura de esta pantalla y escríbenos a {contact} para recibirlo.", "retr.okApple": "Para obtener el reembolso, solicítalo también hoy mismo a Apple, desde el historial de compras de tu cuenta de Apple o escribiendo a rightofwithdrawal@apple.com: envía tu solicitud antes de que terminen los 14 días siguientes a la recepción del recibo de Apple.", "retr.okRembourse": "Reembolso: {m}, en un plazo máximo de 14 días, en tu medio de pago.", "retr.okRien": "No se había cobrado nada: no hay nada que reembolsar.", "retr.okManuel": "La parte no utilizada de tu pago se te reembolsará en un plazo máximo de 14 días.", "retr.err": "No se pudo enviar la solicitud. Vuelve a intentarlo en un momento o escríbenos a {email}.",
-    "t.saveErr": "Error al guardar", "t.saveOk": "Perfil actualizado", "t.uploadErr": "Error al subir", "t.photoOk": "Foto de perfil actualizada", "t.netErr": "Error de red", "t.goalsSql": "Objetivos aún no activados — ejecuta el SQL proporcionado en Supabase.", "t.createErr": "Error al crear", "t.goalAdd": "Objetivo añadido", "t.goalDel": "Objetivo eliminado", "t.addErr": "Error al añadir", "t.shoeAdd": "Zapatilla añadida", "t.shoeDel": "Zapatilla retirada del garaje", "t.exportOk": "Tus datos se han exportado (JSON).", "t.exportErr": "Exportación fallida, inténtalo de nuevo.",
+    "t.saveErr": "Error al guardar", "t.saveOk": "Perfil actualizado", "t.uploadErr": "Error al subir", "t.photoOk": "Foto de perfil actualizada", "t.netErr": "Error de red", "t.goalsSql": "Los objetivos no están disponibles por ahora. Inténtalo más tarde.", "t.createErr": "Error al crear", "t.goalAdd": "Objetivo añadido", "t.goalDel": "Objetivo eliminado", "t.addErr": "Error al añadir", "t.shoeAdd": "Zapatilla añadida", "t.shoeDel": "Zapatilla retirada del garaje", "t.exportOk": "Tus datos se han exportado (JSON).", "t.exportErr": "Exportación fallida, inténtalo de nuevo.",
   },
   pt: {
     "tab.profile": "Perfil", "tab.goals": "Objetivos", "tab.performance": "Desempenho", "tab.shoes": "Ténis", "tab.subscription": "Subscrição",
@@ -225,7 +259,7 @@ const P: Record<string, Record<string, string>> = {
     "pi.title": "Informações pessoais",
     "photo.title": "Foto de perfil", "photo.hint": "JPG, PNG, WebP · máx. 5 MB", "photo.uploading": "A enviar…", "photo.change": "Mudar foto",
     "f.name": "Nome completo", "f.age": "Idade", "t.ageMin": "O Pacevo é só para maiores de idade: a idade deve ser de 18 anos ou mais.", "f.height": "Altura (cm)", "f.weight": "Peso (kg)", "f.lang": "Idioma", "f.bio": "Bio curta", "f.bioPh": "Corredor de trail apaixonado, objetivo UTMB 2027…", "f.warmup": "⏱️ Aquecimento habitual", "f.cooldown": "Retorno à calma habitual", "f.wcHint": "Define o aquecimento e o retorno à calma (frequência cardíaca fácil, Z1) das sessões enviadas para o teu relógio. A parte principal mantém os ritmos exatos.", "f.longMode": "Sessões longas", "f.longRun": "A correr", "f.longBike": "De bicicleta", "f.longHint": "Muitos profissionais trocam a saída longa por bicicleta: mesmo volume aeróbio, sem impacto. O teu treinador e a IA adaptam-se automaticamente.",
-    "f.exp": "Experiência a correr", "f.exp0": "< 1 ano", "f.exp1": "1 ano", "f.exp2": "2 anos", "f.exp4": "3-5 anos", "f.exp8": "6-10 anos", "f.exp12": "10+ anos", "f.expHint": "O teu coração adapta-se em semanas, os teus tendões em anos. O treinador IA usa isto para limitar a carga e evitar lesões por excesso.", "f.terr": "Terreno habitual", "f.terrHint": "Na areia ou na montanha, o ritmo por km não diz nada: o treinador passa para frequência cardíaca e duração.", "f.elev": "Relação com o desnível", "f.elevEvite": "Evito-o", "f.elevModere": "Moderado", "f.elevAime": "Gosto", "f.elevSpec": "O meu terreno", "f.elevHint": "Define o peso das subidas e do desnível nas tuas semanas.",
+    "f.exp": "Experiência a correr", "f.exp0": "< 1 ano", "f.exp1": "1 ano", "f.exp2": "2 anos", "f.exp4": "3-5 anos", "f.exp8": "6-10 anos", "f.exp12": "10+ anos", "f.expHint": "O teu coração adapta-se em semanas, os teus tendões em anos. O teu plano usa isto para limitar a carga e evitar lesões por excesso.", "f.terr": "Terreno habitual", "f.terrHint": "Na areia ou na montanha, o ritmo por km não diz nada: o treinador passa para frequência cardíaca e duração.", "f.elev": "Relação com o desnível", "f.elevEvite": "Evito-o", "f.elevModere": "Moderado", "f.elevAime": "Gosto", "f.elevSpec": "O meu terreno", "f.elevHint": "Define o peso das subidas e do desnível nas tuas semanas.",
     "f.q30": "Consegues correr 30 minutos sem parar?", "f.q30Oui": "Sim", "f.q30Non": "Ainda não", "f.q30Hint": "«Ainda não»: o teu plano segue o programa de caminhada e corrida, sem teste de VMA, até correres 30 minutos seguidos.",
     "f.dpw": "Corridas por semana", "f.dpwHint": "Um plano que não consegues seguir não serve: o treinador nunca ultrapassa este número.", "f.days": "Dias disponíveis", "f.daysHint": "Desmarca os dias em que correr é impossível.", "f.dayShort": "D,S,T,Q,Q,S,S",
     "h.title": "Saúde e antecedentes", "h.sub": "Privado. O teu treinador IA usa isto para nunca te prescrever uma sessão que te ponha em risco.", "h.cond": "Patologias", "h.inj": "Zonas de lesão recorrentes", "h.notes": "Mais alguma coisa a assinalar?", "h.notesPh": "Medicação em curso, operação, contraindicação médica…", "h.disc": "A Pacevo não substitui aconselhamento médico. Na dúvida, consulta um profissional de saúde.",
@@ -235,12 +269,19 @@ const P: Record<string, Record<string, string>> = {
     "double.title": "Duas sessões por dia", "double.checking": "A verificar o teu volume e a tua forma…", "double.checkFail": "Não é possível verificar agora — a definição está guardada e o treinador aplicará os seus critérios.", "double.ok": "Tudo certo: o treinador poderá dividir um treino leve assim que for útil.", "double.blocked": "Guardado, mas o treinador ainda não vai duplicar:", "double.kept": "A tua definição fica guardada: assim que isto for resolvido, o plano divide-se sozinho.", "double.noThreshold": "O duplo LIMIAR (método norueguês) está fora de alcance por agora:", "double.hint": "O treinador pode dividir um treino leve em dois (manhã + tarde) quando o teu volume o justificar. Mesmo volume, melhor absorvido — até lá dir-te-á o que falta.", "privacy.lien": "Controlos de privacidade", "privacy.lienHint": "Conta pública ou privada, quem vê as tuas atividades, contas bloqueadas.", "privacy.private": "Conta privada", "privacy.privateHint": "Cada novo seguidor envia-te um pedido; sem o teu acordo, só vê o teu nome e a tua foto. Só os teus amigos (seguem-se mutuamente) podem comentar.", "privacy.publicHint": "Qualquer pessoa pode comentar as publicações que tornares visíveis.",
     "double.seuilTitle": "Método norueguês: duplo limiar", "double.seuilHint": "Dois dias por semana com duas sessões de limiar (manhã e tarde), ambas abaixo do limiar. Só para grandes volumes: o treinador verifica o teu volume e a tua experiência.", "double.seuilOk": "O treinador vai marcar dois dias de duplo limiar por semana, assim que a tua frescura o permitir (sem afinamento nem recuperação).",
     "guard.title": "O teu treinador alivia quando estás cansado", "guard.desc": "Não é uma opção para ativar. Assim que a tua VFC desce, assinalas uma dor, a tua perceção sobe ou a tua carga cresce depressa demais, o treinador retira intensidade da semana — para toda a gente, em cada replaneamento.", "guard.voir": "Ver porquê no calendário →",
-    "gdpr.title": "Dados e privacidade", "gdpr.desc": "Em conformidade com o RGPD, podes recuperar todos os teus dados a qualquer momento.", "gdpr.export": "Exportar os meus dados (JSON)", "gdpr.exporting": "A exportar…", "gdpr.privacy": "Política de privacidade", "gdpr.delPre": "Para eliminar a tua conta e todos os dados, escreve para ", "gdpr.delPost": " — eliminação em 30 dias.",
+    "gdpr.title": "Dados e privacidade", "gdpr.desc": "Em conformidade com o RGPD, podes recuperar todos os teus dados a qualquer momento.", "gdpr.export": "Exportar os meus dados (JSON)", "gdpr.exporting": "A exportar…", "gdpr.privacy": "Política de privacidade", "gdpr.delPre": "Para apagares a tua conta e todos os teus dados, vai a ", "gdpr.delLien": "Definições › Conta", "gdpr.delPost": " (apagamento imediato).",
     "goals.title": "Os meus objetivos", "goals.summary": "{a} em curso · {b} alcançados", "goals.new": "Novo objetivo", "goals.type": "Tipo", "goals.name": "Nome", "goals.namePhRace": "Maratona de Paris 2027", "goals.namePhOther": "Objetivo semanal", "goals.targetVal": "Valor-alvo ({unit})", "goals.targetValPh": "42.2", "goals.targetDate": "Data-alvo", "goals.create": "Criar objetivo", "goals.emptyTitle": "Nenhum objetivo definido", "goals.emptyDesc": "Define uma prova-alvo, um volume semanal…", "goals.achieved": "Alcançado ✓", "goals.past": "Passado", "goals.context": "Contexto atual", "goals.ctxMonth": "km este mês", "goals.ctxYear": "km este ano", "goals.ctxStreak": "dias seguidos",
     "gt.race": "Prova-alvo", "gt.weekly": "Km semanal", "gt.monthly": "Km mensal", "gt.pace": "Ritmo-alvo", "gt.weight": "Peso-alvo",
     "perf.title": "Dados de desempenho", "perf.vma": "VAM", "perf.maxHr": "FC Máx", "perf.restHr": "FC Repouso", "perf.lt": "Limiar de lactato",
     "perf.vmaWarn": "VAM estimada a partir das tuas melhores sessões (sem teste registado). Faz um teste de VAM para ritmos e previsões exatas.",
     "perf.vmaWarnSansTest": "VAM estimada a partir das tuas sessões, sem medição registada.",
+    "perf.testPerime.age": "O teu teste de VAM de {d} tem mais de {n} dias: já não define os teus ritmos.",
+    "perf.testPerime.arret": "O teu teste de VAM de {d} é anterior à tua última paragem: já não define os teus ritmos.",
+    "perf.testPerime.blessure": "O teu teste de VAM de {d} é anterior à tua última dor declarada: já não define os teus ritmos.",
+    "perf.testPerime.sans-date": "O teu teste de VAM não tem data: já não define os teus ritmos.",
+    "perf.refaisTest": "Faz um novo teste de VAM para os acertar.",
+    "perf.testApresDouleur": "Um novo teste ser-te-á proposto quando a dor tiver passado.",
+    "perf.aRemesurer": "VAM por voltar a medir: desde o teu regresso, nenhuma sessão mediu ainda a tua forma.",
     "perf.emptyDescSansTest": "As tuas sessões ainda não permitem estimar a tua VAM.",
     "perf.predDescTestSansTest": "Estimadas a partir da tua VAM registada.",
     "perf.predDescSessSansTest": "Estimadas a partir da tua VAM (as tuas sessões recentes).",
@@ -257,7 +298,7 @@ const P: Record<string, Record<string, string>> = {
     "sub.renouvelle": "Próxima cobrança a {d}", "sub.annule": "Cancelada — o teu acesso fica aberto até {d}", "sub.essaiApple": "Teste grátis até {d}: para não seres cobrado, cancela pelo menos 24 horas antes.", "sub.renouvelleApple": "Renovação a {d} (a Apple pode cobrar até 24 horas antes).", "sub.essaiStore": "Teste grátis até {d}", "sub.renouvelleStore": "Renovação a {d}", "sub.essai": "Teste grátis até {d}, sem qualquer cobrança antes", "sub.echec": "O teu último pagamento falhou. Atualiza o cartão para não perderes o acesso.", "sub.manage": "Gerir a minha subscrição", "sub.manageDesc": "Mudar de plano, passar à tarifa anual, atualizar o cartão, obter as faturas ou cancelar.", "sub.manageCta": "Abrir a minha área de faturação", "sub.manageOpening": "A abrir…", "sub.manageErr": "Não foi possível abrir a área de faturação. Tenta daqui a pouco.", "sub.cancelNote": "Se cancelares, o acesso fica aberto até ao fim do período já pago — depois não há qualquer cobrança.", "sub.secure": "Pagamentos e faturação geridos pela Stripe. A Pacevo nunca vê o número do teu cartão.", "sub.goPro": "Passar a Starter ou Premium", "sub.unlock": "Desbloqueia o módulo IA", "sub.perMonth": "/mês", "sub.yearly": "{an}/ano · {mois} meses grátis", "sub.trial": "Ver os planos: restam-te {n} dias de teste", "sub.voir": "Ver os planos", "sub.venteFermee": "As subscrições pagas ainda não estão abertas. A tua conta gratuita continua disponível.",
     "resil.title": "Cancelar a minha subscrição", "resil.desc": "Podes terminar a tua subscrição a qualquer momento, sem custos e sem justificação.", "resil.cta": "Cancelar a minha subscrição", "resil.recapTitle": "Resumo antes de cancelar", "resil.recapContrat": "Contrato: subscrição {f}.", "resil.recapFin": "O teu acesso fica aberto até {d}. Nada é cobrado depois dessa data.", "resil.recapFinInconnue": "O teu acesso fica aberto até ao fim do período já pago. Nada é cobrado depois.", "resil.recapEffets": "Depois, a tua conta passa ao nível gratuito: nada é apagado e as tuas atividades continuam a sincronizar.", "resil.recapEmail": "Vais receber uma confirmação por e-mail em {email}.", "resil.confirm": "Confirmar o cancelamento", "resil.sending": "A enviar…", "resil.ok": "Feito: o teu cancelamento está registado.", "resil.okFin": "O teu acesso fica aberto até {d}, sem qualquer cobrança depois.", "resil.okEmail": "Enviámos uma confirmação para {email}.", "resil.err": "Não foi possível registar o teu cancelamento. Tenta daqui a pouco ou escreve-nos para {email}.", "resil.retour": "Voltar", "resil.store": "Subscreveste na app iOS ou Android? Cancela-se na gestão de subscrições da tua conta: no iPhone, Definições → o teu nome → Subscrições; no Android, Play Store → a tua foto → Pagamentos e subscrições → Subscrições.",
     "retr.title": "Direito de retratação", "retr.descEssaiStore": "Começaste o teu teste gratuito a {d} na aplicação. Podes retratar-te do contrato até {fin}, inclusive, sem justificação: nada foi cobrado.", "retr.okEssaiApple": "Nada foi cobrado: não há nada a reembolsar. Para não seres cobrado, para a renovação na gestão de subscrições das definições da tua conta Apple pelo menos 24 horas antes do fim do teste.", "retr.okEssaiStore": "Nada foi cobrado: não há nada a reembolsar. Para não seres cobrado no fim do teste, para a renovação na gestão de subscrições da tua conta.", "retr.descStore": "Fizeste a tua subscrição a {d} na aplicação. Podes retratar-te até {fin}, inclusive, sem justificação. O pagamento foi cobrado pela loja de aplicações: o aviso de receção indica-te como obter o reembolso e o que fazer sem esperar.", "retr.okStore": "O teu pedido está registado. Lê o aviso de receção ainda hoje: indica-te como obter o reembolso.", "retr.desc": "Fizeste a tua subscrição a {d}. Podes retratar-te até {fin}, inclusive, sem justificação: pagas apenas a parte do serviço já prestada e o resto é reembolsado.", "retr.cta": "Retratar-me do contrato aqui", "retr.formTitle": "Confirmar a tua retratação", "retr.nom": "O teu nome completo", "retr.contrat": "Contrato em causa: subscrição {f}, feita a {d}.", "retr.accuse": "O aviso de receção será enviado para {email}.", "retr.confirm": "Confirmar a minha retratação", "retr.sending": "A enviar…", "retr.ok": "Feito: a tua retratação está registada. Acabámos de enviar um aviso de receção para {email}.", "retr.okSansAccuse": "Feito: a tua retratação está registada. Não foi possível enviar o aviso de receção para {email}: faz uma captura deste ecrã e escreve-nos para {contact} para o receberes.", "retr.okApple": "Para seres reembolsado, pede-o também hoje mesmo à Apple, no histórico de compras da tua conta Apple ou escrevendo para rightofwithdrawal@apple.com: envia o teu pedido antes de terminarem os 14 dias seguintes à receção do recibo da Apple.", "retr.okRembourse": "Reembolso: {m}, no prazo máximo de 14 dias, no teu meio de pagamento.", "retr.okRien": "Não tinha sido cobrado nenhum valor: não há nada a reembolsar.", "retr.okManuel": "A parte não utilizada do teu pagamento será reembolsada no prazo máximo de 14 dias.", "retr.err": "Não foi possível enviar o pedido. Tenta novamente daqui a pouco ou escreve-nos para {email}.",
-    "t.saveErr": "Erro ao guardar", "t.saveOk": "Perfil atualizado", "t.uploadErr": "Erro no envio", "t.photoOk": "Foto de perfil atualizada", "t.netErr": "Erro de rede", "t.goalsSql": "Objetivos ainda não ativados — executa o SQL fornecido no Supabase.", "t.createErr": "Erro ao criar", "t.goalAdd": "Objetivo adicionado", "t.goalDel": "Objetivo eliminado", "t.addErr": "Erro ao adicionar", "t.shoeAdd": "Ténis adicionado", "t.shoeDel": "Ténis removido da garagem", "t.exportOk": "Os teus dados foram exportados (JSON).", "t.exportErr": "Exportação falhou, tenta novamente.",
+    "t.saveErr": "Erro ao guardar", "t.saveOk": "Perfil atualizado", "t.uploadErr": "Erro no envio", "t.photoOk": "Foto de perfil atualizada", "t.netErr": "Erro de rede", "t.goalsSql": "Os objetivos não estão disponíveis de momento. Tenta mais tarde.", "t.createErr": "Erro ao criar", "t.goalAdd": "Objetivo adicionado", "t.goalDel": "Objetivo eliminado", "t.addErr": "Erro ao adicionar", "t.shoeAdd": "Ténis adicionado", "t.shoeDel": "Ténis removido da garagem", "t.exportOk": "Os teus dados foram exportados (JSON).", "t.exportErr": "Exportação falhou, tenta novamente.",
   },
 };
 
@@ -268,13 +309,15 @@ export interface SportSplit { road: number; trail: number; bike: number; hike: n
 
 interface Stats {
   /** Course à pied uniquement (route + trail) — le chiffre qu'utilise aussi le coach. */
-  kmYear: number;
-  kmMonth: number;
-  sessionsMonth: number;
+  // `null` partout : les séances n'ont pas pu être lues (le bandeau de panne le dit) — un tiret,
+  // jamais « 0 km » ni « 0 jour » sous le bandeau (relecture du 16/12/2026).
+  kmYear: number | null;
+  kmMonth: number | null;
+  sessionsMonth: number | null;
   /** Plus longue COURSE : une sortie vélo de 62 km n'est pas un record de coureur. */
-  longestRun: number;
-  streak: number;
-  bySport?: { year: SportSplit; month: SportSplit };
+  longestRun: number | null;
+  streak: number | null;
+  bySport?: { year: SportSplit; month: SportSplit } | null;
 }
 
 interface Goal {
@@ -310,6 +353,12 @@ function calcZones(maxHr: number, tr: Tr) {
   ];
 }
 
+// Le nom de chaque onglet dans l'adresse (`?onglet=`) : « garage » et « abonnement » sont ceux
+// des liens déjà envoyés (questionnaire de ressenti, rappel avant reconduction).
+const ONGLET_ADRESSE: Record<string, string> = {
+  profile: "profil", goals: "objectifs", performance: "performance", shoes: "garage", subscription: "abonnement",
+};
+
 // ── Goal types config (label traduit via labelKey) ─────────────────────────────
 const GOAL_TYPES = [
   { value: "race", labelKey: "gt.race", icon: "", unit: "km" },
@@ -320,14 +369,15 @@ const GOAL_TYPES = [
 ];
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
-function StatCard({ label, value, unit, icon, color }: {
-  label: string; value: string | number; unit?: string; icon: React.ReactNode; color: string;
+// Un chiffre du bandeau : une cellule d'un même panneau, plus une carte par chiffre.
+function StatCard({ label, value, unit }: {
+  label: string; value: string | number; unit?: string;
 }) {
   return (
-    <div className="flex flex-col gap-1 rounded-2xl border border-zinc-200/80 bg-white p-4">
-      <div className="flex items-center gap-1.5 text-[13px] text-zinc-500"><span className="text-zinc-400">{icon}</span>{label}</div>
-      <div className="text-2xl font-semibold tracking-tight tabular-nums text-zinc-900">
-        {value}<span className="text-sm font-medium text-zinc-500 ml-1">{unit}</span>
+    <div className="flex min-w-0 flex-col gap-1 bg-white px-4 py-4 sm:px-5">
+      <div className="text-[13px] leading-snug text-zinc-500">{label}</div>
+      <div className="text-2xl font-semibold tabular-nums text-zinc-900">
+        {value}{unit && <span className="ml-1 text-sm font-medium text-zinc-500">{unit}</span>}
       </div>
     </div>
   );
@@ -384,7 +434,12 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   shoes: Record<string, unknown>[];
   goals: Record<string, unknown>[];
   stats: Stats;
-  fitness?: { estimatedVma: number | null; vmaSource?: VmaSource; /** Test VMA à éviter (avis médical attendu, marche-course) : pas d'invitation. */ testVmaExclu?: boolean; /** La FC max COMMUNE (`fcMaxDeLAthlete`), pas un simple pic. */ fcMax: number | null; /** Lecture de la FC max en panne. */ fcMaxPanne?: boolean; garminVo2max?: number | null;
+  fitness?: { estimatedVma: number | null; vmaSource?: VmaSource; /** Test VMA à éviter (avis médical attendu, marche-course) : pas d'invitation. */ testVmaExclu?: boolean;
+    /** Le test enregistré ne règle plus les allures (`testValable`, 16/12/2026), `null` s'il les règle. */ testPerime?: { date: string | null; raison: string; jours: number | null } | null;
+    /** Après une coupure ou une blessure, aucune mesure depuis : la VMA est à remesurer. */ aRemesurer?: boolean;
+    /** Une douleur est active (ou sa lecture en panne) : AUCUNE invitation au test à fond (16/12/2026). */ douleurActive?: boolean;
+    /** Ce qui remesurera une VMA « à remesurer » (`modeRemesureDe`, même décision que le test). Absent : aucun effort décrit. */ remesure?: ModeRemesure;
+    /** La FC max COMMUNE (`fcMaxDeLAthlete`), pas un simple pic. */ fcMax: number | null; /** Lecture de la FC max en panne. */ fcMaxPanne?: boolean; garminVo2max?: number | null;
     garmin?: { vo2max?: number | null; restingHR?: number | null; lthr?: number | null; thresholdPaceSecPerKm?: number | null; ctl?: number | null; atl?: number | null; vo2maxHistory?: { date: string; v: number }[] | null } | null };
   userId: string;
   /** État Stripe mémorisé par le webhook : prélèvement, résiliation, échec. */
@@ -484,7 +539,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
         setRetr("fait");
         return;
       }
-      setRetrRes({ email: "", rembourseCentimes: null, message: typeof j?.error === "string" ? j.error : undefined });
+      setRetrRes({ email: "", rembourseCentimes: null, message: typeof j?.error === "string" ? erreurServeur(j.error, lang, "") || undefined : undefined });
       setRetr("erreur");
     } catch { setRetr("erreur"); }
   }
@@ -511,7 +566,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
         setResil("fait");
         return;
       }
-      setResilRes({ fin: null, email: "", message: typeof j?.error === "string" ? j.error : undefined });
+      setResilRes({ fin: null, email: "", message: typeof j?.error === "string" ? erreurServeur(j.error, lang, "") || undefined : undefined });
       setResil("erreur");
     } catch { setResil("erreur"); }
   }
@@ -554,7 +609,28 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("onglet") === "garage") setTab("shoes");
     if (new URLSearchParams(window.location.search).get("onglet") === "abonnement") setTab("subscription");
+    const o = new URLSearchParams(window.location.search).get("onglet");
+    const depuisAdresse = Object.entries(ONGLET_ADRESSE).find(([, v]) => v === o)?.[0];
+    if (depuisAdresse && depuisAdresse !== "shoes" && depuisAdresse !== "subscription") setTab(depuisAdresse);
   }, []);
+  // Sur téléphone, la ligne d'onglets défile : l'onglet ouvert par un lien (« Abonnement », le
+  // dernier) restait hors de l'écran. On l'y ramène.
+  const railOnglets = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const rail = railOnglets.current;
+    const actif = rail?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (rail && actif && rail.scrollWidth > rail.clientWidth) rail.scrollLeft = Math.max(0, actif.offsetLeft - 12);
+  }, [tab]);
+  // L'onglet ouvert s'inscrit dans l'adresse (15/12/2026) : un rechargement ou un retour
+  // arrière rouvre le même onglet, et le lien se partage (« ?onglet=garage »).
+  const ouvrirOnglet = (v: string) => {
+    setTab(v);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("onglet", ONGLET_ADRESSE[v] ?? v);
+      window.history.replaceState(window.history.state, "", url);
+    } catch { /* adresse non modifiable : l'onglet s'ouvre quand même */ }
+  };
   const [saving, setSaving] = useState(false);
   /** Verdict « peux-tu doubler ? », demandé au serveur QUAND l'athlète coche la case.
    *  Sans lui, il coche, ne voit rien changer dans son plan, et conclut que c'est cassé
@@ -665,7 +741,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
      * d'emporter tout le profil — mais chaque échec est désormais compté et dit.
      */
     const echecs: string[] = [];
-    const noter = (e: { message: string } | null, quoi: string) => { if (e) echecs.push(`${quoi}: ${e.message}`); };
+    // La valeur saisie que Postgres cite (`: "…"`) ne part pas dans le journal (santé, bio).
+    const noter = (e: { message: string; code?: string } | null, quoi: string) => {
+      if (e) echecs.push(`${quoi}: ${e.code ?? "?"} ${e.message.replace(/:\s*"[^"]*"/g, ': "[valeur]"').slice(0, 160)}`);
+    };
 
     const { error: eOpt } = await supabase.from("profiles").update({
       bio: form.bio,
@@ -726,7 +805,16 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
 
     setSaving(false);
     if (error || echecs.length) {
-      if (echecs.length) console.error("[profil] champs non enregistrés :", echecs);
+      noter(error, "profil");
+      console.error("[profil] champs non enregistrés :", echecs);
+      // ⚠️ LA CONSOLE DU NAVIGATEUR N'EST LUE PAR PERSONNE (17/12/2026) : le coureur voyait le
+      // toast, /admin › Bugs rien. Même chemin que l'inscription (`/api/log-error`).
+      try {
+        fetch("/api/log-error", {
+          method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+          body: JSON.stringify({ source: "profil", message: echecs.join(" · "), url: location.href, meta: { echecs } }),
+        }).catch(() => {});
+      } catch { /* le journal ne doit pas ajouter une erreur à l'erreur */ }
       toast.error(tr("t.saveErr"));
     } else toast.success(tr("t.saveOk"));
   }
@@ -742,7 +830,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
       const res = await fetch("/api/profile/upload-avatar", { method: "POST", body: fd });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error ?? tr("t.uploadErr"));
+        toast.error(messageApi(json, lang, tr("t.uploadErr")));
         return;
       }
       setAvatarUrl(json.url);
@@ -887,8 +975,11 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   const baselineVma = Number(baseline?.vma_kmh ?? 0);
   // `estimatedVma` sort déjà de `effectiveVma` (test exclu) : la VO2max y est CROISÉE
   // avec la courbe d'allure, elle n'est plus un dernier recours qu'on n'atteignait jamais.
-  const effVma = baselineVma > 0 ? baselineVma : (fitness?.estimatedVma ?? 0);
-  const vmaSource: VmaSource = baselineVma > 0 ? "test" : (fitness?.vmaSource ?? null);
+  // ⚠️ LE TEST PÉRIME (16/12/2026) : plus de 120 jours, ou une coupure / une blessure déclarée depuis. Le verdict
+  // vient du serveur (`testValable`), pour le test qu'il a lu : un test saisi ici depuis compte aussitôt.
+  const testPerime = fitness?.testPerime && String(baseline?.tested_at ?? "").slice(0, 10) === (fitness.testPerime.date ?? "") ? fitness.testPerime : null;
+  const effVma = baselineVma > 0 && !testPerime ? baselineVma : (fitness?.estimatedVma ?? 0);
+  const vmaSource: VmaSource = baselineVma > 0 && !testPerime ? "test" : (fitness?.vmaSource ?? null);
   const vma = effVma; // utilisé par les "allures de référence"
   const restHr = Number(baseline?.resting_hr ?? 0) || Number(g?.restingHR ?? 0) || null;
   const ltHrEff = Number(baseline?.lt_hr ?? 0) || Number(g?.lthr ?? 0) || null;
@@ -913,11 +1004,11 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   const vo2ChartData = vo2Hist.map(p => ({ d: fmtD(p.date), v: p.v }));
   const latestVo2pt = vo2Hist.length ? vo2Hist[vo2Hist.length - 1].v : (garminVo2 ?? 0);
   const PRED_LINES = [
-    { km: 5, key: "p5", label: "5 km", color: "#2563eb" },
-    { km: 10, key: "p10", label: "10 km", color: "#16a34a" },
-    { km: 21.1, key: "p21", label: "Semi", color: "#ea580c" },
-    { km: 42.2, key: "p42", label: "Marathon", color: "#dc2626" },
-  ] as const;
+    { km: 5, key: "p5", label: nomDistance("5k", lang), color: "#2563eb" },
+    { km: 10, key: "p10", label: nomDistance("10k", lang), color: "#16a34a" },
+    { km: 21.1, key: "p21", label: nomDistance("semi", lang), color: "#ea580c" },
+    { km: 42.2, key: "p42", label: nomDistance("marathon", lang), color: "#dc2626" },
+  ];
   // Allure prédite par distance, projetée sur l'historique VO2max (ancrée sur l'allure actuelle).
   const paceChartData = (effVma > 0 && latestVo2pt > 0)
     ? vo2Hist.map(p => {
@@ -950,7 +1041,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
     <div className="max-w-3xl mx-auto space-y-6 pb-16">
 
       {/* ── Hero card ── */}
-      <div className="bento-card flex items-center gap-5">
+      <div className="flex items-center gap-4 px-1 sm:gap-5">
         {/* Avatar with upload */}
         <div className="relative shrink-0 group">
           <input
@@ -963,7 +1054,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={uploadingAvatar}
-            className="w-20 h-20 rounded-2xl overflow-hidden shadow-lg relative focus:outline-none"
+            className="relative h-16 w-16 overflow-hidden rounded-2xl ring-1 ring-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:h-20 sm:w-20"
             title={tr("photo.change")}
           >
             {avatarUrl ? (
@@ -982,83 +1073,93 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               }
             </div>
           </button>
-          {/* Online dot */}
-          <span className="absolute -bottom-1 -right-1 w-6 h-6 bg-emerald-500 rounded-full border-2 border-white flex items-center justify-center pointer-events-none">
-            <span className="w-2 h-2 rounded-full bg-white" />
-          </span>
+          {/* Plus de pastille verte « en ligne » : rien ne la calculait, elle était toujours
+              allumée (15/12/2026). */}
         </div>
         <div className="flex-1 min-w-0">
-          <h1 className="text-2xl font-semibold text-zinc-900">{form.full_name || tr("hero.myProfile")}</h1>
+          <h1 className="truncate text-2xl font-semibold text-zinc-900">{form.full_name || tr("hero.myProfile")}</h1>
           {form.bio && <p className="text-sm text-zinc-500 mt-0.5 line-clamp-1">{form.bio}</p>}
           <div className="flex items-center gap-2 mt-2 flex-wrap">
-            <span className={`text-xs px-2.5 py-1 rounded-lg font-semibold capitalize ${leagueStyle}`}>
-              {league.charAt(0).toUpperCase()}{league.slice(1)}
-            </span>
-            <span className="text-xs text-zinc-500 flex items-center gap-1">
-              <Star className="w-3 h-3 text-yellow-400 fill-yellow-400" />
-              {tr("hero.score", { n: Math.round(Number(profile?.discipline_score ?? 0)) })}
-            </span>
-            {stats.streak > 0 && (
-              <span className="text-xs text-orange-500 font-semibold flex items-center gap-1">
-                <Flame className="w-3 h-3" />
-                {tr(stats.streak > 1 ? "hero.streakP" : "hero.streak", { n: stats.streak })}
+            {/* Le palier de ligue, traduit : la clé brute (« silver ») s'affichait telle quelle. */}
+            <Link href="/dashboard/leagues" className={`rounded-md px-2 py-0.5 text-xs font-semibold ${leagueStyle}`}>
+              {LX[lang]?.[`tier.${league}`] ?? LX.fr[`tier.${league}`] ?? league}
+            </Link>
+            {/* ⚠️ `discipline_score` N'EST CALCULÉ PAR RIEN (16/12/2026) : la colonne vaut 0 par défaut,
+                « Score 0/100 » se lisait comme une mesure. Pas de score tant qu'aucun n'est calculé. */}
+            {Number(profile?.discipline_score) > 0 && (
+              <span className="text-xs tabular-nums text-zinc-500">
+                {tr("hero.score", { n: Math.round(Number(profile?.discipline_score)) })}
+              </span>
+            )}
+            {(stats.streak ?? 0) > 0 && (
+              <span className="flex items-center gap-1 text-xs font-medium text-zinc-600">
+                <Flame className="h-3 w-3 text-orange-500" />
+                {tr((stats.streak ?? 0) > 1 ? "hero.streakP" : "hero.streak", { n: stats.streak ?? 0 })}
               </span>
             )}
           </div>
         </div>
       </div>
 
-      {/* ── Stats banner ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard label={tr("stat.kmYear")} value={Math.round(stats.kmYear)} unit="km" icon={<TrendingUp className="w-3.5 h-3.5" />} color="bg-emerald-50" />
-        <StatCard label={tr("stat.kmMonth")} value={Math.round(stats.kmMonth)} unit="km" icon={<Calendar className="w-3.5 h-3.5" />} color="bg-blue-50" />
-        <StatCard label={tr("stat.sessions")} value={stats.sessionsMonth} icon={<Zap className="w-3.5 h-3.5" />} color="bg-violet-50" />
-        <StatCard label={tr("stat.longest")} value={Math.round(stats.longestRun)} unit="km" icon={<Trophy className="w-3.5 h-3.5" />} color="bg-orange-50" />
-      </div>
-
-      {/* ── Répartition par discipline ──
-          Les compteurs ci-dessus ne comptent que la COURSE. Le reste de l'activité
-          n'est pas effacé pour autant : il est montré à part, là où il ne fausse rien. */}
-      {stats.bySport && (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4">
-          <div className="flex items-baseline justify-between mb-3">
-            <span className="text-xs font-semibold text-zinc-500 first-letter:uppercase">{tr("split.title")}</span>
-            <span className="text-[11px] text-zinc-500">{tr("split.year")}</span>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {([
-              ["split.road", stats.bySport.year.road, "bg-emerald-500"],
-              ["split.trail", stats.bySport.year.trail, "bg-lime-600"],
-              ["split.bike", stats.bySport.year.bike, "bg-sky-500"],
-              ["split.hike", stats.bySport.year.hike, "bg-amber-500"],
-            ] as const).map(([key, value, dot]) => (
-              <div key={key} className="rounded-xl bg-zinc-50 px-3 py-2.5">
-                <div className="flex items-center gap-1.5 mb-1">
-                  <span className={`h-2 w-2 rounded-full ${dot}`} />
-                  <span className="text-[11px] font-medium text-zinc-600">{tr(key)}</span>
-                </div>
-                <div className="text-lg font-semibold text-zinc-900 tabular-nums">
-                  {Math.round(value)}<span className="text-xs font-semibold text-zinc-500 ml-0.5">km</span>
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">{tr("split.note")}</p>
+      {/* ── Chiffres de l'année : UN panneau, quatre cellules séparées d'un filet (15/12/2026 :
+          quatre cartes identiques côte à côte, plus une cinquième dessous, se lisaient comme un
+          gabarit). La répartition par discipline en est la ligne du bas. ── */}
+      <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+        <div className="grid grid-cols-2 gap-px bg-zinc-100 sm:grid-cols-4">
+          <StatCard label={tr("stat.kmYear")} value={compteur(stats.kmYear)} unit="km" />
+          <StatCard label={tr("stat.kmMonth")} value={compteur(stats.kmMonth)} unit="km" />
+          <StatCard label={tr("stat.sessions")} value={compteur(stats.sessionsMonth)} />
+          <StatCard label={tr("stat.longest")} value={compteur(stats.longestRun)} unit="km" />
         </div>
-      )}
 
-      {/* ── Tabs ── */}
-      <div className="flex gap-1 p-1 bg-zinc-100 rounded-2xl overflow-x-auto">
-        {tabs.map(t => (
-          <button key={t.v} onClick={() => setTab(t.v)}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition ${
-              tab === t.v ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700"
-            }`}>
-            <t.icon className="w-3.5 h-3.5" />
-            {t.l}
-          </button>
-        ))}
-      </div>
+        {/* ── Répartition par discipline ──
+            Les compteurs ci-dessus ne comptent que la COURSE. Le reste de l'activité
+            n'est pas effacé pour autant : il est montré à part, là où il ne fausse rien. */}
+        {stats.bySport && (
+          <div className="border-t border-zinc-100 px-4 py-4 sm:px-5">
+            <div className="mb-2.5 flex items-baseline justify-between gap-3">
+              <span className="text-[13px] font-medium text-zinc-700 first-letter:uppercase">{tr("split.title")}</span>
+              <span className="text-xs text-zinc-500">{tr("split.year")}</span>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+              {([
+                ["split.road", stats.bySport.year.road, "bg-emerald-500"],
+                ["split.trail", stats.bySport.year.trail, "bg-lime-600"],
+                ["split.bike", stats.bySport.year.bike, "bg-sky-500"],
+                ["split.hike", stats.bySport.year.hike, "bg-amber-500"],
+              ] as const).map(([key, value, dot]) => (
+                <div key={key} className="min-w-0">
+                  <dt className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-500">
+                    <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${dot}`} />
+                    <span className="truncate">{tr(key)}</span>
+                  </dt>
+                  <dd className="mt-0.5 pl-3 text-sm font-semibold tabular-nums text-zinc-900">
+                    {Math.round(value)}<span className="ml-0.5 text-xs font-medium text-zinc-500">km</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-3 text-xs leading-relaxed text-zinc-500">{tr("split.note")}</p>
+          </div>
+        )}
+      </section>
+
+      {/* ── Onglets : un trait sous l'onglet ouvert, à la couleur de la marque, au lieu d'une
+          piste grise de pastilles. Une ligne qui défile au doigt sur téléphone. ── */}
+      <nav aria-label={tr("hero.myProfile")}
+        className="-mx-3 border-b border-zinc-200 px-3 md:mx-0 md:px-0">
+        <div ref={railOnglets} className="relative flex gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {tabs.map(t => (
+            <button key={t.v} type="button" onClick={() => ouvrirOnglet(t.v)} aria-current={tab === t.v ? "page" : undefined}
+              className={`-mb-px flex h-11 flex-shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-sm font-medium transition-colors focus:outline-none focus-visible:text-zinc-900 ${
+                tab === t.v ? "border-emerald-600 text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-800"
+              }`}>
+              <t.icon className={`h-4 w-4 ${tab === t.v ? "text-emerald-600" : "text-zinc-400"}`} strokeWidth={1.75} />
+              {t.l}
+            </button>
+          ))}
+        </div>
+      </nav>
 
       <AnimatePresence mode="wait">
         {/* ── PROFIL tab ── */}
@@ -1100,8 +1201,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 </div>
                 {[{k:"age",l:tr("f.age")},{k:"height_cm",l:tr("f.height")},{k:"weight_kg",l:tr("f.weight")}].map(({k,l}) => (
                   <div key={k}>
-                    <label htmlFor={`${cid}-k`} className="text-xs font-medium text-zinc-500 block mb-1">{l}</label>
-                    <input id={`${cid}-k`} type="number" value={(form as unknown as Record<string,string>)[k]}
+                    <label htmlFor={`${cid}-${k}`} className="text-xs font-medium text-zinc-500 block mb-1">{l}</label>
+                    <input id={`${cid}-${k}`} type="number" value={(form as unknown as Record<string,string>)[k]}
                       onChange={e => setForm(f => ({...f, [k]: e.target.value}))}
                       className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   </div>
@@ -1161,7 +1262,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   <p className="text-[11px] text-zinc-500 mt-1.5">{tr("f.longHint")}</p>
                 </div>
 
-                {/* Ancienneté — plafonne la charge que le coach IA se permet de prescrire. */}
+                {/* Ancienneté — plafonne la charge que le plan (déterministe, sans IA) se permet de prescrire. */}
                 <div className="col-span-2">
                   <label className="text-xs font-medium text-zinc-500 block mb-1.5">{tr("f.exp")}</label>
                   <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
@@ -1473,7 +1574,9 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   {tr("gdpr.privacy")}
                 </a>
               </div>
-              <p className="text-xs text-zinc-500">{tr("gdpr.delPre")}<b>{EDITEUR.email}</b>{tr("gdpr.delPost")}</p>
+              {/* ⚠️ L'APPLE STORE EXIGE LA SUPPRESSION DANS L'APP (règle 5.1.1(v), 17/12/2026) : ce texte
+                  envoyait écrire un e-mail, alors que Réglages › Compte supprime le compte en un geste. */}
+              <p className="text-xs text-zinc-500">{tr("gdpr.delPre")}<Link href="/dashboard/settings?onglet=compte" className="font-semibold text-zinc-800 underline">{tr("gdpr.delLien")}</Link>{tr("gdpr.delPost")}</p>
             </div>
           </motion.div>
         )}
@@ -1581,7 +1684,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                               {goal.current_value} / {goal.target_value} {gt?.unit}
                               {daysLeft !== null && (
                                 <span className={`ml-2 font-medium ${daysLeft < 30 ? "text-orange-500" : "text-zinc-400"}`}>
-                                  · {daysLeft > 0 ? `J-${daysLeft}` : tr("goals.past")}
+                                  · {daysLeft > 0 ? compteARebours(daysLeft, lang) : tr("goals.past")}
                                 </span>
                               )}
                             </div>
@@ -1611,19 +1714,19 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             )}
 
             {/* Quick stats for goals context */}
-            <div className="bento-card bg-gradient-to-br from-zinc-900 to-zinc-800 text-white">
-              <div className="text-sm font-semibold mb-3 text-zinc-300">{tr("goals.context")}</div>
+            <div className="bento-card">
+              <div className="text-[13px] font-medium mb-3 text-zinc-500">{tr("goals.context")}</div>
               <div className="grid grid-cols-3 gap-4 text-center">
                 <div>
-                  <div className="text-2xl font-semibold">{Math.round(stats.kmMonth)}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{compteur(stats.kmMonth)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxMonth")}</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold">{Math.round(stats.kmYear)}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{compteur(stats.kmYear)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxYear")}</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-semibold">{stats.streak}</div>
+                  <div className="text-2xl font-semibold tabular-nums text-zinc-900">{compteur(stats.streak)}</div>
                   <div className="text-xs text-zinc-500 mt-1">{tr("goals.ctxStreak")}</div>
                 </div>
               </div>
@@ -1642,22 +1745,30 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 <>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {[
-                      { label: tr("perf.vma"), value: effVma > 0 ? `${effVma}` : "—", unit: "km/h", icon: <Wind className="w-4 h-4 text-blue-500" />, bg: "bg-blue-50" },
-                      { label: tr("perf.maxHr"), value: maxHr > 0 ? `${maxHr}` : "—", unit: "bpm", icon: <Heart className="w-4 h-4 text-red-500" />, bg: "bg-red-50" },
-                      { label: tr("perf.restHr"), value: restHr ? `${restHr}` : "—", unit: restHr ? "bpm" : "", icon: <Heart className="w-4 h-4 text-emerald-500" />, bg: "bg-emerald-50" },
-                      { label: tr("perf.lt"), value: ltHrEff ? `${ltHrEff}` : "—", unit: ltHrEff ? "bpm" : "", icon: <Zap className="w-4 h-4 text-orange-500" />, bg: "bg-orange-50" },
+                      { label: tr("perf.vma"), value: effVma > 0 ? `${effVma}` : "—", unit: "km/h" },
+                      { label: tr("perf.maxHr"), value: maxHr > 0 ? `${maxHr}` : "—", unit: "bpm" },
+                      { label: tr("perf.restHr"), value: restHr ? `${restHr}` : "—", unit: restHr ? "bpm" : "" },
+                      { label: tr("perf.lt"), value: ltHrEff ? `${ltHrEff}` : "—", unit: ltHrEff ? "bpm" : "" },
                     ].map(m => (
-                      <div key={m.label} className={`${m.bg} rounded-2xl p-4`}>
-                        <div className="flex items-center gap-1.5 text-xs text-zinc-500 mb-1">{m.icon}{m.label}</div>
-                        <div className="text-xl font-semibold text-zinc-900">{String(m.value)}<span className="text-xs font-medium text-zinc-500 ml-1">{m.unit}</span></div>
+                      // Quatre tuiles neutres : une teinte par tuile (bleu, rouge, vert, orange) ne
+                      // disait rien de plus que le libellé (15/12/2026).
+                      <div key={m.label} className="rounded-xl bg-zinc-50 p-4">
+                        <div className="mb-1 text-xs text-zinc-500">{m.label}</div>
+                        <div className="text-xl font-semibold tabular-nums text-zinc-900">{String(m.value)}<span className="text-xs font-medium text-zinc-500 ml-1">{m.unit}</span></div>
                       </div>
                     ))}
                   </div>
 
+                  {testPerime && (
+                    <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-700">
+                      <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
+                      <span>{tr(`perf.testPerime.${testPerime.raison}`, { n: JOURS_TEST_VMA, d: testPerime.date ? formatDateCivile(testPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "" })}{fitness?.testVmaExclu ? "" : ` ${tr(fitness?.douleurActive ? "perf.testApresDouleur" : "perf.refaisTest")}`}</span>
+                    </div>
+                  )}
                   {vmaSource === "séances" && (
                     <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-700">
                       <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
-                      <span>{tr(fitness?.testVmaExclu ? "perf.vmaWarnSansTest" : "perf.vmaWarn")}</span>
+                      <span>{tr(fitness?.testVmaExclu || fitness?.douleurActive ? "perf.vmaWarnSansTest" : "perf.vmaWarn")}</span>
                     </div>
                   )}
 
@@ -1700,8 +1811,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               ) : (
                 <div className="text-center py-10">
                   <AlertCircle className="w-8 h-8 text-zinc-300 mx-auto mb-2" />
+                  {/* Après une coupure ou une blessure, sans mesure depuis : on le DIT, on ne fabrique rien (16/12/2026). */}
                   <p className="text-zinc-500 text-sm">{tr("perf.emptyTitle")}</p>
-                  <p className="text-zinc-500 text-xs mt-1">{tr(fitness?.testVmaExclu ? "perf.emptyDescSansTest" : "perf.emptyDesc")}</p>
+                  <p className="text-zinc-500 text-xs mt-1">{fitness?.aRemesurer ? `${tr("perf.aRemesurer")} ${REMESURE_T[lang][fitness?.remesure ?? "plus-tard"]}` : tr(fitness?.testVmaExclu || fitness?.douleurActive ? "perf.emptyDescSansTest" : "perf.emptyDesc")}</p>
+                  {testPerime && <p className="text-amber-700 text-xs mt-1">{tr(`perf.testPerime.${testPerime.raison}`, { n: JOURS_TEST_VMA, d: testPerime.date ? formatDateCivile(testPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "" })}</p>}
                 </div>
               )}
             </div>
@@ -1712,13 +1825,13 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Activity className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.loadTitle")}</h3>
                 <div className="grid grid-cols-3 gap-3">
                   {[
-                    { label: tr("perf.fitness"), value: g.ctl != null ? `${g.ctl}` : "—", color: "text-blue-600", bg: "bg-blue-50" },
-                    { label: tr("perf.fatigue"), value: g.atl != null ? `${g.atl}` : "—", color: "text-orange-600", bg: "bg-orange-50" },
-                    { label: tr("perf.form"), value: (g.ctl != null && g.atl != null) ? (g.ctl - g.atl > 0 ? `+${g.ctl - g.atl}` : `${g.ctl - g.atl}`) : "—", color: "text-emerald-600", bg: "bg-emerald-50" },
+                    { label: tr("perf.fitness"), value: g.ctl != null ? `${g.ctl}` : "—" },
+                    { label: tr("perf.fatigue"), value: g.atl != null ? `${g.atl}` : "—" },
+                    { label: tr("perf.form"), value: (g.ctl != null && g.atl != null) ? (g.ctl - g.atl > 0 ? `+${g.ctl - g.atl}` : `${g.ctl - g.atl}`) : "—" },
                   ].map(m => (
-                    <div key={m.label} className={`${m.bg} rounded-2xl p-4 text-center`}>
+                    <div key={m.label} className="rounded-xl bg-zinc-50 p-4 text-center">
                       <div className="text-xs text-zinc-500 mb-1">{m.label}</div>
-                      <div className={`text-2xl font-semibold ${m.color}`}>{m.value}</div>
+                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{m.value}</div>
                     </div>
                   ))}
                 </div>
@@ -1729,13 +1842,13 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             {/* Prédictions de chrono par distance */}
             {predictions.length > 0 && (
               <div className="bento-card space-y-3">
-                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Trophy className="w-4 h-4 text-amber-500" /> {tr("perf.predTitle")}</h3>
-                <p className="text-xs text-zinc-500 -mt-1">{tr(clePredictions(vmaSource, !!fitness?.testVmaExclu))}</p>
+                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Trophy className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.predTitle")}</h3>
+                <p className="text-xs text-zinc-500 -mt-1">{tr(clePredictions(vmaSource, !!(fitness?.testVmaExclu || fitness?.douleurActive)))}</p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {predictions.map((p, i) => (
                     <div key={p.label} className="rounded-2xl bg-zinc-50 p-4 text-center">
                       <div className="flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-500">
-                        <span className="h-2 w-2 rounded-full" style={{ background: PRED_LINES[i]?.color ?? "#71717a" }} />{p.label}
+                        <span className="h-2 w-2 rounded-full" style={{ background: PRED_LINES[i]?.color ?? "#71717a" }} />{nomDistance(p.cle, lang)}
                       </div>
                       <div className="text-xl font-semibold text-zinc-900 mt-1">{p.time}</div>
                       <div className="text-[11px] text-zinc-500 mt-0.5">{p.pace}</div>
@@ -1771,14 +1884,14 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             {/* HR Zones — sans FC max connue, on le DIT (12/11/2026) au lieu d'une carte qui disparaît. */}
             {!zones && (
               <div className="bento-card">
-                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Heart className="w-4 h-4 text-red-500" /> {tr("perf.zonesTitle")}</h3>
+                <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Heart className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.zonesTitle")}</h3>
                 <p className="mt-2 text-sm text-zinc-600">{tr(fitness?.fcMaxPanne ? "perf.zonesPanne" : "perf.zonesInconnues")}</p>
               </div>
             )}
             {zones && (
               <div className="bento-card space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Heart className="w-4 h-4 text-red-500" /> {tr("perf.zonesTitle")}</h3>
+                  <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Heart className="w-4 h-4 text-zinc-400" strokeWidth={1.5} /> {tr("perf.zonesTitle")}</h3>
                   <span className="text-xs text-zinc-500">{tr("perf.maxHrLabel", { n: maxHr })}</span>
                 </div>
                 <div className="space-y-3">
@@ -2164,7 +2277,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             {/* ── RÉSILIATION : « Résilier mon abonnement », visible tant qu'un abonnement web
                 court et n'est pas déjà résilié. Le bloc reste affiché après l'envoi pour dire
                 jusqu'à quand l'accès reste ouvert et où part la confirmation. */}
-            {((Boolean(profile?.stripe_subscription_id) && etatAbo?.statut !== "canceled" && !etatAbo?.annuleALaFin) || resil === "fait") && (() => {
+            {/* ⚠️ RIEN APRÈS UNE RÉTRACTATION (14/12/2026) : elle met fin au contrat sur-le-champ.
+                Le bloc restait affiché avec « ton accès reste ouvert jusqu'au … », contredisant
+                l'accusé de rétractation juste au-dessus. */}
+            {retr !== "fait" && ((Boolean(profile?.stripe_subscription_id) && etatAbo?.statut !== "canceled" && !etatAbo?.annuleALaFin) || resil === "fait") && (() => {
               const loc = lang === "fr" ? "fr-FR" : lang;
               const longue = (jourCivil: string) => new Date(`${jourCivil}T12:00:00Z`).toLocaleDateString(loc, { timeZone: "Europe/Paris", day: "numeric", month: "long", year: "numeric" });
               const tier = String(profile?.subscription_tier ?? "");
@@ -2277,9 +2393,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
             )}
 
             {profile?.subscription_tier === "free" && (
-              <div className="bento-card bg-gradient-to-br from-zinc-900 to-zinc-800 text-white">
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="p-2 bg-white/10 rounded-xl"><Star className="w-5 h-5 text-yellow-400 fill-yellow-400" /></div>
+              <div className="bento-card-dark text-white">
+                <div className="mb-4">
                   <div>
                     <div className="font-semibold text-lg">{tr("sub.goPro")}</div>
                     <div className="text-zinc-400 text-sm">{tr("sub.unlock")}</div>

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { canSee, type Post } from "@/lib/social/feed";
 import { estLigneDeSeance } from "@/lib/social/seances";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { estUuid } from "@/lib/social/amisLiens";
 import { appliquerDetailsMasques, DETAILS_MASQUABLES, estComptePrive, etatDeStatut, lireReglages, normaliserDetails, peutVoirProfil } from "@/lib/social/confidentialite";
 import { bloquesPour } from "@/lib/social/blocages";
@@ -85,7 +86,11 @@ export async function GET(req: Request) {
     .order("created_at", { ascending: false })
     .limit(limit);
 
-  if (error) return NextResponse.json({ error: "Fil indisponible", detail: error.message }, { status: 500 });
+  // ⚠️ PLUS DE `detail: error.message` (16/12/2026) : le texte de Postgres partait au navigateur.
+  if (error) {
+    await journaliserEchec(null, { source: "fil", userId: user.id, url: "/api/social/feed", message: `Fil d'actualité illisible : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Fil indisponible", code: "lecture" }, { status: 500 });
+  }
 
   // 29/11/2026 (relecture) : les auteurs bloqués (dans les deux sens) disparaissent du
   // fil, club compris ; et les détails masqués d'un autre athlète sont retirés ICI, avant

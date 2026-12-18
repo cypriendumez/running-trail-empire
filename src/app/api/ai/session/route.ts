@@ -12,9 +12,12 @@ import { generateContent } from "@/lib/ai/gemini";
 import { refusSansAccordIA } from "@/lib/ai/accordIA";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import {
-  SESSION_CACHE_TYPE, PROFILE_FINGERPRINT_COLUMNS, fingerprint, isCacheUsable, serverDay,
+  SESSION_CACHE_TYPE, PROFILE_FINGERPRINT_COLUMNS, fingerprint, isCacheUsable,
   type SessionSignals, type AiSession,
 } from "@/lib/ai/sessionCache";
+import { cookies } from "next/headers";
+import { langueDuCompte } from "@/lib/i18n/serverLang";
+import { aujourdhui, fuseauOuDefaut, formatDateCivile } from "@/lib/time/fuseau";
 
 /**
  * Séance-clé du jour proposée par l'IA.
@@ -51,7 +54,11 @@ export async function POST() {
     return NextResponse.json({ session: null, motif: "aptitude" });
   }
 
-  const day = serverDay();
+  // Le jour CIVIL du coureur (cookie `pacevo_tz`, comme le tableau de bord), pas l'horloge UTC du
+  // serveur : à 0 h 30 à Paris, l'invite disait encore « mardi » pour la séance de mercredi.
+  const day = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+  // La langue du compte : la séance est écrite dans cette langue, et entre dans l'empreinte du cache.
+  const { lang, profilLu } = await langueDuCompte(supabase, user.id);
 
   // ── 1. Signaux + entrée mémorisée, en parallèle ───────────────────────────────
   const [profileRow, workoutRow, hrvRow, sleepRow, objectiveRow, baselineRow, cacheRow, accesRow] = await Promise.all([
@@ -91,6 +98,7 @@ export async function POST() {
     objective: (objectiveRow.data as { data?: unknown } | null)?.data ?? null,
     baselineTestedAt: (baselineRow.data as { tested_at?: string } | null)?.tested_at ?? null,
     profile: (profileRow.data as Record<string, unknown> | null) ?? null,
+    lang,
   };
   const fp = fingerprint(signals);
 
@@ -112,9 +120,10 @@ export async function POST() {
     await journaliserEchecUneFois(null, { source: "seance-ia", userId: user.id, url: "/api/ai/session", message: `Contexte du coach impossible : ${causeStable(e)}` });
     return NextResponse.json({ error: "Séance du jour indisponible pour le moment, réessaie dans un instant." }, { status: 503 });
   }
-  const jour = new Date().toLocaleDateString("fr-FR", { weekday: "long" });
+  // Le nom du jour, écrit en français comme le reste de l'invite, mais du jour CIVIL du coureur.
+  const jour = formatDateCivile(day, "fr", { weekday: "long" });
 
-  const prompt = inviteSeanceDuJour(ctx, jour);
+  const prompt = inviteSeanceDuJour(ctx, jour, lang);
 
   try {
     // Passe par la chaîne de repli commune : la route appelait `gemini-2.5-flash` en dur,
@@ -162,7 +171,9 @@ export async function POST() {
     // le prochain affichage du tableau de bord repart interroger Gemini. Le quota
     // gratuit ne tolère que vingt requêtes par jour — quelques rafraîchissements de
     // page suffisent à l'épuiser, pour toute l'application.
-    const { error: eCache } = existingId
+    // Profil illisible (`profilLu: false`) : la langue est un repli de passage, la séance n'est pas
+    // mémorisée — elle aurait été resservie toute la journée dans la mauvaise langue.
+    const { error: eCache } = !profilLu ? { error: null } : existingId
       ? await admin.from("notifications").update({ data: payload }).eq("id", existingId)
       : await admin.from("notifications").insert({
           user_id: user.id, type: SESSION_CACHE_TYPE, title: "Séance IA du jour", body: "", read: true, data: payload,
@@ -170,11 +181,14 @@ export async function POST() {
     // La réponse est `ok` : sans journal, ce coût caché (quota Gemini repayé) n'existait pour personne.
     if (eCache) {
       console.error("[séance IA] cache non écrit, la séance sera regénérée :", eCache.message);
-      await journaliserEchec(admin, { source: "seance-ia", userId: user.id, url: "/api/ai/session", message: `Cache de la séance IA non écrit, quota repayé au prochain affichage : ${eCache.code ?? "?"} ${eCache.message}` });
+      await journaliserEchec(admin, { source: "seance-ia", userId: user.id, url: "/api/ai/session", message: `Cache de la séance IA non écrit, quota repayé au prochain affichage : ${eCache.code ?? "?"} ${causeStable(eCache)}` });
     }
 
     return NextResponse.json({ session });
   } catch (e) {
-    return NextResponse.json({ error: `Erreur IA: ${(e as Error).message}` }, { status: 502 });
+    // ⚠️ JAMAIS le message brut de Gemini À L'ÉCRAN (16/12/2026) : il part dans error_logs.
+    // Une ligne par cause et par jour : un quota épuisé repasse à chaque affichage du tableau de bord.
+    await journaliserEchecUneFois(null, { source: "seance-ia", userId: user.id, url: "/api/ai/session", message: `Séance IA non générée : ${causeStable(e)}` });
+    return NextResponse.json({ error: "Séance du jour indisponible pour le moment. Réessaie dans un instant.", code: "lecture" }, { status: 502 });
   }
 }

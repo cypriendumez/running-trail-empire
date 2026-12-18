@@ -373,7 +373,7 @@ export const UI_DE: CoursUI = {
   askCoach: "Mit dem Coach vertiefen",
   askCoachQuestion: "Erkläre mir das Wesentliche des Kapitels „{chapter}“ und wende es auf mein Profil und mein aktuelles Training an.",
   whyLabel: "Warum?", repereLabel: "Richtwerte:", persoLabel: "Für dich:",
-  objectifLabel: "Am Ende dieses Kapitels weißt du", erreursLabel: "Die klassischen Fehler", actionLabel: "Diese Woche zu tun", sourcesLabel: "Quellen (PubMed)",
+  objectifLabel: "Am Ende dieses Kapitels weißt du:", erreursLabel: "Die klassischen Fehler", actionLabel: "Diese Woche zu tun", sourcesLabel: "Quellen (PubMed)",
   progression: { lu: "Gelesen", marquer: "Als gelesen markieren", marque: "Kapitel gelesen", compteur: "{n}/{total} Kapitel gelesen" },
   perso: {
     vma: "MAS {vma} km/h → dein MAS-Tempo ≈ {pace}/km",

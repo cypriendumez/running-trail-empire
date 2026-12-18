@@ -14,6 +14,7 @@ import { SUPPRESSION_COMPTE } from "../src/app/suppression-compte/textes";
 import { T } from "../src/lib/i18n/translations";
 import { EDITEUR } from "../src/lib/brand/editeur";
 import { LEGAL } from "../src/app/legalI18n";
+import { motSuppression, suppressionConfirmee } from "../src/lib/i18n/motSuppression";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -42,10 +43,40 @@ test("le chemin décrit est celui de l'écran, mot pour mot, dans les cinq langu
     assert.ok(s1.includes(`${d["nav.settings"]} › ${d["tab.account"]}`), `${lg} : le chemin vers l'onglet ne correspond plus à l'écran`);
     assert.ok(s1.includes(d["set.danger.title"]), `${lg} : « ${d["set.danger.title"]} » absent`);
     assert.ok(s1.includes(d["set.danger.cta"]), `${lg} : le bouton « ${d["set.danger.cta"]} » absent`);
-    // Le mot à taper est le même dans toutes les langues : c'est celui que l'écran exige.
-    assert.ok(s1.includes("SUPPRIMER"), `${lg} : le mot de confirmation manque`);
+    // Le mot à taper est celui de la langue du coureur, le même que l'écran exige (16/12/2026).
+    assert.ok(s1.includes(motSuppression(lg)), `${lg} : le mot de confirmation « ${motSuppression(lg)} » manque`);
+    if (lg !== "fr") assert.ok(!s1.includes("SUPPRIMER"), `${lg} : la page demande encore de taper un mot français`);
   }
-  assert.match(code("src/components/settings/SettingsView.tsx"), /disabled=\{delText !== "SUPPRIMER" \|\| deleting\}/);
+  const ecran = code("src/components/settings/SettingsView.tsx");
+  assert.match(ecran, /disabled=\{!suppressionConfirmee\(delText, lang\) \|\| deleting\}/);
+  assert.match(ecran, /if \(!suppressionConfirmee\(delText, lang\)\) return;/);
+  assert.ok(!/"SUPPRIMER"/.test(ecran), "l'écran exige encore le mot français en dur");
+});
+
+test("le mot de confirmation : un par langue, saisie tolérante, rien d'autre ne passe", () => {
+  assert.equal(motSuppression("en"), "DELETE");
+  assert.equal(motSuppression("de"), "LÖSCHEN");
+  assert.ok(suppressionConfirmee(" delete ", "en"), "la casse ou les espaces bloquent un coureur anglais");
+  assert.ok(suppressionConfirmee("löschen", "de"), "le Ö minuscule n'est pas reconnu");
+  assert.ok(suppressionConfirmee("SUPPRIMER", "fr"));
+  assert.ok(!suppressionConfirmee("SUPPRIMER", "en"), "en anglais, le mot français suffit encore");
+  assert.ok(!suppressionConfirmee("", "fr"), "une saisie vide supprime le compte");
+  assert.ok(!suppressionConfirmee("SUPPRIME", "fr"));
+  assert.ok(suppressionConfirmee("lo\u0308schen", "de"), "un Ö décomposé (O + tréma, collé) bloque un coureur allemand");
+});
+
+test("l'assistant d'aide et toute la page publique donnent le bon mot dans chaque langue", () => {
+  const aide = code("src/data/helpKb.ts");
+  for (const lg of LANGUES) assert.ok(aide.includes(motSuppression(lg)), `assistant d'aide : le mot « ${motSuppression(lg)} » manque`);
+  assert.ok(!/taper SUPPRIMER puis/.test(aide), "l'assistant d'aide dit encore de taper SUPPRIMER à tout le monde");
+  for (const lg of LANGUES) {
+    if (lg === "fr") continue;
+    const page = JSON.stringify(SUPPRESSION_COMPTE[lg]);
+    assert.ok(!page.includes("SUPPRIMER"), `${lg} : la page publique cite encore le mot français`);
+  }
+  const ecran = code("src/components/settings/SettingsView.tsx");
+  assert.match(ecran, /<b>\{motSuppression\(lang\)\}<\/b>/, "le mot affiché n'est plus celui exigé");
+  assert.match(ecran, /placeholder=\{motSuppression\(lang\)\}/);
 });
 
 test("sans accès au compte : l'adresse de l'éditeur, un délai, aucun mot de passe demandé", () => {
@@ -124,6 +155,15 @@ test("cinq langues complètes, mêmes sections, et aucun magasin ni système de 
     const tout = JSON.stringify(SUPPRESSION_COMPTE[lg]);
     assert.ok(!/Android|Google[ -]Play|\biOS\b|App[ -]Store/.test(tout), `${lg} : un magasin ou un système de téléphone est nommé`);
   }
+});
+
+test("la page Profil renvoie au bouton de suppression de l'app, pas à un e-mail (App Store 5.1.1(v), 17/12/2026)", () => {
+  // Vu sur pacevo.fr le 17/12 : « pour supprimer ton compte, écris à … — suppression sous 30 jours ».
+  // Apple refuse une application dont le compte ne se supprime que par e-mail.
+  const profil = code("src/components/profile/ProfileSettings.tsx");
+  assert.match(profil, /tr\("gdpr\.delPre"\)\}<Link href="\/dashboard\/settings\?onglet=compte"/, "le profil ne renvoie plus au bouton de suppression");
+  assert.doesNotMatch(profil, /gdpr\.delPre"\)\}<b>\{EDITEUR\.email\}/, "le profil renvoie de nouveau à un e-mail");
+  assert.doesNotMatch(profil, /sous 30 jours|within 30 days/, "le profil promet encore une suppression sous 30 jours");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

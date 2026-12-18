@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { metadataTitre } from "@/lib/i18n/titresPages";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { aConsenti } from "@/lib/auth/consentement";
@@ -11,7 +11,8 @@ import { aConsenti } from "@/lib/auth/consentement";
  * ⚠️ ET CETTE ERREUR NE SE VOIT QU'AU BUILD : `tsc` passe, la suite de tests passe.
  * C'est ce qui distingue `npm run verify` de `npm run build`.
  */
-export const metadata: Metadata = { title: "Premiers pas" };
+// Titre dans la langue du visiteur (16/12/2026), comme ceux du tableau de bord.
+export const generateMetadata = metadataTitre("premiersPas");
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
   // L'onboarding demande des données de santé (VMA, FC, douleurs) : pas sans accord

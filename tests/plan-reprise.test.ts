@@ -108,9 +108,9 @@ const sortie = (n: number, km = 10, zones = [600, 2400, 0, 0, 0]) => ({
 /** Six sorties de 10 km par semaine (un jour de repos sur sept) entre `de` et `a` jours. */
 const reguliere = (de: number, a: number) => Array.from({ length: a - de + 1 }, (_, k) => de + k).filter((n) => n % 7 !== 3).map((n) => sortie(n));
 const objectif = (data: Ligne) => ({ user_id: "u", type: "race_objective", data });
-async function contexte(t: { seances: Ligne[]; notifications?: Ligne[]; profil?: Ligne }): Promise<AthleteContext> {
+async function contexte(t: { seances: Ligne[]; notifications?: Ligne[]; profil?: Ligne; baselines?: Ligne[] }): Promise<AthleteContext> {
   return buildAthleteContext(fauxClient({
-    profiles: [t.profil ?? PROFIL], performance_baselines: BASE, workouts: t.seances, notifications: t.notifications ?? [],
+    profiles: [t.profil ?? PROFIL], performance_baselines: t.baselines ?? BASE, workouts: t.seances, notifications: t.notifications ?? [],
   }), "u");
 }
 
@@ -1715,7 +1715,7 @@ async function main() {
     // Le coach ne prescrit le test qu'une fois le contexte bâti, et hors reprise ; il écrit l'état que le bandeau relit.
     const ac = codeNu("src/lib/ai/autoCoach.ts");
     assert.match(ac, /if \(!\(await marcheCourseDe\(admin, userId\)\)\) testVmaDu = true;/);
-    assert.match(ac, /if \(testVmaDu && !testVmaAttendLaReprise\(ctx\.weekPlan\)\) \{\s*return prescrireTestVma\(/, "le test VMA est prescrit pendant une reprise après un arrêt");
+    assert.match(ac, /if \(testVmaDu && !testVmaAttendLaReprise\(ctx\.weekPlan\) && !testVmaAttendLaDouleur\(ctx\)\) \{\s*return prescrireTestVma\(/, "le test VMA est prescrit pendant une reprise après un arrêt");
     assert.ok(ac.indexOf("const ctx = await buildAthleteContext(") < ac.indexOf("if (testVmaDu && !testVmaAttendLaReprise("), "le test VMA est décidé avant que le contexte soit bâti");
     assert.equal(ac.match(/prescrireTestVma\(admin, \{/g)?.length, 1, "le test VMA est prescrit à un autre endroit, sans la garde de la reprise");
     assert.match(ac, /repriseArret: testVmaAttendLaReprise\(ctx\.weekPlan\) \? ctx\.weekPlan\.repriseArret \?\? "sortie" : null,/, "l'état du coach ne dit pas la reprise au bandeau du test");
@@ -1878,7 +1878,9 @@ async function main() {
     // Une coureuse à 14 km/h de VMA (footings vers 6'30 au km) : celle qui court 11 à 20 km par semaine, pas l'athlète à 19 km/h
     // des autres scènes, dont le plus petit footing (25 minutes) dépasse déjà 5 km.
     const contexte = (t: { seances: Ligne[]; notifications?: Ligne[] }) => buildAthleteContext(fauxClient({
-      profiles: [PROFIL], performance_baselines: [{ ...BASE[0], vma_kmh: 14 }], workouts: t.seances, notifications: t.notifications ?? [] }), "u");
+      // Test VMA refait APRÈS la reprise (il y a 5 jours) : depuis le 16/12/2026, un test d'avant une coupure de plus de
+      // 14 jours périme (VMA « à remesurer », sans feuille de route chiffrée) ; la scène porte sur le plancher, pas sur la VMA.
+      profiles: [PROFIL], performance_baselines: [{ ...BASE[0], vma_kmh: 14, tested_at: ilYa(5) }], workouts: t.seances, notifications: t.notifications ?? [] }), "u");
     const scene = (km: number) => [...avantArret(12 + 20 + 1, 56, km), ...depuisReprise(12, Math.max(1.5, km * 0.6))];
     const motifDe = (ctx: AthleteContext) => ctx.readiness.reasonsAll.find((m) => /sans courir/.test(m.fr));
     const footings = (ctx: AthleteContext) => planDe(ctx).filter((d) => /^(Endurance|R[ée]cup)$/i.test(d.type));
@@ -2159,7 +2161,9 @@ async function main() {
     // À 75 % (34 km), la sortie longue serait plus courte que sa sortie habituelle : elle n'est pas posée ; la semaine
     // tient un seuil et un footing. La semaine en cours de la feuille de route dit les deux.
     const troisParSemaine = (de: number, a: number) => Array.from({ length: a - de + 1 }, (_, k) => de + k).filter((n) => [0, 2, 4].includes(n % 7)).map((n) => sortie(n, 15));
-    const grandesSorties = await contexte({ seances: [...troisParSemaine(12 + 20 + 1, 12 + 20 + 76), ...troisParSemaine(1, 12)], notifications: dixKm16 });
+    // Test VMA refait après la reprise (il y a 5 jours) : celui d'il y a 40 jours précède la coupure de 20 jours et périme.
+    const grandesSorties = await contexte({ seances: [...troisParSemaine(12 + 20 + 1, 12 + 20 + 76), ...troisParSemaine(1, 12)], notifications: dixKm16,
+      baselines: [{ ...BASE[0], tested_at: ilYa(5) }] });
     assert.equal(grandesSorties.weekPlan.repriseArret, "une-qualite", `précondition : trois sorties de 15 km, état ${grandesSorties.weekPlan.repriseArret} (cible ${grandesSorties.volume.targetKm} km)`);
     assert.equal(grandesSorties.volume.longRunKm, 0, "précondition : la sortie longue n'est pas retirée");
     assert.equal(duresDe(grandesSorties).length <= 1 && footingsDe(grandesSorties).length >= 1, true, `trois sorties de 15 km : ${planDe(grandesSorties).map((d) => d.type).join(", ")}`);

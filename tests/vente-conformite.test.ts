@@ -20,6 +20,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { emailConfirmationResiliation as mailResil, emailRappelReconduction as mailRecond, emailAccuseRetractation as mailRetract, enHtml } from "../src/lib/billing/emailsAbonnement";
+import { fraisDeFacture } from "../src/lib/compta/fraisStripe";
+import { ecrituresDeLEvenement } from "../src/lib/compta/stripe";
+import { finPeriodeStripe, abonnementDeFacture } from "../src/lib/billing/periodeStripe";
 import { etatVente, raisonVenteFermee, messagePaiement } from "../src/lib/billing/vente";
 import { sirenEditeur } from "../src/lib/brand/statutEditeur";
 import { DEBUT_ACTIVITE } from "../src/lib/brand/editeur";
@@ -80,6 +84,20 @@ async function main() {
     assert.equal(etatVente(ENV_COMPLET, new Date("2026-12-31T23:30:00Z")).ouverte, true, "[A12] 0 h 30 à Paris le 1er janvier : la vente est encore fermée");
   });
 
+  await t("la dérogation d'essai n'ouvre qu'en local, avec une clé de test et la variable posée exprès", () => {
+    const ESSAI = { VENTE_ESSAI_LOCAL: "1", STRIPE_SECRET_KEY: "sk_test_factice" };
+    const ouvert = etatVente(ESSAI, AVANT);
+    assert.equal(ouvert.ouverte, true, "[A12a] témoin : variable + clé de test, hors Vercel, la vente d'essai doit s'ouvrir");
+    assert.deepEqual(ouvert.manques, ["siren", "mediateur", "debut_activite"], "[A12b] la dérogation efface ce qui fermerait la vente réelle");
+    assert.equal(etatVente({ ...ESSAI, STRIPE_SECRET_KEY: "sk_live_factice" }, AVANT).ouverte, false, "[A12c] une clé RÉELLE ouvre la vente avant l'heure");
+    assert.equal(etatVente({ ...ESSAI, STRIPE_SECRET_KEY: "rk_test_factice" }, AVANT).ouverte, true, "[A12h] une clé de test RESTREINTE (rk_test_) n'ouvre pas la vente d'essai");
+    assert.equal(etatVente({ ...ESSAI, STRIPE_SECRET_KEY: "rk_live_factice" }, AVANT).ouverte, false, "[A12i] une clé RÉELLE restreinte ouvre la vente avant l'heure");
+    assert.equal(etatVente({ ...ESSAI, VERCEL: "1" }, AVANT).ouverte, false, "[A12d] la dérogation ouvre la vente sur Vercel (production ou préversion)");
+    assert.equal(etatVente({ STRIPE_SECRET_KEY: "sk_test_factice" }, AVANT).ouverte, false, "[A12e] une clé de test seule, sans la variable, ouvre la vente");
+    assert.equal(etatVente({ ...ESSAI, VENTE_ESSAI_LOCAL: "true" }, AVANT).ouverte, false, "[A12f] une valeur autre que « 1 » ouvre la vente");
+    assert.equal(etatVente(ENV_COMPLET, APRES).essaiLocal, undefined, "[A12g] la vraie vente se dit vente d'essai");
+  });
+
   await t("côté serveur : /api/stripe/checkout refuse sans SIREN", async () => {
     const sauve = { ...process.env };
     const vraiFetch = globalThis.fetch;
@@ -93,6 +111,7 @@ async function main() {
         MEDIATEUR_NOM: ENV_COMPLET.MEDIATEUR_NOM, MEDIATEUR_SITE: ENV_COMPLET.MEDIATEUR_SITE,
         EDITEUR_STATUT: "Personne physique, micro-entreprise en cours de création, SIREN à venir",
       });
+      delete process.env.VENTE_ESSAI_LOCAL; // la dérogation d'essai rouvrirait la vente ici
       globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
       console.error = (...a: unknown[]) => { erreurs.push(a.map(String).join(" ")); };
       const { POST } = await import("../src/app/api/stripe/checkout/route");
@@ -393,6 +412,111 @@ async function main() {
       "[A95] la phrase des stores n'est pas réservée à une formule payante sans abonnement Stripe");
     const bloc = src.slice(src.indexOf('setResil("recap")'), src.indexOf('tr("resil.store")'));
     assert.match(bloc, /tr\("resil\.retour"\)/, "[A96] le récapitulatif ne propose plus « Retour »");
+  });
+
+  await t("la fin de période se lit aussi dans les versions récentes de l'API Stripe (défaut du 14/12/2026)", () => {
+    // Forme réelle d'un événement en version 2026-11-18 : plus de `current_period_end` sur l'abonnement.
+    const recente = { object: "subscription", trial_end: 1797853096, items: { data: [{ current_period_end: 1797853096 }] } };
+    assert.equal(finPeriodeStripe(recente), 1797853096, "[A97] la date de fin d'une ligne d'abonnement (API récente) n'est pas lue");
+    assert.equal(finPeriodeStripe({ current_period_end: 1700000000, items: { data: [{ current_period_end: 1 }] } }), 1700000000, "[A98] l'ancien emplacement n'est plus lu en premier");
+    assert.equal(finPeriodeStripe({ items: { data: [] } }), null, "[A99] une date est inventée là où Stripe n'en donne aucune");
+    const webhook = code("src/app/api/stripe/webhook/route.ts"), resil = code("src/app/api/stripe/resiliation/route.ts");
+    assert.match(webhook, /finPeriodeStripe\(sub\)/, "[A100] le webhook lit encore la fin de période à l'ancien seul emplacement");
+    assert.match(resil, /finPeriodeStripe\(sub\)/, "[A101] la résiliation lit encore la fin de période à l'ancien seul emplacement");
+  });
+
+  await t("après une rétractation, le bloc de résiliation disparaît ; le bouton d'essai ne se coupe plus", () => {
+    const ecran = code("src/components/profile/ProfileSettings.tsx");
+    assert.match(ecran, /\{retr !== "fait" && \(\(Boolean\(profile\?\.stripe_subscription_id\)/, "[A102] le bloc « Résilier » reste affiché après une rétractation");
+    const tarifs = code("src/app/pricing/page.tsx");
+    assert.match(tarifs, /"mt-8 w-full !whitespace-normal/, "[A103] le bouton d'essai de la page Tarifs interdit encore le retour à la ligne");
+  });
+
+  await t("les e-mails d'abonnement portent l'habillage Pacevo (logo, bouton), pas du HTML nu", () => {
+    const lien = "https://pacevo.fr/dashboard/profile?onglet=abonnement";
+    const m = mailResil({ lang: "fr", formule: "premium", recueLe: new Date("2026-12-14T11:40:00Z"), finAcces: "2026-12-21", lien } as Parameters<typeof mailResil>[0]);
+    assert.match(m.html, /\/icon\.png" width="40"/, "[A104] l'e-mail de résiliation n'a plus le logo Pacevo");
+    assert.match(m.html, />Gérer mon abonnement<\/a>/, "[A105] le lien de l'onglet Abonnement n'est pas un bouton");
+    assert.ok(!/<p[^>]*>[^<]*https:\/\/pacevo\.fr\/dashboard/.test(m.html), "[A106] l'adresse brute reste écrite dans un paragraphe");
+    assert.match(m.texte, /https:\/\/pacevo\.fr\/dashboard\/profile\?onglet=abonnement/, "[A107] la version texte a perdu le lien");
+  });
+
+  await t("une facture en API récente livre encore son abonnement et ses frais (relecture PR 198)", () => {
+    // Forme réelle d'un `invoice.paid` en 2026-11-18 : ni `subscription` ni `charge`.
+    const recente = { object: "invoice", id: "in_x", subscription: null, charge: null, parent: { subscription_details: { subscription: "sub_123" } } };
+    assert.equal(abonnementDeFacture(recente), "sub_123", "[A108] l'abonnement d'une facture récente n'est pas lu : l'échec de paiement passe en silence");
+    assert.equal(abonnementDeFacture({ subscription: "sub_ancien" }), "sub_ancien", "[A109] l'ancien emplacement n'est plus lu");
+    assert.equal(abonnementDeFacture({ subscription: { id: "sub_obj" } }), "sub_obj", "[A110] un abonnement développé (objet) n'est pas lu");
+    assert.equal(abonnementDeFacture({ parent: null }), null, "[A111] un abonnement est inventé pour une facture qui n'en a pas");
+    const webhook = code("src/app/api/stripe/webhook/route.ts");
+    assert.match(webhook, /const subId = abonnementDeFacture\(event\.data\.object\)/, "[A112] l'échec de paiement lit encore invoice.subscription seul");
+    assert.match(webhook, /const frais = await fraisDeFacture\(event\.data\.object, stripe\)/, "[A113] les frais d'une facture ne passent plus par fraisDeFacture (relecture en API récente)");
+  });
+
+  await t("rappel de reconduction et accusé de rétractation gardent leurs mentions dans l'habillage", () => {
+    const lien = "https://pacevo.fr/dashboard/profile?onglet=abonnement";
+    const r = mailRecond({ lang: "fr", formule: "premium", echeance: "2027-12-21", montantCentimes: 11990, lien } as Parameters<typeof mailRecond>[0]);
+    assert.match(r.html, /font-size:13px[^>]*>Ce message t&#39;est envoyé en application de l&#39;article L215-1 du code/, "[A114] la mention de l'article L215-1 n'est plus en note sous le filet");
+    assert.match(r.html, />Gérer mon abonnement<\/a>/, "[A115] le rappel de reconduction n'a plus de bouton vers l'abonnement");
+    const a = mailRetract({ lang: "fr", nom: "A <b>", formule: "premium", recueLe: new Date("2026-12-14T11:40:00Z"), souscritLe: null, email: "a@b.fr", rembourseCentimes: 0 } as Parameters<typeof mailRetract>[0]);
+    assert.match(a.html, /Garde cet e-mail/, "[A116] l'accusé de rétractation a perdu la phrase qui en fait une preuve");
+    assert.ok(!a.html.includes("A <b>") && a.html.includes("A &lt;b&gt;"), "[A117] le nom de l'abonné n'est plus échappé dans l'accusé");
+  });
+
+  await t("compta : un Stripe en panne n'empêche pas l'encaissement et la panne est journalisée", async () => {
+    const enPanne = {
+      invoices: { retrieve: async () => { throw new Error("Stripe indisponible"); } },
+      charges: { retrieve: async () => { throw new Error("jamais appelé"); } },
+    };
+    const facture = { id: "in_1", charge: null, amount_paid: 1499, currency: "eur", number: "F-1", status_transitions: { paid_at: 1797000000 }, created: 1797000000 };
+    const r = await fraisDeFacture(facture, enPanne);
+    assert.deepEqual(r, { cents: null, erreur: "Stripe indisponible" }, "[A118] une panne de Stripe lève une exception ou se tait");
+    const conv = ecrituresDeLEvenement({ id: "evt_1", type: "invoice.paid", data: { object: facture as unknown as Record<string, unknown> } }, r.cents);
+    assert.ok(!conv.ignore && conv.ecritures.length > 0, "[A119] l'encaissement n'est plus écrit quand les frais manquent");
+    assert.match(String(conv.ecritures[0].note), /à saisir à la main/, "[A120] l'écriture ne dit pas que les frais sont à saisir à la main");
+    // API récente : `charge` absent de l'événement, retrouvé en relisant la facture.
+    const sain = {
+      invoices: { retrieve: async () => ({ id: "in_1", charge: "ch_1" }) },
+      charges: { retrieve: async () => ({ balance_transaction: { fee: 47 } }) },
+    };
+    assert.deepEqual(await fraisDeFacture({ id: "in_1", charge: null }, sain), { cents: 47, erreur: null }, "[A121] les frais d'une facture en API récente ne sont pas retrouvés");
+    const webhook = code("src/app/api/stripe/webhook/route.ts");
+    assert.match(webhook, /if \(frais\.erreur\) \{[\s\S]{0,160}journaliserEchecUneFois\(null, \{ source: "compta"[^\n]*causeStable\(frais\.erreur\.replace\(/, "[A122] l'échec de lecture des frais n'est pas journalisé dans /admin, ou sans cause stable (une ligne par facture)");
+  });
+
+  await t("e-mails : seul le deux-points qui précède le lien devient un point", () => {
+    const lien = "https://pacevo.fr/dashboard/profile?onglet=abonnement";
+    const m = mailResil({ lang: "fr", formule: "premium", recueLe: new Date("2026-12-14T11:40:00Z"), finAcces: "2026-12-21", lien } as Parameters<typeof mailResil>[0]);
+    assert.match(m.html, /Profil → Abonnement\.<\/p>/, "[A123] « … Abonnement : lien » ne devient pas « … Abonnement. »");
+    // Le cas qui distingue : un autre « : » en fin de ligne, AVANT la ligne du lien.
+    const h = enHtml({ lang: "fr", objet: "o", paragraphes: ["Deux façons :\nVa sur ton profil : " + lien], lien });
+    assert.match(h, /Deux façons :<br>Va sur ton profil\.<\/p>/, "[A124] un deux-points hors du lien a été remplacé, ou celui du lien ne l'a pas été");
+  });
+
+  await t("frais illisibles d'une facture payée : remontés, pas tus (relecture PR 198)", async () => {
+    const sansCharge = { invoices: { retrieve: async () => ({ id: "in_1", charge: null }) }, charges: { retrieve: async () => ({}) } };
+    assert.deepEqual(await fraisDeFacture({ id: "in_1", charge: null, amount_paid: 1499 }, sansCharge), { cents: null, erreur: "facture payée sans paiement lisible" }, "[A125] une facture payée sans paiement lisible passe en silence");
+    assert.deepEqual(await fraisDeFacture({ id: "in_0", charge: null, amount_paid: 0 }, sansCharge), { cents: null, erreur: null }, "[A126] une facture d'essai à 0 € est signalée comme une anomalie");
+    assert.deepEqual(await fraisDeFacture({ id: "in_3", charge: null, amount_paid: 1499, paid_out_of_band: true }, sansCharge), { cents: null, erreur: null }, "[A134] une facture marquée payée hors Stripe est signalée comme une anomalie");
+    const btChaine = { invoices: { retrieve: async () => ({}) }, charges: { retrieve: async () => ({ balance_transaction: "txn_1" }) } };
+    assert.equal((await fraisDeFacture({ id: "in_2", charge: "ch_2", amount_paid: 1499 }, btChaine)).erreur, "transaction de solde illisible (frais absents)", "[A127] une transaction de solde non développée passe en silence");
+  });
+
+  await t("alertes internes de rétractation : date par le module du temps", () => {
+    for (const f of ["src/app/api/stripe/retractation/route.ts", "src/lib/billing/retractationStore.ts"]) {
+      const c = code(f);
+      assert.match(c, /formatInstant\(recueLe, "fr-FR", "Europe\/Paris"/, `[A128] ${f} n'écrit plus la date par formatInstant`);
+      assert.ok(!/toLocaleString\(/.test(c), `[A129] ${f} formate encore une date à la main`);
+    }
+  });
+
+  await t("e-mails : en-tête qui tient sans image, pied sans adresse en double", () => {
+    const lien = "https://pacevo.fr/dashboard/profile?onglet=abonnement";
+    const m = mailResil({ lang: "fr", formule: "premium", recueLe: new Date("2026-12-14T11:40:00Z"), finAcces: "2026-12-21", lien } as Parameters<typeof mailResil>[0]);
+    assert.match(m.html, /<td width="40" height="40" bgcolor="#026e4a"[^>]*background:#026e4a[^>]*>\s*<img src="https:\/\/pacevo\.fr\/icon\.png"[^>]*alt="Pacevo"[^>]*font:700 9px\/40px/, "[A130] le logo bloqué ne laisse plus un carré vert avec son nom tenu dedans (« Pace » coupé, capture du 14/12)");
+    assert.match(m.html, /color:#475569">Ton coach de course à pied et de trail/, "[A131] la devise sous le nom a disparu, ou son gris est trop clair (contraste sous 4,5:1)");
+    assert.equal(m.html.split("contact@pacevo.fr").length - 1, 1, "[A132] l'adresse de contact est écrite deux fois (signature + pied)");
+    assert.match(m.html, /Tu reçois cet e-mail parce que tu as souscrit un abonnement Pacevo\./, "[A133] le pied ne dit plus pourquoi on reçoit l'e-mail");
   });
 
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);

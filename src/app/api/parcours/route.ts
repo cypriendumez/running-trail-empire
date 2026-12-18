@@ -8,10 +8,16 @@ import path from "path";
 import { gunzipSync } from "zlib";
 import { filterAndSort, computeFacets, praticableEnCourant, type ParcoursHdf, type SortKey, type Facets, type SportHdf, type DiffHdf, type TypeHdf } from "@/data/parcoursHdf";
 import { arrondiPosition } from "@/lib/geo/arrondi";
+import { HL_LICENCE, estFicheHL, appliquerEtats, type EtatLu } from "@/lib/parcours/hauteLoire";
+import { etatsHauteLoire } from "@/lib/parcours/etatHauteLoire";
 
 // VRAIS parcours France (OpenStreetMap / ODbL). Lu une fois puis gardé en mémoire.
 let CACHE: ParcoursHdf[] | null = null;
 let FACETS: Facets | null = null;
+/** Haute-Loire : `cle_source` → identifiant, pour appliquer l'état relu chaque semaine chez le Département. */
+let IDS_HL = new Map<string, number>();
+/** La liste vue par le coureur pour un état relu donné (recalculée seulement quand l'état change). */
+let VUE: { etats: Map<string, EtatLu>; items: ParcoursHdf[] } | null = null;
 
 // Priorité aux parcours CERTIFIÉS par le crawl (~15 000 vérifiés : vraie distance/D+/difficulté/nom) ;
 // repli sur la liste brute si le fichier certifié est absent.
@@ -35,6 +41,8 @@ type RawCertified = {
   lat?: number; lng?: number; region?: string; departements?: string[] | string; depart?: string; arrivee?: string;
   /** Tracé embarqué : parcours d'une source NON OSM (IGN, Métropole), qu'on ne peut pas relire chez OSM. */
   coordinates?: [number, number][]; source?: string; licence?: string;
+  /** Haute-Loire (accord du 07/12/2026) : propriétaire cité, et de quoi relire les mises à jour du Département. */
+  proprietaire?: string; cle_source?: string; maj_source?: string; empreinte_source?: string;
 };
 function mapCertified(p: RawCertified): ParcoursHdf {
   return {
@@ -42,7 +50,8 @@ function mapCertified(p: RawCertified): ParcoursHdf {
     osm_id: p.osm_id, osm_type: p.osm_type,
     // Filet : un nom abîmé venu d'OpenStreetMap (« Circuit de à ») est réparé à la lecture,
     // même si une prochaine collecte le réintroduit (lib/parcours/noms).
-    nom: reparerNom({ nom: p.nom ?? "", depart: p.depart, arrivee: p.arrivee }),
+    // Sauf les itinéraires de la Haute-Loire : leur nom et leur numéro restent ceux du Département (accord du 07/12/2026).
+    nom: p.licence === HL_LICENCE ? (p.nom ?? "") : reparerNom({ nom: p.nom ?? "", depart: p.depart, arrivee: p.arrivee }),
     sport: (p.sport ?? "Trail") as SportHdf,
     difficulte: (p.difficulte ?? "Moyen") as DiffHdf,
     type_parcours: (p.type_parcours ?? "Boucle") as TypeHdf,
@@ -60,6 +69,7 @@ function mapCertified(p: RawCertified): ParcoursHdf {
     description: [p.depart, p.arrivee].filter((v) => v && v !== "None").join(" → "),
     ...(Array.isArray(p.coordinates) && p.coordinates.length > 1 ? { coordinates: p.coordinates } : {}),
     ...(p.source ? { source: p.source, licence: p.licence } : {}),
+    ...(p.proprietaire ? { proprietaire: p.proprietaire } : {}),
     ...(praticableEnCourant({ sport: p.sport ?? "", distance_km: p.distance_km ?? 0, denivele_positif_m: p.denivele_positif_m ?? 0, denivele_negatif_m: p.denivele_negatif_m ?? 0, nom: p.nom }) ? { courable: true } : {}),
   };
 }
@@ -72,6 +82,7 @@ function load(): ParcoursHdf[] {
       if (fs.existsSync(file)) {
         const raw = JSON.parse(file.endsWith(".gz") ? gunzipSync(fs.readFileSync(file)).toString("utf-8") : fs.readFileSync(file, "utf-8"));
         CACHE = c.certified ? (raw as RawCertified[]).map(mapCertified) : (raw as ParcoursHdf[]);
+        IDS_HL = new Map(c.certified ? (raw as RawCertified[]).filter(estFicheHL).map((p) => [p.cle_source!, Number(p.osm_id)]) : []);
         FACETS = computeFacets(CACHE);
         return CACHE;
       }
@@ -93,6 +104,13 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  // Accord du Département de la Haute-Loire (07/12/2026) : un itinéraire impraticable, retiré, dépublié ou dont une
+  // nouvelle version attend d'être reprise n'est pas proposé ; un nom changé par le Département est repris.
+  // État illisible : `null`, la liste s'affiche comme avant (journalisé dans etatsHauteLoire).
+  const etats = IDS_HL.size ? await etatsHauteLoire() : null;
+  if (etats && VUE?.etats !== etats) VUE = { etats, items: appliquerEtats(all, IDS_HL, etats) };
+  const vue = etats && VUE ? VUE.items : all;
+
   const sp = req.nextUrl.searchParams;
   const distMaxRaw = sp.get("distMax");
   // near=lat,lng → tri « Près de moi » (position approximative, jamais stockée).
@@ -100,7 +118,7 @@ export async function GET(req: NextRequest) {
   // Une position impossible (latitude 95, crash-test du 27/11/2026) n'ordonne rien : ignorée.
   const near = nearRaw.length === 2 && isFinite(nearRaw[0]) && isFinite(nearRaw[1]) && Math.abs(nearRaw[0]) <= 90 && Math.abs(nearRaw[1]) <= 180
     ? { lat: arrondiPosition(nearRaw[0]), lng: arrondiPosition(nearRaw[1]) } : undefined;
-  const filtered = filterAndSort(all, {
+  const filtered = filterAndSort(vue, {
     q: sp.get("q") ?? undefined,
     sport: sp.get("sport") ?? undefined,
     difficulte: sp.get("difficulte") ?? undefined,

@@ -137,6 +137,20 @@ export function estTronquee(candidat: unknown): boolean {
   return (candidat as { finishReason?: string } | null)?.finishReason === "MAX_TOKENS";
 }
 
+/**
+ * Un texte qui s'arrête au milieu d'une phrase.
+ *
+ * ⚠️ SERT AUX RÉPONSES DÉJÀ MÉMORISÉES, dont on n'a plus le `finishReason` (15/12/2026) :
+ * l'analyse de séance avait enregistré « … à une allure de 4'5 » et la resservait à chaque
+ * ouverture comme une analyse finie. Une réponse complète finit par un signe de fin
+ * (ponctuation, guillemet, parenthèse, émoji) ; un chiffre ou une lettre nue, jamais.
+ */
+export function texteInacheve(texte: string | null | undefined): boolean {
+  const t = (texte ?? "").trim();
+  if (!t) return true;
+  return /[\p{L}\p{N},;:'’\-–—]$/u.test(t);
+}
+
 export function budget(raisonnement: number, reponse: number): GenConfig {
   return { maxOutputTokens: raisonnement + reponse, thinkingConfig: { thinkingBudget: raisonnement } };
 }
@@ -202,10 +216,12 @@ export async function generateContent(
       }
       try {
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+          // ⚠️ LA CLÉ DANS L'EN-TÊTE, JAMAIS DANS L'URL (17/12/2026) : une URL se recopie dans les
+          // erreurs, les traces et les journaux ; `x-goog-api-key` est l'en-tête documenté par Google.
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             body: JSON.stringify(opts.tools ? { contents, generationConfig, tools: opts.tools } : { contents, generationConfig }),
             ...(reste !== undefined ? { signal: AbortSignal.timeout(reste) } : {}),
           },

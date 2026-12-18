@@ -15,6 +15,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Activity, ArrowLeft, Ban, Bike, Eye, Footprints, Globe, Lock, Mountain, MoreHorizontal, Pencil, Share2, Shield, Waves } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import type { Lang } from "@/lib/i18n/translations";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { lienAmi } from "@/lib/social/amisLiens";
 import { BoutonSuivre } from "./BoutonSuivre";
@@ -40,7 +43,11 @@ export type ProfilVu = {
   abonnes: number | null; abonnements: number | null; prive: boolean;
   etat: EtatSuivi; soiMeme: boolean; visible: boolean;
   /** Pourquoi les activités ne s'affichent pas (null = elles s'affichent). */
-  activitesCachees: "prive" | "abonnes" | "moi" | "panne" | "bloque" | null;
+  activitesCachees: "prive" | "abonnes" | "moi" | "panne" | "bloque" | "masque" | null;
+  /** Athlète masqué ouvert par SON lien : prénom, photo, Suivre ; rien d'autre (16/12/2026). */
+  parLien?: boolean;
+  /** Le jeton d'invitation : celui du lien suivi (`parLien`), ou le mien sur mon profil (Partager). */
+  jeton?: string | null;
   /** J'ai bloqué cet athlète : je ne vois que de quoi le débloquer. */
   bloque?: boolean;
   /** Mon propre profil vu « comme un inconnu » (`?apercu=1`). */
@@ -70,11 +77,11 @@ export function dateActivite(iso: string | null | undefined, lang: string): stri
 }
 
 /** Les chiffres d'une activité : seulement ceux qui existent (jamais un 0 inventé). */
-export function chiffresActivite(a: ActivitePublique): { k: "distance" | "duree" | "allure" | "denivele"; v: string }[] {
+export function chiffresActivite(a: ActivitePublique, lang: Lang | string = "fr"): { k: "distance" | "duree" | "allure" | "denivele"; v: string }[] {
   const out: { k: "distance" | "duree" | "allure" | "denivele"; v: string }[] = [];
   const km = typeof a.distance_km === "number" && a.distance_km > 0 ? a.distance_km : null;
   const s = typeof a.duration_seconds === "number" && a.duration_seconds > 0 ? a.duration_seconds : null;
-  if (km) out.push({ k: "distance", v: `${km.toFixed(2).replace(".", ",")} km` });
+  if (km) out.push({ k: "distance", v: `${fmtNombre(km, lang, 2)} km` });
   if (s) {
     const h = Math.floor(Math.round(s) / 3600), mi = Math.floor((Math.round(s) % 3600) / 60), se = (Math.round(s) % 60);
     out.push({ k: "duree", v: h > 0 ? `${h} h ${String(mi).padStart(2, "0")}` : `${mi} min ${String(se).padStart(2, "0")}` });
@@ -108,7 +115,7 @@ function CarteActivite({ a, lang, d, lien }: { a: ActivitePublique; lang: string
         </div>
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-        {chiffresActivite(a).map((c) => (
+        {chiffresActivite(a, lang).map((c) => (
           <div key={c.k}>
             <dt className="text-[11px] font-medium text-zinc-500">{LIB[c.k]}</dt>
             <dd className="text-[17px] font-bold tabular-nums text-zinc-900">{c.v}</dd>
@@ -172,7 +179,8 @@ export function ProfilAthlete({ profil, activites, galerie }: { profil: ProfilVu
   const router = useRouter();
 
   async function partager() {
-    const url = lienAmi(window.location.origin, profil.id);
+    // Mon lien porte mon jeton : masqué, il mène quand même à moi.
+    const url = lienAmi(window.location.origin, profil.id, profil.soiMeme ? profil.jeton : null);
     try { await navigator.clipboard.writeText(url); toast.success(d.lienCopie); }
     catch { toast.error(d.copieKo); }
   }
@@ -199,7 +207,7 @@ export function ProfilAthlete({ profil, activites, galerie }: { profil: ProfilVu
     try {
       const r = await fetch("/api/social/bloquer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ athleteId: profil.id, bloquer }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || d.erreur);
+      if (!r.ok) throw new Error(erreurServeur(j.error, lang, d.erreur));
       toast.success(avecPrenom(bloquer ? d.bloqueOk : d.debloqueOk, prenom));
       router.refresh();
     } catch (e) { toast.error((e as Error).message || d.erreur); }
@@ -228,7 +236,7 @@ export function ProfilAthlete({ profil, activites, galerie }: { profil: ProfilVu
     );
     if (profil.apercu) return null;
     return (
-                <div className="min-w-[10rem]"><BoutonSuivre id={profil.id} etat={etat} onChange={changerEtat} grand /></div>
+                <div className="min-w-[10rem]"><BoutonSuivre id={profil.id} etat={etat} onChange={changerEtat} grand jeton={profil.parLien ? profil.jeton : null} /></div>
     );
   }
 
@@ -260,10 +268,11 @@ export function ProfilAthlete({ profil, activites, galerie }: { profil: ProfilVu
             </div>
             <div className="flex gap-2 sm:pb-1">
               {actionPrincipale()}
-              <button type="button" onClick={partager} aria-label={d.partager} title={d.partager}
+              {/* Le lien d'un masqué ne se repartage pas d'ici : c'est à lui de le donner. */}
+              {!profil.parLien && <button type="button" onClick={partager} aria-label={d.partager} title={d.partager}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 text-zinc-700 hover:bg-zinc-50">
                 <Share2 className="h-4 w-4" />
-              </button>
+              </button>}
               {/* « … » : signaler et bloquer, comme Strava. Pas sur son propre profil ni en
                   aperçu. Un athlète déjà bloqué reste signalable (audit des stores, 30/11/2026). */}
               {!profil.soiMeme && !profil.apercu && (
@@ -297,7 +306,7 @@ export function ProfilAthlete({ profil, activites, galerie }: { profil: ProfilVu
           </div>
           {profil.soiMeme && <p className="mt-2 text-sm text-zinc-500">{d.soiMeme}</p>}
 
-          <dl className="mt-5 grid max-w-sm grid-cols-3 gap-2">
+          {!profil.parLien && <dl className="mt-5 grid max-w-sm grid-cols-3 gap-2">
             {[[d.abonnes, abonnes], [d.abonnements, profil.abonnements], [d.activites, raison ? null : profil.nbActivites]].map(([l, v]) => (
               <div key={String(l)} className="rounded-2xl bg-zinc-50 px-3 py-2.5 text-center">
                 {/* Inconnu = « — », jamais 0 : un zéro serait une fausse mesure. */}
@@ -305,7 +314,7 @@ export function ProfilAthlete({ profil, activites, galerie }: { profil: ProfilVu
                 <dt className="text-[11px] font-medium text-zinc-500">{l}</dt>
               </div>
             ))}
-          </dl>
+          </dl>}
         </div>
       </section>
 
@@ -319,10 +328,10 @@ export function ProfilAthlete({ profil, activites, galerie }: { profil: ProfilVu
         {raison ? (
           <div className="rounded-3xl border border-zinc-200/80 bg-white p-8 text-center shadow-sm">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100"><Lock className="h-6 w-6 text-zinc-500" /></div>
-            <p className="mt-3 font-semibold text-zinc-900">{raison === "prive" ? d.priveTitre : raison === "panne" ? d.indispo : raison === "bloque" ? avecPrenom(d.bloqueTitre, prenom) : d.activitesCacheesTitre}</p>
+            <p className="mt-3 font-semibold text-zinc-900">{raison === "prive" ? d.priveTitre : raison === "panne" ? d.indispo : raison === "bloque" ? avecPrenom(d.bloqueTitre, prenom) : raison === "masque" ? avecPrenom(d.discretTitre, prenom) : d.activitesCacheesTitre}</p>
             {raison !== "panne" && (
               <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">
-                {avecPrenom(raison === "prive" ? d.priveSous : raison === "abonnes" ? d.cacheAbonnes : raison === "bloque" ? d.bloqueSous : d.cacheMoi, prenom)}
+                {avecPrenom(raison === "prive" ? d.priveSous : raison === "abonnes" ? d.cacheAbonnes : raison === "bloque" ? d.bloqueSous : raison === "masque" ? (profil.prive ? d.discretSousPrive : d.discretSous) : d.cacheMoi, prenom)}
               </p>
             )}
           </div>

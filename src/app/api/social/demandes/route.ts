@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { estUuid } from "@/lib/social/amisLiens";
 import { journaliserEchec } from "@/lib/journal/echecServeur";
+import { etatDeStatut } from "@/lib/social/confidentialite";
 
 /**
  * LES DEMANDES D'ABONNEMENT D'UN COMPTE PRIVÉ (voir `lib/social/confidentialite`).
@@ -31,14 +32,21 @@ export async function GET() {
   const ids = (lignes ?? []).map((l) => String((l as { follower_id: string }).follower_id));
   if (!ids.length) return NextResponse.json({ demandes: [] });
 
-  const { data: athletes, error: eA } = await sb.from("athletes_publics")
-    .select("id, full_name, avatar_url, league").in("id", ids);
-  if (eA) {
-    await journaliserEchec(createAdminClient(), { source: "demandes", userId: user.id, message: `Demandeurs illisibles (${eA.code ?? "?"}) : ${eA.message}` });
+  const [{ data: athletes, error: eA }, { data: mesSuivis, error: eS }] = await Promise.all([
+    sb.from("athletes_publics").select("id, full_name, avatar_url, league").in("id", ids),
+    // Est-ce que JE suis déjà chacun d'eux ? Pour proposer « Suivre en retour » après
+    // l'acceptation (16/12/2026) : la messagerie ne s'ouvre qu'entre abonnés mutuels.
+    sb.from("follows").select("following_id, status").eq("follower_id", user.id).in("following_id", ids),
+  ]);
+  if (eA || eS) {
+    await journaliserEchec(createAdminClient(), { source: "demandes", userId: user.id, message: `Demandeurs illisibles (${(eA ?? eS)?.code ?? "?"}) : ${(eA ?? eS)?.message}` });
     return NextResponse.json({ error: "Demandes momentanément indisponibles" }, { status: 503 });
   }
   const parId = new Map((athletes ?? []).map((a) => [String((a as { id: string }).id), a]));
-  return NextResponse.json({ demandes: ids.map((id) => parId.get(id) ?? { id, full_name: null, avatar_url: null, league: null }) });
+  const statuts = new Map((mesSuivis ?? []).map((f) => [String((f as { following_id: string }).following_id), String((f as { status: string }).status)]));
+  return NextResponse.json({
+    demandes: ids.map((id) => ({ ...(parId.get(id) ?? { id, full_name: null, avatar_url: null, league: null }), etat: etatDeStatut(statuts.get(id)) })),
+  });
 }
 
 export async function POST(req: Request) {

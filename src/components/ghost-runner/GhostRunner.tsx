@@ -2,6 +2,7 @@
 
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { usePleinEcran } from "@/lib/ui/pleinEcran";
+import { useGarderPage } from "@/lib/ui/garderPage";
 import { useState, useEffect, useRef, useCallback, useMemo, useId, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -14,6 +15,7 @@ import {
 import { toast } from "sonner";
 import type { UserProfile, PerformanceBaseline } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { fmtNombre } from "@/lib/i18n/nombres";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { predictRaceSec, type Socle } from "@/lib/running/fitness";
 import { referencesFc, plageFc, cibleEndurance, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
@@ -34,6 +36,8 @@ import { RELIEF, avecCle } from "@/lib/trail/couches";
 import { demanderLocalisation, appareilDe, cleEtapes, etapes, etatPermission, surveillerPermission, type EtatLocalisation, type Appareil } from "@/lib/courses/localisation";
 import { createPortal } from "react-dom";
 import { startRunTracking, gpsNatifDisponible, type GeoPoint } from "@/lib/native/geo";
+import { avancerGps, signalPerdu, ETAT_INITIAL, type EtatGps, type ErreurGps } from "@/lib/enregistrer/gps";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 /** La clé MapTiler (publique) : elle décide quels modèles existent (satellite, relief). */
 const CLE_MAPTILER = process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined;
@@ -148,7 +152,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // sur ses vraies séances). ⚠️ PLUS DE 16 PAR DÉFAUT (29/11/2026) : sans test ni montre,
   // l'écran affichait « VMA 16 km/h » et des allures de zones calculées dessus — un chiffre
   // plausible présenté comme une mesure. Inconnue = `null` : pas de zones, pas de pastilles.
-  const vmaEff: number | null = (baseline?.vma_kmh && baseline.vma_kmh > 0 ? baseline.vma_kmh : null) ?? effectiveVma ?? null;
+  // LA VMA DE PARTOUT (`getEffectiveVma`, 16/12/2026) : le test n'y prime que tant qu'il tient (120 jours, ni
+  // coupure ni douleur depuis), et « à remesurer » y est `null`. Relire `baseline.vma_kmh` ici ressuscitait
+  // un test périmé.
+  const vmaEff: number | null = effectiveVma ?? null;
   const { lang } = useT();
   const d = GX[lang] ?? GX.fr;
   const tg = (k: string, p?: Record<string, string | number>) => fillG(d[k] ?? k, p);
@@ -211,6 +218,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // en « grand écran » pour une carte absente, et la page figée ne défilait plus jusqu'à
   // « Envoyer vers ma montre ».
   usePleinEcran(plein && carteRendue);
+  // En pleine course (pause comprise), un « retour » ne quitte plus la page : le geste du bord
+  // d'écran l'arrêtait sans le vouloir (`src/lib/ui/garderPage.ts`).
+  useGarderPage(phase === "running");
   const sectionCarte = useRef<HTMLElement | null>(null);
   /**
    * ── LA VUE, COMME STRAVA (Cyprien, 27/11/2026, vidéo de Strava à l'appui) ──
@@ -292,6 +302,15 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   const [paused, setPaused] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<"off" | "searching" | "live" | "sim">("off");
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
+  /**
+   * CE QUI EMPÊCHE DE MESURER, DIT À L'ÉCRAN (16/12/2026). Un refus de localisation basculait
+   * en démo sans autre mot qu'une pastille grise ; un signal perdu laissait « GPS actif » affiché
+   * pendant que la distance ne bougeait plus ; un navigateur sans verrou d'écran coupait le GPS
+   * au verrouillage sans prévenir.
+   */
+  const [gpsRefus, setGpsRefus] = useState(false);
+  const [gpsPerdu, setGpsPerdu] = useState(false);
+  const [sansVerrouEcran, setSansVerrouEcran] = useState(false);
   // `lecture` : ce qui ARRIVE quand aucune montre ne peut recevoir. Sans lui, un porteur
   // d'Apple Watch ayant tout branché lisait « configure ta montre » — un réglage qui
   // n'existe pas, Apple n'ayant aucun champ d'envoi chez intervals.icu.
@@ -324,7 +343,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // L'horloge de la séance compte en temps RÉEL : écran éteint, le système ralentit les minuteries
   // de la page. Compter « +1 par tick » aurait raccourci la durée enregistrée (fausse mesure).
   const horlogeRef = useRef(0);
-  const lastPosRef = useRef<{ lat: number; lng: number; t: number } | null>(null);
+  /** Le filtre de distance (`lib/enregistrer/gps`) : dernier point RETENU et sauts d'affilée. */
+  const lastPosRef = useRef<EtatGps>(ETAT_INITIAL);
+  /** Horodatage (ms, horloge du téléphone) du dernier point reçu : sert à dire « signal perdu ». */
+  const dernierPointRef = useRef<number | null>(null);
+  /** La DERNIÈRE position reçue (même non comptée) : celle qu'on envoie au proche en cas d'alerte. */
+  const dernierePosRef = useRef<{ lat: number; lng: number } | null>(null);
   const cpsRef = useRef<Checkpoint[]>([]);
   const elapsedRef = useRef(0);
   const kmRef = useRef(0);
@@ -424,21 +448,15 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     setLastCue(text);
   }
 
-  // Distance réelle entre deux points GPS (mètres) — formule de Haversine.
-  function haversineM(aLat: number, aLng: number, bLat: number, bLng: number) {
-    const R = 6371000, toR = Math.PI / 180;
-    const dLat = (bLat - aLat) * toR, dLng = (bLng - aLng) * toR;
-    const la1 = aLat * toR, la2 = bLat * toR;
-    const x = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
-    return 2 * R * Math.asin(Math.sqrt(x));
-  }
-
   // Garde l'écran allumé pendant la course (sinon le navigateur gèle le GPS au verrouillage).
   async function requestWakeLock() {
     try {
       const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
-      if (nav.wakeLock) wakeLockRef.current = await nav.wakeLock.request("screen");
-    } catch { /* non supporté → l'utilisateur garde l'écran allumé manuellement */ }
+      if (nav.wakeLock) { wakeLockRef.current = await nav.wakeLock.request("screen"); setSansVerrouEcran(false); }
+      // Hors de l'appli, sans verrou d'écran : le navigateur coupe le GPS dès que l'écran s'éteint.
+      // On le DIT (l'appli native, elle, suit écran verrouillé).
+      else if (!gpsNatifDisponible()) setSansVerrouEcran(true);
+    } catch { if (!gpsNatifDisponible()) setSansVerrouEcran(true); }
   }
   function releaseWakeLock() {
     wantLockRef.current = false;
@@ -448,7 +466,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
 
   // Enregistre la course dans l'historique (façon Strava : distance/temps/allure/D+ + tracé GPS).
   /** Envoie une course terminée ; sans réseau, la met en file d'attente sur le téléphone. */
-  async function envoyerCourse(corps: { title: string; distanceKm: number; durationSeconds: number; elevationGain?: number; track?: [number, number][]; type: string }) {
+  async function envoyerCourse(corps: { title: string; distanceKm: number; durationSeconds: number; elevationGain?: number; track?: [number, number][]; type: string; date?: string }) {
     const st = typeof localStorage !== "undefined" ? localStorage : null;
     // ⚠️ HORS LIGNE, ON N'ESSAIE MÊME PAS : la course va directement dans la file, et
     // `FileAttenteCourses` (layout) l'enverra dès que le réseau revient.
@@ -463,7 +481,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       if (r.ok && j.ok) { effacerEnCours(st); toast.success(d["t.saved"], { duration: 5000 }); return; }
       // Refusée par le serveur (course invalide) : on le dit, on ne met pas en file — une
       // course refusée trois fois de suite y resterait pour rien.
-      if (r.status >= 400 && r.status < 500) { toast.error(j.error || d["t.saveErr"]); return; }
+      // Le texte vient de NOS libellés (5 langues), pas du message français de la route.
+      // 401/403 = session expirée, pas une course invalide : on la GARDE et on dit de se reconnecter.
+      if (r.status === 401 || r.status === 403) { mettreEnAttente(st, corps); effacerEnCours(st); toast.error(d["t.session"], { duration: 10000 }); return; }
+      if (r.status >= 400 && r.status < 500) { toast.error(j.code === "trop_courte" ? d["t.tropCourt"] : j.code === "incoherente" ? d["t.incoherente"] : d["t.saveErr"]); return; }
       mettreEnAttente(st, corps); effacerEnCours(st); toast.info(d["t.queued"], { duration: 8000 });
     } catch {
       // Le réseau a lâché en cours de route : même file, même promesse.
@@ -560,7 +581,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
         if (n <= 1) {
           if (reboursRef.current) clearInterval(reboursRef.current);
           reboursRef.current = null;
-          const pos = lastPosRef.current ? { lat: lastPosRef.current.lat, lng: lastPosRef.current.lng } : null;
+          const pos = dernierePosRef.current;
           prevenirContact(messageAlerte(prenom, lienPartage, pos, {
             alerte: tg("veille.alerte", { nom: prenom ?? "" }), position: d["veille.position"],
             suivi: d["veille.suivi"], secours: d["veille.secours"],
@@ -581,8 +602,18 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   }
 
   async function saveRun(finalSec: number) {
-    if (kmRef.current < 0.1 || finalSec < 30) { effacerEnCours(typeof localStorage !== "undefined" ? localStorage : null); return; }
+    if (kmRef.current < 0.1 || finalSec < 30) {
+      effacerEnCours(typeof localStorage !== "undefined" ? localStorage : null);
+      // ⚠️ RIEN N'ÉTAIT DIT (16/12/2026) : un départ arrêté au bout de 20 s disparaissait, et le
+      // coureur cherchait sa séance dans l'historique. Trop courte = non enregistrée, on le dit.
+      toast.info(d["t.tropCourt"], { duration: 6000 });
+      return;
+    }
     await envoyerCourse({
+      // ⚠️ LE JOUR DU DÉPART, DANS LE FUSEAU DU COUREUR (16/12/2026). Sans date, la route datait
+      // la séance du jour de RÉCEPTION à Paris : une sortie à 23 h gardée hors ligne et envoyée le
+      // lendemain matin tombait le lendemain, et un coureur à Montréal changeait de jour à 18 h.
+      date: jourCivil(demarreeARef.current || Date.now(), fuseau) || undefined,
       title: tg("runTitle", { km: Math.round(kmRef.current * 10) / 10 }),
       distanceKm: kmRef.current, durationSeconds: finalSec,
       elevationGain: elevation > 0 ? elevation : undefined,
@@ -642,7 +673,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     // Arrêt demandé avant que le suivi ait démarré (il démarre en asynchrone) : on le coupe dès qu'il répond.
     let annule = false;
     arretGpsRef.current = () => { annule = true; };
-    startRunTracking(onGpsPosition, () => enErreur())
+    dernierPointRef.current = null; setGpsPerdu(false); setGpsRefus(false);
+    // Un REFUS se dit tel quel (« autorise la localisation »), pas en pastille « démo » grise.
+    startRunTracking(onGpsPosition, (e: ErreurGps) => { if (e === "refus") setGpsRefus(true); enErreur(); })
       .then((arret) => { if (annule) arret(); else arretGpsRef.current = arret; })
       .catch(() => enErreur());
   }
@@ -663,34 +696,47 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   }
 
   function onGpsPosition(pos: GeoPoint) {
-    if (modeRef.current !== "live") { modeRef.current = "live"; setGpsStatus("live"); }
-    const { lat: latitude, lng: longitude, accuracy, speed } = pos;
-    setGpsAccuracy(accuracy ?? null);
-    if (pausedRef.current) { lastPosRef.current = null; return; }
-    if (accuracy != null && accuracy > 40) return; // point trop imprécis → ignoré (anti-bruit)
-    const t = pos.time;
-    const last = lastPosRef.current;
-    if (last) {
-      const d = haversineM(last.lat, last.lng, latitude, longitude);
-      const dt = (t - last.t) / 1000;
-      if (d >= 2 && d < 80 && dt > 0) { // filtre la dérive à l'arrêt + sauts aberrants
-        const mps = speed != null && speed > 0.5 ? speed : d / dt;
-        const pace = mps > 0.5 ? 1000 / mps / 60 : currentPace;
-        trackRef.current.push([latitude, longitude]); // trace le parcours réel (carte + historique)
-        setTraceCarte([...trackRef.current]);
-        processProgress(kmRef.current + d / 1000, pace);
-        // ⚠️ ÉCRITE SUR LE TÉLÉPHONE PENDANT L'EFFORT (au plus toutes les 5 s) : sans
-        // réseau, ou si le système tue l'appli, la course n'est plus perdue.
-        if (t - derniereSauvegardeRef.current >= INTERVALLE_SAUVEGARDE_MS) {
-          derniereSauvegardeRef.current = t;
-          sauverEnCours(typeof localStorage !== "undefined" ? localStorage : null, {
-            demarreeA: demarreeARef.current, elapsedSec: elapsedRef.current, km: kmRef.current,
-            elevation, track: trackRef.current, misAJourA: t,
-          });
-        }
-      }
+    // ⚠️ UNE DÉMO NE SE PROLONGE PAS EN VRAIE COURSE (16/12/2026). Sans point GPS en 8 s, la
+    // séance basculait en démo et la distance AVANÇAIT TOUTE SEULE à l'allure visée ; le premier
+    // vrai point repassait en « live » en GARDANT ces kilomètres simulés, et l'arrivée les
+    // enregistrait dans l'historique comme une mesure. On repart de zéro, et on le dit.
+    if (modeRef.current === "sim" && kmRef.current > 0) {
+      kmRef.current = 0; setCurrentKm(0); setPredictedFinish(0);
+      trackRef.current = []; setTraceCarte([]);
+      cpsRef.current = cpsRef.current.map((cp) => ({ ...cp, actualTime: undefined, actualPace: undefined, split: undefined }));
+      setCheckpoints([...cpsRef.current]);
+      dernierKmDitRef.current = 0;
+      toast.info(d["t.gpsTrouve"], { duration: 6000 });
     }
-    lastPosRef.current = { lat: latitude, lng: longitude, t };
+    if (modeRef.current !== "live") { modeRef.current = "live"; setGpsStatus("live"); }
+    setGpsRefus(false);
+    dernierPointRef.current = Date.now(); setGpsPerdu(false);
+    const { lat: latitude, lng: longitude, accuracy } = pos;
+    setGpsAccuracy(accuracy ?? null);
+    dernierePosRef.current = { lat: latitude, lng: longitude };
+    if (pausedRef.current) { lastPosRef.current = ETAT_INITIAL; return; }
+    const t = pos.time;
+    // Le filtre (précision, dérive à l'arrêt, sauts impossibles) vit dans `lib/enregistrer/gps`.
+    const pas = avancerGps(lastPosRef.current, pos);
+    lastPosRef.current = pas.etat;
+    if (pas.motif === "compte" && pas.vitesse != null) {
+      const pace = pas.vitesse > 0.5 ? 1000 / pas.vitesse / 60 : currentPace;
+      trackRef.current.push([latitude, longitude]); // trace le parcours réel (carte + historique)
+      setTraceCarte([...trackRef.current]);
+      processProgress(kmRef.current + pas.metres / 1000, pace);
+      // ⚠️ ÉCRITE SUR LE TÉLÉPHONE PENDANT L'EFFORT (au plus toutes les 5 s) : sans
+      // réseau, ou si le système tue l'appli, la course n'est plus perdue.
+      if (t - derniereSauvegardeRef.current >= INTERVALLE_SAUVEGARDE_MS) {
+        derniereSauvegardeRef.current = t;
+        sauverEnCours(typeof localStorage !== "undefined" ? localStorage : null, {
+          demarreeA: demarreeARef.current, elapsedSec: elapsedRef.current, km: kmRef.current,
+          elevation, track: trackRef.current, misAJourA: t,
+        });
+      }
+    } else if (pas.motif === "premier" && trackRef.current.length === 0) {
+      // Le point de départ appartient au tracé : sans lui, la carte commençait au 2e point.
+      trackRef.current.push([latitude, longitude]);
+    }
     setPositionCarte([latitude, longitude]);
     // Le proche qui suit reçoit la position en direct — même événement que la page
     // /suivre/<id> écoute déjà. Sans réseau, l'envoi échoue sans rien casser.
@@ -765,8 +811,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     sessionKindRef.current = "hr"; setSessionKind("hr");
     libreRef.current = libre; dernierKmDitRef.current = 0;
     cpsRef.current = []; setCheckpoints([]);
-    elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = null;
+    elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = ETAT_INITIAL;
     trackRef.current = []; hrSumRef.current = 0; hrNRef.current = 0; hrOutRef.current = 0; lastHrCueRef.current = 0;
+    // La séance FC enregistre aussi sa course (GPS en bonus) : son départ date la séance et la copie de secours.
+    demarreeARef.current = Date.now(); derniereSauvegardeRef.current = 0; setTraceCarte([]);
     setElapsed(0); setCurrentKm(0); setCurrentPace(0); setPredictedFinish(0); setPaused(false);
     // Une zone de 10 points de % FC max fait ~21 bpm de large : « reste entre 114 et
     // 133 » ne cible rien. On donne une fenêtre de 10 bpm, ancrée sur ses mesures.
@@ -797,6 +845,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     const total = durationMin * 60;
     horlogeRef.current = Date.now();
     intervalRef.current = setInterval(() => {
+      // Signal perdu en pleine course : on le DIT (la distance ne bouge plus, l'écran le dit).
+      if (modeRef.current === "live") setGpsPerdu(signalPerdu(dernierPointRef.current, Date.now()));
       // Une seconde rejouée par seconde réelle (voir `secondesEcoulees`) ; la boucle s'arrête si la séance finit.
       for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {
         if (pausedRef.current) break;
@@ -833,7 +883,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     const cps = buildCheckpoints();
     cpsRef.current = cps;
     setCheckpoints(cps);
-    elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = null;
+    elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = ETAT_INITIAL;
     trackRef.current = [];
     demarreeARef.current = Date.now(); derniereSauvegardeRef.current = 0; setTraceCarte([]);
     effacerEnCours(typeof localStorage !== "undefined" ? localStorage : null);
@@ -868,6 +918,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     // Horloge : avance le chrono ; en mode démo, fait aussi avancer la distance.
     horlogeRef.current = Date.now();
     intervalRef.current = setInterval(() => {
+      // Signal perdu en pleine course : on le DIT (la distance ne bouge plus, l'écran le dit).
+      if (modeRef.current === "live") setGpsPerdu(signalPerdu(dernierPointRef.current, Date.now()));
       // Une seconde rejouée par seconde réelle (voir `secondesEcoulees`) ; la boucle s'arrête si la séance finit.
       for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {
         if (pausedRef.current) break;
@@ -883,7 +935,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
 
   function pauseSession() {
     pausedRef.current = !pausedRef.current;
-    lastPosRef.current = null;
+    lastPosRef.current = ETAT_INITIAL;
     setPaused(pausedRef.current);
     speak(pausedRef.current ? d["sp.pause"] : d["sp.resume"]);
   }
@@ -952,8 +1004,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
         // marque dans le titre, UNE ligne pour savoir où la trouver — ni émoji, ni majuscules.
         toast.success(m ? tg("w.envoye", { m }) : d["w.envoyeSans"], { description: ou, duration: 8000 });
       }
-      else if (j.needsSetup) toast.error(j.message ?? d["t.watchSetup"], { duration: 5000 });
-      else toast.error(j.error ?? d["t.watchErr"]);
+      else if (j.needsSetup) toast.error(erreurServeur(j.message, lang, d["t.watchSetup"]), { duration: 5000 });
+      else toast.error(erreurServeur(j.error, lang, d["t.watchErr"]));
     } catch {
       toast.error(d["t.connErr"]);
     } finally {
@@ -1065,6 +1117,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     document.addEventListener("fullscreenchange", surPlein);
     return () => { window.removeEventListener("keydown", surTouche); document.removeEventListener("fullscreenchange", surPlein); };
   }, [plein]);
+  // La feuille « position » se referme à Échap, que le bouton retour d'Android envoie à toute
+  // fenêtre ouverte (`src/lib/natif/retour.ts`).
+  useEffect(() => {
+    if (!geoFeuille) return;
+    const echap = (e: KeyboardEvent) => { if (e.key === "Escape") setGeoFeuille(false); };
+    window.addEventListener("keydown", echap);
+    return () => window.removeEventListener("keydown", echap);
+  }, [geoFeuille]);
 
   /**
    * Demande la position. `parGeste` : l'athlète vient de toucher « Activer » ou le bouton
@@ -1211,7 +1271,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
           ]
         : [
             { l: d["lv.time"], v: formatTime(elapsed) },
-            { l: d["lb.dist"], v: currentKm.toFixed(2), u: "km" },
+            { l: d["lb.dist"], v: fmtNombre(currentKm, lang, 2), u: "km" },
             { l: d["lv.curPace"], v: currentPace > 0 ? formatPace(currentPace) : "—", u: "/km" },
           ];
   const titreCarte = seanceChargee
@@ -1341,7 +1401,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold">
       {gpsStatus === "live" && <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" /> {d["st.gps"]}{gpsAccuracy != null ? ` · ±${Math.round(gpsAccuracy)} m` : ""}</span>}
       {gpsStatus === "searching" && <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-amber-700"><Loader2 className="h-3 w-3 animate-spin" /> {d["st.search"]}</span>}
-      {gpsStatus === "sim" && sessionKind === "pace" && <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-zinc-600">{d["st.demo"]}</span>}
+      {gpsStatus === "sim" && sessionKind === "pace" && !gpsRefus && <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-zinc-600">{d["st.demo"]}</span>}
+      {/* Refus, signal perdu, écran qui va couper le GPS : la raison, en clair, là où l'on regarde. */}
+      {gpsRefus && <span role="alert" className="w-full rounded-2xl bg-red-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-red-800">{d["st.refus"]}</span>}
+      {gpsStatus === "live" && gpsPerdu && <span role="status" className="w-full rounded-2xl bg-amber-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-amber-900">{d["st.perdu"]}</span>}
+      {sansVerrouEcran && modeRef.current !== "sim" && <span className="w-full rounded-2xl bg-zinc-100 px-3 py-2 text-center text-[13px] font-medium leading-snug text-zinc-700">{d["st.ecran"]}</span>}
       {sessionKind === "hr" && (
         hrSensor === "on" ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-rose-700"><Bluetooth className="h-3 w-3" /> {d["st.hrOn"]}</span>
@@ -1414,7 +1478,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
           <div className={legende}>{d["lv.left"]}</div>
         </div>
         <div>
-          <div className={chiffreMoyen}>{gpsStatus === "live" ? currentKm.toFixed(2) : fcMoy ?? "—"}</div>
+          <div className={chiffreMoyen}>{gpsStatus === "live" ? fmtNombre(currentKm, lang, 2) : fcMoy ?? "—"}</div>
           <div className={legende}>{gpsStatus === "live" ? `${d["lb.dist"]} (km)` : `${d["lv.avgHr"]} (bpm)`}</div>
         </div>
       </div>
@@ -1427,7 +1491,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   ) : (
     <>
       <div>
-        <div className={`${chiffreGeant} text-zinc-900`}>{currentKm.toFixed(2)}</div>
+        <div className={`${chiffreGeant} text-zinc-900`}>{fmtNombre(currentKm, lang, 2)}</div>
         <div className={legende}>{d["lb.dist"]} (km)</div>
       </div>
       <div className="grid w-full max-w-md grid-cols-2 gap-6">
@@ -1490,7 +1554,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
           </button>
           {contact.tel.trim() && (
             <button type="button"
-              onClick={() => prevenirContact(messageAlerte(prenom, lienPartage, lastPosRef.current ? { lat: lastPosRef.current.lat, lng: lastPosRef.current.lng } : null, {
+              onClick={() => prevenirContact(messageAlerte(prenom, lienPartage, dernierePosRef.current, {
                 alerte: tg("veille.alerte", { nom: prenom ?? "" }), position: d["veille.position"], suivi: d["veille.suivi"], secours: d["veille.secours"],
               }))}
               className="w-full max-w-xs rounded-2xl border-2 border-white/70 px-6 py-4 text-base font-semibold">
@@ -1772,6 +1836,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                       const c = courseRetrouvee; setCourseRetrouvee(null);
                       await envoyerCourse({
                         title: tg("runTitle", { km: Math.round(c.km * 10) / 10 }), distanceKm: c.km, durationSeconds: c.elapsedSec,
+                        date: jourCivil(c.demarreeA || c.misAJourA || Date.now(), fuseau) || undefined,
                         elevationGain: c.elevation > 0 ? c.elevation : undefined, track: c.track.length > 1 ? c.track : undefined, type: "easy",
                       });
                     }}

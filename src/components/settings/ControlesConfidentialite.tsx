@@ -36,7 +36,7 @@ const L: Record<string, Record<string, string>> = {
     "activites.intro": "Ceux qui voient tes activités (tout le monde si ton compte est public) voient le titre, la description, la date, la distance, la durée, l'allure, le dénivelé, ta montre et tes photos. La carte et la commune de départ restent réservées à tes abonnés. Jamais ta fréquence cardiaque.",
     "activites.tous.d": "Tous ceux qui peuvent voir ton profil.", "activites.abonnes.d": "Seulement tes abonnés acceptés.", "activites.moi.d": "Personne d'autre que toi.",
     "recherche.visible.d": "On te trouve par ton nom, dans les suggestions et dans les contacts.",
-    "recherche.masque.d": "Personne ne te trouve, même avec ton lien ou ton QR code. Tes abonnés actuels ne voient plus ton profil.",
+    "recherche.masque.d": "Personne ne te trouve par la recherche, les suggestions, les contacts ni les ligues. Seuls ton lien et ton QR code mènent encore à toi : ton prénom, ta photo et de quoi te suivre, rien d'autre. Tes abonnés actuels ne voient plus ton profil.",
     "ligues.visible.d": "Ton prénom et ta photo apparaissent dans le classement de ta ligue.",
     "ligues.masque.d": "Tu gardes ta place et ton score, mais les autres voient « Coureur », sans photo.",
     "details.intro": "Ces détails sont retirés de tes activités avant qu'elles soient montrées aux autres. Toi, tu vois tout.",
@@ -61,7 +61,7 @@ const L: Record<string, Record<string, string>> = {
     "activites.intro": "Whoever sees your activities (everyone if your account is public) sees the title, description, date, distance, time, pace, elevation, your watch and your photos. The map and starting town stay for your followers only. Never your heart rate.",
     "activites.tous.d": "Everyone who can see your profile.", "activites.abonnes.d": "Only your accepted followers.", "activites.moi.d": "Nobody but you.",
     "recherche.visible.d": "People find you by name, in suggestions and in contacts.",
-    "recherche.masque.d": "Nobody finds you, even with your link or QR code. Your current followers no longer see your profile.",
+    "recherche.masque.d": "Nobody finds you through search, suggestions, contacts or leagues. Only your own link and QR code still lead to you: your first name, your photo and a way to follow you, nothing else. Your current followers no longer see your profile.",
     "ligues.visible.d": "Your first name and photo appear in your league ranking.",
     "ligues.masque.d": "You keep your place and score, but others see “Runner”, without a photo.",
     "details.intro": "These details are removed from your activities before others see them. You still see everything.",
@@ -86,7 +86,7 @@ const L: Record<string, Record<string, string>> = {
     "activites.intro": "Wer deine Aktivitäten sieht (bei einem öffentlichen Konto alle), sieht Titel, Beschreibung, Datum, Distanz, Zeit, Tempo, Höhenmeter, deine Uhr und deine Fotos. Karte und Startort bleiben deinen Followern vorbehalten. Nie deine Herzfrequenz.",
     "activites.tous.d": "Alle, die dein Profil sehen können.", "activites.abonnes.d": "Nur deine angenommenen Follower.", "activites.moi.d": "Niemand außer dir.",
     "recherche.visible.d": "Man findet dich über den Namen, in Vorschlägen und in Kontakten.",
-    "recherche.masque.d": "Niemand findet dich, auch nicht mit deinem Link oder QR-Code. Deine Follower sehen dein Profil nicht mehr.",
+    "recherche.masque.d": "Niemand findet dich über Suche, Vorschläge, Kontakte oder Ligen. Nur dein eigener Link und QR-Code führen noch zu dir: Vorname, Foto und die Möglichkeit, dir zu folgen, sonst nichts. Deine Follower sehen dein Profil nicht mehr.",
     "ligues.visible.d": "Dein Vorname und Foto erscheinen in deiner Liga-Rangliste.",
     "ligues.masque.d": "Du behältst Platz und Punkte, andere sehen aber „Läufer“, ohne Foto.",
     "details.intro": "Diese Details werden aus deinen Aktivitäten entfernt, bevor andere sie sehen. Du siehst weiterhin alles.",
@@ -111,7 +111,7 @@ const L: Record<string, Record<string, string>> = {
     "activites.intro": "Quien ve tus actividades (todo el mundo si tu cuenta es pública) ve el título, la descripción, la fecha, la distancia, el tiempo, el ritmo, el desnivel, tu reloj y tus fotos. El mapa y el municipio de salida quedan reservados a tus seguidores. Nunca tu frecuencia cardiaca.",
     "activites.tous.d": "Todos los que pueden ver tu perfil.", "activites.abonnes.d": "Solo tus seguidores aceptados.", "activites.moi.d": "Nadie más que tú.",
     "recherche.visible.d": "Te encuentran por tu nombre, en las sugerencias y en los contactos.",
-    "recherche.masque.d": "Nadie te encuentra, ni siquiera con tu enlace o tu código QR. Tus seguidores ya no ven tu perfil.",
+    "recherche.masque.d": "Nadie te encuentra por la búsqueda, las sugerencias, los contactos ni las ligas. Solo tu enlace y tu código QR siguen llevando a ti: tu nombre, tu foto y la opción de seguirte, nada más. Tus seguidores ya no ven tu perfil.",
     "ligues.visible.d": "Tu nombre y tu foto aparecen en la clasificación de tu liga.",
     "ligues.masque.d": "Conservas tu puesto y tu puntuación, pero los demás ven «Corredor», sin foto.",
     "details.intro": "Estos detalles se quitan de tus actividades antes de que los demás las vean. Tú lo sigues viendo todo.",
@@ -136,7 +136,7 @@ const L: Record<string, Record<string, string>> = {
     "activites.intro": "Quem vê as tuas atividades (toda a gente, se a tua conta for pública) vê o título, a descrição, a data, a distância, o tempo, o ritmo, o desnível, o teu relógio e as tuas fotos. O mapa e a localidade de partida ficam reservados aos teus seguidores. Nunca a tua frequência cardíaca.",
     "activites.tous.d": "Todos os que podem ver o teu perfil.", "activites.abonnes.d": "Só os teus seguidores aceites.", "activites.moi.d": "Ninguém além de ti.",
     "recherche.visible.d": "Encontram-te pelo nome, nas sugestões e nos contactos.",
-    "recherche.masque.d": "Ninguém te encontra, nem com a tua ligação ou o teu código QR. Os teus seguidores deixam de ver o teu perfil.",
+    "recherche.masque.d": "Ninguém te encontra pela pesquisa, sugestões, contactos ou ligas. Só a tua ligação e o teu código QR continuam a levar a ti: o teu nome, a tua foto e a opção de te seguir, nada mais. Os teus seguidores deixam de ver o teu perfil.",
     "ligues.visible.d": "O teu nome e a tua foto aparecem na classificação da tua liga.",
     "ligues.masque.d": "Manténs o lugar e a pontuação, mas os outros veem «Corredor», sem foto.",
     "details.intro": "Estes detalhes são retirados das tuas atividades antes de os outros as verem. Tu continuas a ver tudo.",
@@ -231,19 +231,19 @@ export function ControlesConfidentialite({ userId, prive: priveInitial, settings
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-bold text-zinc-900">{d.titre}</h2>
+        <h2 className="text-lg font-semibold text-zinc-900">{d.titre}</h2>
         <p className="mt-0.5 text-sm text-zinc-500">{d.sous}</p>
       </div>
 
       <section>
-        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-zinc-500">{d.ouApparais}</h3>
+        <h3 className="mb-2 px-1 text-[13px] font-medium text-zinc-500">{d.ouApparais}</h3>
         <div className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
           <Ligne k="profil" /><Ligne k="activites" /><Ligne k="recherche" /><Ligne k="ligues" />
         </div>
       </section>
 
       <section>
-        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-zinc-500">{d.supplementaires}</h3>
+        <h3 className="mb-2 px-1 text-[13px] font-medium text-zinc-500">{d.supplementaires}</h3>
         <div className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
           <Ligne k="details" /><Ligne k="bloques" />
           {prive && (
@@ -346,7 +346,7 @@ function Feuille({ titre, intro, d, onFermer, children }: { titre: string; intro
       <div role="dialog" aria-modal="true" aria-label={titre}
         className="relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-4 shadow-2xl sm:rounded-3xl sm:pb-5">
         <div className="mb-3 flex items-start justify-between gap-3">
-          <h3 className="text-lg font-bold text-zinc-900">{titre}</h3>
+          <h3 className="text-lg font-semibold text-zinc-900">{titre}</h3>
           <button type="button" onClick={onFermer} aria-label={d.fermer} className="rounded-full p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"><X className="h-5 w-5" /></button>
         </div>
         {intro && <p className="mb-4 text-sm leading-relaxed text-zinc-500">{intro}</p>}

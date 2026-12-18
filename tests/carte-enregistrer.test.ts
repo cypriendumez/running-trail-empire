@@ -128,7 +128,9 @@ test("si le style vectoriel ne vient pas, la carte retombe sur OpenStreetMap", (
   // Un style qui échoue ne lève rien à l'écran : la carte reste vide.
   const carte = codeNu("src/components/ghost-runner/CarteDirect.tsx");
   const charge = carte.slice(carte.indexOf("async function stylePlan()"), carte.indexOf("export function CarteDirect"));
-  assert.match(charge, /if \(!r\.ok\) return styleRepli\(\);/, "une réponse en erreur n'a plus de repli");
+  // 15/12/2026 : le téléchargement vit dans lib/carte/stylePlan (préchargé, partagé), qui
+  // rend `null` sur une réponse en erreur ou une panne (testé dans carte-immediate.test.ts).
+  assert.match(charge, /if \(!brut\) return styleRepli\(\);/, "une réponse en erreur n'a plus de repli");
   assert.match(charge, /catch \{\s*\n\s*return styleRepli\(\);/, "une panne réseau n'a plus de repli");
   assert.match(charge, /stylePacevo\(/, "le style chargé n'est plus repeint aux couleurs de Pacevo");
   // Et la politique de sécurité laisse passer la source, sinon elle est bloquée sans bruit.

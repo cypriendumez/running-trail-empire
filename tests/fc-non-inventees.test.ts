@@ -296,7 +296,8 @@ async function main() {
   await test("Enregistrer sans VMA : plus de « VMA 16 » inventée ; test proposé si montre reliée et test permis, sinon rien (29/11/2026)", () => {
     // Constaté à l'écran : sans test ni montre, « VMA 16 km/h » et des allures de zones calculées dessus.
     const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-    assert.match(gr, /const vmaEff: number \| null = \(baseline\?\.vma_kmh && baseline\.vma_kmh > 0 \? baseline\.vma_kmh : null\) \?\? effectiveVma \?\? null;/, "la VMA d'Enregistrer retombe de nouveau sur un chiffre");
+    // 16/12/2026 : la VMA commune seule (`getEffectiveVma`) : relire `baseline.vma_kmh` ressuscitait un test périmé.
+    assert.match(gr, /const vmaEff: number \| null = effectiveVma \?\? null;/, "la VMA d'Enregistrer retombe de nouveau sur un chiffre");
     assert.doesNotMatch(gr, /effectiveVma \?\? \d/, "un repli chiffré de la VMA est de retour");
     // Les allures de référence : seulement sur une VMA mesurée ; sinon le test (si proposé), sinon rien.
     assert.match(gr, /\{vma == null \? \(proposerTestVma \? <div className="mb-6"><TestVmaBanner measured=\{false\} \/><\/div> : null\) : \(/, "les allures de référence s'affichent sans VMA, ou le test est proposé sans condition");
@@ -313,7 +314,7 @@ async function main() {
     // La décision, côté serveur : montre reliée (identifiants À LUI) ET test permis (règle de santé partagée).
     const page = codeNu("src/app/dashboard/ghost-runner/page.tsx");
     assert.match(page, /const montreReliee = identifiantsDe\(profileRes\.data as never\) != null;/, "la montre reliée n'est plus lue par identifiantsDe");
-    assert.match(page, /if \(!vmaConnue && montreReliee\) \{\s*proposerTestVma = !\(await testVmaAEviter\(supabase, user!\.id\)/, "le test est proposé sans montre, ou sans la règle de santé (avis médical, antécédent, reprise)");
+    assert.match(page, /if \(!vmaConnue && montreReliee && !testDejaFait\) \{\s*proposerTestVma = !\(await testVmaAEviter\(supabase, user!\.id\)/, "le test est proposé sans montre, ou sans la règle de santé (avis médical, antécédent, reprise)");
     assert.match(page, /testVmaAEviter\(supabase, user!\.id\)\.catch\(\(e\) => \{[\s\S]{0,220}?return true;\s*\}\)\);/, "une lecture en panne pousse un effort maximal");
     assert.match(page, /proposerTestVma=\{proposerTestVma\}/, "la décision n'arrive plus jusqu'à l'écran");
   });

@@ -25,6 +25,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { reparerNom } from "../src/lib/parcours/noms";
+import { HL_LICENCE } from "../src/lib/parcours/hauteLoire";
 import { arreterSiDepasse, seuil } from "./garde-fous";
 
 type Parcours = Record<string, unknown> & {
@@ -99,6 +100,10 @@ export function auditer(items: Parcours[], etiquettes: Etiquettes) {
     const t = etiquettes[String(p.osm_id)];
     const raison = raisonDeRetrait(t);
     if (raison) { retires.push({ id: p.osm_id, nom: p.nom, raison }); continue; }
+    // CC BY-ND 4.0 (Haute-Loire, accord du 07/12/2026, condition 2) : le nom et le numéro restent ceux du
+    // Département, et la fiche n'est pas une étiquette OSM à relire. Même règle que `cheminFige` (parcours-importer.ts,
+    // qu'on n'importe pas ici : il importe ce fichier). Aucune retouche, ni du nom ni du sport.
+    if (p.licence === HL_LICENCE) { gardes.push(p); continue; }
     const q = { ...p };
     // `||` et non `??` : un `name` OSM vide garde le nom du catalogue (relecture du 28/11/2026).
     const nomOsm = (t?.name?.trim() || p.nom).trim();

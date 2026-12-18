@@ -14,6 +14,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 export type ClubVue = {
   id: string; name: string; description: string | null; city: string | null;
@@ -31,7 +32,8 @@ export type DefiVue = {
   mien: boolean;
 };
 
-const nb = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1).replace(".", ","));
+// Le séparateur décimal suit la langue (16/12/2026) : la virgule était forcée pour tous.
+const nb = (v: number, lang: string) => v.toLocaleString(lang, { maximumFractionDigits: 1 });
 
 export function ClubsHub({ clubs, defis }: { clubs: ClubVue[]; defis: DefiVue[] }) {
   const { t } = useT();
@@ -125,7 +127,7 @@ function CarteDefi({ d }: { d: DefiVue }) {
             {!d.mien && <BoutonSignaler type="defi" id={d.id} />}
           </div>
           <p className="mt-0.5 text-xs text-zinc-500">
-            {metricLabel(d.metric, lang)} · {t("clubs.goal")} {nb(d.target)} {metricUnit(d.metric, lang)} · {etat}
+            {metricLabel(d.metric, lang)} · {t("clubs.goal")} {nb(d.target, lang)} {metricUnit(d.metric, lang)} · {etat}
           </p>
           {d.description && <p className="mt-1 text-sm text-zinc-600">{d.description}</p>}
         </div>
@@ -141,7 +143,7 @@ function CarteDefi({ d }: { d: DefiVue }) {
         <div className="mb-1 flex items-baseline justify-between text-xs">
           {/* La valeur RÉELLE, jamais plafonnée : 150 km sur un défi de 100 doit
               s'afficher 150, même si la barre, elle, est pleine. */}
-          <span className="font-semibold text-zinc-900">{nb(d.value)} {metricUnit(d.metric, lang)}</span>
+          <span className="font-semibold text-zinc-900">{nb(d.value, lang)} {metricUnit(d.metric, lang)}</span>
           <span className="text-zinc-400">{Math.round(d.ratio * 100)} %</span>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-zinc-100">
@@ -168,7 +170,7 @@ function CarteDefi({ d }: { d: DefiVue }) {
                 </span>
                 {l.done && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}
                 <span className="shrink-0 tabular-nums font-semibold text-zinc-900">
-                  {nb(l.value)} <span className="text-xs font-normal text-zinc-400">{metricUnit(d.metric, lang)}</span>
+                  {nb(l.value, lang)} <span className="text-xs font-normal text-zinc-400">{metricUnit(d.metric, lang)}</span>
                 </span>
               </div>
             ))}
@@ -184,7 +186,7 @@ function CarteDefi({ d }: { d: DefiVue }) {
 }
 
 function CarteClub({ c }: { c: ClubVue }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState(c.joined);
@@ -197,7 +199,7 @@ function CarteClub({ c }: { c: ClubVue }) {
       body: JSON.stringify({ clubId: c.id }),
     });
     const j = await r.json();
-    if (r.ok) { setJoined((v) => !v); router.refresh(); } else setErr(j.error ?? t("clubs.err.action"));
+    if (r.ok) { setJoined((v) => !v); router.refresh(); } else setErr(erreurServeur(j.error, lang, t("clubs.err.action")));
     setBusy(false);
   }
 
@@ -235,7 +237,7 @@ function CarteClub({ c }: { c: ClubVue }) {
 }
 
 function FormClub({ onDone }: { onDone: () => void }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const router = useRouter();
   const [name, setName] = useState(""); const [city, setCity] = useState("");
   const [desc, setDesc] = useState(""); const [prive, setPrive] = useState(false);
@@ -248,7 +250,7 @@ function FormClub({ onDone }: { onDone: () => void }) {
       body: JSON.stringify({ name, city, description: desc, visibility: prive ? "private" : "public" }),
     });
     const j = await r.json();
-    if (!r.ok) { setErr(j.error ?? t("clubs.err.create")); setBusy(false); return; }
+    if (!r.ok) { setErr(erreurServeur(j.error, lang, t("clubs.err.create"))); setBusy(false); return; }
     onDone(); router.refresh(); setBusy(false);
   }
 
@@ -296,7 +298,7 @@ function FormDefi({ clubs, onDone }: { clubs: ClubVue[]; onDone: () => void }) {
       body: JSON.stringify({ name, metric, target: Number(target), startsOn, endsOn, clubId: clubId || undefined }),
     });
     const j = await r.json();
-    if (!r.ok) { setErr(j.error ?? t("clubs.err.create")); setBusy(false); return; }
+    if (!r.ok) { setErr(erreurServeur(j.error, lang, t("clubs.err.create"))); setBusy(false); return; }
     onDone(); router.refresh(); setBusy(false);
   }
 

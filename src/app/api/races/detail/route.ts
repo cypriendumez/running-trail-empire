@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse, after } from "next/server";
+import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
+import { mentionTickRace } from "@/lib/races/tickrace";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { veillerCourse, aRelire } from "@/lib/races/veilleCourse";
 import { jourFrance } from "@/lib/races/jourFrance";
@@ -32,6 +34,8 @@ export async function GET(req: NextRequest) {
     ? await sb.from("races").select(CHAMPS).eq("id", id).single()
     : complet;
   if (error || !data) return NextResponse.json({ error: "introuvable" }, { status: 404 });
+  // Course retirée à la demande de Chronométrage.com, encore en base : introuvable, comme effacée.
+  if (ligneChronometrageExclue(data as { source_id?: unknown })) return NextResponse.json({ error: "introuvable" }, { status: 404 });
   // ⚠️ LA VEILLE À LA CONSULTATION (01/10/2026) : la page officielle est relue APRÈS la
   // réponse — la fiche s'affiche sans attendre, le lien sera là à la visite suivante. Au
   // plus une lecture par fenêtre (`veille_at`) ; sans la colonne (migration 034), rien.
@@ -46,9 +50,12 @@ export async function GET(req: NextRequest) {
   const releve = dateReleve(src.source_date_maj);
   // Course reprise de Top Chrono : la mention « Source : Top Chrono » promise dans leur accord du 06/12/2026.
   const topchrono = lienTopChrono(src.source_id);
+  // Course reprise de TickRace, ou lien complété par eux : « Source : TickRace » (accord du 14/12/2026).
+  const tickrace = mentionTickRace(data as { source_id?: unknown; inscription_url?: unknown });
   return NextResponse.json({
     ...data,
     ...(lien && releve ? { mention_sasdepart: { lien, releve } } : {}),
     ...(topchrono ? { mention_topchrono: { lien: topchrono } } : {}),
+    ...(tickrace ? { mention_tickrace: tickrace } : {}),
   });
 }

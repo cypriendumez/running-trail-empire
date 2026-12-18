@@ -196,6 +196,15 @@ const FR = getCoursContent("fr");
     });
   }
 
+  await test("l'objectif de chapitre se lit : l'intitulé finit par deux-points (17/12/2026)", () => {
+    // Vu sur pacevo.fr le 17/12 : « you will know how to Read your three base numbers » —
+    // l'intitulé et l'objectif (qui commence par une majuscule) étaient collés sans ponctuation.
+    for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+      const c = getCoursContent(l);
+      assert.match(c.ui.objectifLabel, /:$/, `${l} : l'intitulé d'objectif ne finit pas par « : »`);
+    }
+  });
+
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
   if (fails.length) process.exit(1);
 })();

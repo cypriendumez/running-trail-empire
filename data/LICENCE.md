@@ -2,12 +2,16 @@
 
 Les catalogues de parcours de ce dossier (`parcours_certifies.json`, `parcours_certifies.min.json.gz`,
 `dataset.json`, `dataset_france.json`) et leurs **tracés** (`traces/*.json.gz` : chaque tracé du
-catalogue, simplifié à 4 m près et encodé) sont des **bases de données dérivées d'OpenStreetMap**.
+catalogue, simplifié à moins de 5 m près et encodé) sont des **bases de données dérivées d'OpenStreetMap**.
 Ils sont mis à disposition sous la licence **Open Database License (ODbL) 1.0** :
 https://opendatacommons.org/licenses/odbl/1-0/
 
 Tout contenu individuel est soumis à la Database Contents License (DbCL) 1.0 :
 https://opendatacommons.org/licenses/dbcl/1-0/
+
+**Exception : les parcours du Département de la Haute-Loire** (champ `source` commençant par
+« Département de la Haute-Loire ») et leurs tracés ne sont pas soumis à l'ODbL ni à la DbCL : ils restent
+sous leur propre licence, CC BY-ND 4.0 (voir la section qui leur est consacrée plus bas).
 
 ## Sources et mentions
 
@@ -91,6 +95,39 @@ cités ci-dessous : un jeu relu dont rien n'a été retenu ne l'est pas.
 - **Ville de Noisy-le-Grand, randonnées patrimoine par quartier (09/2024)** — Licence Ouverte (https://opendata.noisylegrand.fr/explore/dataset/itineraire_parcours_patrimoine_quartiers/information/).
 - **Communauté de communes Roumois Seine, circuits de randonnée (11/2025)** — ODbL 1.0 (https://opendata.roumoiseine.fr/explore/dataset/circuit-de-randonnee-en-roumois-seine/information/).
 - **Agence des espaces verts d'Île-de-France, itinéraires de balade (06/2013)** — ODbL 1.0 (https://data.iledefrance.fr/explore/dataset/itineraire_balade/information/).
+
+### Département de la Haute-Loire (licence CC BY-ND 4.0, hors ODbL)
+
+- **Département de la Haute-Loire, itinéraires du PDESI (12/2026)** — CC BY-ND 4.0 (https://sportsnature.hauteloire.fr).
+  Deux accords écrits du Département : le 03/12/2026, la licence (CC BY-ND 4.0) et l'ouverture de son API ; le 07/12/2026,
+  les trois conditions ci-dessous et les traitements techniques (simplification d'affichage à moins de 5 m, distance du
+  Département, dénivelé IGN). L'adresse ci-dessus est celle du portail des itinéraires.
+  Texte de la licence : https://creativecommons.org/licenses/by-nd/4.0/deed.fr. Itinéraires de trail, de VTT et de vélo du Plan départemental des espaces,
+  sites et itinéraires, mis à la disposition de Pacevo par le Département le 03/12/2026, avec la mention de la
+  source « Département de la Haute-Loire ». Ni les textes ni les photographies ne sont repris ; les itinéraires
+  du comité départemental de la randonnée pédestre et ceux balisés GR®, GRP® ou PR® sont exclus.
+
+Ces parcours et leurs tracés **ne sont pas diffusés sous l'ODbL** : ils restent sous CC BY-ND 4.0, qui en
+autorise la rediffusion, y compris commerciale, avec la mention du Département, mais pas la diffusion d'une
+version modifiée de l'itinéraire. Pacevo ne change ni le parcours ni la distance annoncée par le Département ;
+le tracé est simplifié pour l'affichage (écart maximal inférieur à 5 m) et son dénivelé est mesuré à l'IGN.
+Un itinéraire en morceaux disjoints n'est pas repris : il faudrait en recoudre les trous par des traits droits.
+
+Second accord écrit du Département, du 07/12/2026 (le premier, du 03/12/2026, accorde la licence) : traitements
+techniques validés, et trois conditions tenues par Pacevo :
+
+- Origine et propriété : chaque itinéraire cite le Département de la Haute-Loire (champ `source`) ET la
+  collectivité qui en est propriétaire (champ `proprietaire`, d'après le champ `structure` de l'API du
+  Département), sur sa fiche, dans son GPX et ici. Propriétaires, nommés tels que l'API du Département les
+  donne (relevé de `/api/v2/structure/` du 14/12/2026) : CD43, CAPEV, CC Mézenc Loire Meygal, CC Cayres
+  Pradelles, CC Brioude Sud Auvergne, CC des SUCS, CC Loire Semene, CC Marches du Velay Rochebaron,
+  CC Haut Lignon, CC Rives du Haut Allier, CC Haut Pays du Velay et Auzon Communauté.
+- Nom et numéro : le nom de l'itinéraire est celui du Département, numéro compris (« T01 - … »), sans
+  aucune retouche.
+- Mises à jour : chaque semaine, Pacevo relit l'API du Département : un itinéraire déclaré impraticable,
+  retiré ou dépublié n'est plus proposé ; quand le Département publie une nouvelle version (chemin ou
+  distance), l'ancienne n'est plus proposée et la nouvelle est reprise telle quelle au catalogue (champs
+  `maj_source` et `empreinte_source` : date et empreinte de la version reprise).
 
 La Licence Ouverte (versions 1.0 et 2.0) autorise la réutilisation, y compris commerciale et sous une
 autre licence, à condition de citer la source et sa date de mise à jour, ce que fait ce fichier.

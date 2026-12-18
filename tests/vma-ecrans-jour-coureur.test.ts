@@ -84,8 +84,10 @@ const JOURS: [string, [number, number][]][] = [["2026-11-18", [[0, 30], [9, 0], 
 
 const facile = (J: string, n: number) => ({ user_id: "u", date: jourMoins(J, n), type: "easy", sport: "run", distance_km: 8, duration_seconds: 2640, avg_hr: 140, max_hr: 152 });
 /** Un 10 km couru à fond (≈ 17 km/h) à J-`age`, au milieu de footings qui ne comptent pas pour la VMA. */
+// Des footings sur 125 jours, pas 60 : sans eux, l'effort de J-119 précédait 58 jours sans courir, une coupure
+// (règle du 16/12/2026) qui l'écarte à toute heure ; la scène porte sur le bord de la fenêtre.
 const seancesAvecEffort = (J: string, age: number) => [
-  ...Array.from({ length: 60 }, (_, k) => k + 1).filter((n) => n % 7 !== 3 && n !== age).map((n) => facile(J, n)),
+  ...Array.from({ length: 125 }, (_, k) => k + 1).filter((n) => n % 7 !== 3 && n !== age).map((n) => facile(J, n)),
   { user_id: "u", date: jourMoins(J, age), type: "race", sport: "run", distance_km: 10, duration_seconds: 2100, avg_hr: 176, max_hr: 186 },
 ];
 /** Sans FC max déclarée : le pic des 183 jours fait la FC max (195 à J-183 ; 200 à J-184, hors fenêtre). */
@@ -186,6 +188,14 @@ async function main() {
     for (const f of ["src/app/dashboard/ghost-runner/page.tsx", "src/app/api/ai/analyse-seance/route.ts"])
       assert.match(code(f), /new Date\(repereDuJourCoureur\(\) - PIC_FC_JOURS \* 86400000\)/, `${f} : le pic de FC n'est plus borné au jour du coureur`);
     assert.doesNotMatch(code("src/lib/coach/fcMaxServeur.ts"), /Date\.now\(\)/, "fcMaxDeLAthlete lit l'heure du serveur dans son corps");
+  });
+
+  await test("Enregistrer : le « premier pas, ton plan se débloque » ne revient pas pour un test périmé (17/12/2026)", () => {
+    // Vu sur pacevo.fr le 17/12 : coureur au plan complet, test VMA « à remesurer », course dans 2 jours :
+    // la page Enregistrer lui disait « c'est la seule séance pour l'instant » et proposait le test à fond.
+    const page = code("src/app/dashboard/ghost-runner/page.tsx");
+    assert.match(page, /const testDejaFait = !!\(baselineRes\.data[^;]*\?\.tested_at;/, "la page ne regarde plus si un test existe");
+    assert.match(page, /if \(!vmaConnue && montreReliee && !testDejaFait\)/, "le bandeau du premier test revient pour un test périmé");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

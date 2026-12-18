@@ -1,8 +1,10 @@
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
+import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
+import { modeRemesure, REMESURE_COACH_FR } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
-import { vmaDesSeances, acclimatationDesSeances, joursChaudsDesSeances } from "@/lib/dashboard/vmaAffichee";
+import { vmaDesSeances, acclimatationDesSeances, joursChaudsDesSeances, repriseVma, vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { referencesFc, ciblesFcAthlete, premierJourFootingsFc, estTypeDur, footingTropIntense, maxDeReference, fcMaxConnue, estSortieFacile, PART_FC_FACILE, PART_FC_DURE, fcMaxPourEfforts, airFroid, PIC_FC_JOURS, type CiblesFc, seuilMesure } from "@/lib/coach/fcCible";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildSessionCatalog, type Level, type Goal } from "@/data/workoutLibrary";
@@ -19,7 +21,7 @@ import { weightCoachBlock, weightTrainingRules, type WeightTrainingRules } from 
 import { terrainCoachBlock } from "@/data/terrainCatalog";
 import { altitudeLossPct, heatAdvice, windAdvice, heatAcclimation, type DayWeather } from "@/lib/weather/meteo";
 import { previsionsServeur } from "@/lib/weather/meteoServeur";
-import { vmaFromPaceCurve, effectiveVma, easyPaceFromHeartRate, predictRaceSec } from "@/lib/running/fitness";
+import { vmaFromPaceCurve, effectiveVma, easyPaceFromHeartRate, predictRaceSec, JOURS_TEST_VMA, EFFORT_MIN_KM, EFFORT_PART_FC_MAX } from "@/lib/running/fitness";
 import { isRun } from "@/lib/intervals/sport";
 import { summarizeCross, fmtMinutes, type CrossSummary } from "@/lib/coach/crossTraining";
 import { computeQualityBudget } from "@/lib/coach/qualityBudget";
@@ -69,7 +71,7 @@ import { estUnePanne } from "@/lib/dashboard/lectures";
 import type { PausesSeance } from "@/lib/activities/pauses";
 import { qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
 import { phaseDeSemaine, specifiqueEnTete, semainesAffutage, partAffutage, allegementDuBloc } from "@/lib/coach/phase";
-import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
+import { lireSeancesVma, derniereBlessureDeclaree } from "@/lib/dashboard/seancesVma";
 
 type SB = Awaited<ReturnType<typeof createClient>>;
 
@@ -946,8 +948,15 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
 
   // UN SEUL calcul de VMA pour toute l'application (cf. lib/running/fitness.ts) : quatre
   // chaînes divergentes coexistaient, et le tableau de bord ignorait la courbe d'allure.
-  const { vma, source: vmaSource } = effectiveVma({
-    vmaStored, paceCurveBest: paceCurve?.best, garminVo2,
+  // ── LA RÈGLE DU 16/12/2026 (validée par Cyprien) : la REPRISE borne toutes les sources ──────────────
+  // La même que chaque écran (`repriseVma`) : dernier arrêt de 6 jours ou plus lu sur les séances de la VMA,
+  // et dernière douleur déclarée (`pain_report`, déjà lue plus haut, sa panne LÈVE). Palier gratuit (séances
+  // non lues) : l'arrêt se lit sur l'historique long, déjà lu pour tous les paliers.
+  const blessureVma = derniereBlessureDeclaree((painRes.data ?? []) as { data?: unknown }[]);
+  const repriseDeLaVma = repriseVma((objectifSeul ? histRuns : seancesVma) as never, now, blessureVma);
+  const { vma, source: vmaSource, testPerime, aRemesurer: vmaARemesurer } = effectiveVma({
+    vmaStored, testedAt: b?.tested_at != null ? String(b.tested_at) : null, paceCurveBest: paceCurve?.best, courbeAu: paceCurve?.at ?? null, garminVo2,
+    reprise: repriseDeLaVma, maintenant: now,
     // Palier gratuit : la VMA du TEST, rien d'autre. L'estimer depuis les séances, c'est
     // précisément l'analyse que ce palier ne fait pas.
     // Même tri d'efforts que la VMA affichée (`fcMaxPourEfforts`, 12/11/2026) : sans FC max, le pic
@@ -956,7 +965,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // 120 derniers jours (13/11/2026), course seulement, FC max commune, acclimatation à la chaleur.
     // 17/11/2026 : `vmaDesSeances`, la MÊME que les écrans et `getEffectiveVma` — l'effort réel, sinon
     // l'estimation des sorties récentes. L'estimation était le repli du seul coach (Cyprien : « l'afficher partout »).
-    fromRuns: objectifSeul ? null : vmaDesSeances(seancesVma as never, fcMaxEst, now)?.vma ?? null,
+    fromRuns: objectifSeul ? null : vmaDesSeances(seancesVma as never, fcMaxEst, now, repriseDeLaVma)?.vma ?? null,
   });
   const vmaIsEst = vmaSource !== "test" && vma != null;
 
@@ -1270,7 +1279,6 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const libGoal: Goal = !objective ? "general"
     : (/trail|utmb|ultra|vertical|\bkv\b|montagne/i.test(objective.race) || (objective.distanceKm ?? 0) > 45) ? ((objective.distanceKm ?? 0) > 60 ? "ultra" : "trail")
     : (objective.distanceKm ?? 99) <= 5 ? "5k" : (objective.distanceKm ?? 99) <= 10 ? "10k" : (objective.distanceKm ?? 99) <= 21.5 ? "semi" : "marathon";
-  const catalog = buildSessionCatalog({ level: libLevel, goal: libGoal });
 
   // Phase de périodisation (selon l'échéance) → oriente l'emphase des séances.
   const phase = objective?.raceDate && weeksToRace != null
@@ -1871,6 +1879,35 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // L'antécédent qui écarte l'effort maximal se DIT (catalogue santé : « Dis-le-lui clairement »), sans le nommer.
   if (noMaxEffort) infoFlags.push(tr((l) => EFFORT_MAX_T[l].motif(sansIntensite)));
   if (malaiseApresEffort) infoFlags.push(tr((l) => MALAISE_T[l].motif));
+  // LA VMA QUI NE TIENT PLUS (règle du 16/12/2026) : test périmé (le coach propose d'en refaire un, après la
+  // reprise s'il y en a une, jamais à qui le test n'est pas permis) ou VMA à remesurer depuis la reprise.
+  // ⚠️ JAMAIS UN TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026) : `pains` = les douleurs
+  // déclarées encore actives. Le test attend qu'elle soit passée, et le motif comme la consigne le disent.
+  const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente, douleurActive: pains.length > 0,
+    enReprise: !!(repriseIntensite || marcheSortie) });
+  // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
+  // test est déconseillé (antécédent, avis médical, douleur, marche-course, reprise après un arrêt ou marche de sortie).
+  const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
+    reprise: !!(repriseIntensite || marcheSortie), testPropose: testVma === "propose" });
+  const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma, remesure });
+  if (vmaMotif) infoFlags.push(vmaMotif);
+  // Le catalogue de séances de l'IA : sans la catégorie « test » (demi-Cooper, 3 km à fond…) quand le test VMA
+  // n'est pas proposé maintenant (douleur, reprise, effort maximal interdit, marche-course ; 16/12/2026).
+  const catalog = buildSessionCatalog({ level: libLevel, goal: libGoal, sansTest: testVma !== "propose" });
+  // LE TEST ET SON ÂGE, DITS AU COACH (16/12/2026) : un test périme à JOURS_TEST_VMA jours ou à la première
+  // coupure / douleur déclarée qui le suit. Sans cette ligne, l'IA lisait « VMA 18 » sans savoir qu'elle datait.
+  const consigneTest = testVma === "propose" ? "propose-lui d'en refaire un"
+    : testVma === "apres-reprise" ? "un nouveau test viendra APRÈS la reprise, ne le prescris pas maintenant"
+    : testVma === "apres-douleur" ? "DOULEUR ACTIVE : ne propose AUCUN test à fond, il viendra quand la douleur sera passée"
+    : "le test VMA n'est pas permis à ce coureur, n'en parle pas";
+  const ligneTestVma = vmaSource === "test" && b?.tested_at
+    ? ` (test VMA du ${String(b.tested_at).slice(0, 10)} : il périme à ${JOURS_TEST_VMA} jours, ou dès une coupure ou une douleur déclarée)`
+    : testPerime
+      ? ` · ⚠️ TEST VMA PÉRIMÉ : test du ${testPerime.date ?? "?"}${testPerime.jours != null ? ` (${testPerime.jours} j)` : ""}, ${({ age: `plus de ${JOURS_TEST_VMA} jours`, arret: "fait AVANT sa dernière coupure", blessure: "fait AVANT sa dernière douleur déclarée", "sans-date": "sans date" } as const)[testPerime.raison]} → il ne règle plus les allures ; ${consigneTest}`
+      : "";
+  const ligneVmaARemesurer = vmaARemesurer && repriseDeLaVma
+    ? ` · ⚠️ VMA À REMESURER : ${repriseDeLaVma.cause === "blessure" ? `douleur déclarée le ${repriseDeLaVma.le}` : repriseDeLaVma.enCours ? `aucune course depuis le ${repriseDeLaVma.le}` : `reprise le ${repriseDeLaVma.repriseLe ?? "?"} après un arrêt`}, et AUCUNE mesure depuis → aucune allure chiffrée ; NE SUPPOSE PAS sa VMA d'avant ; ${REMESURE_COACH_FR[remesure]}${remesure === "effort" ? ` (${consigneTest})` : remesure === "effort-test" ? "" : " ; ne lui décris AUCUN effort intense pour la remesurer"}`
+    : "";
   if (bilan && effetDuBilan.stressHaut) infoFlags.push(tr((l) => BILAN_T[l].stress(bilan.stress)));
   if (pains.length) redFlags.push(tr((l) => MOTIF_T[l].douleur(pains.map((x) => traduireDouleur(x, l)).join(", "))));
   // ── LA CHARGE SEULE NE SUFFIT PLUS À DÉCLARER ROUGE ─────────────────────────
@@ -3249,7 +3286,7 @@ ${elev ? `- ${elev.rule}` : ""}
 ${tempRule ? `- MÉTÉO AUJOURD'HUI : ${tempRule}` : ""}${hotDays.length ? `\n- 🔥 CHALEUR ANNONCÉE : ${hotDays.slice(0, 4).map(f => `${f.date.slice(8)}/${f.date.slice(5, 7)} ${Math.round(f.tempMax)}°C`).join(" · ")} → déplace les séances de qualité de ces jours-là tôt le matin, ou échange-les avec un jour plus frais de la semaine. Prévois-le MAINTENANT, pas la veille.` : ""}
 
 CAPACITÉS (tests)
-- VMA : ${vma ?? "?"} km/h${vmaIsEst ? ` ⚠️ ESTIMÉE depuis ses séances (aucun test VMA enregistré) → recommande-lui un test VMA pour affiner, et reste un cran prudent sur la 1re séance VMA` : ""} · FC max ${maxHr ?? (vmaIsEst && fcMaxEst ? `~${fcMaxEst} (${fcMaxSource === "seuil" ? "déduite du seuil mesuré" : "obs."})` : "?")} · FC repos ${restHr ?? "?"} · FC seuil ${ltHr ?? "?"}
+- VMA : ${vma ?? "?"} km/h${vmaIsEst ? ` ⚠️ ESTIMÉE depuis ses séances (aucun test VMA ${testPerime ? "valable" : "enregistré"}) → ${testVma === "propose" ? "recommande-lui un test VMA pour affiner, et " : `${consigneTest} ; `}reste un cran prudent sur la 1re séance VMA` : ""}${ligneTestVma}${ligneVmaARemesurer} · FC max ${maxHr ?? (fcMaxEst ? `~${fcMaxEst} (${fcMaxSource === "seuil" ? "déduite du seuil mesuré" : "obs."})` : "?")} · FC repos ${restHr ?? "?"} · FC seuil ${ltHr ?? "?"}
 - Zones FC : Z2 facile ${hrZone(0.6, 0.7) ?? "?"} · Z4 seuil ${hrZone(0.8, 0.9) ?? "?"}
 - Zones allure : ${paceZones ?? (computedPaces ? `(calculées depuis la VMA) ${computedPaces}` : "non renseignées")}
 - Chronos théoriques au potentiel actuel (depuis la VMA) : ${predictions ?? "?"}
@@ -3506,7 +3543,7 @@ ${catalog}`;
 // logique que le dashboard). Sert aux routes admin pour pousser des cibles d'allure vers la montre.
 export async function getEffectiveVma(sb: SupabaseClient, userId: string): Promise<number | null> {
   const [baseRes, woRes, profRes] = await Promise.all([
-    sb.from("performance_baselines").select("vma_kmh").eq("user_id", userId).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
+    sb.from("performance_baselines").select("vma_kmh, tested_at").eq("user_id", userId).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
     // La lecture unique des séances de la VMA (120 jours, 13/11/2026), comme le coach et les écrans.
     lireSeancesVma(sb, userId),
     sb.from("profiles").select("*").eq("id", userId).maybeSingle(),
@@ -3517,18 +3554,17 @@ export async function getEffectiveVma(sb: SupabaseClient, userId: string): Promi
   // LÈVE : l'appelant décide (journal et `objectifPose: false`, page « réessayer »).
   const ePanne = baseRes.error ?? woRes.error ?? profRes.error;
   if (ePanne) throw new Error(`VMA illisible : ${ePanne.code ?? "?"} ${ePanne.message}`);
-  const prof = profRes.data as { garmin_vo2max?: number | null; pace_curve?: { best?: { m: number; sec: number }[] } | null } | null;
   // Course à pied uniquement : une sortie vélo produirait une VMA fantaisiste.
-  // LA VMA « séances » (`vmaDesSeances`) : celle du coach et de chaque écran, chaleur comprise —
-  // l'effort réel, sinon l'estimation des sorties récentes. Sans elle, un coureur sans effort maximal
-  // récent recevait des envois admin sans allures et une course A sans chrono (17/11/2026).
-  const seances = vmaDesSeances((woRes.data ?? []) as never, await fcMaxDeLAthlete(sb, userId));
+  // LA VMA de chaque écran (`vmaAffichee`) : test qui périme, reprise, effort confirmé, chaleur — l'effort
+  // réel, sinon l'estimation des sorties récentes. Sans elle, un coureur sans effort maximal récent recevait
+  // des envois admin sans allures et une course A sans chrono (17/11/2026).
   // EXACTEMENT le calcul du coach — c'est la même fonction, pas « la même logique »
   // recopiée. Les deux ne peuvent donc plus diverger, ce qui était le cas ici.
-  return effectiveVma({
-    vmaStored: Number((baseRes.data as { vma_kmh?: number } | null)?.vma_kmh) || null,
-    paceCurveBest: prof?.pace_curve?.best,
-    garminVo2: Number(prof?.garmin_vo2max) || null,
-    fromRuns: seances?.vma ?? null,
+  const v = vmaAffichee({
+    seances: (woRes.data ?? []) as never,
+    baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
+    profil: profRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
+    fcMax: await fcMaxDeLAthlete(sb, userId), blessureAu: woRes.blessureAu,
   }).vma;
+  return v > 0 ? v : null;
 }

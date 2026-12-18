@@ -105,7 +105,7 @@ const lire = (p: string) => sansCommentaires(readFileSync(p, "utf8"));
   });
 
   await test("course, trail, randonnée, vélo ET VTT ; un parcours VTT se charge en VTT", () => {
-    for (const k of ["course", "trail", "marche", "velo", "vtt"]) assert.match(tb, new RegExp(`\\n  ${k}: +\\{ label:`), `activité ${k} absente`);
+    for (const k of ["course", "trail", "marche", "velo", "vtt"]) assert.match(tb, new RegExp(`\\n  ${k}: +\\{ `), `activité ${k} absente`); // libellé : trailI18n `act.<clé>` (16/12/2026)
     assert.equal(SPORT_ACTIVITY["VTT"], "vtt");
     assert.equal(SPORT_ACTIVITY["Randonnée"], "marche");
     const i18n = readFileSync("src/components/trail/trailI18n.ts", "utf8");

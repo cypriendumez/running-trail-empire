@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sniffType } from "@/lib/upload/sniff";
+import { sansMetadonnees } from "@/lib/images/sansMetadonnees";
 import { SEAU_PJ, cheminPiece, urlPiece } from "@/lib/messages/piecesJointes";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 const MAX = 10 * 1024 * 1024; // 10 Mo
 
@@ -31,7 +33,7 @@ export async function POST(req: Request) {
   const form = await req.formData();
   const file = form.get("file");
   if (!(file instanceof File)) return NextResponse.json({ error: "Aucun fichier" }, { status: 400 });
-  if (file.size > MAX) return NextResponse.json({ error: "Fichier trop lourd (max 10 Mo)" }, { status: 400 });
+  if (file.size > MAX) return NextResponse.json({ error: "Fichier trop lourd (max 10 Mo)", code: "trop_lourd", max: MAX / (1024 * 1024) }, { status: 400 });
 
   // ── TYPE DE FICHIER : liste blanche, et type DÉDUIT DU CONTENU ──────────────
   // Le seau était PUBLIC (jusqu'au 01/10/2026) et le type repris tel quel du navigateur. N'importe quel
@@ -45,16 +47,28 @@ export async function POST(req: Request) {
   const buf = Buffer.from(await file.arrayBuffer());
   const contentType = sniffType(buf);
   if (!contentType) {
-    return NextResponse.json({ error: "Format non accepté. Images (JPEG, PNG, GIF, WebP) et PDF uniquement." }, { status: 415 });
+    return NextResponse.json({ error: "Format non accepté. Images (JPEG, PNG, GIF, WebP) et PDF uniquement.", code: "format" }, { status: 415 });
+  }
+
+  // ⚠️ SANS LA POSITION GPS (17/12/2026) : une photo du Club ou d'un message est lue par d'autres
+  // coureurs, et son EXIF dit où elle a été prise (souvent le domicile). Les métadonnées partent
+  // AVANT l'envoi ; une image qu'on ne sait pas nettoyer est refusée, jamais envoyée telle quelle.
+  const propre = sansMetadonnees(buf, contentType);
+  if (!propre) {
+    return NextResponse.json({ error: "Image illisible. Images (JPEG, PNG, GIF, WebP) et PDF uniquement.", code: "format" }, { status: 415 });
   }
 
   const motif = await seauPrive();
-  if (motif) { console.error("[upload]", motif); return NextResponse.json({ error: "Envoi de fichiers indisponible pour le moment." }, { status: 503 }); }
+  if (motif) { console.error("[upload]", motif); return NextResponse.json({ error: "Envoi de fichiers indisponible pour le moment.", code: "indisponible" }, { status: 503 }); }
   // Le chemin ne garde ni le nom du fichier ni la date : deux identifiants, et l'extension
   // réécrite d'après le type RÉEL (« photo.html » ne peut pas rester .html).
   const path = cheminPiece(user.id, crypto.randomUUID(), contentType);
-  const { error } = await createAdminClient().storage.from(SEAU_PJ).upload(path, buf, { contentType, upsert: false });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  const { error } = await createAdminClient().storage.from(SEAU_PJ).upload(path, Buffer.from(propre), { contentType, upsert: false });
+  // ⚠️ Jamais le texte brut du Storage à l'écran (16/12/2026) : il part dans error_logs.
+  if (error) {
+    await journaliserEchec(null, { source: "piece-jointe", userId: user.id, url: "/api/upload", message: `Pièce jointe non envoyée : ${causeStable(error)}` });
+    return NextResponse.json({ error: "Fichier non envoyé. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true, url: urlPiece(path), name: file.name.slice(0, 120), type: contentType });
 }

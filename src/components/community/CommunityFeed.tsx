@@ -2,14 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { motion } from "framer-motion";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import type { Lang } from "@/lib/i18n/base";
-import { FILTRES } from "@/lib/news/rubriques";
-import {
-  Newspaper, ExternalLink, RefreshCw,
-  Footprints, Mountain, Flame, Medal, Watch, Mail, Apple, Trophy, type LucideIcon,
-} from "lucide-react";
+import { categorieDe } from "@/lib/news/categorie";
+import { Newspaper, RefreshCw, Mail } from "lucide-react";
 import { NewsletterSignup } from "@/components/NewsletterSignup";
 
 type Item = { title: string; source: string; link: string; date: string; domain?: string; favicon?: string };
@@ -18,24 +14,26 @@ const CATS: Cat[] = ["all", "running", "trail", "ultra", "marathon", "gear", "nu
 
 // i18n local de la page (5 langues) — la page naît traduite.
 const L: Record<string, Record<string, string>> = {
-  fr: { title: "Actualité", subtitle: "Toute l'actu running & trail, en direct des médias spécialisés.", all: "Tout", running: "Running", trail: "Trail", ultra: "Ultra", marathon: "Marathon", gear: "Matériel", nutrition: "Nutrition", elite: "Élites", read: "Lire", loading: "Chargement de l'actu…", empty: "Aucune actualité pour le moment.", via: "Revue de presse : titre, éditeur et lien. Aucun article ni photo n'est reproduit — clique pour lire chez la source.", refresh: "Actualiser" },
-  en: { title: "News", subtitle: "All the running & trail news, live from specialist media.", all: "All", running: "Running", trail: "Trail", ultra: "Ultra", marathon: "Marathon", gear: "Gear", nutrition: "Nutrition", elite: "Elites", read: "Read", loading: "Loading news…", empty: "No news right now.", via: "Press review: headline, publisher and link. No article or photo is reproduced — click to read at the source.", refresh: "Refresh" },
-  de: { title: "Nachrichten", subtitle: "Alle Lauf- & Trail-News, live aus den Fachmedien.", all: "Alle", running: "Laufen", trail: "Trail", ultra: "Ultra", marathon: "Marathon", gear: "Ausrüstung", nutrition: "Ernährung", elite: "Elite", read: "Lesen", loading: "News werden geladen…", empty: "Aktuell keine News.", via: "Pressespiegel: Titel, Verlag und Link. Kein Artikel und kein Foto wird wiedergegeben — zum Lesen auf die Quelle klicken.", refresh: "Aktualisieren" },
-  es: { title: "Actualidad", subtitle: "Toda la actualidad de running y trail, en directo de los medios especializados.", all: "Todo", running: "Running", trail: "Trail", ultra: "Ultra", marathon: "Maratón", gear: "Material", nutrition: "Nutrición", elite: "Élites", read: "Leer", loading: "Cargando noticias…", empty: "No hay noticias por ahora.", via: "Revista de prensa: titular, editor y enlace. No se reproduce ningún artículo ni foto — haz clic para leer en la fuente.", refresh: "Actualizar" },
-  pt: { title: "Notícias", subtitle: "Todas as notícias de corrida e trail, ao vivo da mídia especializada.", all: "Tudo", running: "Corrida", trail: "Trail", ultra: "Ultra", marathon: "Maratona", gear: "Material", nutrition: "Nutrição", elite: "Elites", read: "Ler", loading: "A carregar notícias…", empty: "Nenhuma notícia por agora.", via: "Revista de imprensa: título, editor e ligação. Nenhum artigo ou foto é reproduzido — clica para ler na fonte.", refresh: "Atualizar" },
+  fr: { now: "à l'instant", title: "Actualité", subtitle: "La presse running et trail du moment, à lire chez chaque média", une: "À la une", dernieres: "Dernières actualités", all: "Tout", running: "Running", trail: "Trail", ultra: "Ultra", marathon: "Marathon", gear: "Matériel", nutrition: "Nutrition", elite: "Élites", read: "Lire", loading: "Chargement de l'actu…", empty: "Aucune actualité pour le moment.", via: "Revue de presse : titre, éditeur et lien. Aucun article ni photo n'est reproduit — clique pour lire chez la source.", refresh: "Actualiser" },
+  en: { now: "just now", title: "News", subtitle: "Running and trail press of the moment, read at each publisher", une: "Top story", dernieres: "Latest news", all: "All", running: "Running", trail: "Trail", ultra: "Ultra", marathon: "Marathon", gear: "Gear", nutrition: "Nutrition", elite: "Elites", read: "Read", loading: "Loading news…", empty: "No news right now.", via: "Press review: headline, publisher and link. No article or photo is reproduced — click to read at the source.", refresh: "Refresh" },
+  de: { now: "gerade eben", title: "Nachrichten", subtitle: "Die aktuelle Lauf- und Trail-Presse, direkt beim jeweiligen Medium lesen", une: "Top-Meldung", dernieres: "Neueste Meldungen", all: "Alle", running: "Laufen", trail: "Trail", ultra: "Ultra", marathon: "Marathon", gear: "Ausrüstung", nutrition: "Ernährung", elite: "Elite", read: "Lesen", loading: "News werden geladen…", empty: "Aktuell keine News.", via: "Pressespiegel: Titel, Verlag und Link. Kein Artikel und kein Foto wird wiedergegeben — zum Lesen auf die Quelle klicken.", refresh: "Aktualisieren" },
+  es: { now: "ahora", title: "Actualidad", subtitle: "La prensa de running y trail del momento, para leer en cada medio", une: "Destacado", dernieres: "Últimas noticias", all: "Todo", running: "Running", trail: "Trail", ultra: "Ultra", marathon: "Maratón", gear: "Material", nutrition: "Nutrición", elite: "Élites", read: "Leer", loading: "Cargando noticias…", empty: "No hay noticias por ahora.", via: "Revista de prensa: titular, editor y enlace. No se reproduce ningún artículo ni foto — haz clic para leer en la fuente.", refresh: "Actualizar" },
+  pt: { now: "agora", title: "Notícias", subtitle: "A imprensa de corrida e trail do momento, para ler em cada meio", une: "Destaque", dernieres: "Últimas notícias", all: "Tudo", running: "Corrida", trail: "Trail", ultra: "Ultra", marathon: "Maratona", gear: "Material", nutrition: "Nutrição", elite: "Elites", read: "Ler", loading: "A carregar notícias…", empty: "Nenhuma notícia por agora.", via: "Revista de imprensa: título, editor e ligação. Nenhum artigo ou foto é reproduzido — clica para ler na fonte.", refresh: "Atualizar" },
 };
 const LOCALE: Record<string, string> = { fr: "fr-FR", en: "en-GB", de: "de-DE", es: "es-ES", pt: "pt-PT" };
 
-// Habillage par catégorie : un dégradé + une icône en lien avec le thème de l'article.
-const THEME: Record<Cat, { grad: string; icon: LucideIcon }> = {
-  all: { grad: "from-zinc-600 to-zinc-800", icon: Newspaper },
-  running: { grad: "from-emerald-700 to-emerald-800", icon: Footprints },
-  trail: { grad: "from-emerald-800 to-emerald-900", icon: Mountain },
-  ultra: { grad: "from-orange-700 to-orange-800", icon: Flame },
-  marathon: { grad: "from-sky-700 to-sky-800", icon: Medal },
-  gear: { grad: "from-zinc-600 to-zinc-800", icon: Watch },
-  nutrition: { grad: "from-amber-700 to-amber-800", icon: Apple },
-  elite: { grad: "from-amber-800 to-amber-900", icon: Trophy },
+// La rubrique d'un article : une pastille de couleur devant son nom, comme la rubrique
+// d'une page de journal. ⚠️ Plus de dégradé ni de voile teinté sur les photos (16/12/2026) :
+// la page se lit comme une revue de presse, la couleur ne sert qu'à reconnaître la rubrique.
+const PASTILLE: Record<Cat, string> = {
+  all: "bg-zinc-400",
+  running: "bg-emerald-600",
+  trail: "bg-green-800",
+  ultra: "bg-orange-600",
+  marathon: "bg-sky-600",
+  gear: "bg-zinc-500",
+  nutrition: "bg-amber-500",
+  elite: "bg-yellow-600",
 };
 
 // Photos d'illustration par catégorie — sources LÉGALES pour usage COMMERCIAL, sans
@@ -84,81 +82,116 @@ const PHOTOS: Record<Cat, string[]> = {
   elite: [PX(2402734), PX(4606708), PX(10168171), PX(33284135), PX(25078526)],
 };
 
-// Déduit la catégorie d'un article depuis son titre → choisit une photo en LIEN avec
-// le sujet (mots-clés enrichis FR + EN). Ordre = du plus spécifique au plus général.
-function catOf(title: string): Cat {
-  const s = title.toLowerCase();
-  // ⚠️ Ce vocabulaire était RECOPIÉ ici, et la copie avait divergé : « nutrition » et
-  // « ravitaillement » y renvoyaient vers « Matériel », si bien qu'un article sur
-  // l'alimentation s'affichait sous « Matériel & chaussures ». Les filtres viennent
-  // maintenant de `lib/news/rubriques`, la même source que l'agrégateur et la lettre.
-  if (FILTRES.nutrition?.test(title)) return "nutrition";
-  // Matériel avant le reste : un test de chaussure peut contenir « trail » ou « marathon ».
-  if (FILTRES.gear?.test(title)) return "gear";
-  if (/ultra|utmb|\b100\s?km\b|\b100\s?miles\b|ultramarathon|ultra-?trail|backyard|diagonale des fous|grand raid|tor des|western states|barkley|hardrock|\b6000d\b|\b160\s?km|endurance extr/.test(s)) return "ultra";
-  if (/trail|sentier|montagne|\bmont\b|kilom[èe]tre vertical|\bkv\b|verticale|skyrace|sky\s?running|d[ée]nivel[ée]|single\s?track|for[êe]t|cross\b/.test(s)) return "trail";
-  if (/marathon|semi[- ]?marathon|\bsemi\b|42\s?km|42[.,]195|21\s?km|21[.,]1|record.*(marathon|route)/.test(s)) return "marathon";
-  return "running";
-}
-
-// Favicon de l'éditeur (logo public) avec repli sur une initiale si l'image manque.
-function Favicon({ src, name, className = "h-4 w-4" }: { src?: string; name: string; className?: string }) {
-  const [ok, setOk] = useState(true);
-  if (src && ok) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt="" loading="lazy" onError={() => setOk(false)} className={`${className} rounded-sm object-contain`} />;
-  }
-  return (
-    <span className={`${className} flex items-center justify-center rounded-sm bg-zinc-200 text-[11px] font-semibold text-zinc-500`}>
-      {(name || "?").charAt(0).toUpperCase()}
-    </span>
-  );
-}
-
 const fmtDate = (d: string, lang: string) => {
   const t = new Date(d).getTime();
   if (!t) return "";
   const h = Math.floor((Date.now() - t) / 3600000);
-  if (h < 1) return "•";
+  // Moins d'une heure : « à l'instant », plus le point seul qu'on prenait pour un séparateur.
+  if (h < 1) return L[lang]?.now ?? L.fr.now;
   if (h < 24) return `${h} h`;
   return new Date(t).toLocaleDateString(LOCALE[lang] ?? "fr-FR", { day: "numeric", month: "short" });
 };
 
-// ⚠️ `Cover` ET `Footer` VIVENT HORS DU COMPOSANT (29/09/2026). Déclarés dedans, ils
-// étaient de NOUVEAUX composants à chaque rendu : React démontait et remontait les 48
-// images à chaque changement d'état (chargement, rubrique) — d'où le clignotement et des
-// images qui semblaient « mettre du temps ».
-function Footer({ it, lang, lire }: { it: Item; lang: string; lire: string }) {
+const photoDe = (c: Cat, seed: number) => {
+  const pool = PHOTOS[c] ?? PHOTOS.running;
+  return pool[((seed % pool.length) + pool.length) % pool.length];
+};
+
+// ⚠️ `Rubrique`, `Meta` ET `Vignette` VIVENT HORS DU COMPOSANT (29/09/2026). Déclarés dedans,
+// ils étaient de NOUVEAUX composants à chaque rendu : React démontait et remontait les 48
+// images à chaque changement d'état (chargement, rubrique) — d'où le clignotement.
+function Rubrique({ c, libelle }: { c: Cat; libelle: string }) {
   return (
-    <div className="mt-auto flex items-center gap-2 pt-2.5 text-xs">
-      <Favicon src={it.favicon} name={it.source} className="h-4 w-4" />
-      <span className="truncate font-medium text-zinc-500">{it.source}</span>
-      {it.date && <><span className="text-zinc-300">·</span><span className="shrink-0 text-zinc-400">{fmtDate(it.date, lang)}</span></>}
-      <span className="ml-auto flex shrink-0 items-center gap-1 font-semibold text-emerald-600 opacity-0 transition-opacity group-hover:opacity-100">
-        {lire} <ExternalLink className="h-3 w-3" />
-      </span>
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500">
+      <span className={`h-1.5 w-1.5 rounded-full ${PASTILLE[c]}`} aria-hidden="true" />
+      {libelle}
+    </span>
+  );
+}
+
+function Meta({ it, lang }: { it: Item; lang: string }) {
+  return (
+    <div className="mt-auto flex items-center gap-1.5 pt-2 text-xs text-zinc-500">
+      <span className="truncate font-medium">{it.source}</span>
+      {/* L'heure relative se calcule au rendu : le serveur et le navigateur peuvent différer d'une minute. */}
+      {it.date && <><span aria-hidden="true">·</span><span className="shrink-0 tabular-nums" suppressHydrationWarning>{fmtDate(it.date, lang)}</span></>}
     </div>
   );
 }
 
-function Cover({ c, libelle, big = false, seed = 0, priorite = false }: { c: Cat; libelle: string; big?: boolean; seed?: number; priorite?: boolean }) {
-  const Icon = THEME[c].icon;
-  const pool = PHOTOS[c] ?? PHOTOS.running;
-  const photo = pool[((seed % pool.length) + pool.length) % pool.length];
+/**
+ * La photo de thème d'une carte (Unsplash/Pexels, usage commercial sans attribution).
+ * ⚠️ PAR L'OPTIMISEUR, PAS EN DIRECT (22/09/2026) : depuis notre domaine et en cache.
+ * ⚠️ À LA TAILLE AFFICHÉE (16/12/2026) : sur téléphone, une carte du fil est une ligne avec
+ * une vignette de 84 px ; elle demandait une image de demi-écran (640 px de large à DPR 3)
+ * pour chacun des 48 articles. `sizes` dit maintenant la vraie largeur, et seule la photo de
+ * la une est prioritaire. ⚠️ Aucune largeur en `vw` dans `sizes` des vignettes : Next retire
+ * alors du `srcset` les largeurs sous 45 % de 640 px, et le téléphone recevait 384 px au lieu de 256.
+ */
+function Vignette({ c, seed, sizes, une = false }: { c: Cat; seed: number; sizes: string; une?: boolean }) {
+  const photo = photoDe(c, seed);
   return (
-    <div className={`relative overflow-hidden bg-gradient-to-br ${THEME[c].grad} ${big ? "h-40 sm:h-auto sm:w-[40%]" : "h-24 sm:h-28"}`}>
-      {/* Photo représentative libre de droits (Unsplash/Pexels, usage commercial OK).
-          ⚠️ PAR L'OPTIMISEUR, PAS EN DIRECT (22/09/2026) : AVIF/WebP à la taille affichée,
-          depuis notre domaine et en cache. Les premières cartes sont prioritaires. */}
-      <Image src={photo} alt="" fill sizes={big ? "(max-width: 640px) 100vw, 40vw" : "(max-width: 640px) 50vw, 33vw"}
-        priority={priorite} loading={priorite ? undefined : "lazy"} quality={55}
-        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500" />
-      {/* Voile dégradé teinté : lisibilité du badge + identité couleur de la catégorie */}
-      <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${THEME[c].grad} opacity-50 mix-blend-multiply`} />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-black/5 to-black/10" />
-      <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/30 px-2 py-0.5 text-[11px] font-semibold text-white ring-1 ring-white/25 backdrop-blur-sm first-letter:uppercase">
-        <Icon className="h-3 w-3" /> {libelle}
-      </span>
+    <Image src={photo} alt="" fill sizes={sizes}
+      preload={une} fetchPriority={une ? "high" : undefined} loading={une ? undefined : seed <= 3 ? "eager" : "lazy"} quality={55}
+      className="object-cover" />
+  );
+}
+
+/** Le squelette du fil, à sa forme exacte : la une, puis des lignes (téléphone) ou des cartes. */
+function SqueletteListe() {
+  return (
+    <div aria-hidden="true">
+      <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white sm:grid sm:grid-cols-5">
+        <div className="aspect-[16/9] animate-pulse bg-zinc-100 sm:col-span-3 sm:aspect-auto sm:min-h-[280px]" />
+        <div className="space-y-3 p-4 sm:col-span-2 sm:p-6">
+          <div className="h-3 w-20 rounded bg-zinc-100" />
+          <div className="h-5 w-11/12 rounded bg-zinc-100" />
+          <div className="h-5 w-3/4 rounded bg-zinc-100" />
+        </div>
+      </div>
+      <div className="mt-6 h-4 w-40 rounded bg-zinc-100" />
+      <div className="mt-2 divide-y divide-zinc-100 sm:mt-4 sm:grid sm:grid-cols-2 sm:gap-4 sm:divide-y-0 lg:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="flex gap-3 py-3 sm:flex-col sm:gap-0 sm:overflow-hidden sm:rounded-2xl sm:border sm:border-zinc-200 sm:bg-white sm:py-0">
+            <div className="flex-1 space-y-2 sm:order-2 sm:p-4">
+              <div className="h-3 w-16 rounded bg-zinc-100" />
+              <div className="h-4 w-full rounded bg-zinc-100" />
+              <div className="h-4 w-2/3 rounded bg-zinc-100" />
+            </div>
+            <div className="h-[84px] w-[84px] shrink-0 animate-pulse rounded-xl bg-zinc-100 sm:order-1 sm:aspect-[16/10] sm:h-auto sm:w-full sm:rounded-none" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function EnTete({ titre, sousTitre, action }: { titre: string; sousTitre: string; action?: React.ReactNode }) {
+  return (
+    <header className="flex items-end justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl">{titre}</h1>
+        <p className="mt-1 text-sm text-zinc-500">{sousTitre}</p>
+      </div>
+      {action}
+    </header>
+  );
+}
+
+/**
+ * Ce que la page montre AVANT d'avoir le fil (rendu en flux, voir la page) : l'en-tête,
+ * les rubriques et un squelette à la forme du fil, pour que rien ne saute à son arrivée.
+ */
+export function FilSquelette() {
+  const { lang } = useT();
+  const tr = (k: string) => L[lang]?.[k] ?? L.fr[k] ?? k;
+  return (
+    <div className="mx-auto max-w-5xl pb-8">
+      <EnTete titre={tr("title")} sousTitre={tr("subtitle")} />
+      <div className="-mx-4 mt-4 flex gap-1 overflow-x-hidden px-4 sm:mx-0 sm:px-0" aria-hidden="true">
+        {CATS.map((c) => <span key={c} className="shrink-0 rounded-full px-3 py-1.5 text-sm font-medium text-zinc-400">{tr(c)}</span>)}
+      </div>
+      <div className="mt-4"><SqueletteListe /></div>
     </div>
   );
 }
@@ -184,11 +217,14 @@ const memoire = new Map<Cle, { items: Item[]; at: number }>();
 const enVol = new Map<Cle, Promise<Item[]>>();
 const frais = (k: Cle) => { const m = memoire.get(k); return !!m && Date.now() - m.at < FRAICHEUR_MS; };
 /**
- * En panne, la mémoire n'est ressortie que si elle a moins de trois heures : au-delà, ce
+ * En panne, la mémoire n'est ressortie que si elle a moins de 24 heures : au-delà, ce
  * n'est plus l'actu du jour, et l'écran dit « aucune actualité » plutôt que de la présenter
  * comme fraîche (c'était le défaut d'origine sous un autre chemin).
+ * ⚠️ Même limite que le fil servi à l'ouverture (`FRAIS_IMMEDIAT_MS`, 24 h, 16/12/2026) :
+ * à trois heures, un fil de vingt heures affiché tout de suite DISPARAISSAIT de l'écran
+ * dès que son rafraîchissement échouait.
  */
-const SECOURS_MAX_MS = 3 * 3600 * 1000;
+const SECOURS_MAX_MS = 24 * 3600 * 1000;
 const secours = (k: Cle): Item[] => { const m = memoire.get(k); return m && Date.now() - m.at < SECOURS_MAX_MS ? m.items : []; };
 function lireRubrique(c: Cat, l: Lang, forcer = false): Promise<Item[]> {
   const k = cleDe(c, l);
@@ -212,11 +248,13 @@ function lireRubrique(c: Cat, l: Lang, forcer = false): Promise<Item[]> {
  * `initial` : le fil « Tout », rendu par le serveur dans `langueInitiale` (celle du compte) —
  * les titres sont là dès l'affichage. Il ne sert que si l'interface est dans cette langue.
  */
-export function CommunityFeed({ initial, langueInitiale = "fr" }: { initial?: Item[] | null; langueInitiale?: Lang }) {
+export function CommunityFeed({ initial, initialAt, langueInitiale = "fr" }: { initial?: Item[] | null; initialAt?: number; langueInitiale?: Lang }) {
   const { t, lang } = useT();
   const tr = (k: string) => L[lang]?.[k] ?? L.fr[k] ?? k;
-  // Le fil du serveur est du quart d'heure : il remplace une mémoire qui ne l'est plus.
-  if (initial?.length && !frais(cleDe("all", langueInitiale))) memoire.set(cleDe("all", langueInitiale), { items: initial, at: Date.now() });
+  // Le fil du serveur remplace une mémoire qui n'est plus fraîche. Il est daté de SA collecte
+  // (`initialAt`, 16/12/2026) : le serveur sert désormais tout de suite un fil de moins de
+  // 24 heures ; s'il a plus de dix minutes, le navigateur le redemande aussitôt, en arrière-plan.
+  if (initial?.length && !frais(cleDe("all", langueInitiale))) memoire.set(cleDe("all", langueInitiale), { items: initial, at: initialAt ?? Date.now() });
   const [cat, setCat] = useState<Cat>("all");
   // ⚠️ Au rendu serveur, `memoire` (niveau du module) est partagée entre les requêtes : la lire
   // donnerait un HTML qui diffère de la première image du navigateur (erreur React #418).
@@ -261,90 +299,85 @@ export function CommunityFeed({ initial, langueInitiale = "fr" }: { initial?: It
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const itemCat = (it: Item): Cat => (cat !== "all" ? cat : catOf(it.title));
+  const itemCat = (it: Item): Cat => (cat !== "all" ? cat : categorieDe(it.title));
+  const [tete, ...suite] = items;
 
   return (
     <div className="mx-auto max-w-5xl pb-8">
-      {/* En-tête compact : sur téléphone, le fil commence dans le premier écran. */}
-      <div className="relative overflow-hidden rounded-2xl px-5 py-4 text-white sm:p-6" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
-        <div className="relative z-10 flex items-center gap-3">
-          <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20"><Newspaper className="h-5 w-5" /></span>
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{tr("title")}</h1>
-            <p className="text-[13px] leading-snug text-white/80 sm:text-[15px]">{tr("subtitle")}</p>
-          </div>
-        </div>
-      </div>
+      {/* Un titre de page, pas un bandeau : l'ancien aplat vert dégradé ressemblait à toutes
+          les pages générées, et repoussait le premier article sous la ligne de flottaison. */}
+      <EnTete titre={tr("title")} sousTitre={tr("subtitle")} action={
+        <button onClick={() => load(cat, lang, true)} disabled={loading || rafraichit} title={tr("refresh")} aria-label={tr("refresh")}
+          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-zinc-500 ring-1 ring-zinc-200 transition-colors hover:bg-zinc-50 hover:text-zinc-900 disabled:opacity-50">
+          <RefreshCw className={`h-4 w-4 ${loading || rafraichit ? "animate-spin" : ""}`} />
+        </button>
+      } />
 
-      {/* Filtres : une ligne qui défile sur téléphone, au lieu de trois lignes empilées. */}
-      <div className="-mx-4 mt-3 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* Rubriques : une ligne qui défile sur téléphone. */}
+      <nav className="-mx-4 mt-4 flex items-center gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {CATS.map((c) => {
-          const Icon = THEME[c].icon;
           const active = cat === c;
           // Précharger au survol / au toucher : la rubrique est souvent prête avant le clic.
           const precharger = () => { if (!frais(cleDe(c, lang))) void lireRubrique(c, lang); };
           return (
             <button key={c} onClick={() => setCat(c)} onPointerEnter={precharger} onTouchStart={precharger} onFocus={precharger}
-              className={`relative inline-flex flex-shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${active ? "text-white" : "bg-white text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-50"}`}>
-              {active && <motion.span layoutId="community-cat-pill" transition={{ type: "spring", stiffness: 460, damping: 34 }} className="absolute inset-0 rounded-full bg-zinc-900" />}
-              <span className="relative flex items-center gap-1.5"><Icon className="h-3.5 w-3.5" /> {tr(c)}</span>
+              aria-pressed={active}
+              className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${active ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"}`}>
+              {c !== "all" && <span className={`h-1.5 w-1.5 rounded-full ${active ? "bg-white" : PASTILLE[c]}`} aria-hidden="true" />}
+              {tr(c)}
             </button>
           );
         })}
-        <button onClick={() => load(cat, lang, true)} disabled={loading || rafraichit} title={tr("refresh")} aria-label={tr("refresh")}
-          className="ml-auto flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white text-zinc-500 ring-1 ring-zinc-200 transition-colors hover:bg-zinc-50 disabled:opacity-50">
-          <RefreshCw className={`h-4 w-4 ${loading || rafraichit ? "animate-spin" : ""}`} />
-        </button>
-      </div>
+      </nav>
 
-      {/* Liste */}
-      <div className="mt-3">
+      <div className="mt-4">
         {loading ? (
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className={`overflow-hidden rounded-2xl border border-zinc-200 bg-white ${i === 0 ? "col-span-2" : ""}`}>
-                <div className="h-24 animate-pulse bg-zinc-100" />
-                <div className="space-y-2 p-3">
-                  <div className="h-4 w-5/6 animate-pulse rounded bg-zinc-100" />
-                  <div className="h-4 w-2/3 animate-pulse rounded bg-zinc-100" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          <div className="py-12 text-center text-sm text-zinc-400"><Newspaper className="mx-auto mb-3 h-10 w-10 text-zinc-200" />{tr("empty")}</div>
+          <SqueletteListe />
+        ) : !tete ? (
+          <div className="py-12 text-center text-sm text-zinc-500"><Newspaper className="mx-auto mb-3 h-10 w-10 text-zinc-300" />{tr("empty")}</div>
         ) : (
-          /* Deux colonnes dès le téléphone : un titre + une vignette tiennent dans une
-             demi-largeur, et on voit deux fois plus d'articles par écran. */
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            {items.map((it, i) => {
-              const c = itemCat(it);
-              if (i === 0) {
+          <>
+            {/* LA UNE : le dernier article, grande photo et titre lisible. */}
+            <a href={tete.link} target="_blank" rel="noopener noreferrer" aria-label={`${tr("une")} : ${tete.title}`}
+              className="group block overflow-hidden rounded-2xl border border-zinc-200 bg-white transition-colors hover:border-zinc-300 sm:grid sm:grid-cols-5">
+              <div className="relative aspect-[16/9] bg-zinc-100 sm:col-span-3 sm:aspect-auto sm:min-h-[280px]">
+                <Vignette c={itemCat(tete)} seed={0} une sizes="(max-width: 639px) 100vw, 600px" />
+              </div>
+              <div className="flex flex-col p-4 sm:col-span-2 sm:p-6">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-semibold text-emerald-700">{tr("une")}</span>
+                  <span className="text-zinc-300" aria-hidden="true">/</span>
+                  <Rubrique c={itemCat(tete)} libelle={tr(itemCat(tete))} />
+                </div>
+                <h2 className="mt-2 text-lg font-semibold leading-snug text-zinc-900 transition-colors group-hover:text-emerald-700 sm:text-2xl sm:leading-tight">{tete.title}</h2>
+                <Meta it={tete} lang={lang} />
+              </div>
+            </a>
+
+            {suite.length > 0 && <h2 className="mt-6 text-sm font-semibold text-zinc-900">{tr("dernieres")}</h2>}
+            {/* Téléphone : des lignes (titre à gauche, vignette à droite), lisibles d'un coup
+                d'œil. Au-delà : des cartes, deux ou trois par rangée. */}
+            <div className="mt-1 divide-y divide-zinc-100 sm:mt-3 sm:grid sm:grid-cols-2 sm:gap-4 sm:divide-y-0 lg:grid-cols-3">
+              {suite.map((it, j) => {
+                const c = itemCat(it);
                 return (
                   <a key={it.link} href={it.link} target="_blank" rel="noopener noreferrer"
-                    className="group col-span-2 flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white transition-[border-color,box-shadow,transform] hover:border-emerald-300 hover:shadow-[0_18px_44px_-22px_rgba(16,185,129,0.45)] sm:flex-row">
-                    <Cover c={c} libelle={tr(c)} big seed={i} priorite />
-                    <div className="flex flex-1 flex-col p-4 sm:p-6">
-                      <h2 className="text-base font-semibold leading-snug text-zinc-900 line-clamp-3 group-hover:text-emerald-700 sm:text-xl">{it.title}</h2>
-                      <Footer it={it} lang={lang} lire={tr("read")} />
+                    className="group flex gap-3 py-3 sm:flex-col sm:gap-0 sm:overflow-hidden sm:rounded-2xl sm:border sm:border-zinc-200 sm:bg-white sm:py-0 sm:transition-colors sm:hover:border-zinc-300">
+                    <div className="flex min-w-0 flex-1 flex-col sm:order-2 sm:p-4">
+                      <Rubrique c={c} libelle={tr(c)} />
+                      <h3 className="mt-1 text-[15px] font-medium leading-snug text-zinc-900 line-clamp-3 transition-colors group-hover:text-emerald-700">{it.title}</h3>
+                      <Meta it={it} lang={lang} />
+                    </div>
+                    <div className="relative h-[84px] w-[84px] shrink-0 overflow-hidden rounded-xl bg-zinc-100 sm:order-1 sm:aspect-[16/10] sm:h-auto sm:w-full sm:rounded-none">
+                      <Vignette c={c} seed={j + 1} sizes="(max-width: 639px) 84px, (max-width: 1023px) 480px, 300px" />
                     </div>
                   </a>
                 );
-              }
-              return (
-                <a key={it.link} href={it.link} target="_blank" rel="noopener noreferrer"
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white transition-[border-color,box-shadow,transform] hover:border-emerald-300 hover:shadow-[0_16px_40px_-22px_rgba(16,185,129,0.4)]">
-                  <Cover c={c} libelle={tr(c)} seed={i} priorite={i <= 4} />
-                  <div className="flex flex-1 flex-col p-3 sm:p-4">
-                    <h3 className="text-[13px] font-semibold leading-snug text-zinc-900 line-clamp-4 group-hover:text-emerald-700 sm:text-[15px] sm:line-clamp-3">{it.title}</h3>
-                    <Footer it={it} lang={lang} lire={tr("read")} />
-                  </div>
-                </a>
-              );
-            })}
-          </div>
+              })}
+            </div>
+          </>
         )}
-        <p className="mt-4 text-center text-[11px] text-zinc-400">{tr("via")}</p>
+        <p className="mt-6 text-center text-xs text-zinc-500">{tr("via")}</p>
       </div>
 
       {/* Lettre d'information : APRÈS le fil. On vient ici pour lire l'actualité ; l'encart

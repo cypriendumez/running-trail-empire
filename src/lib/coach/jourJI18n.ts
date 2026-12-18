@@ -40,7 +40,7 @@ export const JOURJ_T: Record<Lang, TextesJourJ> = {
     verrouCta: "Voir les formules",
     sansObjectif: "Fixe d'abord ton objectif — une course, un chrono ou un défi : le pack se construit dessus.",
     sansObjectifCta: "Fixer mon objectif",
-    jRestants: (n) => `J-${n}`,
+    jRestants: (n) => `J\u2011${n}`,
     progressionMesuree: "La projection « au jour J » tient compte de ta progression mesurée ces derniers mois.",
     progressionSupposee: (p) => `La projection « au jour J » suppose une progression de +${p} % par semaine : la tienne n'a pas pu être mesurée (il faut des sorties faciles avec cardio et une FC max connue).`,
     chrono: "Ton chrono", vise: "Visé", maintenant: "Aujourd'hui", auJourJ: "Au jour J", allure: "Allure à tenir", parKm: "/km",

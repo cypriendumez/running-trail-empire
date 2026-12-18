@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Check, CheckCircle2, Footprints, Loader2, MessageSquareHeart } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { kmApres, type SeanceRessenti } from "@/lib/dashboard/ressenti";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 /**
  * Une séance SANS NOM est désignée par son type (lib/dashboard/ressenti) : le code technique
@@ -112,7 +113,7 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
         if (j.chaussureErreur) toast.warning(t("fb.shoeFail"));
         toast.success(t("fb.ok"));
         suivante(true);
-      } else toast.error(j.error || t("fb.fail"));
+      } else toast.error(erreurServeur(j.error, lang, t("fb.fail")));
     } catch { toast.error(t("fb.fail")); }
     finally { setSending(false); }
   };
@@ -158,7 +159,7 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
         <div>
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm font-semibold text-zinc-700">{t("fb.rpe")}</span>
-            <span className="text-xs text-zinc-400">{t("fb.rpeHint")}</span>
+            <span className="text-xs text-zinc-500">{t("fb.rpeHint")}</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {Array.from({ length: 11 }, (_, i) => (
@@ -171,7 +172,7 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
           </div>
           {(() => {
             const v = hovered ?? rpe;
-            if (v == null) return <p className="mt-2 text-xs text-zinc-400">{t("fb.rpeScale")}</p>;
+            if (v == null) return <p className="mt-2 text-xs text-zinc-500">{t("fb.rpeScale")}</p>;
             return (
               <div className="mt-2 flex items-center gap-2.5 rounded-xl bg-zinc-50 px-3 py-2">
                 <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white" style={{ background: rpeColor(v) }}>{v}</span>
@@ -223,7 +224,7 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
           <div>
             <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-zinc-700">
               <Footprints className="h-4 w-4 text-zinc-400" />{t("fb.shoes")}
-              <span className="text-xs font-normal text-zinc-400">· {t("fb.optional")}</span>
+              <span className="text-xs font-normal text-zinc-500">· {t("fb.optional")}</span>
             </div>
             {garage.length === 0 ? (
               <p className="rounded-xl bg-zinc-50 px-3 py-2.5 text-xs text-zinc-500">

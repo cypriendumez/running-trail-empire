@@ -1,0 +1,51 @@
+# ──────────────────────────────────────────────────────────────────────────────
+#  MISE À JOUR CHRONOMÉTRAGE.COM — une fois par jour.
+#
+#  Accord écrit de Chronométrage.com / DAG System (14/12/2026) : leurs courses dans
+#  le calendrier, avec la mention « Source : Chronométrage.com » et le bouton vers
+#  leur page d'inscription. Nom, date, ville et distances seulement.
+#
+#  Une lecture de leur liste d'événements, puis au plus 12 fiches d'événements
+#  NOUVEAUX (2 s entre deux), par PacevoBot qui respecte robots.txt. Ajoute les
+#  courses nouvelles, pose leur lien d'inscription sur une course déjà connue qui
+#  n'en a pas, retire les courses de la liste d'exclusion (demande de retrait).
+#  Une lecture ratée ou vide ne retire RIEN (lib/races/chronometrageSynchro).
+#
+#  SECRETS REQUIS : les mêmes que les autres workflows, rien à créer.
+#   • CRON_SECRET  = la MÊME valeur que la variable CRON_SECRET sur Vercel
+# ──────────────────────────────────────────────────────────────────────────────
+name: Mise à jour Chronométrage.com
+
+on:
+  schedule:
+    - cron: "25 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: chronometrage
+  cancel-in-progress: false
+
+jobs:
+  relire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Relire le calendrier Chronométrage.com
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -uo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::CRON_SECRET manquant dans les secrets du dépôt."
+            exit 1
+          fi
+          reponse=$(curl -sS --max-time 120 -w '\n%{http_code}' \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "https://pacevo.fr/api/cron/chronometrage" || printf '\n000')
+          corps=$(printf '%s' "$reponse" | sed '$d')
+          code=$(printf '%s' "$reponse" | tail -n1)
+          echo "${code} ${corps}"
+          if [ "$code" != "200" ]; then
+            echo "::error::La mise à jour a répondu ${code}."
+            exit 1
+          fi

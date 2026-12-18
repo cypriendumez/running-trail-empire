@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { WEIGHT_EXPLAIN, rationaleKey } from "@/components/health/weightModeI18n";
 import { formatDateCivile } from "@/lib/time/fuseau";
+import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
 type Tr = (k: string, p?: Record<string, string | number>) => string;
 function fill(s: string, p?: Record<string, string | number>) {
@@ -235,7 +236,7 @@ export function WeightMode() {
   const tr: Tr = (k, p) => fill(W[lang]?.[k] ?? WEIGHT_EXPLAIN[lang]?.[k] ?? W.fr[k] ?? WEIGHT_EXPLAIN.fr[k] ?? k, p);
   // Les pannes de lecture de /api/weight arrivent en CLÉS : on les traduit, on ne les affiche pas.
   const ILLISIBLE: Record<string, string> = { seances_illisibles: "err.seances", pesees_illisibles: "err.pesees", profil_illisible: "err.profil" };
-  const messageErreur = (e: unknown) => (typeof e === "string" && ILLISIBLE[e] ? tr(ILLISIBLE[e]) : typeof e === "string" && e ? e : tr("err"));
+  const messageErreur = (e: unknown) => (typeof e === "string" && ILLISIBLE[e] ? tr(ILLISIBLE[e]) : erreurServeur(e, lang, tr("err")));
 
   // Les décimales suivent la langue affichée : « 34,1 » en français, « 34.1 » en anglais.
   // Sans ça, un écran entièrement traduit laissait passer des nombres à l'anglaise.
@@ -433,7 +434,7 @@ export function WeightMode() {
                             try {
                               const res = await fetch(`/api/weight?date=${l.date}`, { method: "DELETE" });
                               const j = await res.json();
-                              if (!res.ok) toast.error(j.error ?? tr("err")); else { toast.success(tr("deleted")); await load(); }
+                              if (!res.ok) toast.error(erreurServeur(j.error, lang, tr("err"))); else { toast.success(tr("deleted")); await load(); }
                             } finally { setBusy(false); }
                           }}
                           className="text-zinc-300 opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100">

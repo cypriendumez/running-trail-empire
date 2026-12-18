@@ -4,11 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { fill } from "@/lib/i18n/base";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import { SUIVI_DIRECT_T } from "./liveViewerI18n";
 
 // Page publique : reçoit en temps réel la position d'un coureur qui partage sa
 // sortie (Supabase Realtime broadcast) et l'affiche bouger sur la carte.
 export function LiveViewer({ id }: { id: string }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const d = SUIVI_DIRECT_T[lang] ?? SUIVI_DIRECT_T.fr;
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<unknown>(null);
   const dotRef = useRef<unknown>(null);
@@ -79,7 +83,7 @@ export function LiveViewer({ id }: { id: string }) {
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1000] flex items-center gap-2 px-4 py-2 bg-white/95 backdrop-blur rounded-full shadow-lg border border-zinc-100">
         {!hasPos ? (
           <span className="flex items-center gap-2 text-sm font-medium text-zinc-600">
-            <Loader2 className="w-4 h-4 animate-spin text-blue-500" /> {connected ? "En attente de la position…" : "Connexion…"}
+            <Loader2 className="w-4 h-4 animate-spin text-blue-500" /> {connected ? d.attente : d.connexion}
           </span>
         ) : (
           <span className="flex items-center gap-2 text-sm font-semibold text-blue-700">
@@ -87,7 +91,7 @@ export function LiveViewer({ id }: { id: string }) {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-600" />
             </span>
-            Suivi en direct{remaining != null && <span className="font-normal text-zinc-600"> · {remaining < 1 ? `${Math.round(remaining * 1000)} m` : `${remaining.toFixed(1)} km`} restants</span>}
+            {d.direct}{remaining != null && <span className="font-normal text-zinc-600"> · {fill(d.restants, { d: remaining < 1 ? `${Math.round(remaining * 1000)} m` : `${fmtNombre(remaining, lang, 1)} km` })}</span>}
           </span>
         )}
       </div>

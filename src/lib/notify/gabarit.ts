@@ -35,6 +35,24 @@ export const FOND_EMAIL = "#eef2f6";
 export const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/**
+ * LE FOND DU LOGO, posé AUSSI sur sa cellule (14/12/2026, capture de Cyprien : « il manque
+ * le logo, ça fait pas pro »). Une messagerie qui bloque les images (Outlook, Gmail tant
+ * qu'on n'a pas cliqué « afficher ») montrait le texte de remplacement « Pacevo » qui
+ * débordait d'un carré de 34 px, coupé en « Pace ». Désormais l'image bloquée laisse un
+ * carré au vert du logo, son texte tenu à l'intérieur, et la devise sous le nom.
+ */
+export const FOND_LOGO = "#026e4a";
+
+/** La devise sous le nom, dans la langue du coureur. */
+const DEVISE: Record<string, string> = {
+  fr: "Ton coach de course à pied et de trail",
+  en: "Your running and trail coach",
+  de: "Dein Lauf- und Trail-Coach",
+  es: "Tu entrenador de running y trail",
+  pt: "O teu treinador de corrida e trail",
+};
+
 const POLICE = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 /** Une carte grise, pour isoler un bloc d'information. */
@@ -105,13 +123,16 @@ export function coquille(o: {
 <tr><td align="center" style="padding:32px 16px">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px">
 
-    <tr><td style="padding:0 4px 16px">
+    <tr><td style="padding:0 4px 18px">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td style="padding-right:10px;vertical-align:middle">
-          <img src="${esc(o.appUrl)}/icon.png" width="34" height="34" alt="Pacevo"
-               style="display:block;width:34px;height:34px;border:0;border-radius:9px">
+        <td width="40" height="40" bgcolor="${FOND_LOGO}" style="width:40px;height:40px;background:${FOND_LOGO};border-radius:10px;text-align:center;vertical-align:middle">
+          <img src="${esc(o.appUrl)}/icon.png" width="40" height="40" alt="Pacevo"
+               style="display:block;width:40px;height:40px;border:0;border-radius:10px;color:#ffffff;font:700 9px/40px ${POLICE};text-align:center;overflow:hidden">
         </td>
-        <td style="vertical-align:middle;font:800 19px/1 ${POLICE};letter-spacing:-.02em;color:${VERT}">PACEVO</td>
+        <td style="padding-left:12px;vertical-align:middle">
+          <div style="font:800 19px/1 ${POLICE};letter-spacing:-.02em;color:${VERT}">PACEVO</div>
+          <div style="margin-top:4px;font:500 12px/1.3 ${POLICE};color:#475569">${esc(DEVISE[o.lang] ?? DEVISE.fr)}</div>
+        </td>
       </tr></table>
     </td></tr>
 

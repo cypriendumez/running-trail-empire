@@ -4,6 +4,7 @@ import { CATALOGUE, marques } from "@/lib/shop/catalogue";
 import { connues } from "@/lib/shop/publique";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { texteGear } from "./gearI18n";
+import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
 
 /**
  * L'INDEX PUBLIC DU COMPARATEUR.
@@ -70,7 +71,9 @@ export default async function IndexChaussures() {
         </section>
       ))}
 
-      <section className="mt-12 rounded-xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
+      {/* Masquée tant que le comparateur de prix est éteint (`lib/shop/comparateurActif`) :
+          le verdict promis vit dans /dashboard/shop, qui redirige ici. */}
+      {COMPARATEUR_ACTIF ? <section className="mt-12 rounded-xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
         <h2 className="text-base font-semibold text-emerald-900 dark:text-emerald-200">{t("porte.titreIndex")}</h2>
         <p className="mt-2 max-w-2xl text-sm text-emerald-900/80 dark:text-emerald-100/70">
           {t("porte.texteIndex")}
@@ -78,7 +81,7 @@ export default async function IndexChaussures() {
         <Link href="/signup" className="mt-4 inline-block rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">
           {t("porte.bouton")}
         </Link>
-      </section>
+      </section> : null}
     </main>
   );
 }

@@ -31,7 +31,8 @@ export type ObjectifForme = { distanceKm: number | null; targetSeconds: number |
 export type Forme = {
   total: number;
   endurance: number;
-  speed: number;
+  /** `null` : VMA inconnue (« à remesurer ») — absente, pas zéro : hors du total. */
+  speed: number | null;
   /** `null` : aucune mesure récente (sommeil, VFC) — absente, pas zéro. */
   recovery: number | null;
   /** `null` : aucune journée prescrite à juger sur 14 jours. */
@@ -149,16 +150,21 @@ export function computeForme(
   // Vitesse : le chrono qu'il courrait AUJOURD'HUI face à celui qu'il vise. C'est la
   // seule échelle qui ait un sens pour lui — une VMA de 17 est excellente pour un
   // coureur de 10 km et juste pour un objectif marathon ambitieux.
-  let speed: number;
+  let speed: number | null;
   let chronoPreditSec: number | null = null;
   const modeVitesse: Forme["details"]["modeVitesse"] = currentVma > 0 && raceKm && objectif?.targetSeconds && objectif.targetSeconds > 0 ? "objectif" : "vma";
   if (currentVma > 0 && raceKm && objectif?.targetSeconds && objectif.targetSeconds > 0) {
     // Le même socle que la carte de prédictions : les deux chiffres sont lus côte à côte.
     const { nowSec } = raceProjection(currentVma, raceKm, objectif.targetSeconds, null, null, { sortieLongueKm: longest || null, volumeHebdoKm: cibleVolumeKm });
-    speed = nowSec > 0 ? clamp(Math.round((objectif.targetSeconds / nowSec) * 100)) : 0;
+    // Projection impossible (chrono visé absurde) : l'échelle de la VMA, mesurée, plutôt que rien.
+    speed = nowSec > 0 ? clamp(Math.round((objectif.targetSeconds / nowSec) * 100)) : clamp(Math.round(((currentVma - VMA_PLANCHER) / VMA_ETENDUE) * 100));
     chronoPreditSec = nowSec > 0 ? nowSec : null;
   } else {
-    speed = currentVma > 0 ? clamp(Math.round(((currentVma - VMA_PLANCHER) / VMA_ETENDUE) * 100)) : 0;
+    // ⚠️ SANS VMA, PAS DE VITESSE (17/12/2026). Une VMA « à remesurer » (reprise, test périmé,
+    //    douleur) donnait 0 % : « À travailler : Vitesse 0 % » et un score de forme tiré vers le
+    //    bas par une mesure qui n'existe pas. Absente, pas zéro : hors de la moyenne, comme
+    //    la récupération sans sommeil ni VFC.
+    speed = currentVma > 0 ? clamp(Math.round(((currentVma - VMA_PLANCHER) / VMA_ETENDUE) * 100)) : null;
   }
 
   // ⚠️ `recovery` et `regularity` ARRIVENT DE L'EXTÉRIEUR ET N'ÉTAIENT PAS BORNÉS.

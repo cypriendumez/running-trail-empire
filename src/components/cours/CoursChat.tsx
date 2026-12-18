@@ -177,6 +177,8 @@ export function CoursChat() {
       <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="flex items-center gap-2 border-t border-zinc-100 p-3">
         <input
           value={input} onChange={(e) => setInput(e.target.value)}
+          // Même borne que la route (/api/ai/cours, QUESTION_MAX) : au-delà, elle répond 413.
+          maxLength={1500}
           placeholder={d.ph}
           className="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
         />

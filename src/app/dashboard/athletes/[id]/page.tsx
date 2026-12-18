@@ -3,8 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { estUuid } from "@/lib/social/amisLiens";
-import { athletesMasques, estMasque } from "@/lib/social/visibilite";
+import { cheminProfil, estJeton, estUuid } from "@/lib/social/amisLiens";
+import { accesAthlete, athletesMasques, estMasque, profilParLien } from "@/lib/social/visibilite";
+import { jetonInvitation, jetonValide } from "@/lib/social/jetonInvitation";
 import { blocageAvec } from "@/lib/social/blocages";
 import { appliquerDetailsMasques, COLONNES_ACTIVITE_PUBLIQUE, estComptePrive, etatDeStatut, lireReglages, normaliserDetails, peutVoirActivites, peutVoirProfil, visibiliteDe } from "@/lib/social/confidentialite";
 import { ProfilAthlete } from "@/components/social/ProfilAthlete";
@@ -27,15 +28,21 @@ export const generateMetadata = metadataTitre("profil");
  * abonné accepté (`peutVoirProfil`). Les publications se chargent ensuite par
  * `/api/social/feed?auteur=`, qui applique la même règle. Depuis le 29/11/2026, le
  * profil montre les ACTIVITÉS de l'athlète, comme Strava (`peutVoirActivites`).
+ *
+ * UN ATHLÈTE MASQUÉ, OUVERT PAR SON LIEN (`?c=<jeton>`, 16/12/2026) : on montre son prénom,
+ * sa photo et le bouton Suivre (demande s'il est privé). Rien d'autre (`accesAthlete`).
  */
-export default async function ProfilAthletePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ apercu?: string }> }) {
+export default async function ProfilAthletePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ apercu?: string; c?: string | string[] }> }) {
   const { id: brut } = await params;
-  const { apercu } = await searchParams;
+  const { apercu, c } = await searchParams;
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
-  if (!user) redirect(`/login?next=${encodeURIComponent(`/dashboard/athletes/${brut}`)}`);
+  // Le jeton suit la connexion : sans lui, le lien d'un coureur masqué ne mènerait plus à lui.
+  if (!user) redirect(`/login?next=${encodeURIComponent(`/dashboard/athletes/${brut}${typeof c === "string" && estJeton(c) ? `?c=${c}` : ""}`)}`);
 
   const id = estUuid(brut) ? brut.toLowerCase() : null;
+  // Le jeton n'ouvre que l'athlète à qui il appartient.
+  const jeton = id && typeof c === "string" && jetonValide(id, c) ? c : null;
   const L = PROFIL_I18N[await getPublicLang()] ?? PROFIL_I18N.fr;
   const introuvable = (
     <div className="mx-auto flex max-w-md flex-col items-center px-6 py-24 text-center">
@@ -71,19 +78,28 @@ export default async function ProfilAthletePage({ params, searchParams }: { para
     return (
       <div className="mx-auto flex max-w-md flex-col items-center px-6 py-24 text-center">
         <p className="text-sm text-zinc-600">{L.indispo}</p>
-        <Link href={`/dashboard/athletes/${id}`} className="mt-6 rounded-full bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white">{L.reessayer}</Link>
+        <Link href={cheminProfil(id, jeton)} className="mt-6 rounded-full bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white">{L.reessayer}</Link>
       </div>
     );
   }
   const a = athlete as { id: string; full_name: string | null; avatar_url: string | null; league: string | null; onboarding_completed: boolean | null } | null;
-  // Un athlète masqué ou inachevé n'existe pas pour les autres — mais on se voit toujours soi-même.
-  if (!a || (!soiMeme && (a.onboarding_completed !== true || estMasque(masques, id)))) return introuvable;
+  // Un athlète masqué ou inachevé n'existe pas pour les autres — mais on se voit toujours soi-même,
+  // et un masqué s'ouvre par SON lien (prénom, photo, Suivre : rien d'autre).
+  const acces = accesAthlete({ soiMeme, inscrit: a?.onboarding_completed === true, masque: estMasque(masques, id), parLien: jeton !== null });
+  if (!a || acces === "aucun") return introuvable;
+  const parLien = acces === "lien";
 
   // Comptes bloqués : bloqué PAR lui → il n'existe pas pour moi ; bloqué PAR moi → je le
   // vois seulement pour pouvoir le débloquer.
   if (blocage.ilMaBloque) return introuvable;
   const jeLaiBloque = blocage.jeLaiBloque;
   const etat = enApercu ? "aucun" : etatDeStatut((lien as { status?: string } | null)?.status);
+  // Ouvert par le lien d'un masqué : prénom, photo, Suivre, et on s'arrête LÀ, avant toute
+  // lecture de séance ou de photo. Même un abonné n'en voit pas plus (masqué, ses abonnés ne
+  // voient plus son profil). Le bouton renvoie le jeton, que le serveur revérifie.
+  if (parLien) {
+    return <ProfilAthlete profil={profilParLien({ id, nom: a.full_name, avatar: a.avatar_url, prive, etat, bloque: jeLaiBloque, jeton })} activites={[]} />;
+  }
   // Un compte privé ne livre à un non-abonné que son NOM et sa PHOTO, comme le promet
   // le réglage : ni ligue, ni compteurs (relecture du 29/11/2026).
   const visible = peutVoirProfil({ soiMeme, prive, etat });
@@ -133,6 +149,8 @@ export default async function ProfilAthletePage({ params, searchParams }: { para
         abonnements: !visible || jeLaiBloque || abonnements.error ? null : abonnements.count ?? 0,
         // Pourquoi on ne voit pas les activités : pour le dire en une phrase.
         activitesCachees: voitActivites ? null : jeLaiBloque ? "bloque" : !visible ? "prive" : visibilite === "abonnes" ? "abonnes" : "moi",
+        // Sur MON profil : mon jeton, pour que « Partager » donne un lien qui mène à moi, même masqué.
+        jeton: vraiMoi ? jetonInvitation(id) : null,
         bloque: jeLaiBloque,
         apercu: enApercu,
         nbActivites,

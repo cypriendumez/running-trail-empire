@@ -1,0 +1,48 @@
+# ──────────────────────────────────────────────────────────────────────────────
+#  RELECTURE TICKRACE — une fois par jour.
+#
+#  Accord écrit de TickRace (14/12/2026, essai de 6 mois jusqu'au 14/06/2027) :
+#  la liste officielle https://www.tickrace.com/llms-full.txt est relue CHAQUE
+#  JOUR, et c'est la seule page TickRace lue. Les courses nouvelles sont
+#  ajoutées ; celles qui ne sont plus dans la liste (inscriptions closes,
+#  complète, annulée, retirée) disparaissent du calendrier Pacevo. Une lecture
+#  ratée, un fichier vide ou tronqué ne retirent rien (lib/races/tickraceSynchro).
+#
+#  SECRETS REQUIS : les mêmes que les autres workflows, rien à créer.
+#   • CRON_SECRET  = la MÊME valeur que la variable CRON_SECRET sur Vercel
+# ──────────────────────────────────────────────────────────────────────────────
+name: Relecture TickRace
+
+on:
+  schedule:
+    - cron: "40 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: tickrace
+  cancel-in-progress: false
+
+jobs:
+  relire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Relire la liste des courses TickRace
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::CRON_SECRET manquant dans les secrets du dépôt."
+            exit 1
+          fi
+          reponse=$(curl -sS --max-time 120 -w '\n%{http_code}' \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "https://pacevo.fr/api/cron/tickrace")
+          corps=$(printf '%s' "$reponse" | sed '$d')
+          code=$(printf '%s' "$reponse" | tail -n1)
+          echo "$corps"
+          if [ "$code" != "200" ]; then
+            echo "::error::La relecture TickRace a répondu $code."
+            exit 1
+          fi

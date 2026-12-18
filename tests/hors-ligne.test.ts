@@ -75,12 +75,12 @@ const corps = (km: number) => ({ title: `Course ${km} km`, distanceKm: km, durat
     mettreEnAttente(st, corps(5), 1); mettreEnAttente(st, corps(8), 2);
     // Réseau absent au premier envoi : on n'a rien perdu, rien envoyé.
     let r = await envoyerAttente(st, async () => { throw new Error("réseau"); });
-    assert.deepEqual(r, { envoyees: 0, restantes: 2 });
+    assert.deepEqual(r, { envoyees: 0, restantes: 2, abandonnees: 0, session: false });
     // Réseau revenu : les deux partent, dans l'ordre.
     const ordre: number[] = [];
     r = await envoyerAttente(st, async (c) => { ordre.push(c.distanceKm); return { ok: true }; });
     assert.deepEqual(ordre, [5, 8]);
-    assert.deepEqual(r, { envoyees: 2, restantes: 0 });
+    assert.deepEqual(r, { envoyees: 2, restantes: 0, abandonnees: 0, session: false });
     // Refusée par le serveur (course invalide) : on réessaie deux fois, puis on abandonne
     // pour ne pas bloquer les suivantes.
     mettreEnAttente(st, corps(0.05), 3);
