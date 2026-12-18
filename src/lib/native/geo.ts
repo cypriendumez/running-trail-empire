@@ -43,6 +43,9 @@ export async function startRunTracking(onPoint: (p: GeoPoint) => void, onError?:
   const BG = cap()?.Plugins?.BackgroundGeolocation;
   // ── App native : géolocalisation en arrière-plan (comme Strava) ──
   if (isNativeApp() && BG) {
+    // `backgroundMessage` = suivi en arrière-plan (pilule bleue sur iPhone, notification sur
+    // Android). Sur iPhone, le module demandait alors « Toujours » : corrigé dans l'appli pour ne
+    // demander que « Pendant l'utilisation », qui suffit (appli/scripts/gps-pendant-utilisation.cjs).
     const id = await BG.addWatcher(
       {
         backgroundMessage: "Enregistrement de ta course en cours…",
