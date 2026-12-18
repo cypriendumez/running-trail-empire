@@ -65,7 +65,9 @@ export async function GET(request: Request) {
             .eq("id", user.id)
             .single();
           if (!profile?.onboarding_completed) {
-            return NextResponse.redirect(`${origin}/onboarding`);
+            // `?confirme=1` : le lien du mail s'ouvre dans le navigateur, même pour un compte créé
+            // dans l'appli. Le questionnaire le dit : on peut revenir dans l'appli (17/12/2026).
+            return NextResponse.redirect(`${origin}/onboarding?confirme=1`);
           }
         }
       }

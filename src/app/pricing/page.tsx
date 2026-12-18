@@ -19,7 +19,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { JOURS_ESSAI } from "@/lib/billing/access";
 import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
-import { Check, Loader2 } from "lucide-react";
+import { Check, ChevronLeft, Loader2 } from "lucide-react";
 import { OffreEtudiante } from "@/components/landing/OffreEtudiante";
 import { toast } from "sonner";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -31,11 +31,15 @@ import { LANDING } from "@/components/landing/landingI18n";
 import { estAppliNative, plateformeNative } from "@/lib/natif/appli";
 import { acheterDansLAppli, restaurerAchats, prixDansLAppli } from "@/lib/natif/achat";
 import { ACHAT_NATIF, type PlateformeStore } from "@/lib/natif/achatI18n";
+import { carteGratuite, chargerPrixStore, type EtatEssai, type EtatPrix } from "@/lib/natif/ecranFormules";
 import { texteRefusPaiement } from "@/lib/billing/checkoutI18n";
 import { PRODUITS_STORES } from "@/lib/billing/stores";
 import { CHROME } from "@/components/layout/chromeI18n";
 import { createClient } from "@/lib/supabase/client";
 import type { Lang } from "@/lib/i18n/translations";
+
+/** Au-delà, le store ne répondra plus : on le dit et on propose de réessayer, plutôt qu'un « … » sans fin. */
+const DELAI_PRIX_MS = 15_000;
 
 export default function PricingPage() {
   const { lang } = useT();
@@ -53,7 +57,7 @@ export default function PricingPage() {
    * `null` = on ne sait pas encore. Tant qu'on ne sait pas, le bouton reste NEUTRE : on
    * n'affiche pas un chiffre optimiste en attendant la réponse.
    */
-  const [essai, setEssai] = useState<{ connecte: boolean; jours: number; vente: boolean; abonnement: "site" | "autre" | null } | null>(null);
+  const [essai, setEssai] = useState<EtatEssai>(null);
   /**
    * DANS L'APPLI DES STORES, L'ACHAT INTÉGRÉ — JAMAIS STRIPE (règle 3.1.1 d'Apple : aucun
    * autre moyen de paiement, ni invitation à en utiliser un). Lu APRÈS le montage : le
@@ -63,17 +67,31 @@ export default function PricingPage() {
   const [natif, setNatif] = useState(false);
   const [plateforme, setPlateforme] = useState<PlateformeStore>("ios");
   const [prixStore, setPrixStore] = useState<Record<string, string>>({});
+  /**
+   * OÙ EN SONT LES PRIX DU STORE (17/12/2026). Avant, un store muet (produits non approuvés,
+   * réseau) laissait « … » à la place du prix, sans fin ; un visiteur non connecté ne les voyait
+   * jamais (ils se lisent pour un compte). `vide` → un message et « Réessayer » ; `deconnecte` →
+   * un lien de connexion. `attente` est bornée par `DELAI_PRIX_MS`.
+   */
+  const [etatPrix, setEtatPrix] = useState<EtatPrix>("attente");
   const N = ACHAT_NATIF[lang as Lang] ?? ACHAT_NATIF.fr;
   /** Les libellés des liens légaux : ceux du pied de page, une seule copie. */
   const F = (CHROME[lang] ?? CHROME.fr).footer;
   const idUtilisateur = async (): Promise<string | null> => {
     try { return (await createClient().auth.getUser()).data.user?.id ?? null; } catch { return null; }
   };
+  async function chargerPrix() {
+    setEtatPrix("attente");
+    const { etat, prix } = await chargerPrixStore(idUtilisateur, prixDansLAppli, DELAI_PRIX_MS);
+    setPrixStore(prix);
+    setEtatPrix(etat);
+  }
   useEffect(() => {
     if (!estAppliNative()) return;
     setNatif(true);
     setPlateforme(plateformeNative() ?? "ios");
-    idUtilisateur().then((id) => (id ? prixDansLAppli(id) : {})).then(setPrixStore).catch(() => {});
+    void chargerPrix();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     fetch("/api/billing/essai")
@@ -122,7 +140,8 @@ export default function PricingPage() {
     const id = await idUtilisateur();
     if (!id) { window.location.href = "/login"; return; }
     const r = await restaurerAchats(id);
-    if (r === "achete") toast.success(N.restaure);
+    if (r === "restaure") toast.success(N.restaure);
+    else if (r === "rien") toast(N.rien);
     else if (r === "indisponible") toast.error(N.indispo);
     else if (r === "erreur") toast.error(N.erreur);
   }
@@ -156,7 +175,18 @@ export default function PricingPage() {
 
   return (
     <div className="min-h-screen bg-white font-sans text-zinc-900 antialiased">
-      <SiteHeader />
+      {/* ⚠️ DANS L'APPLI, NI L'EN-TÊTE NI LE PIED DU SITE (17/12/2026) : « Programmes », « Blog »,
+          « Avis », « Se connecter » / « Créer un compte » à un coureur déjà connecté. Masqués par
+          le SERVEUR (`data-hors-appli`, globals.css), avant la première peinture ; à leur place,
+          le chemin du retour. `contents` : l'en-tête reste collé en haut sur le site. */}
+      <div data-hors-appli className="contents"><SiteHeader /></div>
+      <div data-seul-appli className="border-b border-zinc-200/70 bg-white" style={{ paddingTop: "env(safe-area-inset-top)" }}>
+        <Container>
+          <Link href="/dashboard" className="inline-flex min-h-11 items-center gap-1.5 py-2 text-sm font-semibold text-zinc-700 hover:text-zinc-900">
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />{N.retour}
+          </Link>
+        </Container>
+      </div>
 
       <Section>
         <Container>
@@ -169,19 +199,45 @@ export default function PricingPage() {
                   className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${
                     periode === p ? "bg-zinc-900 text-white" : "text-zinc-500 hover:text-zinc-900"}`}>
                   {p === "mois" ? P.mois : P.an}
-                  {p === "an" && <span className={`ml-2 text-[11px] font-semibold ${periode === "an" ? "text-[#34d399]" : "text-[#059669]"}`}>{P.economie.replace("{n}", String(MOIS_OFFERTS_MAX))}</span>}
+                  {/* « Jusqu'à N mois offerts » se calcule sur les prix du SITE : pas dans l'appli. */}
+                  {p === "an" && <span data-hors-appli className={`ml-2 text-[11px] font-semibold ${periode === "an" ? "text-[#34d399]" : "text-[#059669]"}`}>{P.economie.replace("{n}", String(MOIS_OFFERTS_MAX))}</span>}
                 </button>
               ))}
             </div>
           </div>
 
-          <p className="mt-4 text-center text-sm text-zinc-500">{P.essai.replace("{n}", String(JOURS_ESSAI))}</p>
+          {/* PAS DANS L'APPLI (17/12/2026, relecture @Maestro) : « 7 jours d'essai offerts à
+              l'inscription, sans carte bancaire » ne parle pas de l'abonnement vendu par le store,
+              prélevé dès l'achat, mais un examinateur pouvait les confondre ; et un compte dont
+              l'essai est fini le lisait aussi. */}
+          <p data-hors-appli className="mt-4 text-center text-sm text-zinc-500">{P.essai.replace("{n}", String(JOURS_ESSAI))}</p>
+
+          {/* Dans l'appli : le store n'a rendu aucun prix, ou la personne n'est pas connectée. */}
+          {etatPrix === "vide" && (
+            <p data-seul-appli role="status" className="mx-auto mt-4 max-w-md text-center text-sm text-zinc-600">
+              {N.prixIndispo}{" "}
+              <button type="button" onClick={() => void chargerPrix()} className="font-semibold text-zinc-900 underline underline-offset-2">{N.reessayer}</button>
+            </p>
+          )}
+          {etatPrix === "deconnecte" && (
+            <p data-seul-appli className="mx-auto mt-4 max-w-md text-center text-sm text-zinc-600">
+              {N.prixConnexion}{" "}
+              <Link href="/login?next=/pricing" className="font-semibold text-zinc-900 underline underline-offset-2">{N.seConnecter}</Link>
+            </p>
+          )}
 
           <div className="mx-auto mt-10 grid max-w-5xl gap-6 md:grid-cols-3">
             {P.plans.map((plan) => {
               const centimes = PRIX[plan.cle][periode];
               const grand = periode === "an" ? Math.round(centimes / 12) : centimes;
               const vedette = plan.cle === "premium";
+              const prixDuStore = plan.cle === "gratuit" ? undefined : prixStore[PRODUITS_STORES[plan.cle][periode]];
+              // Carte Gratuit d'un compte connecté : jamais « Créer mon compte ». « Ta formule
+              // actuelle » seulement s'il n'a ni essai ni abonnement en cours ; sinon, rien.
+              const gratuit = plan.cle === "gratuit" ? carteGratuite(essai) : null;
+              // ⚠️ DANS L'APPLI, PAS D'ACHAT SANS SON PRIX (17/12/2026, relecture @Maestro) : store muet ou
+              // visiteur sans compte, la carte n'a pas de chiffre ; son bouton ne s'active pas.
+              const achatSansPrix = natif && plan.cle !== "gratuit" && !prixDuStore;
               return (
                 <div key={plan.cle}
                   className={`relative flex flex-col rounded-2xl p-8 ${vedette ? "bg-zinc-950 text-white ring-2 ring-[#059669]" : "bg-white ring-1 ring-inset ring-zinc-200"}`}>
@@ -191,13 +247,31 @@ export default function PricingPage() {
                     </span>
                   )}
                   <div className={`text-sm font-semibold ${vedette ? "text-white/50" : "text-zinc-400"}`}>{plan.name}</div>
+                  {/* ⚠️ DEUX PRIX RENDUS, UN SEUL VISIBLE (17/12/2026). Le choix suivait `natif`, connu
+                      APRÈS le montage : au premier rendu, l'appli montrait le prix du SITE et « /mois »
+                      avant de basculer. Le serveur pose `data-appli` : le prix du site porte
+                      `data-hors-appli`, celui du store `data-seul-appli`. Sans prix du store, aucun
+                      chiffre : le sablier tant qu'on attend, puis rien (le message est plus haut). */}
                   <div className="mt-2 flex items-baseline gap-1">
-                    <span className="text-5xl font-semibold tracking-tight">{plan.cle === "gratuit" ? euros(0, lang)
-                      : natif ? (prixStore[PRODUITS_STORES[plan.cle as "starter" | "premium"][periode]] ?? "…") : euros(grand, lang)}</span>
-                    <span className={`text-sm ${vedette ? "text-white/40" : "text-zinc-400"}`}>{plan.cle === "gratuit" || natif ? "" : P.parMois}</span>
+                    {plan.cle === "gratuit" ? (
+                      <span className="text-5xl font-semibold tracking-tight">{euros(0, lang)}</span>
+                    ) : (
+                      <>
+                        <span data-hors-appli className="text-5xl font-semibold tracking-tight">{euros(grand, lang)}</span>
+                        <span data-hors-appli className={`text-sm ${vedette ? "text-white/40" : "text-zinc-400"}`}>{P.parMois}</span>
+                        <span data-seul-appli className="text-5xl font-semibold tracking-tight">
+                          {prixDuStore ?? (etatPrix === "attente" ? <Loader2 className="h-8 w-8 animate-spin opacity-40" aria-hidden="true" /> : null)}
+                        </span>
+                      </>
+                    )}
                   </div>
                   <div className={`mt-1 h-5 text-xs ${vedette ? "text-white/40" : "text-zinc-400"}`}>
-                    {plan.cle === "gratuit" ? P.gratuitNote : natif ? (periode === "an" ? `/ ${P.an.toLowerCase()}` : `/ ${P.mois.toLowerCase()}`) : periode === "an" ? `${euros(centimes, lang)} / ${P.an.toLowerCase()} · ${P.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "starter" | "premium")))}` : ""}
+                    {plan.cle === "gratuit" ? P.gratuitNote : (
+                      <>
+                        <span data-hors-appli>{periode === "an" ? `${euros(centimes, lang)} / ${P.an.toLowerCase()} · ${P.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "starter" | "premium")))}` : ""}</span>
+                        <span data-seul-appli>{prixDuStore ? (periode === "an" ? `/ ${P.an.toLowerCase()}` : `/ ${P.mois.toLowerCase()}`) : ""}</span>
+                      </>
+                    )}
                   </div>
                   <p className={`mt-4 text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.pitch}</p>
                   <ul className="mt-6 flex-1 space-y-3">
@@ -222,9 +296,15 @@ export default function PricingPage() {
                     <p className={`mt-8 rounded-xl px-4 py-3 text-center text-sm ${vedette ? "bg-white/10 text-white/80" : "bg-zinc-100 text-zinc-600"}`}>
                       {N.dejaAbonne}
                     </p>
+                  ) : gratuit === "actuelle" || gratuit === "rien" ? (
+                    gratuit === "actuelle" ? (
+                      <p className="mt-8 rounded-xl bg-zinc-100 px-4 py-3 text-center text-sm font-semibold text-zinc-700">{N.formuleActuelle}</p>
+                    ) : null
                   ) : (
                     <>
-                      <button onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null}
+                      {/* Tant qu'on ne sait pas qui regarde, « Créer mon compte » reste masqué dans
+                          l'appli : la personne y est presque toujours déjà connectée. */}
+                      <button data-hors-appli={gratuit === "inconnu" ? "" : undefined} onClick={() => plan.cle === "gratuit" ? (window.location.href = "/signup") : souscrire(plan.cle as "starter" | "premium")} disabled={loading !== null || achatSansPrix}
                         // ⚠️ `!whitespace-normal` (14/12/2026) : `btnClass` interdit le retour à la
                         // ligne, et « Essai de 7 jours, puis abonnement payant » était coupé aux deux
                         // bouts dans la carte. Sans `!`, `whitespace-nowrap`, émis APRÈS, l'emporte.
@@ -246,7 +326,7 @@ export default function PricingPage() {
                       {/* Ce qui sera prélevé, et quand — sur le web, où ce bouton ouvre Stripe.
                           Dans l'appli, c'est la feuille d'achat du store qui l'affiche. */}
                       {plan.cle !== "gratuit" && !natif && notePaiement(plan.cle as "starter" | "premium") && (
-                        <p className={`mt-3 text-xs leading-relaxed ${vedette ? "text-white/60" : "text-zinc-500"}`}>
+                        <p data-hors-appli className={`mt-3 text-xs leading-relaxed ${vedette ? "text-white/60" : "text-zinc-500"}`}>
                           {notePaiement(plan.cle as "starter" | "premium")}
                         </p>
                       )}
@@ -272,17 +352,19 @@ export default function PricingPage() {
               <button type="button" onClick={restaurer} className={btnClass("ghost", "sm", "mt-3")}>{N.restaurer}</button>
             </div>
           ) : (
-            <OffreEtudiante texte={P.etudiant} cta={P.etudiantCta} sujet={P.etudiantSujet} />
+            <div data-hors-appli>
+              <OffreEtudiante texte={P.etudiant} cta={P.etudiantCta} sujet={P.etudiantSujet} />
+            </div>
           )}
           {/* ⚠️ PAS DANS L'APPLI (02/12/2026) : ce paragraphe finit par « ta carte bancaire est
               demandée : l'abonnement est prélevé à la fin des jours d'essai qui te restent », vrai
               pour le paiement du site, faux pour l'achat du store (ni carte demandée par Pacevo,
               ni report). La note du store, juste au-dessus, dit ce qui s'applique. */}
-          {!natif && <p className="mx-auto mt-8 max-w-2xl text-center text-sm leading-relaxed text-zinc-500">{P.apres}</p>}
+          {!natif && <p data-hors-appli className="mx-auto mt-8 max-w-2xl text-center text-sm leading-relaxed text-zinc-500">{P.apres}</p>}
         </Container>
       </Section>
 
-      <SiteFooter />
+      <div data-hors-appli><SiteFooter /></div>
     </div>
   );
 }

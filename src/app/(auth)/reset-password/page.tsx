@@ -68,7 +68,9 @@ export default function ResetPasswordPage() {
     // `deconnexion()` et pas `signOut()` seul : elle vide aussi ce que l'appareil garde
     // (brouillons, courses en attente, dernière position de la carte…).
     await deconnexion();
-    router.push("/login");
+    // `?mdp=change` : la page de connexion le redit, et rappelle que l'appli attend ce nouveau mot
+    // de passe — ce lien s'ouvre dans le navigateur, même demandé depuis l'appli (17/12/2026).
+    router.push("/login?mdp=change");
   }
 
   const pwInput = "w-full px-4 py-3 pr-12 rounded-xl border border-zinc-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent placeholder:text-zinc-400 transition-shadow";

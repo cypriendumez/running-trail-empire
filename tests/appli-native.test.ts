@@ -257,7 +257,9 @@ async function main() {
     assert.match(src, /if \(natif\) return souscrireDansLAppli\(formule\);/, "le bouton d'abonnement de l'appli ouvrirait Stripe");
     assert.match(src, /\{natif \? \(/, "l'offre étudiante (achat par e-mail) n'est plus masquée dans l'appli");
     assert.match(src, /onClick=\{restaurer\}/, "pas de « Restaurer mes achats » (exigé par Apple)");
-    assert.match(src, /natif \? \(prixStore\[PRODUITS_STORES/, "l'appli afficherait le prix du site au lieu de celui du store");
+    // Depuis le 17/12/2026, les deux prix sont rendus et le SERVEUR choisit lequel se voit (`data-appli`).
+    assert.match(src, /prixDuStore = plan\.cle === "gratuit" \? undefined : prixStore\[PRODUITS_STORES\[plan\.cle\]\[periode\]\]/, "l'appli afficherait le prix du site au lieu de celui du store");
+    assert.match(src, /<span data-seul-appli className="text-5xl[^"]*">\s*\{prixDuStore \?\?/, "le prix du store n'est plus réservé à l'appli");
   });
 
   await test("le site n'importe aucun paquet natif (la coquille fournit le pont)", () => {

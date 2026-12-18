@@ -75,10 +75,11 @@ test("« Plus » mène à TOUT ce que la colonne du bureau connaît — calculé
   }
   assert.ok(reste.length >= 8, `« Plus » ne contient que ${reste.length} destination(s)`);
   // Et le composant n'écrit AUCUNE destination du tableau de bord en dur, hormis les
-  // trois entrées de compte qui n'ont jamais été dans la liste (profil, réglages, coach).
+  // entrées de compte qui n'ont jamais été dans la liste (profil, réglages, coach, et depuis le
+  // 17/12/2026 « Supprimer mon compte », règle 5.1.1(v) d'Apple).
   const src = codeNu(BARRE);
   const enDur = [...src.matchAll(/href="(\/[^"]*)"/g)].map((m) => m[1])
-    .filter((h) => !["/dashboard/profile", "/dashboard/settings", "/admin"].includes(h));
+    .filter((h) => !["/dashboard/profile", "/dashboard/settings", "/admin", "/dashboard/settings?onglet=compte#supprimer-compte"].includes(h));
   assert.deepEqual(enDur, [], `destinations écrites en dur dans la barre : ${enDur.join(", ")}`);
   assert.ok(/resteMobile\(\)/.test(src), "la barre ne calcule plus « Plus » depuis la liste partagée");
 });
