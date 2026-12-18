@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
+import { testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
 import { modeRemesure, REMESURE_COACH_FR } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
@@ -53,7 +54,7 @@ import { programmeMarcheCourse, dureesMarcheCourse, type SeanceMarcheCourse } fr
 import { testEnVigueur, allureFacileMaxSec, fmtAllure, TYPE_TEST_LACTATE, type TestLactate } from "@/lib/coach/lactate";
 import { courseCEcarteeDe, type CourseCEcartee } from "@/lib/coach/courseCEcartee";
 import { coursesDeSaison, prochaineCourseA, courseSecondaireDeLaSemaine, coursesPassees, PART_VOLUME_COURSE_B, type Priorite } from "@/lib/coach/saison";
-import { objectifEnCours, estOfficielle } from "@/lib/coach/prochaineCourse";
+import { objectifEnCours, estOfficielle, prochaineCourse as prochaineCourseDe } from "@/lib/coach/prochaineCourse";
 import { decaleJour } from "@/lib/streak/compute";
 import { niveauDeVma } from "@/lib/running/niveau";
 import { libellesActifs, PEREMPTION_JOURS, type Douleur } from "@/lib/health/douleurs";
@@ -391,6 +392,14 @@ export type AthleteContext = {
   marcheCourse?: { etape: number; total: number; seance: SeanceMarcheCourse } | null;
   /** Course B ou C dans les sept jours du plan (`lib/coach/saison`), hors objectif visé. */
   courseSecondaire?: { idx: number; nom: string; distanceKm: number | null; priorite: Priorite } | null;
+  /** La prochaine course, quelle qu'elle soit (objectif déclaré ou calendrier, A, B ou C), par la source
+   *  unique (`lib/coach/prochaineCourse`), au jour du coureur. Lue par le verrou du test VMA
+   *  (`testVmaAttendLaCourse`) : pas de test à fond dans les jours qui la précèdent (17/12/2026). */
+  prochaineCourse?: { nom: string; date: string } | null;
+  /** La dernière course passée (objectif déclaré, objectif remplacé ou calendrier), DÉCLARÉE : courue
+   *  ou non, distance connue ou non. Le verrou du test VMA en écarte le lendemain même quand la
+   *  récupération (`apresCourse`) n'a rien pu calculer (relecture @HeadCoach, 17/12/2026). */
+  derniereCoursePassee?: { nom: string; date: string } | null;
   /** La course C écartée de la semaine (lib/coach/courseCEcartee), calculée UNE fois ici, avec le jour 0
    *  du coureur (son fuseau) : le plan la lit telle quelle. Recalculée dans le plan avec l'horloge du
    *  serveur (UTC), elle pouvait le contredire entre 23 h et minuit (relecture du 13/11/2026). */
@@ -666,8 +675,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // L'objectif DÉCLARÉ reste la course que l'athlète a fixée ; l'objectif VISÉ est la
   // course A la plus proche — la sienne, ou une course A du calendrier qui vient avant.
   // Une saison à deux pics se prépare ainsi l'un après l'autre.
-  const saison = coursesDeSaison(objectifDeclare,
-    ((planifieesRes as { data?: { data?: Record<string, unknown> }[] | null } | null)?.data ?? []).map((r) => r.data ?? {}));
+  const planifiees = ((planifieesRes as { data?: { data?: Record<string, unknown> }[] | null } | null)?.data ?? []).map((r) => r.data ?? {});
+  const saison = coursesDeSaison(objectifDeclare, planifiees);
   const objectifDeclareEnCours = objectifEnCours(objectifDeclare, aujourdhui(FUSEAU_DEFAUT));
   const courseA = prochaineCourseA(saison, aujourdhui(FUSEAU_DEFAUT));
   const objective: CoachObjective | null = courseA && !courseA.declaree
@@ -1703,6 +1712,16 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     ...coursesPassees(saison, todayStr).map((c) => ({ nom: c.nom, date: c.date, distanceKm: c.distanceKm ?? 0 })),
   ];
   const sortiesCourues = runs.map((w) => ({ date: String(w.date), distanceKm: num(w.distance_km) }));
+  // La prochaine course (source unique) et la dernière course passée DÉCLARÉE (courue ou non) : le verrou du test
+  // VMA (`testVmaAttendLaCourse`) les lit, ici pour le motif et la consigne, et dans autoCoach (17/12/2026).
+  const prochaineCourseVue = (() => { const c = prochaineCourseDe(objectifDeclare, planifiees, todayStr); return c ? { nom: c.nom, date: c.date } : null; })();
+  const derniereCoursePasseeVue = (() => {
+    const passees = [
+      ...saison.map((c) => ({ nom: c.nom, date: c.date })),
+      ...(objectifDeclare?.precedente?.raceDate ? [{ nom: String(objectifDeclare.precedente.race ?? ""), date: String(objectifDeclare.precedente.raceDate).slice(0, 10) }] : []),
+    ].filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.date) && c.date < todayStr).sort((a, b) => b.date.localeCompare(a.date));
+    return passees[0] ?? null;
+  })();
   const recup = candidatsRecup
     .map((course) => apresCourse({ course, sorties: sortiesCourues, aujourdhui: todayStr }))
     .filter((r): r is NonNullable<ReturnType<typeof apresCourse>> => r != null)
@@ -1883,12 +1902,15 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // reprise s'il y en a une, jamais à qui le test n'est pas permis) ou VMA à remesurer depuis la reprise.
   // ⚠️ JAMAIS UN TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026) : `pains` = les douleurs
   // déclarées encore actives. Le test attend qu'elle soit passée, et le motif comme la consigne le disent.
+  // ⚠️ NI PRÈS D'UNE COURSE (10 jours avant, récupération, jours qui suivent ; 17/12/2026) : même règle que le
+  // verrou du coach (`testVmaAttendLaCourseAutour` : jour du coureur et lendemain). Le motif disait « refais un test VMA » à J-2.
+  const courseProcheTest = testVmaAttendLaCourseAutour({ prochaineCourse: prochaineCourseVue, derniereCoursePassee: derniereCoursePasseeVue, recuperation: recup }, todayStr);
   const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente, douleurActive: pains.length > 0,
-    enReprise: !!(repriseIntensite || marcheSortie) });
+    enReprise: !!(repriseIntensite || marcheSortie), courseProche: courseProcheTest });
   // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
   // test est déconseillé (antécédent, avis médical, douleur, marche-course, reprise après un arrêt ou marche de sortie).
   const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
-    reprise: !!(repriseIntensite || marcheSortie), testPropose: testVma === "propose" });
+    reprise: !!(repriseIntensite || marcheSortie), course: courseProcheTest, testPropose: testVma === "propose" });
   const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma, remesure });
   if (vmaMotif) infoFlags.push(vmaMotif);
   // Le catalogue de séances de l'IA : sans la catégorie « test » (demi-Cooper, 3 km à fond…) quand le test VMA
@@ -1899,6 +1921,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const consigneTest = testVma === "propose" ? "propose-lui d'en refaire un"
     : testVma === "apres-reprise" ? "un nouveau test viendra APRÈS la reprise, ne le prescris pas maintenant"
     : testVma === "apres-douleur" ? "DOULEUR ACTIVE : ne propose AUCUN test à fond, il viendra quand la douleur sera passée"
+    : testVma === "apres-course" ? "COURSE PROCHE (ou tout juste courue) : ne propose AUCUN test à fond, il viendra après la course et sa récupération"
     : "le test VMA n'est pas permis à ce coureur, n'en parle pas";
   const ligneTestVma = vmaSource === "test" && b?.tested_at
     ? ` (test VMA du ${String(b.tested_at).slice(0, 10)} : il périme à ${JOURS_TEST_VMA} jours, ou dès une coupure ou une douleur déclarée)`
@@ -2129,7 +2152,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const quali = (type: string, gabarit: (l: Lang) => string): QualitySession => {
     // Sans VMA, une allure s'écrivait « ~?/km » : on écrit « au ressenti » (lib/coach/allureInconnue),
     // sans renvoyer au test VMA quand l'effort maximal lui est interdit.
-    const descAll = tr((l) => sansAllureInconnue(gabarit(l), l, noMaxEffort));
+    // Sans renvoi au test dès que le test n'est pas proposé MAINTENANT (effort maximal interdit, douleur, reprise,
+    // course proche ; même état que le catalogue) : « allure à chiffrer avec un test VMA » se lisait à J-2 (17/12/2026).
+    const descAll = tr((l) => sansAllureInconnue(gabarit(l), l, testVma !== "propose"));
     return { type, desc: descAll.fr, descAll };
   };
 
@@ -2359,7 +2384,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const doseDS = doseDoubleSeuil(habitudeKm);
   const qDoubleSeuil: QualitySession = {
     ...quali("Seuil", (l) => seanceDoubleSeuil("soir", sPace, l, doseDS.soir)),
-    matin: tr((l) => sansAllureInconnue(seanceDoubleSeuil("matin", sPace, l, doseDS.matin), l, noMaxEffort)),
+    matin: tr((l) => sansAllureInconnue(seanceDoubleSeuil("matin", sPace, l, doseDS.matin), l, testVma !== "propose")),
   };
   const chosen = doubleSeuilActif
     ? [...Array.from({ length: Math.min(2, qBudget) }, () => qDoubleSeuil), ...(qBudget >= 3 ? [qCote] : [])]
@@ -3290,7 +3315,7 @@ CAPACITÉS (tests)
 - Zones FC : Z2 facile ${hrZone(0.6, 0.7) ?? "?"} · Z4 seuil ${hrZone(0.8, 0.9) ?? "?"}
 - Zones allure : ${paceZones ?? (computedPaces ? `(calculées depuis la VMA) ${computedPaces}` : "non renseignées")}
 - Chronos théoriques au potentiel actuel (depuis la VMA) : ${predictions ?? "?"}
-${bestLine ? `- 🏅 MEILLEURS EFFORTS RÉELS (42 j) : ${bestLine}\n` : ""}${limiter ? `- 🎯 SON FACTEUR LIMITANT, à ce stade, c'est ${limiter.label}. ${limiter.action} C'est LA priorité : une séance qui ne s'adresse pas à ce point précis est une séance de perdue. ${limiters.length > 1 ? `Viennent ensuite : ${limiters.slice(1, 3).map(l => l.label).join(" ; ")}.` : ""}\n` : ""}${noHistory ? "- 🆕 ATHLÈTE SANS HISTORIQUE : aucune séance enregistrée, aucune allure de référence. Cette semaine sert à OBSERVER, pas à performer : footings faciles pilotés à la sensation et à la conversation, aucune intensité, aucun chrono. Demande-lui son passé de coureur, ses éventuelles douleurs, et propose-lui un test simple (par exemple 6 min à effort maximal régulier) une fois qu'il aura couru trois ou quatre fois sans gêne. Prescrire du fractionné à quelqu'un dont on ignore tout, c'est le blesser.\n" : ""}${(() => { const d = driftW; if (!d) return ""; const v = Number(d.cardiac_decoupling); const verdict = v < 3 ? "ENDURANCE AÉROBIE SOLIDE — il tiendra son allure jusqu'au bout, tu peux durcir le spécifique" : v < 5 ? "correcte" : v < 8 ? "PERFECTIBLE — il commence à décrocher sur la durée : plus de volume facile et des sorties longues progressives" : "ENDURANCE LIMITANTE — à ce niveau de dérive il explosera en fin de course. C'est SA priorité n°1 : volume facile et sorties longues AVANT toute recherche de vitesse"; return `- 💓 DÉRIVE CARDIAQUE (${String(d.date).slice(5, 10)}) : ${v > 0 ? "+" : ""}${v} % — ${verdict}. C'est le marqueur qui distingue un coureur qui TIENT son allure d'un qui la subit.\n`; })()}${(() => {
+${bestLine ? `- 🏅 MEILLEURS EFFORTS RÉELS (42 j) : ${bestLine}\n` : ""}${limiter ? `- 🎯 SON FACTEUR LIMITANT, à ce stade, c'est ${limiter.label}. ${limiter.action} C'est LA priorité : une séance qui ne s'adresse pas à ce point précis est une séance de perdue. ${limiters.length > 1 ? `Viennent ensuite : ${limiters.slice(1, 3).map(l => l.label).join(" ; ")}.` : ""}\n` : ""}${noHistory ? `- 🆕 ATHLÈTE SANS HISTORIQUE : aucune séance enregistrée, aucune allure de référence. Cette semaine sert à OBSERVER, pas à performer : footings faciles pilotés à la sensation et à la conversation, aucune intensité, aucun chrono. Demande-lui son passé de coureur, ses éventuelles douleurs, et ${testVma === "propose" ? "propose-lui un test simple (par exemple 6 min à effort maximal régulier) une fois qu'il aura couru trois ou quatre fois sans gêne" : `ne lui propose AUCUN test à fond pour l'instant (${consigneTest})`}. Prescrire du fractionné à quelqu'un dont on ignore tout, c'est le blesser.\n` : ""}${(() => { const d = driftW; if (!d) return ""; const v = Number(d.cardiac_decoupling); const verdict = v < 3 ? "ENDURANCE AÉROBIE SOLIDE — il tiendra son allure jusqu'au bout, tu peux durcir le spécifique" : v < 5 ? "correcte" : v < 8 ? "PERFECTIBLE — il commence à décrocher sur la durée : plus de volume facile et des sorties longues progressives" : "ENDURANCE LIMITANTE — à ce niveau de dérive il explosera en fin de course. C'est SA priorité n°1 : volume facile et sorties longues AVANT toute recherche de vitesse"; return `- 💓 DÉRIVE CARDIAQUE (${String(d.date).slice(5, 10)}) : ${v > 0 ? "+" : ""}${v} % — ${verdict}. C'est le marqueur qui distingue un coureur qui TIENT son allure d'un qui la subit.\n`; })()}${(() => {
   const lines: string[] = [];
   // Cadence : sous 170 pas/min, l'appui est long et la foulée « aérienne » — surcoût
   // d'impact et de temps de contact. On ne juge pas dans l'absolu (elle dépend de la
@@ -3528,6 +3553,8 @@ ${catalog}`;
     recuperation: recup ? { course: recup.nom, reprise: recup.reprise, fin: recup.fin, phase: recup.phase } : null,
     marcheCourse: marcheCourse ? { etape: marcheCourse.etape, total: marcheCourse.total, seance: marcheCourse.seance } : null,
     courseCEcartee: cEcartee,
+    derniereCoursePassee: derniereCoursePasseeVue,
+    prochaineCourse: prochaineCourseVue,
     courseSecondaire: secondaire
       ? { idx: secondaire.idx, nom: secondaire.course.nom, distanceKm: secondaire.course.distanceKm, priorite: secondaire.course.priorite }
       : null,

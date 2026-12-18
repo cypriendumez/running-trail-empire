@@ -133,7 +133,7 @@ await test("le coach, douleur active et aucun test : le verrou ne prescrit pas l
   assert.equal(testVmaAEviterDe(ok, okEtat, undefined, douleur), true, "la règle des écrans propose le test");
   // Le verrou s'appuie sur ce même signal, et l'écrit dans l'état relu par les écrans.
   const ac = code("src/lib/ai/autoCoach.ts");
-  assert.match(ac, /if \(testVmaDu && !testVmaAttendLaReprise\(ctx\.weekPlan\) && !testVmaAttendLaDouleur\(ctx\)\) \{\s*return prescrireTestVma\(/, "le verrou ne lit plus la douleur");
+  assert.match(ac, /if \(testVmaDu && !testVmaAttendLaReprise\(ctx\.weekPlan\) && !testVmaAttendLaDouleur\(ctx\)(?: && [^{]*)?\) \{\s*return prescrireTestVma\(/, "le verrou ne lit plus la douleur");
   assert.match(ac, /douleurActive: testVmaAttendLaDouleur\(ctx\),/, "l'état du coach n'écrit plus la douleur");
 });
 

@@ -34,7 +34,7 @@ import { reecritureLue, type SeanceEcrite } from "@/lib/coach/planNotifie";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { estCoupureReseau } from "@/lib/intervals/limite";
-import { testVmaAttendLaReprise, testVmaAttendLaDouleur } from "@/lib/health/testVmaAEviter";
+import { testVmaAttendLaReprise, testVmaAttendLaDouleur, testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
 
 type Admin = SupabaseClient;
 
@@ -302,7 +302,12 @@ export async function autoCoachForUser(
   // règle de reprise ou sa marche de sortie dure (`testVmaAttendLaReprise`), il reçoit son plan, aux allures au
   // ressenti ; le test revient ensuite. Contexte illisible : dans le doute, pas d'effort maximal (retour ci-dessus).
   // ⚠️ NI SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026) : le test attend qu'elle soit passée (`testVmaAttendLaDouleur`).
-  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)) {
+  // ⚠️ NI DANS LES 10 JOURS QUI PRÉCÈDENT UNE COURSE, NI PENDANT SA RÉCUPÉRATION (17/12/2026) : le test tombait
+  // deux jours avant une course. Lu au jour du coureur ET au lendemain, où le test se pose si une séance est
+  // déjà enregistrée aujourd'hui (`prescrireTestVma`).
+  const jourCoureur = ctx.jour0 ?? aujourdhui(FUSEAU_DEFAUT);
+  const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
+  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !courseProche) {
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet });
   }
 
@@ -618,6 +623,8 @@ export async function autoCoachForUser(
     repriseArret: testVmaAttendLaReprise(ctx.weekPlan) ? ctx.weekPlan.repriseArret ?? "sortie" : null,
     // Relu par la règle commune (`testVmaAEviterDe`) : pas d'invitation au test tant qu'une douleur est active.
     douleurActive: testVmaAttendLaDouleur(ctx),
+    // Et près d'une course, ou pendant la récupération qui la suit (`testVmaAttendLaCourse`).
+    courseProche,
     advice: ctx.readiness.advice.slice(0, 400),
     qBudget: ctx.weekPlan.qBudget,
     // La dernière qualité n'a survécu que grâce au plancher « préparation en cours » :

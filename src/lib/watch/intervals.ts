@@ -673,6 +673,40 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
     return [zoneStep(warm, 1, v, "Échauffement", null, true), zoneStep(main, 2, v, "Vélo endurance", null, true), zoneStep(cool, 1, v, "Retour au calme", null, true)].join("\n");
   }
   if (/récup|recup/.test(s)) {
+    /**
+     * ⚠️ VEILLE ET AVANT-VEILLE DE COURSE : LA DURÉE DU TEXTE EST CELLE DE TOUTE LA SÉANCE
+     * (17/12/2026). « 20 min de footing très facile FC Z1 + 3 lignes droites de 80 m » n'a
+     * ni échauffement ni retour au calme : on lui ajoutait ceux du profil (15 + 10) autour
+     * d'un corps de 10 min, et la montre proposait 35 min la veille d'une course, sans les
+     * lignes droites. Ici : un footing de la durée écrite, les lignes droites À LA FIN, en
+     * distance et sans cible d'allure (le texte n'en chiffre aucune), séparées d'une minute
+     * de trot. Le tout tient dans la durée écrite (≈ 20 s par ligne droite comptées).
+     */
+    const footing = (rawDetail || "").replace(/ /g, " ").match(/^\s*(\d{1,3})\s*min de footing\b/i);
+    const totalMin = footing ? Number(footing[1]) : 0;
+    if (!corpsTete && totalMin >= 10 && totalMin <= 90) {
+      const libelle = /très facile/i.test(rawDetail || "") ? "Footing très facile" : "Footing facile";
+      // La zone du TEXTE : « FC Z1 » (veille) en récupération, « FC Z1-Z2 » (avant-veille) en endurance
+      // facile, comme la branche des footings (relecture @HeadCoach, 17/12/2026).
+      const enZ2 = /\bZ1\s*-\s*Z2\b/i.test(rawDetail || "");
+      const doux = (min: number, label: string) => enZ2
+        ? (fc ? etapeBpm(min, fc.endurance, label, maxFc) : zoneStep(min, 2, v, label, null, true))
+        : (fc ? etapeBpm(min, fc.recup, label, maxFc) : zoneStep(min, 1, v, label, null, true));
+      const ld = (rawDetail || "").match(/(\d{1,2})\s*lignes?\s+droites?\s+de\s+(\d{2,3})\s*m\b/i);
+      const n = ld ? Math.min(10, Number(ld[1])) : 0;
+      if (!n) return doux(totalMin, libelle);
+      const metres = Number(ld![2]);
+      const footingMin = Math.max(5, totalMin - n - Math.ceil((n * 20) / 60));
+      const lignes: string[] = [];
+      for (let i = 1; i <= n; i++) {
+        // Distance en MÈTRES au format documenté d'intervals.icu : « For meters, use `mtr` » (« 500mtr »),
+        // forum.intervals.icu/t/workout-builder-syntax-quick-guide/123701, § 2 « Duration and distance »
+        // (vérifié le 17/12/2026). « 0.08km » n'était écrit nulle part ailleurs ni prouvé.
+        lignes.push(`- ${metres}mtr Ligne droite ${i}/${n} allure de course`);
+        lignes.push(doux(1, "Trot"));
+      }
+      return [doux(footingMin, libelle), ...lignes].join("\n");
+    }
     const main = bodyMin ?? Math.max(10, d - warm - cool);
     // Récupération : pilotée à la FRÉQUENCE CARDIAQUE, comme l'annonce son propre texte
     // (« Z1 très facile »). Y mettre une cible d'allure transformait une séance de
