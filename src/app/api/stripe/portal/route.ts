@@ -14,6 +14,7 @@ import { NextResponse } from "next/server";
 import { estAppliNativeUA } from "@/lib/natif/appli";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 export async function POST(req: Request) {
   try {
@@ -27,8 +28,14 @@ export async function POST(req: Request) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { data: profile } = await supabase
-      .from("profiles").select("stripe_customer_id").eq("id", user.id).single();
+    const { data: profile, error: eProfil } = await supabase
+      .from("profiles").select("stripe_customer_id").eq("id", user.id).maybeSingle();
+    // ⚠️ UNE PANNE N'EST PAS « AUCUN ABONNEMENT » (18/12/2026) : un abonné qui voulait changer
+    // de carte ou résilier lisait « Aucun abonnement à gérer » dès que la base hoquetait.
+    if (eProfil) {
+      await journaliserEchecUneFois(null, { source: "stripe", userId: user.id, url: "/api/stripe/portal", message: `Portail : profil illisible : ${causeStable(eProfil.message)}` });
+      return NextResponse.json({ error: "Ton abonnement est momentanément illisible. Réessaie dans un instant." }, { status: 503 });
+    }
     const customerId = (profile as { stripe_customer_id?: string } | null)?.stripe_customer_id;
     if (!customerId) return NextResponse.json({ error: "Aucun abonnement à gérer" }, { status: 400 });
 
@@ -39,6 +46,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ url: session.url });
   } catch (err) {
     console.error("[stripe] portail client :", err);
+    await journaliserEchecUneFois(null, { source: "stripe", url: "/api/stripe/portal", message: `Portail client en échec : ${causeStable(String(err instanceof Error ? err.message : err).replace(/\b[a-z]{2,5}_[A-Za-z0-9]{6,}/g, "[id]"))}` });
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }

@@ -565,7 +565,9 @@ test("après une suppression de compte, la résiliation Stripe ne fait pas réé
   const src = codeNu("src/app/api/stripe/webhook/route.ts");
   const i = src.indexOf('case "customer.subscription.deleted"');
   const branche = src.slice(i, src.indexOf("case ", i + 10));
-  assert.match(branche, /\.eq\("id", userId\)\.select\("id"\);/, "la fin d'accès ne sait plus si le profil existe encore");
+  // Depuis le 18/12/2026, un filtre `.or(...)` sur l'abonnement en cours peut s'intercaler : la
+  // ligne touchée est toujours relue (`.select("id")`).
+  assert.match(branche, /\.eq\("id", userId\)(\.or\(`[^`]*`\))?\.select\("id"\);/, "la fin d'accès ne sait plus si le profil existe encore");
   assert.match(branche, /if \(!\(touches \?\? \[\]\)\.length\) break;/, "un compte supprimé fait de nouveau échouer l'événement (500, réémis pendant des jours)");
   assert.match(src, /if \(echecs\.length\) \{\s*await signalerReemission\(admin, event, echecs\);/, "les échecs du webhook ne vont de nouveau qu'à la console");
   const signale = src.slice(src.indexOf("async function signalerReemission"));

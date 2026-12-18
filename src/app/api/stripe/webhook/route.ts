@@ -244,13 +244,17 @@ export async function POST(req: Request) {
       const { data: touches, error: eFin } = await admin.from("profiles").update({
         subscription_tier: "free",
         stripe_subscription_id: null,
-      }).eq("id", userId).select("id");
+      // ⚠️ SEULEMENT SI C'EST L'ABONNEMENT EN COURS (18/12/2026). La fin d'un ANCIEN abonnement
+      // (rétractation puis réabonnement, ou réémission tardive de Stripe) remettait en gratuit
+      // un coureur qui paie son nouvel abonnement. Aucune ligne touchée → on s'arrête plus bas,
+      // sans écrire d'état, comme pour un compte supprimé.
+      }).eq("id", userId).or(`stripe_subscription_id.is.null,stripe_subscription_id.eq.${sub.id.replace(/[^A-Za-z0-9_]/g, "")}`).select("id");
       // Son échec laisse un accès payant à quelqu'un qui ne paie plus.
       if (eFin) { echecs.push(`fin d'accès de ${userId} : ${eFin.message}`); break; }
       // ⚠️ AUCUN PROFIL : LE COMPTE A ÉTÉ SUPPRIMÉ (08/11/2026). La suppression de compte résilie
       // l'abonnement, et cet événement arrive APRÈS l'effacement du profil : mémoriser l'état
       // échouerait (clé étrangère) et le 500 ferait réémettre Stripe pendant des jours pour
-      // rien. Il n'y a plus personne à prévenir : 200.
+      // rien. Il n'y a plus personne à prévenir : 200. Même sortie pour un ancien abonnement.
       if (!(touches ?? []).length) break;
       await memoriserEtat(userId, {
         statut: "canceled", periodeFin: null, annuleALaFin: false, echecPaiement: false,
@@ -358,11 +362,16 @@ async function comptabiliser(event: Stripe.Event, req: Request): Promise<void> {
         { delaiMs: 8000, url: "/api/stripe/webhook" });
     };
 
-    if (conv.alerte) { await envoyer(emailAlerteCompta({ raison: conv.alerte, base })); return; }
+    // ⚠️ DANS /admin AUSSI (18/12/2026) : sans RESEND_* ni adresse éditeur, l'alerte ne partait
+    // nulle part et l'encaissement manquait au journal comptable sans que personne le sache.
+    const signaler = (raison: string) => journaliserEchecUneFois(null, { source: "compta", url: "/api/stripe/webhook",
+      message: `Écriture comptable non enregistrée (à saisir à la main), événement ${event.id} : ${causeStable(raison.replace(/\b[a-z]{2,5}_[A-Za-z0-9]{6,}/g, "[id]"))}` });
+    if (conv.alerte) { await signaler(conv.alerte); await envoyer(emailAlerteCompta({ raison: conv.alerte, base })); return; }
 
     const res = await enregistrerEcritures(conv.ecritures);
     if (res.erreur) {
       console.error("[compta]", res.erreur);
+      await signaler(res.erreur);
       await envoyer(emailAlerteCompta({ raison: res.erreur, base }));
       return;
     }
@@ -374,5 +383,7 @@ async function comptabiliser(event: Stripe.Event, req: Request): Promise<void> {
     }
   } catch (e) {
     console.error("[compta] échec du traitement comptable :", (e as Error).message);
+    await journaliserEchecUneFois(null, { source: "compta", url: "/api/stripe/webhook",
+      message: `Traitement comptable en échec (à saisir à la main), événement ${event.id} : ${causeStable(String((e as Error)?.message ?? e).replace(/\b[a-z]{2,5}_[A-Za-z0-9]{6,}/g, "[id]"))}` });
   }
 }

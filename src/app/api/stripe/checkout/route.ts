@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { NextResponse } from "next/server";
 import { stripe, priceIdDe, estFormule, estPeriode, stripeConfigured, TARIFS } from "@/lib/stripe/client";
 import { createClient } from "@/lib/supabase/server";
@@ -50,6 +51,9 @@ export async function POST(req: Request) {
     const attendu = TARIFS[formule][periode].centimes;
     if (!prixStripe || prixStripe.unit_amount !== attendu || prixStripe.currency !== "eur") {
       console.error(`[stripe] paiement refusé : ${formule}/${periode} vaut ${prixStripe?.unit_amount ?? "?"} ${prixStripe?.currency ?? "(aucun tarif)"} chez Stripe, ${attendu} eur affichés`);
+      // Dans /admin › Bugs aussi (18/12/2026) : chaque vente était refusée sans que Cyprien le voie.
+      await journaliserEchecUneFois(null, { source: "stripe", url: "/api/stripe/checkout",
+        message: `Paiement refusé : ${formule}/${periode} vaut ${prixStripe?.unit_amount ?? "?"} ${prixStripe?.currency ?? "(aucun tarif)"} chez Stripe, ${attendu} eur affichés` });
       return NextResponse.json({ error: "Le paiement n'est pas encore ouvert. Reviens très bientôt.", code: "ferme" }, { status: 503 });
     }
 
@@ -194,6 +198,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ url: session.url });
   } catch (err) {
     console.error("Stripe checkout error:", err);
+    await journaliserEchecUneFois(null, { source: "stripe", url: "/api/stripe/checkout",
+      message: `Création du paiement en échec : ${causeStable(String(err instanceof Error ? err.message : err).replace(/\b[a-z]{2,5}_[A-Za-z0-9]{6,}/g, "[id]"))}` });
     return NextResponse.json({ error: "Internal error", code: "interne" }, { status: 500 });
   }
 }

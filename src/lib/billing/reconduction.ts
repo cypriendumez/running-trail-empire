@@ -26,7 +26,7 @@ import { PRIX_AFFICHES } from "@/lib/billing/prix";
 import { emailRappelReconduction } from "@/lib/billing/emailsAbonnement";
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { EDITEUR } from "@/lib/brand/editeur";
-import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 
 /** Type de la ligne `notifications` qui note chaque rappel envoyé. */
 export const TYPE_RAPPEL_RECONDUCTION = "rappel_reconduction";
@@ -65,7 +65,12 @@ export async function envoyerRappelsReconduction(
     const aujourdHui = maintenant.toISOString().slice(0, 10);
     const { data: etats, error } = await admin.from("notifications")
       .select("user_id, data").eq("type", TYPE_ETAT_ABO).eq("data->>intervalle", "an");
-    if (error) { console.error("[reconduction] lecture des abonnements :", error.message); return { envoyes, echecs: 1 }; }
+    if (error) {
+      // Dans /admin aussi (18/12/2026) : sinon le rappel ne part pour personne ce jour-là, sans trace.
+      console.error("[reconduction] lecture des abonnements :", error.message);
+      await journaliserEchecUneFois(admin, { source: "reconduction", url: "/api/cron/sync-all", message: `Rappels de reconduction non envoyés : abonnements illisibles (${error.message})` });
+      return { envoyes, echecs: 1 };
+    }
 
     for (const ligne of (etats ?? []) as { user_id: string; data: unknown }[]) {
       const etat = litEtatAbo(ligne.data);
@@ -91,7 +96,12 @@ export async function envoyerRappelsReconduction(
       }
       const profil = (p ?? {}) as { email?: string | null; preferred_language?: string | null; subscription_tier?: string | null };
       const formule = profil.subscription_tier === "starter" || profil.subscription_tier === "premium" ? profil.subscription_tier : null;
-      if (!profil.email || !formule) { echecs++; continue; }
+      if (!profil.email || !formule) {
+        // Un rappel légal (L215-1) qui ne part pas se DIT, avec le coureur concerné (18/12/2026).
+        await journaliserEchecUneFois(admin, { source: "reconduction", userId: ligne.user_id, url: "/api/cron/sync-all",
+          message: `Rappel de reconduction non envoyé : ${!profil.email ? "aucune adresse" : `formule « ${profil.subscription_tier ?? "aucune"} » inattendue`}, à traiter à la main` });
+        echecs++; continue;
+      }
 
       const base = process.env.NEXT_PUBLIC_APP_URL || "https://pacevo.fr";
       // ⚠️ ABONNEMENT PAYÉ DANS L'APPLI (04/12/2026) : le même rappel est dû, mais le prix est
@@ -126,6 +136,7 @@ export async function envoyerRappelsReconduction(
     }
   } catch (e) {
     console.error("[reconduction]", (e as Error).message);
+    await journaliserEchecUneFois(admin, { source: "reconduction", url: "/api/cron/sync-all", message: `Rappels de reconduction interrompus : ${causeStable(e)}` });
     echecs++;
   }
   return { envoyes, echecs };

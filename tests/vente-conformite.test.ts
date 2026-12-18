@@ -289,13 +289,13 @@ async function main() {
   await t("l'accusé de résiliation part une fois, sa trace posée AVANT l'envoi ; son échec est journalisé et réessayé", async () => {
     const sauve = { ...process.env };
     const vraiFetch = globalThis.fetch;
-    let resend = 0, resendRefuse = false;
+    let resend = 0, resendRefuse = false, statutRefusResil = 429;
     const journalBase: string[] = [];
     globalThis.fetch = (async (u: unknown, init?: RequestInit) => {
       const url = String(u);
       if (url.includes("api.resend.com")) {
         resend++;
-        return resendRefuse ? new Response("rate limit", { status: 429 }) : new Response(JSON.stringify({ id: "e1" }), { status: 200 });
+        return resendRefuse ? new Response(statutRefusResil === 429 ? "rate limit" : "invalid to address", { status: statutRefusResil }) : new Response(JSON.stringify({ id: "e1" }), { status: 200 });
       }
       if (url.includes("/rest/v1/error_logs")) { journalBase.push(String(init?.body ?? "")); return new Response("[]", { status: 201 }); }
       return new Response("[]", { status: 200 });
@@ -327,6 +327,14 @@ async function main() {
       assert.ok(panne.ops.some((o) => o.table === "notifications" && o.action === "delete"), "[A67] le verrou reste posé : l'accusé ne repartira jamais");
       assert.ok(panne.ops.some((o) => o.table === "error_logs" && o.action === "insert" && /Accusé de résiliation non envoyé/.test(String((o.valeur as { message?: string }).message))),
         "[A68] la résiliation ne dit pas, dans le journal, que l'accusé est à renvoyer");
+
+      // 4. Refus DÉFINITIF (adresse invalide : 422) : pas de réémission de Stripe pendant trois
+      //    jours pour le même refus ; le journal dit qu'il faut l'envoyer à la main (18/12/2026).
+      statutRefusResil = 422;
+      const refusDefinitif = scenario();
+      const r4 = await confirmerResiliation(refusDefinitif.client, DEMANDE);
+      assert.deepEqual([r4.envoye, r4.reessayer ?? false], [false, false], "[A173] un refus définitif de l'accusé de résiliation fait réémettre Stripe");
+      assert.ok(refusDefinitif.ops.some((o) => o.table === "error_logs" && /à envoyer à la main/.test(JSON.stringify(o.valeur ?? ""))), "[A174] un accusé refusé n'est pas signalé comme à envoyer à la main");
     } finally {
       globalThis.fetch = vraiFetch;
       for (const k of Object.keys(process.env)) if (!(k in sauve)) delete process.env[k];
