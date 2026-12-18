@@ -638,7 +638,13 @@ explicite avant). Depuis le 06/12/2026 (en ligne), deux accords distincts :
   VFC, sommeil, phase du cycle si synchronisée, poids et mode poids, douleurs, antécédents,
   consignes du kiné…), dit que sans lui le plan et la montre marchent exactement pareil, et se
   donne ou se retire à tout moment dans Paramètres › Compte (ou par la question du tableau de
-  bord). Sans cet accord, aucune donnée ne part chez Gemini et aucun texte n'est rédigé par IA.
+  bord). Sans cet accord, aucune donnée personnelle ne part chez Gemini et aucun texte n'est
+  rédigé par IA. **Exception connue** (relecture de @Maestro, 18/12/2026) : la tâche planifiée
+  `src/app/api/cron/heure-depart/route.ts` envoie à Gemini, pour TOUS les coureurs et sans lire
+  l'accord IA, le nom, la date et la distance de leur course objectif (sans identifiant) pour en
+  chercher l'heure de départ. Le texte de l'appli « aucune de tes données n'est envoyée à
+  Gemini » (`etatNon`, `src/components/auth/accordIAI18n.ts`, 5 langues) est donc trop fort :
+  filtrer ce cron sur l'accord IA ou corriger ce texte, au choix de Cyprien, avant la soumission.
 
 Les données de santé ne servent ni à la publicité ni à un profilage commercial, et Pacevo
 n'entraîne aucun modèle avec elles (règle 5.1.3 d'Apple, et c'est déjà ce que dit la politique).
@@ -686,10 +692,10 @@ BUSINESS MODEL
 Free tier with no time limit; two auto-renewable subscriptions (Starter, Premium) add the adaptive plan, sessions sent to a watch and session analyses.
 
 DEMO ACCOUNT
-Credentials are in the sign-in fields of this submission; they do not expire, no one-time code. Free tier, trial over, with training history, a target race and a current plan (no watch needed). The optional "AI-written texts" consent is given and "AI coach tips" is on in Profile.
+Credentials are in the sign-in fields; no expiry, no one-time code. Free tier, trial over, with training history, a target race and a current plan (no watch needed). The optional "AI-written texts" consent is given and "AI coach tips" is on in Profile.
 
 NATIVE FEATURES
-In-app purchase (StoreKit, via RevenueCat); "plan ready" push notification (More > Settings > Notifications > Enable; sent to subscribers with "AI coach tips" on, after a new watch session is synced); GPS recording that continues with the screen locked; share sheet for exports; offline screen; swipe-back gesture.
+In-app purchase (StoreKit/RevenueCat); "plan ready" push notification (More > Settings > Notifications > Enable; sent to subscribers with "AI coach tips" on, after a new watch session is synced); GPS recording that continues with the screen locked; share sheet for exports; offline screen; swipe-back gesture.
 
 BACKGROUND LOCATION
 Only during a run the user starts (Record > Start), stopped with it; the blue location indicator shows. Only "While Using" permission is requested, never "Always".
@@ -704,10 +710,10 @@ USER-GENERATED CONTENT
 A profanity filter checks posts, comments, reviews, messages, clubs, challenges and profile names and bios before saving. "Report" is on profiles (also in leagues), messages, posts, comments, shared sessions, photos, clubs, challenges and reviews; "Block" on profiles and in messages. Each report is e-mailed to the publisher, who removes the content and suspends the author. Contact: contact@pacevo.fr
 
 HEALTH AND AI
-Not a medical device; no diagnosis, no promise to prevent injury. The plan is computed by fixed rules, without AI. Health data processing needs a required, unticked consent. AI texts (session analysis, weekly review, advice, chat) use Google Gemini only after a separate, optional consent ("AI-written texts", Settings > Account) that names Gemini; without it no data is sent. They are labelled and can be reported. Health data is never used for ads or to train AI.
+Not a medical device; no diagnosis, no promise to prevent injury. The plan is computed by fixed rules, without AI. Health data processing needs a required, unticked consent. AI texts (session analysis, weekly review, advice, chat) use Google Gemini only after a separate, optional consent ("AI-written texts", Settings > Account) that names Gemini; without it no personal data is sent. They are labelled and can be reported. Health data is never used for ads or to train AI.
 
 EXTERNAL SERVICES
-Supabase (database, sign-in, live tracking), Vercel (hosting), RevenueCat, Apple (APNs), Google Gemini (with consent), intervals.icu (watch data, OAuth), Resend (e-mail), MET Norway (weather), French Geo API (town name), IGN, OpenStreetMap, OpenFreeMap, MapTiler (maps), Cloudflare Turnstile (anti-bot). No HealthKit.
+Supabase (database, sign-in, live tracking), Vercel (hosting), RevenueCat, Apple (APNs), Google Gemini (with consent), intervals.icu (watch data, OAuth), Resend (e-mail), MET Norway (weather), French Geo API (town name), maps/routing: IGN, OpenStreetMap, OpenFreeMap, MapTiler, OpenTopoMap, FOSSGIS (full list: pacevo.fr/confidentialite), Cloudflare Turnstile (anti-bot). No HealthKit.
 
 FIRST LAUNCH
 A new account without a measured vVO2max first gets one session: a 6-minute test. On Home, the "First step" card: enter the distance run in 6 minutes (metres), or "I already know my vVO2max", then "Unlock my plan".
@@ -728,6 +734,8 @@ DEVICES TESTED
   encore tourné sur un iPhone ;
 - ne garder « Cloudflare Turnstile (anti-bot) » que si `TURNSTILE_SECRET_KEY` (et la clé du site)
   sont posées sur Vercel : sans elles le contrôle est en sommeil (`src/lib/auth/turnstile.ts`) ;
+- « Health data is never used … to train AI » : vrai pour Pacevo, à confirmer pour Google tant
+  que Gemini est sur l'offre gratuite (section 13, liste de Cyprien, point 2) ;
 - relire les passages qui reposent sur la branche `fix/appstore-18-12` (prête, pas encore en
   ligne) : l'entrée « Supprimer mon compte » du menu Plus, la demande d'effacement à RevenueCat,
   « Signaler » sur les séances, photos, commentaires et avis, « Bloquer » dans la messagerie, le
@@ -852,7 +860,7 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 | 5.1.1(v) (suppression de compte) | Suppression introuvable, contenus publiés restants, abonné encore prélevé après | Présente dans Paramètres › Compte, « Zone sensible » ; depuis le 17/12/2026 (prêt, pas encore en ligne : branche `fix/appstore-18-12`), le menu Plus a une entrée « Supprimer mon compte » qui y mène en deux gestes. Elle efface aussi les publications, les photos et les messages (les copies déjà reçues restent chez leurs destinataires), et demande à RevenueCat d'effacer sa fiche client (même branche ; un refus ou une clé absente est journalisé pour finir à la main). Un abonné y lit que l'abonnement pris dans l'appli ne s'arrête pas avec le compte (02/12/2026), avec, depuis le 03/12/2026, un lien direct vers la gestion des abonnements de son store (https://apps.apple.com/account/subscriptions sur iPhone), que l'aide d'Apple recommande ; le même lien est sur la carte « Résilier mon abonnement » du profil |
 | 1.2 (contenu des utilisateurs) | Apple exige quatre dispositifs : un filtre qui empêche la publication des contenus répréhensibles, le signalement avec une réponse rapide, le blocage des utilisateurs abusifs, des coordonnées publiées | Signalement et blocage existent, en production aussi (tables vérifiées le 02/12/2026) ; chaque signalement arrive par e-mail à l'éditeur ; le contact est dans les notes. Prêt, pas encore en ligne (branche `fix/appstore-18-12`, 17/12/2026) : « Signaler » aussi sur les séances partagées, les photos de séance, les commentaires sous une séance et les avis publiés (types `seance`, `photo`, `avis` : migration 059 à exécuter, d'ici là rangés sous le profil de l'auteur) ; « Bloquer » dans la messagerie (envoi refusé par le serveur dans les deux sens) ; dans /admin/signalements, « Retirer le contenu » et « Suspendre l'auteur » (bannissement Supabase Auth). Le filtre des insultes couvre les publications, les commentaires, les avis, les noms de séance et, depuis le 03/12/2026, les messages privés, les clubs, les défis et le nom saisi à l'inscription (refus par le serveur), ainsi que le nom et la présentation du profil quand ils changent. Pour le profil, la page demande le verdict au serveur (`/api/moderation`) avant d'enregistrer, mais l'écriture part du navigateur : un client modifié pourrait sauter la question. Une fonction de la base le rendrait étanche (changement de schéma, à décider). Le filtre ne refuse plus « cône » et « cônes » ; certains noms de famille restent refusés à la création (exemples relevés : Porra, Fick, Corno), sans jamais bloquer un profil déjà enregistré |
 | 2.5.2 et licence 3.3.1(B) (code téléchargé) | L'appli affiche le site en ligne : chaque mise en ligne la change sans repasser par Apple. C'est admis tant que l'objet de l'appli ne change pas | Ne jamais mettre en ligne ce qui ferait réapparaître dans l'appli le paiement web ou une fonction que l'examen n'a pas vue (voir aussi 2.5.19). Les gardes de l'appli (`estAppliNativeUA`) sont couvertes par les tests |
-| 5.1.2(i) (données envoyées à une IA tierce) | Partager des données avec une IA tierce sans le dire ni demander la permission avant | Fait, en ligne depuis le 06/12/2026 : un accord « Textes rédigés par IA » séparé de l'accord santé et facultatif, qui nomme Google (Gemini), dit ce qui est envoyé et se retire en un geste (Paramètres › Compte) ; sans lui, rien ne part chez Gemini et le plan marche pareil (section 7) |
+| 5.1.2(i) (données envoyées à une IA tierce) | Partager des données avec une IA tierce sans le dire ni demander la permission avant | Fait, en ligne depuis le 06/12/2026 : un accord « Textes rédigés par IA » séparé de l'accord santé et facultatif, qui nomme Google (Gemini), dit ce qui est envoyé et se retire en un geste (Paramètres › Compte) ; sans lui, aucune donnée personnelle ne part chez Gemini (exception de la tâche `heure-depart`, section 7) et le plan marche pareil |
 | 5.2.2 (service d'un tiers) | Utiliser un service tiers que ses conditions n'autorisent pas | intervals.icu (données de montre), cartes et parcours sous licences ouvertes : garder par écrit la preuve que leurs conditions autorisent cet usage commercial, Apple peut la demander |
 | 4.5.4 (notifications) | Notification exigée, information sensible dans son texte, promotion sans accord | Facultatives : la permission ne se demande qu'au bouton des réglages, jamais à l'ouverture. Seule notification envoyée aujourd'hui : « plan prêt », sans donnée de santé ni promotion, et seulement avec l'accord `notif_coach` (interrupteur « Conseils du coach IA » du profil, éteint par défaut, le même que pour l'e-mail) ; sous le bouton des réglages, l'appli dit de l'allumer tant qu'il est éteint. Le compte de démonstration doit l'avoir allumé, sinon l'examinateur ne recevra rien. Toute nouvelle notification doit garder ces trois conditions |
 | 2.5.4 et 5.1.5 (arrière-plan, position) | Mode d'arrière-plan sans usage visible, autorisation « Toujours » mal justifiée | Seul mode déclaré : `location`, pour la sortie en cours uniquement ; la phrase de l'autorisation le dit dans les cinq langues, les notes d'examen aussi. Depuis le 17/12/2026 (branche `fix/appstore-18-12`, pas encore fusionnée), l'appli ne demande plus que « Pendant l'utilisation », jamais « Toujours » (module GPS corrigé par `appli/scripts/gps-pendant-utilisation.cjs`) : le suivi écran verrouillé d'une sortie lancée tourne avec cet accord, pilule bleue affichée |
@@ -901,6 +909,9 @@ clé secrète ou une écriture en production.
 2. **Facturation de Gemini** (projet Google de `GEMINI_API_KEY`) : aujourd'hui sur le quota
    gratuit, compté par projet (`src/lib/ai/gemini.ts`) ; à décider avant la soumission, pour
    que les textes rédigés par IA ne tombent pas en panne pendant l'examen ou chez les abonnés.
+   Non vérifié : les conditions de l'offre gratuite de l'API Gemini peuvent laisser Google
+   réutiliser les contenus envoyés ; relire la source (avec @Trésorier) avant de coller « never
+   used … to train AI » dans les notes d'examen.
 3. **Ouverture de la vente** (`src/lib/billing/vente.ts`) : SIREN publié, médiateur de la
    consommation nommé (convention à signer début janvier, avant le 14/01/2027), début d'activité
    le 01/01/2027 (`DEBUT_ACTIVITE`). Sans elle, pas de bouton d'achat, donc pas de soumission.
