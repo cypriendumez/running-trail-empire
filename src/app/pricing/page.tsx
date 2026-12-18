@@ -211,6 +211,10 @@ export default function PricingPage() {
               prélevé dès l'achat, mais un examinateur pouvait les confondre ; et un compte dont
               l'essai est fini le lisait aussi. */}
           <p data-hors-appli className="mt-4 text-center text-sm text-zinc-500">{P.essai.replace("{n}", String(JOURS_ESSAI))}</p>
+          {/* TTC ET FRANCHISE DE TVA (18/12/2026) : un prix affiché à un consommateur est TTC, et un
+              micro-entrepreneur en franchise en base doit écrire « TVA non applicable, art. 293 B du
+              CGI ». Pas dans l'appli : là, Apple ou Google vendent en leur nom, à leurs prix. */}
+          <p data-hors-appli className="mt-2 text-center text-xs text-zinc-500">{P.taxes}</p>
 
           {/* Dans l'appli : le store n'a rendu aucun prix, ou la personne n'est pas connectée. */}
           {etatPrix === "vide" && (
