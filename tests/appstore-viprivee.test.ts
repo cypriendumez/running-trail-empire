@@ -308,6 +308,15 @@ async function main() {
     const login = code("src/app/(auth)/login/page.tsx");
     const diag = login.slice(login.indexOf("async function diagnostiquer"), login.indexOf("async function handleSubmit"));
     assert.match(diag, /fetch\("\/api\/auth\/statut"/, "la connexion ne cherche plus la cause d'un échec");
+    // La question « cette adresse est-elle inscrite ? » exige un CAPTCHA vérifié côté serveur, AVANT toute recherche.
+    const route = code("src/app/api/auth/statut/route.ts");
+    const iCaptcha = route.indexOf('await controlerCaptcha(captcha, ipDe(req), "/api/auth/statut")) === "refuse"');
+    const iRecherche = route.indexOf("await statutCompte(");
+    assert.ok(iCaptcha > 0 && iRecherche > iCaptcha, "/api/auth/statut répond sans CAPTCHA vérifié côté serveur");
+    assert.match(route.slice(iCaptcha, iRecherche), /return NextResponse\.json\(\{ error: "captcha_refuse" \}, \{ status: 400 \}\);/, "un CAPTCHA refusé laisse la recherche se faire");
+    assert.match(diag, /const jeton = CLE_TURNSTILE \? await jetonPourEnvoi\(widget, null, C\) : null;/, "la connexion n'obtient pas de jeton neuf pour la question");
+    assert.match(diag, /if \(CLE_TURNSTILE && !jeton\) return \{ cas: "message"/, "sans jeton, la connexion pose la question quand même");
+    assert.match(diag, /body: JSON\.stringify\(\{ email, \.\.\.\(jeton \? \{ captcha: jeton \} : \{\}\) \}\)/, "la connexion n'envoie pas le jeton");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
