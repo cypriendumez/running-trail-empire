@@ -1,16 +1,13 @@
-import type { Metadata } from "next";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { UA_PACEVOBOT } from "@/lib/races/robot";
 import { TEXTES_ROBOT, ROBOTS_TXT_REFUS } from "./textes";
+import { metaPublique } from "@/lib/i18n/metaPubliques";
 
-export const metadata: Metadata = {
-  title: "Robot d'exploration",
-  description: "Ce que lit le robot de Pacevo, comment il respecte robots.txt et comment s'y opposer.",
-  alternates: { canonical: "/robot" },
-};
+// Titre et description dans la langue du visiteur (18/12/2026, `lib/i18n/metaPubliques`).
+export const generateMetadata = metaPublique("robot", "/robot");
 
 /**
  * LA PAGE DU ROBOT — l'adresse que PacevoBot donne dans son identité (01/10/2026).

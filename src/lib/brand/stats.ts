@@ -82,3 +82,14 @@ export const CHIFFRES_AUTH = [
   CHIFFRES.plan,
   CHIFFRES.langues,
 ] as const;
+
+/**
+ * « 7 j » s'affichait tel quel en anglais, allemand, espagnol et portugais (audit du
+ * 18/12/2026). Le chiffre reste celui de `CHIFFRES.plan` ; seule l'abréviation du jour suit
+ * la langue de l'écran.
+ */
+const JOUR_ABREGE: Record<string, string> = { fr: "j", en: "d", de: "T", es: "d", pt: "d" };
+export function chiffreAffiche(valeur: string, lang: string): string {
+  if (valeur !== CHIFFRES.plan) return valeur;
+  return valeur.replace(/ j$/, ` ${JOUR_ABREGE[lang] ?? "j"}`);
+}

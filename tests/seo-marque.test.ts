@@ -14,6 +14,7 @@
  *
  *   npx tsx tests/seo-marque.test.ts
  */
+import { META_PUBLIQUES } from "../src/lib/i18n/metaPubliques";
 import { TITRES_PAGES } from "../src/lib/i18n/titresPages";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -112,9 +113,11 @@ verifier("TITRE_ACCUEIL commence par Pacevo et dit « running »", /^Pacevo\b/.t
 verifier("TITRE_ACCUEIL tient dans un résultat (≤ 60 caractères)", TITRE_ACCUEIL.length <= 60, `${TITRE_ACCUEIL.length} car.`);
 // ⚠️ Une canonique dans le layout racine serait HÉRITÉE par toutes les pages qui n'en
 // déclarent pas : /contact, /avis… se déclareraient doublons de l'accueil.
-const blocMeta = layout.slice(layout.indexOf("export const metadata"), layout.indexOf("export const viewport"));
+// Depuis le 18/12/2026, les métadonnées vivent dans METADONNEES_DE_BASE + generateMetadata
+// (titre et description dans la langue du visiteur) : le bloc va de l'un à `viewport`.
+const blocMeta = layout.slice(layout.indexOf("const METADONNEES_DE_BASE"), layout.indexOf("export const viewport"));
 verifier("le layout racine ne déclare AUCUNE canonique (elle serait héritée partout)", blocMeta.length > 0 && !/alternates|canonical/.test(blocMeta));
-verifier("la description par défaut commence par la marque", /description:\s*\n?\s*"Pacevo\b/.test(blocMeta));
+verifier("la description par défaut commence par la marque", /description:\s*m\.description/.test(blocMeta) && /^Pacevo\b/.test(META_PUBLIQUES.accueil.fr.description) && /^Pacevo\b/.test(META_PUBLIQUES.accueil.en.description));
 
 // ── 6. L'accueil ──────────────────────────────────────────────────────────────
 console.log("\n— Accueil");
@@ -132,7 +135,7 @@ const fixes = sitemap.slice(sitemap.indexOf("const entries"), sitemap.indexOf("c
 for (const p of ["/notre-histoire", "/pricing"]) {
   verifier(`${p} déclaré parmi les pages fixes`, fixes.includes(`path: "${p}"`));
 }
-verifier("/pricing porte sa canonique", /canonical:\s*"\/pricing"/.test(code("src/app/pricing/layout.tsx")));
+verifier("/pricing porte sa canonique", /metaPublique\("pricing", "\/pricing"\)/.test(code("src/app/pricing/layout.tsx")));
 verifier("/notre-histoire porte sa canonique", /canonical:\s*"\/notre-histoire"/.test(code("src/app/notre-histoire/page.tsx")));
 
 // ── 8. Les autres pages fixes ─────────────────────────────────────────────────
@@ -148,11 +151,12 @@ for (const [fichier, chemin] of [
   ["src/app/terms/page.tsx", "/terms"],
   ["src/app/robot/page.tsx", "/robot"],
 ] as const) {
-  verifier(`${chemin} porte sa canonique`, new RegExp(`canonical:\\s*"${chemin.replace("/", "\\/")}"`).test(code(fichier)));
+  verifier(`${chemin} porte sa canonique`, new RegExp(`(canonical:\\s*|metaPublique\\("[a-z]+", )"${chemin.replace("/", "\\/")}"`).test(code(fichier)));
 }
 const avis = code("src/app/avis/page.tsx");
-const descAvis = avis.match(/export const metadata = \{[\s\S]*?description:\s*"([^"]+)"/)?.[1] ?? "";
-const descDefaut = blocMeta.match(/description:\s*\n?\s*"([^"]+)"/)?.[1] ?? "";
+// Depuis le 18/12/2026, la description de /avis vient de META_PUBLIQUES (par langue).
+const descAvis = /metaPublique\("avis", "\/avis"\)/.test(avis) ? META_PUBLIQUES.avis.fr.description : "";
+const descDefaut = META_PUBLIQUES.accueil.fr.description;
 verifier("/avis a sa propre description, différente de l'accueil", descAvis.length > 30 && descAvis !== descDefaut, descAvis);
 // /pricing n'avait aucun H1 : son titre sortait en H2.
 verifier("/pricing rend son titre en H1", /<SectionHeading niveau="h1"/.test(code("src/app/pricing/page.tsx")));

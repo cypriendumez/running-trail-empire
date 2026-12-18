@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { metaPublique } from "@/lib/i18n/metaPubliques";
 
 /**
  * ⚠️ LE TITRE VIT ICI PARCE QUE LA PAGE EST UN COMPOSANT CLIENT. Next interdit
@@ -8,12 +8,8 @@ import type { Metadata } from "next";
  * ⚠️ ET CETTE ERREUR NE SE VOIT QU'AU BUILD : `tsc` passe, la suite de tests passe.
  * C'est ce qui distingue `npm run verify` de `npm run build`.
  */
-export const metadata: Metadata = {
-  title: "Conseils course à pied et trail",
-  description: "Entraînement, allures, blessures, matériel : les articles de Pacevo pour progresser en limitant le risque de blessure.",
-  // Héritée par /blog/<article> SAUF que chaque article déclare la sienne (generateMetadata).
-  alternates: { canonical: "/blog" },
-};
+// Titre et description dans la langue du visiteur (18/12/2026, `lib/i18n/metaPubliques`).
+export const generateMetadata = metaPublique("blog", "/blog");
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return <>{children}</>;

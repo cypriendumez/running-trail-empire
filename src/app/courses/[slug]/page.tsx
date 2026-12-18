@@ -96,9 +96,10 @@ async function jumelleDe(slug: string): Promise<string | null> {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const c = await lire((await params).slug);
-  if (!c || !publiable(c)) return { title: texteCourses(await getPublicLang(), "introuvable") };
+  const lang = await getPublicLang();
+  if (!c || !publiable(c)) return { title: texteCourses(lang, "introuvable") };
   const titre = titrePage(c);
-  const description = descriptionPage(c);
+  const description = descriptionPage(c, lang);
   return {
     title: titre,
     description,
@@ -225,7 +226,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         {/* ⚠️ JAMAIS DE DATE INVENTÉE. « 2099-01-01 » est le repère interne de
             « prochaine édition non annoncée » : l'écrire tel quel donnerait
             « 1 janvier 2099 », et le taire laisserait croire à un oubli. */}
-        {aUneDate(c) ? dateEnClair(String(c.date)) : t("sansDate.liste")}{lieu && ` · ${lieu}`}
+        {aUneDate(c) ? dateEnClair(String(c.date), lang) : t("sansDate.liste")}{lieu && ` · ${lieu}`}
       </p>
 
       <dl className="mt-8 rounded-2xl border border-zinc-200 bg-white p-5">

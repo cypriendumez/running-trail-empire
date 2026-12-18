@@ -1,12 +1,9 @@
-import type { Metadata } from "next";
 import { LegalContent } from "@/components/legal/LegalContent";
 import { SUPPRESSION_COMPTE } from "./textes";
+import { metaPublique } from "@/lib/i18n/metaPubliques";
 
-export const metadata: Metadata = {
-  title: "Supprimer ton compte",
-  description: "Comment supprimer ton compte Pacevo et ses données : depuis l'application, le site ou par e-mail.",
-  alternates: { canonical: "/suppression-compte" },
-};
+// Titre et description dans la langue du visiteur (18/12/2026, `lib/i18n/metaPubliques`).
+export const generateMetadata = metaPublique("suppression", "/suppression-compte");
 
 // Page PUBLIQUE, lisible sans connexion : son adresse est demandée par Google (fiche du store, section
 // « Sécurité des données ») et citée par la politique de confidentialité. Textes : ./textes.ts.

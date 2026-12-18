@@ -18,7 +18,7 @@ import { btnClass } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { LANDING, CATEGORY_CODES } from "@/components/landing/landingI18n";
 import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
-import { CHIFFRES_LANDING } from "@/lib/brand/stats";
+import { CHIFFRES_LANDING, chiffreAffiche } from "@/lib/brand/stats";
 // Les montants et le formatage viennent de `lib/billing/prix` — ils étaient
 // recopiés ici, dans /pricing, et une TROISIÈME fois (faux) dans les réglages.
 import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
@@ -745,7 +745,7 @@ export default function LandingPage() {
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 sm:grid-cols-4">
           {stats.map((label, i) => (
             <div key={label} className="bg-white px-6 py-7 text-center">
-              <div className="text-3xl font-semibold tracking-tight">{STAT_VALUES[i]}</div>
+              <div className="text-3xl font-semibold tracking-tight">{chiffreAffiche(STAT_VALUES[i], lang)}</div>
               <div className="mt-1 text-sm text-zinc-500">{label}</div>
             </div>
           ))}

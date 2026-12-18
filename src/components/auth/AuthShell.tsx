@@ -6,7 +6,7 @@ import { Logo } from "@/components/brand/Logo";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { AUTH } from "@/components/auth/authI18n";
-import { CHIFFRES_AUTH } from "@/lib/brand/stats";
+import { CHIFFRES_AUTH, chiffreAffiche } from "@/lib/brand/stats";
 
 /**
  * COURBES DE NIVEAU — le motif du panneau de gauche.
@@ -81,7 +81,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           <div className="mt-10 flex gap-10 border-t border-white/10 pt-7">
             {CHIFFRES_AUTH.map((valeur, i) => (
               <div key={s.stats[i]}>
-                <div className="text-2xl font-semibold tabular-nums text-white">{valeur}</div>
+                <div className="text-2xl font-semibold tabular-nums text-white">{chiffreAffiche(valeur, lang)}</div>
                 <div className="mt-1 text-xs leading-tight text-white/45">{s.stats[i]}</div>
               </div>
             ))}
