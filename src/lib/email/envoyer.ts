@@ -42,7 +42,8 @@ export type Message = {
   from?: string;
 };
 
-export type Resultat = { ok: true; id: string | null } | { ok: false; erreur: string };
+/** `statut` : le code HTTP de Resend quand il a répondu, pour distinguer un refus d'un incident passager. */
+export type Resultat = { ok: true; id: string | null } | { ok: false; erreur: string; statut?: number };
 
 export type Options = {
   /** Délai maximal (ms). 10 s par défaut : au-delà, la route répondrait trop tard. */
@@ -108,7 +109,7 @@ export async function envoyerEmail(source: string, m: Message, o?: Options): Pro
       const corps = await r.text().catch(() => "");
       const erreur = `Resend HTTP ${r.status} — ${corps.slice(0, 300)}`;
       await journaliser(source, `E-mail non envoyé à ${dest} : ${erreur}`, o, from);
-      return { ok: false, erreur };
+      return { ok: false, erreur, statut: r.status };
     }
     const j = (await r.json().catch(() => null)) as { id?: string } | null;
     return { ok: true, id: j?.id ?? null };

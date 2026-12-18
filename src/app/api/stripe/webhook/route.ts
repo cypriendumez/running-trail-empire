@@ -13,6 +13,7 @@ import { TYPE_ETAT_ABO, type EtatAbonnement } from "@/lib/billing/etatAbonnement
 import { envoyerEmail } from "@/lib/email/envoyer";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { confirmerResiliation, demandeDeResiliation } from "@/lib/billing/resiliation";
+import { confirmerAbonnement, naissanceDuContrat } from "@/lib/billing/confirmationAbonnement";
 import { evenementHorsMode, livemodeDuCorps, modeDeLEvenement } from "@/lib/stripe/mode";
 
 
@@ -205,6 +206,32 @@ export async function POST(req: Request) {
           finAcces: typeof cancelAt === "number" && cancelAt > 0 ? new Date(cancelAt * 1000).toISOString().slice(0, 10) : finDe(sub),
         });
         if (issue.reessayer) echecs.push(`accusé de résiliation : ${issue.erreur ?? "non envoyé"}`);
+      }
+      // ⚠️ LA CONFIRMATION DU CONTRAT (C. conso. L221-13, 18/12/2026) : jusque-là, l'abonné ne
+      // recevait RIEN après avoir payé. Elle part à la création, une fois par abonnement (verrou
+      // dans `confirmerAbonnement`) ; son échec fait réémettre l'événement, comme l'accusé de
+      // résiliation. Il part à la création, ou quand un abonnement né `incomplete` (SEPA, 3-D
+      // Secure) devient actif : voir `naissanceDuContrat`.
+      if (naissanceDuContrat(event.type, sub.status, (event.data as { previous_attributes?: Record<string, unknown> }).previous_attributes)) {
+        const prix = sub.items?.data?.[0]?.price;
+        const periode = intervalleDe(sub);
+        const finEssai = sub.status === "trialing" && typeof sub.trial_end === "number" && sub.trial_end > 0
+          ? new Date(sub.trial_end * 1000).toISOString().slice(0, 10) : null;
+        const coupon = (sub as unknown as { discount?: { coupon?: { percent_off?: number | null; amount_off?: number | null } } | null }).discount?.coupon;
+        const pct = coupon?.percent_off;
+        if (!periode || typeof prix?.unit_amount !== "number") {
+          // Un tarif sans montant ni rythme : on ne confirme pas un contrat qu'on ne sait pas décrire.
+          await journaliserEchecUneFois(admin, { source: "abonnement", userId, url: "/api/stripe/webhook", message: `Confirmation d'abonnement non envoyée : tarif illisible pour ${sub.id} (à envoyer à la main)` });
+        } else {
+          const issue = await confirmerAbonnement(admin, {
+            userId, abonnement: sub.id, formule: accesDuPrice(priceId), periode, prixCentimes: prix.unit_amount,
+            remisePct: typeof pct === "number" && pct > 0 ? pct : null,
+            remiseCentimes: typeof coupon?.amount_off === "number" && coupon.amount_off > 0 ? coupon.amount_off : null,
+            souscritLe: new Date((typeof sub.created === "number" && sub.created > 0 ? sub.created : event.created) * 1000),
+            finEssai, prochaineEcheance: finEssai ? null : finDe(sub),
+          });
+          if (issue.reessayer) echecs.push(`confirmation d'abonnement : ${issue.erreur ?? "non envoyée"}`);
+        }
       }
       break;
     }

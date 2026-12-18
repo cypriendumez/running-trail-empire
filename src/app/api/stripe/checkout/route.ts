@@ -178,10 +178,12 @@ export async function POST(req: Request) {
       },
       allow_promotion_codes: true,
       billing_address_collection: "auto",
-      // TVA automatique : indispensable pour vendre un abonnement numérique dans toute
-      // l'Union (la TVA est due dans le pays de l'ACHETEUR), mais elle exige que Stripe
-      // Tax soit activé sur le compte — sans quoi la session est REFUSÉE. On l'active
-      // donc par variable d'environnement, pour ne pas casser une première mise en route.
+      // ⚠️ TVA : L'ÉDITEUR EST EN FRANCHISE EN BASE (document de création du 08/12/2026,
+      // « Franchise en base TVA »). Il ne facture AUCUNE TVA : `STRIPE_TAX_ENABLED` doit rester
+      // absent, sinon Stripe Tax AJOUTERAIT une TVA au prix affiché TTC. Les factures Stripe
+      // portent la mention « TVA non applicable, art. 293 B du CGI » (pied de facture réglé dans
+      // le tableau de bord Stripe). Ce branchement ne sert que le jour où la franchise prend fin
+      // (seuil dépassé) : la TVA serait alors due dans le pays de l'acheteur.
       ...(process.env.STRIPE_TAX_ENABLED === "true"
         ? { automatic_tax: { enabled: true }, customer_update: { address: "auto" as const, name: "auto" as const } }
         : {}),

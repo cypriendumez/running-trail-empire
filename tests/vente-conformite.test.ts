@@ -36,6 +36,9 @@ import { LANDING } from "../src/components/landing/landingI18n";
 import { CHROME, LIEN_RESILIATION } from "../src/components/layout/chromeI18n";
 import { cheminSur } from "../src/lib/social/amisLiens";
 import { LEGAL } from "../src/app/legalI18n";
+import { emailConfirmationAbonnement } from "../src/lib/billing/emailsAbonnement";
+import { confirmerAbonnement, naissanceDuContrat, TYPE_ABONNEMENT_CONFIRME } from "../src/lib/billing/confirmationAbonnement";
+import { HEBERGEUR_APP } from "../src/lib/brand/editeur";
 
 let ok = 0, ko = 0;
 async function t(nom: string, f: () => void | Promise<void>) {
@@ -528,6 +531,95 @@ async function main() {
     const legal = readFileSync("src/app/legalI18n.ts", "utf8");
     assert.equal((legal.match(/statutEditeurPourLangue\("(fr|en|de|es|pt)"\)/g) ?? []).length, 5, "[A138] une des cinq pages légales n'affiche pas le statut dans sa langue");
     assert.doesNotMatch(legal, /statutEditeur\(\)/, "[A139] une page légale affiche encore le statut entier");
+  });
+
+  // ── AVANT LE PREMIER CLIENT (audit du 18/12/2026) ─────────────────────────────────
+  const BASE_CONF = {
+    formule: "premium", periode: "an" as const, prixCentimes: 9990, remisePct: null, souscritLe: new Date("2027-01-04T10:00:00Z"),
+    finEssai: null, prochaineEcheance: "2028-01-04", statut: "Entrepreneur individuel (EI) — SIREN 133 644 112",
+    mediateur: { nom: "Médiateur Exemple", site: "https://mediateur.example.fr" },
+    lien: "https://pacevo.fr/dashboard/profile?onglet=abonnement", lienConditions: "https://pacevo.fr/terms",
+  };
+
+  await t("la confirmation du contrat dit tout ce que L221-13 exige, dans les cinq langues", () => {
+    const fr = emailConfirmationAbonnement({ ...BASE_CONF, lang: "fr" });
+    assert.match(fr.texte, /abonnement Premium, 99,90\s€ chaque année, toutes taxes comprises/, "[A140] le contrat ne dit pas la formule, le prix TTC et le rythme");
+    assert.match(fr.texte, /TVA non applicable, article 293 B du code général des impôts/, "[A141] la mention de franchise de TVA manque");
+    assert.match(fr.texte, /renoncer au contrat pendant 14 jours/, "[A142] le droit de rétractation n'est pas rappelé");
+    assert.match(fr.texte, /tu paies seulement la part du service déjà fournie/, "[A143] le coût d'une rétractation après accès immédiat n'est pas dit");
+    assert.match(fr.texte, /garantie légale de conformité/, "[A144] la garantie légale n'est pas rappelée");
+    assert.match(fr.texte, /Médiateur Exemple — https:\/\/mediateur\.example\.fr/, "[A145] le médiateur n'est pas nommé");
+    assert.match(fr.texte, /SIREN 133 644 112, 28 avenue Pasteur, 59130 Lambersart, France/, "[A146] le vendeur n'est pas identifié");
+    assert.match(fr.texte, /https:\/\/pacevo\.fr\/terms/, "[A147] les conditions acceptées ne sont pas jointes par un lien");
+    assert.match(fr.texte, /prochaine échéance le 4 janvier 2028/, "[A148] la prochaine échéance n'est pas datée");
+    const essai = emailConfirmationAbonnement({ ...BASE_CONF, lang: "fr", finEssai: "2027-01-08", prochaineEcheance: null });
+    assert.match(essai.texte, /Premier prélèvement le 8 janvier 2027/, "[A149] pendant un essai, la date du premier prélèvement n'est pas dite");
+    assert.match(emailConfirmationAbonnement({ ...BASE_CONF, lang: "fr", remisePct: 30 }).texte, /remise de 30 %/, "[A150] une remise appliquée n'est pas dite");
+    for (const lang of LANGUES) {
+      const m = emailConfirmationAbonnement({ ...BASE_CONF, lang });
+      assert.match(m.texte, /293 B/, `[A151] ${lang} : la mention de TVA manque`);
+      assert.match(m.texte, /L221-13/, `[A152] ${lang} : l'article de loi manque`);
+      if (lang !== "fr") assert.notEqual(m.objet, fr.objet, `[A153] ${lang} : l'e-mail n'est pas traduit`);
+    }
+  });
+
+  await t("la confirmation part une fois par abonnement, trace AVANT l'envoi, échec réessayé", async () => {
+    const sauve = { ...process.env };
+    const vraiFetch = globalThis.fetch;
+    let resend = 0, refuse = false, statutRefus = 429;
+    globalThis.fetch = (async (u: unknown) => {
+      if (String(u).includes("api.resend.com")) { resend++; return refuse ? new Response("refus", { status: statutRefus }) : new Response(JSON.stringify({ id: "e1" }), { status: 200 }); }
+      return new Response("[]", { status: 200 });
+    }) as typeof fetch;
+    Object.assign(process.env, { RESEND_API_KEY: "re_test_factice", NEXT_PUBLIC_SUPABASE_URL: "https://faux.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "cle-factice" });
+    const NOUVEL = { userId: "u1", abonnement: "sub_9", formule: "premium", periode: "an" as const, prixCentimes: 9990, remisePct: null, souscritLe: new Date("2027-01-04T10:00:00Z"), finEssai: null, prochaineEcheance: "2028-01-04" };
+    try {
+      const normal = scenario();
+      const r1 = await confirmerAbonnement(normal.client, NOUVEL);
+      assert.deepEqual([r1.envoye, resend], [true, 1], "[A154] la confirmation d'abonnement n'est pas partie, une fois");
+      const trace = normal.ops.find((o) => o.table === "notifications" && o.action === "insert")?.valeur as { type?: string; data?: { abonnement?: string } } | undefined;
+      assert.deepEqual([trace?.type, trace?.data?.abonnement], [TYPE_ABONNEMENT_CONFIRME, "sub_9"], "[A155] aucune trace de la confirmation n'est posée");
+      resend = 0;
+      const r2 = await confirmerAbonnement(scenario({ deja: true }).client, NOUVEL);
+      assert.deepEqual([r2.deja, resend], [true, 0], "[A156] la confirmation repart quand Stripe réémet");
+      resend = 0; refuse = true;
+      const panne = scenario();
+      const r3 = await confirmerAbonnement(panne.client, NOUVEL);
+      assert.deepEqual([r3.envoye, r3.reessayer], [false, true], "[A157] une confirmation refusée par Resend n'est pas réessayée");
+      assert.ok(panne.ops.some((o) => o.table === "notifications" && o.action === "delete"), "[A158] le verrou reste posé : la confirmation ne repartira jamais");
+      // Un refus DÉFINITIF (adresse invalide : 422) ne fait pas réémettre Stripe pendant des jours.
+      statutRefus = 422;
+      const refusDefinitif = scenario();
+      const r4 = await confirmerAbonnement(refusDefinitif.client, NOUVEL);
+      assert.deepEqual([r4.envoye, r4.reessayer ?? false], [false, false], "[A167] un refus définitif de Resend fait réémettre Stripe (endpoint désactivé au bout)");
+      assert.ok(refusDefinitif.ops.some((o) => o.table === "error_logs" && /à envoyer à la main/.test(JSON.stringify(o.valeur ?? ""))), "[A168] un refus définitif n'est pas signalé comme à envoyer à la main");
+    } finally {
+      globalThis.fetch = vraiFetch;
+      for (const k of Object.keys(process.env)) if (!(k in sauve)) delete process.env[k];
+      Object.assign(process.env, sauve);
+    }
+  });
+
+  await t("le webhook confirme le contrat à la création de l'abonnement, et fait réémettre en cas d'échec", () => {
+    const src = code("src/app/api/stripe/webhook/route.ts");
+    assert.match(src, /if \(naissanceDuContrat\(event\.type, sub\.status, \(event\.data as \{ previous_attributes\?: Record<string, unknown> \}\)\.previous_attributes\)\) \{/, "[A159] le webhook n'envoie pas la confirmation à la naissance du contrat");
+    assert.equal(naissanceDuContrat("customer.subscription.created", "active", undefined), true, "[A169] un abonnement créé actif n'est pas confirmé");
+    assert.equal(naissanceDuContrat("customer.subscription.created", "incomplete", undefined), false, "[A170] un abonnement encore impayé est confirmé");
+    assert.equal(naissanceDuContrat("customer.subscription.updated", "active", { status: "incomplete" }), true, "[A171] un paiement SEPA validé plus tard ne confirme jamais le contrat");
+    assert.equal(naissanceDuContrat("customer.subscription.updated", "active", { cancel_at_period_end: false }), false, "[A172] chaque mise à jour renvoie une confirmation");
+    assert.match(src, /const issue = await confirmerAbonnement\(admin, \{[\s\S]*?\}\);\s*if \(issue\.reessayer\) echecs\.push\(`confirmation d'abonnement/, "[A160] une confirmation non envoyée ne fait pas réémettre l'événement");
+  });
+
+  await t("conditions, mentions et tarifs : garanties, tribunal, téléphone de l'hébergeur, TTC et TVA (audit du 18/12)", () => {
+    for (const lg of LANGUES) {
+      const terms = JSON.stringify(LEGAL[lg].terms);
+      assert.match(terms, /L224-25-12/, `[A161] ${lg} : la garantie légale de conformité n'est pas détaillée`);
+      assert.match(terms, /R631-3/, `[A162] ${lg} : le tribunal compétent n'est pas dit`);
+      assert.ok(JSON.stringify(LEGAL[lg]).includes(HEBERGEUR_APP.telephone), `[A163] ${lg} : le téléphone de l'hébergeur manque aux mentions`);
+      assert.match(LANDING[lg].pricing.taxes, /293 B/, `[A164] ${lg} : la page tarifs ne dit pas « TVA non applicable »`);
+    }
+    assert.match(HEBERGEUR_APP.telephone, /^\+1 \d{3} \d{3} \d{4}$/, "[A165] le téléphone de l'hébergeur est vide ou mal formé");
+    assert.match(code("src/app/pricing/page.tsx"), /\{P\.taxes\}/, "[A166] la page tarifs n'affiche pas la mention TTC et TVA");
   });
 
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);
