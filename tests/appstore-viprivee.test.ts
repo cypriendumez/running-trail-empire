@@ -125,7 +125,9 @@ async function main() {
       assert.match(s5, /"Supabase — [^"]*Realtime/, `${lg} §5 : Supabase n'est pas déclaré comme relais du suivi en direct`);
       const resend = (s5.match(/"Resend — [^"]*"/) ?? [""])[0];
       assert.ok(/\b30\b/.test(resend) && /resend\.com\/docs/.test(resend), `${lg} §5 : la durée chez Resend n'est pas dite avec sa source`);
-      assert.match(s7, /RevenueCat/, `${lg} §7 : la suppression chez RevenueCat n'est pas dite`);
+      assert.match(s7, /(Nous demandons aussi à RevenueCat d'effacer|We also ask RevenueCat to erase|Wir bitten außerdem RevenueCat|También pedimos a RevenueCat|Pedimos também à RevenueCat)/, `${lg} §7 : la suppression chez RevenueCat n'est pas dite comme NOTRE demande`);
+      assert.match(s7, /RevenueCat[^.]*(à la main|by hand|von Hand|a mano|à mão)/, `${lg} §7 : l'échec de la demande RevenueCat n'est pas dit`);
+      assert.ok(!/(La suppression demande aussi à RevenueCat|Deletion also asks RevenueCat|Die Löschung fordert auch RevenueCat|La supresión también pide a RevenueCat|A eliminação pede também à RevenueCat)/.test(s7), `${lg} §7 : la politique affirme que la suppression envoie la demande`);
     }
   });
 
@@ -159,14 +161,25 @@ async function main() {
     assert.ok(iProfil > 0 && iRc > iProfil && iAuth > iRc, "ordre : profil → RevenueCat → compte de connexion");
     const bloc = route.slice(iRc, iAuth);
     assert.ok(!/return\s+echec|return\s+NextResponse/.test(bloc), "un échec RevenueCat arrête la suppression");
-    assert.match(bloc, /journaliserEchecUneFois\(/, "clé absente : pas journalisée une fois");
-    assert.match(bloc, /journaliserEchec\(admin, \{[^}]*RevenueCat/, "refus RevenueCat non journalisé");
+    // Clé absente comme refus : UNE ligne par compte, l'identifiant dans le MESSAGE (seul repère que
+    // RevenueCat connaît) et `user_id` vide (une clé étrangère en cascade l'effacerait avec le compte).
+    assert.ok(!/journaliserEchecUneFois\(/.test(bloc), "clé absente : une seule ligne par jour, les comptes à finir à la main sont perdus");
+    const siEchec = bloc.slice(bloc.indexOf("if (!rc.ok)"), bloc.indexOf("const secondePasseVisites"));
+    const appel = siEchec.split("journaliserEchec(admin, {").slice(1).map((x) => x.slice(0, x.indexOf("});")));
+    assert.equal(appel.length, 1, "un chemin d'échec RevenueCat n'est pas journalisé");
+    assert.match(appel[0], /userId: null/, "l'identifiant est mis dans user_id, effacé avec le compte si la clé cascade");
+    assert.match(appel[0], /message: `Client RevenueCat \$\{user\.id\} /, "le message ne dit pas quel client effacer à la main");
+    assert.match(bloc, /if \(!rc\.ok\) \{\s*const cause = rc\.raison === "cle_absente"/, "un échec RevenueCat (clé absente comprise) n'est pas journalisé");
+    assert.ok(!/(email|full_name|pseudonyme)/.test(appel[0]), "une donnée personnelle part au journal");
   });
 
   await test("page « Supprimer ton compte » : RevenueCat effacé à la demande, Resend gardé 30 jours (jamais promis effacé)", () => {
     for (const lg of LANGUES) {
       const s4 = JSON.stringify(SUPPRESSION_COMPTE[lg].sections[3]);
-      assert.match(s4, /RevenueCat[^"]*(effacer ta fiche|erase your customer record|Kundeneintrag zu löschen|eliminar tu ficha|apagar a tua ficha)/, `${lg} : la demande d'effacement RevenueCat n'est pas dite`);
+      assert.match(s4, /RevenueCat[^"]*(nous lui demandons d'effacer ta fiche|we ask it to erase your customer record|Wir bitten ihn, deinen Kundeneintrag zu löschen|le pedimos eliminar tu ficha|pedimos-lhe que apague a tua ficha)/, `${lg} : la demande d'effacement RevenueCat n'est pas dite comme NOTRE demande`);
+      // Vrai même sans clé ni réponse : la page ne dit pas que RevenueCat « reçoit » la demande.
+      assert.match(s4, /(à la main|by hand|von Hand|a mano|à mão)/, `${lg} : l'échec de la demande n'est pas dit`);
+      assert.ok(!/(reçoit à la suppression|receives a request|erhält bei der Kontolöschung|recibe al borrar|recebe ao apagares)/.test(s4), `${lg} : la page affirme que RevenueCat reçoit la demande`);
       const resend = (SUPPRESSION_COMPTE[lg].sections[3].list ?? []).find((x) => /Resend/.test(x)) ?? "";
       assert.match(resend, /\b30\b/, `${lg} : la durée chez Resend n'est pas dite`);
       const s3 = JSON.stringify(SUPPRESSION_COMPTE[lg].sections[2]);

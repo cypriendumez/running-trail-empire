@@ -6,7 +6,7 @@ import { estJetonOAuth, jetonDe } from "@/lib/intervals/auth";
 import { revoquer } from "@/lib/intervals/oauth";
 import { stripe, stripeConfigured } from "@/lib/stripe/client";
 import { SEAU_PJ } from "@/lib/messages/piecesJointes";
-import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
+import { journaliserEchec } from "@/lib/journal/echecServeur";
 import { supprimerClientRevenueCat, NOM_CLE_REVENUECAT } from "@/lib/natif/revenuecatServeur";
 import { pseudonymeCompte, selVisites } from "@/lib/visites/empreinte";
 
@@ -155,16 +155,19 @@ export async function POST() {
 
   // ⚠️ LE CLIENT REVENUECAT AUSSI (audit App Store, 17/12/2026) : l'appli iPhone l'a créé sous
   // l'identifiant du compte (`lib/natif/achat.ts`). APRÈS le profil (les données de Pacevo d'abord),
-  // et sans jamais retenir la suppression : un refus ou une panne est écrit pour être fini à la main
-  // dans le tableau de bord RevenueCat. Sans clé secrète sur ce serveur : une ligne par jour, pas une
-  // par compte (la cause est la même pour tous).
+  // et sans jamais retenir la suppression. Clé absente, refus ou panne : une ligne PAR COMPTE, pour
+  // finir à la main dans le tableau de bord RevenueCat (seconde relecture, 17/12/2026).
+  // ⚠️ L'IDENTIFIANT VA DANS LE MESSAGE, PAS DANS `user_id` : aucune migration du dépôt ne montre
+  // comment `error_logs` a été créée, donc rien ne prouve que `user_id` ne cascade pas depuis
+  // `auth.users` — la ligne partirait avec le compte, deux lignes plus bas (et cette route efface
+  // déjà les lignes `user_id = compte`, plus haut). C'est l'identifiant de compte (une suite
+  // aléatoire, ni nom ni adresse) : le seul que RevenueCat connaît (`app_user_id`). Le pseudonyme
+  // des visites, lui, ne permettrait pas de retrouver la fiche.
   const rc = await supprimerClientRevenueCat(user.id);
   if (!rc.ok) {
-    if (rc.raison === "cle_absente") {
-      await journaliserEchecUneFois(admin, { source: "compte", url: "/api/account/delete", message: `Client RevenueCat non supprimé à la suppression d'un compte : ${NOM_CLE_REVENUECAT} absente sur ce serveur` });
-    } else {
-      await journaliserEchec(admin, { source: "compte", userId: user.id, url: "/api/account/delete", message: `Client RevenueCat non supprimé à la suppression du compte (${rc.raison === "refus" ? `HTTP ${rc.statut}` : `réseau : ${rc.cause}`}) : à effacer à la main` });
-    }
+    const cause = rc.raison === "cle_absente" ? `${NOM_CLE_REVENUECAT} absente sur ce serveur`
+      : rc.raison === "refus" ? `HTTP ${rc.statut}` : `réseau : ${rc.cause}`;
+    await journaliserEchec(admin, { source: "compte", userId: null, url: "/api/account/delete", message: `Client RevenueCat ${user.id} non supprimé à la suppression du compte (${cause}) : à effacer à la main dans RevenueCat` });
   }
 
   // Seconde passe sur les visites (3e verdict de @Trésorier) : une page vue PENDANT la suppression a pu
