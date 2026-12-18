@@ -285,6 +285,15 @@ async function main() {
     assert.equal((bloc.match(/deconnexion\(/g) || []).length, 1);
   });
 
+  await test("heure de départ (tâche de nuit) : la course objectif ne part chez Gemini qu'avec l'accord IA du coureur", () => {
+    const r = code("src/app/api/cron/heure-depart/route.ts");
+    const garde = r.indexOf("if (!(await accordIADuCompte(sb, l.user_id))) {");
+    assert.ok(garde > 0, "la tâche n'interroge plus l'accord IA du coureur");
+    assert.match(r.slice(garde, garde + 200), /continue; \}/, "sans accord, la tâche ne passe plus au coureur suivant");
+    const appel = r.indexOf("generateContent(");
+    assert.ok(appel > garde, "Gemini est appelé AVANT la lecture de l'accord IA");
+  });
+
   // ── 6. ROUTES ADMIN → GEMINI ──────────────────────────────────────────────────
   await test("routes admin : ni prénom ni nom libre d'activité dans les invites Gemini", () => {
     for (const f of ["coach-analyze", "generate-plan", "analyze-session"]) {
