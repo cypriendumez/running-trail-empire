@@ -17,6 +17,7 @@
 import { entites, motsDistinctifs } from "./resultatsSite";
 import { domaineDe } from "./destination";
 import { normaliserLienChronometrage } from "./chronometrageLien";
+import { normaliserLienNextrun } from "./nextrunLien";
 
 /** Plateformes qui vendent des dossards : un lien vers elles, libellé « inscription », EST l'inscription. */
 export const PLATEFORMES_INSCRIPTION = [
@@ -30,6 +31,8 @@ export const PLATEFORMES_INSCRIPTION = [
   "njuko.com", "inscriptions-tiel.com", "sportsnconnect.com", "ikinoa.com", "onsinscrit.com", "chronoboost.fr", "sporkrono.fr",
   // 14/12/2026 : Chronométrage.com (DAG System) vend les dossards sur la page de chaque événement (accord du même jour).
   "chronometrage.com",
+  // 18/12/2026 : NextRun (chronométreur breton) vend les dossards sur la page de chaque événement (accord du 17/12/2026).
+  "nextrun.fr",
 ] as const;
 
 // Des calendriers, pas des inscriptions : les proposer serait revenir au point de départ.
@@ -119,5 +122,5 @@ export function lienInscriptionSite(
   const { score: _s, ...meilleur } = cands[0];
   // Chronométrage.com : la page d'événement sous sa forme canonique (« www », https, sans langue ni
   // requête), celle que reconnaissent la mention et la liste d'exclusion (14/12/2026).
-  return { ...meilleur, url: normaliserLienChronometrage(meilleur.url) };
+  return { ...meilleur, url: normaliserLienNextrun(normaliserLienChronometrage(meilleur.url)) };
 }

@@ -17,9 +17,11 @@ import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { estHoteTickRace, mentionTickRace } from "@/lib/races/tickrace";
 import { PREFIXE_CHRONOMETRAGE, estHoteChronometrage } from "@/lib/races/chronometrageLien";
 import { mentionChronometrage } from "@/lib/races/chronometrage";
+import { PREFIXE_NEXTRUN, SOURCE_NEXTRUN, estHoteNextrun } from "@/lib/races/nextrunLien";
+import { mentionNextrun } from "@/lib/races/nextrun";
 import type { LiensDetail } from "@/lib/races/liensCourse";
 
-export type CleSource = "topchrono" | "sasdepart" | "tickrace" | "chronometrage";
+export type CleSource = "topchrono" | "sasdepart" | "tickrace" | "chronometrage" | "nextrun";
 
 export type SourceSuivie = {
   /** Clé stockée en base : minuscules, chiffres, tirets (même contrainte que la migration 055). */
@@ -44,6 +46,9 @@ export const SOURCES_SUIVIES: readonly SourceSuivie[] = [
   // complété le lien d'une course d'une autre source (`mentionTickRace`, `mentionChronometrage`).
   { cle: "tickrace", nom: "TickRace", prefixe: "tickrace:", hote: estHoteTickRace },
   { cle: "chronometrage", nom: "Chronométrage.com", prefixe: PREFIXE_CHRONOMETRAGE, hote: estHoteChronometrage },
+  // Accord du 17/12/2026 : même règle que Chronométrage.com (préfixe, ou bouton d'inscription chez eux).
+  // Clé admise par le check de la migration 055 (« ^[a-z0-9-]{2,30}$ ») : aucun changement de base.
+  { cle: "nextrun", nom: SOURCE_NEXTRUN, prefixe: PREFIXE_NEXTRUN, hote: estHoteNextrun },
   // ⚠️ PAS HelloAsso : leur condition impose un lien DIRECT vers la page d'inscription
   // (`InscriptionHelloAsso`), donc ses clics ne passeraient pas par le compteur. Compter ses
   // vues sans ses clics donnerait un bilan trompeur (« 0 clic »).
@@ -75,7 +80,7 @@ export type Mentions = Record<CleSource, boolean>;
 /**
  * Les mentions affichées, par LES MÊMES FONCTIONS que la fiche (`courses/[slug]/page.tsx`) et le détail
  * (`api/races/detail`) : `lienTopChrono`, `lienSasDepart` + `dateReleve`, `mentionTickRace`,
- * `mentionChronometrage`. Le compteur ne crédite jamais une source que la fiche ne nomme pas.
+ * `mentionChronometrage`, `mentionNextrun`. Le compteur ne crédite jamais une source que la fiche ne nomme pas.
  */
 export function mentionsDeLaCourse(c: CoursePourMentions): Mentions {
   return {
@@ -83,6 +88,7 @@ export function mentionsDeLaCourse(c: CoursePourMentions): Mentions {
     sasdepart: !!(lienSasDepart(c.source_id) && dateReleve(c.source_date_maj)),
     tickrace: !!mentionTickRace({ source_id: c.source_id, inscription_url: c.inscription_url }),
     chronometrage: !!mentionChronometrage(c),
+    nextrun: !!mentionNextrun(c),
   };
 }
 

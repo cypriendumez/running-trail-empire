@@ -21,6 +21,7 @@ import { lienTopChrono } from "../src/lib/races/topchrono";
 import { lienSasDepart, dateReleve } from "../src/lib/races/sasdepart";
 import { mentionTickRace } from "../src/lib/races/tickrace";
 import { mentionChronometrage } from "../src/lib/races/chronometrage";
+import { mentionNextrun } from "../src/lib/races/nextrun";
 import { compterSource } from "../src/lib/races/compteurSources";
 
 let passed = 0; const fails: string[] = [];
@@ -237,6 +238,7 @@ const corps = (race: string, extra: Record<string, unknown> = {}) => JSON.string
         sasdepart: !!(lienSasDepart(c.source_id) && dateReleve(c.source_date_maj)),
         tickrace: !!mentionTickRace(c),
         chronometrage: !!mentionChronometrage(c),
+        nextrun: !!mentionNextrun(c),
       }, `${c.name} : mentions du compteur ≠ mentions de la fiche`);
       // Aucune mention : jamais crédité.
       if (!Object.values(m).some(Boolean)) assert.equal(sourceCreditee(m, c.inscription_url), null, `${c.name} crédité sans mention`);
@@ -244,12 +246,12 @@ const corps = (race: string, extra: Record<string, unknown> = {}) => JSON.string
     assert.equal(mentionsDeLaCourse(BASE[ID_SAS_SANS_RELEVE]).sasdepart, false);
     assert.equal(mentionsDeLaCourse(BASE[ID_TR_SANS_UTM]).tickrace, false);
     // Deux mentions : celle chez qui mène le bouton.
-    assert.deepEqual(mentionsDeLaCourse(BASE[ID_TC_TR]), { topchrono: true, sasdepart: false, tickrace: true, chronometrage: false });
+    assert.deepEqual(mentionsDeLaCourse(BASE[ID_TC_TR]), { topchrono: true, sasdepart: false, tickrace: true, chronometrage: false, nextrun: false });
     assert.equal(sourceCreditee(mentionsDeLaCourse(BASE[ID_TC_TR]), BASE[ID_TC_TR].inscription_url)?.cle, "tickrace");
-    assert.equal(sourceCreditee({ topchrono: true, sasdepart: false, tickrace: true, chronometrage: false }, "https://www.club.fr/")?.cle, "topchrono");
+    assert.equal(sourceCreditee({ topchrono: true, sasdepart: false, tickrace: true, chronometrage: false, nextrun: false }, "https://www.club.fr/")?.cle, "topchrono");
     // La fiche passe SES valeurs de mention, celles qu'elle affiche.
     const fiche = sans("src/app/courses/[slug]/page.tsx");
-    assert.match(fiche, /const suivie = sourceCreditee\(\{\s*topchrono: !!topchrono, sasdepart: !!\(sasdepart && releveSas\), tickrace: !!tickrace, chronometrage: !!chronometrage,\s*\}, insc\?\.url\) \? String\(c\.id\) : null;/);
+    assert.match(fiche, /const suivie = sourceCreditee\(\{\s*topchrono: !!topchrono, sasdepart: !!\(sasdepart && releveSas\), tickrace: !!tickrace, chronometrage: !!chronometrage,\s*nextrun: !!nextrun,\s*\}, insc\?\.url\) \? String\(c\.id\) : null;/);
     assert.match(fiche, /const topchrono = lienTopChrono\(\(c as \{ source_id\?: unknown \}\)\.source_id\);/);
     assert.match(fiche, /const sasdepart = lienSasDepart\(\(c as \{ source_id\?: unknown \}\)\.source_id\);/);
     assert.match(fiche, /const releveSas = dateReleve\(\(c as \{ source_date_maj\?: unknown \}\)\.source_date_maj\);/);
@@ -346,7 +348,8 @@ const corps = (race: string, extra: Record<string, unknown> = {}) => JSON.string
     assert.equal(sourceSuivie("dt:x"), null);
     assert.equal(sourceSuivie(null), null);
     const cles = SOURCES_SUIVIES.map((s) => s.cle);
-    assert.deepEqual([...cles].sort(), ["chronometrage", "sasdepart", "tickrace", "topchrono"]);
+    assert.equal(sourceSuivie("nextrun:10-km-de-guichen:10")?.cle, "nextrun");
+    assert.deepEqual([...cles].sort(), ["chronometrage", "nextrun", "sasdepart", "tickrace", "topchrono"]);
     for (const k of cles) assert.match(k, CLE_SOURCE, `clé « ${k} » refusée par le check de la migration 055`);
   });
 

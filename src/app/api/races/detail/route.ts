@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
+import { ligneNextrunExclue } from "@/lib/races/nextrunLien";
 import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
 import { mentionTickRace } from "@/lib/races/tickrace";
@@ -36,6 +37,8 @@ export async function GET(req: NextRequest) {
   if (error || !data) return NextResponse.json({ error: "introuvable" }, { status: 404 });
   // Course retirée à la demande de Chronométrage.com, encore en base : introuvable, comme effacée.
   if (ligneChronometrageExclue(data as { source_id?: unknown })) return NextResponse.json({ error: "introuvable" }, { status: 404 });
+  // Course retirée à la demande de NextRun (NEXTRUN_EXCLUES), encore en base : introuvable aussi.
+  if (ligneNextrunExclue(data as { source_id?: unknown })) return NextResponse.json({ error: "introuvable" }, { status: 404 });
   // ⚠️ LA VEILLE À LA CONSULTATION (01/10/2026) : la page officielle est relue APRÈS la
   // réponse — la fiche s'affiche sans attendre, le lien sera là à la visite suivante. Au
   // plus une lecture par fenêtre (`veille_at`) ; sans la colonne (migration 034), rien.

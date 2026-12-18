@@ -66,11 +66,11 @@ export type OptionsSynchro = {
   limite?: number;
 };
 
-const norme = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const cleLieu = (d: unknown, c: unknown, k: unknown) => `${d}|${norme(c)}|${Math.round(Number(k))}`;
-const cleNom = (d: unknown, dep: unknown, n: unknown) => `${d}|${norme(dep)}|${norme(n).replace(/\d{4}$/, "")}`;
+export const norme = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+export const cleLieu = (d: unknown, c: unknown, k: unknown) => `${d}|${norme(c)}|${Math.round(Number(k))}`;
+export const cleNom = (d: unknown, dep: unknown, n: unknown) => `${d}|${norme(dep)}|${norme(n).replace(/\d{4}$/, "")}`;
 /** Même distance (à 0,5 km près), ou distance inconnue chez l'autre ligne. */
-const memeDistance = (a: unknown, b: unknown) => a == null || b == null || !Number.isFinite(Number(a)) || Math.abs(Number(a) - Number(b)) < 0.5;
+export const memeDistance = (a: unknown, b: unknown) => a == null || b == null || !Number.isFinite(Number(a)) || Math.abs(Number(a) - Number(b)) < 0.5;
 /** Les mots qui portent le nom d'une course (sans les mots de toutes les courses ni l'année). */
 const MOTS_COMMUNS = new Set(["trail", "trails", "course", "courses", "corrida", "foulee", "foulees", "nocturne", "edition", "running",
   "semi", "marathon", "ultra", "cross", "boucle", "boucles", "grand", "petit", "tour", "challenge", "classic"]);
@@ -85,7 +85,7 @@ export function nomProche(a: unknown, b: unknown): boolean {
   return false;
 }
 /** La table n'existe pas encore (migration 056 non exécutée) : Postgres 42P01, PostgREST PGRST205. */
-const tableAbsente = (e: { code?: string } | null) => e?.code === "42P01" || e?.code === "PGRST205";
+export const tableAbsente = (e: { code?: string } | null) => e?.code === "42P01" || e?.code === "PGRST205";
 
 /**
  * La commune d'un code postal (API Géo de l'État, Licence Ouverte) : son nom officiel et son centre.
@@ -105,7 +105,7 @@ export async function communeDuCodePostal(cp: string, ville: string, f: typeof f
   } catch { return null; }
 }
 
-async function lireDefaut(url: string): Promise<Lecture> {
+export async function lireDefaut(url: string): Promise<Lecture> {
   // robots.txt est lu une fois par origine (cache de lecturePolie) : `etatLecture` puis `lirePoliment`
   // ne le relisent pas. Un robots.txt illisible n'est pas un refus : la lecture est remise à demain.
   const etat = await etatLecture(url);
@@ -348,7 +348,7 @@ async function retirer(admin: SupabaseClient, aRetirer: string[], liensARetirer:
 }
 
 /** Toutes les lignes d'une lecture, par pages de 1 000 (PostgREST plafonne chaque réponse). */
-async function toutLire<T>(page: (de: number, a: number) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null; status: number }>):
+export async function toutLire<T>(page: (de: number, a: number) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null; status: number }>):
   Promise<{ lignes: T[] } | { erreur: string; passager: boolean }> {
   const lignes: T[] = [];
   for (let de = 0; ; de += 1000) {

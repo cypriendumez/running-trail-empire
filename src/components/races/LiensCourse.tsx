@@ -7,6 +7,7 @@ import { lienSortantPropre } from "@/lib/races/lienPropre";
 import { fillR } from "./racesI18n";
 import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 import { lienChronometrage, lienChronometrageDuLien, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrageLien";
+import { lienNextrun, lienNextrunDuLien, SOURCE_NEXTRUN } from "@/lib/races/nextrunLien";
 
 /**
  * Inscription, site officiel et classement d'une course — le même bloc dans la liste et sur
@@ -32,6 +33,10 @@ export function LiensCourse({ detail, course, d, couleur }: {
   // de leur lien) : mention « Source : Chronométrage.com » (accord du 14/12/2026), liste ET carte.
   const chronometrage =
     lienChronometrage((detail as { source_id?: unknown } | null | undefined)?.source_id) ?? lienChronometrageDuLien(insc?.url);
+  // Course reprise de NextRun, ou dont le bouton AFFICHÉ mène chez eux : mention « Source : NextRun »
+  // avec le lien vers leur site (accord du 17/12/2026), liste ET carte. Même règle que Chronométrage.com.
+  const nextrun =
+    lienNextrun((detail as { source_id?: unknown } | null | undefined)?.source_id) ?? lienNextrunDuLien(insc?.url);
   const libelle = insc && estLienTickRacePacevo(insc.url) ? d["reg.tickrace"] : insc?.sorte === "inscription" ? d["reg.inscription"] : insc?.sorte === "officiel" ? d["reg.officiel"] : insc?.sorte === "recherche" ? d["reg.chercher"] : d["register"];
   return (
     <div className="w-full space-y-2">
@@ -54,6 +59,12 @@ export function LiensCourse({ detail, course, d, couleur }: {
         <p className="text-center text-[11px] leading-relaxed text-zinc-500" data-source="chronometrage">
           {d["chronometrage.source"]}{" "}
           <a href={chronometrage} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">{SOURCE_CHRONOMETRAGE}</a>
+        </p>
+      )}
+      {nextrun && (
+        <p className="text-center text-[11px] leading-relaxed text-zinc-500" data-source="nextrun">
+          {d["nextrun.source"]}{" "}
+          <a href={nextrun} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">{SOURCE_NEXTRUN}</a>
         </p>
       )}
       {site && (

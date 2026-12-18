@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
+import { ligneNextrunExclue } from "@/lib/races/nextrunLien";
+import { mentionNextrun, lienNextrunDuLien, SOURCE_NEXTRUN } from "@/lib/races/nextrun";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { lienDesinscription } from "@/lib/newsletter/token";
@@ -210,15 +212,21 @@ async function envoyerLettre(req: Request, editionFournie: LectureEdition | null
       if (!nom) continue;
       // Course retirée à la demande de Chronométrage.com, encore en base : jamais dans la lettre.
       if (ligneChronometrageExclue(r)) continue;
+      // Course retirée à la demande de NextRun, encore en base : jamais dans la lettre non plus.
+      if (ligneNextrunExclue(r)) continue;
       const cle = `${nom.toLowerCase()}::${String(r.city ?? "").toLowerCase()}`;
       if (vues.has(cle)) continue;
       vues.add(cle);
       const tick = mentionTickRace(r);
       const chronoInscription = mentionChronometrage(r);
+      // NextRun (accord du 17/12/2026) : même règle que Chronométrage.com.
+      const nextrunInscription = mentionNextrun(r);
       const urlCourse = estLienTickRacePacevo(r.inscription_url) ? String(r.inscription_url)
-        : chronoInscription ?? (r.registration_url ? String(r.registration_url) : null);
+        : chronoInscription ?? nextrunInscription ?? (r.registration_url ? String(r.registration_url) : null);
       // Un lien Chronométrage.com AFFICHÉ porte toujours sa mention, d'où qu'il vienne.
       const chrono = chronoInscription ?? lienChronometrageDuLien(urlCourse);
+      // Un lien NextRun AFFICHÉ aussi.
+      const nextrun = nextrunInscription ?? lienNextrunDuLien(urlCourse);
       courses.push({
         nom,
         date: String(r.date),
@@ -228,7 +236,8 @@ async function envoyerLettre(req: Request, editionFournie: LectureEdition | null
         // par Chronométrage.com (course enrichie) passe devant le lien de l'autre source.
         url: urlCourse,
         // Mention promise à la source (TickRace ou Chronométrage.com, accords du 14/12/2026), avec son lien.
-        source: tick ? { nom: "TickRace", lien: tick.lien } : chrono ? { nom: SOURCE_CHRONOMETRAGE, lien: chrono } : null,
+        source: tick ? { nom: "TickRace", lien: tick.lien } : chrono ? { nom: SOURCE_CHRONOMETRAGE, lien: chrono }
+          : nextrun ? { nom: SOURCE_NEXTRUN, lien: nextrun } : null,
       });
       if (courses.length >= 6) break;
     }

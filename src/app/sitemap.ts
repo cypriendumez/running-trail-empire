@@ -1,6 +1,7 @@
 import { dateFrancaise } from "@/lib/time/dateFrancaise";
 import type { MetadataRoute } from "next";
 import { sansCoursesExclues } from "@/lib/races/chronometrageLien";
+import { sansCoursesNextrunExclues } from "@/lib/races/nextrunLien";
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jourFrance } from "@/lib/races/jourFrance";
@@ -63,12 +64,12 @@ const adressesCourses = unstable_cache(async (): Promise<{ datees: string[]; san
   const parcourir = async (datee: boolean): Promise<Ligne[]> => {
     const filtre = <T extends { gte: (c: string, v: string) => T; lt: (c: string, v: string) => T }>(q: T) =>
       datee ? q.gte("date", auj).lt("date", DATE_INCONNUE) : q.gte("date", DATE_INCONNUE);
-    const { count, error: eCompte } = await filtre(sansCoursesExclues(sb.from("races").select("id", { count: "exact", head: true })).not("registration_url", "is", null));
+    const { count, error: eCompte } = await filtre(sansCoursesNextrunExclues(sansCoursesExclues(sb.from("races").select("id", { count: "exact", head: true }))).not("registration_url", "is", null));
     if (eCompte) throw new Error(eCompte.message);
     if (!count) return [];
     const debuts = Array.from({ length: Math.ceil(Math.min(count, MAX_SITEMAP) / PAS) }, (_, i) => i * PAS);
     const lots = await Promise.all(debuts.map(async (debut) => {
-      const { data, error } = await filtre(sansCoursesExclues(sb.from("races").select("id,name,city,distance_km,region,date"))
+      const { data, error } = await filtre(sansCoursesNextrunExclues(sansCoursesExclues(sb.from("races").select("id,name,city,distance_km,region,date")))
         .not("registration_url", "is", null)
         .order("date", { ascending: true }).order("id", { ascending: true })
         .range(debut, debut + PAS - 1));
