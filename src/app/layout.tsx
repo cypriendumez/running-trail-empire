@@ -8,6 +8,7 @@ import { ErrorReporter } from "@/components/ErrorReporter";
 import { Visite } from "@/components/Visite";
 import { LanguageProvider } from "@/lib/i18n/LanguageProvider";
 import { getPublicLang } from "@/lib/i18n/serverLang";
+import { META_PUBLIQUES } from "@/lib/i18n/metaPubliques";
 import { PwaClient } from "@/components/pwa/PwaClient";
 import { SITE_URL, TITRE_ACCUEIL } from "@/lib/brand/entite";
 import { CLE_SESSION_LANCEMENT } from "@/lib/ui/lancement";
@@ -18,7 +19,7 @@ import { estAppliNativeUA } from "@/lib/natif/appli";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const anton = Anton({ subsets: ["latin"], weight: "400", variable: "--font-anton", display: "swap" });
 
-export const metadata: Metadata = {
+const METADONNEES_DE_BASE: Metadata = {
   /**
    * ⚠️ SANS `metadataBase`, NEXT DEVINAIT LE DOMAINE — ET SE TROMPAIT. L'image de partage de
    * chaque page partait en `https://pacevo.app/opengraph-image` (constaté le 08/11/2026 dans
@@ -37,8 +38,7 @@ export const metadata: Metadata = {
   },
   // La marque en tête : c'est la ligne que Google affiche sous le titre, et elle doit dire
   // à la fois QUI (Pacevo) et QUOI (coach de course et de trail), puis ce que l'app FAIT.
-  description:
-    "Pacevo, coach de running et de trail. Ta montre mesure déjà tout : VFC, sommeil, charge, allures. Pacevo en fait une séance recalculée à chaque synchronisation.",
+  // La description vient de `META_PUBLIQUES.accueil` (generateMetadata, plus bas), dans la langue du visiteur.
   /**
    * ⚠️ LE JETON DE VÉRIFICATION SE POSE SUR L'HÉBERGEMENT, PAS DANS LE CODE. La Search
    * Console de Google exige de prouver qu'on possède le domaine ; la méthode la plus
@@ -66,19 +66,31 @@ export const metadata: Metadata = {
     locale: "fr_FR",
     url: process.env.NEXT_PUBLIC_APP_URL,
     title: "Pacevo — Pace Your Evolution",
-    // « L'application hégémonique du running et du trail » : une affirmation que rien ne
-    // soutient, servie à chaque partage de lien. Remplacée par ce que fait le produit.
-    description: "Ta montre mesure déjà tout : VFC, sommeil, charge, allures. Pacevo en fait une séance — durée, intensité, récupération — recalculée à chaque synchronisation.",
     siteName: "Pacevo",
   },
   twitter: {
     card: "summary_large_image",
     title: "Pacevo — Pace Your Evolution",
-    // « L'application hégémonique du running et du trail » : une affirmation que rien ne
-    // soutient, servie à chaque partage de lien. Remplacée par ce que fait le produit.
-    description: "Ta montre mesure déjà tout : VFC, sommeil, charge, allures. Pacevo en fait une séance — durée, intensité, récupération — recalculée à chaque synchronisation.",
   },
 };
+
+/**
+ * LE TITRE, LA DESCRIPTION ET L'APERÇU DE PARTAGE DANS LA LANGUE DU VISITEUR (18/12/2026).
+ * Ils restaient en français pour tout le monde (audit du 18/12/2026). Le layout est déjà
+ * dynamique (`force-dynamic`) et lit déjà la langue : la lire ici ne coûte rien de plus.
+ */
+const LOCALE_OG: Record<string, string> = { fr: "fr_FR", en: "en_GB", de: "de_DE", es: "es_ES", pt: "pt_PT" };
+export async function generateMetadata(): Promise<Metadata> {
+  const lang = await getPublicLang();
+  const m = META_PUBLIQUES.accueil[lang] ?? META_PUBLIQUES.accueil.fr;
+  return {
+    ...METADONNEES_DE_BASE,
+    title: { default: m.title, template: "%s | Pacevo" },
+    description: m.description,
+    openGraph: { ...METADONNEES_DE_BASE.openGraph, locale: LOCALE_OG[lang] ?? "fr_FR", description: m.description },
+    twitter: { ...METADONNEES_DE_BASE.twitter, description: m.description },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: [

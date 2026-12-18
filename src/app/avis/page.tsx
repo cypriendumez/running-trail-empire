@@ -10,6 +10,7 @@ import { TYPE_AVIS, litAvis } from "@/lib/avis/store";
 import { AvisForm } from "@/components/avis/AvisForm";
 import { AvisListe } from "@/components/avis/AvisListe";
 import type { Lang } from "@/lib/i18n/translations";
+import { metaPublique } from "@/lib/i18n/metaPubliques";
 
 /**
  * LA PAGE AVIS, VIDÉE DE SES FAUX AVIS — 21/08/2026.
@@ -98,11 +99,8 @@ export const dynamic = "force-dynamic";
 // ⚠️ SANS DESCRIPTION NI CANONIQUE, la page reprenait celles de l'accueil (constaté le
 // 08/11/2026 dans le HTML servi) : deux pages avec la même description, c'est une de trop
 // pour un moteur qui cherche encore à quoi correspond le nom « Pacevo ».
-export const metadata = {
-  title: "Avis",
-  description: "Les avis laissés par les coureurs qui utilisent Pacevo, coach de running et de trail.",
-  alternates: { canonical: "/avis" },
-};
+// Titre et description dans la langue du visiteur (18/12/2026, `lib/i18n/metaPubliques`).
+export const generateMetadata = metaPublique("avis", "/avis");
 
 export default async function AvisPage() {
   const lang = await getPublicLang();

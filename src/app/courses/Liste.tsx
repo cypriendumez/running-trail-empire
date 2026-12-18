@@ -56,7 +56,7 @@ export function Liste({
                     sur un téléphone. */}
                 <Link href={`/courses/${slugCourse(c)}`}
                   className="flex flex-col gap-0.5 px-5 py-3.5 hover:bg-zinc-50 sm:flex-row sm:items-baseline sm:gap-4">
-                  <span className="text-sm text-zinc-500 sm:w-32 sm:flex-shrink-0">{dateEnClair(String(c.date))}</span>
+                  <span className="text-sm text-zinc-500 sm:w-32 sm:flex-shrink-0">{dateEnClair(String(c.date), lang)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-zinc-900 sm:truncate">{nomAffichable(c.name)}</span>
                     <span className="block text-sm text-zinc-500 sm:truncate">

@@ -1,15 +1,12 @@
-import type { Metadata } from "next";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { getPublicLang } from "@/lib/i18n/serverLang";
 import type { Lang } from "@/lib/i18n/translations";
 import { EDITEUR, PAYS_EDITEUR } from "@/lib/brand/editeur";
+import { metaPublique } from "@/lib/i18n/metaPubliques";
 
-export const metadata: Metadata = {
-  title: "Contact",
-  description: "Une question, un bug, une suggestion ? Contacte l'équipe de Pacevo.",
-  alternates: { canonical: "/contact" },
-};
+// Titre et description dans la langue du visiteur (18/12/2026, `lib/i18n/metaPubliques`).
+export const generateMetadata = metaPublique("contact", "/contact");
 
 const C: Record<Lang, { title: string; sla: string; intro: string; email: string; write: string; editor: string; rgpdA: string; privacy: string; rgpdB: string; legal: string; rgpdC: string; sujet: string }> = {
   fr: { title: "Contact", sla: "On répond généralement sous 48 h ouvrées.", intro: "Une question sur ton entraînement, un bug à signaler, une idée de fonctionnalité, une demande presse ou un partenariat ? Écris-nous, on lit tout.", email: "E-mail", write: "Écrire un e-mail →", editor: "Éditeur", rgpdA: "Pour les questions de données personnelles (accès, rectification, suppression), consulte notre ", privacy: "politique de confidentialité", rgpdB: ". Pour les informations légales, vois les ", legal: "mentions légales", rgpdC: ".", sujet: "Contact — Pacevo" },

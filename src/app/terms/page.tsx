@@ -1,11 +1,8 @@
-import type { Metadata } from "next";
 import { LegalContent } from "@/components/legal/LegalContent";
+import { metaPublique } from "@/lib/i18n/metaPubliques";
 
-export const metadata: Metadata = {
-  title: "Conditions générales (CGU / CGV)",
-  description: "Conditions générales d'utilisation et de vente de Pacevo.",
-  alternates: { canonical: "/terms" },
-};
+// Titre et description dans la langue du visiteur (18/12/2026, `lib/i18n/metaPubliques`).
+export const generateMetadata = metaPublique("terms", "/terms");
 
 // Page PUBLIQUE (CGU + conditions d'abonnement). ⚠️ Adapte les montants/durées (dans legalI18n.ts) à ton offre réelle.
 export default function TermsPage() {

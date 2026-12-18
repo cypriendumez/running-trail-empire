@@ -71,6 +71,8 @@ export async function titrePage(page: PageTitree): Promise<string> {
 }
 
 /** À exporter tel quel : `export const generateMetadata = metadataTitre("sante");` */
-export function metadataTitre(page: PageTitree): () => Promise<Metadata> {
-  return async () => ({ title: await titrePage(page) });
+export function metadataTitre(page: PageTitree, o: { horsMoteurs?: boolean } = {}): () => Promise<Metadata> {
+  // `horsMoteurs` : une page sans rien à trouver dans Google (connexion, inscription, mot de
+  // passe) n'y figure pas. Avant le 18/12/2026, elles y étaient, sans canonique ni noindex.
+  return async () => ({ title: await titrePage(page), ...(o.horsMoteurs ? { robots: { index: false, follow: true } } : {}) });
 }
