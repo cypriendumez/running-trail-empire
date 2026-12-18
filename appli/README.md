@@ -266,8 +266,9 @@ Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyan
   `src/lib/push/natif.ts` → jeton gardé par `/api/push/natif` dans `push_natifs` → envoi à
   Apple par `src/lib/push/apns.ts`, appelé par `envoyerPush` (aujourd'hui pour « plan prêt »
   seulement). Il faut encore : la capacité Push Notifications sur l'identifiant de l'appli, la
-  clé APNs et les variables `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_P8` sur Vercel, la table
-  (`supabase/migrations/050_push_natifs.sql`, à exécuter à la main). TestFlight et l'App Store
+  clé APNs et les variables `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_P8` sur Vercel (la table
+  `push_natifs`, `supabase/migrations/050_push_natifs.sql`, existe : exécutée par Cyprien le
+  03/12/2026). TestFlight et l'App Store
   utilisent l'environnement de production d'Apple ; `APNS_ENV=sandbox` seulement pour une
   construction installée depuis Xcode. Pari du flux : l'archive non signée reçoit le droit
   `aps-environment` par une signature locale, contrôlée ; l'export le garde-t-il ? À voir à
@@ -307,8 +308,9 @@ Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyan
 
 ## Suite du chantier
 
-1. Première compilation réelle : le contrôle du flux GitHub, qui part à la pull request apportant
-   ce dossier. Corriger ce qu'il révèle, regarder ses captures.
+1. Première compilation réelle : faite. Le contrôle du flux GitHub (compilation, lancement dans un
+   simulateur d'iPhone) est au vert depuis le 03/12/2026, dernier passage le 17/12/2026. Il
+   repart à chaque pull request qui touche l'appli : regarder ses captures.
 2. Compte Apple Developer de particulier (choix du 03/12/2026 ; règle 5.1.1(ix) et rendez-vous
    avec Apple avant de soumettre : `store/fiche-app-store.md`, section 1). Puis fiche de l'app,
    demande d'accès à l'API et clé d'API App Store Connect, fusion du flux dans main, premier
