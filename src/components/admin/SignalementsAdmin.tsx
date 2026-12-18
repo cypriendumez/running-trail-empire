@@ -118,7 +118,7 @@ export function SignalementsAdmin({ initial, indisponible, initialIa = [], indis
                   <div className="mt-3 rounded-xl bg-zinc-50 px-3 py-2 text-sm text-zinc-800">
                     {s.etatContenu === "present" && s.type === "photo" && s.apercu?.startsWith("photo : /api/seance/photo?id=") ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <a href={s.apercu.slice(8)} target="_blank" rel="noopener noreferrer"><img src={s.apercu.slice(8)} alt="Photo signalée" className="max-h-56 rounded-lg" /></a>
+                      <a href={s.apercu.slice(8)}><img src={s.apercu.slice(8)} alt="Photo signalée" className="max-h-56 rounded-lg" /></a>
                     ) : s.etatContenu === "present" ? (s.apercu ?? "(sans texte : photo ou séance seule)")
                       : s.etatContenu === "supprime" ? <em className="text-zinc-500">Contenu supprimé depuis le signalement.</em>
                       : <em className="text-amber-700">Contenu illisible pour l&apos;instant (panne) : recharger.</em>}
