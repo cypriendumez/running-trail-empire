@@ -3,6 +3,7 @@ import { fetchIntervals } from "@/lib/intervals/limite";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
+import { contexteSansPrenom } from "@/lib/ai/sansPrenom";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -83,7 +84,6 @@ export async function POST(req: NextRequest) {
       // Keep only last N sessions
       icuActivities = all.slice(0, sessions).map((a: any) => ({
         date: a.start_date_local?.split("T")[0],
-        name: a.name,
         type: a.type,
         distance_km: a.distance ? +(a.distance / 1000).toFixed(2) : null,
         duration_min: a.moving_time ? Math.round(a.moving_time / 60) : null,
@@ -147,14 +147,14 @@ export async function POST(req: NextRequest) {
   const daysSinceLast = recentDates[0] ? Math.floor((Date.now() - new Date(recentDates[0]).getTime()) / 86400000) : null;
   const restDays7 = Math.max(0, 7 - new Set(recentDates.filter((d) => Date.now() - new Date(d).getTime() <= 7 * 86400000)).size);
 
-  // Le prénom seul (premier mot du profil) part au modèle, comme pour le coureur (06/12/2026).
-  const prenom = String(profile?.full_name ?? "").trim().split(/\s+/)[0] || null;
+  // ⚠️ NI PRÉNOM NI NOM D'ACTIVITÉ À L'IA (audit App Store, 17/12/2026) : « l'athlète » suffit à
+  // l'invite, et le nom libre d'une sortie (« footing avec Julie », « kiné genou ») peut nommer
+  // un tiers ou dire la santé. Seul le TYPE de séance part.
   const athleteData = {
     data_source: icuSource ? "intervals.icu (temps réel)" : "supabase (synchronisé)",
     objectif_course: objTxt,
     repos: { jours_depuis_derniere_seance: daysSinceLast, jours_sans_courir_7j: restDays7 },
     profile: {
-      name: prenom,
       age: profile?.age,
       gender: profile?.gender,
       weight_kg: profile?.weight_kg,
@@ -204,7 +204,7 @@ export async function POST(req: NextRequest) {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY ?? "" },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de plan "${planType}" pour ${prenom || "l'athlète"}, que l'éditeur de Pacevo enverra. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme un coach, un entraîneur ou une personne. Tu appliques les connaissances d'un entraîneur de trail chevronné.\n\nANALYSE (basée sur données ${athleteData.data_source}):\n${JSON.stringify(analysis, null, 2)}\n\nPROFIL:\n- VMA: ${(vmaEff === undefined ? "illisible" : vmaEff == null ? "inconnue (à mesurer : aucun test valable ni effort retenu)" : `${vmaEff} km/h`)} | FC max: ${baseline?.max_hr ?? "?"}bpm | FC repos: ${baseline?.resting_hr ?? "?"}bpm | Mode: ${profile?.mode}${coachNote ? `\n\nNOTE DE L'ÉDITEUR: ${coachNote}` : ""}\n\n🎯 OBJECTIF: ${objTxt}\n→ S'il y a une course cible : ajuste CHAQUE séance vers elle (allure/distance spécifiques, terrain) et affûtage si elle approche. SINON : progression GLOBALE (base aérobie + VMA/seuil progressifs) selon le profil, l'historique et la récupération.\n→ RESPECTE la « STRUCTURE CIBLE DE LA SEMAINE » du contexte (le NOMBRE de séances de qualité indiqué). Le 80/20 est une répartition du VOLUME (temps), PAS du nombre de séances : un objectif chrono garde ≥ 2 séances de qualité spécifique/semaine (VMA + seuil/allure objectif). Ne propose JAMAIS une semaine quasi 100 % footing — ça sous-entraîne. 3-8 j sans courir ≠ désentraînement : 1 footing de reprise puis on enchaîne la qualité.\n\n⏸️ REPOS RÉCENT: ${daysSinceLast ?? "?"} j depuis la dernière séance, ${restDays7} j sans courir sur 7j${daysSinceLast != null && daysSinceLast >= 3 ? " → REPRISE progressive, pas de grosse séance d'emblée" : ""}.${ctx ? `\n\nCONTEXTE APPROFONDI (analyse-le pour personnaliser, pioche dans la palette) :\n${ctx.text}` : ""}\n\nSTRUCTURE OBLIGATOIRE:\n**Bilan** : 2-3 phrases sur les séances analysées (cite des chiffres réels)\n**Plan semaine — "${planType}"** :\n- Lundi : [type] [durée] [intensité] [allure/FC cible]\n- Mardi : ...\n- (tous les jours)\n**Point clé** : 1 conseil technique prioritaire\n\nTon : direct et exigeant, sans jamais te faire passer pour une personne ni pour un coach. 300 mots max.` }] }],
+      contents: [{ role: "user", parts: [{ text: `Tu es une IA (Gemini, de Google) qui rédige un BROUILLON de plan "${planType}" pour l'athlète, que l'éditeur de Pacevo enverra. Tu n'écris jamais au nom d'un humain : ne te présente jamais comme un coach, un entraîneur ou une personne. Tu appliques les connaissances d'un entraîneur de trail chevronné.\n\nANALYSE (basée sur données ${athleteData.data_source}):\n${JSON.stringify(analysis, null, 2)}\n\nPROFIL:\n- VMA: ${(vmaEff === undefined ? "illisible" : vmaEff == null ? "inconnue (à mesurer : aucun test valable ni effort retenu)" : `${vmaEff} km/h`)} | FC max: ${baseline?.max_hr ?? "?"}bpm | FC repos: ${baseline?.resting_hr ?? "?"}bpm | Mode: ${profile?.mode}${coachNote ? `\n\nNOTE DE L'ÉDITEUR: ${coachNote}` : ""}\n\n🎯 OBJECTIF: ${objTxt}\n→ S'il y a une course cible : ajuste CHAQUE séance vers elle (allure/distance spécifiques, terrain) et affûtage si elle approche. SINON : progression GLOBALE (base aérobie + VMA/seuil progressifs) selon le profil, l'historique et la récupération.\n→ RESPECTE la « STRUCTURE CIBLE DE LA SEMAINE » du contexte (le NOMBRE de séances de qualité indiqué). Le 80/20 est une répartition du VOLUME (temps), PAS du nombre de séances : un objectif chrono garde ≥ 2 séances de qualité spécifique/semaine (VMA + seuil/allure objectif). Ne propose JAMAIS une semaine quasi 100 % footing — ça sous-entraîne. 3-8 j sans courir ≠ désentraînement : 1 footing de reprise puis on enchaîne la qualité.\n\n⏸️ REPOS RÉCENT: ${daysSinceLast ?? "?"} j depuis la dernière séance, ${restDays7} j sans courir sur 7j${daysSinceLast != null && daysSinceLast >= 3 ? " → REPRISE progressive, pas de grosse séance d'emblée" : ""}.${ctx ? `\n\nCONTEXTE APPROFONDI (analyse-le pour personnaliser, pioche dans la palette) :\n${contexteSansPrenom(ctx.text)}` : ""}\n\nSTRUCTURE OBLIGATOIRE:\n**Bilan** : 2-3 phrases sur les séances analysées (cite des chiffres réels)\n**Plan semaine — "${planType}"** :\n- Lundi : [type] [durée] [intensité] [allure/FC cible]\n- Mardi : ...\n- (tous les jours)\n**Point clé** : 1 conseil technique prioritaire\n\nTon : direct et exigeant, sans jamais te faire passer pour une personne ni pour un coach. 300 mots max.` }] }],
       generationConfig: { temperature: 0.6, maxOutputTokens: 1200 },
     }),
   });

@@ -108,10 +108,15 @@ export default function LoginPage() {
     const brut = message.toLowerCase();
     if (brut.includes("not confirmed")) return { cas: "a_confirmer" };
     if (brut.includes("invalid")) {
+      // ⚠️ UN JETON CAPTCHA NEUF (17/12/2026) : la route l'exige (énumération des comptes), et celui
+      // de la connexion vient d'être consommé par GoTrue. Sans jeton : le message générique, rien de plus.
+      const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, null, C) : null;
+      if (CLE_TURNSTILE && !jeton) return { cas: "message", texte: messageErreurConnexion(message, L) };
       const r = await fetch("/api/auth/statut", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, ...(jeton ? { captcha: jeton } : {}) }),
       }).catch(() => null);
+      widget.current?.reinitialiser();
       if (r?.status === 429) return { cas: "message", texte: L.errRate };
       const s = r?.ok ? ((await r.json().catch(() => null)) as StatutCompte | null) : null;
       if (s?.compte === "aucun") return { cas: "aucun_compte" };

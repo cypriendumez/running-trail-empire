@@ -12,7 +12,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { AUTH } from "@/components/auth/authI18n";
 import { BoutonsOAuth } from "@/components/auth/BoutonsOAuth";
 import { AideCompte, type Situation } from "@/components/auth/AideCompte";
-import type { Methode, StatutCompte } from "@/lib/auth/statut";
+import type { Methode } from "@/lib/auth/statut";
 import { memoriserEmail, reprendreEmail } from "@/lib/auth/emailMemorise";
 import { COOKIE_ACCORD, VERSION_CONSENTEMENT } from "@/lib/auth/consentement";
 import { CasesAccord } from "@/components/auth/CasesAccord";
@@ -76,21 +76,11 @@ export default function SignupPage() {
     if (field === "email") { setDomaineMort(null); setAide(null); }
   }
 
-  /**
-   * Dès qu'on quitte le champ e-mail : cette adresse a-t-elle déjà un compte ? Comme les
-   * applications courantes, on le dit AVANT que la personne remplisse ses mots de passe.
-   * Au mieux de nos moyens : si la question échoue, l'envoi du formulaire tranchera.
-   */
-  async function verifierAdresse() {
-    const adresse = form.email.trim();
-    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(adresse)) return;
-    const r = await fetch("/api/auth/statut", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: adresse }),
-    }).catch(() => null);
-    const s = r?.ok ? ((await r.json().catch(() => null)) as StatutCompte | null) : null;
-    if (s?.compte === "actif") setAide({ cas: "compte_existant", methodes: s.methodes });
-  }
+  // ⚠️ PLUS DE QUESTION « CETTE ADRESSE A-T-ELLE UN COMPTE ? » À LA SORTIE DU CHAMP (audit App Store
+  // et RGPD, 17/12/2026) : n'importe qui tapait une adresse et apprenait, sans mot de passe ni
+  // CAPTCHA, si elle avait un compte Pacevo (énumération des comptes). L'aide « compte existant »
+  // arrive désormais APRÈS l'envoi du formulaire (CAPTCHA, mots de passe) : la route d'inscription
+  // répond `compte_existant`, plus bas. La connexion, elle, ne demande le statut qu'après un échec.
 
   /** « Continuer avec Google » crée un compte : les deux cases d'accord sont exigées d'abord. */
   function accordDonne(): boolean {
@@ -245,7 +235,7 @@ export default function SignupPage() {
           </div>
           <div>
             <label htmlFor={`${cid}-email`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.email}</label>
-            <input id={`${cid}-email`} type="email" value={form.email} onChange={(e) => update("email", e.target.value)} onBlur={verifierAdresse} placeholder={t("auth.emailPh")} autoComplete="email" required aria-invalid={domaineMort || aide ? true : undefined} aria-describedby={domaineMort ? `${cid}-email-erreur` : aide ? `${cid}-email-compte` : undefined} className={inputCls} />
+            <input id={`${cid}-email`} type="email" value={form.email} onChange={(e) => update("email", e.target.value)} placeholder={t("auth.emailPh")} autoComplete="email" required aria-invalid={domaineMort || aide ? true : undefined} aria-describedby={domaineMort ? `${cid}-email-erreur` : aide ? `${cid}-email-compte` : undefined} className={inputCls} />
             {aide && <AideCompte id={`${cid}-email-compte`} situation={aide} email={form.email} lang={lang} />}
             {domaineMort && (
               <p id={`${cid}-email-erreur`} role="alert" className="mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">

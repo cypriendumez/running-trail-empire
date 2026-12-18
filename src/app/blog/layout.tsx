@@ -10,7 +10,7 @@ import type { Metadata } from "next";
  */
 export const metadata: Metadata = {
   title: "Conseils course à pied et trail",
-  description: "Entraînement, allures, blessures, matériel : les articles de Pacevo pour progresser sans se blesser.",
+  description: "Entraînement, allures, blessures, matériel : les articles de Pacevo pour progresser en limitant le risque de blessure.",
   // Héritée par /blog/<article> SAUF que chaque article déclare la sienne (generateMetadata).
   alternates: { canonical: "/blog" },
 };

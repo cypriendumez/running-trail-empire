@@ -47,7 +47,7 @@ export const TB: Record<string, Record<string, string>> = {
     "t.flyHint": "Survole la zone — les sentiers balisés apparaissent en couleur.",
     "t.focusHint": "Zone centrée — trace ton parcours ici.",
     "t.geoUnavailable": "Géolocalisation indisponible sur cet appareil.", "t.gpsDenied": "Position GPS refusée ou indisponible.",
-    "t.shareCopied": "Lien de suivi copié ! Envoie-le à qui tu veux", "t.shareLink": "Lien de suivi : {link}",
+    "t.shareImpossible": "Lien de suivi impossible à créer sur ce navigateur : mets-le à jour ou utilise l'application.", "t.shareCopied": "Lien de suivi copié ! Envoie-le à qui tu veux", "t.shareLink": "Lien de suivi : {link}",
   },
   en: {
     "tiroirOuvrir": "Show routes", "tiroirFermer": "Hide routes", "parcoursRecherche": "Search a route, a town…", "parcoursPlus": "Show more routes", "parcoursTotal": "{n} routes",
@@ -89,7 +89,7 @@ export const TB: Record<string, Record<string, string>> = {
     "t.flyHint": "Hover over the area — waymarked trails appear in colour.",
     "t.focusHint": "Area centred — draw your route here.",
     "t.geoUnavailable": "Geolocation unavailable on this device.", "t.gpsDenied": "GPS position denied or unavailable.",
-    "t.shareCopied": "Tracking link copied! Send it to whoever you like", "t.shareLink": "Tracking link: {link}",
+    "t.shareImpossible": "This browser cannot create a tracking link: update it or use the app.", "t.shareCopied": "Tracking link copied! Send it to whoever you like", "t.shareLink": "Tracking link: {link}",
   },
   de: {
     "tiroirOuvrir": "Strecken anzeigen", "tiroirFermer": "Strecken ausblenden", "parcoursRecherche": "Strecke oder Ort suchen…", "parcoursPlus": "Mehr Strecken anzeigen", "parcoursTotal": "{n} Strecken",
@@ -131,7 +131,7 @@ export const TB: Record<string, Record<string, string>> = {
     "t.flyHint": "Fahr über das Gebiet — markierte Wege erscheinen farbig.",
     "t.focusHint": "Gebiet zentriert — zeichne hier deine Strecke.",
     "t.geoUnavailable": "Standortbestimmung auf diesem Gerät nicht verfügbar.", "t.gpsDenied": "GPS-Position abgelehnt oder nicht verfügbar.",
-    "t.shareCopied": "Tracking-Link kopiert! Schick ihn, wem du willst", "t.shareLink": "Tracking-Link: {link}",
+    "t.shareImpossible": "Dieser Browser kann keinen Tracking-Link erstellen: Aktualisiere ihn oder nutze die App.", "t.shareCopied": "Tracking-Link kopiert! Schick ihn, wem du willst", "t.shareLink": "Tracking-Link: {link}",
   },
   es: {
     "tiroirOuvrir": "Mostrar rutas", "tiroirFermer": "Ocultar rutas", "parcoursRecherche": "Buscar una ruta, una ciudad…", "parcoursPlus": "Mostrar más rutas", "parcoursTotal": "{n} rutas",
@@ -173,7 +173,7 @@ export const TB: Record<string, Record<string, string>> = {
     "t.flyHint": "Pasa por encima de la zona — los senderos balizados aparecen en color.",
     "t.focusHint": "Zona centrada — traza tu ruta aquí.",
     "t.geoUnavailable": "Geolocalización no disponible en este dispositivo.", "t.gpsDenied": "Posición GPS denegada o no disponible.",
-    "t.shareCopied": "¡Enlace de seguimiento copiado! Envíalo a quien quieras", "t.shareLink": "Enlace de seguimiento: {link}",
+    "t.shareImpossible": "Este navegador no puede crear un enlace de seguimiento: actualízalo o usa la aplicación.", "t.shareCopied": "¡Enlace de seguimiento copiado! Envíalo a quien quieras", "t.shareLink": "Enlace de seguimiento: {link}",
   },
   pt: {
     "tiroirOuvrir": "Mostrar percursos", "tiroirFermer": "Ocultar percursos", "parcoursRecherche": "Procurar um percurso, uma cidade…", "parcoursPlus": "Mostrar mais percursos", "parcoursTotal": "{n} percursos",
@@ -215,6 +215,6 @@ export const TB: Record<string, Record<string, string>> = {
     "t.flyHint": "Passa por cima da zona — os trilhos sinalizados aparecem a cores.",
     "t.focusHint": "Zona centrada — traça aqui o teu percurso.",
     "t.geoUnavailable": "Geolocalização indisponível neste dispositivo.", "t.gpsDenied": "Posição GPS recusada ou indisponível.",
-    "t.shareCopied": "Link de seguimento copiado! Envia-o a quem quiseres", "t.shareLink": "Link de seguimento: {link}",
+    "t.shareImpossible": "Este navegador não consegue criar um link de seguimento: atualiza-o ou usa a aplicação.", "t.shareCopied": "Link de seguimento copiado! Envia-o a quem quiseres", "t.shareLink": "Link de seguimento: {link}",
   },
 };
