@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Flag, Timer, Thermometer, Droplets, Flame, Moon, Lock } from "lucide-react";
 import { formatDateCivile } from "@/lib/time/fuseau";
-import { temps, type PackJourJ } from "@/lib/coach/jourJ";
+import { temps, penaliteChaleurCourse, type PackJourJ } from "@/lib/coach/jourJ";
 import { GAIN_GENERIQUE_SEMAINE } from "@/lib/running/progression";
 import type { TextesJourJ } from "@/lib/coach/jourJI18n";
 
@@ -142,7 +142,11 @@ export function PackJourJVue({ pack, t, lang, nom, date, joursRestants, dplusM }
         ) : (
           <p className="mt-2 text-sm leading-relaxed text-zinc-600">{t.meteoTrail}</p>
         )}
-        <p className="mt-2 text-xs leading-relaxed text-zinc-500">{t.chaleur}</p>
+        {/* La mise en garde sur la chaleur ne s'affiche que si elle peut servir : sans prévision, ou quand la
+            prévision du jour J coûte vraiment de l'allure. À 11 °C, elle contredisait la carte (18/12/2026). */}
+        {(!pack.meteo.prevue || penaliteChaleurCourse(pack.meteo.prevue.tempC, pack.meteo.prevue.humidite) > 0) && (
+          <p className="mt-2 text-xs leading-relaxed text-zinc-500">{t.chaleur}</p>
+        )}
       </section>
 
       <section className={carte}>

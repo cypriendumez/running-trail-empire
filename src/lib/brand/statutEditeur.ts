@@ -40,6 +40,23 @@ export function statutEditeur(env: Record<string, string | undefined> = process.
 }
 
 /**
+ * LE STATUT DANS LA LANGUE DE LA PAGE (audit du 18/12/2026).
+ *
+ * `EDITEUR_STATUT` sert les cinq langues avec UNE valeur : l'éditeur l'a écrite en français
+ * puis en anglais, séparés par « / ». La page française affichait les deux moitiés, anglais
+ * compris. Ici : la moitié française pour le français, l'anglaise pour les autres langues.
+ * Une valeur sans « / » (ou le repère à compléter) passe telle quelle. Rien ne change pour la
+ * vente : `sirenEditeur` lit toujours la valeur entière.
+ */
+export function statutEditeurPourLangue(lang: string, env: Record<string, string | undefined> = process.env): string {
+  const v = statutEditeur(env);
+  if (v === STATUT_A_COMPLETER) return v;
+  const moities = v.split(" / ").map((m) => m.trim()).filter(Boolean);
+  if (moities.length !== 2) return v;
+  return lang === "fr" ? moities[0] : moities[1];
+}
+
+/**
  * LE N° SIREN PUBLIÉ DANS LE STATUT — ou `null` tant qu'il n'y en a pas de plausible.
  *
  * ⚠️ IL OUVRE LA VENTE (`lib/billing/vente`, audit du 30/11/2026, B1). Encaisser avant
