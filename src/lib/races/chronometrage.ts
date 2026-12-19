@@ -118,7 +118,7 @@ export function evenementDeFiche(html: string): EvenementFiche | null {
 // ─── Des faits aux lignes `races` ─────────────────────────────────────────────────
 
 /** Ce qui n'est pas une course à pied à préparer : enfants, marche, vélo, relais, canicross… */
-const PAS_UNE_COURSE = /enfant|\bkids?\b|jeune|poussin|benjamin|minime|[ée]veil|\bbaby|\bmini\b|marche|rando|nordique|v[ée]lo|\bvtt\b|cyclo|\bbike|relais|\brelai\b|\bduo\b|[ée]quipe|canicross|natation|\bswim|triathlon|duathlon|b[ée]n[ée]vole|\brepas\b|t-?shirt|\boption|\bdon\b|navette|parking|\blocation|\bpuce/i;
+export const PAS_UNE_COURSE = /enfant|\bkids?\b|jeune|poussin|benjamin|minime|[ée]veil|\bbaby|\bmini\b|marche|rando|nordique|v[ée]lo|\bvtt\b|cyclo|\bbike|relais|\brelai\b|\bduo\b|[ée]quipe|canicross|natation|\bswim|triathlon|duathlon|b[ée]n[ée]vole|\brepas\b|t-?shirt|\boption|\bdon\b|navette|parking|\blocation|\bpuce/i;
 
 /** La distance d'un titre d'épreuve (« 12KM », « Trail 30 km », « 21,1 km »), ou `null`. */
 export function kmDuTitre(titre: string): number | null {

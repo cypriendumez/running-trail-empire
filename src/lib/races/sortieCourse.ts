@@ -17,6 +17,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { lienInscription } from "@/lib/races/liensCourse";
 import { estRobot } from "@/lib/visites/empreinte";
 import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
+import { ligneNextrunExclue } from "@/lib/races/nextrunLien";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { causeStable } from "@/lib/journal/echecServeur";
 import { mentionsDeLaCourse, sourceCreditee, clicVersLaSource, UUID, type SourceSuivie } from "@/lib/races/sourcesSuivies";
@@ -101,6 +102,8 @@ export type DependancesVue = {
   estEditeur: () => Promise<boolean>;
   journaliser: Journal;
   exclues?: readonly string[];
+  /** Liste d'exclusion NextRun (tests) ; par défaut `NEXTRUN_EXCLUES`. */
+  exclusNextrun?: readonly string[];
 };
 
 export type ResultatVue = { compte: boolean; raison: string };
@@ -136,6 +139,8 @@ export async function traiterBalise(type: "vue" | "clic", brut: string, entetes:
   if (!course) return non("course inconnue");
   // Course retirée à la demande de Chronométrage.com : ni vue, ni clic.
   if (ligneChronometrageExclue(course, deps.exclues)) return non("course exclue");
+  // Course retirée à la demande de NextRun : ni vue, ni clic non plus.
+  if (ligneNextrunExclue(course, deps.exclusNextrun)) return non("course exclue");
   const source = sourceDeLaLigne(course);
   if (!source) return non("aucune mention");
   if (type === "clic" && !clicVersLaSource(source, destinationInscription(course))) return non("hors du site de la source");

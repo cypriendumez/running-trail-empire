@@ -1,6 +1,7 @@
 import { jourFrance } from "./jourFrance";
 import { lienClassementPropre } from "./lienPropre";
 import { lienVersExclue } from "./chronometrageLien";
+import { lienVersExclueNextrun } from "./nextrunLien";
 /**
  * QUEL LIEN POUR S'INSCRIRE, ET OÙ TROUVER LE CLASSEMENT — une seule décision, trois écrans
  * (liste des courses, carte, page publique).
@@ -28,10 +29,10 @@ export type LiensDetail = {
   parcours_url?: string | null;
 };
 
-// Un lien vers une course que Chronométrage.com a demandé de retirer n'est JAMAIS proposé : on passe
-// au lien suivant (relecture du 14/12/2026 — le bouton survivait à la mention).
+// Un lien vers une course que Chronométrage.com (ou NextRun) a demandé de retirer n'est JAMAIS proposé :
+// on passe au lien suivant (relecture du 14/12/2026 — le bouton survivait à la mention).
 const http = (u: string | null | undefined) =>
-  (typeof u === "string" && /^https?:\/\//i.test(u.trim()) && !lienVersExclue(u) ? u.trim() : null);
+  (typeof u === "string" && /^https?:\/\//i.test(u.trim()) && !lienVersExclue(u) && !lienVersExclueNextrun(u) ? u.trim() : null);
 
 /** Le meilleur lien d'inscription : direct, sinon le site officiel, sinon la fiche du calendrier. */
 export function lienInscription(

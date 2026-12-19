@@ -12,6 +12,7 @@
  * paie, les suivants non.
  */
 import { sansCoursesExclues } from "@/lib/races/chronometrageLien";
+import { sansCoursesNextrunExclues } from "@/lib/races/nextrunLien";
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jourFrance } from "@/lib/races/jourFrance";
@@ -37,7 +38,7 @@ export const regionsAvecCourses = unstable_cache(
     const auj = jourFrance();
     const brutes: string[] = [];
     for (let debut = 0; debut < 50000; debut += PAS) {
-      const { data, error } = await sansCoursesExclues(sb.from("races").select("region"))
+      const { data, error } = await sansCoursesNextrunExclues(sansCoursesExclues(sb.from("races").select("region")))
         .gte("date", auj).lt("date", DATE_INCONNUE).not("region", "is", null)
         .order("id", { ascending: true }).range(debut, debut + PAS - 1);
       if (error) break;
@@ -64,7 +65,7 @@ export const regionsAvecCourses = unstable_cache(
 export const sansDateAnnoncee = unstable_cache(
   async (canonique: string, combien: number): Promise<CoursePublique[]> => {
     const sb = createAdminClient();
-    let q = sansCoursesExclues(sb.from("races").select(CHAMPS))
+    let q = sansCoursesNextrunExclues(sansCoursesExclues(sb.from("races").select(CHAMPS)))
       .gte("date", DATE_INCONNUE)
       .not("registration_url", "is", null)
       .order("name", { ascending: true }).limit(combien);
@@ -80,7 +81,7 @@ export const sansDateAnnoncee = unstable_cache(
 export const prochainesCourses = unstable_cache(
   async (canonique: string, combien: number): Promise<CoursePublique[]> => {
     const sb = createAdminClient();
-    let q = sansCoursesExclues(sb.from("races").select(CHAMPS))
+    let q = sansCoursesNextrunExclues(sansCoursesExclues(sb.from("races").select(CHAMPS)))
       .gte("date", jourFrance()).lt("date", DATE_INCONNUE)
       .not("registration_url", "is", null)
       .order("date", { ascending: true }).limit(combien);

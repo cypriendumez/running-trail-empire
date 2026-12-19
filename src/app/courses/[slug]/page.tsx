@@ -1,5 +1,6 @@
 import { notFound, permanentRedirect } from "next/navigation";
 import { ligneChronometrageExclue } from "@/lib/races/chronometrageLien";
+import { ligneNextrunExclue } from "@/lib/races/nextrunLien";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -20,6 +21,7 @@ import { lienSasDepart, dateReleve } from "@/lib/races/sasdepart";
 import { lienTopChrono } from "@/lib/races/topchrono";
 import { mentionTickRace, estLienTickRacePacevo } from "@/lib/races/tickrace";
 import { mentionChronometrage, SOURCE_CHRONOMETRAGE } from "@/lib/races/chronometrage";
+import { mentionNextrun, SOURCE_NEXTRUN } from "@/lib/races/nextrun";
 import { sourceCreditee } from "@/lib/races/sourcesSuivies";
 import { CompteurVueSource } from "@/components/races/CompteurVueSource";
 import {
@@ -73,6 +75,8 @@ async function lire(slug: string): Promise<CoursePublique | null> {
   if (error || !data || data.length !== 1) return null;
   // Course retirée à la demande de Chronométrage.com, encore en base : pas de page (404).
   if (ligneChronometrageExclue(data[0] as { source_id?: unknown })) return null;
+  // Course retirée à la demande de NextRun, encore en base : pas de page non plus.
+  if (ligneNextrunExclue(data[0] as { source_id?: unknown })) return null;
   return basculeALaLecture(data[0] as CoursePublique, jourFrance());
 }
 
@@ -154,6 +158,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   // Course reprise de Chronométrage.com, OU dont le bouton d'inscription mène chez eux (course enrichie de
   // leur lien) : mention « Source : Chronométrage.com » et lien promis (accord du 14/12/2026).
   const chronometrage = mentionChronometrage(c as Parameters<typeof mentionChronometrage>[0]);
+  // Course reprise de NextRun, OU dont le bouton d'inscription mène chez eux : mention « Source : NextRun »
+  // et lien vers leur site, promis dans leur accord du 17/12/2026 (lib/races/nextrun).
+  const nextrun = mentionNextrun(c as Parameters<typeof mentionNextrun>[0]);
   // Source PARTENAIRE : on compte les vues de la fiche et les clics vers son site, sans aucune donnée
   // personnelle (bilan promis à Top Chrono, migration 055) — SEULEMENT si sa mention ci-dessus est
   // affichée (mêmes valeurs ; deux mentions : celle chez qui mène le bouton, `sourceCreditee`).
@@ -163,6 +170,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   // une inscription. La mention « Source : … » garde aussi son lien direct (condition des accords).
   const suivie = sourceCreditee({
     topchrono: !!topchrono, sasdepart: !!(sasdepart && releveSas), tickrace: !!tickrace, chronometrage: !!chronometrage,
+    nextrun: !!nextrun,
   }, insc?.url) ? String(c.id) : null;
   const classement = lienClassement(c, c);
   const editions = editionsAAfficher((c as { resultats_editions?: unknown }).resultats_editions, classement?.direct ? classement : null, c);
@@ -279,6 +287,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         <p className="mt-6 text-xs text-zinc-500" data-source="chronometrage">
           {t("chronometrage.source")}{" "}
           <a href={chronometrage} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">{SOURCE_CHRONOMETRAGE}</a>
+        </p>
+      )}
+
+      {nextrun && (
+        <p className="mt-6 text-xs text-zinc-500" data-source="nextrun">
+          {t("nextrun.source")}{" "}
+          <a href={nextrun} target="_blank" rel="noopener noreferrer" className="underline hover:text-zinc-700">{SOURCE_NEXTRUN}</a>
         </p>
       )}
 

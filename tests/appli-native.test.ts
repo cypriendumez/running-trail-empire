@@ -1467,7 +1467,7 @@ async function main() {
     /** Adresses CALCULÉES en nouvel onglet, relues le 17/12/2026 : toutes externes, sauf mention. */
     const DYNAMIQUES_RELUS: Record<string, string[]> = {
       "src/app/blog/[slug]/VueArticle.tsx": ["s.url"], // sources scientifiques de l'article
-      "src/app/courses/[slug]/page.tsx": ["sasdepart", "topchrono", "tickrace.lien", "chronometrage", "insc.url", "classement.url", "parcours", "e.url"], // partenaires, organisateurs
+      "src/app/courses/[slug]/page.tsx": ["sasdepart", "topchrono", "tickrace.lien", "chronometrage", "nextrun", "insc.url", "classement.url", "parcours", "e.url"], // partenaires, organisateurs
       "src/app/dashboard/pps/page.tsx": ["PPS_URL"], // pps.athle.fr
       "src/app/onboarding/EtapeMontre.tsx": ["APP_STORE_COMPANION"], // App Store d'intervals.icu
       "src/components/admin/AdminMessages.tsx": ["a.url"], // admin (ordinateur) : pièces jointes internes
@@ -1481,7 +1481,7 @@ async function main() {
       "src/components/parcours/ParcoursBrowser.tsx": ["LIEN_CC_BY_ND"],
       "src/components/pps/PpsStatusCard.tsx": ["PPS_URL"],
       "src/components/races/InscriptionHelloAsso.tsx": ["url", "url"],
-      "src/components/races/LiensCourse.tsx": ["insc.url", "tickrace.lien", "chronometrage", "site", "parcours", "classement.url", "e.url"],
+      "src/components/races/LiensCourse.tsx": ["insc.url", "tickrace.lien", "chronometrage", "nextrun", "site", "parcours", "classement.url", "e.url"],
       "src/components/races/RacesHub.tsx": ["m.lien", "m.lien"], // Sas Depart, Top Chrono
       "src/components/shop/FicheModele.tsx": ["o.url"], // marchands
       "src/components/shop/GearHub.tsx": ["parModele.get(m.slug)!.offre.url"],
