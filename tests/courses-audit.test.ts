@@ -318,6 +318,21 @@ test("DATAtourisme : la mention cite le CRÉATEUR et la DATE de la fiche (CGU ar
   assert.equal(mentionDATAtourisme({ organization: "finishers.com", source_createur: "Chantilly-Senlis Tourisme", source_date_maj: "2023-02-27" })?.createur, "Chantilly-Senlis Tourisme");
   assert.equal(mentionDATAtourisme({ organization: "finishers.com" }), null);
 });
+test("source partenaire : sa fiche ne dit jamais « via DATAtourisme » (19/12/2026)", () => {
+  // Vu en ligne le 19/12 : « Données : NextRun, via DATAtourisme » sur une course NextRun, et la même
+  // phrase sur 5 179 fiches SasDépart. Leur importeur écrit SON nom dans source_createur.
+  for (const [id, nom] of [["nextrun:trail-des-vallees:43.7", "NextRun"], ["chronometrage:trail2027:12", "Chronométrage.com"],
+    ["tickrace:x:10", "TickRace"], ["topchrono:p:21", "Top Chrono"], ["sasdepart:c:10", "Sas Depart"],
+    ["helloasso:org:f:10", "HelloAsso"], ["ikinoa:s:10", "Ikinoa"]]) {
+    assert.equal(mentionDATAtourisme({ source_id: id, organization: null, source_createur: nom, source_date_maj: "2026-12-19" }), null, `${nom} cité « via DATAtourisme »`);
+  }
+  // Course proposée par son organisateur : le créateur est l'organisateur lui-même.
+  assert.equal(mentionDATAtourisme({ source_id: "org:abc:10", organization: "AS Guichen", source_createur: "AS Guichen" }), null);
+  // Une date reprise de DATAtourisme sur une course SasDépart garde sa citation (CGU art. 65).
+  assert.equal(mentionDATAtourisme({ source_id: "sasdepart:c:10", source_createur: "OT Pau", source_date_maj: "2026-03-01" })?.createur, "OT Pau");
+  // Une fiche DATAtourisme reste citée.
+  assert.equal(mentionDATAtourisme({ source_id: "dt:uri:10", organization: "DATAtourisme", source_createur: "OT Pau" })?.createur, "OT Pau");
+});
 test("DATAtourisme : une fiche sans créateur n'est pas importée (la mention serait impossible)", () => {
   const ligne = { Categories_de_POI: "https://schema.org/SportsEvent", Nom_du_POI: "Trail des Lacs 12 km", Periodes_regroupees: "2027-05-02<->2027-05-02",
     Code_postal_et_commune: "88000#Épinal", Contacts_du_POI: "#https://trail-des-lacs.fr", Createur_de_la_donnee: "", Date_de_mise_a_jour: "2026-09-01" };

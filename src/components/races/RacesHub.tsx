@@ -832,7 +832,7 @@ export function RacesHub({ races: initialRaces, totalCount, units = "metric", pl
                       // Licence Ouverte 2.0 : une fiche DATAtourisme CITE sa source — son lien
                       // mène au site de l'organisateur, qui n'est pas la source des données.
                       // CGU DATAtourisme art. 65 : le créateur de la fiche et sa date (migration 046).
-                      const m = mentionDATAtourisme(details[selected.id] as { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null } | undefined);
+                      const m = mentionDATAtourisme(details[selected.id] as { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null; source_id?: string | null } | undefined);
                       const dom = m
                         ? (m.createur ? `${m.createur}, via DATAtourisme${m.maj ? ` (${m.maj})` : ""}, Licence Ouverte (Etalab)` : "DATAtourisme (Licence Ouverte 2.0)")
                         : domaineSource(details[selected.id]?.registration_url);

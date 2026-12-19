@@ -355,7 +355,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
       {/* CGU DATAtourisme art. 65 : le CRÉATEUR de la fiche et sa DATE de mise à jour (migration 046),
           aussi quand seule la date de la course vient de DATAtourisme. */}
       {(() => {
-        const m = mentionDATAtourisme(c as { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null });
+        const m = mentionDATAtourisme(c as { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null; source_id?: string | null });
         if (!m) return null;
         return <p className="mt-1 text-xs text-zinc-400">{m.createur ? t("source.datatourismeDetail", { c: m.createur, d: m.maj ?? "—" }) : t("source.datatourisme")}</p>;
       })()}

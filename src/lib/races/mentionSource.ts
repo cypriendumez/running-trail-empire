@@ -14,9 +14,37 @@ export const dateCourte = (iso: unknown) => {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
 };
 
+/**
+ * LES SOURCES QUI REMPLISSENT ELLES-MÊMES `source_createur` (19/12/2026). Leur importeur y écrit
+ * LEUR nom (« NextRun », « Chronométrage.com »…), ou le nom de l'organisateur qui a proposé sa course.
+ * Ce champ ne venait jusque-là que de DATAtourisme : la fiche d'une course NextRun disait donc
+ * « Données : NextRun, via DATAtourisme », ce qui est faux (aucune de ces courses ne passe par
+ * DATAtourisme) et nous fait mentir à nos partenaires. Tant que `source_createur` vaut le nom de la
+ * source elle-même, la mention DATAtourisme n'est pas due. Si une reprise de date DATAtourisme
+ * (`scripts/datatourisme-dates.ts`) y a écrit un office de tourisme, la mention revient.
+ */
+const CREATEUR_PROPRE: readonly [prefixe: string, nom: string | null][] = [
+  ["nextrun:", "NextRun"], ["chronometrage:", "Chronométrage.com"], ["tickrace:", "TickRace"],
+  ["topchrono:", "Top Chrono"], ["sasdepart:", "Sas Depart"], ["helloasso:", "HelloAsso"],
+  ["ikinoa:", "Ikinoa"],
+  // Course proposée par son organisateur : le créateur est l'organisateur (`organization`).
+  ["org:", null],
+];
+
+const norme = (x: unknown) => String(x ?? "").trim().toLowerCase();
+
+/** Vrai si `source_createur` est le nom que la source de la course y a écrit elle-même. */
+export function createurPropreALaSource(c: { source_id?: string | null; organization?: string | null; source_createur?: string | null }): boolean {
+  const id = String(c.source_id ?? "");
+  const createur = norme(c.source_createur);
+  if (!createur) return false;
+  return CREATEUR_PROPRE.some(([prefixe, nom]) => id.startsWith(prefixe) && createur === norme(nom ?? c.organization));
+}
+
 /** La mention à afficher, ou `null` si la fiche ne doit rien à DATAtourisme. */
-export function mentionDATAtourisme(c: { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null } | null | undefined): MentionSource | null {
+export function mentionDATAtourisme(c: { organization?: string | null; source_createur?: string | null; source_date_maj?: string | null; source_id?: string | null } | null | undefined): MentionSource | null {
   if (!c) return null;
+  if (createurPropreALaSource(c)) return null;
   const createur = String(c.source_createur ?? "").trim() || null;
   if (!createur && c.organization !== "DATAtourisme") return null;
   return { createur, maj: dateCourte(c.source_date_maj) };
