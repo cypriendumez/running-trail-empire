@@ -115,7 +115,7 @@ test("le coach relit chaque interdit du test du départ avant de poser le test d
   assert.match(bloc, /if \(eDejaPose\) \{\s*await journaliserEchecUneFois\([^\n]*\n\s*\} else \{/, "lecture en panne : pas de test");
   assert.match(c, /\.select\("vma_kmh, tested_at"\)/, "la date du dernier test sert à éteindre la demande");
   // Montre : séance libre, sans allure cible.
-  assert.match(c, /const built = d\.type === "Test" \? \{ name: d\.title, description: TEST_VMA_MONTRE, sport: "Run" as const \}/);
+  assert.match(c, /const built = ctx\.pilotageSensation \? null : d\.type === "Test" \? \{ name: d\.title, description: TEST_VMA_MONTRE, sport: "Run" as const \}/);
   // Aucun conseil rédigé sur le jour du test.
   assert.match(c, /\.map\(\(d\) => \(testPose && d\.date === testPose \? week\.find\(\(w\) => w\.date === testPose\) \?\? d : d\)\)/);
 });

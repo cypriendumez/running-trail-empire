@@ -565,8 +565,9 @@ export async function autoCoachForUser(
         // cible n'est pas un format éprouvé chez intervals.icu, et toute cible (allure, FC) est écartée. Le
         // chemin « jour sans séance courable » retire aussi ce que le coach y avait posé avant.
         // Le test demandé part comme le test du départ : une séance libre, sans allure cible.
-        const built = d.type === "Test" ? { name: d.title, description: TEST_VMA_MONTRE, sport: "Run" as const }
-          : ctx.pilotageSensation ? null : buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, objectiveRace, ctx.vma, warmMin, coolMin, montre, ciblesFc, d.moment);
+        // La sensation d'abord : rien sur la montre d'une coureuse enceinte, pas même un test (jamais posé pour elle).
+        const built = ctx.pilotageSensation ? null : d.type === "Test" ? { name: d.title, description: TEST_VMA_MONTRE, sport: "Run" as const }
+          : buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, objectiveRace, ctx.vma, warmMin, coolMin, montre, ciblesFc, d.moment);
         // ⚠️ UN JOUR SANS SÉANCE COURABLE DOIT ÊTRE NETTOYÉ, PAS IGNORÉ. `continue` seul
         // laissait sur la montre la séance poussée la veille, quand ce jour portait encore
         // un footing. Résultat constaté le 31/08/2026 : plan « Repos », montre « Footing ».
