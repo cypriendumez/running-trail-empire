@@ -39,8 +39,6 @@ export function avisMedicalEnAttenteDe(aptitude: Lecture): boolean {
  * La règle, sur des lectures déjà faites : la dernière ligne d'aptitude (`notifications`, type
  * `aptitude`, liste), l'état du coach (`notifications`, type `auto_coach_state`, une ligne) et le
  * profil (`health_conditions`). Sans profil passé, les antécédents ne sont pas lus.
- */
-/**
  * `course: false` : pour DEMANDER un test (« Programmer un test VMA », 21/12/2026), la course proche ne compte pas.
  * Elle n'interdit que le JOUR du test, et le coach la relit jour par jour en le posant (`placerTestVma`). Le Profil
  * cachait le bouton pendant les 3 jours d'après une course : le coureur cliquait, rien ne se passait.

@@ -14,8 +14,8 @@ import { cookies } from "next/headers";
 //
 //  POST : la demande est enregistrée (une ligne par compte), puis le plan est rebâti : le coach met le test à la
 //  place de la séance VMA de la semaine. Refusée (409) quand le test est à éviter, avec la MÊME règle que le bandeau du
-//  test et le Profil (`testVmaAEviter` : avis médical, antécédent, marche-course, reprise, douleur, course proche,
-//  lecture en panne). DELETE : la demande est retirée, et le plan rebâti sans le test.
+//  test et le Profil (`testVmaAEviterDe(…, { course: false })` : avis médical, antécédent, marche-course, reprise,
+//  douleur, lecture en panne). Une course proche ne refuse pas la demande : elle n'interdit que le jour du test. DELETE : la demande est retirée, et le plan rebâti sans le test.
 //  L'identifiant vient de la SESSION ; chaque écriture lit son `error`.
 // ─────────────────────────────────────────────────────────────────────────────
 

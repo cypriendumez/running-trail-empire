@@ -92,9 +92,9 @@ export default async function ProfilePage() {
   // panne : journalisée, et aucune invitation (on ne suppose pas « pas de douleur »).
   const lectSante = await lecturesSante(supabase, user!.id);
   const testVmaExclu = testVmaAEviterDe(...lectSante);
+  const douleur = lectSante[3];
   // Demander un test : la course proche n'interdit que le jour du test, pas la demande (21/12/2026).
   const testDemandeExclu = testVmaAEviterDe(...lectSante, { course: false });
-  const douleur = lectSante[3];
   if (douleur.error) await signalerLectures("profil", user!.id, [["donnees", { error: douleur.error as never }]]);
   const douleurActive = douleur.active || douleur.error != null;
   // LA VMA du coach et de chaque écran (`vmaAffichee`, 16/12/2026 : reprise, effort confirmé), HORS test : le
