@@ -15,7 +15,7 @@ import { buildWeekPlan, consignesSurPlan, avecCourseCEcartee, planALaSensation, 
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { estQualitePrescrite } from "@/lib/coach/qualiteRecente";
-import { pushIntervalsWorkout, supprimerIntervalsWorkout, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
+import { pushIntervalsWorkout, supprimerIntervalsWorkout, retirerSeancesCoachDesJours, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
 import { profilPeut, lectureDuCoach, rappelPremiumPour, COLONNES_ACCES } from "@/lib/billing/access";
 import { actualiserRappelPremium, type IssueRappel } from "@/lib/ai/rappelPremiumServeur";
@@ -52,6 +52,9 @@ const TEST_VMA = {
   pt: { title: "Teste de VMA (6 min)", subtitle: "Aquece 15 min leve, depois corre 6 min NO MÁXIMO (o ritmo mais rápido que aguentas), em plano — uma pista é ideal. Volta à calma 10 min. Regista a distância dos 6 min: dá a tua VMA e desbloqueia o teu plano.", why: "A tua VMA calibra TODOS os teus ritmos, zonas e o coaching. Uma sessão, e tudo se ajusta a ti. Até ser medida, nenhuma outra sessão é prescrita.", tags: ["Test", "VMA"] },
 } as const;
 
+/** Fenêtre retirée de la montre à la fin de l'essai : le plan envoie au plus ses jours confirmés, dans 7 jours. */
+export const JOURS_RETRAIT_MONTRE = 13;
+
 /**
  * Un échec d'envoi ou de suppression sur la montre que la passe suivante réparera seule.
  *  · PAR LE STATUT : 429, 408, 502, 503, 504 (`estErreurTransitoire`) ;
@@ -60,6 +63,7 @@ const TEST_VMA = {
  * inattendue, et toute exception qui n'est pas une coupure, c'est-à-dire une erreur de code
  * (relecture du 02/12/2026 : « sans statut = passager » la rendait muette à chaque passe).
  */
+
 export function echecMontrePassager(r: { error?: string | null; status?: number | null; coupure?: boolean }): boolean {
   if (r.coupure) return true;
   if (r.status == null || r.status === 0) return false;
@@ -561,6 +565,31 @@ export async function autoCoachForUser(
     }
   }
 
+  // 3 bis) FIN DE L'ESSAI : RETIRER CE QUE LE PLAN PAYANT AVAIT MIS SUR LA MONTRE (20/12/2026).
+  //  Le bloc ci-dessus ne tourne que pour un plan complet : passé en gratuit, le coureur gardait au poignet
+  //  les jours confirmés de son dernier plan payant, en contradiction avec son nouveau calendrier (et avec
+  //  la page tarifs : « ce qui s'arrête : l'envoi sur la montre »). On ne le fait qu'une fois : quand le
+  //  passage précédent avait envoyé des séances, ou qu'un retrait précédent a échoué.
+  let montreARetirer = false;
+  if (athleteId && apiKey && !planComplet) {
+    const { data: etatPrec, error: eEtatPrec } = await admin.from("notifications").select("data")
+      .eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle();
+    const prec = (etatPrec?.data ?? null) as { pushed?: unknown; montreARetirer?: unknown; planComplet?: unknown } | null;
+    // Lecture en panne : on retente au passage suivant plutôt que de laisser la montre en l'état.
+    // `planComplet` du passage précédent : même un dernier passage payant aux envois tous ratés (429) a pu laisser
+    // des séances des passages d'avant. `pushed` reste lu pour les états écrits avant ce champ.
+    const aRetirer = !!eEtatPrec || prec?.planComplet === true || Number(prec?.pushed) > 0 || prec?.montreARetirer === true;
+    if (aRetirer) {
+      const r = await retirerSeancesCoachDesJours({ athleteId, apiKey, userId, oldest: today, newest: decaleJour(today, JOURS_RETRAIT_MONTRE) });
+      if (!r.ok) {
+        montreARetirer = true;
+        if (!echecMontrePassager(r)) {
+          await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séances du plan payant non retirées de la montre (fin d'essai) : ${String(r.error ?? "?").slice(0, 160)}` });
+        }
+      }
+    }
+  }
+
   // 4) PRÉVENIR L'ATHLÈTE — sinon la replanification instantanée ne sert à rien.
   //
   // Le plan est prêt bien avant qu'il pense à ouvrir l'application : sans un mot, on a
@@ -612,6 +641,10 @@ export async function autoCoachForUser(
   // contexte : le calendrier ne peut alors plus afficher une raison qui contredit le plan.
   const stateData = {
     at: new Date().toISOString(), days: rows.length, pushed,
+    // Un retrait de fin d'essai raté se retente au passage suivant (3 bis).
+    ...(montreARetirer ? { montreARetirer: true } : {}),
+    // Lu par le passage suivant : un plan complet a pu envoyer sur la montre (3 bis).
+    planComplet,
     readiness: ctx.readiness.level,
     reasons: ctx.readiness.reasons.slice(0, 4),
     // La récupération d'après-course, STRUCTURÉE (course, date de reprise) : le tableau de

@@ -19,6 +19,7 @@ import { estSortieFacile } from "@/lib/coach/fcCible";
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { decaleJour, ecartJours } from "@/lib/streak/compute";
 import { isRun } from "@/lib/intervals/sport";
+import { prevuContreRealise, type PrescriptionJour, type PrevuRealise } from "@/lib/coach/prevuRealise";
 
 export type SeanceBilan = {
   date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null;
@@ -39,6 +40,11 @@ export type EntreeBilan = {
   recuperation: { course: string; reprise: string } | null;
   /** Les courses connues (objectif, course précédente) : celle COURUE cette semaine est nommée. */
   courses: readonly { nom: string; date: string; distanceKm: number }[];
+  /**
+   * Les séances que le coach avait prescrites (`coach_session`), pour le prévu contre réalisé (20/12/2026).
+   * `null` : lecture en panne, le prévu est dit inconnu. Absent : non demandé.
+   */
+  prescrits?: readonly PrescriptionJour[] | null;
 };
 
 export type FaitsBilan = {
@@ -54,6 +60,8 @@ export type FaitsBilan = {
   recuperation: { course: string; reprise: string } | null;
   /** La course courue cette semaine (une sortie d'au moins la moitié de sa distance ce jour-là). */
   course: { nom: string; date: string; distanceKm: number; couruKm: number } | null;
+  /** Ce que le plan prévoyait cette semaine, face à ce qui a été couru (`null` : rien de prescrit, ou inconnu). */
+  prevu?: PrevuRealise | null;
   inconnus: string[];
 };
 
@@ -131,6 +139,13 @@ export function faitsDuBilan(e: EntreeBilan): FaitsBilan {
   if (!objectif) inconnus.push("un objectif à venir");
   else if (objectif.predictionSec == null) inconnus.push("une prédiction de chrono (VMA inconnue)");
 
+  // PRÉVU CONTRE RÉALISÉ (lib/coach/prevuRealise) : les sept mêmes jours que le reste du bilan.
+  const joursSemaine = [6, 5, 4, 3, 2, 1, 0].map((n) => decaleJour(e.aujourdhui, -n));
+  const prevu = e.prescrits === undefined ? undefined
+    : e.prescrits === null ? null
+    : prevuContreRealise({ jours: joursSemaine, prescrits: e.prescrits, sorties: e.seances, aujourdhui: e.aujourdhui });
+  if (e.prescrits === null) inconnus.push("ce que le plan prévoyait cette semaine (lecture impossible)");
+
   return {
     debut: decaleJour(e.aujourdhui, -6), fin: e.aujourdhui,
     seances: semaine.length,
@@ -146,6 +161,7 @@ export function faitsDuBilan(e: EntreeBilan): FaitsBilan {
     objectif,
     recuperation: e.recuperation && e.recuperation.reprise > e.aujourdhui ? e.recuperation : null,
     course,
+    prevu,
     inconnus,
   };
 }
@@ -183,6 +199,13 @@ export function lignesDuBilan(f: FaitsBilan): string {
       const ecart = Math.round(o.predictionSec - o.viseSec);
       l.push(`Prédiction actuelle d'après sa VMA et son volume : ${chrono(o.predictionSec)}, soit ${ecart === 0 ? "exactement l'objectif" : `${Math.abs(ecart)} s ${ecart > 0 ? "plus lent" : "plus rapide"} que l'objectif`}.`);
     }
+  }
+  if (f.prevu) {
+    const p = f.prevu;
+    if (p.prevues > 0) l.push(`Prévu contre réalisé : ${p.faites} séance(s) de course faite(s) sur ${p.prevues} prévue(s)${p.qualitesPrevues ? `, dont ${p.qualitesFaites} séance(s) de qualité ou course sur ${p.qualitesPrevues}` : ""}.`);
+    if (p.manquees.length) l.push(`Séances prévues non courues : ${p.manquees.map((m) => `${m.type || "séance"} le ${jourLisible(m.date)}`).join(", ")}.`);
+    if (p.reposCourus.length) l.push(`Jours de repos prescrits où il a couru : ${p.reposCourus.map((r) => `${nf(r.km)} km le ${jourLisible(r.date)}`).join(", ")}.`);
+    if (p.plusLongues.length) l.push(`Sorties nettement plus longues que prévu : ${p.plusLongues.map((x) => `${nf(x.faitKm)} km pour ${nf(x.prevuKm)} km prévus le ${jourLisible(x.date)}`).join(", ")}.`);
   }
   if (f.recuperation) l.push(`Récupération après ${f.recuperation.course} en cours : footings seulement, pas d'intensité avant le ${jourLisible(f.recuperation.reprise)}.`);
   if (f.inconnus.length) l.push(`CE QU'ON NE SAIT PAS : ${f.inconnus.join(" ; ")}.`);
