@@ -41,7 +41,7 @@ export const VMA_T: Record<Lang, Textes> = {
     refais: " : refais un test VMA pour les recaler",
     apresReprise: " : un nouveau test te sera proposé une fois la reprise passée",
     apresDouleur: " : un nouveau test te sera proposé quand la douleur sera passée",
-    apresCourse: " : un nouveau test te sera proposé après ta course et ta récupération",
+    apresCourse: " : un nouveau test te sera proposé une fois passés ta course et les jours qui la suivent",
     aRemesurer: "VMA à remesurer depuis ta reprise : aucune allure n'est chiffrée",
   },
   en: {
@@ -50,7 +50,7 @@ export const VMA_T: Record<Lang, Textes> = {
     refais: ": take a new MAS test to reset them",
     apresReprise: ": a new test will be offered once your comeback is over",
     apresDouleur: ": a new test will be offered once the pain has gone",
-    apresCourse: ": a new test will be offered after your race and your recovery",
+    apresCourse: ": a new test will be offered once your race and the days after it are over",
     aRemesurer: "MAS to be measured again since your comeback: no pace is set",
   },
   de: {
@@ -59,7 +59,7 @@ export const VMA_T: Record<Lang, Textes> = {
     refais: ": mach einen neuen vVO2max-Test, um sie neu einzustellen",
     apresReprise: ": ein neuer Test wird dir nach dem Wiedereinstieg vorgeschlagen",
     apresDouleur: ": ein neuer Test wird dir vorgeschlagen, sobald der Schmerz vorbei ist",
-    apresCourse: ": ein neuer Test wird dir nach deinem Wettkampf und deiner Erholung vorgeschlagen",
+    apresCourse: ": ein neuer Test wird dir vorgeschlagen, sobald dein Wettkampf und die Tage danach vorbei sind",
     aRemesurer: "vVO2max seit deinem Wiedereinstieg neu zu messen: kein Tempo wird beziffert",
   },
   es: {
@@ -68,7 +68,7 @@ export const VMA_T: Record<Lang, Textes> = {
     refais: ": haz un nuevo test de VAM para ajustarlos",
     apresReprise: ": se te propondrá un nuevo test cuando termine la vuelta",
     apresDouleur: ": se te propondrá un nuevo test cuando el dolor haya pasado",
-    apresCourse: ": se te propondrá un nuevo test después de tu carrera y tu recuperación",
+    apresCourse: ": se te propondrá un nuevo test cuando hayan pasado tu carrera y los días siguientes",
     aRemesurer: "VAM por volver a medir desde tu vuelta: ningún ritmo se cifra",
   },
   pt: {
@@ -77,7 +77,7 @@ export const VMA_T: Record<Lang, Textes> = {
     refais: ": faz um novo teste de VAM para os acertar",
     apresReprise: ": um novo teste ser-te-á proposto quando o regresso terminar",
     apresDouleur: ": um novo teste ser-te-á proposto quando a dor tiver passado",
-    apresCourse: ": um novo teste ser-te-á proposto depois da tua prova e da tua recuperação",
+    apresCourse: ": um novo teste ser-te-á proposto quando a tua prova e os dias seguintes tiverem passado",
     aRemesurer: "VAM por voltar a medir desde o teu regresso: nenhum ritmo é cifrado",
   },
 };
