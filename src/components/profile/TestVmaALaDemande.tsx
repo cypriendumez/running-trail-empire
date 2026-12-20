@@ -17,10 +17,12 @@ import type { Lang } from "@/lib/i18n/translations";
  * proche ne cache pas le bouton (21/12/2026) : le coach pose le test après sa fenêtre.
  */
 const T: Record<Lang, {
+  jourLabel: string; voulu: string; nonRetenu: string; jourInvalide: string;
   passe: string; titre: string; intro: string; programmer: string; demande: string; prevu: string; enAttente: string;
   annuler: string; saisir: string; exclu: string; erreur: string; refuse: string;
 }> = {
   fr: {
+    jourLabel: "Le jour de ton choix (facultatif)", voulu: "Jour choisi : {d}.", nonRetenu: "Ce jour ne convenait pas (séance dure à côté, ou course trop proche) : ton coach a pris le premier jour possible après.", jourInvalide: "Choisis un jour dans les 3 semaines à venir.",
     passe: "Ton test était prévu le {d} : saisis ta distance ci-dessous. Tu ne l'as pas fait ? Annule, puis programme-en un autre.", titre: "Refaire un test VMA", intro: "Un test par an (ou à chaque début de saison) dit où tu en es. Ton coach le met à la place de ta séance VMA de la semaine : c'est le même effort.",
     programmer: "Programmer un test VMA", demande: "Test demandé le {d}.", prevu: "Prévu le {d} dans ton calendrier.",
     enAttente: "Ton coach le placera dès qu'une semaine prévoit une séance VMA (ni juste avant une course, ni dans les jours qui la suivent).",
@@ -28,6 +30,7 @@ const T: Record<Lang, {
     erreur: "Une erreur est survenue. Réessaie.", refuse: "Un test à fond n'est pas possible en ce moment.",
   },
   en: {
+    jourLabel: "A day of your choice (optional)", voulu: "Chosen day: {d}.", nonRetenu: "That day didn't fit (hard session next to it, or race too close): your coach took the first possible day after.", jourInvalide: "Pick a day within the next 3 weeks.",
     passe: "Your test was planned on {d}: enter your distance below. Didn't do it? Cancel, then schedule another one.", titre: "Redo a vVO2max test", intro: "One test a year (or each new season) shows where you stand. Your coach puts it in place of this week's VO2max session: it's the same effort.",
     programmer: "Schedule a vVO2max test", demande: "Test requested on {d}.", prevu: "Planned on {d} in your calendar.",
     enAttente: "Your coach will place it as soon as a week includes a VO2max session (not just before a race, nor in the days after one).",
@@ -35,6 +38,7 @@ const T: Record<Lang, {
     erreur: "Something went wrong. Try again.", refuse: "An all-out test isn't possible right now.",
   },
   de: {
+    jourLabel: "Ein Tag deiner Wahl (optional)", voulu: "Gewählter Tag: {d}.", nonRetenu: "Dieser Tag passte nicht (harte Einheit daneben oder Wettkampf zu nah): Dein Coach hat den ersten möglichen Tag danach genommen.", jourInvalide: "Wähle einen Tag in den nächsten 3 Wochen.",
     passe: "Dein Test war für {d} geplant: Trag unten deine Distanz ein. Nicht gemacht? Abbrechen und einen neuen planen.", titre: "vVO2max-Test wiederholen", intro: "Ein Test pro Jahr (oder zu jedem Saisonstart) zeigt, wo du stehst. Dein Coach setzt ihn an die Stelle der VMA-Einheit der Woche: Es ist dieselbe Belastung.",
     programmer: "vVO2max-Test planen", demande: "Test angefragt am {d}.", prevu: "Geplant am {d} in deinem Kalender.",
     enAttente: "Dein Coach legt ihn, sobald eine Woche eine VMA-Einheit vorsieht (nicht kurz vor einem Wettkampf und nicht in den Tagen danach).",
@@ -42,6 +46,7 @@ const T: Record<Lang, {
     erreur: "Ein Fehler ist aufgetreten. Versuch es erneut.", refuse: "Ein Test am Limit ist gerade nicht möglich.",
   },
   es: {
+    jourLabel: "El día que prefieras (opcional)", voulu: "Día elegido: {d}.", nonRetenu: "Ese día no encajaba (sesión dura al lado o carrera demasiado cerca): tu coach ha tomado el primer día posible después.", jourInvalide: "Elige un día dentro de las próximas 3 semanas.",
     passe: "Tu test estaba previsto el {d}: introduce tu distancia abajo. ¿No lo hiciste? Cancela y programa otro.", titre: "Repetir un test de VAM", intro: "Un test al año (o al inicio de cada temporada) dice dónde estás. Tu coach lo pone en lugar de la sesión de VMA de la semana: es el mismo esfuerzo.",
     programmer: "Programar un test de VAM", demande: "Test pedido el {d}.", prevu: "Previsto el {d} en tu calendario.",
     enAttente: "Tu coach lo colocará en cuanto una semana prevea una sesión de VMA (ni justo antes de una carrera, ni en los días siguientes).",
@@ -49,6 +54,7 @@ const T: Record<Lang, {
     erreur: "Ha ocurrido un error. Inténtalo de nuevo.", refuse: "Un test a tope no es posible ahora mismo.",
   },
   pt: {
+    jourLabel: "O dia à tua escolha (opcional)", voulu: "Dia escolhido: {d}.", nonRetenu: "Esse dia não servia (sessão dura ao lado ou prova demasiado perto): o teu coach escolheu o primeiro dia possível depois.", jourInvalide: "Escolhe um dia nas próximas 3 semanas.",
     passe: "O teu teste estava previsto a {d}: introduz a tua distância abaixo. Não o fizeste? Cancela e programa outro.", titre: "Repetir um teste de VAM", intro: "Um teste por ano (ou no início de cada época) mostra onde estás. O teu coach coloca-o no lugar da sessão de VMA da semana: é o mesmo esforço.",
     programmer: "Programar um teste de VAM", demande: "Teste pedido a {d}.", prevu: "Previsto a {d} no teu calendário.",
     enAttente: "O teu coach coloca-o assim que uma semana preveja uma sessão de VMA (nem logo antes de uma prova, nem nos dias seguintes).",
@@ -57,11 +63,14 @@ const T: Record<Lang, {
   },
 };
 
-export function TestVmaALaDemande({ exclu, demandeLe, prevuLe, passeLe = null }: { exclu: boolean; demandeLe: string | null; prevuLe: string | null; passeLe?: string | null }) {
+export function TestVmaALaDemande({ exclu, demandeLe, prevuLe, passeLe = null, jourVoulu = null, aujourdhui = null }: { exclu: boolean; demandeLe: string | null; prevuLe: string | null; passeLe?: string | null; jourVoulu?: string | null; aujourdhui?: string | null }) {
   const { lang } = useT();
   const t = T[lang] ?? T.fr;
   const router = useRouter();
   const [envoi, setEnvoi] = useState(false);
+  // Le jour choisi (facultatif) : vide = le coach choisit. Bornes : aujourd'hui → 20 jours (durée d'une demande).
+  const [jour, setJour] = useState("");
+  const borne = (n: number) => { if (!aujourdhui) return undefined; const d = new Date(`${aujourdhui}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const [erreur, setErreur] = useState<string | null>(null);
   // Jour du test passé sans saisie : la saisie est ouverte d'emblée.
   const [saisie, setSaisie] = useState(!!passeLe);
@@ -70,9 +79,11 @@ export function TestVmaALaDemande({ exclu, demandeLe, prevuLe, passeLe = null }:
   async function demander(methode: "POST" | "DELETE") {
     setEnvoi(true); setErreur(null);
     try {
-      const r = await fetch("/api/vma/programmer", { method: methode });
+      const r = await fetch("/api/vma/programmer", methode === "POST"
+        ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jour: jour || null }) }
+        : { method: "DELETE" });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.ok) { setErreur(r.status === 409 ? t.refuse : t.erreur); return; }
+      if (!r.ok || !j.ok) { setErreur(r.status === 409 ? t.refuse : r.status === 400 ? t.jourInvalide : t.erreur); return; }
       // Le plan vient d'être rebâti côté serveur (test posé ou retiré) : on relit la page.
       router.refresh();
     } catch { setErreur(t.erreur); } finally { setEnvoi(false); }
@@ -101,8 +112,17 @@ export function TestVmaALaDemande({ exclu, demandeLe, prevuLe, passeLe = null }:
               <p className="mt-1 text-xs leading-relaxed text-zinc-500">{t.intro}</p>
               {demandeLe && (
                 <p className="mt-2 text-xs font-medium text-emerald-800">
-                  {t.demande.replace("{d}", date(demandeLe))} {passeLe && !prevuLe ? t.passe.replace("{d}", date(passeLe)) : prevuLe ? t.prevu.replace("{d}", date(prevuLe)) : t.enAttente}
+                  {t.demande.replace("{d}", date(demandeLe))} {jourVoulu ? `${t.voulu.replace("{d}", date(jourVoulu))} ` : ""}{passeLe && !prevuLe ? t.passe.replace("{d}", date(passeLe)) : prevuLe ? t.prevu.replace("{d}", date(prevuLe)) : t.enAttente}
+                  {/* Posé ailleurs que le jour choisi : on dit pourquoi. */}
+                  {jourVoulu && prevuLe && prevuLe !== jourVoulu ? ` ${t.nonRetenu}` : ""}
                 </p>
+              )}
+              {!demandeLe && (
+                <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-zinc-600">
+                  {t.jourLabel}
+                  <input type="date" value={jour} min={borne(0)} max={borne(20)} onChange={(e) => setJour(e.target.value)}
+                    className="rounded-lg border border-zinc-200 px-2 py-1.5 text-xs text-zinc-900" />
+                </label>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {demandeLe ? (

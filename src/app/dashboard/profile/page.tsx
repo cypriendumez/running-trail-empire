@@ -15,7 +15,7 @@ import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { lecturesSante, testVmaAEviterDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
-import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande } from "@/lib/coach/testVmaDemande";
+import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, jourVouluDe } from "@/lib/coach/testVmaDemande";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const generateMetadata = metadataTitre("monProfil");
@@ -119,6 +119,8 @@ export default async function ProfilePage() {
   const joursTest = ((testsRes.data ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10)).filter(Boolean);
   const testDemande = {
     demandeLe,
+    jourVoulu: jourVouluDe(demandeRes.data as { data?: unknown } | null),
+    aujourdhui: jour,
     prevuLe: joursTest.find((d) => d >= jour) ?? null,
     passeLe: joursTest.filter((d) => d < jour).pop() ?? null,
   };

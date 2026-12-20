@@ -28,6 +28,20 @@ export function jourDeLaDemande(ligne: { data?: unknown } | null | undefined): s
   return JOUR.test(d) ? d : null;
 }
 
+/** Le jour choisi par le coureur pour son test (facultatif), `null` sans choix lisible. */
+export function jourVouluDe(ligne: { data?: unknown } | null | undefined): string | null {
+  const d = String((ligne?.data as { jourVoulu?: unknown } | null)?.jourVoulu ?? "").slice(0, 10);
+  return JOUR.test(d) ? d : null;
+}
+
+/** Un jour choisi recevable : du jour de la demande à la fin de sa durée de vie. */
+export function jourVouluValide(jour: unknown, demandeLe: string): string | null {
+  const d = String(jour ?? "").slice(0, 10);
+  if (!JOUR.test(d)) return null;
+  const e = ecart(d, demandeLe);
+  return Number.isFinite(e) && e >= 0 && e < DUREE_DEMANDE_JOURS ? d : null;
+}
+
 /**
  * La demande est-elle encore à servir ? Non si un test a été enregistré le jour de la demande ou après
  * (`dernierTestLe`, `performance_baselines.tested_at`), ni après {@link DUREE_DEMANDE_JOURS} jours.
@@ -50,36 +64,72 @@ export type TexteTest = { title: string; detail: string; why: string; tags: stri
  * et une semaine à trois sorties n'avait plus aucun footing facile. Pas de séance VMA cette semaine (budget à zéro,
  * affûtage, semaine allégée…) : pas de test, la demande attend.
  * Jamais un jour doublé, ni un jour déjà couru (`from`), ni près d'une course (`testVmaAttendLaCourse`, jour par jour),
- * ni le jour qui suit une course de la semaine. Le jour où il est déjà posé est gardé s'il porte encore la séance VMA.
+ * ni le jour qui suit une course de la semaine. Le jour où il est déjà posé est gardé s'il convient encore.
+ *
+ * LE JOUR CHOISI PAR LE COUREUR (`jourVoulu`, 21/12/2026) : le test y est posé, et ce jour ÉCHANGE sa place avec
+ * la séance VMA de la semaine (le footing, la récup ou le repos de ce jour part au jour de la VMA). La charge de la
+ * semaine ne change donc pas. Il faut un jour simple (Endurance, Récup ou Repos), sans séance dure la veille ni le
+ * lendemain, et les mêmes règles de course. Le jour ne convient pas : le test suit la séance VMA, jamais AVANT le
+ * jour choisi. Jour choisi au-delà de la semaine : pas de test cette semaine.
  */
 export function placerTestVma(
   semaine: readonly PlanDay[], from: string,
   course: Parameters<typeof testVmaAttendLaCourse>[0],
   textes: { fr: TexteTest } & Partial<Record<"en" | "de" | "es" | "pt", TexteTest>>,
-  /** Le jour où le test est DÉJÀ posé (plan publié) : gardé s'il convient encore, sinon le test suivrait la séance VMA. */
+  /** Le jour où le test est DÉJÀ posé (plan publié) : gardé s'il convient encore. */
   dejaPoseLe: string | null = null,
+  { jourVoulu = null }: { jourVoulu?: string | null } = {},
 ): { semaine: PlanDay[]; date: string | null } {
   const du = (date: string) => semaine.filter((d) => d.date === date);
-  const avant = (date: string, n: number) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
-  const convient = (date: string) => {
-    const jour = du(date);
-    if (date < from || jour.length !== 1 || jour[0].moment || jour[0].type !== "VMA") return false;
+  const decale = (date: string, n: number) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const seul = (date: string) => { const jour = du(date); return date >= from && jour.length === 1 && !jour[0].moment ? jour[0] : null; };
+  const pasDeCourse = (date: string) => {
     // Une course DE LA SEMAINE (pas encore courue : `derniereCoursePassee` ne la voit pas) dans les
     // JOURS_SANS_TEST_APRES_COURSE jours qui précèdent : le moteur y pose sa VMA à J+2 ou J+3 (relecture du 20/12/2026).
-    for (let n = 1; n <= JOURS_SANS_TEST_APRES_COURSE; n++) if (du(avant(date, n)).some((d) => d.type === "Course")) return false;
+    for (let n = 1; n <= JOURS_SANS_TEST_APRES_COURSE; n++) if (du(decale(date, -n)).some((d) => d.type === "Course")) return false;
     return !testVmaAttendLaCourse(course, date);
   };
   const dates = [...new Set(semaine.map((d) => d.date))].sort();
-  const date = dejaPoseLe && convient(dejaPoseLe) ? dejaPoseLe : dates.find(convient);
-  if (!date) return { semaine: [...semaine], date: null };
+  // Sur la séance VMA elle-même.
+  const surLaVma = (date: string) => seul(date)?.type === "VMA" && pasDeCourse(date);
+  // Sur un jour simple, échangé avec la séance VMA de la semaine : rend le jour de la VMA, ou null.
+  const echange = (date: string): string | null => {
+    if (!["Endurance", "Récup", "Repos"].includes(seul(date)?.type ?? "") || !pasDeCourse(date)) return null;
+    const vma = dates.find((d) => d !== date && seul(d)?.type === "VMA");
+    if (!vma) return null;
+    // Ni la veille ni le lendemain : une séance dure (la VMA déplacée ne compte plus, elle devient le jour simple).
+    for (const voisin of [decale(date, -1), decale(date, 1)])
+      if (voisin !== vma && du(voisin).some((d) => DURES.has(d.type))) return null;
+    return vma;
+  };
+  const essai = (date: string | null): { date: string; vma: string | null } | null => {
+    if (!date) return null;
+    if (surLaVma(date)) return { date, vma: null };
+    const vma = echange(date);
+    return vma ? { date, vma } : null;
+  };
+  // Jamais avant le jour choisi (au-delà de la semaine : aucun jour, pas de test cette semaine).
+  const plancher = jourVoulu && jourVoulu > from ? jourVoulu : from;
+  // Le jour choisi d'abord (le coureur peut l'avoir changé), puis le jour déjà posé, puis la séance VMA.
+  const choix = (jourVoulu && jourVoulu >= from ? essai(jourVoulu) : null)
+    ?? essai(dejaPoseLe && dejaPoseLe >= plancher ? dejaPoseLe : null)
+    ?? (() => { const d = dates.find((x) => x >= plancher && surLaVma(x)); return d ? { date: d, vma: null } : null; })();
+  if (!choix) return { semaine: [...semaine], date: null };
+  const { date, vma } = choix;
   const remplace = du(date)[0];
   const { fr, ...autres } = textes;
   const test: PlanDay = {
     date, type: "Test", title: fr.title, detail: fr.detail, why: fr.why, tags: [...fr.tags], confirmed: remplace.confirmed,
     i18n: Object.fromEntries(Object.entries(autres).map(([l, t]) => [l, { title: t!.title, detail: t!.detail, why: t!.why, tags: [...t!.tags] }])),
   };
-  return { semaine: semaine.map((d) => (d.date === date ? test : d)), date };
+  return {
+    semaine: semaine.map((d) => (d.date === date ? test : vma && d.date === vma ? { ...remplace, date: vma, confirmed: d.confirmed } : d)),
+    date,
+  };
 }
+
+/** Les séances dures : jamais la veille ni le lendemain d'un test posé au jour choisi. */
+const DURES = new Set(["VMA", "Seuil", "Spécifique", "Sortie longue", "Course", "Test"]);
 
 /**
  * Le test refait, dans les cinq langues (le français est canonique : la montre et l'analyse le lisent). Le tag
