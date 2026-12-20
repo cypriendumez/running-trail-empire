@@ -5,7 +5,7 @@ import { testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
 import { modeRemesure, REMESURE_COACH_FR } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
-import { vmaDesSeances, acclimatationDesSeances, joursChaudsDesSeances, repriseVma, vmaAffichee } from "@/lib/dashboard/vmaAffichee";
+import { vmaDesSeances, acclimatationDesSeances, joursChaudsDesSeances, repriseVma, vmaAffichee, BAISSE_APRES_REPRISE } from "@/lib/dashboard/vmaAffichee";
 import { referencesFc, ciblesFcAthlete, premierJourFootingsFc, estTypeDur, footingTropIntense, maxDeReference, fcMaxConnue, estSortieFacile, PART_FC_FACILE, PART_FC_DURE, fcMaxPourEfforts, airFroid, PIC_FC_JOURS, type CiblesFc, seuilMesure } from "@/lib/coach/fcCible";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildSessionCatalog, type Level, type Goal } from "@/data/workoutLibrary";
@@ -72,7 +72,7 @@ import { estUnePanne } from "@/lib/dashboard/lectures";
 import type { PausesSeance } from "@/lib/activities/pauses";
 import { qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
 import { phaseDeSemaine, specifiqueEnTete, semainesAffutage, partAffutage, allegementDuBloc } from "@/lib/coach/phase";
-import { lireSeancesVma, derniereBlessureDeclaree } from "@/lib/dashboard/seancesVma";
+import { lireSeancesVma, derniereBlessureDeclaree, derniereBlessureNonGuerie } from "@/lib/dashboard/seancesVma";
 
 type SB = Awaited<ReturnType<typeof createClient>>;
 
@@ -962,7 +962,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // et dernière douleur déclarée (`pain_report`, déjà lue plus haut, sa panne LÈVE). Palier gratuit (séances
   // non lues) : l'arrêt se lit sur l'historique long, déjà lu pour tous les paliers.
   const blessureVma = derniereBlessureDeclaree((painRes.data ?? []) as { data?: unknown }[]);
+  // La dernière douleur NON GUÉRIE : elle seule interdit d'estimer la VMA depuis un effort d'avant une coupure.
+  const blessureNonGuerieVma = derniereBlessureNonGuerie((painRes.data ?? []) as { data?: unknown }[]);
   const repriseDeLaVma = repriseVma((objectifSeul ? histRuns : seancesVma) as never, now, blessureVma);
+  // La VMA des séances, gardée pour dire D'OÙ vient une estimation (avant une coupure : `vmaAvantReprise`).
+  const vmaDesSeancesCoach = objectifSeul ? null : vmaDesSeances(seancesVma as never, fcMaxEst, now, repriseDeLaVma, blessureNonGuerieVma);
   const { vma, source: vmaSource, testPerime, aRemesurer: vmaARemesurer } = effectiveVma({
     vmaStored, testedAt: b?.tested_at != null ? String(b.tested_at) : null, paceCurveBest: paceCurve?.best, courbeAu: paceCurve?.at ?? null, garminVo2,
     reprise: repriseDeLaVma, maintenant: now,
@@ -974,7 +978,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // 120 derniers jours (13/11/2026), course seulement, FC max commune, acclimatation à la chaleur.
     // 17/11/2026 : `vmaDesSeances`, la MÊME que les écrans et `getEffectiveVma` — l'effort réel, sinon
     // l'estimation des sorties récentes. L'estimation était le repli du seul coach (Cyprien : « l'afficher partout »).
-    fromRuns: objectifSeul ? null : vmaDesSeances(seancesVma as never, fcMaxEst, now, repriseDeLaVma)?.vma ?? null,
+    fromRuns: vmaDesSeancesCoach?.vma ?? null,
   });
   const vmaIsEst = vmaSource !== "test" && vma != null;
 
@@ -3311,7 +3315,7 @@ ${elev ? `- ${elev.rule}` : ""}
 ${tempRule ? `- MÉTÉO AUJOURD'HUI : ${tempRule}` : ""}${hotDays.length ? `\n- 🔥 CHALEUR ANNONCÉE : ${hotDays.slice(0, 4).map(f => `${f.date.slice(8)}/${f.date.slice(5, 7)} ${Math.round(f.tempMax)}°C`).join(" · ")} → déplace les séances de qualité de ces jours-là tôt le matin, ou échange-les avec un jour plus frais de la semaine. Prévois-le MAINTENANT, pas la veille.` : ""}
 
 CAPACITÉS (tests)
-- VMA : ${vma ?? "?"} km/h${vmaIsEst ? ` ⚠️ ESTIMÉE depuis ses séances (aucun test VMA ${testPerime ? "valable" : "enregistré"}) → ${testVma === "propose" ? "recommande-lui un test VMA pour affiner, et " : `${consigneTest} ; `}reste un cran prudent sur la 1re séance VMA` : ""}${ligneTestVma}${ligneVmaARemesurer} · FC max ${maxHr ?? (fcMaxEst ? `~${fcMaxEst} (${fcMaxSource === "seuil" ? "déduite du seuil mesuré" : "obs."})` : "?")} · FC repos ${restHr ?? "?"} · FC seuil ${ltHr ?? "?"}
+- VMA : ${vma ?? "?"} km/h${vmaIsEst ? ` ⚠️ ESTIMÉE ${vmaSource === "séances" && vmaDesSeancesCoach?.avantReprise ? `depuis son dernier effort d'AVANT sa coupure (séance du ${vmaDesSeancesCoach.avantReprise.date ?? "?"}), moins ${Math.round(BAISSE_APRES_REPRISE * 100)} %, aucun effort mesuré depuis sa reprise` : "depuis ses séances"} (aucun test VMA ${testPerime ? "valable" : "enregistré"}) → ${testVma === "propose" ? "recommande-lui un test VMA pour affiner, et " : `${consigneTest} ; `}reste un cran prudent sur la 1re séance VMA` : ""}${ligneTestVma}${ligneVmaARemesurer} · FC max ${maxHr ?? (fcMaxEst ? `~${fcMaxEst} (${fcMaxSource === "seuil" ? "déduite du seuil mesuré" : "obs."})` : "?")} · FC repos ${restHr ?? "?"} · FC seuil ${ltHr ?? "?"}
 - Zones FC : Z2 facile ${hrZone(0.6, 0.7) ?? "?"} · Z4 seuil ${hrZone(0.8, 0.9) ?? "?"}
 - Zones allure : ${paceZones ?? (computedPaces ? `(calculées depuis la VMA) ${computedPaces}` : "non renseignées")}
 - Chronos théoriques au potentiel actuel (depuis la VMA) : ${predictions ?? "?"}
@@ -3591,7 +3595,7 @@ export async function getEffectiveVma(sb: SupabaseClient, userId: string): Promi
     seances: (woRes.data ?? []) as never,
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: profRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: await fcMaxDeLAthlete(sb, userId), blessureAu: woRes.blessureAu,
+    fcMax: await fcMaxDeLAthlete(sb, userId), blessureAu: woRes.blessureAu, blessureNonGuerieAu: woRes.blessureNonGuerieAu,
   }).vma;
   return v > 0 ? v : null;
 }

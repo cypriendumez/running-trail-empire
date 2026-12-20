@@ -194,7 +194,7 @@ export default async function DashboardPage() {
     seances: (seancesVmaRes.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: profileRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu,
+    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu, blessureNonGuerieAu: seancesVmaRes.blessureNonGuerieAu,
   });
   // Sur l'historique de charge d'UN AN (pas les 40 dernières séances) et au jour de
   // l'athlète (pas celui de Paris) : la même série que la carte Charge & affûtage.
@@ -217,16 +217,21 @@ export default async function DashboardPage() {
   // Ressenti demandé pour CHAQUE séance récente (≤ 4 j) qui n'en a pas — désignée par son
   // identifiant, jamais par sa seule date (lib/dashboard/ressenti).
   const fourDaysAgo = new Date(Date.now() - 4 * 86400000).toISOString().split("T")[0];
-  const seancesRessenti = seancesSansRessenti(
+  // ⚠️ RESSENTIS ILLISIBLES = AUCUNE QUESTION (relecture du 20/12/2026) : `?? []` les aurait lus comme « jamais
+  // donnés », et le questionnaire aurait redemandé chaque séance déjà notée. La panne est signalée plus bas.
+  const seancesRessenti = feedbackRes.error ? [] : seancesSansRessenti(
     (workoutsRes.data ?? []) as Record<string, unknown>[],
     ((feedbackRes.data ?? []) as { data: { date?: string; workout_id?: string } | null }[]).map((r) => r.data),
     fourDaysAgo,
   );
-  const ressenti = seancesRessenti.length ? {
+  // ⚠️ TOUJOURS UN OBJET, même sans séance à noter (20/12/2026) : le questionnaire rafraîchit la page après
+  // chaque réponse. Rendre `null` ici démontait le composant à ce rafraîchissement, et la carte « merci »
+  // disparaissait aussitôt. Sans séance ni réponse, le composant ne rend rien.
+  const ressenti = {
     seances: seancesRessenti,
     chaussures: ((garageRes.data ?? []) as { id: string; brand: string; model: string; current_km: number | null; max_km: number | null }[])
       .map((c) => ({ id: c.id, nom: `${c.brand} ${c.model}`.trim(), km: Number(c.current_km) || 0, maxKm: Number(c.max_km) || 0 })),
-  } : null;
+  };
 
   /**
    * ⚠️ UNE LECTURE EN PANNE NE DOIT PAS SE LIRE COMME « TU N'AS RIEN COURU ».
@@ -252,6 +257,8 @@ export default async function DashboardPage() {
     ["profil", profileRes], ["seances", workoutsRes],
     ["charge", chargeRes], ["records", prRes],
     ["vma", seancesVmaRes], ["repere", baseRes],
+    // Les ressentis déjà donnés : en panne, le questionnaire se tait (voir `seancesRessenti`).
+    ["seances", feedbackRes],
   ]);
 
   // VMA MESURÉE ? = une ligne performance_baselines avec vma_kmh > 0 (même signal que le

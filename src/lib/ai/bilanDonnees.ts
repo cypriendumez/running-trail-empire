@@ -76,7 +76,7 @@ export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour:
     seances: seances as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: profilRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax, blessureAu: blessureRes.blessureAu,
+    fcMax, blessureAu: blessureRes.blessureAu, blessureNonGuerieAu: blessureRes.blessureNonGuerieAu,
   });
 
   return faitsDuBilan({

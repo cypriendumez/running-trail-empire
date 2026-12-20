@@ -223,11 +223,31 @@ await test("le MOTIF DU PLAN sur un vrai contexte : médecin, avis attendu, marc
   // Avis médical attendu (questionnaire d'aptitude), sans antécédent.
   const avis = await contexteAvec([...FOOTINGS, COURSE_AVANT], [douleurDeclaree(10, "resolu"), AVIS_ATTENDU]);
   // Vraie marche-course : ne court pas 30 min d'affilée, quelques sorties de 3 km.
-  const marche = await contexteAvec([COURSE_AVANT, ...PETITES], [douleurDeclaree(10, "resolu")], { peut_courir_30min: false });
+  // Course au J-40 (et non J-30) : du J-30 aux petites sorties (J-8), 21 jours sans courir feraient une coupure
+  // estimable depuis le 20/12/2026 (`vmaAvantReprise`) ; à 31 jours, la VMA reste à remesurer, ce que ce cas teste.
+  const marche = await contexteAvec([{ ...COURSE, date: pj(40) }, ...PETITES], [douleurDeclaree(10, "resolu")], { peut_courir_30min: false });
   // Reprise après un arrêt de ~20 jours (footings jusqu'à J-25, rien, puis trois footings) : la règle de reprise court.
-  const reprise = await contexteAvec([...FOOTINGS.filter((w) => String(w.date) <= pj(25)), COURSE_AVANT,
-    ...[5, 3, 1].map((n) => ({ ...FOOTINGS[0], date: pj(n), distance_km: 6, duration_seconds: 2100 }))], []);
+  // SANS effort d'avant l'arrêt : depuis le 20/12/2026, un effort d'avant une coupure de 28 jours au plus donne une
+  // VMA ESTIMÉE (moins 7 %, `vmaAvantReprise`) au lieu de « à remesurer » — la contre-épreuve suit.
+  const retour = [5, 3, 1].map((n) => ({ ...FOOTINGS[0], date: pj(n), distance_km: 6, duration_seconds: 2100 }));
+  // FC max déclarée (celle de la course, 188) : sans la course, le pic des seuls footings (152) ferait d'un
+  // footing à 140 bpm un « effort à 92 % » — la FC max se lirait sur des séances faciles.
+  const reprise = await contexteAvec([...FOOTINGS.filter((w) => String(w.date) <= pj(25)), ...retour], [], { max_hr: 188 });
   assert.ok(typeof reprise.weekPlan?.repriseArret === "string", "précondition : la règle de reprise court");
+  // Contre-épreuve (Cyprien, 20/12/2026) : la même reprise avec la course d'avant l'arrêt n'est plus « à remesurer ».
+  const repriseCourse = await contexteAvec([...FOOTINGS.filter((w) => String(w.date) <= pj(25)), COURSE_AVANT, ...retour], []);
+  assert.equal(repriseCourse.readiness.reasonsAll.filter((r) => /remesur/.test(r.fr)).length, 0, "reprise avec un effort d'avant : encore « à remesurer »");
+  assert.doesNotMatch(segment(repriseCourse.text), /VMA À REMESURER/, "reprise avec un effort d'avant : le coach croit encore la VMA à remesurer");
+  // Une douleur déclarée juste avant l'arrêt (J-25) ou pendant (J-15), ENCORE ACTIVE : le coach ne suppose pas la forme
+  // d'avant. GUÉRIE (choix de Cyprien, 20/12/2026) : elle ne bloque plus l'estimation.
+  for (const n of [25, 15]) {
+    const avant = [...FOOTINGS.filter((w) => String(w.date) <= pj(25)), COURSE_AVANT, ...retour];
+    const active = await contexteAvec(avant, [douleurDeclaree(n, "actif")]);
+    assert.match(segment(active.text), /VMA À REMESURER/, `douleur active au J-${n} : le coach estime la VMA d'avant la douleur`);
+    const guerie = await contexteAvec(avant, [douleurDeclaree(n, "resolu")]);
+    assert.doesNotMatch(segment(guerie.text), /VMA À REMESURER/, `douleur guérie au J-${n} : le coach croit encore la VMA à remesurer`);
+    assert.match(guerie.text, /ESTIMÉE depuis son dernier effort d'AVANT sa coupure/, `douleur guérie au J-${n} : le coach ne dit pas d'où vient l'estimation`);
+  }
   // Marche de sortie d'un arrêt de plus de 28 jours (33 jours, reprise il y a 30 jours : règle d'intensité finie,
   // `marcheSortie` en cours, `repriseIntensite` nulle).
   const sortie = await contexteAvec([...FOOTINGS.filter((w) => String(w.date) <= pj(63) || String(w.date) >= pj(30)),

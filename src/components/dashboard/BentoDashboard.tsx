@@ -1126,6 +1126,11 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                       })
                     : sourceVma.type === "test" && sourceVma.date
                       ? t("dash.vma.src.test", { d: formatDateCivile(sourceVma.date, lang, { day: "numeric", month: "long", year: "numeric" }) })
+                      // Après une coupure : le dernier effort d'avant, moins 7 % (lib/dashboard/vmaAffichee › vmaAvantReprise).
+                      : sourceVma.type === "avantReprise" && sourceVma.date ? t("dash.vma.src.avantReprise", {
+                        d: formatDateCivile(sourceVma.date, lang, { day: "numeric", month: "long" }),
+                        km: (Math.round((sourceVma.km ?? 0) * 10) / 10).toLocaleString(lang),
+                      })
                       : sourceVma.type === "estimee" ? t("dash.vma.src.estimee")
                       : sourceVma.type === "courbe" ? t("dash.vma.src.courbe")
                       : sourceVma.type === "vo2max" ? t("dash.vma.src.vo2max") : null}
@@ -1136,6 +1141,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     // Depuis le 16/12/2026, c'est le 2e meilleur effort (un effort isolé ne suffit plus) ; avec un seul, lui.
                     ? t((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2" : "dash.vma.jusqua", { d: formatDateCivile(sourceVma.jusquAu, lang, { day: "numeric", month: "long" }) })
                     : sourceVma.type === "test" && sourceVma.date ? t("dash.vma.figeTest")
+                    : sourceVma.type === "avantReprise" ? t("dash.vma.confirmer")
                     : t("dash.vma.maj")}
                 </div>
               )}

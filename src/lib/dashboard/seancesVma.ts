@@ -30,21 +30,37 @@ export function derniereBlessureDeclaree(lignes: readonly { data?: unknown }[] |
   return dernier;
 }
 
+/** Date posée quand les douleurs sont illisibles : postérieure à tout effort, elle interdit l'estimation. */
+export const DOULEUR_ILLISIBLE = "9999-12-31";
+
+/**
+ * Le jour de la déclaration de douleur la plus récente ENCORE NON GUÉRIE (`etat` différent de « resolu »),
+ * `null` sans. Sert à `vmaAvantReprise` (20/12/2026, choix de Cyprien) : une douleur active interdit
+ * d'estimer la VMA depuis un effort d'avant la coupure ; une douleur marquée guérie ne l'interdit plus.
+ */
+export function derniereBlessureNonGuerie(lignes: readonly { data?: unknown }[] | null | undefined): string | null {
+  return derniereBlessureDeclaree((lignes ?? []).filter((l) => String((l?.data as { etat?: unknown } | null)?.etat ?? "") !== "resolu"));
+}
+
 /** La dernière blessure déclarée, lue seule (écrans qui lisent leurs séances eux-mêmes : Jour J, bilan). */
 export async function lireDerniereBlessure(sb: SupabaseClient, userId: string, maintenant = repereDuJourCoureur()):
-  Promise<{ blessureAu: string | null; error: Erreur | null }> {
+  Promise<{ blessureAu: string | null; blessureNonGuerieAu: string | null; error: Erreur | null }> {
   // Les déclarations des 121 derniers jours : au-delà, tout effort et tout test valable leur est postérieur.
   const r = await sb.from("notifications").select("data").eq("user_id", userId).eq("type", "pain_report")
     .gte("created_at", debutFenetreVma(maintenant)).order("created_at", { ascending: false }).limit(50);
-  return r.error ? { blessureAu: null, error: r.error as Erreur } : { blessureAu: derniereBlessureDeclaree(r.data as { data?: unknown }[] | null), error: null };
+  // Lecture en PANNE : la douleur est inconnue, donc supposée encore là pour l'estimation d'avant coupure
+  // (`DOULEUR_ILLISIBLE` bloque `vmaAvantReprise`) ; la panne elle-même remonte par `error`.
+  if (r.error) return { blessureAu: null, blessureNonGuerieAu: DOULEUR_ILLISIBLE, error: r.error as Erreur };
+  const lignes = r.data as { data?: unknown }[] | null;
+  return { blessureAu: derniereBlessureDeclaree(lignes), blessureNonGuerieAu: derniereBlessureNonGuerie(lignes), error: null };
 }
 
 export async function lireSeancesVma(sb: SupabaseClient, userId: string, maintenant = repereDuJourCoureur()):
-  Promise<{ data: unknown[] | null; error: Erreur | null; blessureAu: string | null }> {
+  Promise<{ data: unknown[] | null; error: Erreur | null; blessureAu: string | null; blessureNonGuerieAu: string | null }> {
   const [seances, blessure] = await Promise.all([
     sb.from("workouts").select(COLONNES_SEANCES_VMA).eq("user_id", userId)
       .gte("date", debutFenetreVma(maintenant)).order("date", { ascending: false }).limit(PLAFOND_SEANCES_VMA),
     lireDerniereBlessure(sb, userId, maintenant),
   ]);
-  return { data: seances.data as unknown[] | null, error: (seances.error ?? blessure.error ?? null) as Erreur | null, blessureAu: blessure.blessureAu };
+  return { data: seances.data as unknown[] | null, error: (seances.error ?? blessure.error ?? null) as Erreur | null, blessureAu: blessure.blessureAu, blessureNonGuerieAu: blessure.blessureNonGuerieAu };
 }

@@ -17,6 +17,9 @@ export type SourceVma =
   | { type: "seances"; date: string | null; km: number | null; jusquAu?: string | null; efforts?: number }
   /** Estimée depuis les sorties récentes (`vmaEstimeeDesSorties`) : aucun effort maximal mesuré. */
   | { type: "estimee" }
+  /** Après une coupure (pas une blessure) sans effort depuis : le dernier effort RÉEL d'avant, minoré de
+   *  {@link BAISSE_APRES_REPRISE} (`vmaAvantReprise`, 20/12/2026). `date`/`km` : cet effort. */
+  | { type: "avantReprise"; date: string | null; km: number | null }
   | { type: "test"; date: string | null }
   | { type: "courbe" }
   | { type: "vo2max" }
@@ -170,12 +173,69 @@ export function vmaEstimeeDesSorties(seances: readonly SeanceVma[], fcMax: numbe
  * LA VMA « SÉANCES », pour le coach, les écrans ET `getEffectiveVma` : le meilleur effort réel des
  * {@link JOURS_VMA} jours, sinon l'estimation des sorties récentes (`estimee: true`, à dire comme telle).
  */
-export function vmaDesSeances(seances: readonly SeanceVma[], fcMax: number | null | undefined, maintenant = repereDuJourCoureur(), reprise: RepriseVma | null = null):
-  { vma: number; effort: MeilleurEffort | null; estimee: boolean } | null {
+export function vmaDesSeances(seances: readonly SeanceVma[], fcMax: number | null | undefined, maintenant = repereDuJourCoureur(), reprise: RepriseVma | null = null, blessureAu: string | null = null):
+  { vma: number; effort: MeilleurEffort | null; estimee: boolean; avantReprise?: MeilleurEffort } | null {
   const effort = effortDesSeances(seances, fcMax, maintenant, reprise?.le ?? null);
   if (effort) return { vma: effort.vma, effort, estimee: false };
   const v = vmaEstimeeDesSorties(seances, fcMax, maintenant, reprise?.le ?? null);
-  return v != null ? { vma: v, effort: null, estimee: true } : null;
+  if (v != null) return { vma: v, effort: null, estimee: true };
+  const avant = vmaAvantReprise(seances, fcMax, maintenant, reprise, blessureAu);
+  return avant ? { vma: avant.vma, effort: null, estimee: true, avantReprise: avant.effort } : null;
+}
+
+/**
+ * LA BAISSE APPLIQUÉE À L'EFFORT D'AVANT UNE COUPURE : 7 %.
+ * SOURCE : Coyle E. F. et al., « Time course of loss of adaptations after stopping prolonged intense
+ * endurance training », J Appl Physiol 57(6), 1984 : la VO2max de coureurs entraînés baisse de 7 % dans les
+ * 21 premiers jours d'arrêt. Jusqu'à 21 jours (la borne `ARRET_MAX_ESTIMABLE_JOURS`), c'est plus que la table
+ * de Daniels déjà citée par la règle de reprise (−1,5 % du VDOT à 10 jours, −2,7 % à 14 : `lib/coach/repriseArret`) :
+ * mieux vaut des allures un peu lentes que trop rapides au retour. Au-delà de 21 jours, la source ne dit plus 7 %.
+ */
+export const BAISSE_APRES_REPRISE = 0.07;
+/** Au-delà de ce nombre de jours sans courir, la forme d'avant ne s'estime plus : à remesurer. 21 jours, la
+ *  durée mesurée par Coyle (1984) pour ses −7 % : la perte continue ensuite (vers −16 % à 56 jours), une baisse
+ *  fixe sous-estimerait la perte et rendrait les allures trop rapides (visa @HeadCoach, 20/12/2026). */
+export const ARRET_MAX_ESTIMABLE_JOURS = 21;
+
+/**
+ * ⚠️ CONSTAT DU 20/12/2026 : un coureur régulier, marathon couru un mois plus tôt, n'avait plus AUCUNE VMA,
+ * ni à l'écran ni pour son plan. La règle du 16/12 efface toute VMA après une coupure de plus de 14 jours
+ * tant qu'aucun effort n'a été remesuré : seize jours sans courir avaient effacé le marathon. Choix de
+ * Cyprien : une VMA ESTIMÉE, dite comme telle, pour l'écran ET le plan.
+ *
+ * Ce n'est pas une valeur inventée : c'est le dernier effort RÉEL des {@link JOURS_VMA} jours (même lecture
+ * que la VMA « séances », 2e meilleur effort compris), d'avant la reprise, minoré de
+ * {@link BAISSE_APRES_REPRISE}. `null` (donc « à remesurer ») : sans coupure (une blessure déclarée n'en est pas
+ * une), sans effort d'avant, tant que l'athlète n'a pas repris, ou après plus de
+ * {@link ARRET_MAX_ESTIMABLE_JOURS} jours d'arrêt.
+ * Un effort couru APRÈS la reprise l'emporte toujours (`vmaDesSeances` le lit d'abord).
+ */
+export function vmaAvantReprise(seances: readonly SeanceVma[], fcMax: number | null | undefined, maintenant = repereDuJourCoureur(), reprise: RepriseVma | null = null, blessureAu: string | null = null):
+  { vma: number; effort: MeilleurEffort } | null {
+  // UNE COUPURE seulement. Si la reprise retenue est une DOULEUR déclarée (plus récente que l'arrêt : « blessure,
+  // arrêt, guérison, reprise »), on relit la coupure elle-même, sans la douleur : une douleur GUÉRIE ne bloque
+  // plus (choix de Cyprien, 20/12/2026), une douleur encore là est écartée plus bas (`blessureAu` = non guérie).
+  // Sans coupure, une douleur seule reste « à remesurer ».
+  if (reprise?.cause === "blessure") reprise = repriseVma(seances, maintenant, null);
+  if (!reprise || reprise.cause !== "arret" || reprise.enCours || !reprise.repriseLe) return null;
+  const arret = Math.round((Date.parse(`${reprise.repriseLe}T12:00:00Z`) - Date.parse(`${reprise.le}T12:00:00Z`)) / 86400000) - 1;
+  if (!Number.isFinite(arret) || arret > ARRET_MAX_ESTIMABLE_JOURS) return null;
+  // Les seules séances d'AVANT la coupure (jusqu'à sa dernière sortie, `le`), et du BLOC d'entraînement
+  // continu qui la précède : une coupure plus ancienne (plus de 14 jours, même détection) borne l'effort à
+  // ce qui la suit. Sans quoi un effort séparé de la coupure par sept semaines de creux revenait, à −7 %
+  // (relecture du 20/12/2026) : ce n'est plus « le dernier effort d'avant ».
+  const jourDeSeance = (w: SeanceVma) => String(w.date ?? "").slice(0, 10);
+  const avantCoupure = (seances ?? []).filter((w) => jourDeSeance(w) <= reprise.le);
+  const precedente = repriseDuDernierArret(avantCoupure.filter((w) => isRun(w.sport)).map(jourDeSeance), reprise.le);
+  const bloc = precedente?.repriseLe ? avantCoupure.filter((w) => jourDeSeance(w) >= precedente.repriseLe!) : avantCoupure;
+  const effort = effortDesSeances(bloc, fcMax, maintenant, null);
+  if (!effort || !(effort.vma > 0)) return null;
+  // UNE DOULEUR DÉCLARÉE DEPUIS CET EFFORT ET NON GUÉRIE interdit l'estimation, même si l'arrêt, plus récent,
+  // a été retenu comme reprise (« je cours, j'ai mal, je le déclare, j'arrête »). La forme d'avant la douleur
+  // ne se suppose pas sur une douleur encore là (relecture du 20/12/2026). Marquée GUÉRIE, elle ne bloque plus
+  // (choix de Cyprien, 20/12/2026). `blessureAu` : la dernière douleur NON GUÉRIE (`derniereBlessureNonGuerie`).
+  if (blessureAu && /^\d{4}-\d{2}-\d{2}$/.test(blessureAu) && (!effort.date || blessureAu >= effort.date)) return null;
+  return { vma: Math.round(effort.vma * (1 - BAISSE_APRES_REPRISE) * 10) / 10, effort };
 }
 
 export function vmaAffichee(i: {
@@ -187,6 +247,9 @@ export function vmaAffichee(i: {
   fcMax: number | null | undefined;
   /** Le jour de la dernière blessure déclarée (`lireSeancesVma().blessureAu`). */
   blessureAu?: string | null;
+  /** Le jour de la dernière douleur déclarée NON GUÉRIE (`lireSeancesVma().blessureNonGuerieAu`). Absent :
+   *  `blessureAu` en tient lieu (la plus prudente : toute douleur déclarée compte comme non guérie). */
+  blessureNonGuerieAu?: string | null;
   /** L'instant d'où se comptent les fenêtres : la fin du jour du coureur par défaut. */
   maintenant?: number;
 }): { vma: number; source: SourceVma | null; effort: MeilleurEffort | null; testPerime: TestPerime | null; reprise: RepriseVma | null } {
@@ -204,7 +267,7 @@ export function vmaAffichee(i: {
   // 17/11/2026 : `vmaDesSeances`, la même que le coach — l'effort réel, sinon l'estimation des sorties.
   // 16/12/2026 : la reprise (coupure ou blessure déclarée) borne toutes les sources, le test périme.
   const reprise = repriseVma(i.seances, maintenant, i.blessureAu ?? null);
-  const seancesVma = vmaDesSeances(i.seances, i.fcMax, maintenant, reprise);
+  const seancesVma = vmaDesSeances(i.seances, i.fcMax, maintenant, reprise, i.blessureNonGuerieAu !== undefined ? i.blessureNonGuerieAu : i.blessureAu ?? null);
   const effort = seancesVma?.effort ?? null;
   const calc = effectiveVma({
     vmaStored: Number(i.baseline?.vma_kmh) || null,
@@ -220,6 +283,8 @@ export function vmaAffichee(i: {
   // ou datait de six mois. Il la suit (recalculé à chaque affichage) ; on le montre.
   const source: SourceVma | null = calc.source === "séances" && effort
     ? { type: "seances", date: effort.date, km: effort.distanceKm, jusquAu: jusquAuDe(effort), efforts: effort.efforts }
+    : calc.source === "séances" && seancesVma?.avantReprise && reprise
+      ? { type: "avantReprise", date: seancesVma.avantReprise.date, km: seancesVma.avantReprise.distanceKm }
     : calc.source === "séances" && seancesVma?.estimee ? { type: "estimee" }
     : calc.source === "test"
       ? { type: "test", date: String(i.baseline?.tested_at ?? "").slice(0, 10) || null }

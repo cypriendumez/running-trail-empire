@@ -352,20 +352,20 @@ test("la VMA estimée trie ses efforts avec la FC max COMMUNE, partout (Cyprien,
   }
   const v = code("src/lib/dashboard/vmaAffichee.ts");
   assert.match(v, /const courses = lues\.filter\(\(w\) => isRun\(w\.sport\)\);\s*return meilleurEffort\(courses, fcMaxPourEfforts\(fcMax, courses\), JOURS_VMA, acclimatationDesSeances\(lues, maintenant\), maintenant, apresLe\);/, "effortDesSeances trie de nouveau avec son propre pic, lit d'autres sports ou oublie la chaleur");
-  assert.match(v, /const seancesVma = vmaDesSeances\(i\.seances, i\.fcMax, maintenant, reprise\);\s*const effort = seancesVma\?\.effort \?\? null;/, "vmaAffichee a de nouveau son propre calcul d'effort");
+  assert.match(v, /const seancesVma = vmaDesSeances\(i\.seances, i\.fcMax, maintenant, reprise, i\.blessureNonGuerieAu !== undefined \? i\.blessureNonGuerieAu : i\.blessureAu \?\? null\);\s*const effort = seancesVma\?\.effort \?\? null;/, "vmaAffichee a de nouveau son propre calcul d'effort");
   assert.doesNotMatch(v, /obsMaxHr/, "vmaAffichee recalcule son propre pic");
   // Chaque écran passe la FC max COMMUNE (lue par fcMaxDeLAthlete, ou déjà calculée par fcMaxConnue).
   const sites: [string, RegExp[]][] = [
     ["src/app/dashboard/layout.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /fcMax: fcMaxVma,/]],
     ["src/app/dashboard/page.tsx", [/fcMaxDeLAthlete\(supabase, user!\.id\),/, /fcMax: fcMaxVma,/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as /, /lireSeancesVma\(supabase, user!\.id\),/]],
-    ["src/lib/indicateurs/donnees.ts", [/fcMaxDeLAthlete\(sb, userId\),/, /profil: p, fcMax: fcMaxVma, blessureAu: seancesVma\.blessureAu \}/, /vmaAffichee\(\{ seances: \(seancesVma\.data \?\? \[\]\) as /, /lireSeancesVma\(sb, userId\),/, /serieRessentis, seancesVma\]\.filter\(\(r\) => estUnePanne\(r\)\)/]],
+    ["src/lib/indicateurs/donnees.ts", [/fcMaxDeLAthlete\(sb, userId\),/, /profil: p, fcMax: fcMaxVma, blessureAu: seancesVma\.blessureAu, blessureNonGuerieAu: seancesVma\.blessureNonGuerieAu \}/, /vmaAffichee\(\{ seances: \(seancesVma\.data \?\? \[\]\) as /, /lireSeancesVma\(sb, userId\),/, /serieRessentis, seancesVma\]\.filter\(\(r\) => estUnePanne\(r\)\)/]],
     ["src/app/dashboard/jour-j/page.tsx", [/seances: seances as Parameters<typeof vmaAffichee>/]],
     ["src/lib/ai/bilanDonnees.ts", [/seances: seances as Parameters<typeof vmaAffichee>/]],
     ["src/app/dashboard/jour-j/page.tsx", [/fcMax: ePanneFc \? undefined : fcMax,/]],
-    ["src/lib/ai/bilanDonnees.ts", [/profil: profilRes\.data as [^\n]*,\s*fcMax, blessureAu: blessureRes\.blessureAu,\s*\}\);/]],
+    ["src/lib/ai/bilanDonnees.ts", [/profil: profilRes\.data as [^\n]*,\s*fcMax, blessureAu: blessureRes\.blessureAu, blessureNonGuerieAu: blessureRes\.blessureNonGuerieAu,\s*\}\);/]],
     // getEffectiveVma passe par `vmaAffichee` depuis le 16/12/2026 (test daté, reprise), FC max commune comprise.
     ["src/lib/ai/coachContext.ts", [/fcMax: await fcMaxDeLAthlete\(sb, userId\), blessureAu: woRes\.blessureAu,/,
-      /fromRuns: objectifSeul \? null : vmaDesSeances\(seancesVma as never, fcMaxEst, now, repriseDeLaVma\)\?\.vma \?\? null,/,
+      /const vmaDesSeancesCoach = objectifSeul \? null : vmaDesSeances\(seancesVma as never, fcMaxEst, now, repriseDeLaVma, blessureNonGuerieVma\);/, /fromRuns: vmaDesSeancesCoach\?\.vma \?\? null,/,
       /objectifSeul \? nonLu\(\) : lireSeancesVma\(sb, userId, now\),/, /lireSeancesVma\(sb, userId\),\s*sb\.from\("profiles"\)\.select\("\*"\)\.eq\("id", userId\)\.maybeSingle\(\),/,
       /const seancesVma = seancesVmaRes\.error \? workouts : /,
       /if \(seancesVmaRes\.error\) \{[\s\S]{0,300}await journaliserEchecUneFois\(null, \{ source: "coach-vma", userId,/, /const acclimVma = acclimatationDesSeances\(workouts as never, now\);/]],
@@ -375,7 +375,7 @@ test("la VMA estimée trie ses efforts avec la FC max COMMUNE, partout (Cyprien,
     ["src/app/dashboard/health/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: fcMaxVma, blessureAu: seancesVmaRes\.blessureAu,/, /lireSeancesVma\(supabase, user\.id\),/]],
     ["src/app/dashboard/shop/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: fcMaxVma, blessureAu: seancesVmaRes\.blessureAu,/, /lireSeancesVma\(supabase, user\.id\),/]],
     ["src/app/dashboard/shop/[slug]/page.tsx", [/fcMaxDeLAthlete\(supabase, user\.id\),/, /seances: \(seancesVmaRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: fcMaxVma, blessureAu: seancesVmaRes\.blessureAu,/, /lireSeancesVma\(supabase, user\.id\),/]],
-    ["src/app/dashboard/profile/page.tsx", [/fcMaxDeLAthlete\(supabase, user!\.id\),/, /vmaAffichee\(\{ seances: rw as never, baseline: null, profil: [^\n]*, fcMax: fcMaxCommune, blessureAu \}\)/, /lireSeancesVma\(supabase, user!\.id\),/,
+    ["src/app/dashboard/profile/page.tsx", [/fcMaxDeLAthlete\(supabase, user!\.id\),/, /vmaAffichee\(\{ seances: rw as never, baseline: null, profil: [^\n]*, fcMax: fcMaxCommune, blessureAu, blessureNonGuerieAu \}\)/, /lireSeancesVma\(supabase, user!\.id\),/,
       /const fcMaxPanne = fcMaxCommune === undefined && fcMaxZones == null;/, /fcMax: fcMaxZones, fcMaxPanne,/,
       /const fcMaxZones = fcMaxCommune !== undefined \? fcMaxCommune : \(Number\(\(baseline as \{ max_hr\?: number \} \| null\)\?\.max_hr\) \|\| null\);/, /fcMax: fcMaxZones,/]],
     ["src/components/profile/ProfileSettings.tsx", [/const maxHr = fitness\?\.fcMax \?\? 0;/, /\{!zones && \([\s\S]{0,300}tr\(fitness\?\.fcMaxPanne \? "perf\.zonesPanne" : "perf\.zonesInconnues"\)/]],
