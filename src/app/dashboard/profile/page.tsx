@@ -92,6 +92,8 @@ export default async function ProfilePage() {
   // panne : journalisée, et aucune invitation (on ne suppose pas « pas de douleur »).
   const lectSante = await lecturesSante(supabase, user!.id);
   const testVmaExclu = testVmaAEviterDe(...lectSante);
+  // Demander un test : la course proche n'interdit que le jour du test, pas la demande (21/12/2026).
+  const testDemandeExclu = testVmaAEviterDe(...lectSante, { course: false });
   const douleur = lectSante[3];
   if (douleur.error) await signalerLectures("profil", user!.id, [["donnees", { error: douleur.error as never }]]);
   const douleurActive = douleur.active || douleur.error != null;
@@ -139,7 +141,7 @@ export default async function ProfilePage() {
       shoes={shoes ?? []}
       goals={objectifs}
       stats={stats}
-      fitness={{ estimatedVma, vmaSource, testVmaExclu, testDemande, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
+      fitness={{ estimatedVma, vmaSource, testVmaExclu, testDemandeExclu, testDemande, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
       userId={user!.id}
       catalogue={indexLeger()}
       etatAbo={litEtatAbo((ligneAbo as { data?: unknown } | null)?.data ?? null)}

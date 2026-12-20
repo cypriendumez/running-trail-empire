@@ -40,7 +40,12 @@ export function avisMedicalEnAttenteDe(aptitude: Lecture): boolean {
  * `aptitude`, liste), l'état du coach (`notifications`, type `auto_coach_state`, une ligne) et le
  * profil (`health_conditions`). Sans profil passé, les antécédents ne sont pas lus.
  */
-export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture, douleur?: LectureDouleur): boolean {
+/**
+ * `course: false` : pour DEMANDER un test (« Programmer un test VMA », 21/12/2026), la course proche ne compte pas.
+ * Elle n'interdit que le JOUR du test, et le coach la relit jour par jour en le posant (`placerTestVma`). Le Profil
+ * cachait le bouton pendant les 3 jours d'après une course : le coureur cliquait, rien ne se passait.
+ */
+export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture, douleur?: LectureDouleur, { course = true }: { course?: boolean } = {}): boolean {
   if (avisMedicalEnAttenteDe(aptitude) || etatCoach.error || profil?.error) return true;
   // ⚠️ JAMAIS UN TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026), posé ICI une seule fois pour
   // tous les écrans : la lecture des douleurs (`lireDouleurActive`, en panne = douleur), ou l'état du coach.
@@ -50,7 +55,7 @@ export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?:
   // ⚠️ NI DANS LES JOURS QUI PRÉCÈDENT UNE COURSE, NI PENDANT LA RÉCUPÉRATION QUI LA SUIT (17/12/2026) :
   // écrit par le coach dans son état (`testVmaAttendLaCourse`), relu ici pour tous les écrans.
   return typeof etat?.marcheCourse?.etape === "number" || typeof etat?.repriseArret === "string" || etat?.douleurActive === true
-    || (etat as { courseProche?: unknown } | undefined)?.courseProche === true;
+    || (course && (etat as { courseProche?: unknown } | undefined)?.courseProche === true);
 }
 
 /**

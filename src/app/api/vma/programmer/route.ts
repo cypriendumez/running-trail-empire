@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
-import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { lecturesSante, testVmaAEviterDe } from "@/lib/health/testVmaAEviter";
 import { TYPE_TEST_VMA_DEMANDE } from "@/lib/coach/testVmaDemande";
 import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
 import { cookies } from "next/headers";
@@ -31,7 +31,8 @@ export async function POST() {
   const admin = createAdminClient();
 
   // Dans le doute (lecture en panne), `testVmaAEviter` répond « à éviter » : pas d'effort maximal posé.
-  const aEviter = await testVmaAEviter(admin, user.id).catch(() => true);
+  // La course proche ne bloque pas la DEMANDE : le coach pose le test après sa fenêtre (`placerTestVma`).
+  const aEviter = await lecturesSante(admin, user.id).then((l) => testVmaAEviterDe(...l, { course: false })).catch(() => true);
   if (aEviter) return NextResponse.json({ error: "test_a_eviter" }, { status: 409 });
 
   // Une seule demande par compte : l'ancienne est retirée avant d'écrire la nouvelle.
