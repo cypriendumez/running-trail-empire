@@ -107,7 +107,7 @@ const IL_Y_A_1H = new Date(Date.now() - 3600_000).toISOString();
   await test("câblage : toute synchro sans séance nouvelle passe par le plan du matin ; l'état note la nuit attendue", () => {
     const chaine = sansCommentaires(readFileSync("src/lib/intervals/syncAndCoach.ts", "utf8"));
     assert.match(chaine, /if \(opts\.fresh <= 0\) return replanSiNuitArrivee\(admin, opts\);/);
-    assert.match(chaine, /autoCoachForUser\(admin, \{ userId: opts\.userId, athleteId: opts\.athleteId, apiKey: opts\.apiKey, parLaNuit: true \}\)/);
+    assert.match(chaine, /autoCoachForUser\(admin, \{ userId: opts\.userId, athleteId: opts\.athleteId, apiKey: opts\.apiKey, parLaNuit: true, alertes: true \}\)/);
     const coach = sansCommentaires(readFileSync("src/lib/ai/autoCoach.ts", "utf8"));
     assert.match(coach, /const premium = planComplet && profilPeut\(acces, "plan_ia"\);/, "Starter a « plan » : le plan du matin doit exiger plan_ia");
     assert.match(coach, /if \(premium && !dayZeroFrozen\) \{/);

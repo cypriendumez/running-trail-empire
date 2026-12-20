@@ -16,6 +16,7 @@ import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude"
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { estQualitePrescrite } from "@/lib/coach/qualiteRecente";
 import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
+import { alertesDuCoach, marquesDe } from "@/lib/coach/alertesCoach";
 import { avecPointDeLaSemaine, TYPE_COURBE_OBJECTIF } from "@/lib/coach/courbeObjectif";
 import { pushIntervalsWorkout, supprimerIntervalsWorkout, retirerSeancesCoachDesJours, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
@@ -206,6 +207,10 @@ export async function autoCoachForUser(
     /** Passage déclenché par l'arrivée de la VFC ou du sommeil de la nuit (plan du matin,
      *  `replanSiNuitArrivee`) : l'état garde ce que la nuit a changé à la journée. */
     parLaNuit?: boolean;
+    /** Les alertes sur le téléphone (lib/coach/alertesCoach) : VRAI seulement pour les passages
+     *  AUTOMATIQUES (`replanIfFresh`, `replanSiNuitArrivee`). PAS `notify` : `replanifierApresAction`
+     *  le pose aussi après une action du coureur (VMA, lactate), qui a déjà le changement sous les yeux. */
+    alertes?: boolean;
   },
 ): Promise<AutoResult> {
   const { userId } = opts;
@@ -626,8 +631,9 @@ export async function autoCoachForUser(
   //
   // On lit l'état PRÉCÉDENT avant de l'écraser : c'est lui qui porte la date du dernier
   // e-mail, ce qui évite une colonne dédiée en base.
-  const { data: prevState } = await admin.from("notifications").select("id, data")
+  const { data: prevState, error: ePrevState } = await admin.from("notifications").select("id, data")
     .eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle();
+  if (ePrevState) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `État précédent illisible, alertes du coach remises : ${ePrevState.code ?? "?"} ${causeStable(ePrevState)}` });
   const lastEmailAt = (prevState?.data as { lastPlanEmailAt?: string } | null)?.lastPlanEmailAt ?? null;
   let emailed = false;
   // ⚠️ L'e-mail « ton plan est à jour » part APRÈS UNE SÉANCE et dit ce qu'elle a montré
@@ -667,8 +673,27 @@ export async function autoCoachForUser(
   //
   // On sérialise donc l'explication À L'INSTANT où le plan est construit, avec le même
   // contexte : le calendrier ne peut alors plus afficher une raison qui contredit le plan.
+  // 4 ter) LES ALERTES DU COACH SUR LE TÉLÉPHONE (Premium et essai, lib/coach/alertesCoach) :
+  // séance du jour changée, charge qui monte trop vite. Passages AUTOMATIQUES seulement (`alertes`,
+  // posé par la synchro et le plan du matin) : après une action du coureur, il voit déjà le changement.
+  // Les marques (dernière séance annoncée, dernière alerte de charge) sont recopiées à chaque passage.
+  const titresDuJour = Object.fromEntries((["fr", "en", "de", "es", "pt"] as const).map((l) => [l,
+    aEcrire.filter((d) => d.date === today).map((d) => (l === "fr" ? d.title : d.i18n?.[l]?.title ?? d.title).slice(0, 80)).join(" + ")]));
+  // ⚠️ État précédent illisible : pas d'alerte, ses marques anti-répétition sont inconnues.
+  const marquesAlertes = premium && !dayZeroFrozen && opts.alertes === true && !ePrevState
+    ? await alertesDuCoach(admin, {
+        userId, jour: today, etatAvant: prevState?.data, titres: titresDuJour,
+        changeDuJour: planAvant ? recalageDeLaNuit(today, planAvant, aEcrire.map((d) => ({ date: d.date, title: d.title.slice(0, 80) })), ctx.readiness.level) : null,
+      }).catch(async (e: unknown) => {
+        await journaliserEchecUneFois(admin, { source: "alertes-coach", userId, message: `Alertes du coach non envoyées (exception) : ${causeStable(e)}` });
+        return marquesDe(prevState?.data);
+      })
+    : marquesDe(prevState?.data);
+
   const stateData = {
     at: new Date().toISOString(), days: rows.length, pushed,
+    // Les alertes déjà envoyées : la même ne repart pas (lib/coach/alertesCoach).
+    ...marquesAlertes,
     // Un retrait de fin d'essai raté se retente au passage suivant (3 bis).
     ...(montreARetirer ? { montreARetirer: true } : {}),
     // Lu par le passage suivant : un plan complet a pu envoyer sur la montre (3 bis).
@@ -768,7 +793,11 @@ export async function autoCoachForUser(
   const { error: eEtat } = prevState?.id
     ? await admin.from("notifications").update({ data: stateData }).eq("id", prevState.id)
     : await admin.from("notifications").insert({ user_id: userId, type: "auto_coach_state", title: "auto-coach", body: "", data: stateData });
-  if (eEtat) console.error("[coach-auto] état non enregistré (risque d'e-mails répétés) :", eEtat.message);
+  if (eEtat) {
+    console.error("[coach-auto] état non enregistré (risque d'e-mails répétés) :", eEtat.message);
+    // Au journal (21/12/2026) : l'état porte aussi les marques des alertes du téléphone.
+    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `État du coach non enregistré (e-mails et alertes peuvent se répéter) : ${eEtat.code ?? "?"} ${causeStable(eEtat)}` });
+  }
 
   // 5 bis) LA COURBE DE L'OBJECTIF (Premium et essai, lib/coach/courbeObjectif) : un point par semaine,
   // dans sa propre ligne. Lecture ratée : on n'écrit rien (écrire sans l'historique l'effacerait).
