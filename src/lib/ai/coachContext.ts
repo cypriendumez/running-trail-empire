@@ -662,7 +662,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const feedback = ((fbRes.data ?? []) as { data: { rpe?: number; pain?: string[]; note?: string; date?: string; ts?: string; painPasse?: string[] } }[])
     .map((f) => objectifSeul ? { data: { pain: f.data?.pain, rpe: f.data?.rpe, date: f.data?.date, ts: f.data?.ts, painPasse: f.data?.painPasse } } : f);
   // ⚠️ UN OBJECTIF PASSÉ RESTAIT L'OBJECTIF. `race_objective` est une ligne unique que rien
-  // n'efface après la course. Cas réel (Cyprien, marathon de Lille couru le 25/10/2026) :
+  // n'efface après la course. Cas réel (un marathon couru le 25/10/2026) :
   // cinq jours plus tard, le coach se croyait encore en AFFÛTAGE (`weeksToRace` = −1, donc
   // « ≤ 2 »), son macro-plan était vide (`daysToRace < 0`), et l'encadré « réalisme »
   // annonçait une préparation qui « plafonnera à ~0 km » pour une course déjà courue —
@@ -807,8 +807,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ `isHardType` ne suffit PAS : mesuré sur 60 séances de ce compte, intervals.icu
   // n'émet que deux étiquettes, « easy » et « trail ». La FC est donc le seul juge réel.
   // ⚠️ ET LE FOOTING COURU TROP VITE (07/11/2026). Le seul seuil « dur » était 85 % de la FC
-  // max : 180 bpm pour une FC max de 212. Un « Footing en endurance » couru à 170 bpm (relevé
-  // le 09/10 sur le compte de Cyprien) passait pour facile, et le plan pouvait placer une VMA
+  // max : 180 bpm pour une FC max de 212. Un « Footing en endurance » couru à 170 bpm (cas
+  // réel relevé le 09/10) passait pour facile, et le plan pouvait placer une VMA
   // le lendemain. Au-delà du haut de sa zone d'endurance + 5 bpm (`ciblesFcAthlete`), une
   // course de 20 min et plus compte comme une séance dure : 48 h avant la prochaine qualité,
   // et elle entre dans le budget de la semaine (`qualiteRecente`).
@@ -819,8 +819,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Compter les séances est trompeur : deux fractionnés courts dans une semaine de
   // plusieurs heures restent ~80 % facile. Seul le temps en zone tranche. Les secondes
   // par zone arrivent désormais d'intervals.icu (Z1-Z2 = facile, Z3+ = intensité).
-  // ⚠️ UNE COURSE N'EST PAS UN FOOTING. Le marathon de Lille (2 h 42 en zone 4-5) pesait
-  // à lui seul 80 % du temps des quatorze jours : le calendrier de Cyprien affichait
+  // ⚠️ UNE COURSE N'EST PAS UN FOOTING. Un marathon (près de 2 h 40 en zone 4-5) pesait
+  // à lui seul 80 % du temps des quatorze jours : le calendrier du coureur affichait
   // « Tes footings sont courus trop vite » sous chaque footing de sa récupération (relevé
   // le 05/11/2026). Les jours de course connus (l'objectif et celui qu'il a remplacé) sont
   // donc écartés, et il faut au moins trois sorties et une heure pour parler de répartition.
@@ -857,7 +857,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // plus de deux jours ne décrit plus aujourd'hui, et « optimal » par défaut affirmait
   // un état sans aucune donnée : on dit ce qu'on ne sait pas.
   // ⚠️ SUR LA BASE DE 14 JOURS ci-dessus, pas sur les 14 dernières MESURES de la série :
-  // mesuré le 12/10/2026 sur le compte de Cyprien, les 14 mesures remontaient au 16/09
+  // mesuré le 12/10/2026 sur un compte réel, les 14 mesures remontaient au 16/09
   // (un 38 ms) et donnaient « optimal » à 83 ms, juste au-dessus d'une ligne disant « 83 ms
   // pour une base de 91 → sous sa zone normale ». Deux lectures contraires, même invite.
   const ageVfc = hrv[0] ? ecartJours(aujourdhui(FUSEAU_DEFAUT), hrv[0].date) : null;
@@ -1364,8 +1364,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const doneDates = new Set(runs.map(w => String(w.date).slice(0, 10)));
   // ⚠️ UNE SÉANCE N'EST « RATÉE » QUE SI L'ATHLÈTE COURAIT CETTE SEMAINE-LÀ. Pendant un arrêt
   // — repos après une course, maladie, montre qui ne synchronise plus —, tous les jours
-  // sont manqués, quel que soit le jour : à J+11 du marathon de Lille, le jeudi et le lundi
-  // étaient déclarés « jours qui ne te conviennent pas » et retirés du plan (Cyprien,
+  // sont manqués, quel que soit le jour : à J+11 d'un marathon, le jeudi et le lundi
+  // étaient déclarés « jours qui ne te conviennent pas » et retirés du plan (cas réel,
   // 05/11/2026). Une prescription ne compte que s'il a couru à trois jours ou moins d'elle.
   const actifAutour = (d: string) => runs.some((w) => {
     const e = ecartJours(String(w.date).slice(0, 10), d);
@@ -1588,7 +1588,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ── REPRISE APRÈS UN ARRÊT (lib/coach/repriseArret) ─────────────────────────
   // De 6 à 28 jours sans courir : 50 % puis 75 % du volume habituel pendant une reprise
   // aussi longue que l'arrêt (Daniels). Sans elle, la semaine vide plafonnait tout à
-  // 15 km — 14 km visés pour un coureur à 70 km par semaine (Cyprien, 05/11/2026).
+  // 15 km — 14 km visés pour un coureur à 70 km par semaine (cas réel, 05/11/2026).
   // ⚠️ L'ARRÊT SE LIT SUR L'HISTORIQUE LONG ET SUR LES SÉANCES RÉCENTES RÉUNIS (réserve du directeur
   // scientifique, 17/11/2026) : `runs` vient des 60 dernières séances tous sports confondus, où
   // soixante sorties à vélo effacent l'arrêt. Voir `joursCourusPourArret`.
@@ -2432,7 +2432,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const FOCUS_FOOTINGS_SEULS = "Reprise après un arrêt : footings seulement";
   const macroPlan: { week: number; phase: string; volumeKm: number; quality: string[]; longRunKm: number; focus: string }[] = (() => {
     // ⚠️ LA SEMAINE DE COURSE N'EXISTAIT PAS. `weeksToRace` arrondit vers le bas : à 27 jours
-    // du marathon de Lille (Cyprien, 28/09/2026), il vaut 3, et la feuille de route
+    // d'un marathon (cas réel, 28/09/2026), il vaut 3, et la feuille de route
     // s'arrêtait au 18/10 — la course est le 25. Tout était décalé d'une semaine : le
     // volume de « semaine de course » (−45 %) tombait à J−13, et la vraie semaine de course,
     // sans feuille de route, retombait sur un repli à −35 % : l'affûtage REMONTAIT juste
@@ -2454,7 +2454,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     // prescrivait 9 km à un athlète qui venait d'en courir 26 deux jours plus tôt.
     const lrCurrent = Math.max(longestRecentKm, Math.round(baseKm * 0.25));
     // ⚠️ POUR UN 5 OU UN 10 KM, LE PIC DE LA COURSE DEVENAIT UN PLAFOND : 12 km de sortie
-    // longue chaque semaine pour un coureur à 70-80 km (Cyprien, sub 16 sur 5 km, relevé le
+    // longue chaque semaine pour un coureur à 70-80 km (cas réel, objectif sub 16 sur 5 km, relevé le
     // 05/11/2026). Les footings étant bornés à 85 % de la sortie longue, le volume ne
     // tenait plus dans la semaine. Le pic de la course reste le MINIMUM exigé (`longRunGap`) ;
     // la sortie longue peut aller jusqu'au quart de l'habitude (Daniels), plafond assumé

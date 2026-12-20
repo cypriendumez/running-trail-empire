@@ -751,7 +751,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   //  Le plan repart d'aujourd'hui chaque matin. Sans mémoire du passé, « une qualité par
   //  semaine » voulait dire « une qualité dans les sept jours qui viennent », recalculé
   //  tous les jours : une séance manquée retombait sur aujourd'hui le lendemain (quatre
-  //  seuils identiques du 21 au 24/09/2026 chez Cyprien), et une séance faite en appelait
+  //  seuils identiques du 21 au 24/09/2026 chez un coureur), et une séance faite en appelait
   //  une autre 48 h plus tard. Les jours de qualité passés — courus, ou prescrits et
   //  manqués — occupent désormais leur place dans la fenêtre (lib/coach/qualiteRecente).
   //  La course n'y entre pas : son approche est déjà protégée par l'espacement.
@@ -1048,7 +1048,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       const garde = gardeDouleur(l);
       // APRÈS UNE COURSE COURUE, tant que l'intensité attend : ni sauts ni excentrique, quelle
       // que soit la phase de l'objectif suivant — « fentes sautées, bondissements, nordic
-      // curls » arrivaient à J+12 du marathon de Lille (Cyprien, 05/11/2026). Pendant la
+      // curls » arrivaient à J+12 d'un marathon (05/11/2026). Pendant la
       // reprise, les fondations ; le renforcement spécifique attend la fin de la récupération.
       const recup = ctx.recuperation;
       if (recup && recup.phase !== "reprise") return PLAN_T[l].renfoRecup + garde;
@@ -1105,8 +1105,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     };
   };
 
-  // ⚠️ LE JOUR DE LA COURSE, LE FEU ROUGE N'ANNULE PAS LA COURSE (09/11/2026). Marathon de Lille,
-  // 25/10 : une douleur déclarée (mollet, tendon d'Achille) a fait publier « Récupération — 25 min
+  // ⚠️ LE JOUR DE LA COURSE, LE FEU ROUGE N'ANNULE PAS LA COURSE (09/11/2026). Un marathon,
+  // 25/10 : une douleur déclarée a fait publier « Récupération — 25 min
   // en Z1 » à la place du marathon, le matin même ; l'analyse l'a ensuite jugé « inapproprié ».
   // Le départ appartient à l'athlète, pas au plan : la course reste la séance du jour, et le
   // signal rouge s'ajoute à son « pourquoi » — l'écouter à l'échauffement, renoncer s'il s'aggrave.

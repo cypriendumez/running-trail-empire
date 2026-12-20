@@ -232,7 +232,7 @@ export type CourseConnue = { date?: unknown; distanceKm?: unknown; officielle?: 
  *
  * ⚠️ LE TYPE DE SÉANCE NE DIT JAMAIS « COURSE » (audit du 07/12/2026). `workouts.type` est un
  * RÔLE déduit du sport (`roleOf` : easy, trail, recovery…) : le filtre sur /race|course/ ne
- * trouvait rien, et le trophée était impossible à obtenir, marathon de Lille en 2h41 compris.
+ * trouvait rien, et le trophée était impossible à obtenir, marathon couru compris.
  * Une séance est une course quand elle tombe le jour d'une course CONNUE de l'athlète (son
  * objectif ou la course précédente, `coursesDeLObjectif`), officielle, et couvre au moins la
  * moitié de sa distance : la même règle que la récupération d'après-course (`lib/coach/apresCourse`).

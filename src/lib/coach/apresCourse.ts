@@ -3,15 +3,15 @@
 //
 //  ⚠️ LE COACH N'AVAIT AUCUNE NOTION D'APRÈS-COURSE. Il ne posait que J+1 (repos) et
 //  J+2 (footing de reprise), et seulement tant que la course tombait dans les 7 jours du
-//  plan : dès le lendemain, le plan reconstruit l'avait oubliée. Cas réel (Cyprien,
-//  marathon de Lille couru en 2 h 42 le 25/10/2026) : à J+5, le contexte corrigé lui
+//  plan : dès le lendemain, le plan reconstruit l'avait oubliée. Cas réel (un
+//  marathon couru le 25/10/2026) : à J+5, le contexte corrigé lui
 //  rendait DEUX séances de qualité pour la semaine. L'ancien n'en donnait qu'une, et par
 //  accident — l'objectif périmé le gardait en « marathon », qui retire une séance.
 //
 //  ⚠️ PUIS LA CORRECTION EST ALLÉE TROP LOIN. « Un jour facile par mile couru » (Jack
 //  Foster, popularisé par Pete Pfitzinger) a été appliqué à TOUTE intensité : aucune
-//  séance de qualité pendant 26 jours, jusqu'au 21 novembre. Cyprien, 05/11/2026 : « il
-//  faut pas 1 mois pour récupérer du marathon, c'est 2 semaines je pense ». Les deux
+//  séance de qualité pendant 26 jours, jusqu'au 21 novembre. Remarque du 05/11/2026 : un mois pour
+//  récupérer d'un marathon, c'est trop ; plutôt deux semaines. Les deux
 //  règles existent, et elles ne disent pas la même chose :
 //    · Jack Daniels : un jour FACILE par tranche de 3 km courus — 14 jours après un
 //      marathon, 7 après un semi, 3 après un 10 km. Ces jours-là, aucune intensité.
@@ -122,7 +122,7 @@ function plusJours(jour: string, n: number): string {
 //  LE VOLUME AUSSI, PAS SEULEMENT L'INTENSITÉ.
 //
 //  ⚠️ LA RÉCUPÉRATION NE RETIRAIT QUE LA QUALITÉ. Le volume visé restait celui d'une
-//  semaine normale : cinq jours après son marathon (2 h 42), Cyprien recevait un objectif
+//  semaine normale : cinq jours après son marathon, le coureur recevait un objectif
 //  de 70 km, sa médiane des huit semaines précédentes. Le plan ne pouvant pas le loger
 //  dans ses footings (plafonnés par la sortie longue), il ajoutait « 💡 À ton volume,
 //  scinde en DEUX sorties dans la journée » — le contraire de ce qu'il faut à J+5.

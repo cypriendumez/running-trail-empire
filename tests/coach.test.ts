@@ -319,7 +319,7 @@ test("un jour de course n'est jamais entouré de séances dures", () => {
 });
 
 test("le jour de la course, un feu rouge n'efface pas la course : il s'ajoute à son pourquoi", () => {
-  // Marathon de Lille, 25/10/2026 : douleur déclarée (mollet, tendon d'Achille) → le coach a publié
+  // Un marathon, 25/10/2026 : douleur déclarée → le coach a publié
   // « Récupération — 25 min en Z1 » le matin même, à la place du marathon.
   // Le jour LOCAL, celui du plan (pas la date UTC, qui recule d'un jour entre minuit et 1 h à Paris).
   const jour = jourLocal();
@@ -3009,7 +3009,7 @@ test("un compte vide ne reçoit AUCUN trophée", () => {
 });
 test("une course connue et courue décroche « Courses terminées » (audit du 07/12/2026)", () => {
   // `workouts.type` est un rôle (easy, trail…) qui ne vaut jamais « race » : le trophée était
-  // impossible, marathon de Lille en 2h41 compris. Il se lit sur les courses CONNUES (objectif).
+  // impossible, marathon couru compris. Il se lit sur les courses CONNUES (objectif).
   const marathon = W({ date: "2026-10-25", title: "Lille Course à pied", type: "easy", distance_km: 42.467, duration_seconds: 9696 });
   const echauffement = W({ date: "2026-10-25", type: "easy", distance_km: 2.1, duration_seconds: 777 });
   const lille = { date: "2026-10-25", distanceKm: 42.2, officielle: true };
@@ -4104,7 +4104,7 @@ console.log("\nE-MAIL « TON PLAN EST À JOUR » — un envoi ne se rattrape pas
 // par être ignoré. (C'est ce faux rouge qui a fait découvrir le vrai défaut du module.)
 const iso0 = (n: number) => decaleJour(aujourdhui(FUSEAU_DEFAUT), n);
 const mailIn = (o: Partial<Parameters<typeof buildPlanReadyEmail>[0]> = {}) => buildPlanReadyEmail({
-  lang: "fr", firstName: "Cyprien",
+  lang: "fr", firstName: "Camille",
   lastSession: { date: iso0(0), label: "Seuil/Tempo · 15 km · 64 min · 4'19/km", shows: ["allure tenue du début à la fin"], effect: "Fraîcheur orange → 1 séance de qualité." },
   days: [
     { date: iso0(0), type: "Seuil", title: "Séance au seuil", detail: "" },
@@ -4196,7 +4196,7 @@ test("le récapitulatif du lundi ne s'envoie pas vide, et dit le vrai", () => {
   // retirée de son compte le 24/08/2026 ; ce mail prend sa place.
   const jours = (titres: (string | null)[]) =>
     titres.map((titre, k) => ({ date: `2026-08-${String(24 + k).padStart(2, "0")}`, titre }));
-  const base = { lang: "fr" as const, firstName: "Cyprien", objective: null, appUrl: "https://x.fr" };
+  const base = { lang: "fr" as const, firstName: "Camille", objective: null, appUrl: "https://x.fr" };
 
   // ⚠️ UNE SEMAINE SANS AUCUNE SÉANCE NE PART PAS. Sept lignes « repos » apprennent à
   // l'athlète à ne plus ouvrir les suivants — et c'est l'e-mail hebdomadaire qui meurt.
@@ -5431,7 +5431,7 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     // Une alerte partait déjà quand un athlète notait son ressenti, mais RIEN à la
     // création d'un compte : il fallait penser à ouvrir /admin pour s'en apercevoir.
     const base = "https://exemple.fr";
-    const a = emailNouvelInscrit({ nom: "Cyprien Dumez", email: "c@exemple.fr", base, premier: true });
+    const a = emailNouvelInscrit({ nom: "Camille Test", email: "c@exemple.fr", base, premier: true });
     const b = emailNouvelInscrit({ nom: "Marie L.", email: "m@exemple.fr", base, premier: false });
 
     for (const [quoi, e] of [["premier", a], ["suivant", b]] as [string, typeof a][]) {

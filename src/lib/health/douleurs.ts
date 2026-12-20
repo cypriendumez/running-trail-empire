@@ -115,9 +115,9 @@ export function resumeDouleurs(suivi: SuiviZone[]): string {
  * retirait de l'intensité à chaque replanification (`qualityBudget` : `if (i.pains.length)
  * qBudget -= 1`) et le kiné la ressortait à chaque consultation.
  *
- * Cyprien, 23/09/2026 : « hier j'ai dit que j'avais mal au bras, ce qui est faux, c'était
- * pour tester — trouve un moyen pour que le client puisse dire que tout va mieux, ou que
- * ça s'empire ». Une déclaration de santé qu'on ne peut pas corriger est pire qu'une
+ * Cas réel, 23/09/2026 : une douleur déclarée la veille pour tester l'application ne
+ * pouvait plus être retirée ; il fallait que le client puisse dire que tout va mieux, ou que
+ * ça s'empire. Une déclaration de santé qu'on ne peut pas corriger est pire qu'une
  * absence de déclaration : elle est fausse ET elle agit.
  *
  * ⚠️ CECI N'EST PAS `tendance` CI-DESSUS. `tendance` est MESURÉE en comparant des niveaux

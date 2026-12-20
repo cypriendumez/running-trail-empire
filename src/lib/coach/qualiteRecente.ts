@@ -1,8 +1,8 @@
 /**
  * LA QUALITÉ DES SEPT DERNIERS JOURS — ce que le plan doit se rappeler chaque matin.
  *
- * ⚠️ LA MÊME SÉANCE AU SEUIL, QUATRE MATINS DE SUITE. Relevé sur le compte de Cyprien du
- * 21 au 24/09/2026, à cinq semaines du marathon de Lille : « Séance au seuil » le lundi,
+ * ⚠️ LA MÊME SÉANCE AU SEUIL, QUATRE MATINS DE SUITE. Relevé sur un compte réel du
+ * 21 au 24/09/2026, à cinq semaines d'un marathon : « Séance au seuil » le lundi,
  * le mardi, le mercredi et le jeudi. Le plan est une fenêtre GLISSANTE de sept jours,
  * reconstruite chaque matin à partir d'aujourd'hui ; du passé, il ne connaissait que la
  * dernière séance dure EFFECTUÉE. Une séance prescrite et non faite ne laissait aucune

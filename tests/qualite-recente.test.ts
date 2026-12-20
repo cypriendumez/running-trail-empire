@@ -1,6 +1,6 @@
 /**
- * LA MÊME SÉANCE, QUATRE MATINS DE SUITE — relevé le 28/09/2026 sur le compte réel de
- * Cyprien, à quatre semaines du marathon de Lille.
+ * LA MÊME SÉANCE, QUATRE MATINS DE SUITE — relevé le 28/09/2026 sur un compte réel,
+ * à quatre semaines d'un marathon.
  *
  * ── 1. LA SÉANCE MANQUÉE REVENAIT CHAQUE MATIN ───────────────────────────────
  * « Séance au seuil » le 21, le 22, le 23 et le 24/09. Le plan repart d'aujourd'hui chaque
@@ -137,7 +137,7 @@ test("fenêtre glissante : une qualité hier, budget 1 → rien avant six jours"
 
 console.log("\n=== LE PLAN, MATIN APRÈS MATIN ===\n");
 
-test("séance non faite : elle ne revient PAS chaque matin (le 21→24/09 de Cyprien)", () => {
+test("séance non faite : elle ne revient PAS chaque matin (le 21→24/09, cas réel)", () => {
   const q = septMatins(false);
   assert.ok(q.length <= 1, `qualité prescrite ${q.length} fois en 7 matins : ${q.join(", ")}`);
 });

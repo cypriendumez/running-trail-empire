@@ -26,7 +26,7 @@ function test(nom: string, fn: () => void) {
 const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
   .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
 
-/** Le défi de Cyprien : 5 km en 15'59 le 19/12, VMA 20,1, 50 jours avant. */
+/** Un défi réel : 5 km en 15'59 le 19/12, VMA 20,1, 50 jours avant. */
 const SUB16: EntreeJourJ = {
   objectif: { nom: "sub 16 min", date: "2026-12-19", distanceKm: 5, viseSec: 959, officielle: false },
   joursRestants: 50, vma: 20.1, socle: { sortieLongueKm: 42.5, volumeHebdoKm: 66.8 }, ameliorationAttendue: null, progressionMesuree: false,

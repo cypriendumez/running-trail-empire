@@ -1,8 +1,8 @@
 /**
- * AUDIT DU PLAN RÉEL DE CYPRIEN (05/11/2026) — « vérifie tes autres choix et autres séances,
+ * AUDIT D'UN PLAN RÉEL (05/11/2026) — « vérifie tes autres choix et autres séances,
  * je vais commercialiser mon application ».
  *
- * Le plan servi ce jour-là, J+11 du marathon de Lille, sans aucune course enregistrée depuis :
+ * Le plan servi ce jour-là, J+11 d'un marathon, sans aucune course enregistrée depuis :
  *  · 14 km visés pour la semaine d'un coureur à 70 km, une « sortie longue » de 4 km, sous
  *    un bandeau qui annonçait « 70 % de ton volume habituel » (plafond ×1,4 d'une semaine
  *    vide tombé sur son plancher de 15 km) ;

@@ -22,7 +22,7 @@ export const AUCUNE_DOULEUR = "Aucune douleur";
 /**
  * Les douleurs RÉELLEMENT déclarées. L'e-mail de ressenti comptait « Aucune douleur »
  * comme une douleur : « ⚠️ RPE 2/10 · douleur » pour une séance facile sans aucune gêne
- * (Cyprien, 24 et 25/10/2026).
+ * (cas réel, 24 et 25/10/2026).
  */
 export function douleursDeclarees(pain: unknown): string[] {
   return Array.isArray(pain) ? pain.map((p) => String(p ?? "").trim()).filter((p) => p && p !== AUCUNE_DOULEUR) : [];

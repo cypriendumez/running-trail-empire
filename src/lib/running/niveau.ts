@@ -5,7 +5,7 @@
 //  `profiles.mode`, écrit une seule fois, à l'inscription : « elite » si la VMA DÉCLARÉE
 //  dépassait 17 km/h (jusqu'au 17/09/2026), puis « ludique » pour tous les inscrits,
 //  affiché « Intermédiaire » — débutant complet compris. Aucun code ne le réécrivait
-//  (Cyprien, 30/10/2026 : « il me met Élite, mais pourquoi je le suis ? »).
+//  (question d'un coureur, 30/10/2026 : pourquoi « Élite » ?).
 //
 //  Le niveau se déduit désormais de la VMA EFFECTIVE, avec les seuils qui fixent déjà le
 //  nombre de séances de qualité du coach : l'écran et le plan disent la même chose.

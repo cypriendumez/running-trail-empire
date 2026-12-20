@@ -1,8 +1,8 @@
 /**
  * LES PAUSES D'UNE SÉANCE (09/11/2026).
  *
- * Cyprien : « il doit prendre en compte les pauses, sur ma montre, c'est très important ».
- * La base ne garde que le temps EN MOUVEMENT : sa séance du soir (42 min 07 en mouvement,
+ * La demande : prendre en compte les pauses enregistrées par la montre.
+ * La base ne garde que le temps EN MOUVEMENT : une séance du soir (42 min 07 en mouvement,
  * 52 min 28 du départ à l'arrivée) ne disait nulle part qu'il s'était arrêté sept fois.
  * Les arrêts sont relus sur la trace GPS déjà stockée (`lib/activities/pauses`).
  *

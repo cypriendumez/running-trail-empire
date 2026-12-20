@@ -70,8 +70,8 @@ export function debutFenetreVma(maintenant = repereDuJourCoureur()): string {
 /**
  * LE DERNIER JOUR OÙ UN EFFORT FONDE ENCORE LA VMA « SÉANCES » (« AAAA-MM-JJ »), d'après sa date civile.
  *
- * Cyprien, 15/12/2026 : « c'est normal que les prédictions ne bougent plus ? ». Oui : sa VMA de 19,5 km/h
- * vient de son marathon de Lille du 25/10 (42,5 km en 2 h 41 min 36 s), son MEILLEUR effort des
+ * Question du 15/12/2026 : les prédictions ne bougeaient plus. Normal : la VMA d'un coureur
+ * venait de son marathon (environ 2 h 40), son MEILLEUR effort des
  * {@link JOURS_VMA} jours. Ses 10 km en 49 min ne le battent pas (et, à 80 % de la FC max, ne sont pas des
  * efforts maximaux) : la VMA, donc les prédictions, restent les mêmes jusqu'à ce qu'il fasse mieux ou que
  * le marathon sorte de la fenêtre. Mais la carte disait « recalculée à chaque synchro », ce qui fait

@@ -2,7 +2,7 @@
 //  ALLURE OU VITESSE — ce que la moyenne d'une sortie doit afficher
 //
 //  Le fil et la fiche d'une séance affichaient une ALLURE pour tous les sports : la
-//  sortie vélo de Cyprien du 23/10/2026 (8,97 km en 27 min 59 s) se lisait « 3:07 /km ».
+//  sortie vélo réelle (8,97 km en 27 min 59 s) se lisait « 3:07 /km ».
 //  Un cycliste compte en km/h (19,2), jamais en minutes au kilomètre. Une seule règle,
 //  ici, pour que le fil et la fiche ne puissent pas se contredire.
 // ─────────────────────────────────────────────────────────────────────────────

@@ -539,7 +539,7 @@ export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets 
               {/* ══ CE QUI PÈSE SUR TON PLAN AUJOURD'HUI (Santé, lot 1, 10/11/2026) ═══════════════
                   UNE seule liste : les douleurs déclarées sur le schéma ET celles cochées après une
                   séance (lib/health/santeDouleurs). Deux listes se contredisaient (« aucune douleur
-                  déclarée » au-dessus d'un tibia signalé). Puis ce que le coach a changé, quand
+                  déclarée » au-dessus d'une douleur signalée). Puis ce que le coach a changé, quand
                   consulter, et la charge des semaines d'avant — des faits, aucun diagnostic. */}
               <div className="bento-card space-y-3">
                 <div className="flex items-center gap-2">
@@ -668,8 +668,8 @@ export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets 
                 {/* La charge d'avant : un chiffre d'entraînement, sans conclusion. */}
                 {charge && douleurs.length > 0 && (
                   <div className="text-[12px] text-zinc-600">
-                    {/* Aucune course avant la douleur : « 0 km, -100 % » ne dit rien d'utile (capture de
-                        Cyprien, 10/11/2026) ; le fait lisible est que la douleur est apparue à la reprise. */}
+                    {/* Aucune course avant la douleur : « 0 km, -100 % » ne dit rien d'utile (capture
+                        réelle, 10/11/2026) ; le fait lisible est que la douleur est apparue à la reprise. */}
                     <p>{charge.kmAvant === 0 && charge.kmPrecedent > 0
                       ? tr("k.chargeArret", { b: charge.kmPrecedent })
                       : charge.variationPct != null

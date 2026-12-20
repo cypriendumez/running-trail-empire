@@ -210,7 +210,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
   //    semaine en compte 169 : `sow + 168 h` retombait le DIMANCHE 23 h au lieu du lundi.
   //    Comme le filtre est `date < eowKey`, la séance du dimanche sortait du compte
   //    « N cette semaine ». Vérifié : semaine du 19 au 25 octobre 2026, fin calculée au
-  //    25 au lieu du 26 — et le 25 octobre 2026 est le jour du marathon de Cyprien.
+  //    25 au lieu du 26 — et le 25 octobre 2026 était un jour de course réel.
   //    `setDate` raisonne en jours de calendrier et ne connaît pas ce problème.
   const eow = new Date(sow); eow.setDate(sow.getDate() + 7);
   const eowKey = fmtKey(eow);

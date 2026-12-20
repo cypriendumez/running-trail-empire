@@ -1,8 +1,8 @@
 /**
  * LA PHASE DE LA SEMAINE — une seule définition pour la feuille de route ET le plan.
  *
- * ⚠️ LES DEUX NE DISAIENT PAS LA MÊME CHOSE. Relevé sur le compte de Cyprien le
- * 28/09/2026, à quatre semaines du marathon de Lille : le calendrier annonçait « Qualité
+ * ⚠️ LES DEUX NE DISAIENT PAS LA MÊME CHOSE. Relevé sur un compte réel le
+ * 28/09/2026, à quatre semaines d'un marathon : le calendrier annonçait « Qualité
  * prévue cette semaine : Allure mara » (feuille de route, phase Spécifique) pendant que le
  * plan de la même semaine posait une « Séance au seuil ». La feuille de route triait ses
  * séances selon la phase ; le menu hebdomadaire, lui, suivait l'ordre fixe de l'objectif
@@ -17,7 +17,7 @@ export type Phase = "Base" | "Développement" | "Spécifique" | "Affûtage";
  * SEMAINES D'AFFÛTAGE SELON LA DISTANCE, semaine de course comprise.
  *
  * ⚠️ TROIS SEMAINES POUR TOUT LE MONDE. Juste pour un marathon, beaucoup trop pour un 5 km :
- * le plan de Cyprien (sub 16 sur 5 km le 19/12/2026, Cyprien, 05/11/2026) coupait le volume
+ * le plan d'un coureur (sub 16 sur 5 km le 19/12/2026, relevé le 05/11/2026) coupait le volume
  * à 72, 55 puis 40 % pendant les trois dernières semaines, soit trois semaines sur les sept
  * qui le séparaient de la course. La méta-analyse de Bosquet et al. (2007) situe l'affûtage
  * optimal entre 8 et 14 jours ; l'usage le porte à trois semaines pour le marathon (le

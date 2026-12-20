@@ -489,8 +489,8 @@ export async function autoCoachForUser(
   if (athleteId && apiKey && planComplet) {
     try {
       // L'objectif du CONTEXTE, pas la ligne brute : elle survit à la course, et chaque
-      // séance envoyée après le marathon de Lille s'intitulait encore « Prépa Marathon
-      // International de Lille — Footing ». Le contexte, lui, écarte un objectif passé.
+      // séance envoyée après un marathon s'intitulait encore « Prépa Marathon …
+      // — Footing ». Le contexte, lui, écarte un objectif passé.
       const objectiveRace = ctx.objective?.race || null;
       const { data: prof } = await admin.from("profiles").select("*").eq("id", userId).maybeSingle();
       const warmMin = (prof?.warmup_min as number | null | undefined) ?? null;

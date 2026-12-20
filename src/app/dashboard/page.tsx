@@ -115,8 +115,8 @@ export default async function DashboardPage() {
     supabase.from("workouts").select("id", { count: "exact", head: true }).eq("user_id", user!.id),
     // ⚠️ LA PROFONDEUR RÉELLE DE L'HISTORIQUE. « Record personnel » sous-entend « de
     // toujours » : sans cette date, la carte affirme un record sur une base dont
-    // personne ne connaît le début. Celle de Cyprien commence le 03/07/2025, et son
-    // semi de 2024 n'y est pas — d'où « 1h19 » là où il sait avoir fait 1h15.
+    // personne ne connaît le début. Celle d'un coureur commençait le 03/07/2025, et son
+    // semi de 2024 n'y était pas : la carte affichait un record plus lent que le vrai.
     supabase.from("workouts").select("date")
       .eq("user_id", user!.id).order("date", { ascending: true }).limit(1).maybeSingle(),
     // Records DÉCLARÉS par l'athlète — ce qu'il a couru avant l'historique de sa montre
@@ -162,8 +162,8 @@ export default async function DashboardPage() {
     today: streakToday,
   });
 
-  // ⚠️ UNE COURSE PASSÉE N'EST PLUS L'OBJECTIF. Cinq jours après le marathon de Lille, la
-  // carte proposait « Modifier mon objectif » prérempli avec Lille, 2 h 40 et le 25/10, et
+  // ⚠️ UNE COURSE PASSÉE N'EST PLUS L'OBJECTIF. Cinq jours après un marathon, la
+  // carte proposait « Modifier mon objectif » prérempli avec la course, son chrono et sa date, et
   // la carte de forme jugeait encore la vitesse contre ce chrono. La course passée reste
   // nommée — « c'est derrière toi » — mais le formulaire s'ouvre vide, sur la suivante.
   // Jour de l'ATHLÈTE (cookie de fuseau), le même que celui de la série.

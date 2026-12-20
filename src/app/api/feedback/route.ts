@@ -165,7 +165,7 @@ export async function POST(req: Request) {
   }
 
   // ── LE PLAN TIENT COMPTE DE LA DOULEUR TOUT DE SUITE ─────────────────────────────
-  // ⚠️ Cyprien, 09/11/2026 : séance synchronisée à 22 h 28 (plan recalculé), douleur au tibia
+  // ⚠️ Cas réel, 09/11/2026 : séance synchronisée à 22 h 28 (plan recalculé), douleur
   // cochée à 22 h 31 — le plan affiché et envoyé à la montre l'ignorait jusqu'au cron de nuit.
   // Une douleur cochée, ou un « Aucune douleur » (qui en éteint d'anciennes), replanifie
   // maintenant. Même chemin que /api/health/douleur ; le cron rattrape un échec.

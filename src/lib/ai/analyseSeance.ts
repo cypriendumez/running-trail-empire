@@ -70,7 +70,7 @@ export type ObjectifAvecPrecedente = (CourseObjectif & { precedente?: CourseObje
 /**
  * LA SÉANCE ÉTAIT-ELLE LA COURSE VISÉE ? (09/11/2026)
  *
- * Marathon de Lille, 25/10 : le coach avait publié une « Récupération » ce jour-là, et l'analyse
+ * Un marathon, 25/10 : le coach avait publié une « Récupération » ce jour-là, et l'analyse
  * a jugé le marathon contre elle — « intensité totalement inappropriée pour une séance de
  * récupération ». Le jour de l'objectif (ou de la course qu'il a remplacée), une séance à ±15 %
  * de la distance (GPS, parcours) EST la course : on la juge comme une course.

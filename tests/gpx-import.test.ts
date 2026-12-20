@@ -2,7 +2,7 @@
  * IMPORT GPX — une course importée doit COMPTER (records), et une seule fois.
  *
  * Relevé le 28/09/2026 : la route écrivait la séance sans `sport`, et la carte des records
- * ne lit que `sport = run`. Le semi en 1 h 15 de Cyprien (2024, absent d'intervals.icu)
+ * ne lit que `sport = run`. Le semi d'un coureur (2024, absent d'intervals.icu)
  * serait resté invisible même importé. Et l'écran annonçait « GPX / FIT » à un serveur qui
  * refuse le FIT.
  *
@@ -38,7 +38,7 @@ test("le TYPE prime sur la vitesse : un vélo lent reste un vélo", () => {
 });
 
 test("sans type, la vitesse tranche — et sans vitesse, on ne devine pas", () => {
-  assert.equal(sportDuGpx(gpx(null), 21.1, 4500), "run", "le semi de Cyprien : 1 h 15, ~16,9 km/h");
+  assert.equal(sportDuGpx(gpx(null), 21.1, 4500), "run", "un semi en 1 h 15 : ~16,9 km/h");
   assert.equal(sportDuGpx(gpx(null), 40, 3600), "bike");
   assert.equal(sportDuGpx(gpx(null), 22, 3600), "run", `${VITESSE_MAX_COURSE_KMH} km/h pile reste de la course`);
   assert.equal(sportDuGpx(gpx(null), 0, 0), null);

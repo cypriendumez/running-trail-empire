@@ -1,7 +1,7 @@
 /**
  * LES PRÉDICTIONS DE CHRONO ET LA VMA « SÉANCES » — modèle de Daniels & Gilbert (02/10/2026).
  *
- * Cyprien : « corrige mes vitesses de prédiction, c'est faux ». Son tableau de bord
+ * Défaut signalé : les prédictions étaient fausses. Un tableau de bord réel
  * annonçait VMA 21,4 km/h, 5 km 14'55, 10 km 31'09, semi 1h11, marathon 2h37 — pour un
  * record de semi à 1h15. Deux causes : un barème de % de VMA en MARCHES (23,7 km divisés
  * par 0,79 au lieu de ~0,82, d'où 21,4) et une pente de barème qui gonflait les courtes
@@ -53,7 +53,7 @@ test("hors du domaine du modèle : rien plutôt qu'un chiffre faux", () => {
   assert.equal(vmaDeVdot(-3), null);
 });
 
-console.log("\nLE CAS RÉEL — Cyprien, 02/10/2026");
+console.log("\nLE CAS RÉEL — 02/10/2026");
 test("23,7 km à 3'45/km par 27 °C : VMA 20,1 km/h, plus 21,4", () => {
   const sec = dureeEnConditionsNeutres(5345, 23.717, 27.4, 1);
   assert.equal(vmaFromEffort(23.717, sec), 20.1);
@@ -155,8 +155,8 @@ test("tableau de bord, score de forme et nutrition du coach lisent le socle rée
   assert.match(f, /const s = socleDe\(socle\);\s*const modele = tempsPourVdot\(vdot, distanceKm\) \* facteurSocle\(distanceKm, s\);/);
 });
 
-test("une prédiction n'est jamais plus lente qu'un chrono déjà couru sur la distance (marathon de Lille, 09/11/2026)", () => {
-  // Cyprien, J+15 : marathon couru en 2h41 (42,47 km au GPS), carte « 2h43 ». La VMA venait de ce
+test("une prédiction n'est jamais plus lente qu'un chrono déjà couru sur la distance (marathon, 09/11/2026)", () => {
+  // Cas réel, J+15 : marathon couru (42,47 km au GPS), carte 2 min plus lente. La VMA venait de ce
   // marathon, puis le socle (volume démontré < 100 km/sem) rallongeait le marathon au retour.
   const AUJ = "2026-11-09";
   const seances = [

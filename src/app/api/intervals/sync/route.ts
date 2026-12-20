@@ -450,7 +450,7 @@ export async function GET(req: Request) {
 
 // L'état physiologique ne se tranche plus ici. `derivePhysiologicalState` le décidait sur
 // des seuils ABSOLUS (< 50 ms ou SDNN < 40 → récupération, > 80 → compétition) — et une
-// SDNN à `null` passait pour « < 40 » : 14 des 16 jours « récupération » de Cyprien
+// SDNN à `null` passait pour « < 40 » : 14 des 16 jours « récupération » d'un coureur
 // dépassaient 50 ms, jusqu'à 106. L'état se calcule à la lecture, face à la base de
 // l'athlète dans SA mesure : voir `lib/health/vfc`.
 

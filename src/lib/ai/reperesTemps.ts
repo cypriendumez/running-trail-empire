@@ -1,7 +1,7 @@
 /**
  * LES REPÈRES DE TEMPS D'UNE INVITE — calculés ici, jamais par le modèle (02/10/2026).
  *
- * ⚠️ DÉFAUT CONSTATÉ PAR CYPRIEN : à J-23 du Marathon de Lille (25/10/2026), le coach des
+ * ⚠️ DÉFAUT CONSTATÉ : à J-23 d'un marathon (25/10/2026), le coach des
  * Cours a répondu « nous sommes en octobre 2026, et ton marathon est dans un an ». L'invite
  * lui donnait « le 2026-10-25 » mais JAMAIS la date du jour : il devinait l'année, puis
  * comptait de travers. Un modèle de langue ne compte pas les jours de façon fiable.

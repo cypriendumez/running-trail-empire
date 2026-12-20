@@ -1,7 +1,7 @@
 /**
  * LE TABLEAU DE BORD DIT CE QUI EST VRAI, ET NE SE MASQUE PAS LUI-MÊME (05/11/2026).
  *
- * Relu sur le compte de Cyprien (J+11 du marathon de Lille, plus de VFC depuis le 30/10) :
+ * Relu sur un compte réel (J+11 d'un marathon, plus de VFC depuis le 30/10) :
  *  · « 189 bpm — Fréquence cardiaque » dans la carte VFC : la FC MOYENNE du marathon,
  *    reprise faute de FC de repos, lue comme une donnée du jour ;
  *  · « Connecte ta montre » en tête, alors qu'elle est reliée et qu'une récupération
@@ -540,7 +540,7 @@ test("métriques de la dernière séance : une valeur nulle ou négative n'est p
   assert.match(b, /sourceVma\.type === "seances" && sourceVma\.date && \(sourceVma\.km \?\? 0\) > 0/, "la VMA cite de nouveau une séance « (0 km) »");
 });
 
-// Capture de Cyprien, 09/11/2026 (J+15 du marathon, plus rien de la montre depuis le 30/10) :
+// Capture réelle, 09/11/2026 (J+15 du marathon, plus rien de la montre depuis le 30/10) :
 // « Forme du jour » disait « Rien de récent reçu de ta montre (VFC, sommeil) » et affichait
 // dessous « VFC ↑ 1 ms » (l'écart du 30/10) avec une pastille colorée ; « Dernière séance »
 // montrait le footing du 25/10 sans date ; « séances récentes » ne disait pas jusqu'où.

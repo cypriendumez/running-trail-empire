@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  REPRISE APRÈS UN ARRÊT — la règle de Jack Daniels.
 //
-//  ⚠️ CONSTAT (Cyprien, 05/11/2026, J+11 du marathon de Lille) : aucune course enregistrée
+//  ⚠️ CONSTAT (cas réel, 05/11/2026, J+11 d'un marathon) : aucune course enregistrée
 //  depuis le marathon. Le plafond « jamais plus de 1,4 fois la semaine écoulée » tombait
 //  alors sur son plancher de 15 km : 14 km visés pour la semaine d'un coureur à 70 km, une
 //  « sortie longue » de 4 km, sous un bandeau qui annonçait « 70 % de ton volume habituel ».

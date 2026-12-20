@@ -594,8 +594,8 @@ test("la newsletter n'explique plus sa politique éditoriale à ses abonnés", (
   }
 });
 test("les graphiques du tableau de bord occupent la hauteur que la grille leur donne", () => {
-  // ⚠️ MESURÉ DANS LE NAVIGATEUR, PAS SUPPOSÉ, le 31/08/2026 sur les vraies données de
-  // Cyprien. La grille étire toutes les cartes d'une rangée à la hauteur de la plus
+  // ⚠️ MESURÉ DANS LE NAVIGATEUR, PAS SUPPOSÉ, le 31/08/2026 sur de vraies données.
+  // La grille étire toutes les cartes d'une rangée à la hauteur de la plus
   // grande. Deux graphiques étaient figés en pixels — 80 px pour la VFC, 140 pour
   // l'activité — et laissaient respectivement 51 et 36 px de blanc sous eux. Une courbe
   // de VFC sur quatorze jours haute de 80 px n'est pas lisible, et c'est pourtant le seul

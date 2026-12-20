@@ -1,7 +1,7 @@
 /**
  * LE COACH IA SAIT QUEL JOUR ON EST — et parle naturellement (02/10/2026).
  *
- * Cyprien, à J-23 du Marathon de Lille : le coach des Cours répondait « nous sommes en
+ * À J-23 d'un marathon : le coach des Cours répondait « nous sommes en
  * octobre 2026, et ton marathon est dans un an », écrivait « en tant que LE coach », et
  * l'écran affichait « ### Pourquoi… » et « **Le temps :** » tels quels. L'invite ne donnait
  * jamais la date du jour ; l'interface n'interprétait pas la mise en forme.
@@ -17,7 +17,7 @@ function test(nom: string, f: () => void) {
 const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 console.log("\nREPÈRES DE TEMPS — calculés, jamais laissés au modèle");
-test("le cas de Cyprien : vendredi 2 octobre → marathon le dimanche 25, dans 23 jours", () => {
+test("le cas réel : vendredi 2 octobre → marathon le dimanche 25, dans 23 jours", () => {
   assert.equal(dateLongue("2026-10-02"), "vendredi 2 octobre 2026");
   assert.equal(joursEntre("2026-10-02", "2026-10-25"), 23);
   assert.equal(courseDatee("Marathon de Lille", "2026-10-25", "2026-10-02"), "Marathon de Lille — dimanche 25 octobre 2026, dans 23 jours (environ 3 semaines)");

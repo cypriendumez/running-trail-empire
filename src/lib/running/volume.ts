@@ -190,8 +190,8 @@ export function longRunForWeek(args: {
   const { weekIndex, weeksToPeak, current, peak, weeklyKm, share, taper, semainesAvantCourse, reference } = args;
 
   if (taper) {
-    // ⚠️ L'AFFÛTAGE COUPAIT LA SORTIE LONGUE À 20 % DU VOLUME DÈS J−20. Cas réel (Cyprien,
-    // marathon de Lille, 28/09/2026) : 10 km à J−20 et 8 km à J−13 pour un bloc culminant à
+    // ⚠️ L'AFFÛTAGE COUPAIT LA SORTIE LONGUE À 20 % DU VOLUME DÈS J−20. Cas réel (prépa
+    // marathon, 28/09/2026) : 10 km à J−20 et 8 km à J−13 pour un bloc culminant à
     // 26 km — bien en dessous de tous les plans de référence (Higdon ≈ 60 % puis 40 % de la
     // plus longue, Pfitzinger ≈ 85 % puis 65 %). On garde la sortie longue en DÉCRUE, depuis
     // la plus longue du bloc : 75 % à J−20, 55 % à J−13 — sans jamais dépasser la moitié du
