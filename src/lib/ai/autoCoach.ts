@@ -35,6 +35,7 @@ import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/jo
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { estCoupureReseau } from "@/lib/intervals/limite";
 import { testVmaAttendLaReprise, testVmaAttendLaDouleur, testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
+import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, demandeEnCours, placerTestVma, TEST_VMA_REFAIT, TEST_VMA_MONTRE } from "@/lib/coach/testVmaDemande";
 
 type Admin = SupabaseClient;
 
@@ -248,7 +249,7 @@ export async function autoCoachForUser(
   //  chaîne de VMA, un seul signal partagé. Comme `vma_kmh` est NOT NULL en base, « une
   //  ligne existe » ⟺ « une VMA est mesurée ».
   const { data: baseVma, error: eBase } = await admin.from("performance_baselines")
-    .select("vma_kmh").eq("user_id", userId).order("tested_at", { ascending: false }).limit(1).maybeSingle();
+    .select("vma_kmh, tested_at").eq("user_id", userId).order("tested_at", { ascending: false }).limit(1).maybeSingle();
   // ⚠️ UNE LECTURE RATÉE N'EST PAS « AUCUNE VMA MESURÉE » (08/11/2026). Elle l'était : le coach
   // SUPPRIMAIT alors tout le plan à venir et prescrivait un test VMA (montre comprise) à un
   // coureur dont la VMA est mesurée, sur un simple hoquet de la base, en répondant « traité ».
@@ -366,7 +367,52 @@ export async function autoCoachForUser(
   // ou déplacé (« décaler », « échanger ») (relecture du 13/11/2026). La relecture Premium qui suit
   // ajoute au « pourquoi » sans le remplacer.
   // Et, pour une coureuse à la sensation, plus aucune zone de FC dans les jours ainsi réécrits (`planALaSensation`).
-  const week = planALaSensation(ctx, avecCourseCEcartee(ctx, consignesSurPlan(ctx, ajuste.week, jourPlan), jourPlan));
+  const semaineBatie = planALaSensation(ctx, avecCourseCEcartee(ctx, consignesSurPlan(ctx, ajuste.week, jourPlan), jourPlan));
+
+  // ── LE TEST VMA DEMANDÉ PAR LE COUREUR (20/12/2026, `lib/coach/testVmaDemande`) ──────────────
+  // À la place de la séance VMA de la semaine bâtie, sans vider le plan. Les interdits du test du départ sont relus
+  // ici à chaque passage (avis médical, antécédent, marche-course, reprise, douleur ; la course proche, jour par
+  // jour, dans `placerTestVma`). Demande servie (un test enregistré depuis) ou trop ancienne : elle est retirée.
+  // Lecture en panne : pas de test cette fois (un effort maximal ne se pose pas dans le doute), et on journalise.
+  let testPose: string | null = null;
+  let semaineAvecTest = semaineBatie;
+  const { data: ligneDemande, error: eDemande } = await admin.from("notifications").select("id, data")
+    .eq("user_id", userId).eq("type", TYPE_TEST_VMA_DEMANDE).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (eDemande) {
+    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Demande de test VMA illisible, pas de test cette fois : ${eDemande.code ?? "?"} ${causeStable(eDemande.message)}` });
+  } else if (ligneDemande) {
+    const demandeLe = jourDeLaDemande(ligneDemande);
+    const dernierTestLe = (baseVma as { tested_at?: string | null } | null)?.tested_at ?? null;
+    if (!demandeEnCours(demandeLe, dernierTestLe, today)) {
+      const { error: eRetrait } = await admin.from("notifications").delete().eq("id", (ligneDemande as { id: string }).id);
+      if (eRetrait) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Demande de test VMA servie non retirée : ${eRetrait.code ?? "?"} ${causeStable(eRetrait.message)}` });
+    } else if (!avisMedicalAttendu && !effortMaxInterdit && !ctx.pilotageSensation && !ctx.marcheCourse
+      && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)
+      // ⚠️ NI UNE SEMAINE SANS INTENSITÉ VOULUE (relecture du 20/12/2026) : consignes du kiné, ou budget de qualité à
+      // zéro (sans historique, fatigue, VFC, ressenti…). La règle de `qualiteAEviterDe` : on ne pousse pas l'intensité.
+      && !ctx.consignes && (ctx.weekPlan.qBudget ?? 0) > 0 && !ctx.cycle.taper) {
+      // Le jour où le test est déjà posé, gardé s'il convient encore (sinon il reculerait chaque jour). Illisible :
+      // on cherche un jour comme la première fois.
+      // ⚠️ UN JOUR DE TEST DÉJÀ PASSÉ DEPUIS LA DEMANDE (relecture du 20/12/2026) : le coureur a couru son test sans
+      // saisir la distance, ou l'a sauté. Le reposer donnait un second « 6 min à fond » dès le lendemain du premier,
+      // puis chaque semaine. Le coach n'en pose plus : la demande attend la saisie (Profil), ou son annulation, qui
+      // permet d'en redemander un. Lecture en panne : pas de test (un effort maximal ne se pose pas dans le doute).
+      const { data: testsPoses, error: eDejaPose } = await admin.from("notifications").select("data")
+        .eq("user_id", userId).eq("type", "coach_session").eq("data->>sessionType", "Test").gte("data->>date", demandeLe!)
+        .order("data->>date", { ascending: true }).limit(5);
+      if (eDejaPose) {
+        await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Jour du test VMA demandé illisible, pas de test cette fois : ${eDejaPose.code ?? "?"} ${causeStable(eDejaPose.message)}` });
+      } else {
+        const jours = ((testsPoses ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10));
+        if (!jours.some((d) => d < from)) {
+          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null);
+          semaineAvecTest = place.semaine;
+          testPose = place.date;
+        }
+      }
+    }
+  }
+  const week = semaineAvecTest;
 
   // ── LE COACH AVANCÉ (Premium, et l'essai qui le montre) ─────────────────────
   // Le modèle relit les séances CLÉS et ajoute à leur « pourquoi » un conseil d'exécution
@@ -386,6 +432,8 @@ export async function autoCoachForUser(
   // Il est reposé après les conseils par précaution (`avecCourseCEcartee` est idempotente).
   const semaineCoach = relecture?.conseils.length
     ? planALaSensation(ctx, avecCourseCEcartee(ctx, appliquerConseils(week, relecture.conseils), jourPlan))
+        // Le jour du test ne reçoit aucun conseil rédigé : c'est un effort maximal libre, sans allure.
+        .map((d) => (testPose && d.date === testPose ? week.find((w) => w.date === testPose) ?? d : d))
     : week;
 
   // 2) Remplace le plan à venir. On n'efface QUE le futur : l'historique des séances
@@ -516,7 +564,10 @@ export async function autoCoachForUser(
         // À LA SENSATION (grossesse, décision de Cyprien du 20/11/2026) : rien sur la montre — une séance sans
         // cible n'est pas un format éprouvé chez intervals.icu, et toute cible (allure, FC) est écartée. Le
         // chemin « jour sans séance courable » retire aussi ce que le coach y avait posé avant.
-        const built = ctx.pilotageSensation ? null : buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, objectiveRace, ctx.vma, warmMin, coolMin, montre, ciblesFc, d.moment);
+        // Le test demandé part comme le test du départ : une séance libre, sans allure cible.
+        // La sensation d'abord : rien sur la montre d'une coureuse enceinte, pas même un test (jamais posé pour elle).
+        const built = ctx.pilotageSensation ? null : d.type === "Test" ? { name: d.title, description: TEST_VMA_MONTRE, sport: "Run" as const }
+          : buildWorkoutDescription(d.title, d.detail, `${d.type} ${d.tags.join(" ")}`, objectiveRace, ctx.vma, warmMin, coolMin, montre, ciblesFc, d.moment);
         // ⚠️ UN JOUR SANS SÉANCE COURABLE DOIT ÊTRE NETTOYÉ, PAS IGNORÉ. `continue` seul
         // laissait sur la montre la séance poussée la veille, quand ce jour portait encore
         // un footing. Résultat constaté le 31/08/2026 : plan « Repos », montre « Footing ».
