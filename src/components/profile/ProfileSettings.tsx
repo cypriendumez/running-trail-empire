@@ -20,6 +20,7 @@ import { LX } from "@/components/gamification/leaguesI18n";
 import { trouver, cotesPourGarage, type ModeleLeger } from "@/lib/shop/indexLeger";
 import { vo2maxEstimate, vo2maxLabel, racePredictions, predictRaceSec, JOURS_TEST_VMA, type VmaSource } from "@/lib/running/fitness";
 import { REMESURE_T, type ModeRemesure } from "@/lib/coach/remesureVma";
+import { TestVmaALaDemande } from "@/components/profile/TestVmaALaDemande";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
@@ -434,7 +435,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   shoes: Record<string, unknown>[];
   goals: Record<string, unknown>[];
   stats: Stats;
-  fitness?: { estimatedVma: number | null; vmaSource?: VmaSource; /** Test VMA à éviter (avis médical attendu, marche-course) : pas d'invitation. */ testVmaExclu?: boolean;
+  fitness?: { estimatedVma: number | null; vmaSource?: VmaSource; /** Test VMA à éviter (avis médical attendu, marche-course) : pas d'invitation. */ testVmaExclu?: boolean; /** Test VMA redemandé par le coureur (`lib/coach/testVmaDemande`) et le jour où le coach l'a posé. */ testDemande?: { demandeLe: string | null; prevuLe: string | null };
     /** Le test enregistré ne règle plus les allures (`testValable`, 16/12/2026), `null` s'il les règle. */ testPerime?: { date: string | null; raison: string; jours: number | null } | null;
     /** Après une coupure ou une blessure, aucune mesure depuis : la VMA est à remesurer. */ aRemesurer?: boolean;
     /** Une douleur est active (ou sa lecture en panne) : AUCUNE invitation au test à fond (16/12/2026). */ douleurActive?: boolean;
@@ -1817,6 +1818,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   {testPerime && <p className="text-amber-700 text-xs mt-1">{tr(`perf.testPerime.${testPerime.raison}`, { n: JOURS_TEST_VMA, d: testPerime.date ? formatDateCivile(testPerime.date, lang, { day: "numeric", month: "long", year: "numeric" }) : "" })}</p>}
                 </div>
               )}
+              {/* Refaire un test VMA quand on veut, à toutes les offres (20/12/2026, `TestVmaALaDemande`). */}
+              <TestVmaALaDemande exclu={!!(fitness?.testVmaExclu || fitness?.douleurActive)} demandeLe={fitness?.testDemande?.demandeLe ?? null} prevuLe={fitness?.testDemande?.prevuLe ?? null} />
             </div>
 
             {/* Forme & charge (Garmin : Condition/Fatigue/Forme = CTL/ATL/TSB) */}

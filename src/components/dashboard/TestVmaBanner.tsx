@@ -77,9 +77,21 @@ const T: Record<string, {
   },
 };
 
-export function TestVmaBanner({ measured }: { measured: boolean }) {
+/**
+ * Les textes d'un test REFAIT (Profil, 20/12/2026 : `TestVmaALaDemande`) : le coureur a déjà une VMA, son plan n'a
+ * rien à « débloquer ». Seuls ces champs changent ; la saisie, la route et les bornes restent les mêmes.
+ */
+const REFAIRE: Record<string, Partial<(typeof T)[string]>> = {
+  fr: { eyebrow: "Nouveau test", titre: "Saisis ton test VMA", intro: "Tu as couru ton test 6 min ? Entre ta distance : ta VMA, tes allures et ton niveau sont mis à jour.", valider: "Mettre ma VMA à jour", merci: "VMA enregistrée : tes allures sont mises à jour." },
+  en: { eyebrow: "New test", titre: "Enter your vVO2max test", intro: "Ran your 6-min test? Enter your distance: your vVO2max, paces and level are updated.", valider: "Update my vVO2max", merci: "Saved: your paces are updated." },
+  de: { eyebrow: "Neuer Test", titre: "Trag deinen vVO2max-Test ein", intro: "6-Min-Test gelaufen? Trag deine Distanz ein: vVO2max, Tempi und Niveau werden aktualisiert.", valider: "vVO2max aktualisieren", merci: "Gespeichert: deine Tempi sind aktualisiert." },
+  es: { eyebrow: "Nuevo test", titre: "Introduce tu test de VAM", intro: "¿Has corrido tu test de 6 min? Introduce tu distancia: tu VAM, tus ritmos y tu nivel se actualizan.", valider: "Actualizar mi VAM", merci: "Guardado: tus ritmos están actualizados." },
+  pt: { eyebrow: "Novo teste", titre: "Introduz o teu teste de VAM", intro: "Correste o teu teste de 6 min? Introduz a tua distância: a tua VAM, ritmos e nível são atualizados.", valider: "Atualizar a minha VAM", merci: "Guardado: os teus ritmos estão atualizados." },
+};
+
+export function TestVmaBanner({ measured, refaire = false }: { measured: boolean; refaire?: boolean }) {
   const { lang } = useT();
-  const t = T[lang] ?? T.fr;
+  const t = { ...(T[lang] ?? T.fr), ...(refaire ? REFAIRE[lang] ?? REFAIRE.fr : {}) };
   const router = useRouter();
   // « 16,5 » comme « 16.5 » : `parseFloat` s'arrête à la virgule (16,5 → 16).
   const nombre = (v: string) => parseFloat(String(v).replace(",", "."));

@@ -1,0 +1,65 @@
+export const dynamic = "force-dynamic";
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
+import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
+import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { TYPE_TEST_VMA_DEMANDE } from "@/lib/coach/testVmaDemande";
+import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  PROGRAMMER (ou annuler) UN NOUVEAU TEST VMA — 20/12/2026, `lib/coach/testVmaDemande`.
+//
+//  POST : la demande est enregistrée (une ligne par compte), puis le plan est rebâti : le coach pose le test sur
+//  un jour calme de la semaine. Refusée (409) quand le test est à éviter, avec la MÊME règle que le bandeau du
+//  test et le Profil (`testVmaAEviter` : avis médical, antécédent, marche-course, reprise, douleur, course proche,
+//  lecture en panne). DELETE : la demande est retirée, et le plan rebâti sans le test.
+//  L'identifiant vient de la SESSION ; chaque écriture lit son `error`.
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function utilisateur() {
+  const sb = await createClient();
+  const { data: { user } } = await sb.auth.getUser();
+  return user;
+}
+
+export async function POST() {
+  const user = await utilisateur();
+  if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const admin = createAdminClient();
+
+  // Dans le doute (lecture en panne), `testVmaAEviter` répond « à éviter » : pas d'effort maximal posé.
+  const aEviter = await testVmaAEviter(admin, user.id).catch(() => true);
+  if (aEviter) return NextResponse.json({ error: "test_a_eviter" }, { status: 409 });
+
+  // Une seule demande par compte : l'ancienne est retirée avant d'écrire la nouvelle.
+  const { error: eRetrait } = await admin.from("notifications").delete().eq("user_id", user.id).eq("type", TYPE_TEST_VMA_DEMANDE);
+  if (eRetrait) {
+    await journaliserEchec(admin, { source: "vma", userId: user.id, url: "/api/vma/programmer", message: `Ancienne demande de test VMA non retirée : ${eRetrait.code ?? "?"} ${causeStable(eRetrait)}` });
+    return NextResponse.json({ error: "Enregistrement impossible. Réessaie." }, { status: 500 });
+  }
+  const demandeLe = aujourdhui(FUSEAU_DEFAUT);
+  const { error } = await admin.from("notifications").insert({
+    user_id: user.id, type: TYPE_TEST_VMA_DEMANDE, title: "test vma demande", body: "", read: true, data: { demandeLe },
+  });
+  if (error) {
+    await journaliserEchec(admin, { source: "vma", userId: user.id, url: "/api/vma/programmer", message: `Demande de test VMA non enregistrée : ${error.code ?? "?"} ${causeStable(error)}` });
+    return NextResponse.json({ error: "Enregistrement impossible. Réessaie." }, { status: 500 });
+  }
+  await replanifierApresAction(admin, { userId: user.id, source: "vma", url: "/api/vma/programmer", apres: "une demande de test VMA", notify: false });
+  return NextResponse.json({ ok: true, demandeLe });
+}
+
+export async function DELETE() {
+  const user = await utilisateur();
+  if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const admin = createAdminClient();
+  const { error } = await admin.from("notifications").delete().eq("user_id", user.id).eq("type", TYPE_TEST_VMA_DEMANDE);
+  if (error) {
+    await journaliserEchec(admin, { source: "vma", userId: user.id, url: "/api/vma/programmer", message: `Demande de test VMA non annulée : ${error.code ?? "?"} ${causeStable(error)}` });
+    return NextResponse.json({ error: "Annulation impossible. Réessaie." }, { status: 500 });
+  }
+  await replanifierApresAction(admin, { userId: user.id, source: "vma", url: "/api/vma/programmer", apres: "une demande de test VMA annulée", notify: false });
+  return NextResponse.json({ ok: true });
+}

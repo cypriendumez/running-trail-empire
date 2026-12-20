@@ -15,6 +15,7 @@ import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { lecturesSante, testVmaAEviterDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
+import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande } from "@/lib/coach/testVmaDemande";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const generateMetadata = metadataTitre("monProfil");
@@ -104,6 +105,17 @@ export default async function ProfilePage() {
   const testPerime = Number((baseline as { vma_kmh?: number } | null)?.vma_kmh) > 0
     ? testValable((baseline as { tested_at?: string | null } | null)?.tested_at, repereDuJourCoureur(), horsTest.reprise) : null;
   const aRemesurer = horsTest.source?.type === "aRemesurer";
+  // Le test VMA redemandé (`lib/coach/testVmaDemande`, 20/12/2026) et le jour où le coach l'a posé. Lecture en
+  // panne : signalée, et le bloc montre le bouton comme sans demande (le serveur remplace une demande existante).
+  const [demandeRes, testPrevuRes] = await Promise.all([
+    supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", TYPE_TEST_VMA_DEMANDE).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "coach_session").eq("data->>sessionType", "Test").gte("data->>date", jour).order("data->>date", { ascending: true }).limit(1),
+  ]);
+  if (demandeRes.error || testPrevuRes.error) await signalerLectures("profil", user!.id, [["donnees", { error: (demandeRes.error ?? testPrevuRes.error) as never }]]);
+  const testDemande = {
+    demandeLe: jourDeLaDemande(demandeRes.data as { data?: unknown } | null),
+    prevuLe: String(((testPrevuRes.data ?? []) as { data?: { date?: string } }[])[0]?.data?.date ?? "").slice(0, 10) || null,
+  };
 
   // ── STATISTIQUES : course mise en avant, répartition par sport, série (`lib/profile/statsProfil`).
   const seances = seancesLues ?? [];
@@ -123,7 +135,7 @@ export default async function ProfilePage() {
       shoes={shoes ?? []}
       goals={objectifs}
       stats={stats}
-      fitness={{ estimatedVma, vmaSource, testVmaExclu, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
+      fitness={{ estimatedVma, vmaSource, testVmaExclu, testDemande, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
       userId={user!.id}
       catalogue={indexLeger()}
       etatAbo={litEtatAbo((ligneAbo as { data?: unknown } | null)?.data ?? null)}
