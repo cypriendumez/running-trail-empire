@@ -229,6 +229,7 @@ function vitesse(d: DonneesFiche): Fiche {
   const libelleSource = src?.type === "seances" && src.date ? t.srcSeances(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
     : src?.type === "test" && src.date ? t.srcTest(dateCourte(L, src.date))
     : src?.type === "estimee" ? t.srcEstimee
+    : src?.type === "avantReprise" && src.date ? t.srcAvantReprise(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
     : src?.type === "courbe" ? t.srcCourbe : src?.type === "vo2max" ? t.srcVo2 : t.srcAucune;
   const vdot = vdotDeVma(vma) ?? 0;
   const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos);

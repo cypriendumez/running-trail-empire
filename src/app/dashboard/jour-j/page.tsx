@@ -101,7 +101,7 @@ export default async function PageJourJ() {
     seances: seances as Parameters<typeof vmaAffichee>[0]["seances"],
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: p as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: ePanneFc ? undefined : fcMax, blessureAu: blessureRes.blessureAu,
+    fcMax: ePanneFc ? undefined : fcMax, blessureAu: blessureRes.blessureAu, blessureNonGuerieAu: blessureRes.blessureNonGuerieAu,
   });
 
   // La course dans le catalogue — nom ET date exacts, sinon rien n'est supposé.

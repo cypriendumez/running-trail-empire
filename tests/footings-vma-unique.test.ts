@@ -261,10 +261,12 @@ async function main() {
     assert.match(montre, /lireFootingsFc\(sb, userId, maintenant\)/, "la montre ne lit plus les footings par la lecture commune");
     assert.match(coach, /const fcFootings = fcDesFootings\(/, "le coach ne filtre plus ses footings comme la montre");
     assert.doesNotMatch(coach, /function estimateVmaFromRuns/, "le coach garde sa propre estimation de VMA");
-    assert.match(coach, /fromRuns: objectifSeul \? null : vmaDesSeances\(seancesVma as never, fcMaxEst, now, repriseDeLaVma\)\?\.vma \?\? null,/, "la VMA du coach ne passe plus par vmaDesSeances");
+    // 20/12/2026 : le résultat est gardé (`vmaDesSeancesCoach`) pour dire d'où vient une estimation d'avant coupure.
+    assert.match(coach, /const vmaDesSeancesCoach = objectifSeul \? null : vmaDesSeances\(seancesVma as never, fcMaxEst, now, repriseDeLaVma, blessureNonGuerieVma\);/, "la VMA du coach ne passe plus par vmaDesSeances");
+    assert.match(coach, /fromRuns: vmaDesSeancesCoach\?\.vma \?\? null,/, "la VMA du coach ne passe plus par vmaDesSeances");
     // Depuis le 16/12/2026, getEffectiveVma passe par `vmaAffichee` (qui appelle `vmaDesSeances`) : test daté, reprise.
     assert.match(coach, /const v = vmaAffichee\(\{\s*seances: \(woRes\.data \?\? \[\]\) as never,[\s\S]{0,300}?fcMax: await fcMaxDeLAthlete\(sb, userId\), blessureAu: woRes\.blessureAu,/, "getEffectiveVma ne passe plus par vmaDesSeances");
-    assert.match(code("src/lib/dashboard/vmaAffichee.ts"), /const seancesVma = vmaDesSeances\(i\.seances, i\.fcMax, maintenant, reprise\);/, "vmaAffichee ne passe plus par vmaDesSeances");
+    assert.match(code("src/lib/dashboard/vmaAffichee.ts"), /const seancesVma = vmaDesSeances\(i\.seances, i\.fcMax, maintenant, reprise, i\.blessureNonGuerieAu !== undefined \? i\.blessureNonGuerieAu : i\.blessureAu \?\? null\);/, "vmaAffichee ne passe plus par vmaDesSeances");
     assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /sourceVma\.type === "estimee" \? t\("dash\.vma\.src\.estimee"\)/, "le tableau de bord ne dit pas que la VMA est estimée");
     assert.match(code("src/lib/indicateurs/fiches.ts"), /src\?\.type === "estimee" \? t\.srcEstimee/, "la fiche vitesse ne dit pas que la VMA est estimée");
   });

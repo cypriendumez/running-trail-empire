@@ -69,7 +69,7 @@ export default async function PlansPage() {
     seances: (seancesVmaRes.data ?? []) as never,
     baseline: baseRes.data as { vma_kmh?: number | null; tested_at?: string | null } | null,
     profil: profRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
-    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu,
+    fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu, blessureNonGuerieAu: seancesVmaRes.blessureNonGuerieAu,
   }).vma || null;
 
   // `null` si l'historique ne permet pas de conclure : la vue le dit alors franchement,

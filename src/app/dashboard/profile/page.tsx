@@ -50,7 +50,7 @@ export default async function ProfilePage() {
     { data: shoes },
     { data: seancesLues, error: eSeances },
     { data: goals, error: eObjectifs },
-    { data: recentWk, error: eRecentWk, blessureAu },
+    { data: recentWk, error: eRecentWk, blessureAu, blessureNonGuerieAu },
     { data: ligneAbo },
     fcMaxCommune,
   ] = await Promise.all([
@@ -97,9 +97,9 @@ export default async function ProfilePage() {
   // LA VMA du coach et de chaque écran (`vmaAffichee`, 16/12/2026 : reprise, effort confirmé), HORS test : le
   // composant lit le test lui-même (il peut être saisi ici sans recharger), mais ne le retient que s'il n'est
   // pas périmé (`testPerime`, même règle que `effectiveVma`).
-  const horsTest = vmaAffichee({ seances: rw as never, baseline: null, profil: profile as Parameters<typeof vmaAffichee>[0]["profil"], fcMax: fcMaxCommune, blessureAu });
+  const horsTest = vmaAffichee({ seances: rw as never, baseline: null, profil: profile as Parameters<typeof vmaAffichee>[0]["profil"], fcMax: fcMaxCommune, blessureAu, blessureNonGuerieAu });
   const estimatedVma = horsTest.vma || null;
-  const vmaSource = horsTest.source?.type === "seances" || horsTest.source?.type === "estimee" ? "séances" as const
+  const vmaSource = horsTest.source?.type === "seances" || horsTest.source?.type === "estimee" || horsTest.source?.type === "avantReprise" ? "séances" as const
     : horsTest.source?.type === "courbe" ? "courbe" as const : horsTest.source?.type === "vo2max" ? "vo2max" as const : null;
   const testPerime = Number((baseline as { vma_kmh?: number } | null)?.vma_kmh) > 0
     ? testValable((baseline as { tested_at?: string | null } | null)?.tested_at, repereDuJourCoureur(), horsTest.reprise) : null;

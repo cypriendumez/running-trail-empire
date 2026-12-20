@@ -80,7 +80,7 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
     metriqueVfc: serie.metrique,
     sommeil: (sommeil.data ?? []) as DonneesFiche["sommeil"],
     charge: (charge.data ?? []) as SeanceCharge[],
-    vma: vmaAffichee({ seances: (seancesVma.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"], baseline: base.data as { vma_kmh?: number | null; tested_at?: string | null } | null, profil: p, fcMax: fcMaxVma, blessureAu: seancesVma.blessureAu }),
+    vma: vmaAffichee({ seances: (seancesVma.data ?? []) as Parameters<typeof vmaAffichee>[0]["seances"], baseline: base.data as { vma_kmh?: number | null; tested_at?: string | null } | null, profil: p, fcMax: fcMaxVma, blessureAu: seancesVma.blessureAu, blessureNonGuerieAu: seancesVma.blessureNonGuerieAu }),
     // Une course passée n'est plus l'objectif : la vitesse se juge alors sur la VMA, comme
     // sur la carte du tableau de bord (`objectifEnCours`, même règle des deux côtés).
     objectif: o && o.raceDate && o.distanceKm ? objectifEnCours(o, aujourdhui) : null,
