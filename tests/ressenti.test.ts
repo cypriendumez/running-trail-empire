@@ -99,7 +99,7 @@ test("l'écran : la séance nommée, « 1 sur 3 », « Plus tard », et le Garag
   assert.ok(/get\("onglet"\) === "garage"\) setTab\("shoes"\)/.test(code("src/components/profile/ProfileSettings.tsx")));
 });
 
-test("« Aucune douleur » n'est pas une douleur dans l'e-mail du ressenti (Cyprien, 24-25/10 : « ⚠️ · douleur »)", () => {
+test("« Aucune douleur » n'est pas une douleur dans l'e-mail du ressenti (24-25/10 : « ⚠️ · douleur »)", () => {
   assert.deepEqual(douleursDeclarees([AUCUNE_DOULEUR]), [], "« Aucune douleur » comptée comme une douleur");
   assert.deepEqual(douleursDeclarees(["Genou"]), ["Genou"]);
   assert.deepEqual(douleursDeclarees([AUCUNE_DOULEUR, "Mollet", ""]), ["Mollet"]);

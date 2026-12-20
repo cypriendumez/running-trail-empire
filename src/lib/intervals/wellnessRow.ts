@@ -6,7 +6,7 @@
 //  Deux défauts silencieux vivaient dans les deux copies de cette conversion :
 //
 //  1. UN JOUR SANS MESURE N'A PAS UN CHAMP ABSENT, IL A UN CHAMP À `null`.
-//     Relevé sur l'API le 12/10/2026 : 13 jours sur 28 du compte de Cyprien arrivent
+//     Relevé sur l'API le 12/10/2026 : 13 jours sur 28 d'un compte réel arrivent
 //     avec `"hrv": null` et `"sleepSecs": null`. Le filtre `!== undefined` les laissait
 //     passer :
 //       · VFC : `hrv_ms: null` dans une colonne NOT NULL → refus 23502 ;
@@ -128,7 +128,7 @@ export function ligneSommeil(userId: string, jour: IcuWellness): LigneSommeilEcr
     // Ni phases ni Body Battery dans l'API : NULL EXPLICITE. Omises, les phases prendraient le
     // `default 0` de la colonne (« 0 % de sommeil profond » inventé) et une ancienne valeur ne
     // serait jamais effacée. (intervals.icu propose un champ PERSONNALISÉ de Body Battery, que
-    // l'athlète doit ajouter lui-même — forum, sujet 119477 #16 : absent chez Cyprien, non lu.)
+    // l'athlète doit ajouter lui-même — forum, sujet 119477 #16 : absent du compte relevé, non lu.)
     deep_sleep_min: null, light_sleep_min: null, rem_sleep_min: null,
     body_battery_start: null, body_battery_end: null,
     source: "intervals_icu",

@@ -1,7 +1,7 @@
 /**
  * LE TABLEAU DE BORD EST LE MÊME AU SERVEUR ET AU TÉLÉPHONE, MÊME À MINUIT (30/10/2026).
  *
- * Trois erreurs React #418 enregistrées sur le tableau de bord de Cyprien, entre 0 h 53 et
+ * Trois erreurs React #418 enregistrées sur un tableau de bord réel, entre 0 h 53 et
  * 0 h 58. Le serveur (Vercel, UTC) et le téléphone (Paris) rendaient le même instant, mais
  * pas le même JOUR : entre minuit et 1 h, le serveur vivait encore la veille. Rejoué ici :
  *   · « J-51 » au serveur, « J-50 » au téléphone, sur trois cartes ;
@@ -49,13 +49,13 @@ const seance = (date: string, km: number, min: number, sport = "run") => ({
   avg_hr: 150, max_hr: 170, elevation_gain_m: 30, tss: Math.round(min * 0.9),
 });
 
-/** Le tableau de bord de Cyprien le 30/10 : marathon couru il y a cinq jours, défi sub 16 en cours. */
+/** Un tableau de bord réel le 30/10 : marathon couru il y a cinq jours, défi sur 5 km en cours. */
 function rendu(fuseauMachine: string, jourAthlete: string, avecSeanceDuCoach: boolean, nuit = "2026-10-29", fuseauAthlete = "Europe/Paris"): string {
   process.env.TZ = fuseauMachine;
   const seances = [seance("2026-10-25", 42.5, 162), seance("2026-10-25", 2.1, 13), seance("2026-10-24", 5.3, 29),
     seance("2026-10-23", 9, 28, "bike"), seance("2026-10-22", 10.2, 44), seance("2026-10-20", 12, 55), seance("2026-10-18", 18, 85)];
   const props = {
-    profile: { id: "u", full_name: "Cyprien Dumez", preferred_language: "fr" },
+    profile: { id: "u", full_name: "Camille Test", preferred_language: "fr" },
     hrv: Array.from({ length: 20 }, (_, i) => ({ date: jourAvant(i), hrv_ms: 70 + (i % 5), physiological_state: null })),
     metriqueVfc: null, workouts: seances, plan: null, prWorkouts: seances, recordsDeclares: [],
     premiereSeance: "2025-04-26",

@@ -123,7 +123,7 @@ test("la barre lit la liste blanche en base, mémorise les croix côté serveur 
 
 console.log("\n=== LE PLAN RÉÉCRIT N'EST PAS FORCÉMENT MODIFIÉ ===\n");
 
-// Le plan de Cyprien, écrit le 05/11 (05→11/11) puis réécrit le 06/11 (06→12/11).
+// Un plan réel, écrit le 05/11 (05→11/11) puis réécrit le 06/11 (06→12/11).
 const S = (date: string, title: string, read = true): SeanceEcrite => ({ date, title, body: `${title} — détail`, read });
 const HIER = [S("2026-11-06", "Footing"), S("2026-11-07", "Repos"), S("2026-11-08", "Sortie longue"), S("2026-11-09", "Repos complet"), S("2026-11-10", "Seuil"), S("2026-11-11", "Renfo")];
 const NUIT = [...HIER.map((x) => ({ ...x, read: undefined })), S("2026-11-12", "Repos")];

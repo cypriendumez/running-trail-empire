@@ -281,8 +281,8 @@ test("la même VMA partout : aucune lecture de `vma_kmh` brut hors des sources (
   assert.match(push, /if \(vma != null && vma > 0\) \{\s*const thrMps = \(vma \* 0\.88\) \/ 3\.6;/, "un seuil est écrit sans VMA");
 });
 
-// ── 20/12/2026 : CYPRIEN, « pour la VMA j'ai plus aucune donnée […] estime quand même une VMA » ─────────────
-// Seize jours sans courir après un marathon : la règle du 16/12 effaçait tout. Choix de Cyprien : après une
+// ── 20/12/2026 : PLUS AUCUNE DONNÉE DE VMA, ESTIMER QUAND MÊME UNE VMA ─────────────
+// Seize jours sans courir après un marathon : la règle du 16/12 effaçait tout. Choix retenu : après une
 // COUPURE de 15 à 21 jours sans effort depuis, le dernier effort réel d'avant, moins 7 % (Coyle 1984 : −7 % à
 // 21 jours), dit « estimée », pour l'écran ET le plan. Une blessure, un arrêt plus long ou en cours : à remesurer.
 const avantCoupure = (n = 22) => [...footings(118, 40), course(70, 10, 2400), course(50, 10, 2460), ...footings(n, 1)];

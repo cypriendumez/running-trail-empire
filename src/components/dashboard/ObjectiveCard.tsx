@@ -63,8 +63,8 @@ export function ObjectiveCard({ objective, derniereCourse = null, currentVma, au
   const router = useRouter();
   const { t, lang } = useT();
   const fuseau = useFuseau();
-  // ⚠️ UN OBJECTIF N'EST PAS TOUJOURS UNE COURSE (Cyprien, 30/10/2026 : « vers la mi-décembre
-  // je vais tenter le sub 16 min, mais ce n'est pas une course officielle »). Le formulaire
+  // ⚠️ UN OBJECTIF N'EST PAS TOUJOURS UNE COURSE (30/10/2026 : un coureur voulait tenter un
+  // chrono sur 5 km à la mi-décembre, hors de toute course officielle). Le formulaire
   // exigeait une course du catalogue : un test chrono ne pouvait pas s'enregistrer. Un défi
   // personnel garde distance, chrono et date ; il perd ce qui n'existe que pour une épreuve
   // (catalogue, heure de départ de l'organisateur, PPS, classement).

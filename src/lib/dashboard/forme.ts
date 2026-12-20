@@ -102,11 +102,11 @@ export function socleDesSeances(workouts: Seance[], aujourdhui?: string,
     sortieLongueKm: plusLongue > 0 ? plusLongue : null,
     volumeHebdoKm: demonstratedWeeklyKm(courses.map((w) => ({ date: w.date, distance_km: km(w) }))),
     // Les chronos déjà courus : une prédiction ne descend pas sous eux (voir `predictRaceSec`,
-    // marathon de Lille 2h41 prédit 2h43 le 09/11/2026).
+    // un marathon couru prédit 2 min plus lent le 09/11/2026).
     // ⚠️ SUR LA FENÊTRE DE LA VMA ({@link JOURS_VMA} jours), PAS SUR LES 42 JOURS DU SOCLE (audit du
     // 07/12/2026). À J+43, le marathon sortait des 42 jours alors que la VMA affichée venait encore
-    // de lui (« d'après ta séance du 25 octobre ») : la carte prédisait 2h49 pour un marathon couru
-    // en 2h41 avec la VMA tirée de ce même marathon. Tant que l'effort fonde la VMA, il borne aussi
+    // de lui (« d'après ta séance du 25 octobre ») : la carte prédisait 8 min de trop pour un marathon
+    // couru, avec la VMA tirée de ce même marathon. Tant que l'effort fonde la VMA, il borne aussi
     // la prédiction ; le socle (sortie longue, volume) reste, lui, sur 6 semaines.
     realises: (seancesChronos ? seancesChronos.filter((w) => isRun(w.sport)) : courses)
       .filter((w) => dansFenetre(w.date, JOURS_VMA, aujourdhui))

@@ -500,7 +500,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
       </div>
       <p className="text-sm font-medium leading-relaxed text-zinc-700">{readiness.tagline}</p>
       <div className="mt-auto space-y-1.5 pt-4 text-xs">
-        {/* ⚠️ L'ÉCART DE VFC SEULEMENT S'IL EST FRAIS (09/11/2026, capture de Cyprien). La carte
+        {/* ⚠️ L'ÉCART DE VFC SEULEMENT S'IL EST FRAIS (09/11/2026, capture réelle). La carte
             disait « Rien de récent reçu de ta montre (VFC…) » et affichait juste dessous
             « VFC ↑ 1 ms » : l'écart de la mesure du 30/10, dix jours plus tôt, présenté comme
             celui du jour. Même règle que la phrase : une mesure périmée ne décide plus de la
@@ -1638,8 +1638,8 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 </div>
               ))}
             </div>
-            {/* ⚠️ « RECORD PERSONNEL » SOUS-ENTEND « DE TOUJOURS ». Cyprien, 23/09/2026 :
-                « mon record au semi est de 1h15 » — l'app affichait 1h19. Elle ne se
+            {/* ⚠️ « RECORD PERSONNEL » SOUS-ENTEND « DE TOUJOURS ». Cas réel, 23/09/2026 :
+                un coureur citait un record au semi plus rapide que celui affiché par l'app. Elle ne se
                 trompait pas de calcul : la séance la plus ancienne de sa base date du
                 03/07/2025, et son semi de 2024 n'y est pas. Un record calculé sur un
                 historique partiel n'est pas faux, il est INCOMPLET — et le dire est la

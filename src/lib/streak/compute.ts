@@ -223,8 +223,8 @@ const txt = (v: unknown) => String(v ?? "");
 /** Journée de repos prescrite. Les types du plan sont en français canonique. */
 export const estRepos = (type?: string | null): boolean => /repos|\brest\b/i.test(txt(type));
 /**
- * LA SÉANCE QUI PROPOSE ELLE-MÊME LE REPOS. Constaté le 06/11/2026 : le 27/10, à J+2 du
- * marathon de Lille, « Récupération… Ou repos complet si tu le sens mieux » — repos pris,
+ * LA SÉANCE QUI PROPOSE ELLE-MÊME LE REPOS. Constaté le 06/11/2026 : le 27/10, à J+2 d'un
+ * marathon, « Récupération… Ou repos complet si tu le sens mieux » — repos pris,
  * journée comptée « manqué » : la série punissait l'option que le coach offrait.
  * ⚠️ PAS LE TYPE « Récup » : la veille et l'avant-veille de course en sont aussi, et ne
  * proposent pas le repos (c'est le déblocage). On lit ce que la séance DIT.
@@ -359,7 +359,7 @@ export function computeStreak(input: StreakInput): StreakResult {
    * ratio aigu:chronique de 1,82 : elle allait être protégée, pas rompue. On
    * annonçait une casse qui n'aurait jamais eu lieu.
    */
-  // ⚠️ LE LENDEMAIN D'UNE COURSE (Cyprien, 30/10/2026). Le marathon de Lille couru le 25/10,
+  // ⚠️ LE LENDEMAIN D'UNE COURSE (cas réel, 30/10/2026). Un marathon couru le 25/10,
   // le plan publié le 26 prévoyait 25 min de récupération ; il s'est reposé, la série est
   // tombée à 0 (« manqué »). Se reposer le lendemain d'une course est la bonne décision.
   // « Courue » = une sortie d'au moins la moitié de la distance ce jour-là, la même règle

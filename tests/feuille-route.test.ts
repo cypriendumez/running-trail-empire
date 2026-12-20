@@ -1,7 +1,7 @@
 /**
  * LA FEUILLE DE ROUTE JUSQU'AU JOUR J — semaine de course et affûtage.
  *
- * Relevé le 28/09/2026 sur le marathon de Lille de Cyprien : la feuille de route omettait
+ * Relevé le 28/09/2026 sur une préparation marathon réelle : la feuille de route omettait
  * la SEMAINE DE COURSE (arrondi vers le bas de `weeksToRace`), si bien que la semaine la
  * plus légère tombait à J−13 et que la vraie semaine de course remontait à −35 % ; et
  * l'affûtage coupait la sortie longue à 20 % du volume dès J−20 (10 km puis 8 km pour un
@@ -40,7 +40,7 @@ test("la feuille de route compte la semaine de course, et l'affûtage descend ju
   }
 });
 
-test("l'affûtage garde une sortie longue en DÉCRUE depuis la plus longue du bloc (Lille : 26 → 20 → 14)", () => {
+test("l'affûtage garde une sortie longue en DÉCRUE depuis la plus longue du bloc (cas réel : 26 → 20 → 14)", () => {
   const j20 = longRunForWeek({ weekIndex: 1, weeksToPeak: 1, current: 23, peak: 32, weeklyKm: 50, share: 0.35, taper: true, semainesAvantCourse: 2, reference: 26 });
   const j13 = longRunForWeek({ weekIndex: 2, weeksToPeak: 1, current: 23, peak: 32, weeklyKm: 39, share: 0.35, taper: true, semainesAvantCourse: 1, reference: 26 });
   assert.equal(j20, 20, "75 % de 26 km à J−20 (il était de 10 km)");

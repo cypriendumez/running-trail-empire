@@ -469,8 +469,8 @@ test("le branchement : intervalles lus pour Premium seulement, clé jamais renvo
   assert.match(codeOf("src/lib/ai/analyseSeance.ts"), /Math\.abs\(a - allureCible\) <= FOURCHETTE_QUALITE_SEC/, "l'analyse ne juge plus les répétitions avec la fourchette de la montre");
 });
 
-test("fourchette d'allure : 10 s d'écart en qualité, 16 s en endurance (Cyprien, 07/11/2026)", () => {
-  // « je préférerais 3'45 à 3'55 » : la séance spécifique du 07/10 (3'47/km) partait en 3:39-3:55.
+test("fourchette d'allure : 10 s d'écart en qualité, 16 s en endurance (07/11/2026)", () => {
+  // « plutôt 3'45 à 3'55 » : une séance spécifique du 07/10 (3'47/km) partait en 3:39-3:55.
   assert.equal(FOURCHETTE_QUALITE_SEC, 5);
   assert.equal(FOURCHETTE_ENDURANCE_SEC, 8);
   for (const z of [3, 4, 5]) assert.equal(fourchetteAllure(z), 5, `zone ${z}`);
@@ -568,7 +568,7 @@ test("branchement : contexte et flux lus pour l'analyse complète seulement, le 
 });
 
 test("le jour de la course visée, la séance est jugée comme la course, pas contre l'entraînement du coach", () => {
-  // Marathon de Lille, 25/10/2026 : le coach avait publié une « Récupération » ce jour-là, et
+  // Un marathon, 25/10/2026 : le coach avait publié une « Récupération » ce jour-là, et
   // l'analyse a écrit « intensité totalement inappropriée pour une séance de récupération ».
   const obj = { race: "sub 16 min", raceDate: "2026-12-19", distanceKm: 5,
     precedente: { race: "Marathon International de Lille", raceDate: "2026-10-25", distanceKm: 42.2 } };

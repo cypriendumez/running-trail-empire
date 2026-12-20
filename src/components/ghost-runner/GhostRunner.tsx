@@ -95,7 +95,7 @@ interface Checkpoint {
 }
 
 /**
- * ⚠️ LES OBJECTIFS DU HAUT SONT LES TEMPS PRÉDITS DU COUREUR (Cyprien, 06/12/2026).
+ * ⚠️ LES OBJECTIFS DU HAUT SONT LES TEMPS PRÉDITS DU COUREUR (06/12/2026).
  * Ils étaient écrits en dur, les mêmes pour tout le monde : « 5 km sub 20 » pour un coureur à
  * 19,5 km/h de VMA (qui le court en 17 min), « Marathon sub 3h30 » à 4:59/km (3h30m10).
  * Désormais : la prédiction de la carte « Vitesse & prédictions » (`predictRaceSec`, sa VMA et

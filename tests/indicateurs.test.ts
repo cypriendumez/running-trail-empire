@@ -220,7 +220,7 @@ test("les titres des neuf fiches existent dans les cinq langues", () => {
 
 console.log("\nCLASSEMENT FACILE / QUALITÉ — les zones mesurées priment");
 test("une séance typée « easy » mais passée en Z3–Z5 est une séance de QUALITÉ", () => {
-  // Le 29/09 de Cyprien : 23,7 km à 3'45/km, typé « easy » par la montre, 93 % en Z3+.
+  // Un 29/09 réel : 23,7 km à 3'45/km, typé « easy » par la montre, 93 % en Z3+.
   assert.equal(isQualityWorkout(seance(0, 23.7, { type: "easy", hr_zone_seconds: [100, 300, 2400, 2500, 50] })), true);
   assert.equal(isQualityWorkout(seance(0, 12, { type: "easy", hr_zone_seconds: [2800, 600, 300, 200, 0] })), false, "4 % en Z4 : facile");
   assert.equal(isQualityWorkout(seance(0, 12, { type: "easy", hr_zone_seconds: [2000, 700, 1200, 0, 0] })), true, "31 % en Z3 : qualité");

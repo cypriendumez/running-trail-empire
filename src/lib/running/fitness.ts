@@ -18,7 +18,7 @@ export const RACE_DISTANCES: { label: string; cle: "5k" | "10k" | "semi" | "mara
 // ─────────────────────────────────────────────────────────────────────────────
 //  ⚠️ PLUS DE BARÈME EN ESCALIER (02/10/2026). Le % de VMA tenable venait d'une table en
 //  marches (0,90 jusqu'à 11 km, 0,83 jusqu'à 22 km, 0,79 jusqu'à 30 km…) : 23,7 km à
-//  3'45/km donnaient 21,4 km/h de VMA à Cyprien, 10,9 km et 11,5 km différaient de 8 %,
+//  3'45/km donnaient 21,4 km/h de VMA à un coureur, 10,9 km et 11,5 km différaient de 8 %,
 //  et le 5 km prédit (14'55) n'avait aucun rapport avec son record de semi (1h15).
 //  Tout passe désormais par le modèle de Daniels & Gilbert (`lib/running/vdot`), continu
 //  et validé sur les tables publiées — la VMA y est ce qu'elle est dans l'application :
@@ -189,13 +189,13 @@ export function predictRaceSec(vma: number, distanceKm: number, socle?: number |
   // L'équivalence de Daniels, puis le socle d'endurance au-delà du semi (lib/running/vdot).
   const s = socleDe(socle);
   const modele = tempsPourVdot(vdot, distanceKm) * facteurSocle(distanceKm, s);
-  // ⚠️ JAMAIS PLUS LENT QU'UN CHRONO DÉJÀ COURU SUR LA DISTANCE (09/11/2026). Cyprien, J+15
-  // de son marathon de Lille en 2h41 : la carte lui prédisait 2h43. La VMA venait de ce même
+  // ⚠️ JAMAIS PLUS LENT QU'UN CHRONO DÉJÀ COURU SUR LA DISTANCE (09/11/2026). Cas réel, J+15
+  // d'un marathon : la carte prédisait 2 min de plus que le chrono couru. La VMA venait de ce même
   // marathon, puis le socle (volume démontré < 100 km/sem) rajoutait jusqu'à 6 % au retour :
   // l'aller-retour effort → VMA → prédiction rendait un temps plus lent que l'effort lui-même.
   // Un temps réalisé dans la fenêtre de forme, à ±2 % de la distance, borne la prédiction —
   // tel quel : à cet écart, c'est le GPS qui diffère (42,47 km mesurés pour 42,195 officiels),
-  // pas la course. Le ramener à la distance exacte rendait 2h40 pour un marathon couru en 2h41.
+  // pas la course. Le ramener à la distance exacte rendait une minute de moins que le chrono couru.
   const realise = (s?.realises ?? [])
     .filter((r) => r.km > 0 && r.sec > 0 && Math.abs(r.km - distanceKm) / distanceKm <= 0.02)
     .map((r) => r.sec);
@@ -570,8 +570,8 @@ export function effortEnDescente(w: { distance_km?: number | null; elevation_gai
 /**
  * ⚠️ LA MÊME RECHERCHE, MAIS QUI DIT D'OÙ VIENT LE CHIFFRE. « 19,8 km/h — VMA estimée »
  * ne permettait pas de savoir si la carte suivait la forme ou datait de six mois
- * (Cyprien, 28/09/2026 : « est-ce que ça se met régulièrement à jour ? »). Elle suit :
- * c'était son semi de Lambersart du 24/08, relu à 23,9 °C. Il faut pouvoir le LIRE.
+ * (question du 28/09/2026 : « est-ce que ça se met régulièrement à jour ? »). Elle suit :
+ * c'était un semi du 24/08, relu à 23,9 °C. Il faut pouvoir le LIRE.
  *
  * ⚠️ DEPUIS LE 16/12/2026, CE N'EST PLUS LE MEILLEUR EFFORT, C'EST L'EFFORT CONFIRMÉ. Un effort isolé
  * (GPS qui saute, course en descente mal relevée) fixait à lui seul toutes les allures. On retient le

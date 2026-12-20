@@ -1,9 +1,9 @@
 /**
  * LES BATTEMENTS SUR LA MONTRE, ET LE FOOTING COURU TROP VITE (07/11/2026).
  *
- * Cyprien : « pour la fréquence cardiaque, fais de même : ajuste s'il y a des différences trop
- * majeures lors des séances ». Mesuré sur son compte (FC max réellement atteinte 212, repos
- * 49 d'après sa Garmin) : des « Footing en endurance » courus à 164, 166 et 170 bpm, comptés
+ * La demande : « pour la fréquence cardiaque, fais de même : ajuste s'il y a des différences trop
+ * majeures lors des séances ». Mesuré sur un compte réel (FC max réellement atteinte 212, repos
+ * 49 d'après la montre) : des « Footing en endurance » courus à 164, 166 et 170 bpm, comptés
  * faciles par le plan (seuil « dur » à 85 % de la FC max = 180 bpm), et une montre qui ne
  * recevait que « Z1 HR / Z2 HR », les zones larges d'intervals.icu.
  *
@@ -36,7 +36,7 @@ const MONTRE = avecFcMaxMontre(CIBLES, 212)!;
 
 console.log("\nLES CIBLES — mesurées, personnelles, larges de 10 battements");
 
-test("le compte de Cyprien : footing 143-153, récup 133-143, footing « dur » dès 167 bpm", () => {
+test("un compte réel : footing 143-153, récup 133-143, footing « dur » dès 167 bpm", () => {
   assert.deepEqual(plageFc("endurance", REFS), { lo: 152, hi: 162 }, "endurance théorique (réserve 66 %)");
   assert.deepEqual(CIBLES.endurance, { lo: 143, hi: 153 }, "la cible suit ses footings faciles, plus bas que la théorie");
   assert.deepEqual(CIBLES.recup, { lo: 133, hi: 143 }, "la récupération reste sous l'endurance");
@@ -218,7 +218,7 @@ const semaine = (min: number, max: number) => Array.from({ length: 7 }, () => ({
 
 test("l'air froid se lit dans les prévisions (moyenne sous 8 °C), jamais sur le calendrier", () => {
   assert.equal(SEUIL_FROID_C, 8);
-  assert.equal(airFroid(semaine(1, 7)), true, "Lille en décembre : 4 °C de moyenne");
+  assert.equal(airFroid(semaine(1, 7)), true, "décembre dans le Nord : 4 °C de moyenne");
   assert.equal(airFroid(semaine(9, 16)), false, "Nice en décembre : 12,5 °C");
   assert.equal(airFroid(semaine(6, 10)), false, "8 °C pile n'est pas froid");
   assert.equal(airFroid([]), false, "sans prévisions, pas de baisse");

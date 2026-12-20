@@ -132,7 +132,7 @@ export default async function HealthPage() {
 
     // ── LES DOULEURS COCHÉES APRÈS UNE SÉANCE, celles que le coach compte encore ─────────
     //    (lib/health/douleursSeance : 14 jours, « c'est passé », ou un « Aucune douleur » plus
-    //    récent). Elles n'avaient aucun bouton pour s'éteindre (Cyprien, 09/11/2026).
+    //    récent). Elles n'avaient aucun bouton pour s'éteindre (09/11/2026).
     //    Une lecture ratée met l'écran en panne : une liste vide dirait « rien ne pèse ».
     const { data: ress, error: eRess } = await supabase.from("notifications").select("data")
       .eq("user_id", user.id).eq("type", "session_feedback")
@@ -165,7 +165,7 @@ export default async function HealthPage() {
       }),
     ];
     // ⚠️ LE COACH OUBLIE UNE DÉCLARATION APRÈS 14 JOURS, L'ÉCRAN LA MONTRAIT 60 JOURS (06/12/2026).
-    //    Un tibia déclaré le 10/11 restait « ce qui pèse sur ton plan aujourd'hui », avec « ton plan
+    //    Une douleur déclarée le 10/11 restait « ce qui pèse sur ton plan aujourd'hui », avec « ton plan
     //    sera recalculé avec cette douleur », alors que le coach ne la comptait plus depuis le 25/11.
     //    Même règle que le coach (`actives`, PEREMPTION_JOURS) ; les plus anciennes sont DITES à part.
     perimees = declarees.filter((d) => d.derniereIlYaJours > PEREMPTION_JOURS)

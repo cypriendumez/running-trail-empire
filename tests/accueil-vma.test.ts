@@ -1,10 +1,10 @@
 /**
  * LA CARTE « VITESSE & PRÉDICTIONS » DIT D'OÙ VIENT SA VMA.
  *
- * Cyprien, 28/09/2026 : « est-ce que ça se met régulièrement à jour ? ». Oui — la VMA est
+ * Question du 28/09/2026 : « est-ce que ça se met régulièrement à jour ? ». Oui — la VMA est
  * recalculée à chaque affichage (séances des 120 derniers jours, courbe d'allure de 42 j,
  * VO2max) — mais rien ne le montrait : « 19,8 km/h · VMA estimée », sans date ni source.
- * C'était son semi de Lambersart du 24/08, relu à 23,9 °C.
+ * C'était un semi du 24/08, relu à 23,9 °C.
  *
  *   npx tsx tests/accueil-vma.test.ts
  */

@@ -358,7 +358,7 @@ test("un refus de localisation se dit, et se rattrape", () => {
   }
 });
 
-test("le bloc Fréquence cardiaque ne se chevauche pas (Cyprien, 29/11/2026)", () => {
+test("le bloc Fréquence cardiaque ne se chevauche pas (29/11/2026)", () => {
   // « Z2 Endurance » s'écrivait en 34 px dans le tiers central et recouvrait « 127–148 bpm ».
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
   assert.match(gr, /\{ l: zoneNom\(hrZone\), v: `Z\$\{hrZone\}` \}/, "le nom de la zone est de nouveau dans le gros chiffre central");

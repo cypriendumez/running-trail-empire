@@ -1,16 +1,16 @@
 /**
- * DEUX FAITS QUE L'APPLICATION SE RACONTAIT DE TRAVERS, mesurés le 23/09/2026 sur le
- * compte réel de Cyprien.
+ * DEUX FAITS QUE L'APPLICATION SE RACONTAIT DE TRAVERS, mesurés le 23/09/2026 sur un
+ * compte réel.
  *
  * ── 1. « TA PROCHAINE COURSE » AVAIT DEUX SOURCES ────────────────────────────
- * `race_objective` disait « Marathon International de Lille, 25/10/2026 » ; `planned_race`
- * disait « Foulées de Bondues, 23/05/2027 », et Lille n'y figurait pas. Le kiné IA et le
+ * `race_objective` disait un marathon le 25/10/2026 ; `planned_race`
+ * disait une course locale le 23/05/2027, et le marathon n'y figurait pas. Le kiné IA et le
  * cours ne lisaient QUE la seconde : ils conseillaient donc sur une échéance située huit
  * mois trop loin.
  *
  * ── 2. UNE DOULEUR DÉCLARÉE NE POUVAIT PAS ÊTRE RETIRÉE ──────────────────────
  * Elle ne s'éteignait que par péremption (14 jours). Entre-temps elle retirait de
- * l'intensité à chaque replanification. Cyprien en avait déclaré une POUR TESTER : son
+ * l'intensité à chaque replanification. Un coureur en avait déclaré une POUR TESTER : son
  * plan a été allégé pendant deux semaines sur une douleur qui n'existait pas.
  *
  *   npx tsx tests/douleurs-course.test.ts

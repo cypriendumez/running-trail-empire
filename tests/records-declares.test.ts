@@ -1,7 +1,7 @@
 /**
- * RECORDS DÉCLARÉS — « mon record au semi est de 1 h 15, il date de 2024 ».
+ * RECORDS DÉCLARÉS — un record au semi qui date de 2024, absent des données.
  *
- * L'historique de montre de Cyprien (intervals.icu) ne remonte qu'au 26/04/2025 : aucune
+ * L'historique de montre d'un coureur (intervals.icu) ne remonte qu'au 26/04/2025 : aucune
  * donnée ne contient ce semi. Seul l'athlète le connaît ; il le déclare, et la carte le
  * montre comme « Déclaré » — jamais comme une mesure, et sans rien piloter.
  *

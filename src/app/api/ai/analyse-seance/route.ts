@@ -84,8 +84,8 @@ export async function POST(req: Request) {
   // quand Starter recevait lui aussi la version complète.)
   const memoComplet = memo?.data?.complete ?? memo?.data?.longue ?? false;
   const resservir = () => NextResponse.json({ ok: true, texte: memo!.body, memorise: true, complete: memoComplet });
-  // ⚠️ UNE ANALYSE DU JOUR DE COURSE ÉCRITE SANS LE SAVOIR SE REFAIT, UNE FOIS (09/11/2026). Le
-  // marathon de Lille avait été jugé contre la « Récupération » publiée ce jour-là. Les analyses
+  // ⚠️ UNE ANALYSE DU JOUR DE COURSE ÉCRITE SANS LE SAVOIR SE REFAIT, UNE FOIS (09/11/2026). Un
+  // marathon avait été jugé contre la « Récupération » publiée ce jour-là. Les analyses
   // mémorisées avant la reconnaissance du jour de course n'ont pas `data.course` : si la séance
   // était la course, on la relit à la place de l'ancienne (même ligne, voir plus bas).
   const memoCourse = (memo?.data as { course?: boolean } | null | undefined)?.course === true;
@@ -218,7 +218,7 @@ export async function POST(req: Request) {
     ? (s.external_id && creds ? await fluxDeSeance(String(s.external_id), creds.apiKey) : "illisible" as const)
     : undefined;
   // Le jour de la course visée, le « prescrit » EST la course : la séance du coach publiée ce
-  // jour-là (une « Récupération » le 25/10, jour du marathon de Lille) ne sert pas de référence.
+  // jour-là (une « Récupération » le 25/10, jour d'un marathon) ne sert pas de référence.
   // ── Les arrêts, relus sur la trace déjà enregistrée (aucun appel à intervals.icu) : la base
   //    ne garde que le temps en mouvement. Sans trace lisible, `null` : l'analyse dit qu'elle
   //    ne sait pas, elle ne conclut jamais « aucun arrêt ».

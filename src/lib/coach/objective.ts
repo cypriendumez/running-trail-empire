@@ -29,7 +29,7 @@ export type ObjectiveData = ObjectiveInput & { targetTime: string; targetPace: s
  * LE JOUR OÙ LA PRÉPARATION A COMMENCÉ.
  *
  * L'anneau « 56 % PRÉPARATION » supposait 16 semaines de préparation faute de date
- * (Cyprien, 30/10/2026 : sub 16 fixé le jour même, déjà « à 56 % »). Corriger le chrono ou
+ * (cas réel, 30/10/2026 : sub 16 fixé le jour même, déjà « à 56 % »). Corriger le chrono ou
  * le nom d'un objectif ne remet pas sa préparation à zéro : la date de départ ne change
  * qu'avec la course elle-même (sa date). Un objectif enregistré avant ce champ part de sa
  * date d'enregistrement.
@@ -47,8 +47,8 @@ export function debutPreparation(
 /**
  * LA COURSE QU'UN NOUVEL OBJECTIF REMPLACE N'EST PAS OUBLIÉE.
  *
- * `race_objective` est une ligne unique, écrasée à chaque enregistrement. Cas réel (Cyprien,
- * 30/10/2026) : cinq jours après le marathon de Lille, il fixe son prochain objectif, un sub
+ * `race_objective` est une ligne unique, écrasée à chaque enregistrement. Cas réel (30/10/2026) :
+ * cinq jours après un marathon, un coureur fixe son prochain objectif, un sub
  * 16 min sur 5 km. Sans cette mémoire, la récupération d'après-marathon (`lib/coach/
  * apresCourse`) disparaissait avec la ligne — le coach remettait de l'intensité à J+6 — et
  * l'e-mail « tes résultats sont en ligne », attendu entre J+2 et J+10, ne partait jamais.

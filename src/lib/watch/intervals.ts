@@ -246,7 +246,7 @@ function zoneStep(durMin: number | string, zone: number, vmaKmh: number | null, 
  * LA FOURCHETTE D'ALLURE QUE LA MONTRE AFFICHE autour d'une cible (± s/km). L'analyse d'une
  * séance juge « dans la cible » avec la MÊME fourchette que l'athlète voyait au poignet.
  *
- * ⚠️ DEUX LARGEURS (07/11/2026, Cyprien : « je préférerais 3'45 à 3'55 plutôt que 3'40 à 4'00 »).
+ * ⚠️ DEUX LARGEURS (07/11/2026 : mieux vaut 10 s d'écart, 3'45 à 3'55 par exemple, que 3'40 à 4'00).
  * Une seule fourchette de ±8 s donnait 16 s d'écart à TOUTES les séances : sur une répétition au
  * seuil ou à l'allure spécifique, c'est trop lâche pour se caler. Les séances de QUALITÉ (zone 3
  * et plus : tempo, seuil, spécifique, VMA, répétitions) passent à ±5 s, soit 10 s d'écart.
