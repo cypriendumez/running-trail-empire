@@ -175,6 +175,11 @@ export function vmaEstimeeDesSorties(seances: readonly SeanceVma[], fcMax: numbe
  */
 export function vmaDesSeances(seances: readonly SeanceVma[], fcMax: number | null | undefined, maintenant = repereDuJourCoureur(), reprise: RepriseVma | null = null, blessureAu: string | null = null):
   { vma: number; effort: MeilleurEffort | null; estimee: boolean; avantReprise?: MeilleurEffort } | null {
+  // Reprise retenue = une douleur GUÉRIE (aucune douleur non guérie, lecture lisible) et une coupure existe : les
+  // efforts se lisent depuis la COUPURE. Sinon un effort couru depuis la reprise, mais avant la déclaration de la
+  // douleur, était ignoré au profit de l'estimation d'avant coupure (relecture du 20/12/2026). Sans coupure, la
+  // douleur reste la borne (règle du 16/12 : « guérie sans coupure » reste à remesurer).
+  if (reprise?.cause === "blessure" && !blessureAu) reprise = repriseVma(seances, maintenant, null) ?? reprise;
   const effort = effortDesSeances(seances, fcMax, maintenant, reprise?.le ?? null);
   if (effort) return { vma: effort.vma, effort, estimee: false };
   const v = vmaEstimeeDesSorties(seances, fcMax, maintenant, reprise?.le ?? null);

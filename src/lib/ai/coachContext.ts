@@ -554,7 +554,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
       .order("created_at", { ascending: false }).limit(60),
     // Douleurs déclarées depuis l'espace Santé (schéma corporel) — elles n'atteignaient
     // pas le coach, qui ne regardait que le formulaire post-séance.
-    sb.from("notifications").select("id, data").eq("user_id", userId).eq("type", "pain_report").order("created_at", { ascending: false }).limit(10),
+    // 50 comme les écrans (`lireDerniereBlessure`) : une douleur non guérie sous dix déclarations guéries plus récentes
+    // restait invisible au coach, qui aurait estimé la VMA que l'écran refusait (relecture du 20/12/2026).
+    sb.from("notifications").select("id, data").eq("user_id", userId).eq("type", "pain_report").order("created_at", { ascending: false }).limit(50),
     // Usure des chaussures : un des rares facteurs de blessure à la fois mesurable
     // et actionnable. Silencieux tant qu'aucune paire n'est enregistrée.
     objectifSeul ? nonLu() : sb.from("shoes").select("brand, model, current_km, km_at_purchase, max_km, purchase_date, terrain").eq("user_id", userId).eq("is_active", true),

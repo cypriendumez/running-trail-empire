@@ -350,6 +350,11 @@ test("douleur déclarée le jour de la dernière sortie (ou avant), puis 17 jour
   const lignes = [{ data: { date: jour(41), etat: "resolu" } }];
   assert.equal(derniereBlessureNonGuerie(lignes), null, "une douleur guérie n'est plus « non guérie »");
   assert.equal(derniereBlessureNonGuerie([...lignes, { data: { date: jour(45), etat: "mieux" } }]), jour(45), "« mieux » n'est pas guérie");
+  // Déclarée AVANT l'effort, aggravée APRÈS : datée par `majA`, elle bloque l'estimation.
+  const aggravee = [{ data: { date: jour(100), etat: "pire", majA: jour(30) } }];
+  assert.equal(derniereBlessureNonGuerie(aggravee), jour(30), "une douleur aggravée se date par sa mise à jour");
+  const bloquee = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(100), blessureNonGuerieAu: derniereBlessureNonGuerie(aggravee), maintenant: M });
+  assert.notEqual(bloquee.source?.type, "avantReprise", "douleur aggravée après l'effort : pas d'estimation");
   const gueri = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(41), blessureNonGuerieAu: derniereBlessureNonGuerie(lignes), maintenant: M });
   assert.equal(gueri.source?.type, "avantReprise", `douleur guérie : l'estimation revient (${JSON.stringify(gueri.source)})`);
   const active = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(41), blessureNonGuerieAu: jour(41), maintenant: M });
@@ -364,13 +369,18 @@ test("douleur déclarée le jour de la dernière sortie (ou avant), puis 17 jour
     const a = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(n), blessureNonGuerieAu: jour(n), maintenant: M });
     assert.equal(a.source?.type, "aRemesurer", `douleur non guérie au J-${n} : à remesurer`);
   }
+  // Effort mesuré depuis la reprise (J-12, J-10), PUIS douleur guérie déclarée (J-5) : la mesure l'emporte.
+  const mesure = [...avantCoupure(), course(12, 10, 2700), course(10, 10, 2700)];
+  const m = vmaAffichee({ seances: mesure, baseline: null, profil: null, fcMax: FC, blessureAu: jour(5), blessureNonGuerieAu: null, maintenant: M });
+  assert.equal(m.source?.type, "seances", `effort depuis la reprise masqué par une douleur guérie déclarée ensuite (${JSON.stringify(m.source)})`);
+  assert.equal(m.vma, vma(10, 2700));
   // Douleur guérie SANS coupure : rien à estimer, la règle du 16/12 tient.
   const sansCoupure = vmaAffichee({ seances: [...footings(118, 1), course(40, 10, 2400), course(30, 10, 2460)], baseline: null, profil: null, fcMax: FC, blessureAu: jour(12), blessureNonGuerieAu: null, maintenant: M });
   assert.equal(sansCoupure.source?.type, "aRemesurer", "douleur guérie sans coupure : à remesurer");
   // Douleurs ILLISIBLES : supposées encore là, pas d'estimation (la panne remonte par `error`).
   assert.equal(DOULEUR_ILLISIBLE > jour(0), true);
   const panne = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: null, blessureNonGuerieAu: DOULEUR_ILLISIBLE, maintenant: M });
-  assert.equal(panne.source?.type, "aRemesurer", "douleurs illisibles : la VMA s'estime comme si aucune douleur n'existait");
+  assert.equal(panne.source?.type, "aRemesurer", "douleurs illisibles : la VMA est estimée malgré la panne (elle doit rester à remesurer)");
   assert.match(code("src/lib/dashboard/seancesVma.ts"), /if \(r\.error\) return \{ blessureAu: null, blessureNonGuerieAu: DOULEUR_ILLISIBLE, error/, "une panne de lecture des douleurs n'interdit plus l'estimation");
   // Une douleur déclarée AVANT l'effort retenu (J-50) ne l'empêche pas : l'effort la suit, il a été couru guéri.
   const avant = vmaAffichee({ seances: avantCoupure(), baseline: null, profil: null, fcMax: FC, blessureAu: jour(60), maintenant: M });

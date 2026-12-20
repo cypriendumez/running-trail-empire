@@ -39,7 +39,15 @@ export const DOULEUR_ILLISIBLE = "9999-12-31";
  * d'estimer la VMA depuis un effort d'avant la coupure ; une douleur marquée guérie ne l'interdit plus.
  */
 export function derniereBlessureNonGuerie(lignes: readonly { data?: unknown }[] | null | undefined): string | null {
-  return derniereBlessureDeclaree((lignes ?? []).filter((l) => String((l?.data as { etat?: unknown } | null)?.etat ?? "") !== "resolu"));
+  // Datée par le plus récent de `date` (première déclaration) et `majA` (rouverte, « pire », « mieux ») : une douleur
+  // déclarée avant l'effort puis aggravée après doit bloquer l'estimation (relecture du 20/12/2026).
+  return derniereBlessureDeclaree((lignes ?? [])
+    .filter((l) => String((l?.data as { etat?: unknown } | null)?.etat ?? "") !== "resolu")
+    .map((l) => {
+      const d = (l?.data ?? {}) as { date?: unknown; majA?: unknown };
+      const date = String(d.date ?? "").slice(0, 10), maj = String(d.majA ?? "").slice(0, 10);
+      return { data: { date: /^\d{4}-\d{2}-\d{2}$/.test(maj) && maj > date ? maj : date } };
+    }));
 }
 
 /** La dernière blessure déclarée, lue seule (écrans qui lisent leurs séances eux-mêmes : Jour J, bilan). */
