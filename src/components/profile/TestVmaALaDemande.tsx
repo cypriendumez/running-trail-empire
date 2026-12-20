@@ -23,7 +23,7 @@ const T: Record<Lang, {
   annuler: string; saisir: string; exclu: string; erreur: string; refuse: string;
 }> = {
   fr: {
-    aide: "Si ce jour ne convient pas (séance dure à côté, course proche, pas de séance VMA à échanger), ton coach prend le premier jour possible après.", effacer: "Effacer", voulupasse: "Le jour choisi est passé sans test possible : ton coach le placera au premier jour qui convient.",
+    aide: "Si ce jour ne convient pas (séance dure à côté, course proche, pas de séance VMA à échanger), ton coach met le test sur la prochaine séance VMA après ce jour.", effacer: "Effacer", voulupasse: "Le jour choisi est passé sans test possible : ton coach le placera au premier jour qui convient.",
     jourLabel: "Le jour de ton choix (facultatif)", voulu: "Jour choisi : {d}.", nonRetenu: "Ce jour ne convenait pas (séance dure à côté, ou course trop proche) : ton coach a pris le premier jour possible après.", jourInvalide: "Choisis un jour dans les 3 semaines à venir.",
     passe: "Ton test était prévu le {d} : saisis ta distance ci-dessous. Tu ne l'as pas fait ? Annule, puis programme-en un autre.", titre: "Refaire un test VMA", intro: "Un test par an (ou à chaque début de saison) dit où tu en es. Ton coach le met à la place de ta séance VMA de la semaine : c'est le même effort.",
     programmer: "Programmer un test VMA", demande: "Test demandé le {d}.", prevu: "Prévu le {d} dans ton calendrier.",
@@ -32,7 +32,7 @@ const T: Record<Lang, {
     erreur: "Une erreur est survenue. Réessaie.", refuse: "Un test à fond n'est pas possible en ce moment.",
   },
   en: {
-    aide: "If that day doesn't fit (hard session next to it, race nearby, no VO2max session to swap), your coach takes the first possible day after.", effacer: "Clear", voulupasse: "Your chosen day has passed without a possible test: your coach will place it on the first suitable day.",
+    aide: "If that day doesn't fit (hard session next to it, race nearby, no VO2max session to swap), your coach puts the test on the next VO2max session after that day.", effacer: "Clear", voulupasse: "Your chosen day has passed without a possible test: your coach will place it on the first suitable day.",
     jourLabel: "A day of your choice (optional)", voulu: "Chosen day: {d}.", nonRetenu: "That day didn't fit (hard session next to it, or race too close): your coach took the first possible day after.", jourInvalide: "Pick a day within the next 3 weeks.",
     passe: "Your test was planned on {d}: enter your distance below. Didn't do it? Cancel, then schedule another one.", titre: "Redo a vVO2max test", intro: "One test a year (or each new season) shows where you stand. Your coach puts it in place of this week's VO2max session: it's the same effort.",
     programmer: "Schedule a vVO2max test", demande: "Test requested on {d}.", prevu: "Planned on {d} in your calendar.",
@@ -41,7 +41,7 @@ const T: Record<Lang, {
     erreur: "Something went wrong. Try again.", refuse: "An all-out test isn't possible right now.",
   },
   de: {
-    aide: "Passt der Tag nicht (harte Einheit daneben, Wettkampf in der Nähe, keine VMA-Einheit zum Tauschen), nimmt dein Coach den ersten möglichen Tag danach.", effacer: "Löschen", voulupasse: "Dein gewählter Tag ist ohne möglichen Test vorbei: Dein Coach legt ihn auf den ersten passenden Tag.",
+    aide: "Passt der Tag nicht (harte Einheit daneben, Wettkampf in der Nähe, keine VMA-Einheit zum Tauschen), legt dein Coach den Test auf die nächste VMA-Einheit nach diesem Tag.", effacer: "Löschen", voulupasse: "Dein gewählter Tag ist ohne möglichen Test vorbei: Dein Coach legt ihn auf den ersten passenden Tag.",
     jourLabel: "Ein Tag deiner Wahl (optional)", voulu: "Gewählter Tag: {d}.", nonRetenu: "Dieser Tag passte nicht (harte Einheit daneben oder Wettkampf zu nah): Dein Coach hat den ersten möglichen Tag danach genommen.", jourInvalide: "Wähle einen Tag in den nächsten 3 Wochen.",
     passe: "Dein Test war für {d} geplant: Trag unten deine Distanz ein. Nicht gemacht? Abbrechen und einen neuen planen.", titre: "vVO2max-Test wiederholen", intro: "Ein Test pro Jahr (oder zu jedem Saisonstart) zeigt, wo du stehst. Dein Coach setzt ihn an die Stelle der VMA-Einheit der Woche: Es ist dieselbe Belastung.",
     programmer: "vVO2max-Test planen", demande: "Test angefragt am {d}.", prevu: "Geplant am {d} in deinem Kalender.",
@@ -50,7 +50,7 @@ const T: Record<Lang, {
     erreur: "Ein Fehler ist aufgetreten. Versuch es erneut.", refuse: "Ein Test am Limit ist gerade nicht möglich.",
   },
   es: {
-    aide: "Si ese día no encaja (sesión dura al lado, carrera cerca, sin sesión de VMA que cambiar), tu coach toma el primer día posible después.", effacer: "Borrar", voulupasse: "El día elegido ha pasado sin test posible: tu coach lo colocará el primer día que encaje.",
+    aide: "Si ese día no encaja (sesión dura al lado, carrera cerca, sin sesión de VMA que cambiar), tu coach pone el test en la próxima sesión de VMA después de ese día.", effacer: "Borrar", voulupasse: "El día elegido ha pasado sin test posible: tu coach lo colocará el primer día que encaje.",
     jourLabel: "El día que prefieras (opcional)", voulu: "Día elegido: {d}.", nonRetenu: "Ese día no encajaba (sesión dura al lado o carrera demasiado cerca): tu coach ha tomado el primer día posible después.", jourInvalide: "Elige un día dentro de las próximas 3 semanas.",
     passe: "Tu test estaba previsto el {d}: introduce tu distancia abajo. ¿No lo hiciste? Cancela y programa otro.", titre: "Repetir un test de VAM", intro: "Un test al año (o al inicio de cada temporada) dice dónde estás. Tu coach lo pone en lugar de la sesión de VMA de la semana: es el mismo esfuerzo.",
     programmer: "Programar un test de VAM", demande: "Test pedido el {d}.", prevu: "Previsto el {d} en tu calendario.",
@@ -59,7 +59,7 @@ const T: Record<Lang, {
     erreur: "Ha ocurrido un error. Inténtalo de nuevo.", refuse: "Un test a tope no es posible ahora mismo.",
   },
   pt: {
-    aide: "Se esse dia não servir (sessão dura ao lado, prova perto, sem sessão de VMA para trocar), o teu coach escolhe o primeiro dia possível depois.", effacer: "Apagar", voulupasse: "O dia escolhido passou sem teste possível: o teu coach coloca-o no primeiro dia que sirva.",
+    aide: "Se esse dia não servir (sessão dura ao lado, prova perto, sem sessão de VMA para trocar), o teu coach põe o teste na próxima sessão de VMA depois desse dia.", effacer: "Apagar", voulupasse: "O dia escolhido passou sem teste possível: o teu coach coloca-o no primeiro dia que sirva.",
     jourLabel: "O dia à tua escolha (opcional)", voulu: "Dia escolhido: {d}.", nonRetenu: "Esse dia não servia (sessão dura ao lado ou prova demasiado perto): o teu coach escolheu o primeiro dia possível depois.", jourInvalide: "Escolhe um dia nas próximas 3 semanas.",
     passe: "O teu teste estava previsto a {d}: introduz a tua distância abaixo. Não o fizeste? Cancela e programa outro.", titre: "Repetir um teste de VAM", intro: "Um teste por ano (ou no início de cada época) mostra onde estás. O teu coach coloca-o no lugar da sessão de VMA da semana: é o mesmo esforço.",
     programmer: "Programar um teste de VAM", demande: "Teste pedido a {d}.", prevu: "Previsto a {d} no teu calendário.",

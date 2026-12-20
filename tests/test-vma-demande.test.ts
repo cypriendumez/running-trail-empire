@@ -156,12 +156,41 @@ test("jour choisi au premier jour de la semaine : la veille se lit dans l'histor
   assert.equal(placerTestVma(vmaTot, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(5) }).date, j(5), "l'avant-dernier : permis");
 });
 
+test("jour choisi : séance dure la veille dans la semaine, jour 0 gelé après une séance dure, VMA du bloc suivant", () => {
+  const plan = () => [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 4 ? "VMA" : "Endurance"));
+  // Un seuil la veille du jour choisi, dans la semaine : refusé, le test va sur la séance VMA.
+  const seuilVeille = plan().map((d) => (d.date === j(1) ? jourPlan(1, "Seuil") : d));
+  assert.equal(placerTestVma(seuilVeille, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(2) }).date, j(4), "seuil la veille");
+  assert.equal(placerTestVma(plan(), j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(2) }).date, j(2), "veille calme");
+  // Jour 0 gelé (from = demain) : aujourd'hui figure en « Récup » alors qu'une séance dure vient d'être courue.
+  const gele = plan().map((d) => (d.date === j(0) ? jourPlan(0, "Récup") : d));
+  assert.equal(placerTestVma(gele, j(1), { ...SANS_COURSE, lastHardDaysAgo: 0 }, TEST_VMA_REFAIT, null, { jourVoulu: j(1) }).date, j(4), "séance dure courue aujourd'hui : pas de test demain");
+  assert.equal(placerTestVma(gele, j(1), { ...SANS_COURSE, qualiteRecente: { jours: [j(0)] } }, TEST_VMA_REFAIT, null, { jourVoulu: j(1) }).date, j(4), "qualité due aujourd'hui");
+  assert.equal(placerTestVma(gele, j(1), { ...SANS_COURSE, lastHardDaysAgo: 2 }, TEST_VMA_REFAIT, null, { jourVoulu: j(1) }).date, j(1), "rien de dur aujourd'hui : demain");
+  // Test déjà posé au j1 ; le moteur a rebâti la VMA au j5 (bloc suivant) : le test reste, la VMA aussi.
+  const bloc = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 5 ? "VMA" : "Endurance"));
+  const r = placerTestVma(bloc, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(1), { jourVoulu: j(1) });
+  assert.equal(r.date, j(1));
+  assert.equal(r.semaine.find((d) => d.date === j(5))!.type, "VMA", "la VMA du bloc suivant n'est pas consommée");
+  // Le moteur a rebâti la VMA juste à côté (j3, même bloc) : échangée, pas de VMA en plus du test.
+  const memeBloc = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 3 ? "VMA" : "Endurance"));
+  assert.equal(placerTestVma(memeBloc, j(0), SANS_COURSE, TEST_VMA_REFAIT, j(1), { jourVoulu: j(1) }).semaine.filter((d) => d.type === "VMA").length, 0);
+  // La plus proche est échangée (pas la première de la semaine).
+  const deux = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlan(n, n === 1 || n === 5 ? "VMA" : "Endurance"));
+  const p = placerTestVma(deux, j(0), SANS_COURSE, TEST_VMA_REFAIT, null, { jourVoulu: j(4) });
+  assert.equal(p.date, j(4));
+  assert.equal(p.semaine.find((d) => d.date === j(5))!.type, "Endurance", "la VMA la plus proche (j5) est échangée");
+  assert.equal(p.semaine.find((d) => d.date === j(1))!.type, "VMA", "pas la première de la semaine");
+});
+
 test("jour choisi : la route le valide (3 semaines), l'écrit, et le Profil l'affiche", () => {
   assert.equal(jourVouluValide("2026-12-21", "2026-12-21"), "2026-12-21");
   assert.equal(jourVouluValide("2027-01-10", "2026-12-21"), "2027-01-10", "20 jours");
   assert.equal(jourVouluValide("2027-01-11", "2026-12-21"), null, "21 jours : au-delà de la demande");
   assert.equal(jourVouluValide("2026-12-20", "2026-12-21"), null, "hier");
   assert.equal(jourVouluValide("n'importe quoi", "2026-12-21"), null);
+  assert.equal(jourVouluValide("2026-12-32", "2026-12-21"), null, "jour inexistant");
+  assert.equal(jourVouluValide("2026-02-31", "2026-02-20"), null, "31 février : se lirait le 3 mars");
   assert.equal(jourVouluDe({ data: { demandeLe: "2026-12-21", jourVoulu: "2026-12-24" } }), "2026-12-24");
   assert.equal(jourVouluDe({ data: { demandeLe: "2026-12-21" } }), null);
   const route = code("src/app/api/vma/programmer/route.ts");

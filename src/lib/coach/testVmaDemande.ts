@@ -37,7 +37,9 @@ export function jourVouluDe(ligne: { data?: unknown } | null | undefined): strin
 /** Un jour choisi recevable : du jour de la demande à la fin de sa durée de vie. */
 export function jourVouluValide(jour: unknown, demandeLe: string): string | null {
   const d = String(jour ?? "").slice(0, 10);
-  if (!JOUR.test(d)) return null;
+  // Un vrai jour du calendrier : « 2026-02-31 » se lirait le 3 mars.
+  const t = Date.parse(`${d}T12:00:00Z`);
+  if (!JOUR.test(d) || !Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== d) return null;
   const e = ecart(d, demandeLe);
   return Number.isFinite(e) && e >= 0 && e < DUREE_DEMANDE_JOURS ? d : null;
 }
@@ -103,10 +105,13 @@ export function placerTestVma(
   // ou dernière séance dure courue (`lastHardDaysAgo`, compté depuis aujourd'hui).
   const veilleDure = (date: string) => {
     const veille = decale(date, -1);
-    if (veille >= (dates[0] ?? from)) return du(veille).some((d) => DURES.has(d.type));
+    if (veille >= (dates[0] ?? from) && du(veille).some((d) => DURES.has(d.type))) return true;
+    // Dans la semaine mais déjà joué (jour 0 gelé : `from` est demain, aujourd'hui y figure en « Récup » alors qu'une
+    // séance dure vient d'être courue, relecture du 21/12/2026) : l'historique aussi.
+    if (veille >= from) return false;
     if (course?.qualiteRecente?.jours?.includes(veille)) return true;
     const ilYa = course?.lastHardDaysAgo;
-    // Le premier jour de la semaine est aujourd'hui : une séance dure courue hier (1) ou aujourd'hui (0).
+    // Le premier jour de la semaine est aujourd'hui : veille = hier (1) ou aujourd'hui (0, jour gelé).
     return typeof ilYa === "number" && Number.isFinite(ilYa) && ilYa <= ecart(dates[0] ?? from, veille);
   };
   // Sur un jour simple, hors du jour de la séance VMA : rend le jour de la VMA échangée, « sur place » sans VMA à
@@ -115,7 +120,11 @@ export function placerTestVma(
     if (!["Endurance", "Récup", "Repos"].includes(seul(date)?.type ?? "") || !pasDeCourse(date)) return null;
     // Le dernier jour de la semaine : son lendemain n'est pas encore bâti, on ne le voit pas.
     if (date === dernier) return null;
-    const vma = dates.find((d) => d !== date && seul(d)?.type === "VMA") ?? null;
+    // La séance VMA la plus proche (à égalité, la plus tôt). Test DÉJÀ posé et VMA à plus de 3 jours après lui : c'est
+    // celle du bloc suivant (le moteur l'a rebâtie), on ne la consomme pas ; le test reste « sur place ».
+    const proche = dates.filter((d) => d !== date && seul(d)?.type === "VMA")
+      .sort((a, b) => Math.abs(ecart(a, date)) - Math.abs(ecart(b, date)) || (a < b ? -1 : 1))[0] ?? null;
+    const vma = dejaPose && proche && ecart(proche, date) > 3 ? null : proche;
     if (!vma && !dejaPose) return null;
     // Ni la veille ni le lendemain : une séance dure (la VMA déplacée ne compte plus, elle devient le jour simple).
     if (decale(date, -1) !== vma && veilleDure(date)) return null;
@@ -131,7 +140,7 @@ export function placerTestVma(
   // Jamais avant le jour choisi (au-delà de la semaine : aucun jour, pas de test cette semaine).
   const plancher = jourVoulu && jourVoulu > from ? jourVoulu : from;
   // Le jour choisi d'abord (le coureur peut l'avoir changé), puis le jour déjà posé, puis la séance VMA.
-  const choix = (jourVoulu && jourVoulu >= from ? essai(jourVoulu) : null)
+  const choix = (jourVoulu && jourVoulu >= from ? essai(jourVoulu, jourVoulu === dejaPoseLe) : null)
     ?? essai(dejaPoseLe && dejaPoseLe >= plancher ? dejaPoseLe : null, true)
     ?? (() => { const d = dates.find((x) => x >= plancher && surLaVma(x)); return d ? { date: d, vma: null } : null; })();
   if (!choix) return { semaine: [...semaine], date: null };
