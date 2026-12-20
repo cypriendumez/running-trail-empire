@@ -13,7 +13,7 @@
  * {@link DUREE_DEMANDE_JOURS} jours.
  */
 import type { PlanDay } from "@/lib/ai/autoPlan";
-import { testVmaAttendLaCourse } from "@/lib/health/testVmaAEviter";
+import { JOURS_SANS_TEST_APRES_COURSE, testVmaAttendLaCourse } from "@/lib/health/testVmaAEviter";
 
 export const TYPE_TEST_VMA_DEMANDE = "test_vma_demande";
 /** Au-delà, une demande jamais suivie d'un test s'éteint : le coach ne pose plus un effort maximal oublié. */
@@ -60,11 +60,13 @@ export function placerTestVma(
   dejaPoseLe: string | null = null,
 ): { semaine: PlanDay[]; date: string | null } {
   const du = (date: string) => semaine.filter((d) => d.date === date);
-  const veille = (date: string) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+  const avant = (date: string, n: number) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
   const convient = (date: string) => {
     const jour = du(date);
     if (date < from || jour.length !== 1 || jour[0].moment || jour[0].type !== "VMA") return false;
-    if (du(veille(date)).some((d) => d.type === "Course")) return false;
+    // Une course DE LA SEMAINE (pas encore courue : `derniereCoursePassee` ne la voit pas) dans les
+    // JOURS_SANS_TEST_APRES_COURSE jours qui précèdent : le moteur y pose sa VMA à J+2 ou J+3 (relecture du 20/12/2026).
+    for (let n = 1; n <= JOURS_SANS_TEST_APRES_COURSE; n++) if (du(avant(date, n)).some((d) => d.type === "Course")) return false;
     return !testVmaAttendLaCourse(course, date);
   };
   const dates = [...new Set(semaine.map((d) => d.date))].sort();

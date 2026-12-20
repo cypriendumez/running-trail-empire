@@ -20,7 +20,7 @@ const T: Record<Lang, {
   annuler: string; saisir: string; exclu: string; erreur: string; refuse: string;
 }> = {
   fr: {
-    passe: "Ton test était prévu le {d} : saisis ta distance ci-dessous. Tu ne l'as pas fait ? Annule, puis programmes-en un autre.", titre: "Refaire un test VMA", intro: "Un test par an (ou à chaque début de saison) dit où tu en es. Ton coach le met à la place de ta séance VMA de la semaine : c'est le même effort.",
+    passe: "Ton test était prévu le {d} : saisis ta distance ci-dessous. Tu ne l'as pas fait ? Annule, puis programme-en un autre.", titre: "Refaire un test VMA", intro: "Un test par an (ou à chaque début de saison) dit où tu en es. Ton coach le met à la place de ta séance VMA de la semaine : c'est le même effort.",
     programmer: "Programmer un test VMA", demande: "Test demandé le {d}.", prevu: "Prévu le {d} dans ton calendrier.",
     enAttente: "Ton coach le placera dès qu'une semaine prévoit une séance VMA (pas à l'approche d'une course).",
     annuler: "Annuler", saisir: "J'ai fait mon test", exclu: "Un test à fond n'est pas proposé pour l'instant (douleur, reprise, course proche ou avis médical attendu).",

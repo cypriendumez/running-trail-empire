@@ -67,6 +67,11 @@ test("jamais un jour doublé, un jour déjà couru, ni le lendemain d'une course
   assert.equal(placerTestVma(doublee, j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null);
   const apresCourse = semaine().map((d) => (d.date === j(0) ? jourPlan(0, "Course") : d));
   assert.equal(placerTestVma(apresCourse, j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null, "VMA au lendemain d'une course : pas de test");
+  // La course de la semaine, pas encore courue, à J-2 et J-3 de la VMA : le moteur y pose sa VMA (relecture du 20/12/2026).
+  const vmaA = (n: number) => [0, 1, 2, 3, 4, 5, 6].map((k) => jourPlan(k, k === 0 ? "Course" : k === n ? "VMA" : "Endurance"));
+  assert.equal(placerTestVma(vmaA(2), j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null, "J+2 d'une course de la semaine : pas de test");
+  assert.equal(placerTestVma(vmaA(3), j(0), SANS_COURSE, TEST_VMA_REFAIT).date, null, "J+3 d'une course de la semaine : pas de test");
+  assert.equal(placerTestVma(vmaA(4), j(0), SANS_COURSE, TEST_VMA_REFAIT).date, j(4), "J+4 : permis");
 });
 
 test("pas de test dans les 10 jours avant une course, ni dans les 3 jours après", () => {
