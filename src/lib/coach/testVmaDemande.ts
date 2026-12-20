@@ -114,34 +114,34 @@ export function placerTestVma(
     // Le premier jour de la semaine est aujourd'hui : veille = hier (1) ou aujourd'hui (0, jour gelé).
     return typeof ilYa === "number" && Number.isFinite(ilYa) && ilYa <= ecart(dates[0] ?? from, veille);
   };
-  // Sur un jour simple, hors du jour de la séance VMA : rend le jour de la VMA échangée, « sur place » sans VMA à
-  // échanger (seulement le jour DÉJÀ posé : la VMA a été échangée hier, elle est passée), ou null.
-  const ailleurs = (date: string, dejaPose: boolean): string | "sur place" | null => {
+  // Sur un jour simple, hors du jour de la séance VMA : rend le jour de la VMA échangée, ou null.
+  // ⚠️ TOUJOURS UNE VMA CÉDÉE (avis @HeadCoach, 21/12/2026) : un test « gardé sur place » sans séance VMA à remplacer
+  // s'ajoutait à la qualité choisie par le moteur (semaine allégée, seuil à la place…). Pas de VMA : pas de test,
+  // la demande attend. Le test peut alors changer de jour, jamais s'ajouter à la charge.
+  const ailleurs = (date: string): string | null => {
     if (!["Endurance", "Récup", "Repos"].includes(seul(date)?.type ?? "") || !pasDeCourse(date)) return null;
     // Le dernier jour de la semaine : son lendemain n'est pas encore bâti, on ne le voit pas.
     if (date === dernier) return null;
-    // La séance VMA la plus proche (à égalité, la plus tôt). Test DÉJÀ posé et VMA à plus de 3 jours après lui : c'est
-    // celle du bloc suivant (le moteur l'a rebâtie), on ne la consomme pas ; le test reste « sur place ».
-    const proche = dates.filter((d) => d !== date && seul(d)?.type === "VMA")
+    // La séance VMA la plus proche (à égalité, la plus tôt) : celle que le moteur a prévue pour ce moment-là.
+    const vma = dates.filter((d) => d !== date && seul(d)?.type === "VMA")
       .sort((a, b) => Math.abs(ecart(a, date)) - Math.abs(ecart(b, date)) || (a < b ? -1 : 1))[0] ?? null;
-    const vma = dejaPose && proche && ecart(proche, date) > 3 ? null : proche;
-    if (!vma && !dejaPose) return null;
+    // Pas de VMA : rend null plus bas.
     // Ni la veille ni le lendemain : une séance dure (la VMA déplacée ne compte plus, elle devient le jour simple).
     if (decale(date, -1) !== vma && veilleDure(date)) return null;
     if (decale(date, 1) !== vma && du(decale(date, 1)).some((d) => DURES.has(d.type))) return null;
-    return vma ?? "sur place";
+    return vma;
   };
-  const essai = (date: string | null, dejaPose = false): { date: string; vma: string | null } | null => {
+  const essai = (date: string | null): { date: string; vma: string | null } | null => {
     if (!date) return null;
     if (surLaVma(date)) return { date, vma: null };
-    const vma = ailleurs(date, dejaPose);
-    return vma === null ? null : { date, vma: vma === "sur place" ? null : vma };
+    const vma = ailleurs(date);
+    return vma ? { date, vma } : null;
   };
   // Jamais avant le jour choisi (au-delà de la semaine : aucun jour, pas de test cette semaine).
   const plancher = jourVoulu && jourVoulu > from ? jourVoulu : from;
   // Le jour choisi d'abord (le coureur peut l'avoir changé), puis le jour déjà posé, puis la séance VMA.
-  const choix = (jourVoulu && jourVoulu >= from ? essai(jourVoulu, jourVoulu === dejaPoseLe) : null)
-    ?? essai(dejaPoseLe && dejaPoseLe >= plancher ? dejaPoseLe : null, true)
+  const choix = (jourVoulu && jourVoulu >= from ? essai(jourVoulu) : null)
+    ?? essai(dejaPoseLe && dejaPoseLe >= plancher ? dejaPoseLe : null)
     ?? (() => { const d = dates.find((x) => x >= plancher && surLaVma(x)); return d ? { date: d, vma: null } : null; })();
   if (!choix) return { semaine: [...semaine], date: null };
   const { date, vma } = choix;
