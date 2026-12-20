@@ -157,7 +157,9 @@ test("le coach réapplique les ajustements AVANT de publier le plan et de l'envo
   // Le plan ajusté, puis les consignes du kinésithérapeute réappliquées dessus (Santé, lot 1).
   // …et le message d'une course C écartée reposé en dernier (13/11/2026) : il enveloppe, sans le changer.
   // (`planALaSensation` autour ne touche que les zones de FC d'une coureuse à la sensation : tests/effort-max-restes.)
-  assert.match(src, /const week = planALaSensation\(ctx, avecCourseCEcartee\(ctx, consignesSurPlan\(ctx, ajuste\.week, jourPlan\), jourPlan\)\);/, "le plan publié n'est plus le plan ajusté");
+  // `semaineBatie` (20/12/2026) : seul le test VMA redemandé peut y prendre la place de la séance VMA, puis `week` la publie.
+  assert.match(src, /const week = semaineAvecTest;/, "le plan publié n'est plus la semaine bâtie");
+  assert.match(src, /const semaineBatie = planALaSensation\(ctx, avecCourseCEcartee\(ctx, consignesSurPlan\(ctx, ajuste\.week, jourPlan\), jourPlan\)\);/, "le plan publié n'est plus le plan ajusté");
   assert.match(src, /joursCourables: ctx\.availability\.days\.filter\(\(d\) => !ctx\.skippedWeekdays\.includes\(d\)\)/);
 });
 

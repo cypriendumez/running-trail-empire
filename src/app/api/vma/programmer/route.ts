@@ -6,13 +6,14 @@ import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
 import { TYPE_TEST_VMA_DEMANDE } from "@/lib/coach/testVmaDemande";
-import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
+import { cookies } from "next/headers";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  PROGRAMMER (ou annuler) UN NOUVEAU TEST VMA — 20/12/2026, `lib/coach/testVmaDemande`.
 //
-//  POST : la demande est enregistrée (une ligne par compte), puis le plan est rebâti : le coach pose le test sur
-//  un jour calme de la semaine. Refusée (409) quand le test est à éviter, avec la MÊME règle que le bandeau du
+//  POST : la demande est enregistrée (une ligne par compte), puis le plan est rebâti : le coach met le test à la
+//  place de la séance VMA de la semaine. Refusée (409) quand le test est à éviter, avec la MÊME règle que le bandeau du
 //  test et le Profil (`testVmaAEviter` : avis médical, antécédent, marche-course, reprise, douleur, course proche,
 //  lecture en panne). DELETE : la demande est retirée, et le plan rebâti sans le test.
 //  L'identifiant vient de la SESSION ; chaque écriture lit son `error`.
@@ -39,7 +40,9 @@ export async function POST() {
     await journaliserEchec(admin, { source: "vma", userId: user.id, url: "/api/vma/programmer", message: `Ancienne demande de test VMA non retirée : ${eRetrait.code ?? "?"} ${causeStable(eRetrait)}` });
     return NextResponse.json({ error: "Enregistrement impossible. Réessaie." }, { status: 500 });
   }
-  const demandeLe = aujourdhui(FUSEAU_DEFAUT);
+  // Le jour du COUREUR (cookie du navigateur), pas celui de Paris : la demande s'éteint sinon dès le premier passage
+  // du coach chez un coureur loin de Paris, entre les deux minuits (relecture du 20/12/2026).
+  const demandeLe = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
   const { error } = await admin.from("notifications").insert({
     user_id: user.id, type: TYPE_TEST_VMA_DEMANDE, title: "test vma demande", body: "", read: true, data: { demandeLe },
   });

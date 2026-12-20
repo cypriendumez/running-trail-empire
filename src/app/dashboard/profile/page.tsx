@@ -107,14 +107,18 @@ export default async function ProfilePage() {
   const aRemesurer = horsTest.source?.type === "aRemesurer";
   // Le test VMA redemandé (`lib/coach/testVmaDemande`, 20/12/2026) et le jour où le coach l'a posé. Lecture en
   // panne : signalée, et le bloc montre le bouton comme sans demande (le serveur remplace une demande existante).
-  const [demandeRes, testPrevuRes] = await Promise.all([
-    supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", TYPE_TEST_VMA_DEMANDE).order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "coach_session").eq("data->>sessionType", "Test").gte("data->>date", jour).order("data->>date", { ascending: true }).limit(1),
-  ]);
-  if (demandeRes.error || testPrevuRes.error) await signalerLectures("profil", user!.id, [["donnees", { error: (demandeRes.error ?? testPrevuRes.error) as never }]]);
+  // Le jour posé avant aujourd'hui (`passeLe`) : le coach n'en repose pas d'autre, la demande attend la saisie.
+  const demandeRes = await supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", TYPE_TEST_VMA_DEMANDE).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const demandeLe = jourDeLaDemande(demandeRes.data as { data?: unknown } | null);
+  const testsRes = demandeLe
+    ? await supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "coach_session").eq("data->>sessionType", "Test").gte("data->>date", demandeLe).order("data->>date", { ascending: true }).limit(5)
+    : { data: [], error: null };
+  if (demandeRes.error || testsRes.error) await signalerLectures("profil", user!.id, [["donnees", { error: (demandeRes.error ?? testsRes.error) as never }]]);
+  const joursTest = ((testsRes.data ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10)).filter(Boolean);
   const testDemande = {
-    demandeLe: jourDeLaDemande(demandeRes.data as { data?: unknown } | null),
-    prevuLe: String(((testPrevuRes.data ?? []) as { data?: { date?: string } }[])[0]?.data?.date ?? "").slice(0, 10) || null,
+    demandeLe,
+    prevuLe: joursTest.find((d) => d >= jour) ?? null,
+    passeLe: joursTest.filter((d) => d < jour).pop() ?? null,
   };
 
   // ── STATISTIQUES : course mise en avant, répartition par sport, série (`lib/profile/statsProfil`).

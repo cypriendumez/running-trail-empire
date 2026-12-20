@@ -370,7 +370,7 @@ export async function autoCoachForUser(
   const semaineBatie = planALaSensation(ctx, avecCourseCEcartee(ctx, consignesSurPlan(ctx, ajuste.week, jourPlan), jourPlan));
 
   // ── LE TEST VMA DEMANDÉ PAR LE COUREUR (20/12/2026, `lib/coach/testVmaDemande`) ──────────────
-  // Posé sur UN jour calme de la semaine bâtie, sans vider le plan. Les interdits du test du départ sont relus
+  // À la place de la séance VMA de la semaine bâtie, sans vider le plan. Les interdits du test du départ sont relus
   // ici à chaque passage (avis médical, antécédent, marche-course, reprise, douleur ; la course proche, jour par
   // jour, dans `placerTestVma`). Demande servie (un test enregistré depuis) ou trop ancienne : elle est retirée.
   // Lecture en panne : pas de test cette fois (un effort maximal ne se pose pas dans le doute), et on journalise.
@@ -387,16 +387,29 @@ export async function autoCoachForUser(
       const { error: eRetrait } = await admin.from("notifications").delete().eq("id", (ligneDemande as { id: string }).id);
       if (eRetrait) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Demande de test VMA servie non retirée : ${eRetrait.code ?? "?"} ${causeStable(eRetrait.message)}` });
     } else if (!avisMedicalAttendu && !effortMaxInterdit && !ctx.pilotageSensation && !ctx.marcheCourse
-      && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)) {
+      && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)
+      // ⚠️ NI UNE SEMAINE SANS INTENSITÉ VOULUE (relecture du 20/12/2026) : consignes du kiné, ou budget de qualité à
+      // zéro (sans historique, fatigue, VFC, ressenti…). La règle de `qualiteAEviterDe` : on ne pousse pas l'intensité.
+      && !ctx.consignes && (ctx.weekPlan.qBudget ?? 0) > 0 && !ctx.cycle.taper) {
       // Le jour où le test est déjà posé, gardé s'il convient encore (sinon il reculerait chaque jour). Illisible :
       // on cherche un jour comme la première fois.
-      const { data: dejaPose, error: eDejaPose } = await admin.from("notifications").select("data")
-        .eq("user_id", userId).eq("type", "coach_session").eq("data->>sessionType", "Test").gte("data->>date", from).limit(1);
-      if (eDejaPose) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Jour du test VMA demandé illisible : ${eDejaPose.code ?? "?"} ${causeStable(eDejaPose.message)}` });
-      const dejaPoseLe = String(((dejaPose ?? []) as { data?: { date?: string } }[])[0]?.data?.date ?? "").slice(0, 10) || null;
-      const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, dejaPoseLe);
-      semaineAvecTest = place.semaine;
-      testPose = place.date;
+      // ⚠️ UN JOUR DE TEST DÉJÀ PASSÉ DEPUIS LA DEMANDE (relecture du 20/12/2026) : le coureur a couru son test sans
+      // saisir la distance, ou l'a sauté. Le reposer donnait un second « 6 min à fond » dès le lendemain du premier,
+      // puis chaque semaine. Le coach n'en pose plus : la demande attend la saisie (Profil), ou son annulation, qui
+      // permet d'en redemander un. Lecture en panne : pas de test (un effort maximal ne se pose pas dans le doute).
+      const { data: testsPoses, error: eDejaPose } = await admin.from("notifications").select("data")
+        .eq("user_id", userId).eq("type", "coach_session").eq("data->>sessionType", "Test").gte("data->>date", demandeLe!)
+        .order("data->>date", { ascending: true }).limit(5);
+      if (eDejaPose) {
+        await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Jour du test VMA demandé illisible, pas de test cette fois : ${eDejaPose.code ?? "?"} ${causeStable(eDejaPose.message)}` });
+      } else {
+        const jours = ((testsPoses ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10));
+        if (!jours.some((d) => d < from)) {
+          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null);
+          semaineAvecTest = place.semaine;
+          testPose = place.date;
+        }
+      }
     }
   }
   const week = semaineAvecTest;

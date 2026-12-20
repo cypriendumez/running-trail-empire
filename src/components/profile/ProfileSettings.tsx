@@ -435,7 +435,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   shoes: Record<string, unknown>[];
   goals: Record<string, unknown>[];
   stats: Stats;
-  fitness?: { estimatedVma: number | null; vmaSource?: VmaSource; /** Test VMA à éviter (avis médical attendu, marche-course) : pas d'invitation. */ testVmaExclu?: boolean; /** Test VMA redemandé par le coureur (`lib/coach/testVmaDemande`) et le jour où le coach l'a posé. */ testDemande?: { demandeLe: string | null; prevuLe: string | null };
+  fitness?: { estimatedVma: number | null; vmaSource?: VmaSource; /** Test VMA à éviter (avis médical attendu, marche-course) : pas d'invitation. */ testVmaExclu?: boolean; /** Test VMA redemandé par le coureur (`lib/coach/testVmaDemande`) et le jour où le coach l'a posé. */ testDemande?: { demandeLe: string | null; prevuLe: string | null; passeLe?: string | null };
     /** Le test enregistré ne règle plus les allures (`testValable`, 16/12/2026), `null` s'il les règle. */ testPerime?: { date: string | null; raison: string; jours: number | null } | null;
     /** Après une coupure ou une blessure, aucune mesure depuis : la VMA est à remesurer. */ aRemesurer?: boolean;
     /** Une douleur est active (ou sa lecture en panne) : AUCUNE invitation au test à fond (16/12/2026). */ douleurActive?: boolean;
@@ -1819,7 +1819,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                 </div>
               )}
               {/* Refaire un test VMA quand on veut, à toutes les offres (20/12/2026, `TestVmaALaDemande`). */}
-              <TestVmaALaDemande exclu={!!(fitness?.testVmaExclu || fitness?.douleurActive)} demandeLe={fitness?.testDemande?.demandeLe ?? null} prevuLe={fitness?.testDemande?.prevuLe ?? null} />
+              <TestVmaALaDemande exclu={!!(fitness?.testVmaExclu || fitness?.douleurActive)} demandeLe={fitness?.testDemande?.demandeLe ?? null} prevuLe={fitness?.testDemande?.prevuLe ?? null} passeLe={fitness?.testDemande?.passeLe ?? null} />
             </div>
 
             {/* Forme & charge (Garmin : Condition/Fatigue/Forme = CTL/ATL/TSB) */}
