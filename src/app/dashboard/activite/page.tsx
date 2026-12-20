@@ -1,3 +1,5 @@
+import { analyseAutoPermise } from "@/lib/ai/analyseAuto";
+import { COLONNES_ACCES, type ProfilAcces } from "@/lib/billing/access";
 import Link from "next/link";
 import { SessionDetail } from "@/components/admin/SessionDetail";
 import { cleanActivityName } from "@/lib/utils/activityName";
@@ -86,6 +88,8 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
   // présentes en base ; l'analyse, elle, n'en dépend pas. Les lier aurait fait disparaître
   // le bloc d'analyse partout où la migration d'édition n'est pas passée — sans erreur.
   let idSeance: string | null = null;
+  // Premium et essai, avec l'accord IA : l'analyse part à l'ouverture (lib/ai/analyseAuto).
+  let analyseAuto = false;
   let langue = await getPublicLang();
 
   try {
@@ -93,6 +97,9 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
     const { data: { user } } = await sb.auth.getUser();
     if (user) {
       langue = await getAccountLang(sb, user.id);
+      // Une lecture ratée laisse le bouton : rien ne part sans preuve de la formule.
+      const { data: profilAcces, error: eAcces } = await sb.from("profiles").select(COLONNES_ACCES).eq("id", user.id).maybeSingle();
+      analyseAuto = !eAcces && analyseAutoPermise(profilAcces as ProfilAcces | null, user.app_metadata);
       // Les colonnes d'édition peuvent ne pas exister (migration non passée) : on
       // demande alors uniquement les champs sûrs. Un `select` sur une colonne absente
       // ÉCHOUE — il ferait disparaître tout le détail de la séance, pas seulement
@@ -268,7 +275,7 @@ export default async function ActivitePage({ searchParams }: { searchParams: Pro
             efforts={efforts} forme={forme} survolHref={survolHref} enVitesse={enVitesse} />
           <SessionSegments efforts={effortsVus} />
           {idSeance && (
-            <AnalyseCoach workoutId={idSeance} textes={{
+            <AnalyseCoach key={idSeance} workoutId={idSeance} auto={analyseAuto} textes={{
               titre: T[langue]["an.titre"], demander: T[langue]["an.demander"], encours: T[langue]["an.encours"],
               verrou: T[langue]["an.verrou"], offre: T[langue]["an.offre"], echec: T[langue]["an.echec"],
               memorise: T[langue]["an.memorise"], tronquee: T[langue]["an.tronquee"], mention: T[langue]["an.mention"],

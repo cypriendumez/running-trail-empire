@@ -15,6 +15,8 @@ import { buildWeekPlan, consignesSurPlan, avecCourseCEcartee, planALaSensation, 
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { estQualitePrescrite } from "@/lib/coach/qualiteRecente";
+import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
+import { avecPointDeLaSemaine, TYPE_COURBE_OBJECTIF } from "@/lib/coach/courbeObjectif";
 import { pushIntervalsWorkout, supprimerIntervalsWorkout, retirerSeancesCoachDesJours, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
 import { profilPeut, lectureDuCoach, rappelPremiumPour, COLONNES_ACCES } from "@/lib/billing/access";
@@ -201,6 +203,9 @@ export async function autoCoachForUser(
      *  à 3 h 30 sans qu'il se soit rien produit : écrire à cette heure-là pour dire
      *  « ton plan est à jour » serait du bruit, et du bruit qui réveille. */
     notify?: boolean;
+    /** Passage déclenché par l'arrivée de la VFC ou du sommeil de la nuit (plan du matin,
+     *  `replanSiNuitArrivee`) : l'état garde ce que la nuit a changé à la journée. */
+    parLaNuit?: boolean;
   },
 ): Promise<AutoResult> {
   const { userId } = opts;
@@ -226,6 +231,9 @@ export async function autoCoachForUser(
   }
   const acces = profilAcces as Parameters<typeof profilPeut>[0];
   const planComplet = profilPeut(acces, "plan");
+  // Premium et essai (`plan_ia`) : le plan du matin et la courbe de l'objectif leur sont réservés.
+  // ⚠️ PAS `planComplet` : Starter a lui aussi « plan » (relecture du 21/12/2026).
+  const premium = planComplet && profilPeut(acces, "plan_ia");
   // ⚠️ LE PALIER GRATUIT REÇOIT SEPT JOURS, BÂTIS SUR SON OBJECTIF SEUL (Cyprien,
   // 22/10/2026). Avant, il recevait un aperçu de deux jours tiré de TOUTES ses mesures —
   // exactement l'inverse de ce qui se vend : le gratuit profitait de l'analyse du sommeil
@@ -344,6 +352,22 @@ export async function autoCoachForUser(
   const dayZeroFrozen = eDone != null || (doneToday?.length ?? 0) > 0;
   const from = dayZeroFrozen ? semaineMoteur[1].date : today;
 
+  // ── LE PLAN DU MATIN (Premium et essai, 21/12/2026) ─────────────────────────
+  // Bâti vers 5 h, le plan n'a souvent ni la VFC ni le sommeil de la nuit (arrivés à 9 h-10 h).
+  // On le note : `replanSiNuitArrivee` (lib/intervals/syncAndCoach) recale la journée UNE fois
+  // dès qu'une mesure de cette nuit est en base. Jour déjà couru (gelé) : rien à recaler. Une
+  // lecture en panne ne note rien (pas de replanification sur une donnée qu'on n'a pas lue).
+  let nuitAttendue: string | null = null;
+  if (premium && !dayZeroFrozen) {
+    const [vfcNuit, sommeilNuit] = await Promise.all([
+      admin.from("hrv_data").select("date").eq("user_id", userId).eq("date", today).limit(1),
+      admin.from("sleep_data").select("date").eq("user_id", userId).eq("date", today).limit(1),
+    ]);
+    const eNuit = vfcNuit.error ?? sommeilNuit.error;
+    if (eNuit) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Nuit du jour illisible, plan du matin non prévu : ${eNuit.code ?? "?"} ${causeStable(eNuit.message)}` });
+    else if (!vfcNuit.data?.length && !sommeilNuit.data?.length) nuitAttendue = today;
+  }
+
   // ── LES AJUSTEMENTS QUE L'ATHLÈTE A APPLIQUÉS (« Un avis sur ma semaine », Premium) ──
   // Le plan vient d'être reconstruit de zéro : ce que l'athlète a accepté d'un geste est
   // réappliqué ICI, à chaque passage, avec les garde-fous du moteur (voir
@@ -417,6 +441,10 @@ export async function autoCoachForUser(
   }
 
   const aEcrire = semaineCoach.filter((d: PlanDay) => d.date >= from);
+  // Plan du matin : la séance du jour avant et après la nuit. Plan précédent illisible : on ne dit rien.
+  const nuitRecalee = opts.parLaNuit && !dayZeroFrozen && planAvant
+    ? recalageDeLaNuit(today, planAvant, aEcrire.map((d) => ({ date: d.date, title: d.title.slice(0, 80) })), ctx.readiness.level)
+    : null;
   // Lues si rien n'a changé et que tout était déjà lu : pas de « Plan mis à jour » à vide.
   const lue = planAvant != null && reecritureLue(planAvant, aEcrire.map((d) => ({
     date: d.date, moment: d.moment ?? null, title: d.title.slice(0, 80), body: d.detail.slice(0, 200),
@@ -645,6 +673,12 @@ export async function autoCoachForUser(
     ...(montreARetirer ? { montreARetirer: true } : {}),
     // Lu par le passage suivant : un plan complet a pu envoyer sur la montre (3 bis).
     planComplet,
+    // Lu par le plan du matin (`replanSiNuitArrivee`) : Premium et essai seulement.
+    premium,
+    // Le jour dont la nuit n'était pas encore arrivée (plan du matin, `replanSiNuitArrivee`).
+    ...(nuitAttendue ? { nuitAttendue } : {}),
+    // Ce que la nuit a changé à la journée : le tableau de bord le dit (« ta nuit a changé ta séance »).
+    ...(nuitRecalee ? { nuitRecalee } : {}),
     readiness: ctx.readiness.level,
     reasons: ctx.readiness.reasons.slice(0, 4),
     // La récupération d'après-course, STRUCTURÉE (course, date de reprise) : le tableau de
@@ -736,6 +770,12 @@ export async function autoCoachForUser(
     : await admin.from("notifications").insert({ user_id: userId, type: "auto_coach_state", title: "auto-coach", body: "", data: stateData });
   if (eEtat) console.error("[coach-auto] état non enregistré (risque d'e-mails répétés) :", eEtat.message);
 
+  // 5 bis) LA COURBE DE L'OBJECTIF (Premium et essai, lib/coach/courbeObjectif) : un point par semaine,
+  // dans sa propre ligne. Lecture ratée : on n'écrit rien (écrire sans l'historique l'effacerait).
+  if (premium && ctx.objective && ctx.predictionObjectifSec) {
+    await noterPointObjectif(admin, userId, { race: ctx.objective.race, distanceKm: ctx.objective.distanceKm, jour: today, sec: ctx.predictionObjectifSec });
+  }
+
   // 6) CE QUE PREMIUM AURAIT CHANGÉ — pour un plan bâti sur la lecture essentielle seulement.
   // Le même moteur sur le contexte complet, aucun modèle ; recalculé seulement quand ses
   // entrées changent (voir lib/ai/rappelPremiumServeur). Après la publication : le plan de
@@ -745,4 +785,20 @@ export async function autoCoachForUser(
     : undefined;
 
   return { processed: true, days: rows.length, pushed, emailed, emailSkipped, ...(rappelPremium ? { rappelPremium } : {}) };
+}
+
+/** Écrit le point de la semaine de la courbe de l'objectif ; jamais bloquant, jamais muet. */
+async function noterPointObjectif(admin: Admin, userId: string, o: { race: string; distanceKm: number; jour: string; sec: number }) {
+  const { data: ligne, error: eLu } = await admin.from("notifications").select("id, data")
+    .eq("user_id", userId).eq("type", TYPE_COURBE_OBJECTIF).maybeSingle();
+  if (eLu) {
+    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Courbe de l'objectif illisible, point de la semaine non noté : ${eLu.code ?? "?"} ${causeStable(eLu.message)}` });
+    return;
+  }
+  const courbe = avecPointDeLaSemaine(ligne?.data ?? null, o);
+  if (!courbe) return;
+  const { error } = ligne?.id
+    ? await admin.from("notifications").update({ data: courbe }).eq("id", ligne.id)
+    : await admin.from("notifications").insert({ user_id: userId, type: TYPE_COURBE_OBJECTIF, title: "courbe-objectif", body: "", read: true, data: courbe });
+  if (error) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Courbe de l'objectif non enregistrée : ${error.code ?? "?"} ${causeStable(error.message)}` });
 }

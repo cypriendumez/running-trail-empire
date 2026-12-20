@@ -34,6 +34,7 @@ export type Tache = {
  */
 export const TACHES: Tache[] = [
   { fichier: "sync-coach", cadence: "2×/heure", parJour: 48, role: "Importe les séances de la montre et replanifie" },
+  { fichier: "coach-nuit", cadence: "4×/nuit", parJour: 4, role: "Reprend le passage de nuit du coach (plans de 7 jours) là où il s'est arrêté" },
   { fichier: "races-liens", cadence: "3×/jour", parJour: 3, role: "Vérifie les liens d'inscription des courses" },
   { fichier: "heure-depart", cadence: "1×/jour", parJour: 1, role: "Renseigne l'heure de départ des courses" },
   { fichier: "races-maintenance", cadence: "1×/jour", parJour: 1, role: "Entretien du catalogue de courses" },

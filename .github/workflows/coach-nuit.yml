@@ -1,0 +1,58 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  RELANCES DU PASSAGE DE NUIT DU COACH (21/12/2026)
+#
+#  Le cron Vercel `/api/cron/auto-coach` (3 h 30 UTC, une fois par jour : plan Hobby) refait
+#  le plan de 7 jours de chaque coureur. La fonction est coupée à 60 s : au-delà de quelques
+#  dizaines de coureurs, elle ne finissait plus, et les derniers gardaient le plan de la veille.
+#  La route travaille désormais en lots, s'arrête avant d'être coupée et rend `restants` ;
+#  chaque relance ci-dessous reprend où la précédente s'est arrêtée (un coureur déjà republié
+#  cette nuit est sauté, lib/cron/coachNuit). Une relance sans personne à faire ne coûte
+#  qu'une lecture.
+#
+#  Heures UTC (Paris = UTC+1 l'hiver) : 3 h 47, 4 h 17, 4 h 47, 5 h 17. GitHub peut retarder
+#  de quelques minutes, ce qui ne gêne pas. Minutes hors des multiples de dix (voir sync-coach).
+#
+#  SECRET : CRON_SECRET, le même que sync-coach.
+# ─────────────────────────────────────────────────────────────────────────────
+name: Coach de nuit (relances)
+
+on:
+  schedule:
+    - cron: "47 3,4 * * *"
+    - cron: "17 4,5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: coach-nuit
+  cancel-in-progress: false
+
+jobs:
+  relance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reprendre le passage de nuit
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::CRON_SECRET manquant dans les secrets du dépôt."
+            exit 1
+          fi
+          # Le corps n'est PAS imprimé : il liste les coureurs (userId) et ces journaux sont publics.
+          http=$(curl --fail-with-body --silent --show-error --max-time 120 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -o reponse.json -w '%{http_code}' \
+            "https://pacevo.fr/api/cron/auto-coach") || {
+              echo "::error::Le passage de nuit a échoué (HTTP ${http})."
+              jq -r '.error // "(sans détail)"' reponse.json || true
+              exit 1
+            }
+          if grep -qiE '"?intervals_api_key"?|API_KEY:' reponse.json; then
+            echo "::error::La réponse contient un secret — arrêt immédiat."
+            exit 1
+          fi
+          # Totaux seulement (aucun userId).
+          jq -r '"\(.athletes) traité(s) · \(.deja) déjà fait(s) cette nuit · \(.restants) restant(s) · \(.echecs) échec(s)"' reponse.json \
+            || echo "(résumé indisponible)"

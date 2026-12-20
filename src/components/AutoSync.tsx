@@ -63,6 +63,18 @@ type Bandeau = { phase: "import"; fait: number; total: number } | { phase: "fini
  * plus récente d'abord, en le DISANT à l'écran. Les décisions sont dans
  * `lib/intervals/premierImport` ; ici, on les exécute.
  */
+/** Les séances que la synchro désigne (Premium, accord IA) : analysées en arrière-plan, sans bloquer l'écran. */
+function analyserDOffice(ids: unknown) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  void (async () => {
+    for (const workoutId of ids.slice(0, 2)) {
+      if (typeof workoutId !== "string") continue;
+      // Un échec (plafond du jour, modèle injoignable) n'empêche rien : le coureur garde le bouton sur la séance.
+      await fetch("/api/ai/analyse-seance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workoutId }) }).catch(() => null);
+    }
+  })();
+}
+
 export function AutoSync() {
   const router = useRouter();
   const { lang } = useT();
@@ -225,6 +237,9 @@ export function AutoSync() {
           // des trois derniers jours, non (la liste clignoterait toutes les 2 minutes).
           if ((data.freshWorkouts ?? 0) > 0) seancesInedites();
           else if (total > 0) router.refresh(); // du neuf est arrivé → on met à jour l'écran
+          // Premium : l'analyse de la séance qui vient d'arriver part sans attendre un geste (lib/ai/analyseAuto).
+          // La route vérifie encore l'accès, l'accord IA et la mémoire ; ici, on ne fait que demander, l'une après l'autre.
+          analyserDOffice(data.aAnalyser);
         }
       } catch { /* échec silencieux, on retentera au prochain tick */ }
       finally { busy.current = false; }

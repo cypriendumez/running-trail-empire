@@ -147,7 +147,7 @@ async function main() {
       assert.match(src, /journaliserEchecUneFois\(admin, \{[^}]*message: MESSAGE_SANS_ACCORD/, `${f} : les comptes sautés ne sont plus journalisés`);
       assert.doesNotMatch(src, /listUsers/, `${f} relit toute la liste des comptes à chaque passage`);
     }
-    assert.match(code("src/app/api/cron/auto-coach/route.ts"), /for \(const p of traites\)/, "auto-coach parcourt encore TOUS les profils");
+    assert.match(code("src/app/api/cron/auto-coach/route.ts"), /const aFaire = aTraiterCetteNuit\(traites, dejaFaits\);/, "auto-coach parcourt encore TOUS les profils");
   });
 
   await test("la politique de confidentialité décrit les deux cases et le retrait, dans les 5 langues", () => {
