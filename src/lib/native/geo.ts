@@ -52,7 +52,9 @@ export async function startRunTracking(onPoint: (p: GeoPoint) => void, onError?:
         backgroundTitle: "Pacevo",
         requestPermissions: true,
         stale: false,
-        distanceFilter: 5,
+        // ⚠️ 0, PAS 5 : filtré à 5 m, le GPS se tait à l'arrêt, et le silence passait pour un signal perdu
+        // (21/12/2026). La puce tourne de toute façon : seuls les points livrés changent.
+        distanceFilter: 0,
       },
       (loc, err) => {
         // L'erreur est CLASSÉE (refus, indisponible, délai) : l'écran dit la vraie raison (16/12/2026).

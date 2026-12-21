@@ -363,7 +363,9 @@ async function main() {
     // La démo de 8 s est supprimée partout : sans 4G, le premier point arrive souvent plus tard.
     assert.doesNotMatch(src, /"sim"|window\.setTimeout\([^\n]*modeRef/, "la distance avance de nouveau toute seule quand le GPS tarde");
     assert.equal(src.split("for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {").length - 1, 2);
-    assert.equal(src.split("horlogeRef.current = Date.now();").length - 1, 2);
+    // Deux départs, et la remise à plat de la pause automatique (21/12/2026) : le temps arrêté n'est pas rattrapé.
+    assert.equal(src.split("horlogeRef.current = Date.now();").length - 1, 3);
+    assert.match(src, /if \(pauseAutoRef\.current\.enPause\) horlogeRef\.current = Date\.now\(\);/);
     assert.match(src, /const n = Math\.floor\(\(Date\.now\(\) - horlogeRef\.current\) \/ 1000\);\s*if \(n <= 0\) return 0;\s*horlogeRef\.current \+= n \* 1000;/);
     // Six : demarrerGps (repartir propre), les quatre fins de séance et le démontage de la page.
     assert.equal(src.split("arreterGps();").length - 1, 6, "un arrêt de séance laisse le GPS tourner");
