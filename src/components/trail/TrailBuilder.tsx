@@ -1432,7 +1432,7 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
           calquesActifs={calquesActifs}
           onCalque={(id) => setCalquesActifs((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]))}
           relief3d={relief3d} onRelief={() => setRelief3d((r) => !r)} reliefDispo={RELIEF_DISPO}
-          coin={centreModeles ?? [48.8566, 2.3522]} onFermer={() => setFeuille(null)}
+          coin={centreModeles ?? [48.8566, 2.3522]} onFermer={() => setFeuille(null)} garderAutour={positionCarte}
         />
       )}
 
