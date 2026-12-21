@@ -3558,7 +3558,7 @@ test("la séance DÉJÀ COURUE aujourd'hui n'est pas réécrite", () => {
   // MÊME date, sans quoi le calendrier et la montre divergent.
   const src = codeOf("src/lib/ai/autoCoach.ts");
   // `semaineMoteur` (30/10/2026) : la semaine du moteur AVANT les ajustements appliqués par l'athlète.
-  assert.ok(/const from = dayZeroFrozen \? (week|semaineMoteur)\[1\]\.date : today/.test(src), "le gel du jour 0 a disparu");
+  assert.ok(/const from = dayZeroFrozen \? decaleJour\(today, 1\) : today/.test(src), "le gel du jour 0 a disparu");
   assert.ok(/\.gte\("data->>date", from\)/.test(src), "l'effacement ne part pas de la date gelée");
   // `semaineCoach` : la même semaine, enrichie des conseils du coach avancé (Premium).
   assert.ok(/(week|semaineCoach)\.filter\(\(d: PlanDay\) => d\.date >= from\)/.test(src), "l'insertion ne part pas de la date gelée");
@@ -5915,6 +5915,8 @@ console.log("\nLA SÉRIE — la boucle quotidienne ne doit JAMAIS contredire le 
     const routes = readdirSync(dossier)
       .filter((d) => existsSync(`${dossier}/${d}/route.ts`))
       .map((d) => ({ nom: d, code: codeOf(`${dossier}/${d}/route.ts`) }))
+      // L'analyse d'une séance vit dans un module partagé avec le serveur (21/12/2026) : on lit les deux.
+      .map((r) => (/analyserSeance\(/.test(r.code) ? { ...r, code: r.code + codeOf("src/lib/ai/analyserSeance.ts") } : r))
       // ⚠️ Deux façons d'appeler Gemini coexistent dans ce projet : le client partagé
       // `generateContent` (qui porte la mémoire de quota et la bascule de modèle) et,
       // dans trois routes, un `fetch` vers une URL construite à la main. On détecte les

@@ -6,11 +6,12 @@ import { isRun } from "@/lib/intervals/sport";
  * L'ANALYSE LANCÉE D'OFFICE (Premium et essai, 21/12/2026).
  *
  * Premium paie « l'analyse de chaque séance » : elle part désormais sans bouton, dès que la
- * séance arrive (AutoSync, app ouverte) ou à l'ouverture d'une séance pas encore analysée.
+ * séance arrive (`lib/ai/analyseServeur` sans l'appli, AutoSync avec elle), ou à l'ouverture d'une
+ * séance pas encore analysée.
  * Starter garde le bouton (analyse essentielle, à la demande).
  *
- * Toujours DANS LA SESSION DU COUREUR (`/api/ai/analyse-seance`) : son accord IA, son plafond
- * du jour et la mémoire (une séance n'est payée qu'une fois) restent vérifiés par la route.
+ * Toujours par `analyserSeance` : l'accord IA, le plafond du jour et la mémoire (une séance n'est
+ * payée qu'une fois) y restent vérifiés, que l'appel vienne du coureur ou du serveur.
  * Ce module ne décide que de DEMANDER. Sans l'un des deux accords, rien ne part.
  */
 export function analyseAutoPermise(profil: ProfilAcces | null | undefined, appMetadata: Record<string, unknown> | null | undefined): boolean {

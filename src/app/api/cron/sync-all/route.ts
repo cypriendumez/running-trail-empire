@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
+import { analyserSeancesArrivees } from "@/lib/ai/analyseServeur";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { syncAndCoachForUser, shardForPass } from "@/lib/intervals/syncAndCoach";
@@ -31,6 +32,7 @@ const EVERY_MINUTES = 10;  // cadence du déclencheur externe — sert au décou
 const PER_PASS = 25;       // athlètes traités par passage (intervals.icu : ~200 requêtes)
 
 export async function GET(req: Request) {
+  const debut = Date.now();
   // ⚠️ `!attendu` d'abord : sans la variable, `undefined !== undefined` laissait passer une
   // requête SANS en-tête (audit du 24/10/2026). Secret absent = porte fermée.
   const secret = req.headers.get("authorization")?.replace("Bearer ", "");
@@ -125,13 +127,22 @@ export async function GET(req: Request) {
   // n'est annoncée qu'une fois, cf. `lib/billing/reconduction`). Il ne lève jamais.
   const reconduction = await envoyerRappelsReconduction(admin);
 
+  // Les analyses Premium, EN DERNIER : ni la synchro d'un autre coureur ni le rappel légal ne les
+  // attendent. Les séances tout juste arrivées d'abord ; puis les rattrapages (alerte sans le temps
+  // d'analyser, onglet fermé). Ce qui ne tient pas dans la minute attend le passage suivant.
+  let analyses = 0;
+  for (const r of results.filter((x) => x.ok).sort((a, b) => (b.workouts ?? 0) - (a.workouts ?? 0))) {
+    if (Date.now() - debut > 32_000) break;
+    analyses += await analyserSeancesArrivees(admin, { userId: r.userId, nouvelles: (r.workouts ?? 0) > 0, jusquA: debut + 52_000 });
+  }
+
   // Accords illisibles : la tâche a échoué pour la synchro, on le dit par le statut (le
   // workflow le voit), après le rappel de reconduction.
   return NextResponse.json({
     ok: accords.ok, ...(accords.ok ? {} : { error: "accords_illisibles" }),
     shard: shard + 1, shards, eligible: relies.length, sans_accord: accords.ok ? sansAccord : null,
     users: results.length, total_activities: total, replanned: coached, refus,
-    echecs: results.filter((r) => !r.ok).length, limite_atteinte: limiteAtteinte, results, reconduction,
+    echecs: results.filter((r) => !r.ok).length, limite_atteinte: limiteAtteinte, analyses, results, reconduction,
   }, { status: accords.ok ? 200 : accords.passager ? 503 : 500 });
 }
 

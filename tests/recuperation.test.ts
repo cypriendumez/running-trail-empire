@@ -138,14 +138,14 @@ console.log("\nBRANCHEMENT — un calcul juste qui n'est appelé nulle part ne s
 
 test("le contexte du coach APPELLE les deux signaux", () => {
   const src = codeOf("src/lib/ai/coachContext.ts");
-  assert.match(src, /detteSommeil\(sleep, todayStr\)/, "la dette n'est pas calculée");
+  assert.match(src, /detteSommeil\(sleep, jourNuits\)/, "la dette n'est pas calculée");
   assert.match(src, /chuteVfc\(hrv, todayStr\)/, "la chute aiguë n'est pas calculée");
 });
 
 test("les deux signaux lèvent un drapeau", () => {
   const src = codeOf("src/lib/ai/coachContext.ts");
-  assert.match(src, /if \(dette\) orangeFlags\.push/, "la dette ne remonte à personne");
-  assert.match(src, /if \(badNight \|\| dette\) redFlags\.push\(motif\); else orangeFlags\.push\(motif\)/,
+  assert.match(src, /if \(dette\) orangeFlags\.push\(recupSignal\(/, "la dette ne remonte à personne");
+  assert.match(src, /if \(badNight \|\| sommeilSemaine\) redFlags\.push\(motif\); else orangeFlags\.push\(motif\)/,
     "la chute aiguë doit passer au rouge quand le sommeil la confirme");
 });
 

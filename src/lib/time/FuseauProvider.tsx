@@ -31,5 +31,23 @@ export function FuseauProvider({ fuseau, children }: { fuseau: string; children:
       document.cookie = `pacevo_tz=${encodeURIComponent(reel)}; path=/; max-age=34560000; SameSite=Lax`;
     } catch { /* navigateur sans Intl complet : on garde le repli */ }
   }, [tz]);
+  // Le serveur le retient aussi (`/api/fuseau`) : le coach de nuit et les notifications tournent sans
+  // le navigateur. Une fois par visite, et de nouveau si le fuseau change (voyage, appli restée ouverte).
+  useEffect(() => {
+    let envoye: string | null = null;
+    const retenir = () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const reel = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (!reel || reel === envoye) return;
+        envoye = reel;
+        void fetch("/api/fuseau", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tz: reel }) })
+          .then((r) => { if (!r.ok) envoye = null; }, () => { envoye = null; });
+      } catch { /* navigateur sans Intl complet : le serveur garde le dernier fuseau connu */ }
+    };
+    retenir();
+    document.addEventListener("visibilitychange", retenir);
+    return () => document.removeEventListener("visibilitychange", retenir);
+  }, []);
   return <FuseauContext.Provider value={tz}>{children}</FuseauContext.Provider>;
 }

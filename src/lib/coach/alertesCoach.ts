@@ -9,7 +9,9 @@
 //      bord), au plus une fois par semaine.
 //
 //  ⚠️ MÊME ACCORD QUE L'E-MAIL : `profiles.notif_coach` (interrupteur « Conseils du coach IA »).
-//  ⚠️ PAS LA NUIT : rien entre 21 h et 7 h (heure de Paris). Le passage de nuit ne réveille personne.
+//  ⚠️ PAS LA NUIT : rien entre 21 h et 7 h, à l'heure DU COUREUR (lib/time/fuseauCoureur). Une séance
+//     changée pendant ces heures est gardée (`seanceEnAttente`) et annoncée au premier passage après
+//     7 h, si elle est toujours changée et pas encore courue (`envoyerSeanceEnAttente`).
 //  ⚠️ AUCUNE DONNÉE DE SANTÉ DANS LE TEXTE : Apple lit le texte des notifications de l'appli, et la
 //     politique de confidentialité promet « ta prochaine séance, et ton prénom », jamais de donnée de
 //     santé. On n'écrit donc ni la nuit, ni la VFC, ni le ratio : le tableau de bord explique.
@@ -21,10 +23,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Lang } from "@/lib/i18n/base";
 import { loadRisk } from "@/lib/running/fitness";
 import { decaleJour, ecartJours } from "@/lib/streak/compute";
-import { FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { aujourdhui, FUSEAU_DEFAUT, fuseauOuDefaut } from "@/lib/time/fuseau";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import type { ChargePush } from "@/lib/push/envoyer";
-import type { RecalageNuit } from "./planDuMatin";
+import { recalageDeLaNuit, type RecalageNuit } from "./planDuMatin";
 
 /** Rien n'est envoyé avant 7 h ni à partir de 21 h. */
 export const HEURE_DEBUT = 7;
@@ -37,6 +39,8 @@ export type MarquesAlertes = {
   seancePrevenue?: { jour: string; apres: string };
   /** Le jour de la dernière alerte de charge. */
   chargeAlerteLe?: string;
+  /** Une séance changée pendant les heures calmes, à annoncer après 7 h : ce qu'elle ÉTAIT avant. */
+  seanceEnAttente?: { jour: string; avant: string };
 };
 
 const LANGUES: readonly Lang[] = ["fr", "en", "de", "es", "pt"];
@@ -50,12 +54,12 @@ export const TEXTES_ALERTES: Record<Lang, { seanceTitre: string; seanceCorps: st
   pt: { seanceTitre: "O teu treino de hoje mudou", seanceCorps: "Agora no plano: {titre}.", chargeTitre: "Um conselho do teu treinador", chargeCorps: "O teu treino dos últimos dias merece uma vista de olhos. Abre o Pacevo para veres porquê." },
 };
 
-/** L'heure (0-23) à Paris : les fonctions serveur ne tournent pas dans le fuseau des coureurs. */
+/** L'heure (0-23) dans le fuseau donné (Paris par défaut) : les fonctions serveur ne tournent pas dans le fuseau des coureurs. */
 export function heureDe(maintenant: Date, tz: string = FUSEAU_DEFAUT): number {
   const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: tz }).format(maintenant));
   return Number.isFinite(h) ? h : 0;
 }
-export const heureCalme = (maintenant: Date) => { const h = heureDe(maintenant); return h < HEURE_DEBUT || h >= HEURE_FIN; };
+export const heureCalme = (maintenant: Date, tz: string = FUSEAU_DEFAUT) => { const h = heureDe(maintenant, tz); return h < HEURE_DEBUT || h >= HEURE_FIN; };
 
 /** La séance du jour est à annoncer : elle a changé, il y en avait une, pas encore courue, et aucune
  *  séance n'a déjà été annoncée CE JOUR-LÀ (une par jour au plus : A → B → A ne sonne pas trois fois). */
@@ -76,10 +80,19 @@ export function marquesDe(etat: unknown): MarquesAlertes {
   return {
     ...(e.seancePrevenue && typeof e.seancePrevenue.jour === "string" ? { seancePrevenue: e.seancePrevenue } : {}),
     ...(typeof e.chargeAlerteLe === "string" ? { chargeAlerteLe: e.chargeAlerteLe } : {}),
+    ...(typeof e.seanceEnAttente?.jour === "string" && typeof e.seanceEnAttente.avant === "string" ? { seanceEnAttente: e.seanceEnAttente } : {}),
   };
 }
 
 type Envoyer = (userId: string, charge: ChargePush) => Promise<{ envoyes: number; morts: number }>;
+
+const ENVOI_REEL: Envoyer = async (u, c) => (await import("@/lib/push/envoyer")).envoyerPush(u, c);
+/** L'envoi ne se retente pas (une marque retirée évite le doublon), mais son échec se dit. */
+const rate = (admin: SupabaseClient, userId: string) => async (e: unknown) => {
+  await journaliserEchecUneFois(admin, { source: "alertes-coach", userId, message: `Notification non envoyée : ${causeStable(e)}` });
+  return null;
+};
+const adresse = (appUrl?: string) => `${(appUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://pacevo.fr").replace(/\/+$/, "")}/dashboard`;
 
 /**
  * Décide et envoie les deux alertes ; renvoie les marques à garder dans l'état du coach (celles
@@ -90,6 +103,8 @@ export async function alertesDuCoach(
   admin: SupabaseClient,
   opts: {
     userId: string; jour: string; maintenant?: Date;
+    /** Le fuseau du coureur (`fuseauDuCoureur`) ; Paris s'il est inconnu. */
+    fuseau?: string;
     /** La séance du jour avant et après ce passage (`recalageDeLaNuit`), ou null. */
     changeDuJour: RecalageNuit | null;
     /** Le titre de la séance du jour dans chaque langue (le plan est canonique en français). */
@@ -101,7 +116,17 @@ export async function alertesDuCoach(
 ): Promise<MarquesAlertes> {
   const avant = marquesDe(opts.etatAvant);
   const marques: MarquesAlertes = { ...avant };
-  if (heureCalme(opts.maintenant ?? new Date())) return marques;
+  // Ce que le coureur a lu en dernier : si un changement attend déjà depuis cette nuit, on compare à
+  // la séance d'AVANT la nuit (A → B → A ne s'annonce pas). Celle d'un autre jour ne dit plus rien.
+  const attente = avant.seanceEnAttente?.jour === opts.jour ? avant.seanceEnAttente : undefined;
+  const c = opts.changeDuJour;
+  const change: RecalageNuit | null = c && attente ? { ...c, avant: attente.avant, change: attente.avant !== c.apres } : c;
+  // Gardé tant que ce passage n'a pas pu conclure : heures calmes, lecture en panne, plan précédent illisible.
+  delete marques.seanceEnAttente;
+  if (change ? seanceAAnnoncer(change, avant.seancePrevenue, false) : attente) {
+    marques.seanceEnAttente = attente ?? { jour: opts.jour, avant: change!.avant! };
+  }
+  if (heureCalme(opts.maintenant ?? new Date(), opts.fuseau)) return marques;
 
   const { data: prof, error: eProf } = await admin.from("profiles").select("notif_coach, preferred_language").eq("id", opts.userId).maybeSingle();
   if (eProf) {
@@ -109,7 +134,7 @@ export async function alertesDuCoach(
     return marques;
   }
   const p = prof as { notif_coach?: boolean | null; preferred_language?: string | null } | null;
-  if (!p?.notif_coach) return marques;
+  if (!p?.notif_coach) { delete marques.seanceEnAttente; return marques; }
 
   // 28 jours : la fenêtre de `loadRisk`, et la séance déjà courue aujourd'hui. Tous sports : un tour de vélo fatigue aussi.
   const { data: seances, error: eSeances } = await admin.from("workouts").select("date, tss, type, duration_seconds")
@@ -122,20 +147,70 @@ export async function alertesDuCoach(
   const couru = liste.some((s) => String(s.date).slice(0, 10) === opts.jour);
   const lang = langueDe(p.preferred_language);
   const textes = TEXTES_ALERTES[lang];
-  const envoyer: Envoyer = opts.envoyer ?? (async (u, c) => (await import("@/lib/push/envoyer")).envoyerPush(u, c));
-  const url = `${(opts.appUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://pacevo.fr").replace(/\/+$/, "")}/dashboard`;
+  const envoyer = opts.envoyer ?? ENVOI_REEL;
+  const url = adresse(opts.appUrl);
 
-  const change = opts.changeDuJour;
+  if (change) delete marques.seanceEnAttente;
   if (change && seanceAAnnoncer(change, avant.seancePrevenue, couru)) {
     const titre = (opts.titres?.[lang] ?? change.apres ?? "").trim();
     // Marquée AVANT l'envoi : une exception après coup ne doit pas la faire renvoyer.
     marques.seancePrevenue = { jour: change.jour, apres: change.apres! };
-    await envoyer(opts.userId, { title: textes.seanceTitre, body: textes.seanceCorps.replace("{titre}", titre), url, tag: "seance-changee" }).catch(() => null);
+    await envoyer(opts.userId, { title: textes.seanceTitre, body: textes.seanceCorps.replace("{titre}", titre), url, tag: "seance-changee" }).catch(rate(admin, opts.userId));
   }
 
   if (chargeAAlerter(loadRisk(liste, opts.jour), avant.chargeAlerteLe, opts.jour)) {
     marques.chargeAlerteLe = opts.jour;
-    await envoyer(opts.userId, { title: textes.chargeTitre, body: textes.chargeCorps, url, tag: "charge" }).catch(() => null);
+    await envoyer(opts.userId, { title: textes.chargeTitre, body: textes.chargeCorps, url, tag: "charge" }).catch(rate(admin, opts.userId));
   }
   return marques;
+}
+
+/**
+ * LA SÉANCE CHANGÉE PENDANT LES HEURES CALMES, annoncée au premier passage après 7 h (21/12/2026).
+ * Avant, elle était simplement perdue : une nuit arrivée à 6 h 30 changeait la séance sans un mot.
+ *
+ * Tout est RELU au moment d'envoyer : la séance écrite en base aujourd'hui (le coureur a pu la changer
+ * entre-temps), et s'il a déjà couru. ⚠️ La marque est retirée AVANT l'envoi, par une écriture qui
+ * n'aboutit que si l'état n'a pas bougé : deux passages simultanés n'envoient pas deux fois.
+ */
+export async function envoyerSeanceEnAttente(
+  admin: SupabaseClient,
+  opts: { userId: string; ligneId: string; etat: unknown; maintenant?: Date; appUrl?: string; envoyer?: Envoyer },
+): Promise<boolean> {
+  const etat = (opts.etat ?? {}) as Record<string, unknown> & { at?: string; premium?: unknown; fuseau?: unknown };
+  const { seanceEnAttente: attente, seancePrevenue } = marquesDe(etat);
+  const maintenant = opts.maintenant ?? new Date();
+  const tz = fuseauOuDefaut(etat.fuseau);
+  if (!attente || etat.premium !== true || !etat.at || attente.jour !== aujourdhui(tz, maintenant) || heureCalme(maintenant, tz)) return false;
+
+  const [prof, courues, prevues] = await Promise.all([
+    admin.from("profiles").select("notif_coach, preferred_language").eq("id", opts.userId).maybeSingle(),
+    admin.from("workouts").select("id").eq("user_id", opts.userId).eq("date", attente.jour).limit(1),
+    admin.from("notifications").select("title, data").eq("user_id", opts.userId).eq("type", "coach_session").eq("data->>date", attente.jour),
+  ]);
+  const e = prof.error ?? courues.error ?? prevues.error;
+  if (e) {
+    await journaliserEchecUneFois(admin, { source: "alertes-coach", userId: opts.userId, message: `Séance changée cette nuit non annoncée, lecture en panne : ${e.code ?? "?"} ${causeStable(e)}` });
+    return false;
+  }
+  const p = prof.data as { notif_coach?: boolean | null; preferred_language?: string | null } | null;
+  const lang = langueDe(p?.preferred_language);
+  const lignes = (prevues.data ?? []) as { title?: string | null; data?: { i18n?: Partial<Record<Lang, { title?: string }>> } | null }[];
+  const change = recalageDeLaNuit(attente.jour, [{ date: attente.jour, title: attente.avant }], lignes.map((l) => ({ date: attente.jour, title: String(l.title ?? "") })), null);
+  const part = !!p?.notif_coach && seanceAAnnoncer(change, seancePrevenue, (courues.data ?? []).length > 0);
+
+  const suite: Record<string, unknown> = { ...etat };
+  delete suite.seanceEnAttente;
+  if (part) suite.seancePrevenue = { jour: attente.jour, apres: change.apres };
+  const { data: reserve, error: eMarque } = await admin.from("notifications").update({ data: suite })
+    .eq("id", opts.ligneId).eq("data->>at", etat.at).eq("data->seanceEnAttente->>jour", attente.jour).select("id");
+  if (eMarque) {
+    await journaliserEchecUneFois(admin, { source: "alertes-coach", userId: opts.userId, message: `Séance changée cette nuit non annoncée, marque non écrite : ${eMarque.code ?? "?"} ${causeStable(eMarque)}` });
+    return false;
+  }
+  if (!part || !reserve?.length) return false;
+  const titre = lignes.map((l) => String((lang === "fr" ? null : l.data?.i18n?.[lang]?.title) ?? l.title ?? "").trim()).filter(Boolean).join(" + ");
+  const textes = TEXTES_ALERTES[lang];
+  await (opts.envoyer ?? ENVOI_REEL)(opts.userId, { title: textes.seanceTitre, body: textes.seanceCorps.replace("{titre}", titre), url: adresse(opts.appUrl), tag: "seance-changee" }).catch(rate(admin, opts.userId));
+  return true;
 }

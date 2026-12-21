@@ -106,3 +106,96 @@ export function chuteVfc(serie: readonly MesureVfc[], jourRef: string): ChuteVfc
   if (chute < CHUTE_VFC_PCT) return null;
   return { valeur: Math.round(dernier.ms), base: Math.round(moyenne), chutePct: Math.round(chute), date: dernier.date };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  LA RÈGLE DU SOMMEIL ET DE LA VFC (21/12/2026, spécification du directeur scientifique)
+//
+//   · UNE mauvaise nuit change AUJOURD'HUI, rien d'autre (sauf nuit très courte : 2 h 30 sous son
+//     habitude font déjà une dette, qui compte trois jours) ;
+//   · PLUSIEURS nuits (dette, ou deux mauvaises sur trois) retirent de l'intensité à la SEMAINE,
+//     APRÈS les plafonds du plan : une séance de moins, ou la dernière raccourcie d'un tiers ;
+//   · la VFC se lit en TENDANCE, sur assez de mesures ; trop peu de mesures ne décide de rien.
+//
+//  Cas réel qui l'a fait écrire : une montre portée une nuit sur deux. Trois mesures contre quatre
+//  donnaient « VFC sous sa base », la semaine perdait ses séances de qualité et une sortie longue
+//  SIX JOURS plus tard passait de 11 à 9 km, le matin d'une bonne nuit et d'une VFC normale.
+//
+//  6 h, score 60, 2 nuits sur 3, 14 h et 20 h sont des CONVENTIONS de Pacevo, pas des seuils publiés.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Une nuit telle que la montre la fournit, score compris. */
+export type NuitNotee = Nuit & { sleep_score?: number | null };
+
+/** Score sous 60, ou moins de 6 h. Une valeur absente ne prouve rien. */
+export function nuitDegradee(n: { sleep_score?: number | null; total_sleep_min?: number | null } | null | undefined): boolean {
+  if (!n) return false;
+  const score = NOMBRE(n.sleep_score), min = NOMBRE(n.total_sleep_min);
+  return (score != null && score < 60) || (min != null && min < 360);
+}
+
+/** Le jour où finissent les trois nuits à juger : aujourd'hui, ou hier si la nuit n'est pas encore arrivée. */
+export function jourDesNuits(nuits: readonly NuitNotee[], aujourdhui: string): string {
+  if (nuits.some((n) => ecartJours(aujourdhui, String(n.date ?? "")) === 0)) return aujourdhui;
+  const d = new Date(`${aujourdhui}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Au moins deux nuits dégradées sur les trois qui finissent à `jourRef`. */
+export function nuitsRepetees(nuits: readonly NuitNotee[], jourRef: string): boolean {
+  const vues = new Set<number>();
+  for (const n of nuits) {
+    const e = ecartJours(jourRef, String(n.date ?? ""));
+    if (e != null && e >= 0 && e < NUITS_DETTE && nuitDegradee(n)) vues.add(e);
+  }
+  return vues.size >= 2;
+}
+
+/** Mesures exigées sur les 7 derniers jours, puis sur les 21 qui les précèdent. */
+export const VFC_RECENTES_MIN = 4;
+export const VFC_REFERENCE_MIN = 7;
+/** La zone normale, en % autour de la référence (la même que `ZONE_NORMALE_VFC`, lib/health/vfc). */
+export const VFC_ZONE_PCT = 6;
+
+export type TendanceVfc = { sens: "baisse" | "hausse" | "stable" | null; recentes: number; reference: number };
+
+/**
+ * La tendance : moyenne des jours 0 à 6 contre celle des jours 7 à 27. `sens` null = pas assez de
+ * mesures, donc ni malus ni bonus.
+ *
+ * Une matinée normale ne lève pas une baisse (elle ne prouve rien seule). Les DEUX dernières mesures
+ * revenues dans la zone, en trois jours au plus, la lèvent, sauf si le sommeil reste mauvais.
+ */
+export function tendanceVfc(serie: readonly MesureVfc[], jourRef: string, sommeilMauvais: boolean): TendanceVfc {
+  const pts = serie.map((h) => ({ e: ecartJours(jourRef, String(h.date ?? "")), ms: NOMBRE(h.hrv_ms) }))
+    .filter((p): p is { e: number; ms: number } => p.e != null && p.e >= 0 && p.e < 28 && p.ms != null && p.ms > 0)
+    .sort((a, b) => a.e - b.e);
+  const recentes = pts.filter((p) => p.e < 7), ref = pts.filter((p) => p.e >= 7);
+  const rend = (sens: TendanceVfc["sens"]) => ({ sens, recentes: recentes.length, reference: ref.length });
+  if (recentes.length < VFC_RECENTES_MIN || ref.length < VFC_REFERENCE_MIN) return rend(null);
+  const moy = (l: { ms: number }[]) => l.reduce((s, p) => s + p.ms, 0) / l.length;
+  const base = moy(ref), pct = (moy(recentes) / base - 1) * 100;
+  if (pct > VFC_ZONE_PCT) return rend("hausse");
+  if (pct >= -VFC_ZONE_PCT) return rend("stable");
+  const revenue = !sommeilMauvais && recentes.slice(0, 2).every((p) => p.e <= 3 && p.ms >= base * (1 - VFC_ZONE_PCT / 100));
+  return rend(revenue ? "stable" : "baisse");
+}
+
+/**
+ * JUSQU'À QUELLE HEURE UNE NUIT ARRIVÉE TARD CHANGE LA JOURNÉE (heure du coureur). Beaucoup de montres
+ * n'envoient la nuit qu'à la première ouverture de leur application, à 10 h, 14 h ou le soir.
+ *  · avant 14 h : la séance se recale, dans les deux sens ;
+ *  · de 14 h à 20 h : seulement si elle devient plus facile (on ne durcit pas une journée entamée) ;
+ *  · après 20 h : aujourd'hui ne bouge plus ; la nuit compte dans les trois dernières, demain.
+ */
+export function porteeNuitTardive(heure: number): "libre" | "plus_facile" | "demain" {
+  return heure < 14 ? "libre" : heure < 20 ? "plus_facile" : "demain";
+}
+
+/** Le coût d'une séance, pour dire si une autre est plus facile. Type inconnu : comme un footing. */
+export function duretePrevue(s: { type?: string | null; title?: string | null }): number {
+  const t = String(s.type ?? "");
+  if (/VMA|Seuil|Spécifique|Sortie longue|Course/i.test(t)) return /\(allégée\)\s*$/.test(String(s.title ?? "")) ? 3 : 4;
+  if (/Repos|Renfo/i.test(t)) return 0;
+  return /Récup/i.test(t) ? 1 : 2;
+}
