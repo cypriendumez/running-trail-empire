@@ -15,6 +15,7 @@
  *
  *   npx tsx tests/transparence-ia.test.ts
  */
+import { LANDING } from "../src/components/landing/landingI18n";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -284,9 +285,15 @@ t("« anthropic » est introuvable dans src/ (le seul appel, claude-advice, est 
 });
 
 t("la ligne Premium des offres ne présente plus un « coach IA » : des textes rédigés par IA", () => {
-  const lignes = [...code("src/components/profile/ProfileSettings.tsx").matchAll(/"feat\.coach": "([^"]*)"/g)].map((m) => m[1]);
-  assert.equal(lignes.length, 5, "la ligne manque dans une langue");
-  for (const s of lignes) { assert.ok(!COACH.test(s), `« ${s} » présente de nouveau un coach`); assert.match(s, IA); }
+  // Depuis le 22/12/2026, l'onglet Abonnement affiche la liste de /pricing (`LANDING`) : la règle
+  // s'applique donc à cette liste, seule source. Une ligne qui nomme l'IA ne nomme pas un coach.
+  for (const lg of LANGUES) {
+    const premium = LANDING[lg].pricing.plans.find((p) => p.cle === "premium");
+    assert.ok(premium, `${lg} : la formule Premium a disparu`);
+    const lignes = premium.features.filter((f) => IA.test(f));
+    assert.ok(lignes.length >= 3, `${lg} : ${lignes.length} ligne(s) Premium nomment l'IA, il en faut au moins 3`);
+    for (const f of lignes) assert.ok(!COACH.test(f), `${lg} : « ${f} » présente de nouveau un coach`);
+  }
 });
 
 console.log("\n=== DEUXIÈME RELECTURE DU 30/11 : LE WORKFLOW « CONSEIL DU COACH » ET L'INVITE DES COURS ===\n");
