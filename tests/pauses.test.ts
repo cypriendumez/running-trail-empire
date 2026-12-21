@@ -128,7 +128,7 @@ test("sans trace, l'analyse dit qu'elle ne sait pas ; non demandés, elle se tai
 console.log("\nLES TROIS ÉCRANS LES LISENT (site d'appel)");
 
 test("l'analyse, le coach et la page de séance appellent le calcul des arrêts", () => {
-  const route = codeOf("src/app/api/ai/analyse-seance/route.ts");
+  const route = codeOf("src/lib/ai/analyserSeance.ts");
   assert.match(route, /from\("activity_tracks"\)\.select\("points"\)\.eq\("workout_id", workoutId\)/, "la route ne lit plus la trace");
   assert.match(route, /intervalles, contexte, flux, arrets\)/, "les arrêts ne partent plus aux faits");
   const coach = codeOf("src/lib/ai/coachContext.ts");
@@ -142,7 +142,7 @@ test("l'analyse, le coach et la page de séance appellent le calcul des arrêts"
 
 test("une trace illisible part dans error_logs, sur les trois chemins", () => {
   // Relecture du 09/11 : l'erreur était avalée (coach) ou laissée à la console (route, page).
-  assert.match(codeOf("src/app/api/ai/analyse-seance/route.ts"), /if \(eTrace\) \{[\s\S]{0,200}await journaliserEchec\(null, \{ source: "analyse-seance"/, "route : trace illisible non journalisée");
+  assert.match(codeOf("src/lib/ai/analyserSeance.ts"), /if \(eTrace\) \{[\s\S]{0,200}await journaliserEchec\(null, \{ source: "analyse-seance"/, "route : trace illisible non journalisée");
   assert.match(codeOf("src/lib/ai/coachContext.ts"), /if \(error\) \{[\s\S]{0,200}await journaliserEchecUneFois\(null, \{ source: "coach-arrets"/, "coach : trace illisible non journalisée");
   assert.match(codeOf("src/app/dashboard/activite/page.tsx"), /if \(eTrace\) await journaliserTraceIllisible\(user\.id, /, "page : trace illisible non journalisée");
   assert.match(codeOf("src/lib/journal/traceIllisible.ts"), /await journaliserEchecUneFois\(null, \{\s*source: "seance-trace"/, "le module de la page n'écrit plus dans error_logs");

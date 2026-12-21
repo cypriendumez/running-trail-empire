@@ -86,8 +86,8 @@ async function main() {
     assert.match(bilan, /const \{ lang, profilLu \} = await langueDuCompte\(supabase, user\.id\);/, "bilan : la langue ne dit plus si le profil a été lu");
     const iGardeB = bilan.indexOf("if (!profilLu) return NextResponse.json({ ok: true, texte, memorise: false });");
     assert.ok(iGardeB > 0 && iGardeB < bilan.indexOf("const donnees = {"), "bilan : un bilan en langue de repli est mémorisé (il écrase le bon, le modèle est repayé)");
-    const ana = codeNu("src/app/api/ai/analyse-seance/route.ts");
-    assert.match(ana, /const \{ lang, profilLu \} = await langueDuCompte\(supabase, user\.id\);/, "analyse : la langue ne dit plus si le profil a été lu");
+    const ana = codeNu("src/lib/ai/analyserSeance.ts");
+    assert.match(ana, /const \{ lang, profilLu \} = await langueDuCompte\(supabase, user\.id, opts\.repliLangue\);/, "analyse : la langue ne dit plus si le profil a été lu");
     const iGardeA = ana.search(/if \(!profilLu\) \{[^}]*return NextResponse\.json\(\{ ok: true, texte, memorise: false/);
     assert.ok(iGardeA > 0 && iGardeA < ana.indexOf("const ligne = {"), "analyse : une analyse en langue de repli est mémorisée (resservie à jamais)");
   });

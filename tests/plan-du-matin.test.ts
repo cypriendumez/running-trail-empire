@@ -35,7 +35,9 @@ function fausseBase(rep: Record<string, { data: unknown; error: unknown }>) {
   return { admin: admin as never, lues };
 }
 const ETAT = (data: unknown) => ({ data: { data }, error: null });
-const IL_Y_A_1H = new Date(Date.now() - 3600_000).toISOString();
+// 10 h à Paris : après 20 h, le plan du matin ne bouge plus (l'heure du test ne doit pas dépendre de l'horloge).
+const MATIN = new Date(`${J}T09:00:00Z`);
+const IL_Y_A_1H = new Date(MATIN.getTime() - 3600_000).toISOString();
 
 (async () => {
   await test("recalage : séance changée, confirmée, deux créneaux, jour sans séance", () => {
@@ -55,19 +57,19 @@ const IL_Y_A_1H = new Date(Date.now() - 3600_000).toISOString();
   await test("sans nuit attendue, ou hors plan complet : aucune lecture de la nuit, aucun recalage", async () => {
     for (const etat of [{ at: IL_Y_A_1H, premium: true }, { at: IL_Y_A_1H, premium: false, nuitAttendue: J }, null]) {
       const { admin, lues } = fausseBase({ notifications: ETAT(etat), hrv_data: { data: [{ date: J }], error: null } });
-      const r = await replanSiNuitArrivee(admin, { userId: "u" });
+      const r = await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN });
       assert.equal(r.replanned, false); assert.deepEqual(lues, ["notifications"]);
     }
   });
   await test("nuit attendue mais pas encore arrivée : rien ; replanifié il y a moins de 10 min : rien", async () => {
     let { admin } = fausseBase({ notifications: ETAT({ at: IL_Y_A_1H, premium: true, nuitAttendue: J }) });
-    assert.deepEqual(await replanSiNuitArrivee(admin, { userId: "u" }), { replanned: false, skipped: "rien de neuf" });
-    ({ admin } = fausseBase({ notifications: ETAT({ at: new Date().toISOString(), premium: true, nuitAttendue: J }), hrv_data: { data: [{ date: J }], error: null } }));
-    assert.equal((await replanSiNuitArrivee(admin, { userId: "u" })).skipped, "republié il y a moins de 10 min");
+    assert.deepEqual(await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN }), { replanned: false, skipped: "rien de neuf" });
+    ({ admin } = fausseBase({ notifications: ETAT({ at: MATIN.toISOString(), premium: true, nuitAttendue: J }), hrv_data: { data: [{ date: J }], error: null } }));
+    assert.equal((await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN })).skipped, "republié il y a moins de 10 min");
   });
   await test("lecture de la nuit en panne : pas de recalage, « erreur » (et journalisé)", async () => {
     const { admin, lues } = fausseBase({ notifications: ETAT({ at: IL_Y_A_1H, premium: true, nuitAttendue: J }), sleep_data: { data: null, error: { code: "57014", message: "délai" } } });
-    const r = await replanSiNuitArrivee(admin, { userId: "u" });
+    const r = await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN });
     assert.deepEqual(r, { replanned: false, skipped: "erreur" });
     assert.ok(lues.includes("error_logs"), "la panne va au journal");
   });
@@ -77,7 +79,7 @@ const IL_Y_A_1H = new Date(Date.now() - 3600_000).toISOString();
       hrv_data: { data: [{ date: J }], error: null },
       "notifications.update": { data: null, error: { code: "42501", message: "refusé" } },
     });
-    assert.deepEqual(await replanSiNuitArrivee(admin, { userId: "u" }), { replanned: false, skipped: "erreur" });
+    assert.deepEqual(await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN }), { replanned: false, skipped: "erreur" });
     assert.ok(lues.includes("notifications.update"), "la marque n'est pas retirée avant d'appeler le coach");
     const permises = new Set(["notifications", "hrv_data", "sleep_data", "notifications.update", "error_logs"]);
     assert.deepEqual(lues.filter((t) => !permises.has(t)), [], "le coach a été appelé alors que la marque n'a pas pu être retirée");
@@ -94,15 +96,35 @@ const IL_Y_A_1H = new Date(Date.now() - 3600_000).toISOString();
       hrv_data: { data: [{ date: J }], error: null },
       "notifications.update": { data: [], error: null },
     });
-    assert.deepEqual(await replanSiNuitArrivee(admin, { userId: "u" }), { replanned: false, skipped: "rien de neuf" });
+    assert.deepEqual(await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN }), { replanned: false, skipped: "rien de neuf" });
     assert.deepEqual(lues.filter((t) => !["notifications", "hrv_data", "sleep_data", "notifications.update"].includes(t)), [], "le coach a été appelé sans la réservation");
     const code = sansCommentaires(readFileSync("src/lib/intervals/syncAndCoach.ts", "utf8"));
-    assert.match(code, /\.eq\("id", \(st as \{ id: string \}\)\.id\)\.eq\("data->>nuitAttendue", jour\)\.select\("id"\);/, "l'écriture de la marque n'est plus conditionnelle");
+    assert.match(code, /\.eq\("id", \(st as \{ id: string \}\)\.id\)\.eq\(`data->>\$\{marque\}`, String\(etat\[marque\]\)\)\.select\("id"\);/, "l'écriture de la marque n'est plus conditionnelle");
   });
   await test("la nuit d'hier ne déclenche rien (passé minuit, le passage de nuit s'en charge)", async () => {
     const { admin, lues } = fausseBase({ notifications: ETAT({ at: IL_Y_A_1H, premium: true, nuitAttendue: decaleJour(J, -1) }), hrv_data: { data: [{ date: decaleJour(J, -1) }], error: null } });
-    assert.deepEqual(await replanSiNuitArrivee(admin, { userId: "u" }), { replanned: false, skipped: "rien de neuf" });
+    assert.deepEqual(await replanSiNuitArrivee(admin, { userId: "u", maintenant: MATIN }), { replanned: false, skipped: "rien de neuf" });
     assert.deepEqual(lues, ["notifications"]);
+  });
+  await test("après 20 h chez le coureur, la nuit arrivée ne touche plus à la journée", async () => {
+    const base = () => fausseBase({ notifications: ETAT({ at: IL_Y_A_1H, premium: true, nuitAttendue: J }), hrv_data: { data: [{ date: J }], error: null }, "notifications.update": { data: [], error: null } });
+    const soir = base();
+    await replanSiNuitArrivee(soir.admin, { userId: "u", maintenant: new Date(`${J}T20:30:00Z`) });
+    assert.deepEqual(soir.lues, ["notifications"]);
+    const matin = base();
+    await replanSiNuitArrivee(matin.admin, { userId: "u", maintenant: MATIN });
+    assert.ok(matin.lues.includes("notifications.update"), "témoin : le matin, la nuit est traitée");
+  });
+  await test("aux Antilles, le passage de nuit décide la veille : le jour dépassé déclenche le plan du matin", async () => {
+    // 10 h à Paris le jour J + 5 h = 10 h à la Martinique ; le plan en base est celui de la veille, sans marque.
+    const etat = { at: IL_Y_A_1H, premium: true, fuseau: "America/Martinique", jourPlan: decaleJour(J, -1) };
+    const go = async (e: Record<string, unknown>) => {
+      const b = fausseBase({ notifications: ETAT(e), hrv_data: { data: [{ date: J }], error: null }, "notifications.update": { data: [], error: null } });
+      await replanSiNuitArrivee(b.admin, { userId: "u", maintenant: new Date(`${J}T14:00:00Z`) });
+      return b.lues.includes("notifications.update");
+    };
+    assert.equal(await go(etat), true, "la nuit d'aujourd'hui n'est jamais recalée à l'ouest de Paris");
+    assert.equal(await go({ ...etat, jourPlan: J }), false, "le plan d'aujourd'hui existe déjà : rien à refaire");
   });
   await test("câblage : toute synchro sans séance nouvelle passe par le plan du matin ; l'état note la nuit attendue", () => {
     const chaine = sansCommentaires(readFileSync("src/lib/intervals/syncAndCoach.ts", "utf8"));

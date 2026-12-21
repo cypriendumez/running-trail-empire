@@ -185,7 +185,7 @@ async function main() {
   await test("plus aucune fenêtre de VMA ou de FC à l'heure du serveur dans les fonctions partagées et les écrans", () => {
     for (const f of ["src/lib/dashboard/seancesVma.ts", "src/lib/dashboard/vmaAffichee.ts", "src/lib/coach/ciblesFcServeur.ts", "src/lib/coach/fcMaxServeur.ts", "src/lib/running/fitness.ts"])
       assert.doesNotMatch(code(f), /maintenant = Date\.now\(\)|Date\.now\(\) - PIC_FC_JOURS/, `${f} compte encore depuis l'heure du serveur`);
-    for (const f of ["src/app/dashboard/ghost-runner/page.tsx", "src/app/api/ai/analyse-seance/route.ts"])
+    for (const f of ["src/app/dashboard/ghost-runner/page.tsx", "src/lib/ai/analyserSeance.ts"])
       assert.match(code(f), /new Date\(repereDuJourCoureur\(\) - PIC_FC_JOURS \* 86400000\)/, `${f} : le pic de FC n'est plus borné au jour du coureur`);
     assert.doesNotMatch(code("src/lib/coach/fcMaxServeur.ts"), /Date\.now\(\)/, "fcMaxDeLAthlete lit l'heure du serveur dans son corps");
   });

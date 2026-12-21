@@ -58,9 +58,11 @@ export type QualityBudgetInput = {
    *  25 min d'affilée parce que le ratio aigu:chronique était à 2,0 après trois semaines
    *  d'arrêt. L'athlète a évidemment ignoré le plan, ce qui ne protège plus personne. */
   hrvUp: boolean;
-  /** Nuit dégradée (score < 60 ou moins de 6 h), avec son libellé déjà formaté. */
+  /** La nuit DERNIÈRE est dégradée (score < 60 ou moins de 6 h). Elle ne retire rien à la semaine
+   *  (21/12/2026) : elle allège la séance du jour (coachContext), et compte ici dans le double signal. */
   badNight: boolean;
-  badNightLabel?: string;
+  /** PLUSIEURS nuits mauvaises (dette, ou deux sur trois) : elles, retirent une séance à la semaine. */
+  sommeilSemaine?: boolean;
   /** Ratio aigu:chronique et TSB — DEUX LECTURES DE LA MÊME CHARGE, cf. en-tête. */
   acr: number;
   tsb: number;
@@ -134,6 +136,10 @@ export type QualityBudget = {
  *  chaque semaine sans allure spécifique se paie le jour J. */
 const OBJECTIVE_FLOOR_DAYS = 112;
 
+/** Les deux motifs de RÉCUPÉRATION : coachContext les reconnaît (la sortie longue lointaine ne les compte pas). */
+export const MOTIF_VFC = "VFC en baisse";
+export const MOTIF_SOMMEIL = "plusieurs nuits mauvaises";
+
 /** En dessous, on n'a pas vu l'athlète courir assez pour lui demander de l'intensité. */
 export const SEANCES_AVANT_QUALITE = 4;
 /** En dessous, une seule séance de qualité : la régularité n'est pas encore établie. */
@@ -178,7 +184,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
     }
   }
   if (i.pains.length) { qBudget -= 1; easeReasons.push("douleur signalée"); }
-  if (i.hrvDown) { qBudget -= 1; easeReasons.push("VFC en baisse"); }
+  if (i.hrvDown) { qBudget -= 1; easeReasons.push(MOTIF_VFC); }
 
   // ── CHARGE : UN SEUL SIGNAL, UNE SEULE DÉDUCTION ─────────────────────────────
   // Ratio aigu:chronique et TSB décrivent le même phénomène par deux bouts. Les
@@ -193,7 +199,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   // Quand les deux se contredisent, on croit le corps, pas la division.
   // (Relevé : VFC +22 % sur 7 j, au plus haut de tout l'historique, sommeil ~7 h,
   // aucune douleur — et zéro qualité prescrite pendant que l'athlète courait 73 km.)
-  const bodySaysFresh = i.hrvUp && !i.badNight && i.pains.length === 0;
+  const bodySaysFresh = i.hrvUp && !i.badNight && !i.sommeilSemaine && i.pains.length === 0;
   const notesAll: I18nText[] = [];
   if (acrHigh || tsbLow) {
     const parts = [
@@ -224,7 +230,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   if (faded) { qBudget -= 1; easeReasons.push(`décrochage de ${i.fadeSec} s/km sur sa dernière série (séance trop ambitieuse)`); }
   // PLATEAU : stagner pendant que la charge monte ne se soigne pas avec plus de charge.
   if (i.plateau) easeReasons.push("plateau de progression malgré une charge en hausse");
-  if (i.badNight) { qBudget -= 1; easeReasons.push(`nuit dégradée (${i.badNightLabel ?? "?"})`); }
+  if (i.sommeilSemaine) { qBudget -= 1; easeReasons.push(MOTIF_SOMMEIL); }
 
   // Le PASSIF plafonne la qualité : un cardio de confirmé sur des tendons de 8 mois = blessure.
   const expCap = i.runYears == null ? null : i.runYears < 1 ? 1 : i.runYears < 3 ? 2 : null;
@@ -241,7 +247,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   // ── PLANCHER « PRÉPARATION EN COURS » ────────────────────────────────────────
   // Une échéance approche : on ne descend pas à zéro qualité sur une fatigue de charge.
   // Les vrais signaux d'alerte, eux, gardent le dernier mot.
-  const alarm = i.pains.length > 0 || (i.hrvDown && i.badNight) || i.noMaxEffort;
+  const alarm = i.pains.length > 0 || (i.hrvDown && (i.badNight || !!i.sommeilSemaine)) || i.noMaxEffort;
   const inPrep = i.hasObjective && i.daysToRace != null && i.daysToRace >= 0 && i.daysToRace <= OBJECTIVE_FLOOR_DAYS;
   if (inPrep && !i.noHistory && !alarm && i.level !== "debutant") floor(1);
 

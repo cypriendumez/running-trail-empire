@@ -8,7 +8,7 @@
 //  Déterministe (pas d'appel LLM) → fiable pour un cron qui tourne sans surveillance.
 // ─────────────────────────────────────────────────────────────────────────────
 import { lignesRetireesParDouleur, lignesRetireesParReprise } from "@/lib/coach/footings";
-import { ecartJours } from "@/lib/coach/recuperation";
+import { duretePrevue, ecartJours, porteeNuitTardive } from "@/lib/coach/recuperation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { buildWeekPlan, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
@@ -16,7 +16,7 @@ import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude"
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { estQualitePrescrite } from "@/lib/coach/qualiteRecente";
 import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
-import { alertesDuCoach, marquesDe } from "@/lib/coach/alertesCoach";
+import { alertesDuCoach, heureDe, marquesDe } from "@/lib/coach/alertesCoach";
 import { avecPointDeLaSemaine, TYPE_COURBE_OBJECTIF } from "@/lib/coach/courbeObjectif";
 import { pushIntervalsWorkout, supprimerIntervalsWorkout, retirerSeancesCoachDesJours, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
@@ -24,6 +24,7 @@ import { profilPeut, lectureDuCoach, rappelPremiumPour, COLONNES_ACCES } from "@
 import { actualiserRappelPremium, type IssueRappel } from "@/lib/ai/rappelPremiumServeur";
 import { identifiantsDePaire } from "@/lib/intervals/identifiants";
 import { aujourdhui, FUSEAU_DEFAUT, instantDuJour } from "@/lib/time/fuseau";
+import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
 import { estAdmin } from "@/lib/admin/acces";
 import { normLang } from "@/lib/i18n/base";
 import { relireSemaine } from "@/lib/ai/relectureServeur";
@@ -84,7 +85,7 @@ export function echecMontrePassager(r: { error?: string | null; status?: number 
 async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMarcheCourse | null> {
   const { data: profil, error } = await admin.from("profiles").select("peut_courir_30min").eq("id", userId).maybeSingle();
   if (error || (profil as { peut_courir_30min?: boolean | null } | null)?.peut_courir_30min !== false) return null;
-  const jour = aujourdhui(FUSEAU_DEFAUT);
+  const jour = aujourdhui(await fuseauDuCoureur(admin as unknown as SupabaseClient, userId));
   const { data: seances, error: eSeances } = await admin.from("workouts").select("date, sport").eq("user_id", userId)
     .gte("date", decaleJour(jour, -FENETRE_MARCHE_COURSE)).order("date", { ascending: false }).limit(200);
   // Une ligne au journal (une fois par jour : ce chemin repasse toutes les 2 min), plus la
@@ -100,9 +101,9 @@ async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMa
  * une séance est déjà enregistrée aujourd'hui),
  * la pousse sur la montre (séance libre, sans allure cible — c'est un effort maximal).
  */
-async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?: string | null; apiKey?: string | null; pushToWatch?: boolean }): Promise<AutoResult> {
+async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?: string | null; apiKey?: string | null; pushToWatch?: boolean; jour: string }): Promise<AutoResult> {
   const { userId } = opts;
-  const today = aujourdhui(FUSEAU_DEFAUT);
+  const today = opts.jour;
   const T = TEST_VMA.fr;
 
   // Le test se pose AUJOURD'HUI et remplace tout le plan à venir : tant que la VMA n'est
@@ -326,7 +327,7 @@ export async function autoCoachForUser(
   const jourCoureur = ctx.jour0 ?? aujourdhui(FUSEAU_DEFAUT);
   const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
   if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !courseProche) {
-    return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet });
+    return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur });
   }
 
   // L'instant est retenu : le rappel Premium bâtit le plan complet pour le MÊME jour.
@@ -355,8 +356,21 @@ export async function autoCoachForUser(
   const { data: doneToday, error: eDone } = await admin.from("workouts")
     .select("id").eq("user_id", userId).eq("date", today).limit(1);
   if (eDone) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances du jour illisibles, jour 0 laissé gelé : ${eDone.code ?? "?"} ${causeStable(eDone.message)}` });
-  const dayZeroFrozen = eDone != null || (doneToday?.length ?? 0) > 0;
-  const from = dayZeroFrozen ? semaineMoteur[1].date : today;
+  // LA NUIT ARRIVÉE TARD (21/12/2026, `porteeNuitTardive`) : après 14 h, la journée est entamée, la
+  // séance du jour ne se recale que si elle devient PLUS FACILE. Sinon le jour 0 reste tel quel ; la
+  // suite de la semaine, elle, lit la nuit. Prescription du jour illisible : dans le doute, elle reste.
+  let nuitTropTard = false;
+  if (opts.parLaNuit && porteeNuitTardive(heureDe(maintenant, ctx.fuseau ?? FUSEAU_DEFAUT)) !== "libre") {
+    const { data: prevue, error: ePrevue } = await admin.from("notifications").select("title, data")
+      .eq("user_id", userId).eq("type", "coach_session").eq("data->>date", today);
+    if (ePrevue) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séance du jour illisible, laissée telle quelle : ${ePrevue.code ?? "?"} ${causeStable(ePrevue.message)}` });
+    const dure = (l: { type?: string | null; title?: string | null }[]) => Math.max(0, ...l.map(duretePrevue));
+    const avant = dure(((prevue ?? []) as { title?: string | null; data?: { sessionType?: string } | null }[]).map((l) => ({ type: l.data?.sessionType, title: l.title })));
+    nuitTropTard = ePrevue != null || dure(semaineMoteur.filter((d) => d.date === today)) >= avant;
+  }
+  const longueLoinPosee = semaineMoteur.some((d) => d.type === "Sortie longue" && d.date > decaleJour(today, 2));
+  const dayZeroFrozen = eDone != null || (doneToday?.length ?? 0) > 0 || nuitTropTard;
+  const from = dayZeroFrozen ? decaleJour(today, 1) : today; // par DATE : le jour 0 peut porter deux séances
 
   // ── LE PLAN DU MATIN (Premium et essai, 21/12/2026) ─────────────────────────
   // Bâti vers 5 h, le plan n'a souvent ni la VFC ni le sommeil de la nuit (arrivés à 9 h-10 h).
@@ -734,7 +748,7 @@ export async function autoCoachForUser(
   // ⚠️ État précédent illisible : pas d'alerte, ses marques anti-répétition sont inconnues.
   const marquesAlertes = premium && !dayZeroFrozen && opts.alertes === true && !ePrevState
     ? await alertesDuCoach(admin, {
-        userId, jour: today, etatAvant: prevState?.data, titres: titresDuJour,
+        userId, jour: today, fuseau: ctx.fuseau, etatAvant: prevState?.data, titres: titresDuJour,
         changeDuJour: planAvant ? recalageDeLaNuit(today, planAvant, aEcrire.map((d) => ({ date: d.date, title: d.title.slice(0, 80) })), ctx.readiness.level) : null,
       }).catch(async (e: unknown) => {
         await journaliserEchecUneFois(admin, { source: "alertes-coach", userId, message: `Alertes du coach non envoyées (exception) : ${causeStable(e)}` });
@@ -752,12 +766,15 @@ export async function autoCoachForUser(
     planComplet,
     // Lu par le plan du matin (`replanSiNuitArrivee`) : Premium et essai seulement.
     premium,
+    // Le jour que ce plan décide, et le fuseau du coureur : à l'ouest de Paris, le passage de nuit tombe
+    // la veille au soir ; c'est ce jour dépassé qui déclenche alors le plan du matin.
+    jourPlan: today, fuseau: ctx.fuseau ?? FUSEAU_DEFAUT,
     // Le jour dont la nuit n'était pas encore arrivée (plan du matin, `replanSiNuitArrivee`).
     ...(nuitAttendue ? { nuitAttendue } : {}),
     // Ce que la nuit a changé à la journée : le tableau de bord le dit (« ta nuit a changé ta séance »).
     ...(nuitRecalee ? { nuitRecalee } : {}),
     readiness: ctx.readiness.level,
-    reasons: ctx.readiness.reasons.slice(0, 4),
+    reasons: [...ctx.readiness.reasons.slice(0, 4), ...(ctx.readiness.note ? [ctx.readiness.note.fr] : [])],
     // La récupération d'après-course, STRUCTURÉE (course, date de reprise) : le tableau de
     // bord la rappelle dans la langue de l'athlète au lieu d'y promettre une séance de qualité.
     recuperation: ctx.recuperation ?? null,
@@ -790,6 +807,7 @@ export async function autoCoachForUser(
     // l'écran Santé les montre au coureur, sans relire le texte du plan.
     douleurEffets: ctx.effetsDouleur ? {
       ...ctx.effetsDouleur,
+      ...(longueLoinPosee && ctx.volume.longueLoin ? { sortieLongue: ctx.effetsDouleur.sortieLongueLoin ?? null } : {}),
       lignesDroites: (() => {
         const footings = week.filter((d: PlanDay) => d.date >= from && d.type === "Endurance");
         // Le footing qui aurait porté les lignes droites est le DEUXIÈME : pendant une reprise après un
@@ -823,7 +841,8 @@ export async function autoCoachForUser(
     plannedQuality: ctx.macroPlan[0]?.quality ?? [],
     nextWeekQuality: ctx.macroPlan[1]?.quality ?? [],
     targetKm: ctx.volume.targetKm,
-    longRunKm: ctx.volume.longRunKm,
+    // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
+    longRunKm: longueLoinPosee ? ctx.volume.longueLoin?.km ?? ctx.volume.longRunKm : ctx.volume.longRunKm,
     // Avertissements de réalisme : ils ne vivaient que dans le prompt de l'IA, donc
     // l'athlète ne les voyait jamais sur son calendrier.
     warnings: ctx.objectiveWarnings.slice(0, 3),

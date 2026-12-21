@@ -27,7 +27,7 @@ import { previsionsServeur } from "@/lib/weather/meteoServeur";
 import { vmaFromPaceCurve, effectiveVma, easyPaceFromHeartRate, predictRaceSec, JOURS_TEST_VMA, EFFORT_MIN_KM, EFFORT_PART_FC_MAX } from "@/lib/running/fitness";
 import { isRun } from "@/lib/intervals/sport";
 import { summarizeCross, fmtMinutes, type CrossSummary } from "@/lib/coach/crossTraining";
-import { computeQualityBudget } from "@/lib/coach/qualityBudget";
+import { computeQualityBudget, MOTIF_SOMMEIL, MOTIF_VFC } from "@/lib/coach/qualityBudget";
 import { avertissementsAge } from "@/lib/coach/ageDistance";
 import { etatDouble, seanceDoubleSeuil, doseDoubleSeuil, type EtatDouble } from "@/lib/coach/doubleSessions";
 import { DOUBLE_T } from "@/lib/coach/doubleSessionsI18n";
@@ -36,7 +36,7 @@ import { qualitesTenablesAvecFooting } from "@/lib/coach/coutSeance";
 import { tr, nLoc, nRaw, type I18nText } from "@/lib/i18n/multi";
 import type { Lang } from "@/lib/i18n/translations";
 import { MOTIF_T } from "@/lib/coach/reasonsI18n";
-import { detteSommeil, chuteVfc, ecartJours, FRAICHEUR_JOURS } from "@/lib/coach/recuperation";
+import { detteSommeil, chuteVfc, ecartJours, FRAICHEUR_JOURS, jourDesNuits, nuitDegradee, nuitsRepetees, tendanceVfc, VFC_RECENTES_MIN, VFC_REFERENCE_MIN } from "@/lib/coach/recuperation";
 import { COLONNES_VFC, etatRelatif, precisionMetrique, serieVfc } from "@/lib/health/vfc";
 import { plusLongueLacune } from "@/lib/coach/lacune";
 import { traduireDouleur } from "@/lib/coach/painZonesI18n";
@@ -49,7 +49,8 @@ const dureeLoc = (min: number, l: Lang) => {
   return h ? `${h} h ${String(m).padStart(2, "0")}` : `${m} min`;
 };
 import { QUALITE_T } from "@/lib/ai/qualityI18n";
-import { aujourdhui, FUSEAU_DEFAUT, formatDateCivile, finDuJourCoureur } from "@/lib/time/fuseau";
+import { aujourdhui, formatDateCivile, finDuJourCoureur } from "@/lib/time/fuseau";
+import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
 import { apresCourse, facteurVolumeApresCourse, type PhaseApresCourse } from "@/lib/coach/apresCourse";
 import { repriseApresArret, partApresArret, qualitePendantReprise, sortieHabituelleKm, sortieLongueTient, distancesAvantArret, arretLong, arretHorsEchelle, joursCourusPourArret, sortiesPourArret, repriseVolumeLongArret, partPlafondLongArret, plafondPetitVolumeKm, partApresLongArret, joursDepuisLAvantArret, PLAFOND_MIN_REPRISE_LONGUE_KM, finRegleIntensite, sortieDeRegle, MARCHE_SORTIE_JOURS, ARRET_MAX_JOURS, REPRISE_HORS_ECHELLE_JOURS } from "@/lib/coach/repriseArret";
 import { programmeMarcheCourse, dureesMarcheCourse, type SeanceMarcheCourse } from "@/lib/coach/marcheCourse";
@@ -226,9 +227,11 @@ export type AthleteContext = {
   text: string;
   objective: CoachObjective | null;
   daysToRace: number | null;
-  /** Le jour 0 du coureur, AAAA-MM-JJ (`aujourdhui(FUSEAU_DEFAUT)`) : le plan se construit sur CE jour,
+  /** Le jour 0 du coureur, AAAA-MM-JJ (dans son fuseau) : le plan se construit sur CE jour,
    *  pas sur l'horloge du serveur (UTC sur Vercel), qui est encore la veille entre minuit et 1 h (16/11/2026). */
   jour0?: string;
+  /** Le fuseau du coureur (`fuseauDuCoureur`) : Paris tant qu'on ne le connaît pas. */
+  fuseau?: string;
   weeksToRace: number | null;
   athleteName: string;
   vma: number | null; // VMA km/h (test enregistré ou estimée) — pour les cibles d'allure montre.
@@ -242,6 +245,9 @@ export type AthleteContext = {
      *  elle doit être prescrite RACCOURCIE, et le plan doit dire pourquoi. Sans ce
      *  drapeau, le plan afficherait une séance normale au milieu d'une semaine allégée. */
     floored: boolean;
+    /** Les signaux de RÉCUPÉRATION de la semaine (VFC en baisse, plusieurs nuits mauvaises) : combien, le budget
+     *  sans eux, et le motif. Le plan retire `retrait` APRÈS ses plafonds, qui sinon l'absorbent (21/12/2026). */
+    recup?: { retrait: number; budgetSans: number; motif: I18nText };
     /** Semaine de reprise après une course (`lib/coach/apresCourse`) : la qualité est la
      *  séance courte au seuil, annoncée comme telle. Optionnel : un contexte sérialisé
      *  avant cette version ne l'a pas. */
@@ -300,6 +306,8 @@ export type AthleteContext = {
     /** Les mêmes motifs dans les 5 langues : le plan les recopie dans le « pourquoi »
      *  des séances, qui doit être entièrement dans la langue de l'athlète. */
     reasonsAll: I18nText[];
+    /** Ce que le coach n'a PAS retenu, à dire sans en faire un motif (VFC trop peu mesurée). */
+    note?: I18nText;
     advice: string;
   };
   /** Heures minimales entre deux séances dures pour CET athlète (calculé sur son âge). */
@@ -322,6 +330,8 @@ export type AthleteContext = {
     /** Kilomètres retirés à la sortie longue par le plafond de volume d'un long arrêt (`plafondLongArretKm`),
      *  absent sinon. Ils ne redeviennent pas de la place pour une séance de qualité (`maxByVolume`, autoPlan). */
     longRunReserveKm?: number;
+    /** La sortie longue si elle tombe après J+2 : la même coupe, sans le sommeil ni la VFC du jour. */
+    longueLoin?: { km: number; motifs: I18nText[] };
   };
   /** Où l'on se situe dans le cycle : semaine allégée, affûtage, ou montée en charge. */
   cycle: { deload: boolean; taper: boolean; label: string; /** Semaine qui précède l'affûtage : pas d'allègement du bloc (09/11/2026). */ veilleAffutage?: boolean };
@@ -338,7 +348,9 @@ export type AthleteContext = {
    *  Optionnel : un contexte sérialisé avant le 09/11/2026 ne l'a pas. */
   douleursActives?: string[];
   /** Ce que la douleur a retiré au plan, comparé au même athlète sans douleur ; `null` sans douleur. */
-  effetsDouleur?: { qualiteRetiree: number; sortieLongue: { prevueKm: number; reduiteKm: number } | null; lignesDroites: boolean } | null;
+  effetsDouleur?: { qualiteRetiree: number; sortieLongue: { prevueKm: number; reduiteKm: number } | null; lignesDroites: boolean;
+    /** La même, quand la sortie longue est posée après J+2 (`volume.longueLoin`). */
+    sortieLongueLoin?: { prevueKm: number; reduiteKm: number } | null } | null;
   /** Les consignes du kinésithérapeute en vigueur, et la distance que tient leur durée maximale. */
   consignes?: (ConsignesKine & { kmMax: number | null }) | null;
   /** Dates (AAAA-MM-JJ) des sorties de course des 7 derniers jours, une par sortie : le nombre
@@ -542,8 +554,10 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // midi (`T12:00:00Z`) retiennent toute la journée ce qu'elles retenaient l'après-midi.
   // ⚠️ Un HORODATAGE (`created_at`, point de la courbe de VMA) se compare à l'instant réel,
   // `Date.now()`, jamais à `now`, qui peut être jusqu'à 24 h dans le futur.
-  const todayStr = aujourdhui(FUSEAU_DEFAUT);
-  const now = finDuJourCoureur(todayStr);
+  // Le fuseau du COUREUR (lib/time/fuseauCoureur, 21/12/2026) ; Paris tant qu'on ne le connaît pas.
+  const fuseau = await fuseauDuCoureur(sb as unknown as SupabaseClient, userId);
+  const todayStr = aujourdhui(fuseau);
+  const now = finDuJourCoureur(todayStr, fuseau);
   const [profileRes, baseRes, hrvRes, sleepRes, woRes, fbRes, painRes, shoeRes, objRes, csRes, wlRes, histRes, sleepDatesRes, hrvDatesRes, formeRes, fcMaxRes, lactateRes, planifieesRes, seancesVmaRes, footingsRes] = await Promise.all([
     sb.from("profiles").select("*").eq("id", userId).single(),
     sb.from("performance_baselines").select("*").eq("user_id", userId).order("tested_at", { ascending: false }).limit(1).single(),
@@ -677,15 +691,15 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const objectifDeclare = (objRes.data?.data ?? null) as CoachObjective | null;
   // Test de lactate en vigueur (lib/coach/lactate) : six mois au plus, sinon rien.
   const lactate: TestLactate | null = testEnVigueur(
-    ((lactateRes as { data?: { data?: TestLactate } | null } | null)?.data?.data) ?? null, aujourdhui(FUSEAU_DEFAUT));
+    ((lactateRes as { data?: { data?: TestLactate } | null } | null)?.data?.data) ?? null, todayStr);
   // ── LA SAISON (lib/coach/saison) ────────────────────────────────────────────
   // L'objectif DÉCLARÉ reste la course que l'athlète a fixée ; l'objectif VISÉ est la
   // course A la plus proche — la sienne, ou une course A du calendrier qui vient avant.
   // Une saison à deux pics se prépare ainsi l'un après l'autre.
   const planifiees = ((planifieesRes as { data?: { data?: Record<string, unknown> }[] | null } | null)?.data ?? []).map((r) => r.data ?? {});
   const saison = coursesDeSaison(objectifDeclare, planifiees);
-  const objectifDeclareEnCours = objectifEnCours(objectifDeclare, aujourdhui(FUSEAU_DEFAUT));
-  const courseA = prochaineCourseA(saison, aujourdhui(FUSEAU_DEFAUT));
+  const objectifDeclareEnCours = objectifEnCours(objectifDeclare, todayStr);
+  const courseA = prochaineCourseA(saison, todayStr);
   const objective: CoachObjective | null = courseA && !courseA.declaree
     && (!objectifDeclareEnCours || courseA.date < String(objectifDeclareEnCours.raceDate).slice(0, 10))
     // Une course du calendrier n'a pas de chrono visé : aucune allure spécifique inventée.
@@ -793,7 +807,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const weather = lecture.meteo
     ? { days: lecture.meteo.forecast, elevationM: lecture.meteo.altitude.elevationM }
     : lat != null && lon != null
-    ? await previsionsServeur(lat, lon, { fuseau: FUSEAU_DEFAUT, userId, url: "coach" })
+    ? await previsionsServeur(lat, lon, { fuseau, userId, url: "coach" })
     : { days: [], elevationM: null };
   const forecast = weather.days;
   // La FC max de la SAISON (`fcMaxSaison`) : en hiver, des zones calées sur le pic de l'été
@@ -865,7 +879,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // mesuré le 12/10/2026 sur un compte réel, les 14 mesures remontaient au 16/09
   // (un 38 ms) et donnaient « optimal » à 83 ms, juste au-dessus d'une ligne disant « 83 ms
   // pour une base de 91 → sous sa zone normale ». Deux lectures contraires, même invite.
-  const ageVfc = hrv[0] ? ecartJours(aujourdhui(FUSEAU_DEFAUT), hrv[0].date) : null;
+  const ageVfc = hrv[0] ? ecartJours(todayStr, hrv[0].date) : null;
   const state = ageVfc == null ? "inconnu (aucune VFC reçue)"
     : ageVfc > FRAICHEUR_JOURS ? `inconnu (dernière VFC il y a ${ageVfc} j)`
     : hrvLatest != null && hrvBase != null ? etatRelatif(hrvLatest, hrvBase)
@@ -880,7 +894,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // moins de 48 h de minuit UTC) retenait en journée ; la nuit, il retenait aussi celle d'avant-hier,
   // et une vieille mauvaise nuit abaissait le niveau de forme du jour 0 (relecture du 16/11/2026).
   // Date illisible : pas de nuit retenue, comme avant.
-  const freshSleep = sleep[0]?.date && (ecartJours(todayStr, String(sleep[0].date)) ?? Infinity) <= 1 ? sleep[0] : null;
+  const freshSleep = sleep[0]?.date && (ecartJours(todayStr, String(sleep[0].date)) ?? Infinity) === 0 ? sleep[0] : null;
   const lastSleepMin = freshSleep?.total_sleep_min ?? null;
 
   // Douleurs = formulaire post-séance ET espace Santé. Une déclaration se périme au
@@ -898,22 +912,18 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const { data: lignesConsignes, error: eConsignes } = await sb.from("notifications").select("data")
     .eq("user_id", userId).eq("type", TYPE_CONSIGNES).order("created_at", { ascending: false }).limit(1);
   if (estUnePanne({ error: eConsignes })) throw new Error(`Consignes du kiné illisibles : ${eConsignes?.code ?? "?"} ${eConsignes?.message ?? ""}`);
-  const consignes = consignesEnVigueur(((lignesConsignes ?? []) as { data?: unknown }[])[0]?.data, aujourdhui(FUSEAU_DEFAUT));
+  const consignes = consignesEnVigueur(((lignesConsignes ?? []) as { data?: unknown }[])[0]?.data, todayStr);
   // ── LE BILAN DU MATIN (Santé, lot 2) : celui de CE jour seulement. Une lecture en panne n'est
   //    pas « aucun bilan » : on refuse de bâtir le contexte, comme pour les consignes.
-  //    Jour de PARIS ici (le fuseau de l'athlète n'est pas connu du contexte) : la route l'écrit au
-  //    jour de l'athlète, identique hors des heures autour de minuit pour un fuseau lointain.
+  //    Le jour du COUREUR, comme la route qui l'écrit (cookie `pacevo_tz`).
   const { data: lignesBilan, error: eBilan } = await sb.from("notifications").select("data")
     .eq("user_id", userId).eq("type", TYPE_BILAN).order("created_at", { ascending: false }).limit(3);
   if (estUnePanne({ error: eBilan })) throw new Error(`Bilan du matin illisible : ${eBilan?.code ?? "?"} ${eBilan?.message ?? ""}`);
-  // Le jour de Paris, ou le LENDEMAIN : le matin d'un coureur d'Asie ou d'Océanie tombe encore la
-  //    veille à Paris (relecture du 10/11/2026). Limite assumée, faute de fuseau de l'athlète ici :
-  //    pendant SA nuit, le bilan de son matin précédent peut encore valoir « jour de Paris » ; il ne
-  //    fait qu'alléger, et le plan est recalculé dès son nouveau bilan.
-  const jourParis = aujourdhui(FUSEAU_DEFAUT);
-  const lendemainParis = (() => { const d = new Date(`${jourParis}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); })();
+  // Ou le LENDEMAIN : tant que le fuseau d'un coureur d'Asie ou d'Océanie n'est pas encore connu du
+  //    serveur (compté à l'heure de Paris), son matin tombe la veille ici (relecture du 10/11/2026).
+  const lendemain = (() => { const d = new Date(`${todayStr}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); })();
   const lignesB = (lignesBilan ?? []) as { data?: unknown }[];
-  const bilan = bilanDuJour(lignesB, lendemainParis) ?? bilanDuJour(lignesB, jourParis);
+  const bilan = bilanDuJour(lignesB, lendemain) ?? bilanDuJour(lignesB, todayStr);
   const effetDuBilan = effetBilan(bilan);
   // ── LE QUESTIONNAIRE D'APTITUDE (lot 3) : une panne n'est pas « rien à signaler ».
   const { data: lignesApt, error: eApt } = await sb.from("notifications").select("data")
@@ -923,7 +933,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const MOT_DOULEUR_PIRE = "en aggravation selon l'athlète";
   const declaredPains = libellesActifs(
     ((painRes.data ?? []) as { id?: string; data: Douleur | null }[]).map((n) => ({ ...(n.data ?? {}), id: n.id })),
-    aujourdhui(FUSEAU_DEFAUT),
+    todayStr,
     { mieux: "en amélioration selon l'athlète", pire: MOT_DOULEUR_PIRE },
   );
   /** Une douleur encore active que le coureur déclare « pire » (lue par le plancher de la reprise). */
@@ -933,7 +943,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Désormais : 14 jours, « c'est passé » (Santé), ou un « Aucune douleur » plus récent
   // (lib/health/douleursSeance).
   const pains = [...new Set([
-    ...douleursDeSeance(feedback.map((f) => f.data ?? {}), aujourdhui(FUSEAU_DEFAUT)).map((d) => d.zone),
+    ...douleursDeSeance(feedback.map((f) => f.data ?? {}), todayStr).map((d) => d.zone),
     ...declaredPains,
   ])];
   const lastRpe = feedback[0]?.data?.rpe ?? null;
@@ -1192,10 +1202,15 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const efR = easyEF(0, 21), efP = easyEF(21, 42);
   const efGap = runs.slice(0, 20).some(w => w.gap_min_km != null);
   const efTrend = efR != null && efP != null ? `${efR > efP * 1.02 ? "↑ en hausse (plus efficace à FC égale → tu progresses)" : efR < efP * 0.98 ? "↓ en baisse (fatigue/forme à surveiller)" : "→ stable"}${efGap ? " [calculé sur l\u2019allure AJUSTÉE AU DÉNIVELÉ, donc comparable entre plat et montagne]" : ""}` : null;
-  // VFC : moyenne 7 j vs 7 j précédents.
-  const hrvAvg = (from: number, to: number) => { const v = hrv.filter(h => { const age = now - new Date(h.date).getTime(); return age > from * 86400000 && age <= to * 86400000 && h.hrv_ms != null; }).map(h => h.hrv_ms!); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  const hrv7 = hrvAvg(0, 7), hrv7p = hrvAvg(7, 14);
-  const hrvWeekTrend = hrv7 != null && hrv7p != null ? (hrv7 > hrv7p * 1.03 ? "↑ en hausse (bonne adaptation)" : hrv7 < hrv7p * 0.97 ? "↓ en baisse (fatigue accumulée)" : "→ stable") : null;
+  // VFC : 7 derniers jours contre les 21 d'avant, sur assez de mesures (lib/coach/recuperation, 21/12/2026).
+  const badNight = nuitDegradee(freshSleep);
+  const jourNuits = jourDesNuits(sleep, todayStr);
+  const dette = detteSommeil(sleep, jourNuits);
+  const nuitsMauvaises = nuitsRepetees(sleep, jourNuits);
+  const sommeilSemaine = !!dette || nuitsMauvaises;
+  const tendance = tendanceVfc(hrv, todayStr, badNight || sommeilSemaine);
+  const hrvWeekTrend = tendance.sens == null ? null
+    : { hausse: "↑ en hausse (bonne adaptation)", baisse: "↓ en baisse (fatigue accumulée)", stable: "→ stable" }[tendance.sens];
   // Monotonie (Foster) — uniformité de la charge sur 7 j (>2 = risque surcharge/maladie).
   const dailyTss = Array.from({ length: 7 }, (_, i) => { const d = new Date(now - i * 86400000).toISOString().slice(0, 10); return workouts.filter(w => String(w.date).slice(0, 10) === d).reduce((s, w) => s + estimateTSS(w), 0); });
   const tMean = dailyTss.reduce((a, b) => a + b, 0) / 7;
@@ -1550,7 +1565,6 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // SOMMEIL : une nuit courte dégrade la tolérance à l'intensité AVANT de se voir sur la VFC.
   // On ne compte que la nuit dernière si la montre a été portée (sinon la donnée est absente,
   // pas mauvaise) — un score bas OU moins de 6 h coûtent une séance dure.
-  const badNight = !!freshSleep && ((freshSleep.sleep_score != null && freshSleep.sleep_score < 60) || (lastSleepMin != null && lastSleepMin < 360));
   // DETTE : la règle ci-dessus ne regarde qu'UNE nuit. 3 h 23 puis 5 h 13 puis 6 h 51 se
   // termine sur une nuit « correcte » — rien ne s'allumait alors qu'il manque 4,4 h.
   // Un vide de plusieurs semaines dans TOUTES les sources à la fois ne dit pas ce qui
@@ -1562,7 +1576,6 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     ...((hrvDatesRes.data ?? []) as { date: string }[]).map((r) => String(r.date)),
   ];
   const lacune = plusLongueLacune(datesConnues, iso190(), todayStr);
-  const dette = detteSommeil(sleep, todayStr);
   // CHUTE AIGUË : la tendance 7 j vs 7 j ne bouge presque pas pour une seule mauvaise
   // matinée. Le 17/06, VFC à 76 pour une base à 103, et la tendance était EN HAUSSE.
   const vfcAigue = chuteVfc(hrv, todayStr);
@@ -1696,7 +1709,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     if (!repriseVolumeLongue) return 0;
     const dernierJour = decaleJour(todayStr, -joursDepuisLAvantArret(repriseVolumeLongue));
     const avant = sortiesPourArret(histRuns, runs).filter((w) => String(w.date ?? "").slice(0, 10) <= dernierJour);
-    return robustWeeklyKm(avant, finDuJourCoureur(dernierJour), 8)?.km ?? 0;
+    return robustWeeklyKm(avant, finDuJourCoureur(dernierJour, fuseau), 8)?.km ?? 0;
   })();
   /** Plafond de volume, après un arrêt de plus de 28 jours, de la semaine qui commence dans `dansJours` jours (Infinity sinon). */
   const plafondLongArretKm = (dansJours = 0) => {
@@ -1838,10 +1851,10 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // Ce qu'on a VU, pas ce qui a été déclaré : le budget de qualité ne peut pas
     // dépasser ce que l'historique observé justifie.
     seancesRecentes: runs.filter(w => now - new Date(String(w.date) + "T12:00:00Z").getTime() <= 28 * 86400000).length,
-    hrvDown: !!hrvWeekTrend?.startsWith("↓"),
-    hrvUp: !!hrvWeekTrend?.startsWith("↑"),
-    badNight,
-    badNightLabel: `${freshSleep?.sleep_score ?? "?"}/100${lastSleepMin ? `, ${Math.floor(lastSleepMin / 60)}h${String(lastSleepMin % 60).padStart(2, "0")}` : ""}`,
+    hrvDown: tendance.sens === "baisse",
+    // Une VFC qui chute ce matin interdit d'effacer l'alerte de charge, même si la semaine monte.
+    hrvUp: tendance.sens === "hausse" && !vfcAigue,
+    badNight, sommeilSemaine,
     acr: load.acr, tsb: load.tsb,
     rpeHigh, rpeAvg,
     hardTimePct, fadeSec: fade, plateau, noMaxEffort, sansIntensite, runYears,
@@ -1863,6 +1876,10 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Marche de sortie d'un long arrêt : deux séances de qualité au plus, course B ou C comprise.
   const qBudget = Math.max(0, Math.min(qb.qBudget, marcheSortie ? 2 : Infinity) - (secondaireActive ? 1 : 0));
   const { structuralQBudget, easeReasons, expCapped, expCap } = qb;
+  // Ce que la VFC et les nuits retirent à la semaine, compté en SIGNAUX : un plafond (expérience, volume,
+  // fréquence) absorbait la déduction, et 11 h de dette de sommeil ne changeaient rien au plan.
+  const retraitRecup = (entreeQualite.hrvDown ? 1 : 0) + (sommeilSemaine ? 1 : 0);
+  const budgetSansRecup = Math.max(0, Math.min(computeQualityBudget({ ...entreeQualite, hrvDown: false, sommeilSemaine: false }).qBudget, marcheSortie ? 2 : Infinity) - (secondaireActive ? 1 : 0));
 
   // ── VERDICT DE FRAÎCHEUR DU JOUR — calculé, pas laissé à l'appréciation de l'IA ──
   // Un modèle de langage a tendance à « sentir » l'état de forme au fil du texte ; ici on
@@ -1961,15 +1978,22 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   if (load.tsb < -30) loadFlag(tr((l) => MOTIF_T[l].tsbProfond(nLoc(load.tsb, l), crossBlame(l))));
   // La contradiction est un CONSTAT, pas un signal négatif : elle est affichée à part.
   for (const n of qb.notesAll) orangeFlags.push(n);
-  if (hrvWeekTrend?.startsWith("↓") && badNight) redFlags.push(tr((l) => MOTIF_T[l].vfcEtNuit));
-  if (hrvWeekTrend?.startsWith("↓")) orangeFlags.push(tr((l) => MOTIF_T[l].vfcBasse));
-  if (badNight) orangeFlags.push(tr((l) => MOTIF_T[l].sommeilDegrade(String(freshSleep?.sleep_score ?? "?"))));
-  if (dette) orangeFlags.push(tr((l) => MOTIF_T[l].detteSommeil(dureeLoc(dette.manqueMin, l), nRaw(dette.nuits, l))));
+  // Les signaux de sommeil et de VFC, reconnus plus bas pour la sortie longue lointaine.
+  const motifsRecup: I18nText[] = [];
+  const recupSignal = (m: I18nText) => { motifsRecup.push(m); return m; };
+  if (tendance.sens === "baisse" && (badNight || sommeilSemaine)) redFlags.push(recupSignal(tr((l) => MOTIF_T[l].vfcEtNuit)));
+  if (tendance.sens === "baisse") orangeFlags.push(recupSignal(tr((l) => MOTIF_T[l].vfcBasse)));
+  if (badNight) orangeFlags.push(recupSignal(tr((l) => MOTIF_T[l].sommeilDegrade(String(freshSleep?.sleep_score ?? "?")))));
+  if (dette) orangeFlags.push(recupSignal(tr((l) => MOTIF_T[l].detteSommeil(dureeLoc(dette.manqueMin, l), nRaw(dette.nuits, l)))));
+  else if (nuitsMauvaises) orangeFlags.push(recupSignal(tr((l) => MOTIF_T[l].nuitsMauvaises)));
+  // Dite à part, jamais parmi les motifs : elle finirait en « séance raccourcie : VFC trop peu mesurée ».
+  const noteVfc = tendance.sens == null && tendance.recentes > 0
+    ? tr((l) => MOTIF_T[l].vfcTropPeu(nRaw(tendance.recentes, l), nRaw(tendance.reference, l))) : null;
   // Seule, la chute aiguë vaut un avertissement ; confirmée par le sommeil, c'est le
   // double signal qui coûte la séance dure.
   if (vfcAigue) {
-    const motif = tr((l) => MOTIF_T[l].vfcChute(`-${nRaw(vfcAigue.chutePct, l)} %`, nRaw(vfcAigue.valeur, l), nRaw(vfcAigue.base, l)));
-    if (badNight || dette) redFlags.push(motif); else orangeFlags.push(motif);
+    const motif = recupSignal(tr((l) => MOTIF_T[l].vfcChute(`-${nRaw(vfcAigue.chutePct, l)} %`, nRaw(vfcAigue.valeur, l), nRaw(vfcAigue.base, l))));
+    if (badNight || sommeilSemaine) redFlags.push(motif); else orangeFlags.push(motif);
   }
   if (load.acr > 1.5 && load.acr <= 1.8) orangeFlags.push(tr((l) => MOTIF_T[l].chargeAigue(nLoc(load.acr, l, 1))));
   if (monotony > 2) orangeFlags.push(tr((l) => MOTIF_T[l].monotonie(nRaw(monotony, l))));
@@ -1978,7 +2002,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // Niveau calculé UNE seule fois : il alimente à la fois le prompt de l'IA et le bandeau
   // affiché au coach — les deux ne peuvent donc pas diverger.
   const readyLevel: "vert" | "jaune" | "orange" | "rouge" =
-    redFlags.length ? "rouge" : orangeFlags.length >= 2 ? "orange" : orangeFlags.length === 1 ? "jaune" : "vert";
+    // Une mauvaise nuit, ou plusieurs, allège À ELLE SEULE la séance dure du jour (règle du 21/12/2026).
+    redFlags.length ? "rouge" : orangeFlags.length >= 2 || badNight || sommeilSemaine ? "orange" : orangeFlags.length === 1 ? "jaune" : "vert";
   const READY = {
     rouge: { badge: "🔴 ROUGE", rule: "AUCUNE intensité aujourd'hui. Footing très facile, croisé sans impact ou repos complet — et dis-lui POURQUOI sans dramatiser. Reporter une séance dure de 24-48 h ne coûte rien ; la faire dans cet état coûte des semaines." },
     orange: { badge: "🟠 ORANGE", rule: "Séance allégée : garde la qualité SI elle était prévue mais coupe le volume du corps de séance d'environ un tiers, ou bascule sur du footing. Réévalue demain." },
@@ -2878,6 +2903,14 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // compter son motif ici la raccourcissait une seconde fois.
   const motifsAllegement = easeReasons.filter((r) => r !== recupMotif?.fr).length;
   const longRunEase = readyLevel === "rouge" ? 0.6 : readyLevel === "orange" ? 0.8 : motifsAllegement ? 0.85 : 1;
+  // ⚠️ LE SOMMEIL ET LA VFC D'AUJOURD'HUI NE RACCOURCISSENT PAS UNE SORTIE LONGUE DANS SIX JOURS
+  // (21/12/2026) : ils auront changé d'ici là, et le plan se refait chaque jour. La même coupe est donc
+  // aussi calculée SANS eux ; le plan prend celle-ci quand la sortie longue tombe après J+2.
+  // Charge, douleur, ressenti et décrochage, qui durent, comptent dans les deux.
+  const signauxRecup = new Set<I18nText>(motifsRecup);
+  const rougesDurables = redFlags.filter((f) => !signauxRecup.has(f)), orangesDurables = orangeFlags.filter((f) => !signauxRecup.has(f));
+  const allegementsDurables = easeReasons.filter((r) => r !== recupMotif?.fr && r !== MOTIF_VFC && r !== MOTIF_SOMMEIL).length;
+  const longRunEaseLoin = rougesDurables.length ? 0.6 : orangesDurables.length >= 2 ? 0.8 : allegementsDurables ? 0.85 : 1;
   // Une durée maximale donnée par le kinésithérapeute plafonne la sortie longue (et donc les
   // footings, bornés à 85 % d'elle) : la distance que tient cette durée à l'allure facile.
   const kmConsigne = consignes?.dureeMaxMin != null ? kmPourDuree(consignes.dureeMaxMin, allureCalcul) : null;
@@ -3032,6 +3065,9 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       }, ...macroPlan.slice(1)]
     : macroPlan;
   const longRunEased = !longueRetiree && longRunKm < longRunPlanned;
+  // Jamais pendant la reprise d'un arrêt : ses semaines sont dimensionnées sur la distance de près.
+  const loinBrut = Math.max(4, Math.round(longRunPlanned * longRunEaseLoin));
+  const longueLoinKm = longueRetiree || enRepriseArret ? longRunKm : kmConsigne != null ? Math.min(loinBrut, kmConsigne) : loinBrut;
   // CE QUE LA DOULEUR A CHANGÉ, pour l'écran Santé (« ton coach a retiré… ») : comparé au même
   // athlète SANS douleur, jamais déduit du texte du plan. Relecture du 10/11 : la sortie longue
   // était attribuée à la douleur même quand la fatigue ou la VFC la réduisaient. La douleur
@@ -3039,12 +3075,16 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // signalée ») : on les retire et on recalcule la même coupe.
   const effetsDouleur = pains.length ? (() => {
     const rougesSansDouleur = redFlags.length - 1;
-    const niveauSansDouleur = rougesSansDouleur > 0 ? "rouge" : orangeFlags.length >= 2 ? "orange" : orangeFlags.length === 1 ? "jaune" : "vert";
+    const niveauSansDouleur = rougesSansDouleur > 0 ? "rouge" : orangeFlags.length >= 2 || badNight || sommeilSemaine ? "orange" : orangeFlags.length === 1 ? "jaune" : "vert";
     const motifsSansDouleur = easeReasons.filter((r) => r !== recupMotif?.fr && r !== "douleur signalée").length;
     const coupeSansDouleur = niveauSansDouleur === "rouge" ? 0.6 : niveauSansDouleur === "orange" ? 0.8 : motifsSansDouleur ? 0.85 : 1;
     const longueSansDouleurBrut = Math.max(4, Math.round(longRunPlanned * coupeSansDouleur));
     const longueSansDouleur = kmConsigne != null ? Math.min(longueSansDouleurBrut, kmConsigne) : longueSansDouleurBrut;
+    // La même comparaison pour une sortie longue posée après J+2 (`longueLoin`).
+    const coupeLoin = rougesDurables.length > 1 ? 0.6 : orangesDurables.length >= 2 ? 0.8 : allegementsDurables > 1 ? 0.85 : 1;
+    const loinSansDouleur = Math.min(Math.max(4, Math.round(longRunPlanned * coupeLoin)), kmConsigne ?? Infinity);
     return {
+      sortieLongueLoin: longueLoinKm > longRunKm && longueLoinKm < loinSansDouleur ? { prevueKm: loinSansDouleur, reduiteKm: longueLoinKm } : null,
       qualiteRetiree: Math.max(0, computeQualityBudget({ ...entreeQualite, pains: [] }).qBudget - qb.qBudget),
       // Une sortie longue retirée par la REPRISE n'est pas une sortie longue réduite par la douleur.
       sortieLongue: !longueRetiree && longRunKm < longueSansDouleur ? { prevueKm: longueSansDouleur, reduiteKm: longRunKm } : null,
@@ -3058,7 +3098,9 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // « 30 à 60 g de glucides par heure » est un intervalle de manuel : il ne dit pas
   // à CET athlète quoi emporter samedi. On le calcule sur la durée réelle de sa sortie
   // longue, sa masse et la température prévue ce jour-là.
-  const longRunMin = vma && longRunKm ? Math.round((longRunKm / (vma * 0.70)) * 60) : null;
+  // La sortie longue se pose d'abord le dimanche : au-delà de J+2, c'est `longueLoin` que le plan prend.
+  const kmAnnonces = (7 - new Date(`${todayStr}T12:00:00Z`).getUTCDay()) % 7 > 2 ? longueLoinKm : longRunKm;
+  const longRunMin = vma && kmAnnonces ? Math.round((kmAnnonces / (vma * 0.70)) * 60) : null;
   const weightKg = num(p?.weight_kg);
   // Météo du jour de sortie longue : le prochain samedi ou dimanche de la fenêtre.
   function ctx0Forecast(_km: number): DayWeather | undefined {
@@ -3237,7 +3279,7 @@ ${cadre.avisMedical ? "- Questionnaire d'aptitude : une situation cochée demand
 FORME & RÉCUPÉRATION (aujourd'hui)
 - État physiologique (dernière VFC face à SA base, zone normale ± 6 %) : ${state}
 - VFC (${precisionMetrique(metriqueVfc)}) : ${hrvLatest ?? "?"} ms (base 14j ${hrvBase ?? "?"} ms → ${hrvTrend})
-- Sommeil : ${freshSleep ? `${freshSleep.sleep_score ?? "?"}/100 cette nuit${lastSleepMin ? ` (${Math.floor(lastSleepMin / 60)}h${String(lastSleepMin % 60).padStart(2, "0")})` : ""}` : "montre non portée la nuit dernière (donnée ignorée)"} · moyenne 7j ${sleepAvg ?? "?"}/100
+- Sommeil : ${freshSleep ? `${freshSleep.sleep_score ?? "?"}/100 cette nuit${lastSleepMin ? ` (${Math.floor(lastSleepMin / 60)}h${String(lastSleepMin % 60).padStart(2, "0")})` : ""}` : "nuit dernière pas reçue de la montre (n'en conclus rien)"} · moyenne 7j ${sleepAvg ?? "?"}/100
 
 CHARGE (des faits, pas des objectifs)
 - Volume : ${Math.round(weekKm)} km COURUS cette semaine · ~${Math.round(avg4wkKm)} km/sem (moy. 4 sem.)${sansSeance || !sorties ? "" : `
@@ -3355,12 +3397,12 @@ ${bestLine ? `- 🏅 MEILLEURS EFFORTS RÉELS (42 j) : ${bestLine}\n` : ""}${lim
     + `Départ en négative split : c'est ce qui produit le plus de records, et ça se RÉPÈTE à l'entraînement — `
     + `${daysToRace > 14 ? "programme une SIMULATION à J-10/J-14 : 60-70 % de la distance à l'allure cible, mêmes chaussures, même petit-déjeuner, même heure." : "la simulation est passée : plus rien de nouveau d'ici le départ, on ne teste plus, on répète."} `
     + `Échauffement le jour J : ${objective.distanceKm <= 10 ? "20 min footing + gammes + 4-5 lignes droites, fini 10 min avant le départ" : "15 min footing léger + 3 lignes droites, on garde le carburant"}.\n`;
-})()}${nutrition ? `- 🍫 NUTRITION DE SA SORTIE LONGUE (${Math.round(nutrition.longRunMin / 60)} h ~${longRunKm} km${nutrition.tempC != null ? `, ${Math.round(nutrition.tempC)} °C prévus` : ""}) : ${nutrition.preRun ? `${nutrition.preRun} g de glucides 2-3 h avant, ` : ""}puis ${nutrition.carbsPerH} g/h À PARTIR DE LA 1re HEURE (soit ~${nutrition.carbsTotal} g sur la sortie, ~${Math.max(1, Math.round(nutrition.carbsTotal / 25))} gels ou équivalent), et ${nutrition.mlPerH} ml/h de boisson à ~${nutrition.sodium} mg/L de sodium. Donne-lui CES chiffres, pas une fourchette — et rappelle-lui de les TESTER à l'entraînement, jamais le jour J.\n` : ""}${shoeLines.length ? `- 👟 USURE DES CHAUSSURES : ${shoeLines.join(" · ")}\n` : ""}${plateau ? `- 🛑 PLATEAU DÉTECTÉ : sa capacité stagne (${vmaSlopePerWeek} km/h/sem sur ${Math.round((curvePts[curvePts.length - 1].t - curvePts[0].t) / 86400000)} j) ALORS QUE sa charge monte. N'AJOUTE PAS de volume ni de séances : c'est le réflexe qui blesse. CHANGE le stimulus — format de séance inédit, côtes, force, technique de foulée — ou impose une vraie semaine de décharge. Explique-lui pourquoi.\n` : vmaSlopePerWeek != null ? `- 📈 TRAJECTOIRE DE CAPACITÉ : ${vmaSlopePerWeek > 0 ? "+" : ""}${vmaSlopePerWeek} km/h de VMA par semaine sur ses efforts mesurés.\n` : ""}${vrLine ? `- 🦵 ÉCONOMIE DE COURSE (ratio vertical, ${vr!.n} séances) : ${vrLine}\n` : ""}${thresholdPace ? `- 🧊 ALLURE SOUS-SEUIL : ${subPace}/km — c'est ICI que se fait le VOLUME au seuil (méthode norvégienne, Bakken : 0,4 à 0,8 mmol sous le seuil). Une allure qu'il doit pouvoir répéter le lendemain. Les blocs LONGS s'y tiennent ; seules les fractions COURTES touchent le seuil réel. Beaucoup de volume sous-seuil DÉPLACE le seuil ; peu de volume AU seuil ne fait que fatiguer.\n` : ""}${lactate ? `- 🧪 TEST DE LACTATE du ${lactate.date} : seuil 1 (aérobie) ${fmtAllure(lactate.lt1.allureSec)}/km${lactate.lt1.fc ? ` à ${lactate.lt1.fc} bpm` : ""}, seuil 2 ${fmtAllure(lactate.lt2.allureSec)}/km${lactate.lt2.fc ? ` à ${lactate.lt2.fc} bpm` : ""}. Ce sont des seuils MESURÉS : les allures de seuil et de footing en découlent, ne les recalcule pas depuis la VMA.\n` : ""}${thresholdPace ? `- 🎯 ALLURE SEUIL **MESURÉE** : ${thresholdPace}/km (${lactate ? `seuil 2 du test de lactate du ${lactate.date}` : `vitesse critique ${(csMs! * 3.6).toFixed(2)} km/h, ajustée sur ses efforts réels`})${!lactate && pc?.dPrime ? ` · réserve anaérobie D' ${pc.dPrime} m` : ""}. UTILISE CETTE VALEUR pour les séances au seuil plutôt qu'un pourcentage de VMA estimée.\n` : ""}${qeLine ? `- 🔍 EXÉCUTION DE SA DERNIÈRE QUALITÉ : ${qeLine}${faded ? " → il a DÉCROCHÉ : la prochaine série doit être plus courte ou plus lente, pas plus dure. Ne répète pas la même erreur." : fade != null && fade <= -6 ? " → il a ACCÉLÉRÉ en fin de série : il en avait sous le pied, tu peux durcir (allure ou volume, pas les deux)." : ""}\n` : ""}- Repères physio : seuil lactique ~${thresholdPace ?? (vma ? paceAt(86) : "?")}/km · vitesse critique ~${vma ? r1(vma * 0.90) : "?"} km/h (${vma ? paceAt(90) : "?"}/km) · VO2max estimé ~${vo2 ?? "?"} ml/kg/min
+})()}${nutrition ? `- 🍫 NUTRITION DE SA SORTIE LONGUE (${Math.round(nutrition.longRunMin / 60)} h ~${kmAnnonces} km${nutrition.tempC != null ? `, ${Math.round(nutrition.tempC)} °C prévus` : ""}) : ${nutrition.preRun ? `${nutrition.preRun} g de glucides 2-3 h avant, ` : ""}puis ${nutrition.carbsPerH} g/h À PARTIR DE LA 1re HEURE (soit ~${nutrition.carbsTotal} g sur la sortie, ~${Math.max(1, Math.round(nutrition.carbsTotal / 25))} gels ou équivalent), et ${nutrition.mlPerH} ml/h de boisson à ~${nutrition.sodium} mg/L de sodium. Donne-lui CES chiffres, pas une fourchette — et rappelle-lui de les TESTER à l'entraînement, jamais le jour J.\n` : ""}${shoeLines.length ? `- 👟 USURE DES CHAUSSURES : ${shoeLines.join(" · ")}\n` : ""}${plateau ? `- 🛑 PLATEAU DÉTECTÉ : sa capacité stagne (${vmaSlopePerWeek} km/h/sem sur ${Math.round((curvePts[curvePts.length - 1].t - curvePts[0].t) / 86400000)} j) ALORS QUE sa charge monte. N'AJOUTE PAS de volume ni de séances : c'est le réflexe qui blesse. CHANGE le stimulus — format de séance inédit, côtes, force, technique de foulée — ou impose une vraie semaine de décharge. Explique-lui pourquoi.\n` : vmaSlopePerWeek != null ? `- 📈 TRAJECTOIRE DE CAPACITÉ : ${vmaSlopePerWeek > 0 ? "+" : ""}${vmaSlopePerWeek} km/h de VMA par semaine sur ses efforts mesurés.\n` : ""}${vrLine ? `- 🦵 ÉCONOMIE DE COURSE (ratio vertical, ${vr!.n} séances) : ${vrLine}\n` : ""}${thresholdPace ? `- 🧊 ALLURE SOUS-SEUIL : ${subPace}/km — c'est ICI que se fait le VOLUME au seuil (méthode norvégienne, Bakken : 0,4 à 0,8 mmol sous le seuil). Une allure qu'il doit pouvoir répéter le lendemain. Les blocs LONGS s'y tiennent ; seules les fractions COURTES touchent le seuil réel. Beaucoup de volume sous-seuil DÉPLACE le seuil ; peu de volume AU seuil ne fait que fatiguer.\n` : ""}${lactate ? `- 🧪 TEST DE LACTATE du ${lactate.date} : seuil 1 (aérobie) ${fmtAllure(lactate.lt1.allureSec)}/km${lactate.lt1.fc ? ` à ${lactate.lt1.fc} bpm` : ""}, seuil 2 ${fmtAllure(lactate.lt2.allureSec)}/km${lactate.lt2.fc ? ` à ${lactate.lt2.fc} bpm` : ""}. Ce sont des seuils MESURÉS : les allures de seuil et de footing en découlent, ne les recalcule pas depuis la VMA.\n` : ""}${thresholdPace ? `- 🎯 ALLURE SEUIL **MESURÉE** : ${thresholdPace}/km (${lactate ? `seuil 2 du test de lactate du ${lactate.date}` : `vitesse critique ${(csMs! * 3.6).toFixed(2)} km/h, ajustée sur ses efforts réels`})${!lactate && pc?.dPrime ? ` · réserve anaérobie D' ${pc.dPrime} m` : ""}. UTILISE CETTE VALEUR pour les séances au seuil plutôt qu'un pourcentage de VMA estimée.\n` : ""}${qeLine ? `- 🔍 EXÉCUTION DE SA DERNIÈRE QUALITÉ : ${qeLine}${faded ? " → il a DÉCROCHÉ : la prochaine série doit être plus courte ou plus lente, pas plus dure. Ne répète pas la même erreur." : fade != null && fade <= -6 ? " → il a ACCÉLÉRÉ en fin de série : il en avait sous le pied, tu peux durcir (allure ou volume, pas les deux)." : ""}\n` : ""}- Repères physio : seuil lactique ~${thresholdPace ?? (vma ? paceAt(86) : "?")}/km · vitesse critique ~${vma ? r1(vma * 0.90) : "?"} km/h (${vma ? paceAt(90) : "?"}/km) · VO2max estimé ~${vo2 ?? "?"} ml/kg/min
 
 FORME & RÉCUPÉRATION (aujourd'hui)
 - État physiologique (dernière VFC face à SA base, zone normale ± 6 %) : ${state}
 - VFC (${precisionMetrique(metriqueVfc)}) : ${hrvLatest ?? "?"} ms (base 14j ${hrvBase ?? "?"} ms → ${hrvTrend})
-- Sommeil : ${freshSleep ? `${freshSleep.sleep_score ?? "?"}/100 cette nuit${lastSleepMin ? ` (${Math.floor(lastSleepMin / 60)}h${String(lastSleepMin % 60).padStart(2, "0")})` : ""}` : "montre non portée la nuit dernière (donnée ignorée)"} · moyenne 7j ${sleepAvg ?? "?"}/100
+- Sommeil : ${freshSleep ? `${freshSleep.sleep_score ?? "?"}/100 cette nuit${lastSleepMin ? ` (${Math.floor(lastSleepMin / 60)}h${String(lastSleepMin % 60).padStart(2, "0")})` : ""}` : "nuit dernière pas reçue de la montre (n'en conclus rien)"} · moyenne 7j ${sleepAvg ?? "?"}/100
 
 CHARGE D'ENTRAÎNEMENT
 ${demonstratedKm ? `- 📈 CAPACITÉ DÉJÀ DÉMONTRÉE : ${demonstratedKm} km/semaine tenus sur ses meilleures semaines des 6 derniers mois. Son système musculo-tendineux CONNAÎT ce volume — il y reviendra bien plus vite qu'il n'y est monté la première fois. Ne le traite pas comme un débutant sous prétexte que ses dernières semaines sont basses ; mais ne t'en sers pas non plus pour justifier une charge élevée AUJOURD'HUI : c'est la fraîcheur du moment qui en décide.\n` : ""}- Volume : ${Math.round(weekKm)} km COURUS cette semaine${cross.label ? ` (+ ${fmtMinutes(cross.minutes)} d'AUTRES SPORTS, ${cross.tss} TSS = ${cross.sharePct} % de sa charge : ${cross.label}${cross.impactMinutes > 0 ? ` — dont ${fmtMinutes(cross.impactMinutes)} avec impact sur les jambes, qui s'ajoutent à l'usure de la course` : " — sans impact sur les jambes : ça fatigue le cardio, pas les tendons"}. Ça compte dans la charge, mais ce N'EST PAS du volume de course : ne dimensionne AUCUNE séance dessus)` : ""} · ~${Math.round(avg4wkKm)} km/sem (moy. 4 sem.)
@@ -3376,7 +3418,7 @@ ${pains.length ? `- ⚠️ DOULEUR(S) SIGNALÉE(S) par l'athlète (zone précise
 
 ANALYSE APPROFONDIE (croise tous ces facteurs)
 - VO2max estimé : ${vo2 ?? "?"} ml/kg/min${efTrend ? ` · efficacité aérobie ${efTrend}` : ""}
-- Tendance VFC (7j vs 7j) : ${hrvWeekTrend ?? "n/c"}
+- Tendance VFC (7 j contre les 21 j d'avant) : ${hrvWeekTrend ?? `non lisible (${tendance.recentes} mesure(s) sur 7 j, il en faut ${VFC_RECENTES_MIN} ; ${tendance.reference} avant, il en faut ${VFC_REFERENCE_MIN}) : n'en conclus rien`}
 - Monotonie de charge : ${monotony}${monotony > 2 ? " ⚠️ trop uniforme → varie l'intensité (risque surcharge/maladie)" : " (ok)"}
 - Forme de course : ${[cadence ? `cadence ${cadence} spm` : null, stride ? `foulée ${stride} m` : null, vosc ? `oscillation ${vosc} cm` : null, gct ? `contact sol ${gct} ms` : null, power ? `puissance ${power} W` : null, decoupling != null ? `dérive cardiaque ${decoupling}%${decoupling > 5 ? " (>5 % → endurance à renforcer)" : ""}` : null].filter(Boolean).join(" · ") || "n/c"}
 - Sommeil détaillé : ${[deepPct != null ? `profond ${deepPct}%` : null, remPct != null ? `REM ${remPct}%` : null, sl?.body_battery_end != null ? `énergie ${sl.body_battery_end}/100` : null, sl?.respiration_rate != null ? `respiration ${sl.respiration_rate}/min` : null].filter(Boolean).join(" · ") || "n/c"}
@@ -3476,7 +3518,7 @@ ${catalog}`;
   })();
 
   return {
-    text, objective, daysToRace, weeksToRace, jour0: todayStr, athleteName: String(p?.full_name ?? "Athlète"), vma,
+    text, objective, daysToRace, weeksToRace, jour0: todayStr, fuseau, athleteName: String(p?.full_name ?? "Athlète"), vma,
     predictionObjectifSec: objective && vma && objective.distanceKm > 0
       // Le socle de la CARTE des prédictions (`socleDesSeances`, relecture du 21/12/2026) : avec les chronos
       // déjà courus (`realises`), plancher de la prédiction ; sans eux, la courbe s'écartait de la carte.
@@ -3488,6 +3530,7 @@ ${catalog}`;
       // Pendant une reprise après un arrêt, la séance est DÉJÀ écrite courte (`doseReduite`) : la dire
       // « sauvée par le plancher » la couperait une seconde fois, sous un texte qui parle de charge.
       qBudget: qBudgetDuPlan, quality: chosenDuPlan, easyPace: easyPaceCorrige, eased: easeReasons.length > 0, floored: qb.floored && qualiteReprise == null,
+      ...(retraitRecup > 0 && motifsRecup.length ? { recup: { retrait: retraitRecup, budgetSans: footingsSeuls ? 0 : Math.min(budgetSansRecup, qualitesTenables), motif: motifsRecup[0] } } : {}),
       // La reprise après une course : séance marquée comme telle, et jamais avant son jour.
       // Et jamais avant le jour que fixe la reprise après un arrêt (`qualitePendantReprise`).
       reprise: repriseCetteSemaine && qBudget > 0,
@@ -3517,13 +3560,16 @@ ${catalog}`;
       // Les mêmes motifs dans les 5 langues, pour le « pourquoi » des séances.
       reasonsAll: [...redFlags, ...orangeFlags, ...motifsInfo, ...(doubleSeuilSuspendu ? [tr((l) => DOUBLE_T[l].seuilSuspendu)] : [])],
       advice: readinessRule,
+      ...(noteVfc ? { note: noteVfc } : {}),
     },
     hardGapHours: hardGapH,
     easyPace: easyPaceCorrige,
     allureCalcul,
     lastHardDaysAgo,
     qualiteRecente,
-    volume: { weekKm: Math.round(weekKm), avg4wkKm: Math.round(avg4wkKm), targetKm, longRunKm, longRunPlanned, longRunEased, ...(longRunReserveKm > 0 ? { longRunReserveKm } : {}) },
+    volume: { weekKm: Math.round(weekKm), avg4wkKm: Math.round(avg4wkKm), targetKm, longRunKm, longRunPlanned, longRunEased,
+      ...(longueLoinKm > longRunKm ? { longueLoin: { km: longueLoinKm, motifs: [...rougesDurables, ...orangesDurables] } } : {}),
+      ...(longRunReserveKm > 0 ? { longRunReserveKm } : {}) },
     cycle: { deload, taper, label: cycleLabel, veilleAffutage },
     skippedWeekdays,
     noHistory,
@@ -3550,7 +3596,7 @@ ${catalog}`;
     malaiseApresEffort,
     cadreSante: cadre,
     sortiesRecentes: (() => {
-      const jour = aujourdhui(FUSEAU_DEFAUT);
+      const jour = todayStr;
       const d = new Date(`${jour}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 7);
       const depuis = d.toISOString().slice(0, 10);
       return workouts.filter((w) => isRun(w.sport)).map((w) => String(w.date).slice(0, 10)).filter((x) => x >= depuis && x <= jour);

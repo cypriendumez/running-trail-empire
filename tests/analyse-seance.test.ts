@@ -34,7 +34,7 @@ function test(nom: string, fn: () => void) {
 }
 /** La route ET la consigne (sortie dans `lib/ai/inviteAnalyse` le 31/10/2026) : leurs garanties
  *  se lisent ensemble, l'ordre de la route d'abord. */
-const codeAnalyse = () => codeOf("src/app/api/ai/analyse-seance/route.ts") + "\n" + codeOf("src/lib/ai/inviteAnalyse.ts");
+const codeAnalyse = () => codeOf("src/lib/ai/analyserSeance.ts") + "\n" + codeOf("src/lib/ai/inviteAnalyse.ts");
 function codeOf(path: string): string {
   return readFileSync(path, "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -204,7 +204,7 @@ test("l'analyse est écrite dans la langue du compte", () => {
   // L'invite imposait « en français » : un client allemand voyait le bouton traduit et
   // recevait une analyse en français.
   const src = codeAnalyse();
-  assert.match(src, /const \{ lang, profilLu \} = await langueDuCompte\(supabase, user\.id\);/, "la langue du compte n'est plus lue");
+  assert.match(src, /const \{ lang, profilLu \} = await langueDuCompte\(supabase, user\.id, opts\.repliLangue\);/, "la langue du compte n'est plus lue");
   assert.match(src, /\$\{LANGUE\[lang\]\}/, "l'invite ne demande plus la langue de l'athlète");
   // ⚠️ LES FAITS AUSSI. La date y est écrite en toutes lettres : figée en français, elle
   // repartait en français dans une analyse allemande. Mutation qui restait verte sans ça.
@@ -291,7 +291,9 @@ test("passé à Premium, une séance relue en Starter est relue EN ENTIER, dans 
   // `!memoAutreLangue` (17/12/2026, commit 940e395a) : une analyse écrite dans une autre langue est réécrite.
   assert.match(src, /if \(memo\?\.body && !memoCoupe && !memoAutreLangue && \(memoComplet \|\| !complet\) && \(memoCourse \|\| !\(await estJourDeCourse\(supabase, user\.id, workoutId\)\)\)\) return/, "l'analyse essentielle est resservie à Premium");
   assert.match(src, /const memoComplet = memo\?\.data\?\.complete \?\? memo\?\.data\?\.longue \?\? false;/, "les analyses complètes d'avant le 30/10 seraient refaites et repayées");
-  assert.match(src, /memo\?\.id\s*\?\s*await admin\.from\("notifications"\)\.update\(ligne\)\.eq\("id", memo\.id\)/, "la version complète s'ajoute au lieu de remplacer : le cache n'en lit qu'une, au hasard");
+  // `idLigne` : la ligne mémorisée, ou celle qu'une analyse simultanée (serveur et page) vient d'écrire (21/12/2026).
+  assert.match(src, /let idLigne = memo\?\.id;/);
+  assert.match(src, /idLigne\s*\?\s*await admin\.from\("notifications"\)\.update\(ligne\)\.eq\("id", idLigne\)/, "la version complète s'ajoute au lieu de remplacer : le cache n'en lit qu'une, au hasard");
   assert.match(src, /data: \{ workout_id: workoutId, date: [^}]*complete: complet/, "la ligne ne dit plus si l'analyse est complète");
   // Et pendant la mise à niveau, l'analyse déjà écrite n'est jamais remplacée par une erreur :
   // plafond du jour atteint, ou modèle en panne, on la ressert telle quelle.
@@ -584,7 +586,7 @@ test("le jour de la course visée, la séance est jugée comme la course, pas co
   assert.match(invite, /C'ÉTAIT LA COURSE VISÉE CE JOUR-LÀ : Marathon International de Lille/, "l'invite ne dit pas au modèle que c'était la course");
   assert.doesNotMatch(invite, /Ce qui était PRESCRIT ce jour-là/, "l'invite présente encore un entraînement prescrit le jour de course");
   // La route : objectif lu avec le reste, course prioritaire sur la séance du coach, mémoire marquée.
-  const src = codeOf("src/app/api/ai/analyse-seance/route.ts");
+  const src = codeOf("src/lib/ai/analyserSeance.ts");
   assert.match(src, /course \? \{ type: TYPE_COURSE, titre: course\.nom \|\| null, detail: null \}\s*: p \?/, "la séance du coach passe encore avant la course");
   assert.match(src, /complete: complet, lang, course: course != null, entiere: true, redaction: 2 \}/, "l'analyse mémorisée ne dit pas si elle a reconnu la course");
 });
@@ -598,7 +600,7 @@ test("une analyse coupée n'est ni mémorisée ni resservie (15/12/2026)", () =>
   assert.equal(texteInacheve("Garde ce rythme (4'50/km)."), false);
   assert.equal(texteInacheve("Tu as couru à « allure seuil »"), false);
   assert.equal(texteInacheve(""), true);
-  const src = codeOf("src/app/api/ai/analyse-seance/route.ts");
+  const src = codeOf("src/lib/ai/analyserSeance.ts");
   assert.match(src, /const memoCoupe = \(!memoEntiere && texteInacheve\(memo\?\.body\)\) \|\| memoEnLettres;/, "la mémoire coupée n'est plus détectée, ou une analyse marquée entière est rejugée au texte (boucle de repaiement)");
   assert.match(src, /const memoEntiere = \(memo\?\.data as [^;]*\)\?\.entiere === true;/, "le marqueur d'analyse entière n'est plus lu");
   assert.match(src, /course: course != null, entiere: true, redaction: 2 \}/, "une analyse finie n'est plus marquée entière : sans point final, elle serait repayée à chaque ouverture");
@@ -620,7 +622,7 @@ test("l'analyse écrit ses chiffres en chiffres et tutoie (15/12/2026)", () => {
     assert.match(invite, /s'écrivent EN CHIFFRES/, "rien n'empêche plus les nombres en toutes lettres");
     assert.match(invite, /Parle DIRECTEMENT à l'athlète, à la deuxième personne/, "rien n'impose plus de s'adresser à l'athlète");
   }
-  const src = codeOf("src/app/api/ai/analyse-seance/route.ts");
+  const src = codeOf("src/lib/ai/analyserSeance.ts");
   assert.match(src, /const memoEnLettres = memoRedaction < 2 && !!memo\?\.body && !\/\\d\/\.test\(memo\.body\);/, "les analyses écrites en toutes lettres ne sont plus refaites");
 });
 

@@ -481,7 +481,7 @@ test("le constat nomme la BONNE cause", () => {
   // rabote aussi les footings (plafonnés à 85 % d'elle). Accuser le mauvais coupable
   // aurait poussé l'athlète à ajouter un jour au lieu de récupérer.
   const src = codeOf("src/lib/ai/autoPlan.ts");
-  assert.match(src, /const allegee = ctx\.volume\.longRunEased \|\| ctx\.weekPlan\.eased \|\| ctx\.cycle\.taper \|\| ctx\.readiness\.level !== "vert"/,
+  assert.match(src, /const allegee = longueRaccourcie \|\| ctx\.weekPlan\.eased \|\| ctx\.cycle\.taper \|\| ctx\.readiness\.level !== "vert"/,
     "les deux causes ne sont plus distinguées");
   assert.match(src, /manqueVolumeAllege\(/, "le message « semaine allégée » a disparu");
   // La composition a grandi : `menagerArticulations` s'intercale pour convertir une part

@@ -155,8 +155,8 @@ async function main() {
 
   await test("le contexte compte ses fenêtres depuis la fin du jour du coureur, ses requêtes comprises", () => {
     const c = code("src/lib/ai/coachContext.ts");
-    assert.match(c, /const todayStr = aujourdhui\(FUSEAU_DEFAUT\);\s*const now = finDuJourCoureur\(todayStr\);/, "`now` n'est plus la fin du jour du coureur");
-    assert.ok(c.indexOf("const now = finDuJourCoureur(todayStr);") < c.indexOf("const [profileRes"), "`now` est déclaré après les requêtes bornées par date");
+    assert.match(c, /const todayStr = aujourdhui\(fuseau\);\s*const now = finDuJourCoureur\(todayStr, fuseau\);/, "`now` n'est plus la fin du jour du coureur");
+    assert.ok(c.indexOf("const now = finDuJourCoureur(todayStr, fuseau);") > 0 && c.indexOf("const now = finDuJourCoureur(todayStr, fuseau);") < c.indexOf("const [profileRes"), "`now` est déclaré après les requêtes bornées par date");
     assert.doesNotMatch(c, /\.gte\("date", new Date\(Date\.now\(\)/, "une requête bornée par DATE lit encore l'heure du serveur");
     assert.match(c, /const load = computeLoad\(workouts, now\);/, "la charge CTL/ATL n'est pas comptée depuis la référence");
     assert.doesNotMatch(c.slice(c.indexOf("function computeLoad"), c.indexOf("function computeLoad") + 1500), /Date\.now\(\)/, "computeLoad lit encore l'heure du serveur");

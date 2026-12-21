@@ -245,6 +245,9 @@ export function consignesSurPlan(ctx: AthleteContext, plan: PlanDay[], today = n
   return semaine;
 }
 
+/** Les types de séance dure posés au titre du budget de qualité. */
+const QUALITES = new Set(["VMA", "Seuil", "Spécifique"]);
+
 function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // ⚠️ LA VEILLE DE COURSE SANS LIGNES DROITES pour un antécédent qui interdit l'effort maximal (19/11/2026) :
   // « 3 lignes droites à l'allure de course » échappaient au budget de qualité comme aux gardes des footings.
@@ -283,7 +286,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // « (~null/km) » dans `easy` ne changeait STRICTEMENT RIEN au plan produit, ce qui est
   // la définition d'une variable morte. Les allures affichées viennent de `paceFor()`.
   const wp = ctx.weekPlan;
-  const { targetKm, longRunKm } = ctx.volume;
+  const { targetKm } = ctx.volume;
+  let { longRunKm } = ctx.volume;
   // En terrain vallonné, une allure au km brute est intenable en montée et trop facile
   // en descente : on précise que la cible s'entend en allure AJUSTÉE AU DÉNIVELÉ.
   const gapNote = (l: Lang) => (ctx.hillyTraining ? PLAN_T[l].noteGAP : "");
@@ -665,6 +669,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   const longIdx = longRunKm < 4 ? -1 : raceIdx >= 0 ? -1
     : (weekend.find((x) => x.day === 0)?.i ?? weekend[0]?.i
       ?? [6, 5, 4, 3, 2, 1, 0].find((i) => canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i)) ?? -1);
+  // Après J+2, le sommeil et la VFC d'aujourd'hui ne la raccourcissent pas (coachContext, `longueLoin`).
+  const loin = longIdx > 2 ? ctx.volume.longueLoin : undefined;
+  if (loin) longRunKm = loin.km;
+  const longueRaccourcie = loin ? loin.km < ctx.volume.longRunPlanned : ctx.volume.longRunEased;
   const bike = ctx.longRunMode === "bike";
   if (longIdx >= 0) {
     put(longIdx, bike
@@ -720,10 +728,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
           }
           return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longTitre,
             detail: (l: Lang) => PLAN_T[l].longDetail(decoupe(longRunKm, longIdx).e, kmAndTime(decoupe(longRunKm, longIdx).corps, p, l), easyTag, decoupe(longRunKm, longIdx).k, `${gapNote(l)}${cycleNote(l)}`),
-            why: (l: Lang) => (ctx.volume.longRunEased
+            why: (l: Lang) => (longueRaccourcie
               // Une sortie longue raccourcie sans explication passe pour une erreur du plan :
               // l'athlète voit un chiffre plus petit que la semaine d'avant et n'en sait rien.
-              ? PLAN_T[l].longWhyRaccourcie(nRaw(longRunKm, l), nRaw(ctx.volume.longRunPlanned, l), motifs(l, 1) || PLAN_T[l].motifDefaut)
+              ? PLAN_T[l].longWhyRaccourcie(nRaw(longRunKm, l), nRaw(ctx.volume.longRunPlanned, l), (loin ? loin.motifs[0]?.[l] ?? loin.motifs[0]?.fr : motifs(l, 1)) || PLAN_T[l].motifDefaut)
               : PLAN_T[l].longWhy(nRaw(longRunKm, l))),
             tags: tagLong("Z2") };
         })());
@@ -798,7 +806,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   const QUALITY_KM = coutQualiteKm(ctx.allureCalcul ?? ctx.easyPace, warm, cool);
   // `longRunReserveKm` : ce que le plafond d'un long arrêt a retiré à la sortie longue ne fait pas de
   // place à une séance de qualité de plus (voir `coachContext`).
-  const maxByVolume = Math.max(1, Math.floor((targetKm - longRunKm - (ctx.volume.longRunReserveKm ?? 0)) / QUALITY_KM));
+  // La sortie longue PRÉVUE, pas celle que la fatigue a raccourcie (visa du 21/12/2026) : les kilomètres retirés
+  // ouvraient la place d'une séance dure de plus à un coureur fatigué (longue 7 → 6 km : « Seuil + VMA »).
+  const longuePourPlafond = longRunKm > 0 ? Math.max(longRunKm, ctx.volume.longRunPlanned ?? 0) : 0;
+  const maxByVolume = Math.max(1, Math.floor((targetKm - longuePourPlafond - (ctx.volume.longRunReserveKm ?? 0)) / QUALITY_KM));
   // La FRÉQUENCE plafonne aussi : à 3 sorties par semaine, deux séances de qualité plus
   // la sortie longue ne laissent AUCUN footing facile — soit 100 % d'intensité, l'inverse
   // du modèle polarisé. Une qualité pour trois sorties, deux à partir de cinq.
@@ -816,7 +827,16 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // candidats avec un budget à zéro : VMA le lundi, seuil le mercredi.
   // Le plafond est celui d'une SEMAINE : il borne aussi toute fenêtre de sept jours qui
   // chevauche le passé (`okSpacing` → `fenetreRespectee`).
-  const plafondQualite = Math.min(wp.qBudget, maxByVolume, maxByFrequency, maxByTaper);
+  const { recup } = wp;
+  const plafonds = Math.min(recup?.budgetSans ?? wp.qBudget, maxByVolume, maxByFrequency, maxByTaper);
+  // Le CALENDRIER absorbe aussi (budget de trois, deux jours possibles) : on compte donc ce que la même semaine
+  // poserait sans ces signaux, le menu complété à la taille du budget (seul le NOMBRE est lu).
+  const plafondsSansRecup = !recup || !wp.quality.length ? plafonds : Math.min(plafonds, new Set(construireSemaine({ ...ctx, weekPlan: { ...wp, recup: undefined, qBudget: recup.budgetSans,
+    quality: Array.from({ length: recup.budgetSans }, (_, i) => wp.quality[i % wp.quality.length]) } }, today).filter((d) => QUALITES.has(d.type)).map((d) => d.date)).size);
+  // LE SOMMEIL ET LA VFC SE RETIRENT APRÈS LES PLAFONDS (21/12/2026) : avant, un plafond plus bas que le budget
+  // absorbait la déduction. La dernière séance n'est pas retirée (sauf budget à zéro) : elle est allégée.
+  const plafondQualite = Math.min(wp.qBudget, recup ? Math.max(Math.min(1, wp.qBudget), plafondsSansRecup - recup.retrait) : plafondsSansRecup);
+  const allegeeParRecup = !!recup && plafondsSansRecup - recup.retrait < 1 && !wp.repriseArret;
   const quality = wp.quality.slice(0, Math.min(wp.quality.length, plafondQualite));
   // Premier jour possible pour une qualité : jamais avant la reprise d'après-course
   // (`qualiteDes`), qui peut tomber au milieu des sept jours du plan.
@@ -867,7 +887,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // d'un marathon : semaine entière en footings lents, alors que c'est la période où
     // l'allure spécifique se construit. On garde donc UNE séance, mais RACCOURCIE et
     // annoncée comme telle : une qualité allégée n'est pas une qualité normale.
-    const rescued = ctx.weekPlan.floored && !reprise;
+    const rescued = (ctx.weekPlan.floored || allegeeParRecup) && !reprise;
     const course = ctx.recuperation?.course ?? "";
     // Double seuil : cette séance est celle du SOIR ; celle du matin s'ajoute plus bas.
     const ds = !!q.matin;
@@ -876,7 +896,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       type: q.type,
       title: (l) => (ds ? PLAN_T[l].dsTitreSoir : reprise ? `${title(l)}${PLAN_T[l].suffixeReprise}` : rescued ? `${title(l)}${PLAN_T[l].suffixeAllegee}` : title(l)),
       detail: (l) => PLAN_T[l].qualiteDetail(warmQ, corps(l), cool, ctx.cycle.taper, rescued, !!ctx.effortMaximalInterdit),
-      why: (l) => (ds ? PLAN_T[l].dsWhy : reprise ? PLAN_T[l].qualiteWhyReprise(course) : rescued ? PLAN_T[l].qualiteWhySauvee(crossNote(l)) : PLAN_T[l].qualiteWhy),
+      why: (l) => (ds ? PLAN_T[l].dsWhy : reprise ? PLAN_T[l].qualiteWhyReprise(course) : allegeeParRecup && recup ? PLAN_T[l].qualiteWhyRecup(recup.motif[l] ?? recup.motif.fr) : rescued ? PLAN_T[l].qualiteWhySauvee(crossNote(l)) : PLAN_T[l].qualiteWhy),
       tags: (l) => [
         PLAN_T[l].tags[q.type as keyof (typeof PLAN_T)["fr"]["tags"]] ?? q.type,
         PLAN_T[l].tags["Qualité"],
@@ -1369,7 +1389,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // sortie longue RÉDUITE pour cause de fatigue, qui rabote aussi les footings
     // (plafonnés à 85 % d'elle). Deux causes, deux messages — et dans le second cas
     // l'écart n'est pas un problème à corriger, c'est la décision d'entraînement.
-    const allegee = ctx.volume.longRunEased || ctx.weekPlan.eased || ctx.cycle.taper || ctx.readiness.level !== "vert";
+    const allegee = longueRaccourcie || ctx.weekPlan.eased || ctx.cycle.taper || ctx.readiness.level !== "vert";
     const note = (l: Lang) => (allegee
       ? PLAN_T[l].manqueVolumeAllege(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l))
       : PLAN_T[l].manqueVolume(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l), nRaw(ctx.availability.days.length, l)));
