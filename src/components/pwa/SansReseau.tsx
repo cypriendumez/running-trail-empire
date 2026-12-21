@@ -1,0 +1,142 @@
+"use client";
+
+/**
+ * PACEVO SANS RÉSEAU (21/12/2026). Cyprien : « il faut qu'ils puissent courir avec leur téléphone
+ * sans 4G… les fonctionnalités où tu as besoin de 4G, il faudrait les bloquer quand tu captes pas ».
+ *
+ *  1. Avec du réseau : demande au service worker de garder Accueil, Calendrier et Enregistrer.
+ *  2. Sans réseau : un bandeau le dit, avec la DATE des données (elles ne sont plus fraîches) ;
+ *     les liens vers les autres pages et les boutons marqués `data-reseau` sont estompés
+ *     (globals.css) et expliquent pourquoi au lieu d'échouer en silence.
+ *  3. Au retour du réseau : les données se rafraîchissent, sauf pendant qu'on est sur Enregistrer.
+ *
+ * ⚠️ `navigator.onLine` VAUT `true` AVEC UNE BARRE QUI NE CHARGE RIEN : ce cas-là est traité par le
+ * délai du service worker, qui ouvre alors la page gardée ; on la reconnaît à son âge.
+ */
+import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { WifiOff } from "lucide-react";
+import { toast } from "sonner";
+import { useT } from "@/lib/i18n/LanguageProvider";
+import { useFuseau } from "@/lib/time/FuseauProvider";
+import { CLE_GARDE, REPIT_GARDE_MS, gardeAFaire, sortDuLien } from "@/lib/pwa/pagesGardees";
+
+const T: Record<string, { titre: string; courir: string; donnees: string; bloque: string }> = {
+  fr: { titre: "Sans réseau", courir: "Tu peux courir et enregistrer : ta course partira au retour du réseau.", donnees: "Données du {d}.", bloque: "Il faut Internet pour ça. Sans réseau, tu gardes l'accueil, le calendrier et Enregistrer." },
+  en: { titre: "No network", courir: "You can run and record: your run will be sent once you're back online.", donnees: "Data from {d}.", bloque: "This needs the internet. Offline you still have Home, Calendar and Record." },
+  de: { titre: "Kein Netz", courir: "Du kannst laufen und aufzeichnen: Dein Lauf wird gesendet, sobald du wieder Netz hast.", donnees: "Daten vom {d}.", bloque: "Dafür brauchst du Internet. Ohne Netz bleiben Start, Kalender und Aufzeichnen." },
+  es: { titre: "Sin conexión", courir: "Puedes correr y grabar: tu carrera se enviará cuando vuelva la red.", donnees: "Datos del {d}.", bloque: "Para esto necesitas internet. Sin conexión tienes Inicio, Calendario y Grabar." },
+  pt: { titre: "Sem rede", courir: "Podes correr e gravar: a tua corrida será enviada quando a rede voltar.", donnees: "Dados de {d}.", bloque: "Isto precisa de internet. Sem rede, tens o Início, o Calendário e o Gravar." },
+};
+const ENREGISTRER = "/dashboard/ghost-runner";
+/** Une page affichée plus de 5 min après son calcul par le serveur vient du téléphone. */
+const AGE_GARDEE_MS = 5 * 60_000;
+
+/** Un message au service worker ; `true` s'il répond « ok » à temps. */
+async function direAuWorker(type: string, delaiMs: number): Promise<boolean> {
+  const sw = (await navigator.serviceWorker.ready).active;
+  if (!sw) return false;
+  return new Promise((fini) => {
+    const canal = new MessageChannel();
+    const minuterie = setTimeout(() => fini(false), delaiMs);
+    canal.port1.onmessage = (e) => { clearTimeout(minuterie); fini(e.data === "ok"); };
+    sw.postMessage({ type }, [canal.port2]);
+  });
+}
+
+export function SansReseau({ compte, renduA }: { compte: string; renduA: number }) {
+  const { lang } = useT();
+  const t = T[lang] ?? T.fr;
+  const fuseau = useFuseau();
+  const pathname = usePathname();
+  const router = useRouter();
+  const [sansReseau, setSansReseau] = useState(false);
+  /** Le rendu gardé sur le téléphone, tant qu'un rendu frais ne l'a pas remplacé. */
+  const [gardee, setGardee] = useState<number | null>(null);
+  const cheminRef = useRef(pathname);
+  cheminRef.current = pathname;
+
+  useEffect(() => {
+    const vieille = performance.timeOrigin - renduA > AGE_GARDEE_MS;
+    if (vieille) setGardee(renduA);
+    const suivre = () => {
+      const hors = navigator.onLine === false;
+      setSansReseau(hors);
+      document.documentElement.toggleAttribute("data-sans-reseau", hors);
+    };
+    const retour = () => { suivre(); if (cheminRef.current !== ENREGISTRER) router.refresh(); };
+    suivre();
+    if (vieille && navigator.onLine !== false && cheminRef.current !== ENREGISTRER) router.refresh();
+    window.addEventListener("online", retour);
+    window.addEventListener("offline", suivre);
+    return () => {
+      window.removeEventListener("online", retour);
+      window.removeEventListener("offline", suivre);
+      document.documentElement.removeAttribute("data-sans-reseau");
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Garder les pages : téléphone et tablette, en production (le worker n'existe pas en développement).
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+    // Un autre compte sur cet appareil : les pages du précédent partent TOUT DE SUITE, ordinateur
+    // compris (le worker y garde aussi les pages ouvertes).
+    const noter = (quand: number) => localStorage.setItem(CLE_GARDE, JSON.stringify({ compte, quand }));
+    const purger = async () => {
+      if (gardeAFaire(localStorage.getItem(CLE_GARDE), compte, Date.now()).oublier && await direAuWorker("oublier-pages", 5000)) noter(0);
+    };
+    void purger().catch(() => undefined);
+    if (!navigator.maxTouchPoints) return;
+    const garder = async () => {
+      if (navigator.onLine === false || document.visibilityState !== "visible") return;
+      try {
+        await purger();
+        const { garder: oui, oublier } = gardeAFaire(localStorage.getItem(CLE_GARDE), compte, Date.now());
+        if (!oui || oublier) return;
+        const complet = await direAuWorker("garder-pages", 120_000);
+        // Une page en panne : nouvel essai dans 5 min, pas à chaque retour sur l'écran.
+        noter(complet ? Date.now() : Date.now() - REPIT_GARDE_MS + 5 * 60_000);
+      } catch { /* pas de worker ou de stockage : la page marche comme avant, en ligne */ }
+    };
+    // Après l'affichage : garder les pages ne doit pas ralentir celle qu'on regarde.
+    const premiere = setTimeout(garder, 6000);
+    document.addEventListener("visibilitychange", garder);
+    return () => { clearTimeout(premiere); document.removeEventListener("visibilitychange", garder); };
+  }, [compte]);
+
+  // Sans réseau, un lien ouvre la page gardée ou dit qu'il lui faut Internet.
+  // ⚠️ En CAPTURE sur le document : avant React, sinon Next lancerait sa propre navigation.
+  useEffect(() => {
+    if (!sansReseau) return;
+    const refuser = (e: Event) => { e.preventDefault(); e.stopPropagation(); toast.info(t.bloque, { id: "sans-reseau", duration: 5000 }); };
+    const surClic = (e: MouseEvent) => {
+      const cible = e.target instanceof Element ? e.target : null;
+      const requis = cible?.closest("[data-reseau]");
+      if (requis && requis.tagName !== "FORM") { refuser(e); return; }
+      const lien = cible?.closest("a[href]") as HTMLAnchorElement | null;
+      if (!lien) return;
+      const sort = sortDuLien(lien.href, window.location);
+      if (!sort) return;
+      if (sort.type === "bloquer") { refuser(e); return; }
+      e.preventDefault(); e.stopPropagation();
+      window.location.assign(sort.chemin);
+    };
+    const surEnvoi = (e: Event) => { if (e.target instanceof Element && e.target.closest("[data-reseau]")) refuser(e); };
+    document.addEventListener("click", surClic, true);
+    document.addEventListener("submit", surEnvoi, true);
+    return () => { document.removeEventListener("click", surClic, true); document.removeEventListener("submit", surEnvoi, true); };
+  }, [sansReseau, t]);
+
+  if (!sansReseau && !(gardee === renduA && pathname !== ENREGISTRER)) return null;
+  const quand = new Date(renduA).toLocaleString(lang, { timeZone: fuseau, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  return (
+    <div role="status" className="mb-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] leading-snug text-amber-900">
+      <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden />
+      <p>
+        {sansReseau && <><b className="font-semibold">{t.titre}.</b> {t.courir} </>}
+        {t.donnees.replace("{d}", quand)}
+      </p>
+    </div>
+  );
+}

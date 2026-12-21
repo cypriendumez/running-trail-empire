@@ -33,7 +33,7 @@ export function FileAttenteCourses() {
       enCoursRef.current = true;
       try {
         const { envoyees, abandonnees, session } = await envoyerAttente(localStorage, async (corps) => {
-          const r = await fetch("/api/workouts/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+          const r = await fetch("/api/workouts/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps), signal: AbortSignal.timeout?.(25_000) });
           const j = await r.json().catch(() => ({}));
           // 401/403 = session expirée : la course est GARDÉE (voir `reponseEnvoi`).
           return reponseEnvoi(r.status, Boolean((j as { ok?: boolean }).ok));

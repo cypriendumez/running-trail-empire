@@ -129,3 +129,34 @@ export function demanderLocalisation(
     { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
   );
 }
+
+type GeoSuivi = Pick<Geolocation, "watchPosition" | "clearWatch">;
+type Visibilite = Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
+/** Au-delà de ce rayon (mètres), ce n'est pas le GPS mais une antenne : le point sauterait de rue en rue. */
+export const PRECISION_SUIVI_M = 150;
+
+/**
+ * SUIT la position tant que la page est VISIBLE (21/12/2026), pour la carte d'avant le départ.
+ * Page cachée : le GPS s'arrête (batterie), et repart au retour. Une erreur passagère (tunnel,
+ * délai) ne coupe rien ; un refus arrête et se dit. Renvoie de quoi arrêter.
+ */
+export function suivreLocalisation(
+  geo: GeoSuivi | undefined, page: Visibilite,
+  surPosition: (lat: number, lon: number) => void, surRefus: () => void,
+): () => void {
+  if (!geo) return () => undefined;
+  let id: number | null = null;
+  const arreter = () => { if (id != null) geo.clearWatch(id); id = null; };
+  const ajuster = () => {
+    if (page.visibilityState !== "visible") { arreter(); return; }
+    if (id != null) return;
+    id = geo.watchPosition(
+      (p) => { if (!(p.coords.accuracy > PRECISION_SUIVI_M)) surPosition(p.coords.latitude, p.coords.longitude); },
+      (e) => { if (e?.code === 1) { arreter(); surRefus(); } },
+      { enableHighAccuracy: true, maximumAge: 1000 },
+    );
+  };
+  ajuster();
+  page.addEventListener("visibilitychange", ajuster);
+  return () => { page.removeEventListener("visibilitychange", ajuster); arreter(); };
+}

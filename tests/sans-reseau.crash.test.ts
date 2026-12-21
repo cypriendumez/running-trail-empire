@@ -1,0 +1,149 @@
+/**
+ * OUVRIR PACEVO SANS 4G (21/12/2026). Le service worker est EXÉCUTÉ ici, avec un faux réseau et de
+ * faux caches : ce qu'il garde, ce qu'il sert, et ce qu'il efface.
+ *
+ *   npx tsx tests/sans-reseau.crash.test.ts
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { PAGES_GARDEES, REPIT_GARDE_MS, gardeAFaire, sortDuLien } from "../src/lib/pwa/pagesGardees";
+
+let passed = 0, fini = false; const fails: string[] = [];
+// Une page jamais rendue laisserait Node sortir en silence, code 0 : c'est un échec.
+process.on("exit", () => { if (!fini) { console.log("  ✗ test resté sans réponse"); process.exitCode = 1; } });
+const test = async (nom: string, fn: () => void | Promise<void>) => { try { await fn(); passed++; console.log(`  OK ${nom}`); } catch (e) { fails.push(nom); console.log(`  ✗ ${nom} — ${(e as Error).message}`); } };
+const codeNu = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
+
+const O = "https://pacevo.fr";
+type Rep = { corps: string; statut?: number; versUrl?: string; type?: string };
+function monde() {
+  const boites = new Map<string, Map<string, Response>>();
+  const cle = (r: string | { url: string }) => new URL(typeof r === "string" ? r : r.url, O).href;
+  const boite = (n: string) => { const m = boites.get(n) ?? new Map<string, Response>(); boites.set(n, m); return m; };
+  const ouvrir = (n: string) => ({
+    match: async (r: string) => boite(n).get(cle(r))?.clone(), put: async (r: string, x: Response) => { boite(n).set(cle(r), x); },
+    keys: async () => [...boite(n).keys()].map((url) => ({ url })), delete: async (r: { url: string }) => boite(n).delete(cle(r)),
+  });
+  const caches = { open: async (n: string) => ouvrir(n), keys: async () => [...boites.keys()], delete: async (n: string) => boites.delete(n),
+    match: async (r: string) => { for (const m of boites.values()) { const x = m.get(cle(r)); if (x) return x.clone(); } } };
+  const etat = { reseau: true, lent: false, demandes: [] as string[], pages: new Map<string, Rep>(), pendant: null as null | ((u: string) => void) };
+  const fetch = async (r: string | { url: string }) => {
+    const u = cle(r); etat.demandes.push(new URL(u).pathname);
+    if (!etat.reseau) throw new TypeError("Failed to fetch");
+    if (etat.lent) return new Promise<Response>(() => undefined);
+    etat.pendant?.(u);
+    const p = etat.pages.get(new URL(u).pathname);
+    const rep = new Response(p?.corps ?? "absent", { status: p?.type ? 200 : p ? p.statut ?? 200 : 404 });
+    if (p?.versUrl) { Object.defineProperty(rep, "redirected", { value: true }); Object.defineProperty(rep, "url", { value: O + p.versUrl }); }
+    if (p?.type) { Object.defineProperty(rep, "type", { value: p.type }); Object.defineProperty(rep, "ok", { value: false }); }
+    return rep;
+  };
+  const ecoute: Record<string, (e: unknown) => void> = {};
+  const self = { addEventListener: (t: string, f: (e: unknown) => void) => { ecoute[t] = f; }, skipWaiting: async () => undefined, clients: { claim: async () => undefined }, location: { origin: O }, registration: {} };
+  // Le délai du réseau (8 s) est ramené à 20 ms.
+  vm.runInNewContext(readFileSync("public/sw.js", "utf8"), { self, caches, fetch, Response, URL, Set, Math, console, clearTimeout, setTimeout: (f: () => void) => setTimeout(f, 20), clients: self.clients });
+  const emettre = async (t: string, plus: object = {}) => {
+    const att: Promise<unknown>[] = []; let rep: Promise<Response> | undefined;
+    ecoute[t]({ waitUntil: (p: Promise<unknown>) => att.push(p), respondWith: (p: Promise<Response>) => { rep = Promise.resolve(p); }, ports: [], ...plus });
+    const r = await rep; for (let i = 0; i < att.length; i++) await att[i]; return r;
+  };
+  const aller = (chemin: string, plus: object = {}) => emettre("fetch", { request: { url: O + chemin, method: "GET", mode: "navigate", ...plus } });
+  for (const p of PAGES_GARDEES) etat.pages.set(p, { corps: `page ${p} <script src="/_next/static/chunks/a.js"></script><link href="/_next/static/css/s.css">` });
+  etat.pages.set("/offline", { corps: "hors ligne" });
+  etat.pages.set("/_next/static/chunks/a.js", { corps: 'charger("static/chunks/carte-1.js")' });
+  etat.pages.set("/_next/static/chunks/carte-1.js", { corps: "carte" });
+  etat.pages.set("/_next/static/css/s.css", { corps: "body{}" });
+  etat.pages.set("/maplibre-gl-worker.mjs", { corps: "moteur" });
+  const dire = async (type: string) => { let r = ""; await emettre("message", { data: { type }, ports: [{ postMessage: (m: string) => { r = m; } }] }); return r; };
+  return { etat, boites, emettre, aller, dire, asset: (c: string) => emettre("fetch", { request: { url: c.startsWith("http") ? c : O + c, method: "GET", mode: "cors" } }) };
+}
+
+(async () => {
+  console.log("\n=== PACEVO SANS RÉSEAU ===\n");
+
+  await test("après une garde, les trois pages s'ouvrent sans réseau avec tout leur code, carte comprise", async () => {
+    const m = monde(); assert.equal(await m.dire("garder-pages"), "ok");
+    m.etat.reseau = false;
+    for (const p of PAGES_GARDEES) assert.match(await (await m.aller(p))!.text(), new RegExp(`^page ${p} `));
+    assert.match(await (await m.aller("/dashboard/calendrier?semaine=2"))!.text(), /^page \/dashboard\/calendrier /, "un réglage dans l'adresse perd la page");
+    for (const f of ["/_next/static/chunks/a.js", "/_next/static/chunks/carte-1.js", "/_next/static/css/s.css", "/maplibre-gl-worker.mjs"]) assert.equal((await m.asset(f))!.status, 200, f);
+    assert.equal(await (await m.aller("/dashboard/trail"))!.text(), "hors ligne", "une page non gardée");
+  });
+  await test("avec du réseau, c'est toujours la page fraîche ; s'il ne répond pas, la page gardée", async () => {
+    const m = monde(); await m.dire("garder-pages");
+    m.etat.pages.set("/dashboard", { corps: "fraîche" });
+    assert.equal(await (await m.aller("/dashboard"))!.text(), "fraîche");
+    m.etat.lent = true;
+    assert.equal(await (await m.aller("/dashboard"))!.text(), "fraîche", "la dernière page vue n'a pas été gardée");
+  });
+  await test("une page dont un fichier manque n'est pas gardée : elle s'ouvrirait sans rien pouvoir faire", async () => {
+    const m = monde(); m.etat.pages.delete("/_next/static/css/s.css");
+    assert.equal(await m.dire("garder-pages"), "partiel"); m.etat.reseau = false;
+    assert.equal(await (await m.aller("/dashboard"))!.text(), "hors ligne");
+  });
+  await test("session expirée : plus rien du compte ne reste sur le téléphone", async () => {
+    for (const cas of ["garde", "navigation"]) {
+      const m = monde(); await m.dire("garder-pages");
+      if (cas === "garde") { for (const p of PAGES_GARDEES) m.etat.pages.set(p, { corps: "connexion", versUrl: "/login" }); assert.equal(await m.dire("garder-pages"), "partiel"); }
+      else { m.etat.pages.set("/dashboard", { corps: "", type: "opaqueredirect" }); await m.aller("/dashboard"); }
+      m.etat.reseau = false;
+      for (const p of PAGES_GARDEES) assert.equal(await (await m.aller(p))!.text(), "hors ligne", `${cas} ${p}`);
+    }
+  });
+  await test("déconnexion pendant une garde : elle ne réécrit pas les pages juste après", async () => {
+    // Au moment où la page arrive, puis au moment où arrivent ses fichiers.
+    for (const moment of ["/dashboard/calendrier", "/_next/static/chunks/cal.js"]) {
+      const m = monde(); let dite: Promise<string> | null = null;
+      m.etat.pages.set("/dashboard/calendrier", { corps: 'page <script src="/_next/static/chunks/cal.js">' });
+      m.etat.pages.set("/_next/static/chunks/cal.js", { corps: "cal" });
+      m.etat.pendant = (u) => { if (!dite && u.endsWith(moment)) dite = m.dire("oublier-pages"); };
+      await m.dire("garder-pages"); assert.equal(await dite!, "ok"); m.etat.reseau = false;
+      for (const p of PAGES_GARDEES) assert.equal(await (await m.aller(p))!.text(), "hors ligne", `${moment} ${p}`);
+    }
+  });
+  await test("jamais une API, une écriture ni un autre site ; le plan déjà vu, si", async () => {
+    const m = monde();
+    assert.equal(await m.asset("/api/profile"), undefined); assert.equal(await m.aller("/api/account/export"), undefined); assert.equal(await m.asset("/auth/callback"), undefined);
+    assert.equal(await m.aller("/dashboard", { method: "POST" }), undefined);
+    assert.equal(await m.asset("https://x.supabase.co/rest/v1/profiles"), undefined);
+    m.etat.pages.set("/planet/2026/14/1/2.pbf", { corps: "tuile" });
+    await m.asset("https://tiles.openfreemap.org/planet/2026/14/1/2.pbf"); m.etat.reseau = false;
+    assert.equal(await (await m.asset("https://tiles.openfreemap.org/planet/2026/14/1/2.pbf"))!.text(), "tuile");
+  });
+  await test("la même liste de pages dans le worker, l'application et la feuille de style", () => {
+    const sw = JSON.parse(readFileSync("public/sw.js", "utf8").match(/const PAGES_GARDEES = (\[.*\]);/)![1]);
+    assert.deepEqual(sw, [...PAGES_GARDEES]);
+    const css = readFileSync("src/app/globals.css", "utf8");
+    for (const p of PAGES_GARDEES) assert.ok(css.includes(`:not([href="${p}"])`), p);
+  });
+  await test("sans réseau, un lien gardé s'ouvre, un autre se bloque, un numéro de téléphone passe", () => {
+    const ici = { origin: O, pathname: "/dashboard" };
+    assert.deepEqual(sortDuLien("/dashboard/calendrier?j=1", ici), { type: "ouvrir", chemin: "/dashboard/calendrier?j=1" });
+    assert.deepEqual(sortDuLien(`${O}/dashboard/trail`, ici), { type: "bloquer" });
+    for (const h of ["tel:112", "sms:0600000000", "https://strava.com/x", "#haut", "/dashboard?x=1"]) assert.equal(sortDuLien(h, ici), null, h);
+  });
+  await test("les pages se regardent toutes les 30 min, et un autre compte les efface d'abord", () => {
+    const g = (compte: string, quand: number) => JSON.stringify({ compte, quand });
+    assert.deepEqual(gardeAFaire(g("a", 1000), "a", 2000), { garder: false, oublier: false });
+    assert.deepEqual(gardeAFaire(g("a", 1000), "a", 1000 + REPIT_GARDE_MS), { garder: true, oublier: false });
+    assert.deepEqual(gardeAFaire(g("a", 1000), "b", 2000), { garder: true, oublier: true });
+    for (const x of [null, "{", "null"]) assert.deepEqual(gardeAFaire(x, "a", 1), { garder: true, oublier: true });
+  });
+  await test("branché : bandeau monté avec l'heure du rendu, boutons marqués, déconnexion qui prévient le worker", () => {
+    assert.match(codeNu("src/app/dashboard/layout.tsx"), /<SansReseau compte=\{user\.id\} renduA=\{renduA\} \/>/);
+    const c = codeNu("src/components/pwa/SansReseau.tsx");
+    assert.ok(c.indexOf("void purger()") > 0 && c.indexOf("void purger()") < c.indexOf("if (!navigator.maxTouchPoints) return;"), "sur ordinateur, les pages du compte précédent restent");
+    assert.match(c, /document\.addEventListener\("click", surClic, true\)/);
+    assert.equal([...c.matchAll(/bloque: "[^"]{20,}"/g)].length, 5);
+    // Se déconnecter sans réseau effacerait les courses en attente d'envoi.
+    for (const f of ["Sidebar", "TopBar", "MobileTabBar"]) assert.match(codeNu(`src/components/layout/${f}.tsx`), /<button (?:type="button" )?data-reseau onClick=\{signOut\}/, f);
+    assert.match(codeNu("src/components/ghost-runner/GhostRunner.tsx"), /data-reseau\s+onClick=\{sendToWatch\}/);
+    const d = codeNu("src/lib/auth/deconnexion.ts");
+    assert.ok(d.indexOf('type: "oublier-pages"') > 0 && d.indexOf('type: "oublier-pages"') < d.indexOf("caches.delete(k)"), "le worker réécrirait les pages après le ménage");
+  });
+
+  fini = true;
+  console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
+  if (fails.length) process.exit(1);
+})();

@@ -617,7 +617,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
                       <div role="radiogroup" aria-label={t("cal.race.prio")} className="mt-1.5 flex gap-1">
                         {(["A", "B", "C"] as const).map((p) => (
                           <button key={p} type="button" role="radio" aria-checked={(r.priorite ?? "C") === p} disabled={busy}
-                            onClick={() => (r.priorite ?? "C") !== p && changerPriorite(r.id, p)}
+                            data-reseau onClick={() => (r.priorite ?? "C") !== p && changerPriorite(r.id, p)}
                             className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 transition-colors ${(r.priorite ?? "C") === p ? "bg-amber-500 text-white ring-amber-500" : "bg-white text-amber-700 ring-amber-200 hover:bg-amber-100"}`}>
                             {p}
                           </button>
@@ -626,7 +626,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
                     )}
                   </div>
                 </div>
-                <button onClick={() => del(r.id, "race")} className="text-zinc-300 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
+                <button data-reseau onClick={() => del(r.id, "race")} className="text-zinc-300 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
               </div>
             ))}
 
@@ -634,7 +634,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
             {selNotes.map((n) => (
               <div key={n.id} className="flex items-start justify-between gap-2 rounded-2xl bg-zinc-50 px-4 py-3">
                 <div className="flex items-start gap-2.5"><StickyNote className="mt-0.5 h-4 w-4 flex-shrink-0 text-zinc-400" /><p className="whitespace-pre-line text-sm text-zinc-700">{n.text}</p></div>
-                <button onClick={() => del(n.id, "note")} className="flex-shrink-0 text-zinc-300 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
+                <button data-reseau onClick={() => del(n.id, "note")} className="flex-shrink-0 text-zinc-300 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
               </div>
             ))}
 
@@ -649,7 +649,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
                 <textarea value={noteText} onChange={(e) => setNoteText(e.target.value)} rows={2} autoFocus placeholder={t("cal.note.ph")}
                   className="w-full resize-none rounded-xl border border-zinc-200 px-3 py-2 text-sm outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100" />
                 <div className="flex gap-2">
-                  <button onClick={addEntry} disabled={busy || !noteText.trim()} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {t("cal.add")}</button>
+                  <button data-reseau onClick={addEntry} disabled={busy || !noteText.trim()} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {t("cal.add")}</button>
                   <button onClick={() => setAdding(null)} className="rounded-xl px-3 py-2 text-sm text-zinc-500 hover:bg-zinc-50">{t("cal.cancel")}</button>
                 </div>
               </div>
@@ -688,7 +688,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], ra
                   <p className="mt-1 text-[11px] leading-snug text-zinc-500">{t("cal.race.prioHint")}</p>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={addEntry} disabled={busy || !race.name.trim()} className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-sm font-semibold text-white hover:bg-amber-600 disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flag className="h-4 w-4" />} {t("cal.plan")}</button>
+                  <button data-reseau onClick={addEntry} disabled={busy || !race.name.trim()} className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-sm font-semibold text-white hover:bg-amber-600 disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flag className="h-4 w-4" />} {t("cal.plan")}</button>
                   <button onClick={() => setAdding(null)} className="rounded-xl px-3 py-2 text-sm text-zinc-500 hover:bg-zinc-50">{t("cal.cancel")}</button>
                 </div>
               </div>
@@ -946,7 +946,7 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
         {/* HORS du <details> : le bouton se voit replié comme déplié. */}
         <button
           type="button"
-          onClick={masquerRealisme}
+          data-reseau onClick={masquerRealisme}
           className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 transition-colors hover:bg-red-100"
         >
           {t("cal.why.realismHide")}

@@ -66,7 +66,7 @@ export function AccordIA({ lang, etat: etatInitial, variante, onReponse }: {
         <p className="text-sm font-medium text-zinc-800">{t.lien}</p>
         <p className="mt-1 text-xs leading-relaxed text-zinc-600">{t.question}</p>
         {details}
-        <button onClick={() => repondre(true)} disabled={envoi} className={`mt-3 ${plein}`}>{t.activer}</button>
+        <button data-reseau onClick={() => repondre(true)} disabled={envoi} className={`mt-3 ${plein}`}>{t.activer}</button>
         {erreur && <p role="alert" className="mt-2 text-xs text-red-600">{t.erreur}</p>}
       </div>
     );
@@ -86,9 +86,9 @@ export function AccordIA({ lang, etat: etatInitial, variante, onReponse }: {
         <p className={`mt-3 text-xs font-semibold ${etat === "oui" ? "text-emerald-700" : "text-zinc-600"}`}>{etat === "oui" ? t.etatOui : t.etatNon}</p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
-        {etat !== "oui" && <button onClick={() => repondre(true)} disabled={envoi} className={plein}>{t.oui}</button>}
-        {(variante === "question" || (variante === "reglage" && etat === "inconnu")) && <button onClick={() => repondre(false)} disabled={envoi} className={vide}>{t.non}</button>}
-        {variante === "reglage" && etat === "oui" && <button onClick={() => repondre(false)} disabled={envoi} className={vide}>{t.retirer}</button>}
+        {etat !== "oui" && <button data-reseau onClick={() => repondre(true)} disabled={envoi} className={plein}>{t.oui}</button>}
+        {(variante === "question" || (variante === "reglage" && etat === "inconnu")) && <button data-reseau onClick={() => repondre(false)} disabled={envoi} className={vide}>{t.non}</button>}
+        {variante === "reglage" && etat === "oui" && <button data-reseau onClick={() => repondre(false)} disabled={envoi} className={vide}>{t.retirer}</button>}
       </div>
       {variante === "reglage" && <p className="mt-2 text-[11px] text-zinc-400">{t.changer}</p>}
       {variante === "question" && <p className="mt-2 text-[11px] text-zinc-400">{t.changer}</p>}

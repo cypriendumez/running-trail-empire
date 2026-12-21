@@ -91,7 +91,7 @@ test("la voix ne parle pas d'un objectif qui n'existe pas", () => {
   assert.match(gr, /speak\(libreRef\.current\s*\n?\s*\? tg\("sp\.arret"/, "la fin d'une séance cardio libre parle encore d'une durée et d'une zone");
   // Sans jalons, la voix se tairait tout le long : on annonce chaque kilomètre entier.
   assert.match(gr, /if \(entier > dernierKmDitRef\.current\)/, "la voix ne dit plus rien pendant une course libre");
-  assert.match(gr, /tg\("sp\.kmLibre", \{ km: entier, p: formatPace\(paceMinKm\) \}\)/, "l'annonce du kilomètre libre ne donne plus l'allure tenue");
+  assert.match(gr, /tg\("sp\.kmLibre", \{ km: entier, p: formatPace\(allureKm\) \}\)/, "l'annonce du kilomètre libre ne donne plus l'allure tenue");
 });
 
 test("rien à envoyer à la montre en libre, et on le dit", () => {

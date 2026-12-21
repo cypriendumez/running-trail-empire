@@ -1641,7 +1641,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     {/* « Déclaré » : saisi par l'athlète, pas mesuré — on ne le fait jamais
                         passer pour une donnée de montre. */}
                     {pr.source === "declare" ? (
-                      <button type="button" onClick={() => retirerRecord(pr.cle)} disabled={retrait === pr.cle}
+                      <button type="button" data-reseau onClick={() => retirerRecord(pr.cle)} disabled={retrait === pr.cle}
                         title={t("dash.rec.retirer")}
                         className="rounded px-1 text-[11px] text-zinc-500 underline decoration-zinc-300 underline-offset-2 transition-colors hover:text-zinc-900 disabled:opacity-50">
                         {t("dash.rec.declare")}

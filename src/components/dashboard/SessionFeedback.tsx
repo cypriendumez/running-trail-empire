@@ -291,7 +291,7 @@ export function SessionFeedback({ seances, chaussures }: { seances: SeanceRessen
           className="w-full rounded-xl border border-zinc-200 px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100" />
 
         <div className="flex gap-2">
-          <button onClick={submit} disabled={sending}
+          <button data-reseau onClick={submit} disabled={sending}
             className="flex min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-600 px-3 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50 sm:text-base">
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} {t("fb.submit")}
           </button>
