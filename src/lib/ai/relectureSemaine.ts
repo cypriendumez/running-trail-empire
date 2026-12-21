@@ -36,7 +36,8 @@ export const APPELS_MAX_JOUR = 3;
 export const LONGUEUR_MAX = 240;
 export const LONGUEUR_MIN = 25;
 
-const SANS_CONSEIL = /^(repos|renfo|vélo|velo)$/i;
+// `test` : le test VMA (6 min à fond) est une séance libre, sans allure ; aucun conseil ne s'y écrit (20/12/2026).
+const SANS_CONSEIL = /^(repos|renfo|vélo|velo|test)$/i;
 const CLE = /vma|seuil|sp[ée]cifique|sortie longue|course/i;
 
 /**

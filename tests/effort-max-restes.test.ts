@@ -279,7 +279,7 @@ async function main() {
     assert.deepEqual(g.min, cj.min, `grossesse sous « 40 min au plus » : ${g.min.join(", ")} min, sa jumelle cardiaque ${cj.min.join(", ")} min`);
     // Le coach refait la sensation après sa seconde passe de consignes et après les conseils du coach avancé.
     const coach = codeNu("src/lib/ai/autoCoach.ts");
-    assert.match(coach, /const week = planALaSensation\(ctx, avecCourseCEcartee\(ctx, consignesSurPlan\(ctx, ajuste\.week, jourPlan\), jourPlan\)\);/, "le coach ne refait plus la sensation après sa seconde passe de consignes");
+    assert.match(coach, /const semaineBatie = planALaSensation\(ctx, avecCourseCEcartee\(ctx, consignesSurPlan\(ctx, ajuste\.week, jourPlan\), jourPlan\)\);/, "le coach ne refait plus la sensation après sa seconde passe de consignes");
     assert.match(coach, /\? planALaSensation\(ctx, avecCourseCEcartee\(ctx, appliquerConseils\(week, relecture\.conseils\), jourPlan\)\)/, "le coach ne refait plus la sensation après les conseils");
   });
 
@@ -362,7 +362,7 @@ async function main() {
     assert.equal(pilotageSensation(["grossesse"]), true);
     assert.equal(pilotageSensation(["cardiaque"]), false);
     assert.equal(pilotageSensation([["grossesse"]]), false, "une liste imbriquée passe pour une grossesse");
-    assert.match(codeNu("src/lib/ai/autoCoach.ts"), /const built = ctx\.pilotageSensation \? null : buildWorkoutDescription\(/, "le coach envoie à la montre d'une coureuse à la sensation");
+    assert.match(codeNu("src/lib/ai/autoCoach.ts"), /const built = ctx\.pilotageSensation \? null : (?:d\.type === "Test" \? \{ name: d\.title, description: TEST_VMA_MONTRE, sport: "Run" as const \}\s*: )?buildWorkoutDescription\(/, "le coach envoie à la montre d'une coureuse à la sensation");
     assert.match(codeNu("src/lib/ai/autoCoach.ts"), /if \(!built\) \{\s*(?:const s = )?await supprimerIntervalsWorkout\(/, "le coach ne retire plus la séance d'un jour sans séance montre");
     for (const r of ["assign-session", "publish-plan", "repush-watch"])
       assert.match(codeNu(`src/app/api/admin/${r}/route.ts`), /const built = pilotageSensation\(\(prof as Record<string, unknown> \| null\)\?\.health_conditions\) \? null : buildWorkoutDescription\(/, `${r} envoie à la montre d'une coureuse à la sensation`);

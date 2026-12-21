@@ -6,6 +6,7 @@ import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { vmaFrom6min } from "@/lib/running/fitness";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { TYPE_TEST_VMA_DEMANDE } from "@/lib/coach/testVmaDemande";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  ENREGISTRER SA VMA — le résultat du test 6 min.
@@ -87,6 +88,11 @@ export async function POST(req: Request) {
     await journaliserEchec(admin, { source: "vma", userId: user.id, url: "/api/vma", message: `VMA non enregistrée : ${error.code ?? "?"} ${causeStable(error)}` });
     return NextResponse.json({ error: "Enregistrement impossible. Réessaie." }, { status: 500 });
   }
+
+  // Le test demandé (Profil, `lib/coach/testVmaDemande`) est fait : la demande est retirée. Un échec n'empêche
+  // rien (le coach la retire aussi dès qu'un test est enregistré depuis la demande), il se journalise.
+  const { error: eDemande } = await admin.from("notifications").delete().eq("user_id", user.id).eq("type", TYPE_TEST_VMA_DEMANDE);
+  if (eDemande) await journaliserEchec(admin, { source: "vma", userId: user.id, url: "/api/vma", message: `Demande de test VMA servie non retirée : ${eDemande.code ?? "?"} ${causeStable(eDemande)}` });
 
   // Plan complet régénéré tout de suite : le verrou est levé (une VMA existe désormais),
   // autoCoachForUser produit maintenant la vraie semaine au lieu du seul test. Best effort :
