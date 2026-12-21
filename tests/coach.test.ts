@@ -1333,12 +1333,15 @@ test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais l
     const fiche = sansCommentaires(`src/data/cours/${lang}.ts`).split("\n").find((l) => /\(ACWR\)/.test(l));
     assert.ok(fiche, `prémisse : la fiche ACWR du cours ${lang} a disparu`);
     assert.doesNotMatch(fiche!, /indicateur de risque|risk indicator|Risikoindikator|indicador de ries?go|indicador de risco/i, `cours ${lang} : le ratio est de nouveau présenté comme un indicateur de risque`);
-    assert.match(fiche!, /pas une mesure|not a measure|kein Maß|no una medida|não uma medida/, `cours ${lang} : la fiche ne dit plus que le ratio n'est pas une mesure du risque`);    // Fiche ATL (fatigue récente) : même règle, demandée le 22/12/2026. Elle disait « surcharge et risque de blessure ».
+    assert.match(fiche!, /pas une mesure|not a measure|kein Maß|no una medida|não uma medida/, `cours ${lang} : la fiche ne dit plus que le ratio n'est pas une mesure du risque`);
+    // Fiche ATL (fatigue récente) : même règle, demandée le 22/12/2026. Elle disait « surcharge et risque de blessure ».
     const atl = sansCommentaires(`src/data/cours/${lang}.ts`).split("\n").find((l) => /term: "ATL — /.test(l));
     assert.ok(atl, `prémisse : la fiche ATL du cours ${lang} a disparu`);
     const pourquoi = (atl!.match(/why: "([^"]*)"/) ?? [])[1] ?? "";
     assert.ok(pourquoi.length > 0, `prémisse : la fiche ATL ${lang} n'a plus d'explication`);
     assert.doesNotMatch(pourquoi.replace(/(pas une mesure|not a measure|kein Maß|no una medida|não uma medida)[^.]*\./, ""), /bless|injur|verletz|lesi[oó]n|les[aã]o/i, `cours ${lang} : la fiche ATL lie de nouveau la fatigue à un risque de blessure : ${pourquoi}`);
+    // Le coach ne réagit jamais à l'ATL seule (il la compare à la CTL, et la VFC peut maintenir la séance : `qualityBudget.ts`).
+    assert.doesNotMatch(pourquoi, /coach/i, `cours ${lang} : la fiche ATL promet de nouveau une réaction du coach à l'ATL seule : ${pourquoi}`);
     assert.match(pourquoi, /pas une mesure|not a measure|kein Maß|no una medida|não uma medida/, `cours ${lang} : la fiche ATL ne dit plus qu'elle n'est pas une mesure du risque`);
   }
 });
