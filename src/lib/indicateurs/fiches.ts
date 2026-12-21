@@ -6,7 +6,7 @@
  * annoncer un autre chiffre que la carte qui y mène. L'historique long (`historique`,
  * `vfc`) ne sert qu'aux graphiques. Aucun texte n'est inventé : tout découle des chiffres.
  */
-import { niveauFraicheur } from "@/lib/coach/seuilsCharge";
+import { niveauFraicheur, ratioEleve } from "@/lib/coach/seuilsCharge";
 import type { Lang } from "@/lib/i18n/translations";
 import { compteARebours } from "@/lib/i18n/compteARebours";
 import type { HRVData, Workout } from "@/types";
@@ -379,22 +379,29 @@ function charge(d: DonneesFiche): Fiche {
   const { ctl, atl, tsb, history, estimees } = computeLoad(d.charge, d.aujourdhui);
   // Mêmes seuils que la carte (TaperingWidget) et que le coach : `seuilsCharge.ts`.
   const niveau = niveauFraicheur(tsb);
-  const statut = ({
+  // Le coach peut alléger sur le ratio bien avant −25 : ni « équilibrée » ni « normal en préparation » dans ce cas.
+  const recente = ratioEleve(ctl, atl);
+  const statut = recente && niveau !== "haute" ? { libelle: t.recente, ton: "moyen" as Ton } : ({
     frais: { libelle: t.optimal, ton: "excellent" }, montee: { libelle: t.montee, ton: "bon" }, equilibre: { libelle: t.equilibre, ton: "moyen" },
     pleine: { libelle: t.pleine, ton: "moyen" }, haute: { libelle: t.haute, ton: "alerte" },
   } satisfies Record<typeof niveau, { libelle: string; ton: Ton }>)[niveau];
   const course = d.objectif?.raceDate ?? d.plan?.race_date ?? null;
   const jours = course ? joursEntre(d.aujourdhui, course) : null;
   const dates = history.map((_, i) => dateMini(L, decale(d.aujourdhui, -(history.length - 1 - i))));
-  const conseils: string[] = [
-    // Sans séance dure au plan (cadre de santé), on n'annonce pas qu'on pourrait en retirer une.
-    niveau === "haute" ? (d.qualiteExclue ? t.conseilHauteSansQualite : t.conseilHaute) : tsb < 0 ? t.conseilConstruction : t.conseilFrais,
-  ];
-  if (jours != null && jours > 0 && jours <= 21) conseils.push(t.conseilCourse);
+  const affutage = jours != null && jours > 0 && jours <= 21;
+  const conseils: string[] = [];
+  // Sans séance dure au plan (cadre de santé, lendemain de course), on n'annonce pas qu'on pourrait en
+  // retirer une, et on ne parle ni de construction ni de séance clé.
+  if (recente || niveau === "haute") conseils.push(d.qualiteExclue ? t.conseilHauteSansQualite : t.conseilHaute);
+  else if (d.qualiteExclue) conseils.push(t.conseilSansQualite);
+  else if (tsb >= 0) conseils.push(t.conseilFrais);
+  // À trois semaines d'une course, une fraîcheur basse n'est plus « normale en préparation » : on allège.
+  else if (!affutage) conseils.push(t.conseilConstruction);
+  if (affutage) conseils.push(t.conseilCourse);
   return {
     ...base,
     valeur: signe(L, Math.round(tsb)), statut,
-    verdict: t.verdict(signe(L, Math.round(tsb)), statut.libelle) + (jours != null && jours > 0 && jours <= 21 ? t.verdictCourse(jours, "+10 / +25") : ""),
+    verdict: t.verdict(signe(L, Math.round(tsb)), statut.libelle) + (affutage ? t.verdictCourse(jours, "+10 / +25") : ""),
     composantes: [
       { libelle: t.ctl, valeur: nb(L, Math.round(ctl)), ton: "neutre", detail: t.dCtl },
       { libelle: t.atl, valeur: nb(L, Math.round(atl)), ton: "neutre", detail: t.dAtl },

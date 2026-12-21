@@ -11,7 +11,7 @@
  *   - les séances sont classées facile / qualité d'après les zones MESURÉES par la montre.
  */
 import { T } from "../src/lib/i18n/translations";
-import { TSB_ALLEGE, TSB_EQUILIBRE, niveauFraicheur } from "../src/lib/coach/seuilsCharge";
+import { TSB_ALLEGE, TSB_EQUILIBRE, niveauFraicheur, ratioEleve } from "../src/lib/coach/seuilsCharge";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { INDICATEURS, estIndicateur, type CleIndicateur, type Fiche } from "../src/lib/indicateurs/types";
@@ -320,22 +320,47 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     }
     // Sans séance dure au plan (cadre de santé), on n'annonce pas qu'on pourrait en retirer une.
     assert.equal(ficheIndicateur("charge", donnees({ lang, charge: avec(302), qualiteExclue: true })).conseils[0], t.conseilHauteSansQualite);
+    // Le coach allège aussi sur le ratio ATL ÷ CTL, avant −25 chez qui a peu de fond : jamais « équilibrée » ni « normal ».
+    for (const [fond, semaine, min, max, rang] of [[20, 50, -25, -10, 3], [8, 20, -10, 0, 2]] as const) {
+      const charge = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i < 7 ? semaine : fond, type: "easy", duration_seconds: 3000 }));
+      const { ctl, atl, tsb } = computeLoad(charge, AUJ);
+      assert.ok(tsb > min && tsb < max && atl / ctl > 1.5, `prémisse : fraîcheur ${tsb}, ratio ${atl / ctl}`);
+      const f = ficheIndicateur("charge", donnees({ lang, charge }));
+      assert.deepEqual([f.statut?.libelle, f.statut?.ton, f.conseils[0], f.reperes?.lignes.findIndex((l) => l.actif)], [t.recente, "moyen", t.conseilHaute, rang], `${lang} : ratio élevé à ${Math.round(tsb)}`);
+      assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge, qualiteExclue: true })).conseils, [t.conseilHauteSansQualite]);
+    }
+    // Sans séance dure au plan : ni « construction », ni « bon moment pour une séance clé ».
+    for (const tss of [0, 92, 201]) assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(tss), qualiteExclue: true })).conseils, [t.conseilSansQualite], `${lang} : charge du jour ${tss}`);
+    // À dix jours d'une course, une fraîcheur basse n'est plus « normale en préparation ».
+    const objectif = { ...donnees().objectif!, raceDate: jour(-10) };
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(201), objectif })).conseils, [t.conseilCourse]);
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif })).conseils, [t.conseilHaute, t.conseilCourse]);
     // Les plages écrites suivent les seuils du code, et la page dit la même règle que la fiche TSB du cours.
     const [eq, al] = [-TSB_EQUILIBRE, -TSB_ALLEGE];
     assert.ok(t.reperes[2][1].startsWith(`−${eq} `) && t.reperes[3][1].startsWith(`−${al} `) && t.reperes[3][1].endsWith(` −${eq}`) && t.reperes[4][1] === `< −${al}`, `${lang} : repères ${JSON.stringify(t.reperes)}`);
     const regle = t.conseilHaute.charAt(0).toLowerCase() + t.conseilHaute.slice(1);
     assert.ok(readFileSync(`src/data/cours/${lang}.ts`, "utf8").includes(`−${al} = ${regle}`), `${lang} : la page Charge et le cours ne disent plus la même règle`);
     const d = T[lang] as Record<string, string>;
-    assert.ok(d["tap.status.heavy"] && d["tap.status.veryHigh"], `états de la carte manquants en ${lang}`);
-    for (const x of [t.pleine, t.haute, t.conseilHaute, t.conseilHauteSansQualite, d["tap.status.heavy"], d["tap.status.veryHigh"]])
+    assert.ok(d["tap.status.heavy"] && d["tap.status.veryHigh"] && d["tap.status.recentHigh"], `états de la carte manquants en ${lang}`);
+    assert.equal(d["tap.status.heavy"], t.pleine, `${lang} : la carte et la page nomment la pleine charge autrement`);
+    assert.equal(d["tap.status.recentHigh"], t.recente);
+    for (const x of [t.pleine, t.haute, t.recente, t.conseilSansQualite, t.conseilHaute, t.conseilHauteSansQualite, d["tap.status.heavy"], d["tap.status.veryHigh"]])
       assert.doesNotMatch(x, /surcharge|overload|überlast|sobrecarga|bless|injur|verletz|lesi[oó]n|les(?:ão|ões)/i, `${lang} : « ${x} »`);
   }
   assert.deepEqual([10, 9.9, 0, -0.1, -10, -10.1, -25, -25.1].map(niveauFraicheur), ["frais", "montee", "montee", "equilibre", "equilibre", "pleine", "pleine", "haute"]);
   const w = code("src/components/dashboard/TaperingWidget.tsx");
   assert.match(w, /const niveau = niveauFraicheur\(tsb\);/, "la carte ne lit plus les seuils partagés");
-  assert.match(w, /niveau === "pleine" \? \{ labelK: "tap\.status\.heavy", color: "text-amber/, "la carte ne dit plus « pleine charge »");
-  assert.doesNotMatch(w, /(?:tsb|m\.tsb) *(?:<|>|<=|>=) *-\d/, "la carte réécrit un seuil négatif à la main");
-  assert.equal((w.match(/rose-/g) ?? []).length, 5, "une couleur rouge a été ajoutée ou retirée : vérifier qu'elle ne s'allume que sous le seuil du coach");
+  // Chaque état de la carte, ligne entière : la condition, le libellé et la couleur.
+  for (const ligne of [
+    ': niveau !== "haute" && ratioEleve(ctl, atl) ? { labelK: "tap.status.recentHigh", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }',
+    ': niveau === "equilibre" ? { labelK: "tap.status.balanced", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }',
+    ': niveau === "pleine" ? { labelK: "tap.status.heavy", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }',
+    ': { labelK: "tap.status.veryHigh", color: "text-rose-700", bar: "bg-rose-500", dot: "bg-rose-500" };',
+    'color={tsb >= 0 ? "text-emerald-600" : niveau === "haute" ? "text-rose-600" : "text-amber-700"}',
+    'm.tsb >= 0 ? "bg-emerald-300" : m.tsb >= TSB_ALLEGE ? "bg-amber-300" : "bg-rose-300"',
+  ]) assert.ok(w.includes(ligne), `la carte a perdu : ${ligne}`);
+  assert.deepEqual([[20, 30], [20, 30.1], [0, 10]].map(([c, a]) => ratioEleve(c, a)), [false, true, false], "le ratio du coach a bougé");
+  assert.match(code("src/lib/coach/qualityBudget.ts"), /const acrHigh = i\.acr > RATIO_ALLEGE, tsbLow = i\.tsb < TSB_ALLEGE;/, "le budget de qualité ne lit plus les seuils partagés");
 });
 
 console.log(`\n${ok} test(s) des indicateurs passé(s), ${ko} échec(s)`);
