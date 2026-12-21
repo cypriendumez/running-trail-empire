@@ -16,6 +16,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import { statsVfc, etatDuJour, etatPhysiologique, computeDiscipline } from "../src/lib/dashboard/discipline";
 import { computeForme } from "../src/lib/dashboard/forme";
 import { T } from "../src/lib/i18n/translations";
@@ -436,6 +437,19 @@ test("pastille de zone : une zone seule si elle domine, sinon l'étendue réelle
   assert.equal(zonesDeSeance([0, 0, 0]), null);
   assert.equal(zonesDeSeance([Number.NaN, -3]), null);
   assert.match(BENTO, /: <span className="whitespace-nowrap[^"]*">Z\{z\.de\}–Z\{z\.a\}<\/span>/, "l'étendue ne s'affiche plus");
+});
+
+test("aucune classe de couleur Tailwind fabriquée au vol dans src (21/12/2026)", () => {
+  // Tailwind ne génère que les noms qu'il lit en toutes lettres : « bg-${color}-50 » laissait la carte « Actifs » de l'admin sans couleur.
+  const fichiers = execSync("git ls-files src", { encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f));
+  const fautes: string[] = [];
+  for (const f of fichiers) {
+    const src = codeNu(f);
+    for (const m of src.matchAll(/(?<![\w/.-])(?:bg|text|border|ring|from|via|to|fill|stroke|shadow|outline|decoration|divide|accent|caret|placeholder|zone)-[\w-]*\$\{/g)) fautes.push(`${f} : ${m[0]}`);
+  }
+  assert.deepEqual(fautes, [], "une classe de couleur est fabriquée au vol, Tailwind ne la génère pas");
+  const admin = codeNu("src/components/admin/AdminDashboard.tsx");
+  assert.match(admin, /label: "Actifs", value: stats\.active, icon: Activity, fond: "bg-green-50", teinte: "text-green-500" \}/, "la carte « Actifs » n'a plus sa couleur en toutes lettres");
 });
 
 test("couleurs de zone : chaque classe de globals.css est écrite en toutes lettres dans le code (21/12/2026)", () => {
