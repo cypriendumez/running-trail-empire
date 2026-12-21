@@ -72,10 +72,12 @@ if (!/mode\s*===\s*"navigate"/.test(sw)) fail("le SW ne traite pas les navigatio
 // navigations. Depuis le 21/09/2026, la page « Enregistrer » est gardée en cache APRÈS un
 // succès (`.then`) pour s'ouvrir sans réseau : la forme est `fetch(req).then(…).catch(…)`.
 {
-  const nav = sw.slice(sw.indexOf('mode === "navigate"'));
+  // Les navigations vivent dans `naviguer` depuis le 21/12/2026 (exécuté dans sans-reseau.crash.test.ts).
+  if (!/mode === "navigate"\) \{ e\.respondWith\(naviguer\(e, req, url\)\)/.test(sw)) fail("le SW ne confie plus les navigations à `naviguer`");
+  const nav = sw.slice(sw.indexOf("async function naviguer("), sw.indexOf('self.addEventListener("fetch"'));
   const iFetch = nav.indexOf("fetch(req)");
-  const iCache = nav.indexOf("caches.match(req)");
-  if (iFetch < 0 || !/fetch\(req\)[\s\S]{0,600}?\.catch\(/.test(nav)) fail("le SW ne fait pas réseau-d'abord sur les navigations", "risque de page périmée");
+  const iCache = nav.indexOf("await secours()");
+  if (iFetch < 0 || !/fetch\(req\)[\s\S]*\} catch \{/.test(nav)) fail("le SW ne fait pas réseau-d'abord sur les navigations", "risque de page périmée");
   if (iCache >= 0 && iCache < iFetch) fail("le SW lit le cache AVANT le réseau sur une navigation", "page périmée servie alors que le réseau est là");
 }
 if (!/\/offline/.test(sw)) fail("le SW n'a pas de page hors-ligne de secours");

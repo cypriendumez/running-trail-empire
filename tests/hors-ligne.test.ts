@@ -104,8 +104,9 @@ const corps = (km: number) => ({ title: `Course ${km} km`, distanceKm: km, durat
 
   await test("le service worker garde la page « Enregistrer » pour l'ouvrir sans réseau, et la déconnexion vide tout", () => {
     const sw = readFileSync("public/sw.js", "utf8");
-    assert.match(sw, /const garder = url\.pathname === "\/dashboard\/ghost-runner";/, "la page Enregistrer n'est plus gardée hors ligne");
-    assert.match(sw, /\(garder && \(await caches\.match\(req\)\)\)/, "hors ligne, la page gardée n'est pas servie");
+    // Ce que le worker garde et sert est EXÉCUTÉ dans tests/sans-reseau.crash.test.ts (21/12/2026).
+    assert.match(sw, /const PAGES_GARDEES = \[[^\]]*"\/dashboard\/ghost-runner"/, "la page Enregistrer n'est plus gardée hors ligne");
+    assert.match(sw, /const garder = PAGES_GARDEES\.includes\(url\.pathname\);/);
     const d = codeNu("src/lib/auth/deconnexion.ts");
     assert.match(d, /caches\.delete\(k\)/, "la déconnexion ne vide plus le cache : la page d'un athlète resterait pour le suivant");
     assert.match(d, /removeItem\(CLE_EN_COURS\); localStorage\.removeItem\(CLE_ATTENTE\)/, "la déconnexion ne vide plus les courses locales");

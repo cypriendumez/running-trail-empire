@@ -187,7 +187,7 @@ export function TestVmaBanner({ measured, refaire = false }: { measured: boolean
             {mode === "dist" ? t.connais : t.masquer}
           </button>
           <button
-            onClick={envoyer} disabled={etat === "envoi" || !valeurPrete}
+            data-reseau onClick={envoyer} disabled={etat === "envoi" || !valeurPrete}
             className="inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {etat === "envoi" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { echantillonnerTrace, VITESSE_MOYENNE_MAX_KMH } from "@/lib/enregistrer/gps";
+import { ligneTrace, pointsHorodates } from "@/lib/enregistrer/trace";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 // POST /api/workouts/log — enregistre une course faite au TÉLÉPHONE (GPS, sans montre),
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
   }
   const date = typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(b.date) ? b.date.slice(0, 10) : aujourdhui(FUSEAU_DEFAUT);
 
-  // Tracé GPS (sous-échantillonné) stocké dans `notes` (champ libre, non affiché) → carte plus tard.
+  // Copie de secours du tracé dans `notes` ; celui que lisent les écrans va dans `activity_tracks`, plus bas.
   let notes: string | null = null;
   if (Array.isArray(b.track) && b.track.length > 1) {
     const pts = b.track
@@ -52,6 +53,18 @@ export async function POST(req: Request) {
     source: "phone_gps",
     notes,
   };
+
+  // ⚠️ UN RENVOI N'EST PAS UNE DEUXIÈME COURSE (21/12/2026) : si le réseau coupe après l'écriture
+  // mais avant la réponse, le téléphone garde la course et la renvoie. Même jour, même durée à la
+  // seconde, même distance : c'est elle. Une lecture en panne ne bloque pas l'enregistrement.
+  // La source se compare ICI : filtrée par la base, « phone_gps » la ferait échouer sans la migration 030.
+  const deja = await sb.from("workouts").select("id, source").eq("user_id", user.id).eq("date", date)
+    .eq("duration_seconds", duration_seconds).eq("distance_km", row.distance_km).limit(10);
+  const meme = (deja.data ?? []).find((w) => w.source === "phone_gps" || w.source === "manual");
+  if (meme) {
+    await garderTrace(sb, String(meme.id), user.id, b);
+    return NextResponse.json({ ok: true, id: meme.id });
+  }
 
   const tentative = await sb.from("workouts").insert(row).select("id").single();
   let { data, error } = tentative;
@@ -83,5 +96,14 @@ export async function POST(req: Request) {
     await journaliserEchec(createAdminClient(), { source: "workouts/log", userId: user.id, url: "/api/workouts/log", message: causeStable(error) });
     return NextResponse.json({ error: "Enregistrement momentanément impossible.", code: "panne" }, { status: 500 });
   }
+  if (data?.id) await garderTrace(sb, String(data.id), user.id, b);
   return NextResponse.json({ ok: true, id: data?.id });
+}
+
+/** Range le tracé là où les écrans le lisent. La course est déjà enregistrée : un échec se journalise, il ne la refuse pas. */
+async function garderTrace(sb: Awaited<ReturnType<typeof createClient>>, workoutId: string, userId: string, b: { track?: unknown; temps?: unknown }) {
+  const pts = pointsHorodates(b.track, b.temps);
+  if (!pts) return;
+  const { error } = await sb.from("activity_tracks").upsert(ligneTrace(workoutId, userId, pts), { onConflict: "workout_id" });
+  if (error) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId, url: "/api/workouts/log", message: `Tracé non enregistré : ${causeStable(error)}`, meta: { workout_id: workoutId } });
 }

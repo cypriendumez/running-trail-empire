@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 // maplibre-gl v6 est ESM-only : pas d'export par défaut, on prend l'espace de noms.
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -165,6 +165,9 @@ export function CarteDirect({
 }) {
   const conteneur = useRef<HTMLDivElement>(null);
   const carte = useRef<maplibregl.Map | null>(null);
+  /** Le plan n'est pas venu (sans réseau) : la carte se refait quand le réseau revient. */
+  const enRepli = useRef(false);
+  const [essai, setEssai] = useState(0);
   const point = useRef<maplibregl.Marker | null>(null);
   /** Vrai une fois le style chargé : avant, on ne peut ni poser de couche ni de tracé. */
   const pret = useRef(false);
@@ -369,6 +372,7 @@ export function CarteDirect({
     (async () => {
       const style = await stylePlan();
       if (annule || !conteneur.current) return;
+      enRepli.current = "osm" in style.sources;
       const depart = positionRef.current ?? centre ?? null;
       const m = new maplibregl.Map({
         container: conteneur.current,
@@ -484,6 +488,24 @@ export function CarteDirect({
     })();
     return () => { annule = true; pret.current = false; point.current = null; carte.current?.remove(); carte.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [essai]);
+
+  /**
+   * LE RÉSEAU REVIENT (21/12/2026). Partie sans 4G, la carte n'a que le point et le tracé sur un fond
+   * uni : on redemande le plan entier s'il manquait, sinon les seules images qui ont échoué
+   * (MapLibre ne les redemande jamais de lui-même).
+   */
+  useEffect(() => {
+    const retour = () => {
+      if (enRepli.current) { setEssai((n) => n + 1); return; }
+      const m = carte.current;
+      if (!m || !pret.current) return;
+      for (const [id, s] of Object.entries(m.getStyle().sources)) {
+        if (s.type === "vector" || s.type === "raster") { try { m.refreshTiles(id); } catch { /* source retirée entre-temps */ } }
+      }
+    };
+    window.addEventListener("online", retour);
+    return () => window.removeEventListener("online", retour);
   }, []);
 
   // Le modèle change : on repeint ou on montre une couche, jamais un nouveau style.
