@@ -375,7 +375,7 @@ async function main() {
     // et `next` doit survivre à `cheminSur` (la page de connexion le relit ainsi), requête comprise.
     const u = new URL(LIEN_RESILIATION, "https://pacevo.fr");
     assert.equal(u.pathname, "/login", "[A83] le lien ne passe plus par la connexion : sans session, la destination se perd");
-    assert.equal(cheminSur(u.searchParams.get("next")), "/dashboard/profile?onglet=abonnement", "[A84] la destination ou l'onglet se perd à la connexion");
+    assert.equal(cheminSur(u.searchParams.get("next")), "/dashboard/profile?onglet=resilier", "[A84] la destination ou l'onglet se perd à la connexion");
     const login = code("src/app/(auth)/login/page.tsx");
     assert.match(login, /if \(demande\) \{\s*const \{ data \} = await supabase\.auth\.getUser\(\);\s*if \(data\.user\) router\.replace\(cheminSur\(demande\)\);/,
       "[A85] un coureur déjà connecté n'est pas envoyé, par cheminSur, vers l'onglet Abonnement");
@@ -628,6 +628,24 @@ async function main() {
     }
     assert.match(HEBERGEUR_APP.telephone, /^\+1 \d{3} \d{3} \d{4}$/, "[A165] le téléphone de l'hébergeur est vide ou mal formé");
     assert.match(code("src/app/pricing/page.tsx"), /\{P\.taxes\}/, "[A166] la page tarifs n'affiche pas la mention TTC et TVA");
+  });
+
+  // ── 21/12/2026 : résilier sans chercher ─────────────────────────────────────────────
+  await t("la résiliation se trouve sans chercher : raccourci, adresse directe, pied du tableau de bord, liens des stores", () => {
+    const src = code("src/components/profile/ProfileSettings.tsx");
+    assert.equal((src.match(/id="resilier"/g) ?? []).length, 2, "[A175] un des deux blocs de résiliation a perdu son ancre");
+    assert.match(src, /if \(o === "resilier"\) \{\s*setTab\("subscription"\);\s*vaResilier\.current = true;/, "[A176] `?onglet=resilier` n'ouvre plus l'onglet Abonnement");
+    assert.match(src, /\{peutResilier && \(\s*<button[\s\S]{0,120}onClick=\{allerAResilier\}/, "[A177] la carte de l'abonnement n'a plus le raccourci « Résilier »");
+    assert.match(src, /if \(resilWeb\) setResil\("recap"\);/, "[A178] le raccourci n'ouvre plus le récapitulatif d'un abonnement web");
+    assert.match(src, /const resilWeb = retr !== "fait" && /, "[A179] le raccourci ouvre une résiliation après une rétractation");
+    // Le bloc de résiliation passe AVANT la rétractation et la gestion : plus de défilement.
+    assert.ok(src.indexOf('tr("resil.title")') < src.indexOf('tr("retr.title")'), "[A180] la résiliation est redescendue sous la rétractation");
+    assert.match(src, /href=\{GESTION_ABONNEMENTS\.ios\}/, "[A181] le site ne donne plus le lien Apple");
+    assert.match(src, /href=\{GESTION_ABONNEMENTS\.android\}/, "[A182] le site ne donne plus le lien Google Play");
+    for (const cle of ["resil.raccourci", "resil.apple", "resil.google"]) {
+      assert.equal([...src.matchAll(new RegExp(`"${cle.replace(".", "\\.")}": "`, "g"))].length, 5, `[A183] « ${cle} » manque dans une langue`);
+    }
+    assert.match(code("src/components/layout/MedicalDisclaimer.tsx"), /href="\/dashboard\/profile\?onglet=resilier"[^>]*>\{resilier\}<\/a>/, "[A184] le pied du tableau de bord n'a plus le lien de résiliation");
   });
 
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);

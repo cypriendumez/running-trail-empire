@@ -2,10 +2,10 @@ import type { Lang } from "@/lib/i18n/translations";
 
 /**
  * Le lien « Résilier mon abonnement » du pied de page : la connexion, puis l'onglet Abonnement
- * (`next` est relu par `cheminSur` sur /login, requête comprise ; une session déjà ouverte y
+ * ouvert sur le bloc de résiliation (`next` est relu par `cheminSur` sur /login, requête comprise ; une session déjà ouverte y
  * va directement). Un lien direct vers /dashboard perdait la destination sans session.
  */
-export const LIEN_RESILIATION = `/login?next=${encodeURIComponent("/dashboard/profile?onglet=abonnement")}`;
+export const LIEN_RESILIATION = `/login?next=${encodeURIComponent("/dashboard/profile?onglet=resilier")}`;
 
 // Chaînes du chrome public partagé (SiteHeader + SiteFooter) en 5 langues.
 export type ChromeDict = {

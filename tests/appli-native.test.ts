@@ -1490,6 +1490,7 @@ async function main() {
       "src/components/layout/StoreBadges.tsx": ["href"], // App Store, Google Play
       "src/components/parcours/ParcoursBrowser.tsx": ["LIEN_CC_BY_ND"],
       "src/components/pps/PpsStatusCard.tsx": ["PPS_URL"],
+      "src/components/profile/ProfileSettings.tsx": ["GESTION_ABONNEMENTS.ios", "GESTION_ABONNEMENTS.android"], // apps.apple.com, play.google.com (masqués dans l'appli)
       "src/components/races/InscriptionHelloAsso.tsx": ["url", "url"],
       "src/components/races/LiensCourse.tsx": ["insc.url", "tickrace.lien", "chronometrage", "nextrun", "site", "parcours", "classement.url", "e.url"],
       "src/components/races/RacesHub.tsx": ["m.lien", "m.lien"], // Sas Depart, Top Chrono
