@@ -1328,21 +1328,29 @@ test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais l
   const cartesCharge = landing.split("\n").filter((l) => /aigu:chronique|acute:chronic|Akut-zu-chronisch|agudo:cr[oó]nico/i.test(l));
   assert.equal(cartesCharge.length, 5, "prémisse : la carte « Charge et affûtage » n'est plus dans les 5 langues");
   for (const l of cartesCharge) assert.doesNotMatch(l, /bless|injur|verletz|lesi[oó]n|les[aã]o/i, `la page d'accueil lie de nouveau le ratio à la blessure : ${l.trim().slice(0, 140)}`);
-  // Cours (glossaire, aussi envoyé à l'IA d'« Approfondir avec le coach ») : la fiche du ratio ne parle de risque que pour dire qu'elle n'en est pas une mesure.
+  const PRECISION_ATL: Record<string, string> = {
+    fr: "pas une mesure de ta récupération ni de ton risque de blessure",
+    en: "not a measure of your recovery or of your injury risk",
+    de: "kein Maß für deine Erholung oder dein Verletzungsrisiko",
+    es: "no una medida de tu recuperación ni de tu riesgo de lesión",
+    pt: "não uma medida da tua recuperação nem do teu risco de lesão",
+  };
+  // Cours (glossaire lu par le coureur) : la fiche du ratio ne parle de risque que pour dire qu'elle n'en est pas une mesure.
   for (const lang of ["fr", "en", "de", "es", "pt"]) {
     const fiche = sansCommentaires(`src/data/cours/${lang}.ts`).split("\n").find((l) => /\(ACWR\)/.test(l));
     assert.ok(fiche, `prémisse : la fiche ACWR du cours ${lang} a disparu`);
     assert.doesNotMatch(fiche!, /indicateur de risque|risk indicator|Risikoindikator|indicador de ries?go|indicador de risco/i, `cours ${lang} : le ratio est de nouveau présenté comme un indicateur de risque`);
     assert.match(fiche!, /pas une mesure|not a measure|kein Maß|no una medida|não uma medida/, `cours ${lang} : la fiche ne dit plus que le ratio n'est pas une mesure du risque`);
-    // Fiche ATL (fatigue récente) : même règle, demandée le 22/12/2026. Elle disait « surcharge et risque de blessure ».
+    // Fiche ATL (fatigue récente), demandée le 22/12/2026. Elle disait « surcharge et risque de blessure », puis « le coach allège »
+    // (faux : il compare l'ATL à la CTL, et la VFC peut maintenir la séance, `qualityBudget.ts`). Toute la ligne est lue, pas seulement `why`.
     const atl = sansCommentaires(`src/data/cours/${lang}.ts`).split("\n").find((l) => /term: "ATL — /.test(l));
     assert.ok(atl, `prémisse : la fiche ATL du cours ${lang} a disparu`);
-    const pourquoi = (atl!.match(/why: "([^"]*)"/) ?? [])[1] ?? "";
-    assert.ok(pourquoi.length > 0, `prémisse : la fiche ATL ${lang} n'a plus d'explication`);
-    assert.doesNotMatch(pourquoi.replace(/(pas une mesure|not a measure|kein Maß|no una medida|não uma medida)[^.]*\./, ""), /bless|injur|verletz|lesi[oó]n|les[aã]o/i, `cours ${lang} : la fiche ATL lie de nouveau la fatigue à un risque de blessure : ${pourquoi}`);
-    // Le coach ne réagit jamais à l'ATL seule (il la compare à la CTL, et la VFC peut maintenir la séance : `qualityBudget.ts`).
-    assert.doesNotMatch(pourquoi, /coach/i, `cours ${lang} : la fiche ATL promet de nouveau une réaction du coach à l'ATL seule : ${pourquoi}`);
-    assert.match(pourquoi, /pas une mesure|not a measure|kein Maß|no una medida|não uma medida/, `cours ${lang} : la fiche ATL ne dit plus qu'elle n'est pas une mesure du risque`);
+    const precision = PRECISION_ATL[lang];
+    assert.ok(atl!.includes(precision), `cours ${lang} : la fiche ATL ne dit plus « ${precision} »`);
+    const reste = atl!.replace(precision, "");
+    assert.doesNotMatch(reste, /\bbless|injur|verletz|\blesi[oó]n|\bles(?:ão|ao|ões|oes)/i, `cours ${lang} : la fiche ATL lie de nouveau la fatigue à une blessure : ${reste.trim()}`);
+    assert.doesNotMatch(reste, /r[ée]cup[eè]r|recover|erhol/i, `cours ${lang} : la fiche ATL conclut de nouveau sur la récupération, que l'ATL ne mesure pas : ${reste.trim()}`);
+    assert.doesNotMatch(reste, /coach|pacevo|entra[iî]neur|trainer\b|entrenador|treinador/i, `cours ${lang} : la fiche ATL promet de nouveau une réaction du coach à l'ATL seule : ${reste.trim()}`);
   }
 });
 
