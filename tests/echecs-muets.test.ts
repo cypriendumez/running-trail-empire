@@ -269,7 +269,7 @@ test("un nouveau plan refusé ne laisse pas un calendrier vide", () => {
 });
 
 test("l'analyse de séance n'analyse pas à l'aveugle, et ses coûts cachés se voient", () => {
-  const src = codeNu("src/app/api/ai/analyse-seance/route.ts");
+  const src = codeNu("src/lib/ai/analyserSeance.ts");
   assert.match(src, /if \(eCache \|\| eAcces\) \{[\s\S]{0,400}status: 503/, "un abonné Premium reçoit l'analyse essentielle sur une panne");
   assert.match(src, /const eRepere = profilRes\.error \?\? baseRes\.error \?\? compRes\.error \?\? prescritRes\.error \?\? objRes\.error \?\? picRes\.error;\s*if \(eRepere\) \{[\s\S]{0,400}status: 503/,
     "la FC max de référence illisible devient le pic de cette seule sortie");

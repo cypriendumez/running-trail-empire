@@ -17,7 +17,9 @@
 //
 //  Tout ce qui suit l'écriture des séances vit donc ICI, une fois.
 // ─────────────────────────────────────────────────────────────────────────────
-import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
+import { porteeNuitTardive } from "@/lib/coach/recuperation";
+import { heureDe } from "@/lib/coach/alertesCoach";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncIntervalsForUser } from "./syncUser";
 import { journaliserRefus, type CanalSynchro } from "./refusSynchro";
@@ -156,7 +158,7 @@ export async function replanIfFresh(
  */
 export async function replanSiNuitArrivee(
   admin: SupabaseClient,
-  opts: { userId: string; athleteId?: string | null; apiKey?: string | null },
+  opts: { userId: string; athleteId?: string | null; apiKey?: string | null; maintenant?: Date },
 ): Promise<{ replanned: boolean; skipped: SyncReport["skipped"]; emailed?: boolean; emailSkipped?: string }> {
   try {
     const { data: st, error: eSt } = await admin.from("notifications").select("id, data")
@@ -165,12 +167,29 @@ export async function replanSiNuitArrivee(
       await journaliserEchecUneFois(admin, { source: "coach-auto", userId: opts.userId, message: `Dernier passage du coach illisible, plan du matin remis : ${eSt.code ?? "?"} ${causeStable(eSt)}` });
       return { replanned: false, skipped: "erreur" };
     }
-    const etat = (st?.data ?? null) as { at?: string; premium?: unknown; nuitAttendue?: unknown } | null;
-    const jour = typeof etat?.nuitAttendue === "string" ? etat.nuitAttendue : null;
-    // Premium et essai seulement ; et la nuit d'AUJOURD'HUI : passé minuit, le passage de nuit s'en charge.
-    if (!jour || etat?.premium !== true || jour !== aujourdhui(FUSEAU_DEFAUT)) return { replanned: false, skipped: "rien de neuf" };
-    if (etat.at && Date.now() - new Date(etat.at).getTime() <= REPLAN_MIN_INTERVAL_MS) {
-      return { replanned: false, skipped: "republié il y a moins de 10 min" };
+    const etat = (st?.data ?? null) as { at?: string; premium?: unknown; nuitAttendue?: unknown; jourPlan?: unknown; fuseau?: unknown } | null;
+    // La séance changée pendant les heures calmes s'annonce ici, si ce passage ne refait pas le plan
+    // (s'il le refait, `alertesDuCoach` s'en charge). Elle ne lève pas et ne change pas l'issue.
+    const sansRecalage = async (skipped: SyncReport["skipped"]) => {
+      if ((etat as { seanceEnAttente?: unknown } | null)?.seanceEnAttente) {
+        const { envoyerSeanceEnAttente } = await import("@/lib/coach/alertesCoach");
+        await envoyerSeanceEnAttente(admin, { userId: opts.userId, ligneId: (st as { id: string }).id, etat, maintenant });
+      }
+      return { replanned: false, skipped };
+    };
+    // Premium et essai seulement ; et la nuit d'AUJOURD'HUI, chez le coureur. Deux cas :
+    //  · `nuitAttendue` : le plan d'aujourd'hui a été bâti sans elle (passage de nuit vers 5 h à Paris) ;
+    //  · `jourPlan` dépassé : à l'ouest de Paris, ce passage tombe la VEILLE au soir (23 h 30 aux
+    //    Antilles) ; aucun plan n'a encore été décidé pour aujourd'hui, la nuit qui arrive le déclenche.
+    const maintenant = opts.maintenant ?? new Date();
+    const jour = aujourdhui(fuseauOuDefaut(etat?.fuseau), maintenant);
+    const marque = etat?.nuitAttendue === jour ? "nuitAttendue" as const
+      : typeof etat?.jourPlan === "string" && etat.jourPlan < jour ? "jourPlan" as const : null;
+    if (!marque || etat?.premium !== true) return await sansRecalage("rien de neuf");
+    // Après 20 h chez lui, aujourd'hui ne bouge plus : la nuit comptera dans les trois dernières, demain.
+    if (porteeNuitTardive(heureDe(maintenant, fuseauOuDefaut(etat?.fuseau))) === "demain") return await sansRecalage("rien de neuf");
+    if (etat.at && maintenant.getTime() - new Date(etat.at).getTime() <= REPLAN_MIN_INTERVAL_MS) {
+      return await sansRecalage("republié il y a moins de 10 min");
     }
     const [vfc, nuit] = await Promise.all([
       admin.from("hrv_data").select("date").eq("user_id", opts.userId).eq("date", jour).limit(1),
@@ -181,7 +200,7 @@ export async function replanSiNuitArrivee(
       await journaliserEchecUneFois(admin, { source: "coach-auto", userId: opts.userId, message: `Nuit illisible, plan du matin remis : ${ePanne.code ?? "?"} ${causeStable(ePanne)}` });
       return { replanned: false, skipped: "erreur" };
     }
-    if (!(vfc.data?.length || nuit.data?.length)) return { replanned: false, skipped: "rien de neuf" };
+    if (!(vfc.data?.length || nuit.data?.length)) return await sansRecalage("rien de neuf");
     // ⚠️ UNE SEULE TENTATIVE PAR NUIT (relecture du 21/12/2026). `nuitAttendue` n'était effacée que
     // si le coach réécrivait l'état ; un passage sans écriture (essai expiré dans la journée, contexte
     // illisible) laissait la marque, et chaque synchro (toutes les 2 min) rebâtissait un contexte
@@ -189,10 +208,10 @@ export async function replanSiNuitArrivee(
     // ⚠️ RÉSERVATION ATOMIQUE (relecture du 21/12/2026) : l'écriture n'aboutit que si la marque est
     // ENCORE là. Deux synchros simultanées ne recalent donc pas deux fois, et un état réécrit entre-temps
     // par un autre passage (qui n'a plus la marque) n'est pas écrasé par cette copie plus ancienne.
-    const sansMarque = { ...(st!.data as Record<string, unknown>) };
-    delete (sansMarque as { nuitAttendue?: unknown }).nuitAttendue;
+    const sansMarque: Record<string, unknown> = { ...(st!.data as Record<string, unknown>), jourPlan: jour };
+    delete sansMarque.nuitAttendue;
     const { data: reserve, error: eMarque } = await admin.from("notifications").update({ data: sansMarque })
-      .eq("id", (st as { id: string }).id).eq("data->>nuitAttendue", jour).select("id");
+      .eq("id", (st as { id: string }).id).eq(`data->>${marque}`, String(etat[marque])).select("id");
     if (!eMarque && !reserve?.length) return { replanned: false, skipped: "rien de neuf" };
     if (eMarque) {
       await journaliserEchecUneFois(admin, { source: "coach-auto", userId: opts.userId, message: `Plan du matin non marqué, recalage remis : ${eMarque.code ?? "?"} ${causeStable(eMarque)}` });

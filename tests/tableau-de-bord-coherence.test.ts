@@ -228,7 +228,7 @@ test("l'analyse IA d'une autre langue n'est pas montrée sous l'interface (17/12
   assert.equal(derniereAnalyse(seances as never, fr, "fr")?.texte, "Tu as couru 10 km.");
   // Les analyses d'avant le champ `lang` restent montrées (aucune n'est perdue).
   assert.equal(derniereAnalyse(seances as never, [{ body: "Ancienne.", data: { workout_id: "w1" } }], "en")?.texte, "Ancienne.");
-  const route = codeNu("src/app/api/ai/analyse-seance/route.ts");
+  const route = codeNu("src/lib/ai/analyserSeance.ts");
   assert.match(route, /memoAutreLangue/, "la route resservait une analyse d'une autre langue");
   assert.match(route, /!memoAutreLangue && \(memoComplet/, "le cache ne vérifie plus la langue avant de resservir");
 });

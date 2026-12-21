@@ -123,6 +123,8 @@ interface Props {
   courbeObjectif?: CourbeObjectif | null;
   /** Une montre est reliée (clé API ou OAuth intervals.icu) — calculé côté serveur, la clé ne quitte pas le serveur. */
   montreReliee?: boolean;
+  /** La VFC ou le sommeil arrivaient, et n'arrivent plus (lib/health/mesureArretee). */
+  mesureArretee?: { quoi: "vfc" | "sommeil" | "deux"; depuis: string } | null;
   /** Analyses de séance MÉMORISÉES (`seance_analyse`) — la carte « Analyse IA » n'en déclenche aucune. */
   analyses?: AnalyseMemorisee[];
   /** La cible de volume de la semaine fixée par le coach (`auto_coach_state.targetKm`). */
@@ -225,7 +227,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
+export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -640,6 +642,20 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           </div>
           <Link href="/dashboard/sync" className="flex-shrink-0 px-3 py-1.5 bg-amber-500 text-white text-xs font-semibold rounded-xl hover:bg-amber-600 transition-colors">
             {t("dash.noData.cta")}
+          </Link>
+        </div>
+      )}
+
+      {/* Une mesure qui n'arrive plus se dit : le coach lit la forme sans elle, et le coureur l'ignorait. */}
+      {mesureArretee && montreReliee && !enPanne && !noData && (
+        <div className="mb-5 flex items-center gap-3 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-sm">
+          <AlertTriangle className="h-5 w-5 flex-shrink-0 text-amber-500" />
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-amber-800">{t(`dash.arret.${mesureArretee.quoi}`)}</p>
+            <p className="text-amber-700 text-xs mt-0.5">{fill(t("dash.arret.desc"), { date: formatDateCivile(mesureArretee.depuis, lang, { day: "numeric", month: "long" }) })}</p>
+          </div>
+          <Link href="/dashboard/sync" className="flex-shrink-0 px-3 py-1.5 bg-amber-500 text-white text-xs font-semibold rounded-xl hover:bg-amber-600 transition-colors">
+            {t("dash.arret.cta")}
           </Link>
         </div>
       )}

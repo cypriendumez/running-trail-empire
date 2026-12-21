@@ -285,7 +285,7 @@ async function main() {
 
   await test("le code : ni « : 190 » ni « 220 − âge » nulle part où une FC max se calcule", () => {
     for (const f of ["src/lib/ai/coachContext.ts", "src/lib/coach/fcCible.ts", "src/app/dashboard/jour-j/page.tsx",
-      "src/lib/ai/bilanDonnees.ts", "src/app/api/ai/analyse-seance/route.ts", "src/components/ghost-runner/GhostRunner.tsx"]) {
+      "src/lib/ai/bilanDonnees.ts", "src/lib/ai/analyserSeance.ts", "src/components/ghost-runner/GhostRunner.tsx"]) {
       const src = codeNu(f);
       assert.doesNotMatch(src, /:\s*190\s*\)?;/, `${f} : un repli « : 190 » est de retour`);
       assert.doesNotMatch(src, /220\s*-\s*[\w(]/, `${f} : 220 − âge est de retour`);

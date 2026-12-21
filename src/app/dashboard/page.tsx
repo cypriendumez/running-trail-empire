@@ -27,6 +27,7 @@ import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWo
 import { accesDe, peut } from "@/lib/billing/access";
 import { estAdmin } from "@/lib/admin/acces";
 import { serieVfc } from "@/lib/health/vfc";
+import { mesuresArretees } from "@/lib/health/mesureArretee";
 import type { HRVData } from "@/types";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
@@ -60,7 +61,7 @@ export default async function DashboardPage() {
   // séance de demain s'affichait comme « Séance du jour ». Le même jour que la série.
   const today = streakToday;
 
-  const [profileRes, hrvRes, workoutsRes, planRes, sleepRes, coachRes, feedbackRes, objRes, baseRes, prRes, chargeRes, streakWkRes, streakPlanRes, avisRes, nbSeancesRes, premiereRes, declaresRes, garageRes, etatCoachRes, analysesRes, fcMaxVma, seancesVmaRes, courbeRes] = await Promise.all([
+  const [profileRes, hrvRes, workoutsRes, planRes, sleepRes, coachRes, feedbackRes, objRes, baseRes, prRes, chargeRes, streakWkRes, streakPlanRes, avisRes, nbSeancesRes, premiereRes, declaresRes, garageRes, etatCoachRes, analysesRes, fcMaxVma, seancesVmaRes, courbeRes, nuitsRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user!.id).single(),
     supabase.from("hrv_data").select("*").eq("user_id", user!.id).order("date", { ascending: false }).limit(14),
     supabase.from("workouts").select("*").eq("user_id", user!.id).order("date", { ascending: false }).limit(40),
@@ -138,9 +139,12 @@ export default async function DashboardPage() {
     lireSeancesVma(supabase, user!.id),
     // La courbe du chrono prédit (Premium, lib/coach/courbeObjectif) : écrite par le coach, lue ici.
     supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", TYPE_COURBE_OBJECTIF).maybeSingle(),
+    // Les dates des dernières nuits : la montre a-t-elle cessé d'envoyer le sommeil ? (lib/health/mesureArretee)
+    supabase.from("sleep_data").select("date").eq("user_id", user!.id).not("total_sleep_min", "is", null).order("date", { ascending: false }).limit(14),
   ]);
   // Illisible : pas de carte (jamais une courbe vide présentée comme « rien noté »).
   if (courbeRes.error) console.error("[accueil] courbe de l'objectif illisible :", courbeRes.error.message);
+  if (nuitsRes.error) console.error("[accueil] dates des nuits illisibles :", nuitsRes.error.message);
   if (garageRes.error) console.error("[accueil] garage illisible :", garageRes.error.message);
   if (declaresRes.error) console.error("[accueil] records déclarés illisibles :", declaresRes.error.message);
   const recordsDeclares = ((declaresRes.data ?? []) as { data: unknown }[])
@@ -351,6 +355,8 @@ export default async function DashboardPage() {
       courbeObjectif={courbeObjectif}
       cibleVolumeKm={typeof (etatCoach as { targetKm?: unknown } | null)?.targetKm === "number" ? (etatCoach as { targetKm: number }).targetKm : null}
       analyses={(analysesRes.data ?? []) as AnalyseMemorisee[]}
+      mesureArretee={hrvRes.error || nuitsRes.error ? null : mesuresArretees(
+        ((hrvRes.data ?? []) as { date?: string }[]).map((h) => h.date), ((nuitsRes.data ?? []) as { date?: string }[]).map((n) => n.date), streakToday)}
       montreReliee={!!(profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key && !cleApiCoupee((profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key, jourCoupure())}
       currentVma={currentVma}
       sourceVma={sourceVma}

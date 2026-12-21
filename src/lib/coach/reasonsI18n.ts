@@ -20,6 +20,8 @@ export type TextesMotifs = {
   vfcEtNuit: string;
   vfcBasse: string;
   sommeilDegrade: (score: string) => string;
+  nuitsMauvaises: string;
+  vfcTropPeu: (recentes: string, reference: string) => string;
   /** Dette CUMULÉE : la nuit dernière peut être correcte et l'athlète en manque quand même. */
   detteSommeil: (manque: string, nuits: string) => string;
   /** Chute d'UN matin sous sa propre base — invisible pour une moyenne de 7 jours. */
@@ -92,6 +94,8 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     vfcEtNuit: "VFC en baisse ET nuit dégradée (double signal)",
     vfcBasse: "VFC sous sa base",
     sommeilDegrade: (s) => `sommeil dégradé (${s}/100)`,
+    nuitsMauvaises: "deux mauvaises nuits sur les trois dernières",
+    vfcTropPeu: (r, b) => `VFC : ${r} mesure(s) ces 7 jours (il en faut 4) et ${b} les 21 jours d'avant (il en faut 7), trop peu pour lire une tendance, elle ne change donc pas ton plan`,
     detteSommeil: (m, n) => `dette de sommeil : ${m} de retard sur ${n} nuits`,
     vfcChute: (c, v, b) => `VFC en chute nette (${c} sous ta base : ${v} contre ${b} ms)`,
     chargeAigue: (a) => `charge aiguë élevée (${a})`,
@@ -123,6 +127,8 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     vfcEtNuit: "HRV falling AND a poor night (double signal)",
     vfcBasse: "HRV below its baseline",
     sommeilDegrade: (s) => `degraded sleep (${s}/100)`,
+    nuitsMauvaises: "two poor nights out of the last three",
+    vfcTropPeu: (r, b) => `HRV: ${r} reading(s) in the last 7 days (4 needed) and ${b} in the 21 days before (7 needed), too few to read a trend, so it does not change your plan`,
     detteSommeil: (m, n) => `sleep debt: ${m} short over ${n} nights`,
     vfcChute: (c, v, b) => `sharp HRV drop (${c} below your baseline: ${v} vs ${b} ms)`,
     chargeAigue: (a) => `high acute load (${a})`,
@@ -154,6 +160,8 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     vfcEtNuit: "HRV fallend UND schlechte Nacht (Doppelsignal)",
     vfcBasse: "HRV unter ihrem Ausgangswert",
     sommeilDegrade: (s) => `verschlechterter Schlaf (${s}/100)`,
+    nuitsMauvaises: "zwei schlechte Nächte von den letzten drei",
+    vfcTropPeu: (r, b) => `HRV: ${r} Messung(en) in den letzten 7 Tagen (4 nötig) und ${b} in den 21 Tagen davor (7 nötig), zu wenig für einen Trend, dein Plan ändert sich dadurch nicht`,
     detteSommeil: (m, n) => `Schlafdefizit: ${m} Rückstand über ${n} Nächte`,
     vfcChute: (c, v, b) => `deutlicher HRV-Einbruch (${c} unter deinem Ausgangswert: ${v} statt ${b} ms)`,
     chargeAigue: (a) => `hohe akute Belastung (${a})`,
@@ -185,6 +193,8 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     vfcEtNuit: "VFC a la baja Y noche degradada (doble señal)",
     vfcBasse: "VFC por debajo de su base",
     sommeilDegrade: (s) => `sueño degradado (${s}/100)`,
+    nuitsMauvaises: "dos malas noches de las tres últimas",
+    vfcTropPeu: (r, b) => `VFC: ${r} medición(es) en los últimos 7 días (hacen falta 4) y ${b} en los 21 anteriores (hacen falta 7), muy pocas para leer una tendencia, así que no cambia tu plan`,
     detteSommeil: (m, n) => `deuda de sueño: ${m} de retraso en ${n} noches`,
     vfcChute: (c, v, b) => `caída marcada de la VFC (${c} por debajo de tu base: ${v} frente a ${b} ms)`,
     chargeAigue: (a) => `carga aguda elevada (${a})`,
@@ -216,6 +226,8 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     vfcEtNuit: "VFC em queda E noite degradada (sinal duplo)",
     vfcBasse: "VFC abaixo da sua base",
     sommeilDegrade: (s) => `sono degradado (${s}/100)`,
+    nuitsMauvaises: "duas noites más nas últimas três",
+    vfcTropPeu: (r, b) => `VFC: ${r} medição(ões) nos últimos 7 dias (são precisas 4) e ${b} nos 21 anteriores (são precisas 7), poucas para ler uma tendência, por isso não muda o teu plano`,
     detteSommeil: (m, n) => `dívida de sono: ${m} de atraso em ${n} noites`,
     vfcChute: (c, v, b) => `queda acentuada da VFC (${c} abaixo da sua base: ${v} contra ${b} ms)`,
     chargeAigue: (a) => `carga aguda elevada (${a})`,

@@ -127,6 +127,8 @@ export type TextesPlan = {
   /** `sansLignes` : sans les lignes droites de l'échauffement (antécédent qui interdit l'effort maximal). */
   qualiteDetail: (echauff: number, corps: string, calme: number, affutage: boolean, allegee: boolean, sansLignes?: boolean) => string;
   qualiteWhySauvee: (origineCross: string) => string;
+  /** Une seule séance dure gardée, raccourcie, parce que le sommeil ou la VFC le demandent. */
+  qualiteWhyRecup: (motif: string) => string;
   /** Suffixe « (reprise) » : la séance qui suit une course courue (`lib/coach/apresCourse`). */
   suffixeReprise: string;
   /** Pourquoi cette séance de reprise ; le nom de la course est un nom propre. */
@@ -316,6 +318,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     dsWhy: "Méthode norvégienne : deux séances au seuil le même jour, toutes deux SOUS le seuil — c'est le cumul qui construit le seuil, pas l'intensité. Elle se pilote normalement au lactate ; sans lactatemètre, l'erreur classique est de courir trop vite et d'en faire deux séances dures. Tiens l'allure écrite, même si tu te sens bien.",
     qualiteDetail: (e, c, k, taper, all, sl) => `Échauffement ${e} min progressif FC Z1→Z2${sl ? "" : " + 3 à 5 lignes droites de 80 m"} → Corps : ${c} → Retour au calme ${k} min FC Z1.${taper ? " ⚠️ Affûtage : garde l'intensité mais coupe le nombre de répétitions d'un tiers." : ""}${all ? " ⚠️ Version allégée : coupe le nombre de répétitions d'un tiers et garde l'allure. On préserve le stimulus, pas le volume." : ""}`,
     qualiteWhySauvee: (o) => `Ta charge récente est très au-dessus de ta charge de fond${o} — mais ton échéance approche et une semaine sans la moindre allure spécifique se paie le jour J. Donc : UNE séance, raccourcie, plutôt que zéro. Si les sensations ne viennent pas à l'échauffement, transforme-la en footing sans culpabiliser.`,
+    qualiteWhyRecup: (m) => `Ton corps récupère mal en ce moment (${m}). On garde UNE séance dure cette semaine, raccourcie d'un tiers, plutôt que zéro. Si les sensations ne viennent pas à l'échauffement, transforme-la en footing sans culpabiliser.`,
     qualiteWhy: "La séance de qualité de ton bloc, calée sur ta VMA et ton objectif. C'est elle qui te fait progresser.",
 
     enduranceTitre: "Footing en endurance",
@@ -456,6 +459,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     dsWhy: "Norwegian method: two threshold sessions on the same day, both BELOW threshold — the total builds the threshold, not the intensity. It is normally steered by blood lactate; without a lactate meter, the classic mistake is running too fast and turning it into two hard sessions. Hold the written pace, even if you feel good.",
     qualiteDetail: (e, c, k, taper, all, sl) => `Warm-up ${e} min building HR Z1→Z2${sl ? "" : " + 3 to 5 strides of 80 m"} → Main set: ${c} → Cool-down ${k} min HR Z1.${taper ? " ⚠️ Taper: keep the intensity but cut the number of reps by a third." : ""}${all ? " ⚠️ Eased version: cut the number of reps by a third and keep the pace. We preserve the stimulus, not the volume." : ""}`,
     qualiteWhySauvee: (o) => `Your recent load is well above your chronic load${o} — but your race is coming and a week without any race-specific pace is paid for on the day. So: ONE session, shortened, rather than none. If the sensations do not come during the warm-up, turn it into an easy run without guilt.`,
+    qualiteWhyRecup: (m) => `Your body is recovering poorly right now (${m}). We keep ONE hard session this week, cut by a third, rather than none. If the sensations do not come during the warm-up, turn it into an easy run without guilt.`,
     qualiteWhy: "The quality session of your block, set on your MAS and your goal. This is the one that makes you progress.",
 
     enduranceTitre: "Easy run",
@@ -596,6 +600,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     dsWhy: "Norwegische Methode: zwei Schwelleneinheiten am selben Tag, beide UNTER der Schwelle — die Summe baut die Schwelle auf, nicht die Intensität. Normalerweise wird sie per Laktat gesteuert; ohne Laktatmessgerät ist der klassische Fehler, zu schnell zu laufen und daraus zwei harte Einheiten zu machen. Halte das angegebene Tempo, auch wenn du dich gut fühlst.",
     qualiteDetail: (e, c, k, taper, all, sl) => `Aufwärmen ${e} min ansteigend HF Z1→Z2${sl ? "" : " + 3 bis 5 Steigerungen über 80 m"} → Hauptteil: ${c} → Auslaufen ${k} min HF Z1.${taper ? " ⚠️ Tapering: Intensität halten, aber die Anzahl der Wiederholungen um ein Drittel kürzen." : ""}${all ? " ⚠️ Reduzierte Fassung: Anzahl der Wiederholungen um ein Drittel kürzen, Tempo beibehalten. Wir erhalten den Reiz, nicht den Umfang." : ""}`,
     qualiteWhySauvee: (o) => `Deine jüngste Belastung liegt deutlich über deiner Grundbelastung${o} — aber dein Termin rückt näher, und eine Woche ganz ohne wettkampfspezifisches Tempo zahlst du am Tag X. Also: EINE Einheit, verkürzt, statt keiner. Wenn beim Aufwärmen die Sensationen ausbleiben, mach ohne schlechtes Gewissen einen lockeren Dauerlauf daraus.`,
+    qualiteWhyRecup: (m) => `Dein Körper erholt sich gerade schlecht (${m}). Wir behalten diese Woche EINE harte Einheit, um ein Drittel gekürzt, statt keiner. Wenn du dich beim Aufwärmen nicht gut fühlst, mach ohne schlechtes Gewissen einen lockeren Dauerlauf daraus.`,
     qualiteWhy: "Die Qualitätseinheit deines Blocks, abgestimmt auf deine maximale aerobe Geschwindigkeit und dein Ziel. Sie ist es, die dich weiterbringt.",
 
     enduranceTitre: "Lockerer Dauerlauf",
@@ -736,6 +741,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     dsWhy: "Método noruego: dos sesiones de umbral el mismo día, ambas POR DEBAJO del umbral; es la suma la que construye el umbral, no la intensidad. Normalmente se controla con lactato; sin lactatómetro, el error clásico es correr demasiado rápido y convertirlo en dos sesiones duras. Mantén el ritmo indicado, aunque te sientas bien.",
     qualiteDetail: (e, c, k, taper, all, sl) => `Calentamiento ${e} min progresivo FC Z1→Z2${sl ? "" : " + 3 a 5 progresiones de 80 m"} → Parte principal: ${c} → Vuelta a la calma ${k} min FC Z1.${taper ? " ⚠️ Afinamiento: mantén la intensidad pero recorta un tercio las repeticiones." : ""}${all ? " ⚠️ Versión aligerada: recorta un tercio las repeticiones y mantén el ritmo. Preservamos el estímulo, no el volumen." : ""}`,
     qualiteWhySauvee: (o) => `Tu carga reciente está muy por encima de tu carga de fondo${o} — pero tu cita se acerca y una semana sin nada de ritmo específico se paga el día D. Así que: UNA sesión, acortada, mejor que ninguna. Si las sensaciones no llegan en el calentamiento, conviértela en rodaje sin culpa.`,
+    qualiteWhyRecup: (m) => `Tu cuerpo se está recuperando mal ahora mismo (${m}). Mantenemos UNA sesión dura esta semana, recortada en un tercio, mejor que ninguna. Si las sensaciones no llegan en el calentamiento, conviértela en rodaje sin culpa.`,
     qualiteWhy: "La sesión de calidad de tu bloque, ajustada a tu VAM y a tu objetivo. Es la que te hace progresar.",
 
     enduranceTitre: "Rodaje en resistencia",
@@ -876,6 +882,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     dsWhy: "Método norueguês: duas sessões de limiar no mesmo dia, ambas ABAIXO do limiar; é a soma que constrói o limiar, não a intensidade. Normalmente controla-se com lactato; sem lactatómetro, o erro clássico é correr depressa demais e transformá-la em duas sessões duras. Mantém o ritmo indicado, mesmo que te sintas bem.",
     qualiteDetail: (e, c, k, taper, all, sl) => `Aquecimento ${e} min progressivo FC Z1→Z2${sl ? "" : " + 3 a 5 progressões de 80 m"} → Parte principal: ${c} → Retorno à calma ${k} min FC Z1.${taper ? " ⚠️ Afinamento: mantém a intensidade mas corta um terço das repetições." : ""}${all ? " ⚠️ Versão aliviada: corta um terço das repetições e mantém o ritmo. Preservamos o estímulo, não o volume." : ""}`,
     qualiteWhySauvee: (o) => `A tua carga recente está muito acima da tua carga de fundo${o} — mas a tua prova aproxima-se e uma semana sem qualquer ritmo específico paga-se no dia D. Portanto: UMA sessão, encurtada, em vez de nenhuma. Se as sensações não aparecerem no aquecimento, transforma-a em corrida fácil sem culpa.`,
+    qualiteWhyRecup: (m) => `O teu corpo está a recuperar mal neste momento (${m}). Mantemos UMA sessão dura esta semana, encurtada em um terço, em vez de nenhuma. Se as sensações não aparecerem no aquecimento, transforma-a em corrida fácil sem culpa.`,
     qualiteWhy: "A sessão de qualidade do teu bloco, ajustada à tua VAM e ao teu objetivo. É ela que te faz progredir.",
 
     enduranceTitre: "Corrida em resistência",

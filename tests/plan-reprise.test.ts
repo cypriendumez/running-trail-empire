@@ -1152,7 +1152,7 @@ async function main() {
     assert.ok(nbDures(cible) <= nbDures(libreCible), `volume cible déclaré : raccourcir la sortie longue a ajouté une séance dure : ${dures(cible).join(", ")} (sans plafond : ${dures(libreCible).join(", ") || "aucune"})`);
     // Et le plan LIT cette réserve là où il compte ses séances dures sur le volume. ⚠️ Ancre de source, en plus du
     // comportement ci-dessus : selon la semaine du calendrier, aucun des deux coureurs ne gagnerait de séance dure.
-    assert.match(codeNu("src/lib/ai/autoPlan.ts"), /const maxByVolume = Math\.max\(1, Math\.floor\(\(targetKm - longRunKm - \(ctx\.volume\.longRunReserveKm \?\? 0\)\) \/ QUALITY_KM\)\);/, "le plan ne lit plus la réserve de kilomètres de la sortie longue");
+    assert.match(codeNu("src/lib/ai/autoPlan.ts"), /const maxByVolume = Math\.max\(1, Math\.floor\(\(targetKm - longuePourPlafond - \(ctx\.volume\.longRunReserveKm \?\? 0\)\) \/ QUALITY_KM\)\);/, "le plan ne lit plus la réserve de kilomètres de la sortie longue");
     // (c) LA RÈGLE D'INTENSITÉ FINIE, LA SORTIE LONGUE RESTE POSÉE, même plus courte que la sortie habituelle d'avant
     // l'arrêt : la retirer libérait son volume pour une séance dure (95 plans sur 2 800 tirés au hasard). 90 jours
     // d'arrêt, 70ᵉ jour d'une reprise prudente (six sorties de 4 km par semaine).
