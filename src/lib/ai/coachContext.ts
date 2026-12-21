@@ -3,6 +3,7 @@ import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
 import { testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
+import { estLaSeanceDeLaSerie } from "@/lib/coach/serieDeLaSeance";
 import { modeRemesure, REMESURE_COACH_FR } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
@@ -1931,7 +1932,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const consigneTest = testVma === "propose" ? "propose-lui d'en refaire un"
     : testVma === "apres-reprise" ? "un nouveau test viendra APRÈS la reprise, ne le prescris pas maintenant"
     : testVma === "apres-douleur" ? "DOULEUR ACTIVE : ne propose AUCUN test à fond, il viendra quand la douleur sera passée"
-    : testVma === "apres-course" ? "COURSE PROCHE (ou tout juste courue) : ne propose AUCUN test à fond, il viendra après la course et sa récupération"
+    : testVma === "apres-course" ? "COURSE PROCHE (ou dont la date vient de passer, courue ou non) : ne propose AUCUN test à fond, il viendra une fois passés la course et les jours qui la suivent"
     : "le test VMA n'est pas permis à ce coureur, n'en parle pas";
   const ligneTestVma = vmaSource === "test" && b?.tested_at
     ? ` (test VMA du ${String(b.tested_at).slice(0, 10)} : il périme à ${JOURS_TEST_VMA} jours, ou dès une coupure ou une douleur déclarée)`
@@ -3434,8 +3435,9 @@ ${catalog}`;
       w.elevation_gain_m ? `D+ ${w.elevation_gain_m} m` : null,
     ].filter(Boolean);
     const shows: string[] = [];
-    // Exécution de la série : le signal le plus direct qu'on ait sur le dosage.
-    if (qe?.repsSec?.length && qe.fadeSec != null) {
+    // Exécution de la série : le signal le plus direct qu'on ait sur le dosage. SEULEMENT sous la séance de
+    // cette série (lib/coach/serieDeLaSeance) : il s'affichait sous une sortie d'endurance une semaine plus tard.
+    if (qe?.repsSec?.length && qe.fadeSec != null && estLaSeanceDeLaSerie(w, qe.date, seanceQualite)) {
       shows.push(verdictQualite === "decrochage"
         ? `décrochage de ${qe.fadeSec} s/km entre le début et la fin de la série : elle était trop ambitieuse`
         : verdictQualite === "arrets_inconnus"

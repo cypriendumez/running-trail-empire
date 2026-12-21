@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { lecturesSante, testVmaAEviterDe } from "@/lib/health/testVmaAEviter";
-import { TYPE_TEST_VMA_DEMANDE } from "@/lib/coach/testVmaDemande";
+import { TYPE_TEST_VMA_DEMANDE, jourVouluValide } from "@/lib/coach/testVmaDemande";
 import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
 import { cookies } from "next/headers";
 
@@ -25,10 +25,17 @@ async function utilisateur() {
   return user;
 }
 
-export async function POST() {
+export async function POST(req: Request) {
   const user = await utilisateur();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
   const admin = createAdminClient();
+  // Le jour du COUREUR (cookie du navigateur), pas celui de Paris : la demande s'éteint sinon dès le premier passage
+  // du coach chez un coureur loin de Paris, entre les deux minuits (relecture du 20/12/2026).
+  const demandeLe = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+  // Le jour choisi (facultatif, 21/12/2026) : de la date de la demande à la fin de sa durée de vie, sinon refusé.
+  const corps = (await req.json().catch(() => ({}))) as { jour?: unknown };
+  const jourDemande = corps?.jour == null || corps.jour === "" ? null : jourVouluValide(corps.jour, demandeLe);
+  if (corps?.jour != null && corps.jour !== "" && !jourDemande) return NextResponse.json({ error: "jour_invalide" }, { status: 400 });
 
   // Dans le doute (lecture en panne), `testVmaAEviter` répond « à éviter » : pas d'effort maximal posé.
   // La course proche ne bloque pas la DEMANDE : le coach pose le test après sa fenêtre (`placerTestVma`).
@@ -41,11 +48,9 @@ export async function POST() {
     await journaliserEchec(admin, { source: "vma", userId: user.id, url: "/api/vma/programmer", message: `Ancienne demande de test VMA non retirée : ${eRetrait.code ?? "?"} ${causeStable(eRetrait)}` });
     return NextResponse.json({ error: "Enregistrement impossible. Réessaie." }, { status: 500 });
   }
-  // Le jour du COUREUR (cookie du navigateur), pas celui de Paris : la demande s'éteint sinon dès le premier passage
-  // du coach chez un coureur loin de Paris, entre les deux minuits (relecture du 20/12/2026).
-  const demandeLe = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
   const { error } = await admin.from("notifications").insert({
-    user_id: user.id, type: TYPE_TEST_VMA_DEMANDE, title: "test vma demande", body: "", read: true, data: { demandeLe },
+    user_id: user.id, type: TYPE_TEST_VMA_DEMANDE, title: "test vma demande", body: "", read: true,
+    data: jourDemande ? { demandeLe, jourVoulu: jourDemande } : { demandeLe },
   });
   if (error) {
     await journaliserEchec(admin, { source: "vma", userId: user.id, url: "/api/vma/programmer", message: `Demande de test VMA non enregistrée : ${error.code ?? "?"} ${causeStable(error)}` });

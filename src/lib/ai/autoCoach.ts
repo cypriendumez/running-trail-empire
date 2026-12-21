@@ -38,7 +38,7 @@ import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/jo
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { estCoupureReseau } from "@/lib/intervals/limite";
 import { testVmaAttendLaReprise, testVmaAttendLaDouleur, testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
-import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, demandeEnCours, placerTestVma, TEST_VMA_REFAIT, TEST_VMA_MONTRE } from "@/lib/coach/testVmaDemande";
+import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, jourVouluDe, demandeEnCours, placerTestVma, TEST_VMA_REFAIT, TEST_VMA_MONTRE } from "@/lib/coach/testVmaDemande";
 
 type Admin = SupabaseClient;
 
@@ -438,7 +438,8 @@ export async function autoCoachForUser(
       } else {
         const jours = ((testsPoses ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10));
         if (!jours.some((d) => d < from)) {
-          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null);
+          // Le jour choisi par le coureur, s'il en a donné un (Profil, 21/12/2026).
+          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande) });
           semaineAvecTest = place.semaine;
           testPose = place.date;
         }
