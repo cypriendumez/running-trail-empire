@@ -293,19 +293,30 @@ export function chargesQuotidiennes(
   return out;
 }
 
+/** Un arrêt : au moins six jours de suite sans charge (le même seuil que la reprise du coach). */
+export const JOURS_COUPURE = 6;
+/** Au-delà de +30 % d'une semaine à l'autre, l'alerte reste active même après un arrêt.
+ *  Une convention de prudence, pas un seuil prouvé. */
+export const HAUSSE_SEMAINE_ALERTE = 1.3;
+/** Jours à fournir à `loadRisk` : les 28 du ratio, plus de quoi voir en entier un arrêt qui déborde avant eux. */
+export const JOURS_LUS_CHARGE = 28 + JOURS_COUPURE - 1;
+
 export type LoadRisk = {
   acwr: number; monotony: number; deload: boolean; level: "ok" | "vigilance" | "deload";
   /** Phrase FRANÇAISE (journaux, lecture humaine). L'interface ne l'affiche plus : elle compose
    *  son texte dans la langue du coureur à partir de `cause` et `hausse` (audit du 17/12/2026 :
    *  « charge aiguë +60 % vs ta moyenne » s'affichait en français sur un tableau de bord anglais). */
   reason: string;
-  /** Pourquoi le niveau n'est pas « ok » : `charge` (ACWR > 1,5), `monotonie` (> 2,2), `hausse` (ACWR > 1,3). */
+  /** Pourquoi le niveau n'est pas « ok » : `charge` (ACWR > 1,5, hors ratio peu lisible), `monotonie` (> 2,2), `hausse` (ACWR > 1,3). */
   cause: "charge" | "monotonie" | "hausse" | null;
   /** Hausse de la charge aiguë sur la moyenne chronique, en % entier (0 sans base). */
   hausse: number;
   /** La base chronique suffit-elle pour qu'un ratio veuille dire quelque chose ? (≥ MIN_JOURS_CHARGE
    *  journées actives sur 28). Sans elle, `acwr` vaut 0 et ne se lit PAS comme une sous-charge. */
   base?: boolean;
+  /** Ratio au-dessus de 1,3 mais gonflé par un arrêt récent, sans hausse brutale d'une semaine à
+   *  l'autre : il ne déclenche ni bandeau ni notification, et l'écran le dit « peu lisible ». */
+  peuLisible: boolean;
 };
 export function loadRisk(
   workouts: { date: string; type?: string | null; duration_seconds?: number | null; tss?: number | null }[],
@@ -322,7 +333,8 @@ export function loadRisk(
   //    charge qui, eux, comptent en cases de calendrier.
   // Une seule lecture jour par jour, partagée avec la page détaillée de l'ACWR
   // (`chargesQuotidiennes`) : 7 jours et 28 jours sont des sommes de la même série.
-  const q = chargesQuotidiennes(workouts, 28, aujourdhui);
+  const large = chargesQuotidiennes(workouts, JOURS_LUS_CHARGE, aujourdhui);
+  const q = large.slice(0, 28);
   const tss7 = q.slice(0, 7).reduce((a, b) => a + b, 0);
   const tss28 = q.reduce((a, b) => a + b, 0);
   // ⚠️ PAS DE RATIO SANS BASE CHRONIQUE (audit du 09/11/2026). Deux séances dans la semaine d'un
@@ -337,14 +349,23 @@ export function loadRisk(
   const mean = daily.reduce((a, b) => a + b, 0) / 7;
   const sd = Math.sqrt(daily.reduce((a, b) => a + (b - mean) ** 2, 0) / 7) || 1;
   const monotony = mean > 0 ? Math.round((mean / sd) * 10) / 10 : 0;
-  const deload = acwr > 1.5 || monotony > 2.2;
+  // ⚠️ APRÈS UN ARRÊT, LA MOYENNE EST CREUSE ET LE RATIO GONFLE TOUT SEUL (21/12/2026). Cas réel :
+  //    seize jours sans courir, puis 61, 191 et 234 de charge par semaine (+22 % sur la dernière).
+  //    Le ratio donnait 1,78 : « Risque élevé » et bandeau de décharge, alors que le plan montait
+  //    doucement. Une vraie hausse (plus de 30 % sur les 7 jours d'avant) alerte toujours.
+  let suite = 0, coupure = false;
+  for (const v of large) { suite = v > 0 ? 0 : suite + 1; if (suite >= JOURS_COUPURE) coupure = true; }
+  const tssAvant = q.slice(7, 14).reduce((a, b) => a + b, 0);
+  const peuLisible = acwr > 1.3 && coupure && tss7 <= tssAvant * HAUSSE_SEMAINE_ALERTE;
+  const surcharge = acwr > 1.5 && !peuLisible;
+  const deload = surcharge || monotony > 2.2;
   const level: LoadRisk["level"] = deload ? "deload" : (acwr > 1.3 || monotony > 1.8 ? "vigilance" : "ok");
   const hausse = acwr > 0 ? Math.round((acwr - 1) * 100) : 0;
-  const cause: LoadRisk["cause"] = acwr > 1.5 ? "charge" : monotony > 2.2 ? "monotonie" : acwr > 1.3 ? "hausse" : null;
-  const reason = cause === "charge" ? `charge aiguë +${hausse} % vs ta moyenne (risque blessure)`
+  const cause: LoadRisk["cause"] = surcharge ? "charge" : monotony > 2.2 ? "monotonie" : acwr > 1.3 ? "hausse" : null;
+  const reason = cause === "charge" ? `charge aiguë +${hausse} % vs ta moyenne`
     : cause === "monotonie" ? "entraînement trop monotone (varie l'intensité, ajoute un vrai repos)"
     : cause === "hausse" ? "charge en hausse — surveille la récupération" : "";
-  return { acwr, monotony, deload, level, reason, cause, hausse, base };
+  return { acwr, monotony, deload, level, reason, cause, hausse, base, peuLisible };
 }
 
 // Meilleure VMA estimée depuis l'historique : UNIQUEMENT des efforts réellement

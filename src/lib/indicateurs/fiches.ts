@@ -411,19 +411,23 @@ function charge(d: DonneesFiche): Fiche {
 function acwr(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.acwr, L = d.lang;
   const base: Fiche = { cle: "acwr", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi,
-    sources: ["Gabbett T. J. — The training–injury prevention paradox, Br J Sports Med, 2016.", "Foster C. — Monitoring training in athletes with reference to overtraining syndrome, Med Sci Sports Exerc, 1998."] };
-  const r = loadRisk(d.seances, d.aujourdhui);
+    sources: ["Gabbett T. J. — The training–injury prevention paradox, Br J Sports Med, 2016.", "Nakaoka G. et al. — The Association Between the Acute:Chronic Workload Ratio and Running-Related Injuries in Dutch Runners, Sports Med, 2021.", "Toresdahl B. G. et al. — Training patterns associated with injury in New York City Marathon runners, Br J Sports Med, 2023.", "Schuster Brandt Frandsen J. et al. — How much running is too much?, Br J Sports Med, 2025.", "Foster C. — Monitoring training in athletes with reference to overtraining syndrome, Med Sci Sports Exerc, 1998."] };
+  // La lecture d'un an, celle de la carte : les 40 dernières séances coupaient la fenêtre d'un
+  // coureur à deux séances par jour, et les jours manquants auraient passé pour un arrêt.
+  const r = loadRisk(d.charge, d.aujourdhui);
   // Sans base chronique, pas de ratio ; AVEC base mais sans course depuis 7 jours, 0,00 est une
   // vraie sous-charge — la même lecture que la carte du tableau de bord (audit du 09/11/2026).
   if (!(r.acwr > 0) && !r.base) return { ...base, vide: T.commun.vide };
-  const q = chargesQuotidiennes(d.seances, 28, d.aujourdhui);
+  const q = chargesQuotidiennes(d.charge, 28, d.aujourdhui);
   const sept = q.slice(0, 7).reduce((a, b) => a + b, 0), moyenne = q.reduce((a, b) => a + b, 0) / 4;
   const z = r.acwr < 0.8 ? 0 : r.acwr <= 1.3 ? 1 : r.acwr <= 1.5 ? 2 : 3;
-  const zones = [{ l: t.sous, ton: "moyen" as Ton }, { l: t.optimal, ton: "excellent" as Ton }, { l: t.vigilance, ton: "moyen" as Ton }, { l: t.risque, ton: "alerte" as Ton }];
+  const zones = [{ l: t.sous, ton: "moyen" as Ton }, { l: t.optimal, ton: "excellent" as Ton }, { l: t.vigilance, ton: "moyen" as Ton }, { l: t.risque, ton: "moyen" as Ton }];
+  // Ratio gonflé par un arrêt récent : on le dit, sans couleur d'alerte ni consigne d'alerte.
+  const lecture = r.peuLisible ? { l: t.peuLisible, ton: "neutre" as Ton } : zones[z];
   return {
     ...base,
-    valeur: nb(L, r.acwr, 2), statut: { libelle: zones[z].l, ton: zones[z].ton },
-    verdict: t.verdict(nb(L, r.acwr, 2), zones[z].l, nb(L, r.acwr * 100)),
+    valeur: nb(L, r.acwr, 2), statut: { libelle: lecture.l, ton: lecture.ton },
+    verdict: t.verdict(nb(L, r.acwr, 2), lecture.l, nb(L, r.acwr * 100)),
     composantes: [
       { libelle: t.sept, valeur: nb(L, Math.round(sept)), unite: "TSS", ton: "neutre", detail: t.dSept },
       { libelle: t.moyenne, valeur: nb(L, Math.round(moyenne)), unite: "TSS", ton: "neutre", detail: t.dMoyenne },
@@ -431,8 +435,8 @@ function acwr(d: DonneesFiche): Fiche {
     ],
     graphe: { titre: t.graphe, unite: "TSS", barres: true, lignes: [{ libelle: "TSS", couleur: "#059669", points: q.slice().reverse().map((v, i) => ({ date: dateMini(L, decale(d.aujourdhui, -(27 - i))), valeur: Math.round(v) })) }] },
     calcul: [t.cRatio(nb(L, Math.round(sept)), nb(L, Math.round(moyenne)), nb(L, r.acwr, 2)), t.cTss],
-    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["moyen", "excellent", "moyen", "alerte"], z) },
-    conseils: [[t.conseilSous, t.conseilOptimal, t.conseilVigilance, t.conseilRisque][z]],
+    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["moyen", "excellent", "moyen", "moyen"], r.peuLisible ? -1 : z) },
+    conseils: [r.peuLisible ? t.conseilPeuLisible : [t.conseilSous, t.conseilOptimal, t.conseilVigilance, t.conseilRisque][z]],
   };
 }
 
