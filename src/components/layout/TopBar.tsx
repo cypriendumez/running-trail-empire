@@ -250,7 +250,7 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
       <div className="flex items-center gap-3 ml-auto">
         {/* L'assistant, à côté de la cloche (Cyprien, 06/12/2026 : la bulle flottante en bas à
             droite recouvrait le coin des pages, la bande des chiffres de la Carte comprise). */}
-        <button type="button" aria-label={t("topbar.aide")} title={t("topbar.aide")}
+        <button type="button" data-reseau aria-label={t("topbar.aide")} title={t("topbar.aide")}
           onClick={() => { setOpenNotif(false); setOpenMenu(false); window.dispatchEvent(new CustomEvent(EVENEMENT_AIDE)); }}
           className="hidden h-10 w-10 items-center justify-center rounded-2xl border border-zinc-200 transition-colors hover:bg-zinc-50 md:flex">
           <LifeBuoy className="h-4 w-4 text-zinc-600" />
@@ -368,7 +368,7 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
                 <Link href="/dashboard/settings" onClick={() => setOpenMenu(false)} className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-zinc-700 hover:bg-zinc-50 transition-colors">
                   <Settings className="w-4 h-4 text-zinc-400" /> {t("nav.settings")}
                 </Link>
-                <button onClick={signOut} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 border-t border-zinc-100 transition-colors">
+                <button data-reseau onClick={signOut} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 border-t border-zinc-100 transition-colors">
                   <LogOut className="w-4 h-4" /> {t("nav.logout")}
                 </button>
               </div>

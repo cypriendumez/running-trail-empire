@@ -381,7 +381,7 @@ export function ObjectiveCard({ objective, derniereCourse = null, currentVma, au
         </div>
 
         <div className="flex items-center gap-2">
-          <button onClick={save} disabled={saving} className={btnClass("primary", "md")}>
+          <button data-reseau onClick={save} disabled={saving} className={btnClass("primary", "md")}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {t("obj.save")}
           </button>
           {objective && (

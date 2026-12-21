@@ -26,6 +26,8 @@ export type CourseEnCours = {
   km: number;
   elevation: number;
   track: PointTrace[];
+  /** L'heure de chaque point (secondes), même longueur que `track`. Absent des courses d'avant le 21/12/2026. */
+  temps?: number[];
   misAJourA: number;
 };
 
@@ -34,7 +36,7 @@ export type CourseEnAttente = {
   creeeA: number;
   corps: {
     title: string; distanceKm: number; durationSeconds: number;
-    elevationGain?: number; track?: PointTrace[]; type: string;
+    elevationGain?: number; track?: PointTrace[]; temps?: number[]; type: string;
     /** Jour du DÉPART (AAAA-MM-JJ, fuseau du coureur) : une course envoyée le lendemain garde son jour. */
     date?: string;
   };

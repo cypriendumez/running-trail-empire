@@ -219,15 +219,16 @@ function rejouer(points: PointGps[], etat: EtatGps = ETAT_INITIAL) {
     assert.match(gr, /const pas = avancerGps\(lastPosRef\.current, pos\);/);
     assert.doesNotMatch(gr, /d >= 2 && d < 80/);
   });
-  await test("une démo qui trouve le GPS repart de ZÉRO : aucun kilomètre simulé n'est enregistré", () => {
-    assert.match(gr, /if \(modeRef\.current === "sim" && kmRef\.current > 0\) \{\s*kmRef\.current = 0;/);
-    // Ce bloc doit précéder le passage en « live » : après, la condition ne serait plus jamais vraie.
-    assert.ok(gr.indexOf('if (modeRef.current === "sim" && kmRef.current > 0)') < gr.indexOf('if (modeRef.current !== "live") { modeRef.current = "live"; setGpsStatus("live"); }'));
+  await test("la distance n'avance QUE sur un point GPS : plus aucune démo (21/12/2026), et sans GPS on dit que rien n'est enregistré", () => {
+    assert.doesNotMatch(gr, /"sim"/);
+    assert.equal(gr.split("processProgress(").length - 1, 2, "sa définition et l'appel du point GPS, rien d'autre");
+    assert.match(gr, /processProgress\(kmRef\.current \+ pas\.metres \/ 1000\);/);
+    assert.equal(gr.split('else toast.info(d["t.sansGps"]').length - 1, 3, "les trois fins de séance disent quand rien n'a été mesuré");
   });
   await test("refus, signal perdu et écran sans verrou sont DITS ; la séance trop courte aussi", () => {
-    assert.match(gr, /startRunTracking\(onGpsPosition, \(e: ErreurGps\) => \{ if \(e === "refus"\) setGpsRefus\(true\); enErreur\(\); \}\)/);
+    assert.match(gr, /startRunTracking\(onGpsPosition, \(e: ErreurGps\) => \{ if \(e === "refus"\) \{ setGpsRefus\(true\); abandon\(\); \} \}\)/);
     assert.match(gr, /\{gpsRefus && <span role="alert"/);
-    assert.match(gr, /if \(modeRef\.current === "live"\) setGpsPerdu\(signalPerdu\(dernierPointRef\.current, Date\.now\(\)\)\);/);
+    assert.match(gr, /if \(modeRef\.current === "live"\) setGpsPerdu\(signalPerdu\(dernierPointRef\.current, Date\.now\(\)\)\);\s*effacerAllurePerimee\(\);/);
     assert.equal(gr.split('setGpsPerdu(signalPerdu(').length - 1, 2, "les deux séances (allure et FC) doivent surveiller le signal");
     assert.match(gr, /toast\.info\(d\["t\.tropCourt"\]/);
   });
@@ -244,7 +245,7 @@ function rejouer(points: PointGps[], etat: EtatGps = ETAT_INITIAL) {
   await test("les nouveaux textes existent dans les 5 langues", async () => {
     const { GX } = await import("../src/components/ghost-runner/ghostI18n");
     for (const lg of ["fr", "en", "de", "es", "pt"]) {
-      for (const k of ["st.refus", "st.perdu", "st.ecran", "t.tropCourt", "t.gpsTrouve", "t.incoherente", "t.session"]) {
+      for (const k of ["st.refus", "st.perdu", "st.ecran", "t.tropCourt", "st.sansGps", "t.sansGps", "t.incoherente", "t.session"]) {
         assert.ok((GX[lg]?.[k] ?? "").length > 20, `${lg} : « ${k} » manque`);
       }
     }

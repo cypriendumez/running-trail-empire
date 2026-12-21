@@ -188,10 +188,10 @@ export function MobileTabBar({ unreadMessages = 0, estEditeur, avertissement }: 
                   sur le contenu et sur l'onglet « Plus » (demande de Cyprien, 21/09/2026).
                   La ligne referme la page et réveille le panneau par un événement DOM :
                   les deux composants ne partagent aucun état, et n'ont pas à le faire. */}
-              <button type="button" onClick={() => { setOuvert(false); window.dispatchEvent(new CustomEvent(EVENEMENT_AIDE)); }} className={cn(LIGNE, "w-full text-left text-zinc-800 active:bg-zinc-100")}>
+              <button type="button" data-reseau onClick={() => { setOuvert(false); window.dispatchEvent(new CustomEvent(EVENEMENT_AIDE)); }} className={cn(LIGNE, "w-full text-left text-zinc-800 active:bg-zinc-100")}>
                 <LifeBuoy className="h-5 w-5 shrink-0 text-zinc-500" /><span className="flex-1">{d.aide}</span><ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
               </button>
-              <button type="button" onClick={signOut} className={cn(LIGNE, "w-full text-left text-zinc-800 active:bg-red-50 active:text-red-600")}>
+              <button type="button" data-reseau onClick={signOut} className={cn(LIGNE, "w-full text-left text-zinc-800 active:bg-red-50 active:text-red-600")}>
                 <LogOut className="h-5 w-5 shrink-0 text-zinc-500" /><span className="flex-1">{t("nav.logout")}</span>
               </button>
             </div>

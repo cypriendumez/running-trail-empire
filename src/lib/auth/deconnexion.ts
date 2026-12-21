@@ -1,5 +1,6 @@
 import { CLE_EN_COURS, CLE_ATTENTE } from "@/lib/courses/horsLigne";
 import { CLE_POSITION_CARTE } from "@/lib/carte/dernierePosition";
+import { CLE_GARDE } from "@/lib/pwa/pagesGardees";
 import { effacerParcoursLocaux } from "@/lib/carte/parcoursLocaux";
 
 /**
@@ -63,6 +64,18 @@ export async function deconnexion(options: { compteSupprime?: boolean } = {}): P
     for (const k of Object.keys(localStorage)) if (perso.test(k)) localStorage.removeItem(k);
     sessionStorage.clear();
   } catch { /* stockage refusé */ }
+  // ⚠️ LE WORKER D'ABORD (21/12/2026) : s'il est en train de garder l'accueil ou le calendrier, il les
+  // réécrirait juste après notre ménage. On lui dit d'arrêter, une seconde au plus, puis on vide tout.
+  try {
+    localStorage.removeItem(CLE_GARDE);
+    const sw = navigator.serviceWorker?.controller;
+    if (sw) await new Promise<void>((fini) => {
+      const canal = new MessageChannel();
+      canal.port1.onmessage = () => fini();
+      setTimeout(fini, 1000);
+      sw.postMessage({ type: "oublier-pages" }, [canal.port2]);
+    });
+  } catch { /* pas de worker */ }
   try {
     if (typeof caches !== "undefined") for (const k of await caches.keys()) await caches.delete(k);
   } catch { /* pas de cache */ }

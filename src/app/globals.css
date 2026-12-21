@@ -336,3 +336,9 @@ html:not([data-appli]) [data-seul-appli] { display: none !important; }
   .lancement-logo, .lancement-nom, .lancement-slogan, .lancement-route, .lancement-anneau, .lancement-trace, .lancement-halo, .lancement-relief { animation: none; }
   #lancement, .lancement-contenu { transition: none; }
 }
+
+/* Sans réseau (components/pwa/SansReseau) : ce qui exige Internet s'estompe. Les trois pages gardées
+   restent franches ; la liste est celle de lib/pwa/pagesGardees. */
+html[data-sans-reseau] [data-reseau]:not(form),
+html[data-sans-reseau] form[data-reseau] [type="submit"],
+html[data-sans-reseau] [data-tableau-de-bord] a[href^="/"]:not([href="/dashboard"]):not([href="/dashboard/calendrier"]):not([href="/dashboard/ghost-runner"]) { opacity: .45; }

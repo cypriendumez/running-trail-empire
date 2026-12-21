@@ -19,6 +19,11 @@ export type PwaBloc = {
   offlineTitle: string;
   offlineBody: string;
   offlineRetry: string;
+  /** Les pages gardées sur le téléphone. */
+  offlineStill: string;
+  offlineRun: string;
+  offlineHome: string;
+  offlineCalendar: string;
   // Notifications push
   pushTitle: string;
   pushBody: string;
@@ -40,6 +45,10 @@ export const PWA_I18N: Record<string, PwaBloc> = {
     offlineTitle: "Tu es hors-ligne",
     offlineBody: "Vérifie ta connexion. Ton plan et tes données reviennent dès que tu es reconnecté.",
     offlineRetry: "Réessayer",
+    offlineStill: "Disponible sans réseau :",
+    offlineRun: "Enregistrer une course",
+    offlineHome: "Accueil",
+    offlineCalendar: "Calendrier",
     pushTitle: "Reste prévenu",
     pushBody: "Reçois une alerte quand ta séance du jour est prête ou que ton plan change.",
     pushEnable: "Activer les notifications",
@@ -58,6 +67,10 @@ export const PWA_I18N: Record<string, PwaBloc> = {
     offlineTitle: "You're offline",
     offlineBody: "Check your connection. Your plan and data come back as soon as you're reconnected.",
     offlineRetry: "Try again",
+    offlineStill: "Available offline:",
+    offlineRun: "Record a run",
+    offlineHome: "Home",
+    offlineCalendar: "Calendar",
     pushTitle: "Stay in the loop",
     pushBody: "Get an alert when your session of the day is ready or your plan changes.",
     pushEnable: "Enable notifications",
@@ -76,6 +89,10 @@ export const PWA_I18N: Record<string, PwaBloc> = {
     offlineTitle: "Du bist offline",
     offlineBody: "Prüfe deine Verbindung. Dein Plan und deine Daten sind zurück, sobald du wieder verbunden bist.",
     offlineRetry: "Erneut versuchen",
+    offlineStill: "Ohne Netz verfügbar:",
+    offlineRun: "Lauf aufzeichnen",
+    offlineHome: "Start",
+    offlineCalendar: "Kalender",
     pushTitle: "Bleib informiert",
     pushBody: "Erhalte eine Meldung, wenn deine Einheit des Tages bereit ist oder sich dein Plan ändert.",
     pushEnable: "Benachrichtigungen aktivieren",
@@ -94,6 +111,10 @@ export const PWA_I18N: Record<string, PwaBloc> = {
     offlineTitle: "Estás sin conexión",
     offlineBody: "Revisa tu conexión. Tu plan y tus datos vuelven en cuanto te reconectes.",
     offlineRetry: "Reintentar",
+    offlineStill: "Disponible sin conexión:",
+    offlineRun: "Grabar una carrera",
+    offlineHome: "Inicio",
+    offlineCalendar: "Calendario",
     pushTitle: "Mantente al día",
     pushBody: "Recibe un aviso cuando tu sesión del día esté lista o cambie tu plan.",
     pushEnable: "Activar notificaciones",
@@ -112,6 +133,10 @@ export const PWA_I18N: Record<string, PwaBloc> = {
     offlineTitle: "Estás offline",
     offlineBody: "Verifica a tua ligação. O teu plano e os teus dados voltam assim que te reconectares.",
     offlineRetry: "Tentar de novo",
+    offlineStill: "Disponível sem rede:",
+    offlineRun: "Gravar uma corrida",
+    offlineHome: "Início",
+    offlineCalendar: "Calendário",
     pushTitle: "Fica a par",
     pushBody: "Recebe um alerta quando a tua sessão do dia estiver pronta ou o teu plano mudar.",
     pushEnable: "Ativar notificações",

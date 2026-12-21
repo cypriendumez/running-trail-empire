@@ -78,7 +78,7 @@ export function BilanSemaine({ ouvert }: { ouvert: boolean }) {
         )
       ) : (
         <button
-          onClick={lire} disabled={etat === "charge"}
+          data-reseau onClick={lire} disabled={etat === "charge"}
           className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[#059669] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#047857] disabled:opacity-50"
         >
           {etat === "charge" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CalendarRange className="h-3.5 w-3.5" />}

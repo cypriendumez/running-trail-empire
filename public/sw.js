@@ -5,29 +5,134 @@
  * page qui dépend de la session, il peut servir les données d'un athlète à un autre, ou une
  * session périmée qui « déconnecte » sans raison. Ce fichier ne met donc JAMAIS en cache :
  *   - les routes /api/ et /auth/ (réponses liées à la session, à l'utilisateur, aux jetons) ;
- *   - les requêtes vers d'autres domaines (Supabase, Resend, tuiles de carte…) ;
+ *   - les requêtes vers d'autres domaines (Supabase, Resend…), SAUF le plan d'OpenFreeMap ;
  *   - les écritures (tout ce qui n'est pas GET).
  *
- * Stratégie :
- *   - Navigations (pages HTML) → RÉSEAU D'ABORD : tant qu'on est en ligne, jamais de page
- *     périmée ; hors-ligne, on sert la page /offline.
- *   - Assets immuables (hachés par Next dans /_next/static/, icônes, polices, images) →
- *     CACHE D'ABORD : ils ne changent jamais sous une même URL.
- *   - Tout le reste → on ne s'en mêle pas (réseau normal).
+ * ── SANS RÉSEAU (Cyprien, 21/12/2026 : « il faut qu'ils puissent courir sans 4G ») ──
+ * Trois pages sont GARDÉES sur le téléphone : Accueil, Calendrier, Enregistrer.
+ * ⚠️ CE QUI NE MARCHAIT PAS : seule « Enregistrer » l'était, et seulement après un chargement
+ * COMPLET de son adresse. Toucher l'onglet ne charge pas la page (Next la compose sur place),
+ * donc elle n'était presque jamais gardée ; et l'appli s'ouvre sur l'Accueil, jamais gardé.
+ * Désormais la page (`SansReseau`, dans le tableau de bord) demande au worker de les garder.
+ *   - Une page n'est gardée qu'APRÈS tous ses fichiers : jamais une page sans son JavaScript.
+ *   - Elle ne sert que si le réseau manque, ou ne répond pas en DELAI_RESEAU_MS.
+ *   - Elles vivent à part (PAGES), effacées à la déconnexion, au changement de compte, et dès que
+ *     le serveur renvoie ailleurs (session expirée).
  *
  * Le nom de cache est versionné ; à chaque activation, les anciens caches sont supprimés,
  * donc un mauvais cache ne peut pas rester coincé après une mise à jour.
  */
-const VERSION = "pacevo-v1";
+const VERSION = "pacevo-v2";
 const CACHE = `${VERSION}-statique`;
+const PAGES = `${VERSION}-pages`;
+const CARTE = `${VERSION}-carte`;
 const PAGE_HORS_LIGNE = "/offline";
+const PAGES_GARDEES = ["/dashboard/ghost-runner", "/dashboard", "/dashboard/calendrier"];
+/** Une barre de réseau peut ne jamais répondre : au-delà, on ouvre la page gardée. */
+const DELAI_RESEAU_MS = 8000;
+const FICHIERS_MAX = 700;
+const TUILES_MAX = 600;
+/** Les fichiers que rien ne cite dans la page : le moteur de la carte. */
+const TOUJOURS = ["/maplibre-gl-worker.mjs"];
+
+const enCache = (nom, cle) => caches.open(nom).then((c) => c.match(cle, { ignoreVary: true }));
+
+/** Les fichiers de Next cités dans un texte (page, script ou feuille de style). */
+function fichiersCites(texte) {
+  const out = new Set();
+  for (const m of texte.matchAll(/(?:\/_next\/)?static\/(?:chunks|css|media)\/[\w.~\/-]+\.(?:js|css|woff2?)/g)) {
+    out.add(m[0].startsWith("/_next/") ? m[0] : `/_next/${m[0]}`);
+  }
+  return out;
+}
+
+/** Met un fichier en cache s'il n'y est pas ; rend son texte si c'est un script ou un style. */
+async function garderFichier(c, chemin) {
+  let r = await c.match(chemin);
+  if (!r) {
+    r = await fetch(chemin);
+    if (!r.ok) throw new Error(`${chemin} ${r.status}`);
+    await c.put(chemin, r.clone());
+  }
+  return /\.(?:js|css)$/.test(chemin) ? r.text() : "";
+}
+
+/** Garde une page ET tout ce qu'il lui faut (code chargé à la demande compris : la carte). */
+async function garderPage(chemin, res) {
+  const html = await res.clone().text();
+  const c = await caches.open(CACHE);
+  for (const f of TOUJOURS) await garderFichier(c, f);
+  const vus = new Set();
+  let vague = [...fichiersCites(html)];
+  // Deux niveaux : les fichiers de la page, ceux qu'ils chargent à la demande, et les leurs.
+  for (let niveau = 0; niveau < 3 && vague.length; niveau++) {
+    const suivants = new Set();
+    for (let i = 0; i < vague.length; i += 6) {
+      const textes = await Promise.all(vague.slice(i, i + 6).map(async (f) => {
+        vus.add(f);
+        // Les fichiers de la page sont obligatoires ; un fichier à la demande peut manquer.
+        try { return await garderFichier(c, f); } catch (e) { if (niveau === 0) throw e; return ""; }
+      }));
+      for (const t of textes) for (const f of fichiersCites(t)) if (!vus.has(f)) suivants.add(f);
+    }
+    vague = [...suivants].filter((f) => !vus.has(f));
+  }
+  await (await caches.open(chemin === PAGE_HORS_LIGNE ? CACHE : PAGES)).put(chemin, res);
+  return vus;
+}
+
+/** Un cache borné : au-delà de `max`, les plus anciens partent (sauf ceux dont on a besoin). */
+async function borner(nom, max, utiles = new Set()) {
+  const c = await caches.open(nom);
+  const cles = await c.keys();
+  for (const k of cles.slice(0, Math.max(0, cles.length - max))) {
+    const p = new URL(k.url).pathname;
+    if (!utiles.has(p) && p !== PAGE_HORS_LIGNE && !TOUJOURS.includes(p)) await c.delete(k);
+  }
+}
+
+/** Efface les pages gardées ; une garde en cours s'arrête (elle les remettrait). */
+let generation = 0;
+const oublierPages = () => { generation++; return caches.delete(PAGES); };
+
+let gardeEnCours = null;
+function garderPages() {
+  gardeEnCours ??= (async () => {
+    const g = generation;
+    const utiles = new Set();
+    let n = 0;
+    for (const chemin of [PAGE_HORS_LIGNE, ...PAGES_GARDEES]) {
+      try {
+        const res = await fetch(chemin, { credentials: "same-origin" });
+        // Renvoyé ailleurs (connexion, consentement) : ce n'est pas la page, on ne garde rien.
+        if (res.redirected && new URL(res.url).pathname === "/login") { await oublierPages(); return 0; }
+        if (!res.ok || res.redirected) continue;
+        if (g !== generation) return 0;
+        for (const f of await garderPage(chemin, res)) utiles.add(f);
+        if (g !== generation) { await caches.delete(PAGES); return 0; }
+        if (chemin !== PAGE_HORS_LIGNE) n++;
+      } catch { /* réseau coupé en route : l'ancienne version reste */ }
+    }
+    // Garde partielle : l'ancienne page reste, ses fichiers aussi.
+    if (n === PAGES_GARDEES.length) await borner(CACHE, FICHIERS_MAX, utiles);
+    return n;
+  })().finally(() => { gardeEnCours = null; });
+  return gardeEnCours;
+}
+
+self.addEventListener("message", (e) => {
+  const type = e.data && e.data.type;
+  // On répond si tout est gardé : la page ne note la date qu'à ce moment-là, sinon elle redemandera.
+  if (type === "garder-pages") e.waitUntil(garderPages().then((n) => { if (e.ports[0]) e.ports[0].postMessage(n === PAGES_GARDEES.length ? "ok" : "partiel"); }));
+  if (type === "oublier-pages") e.waitUntil(oublierPages().then(() => { if (e.ports[0]) e.ports[0].postMessage("ok"); }));
+});
 
 self.addEventListener("install", (e) => {
   // On précharge la page hors-ligne. `catch` : si le réseau tousse pendant l'installation,
   // le SW s'installe quand même (une page hors-ligne manquante vaut mieux qu'un SW mort).
   e.waitUntil(
-    caches.open(CACHE)
-      .then((c) => c.add(PAGE_HORS_LIGNE).catch(() => {}))
+    fetch(PAGE_HORS_LIGNE)
+      .then((r) => (r.ok ? garderPage(PAGE_HORS_LIGNE, r) : null)).catch(() => {})
       .then(() => self.skipWaiting()),
   );
 });
@@ -43,33 +148,69 @@ self.addEventListener("activate", (e) => {
 
 const IMMUABLE = /\.(?:png|jpe?g|svg|webp|gif|ico|woff2?|css|js)$/;
 
+/**
+ * LE PLAN D'OPENFREEMAP : les zones DÉJÀ VUES restent lisibles sans réseau. Les tuiles, polices et
+ * icônes ont une adresse datée (cache d'abord) ; le style et sa description changent (réseau
+ * d'abord). Borné, et effacé à la déconnexion : la liste des tuiles dit où l'on court.
+ */
+async function planDeCarte(req, url) {
+  const change = /^\/(?:styles\/|planet$)/.test(url.pathname);
+  const garde = await enCache(CARTE, req.url);
+  if (garde && !change) return garde;
+  try {
+    const res = await fetch(req);
+    if (res.ok) {
+      const clone = res.clone();
+      caches.open(CARTE).then((c) => c.put(req.url, clone)).then(() => { if (Math.random() < 0.02) return borner(CARTE, TUILES_MAX); }).catch(() => {});
+    }
+    return res;
+  } catch (err) {
+    if (garde) return garde;
+    throw err;
+  }
+}
+
+/** La page demandée : le réseau d'abord ; à défaut la version gardée ; à défaut « hors ligne ». */
+async function naviguer(e, req, url) {
+  const garder = PAGES_GARDEES.includes(url.pathname);
+  const secours = async () => (garder && (await enCache(PAGES, url.pathname))) || null;
+  const reseau = fetch(req).then((res) => {
+    if (garder && res.ok && !res.redirected) {
+      const clone = res.clone(), g = generation;
+      e.waitUntil(garderPage(url.pathname, clone).then(() => { if (g !== generation) return caches.delete(PAGES); }).catch(() => {}));
+    }
+    // Le serveur renvoie ailleurs (session expirée, compte supprimé) : plus rien à montrer d'ici.
+    if (garder && res.type === "opaqueredirect") e.waitUntil(oublierPages());
+    return res;
+  });
+  try {
+    const gardee = await secours();
+    if (!gardee) return await reseau;
+    let minuterie;
+    const trop = new Promise((ok) => { minuterie = setTimeout(() => ok(gardee), DELAI_RESEAU_MS); });
+    reseau.catch(() => {}); // si le délai gagne, l'échec tardif n'est pas une erreur non gérée
+    return await Promise.race([reseau, trop]).finally(() => clearTimeout(minuterie));
+  } catch {
+    return (await secours()) || (await enCache(CACHE, PAGE_HORS_LIGNE))
+      || new Response("Hors-ligne", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
+}
+
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return; // jamais les écritures
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // jamais les tiers
+  if (url.origin === "https://tiles.openfreemap.org") { e.respondWith(planDeCarte(req, url)); return; }
+  if (url.origin !== self.location.origin) return; // jamais les autres tiers
 
   // ⚠️ JAMAIS l'auth ni les API : ces réponses dépendent de la session.
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
 
-  // Navigations : réseau d'abord, /offline en dernier recours.
-  // ⚠️ SAUF « ENREGISTRER » (/dashboard/ghost-runner) : sa dernière version est GARDÉE,
-  // pour pouvoir démarrer une course sans réseau (Cyprien, 21/09/2026 : « comme sur
-  // Strava »). Le GPS n'a pas besoin du réseau ; c'est la page qui en avait besoin.
-  // La page contient les séances de l'athlète : elle ne sert QUE hors ligne, sur ce
-  // téléphone, et le cache est vidé à la déconnexion (lib/auth/deconnexion).
-  if (req.mode === "navigate") {
-    const garder = url.pathname === "/dashboard/ghost-runner";
-    e.respondWith(
-      fetch(req).then((res) => {
-        if (garder && res.ok) { const clone = res.clone(); caches.open(CACHE).then((c) => c.put(req, clone)); }
-        return res;
-      }).catch(async () =>
-        (garder && (await caches.match(req))) ||
-        (await caches.match(PAGE_HORS_LIGNE)) ||
-        new Response("Hors-ligne", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }),
-      ),
-    );
+  if (req.mode === "navigate") { e.respondWith(naviguer(e, req, url)); return; }
+
+  // Le moteur de la carte n'a pas d'adresse datée : réseau d'abord, version gardée à défaut.
+  if (TOUJOURS.includes(url.pathname)) {
+    e.respondWith(fetch(req).catch(async () => (await enCache(CACHE, url.pathname)) || Response.error()));
     return;
   }
 
@@ -84,7 +225,7 @@ self.addEventListener("fetch", (e) => {
             caches.open(CACHE).then((c) => c.put(req, clone));
           }
           return res;
-        }).catch(() => hit),
+        }),
       ),
     );
     return;

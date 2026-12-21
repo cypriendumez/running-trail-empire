@@ -22,6 +22,7 @@ import { redirect } from "next/navigation";
 import { AttributionGarmin } from "@/components/legal/AttributionGarmin";
 import { estAdmin } from "@/lib/admin/acces";
 import { EcranLancement } from "@/components/layout/EcranLancement";
+import { SansReseau } from "@/components/pwa/SansReseau";
 import { MiseAJour } from "@/components/layout/MiseAJour";
 import PushNatif from "@/components/natif/PushNatif";
 import RetourAndroid from "@/components/natif/RetourAndroid";
@@ -76,6 +77,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   if (profile && !profile.onboarding_completed) redirect("/onboarding");
   const langue = normLang(String(profile?.preferred_language ?? "fr"));
+  // L'heure de ce rendu : sans réseau, la page gardée dit de quand datent ses données.
+  const renduA = Date.now();
 
   return (
     <LanguageProvider initialLang={langue} dict={T[langue]} userId={user.id}>
@@ -113,6 +116,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <div className="flex-1 flex flex-col min-w-0">
           <TopBar profile={stripProfileSecrets(profile)} avatarColor={avatarColor} notifsMasquees={notifsMasquees} niveau={niveau} />
           <main className="flex-1 p-3 md:p-6">
+            {/* Sans 4G : garde trois pages sur le téléphone, le dit, et bloque ce qui exige Internet. */}
+            <SansReseau compte={user.id} renduA={renduA} />
             {children}
             {/* ⚠️ EN FIN DE CONTENU, PLUS FIXÉ SOUS L'ÉCRAN (30/09/2026). Cyprien : « ce qu'il y
                 a en bas, on perd trop de place ». Fixé hors de la zone qui défile, ce pied
