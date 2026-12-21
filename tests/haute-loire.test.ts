@@ -21,7 +21,7 @@ import {
   type FicheHL, type ItineraireApi, type EtatLu,
 } from "../src/lib/parcours/hauteLoire";
 import { lireHauteLoire } from "../scripts/parcours-sources-ouvertes";
-import { champsHauteLoire, lireSource } from "../scripts/parcours-importer";
+import { champsHauteLoire, lireSource, aComparerAuDepart, dejaAuCatalogue } from "../scripts/parcours-importer";
 import { SOURCES_OUVERTES } from "../scripts/parcours-sources-ouvertes";
 import { planReprise } from "../scripts/parcours-haute-loire-reprendre";
 import { auditer } from "../scripts/parcours-auditer";
@@ -261,6 +261,18 @@ test("condition 3 : impraticable, retiré, dépublié, republié → masqué ; n
   assert.equal(renomme.nom, "T01 - Suc de Chapteuil (variante)", "le nouveau nom du Département n'est pas repris");
   assert.equal(renomme.proprietaire, "CC des SUCS", "le nouveau propriétaire n'est pas repris");
   assert.equal(e({ name: { fr: "T01 -  Suc de Chapteuil" } }).nom, null, "deux espaces dans l'API passent pour un nouveau nom");
+});
+
+test("reprise : deux itinéraires du Département au même parking ne sont pas des doublons (114 et 113, 21/12/2026)", () => {
+  const f = (cle_source: string, licence: string) => ({ cle_source, licence, lat: 45.13, lng: 3.98, distance_km: 23.16, sport: "VTT" });
+  const voisin = f("ouv-haute-loire-113", "CC BY-ND 4.0"), osm = f("osm-1", "ODbL");
+  const c = { cle: "ouv-haute-loire-114", hauteLoire: { proprietaire: "CAPEV", majSource: "", empreinte: "" } };
+  const m = { lat: 45.13, lng: 3.98, distance_km: 25.3, sport: "VTT" };
+  assert.equal(dejaAuCatalogue(m, aComparerAuDepart(c, [voisin])), false, "la 114 disparaît comme doublon de la 113");
+  assert.equal(dejaAuCatalogue(m, aComparerAuDepart(c, [osm])), true, "un doublon d'une autre source ne se voit plus");
+  assert.equal(dejaAuCatalogue(m, aComparerAuDepart({ ...c, cle: voisin.cle_source }, [voisin])), true, "la même fiche s'importerait deux fois");
+  assert.equal(aComparerAuDepart({ cle: "ouv-ain-1" }, [voisin]).length, 1, "une autre source n'est plus comparée à la Haute-Loire");
+  assert.match(nu("scripts/parcours-importer.ts"), /dejaAuCatalogue\(m, aComparerAuDepart\(c, actuel\)\)/, "l'importeur compare autrement");
 });
 
 test("condition 3 : au-delà du seuil, rien n'est écrit ; une lecture ratée n'écrit rien", () => {
