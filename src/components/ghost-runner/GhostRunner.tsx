@@ -1975,7 +1975,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             calquesActifs={calquesActifs}
             onCalque={(id) => setCalquesActifs((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]))}
             relief3d={relief3d} onRelief={() => setRelief3d((r) => !r)} reliefDispo={RELIEF_DISPO}
-            coin={coinVignette} onFermer={() => setCalquesOuverts(false)}
+            coin={coinVignette} onFermer={() => setCalquesOuverts(false)} garderAutour={positionCarte}
             sections={<>
               <p className="mt-5 text-[15px] font-bold text-zinc-900">{d["map.secSorties"]}</p>
               <p className="mt-0.5 text-[12px] text-zinc-500">{mesParcours.length ? tg("map.mesParcoursAide", { n: mesParcours.length }) : d["map.mesParcoursVide"]}</p>

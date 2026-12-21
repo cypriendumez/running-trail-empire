@@ -26,6 +26,8 @@ const VERSION = "pacevo-v3";
 const CACHE = `${VERSION}-statique`;
 const PAGES = `${VERSION}-pages`;
 const CARTE = `${VERSION}-carte`;
+/** La carte gardée d'un geste autour du coureur (lib/carte/carteHorsLigne) : jamais bornée par `TUILES_MAX`. */
+const CARTE_GARDEE = `${VERSION}-carte-gardee`;
 const PAGE_HORS_LIGNE = "/offline";
 const PAGES_GARDEES = ["/dashboard/ghost-runner", "/dashboard", "/dashboard/calendrier"];
 /** Une barre de réseau peut ne jamais répondre : au-delà, on ouvre la page gardée. */
@@ -116,7 +118,7 @@ const effacer = async (lesquels) => { for (const n of await caches.keys()) if (l
 /** Les caches d'une autre version. ⚠️ Un ancien worker encore occupé peut les RÉÉCRIRE après l'activation. */
 const menage = () => effacer((n) => !n.startsWith(VERSION));
 // Toutes versions confondues : ces pages montrent un compte.
-const oublierPages = () => { generation++; return effacer((n) => n.endsWith("-pages")); };
+const oublierPages = () => { generation++; generationCarte++; deconnexions++; return effacer((n) => n.endsWith("-pages") || n.includes("-carte-gardee")); };
 
 let gardeEnCours = null;
 function garderPages() {
@@ -143,8 +145,110 @@ function garderPages() {
   return gardeEnCours;
 }
 
+/**
+ * GARDER LA CARTE AUTOUR DU COUREUR (21/12/2026) : les adresses viennent de la page (lib/carte/carteHorsLigne).
+ * Les conditions d'OpenFreeMap sont tenues ici, où elles ne peuvent pas être contournées : OpenFreeMap seulement,
+ * 3 000 adresses et 50 Mo au plus, 4 demandes à la fois. La nouvelle carte remplace la précédente. Une
+ * déconnexion pendant le téléchargement l'arrête (`generationCarte`) : la carte dit où l'on court.
+ */
+const CARTE_MAX_ADRESSES = 3000;
+const CARTE_MAX_OCTETS = 50 * 1024 * 1024;
+/** On n'entame plus d'adresse passé ce seuil : celles déjà en route finissent sous les 50 Mo (4 tuiles de ~1 Mo au pire). */
+const CARTE_SEUIL_OCTETS = 45 * 1024 * 1024;
+/** Écrite EN DERNIER dans une carte gardée : sans elle, la carte n'est pas finie et n'est jamais servie. */
+const CARTE_FINIE = "https://pacevo.fr/__carte-gardee-finie";
+/** Deux emplacements fixes : la carte en service, et celui où se range la suivante (jamais de copie, jamais d'orphelin). */
+const EMPLACEMENTS = [`${CARTE_GARDEE}-a`, `${CARTE_GARDEE}-b`];
+let generationCarte = 0;
+/** Comptées par la déconnexion seule : un téléchargement en file derrière elle ne démarre pas. */
+let deconnexions = 0;
+let carteEnCours = null;
+/** Quand la carte d'un emplacement a été finie (0 : pas finie, ou vide). */
+async function finieLe(nom) {
+  if (!(await caches.keys()).includes(nom)) return 0;
+  const m = await (await caches.open(nom)).match(CARTE_FINIE);
+  return m ? Number(await m.text()) || 0 : 0;
+}
+/** La carte gardée en service : l'emplacement fini le plus récent. */
+async function nomCarteGardee() {
+  let meilleur = null, quand = 0;
+  for (const n of EMPLACEMENTS) { const q = await finieLe(n); if (q > quand) { meilleur = n; quand = q; } }
+  return meilleur;
+}
+/** Au réveil d'un nouveau worker : un emplacement jamais fini (worker arrêté en route) ne reste pas sur le disque. */
+async function ranger() {
+  for (const n of EMPLACEMENTS) if (!(await finieLe(n))) await caches.delete(n);
+}
+async function dansCarteGardee(url) {
+  const nom = await nomCarteGardee();
+  return nom ? enCache(nom, url) : null;
+}
+/**
+ * Les adresses arrivent rangées du centre vers le bord (lib/carte/carteHorsLigne) : quand la zone est trop lourde
+ * (Paris : plus de 50 Mo sur 8 km, mesuré le 21/12/2026), on garde le cœur et on dit combien d'adresses ont été
+ * gardées (`gardees`) ; la page en déduit le rayon réel. La nouvelle carte se range dans l'AUTRE emplacement et ne
+ * devient la carte en service qu'à sa marque « finie » : un échec, un stockage plein ou un worker arrêté en route
+ * ne font jamais perdre la carte d'avant, ni servir une carte à moitié rangée.
+ */
+async function garderCarte(adresses, dire, deconnexionsAuDepart) {
+  if (deconnexionsAuDepart !== deconnexions) return { issue: "partiel" };
+  const liste = (Array.isArray(adresses) ? adresses : []).filter((a) => typeof a === "string" && a.startsWith("https://tiles.openfreemap.org/"));
+  if (!liste.length) return { issue: "sans-style" };
+  if (liste.length > CARTE_MAX_ADRESSES) return { issue: "trop" };
+  const g = ++generationCarte;
+  const enService = await nomCarteGardee();
+  // Ménage : tout emplacement qui n'est pas la carte en service (brouillon d'un worker arrêté en route) part.
+  for (const n of EMPLACEMENTS) if (n !== enService) await caches.delete(n);
+  const nom = EMPLACEMENTS.find((n) => n !== enService);
+  const c = await caches.open(nom);
+  let suivante = 0, faites = 0, octets = 0, rates = 0, plein = false, horsBudget = Infinity;
+  async function ouvrier() {
+    while (suivante < liste.length && !plein && g === generationCarte) {
+      const i = suivante++;
+      const a = liste[i];
+      try {
+        const res = await fetch(a, { mode: "cors", credentials: "omit" });
+        if (!res.ok) rates++;
+        else {
+          const corps = await res.arrayBuffer();
+          if (octets + corps.byteLength > CARTE_MAX_OCTETS) { plein = true; horsBudget = Math.min(horsBudget, i); }
+          else {
+            // Stockage plein (Safari) : on s'arrête là, comme pour une zone trop lourde.
+            try { await c.put(a, new Response(corps, { status: 200, headers: res.headers })); octets += corps.byteLength; }
+            catch { plein = true; horsBudget = Math.min(horsBudget, i); }
+          }
+          if (octets > CARTE_SEUIL_OCTETS) plein = true;
+        }
+      } catch { rates++; }
+      faites++;
+      if (faites % 10 === 0) dire({ part: faites / liste.length });
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, ouvrier));
+  if (g !== generationCarte || deconnexionsAuDepart !== deconnexions) { await caches.delete(nom); return { issue: "partiel" }; }
+  const gardees = Math.min(suivante, horsBudget);
+  // Des trous (réseau perdu en route, refus) : une carte déjà gardée et finie vaut mieux qu'une carte trouée,
+  // elle reste. Sans carte d'avant, la partie gardée vaut mieux que rien.
+  if (gardees === 0 || (rates > 0 && (rates >= gardees || enService))) { await caches.delete(nom); return { issue: "partiel" }; }
+  try { await c.put(CARTE_FINIE, new Response(String(Date.now()))); }
+  catch { await caches.delete(nom); return { issue: "partiel" }; }
+  // Une déconnexion arrivée pendant l'écriture de la marque : la carte part quand même.
+  if (deconnexionsAuDepart !== deconnexions) { await caches.delete(nom); return { issue: "partiel" }; }
+  if (enService) await caches.delete(enService);
+  dire({ part: 1 });
+  return { issue: rates > 0 ? "partiel" : plein ? "borne" : "ok", gardees };
+}
+
 self.addEventListener("message", (e) => {
   const type = e.data && e.data.type;
+  if (type === "garder-carte") {
+    const port = e.ports[0];
+    const dire = (m) => { try { if (port) port.postMessage(m); } catch { /* page fermée */ } };
+    const d0 = deconnexions;
+    carteEnCours = (carteEnCours ?? Promise.resolve()).then(() => garderCarte(e.data.adresses, dire, d0)).catch(() => "partiel")
+      .then((r) => dire(typeof r === "string" ? { issue: r } : r));
+    e.waitUntil(carteEnCours);
+  }
   // On répond si tout est gardé : la page ne note la date qu'à ce moment-là, sinon elle redemandera.
   if (type === "garder-pages") e.waitUntil(garderPages().then((n) => { if (e.ports[0]) e.ports[0].postMessage(n === PAGES_GARDEES.length ? `ok ${VERSION}` : "partiel"); }));
   if (type === "oublier-pages") e.waitUntil(oublierPages().then(() => { if (e.ports[0]) e.ports[0].postMessage("ok"); }));
@@ -163,7 +267,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   // Ménage : on jette tout cache d'une version précédente, puis on prend la main.
   e.waitUntil(
-    menage().then(() => self.clients.claim()),
+    menage().then(ranger).then(() => self.clients.claim()),
   );
 });
 
@@ -176,7 +280,11 @@ const IMMUABLE = /\.(?:png|jpe?g|svg|webp|gif|ico|woff2?|css|js)$/;
  */
 async function planDeCarte(req, url) {
   const change = /^\/(?:styles\/|planet$)/.test(url.pathname);
-  const garde = await enCache(CARTE, req.url);
+  // Hors réseau, le style et la description des tuiles de la carte GARDÉE passent d'abord : ils citent le chemin
+  // daté (`/planet/2026…/`) de ses tuiles, alors qu'une visite en ligne plus récente en citerait un autre.
+  const garde = change
+    ? (await dansCarteGardee(req.url)) ?? (await enCache(CARTE, req.url))
+    : (await enCache(CARTE, req.url)) ?? (await dansCarteGardee(req.url));
   if (garde && !change) return garde;
   try {
     const res = await fetch(req);
