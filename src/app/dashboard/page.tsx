@@ -1,3 +1,5 @@
+import { recalageDuJour } from "@/lib/coach/planDuMatin";
+import { courbePourObjectif, TYPE_COURBE_OBJECTIF } from "@/lib/coach/courbeObjectif";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { fuseauOuDefaut } from "@/lib/time/fuseau";
@@ -58,7 +60,7 @@ export default async function DashboardPage() {
   // séance de demain s'affichait comme « Séance du jour ». Le même jour que la série.
   const today = streakToday;
 
-  const [profileRes, hrvRes, workoutsRes, planRes, sleepRes, coachRes, feedbackRes, objRes, baseRes, prRes, chargeRes, streakWkRes, streakPlanRes, avisRes, nbSeancesRes, premiereRes, declaresRes, garageRes, etatCoachRes, analysesRes, fcMaxVma, seancesVmaRes] = await Promise.all([
+  const [profileRes, hrvRes, workoutsRes, planRes, sleepRes, coachRes, feedbackRes, objRes, baseRes, prRes, chargeRes, streakWkRes, streakPlanRes, avisRes, nbSeancesRes, premiereRes, declaresRes, garageRes, etatCoachRes, analysesRes, fcMaxVma, seancesVmaRes, courbeRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user!.id).single(),
     supabase.from("hrv_data").select("*").eq("user_id", user!.id).order("date", { ascending: false }).limit(14),
     supabase.from("workouts").select("*").eq("user_id", user!.id).order("date", { ascending: false }).limit(40),
@@ -134,7 +136,11 @@ export default async function DashboardPage() {
     fcMaxDeLAthlete(supabase, user!.id),
     // Les séances de LA VMA : la lecture unique du coach et des écrans (120 jours, 13/11/2026).
     lireSeancesVma(supabase, user!.id),
+    // La courbe du chrono prédit (Premium, lib/coach/courbeObjectif) : écrite par le coach, lue ici.
+    supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", TYPE_COURBE_OBJECTIF).maybeSingle(),
   ]);
+  // Illisible : pas de carte (jamais une courbe vide présentée comme « rien noté »).
+  if (courbeRes.error) console.error("[accueil] courbe de l'objectif illisible :", courbeRes.error.message);
   if (garageRes.error) console.error("[accueil] garage illisible :", garageRes.error.message);
   if (declaresRes.error) console.error("[accueil] records déclarés illisibles :", declaresRes.error.message);
   const recordsDeclares = ((declaresRes.data ?? []) as { data: unknown }[])
@@ -177,6 +183,11 @@ export default async function DashboardPage() {
   // le coach n'en prescrit pas tant que l'athlète ne court pas 30 minutes d'affilée.
   const enMarcheCourse = typeof etatCoach?.marcheCourse?.etape === "number";
   const recupCoach = etatCoach?.recuperation;
+  // Le plan du matin (Premium) : ce que la nuit a changé à la journée, aujourd'hui seulement.
+  const nuitRecalee = recalageDuJour(etatCoach, streakToday);
+  // Premium et essai seulement : hors formule, le coach ne note plus de point, et une courbe figée
+  // passerait pour une prédiction à jour (relecture du 21/12/2026).
+  const courbeObjectif = courbeRes.error || !peut(acces.etat, "plan_ia") ? null : courbePourObjectif(courbeRes.data?.data, objective);
   const planCoach = etatCoach ? {
     qBudget: typeof etatCoach.qBudget === "number" ? etatCoach.qBudget : null,
     recuperation: recupCoach && typeof recupCoach.course === "string" && typeof recupCoach.reprise === "string" && recupCoach.reprise > streakToday
@@ -336,6 +347,8 @@ export default async function DashboardPage() {
       objective={objective}
       derniereCourse={derniereCourse}
       planCoach={planCoach}
+      nuitRecalee={nuitRecalee}
+      courbeObjectif={courbeObjectif}
       cibleVolumeKm={typeof (etatCoach as { targetKm?: unknown } | null)?.targetKm === "number" ? (etatCoach as { targetKm: number }).targetKm : null}
       analyses={(analysesRes.data ?? []) as AnalyseMemorisee[]}
       montreReliee={!!(profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key && !cleApiCoupee((profileRes.data as { intervals_api_key?: string | null } | null)?.intervals_api_key, jourCoupure())}

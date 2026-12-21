@@ -223,8 +223,21 @@ const APPELANTS: Record<string, (src: string) => void> = {
   "src/components/support/SupportBubble.tsx": (src) => assert.match(src, /\{t\("ia"\)\}/),
 };
 
+// Appelants qui ne RENDENT aucun texte : ils préparent l'analyse, que l'écran marqué affiche ensuite.
+// AutoSync (21/12/2026) : l'analyse Premium d'office ; AnalyseCoach la montre, avec la mention IA.
+const PREPARE_SANS_AFFICHER: Record<string, string> = { "src/components/AutoSync.tsx": "analyse-seance" };
+
+t("un appelant qui prépare l'analyse sans l'afficher ne lit jamais la réponse", () => {
+  for (const [f, route] of Object.entries(PREPARE_SANS_AFFICHER)) {
+    const src = code(f);
+    const i = src.indexOf(`/api/ai/${route}"`);
+    assert.ok(i > 0, `${f} n'appelle plus /api/ai/${route}`);
+    assert.doesNotMatch(src.slice(i, i + 300), /\.json\(\)|\.text\(\)|\.then\(/, `${f} lit la réponse de l'IA : il doit alors l'afficher marquée (data-ai-generated)`);
+  }
+});
+
 t("tout écran qui appelle une route IA affiche « rédigé par IA » dans les 5 langues", () => {
-  const appelants = fichiers("src").filter((f) => !f.includes("/api/"))
+  const appelants = fichiers("src").filter((f) => !f.includes("/api/") && !(f in PREPARE_SANS_AFFICHER))
     .filter((f) => { const c = code(f); return ROUTES_IA.some((r) => c.includes(`/api/ai/${r}"`)); }).sort();
   assert.deepEqual(appelants, Object.keys(APPELANTS).sort(), "un écran appelle une route IA sans être vérifié ici (ou un appelant a disparu)");
   for (const f of appelants) {

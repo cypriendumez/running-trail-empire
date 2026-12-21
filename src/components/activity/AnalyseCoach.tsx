@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Loader2, Lock, RotateCw, ScanSearch, TriangleAlert } from "lucide-react";
 import { AccordIA } from "@/components/auth/AccordIA";
 import { SignalerReponseIA } from "@/components/moderation/SignalerReponseIA";
@@ -21,12 +21,15 @@ import { useT } from "@/lib/i18n/LanguageProvider";
  * le serveur répond — y compris son refus (402), qui est la seule source de vérité sur
  * l'abonnement.
  *
- * L'analyse n'est pas lancée toute seule : une séance passée ne bouge plus, mais un appel
- * au modèle se paie. C'est l'athlète qui décide, et la réponse est ensuite mémorisée
- * définitivement côté serveur — la deuxième ouverture ne coûte rien.
+ * Starter la demande d'un bouton : un appel au modèle se paie. Premium la reçoit d'office
+ * (`auto`, 21/12/2026) : c'est ce que sa formule promet. Dans les deux cas la réponse est
+ * mémorisée définitivement côté serveur — la deuxième ouverture ne coûte rien.
  */
-export function AnalyseCoach({ workoutId, textes }: {
+export function AnalyseCoach({ workoutId, textes, auto = false }: {
   workoutId: string;
+  /** Premium et essai, avec l'accord IA (`analyseAutoPermise`, décidé côté serveur) : l'analyse part
+   *  à l'ouverture, sans bouton. Déjà écrite, elle est resservie de la mémoire sans rien coûter. */
+  auto?: boolean;
   textes: { titre: string; demander: string; encours: string; verrou: string; offre: string; echec: string; memorise: string; tronquee: string; mention: string; essentielle: string; essentielleCta: string };
 }) {
   const { lang } = useT();
@@ -37,6 +40,15 @@ export function AnalyseCoach({ workoutId, textes }: {
   // Faux quand le serveur a servi l'analyse ESSENTIELLE (Starter) : on dit ce que Premium y ajoute.
   const [complete, setComplete] = useState(true);
   const [erreur, setErreur] = useState("");
+
+  // Une seule demande d'office par séance affichée (le double rendu de React en dev ne la double pas).
+  const dejaDemande = useRef(false);
+  useEffect(() => {
+    if (!auto || dejaDemande.current) return;
+    dejaDemande.current = true;
+    void demander();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, workoutId]);
 
   async function demander() {
     setEtat("encours"); setErreur("");

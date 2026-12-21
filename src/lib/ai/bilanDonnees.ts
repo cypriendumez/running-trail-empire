@@ -30,7 +30,7 @@ const COLS = "date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,elevati
  * `null` si les séances sont illisibles : pas de bilan plutôt qu'un bilan vide.
  */
 export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour: string): Promise<FaitsBilan | null> {
-  const [seancesRes, sommeilRes, vfcRes, objRes, etatRes, baseRes, profilRes, blessureRes] = await Promise.all([
+  const [seancesRes, sommeilRes, vfcRes, objRes, etatRes, baseRes, profilRes, blessureRes, prescritsRes] = await Promise.all([
     // Six mois : la tendance d'efficacité se lit sur des blocs de quatre semaines.
     sb.from("workouts").select(COLS).eq("user_id", userId).gte("date", decaleJour(jour, -182)).lte("date", jour).order("date", { ascending: false }),
     sb.from("sleep_data").select("date,sleep_score").eq("user_id", userId).gte("date", decaleJour(jour, -27)).lte("date", jour),
@@ -41,11 +41,17 @@ export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour:
     sb.from("profiles").select("garmin_vo2max,pace_curve,max_hr,garmin_metrics").eq("id", userId).maybeSingle(),
     // La dernière blessure déclarée borne la VMA (16/12/2026), comme sur chaque écran.
     lireDerniereBlessure(sb, userId),
+    // Ce que le coach avait prescrit sur les sept jours (prévu contre réalisé, 20/12/2026) : une ou deux séances
+    // par jour (créneaux matin / soir), toutes gardées.
+    sb.from("notifications").select("data").eq("user_id", userId).eq("type", "coach_session")
+      .gte("data->>date", decaleJour(jour, -6)).lte("data->>date", jour).order("created_at", { ascending: true }),
   ]);
   if (seancesRes.error) {
     await signalerLectures("bilan", userId, [["seances", seancesRes]]);
     return null;
   }
+  // Le prévu illisible ne bloque pas le bilan (il le dit inconnu), mais la panne va au journal.
+  if (prescritsRes.error) await signalerLectures("bilan", userId, [["prescrits", prescritsRes]]);
   const seances = (seancesRes.data ?? []) as unknown as (Parameters<typeof faitsDuBilan>[0]["seances"][number] & { max_hr?: number | null; type?: string | null; weather_temp_c?: number | null })[];
 
   type Course = { race?: string; raceDate?: string; distanceKm?: number };
@@ -91,6 +97,10 @@ export async function faitsDeLaSemaine(sb: SupabaseClient, userId: string, jour:
     } : null,
     recuperation: recup?.course && recup.reprise ? { course: recup.course, reprise: recup.reprise } : null,
     // L'objectif et la course qu'il a remplacée : celle COURUE cette semaine sera nommée.
+    // Une lecture en panne : le prévu est dit inconnu, jamais « rien de prévu ».
+    prescrits: prescritsRes.error ? null : ((prescritsRes.data ?? []) as { data?: Record<string, unknown> | null }[])
+      .map((r) => r.data ?? {}).filter((d) => typeof d.date === "string")
+      .map((d) => ({ date: String(d.date), sessionType: (d.sessionType as string | undefined) ?? null, tags: Array.isArray(d.tags) ? d.tags : null, title: (d.title as string | undefined) ?? null })),
     courses: [objBrut, objBrut?.precedente].filter((c): c is Course => !!c?.race && !!c.raceDate)
       .map((c) => ({ nom: String(c.race), date: String(c.raceDate), distanceKm: Number(c.distanceKm) || 0 })),
   });

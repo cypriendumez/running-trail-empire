@@ -1,4 +1,6 @@
 export const dynamic = "force-dynamic";
+import { analyseAutoPermise, aAnalyserDOffice } from "@/lib/ai/analyseAuto";
+import { COLONNES_ACCES, type ProfilAcces } from "@/lib/billing/access";
 import { fetchIntervals, pauseRestante, PAUSE_PAR_DEFAUT_S, estCoupureReseau } from "@/lib/intervals/limite";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -49,7 +51,7 @@ export async function GET(req: Request) {
   // Load credentials: user profile first, then global env vars
   const { data: profile, error: eProfil } = await supabase
     .from("profiles")
-    .select("intervals_athlete_id, intervals_api_key, last_loc_at, pace_curve")
+    .select(`intervals_athlete_id, intervals_api_key, last_loc_at, pace_curve, ${COLONNES_ACCES}`)
     .eq("id", user.id)
     .single();
   // ⚠️ UNE PANNE N'EST PAS « PAS DE MONTRE » (08/11/2026) : sans cette lecture, la suite
@@ -144,6 +146,8 @@ export async function GET(req: Request) {
   if (!wellnessRes.ok) syncErrors.push(`Bien-être intervals.icu : HTTP ${wellnessRes.status}`);
   else if (!wellnessLu) syncErrors.push("Bien-être intervals.icu : réponse illisible");
   let freshWorkouts = 0;   // insertions uniquement (cf. plus bas)
+  // Les séances insérées à ce passage : l'analyse Premium part d'office sur elles (lib/ai/analyseAuto).
+  const inserees: { id: unknown; sport?: string | null; date?: string | null }[] = [];
 
   // ── Sync activities → workouts ──────────────────────────────
   const validActivities = activities.filter(a => a.type && a.start_date_local);
@@ -216,13 +220,15 @@ export async function GET(req: Request) {
 
     // Batch insert
     if (toInsert.length > 0) {
-      const { error } = await supabase.from("workouts").insert(toInsert);
+      const { data: lignesInserees, error } = await supabase.from("workouts").insert(toInsert).select("id, sport, date");
       if (!error) {
+        inserees.push(...((lignesInserees ?? []) as typeof inserees));
         synced.workouts += toInsert.length;
       } else {
         // Le lot est repris séance par séance : c'est la cause de CHAQUE refus qui compte.
         for (const p of toInsert) {
-          const { error: eInsert } = await supabase.from("workouts").insert(p);
+          const { data: ligneInseree, error: eInsert } = await supabase.from("workouts").insert(p).select("id, sport, date");
+          if (!eInsert) inserees.push(...((ligneInseree ?? []) as typeof inserees));
           let e2: { code?: string; message: string } | null = eInsert;
           // ⚠️ 23505 : la séance EXISTE déjà (index unique user_id, external_id). Deux
           // synchronisations se sont croisées — double clic sur « Synchroniser », la page et
@@ -439,6 +445,8 @@ export async function GET(req: Request) {
     tracks,
     replanned,
     replanSkipped: skipped,
+    // Premium et essai, avec l'accord IA : AutoSync demande l'analyse de ces séances sans attendre un geste.
+    aAnalyser: analyseAutoPermise(profile as ProfilAcces, user.app_metadata) ? aAnalyserDOffice(inserees) : [],
     period: { oldest, newest },
     fetched: { activities: activities.length, wellness: wellness.length },
     valid_activities: validActivities.length,

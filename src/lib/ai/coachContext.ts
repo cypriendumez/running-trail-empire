@@ -1,3 +1,4 @@
+import { socleDesSeances } from "@/lib/dashboard/forme";
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
@@ -231,6 +232,9 @@ export type AthleteContext = {
   weeksToRace: number | null;
   athleteName: string;
   vma: number | null; // VMA km/h (test enregistré ou estimée) — pour les cibles d'allure montre.
+  /** Le chrono prédit sur la distance de l'objectif (secondes), la même formule que la carte des
+   *  prédictions (`predictRaceSec`, socle réel). `null` sans objectif chiffré ou sans VMA. */
+  predictionObjectifSec?: number | null;
   // Squelette de semaine déterministe → permet de VALIDER/corriger le plan de l'IA.
   weekPlan: {
     qBudget: number; quality: QualitySession[]; easyPace: string | null; eased: boolean;
@@ -3473,6 +3477,11 @@ ${catalog}`;
 
   return {
     text, objective, daysToRace, weeksToRace, jour0: todayStr, athleteName: String(p?.full_name ?? "Athlète"), vma,
+    predictionObjectifSec: objective && vma && objective.distanceKm > 0
+      // Le socle de la CARTE des prédictions (`socleDesSeances`, relecture du 21/12/2026) : avec les chronos
+      // déjà courus (`realises`), plancher de la prédiction ; sans eux, la courbe s'écartait de la carte.
+      ? Math.round(predictRaceSec(vma, objective.distanceKm, socleDesSeances(workouts as Parameters<typeof socleDesSeances>[0], todayStr))) || null
+      : null,
     // ⚠️ Allure CORRIGÉE par la relecture : c'est elle qui doit partir dans le plan,
     // sinon la boucle mesure sans jamais rien changer.
     weekPlan: {

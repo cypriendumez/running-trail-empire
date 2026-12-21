@@ -15,7 +15,10 @@ import { buildWeekPlan, consignesSurPlan, avecCourseCEcartee, planALaSensation, 
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { estQualitePrescrite } from "@/lib/coach/qualiteRecente";
-import { pushIntervalsWorkout, supprimerIntervalsWorkout, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
+import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
+import { alertesDuCoach, marquesDe } from "@/lib/coach/alertesCoach";
+import { avecPointDeLaSemaine, TYPE_COURBE_OBJECTIF } from "@/lib/coach/courbeObjectif";
+import { pushIntervalsWorkout, supprimerIntervalsWorkout, retirerSeancesCoachDesJours, buildWorkoutDescription, motifSansMontre, fcMaxMontre, ensureRunThresholdPace, litMontre } from "@/lib/watch/intervals";
 import { avecFcMaxMontre } from "@/lib/coach/fcCible";
 import { profilPeut, lectureDuCoach, rappelPremiumPour, COLONNES_ACCES } from "@/lib/billing/access";
 import { actualiserRappelPremium, type IssueRappel } from "@/lib/ai/rappelPremiumServeur";
@@ -53,6 +56,9 @@ const TEST_VMA = {
   pt: { title: "Teste de VMA (6 min)", subtitle: "Aquece 15 min leve, depois corre 6 min NO MÁXIMO (o ritmo mais rápido que aguentas), em plano — uma pista é ideal. Volta à calma 10 min. Regista a distância dos 6 min: dá a tua VMA e desbloqueia o teu plano.", why: "A tua VMA calibra TODOS os teus ritmos, zonas e o coaching. Uma sessão, e tudo se ajusta a ti. Até ser medida, nenhuma outra sessão é prescrita.", tags: ["Test", "VMA"] },
 } as const;
 
+/** Fenêtre retirée de la montre à la fin de l'essai : le plan envoie au plus ses jours confirmés, dans 7 jours. */
+export const JOURS_RETRAIT_MONTRE = 13;
+
 /**
  * Un échec d'envoi ou de suppression sur la montre que la passe suivante réparera seule.
  *  · PAR LE STATUT : 429, 408, 502, 503, 504 (`estErreurTransitoire`) ;
@@ -61,6 +67,7 @@ const TEST_VMA = {
  * inattendue, et toute exception qui n'est pas une coupure, c'est-à-dire une erreur de code
  * (relecture du 02/12/2026 : « sans statut = passager » la rendait muette à chaque passe).
  */
+
 export function echecMontrePassager(r: { error?: string | null; status?: number | null; coupure?: boolean }): boolean {
   if (r.coupure) return true;
   if (r.status == null || r.status === 0) return false;
@@ -198,6 +205,13 @@ export async function autoCoachForUser(
      *  à 3 h 30 sans qu'il se soit rien produit : écrire à cette heure-là pour dire
      *  « ton plan est à jour » serait du bruit, et du bruit qui réveille. */
     notify?: boolean;
+    /** Passage déclenché par l'arrivée de la VFC ou du sommeil de la nuit (plan du matin,
+     *  `replanSiNuitArrivee`) : l'état garde ce que la nuit a changé à la journée. */
+    parLaNuit?: boolean;
+    /** Les alertes sur le téléphone (lib/coach/alertesCoach) : VRAI seulement pour les passages
+     *  AUTOMATIQUES (`replanIfFresh`, `replanSiNuitArrivee`). PAS `notify` : `replanifierApresAction`
+     *  le pose aussi après une action du coureur (VMA, lactate), qui a déjà le changement sous les yeux. */
+    alertes?: boolean;
   },
 ): Promise<AutoResult> {
   const { userId } = opts;
@@ -223,6 +237,9 @@ export async function autoCoachForUser(
   }
   const acces = profilAcces as Parameters<typeof profilPeut>[0];
   const planComplet = profilPeut(acces, "plan");
+  // Premium et essai (`plan_ia`) : le plan du matin et la courbe de l'objectif leur sont réservés.
+  // ⚠️ PAS `planComplet` : Starter a lui aussi « plan » (relecture du 21/12/2026).
+  const premium = planComplet && profilPeut(acces, "plan_ia");
   // ⚠️ LE PALIER GRATUIT REÇOIT SEPT JOURS, BÂTIS SUR SON OBJECTIF SEUL (Cyprien,
   // 22/10/2026). Avant, il recevait un aperçu de deux jours tiré de TOUTES ses mesures —
   // exactement l'inverse de ce qui se vend : le gratuit profitait de l'analyse du sommeil
@@ -340,6 +357,22 @@ export async function autoCoachForUser(
   if (eDone) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances du jour illisibles, jour 0 laissé gelé : ${eDone.code ?? "?"} ${causeStable(eDone.message)}` });
   const dayZeroFrozen = eDone != null || (doneToday?.length ?? 0) > 0;
   const from = dayZeroFrozen ? semaineMoteur[1].date : today;
+
+  // ── LE PLAN DU MATIN (Premium et essai, 21/12/2026) ─────────────────────────
+  // Bâti vers 5 h, le plan n'a souvent ni la VFC ni le sommeil de la nuit (arrivés à 9 h-10 h).
+  // On le note : `replanSiNuitArrivee` (lib/intervals/syncAndCoach) recale la journée UNE fois
+  // dès qu'une mesure de cette nuit est en base. Jour déjà couru (gelé) : rien à recaler. Une
+  // lecture en panne ne note rien (pas de replanification sur une donnée qu'on n'a pas lue).
+  let nuitAttendue: string | null = null;
+  if (premium && !dayZeroFrozen) {
+    const [vfcNuit, sommeilNuit] = await Promise.all([
+      admin.from("hrv_data").select("date").eq("user_id", userId).eq("date", today).limit(1),
+      admin.from("sleep_data").select("date").eq("user_id", userId).eq("date", today).limit(1),
+    ]);
+    const eNuit = vfcNuit.error ?? sommeilNuit.error;
+    if (eNuit) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Nuit du jour illisible, plan du matin non prévu : ${eNuit.code ?? "?"} ${causeStable(eNuit.message)}` });
+    else if (!vfcNuit.data?.length && !sommeilNuit.data?.length) nuitAttendue = today;
+  }
 
   // ── LES AJUSTEMENTS QUE L'ATHLÈTE A APPLIQUÉS (« Un avis sur ma semaine », Premium) ──
   // Le plan vient d'être reconstruit de zéro : ce que l'athlète a accepté d'un geste est
@@ -462,6 +495,10 @@ export async function autoCoachForUser(
   }
 
   const aEcrire = semaineCoach.filter((d: PlanDay) => d.date >= from);
+  // Plan du matin : la séance du jour avant et après la nuit. Plan précédent illisible : on ne dit rien.
+  const nuitRecalee = opts.parLaNuit && !dayZeroFrozen && planAvant
+    ? recalageDeLaNuit(today, planAvant, aEcrire.map((d) => ({ date: d.date, title: d.title.slice(0, 80) })), ctx.readiness.level)
+    : null;
   // Lues si rien n'a changé et que tout était déjà lu : pas de « Plan mis à jour » à vide.
   const lue = planAvant != null && reecritureLue(planAvant, aEcrire.map((d) => ({
     date: d.date, moment: d.moment ?? null, title: d.title.slice(0, 80), body: d.detail.slice(0, 200),
@@ -613,6 +650,31 @@ export async function autoCoachForUser(
     }
   }
 
+  // 3 bis) FIN DE L'ESSAI : RETIRER CE QUE LE PLAN PAYANT AVAIT MIS SUR LA MONTRE (20/12/2026).
+  //  Le bloc ci-dessus ne tourne que pour un plan complet : passé en gratuit, le coureur gardait au poignet
+  //  les jours confirmés de son dernier plan payant, en contradiction avec son nouveau calendrier (et avec
+  //  la page tarifs : « ce qui s'arrête : l'envoi sur la montre »). On ne le fait qu'une fois : quand le
+  //  passage précédent avait envoyé des séances, ou qu'un retrait précédent a échoué.
+  let montreARetirer = false;
+  if (athleteId && apiKey && !planComplet) {
+    const { data: etatPrec, error: eEtatPrec } = await admin.from("notifications").select("data")
+      .eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle();
+    const prec = (etatPrec?.data ?? null) as { pushed?: unknown; montreARetirer?: unknown; planComplet?: unknown } | null;
+    // Lecture en panne : on retente au passage suivant plutôt que de laisser la montre en l'état.
+    // `planComplet` du passage précédent : même un dernier passage payant aux envois tous ratés (429) a pu laisser
+    // des séances des passages d'avant. `pushed` reste lu pour les états écrits avant ce champ.
+    const aRetirer = !!eEtatPrec || prec?.planComplet === true || Number(prec?.pushed) > 0 || prec?.montreARetirer === true;
+    if (aRetirer) {
+      const r = await retirerSeancesCoachDesJours({ athleteId, apiKey, userId, oldest: today, newest: decaleJour(today, JOURS_RETRAIT_MONTRE) });
+      if (!r.ok) {
+        montreARetirer = true;
+        if (!echecMontrePassager(r)) {
+          await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séances du plan payant non retirées de la montre (fin d'essai) : ${String(r.error ?? "?").slice(0, 160)}` });
+        }
+      }
+    }
+  }
+
   // 4) PRÉVENIR L'ATHLÈTE — sinon la replanification instantanée ne sert à rien.
   //
   // Le plan est prêt bien avant qu'il pense à ouvrir l'application : sans un mot, on a
@@ -621,8 +683,9 @@ export async function autoCoachForUser(
   //
   // On lit l'état PRÉCÉDENT avant de l'écraser : c'est lui qui porte la date du dernier
   // e-mail, ce qui évite une colonne dédiée en base.
-  const { data: prevState } = await admin.from("notifications").select("id, data")
+  const { data: prevState, error: ePrevState } = await admin.from("notifications").select("id, data")
     .eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle();
+  if (ePrevState) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `État précédent illisible, alertes du coach remises : ${ePrevState.code ?? "?"} ${causeStable(ePrevState)}` });
   const lastEmailAt = (prevState?.data as { lastPlanEmailAt?: string } | null)?.lastPlanEmailAt ?? null;
   let emailed = false;
   // ⚠️ L'e-mail « ton plan est à jour » part APRÈS UNE SÉANCE et dit ce qu'elle a montré
@@ -662,8 +725,37 @@ export async function autoCoachForUser(
   //
   // On sérialise donc l'explication À L'INSTANT où le plan est construit, avec le même
   // contexte : le calendrier ne peut alors plus afficher une raison qui contredit le plan.
+  // 4 ter) LES ALERTES DU COACH SUR LE TÉLÉPHONE (Premium et essai, lib/coach/alertesCoach) :
+  // séance du jour changée, charge qui monte trop vite. Passages AUTOMATIQUES seulement (`alertes`,
+  // posé par la synchro et le plan du matin) : après une action du coureur, il voit déjà le changement.
+  // Les marques (dernière séance annoncée, dernière alerte de charge) sont recopiées à chaque passage.
+  const titresDuJour = Object.fromEntries((["fr", "en", "de", "es", "pt"] as const).map((l) => [l,
+    aEcrire.filter((d) => d.date === today).map((d) => (l === "fr" ? d.title : d.i18n?.[l]?.title ?? d.title).slice(0, 80)).join(" + ")]));
+  // ⚠️ État précédent illisible : pas d'alerte, ses marques anti-répétition sont inconnues.
+  const marquesAlertes = premium && !dayZeroFrozen && opts.alertes === true && !ePrevState
+    ? await alertesDuCoach(admin, {
+        userId, jour: today, etatAvant: prevState?.data, titres: titresDuJour,
+        changeDuJour: planAvant ? recalageDeLaNuit(today, planAvant, aEcrire.map((d) => ({ date: d.date, title: d.title.slice(0, 80) })), ctx.readiness.level) : null,
+      }).catch(async (e: unknown) => {
+        await journaliserEchecUneFois(admin, { source: "alertes-coach", userId, message: `Alertes du coach non envoyées (exception) : ${causeStable(e)}` });
+        return marquesDe(prevState?.data);
+      })
+    : marquesDe(prevState?.data);
+
   const stateData = {
     at: new Date().toISOString(), days: rows.length, pushed,
+    // Les alertes déjà envoyées : la même ne repart pas (lib/coach/alertesCoach).
+    ...marquesAlertes,
+    // Un retrait de fin d'essai raté se retente au passage suivant (3 bis).
+    ...(montreARetirer ? { montreARetirer: true } : {}),
+    // Lu par le passage suivant : un plan complet a pu envoyer sur la montre (3 bis).
+    planComplet,
+    // Lu par le plan du matin (`replanSiNuitArrivee`) : Premium et essai seulement.
+    premium,
+    // Le jour dont la nuit n'était pas encore arrivée (plan du matin, `replanSiNuitArrivee`).
+    ...(nuitAttendue ? { nuitAttendue } : {}),
+    // Ce que la nuit a changé à la journée : le tableau de bord le dit (« ta nuit a changé ta séance »).
+    ...(nuitRecalee ? { nuitRecalee } : {}),
     readiness: ctx.readiness.level,
     reasons: ctx.readiness.reasons.slice(0, 4),
     // La récupération d'après-course, STRUCTURÉE (course, date de reprise) : le tableau de
@@ -753,7 +845,17 @@ export async function autoCoachForUser(
   const { error: eEtat } = prevState?.id
     ? await admin.from("notifications").update({ data: stateData }).eq("id", prevState.id)
     : await admin.from("notifications").insert({ user_id: userId, type: "auto_coach_state", title: "auto-coach", body: "", data: stateData });
-  if (eEtat) console.error("[coach-auto] état non enregistré (risque d'e-mails répétés) :", eEtat.message);
+  if (eEtat) {
+    console.error("[coach-auto] état non enregistré (risque d'e-mails répétés) :", eEtat.message);
+    // Au journal (21/12/2026) : l'état porte aussi les marques des alertes du téléphone.
+    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `État du coach non enregistré (e-mails et alertes peuvent se répéter) : ${eEtat.code ?? "?"} ${causeStable(eEtat)}` });
+  }
+
+  // 5 bis) LA COURBE DE L'OBJECTIF (Premium et essai, lib/coach/courbeObjectif) : un point par semaine,
+  // dans sa propre ligne. Lecture ratée : on n'écrit rien (écrire sans l'historique l'effacerait).
+  if (premium && ctx.objective && ctx.predictionObjectifSec) {
+    await noterPointObjectif(admin, userId, { race: ctx.objective.race, distanceKm: ctx.objective.distanceKm, jour: today, sec: ctx.predictionObjectifSec });
+  }
 
   // 6) CE QUE PREMIUM AURAIT CHANGÉ — pour un plan bâti sur la lecture essentielle seulement.
   // Le même moteur sur le contexte complet, aucun modèle ; recalculé seulement quand ses
@@ -764,4 +866,20 @@ export async function autoCoachForUser(
     : undefined;
 
   return { processed: true, days: rows.length, pushed, emailed, emailSkipped, ...(rappelPremium ? { rappelPremium } : {}) };
+}
+
+/** Écrit le point de la semaine de la courbe de l'objectif ; jamais bloquant, jamais muet. */
+async function noterPointObjectif(admin: Admin, userId: string, o: { race: string; distanceKm: number; jour: string; sec: number }) {
+  const { data: ligne, error: eLu } = await admin.from("notifications").select("id, data")
+    .eq("user_id", userId).eq("type", TYPE_COURBE_OBJECTIF).maybeSingle();
+  if (eLu) {
+    await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Courbe de l'objectif illisible, point de la semaine non noté : ${eLu.code ?? "?"} ${causeStable(eLu.message)}` });
+    return;
+  }
+  const courbe = avecPointDeLaSemaine(ligne?.data ?? null, o);
+  if (!courbe) return;
+  const { error } = ligne?.id
+    ? await admin.from("notifications").update({ data: courbe }).eq("id", ligne.id)
+    : await admin.from("notifications").insert({ user_id: userId, type: TYPE_COURBE_OBJECTIF, title: "courbe-objectif", body: "", read: true, data: courbe });
+  if (error) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Courbe de l'objectif non enregistrée : ${error.code ?? "?"} ${causeStable(error.message)}` });
 }

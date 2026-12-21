@@ -1,5 +1,8 @@
 "use client";
 
+import type { RecalageNuit } from "@/lib/coach/planDuMatin";
+import type { CourbeObjectif } from "@/lib/coach/courbeObjectif";
+import { CourbeObjectifCarte } from "@/components/dashboard/CourbeObjectifCarte";
 import { useState, useEffect } from "react";
 import { compteARebours, pourcent } from "@/lib/i18n/compteARebours";
 import { useRouter } from "next/navigation";
@@ -114,6 +117,10 @@ interface Props {
   sansCourse?: boolean;
   /** La décision du coach pour la semaine : la phrase du jour ne doit pas la contredire. */
   planCoach?: PlanDuCoach;
+  /** Plan du matin (Premium) : la nuit est arrivée après le passage de nuit et a recalé la journée. */
+  nuitRecalee?: RecalageNuit | null;
+  /** Premium : le chrono prédit sur la course visée, un point par semaine (lib/coach/courbeObjectif). */
+  courbeObjectif?: CourbeObjectif | null;
   /** Une montre est reliée (clé API ou OAuth intervals.icu) — calculé côté serveur, la clé ne quitte pas le serveur. */
   montreReliee?: boolean;
   /** Analyses de séance MÉMORISÉES (`seance_analyse`) — la carte « Analyse IA » n'en déclenche aucune. */
@@ -218,7 +225,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, montreReliee = false, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
+export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -665,6 +672,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
               <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: readiness.pastille }} />
               {readiness.tagline}
             </p>
+            {nuitRecalee && (
+              <p className="mt-1 text-[13px] text-zinc-500 sm:text-sm">{t(nuitRecalee.change ? "dash.nuit.change" : "dash.nuit.confirme")}</p>
+            )}
             {/* Les pastilles passent à la ligne au lieu de défiler (06/12/2026, Cyprien) : sur iPhone,
                 il fallait faire glisser la rangée pour lire la météo, coupée au bord de l'écran. */}
             <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4">
@@ -1177,6 +1187,11 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
         <div className="col-span-12 [&>div]:mb-0">
           <ObjectiveCard objective={objective ?? null} derniereCourse={derniereCourse} currentVma={currentVma ?? null} aujourdhui={jour} />
         </div>
+        {courbeObjectif && (
+          <div className="col-span-12">
+            <CourbeObjectifCarte courbe={courbeObjectif} />
+          </div>
+        )}
 
         <SectionLabel>{t("dash.sec.activity")}</SectionLabel>
 

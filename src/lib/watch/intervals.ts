@@ -956,6 +956,39 @@ export async function supprimerIntervalsWorkout(opts: {
   }
 }
 
+/**
+ * RETIRE DE LA MONTRE TOUTES LES SÉANCES DU COACH ENTRE DEUX DATES (20/12/2026).
+ *
+ * ⚠️ À LA FIN DE L'ESSAI, LES SÉANCES DÉJÀ ENVOYÉES RESTAIENT SUR LA MONTRE. Le bloc qui envoie et nettoie
+ * ne tourne que pour un plan complet (abonné ou essai) : passé en gratuit, le coureur gardait au poignet
+ * les jours confirmés de son dernier plan payant, pendant que son calendrier, recalculé sur son seul
+ * objectif, disait autre chose. La page tarifs promet pourtant que l'envoi sur la montre s'arrête.
+ * Une seule lecture pour toute la période ; seules les séances dont l'`external_id` est celui du coach
+ * POUR CE COUREUR (`idSeanceCoach`) partent : jamais une séance qu'il a posée lui-même.
+ */
+export async function retirerSeancesCoachDesJours(opts: {
+  athleteId: string; apiKey: string; userId: string; oldest: string; newest: string;
+}): Promise<{ ok: boolean; supprimees: number; error?: string; status?: number | null; coupure?: boolean }> {
+  const { athleteId, apiKey, userId, oldest, newest } = opts;
+  const prefixe = `rte-coach-${userId}-`;
+  try {
+    const res = await fetchIntervals(`${BASE}/athlete/${athleteId}/events?oldest=${oldest}&newest=${newest}`, { headers: authHeader(apiKey) });
+    if (!res.ok) return { ok: false, supprimees: 0, error: `HTTP ${res.status}`, status: res.status };
+    const existing = await res.json().catch(() => null);
+    if (!Array.isArray(existing)) return { ok: false, supprimees: 0, error: "réponse inattendue", status: res.status };
+    const miennes = (existing as { id: number; external_id?: string }[]).filter((e) => typeof e.external_id === "string" && e.external_id.startsWith(prefixe));
+    if (!miennes.length) return { ok: true, supprimees: 0 };
+    const suppr = await Promise.all(miennes.map((e) =>
+      fetchIntervals(`${BASE}/athlete/${athleteId}/events/${e.id}`, { method: "DELETE", headers: authHeader(apiKey) }).then((r) => r.status).catch(() => 0)));
+    const faites = suppr.filter((st) => (st >= 200 && st < 300) || st === 404).length;
+    const rate = suppr.find((st) => !(st >= 200 && st < 300) && st !== 404);
+    if (rate !== undefined) return { ok: false, supprimees: faites, error: `HTTP ${rate || "réseau"} à la suppression`, status: rate || null, coupure: rate === 0 };
+    return { ok: true, supprimees: faites };
+  } catch (e) {
+    return { ok: false, supprimees: 0, error: (e as Error)?.message ?? String(e), status: null, coupure: estCoupureReseau(e) };
+  }
+}
+
 // Extrait une durée (minutes) d'un texte de séance : « 40 min », « 1h00 », « 1h30 », « 45' ».
 export function parseDurationMin(text: string): number | null {
   const t = (text || "").toLowerCase();

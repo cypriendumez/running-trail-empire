@@ -90,6 +90,11 @@ type Dict = {
   bilanObjectif: (nom: string, j: number, vise: string, prediction: string | null) => string;
   bilanCourse: (nom: string, km: string) => string;
   bilanRecup: (course: string, date: string) => string;
+  /** Prévu contre réalisé (lib/coach/prevuRealise, 20/12/2026). */
+  bilanPrevu: (faites: number, prevues: number) => string;
+  bilanManquees: (dates: string) => string;
+  bilanReposCouru: (km: string, date: string) => string;
+  bilanPlusLongue: (fait: string, prevu: string, date: string) => string;
   bilanLire: string;
   mentionIa: string;
   teaser: string;
@@ -119,6 +124,10 @@ const T: Record<Lang, Dict> = {
     bilanObjectif: (nom, j, vise, pred) => `${nom} dans ${j} jour${j > 1 ? "s" : ""} : objectif ${vise}${pred ? `, prédiction actuelle ${pred}` : ""}`,
     bilanCourse: (nom, km) => `Course de la semaine : ${nom}, ${km} km`,
     bilanRecup: (c, d) => `Récupération après ${c} : pas d'intensité avant le ${d}`,
+    bilanPrevu: (f, p) => `Prévu contre réalisé : ${f} séance${f > 1 ? "s" : ""} de course faite${f > 1 ? "s" : ""} sur ${p} prévue${p > 1 ? "s" : ""}`,
+    bilanManquees: (d) => `Non courues : ${d}`,
+    bilanReposCouru: (km, d) => `${km}\u00a0km un jour de repos (${d})`,
+    bilanPlusLongue: (fa, pr, d) => `${fa}\u00a0km pour ${pr}\u00a0km prévus (${d})`,
     bilanLire: "Lire le bilan rédigé par IA",
     mentionIa: "Rédigé par IA (Gemini, de Google) à partir de tes données. Peut contenir des erreurs.",
     teaser: "Avec Premium, cet e-mail s'ouvre chaque lundi sur le bilan de ta semaine écoulée : intensité, dérive cardiaque, VFC et objectif.",
@@ -146,6 +155,10 @@ const T: Record<Lang, Dict> = {
     bilanObjectif: (nom, j, vise, pred) => `${nom} in ${j} day${j > 1 ? "s" : ""}: goal ${vise}${pred ? `, current prediction ${pred}` : ""}`,
     bilanCourse: (nom, km) => `This week's race: ${nom}, ${km} km`,
     bilanRecup: (c, d) => `Recovering from ${c}: no intensity before ${d}`,
+    bilanPrevu: (f, p) => `Planned vs done: ${f} of ${p} planned run${p > 1 ? "s" : ""} completed`,
+    bilanManquees: (d) => `Not run: ${d}`,
+    bilanReposCouru: (km, d) => `${km}\u00a0km on a rest day (${d})`,
+    bilanPlusLongue: (fa, pr, d) => `${fa}\u00a0km instead of ${pr}\u00a0km planned (${d})`,
     bilanLire: "Read the AI-written review",
     mentionIa: "Written by AI (Gemini, by Google) from your data. May contain mistakes.",
     teaser: "With Premium, this email opens every Monday with a review of your past week: intensity, cardiac drift, HRV and goal.",
@@ -173,6 +186,10 @@ const T: Record<Lang, Dict> = {
     bilanObjectif: (nom, j, vise, pred) => `${nom} in ${j} ${j > 1 ? "Tagen" : "Tag"}: Ziel ${vise}${pred ? `, aktuelle Prognose ${pred}` : ""}`,
     bilanCourse: (nom, km) => `Wettkampf der Woche: ${nom}, ${km} km`,
     bilanRecup: (c, d) => `Erholung nach ${c}: keine Intensität vor dem ${d}`,
+    bilanPrevu: (f, p) => `Geplant vs. gelaufen: ${f} von ${p} geplanten Läufen absolviert`,
+    bilanManquees: (d) => `Nicht gelaufen: ${d}`,
+    bilanReposCouru: (km, d) => `${km}\u00a0km an einem Ruhetag (${d})`,
+    bilanPlusLongue: (fa, pr, d) => `${fa}\u00a0km statt ${pr}\u00a0km geplant (${d})`,
     bilanLire: "Die von KI verfasste Bilanz lesen",
     mentionIa: "Von KI verfasst (Gemini von Google) auf Grundlage deiner Daten. Kann Fehler enthalten.",
     teaser: "Mit Premium beginnt diese E-Mail jeden Montag mit der Bilanz deiner vergangenen Woche: Intensität, kardiale Drift, HRV und Ziel.",
@@ -200,6 +217,10 @@ const T: Record<Lang, Dict> = {
     bilanObjectif: (nom, j, vise, pred) => `${nom} en ${j} día${j > 1 ? "s" : ""}: objetivo ${vise}${pred ? `, predicción actual ${pred}` : ""}`,
     bilanCourse: (nom, km) => `Carrera de la semana: ${nom}, ${km} km`,
     bilanRecup: (c, d) => `Recuperación tras ${c}: sin intensidad antes del ${d}`,
+    bilanPrevu: (f, p) => `Previsto frente a realizado: ${f} de ${p} ${p > 1 ? "sesiones de carrera previstas" : "sesión de carrera prevista"}`,
+    bilanManquees: (d) => `Sin correr: ${d}`,
+    bilanReposCouru: (km, d) => `${km}\u00a0km en un día de descanso (${d})`,
+    bilanPlusLongue: (fa, pr, d) => `${fa}\u00a0km en lugar de ${pr}\u00a0km previstos (${d})`,
     bilanLire: "Leer el balance redactado por IA",
     mentionIa: "Redactado por IA (Gemini, de Google) a partir de tus datos. Puede contener errores.",
     teaser: "Con Premium, este correo empieza cada lunes con el balance de tu semana pasada: intensidad, deriva cardiaca, VFC y objetivo.",
@@ -227,6 +248,10 @@ const T: Record<Lang, Dict> = {
     bilanObjectif: (nom, j, vise, pred) => `${nom} daqui a ${j} dia${j > 1 ? "s" : ""}: objetivo ${vise}${pred ? `, previsão atual ${pred}` : ""}`,
     bilanCourse: (nom, km) => `Prova da semana: ${nom}, ${km} km`,
     bilanRecup: (c, d) => `Recuperação após ${c}: sem intensidade antes de ${d}`,
+    bilanPrevu: (f, p) => `Previsto vs. realizado: ${f} de ${p} ${p > 1 ? "treinos de corrida previstos" : "treino de corrida previsto"}`,
+    bilanManquees: (d) => `Não corridos: ${d}`,
+    bilanReposCouru: (km, d) => `${km}\u00a0km num dia de descanso (${d})`,
+    bilanPlusLongue: (fa, pr, d) => `${fa}\u00a0km em vez de ${pr}\u00a0km previstos (${d})`,
     bilanLire: "Ler o balanço redigido por IA",
     mentionIa: "Redigido por IA (Gemini, da Google) a partir dos teus dados. Pode conter erros.",
     teaser: "Com o Premium, este e-mail abre todas as segundas-feiras com o balanço da tua semana passada: intensidade, deriva cardíaca, VFC e objetivo.",
@@ -256,6 +281,14 @@ export function lignesBilanEmail(f: FaitsBilan, lang: Lang): string[] {
   if (f.sommeil.semaine != null) l.push(t.bilanSommeil(f.sommeil.semaine, f.sommeil.avant));
   if (f.vfc.semaine != null) l.push(t.bilanVfc(f.vfc.semaine, f.vfc.avant));
   if (f.objectif) l.push(t.bilanObjectif(f.objectif.nom, f.objectif.joursRestants, chrono(f.objectif.viseSec), f.objectif.predictionSec != null ? chrono(f.objectif.predictionSec) : null));
+  if (f.prevu) {
+    const p = f.prevu;
+    const jour = (d: string) => formatDateCivile(d, loc, { weekday: "long", day: "numeric" });
+    if (p.prevues > 0) l.push(t.bilanPrevu(p.faites, p.prevues));
+    if (p.manquees.length) l.push(t.bilanManquees(p.manquees.map((m) => jour(m.date)).join(" ; ")));
+    for (const r of p.reposCourus) l.push(t.bilanReposCouru(nf(r.km), jour(r.date)));
+    for (const x of p.plusLongues) l.push(t.bilanPlusLongue(nf(x.faitKm), nf(x.prevuKm), jour(x.date)));
+  }
   if (f.recuperation) l.push(t.bilanRecup(f.recuperation.course, formatDateCivile(f.recuperation.reprise, loc, { day: "numeric", month: "long" })));
   return l;
 }
