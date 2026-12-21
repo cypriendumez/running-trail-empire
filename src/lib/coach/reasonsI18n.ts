@@ -30,6 +30,10 @@ export type TextesMotifs = {
   monotonie: (m: string) => string;
   rpeDerniere: (rpe: string) => string;
   rpeDuree: (moyen: string) => string;
+  /** Motifs d'une sortie longue raccourcie, sans signal de fraîcheur à citer (lib/coach/qualityBudget). */
+  plateau: string;
+  historiqueCourt: string;
+  cadreKine: string;
   /** Fragments du constat « charge vue mais qualité maintenue ». */
   partRatio: (acr: string) => string;
   partTsb: (tsb: string) => string;
@@ -104,6 +108,9 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     monotonie: (m) => `monotonie ${m} (charge trop uniforme)`,
     rpeDerniere: (r) => `dernière séance vécue très dure (RPE ${r}/10)`,
     rpeDuree: (m) => `ressenti élevé sur la durée (RPE moyen ${m}/10 sur ses 3 derniers retours)`,
+    plateau: "plateau de progression malgré une charge en hausse",
+    historiqueCourt: "historique d'entraînement encore trop court",
+    cadreKine: "consignes de ton kinésithérapeute ou avis médical attendu",
     partRatio: (a) => `ratio aigu:chronique ${a}`,
     partTsb: (t) => `TSB ${t}`,
     chargeVueMaisMaintenue: (p) => `charge récente élevée (${p}) MAIS VFC nettement au-dessus de sa base, sommeil correct et aucune douleur : la qualité est maintenue. À surveiller si la VFC redescend.`,
@@ -138,6 +145,9 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     monotonie: (m) => `monotony ${m} (load too uniform)`,
     rpeDerniere: (r) => `last session felt very hard (RPE ${r}/10)`,
     rpeDuree: (m) => `high perceived effort over time (average RPE ${m}/10 across your last 3 reports)`,
+    plateau: "progress has plateaued while the load rises",
+    historiqueCourt: "training history still too short",
+    cadreKine: "your physiotherapist's instructions or a pending medical opinion",
     partRatio: (a) => `acute:chronic ratio ${a}`,
     partTsb: (t) => `TSB ${t}`,
     chargeVueMaisMaintenue: (p) => `high recent load (${p}) BUT HRV clearly above baseline, decent sleep and no pain: the quality session stays. To watch if HRV comes back down.`,
@@ -172,6 +182,9 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     monotonie: (m) => `Monotonie ${m} (Belastung zu gleichförmig)`,
     rpeDerniere: (r) => `letzte Einheit sehr hart empfunden (RPE ${r}/10)`,
     rpeDuree: (m) => `dauerhaft hohes Anstrengungsempfinden (RPE-Mittel ${m}/10 über deine letzten 3 Rückmeldungen)`,
+    plateau: "Leistungsplateau trotz steigender Belastung",
+    historiqueCourt: "Trainingsverlauf noch zu kurz",
+    cadreKine: "Vorgaben deines Physiotherapeuten oder ausstehende ärztliche Abklärung",
     partRatio: (a) => `Akut-Chronisch-Verhältnis ${a}`,
     partTsb: (t) => `TSB ${t}`,
     chargeVueMaisMaintenue: (p) => `hohe jüngste Belastung (${p}), ABER HRV deutlich über dem Ausgangswert, ordentlicher Schlaf und keine Schmerzen: die Qualitätseinheit bleibt. Im Auge behalten, falls die HRV wieder fällt.`,
@@ -206,6 +219,9 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     monotonie: (m) => `monotonía ${m} (carga demasiado uniforme)`,
     rpeDerniere: (r) => `última sesión vivida como muy dura (RPE ${r}/10)`,
     rpeDuree: (m) => `esfuerzo percibido alto de forma sostenida (RPE medio ${m}/10 en tus 3 últimos registros)`,
+    plateau: "estancamiento de la progresión pese a una carga en aumento",
+    historiqueCourt: "historial de entrenamiento aún demasiado corto",
+    cadreKine: "indicaciones de tu fisioterapeuta o dictamen médico pendiente",
     partRatio: (a) => `ratio agudo:crónico ${a}`,
     partTsb: (t) => `TSB ${t}`,
     chargeVueMaisMaintenue: (p) => `carga reciente elevada (${p}) PERO VFC claramente por encima de su base, sueño correcto y sin dolor: la sesión de calidad se mantiene. A vigilar si la VFC vuelve a bajar.`,
@@ -240,6 +256,9 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     monotonie: (m) => `monotonia ${m} (carga demasiado uniforme)`,
     rpeDerniere: (r) => `última sessão sentida como muito dura (RPE ${r}/10)`,
     rpeDuree: (m) => `esforço percebido alto ao longo do tempo (RPE médio ${m}/10 nos teus 3 últimos registos)`,
+    plateau: "estagnação da progressão apesar de uma carga a subir",
+    historiqueCourt: "histórico de treino ainda demasiado curto",
+    cadreKine: "indicações do teu fisioterapeuta ou parecer médico pendente",
     partRatio: (a) => `rácio agudo:crónico ${a}`,
     partTsb: (t) => `TSB ${t}`,
     chargeVueMaisMaintenue: (p) => `carga recente elevada (${p}) MAS VFC claramente acima da sua base, sono correto e sem dores: a sessão de qualidade mantém-se. A vigiar se a VFC voltar a descer.`,

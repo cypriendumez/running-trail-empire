@@ -720,7 +720,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
           // ⚠️ NI AVEC UN ANTÉCÉDENT QUI INTERDIT L'EFFORT MAXIMAL (19/11/2026) : pour un 5 km ambitieux, le
           // bloc à allure course tombait à 100 % de la VMA (« 4 km à 4'00/km sur jambes fatiguées »), en plus
           // du seuil bas de la semaine (@HeadCoach).
-          const canSpice = longRunKm >= 12 && ctx.readiness.level !== "rouge" && !ctx.cycle.taper && !ctx.weekPlan.eased && !doubleSeuil
+          // Les kilomètres que la sortie de référence ajoute restent faciles : le bloc d'allure et le finish
+          // progressif se calculent sur la sortie longue d'avant (lib/coach/sortieLongueCourte, @HeadCoach 21/12/2026).
+          const kmEpice = Math.min(longRunKm, ctx.volume.longRunAvantAllongementKm ?? Infinity);
+          const canSpice = kmEpice >= 12 && ctx.readiness.level !== "rouge" && !ctx.cycle.taper && !ctx.weekPlan.eased && !doubleSeuil
             && !ctx.weekPlan.repriseArret && !ctx.effortMaximalInterdit && !ctx.weekPlan.footingsChoisis;
           const phase = ctx.macroPlan[0]?.phase ?? "Développement";
           const tagLong = (cat: "Spécifique" | "Progressif" | "Z2") => (l: Lang) =>
@@ -728,7 +731,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
           if (canSpice && phase === "Spécifique" && goalPace) {
             // Bloc à allure course EN FIN de sortie longue : courir vite sur des jambes
             // déjà fatiguées, c'est ce qui se passe le jour J.
-            const spec = Math.max(2, Math.round(longRunKm * 0.25));
+            const spec = Math.max(2, Math.round(kmEpice * 0.25));
             return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longSpecTitre,
               detail: (l: Lang) => PLAN_T[l].longSpecDetail(decoupe(longRunKm - spec, longIdx).e, kmAndTime(decoupe(longRunKm - spec, longIdx).corps, p, l), easyTag, nRaw(spec, l), goalPace, decoupe(longRunKm - spec, longIdx).k, `${gapNote(l)}${cycleNote(l)}`),
               why: (l: Lang) => PLAN_T[l].longSpecWhy + noteRamenee(l),
@@ -739,7 +742,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
             // finir fort plutôt qu'à survivre, et se paie en confiance le jour de course.
             const fast = p ? (() => { const m = p.match(/(\d+)['’](\d{2})/); if (!m) return null;
               const sec = Number(m[1]) * 60 + Number(m[2]) - 20; return `${Math.floor(sec / 60)}'${String(sec % 60).padStart(2, "0")}`; })() : null;
-            const third = Math.max(2, Math.round(decoupe(longRunKm, longIdx).corps / 3));
+            const third = Math.max(2, Math.round(decoupe(kmEpice, longIdx).corps / 3));
             return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longProgTitre,
               detail: (l: Lang) => PLAN_T[l].longProgDetail(decoupe(longRunKm, longIdx).e, kmAndTime(decoupe(longRunKm, longIdx).corps, p, l), easyTag, nRaw(third, l), fast, decoupe(longRunKm, longIdx).k, `${gapNote(l)}${cycleNote(l)}`),
               why: (l: Lang) => PLAN_T[l].longProgWhy,
@@ -750,8 +753,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
             why: (l: Lang) => (longueRaccourcie
               // Une sortie longue raccourcie sans explication passe pour une erreur du plan :
               // l'athlète voit un chiffre plus petit que la semaine d'avant et n'en sait rien.
-              ? PLAN_T[l].longWhyRaccourcie(nRaw(longRunKm, l), nRaw(ctx.volume.longRunPlanned, l), (loin ? loin.motifs[0]?.[l] ?? loin.motifs[0]?.fr : motifs(l, 1)) || PLAN_T[l].motifDefaut)
-              : PLAN_T[l].longWhy(nRaw(longRunKm, l))),
+              ? PLAN_T[l].longWhyRaccourcie(nRaw(longRunKm, l), nRaw(ctx.volume.longRunPlanned, l), (loin ? loin.motifs[0]?.[l] ?? loin.motifs[0]?.fr : ctx.volume.motifsCoupe ? ctx.volume.motifsCoupe[0]?.[l] ?? ctx.volume.motifsCoupe[0]?.fr : motifs(l, 1)) || PLAN_T[l].motifDefaut)
+              : PLAN_T[l].longWhy(nRaw(longRunKm, l)) + (ctx.volume.longueAuPlafondSemaine && !loin ? PLAN_T[l].longPartSemaine : "")),
             tags: tagLong("Z2") };
         })());
     spend();

@@ -27,7 +27,8 @@ import { previsionsServeur } from "@/lib/weather/meteoServeur";
 import { vmaFromPaceCurve, effectiveVma, easyPaceFromHeartRate, predictRaceSec, JOURS_TEST_VMA, EFFORT_MIN_KM, EFFORT_PART_FC_MAX } from "@/lib/running/fitness";
 import { isRun } from "@/lib/intervals/sport";
 import { summarizeCross, fmtMinutes, type CrossSummary } from "@/lib/coach/crossTraining";
-import { computeQualityBudget, MOTIF_SOMMEIL, MOTIF_VFC, SEUIL_INTENSITE_PCT } from "@/lib/coach/qualityBudget";
+import { computeQualityBudget, coupeSortieLongue, SEUIL_INTENSITE_PCT, type NatureAllegement } from "@/lib/coach/qualityBudget";
+import { picSortieLongueCourte, referenceFacileKm, PART_LONGUE_COURTE, REFERENCE_JOURS } from "@/lib/coach/sortieLongueCourte";
 import { avertissementsAge } from "@/lib/coach/ageDistance";
 import { etatDouble, seanceDoubleSeuil, doseDoubleSeuil, type EtatDouble } from "@/lib/coach/doubleSessions";
 import { DOUBLE_T } from "@/lib/coach/doubleSessionsI18n";
@@ -337,6 +338,13 @@ export type AthleteContext = {
     longRunReserveKm?: number;
     /** La sortie longue si elle tombe après J+2 : la même coupe, sans le sommeil ni la VFC du jour. */
     longueLoin?: { km: number; motifs: I18nText[] };
+    /** Ce qui a VRAIMENT raccourci la sortie longue proche, dans les 5 langues (absent sans coupe). */
+    motifsCoupe?: I18nText[];
+    /** Objectif court : la sortie longue de la semaine sans la sortie de référence (`lib/coach/sortieLongueCourte`),
+     *  présente quand celle-ci l'allonge. Le bloc d'allure et le finish progressif se calculent sur elle. */
+    longRunAvantAllongementKm?: number;
+    /** La sortie longue tient au plafond de 35 % de la semaine, sous une sortie plus longue déjà courue. */
+    longueAuPlafondSemaine?: boolean;
   };
   /** Où l'on se situe dans le cycle : semaine allégée, affûtage, ou montée en charge. */
   cycle: { deload: boolean; taper: boolean; label: string; /** Semaine qui précède l'affûtage : pas d'allègement du bloc (09/11/2026). */ veilleAffutage?: boolean };
@@ -866,6 +874,14 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const joursDeCourse = new Set([objectifDeclare?.raceDate, objectifDeclare?.precedente?.raceDate]
     .filter((d): d is string => typeof d === "string" && d.length >= 10).map((d) => d.slice(0, 10)));
   const zonesLues = recent14.filter((w) => Array.isArray(w.hr_zone_seconds) && !joursDeCourse.has(String(w.date).slice(0, 10)));
+  // La plus longue sortie FACILE des 28 derniers jours, sur route (lib/coach/sortieLongueCourte) : ni course, ni trail,
+  // ni séance dure, et une FC lue sous 80 % de la FC max. Sans FC, elle n'est pas facile : on ne le suppose pas.
+  const referenceLongueKm = referenceFacileKm(runs
+    .filter((w) => now - new Date(`${String(w.date).slice(0, 10)}T12:00:00Z`).getTime() <= REFERENCE_JOURS * 86400000
+      && !joursDeCourse.has(String(w.date).slice(0, 10)) && !/trail/i.test(`${w.sport} ${w.type}`)
+      && (w.elevation_gain_m ?? 0) < 20 * (w.distance_km ?? 0))
+    .map((w) => ({ km: Number(w.distance_km) || 0, dureeSec: Number(w.duration_seconds) || 0,
+      facile: !isHardWk(w) && estSortieFacile(w.avg_hr, fcMaxEst) })));
   const zoneTotals = zonesLues.reduce((acc, w) => {
     const z = w.hr_zone_seconds as number[];
     acc.easy += (z[0] ?? 0) + (z[1] ?? 0);
@@ -2536,6 +2552,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   /** La sortie longue que la feuille de route prévoyait pour la semaine en cours AVANT la borne du
    *  plafond d'un long arrêt, ou `null` si cette borne ne s'y applique pas (voir `longRunReserveKm`). */
   let longuePrevueAvantBorne: number | null = null;
+  /** Objectif court : la sortie longue de la semaine en cours SANS la sortie de référence (`sortieLongueCourte`). */
+  let longueAvantAllongement: number | null = null;
   /** Le texte de la feuille de route pour une semaine sous la règle de reprise après un arrêt. */
   const FOCUS_REPRISE_ARRET = "Reprise après un arrêt : une séance courte au seuil";
   const FOCUS_MARCHE_SORTIE = "Fin de reprise après un arrêt : deux séances au plus, sans VMA";
@@ -2574,6 +2592,12 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       ? Math.max(lrPeakCourse, Math.min(22, Math.round(habitudeKm * 0.25)))
       : lrPeakCourse;
     const lrShare = longRunShare(libGoal as RaceGoal, objective?.distanceKm ?? null);
+    // ⚠️ ET LA PLUS LONGUE SORTIE FACILE DÉJÀ COURUE (lib/coach/sortieLongueCourte, 21/12/2026) : le pic de 12 km
+    // ramenait à 12 un coureur qui venait d'en courir 16 faciles. Pas sous cadre de santé, avec une douleur,
+    // après une course ni pendant une reprise : la borne de 30 % de ces semaines reste la dernière.
+    const allongementPermis = lrPeak != null && (objective?.distanceKm ?? 0) <= 15
+      && !cadre && !pains.length && !recup && !repriseIntensite && !repriseArret;
+    const refFacile = allongementPermis ? referenceLongueKm : null;
     const out: { week: number; phase: string; volumeKm: number; quality: string[]; longRunKm: number; focus: string }[] = [];
     let longueDuBloc = 0;   // plus longue sortie planifiée avant l'affûtage
     // La même, telle qu'elle serait SANS le plafond d'un long arrêt (voir `placeSansPlafond`).
@@ -2628,9 +2652,16 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       // seul, il produisait un pic de 12 km de sortie longue pour une course de 42,2 km.
       // Semaine de course : AUCUNE sortie longue — la course est l'effort long (autoPlan n'en
       // pose pas). La feuille de route annonçait « ~6 km », que le coach IA répétait.
+      // Ni en affûtage, ni dans une semaine bornée par une reprise ou par le plafond d'un long arrêt.
+      const picSemaine = refFacile != null && ph !== "Affûtage" && wkUntil > 0 && !semaineBornee && volumeKm < plafondLongArretKm(7 * i)
+        ? picSortieLongueCourte(lrPeak!, refFacile, volumeKm) : lrPeak;
+      if (i === 0 && picSemaine !== lrPeak) longueAvantAllongement = longRunForWeek({
+        weekIndex: 0, weeksToPeak: Math.max(1, W - 3), current: lrCurrent, peak: lrPeak,
+        weeklyKm: volumeKm, share: lrShare, taper: false, semainesAvantCourse: wkUntil, reference: Math.max(lrCurrent, longueDuBloc),
+      });
       const longRunPrevuSemaine = wkUntil <= 0 ? 0 : longRunForWeek({
         weekIndex: i, weeksToPeak: Math.max(1, W - 3),
-        current: lrCurrent, peak: lrPeak,
+        current: lrCurrent, peak: picSemaine,
         weeklyKm: volumeKm, share: lrShare, taper: ph === "Affûtage",
         // L'affûtage part de la plus longue sortie du bloc (ou, s'il commence tout de suite,
         // de ce que l'athlète court déjà) : il descend EN PENTE, il ne tombe pas à 20 %.
@@ -2660,7 +2691,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
         * partCourseB(i),
         plafondArretKm(7 * i)));
       const longuePrevueSansPlafond = wkUntil <= 0 ? 0 : longRunForWeek({
-        weekIndex: i, weeksToPeak: Math.max(1, W - 3), current: lrCurrent, peak: lrPeak,
+        weekIndex: i, weeksToPeak: Math.max(1, W - 3), current: lrCurrent, peak: picSemaine,
         weeklyKm: volumeSansPlafond, share: lrShare, taper: ph === "Affûtage",
         semainesAvantCourse: wkUntil, reference: Math.max(lrCurrent, longueDuBlocSansPlafond),
       });
@@ -2937,7 +2968,13 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const targetKm = volumeAvecCible(volumeAvantCibleDeclaree,
     volumeCible((p as Record<string, unknown> | null)?.target_weekly_km),
     habitudeKm);
-  const longRunPrevu = macroPlan.length ? macroPlan[0].longRunKm : Math.round(targetKm * (taper ? 0.20 : 0.25));
+  const longRunPrevuFeuille = macroPlan.length ? macroPlan[0].longRunKm : Math.round(targetKm * (taper ? 0.20 : 0.25));
+  // L'allongement d'un objectif court (`sortieLongueCourte`) se borne aux 35 % de la semaine que le plan vise
+  // vraiment : un volume cible déclaré ou des jours bloqués la font plus petite que la feuille de route.
+  const allongee = longueAvantAllongement != null && longRunPrevuFeuille > longueAvantAllongement;
+  const longRunPrevu = allongee
+    ? Math.max(longueAvantAllongement!, Math.min(longRunPrevuFeuille, Math.floor(Math.round(targetKm * Math.min(1, partBloquee)) * PART_LONGUE_COURTE)))
+    : longRunPrevuFeuille;
   // Pendant la récupération, la sortie longue du macro-plan (28 km si l'objectif suivant est
   // un marathon) ne dépasse pas 30 % du volume réduit.
   // Pendant TOUTE reprise après un arrêt, y compris de plus de 28 jours (17/11/2026) : sans cela, le
@@ -2983,7 +3020,11 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
    */
   // La récupération d'après-course a DÉJÀ borné la sortie longue (30 % du volume réduit) :
   // compter son motif ici la raccourcissait une seconde fois.
-  const motifsAllegement = easeReasons.filter((r) => r !== recupMotif?.fr).length;
+  // ⚠️ SEULS LES MOTIFS DE FATIGUE RACCOURCISSENT LA SORTIE LONGUE (avis du directeur scientifique, 21/12/2026) : la part
+  // d'intensité et le décrochage d'une série retirent déjà une séance de qualité. Raccourcir la sortie FACILE pour un
+  // excès de vitesse faisait encore monter la part d'intensité, et le plan l'expliquait par des « signaux de fatigue ».
+  const coupes = coupeSortieLongue(qb.naturesAllegement);
+  const motifsAllegement = coupes.filter((n) => n !== "course").length;
   const longRunEase = readyLevel === "rouge" ? 0.6 : readyLevel === "orange" ? 0.8 : motifsAllegement ? 0.85 : 1;
   // ⚠️ LE SOMMEIL ET LA VFC D'AUJOURD'HUI NE RACCOURCISSENT PAS UNE SORTIE LONGUE DANS SIX JOURS
   // (21/12/2026) : ils auront changé d'ici là, et le plan se refait chaque jour. La même coupe est donc
@@ -2991,7 +3032,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // Charge, douleur, ressenti et décrochage, qui durent, comptent dans les deux.
   const signauxRecup = new Set<I18nText>(motifsRecup);
   const rougesDurables = redFlags.filter((f) => !signauxRecup.has(f)), orangesDurables = orangeFlags.filter((f) => !signauxRecup.has(f));
-  const allegementsDurables = easeReasons.filter((r) => r !== recupMotif?.fr && r !== MOTIF_VFC && r !== MOTIF_SOMMEIL).length;
+  const coupesDurables = coupes.filter((n) => n !== "course" && n !== "vfc" && n !== "sommeil");
+  const allegementsDurables = coupesDurables.length;
   const longRunEaseLoin = rougesDurables.length ? 0.6 : orangesDurables.length >= 2 ? 0.8 : allegementsDurables ? 0.85 : 1;
   // Une durée maximale donnée par le kinésithérapeute plafonne la sortie longue (et donc les
   // footings, bornés à 85 % d'elle) : la distance que tient cette durée à l'allure facile.
@@ -3148,6 +3190,23 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
       }, ...macroPlan.slice(1)]
     : macroPlan;
   const longRunEased = !longueRetiree && longRunKm < longRunPlanned;
+  // ── CE QUI A VRAIMENT RACCOURCI LA SORTIE LONGUE (21/12/2026) : « signaux de fatigue » s'affichait sous un verdict
+  // vert, faute de motif. Feu rouge ou orange : ses signaux. Sinon : les motifs de fatigue du budget, par nature.
+  const texteNature = (n: NatureAllegement): I18nText | null =>
+    n === "douleur" ? (pains.length ? tr((l) => MOTIF_T[l].douleur(pains.map((x) => traduireDouleur(x, l)).join(", "))) : null)
+    : n === "vfc" ? tr((l) => MOTIF_T[l].vfcBasse)
+    : n === "sommeil" ? (dette ? tr((l) => MOTIF_T[l].detteSommeil(dureeLoc(dette.manqueMin, l), nRaw(dette.nuits, l))) : tr((l) => MOTIF_T[l].nuitsMauvaises))
+    : n === "charge" ? (load.acr > 1.5 ? tr((l) => MOTIF_T[l].chargeAigue(nLoc(load.acr, l, 1))) : tr((l) => MOTIF_T[l].tsbProfond(nLoc(load.tsb, l), "")))
+    : n === "ressenti" ? (rpeAvg != null ? tr((l) => MOTIF_T[l].rpeDuree(nRaw(rpeAvg, l))) : null)
+    : n === "plateau" ? tr((l) => MOTIF_T[l].plateau)
+    : n === "historique" ? tr((l) => MOTIF_T[l].historiqueCourt)
+    : n === "kine" ? tr((l) => MOTIF_T[l].cadreKine)
+    : null;
+  const textesNatures = (ns: readonly NatureAllegement[]) => ns.map(texteNature).filter((t): t is I18nText => t != null);
+  const motifsCoupe = readyLevel === "rouge" ? redFlags
+    : readyLevel === "orange" ? orangeFlags.filter((f) => !qb.notesAll.includes(f))
+    : textesNatures(coupes.filter((n) => n !== "course"));
+  const motifsCoupeLoin = rougesDurables.length ? rougesDurables : orangesDurables.length >= 2 ? orangesDurables : textesNatures(coupesDurables);
   // Jamais pendant la reprise d'un arrêt : ses semaines sont dimensionnées sur la distance de près.
   const loinBrut = Math.max(4, Math.round(longRunPlanned * longRunEaseLoin));
   const longueLoinKm = longueRetiree || enRepriseArret ? longRunKm : kmConsigne != null ? Math.min(loinBrut, kmConsigne) : loinBrut;
@@ -3159,7 +3218,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const effetsDouleur = pains.length ? (() => {
     const rougesSansDouleur = redFlags.length - 1;
     const niveauSansDouleur = rougesSansDouleur > 0 ? "rouge" : orangeFlags.length >= 2 || badNight || sommeilSemaine ? "orange" : orangeFlags.length === 1 ? "jaune" : "vert";
-    const motifsSansDouleur = easeReasons.filter((r) => r !== recupMotif?.fr && r !== "douleur signalée").length;
+    const motifsSansDouleur = coupes.filter((n) => n !== "course" && n !== "douleur").length;
     const coupeSansDouleur = niveauSansDouleur === "rouge" ? 0.6 : niveauSansDouleur === "orange" ? 0.8 : motifsSansDouleur ? 0.85 : 1;
     const longueSansDouleurBrut = Math.max(4, Math.round(longRunPlanned * coupeSansDouleur));
     const longueSansDouleur = kmConsigne != null ? Math.min(longueSansDouleurBrut, kmConsigne) : longueSansDouleurBrut;
@@ -3653,7 +3712,11 @@ ${catalog}`;
     lastHardDaysAgo,
     qualiteRecente,
     volume: { weekKm: Math.round(weekKm), avg4wkKm: Math.round(avg4wkKm), targetKm: targetKmDuPlan, longRunKm, longRunPlanned, longRunEased,
-      ...(longueLoinKm > longRunKm ? { longueLoin: { km: longueLoinKm, motifs: [...rougesDurables, ...orangesDurables] } } : {}),
+      ...(longueLoinKm > longRunKm ? { longueLoin: { km: longueLoinKm, motifs: motifsCoupeLoin } } : {}),
+      ...(longRunEased ? { motifsCoupe } : {}),
+      ...(allongee && longueAvantAllongement! < longRunKm ? { longRunAvantAllongementKm: longueAvantAllongement! } : {}),
+      ...(allongee && !longRunEased && referenceLongueKm != null && referenceLongueKm >= longRunKm + 1
+        && longRunPlanned === Math.floor(Math.round(targetKm * Math.min(1, partBloquee)) * PART_LONGUE_COURTE) ? { longueAuPlafondSemaine: true } : {}),
       ...(longRunReserveKm > 0 ? { longRunReserveKm } : {}) },
     cycle: { deload, taper, label: cycleLabel, veilleAffutage },
     skippedWeekdays,
