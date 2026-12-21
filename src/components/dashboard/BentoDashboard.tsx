@@ -97,7 +97,7 @@ interface Props {
   testVmaPerime?: { date: string | null; raison: string } | null;
   /** Ce qui remesurera une VMA « à remesurer », décidé côté serveur avec la règle du test (`modeRemesureDe`). */
   remesureVma?: ModeRemesure;
-  loadRisk?: { acwr: number; monotony: number; deload: boolean; level: string; reason: string; cause?: "charge" | "monotonie" | "hausse" | null; hausse?: number; base?: boolean };
+  loadRisk?: { acwr: number; monotony: number; deload: boolean; level: string; reason: string; cause?: "charge" | "monotonie" | "hausse" | null; hausse?: number; base?: boolean; peuLisible?: boolean };
   /** Série calculée à la lecture (lib/streak) — jamais stockée, donc réparable. */
   streak?: StreakResult | null;
   /** État d'abonnement, déduit du profil (lib/billing/access). */
@@ -783,15 +783,15 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
       {/* Ressenti post-séance — demandé après la dernière séance */}
       {ressenti && <SessionFeedback seances={ressenti.seances} chaussures={ressenti.chaussures} />}
 
-      {/* Anti-blessure proactif — déload auto si la charge devient risquée */}
+      {/* Charge qui monte trop vite, ou semaine trop monotone : un repère, pas une prédiction de blessure */}
       {loadRisk?.deload && (
-        <div className="mb-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3.5">
-          <Shield className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-500" />
+        <div className="mb-5 flex items-start gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3.5">
+          <Shield className="mt-0.5 h-5 w-5 flex-shrink-0 text-orange-500" />
           <div className="flex-1">
-            <p className="font-semibold text-red-800">{t("dash.deload.title")}</p>
+            <p className="font-semibold text-orange-900">{t("dash.deload.title")}</p>
             {/* La cause, composée dans la langue du coureur : `reason` est une phrase française
                 (audit du 17/12/2026, elle s'affichait telle quelle en anglais). */}
-            <p className="mt-0.5 text-sm text-red-600">{loadRisk.cause ? `${t(`dash.deload.why.${loadRisk.cause}`, { pct: pourcent(loadRisk.hausse ?? 0, lang) })}. ` : ""}{t("dash.deload.desc")}</p>
+            <p className="mt-0.5 text-sm text-orange-800">{loadRisk.cause ? `${t(`dash.deload.why.${loadRisk.cause}`, { pct: pourcent(loadRisk.hausse ?? 0, lang) })}. ` : ""}{t("dash.deload.desc")}</p>
           </div>
         </div>
       )}
@@ -1363,7 +1363,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           <VersFiche cle="charge" titre={t("tap.title")} lang={lang} />
         </motion.div>
 
-        {/* Charge aiguë / chronique (ACWR) — prévention blessure (modèle Gabbett) */}
+        {/* Charge aiguë / chronique (ACWR) — repère de progression, pas une mesure du risque de blessure */}
         <motion.div
           className="group relative col-span-12 md:col-span-6 bento-card flex flex-col"
         >
@@ -1381,8 +1381,10 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           {acwr > 0 || loadRisk?.base ? (() => {
             const zone = acwr < 0.8 ? { l: t("dash.acwr.under"), c: "#0284C7" }
               : acwr <= 1.3 ? { l: t("dash.acwr.optimal"), c: "#059669" }
-              : acwr <= 1.5 ? { l: t("dash.acwr.caution"), c: "#EA580C" }
-              : { l: t("dash.acwr.high"), c: "#DC2626" };
+              // Un arrêt récent gonfle le ratio : ni couleur d'alerte, ni verdict (`loadRisk`).
+              : loadRisk?.peuLisible ? { l: t("dash.acwr.unclear"), c: "#52525B" }
+              : acwr <= 1.5 ? { l: t("dash.acwr.caution"), c: "#B45309" }
+              : { l: t("dash.acwr.high"), c: "#C2410C" };
             const pos = Math.max(0, Math.min(1, (acwr - 0.5) / 1.3)) * 100;
             const ticks = [{ v: nf(0.8), p: 23.08 }, { v: nf(1.3), p: 61.54 }, { v: nf(1.5), p: 76.92 }];
             return (
@@ -1395,8 +1397,8 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   <div className="flex h-2.5 w-full overflow-hidden rounded-full">
                     <div style={{ width: "23.08%", background: "#BAE6FD" }} />
                     <div style={{ width: "38.46%", background: "#A7F3D0" }} />
-                    <div style={{ width: "15.38%", background: "#FED7AA" }} />
-                    <div style={{ width: "23.08%", background: "#FECACA" }} />
+                    <div style={{ width: "15.38%", background: "#FDE68A" }} />
+                    <div style={{ width: "23.08%", background: "#FDBA74" }} />
                   </div>
                   <div className="absolute h-4 w-1.5 rounded-full bg-zinc-900 ring-2 ring-white" style={{ top: -3, left: `calc(${pos}% - 3px)` }} />
                   {ticks.map((tk) => (
@@ -1408,6 +1410,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   <span className="text-zinc-300">·</span>
                   <span className="text-zinc-500">{t("dash.acwr.sweet")}</span>
                 </div>
+                {loadRisk?.peuLisible && <p className="mt-2 text-xs text-zinc-600">{t("dash.acwr.unclear.why")}</p>}
               </div>
             );
           })() : (

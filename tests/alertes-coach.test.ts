@@ -114,6 +114,17 @@ const CHANGE = { jour: J, avant: "Seuil 3×10 min", apres: "Footing 40 min", cha
     assert.equal(e2.faits.length, 0, "alerte de charge sur une charge stable");
   });
 
+  await test("reprise après un arrêt, hausse douce : pas d'alerte, et la lecture remonte assez loin pour voir l'arrêt", async () => {
+    const l: [number, number][] = [[1, 94], [3, 78], [6, 62], [8, 70], [9, 60], [13, 61], [15, 30], [18, 31], [21, 41]];
+    const { admin } = fausseBase({ profiles: PROFIL(true), workouts: { data: l.map(([n, tss]) => ({ date: decaleJour(J, -n), tss, type: "easy", duration_seconds: 3000 })), error: null } });
+    const e = envois();
+    const marques = await alertesDuCoach(admin, { userId: "u", jour: J, maintenant: MIDI, changeDuJour: null, etatAvant: {}, envoyer: e.envoyer });
+    assert.equal(e.faits.length, 0, "alerte de charge sur une reprise à +22 %");
+    assert.equal(marques.chargeAlerteLe, undefined);
+    const src = readFileSync("src/lib/coach/alertesCoach.ts", "utf8");
+    assert.match(src, /\.gte\("date", decaleJour\(opts\.jour, -JOURS_LUS_CHARGE\)\)/, "28 jours seulement : un arrêt à cheval sur la fenêtre passerait inaperçu");
+  });
+
   await test("lecture ratée : rien n'est envoyé, l'échec va au journal, les marques d'avant sont gardées", async () => {
     const avant = { seancePrevenue: { jour: J, apres: "Repos" }, chargeAlerteLe: decaleJour(J, -2) };
     for (const rep of <Record<string, { data: unknown; error: unknown }>[]>[{ profiles: { data: null, error: { code: "500", message: "panne" } } }, { profiles: PROFIL(true), workouts: { data: null, error: { code: "500", message: "panne" } } }]) {

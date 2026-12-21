@@ -9,7 +9,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { T, type Lang } from "../src/lib/i18n/translations";
+import { TEXTES } from "../src/lib/indicateurs/textes";
 import { loadRisk, racePredictions } from "../src/lib/running/fitness";
+import { acwrAu, SEUIL_SURCHARGE_ACWR } from "../src/lib/streak/compute";
 import { nomDistance } from "../src/lib/dashboard/records";
 import { inviteSeanceDuJour } from "../src/lib/ai/missionSeance";
 import { fingerprint, type SessionSignals } from "../src/lib/ai/sessionCache";
@@ -42,7 +44,7 @@ test("loadRisk rend une cause et un pourcentage, et garde sa phrase française",
   assert.equal(r.deload, true, "le jeu d'essai ne déclenche plus la décharge");
   assert.equal(r.cause, "charge");
   assert.equal(r.hausse, Math.round((r.acwr - 1) * 100));
-  assert.equal(r.reason, `charge aiguë +${r.hausse} % vs ta moyenne (risque blessure)`, "la phrase française a changé");
+  assert.equal(r.reason, `charge aiguë +${r.hausse} % vs ta moyenne`, "la phrase française a changé");
   assert.equal(loadRisk([], AUJ).cause, null);
 });
 
@@ -56,8 +58,69 @@ test("le bandeau compose la cause avec des clés traduites, jamais `reason`", ()
   for (const l of ["en", "de", "es", "pt"] as const) assert.doesNotMatch(T[l]["dash.deload.why.charge"], /aiguë|moyenne/, `${l} : la cause est en français`);
 });
 
-test("« Déload recommandé » devient « Semaine de décharge recommandée »", () => {
-  assert.equal(T.fr["dash.deload.title"], "Semaine de décharge recommandée");
+// Le défaut du 21/12/2026 : « 1,78, Risque élevé » et un bandeau « réduis de 40 %, ta séance est déjà
+// adaptée » à un coureur qui revenait de seize jours sans courir, +22 % sur la semaine, avec 41 km au plan.
+const REPRISE: [string, number][] = [["2026-11-09", 38], ["2026-11-11", 45], ["2026-11-13", 73], ["2026-11-30", 41], ["2026-12-03", 31],
+  ["2026-12-06", 30], ["2026-12-08", 61], ["2026-12-12", 60], ["2026-12-13", 70], ["2026-12-15", 62], ["2026-12-18", 78], ["2026-12-20", 94]];
+const enSeances = (l: [string, number][]) => l.map(([date, tss]) => ({ date, tss, type: "easy" }));
+
+test("reprise après un arrêt : le ratio reste 1,78, mais il est « peu lisible » et n'alerte pas", () => {
+  const r = loadRisk(enSeances(REPRISE), "2026-12-21");
+  assert.equal(r.acwr, 1.78);
+  assert.equal(r.peuLisible, true);
+  assert.equal(r.deload, false, "le bandeau s'affiche sur une reprise à +22 %");
+  assert.notEqual(r.cause, "charge");
+  // Écart voulu : la série, elle, continue d'excuser un repos pris pendant cette reprise.
+  assert.ok(acwrAu("2026-12-21", new Map(REPRISE)) >= SEUIL_SURCHARGE_ACWR, "la série ne protège plus le repos pendant une reprise");
+});
+
+test("reprise : une hausse de plus de 30 % d'une semaine à l'autre alerte toujours", () => {
+  const brutal = REPRISE.map(([d, v]): [string, number] => [d, d === "2026-12-20" ? 94 + 20 : v]); // 254 contre 191 : +33 %
+  const r = loadRisk(enSeances(brutal), "2026-12-21");
+  assert.equal(r.peuLisible, false);
+  assert.equal(r.deload, true, "une vraie hausse pendant la reprise n'alerte plus");
+  assert.equal(r.cause, "charge");
+  // La semaine du retour elle-même (rien les 7 jours d'avant) n'est pas excusée non plus.
+  const retour = [...Array.from({ length: 7 }, (_, i): [string, number] => [jour(20 + i), 20]), [jour(1), 90], [jour(3), 80]] as [string, number][];
+  assert.equal(loadRisk(enSeances(retour), AUJ).deload, true);
+});
+
+test("sans arrêt de six jours, un ratio au-dessus de 1,5 alerte comme avant ; cinq jours ne sont pas un arrêt", () => {
+  // Semaines (de la plus récente) : 240, 220, 20, 20, soit +9 % sur la dernière et un ratio de 1,92.
+  const base = (trou: number) => [[0, 60], [2, 80], [4, 40], [6, 60], [8, 80], [10, 60], [12, 80], [13 + trou, 20], [20, 10], [23, 5], [26, 5], [30, 5]]
+    .map(([n, v]) => ({ date: jour(n), tss: v, type: "easy" }));
+  const cinq = loadRisk(base(5), AUJ); // 18 : jours 13 à 17 vides
+  assert.ok(cinq.acwr > 1.5, `ratio ${cinq.acwr}`);
+  assert.equal(cinq.deload, true, "cinq jours vides passent pour un arrêt");
+  const six = loadRisk(base(6), AUJ); // 19 : jours 13 à 18 vides
+  assert.equal(six.deload, false, "six jours vides ne sont pas vus comme un arrêt");
+});
+
+test("un arrêt qui déborde de la fenêtre de 28 jours est encore vu, une monotonie forte alerte toujours", () => {
+  // Deux jours vides seulement dans les 28 : l'arrêt (jours 26 à 31) se lit au-delà.
+  const l = [[0, 60], [2, 80], [4, 40], [6, 60], [8, 80], [10, 60], [12, 80], [15, 10], [18, 10], [21, 10], [25, 10], [32, 60]];
+  assert.equal(loadRisk(l.map(([n, v]) => ({ date: jour(n), tss: v, type: "easy" })), AUJ).peuLisible, true);
+  // Des journées presque identiques pendant une reprise : la cause devient la monotonie.
+  const plat = Array.from({ length: 14 }, (_, i) => ({ date: jour(i), tss: 50 + (i % 2), type: "easy" }));
+  const m = loadRisk(plat, AUJ);
+  assert.equal(m.peuLisible, true);
+  assert.equal(m.deload, true);
+  assert.equal(m.cause, "monotonie");
+});
+
+test("les textes de charge ne promettent ni séance adaptée, ni −40 %, ni risque de blessure (5 langues)", () => {
+  const faux = /40\s?%|déjà adapt|already adjust|bereits angepasst|ya está adaptada|já está adaptada|risque|\brisk|risiko|riesgo|risco|blessure|injury|verletzung|lesión|lesão/i;
+  for (const l of LANGS) {
+    for (const c of ["dash.deload.title", "dash.deload.desc", "dash.deload.why.charge", "dash.acwr.sub", "dash.acwr.high", "dash.acwr.unclear", "dash.acwr.unclear.why"]) {
+      assert.ok(T[l][c], `${l} : ${c} manque`);
+      assert.doesNotMatch(T[l][c], faux, `${l} : ${c}`);
+    }
+    const a = TEXTES[l].acwr;
+    assert.doesNotMatch(JSON.stringify([a.risque, a.reperes, a.conseilOptimal, a.conseilRisque]), faux, `${l} : fiche`);
+  }
+  assert.equal(T.fr["dash.deload.title"], "Semaine à surveiller");
+  assert.match(BENTO, /loadRisk\?\.peuLisible \? \{ l: t\("dash\.acwr\.unclear"\)/, "la carte n'affiche plus « peu lisible »");
+  assert.match(BENTO, /loadRisk\?\.peuLisible && <p[^>]*>\{t\("dash\.acwr\.unclear\.why"\)\}/, "la carte n'explique plus pourquoi");
 });
 
 console.log("\nPRÉDICTIONS : « SEMI » ET « MARATHON » TRADUITS");
