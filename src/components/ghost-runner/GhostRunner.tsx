@@ -25,7 +25,6 @@ import { useOrdinateur, CACHE_SUR_ORDINATEUR } from "@/lib/appareil/ordinateur";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import dynamic from "next/dynamic";
-const CarteDirect = dynamic(() => import("./CarteDirect").then((m) => m.CarteDirect), { ssr: false });
 import { prendreVerrou, courseAilleurs, type VerrouCourse } from "@/lib/courses/verrouCourse";
 import { sauverEnCours, lireEnCours, effacerEnCours, mettreEnAttente, vautEnregistrement, INTERVALLE_SAUVEGARDE_MS, type CourseEnCours } from "@/lib/courses/horsLigne";
 import { PROFILS_SPORT, CLE_SPORT, sportEnregistre, type SportEnregistre } from "@/lib/enregistrer/sports";
@@ -45,6 +44,14 @@ import { PAUSE_AUTO_INITIALE, pauseAutoRemise, pauseAutoVoulue, suivrePauseAuto,
 import { startRunTracking, gpsNatifDisponible, type GeoPoint } from "@/lib/native/geo";
 import { avancerGps, haversineM, signalPerdu, ETAT_INITIAL, type EtatGps, type ErreurGps } from "@/lib/enregistrer/gps";
 import { erreurServeur } from "@/lib/i18n/erreurServeur";
+
+function CarteAbsente() {
+  const { lang } = useT();
+  return <div className="flex h-full w-full items-start justify-center bg-zinc-100 px-16 pt-28 text-center text-sm font-medium text-zinc-600">{(GX[lang] ?? GX.fr)["map.absente"]}</div>;
+}
+// ⚠️ LA CARTE NE FAIT JAMAIS TOMBER LA COURSE (21/12/2026) : sans réseau, son code peut manquer, et
+// l'échec remplaçait tout l'écran par « il faut une connexion », une seconde après l'ouverture.
+const CarteDirect = dynamic(() => import("./CarteDirect").then((m) => m.CarteDirect).catch(() => CarteAbsente), { ssr: false });
 
 /** La clé MapTiler (publique) : elle décide quels modèles existent (satellite, relief). */
 const CLE_MAPTILER = process.env.NEXT_PUBLIC_MAPTILER_KEY || undefined;

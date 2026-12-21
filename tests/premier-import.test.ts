@@ -251,7 +251,7 @@ test("une réponse « je ne sais pas » du serveur n'est pas retenue comme « ri
 
 test("des séances inédites : l'écran se relit, la liste de Sync Montre aussi, et le plan est refait", () => {
   const src = code("src/components/AutoSync.tsx");
-  assert.ok(/const seancesInedites = \(\) => \{\s*router\.refresh\(\);\s*window\.dispatchEvent\(new Event\(EVENEMENT_SYNCHRO\)\);/.test(src), "AutoSync ne prévient plus les listes chargées par le navigateur");
+  assert.ok(/const seancesInedites = \(\) => \{\s*relire\(\);\s*window\.dispatchEvent\(new Event\(EVENEMENT_SYNCHRO\)\);/.test(src), "AutoSync ne prévient plus les listes chargées par le navigateur");
   assert.ok(/if \(n > 0\) seancesInedites\(\);/.test(src), "l'écran ne se remplit plus tranche après tranche");
   // Le plan a été construit AVANT la montre : sans cet appel, il ignore l'historique jusqu'à la nuit.
   assert.ok(/if \(inedites > 0\) \{[\s\S]{0,200}void replanifier\(false\);/.test(src), "le plan n'est plus refait après l'import");
