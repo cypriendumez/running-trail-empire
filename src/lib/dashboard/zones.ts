@@ -115,3 +115,11 @@ export function zonesDeSeance(hrZoneSeconds: unknown): { de: number; a: number }
   const comptees = secs.map((v, i) => (v / total >= PART_ZONE_COMPTEE ? i + 1 : 0)).filter((z) => z > 0);
   return { de: Math.min(...comptees), a: Math.max(...comptees) };
 }
+
+/**
+ * LA COULEUR DE CHAQUE ZONE (`globals.css`), index 0 = Z1. Les noms sont écrits EN TOUTES LETTRES : Tailwind
+ * ne garde une classe de `@layer components` que s'il la lit telle quelle dans le code. Fabriquée au vol
+ * (`zone-z${z}`), elle n'était jamais générée : constaté le 21/12/2026 sur pacevo.fr, la pastille « Z1 » des
+ * séances n'avait aucune couleur, sans aucune erreur.
+ */
+export const CLASSE_ZONE = ["zone-z1", "zone-z2", "zone-z3", "zone-z4", "zone-z5"] as const;
