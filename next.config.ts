@@ -41,7 +41,15 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     // Nommés un par un, sans motif d'étoile après une barre : les tests qui relisent ce
     // fichier retirent les commentaires, et ce motif dans une chaîne en ouvrirait un faux.
-    "*": ["./data/dataset.json", "./data/dataset_france.json", "./data/parcours_certifies.json", "./data/finishers-dates.jsonl", "./data/jp-dates.jsonl", "./data/finishers-catalog.progress", "./data/CRAWL_DONE", "./data/data_scan.json", "./data/water_routes.json"],
+    "*": [
+      "./data/dataset.json", "./data/dataset_france.json", "./data/parcours_certifies.json", "./data/finishers-dates.jsonl", "./data/jp-dates.jsonl", "./data/finishers-catalog.progress", "./data/CRAWL_DONE", "./data/data_scan.json", "./data/water_routes.json",
+      // `sharp` et ses binaires `@img` (21/12/2026) : Next les trace dans CHAQUE fonction
+      // (≈ 26 Mo sur les 33 d'une page du tableau de bord), alors que notre code ne s'en sert
+      // jamais et que Vercel optimise lui-même les images de `next/image`. Copiés dans chaque
+      // déploiement gardé, ils ont rempli les 10 Go de « Function Storage » de l'offre Hobby.
+      // Motif assemblé par `join` pour la même raison d'étoile que ci-dessus.
+      ...["sharp", "@img"].map((paquet) => ["./node_modules", paquet, "**"].join("/")),
+    ],
   },
   outputFileTracingIncludes: {
     "/api/parcours": ["./data/parcours_certifies.min.json.gz"],

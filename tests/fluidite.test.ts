@@ -21,7 +21,7 @@
  *   npx tsx tests/fluidite.test.ts
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { T } from "../src/lib/i18n/translations";
@@ -216,6 +216,19 @@ test("la fonction serveur n'embarque que le catalogue compacté (1 Mo), pas les 
   assert.ok(slim.every((p) => p.arrivee !== "None"), "« None » (le None de Python) est encore une arrivée");
   // Et la route n'affiche plus « → None ».
   assert.match(route, /v && v !== "None"/, "« Départ → None » est de retour dans les descriptions");
+});
+
+test("les fonctions serveur n'embarquent pas sharp (26 Mo par fonction, 10 Go de Function Storage pleins le 21/12/2026)", () => {
+  const cfg = codeNu("next.config.ts");
+  const m = cfg.match(/\.\.\.\[([^\]]*)\]\.map\(\((\w+)\) => \["\.\/node_modules", \2, "\*\*"\]\.join\("\/"\)\)/);
+  assert.ok(m, "l'exclusion de node_modules (sharp, @img) a disparu de outputFileTracingExcludes");
+  const paquets = [...m![1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  for (const p of ["sharp", "@img"]) assert.ok(paquets.includes(p), `${p} n'est plus exclu du traçage : il repart dans chaque fonction serveur`);
+  // L'exclusion n'est sûre que tant que notre code n'appelle jamais sharp lui-même.
+  const fichiers = (rep: string): string[] => readdirSync(rep, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? fichiers(join(rep, e.name)) : /\.(ts|tsx|js|mjs)$/.test(e.name) ? [join(rep, e.name)] : []);
+  const appelants = fichiers("src").filter((f) => /(from\s+|require\(|import\()\s*["']sharp["']/.test(codeNu(f)));
+  assert.deepEqual(appelants, [], `ces fichiers utilisent sharp, qui est exclu des fonctions serveur : ${appelants.join(", ")}`);
 });
 
 test("la liste des courses omet les champs vides — sans perdre « date estimée »", () => {
