@@ -203,6 +203,45 @@ export const BAISSE_APRES_REPRISE = 0.07;
 export const ARRET_MAX_ESTIMABLE_JOURS = 21;
 
 /**
+ * LES SÉANCES QUI DISENT ENCORE LA FORME D'AVANT UNE COUPURE, `null` si elle ne s'estime plus (pas encore
+ * repris, ou plus de {@link ARRET_MAX_ESTIMABLE_JOURS} jours d'arrêt). Les seules séances d'AVANT la coupure
+ * (jusqu'à sa dernière sortie, `le`), et du BLOC d'entraînement continu qui la précède : une coupure plus
+ * ancienne (plus de 14 jours, même détection) borne l'effort à ce qui la suit. Sans quoi un effort séparé de
+ * la coupure par sept semaines de creux revenait, à −7 % (relecture du 20/12/2026) : ce n'est plus « le
+ * dernier effort d'avant ». Partagée par la VMA (`vmaAvantReprise`) et par les chronos (`chronosDeForme`).
+ */
+function blocAvantCoupure<S extends { date?: string | null; sport?: string | null }>(seances: readonly S[], reprise: RepriseVma): S[] | null {
+  if (reprise.enCours || !reprise.repriseLe) return null;
+  const arret = Math.round((Date.parse(`${reprise.repriseLe}T12:00:00Z`) - Date.parse(`${reprise.le}T12:00:00Z`)) / 86400000) - 1;
+  if (!Number.isFinite(arret) || arret > ARRET_MAX_ESTIMABLE_JOURS) return null;
+  const jourDeSeance = (w: S) => String(w.date ?? "").slice(0, 10);
+  const avantCoupure = (seances ?? []).filter((w) => jourDeSeance(w) <= reprise.le);
+  const precedente = repriseDuDernierArret(avantCoupure.filter((w) => isRun(w.sport)).map(jourDeSeance), reprise.le);
+  return precedente?.repriseLe ? avantCoupure.filter((w) => jourDeSeance(w) >= precedente.repriseLe!) : avantCoupure;
+}
+
+/**
+ * LES CHRONOS DÉJÀ COURUS QUI BORNENT UNE PRÉDICTION (`predictRaceSec`), ramenés à la forme d'AUJOURD'HUI.
+ *
+ * ⚠️ CONSTAT DU 21/12/2026 : après une coupure, la carte prédisait le semi plus vite au kilomètre que le 10 km.
+ * La VMA portait la baisse de {@link BAISSE_APRES_REPRISE}, donc le 5 et le 10 km aussi ; le semi et le
+ * marathon, eux, étaient bornés par des chronos d'AVANT la coupure, repris tels quels. Un chrono d'avant
+ * reçoit donc la MÊME baisse (de vitesse) que la VMA, et ne borne plus rien quand cette forme ne s'estime
+ * plus (`blocAvantCoupure`). Un effort mesuré depuis la reprise n'y change rien : il dit la VMA du retour,
+ * pas que la forme du marathon d'avant est revenue. Sans coupure, rien ne change.
+ */
+export function chronosDeForme(courses: readonly { date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null }[], maintenant = repereDuJourCoureur()): { km: number; sec: number }[] {
+  const reprise = repriseVma(courses as readonly SeanceVma[], maintenant, null);
+  const bloc = reprise ? new Set(blocAvantCoupure(courses, reprise) ?? []) : null;
+  return courses.flatMap((w) => {
+    const km = Number(w.distance_km), sec = Number(w.duration_seconds);
+    if (!(km > 0) || !(sec > 0) || !Number.isFinite(km) || !Number.isFinite(sec)) return [];
+    if (!reprise || String(w.date ?? "").slice(0, 10) > reprise.le) return [{ km, sec }];
+    return bloc!.has(w) ? [{ km, sec: sec / (1 - BAISSE_APRES_REPRISE) }] : [];
+  });
+}
+
+/**
  * ⚠️ CONSTAT DU 20/12/2026 : un coureur régulier, marathon couru un mois plus tôt, n'avait plus AUCUNE VMA,
  * ni à l'écran ni pour son plan. La règle du 16/12 efface toute VMA après une coupure de plus de 14 jours
  * tant qu'aucun effort n'a été remesuré : seize jours sans courir avaient effacé le marathon. Choix de
@@ -223,16 +262,8 @@ export function vmaAvantReprise(seances: readonly SeanceVma[], fcMax: number | n
   // Sans coupure, une douleur seule reste « à remesurer ».
   if (reprise?.cause === "blessure") reprise = repriseVma(seances, maintenant, null);
   if (!reprise || reprise.cause !== "arret" || reprise.enCours || !reprise.repriseLe) return null;
-  const arret = Math.round((Date.parse(`${reprise.repriseLe}T12:00:00Z`) - Date.parse(`${reprise.le}T12:00:00Z`)) / 86400000) - 1;
-  if (!Number.isFinite(arret) || arret > ARRET_MAX_ESTIMABLE_JOURS) return null;
-  // Les seules séances d'AVANT la coupure (jusqu'à sa dernière sortie, `le`), et du BLOC d'entraînement
-  // continu qui la précède : une coupure plus ancienne (plus de 14 jours, même détection) borne l'effort à
-  // ce qui la suit. Sans quoi un effort séparé de la coupure par sept semaines de creux revenait, à −7 %
-  // (relecture du 20/12/2026) : ce n'est plus « le dernier effort d'avant ».
-  const jourDeSeance = (w: SeanceVma) => String(w.date ?? "").slice(0, 10);
-  const avantCoupure = (seances ?? []).filter((w) => jourDeSeance(w) <= reprise.le);
-  const precedente = repriseDuDernierArret(avantCoupure.filter((w) => isRun(w.sport)).map(jourDeSeance), reprise.le);
-  const bloc = precedente?.repriseLe ? avantCoupure.filter((w) => jourDeSeance(w) >= precedente.repriseLe!) : avantCoupure;
+  const bloc = blocAvantCoupure(seances, reprise);
+  if (!bloc) return null;
   const effort = effortDesSeances(bloc, fcMax, maintenant, null);
   if (!effort || !(effort.vma > 0)) return null;
   // UNE DOULEUR DÉCLARÉE DEPUIS CET EFFORT ET NON GUÉRIE interdit l'estimation, même si l'arrêt, plus récent,

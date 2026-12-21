@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { vdotDe, tempsPourVdot, vdotDeVma, vmaDeVdot, facteurSocle, preparationLongue, PENALITE_SOCLE_MARATHON } from "../src/lib/running/vdot";
 import { vmaFromEffort, predictRaceSec, racePredictions, dureeEnConditionsNeutres, meilleurEffort } from "../src/lib/running/fitness";
 import { socleDesSeances } from "../src/lib/dashboard/forme";
+import { vmaAffichee } from "../src/lib/dashboard/vmaAffichee";
 
 let ok = 0, ko = 0;
 function test(nom: string, f: () => void) {
@@ -187,10 +188,13 @@ test("une prédiction n'est jamais plus lente qu'un chrono déjà couru sur la d
   assert.equal(predictRaceSec(vma, 5, socle), predictRaceSec(vma, 5, { ...socle, realises: null }));
   // La borne suit la fenêtre de la VMA (JOURS_VMA = 120 j), pas les 42 jours du socle : audit du
   // 07/12/2026, J+43 du marathon, VMA « d'après ta séance du 25 octobre » et marathon prédit 2h49.
+  // Il a continué de courir (footings chaque semaine) : sans eux ce serait une COUPURE, dont la règle est
+  // autre depuis le 21/12/2026 (test suivant).
+  for (let j = 7; j < 125; j += 7) seances.push({ date: new Date(Date.parse("2026-10-25T12:00:00Z") + j * 86400000).toISOString().slice(0, 10), sport: "Run", distance_km: 8, duration_seconds: 44 * 60 });
   const j43 = socleDesSeances(seances, "2026-12-07");
   assert.ok(j43.realises?.some((r) => Math.abs(r.km - 42.47) < 0.01), "à J+43, le marathon qui fonde la VMA ne borne plus la prédiction");
   assert.ok(Math.abs(predictRaceSec(vma, 42.195, j43) - couru) < 1, "à J+43, le marathon est de nouveau prédit plus lent que couru");
-  assert.equal(j43.sortieLongueKm, null, "le socle, lui, reste sur 6 semaines : aucune sortie longue depuis le 25/10");
+  assert.equal(j43.sortieLongueKm, 8, "le socle, lui, reste sur 6 semaines : aucune sortie longue depuis le 25/10");
   // Bornes alignées sur `meilleurEffort` : J+119 borne encore, J+120 ne borne plus.
   assert.equal(socleDesSeances(seances, "2027-02-21").realises?.some((r) => r.km > 42) ?? false, true, "à J+119, le marathon fonde encore la VMA");
   assert.equal(socleDesSeances(seances, "2027-02-22").realises?.some((r) => r.km > 42) ?? false, false, "à J+120, il ne la fonde plus");
@@ -204,7 +208,65 @@ test("une prédiction n'est jamais plus lente qu'un chrono déjà couru sur la d
   assert.equal((code("src/lib/indicateurs/fiches.ts").match(/socleDesSeances\(d\.seances, d\.aujourdhui, d\.seancesChronos\)/g) ?? []).length, 2);
   assert.match(code("src/lib/indicateurs/donnees.ts"), /seancesChronos: seancesVma\.error \? null : \(seancesVma\.data/);
   // Hors de la fenêtre de la VMA (120 jours), le chrono ne borne plus rien.
-  assert.equal(socleDesSeances(seances, "2027-02-25").realises?.length ?? 0, 0, "un marathon vieux de quatre mois borne encore la prédiction");
+  assert.equal(socleDesSeances(seances, "2027-02-25").realises?.some((r) => r.km > 9) ?? false, false, "un marathon vieux de quatre mois borne encore la prédiction");
+});
+
+console.log("\nAPRÈS UNE COUPURE — les chronos d'avant portent la même baisse que la VMA (règle du 21 décembre)");
+// Coureur INVENTÉ : semi puis marathon courus, 16 jours sans courir, reprise. La VMA portait −7 %, les chronos
+// non : le semi était prédit plus vite au kilomètre que le 10 km, puis sautait le jour de ses 120 jours.
+const coureur = (dernierAvant = "2026-04-17", reprise: string | null = "2026-05-04") => {
+  const jours = (de: string, a: string, pas: number) => { const r: string[] = []; for (let t = Date.parse(`${de}T12:00:00Z`); t <= Date.parse(`${a}T12:00:00Z`); t += pas * 86400000) r.push(new Date(t).toISOString().slice(0, 10)); return r; };
+  const footing = (date: string) => ({ date, sport: "Run", distance_km: 10, duration_seconds: 3000 });
+  return [
+    ...jours("2026-01-24", dernierAvant, 4).map(footing), footing(dernierAvant),
+    { date: "2026-01-26", sport: "Run", distance_km: 21.2, duration_seconds: 4800 },
+    { date: "2026-03-29", sport: "Run", distance_km: 42.4, duration_seconds: 9900 },
+    ...(reprise ? jours(reprise, "2026-07-25", 3).map(footing) : []),
+  ];
+};
+// Rien n'est daté après le jour simulé.
+const socleAu = (s: ReturnType<typeof coureur>, jour: string) => socleDesSeances(s.filter((w) => w.date <= jour), jour);
+const allures = (vma: number, socle: ReturnType<typeof socleAu>) => [5, 10, 21.0975, 42.195].map((km) => predictRaceSec(vma, km, socle) / km);
+const marathonDe = (s: ReturnType<typeof socleAu>) => s.realises?.find((r) => r.km > 42)?.sec ?? null;
+
+test("l'allure prédite ralentit toujours avec la distance, et le semi ne saute pas au 120e jour", () => {
+  const avant = allures(17.7, socleAu(coureur(), "2026-05-25"));
+  for (let i = 1; i < 4; i++) assert.ok(avant[i] > avant[i - 1], `allures prédites ${avant.map(Math.round).join(" / ")} s/km : plus vite sur plus long`);
+  const apres = allures(17.7, socleAu(coureur(), "2026-05-26"));
+  assert.ok(Math.abs(apres[2] - avant[2]) < 2, `le semi saute de ${Math.round(avant[2])} à ${Math.round(apres[2])} s/km en un jour`);
+  assert.ok(Math.abs(marathonDe(socleAu(coureur(), "2026-05-25"))! - 9900 / 0.93) < 1, "le marathon d'avant la coupure ne porte pas la baisse de 7 %");
+});
+
+test("sans coupure, et pour un chrono couru depuis la reprise, le temps couru reste tel quel", () => {
+  assert.equal(marathonDe(socleAu(coureur("2026-04-30"), "2026-05-25")), 9900, "un chrono est baissé sans coupure");
+  const dix = { date: "2026-05-23", sport: "Run", distance_km: 10.02, duration_seconds: 2100 };
+  const s = socleAu([...coureur(), dix], "2026-05-25");
+  assert.equal(predictRaceSec(17.7, 10, s), 2100, "un 10 km couru après la reprise ne borne plus la prédiction");
+  // La reprise elle-même (premier jour) est d'APRÈS, la dernière sortie avant l'arrêt est d'AVANT.
+  const bord = socleAu([...coureur(), { date: "2026-04-17", sport: "Run", distance_km: 5, duration_seconds: 1200 }, { date: "2026-05-04", sport: "Run", distance_km: 5.5, duration_seconds: 1300 }], "2026-05-25");
+  assert.ok(Math.abs(bord.realises!.find((r) => r.km === 5)!.sec - 1200 / 0.93) < 0.01, "la dernière sortie d'avant la coupure échappe à la baisse");
+  assert.equal(bord.realises!.find((r) => r.km === 5.5)!.sec, 1300, "la première sortie de la reprise est baissée");
+});
+
+test("la forme d'avant ne s'estime plus (arrêt en cours, plus de 21 jours, autre bloc) : le chrono ne borne rien", () => {
+  // 21 jours sans courir : encore estimable, comme la VMA ; 22 : plus.
+  assert.ok(marathonDe(socleAu(coureur("2026-04-17", "2026-05-09"), "2026-05-25")) != null, "21 jours d'arrêt : le chrono devrait encore compter");
+  assert.equal(marathonDe(socleAu(coureur("2026-04-17", "2026-05-10"), "2026-05-25")), null, "22 jours d'arrêt : le chrono borne encore");
+  assert.equal(marathonDe(socleAu(coureur("2026-04-17", null), "2026-05-05")), null, "pas encore repris : le chrono borne encore");
+  // Une coupure plus ancienne sépare le semi de janvier du bloc qui précède la dernière.
+  const trou = coureur().filter((w) => !(w.date > "2026-01-27" && w.date < "2026-02-22"));
+  const s = socleAu(trou, "2026-05-25");
+  assert.equal(s.realises!.some((r) => r.km > 21 && r.km < 22), false, "un chrono d'avant une coupure plus ancienne borne encore");
+  assert.ok(marathonDe(s) != null, "prémisse : le marathon, lui, est dans le bloc");
+});
+
+test("la VMA et les chronos lisent la MÊME règle de coupure", () => {
+  const src = code("src/lib/dashboard/vmaAffichee.ts");
+  assert.equal((src.match(/blocAvantCoupure\(/g) ?? []).length, 2, "une des deux n'appelle plus la règle commune");
+  const v = vmaAffichee({ seances: coureur().filter((w) => w.date <= "2026-05-25").map((w) => ({ ...w, avg_hr: w.duration_seconds === 3000 ? 140 : 185 })), baseline: null, profil: null, fcMax: 200, maintenant: Date.parse("2026-05-25T12:00:00Z") });
+  assert.equal(v.source?.type, "avantReprise", "prémisse : la VMA vient de l'effort d'avant la coupure");
+  const a = allures(v.vma, socleAu(coureur(), "2026-05-25"));
+  for (let i = 1; i < 4; i++) assert.ok(a[i] > a[i - 1], `VMA ${v.vma} : allures ${a.map(Math.round).join(" / ")} s/km`);
 });
 
 console.log(`\n${ok} test(s) de prédiction passé(s), ${ko} échec(s)`);

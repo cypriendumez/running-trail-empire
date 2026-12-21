@@ -2,7 +2,7 @@ import { isRun } from "@/lib/intervals/sport";
 import { longRunPeakKm, demonstratedWeeklyKm, type RaceGoal } from "@/lib/running/volume";
 import { raceProjection, type Socle } from "@/lib/running/fitness";
 import { dansFenetre } from "./fenetre";
-import { JOURS_VMA } from "./vmaAffichee";
+import { JOURS_VMA, chronosDeForme } from "./vmaAffichee";
 
 /**
  * SCORE DE FORME — et ce qu'il mesure vraiment.
@@ -108,10 +108,11 @@ export function socleDesSeances(workouts: Seance[], aujourdhui?: string,
     // de lui (« d'après ta séance du 25 octobre ») : la carte prédisait 8 min de trop pour un marathon
     // couru, avec la VMA tirée de ce même marathon. Tant que l'effort fonde la VMA, il borne aussi
     // la prédiction ; le socle (sortie longue, volume) reste, lui, sur 6 semaines.
-    realises: (seancesChronos ? seancesChronos.filter((w) => isRun(w.sport)) : courses)
-      .filter((w) => dansFenetre(w.date, JOURS_VMA, aujourdhui))
-      .map((w) => ({ km: km(w), sec: Number(w.duration_seconds) }))
-      .filter((r) => r.km > 0 && Number.isFinite(r.sec) && r.sec > 0),
+    // Après une coupure, les chronos d'avant portent la même baisse que la VMA (`chronosDeForme`, 21/12/2026).
+    realises: chronosDeForme(
+      (seancesChronos ? seancesChronos.filter((w) => isRun(w.sport)) : courses).filter((w) => dansFenetre(w.date, JOURS_VMA, aujourdhui)),
+      aujourdhui ? Date.parse(`${aujourdhui}T12:00:00Z`) : undefined,
+    ),
   };
 }
 
