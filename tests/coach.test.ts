@@ -1356,26 +1356,31 @@ test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais l
 
 test("cours : la fiche TSB donne le vrai seuil du coach, la fiche repos ne menace plus d'une blessure (22/12/2026)", () => {
   // La fiche disait « entre −10 et −30, normal » alors que le budget de qualité retire une séance dure dès −25.
-  const seuil = (readFileSync("src/lib/coach/qualityBudget.ts", "utf8").match(/tsbLow = i\.tsb < -(\d+);/) ?? [])[1];
+  const seuil = (readFileSync("src/lib/coach/qualityBudget.ts", "utf8").match(/^\s*const acrHigh = .*tsbLow = i\.tsb < -(\d+);/m) ?? [])[1];
   assert.ok(seuil, "prémisse : le seuil de TSB du budget de qualité n'est plus lisible");
-  const TSB: Record<string, [string, string, RegExp]> = {
-    fr: [`entre −10 et −${seuil} =`, `sous −${seuil} =`, /peut retirer une séance dure, sauf si ta VFC monte, que tu dors bien et que tu ne signales aucune douleur/],
-    en: [`between −10 and −${seuil} =`, `below −${seuil} =`, /may remove a hard session, unless your HRV is rising, you're sleeping well and you report no pain/],
-    de: [`zwischen −10 und −${seuil} =`, `unter −${seuil} =`, /kann eine harte Einheit streichen, außer deine HRV steigt, du schläfst gut und du meldest keine Schmerzen/],
-    es: [`entre −10 y −${seuil} =`, `por debajo de −${seuil} =`, /puede quitar una sesión dura, salvo si tu VFC sube, duermes bien y no indicas ningún dolor/],
-    pt: [`entre −10 e −${seuil} =`, `abaixo de −${seuil} =`, /pode retirar um treino duro, exceto se a tua VFC subir, dormires bem e não indicares nenhuma dor/],
+  // Textes figés au mot près, exprès : la fiche et le quiz décrivent `tsbLow` et `bodySaysFresh`, toute retouche se compare au code.
+  const TSB: Record<string, [string, string, string]> = {
+    fr: [`entre −10 et −${seuil} =`, `sous −${seuil} = ta charge récente dépasse nettement ta charge de fond : le coach peut retirer une séance dure, sauf si ta VFC est nettement au-dessus de ta base, que tu dors bien et que tu ne signales aucune douleur.`, `Entre −10 et −${seuil}, c'est une charge normale en préparation ; plus bas, le coach peut retirer une séance dure.`],
+    en: [`between −10 and −${seuil} =`, `below −${seuil} = your recent load is well above your base load: the coach may remove a hard session, unless your HRV is well above your baseline, you're sleeping well and you report no pain.`, `Between −10 and −${seuil}, it's a normal load during preparation; lower, the coach may remove a hard session.`],
+    de: [`zwischen −10 und −${seuil} =`, `unter −${seuil} = deine jüngste Belastung liegt deutlich über deiner Grundbelastung: Der Coach kann eine harte Einheit streichen, außer wenn deine HRV deutlich über deinem Basiswert liegt, du gut schläfst und keine Schmerzen meldest.`, `Zwischen −10 und −${seuil} ist das in der Vorbereitung eine normale Belastung; darunter kann der Coach eine harte Einheit streichen.`],
+    es: [`entre −10 y −${seuil} =`, `por debajo de −${seuil} = tu carga reciente supera claramente tu carga de fondo: el coach puede quitar una sesión dura, salvo si tu VFC está claramente por encima de tu base, duermes bien y no indicas ningún dolor.`, `Entre −10 y −${seuil} es una carga normal en preparación; más abajo, el coach puede quitar una sesión dura.`],
+    pt: [`entre −10 e −${seuil} =`, `abaixo de −${seuil} = a tua carga recente ultrapassa claramente a tua carga de fundo: o coach pode retirar uma sessão dura, exceto se a tua VFC estiver claramente acima da tua base, dormires bem e não indicares nenhuma dor.`, `Entre −10 e −${seuil} é uma carga normal em preparação; mais abaixo, o coach pode retirar uma sessão dura.`],
   };
   const REPOS: Record<string, RegExp> = { fr: /term: "Récupération \/ repos"/, en: /term: "Recovery \/ rest"/, de: /term: "Regeneration \/ Ruhe"/, es: /term: "Recuperación \/ descanso"/, pt: /term: "Recuperação \/ descanso"/ };
   for (const lang of ["fr", "en", "de", "es", "pt"]) {
     const lignes = readFileSync(`src/data/cours/${lang}.ts`, "utf8").split("\n");
     const tsb = lignes.find((l) => /^\s*\{ term: "TSB — /.test(l));
     assert.ok(tsb, `prémisse : la fiche TSB du cours ${lang} a disparu`);
-    const [normal, sous, regle] = TSB[lang];
-    assert.ok(tsb!.includes(normal) && tsb!.includes(sous), `cours ${lang} : la fiche TSB ne donne plus le seuil du coach (−${seuil})`);
-    assert.match(tsb!, regle, `cours ${lang} : la fiche TSB ne dit plus ce que fait le coach, ni quand il garde la séance`);
+    const [normal, sous, reponse] = TSB[lang];
+    assert.ok(tsb!.includes(normal) && tsb!.includes(sous), `cours ${lang} : la fiche TSB ne donne plus le seuil du coach (−${seuil}), ce qu'il fait ou quand il garde la séance`);
+    assert.doesNotMatch(tsb!.replace(normal, "").replace(sous, ""), /[−-]\d/, `cours ${lang} : la fiche TSB donne un second seuil négatif`);
+    // Le quiz du même chapitre gardait « entre −10 et −30 » après la correction de la fiche.
+    const quiz = lignes.filter((l) => /^\s*\{ q: "[^"]*TSB[^"]*−20/.test(l));
+    assert.equal(quiz.length, 1, `prémisse : le quiz « TSB à −20 » du cours ${lang} a disparu ou est en double`);
+    assert.ok(quiz[0].includes(`explain: "${reponse}"`), `cours ${lang} : le quiz TSB ne donne plus le même seuil que la fiche et le coach`);
     const repos = lignes.find((l) => REPOS[lang].test(l));
     assert.ok(repos, `prémisse : la fiche repos du cours ${lang} a disparu`);
-    assert.doesNotMatch(repos!, /\bbless|injur|verletz|\blesi[oó]n|\bles(?:ão|ao|ões|oes)/i, `cours ${lang} : la fiche repos menace de nouveau d'une blessure`);
+    assert.doesNotMatch(repos!, /\bbless|injur|verletz|\bl[eé]si[oó]n|\bles(?:ão|ao|ões|oes)/i, `cours ${lang} : la fiche repos menace de nouveau d'une blessure`);
   }
 });
 
