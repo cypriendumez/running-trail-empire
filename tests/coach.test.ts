@@ -30,6 +30,7 @@ import { heatAdvice, windAdvice, altitudeLossPct, heatAcclimation } from "../src
 import { parseReps, parsePaceSec, stepsForType, warmCoolMin, buildWorkoutDescription, montreDe, metriquesMixtesSupportees, DESTINATIONS_MONTRE , lectureDe, estAppleWatch } from "../src/lib/watch/intervals";
 import { buildWeekPlan, CONFIRMED_DAYS } from "../src/lib/ai/autoPlan";
 import { tr, ALL_LANGS, nRaw } from "../src/lib/i18n/multi";
+import { MOTIF_T } from "../src/lib/coach/reasonsI18n";
 // `T` est déjà pris plus bas dans ce fichier (une date) → alias explicite.
 import { T as T_UI } from "../src/lib/i18n/translations";
 import { LANDING as LANDING_T } from "../src/components/landing/landingI18n";
@@ -1302,13 +1303,25 @@ test("quand la préparation ne suffit pas pour la distance, on le DIT", () => {
   assert.equal(longRunGap(28, 32, 42.2), null);
   assert.equal(longRunGap(10, null, null), null, "sans objectif, aucun avertissement");
 });
+test("motif du coach : le ratio aigu:chronique n'est jamais présenté comme un risque de blessure (21/12/2026)", () => {
+  // Le ratio est un écart à l'habitude, pas une mesure du risque : « zone de risque de blessure » faisait peur à tort.
+  const interdit = /risque|blessure|injury|risk|verletz|riesgo|lesi[oó]n|risco|les[aã]o/i;
+  const attendu: Record<string, RegExp> = { fr: /habitude/, en: /usual/, de: /Gewohnten/, es: /habitual/, pt: /habitual/ };
+  for (const l of ALL_LANGS) {
+    const t = MOTIF_T[l].ratioRisque("1,9", "");
+    assert.doesNotMatch(t, interdit, `${l} : le motif parle de nouveau de risque de blessure : ${t}`);
+    assert.match(t, attendu[l], `${l} : le motif ne dit plus que la charge dépasse l'habitude : ${t}`);
+    assert.ok(t.includes("1,9"), `${l} : le ratio n'est plus affiché : ${t}`);
+  }
+});
+
 test("le feu rouge de fraîcheur raccourcit la sortie longue, et l'explique", () => {
   // Le rouge ne retirait que le bloc d'allure DANS la sortie longue, jamais sa distance.
   // Inoffensif tant qu'elle valait 25 % du volume (9 km) ; plus du tout depuis qu'elle se
   // déduit de la distance visée : 26 km prescrits le dimanche à un athlète en ratio
   // aigu:chronique 2,4 et TSB −44, deux jours après une sortie de 26 km.
   const c = ctx({
-    readiness: { level: "rouge", ...motifs("ratio aigu:chronique 2,4 (zone de risque de blessure)"), advice: "" },
+    readiness: { level: "rouge", ...motifs("charge de la semaine bien au-dessus de ton habitude (ratio aigu:chronique 2,4)"), advice: "" },
     volume: { weekKm: 62, avg4wkKm: 40, targetKm: 40, longRunKm: 16, longRunPlanned: 26, longRunEased: true },
     weekPlan: { qBudget: 0, quality: [], easyPace: "4'52", eased: true, floored: false },
   });
@@ -1747,11 +1760,11 @@ test("aucune phrase à moitié française dans les autres langues", () => {
   const trad = (fr: string, en: string, de: string, es: string, pt: string) => ({ fr, en, de, es, pt });
   (c as unknown as { readiness: { level: string; reasons: string[]; reasonsAll: unknown[]; advice: string } }).readiness = {
     level: "orange",
-    reasons: ["ratio aigu:chronique 1,9 (zone de risque de blessure)", "sommeil dégradé (58/100)"],
+    reasons: ["charge de la semaine bien au-dessus de ton habitude (ratio aigu:chronique 1,9)", "sommeil dégradé (58/100)"],
     reasonsAll: [
-      trad("ratio aigu:chronique 1,9 (zone de risque de blessure)", "acute:chronic ratio 1.9 (injury risk zone)",
-           "Akut-zu-chronisch-Verhältnis 1,9 (Verletzungsrisiko)", "ratio agudo:crónico 1,9 (zona de riesgo de lesión)",
-           "rácio agudo:crónico 1,9 (zona de risco de lesão)"),
+      trad("charge de la semaine bien au-dessus de ton habitude (ratio aigu:chronique 1,9)", "this week's load well above your usual (acute:chronic ratio 1.9)",
+           "Wochenbelastung deutlich über deinem Gewohnten (Akut-Chronisch-Verhältnis 1,9)", "carga de la semana muy por encima de lo habitual (ratio agudo:crónico 1,9)",
+           "carga da semana bem acima do habitual (rácio agudo:crónico 1,9)"),
       trad("sommeil dégradé (58/100)", "degraded sleep (58/100)", "verschlechterter Schlaf (58/100)",
            "sueño degradado (58/100)", "sono degradado (58/100)"),
     ],
