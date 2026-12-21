@@ -174,6 +174,14 @@ export type TextesPlan = {
   lignesDroites: string;
   enduranceDetail: (echauff: number, corps: string, allure: string, calme: number, gap: string, scinder: boolean, cycle: string) => string;
   enduranceWhyTropIntense: (pct: string) => string;
+  /** Le même excès, quand il vient surtout de sorties rapides (`lib/coach/causeIntensite`). */
+  enduranceWhySortiesRapides: (pct: string) => string;
+  /** Et quand il vient surtout des séances de qualité du plan : on ne les reproche pas au coureur. */
+  enduranceWhyQualites: (pct: string) => string;
+  /** Ajouté au « pourquoi » d'une séance à allure de course quand le chrono visé est hors de portée
+   *  (`lib/coach/allureTenable`) ; et, le jour J, pourquoi partir moins vite que ce chrono. */
+  allureRamenee: (chrono: string) => string;
+  departRamene: (chrono: string) => string;
   /** ⚠️ La CIBLE de la semaine, pas ce qui est couru : « tu es sur ~32 km cette semaine »
    *  se lisait comme un bilan, constaté le 06/11/2026 chez un coureur à 0 km en 7 jours. */
   enduranceWhy: (cible: string) => string;
@@ -335,6 +343,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
   lignesDroites: " Termine par 5 lignes droites de 100 m en accélération progressive, récupération complète en marchant : ça entretient la vitesse sans fatiguer.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Échauffement ${e} min progressif FC Z1→Z2 → Corps : ${c} en Z2${a}, tu dois pouvoir tenir une conversation → Retour au calme ${k} min FC Z1.${g}${s ? " 💡 À ton volume, scinde en DEUX sorties dans la journée (matin + soir) plutôt qu'un seul footing interminable." : ""}${cy}`,
     enduranceWhyTropIntense: (p) => `⚠️ Tu passes ${p} % de ton temps de course en zone 3 et plus, alors que la cible est 20 %. Tes footings sont courus trop vite — c'est le frein n°1 à la progression. Ralentis jusqu'à pouvoir tenir une conversation complète : c'est censé paraître TROP facile.`,
+    enduranceWhySortiesRapides: (p) => `⚠️ Tu passes ${p} % de ton temps de course en zone 3 et plus, alors que la cible est 20 %. Cela vient surtout de tes sorties rapides. Elles comptent comme des séances dures : garde la vitesse pour les séances prévues et n'en ajoute pas d'autres. Ce footing-ci reste facile, au point de pouvoir tenir une conversation.`,
+    enduranceWhyQualites: (p) => `Tu passes ${p} % de ton temps de course en zone 3 et plus, pour une cible de 20 %. Cela vient surtout de tes séances de qualité, prévues au plan : n'ajoute pas d'autre sortie rapide. C'est le volume facile qui rééquilibre, donc garde ce footing lent, au point de pouvoir tenir une conversation.`,
+    allureRamenee: (c) => ` Ton chrono visé (${c}) est au-dessus de ta forme actuelle : tu ne tiendrais pas encore son allure à l'entraînement. Cette séance est donc à l'allure la plus rapide que ta forme permet aujourd'hui sur cette distance. Ton objectif reste enregistré, et l'allure montera avec ta forme.`,
+    departRamene: (c) => ` Ton chrono visé (${c}) demande plus que ce que tu tiens aujourd'hui sur cette distance. Pars à cette allure, plus proche de ta forme du moment : plus vite, tu risques de ralentir avant la fin. Si tu te sens bien, accélère dans le dernier tiers.`,
     enduranceWhy: (c) => `Le socle aérobie. Ta semaine vise ~${c} km au total, séances comprises — c'est le volume facile qui construit la forme de fond, pas les séances dures.`,
     footingBorneReprise: (km) => ` Pendant ta reprise, aucun footing ne dépasse ta sortie habituelle d'avant l'arrêt (${km} km).`,
 
@@ -478,6 +490,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
   lignesDroites: " Finish with 5 × 100 m strides, building the pace, walking back to full recovery: it keeps your speed without adding fatigue.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Warm-up ${e} min building HR Z1→Z2 → Main set: ${c} at Z2${a}, you must be able to hold a conversation → Cool-down ${k} min HR Z1.${g}${s ? " 💡 At your volume, split it into TWO runs in the day (morning + evening) rather than one endless jog." : ""}${cy}`,
     enduranceWhyTropIntense: (p) => `⚠️ You spend ${p} % of your running time in zone 3 and above, when the target is 20 %. Your easy runs are run too fast — that is the number 1 brake on progress. Slow down until you can hold a full conversation: it is supposed to feel TOO easy.`,
+    enduranceWhySortiesRapides: (p) => `⚠️ You spend ${p} % of your running time in zone 3 and above, when the target is 20 %. That comes mostly from your fast runs. They count as hard sessions: keep the speed for the planned sessions and do not add others. This run stays easy, easy enough to hold a conversation.`,
+    enduranceWhyQualites: (p) => `You spend ${p} % of your running time in zone 3 and above, for a target of 20 %. That comes mostly from your quality sessions, which are in the plan: do not add other fast runs. Easy volume restores the balance, so keep this run slow, easy enough to hold a conversation.`,
+    allureRamenee: (c) => ` Your target time (${c}) is above your current fitness: you could not hold its pace in training yet. This session is therefore at the fastest pace your current fitness allows over that distance. Your goal stays saved, and the pace will rise with your fitness.`,
+    departRamene: (c) => ` Your target time (${c}) asks for more than you can hold today over this distance. Start at this pace, closer to your current fitness: any faster and you risk slowing down before the end. If you feel good, speed up over the last third.`,
     enduranceWhy: (c) => `The aerobic base. Your week aims for ~${c} km in total, all sessions included — it is the easy volume that builds deep fitness, not the hard sessions.`,
     footingBorneReprise: (km) => ` During your comeback, no easy run is longer than your usual run before the break (${km} km).`,
 
@@ -621,6 +637,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
   lignesDroites: " Zum Abschluss 5 × 100 m Steigerungen mit vollständiger Gehpause: das erhält die Schnelligkeit, ohne zu ermüden.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Aufwärmen ${e} min ansteigend HF Z1→Z2 → Hauptteil: ${c} in Z2${a}, du musst dich unterhalten können → Auslaufen ${k} min HF Z1.${g}${s ? " 💡 Bei deinem Umfang teile ihn auf ZWEI Läufe am Tag auf (morgens + abends) statt eines endlosen Dauerlaufs." : ""}${cy}`,
     enduranceWhyTropIntense: (p) => `⚠️ Du verbringst ${p} % deiner Laufzeit in Zone 3 und höher, Ziel sind 20 %. Deine lockeren Läufe sind zu schnell — das ist die Bremse Nummer 1 für den Fortschritt. Werde so langsam, dass du dich vollständig unterhalten kannst: Es soll sich ZU leicht anfühlen.`,
+    enduranceWhySortiesRapides: (p) => `⚠️ Du verbringst ${p} % deiner Laufzeit in Zone 3 und höher, Ziel sind 20 %. Das kommt vor allem von deinen schnellen Läufen. Sie zählen als harte Einheiten: Heb dir das Tempo für die geplanten Einheiten auf und füge keine weiteren hinzu. Dieser Lauf bleibt locker, so dass du dich unterhalten kannst.`,
+    enduranceWhyQualites: (p) => `Du verbringst ${p} % deiner Laufzeit in Zone 3 und höher, Ziel sind 20 %. Das kommt vor allem von deinen geplanten Qualitätseinheiten: Füge keine weiteren schnellen Läufe hinzu. Lockeres Volumen stellt das Gleichgewicht her, also lauf hier langsam, so dass du dich unterhalten kannst.`,
+    allureRamenee: (c) => ` Deine Zielzeit (${c}) liegt über deiner aktuellen Form, ihr Tempo könntest du im Training noch nicht halten. Diese Einheit läuft deshalb im schnellsten Tempo, das deine Form heute über diese Distanz zulässt. Dein Ziel bleibt gespeichert, und das Tempo steigt mit deiner Form.`,
+    departRamene: (c) => ` Deine Zielzeit (${c}) verlangt mehr, als du heute über diese Distanz halten kannst. Lauf in diesem Tempo los, es liegt näher an deiner aktuellen Form: Schneller riskierst du, vor dem Ende langsamer zu werden. Wenn du dich gut fühlst, werde im letzten Drittel schneller.`,
     enduranceWhy: (c) => `Die aerobe Basis. Deine Woche zielt auf insgesamt ~${c} km, alle Einheiten zusammen — es ist der lockere Umfang, der die Grundform baut, nicht die harten Einheiten.`,
     footingBorneReprise: (km) => ` Während deines Wiedereinstiegs ist kein lockerer Lauf länger als dein üblicher Lauf vor der Pause (${km} km).`,
 
@@ -764,6 +784,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     lignesDroites: " Termina con 5 rectas de 100 m en progresión, recuperando andando por completo: mantiene la velocidad sin cansarte.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Calentamiento ${e} min progresivo FC Z1→Z2 → Parte principal: ${c} en Z2${a}, tienes que poder mantener una conversación → Vuelta a la calma ${k} min FC Z1.${g}${s ? " 💡 Con tu volumen, divídelo en DOS salidas en el día (mañana + tarde) en vez de un rodaje interminable." : ""}${cy}`,
     enduranceWhyTropIntense: (p) => `⚠️ Pasas el ${p} % de tu tiempo de carrera en zona 3 o más, cuando el objetivo es el 20 %. Tus rodajes van demasiado rápidos — es el freno n.º 1 al progreso. Baja hasta poder mantener una conversación completa: tiene que parecer DEMASIADO fácil.`,
+    enduranceWhySortiesRapides: (p) => `⚠️ Pasas el ${p} % de tu tiempo de carrera en zona 3 o más, cuando el objetivo es el 20 %. Viene sobre todo de tus salidas rápidas. Cuentan como sesiones duras: guarda la velocidad para las sesiones previstas y no añadas otras. Este rodaje es tan suave que puedas mantener una conversación.`,
+    enduranceWhyQualites: (p) => `Pasas el ${p} % de tu tiempo de carrera en zona 3 o más, para un objetivo del 20 %. Viene sobre todo de tus sesiones de calidad, previstas en el plan: no añadas otras salidas rápidas. El volumen suave reequilibra, así que haz este rodaje lento, tan suave que puedas mantener una conversación.`,
+    allureRamenee: (c) => ` Tu tiempo objetivo (${c}) está por encima de tu forma actual: todavía no aguantarías su ritmo en el entrenamiento. Por eso esta sesión va al ritmo más rápido que tu forma permite hoy en esa distancia. Tu objetivo sigue guardado, y el ritmo subirá con tu forma.`,
+    departRamene: (c) => ` Tu tiempo objetivo (${c}) pide más de lo que aguantas hoy en esta distancia. Sal a este ritmo, más cercano a tu forma actual: más rápido, te arriesgas a frenar antes del final. Si te sientes bien, acelera en el último tercio.`,
     enduranceWhy: (c) => `La base aeróbica. Tu semana apunta a ~${c} km en total, sesiones incluidas — es el volumen fácil el que construye la forma de fondo, no las sesiones duras.`,
     footingBorneReprise: (km) => ` Durante tu vuelta, ningún rodaje es más largo que tu salida habitual de antes de la pausa (${km} km).`,
 
@@ -907,6 +931,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     lignesDroites: " Termina com 5 acelerações de 100 m, recuperando a andar por completo: mantém a velocidade sem cansar.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Aquecimento ${e} min progressivo FC Z1→Z2 → Parte principal: ${c} em Z2${a}, tens de conseguir manter uma conversa → Retorno à calma ${k} min FC Z1.${g}${s ? " 💡 Com o teu volume, divide em DUAS saídas no dia (manhã + tarde) em vez de uma corrida interminável." : ""}${cy}`,
     enduranceWhyTropIntense: (p) => `⚠️ Passas ${p} % do teu tempo de corrida em zona 3 ou acima, quando o alvo são 20 %. As tuas corridas fáceis vão depressa demais — é o travão n.º 1 ao progresso. Abranda até conseguires manter uma conversa completa: é suposto parecer DEMASIADO fácil.`,
+    enduranceWhySortiesRapides: (p) => `⚠️ Passas ${p} % do teu tempo de corrida em zona 3 ou acima, quando o alvo são 20 %. Vem sobretudo das tuas saídas rápidas. Contam como sessões duras: guarda a velocidade para as sessões previstas e não acrescentes outras. Esta corrida é fácil, ao ponto de conseguires manter uma conversa.`,
+    enduranceWhyQualites: (p) => `Passas ${p} % do teu tempo de corrida em zona 3 ou acima, para um alvo de 20 %. Vem sobretudo das tuas sessões de qualidade, previstas no plano: não acrescentes outras saídas rápidas. O volume fácil reequilibra, por isso faz esta corrida devagar, ao ponto de conseguires manter uma conversa.`,
+    allureRamenee: (c) => ` O teu tempo pretendido (${c}) está acima da tua forma atual: ainda não aguentarias o seu ritmo no treino. Por isso, esta sessão é ao ritmo mais rápido que a tua forma permite hoje nessa distância. O teu objetivo continua guardado, e o ritmo vai subir com a tua forma.`,
+    departRamene: (c) => ` O teu tempo pretendido (${c}) pede mais do que consegues manter hoje nesta distância. Parte a este ritmo, mais próximo da tua forma atual: mais depressa, arriscas-te a abrandar antes do fim. Se te sentires bem, acelera no último terço.`,
     enduranceWhy: (c) => `A base aeróbia. A tua semana aponta para ~${c} km no total, sessões incluídas — é o volume fácil que constrói a forma de fundo, não as sessões duras.`,
     footingBorneReprise: (km) => ` Durante a tua retoma, nenhuma corrida fácil é mais longa do que a tua corrida habitual de antes da pausa (${km} km).`,
 

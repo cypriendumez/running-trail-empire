@@ -195,7 +195,8 @@ test("coachContext : la phase s'applique au menu APRÈS le facteur limitant, AVA
 
 test("coachContext : le plan reçoit les jours de qualité, séances dures courues comprises", () => {
   const src = codeNu("src/lib/ai/coachContext.ts");
-  assert.match(src, /qualiteDesSeptJours\(\s*coachSessions,\s*workouts\.filter\(w => isHardWk\(w\)\)/);
+  assert.match(src, /qualiteDesSeptJours\(\s*coachSessions,\s*workouts\.filter\(w => isHardWk\(w\) && !\(longuesABloc\.has\([^\n]*\) && !dureParFc\(w\)\)\)/);
+  // La seule exception (21/12/2026) : la longue à bloc prescrite, dure par sa seule zone 4. Elle espace, sans prendre de place.
   assert.match(src, /lastHardDaysAgo,\s*qualiteRecente,/, "le champ n'est plus transmis au plan");
 });
 

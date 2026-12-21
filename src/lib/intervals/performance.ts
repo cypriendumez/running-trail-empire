@@ -99,7 +99,7 @@ export type QualityExec = {
 
 /** Un intervalle tel qu'intervals.icu le rend (`icu_intervals`). */
 export type IntervalleIcu = {
-  zone?: number; average_speed?: number; gap?: number; average_heartrate?: number; moving_time?: number; distance?: number;
+  zone?: number; average_speed?: number; gap?: number; average_heartrate?: number; moving_time?: number; elapsed_time?: number; distance?: number;
 };
 
 /** Une répétition : allure en s/km (corrigée du dénivelé quand la montre la donne), durée, FC. */
@@ -123,6 +123,11 @@ const allureDe = (x: { average_speed?: number; gap?: number }) => {
   return v && v > 0.3 ? Math.round(1000 / v) : null;
 };
 
+/** En dessous, un tour entre deux efforts est un résidu de découpage, pas une récupération. */
+const RECUP_MIN_SEC = 10;
+/** Arrêt (temps écoulé moins temps couru) qui vaut une récupération debout. */
+const ARRET_RECUP_SEC = 20;
+
 /**
  * Isole la SÉRIE de répétitions d'une séance : on retient les répétitions réellement
  * dures et on regarde si l'allure a tenu du début à la fin. Un décrochage marqué
@@ -140,19 +145,25 @@ const allureDe = (x: { average_speed?: number; gap?: number }) => {
  * Fonction PURE, partagée par le coach (`analyseQualityExecution`) et l'analyse Premium
  * d'une séance (`faitsDeSeance`) : une seule définition d'une « répétition ».
  *
+ * ⚠️ UNE SORTIE CONTINUE N'EST PAS UNE SÉRIE (21/12/2026). La montre coupe un tour tous les kilomètres : une
+ * sortie vive sans aucune récupération passait pour « 6 répétitions, décrochage de 11 s/km », et ce décrochage
+ * retirait une séance de qualité au coureur. Une série a des récupérations : au moins une transition sur deux
+ * entre deux répétitions doit en contenir une : un tour qui n'est pas une répétition, ou un ARRÊT dans la
+ * répétition qui précède (récupération debout : la montre met le chronomètre en pause et n'écrit aucun tour).
+ *
  * `minReps` : trois par défaut — en dessous, deux efforts proches ressemblent à n'importe quoi.
  * L'analyse le ramène au nombre PRÉVU quand la séance en comptait deux (un over-under 2×5 min).
  */
 export function serieDeRepetitions(intervalles: readonly IntervalleIcu[], minReps = 3): SerieRepetitions | null {
-  type Cand = { pace: number; dur: number; dist: number | null; hr: number | null; zone: number };
+  type Cand = { i: number; pace: number; dur: number; dist: number | null; hr: number | null; zone: number };
   const cands: Cand[] = [];
-  for (const x of intervalles) {
+  for (const [i, x] of intervalles.entries()) {
     const pace = allureDe(x);
     const dur = x.moving_time ?? 0;
     // Trop court = un tour parasite ; zone 1-2 = échauffement ou récupération.
     if (pace == null || dur < 45 || (x.zone ?? 0) < 3) continue;
     cands.push({
-      pace, dur, dist: typeof x.distance === "number" && x.distance > 0 ? Math.round(x.distance) : null,
+      i, pace, dur, dist: typeof x.distance === "number" && x.distance > 0 ? Math.round(x.distance) : null,
       hr: typeof x.average_heartrate === "number" ? x.average_heartrate : null, zone: x.zone ?? 0,
     });
   }
@@ -172,6 +183,11 @@ export function serieDeRepetitions(intervalles: readonly IntervalleIcu[], minRep
   const reps = inBand.filter((c) => c.dur >= medDur * 0.5 && c.dur <= medDur * 2);
   // Sans au moins un effort franchement dur, c'est une sortie régulière, pas une séance.
   if (reps.length < minReps || !reps.some((c) => c.zone >= 4)) return null;
+
+  const arret = (x: IntervalleIcu) => (x.elapsed_time ?? 0) - (x.moving_time ?? 0);
+  const separees = reps.slice(1).filter((c, k) => arret(intervalles[reps[k].i]) >= ARRET_RECUP_SEC
+    || intervalles.slice(reps[k].i + 1, c.i).some((x) => (x.moving_time ?? 0) >= RECUP_MIN_SEC)).length;
+  if (separees * 2 < reps.length - 1) return null;
 
   const repsSec = reps.map((c) => c.pace);
   const hrs = reps.map((c) => c.hr).filter((h): h is number => h != null);

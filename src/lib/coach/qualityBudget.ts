@@ -30,6 +30,7 @@
 //  (tendons), le plafond du mode perte de poids, et le verdict de fraîcheur du JOUR
 //  (qui, lui, peut encore transformer la séance du jour en repos).
 // ─────────────────────────────────────────────────────────────────────────────
+import type { CauseIntensite } from "@/lib/coach/causeIntensite";
 import { tr, nLoc, type I18nText } from "@/lib/i18n/multi";
 import { MOTIF_T } from "@/lib/coach/reasonsI18n";
 
@@ -69,10 +70,14 @@ export type QualityBudgetInput = {
   /** Ressenti élevé sur les derniers retours. */
   rpeHigh: boolean;
   rpeAvg?: number | null;
-  /** Part du temps de course passée en Z3+ (footings courus trop vite). */
+  /** Part du temps de course passée en Z3+. */
   hardTimePct: number | null;
+  /** D'où elle vient surtout (`lib/coach/causeIntensite`) : ne change que le motif, jamais la déduction. */
+  causeIntensite?: CauseIntensite;
   /** Décrochage en secondes/km sur la dernière série, si supérieur au bruit. */
   fadeSec: number | null;
+  /** Cette série est aussi ce qui fait passer `hardTimePct` au-dessus du seuil (`intensiteDueALaSerie`). */
+  decrochageDejaCompte?: boolean;
   /** Capacité qui stagne alors que la charge monte. */
   plateau: boolean;
   /** Pathologie interdisant l'effort maximal. */
@@ -142,6 +147,13 @@ const OBJECTIVE_FLOOR_DAYS = 112;
 /** Les deux motifs de RÉCUPÉRATION : coachContext les reconnaît (la sortie longue lointaine ne les compte pas). */
 export const MOTIF_VFC = "VFC en baisse";
 export const MOTIF_SOMMEIL = "plusieurs nuits mauvaises";
+
+const CAUSE_FR: Record<CauseIntensite, string> = {
+  footings: "footings courus trop vite", sorties: "surtout des sorties rapides", qualites: "surtout ses séances de qualité",
+};
+
+/** Part du temps en Z3+ au-delà de laquelle une séance de qualité est retirée (la cible est 20 %). */
+export const SEUIL_INTENSITE_PCT = 25;
 
 /** En dessous, on n'a pas vu l'athlète courir assez pour lui demander de l'intensité. */
 export const SEANCES_AVANT_QUALITE = 4;
@@ -223,14 +235,20 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   }
 
   if (i.rpeHigh) { qBudget -= 1; easeReasons.push(`ressenti élevé sur ses dernières séances (RPE moyen ${i.rpeAvg}/10)`); }
-  if (i.hardTimePct != null && i.hardTimePct > 25) {
-    qBudget -= 1;
-    easeReasons.push(`${i.hardTimePct} % du temps en Z3+ (footings courus trop vite)`);
+  // ⚠️ RETIRÉ APRÈS LE PLAFOND D'ANCIENNETÉ (avis du directeur scientifique, 21/12/2026), comme la douleur : retiré avant,
+  // le plafond l'absorbait. Deux ans de pratique : 2 séances sans aucun signal, et 2 encore à 45 % du temps en Z3+.
+  let coutIntensite = 0;
+  const tropIntense = i.hardTimePct != null && i.hardTimePct > SEUIL_INTENSITE_PCT;
+  if (tropIntense) {
+    coutIntensite += 1;
+    easeReasons.push(`${i.hardTimePct} % du temps en Z3+ (${CAUSE_FR[i.causeIntensite ?? "footings"]})`);
   }
   // Prescrit vs réalisé : le décrochage sur la dernière série est le signal le plus
   // direct qu'on ait. Seuil à 10 s/km — en deçà c'est du bruit de mesure et de terrain.
   const faded = i.fadeSec != null && i.fadeSec >= 10;
-  if (faded) { qBudget -= 1; easeReasons.push(`décrochage de ${i.fadeSec} s/km sur sa dernière série (séance trop ambitieuse)`); }
+  // ⚠️ UNE SÉANCE, UNE DÉDUCTION (21/12/2026), comme la charge plus haut : quand la part d'intensité ne dépasse le
+  // seuil que par cette série, elle a déjà coûté sa séance de qualité. Le motif, lui, se dit toujours.
+  if (faded) { if (!(tropIntense && i.decrochageDejaCompte)) qBudget -= 1; easeReasons.push(`décrochage de ${i.fadeSec} s/km sur sa dernière série (séance trop ambitieuse)`); }
   // PLATEAU : stagner pendant que la charge monte ne se soigne pas avec plus de charge.
   if (i.plateau) easeReasons.push("plateau de progression malgré une charge en hausse");
   if (i.sommeilSemaine) { qBudget -= 1; easeReasons.push(MOTIF_SOMMEIL); }
@@ -239,6 +257,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   const expCap = i.runYears == null ? null : i.runYears < 1 ? 1 : i.runYears < 3 ? 2 : null;
   const expCapped = expCap != null && qBudget > expCap;
   if (expCapped) qBudget = expCap!;
+  qBudget -= coutIntensite;
   qBudget = Math.max(0, Math.min(3, qBudget));
 
   // Le plafond « passif » reste prioritaire : il n'est jamais franchi par un plancher.

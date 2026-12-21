@@ -41,6 +41,8 @@ disponible, canicule.
 
 **Variante « jours bloqués et choix sans objectif »** (21/12/2026, tous les profils, en priorité 1 et 7) : le coureur bloque des dates (`jour_bloque`, `lib/coach/joursBloques`), ou choisit « footings seulement » ou « un peu de vitesse » sans objectif. Un plan sensé : repos expliqué le jour bloqué (renforcement compris), séance déplacée ou enlevée avec ses kilomètres, jamais deux jours de marche-course de suite, jamais « ajoute un jour », au moins un footing dès qu'il y a deux séances dures. « Footings seulement » : ni qualité, ni lignes droites, ni sortie longue progressive. Preuve : `tests/jour-bloque.test.ts` (128 combinaisons). Limite connue : le tout premier test VMA reste demandé même avec « footings seulement » (règle « test d'abord »).
 
+**Variante « objectif hors de portée »** (21/12/2026, profils 2 et 8, plus un 5 km) : chrono visé à 94, 98, 100 et 106 % de la VMA sur 5 km (mêmes écarts à la part tenable sur les autres distances). Un plan sensé : séances, bloc de sortie longue, feuille de route et départ au plus à la part tenable + 2 points (`lib/coach/allureTenable`) ; un objectif plus rapide ne donne jamais une séance plus lente ; l'objectif enregistré ne change pas et la séance dit pourquoi. Absurde : 5×1 km au-dessus de la VMA ; plus de kilomètres à allure de course que la course elle-même. Couvert par `tests/allure-tenable.test.ts`.
+
 ## Ce que `@Sparring` fait à chaque passage (lundi)
 
 1. Lit `ops/memory/LESSONS_LEARNED.md`, puis `git log` depuis son dernier passage sur `src/lib/coach/`, `src/lib/ai/autoPlan.ts`, `src/lib/ai/coachContext.ts`. Rien de changé → `RAS` et arrêt.

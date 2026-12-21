@@ -27,13 +27,15 @@ import { previsionsServeur } from "@/lib/weather/meteoServeur";
 import { vmaFromPaceCurve, effectiveVma, easyPaceFromHeartRate, predictRaceSec, JOURS_TEST_VMA, EFFORT_MIN_KM, EFFORT_PART_FC_MAX } from "@/lib/running/fitness";
 import { isRun } from "@/lib/intervals/sport";
 import { summarizeCross, fmtMinutes, type CrossSummary } from "@/lib/coach/crossTraining";
-import { computeQualityBudget, MOTIF_SOMMEIL, MOTIF_VFC } from "@/lib/coach/qualityBudget";
+import { computeQualityBudget, MOTIF_SOMMEIL, MOTIF_VFC, SEUIL_INTENSITE_PCT } from "@/lib/coach/qualityBudget";
 import { avertissementsAge } from "@/lib/coach/ageDistance";
 import { etatDouble, seanceDoubleSeuil, doseDoubleSeuil, type EtatDouble } from "@/lib/coach/doubleSessions";
 import { DOUBLE_T } from "@/lib/coach/doubleSessionsI18n";
 import { warmCoolMin } from "@/lib/watch/intervals";
 import { qualitesTenablesAvecFooting } from "@/lib/coach/coutSeance";
 import { tr, nLoc, nRaw, type I18nText } from "@/lib/i18n/multi";
+import { allureDepartSec, allureRameneeSec, partVmaTenable, porteeObjectif, repsAllureCourse } from "@/lib/coach/allureTenable";
+import { causeIntensite, intensiteDueALaSerie, qualitesHonorees, zone4Dure, type CauseIntensite, type NatureSortie } from "@/lib/coach/causeIntensite";
 import type { Lang } from "@/lib/i18n/translations";
 import { MOTIF_T } from "@/lib/coach/reasonsI18n";
 import { detteSommeil, chuteVfc, ecartJours, FRAICHEUR_JOURS, jourDesNuits, nuitDegradee, nuitsRepetees, tendanceVfc, VFC_RECENTES_MIN, VFC_REFERENCE_MIN } from "@/lib/coach/recuperation";
@@ -74,7 +76,7 @@ import { arretsMemorises, memoriserArrets } from "@/lib/activities/cacheArrets";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { choixSansObjectif, datesBloquees, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import type { PausesSeance } from "@/lib/activities/pauses";
-import { qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
+import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
 import { phaseDeSemaine, specifiqueEnTete, semainesAffutage, partAffutage, allegementDuBloc } from "@/lib/coach/phase";
 import { lireSeancesVma, derniereBlessureDeclaree, derniereBlessureNonGuerie } from "@/lib/dashboard/seancesVma";
 
@@ -391,6 +393,12 @@ export type AthleteContext = {
   heatAcclim: { hotDays: number; factor: number; label: string };
   /** % du temps passé en Z3+ s'il dépasse la cible (footings trop rapides), sinon null. */
   tooMuchIntensity: number | null;
+  /** D'où vient ce temps : footings trop rapides, ou sorties rapides (`lib/coach/causeIntensite`). */
+  causeIntensite?: CauseIntensite;
+  /** `pace` : l'allure des séances à allure de course, plafonnée à sa forme (lib/coach/allureTenable). `ramenee` :
+   *  l'objectif est hors de portée et la séance le dit. `depart` : l'allure de départ le jour J quand elle est plus lente
+   *  que l'allure visée, sinon `null`. Optionnel : les contextes sérialisés avant le 21/12/2026 ne l'ont pas. */
+  allureCourse?: { pace: string | null; ramenee: boolean; depart?: string | null };
   /**
    * Les cibles de FC MESURÉES de l'athlète (`ciblesFcAthlete`) : battements envoyés à la
    * montre pour l'endurance et la récupération, et plafond au-delà duquel un footing compte
@@ -836,7 +844,14 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // le lendemain. Au-delà du haut de sa zone d'endurance + 5 bpm (`ciblesFcAthlete`), une
   // course de 20 min et plus compte comme une séance dure : 48 h avant la prochaine qualité,
   // et elle entre dans le budget de la semaine (`qualiteRecente`).
-  const isHardWk = (w: Wk) => isHardType(w.type) || (fcMaxEst != null && w.avg_hr != null && w.avg_hr >= fcMaxEst * PART_FC_DURE)
+  // ⚠️ NI LE TEMPS EN ZONE 4 (21/12/2026) : 18 km avec 17 min en zone 4 et une FC moyenne basse passaient pour faciles, et
+  // le plan posait une séance dure le lendemain. Le texte dit « elles comptent comme des séances dures » : c'est vrai.
+  const dureParFc = (w: Wk) => isHardType(w.type) || (fcMaxEst != null && w.avg_hr != null && w.avg_hr >= fcMaxEst * PART_FC_DURE)
+    || (isRun(w.sport) && footingTropIntense(w.avg_hr, w.duration_seconds, ciblesFc));
+  const estSeanceDure = (w: Wk) => isHardType(w.type) || (fcMaxEst != null && w.avg_hr != null && w.avg_hr >= fcMaxEst * PART_FC_DURE)
+    || (isRun(w.sport) && zone4Dure(Array.isArray(w.hr_zone_seconds) ? w.hr_zone_seconds as number[] : null,
+      (w.duration_seconds ?? 0) >= 75 * 60 || /trail/i.test(`${w.sport} ${w.type}`) || (w.elevation_gain_m ?? 0) >= 20 * (w.distance_km ?? Infinity)));
+  const isHardWk = (w: Wk) => estSeanceDure(w)
     || (isRun(w.sport) && footingTropIntense(w.avg_hr, w.duration_seconds, ciblesFc));
   const hardShare = recent14.length ? Math.round(recent14.filter(isHardWk).length / recent14.length * 100) : null;
   // ── LE VRAI 80/20 : en TEMPS passé par zone, pas en nombre de séances ──
@@ -859,6 +874,24 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   }, { easy: 0, hard: 0 });
   const zoneTotal = zoneTotals.easy + zoneTotals.hard;
   const hardTimePct = zonesLues.length >= 3 && zoneTotal >= 3600 ? Math.round((zoneTotals.hard / zoneTotal) * 100) : null;
+  // D'OÙ VIENT CE TEMPS (lib/coach/causeIntensite) : des footings trop rapides, des séances du plan, ou des sorties
+  // rapides en plus. Chaque qualité prescrite prend la sortie dure la plus proche ; un jour où le plan demandait un
+  // footing reste un footing, même couru en zone 4.
+  const joursDurs = recent14.filter((w) => isRun(w.sport) && isHardWk(w)).map((w) => String(w.date).slice(0, 10));
+  // La prescription d'aujourd'hui ou de demain n'excuse pas la sortie d'hier : le plan est en train de la réécrire
+  // (même règle que `qualiteRecente`). Celle d'aujourd'hui compte seulement si aujourd'hui a été couru.
+  const qualitesFaites = qualitesHonorees(coachSessions.filter(estQualitePrescrite).map((c) => String(c.date).slice(0, 10))
+    .filter((d) => (ecartJours(todayStr, d) ?? -1) >= (joursDurs.includes(todayStr) ? 0 : 1)), joursDurs, DECALAGE_TOLERE_JOURS);
+  // La sortie longue AVEC BLOC, courue comme prescrite : ni un footing trop rapide, ni une sortie en plus.
+  const longuesABloc = new Set(coachSessions.filter((c) => /long/i.test(String(c.sessionType ?? ""))
+    && Array.isArray(c.tags) && c.tags.some((t) => /sp[ée]cifique|tempo|seuil/i.test(String(t)))).map((c) => String(c.date).slice(0, 10)));
+  const facilesPrevus = new Set(coachSessions.filter((c) => /endurance|footing|long/i.test(String(c.sessionType ?? ""))).map((c) => String(c.date).slice(0, 10)));
+  const natureSortie = (w: Wk): NatureSortie => {
+    const jour = String(w.date).slice(0, 10);
+    if (isHardWk(w) && (qualitesFaites.has(jour) || longuesABloc.has(jour))) return "qualite";
+    return !facilesPrevus.has(jour) && estSeanceDure(w) ? "rapide" : "footing";
+  };
+  const causeZ3 = causeIntensite(zonesLues.map((w) => ({ zones: w.hr_zone_seconds as number[], nature: natureSortie(w) })));
 
   // Les fenêtres qui suivent sont exprimées en JOURS CIVILS, plus en nombre de lignes.
   // Mesuré le 05/09/2026 sur un compte réel : « les 14 dernières lignes » de VFC couvraient
@@ -1143,14 +1176,17 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
       const targetSpeed = objective.distanceKm / (objective.targetSeconds / 3600);
       const pctVma = Math.round((targetSpeed / vma) * 100);
       // Fraction de VMA réellement soutenable sur la distance → VMA requise pour le chrono visé.
-      const frac = objective.distanceKm <= 5 ? 93 : objective.distanceKm <= 10 ? 90 : objective.distanceKm <= 21.5 ? 85 : 80;
+      // La même table que l'allure des séances et que l'encadré (lib/coach/allureTenable) : une seule fraction de VMA.
+      const frac = Math.round(partVmaTenable(objective.distanceKm) * 100);
       const reqVma = r1(targetSpeed / (frac / 100));
-      const verdict = pctVma > frac + 4
+      const verdict = porteeObjectif(objective, vma)?.horsDePortee
         ? `⚠️ TRÈS ambitieux : ce chrono demande une VMA ~${reqVma} km/h (il est à ~${vma}${vmaIsEst ? " estimée" : ""}). Il faut un GROS travail de VMA d'ici la course, ou réviser l'objectif — sois honnête avec lui.`
         : pctVma < frac - 6
         ? "objectif confortable au vu de son niveau : il peut viser plus ambitieux."
         : "objectif cohérent avec son niveau actuel : la spécificité fera la différence.";
       objLines.push(`• Allure cible = ${pctVma} % VMA (un ${objective.distanceKm} km se court ~${frac} % VMA). ${verdict}`);
+      const tenableSec = allureRameneeSec(objective, vma);
+      if (tenableSec != null) objLines.push(`• ALLURE DES SÉANCES : ${Math.floor(tenableSec / 60)}'${String(tenableSec % 60).padStart(2, "0")}/km, le plus vite que sa forme permette aujourd'hui sur cette distance, PAS l'allure cible${porteeObjectif(objective, vma)?.horsDePortee ? " (il ne la tiendrait pas à l'entraînement). L'objectif reste enregistré : dis-le-lui clairement." : ", toute proche. L'objectif reste enregistré."}`);
       // Feuille de route concrète : combien de VMA gagner, à quel rythme, est-ce réaliste.
       if (reqVma > vma && weeksToRace && weeksToRace > 0) {
         const gain = r1(reqVma - vma);
@@ -1389,8 +1425,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // mesurée par la montre, le plafond de Karvonen n'a pas de base, et on le dit (« n/c »).
   const fcRest = restHrEff;
   const easyCeiling = fcMax != null && fcRest != null ? Math.round(fcRest + (fcMax - fcRest) * 0.78) : null;
-  const easyRuns = recent14.filter(w => w.avg_hr != null && !isHardWk(w));
-  const tooFastEasy = easyCeiling != null ? easyRuns.filter(w => (w.avg_hr ?? 0) > easyCeiling).length : 0;
+  // ⚠️ UN FOOTING TROP RAPIDE RESTE UN FOOTING (21/12/2026) : `isHardWk` le range parmi les séances dures, et il
+  // disparaissait du compte — « 0/3, excellente discipline » à côté de « tes footings sont courus trop vite ».
+  const footingTropRapide = (w: Wk) => isRun(w.sport) && isHardWk(w) && natureSortie(w) === "footing";
+  const easyRuns = recent14.filter(w => w.avg_hr != null && (!isHardWk(w) || footingTropRapide(w)));
+  const tooFastEasy = easyCeiling != null ? easyRuns.filter(w => (w.avg_hr ?? 0) > easyCeiling || footingTropRapide(w)).length : 0;
   const easyDiscipline = easyRuns.length && easyCeiling != null
     ? `${tooFastEasy}/${easyRuns.length} footings au-dessus du plafond facile (~${easyCeiling} bpm)${tooFastEasy / easyRuns.length >= 0.34 ? " ⚠️ tendance à courir TROP VITE en facile → fais-le RALENTIR (frein n°1 à la progression)" : tooFastEasy === 0 ? " ✅ excellente discipline" : " ✅ discipline correcte"}`
     : "n/c (FC ou séances manquantes)";
@@ -1446,7 +1485,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // La dernière séance dure ne suffit pas : une séance PRESCRITE et non faite ne laissait
   // aucune trace, et le plan la represcrivait chaque matin (voir `lib/coach/qualiteRecente`).
   const qualiteRecente: QualiteRecente = qualiteDesSeptJours(
-    coachSessions, workouts.filter(w => isHardWk(w)).map(w => String(w.date)), todayStr);
+    // Une longue à bloc que seul son temps en zone 4 rend dure espace la suite, sans prendre une place de qualité.
+    coachSessions, workouts.filter(w => isHardWk(w) && !(longuesABloc.has(String(w.date).slice(0, 10)) && !dureParFc(w))).map(w => String(w.date)), todayStr);
 
   // Taux d'adhérence exploitable par le code, et sa formulation lisible. Ils étaient
   // confondus dans une seule chaîne : impossible d'en tirer une décision.
@@ -1461,6 +1501,12 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // CHAQUE semaine, dosée selon le niveau, la phase ET la fraîcheur RÉELLE du jour.
   // targetPace contient déjà « /km » → on le retire avant de réafficher « .../km » (sinon « 3'18/km/km »).
   const goalPace = objective?.targetPace ? objective.targetPace.replace(/\s*\/?\s*km\s*$/i, "").trim() || null : null;
+  // ⚠️ HORS DE PORTÉE, L'ALLURE VISÉE NE FAIT PAS UNE SÉANCE (lib/coach/allureTenable) : les séances, la feuille de
+  // route et le départ de la course suivent la forme du moment. L'objectif enregistré, lui, ne bouge pas.
+  const ramenee = allureRameneeSec(objective, vma);
+  const enAllure = (sec: number) => `${Math.floor(sec / 60)}'${String(sec % 60).padStart(2, "0")}`;
+  const allureCourse = ramenee != null ? enAllure(ramenee) : goalPace;
+  const departSec = allureDepartSec(objective, vma);
   const raceShort = objective?.race ? objective.race.replace(/\s*\d{4}.*$/, "").trim() : null;
   const isShortGoal = libGoal === "5k" || libGoal === "10k" || libGoal === "semi";
   // Budget de qualité de base selon le niveau.
@@ -1873,7 +1919,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     badNight, sommeilSemaine,
     acr: load.acr, tsb: load.tsb,
     rpeHigh, rpeAvg,
-    hardTimePct, fadeSec: fade, plateau, noMaxEffort, sansIntensite, runYears,
+    hardTimePct, causeIntensite: causeZ3, fadeSec: fade,
+    decrochageDejaCompte: intensiteDueALaSerie(zonesLues.map((w) => ({ date: String(w.date), zones: w.hr_zone_seconds as number[] })), qe?.date, SEUIL_INTENSITE_PCT),
+    plateau, noMaxEffort, sansIntensite, runYears,
     weightLossMaxQuality: weightLoss ? weightLoss.rules.maxQualityPerWeek : null,
     hasObjective: !!objective, daysToRace, isShortGoal,
     apresCourse: recupMotif ? { motif: recupMotif.fr, reprise: repriseCetteSemaine } : null,
@@ -2103,8 +2151,10 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // 3. DISCIPLINE DES FOOTINGS — courir trop vite en facile bride tout le reste.
   if (hardTimePct != null && hardTimePct > 25) {
     limiters.push({ key: "discipline", severity: 80,
-      label: `la DISCIPLINE DES FOOTINGS (${hardTimePct} % du temps en Z3+)`,
-      action: "fais-le RALENTIR en facile. Tant que ses footings sont des tempos, il accumule de la fatigue sans stimulus — et sa qualité en pâtit." });
+      label: causeZ3 === "sorties" ? `TROP DE SORTIES RAPIDES (${hardTimePct} % du temps en Z3+, surtout hors de ses footings)`
+        : causeZ3 === "qualites" ? `LA PART D'INTENSITÉ (${hardTimePct} % du temps en Z3+, surtout ses séances de qualité)` : `la DISCIPLINE DES FOOTINGS (${hardTimePct} % du temps en Z3+)`,
+      action: causeZ3 === "sorties" ? "ses sorties rapides comptent déjà comme des séances dures : qu'il garde la vitesse pour celles du plan et n'en ajoute pas. Ses footings, eux, ne sont pas la cause principale."
+        : causeZ3 === "qualites" ? "ces séances sont au plan : ne les lui reproche pas. Du volume facile en plus rééquilibre la répartition, pas une séance dure de plus." : "fais-le RALENTIR en facile. Tant que ses footings sont des tempos, il accumule de la fatigue sans stimulus — et sa qualité en pâtit." });
   }
   // 4. EXÉCUTION — décrocher sur ses séries signe une prescription mal calibrée.
   if (fade != null && fade >= 12) {
@@ -2350,12 +2400,17 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   ]));
   // Le nom de la course est un NOM PROPRE : il n'est jamais traduit. Seul son
   // remplaçant quand l'athlète n'a pas d'objectif l'est (« objectif » / « goal » / …).
-  const nomCourse = (l: Lang) => raceShort ?? QUALITE_T[l].objectif;
-  const qSpec = quali("Spécifique", goalPace ? pickT<(l: Lang) => string>([
-    (l) => QUALITE_T[l].spec1km(nomCourse(l), prog(5), goalPace),
-    (l) => QUALITE_T[l].spec1500(nomCourse(l), prog(3), goalPace),
-    (l) => QUALITE_T[l].spec2km(nomCourse(l), prog(2), goalPace),
-    (l) => QUALITE_T[l].spec3km(nomCourse(l), goalPace),
+  // Allure ramenée à la forme du moment : la séance porte la DISTANCE, pas le nom de l'objectif (« Allure
+  // spécifique sub 40 : … à 4'20/km » se contredirait).
+  const nomCourse = (l: Lang) => ramenee != null && objective ? `${nLoc(r1(objective.distanceKm), l, Number.isInteger(r1(objective.distanceKm)) ? 0 : 1)} km` : raceShort ?? QUALITE_T[l].objectif;
+  const dose = (base: number, repKm: number) => repsAllureCourse(prog(base), repKm, objective?.distanceKm ?? 0, weeklyRef);
+  const spec1km = (l: Lang) => QUALITE_T[l].spec1km(nomCourse(l), dose(5, 1) ?? 2, allureCourse ?? "?");
+  const qSpec = quali("Spécifique", allureCourse ? pickT<(l: Lang) => string>([
+    // Une dose bornée par la course et la semaine (`repsAllureCourse`) ; un format trop gros laisse la place au 1 km.
+    spec1km,
+    dose(3, 1.5) ? (l) => QUALITE_T[l].spec1500(nomCourse(l), dose(3, 1.5)!, allureCourse) : spec1km,
+    dose(2, 2) ? (l) => QUALITE_T[l].spec2km(nomCourse(l), dose(2, 2)!, allureCourse) : spec1km,
+    repsAllureCourse(2, 3, objective?.distanceKm ?? 0, weeklyRef) ? (l) => QUALITE_T[l].spec3km(nomCourse(l), allureCourse) : spec1km,
   ]) : (l) => QUALITE_T[l].specSansAllure);
   const qCote = quali("VMA", pickT<(l: Lang) => string>([
     (l) => QUALITE_T[l].cotesCourtes(prog(8)),
@@ -2363,11 +2418,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     (l) => QUALITE_T[l].cotesLongues(prog(4)),
     (l) => QUALITE_T[l].cotesDescente,
   ]));
-  const qMara = quali("Spécifique", goalPace ? pickT<(l: Lang) => string>([
-    (l) => QUALITE_T[l].maraBloc20(goalPace),
-    (l) => QUALITE_T[l].maraBloc15(goalPace),
-    (l) => QUALITE_T[l].maraFinish(goalPace),
-    (l) => QUALITE_T[l].maraBlocLong(goalPace),
+  const qMara = quali("Spécifique", allureCourse ? pickT<(l: Lang) => string>([
+    (l) => QUALITE_T[l].maraBloc20(allureCourse),
+    (l) => QUALITE_T[l].maraBloc15(allureCourse),
+    (l) => QUALITE_T[l].maraFinish(allureCourse),
+    (l) => QUALITE_T[l].maraBlocLong(allureCourse),
   ]) : (l) => QUALITE_T[l].maraSansAllure);
   let menu: QualitySession[];
   if (libGoal === "5k" || libGoal === "10k") menu = [qVMA, qSpec, qSeuil];
@@ -2464,7 +2519,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const bikeLong = String((p as Record<string, unknown> | null)?.long_run_mode ?? "run") === "bike";
   const longRunNote = bikeLong
     ? `1 SORTIE LONGUE EN VÉLO (cross-training) À LA PLACE de la sortie longue en course — même durée/volume aérobie (FC Z2, allure conversationnelle), SANS impact pour limiter le risque blessure (choix de l'athlète, comme beaucoup de pros). Pas d'allure /km (pilotée à la FC). ${(libGoal === "marathon" || libGoal === "trail" || libGoal === "ultra") ? "Garde au moins 1 sortie longue EN COURSE par mois pour la spécificité (impact, terrain)." : ""}`.trim()
-    : `1 sortie longue facile en Z2${(phase.startsWith("SPÉ") || phase.startsWith("AFFÛ") || libGoal === "marathon") && goalPace ? ` avec un bloc à ${goalPace}/km` : ""}`;
+    : `1 sortie longue facile en Z2${(phase.startsWith("SPÉ") || phase.startsWith("AFFÛ") || libGoal === "marathon") && allureCourse ? ` avec un bloc à ${allureCourse}/km` : ""}`;
 
   // Une FONCTION des séances retenues, pas un texte figé ici : le plan peut encore retirer la séance dure plus
   // bas (reprise d'un long arrêt sans sortie longue, `footingsSeuls`) ; dans ce cas seulement, l'invite dit aussi que la semaine est sans sortie longue (la règle de 6 à 28 jours hors long arrêt n'est pas touchée), et l'invite
@@ -2668,7 +2723,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
         : marcheArret ? FOCUS_MARCHE_SORTIE
         : ph === "Base" ? "Volume aérobie + pose de vitesse"
         : ph === "Développement" ? "VMA & seuil — montée en charge"
-        : ph === "Spécifique" ? `Allure course${goalPace ? ` (${goalPace}/km)` : ""} + endurance spécifique`
+        : ph === "Spécifique" ? `Allure course${allureCourse ? ` (${allureCourse}/km)` : ""} + endurance spécifique`
         : wkUntil <= 1 ? "Fraîcheur — repos, rappels d'allure" : "Volume −, on garde l'intensité (fraîcheur jour J)";
       // Une course B ou C de la semaine se lit dans la feuille de route, comme dans le plan.
       const cs = courseDeLaSemaine(i);
@@ -2804,11 +2859,11 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     // Sous cadre de santé, aucun verdict de chrono : la course se court comme son cadre le dit (« un gros bloc
     // de VMA » à un coureur cardiaque, @HeadCoach, 20/11/2026).
     if (vma && objective.targetSeconds > 0 && !cadre) {
-      const needKmh = objective.distanceKm / (objective.targetSeconds / 3600);
-      const pctVma = needKmh / vma;
-      // Un marathon se court ~80 % de VMA, un semi ~85 %, un 10 km ~90 %.
-      const usual = objective.distanceKm > 30 ? 0.80 : objective.distanceKm > 15 ? 0.85 : objective.distanceKm > 6 ? 0.90 : 0.93;
-      if (pctVma > usual + 0.06) {
+      // La même règle que l'allure des séances (`allureCourse`) : l'encadré et le plan ne peuvent plus se contredire.
+      const usual = partVmaTenable(objective.distanceKm);
+      const portee = porteeObjectif(objective, vma);
+      const pctVma = portee?.part ?? 0;
+      if (portee?.horsDePortee) {
         out.push(`⚠️ CHRONO TRÈS AMBITIEUX : ${objective.targetTime} sur ${frNum(objective.distanceKm, 1)} km demande de tenir ${Math.round(pctVma * 100)} % de ta VMA, alors qu'on tient environ ${Math.round(usual * 100)} % sur cette distance. Au potentiel actuel (VMA ~${frNum(vma, 1)}), la projection est plutôt ${predict(objective.distanceKm, usual * 100)}. Objectif à retravailler, ou gros bloc de VMA d'ici là.`);
       }
     }
@@ -3413,13 +3468,14 @@ ${bestLine ? `- 🏅 MEILLEURS EFFORTS RÉELS (42 j) : ${bestLine}\n` : ""}${lim
   // Sans chrono visé (course A du calendrier : `targetSeconds` à 0), aucun découpage : il
   // s'écrivait « premier km à 0'00 », une allure inventée (@Sparring, 09/11/2026).
   if (!objective || daysToRace == null || daysToRace < 0 || daysToRace > 35 || !(objective.targetSeconds > 0) || !(objective.distanceKm > 0)) return "";
-  const goalSec = objective.targetSeconds / objective.distanceKm;      // s/km visés
+  // s/km visés, ou le départ adouci quand l'objectif dépasse sa forme (`allureDepartSec`).
+  const goalSec = departSec ?? objective.targetSeconds / objective.distanceKm;
   const fmt = (sc: number) => `${Math.floor(Math.round(sc) / 60)}'${String((Math.round(sc) % 60)).padStart(2, "0")}`;
   // Négative split : partir 2-3 % au-dessus de l'allure cible et finir en dessous. C'est
   // la stratégie qui produit le plus de records personnels, et la plus dure à tenir sans
   // l'avoir répétée — d'où la simulation à l'entraînement.
   const k1 = fmt(goalSec * 1.025), kMid = fmt(goalSec), kEnd = fmt(goalSec * 0.985);
-  return `- 🏁 PLAN DE COURSE (J-${daysToRace}) : cible ${objective.targetTime} sur ${objective.distanceKm} km = ${kMid}/km. `
+  return `- 🏁 PLAN DE COURSE (J-${daysToRace}) : ${departSec != null ? `le chrono visé (${objective.targetTime}) demande plus que ce qu'il tient aujourd'hui sur cette distance, il part à une allure plus proche de sa forme : ${kMid}/km` : `cible ${objective.targetTime} sur ${objective.distanceKm} km = ${kMid}/km`}. `
     + `Découpage à lui donner : premier km à ${k1} (JAMAIS plus vite — le km de trop payé au départ coûte le double à l'arrivée), `
     + `corps de course à ${kMid}, dernier tiers à ${kEnd} s'il en a sous le pied. `
     + `Départ en négative split : c'est ce qui produit le plus de records, et ça se RÉPÈTE à l'entraînement — `
@@ -3440,7 +3496,7 @@ ${lacune ? `- ⚠️ TROU DE DONNÉES : ${lacune.jours} jours SANS AUCUNE trace 
 - ⏱️ Dernière séance DURE réellement effectuée : ${lastHardDaysAgo == null ? "aucune trace récente" : lastHardDaysAgo === 0 ? "AUJOURD'HUI ⚠️ → pas de deuxième séance dure aujourd'hui ni demain" : `il y a ${lastHardDaysAgo} j`}${lastHardDaysAgo != null && lastHardDaysAgo * 24 < hardGapH ? ` ⚠️ moins de ${hardGapH} h se sont écoulées : la prochaine qualité doit attendre.` : ""}${qualiteRecente.manquees.length ? `\n- ⏭️ QUALITÉ PRESCRITE ET NON FAITE (7 derniers jours) : ${qualiteRecente.manquees.join(", ")} — elle compte dans la semaine et NE SE RATTRAPE PAS : ne la re-propose pas le lendemain.` : ""}${skippedWeekdays.length ? `\n- 🚫 JOURS SYSTÉMATIQUEMENT RATÉS : ${skippedWeekdays.map(d => ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"][d]).join(", ")} — prescrits plusieurs fois, jamais courus. Ne t'obstine pas : place-y du repos ou rien, et redistribue ailleurs.` : ""}
 - Repos : dernière séance il y a ${daysSinceLast ?? "?"} j · ${restDays7} j sans courir sur les 7 derniers${daysSinceLast != null && daysSinceLast >= 3 ? " ⚠️ reprise après coupure : redémarre en douceur, pas de grosse séance d'emblée" : ""}
 - CTL ${Math.round(load.ctl)} (forme) · ATL ${Math.round(load.atl)} (fatigue) · TSB ${Math.round(load.tsb)} (fraîcheur) · ratio aigu:chronique ${r1(load.acr)}${load.acr > 1.5 ? " ⚠️ élevé (risque)" : ""}
-- Répartition d'intensité 14j : ${hardTimePct != null ? `**${hardTimePct} % du TEMPS passé en Z3+** (mesure réelle par zone FC — c'est CE chiffre qui compte, cible ≤ 20 %)${hardTimePct > 25 ? " ⚠️ trop d'intensité : il court ses footings trop vite ou empile les séances dures" : hardTimePct < 8 ? " ⚠️ presque aucune intensité : il ne progressera pas sans qualité" : " ✅ polarisation correcte"}` : `${hardShare ?? "?"} % de SÉANCES qualité (approximation : le temps par zone n'est pas encore remonté par sa montre)`}
+- Répartition d'intensité 14j : ${hardTimePct != null ? `**${hardTimePct} % du TEMPS passé en Z3+** (mesure réelle par zone FC — c'est CE chiffre qui compte, cible ≤ 20 %)${hardTimePct > 25 ? " ⚠️ trop d'intensité : " + (causeZ3 === "sorties" ? "elle vient surtout de ses sorties rapides, pas de ses footings" : causeZ3 === "qualites" ? "elle vient surtout des séances de qualité de son plan" : "il court ses footings trop vite") : hardTimePct < 8 ? " ⚠️ presque aucune intensité : il ne progressera pas sans qualité" : " ✅ polarisation correcte"}` : `${hardShare ?? "?"} % de SÉANCES qualité (approximation : le temps par zone n'est pas encore remonté par sa montre)`}
 - 5 dernières séances : ${last5.join(" | ") || "aucune"}${(() => { const g = workouts.slice(0, 10).filter(w => w.gap_min_km != null && (w.elevation_gain_m ?? 0) > 150); return g.length ? `\n- ⛰️ ALLURE AJUSTÉE AU DÉNIVELÉ (GAP) sur ses sorties vallonnées : ${g.slice(0, 3).map(w => `${String(w.date).slice(5, 10)} ${w.gap_min_km}/km (D+${w.elevation_gain_m})`).join(" · ")} — juge sa performance là-dessus, PAS sur l'allure brute qui ne veut rien dire en montée.` : ""; })()}
 ${pains.length ? `- ⚠️ DOULEUR(S) SIGNALÉE(S) par l'athlète (zone précise) : ${pains.join(", ")} → ADAPTE les prochaines séances à CETTE zone (voir consigne sécurité).` : ""}${fbNotes.length ? `\n- 🗣️ Notes récentes de l'athlète (ressenti/douleur — LIS-LES et tiens-en compte) : ${fbNotes.map(n => `« ${n} »`).join(" ; ")}` : ""}${lastRpe != null ? `\n- Dernier ressenti d'effort (RPE) : ${lastRpe}/10${rpeAvg != null ? ` · moyenne des 3 derniers : ${rpeAvg}/10${rpeHigh ? " ⚠️ il trouve ses séances dures de façon RÉPÉTÉE — le ressenti précède souvent la VFC, allège avant que ça ne casse" : ""}` : ""}` : ""}
 
@@ -3637,7 +3693,10 @@ ${catalog}`;
     altitude: { elevationM, lossPct: altLoss },
     warmCool,
     heatAcclim,
-    tooMuchIntensity: hardTimePct != null && hardTimePct > 25 ? hardTimePct : null,
+    tooMuchIntensity: hardTimePct != null && hardTimePct > SEUIL_INTENSITE_PCT ? hardTimePct : null,
+    causeIntensite: causeZ3,
+    allureCourse: { pace: allureCourse, ramenee: ramenee != null && porteeObjectif(objective, vma)?.horsDePortee === true,
+      depart: departSec != null ? enAllure(departSec) : null },
     ciblesFc,
     hillyTraining: elevWeek >= 400 || terr.paceMeaningless || preferenceDenivele(p?.elevation_pref) === "specialiste",
     thresholdPace,
