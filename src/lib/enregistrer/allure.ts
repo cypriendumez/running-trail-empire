@@ -31,13 +31,13 @@ export type EtatAllure = { vitesses: Mesure[]; ancres: Ancre[]; metres: number; 
 export const ALLURE_INITIALE: EtatAllure = { vitesses: [], ancres: [], metres: 0, dernier: null };
 
 /** Un point de plus, avec le verdict du filtre de distance (`avancerGps`). */
-export function suivreAllure(e: EtatAllure, p: PointGps, pas: Pas): EtatAllure {
+export function suivreAllure(e: EtatAllure, p: PointGps, pas: Pas, pointeMps = VITESSE_MAX_MPS): EtatAllure {
   // Un point imprécis, absurde ou en retard ne dit rien de l'allure.
   if (pas.motif === "imprecis" || pas.motif === "saut" || pas.motif === "horloge") return e;
   // La position a sauté (tunnel, véhicule) : les mesures d'avant ne parlent plus d'ici.
   const base = pas.motif === "reancre" || pas.motif === "premier" ? { ...ALLURE_INITIALE, metres: e.metres } : e;
   const metres = base.metres + pas.metres;
-  const v = typeof p.speed === "number" && Number.isFinite(p.speed) && p.speed >= 0 && p.speed <= VITESSE_MAX_MPS
+  const v = typeof p.speed === "number" && Number.isFinite(p.speed) && p.speed >= 0 && p.speed <= pointeMps
     && (p.accuracy == null || p.accuracy <= PRECISION_MAX_M) ? p.speed : null;
   return {
     metres,

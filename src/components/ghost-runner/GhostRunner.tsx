@@ -28,6 +28,8 @@ import dynamic from "next/dynamic";
 const CarteDirect = dynamic(() => import("./CarteDirect").then((m) => m.CarteDirect), { ssr: false });
 import { prendreVerrou, courseAilleurs, type VerrouCourse } from "@/lib/courses/verrouCourse";
 import { sauverEnCours, lireEnCours, effacerEnCours, mettreEnAttente, vautEnregistrement, INTERVALLE_SAUVEGARDE_MS, type CourseEnCours } from "@/lib/courses/horsLigne";
+import { PROFILS_SPORT, CLE_SPORT, sportEnregistre, type SportEnregistre } from "@/lib/enregistrer/sports";
+import { ChoixSport } from "./ChoixSport";
 import { fermerCanal } from "@/lib/courses/canalPartage";
 import { avancer, intensite, idPartage, traceADiffuser, lienSuivi, lienSms, messageAlerte, messageDepart, type EtatVeille } from "@/lib/courses/veille";
 import { createClient } from "@/lib/supabase/client";
@@ -275,7 +277,20 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // jamais présenté comme une mesure (aucune zone ni prédiction ne s'affiche alors).
   const [targetTime, setTargetTime] = useState(() => (vmaEff != null ? Math.round((10 / (vmaEff * PCT_VMA_DEPART)) * 3600) : 3600)); // seconds
   const [elevation, setElevation] = useState(0);
-  const [targetMode, setTargetMode] = useState<"pace" | "hr">("pace");
+  /** Le sport enregistré (21/12/2026, « course, vélo, trail… »). Le dernier choisi revient ; l'ordinateur n'enregistre pas. */
+  const [sportVoulu, setSportVoulu] = useState<SportEnregistre>("course");
+  useEffect(() => { try { setSportVoulu(sportEnregistre(localStorage.getItem(CLE_SPORT))); } catch { /* stockage refusé */ } }, []);
+  const sport: SportEnregistre = ordinateur === true ? "course" : sportVoulu;
+  const profilSport = PROFILS_SPORT[sport];
+  /** Figé au départ, comme `libreRef`. */
+  const sportRef = useRef<SportEnregistre>("course");
+  const choisirSport = (s: SportEnregistre) => {
+    setSportVoulu(s); setSeanceChargee(null);
+    try { localStorage.setItem(CLE_SPORT, s); } catch { /* vaut pour cette visite */ }
+  };
+  const [cibleVoulue, setTargetMode] = useState<"pace" | "hr">("pace");
+  // ⚠️ À vélo, en marche, en rando : ni allure cible, ni zone. Celles du coach viennent de sa VMA de COUREUR.
+  const targetMode = profilSport.objectif ? cibleVoulue : "pace";
   /**
    * ── COURSE LIBRE (Cyprien, 23/09/2026) ────────────────────────────────────
    * « Il faut aussi permettre au client de courir à l'allure qu'il veut ou la fréquence
@@ -288,7 +303,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
    * la cible à la voix, et on arrête quand on veut — ce qui n'était jouable que depuis que
    * le bouton « Arrêter » enregistre vraiment la course.
    */
-  const [libre, setLibre] = useState(false);
+  const [libreVoulu, setLibre] = useState(false);
+  const libre = libreVoulu || !profilSport.objectif;
   // Sur ordinateur, pas de mode « Libre » (rien à envoyer à la montre) : souris branchée en
   // plein réglage libre → retour à l'objectif, que l'envoi peut porter.
   useEffect(() => { if (ordinateur === true && libre && phase === "setup") setLibre(false); }, [ordinateur, libre, phase]);
@@ -407,6 +423,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // Charge une séance prescrite par le coach dans le pacer (allure OU fréquence cardiaque),
   // pour pouvoir la faire SANS montre, guidé à la voix.
   const applyCoachSession = (s: CoachSess) => {
+    if (!profilSport.objectif) choisirSport("course"); // une séance du plan se court
     const text = `${s.title} ${s.detail} ${(s.tags || []).join(" ")}`.toLowerCase();
     const vmaLoc = vmaEff;
     const pm = text.match(/(\d)\s*['h:]\s*(\d{2})\s*\/?\s*km/) || text.match(/[àa]\s*(\d)\s*['h:]\s*(\d{2})/);
@@ -506,10 +523,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       return;
     }
     effacerEnCours(st, demarreeA);
-    if (session) toast.error(d["t.session"], { duration: 10000 }); else toast.info(d["t.queued"], { duration: 8000 });
+    if (session) toast.error(d["t.session"], { duration: 10000 }); else toast.info(d[PROFILS_SPORT[corps.sport].sport === "run" ? "t.queued" : "t.queuedSortie"], { duration: 8000 });
   }
   /** Envoie une course terminée ; sans réseau, la met en file d'attente sur le téléphone. */
-  async function envoyerCourse(corps: { title: string; distanceKm: number; durationSeconds: number; track?: [number, number][]; temps?: number[]; type: string; date?: string }, demarreeA: number) {
+  async function envoyerCourse(corps: { title: string; distanceKm: number; durationSeconds: number; track?: [number, number][]; temps?: number[]; type: string; sport: SportEnregistre; date?: string }, demarreeA: number) {
     const st = typeof localStorage !== "undefined" ? localStorage : null;
     // ⚠️ HORS LIGNE, ON N'ESSAIE MÊME PAS : la course va directement dans la file, et
     // `FileAttenteCourses` (layout) l'enverra dès que le réseau revient.
@@ -522,7 +539,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
         // Un réseau à une barre peut ne jamais répondre : au bout de 25 s, la course va dans la file.
         signal: AbortSignal.timeout?.(25_000) });
       const j = await r.json().catch(() => ({}));
-      if (r.ok && j.ok) { effacerEnCours(st, demarreeA); toast.success(d["t.saved"], { duration: 5000 }); return; }
+      if (r.ok && j.ok) { effacerEnCours(st, demarreeA); toast.success(d[PROFILS_SPORT[corps.sport].sport === "run" ? "t.saved" : "t.savedSortie"], { duration: 5000 }); return; }
       // Refusée par le serveur (course invalide) : on le dit, on ne met pas en file — une
       // course refusée trois fois de suite y resterait pour rien.
       // Le texte vient de NOS libellés (5 langues), pas du message français de la route.
@@ -667,6 +684,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     const v = verrouRef.current;
     try { await enregistrerCourse(finalSec); } finally { rendreCourse(v); }
   }
+  /** « Course 8 km », « Vélo 32 km » : le sport se lit dans l'historique. */
+  function titreSortie(s: SportEnregistre, km: number) {
+    const n = Math.round(km * 10) / 10;
+    return s === "course" ? tg("runTitle", { km: n }) : tg("sport.sortie", { s: d[`sport.${s}`], km: n });
+  }
   async function enregistrerCourse(finalSec: number) {
     if (kmRef.current < 0.1 || finalSec < 30) {
       effacerEnCours(typeof localStorage !== "undefined" ? localStorage : null, demarreeARef.current);
@@ -680,11 +702,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       // la séance du jour de RÉCEPTION à Paris : une sortie à 23 h gardée hors ligne et envoyée le
       // lendemain matin tombait le lendemain, et un coureur à Montréal changeait de jour à 18 h.
       date: jourCivil(demarreeARef.current || Date.now(), fuseau) || undefined,
-      title: tg("runTitle", { km: Math.round(kmRef.current * 10) / 10 }),
+      title: titreSortie(sportRef.current, kmRef.current),
       distanceKm: kmRef.current, durationSeconds: finalSec,
       track: trackRef.current.length > 1 ? trackRef.current : undefined,
       temps: trackRef.current.length > 1 ? tempsRef.current : undefined,
-      type: "easy",
+      type: PROFILS_SPORT[sportRef.current].type, sport: sportRef.current,
     }, demarreeARef.current);
   }
 
@@ -718,10 +740,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     // ⚠️ EN LIBRE, PERSONNE NE JALONNE LA COURSE : sans points de passage, la voix se
     // tairait tout le long. On annonce donc chaque kilomètre entier avec l'allure tenue.
     if (libreRef.current) {
-      const entier = Math.floor(km);
+      const p = PROFILS_SPORT[sportRef.current], entier = Math.floor(km / p.voixKm) * p.voixKm;
       if (entier > dernierKmDitRef.current) {
         dernierKmDitRef.current = entier;
-        if (audioEnabled) speak(tg("sp.kmLibre", { km: entier, p: formatPace(allureKm) }));
+        if (audioEnabled && allureKm > 0) speak(p.enKmh ? tg("sp.kmVitesse", { km: entier, v: fmtNombre(60 / allureKm, lang, 1) }) : tg("sp.kmLibre", { km: entier, p: formatPace(allureKm) }));
       }
     }
     let changed = false;
@@ -802,7 +824,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     setGpsAccuracy(accuracy ?? null);
     dernierePosRef.current = { lat: latitude, lng: longitude };
     if (pausedRef.current) { lastPosRef.current = ETAT_INITIAL; allureRef.current = ALLURE_INITIALE; return; }
-    const t = pos.time;
+    const t = pos.time, pointe = PROFILS_SPORT[sportRef.current].pointeMps;
     // L'heure du GPS a-t-elle reculé avec celle du téléphone ? Sinon l'ancre reste juste : on n'y touche pas.
     const ancre = lastPosRef.current.ancre;
     if (reculRef.current > 0 && ancre) {
@@ -814,16 +836,16 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     }
     // Au feu rouge, le chrono s'arrête seul. Une séance à la FC se court à la DURÉE : elle n'est pas coupée.
     if (pauseAutoVoulueRef.current && sessionKindRef.current === "pace") {
-      const suite = suivrePauseAuto(pauseAutoRef.current, pos, Date.now());
+      const suite = suivrePauseAuto(pauseAutoRef.current, pos, Date.now(), pointe);
       pauseAutoRef.current = suite.etat;
       if (suite.evenement) appliquerPauseAuto(suite.evenement);
       // Arrêté : la dérive du GPS ne compte pas. L'ancre reste, le premier pas repart d'elle.
       if (suite.etat.enPause) { montrerPosition(latitude, longitude); return; }
     }
     // Le filtre (précision, dérive à l'arrêt, sauts impossibles) vit dans `lib/enregistrer/gps`.
-    const pas = avancerGps(lastPosRef.current, pos);
+    const pas = avancerGps(lastPosRef.current, pos, pointe);
     lastPosRef.current = pas.etat;
-    allureRef.current = suivreAllure(allureRef.current, pos, pas);
+    allureRef.current = suivreAllure(allureRef.current, pos, pas, pointe);
     setCurrentPace(allureMinKm(vitesseDirecte(allureRef.current, t)));
     if (pas.motif === "compte") {
       tempsRef.current.push(Math.round((t - origineGpsRef.current) / 1000)); trackRef.current.push([latitude, longitude]); // trace le parcours réel (carte + historique)
@@ -835,7 +857,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
         derniereSauvegardeRef.current = t;
         sauverEnCours(typeof localStorage !== "undefined" ? localStorage : null, {
           demarreeA: demarreeARef.current, elapsedSec: elapsedRef.current, km: kmRef.current,
-          elevation, track: trackRef.current, temps: tempsRef.current, misAJourA: t,
+          elevation, track: trackRef.current, temps: tempsRef.current, misAJourA: t, sport: sportRef.current,
         });
       }
     } else if (pas.motif === "premier" && trackRef.current.length === 0) {
@@ -944,7 +966,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     // Sans FC max, une zone n'a pas de battements : on bascule en libre au lieu d'inventer.
     if (!libre && refsFc.max == null) { setLibre(true); return; }
     sessionKindRef.current = "hr"; setSessionKind("hr");
-    libreRef.current = libre; dernierKmDitRef.current = 0;
+    libreRef.current = libre; sportRef.current = sport; dernierKmDitRef.current = 0;
     cpsRef.current = []; setCheckpoints([]);
     elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = ETAT_INITIAL; oublierPauseAuto();
     trackRef.current = []; tempsRef.current = []; hrSumRef.current = 0; hrNRef.current = 0; hrOutRef.current = 0; lastHrCueRef.current = 0;
@@ -1017,7 +1039,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   function startSession() {
     if (intervalRef.current !== null) return; // double appui : une seule course, un seul lien de suivi
     sessionKindRef.current = "pace"; setSessionKind("pace");
-    libreRef.current = libre; dernierKmDitRef.current = 0;
+    libreRef.current = libre; sportRef.current = sport; dernierKmDitRef.current = 0;
     const cps = buildCheckpoints();
     cpsRef.current = cps;
     setCheckpoints(cps);
@@ -1039,7 +1061,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     // n'ont rien configuré.
     if (!idp) toast.error(d["veille.partageImpossible"]);
     else if (typeof window !== "undefined") setDepartPret(lienSuivi(window.location.origin, idp));
-    speak(libre ? tg("sp.startLibre", { p: formatPace(paceLibre) }) : tg("sp.start", { t: formatTime(targetTime), p: formatPace(targetPace) }));
+    speak(!profilSport.objectif ? d["sp.startSport"] : libre ? tg("sp.startLibre", { p: formatPace(paceLibre) }) : tg("sp.start", { t: formatTime(targetTime), p: formatPace(targetPace) }));
 
     // Le GPS du téléphone. Sans lui, le chrono seul : aucune distance n'est inventée.
     const natif = gpsNatifDisponible();
@@ -1392,8 +1414,18 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // Avant le départ il montre ce qu'on s'apprête à faire ; pendant la course, ce qu'on
   // fait. TROIS COLONNES, jamais plus : au-delà, plus rien ne se lit en courant.
   const dureeTotale = durationMin * 60;
+  // À vélo on lit des km/h, à pied des minutes au kilomètre.
+  const vitesseLue = (minKm: number) => (!(minKm > 0) ? "—" : profilSport.enKmh ? fmtNombre(60 / minKm, lang, 1) : formatPace(minKm));
+  const uniteVitesse = profilSport.enKmh ? "km/h" : "/km";
+  const libActuelle = profilSport.enKmh ? d["vit.actuelle"] : d["lv.curPace"];
   const chiffresCarte: { l: string; v: string; u?: string }[] =
-    phase === "setup" && libre
+    phase === "setup" && !profilSport.objectif
+      ? [
+          { l: d["lv.time"], v: formatTime(0) },
+          { l: d["lb.dist"], v: fmtNombre(0, lang, 2), u: "km" },
+          { l: libActuelle, v: "—", u: uniteVitesse },
+        ]
+      : phase === "setup" && libre
       ? targetMode === "hr"
         ? [
             { l: d["sm.target"], v: `${Math.min(fcLo, fcHi)}–${Math.max(fcLo, fcHi)}`, u: "bpm" },
@@ -1426,12 +1458,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
         : [
             { l: d["lv.time"], v: formatTime(elapsed) },
             { l: d["lb.dist"], v: fmtNombre(currentKm, lang, 2), u: "km" },
-            { l: d["lv.curPace"], v: currentPace > 0 ? formatPace(currentPace) : "—", u: "/km" },
+            { l: libActuelle, v: vitesseLue(currentPace), u: uniteVitesse },
           ];
   const titreCarte = seanceChargee
     ?? (phase === "setup"
       // « Objectif », pas « Allure » : le bouton du dessous dit déjà le mode (revue du 29/11/2026).
-      ? (libre ? d["md.libre"] : d["md.objectif"])
+      ? (!profilSport.objectif ? d[`sport.${sport}`] : libre ? d["md.libre"] : d["md.objectif"])
       : d["hero"]);
 
   // ⚠️ DÉFINIES UNE FOIS, RENDUES À DEUX ENDROITS. Leur place change avec l'écran (en
@@ -1664,14 +1696,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       </div>
       <div className="grid w-full max-w-md grid-cols-2 gap-6">
         <div>
-          <div className={chiffreMoyen} style={{ color: accentAllure }}>{currentPace > 0 ? formatPace(currentPace) : "—"}</div>
-          <div className={legende}>{d["lv.curPace"]} (/km)</div>
+          <div className={chiffreMoyen} style={{ color: accentAllure }}>{vitesseLue(currentPace)}</div>
+          <div className={legende}>{libActuelle} ({uniteVitesse})</div>
         </div>
         {/* En libre, rien n'est visé : l'allure moyenne, qui se mesure, au lieu d'une cible. */}
         {libreCourse ? (
           <div>
-            <div className={chiffreMoyen}>{currentKm > 0.05 ? formatPace(elapsed / 60 / currentKm) : "—"}</div>
-            <div className={legende}>{d["lv.avgPace"]} (/km)</div>
+            <div className={chiffreMoyen}>{currentKm > 0.05 ? vitesseLue(elapsed / 60 / currentKm) : "—"}</div>
+            <div className={legende}>{profilSport.enKmh ? d["vit.moyenne"] : d["lv.avgPace"]} ({uniteVitesse})</div>
           </div>
         ) : (
           <div>
@@ -1907,10 +1939,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             <div className="pointer-events-auto rounded-t-[28px] bg-white px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-10px_30px_-18px_rgba(9,9,11,0.45)]">
               <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-zinc-200" aria-hidden />
               {phase === "setup" ? (
+                <>
+                <ChoixSport sport={sport} onChoix={choisirSport} d={d} />
                 <div className="mx-auto flex max-w-md items-start justify-around">
-                  <ActionCarte label={targetMode === "hr" ? d["md.hr"] : d["md.pace"]} coche onClick={() => setTargetMode(targetMode === "hr" ? "pace" : "hr")}>
+                  {!profilSport.objectif ? <span className="w-24" aria-hidden /> : <ActionCarte label={targetMode === "hr" ? d["md.hr"] : d["md.pace"]} coche onClick={() => setTargetMode(targetMode === "hr" ? "pace" : "hr")}>
                     {targetMode === "hr" ? <Heart className="h-6 w-6 text-rose-500" /> : <Zap className="h-6 w-6 text-emerald-600" />}
-                  </ActionCarte>
+                  </ActionCarte>}
                   <GrosBouton label={d["start"]} teinte="emerald" onClick={() => (targetMode === "hr" ? startHrSession() : startSession())}>
                     <Play className="h-8 w-8 translate-x-0.5" fill="currentColor" />
                   </GrosBouton>
@@ -1918,6 +1952,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                     <SlidersHorizontal className="h-6 w-6 text-zinc-600" />
                   </ActionCarte>
                 </div>
+                </>
               ) : boutonsCourse}
             </div>
           </div>
@@ -1998,7 +2033,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             {courseRetrouvee && (
               <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
                 <p className="min-w-0 flex-1 text-sm font-medium text-amber-900">
-                  {tg("t.recovered", { km: Math.round(courseRetrouvee.km * 10) / 10, t: formatTime(courseRetrouvee.elapsedSec) })}
+                  {tg(PROFILS_SPORT[sportEnregistre(courseRetrouvee.sport)].sport === "run" ? "t.recovered" : "t.recoveredSortie", { km: Math.round(courseRetrouvee.km * 10) / 10, t: formatTime(courseRetrouvee.elapsedSec) })}
                 </p>
                 <div className="flex gap-2">
                   <button
@@ -2007,9 +2042,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                       // Déjà enregistrée depuis un autre onglet : pas deux fois.
                       if (demarreeARef.current === 0 && !lireEnCours(localStorage)) { toast.info(d["t.ailleurs"], { duration: 8000 }); return; }
                       await envoyerCourse({
-                        title: tg("runTitle", { km: Math.round(c.km * 10) / 10 }), distanceKm: c.km, durationSeconds: c.elapsedSec,
+                        title: titreSortie(sportEnregistre(c.sport), c.km), distanceKm: c.km, durationSeconds: c.elapsedSec,
                         date: jourCivil(c.demarreeA || c.misAJourA || Date.now(), fuseau) || undefined,
-                        track: c.track.length > 1 ? c.track : undefined, temps: c.track.length > 1 ? c.temps : undefined, type: "easy",
+                        track: c.track.length > 1 ? c.track : undefined, temps: c.track.length > 1 ? c.temps : undefined, type: PROFILS_SPORT[sportEnregistre(c.sport)].type, sport: sportEnregistre(c.sport),
                       }, c.demarreeA);
                     }}
                     className="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white"
@@ -2063,18 +2098,18 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             {/* Ce que fait l'écran, dit d'abord (06/12/2026) : on arrivait au milieu de chiffres. */}
             <div className="mb-4">
               <h1 className="text-xl font-semibold text-zinc-900">{d["pg.titre"]}</h1>
-              <p className="mt-0.5 text-sm text-zinc-500">{d["pg.sous"]}</p>
+              <p className="mt-0.5 text-sm text-zinc-500">{profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>
             </div>
 
             {/* Choix de la cible : allure ou fréquence cardiaque */}
-            <div className="mb-4 flex gap-1 p-1 bg-zinc-100 rounded-2xl w-fit">
+            {profilSport.objectif && <div className="mb-4 flex gap-1 p-1 bg-zinc-100 rounded-2xl w-fit">
               {([["pace", Zap, d["md.pace"]], ["hr", Heart, d["md.hr"]]] as const).map(([m, Icon, l]) => (
                 <button key={m} onClick={() => setTargetMode(m)}
                   className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${targetMode === m ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700"}`}>
                   <Icon className={`h-4 w-4 ${targetMode === m ? (m === "hr" ? "text-rose-500" : "text-emerald-600") : ""}`} /> {l}
                 </button>
               ))}
-            </div>
+            </div>}
 
             {/* ══ OBJECTIF OU LIBRE ═════════════════════════════════════════════════
                 L'écran n'offrait que des objectifs : une distance ET un temps en allure,
@@ -2083,7 +2118,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             {/* ⚠️ PAS SUR ORDINATEUR (Cyprien, 29/11/2026) : « Libre » n'y mène à rien — pas
                 d'objectif à envoyer à la montre, pas de « Démarrer ». Avec un seul choix
                 restant, le sélecteur entier disparaît. */}
-            {ordinateur !== true && (
+            {ordinateur !== true && profilSport.objectif && (
             <div className={`mb-4 flex flex-wrap items-center gap-3 ${CACHE_SUR_ORDINATEUR}`}>
               <div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">
                 {([[false, d["md.objectif"]], [true, d["md.libre"]]] as const).map(([v, l]) => (
@@ -2101,7 +2136,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             </div>
             )}
 
-            {targetMode === "pace" && libre ? (
+            {!profilSport.objectif ? null : targetMode === "pace" && libre ? (
             /* ── ALLURE LIBRE : une seule chose à régler, l'allure ── */
             <div className="mb-6 rounded-2xl border border-emerald-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_18px_40px_-26px_rgba(16,24,40,0.2)]">
               <div className="flex items-center justify-between">
@@ -2346,7 +2381,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
 
             {/* Summary — bandeau émeraude (langage du dashboard) */}
             <div className="relative overflow-hidden rounded-2xl p-5 text-white shadow-[0_1px_2px_rgba(0,0,0,0.06)] flex flex-wrap items-center justify-between gap-4 mb-6" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
-              {libre ? (
+              {!profilSport.objectif ? (
+                <div className="text-2xl font-semibold">{d[`sport.${sport}`]}</div>
+              ) : libre ? (
                 <div className="flex items-center gap-6 sm:gap-8">
                   {targetMode === "pace"
                     ? <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.pace"]}</div><div className="text-2xl font-semibold">{formatPace(paceLibre)} /km</div></div>
@@ -2370,7 +2407,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                 {/* ⚠️ RIEN À ENVOYER À LA MONTRE EN LIBRE : une séance planifiée chez
                     intervals.icu a besoin d'une distance ou d'une durée. Plutôt que de
                     fabriquer un objectif que l'athlète n'a pas donné, on le dit. */}
-                {libre ? (
+                {!profilSport.objectif ? null : libre ? (
                   <p className="max-w-[16rem] text-[11px] leading-snug text-emerald-100/80">{d["libre.montre"]}</p>
                 ) : (
                 <button

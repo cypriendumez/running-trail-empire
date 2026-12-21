@@ -59,13 +59,13 @@ export type EvenementPause = { type: "pause" | "reprise"; a: number };
 const m = (a: Lieu, b: Lieu) => haversineM(a.lat, a.lng, b.lat, b.lng);
 
 /** Un point de plus, reçu à `recuA` (horloge du téléphone). */
-export function suivrePauseAuto(e: EtatPauseAuto, p: PointGps, recuA: number): { etat: EtatPauseAuto; evenement: EvenementPause | null } {
+export function suivrePauseAuto(e: EtatPauseAuto, p: PointGps, recuA: number, pointeMps = VITESSE_MAX_MPS): { etat: EtatPauseAuto; evenement: EvenementPause | null } {
   if (![p.lat, p.lng, p.time].every(Number.isFinite) || (p.accuracy != null && p.accuracy > PRECISION_MAX_M)
     || (e.dernier != null && p.time <= e.dernier)) return { etat: e, evenement: null };
   const ici: Lieu = { lat: p.lat, lng: p.lng, t: p.time };
   // Le plus petit retard observé : un paquet de points livré en retard ne dérègle pas l'horloge.
   const ecart = Math.min(e.ecart ?? Infinity, recuA - p.time);
-  const lue = typeof p.speed === "number" && Number.isFinite(p.speed) && p.speed >= 0 && p.speed <= VITESSE_MAX_MPS ? p.speed : null;
+  const lue = typeof p.speed === "number" && Number.isFinite(p.speed) && p.speed >= 0 && p.speed <= pointeMps ? p.speed : null;
   const mesure = e.mesure || (lue ?? 0) >= VITESSE_REPRISE_MPS;
   const v = mesure ? lue : null; // un « 0 » d'une puce qui n'a jamais rien mesuré ne dit rien
   const lent = v != null && v < VITESSE_IMMOBILE_MPS;

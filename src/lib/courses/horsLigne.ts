@@ -17,6 +17,8 @@
  * ⚠️ Le stockage peut LEVER (navigation privée, quota) : chaque accès est enveloppé, une
  * course ne doit jamais faire planter l'écran qui l'enregistre.
  */
+import type { SportEnregistre } from "@/lib/enregistrer/sports";
+
 /** Un point du tracé, tel que l'écran « Enregistrer » le tient : [latitude, longitude]. */
 export type PointTrace = [number, number];
 
@@ -29,6 +31,8 @@ export type CourseEnCours = {
   /** L'heure de chaque point (secondes), même longueur que `track`. Absent des courses d'avant le 21/12/2026. */
   temps?: number[];
   misAJourA: number;
+  /** Absent des sorties d'avant le 21/12/2026 : la course. */
+  sport?: SportEnregistre;
 };
 
 export type CourseEnAttente = {
@@ -36,7 +40,7 @@ export type CourseEnAttente = {
   creeeA: number;
   corps: {
     title: string; distanceKm: number; durationSeconds: number;
-    elevationGain?: number; track?: PointTrace[]; temps?: number[]; type: string;
+    elevationGain?: number; track?: PointTrace[]; temps?: number[]; type: string; sport?: SportEnregistre;
     /** Jour du DÉPART (AAAA-MM-JJ, fuseau du coureur) : une course envoyée le lendemain garde son jour. */
     date?: string;
   };

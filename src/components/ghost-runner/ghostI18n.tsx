@@ -9,6 +9,8 @@ export function fillG(s: string, p?: Record<string, string | number>): string {
 
 export const GX: Record<string, Record<string, string>> = {
   fr: {
+    // Le sport enregistré (21/12/2026).
+    "sport.titre": "Sport", "sport.course": "Course", "sport.trail": "Trail", "sport.velo": "Vélo", "sport.marche": "Marche", "sport.rando": "Rando", "sport.sortie": "{s} {km} km", "vit.actuelle": "Vitesse actuelle", "vit.moyenne": "Vitesse moyenne", "sport.sans": "Rien à régler : appuie sur « Démarrer ». Pacevo mesure ta distance, ton temps et ta vitesse.", "sp.startSport": "C'est parti !", "sp.kmVitesse": "{km} kilomètres. {v} kilomètres à l'heure.", "t.savedSortie": "Sortie enregistrée dans ton historique", "t.queuedSortie": "Pas de réseau : sortie gardée sur ton téléphone, elle partira dès que le réseau revient.", "t.recoveredSortie": "Sortie non terminée retrouvée : {km} km en {t}",
     "veille.copier": "Copier le lien",
     "veille.titre": "Veille de sécurité", "veille.limite": "Pendant la séance, écran allumé et Pacevo à l'écran : un choc suivi d'une immobilité te demande si tu vas bien. Écran verrouillé, le téléphone met l'application en pause et la veille s'arrête — c'est la détection d'incident de ta montre qui prend le relais.",
     "veille.active": "Veille active", "veille.indispo": "Ton téléphone ne donne pas accès à ses capteurs de mouvement : la veille ne peut pas fonctionner ici.",
@@ -86,6 +88,8 @@ export const GX: Record<string, Record<string, string>> = {
     "sp.start": "Départ ! Objectif : {t}. Allure cible : {p} au kilomètre.", "sp.pause": "Pause.", "sp.resume": "Reprise.",
   },
   en: {
+    // Le sport enregistré (21/12/2026).
+    "sport.titre": "Sport", "sport.course": "Run", "sport.trail": "Trail", "sport.velo": "Ride", "sport.marche": "Walk", "sport.rando": "Hike", "sport.sortie": "{s} {km} km", "vit.actuelle": "Current speed", "vit.moyenne": "Average speed", "sport.sans": "Nothing to set up: hit “Start”. Pacevo measures your distance, time and speed.", "sp.startSport": "Off you go!", "sp.kmVitesse": "{km} kilometres. {v} kilometres per hour.", "t.savedSortie": "Activity saved to your history", "t.queuedSortie": "No network: activity kept on your phone, it will upload as soon as you are back online.", "t.recoveredSortie": "Unfinished activity found: {km} km in {t}",
     "veille.copier": "Copy the link",
     "veille.titre": "Safety watch", "veille.limite": "During the session, screen on and Pacevo in front: a shock followed by stillness asks whether you are OK. Once the screen locks, the phone pauses the app and the watch stops — your sports watch's incident detection takes over.",
     "veille.active": "Watch active", "veille.indispo": "Your phone doesn't give access to its motion sensors: the watch can't run here.",
@@ -158,6 +162,8 @@ export const GX: Record<string, Record<string, string>> = {
     "sp.start": "Go! Goal: {t}. Target pace: {p} per kilometre.", "sp.pause": "Pause.", "sp.resume": "Resuming.",
   },
   de: {
+    // Le sport enregistré (21/12/2026).
+    "sport.titre": "Sportart", "sport.course": "Lauf", "sport.trail": "Trail", "sport.velo": "Rad", "sport.marche": "Gehen", "sport.rando": "Wandern", "sport.sortie": "{s} {km} km", "vit.actuelle": "Aktuelles Tempo", "vit.moyenne": "Durchschnittstempo", "sport.sans": "Nichts einzustellen: Tippe auf „Start“. Pacevo misst Distanz, Zeit und Geschwindigkeit.", "sp.startSport": "Los geht's!", "sp.kmVitesse": "{km} Kilometer. {v} Kilometer pro Stunde.", "t.savedSortie": "Aktivität in deinem Verlauf gespeichert", "t.queuedSortie": "Kein Netz: Aktivität auf dem Handy gespeichert, sie wird gesendet, sobald du wieder online bist.", "t.recoveredSortie": "Unvollendete Aktivität gefunden: {km} km in {t}",
     "veille.copier": "Link kopieren",
     "veille.titre": "Sicherheitswache", "veille.limite": "Während der Einheit, Bildschirm an und Pacevo im Vordergrund: Auf einen Stoß mit anschließender Reglosigkeit folgt die Frage, ob alles in Ordnung ist. Sobald der Bildschirm sperrt, pausiert das Telefon die App und die Wache endet — dann übernimmt die Unfallerkennung deiner Uhr.",
     "veille.active": "Wache aktiv", "veille.indispo": "Dein Telefon gibt keinen Zugriff auf die Bewegungssensoren: Die Wache kann hier nicht laufen.",
@@ -230,6 +236,8 @@ export const GX: Record<string, Record<string, string>> = {
     "sp.start": "Los! Ziel: {t}. Zielpace: {p} pro Kilometer.", "sp.pause": "Pause.", "sp.resume": "Weiter.",
   },
   es: {
+    // Le sport enregistré (21/12/2026).
+    "sport.titre": "Deporte", "sport.course": "Carrera", "sport.trail": "Trail", "sport.velo": "Bici", "sport.marche": "Caminar", "sport.rando": "Senderismo", "sport.sortie": "{s} {km} km", "vit.actuelle": "Velocidad actual", "vit.moyenne": "Velocidad media", "sport.sans": "Nada que ajustar: pulsa «Empezar». Pacevo mide tu distancia, tu tiempo y tu velocidad.", "sp.startSport": "¡En marcha!", "sp.kmVitesse": "{km} kilómetros. {v} kilómetros por hora.", "t.savedSortie": "Actividad guardada en tu historial", "t.queuedSortie": "Sin red: actividad guardada en tu móvil, se enviará en cuanto vuelva la conexión.", "t.recoveredSortie": "Actividad sin terminar encontrada: {km} km en {t}",
     "veille.copier": "Copiar el enlace",
     "veille.titre": "Vigilancia de seguridad", "veille.limite": "Durante la sesión, con la pantalla encendida y Pacevo en primer plano: un golpe seguido de inmovilidad te pregunta si estás bien. Al bloquearse la pantalla, el teléfono pausa la aplicación y la vigilancia se detiene — toma el relevo la detección de incidentes de tu reloj.",
     "veille.active": "Vigilancia activa", "veille.indispo": "Tu teléfono no da acceso a sus sensores de movimiento: la vigilancia no puede funcionar aquí.",
@@ -302,6 +310,8 @@ export const GX: Record<string, Record<string, string>> = {
     "sp.start": "¡Vamos! Objetivo: {t}. Ritmo objetivo: {p} por kilómetro.", "sp.pause": "Pausa.", "sp.resume": "Reanudamos.",
   },
   pt: {
+    // Le sport enregistré (21/12/2026).
+    "sport.titre": "Desporto", "sport.course": "Corrida", "sport.trail": "Trail", "sport.velo": "Bicicleta", "sport.marche": "Marcha", "sport.rando": "Caminhada", "sport.sortie": "{s} {km} km", "vit.actuelle": "Velocidade atual", "vit.moyenne": "Velocidade média", "sport.sans": "Nada para ajustar: toca em «Começar». A Pacevo mede a tua distância, o teu tempo e a tua velocidade.", "sp.startSport": "Partida!", "sp.kmVitesse": "{km} quilómetros. {v} quilómetros por hora.", "t.savedSortie": "Atividade guardada no teu histórico", "t.queuedSortie": "Sem rede: atividade guardada no teu telemóvel, será enviada assim que a ligação voltar.", "t.recoveredSortie": "Atividade por terminar encontrada: {km} km em {t}",
     "veille.copier": "Copiar a ligação",
     "veille.titre": "Vigilância de segurança", "veille.limite": "Durante a sessão, com o ecrã ligado e a Pacevo em primeiro plano: um choque seguido de imobilidade pergunta-te se estás bem. Quando o ecrã bloqueia, o telemóvel suspende a aplicação e a vigilância para — passa a valer a deteção de incidentes do teu relógio.",
     "veille.active": "Vigilância ativa", "veille.indispo": "O teu telemóvel não dá acesso aos sensores de movimento: a vigilância não pode funcionar aqui.",

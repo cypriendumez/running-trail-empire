@@ -20,6 +20,9 @@ export type PwaBloc = {
   offlineBody: string;
   offlineRetry: string;
   /** Les pages gardées sur le téléphone. */
+  /** Pendant l'essai, puis s'il échoue. */
+  offlineTrying: string;
+  offlineNoLuck: string;
   offlineStill: string;
   offlineRun: string;
   offlineHome: string;
@@ -46,7 +49,9 @@ export const PWA_I18N: Record<string, PwaBloc> = {
     offlineBody: "Vérifie ta connexion. Ton plan et tes données reviennent dès que tu es reconnecté.",
     offlineRetry: "Réessayer",
     offlineStill: "Disponible sans réseau :",
-    offlineRun: "Enregistrer une course",
+    offlineRun: "Enregistrer une activité",
+    offlineTrying: "Connexion…",
+    offlineNoLuck: "Toujours pas de réseau. Pacevo se relance tout seul dès qu'il revient.",
     offlineHome: "Accueil",
     offlineCalendar: "Calendrier",
     pushTitle: "Reste prévenu",
@@ -68,7 +73,9 @@ export const PWA_I18N: Record<string, PwaBloc> = {
     offlineBody: "Check your connection. Your plan and data come back as soon as you're reconnected.",
     offlineRetry: "Try again",
     offlineStill: "Available offline:",
-    offlineRun: "Record a run",
+    offlineRun: "Record an activity",
+    offlineTrying: "Connecting…",
+    offlineNoLuck: "Still no network. Pacevo restarts by itself as soon as it's back.",
     offlineHome: "Home",
     offlineCalendar: "Calendar",
     pushTitle: "Stay in the loop",
@@ -90,7 +97,9 @@ export const PWA_I18N: Record<string, PwaBloc> = {
     offlineBody: "Prüfe deine Verbindung. Dein Plan und deine Daten sind zurück, sobald du wieder verbunden bist.",
     offlineRetry: "Erneut versuchen",
     offlineStill: "Ohne Netz verfügbar:",
-    offlineRun: "Lauf aufzeichnen",
+    offlineRun: "Aktivität aufzeichnen",
+    offlineTrying: "Verbinde…",
+    offlineNoLuck: "Noch kein Netz. Pacevo startet von selbst, sobald es wieder da ist.",
     offlineHome: "Start",
     offlineCalendar: "Kalender",
     pushTitle: "Bleib informiert",
@@ -112,7 +121,9 @@ export const PWA_I18N: Record<string, PwaBloc> = {
     offlineBody: "Revisa tu conexión. Tu plan y tus datos vuelven en cuanto te reconectes.",
     offlineRetry: "Reintentar",
     offlineStill: "Disponible sin conexión:",
-    offlineRun: "Grabar una carrera",
+    offlineRun: "Grabar una actividad",
+    offlineTrying: "Conectando…",
+    offlineNoLuck: "Sigue sin haber red. Pacevo se reinicia solo en cuanto vuelva.",
     offlineHome: "Inicio",
     offlineCalendar: "Calendario",
     pushTitle: "Mantente al día",
@@ -134,7 +145,9 @@ export const PWA_I18N: Record<string, PwaBloc> = {
     offlineBody: "Verifica a tua ligação. O teu plano e os teus dados voltam assim que te reconectares.",
     offlineRetry: "Tentar de novo",
     offlineStill: "Disponível sem rede:",
-    offlineRun: "Gravar uma corrida",
+    offlineRun: "Gravar uma atividade",
+    offlineTrying: "A ligar…",
+    offlineNoLuck: "Ainda sem rede. A Pacevo reinicia sozinha assim que a rede voltar.",
     offlineHome: "Início",
     offlineCalendar: "Calendário",
     pushTitle: "Fica a par",

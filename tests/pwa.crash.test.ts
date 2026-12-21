@@ -159,7 +159,7 @@ for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
 }
 const offline = sansCommentaires(readFileSync("src/app/offline/page.tsx", "utf8"));
 if (!/PWA_I18N/.test(offline)) fail("la page hors-ligne n'est pas traduite (PWA_I18N)");
-if (!/window\.location\.reload/.test(offline)) fail("la page hors-ligne n'a pas de bouton « réessayer »");
+if (!/<a id="reessayer" href="\/dashboard"/.test(offline)) fail("la page hors-ligne n'a pas de bouton « réessayer » qui marche sans JavaScript");
 t += 2;
 console.log(`  ✓ textes : ${t} contrôles (5 langues × ${CLES.length} clés, page hors-ligne)`);
 
