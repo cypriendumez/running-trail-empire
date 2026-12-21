@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildAthleteContext, type AthleteContext } from "../src/lib/ai/coachContext";
-import { buildWeekPlan } from "../src/lib/ai/autoPlan";
+import { buildWeekPlan, kmSortieLonguePosee } from "../src/lib/ai/autoPlan";
 import { computeQualityBudget, coupeSortieLongue } from "../src/lib/coach/qualityBudget";
 import { picSortieLongueCourte, referenceFacileKm } from "../src/lib/coach/sortieLongueCourte";
 import { PLAN_T } from "../src/lib/ai/planI18n";
@@ -165,6 +165,7 @@ async function main() {
       const km = Number(l.tags.map((g) => g.match(/^(\d+(?:[.,]\d+)?) km$/)?.[1]).find(Boolean)?.replace(",", ".") ?? NaN);
       assert.ok(Number.isFinite(km), `montage : aucune étiquette de kilomètres (${l.tags.join(", ")})`);
       const arretee = !c.weekPlan.eased && km < c.volume.longRunKm;
+      assert.equal(kmSortieLonguePosee(buildWeekPlan(c)), km, `J-${dans} : le calendrier ne lit pas la séance posée`);
       assert.equal(l.why.includes(PLAN_T.fr.longGardeFooting.trim()), arretee, `J-${dans}, ${kmS} km × ${jours} : ${km} km pour ${c.volume.longRunKm}, phrase ${!arretee ? "en trop" : "absente"}`);
     }
   });
@@ -193,6 +194,17 @@ async function main() {
     assert.ok(memesDures >= N / 20, `montage : ${memesDures} allongées à séances dures égales, où le total se compare`);
     assert.ok(allongees >= N / 10, `montage : ${allongees} sorties longues allongées sur ${N}`);
     assert.deepEqual(ecarts.slice(0, 8), [], `${ecarts.length} écart(s) sur ${N}`);
+  });
+
+  await test("le calendrier annonce la sortie longue posée, pas celle du contexte d'avant la garde", async () => {
+    const src = readFileSync("src/lib/ai/autoCoach.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const ligne = src.match(/^\s*longRunKm:[^\n]*(?:\n\s*:[^\n]*)*/m)?.[0] ?? "";
+    assert.match(ligne, /kmSortieLonguePosee\(week\)/, `le calendrier ne lit pas la séance posée : ${ligne}`);
+    // Le scénario du directeur scientifique : 4 km × 7 jours, une sortie facile de 24 km avant-hier, un 5 km dans 40 jours.
+    const c = await contexte({ ...CINQ, dans: 40 }, semaines(4, 7, { 2: { ...LONGUE16, distance_km: 24, duration_seconds: 7200 } }));
+    const l = longue(c)!;
+    assert.ok(l.tags.includes(`${kmSortieLonguePosee(buildWeekPlan(c))} km`), `étiquette ${l.tags.join(", ")}`);
+    assert.equal(kmSortieLonguePosee([]), null);
   });
 
   await test("le cas d'origine : 35 % de la semaine, aucune coupe, aucun bloc, même budget de qualité", async () => {

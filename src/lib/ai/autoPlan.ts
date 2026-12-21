@@ -121,6 +121,17 @@ function kmAndTime(km: number, pace: string | null, lang: Lang): string {
  * Le jour J est ensuite écrasé par le verdict de fraîcheur : feu rouge = pas
  * d'intensité, quoi qu'il ait été planifié.
  */
+/**
+ * Les kilomètres de la sortie longue POSÉE, lus sur son étiquette canonique (« 14 km »), ou `null` sans sortie longue.
+ * Un chiffre affiché ailleurs (calendrier) se lit ici, jamais sur `ctx.volume.longRunKm` : le plan peut encore
+ * l'arrêter plus court (garde du dernier footing, 21/12/2026 ; le calendrier annonçait 16 km pour une séance de 14).
+ */
+export function kmSortieLonguePosee(week: readonly PlanDay[]): number | null {
+  const km = week.filter((d) => d.type === "Sortie longue")
+    .map((d) => d.tags.map((t) => /^(\d+(?:[.,]\d+)?) km$/.exec(t)?.[1]).find(Boolean)).find(Boolean);
+  return km ? Number(km.replace(",", ".")) : null;
+}
+
 export function buildWeekPlan(ctx: AthleteContext, today = new Date()): PlanDay[] {
   return planALaSensation(ctx, buildWeekPlanBrut(ctx, today));
 }
