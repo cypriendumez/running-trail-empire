@@ -1,6 +1,11 @@
 /**
  * L'OFFRE FONDATEUR DE LA LISTE D'ATTENTE — une seule source, facile à changer.
  *
+ * ⚠️ RETIRÉE DE LA PAGE LE 21/12/2026 (décision de Cyprien) : plus aucun texte public ne
+ * l'annonce. La constante reste parce que la promesse tient pour ceux qui l'ont lue :
+ * les inscrits à la liste d'attente AVANT le 21/12/2026 et les 4 premiers clients à qui
+ * l'e-mail du 19/11/2026 l'a promise. Le coupon Stripe du lancement doit les couvrir.
+ *
  * ⚠️ LA REMISE VIT DANS STRIPE, PAS ICI (décidé le 18/12/2026). La page de paiement accepte les
  * codes promo (`allow_promotion_codes`, route `/api/stripe/checkout`) : la remise fondateur est un
  * CODE PROMO Stripe, comme la remise étudiante, et le webhook la reprend dans l'e-mail de
