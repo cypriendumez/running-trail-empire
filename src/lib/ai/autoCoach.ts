@@ -11,7 +11,7 @@ import { lignesRetireesParDouleur, lignesRetireesParReprise } from "@/lib/coach/
 import { duretePrevue, ecartJours, porteeNuitTardive } from "@/lib/coach/recuperation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
-import { buildWeekPlan, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
+import { buildWeekPlan, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { estQualitePrescrite } from "@/lib/coach/qualiteRecente";
@@ -851,7 +851,9 @@ export async function autoCoachForUser(
     nextWeekQuality: ctx.macroPlan[1]?.quality ?? [],
     targetKm: ctx.volume.targetKm,
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
-    longRunKm: ctx.joursBloques?.length && !week.some((d) => d.type === "Sortie longue") ? 0 : longueLoinPosee ? ctx.volume.longueLoin?.km ?? ctx.volume.longRunKm : ctx.volume.longRunKm,
+    // Et sa distance se lit sur la séance posée : le plan peut l'arrêter plus court que le contexte (garde du footing).
+    longRunKm: ctx.joursBloques?.length && !week.some((d) => d.type === "Sortie longue") ? 0
+      : kmSortieLonguePosee(week) ?? (longueLoinPosee ? ctx.volume.longueLoin?.km ?? ctx.volume.longRunKm : ctx.volume.longRunKm),
     // Avertissements de réalisme : ils ne vivaient que dans le prompt de l'IA, donc
     // l'athlète ne les voyait jamais sur son calendrier.
     warnings: ctx.objectiveWarnings.slice(0, 3),

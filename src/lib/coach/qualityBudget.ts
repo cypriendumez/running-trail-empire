@@ -111,6 +111,22 @@ export type QualityBudgetInput = {
   repriseArret?: { max: 0 | 1 } | null;
 };
 
+/**
+ * La nature d'un motif d'allègement. La sortie longue n'est raccourcie que par ceux qui disent une FATIGUE
+ * (`coupeSortieLongue`) : trop de vitesse retire de la vitesse, pas de l'endurance (avis du directeur scientifique,
+ * 21/12/2026). Raccourcir la sortie facile pour un excès de vitesse augmentait encore la part d'intensité.
+ */
+export type NatureAllegement = "historique" | "douleur" | "vfc" | "charge" | "ressenti" | "intensite" | "decrochage"
+  | "plateau" | "sommeil" | "course" | "kine";
+
+/** Les motifs de vitesse : ils retirent une séance de qualité, jamais des kilomètres faciles. */
+export const MOTIFS_VITESSE: ReadonlySet<NatureAllegement> = new Set(["intensite", "decrochage"]);
+
+/** Les natures qui raccourcissent la sortie longue. */
+export function coupeSortieLongue(natures: readonly NatureAllegement[]): NatureAllegement[] {
+  return natures.filter((n) => !MOTIFS_VITESSE.has(n));
+}
+
 export type QualityBudget = {
   /** Nombre de séances de qualité retenues pour la semaine. */
   qBudget: number;
@@ -120,6 +136,8 @@ export type QualityBudget = {
   structuralQBudget: number;
   /** Motifs d'allègement, en français, affichés à l'athlète ET envoyés à l'IA. */
   easeReasons: string[];
+  /** La nature de chaque motif de `easeReasons`, dans le même ordre. */
+  naturesAllegement: NatureAllegement[];
   /** Le passif de coureur a-t-il plafonné la qualité (message différent : limite
    *  structurelle, pas allègement passager) ? */
   expCapped: boolean;
@@ -169,6 +187,9 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   const structuralQBudget = Math.max(1, Math.min(3, qBudget));
 
   const easeReasons: string[] = [];
+  const naturesAllegement: NatureAllegement[] = [];
+  /** Un motif d'allègement et sa nature, toujours ensemble. */
+  const allege = (nature: NatureAllegement, motif: string) => { easeReasons.push(motif); naturesAllegement.push(nature); };
   const r1 = (n: number) => Math.round(n * 10) / 10;
   const frNum = (n: number, d = 0) =>
     n.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−");
@@ -179,7 +200,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   // Résultat constaté sur un profil vide : SÉANCE DE VMA DÈS LE PREMIER JOUR.
   if (i.noHistory) {
     qBudget = 0;
-    easeReasons.push("aucun historique d'entraînement : semaine d'observation avant toute intensité");
+    allege("historique", "aucun historique d'entraînement : semaine d'observation avant toute intensité");
   }
   // ── HISTORIQUE MINCE : ON MONTE PROGRESSIVEMENT ────────────────────────────
   // `noHistory` ne couvre que le compte VIDE. Constaté sur un profil réel avec TROIS
@@ -193,13 +214,13 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
     const plafond = vues < SEANCES_AVANT_QUALITE ? 0 : 1;
     if (qBudget > plafond) {
       qBudget = plafond;
-      easeReasons.push(plafond === 0
+      allege("historique", plafond === 0
         ? `seulement ${vues} séance(s) observée(s) en 4 semaines : on regarde avant d'ajouter de l'intensité`
         : `${vues} séances observées en 4 semaines : une seule séance de qualité tant que la régularité n'est pas établie`);
     }
   }
-  if (i.pains.length) { qBudget -= 1; easeReasons.push("douleur signalée"); }
-  if (i.hrvDown) { qBudget -= 1; easeReasons.push(MOTIF_VFC); }
+  if (i.pains.length) { qBudget -= 1; allege("douleur", "douleur signalée"); }
+  if (i.hrvDown) { qBudget -= 1; allege("vfc", MOTIF_VFC); }
 
   // ── CHARGE : UN SEUL SIGNAL, UNE SEULE DÉDUCTION ─────────────────────────────
   // Ratio aigu:chronique et TSB décrivent le même phénomène par deux bouts. Les
@@ -230,28 +251,28 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
       ].filter(Boolean).join(", "))));
     } else {
       qBudget -= 1;
-      easeReasons.push(`charge récente très supérieure à la charge de fond (${parts.join(", ")})`);
+      allege("charge", `charge récente très supérieure à la charge de fond (${parts.join(", ")})`);
     }
   }
 
-  if (i.rpeHigh) { qBudget -= 1; easeReasons.push(`ressenti élevé sur ses dernières séances (RPE moyen ${i.rpeAvg}/10)`); }
+  if (i.rpeHigh) { qBudget -= 1; allege("ressenti", `ressenti élevé sur ses dernières séances (RPE moyen ${i.rpeAvg}/10)`); }
   // ⚠️ RETIRÉ APRÈS LE PLAFOND D'ANCIENNETÉ (avis du directeur scientifique, 21/12/2026), comme la douleur : retiré avant,
   // le plafond l'absorbait. Deux ans de pratique : 2 séances sans aucun signal, et 2 encore à 45 % du temps en Z3+.
   let coutIntensite = 0;
   const tropIntense = i.hardTimePct != null && i.hardTimePct > SEUIL_INTENSITE_PCT;
   if (tropIntense) {
     coutIntensite += 1;
-    easeReasons.push(`${i.hardTimePct} % du temps en Z3+ (${CAUSE_FR[i.causeIntensite ?? "footings"]})`);
+    allege("intensite", `${i.hardTimePct} % du temps en Z3+ (${CAUSE_FR[i.causeIntensite ?? "footings"]})`);
   }
   // Prescrit vs réalisé : le décrochage sur la dernière série est le signal le plus
   // direct qu'on ait. Seuil à 10 s/km — en deçà c'est du bruit de mesure et de terrain.
   const faded = i.fadeSec != null && i.fadeSec >= 10;
   // ⚠️ UNE SÉANCE, UNE DÉDUCTION (21/12/2026), comme la charge plus haut : quand la part d'intensité ne dépasse le
   // seuil que par cette série, elle a déjà coûté sa séance de qualité. Le motif, lui, se dit toujours.
-  if (faded) { if (!(tropIntense && i.decrochageDejaCompte)) qBudget -= 1; easeReasons.push(`décrochage de ${i.fadeSec} s/km sur sa dernière série (séance trop ambitieuse)`); }
+  if (faded) { if (!(tropIntense && i.decrochageDejaCompte)) qBudget -= 1; allege("decrochage", `décrochage de ${i.fadeSec} s/km sur sa dernière série (séance trop ambitieuse)`); }
   // PLATEAU : stagner pendant que la charge monte ne se soigne pas avec plus de charge.
-  if (i.plateau) easeReasons.push("plateau de progression malgré une charge en hausse");
-  if (i.sommeilSemaine) { qBudget -= 1; easeReasons.push(MOTIF_SOMMEIL); }
+  if (i.plateau) allege("plateau", "plateau de progression malgré une charge en hausse");
+  if (i.sommeilSemaine) { qBudget -= 1; allege("sommeil", MOTIF_SOMMEIL); }
 
   // Le PASSIF plafonne la qualité : un cardio de confirmé sur des tendons de 8 mois = blessure.
   const expCap = i.runYears == null ? null : i.runYears < 1 ? 1 : i.runYears < 3 ? 2 : null;
@@ -292,7 +313,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   // rien : un budget déjà à zéro (VFC, douleur) y reste.
   if (i.apresCourse) {
     qBudget = i.apresCourse.reprise ? Math.min(qBudget, 1) : 0;
-    easeReasons.push(i.apresCourse.motif);
+    allege("course", i.apresCourse.motif);
   }
   // MARCHE-COURSE : qui ne court pas encore 30 minutes d'affilée n'a rien à faire d'une
   // séance de VMA ou de seuil. En dernier, comme la récupération : aucun plancher ne la relève.
@@ -312,7 +333,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   // aucun plancher ne le relève. Une durée maximale par sortie exclut aussi la qualité : un
   // seuil ou une VMA, échauffement et retour au calme compris, n'y tiendrait pas.
   if (i.consignesKine) {
-    easeReasons.push(i.consignesKine.motif);
+    allege("kine", i.consignesKine.motif);
     if (i.consignesKine.sansQualite) qBudget = 0;
   }
 
@@ -339,6 +360,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
     qBudget,
     structuralQBudget,
     easeReasons,
+    naturesAllegement,
     expCapped,
     expCap,
     // « Sauvée par le plancher » ne vaut que si un allègement était en cours : sans

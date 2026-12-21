@@ -120,6 +120,10 @@ export type TextesPlan = {
   longDetail: (echauff: number, corps: string, allureFacile: string, calme: number, notes: string) => string;
   longWhyRaccourcie: (km: string, prevu: string, motif: string) => string;
   longWhy: (km: string) => string;
+  /** Sortie longue d'un objectif court ramenée sous la plus longue sortie récente (lib/coach/sortieLongueCourte). */
+  longPartSemaine: string;
+  /** Sortie longue arrêtée pour laisser un footing facile dans la semaine (autoPlan, garde du footing). */
+  longGardeFooting: string;
 
   // ── Qualité ─────────────────────────────────────────────────────────────────
   qualiteTitreVMA: string;
@@ -247,7 +251,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     noteAffutage: " ⚠️ Semaine d'AFFÛTAGE : on réduit le volume, pas l'intensité.",
     noteAllegee: " ⚠️ Semaine ALLÉGÉE : c'est maintenant que le corps assimile le travail des 3 semaines précédentes.",
     noteCross: (p, l) => ` (dont ${p} % venant d'un autre sport : ${l})`,
-    motifDefaut: "signaux de fatigue",
+    motifDefaut: "semaine allégée",
 
     courseTitre: (c) => (c ? `🏁 ${c}` : "🏁 Jour de course"),
     courseDetail: (a) => `Échauffement 15 à 20 min progressif + 3 à 4 lignes droites, terminé 10 min avant le départ.${a ? ` Pars à ${a}/km — surtout PAS plus vite sur les 2 premiers kilomètres, c'est l'erreur qui coûte le plus cher.` : ""} Retour au calme 10 min en trottinant.`,
@@ -305,8 +309,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longProgWhy: "Finir plus vite qu'on a commencé : ça t'apprend à terminer fort au lieu de subir, et ça fabrique la confiance qui décide d'une fin de course. La progression doit rester CONFORTABLE — si tu forces, c'est raté.",
     longTitre: "Sortie longue",
     longDetail: (e, c, a, k, n) => `Échauffement ${e} min progressif FC Z1→Z2 → Corps : ${c} en Z2${a}, allure conversationnelle du début à la fin → Retour au calme ${k} min FC Z1.${n}`,
-    longWhyRaccourcie: (km, prev, m) => `Sortie longue RACCOURCIE à ${km} km (${prev} km prévus) : ${m}. Ce n'est pas un recul — c'est ce qui permet d'enchaîner la suite du bloc. On remonte dès que la charge redescend.`,
+    longWhyRaccourcie: (km, prev, m) => `Sortie longue RACCOURCIE à ${km} km (${prev} km prévus) : ${m}. Ce n'est pas un recul — c'est ce qui permet d'enchaîner la suite du bloc. On remonte dès que ce signal disparaît.`,
     longWhy: (km) => `C'est la séance qui construit ton endurance de fond — ${km} km, calés sur ton volume actuel. Elle doit rester facile : si tu finis cassé, elle était trop rapide.`,
+    longPartSemaine: " Elle fait environ un tiers de ta semaine : elle s'allongera avec ton volume.",
+    longGardeFooting: " Elle s'arrête là pour garder un footing facile dans ta semaine.",
 
     qualiteTitreVMA: "Séance VMA",
     qualiteTitreSeuil: "Séance au seuil",
@@ -394,7 +400,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     noteAffutage: " ⚠️ TAPER week: we cut the volume, not the intensity.",
     noteAllegee: " ⚠️ EASED week: this is when the body absorbs the work of the previous 3 weeks.",
     noteCross: (p, l) => ` (${p} % of it coming from another sport: ${l})`,
-    motifDefaut: "signs of fatigue",
+    motifDefaut: "a lighter week",
 
     courseTitre: (c) => (c ? `🏁 ${c}` : "🏁 Race day"),
     courseDetail: (a) => `Warm-up 15 to 20 min building + 3 to 4 strides, finished 10 min before the gun.${a ? ` Go out at ${a}/km — definitely NOT faster over the first 2 kilometres, that is the mistake that costs the most.` : ""} Cool-down 10 min of easy jogging.`,
@@ -452,8 +458,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longProgWhy: "Finishing faster than you started teaches you to close strong instead of enduring, and it builds the confidence that decides the end of a race. The progression must stay COMFORTABLE — if you force it, it is wasted.",
     longTitre: "Long run",
     longDetail: (e, c, a, k, n) => `Warm-up ${e} min building HR Z1→Z2 → Main set: ${c} at Z2${a}, conversational from start to finish → Cool-down ${k} min HR Z1.${n}`,
-    longWhyRaccourcie: (km, prev, m) => `Long run SHORTENED to ${km} km (${prev} km planned): ${m}. This is not a step back — it is what lets you string the rest of the block together. We go back up as soon as the load comes down.`,
+    longWhyRaccourcie: (km, prev, m) => `Long run SHORTENED to ${km} km (${prev} km planned): ${m}. This is not a step back — it is what lets you string the rest of the block together. We go back up as soon as this signal is gone.`,
     longWhy: (km) => `This is the session that builds your aerobic base — ${km} km, sized on your current volume. It has to stay easy: if you finish wrecked, it was too fast.`,
+    longPartSemaine: " It is about a third of your week: it will grow with your volume.",
+    longGardeFooting: " It stops there to keep an easy run in your week.",
 
     qualiteTitreVMA: "VO2max session",
     qualiteTitreSeuil: "Threshold session",
@@ -541,7 +549,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     noteAffutage: " ⚠️ TAPERING-Woche: Wir kürzen den Umfang, nicht die Intensität.",
     noteAllegee: " ⚠️ ENTLASTUNGS-Woche: Jetzt verarbeitet der Körper die Arbeit der letzten 3 Wochen.",
     noteCross: (p, l) => ` (davon ${p} % aus einer anderen Sportart: ${l})`,
-    motifDefaut: "Ermüdungszeichen",
+    motifDefaut: "leichtere Woche",
 
     courseTitre: (c) => (c ? `🏁 ${c}` : "🏁 Wettkampftag"),
     courseDetail: (a) => `Aufwärmen 15 bis 20 min ansteigend + 3 bis 4 Steigerungen, 10 min vor dem Start beendet.${a ? ` Geh mit ${a}/km los — auf den ersten 2 Kilometern auf keinen Fall schneller, das ist der teuerste Fehler überhaupt.` : ""} Auslaufen 10 min locker traben.`,
@@ -599,8 +607,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longProgWhy: "Schneller aufhören als anfangen: Das lehrt dich, stark zu Ende zu laufen statt nur zu überstehen, und es baut das Selbstvertrauen auf, das über ein Rennende entscheidet. Die Steigerung muss KOMFORTABEL bleiben — wenn du presst, ist sie vergeudet.",
     longTitre: "Langer Lauf",
     longDetail: (e, c, a, k, n) => `Aufwärmen ${e} min ansteigend HF Z1→Z2 → Hauptteil: ${c} in Z2${a}, von Anfang bis Ende im Unterhaltungstempo → Auslaufen ${k} min HF Z1.${n}`,
-    longWhyRaccourcie: (km, prev, m) => `Langer Lauf VERKÜRZT auf ${km} km (${prev} km geplant): ${m}. Das ist kein Rückschritt — es ist das, was den Rest des Blocks möglich macht. Wir gehen wieder hoch, sobald die Belastung sinkt.`,
+    longWhyRaccourcie: (km, prev, m) => `Langer Lauf VERKÜRZT auf ${km} km (${prev} km geplant): ${m}. Das ist kein Rückschritt — es ist das, was den Rest des Blocks möglich macht. Wir gehen wieder hoch, sobald dieses Signal verschwindet.`,
     longWhy: (km) => `Das ist die Einheit, die deine Grundlagenausdauer baut — ${km} km, auf deinen aktuellen Umfang abgestimmt. Sie muss locker bleiben: Wenn du zerstört ankommst, war sie zu schnell.`,
+    longPartSemaine: " Er macht etwa ein Drittel deiner Woche aus: Er wird mit deinem Umfang länger.",
+    longGardeFooting: " Er endet hier, damit ein lockerer Lauf in deiner Woche bleibt.",
 
     qualiteTitreVMA: "VO2max-Einheit",
     qualiteTitreSeuil: "Schwelleneinheit",
@@ -688,7 +698,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     noteAffutage: " ⚠️ Semana de AFINAMIENTO: reducimos el volumen, no la intensidad.",
     noteAllegee: " ⚠️ Semana ALIGERADA: es ahora cuando el cuerpo asimila el trabajo de las 3 semanas anteriores.",
     noteCross: (p, l) => ` (de los cuales un ${p} % viene de otro deporte: ${l})`,
-    motifDefaut: "señales de fatiga",
+    motifDefaut: "semana aligerada",
 
     courseTitre: (c) => (c ? `🏁 ${c}` : "🏁 Día de carrera"),
     courseDetail: (a) => `Calentamiento 15 a 20 min progresivo + 3 o 4 progresiones, terminado 10 min antes de la salida.${a ? ` Sal a ${a}/km — sobre todo NO más rápido en los 2 primeros kilómetros, es el error que más caro se paga.` : ""} Vuelta a la calma 10 min trotando.`,
@@ -746,8 +756,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longProgWhy: "Acabar más rápido de lo que se empieza te enseña a terminar fuerte en vez de sobrevivir, y fabrica la confianza que decide un final de carrera. La progresión debe seguir siendo CÓMODA — si fuerzas, está desperdiciada.",
     longTitre: "Tirada larga",
     longDetail: (e, c, a, k, n) => `Calentamiento ${e} min progresivo FC Z1→Z2 → Parte principal: ${c} en Z2${a}, ritmo conversacional de principio a fin → Vuelta a la calma ${k} min FC Z1.${n}`,
-    longWhyRaccourcie: (km, prev, m) => `Tirada larga ACORTADA a ${km} km (${prev} km previstos): ${m}. No es un retroceso — es lo que permite encadenar el resto del bloque. Volvemos a subir en cuanto baje la carga.`,
+    longWhyRaccourcie: (km, prev, m) => `Tirada larga ACORTADA a ${km} km (${prev} km previstos): ${m}. No es un retroceso — es lo que permite encadenar el resto del bloque. Volvemos a subir en cuanto desaparezca esta señal.`,
     longWhy: (km) => `Es la sesión que construye tu resistencia de fondo — ${km} km, ajustados a tu volumen actual. Debe seguir siendo fácil: si acabas roto, iba demasiado rápida.`,
+    longPartSemaine: " Supone cerca de un tercio de tu semana: se alargará con tu volumen.",
+    longGardeFooting: " Se queda ahí para conservar un rodaje suave en tu semana.",
 
     qualiteTitreVMA: "Sesión de VAM",
     qualiteTitreSeuil: "Sesión de umbral",
@@ -835,7 +847,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     noteAffutage: " ⚠️ Semana de AFINAMENTO: reduzimos o volume, não a intensidade.",
     noteAllegee: " ⚠️ Semana ALIVIADA: é agora que o corpo assimila o trabalho das 3 semanas anteriores.",
     noteCross: (p, l) => ` (dos quais ${p} % vêm de outro desporto: ${l})`,
-    motifDefaut: "sinais de fadiga",
+    motifDefaut: "semana aliviada",
 
     courseTitre: (c) => (c ? `🏁 ${c}` : "🏁 Dia de prova"),
     courseDetail: (a) => `Aquecimento 15 a 20 min progressivo + 3 a 4 progressões, terminado 10 min antes da partida.${a ? ` Sai a ${a}/km — sobretudo NÃO mais rápido nos 2 primeiros quilómetros, é o erro que sai mais caro.` : ""} Retorno à calma 10 min a trote.`,
@@ -893,8 +905,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longProgWhy: "Acabar mais rápido do que se começou ensina-te a terminar forte em vez de sobreviver, e constrói a confiança que decide um fim de prova. A progressão tem de continuar CONFORTÁVEL — se forçares, está estragada.",
     longTitre: "Longo",
     longDetail: (e, c, a, k, n) => `Aquecimento ${e} min progressivo FC Z1→Z2 → Parte principal: ${c} em Z2${a}, ritmo conversacional do início ao fim → Retorno à calma ${k} min FC Z1.${n}`,
-    longWhyRaccourcie: (km, prev, m) => `Longo ENCURTADO para ${km} km (${prev} km previstos): ${m}. Não é um recuo — é o que permite encadear o resto do bloco. Voltamos a subir assim que a carga baixar.`,
+    longWhyRaccourcie: (km, prev, m) => `Longo ENCURTADO para ${km} km (${prev} km previstos): ${m}. Não é um recuo — é o que permite encadear o resto do bloco. Voltamos a subir assim que este sinal desaparecer.`,
     longWhy: (km) => `É a sessão que constrói a tua resistência de fundo — ${km} km, ajustados ao teu volume atual. Tem de continuar fácil: se acabares destruído, foi demasiado rápida.`,
+    longPartSemaine: " Representa cerca de um terço da tua semana: vai aumentar com o teu volume.",
+    longGardeFooting: " Fica por aqui para manter uma corrida fácil na tua semana.",
 
     qualiteTitreVMA: "Sessão de VAM",
     qualiteTitreSeuil: "Sessão de limiar",

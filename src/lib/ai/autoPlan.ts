@@ -107,6 +107,17 @@ function kmAndTime(km: number, pace: string | null, lang: Lang): string {
 }
 
 /**
+ * Les kilomètres de la sortie longue POSÉE, lus sur son étiquette canonique (« 14 km »), ou `null` sans sortie longue.
+ * Un chiffre affiché ailleurs (calendrier) se lit ici, jamais sur `ctx.volume.longRunKm` : le plan peut encore
+ * l'arrêter plus court (garde du dernier footing, 21/12/2026 ; le calendrier annonçait 16 km pour une séance de 14).
+ */
+export function kmSortieLonguePosee(week: readonly PlanDay[]): number | null {
+  const km = week.filter((d) => d.type === "Sortie longue")
+    .map((d) => d.tags.map((t) => /^(\d+(?:[.,]\d+)?) km$/.exec(t)?.[1]).find(Boolean)).find(Boolean);
+  return km ? Number(km.replace(",", ".")) : null;
+}
+
+/**
  * Pose 7 jours d'entraînement à partir du contexte de l'athlète.
  *
  * Ordre de placement (du plus contraint au plus souple) :
@@ -294,6 +305,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   const wp = ctx.weekPlan;
   const { targetKm } = ctx.volume;
   let { longRunKm } = ctx.volume;
+  // Vrai quand la sortie longue allongée s'arrête pour laisser un footing (plus bas, garde du dernier footing).
+  let longueGardeFooting = false;
   // En terrain vallonné, une allure au km brute est intenable en montée et trop facile
   // en descente : on précise que la cible s'entend en allure AJUSTÉE AU DÉNIVELÉ.
   const gapNote = (l: Lang) => (ctx.hillyTraining ? PLAN_T[l].noteGAP : "");
@@ -693,8 +706,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   if (loin) longRunKm = loin.km;
   const longueRaccourcie = loin ? loin.km < ctx.volume.longRunPlanned : ctx.volume.longRunEased;
   const bike = ctx.longRunMode === "bike";
+  // Gardée pour être rendue à nouveau si la garde du dernier footing la raccourcit (plus bas).
+  let longuePosee: DaySpec | null = null;
   if (longIdx >= 0) {
-    put(longIdx, bike
+    put(longIdx, longuePosee = bike
       ? { type: "Vélo", title: (l) => PLAN_T[l].veloLongTitre,
           detail: (l) => PLAN_T[l].veloLongDetail(warm, durationFor(longRunKm, paceCalcFor(longIdx)) ?? "1h30", cycleNote(l)),
           why: (l) => PLAN_T[l].veloLongWhy, tags: tags("Vélo", "Z2", "Long") }
@@ -720,7 +735,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
           // ⚠️ NI AVEC UN ANTÉCÉDENT QUI INTERDIT L'EFFORT MAXIMAL (19/11/2026) : pour un 5 km ambitieux, le
           // bloc à allure course tombait à 100 % de la VMA (« 4 km à 4'00/km sur jambes fatiguées »), en plus
           // du seuil bas de la semaine (@HeadCoach).
-          const canSpice = longRunKm >= 12 && ctx.readiness.level !== "rouge" && !ctx.cycle.taper && !ctx.weekPlan.eased && !doubleSeuil
+          // Les kilomètres que la sortie de référence ajoute restent faciles : le bloc d'allure et le finish
+          // progressif se calculent sur la sortie longue d'avant (lib/coach/sortieLongueCourte, @HeadCoach 21/12/2026).
+          const kmEpice = Math.min(longRunKm, ctx.volume.longRunAvantAllongementKm ?? Infinity);
+          const canSpice = kmEpice >= 12 && ctx.readiness.level !== "rouge" && !ctx.cycle.taper && !ctx.weekPlan.eased && !doubleSeuil
             && !ctx.weekPlan.repriseArret && !ctx.effortMaximalInterdit && !ctx.weekPlan.footingsChoisis;
           const phase = ctx.macroPlan[0]?.phase ?? "Développement";
           const tagLong = (cat: "Spécifique" | "Progressif" | "Z2") => (l: Lang) =>
@@ -728,10 +746,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
           if (canSpice && phase === "Spécifique" && goalPace) {
             // Bloc à allure course EN FIN de sortie longue : courir vite sur des jambes
             // déjà fatiguées, c'est ce qui se passe le jour J.
-            const spec = Math.max(2, Math.round(longRunKm * 0.25));
+            const spec = Math.max(2, Math.round(kmEpice * 0.25));
             return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longSpecTitre,
               detail: (l: Lang) => PLAN_T[l].longSpecDetail(decoupe(longRunKm - spec, longIdx).e, kmAndTime(decoupe(longRunKm - spec, longIdx).corps, p, l), easyTag, nRaw(spec, l), goalPace, decoupe(longRunKm - spec, longIdx).k, `${gapNote(l)}${cycleNote(l)}`),
-              why: (l: Lang) => PLAN_T[l].longSpecWhy + noteRamenee(l),
+              why: (l: Lang) => PLAN_T[l].longSpecWhy + noteRamenee(l) + (longueGardeFooting ? PLAN_T[l].longGardeFooting : ""),
               tags: tagLong("Spécifique") };
           }
           if (canSpice) {
@@ -739,10 +757,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
             // finir fort plutôt qu'à survivre, et se paie en confiance le jour de course.
             const fast = p ? (() => { const m = p.match(/(\d+)['’](\d{2})/); if (!m) return null;
               const sec = Number(m[1]) * 60 + Number(m[2]) - 20; return `${Math.floor(sec / 60)}'${String(sec % 60).padStart(2, "0")}`; })() : null;
-            const third = Math.max(2, Math.round(decoupe(longRunKm, longIdx).corps / 3));
+            const third = Math.max(2, Math.round(decoupe(kmEpice, longIdx).corps / 3));
             return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longProgTitre,
               detail: (l: Lang) => PLAN_T[l].longProgDetail(decoupe(longRunKm, longIdx).e, kmAndTime(decoupe(longRunKm, longIdx).corps, p, l), easyTag, nRaw(third, l), fast, decoupe(longRunKm, longIdx).k, `${gapNote(l)}${cycleNote(l)}`),
-              why: (l: Lang) => PLAN_T[l].longProgWhy,
+              why: (l: Lang) => PLAN_T[l].longProgWhy + (longueGardeFooting ? PLAN_T[l].longGardeFooting : ""),
               tags: tagLong("Progressif") };
           }
           return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longTitre,
@@ -750,8 +768,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
             why: (l: Lang) => (longueRaccourcie
               // Une sortie longue raccourcie sans explication passe pour une erreur du plan :
               // l'athlète voit un chiffre plus petit que la semaine d'avant et n'en sait rien.
-              ? PLAN_T[l].longWhyRaccourcie(nRaw(longRunKm, l), nRaw(ctx.volume.longRunPlanned, l), (loin ? loin.motifs[0]?.[l] ?? loin.motifs[0]?.fr : motifs(l, 1)) || PLAN_T[l].motifDefaut)
-              : PLAN_T[l].longWhy(nRaw(longRunKm, l))),
+              ? PLAN_T[l].longWhyRaccourcie(nRaw(longRunKm, l), nRaw(ctx.volume.longRunPlanned, l), (loin ? loin.motifs[0]?.[l] ?? loin.motifs[0]?.fr : ctx.volume.motifsCoupe?.length ? ctx.volume.motifsCoupe[0]?.[l] ?? ctx.volume.motifsCoupe[0]?.fr : motifs(l, 1)) || PLAN_T[l].motifDefaut)
+              : PLAN_T[l].longWhy(nRaw(longRunKm, l)) + (longueGardeFooting ? PLAN_T[l].longGardeFooting
+                : ctx.volume.longueAuPlafondSemaine && !loin ? PLAN_T[l].longPartSemaine : "")),
             tags: tagLong("Z2") };
         })());
     spend();
@@ -955,6 +974,25 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // La séance du MATIN d'une journée de double seuil pèse autant qu'une qualité : sans
   // elle, les footings de la semaine financeraient deux fois moins de seuil qu'il n'en court.
   const matinsSeuilKm = [...doublesSeuil.keys()].filter((i) => !(dayZeroDropped && i === 0)).length * QUALITY_KM;
+  // ⚠️ L'ALLONGEMENT D'UNE SORTIE LONGUE NE PREND JAMAIS LA PLACE DU DERNIER FOOTING (avis du directeur scientifique,
+  // 21/12/2026). Les séances dures se comptent APRÈS la sortie longue (`maxByVolume`), les footings sur ce qui reste :
+  // 4 km de plus à la sortie longue (lib/coach/sortieLongueCourte) laissaient, une semaine sur cent, trois séances dures,
+  // la sortie longue et des jours de repos, sans une seule sortie facile. La sortie longue s'arrête donc là où elle
+  // laisse un footing, quand celle d'avant l'allongement en laissait un ; jamais sous celle d'avant.
+  const avantAllongement = ctx.volume.longRunAvantAllongementKm;
+  const plancherAvant = ctx.weekPlan.footingMaxKm != null
+    ? Math.min(footingMinKm(ctx.allureCalcul ?? ctx.easyPace), ctx.weekPlan.footingMaxKm) : footingMinKm(ctx.allureCalcul ?? ctx.easyPace);
+  const horsLongue = qualityKept.length * QUALITY_KM + matinsSeuilKm;
+  // Et une semaine qui n'avait déjà plus de footing ne dépasse pas sa cible pour autant : l'allongement ne prend que la
+  // place libre (tirage de 400 semaines, 21/12/2026 : 14 km de sortie longue sur une semaine pleine, 7 km de trop).
+  const footingAvant = longIdx >= 0 && avantAllongement != null && targetKm - horsLongue - avantAllongement >= plancherAvant;
+  const placeLongue = targetKm - horsLongue - (footingAvant ? plancherAvant : 0);
+  if (longIdx >= 0 && avantAllongement != null && longRunKm > avantAllongement && longRunKm > placeLongue) {
+    longRunKm = Math.max(avantAllongement, Math.floor(placeLongue));
+    longueGardeFooting = footingAvant;
+    // Les textes se rendent à la pose : sans ce second rendu, la séance annonçait encore les kilomètres d'avant la garde.
+    if (longuePosee) { slot[longIdx] = null; put(longIdx, longuePosee); }
+  }
   const usedKm = (longIdx >= 0 ? longRunKm : 0) + qualityKept.length * QUALITY_KM + matinsSeuilKm;
   // Le budget restant ne suffit pas toujours à alimenter tous les créneaux libres. Plutôt
   // que d'y poser des footings au rabais — ce qui faisait dépasser la cible hebdomadaire —
@@ -1002,7 +1040,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // Un footing plus long que la sortie longue n'a aucun sens : c'est la sortie longue qui
   // porte le volume, et deux séances de même durée n'en font qu'une répétée. Constaté sur
   // 3 sorties par semaine — 16 km de « footing » contre 13 km de sortie longue.
-  const easyCapSansBorne = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, longRunKm * 0.85) : 18,
+  // Sur la sortie longue d'AVANT son allongement (lib/coach/sortieLongueCourte) : l'allongement ne fait grossir aucun footing.
+  const easyCapSansBorne = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * 0.85) : 18,
     // La durée maximale du kinésithérapeute vaut pour CHAQUE sortie, footing compris.
     ctx.consignes?.kmMax ?? Infinity);
   const easyCap = Math.min(easyCapSansBorne, footingMax ?? Infinity);
