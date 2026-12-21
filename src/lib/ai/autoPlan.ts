@@ -277,7 +277,13 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // gabarits du plan ajoutent « /km » : la sortie longue spécifique et le jour de course
   // affichaient « 4'13/km/km » (@Sparring, profil marathonien sub-3 h, 09/11/2026).
   // `coachContext` retirait déjà l'unité pour ses propres séances ; on fait de même ici.
-  const goalPace = ctx.objective?.targetPace ? ctx.objective.targetPace.replace(/\s*\/?\s*km\s*$/i, "").trim() || null : null;
+  // L'allure des séances et du départ : ramenée à la forme du moment quand l'objectif est hors de portée
+  // (`ctx.allureCourse`, lib/coach/allureTenable). Un contexte sérialisé plus ancien n'a pas ce champ.
+  const goalPace = ctx.allureCourse ? ctx.allureCourse.pace
+    : ctx.objective?.targetPace ? ctx.objective.targetPace.replace(/\s*\/?\s*km\s*$/i, "").trim() || null : null;
+  const ramenee = ctx.allureCourse?.ramenee === true && ctx.objective ? ctx.objective : null;
+  // Sous cadre de santé, aucun verdict de chrono (décision du 20/11/2026) : l'encadré se tait, cette note aussi.
+  const noteRamenee = (l: Lang) => (ramenee && !ctx.effortMaximalInterdit && !ctx.cadreSante ? PLAN_T[l].allureRamenee(ramenee.targetTime) : "");
   // Même position de cycle que la qualité : 0-2 montée, 3 assimilation.
   const blockWeekRenfo = (() => { const d = new Date(start); const on = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = on.getUTCDay() || 7; on.setUTCDate(on.getUTCDate() + 4 - day); const ys = new Date(Date.UTC(on.getUTCFullYear(), 0, 1)); return Math.ceil(((on.getTime() - ys.getTime()) / 86400000 + 1) / 7) % 4; })();
   // Avant une séance de qualité, l'échauffement est allongé (mise en action progressive).
@@ -524,8 +530,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       // Une course A du calendrier n'a pas de chrono visé : chaîne vide → aucune allure écrite.
       // ⚠️ À EFFORT CONTRÔLÉ pour un antécédent qui interdit l'effort maximal (décision de Cyprien, 20/11/2026) :
       // ni lignes droites à l'échauffement, ni allure de départ chiffrée, ni chrono à aller chercher.
-      detail: (l) => ctx.effortMaximalInterdit ? PLAN_T[l].courseDetailControle : PLAN_T[l].courseDetail(goalPace),
-      why: (l) => ctx.effortMaximalInterdit ? PLAN_T[l].courseWhyControle : PLAN_T[l].courseWhy(o?.targetTime || null),
+      detail: (l) => ctx.effortMaximalInterdit ? PLAN_T[l].courseDetailControle : PLAN_T[l].courseDetail(ctx.allureCourse?.depart ?? goalPace),
+      why: (l) => ctx.effortMaximalInterdit ? PLAN_T[l].courseWhyControle : ctx.allureCourse?.depart && o ? PLAN_T[l].courseWhy(null) + (ctx.cadreSante ? "" : PLAN_T[l].departRamene(o.targetTime)) : PLAN_T[l].courseWhy(o?.targetTime || null),
       tags: (l) => [PLAN_T[l].tags["Course"], o?.distanceKm ? PLAN_T[l].tagKm(nRaw(o.distanceKm, l)) : PLAN_T[l].tags["Objectif"]],
     });
     // Les 2 jours qui précèdent : décrassage seulement. Aucune séance dure dans les 48 h.
@@ -725,7 +731,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
             const spec = Math.max(2, Math.round(longRunKm * 0.25));
             return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longSpecTitre,
               detail: (l: Lang) => PLAN_T[l].longSpecDetail(decoupe(longRunKm - spec, longIdx).e, kmAndTime(decoupe(longRunKm - spec, longIdx).corps, p, l), easyTag, nRaw(spec, l), goalPace, decoupe(longRunKm - spec, longIdx).k, `${gapNote(l)}${cycleNote(l)}`),
-              why: (l: Lang) => PLAN_T[l].longSpecWhy,
+              why: (l: Lang) => PLAN_T[l].longSpecWhy + noteRamenee(l),
               tags: tagLong("Spécifique") };
           }
           if (canSpice) {
@@ -913,7 +919,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       type: q.type,
       title: (l) => (ds ? PLAN_T[l].dsTitreSoir : reprise ? `${title(l)}${PLAN_T[l].suffixeReprise}` : rescued ? `${title(l)}${PLAN_T[l].suffixeAllegee}` : title(l)),
       detail: (l) => PLAN_T[l].qualiteDetail(warmQ, corps(l), cool, ctx.cycle.taper, rescued, !!ctx.effortMaximalInterdit),
-      why: (l) => (ds ? PLAN_T[l].dsWhy : reprise ? PLAN_T[l].qualiteWhyReprise(course) : allegeeParRecup && recup ? PLAN_T[l].qualiteWhyRecup(recup.motif[l] ?? recup.motif.fr) : rescued ? PLAN_T[l].qualiteWhySauvee(crossNote(l)) : PLAN_T[l].qualiteWhy),
+      why: (l) => (ds ? PLAN_T[l].dsWhy : reprise ? PLAN_T[l].qualiteWhyReprise(course) : allegeeParRecup && recup ? PLAN_T[l].qualiteWhyRecup(recup.motif[l] ?? recup.motif.fr) : rescued ? PLAN_T[l].qualiteWhySauvee(crossNote(l)) : PLAN_T[l].qualiteWhy) + (q.type === "Spécifique" ? noteRamenee(l) : ""),
       tags: (l) => [
         PLAN_T[l].tags[q.type as keyof (typeof PLAN_T)["fr"]["tags"]] ?? q.type,
         PLAN_T[l].tags["Qualité"],
@@ -1041,7 +1047,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       + (() => { const v = varianteFooting(rang, easySlots.length, gardesDu(i));
         return v === "lignes" ? PLAN_T[l].lignesDroites : v === "progressif" ? PLAN_T[l].footingProgressif : ""; })(),
     why: (l) => (ctx.tooMuchIntensity
-      ? PLAN_T[l].enduranceWhyTropIntense(nRaw(ctx.tooMuchIntensity, l))
+      ? (ctx.causeIntensite === "sorties" ? PLAN_T[l].enduranceWhySortiesRapides : ctx.causeIntensite === "qualites" ? PLAN_T[l].enduranceWhyQualites : PLAN_T[l].enduranceWhyTropIntense)(nRaw(ctx.tooMuchIntensity, l))
       : PLAN_T[l].enduranceWhy(nRaw(targetKm, l))) + (raccourciParBorne(rang) && footingMax != null ? PLAN_T[l].footingBorneReprise(nRaw(footingMax, l)) : ""),
     tags: (l) => [PLAN_T[l].tags["Endurance"], PLAN_T[l].tags["Z2"], PLAN_T[l].tagKm(nRaw(distances[rang] ?? easyKm, l))],
   }));
