@@ -38,6 +38,7 @@ import { sportDepuisOsm, raisonDeRetrait, typeSportif } from "./parcours-auditer
 import { arreterSiDepasse, seuil } from "./garde-fous";
 import { SOURCES_OUVERTES, citeFfrandonnee, typePr, type Indice, type SourceOuverte } from "./parcours-sources-ouvertes";
 import { traceStockee } from "../src/lib/parcours/tracesStockees";
+import { estFicheHL } from "../src/lib/parcours/hauteLoire";
 
 export type LL = [number, number];   // [longitude, latitude]
 export type Candidat = {
@@ -684,6 +685,15 @@ export function dejaAuCatalogue(m: { lat: number; lng: number; distance_km: numb
     && distanceKm([p.lng, p.lat], [m.lng, m.lat]) <= 0.4);
 }
 
+/**
+ * Les fiches auxquelles comparer un candidat au départ et à la longueur (pur : testé). Deux itinéraires DISTINCTS du
+ * Département de la Haute-Loire partent souvent du même parking avec une longueur proche (114 et 113, 121 et 123) :
+ * à la reprise du 21/12/2026, la nouvelle version de l'un passait pour un doublon de l'autre et le parcours aurait
+ * disparu. Entre eux, seul le TRACÉ juge (`grille.doublon`) ; la même fiche (même `cle_source`) reste comparée.
+ */
+export const aComparerAuDepart = <T extends object>(c: Pick<Candidat, "cle" | "hauteLoire">, catalogue: T[]): T[] =>
+  c.hauteLoire ? catalogue.filter((p) => !estFicheHL(p) || (p as { cle_source?: unknown }).cle_source === c.cle) : catalogue;
+
 
 // ── Doublons à l'échelle de la France : une grille, pour ne comparer que les voisins ─────────
 const CELLULE = 0.05;   // ≈ 5 km
@@ -847,7 +857,7 @@ if (process.argv[1]?.endsWith("parcours-importer.ts")) {
       // mesure (une date de mise à jour corrigée après la mesure ne doit pas rester fausse).
       const m = { ...r.ok, ...(c.source !== "osm" ? { osm_id: ids.get(c.cle)! } : {}), ...(c.source === "ouvert" ? { source: c.attribution, licence: c.licence } : {}) } as Mesure & { lat: number; lng: number; sport: string; osm_id: number };
       m.distance_km = distanceAffichee(m.distance_km, c);
-      if (dejaAuCatalogue(m, actuel)) { compter("déjà au catalogue (départ et longueur)"); continue; }
+      if (dejaAuCatalogue(m, aComparerAuDepart(c, actuel))) { compter("déjà au catalogue (départ et longueur)"); continue; }
       const d = grille.doublon(m.coords as LL[]);
       if (d) { compter(d.startsWith("cat-") ? "déjà au catalogue (même tracé)" : "doublon d'une autre source"); continue; }
       grille.ajouter(c.cle, m.coords as LL[]);

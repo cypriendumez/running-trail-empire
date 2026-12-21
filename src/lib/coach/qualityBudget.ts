@@ -94,6 +94,9 @@ export type QualityBudgetInput = {
   /** Programme marche-course en cours (`lib/coach/marcheCourse`) : aucune qualité, quel que
    *  soit le plancher. Son motif s'affiche à part — c'est un cadre, pas un allègement. */
   marcheCourse?: boolean;
+  /** Ce que le coureur a choisi de faire SANS objectif (`lib/coach/joursBloques`) : « footings » = aucune qualité,
+   *  « vitesse » = une au plus. Ignoré dès qu'un objectif existe ; `null` = le coach décide. */
+  sansObjectif?: "footings" | "vitesse" | null;
   /** Consignes saisies d'après le kinésithérapeute (lib/health/consignesKine) : leur motif,
    *  et si elles excluent la qualité (pas d'intensité, ou une durée maximale par sortie). */
   consignesKine?: { motif: string; sansQualite: boolean } | null;
@@ -275,6 +278,10 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   // MARCHE-COURSE : qui ne court pas encore 30 minutes d'affilée n'a rien à faire d'une
   // séance de VMA ou de seuil. En dernier, comme la récupération : aucun plancher ne la relève.
   if (i.marcheCourse) qBudget = 0;
+
+  // SANS OBJECTIF, LE CHOIX DU COUREUR (21/12/2026). Après les planchers : « jamais zéro qualité » posait une VMA à
+  // qui voulait seulement courir. Il ne relève rien : un budget déjà plus bas y reste.
+  if (!i.hasObjective && i.sansObjectif) qBudget = Math.min(qBudget, i.sansObjectif === "footings" ? 0 : 1);
 
   // REPRISE APRÈS UN ARRÊT (16/11/2026) : la reprise ne bornait que le volume, et le plan
   // posait un seuil le jour même du retour après 6 à 25 jours sans courir. En dernier, comme

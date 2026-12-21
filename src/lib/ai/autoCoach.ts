@@ -101,7 +101,7 @@ async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMa
  * une séance est déjà enregistrée aujourd'hui),
  * la pousse sur la montre (séance libre, sans allure cible — c'est un effort maximal).
  */
-async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?: string | null; apiKey?: string | null; pushToWatch?: boolean; jour: string }): Promise<AutoResult> {
+async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?: string | null; apiKey?: string | null; pushToWatch?: boolean; jour: string; joursBloques?: readonly string[] }): Promise<AutoResult> {
   const { userId } = opts;
   const today = opts.jour;
   const T = TEST_VMA.fr;
@@ -123,17 +123,20 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
   const { data: doneToday, error: eDone } = await admin.from("workouts")
     .select("id").eq("user_id", userId).eq("date", today).limit(1);
   if (eDone) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances du jour illisibles, test VMA reporté à demain : ${eDone.code ?? "?"} ${causeStable(eDone.message)}` });
-  const jourTest = eDone != null || (doneToday?.length ?? 0) > 0 ? decaleJour(today, 1) : today;
+  // On efface à partir de `depuis` ; le test, lui, attend le premier jour que le coureur n'a pas bloqué.
+  const depuis = eDone != null || (doneToday?.length ?? 0) > 0 ? decaleJour(today, 1) : today;
+  let jourTest = depuis;
+  while (opts.joursBloques?.includes(jourTest)) jourTest = decaleJour(jourTest, 1);
   // AVANT la purge : le plan qu'elle va effacer, pour le remettre si le test est refusé (même règle
   // que le plan normal). Illisible : on ne purge pas — un calendrier vide serait pire que l'ancien plan.
   const { data: lignesAvant, error: eLecture } = await admin.from("notifications").select("title, body, read, data")
-    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", jourTest);
+    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", depuis);
   if (eLecture) {
     await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA non posé, plan à venir illisible : ${eLecture.code ?? "?"} ${causeStable(eLecture.message)}` });
     return { processed: false, reason: `lecture test vma: ${eLecture.message}` };
   }
   const { error: ePurge } = await admin.from("notifications").delete()
-    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", jourTest);
+    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", depuis);
   // ⚠️ Ces deux échecs ne se voyaient qu'au passage du cron de nuit (relecture du 09/11/2026) :
   // les déclencheurs de jour (synchro, Santé, VMA…) ignorent `processed: false`. Journalisés ici,
   // une fois par jour et par cause.
@@ -175,6 +178,11 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
   const ids = opts.pushToWatch ? identifiantsDePaire(opts.athleteId, opts.apiKey) : null;
   if (ids?.athleteId && ids.apiKey) {
     try {
+      // Le test avait pu partir sur un jour bloqué depuis : l'envoi ne nettoie que SA date.
+      if (jourTest !== depuis) {
+        const v = await retirerSeancesCoachDesJours({ athleteId: ids.athleteId, apiKey: ids.apiKey, userId, oldest: depuis, newest: decaleJour(jourTest, -1) });
+        if (!v.ok && !echecMontrePassager(v)) await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Jour bloqué non libéré sur la montre : ${String(v.error ?? "?").slice(0, 160)}` });
+      }
       const r = await pushIntervalsWorkout({
         athleteId: ids.athleteId, apiKey: ids.apiKey, userId, name: T.title, date: jourTest,
         description: "Échauffement 15 min très facile (Z1).\n6 min À FOND — allure la plus rapide tenable, terrain plat.\nRetour au calme 10 min.\nRelève la distance des 6 min dans Pacevo : elle fixe ta VMA.",
@@ -327,7 +335,7 @@ export async function autoCoachForUser(
   const jourCoureur = ctx.jour0 ?? aujourdhui(FUSEAU_DEFAUT);
   const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
   if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !courseProche) {
-    return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur });
+    return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur, joursBloques: ctx.joursBloques });
   }
 
   // L'instant est retenu : le rappel Premium bâtit le plan complet pour le MÊME jour.
@@ -453,7 +461,7 @@ export async function autoCoachForUser(
         const jours = ((testsPoses ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10));
         if (!jours.some((d) => d < from)) {
           // Le jour choisi par le coureur, s'il en a donné un (Profil, 21/12/2026).
-          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande) });
+          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques });
           semaineAvecTest = place.semaine;
           testPose = place.date;
         }
@@ -815,7 +823,7 @@ export async function autoCoachForUser(
         const deuxieme = footings[1]?.date;
         return lignesRetireesParDouleur(footings.length,
           { taper: ctx.cycle.taper, semaineCourse: week.some((d: PlanDay) => d.type === "Course"), sansHistorique: ctx.noHistory,
-            effortMax: !!ctx.effortMaximalInterdit,
+            effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis,
             lignesPermises: !!ctx.weekPlan.lignesPermises,
             lendemainLongue: footings.length === 1 && week.some((d: PlanDay) => d.type === "Sortie longue" && ecartJours(footings[0].date, d.date) === 1),
             reprise: lignesRetireesParReprise({ reprise: !!ctx.weekPlan.repriseArret, qualiteDes: ctx.weekPlan.qualiteDes ?? 0,
@@ -838,11 +846,12 @@ export async function autoCoachForUser(
     // Mémoire du coach avancé : réutilisée tant que les séances relues ne changent pas.
     ...(relecture ? { relecture } : {}),
     prochaineQualite: week.find((d: PlanDay) => d.date >= from && estQualitePrescrite({ sessionType: d.type, tags: d.tags }))?.date ?? null,
-    plannedQuality: ctx.macroPlan[0]?.quality ?? [],
+    // Des jours bloqués : seulement ce que la semaine porte VRAIMENT, pas la feuille de route.
+    plannedQuality: (ctx.macroPlan[0]?.quality ?? []).slice(0, ctx.joursBloques?.length ? week.filter((d) => /^(VMA|Seuil|Spécifique|Côtes)$/.test(d.type)).length : undefined),
     nextWeekQuality: ctx.macroPlan[1]?.quality ?? [],
     targetKm: ctx.volume.targetKm,
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
-    longRunKm: longueLoinPosee ? ctx.volume.longueLoin?.km ?? ctx.volume.longRunKm : ctx.volume.longRunKm,
+    longRunKm: ctx.joursBloques?.length && !week.some((d) => d.type === "Sortie longue") ? 0 : longueLoinPosee ? ctx.volume.longueLoin?.km ?? ctx.volume.longRunKm : ctx.volume.longRunKm,
     // Avertissements de réalisme : ils ne vivaient que dans le prompt de l'IA, donc
     // l'athlète ne les voyait jamais sur son calendrier.
     warnings: ctx.objectiveWarnings.slice(0, 3),
