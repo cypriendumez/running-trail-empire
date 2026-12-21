@@ -16,7 +16,7 @@ export type TextesMotifs = {
   /** « , dont 34 % venant d'un autre sport (3 × vélo…) » — d'où vient VRAIMENT la charge. */
   origineCross: (pct: number, label: string) => string;
   /**
-   * Charge de 7 jours au-delà de 1,8 fois la moyenne de 4 semaines. ⚠️ Jamais « zone de risque de blessure » (21/12/2026) :
+   * Charge récente (lissée sur 7 jours) au-delà de 1,8 fois la charge de fond (lissée sur 42 jours), `coachContext.ts`. ⚠️ Jamais « zone de risque de blessure » (21/12/2026) :
    * le ratio aigu:chronique n'est pas une mesure du risque (Impellizzeri 2020), c'est un écart à l'habitude. Même règle
    * que la carte Charge du tableau de bord (`lib/indicateurs/textes.ts`).
    */
@@ -174,7 +174,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
   de: {
     douleur: (z) => `bestehende Schmerzen (${z})`,
     origineCross: (p, l) => `, davon ${p} % aus einer anderen Sportart (${l})`,
-    ratioRisque: (a, o) => `Wochenbelastung deutlich über deinem Gewohnten (Akut-Chronisch-Verhältnis ${a})${o}`,
+    ratioRisque: (a, o) => `Wochenbelastung deutlich höher als gewohnt (Akut-Chronisch-Verhältnis ${a})${o}`,
     tsbProfond: (t, o) => `TSB ${t} (tiefe Ermüdung)${o}`,
     vfcEtNuit: "HRV fallend UND schlechte Nacht (Doppelsignal)",
     vfcBasse: "HRV unter ihrem Ausgangswert",

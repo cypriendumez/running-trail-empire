@@ -1306,13 +1306,25 @@ test("quand la préparation ne suffit pas pour la distance, on le DIT", () => {
 test("motif du coach : le ratio aigu:chronique n'est jamais présenté comme un risque de blessure (21/12/2026)", () => {
   // Le ratio est un écart à l'habitude, pas une mesure du risque : « zone de risque de blessure » faisait peur à tort.
   const interdit = /risque|blessure|injury|risk|verletz|riesgo|lesi[oó]n|risco|les[aã]o/i;
-  const attendu: Record<string, RegExp> = { fr: /habitude/, en: /usual/, de: /Gewohnten/, es: /habitual/, pt: /habitual/ };
+  const attendu: Record<string, RegExp> = { fr: /habitude/, en: /usual/, de: /gewohnt/, es: /habitual/, pt: /habitual/ };
   for (const l of ALL_LANGS) {
     const t = MOTIF_T[l].ratioRisque("1,9", "");
     assert.doesNotMatch(t, interdit, `${l} : le motif parle de nouveau de risque de blessure : ${t}`);
     assert.match(t, attendu[l], `${l} : le motif ne dit plus que la charge dépasse l'habitude : ${t}`);
     assert.ok(t.includes("1,9"), `${l} : le ratio n'est plus affiché : ${t}`);
   }
+});
+
+test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais lié à un risque ou à la prévention d'une blessure (21/12/2026)", () => {
+  // Le motif du plan était corrigé, mais Gemini recevait encore « éviter > 1,5 = risque blessure » et pouvait le redire au coureur.
+  const sansCommentaires = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const ctxSrc = sansCommentaires("src/lib/ai/coachContext.ts");
+  const lignes = ctxSrc.split("\n").filter((l) => /aigu:chronique/.test(l));
+  assert.ok(lignes.length >= 3, "prémisse : les invites ne parlent plus du ratio aigu:chronique");
+  for (const l of lignes) assert.doesNotMatch(l.replace(/ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, ""), /risque|blessure/i, `une invite lie de nouveau le ratio à un risque : ${l.trim().slice(0, 160)}`);
+  assert.match(ctxSrc, /ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, "la consigne explicite à l'IA a disparu");
+  const landing = sansCommentaires("src/components/landing/landingI18n.ts");
+  assert.doesNotMatch(landing, /AVANT la blessure|BEFORE the injury|VOR der Verletzung|ANTES de la lesión|ANTES da lesão/, "la page d'accueil promet de nouveau d'agir avant la blessure");
 });
 
 test("le feu rouge de fraîcheur raccourcit la sortie longue, et l'explique", () => {
@@ -1763,7 +1775,7 @@ test("aucune phrase à moitié française dans les autres langues", () => {
     reasons: ["charge de la semaine bien au-dessus de ton habitude (ratio aigu:chronique 1,9)", "sommeil dégradé (58/100)"],
     reasonsAll: [
       trad("charge de la semaine bien au-dessus de ton habitude (ratio aigu:chronique 1,9)", "this week's load well above your usual (acute:chronic ratio 1.9)",
-           "Wochenbelastung deutlich über deinem Gewohnten (Akut-Chronisch-Verhältnis 1,9)", "carga de la semana muy por encima de lo habitual (ratio agudo:crónico 1,9)",
+           "Wochenbelastung deutlich höher als gewohnt (Akut-Chronisch-Verhältnis 1,9)", "carga de la semana muy por encima de lo habitual (ratio agudo:crónico 1,9)",
            "carga da semana bem acima do habitual (rácio agudo:crónico 1,9)"),
       trad("sommeil dégradé (58/100)", "degraded sleep (58/100)", "verschlechterter Schlaf (58/100)",
            "sueño degradado (58/100)", "sono degradado (58/100)"),

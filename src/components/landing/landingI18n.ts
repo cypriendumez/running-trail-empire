@@ -118,7 +118,7 @@ const fr: LandingDict = {
       { metric: "km / km", metricLabel: "coaching audio en direct", title: "Ghost Runner vocal",
         desc: "Une voix dans l'oreille pendant la séance : allure cible, écart au plan et chrono projeté, annoncés à chaque kilomètre." },
       { metric: "CTL · ATL · TSB", metricLabel: "modèle de Banister", title: "Charge et affûtage",
-        desc: "Le ratio aigu:chronique déclenche l'allègement AVANT la blessure, et l'affûtage vise une fraîcheur positive le jour de la course." },
+        desc: "Quand ta charge dépasse nettement ton habitude, le ratio aigu:chronique déclenche l'allègement, et l'affûtage vise une fraîcheur positive le jour de la course." },
     ],
     items: [
       { title: "Sync Garmin, COROS, Suunto", desc: "Tes sorties et ta récupération remontent seules via intervals.icu, et tes séances repartent vers ta montre." },
@@ -189,7 +189,7 @@ const en: LandingDict = {
       { metric: "km / km", metricLabel: "live audio coaching", title: "Voice Ghost Runner",
         desc: "A voice in your ear during the session: target pace, gap to plan and projected finish, called out every kilometre." },
       { metric: "CTL · ATL · TSB", metricLabel: "Banister model", title: "Load and tapering",
-        desc: "The acute:chronic ratio triggers the cutback BEFORE the injury, and the taper aims for positive freshness on race day." },
+        desc: "When your load clearly exceeds your usual, the acute:chronic ratio triggers the cutback, and the taper aims for positive freshness on race day." },
     ],
     items: [
       { title: "Garmin, COROS, Suunto sync", desc: "Your runs and your recovery flow in on their own through intervals.icu, and your sessions head back to your watch." },
@@ -260,7 +260,7 @@ const de: LandingDict = {
       { metric: "km / km", metricLabel: "Audio-Coaching in Echtzeit", title: "Ghost Runner mit Stimme",
         desc: "Eine Stimme im Ohr während der Einheit: Zieltempo, Abweichung vom Plan und Hochrechnung — bei jedem Kilometer angesagt." },
       { metric: "CTL · ATL · TSB", metricLabel: "Banister-Modell", title: "Belastung und Tapering",
-        desc: "Das Akut-zu-chronisch-Verhältnis löst die Entlastung VOR der Verletzung aus, und das Tapering zielt auf positive Frische am Wettkampftag." },
+        desc: "Liegt deine Belastung deutlich höher als gewohnt, löst das Akut-zu-chronisch-Verhältnis die Entlastung aus, und das Tapering zielt auf positive Frische am Wettkampftag." },
     ],
     items: [
       { title: "Sync mit Garmin, COROS, Suunto", desc: "Deine Läufe und deine Erholung kommen von selbst über intervals.icu, und deine Einheiten gehen zurück auf die Uhr." },
@@ -331,7 +331,7 @@ const es: LandingDict = {
       { metric: "km / km", metricLabel: "coaching de voz en directo", title: "Ghost Runner por voz",
         desc: "Una voz al oído durante la sesión: ritmo objetivo, desvío del plan y crono proyectado, anunciados en cada kilómetro." },
       { metric: "CTL · ATL · TSB", metricLabel: "modelo de Banister", title: "Carga y afinamiento",
-        desc: "La ratio agudo:crónico dispara la descarga ANTES de la lesión, y el afinamiento busca frescura positiva el día de la carrera." },
+        desc: "Cuando tu carga supera claramente lo habitual, la ratio agudo:crónico dispara la descarga, y el afinamiento busca frescura positiva el día de la carrera." },
     ],
     items: [
       { title: "Sync Garmin, COROS, Suunto", desc: "Tus salidas y tu recuperación llegan solas vía intervals.icu, y tus sesiones vuelven a tu reloj." },
@@ -402,7 +402,7 @@ const pt: LandingDict = {
       { metric: "km / km", metricLabel: "treino por voz em direto", title: "Ghost Runner por voz",
         desc: "Uma voz ao ouvido durante a sessão: ritmo alvo, desvio ao plano e tempo projetado, anunciados a cada quilómetro." },
       { metric: "CTL · ATL · TSB", metricLabel: "modelo de Banister", title: "Carga e afinamento",
-        desc: "O rácio agudo:crónico despoleta o alívio ANTES da lesão, e o afinamento procura frescura positiva no dia da prova." },
+        desc: "Quando a tua carga ultrapassa claramente o habitual, o rácio agudo:crónico despoleta o alívio, e o afinamento procura frescura positiva no dia da prova." },
     ],
     items: [
       { title: "Sync Garmin, COROS, Suunto", desc: "As tuas saídas e a tua recuperação chegam sozinhas via intervals.icu, e os teus treinos voltam para o relógio." },
