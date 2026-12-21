@@ -2210,7 +2210,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
    * Il se déduit de la charge CHRONIQUE (moyenne 4 semaines), jamais du pic d'une
    * seule semaine. `Math.max(weekKm, avg4wkKm)` gravait le pic dans le marbre :
    * après 62 km sur une base de 23, le plan reproposait 62 km alors que le ratio
-   * aigu:chronique était déjà à 1,9, en pleine zone de blessure. Une semaine forte
+   * aigu:chronique était déjà à 1,9, très au-dessus de son habitude. Une semaine forte
    * n'est pas un nouveau niveau — c'est une semaine forte.
    *
    * Progression ≤ 10 %, nulle si le ratio est déjà trop haut, et jamais un bond

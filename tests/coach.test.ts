@@ -1323,8 +1323,18 @@ test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais l
   assert.ok(lignes.length >= 3, "prémisse : les invites ne parlent plus du ratio aigu:chronique");
   for (const l of lignes) assert.doesNotMatch(l.replace(/ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, ""), /risque|blessure/i, `une invite lie de nouveau le ratio à un risque : ${l.trim().slice(0, 160)}`);
   assert.match(ctxSrc, /ce n'est PAS une mesure du risque de blessure, ne le présente jamais ainsi/, "la consigne explicite à l'IA a disparu");
+  // Page d'accueil (carte « Charge et affûtage ») : aucune promesse liée à la blessure, sous quelque forme que ce soit.
   const landing = sansCommentaires("src/components/landing/landingI18n.ts");
-  assert.doesNotMatch(landing, /AVANT la blessure|BEFORE the injury|VOR der Verletzung|ANTES de la lesión|ANTES da lesão/, "la page d'accueil promet de nouveau d'agir avant la blessure");
+  const cartesCharge = landing.split("\n").filter((l) => /aigu:chronique|acute:chronic|Akut-zu-chronisch|agudo:cr[oó]nico/i.test(l));
+  assert.equal(cartesCharge.length, 5, "prémisse : la carte « Charge et affûtage » n'est plus dans les 5 langues");
+  for (const l of cartesCharge) assert.doesNotMatch(l, /bless|injur|verletz|lesi[oó]n|les[aã]o/i, `la page d'accueil lie de nouveau le ratio à la blessure : ${l.trim().slice(0, 140)}`);
+  // Cours (glossaire, aussi envoyé à l'IA d'« Approfondir avec le coach ») : la fiche du ratio ne parle de risque que pour dire qu'elle n'en est pas une mesure.
+  for (const lang of ["fr", "en", "de", "es", "pt"]) {
+    const fiche = sansCommentaires(`src/data/cours/${lang}.ts`).split("\n").find((l) => /\(ACWR\)/.test(l));
+    assert.ok(fiche, `prémisse : la fiche ACWR du cours ${lang} a disparu`);
+    assert.doesNotMatch(fiche!, /indicateur de risque|risk indicator|Risikoindikator|indicador de ries?go|indicador de risco/i, `cours ${lang} : le ratio est de nouveau présenté comme un indicateur de risque`);
+    assert.match(fiche!, /pas une mesure|not a measure|kein Maß|no una medida|não uma medida/, `cours ${lang} : la fiche ne dit plus que le ratio n'est pas une mesure du risque`);
+  }
 });
 
 test("le feu rouge de fraîcheur raccourcit la sortie longue, et l'explique", () => {
