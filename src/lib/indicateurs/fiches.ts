@@ -6,6 +6,7 @@
  * annoncer un autre chiffre que la carte qui y mène. L'historique long (`historique`,
  * `vfc`) ne sert qu'aux graphiques. Aucun texte n'est inventé : tout découle des chiffres.
  */
+import { niveauFraicheur } from "@/lib/coach/seuilsCharge";
 import type { Lang } from "@/lib/i18n/translations";
 import { compteARebours } from "@/lib/i18n/compteARebours";
 import type { HRVData, Workout } from "@/types";
@@ -376,13 +377,19 @@ function charge(d: DonneesFiche): Fiche {
     sources: ["Banister E. W. et al. — A systems model of training for athletic performance, Aust J Sports Med, 1975.", "Allen H. & Coggan A. — Training and Racing with a Power Meter (CTL / ATL / TSB)."] };
   if (!d.charge.length) return { ...base, vide: T.commun.vide };
   const { ctl, atl, tsb, history, estimees } = computeLoad(d.charge, d.aujourdhui);
-  // Mêmes seuils que la carte (TaperingWidget).
-  const statut = tsb >= 10 ? { libelle: t.optimal, ton: "excellent" as Ton } : tsb >= 0 ? { libelle: t.montee, ton: "bon" as Ton }
-    : tsb >= -10 ? { libelle: t.equilibre, ton: "moyen" as Ton } : { libelle: t.surcharge, ton: "alerte" as Ton };
+  // Mêmes seuils que la carte (TaperingWidget) et que le coach : `seuilsCharge.ts`.
+  const niveau = niveauFraicheur(tsb);
+  const statut = ({
+    frais: { libelle: t.optimal, ton: "excellent" }, montee: { libelle: t.montee, ton: "bon" }, equilibre: { libelle: t.equilibre, ton: "moyen" },
+    pleine: { libelle: t.pleine, ton: "moyen" }, haute: { libelle: t.haute, ton: "alerte" },
+  } satisfies Record<typeof niveau, { libelle: string; ton: Ton }>)[niveau];
   const course = d.objectif?.raceDate ?? d.plan?.race_date ?? null;
   const jours = course ? joursEntre(d.aujourdhui, course) : null;
   const dates = history.map((_, i) => dateMini(L, decale(d.aujourdhui, -(history.length - 1 - i))));
-  const conseils: string[] = [tsb < -10 ? t.conseilSurcharge : tsb < 0 ? t.conseilConstruction : t.conseilFrais];
+  const conseils: string[] = [
+    // Sans séance dure au plan (cadre de santé), on n'annonce pas qu'on pourrait en retirer une.
+    niveau === "haute" ? (d.qualiteExclue ? t.conseilHauteSansQualite : t.conseilHaute) : tsb < 0 ? t.conseilConstruction : t.conseilFrais,
+  ];
   if (jours != null && jours > 0 && jours <= 21) conseils.push(t.conseilCourse);
   return {
     ...base,
@@ -401,7 +408,7 @@ function charge(d: DonneesFiche): Fiche {
       ],
     },
     calcul: [t.cEwma, t.cTsb(nb(L, Math.round(ctl)), nb(L, Math.round(atl)), signe(L, Math.round(tsb))), ...(estimees ? [t.cEstimees(estimees)] : [])],
-    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["excellent", "bon", "moyen", "alerte"], tsb >= 10 ? 0 : tsb >= 0 ? 1 : tsb >= -10 ? 2 : 3) },
+    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["excellent", "bon", "moyen", "moyen", "alerte"], ["frais", "montee", "equilibre", "pleine", "haute"].indexOf(niveau)) },
     conseils,
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }],
   };

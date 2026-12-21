@@ -30,6 +30,7 @@
 //  (tendons), le plafond du mode perte de poids, et le verdict de fraîcheur du JOUR
 //  (qui, lui, peut encore transformer la séance du jour en repos).
 // ─────────────────────────────────────────────────────────────────────────────
+import { TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
 import type { CauseIntensite } from "@/lib/coach/causeIntensite";
 import { tr, nLoc, type I18nText } from "@/lib/i18n/multi";
 import { MOTIF_T } from "@/lib/coach/reasonsI18n";
@@ -225,7 +226,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   // ── CHARGE : UN SEUL SIGNAL, UNE SEULE DÉDUCTION ─────────────────────────────
   // Ratio aigu:chronique et TSB décrivent le même phénomène par deux bouts. Les
   // additionner, c'est punir deux fois une montée en charge normale (cf. en-tête).
-  const acrHigh = i.acr > 1.5, tsbLow = i.tsb < -25;
+  const acrHigh = i.acr > 1.5, tsbLow = i.tsb < TSB_ALLEGE;
   // ── ET LE CORPS A LE DROIT DE CONTREDIRE L'ARITHMÉTIQUE ──────────────────────
   // Le ratio aigu:chronique n'est pas une mesure de fatigue : c'est un indicateur
   // statistique de RISQUE, calculé sur une charge de fond. Après trois semaines

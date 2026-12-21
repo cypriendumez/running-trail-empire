@@ -10,6 +10,8 @@
  *     cliquables ;
  *   - les séances sont classées facile / qualité d'après les zones MESURÉES par la montre.
  */
+import { T } from "../src/lib/i18n/translations";
+import { TSB_ALLEGE, TSB_EQUILIBRE, niveauFraicheur } from "../src/lib/coach/seuilsCharge";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { INDICATEURS, estIndicateur, type CleIndicateur, type Fiche } from "../src/lib/indicateurs/types";
@@ -295,6 +297,45 @@ test("aucun lien d'une fiche ne pointe vers une page qui n'existe pas", () => {
     const chemin = l.href.split("?")[0].replace(/^\/dashboard\/?/, "");
     assert.ok(existsSync(`src/app/dashboard/${chemin}/page.tsx`) || existsSync(`src/app/dashboard/${chemin}page.tsx`) || (chemin === "" && existsSync("src/app/dashboard/page.tsx")), `${cle} → ${l.href}`);
   }
+});
+
+test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le seuil du coach (22/12/2026)", () => {
+  // Dès −10, « Surcharge — récupère » et « deux à trois jours faciles », alors que le coach garde ses séances jusqu'à −25.
+  const avec = (tssDuJour: number) => Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i === 0 ? tssDuJour : 50, type: "easy", duration_seconds: 3000 }));
+  const cas = [
+    { niveau: "equilibre", charge: avec(92), min: -10, max: 0, ton: "moyen", rang: 2 },
+    { niveau: "pleine", charge: avec(201), min: -25, max: -10, ton: "moyen", rang: 3 },
+    { niveau: "haute", charge: avec(302), min: -40, max: -25, ton: "alerte", rang: 4 },
+  ] as const;
+  for (const lang of LANGUES) {
+    const t = TEXTES[lang].charge;
+    for (const c of cas) {
+      const { tsb } = computeLoad(c.charge, AUJ);
+      assert.ok(tsb > c.min && tsb < c.max, `prémisse : fraîcheur ${tsb} hors de ]${c.min} ; ${c.max}[`);
+      const f = ficheIndicateur("charge", donnees({ lang, charge: c.charge }));
+      assert.equal(f.statut?.libelle, t[c.niveau], `${lang} à ${Math.round(tsb)} : mauvais état`);
+      assert.equal(f.statut?.ton, c.ton, `${lang} à ${Math.round(tsb)} : mauvaise couleur`);
+      assert.deepEqual(f.reperes?.lignes.map((l) => l.actif), [0, 1, 2, 3, 4].map((i) => i === c.rang), `${lang} à ${Math.round(tsb)} : mauvais repère allumé`);
+      assert.equal(f.conseils[0], c.niveau === "haute" ? t.conseilHaute : t.conseilConstruction, `${lang} à ${Math.round(tsb)} : mauvais conseil`);
+    }
+    // Sans séance dure au plan (cadre de santé), on n'annonce pas qu'on pourrait en retirer une.
+    assert.equal(ficheIndicateur("charge", donnees({ lang, charge: avec(302), qualiteExclue: true })).conseils[0], t.conseilHauteSansQualite);
+    // Les plages écrites suivent les seuils du code, et la page dit la même règle que la fiche TSB du cours.
+    const [eq, al] = [-TSB_EQUILIBRE, -TSB_ALLEGE];
+    assert.ok(t.reperes[2][1].startsWith(`−${eq} `) && t.reperes[3][1].startsWith(`−${al} `) && t.reperes[3][1].endsWith(` −${eq}`) && t.reperes[4][1] === `< −${al}`, `${lang} : repères ${JSON.stringify(t.reperes)}`);
+    const regle = t.conseilHaute.charAt(0).toLowerCase() + t.conseilHaute.slice(1);
+    assert.ok(readFileSync(`src/data/cours/${lang}.ts`, "utf8").includes(`−${al} = ${regle}`), `${lang} : la page Charge et le cours ne disent plus la même règle`);
+    const d = T[lang] as Record<string, string>;
+    assert.ok(d["tap.status.heavy"] && d["tap.status.veryHigh"], `états de la carte manquants en ${lang}`);
+    for (const x of [t.pleine, t.haute, t.conseilHaute, t.conseilHauteSansQualite, d["tap.status.heavy"], d["tap.status.veryHigh"]])
+      assert.doesNotMatch(x, /surcharge|overload|überlast|sobrecarga|bless|injur|verletz|lesi[oó]n|les(?:ão|ões)/i, `${lang} : « ${x} »`);
+  }
+  assert.deepEqual([10, 9.9, 0, -0.1, -10, -10.1, -25, -25.1].map(niveauFraicheur), ["frais", "montee", "montee", "equilibre", "equilibre", "pleine", "pleine", "haute"]);
+  const w = code("src/components/dashboard/TaperingWidget.tsx");
+  assert.match(w, /const niveau = niveauFraicheur\(tsb\);/, "la carte ne lit plus les seuils partagés");
+  assert.match(w, /niveau === "pleine" \? \{ labelK: "tap\.status\.heavy", color: "text-amber/, "la carte ne dit plus « pleine charge »");
+  assert.doesNotMatch(w, /(?:tsb|m\.tsb) *(?:<|>|<=|>=) *-\d/, "la carte réécrit un seuil négatif à la main");
+  assert.equal((w.match(/rose-/g) ?? []).length, 5, "une couleur rouge a été ajoutée ou retirée : vérifier qu'elle ne s'allume que sous le seuil du coach");
 });
 
 console.log(`\n${ok} test(s) des indicateurs passé(s), ${ko} échec(s)`);

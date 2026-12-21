@@ -8,6 +8,7 @@ import type { Workout } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
 import { ecartJours } from "@/lib/streak/compute";
+import { niveauFraicheur, TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
 
 interface TaperingWidgetProps {
   /** Historique de charge sur un an, chargé par une requête dédiée. La liste
@@ -40,12 +41,15 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
   //    et quarante jours avant la course, la carte félicitait d'un affûtage. Hors des 21 jours qui
   //    précèdent la course, +10 à +25 c'est « frais » ; au-delà de +25 (seuil « transition » de
   //    Coggan/TrainingPeaks), la forme s'érode — on le dit, en orange.
+  // Le rouge commence là où le coach peut alléger (`seuilsCharge.ts`), pas à −10 : c'est normal en préparation.
+  const niveau = niveauFraicheur(tsb);
   const tsbStatus =
     tsb > 25 && !isTaperingWindow ? { labelK: "tap.status.detraining", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : tsb >= 10 ? { labelK: isTaperingWindow ? "tap.status.optimal" : "tap.status.fresh", color: "text-emerald-700", bar: "bg-emerald-500", dot: "bg-emerald-500" }
     : tsb >= 0 ? { labelK: "tap.status.rising", color: "text-emerald-700", bar: "bg-emerald-400", dot: "bg-emerald-400" }
-    : tsb >= -10 ? { labelK: "tap.status.balanced", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
-    : { labelK: "tap.status.overload", color: "text-rose-700", bar: "bg-rose-500", dot: "bg-rose-500" };
+    : niveau === "equilibre" ? { labelK: "tap.status.balanced", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
+    : niveau === "pleine" ? { labelK: "tap.status.heavy", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
+    : { labelK: "tap.status.veryHigh", color: "text-rose-700", bar: "bg-rose-500", dot: "bg-rose-500" };
 
   const predictedRaceTSB = isTaperingWindow && daysToRace
     ? Math.min(25, tsb + daysToRace * 1.2)
@@ -71,7 +75,7 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
           label="TSB"
           sublabel={t("tap.freshness")}
           value={Math.round(tsb)}
-          color={tsb >= 0 ? "text-emerald-600" : "text-rose-600"}
+          color={tsb >= 0 ? "text-emerald-600" : niveau === "haute" ? "text-rose-600" : "text-amber-700"}
           showSign
         />
       </div>
@@ -134,7 +138,7 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
               <div
                 key={i}
                 className={`flex-1 rounded-sm ${
-                  m.tsb >= 0 ? "bg-emerald-300" : m.tsb >= -15 ? "bg-amber-300" : "bg-rose-300"
+                  m.tsb >= 0 ? "bg-emerald-300" : m.tsb >= TSB_ALLEGE ? "bg-amber-300" : "bg-rose-300"
                 }`}
                 style={{ height: `${h}px` }}
                 title={`${t("tap.freshness")}${lang === "fr" ? "\u00a0: " : ": "}${Math.round(m.tsb) > 0 ? "+" : ""}${Math.round(m.tsb)}`}
