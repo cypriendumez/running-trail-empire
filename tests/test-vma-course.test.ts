@@ -15,7 +15,7 @@ import { testVmaAttendLaCourse, testVmaAttendLaCourseAutour, testVmaAEviterDe, m
 import { prochaineCourse } from "../src/lib/coach/prochaineCourse";
 import { motifVma, testVmaPermis, VMA_T } from "../src/lib/coach/vmaMotif";
 import { sansAllureInconnue } from "../src/lib/coach/allureInconnue";
-import { modeRemesure, REMESURE_T } from "../src/lib/coach/remesureVma";
+import { modeRemesure, REMESURE_T, REMESURE_COACH_FR } from "../src/lib/coach/remesureVma";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -107,7 +107,21 @@ test("le motif n'invite plus à refaire le test, dans les 5 langues, et dit qu'i
     assert.ok(!m[l].includes(VMA_T[l].refais), `${l} : « refais un test » à J-2 : ${m[l]}`);
     assert.ok(m[l].endsWith(VMA_T[l].apresCourse), `${l} : ${m[l]}`);
   }
-  assert.match(m.fr, /un nouveau test te sera proposé après ta course et ta récupération$/);
+  assert.match(m.fr, /un nouveau test te sera proposé une fois passés ta course et les jours qui la suivent$/);
+});
+// Cas réel (Cyprien, 20/12/2026) : défi « sub 16 » déclaré le 19/12, NON couru (aucune sortie ce jour-là).
+// Le verrou des 3 jours qui suivent la date reste (règle @HeadCoach du 17/12), mais le texte disait « après ta
+// course et sa récupération » à un coureur sans course devant lui ni récupération calculée. Le texte doit être
+// vrai dans les trois cas du verrou : course à venir, récupération en cours, date tout juste passée.
+test("le texte « course proche » ne suppose ni une course à venir ni une récupération (date passée, course non courue)", () => {
+  const recup = /récupération|recovery|Erholung|recuperación|recuperação/i;
+  for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+    assert.doesNotMatch(REMESURE_T[l].course, recup, `${l} : ${REMESURE_T[l].course}`);
+    assert.doesNotMatch(VMA_T[l].apresCourse, recup, `${l} : ${VMA_T[l].apresCourse}`);
+  }
+  assert.doesNotMatch(REMESURE_COACH_FR.course, recup, REMESURE_COACH_FR.course);
+  assert.match(REMESURE_COACH_FR.course, /courue ou non/, "l'IA doit savoir qu'une date passée ne prouve pas la course");
+  assert.doesNotMatch(codeNu("src/lib/ai/coachContext.ts"), /tout juste courue/, "la consigne à l'IA suppose encore la course courue");
 });
 test("VMA à remesurer à J-2 ET pendant une récupération : aucun effort décrit, la remesure attend la course", () => {
   const recup = testVmaPermis({ interdit: false, douleurActive: false, enReprise: false,

@@ -37,7 +37,7 @@ export const REMESURE_T: Record<Lang, Record<ModeRemesure, string>> = {
     medecin: "Ta VMA sera remesurée avec l'accord de ton médecin.",
     marche: "Ta VMA sera remesurée quand tu courras en continu.",
     reprise: "Ta VMA sera remesurée quand ton plan te proposera une séance soutenue.",
-    course: "Ta VMA sera remesurée après ta course et sa récupération.",
+    course: "Ta VMA sera remesurée une fois passés ta course et les jours qui la suivent.",
     "plus-tard": "Ta VMA sera remesurée dès que ton plan le permettra.",
   },
   en: {
@@ -47,7 +47,7 @@ export const REMESURE_T: Record<Lang, Record<ModeRemesure, string>> = {
     medecin: "Your MAS will be measured again with your doctor's approval.",
     marche: "Your MAS will be measured again once you run continuously.",
     reprise: "Your MAS will be measured again once your plan offers you a sustained session.",
-    course: "Your MAS will be measured again after your race and its recovery.",
+    course: "Your MAS will be measured again once your race and the days after it are over.",
     "plus-tard": "Your MAS will be measured again as soon as your plan allows.",
   },
   de: {
@@ -57,7 +57,7 @@ export const REMESURE_T: Record<Lang, Record<ModeRemesure, string>> = {
     medecin: "Deine vVO2max wird mit dem Einverständnis deines Arztes neu gemessen.",
     marche: "Deine vVO2max wird neu gemessen, sobald du durchgehend läufst.",
     reprise: "Deine vVO2max wird neu gemessen, sobald dein Plan dir wieder eine anhaltende Belastung vorschlägt.",
-    course: "Deine vVO2max wird nach deinem Wettkampf und der Erholung danach neu gemessen.",
+    course: "Deine vVO2max wird neu gemessen, sobald dein Wettkampf und die Tage danach vorbei sind.",
     "plus-tard": "Deine vVO2max wird neu gemessen, sobald dein Plan es erlaubt.",
   },
   es: {
@@ -67,7 +67,7 @@ export const REMESURE_T: Record<Lang, Record<ModeRemesure, string>> = {
     medecin: "Tu VAM se volverá a medir con el visto bueno de tu médico.",
     marche: "Tu VAM se volverá a medir cuando corras de forma continua.",
     reprise: "Tu VAM se volverá a medir cuando tu plan te proponga una sesión sostenida.",
-    course: "Tu VAM se volverá a medir después de tu carrera y su recuperación.",
+    course: "Tu VAM se volverá a medir cuando hayan pasado tu carrera y los días siguientes.",
     "plus-tard": "Tu VAM se volverá a medir en cuanto tu plan lo permita.",
   },
   pt: {
@@ -77,7 +77,7 @@ export const REMESURE_T: Record<Lang, Record<ModeRemesure, string>> = {
     medecin: "A tua VAM voltará a ser medida com o acordo do teu médico.",
     marche: "A tua VAM voltará a ser medida quando correres de forma contínua.",
     reprise: "A tua VAM voltará a ser medida quando o teu plano te propuser uma sessão sustentada.",
-    course: "A tua VAM voltará a ser medida depois da tua prova e da respetiva recuperação.",
+    course: "A tua VAM voltará a ser medida quando a tua prova e os dias seguintes tiverem passado.",
     "plus-tard": "A tua VAM voltará a ser medida assim que o teu plano o permitir.",
   },
 };
@@ -93,6 +93,6 @@ export const REMESURE_COACH_FR: Record<ModeRemesure, string> = {
   medecin: "sa VMA sera remesurée avec l'accord de son médecin",
   marche: "sa VMA sera remesurée quand il courra en continu",
   reprise: "sa VMA sera remesurée quand son plan lui proposera une séance soutenue, après la reprise",
-  course: "sa VMA sera remesurée après sa course et sa récupération",
+  course: "pas de test à fond autour d'une course : sa VMA sera remesurée une fois passés la course (courue ou non) et les jours qui la suivent",
   "plus-tard": "sa VMA sera remesurée dès que son plan le permettra",
 };
