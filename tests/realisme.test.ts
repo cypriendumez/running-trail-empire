@@ -14,8 +14,10 @@
  *     montre — y compris quand tout va bien.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { cleRealisme, realismeMasque, empreinte } from "../src/lib/coach/realismeCle";
+import { emailObjectifCoach } from "../src/lib/notify/objectifCoach";
+import { FOND_EMAIL } from "../src/lib/notify/gabarit";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -132,6 +134,42 @@ test("le bandeau PPS ne s'affiche que s'il faut agir, s'écarte d'un clic, et l'
   assert.match(codeNu("src/app/dashboard/races/page.tsx"), /ppsMasque=\{ppsMasque\}/, "la page Courses ne transmet plus le réglage");
   const i18n = readFileSync("src/lib/pps/ppsI18n.ts", "utf8");
   for (const k of ["masquer", "masquerEchec"]) assert.equal([...i18n.matchAll(new RegExp(`^\\s+${k}: "`, "gm"))].length, 5, `« ${k} » manque à une langue`);
+});
+
+test("l'alerte d'objectif porte l'habillage commun, sans emoji, et ne dit le plan recalculé que s'il l'est", () => {
+  // Capture de Cyprien, 21/12/2026 : texte brut, puces et emoji dans l'objet, seul de son espèce.
+  const o = { nom: "Camille <Test>", race: "sub 16 min", officielle: false, distanceKm: 5, raceDate: "2027-01-16", jour: "2026-12-21",
+    targetTime: "15'59", targetPace: "3'12/km", planReconstruit: true as boolean | null, base: "https://exemple.fr" };
+  const m = emailObjectifCoach(o);
+  assert.ok(m.html.includes("/icon.png") && m.html.includes(FOND_EMAIL), "l'alerte n'a plus la coquille commune");
+  assert.doesNotMatch(m.objet + m.texte + m.html, /\p{Extended_Pictographic}/u, "un emoji est revenu");
+  assert.ok(!m.html.includes("<Test>"), "le nom n'est pas échappé");
+  for (const v of ["Défi personnel", "samedi 16 janvier 2027 (dans 26 jours)", "15'59", "3'12/km"]) {
+    assert.ok(m.texte.includes(v) && m.html.includes(v), `« ${v} » manque`);
+  }
+  assert.match(m.texte, /a été recalculé/);
+  for (const planReconstruit of [false, null]) {
+    assert.doesNotMatch(emailObjectifCoach({ ...o, planReconstruit }).texte, /a été recalculé/, `plan annoncé recalculé alors que planReconstruit = ${planReconstruit}`);
+  }
+  const route = codeNu("src/app/api/objective/route.ts");
+  assert.match(route, /planReconstruit: data\.planReconstruit/, "la route ne transmet plus l'état réel du plan");
+  assert.match(route, /subject: mail\.objet, text: mail\.texte, html: mail\.html/, "la route n'envoie plus le message habillé");
+});
+
+test("aucun e-mail ne porte d'emoji dans son objet", () => {
+  // Cyprien, 21/12/2026 : « ça fait pas du tout pro ». Les étoiles d'une note (avis) restent : c'est la note.
+  const vus: string[] = [], fautifs: string[] = [];
+  for (const f of readdirSync("src", { recursive: true }) as string[]) {
+    if (!/\.tsx?$/.test(f)) continue;
+    const src = codeNu(`src/${f}`);
+    if (!/envoyerEmail\(|coquille(Email)?\(/.test(src)) continue;
+    for (const l of src.split("\n")) if (/\b(subject|objet)\s*[:=]/.test(l)) {
+      vus.push(f);
+      if (/\p{Extended_Pictographic}/u.test(l)) fautifs.push(`${f} : ${l.trim()}`);
+    }
+  }
+  assert.ok(vus.length >= 10, `le balayage ne trouve presque plus d'objets (${vus.length})`);
+  assert.deepEqual(fautifs, [], fautifs.join(" | "));
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

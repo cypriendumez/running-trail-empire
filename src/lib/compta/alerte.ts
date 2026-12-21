@@ -44,7 +44,7 @@ export function emailEncaissement(opts: { ecritures: NouvelleEcriture[]; base: s
   ].filter(Boolean).join("\n");
 
   return {
-    objet: `💶 ${euros(brut)} — ${recette?.tiers ?? "nouvel abonnement"}`,
+    objet: `Encaissement de ${euros(brut)} : ${recette?.tiers ?? "nouvel abonnement"}`,
     html: coquilleEmail({
       base, surtitre: "Encaissement",
       corps,
@@ -64,7 +64,7 @@ export function emailAlerteCompta(opts: { raison: string; base: string }): { obj
     </p>
     <p style="margin:0"><a href="${opts.base.replace(/\/$/, "")}/admin" style="display:inline-block;background:#18181b;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;font-size:14px">Ouvrir la comptabilité →</a></p>`;
   return {
-    objet: "⚠️ Mouvement d'argent à saisir à la main",
+    objet: "Mouvement d'argent à saisir à la main",
     html: coquilleEmail({ base: opts.base, surtitre: "Comptabilité", corps, pied: "Tu reçois ce message parce que tu es l'éditeur de Pacevo." }),
     texte: `Un mouvement d'argent n'a pas pu être enregistré.\n${opts.raison}\nÀ saisir à la main : ${opts.base.replace(/\/$/, "")}/admin`,
   };
