@@ -1,3 +1,4 @@
+import { CLE_CARTE_GARDEE } from "@/lib/carte/carteHorsLigne";
 import { CLE_EN_COURS, CLE_ATTENTE, oublierCoursesEnMemoire } from "@/lib/courses/horsLigne";
 import { CLE_POSITION_CARTE } from "@/lib/carte/dernierePosition";
 import { CLE_GARDE } from "@/lib/pwa/pagesGardees";
@@ -56,6 +57,8 @@ export async function deconnexion(options: { compteSupprime?: boolean } = {}): P
   // La dernière position où s'est ouverte la Carte (≈ 1 km) : la personne suivante sur cet
   // appareil n'a pas à voir la carte s'ouvrir chez la précédente.
   try { localStorage.removeItem(CLE_POSITION_CARTE); } catch { /* stockage refusé */ }
+  // La date de la carte gardée hors ligne : la carte, elle, part avec les caches plus bas.
+  try { localStorage.removeItem(CLE_CARTE_GARDEE); } catch { /* stockage refusé */ }
   // ⚠️ ET LE RESTE DE CE QUI EST PERSONNEL (08/11/2026) : brouillons de messages, révisions
   // du cours. Les préférences d'affichage (son, thème) restent. Les parcours `trail_routes:<compte>`
   // AUSSI (sauf compte supprimé, plus haut) : quand la sauvegarde en ligne a échoué, ils ne vivent QUE là (« Enregistré dans
