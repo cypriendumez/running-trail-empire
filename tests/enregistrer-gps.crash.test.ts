@@ -281,8 +281,8 @@ function rejouer(points: PointGps[], etat: EtatGps = ETAT_INITIAL) {
     assert.doesNotMatch(route, /\.slice\(0, 500\)/, "le tracé est de nouveau coupé aux 500 premiers points");
     assert.match(route, /JSON\.stringify\(echantillonnerTrace\(pts\)\)/);
   });
-  await test("une moyenne impossible (> 36 km/h) est refusée avec un code, pas enregistrée", () => {
-    assert.match(route, /if \(distance_km \/ \(duration_seconds \/ 3600\) > VITESSE_MOYENNE_MAX_KMH\) \{\s*return NextResponse\.json\(\{[^}]*code: "incoherente" \}, \{ status: 422 \}\)/);
+  await test("une moyenne impossible pour le sport choisi est refusée avec un code, pas enregistrée", () => {
+    assert.match(route, /if \(distance_km \/ \(duration_seconds \/ 3600\) > profil\.moyenneMaxKmh\) \{\s*return NextResponse\.json\(\{[^}]*code: "incoherente" \}, \{ status: 422 \}\)/);
   });
   await test("l'échec d'écriture va dans error_logs, et le message brut de la base ne part plus à l'écran", () => {
     assert.match(route, /if \(error\) \{\s*await journaliserEchec\(createAdminClient\(\), \{ source: "workouts\/log"/);
@@ -292,7 +292,7 @@ function rejouer(points: PointGps[], etat: EtatGps = ETAT_INITIAL) {
   console.log("\nÉcran (GhostRunner)");
   const gr = codeNu("src/components/ghost-runner/GhostRunner.tsx");
   await test("le filtre partagé sert l'écran (plus de « d < 80 » local)", () => {
-    assert.match(gr, /const pas = avancerGps\(lastPosRef\.current, pos\);/);
+    assert.match(gr, /const pas = avancerGps\(lastPosRef\.current, pos, pointe\);/);
     assert.doesNotMatch(gr, /d >= 2 && d < 80/);
   });
   await test("la distance n'avance QUE sur un point GPS : plus aucune démo (21/12/2026), et sans GPS on dit que rien n'est enregistré", () => {

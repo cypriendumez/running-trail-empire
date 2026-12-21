@@ -60,8 +60,9 @@ export function seuilMouvement(accuracy: number | null | undefined): number {
   return Math.max(4, Math.min(a, 20));
 }
 
-/** Un nouveau point : compte-t-il, et de combien ? L'état rendu remplace l'ancien. */
-export function avancerGps(etat: EtatGps, p: PointGps): Pas {
+/** `pointeMps` : la vitesse de pointe du sport (`sports.ts`) ; à défaut, celle d'un coureur.
+ * Un nouveau point : compte-t-il, et de combien ? L'état rendu remplace l'ancien. */
+export function avancerGps(etat: EtatGps, p: PointGps, pointeMps = VITESSE_MAX_MPS): Pas {
   if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng) || !Number.isFinite(p.time)) return { etat, metres: 0, vitesse: null, motif: "imprecis" };
   if (p.accuracy != null && p.accuracy > PRECISION_MAX_M) return { etat, metres: 0, vitesse: null, motif: "imprecis" };
   const ici = { lat: p.lat, lng: p.lng, t: p.time };
@@ -73,14 +74,14 @@ export function avancerGps(etat: EtatGps, p: PointGps): Pas {
   const d = haversineM(a.lat, a.lng, p.lat, p.lng);
   // Immobile ou presque : l'ANCRE RESTE. Les petits pas s'additionnent jusqu'au seuil.
   if (d < seuilMouvement(p.accuracy)) return { etat, metres: 0, vitesse: null, motif: "derive" };
-  if (d / dt > VITESSE_MAX_MPS) {
+  if (d / dt > pointeMps) {
     const sauts = etat.sauts + 1;
     // Un saut isolé est jeté, l'ancre reste sur le dernier bon point. Trois d'affilée : la
     // position a vraiment changé (signal retrouvé loin, véhicule) ; on repart de là SANS compter.
     if (sauts >= SAUTS_AVANT_REANCRAGE) return { etat: { ancre: ici, sauts: 0 }, metres: 0, vitesse: null, motif: "reancre" };
     return { etat: { ancre: a, sauts }, metres: 0, vitesse: null, motif: "saut" };
   }
-  const instant = typeof p.speed === "number" && Number.isFinite(p.speed) && p.speed > 0.5 && p.speed <= VITESSE_MAX_MPS ? p.speed : null;
+  const instant = typeof p.speed === "number" && Number.isFinite(p.speed) && p.speed > 0.5 && p.speed <= pointeMps ? p.speed : null;
   return { etat: { ancre: ici, sauts: 0 }, metres: d, vitesse: instant ?? d / dt, motif: "compte" };
 }
 

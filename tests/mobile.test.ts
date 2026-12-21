@@ -446,7 +446,7 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   assert.match(gr, /\{ordinateur !== true && coachSessions\.length > 0 && \(\s*<div className=\{`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 \$\{CACHE_SUR_ORDINATEUR\}`\}>/, "« Tes séances du coach » reste affiché sur ordinateur");
   // Cyprien, 29/11 : « Libre » n'a plus d'action sur ordinateur (rien à envoyer, pas de Démarrer) → masqué,
   // dès le rendu serveur (classe) ; et une souris branchée en plein réglage libre ramène à l'objectif.
-  assert.match(gr, /\{ordinateur !== true && \(\s*<div className=\{`mb-4 flex flex-wrap items-center gap-3 \$\{CACHE_SUR_ORDINATEUR\}`\}>\s*<div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">\s*\{\(\[\[false, d\["md\.objectif"\]\], \[true, d\["md\.libre"\]\]\]/, "le choix « Libre » reste proposé sur ordinateur");
+  assert.match(gr, /\{ordinateur !== true && profilSport\.objectif && \(\s*<div className=\{`mb-4 flex flex-wrap items-center gap-3 \$\{CACHE_SUR_ORDINATEUR\}`\}>\s*<div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">\s*\{\(\[\[false, d\["md\.objectif"\]\], \[true, d\["md\.libre"\]\]\]/, "le choix « Libre » reste proposé sur ordinateur");
   assert.match(gr, /useEffect\(\(\) => \{ if \(ordinateur === true && libre && phase === "setup"\) setLibre\(false\); \}, \[ordinateur, libre, phase\]\);/, "un ordinateur peut rester en mode libre, sans aucune action");
   // Relecture du 29/11 : sans FC max, le message renvoyait vers « le mode libre », absent sur ordinateur.
   assert.equal((gr.match(/\(ordinateur \? d\["hr\.maxInconnueOrdi"\] : d\["hr\.maxInconnue"\]\)/g) ?? []).length, 2, "sur ordinateur, « FC max inconnue » renvoie encore vers le mode libre");
@@ -463,7 +463,7 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   const btn = codeNu("src/components/carte/commandesCarte.tsx");
   assert.match(btn, /\$\{actif \? "bg-white text-emerald-600 ring-2 ring-emerald-500"/, "un bouton allumé n'est plus vert");
   assert.doesNotMatch(btn, /actif \? "bg-zinc-900/, "un bouton allumé repasse au noir");
-  assert.match(gr, /\? \(libre \? d\["md\.libre"\] : d\["md\.objectif"\]\)/, "le titre du bloc répète de nouveau le mode (« Allure »)");
+  assert.match(gr, /\? \(!profilSport\.objectif \? d\[`sport\.\$\{sport\}`\] : libre \? d\["md\.libre"\] : d\["md\.objectif"\]\)/, "le titre du bloc répète de nouveau le mode (« Allure »)");
 });
 
 test("sur téléphone, les plans d'entraînement se lisent en lignes compactes et en liste empilée", () => {

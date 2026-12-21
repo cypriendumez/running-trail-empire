@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
-import { echantillonnerTrace, VITESSE_MOYENNE_MAX_KMH } from "@/lib/enregistrer/gps";
+import { echantillonnerTrace } from "@/lib/enregistrer/gps";
+import { PROFILS_SPORT, sportEnregistre } from "@/lib/enregistrer/sports";
 import { ligneTrace, pointsHorodates, reliefDuTrace } from "@/lib/enregistrer/trace";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
@@ -23,7 +24,9 @@ export async function POST(req: Request) {
   }
   // ⚠️ UNE MOYENNE IMPOSSIBLE N'EST PAS UNE COURSE (16/12/2026) : un trajet en voiture ou un
   // saut GPS donnait « 40 km en 30 min » dans l'historique, puis dans la charge et la VMA estimée.
-  if (distance_km / (duration_seconds / 3600) > VITESSE_MOYENNE_MAX_KMH) {
+  // La limite est celle du SPORT choisi (21/12/2026) : 40 km/h à vélo est une vraie sortie.
+  const profil = PROFILS_SPORT[sportEnregistre(b.sport)];
+  if (distance_km / (duration_seconds / 3600) > profil.moyenneMaxKmh) {
     return NextResponse.json({ error: "Distance incohérente avec la durée : séance non enregistrée.", code: "incoherente" }, { status: 422 });
   }
   const date = typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(b.date) ? b.date.slice(0, 10) : aujourdhui(FUSEAU_DEFAUT);
@@ -42,7 +45,9 @@ export async function POST(req: Request) {
   const row = {
     user_id: user.id,
     title: (typeof b.title === "string" && b.title.trim()) ? b.title.slice(0, 100) : "Course (téléphone)",
-    type: typeof b.type === "string" ? b.type : "easy",
+    // Le sport tient le vélo, la marche et la rando hors du volume de course et de la VMA (`isRun`).
+    type: profil.type,
+    sport: profil.sport,
     date,
     duration_seconds,
     distance_km: Math.round(distance_km * 100) / 100,

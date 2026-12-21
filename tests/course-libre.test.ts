@@ -47,7 +47,7 @@ test("aucune fin automatique : ni distance atteinte, ni durée écoulée", () =>
   assert.match(gr, /sessionKindRef\.current === "pace" && !libreRef\.current && km >= distance\) finishSession\(\)/, "une course libre s'arrête toute seule à une distance que personne n'a demandée");
   assert.match(gr, /if \(!libreRef\.current && el >= total\) finishHrSession\(\)/, "une séance cardio libre s'arrête toute seule à une durée que personne n'a demandée");
   // ⚠️ Le mode est FIGÉ au départ : changer d'avis en courant ne doit pas changer la séance.
-  assert.equal([...gr.matchAll(/libreRef\.current = libre; dernierKmDitRef\.current = 0;/g)].length, 2, "le mode n'est plus figé au départ des deux types de séance");
+  assert.equal([...gr.matchAll(/libreRef\.current = libre; sportRef\.current = sport; dernierKmDitRef\.current = 0;/g)].length, 2, "le mode n'est plus figé au départ des deux types de séance");
 });
 
 test("aucun jalon en libre — y compris à travers la fermeture de `buildCheckpoints`", () => {
@@ -79,14 +79,14 @@ test("rien d'inventé à l'écran : pas de fin prévue, pas de barre, pas d'avan
   assert.match(gr, /\{!libreCourse && \(\s*\n\s*<div className="w-full max-w-md">/, "la fin prévue et la barre reviennent alors qu'il n'y a pas de fin");
   // À la place, une mesure vraie : l'allure moyenne.
   assert.match(gr, /\{libreCourse \? \(/, "la colonne « allure cible » n'est plus remplacée en libre");
-  assert.match(gr, /currentKm > 0\.05 \? formatPace\(elapsed \/ 60 \/ currentKm\) : "—"/, "l'allure moyenne n'est plus calculée, ou n'attend plus d'avoir couru pour l'afficher");
+  assert.match(gr, /currentKm > 0\.05 \? vitesseLue\(elapsed \/ 60 \/ currentKm\) : "—"/, "l'allure moyenne n'est plus calculée, ou n'attend plus d'avoir couru pour l'afficher");
 });
 
 test("la voix ne parle pas d'un objectif qui n'existe pas", () => {
   // ⚠️ MESURÉ EN COURANT : l'annonce de départ disait « Objectif : 1:00:00 » en course
   // libre — la valeur par défaut de `targetTime`, que personne n'avait choisie.
   const gr = codeNu(GR);
-  assert.match(gr, /speak\(libre \? tg\("sp\.startLibre", \{ p: formatPace\(paceLibre\) \}\)/, "le départ annonce de nouveau un objectif inexistant");
+  assert.match(gr, /speak\(!profilSport\.objectif \? d\["sp\.startSport"\] : libre \? tg\("sp\.startLibre", \{ p: formatPace\(paceLibre\) \}\)/, "le départ annonce de nouveau un objectif inexistant");
   assert.match(gr, /speak\(libre\s*\n?\s*\? tg\("sp\.hrStartLibre"/, "le départ cardio annonce de nouveau une durée et une zone inexistantes");
   assert.match(gr, /speak\(libreRef\.current\s*\n?\s*\? tg\("sp\.arret"/, "la fin d'une séance cardio libre parle encore d'une durée et d'une zone");
   // Sans jalons, la voix se tairait tout le long : on annonce chaque kilomètre entier.
@@ -98,7 +98,7 @@ test("rien à envoyer à la montre en libre, et on le dit", () => {
   // Une séance planifiée chez intervals.icu a besoin d'une distance ou d'une durée.
   // Fabriquer un objectif que l'athlète n'a pas donné serait pire que de s'abstenir.
   const gr = codeNu(GR);
-  assert.match(gr, /\{libre \? \(\s*\n?\s*<p className="max-w-\[16rem\][^>]*>\{d\["libre\.montre"\]\}<\/p>/, "le bouton « envoyer vers ma montre » est revenu en course libre");
+  assert.match(gr, /\{!profilSport\.objectif \? null : libre \? \(\s*\n?\s*<p className="max-w-\[16rem\][^>]*>\{d\["libre\.montre"\]\}<\/p>/, "le bouton « envoyer vers ma montre » est revenu en course libre");
 });
 
 test("les mots du mode libre existent dans les cinq langues", () => {
