@@ -169,7 +169,7 @@ test("téléphone en poche : seulement en course sur le site, jamais devant l'al
   assert.match(s, /phase === "running" && enPoche && !chocDetecte && createPortal\(/);
   assert.match(s, /!sansVerrouEcran && !gpsNatifDisponible\(\) && modeRef\.current !== "off" && \(\s*<button type="button" onClick=\{\(\) => setEnPoche\(true\)\}/);
   assert.match(s, /if \(phase !== "running"\) setEnPoche\(false\)/);
-  assert.match(s, /if \(!wantLockRef\.current\) \{ void verrou\.release\(\); return; \}/); assert.match(s, /sansVerrouEcran \? d\["st\.ecran"\] : null\}/, "écran noir muet quand le GPS va se couper");
+  assert.match(s, /if \(!wantLockRef\.current\) \{ void verrou\.release\(\); return; \}/); assert.match(s, /sansVerrouEcran \? d\["st\.ecran"\] : /, "écran noir muet quand le GPS va se couper");
   assert.match(e, /setTimeout\(\(\) => sortirRef\.current\(\), MAINTIEN_MS\)/);
   assert.match(s, /addEventListener\?\.\("release", \(\) => \{ if \(wantLockRef\.current && document\.visibilityState === "visible"\) void requestWakeLock\(\); \}\)/, "un verrou repris par le téléphone laisse l'écran s'éteindre, donc le GPS se couper"); assert.doesNotMatch(e, /onClick=/, "un simple appui, donc la cuisse, sort de l'écran noir");
 });

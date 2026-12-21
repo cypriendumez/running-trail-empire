@@ -6,7 +6,7 @@ import { useGarderPage } from "@/lib/ui/garderPage";
 import { useState, useEffect, useRef, useCallback, useMemo, useId, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Play, Pause, StopCircle, Volume2, VolumeX,
+  Play, Pause, StopCircle, Volume2, VolumeX, TimerOff,
   TrendingUp, TrendingDown, Minus, Zap, Timer, MapPin, Watch, Loader2,
   Ghost, Heart, ClipboardList, ChevronDown, Satellite, Mic, Bluetooth,
   Activity, Gauge, Layers, LocateFixed, SlidersHorizontal, Maximize2, Minimize2,
@@ -38,6 +38,7 @@ import { demanderLocalisation, suivreLocalisation, appareilDe, cleEtapes, etapes
 import { createPortal } from "react-dom";
 import { EcranPoche } from "./EcranPoche";
 import { ALLURE_INITIALE, allureDuKm, allureMinKm, suivreAllure, vitesseDirecte, FENETRE_VITESSE_MS } from "@/lib/enregistrer/allure";
+import { PAUSE_AUTO_INITIALE, pauseAutoRemise, pauseAutoVoulue, suivrePauseAuto, CLE_PAUSE_AUTO, type EvenementPause } from "@/lib/enregistrer/pause-auto";
 import { startRunTracking, gpsNatifDisponible, type GeoPoint } from "@/lib/native/geo";
 import { avancerGps, haversineM, signalPerdu, ETAT_INITIAL, type EtatGps, type ErreurGps } from "@/lib/enregistrer/gps";
 import { erreurServeur } from "@/lib/i18n/erreurServeur";
@@ -361,6 +362,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   const elapsedRef = useRef(0);
   const kmRef = useRef(0);
   const pausedRef = useRef(false);
+  /** Pause automatique (arrêt vu par le GPS) : distincte de la pause demandée au bouton. */
+  const pauseAutoRef = useRef(PAUSE_AUTO_INITIALE);
+  const pauseAutoVoulueRef = useRef(true);
+  const [pauseAutoOn, setPauseAutoOn] = useState(true);
+  const [arretAuto, setArretAuto] = useState(false);
+  useEffect(() => { const v = pauseAutoVoulue(typeof localStorage !== "undefined" ? localStorage : null); pauseAutoVoulueRef.current = v; setPauseAutoOn(v); }, []);
   // ⚠️ PLUS DE DÉMO (21/12/2026). Sans point GPS en 8 s, la distance AVANÇAIT TOUTE SEULE à l'allure
   // visée. Sans 4G, le premier point met souvent plus longtemps : le coureur voyait des kilomètres
   // inventés. On cherche le signal aussi longtemps qu'il faut, et rien ne bouge sans mesure.
@@ -756,6 +763,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     dernierePosRef.current = { lat: latitude, lng: longitude };
     if (pausedRef.current) { lastPosRef.current = ETAT_INITIAL; allureRef.current = ALLURE_INITIALE; return; }
     const t = pos.time;
+    // Au feu rouge, le chrono s'arrête seul. Une séance à la FC se court à la DURÉE : elle n'est pas coupée.
+    if (pauseAutoVoulueRef.current && sessionKindRef.current === "pace") {
+      const suite = suivrePauseAuto(pauseAutoRef.current, pos, Date.now());
+      pauseAutoRef.current = suite.etat;
+      if (suite.evenement) appliquerPauseAuto(suite.evenement);
+      // Arrêté : la dérive du GPS ne compte pas. L'ancre reste, le premier pas repart d'elle.
+      if (suite.etat.enPause) { montrerPosition(latitude, longitude); return; }
+    }
     // Le filtre (précision, dérive à l'arrêt, sauts impossibles) vit dans `lib/enregistrer/gps`.
     const pas = avancerGps(lastPosRef.current, pos);
     lastPosRef.current = pas.etat;
@@ -780,10 +795,37 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       passageKmRef.current = { km: 0, sec: elapsedRef.current };
       tempsRef.current.push(Math.round((t - demarreeARef.current) / 1000)); trackRef.current.push([latitude, longitude]);
     }
-    setPositionCarte([latitude, longitude]);
+    montrerPosition(latitude, longitude);
+  }
+
+  function montrerPosition(lat: number, lng: number) {
+    setPositionCarte([lat, lng]);
     // Le proche qui suit reçoit la position en direct — même événement que la page
     // /suivre/<id> écoute déjà. Sans réseau, l'envoi échoue sans rien casser.
-    try { partageCanalRef.current?.send({ type: "broadcast", event: "pos", payload: { lat: latitude, lng: longitude } }); } catch { /* hors ligne */ }
+    try { partageCanalRef.current?.send({ type: "broadcast", event: "pos", payload: { lat, lng } }); } catch { /* hors ligne */ }
+  }
+
+  /** L'arrêt et la reprise sont datés dans le passé : le chrono perd, ou regagne, ces secondes-là. */
+  function appliquerPauseAuto(ev: EvenementPause) {
+    if (ev.type === "pause") {
+      elapsedRef.current += secondesEcoulees(); // le chrono d'abord à l'heure, puis ramené à l'arrêt
+      elapsedRef.current = Math.max(0, elapsedRef.current - Math.max(0, Math.round((horlogeRef.current - ev.a) / 1000)));
+      setElapsed(elapsedRef.current);
+      allureRef.current = ALLURE_INITIALE; setCurrentPace(0);
+    } else horlogeRef.current = Math.min(Date.now(), ev.a);
+    setArretAuto(ev.type === "pause");
+    speakRef.current(ev.type === "pause" ? d["pa.voix"] : d["sp.resume"]);
+  }
+  /** Tout remettre à plat (départ, pause au bouton, réglage coupé), chrono compris. */
+  function oublierPauseAuto() {
+    if (pauseAutoRef.current.enPause) horlogeRef.current = Date.now();
+    pauseAutoRef.current = pauseAutoRemise(pauseAutoRef.current); setArretAuto(false);
+  }
+  function basculerPauseAuto() {
+    const v = !pauseAutoVoulueRef.current;
+    pauseAutoVoulueRef.current = v; setPauseAutoOn(v); oublierPauseAuto();
+    try { localStorage.setItem(CLE_PAUSE_AUTO, v ? "oui" : "non"); } catch { /* stockage refusé : vaut pour cette visite */ }
+    toast.info(v ? d["pa.on"] : d["pa.off"]);
   }
 
   // Toujours la dernière version de speak (les listeners Bluetooth vivent longtemps).
@@ -854,7 +896,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     sessionKindRef.current = "hr"; setSessionKind("hr");
     libreRef.current = libre; dernierKmDitRef.current = 0;
     cpsRef.current = []; setCheckpoints([]);
-    elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = ETAT_INITIAL;
+    elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = ETAT_INITIAL; oublierPauseAuto();
     trackRef.current = []; tempsRef.current = []; hrSumRef.current = 0; hrNRef.current = 0; hrOutRef.current = 0; lastHrCueRef.current = 0;
     // La séance FC enregistre aussi sa course (GPS en bonus) : son départ date la séance et la copie de secours.
     demarreeARef.current = Date.now(); derniereSauvegardeRef.current = 0; setTraceCarte([]);
@@ -892,7 +934,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       effacerAllurePerimee();
       // Une seconde rejouée par seconde réelle (voir `secondesEcoulees`) ; la boucle s'arrête si la séance finit.
       for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {
-        if (pausedRef.current) break;
+        if (pausedRef.current || pauseAutoRef.current.enPause) break;
         elapsedRef.current += 1;
         setElapsed(elapsedRef.current);
         const el = elapsedRef.current;
@@ -927,7 +969,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     const cps = buildCheckpoints();
     cpsRef.current = cps;
     setCheckpoints(cps);
-    elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = ETAT_INITIAL;
+    elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = ETAT_INITIAL; oublierPauseAuto();
     trackRef.current = []; tempsRef.current = [];
     demarreeARef.current = Date.now(); derniereSauvegardeRef.current = 0; setTraceCarte([]);
     effacerEnCours(typeof localStorage !== "undefined" ? localStorage : null);
@@ -965,7 +1007,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       effacerAllurePerimee();
       // Une seconde rejouée par seconde réelle (voir `secondesEcoulees`) ; la boucle s'arrête si la séance finit.
       for (let k = secondesEcoulees(); k > 0 && intervalRef.current !== null; k--) {
-        if (pausedRef.current) break;
+        if (pausedRef.current || pauseAutoRef.current.enPause) break;
         elapsedRef.current += 1;
         setElapsed(elapsedRef.current);
       }
@@ -973,7 +1015,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   }
 
   function pauseSession() {
-    pausedRef.current = !pausedRef.current;
+    pausedRef.current = !pausedRef.current; oublierPauseAuto();
     lastPosRef.current = ETAT_INITIAL;
     allureRef.current = ALLURE_INITIALE; setCurrentPace(0);
     setPaused(pausedRef.current);
@@ -1382,6 +1424,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       <BtnCarte actif={audioEnabled} titre={d["ch.voice"]} onClick={() => setAudioEnabled(!audioEnabled)}>
         {audioEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
       </BtnCarte>
+      {sessionKind === "pace" && (
+        <BtnCarte actif={pauseAutoOn} titre={d["pa.bouton"]} onClick={basculerPauseAuto}>
+          {pauseAutoOn ? <Timer className="h-5 w-5" /> : <TimerOff className="h-5 w-5" />}
+        </BtnCarte>
+      )}
       {/* Hors grand écran seulement : dedans, c'est la flèche ⌄ en haut à gauche qui en sort. */}
       {!plein && (
         <BtnCarte titre={d["map.plein"]} onClick={basculerPlein}>
@@ -1459,6 +1506,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       {/* Refus, signal perdu, écran qui va couper le GPS : la raison, en clair, là où l'on regarde. */}
       {gpsRefus && <span role="alert" className="w-full rounded-2xl bg-red-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-red-800">{d["st.refus"]}</span>}
       {gpsStatus === "live" && gpsPerdu && <span role="status" className="w-full rounded-2xl bg-amber-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-amber-900">{d["st.perdu"]}</span>}
+      {arretAuto && vue === "carte" && <span role="status" className="w-full rounded-2xl bg-amber-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-amber-900">{d["pa.statut"]}</span>}
       {sansVerrouEcran && modeRef.current !== "off" && <span className="w-full rounded-2xl bg-zinc-100 px-3 py-2 text-center text-[13px] font-medium leading-snug text-zinc-700">{d["st.ecran"]}</span>}
       {/* Dans l'appli, le GPS suit écran éteint, et l'ordinateur ne va pas en poche : inutile là. */}
       {ordinateur !== true && !sansVerrouEcran && !gpsNatifDisponible() && modeRef.current !== "off" && (
@@ -1604,7 +1652,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
           cherche pas un bouton de 28 px. Et si personne ne répond, Pacevo n'appelle
           PAS à sa place : il ouvre le message au contact, prêt à partir. */}
       {phase === "running" && enPoche && !chocDetecte && createPortal(
-        <EcranPoche temps={formatTime(elapsed)} km={currentKm} alerte={gpsRefus ? d["st.refus"] : gpsPerdu ? d["st.perdu"] : sansVerrouEcran ? d["st.ecran"] : null} onSortir={() => setEnPoche(false)} />, document.body)}
+        <EcranPoche temps={formatTime(elapsed)} km={currentKm} alerte={gpsRefus ? d["st.refus"] : gpsPerdu ? d["st.perdu"] : sansVerrouEcran ? d["st.ecran"] : arretAuto ? d["pa.statut"] : null} onSortir={() => setEnPoche(false)} />, document.body)}
       {chocDetecte && (
         <div className="fixed inset-0 z-[3000] flex flex-col items-center justify-center gap-6 bg-red-600 px-6 text-center text-white" role="alertdialog" aria-live="assertive">
           <AlertTriangle className="h-16 w-16" aria-hidden />
@@ -1847,8 +1895,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             pause, l'entête passe au JAUNE : on le voit de loin, la montre au poignet. */}
         {vue === "chiffres" && (
           <div className="absolute inset-0 z-[600] flex flex-col bg-white">
-            <div className={`relative px-14 pb-3 pt-[max(0.9rem,env(safe-area-inset-top))] text-center transition-colors ${paused && phase === "running" ? "bg-amber-400" : "bg-white"}`}>
-              {paused && phase === "running" && <div className="text-[13px] font-semibold text-zinc-900">{d["lv.enPause"]}</div>}
+            <div className={`relative px-14 pb-3 pt-[max(0.9rem,env(safe-area-inset-top))] text-center transition-colors ${(paused || arretAuto) && phase === "running" ? "bg-amber-400" : "bg-white"}`}>
+              {(paused || arretAuto) && phase === "running" && <div className="text-[13px] font-semibold text-zinc-900">{paused ? d["lv.enPause"] : d["pa.statut"]}</div>}
               <div className="text-[32px] font-bold leading-tight tabular-nums text-zinc-900">{formatTime(elapsed)}</div>
               <button type="button" onClick={() => setVue("carte")} aria-label={d["map.vueCarte"]} title={d["map.vueCarte"]}
                 className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-zinc-800 hover:bg-black/5">
