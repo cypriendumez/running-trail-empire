@@ -13,6 +13,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { setRaceObjective } from "@/lib/coach/objective";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 import { envoyerEmail } from "@/lib/email/envoyer";
+import { emailObjectifCoach } from "@/lib/notify/objectifCoach";
 
 // POST /api/objective {race, distanceKm, targetTime, raceDate, startTime?, officielle?}
 // → enregistre l'objectif de course du client (notifications type "race_objective"),
@@ -81,13 +82,15 @@ export async function POST(req: Request) {
     try {
       const { data: prof } = await admin.from("profiles").select("full_name, email").eq("id", user.id).single();
       const name = (prof?.full_name as string) || (prof?.email as string) || "Un client";
-      const dateFr = new Date(raceDate + "T00:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-      const jStr = (() => { const j = Math.ceil((new Date(raceDate + "T00:00:00").getTime() - Date.now()) / 86400000); return j >= 0 ? `J-${j}` : "passée"; })();
+      const mail = emailObjectifCoach({
+        nom: name, race, officielle, distanceKm, raceDate, jour,
+        targetTime: data.targetTime, targetPace: data.targetPace, planReconstruit: data.planReconstruit,
+        base: process.env.NEXT_PUBLIC_APP_URL || "https://pacevo.fr",
+      });
       await envoyerEmail("objectif", {
           to: [COACH_EMAIL],
           reply_to: (prof?.email as string) || undefined,
-          subject: `🎯 Objectif de ${name} : ${race} (${data.targetTime})`,
-          text: `${name} vient de définir son objectif de course :\n\n• ${officielle ? "Course" : "Défi personnel (pas une course officielle)"} : ${race}\n• Distance : ${distanceKm} km\n• Date : ${dateFr} (${jStr})\n• Temps visé : ${data.targetTime}\n• Allure cible : ${data.targetPace}\n\n→ L'IA coach adapte déjà ses séances (forme, sommeil, historique, niveau) vers cet objectif.`,
+          subject: mail.objet, text: mail.texte, html: mail.html,
         }, { userId: user.id, url: "/api/objective" });
     } catch { /* e-mail best-effort : l'objectif est déjà enregistré ; l'échec d'envoi est journalisé */ }
   }

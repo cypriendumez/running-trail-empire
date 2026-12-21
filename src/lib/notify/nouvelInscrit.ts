@@ -21,7 +21,7 @@ export function emailNouvelInscrit(opts: {
 }): { objet: string; html: string; texte: string } {
   const { email, base, premier } = opts;
   // ⚠️ LE REPLI EST ICI AUSSI, pas seulement chez l'appelant. Le nom vient d'un profil
-  // qui peut être vide — et l'objet devenait « 🎉 Nouvel inscrit : », suivi de rien.
+  // qui peut être vide — et l'objet devenait « Nouvel inscrit : », suivi de rien.
   // Un garde-fou qui ne vit que chez l'appelant ne protège pas le prochain appelant.
   const nom = String(opts.nom ?? "").trim() || String(email ?? "").split("@")[0] || "Un coureur";
   const quand = new Date().toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
@@ -50,7 +50,7 @@ export function emailNouvelInscrit(opts: {
       </div>`;
 
   return {
-    objet: `${premier ? "🎉 Premier inscrit" : "🎉 Nouvel inscrit"} : ${nom}`,
+    objet: `${premier ? "Premier inscrit" : "Nouvel inscrit"} : ${nom}`,
     html: coquilleEmail({ base, corps, pied: `<p style="margin:0">Tu reçois ce message parce que tu es l'éditeur de Pacevo. Il part une fois par compte, à la confirmation de l'adresse.</p>` }),
     texte: `${nom} vient de créer un compte Pacevo.\n\nNom : ${nom}\nE-mail : ${email}\nInscrit le : ${quand}\n\nEspace coach : ${base}/admin`,
   };

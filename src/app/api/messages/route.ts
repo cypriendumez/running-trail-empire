@@ -240,13 +240,13 @@ export async function POST(req: Request) {
     // coach connecté : un e-mail transféré ou lu par un tiers n'ouvre rien.
     const liens = atts
       .map((a) => `<a href="${esc(`${APP_URL}${a.url}`)}" style="color:#047857">${esc(a.name)}</a>`).join("<br>");
-    const attLine = atts.length ? `<p style="color:#666;font-size:13px">📎 ${atts.length} pièce(s) jointe(s)${liens ? `<br>${liens}` : ""}</p>` : "";
+    const attLine = atts.length ? `<p style="color:#666;font-size:13px">${atts.length} pièce(s) jointe(s)${liens ? `<br>${liens}` : ""}</p>` : "";
     const repondre = emailAthlete
       ? `<p style="color:#999;font-size:12px;margin-top:18px">Répondre à cet e-mail écrit directement à ${esc(emailAthlete)} — hors de l'application. Le bouton, lui, répond dans la messagerie Pacevo.</p>`
       : `<p style="color:#999;font-size:12px;margin-top:18px">Ce bouton ouvre directement la conversation dans ton espace coach.</p>`;
     await envoyerEmail("messages", {
       to: [COACH_EMAIL], reply_to: emailAthlete || undefined,
-      subject: `📩 ${name} t'a écrit : ${objet}`,
+      subject: `${name} t'a écrit : ${objet}`,
       html: `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:540px;color:#18181b"><p style="font-size:15px"><b>${esc(name)}</b> t'a envoyé un message via Pacevo :</p><blockquote style="border-left:3px solid #10b981;margin:14px 0;padding:8px 16px;color:#333;background:#f6fdf9;border-radius:0 8px 8px 0;white-space:pre-wrap">${esc(texte) || "(pièce jointe)"}</blockquote>${attLine}<p style="margin-top:20px"><a href="${link}" style="background:#059669;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;display:inline-block">Répondre à ${esc(name)} →</a></p>${repondre}</div>`,
     }, { userId: user.id, url: "/api/messages" });
   }

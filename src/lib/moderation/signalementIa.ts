@@ -109,7 +109,7 @@ export async function prevenirEditeurIa(admin: SupabaseClient, userId: string, s
   const quoi = `${LIBELLE_FONCTION_IA[s.fonction]} (motif : ${LIBELLE_MOTIF_IA[s.motif]})`;
   await envoyerEmail("signalement", {
     to: [dest],
-    subject: "🚩 Réponse de l'IA signalée",
+    subject: "Réponse de l'IA signalée",
     text: `Un inscrit a signalé ${quoi}.\n\nÀ examiner : ${lien}`,
     html: `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:540px;color:#18181b"><p style="font-size:15px">Un inscrit a signalé <b>${esc(quoi)}</b>.</p><p style="margin-top:20px"><a href="${esc(lien)}" style="background:#dc2626;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;display:inline-block">Examiner le signalement →</a></p></div>`,
   }, { userId, url: "/api/signalements/ia", meta: { signalement_ia: s.id } });
