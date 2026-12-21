@@ -1354,6 +1354,31 @@ test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais l
   }
 });
 
+test("cours : la fiche TSB donne le vrai seuil du coach, la fiche repos ne menace plus d'une blessure (22/12/2026)", () => {
+  // La fiche disait « entre −10 et −30, normal » alors que le budget de qualité retire une séance dure dès −25.
+  const seuil = (readFileSync("src/lib/coach/qualityBudget.ts", "utf8").match(/tsbLow = i\.tsb < -(\d+);/) ?? [])[1];
+  assert.ok(seuil, "prémisse : le seuil de TSB du budget de qualité n'est plus lisible");
+  const TSB: Record<string, [string, string, RegExp]> = {
+    fr: [`entre −10 et −${seuil} =`, `sous −${seuil} =`, /peut retirer une séance dure, sauf si ta VFC monte, que tu dors bien et que tu ne signales aucune douleur/],
+    en: [`between −10 and −${seuil} =`, `below −${seuil} =`, /may remove a hard session, unless your HRV is rising, you're sleeping well and you report no pain/],
+    de: [`zwischen −10 und −${seuil} =`, `unter −${seuil} =`, /kann eine harte Einheit streichen, außer deine HRV steigt, du schläfst gut und du meldest keine Schmerzen/],
+    es: [`entre −10 y −${seuil} =`, `por debajo de −${seuil} =`, /puede quitar una sesión dura, salvo si tu VFC sube, duermes bien y no indicas ningún dolor/],
+    pt: [`entre −10 e −${seuil} =`, `abaixo de −${seuil} =`, /pode retirar um treino duro, exceto se a tua VFC subir, dormires bem e não indicares nenhuma dor/],
+  };
+  const REPOS: Record<string, RegExp> = { fr: /term: "Récupération \/ repos"/, en: /term: "Recovery \/ rest"/, de: /term: "Regeneration \/ Ruhe"/, es: /term: "Recuperación \/ descanso"/, pt: /term: "Recuperação \/ descanso"/ };
+  for (const lang of ["fr", "en", "de", "es", "pt"]) {
+    const lignes = readFileSync(`src/data/cours/${lang}.ts`, "utf8").split("\n");
+    const tsb = lignes.find((l) => /^\s*\{ term: "TSB — /.test(l));
+    assert.ok(tsb, `prémisse : la fiche TSB du cours ${lang} a disparu`);
+    const [normal, sous, regle] = TSB[lang];
+    assert.ok(tsb!.includes(normal) && tsb!.includes(sous), `cours ${lang} : la fiche TSB ne donne plus le seuil du coach (−${seuil})`);
+    assert.match(tsb!, regle, `cours ${lang} : la fiche TSB ne dit plus ce que fait le coach, ni quand il garde la séance`);
+    const repos = lignes.find((l) => REPOS[lang].test(l));
+    assert.ok(repos, `prémisse : la fiche repos du cours ${lang} a disparu`);
+    assert.doesNotMatch(repos!, /\bbless|injur|verletz|\blesi[oó]n|\bles(?:ão|ao|ões|oes)/i, `cours ${lang} : la fiche repos menace de nouveau d'une blessure`);
+  }
+});
+
 test("le feu rouge de fraîcheur raccourcit la sortie longue, et l'explique", () => {
   // Le rouge ne retirait que le bloc d'allure DANS la sortie longue, jamais sa distance.
   // Inoffensif tant qu'elle valait 25 % du volume (9 km) ; plus du tout depuis qu'elle se
