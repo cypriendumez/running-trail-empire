@@ -204,6 +204,13 @@ export function arretSiTropDeMasques(etats: EtatHL[], max: number): string | nul
 }
 /** Le seuil par défaut : 10 % des fiches, au moins 10. */
 export const seuilMasques = (nFiches: number) => Math.max(10, Math.ceil(nFiches * 0.1));
+/**
+ * Le seuil d'un appel : `?max=` s'il est un entier positif ou nul, sinon le seuil par défaut. Absent (`null`) ou vide,
+ * il ne vaut PAS 0 : `Number(null)` et `Number("")` valent 0, et la relecture du 21/12/2026 s'est arrêtée à
+ * 13 fiches « sur un seuil de 0 » au lieu de 25.
+ */
+export const seuilDemande = (param: string | null, nFiches: number): number =>
+  param !== null && /^\d+$/.test(param.trim()) ? Number(param) : seuilMasques(nFiches);
 
 type Lecteur = (url: string) => Promise<Response>;
 

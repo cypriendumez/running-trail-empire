@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import {
   HAUTE_LOIRE_STRUCTURES, proprietaireDe, nomHauteLoire, distanceDuDepartement, empreinteTrace, validerListe, ErreurLectureHL,
-  etatsHL, modifiees, tourDeRole, semaineDe, arretSiTropDeMasques, seuilMasques, appliquerEtats, traceMasque, lireListe, lireChemins, estFicheHL, URL_LISTE,
+  etatsHL, modifiees, tourDeRole, semaineDe, arretSiTropDeMasques, seuilMasques, seuilDemande, appliquerEtats, traceMasque, lireListe, lireChemins, estFicheHL, URL_LISTE,
   type FicheHL, type ItineraireApi, type EtatLu,
 } from "../src/lib/parcours/hauteLoire";
 import { lireHauteLoire } from "../scripts/parcours-sources-ouvertes";
@@ -270,6 +270,14 @@ test("condition 3 : au-delà du seuil, rien n'est écrit ; une lecture ratée n'
   assert.equal(arretSiTropDeMasques(etats, 30), null, "égal au seuil : on écrit");
   assert.equal(seuilMasques(247), 25);
   assert.equal(seuilMasques(20), 10);
+  // 21/12/2026 : sans `?max=`, le seuil valait 0 (Number(null)) et 13 mises à jour légitimes arrêtaient la relecture.
+  assert.equal(seuilDemande(null, 247), 25, "sans ?max=, le seuil n'est plus celui par défaut");
+  assert.equal(seuilDemande("", 247), 25);
+  assert.equal(seuilDemande("abc", 247), 25);
+  assert.equal(seuilDemande("-1", 247), 25);
+  assert.equal(seuilDemande("0", 247), 0, "un ?max=0 demandé se respecte");
+  assert.equal(seuilDemande("40", 247), 40);
+  assert.match(nu("src/app/api/cron/parcours-haute-loire/route.ts"), /const max = seuilDemande\(new URL\(req\.url\)\.searchParams\.get\("max"\), fiches\.length\);/, "la route calcule le seuil autrement");
   // Le site d'appel : la route ne s'écrit qu'APRÈS une liste valide et le garde-fou, et lit l'erreur de l'écriture.
   const route = nu("src/app/api/cron/parcours-haute-loire/route.ts");
   const iListe = route.indexOf("liste = await lireListe(lire);"), iArret = route.search(/const arret = arretSiTropDeMasques\(etats, max\);\s*if \(arret\) return grave\(arret\);/), iEcrit = route.indexOf(".upsert(");
