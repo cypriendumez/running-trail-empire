@@ -28,7 +28,7 @@ import type { SeanceRessenti } from "@/lib/dashboard/ressenti";
 import { ObjectiveCard, type Objective } from "@/components/dashboard/ObjectiveCard";
 import { cleanActivityName } from "@/lib/utils/activityName";
 import { isRun } from "@/lib/intervals/sport";
-import { computeHrZones, zoneDominante } from "@/lib/dashboard/zones";
+import { computeHrZones, zonesDeSeance } from "@/lib/dashboard/zones";
 import { computeDiscipline, etatDuJour, etatPhysiologique, statsVfc, phraseDuJour, type PlanDuCoach } from "@/lib/dashboard/discipline";
 import type { MetriqueVfc } from "@/lib/health/vfc";
 import { computeWeeklyTrend } from "@/lib/dashboard/semaines";
@@ -1342,9 +1342,12 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     <span className="tabular-nums text-zinc-400 sm:w-14 sm:text-right">{Number(w.duration_seconds) > 0 ? duree(Number(w.duration_seconds) / 60) : ""}</span>
                   </div>
                   {(() => {
-                    // La zone où la séance a le plus duré, MESURÉE (lib/dashboard/zones) — sinon rien.
-                    const z = zoneDominante(w.hr_zone_seconds);
-                    return z ? <span className={`px-2 py-1 rounded-lg text-xs font-medium zone-z${z}`}>Z{z}</span> : null;
+                    // La zone de la séance, MESURÉE (lib/dashboard/zones) — une étendue quand aucune ne domine, sinon rien.
+                    const z = zonesDeSeance(w.hr_zone_seconds);
+                    if (!z) return null;
+                    return z.de === z.a
+                      ? <span className={`px-2 py-1 rounded-lg text-xs font-medium zone-z${z.a}`}>Z{z.a}</span>
+                      : <span className="whitespace-nowrap px-2 py-1 rounded-lg text-xs font-medium bg-zinc-100 text-zinc-700">Z{z.de}–Z{z.a}</span>;
                   })()}
                   <ChevronRight className="w-4 h-4 text-zinc-300 group-hover:text-emerald-600 flex-shrink-0" />
                 </Link>

@@ -85,3 +85,33 @@ export function zoneDominante(hrZoneSeconds: unknown): number | null {
   const max = Math.max(...secs);
   return max > 0 ? secs.indexOf(max) + 1 : null;
 }
+
+/** Une zone l'emporte seule quand elle porte au moins cette part du temps mesuré. */
+export const PART_ZONE_SEULE = 0.6;
+/** En dessous, une zone ne compte pas dans l'étendue affichée (une poussée de 30 s, un départ). */
+export const PART_ZONE_COMPTEE = 0.1;
+
+/**
+ * LA PASTILLE DE ZONE D'UNE SÉANCE : une zone (`de === a`) ou une étendue, lue dans le temps en zone MESURÉ.
+ *
+ * ⚠️ CONSTAT DU 21/12/2026 : deux séances à la même FC moyenne (174) portaient « Z4 » et « Z1 ». La pastille
+ * donnait la zone où la séance avait le plus duré (`zoneDominante`) : sur un fractionné, c'est un hasard
+ * (16 min en Z4 contre 15 en Z1), et une séance avec 12 min en Z5 et plus s'affichait « Z1 ». Une zone seule
+ * n'est donc dite que si elle porte au moins {@link PART_ZONE_SEULE} du temps ; sinon, de la plus basse à la
+ * plus haute des zones qui en portent chacune au moins {@link PART_ZONE_COMPTEE}. Même regroupement en cinq
+ * bandes que la carte Zones. `null` sans temps en zone mesuré.
+ */
+export function zonesDeSeance(hrZoneSeconds: unknown): { de: number; a: number } | null {
+  if (!Array.isArray(hrZoneSeconds)) return null;
+  const secs = [0, 0, 0, 0, 0];
+  for (let i = 0; i < hrZoneSeconds.length; i++) {
+    const v = Number(hrZoneSeconds[i]);
+    secs[Math.min(i, secs.length - 1)] += Number.isFinite(v) && v > 0 ? v : 0;
+  }
+  const total = secs.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return null;
+  const max = Math.max(...secs);
+  if (max / total >= PART_ZONE_SEULE) { const z = secs.indexOf(max) + 1; return { de: z, a: z }; }
+  const comptees = secs.map((v, i) => (v / total >= PART_ZONE_COMPTEE ? i + 1 : 0)).filter((z) => z > 0);
+  return { de: Math.min(...comptees), a: Math.max(...comptees) };
+}
