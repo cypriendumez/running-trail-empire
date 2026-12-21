@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { horsLigneEnLigne } from "../scripts/enligne";
 import { GX } from "../src/components/ghost-runner/ghostI18n";
-import { PAGES_GARDEES, REPIT_GARDE_MS, REPONSE_PRET, gardeAFaire, sortDuLien } from "../src/lib/pwa/pagesGardees";
+import { PAGES_GARDEES, REPIT_GARDE_MS, REPONSE_PRET, gardeAFaire, relectureAutorisee, relireQuandLeReseauRepond, reseauRepond, ESSAIS_MS, REPIT_RELECTURE_MS, sortDuLien } from "../src/lib/pwa/pagesGardees";
 
 let passed = 0, fini = false; const fails: string[] = [];
 // Une page jamais rendue laisserait Node sortir en silence, code 0 : c'est un échec.
@@ -160,6 +160,57 @@ function monde(dossier = "", boites = new Map<string, Map<string, Response>>()) 
     assert.equal(await rsc("/dashboard/ghost-runner"), "error"); assert.equal(await rsc("/dashboard"), "attend");
     assert.equal(await rsc("/dashboard/trail"), "laissée"); assert.equal(await rsc("/dashboard/ghost-runner", { "next-router-prefetch": "1" }), "laissée");
     m.boites.clear(); assert.equal(await rsc("/dashboard/ghost-runner"), "attend", "aucune page gardée : on attend le réseau");
+  });
+  // 466 rechargements en 14 s, mesurés : Wi-Fi sans Internet, page gardée depuis plus de 5 min.
+  await test("réseau mort mais « en ligne » : on vérifie qu'il répond avant de relire la page, sinon elle se recharge sans fin", async () => {
+    const vrai = globalThis.fetch, nav = Object.getOwnPropertyDescriptor(globalThis, "navigator"); let appels = 0;
+    const cas = async (enLigne: boolean, f: (u: unknown, o?: RequestInit) => Promise<unknown>) => { Object.defineProperty(globalThis, "navigator", { value: { onLine: enLigne }, configurable: true }); globalThis.fetch = ((u: unknown, o?: RequestInit) => { appels++; return f(u, o); }) as typeof fetch; return Promise.race([reseauRepond(20), new Promise<string>((ok) => setTimeout(() => ok("jamais répondu"), 1000))]); };
+    try {
+      const json = (corps: unknown, plus: object = {}) => async () => ({ ok: true, redirected: false, json: async () => corps, ...plus });
+      assert.equal(await cas(true, json({ commit: "0d9e22b8" })), true);
+      assert.equal(await cas(true, async () => { throw new TypeError("Load failed"); }), false);
+      assert.equal(await cas(true, async () => ({ ok: false })), false, "erreur du serveur");
+      // Un vrai portail Wi-Fi : redirection suivie jusqu'à SA page, en 200.
+      assert.equal(await cas(true, json({ commit: "x" }, { redirected: true })), false, "portail Wi-Fi qui redirige");
+      assert.equal(await cas(true, async () => ({ ok: true, redirected: false, json: async () => { throw new SyntaxError("<html>"); } })), false, "page HTML en 200");
+      assert.equal(await cas(true, json({ autre: 1 })), false, "un JSON qui n'est pas celui de Pacevo");
+      assert.equal(await cas(true, (_u, o) => new Promise((_ok, non) => o?.signal?.addEventListener("abort", () => non(new Error("coupé"))))), false, "réseau muet");
+      appels = 0; assert.equal(await cas(false, json({ commit: "x" })), false); assert.equal(appels, 0);
+    } finally { globalThis.fetch = vrai; if (nav) Object.defineProperty(globalThis, "navigator", nav); }
+  });
+  await test("relire la page : réessayé à 0, 5, 15, 45 s tant que le réseau ne répond pas, jamais plus d'une fois par 30 s", async () => {
+    const stock = new Map<string, string>(), stockage = { getItem: (k: string) => stock.get(k) ?? null, setItem: (k: string, v: string) => { stock.set(k, v); } };
+    const pas: number[] = []; let file: (() => void)[] = [];
+    const planifier = (f: () => void, ms: number) => { pas.push(ms); file.push(f); return file.length; };
+    const tourner = async () => { while (file.length) { const f = file.shift()!; f(); await new Promise((r) => setTimeout(r, 0)); } };
+    // Le réseau ne répond jamais : 4 essais, aucune relecture, puis on s'arrête.
+    let relus = 0; const reponses: boolean[] = [];
+    relireQuandLeReseauRepond(() => relus++, () => true, { repond: async () => (reponses.push(false), false), planifier, annuler: () => undefined, stockage });
+    await tourner();
+    assert.deepEqual(pas, ESSAIS_MS); assert.equal(reponses.length, 4); assert.equal(relus, 0);
+    // Il répond au 3e essai : une relecture, puis plus rien.
+    pas.length = 0; let n = 0;
+    relireQuandLeReseauRepond(() => relus++, () => true, { repond: async () => ++n >= 3, planifier, annuler: () => undefined, stockage });
+    await tourner(); assert.equal(relus, 1); assert.deepEqual(pas, ESSAIS_MS.slice(0, 3));
+    // La relecture a échoué et la page s'est rechargée : moins de 30 s après, on ne relit pas (la boucle lente).
+    relireQuandLeReseauRepond(() => relus++, () => true, { repond: async () => true, planifier, annuler: () => undefined, stockage });
+    await tourner(); assert.equal(relus, 1, "la page se relit en boucle");
+    assert.equal(relectureAutorisee(stockage, Number(stock.get("pacevo_relecture")) + REPIT_RELECTURE_MS - 1), false);
+    assert.equal(relectureAutorisee(stockage, Number(stock.get("pacevo_relecture")) + REPIT_RELECTURE_MS), true);
+    // Sur Enregistrer (garde fausse) : jamais ; démonté : jamais.
+    stock.clear(); let enCourse = true;
+    let demandes = 0;
+    relireQuandLeReseauRepond(() => relus++, () => !enCourse, { repond: async () => (demandes++, true), planifier, annuler: () => undefined, stockage });
+    await tourner(); assert.equal(relus, 1, "la page Enregistrer est relue pendant une course"); assert.equal(demandes, 0, "le réseau est interrogé pendant une course");
+    enCourse = false;
+    const arreter = relireQuandLeReseauRepond(() => relus++, () => true, { repond: async () => true, planifier, annuler: () => undefined, stockage });
+    arreter(); await tourner(); assert.equal(relus, 1, "relue après démontage");
+    // Les deux sites d'appel passent par ce chemin, et la page d'erreur ne relance pas Enregistrer.
+    const c = codeNu("src/components/pwa/SansReseau.tsx"), e = codeNu("src/app/dashboard/error.tsx");
+    assert.equal(c.match(/router\.refresh\(\)/g)?.length, 1); assert.match(c, /relireQuandLeReseauRepond\(\(\) => router\.refresh\(\), \(\) => cheminRef\.current !== ENREGISTRER\)/);
+    assert.match(c, /if \(vieille\) relire\(\);/);
+    assert.match(e, /if \(!reseau \|\| pathname\?\.startsWith\("\/dashboard\/ghost-runner"\)\) return;/);
+    assert.equal(e.match(/relireQuandLeReseauRepond\(relancer\)/g)?.length, 2); assert.ok(!/setTimeout/.test(e), "une relance à l'aveugle");
   });
   await test("la synchro de la montre ne recharge jamais la page pendant une course", () => {
     const c = codeNu("src/components/AutoSync.tsx");
