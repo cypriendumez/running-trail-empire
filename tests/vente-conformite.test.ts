@@ -648,6 +648,17 @@ async function main() {
     assert.match(code("src/components/layout/MedicalDisclaimer.tsx"), /href="\/dashboard\/profile\?onglet=resilier"[^>]*>\{resilier\}<\/a>/, "[A184] le pied du tableau de bord n'a plus le lien de résiliation");
   });
 
+  // ── 22/12/2026 : l'onglet Abonnement dit la formule RÉELLE ─────────────────────────
+  await t("l'onglet Abonnement montre la vraie formule et le contenu de /pricing, plus le tableau « Gratuit / Pro »", () => {
+    const src = code("src/components/profile/ProfileSettings.tsx");
+    assert.ok(!/"feat\.(dash|journal|plans3|ghost|shop|leagues)"/.test(src), "[A185] l'ancien tableau Gratuit / Pro (Journal NLP, Shopping Hub…) est revenu");
+    assert.ok(!/"sub\.pro":/.test(src), "[A186] le libellé « Pro », palier qui n'existe plus, est revenu");
+    assert.match(src, /const etatFormule = accesDe\(/, "[A187] la formule affichée ne vient plus de `accesDe`");
+    assert.match(src, /\(LANDING\[lang as Lang\] \?\? LANDING\.fr\)\.pricing\.plans/, "[A188] le contenu de la formule ne vient plus de la carte de /pricing");
+    assert.match(src, /etatFormule === "essai" \? "premium" : etatFormule/, "[A189] l'essai ne montre plus la carte Premium");
+    assert.match(src, /tr\("sub\.plan", \{ tier: formuleAffichee\.name \}\)/, "[A190] le titre affiche encore le nom brut de `subscription_tier`");
+  });
+
   console.log(`vente-conformite : ${ok} réussi(s), ${ko} échec(s)`);
   if (ko) process.exit(1);
 }
