@@ -26,6 +26,7 @@ import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import dynamic from "next/dynamic";
 const CarteDirect = dynamic(() => import("./CarteDirect").then((m) => m.CarteDirect), { ssr: false });
+import { prendreVerrou, courseAilleurs, type VerrouCourse } from "@/lib/courses/verrouCourse";
 import { sauverEnCours, lireEnCours, effacerEnCours, mettreEnAttente, vautEnregistrement, INTERVALLE_SAUVEGARDE_MS, type CourseEnCours } from "@/lib/courses/horsLigne";
 import { fermerCanal } from "@/lib/courses/canalPartage";
 import { avancer, intensite, idPartage, traceADiffuser, lienSuivi, lienSms, messageAlerte, messageDepart, type EtatVeille } from "@/lib/courses/veille";
@@ -266,6 +267,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   };
   const derniereSauvegardeRef = useRef(0);
   const demarreeARef = useRef(0);
+  const origineGpsRef = useRef(0); // départ servant aux temps du tracé : ne recule que si l'heure du GPS recule aussi
+  const reculRef = useRef(0);
+  const verrouRef = useRef<VerrouCourse | null>(null);
   const [distance, setDistance] = useState(10);
   // 10 km à SON allure d'endurance ; sans VMA, 6:00/km reste un point de départ à régler,
   // jamais présenté comme une mesure (aucune zone ni prédiction ne s'affiche alors).
@@ -494,14 +498,23 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   }
 
   // Enregistre la course dans l'historique (façon Strava : distance/temps/allure/D+ + tracé GPS).
+  /** Garde la course pour plus tard, et dit la VÉRITÉ si le téléphone n'a plus de place. */
+  function garderCourse(st: Storage | null, corps: Parameters<typeof envoyerCourse>[0], demarreeA: number, session = false) {
+    if (mettreEnAttente(st, corps, Date.now(), demarreeA).enMemoire) {
+      toast.error(d["t.memoire"], { duration: 60000 });
+      if (session) toast.error(d["t.session"], { duration: 60000 });
+      return;
+    }
+    effacerEnCours(st, demarreeA);
+    if (session) toast.error(d["t.session"], { duration: 10000 }); else toast.info(d["t.queued"], { duration: 8000 });
+  }
   /** Envoie une course terminée ; sans réseau, la met en file d'attente sur le téléphone. */
-  async function envoyerCourse(corps: { title: string; distanceKm: number; durationSeconds: number; track?: [number, number][]; temps?: number[]; type: string; date?: string }) {
+  async function envoyerCourse(corps: { title: string; distanceKm: number; durationSeconds: number; track?: [number, number][]; temps?: number[]; type: string; date?: string }, demarreeA: number) {
     const st = typeof localStorage !== "undefined" ? localStorage : null;
     // ⚠️ HORS LIGNE, ON N'ESSAIE MÊME PAS : la course va directement dans la file, et
     // `FileAttenteCourses` (layout) l'enverra dès que le réseau revient.
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      mettreEnAttente(st, corps); effacerEnCours(st);
-      toast.info(d["t.queued"], { duration: 8000 });
+      garderCourse(st, corps, demarreeA);
       return;
     }
     try {
@@ -509,17 +522,17 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
         // Un réseau à une barre peut ne jamais répondre : au bout de 25 s, la course va dans la file.
         signal: AbortSignal.timeout?.(25_000) });
       const j = await r.json().catch(() => ({}));
-      if (r.ok && j.ok) { effacerEnCours(st); toast.success(d["t.saved"], { duration: 5000 }); return; }
+      if (r.ok && j.ok) { effacerEnCours(st, demarreeA); toast.success(d["t.saved"], { duration: 5000 }); return; }
       // Refusée par le serveur (course invalide) : on le dit, on ne met pas en file — une
       // course refusée trois fois de suite y resterait pour rien.
       // Le texte vient de NOS libellés (5 langues), pas du message français de la route.
       // 401/403 = session expirée, pas une course invalide : on la GARDE et on dit de se reconnecter.
-      if (r.status === 401 || r.status === 403) { mettreEnAttente(st, corps); effacerEnCours(st); toast.error(d["t.session"], { duration: 10000 }); return; }
+      if (r.status === 401 || r.status === 403) { garderCourse(st, corps, demarreeA, true); return; }
       if (r.status >= 400 && r.status < 500) { toast.error(j.code === "trop_courte" ? d["t.tropCourt"] : j.code === "incoherente" ? d["t.incoherente"] : d["t.saveErr"]); return; }
-      mettreEnAttente(st, corps); effacerEnCours(st); toast.info(d["t.queued"], { duration: 8000 });
+      garderCourse(st, corps, demarreeA);
     } catch {
       // Le réseau a lâché en cours de route : même file, même promesse.
-      mettreEnAttente(st, corps); effacerEnCours(st); toast.info(d["t.queued"], { duration: 8000 });
+      garderCourse(st, corps, demarreeA);
     }
   }
 
@@ -646,9 +659,17 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     setChocDetecte(false);
   }
 
+  /** Le verrou se rend quand la course est envoyée ou gardée, pas avant. */
+  function prendreCourse() { verrouRef.current?.liberer(); verrouRef.current = prendreVerrou(); }
+  function rendreCourse(v = verrouRef.current) { v?.liberer(); if (verrouRef.current === v) verrouRef.current = null; }
+
   async function saveRun(finalSec: number) {
+    const v = verrouRef.current;
+    try { await enregistrerCourse(finalSec); } finally { rendreCourse(v); }
+  }
+  async function enregistrerCourse(finalSec: number) {
     if (kmRef.current < 0.1 || finalSec < 30) {
-      effacerEnCours(typeof localStorage !== "undefined" ? localStorage : null);
+      effacerEnCours(typeof localStorage !== "undefined" ? localStorage : null, demarreeARef.current);
       // ⚠️ RIEN N'ÉTAIT DIT (16/12/2026) : un départ arrêté au bout de 20 s disparaissait, et le
       // coureur cherchait sa séance dans l'historique. Trop courte = non enregistrée, on le dit.
       toast.info(d["t.tropCourt"], { duration: 6000 });
@@ -664,10 +685,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       track: trackRef.current.length > 1 ? trackRef.current : undefined,
       temps: trackRef.current.length > 1 ? tempsRef.current : undefined,
       type: "easy",
-    });
+    }, demarreeARef.current);
   }
 
   function finishSession() {
+    if (intervalRef.current === null) return; // déjà finie : points livrés en bloc, double appui
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
     arreterGps();
@@ -677,7 +699,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     speak(fin <= targetTime ? tg("sp.finishHit", { t: formatTime(fin) }) : tg("sp.finishMiss", { t: formatTime(fin), d: formatTime(fin - targetTime) }));
     setPhase("finished");
     if (modeRef.current === "live") saveRun(fin); // on n'enregistre QUE ce que le GPS a mesuré
-    else toast.info(d["t.sansGps"], { duration: 8000 });
+    else { rendreCourse(); toast.info(d["t.sansGps"], { duration: 8000 }); }
   }
 
   // Met à jour distance / prédiction / annonces à partir d'une avancée MESURÉE.
@@ -748,13 +770,31 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
    * système a retenu les minuteries, écran éteint). L'appelant rejoue un tick par seconde.
    */
   function secondesEcoulees(): number {
+    recalerHorloge();
     const n = Math.floor((Date.now() - horlogeRef.current) / 1000);
     if (n <= 0) return 0;
     horlogeRef.current += n * 1000;
     return Math.min(n, 6 * 3600); // garde-fou : une horloge système déréglée
   }
 
+  /**
+   * ⚠️ L'HORLOGE DU TÉLÉPHONE PEUT RECULER (remise à l'heure par le réseau) : le chrono et la distance se
+   * figeaient jusqu'à ce qu'elle rattrape l'ancienne heure. On déplace le départ et l'ancre d'autant.
+   */
+  function recalerHorloge() {
+    const recul = horlogeRef.current - Date.now();
+    if (recul < 2000) return;
+    const st = typeof localStorage !== "undefined" ? localStorage : null, avant = demarreeARef.current, copie = lireEnCours(st);
+    horlogeRef.current -= recul; demarreeARef.current -= recul; derniereSauvegardeRef.current = 0;
+    // La copie de secours porte l'heure de départ : sans ça, elle ne serait plus effacée à l'arrivée.
+    if (copie?.demarreeA === avant) sauverEnCours(st, { ...copie, demarreeA: demarreeARef.current });
+    reculRef.current += recul;
+    allureRef.current = ALLURE_INITIALE;
+    pauseAutoRef.current = PAUSE_AUTO_INITIALE; setArretAuto(false);
+  }
+
   function onGpsPosition(pos: GeoPoint) {
+    recalerHorloge();
     if (modeRef.current !== "live") { modeRef.current = "live"; setGpsStatus("live"); }
     setGpsRefus(false);
     dernierPointRef.current = Date.now(); setGpsPerdu(false);
@@ -763,6 +803,15 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     dernierePosRef.current = { lat: latitude, lng: longitude };
     if (pausedRef.current) { lastPosRef.current = ETAT_INITIAL; allureRef.current = ALLURE_INITIALE; return; }
     const t = pos.time;
+    // L'heure du GPS a-t-elle reculé avec celle du téléphone ? Sinon l'ancre reste juste : on n'y touche pas.
+    const ancre = lastPosRef.current.ancre;
+    if (reculRef.current > 0 && ancre) {
+      if (t < ancre.t) {
+        lastPosRef.current = { ...lastPosRef.current, ancre: { ...ancre, t: ancre.t - reculRef.current } };
+        origineGpsRef.current -= reculRef.current;
+      }
+      reculRef.current = 0;
+    }
     // Au feu rouge, le chrono s'arrête seul. Une séance à la FC se court à la DURÉE : elle n'est pas coupée.
     if (pauseAutoVoulueRef.current && sessionKindRef.current === "pace") {
       const suite = suivrePauseAuto(pauseAutoRef.current, pos, Date.now());
@@ -777,12 +826,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     allureRef.current = suivreAllure(allureRef.current, pos, pas);
     setCurrentPace(allureMinKm(vitesseDirecte(allureRef.current, t)));
     if (pas.motif === "compte") {
-      tempsRef.current.push(Math.round((t - demarreeARef.current) / 1000)); trackRef.current.push([latitude, longitude]); // trace le parcours réel (carte + historique)
+      tempsRef.current.push(Math.round((t - origineGpsRef.current) / 1000)); trackRef.current.push([latitude, longitude]); // trace le parcours réel (carte + historique)
       setTraceCarte([...trackRef.current]);
       processProgress(kmRef.current + pas.metres / 1000);
       // ⚠️ ÉCRITE SUR LE TÉLÉPHONE PENDANT L'EFFORT (au plus toutes les 5 s) : sans
       // réseau, ou si le système tue l'appli, la course n'est plus perdue.
-      if (t - derniereSauvegardeRef.current >= INTERVALLE_SAUVEGARDE_MS) {
+      if (t - derniereSauvegardeRef.current >= INTERVALLE_SAUVEGARDE_MS && verrouRef.current?.possede()) {
         derniereSauvegardeRef.current = t;
         sauverEnCours(typeof localStorage !== "undefined" ? localStorage : null, {
           demarreeA: demarreeARef.current, elapsedSec: elapsedRef.current, km: kmRef.current,
@@ -793,7 +842,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       // Le point de départ appartient au tracé : sans lui, la carte commençait au 2e point.
       // Le premier kilomètre se chronomètre d'ici : l'attente du signal n'est pas de l'allure.
       passageKmRef.current = { km: 0, sec: elapsedRef.current };
-      tempsRef.current.push(Math.round((t - demarreeARef.current) / 1000)); trackRef.current.push([latitude, longitude]);
+      tempsRef.current.push(Math.round((t - origineGpsRef.current) / 1000)); trackRef.current.push([latitude, longitude]);
     }
     montrerPosition(latitude, longitude);
   }
@@ -891,6 +940,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
 
   // ── Séance FC guidée EN DIRECT (durée + zone cible) — annonces vocales, capteur optionnel ──
   function startHrSession() {
+    if (intervalRef.current !== null) return;
     // Sans FC max, une zone n'a pas de battements : on bascule en libre au lieu d'inventer.
     if (!libre && refsFc.max == null) { setLibre(true); return; }
     sessionKindRef.current = "hr"; setSessionKind("hr");
@@ -899,7 +949,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = ETAT_INITIAL; oublierPauseAuto();
     trackRef.current = []; tempsRef.current = []; hrSumRef.current = 0; hrNRef.current = 0; hrOutRef.current = 0; lastHrCueRef.current = 0;
     // La séance FC enregistre aussi sa course (GPS en bonus) : son départ date la séance et la copie de secours.
-    demarreeARef.current = Date.now(); derniereSauvegardeRef.current = 0; setTraceCarte([]);
+    demarreeARef.current = Date.now(); derniereSauvegardeRef.current = 0; origineGpsRef.current = demarreeARef.current; reculRef.current = 0; prendreCourse(); setTraceCarte([]);
     allureRef.current = ALLURE_INITIALE; passageKmRef.current = { km: 0, sec: 0 };
     setElapsed(0); setCurrentKm(0); setCurrentPace(0); setPredictedFinish(0); setPaused(false);
     // Une zone de 10 points de % FC max fait ~21 bpm de large : « reste entre 114 et
@@ -949,6 +999,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   }
 
   function finishHrSession() {
+    if (intervalRef.current === null) return;
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
     arreterGps();
@@ -960,10 +1011,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       : tg("sp.hrFinish", { m: durationMin, z: zn(hrZone), avg: avg ? tg("sp.hrFinishAvg", { a: avg }) : "" }));
     setPhase("finished");
     if (modeRef.current === "live") saveRun(elapsedRef.current); // vraie sortie GPS → historique
-    else toast.info(d["t.sansGps"], { duration: 8000 });
+    else { rendreCourse(); toast.info(d["t.sansGps"], { duration: 8000 }); }
   }
 
   function startSession() {
+    if (intervalRef.current !== null) return; // double appui : une seule course, un seul lien de suivi
     sessionKindRef.current = "pace"; setSessionKind("pace");
     libreRef.current = libre; dernierKmDitRef.current = 0;
     const cps = buildCheckpoints();
@@ -971,8 +1023,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     setCheckpoints(cps);
     elapsedRef.current = 0; kmRef.current = 0; pausedRef.current = false; lastPosRef.current = ETAT_INITIAL; oublierPauseAuto();
     trackRef.current = []; tempsRef.current = [];
-    demarreeARef.current = Date.now(); derniereSauvegardeRef.current = 0; setTraceCarte([]);
-    effacerEnCours(typeof localStorage !== "undefined" ? localStorage : null);
+    demarreeARef.current = Date.now(); derniereSauvegardeRef.current = 0; origineGpsRef.current = demarreeARef.current; reculRef.current = 0; prendreCourse(); setTraceCarte([]);
     allureRef.current = ALLURE_INITIALE; passageKmRef.current = { km: 0, sec: 0 };
     setElapsed(0); setCurrentKm(0); setCurrentPace(0); setPredictedFinish(0); setPaused(false);
     setPhase("running");
@@ -1035,6 +1086,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
    * couru. `saveRun` écarte de lui-même les faux départs (moins de 100 m ou de 30 s).
    */
   function arreterSession() {
+    if (intervalRef.current === null) return; // ⚠️ un double appui envoyait la course DEUX fois
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
     arreterGps();
@@ -1045,11 +1097,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     speak(tg("sp.arret", { t: formatTime(fin) }));
     setPhase("finished");
     if (modeRef.current === "live") saveRun(fin);
-    else toast.info(d["t.sansGps"], { duration: 8000 });
+    else { rendreCourse(); toast.info(d["t.sansGps"], { duration: 8000 }); }
   }
 
   /** Repartir de zéro depuis l'écran d'arrivée — n'enregistre rien, tout l'est déjà. */
   function nouvelleSession() {
+    if (phase === "running") rendreCourse();
     desarmerVeille(); arreterPartage();
     if (intervalRef.current) clearInterval(intervalRef.current);
     arreterGps();
@@ -1099,6 +1152,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   useEffect(() => () => {
     if (intervalRef.current) clearInterval(intervalRef.current);
     arreterGps();
+    verrouRef.current?.liberer();
     releaseWakeLock(); // plus voulu AVANT d'être rendu : sinon il se redemanderait, page quittée
   }, []);
 
@@ -1262,8 +1316,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
 
   useEffect(() => {
     const c = lireEnCours(typeof localStorage !== "undefined" ? localStorage : null);
-    if (c && vautEnregistrement(c)) setCourseRetrouvee(c);
-    else if (c) effacerEnCours(localStorage);
+    if (!c) return;
+    // Elle court peut-être encore dans un autre onglet : ni proposée, ni effacée.
+    void courseAilleurs().then((ailleurs) => {
+      if (ailleurs) return;
+      if (vautEnregistrement(c)) setCourseRetrouvee(c); else effacerEnCours(localStorage, c.demarreeA);
+    });
   }, []);
 
   useEffect(() => {
@@ -1498,13 +1556,15 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   ) : null;
 
   /** Le statut du GPS et du capteur cardiaque pendant la course — et le bouton qui le relie. */
+  // Coupée en pleine course, ce qui est couru part quand même : l'écran disait le contraire (21/12/2026).
+  const texteRefus = currentKm >= 0.1 ? d["st.coupe"] : d["st.refus"];
   const pastillesCourse = phase === "running" ? (
     <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold">
       {gpsStatus === "live" && <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" /> {d["st.gps"]}{gpsAccuracy != null ? ` · ±${Math.round(gpsAccuracy)} m` : ""}</span>}
       {gpsStatus === "searching" && <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-amber-700"><Loader2 className="h-3 w-3 animate-spin" /> {d["st.search"]}</span>}
       {gpsStatus === "off" && sessionKind === "pace" && !gpsRefus && <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-zinc-600">{d["st.sansGps"]}</span>}
       {/* Refus, signal perdu, écran qui va couper le GPS : la raison, en clair, là où l'on regarde. */}
-      {gpsRefus && <span role="alert" className="w-full rounded-2xl bg-red-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-red-800">{d["st.refus"]}</span>}
+      {gpsRefus && <span role="alert" className="w-full rounded-2xl bg-red-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-red-800">{texteRefus}</span>}
       {gpsStatus === "live" && gpsPerdu && <span role="status" className="w-full rounded-2xl bg-amber-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-amber-900">{d["st.perdu"]}</span>}
       {arretAuto && vue === "carte" && <span role="status" className="w-full rounded-2xl bg-amber-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-amber-900">{d["pa.statut"]}</span>}
       {sansVerrouEcran && modeRef.current !== "off" && <span className="w-full rounded-2xl bg-zinc-100 px-3 py-2 text-center text-[13px] font-medium leading-snug text-zinc-700">{d["st.ecran"]}</span>}
@@ -1652,7 +1712,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
           cherche pas un bouton de 28 px. Et si personne ne répond, Pacevo n'appelle
           PAS à sa place : il ouvre le message au contact, prêt à partir. */}
       {phase === "running" && enPoche && !chocDetecte && createPortal(
-        <EcranPoche temps={formatTime(elapsed)} km={currentKm} alerte={gpsRefus ? d["st.refus"] : gpsPerdu ? d["st.perdu"] : sansVerrouEcran ? d["st.ecran"] : arretAuto ? d["pa.statut"] : null} onSortir={() => setEnPoche(false)} />, document.body)}
+        <EcranPoche temps={formatTime(elapsed)} km={currentKm} alerte={gpsRefus ? texteRefus : gpsPerdu ? d["st.perdu"] : sansVerrouEcran ? d["st.ecran"] : arretAuto ? d["pa.statut"] : null} onSortir={() => setEnPoche(false)} />, document.body)}
       {chocDetecte && (
         <div className="fixed inset-0 z-[3000] flex flex-col items-center justify-center gap-6 bg-red-600 px-6 text-center text-white" role="alertdialog" aria-live="assertive">
           <AlertTriangle className="h-16 w-16" aria-hidden />
@@ -1944,16 +2004,18 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                   <button
                     onClick={async () => {
                       const c = courseRetrouvee; setCourseRetrouvee(null);
+                      // Déjà enregistrée depuis un autre onglet : pas deux fois.
+                      if (demarreeARef.current === 0 && !lireEnCours(localStorage)) { toast.info(d["t.ailleurs"], { duration: 8000 }); return; }
                       await envoyerCourse({
                         title: tg("runTitle", { km: Math.round(c.km * 10) / 10 }), distanceKm: c.km, durationSeconds: c.elapsedSec,
                         date: jourCivil(c.demarreeA || c.misAJourA || Date.now(), fuseau) || undefined,
                         track: c.track.length > 1 ? c.track : undefined, temps: c.track.length > 1 ? c.temps : undefined, type: "easy",
-                      });
+                      }, c.demarreeA);
                     }}
                     className="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white"
                   >{d["t.recoverSave"]}</button>
                   <button
-                    onClick={() => { effacerEnCours(localStorage); setCourseRetrouvee(null); }}
+                    onClick={() => { effacerEnCours(localStorage, courseRetrouvee.demarreeA); setCourseRetrouvee(null); }}
                     className="rounded-xl px-3 py-1.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200"
                   >{d["t.recoverDrop"]}</button>
                 </div>
