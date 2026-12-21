@@ -22,7 +22,7 @@
  * Le nom de cache est versionné ; à chaque activation, les anciens caches sont supprimés,
  * donc un mauvais cache ne peut pas rester coincé après une mise à jour.
  */
-const VERSION = "pacevo-v2";
+const VERSION = "pacevo-v3";
 const CACHE = `${VERSION}-statique`;
 const PAGES = `${VERSION}-pages`;
 const CARTE = `${VERSION}-carte`;
@@ -30,6 +30,11 @@ const PAGE_HORS_LIGNE = "/offline";
 const PAGES_GARDEES = ["/dashboard/ghost-runner", "/dashboard", "/dashboard/calendrier"];
 /** Une barre de réseau peut ne jamais répondre : au-delà, on ouvre la page gardée. */
 const DELAI_RESEAU_MS = 8000;
+/** Un onglet touché avec un réseau mort : Next attendrait la réponse une minute sur iPhone. */
+const DELAI_ONGLET_MS = 5000;
+/** Une page demandée juste après un onglet resté sans réponse n'attend pas encore 8 s. */
+const DELAI_RESEAU_MUET_MS = 1000;
+let muetDepuis = 0;
 const FICHIERS_MAX = 700;
 const TUILES_MAX = 600;
 /** Les fichiers que rien ne cite dans la page : le moteur de la carte. */
@@ -37,13 +42,24 @@ const TOUJOURS = ["/maplibre-gl-worker.mjs"];
 
 const enCache = (nom, cle) => caches.open(nom).then((c) => c.match(cle, { ignoreVary: true }));
 
-/** Les fichiers de Next cités dans un texte (page, script ou feuille de style). */
+/**
+ * Les fichiers de Next cités dans un texte (page, script ou feuille de style).
+ * ⚠️ LE RANGEMENT N'EST PAS LE MÊME EN LIGNE (21/12/2026) : `static/chunks/…` sur le Mac,
+ * `static/immutable/chunks/…` sur Vercel. La liste des dossiers était écrite en dur : en ligne,
+ * AUCUN fichier n'était gardé et l'appli s'ouvrait sans style, sans logo et sans boutons, après
+ * avoir annoncé « C'est prêt ». On accepte donc tout sous-dossier de `static/`.
+ */
 function fichiersCites(texte) {
   const out = new Set();
-  for (const m of texte.matchAll(/(?:\/_next\/)?static\/(?:chunks|css|media)\/[\w.~\/-]+\.(?:js|css|woff2?)/g)) {
+  for (const m of texte.matchAll(/(?:\/_next\/)?static\/[\w.~\/-]+\.(?:js|css|woff2?)(?!\w)/g)) {
     out.add(m[0].startsWith("/_next/") ? m[0] : `/_next/${m[0]}`);
   }
   return out;
+}
+
+/** Les images du site citées par la page (le logo). Pas les photos redimensionnées (`?w=…`). */
+function imagesCitees(html) {
+  return new Set([...html.matchAll(/\ssrc="(\/[\w.~\/-]+\.(?:png|svg|webp|jpe?g))"/g)].map((m) => m[1]));
 }
 
 /** Met un fichier en cache s'il n'y est pas ; rend son texte si c'est un script ou un style. */
@@ -64,6 +80,9 @@ async function garderPage(chemin, res) {
   for (const f of TOUJOURS) await garderFichier(c, f);
   const vus = new Set();
   let vague = [...fichiersCites(html)];
+  // Une page de Next cite TOUJOURS son code. Zéro : on ne sait plus lire la page, donc on ne la dit pas prête.
+  if (!vague.some((f) => f.endsWith(".js"))) throw new Error(`${chemin} : aucun script reconnu`);
+  for (const i of imagesCitees(html)) { vus.add(i); await garderFichier(c, i).catch(() => ""); }
   // Deux niveaux : les fichiers de la page, ceux qu'ils chargent à la demande, et les leurs.
   for (let niveau = 0; niveau < 3 && vague.length; niveau++) {
     const suivants = new Set();
@@ -93,7 +112,11 @@ async function borner(nom, max, utiles = new Set()) {
 
 /** Efface les pages gardées ; une garde en cours s'arrête (elle les remettrait). */
 let generation = 0;
-const oublierPages = () => { generation++; return caches.delete(PAGES); };
+const effacer = async (lesquels) => { for (const n of await caches.keys()) if (lesquels(n)) await caches.delete(n); };
+/** Les caches d'une autre version. ⚠️ Un ancien worker encore occupé peut les RÉÉCRIRE après l'activation. */
+const menage = () => effacer((n) => !n.startsWith(VERSION));
+// Toutes versions confondues : ces pages montrent un compte.
+const oublierPages = () => { generation++; return effacer((n) => n.endsWith("-pages")); };
 
 let gardeEnCours = null;
 function garderPages() {
@@ -114,7 +137,7 @@ function garderPages() {
       } catch { /* réseau coupé en route : l'ancienne version reste */ }
     }
     // Garde partielle : l'ancienne page reste, ses fichiers aussi.
-    if (n === PAGES_GARDEES.length) await borner(CACHE, FICHIERS_MAX, utiles);
+    if (n === PAGES_GARDEES.length) { await menage(); await borner(CACHE, FICHIERS_MAX, utiles); }
     return n;
   })().finally(() => { gardeEnCours = null; });
   return gardeEnCours;
@@ -123,7 +146,7 @@ function garderPages() {
 self.addEventListener("message", (e) => {
   const type = e.data && e.data.type;
   // On répond si tout est gardé : la page ne note la date qu'à ce moment-là, sinon elle redemandera.
-  if (type === "garder-pages") e.waitUntil(garderPages().then((n) => { if (e.ports[0]) e.ports[0].postMessage(n === PAGES_GARDEES.length ? "ok" : "partiel"); }));
+  if (type === "garder-pages") e.waitUntil(garderPages().then((n) => { if (e.ports[0]) e.ports[0].postMessage(n === PAGES_GARDEES.length ? `ok ${VERSION}` : "partiel"); }));
   if (type === "oublier-pages") e.waitUntil(oublierPages().then(() => { if (e.ports[0]) e.ports[0].postMessage("ok"); }));
 });
 
@@ -140,9 +163,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   // Ménage : on jette tout cache d'une version précédente, puis on prend la main.
   e.waitUntil(
-    caches.keys()
-      .then((noms) => Promise.all(noms.filter((n) => !n.startsWith(VERSION)).map((n) => caches.delete(n))))
-      .then(() => self.clients.claim()),
+    menage().then(() => self.clients.claim()),
   );
 });
 
@@ -187,13 +208,28 @@ async function naviguer(e, req, url) {
     const gardee = await secours();
     if (!gardee) return await reseau;
     let minuterie;
-    const trop = new Promise((ok) => { minuterie = setTimeout(() => ok(gardee), DELAI_RESEAU_MS); });
+    const trop = new Promise((ok) => { minuterie = setTimeout(() => ok(gardee), Date.now() - muetDepuis < 30_000 ? DELAI_RESEAU_MUET_MS : DELAI_RESEAU_MS); });
     reseau.catch(() => {}); // si le délai gagne, l'échec tardif n'est pas une erreur non gérée
     return await Promise.race([reseau, trop]).finally(() => clearTimeout(minuterie));
   } catch {
     return (await secours()) || (await enCache(CACHE, PAGE_HORS_LIGNE))
       || new Response("Hors-ligne", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   }
+}
+
+/**
+ * TOUCHER UN ONGLET (Accueil, Calendrier, Enregistrer) QUAND LE RÉSEAU NE RÉPOND PAS. Next demande la
+ * page par morceaux (`_rsc`) ; un échec le fait ouvrir la page entière, que l'on a gardée. On fait donc
+ * échouer vite, mais seulement pour CHANGER de page : relire la page ouverte la rechargerait.
+ */
+async function changerDOnglet(e, req, url) {
+  const reseau = fetch(req);
+  const [client, gardee] = await Promise.all([self.clients.get(e.clientId), enCache(PAGES, url.pathname)]);
+  if (!gardee || !client || new URL(client.url).pathname === url.pathname) return reseau;
+  let minuterie;
+  reseau.catch(() => {});
+  const trop = new Promise((ok) => { minuterie = setTimeout(() => { muetDepuis = Date.now(); ok(Response.error()); }, DELAI_ONGLET_MS); });
+  return Promise.race([reseau, trop]).finally(() => clearTimeout(minuterie));
 }
 
 self.addEventListener("fetch", (e) => {
@@ -207,6 +243,10 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
 
   if (req.mode === "navigate") { e.respondWith(naviguer(e, req, url)); return; }
+
+  if (url.searchParams.has("_rsc") && PAGES_GARDEES.includes(url.pathname) && !req.headers.get("next-router-prefetch")) {
+    e.respondWith(changerDOnglet(e, req, url)); return;
+  }
 
   // Le moteur de la carte n'a pas d'adresse datée : réseau d'abord, version gardée à défaut.
   if (TOUJOURS.includes(url.pathname)) {

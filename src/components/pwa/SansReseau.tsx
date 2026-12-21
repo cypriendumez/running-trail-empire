@@ -19,7 +19,7 @@ import { WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { useFuseau } from "@/lib/time/FuseauProvider";
-import { CLE_GARDE, REPIT_GARDE_MS, gardeAFaire, sortDuLien } from "@/lib/pwa/pagesGardees";
+import { CLE_GARDE, REPIT_GARDE_MS, REPONSE_PRET, gardeAFaire, sortDuLien } from "@/lib/pwa/pagesGardees";
 
 const T: Record<string, { pret: string; titre: string; courir: string; donnees: string; bloque: string }> = {
   fr: { pret: "C'est prêt : tu peux maintenant ouvrir Pacevo et courir sans réseau.", titre: "Sans réseau", courir: "Tu peux courir et enregistrer : ta course partira au retour du réseau.", donnees: "Données du {d}.", bloque: "Il faut Internet pour ça. Sans réseau, tu gardes l'accueil, le calendrier et Enregistrer." },
@@ -32,14 +32,14 @@ const ENREGISTRER = "/dashboard/ghost-runner";
 /** Une page affichée plus de 5 min après son calcul par le serveur vient du téléphone. */
 const AGE_GARDEE_MS = 5 * 60_000;
 
-/** Un message au service worker ; `true` s'il répond « ok » à temps. */
-async function direAuWorker(type: string, delaiMs: number): Promise<boolean> {
+/** Un message au service worker ; `true` s'il répond `attendu` à temps. */
+async function direAuWorker(type: string, delaiMs: number, attendu = "ok"): Promise<boolean> {
   const sw = (await navigator.serviceWorker.ready).active;
   if (!sw) return false;
   return new Promise((fini) => {
     const canal = new MessageChannel();
     const minuterie = setTimeout(() => fini(false), delaiMs);
-    canal.port1.onmessage = (e) => { clearTimeout(minuterie); fini(e.data === "ok"); };
+    canal.port1.onmessage = (e) => { clearTimeout(minuterie); fini(e.data === attendu); };
     sw.postMessage({ type }, [canal.port2]);
   });
 }
@@ -91,24 +91,31 @@ export function SansReseau({ compte, renduA }: { compte: string; renduA: number 
     };
     void purger().catch(() => undefined);
     if (!navigator.maxTouchPoints) return;
+    let essais = 0, reprise: ReturnType<typeof setTimeout> | undefined;
     const garder = async () => {
       if (navigator.onLine === false || document.visibilityState !== "visible") return;
       try {
         await purger();
         const { garder: oui, oublier } = gardeAFaire(localStorage.getItem(CLE_GARDE), compte, Date.now());
         if (!oui || oublier) return;
-        const complet = await direAuWorker("garder-pages", 120_000);
-        // Une page en panne : nouvel essai dans 5 min, pas à chaque retour sur l'écran.
+        const complet = await direAuWorker("garder-pages", 45_000, REPONSE_PRET);
+        // Une page en panne : nouvel essai dans 5 min, pas à chaque retour sur l'écran. Les trois premières
+        // fois, au bout d'une minute : l'iPhone coupe un worker trop long, et la garde reprend où elle en était.
+        const vite = !complet && essais++ < 3;
+        if (vite) reprise = setTimeout(garder, 61_000);
         const premiereFois = !dejaGarde();
-        noter(complet ? Date.now() : Date.now() - REPIT_GARDE_MS + 5 * 60_000, complet || !premiereFois);
+        noter(complet ? Date.now() : Date.now() - REPIT_GARDE_MS + (vite ? 1 : 5) * 60_000, complet || !premiereFois);
         if (complet && premiereFois) toast.success(messageRef.current, { id: "pret-sans-reseau", duration: 6000 });
       } catch { /* pas de worker ou de stockage : la page marche comme avant, en ligne */ }
     };
     // Après l'affichage : garder les pages ne doit pas ralentir celle qu'on regarde. La toute première
     // fois part plus tôt : on peut ouvrir Pacevo chez soi et sortir courir aussitôt.
     const premiere = setTimeout(garder, dejaGarde() ? 6000 : 1500);
+    // Un nouveau worker prend la main (mise à jour) : il a effacé les caches, on regarde tout de suite.
+    const releve = () => { try { if (!gardeAFaire(localStorage.getItem(CLE_GARDE), compte, Date.now()).oublier) noter(0); } catch { /* stockage bloqué */ } void garder(); };
     document.addEventListener("visibilitychange", garder);
-    return () => { clearTimeout(premiere); document.removeEventListener("visibilitychange", garder); };
+    navigator.serviceWorker.addEventListener("controllerchange", releve);
+    return () => { clearTimeout(premiere); clearTimeout(reprise); document.removeEventListener("visibilitychange", garder); navigator.serviceWorker.removeEventListener("controllerchange", releve); };
   }, [compte]);
 
   // Sans réseau, un lien ouvre la page gardée ou dit qu'il lui faut Internet.

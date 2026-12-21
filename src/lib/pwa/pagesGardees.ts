@@ -5,7 +5,13 @@
 export const PAGES_GARDEES = ["/dashboard/ghost-runner", "/dashboard", "/dashboard/calendrier"] as const;
 
 /** À quel compte appartiennent les pages gardées sur ce téléphone, et de quand elles datent. */
-export const CLE_GARDE = "pacevo_pages_gardees";
+export const CLE_GARDE = "pacevo_pages_gardees_v3";
+/**
+ * La réponse d'un worker À JOUR quand tout est gardé (`VERSION` de `public/sw.js`). Après une mise en
+ * ligne, l'ancien worker répond encore quelques secondes, puis ses caches sont effacés : le croire,
+ * c'était se dire « prêt » avec un téléphone vide.
+ */
+export const REPONSE_PRET = "ok pacevo-v3";
 /** On ne les redemande pas plus souvent : chaque garde fait calculer trois pages au serveur. */
 export const REPIT_GARDE_MS = 30 * 60_000;
 

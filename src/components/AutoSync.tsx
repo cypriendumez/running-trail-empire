@@ -102,10 +102,16 @@ export function AutoSync() {
       } catch { /* stockage refusé */ }
     };
 
+    /**
+     * ⚠️ JAMAIS PENDANT UNE COURSE (21/12/2026) : si le réseau tombe entre la synchro et cette relecture,
+     * Next recharge la page ENTIÈRE, et l'enregistrement s'arrête. Rien n'est perdu : la page
+     * suivante, ou la prochaine synchro, relit tout.
+     */
+    const relire = () => { if (document.documentElement.dataset.pageGardee === undefined) router.refresh(); };
     /** Des séances inédites sont en base : les pages rendues par le serveur se relisent, et
      *  les listes chargées par le navigateur (page Sync Montre) aussi. */
     const seancesInedites = () => {
-      router.refresh();
+      relire();
       window.dispatchEvent(new Event(EVENEMENT_SYNCHRO));
     };
 
@@ -120,7 +126,7 @@ export function AutoSync() {
         const r = await fetch("/api/coach/generate", { method: "POST" });
         const j = r.ok ? await r.json() : null;
         if (j?.skipped === "trop_recent" && !dernierEssai) { plusTard(() => { void replanifier(true); }, 61_000); return; }
-        if (j?.ok && !stopped) router.refresh();
+        if (j?.ok && !stopped) relire();
       } catch { /* le passage de la nuit recalculera le plan */ }
     };
 
@@ -236,7 +242,7 @@ export function AutoSync() {
           // Une séance INÉDITE relit aussi les listes du navigateur ; un simple rafraîchissement
           // des trois derniers jours, non (la liste clignoterait toutes les 2 minutes).
           if ((data.freshWorkouts ?? 0) > 0) seancesInedites();
-          else if (total > 0) router.refresh(); // du neuf est arrivé → on met à jour l'écran
+          else if (total > 0) relire(); // du neuf est arrivé → on met à jour l'écran
           // Premium : l'analyse de la séance qui vient d'arriver part sans attendre un geste (lib/ai/analyseAuto).
           // La route vérifie encore l'accès, l'accord IA et la mémoire ; ici, on ne fait que demander, l'une après l'autre.
           analyserDOffice(data.aAnalyser);
