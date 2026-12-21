@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { avancerGps, ETAT_INITIAL, haversineM, type PointGps } from "../src/lib/enregistrer/gps";
 import { ALLURE_INITIALE, allureDuKm, allureMinKm, suivreAllure, vitesseDirecte } from "../src/lib/enregistrer/allure";
-import { ligneTrace, pointsHorodates } from "../src/lib/enregistrer/trace";
+import { ligneTrace, pointsHorodates, reliefDuTrace } from "../src/lib/enregistrer/trace";
 import { suivreLocalisation, PRECISION_SUIVI_M } from "../src/lib/courses/localisation";
 import { pausesDeTrace } from "../src/lib/activities/pauses";
 import { computeSplits } from "../src/lib/segments/splits";
@@ -157,9 +157,45 @@ test("l'écran Enregistrer : suivi branché, aucune distance simulée, allure mo
   // Un renvoi après une coupure n'est pas une deuxième course ; et la trace d'une montre n'est jamais écrasée.
   assert.match(r, /\.eq\("duration_seconds", duration_seconds\)\.eq\("distance_km", row\.distance_km\)[\s\S]{0,120}find\(\(w\) => w\.source === "phone_gps" \|\| w\.source === "manual"\)/);
   assert.ok(r.indexOf("if (meme)") > 0 && r.indexOf("if (meme)") < r.indexOf("const tentative"));
-  assert.match(r, /from\("activity_tracks"\)\.upsert\(ligneTrace\(workoutId, userId, pts\), \{ onConflict: "workout_id" \}\);\s*if \(error\) await journaliserEchec\(/);
+  assert.match(r, /from\("activity_tracks"\)\.upsert\(ligneTrace\(workoutId, userId, relief\?\.pts \?\? pts\), \{ onConflict: "workout_id" \}\);\s*if \(error\) await journaliserEchec\(/);
   assert.equal([...r.matchAll(/await garderTrace\(sb, /g)].length, 2);
+  // Le dénivelé est MESURÉ, jamais celui prévu au réglage de la séance.
+  assert.match(r, /elevation_gain_m: null,\s*elevation_loss_m: null/);
+  assert.match(r, /update\(\{ elevation_gain_m: relief\.gain, elevation_loss_m: relief\.perte \}\)\.eq\("id", workoutId\)\.eq\("user_id", userId\);\s*if \(e\) await journaliserEchec\(/);
+  assert.doesNotMatch(s, /elevationGain/, "le dénivelé prévu repart comme s'il avait été couru");
+});
+test("téléphone en poche : seulement en course sur le site, jamais devant l'alerte de choc", () => {
+  const s = codeNu("src/components/ghost-runner/GhostRunner.tsx"), e = codeNu("src/components/ghost-runner/EcranPoche.tsx");
+  assert.match(s, /phase === "running" && enPoche && !chocDetecte && createPortal\(/);
+  assert.match(s, /!sansVerrouEcran && !gpsNatifDisponible\(\) && modeRef\.current !== "off" && \(\s*<button type="button" onClick=\{\(\) => setEnPoche\(true\)\}/);
+  assert.match(s, /if \(phase !== "running"\) setEnPoche\(false\)/);
+  assert.match(s, /if \(!wantLockRef\.current\) \{ void verrou\.release\(\); return; \}/); assert.match(s, /sansVerrouEcran \? d\["st\.ecran"\] : null\}/, "écran noir muet quand le GPS va se couper");
+  assert.match(e, /setTimeout\(\(\) => sortirRef\.current\(\), MAINTIEN_MS\)/);
+  assert.match(s, /addEventListener\?\.\("release", \(\) => \{ if \(wantLockRef\.current && document\.visibilityState === "visible"\) void requestWakeLock\(\); \}\)/, "un verrou repris par le téléphone laisse l'écran s'éteindre, donc le GPS se couper"); assert.doesNotMatch(e, /onClick=/, "un simple appui, donc la cuisse, sort de l'écran noir");
 });
 
+// Une côte de 60 m, puis la redescente : l'IGN est simulé, la mesure est la vraie.
+const montee: [number, number][] = Array.from({ length: 201 }, (_, i) => [C[0] + (i * 10) / M, C[1]]);
+const ptsMontee = pointsHorodates(montee, montee.map((_, i) => i * 3))!;
+const ign = (alti: (lat: number) => number, statut = 200) => (async (_u: unknown, o?: RequestInit) => {
+  const lats = String(JSON.parse(String(o?.body)).lat).split("|").map(Number);
+  return new Response(JSON.stringify({ elevations: lats.map(alti) }), { status: statut });
+}) as typeof fetch;
+const altiCote = (lat: number) => { const x = (lat - C[0]) * M; return 20 + (x < 1000 ? x : 2000 - x) * 0.06; };
+const testAsync = async (n: string, f: () => Promise<void>) => { try { await f(); passed++; console.log(`  OK ${n}`); } catch (e) { fails.push(n); console.log(`  ✗ ${n} — ${(e as Error).message}`); } };
+void (async () => {
+await testAsync("le dénivelé vient du relief sous le tracé, et l'altitude de chaque point est gardée", async () => {
+  const r = (await reliefDuTrace(ptsMontee, ign(altiCote)))!;
+  assert.ok(Math.abs(r.gain - 60) <= 2 && Math.abs(r.perte - 60) <= 2, `${r.gain} / ${r.perte}`);
+  const l = ligneTrace("w", "u", r.pts).points;
+  assert.ok(l.every((p) => typeof p[3] === "number")); assert.ok(Math.max(...l.map((p) => p[3]!)) > 78);
+});
+await testAsync("hors de France ou IGN en panne : dénivelé inconnu, jamais zéro, et le tracé reste", async () => {
+  assert.equal(await reliefDuTrace(ptsMontee, ign(() => -99999)), null);
+  assert.equal(await reliefDuTrace(ptsMontee, ign(altiCote, 400)), null);
+  assert.equal(await reliefDuTrace(ptsMontee, (async () => { throw new Error("coupure"); }) as unknown as typeof fetch), null);
+  assert.equal(ligneTrace("w", "u", ptsMontee).points[0][3], null);
+});
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
 if (fails.length) process.exit(1);
+})();
