@@ -22,7 +22,7 @@ import { T } from "../src/lib/i18n/translations";
 import { computeStreak } from "../src/lib/streak/compute";
 import { PLAN_T } from "../src/lib/ai/planI18n";
 import { derniereAnalyse, lienSeance } from "../src/lib/dashboard/derniereAnalyse";
-import { zoneDominante } from "../src/lib/dashboard/zones";
+import { zoneDominante, zonesDeSeance } from "../src/lib/dashboard/zones";
 import { etapesSeance } from "../src/lib/dashboard/etapes";
 import { loadRisk } from "../src/lib/running/fitness";
 import { MIN_JOURS_CHARGE } from "../src/lib/streak/compute";
@@ -411,13 +411,31 @@ test("la date de course vient de l'objectif ; le volume se mesure à la cible du
 
 test("liste des séances : vraie zone dominante, pas de « 0 » parasite, la liste des activités", () => {
   assert.doesNotMatch(BENTO, /training_effect/, "la pastille de zone relit l'effet d'entraînement (vide en base) et vaut Z2 par défaut");
-  assert.match(BENTO, /const z = zoneDominante\(w\.hr_zone_seconds\);/);
+  assert.match(BENTO, /const z = zonesDeSeance\(w\.hr_zone_seconds\);/);
   assert.doesNotMatch(BENTO, /\{w\.distance_km && <span>|\{w\.avg_hr && <span>/, "`0 && …` affiche de nouveau un « 0 »");
   assert.match(BENTO, /<Link href="\/dashboard\/activites"[^>]*>\s*\{t\("dash\.recent\.viewAll"\)\}/, "« Tout voir » mène de nouveau au calendrier");
   assert.equal(zoneDominante([600, 3000, 300, 0, 0]), 2);
   assert.equal(zoneDominante([0, 0, 0, 0, 0, 900, 1200]), 5, "les tranches au-delà de la 5e ne vont plus dans la dernière");
   assert.equal(zoneDominante(null), null);
   assert.equal(zoneDominante([Number.NaN, -3]), null);
+});
+
+test("pastille de zone : une zone seule si elle domine, sinon l'étendue réelle (21/12/2026)", () => {
+  // Deux fractionnés à la même FC moyenne s'affichaient « Z4 » et « Z1 » : le hasard d'une minute.
+  assert.deepEqual(zonesDeSeance([800, 300, 400, 900, 300]), { de: 1, a: 5 }, "fractionné : une seule zone affichée");
+  assert.deepEqual(zonesDeSeance([900, 400, 500, 300, 100, 300, 300]), { de: 1, a: 5 }, "12 min au-delà de Z4 : la pastille dit de nouveau Z1");
+  // Une zone qui porte 60 % du temps, et pas moins, l'emporte seule.
+  assert.deepEqual(zonesDeSeance([4000, 400, 0, 0, 0]), { de: 1, a: 1 }, "footing presque tout en Z1");
+  assert.deepEqual(zonesDeSeance([600, 300, 100, 0, 0]), { de: 1, a: 1 }, "60 % pile : une zone seule");
+  assert.deepEqual(zonesDeSeance([599, 301, 100, 0, 0]), { de: 1, a: 3 }, "59,9 % : l'étendue");
+  // Sous 10 % du temps, une zone ne compte pas dans l'étendue ; à 10 %, elle compte.
+  assert.deepEqual(zonesDeSeance([500, 400, 99, 1, 0]), { de: 1, a: 2 }, "une poussée de quelques secondes élargit l'étendue");
+  assert.deepEqual(zonesDeSeance([500, 400, 100, 0, 0]), { de: 1, a: 3 }, "10 % pile : la zone compte");
+  assert.deepEqual(zonesDeSeance([0, 0, 0, 0, 0, 400, 600]), { de: 5, a: 5 }, "les tranches au-delà de la 5e vont dans la dernière");
+  assert.equal(zonesDeSeance(null), null);
+  assert.equal(zonesDeSeance([0, 0, 0]), null);
+  assert.equal(zonesDeSeance([Number.NaN, -3]), null);
+  assert.match(BENTO, /: <span className="whitespace-nowrap[^"]*">Z\{z\.de\}–Z\{z\.a\}<\/span>/, "l'étendue ne s'affiche plus");
 });
 
 test("records, dernière séance ; plus de cartes Badges ni Communauté (retirées le 09/11/2026)", () => {
