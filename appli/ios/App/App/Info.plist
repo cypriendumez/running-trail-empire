@@ -84,6 +84,15 @@
 	<array>
 		<string>location</string>
 	</array>
+	<!-- Les seules adresses où la fenêtre web peut aller (10 au plus) : condition d'iOS pour garder des
+	     pages sans réseau. Va avec `limitsNavigationsToAppBoundDomains` (capacitor.config.ts).
+	     `capacitor:` = la page de secours, servie par l'appli elle-même. -->
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>pacevo.fr</string>
+		<string>intervals.icu</string>
+		<string>capacitor:</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

@@ -118,6 +118,9 @@ Chacun est gardé par `tests/appli-native.test.ts` (qui rejoue aussi la page de 
   domaine listé reçoit le pont natif (achat, notifications), quel que soit le protocole.
   `pacevo.fr` lui-même n'y figure pas : le lien d'agenda `webcal://pacevo.fr/…` serait chargé
   dans la fenêtre web au lieu de s'ouvrir dans l'app Calendrier. Tout autre lien part dans Safari.
+- **`limitsNavigationsToAppBoundDomains` et `WKAppBoundDomains`** : les deux ensemble permettent à
+  l'appli iPhone de garder des pages sans réseau. Un domaine ajouté à `allowNavigation` s'ajoute
+  aussi dans `WKAppBoundDomains`, sinon iOS refuse d'y aller. Jamais essayé sur un vrai iPhone.
 - **Langues** (`CFBundleLocalizations`, dossiers `xx.lproj`) : la fenêtre web annonce au site
   les langues que l'appli déclare. Sans elles, un iPhone en français demandait le site en anglais.
   Aucune page d'Apple ne documente ce lien : point 3 de la liste d'essais.
@@ -213,7 +216,8 @@ montage.
 Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyant tourner.
 
 1. L'appli se lance et arrive sur la connexion ou le tableau de bord, jamais sur la vitrine.
-2. Mode avion au lancement : la page « Pas de connexion » s'affiche ; le réseau revenu, l'appli
+2. Première ouverture en mode avion : la page « Pas de connexion » s'affiche ; après une ouverture
+   en ligne, connecté, le mode avion ouvre l'accueil, le calendrier et Enregistrer ; le réseau revenu, l'appli
    repart seule ou au bouton.
 3. La langue du site suit celle du téléphone.
 4. Photo de profil : « Prendre une photo » ouvre l'appareil photo après la demande d'accès.

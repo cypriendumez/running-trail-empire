@@ -60,7 +60,11 @@ const config: CapacitorConfig = {
     allowNavigation: ["*.pacevo.fr", "intervals.icu"],
   },
   // Le fond visible avant le premier affichage et quand on tire la page : celui du site.
-  ios: { appendUserAgent: "PacevoApp", contentInset: "automatic", backgroundColor: "#FAFAFA" },
+  // ⚠️ SANS RÉSEAU (21/12/2026) : iOS n'autorise les pages gardées (service worker) qu'aux applis qui
+  // s'engagent à ne naviguer que chez elles : ce réglage ET `WKAppBoundDomains` (Info.plist). Tout
+  // domaine d'`allowNavigation` doit y figurer, sinon iOS refuse d'y aller ; `capacitor:` aussi,
+  // l'adresse de la page de secours (lu dans WebKit, `WebsiteDataStoreCocoa.mm`).
+  ios: { appendUserAgent: "PacevoApp", limitsNavigationsToAppBoundDomains: true, contentInset: "automatic", backgroundColor: "#FAFAFA" },
   android: { appendUserAgent: "PacevoApp" },
   plugins: {
     // Une notification reçue pendant que l'appli est ouverte s'affiche quand même. « alert » est

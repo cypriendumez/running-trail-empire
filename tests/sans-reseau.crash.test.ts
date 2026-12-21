@@ -133,6 +133,9 @@ function monde() {
   await test("branché : bandeau monté avec l'heure du rendu, boutons marqués, déconnexion qui prévient le worker", () => {
     assert.match(codeNu("src/app/dashboard/layout.tsx"), /<SansReseau compte=\{user\.id\} renduA=\{renduA\} \/>/);
     const c = codeNu("src/components/pwa/SansReseau.tsx");
+    assert.match(c, /setTimeout\(garder, dejaGarde\(\) \? 6000 : 1500\)/);
+    assert.match(c, /\?\.complet === true/, "une première garde ratée ferait taire « c'est prêt »");
+    assert.match(c, /if \(complet && premiereFois\) toast\.success/, "« c'est prêt » se dit seulement quand tout est gardé");
     assert.ok(c.indexOf("void purger()") > 0 && c.indexOf("void purger()") < c.indexOf("if (!navigator.maxTouchPoints) return;"), "sur ordinateur, les pages du compte précédent restent");
     assert.match(c, /document\.addEventListener\("click", surClic, true\)/);
     assert.equal([...c.matchAll(/bloque: "[^"]{20,}"/g)].length, 5);

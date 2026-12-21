@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
+export const maxDuration = 30; // la mesure du dénivelé attend l'IGN jusqu'à 8 s
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { echantillonnerTrace, VITESSE_MOYENNE_MAX_KMH } from "@/lib/enregistrer/gps";
-import { ligneTrace, pointsHorodates } from "@/lib/enregistrer/trace";
+import { ligneTrace, pointsHorodates, reliefDuTrace } from "@/lib/enregistrer/trace";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 // POST /api/workouts/log — enregistre une course faite au TÉLÉPHONE (GPS, sans montre),
@@ -45,8 +46,10 @@ export async function POST(req: Request) {
     date,
     duration_seconds,
     distance_km: Math.round(distance_km * 100) / 100,
-    elevation_gain_m: b.elevationGain != null ? Math.round(Number(b.elevationGain)) : null,
-    elevation_loss_m: b.elevationLoss != null ? Math.round(Number(b.elevationLoss)) : null,
+    // Mesuré ensuite sous le tracé (`garderTrace`). ⚠️ Le téléphone envoyait ici le dénivelé PRÉVU au
+    // réglage de la séance, enregistré comme s'il avait été couru (21/12/2026) : on ne le lit plus.
+    elevation_gain_m: null,
+    elevation_loss_m: null,
     avg_pace_min_km: Math.round((duration_seconds / 60 / distance_km) * 100) / 100,
     avg_hr: b.avgHr != null ? Math.round(Number(b.avgHr)) : null,
     max_hr: b.maxHr != null ? Math.round(Number(b.maxHr)) : null,
@@ -104,6 +107,11 @@ export async function POST(req: Request) {
 async function garderTrace(sb: Awaited<ReturnType<typeof createClient>>, workoutId: string, userId: string, b: { track?: unknown; temps?: unknown }) {
   const pts = pointsHorodates(b.track, b.temps);
   if (!pts) return;
-  const { error } = await sb.from("activity_tracks").upsert(ligneTrace(workoutId, userId, pts), { onConflict: "workout_id" });
+  const relief = await reliefDuTrace(pts);
+  if (relief) {
+    const { error: e } = await sb.from("workouts").update({ elevation_gain_m: relief.gain, elevation_loss_m: relief.perte }).eq("id", workoutId).eq("user_id", userId);
+    if (e) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId, url: "/api/workouts/log", message: `Dénivelé non enregistré : ${causeStable(e)}`, meta: { workout_id: workoutId } });
+  }
+  const { error } = await sb.from("activity_tracks").upsert(ligneTrace(workoutId, userId, relief?.pts ?? pts), { onConflict: "workout_id" });
   if (error) await journaliserEchec(createAdminClient(), { source: "workouts/log", userId, url: "/api/workouts/log", message: `Tracé non enregistré : ${causeStable(error)}`, meta: { workout_id: workoutId } });
 }
