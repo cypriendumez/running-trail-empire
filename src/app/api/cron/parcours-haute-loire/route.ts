@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { UA_PACEVOBOT } from "@/lib/races/robot";
-import { lireListe, lireChemins, semaineDe, modifiees, etatsHL, arretSiTropDeMasques, seuilMasques, ErreurLectureHL } from "@/lib/parcours/hauteLoire";
+import { lireListe, lireChemins, semaineDe, modifiees, etatsHL, arretSiTropDeMasques, seuilDemande, ErreurLectureHL } from "@/lib/parcours/hauteLoire";
 import { fichesHauteLoireDuCatalogue, oublierEtatsHauteLoire } from "@/lib/parcours/etatHauteLoire";
 
 /**
@@ -46,8 +46,7 @@ export async function GET(req: Request) {
   let fiches;
   try { fiches = fichesHauteLoireDuCatalogue(); } catch (e) { return grave(`catalogue illisible : ${(e as Error).message}`); }
   if (!fiches.length) return grave("aucune fiche de la Haute-Loire dans le catalogue déployé");
-  const maxParam = Number(new URL(req.url).searchParams.get("max"));
-  const max = Number.isInteger(maxParam) && maxParam >= 0 ? maxParam : seuilMasques(fiches.length);
+  const max = seuilDemande(new URL(req.url).searchParams.get("max"), fiches.length);
 
   const lire = (u: string) => fetch(u, { headers: { "User-Agent": UA_PACEVOBOT, Accept: "application/json" }, signal: AbortSignal.timeout(20_000), cache: "no-store" });
   let liste;
