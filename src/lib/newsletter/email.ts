@@ -1,5 +1,6 @@
 import { coquilleEmail, ligneDesinscription, ech } from "./gabarit";
 import type { ArticleResume } from "./resume";
+import { bouton } from "@/lib/notify/gabarit";
 import { EDITEUR } from "@/lib/brand/editeur";
 
 /**
@@ -194,19 +195,28 @@ export const semaineDe = (lang: Lang, d = new Date()) =>
 const ligneSource = (a: ArticleResume, t: Chrome) =>
   a.medias && a.medias > 1 ? `${a.source} · ${t.autresMedias(a.medias - 1)}` : a.source;
 
-const listeArticles = (articles: ArticleResume[], t: Chrome) =>
-  articles
-    .map(
-      (a) => `<li style="margin:0 0 1.4rem;padding:0">
-  <a href="${ech(a.link)}" style="color:#18181b;text-decoration:none;font-weight:650;font-size:1rem;line-height:1.4">${ech(a.title)}</a>
-  <div style="margin:.2rem 0 0;font-size:.74rem;color:#a1a1aa">${ech(ligneSource(a, t))}</div>
-  ${a.resume ? `<p data-ai-generated="true" style="margin:.5rem 0 0;font-size:.9rem;line-height:1.65;color:#52525b">${ech(a.resume)}</p>` : ""}
-</li>`,
-    )
-    .join("");
+/**
+ * LA MISE EN PAGE (21/12/2026, Cyprien : « c'est le mieux que tu puisses faire ? »). Dix-huit
+ * articles avaient tous le même poids, rien ne disait où cliquer, et sources et dates étaient
+ * en #a1a1aa, sous 3:1 sur blanc. Désormais : un sujet d'ouverture en grand, des rubriques séparées par
+ * un filet, la source en vert souligné (c'est elle qui mène à l'article). Tailles en px :
+ * Outlook pour Windows ne lit pas les `rem`.
+ */
+const ENCRE = "#0f172a", TEXTE = "#475569", DISCRET = "#64748b", LIEN = "#047857", FILET = "#e2e8f0";
+
+const article = (a: ArticleResume, t: Chrome, ouverture: boolean) =>
+  `<li style="margin:0 0 ${ouverture ? 28 : 22}px;padding:0">
+  <a href="${ech(a.link)}" style="color:${ENCRE};text-decoration:none;font-weight:${ouverture ? 800 : 700};font-size:${ouverture ? 22 : 16}px;line-height:${ouverture ? 1.3 : 1.4}">${ech(a.title)}</a>
+  ${a.resume ? `<p data-ai-generated="true" style="margin:${ouverture ? 10 : 6}px 0 0;font-size:${ouverture ? 16 : 15}px;line-height:1.6;color:${TEXTE}">${ech(a.resume)}</p>` : ""}
+  <div style="margin:${ouverture ? 10 : 6}px 0 0;font-size:13px;line-height:1.5"><a href="${ech(a.link)}" style="color:${LIEN};text-decoration:underline">${ech(ligneSource(a, t))}</a></div>
+</li>`;
+
+/** `ouvre` : le premier article de la lettre passe en grand. */
+const listeArticles = (articles: ArticleResume[], t: Chrome, ouvre: boolean) =>
+  articles.map((a, i) => article(a, t, ouvre && i === 0)).join("");
 
 const titreRubrique = (texte: string) =>
-  `<h2 style="margin:2.25rem 0 1rem;font-size:.72rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#059669">${ech(texte)}</h2>`;
+  `<h2 style="margin:32px 0 18px;padding:22px 0 0;border-top:1px solid ${FILET};font-size:19px;line-height:1.3;font-weight:800;color:${LIEN}">${ech(texte)}</h2>`;
 
 /**
  * Construit la lettre.
@@ -231,7 +241,7 @@ export function construireEmail(
   const pleines = sections.filter((sec) => sec.articles.length);
 
   const corpsSections = pleines
-    .map((sec) => `${titreRubrique(t.sections[sec.cle])}<ul style="margin:0;padding:0;list-style:none">${listeArticles(sec.articles, t)}</ul>`)
+    .map((sec, i) => `${titreRubrique(t.sections[sec.cle])}<ul style="margin:0;padding:0;list-style:none">${listeArticles(sec.articles, t, i === 0)}</ul>`)
     .join("");
 
   // Les courses viennent de la base, jamais d'un modèle : nom, date, ville et distance
@@ -239,25 +249,32 @@ export function construireEmail(
   const dateCourse = (iso: string) =>
     new Date(`${iso}T00:00:00`).toLocaleDateString(T[lang].locale, { day: "numeric", month: "short" });
 
+  // « 10,8 km » en français, « 10.8 km » en anglais : la virgule suit la langue.
+  const km = (n: number) => `${n.toLocaleString(T[lang].locale, { maximumFractionDigits: 1 })} km`;
+
+  // Une table : la date garde sa colonne quand le nom de la course passe à la ligne.
+  // Le bouton mène au calendrier PUBLIC : /dashboard/races renvoyait à la connexion un
+  // abonné de la lettre qui n'a pas de compte.
   const corpsCourses = courses.length
     ? `${titreRubrique(t.courses)}
-<ul style="margin:0;padding:0;list-style:none">${courses
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">${courses
         .map(
-          (c) => `<li style="margin:0 0 .85rem;font-size:.92rem;line-height:1.5">
-  <span style="color:#a1a1aa;font-variant-numeric:tabular-nums">${ech(dateCourse(c.date))}</span>
-  ${c.url ? `<a href="${ech(c.url)}" style="color:#18181b;text-decoration:none;font-weight:600">${ech(c.nom)}</a>` : `<span style="font-weight:600">${ech(c.nom)}</span>`}
-  <span style="color:#71717a">${[c.ville, c.distance ? `${c.distance} km` : null].filter((x): x is string => Boolean(x)).map(ech).join(" · ")}</span>
-  ${c.source ? `<br><span style="font-size:.74rem;color:#a1a1aa">${ech(t.source)} <a href="${ech(c.source.lien)}" style="color:#71717a">${ech(c.source.nom)}</a></span>` : ""}
-</li>`,
+          (c) => `<tr>
+  <td width="76" style="width:76px;padding:0 12px 14px 0;vertical-align:top;font-size:14px;line-height:1.5;color:${DISCRET};white-space:nowrap">${ech(dateCourse(c.date))}</td>
+  <td style="padding:0 0 14px;vertical-align:top;font-size:15px;line-height:1.45;color:${ENCRE}">
+    ${c.url ? `<a href="${ech(c.url)}" style="color:${ENCRE};text-decoration:none;font-weight:700">${ech(c.nom)}</a>` : `<span style="font-weight:700">${ech(c.nom)}</span>`}
+    <br><span style="font-size:14px;color:${DISCRET}">${[c.ville, c.distance ? km(c.distance) : null].filter((x): x is string => Boolean(x)).map(ech).join(" · ")}</span>
+    ${c.source ? `<br><span style="font-size:13px;color:${DISCRET}">${ech(t.source)} <a href="${ech(c.source.lien)}" style="color:${DISCRET}">${ech(c.source.nom)}</a></span>` : ""}
+  </td>
+</tr>`,
         )
-        .join("")}</ul>
-<p style="margin:.9rem 0 0;font-size:.74rem;color:#a1a1aa;line-height:1.55">${ech(t.coursesNote)}
-  <a href="${ech(base)}/dashboard/races" style="color:#059669">${ech(t.voirCourses)}</a></p>`
+        .join("")}</table>
+${bouton(`${base}/courses`, t.voirCourses)}
+<p style="margin:16px 0 0;font-size:13px;color:${DISCRET};line-height:1.55">${ech(t.coursesNote)}</p>`
     : "";
 
   const corps = `
-      <h1 style="margin:14px 0 10px;font-size:22px;line-height:1.28;color:#18181b;font-weight:800">${ech(t.titre)}</h1>
-      <p style="margin:0;font-size:14px;line-height:1.65;color:#71717a">${ech(t.chapo)}</p>
+      <h1 style="margin:0;font-size:28px;line-height:1.2;letter-spacing:-.02em;color:${ENCRE};font-weight:800">${ech(t.titre)}</h1>
       ${corpsSections}
       ${corpsCourses}`;
 
@@ -270,15 +287,16 @@ export function construireEmail(
   // Langue, objet et ligne d'aperçu partent avec l'habillage : sans eux, la lettre
   // allemande portait `lang="fr"` et la liste des messages affichait le début du corps.
   const html = coquilleEmail({
-    base, surtitre: ech(t.surtitre(semaine)), corps, pied,
-    lang, sujet: t.objet(semaine), apercu: t.chapo,
+    base, repere: t.surtitre(semaine), corps, pied,
+    // La liste des messages montre le premier titre, pas une phrase identique chaque lundi.
+    lang, sujet: t.objet(semaine), apercu: tous[0]?.title ?? t.chapo,
   });
 
   const texteSections = pleines
     .map((sec) => `\n\n## ${t.sections[sec.cle].toUpperCase()}\n\n${sec.articles.map((a) => `• ${a.title}\n  ${ligneSource(a, t)} — ${a.link}${a.resume ? `\n  ${a.resume}` : ""}`).join("\n\n")}`)
     .join("");
   const texteCourses = courses.length
-    ? `\n\n## ${t.courses.toUpperCase()}\n\n${courses.map((c) => `• ${dateCourse(c.date)} — ${c.nom}${c.ville ? ` (${c.ville})` : ""}${c.distance ? ` · ${c.distance} km` : ""}${c.url ? `\n  ${c.url}` : ""}${c.source ? `\n  ${t.source} ${c.source.nom} (${c.source.lien})` : ""}`).join("\n")}\n\n${t.coursesNote}`
+    ? `\n\n## ${t.courses.toUpperCase()}\n\n${courses.map((c) => `• ${dateCourse(c.date)} — ${c.nom}${c.ville ? ` (${c.ville})` : ""}${c.distance ? ` · ${km(c.distance)}` : ""}${c.url ? `\n  ${c.url}` : ""}${c.source ? `\n  ${t.source} ${c.source.nom} (${c.source.lien})` : ""}`).join("\n")}\n\n${t.coursesNote}`
     : "";
 
   const texte = `PACEVO — ${t.surtitre(semaine)}
