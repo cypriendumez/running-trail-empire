@@ -4,7 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getEffectiveVma } from "@/lib/ai/coachContext";
 import { setRaceObjective, predictTargetSeconds } from "@/lib/coach/objective";
-import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { cookies } from "next/headers";
+import { aujourdhui, FUSEAU_DEFAUT, fuseauOuDefaut } from "@/lib/time/fuseau";
+import { jourBlocable, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import { prioriteDe } from "@/lib/coach/saison";
 import { objectifEnCours } from "@/lib/coach/prochaineCourse";
 import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
@@ -12,6 +14,7 @@ import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
 // POST /api/calendar-entry — le client ajoute une note ou une course planifiée à un jour.
 //   {date, kind:"note", text}  OU  {date, kind:"race", name, location?, distanceKm?}
+//   {date, kind:"bloque"} : aucune séance ce jour-là (lib/coach/joursBloques), et le plan est rebâti.
 //   « M'entraîner pour cette course » (kind:"race" + distance + date réelle) définit AUSSI
 //   l'objectif de course (temps cible prédit depuis la VMA) → séances cohérentes.
 export async function POST(req: Request) {
@@ -23,6 +26,31 @@ export async function POST(req: Request) {
   if (!b.date || !b.kind) return NextResponse.json({ error: "date et kind requis" }, { status: 400 });
   const date = String(b.date).slice(0, 10);
   const admin = createAdminClient();
+
+  if (b.kind === "bloque") {
+    // Le jour du COUREUR (cookie du navigateur) : « aujourd'hui » reste bloquable loin de Paris.
+    const auj = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+    const jour = jourBlocable(b.date, auj);
+    if ("code" in jour) return NextResponse.json({ error: "Ce jour ne peut pas être bloqué.", code: jour.code }, { status: 400 });
+    const echec = async (quoi: string, e: Parameters<typeof causeStable>[0]) => {
+      await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `${quoi} : ${causeStable(e)}` });
+      return NextResponse.json({ error: "Ajout impossible. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+    };
+    // Déjà bloqué (double clic, second appareil) : la même ligne, pas un doublon qui survivrait au déblocage.
+    const { data: deja, error: eDeja } = await admin.from("notifications").select("id")
+      .eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).eq("data->>date", jour.date).limit(1);
+    if (eDeja) return echec("Jours bloqués illisibles", eDeja);
+    let id = (deja as { id: string }[] | null)?.[0]?.id;
+    if (!id) {
+      const { data: ligne, error: eBloque } = await admin.from("notifications").insert({
+        user_id: user.id, type: TYPE_JOUR_BLOQUE, title: "jour bloqué", body: "", read: true, data: { date: jour.date },
+      }).select("id").single();
+      if (eBloque) return echec("Jour non bloqué", eBloque);
+      id = (ligne as { id: string }).id;
+    }
+    const plan = await replanifierApresAction(admin, { userId: user.id, source: "calendrier", url: "/api/calendar-entry", apres: "un jour bloqué", notify: false });
+    return NextResponse.json({ ok: true, id, replanifie: plan.processed });
+  }
 
   let row;
   if (b.kind === "race") {
@@ -130,6 +158,19 @@ export async function DELETE(req: Request) {
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id requis" }, { status: 400 });
   const admin = createAdminClient();
+  // Débloquer un jour (par sa DATE : un double clic a pu créer deux lignes) et rebâtir le plan.
+  const { data: bloque, error: eLigne } = await admin.from("notifications").select("data").eq("id", id).eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).maybeSingle();
+  const jourLibere = String((bloque as { data?: { date?: unknown } } | null)?.data?.date ?? "");
+  const { error: eDebloque } = eLigne || !jourLibere ? { error: eLigne }
+    : await admin.from("notifications").delete().eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).eq("data->>date", jourLibere);
+  if (eDebloque) {
+    await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `Jour non débloqué : ${causeStable(eDebloque)}` });
+    return NextResponse.json({ error: "Suppression impossible. Réessaie dans un instant.", code: "suppression" }, { status: 500 });
+  }
+  if (jourLibere) {
+    const plan = await replanifierApresAction(admin, { userId: user.id, source: "calendrier", url: "/api/calendar-entry", apres: "un jour débloqué", notify: false });
+    return NextResponse.json({ ok: true, replanifie: plan.processed });
+  }
   const { error } = await admin.from("notifications").delete().eq("id", id).eq("user_id", user.id).in("type", ["client_note", "planned_race"]);
   if (error) {
     await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `Entrée du calendrier non supprimée : ${causeStable(error)}` });

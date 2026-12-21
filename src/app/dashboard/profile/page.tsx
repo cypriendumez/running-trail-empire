@@ -15,6 +15,7 @@ import { BandeauPanne } from "@/components/dashboard/BandeauPanne";
 import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { lecturesSante, testVmaAEviterDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
+import { choixSansObjectif } from "@/lib/coach/joursBloques";
 import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, jourVouluDe } from "@/lib/coach/testVmaDemande";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
@@ -116,6 +117,9 @@ export default async function ProfilePage() {
     ? await supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "coach_session").eq("data->>sessionType", "Test").gte("data->>date", demandeLe).order("data->>date", { ascending: true }).limit(5)
     : { data: [], error: null };
   if (demandeRes.error || testsRes.error) await signalerLectures("profil", user!.id, [["donnees", { error: (demandeRes.error ?? testsRes.error) as never }]]);
+  // Ce qu'il veut sans objectif. En panne : question masquée, jamais « le coach décide » affiché à sa place.
+  const reglagesRes = await supabase.from("notifications").select("data").eq("user_id", user!.id).eq("type", "user_settings").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (reglagesRes.error) await signalerLectures("profil", user!.id, [["donnees", { error: reglagesRes.error as never }]]);
   const joursTest = ((testsRes.data ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10)).filter(Boolean);
   const testDemande = {
     demandeLe,
@@ -145,6 +149,7 @@ export default async function ProfilePage() {
       stats={stats}
       fitness={{ estimatedVma, vmaSource, testVmaExclu, testDemandeExclu, testDemande, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
       userId={user!.id}
+      sansObjectif={reglagesRes.error ? "illisible" : choixSansObjectif(reglagesRes.data?.data)}
       catalogue={indexLeger()}
       etatAbo={litEtatAbo((ligneAbo as { data?: unknown } | null)?.data ?? null)}
     />

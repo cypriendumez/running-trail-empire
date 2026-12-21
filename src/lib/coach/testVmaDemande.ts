@@ -85,7 +85,7 @@ export function placerTestVma(
   textes: { fr: TexteTest } & Partial<Record<"en" | "de" | "es" | "pt", TexteTest>>,
   /** Le jour où le test est DÉJÀ posé (plan publié) : gardé s'il convient encore. */
   dejaPoseLe: string | null = null,
-  { jourVoulu = null }: { jourVoulu?: string | null } = {},
+  { jourVoulu = null, joursBloques = [] }: { jourVoulu?: string | null; /** Jours bloqués par le coureur : jamais de test. */ joursBloques?: readonly string[] } = {},
 ): { semaine: PlanDay[]; date: string | null } {
   const du = (date: string) => semaine.filter((d) => d.date === date);
   const decale = (date: string, n: number) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -119,6 +119,7 @@ export function placerTestVma(
   // s'ajoutait à la qualité choisie par le moteur (semaine allégée, seuil à la place…). Pas de VMA : pas de test,
   // la demande attend. Le test peut alors changer de jour, jamais s'ajouter à la charge.
   const ailleurs = (date: string): string | null => {
+    if (joursBloques.includes(date)) return null;
     if (!["Endurance", "Récup", "Repos"].includes(seul(date)?.type ?? "") || !pasDeCourse(date)) return null;
     // Le dernier jour de la semaine : son lendemain n'est pas encore bâti, on ne le voit pas.
     if (date === dernier) return null;

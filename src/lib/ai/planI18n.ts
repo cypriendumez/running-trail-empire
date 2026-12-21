@@ -72,6 +72,9 @@ export type TextesPlan = {
   reposJourRateWhy: string;
   reposIndispoDetail: string;
   reposIndispoWhy: string;
+  /** Jour bloqué par le coureur dans son calendrier (`lib/coach/joursBloques`). */
+  reposBloqueDetail: string;
+  reposBloqueWhy: string;
   /** Jour 0 laissé sans course pendant la règle d'intensité d'un long arrêt : le coureur a couru hier. */
   reposEspaceDetail: string;
   reposEspaceWhy: string;
@@ -261,6 +264,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposJourRateWhy: "Tu n'as pas couru ce jour-là les dernières fois qu'il était prévu. Un plan qu'on ne suit pas ne sert à rien : on l'adapte à ta vraie vie.",
     reposIndispoDetail: "Repos — tu as indiqué ne pas pouvoir t'entraîner ce jour-là.",
     reposIndispoWhy: "Ton plan est calé sur tes vraies disponibilités : c'est ce qui le rend tenable dans la durée.",
+    reposBloqueDetail: "Repos — tu as bloqué ce jour.",
+    reposBloqueWhy: "Pas de séance ce jour-là, comme tu l'as demandé : ta semaine est construite avec les autres jours. Tu peux le débloquer dans le calendrier.",
     reposEspaceDetail: "Repos — tu as couru hier.",
     reposEspaceWhy: "Pendant la reprise d'un long arrêt, un jour sans course entre deux sorties : le souffle revient plus vite que la tolérance des os et des tendons à la charge.",
     reposEtaleWhy: "Pendant la reprise, des jours sans course : le souffle revient plus vite que la tolérance des os et des tendons à la charge.",
@@ -402,6 +407,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposJourRateWhy: "You did not run on that day the last times it was planned. A plan you do not follow is worth nothing: we fit it to your real life.",
     reposIndispoDetail: "Rest — you said you cannot train on that day.",
     reposIndispoWhy: "Your plan is built on your real availability: that is what makes it sustainable.",
+    reposBloqueDetail: "Rest — you blocked this day.",
+    reposBloqueWhy: "No session that day, as you asked: your week is built around the other days. You can unblock it in the calendar.",
     reposEspaceDetail: "Rest — you ran yesterday.",
     reposEspaceWhy: "While coming back from a long break, a day without running between two runs: your breathing comes back faster than your bones' and tendons' tolerance to load.",
     reposEtaleWhy: "While coming back, days without running: your breathing comes back faster than your bones' and tendons' tolerance to load.",
@@ -543,6 +550,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposJourRateWhy: "Du bist an diesem Tag die letzten Male, an denen er geplant war, nicht gelaufen. Ein Plan, den man nicht befolgt, nützt nichts: Wir passen ihn deinem echten Leben an.",
     reposIndispoDetail: "Ruhe — du hast angegeben, an diesem Tag nicht trainieren zu können.",
     reposIndispoWhy: "Dein Plan richtet sich nach deiner echten Verfügbarkeit: Genau das macht ihn auf Dauer durchhaltbar.",
+    reposBloqueDetail: "Ruhe — du hast diesen Tag gesperrt.",
+    reposBloqueWhy: "Keine Einheit an diesem Tag, wie gewünscht: Deine Woche ist mit den anderen Tagen aufgebaut. Du kannst ihn im Kalender wieder freigeben.",
     reposEspaceDetail: "Ruhe — du bist gestern gelaufen.",
     reposEspaceWhy: "Beim Wiedereinstieg nach einer langen Pause liegt zwischen zwei Läufen ein Tag ohne Laufen: Die Ausdauer kommt schneller zurück als die Belastbarkeit von Knochen und Sehnen.",
     reposEtaleWhy: "Beim Wiedereinstieg gibt es Tage ohne Laufen: Die Ausdauer kommt schneller zurück als die Belastbarkeit von Knochen und Sehnen.",
@@ -684,6 +693,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposJourRateWhy: "No corriste ese día las últimas veces que estaba previsto. Un plan que no se sigue no sirve de nada: lo adaptamos a tu vida real.",
     reposIndispoDetail: "Descanso — indicaste que no puedes entrenar ese día.",
     reposIndispoWhy: "Tu plan está ajustado a tu disponibilidad real: eso es lo que lo hace sostenible.",
+    reposBloqueDetail: "Descanso — bloqueaste este día.",
+    reposBloqueWhy: "Sin sesión ese día, como pediste: tu semana se construye con los demás días. Puedes desbloquearlo en el calendario.",
     reposEspaceDetail: "Descanso — corriste ayer.",
     reposEspaceWhy: "Durante la vuelta tras una pausa larga, un día sin correr entre dos salidas: el aliento vuelve más rápido que la tolerancia de huesos y tendones a la carga.",
     reposEtaleWhy: "Durante la vuelta, días sin correr: el aliento vuelve más rápido que la tolerancia de huesos y tendones a la carga.",
@@ -825,6 +836,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposJourRateWhy: "Não correste nesse dia das últimas vezes em que estava previsto. Um plano que não se cumpre não serve de nada: adaptamo-lo à tua vida real.",
     reposIndispoDetail: "Descanso — indicaste que não podes treinar nesse dia.",
     reposIndispoWhy: "O teu plano está calibrado pela tua disponibilidade real: é isso que o torna sustentável.",
+    reposBloqueDetail: "Descanso — bloqueaste este dia.",
+    reposBloqueWhy: "Sem sessão nesse dia, como pediste: a tua semana é construída com os outros dias. Podes desbloqueá-lo no calendário.",
     reposEspaceDetail: "Descanso — correste ontem.",
     reposEspaceWhy: "Durante a retoma após uma pausa longa, um dia sem correr entre duas saídas: o fôlego volta mais depressa do que a tolerância dos ossos e tendões à carga.",
     reposEtaleWhy: "Durante a retoma, dias sem correr: o fôlego volta mais depressa do que a tolerância dos ossos e tendões à carga.",

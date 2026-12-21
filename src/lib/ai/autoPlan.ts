@@ -437,14 +437,25 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // Qui ne court pas encore 30 minutes d'affilée reçoit SA semaine : trois fois la séance
   // de son étape, jamais deux jours de suite, un renforcement pour débuter, du repos
   // ailleurs. Ni qualité, ni sortie longue, ni allure : la séance se mesure en minutes.
+  // ── LES JOURS BLOQUÉS PAR LE COUREUR (lib/coach/joursBloques) : repos, renforcement compris. `availability.days`
+  // les écarte déjà de toute sortie ; ici, le repos est posé et DIT. Une course inscrite ce jour-là reste sa course.
+  const poserJoursBloques = () => {
+    for (let i = 0; i <= 6; i++) if (ctx.joursBloques?.includes(iso(dates[i]))) put(i, {
+      type: "Repos", title: (l) => PLAN_T[l].reposTitre, tags: tags("Repos"),
+      detail: (l) => PLAN_T[l].reposBloqueDetail, why: (l) => PLAN_T[l].reposBloqueWhy,
+    });
+  };
   const mc = ctx.marcheCourse;
   if (mc) {
+    poserJoursBloques();
     const voulues = Math.max(2, Math.min(3, ctx.availability.daysPerWeek || 3));
     const dispo = (i: number) => ctx.availability.days.includes(dates[i].getDay());
     const poses: number[] = [];
     for (let i = 0; i <= 6 && poses.length < voulues; i++) if (dispo(i) && !poses.includes(i - 1)) poses.push(i);
-    // Trop peu de jours espacés : les jours disponibles restants, plutôt qu'une séance de moins.
-    for (let i = 0; i <= 6 && poses.length < voulues; i++) if (dispo(i) && !poses.includes(i)) poses.push(i);
+    // Trop peu de jours espacés : les jours disponibles restants, plutôt qu'une séance de moins. PAS quand c'est un jour
+    // bloqué qui manque (visa @HeadCoach, 21/12/2026) : trois jours de suite à qui ne court pas encore 30 minutes ; la
+    // séance sans place est enlevée, comme demandé.
+    if (!ctx.joursBloques?.length) for (let i = 0; i <= 6 && poses.length < voulues; i++) if (dispo(i) && !poses.includes(i)) poses.push(i);
     const seance = mc.seance;
     const { totalMin } = dureesMarcheCourse(seance);
     for (const i of poses) put(i, {
@@ -594,6 +605,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     })) spend();
   }
 
+  poserJoursBloques();
+
   // ── 1. Jours systématiquement ratés → repos assumé.
   // Continuer à prescrire un jour que l'athlète ne court jamais ne fait que dégrader
   // son adhérence et fausser nos statistiques. Mieux vaut l'acter.
@@ -702,7 +715,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
           // bloc à allure course tombait à 100 % de la VMA (« 4 km à 4'00/km sur jambes fatiguées »), en plus
           // du seuil bas de la semaine (@HeadCoach).
           const canSpice = longRunKm >= 12 && ctx.readiness.level !== "rouge" && !ctx.cycle.taper && !ctx.weekPlan.eased && !doubleSeuil
-            && !ctx.weekPlan.repriseArret && !ctx.effortMaximalInterdit;
+            && !ctx.weekPlan.repriseArret && !ctx.effortMaximalInterdit && !ctx.weekPlan.footingsChoisis;
           const phase = ctx.macroPlan[0]?.phase ?? "Développement";
           const tagLong = (cat: "Spécifique" | "Progressif" | "Z2") => (l: Lang) =>
             [PLAN_T[l].tags["Long"], PLAN_T[l].tags[cat], PLAN_T[l].tagKm(nRaw(longRunKm, l))];
@@ -740,7 +753,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
 
   // ── 3. Repos complet le lendemain de la sortie longue.
   const restIdx = longIdx >= 0 ? [longIdx + 1, longIdx - 1].find((i) => isFree(i)) : undefined;
-  if (restIdx != null) put(restIdx, {
+  // Un lendemain BLOQUÉ est déjà ce repos : la veille reste un jour de course.
+  const lendemainBloque = longIdx >= 0 && longIdx < 6 && !!ctx.joursBloques?.includes(iso(dates[longIdx + 1]));
+  if (restIdx != null && !lendemainBloque) put(restIdx, {
     type: "Repos", title: (l) => PLAN_T[l].reposCompletTitre,
     detail: (l) => PLAN_T[l].reposCompletDetail,
     why: (l) => PLAN_T[l].reposCompletWhy, tags: tags("Repos"),
@@ -874,6 +889,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // Il faut donc un autre jour libre et disponible, et une sortie de plus au budget.
     const jourPourUnFooting = runBudget >= 2 && [0, 1, 2, 3, 4, 5, 6].some((i) => i !== idx && isFree(i) && avail(i));
     if (ctx.weekPlan.footingExige && !jourPourUnFooting) break;
+    // Des jours bloqués, et plus un seul footing possible : la DEUXIÈME séance dure cède sa place.
+    if (qi > 0 && ctx.joursBloques?.length && !jourPourUnFooting) break;
     const title = (l: Lang) => q.type === "VMA" ? PLAN_T[l].qualiteTitreVMA
       : q.type === "Seuil" ? PLAN_T[l].qualiteTitreSeuil
       : q.type === "Spécifique" ? PLAN_T[l].qualiteTitreSpecifique : q.type;
@@ -1005,7 +1022,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   const distancesSansBorne = footingMax == null ? distances : repartirFootings(easySlots.length,
     Math.min(easyCapSansBorne, Math.max(rawEasy >= 3 ? kmMinFooting : 3, Math.round(rawEasy))), rawEasy >= 3 ? kmMinFooting : 3, easyCapSansBorne);
   const raccourciParBorne = (rang: number) => footingMax != null && (distances[rang] ?? 0) < (distancesSansBorne[rang] ?? 0) - 0.01;
-  const gardes = { taper: ctx.cycle.taper, semaineCourse: raceIdx >= 0, sansHistorique: ctx.noHistory, douleur, effortMax: !!ctx.effortMaximalInterdit };
+  const gardes = { taper: ctx.cycle.taper, semaineCourse: raceIdx >= 0, sansHistorique: ctx.noHistory, douleur, effortMax: !!ctx.effortMaximalInterdit || !!ctx.weekPlan.footingsChoisis };
   // ⚠️ PAR JOUR, pas par semaine (troisième double relecture, 17/11/2026) : pendant une reprise après
   // un arrêt, un footing posé AVANT le premier jour où une séance dure est permise (`debutQualite`)
   // reste simple. Lire l'état de la semaine (« sans-qualite ») laissait des lignes droites et un
@@ -1379,7 +1396,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       + distances.reduce((a, b) => a + b, 0);
     // Semaine de course : le volume n'est plus le sujet, l'affûtage le réduit exprès.
     // Et une somme nulle veut dire « je ne sais pas mesurer », pas « il n'a rien couru ».
-    const ecart = raceIdx >= 0 || !(prescrits > 0) ? null : manqueDeVolume(prescrits, targetKm);
+    // Des jours bloqués : l'écart est voulu, et « ajoute un jour » dirait le contraire de ce qu'il a demandé.
+    const ecart = raceIdx >= 0 || ctx.joursBloques?.length || !(prescrits > 0) ? null : manqueDeVolume(prescrits, targetKm);
     if (!ecart) return jours;
     const i = jours.findIndex((d) => !/Repos|Renfo/i.test(d.type));
     if (i < 0) return jours;
