@@ -240,6 +240,26 @@ test("un sujet de la une cite le nombre d'autres médias, dans les cinq langues"
   assert.doesNotMatch(seul.texte, /autre/, "un article seul se dit repris par d'autres médias");
 });
 
+test("mise en page : la date en tête, la devise au pied, un sujet d'ouverture, le calendrier public", () => {
+  const art = (n: number) => ({ title: `Sujet ${n}`, source: "Le Monde", link: `https://exemple.fr/${n}`, resume: null });
+  const course = { nom: "Corrida", date: "2026-12-24", ville: "Aureilhan", distance: 10.8, url: null };
+  for (const lg of LANGS) {
+    const { html } = construireEmail(lg, [{ cle: "une", articles: [art(1), art(2)] }, { cle: "trail", articles: [art(3)] }], [course], "https://exemple.fr/d", "https://exemple.fr");
+    const h1 = html.indexOf("<h1"), carte = html.indexOf("border-radius:18px");
+    assert.ok(h1 > 0 && carte > 0, `${lg} : repères introuvables`);
+    assert.match(html.slice(0, carte), /<td align="right"[^>]*>[^<]+<\/td>/, `${lg} : la semaine n'est plus en tête`);
+    const devise = { fr: "Ton coach de course", en: "Your running and trail coach", de: "Dein Lauf", es: "Tu entrenador", pt: "O teu treinador" }[lg];
+    assert.equal(html.split(devise).length - 1, 1, `${lg} : la devise manque ou se répète`);
+    assert.ok(html.indexOf(devise) > h1, `${lg} : la devise est revenue en tête de la lettre`);
+    assert.equal(html.split("font-size:22px").length - 1, 1, `${lg} : il faut UN sujet d'ouverture`);
+    assert.match(html, /font-size:22px[^>]*>Sujet 1</, `${lg} : le sujet d'ouverture n'est pas le premier`);
+    assert.match(html, /href="https:\/\/exemple\.fr\/courses"/, `${lg} : le bouton ne mène plus au calendrier public`);
+    assert.doesNotMatch(html, /dashboard\/races/, `${lg} : le calendrier exige une connexion`);
+    assert.doesNotMatch(html, /#a1a1aa|\drem\b/, `${lg} : gris illisible, ou unité qu'Outlook ignore`);
+    assert.match(html, lg === "en" ? /10\.8 km/ : /10,8 km/, `${lg} : séparateur décimal`);
+  }
+});
+
 test("l'aperçu construit la lettre sans lire les abonnés ni rien envoyer", () => {
   const route = codeLettre();
   // Le secret d'abord : l'aperçu n'est pas une porte ouverte sur les résumés et le quota.

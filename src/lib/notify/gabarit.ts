@@ -105,9 +105,17 @@ export function coquille(o: {
    * abonné recevait deux marques différentes selon le message.
    */
   pied?: string;
+  /**
+   * EN-TÊTE DE PUBLICATION (la lettre du lundi) : ce texte se place à droite du nom et la
+   * devise descend au pied. Un abonné sait déjà ce qu'est Pacevo ; répétée chaque lundi en
+   * tête, la devise prenait la place de la date (Cyprien, 21/12/2026). Les e-mails du
+   * compte (plan, abonnement) gardent la devise sous le nom.
+   */
+  repere?: string;
 }): string {
   const pied = o.pied ?? `${esc(o.piedTexte ?? "")}
       <a href="${esc(o.appUrl)}/dashboard/profile" style="color:#64748b;text-decoration:underline">${esc(o.piedLien ?? "")}</a>`;
+  const devise = esc(DEVISE[o.lang] ?? DEVISE.fr);
   return `<!doctype html>
 <html lang="${o.lang}">
 <head>
@@ -124,15 +132,16 @@ export function coquille(o: {
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px">
 
     <tr><td style="padding:0 4px 18px">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"${o.repere ? ' width="100%"' : ""}><tr>
         <td width="40" height="40" bgcolor="${FOND_LOGO}" style="width:40px;height:40px;background:${FOND_LOGO};border-radius:10px;text-align:center;vertical-align:middle">
           <img src="${esc(o.appUrl)}/icon.png" width="40" height="40" alt="Pacevo"
                style="display:block;width:40px;height:40px;border:0;border-radius:10px;color:#ffffff;font:700 9px/40px ${POLICE};text-align:center;overflow:hidden">
         </td>
         <td style="padding-left:12px;vertical-align:middle">
           <div style="font:800 19px/1 ${POLICE};letter-spacing:-.02em;color:${VERT}">PACEVO</div>
-          <div style="margin-top:4px;font:500 12px/1.3 ${POLICE};color:#475569">${esc(DEVISE[o.lang] ?? DEVISE.fr)}</div>
+          ${o.repere ? "" : `<div style="margin-top:4px;font:500 12px/1.3 ${POLICE};color:#475569">${devise}</div>`}
         </td>
+        ${o.repere ? `<td align="right" style="padding-left:12px;vertical-align:middle;text-align:right;font:500 13px/1.3 ${POLICE};color:#475569">${esc(o.repere)}</td>` : ""}
       </tr></table>
     </td></tr>
 
@@ -142,6 +151,7 @@ export function coquille(o: {
 
     <tr><td style="padding:18px 8px 0;font-size:12px;line-height:1.6;color:#94a3b8">
       ${pied}
+      ${o.repere ? `<div style="margin-top:14px;color:#475569">${devise}</div>` : ""}
       <div style="margin-top:8px">Pacevo &middot; ${esc(EDITEUR.nom)} &middot; <a href="${esc(o.appUrl)}/mentions-legales" style="color:#94a3b8;text-decoration:underline">${esc(o.appUrl.replace(/^https?:\/\//, ""))}</a></div>
     </td></tr>
 
