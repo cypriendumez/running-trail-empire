@@ -19,7 +19,7 @@ import { WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { useFuseau } from "@/lib/time/FuseauProvider";
-import { CLE_GARDE, REPIT_GARDE_MS, REPONSE_PRET, gardeAFaire, sortDuLien } from "@/lib/pwa/pagesGardees";
+import { CLE_GARDE, REPIT_GARDE_MS, REPONSE_PRET, gardeAFaire, relireQuandLeReseauRepond, sortDuLien } from "@/lib/pwa/pagesGardees";
 
 const T: Record<string, { pret: string; titre: string; courir: string; donnees: string; bloque: string }> = {
   fr: { pret: "C'est prêt : tu peux maintenant ouvrir Pacevo et courir sans réseau.", titre: "Sans réseau", courir: "Tu peux courir et enregistrer : ta course partira au retour du réseau.", donnees: "Données du {d}.", bloque: "Il faut Internet pour ça. Sans réseau, tu gardes l'accueil, le calendrier et Enregistrer." },
@@ -64,12 +64,17 @@ export function SansReseau({ compte, renduA }: { compte: string; renduA: number 
       setSansReseau(hors);
       document.documentElement.toggleAttribute("data-sans-reseau", hors);
     };
-    const retour = () => { suivre(); if (cheminRef.current !== ENREGISTRER) router.refresh(); };
+    // Réseau mort mais « en ligne » (iPhone) : relire la page la rechargerait en boucle. On vérifie qu'il répond,
+    // on réessaie à 5, 15 et 45 s, jamais plus d'une relecture par 30 s, et jamais sur Enregistrer.
+    let arreter: (() => void) | null = null;
+    const relire = () => { arreter?.(); arreter = relireQuandLeReseauRepond(() => router.refresh(), () => cheminRef.current !== ENREGISTRER); };
+    const retour = () => { suivre(); relire(); };
     suivre();
-    if (vieille && navigator.onLine !== false && cheminRef.current !== ENREGISTRER) router.refresh();
+    if (vieille) relire();
     window.addEventListener("online", retour);
     window.addEventListener("offline", suivre);
     return () => {
+      arreter?.();
       window.removeEventListener("online", retour);
       window.removeEventListener("offline", suivre);
       document.documentElement.removeAttribute("data-sans-reseau");

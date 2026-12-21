@@ -1,9 +1,10 @@
 "use client";
 
 import { startTransition, useCallback, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { erreurReseau } from "@/lib/erreurs/reseau";
+import { relireQuandLeReseauRepond } from "@/lib/pwa/pagesGardees";
 
 // Error boundary au niveau du dashboard : l'erreur reste contenue dans la zone de contenu
 // (la barre latérale reste en place), est journalisée via /api/log-error, et l'utilisateur
@@ -16,20 +17,23 @@ import { erreurReseau } from "@/lib/erreurs/reseau";
 export default function DashboardError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const { t } = useT();
   const router = useRouter();
+  const pathname = usePathname();
   const reseau = erreurReseau(error);
   // ⚠️ `reset()` SEUL NE RECHARGE RIEN : il réaffiche le segment avec la même réponse serveur,
   // donc la même erreur. Après une coupure, il faut redemander la page au serveur.
   const relancer = useCallback(() => {
     startTransition(() => { router.refresh(); reset(); });
   }, [router, reset]);
-  // Coupure réseau : on se relève SEUL dès que la connexion revient, et une fois après 4 s.
+  // Coupure réseau : on se relève SEUL quand le réseau répond VRAIMENT (vérifié, réessayé à 5, 15 et 45 s, au plus
+  // une relecture par 30 s), au retour de la connexion comme dès l'affichage. Jamais pendant une course : la
+  // page Enregistrer garde la séance en mémoire, la relire la perdrait.
   useEffect(() => {
-    if (!reseau) return;
-    const auRetour = () => relancer();
+    if (!reseau || pathname?.startsWith("/dashboard/ghost-runner")) return;
+    let arreter = relireQuandLeReseauRepond(relancer);
+    const auRetour = () => { arreter(); arreter = relireQuandLeReseauRepond(relancer); };
     window.addEventListener("online", auRetour);
-    const minuteur = window.setTimeout(() => { if (navigator.onLine !== false) relancer(); }, 4000);
-    return () => { window.removeEventListener("online", auRetour); window.clearTimeout(minuteur); };
-  }, [reseau, relancer]);
+    return () => { arreter(); window.removeEventListener("online", auRetour); };
+  }, [reseau, relancer, pathname]);
   useEffect(() => {
     try {
       fetch("/api/log-error", {
