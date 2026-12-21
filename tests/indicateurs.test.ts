@@ -44,7 +44,7 @@ function donnees(x: Partial<DonneesFiche> = {}): DonneesFiche {
     lang: "fr", aujourdhui: AUJ, seances, historique: seances,
     vfc: Array.from({ length: 30 }, (_, i) => ({ date: jour(i), hrv_ms: 80 + (i % 5) * 3 - (i === 0 ? -6 : 0), physiological_state: "optimal" as const })),
     sommeil: [{ date: jour(0), sleep_score: 82, total_sleep_min: 470 }],
-    charge: seances.map((w) => ({ date: w.date, tss: w.tss, type: w.type, duration_seconds: w.duration_seconds })),
+    charge: (x.seances ?? seances).map((w) => ({ date: w.date, tss: w.tss, type: w.type, duration_seconds: w.duration_seconds })),
     vma: { vma: 17.5, source: { type: "seances", date: jour(5), km: 25 } },
     objectif: { race: "Marathon de test", distanceKm: 42.195, raceDate: jour(-30), targetSeconds: 3 * 3600 + 5 * 60, targetTime: "3h05" },
     plan: null, fcRepos: 48,
@@ -113,6 +113,19 @@ test("la fiche ACWR lit le jour de la page, pas l'horloge (même à travers un c
     assert.equal(v, seances[i].tss, `la case ${i} (${seances[i].date}) ne contient pas sa seule séance : jour décalé autour du changement d'heure`));
   const fiche = ficheIndicateur("acwr", donnees({ aujourdhui: ref, seances, historique: seances }));
   assert.equal(Number(fiche.valeur.replace(",", ".")), attendu, `la fiche affiche « ${fiche.valeur} » au lieu de ${attendu}`);
+});
+
+test("la fiche ACWR lit la charge d'un an, et dit « peu lisible » après un arrêt", () => {
+  const l: [number, number][] = [[1, 94], [3, 78], [6, 62], [8, 70], [9, 60], [13, 61], [15, 30], [18, 31], [21, 41], [38, 73]];
+  const charge = l.map(([n, tss]) => ({ date: jour(n), tss, type: "easy", duration_seconds: 3000 }));
+  for (const lang of LANGUES) {
+    const f = ficheIndicateur("acwr", donnees({ lang, seances: [], charge }));
+    assert.match(f.valeur, /^1[.,]78$/);
+    assert.equal(f.statut?.ton, "neutre");
+    assert.equal(f.statut?.libelle, TEXTES[lang].acwr.peuLisible);
+    assert.deepEqual(f.conseils, [TEXTES[lang].acwr.conseilPeuLisible]);
+    assert.ok(f.reperes!.lignes.every((x) => !x.actif), `${lang} : la fiche dit « peu lisible » et surligne une zone`);
+  }
 });
 
 test("le volume par semaine est celui de la carte (12 semaines, la dernière en cours)", () => {

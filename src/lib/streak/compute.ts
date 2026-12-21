@@ -146,11 +146,13 @@ export const ACTIVITE_MIN_MINUTES = 15;
 export const PROTECTION_DOULEUR_JOURS = 2;
 
 /**
- * Seuil de surcharge — RIGOUREUSEMENT celui de `loadRisk().deload`
- * (`src/lib/running/fitness.ts`). La série ne peut donc pas reprocher un jour de
- * repos à un athlète à qui le tableau de bord affiche, le même jour, « Déload
- * recommandé ». Deux seuils auraient fini par diverger, et l'app se serait
- * contredite d'une carte à l'autre.
+ * Seuil de surcharge : celui de `loadRisk().deload` (`src/lib/running/fitness.ts`). La série ne
+ * peut donc pas reprocher un jour de repos à un athlète à qui le tableau de bord affiche, le même
+ * jour, « Semaine à surveiller ». Deux seuils auraient fini par diverger.
+ *
+ * ⚠️ UN SEUL ÉCART, VOULU (21/12/2026) : après un arrêt, `loadRisk` se tait (`peuLisible`), la série
+ * protège quand même. Un repos pris pendant une reprise n'a pas à casser une série : elle excuse un
+ * peu plus que le bandeau n'alerte, jamais l'inverse (figé dans tests/nuit-interface.test.ts).
  */
 export const SEUIL_SURCHARGE_ACWR = 1.5;
 
@@ -446,7 +448,7 @@ export function computeStreak(input: StreakInput): StreakResult {
     }
 
     // 6. Douleur déclarée, ou surcharge ce jour-là : ne pas courir était la bonne
-    //    décision. Le seuil de surcharge est celui qui déclenche « Déload recommandé »
+    //    décision. Le seuil de surcharge est celui qui déclenche « Semaine à surveiller »
     //    sur le tableau de bord — on ne peut pas afficher « récupère » d'un côté et
     //    casser la série de l'autre pour avoir obéi.
     const excuse = protectionDe(d);
