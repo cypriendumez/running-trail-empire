@@ -25,7 +25,8 @@ import {
   avancerGps, classerErreurGps, signalPerdu, echantillonnerTrace, seuilMouvement, haversineM,
   ETAT_INITIAL, VITESSE_MAX_MPS, SIGNAL_PERDU_MS, POINTS_TRACE_MAX, type EtatGps, type PointGps,
 } from "../src/lib/enregistrer/gps";
-import { envoyerAttente, mettreEnAttente, lireAttente, reponseEnvoi } from "../src/lib/courses/horsLigne";
+import { envoyerAttente, mettreEnAttente, lireAttente, reponseEnvoi, sauverEnCours, lireEnCours, effacerEnCours, oublierCoursesEnMemoire } from "../src/lib/courses/horsLigne";
+import { prendreVerrou, courseAilleurs } from "../src/lib/courses/verrouCourse";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void | Promise<void>) {
@@ -194,9 +195,84 @@ function rejouer(points: PointGps[], etat: EtatGps = ETAT_INITIAL) {
     assert.match(fa, /return reponseEnvoi\(r\.status, Boolean\(/);
     assert.match(fa, /if \(session\) toast\.error\(t\.session/);
     const ecran = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-    const i401 = ecran.indexOf("if (r.status === 401 || r.status === 403) { mettreEnAttente(st, corps); effacerEnCours(st); toast.error(d[\"t.session\"]");
+    const i401 = ecran.indexOf("if (r.status === 401 || r.status === 403) { garderCourse(st, corps, demarreeA, true); return; }");
     assert.ok(i401 > 0, "l'écran Enregistrer ne garde plus la course sur une session expirée");
     assert.ok(i401 < ecran.indexOf("if (r.status >= 400 && r.status < 500) { toast.error(j.code"), "le 401 est jugé APRÈS le refus générique");
+  });
+
+  // ── Défauts trouvés en faisant courir la vraie appli en simulation (21/12/2026) ──
+  await test("stockage plein : la course reste en mémoire, on le sait, et elle part au retour du réseau", async () => {
+    const st = { ...stockage(), setItem: () => { throw new Error("QuotaExceededError"); } };
+    const c = mettreEnAttente(st, corps);
+    assert.equal(c.enMemoire, true); assert.equal(lireAttente(st).length, 1, "course perdue");
+    let r = await envoyerAttente(st, async () => { throw new Error("réseau"); });
+    assert.equal(r.restantes, 1);
+    r = await envoyerAttente(st, async () => ({ ok: true }));
+    assert.equal(r.envoyees, 1); assert.equal(r.restantes, 0, "elle partirait deux fois");
+    mettreEnAttente(st, corps); oublierCoursesEnMemoire(); assert.equal(lireAttente(st).length, 0, "la course d'un compte passe au suivant");
+  });
+  await test("stockage presque plein : la course terminée prend la place de sa copie de secours", () => {
+    const m = new Map<string, string>(), MAX = 400;
+    const st = { getItem: (k: string) => m.get(k) ?? null, removeItem: (k: string) => void m.delete(k),
+      setItem: (k: string, v: string) => { let n = v.length; for (const [q, x] of m) if (q !== k) n += x.length; if (n > MAX) throw new Error("plein"); m.set(k, v); } };
+    assert.ok(sauverEnCours(st, { demarreeA: 1, elapsedSec: 1500, km: 5, elevation: 0, track: Array.from({ length: 30 }, () => [1, 2] as [number, number]), misAJourA: 2 }));
+    assert.equal(mettreEnAttente(st, corps, 1, 1).enMemoire, false); assert.equal(lireAttente(st).length, 1);
+  });
+  await test("une course gardée ou envoyée n'efface jamais la copie de secours d'une AUTRE course", async () => {
+    const autre = { demarreeA: 77, elapsedSec: 60, km: 1, elevation: 0, track: [] as [number, number][], misAJourA: 78 };
+    const st = stockage(); let plein = true;
+    const etroit = { ...st, setItem: (k: string, v: string) => { if (plein) throw new Error("plein"); st.setItem(k, v); } };
+    mettreEnAttente(etroit, corps, 1, 5); plein = false; sauverEnCours(etroit, autre);
+    await envoyerAttente(etroit, async () => ({ ok: true }));
+    assert.equal(lireEnCours(etroit)?.demarreeA, 77, "la course en cours a perdu sa copie");
+    effacerEnCours(etroit, 5); assert.equal(lireEnCours(etroit)?.demarreeA, 77);
+    effacerEnCours(etroit, 77); assert.equal(lireEnCours(etroit), null);
+    assert.equal(mettreEnAttente(null, corps).enMemoire, true, "aucun stockage, et l'écran dit « gardée »"); oublierCoursesEnMemoire();
+  });
+  await test("le verrou : une course à la fois, visible des autres onglets, repris quand l'onglet s'arrête", async () => {
+    // Un faux LockManager : un seul détenteur, les suivants attendent.
+    let tenu = false; const file: (() => void)[] = [];
+    const suivant = () => { if (!tenu) file.shift()?.(); };
+    const verrous = {
+      query: async () => ({ held: tenu ? [{ name: "pacevo.course" }] : [], pending: [] }),
+      request: (_n: string, o: { signal: AbortSignal }, f: () => Promise<void>) => new Promise<void>((ok, ko) => {
+        const lancer = () => { tenu = true; void f().then(() => { tenu = false; ok(); suivant(); }); };
+        o.signal.addEventListener("abort", () => { const i = file.indexOf(lancer); if (i >= 0) { file.splice(i, 1); ko(new Error("AbortError")); } });
+        file.push(lancer); suivant();
+      }),
+    } as never;
+    const tour = () => new Promise((r) => setTimeout(r, 0));
+    assert.equal(await courseAilleurs(verrous), false);
+    const a = prendreVerrou(verrous), b = prendreVerrou(verrous); await tour();
+    assert.deepEqual([a.possede(), b.possede(), await courseAilleurs(verrous)], [true, false, true]);
+    a.liberer(); await tour(); assert.deepEqual([a.possede(), b.possede()], [false, true], "le second onglet ne prend pas le relais");
+    b.liberer(); await tour(); assert.equal(await courseAilleurs(verrous), false, "le verrou n'est jamais rendu");
+    for (const request of [async () => { throw new Error("SecurityError"); }, () => { throw new Error("SecurityError"); }]) {
+      const v = prendreVerrou({ ...(verrous as object), request } as never); await tour();
+      assert.equal(v.possede(), true, "verrou refusé par le téléphone : plus aucune copie de secours");
+      v.liberer(); await tour(); assert.equal(v.possede(), false);
+    }
+    assert.equal(prendreVerrou(null).possede(), true, "un vieux navigateur ne garderait plus de copie");
+  });
+  await test("double appui, horloge qui recule, localisation coupée : l'écran tient", () => {
+    const e = codeNu("src/components/ghost-runner/GhostRunner.tsx");
+    for (const f of ["finishSession", "finishHrSession", "arreterSession"]) assert.match(e, new RegExp(`function ${f}\\(\\) \\{\\s*if \\(intervalRef\\.current === null\\) return;`), `${f} : la course partirait deux fois`);
+    for (const f of ["startSession", "startHrSession"]) assert.match(e, new RegExp(`function ${f}\\(\\) \\{\\s*if \\(intervalRef\\.current !== null\\) return;`), f);
+    assert.match(e, /if \(mettreEnAttente\(st, corps, Date\.now\(\), demarreeA\)\.enMemoire\) \{\s*toast\.error\(d\["t\.memoire"\]/);
+    assert.match(e, /function secondesEcoulees\(\): number \{\s*recalerHorloge\(\);/);
+    assert.match(e, /function onGpsPosition\(pos: GeoPoint\) \{\s*recalerHorloge\(\);/);
+    assert.match(e, /horlogeRef\.current -= recul; demarreeARef\.current -= recul;/);
+    assert.match(e, /const texteRefus = currentKm >= 0\.1 \? d\["st\.coupe"\] : d\["st\.refus"\];/);
+    assert.match(e, /if \(demarreeARef\.current === 0 && !lireEnCours\(localStorage\)\) \{ toast\.info\(d\["t\.ailleurs"\]/);
+    assert.match(e, /if \(ailleurs\) return;\s*if \(vautEnregistrement\(c\)\) setCourseRetrouvee\(c\); else effacerEnCours\(localStorage, c\.demarreeA\);/);
+    assert.match(e, /INTERVALLE_SAUVEGARDE_MS && verrouRef\.current\?\.possede\(\)\)/);
+    assert.match(e, /effacerEnCours\(localStorage, courseRetrouvee\.demarreeA\)/);
+    assert.equal(e.match(/prendreCourse\(\); setTraceCarte/g)?.length, 2, "une séance démarre sans prendre le verrou");
+    assert.equal(e.match(/else \{ rendreCourse\(\); toast\.info\(d\["t\.sansGps"\]/g)?.length, 3, "sans GPS, le verrou n'est pas rendu");
+    assert.match(e, /finally \{ rendreCourse\(v\); \}/);
+    assert.match(e, /if \(copie\?\.demarreeA === avant\) sauverEnCours\(st, \{ \.\.\.copie, demarreeA: demarreeARef\.current \}\);/);
+    assert.match(e, /if \(t < ancre\.t\) \{/);
+    assert.match(codeNu("src/lib/auth/deconnexion.ts"), /oublierCoursesEnMemoire\(\);/);
   });
 
   console.log("\nRoute /api/workouts/log");
@@ -223,7 +299,7 @@ function rejouer(points: PointGps[], etat: EtatGps = ETAT_INITIAL) {
     assert.doesNotMatch(gr, /"sim"/);
     assert.equal(gr.split("processProgress(").length - 1, 2, "sa définition et l'appel du point GPS, rien d'autre");
     assert.match(gr, /processProgress\(kmRef\.current \+ pas\.metres \/ 1000\);/);
-    assert.equal(gr.split('else toast.info(d["t.sansGps"]').length - 1, 3, "les trois fins de séance disent quand rien n'a été mesuré");
+    assert.equal(gr.split('else { rendreCourse(); toast.info(d["t.sansGps"]').length - 1, 3, "les trois fins de séance disent quand rien n'a été mesuré");
   });
   await test("refus, signal perdu et écran sans verrou sont DITS ; la séance trop courte aussi", () => {
     assert.match(gr, /startRunTracking\(onGpsPosition, \(e: ErreurGps\) => \{ if \(e === "refus"\) \{ setGpsRefus\(true\); abandon\(\); \} \}\)/);

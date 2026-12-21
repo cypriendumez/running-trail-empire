@@ -57,7 +57,8 @@ const lire = <T,>(st: Stockage | null | undefined, cle: string): T | null => {
   try { const brut = st?.getItem(cle); return brut ? (JSON.parse(brut) as T) : null; } catch { return null; }
 };
 const ecrire = (st: Stockage | null | undefined, cle: string, v: unknown): boolean => {
-  try { st?.setItem(cle, JSON.stringify(v)); return true; } catch { return false; }
+  if (!st) return false; // aucun stockage : rien n'est gardé, il faut le dire
+  try { st.setItem(cle, JSON.stringify(v)); return true; } catch { return false; }
 };
 
 // ── La course en cours ─────────────────────────────────────────────────────────
@@ -66,7 +67,11 @@ export const lireEnCours = (st: Stockage | null | undefined): CourseEnCours | nu
   const c = lire<CourseEnCours>(st, CLE_EN_COURS);
   return c && Array.isArray(c.track) && typeof c.km === "number" ? c : null;
 };
-export const effacerEnCours = (st: Stockage | null | undefined): void => { try { st?.removeItem(CLE_EN_COURS); } catch { /* rien à effacer */ } };
+/** `demarreeA` : n'efface QUE la copie de cette course-là (une autre peut tourner, ici ou dans un autre onglet). */
+export const effacerEnCours = (st: Stockage | null | undefined, demarreeA?: number): void => {
+  if (demarreeA !== undefined && lireEnCours(st)?.demarreeA !== demarreeA) return;
+  try { st?.removeItem(CLE_EN_COURS); } catch { /* rien à effacer */ }
+};
 
 /** Une course retrouvée vaut-elle d'être proposée à l'enregistrement ? */
 export const vautEnregistrement = (c: Pick<CourseEnCours, "km" | "elapsedSec">): boolean =>
@@ -74,18 +79,40 @@ export const vautEnregistrement = (c: Pick<CourseEnCours, "km" | "elapsedSec">):
 
 // ── La file d'attente ──────────────────────────────────────────────────────────
 export const lireAttente = (st: Stockage | null | undefined): CourseEnAttente[] => {
+  return [...lireStockees(st), ...enMemoire];
+};
+const lireStockees = (st: Stockage | null | undefined): CourseEnAttente[] => {
   const l = lire<CourseEnAttente[]>(st, CLE_ATTENTE);
   return Array.isArray(l) ? l.filter((c) => c && c.id && c.corps) : [];
 };
+/**
+ * ⚠️ STOCKAGE PLEIN : LA COURSE ÉTAIT PERDUE, ET L'ÉCRAN DISAIT « GARDÉE » (21/12/2026, crash-test).
+ * Elle reste alors en mémoire, tant que la page est ouverte, et l'appelant le DIT (`enMemoire`).
+ */
+let enMemoire: (CourseEnAttente & { demarreeA?: number })[] = [];
+export const oublierCoursesEnMemoire = (): void => { enMemoire = []; };
 
-export const mettreEnAttente = (st: Stockage | null | undefined, corps: CourseEnAttente["corps"], maintenant = Date.now()): CourseEnAttente => {
+export const mettreEnAttente = (st: Stockage | null | undefined, corps: CourseEnAttente["corps"], maintenant = Date.now(), demarreeA?: number): CourseEnAttente & { enMemoire: boolean } => {
   const course: CourseEnAttente = { id: `${maintenant}-${Math.random().toString(36).slice(2, 8)}`, creeeA: maintenant, corps, tentatives: 0 };
-  ecrire(st, CLE_ATTENTE, [...lireAttente(st), course]);
-  return course;
+  const file = [...lireStockees(st), course];
+  if (ecrire(st, CLE_ATTENTE, file)) return { ...course, enMemoire: false };
+  // La copie de secours pèse autant que la course terminée : on lui prend sa place.
+  const copie = lireEnCours(st), secours = copie && copie.demarreeA === demarreeA ? copie : null;
+  if (secours) effacerEnCours(st, demarreeA);
+  if (secours && ecrire(st, CLE_ATTENTE, file)) return { ...course, enMemoire: false };
+  if (secours) sauverEnCours(st, secours);
+  enMemoire.push({ ...course, demarreeA });
+  return { ...course, enMemoire: true };
 };
 
 export const retirerAttente = (st: Stockage | null | undefined, id: string): void => {
-  ecrire(st, CLE_ATTENTE, lireAttente(st).filter((c) => c.id !== id));
+  const m = enMemoire.find((c) => c.id === id);
+  if (m) {
+    enMemoire = enMemoire.filter((c) => c.id !== id);
+    if (m.demarreeA !== undefined) effacerEnCours(st, m.demarreeA); // sa copie de secours ferait proposer la même course une seconde fois
+    return;
+  }
+  ecrire(st, CLE_ATTENTE, lireStockees(st).filter((c) => c.id !== id));
 };
 
 export type ReponseEnvoi = { ok: boolean; refusee?: boolean; session?: boolean };
@@ -126,9 +153,10 @@ export async function envoyerAttente(
     if (r.refusee !== true) break;
     // Refusée par le serveur (4xx : course invalide) : on compte, et on abandonne à la 3e.
     const avant = lireAttente(st);
-    const maj = avant.map((x) => (x.id === c.id ? { ...x, tentatives: x.tentatives + 1 } : x))
-      .filter((x) => x.tentatives < 3);
-    ecrire(st, CLE_ATTENTE, maj);
+    const compter = <C extends CourseEnAttente>(l: C[]) => l.map((x) => (x.id === c.id ? { ...x, tentatives: x.tentatives + 1 } : x)).filter((x) => x.tentatives < 3);
+    if (enMemoire.some((x) => x.id === c.id)) enMemoire = compter(enMemoire);
+    else ecrire(st, CLE_ATTENTE, compter(lireStockees(st)));
+    const maj = lireAttente(st);
     // ⚠️ UNE COURSE ABANDONNÉE SE COMPTE (16/12/2026) : elle sortait de la file sans un mot,
     // et le coureur l'attendait dans son historique. L'appelant le dit à l'écran.
     abandonnees += avant.length - maj.length;

@@ -93,9 +93,9 @@ const corps = (km: number) => ({ title: `Course ${km} km`, distanceKm: km, durat
   await test("l'écran « Enregistrer » écrit la course en cours, met en file sans réseau, et propose une course retrouvée", () => {
     const src = codeNu("src/components/ghost-runner/GhostRunner.tsx");
     assert.match(src, /sauverEnCours\(typeof localStorage !== "undefined" \? localStorage : null, \{/, "la course en cours n'est plus écrite pendant l'effort");
-    assert.match(src, /if \(typeof navigator !== "undefined" && navigator\.onLine === false\) \{\s*mettreEnAttente\(st, corps\)/, "hors ligne, la course n'est plus mise en file");
-    assert.match(src, /catch \{\s*mettreEnAttente\(st, corps\); effacerEnCours\(st\)/, "un réseau qui lâche pendant l'envoi ne met plus la course en file");
-    assert.match(src, /if \(c && vautEnregistrement\(c\)\) setCourseRetrouvee\(c\)/, "une course retrouvée n'est plus proposée à l'ouverture");
+    assert.match(src, /if \(typeof navigator !== "undefined" && navigator\.onLine === false\) \{\s*garderCourse\(st, corps, demarreeA\);\s*return;/, "hors ligne, la course n'est plus mise en file");
+    assert.match(src, /catch \{\s*garderCourse\(st, corps, demarreeA\);/, "un réseau qui lâche pendant l'envoi ne met plus la course en file");
+    assert.match(src, /if \(vautEnregistrement\(c\)\) setCourseRetrouvee\(c\)/, "une course retrouvée n'est plus proposée à l'ouverture");
     assert.match(src, /\{courseRetrouvee && \(/, "le bandeau de course retrouvée a disparu");
     // Et le layout renvoie la file dès que le réseau revient.
     assert.match(codeNu("src/app/dashboard/layout.tsx"), /<FileAttenteCourses \/>/, "la file d'attente n'est plus montée dans le layout");

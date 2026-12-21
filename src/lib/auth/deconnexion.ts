@@ -1,4 +1,4 @@
-import { CLE_EN_COURS, CLE_ATTENTE } from "@/lib/courses/horsLigne";
+import { CLE_EN_COURS, CLE_ATTENTE, oublierCoursesEnMemoire } from "@/lib/courses/horsLigne";
 import { CLE_POSITION_CARTE } from "@/lib/carte/dernierePosition";
 import { CLE_GARDE } from "@/lib/pwa/pagesGardees";
 import { effacerParcoursLocaux } from "@/lib/carte/parcoursLocaux";
@@ -51,6 +51,7 @@ export async function deconnexion(options: { compteSupprime?: boolean } = {}): P
     await sb.auth.signOut();
   } catch { /* la session est peut-être déjà morte */ }
   if (compteDisparu) { try { effacerParcoursLocaux(idCompte); } catch { /* stockage refusé */ } }
+  oublierCoursesEnMemoire();
   try { localStorage.removeItem(CLE_EN_COURS); localStorage.removeItem(CLE_ATTENTE); } catch { /* stockage refusé */ }
   // La dernière position où s'est ouverte la Carte (≈ 1 km) : la personne suivante sur cet
   // appareil n'a pas à voir la carte s'ouvrir chez la précédente.
