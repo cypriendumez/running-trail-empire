@@ -1349,7 +1349,7 @@ test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais l
     assert.ok(atl!.includes(precision), `cours ${lang} : la fiche ATL ne dit plus « ${precision} »`);
     const reste = atl!.replace(precision, "");
     assert.doesNotMatch(reste, /\bbless|injur|verletz|\blesi[oó]n|\bles(?:ão|ao|ões|oes)/i, `cours ${lang} : la fiche ATL lie de nouveau la fatigue à une blessure : ${reste.trim()}`);
-    assert.doesNotMatch(reste, /r[ée]cup[eè]r|recover|erhol/i, `cours ${lang} : la fiche ATL conclut de nouveau sur la récupération, que l'ATL ne mesure pas : ${reste.trim()}`);
+    assert.doesNotMatch(reste, /r[ée]cup|recover|erhol/i, `cours ${lang} : la fiche ATL conclut de nouveau sur la récupération, que l'ATL ne mesure pas : ${reste.trim()}`);
     assert.doesNotMatch(reste, /coach|pacevo|entra[iî]neur|trainer\b|entrenador|treinador/i, `cours ${lang} : la fiche ATL promet de nouveau une réaction du coach à l'ATL seule : ${reste.trim()}`);
   }
 });
