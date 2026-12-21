@@ -88,11 +88,15 @@ async function main() {
     assert.deepEqual(trouves, [], `promesses de prévention :\n    ${trouves.join("\n    ")}`);
   });
 
-  await test("l'avertissement d'allègement et le « pourquoi » du renfo disent « limiter le risque » dans les 5 langues", () => {
+  await test("le « pourquoi » du renfo dit « limiter le risque », et le bandeau de charge ne parle plus de risque, dans les 5 langues", () => {
     const tr = readFileSync("src/lib/i18n/translations.ts", "utf8");
     const deload = [...tr.matchAll(/"dash\.deload\.desc": "([^"]+)"/g)].map((m) => m[1]);
     assert.equal(deload.length, 5);
-    for (const t of deload) assert.match(t, /limiter le risque|limit the risk|Verletzungsrisiko zu senken|limitar el riesgo|limitar o risco/, t);
+    // Depuis le 21/12/2026 le bandeau ne promet plus rien sur la blessure, et invite à consulter en cas de douleur.
+    for (const t of deload) {
+      assert.doesNotMatch(t, /risque|\brisk|risiko|riesgo|risco/i, t);
+      assert.match(t, /consulte|see a health professional|abklären|consulta/, t);
+    }
     const plan = readFileSync("src/lib/ai/planI18n.ts", "utf8");
     const renfo = [...plan.matchAll(/renfoWhy: "([^"]+)"/g)].map((m) => m[1]);
     assert.equal(renfo.length, 5);

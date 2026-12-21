@@ -5,8 +5,8 @@
 //   1. « Ta séance du jour a changé » : quand un passage AUTOMATIQUE (nuit arrivée, séance
 //      nouvelle) change la séance d'aujourd'hui, et que le coureur n'a pas encore couru.
 //   2. « Ton entraînement mérite un coup d'œil » : quand la charge monte trop vite (ratio
-//      aigu:chronique > 1,5 ou monotonie > 2,2, le même `loadRisk` que le bandeau du tableau de
-//      bord), au plus une fois par semaine.
+//      aigu:chronique > 1,5, hors reprise après un arrêt, ou monotonie > 2,2, le même `loadRisk`
+//      que le bandeau du tableau de bord), au plus une fois par semaine.
 //
 //  ⚠️ MÊME ACCORD QUE L'E-MAIL : `profiles.notif_coach` (interrupteur « Conseils du coach IA »).
 //  ⚠️ PAS LA NUIT : rien entre 21 h et 7 h, à l'heure DU COUREUR (lib/time/fuseauCoureur). Une séance
@@ -21,7 +21,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Lang } from "@/lib/i18n/base";
-import { loadRisk } from "@/lib/running/fitness";
+import { JOURS_LUS_CHARGE, loadRisk } from "@/lib/running/fitness";
 import { decaleJour, ecartJours } from "@/lib/streak/compute";
 import { aujourdhui, FUSEAU_DEFAUT, fuseauOuDefaut } from "@/lib/time/fuseau";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
@@ -136,9 +136,9 @@ export async function alertesDuCoach(
   const p = prof as { notif_coach?: boolean | null; preferred_language?: string | null } | null;
   if (!p?.notif_coach) { delete marques.seanceEnAttente; return marques; }
 
-  // 28 jours : la fenêtre de `loadRisk`, et la séance déjà courue aujourd'hui. Tous sports : un tour de vélo fatigue aussi.
+  // La fenêtre de `loadRisk` (28 jours, plus de quoi voir un arrêt juste avant), et la séance déjà courue aujourd'hui. Tous sports : un tour de vélo fatigue aussi.
   const { data: seances, error: eSeances } = await admin.from("workouts").select("date, tss, type, duration_seconds")
-    .eq("user_id", opts.userId).gte("date", decaleJour(opts.jour, -28)).order("date", { ascending: false }).limit(500);
+    .eq("user_id", opts.userId).gte("date", decaleJour(opts.jour, -JOURS_LUS_CHARGE)).order("date", { ascending: false }).limit(500);
   if (eSeances) {
     await journaliserEchecUneFois(admin, { source: "alertes-coach", userId: opts.userId, message: `Séances illisibles, alertes du coach remises : ${eSeances.code ?? "?"} ${causeStable(eSeances)}` });
     return marques;
