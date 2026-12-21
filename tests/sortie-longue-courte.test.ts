@@ -183,9 +183,11 @@ async function main() {
     assert.equal((await contexte(CINQ, avecLongue(), { health_conditions: ["cardiaque"] })).volume.longRunAvantAllongementKm, undefined, "cadre de santé");
     for (const dans of [6, 9, 12]) {
       const affutage = await contexte({ ...CINQ, dans }, avecLongue());
-      if (affutage.macroPlan[0]?.phase === "Affûtage" || dans <= 6) assert.equal(affutage.volume.longRunAvantAllongementKm, undefined, `affûtage à J-${dans}`);
+      // Pour un 5 km, l'affûtage est la seule semaine de course : la feuille de route n'y pose aucune sortie longue.
+      for (const w of affutage.macroPlan.filter((x) => x.phase === "Affûtage")) assert.equal(w.longRunKm, 0, `affûtage à J-${dans} : ${w.longRunKm} km`);
+      if (dans <= 6) assert.equal(affutage.volume.longRunAvantAllongementKm, undefined, `semaine de course à J-${dans}`);
     }
-    // Pour 5 et 10 km, l'affûtage n'est que la semaine de course, déjà sans sortie longue.
+    assert.ok((await contexte({ ...CINQ, dans: 16 }, avecLongue())).macroPlan.some((w) => w.phase === "Affûtage"), "montage : aucune semaine d'affûtage");
     // Douze jours sans courir avant la longue d'hier : une reprise.
     const reprise = seances(Object.fromEntries([[1, LONGUE16], ...Array.from({ length: 12 }, (_, k) => [k + 2, { sport: "ride" }])]));
     assert.equal((await contexte(CINQ, reprise.filter((w) => w.sport === "run"))).volume.longRunAvantAllongementKm, undefined, "reprise");
@@ -205,7 +207,8 @@ async function main() {
   await test("le motif dit ce qui coupe, jamais « fatigue » par défaut, dans les 5 langues", () => {
     for (const l of LANGUES) assert.doesNotMatch(PLAN_T[l].motifDefaut, /fatigue|fatiga|fadiga|Ermüdung/i, l);
     for (const l of LANGUES) assert.doesNotMatch(PLAN_T[l].longWhyRaccourcie("10", "12", "x"), /charge|load|Belastung|carga/i, l);
-    const src = readFileSync("src/lib/ai/autoPlan.ts", "utf8");
+    // Sans les commentaires (sans couper « :// ») : un commentaire ne prouve rien.
+    const src = readFileSync("src/lib/ai/autoPlan.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
     assert.match(src, /ctx\.volume\.motifsCoupe \? ctx\.volume\.motifsCoupe\[0\]/, "la séance ne lit plus le vrai motif");
   });
 
