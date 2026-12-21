@@ -28,7 +28,7 @@ import type { SeanceRessenti } from "@/lib/dashboard/ressenti";
 import { ObjectiveCard, type Objective } from "@/components/dashboard/ObjectiveCard";
 import { cleanActivityName } from "@/lib/utils/activityName";
 import { isRun } from "@/lib/intervals/sport";
-import { computeHrZones, zonesDeSeance } from "@/lib/dashboard/zones";
+import { computeHrZones, zonesDeSeance, CLASSE_ZONE } from "@/lib/dashboard/zones";
 import { computeDiscipline, etatDuJour, etatPhysiologique, statsVfc, phraseDuJour, type PlanDuCoach } from "@/lib/dashboard/discipline";
 import type { MetriqueVfc } from "@/lib/health/vfc";
 import { computeWeeklyTrend } from "@/lib/dashboard/semaines";
@@ -1346,7 +1346,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     const z = zonesDeSeance(w.hr_zone_seconds);
                     if (!z) return null;
                     return z.de === z.a
-                      ? <span className={`px-2 py-1 rounded-lg text-xs font-medium zone-z${z.a}`}>Z{z.a}</span>
+                      ? <span className={`px-2 py-1 rounded-lg text-xs font-medium ${CLASSE_ZONE[z.a - 1]}`}>Z{z.a}</span>
                       : <span className="whitespace-nowrap px-2 py-1 rounded-lg text-xs font-medium bg-zinc-100 text-zinc-700">Z{z.de}–Z{z.a}</span>;
                   })()}
                   <ChevronRight className="w-4 h-4 text-zinc-300 group-hover:text-emerald-600 flex-shrink-0" />

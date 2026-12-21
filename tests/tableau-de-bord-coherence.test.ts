@@ -438,6 +438,18 @@ test("pastille de zone : une zone seule si elle domine, sinon l'étendue réelle
   assert.match(BENTO, /: <span className="whitespace-nowrap[^"]*">Z\{z\.de\}–Z\{z\.a\}<\/span>/, "l'étendue ne s'affiche plus");
 });
 
+test("couleurs de zone : chaque classe de globals.css est écrite en toutes lettres dans le code (21/12/2026)", () => {
+  // Tailwind ne génère une classe de @layer components que s'il la lit telle quelle : « zone-z${z} » ne l'était jamais.
+  const css = readFileSync("src/app/globals.css", "utf8");
+  const lib = codeNu("src/lib/dashboard/zones.ts");
+  for (let z = 1; z <= 5; z++) {
+    assert.match(css, new RegExp(`\\.zone-z${z} \\{ @apply`), `prémisse : .zone-z${z} n'est plus définie`);
+    assert.ok(lib.includes(`"zone-z${z}"`), `« zone-z${z} » n'est plus écrite en toutes lettres : Tailwind ne la génère pas`);
+  }
+  assert.doesNotMatch(BENTO, /zone-z\$\{/, "la classe de zone est de nouveau fabriquée au vol");
+  assert.match(BENTO, /\$\{CLASSE_ZONE\[z\.a - 1\]\}`\}>Z\{z\.a\}/, "la pastille d'une zone seule n'a plus sa couleur");
+});
+
 test("records, dernière séance ; plus de cartes Badges ni Communauté (retirées le 09/11/2026)", () => {
   assert.match(BENTO, /\{ABREV_RECORD\[lang\] \?\? "RP"\}/, "« RP » s'affiche de nouveau dans toutes les langues");
   assert.doesNotMatch(BENTO, /plusLongueConnue|rl\.badges|rl\.community|newMembersWeek/, "une carte Badges ou Communauté est revenue dans le tableau de bord");
