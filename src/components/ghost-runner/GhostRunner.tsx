@@ -10,7 +10,7 @@ import {
   TrendingUp, TrendingDown, Minus, Zap, Timer, MapPin, Watch, Loader2,
   Ghost, Heart, ClipboardList, ChevronDown, Satellite, Mic, Bluetooth,
   Activity, Gauge, Layers, LocateFixed, SlidersHorizontal, Maximize2, Minimize2,
-  AlertTriangle, X, ShieldCheck, Flag, Check,
+  AlertTriangle, X, ShieldCheck, Flag, Check, Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { UserProfile, PerformanceBaseline } from "@/types";
@@ -36,6 +36,7 @@ import { BtnCarte, ActionCarte, GrosBouton, TiroirModeles } from "@/components/c
 import { RELIEF, avecCle } from "@/lib/trail/couches";
 import { demanderLocalisation, suivreLocalisation, appareilDe, cleEtapes, etapes, etatPermission, surveillerPermission, type EtatLocalisation, type Appareil } from "@/lib/courses/localisation";
 import { createPortal } from "react-dom";
+import { EcranPoche } from "./EcranPoche";
 import { ALLURE_INITIALE, allureDuKm, allureMinKm, suivreAllure, vitesseDirecte, FENETRE_VITESSE_MS } from "@/lib/enregistrer/allure";
 import { startRunTracking, gpsNatifDisponible, type GeoPoint } from "@/lib/native/geo";
 import { avancerGps, haversineM, signalPerdu, ETAT_INITIAL, type EtatGps, type ErreurGps } from "@/lib/enregistrer/gps";
@@ -315,6 +316,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   const [gpsRefus, setGpsRefus] = useState(false);
   const [gpsPerdu, setGpsPerdu] = useState(false);
   const [sansVerrouEcran, setSansVerrouEcran] = useState(false);
+  /** Téléphone en poche : écran noir et verrouillé, mais allumé, pour que le navigateur garde le GPS. */
+  const [enPoche, setEnPoche] = useState(false);
+  useEffect(() => { if (phase !== "running") setEnPoche(false); }, [phase]); // la course suivante ne s'ouvre pas en poche
   // `lecture` : ce qui ARRIVE quand aucune montre ne peut recevoir. Sans lui, un porteur
   // d'Apple Watch ayant tout branché lisait « configure ta montre » — un réglage qui
   // n'existe pas, Apple n'ayant aucun champ d'envoi chez intervals.icu.
@@ -464,7 +468,13 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   async function requestWakeLock() {
     try {
       const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
-      if (nav.wakeLock) { wakeLockRef.current = await nav.wakeLock.request("screen"); setSansVerrouEcran(false); }
+      if (nav.wakeLock) {
+        const verrou = await nav.wakeLock.request("screen");
+        if (!wantLockRef.current) { void verrou.release(); return; } // course finie pendant la demande
+        wakeLockRef.current = verrou; setSansVerrouEcran(false);
+        // Le téléphone peut le reprendre (batterie) : on le redemande, et un refus se dit à l'écran.
+        (verrou as unknown as Partial<EventTarget>).addEventListener?.("release", () => { if (wantLockRef.current && document.visibilityState === "visible") void requestWakeLock(); });
+      }
       // Hors de l'appli, sans verrou d'écran : le navigateur coupe le GPS dès que l'écran s'éteint.
       // On le DIT (l'appli native, elle, suit écran verrouillé).
       else if (!gpsNatifDisponible()) setSansVerrouEcran(true);
@@ -478,7 +488,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
 
   // Enregistre la course dans l'historique (façon Strava : distance/temps/allure/D+ + tracé GPS).
   /** Envoie une course terminée ; sans réseau, la met en file d'attente sur le téléphone. */
-  async function envoyerCourse(corps: { title: string; distanceKm: number; durationSeconds: number; elevationGain?: number; track?: [number, number][]; temps?: number[]; type: string; date?: string }) {
+  async function envoyerCourse(corps: { title: string; distanceKm: number; durationSeconds: number; track?: [number, number][]; temps?: number[]; type: string; date?: string }) {
     const st = typeof localStorage !== "undefined" ? localStorage : null;
     // ⚠️ HORS LIGNE, ON N'ESSAIE MÊME PAS : la course va directement dans la file, et
     // `FileAttenteCourses` (layout) l'enverra dès que le réseau revient.
@@ -644,7 +654,6 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       date: jourCivil(demarreeARef.current || Date.now(), fuseau) || undefined,
       title: tg("runTitle", { km: Math.round(kmRef.current * 10) / 10 }),
       distanceKm: kmRef.current, durationSeconds: finalSec,
-      elevationGain: elevation > 0 ? elevation : undefined,
       track: trackRef.current.length > 1 ? trackRef.current : undefined,
       temps: trackRef.current.length > 1 ? tempsRef.current : undefined,
       type: "easy",
@@ -1048,19 +1057,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   useEffect(() => () => {
     if (intervalRef.current) clearInterval(intervalRef.current);
     arreterGps();
-    try { wakeLockRef.current?.release(); } catch { /* ignore */ }
+    releaseWakeLock(); // plus voulu AVANT d'être rendu : sinon il se redemanderait, page quittée
   }, []);
 
   // Le Wake Lock est relâché quand l'onglet passe en arrière-plan → on le ré-acquiert au retour.
   useEffect(() => {
-    const onVis = async () => {
-      if (document.visibilityState === "visible" && wantLockRef.current) {
-        try {
-          const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
-          if (nav.wakeLock) wakeLockRef.current = await nav.wakeLock.request("screen");
-        } catch { /* ignore */ }
-      }
-    };
+    const onVis = () => { if (document.visibilityState === "visible" && wantLockRef.current) void requestWakeLock(); };
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
@@ -1458,6 +1460,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       {gpsRefus && <span role="alert" className="w-full rounded-2xl bg-red-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-red-800">{d["st.refus"]}</span>}
       {gpsStatus === "live" && gpsPerdu && <span role="status" className="w-full rounded-2xl bg-amber-50 px-3 py-2 text-center text-[13px] font-medium leading-snug text-amber-900">{d["st.perdu"]}</span>}
       {sansVerrouEcran && modeRef.current !== "off" && <span className="w-full rounded-2xl bg-zinc-100 px-3 py-2 text-center text-[13px] font-medium leading-snug text-zinc-700">{d["st.ecran"]}</span>}
+      {/* Dans l'appli, le GPS suit écran éteint, et l'ordinateur ne va pas en poche : inutile là. */}
+      {ordinateur !== true && !sansVerrouEcran && !gpsNatifDisponible() && modeRef.current !== "off" && (
+        <button type="button" onClick={() => setEnPoche(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-[13px] text-white active:scale-[0.98]">
+          <Lock className="h-3.5 w-3.5" aria-hidden /> {d["poche.bouton"]}
+        </button>
+      )}
       {sessionKind === "hr" && (
         hrSensor === "on" ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-rose-700"><Bluetooth className="h-3 w-3" /> {d["st.hrOn"]}</span>
@@ -1595,6 +1603,8 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
           Plein écran, gros boutons, compte à rebours : si quelqu'un est au sol, il ne
           cherche pas un bouton de 28 px. Et si personne ne répond, Pacevo n'appelle
           PAS à sa place : il ouvre le message au contact, prêt à partir. */}
+      {phase === "running" && enPoche && !chocDetecte && createPortal(
+        <EcranPoche temps={formatTime(elapsed)} km={currentKm} alerte={gpsRefus ? d["st.refus"] : gpsPerdu ? d["st.perdu"] : sansVerrouEcran ? d["st.ecran"] : null} onSortir={() => setEnPoche(false)} />, document.body)}
       {chocDetecte && (
         <div className="fixed inset-0 z-[3000] flex flex-col items-center justify-center gap-6 bg-red-600 px-6 text-center text-white" role="alertdialog" aria-live="assertive">
           <AlertTriangle className="h-16 w-16" aria-hidden />
@@ -1889,7 +1899,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                       await envoyerCourse({
                         title: tg("runTitle", { km: Math.round(c.km * 10) / 10 }), distanceKm: c.km, durationSeconds: c.elapsedSec,
                         date: jourCivil(c.demarreeA || c.misAJourA || Date.now(), fuseau) || undefined,
-                        elevationGain: c.elevation > 0 ? c.elevation : undefined, track: c.track.length > 1 ? c.track : undefined, temps: c.track.length > 1 ? c.temps : undefined, type: "easy",
+                        track: c.track.length > 1 ? c.track : undefined, temps: c.track.length > 1 ? c.temps : undefined, type: "easy",
                       });
                     }}
                     className="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white"

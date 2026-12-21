@@ -21,12 +21,12 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import { CLE_GARDE, REPIT_GARDE_MS, gardeAFaire, sortDuLien } from "@/lib/pwa/pagesGardees";
 
-const T: Record<string, { titre: string; courir: string; donnees: string; bloque: string }> = {
-  fr: { titre: "Sans réseau", courir: "Tu peux courir et enregistrer : ta course partira au retour du réseau.", donnees: "Données du {d}.", bloque: "Il faut Internet pour ça. Sans réseau, tu gardes l'accueil, le calendrier et Enregistrer." },
-  en: { titre: "No network", courir: "You can run and record: your run will be sent once you're back online.", donnees: "Data from {d}.", bloque: "This needs the internet. Offline you still have Home, Calendar and Record." },
-  de: { titre: "Kein Netz", courir: "Du kannst laufen und aufzeichnen: Dein Lauf wird gesendet, sobald du wieder Netz hast.", donnees: "Daten vom {d}.", bloque: "Dafür brauchst du Internet. Ohne Netz bleiben Start, Kalender und Aufzeichnen." },
-  es: { titre: "Sin conexión", courir: "Puedes correr y grabar: tu carrera se enviará cuando vuelva la red.", donnees: "Datos del {d}.", bloque: "Para esto necesitas internet. Sin conexión tienes Inicio, Calendario y Grabar." },
-  pt: { titre: "Sem rede", courir: "Podes correr e gravar: a tua corrida será enviada quando a rede voltar.", donnees: "Dados de {d}.", bloque: "Isto precisa de internet. Sem rede, tens o Início, o Calendário e o Gravar." },
+const T: Record<string, { pret: string; titre: string; courir: string; donnees: string; bloque: string }> = {
+  fr: { pret: "C'est prêt : tu peux maintenant ouvrir Pacevo et courir sans réseau.", titre: "Sans réseau", courir: "Tu peux courir et enregistrer : ta course partira au retour du réseau.", donnees: "Données du {d}.", bloque: "Il faut Internet pour ça. Sans réseau, tu gardes l'accueil, le calendrier et Enregistrer." },
+  en: { pret: "All set: you can now open Pacevo and run without a network.", titre: "No network", courir: "You can run and record: your run will be sent once you're back online.", donnees: "Data from {d}.", bloque: "This needs the internet. Offline you still have Home, Calendar and Record." },
+  de: { pret: "Fertig: Du kannst Pacevo jetzt auch ohne Netz öffnen und laufen.", titre: "Kein Netz", courir: "Du kannst laufen und aufzeichnen: Dein Lauf wird gesendet, sobald du wieder Netz hast.", donnees: "Daten vom {d}.", bloque: "Dafür brauchst du Internet. Ohne Netz bleiben Start, Kalender und Aufzeichnen." },
+  es: { pret: "Listo: ya puedes abrir Pacevo y correr sin conexión.", titre: "Sin conexión", courir: "Puedes correr y grabar: tu carrera se enviará cuando vuelva la red.", donnees: "Datos del {d}.", bloque: "Para esto necesitas internet. Sin conexión tienes Inicio, Calendario y Grabar." },
+  pt: { pret: "Pronto: já podes abrir a Pacevo e correr sem rede.", titre: "Sem rede", courir: "Podes correr e gravar: a tua corrida será enviada quando a rede voltar.", donnees: "Dados de {d}.", bloque: "Isto precisa de internet. Sem rede, tens o Início, o Calendário e o Gravar." },
 };
 const ENREGISTRER = "/dashboard/ghost-runner";
 /** Une page affichée plus de 5 min après son calcul par le serveur vient du téléphone. */
@@ -78,11 +78,14 @@ export function SansReseau({ compte, renduA }: { compte: string; renduA: number 
   }, []);
 
   // Garder les pages : téléphone et tablette, en production (le worker n'existe pas en développement).
+  const messageRef = useRef(t.pret);
+  messageRef.current = t.pret;
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     // Un autre compte sur cet appareil : les pages du précédent partent TOUT DE SUITE, ordinateur
     // compris (le worker y garde aussi les pages ouvertes).
-    const noter = (quand: number) => localStorage.setItem(CLE_GARDE, JSON.stringify({ compte, quand }));
+    const noter = (quand: number, complet = false) => localStorage.setItem(CLE_GARDE, JSON.stringify({ compte, quand, complet }));
+    const dejaGarde = () => { try { return JSON.parse(localStorage.getItem(CLE_GARDE) ?? "null")?.complet === true; } catch { return false; } };
     const purger = async () => {
       if (gardeAFaire(localStorage.getItem(CLE_GARDE), compte, Date.now()).oublier && await direAuWorker("oublier-pages", 5000)) noter(0);
     };
@@ -96,11 +99,14 @@ export function SansReseau({ compte, renduA }: { compte: string; renduA: number 
         if (!oui || oublier) return;
         const complet = await direAuWorker("garder-pages", 120_000);
         // Une page en panne : nouvel essai dans 5 min, pas à chaque retour sur l'écran.
-        noter(complet ? Date.now() : Date.now() - REPIT_GARDE_MS + 5 * 60_000);
+        const premiereFois = !dejaGarde();
+        noter(complet ? Date.now() : Date.now() - REPIT_GARDE_MS + 5 * 60_000, complet || !premiereFois);
+        if (complet && premiereFois) toast.success(messageRef.current, { id: "pret-sans-reseau", duration: 6000 });
       } catch { /* pas de worker ou de stockage : la page marche comme avant, en ligne */ }
     };
-    // Après l'affichage : garder les pages ne doit pas ralentir celle qu'on regarde.
-    const premiere = setTimeout(garder, 6000);
+    // Après l'affichage : garder les pages ne doit pas ralentir celle qu'on regarde. La toute première
+    // fois part plus tôt : on peut ouvrir Pacevo chez soi et sortir courir aussitôt.
+    const premiere = setTimeout(garder, dejaGarde() ? 6000 : 1500);
     document.addEventListener("visibilitychange", garder);
     return () => { clearTimeout(premiere); document.removeEventListener("visibilitychange", garder); };
   }, [compte]);

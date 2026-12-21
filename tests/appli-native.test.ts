@@ -619,6 +619,16 @@ async function main() {
       "chaque domaine listé reçoit le pont natif (achat intégré, notifications) : n'en ajouter un qu'en connaissance de cause");
   });
 
+  await test("iPhone sans réseau : pages gardées permises, et aucun domaine de l'appli oublié (21/12/2026)", () => {
+    const conf = codeNu(CONF_COQUILLE);
+    assert.match(conf, /ios: \{[^}]*limitsNavigationsToAppBoundDomains: true/, "sans ce réglage, iOS refuse le service worker : l'appli ne s'ouvre plus sans réseau");
+    const lies = clePlist(plist(), "WKAppBoundDomains") as string[];
+    assert.ok(Array.isArray(lies) && lies.length <= 10, "WKAppBoundDomains manque, ou dépasse les 10 qu'iOS lit");
+    const voulus = [/url:\s*"https:\/\/([^"/]+)/.exec(conf)![1], ...[.../allowNavigation:\s*\[([^\]]*)\]/.exec(conf)![1].matchAll(/"([^"]+)"/g)].map((m) => m[1].replace(/^\*\./, ""))];
+    for (const h of voulus) assert.ok(lies.includes(h), `« ${h} » n'est pas dans WKAppBoundDomains : iOS refuserait d'y aller`);
+    assert.ok(lies.includes("capacitor:"), "la page de secours (capacitor://localhost) serait refusée : écran vide");
+  });
+
   console.log("\nLE PROJET IPHONE");
 
   await test("l'appli déclare les langues du site (la fenêtre web annonce au site celle du téléphone)", () => {
