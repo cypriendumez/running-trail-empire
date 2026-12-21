@@ -15,6 +15,11 @@ export type TextesMotifs = {
   douleur: (zones: string) => string;
   /** « , dont 34 % venant d'un autre sport (3 × vélo…) » — d'où vient VRAIMENT la charge. */
   origineCross: (pct: number, label: string) => string;
+  /**
+   * Charge récente (lissée sur 7 jours) au-delà de 1,8 fois la charge de fond (lissée sur 42 jours), `coachContext.ts`. ⚠️ Jamais « zone de risque de blessure » (21/12/2026) :
+   * le ratio aigu:chronique n'est pas une mesure du risque (Impellizzeri 2020), c'est un écart à l'habitude. Même règle
+   * que la carte Charge du tableau de bord (`lib/indicateurs/textes.ts`).
+   */
   ratioRisque: (acr: string, origine: string) => string;
   tsbProfond: (tsb: string, origine: string) => string;
   vfcEtNuit: string;
@@ -95,7 +100,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
   fr: {
     douleur: (z) => `douleur en cours (${z})`,
     origineCross: (p, l) => `, dont ${p} % venant d'un autre sport (${l})`,
-    ratioRisque: (a, o) => `ratio aigu:chronique ${a} (zone de risque de blessure)${o}`,
+    ratioRisque: (a, o) => `charge de la semaine bien au-dessus de ton habitude (ratio aigu:chronique ${a})${o}`,
     tsbProfond: (t, o) => `TSB ${t} (fatigue profonde)${o}`,
     vfcEtNuit: "VFC en baisse ET nuit dégradée (double signal)",
     vfcBasse: "VFC sous sa base",
@@ -132,7 +137,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
   en: {
     douleur: (z) => `ongoing pain (${z})`,
     origineCross: (p, l) => `, ${p} % of it coming from another sport (${l})`,
-    ratioRisque: (a, o) => `acute:chronic ratio ${a} (injury risk zone)${o}`,
+    ratioRisque: (a, o) => `this week's load well above your usual (acute:chronic ratio ${a})${o}`,
     tsbProfond: (t, o) => `TSB ${t} (deep fatigue)${o}`,
     vfcEtNuit: "HRV falling AND a poor night (double signal)",
     vfcBasse: "HRV below its baseline",
@@ -169,7 +174,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
   de: {
     douleur: (z) => `bestehende Schmerzen (${z})`,
     origineCross: (p, l) => `, davon ${p} % aus einer anderen Sportart (${l})`,
-    ratioRisque: (a, o) => `Akut-Chronisch-Verhältnis ${a} (Verletzungsrisiko-Bereich)${o}`,
+    ratioRisque: (a, o) => `Wochenbelastung deutlich höher als gewohnt (Akut-Chronisch-Verhältnis ${a})${o}`,
     tsbProfond: (t, o) => `TSB ${t} (tiefe Ermüdung)${o}`,
     vfcEtNuit: "HRV fallend UND schlechte Nacht (Doppelsignal)",
     vfcBasse: "HRV unter ihrem Ausgangswert",
@@ -206,7 +211,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
   es: {
     douleur: (z) => `dolor en curso (${z})`,
     origineCross: (p, l) => `, de los cuales un ${p} % viene de otro deporte (${l})`,
-    ratioRisque: (a, o) => `ratio agudo:crónico ${a} (zona de riesgo de lesión)${o}`,
+    ratioRisque: (a, o) => `carga de la semana muy por encima de lo habitual (ratio agudo:crónico ${a})${o}`,
     tsbProfond: (t, o) => `TSB ${t} (fatiga profunda)${o}`,
     vfcEtNuit: "VFC a la baja Y noche degradada (doble señal)",
     vfcBasse: "VFC por debajo de su base",
@@ -243,7 +248,7 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
   pt: {
     douleur: (z) => `dor em curso (${z})`,
     origineCross: (p, l) => `, dos quais ${p} % vêm de outro desporto (${l})`,
-    ratioRisque: (a, o) => `rácio agudo:crónico ${a} (zona de risco de lesão)${o}`,
+    ratioRisque: (a, o) => `carga da semana bem acima do habitual (rácio agudo:crónico ${a})${o}`,
     tsbProfond: (t, o) => `TSB ${t} (fadiga profunda)${o}`,
     vfcEtNuit: "VFC em queda E noite degradada (sinal duplo)",
     vfcBasse: "VFC abaixo da sua base",
