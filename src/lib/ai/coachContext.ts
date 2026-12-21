@@ -3181,11 +3181,12 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // elle annonçait encore une séance de qualité et une sortie longue dans une semaine de reprise qui n'en pose pas.
   // Seule la semaine en cours est alignée : on ne prédit pas si la sortie longue tiendra les semaines suivantes.
   const semaineSansQualite = footingsSeuls || (qualiteReprise != null && qualiteReprise.max === 0);
-  const macroPlanDuPlan = macroPlan.length && (partBloquee < 1 || semaineSansQualite || longueRetiree || qualitesTenables < macroPlan[0].quality.length)
+  // La sortie longue allongée, bornée à la semaine réelle (jours bloqués, volume déclaré) : la feuille de route dit la même.
+  const macroPlanDuPlan = macroPlan.length && (partBloquee < 1 || semaineSansQualite || longueRetiree || qualitesTenables < macroPlan[0].quality.length || longRunPrevu < longRunPrevuFeuille)
     ? [{ ...macroPlan[0],
         volumeKm: partBloquee < 1 ? targetKmDuPlan : macroPlan[0].volumeKm,
         quality: semaineSansQualite ? [] : macroPlan[0].quality.slice(0, Math.max(1, qBudgetDuPlan)),
-        longRunKm: longueRetiree ? 0 : macroPlan[0].longRunKm,
+        longRunKm: longueRetiree ? 0 : Math.min(macroPlan[0].longRunKm, longRunPrevu),
         focus: semaineSansQualite ? macroPlan[0].focus.replace(FOCUS_REPRISE_ARRET, FOCUS_FOOTINGS_SEULS).replace(FOCUS_MARCHE_SORTIE, FOCUS_FOOTINGS_SEULS) : macroPlan[0].focus,
       }, ...macroPlan.slice(1)]
     : macroPlan;

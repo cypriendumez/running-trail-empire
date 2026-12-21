@@ -122,6 +122,8 @@ export type TextesPlan = {
   longWhy: (km: string) => string;
   /** Sortie longue d'un objectif court ramenée sous la plus longue sortie récente (lib/coach/sortieLongueCourte). */
   longPartSemaine: string;
+  /** Sortie longue arrêtée pour laisser un footing facile dans la semaine (autoPlan, garde du footing). */
+  longGardeFooting: string;
 
   // ── Qualité ─────────────────────────────────────────────────────────────────
   qualiteTitreVMA: string;
@@ -310,6 +312,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Sortie longue RACCOURCIE à ${km} km (${prev} km prévus) : ${m}. Ce n'est pas un recul — c'est ce qui permet d'enchaîner la suite du bloc. On remonte dès que ce signal disparaît.`,
     longWhy: (km) => `C'est la séance qui construit ton endurance de fond — ${km} km, calés sur ton volume actuel. Elle doit rester facile : si tu finis cassé, elle était trop rapide.`,
     longPartSemaine: " Elle fait environ un tiers de ta semaine : elle s'allongera avec ton volume.",
+    longGardeFooting: " Elle s'arrête là pour garder un footing facile dans ta semaine.",
 
     qualiteTitreVMA: "Séance VMA",
     qualiteTitreSeuil: "Séance au seuil",
@@ -458,6 +461,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Long run SHORTENED to ${km} km (${prev} km planned): ${m}. This is not a step back — it is what lets you string the rest of the block together. We go back up as soon as this signal is gone.`,
     longWhy: (km) => `This is the session that builds your aerobic base — ${km} km, sized on your current volume. It has to stay easy: if you finish wrecked, it was too fast.`,
     longPartSemaine: " It is about a third of your week: it will grow with your volume.",
+    longGardeFooting: " It stops there to keep an easy run in your week.",
 
     qualiteTitreVMA: "VO2max session",
     qualiteTitreSeuil: "Threshold session",
@@ -606,6 +610,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Langer Lauf VERKÜRZT auf ${km} km (${prev} km geplant): ${m}. Das ist kein Rückschritt — es ist das, was den Rest des Blocks möglich macht. Wir gehen wieder hoch, sobald dieses Signal verschwindet.`,
     longWhy: (km) => `Das ist die Einheit, die deine Grundlagenausdauer baut — ${km} km, auf deinen aktuellen Umfang abgestimmt. Sie muss locker bleiben: Wenn du zerstört ankommst, war sie zu schnell.`,
     longPartSemaine: " Er macht etwa ein Drittel deiner Woche aus: Er wird mit deinem Umfang länger.",
+    longGardeFooting: " Er endet hier, damit ein lockerer Lauf in deiner Woche bleibt.",
 
     qualiteTitreVMA: "VO2max-Einheit",
     qualiteTitreSeuil: "Schwelleneinheit",
@@ -754,6 +759,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Tirada larga ACORTADA a ${km} km (${prev} km previstos): ${m}. No es un retroceso — es lo que permite encadenar el resto del bloque. Volvemos a subir en cuanto desaparezca esta señal.`,
     longWhy: (km) => `Es la sesión que construye tu resistencia de fondo — ${km} km, ajustados a tu volumen actual. Debe seguir siendo fácil: si acabas roto, iba demasiado rápida.`,
     longPartSemaine: " Supone cerca de un tercio de tu semana: se alargará con tu volumen.",
+    longGardeFooting: " Se queda ahí para conservar un rodaje suave en tu semana.",
 
     qualiteTitreVMA: "Sesión de VAM",
     qualiteTitreSeuil: "Sesión de umbral",
@@ -902,6 +908,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Longo ENCURTADO para ${km} km (${prev} km previstos): ${m}. Não é um recuo — é o que permite encadear o resto do bloco. Voltamos a subir assim que este sinal desaparecer.`,
     longWhy: (km) => `É a sessão que constrói a tua resistência de fundo — ${km} km, ajustados ao teu volume atual. Tem de continuar fácil: se acabares destruído, foi demasiado rápida.`,
     longPartSemaine: " Representa cerca de um terço da tua semana: vai aumentar com o teu volume.",
+    longGardeFooting: " Fica por aqui para manter uma corrida fácil na tua semana.",
 
     qualiteTitreVMA: "Sessão de VAM",
     qualiteTitreSeuil: "Sessão de limiar",

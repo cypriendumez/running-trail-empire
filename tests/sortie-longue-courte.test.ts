@@ -100,7 +100,22 @@ const longue = (c: AthleteContext) => buildWeekPlan(c).find((d) => /Sortie longu
 const kmDe = (c: AthleteContext) => c.volume.longueLoin?.km ?? c.volume.longRunKm;
 /** Séances dures du plan : qualité, VMA, seuil, côtes, allure. */
 const dures = (c: AthleteContext) => buildWeekPlan(c).filter((d) => /Qualit|VMA|Seuil|Allure|Côtes|Fraction/i.test(`${d.type} ${d.title ?? ""}`)).length;
-const kmPlan = (c: AthleteContext) => buildWeekPlan(c).reduce((a, d) => a + (Number((d as { km?: number }).km) || 0), 0);
+/** Kilomètres du plan, lus où le moteur les écrit (« ~N km » du détail français), comme lib/coach/rappelPremium. */
+const kmPlan = (c: AthleteContext) => buildWeekPlan(c).reduce((a, d) => a + [...d.detail.matchAll(/~(\d+(?:[.,]\d+)?) km/g)].reduce((x, m) => x + Number(m[1].replace(",", ".")), 0), 0);
+/** Kilomètres des footings seuls (corps « ~N km » des jours d'endurance). */
+const kmFootings = (c: AthleteContext) => buildWeekPlan(c).filter((d) => /Endurance|Footing/.test(d.type))
+  .reduce((a, d) => a + [...d.detail.matchAll(/~(\d+(?:[.,]\d+)?) km/g)].reduce((x, m) => x + Number(m[1].replace(",", ".")), 0), 0);
+/** Footings du plan (le type d'une sortie facile). */
+const footings = (c: AthleteContext) => buildWeekPlan(c).filter((d) => /Endurance|Footing/.test(d.type)).length;
+/** `jours` sorties faciles de `km` km par semaine sur dix semaines, sauf les jours remplacés. */
+const semaines = (km: number, jours: number, remplace: Record<number, Ligne> = {}) => {
+  const repos = [3, 5, 1, 6, 2, 4, 0].slice(0, 7 - jours);
+  return Array.from({ length: 70 }, (_, k) => k + 1).filter((n) => !repos.includes(n % 7) || remplace[n])
+    .map((n) => sortie(n, { distance_km: km, duration_seconds: Math.round(km * 300), ...remplace[n] }));
+};
+/** Tirage reproductible (mulberry32) : le même germe donne les mêmes semaines. */
+const tirage = (germe: number) => () => { germe |= 0; germe = (germe + 0x6d2b79f5) | 0; let t = Math.imul(germe ^ (germe >>> 15), 1 | germe);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 async function main() {
   console.log("\nSORTIE LONGUE D'UN OBJECTIF COURT");
@@ -132,6 +147,54 @@ async function main() {
     assert.ok(q.qBudget < computeQualityBudget(base).qBudget, "le décrochage ne retire plus de séance");
   });
 
+  await test("l'allongement ne prend jamais la place du dernier footing (cas trouvé par le directeur scientifique)", async () => {
+    // 9 km × 5 jours, une sortie facile de 16 km avant-hier, un 5 km dans 30 jours (n° 257 du tirage, garde retirée).
+    const o = { ...CINQ, dans: 30, sec: 1140 };
+    const ref = { ...LONGUE16, distance_km: 16, duration_seconds: 4800 };
+    const avec = await contexte(o, semaines(9, 5, { 2: ref })), sans = await contexte(o, semaines(9, 5, { 2: { ...ref, avg_hr: null } }));
+    assert.ok(avec.volume.longRunAvantAllongementKm != null && footings(sans) >= 1, `montage : ${JSON.stringify(avec.volume)}, ${buildWeekPlan(sans).map((d) => d.type).join(", ")}`);
+    assert.ok(footings(avec) >= 1, `plus aucun footing : ${buildWeekPlan(avec).map((d) => d.type).join(", ")}`);
+    assert.ok(dures(avec) <= dures(sans), "une séance dure de plus");
+    // La phrase : la garde ne mord pas tous les jours de la semaine (le plan glisse), on cherche une course qui la déclenche.
+    // La phrase dit vrai, dans les deux sens : elle accompagne une sortie longue arrêtée sous celle du contexte, et
+    // seulement elle. La garde ne mord pas tous les jours de départ (le plan glisse) : chaque cas se juge seul.
+    for (const [dans, kmS, jours] of [[30, 9, 5], [33, 9, 5], [36, 9, 5], [30, 8, 6], [33, 8, 6], [30, 10, 5], [33, 10, 5], [30, 7, 6], [30, 9, 6], [30, 12, 4]]) {
+      const c = await contexte({ ...o, dans }, semaines(kmS, jours, { 2: ref })), l = longue(c);
+      if (!l) continue;
+      assert.ok(footings(c) >= 1 || footings(await contexte({ ...o, dans }, semaines(kmS, jours, { 2: { ...ref, avg_hr: null } }))) === 0, `J-${dans}, ${kmS} km × ${jours} : plus aucun footing`);
+      const km = Number(l.tags.map((g) => g.match(/^(\d+(?:[.,]\d+)?) km$/)?.[1]).find(Boolean)?.replace(",", ".") ?? NaN);
+      assert.ok(Number.isFinite(km), `montage : aucune étiquette de kilomètres (${l.tags.join(", ")})`);
+      const arretee = !c.weekPlan.eased && km < c.volume.longRunKm;
+      assert.equal(l.why.includes(PLAN_T.fr.longGardeFooting.trim()), arretee, `J-${dans}, ${kmS} km × ${jours} : ${km} km pour ${c.volume.longRunKm}, phrase ${!arretee ? "en trop" : "absente"}`);
+    }
+  });
+
+  await test("tirage de semaines au hasard : jamais une séance dure de plus, jamais sans footing, total tenu, longue bornée", async () => {
+    const N = Number(process.env.TIRAGE_N ?? 400), hasard = tirage(Number(process.env.TIRAGE_GERME ?? 20261221));
+    const ecarts: string[] = []; let allongees = 0, memesDures = 0;
+    for (let k = 0; k < N; k++) {
+      const km = 4 + Math.floor(hasard() * 11), jours = 3 + Math.floor(hasard() * 5), refKm = 8 + Math.floor(hasard() * 19), quand = 1 + Math.floor(hasard() * 27);
+      const o = { ...CINQ, km: hasard() < 0.5 ? 5 : 10, sec: 0, dans: 10 + Math.floor(hasard() * 71) }; o.sec = Math.round(o.km * 228);
+      const ref = { ...LONGUE16, distance_km: refKm, duration_seconds: refKm * 300 };
+      const [avec, sans] = await Promise.all([contexte(o, semaines(km, jours, { [quand]: ref })), contexte(o, semaines(km, jours, { [quand]: { ...ref, avg_hr: null } }))]);
+      const cas = `#${k} ${km} km × ${jours} j, réf ${refKm} km à J-${quand}, ${o.km} km à J+${o.dans}`;
+      if (kmDe(avec) !== kmDe(sans)) { allongees++; if (dures(avec) === dures(sans)) memesDures++; }
+      if (dures(avec) > dures(sans)) ecarts.push(`${cas} : une séance dure de plus`);
+      if (footings(sans) >= 1 && footings(avec) === 0) ecarts.push(`${cas} : plus aucun footing`);
+      // Les kilomètres ajoutés viennent des footings ou d'une place que la semaine laissait vide (footings plafonnés par
+      // la sortie longue d'avant) : à séances dures égales, les footings ne grossissent jamais, et la semaine ne grandit
+      // pas plus que la sortie longue.
+      if (dures(avec) === dures(sans) && kmFootings(avec) > kmFootings(sans) + 1) ecarts.push(`${cas} : footings ${kmFootings(avec)} contre ${kmFootings(sans)} km`);
+      if (dures(avec) === dures(sans) && kmPlan(avec) - kmPlan(sans) > Math.max(2, kmDe(avec) - kmDe(sans))) ecarts.push(`${cas} : total ${kmPlan(avec)} contre ${kmPlan(sans)}`);
+      if (kmDe(avec) > Math.max(kmDe(sans), Math.min(refKm, Math.floor(avec.volume.targetKm * 0.35)))) ecarts.push(`${cas} : ${kmDe(avec)} km au-dessus de la référence ou des 35 %`);
+    }
+    // Seuls le corps de la sortie longue et des footings s'écrivent « ~N km » : les séances dures, égales, n'y comptent pas.
+    assert.ok(kmPlan(await contexte(CINQ)) >= 5, "montage : le total du plan ne se lit pas");
+    assert.ok(memesDures >= N / 20, `montage : ${memesDures} allongées à séances dures égales, où le total se compare`);
+    assert.ok(allongees >= N / 10, `montage : ${allongees} sorties longues allongées sur ${N}`);
+    assert.deepEqual(ecarts.slice(0, 8), [], `${ecarts.length} écart(s) sur ${N}`);
+  });
+
   await test("le cas d'origine : 35 % de la semaine, aucune coupe, aucun bloc, même budget de qualité", async () => {
     const avec = await contexte(CINQ, casReel()), sans = await contexte(CINQ, casReel(false));
     assert.ok(avec.weekPlan.eased && avec.readiness.level === "vert", `montage : allègement ${avec.weekPlan.eased}, verdict ${avec.readiness.level}`);
@@ -155,6 +218,7 @@ async function main() {
     const petite = await contexte(CINQ, casReel(), {}, bloques);
     assert.ok(petite.volume.targetKm < avec.volume.targetKm, `montage : ${petite.volume.targetKm} km`);
     assert.ok(kmDe(petite) <= Math.max(12, Math.floor(petite.volume.targetKm * 0.35)), `${kmDe(petite)} km pour une semaine de ${petite.volume.targetKm}`);
+    assert.equal(petite.macroPlan[0]?.longRunKm, petite.volume.longRunPlanned, "la feuille de route annonce une autre sortie longue que le plan");
   });
 
   await test("les kilomètres ajoutés restent faciles : le bloc et le finish se calculent sur 12 km", async () => {
@@ -195,11 +259,11 @@ async function main() {
 
   await test("le volume de la semaine reste celui du plan, d'un petit à un grand coureur", async () => {
     for (const km of [5, 8, 12, 14]) {
-      const avec = await contexte(CINQ, seances({ 1: LONGUE16 }, km)), sans = await contexte(CINQ, seances({}, km));
+      // Le jumeau court la même sortie de 16 km, sans FC : même volume, aucune référence.
+      const avec = await contexte(CINQ, seances({ 1: LONGUE16 }, km)), sans = await contexte(CINQ, seances({ 1: { ...LONGUE16, avg_hr: null } }, km));
       if (avec.volume.longRunAvantAllongementKm != null) assert.ok(kmDe(avec) <= Math.floor(avec.volume.targetKm * 0.35), `${km} km/sortie : ${kmDe(avec)}`);
       assert.ok(dures(avec) <= dures(sans), `${km} km/sortie : une séance dure de plus`);
-      assert.ok(Math.abs(kmPlan(avec) - kmPlan(sans)) <= 2, `${km} km/sortie : ${kmPlan(avec)} contre ${kmPlan(sans)} km`);
-      const footings = (c: AthleteContext) => buildWeekPlan(c).filter((d) => /Endurance|Footing/.test(d.type)).length;
+      if (dures(avec) === dures(sans)) assert.ok(kmFootings(avec) <= kmFootings(sans) + 1 && kmPlan(avec) - kmPlan(sans) <= Math.max(2, kmDe(avec) - kmDe(sans)), `${km} km/sortie : ${kmPlan(avec)} contre ${kmPlan(sans)} km`);
       assert.ok(footings(avec) >= Math.min(1, footings(sans)), `${km} km/sortie : plus aucun footing`);
     }
   });
@@ -209,7 +273,7 @@ async function main() {
     for (const l of LANGUES) assert.doesNotMatch(PLAN_T[l].longWhyRaccourcie("10", "12", "x"), /charge|load|Belastung|carga/i, l);
     // Sans les commentaires (sans couper « :// ») : un commentaire ne prouve rien.
     const src = readFileSync("src/lib/ai/autoPlan.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-    assert.match(src, /ctx\.volume\.motifsCoupe \? ctx\.volume\.motifsCoupe\[0\]/, "la séance ne lit plus le vrai motif");
+    assert.match(src, /ctx\.volume\.motifsCoupe\?\.length \? ctx\.volume\.motifsCoupe\[0\]/, "la séance ne lit plus le vrai motif");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
