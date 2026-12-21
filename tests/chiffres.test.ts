@@ -1200,7 +1200,7 @@ test("ce que la page des tarifs promet, le verrou l'accorde vraiment", () => {
 
   // L'EXCLUSIVITÉ PREMIUM (23/10/2026) : « Un avis sur ma semaine », verrouillé par
   // `plan_ia` dans `ai/ajustement`. Annoncée dans Premium, jamais dans Starter qui la refuse.
-  const AVIS = /avis du coach|view on your week|Einschätzung des KI-Coachs|opinión del coach|opinião do coach/i;
+  const AVIS = /avis de l'IA sur ta semaine|view on your week|Einschätzung der KI zu deiner Woche|opinión de la IA sobre tu semana|opinião da IA sobre a tua semana/i;
   assert.equal(avec("premium", AVIS), 5, "l'avis sur la semaine n'est pas annoncé dans Premium dans les 5 langues");
   assert.equal(avec("starter", AVIS), 0, "Starter annonce l'avis sur la semaine, que sa formule refuse");
   assert.match(sansCommentaires(readFileSync(join(ROOT, "src/app/api/ai/ajustement/route.ts"), "utf8")),
