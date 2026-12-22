@@ -716,8 +716,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   if (loin) longRunKm = loin.km;
   /** Ce que la borne de `sautSortie` retire à CETTE sortie longue. */
   let retireSaut = (longIdx >= 0 || ctx.volume.longRunKm === 0 ? ctx.volume.retireParSautKm : 0) ?? 0;
-  /** La fatigue l'a raccourcie encore plus que la borne : le « pourquoi » ne parle plus de la borne. */
+  /** La sortie longue telle qu'elle serait sans la borne, fatigue du jour comprise. */
   const longueSansSaut = !(retireSaut > 0) ? longRunKm : longIdx > 2 ? longRunKm + retireSaut : Math.max(longRunKm, ctx.volume.longueAvantSautKm ?? 0);
+  /** Faux quand la fatigue l'a raccourcie encore plus que la borne : le « pourquoi » ne parle plus de la borne. */
   const borneDecide = longueSansSaut > longRunKm && longRunKm >= (ctx.volume.sortieMaxKm ?? Infinity);
   /** En affûtage, la suivante sera plus courte ; et un coureur fatigué, gêné ou suivi par un
    *  kinésithérapeute (semaine allégée) n'est jamais poussé à la finir. */
@@ -1482,11 +1483,11 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // sortie longue RÉDUITE pour cause de fatigue, qui rabote aussi les footings
     // (plafonnés à 85 % d'elle). Deux causes, deux messages — et dans le second cas
     // l'écart n'est pas un problème à corriger, c'est la décision d'entraînement.
-    // Troisième cause : la borne de `sautSortie`, SEULEMENT si le manque disparaît sans elle. Accusée dès qu'elle agissait, elle
-    // expliquait 1 km sur 20 et disait « sans jour à ajouter » à un coureur qui n'a que deux jours libres (relecture du 22/12/2026).
-    const footingSansSaut = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longueSansSaut, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE) : 18, ctx.consignes?.kmMax ?? Infinity, footingMax ?? Infinity);
-    const footings = distances.reduce((a, b) => a + b, 0);
-    const borne = manqueDeVolume(prescrits - footings + Math.max(footings, distances.length * Math.min(rawEasy, footingSansSaut)), targetKm - retireSaut) == null;
+    // Troisième cause : la borne de `sautSortie`, citée dès qu'elle a VRAIMENT retiré des kilomètres, sans prétendre être la seule
+    // cause. Deviner « ce que ferait la semaine sans elle » s'est trompé dans les deux sens (relectures du 22/12/2026) : « ajoute un
+    // jour » à un coureur en reprise, ou la borne accusée sur un plan qu'elle ne touchait pas. Au rouge, c'est l'alerte qui compte.
+    const borne = ctx.readiness.level !== "rouge" && (longIdx >= 0 && borneDecide
+      || rawEasy > easyCapSansBorne && easyCapSansBorne < Math.min(easyCapAvantSaut, footingMax ?? Infinity));
     const allegee = longueRaccourcie || ctx.weekPlan.eased || ctx.cycle.taper || ctx.readiness.level !== "vert";
     const note = (l: Lang) => (borne ? PLAN_T[l].manqueVolumeBorne(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l)) : allegee
       ? PLAN_T[l].manqueVolumeAllege(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l))

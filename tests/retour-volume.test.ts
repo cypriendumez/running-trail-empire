@@ -564,15 +564,24 @@ async function main() {
       }
       assert.ok(dites > 0, "prémisse : la borne ne raccourcit jamais assez la semaine");
     });
-    await test("un manque qui existerait SANS la borne garde sa vraie cause : les jours libres, ou la fatigue", async () => {
-      const borne = /aucune sortie ne dépasse d’un coup/;
-      // Deux jours libres : 5 km retirés sur 54 manquants. Puis une reprise : 27 km posés sur 59, déjà en manque sans la borne.
-      for (const o of [{ jour: "2027-01-14", km: 10, parSemaine: 6, jours: [0, 6], course: 21.1 }, { jour: "2027-01-10", km: 13, parSemaine: 6, arret: 33, repris: 26, part: 0.6, course: 10, dans: 100 }]) {
-        const r = await poser(o); assert.ok(r.ctx.volume.retireParSautKm, `prémisse, ${o.jour} : la borne n'agit pas`);
-        assert.match(r.texte, /Ajoute un jour/, o.jour); assert.doesNotMatch(r.texte, borne, o.jour);
-      }
-      const fatigue = await poser({ jour: "2027-01-15", km: 10, parSemaine: 5, jours: [0, 6], arret: 10, repris: 26, part: 0.6, course: 42.2, nuit: true });
-      assert.match(fatigue.texte, /la fatigue du moment/); assert.doesNotMatch(fatigue.texte, borne);
+    await test("semaine courte : la borne est citée si elle a retiré des kilomètres, et seulement là", async () => {
+      const borne = /Une limite de distance y contribue/, autre = /Ajoute un jour|la fatigue du moment/;
+      // Relectures du 22/12/2026 : reprises à qui l'on disait « ajoute un jour » (ou « fatigue ») quand la borne avait agi.
+      for (const o of [
+        { jour: "2027-01-17", km: 6, parSemaine: 6, course: 21.1, dans: 40, jours: [0, 2, 4, 6], arret: 33, repris: 26, part: 0.6 },
+        { jour: "2027-01-10", km: 10, parSemaine: 5, longue: 1.8, course: 42.2, dans: 110, jours: [0, 2, 4], arret: 20, repris: 12, part: 0.5 },
+        { jour: "2027-01-14", km: 16, parSemaine: 6, arret: 10, repris: 26, part: 0.3, course: 42.2, dans: 16, jours: [0, 3] },
+        { jour: "2027-01-16", km: 4, parSemaine: 7, arret: 6, repris: 26, course: 5, dans: 9, jours: [0, 2, 4, 6] },
+        { jour: "2027-01-12", km: 7, parSemaine: 5, arret: 33, repris: 35, part: 0.4, dans: 16 },
+        { jour: "2027-01-10", km: 13, parSemaine: 6, arret: 33, repris: 26, part: 0.6, course: 10, dans: 100 },
+        { jour: "2027-01-14", km: 10, parSemaine: 6, jours: [0, 6], course: 21.1 },
+      ]) { const r = await poser(o), nom = JSON.stringify(o); assert.match(r.texte, borne, nom); assert.doesNotMatch(r.texte, autre, nom); }
+      // Plans que la borne ne touche pas : la vraie cause reste dite.
+      for (const o of [
+        { jour: "2027-01-11", km: 13, parSemaine: 3, part: 0.6, course: 5, dans: 16 },
+        { jour: "2027-01-13", km: 8, parSemaine: 5, course: 21.1, jours: [0, 2, 4], arret: 12, repris: 14, part: 0.6 },
+        { jour: "2027-01-12", km: 6, parSemaine: 3, part: 0.8, dans: 9, jours: [2], mal: 3 },
+      ]) { const r = await poser(o), nom = JSON.stringify(o); assert.doesNotMatch(r.texte, borne, nom); assert.match(r.texte, autre, nom); }
     });
     await test("mauvaise nuit : la borne ne relève pas le plafond des footings", async () => {
       // La nuit ramène la sortie longue de 22 km à 18, pile sur la borne : les footings passaient de 15,5 à 17 km.
