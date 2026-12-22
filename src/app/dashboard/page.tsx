@@ -24,7 +24,7 @@ import { validerRecordDeclare, type RecordDeclare } from "@/lib/dashboard/record
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { seancesSansRessenti } from "@/lib/dashboard/ressenti";
 import { chargePourLaCarte } from "@/lib/dashboard/charge";
-import { volumePourLaCarte, type SeanceKm } from "@/lib/dashboard/semaines";
+import { volumeDemontre, volumePourLaCarte, type SeanceKm } from "@/lib/dashboard/semaines";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
 import { accesDe, peut } from "@/lib/billing/access";
 import { estAdmin } from "@/lib/admin/acces";
@@ -103,7 +103,7 @@ export default async function DashboardPage() {
     // Une année d'historique rend l'amorce négligeable : (1−1/42)^365 ≈ 0,015 %.
     // Sans borne de date, comme le coach : les séances d'avant un long arrêt disent que ce coureur reprend (22/12/2026).
     // Tous sports confondus, volontairement : un tour de vélo fatigue aussi.
-    supabase.from("workouts").select("date,tss,type,duration_seconds")
+    supabase.from("workouts").select("date,tss,type,duration_seconds,sport,distance_km")
       .eq("user_id", user!.id).order("date", { ascending: false }).limit(1000),
     supabase.from("workouts").select("date,sport,type,duration_seconds,distance_km,tss,training_effect")
       .eq("user_id", user!.id).gte("date", streakFrom).order("date", { ascending: false }).limit(500),
@@ -272,8 +272,6 @@ export default async function DashboardPage() {
   // panne part dans error_logs (signalerLectures), plus seulement dans les journaux du serveur.
   const donneesIncompletes = await signalerLectures("dashboard", user!.id, [
     ["profil", profileRes], ["seances", workoutsRes],
-    // La série et la carte Volume : en panne, la carte retombe sur 40 séances, et il faut le dire.
-    ["seances", streakWkRes],
     ["charge", chargeRes], ["records", prRes],
     ["vma", seancesVmaRes], ["repere", baseRes],
     // Les ressentis déjà donnés : en panne, le questionnaire se tait (voir `seancesRessenti`).
@@ -348,8 +346,9 @@ export default async function DashboardPage() {
       prWorkouts={prRes.data ?? []}
       premiereSeance={(premiereRes.data as { date?: string } | null)?.date ?? null}
       recordsDeclares={recordsDeclares}
-      volumeHistory={volumePourLaCarte((streakWkRes.data ?? []) as SeanceKm[], streakToday)}
-      chargeHistory={chargePourLaCarte(chargeRes.data ?? [], streakToday)}
+      volumeHistory={volumePourLaCarte((chargeRes.data ?? []) as SeanceKm[], streakToday)}
+      volumeDemontreKm={volumeDemontre((chargeRes.data ?? []) as SeanceKm[], streakToday)}
+      chargeHistory={chargePourLaCarte(chargeRes.data ?? [], streakToday).map(({ date, tss, type, duration_seconds }) => ({ date, tss, type, duration_seconds }))}
       sleep={sleepRes.data ?? null}
       coachSession={coachSession}
       ressenti={ressenti}

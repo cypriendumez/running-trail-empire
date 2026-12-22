@@ -22,7 +22,7 @@ import { computeDiscipline, statsVfc, isQualityWorkout, etatDuJour } from "../sr
 import { computeForme } from "../src/lib/dashboard/forme";
 import { loadRisk, chargesQuotidiennes } from "../src/lib/running/fitness";
 import { computeLoad } from "../src/lib/dashboard/charge";
-import { computeWeeklyTrend } from "../src/lib/dashboard/semaines";
+import { computeWeeklyTrend, volumeDemontre } from "../src/lib/dashboard/semaines";
 import { decaleJour } from "../src/lib/streak/compute";
 import type { Workout } from "../src/types";
 
@@ -145,6 +145,9 @@ test("la fiche volume lit l'historique long : la même médiane avec ou sans vé
   const f = (h: Workout[]) => ficheIndicateur("volume", donnees({ seances: h.slice(0, 40), historique: h })).composantes!.map((c) => c.valeur);
   assert.deepEqual(f(melees), f(courses));
   assert.equal(f(courses)[1], "42,0", "la médiane des huit semaines d'avant la semaine en cours");
+  // Le volume démontré de la fiche est celui que reçoit la carte, vélo compris ou non.
+  assert.equal(f(melees)[2], String(volumeDemontre(melees, AUJ)));
+  assert.equal(volumeDemontre(melees, AUJ), 70);
   // Sans historique (panne), la fiche garde les séances récentes et reste remplie.
   const enPanne = ficheIndicateur("volume", donnees({ seances: courses.slice(0, 40), historique: [] }));
   assert.equal(enPanne.valeur, "70,0");

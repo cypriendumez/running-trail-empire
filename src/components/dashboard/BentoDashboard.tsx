@@ -73,8 +73,10 @@ interface Props {
   recordsDeclares?: RecordDeclare[];
   /** Date de la PLUS ANCIENNE séance connue — la profondeur réelle de l'historique. */
   premiereSeance?: string | null;
-  /** Les séances des dix dernières semaines (`volumePourLaCarte`) ; vide en panne : on relit `workouts`. */
+  /** Les séances des dix dernières semaines (`volumePourLaCarte`) ; vide en panne, ou sans activité depuis : on relit `workouts`. */
   volumeHistory?: { date: string; sport?: string | null; distance_km: number | null }[];
+  /** Le volume démontré sur six mois (`volumeDemontre`), le même que sur la fiche. */
+  volumeDemontreKm?: number | null;
   /** Un an de charge et la séance d'avant (date + TSS), chargé à part. Le modèle CTL/ATL a une constante de
    *  42 jours : nourri de 40 activités il ne converge pas, et l'amorce reste visible
    *  dans le chiffre affiché. Voir `computeLoad` dans TaperingWidget. */
@@ -229,7 +231,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
+export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -544,7 +546,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   const forme = computeForme(workouts, currentVma ?? 0, disc.recovery, disc.consistency,
     objective ? { distanceKm: objective.distanceKm ?? null, targetSeconds: objective.targetSeconds ?? null } : null, jour);
   // La référence de la barre de volume (voir la carte) : cible du coach, sinon capacité démontrée.
-  const refVolume: number | null = cibleVolumeKm != null && cibleVolumeKm > 0 ? cibleVolumeKm : forme.cibleVolumeKm;
+  const refVolume: number | null = cibleVolumeKm != null && cibleVolumeKm > 0 ? cibleVolumeKm : volumeDemontreKm ?? forme.cibleVolumeKm;
   /**
    * LE PLUS HAUT ET LE PLUS BAS DES QUATRE COMPOSANTES.
    *

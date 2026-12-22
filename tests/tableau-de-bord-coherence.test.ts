@@ -404,7 +404,7 @@ console.log("\nRELECTURE COMPLÈTE — TABLEAU DE BORD");
 test("la date de course vient de l'objectif ; le volume se mesure à la cible du coach", () => {
   assert.match(BENTO, /const raceDate = objective\?\.raceDate \?\? \(plan as/, "l'affûtage relit de nouveau l'ancienne table training_plans d'abord");
   assert.doesNotMatch(BENTO, /weeklyKm \/ 60\)/, "la barre de volume se mesure de nouveau à 60 km écrits en dur");
-  assert.match(BENTO, /const refVolume: number \| null = cibleVolumeKm != null && cibleVolumeKm > 0 \? cibleVolumeKm : forme\.cibleVolumeKm;/);
+  assert.match(BENTO, /const refVolume: number \| null = cibleVolumeKm != null && cibleVolumeKm > 0 \? cibleVolumeKm : volumeDemontreKm \?\? forme\.cibleVolumeKm;/);
   assert.match(BENTO, /\{refVolume != null && refVolume > 0 && \(/, "une barre de progression s'affiche sans référence");
   assert.match(PAGE, /cibleVolumeKm=\{typeof \(etatCoach as \{ targetKm\?: unknown \} \| null\)\?\.targetKm === "number"/);
   assert.match(BENTO, /Math\.abs\(volumeDelta\) >= 0\.5/, "« ↑ 0 km » peut de nouveau s'afficher");

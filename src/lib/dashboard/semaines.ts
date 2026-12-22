@@ -3,6 +3,7 @@
  * (04/10/2026). Sorti de `BentoDashboard` pour que la page affiche les mêmes barres.
  */
 import { isRun } from "@/lib/intervals/sport";
+import { demonstratedWeeklyKm } from "@/lib/running/volume";
 import { ageJours } from "./fenetre";
 
 export type SeanceKm = { date: string; sport?: string | null; distance_km?: number | null };
@@ -34,4 +35,11 @@ export function volumePourLaCarte(seances: readonly SeanceKm[], aujourdhui: stri
   return seances
     .filter((s) => { const age = ageJours(s.date, aujourdhui); return age != null && age >= 0 && age < 70; })
     .map((s) => ({ date: s.date, sport: s.sport ?? null, distance_km: s.distance_km ?? null }));
+}
+
+/** Le volume démontré (26 semaines) au jour de l'athlète : le même sur la carte et sur sa fiche. */
+export function volumeDemontre(seances: readonly SeanceKm[], aujourdhui: string): number | null {
+  return demonstratedWeeklyKm(
+    seances.filter((w) => isRun(w.sport)).map((w) => ({ date: w.date, distance_km: w.distance_km ?? 0 })),
+    Date.parse(`${aujourdhui}T12:00:00Z`));
 }

@@ -167,7 +167,7 @@ async function main() {
     { id: `c${a}`, date: ilYa(a), type: "easy", sport: "run", distance_km: km(a), duration_seconds: km(a) * 330, avg_hr: 135, max_hr: 160, tss: 60 },
     ...Array.from({ length: autres }, (_, k) => ({ id: `v${a}-${k}`, date: ilYa(a), type: "easy", sport: "ride", distance_km: 25, duration_seconds: 3600, avg_hr: 110, max_hr: 130, tss: 0 })),
   ]);
-  const lu = (r: Awaited<ReturnType<typeof coach>>) => ({ semaine: r.ctx.volume.weekKm, vise: r.ctx.volume.targetKm });
+  const lu = (r: Awaited<ReturnType<typeof coach>>) => ({ semaine: r.ctx.volume.weekKm, moyenne4: r.ctx.volume.avg4wkKm, vise: r.ctx.volume.targetKm });
   await test("volume habituel : avec du vélo chaque jour, le coach vise les mêmes kilomètres que sans", async () => {
     assert.equal(lu(await coach(courant((a) => (a < 28 ? 6 : 10), 1))).semaine, 42, "la semaine courue, en valeur absolue");
     for (const [nom, km] of [["volume baissé", (a: number) => (a < 28 ? 6 : 10)], ["volume monté", (a: number) => (a < 28 ? 10 : 6)], ["trois semaines allégées", (a: number) => (a < 21 ? 5 : 11)]] as const) {
