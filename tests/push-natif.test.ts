@@ -443,7 +443,7 @@ async function main() {
     const appel = src.slice(src.indexOf("await envoyerPush("), src.indexOf("}).catch(", src.indexOf("await envoyerPush(")));
     assert.ok(appel.length > 0, "l'envoi de la notification a disparu de planReady");
     assert.doesNotMatch(appel, /firstName|email/, "la notification reprend un prénom tiré de l'adresse");
-    assert.match(appel, /body: prenomProfil \? `\$\{prenomProfil\}, ta séance du jour t'attend\.` : "Ta séance du jour t'attend\.",/);
+    assert.match(appel, /body: corpsPlanPret\(lang, prenomProfil\),/);
     assert.match(src, /const prenomProfil = String\(p\.full_name \?\? ""\)\.trim\(\)\.split\(\/\\s\+\/\)\[0\];/, "le prénom de la notification ne vient plus du seul profil");
   });
 

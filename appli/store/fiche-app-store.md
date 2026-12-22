@@ -2,11 +2,9 @@
 
 Brouillon du 02/12/2026, relu le 03/12/2026 contre les pages officielles d'Apple (règles de
 validation, aide d'App Store Connect, inscription au programme, abonnements) et de RevenueCat.
-**Dernière revue : 18/12/2026**, contre le code de la branche `fix/appstore-18-12` (notes
-d'examen, confidentialité, compte de démonstration, ce qui reste à faire). Repère utilisé
-ci-dessous : « en ligne » = présent sur `main` et servi par pacevo.fr (commit servi `716d8558`,
-lu dans `pacevo.fr/version.json` le 18/12/2026) ; « prêt, pas encore en ligne » = présent
-seulement sur la branche `fix/appstore-18-12`.
+**Dernière revue : 22/12/2026** (audit complet avant l'inscription, branche
+`feat/appstore-ecran-verrouille`) : ce qui est daté du 22/12/2026 n'est ni fusionné ni en ligne ; le
+reste l'est (production `5d54fdb3`, lue dans `pacevo.fr/version.json` le 22/12/2026).
 **Rien n'est saisi chez Apple** : le compte développeur n'existe pas encore. Ce fichier prépare
 ce qu'il faudra coller dans App Store Connect, et note ce qui reste à trancher. Chaque texte est
 donné avec la limite d'Apple.
@@ -39,8 +37,8 @@ ceux du code : garder la forme des titres « #### Nom (≤ 30) » suivis de leur
    d'examen d'Apple (« Meet with Apple », les mardis et jeudis) : un avis, pas une approbation.
 
    **Choix du 03/12/2026 : la troisième voie.** Compte de particulier, au nom de l'éditeur de la
-   micro-entreprise. Avant la première soumission, rendez-vous « Meet with Apple » pour poser la
-   question : une appli de coaching sportif qui demande la fréquence cardiaque doit-elle venir
+   micro-entreprise. Le rendez-vous « Meet with Apple » est FACULTATIF (22/12/2026) : on soumet
+   directement, et il ne sert qu'en cas de refus. La question à y poser : une appli de coaching sportif qui demande la fréquence cardiaque doit-elle venir
    d'une société ? Une société ne se crée que si Apple l'exige (réponse au rendez-vous ou refus
    pour ce motif) ; le compte est alors converti en organisation, l'appli et ses abonnés restent.
    À prévoir quand même : sur la fiche, le nom légal de l'éditeur s'affiche comme vendeur, et le
@@ -75,13 +73,11 @@ ceux du code : garder la forme des titres « #### Nom (≤ 30) » suivis de leur
    boutons : l'examinateur ne pourrait pas essayer l'achat, et Apple n'approuve pas un
    abonnement qu'il n'a pas pu acheter. Les abonnements partent d'ailleurs avec la version 1.0,
    dans la même soumission (section 6). TestFlight, lui, peut commencer avant.
-7. **Les marques citées dans la description.** Elle nomme intervals.icu, Garmin, Suunto et
-   COROS pour dire quelles montres marchent. La page d'aide d'Apple sur la règle 4.1 (copies et
-   usurpations) demande de ne faire référence, dans aucun champ de la fiche, au nom d'une appli
-   connue ni à une marque déposée ; une mention de compatibilité est courante, mais rien n'en
-   garantit l'acceptation. Sans risque : remplacer la ligne par « Tes séances envoyées sur ta
-   montre de sport, avec leurs cibles d'allure. » (en anglais : « Your sessions sent to your
-   sports watch, with their pace targets. »). Les mots-clés ne nomment aucune marque.
+7. **Les marques dans la description : tranché le 22/12/2026, aucune marque
+   de montre.** Seul intervals.icu est nommé : le compte est obligatoire, le taire serait trompeur (2.3). La page d'aide d'Apple
+   sur la règle 4.1 (copies et usurpations) demande de ne citer, dans aucun champ de la fiche, ni
+   une appli connue ni une marque déposée. Les cinq descriptions disent « ta montre de sport ».
+   Les mots-clés ne nomment aucune marque.
 
 ## 2. Identité de l'app
 
@@ -144,12 +140,12 @@ GRATUIT, SANS LIMITE DE DURÉE
 • Il tient compte de ce que tu déclares : tes disponibilités, ton test VMA, une douleur, ton ressenti après une séance.
 • Ton historique, tes records, tes séries et tes trophées.
 • La carte et des dizaines de milliers de parcours en France, pour la course, le trail et la randonnée.
-• L'enregistrement de tes sorties au GPS, même écran verrouillé, téléphone en poche.
+• L'enregistrement de tes sorties au GPS, avec la durée, la distance et l'allure en direct sur l'écran verrouillé.
 
 AVEC UN ABONNEMENT (STARTER OU PREMIUM)
 • Le plan adaptatif : il lit tes séances réelles, ta fréquence cardiaque, ta charge et ton sommeil, et se recalcule après chaque sortie, avec une notification quand le nouveau plan est prêt.
-• Tes séances envoyées sur ta montre, avec leurs cibles d'allure. Montres reliées par intervals.icu : Garmin, Suunto, COROS.
-• L'analyse de chaque séance : ce qui était prévu, ce que tu as fait.
+• Tes séances envoyées sur ta montre de sport compatible (compte intervals.icu gratuit nécessaire), avec leurs cibles d'allure.
+• L'analyse de tes séances (avec ton accord pour les textes rédigés par IA) : ce qui était prévu, ce que tu as fait.
 • Premium : l'analyse complète (variabilité cardiaque, dérive, foulée), le bilan de la semaine, un avis sur ton plan appliqué en un geste et le pack du jour de course (chrono réaliste, tableau de marche, ravitaillement).
 
 Sept jours d'essai des fonctions Premium à la création du compte, sans carte bancaire.
@@ -163,12 +159,12 @@ Conditions d'utilisation : https://pacevo.fr/terms
 Politique de confidentialité : https://pacevo.fr/confidentialite
 ```
 
-⚠️ « même écran verrouillé » et « une notification quand le nouveau plan est prêt » (ajoutés le
+⚠️ « en direct sur l'écran verrouillé » (22/12/2026, essai 17) et « une notification quand le nouveau plan est prêt » (ajoutés le
 03/12/2026, dans les cinq langues) sont vrais dans le code (relu le 18/12/2026 : GPS par
 `startRunTracking` et le mode d'arrière-plan `location` avec la seule autorisation « Pendant
 l'utilisation » ; notification « plan prêt » par `src/lib/push/apns.ts`, envoyée seulement si
 « Conseils du coach IA » est allumé dans le profil). Personne ne les a encore vus marcher sur un
-iPhone : **à vérifier aux essais 15 et 16** de `appli/README.md`, et à retirer des cinq
+iPhone : **à vérifier aux essais 15 à 17** de `appli/README.md`, et à retirer des cinq
 descriptions s'ils ne marchent pas. Une description qui promet ce que l'appli ne fait pas est
 refusée (règle 2.3, métadonnées exactes).
 
@@ -220,12 +216,12 @@ FREE, WITH NO TIME LIMIT
 • It takes into account what you tell it: your availability, your fitness test, any pain, how a session felt.
 • Your history, your personal bests, your streaks and your trophies.
 • The map and tens of thousands of routes in France, for running, trail running and hiking.
-• GPS recording of your runs, even with the screen locked and the phone in your pocket.
+• GPS recording of your runs, with time, distance and pace live on the Lock Screen.
 
 WITH A SUBSCRIPTION (STARTER OR PREMIUM)
 • The adaptive plan: it reads your actual sessions, your heart rate, your training load and your sleep, and recalculates after every run, with a notification when the new plan is ready.
-• Your sessions sent to your watch, with their pace targets. Watches connected through intervals.icu: Garmin, Suunto, COROS.
-• An analysis of every session: what was planned, what you did.
+• Your sessions sent to your compatible sports watch (free intervals.icu account needed), with their pace targets.
+• An analysis of your sessions (with your consent to AI-written texts): what was planned, what you did.
 • Premium: the full analysis (heart rate variability, cardiac drift, running form), the weekly review, advice on your plan applied in one tap and the race-day pack (realistic finish time, pacing chart, fuelling).
 
 A seven-day trial of the Premium features when you create your account, with no payment card.
@@ -275,12 +271,12 @@ KOSTENLOS, OHNE ZEITLIMIT
 • Er berücksichtigt, was du angibst: deine verfügbare Zeit, deinen Leistungstest, Schmerzen, wie sich eine Einheit angefühlt hat.
 • Dein Verlauf, deine Bestzeiten, deine Serien und deine Trophäen.
 • Die Karte und Zehntausende Strecken in Frankreich, für Laufen, Trailrunning und Wandern.
-• GPS-Aufzeichnung deiner Läufe, auch bei gesperrtem Bildschirm und mit dem Telefon in der Tasche.
+• GPS-Aufzeichnung deiner Läufe, mit Zeit, Distanz und Tempo live auf dem Sperrbildschirm.
 
 MIT EINEM ABO (STARTER ODER PREMIUM)
 • Der adaptive Plan: Er liest deine tatsächlichen Einheiten, deine Herzfrequenz, deine Belastung und deinen Schlaf und berechnet sich nach jedem Lauf neu, mit einer Mitteilung, sobald der neue Plan bereit ist.
-• Deine Einheiten auf deiner Uhr, mit ihren Tempovorgaben. Über intervals.icu verbundene Uhren: Garmin, Suunto, COROS.
-• Die Analyse jeder Einheit: was geplant war und was du gemacht hast.
+• Deine Einheiten auf deiner kompatiblen Sportuhr (kostenloses intervals.icu-Konto nötig), mit ihren Tempovorgaben.
+• Die Analyse deiner Einheiten (mit deiner Zustimmung zu KI-Texten): was geplant war und was du gemacht hast.
 • Premium: die vollständige Analyse (Herzfrequenzvariabilität, kardiale Drift, Laufstil), der Wochenrückblick, ein Rat zu deinem Plan, mit einem Fingertipp übernommen, und das Paket für den Wettkampftag (realistische Zielzeit, Zwischenzeitentabelle, Verpflegung).
 
 Sieben Tage lang die Premium-Funktionen testen, ab der Erstellung des Kontos, ohne Kreditkarte.
@@ -330,12 +326,12 @@ GRATIS, SIN LÍMITE DE TIEMPO
 • Tiene en cuenta lo que le indicas: tu disponibilidad, tu test de forma, un dolor, cómo te sentiste en una sesión.
 • Tu historial, tus récords, tus rachas y tus trofeos.
 • El mapa y decenas de miles de rutas en Francia, para correr, hacer trail y senderismo.
-• La grabación de tus salidas por GPS, incluso con la pantalla bloqueada y el teléfono en el bolsillo.
+• La grabación de tus salidas por GPS, con el tiempo, la distancia y el ritmo en directo en la pantalla bloqueada.
 
 CON UNA SUSCRIPCIÓN (STARTER O PREMIUM)
 • El plan adaptativo: lee tus sesiones reales, tu frecuencia cardiaca, tu carga y tu sueño, y se recalcula después de cada salida, con una notificación cuando el nuevo plan está listo.
-• Tus sesiones enviadas a tu reloj, con sus objetivos de ritmo. Relojes conectados mediante intervals.icu: Garmin, Suunto, COROS.
-• El análisis de cada sesión: lo que estaba previsto y lo que hiciste.
+• Tus sesiones enviadas a tu reloj deportivo compatible (requiere una cuenta gratuita de intervals.icu), con sus objetivos de ritmo.
+• El análisis de tus sesiones (con tu acuerdo para los textos redactados por IA): lo que estaba previsto y lo que hiciste.
 • Premium: el análisis completo (variabilidad de la frecuencia cardiaca, deriva cardiaca, técnica de carrera), el balance de la semana, un consejo sobre tu plan aplicado con un toque y el pack del día de carrera (marca realista, tabla de tiempos de paso, avituallamiento).
 
 Siete días de prueba de las funciones Premium al crear tu cuenta, sin tarjeta de pago.
@@ -385,12 +381,12 @@ GRÁTIS, SEM LIMITE DE TEMPO
 • Tem em conta o que indicas: a tua disponibilidade, o teu teste de forma, uma dor, como te sentiste num treino.
 • O teu histórico, os teus recordes, as tuas séries e os teus troféus.
 • O mapa e dezenas de milhares de percursos em França, para corrida, trail e caminhada.
-• O registo dos teus treinos por GPS, mesmo com o ecrã bloqueado e o telemóvel no bolso.
+• O registo dos teus treinos por GPS, com o tempo, a distância e o ritmo em direto no ecrã bloqueado.
 
 COM UMA SUBSCRIÇÃO (STARTER OU PREMIUM)
 • O plano adaptativo: lê os teus treinos reais, a tua frequência cardíaca, a tua carga e o teu sono, e recalcula-se depois de cada treino, com uma notificação quando o novo plano está pronto.
-• Os teus treinos enviados para o teu relógio, com os seus objetivos de ritmo. Relógios ligados através do intervals.icu: Garmin, Suunto, COROS.
-• A análise de cada treino: o que estava previsto e o que fizeste.
+• Os teus treinos enviados para o teu relógio desportivo compatível (é precisa uma conta gratuita do intervals.icu), com os seus objetivos de ritmo.
+• A análise dos teus treinos (com o teu acordo para os textos redigidos por IA): o que estava previsto e o que fizeste.
 • Premium: a análise completa (variabilidade da frequência cardíaca, deriva cardíaca, técnica de corrida), o balanço da semana, um conselho sobre o teu plano aplicado com um toque e o pack do dia da prova (tempo realista, tabela de ritmos, abastecimento).
 
 Sete dias de teste das funções Premium ao criar a tua conta, sem cartão de pagamento.
@@ -437,7 +433,7 @@ prix :
 Comment les prendre sans Mac : le contrôle du flux GitHub lance déjà l'appli dans un simulateur
 d'iPhone et garde ses captures ; la machine macOS de GitHub a les simulateurs des deux tailles
 (iPhone 17 Pro pour l'écran moyen, iPhone 17 Pro Max pour le grand). Il faudra lui apprendre à se
-connecter au compte de démonstration et à ouvrir ces six écrans. Pas fait.
+connecter au compte Premium des captures (section 5) et à ouvrir ces six écrans. Pas fait.
 
 Une capture ne montre jamais un prix (règle 2.3.7 ; il varie d'ailleurs selon le pays), ni un
 écran que l'abonnement seul ouvre sans le dire (règle 2.3.2), ni les données d'une personne
@@ -468,12 +464,10 @@ créer chaque abonnement à l'intérieur du groupe.
 - Les prix du site viennent de `src/lib/billing/prix.ts`. Ceux d'Apple se choisissent dans sa
   grille : prendre le même montant quand il existe, sinon le plus proche, et le noter ici.
   Dans l'appli, la page des formules affiche le prix que le store renvoie, jamais celui du site.
-  Garder entre l'annuel et le mensuel le même rapport que sur le site : le sélecteur
-  Mensuel / Annuel de cette page affiche « jusqu'à N mois offerts », calculé sur les prix du
-  site (`MOIS_OFFERTS_MAX`), pas sur ceux du store.
+  Garder entre l'annuel et le mensuel le même rapport que sur le site. La mention « jusqu'à N mois
+  offerts », calculée sur les prix du site, est masquée dans l'appli.
 - Apple veut que le montant facturé soit l'élément de prix le plus visible de l'écran d'achat :
-  c'est le cas, le grand chiffre de la carte est le prix du store pour la période choisie ; la
-  mention « jusqu'à N mois offerts » reste en petit.
+  c'est le cas, le grand chiffre de la carte est le prix du store pour la période choisie.
 - **Double abonnement : gardé des deux côtés** (03/12/2026, règle 3.1.2(b)). Le paiement du site
   refuse un second abonnement à un compte qui en a déjà un, pris sur le site, dans l'appli ou
   offert (`/api/stripe/checkout`, réponse 409, avant toute écriture chez Stripe). Dans l'appli,
@@ -576,8 +570,7 @@ Brouillon tiré de la politique de confidentialité du site (`src/app/legalI18n.
 relue le 18/12/2026) et du code. À relire ligne par ligne dans le formulaire d'Apple, dont les
 catégories ne recoupent pas exactement les nôtres. Les réponses couvrent aussi ce que collectent
 les services intégrés (RevenueCat). **Le formulaire d'App Store Connect et le manifeste de
-l'appli (`appli/ios/App/App/PrivacyInfo.xcprivacy`, prêt, pas encore en ligne : branche
-`fix/appstore-18-12`) doivent dire la même chose** : chaque ligne du tableau ci-dessous a son
+l'appli (`appli/ios/App/App/PrivacyInfo.xcprivacy`) doivent dire la même chose** : chaque ligne du tableau ci-dessous a son
 type dans le manifeste, lié au compte, sans suivi, avec les mêmes finalités
 (`tests/appli-native.test.ts` le vérifie). Une ligne ajoutée ici s'ajoute au manifeste, et
 inversement.
@@ -589,19 +582,20 @@ d'audience est faite maison, sans cookie.
 
 | Catégorie d'Apple | Ce que Pacevo collecte | Liée au compte | Finalité |
 |---|---|---|---|
-| Coordonnées : nom, adresse e-mail | Compte | oui | Fonctionnement de l'app |
+| Coordonnées : nom | Prénom ou pseudo du compte | oui | Fonctionnement de l'app |
+| Coordonnées : adresse e-mail | Compte ; lettre et annonces de Pacevo à qui s'y inscrit | oui | Fonctionnement de l'app et Publicité ou marketing du développeur |
 | Santé et forme : santé | FC de repos et max, VFC, sommeil, poids et pesées, bilan du matin (fatigue, jambes, stress), douleurs déclarées et leur évolution, consignes du kiné et note santé, questionnaire d'aptitude ; **phase du cycle menstruel** si la synchro du cycle est activée (`is_female_cycle_sync`) ; **objectifs du mode poids** s'il est activé (poids visé, calories et protéines calculées) | oui | Fonctionnement de l'app |
 | Santé et forme : forme | Séances (distance, durée, allure, dénivelé, cadence, puissance), ressenti après une séance, tests de lactate saisis | oui | Fonctionnement de l'app |
 | Position : position précise | Tracé GPS d'une sortie enregistrée au téléphone (y compris écran verrouillé, avec la seule autorisation « Pendant l'utilisation ») ; point de départ de la dernière sortie importée, gardé au profil pour la météo du plan et les courses « autour de moi » ; **suivi en direct** si le coureur le partage : sa position part en temps réel, par Supabase Realtime, à **toute personne qui a le lien** (le canal ne la garde pas et se ferme à l'arrêt du partage) | oui | Fonctionnement de l'app |
-| Position : position approximative | (1) Position arrondie au centième de degré (environ 1 km) envoyée pour la météo (`/api/meteo`, puis MET Norway) et pour trier les parcours (`/api/parcours?near=`), non conservée par Pacevo ; et, par le serveur, à l'API Géo de l'État pour le nom de la commune. (2) Pays déduit de l'adresse IP pour la mesure d'audience (`src/app/api/visite/route.ts`), enregistré avec le pseudonyme du compte connecté : c'est lui qui rend la ligne « liée » | oui | Fonctionnement de l'app et Statistiques |
+| Position : position approximative | (1) Position arrondie au centième de degré (environ 1 km) envoyée pour la météo (`/api/meteo`, puis MET Norway) et pour trier les parcours (`/api/parcours?near=`), non conservée par Pacevo ; et, par le serveur, à l'API Géo de l'État pour le nom de la commune. La mesure d'audience (et son pays déduit de l'adresse IP) ne tourne pas dans l'appli depuis le 22/12/2026 | oui | Fonctionnement de l'app |
 | Informations sensibles | Antécédents déclarés au questionnaire d'aptitude (cardiaques, grossesse, mort subite dans la famille) | oui | Fonctionnement de l'app |
 | Contacts | Contact d'urgence facultatif (nom, téléphone d'un tiers). La recherche d'amis par le carnet d'adresses n'existe pas sur iPhone : elle passe par le sélecteur de contacts du navigateur, absent de Safari (le site le dit, `AjouterAmis.tsx`) ; la fiche Google Play, elle, la déclare | oui | Fonctionnement de l'app |
 | Contenu utilisateur : photos | Photo de profil, photos de séance et de publication, pièces jointes des messages | oui | Fonctionnement de l'app |
 | Contenu utilisateur : assistance | Questions posées à l'assistant d'aide | oui | Fonctionnement de l'app |
-| Contenu utilisateur : autre | Messages, publications, commentaires, avis, parcours partagés, signalements | oui | Fonctionnement de l'app |
+| Contenu utilisateur : e-mails ou SMS (« Emails or Text Messages ») | Messages privés entre coureurs | oui | Fonctionnement de l'app |
+| Contenu utilisateur : autre | Publications, commentaires, avis, parcours partagés, signalements | oui | Fonctionnement de l'app |
 | Identifiants : identifiant d'utilisateur | Identifiant du compte, transmis aussi à RevenueCat pour rattacher les achats | oui | Fonctionnement de l'app et Statistiques (« Analytics ») |
 | Achats : historique d'achats | Formule d'abonnement en cours ; l'historique d'achats de l'appli est tenu par RevenueCat (et Apple), Pacevo ne garde que la formule | oui | Fonctionnement de l'app et Statistiques (« Analytics » : RevenueCat demande de cocher les deux) |
-| Données d'utilisation : interactions | Pages consultées, langue, type d'appareil, page de provenance. Pour un compte connecté, la mesure retient un pseudonyme stable tiré de l'identifiant du compte (`src/lib/visites/empreinte.ts`) : la donnée est donc liée | oui | Statistiques |
 | Diagnostic : autres données de diagnostic | Journal d'erreurs du serveur (`error_logs`), rapports d'erreur du navigateur (`/api/log-error`) et de la CSP, rattachés au compte quand l'erreur le concerne | oui | Fonctionnement de l'app |
 | Autres données | Âge, sexe, taille, chaussures, objectifs de course, records déclarés, PPS | oui | Fonctionnement de l'app |
 
@@ -623,7 +617,7 @@ page publique de suppression du compte, `https://pacevo.fr/suppression-compte` ;
 puce météo demandée par le serveur à l'API Découpage administratif de l'État (DINUM), sans
 adresse IP ni identifiant (`src/lib/geo/commune.ts`), BigDataCloud n'étant plus appelé.
 
-**Prêt, pas encore en ligne (branche `fix/appstore-18-12`)** : le manifeste de confidentialité ;
+**En ligne (branche `fix/appstore-18-12`, fusionnée)** : le manifeste de confidentialité ;
 la demande d'effacement du client RevenueCat à la suppression du compte ; la politique complétée
 (parcours gardés dans le navigateur, suivi en direct décrit exactement).
 
@@ -690,28 +684,28 @@ BUSINESS MODEL
 Free tier with no time limit; two auto-renewable subscriptions (Starter, Premium) add the adaptive plan, sessions sent to a watch and session analyses.
 
 DEMO ACCOUNT
-Credentials are in the sign-in fields; no expiry, no one-time code. Free tier, trial over, with training history, a target race and a current plan (no watch needed). The optional "AI-written texts" consent is given and "AI coach tips" is on in Profile.
+Account A (sign-in fields): free tier, trial over, to test the purchase. Account B: Premium already on, to see every paid feature: [e-mail and password of B]. Both have training history, a target race and a current plan; no watch, no expiry, no one-time code.
 
 NATIVE FEATURES
-In-app purchase (StoreKit/RevenueCat); "plan ready" push notification (More > Settings > Notifications > Enable; sent to subscribers with "AI coach tips" on, after a new watch session is synced); GPS recording that continues with the screen locked; share sheet for exports; offline screen; swipe-back gesture.
+Start a run (Record > Start) and lock the phone: a Live Activity shows time, distance and pace on the Lock Screen and in the Dynamic Island and GPS keeps recording. Also: maps and pages kept offline, in-app purchase (StoreKit/RevenueCat), share sheet. Push notifications (More > Settings > Notifications > Enable, plus "AI coach tips" in Profile): plan ready, today's session changed, training load rising too fast; for subscribers, after a new watch session, so not on the demo accounts.
 
 BACKGROUND LOCATION
 Only during a run the user starts (Record > Start), stopped with it; the blue location indicator shows. Only "While Using" permission is requested, never "Always".
 
 SUBSCRIPTIONS
-More > Profile > Subscription tab > "See the plans". "Restore purchases" and links to the terms and privacy policy are under the plans. Auto-renewal; cancel at least 24 hours before the end of the period in Apple account settings. Every new account gets 7 days of Premium features at sign-up, granted by our server without any purchase and unrelated to App Store subscriptions; nothing is charged after. A website subscription also unlocks the app, and is not offered a second purchase.
+More > Profile > Subscription tab > "See the plans". "Restore purchases" and links to the terms and privacy policy are under the plans. Auto-renewal; cancel at least 24 hours before the end of the period in Apple account settings. Every new account gets 7 days of Premium features, granted by our server without any purchase; nothing is charged after. A website subscription also unlocks the app; no second purchase is offered.
 
 ACCOUNT DELETION
-More > "Delete my account" opens Settings > Account, "Danger zone": type DELETE (SUPPRIMER in French), then "Delete permanently". It erases the account, profile, activities, health data, posts, photos and messages; copies of messages already sent stay with their recipients. We also ask RevenueCat to delete its customer record. An in-app subscription does not stop with the account: the screen says so, with a link to Apple's subscription settings. Public page: pacevo.fr/suppression-compte
+More > "Delete my account" opens Settings > Account, "Danger zone": type DELETE, then "Delete permanently". Also possible from the consent and questionnaire screens, before sign-up is finished. It erases account, activities, health data, posts, photos and messages; messages already sent stay with their recipients. The screen links to Apple's subscription settings. Public page: pacevo.fr/suppression-compte
 
 USER-GENERATED CONTENT
-A profanity filter checks posts, comments, reviews, messages, clubs, challenges and profile names and bios before saving. "Report" is on profiles (also in leagues), messages, posts, comments, shared sessions, photos, clubs, challenges and reviews; "Block" on profiles and in messages. Each report is e-mailed to the publisher, who removes the content and suspends the author. Contact: contact@pacevo.fr
+Terms, section 12: zero tolerance for abusive content. A filter checks texts before saving; photos are not checked automatically but can be reported. "Report" is on every profile, message, post, comment, photo and review; "Block" on profiles and in messages. Reports are e-mailed to the publisher, who removes content and suspends authors. Contact: contact@pacevo.fr
 
 HEALTH AND AI
 Not a medical device; no diagnosis, no promise to prevent injury. The plan is computed by fixed rules, without AI. Health data processing needs a required, unticked consent. AI texts (session analysis, weekly review, advice, chat) use Google Gemini only after a separate, optional consent ("AI-written texts", Settings > Account) that names Gemini; without it no personal data is sent. They are labelled and can be reported. Health data is never used for ads or to train AI.
 
 EXTERNAL SERVICES
-Supabase (database, sign-in, live tracking), Vercel (hosting), RevenueCat, Apple (APNs), Google Gemini (with consent), intervals.icu (watch data, OAuth), Resend (e-mail), MET Norway (weather), French Geo API (town name), maps/routing: IGN, OpenStreetMap, OpenFreeMap, MapTiler, OpenTopoMap, FOSSGIS (full list: pacevo.fr/confidentialite), Cloudflare Turnstile (anti-bot). No HealthKit.
+Supabase, Vercel, RevenueCat, Apple (APNs), Google Gemini (with consent), intervals.icu (watch data), Resend (e-mail), MET Norway (weather), IGN and OpenStreetMap-based maps, Cloudflare Turnstile (anti-bot). Full list: pacevo.fr/confidentialite. No HealthKit.
 
 FIRST LAUNCH
 A new account without a measured vVO2max first gets one session: a 6-minute test. On Home, the "First step" card: enter the distance run in 6 minutes (metres), or "I already know my vVO2max", then "Unlock my plan".
@@ -730,14 +724,14 @@ DEVICES TESTED
 - remplacer les crochets de « DEVICES TESTED » par les appareils et les versions d'iOS
   réellement essayés par TestFlight : **à compléter par Cyprien après les essais**, rien n'a
   encore tourné sur un iPhone ;
+- remplir le compte B entre crochets dans App Store Connect seulement, **jamais ici** : le dépôt est
+  public ;
 - ne garder « Cloudflare Turnstile (anti-bot) » que si `TURNSTILE_SECRET_KEY` (et la clé du site)
   sont posées sur Vercel : sans elles le contrôle est en sommeil (`src/lib/auth/turnstile.ts`) ;
 - « Health data is never used … to train AI » : vrai pour Pacevo, à confirmer pour Google tant
   que Gemini est sur l'offre gratuite (section 13, liste de Cyprien, point 2) ;
-- relire les passages qui reposent sur la branche `fix/appstore-18-12` (prête, pas encore en
-  ligne) : l'entrée « Supprimer mon compte » du menu Plus, la demande d'effacement à RevenueCat,
-  « Signaler » sur les séances, photos, commentaires et avis, « Bloquer » dans la messagerie, le
-  retrait et la suspension par l'éditeur, « Pendant l'utilisation » seulement. Les types de
+- mettre d'abord en ligne la branche du 22/12/2026 (écran verrouillé, article 12 des conditions,
+  suppression du compte dès l'inscription) : les notes la décrivent. Les types de
   signalement « séance », « photo » et « avis » exigent la migration
   `supabase/migrations/059_signalements_seance_photo_avis.sql` (d'ici là, ils sont rangés sous le
   profil de l'auteur, `src/lib/moderation/signaler.ts`).
@@ -755,26 +749,28 @@ de suppression de compte sur un iPhone avant l'envoi, et corriger ici ce qui dif
 ## 10. Le compte de démonstration
 
 Apple n'a ni montre ni historique. Sans compte déjà rempli, l'examinateur voit une appli vide et
-la refuse (règle 2.1). Il faut un compte :
+la refuse (règle 2.1). Il faut **deux comptes** (22/12/2026) : un compte gratuit ne montre pas les
+fonctions payantes, un compte Premium n'affiche pas l'écran d'achat.
 
-- créé avec une adresse dédiée, accord santé enregistré, questionnaire terminé, VMA mesurée
-  (sinon le plan ne propose que le test de 6 min) ;
-- avec plusieurs semaines de séances, une course objectif et un plan en cours ;
-- avec l'**accord « Textes rédigés par IA » accepté** (Paramètres › Compte) et l'interrupteur
-  **« Conseils du coach IA » allumé** dans son profil : les notes d'examen le disent, et sans cet
-  interrupteur aucune notification « plan prêt » ne part (section 12, ligne 4.5.4). Elle ne part
-  de toute façon qu'à un abonné, après une séance nouvelle venue de la montre ;
-- **au palier gratuit, essai terminé** : l'examinateur doit pouvoir essayer l'achat (en bac à
-  sable, sans argent réel) et voir l'accès s'ouvrir. Un compte déjà Premium n'affiche pas le
-  bouton qui mène à l'écran d'achat ;
-- dont les identifiants restent valides pendant tout l'examen, sans expiration ni code à usage
-  unique (Apple le demande ; s'il en fallait un, le donner d'avance dans les notes) ;
-- qui ne contient les données de personne d'autre.
+- **Compte A, gratuit, essai terminé** : celui des champs de connexion. L'examinateur y essaie
+  l'achat (en bac à sable, sans argent réel) et voit l'accès s'ouvrir.
+- **Compte B, Premium** : donné dans les notes, pour voir chaque fonction payante déjà remplie
+  (analyses, bilan de la semaine, pack du jour de course). Accès accordé à la main : sa page des
+  formules ne propose alors que « Gérer mes abonnements », vide chez Apple. L'achat s'essaie sur A.
+
+Les deux :
+- adresse dédiée, accord santé enregistré, questionnaire terminé, VMA mesurée (sinon le plan ne
+  propose que le test de 6 min) ;
+- plusieurs semaines de séances, une course objectif et un plan en cours ;
+- **accord « Textes rédigés par IA » accepté** (Paramètres › Compte) et interrupteur **« Conseils
+  du coach IA » allumé** : sans lui aucune notification du coach ne part (section 12, ligne 4.5.4) ;
+- identifiants valides pendant tout l'examen, sans expiration ni code à usage unique ;
+- les données de personne d'autre.
 
 Pas fait. La façon la plus simple reste à choisir : un compte relié à une vraie montre, ou des
 séances d'exemple posées en base (une écriture en production : avec l'accord explicite de
-Cyprien). Les identifiants se saisissent dans App Store Connect (« Sign-in required »), **jamais
-dans ce fichier public**. Les captures, elles, se prennent sur un autre compte, Premium et relié
+Cyprien). Ceux de A se saisissent dans App Store Connect (« Sign-in required »), ceux de B dans
+les notes, **jamais dans ce fichier public**. Les captures, elles, se prennent sur un autre compte, Premium et relié
 à une montre (section 5).
 
 ## 11. Ce que seul le titulaire du compte peut faire
@@ -787,7 +783,7 @@ commerçant (Admin), abonnements et soumission (Admin ou App Manager). Les libel
 sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 
 1. **Type de compte : particulier** (choix du 03/12/2026, section 1, point 1). Le rendez-vous
-   avec l'équipe d'examen d'Apple se prend avant la première soumission (étape 13).
+   avec l'équipe d'examen d'Apple est facultatif : seulement en cas de refus.
 2. **Trancher le nom et la marque** (section 1).
 3. **Ouvrir le compte Apple Developer** : identifiant Apple protégé par la double
    authentification, inscription comme particulier (99 USD par an), vérification d'identité.
@@ -811,7 +807,8 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
    statut n'est pas vérifié.
 6. **S'inscrire au Small Business Program**, juste après l'accord des apps payantes : 15 % de
    commission au lieu de 26 % dans l'Union européenne et de 30 % ailleurs (section 6).
-7. **Créer l'identifiant `fr.pacevo.app`**, en cochant la capacité **Push Notifications**
+7. **Créer deux identifiants** : `fr.pacevo.app.course`, l'écran verrouillé, sans capacité à cocher
+   (l'envoi peut le créer seul, à vérifier), et `fr.pacevo.app`, en cochant la capacité **Push Notifications**
    (Certificates, Identifiers & Profiles → Identifiers), puis la fiche de l'app (nom, langue
    principale, SKU, type d'accès des utilisateurs). L'identifiant devient définitif au premier
    envoi d'une construction (section 2).
@@ -836,7 +833,7 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
     In-App Purchase.
 12. **Essayer l'appli sur son iPhone, et sur un iPad, par TestFlight**, avec la liste d'essais de
     `appli/README.md`, achat en bac à sable compris.
-13. **Soumettre**, après le rendez-vous avec Apple sur le type de compte (section 1) : textes,
+13. **Soumettre** (le rendez-vous avec Apple est facultatif, section 1) : textes,
     captures, confidentialité, âge, notes, compte de démonstration, contact pour l'examen (nom,
     e-mail, téléphone au format international). La version, le groupe et les quatre abonnements
     vont dans la même soumission : chaque abonnement s'y ajoute par « Add for Review » depuis sa
@@ -847,21 +844,21 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 | Règle d'Apple | Risque | Où on en est |
 |---|---|---|
 | 4.2 (site web empaqueté) | **Le plus sérieux.** Une appli doit dépasser le site réemballé, et Apple ne publie aucun seuil | Branchés dans le code le 03/12/2026, en plus de l'achat intégré, de la feuille de partage et de l'écran hors ligne : les notifications par Apple (APNs) et l'enregistrement GPS qui continue écran verrouillé. L'appli compile et se lance dans le simulateur du contrôle GitHub (au vert depuis le 03/12/2026, dernier contrôle le 17/12/2026), mais rien n'est encore essayé sur un iPhone (essais 15 et 16 de `appli/README.md`), et même ainsi rien ne garantit l'acceptation |
-| 5.1.1(ix) (domaine très réglementé, informations sensibles) | La règle veut qu'une appli d'un domaine très réglementé (la santé est citée) ou qui exige des informations sensibles soit soumise par l'entité juridique qui fournit le service, pas par un développeur individuel ; la page d'Apple sur l'examen en fait un motif de refus courant. Apple ne dit pas si un coach sportif qui demande des données de santé y entre | Compte de particulier : refus possible. La seule voie prévue par Apple est le compte d'organisation (personne morale, numéro D-U-N-S) ; un compte de particulier peut être converti plus tard, à la demande du fondateur de la société. Choix du 03/12/2026 : compte de particulier, et avis d'Apple demandé en rendez-vous avant de soumettre (section 1) |
+| 5.1.1(ix) (domaine très réglementé, informations sensibles) | La règle veut qu'une appli d'un domaine très réglementé (la santé est citée) ou qui exige des informations sensibles soit soumise par l'entité juridique qui fournit le service, pas par un développeur individuel ; la page d'Apple sur l'examen en fait un motif de refus courant. Apple ne dit pas si un coach sportif qui demande des données de santé y entre | Compte de particulier : refus possible. La seule voie prévue par Apple est le compte d'organisation (personne morale, numéro D-U-N-S) ; un compte de particulier peut être converti plus tard, à la demande du fondateur de la société. Choix du 03/12/2026 : compte de particulier ; le rendez-vous avec Apple reste facultatif, en cas de refus (section 1) |
 | 2.5.19 (fonctions cachées, dormantes ou non documentées ; règle du 16/10/2026) | Une fonction masquée à l'examinateur puis allumée depuis le site après l'examen | Ne rien masquer pendant l'examen pour l'activer ensuite. Décrire dans les notes d'examen ce que l'appli sert et, à chaque nouvelle version, les nouveautés notables (règle 2.3.1(a)) |
 | 4.1(c) et 5.2.1 (nom ou marque d'un tiers) | L'autre « PACEVO » peut contester le nom | Marque non déposée. Voir section 1 |
 | 2.1 (app complète) | Appli vide sans compte rempli, bouton qui échoue | Compte de démonstration à préparer (section 10). Le bouton du capteur cardio Bluetooth, qui ne peut pas marcher dans la fenêtre d'une appli, y est masqué (02/12/2026) |
-| 3.1.1 et 3.1.2 (achats, abonnements) | Prix web visible, écran d'achat incomplet | L'appli n'ouvre jamais la vitrine du site. Sa page des formules affiche le prix du store (le plus gros chiffre de l'écran), la durée, le renouvellement automatique, la façon de résilier, « Restaurer mes achats » et les liens vers les conditions et la confidentialité ; son bouton ne promet aucun essai ; les réglages n'y affichent plus les prix du site (corrigé le 02/12/2026). Reste à voir sur un iPhone : cette page garde l'en-tête et le pied de page du site, par lesquels on atteint ses pages publiques |
+| 3.1.1 et 3.1.2 (achats, abonnements) | Prix web visible, écran d'achat incomplet | L'appli n'ouvre jamais la vitrine du site. Sa page des formules affiche le prix du store (le plus gros chiffre de l'écran), la durée, le renouvellement automatique, la façon de résilier, « Restaurer mes achats » et les liens vers les conditions et la confidentialité ; son bouton ne promet aucun essai ; les réglages n'y affichent plus les prix du site (corrigé le 02/12/2026). L'en-tête et le pied de page du site y sont masqués (22/12/2026) ; reste à la voir sur un iPhone |
 | 3.1.1 et 3.1.2(a) (essai offert par le serveur) | Incertain. Les sept jours d'essai sont accordés à la création du compte, sans achat ; la règle 3.1.2(a) prévoit qu'un essai d'abonnement se déclare dans App Store Connect | Rien n'est acheté pendant l'essai et rien n'est prélevé à sa fin : le dire tel quel si la question est posée |
 | 3.1.2(b) (deux variantes du même service) | Payer deux fois : sur le site et dans l'appli | Gardé des deux côtés le 03/12/2026 : le site refuse un second abonnement, l'appli ne propose pas d'achat à un abonné du site, et un achat parti malgré tout est signalé à l'éditeur (section 6) |
 | 2.3.10 (autre plateforme nommée dans l'appli) | Un mot « Android » ou « Google Play » dans l'appli iPhone | La note d'achat et la carte « Résilier mon abonnement » ne donnent que le chemin du store du téléphone, et les badges des boutiques sont masqués dans l'appli (02/12/2026). Le 03/12/2026 : l'aide de l'agenda ne nomme Android qu'à un téléphone Android, et la boutique dit « AMOLED » au lieu d'« Android » pour deux montres. Les conditions d'utilisation, ouvertes depuis l'appli, ne nomment plus de plateforme : « l'application mobile », « le store de ton téléphone » (03/12/2026, cinq langues, `src/app/legalI18n.ts`) |
-| 5.1.1(v) (suppression de compte) | Suppression introuvable, contenus publiés restants, abonné encore prélevé après | Présente dans Paramètres › Compte, « Zone sensible » ; depuis le 17/12/2026 (prêt, pas encore en ligne : branche `fix/appstore-18-12`), le menu Plus a une entrée « Supprimer mon compte » qui y mène en deux gestes. Elle efface aussi les publications, les photos et les messages (les copies déjà reçues restent chez leurs destinataires), et demande à RevenueCat d'effacer sa fiche client (même branche ; un refus ou une clé absente est journalisé pour finir à la main). Un abonné y lit que l'abonnement pris dans l'appli ne s'arrête pas avec le compte (02/12/2026), avec, depuis le 03/12/2026, un lien direct vers la gestion des abonnements de son store (https://apps.apple.com/account/subscriptions sur iPhone), que l'aide d'Apple recommande ; le même lien est sur la carte « Résilier mon abonnement » du profil |
-| 1.2 (contenu des utilisateurs) | Apple exige quatre dispositifs : un filtre qui empêche la publication des contenus répréhensibles, le signalement avec une réponse rapide, le blocage des utilisateurs abusifs, des coordonnées publiées | Signalement et blocage existent, en production aussi (tables vérifiées le 02/12/2026) ; chaque signalement arrive par e-mail à l'éditeur ; le contact est dans les notes. Prêt, pas encore en ligne (branche `fix/appstore-18-12`, 17/12/2026) : « Signaler » aussi sur les séances partagées, les photos de séance, les commentaires sous une séance et les avis publiés (types `seance`, `photo`, `avis` : migration 059 à exécuter, d'ici là rangés sous le profil de l'auteur) ; « Bloquer » dans la messagerie (envoi refusé par le serveur dans les deux sens) ; dans /admin/signalements, « Retirer le contenu » et « Suspendre l'auteur » (bannissement Supabase Auth). Le filtre des insultes couvre les publications, les commentaires, les avis, les noms de séance et, depuis le 03/12/2026, les messages privés, les clubs, les défis et le nom saisi à l'inscription (refus par le serveur), ainsi que le nom et la présentation du profil quand ils changent. Pour le profil, la page demande le verdict au serveur (`/api/moderation`) avant d'enregistrer, mais l'écriture part du navigateur : un client modifié pourrait sauter la question. Une fonction de la base le rendrait étanche (changement de schéma, à décider). Le filtre ne refuse plus « cône » et « cônes » ; certains noms de famille restent refusés à la création (exemples relevés : Porra, Fick, Corno), sans jamais bloquer un profil déjà enregistré |
+| 5.1.1(v) (suppression de compte) | Suppression introuvable, contenus publiés restants, abonné encore prélevé après | Présente dans Paramètres › Compte, « Zone sensible » ; depuis le 17/12/2026 (en ligne, le menu Plus a une entrée « Supprimer mon compte » qui y mène en deux gestes. Elle efface aussi les publications, les photos et les messages (les copies déjà reçues restent chez leurs destinataires), et demande à RevenueCat d'effacer sa fiche client (même branche ; un refus ou une clé absente est journalisé pour finir à la main). Un abonné y lit que l'abonnement pris dans l'appli ne s'arrête pas avec le compte (02/12/2026), avec, depuis le 03/12/2026, un lien direct vers la gestion des abonnements de son store (https://apps.apple.com/account/subscriptions sur iPhone), que l'aide d'Apple recommande ; le même lien est sur la carte « Résilier mon abonnement » du profil |
+| 1.2 (contenu des utilisateurs) | Apple exige quatre dispositifs : un filtre qui empêche la publication des contenus répréhensibles, le signalement avec une réponse rapide, le blocage des utilisateurs abusifs, des coordonnées publiées | Signalement et blocage existent, en production aussi (tables vérifiées le 02/12/2026) ; chaque signalement arrive par e-mail à l'éditeur ; le contact est dans les notes. En ligne depuis le 18/12/2026 : « Signaler » aussi sur les séances partagées, les photos de séance, les commentaires sous une séance et les avis publiés (types `seance`, `photo`, `avis` : migration 059 à exécuter, d'ici là rangés sous le profil de l'auteur) ; « Bloquer » dans la messagerie (envoi refusé par le serveur dans les deux sens) ; dans /admin/signalements, « Retirer le contenu » et « Suspendre l'auteur » (bannissement Supabase Auth). Le filtre des insultes couvre les publications, les commentaires, les avis, les noms de séance et, depuis le 03/12/2026, les messages privés, les clubs, les défis et le nom saisi à l'inscription (refus par le serveur), ainsi que le nom et la présentation du profil quand ils changent. Pour le profil, la page demande le verdict au serveur (`/api/moderation`) avant d'enregistrer, mais l'écriture part du navigateur : un client modifié pourrait sauter la question. Une fonction de la base le rendrait étanche (changement de schéma, à décider). Le filtre ne refuse plus « cône » et « cônes » ; certains noms de famille restent refusés à la création (exemples relevés : Porra, Fick, Corno), sans jamais bloquer un profil déjà enregistré |
 | 2.5.2 et licence 3.3.1(B) (code téléchargé) | L'appli affiche le site en ligne : chaque mise en ligne la change sans repasser par Apple. C'est admis tant que l'objet de l'appli ne change pas | Ne jamais mettre en ligne ce qui ferait réapparaître dans l'appli le paiement web ou une fonction que l'examen n'a pas vue (voir aussi 2.5.19). Les gardes de l'appli (`estAppliNativeUA`) sont couvertes par les tests |
 | 5.1.2(i) (données envoyées à une IA tierce) | Partager des données avec une IA tierce sans le dire ni demander la permission avant | Fait, en ligne depuis le 06/12/2026 : un accord « Textes rédigés par IA » séparé de l'accord santé et facultatif, qui nomme Google (Gemini), dit ce qui est envoyé et se retire en un geste (Paramètres › Compte) ; sans lui, aucune donnée personnelle ne part chez Gemini et le plan marche pareil |
 | 5.2.2 (service d'un tiers) | Utiliser un service tiers que ses conditions n'autorisent pas | intervals.icu (données de montre), cartes et parcours sous licences ouvertes : garder par écrit la preuve que leurs conditions autorisent cet usage commercial, Apple peut la demander |
-| 4.5.4 (notifications) | Notification exigée, information sensible dans son texte, promotion sans accord | Facultatives : la permission ne se demande qu'au bouton des réglages, jamais à l'ouverture. Seule notification envoyée aujourd'hui : « plan prêt », sans donnée de santé ni promotion, et seulement avec l'accord `notif_coach` (interrupteur « Conseils du coach IA » du profil, éteint par défaut, le même que pour l'e-mail) ; sous le bouton des réglages, l'appli dit de l'allumer tant qu'il est éteint. Le compte de démonstration doit l'avoir allumé, sinon l'examinateur ne recevra rien. Toute nouvelle notification doit garder ces trois conditions |
-| 2.5.4 et 5.1.5 (arrière-plan, position) | Mode d'arrière-plan sans usage visible, autorisation « Toujours » mal justifiée | Seul mode déclaré : `location`, pour la sortie en cours uniquement ; la phrase de l'autorisation le dit dans les cinq langues, les notes d'examen aussi. Depuis le 17/12/2026 (branche `fix/appstore-18-12`, pas encore fusionnée), l'appli ne demande plus que « Pendant l'utilisation », jamais « Toujours » (module GPS corrigé par `appli/scripts/gps-pendant-utilisation.cjs`) : le suivi écran verrouillé d'une sortie lancée tourne avec cet accord, pilule bleue affichée |
+| 4.5.4 (notifications) | Notification exigée, information sensible dans son texte, promotion sans accord | Facultatives : la permission ne se demande qu'au bouton des réglages, jamais à l'ouverture. Trois alertes du coach, aux abonnés : « plan prêt », et en Premium « séance du jour changée » et « charge qui monte trop vite » (`src/lib/coach/alertesCoach.ts`), sans promotion, et seulement avec l'accord `notif_coach` (interrupteur « Conseils du coach IA » du profil, éteint par défaut, le même que pour l'e-mail) ; sous le bouton des réglages, l'appli dit de l'allumer tant qu'il est éteint. Le compte de démonstration doit l'avoir allumé, sinon l'examinateur ne recevra rien. Toute nouvelle notification doit garder ces trois conditions |
+| 2.5.4 et 5.1.5 (arrière-plan, position) | Mode d'arrière-plan sans usage visible, autorisation « Toujours » mal justifiée | Seul mode déclaré : `location`, pour la sortie en cours uniquement ; la phrase de l'autorisation le dit dans les cinq langues, les notes d'examen aussi. Depuis le 17/12/2026 (en ligne), l'appli ne demande plus que « Pendant l'utilisation », jamais « Toujours » (module GPS corrigé par `appli/scripts/gps-pendant-utilisation.cjs`) : le suivi écran verrouillé d'une sortie lancée tourne avec cet accord, pilule bleue affichée |
 | 2.4.1 (iPad) | Une appli iPhone s'installe aussi sur iPad, en mode compatibilité | Jamais essayée sur iPad : Apple demande de ne pas soumettre sans l'avoir fait (essai TestFlight, section 11) |
 | 4.8 (connexion par un tiers) | Connexion Google sans équivalent | Sans objet : l'appli ne propose que l'e-mail et le mot de passe |
 | 1.4.1 (santé) | Promesse médicale, ou pas de rappel de consulter un médecin | Aucune promesse : ni diagnostic, ni mesure par le téléphone. La description invite à consulter un professionnel de santé en cas de douleur ou de doute |
@@ -870,10 +867,10 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 ## 13. Ce qui manque avant de pouvoir soumettre
 
 - [x] Type de compte Apple tranché : particulier (choix du 03/12/2026, section 1, règle 5.1.1(ix)).
-- [ ] Rendez-vous « Meet with Apple » sur le type de compte, avant la première soumission (section 1).
+- [x] Rendez-vous « Meet with Apple » : facultatif, seulement en cas de refus sur la règle 5.1.1(ix) (décidé le 22/12/2026).
 - [x] Première compilation réussie du projet iPhone : le contrôle du flux GitHub (compilation et lancement dans un simulateur d'iPhone) est au vert depuis le 03/12/2026, dernier passage le 17/12/2026 (branche `fix/nuit-17-12`, fusionnée dans `main`). Les changements de la branche `fix/appstore-18-12` (manifeste de confidentialité, signature de l'archive, « Pendant l'utilisation ») n'ont pas encore eu le leur : il partira avec leur pull request.
 - [ ] Compte Apple Developer, accords, banque, statut de commerçant et son justificatif.
-- [ ] Nom de la fiche accepté par Apple ; marques citées dans la description tranchées (section 1).
+- [ ] Nom de la fiche accepté par Apple. Aucune marque de montre dans la description (section 1).
 - [x] Notifications natives et GPS écran verrouillé branchés dans le code (03/12/2026, section 12, première ligne).
 - [ ] Capacité Push Notifications cochée, clé APNs posée sur Vercel (section 11, étapes 7 et 10). La table `push_natifs` existe (créée par Cyprien le 03/12/2026).
 - [ ] Compte de démonstration avec « Conseils du coach IA » allumé dans son profil et l'accord « Textes rédigés par IA » accepté : sans l'interrupteur, aucune notification ne part (sections 10 et 12, ligne 4.5.4).
@@ -882,18 +879,20 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 - [x] Lien direct vers la gestion des abonnements d'Apple sur l'écran de suppression du compte (03/12/2026, règle 5.1.1(v)).
 - [ ] Demande d'accès à l'API App Store Connect acceptée, clé posée dans GitHub (section 11, étape 8).
 - [ ] Abonnements créés chez Apple (disponibilité par pays comprise), clé d'achat intégré et réglages de RevenueCat (webhook production et bac à sable, restauration), clés posées sur Vercel, vente ouverte (section 6).
-- [x] RevenueCat et Apple nommés dans la politique de confidentialité, Apple parmi les destinataires (encaissement et notifications) sans être qualifié de sous-traitant ; achats de l'appli ajoutés aux données collectées (03/12/2026, section 6). En ligne (vérifié le 18/12/2026). La demande d'effacement à RevenueCat à la suppression du compte : prête, pas encore en ligne (branche `fix/appstore-18-12`).
+- [x] RevenueCat et Apple nommés dans la politique de confidentialité, Apple parmi les destinataires (encaissement et notifications) sans être qualifié de sous-traitant ; achats de l'appli ajoutés aux données collectées (03/12/2026, section 6). En ligne (vérifié le 18/12/2026). La demande d'effacement à RevenueCat à la suppression du compte : en ligne depuis la branche `fix/appstore-18-12`, fusionnée.
 - [x] Garde contre le double abonnement, site et appli (03/12/2026, section 6).
 - [x] Mentions d'Android de l'agenda et de la boutique retirées sur iPhone (03/12/2026).
 - [x] Mention « iOS ou Android » retirée des conditions d'utilisation (03/12/2026, règle 2.3.10).
 - [x] Appli 64 bits déclarée (`arm64`) et numéro de construction neuf à chaque relance de l'envoi (03/12/2026).
 - [ ] Au premier envoi : la construction porte la capacité In-App Purchase, et l'achat marche en bac à sable.
-- [ ] La page des formules regardée dans l'appli (en-tête et pied de page du site).
-- [ ] Compte de démonstration.
+- [ ] La page des formules regardée dans l'appli (menus du site masqués, prix du store).
+- [ ] Les deux comptes de démonstration, A et B (section 10).
+- [ ] La course en direct sur l'écran verrouillé et dans la Dynamic Island vue sur un iPhone (essai 17) ; sinon, retirer sa mention des descriptions et des notes.
+- [ ] Dans App Store Connect, « Prix et disponibilité » : décocher Mac et Apple Vision Pro (jamais essayés).
 - [ ] Captures d'écran aux deux tailles (section 5).
 - [ ] Essai complet par TestFlight sur un vrai iPhone et sur un iPad, connexion (contrôle anti-robot) comprise.
 - [ ] Notes d'examen : les appareils essayés (à compléter par Cyprien après TestFlight).
-- [ ] Manifeste de confidentialité (`PrivacyInfo.xcprivacy`) et formulaire « Confidentialité de l'app » d'App Store Connect identiques (section 7) ; le manifeste est prêt, pas encore en ligne (branche `fix/appstore-18-12`).
+- [ ] Manifeste de confidentialité (`PrivacyInfo.xcprivacy`) et formulaire « Confidentialité de l'app » d'App Store Connect identiques (section 7) ; le manifeste est prêt.
 - [x] Textes en allemand, en espagnol et en portugais (03/12/2026 ; une relecture par quelqu'un dont c'est la langue reste conseillée).
 
 ### Ce que seul Cyprien peut faire (liste du 18/12/2026)
@@ -901,8 +900,8 @@ sont ceux de l'aide anglaise d'Apple ; l'interface française peut les traduire.
 Rien de ceci ne peut être fait par une session ou une routine : un compte, une signature, une
 clé secrète ou une écriture en production.
 
-1. **Compte Apple Developer de particulier** (99 USD par an, section 11, étapes 1 à 6), et le
-   rendez-vous **« Meet with Apple »** avant la première soumission, sur la règle 5.1.1(ix)
+1. **Compte Apple Developer de particulier** (99 USD par an, section 11, étapes 1 à 6), et,
+   seulement en cas de refus, le rendez-vous **« Meet with Apple »**, sur la règle 5.1.1(ix)
    (section 1).
 2. **Facturation de Gemini** (projet Google de `GEMINI_API_KEY`) : aujourd'hui sur le quota
    gratuit, compté par projet (`src/lib/ai/gemini.ts`) ; à décider avant la soumission, pour
@@ -927,7 +926,7 @@ clé secrète ou une écriture en production.
    profil de l'auteur.
 8. **Le compte de démonstration** (section 10) : s'il faut poser des séances d'exemple en base,
    c'est une écriture en production, faite seulement avec son accord.
-9. **TestFlight sur son iPhone et sur un iPad**, essais 1 à 16 de `appli/README.md` (achat en bac
+9. **TestFlight sur son iPhone et sur un iPad**, essais 1 à 17 de `appli/README.md` (achat en bac
    à sable, suppression du compte, notifications et GPS écran verrouillé compris), puis remplir
    « DEVICES TESTED » des notes d'examen.
 10. **Les captures** (section 5), sur un compte Premium distinct, relié à une montre, sans

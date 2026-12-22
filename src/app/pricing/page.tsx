@@ -18,6 +18,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { JOURS_ESSAI } from "@/lib/billing/access";
+import { fonctionsVisibles } from "@/lib/shop/fonctionsFormule";
 import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
 import { Check, ChevronLeft, Loader2 } from "lucide-react";
 import { OffreEtudiante } from "@/components/landing/OffreEtudiante";
@@ -30,7 +31,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { LANDING } from "@/components/landing/landingI18n";
 import { estAppliNative, plateformeNative } from "@/lib/natif/appli";
 import { acheterDansLAppli, restaurerAchats, prixDansLAppli } from "@/lib/natif/achat";
-import { ACHAT_NATIF, type PlateformeStore } from "@/lib/natif/achatI18n";
+import { ACHAT_NATIF, GESTION_ABONNEMENTS, type PlateformeStore } from "@/lib/natif/achatI18n";
 import { carteGratuite, chargerPrixStore, type EtatEssai, type EtatPrix } from "@/lib/natif/ecranFormules";
 import { texteRefusPaiement } from "@/lib/billing/checkoutI18n";
 import { PRODUITS_STORES } from "@/lib/billing/stores";
@@ -273,13 +274,13 @@ export default function PricingPage() {
                     {plan.cle === "gratuit" ? P.gratuitNote : (
                       <>
                         <span data-hors-appli>{periode === "an" ? `${euros(centimes, lang)} / ${P.an.toLowerCase()} · ${P.moisOfferts.replace("{n}", String(moisOfferts(plan.cle as "starter" | "premium")))}` : ""}</span>
-                        <span data-seul-appli>{prixDuStore ? (periode === "an" ? `/ ${P.an.toLowerCase()}` : `/ ${P.mois.toLowerCase()}`) : ""}</span>
+                        <span data-seul-appli>{prixDuStore ? (periode === "an" ? P.rythme.an : P.rythme.mois) : ""}</span>
                       </>
                     )}
                   </div>
                   <p className={`mt-4 text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.pitch}</p>
                   <ul className="mt-6 flex-1 space-y-3">
-                    {plan.features.map((f) => (
+                    {fonctionsVisibles(plan.features, (LANDING[lang] ?? LANDING.fr).features.items).map((f) => (
                       <li key={f} className={`flex items-start gap-2.5 text-sm ${vedette ? "text-white/75" : "text-zinc-600"}`}>
                         <Check className={`mt-0.5 h-4 w-4 flex-shrink-0 ${vedette ? "text-[#34d399]" : "text-[#059669]"}`} />
                         {f}
@@ -300,6 +301,10 @@ export default function PricingPage() {
                     <p className={`mt-8 rounded-xl px-4 py-3 text-center text-sm ${vedette ? "bg-white/10 text-white/80" : "bg-zinc-100 text-zinc-600"}`}>
                       {N.dejaAbonne}
                     </p>
+                  ) : plan.cle !== "gratuit" && natif && essai?.abonnement === "autre" ? (
+                    // Déjà abonné par le store (22/12/2026) : changer de formule ou résilier se fait chez
+                    // lui ; « S'abonner et payer » restait affiché, y compris sur sa propre formule.
+                    <a href={GESTION_ABONNEMENTS[plateforme]} className={btnClass("secondary", "md", "mt-8 w-full")}>{N.gerer}</a>
                   ) : gratuit === "actuelle" || gratuit === "rien" ? (
                     gratuit === "actuelle" ? (
                       <p className="mt-8 rounded-xl bg-zinc-100 px-4 py-3 text-center text-sm font-semibold text-zinc-700">{N.formuleActuelle}</p>

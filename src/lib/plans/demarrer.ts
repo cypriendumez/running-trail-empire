@@ -117,14 +117,17 @@ export type TextesFormule = Record<
 /**
  * La phrase « ce que fait ta formule » et, s'il y a lieu, « ce que l'abonnement ajoute ».
  * `ajout` est `null` pour Premium : il n'y a rien au-dessus.
+ *
+ * ⚠️ `avecPrix: false` DANS L'APPLI DES STORES (22/12/2026, audit App Store, règle 3.1.1) : ces prix sont
+ * ceux du SITE ; l'écran d'achat de l'appli affiche ceux d'Apple. Les parenthèses de prix s'en vont.
  */
-export function textesFormule(f: FormulePlan, t: TextesFormule, lang: string): { lit: string; ajout: string | null } {
+export function textesFormule(f: FormulePlan, t: TextesFormule, lang: string, avecPrix = true): { lit: string; ajout: string | null } {
   const v = {
     starter: euros(PRIX_AFFICHES.starter.mois, lang),
     premium: euros(PRIX_AFFICHES.premium.mois, lang),
     n: String(f.joursEssai ?? ""),
   };
-  const r = (g: string) => g.replace(/\{(\w+)\}/g, (_, k: keyof typeof v) => v[k] ?? "");
+  const r = (g: string) => (avecPrix ? g : g.replace(/ \(\{(?:starter|premium)\}[^)]*\)/g, "")).replace(/\{(\w+)\}/g, (_, k: keyof typeof v) => v[k] ?? "");
   if (f.lecture === "objectif") return { lit: r(t.formuleObjectif), ajout: r(t.ajoutGratuit) };
   if (f.lecture === "essentielle") return { lit: r(t.formuleEssentielle), ajout: r(t.ajoutStarter) };
   // Lecture complète : l'essai le dit (et dit ce qui suit), Premium n'a rien à ajouter.

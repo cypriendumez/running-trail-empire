@@ -43,14 +43,14 @@ test("les cinq en-têtes de sécurité sont déclarés", () => {
 
 test("la géolocalisation reste ouverte à l'application elle-même", () => {
   // ⚠️ `geolocation=()` COUPERAIT UNE FONCTIONNALITÉ RÉELLE — le tri « près de moi »
-  // des parcours appelle `navigator.geolocation.getCurrentPosition`. Le navigateur
+  // des parcours appelle `navigator.geolocation.getCurrentPosition`, par `localisateur()`. Le navigateur
   // refuserait alors sans message exploitable : une panne silencieuse causée par une
   // mesure de sécurité, ce qui est la pire façon de sécuriser.
   const pp = conf.match(/"Permissions-Policy",\s*value:\s*"([^"]+)"/);
   assert.ok(pp, "l'en-tête Permissions-Policy a disparu");
   assert.match(pp![1], /geolocation=\(self\)/, "la géolocalisation est coupée alors que l'application s'en sert");
   const usage = readFileSync("src/components/parcours/ParcoursBrowser.tsx", "utf8");
-  assert.ok(/navigator\.geolocation\.getCurrentPosition/.test(usage),
+  assert.ok(/localisateur\(\)/.test(usage) && /navigator\.geolocation\.getCurrentPosition/.test(readFileSync("src/lib/native/geo.ts", "utf8")),
     "plus personne n'utilise la géolocalisation : l'autorisation peut être retirée");
   // ⚠️ LA CAMÉRA AUSSI (08/11/2026) : « Ajouter des amis » scanne un QR code. `camera=()` la
   // faisait refuser en silence, exactement la panne décrite ci-dessus pour la géolocalisation.

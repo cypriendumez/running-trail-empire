@@ -4092,8 +4092,8 @@ test("un repli local ne se félicite JAMAIS", () => {
   for (const m of messages) {
     // 06/11/2026 (passe « unslop ») : plus d'emoji ⚠️ dans le texte — c'est `toast.warning`
     // (vérifié ci-dessus) qui porte l'icône d'avertissement. Le texte, lui, doit insister sur
-    // CE navigateur et dire que la sauvegarde en ligne a échoué.
-    assert.ok(/\b(CE|THIS|DIESEM|ESTE|NESTE)\b/.test(m) && /—/.test(m), `message de repli sans avertissement : « ${m} »`);
+    // CET appareil et dire que la sauvegarde en ligne a échoué.
+    assert.ok(/\b(CET|THIS|DIESEM|ESTE|NESTE)\b/.test(m) && /—/.test(m), `message de repli sans avertissement : « ${m} »`);
     assert.ok(!/^(Parcours sauvegardé localement|Route saved locally)/.test(m), `message trop rassurant : « ${m} »`);
   }
 });

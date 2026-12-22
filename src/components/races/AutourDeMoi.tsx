@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Loader2, LocateFixed, X } from "lucide-react";
 import { RAYONS_KM, RAYON_DEFAUT_KM, type Point, type Proximite } from "@/lib/races/proximite";
+import { localisateur } from "@/lib/native/geo";
+import { estAppliNative } from "@/lib/natif/appli";
 import { fillR } from "./racesI18n";
 import { MenuPastille, OptionMenu } from "./BarreFiltres";
 
@@ -34,12 +36,13 @@ export function AutourDeMoi({ valeur, onChange, positionEntrainement, d, compact
       if (positionEntrainement) {
         onChange({ centre: positionEntrainement, source: "entrainement", rayonKm });
         setInfo(motif === "refus" ? d["near.deniedFallback"] : null);
-      } else setInfo(d["near.denied"]);
+      } else setInfo(estAppliNative() ? d["near.deniedAppli"] : d["near.denied"]);
     };
     setInfo(null);
-    if (typeof navigator === "undefined" || !navigator.geolocation) return repli("indispo");
+    const geoloc = localisateur();
+    if (!geoloc) return repli("indispo");
     setEnCours(true);
-    navigator.geolocation.getCurrentPosition(
+    geoloc.getCurrentPosition(
       (pos) => {
         setEnCours(false);
         onChange({ centre: { lat: pos.coords.latitude, lon: pos.coords.longitude }, source: "gps", rayonKm });
