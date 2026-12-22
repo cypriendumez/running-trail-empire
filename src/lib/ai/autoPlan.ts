@@ -1067,7 +1067,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // et « scinde en DEUX sorties » à J+5 d'un marathon disait l'inverse du bandeau.
   // Ni pendant une reprise après un arrêt (`footingExige`) : la borne de la sortie habituelle ferait dire « scinde en
   // deux sorties » à un coureur à qui la reprise demande justement de courir moins.
-  const doubles = rawEasy > easyCap && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
+  // Et la borne de `sautSortie` ne fait pas naître ce conseil : on compare au plafond qu'aurait donné la sortie longue d'avant elle.
+  const plafondDoubles = retireSaut > 0 ? Math.max(easyCap, Math.min(18, (longRunKm + retireSaut) * PART_FOOTING_DE_LA_LONGUE)) : easyCap;
+  const doubles = rawEasy > plafondDoubles && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
   // ⚠️ TOUS les créneaux recevaient EXACTEMENT la même séance : même titre, même
   // distance, même texte. Trois footings de suite étaient donc trois fois le même
   // footing — l'athlète l'a signalé, et il avait raison. On fait varier la distance
