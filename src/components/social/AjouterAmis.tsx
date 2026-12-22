@@ -326,8 +326,8 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
               <div role="tablist" className="mt-5 inline-flex w-full rounded-2xl bg-zinc-100 p-1 sm:w-auto">
                 {ONGLETS.map(({ k, l, I }) => (
                   <button key={k} role="tab" type="button" data-hors-appli={k === "contacts" ? "" : undefined} aria-selected={onglet === k} onClick={() => setOnglet(k)}
-                    className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition sm:flex-none ${onglet === k ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800"}`}>
-                    <I className="h-4 w-4" />{l}
+                    className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-1.5 py-2 text-[13px] font-semibold transition sm:flex-none sm:gap-2 sm:px-4 ${onglet === k ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800"}`}>
+                    <I className="hidden h-4 w-4 shrink-0 min-[400px]:block" />{l}
                   </button>
                 ))}
               </div>

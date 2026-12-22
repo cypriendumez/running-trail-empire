@@ -654,7 +654,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
                       <div className={`text-2xl font-semibold leading-tight ${isToday ? "text-emerald-600" : "text-zinc-900"}`}>{d.getDate()}</div>
                       <div className="text-[10px] text-zinc-400 first-letter:uppercase">{d.toLocaleDateString(lang, { month: "short" })}</div>
                     </div>
-                    <div className="flex-1 space-y-2 border-l border-zinc-100 pb-4 pl-3 sm:pl-4">
+                    <div className="min-w-0 flex-1 space-y-2 border-l border-zinc-100 pb-4 pl-3 sm:pl-4">
                       {isToday && <span className="inline-flex text-xs font-medium text-emerald-700">{t("cal.today")}</span>}
                       {bloques.some((b) => b.date === key) && (
                         <button onClick={() => openDay(key)} className="flex w-full items-center gap-2.5 rounded-xl bg-zinc-100 px-3.5 py-2.5 text-left text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-200"><Ban className="h-4 w-4 flex-shrink-0" />{badgeBloque(bloqueDu(key))}</button>
