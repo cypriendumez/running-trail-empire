@@ -536,7 +536,7 @@ async function main() {
       try {
         const ctx = await buildAthleteContext(fauxClient({
           profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, available_days: o.jours ?? [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true, target_weekly_km: null, days_per_week: o.parSemaine }],
-          performance_baselines: [{ vma_kmh: 15, max_hr: 190, tested_at: ilYa(20) }],
+          performance_baselines: [{ vma_kmh: 15, max_hr: 190, tested_at: plusJ(o.jour, -20) }],
           notifications: o.course ? [{ user_id: "u", type: "race_objective", created_at: `${plusJ(o.jour, -1)}T12:00:00Z`, data: { race: "Course", raceDate: plusJ(o.jour, 110), distanceKm: o.course, targetSeconds: o.course * 330, targetTime: "" } }] : [],
           hrv_data: [], sleep_data: o.nuit ? [{ total_sleep_min: 270, sleep_score: 35, date: o.jour }] : [], shoes: [], weight_logs: [], workouts: faites,
         }), "u");
