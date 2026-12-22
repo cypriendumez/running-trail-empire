@@ -10,8 +10,7 @@
  *  · au-dessus, on ne coupe RIEN : quelqu'un qui court déjà 70 km et a laissé le curseur
  *    sur 50 n'est pas renvoyé à 50 du jour au lendemain. On cesse seulement de monter.
  *
- * Curseur jamais touché à l'inscription = pas de cible (`null`) : la valeur affichée par
- * défaut n'est pas une réponse.
+ * Champ laissé vide dans le profil = pas de cible (`null`).
  */
 export const VOLUME_CIBLE_MIN = 5;
 export const VOLUME_CIBLE_MAX = 300;

@@ -130,12 +130,19 @@ test("le moteur plafonne le volume par la cible, sur le volume réellement couru
   assert.ok(/volumeCible\(\(p as Record<string, unknown> \| null\)\?\.target_weekly_km\)/.test(src), "la cible n'est plus lue sur le profil");
 });
 
-test("l'inscription ENREGISTRE le volume visé, sans bloquer si la migration 035 manque", () => {
-  const src = code("src/app/onboarding/page.tsx");
-  assert.ok(/update\(\{ target_weekly_km: volume \}\)/.test(src), "le volume visé n'est plus écrit");
-  assert.ok(/if \(eVol\) journaliserFacultatif\(/.test(src), "l'échec d'écriture du volume est muet");
-  assert.ok(!/noter\(eVol/.test(src), "un échec du volume bloquerait « Terminer » (défaut du 14/09/2026)");
-  assert.ok(/useState<number \| null>\(null\)/.test(src), "un curseur jamais touché enregistrerait une cible");
+test("volume visé et FC déclarées se règlent dans le profil, et ne se demandent plus à l'inscription (22/12/2026)", () => {
+  const ob = code("src/app/onboarding/page.tsx");
+  for (const c of ["target_weekly_km", "max_hr", "resting_hr", "warmup_min", "cooldown_min", "long_run_mode"]) assert.ok(!ob.includes(c), `le questionnaire demande encore ${c}`);
+  assert.ok(/tr\("reglagesApres"\)/.test(ob), "le questionnaire ne dit plus où ces réglages se trouvent");
+  const src = code("src/components/profile/ProfileSettings.tsx");
+  for (const c of ["target_weekly_km", "max_hr", "resting_hr"]) {
+    assert.ok(new RegExp(`\\{ k: "${c}", l: "f\\.`).test(src), `${c} n'est plus réglable dans le profil`);
+    // Vide = pas de réponse : jamais une valeur par défaut affichée comme une mesure.
+    assert.ok(new RegExp(`${c}: profile\\?\\.${c} == null \\? "" :`).test(src), `${c} affiche une valeur que personne n'a donnée`);
+  }
+  assert.ok(/if \(valeur === facultatifsEnBase\.current\[c\.k\]\) continue;/.test(src), "les réglages réécrivent ces colonnes même sans changement");
+  assert.ok(/if \(eFac\) echecs\.push\(`\$\{c\.k\}: \$\{causeSansValeur\(eFac\)\}`\);/.test(src), "l'échec d'écriture est muet");
+  assert.ok(/warmup_min: form\.warmup_min/.test(src) && /long_run_mode: form\.long_run_mode/.test(src), "échauffement ou sortie longue ne se règlent plus nulle part");
 });
 
 test("le chronotype a disparu du questionnaire et de la consigne de l'IA", () => {
@@ -161,7 +168,7 @@ console.log("\nAPPLE WATCH — le chemin existe là où on le cherche");
 test("l'étape Montre du questionnaire explique l'Apple Watch, avec le lien de l'app", () => {
   // Le 11/10/2026, Cyprien a cherché une carte Apple sur intervals.icu : il n'y en a pas.
   // Depuis le 12/10/2026, l'Apple Watch a SON chemin dans l'étape par marque (EtapeMontre).
-  const src = code("src/app/onboarding/EtapeMontre.tsx");
+  const src = code("src/components/intervals/GestesMontre.tsx");
   assert.ok(/m\.chemin === "companion"/.test(src) && /tr\("mAppleIntro"\)/.test(src), "l'étape Montre ne dit plus rien de l'Apple Watch");
   assert.ok(/href=\{APP_STORE_COMPANION\}/.test(src), "le lien vers Intervals Companion a disparu du questionnaire");
   assert.ok(/APP_STORE_COMPANION = "https:\/\/apps\.apple\.com\/app\/id6739638454"/.test(code("src/app/onboarding/marquesMontre.ts")),

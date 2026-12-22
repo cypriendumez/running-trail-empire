@@ -305,6 +305,7 @@ async function main() {
     let echecs = 0;
     try {
       assert.equal(messageCaptcha(AUTH.en.captcha, "refuse"), AUTH.en.captcha.appli.refuse);
+      assert.equal(messageCaptcha(AUTH.en.captcha, "echec"), AUTH.en.captcha.appli.delai, "l'appli conseille un autre navigateur");
       // Depuis le 22/12/2026, la case ne revient dans l'appli que si le serveur la redemande.
       exigerCaptchaAppli();
       const w = { current: { reinitialiser: () => {}, attendreJeton: async () => ({ jeton: null, bloque: true }), relancer: () => {}, estVisible: () => false,
@@ -314,7 +315,7 @@ async function main() {
     assert.deepEqual(recus, [AUTH.en.captcha.appli.indisponible], "dans l'appli, l'échec dit encore « bloqueur de pub »");
     assert.equal(echecs, 1, "le widget n'est pas prévenu de l'échec : pas de « Réessayer »");
     const widget = codeNu("src/components/auth/Turnstile.tsx");
-    assert.match(widget, /\{appli && echec && \(\s*<div [^>]*>\s*<button type="button" onClick=\{reessayer\}[^>]*>\s*\{R\.reessayer\}/, "le widget n'affiche pas « Réessayer » dans l'appli");
+    assert.match(widget, /\{echec && \(\s*<div [^>]*>\s*<button type="button" onClick=\{reessayer\}[^>]*>\s*\{R\.reessayer\}/, "le widget n'affiche pas « Réessayer » dans l'appli");
     assert.match(widget, /const reessayer = \(\) => \{\s*setEchec\(false\);\s*toast\.dismiss\(TOAST_CAPTCHA\);\s*relance\.current = true;\s*setRelances\(\(n\) => n \+ 1\);\s*\};/, "« Réessayer » ne recrée pas le widget");
     for (const f of ["src/app/(auth)/login/page.tsx", "src/app/(auth)/signup/page.tsx", "src/app/(auth)/forgot-password/page.tsx", "src/components/settings/SettingsView.tsx"]) {
       assert.doesNotMatch(codeNu(f), /captcha\.refuse\b|\bC\.refuse\b/, `${f} : le refus du CAPTCHA contourne le texte de l'appli`);
@@ -344,7 +345,7 @@ async function main() {
     const ob = codeNu("src/app/onboarding/page.tsx");
     const debut = ob.indexOf("async function handleFinish("), fin = ob.indexOf("const jourLong = ", debut);
     const corps = ob.slice(debut, fin > 0 ? fin : undefined);
-    assert.match(corps, /const \{ error: eLangue \} = await ecrireLangueInscription\([^)]*, user\.id, lang\);\s*if \(eLangue\) journaliserFacultatif\("langue du compte", causeSansValeur\(eLangue\)\);/, "handleFinish n'écrit pas la langue, ou ne lit pas son erreur");
+    assert.match(corps, /const \{ error: eLangue \} = await ecrireLangueInscription\([^)]*, user\.id, lang\);\s*if \(eLangue\) journaliser\("langue du compte", causeSansValeur\(eLangue\)\);/, "handleFinish n'écrit pas la langue, ou ne lit pas son erreur");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

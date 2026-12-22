@@ -47,3 +47,6 @@ export const MARQUES: readonly Marque[] = [
 export const APP_STORE_COMPANION = "https://apps.apple.com/app/id6739638454";
 
 export const marqueDe = (id: MarqueId | null): Marque | null => MARQUES.find((m) => m.id === id) ?? null;
+
+/** Une marque à relier, lue dans une adresse, un cookie ou le navigateur ; tout le reste → `null`. */
+export const marqueConnue = (v: unknown): MarqueId | null => MARQUES.find((m) => m.id === v && m.chemin !== "aucun")?.id ?? null;

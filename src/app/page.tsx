@@ -744,7 +744,7 @@ export default function LandingPage() {
       <Container className="py-16 sm:py-20">
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 sm:grid-cols-4">
           {stats.map((label, i) => (
-            <div key={label} className="bg-white px-6 py-7 text-center">
+            <div key={label} className="bg-white px-3 py-7 text-center sm:px-6">
               <div className="text-3xl font-semibold tracking-tight">{chiffreAffiche(STAT_VALUES[i], lang)}</div>
               <div className="mt-1 text-sm text-zinc-500">{label}</div>
             </div>
