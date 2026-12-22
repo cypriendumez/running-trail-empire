@@ -102,6 +102,12 @@ function durationFor(km: number, paceMinKm: string | null): string | null {
   return total >= 60 ? `${Math.floor(total / 60)}h${String(total % 60).padStart(2, "0")}` : `${total} min`;
 }
 
+/**
+ * Allure inconnue : la durée de la sortie longue à vélo se compte à 7 min/km. Un choix de dosage, jamais affiché comme son
+ * allure. « 1h30 » en dur en remplaçait une de 4 km chez un compte neuf (23/12/2026).
+ */
+const ALLURE_PRUDENTE = "7'00";
+
 /** « ~12 km (environ 1h02) » — ou juste la distance si l'allure est inconnue. */
 function kmAndTime(km: number, pace: string | null, lang: Lang): string {
   return PLAN_T[lang].kmEtTemps(nRaw(km, lang), durationFor(km, pace));
@@ -719,7 +725,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   if (longIdx >= 0) {
     put(longIdx, longuePosee = bike
       ? { type: "Vélo", title: (l) => PLAN_T[l].veloLongTitre,
-          detail: (l) => PLAN_T[l].veloLongDetail(warm, durationFor(longRunKm, paceCalcFor(longIdx)) ?? "1h30", cycleNote(l)),
+          detail: (l) => PLAN_T[l].veloLongDetail(warm, durationFor(longRunKm, paceCalcFor(longIdx)) ?? durationFor(longRunKm, ALLURE_PRUDENTE)!, cool, cycleNote(l)),
           why: (l) => PLAN_T[l].veloLongWhy, tags: tags("Vélo", "Z2", "Long") }
       : (() => {
           // ── SORTIE LONGUE : PLUS UN SIMPLE BLOC DE Z2 ────────────────────────
@@ -1064,7 +1070,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // et « scinde en DEUX sorties » à J+5 d'un marathon disait l'inverse du bandeau.
   // Ni pendant une reprise après un arrêt (`footingExige`) : la borne de la sortie habituelle ferait dire « scinde en
   // deux sorties » à un coureur à qui la reprise demande justement de courir moins.
-  const doubles = rawEasy > easyCap && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
+  const doubles = rawEasy > easyCap && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige
+    // Ni sous 8 km : deux moitiés de moins de 4 km ne sont pas deux séances (compte sans historique, 23/12/2026).
+    && easyKm >= 8;
   // ⚠️ TOUS les créneaux recevaient EXACTEMENT la même séance : même titre, même
   // distance, même texte. Trois footings de suite étaient donc trois fois le même
   // footing — l'athlète l'a signalé, et il avait raison. On fait varier la distance
