@@ -24,7 +24,7 @@ import { emailConfirmationResiliation as mailResil, emailRappelReconduction as m
 import { fraisDeFacture } from "../src/lib/compta/fraisStripe";
 import { ecrituresDeLEvenement } from "../src/lib/compta/stripe";
 import { finPeriodeStripe, abonnementDeFacture } from "../src/lib/billing/periodeStripe";
-import { etatVente, raisonVenteFermee, messagePaiement } from "../src/lib/billing/vente";
+import { etatVente as etatVenteReel, OUVERTURE_VENTE, raisonVenteFermee, messagePaiement } from "../src/lib/billing/vente";
 import { sirenEditeur, statutEditeurPourLangue } from "../src/lib/brand/statutEditeur";
 import { DEBUT_ACTIVITE } from "../src/lib/brand/editeur";
 import { traiterEvenementStore } from "../src/lib/billing/revenuecat";
@@ -61,6 +61,10 @@ const ENV_COMPLET = {
 const APRES = new Date("2027-01-04T10:00:00Z");
 const AVANT = new Date("2026-12-15T10:00:00Z");
 
+// Les cas du SIREN, du médiateur et du début d'activité se jugent avec une ouverture déjà
+// décidée et passée : la décision elle-même (`OUVERTURE_VENTE`) a son propre test, plus bas.
+const etatVente = (env: Record<string, string | undefined>, maintenant: Date) => etatVenteReel(env, maintenant, "2026-12-01");
+
 async function main() {
   // ── B1. LE VERROU UNIQUE ──────────────────────────────────────────────────────
   await t("le SIREN ne se lit que s'il est annoncé et plausible", () => {
@@ -79,6 +83,20 @@ async function main() {
     assert.match(raisonVenteFermee(sansSiren), /SIREN/, "[A07] le journal ne dit pas que c'est le SIREN qui manque");
     assert.deepEqual(etatVente({ EDITEUR_STATUT: ENV_COMPLET.EDITEUR_STATUT }, APRES).manques, ["mediateur"], "[A08] la vente s'ouvre sans médiateur");
     assert.deepEqual(etatVente(ENV_COMPLET, AVANT).manques, ["debut_activite"], "[A09] la vente s'ouvre avant le début d'activité");
+  });
+
+  await t("pouvoir vendre n'est pas décider de vendre : sans date de Cyprien, la vente reste fermée (22/12/2026)", () => {
+    assert.deepEqual(etatVenteReel(ENV_COMPLET, APRES, null), { ouverte: false, manques: ["ouverture"] }, "[A09a] la vente s'ouvre seule le jour du début d'activité");
+    assert.match(raisonVenteFermee(etatVenteReel(ENV_COMPLET, APRES, null)), /OUVERTURE_VENTE/, "[A09b] le journal ne dit pas où ouvrir la vente");
+    assert.equal(etatVenteReel(ENV_COMPLET, new Date("2027-03-14T22:30:00Z"), "2027-03-15").ouverte, false, "[A09c] 23 h 30 à Paris la veille : déjà ouverte");
+    assert.equal(etatVenteReel(ENV_COMPLET, new Date("2027-03-14T23:30:00Z"), "2027-03-15").ouverte, true, "[A09d] 0 h 30 à Paris le jour choisi : encore fermée");
+    assert.equal(etatVenteReel(ENV_COMPLET, APRES, "15/03/2027").ouverte, false, "[A09e] une date mal écrite ouvre la vente");
+    assert.equal(etatVenteReel(ENV_COMPLET, APRES, "2027-00-00").ouverte, false, "[A09j] un jour qui n'existe pas ouvre la vente");
+    assert.equal(etatVenteReel(ENV_COMPLET, AVANT, "2026-12-01").ouverte, false, "[A09f] une date choisie avant le début d'activité ouvre la vente");
+    // La valeur par défaut, celle que lisent le site et l'appli, est bien la décision écrite dans le code.
+    assert.deepEqual(etatVenteReel(ENV_COMPLET, APRES), etatVenteReel(ENV_COMPLET, APRES, OUVERTURE_VENTE), "[A09g] le site n'applique pas OUVERTURE_VENTE");
+    assert.match(code("src/lib/billing/vente.ts"), /ouverture: string \| null = OUVERTURE_VENTE,/, "[A09h] la date par défaut n'est plus celle de Cyprien");
+    assert.ok(OUVERTURE_VENTE === null || /^\d{4}-\d{2}-\d{2}$/.test(OUVERTURE_VENTE), "[A09i] OUVERTURE_VENTE n'est ni null ni une date AAAA-MM-JJ");
   });
 
   await t("le début d'activité se juge au jour de Paris", () => {
