@@ -581,7 +581,7 @@ async function main() {
     // La sortie habituelle se lit AVANT l'arrêt : les footings de la reprise ne la font pas baisser.
     assert.match(ctxSrc, /const habituelleKm = repriseIntensite \? sortieHabituelleKm\(distancesAvantArret\(sortiesPourArret\(histRuns, runs\), repriseIntensite, jourArret\)\) : null;/);
     // Au-delà de 28 jours : la même reprise d'intensité borne le budget, la sortie longue et le double seuil.
-    assert.match(ctxSrc, /const repriseIntensite = repriseArret \?\? arretHorsEchelle\(joursArret, jourArret\);\s*const qualiteReprise = qualitePendantReprise\(repriseIntensite\);/);
+    assert.match(ctxSrc, /const repriseIntensite = repriseArret \?\? arretHorsEchelle\(joursArret, jourArret\);\s*const joursDAbsence = [^\n]*\n\s*const retourSansSortie = [^\n]*\n\s*const qualiteReprise = retourSansSortie \? \{ max: 0 as const, des: 7 \} : qualitePendantReprise\(repriseIntensite\);/);
     assert.match(ctxSrc, /const longRunPlanned = recup \|\| repriseIntensite \|\| plafondLongArretMord \? Math\.min\(longRunPrevu, Math\.round\(targetKm \* 0\.3\)\) : longRunPrevu;/, "après plus de 28 jours d'arrêt, la sortie longue dépasse de nouveau la semaine visée");
     assert.match(ctxSrc, /&& !repriseIntensite && !marcheSortie && !marcheCourse(?: && !noMaxEffort)?(?: && !sansObjectif)?;/, "le double seuil revient pendant une reprise de plus de 28 jours");
     // Et son motif existe dans les cinq langues, distinct selon l'état.
@@ -909,7 +909,7 @@ async function main() {
     // La clé est le JOUR, pas le mois : deux sorties de même distance à une semaine d'écart restent deux sorties.
     assert.equal(sortiesPourArret([{ date: "2026-10-01", distance_km: 10 }, { date: "2026-10-08", distance_km: 10 }], [{ date: "2026-10-15", distance_km: 10 }]).length, 3, "des sorties de même distance, à des jours différents du même mois, sont confondues");
     const ctxSrc = codeNu("src/lib/ai/coachContext.ts");
-    assert.match(ctxSrc, /const joursArret = joursCourusPourArret\(histRuns, runs\);\s*const arretAuRetour = [^\n]*\n\s*const jourArret = retourAbsence && [^\n]* \? retourAbsence : todayStr;\s*const repriseArret = repriseApresArret\(joursArret, jourArret\);/);
+    assert.match(ctxSrc, /const joursArret = joursCourusPourArret\(histRuns, runs\);[\s\S]{0,1400}?\n\s*const arretAuRetour = [^\n]*\n\s*const jourArret = jourRecourse && [^\n]* \? jourRecourse : todayStr;\s*const repriseArret = repriseApresArret\(joursArret, jourArret\);/);
     // Plus aucune lecture de l'arrêt sur les seules séances récentes.
     assert.doesNotMatch(ctxSrc, /(repriseApresArret|arretHorsEchelle)\(runs\b/);
   });
