@@ -104,6 +104,11 @@ async function enBoucle(c: Cas): Promise<number[]> {
       for (const p of buildWeekPlan(ctx, instantDuJour(d))) {
         if (/Repos|Renfo|Vélo/i.test(p.type)) continue;
         const n = kmPrevu(p as never) ?? (/Récup/.test(p.type) ? 5 : 11);
+        // Partout dans ce fichier : aucune sortie longue ne dépasse la borne, reprise d'un arrêt et douleur comprises.
+        if (/longue/i.test(p.type) && c.profil?.long_run_mode !== "bike") {
+          const plafond = plafondSautKm(plusLongueSortieKm(faites as never, plusJ(d, -30), p.date));
+          assert.ok(n <= plafond, `${JSON.stringify(c).slice(0, 120)} semaine ${s} : ${n} km de sortie longue, plafond ${plafond}`);
+        }
         if (n > 0) { total += n; faites.push(sortie(p.date, n * (c.suivi ?? 1), /VMA|Seuil|Sp/.test(p.type))); }
       }
       km.push(Math.round(total));
@@ -422,9 +427,47 @@ async function main() {
   await test("une sortie de 26 km il y a 40 jours n'autorise plus 26 km aujourd'hui, et le plan dit pourquoi", async () => {
     await enBoucle({ ...EGALES, semaines: 1, course: 42.2, longueLe: 40, voir: (ctx, plan) => {
       assert.equal(ctx.volume.longRunKm, 15);
-      assert.match(plan.map((p: { why?: string }) => p.why ?? "").join(" "), /ne dépasse que de peu ta plus longue sortie des 30 derniers jours/);
+      assert.match(plan.map((p: { why?: string }) => p.why ?? "").join(" "), /Sa longueur part de ta plus longue sortie des 30 derniers jours/);
     } });
-    await enBoucle({ ...EGALES, semaines: 1, course: 42.2, longueLe: 20, voir: (ctx) => { assert.ok(ctx.volume.longRunKm > 15, "26 km il y a 20 jours comptent"); assert.equal(ctx.volume.longueBorneeSaut, undefined); } });
+    await enBoucle({ ...EGALES, semaines: 1, course: 42.2, longueLe: 20, voir: (ctx) => { assert.ok(ctx.volume.longRunKm > 15, "26 km il y a 20 jours comptent"); assert.equal(ctx.volume.retireParSautKm, undefined); } });
+  });
+  await test("sorties égales, plan refait CHAQUE JOUR : la semaine ne s'emballe pas et personne ne double ses footings", async () => {
+    // Les kilomètres retirés à la sortie longue, rendus aux footings, menaient de 80 à 124 km par semaine en un mois.
+    for (const debut of [0, 4]) {
+      const depart = plusJ(JOUR, debut), faites: Ligne[] = [], km = [0, 0, 0, 0], reel = T0;
+      for (let i = 200; i > 0; i--) { const d = plusJ(depart, -i), n = EGALES.semaine[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, n)); }
+      try {
+        for (let j = 0; j < 28; j++) {
+          const d = plusJ(depart, j); T0 = VraieDate.parse(`${d}T05:00:00Z`);
+          const ctx = await buildAthleteContext(fauxClient({
+            profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true, target_weekly_km: null, days_per_week: 6 }],
+            performance_baselines: [{ vma_kmh: 16, max_hr: 190, tested_at: ilYa(20) }],
+            notifications: [{ user_id: "u", type: "race_objective", created_at: `${plusJ(depart, -1)}T12:00:00Z`, data: { race: "Course", raceDate: plusJ(depart, 100), distanceKm: 42.2, targetSeconds: 12660, targetTime: "" } }],
+            hrv_data: [], sleep_data: [], shoes: [], weight_logs: [], workouts: faites,
+          }), "u");
+          const plan = buildWeekPlan(ctx, instantDuJour(d));
+          if (j === 0) assert.doesNotMatch(JSON.stringify(plan), /DEUX sorties/, "conseil de doublage né de la borne");
+          for (const p of plan) if (p.date === d && !/Repos|Renfo|Vélo/i.test(p.type)) { const n = kmPrevu(p as never) ?? (/Récup/.test(p.type) ? 5 : 11); km[Math.floor(j / 7)] += n; faites.push(sortie(d, n, /VMA|Seuil|Sp/.test(p.type))); }
+        }
+      } finally { T0 = reel; }
+      assert.ok(max(km) <= 100, `J${debut} : ${km.map(Math.round)}`); assert.ok(km[0] >= 75, `J${debut} : ${km.map(Math.round)}`);
+    }
+  });
+  await test("sorties égales : une petite douleur et la borne ne s'ajoutent pas", async () => {
+    const [km] = await enBoucle({ ...EGALES, semaines: 1, douleur: 1, niveau: 2, course: 42.2, voir: (ctx) => assert.equal(ctx.volume.longRunKm, 13) });
+    assert.ok(km >= 58, `${km} km`); // 62 avant la borne, 44 quand les deux coupes s'ajoutaient
+  });
+  await test("reprise d'un arrêt de 8 ou 20 jours : la sortie longue repart des sorties courues", async () => {
+    // Avant : 18 km proposés après une plus longue sortie de 6,5 km. La borne se vérifie dans la boucle.
+    for (const arret of [8, 20]) for (const debut of [0, 3]) { const km = await enBoucle({ ...EGALES, semaines: 8, arret, debut, course: 42.2 }); assert.ok(max(km) >= 74, `${arret} j : ${km}`); }
+  });
+  await test("sortie longue à vélo : pas de borne ; et la feuille de route bornée n'ajoute aucune séance dure", async () => {
+    for (const n of [6, 6.6, 9, 13.3]) for (const course of [10, 21.1, 42.2]) {
+      const route: Record<string, { longRunKm: number; quality: string[] }[]> = {}, longue: Record<string, number> = {};
+      for (const mode of ["run", "bike"]) await enBoucle({ semaine: [n, 0, n, n, n, n, n], sorties: 6, semaines: 1, course, profil: { long_run_mode: mode }, voir: (ctx) => { route[mode] = ctx.macroPlan; longue[mode] = ctx.volume.longRunKm; } });
+      if (n === 13.3) assert.ok(longue.bike > longue.run, `vélo ${longue.bike} km, course ${longue.run} km`);
+      route.run.forEach((w, k) => assert.ok(w.quality.length <= route.bike[k].quality.length, `${n} km, course ${course}, semaine ${k + 1} : ${w.quality.length} séances dures contre ${route.bike[k].quality.length}`));
+    }
   });
   console.log(`\n${ok} passé(s), ${ko} échec(s)`);
   if (ko) process.exit(1);
