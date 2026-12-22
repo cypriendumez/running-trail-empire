@@ -77,7 +77,7 @@ import { recupAllongee, verdictExecution } from "@/lib/coach/arretsQualite";
 import { arretsMemorises, memoriserArrets } from "@/lib/activities/cacheArrets";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { absencesDe, dateAbsence, jourDeRecourse, jourDeRetour, joursDeLAbsence, perdusSansSortieDepuis, retourAMenager, routeAvecAbsences, sansJoursAbsents, ABSENCE_RELUE_JOURS, type Absence } from "@/lib/coach/absences";
-import { choixSansObjectif, datesBloquees, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
+import { choixSansObjectif, datesBloquees, joursLibres, partDesJoursLibres, sortiesAvantDepart, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import type { PausesSeance } from "@/lib/activities/pauses";
 import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
 import { phaseDeSemaine, specifiqueEnTete, semainesAffutage, partAffutage, allegementDuBloc } from "@/lib/coach/phase";
@@ -351,6 +351,8 @@ export type AthleteContext = {
     longRunAvantAllongementKm?: number;
     /** La sortie longue tient au plafond de 35 % de la semaine, sous une sortie plus longue déjà courue. */
     longueAuPlafondSemaine?: boolean;
+    /** Jours depuis la dernière sortie de la taille d'une sortie longue (80 % de celle prévue, 70 % de la plus longue récente) ; absent au-delà de six jours. */
+    longueIlYa?: number;
   };
   /** Où l'on se situe dans le cycle : semaine allégée, affûtage, ou montée en charge. */
   cycle: { deload: boolean; taper: boolean; label: string; /** Semaine qui précède l'affûtage : pas d'allègement du bloc (09/11/2026). */ veilleAffutage?: boolean };
@@ -396,6 +398,8 @@ export type AthleteContext = {
   availability: { daysPerWeek: number; days: number[] };
   /** Dates bloquées par le coureur (lib/coach/joursBloques), déjà retirées de `availability.days` pour les sept jours. */
   joursBloques?: string[];
+  /** Trois jours bloqués au moins ferment les sept jours du plan : le coureur part (`sortiesAvantDepart`). */
+  avantDepart?: { couruAujourdhui: boolean };
   /** Absences déclarées (lib/coach/absences) qui touchent les sept jours : le repos de ces jours les nomme. */
   absences?: Absence[];
   /** Le test VMA attend le retour d'une absence (`testVmaAttendLAbsence`) : lu sur TOUTES les dates bloquées. */
@@ -1743,7 +1747,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const jourRecourse = (retourBloque || absenceSansSortie
     ? jourDeRecourse(retourBloque ?? todayStr, tousBloques, joursArret, sesJours) : null) ?? retourAbsence;
   // ⚠️ L'ABSENCE DÉCLARÉE EST CONNUE D'AVANCE (22/12/2026). Lu au jour d'aujourd'hui, l'arrêt d'un coureur au 3ᵉ jour de
-  // huit jours de ski valait 2 jours : aucune reprise, et une séance dure posée (et envoyée à la montre) le jour du
+  // huit jours d'absence valait 2 jours : aucune reprise, et une séance dure posée (et envoyée à la montre) le jour du
   // retour. L'arrêt se lit donc au jour du RETOUR quand ce jour tombe dans les sept jours du plan et que la reprise y
   // commence. Les jours d'avant sont tous bloqués : cette lecture ne concerne que des jours d'après le retour.
   const arretAuRetour = jourRecourse ? repriseApresArret(joursArret, jourRecourse) ?? arretHorsEchelle(joursArret, jourRecourse) : null;
@@ -2455,16 +2459,28 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     ? (p.available_days as unknown[]).map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6)
     : [0, 1, 2, 3, 4, 5, 6];
   const joursDuPlan = joursLibres(availDays, joursBloques, todayStr);
-  const partBloquee = partDesJoursLibres(availDaysPerWeek, availDays.length, joursDuPlan.length);
+  // ⚠️ AVANT UN DÉPART, LES SORTIES DÉJÀ FAITES COMPTENT (22/12/2026). Reconstruit chaque matin, le plan remettait toutes les
+  // sorties de la semaine dans les jours restants : à deux ou trois sorties par semaine, cinq en six jours avant de partir.
+  // Seulement jusqu'à trois sorties par semaine et après une sortie longue des quatre derniers jours (visa du directeur
+  // scientifique) : la longue d'un marathonien et le seuil d'un coureur à cinq sorties n'ont pas à y perdre.
+  /** Jours depuis la dernière sortie d'au moins `km` et 70 % de la plus longue des 42 derniers jours. */
+  const longueCourueIlYa = (km: number): number | null => courses.filter((w) => (w.distance_km ?? 0) >= Math.max(4, km, longestRecentKm * 0.7))
+    .map((w) => ecartJours(todayStr, jourDe(w))).filter((n): n is number => n != null && n >= 0 && n <= 6).sort((a, b) => a - b)[0] ?? null;
+  const sortiesHabituelles = declaredDpw && declaredDpw > 0 ? availDaysPerWeek
+    : Math.min(availDaysPerWeek, Math.max(3, Math.ceil(new Set(courses.map(jourDe).filter((d) => d < todayStr && d >= decaleJour(todayStr, -28))).size / 4)));
+  const sortiesRestantes = sortiesAvantDepart({ bloques: joursBloques, aujourdhui: todayStr, courus: courses.map(jourDe), parSemaine: sortiesHabituelles });
+  const resteAvantDepart = sortiesHabituelles <= 3 && (longueCourueIlYa(0) ?? 9) <= 4 ? sortiesRestantes : null;
+  const partBloquee = Math.min(partDesJoursLibres(availDaysPerWeek, availDays.length, joursDuPlan.length),
+    resteAvantDepart == null || !joursDuPlan.length || joursDuPlan.length === availDays.length ? 1 : resteAvantDepart / Math.min(availDaysPerWeek, availDays.length));
   // ⚠️ LA SORTIE LONGUE DOIT LAISSER TENIR LA SEMAINE (22/12/2026, `partLongueSelonSorties`) : à trois sorties, 25 % ne
   // laissaient placer que 68 % des kilomètres visés, et le volume fondait de lui-même. Jamais plus de 10 % au-dessus de la
   // plus longue sortie des 42 derniers jours, sauf si 25 % de la semaine la dépassent déjà (la règle d'avant).
   const longuePourTenir = (semaineKm: number) => Math.round(Math.max(semaineKm * 0.25,
     Math.min(semaineKm * partLongueSelonSorties(Math.min(availDaysPerWeek, joursDuPlan.length)), longestRecentKm * 1.1)));
   /** Jamais plus de sorties que de jours libres : une séance dure de trop prendrait la place d'un footing. */
-  const sortiesDuPlan = joursDuPlan.length < availDays.length ? Math.min(availDaysPerWeek, joursDuPlan.length) : availDaysPerWeek;
+  const sortiesDuPlan = joursDuPlan.length < availDays.length ? Math.min(availDaysPerWeek, joursDuPlan.length, resteAvantDepart ?? 7) : availDaysPerWeek;
   const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
-  const absencesPourIA = absences.length ? `\n- 🧳 ABSENCES déclarées, sans aucune course : ${absences.map((a) => `du ${a.du} au ${a.au} (${a.motif})`).join(" ; ")}. Le plan en tient déjà compte : n'y propose rien, et ne propose pas de rattraper ces séances avant ou après.` : "";
+  const absencesPourIA = absences.length ? `\n- 🧳 ABSENCES déclarées, sans aucune course : ${absences.map((a) => `du ${a.du} au ${a.au}`).join(" ; ")}. Le plan en tient déjà compte : n'y propose rien, et ne propose pas de rattraper ces séances avant ou après.` : "";
   const bloquesPourIA = absencesPourIA + (bloquesDuPlan.length ? `\n- 🚫 JOURS BLOQUÉS par l'athlète, aucune séance ces jours-là : ${bloquesDuPlan.join(", ")}.` : "");
 
   // ── MENU DE QUALITÉ — le stimulus PROGRESSE d'une semaine à l'autre ──────────
@@ -3925,7 +3941,8 @@ ${catalog}`;
       ...(allongee && longueAvantAllongement! < longRunKm ? { longRunAvantAllongementKm: longueAvantAllongement! } : {}),
       ...(allongee && !longRunEased && referenceLongueKm != null && referenceLongueKm >= longRunKm + 1
         && longRunPlanned === Math.floor(Math.round(targetKm * Math.min(1, partBloquee)) * PART_LONGUE_COURTE) ? { longueAuPlafondSemaine: true } : {}),
-      ...(longRunReserveKm > 0 ? { longRunReserveKm } : {}) },
+      ...(longRunReserveKm > 0 ? { longRunReserveKm } : {}),
+      ...((n) => (n != null ? { longueIlYa: n } : {}))(longueCourueIlYa(longRunPlanned * 0.8)) },
     cycle: { deload, taper, label: cycleLabel, veilleAffutage },
     skippedWeekdays,
     noHistory,
@@ -3960,6 +3977,7 @@ ${catalog}`;
     // Un nombre maximal de sorties fixé par le kinésithérapeute borne celles de la semaine.
     availability: { daysPerWeek: consignes?.seancesMaxSemaine != null ? Math.min(sortiesDuPlan, consignes.seancesMaxSemaine) : sortiesDuPlan, days: joursDuPlan },
     joursBloques: bloquesDuPlan,
+    ...(sortiesRestantes != null && joursDuPlan.length < availDays.length ? { avantDepart: { couruAujourdhui } } : {}),
     testVmaApresAbsence,
     absences: absences.filter((a) => a.au >= todayStr && a.du <= decaleJour(todayStr, 6)),
     forecast,

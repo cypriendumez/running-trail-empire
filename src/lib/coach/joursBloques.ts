@@ -55,6 +55,21 @@ export function partDesJoursLibres(sortiesParSemaine: number, joursDispo: number
   return libres >= joursDispo || habituelles <= 0 || libres >= habituelles ? 1 : libres / habituelles;
 }
 
+/**
+ * Les sorties qui restent avant un départ, celles des derniers jours déduites : les `k` jours bloqués qui ferment les
+ * sept jours du plan sont remplacés par les `k` derniers jours courus. `null` sans départ (trois jours bloqués de suite
+ * au moins, en fin de fenêtre). Jamais moins d'une : la dernière séance d'avant le départ reste.
+ */
+export function sortiesAvantDepart(o: { bloques: readonly string[]; aujourdhui: string; courus: readonly string[]; parSemaine: number }): number | null {
+  const libres = new Set([0, 1, 2, 3, 4, 5, 6]);
+  for (const d of o.bloques) libres.delete(ecart(d, o.aujourdhui));
+  if (!libres.size) return null;
+  const k = 6 - Math.max(...libres);
+  if (k < 3) return null;
+  const faits = new Set(o.courus.filter((d) => { const e = ecart(o.aujourdhui, d); return e >= 1 && e <= k; })).size;
+  return Math.max(1, o.parSemaine - faits);
+}
+
 export const CHOIX_SANS_OBJECTIF = ["footings", "vitesse"] as const;
 export type ChoixSansObjectif = (typeof CHOIX_SANS_OBJECTIF)[number];
 

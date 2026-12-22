@@ -12,7 +12,7 @@ import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { jourLocal } from "@/lib/streak/compute";
 import { cleRealisme, realismeMasque as estMasque } from "@/lib/coach/realismeCle";
 import { afficherHeure } from "@/lib/races/heure";
-import { extractBody, premierePhrase } from "@/lib/calendar/texte";
+import { extractBody, minutesAutour, premierePhrase, semainePasEcrite } from "@/lib/calendar/texte";
 import { libelleType } from "@/lib/ai/planI18n";
 import { BandeauAbsences, FormAbsence } from "@/components/training/Absences";
 import { ABSENCE_T } from "@/components/training/absencesI18n";
@@ -106,6 +106,8 @@ function categoryOf(t: string): Cat {
   return "endurance";
 }
 const typeColor = (t: string) => CAT_COLOR[categoryOf(t)];
+/** Un jour de repos n'est pas une séance : les compteurs ne le comptent pas. */
+const estRepos = (s: { type: string }) => categoryOf(s.type) === "rest";
 const isRenfo = (t: string) => categoryOf(t) === "renfo";
 const fmtKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -234,8 +236,9 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
   //    `setDate` raisonne en jours de calendrier et ne connaît pas ce problème.
   const eow = new Date(sow); eow.setDate(sow.getDate() + 7);
   const eowKey = fmtKey(eow);
-  const weekCount = sessions.filter((s) => s.date >= sowKey && s.date < eowKey).length;
-  const upcomingCount = sessions.filter((s) => s.date >= todayKey).length;
+  const weekCount = sessions.filter((s) => s.date >= sowKey && s.date < eowKey && !estRepos(s)).length;
+  const upcomingCount = sessions.filter((s) => s.date >= todayKey && !estRepos(s)).length;
+  const dernierJourPose = sessions.reduce<string | null>((m, s) => (s.date >= todayKey && (!m || s.date > m) ? s.date : m), null);
   const nextRace = races.filter((r) => r.date >= todayKey).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
   const nextRaceLabel = nextRace
     ? `${nextRace.name} · ${formatDateCivile(nextRace.date, lang, { day: "numeric", month: "short" })}`
@@ -261,7 +264,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
   const selRaces = sel ? (racesByDate[sel] ?? []) : [];
   /** Le blocage d'un jour : l'absence d'abord, un jour peut porter les deux. */
   const bloqueDu = (key: string) => bloques.find((b) => b.date === key && b.absence) ?? bloques.find((b) => b.date === key) ?? null;
-  const badgeBloque = (b: CalBloque | null) => (b?.absence ? ABSENCE_T[lang].motifs[b.absence.motif] : t("cal.bloque.badge"));
+  const badgeBloque = (b: CalBloque | null) => (b?.absence ? ABSENCE_T[lang].absence : t("cal.bloque.badge"));
   const selBloque = sel ? bloqueDu(sel) : null;
   // Le calcul lit TOUTES les absences (une absence finie hier compte encore pour les jambes) ; l'écran ne montre que celles à venir.
   const toutesAbsences = absencesDe(bloques.filter((b) => b.absence).map((b) => ({ data: { ...b.absence, absence: b.absence!.id } })));
@@ -271,12 +274,13 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
 
   // Détail de la séance sélectionnée, présenté en temps (échauffement/corps/retour au calme reconstruits au besoin).
   const detail = coach ? sessionDetail(coach.type, coach.detail) : null;
+  const autour = coach ? minutesAutour(coach.detail) : null;
   type Phase = { label?: string; text: string; strong?: boolean };
   const phases: Phase[] | null = detail && detail.mode === "wrapped"
     ? [
-        { label: t("cal.phase.warm"), text: t("cal.phase.warmText", { min: warmupMin }) },
+        { label: t("cal.phase.warm"), text: t("cal.phase.warmText", { min: autour?.warm ?? warmupMin }) },
         { label: t("cal.phase.body"), text: detail.body, strong: true },
-        { label: t("cal.phase.cool"), text: t("cal.phase.coolText", { min: cooldownMin }) },
+        { label: t("cal.phase.cool"), text: t("cal.phase.coolText", { min: autour?.cool ?? cooldownMin }) },
       ]
     : null;
   const plainSingle = detail && detail.mode === "plain" ? detail.text : null;
@@ -573,7 +577,9 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
               <div className="space-y-4">
                 {weeks.map((week, wi) => {
                   const cats = week.flatMap((d) => coachByDate[fmtKey(d)] ?? []).map((s) => categoryOf(s.type));
-                  const count = cats.length;
+                  const count = cats.filter((c) => c !== "rest").length;
+                  // Au-delà des sept jours, le plan n'est pas encore écrit : ce n'est pas une semaine libre.
+                  const pasEncore = semainePasEcrite(count, fmtKey(week[6]), dernierJourPose);
                   const uniqueCats = [...new Set(cats)];
                   return (
                     <div key={wi}>
@@ -586,7 +592,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
                               <span className="text-[11px] font-semibold text-zinc-400">{weekLabel(count)}</span>
                             </>
                           ) : (
-                            <span className="text-[11px] font-medium text-zinc-300">{t("cal.week.rest")}</span>
+                            <span className="text-[11px] font-medium text-zinc-300">{t(pasEncore ? "cal.week.pasEncore" : "cal.week.rest")}</span>
                           )}
                         </div>
                       </div>
@@ -724,7 +730,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
             {/* Jour bloqué */}
             {selBloque && (
               <div className="flex items-center justify-between gap-2 rounded-2xl bg-zinc-100 px-4 py-3">
-                <div className="flex items-start gap-2.5"><Ban className="mt-0.5 h-4 w-4 flex-shrink-0 text-zinc-500" /><p className="text-sm text-zinc-700">{selBloque.absence ? ABSENCE_T[lang].jour(ABSENCE_T[lang].motifs[selBloque.absence.motif]) : t("cal.bloque.texte")}</p></div>
+                <div className="flex items-start gap-2.5"><Ban className="mt-0.5 h-4 w-4 flex-shrink-0 text-zinc-500" /><p className="text-sm text-zinc-700">{selBloque.absence ? ABSENCE_T[lang].jour : t("cal.bloque.texte")}</p></div>
                 {(selBloque.absence?.au ?? sel) >= todayKey && <button data-reseau onClick={() => (selBloque.absence ? annulerAbsence(selBloque.absence.id) : basculerBlocage())} disabled={busy} className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-xl border border-zinc-300 min-h-11 bg-white px-3 py-1.5 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{selBloque.absence ? (selBloque.absence.du < todayKey ? ABSENCE_T[lang].rentre : ABSENCE_T[lang].annuler) : t("cal.bloque.retirer")}</button>}
               </div>
             )}

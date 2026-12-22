@@ -25,7 +25,7 @@ async function jourDuCoureur(): Promise<string> {
 // POST /api/calendar-entry — le client ajoute une note ou une course planifiée à un jour.
 //   {date, kind:"note", text}  OU  {date, kind:"race", name, location?, distanceKm?}
 //   {date, kind:"bloque"} : aucune séance ce jour-là (lib/coach/joursBloques), et le plan est rebâti.
-//   {date, kind:"absence", au, motif} : une période sans course (lib/coach/absences), formules payantes et essai.
+//   {date, kind:"absence", au} : une période sans course (lib/coach/absences), formules payantes et essai.
 //   « M'entraîner pour cette course » (kind:"race" + distance + date réelle) définit AUSSI
 //   l'objectif de course (temps cible prédit depuis la VMA) → séances cohérentes.
 export async function POST(req: Request) {
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const b = (await req.json().catch(() => null) ?? {}) as { date?: string; kind?: string; text?: string; name?: string; location?: string; distanceKm?: number | string; priorite?: string; au?: string; motif?: string };
+  const b = (await req.json().catch(() => null) ?? {}) as { date?: string; kind?: string; text?: string; name?: string; location?: string; distanceKm?: number | string; priorite?: string; au?: string };
   if (!b.date || !b.kind) return NextResponse.json({ error: "date et kind requis" }, { status: 400 });
   const date = String(b.date).slice(0, 10);
   const admin = createAdminClient();
@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     const refus = await exigeAcces(admin, user.id, "plan");
     if (refus) return refus.reponse;
     const auj = await jourDuCoureur();
-    const a = lireAbsence({ du: b.date, au: b.au, motif: b.motif }, auj);
+    const a = lireAbsence({ du: b.date, au: b.au }, auj);
     if ("code" in a) return NextResponse.json({ error: "Ces dates ne conviennent pas.", code: a.code }, { status: 400 });
     const echec = async (quoi: string, e: Parameters<typeof causeStable>[0]) => {
       await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `${quoi} : ${causeStable(e)}` });
@@ -81,11 +81,11 @@ export async function POST(req: Request) {
     // Une ligne par jour, en UN SEUL insert : l'absence entière, ou rien.
     const absence = crypto.randomUUID();
     const { error: eAbsence } = await admin.from("notifications").insert(a.dates.map((date) => ({
-      user_id: user.id, type: TYPE_JOUR_BLOQUE, title: "absence", body: "", read: true, data: { date, absence, du: a.du, au: a.au, motif: a.motif },
+      user_id: user.id, type: TYPE_JOUR_BLOQUE, title: "absence", body: "", read: true, data: { date, absence, du: a.du, au: a.au },
     })));
     if (eAbsence) return echec("Absence non enregistrée", eAbsence);
     const plan = await replanifierApresAction(admin, { userId: user.id, source: "calendrier", url: "/api/calendar-entry", apres: "une absence déclarée", notify: false });
-    return NextResponse.json({ ok: true, absence: { id: absence, du: a.du, au: a.au, motif: a.motif }, replanifie: plan.processed });
+    return NextResponse.json({ ok: true, absence: { id: absence, du: a.du, au: a.au }, replanifie: plan.processed });
   }
 
   let row;

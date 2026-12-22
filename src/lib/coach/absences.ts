@@ -1,9 +1,10 @@
 /**
- * UNE ABSENCE SUR PLUSIEURS JOURS (22/12/2026, Cyprien : « je pars au ski du 26 au 2, je ne peux pas courir ; il faut
- * que le coach adapte ses séances et son plan par rapport à ça et par rapport à l'objectif »).
+ * UNE ABSENCE SUR PLUSIEURS JOURS (22/12/2026, Cyprien : le coach doit adapter
+ * les séances, le plan et l'objectif quand on ne peut pas courir).
  *
- * Elle s'enregistre comme UN JOUR BLOQUÉ PAR DATE (`lib/coach/joursBloques`), qui porte en plus la période et son
- * motif : tout ce qui respecte déjà un jour bloqué (plan, test VMA, ajustements, montre) la respecte sans rien savoir
+ * Elle s'enregistre comme UN JOUR BLOQUÉ PAR DATE (`lib/coach/joursBloques`), qui porte en plus la période.
+ * Jamais la RAISON (Cyprien, 22/12/2026 : « c'est confidentiel ») : ni demandée, ni enregistrée, ni relue.
+ * Tout ce qui respecte déjà un jour bloqué (plan, test VMA, ajustements, montre) la respecte sans rien savoir
  * d'elle. Ce module ajoute ce qu'un jour isolé n'a pas : le RETOUR (de 6 jours sans courir et plus, la règle de reprise
  * de `lib/coach/repriseArret`), les semaines à venir de la feuille de route, et l'effet sur la course préparée.
  *
@@ -15,28 +16,25 @@ import { formatDateCivile } from "@/lib/time/fuseau";
 import { jourBlocable, joursLibres, partDesJoursLibres } from "@/lib/coach/joursBloques";
 import { ARRET_MAX_JOURS, ARRET_MIN_JOURS, dureeRepriseLongue, partApresArret, partApresLongArret, premierJourDeQualite } from "@/lib/coach/repriseArret";
 
-export const MOTIFS_ABSENCE = ["ski", "vacances", "deplacement", "autre"] as const;
-export type MotifAbsence = (typeof MOTIFS_ABSENCE)[number];
 /** Au-delà, ce n'est plus une absence à préparer : la date de retour ne se connaît pas. */
 export const ABSENCE_MAX_JOURS = 90;
 /** Jours passés relus par le coach : au retour, l'arrêt s'explique par l'absence, pas par une montre muette. */
 export const ABSENCE_RELUE_JOURS = 35;
 
-export type Absence = { id: string; du: string; au: string; motif: MotifAbsence };
+export type Absence = { id: string; du: string; au: string };
 export type CodeAbsence = "date_invalide" | "date_passee" | "date_lointaine" | "absence_ordre" | "absence_longue";
 
-const motifDe = (m: unknown): MotifAbsence => MOTIFS_ABSENCE.find((x) => x === m) ?? "autre";
 const joursEntre = (du: string, au: string) => (ecartJours(au, du) ?? 0) + 1;
 
 /** La demande du coureur, si elle peut être enregistrée ; sinon le code d'erreur à montrer. */
-export function lireAbsence(d: { du?: unknown; au?: unknown; motif?: unknown }, aujourdhui: string): { du: string; au: string; motif: MotifAbsence; dates: string[] } | { code: CodeAbsence } {
+export function lireAbsence(d: { du?: unknown; au?: unknown }, aujourdhui: string): { du: string; au: string; dates: string[] } | { code: CodeAbsence } {
   const du = jourBlocable(d.du, aujourdhui), au = jourBlocable(d.au, aujourdhui);
   if ("code" in du) return du;
   if ("code" in au) return au.code === "date_passee" ? { code: "absence_ordre" } : au;
   if (au.date < du.date) return { code: "absence_ordre" };
   const n = joursEntre(du.date, au.date);
   if (n > ABSENCE_MAX_JOURS) return { code: "absence_longue" };
-  return { du: du.date, au: au.date, motif: motifDe(d.motif), dates: Array.from({ length: n }, (_, i) => decaleJour(du.date, i)) };
+  return { du: du.date, au: au.date, dates: Array.from({ length: n }, (_, i) => decaleJour(du.date, i)) };
 }
 
 /** Les absences lues dans les lignes `jour_bloque` (une par jour), sans doublon, dans l'ordre. ⚠️ Lire TOUTES les lignes
@@ -44,10 +42,10 @@ export function lireAbsence(d: { du?: unknown; au?: unknown; motif?: unknown }, 
 export function absencesDe(lignes: readonly { data?: unknown }[] | null | undefined): Absence[] {
   const vues = new Map<string, Absence>(), dernier = new Map<string, string>();
   for (const l of lignes ?? []) {
-    const d = (l.data ?? {}) as { date?: unknown; absence?: unknown; du?: unknown; au?: unknown; motif?: unknown };
+    const d = (l.data ?? {}) as { date?: unknown; absence?: unknown; du?: unknown; au?: unknown };
     const id = typeof d.absence === "string" ? d.absence : "", du = String(d.du ?? ""), au = String(d.au ?? "");
     if (id && /^\d{4}-\d{2}-\d{2}$/.test(du) && /^\d{4}-\d{2}-\d{2}$/.test(au)) {
-      vues.set(id, { id, du, au, motif: motifDe(d.motif) });
+      vues.set(id, { id, du, au });
       const jour = typeof d.date === "string" ? d.date.slice(0, 10) : au;
       if (jour > (dernier.get(id) ?? "")) dernier.set(id, jour);
     }
@@ -82,7 +80,7 @@ export function jourDeRetour(bloques: readonly string[], aujourdhui: string): st
 /** Sur les 14 jours d'avant `jour`, 6 jours perdus ou plus en plusieurs fois (une sortie au milieu du séjour, deux
  *  départs rapprochés), et AUCUNE sortie depuis le dernier : pas de séance dure avant une première sortie facile.
  *  L'arrêt d'un seul tenant, lui, se lit dans `lib/coach/repriseArret` ; ici, chaque sortie isolée remettait son compteur
- *  à zéro et une VMA tombait le jour du retour (rejoué le 22/12/2026 : ski de huit jours, une sortie au quatrième). */
+ *  à zéro et une VMA tombait le jour du retour (rejoué le 22/12/2026 : absence de huit jours, une sortie au quatrième). */
 export function perdusSansSortieDepuis(absents: readonly string[], courus: readonly string[], jour: string): boolean {
   const perdus = [...new Set(absents)].filter((d) => d < jour && d >= decaleJour(jour, -14) && !courus.includes(d)).sort();
   return perdus.length >= ARRET_MIN_JOURS && !courus.some((d) => d > perdus[perdus.length - 1] && d <= jour);
@@ -203,7 +201,7 @@ type SemaineRoute = { volumeKm: number; quality: string[]; longRunKm: number; fo
 
 /**
  * LA FEUILLE DE ROUTE AVEC LES ABSENCES À VENIR. La semaine en cours (indice 0) est déjà juste (`coachContext`) ; les
- * suivantes annonçaient une VMA et une sortie longue en plein séjour au ski, puis un volume plein au retour. Ne fait
+ * suivantes annonçaient une VMA et une sortie longue en pleine absence, puis un volume plein au retour. Ne fait
  * que RETIRER : ni un kilomètre ni une séance de plus que la feuille de route d'avant.
  */
 export function routeAvecAbsences<T extends SemaineRoute>(route: readonly T[], o: {
