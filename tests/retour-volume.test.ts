@@ -61,7 +61,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
 const plusJ = (j: string, n: number) => { const d = new VraieDate(`${j}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
 
-type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; auRessenti?: boolean; arret?: number; suivi?: number; profil?: Ligne; course?: number };
+type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; gene?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number };
 const CINQ = { semaine: [16, 0, 10, 12, 0, 10, 8], sorties: 5 }; // du dimanche au samedi : 56 km
 const TROIS = { semaine: [14, 0, 8, 0, 8, 0, 0], sorties: 3 }; // 30 km
 
@@ -70,14 +70,15 @@ let dernier = { vise: 0, longue: 0, couru: 0 };
 /** Kilomètres posés par le plan, semaine après semaine (une séance dure sans distance compte 11 km, une récupération 5). */
 async function enBoucle(c: Cas): Promise<number[]> {
   const debut = plusJ(JOUR, c.debut ?? 0), faites: Ligne[] = [], maux: Ligne[] = [], km: number[] = [], reel = T0;
-  for (let i = 200; i > (c.arret ?? 0); i--) { const d = plusJ(debut, -i), n = c.semaine[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, n)); }
+  for (let i = 200; i > (c.arret ?? 0); i--) { const d = plusJ(debut, -i), n = c.semaine[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, c.baisse && i <= c.baisse.jours + (c.arret ?? 0) ? n * c.baisse.km / c.semaine.reduce((a, b) => a + b, 0) : n)); }
+  if (c.gene) maux.push({ id: "gene", user_id: "u", type: "pain_report", created_at: `${plusJ(debut, -c.gene)}T10:00:00Z`, data: { zone: "Genou", level: 3, date: plusJ(debut, -c.gene), etat: "resolu", majA: plusJ(debut, 1 - c.gene) } });
   try {
     for (let s = 0; s < c.semaines; s++) {
       const d = plusJ(debut, 7 * s), hier = plusJ(d, -1);
       T0 = VraieDate.parse(`${d}T05:00:00Z`);
       if (7 * s < (c.douleur ?? 0)) maux.unshift(c.auRessenti
         ? { id: `r${s}`, user_id: "u", type: "session_feedback", created_at: `${hier}T18:00:00Z`, data: { rpe: 4, date: hier, ts: `${hier}T18:00:00Z`, pain: ["Tibia (périoste)"] } }
-        : { id: `d${s}`, user_id: "u", type: "pain_report", created_at: `${hier}T10:00:00Z`, data: { zone: "Mollet gauche", level: 5, date: hier, ...(c.pire ? { etat: "pire" } : {}) } });
+        : { id: `d${s}`, user_id: "u", type: "pain_report", created_at: `${hier}T10:00:00Z`, data: { zone: "Mollet gauche", level: c.niveau ?? 5, date: hier, ...(c.pire ? { etat: "pire" } : {}) } });
       else if (c.auRessenti && 7 * s < (c.douleur ?? 0) + 7) maux.unshift({ id: "fin", user_id: "u", type: "session_feedback", created_at: `${hier}T19:00:00Z`, data: { rpe: 4, date: hier, ts: `${hier}T19:00:00Z`, pain: ["Aucune douleur"] } });
       else for (const m of maux) if (m.type === "pain_report" && (m.data as Ligne).etat !== "resolu") m.data = { ...(m.data as Ligne), etat: "resolu", majA: hier };
       const course = c.course ? [{ user_id: "u", type: "race_objective", created_at: `${plusJ(debut, -1)}T12:00:00Z`, data: { race: "Course", raceDate: plusJ(debut, 7 * c.semaines + 30), distanceKm: c.course, targetSeconds: c.course * 300, targetTime: "" } }] : [];
@@ -130,9 +131,25 @@ async function main() {
       assert.ok(km[6] <= 1.4 * max(km.slice(4, 6)), `bond au retour (${km})`);
     }
   });
-  await test("une douleur qui empire, ou une fracture de fatigue : le volume continue de baisser tant qu'elle dure", async () => {
+  await test("une douleur qui empire ou dépasse 5/10, ou une fracture de fatigue : le volume continue de baisser tant qu'elle dure", async () => {
     const tenu = await enBoucle({ ...CINQ, semaines: 6, douleur: 42 });
-    for (const cas of [{ pire: true }, { profil: FRACTURE }]) { const km = await enBoucle({ ...CINQ, semaines: 6, douleur: 42, ...cas }); assert.ok(km[5] <= tenu[5] - 5, `${JSON.stringify(cas)} : ${km} contre ${tenu}`); }
+    for (const cas of [{ pire: true }, { niveau: 6 }, { niveau: 8 }, { profil: FRACTURE }]) { const km = await enBoucle({ ...CINQ, semaines: 6, douleur: 42, ...cas }); assert.ok(km[5] <= tenu[5] - 5, `${JSON.stringify(cas)} : ${km} contre ${tenu}`); }
+  });
+  await test("douleur en cours : un coureur descendu de lui-même à 30 km y reste, le plan ne le fait pas remonter", async () => {
+    for (const debut of [0, 3]) {
+      const km = await enBoucle({ ...CINQ, semaines: 8, douleur: 56, debut, baisse: { km: 30, jours: 9 } });
+      assert.ok(max(km) <= 33, `remontée avec une douleur en cours : ${km} après une semaine à 30`);
+    }
+  });
+  await test("arrêt après une baisse volontaire : on revient au volume que le coureur courait, pas à celui d'il y a deux mois", async () => {
+    for (const arret of [21, 35]) {
+      const km = await enBoucle({ ...CINQ, semaines: 9, arret, baisse: { km: 30, jours: 21 } });
+      assert.ok(max(km.slice(0, 7)) <= 40, `${arret} jours d'arrêt : poussé vers 56 km alors qu'il en courait 30 (${km})`);
+    }
+  });
+  await test("une gêne levée le lendemain n'ouvre pas huit semaines de retour", async () => {
+    const vise = async (gene?: number) => { await enBoucle({ ...CINQ, semaines: 1, gene, baisse: { km: 30, jours: 42 } }); return dernier.vise; };
+    assert.equal(await vise(49), await vise(), "une gêne d'un jour, il y a sept semaines, relève le volume");
   });
   await test("une douleur déclarée hier ne relève rien : la semaine basse a une autre cause que le plan", async () => {
     for (let debut = 0; debut < 7; debut++) {
@@ -148,6 +165,13 @@ async function main() {
       // La seconde moitié de la reprise vaut 75 % de l'habitude d'AVANT l'arrêt : 42 km, plus 23.
       if (cas.arret === 25) assert.ok(max(km.slice(2, 4)) >= 38, `l'habitude a fondu pendant la reprise (${km})`);
       if (cas.arret === 35) for (let i = 2; i < km.length; i++) assert.ok(km[i] <= 1.4 * Math.max(km[i - 1], km[i - 2]), `bond en semaine ${i + 1} (${km})`);
+    }
+  });
+  await test("fracture de fatigue, reprise après 10 à 25 jours : jamais 29 puis 43 km d'une semaine à l'autre", async () => {
+    for (const arret of [10, 20, 25]) for (const debut of [0, 3]) {
+      const km = await enBoucle({ ...CINQ, semaines: 6, arret, debut, profil: FRACTURE });
+      assert.ok(km[0] >= 20, `la reprise tombe sous la moitié de l'habitude (${km})`); assert.ok(max(km) >= 45, `le volume ne revient pas (${km})`);
+      for (let i = 1; i < km.length; i++) assert.ok(km[i] <= 1.36 * Math.max(km[i - 1], km[i - 2] ?? 0) + 0.5, `${arret} jours d'arrêt, bond en semaine ${i + 1} (${km})`);
     }
   });
   await test("arrêt de 80 jours : 10 % par semaine, et le volume d'avant n'est pas rendu avant trois mois", async () => {

@@ -25,8 +25,17 @@ export const HAUSSE_RETOUR = 1.25;
 export const HAUSSE_RETOUR_TRES_LONG = 1.1;
 /** Les semaines réduites restent huit semaines dans la médiane : le retour dure autant après l'épisode. */
 export const RETOUR_JOURS = 56;
-/** Avec une douleur, le plan pose au moins 60 % de ce qu'il vise : une semaine courue vaut donc cette part de sa cible. */
-export const PART_POSEE_DOULEUR = 0.6;
+/**
+ * Avec une douleur, le plan pose moins que ce qu'il vise : il faut viser plus que la semaine courue pour la TENIR. Mesuré
+ * le 22/12/2026 en rejouant le plan de 2 à 7 sorties : jusqu'à cinq sorties, il pose environ 62 % de sa cible ; à partir de
+ * six, 80 %. On part de la plus PETITE des deux dernières semaines, sinon le volume remonte cran par cran. (Une marge
+ * unique de 1,67 sur la dernière semaine proposait 41 km à un coureur descendu de lui-même à 30 parce qu'il a mal.)
+ */
+export const margeTenueDouleur = (sorties: number) => (sorties >= 6 ? 1.25 : 1.6);
+/** Une gêne signalée puis levée en moins d'une semaine n'a rien réduit : elle n'ouvre pas huit semaines de retour. */
+export const EPISODE_MIN_JOURS = 7;
+/** Au-delà de 5/10, on ne tient plus : le volume continue de baisser. Choix de prudence de Pacevo, pas une valeur publiée. */
+export const DOULEUR_TENUE_MAX = 5;
 /** Avant une semaine de douleur, le plan n'a encore rien réduit : il n'y a rien à tenir. */
 export const DOULEUR_TENUE_APRES_JOURS = 7;
 /** Deux déclarations séparées d'une semaine au plus au-delà de leur durée font un seul épisode. */
@@ -77,12 +86,13 @@ export function dernierEpisodeDouleur(declarees: readonly Douleur[], ressentis: 
  * @param semaineKm     les sept derniers jours pleins
  * @param semaineAvantKm les sept jours d'avant
  * @param hausse        hausse permise d'une semaine à l'autre (`HAUSSE_RETOUR` par défaut)
+ * @param sorties       sorties par semaine, pour tenir le volume malgré la douleur
  * @param douleurActive avec une douleur encore active, on TIENT le volume, on ne remonte pas
  */
-export function volumeDeRetour(e: { avantKm: number; part?: number; semaineKm: number; semaineAvantKm: number; douleurActive?: boolean; hausse?: number }): number {
+export function volumeDeRetour(e: { avantKm: number; part?: number; semaineKm: number; semaineAvantKm: number; douleurActive?: boolean; sorties?: number; hausse?: number }): number {
   if (!(e.avantKm > 0)) return 0;
   const permis = e.avantKm * (e.part ?? 1);
   return e.douleurActive
-    ? Math.min(permis, e.semaineKm / PART_POSEE_DOULEUR)
+    ? Math.min(permis, Math.min(e.semaineKm, e.semaineAvantKm) * margeTenueDouleur(e.sorties ?? 7))
     : Math.min(permis, Math.max(e.semaineKm, e.semaineAvantKm) * (e.hausse ?? HAUSSE_RETOUR));
 }

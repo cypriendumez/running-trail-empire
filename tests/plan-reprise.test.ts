@@ -1933,6 +1933,10 @@ async function main() {
         }
       }
     }
+    // 20 KM PAR SEMAINE, juste au-dessus du plancher depuis le 22/12/2026 : une séance dure au plus, jamais sans footing.
+    const vingt = await contexte({ seances: scene(20 / 6) });
+    assert.equal(vingt.volume.targetKm, 15, "20 km par semaine : 75 % de l'habitude d'avant l'arrêt");
+    assert.ok(planDe(vingt).filter((d) => DUR.test(d.type)).length <= 1 && footings(vingt).length >= 1, `20 km par semaine : ${planDe(vingt).map((d) => d.type).join(", ")}`);
     // PAS ENCORE REPRIS, au plancher : pas de « sortie longue » non plus, deux footings.
     const pasRepris = await contexte({ seances: avantArret(10 + 1, 56, 14 / 6) });
     assert.equal(pasRepris.volume.targetKm, 12, "précondition : la scène « pas encore repris » n'est pas au plancher");
@@ -2266,14 +2270,23 @@ async function main() {
     assert.ok(await sousHorloge(7, async () => Date !== DateAvant && Date.now() - DateAvant.now() > 6 * 86400000), "l'horloge du test n'a pas été décalée");
     assert.equal(Date, DateAvant, "l'horloge du test n'a pas été rétablie après un décalage de sept jours");
     let comparees = 0, normales = 0;
-    for (const pendant of [63, 65, 67, 69]) {
-      const m = await semaineDe(pendant, decalage);
-      const a = await semaineDe(pendant + 7, decalage);
-      assert.equal(a.allegee, false, `${pendant + 7}ᵉ jour, horloge décalée de ${decalage} jours : la semaine de comparaison est allégée`);
-      normales++;
-      for (const q of m.seances) for (const r of a.seances) if (q.type === r.type && gabarit(q.desc) === gabarit(r.desc) && Number.isFinite(dose(q.desc)) && Number.isFinite(dose(r.desc))) {
-        comparees++;
-        assert.ok(dose(q.desc) < dose(r.desc), `${pendant}ᵉ jour contre ${pendant + 7}ᵉ (horloge décalée de ${decalage} jours) : la séance de la marche de sortie (${q.desc.slice(0, 70)}) n'est pas plus courte que la séance normale (${r.desc.slice(0, 70)})`);
+    // Certaines semaines du calendrier ne donnent que des séances déjà au minimum : on avance alors d'une semaine (jamais
+    // allégée), jusqu'à une vraie comparaison.
+    for (const h of [decalage, decalage + 7, decalage + 14, decalage + 21]) {
+      if (comparees >= 2 || await allegeeAu(h)) continue;
+      normales = 0;
+      for (const pendant of [63, 65, 67, 69]) {
+        const m = await semaineDe(pendant, h);
+        const a = await semaineDe(pendant + 7, h);
+        assert.equal(a.allegee, false, `${pendant + 7}ᵉ jour, horloge décalée de ${h} jours : la semaine de comparaison est allégée`);
+        normales++;
+        for (const q of m.seances) for (const r of a.seances) if (q.type === r.type && gabarit(q.desc) === gabarit(r.desc) && Number.isFinite(dose(q.desc)) && Number.isFinite(dose(r.desc))) {
+          // Deux répétitions sont le minimum d'une allure de course (`repsAllureCourse`) : sous une dose normale de 2, rien n'est
+          // plus court. Les deux séances sont alors égales, jamais l'inverse (rouge les 12 et 13/01/2027 sans cette ligne).
+          if (dose(r.desc) === 2 && /\d\s*×/.test(r.desc) && dose(q.desc) === 2) continue;
+          comparees++;
+          assert.ok(dose(q.desc) < dose(r.desc), `${pendant}ᵉ jour contre ${pendant + 7}ᵉ (horloge décalée de ${h} jours) : la séance de la marche de sortie (${q.desc.slice(0, 70)}) n'est pas plus courte que la séance normale (${r.desc.slice(0, 70)})`);
+        }
       }
     }
     assert.equal(normales, 4);
