@@ -2315,7 +2315,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // longue, un coureur à 56 km restait bloqué vers 30 km après deux semaines de douleur. Tant qu'aucune course n'est
   // enregistrée aujourd'hui, ce seul plafond compte donc les sept jours précédents.
   const jourDe = (w: { date: string }) => String(w.date).slice(0, 10);
-  const semainePleineKm = courses.some((w) => jourDe(w) === todayStr) ? weekKm
+  const semainePleineKm = courses.some((w) => jourDe(w) === todayStr && (w.distance_km ?? 0) > 0) ? weekKm
     : Math.max(weekKm, courses.filter((w) => jourDe(w) < todayStr && jourDe(w) >= decaleJour(todayStr, -7)).reduce((t, w) => t + (w.distance_km ?? 0), 0));
   // ⚠️ LA LIMITE PERSONNELLE (5 à 7 %) SE COMPTE DEPUIS LA PLUS GROSSE SEMAINE DES HUIT DERNIÈRES, pas depuis la médiane :
   // les semaines allégées et un léger manque tirent celle-ci vers le bas, et 5 % ne les rattrapaient pas. Un coureur à
@@ -2324,6 +2324,12 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     const fin = decaleJour(todayStr, -a), debut = decaleJour(todayStr, -a - 6);
     return courses.filter((w) => jourDe(w) >= debut && jourDe(w) <= fin).reduce((t, w) => t + (w.distance_km ?? 0), 0);
   }));
+  // ⚠️ ET, POUR CES SEULS COUREURS, PAS PLUS DE 1,25 FOIS LA PLUS GROSSE DES DEUX DERNIÈRES SEMAINES (visa du directeur
+  // scientifique, 22/12/2026) : au retour d'un arrêt, la plus grosse semaine des huit dernières date d'avant lui et ne
+  // retient rien. Après une fracture de fatigue et dix jours d'arrêt, le plan passait de 43 à 63 km en une semaine. DEUX
+  // semaines, sinon la semaine allégée abaisserait la suivante. 1,25 est un choix de prudence, pas une valeur publiée.
+  const semaineAvantKm = courses.filter((w) => jourDe(w) < decaleJour(todayStr, -7) && jourDe(w) >= decaleJour(todayStr, -14)).reduce((t, w) => t + (w.distance_km ?? 0), 0);
+  const toitSemaineKm = progressionMax >= 1.1 ? semainePleineKm * 1.4 : Math.min(semainePleineKm * 1.4, Math.max(semainePleineKm, semaineAvantKm) * 1.25);
   const targetFrom = (floorKm: number) => {
     // Référence chronique : médiane des semaines RÉELLEMENT courues plutôt que moyenne
     // sur 28 jours. Une coupure de trois semaines faisait tomber la référence à 23 km
@@ -2346,7 +2352,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // (reprise après coupure : la moyenne des 4 semaines est alors trop optimiste).
     // Pendant une reprise après arrêt, la semaine vide ne plafonne plus rien : c'est la
     // part de Daniels qui borne chaque semaine (`plafondArretKm`).
-    const capped = repriseArret ? blended * growth : Math.min(blended * growth, plafondPersonnelKm, Math.max(semainePleineKm * 1.4, floorKm));
+    const capped = repriseArret ? blended * growth : Math.min(blended * growth, plafondPersonnelKm, Math.max(toitSemaineKm, floorKm));
     return Math.max(floorKm, Math.round(Math.max(capped, toitSansAbsence)));
   };
 

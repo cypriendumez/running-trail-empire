@@ -89,7 +89,10 @@ const midi = (jour: string) => new Date(`${jour}T12:00:00Z`);
     assert.deepEqual(computeQualityBudget({ ...Q, hrvDown: true }).easeReasons, [MOTIF_VFC]);
   });
   await test("moteur : une mauvaise nuit allège AUJOURD'HUI, les jours 1 à 6 ne bougent pas", async () => {
-    const bonne = await contexte(BONNES), mauvaise = await contexte([nuit(0, 330, 45), ...BONNES.slice(1)]);
+    // Des sorties de 15 km : raccourcie d'un cinquième, même en semaine allégée, la sortie longue garde les 12 km sous lesquels elle n'est plus « progressive ».
+    const grandes = seances.map((x) => ({ ...x, distance_km: 15, duration_seconds: 4500 }));
+    const bonne = await contexte(BONNES, [], {}, grandes), mauvaise = await contexte([nuit(0, 330, 45), ...BONNES.slice(1)], [], {}, grandes);
+    assert.ok(mauvaise.volume.longRunKm >= 12, "prémisse : sortie longue trop courte pour être progressive");
     assert.equal(bonne.readiness.level, "vert"); assert.equal(mauvaise.readiness.level, "orange");
     assert.equal(mauvaise.weekPlan.qBudget, bonne.weekPlan.qBudget);
     let vus = 0;

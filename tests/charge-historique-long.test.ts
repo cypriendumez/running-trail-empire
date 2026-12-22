@@ -223,9 +223,9 @@ async function main() {
   const SEMAINE = [16, 0, 10, 12, 0, 10, 8]; // du dimanche au samedi : 56 km en cinq sorties
   const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
   /** Kilomètres posés par le plan, semaine après semaine ; une séance dure sans distance compte 11 km, une récupération 5. */
-  const enBoucle = async (debut: string, semaines: number, joursDouleur: number, profil: Ligne = {}, suivi = 1) => {
+  const enBoucle = async (debut: string, semaines: number, joursDouleur: number, profil: Ligne = {}, suivi = 1, arret = 0) => {
     const faites: Ligne[] = [], km: number[] = [], reel = T0;
-    for (let i = 200; i >= 1; i--) { const d = plusJ(debut, -i), n = SEMAINE[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, n)); }
+    for (let i = 200; i > arret; i--) { const d = plusJ(debut, -i), n = SEMAINE[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, n)); }
     try {
       for (let s = 0; s < semaines; s++) {
         const d = plusJ(debut, 7 * s);
@@ -261,7 +261,18 @@ async function main() {
   await test("limite de 5 % : un coureur qui fait un peu moins que le plan garde son volume pendant quatre mois", async () => {
     const km = await enBoucle(plusJ(JOUR, 1), 16, 0, { injury_zones: ["fracture_fatigue"] }, 0.86);
     assert.ok(Math.max(...km.slice(12)) >= 54, `le volume fond (${km})`);
+    assert.ok(Math.max(...km) <= 70, `le volume s'emballe (${km})`);
     if (process.env.VOIR) console.log("86 %", km.join());
+  });
+
+  await test("fracture de fatigue ou première année : après dix jours d'arrêt, la remontée reste étalée", async () => {
+    for (const profil of [{ injury_zones: ["fracture_fatigue"] }, { running_years: 0.5 }]) for (let s = 0; s < 7; s++) {
+      const km = await enBoucle(plusJ(JOUR, s), 5, 0, profil, 1, 10);
+      if (process.env.VOIR) console.log("arrêt", km.join());
+      assert.ok(km[0] <= 35, `prémisse : la reprise n'est pas réduite (${km})`);
+      for (let i = 2; i < 5; i++) assert.ok(km[i] <= 1.35 * Math.max(km[i - 1], km[i - 2]), `départ +${s} j, semaine ${i + 1} : ${km}`);
+      assert.ok(Math.max(...km) >= 48, `le volume ne revient pas (${km})`);
+    }
   });
 
   await test("la plus longue sortie des 42 jours reste vue avec du vélo chaque jour", async () => {
