@@ -24,7 +24,8 @@ async function test(nom: string, f: () => Promise<void> | void) {
 // L'horloge est figée : sans cela, minuit qui passe pendant le test décale les séances d'un jour (relecture du 22/12/2026).
 // Seule la simulation en boucle l'avance, puis la remet.
 const VraieDate = Date;
-let T0 = Date.now();
+// Jour FIGÉ : les semaines allégées tombent autrement selon la date, et la feuille de route rougissait seule au 16/02/2027.
+let T0 = VraieDate.parse("2026-12-22T10:00:00Z");
 globalThis.Date = class extends VraieDate {
   constructor(...a: unknown[]) { super(...((a.length ? a : [T0]) as [number])); }
   static now() { return T0; }

@@ -56,7 +56,7 @@ import { QUALITE_T } from "@/lib/ai/qualityI18n";
 import { aujourdhui, formatDateCivile, finDuJourCoureur } from "@/lib/time/fuseau";
 import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
 import { apresCourse, facteurVolumeApresCourse, type PhaseApresCourse } from "@/lib/coach/apresCourse";
-import { repriseApresArret, ARRET_LONG_JOURS, ARRET_TRES_LONG_JOURS, type ArretVu, partApresArret, qualitePendantReprise, sortieHabituelleKm, sortieLongueTient, distancesAvantArret, arretLong, arretHorsEchelle, joursCourusPourArret, sortiesPourArret, repriseVolumeLongArret, partPlafondLongArret, plafondPetitVolumeKm, partApresLongArret, joursDepuisLAvantArret, PLAFOND_MIN_REPRISE_LONGUE_KM, finRegleIntensite, sortieDeRegle, MARCHE_SORTIE_JOURS, ARRET_MIN_JOURS, ARRET_MAX_JOURS, REPRISE_HORS_ECHELLE_JOURS } from "@/lib/coach/repriseArret";
+import { repriseApresArret, arretsEnRetour, ARRET_LONG_JOURS, ARRET_TRES_LONG_JOURS, type ArretVu, partApresArret, qualitePendantReprise, sortieHabituelleKm, sortieLongueTient, distancesAvantArret, arretLong, arretHorsEchelle, joursCourusPourArret, sortiesPourArret, repriseVolumeLongArret, partPlafondLongArret, plafondPetitVolumeKm, partApresLongArret, joursDepuisLAvantArret, PLAFOND_MIN_REPRISE_LONGUE_KM, finRegleIntensite, sortieDeRegle, MARCHE_SORTIE_JOURS, ARRET_MIN_JOURS, ARRET_MAX_JOURS, REPRISE_HORS_ECHELLE_JOURS } from "@/lib/coach/repriseArret";
 import { programmeMarcheCourse, dureesMarcheCourse, type SeanceMarcheCourse } from "@/lib/coach/marcheCourse";
 import { testEnVigueur, allureFacileMaxSec, fmtAllure, TYPE_TEST_LACTATE, type TestLactate } from "@/lib/coach/lactate";
 import { courseCEcarteeDe, type CourseCEcartee } from "@/lib/coach/courseCEcartee";
@@ -2428,8 +2428,25 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // jours, mais la semaine creuse servait de plafond : 56 km devenaient 15, puis 15 encore huit semaines plus tard.
     // À trois sorties par semaine ou moins, quatre ou cinq jours vides sont ordinaires : là, à partir de six.
     const arretIgnore = availDaysPerWeek >= 4 ? 3 : ARRET_MIN_JOURS - 1;
-    const longArret = repriseVolumeLongArret(joursArret, jourArret, RETOUR_JOURS, arretIgnore);
-    const apresArret = longArret && !pains.length ? volumeDeRetour({ ...semaines, avantKm: volumeDeRetourApresArret(longArret), hausse: longArret.arretJours > ARRET_TRES_LONG_JOURS ? HAUSSE_RETOUR_TRES_LONG : HAUSSE_RETOUR }) : 0;
+    // ⚠️ UNE BAISSE VOLONTAIRE N'EST PAS UN RETOUR (relecture du 22/12/2026) : passé de 56 à 30 km par choix, un coureur était
+    // remonté à 56 en trois semaines parce qu'il avait sauté cinq jours un mois plus tôt. Après un arrêt de quatorze jours ou
+    // moins, si ses premières semaines restent sous 80 % du volume d'avant SANS monter, ce volume est le sien. Quatre semaines
+    // suffisent après un trou de cinq jours au plus (le plan n'y réduit rien) ; six au-delà, car une remontée à 5 % avec une
+    // semaine allégée paraît plate sur quatre. Lu sur ces semaines-là, une fois pour toutes, pas sur les dernières.
+    const voulu = (a: ArretVu) => {
+      const vues = a.arretJours < ARRET_MIN_JOURS ? 4 : 6;
+      if (a.arretJours > ARRET_LONG_JOURS || a.joursRepris < 7 * vues) return false;
+      const reprise = decaleJour(jourArret, -a.joursRepris);
+      const km = Array.from({ length: vues }, (_, n) => kmEntre(decaleJour(reprise, 7 * n), decaleJour(reprise, 7 * n + 7)));
+      return Math.max(...km.slice(-2)) <= Math.min(km[0], km[1]) * 1.15 && Math.max(...km) < volumeDeRetourApresArret(a) * 0.8;
+    };
+    // TOUS les arrêts récents, pas le dernier : un trou de quatre jours survenu depuis masquait le long arrêt, et le volume
+    // « d'avant » devenait celui des semaines de reprise.
+    const arrets = arretsEnRetour(joursArret, jourArret, RETOUR_JOURS, arretIgnore).filter((a) => !voulu(a));
+    // Après plus de 56 jours d'arrêt, la hausse reste de 1,1 même si un petit trou l'a suivi.
+    const hausse = arrets.some((a) => a.arretJours > ARRET_TRES_LONG_JOURS) ? HAUSSE_RETOUR_TRES_LONG : HAUSSE_RETOUR;
+    const avantArretKm = Math.max(0, ...arrets.map(volumeDeRetourApresArret));
+    const apresArret = pains.length ? 0 : volumeDeRetour({ ...semaines, avantKm: avantArretKm, hausse });
     const tenir = pains.length > 0;
     const episode = dernierEpisodeDouleur(((painRes.data ?? []) as { data: Douleur | null }[]).map((n) => n.data ?? {}),
       ((ressentisLongsRes.data ?? []) as { data: RessentiDouleur | null }[]).map((n) => n.data ?? {}), todayStr, tenir ? 0 : EPISODE_MIN_JOURS);
@@ -2440,7 +2457,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // Ni plus que ce qu'il courait juste avant : un coureur passé de 70 à 42 km avant d'avoir mal revient à 42.
     const avantDouleurKm = compte ? Math.min(robustWeeklyKm(courses.filter((w) => jourDe(w) < episode.debut), finDuJourCoureur(decaleJour(episode.debut, -1), fuseau), 8)?.km ?? 0,
       deuxSemainesAvant(episode.debut)) : 0;
-    if (!tenir) retourVersKm = Math.max(avantDouleurKm, longArret ? volumeDeRetourApresArret(longArret) : 0);
+    if (!tenir) retourVersKm = Math.max(avantDouleurKm, avantArretKm);
     return Math.max(apresArret, volumeDeRetour({ ...semaines, avantKm: avantDouleurKm, douleurActive: tenir, sorties: availDaysPerWeek }));
   })();
   // Pendant un arrêt de 6 à 28 jours, Daniels passe de 50 à 75 % d'un coup : pour un coureur limité à 5-7 % (fracture de
@@ -3342,7 +3359,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // ⚠️ APRÈS UNE LONGUE DOULEUR, OU UN ARRÊT DONT LA REPRISE EST FINIE, AUSSI (22/12/2026) : à 4 sorties, 19 km visés donnaient une VMA et une sortie longue de 5 km,
   // deux sorties sur quatre, 14 km : le volume ne remontait plus (15 km sur 40, deux mois après la douleur). La distance
   // revient avant la vitesse (George 2024). Sous 80 % du volume d'avant, AUCUNE séance dure : une VMA et un footing « tenaient »
-  // à 22 km, mais prenaient la place de deux footings, et 40 km en quatre sorties restaient à 22 (visa du 22/12/2026 ;
+  // à 22 km, mais prenaient la place de deux footings, et le retour traînait (visa du 22/12/2026 ;
   // le chiffre de 80 % est un choix de Pacevo). De 80 % au volume d'avant : pas plus de séances dures que la semaine n'en tient.
   const petitRetour = !enRepriseArret && !enAffutage && retourVersKm > 0 && targetKmDuPlan < Math.round(retourVersKm);
   const qualitesTenables = (enRepriseArret || petitRetour) && !consignes ? qualitesTenablesAvecFooting({
@@ -3839,7 +3856,7 @@ STRUCTURE CIBLE DE LA SEMAINE (squelette à RESPECTER — calculé pour CE coure
 ${structureSemaine(chosenDuPlan, footingsSeuls && longueRetiree)}
 
 GARDE-FOUS ANTI-BLESSURE (à respecter ABSOLUMENT — la santé prime sur la performance)
-- Progressivité : +${Math.round((progressionMax - 1) * 100)} % de charge/volume maximum par semaine pour CE coureur.${load.acr > 1.4 ? " ⚠️ Ratio aigu:chronique élevé → prévoir une semaine ALLÉGÉE." : ""}${monotony > 2 ? " ⚠️ Monotonie élevée → varier l'intensité, garantir un vrai jour facile/repos." : ""}
+- Progressivité : +${Math.round((progressionMax - 1) * 100)} % de charge/volume maximum par semaine pour CE coureur${retourVersKm > 0 ? " (plus vite seulement pour revenir au volume d'avant son arrêt ou sa douleur, qui a ses propres plafonds)" : ""}.${load.acr > 1.4 ? " ⚠️ Ratio aigu:chronique élevé → prévoir une semaine ALLÉGÉE." : ""}${monotony > 2 ? " ⚠️ Monotonie élevée → varier l'intensité, garantir un vrai jour facile/repos." : ""}
 - Jamais 2 séances de qualité d'affilée ; **≥ ${hardGapH} h entre deux séances dures pour CET athlète** (valeur calculée sur son âge) ; ≥ 1 jour de repos/semaine.
 - ${pains.length ? `⚠️ DOULEUR SIGNALÉE (${pains.join(", ")}) → ADAPTE la/les prochaine(s) séance(s) à CETTE zone, ne JAMAIS forcer sur une douleur : tendon d'Achille/mollet → supprime vitesse, côtes et pliométrie, footing plat très court ; genou/ITB → évite descentes, longues sorties et fractionné, réduis le volume ; tibia/périoste → coupe le volume et les surfaces dures, privilégie le croisé ; ischio/cuisse → pas de sprint ni d'allure spécifique, allure douce ; hanche/psoas → pas de fractionné court ; pied/cheville → repos ou croisé SANS impact (vélo/natation/aqua-jogging). Si la douleur est vive/persistante (≥ plusieurs jours) → REPOS de course + conseille une consultation (kiné/médecin). La santé prime sur le plan.` : "Au moindre signal de douleur → adapter immédiatement, pas de stoïcisme."}
 - ${daysSinceLast != null && daysSinceLast >= 4 ? "Reprise après coupure → repartir un cran en dessous, remonter progressivement." : "Si VFC sous la base ou sommeil dégradé → alléger la séance du jour."}
