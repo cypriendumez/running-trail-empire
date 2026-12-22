@@ -2440,9 +2440,12 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
       const km = Array.from({ length: vues }, (_, n) => kmEntre(decaleJour(reprise, 7 * n), decaleJour(reprise, 7 * n + 7)));
       return Math.max(...km.slice(-2)) <= Math.min(km[0], km[1]) * 1.15 && Math.max(...km) < volumeDeRetourApresArret(a) * 0.8;
     };
-    // TOUS les arrêts récents, pas le dernier : un trou de quatre jours survenu depuis masquait le long arrêt, et le volume
-    // « d'avant » devenait celui des semaines de reprise.
-    const arrets = arretsEnRetour(joursArret, jourArret, RETOUR_JOURS, arretIgnore).filter((a) => !voulu(a));
+    // PAS SEULEMENT LE DERNIER ARRÊT : un trou de quatre jours survenu depuis masquait le précédent, et le volume « d'avant »
+    // devenait celui des semaines de reprise. On remonte jusqu'au premier arrêt de plus de quatorze jours, compris, jamais
+    // au-delà : après seize jours d'arrêt, le volume d'avant un AUTRE long arrêt (70 km) n'est plus celui où il revient.
+    const enRetour = arretsEnRetour(joursArret, jourArret, RETOUR_JOURS, arretIgnore);
+    const dernierLong = enRetour.findIndex((a) => a.arretJours > ARRET_LONG_JOURS);
+    const arrets = (dernierLong < 0 ? enRetour : enRetour.slice(0, dernierLong + 1)).filter((a) => !voulu(a));
     // Après plus de 56 jours d'arrêt, la hausse reste de 1,1 même si un petit trou l'a suivi.
     const hausse = arrets.some((a) => a.arretJours > ARRET_TRES_LONG_JOURS) ? HAUSSE_RETOUR_TRES_LONG : HAUSSE_RETOUR;
     const avantArretKm = Math.max(0, ...arrets.map(volumeDeRetourApresArret));

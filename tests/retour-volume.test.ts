@@ -295,6 +295,12 @@ async function main() {
       assert.ok(vus[1] >= vus[0] - 8, `J${debut} : ${vus.join()}`);
     }
   });
+  await test("deux longs arrêts rapprochés : on revient au volume d'entre les deux, pas à celui d'avant le premier", async () => {
+    // 56 km, 14 jours d'arrêt, trois semaines à 25 km, 16 jours d'arrêt, puis trois semaines à 25 km.
+    for (const debut of departs) await enBoucle({ ...CINQ, semaines: 1, debut, baisse: { km: 25, jours: 58 }, trou: { fin: 58, jours: 14 }, trou2: { fin: 21, jours: 16 }, voir: (c) => {
+      assert.ok(c.volume.targetKm <= 30, `J${debut} : ${c.volume.targetKm} km visés`);
+    } });
+  });
   await test("quatre ou cinq jours sans courir : la semaine creuse ne devient pas le nouveau plafond", async () => {
     // 56 km devenaient 15, puis 15 encore huit semaines plus tard. Un jour sous chaque seuil, sur les sept départs.
     for (const [base, but] of [[CINQ, 52], [TROIS, 28]] as const) for (const arret of [4, 5]) for (const profil of [{}, TIBIA]) for (const debut of departs) {
