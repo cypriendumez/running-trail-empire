@@ -74,8 +74,8 @@ function fauxClient(tables: Record<string, Ligne[]>) {
 }
 
 /**
- * Le même faux client, mais dont la requête d'HISTORIQUE LONG (`select("date, sport, distance_km")` sur
- * `workouts`) ne rend rien : la requête a échoué. Les 60 dernières séances, elles, répondent.
+ * Le même faux client, mais dont la requête d'HISTORIQUE LONG (les colonnes `COLONNES_CHARGE` du
+ * coach, sur `workouts`) ne rend rien. Les 60 dernières séances, elles, répondent.
  */
 function fauxClientSansHistorique(tables: Record<string, Ligne[]>) {
   type Chaine = Record<string, (...a: unknown[]) => unknown>;
@@ -84,7 +84,7 @@ function fauxClientSansHistorique(tables: Record<string, Ligne[]>) {
   return { from: (t: string) => {
     const q = plein.from(t);
     if (t !== "workouts") return q;
-    return { ...q, select: (cols: unknown) => (cols === "date, sport, distance_km" ? vide.from(t).select() : q) };
+    return { ...q, select: (cols: unknown) => (/^date, sport, distance_km, type, duration_seconds(, tss)?$/.test(String(cols)) ? vide.from(t).select() : q) };
   } } as never;
 }
 
@@ -2435,7 +2435,7 @@ async function main() {
     assert.match(ctxSrc, /const avant = sortiesPourArret\(histRuns, runs\)\.filter\(\(w\) => String\(w\.date \?\? ""\)\.slice\(0, 10\) <= dernierJour\);/);
     // Et la profondeur de l'historique long est une constante nommée, lue par la requête.
     assert.match(ctxSrc, /const HISTORIQUE_LONG_JOURS = 190;/);
-    assert.match(ctxSrc, /select\("date, sport, distance_km"\)\.eq\("user_id", userId\)\s*\.gte\("date", new Date\(now - HISTORIQUE_LONG_JOURS \* 86400000\)/);
+    assert.match(ctxSrc, /select\(objectifSeul \? COLONNES_CHARGE_ESTIMEE : COLONNES_CHARGE\)\.eq\("user_id", userId\)\s*\.gte\("date", new Date\(now - HISTORIQUE_LONG_JOURS \* 86400000\)/);
   });
 
   console.log("\nAPRÈS LA RÈGLE D'INTENSITÉ, UNE SEMAINE TROP PETITE GARDE DES LIGNES DROITES ; EN REPRISE, AUCUN FOOTING PLUS LONG QUE LA SORTIE HABITUELLE (26/11/2026)");

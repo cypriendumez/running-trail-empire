@@ -1723,8 +1723,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // en a chassé les courses d'avant l'arrêt, elle vaut 0 ou quelques kilomètres : « 50 % de
   // l'habitude » donnait alors 0 à 7 km visés et une semaine entière de repos pour un coureur à
   // 60 km (rejoué). L'habitude de la reprise se lit donc sur l'HISTORIQUE LONG dès qu'il existe,
-  // et sur les séances récentes seulement s'il est vide (requête en échec) : c'est alors l'ancien
-  // comportement. Les deux lectures sont égales tant que les 60 dernières séances couvrent les
+  // et sur les séances récentes seulement s'il est vide (en panne, il vaut déjà ces séances récentes,
+  // voir `historique`) : c'est alors l'ancien comportement. Les deux lectures sont égales tant que les 60 dernières séances couvrent les
   // huit semaines.
   // ⚠️ PAS « LA PLUS HAUTE DES DEUX » (quatrième relecture, 19/11/2026) : quand le vélo réduit les
   // 60 séances à quatre semaines, leur médiane ne porte plus que sur les semaines les plus récentes

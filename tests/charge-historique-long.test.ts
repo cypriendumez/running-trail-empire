@@ -6,6 +6,7 @@
  * Le vrai coach tourne ici sur une base simulée qui respecte `limit`, `gte`, `order` et les colonnes demandées.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildAthleteContext, type LectureContexte } from "../src/lib/ai/coachContext";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 
@@ -77,12 +78,43 @@ async function main() {
     assert.equal(r.ctx.weekPlan.qBudget, (await coach(stable)).ctx.weekPlan.qBudget - 1, "le frein de charge ne joue plus");
   });
 
-  await test("à une séance par jour ou moins, rien ne bouge", async () => {
+  await test("à une séance par jour ou moins et à charge stable, rien ne bouge", async () => {
     for (const parJour of [() => 1, (a: number) => (a % 7 === 3 || a % 7 === 6 ? 0 : 1), (a: number) => ([0, 2, 4].includes(a % 7) ? 1 : 0)]) {
       const [apres, avant] = [await coach(activites(parJour)), await coach(activites(parJour), {}, true)];
       assert.ok(Math.abs(apres.tsb - avant.tsb) <= 1 && Math.abs(apres.ratio - avant.ratio) <= 0.1, `${avant.tsb} → ${apres.tsb}, ${avant.ratio} → ${apres.ratio}`);
       assert.equal(apres.ctx.weekPlan.qBudget, avant.ctx.weekPlan.qBudget);
     }
+  });
+
+  // Quand la charge a changé il y a deux mois, 60 séances se trompaient même à une par jour. La référence se déroule sur un an.
+  const reference = (parJour: number, charge: (age: number) => number) => {
+    let ctl = 0, atl = 0;
+    for (let a = 364; a >= 0; a--) { ctl += (parJour * charge(a) - ctl) / 42; atl += (parJour * charge(a) - atl) / 7; }
+    return { tsb: ctl - atl, ratio: atl / ctl };
+  };
+  await test("une charge qui a varié : la fraîcheur et le ratio sont ceux d'un an d'historique", async () => {
+    const cas: [string, number, (a: number) => number][] = [
+      ["charge doublée il y a deux mois", 1, (a) => (a < 60 ? 70 : 30)],
+      ["charge réduite il y a deux mois", 1, (a) => (a < 60 ? 60 : 100)],
+      ["montée, puis une grosse semaine", 1, (a) => (a < 7 ? 100 : a < 60 ? 50 : 30)],
+      ["cinq activités par jour : le plafond de lignes ne coupe pas la fenêtre", 5, (a) => (a < 90 ? 12 : 40)],
+    ];
+    for (const [nom, n, charge] of cas) {
+      const [r, vrai] = [await coach(activites(() => n, charge)), reference(n, charge)];
+      assert.ok(Math.abs(r.tsb - vrai.tsb) <= 1.5 && Math.abs(r.ratio - vrai.ratio) <= 0.1, `${nom} : ${r.tsb} / ${r.ratio}, attendu ${vrai.tsb.toFixed(1)} / ${vrai.ratio.toFixed(2)}`);
+    }
+  });
+
+  await test("200 jours d'arrêt puis quatre semaines : aucune séance dure, volume loin de l'ancien", async () => {
+    // Les séances d'avant l'arrêt sortent des 190 jours : la charge ne freine plus, la règle de reprise si.
+    const { ctx } = await coach(activites((a) => (a < 28 ? (a % 2 ? 0 : 1) : a < 228 ? 0 : 1)));
+    assert.equal(ctx.weekPlan.qBudget, 0, "une séance dure après 200 jours d'arrêt");
+    assert.ok(ctx.volume.targetKm <= 40, `${ctx.volume.targetKm} km visés, contre 70 avant l'arrêt`);
+  });
+
+  await test("la panne de l'historique long va au journal, au site d'appel", () => {
+    const src = readFileSync("src/lib/ai/coachContext.ts", "utf8").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    assert.match(src, /if \(histRes\.error\) \{[\s\S]{0,400}?await journaliserEchecUneFois\(null, \{ source: "coach-historique", userId/);
   });
 
   await test("palier gratuit : la même fenêtre longue, sans jamais lire la charge mesurée", async () => {
