@@ -6781,9 +6781,9 @@ test("la charge n'est plus amorcée à une forme supposée", () => {
   // équilibrée » (Fraîcheur −4) là où le vrai calcul dit « Surcharge » (−11).
   assert.match(src, /\n  let ctl = 0;\n  let atl = 0;/,
     "la charge repart d'une forme supposée : un tiers du chiffre affiché redevient inventé");
-  // Et il lui faut de quoi converger : la requête d'un an est la moitié du correctif.
-  assert.match(page, /gte\("date", decaleJour\(streakToday, -365\)\)/,
-    "la charge n'est plus alimentée sur un an : le modèle n'a plus le temps de converger");
+  // Et il lui faut de quoi converger : la requête longue est la moitié du correctif (un an, puis sans borne de date le 22/12/2026).
+  assert.match(page, /select\("date,tss,type,duration_seconds"\)\s*\.eq\("user_id", user!\.id\)\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/,
+    "la charge n'est plus alimentée sur les 1 000 dernières séances : le modèle n'a plus le temps de converger");
   assert.match(codeOf("src/components/dashboard/BentoDashboard.tsx"), /<TaperingWidget workouts=\{chargeHistory\}/,
     "la carte de charge relit la liste plafonnée à 40 activités");
 });

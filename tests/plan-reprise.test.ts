@@ -2433,11 +2433,10 @@ async function main() {
     assert.match(ctxSrc, /partVolumeRecup \* partCourseB\(0\), plafondArretKm\(0\), plafondLongArretKm\(0\)\)\);/);
     // Le volume d'avant l'arrêt se lit sur la réunion des deux sources, ancré avant l'arrêt.
     assert.match(ctxSrc, /const avant = sortiesPourArret\(histRuns, runs\)\.filter\(\(w\) => String\(w\.date \?\? ""\)\.slice\(0, 10\) <= dernierJour\);/);
-    // Et les deux profondeurs sont nommées : un an lu pour la charge, 190 jours gardés pour la reprise et la capacité.
+    // Et les deux profondeurs sont nommées : les 1 000 dernières séances pour la charge, 190 jours gardés pour la reprise et la capacité.
     assert.match(ctxSrc, /const HISTORIQUE_LONG_JOURS = 190;/);
-    assert.match(ctxSrc, /const HISTORIQUE_CHARGE_JOURS = 365;/);
-    assert.match(ctxSrc, /select\(objectifSeul \? COLONNES_CHARGE_ESTIMEE : COLONNES_CHARGE\)\.eq\("user_id", userId\)\s*\.gte\("date", new Date\(now - HISTORIQUE_CHARGE_JOURS \* 86400000\)/);
-    assert.match(ctxSrc, /const debutHistorique = new Date\(now - HISTORIQUE_LONG_JOURS \* 86400000\)[^;]*;\s*const histRuns = historique\.filter\(w => isRun\(w\.sport\) && String\(w\.date\)\.slice\(0, 10\) >= debutHistorique\);/);
+    assert.match(ctxSrc, /select\(objectifSeul \? COLONNES_CHARGE_ESTIMEE : COLONNES_CHARGE\)\.eq\("user_id", userId\)\s*\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/);
+    assert.match(ctxSrc, /const iso190 = \(\) => new Date\(now - HISTORIQUE_LONG_JOURS \* 86400000\)[\s\S]*?const histRuns = historique\.filter\(w => isRun\(w\.sport\) && String\(w\.date\)\.slice\(0, 10\) >= iso190\(\)\);/);
   });
 
   console.log("\nAPRÈS LA RÈGLE D'INTENSITÉ, UNE SEMAINE TROP PETITE GARDE DES LIGNES DROITES ; EN REPRISE, AUCUN FOOTING PLUS LONG QUE LA SORTIE HABITUELLE (26/11/2026)");

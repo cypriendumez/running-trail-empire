@@ -16,6 +16,7 @@ import { computeDiscipline, etatPhysiologique, statsVfc, isQualityWorkout } from
 import { NOM_METRIQUE, ZONE_NORMALE_VFC, type MetriqueVfc } from "@/lib/health/vfc";
 import { computeForme, socleDesSeances } from "@/lib/dashboard/forme";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
+import { decaleJour } from "@/lib/streak/compute";
 import { computeHrZones } from "@/lib/dashboard/zones";
 import { computeWeeklyTrend } from "@/lib/dashboard/semaines";
 import { ageJours, dansFenetre } from "@/lib/dashboard/fenetre";
@@ -375,7 +376,9 @@ function charge(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.charge, L = d.lang;
   const base: Fiche = { cle: "charge", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi,
     sources: ["Banister E. W. et al. — A systems model of training for athletic performance, Aust J Sports Med, 1975.", "Allen H. & Coggan A. — Training and Racing with a Power Meter (CTL / ATL / TSB)."] };
-  if (!d.charge.length) return { ...base, vide: T.commun.vide };
+  // Rien depuis un an : une page vide, pas des zéros (la lecture n'a plus de borne de date).
+  const debut = decaleJour(d.aujourdhui, -365);
+  if (!d.charge.some((w) => String(w.date).slice(0, 10) >= debut)) return { ...base, vide: T.commun.vide };
   const { ctl, atl, tsb, history, estimees, ratio } = computeLoad(d.charge, d.aujourdhui);
   // Mêmes seuils que la carte (TaperingWidget) et que le coach : `seuilsCharge.ts`.
   const niveau = niveauFraicheur(tsb);

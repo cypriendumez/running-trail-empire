@@ -71,10 +71,10 @@ export function computeLoad(
     //    le compteur d'estimations, pas à la lecture.
     const brut = w.tss == null ? Number.NaN : Number(w.tss);
     const mesure = Number.isFinite(brut) && brut >= 0 ? brut : null;
-    if (mesure == null) estimees++;
-    tssMap[jour] = (tssMap[jour] ?? 0) + (mesure ?? estimateTSS(w));
+        tssMap[jour] = (tssMap[jour] ?? 0) + (mesure ?? estimateTSS(w));
     const age = ecartJours(jour, aujourdhui);
     if (Number.isFinite(age) && age >= 0) plusAncien = Math.max(plusAncien, age);
+    if (mesure == null && !(age > 365)) estimees++; // au-delà d'un an, la séance ne pèse plus sur la courbe
   }
 
   // Aucune forme supposée au départ : ce que la courbe montre doit venir des séances.
@@ -105,8 +105,8 @@ export type RatioCoach = { valeur: number; tsb: number; eleve: boolean; fiable: 
  *
  * Ne pas diviser les ATL et CTL ci-dessus : partis de zéro, ils donnent plus de 1,5 pendant six semaines à un
  * nouvel inscrit parfaitement régulier, à qui le coach ne retire rien (relecture du 22/12/2026).
- * Même formule, mais pas toujours les mêmes séances : le coach estime leur charge en formule
- * gratuite, et garde quelques séances de plus d'un an. D'où « le coach PEUT », jamais « le coach va ».
+ * Même formule et mêmes séances (les 1 000 dernières), mais le coach estime leur charge en
+ * formule gratuite. D'où « le coach PEUT », jamais « le coach va ».
  */
 function ratioDuCoach(tssMap: Record<string, number>, aujourdhui: string, plusAncien: number): RatioCoach {
   const span = Math.min(180, Math.max(42, plusAncien));

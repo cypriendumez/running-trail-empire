@@ -400,6 +400,14 @@ test("charge : l'amorce du ratio ne compte que sa fenêtre de 180 jours (22/12/2
   assert.ok(Math.abs(ratio.tsb - 9.4) < 0.5, `fraîcheur ${ratio.tsb}`);
 });
 
+test("charge : les séances de plus d'un an disent l'arrêt, rien d'autre (22/12/2026)", () => {
+  const seances = (n: number, depuis: number) => Array.from({ length: n }, (_, i) => ({ date: jour(depuis + i), tss: null, type: "easy", duration_seconds: 3600 }));
+  assert.ok(ficheIndicateur("charge", donnees({ charge: seances(30, 366) as never })).vide, "des zéros affichés à qui n'a rien fait depuis un an");
+  assert.ok(!ficheIndicateur("charge", donnees({ charge: seances(30, 365) as never })).vide, "une séance d'il y a 365 jours ne compte plus");
+  assert.match(code("src/lib/indicateurs/donnees.ts"), /select\("date, tss, type, duration_seconds"\)\.eq\("user_id", userId\)\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/, "la page ne lit plus les mêmes séances que le coach");
+  assert.equal(computeLoad([...seances(10, 0), ...seances(30, 400)] as never, jour(0)).estimees, 10, "les estimations de plus d'un an sont annoncées");
+});
+
 test("charge : à l'approche d'une course, la page n'affirme pas que le plan est sans séance dure (22/12/2026)", () => {
   // Le drapeau veut dire « ne pas suggérer », pas « aucune au plan » : l'affûtage garde une séance courte et vive.
   const lu = (etat: object) => qualiteAEviterDe({ data: [], error: null } as never, { data: { data: etat }, error: null } as never);

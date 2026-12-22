@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildAthleteContext, type LectureContexte } from "../src/lib/ai/coachContext";
+import { computeLoad } from "../src/lib/dashboard/charge";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 
 let ok = 0, ko = 0;
@@ -27,18 +28,18 @@ const ilYa = (n: number) => { const d = new Date(`${JOUR}T12:00:00Z`); d.setUTCD
 type Ligne = Record<string, unknown>;
 
 /** Une colonne absente de la table fait échouer TOUTE la requête, comme PostgREST. */
-const COLONNES_WORKOUTS = new Set("id,date,type,sport,distance_km,duration_seconds,elevation_gain_m,avg_hr,max_hr,training_effect,tss,weather_temp_c,gap_min_km,hr_zone_seconds,intensity_pct,avg_cadence_spm,avg_power_watts,vertical_oscillation_cm,ground_contact_ms,stride_length_m,vertical_ratio_pct,cardiac_decoupling,hrr_bpm".split(","));
+const COLONNES_WORKOUTS = new Set("id,date,type,sport,distance_km,duration_seconds,elevation_gain_m,avg_hr,max_hr,training_effect,tss,weather_temp_c,gap_min_km,hr_zone_seconds,intensity_pct,avg_cadence_spm,avg_power_watts,vertical_oscillation_cm,ground_contact_ms,stride_length_m,vertical_ratio_pct,cardiac_decoupling,hrr_bpm,elevation_loss_m".split(","));
 
-/** `panne` : la requête datée (l'historique long) échoue ; celle des 60 séances répond. */
+/** `panne` : la requête de l'historique long échoue ; celle des 60 séances répond. */
 function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
   const from = (table: string) => {
-    let lignes = [...(tables[table] ?? [])], cols: string[] | null = null, max = 1000, datee = false;
+    let lignes = [...(tables[table] ?? [])], cols: string[] | null = null, max = 1000;
     const rendre = () => lignes.slice(0, max).map((l) => (cols ? Object.fromEntries(cols.filter((c) => c in l).map((c) => [c, l[c]])) : l));
     const q: Record<string, unknown> = {};
     for (const m of ["lte", "lt", "gt", "in", "or", "neq", "is", "insert", "upsert"]) q[m] = () => q;
     q.not = (c: string) => { lignes = lignes.filter((l) => l[c] != null); return q; };
     q.eq = (c: string, v: unknown) => { lignes = lignes.filter((l) => !(c in l) || l[c] === v); return q; };
-    q.gte = (c: string, v: string) => { if (c === "date") { datee = true; lignes = lignes.filter((l) => String(l.date) >= v); } return q; };
+    q.gte = (c: string, v: string) => { if (c === "date") lignes = lignes.filter((l) => String(l.date) >= v); return q; };
     q.order = (c: string, o?: { ascending?: boolean }) => { const s = o?.ascending ? 1 : -1; lignes.sort((a, b) => s * String(a[c] ?? "").localeCompare(String(b[c] ?? ""))); return q; };
     q.limit = (n: number) => { max = Math.min(1000, n); return q; };
     q.select = (c = "*") => { cols = String(c).trim() === "*" ? null : String(c).split(",").map((x) => x.trim()); return q; };
@@ -46,7 +47,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
     q.maybeSingle = () => Promise.resolve({ data: rendre()[0] ?? null, error: null });
     q.then = (oui: (v: unknown) => unknown, non: (e: unknown) => unknown) =>
       Promise.resolve(table === "workouts" && cols?.some((c) => !COLONNES_WORKOUTS.has(c))
-        ? { data: null, error: { code: "42703", message: `colonne inconnue : ${cols}` } } : panne && table === "workouts" && datee && cols?.includes("duration_seconds") && cols.includes("type") && !cols.includes("avg_hr")
+        ? { data: null, error: { code: "42703", message: `colonne inconnue : ${cols}` } } : panne && table === "workouts" && max === 1000 && cols?.join() === "date,sport,distance_km,type,duration_seconds,tss"
         ? { data: null, error: { code: "57014", message: "délai dépassé" } } : { data: rendre(), error: null }).then(oui, non);
     return q;
   };
@@ -120,9 +121,12 @@ async function main() {
   const apresArret = (arret: number, reprise: number, n: number, alterne: boolean) =>
     (a: number) => (a < reprise ? (alterne && a % 2 ? 0 : n) : a < reprise + arret ? 0 : 1);
   await test("après un long arrêt, la reprise n'est pas prise pour une charge stable", async () => {
-    for (const [arret, reprise, n, alterne] of [[150, 42, 1, true], [170, 28, 1, true], [200, 35, 1, true], [250, 56, 1, true], [150, 42, 2, false], [400, 49, 1, true]] as const) {
+    for (const [arret, reprise, n, alterne] of [[150, 42, 1, true], [170, 28, 1, true], [200, 35, 1, true], [250, 56, 1, true], [150, 42, 2, false], [400, 49, 1, true], [330, 40, 2, false], [360, 50, 2, false], [400, 49, 2, false]] as const) {
       const parJour = apresArret(arret, reprise, n, alterne), [r, vrai] = [await coach(activites(parJour)), reference(parJour, () => 60)];
       assert.ok(Math.abs(r.tsb - vrai.tsb) <= 1.5 && Math.abs(r.ratio - vrai.ratio) <= 0.1, `${arret} j d'arrêt, ${reprise} j de reprise : ${r.tsb} / ${r.ratio}, attendu ${vrai.tsb.toFixed(1)} / ${vrai.ratio.toFixed(2)}`);
+      // La page Charge lit les mêmes séances et dit la même chose.
+      const page = computeLoad(activites(parJour) as never, JOUR).ratio;
+      assert.ok(Math.abs(page.tsb - r.tsb) <= 0.51 && Math.abs(page.valeur - r.ratio) <= 0.051, `${arret} j d'arrêt : la page dit ${page.tsb} / ${page.valeur}, le coach ${r.tsb} / ${r.ratio}`);
     }
   });
 

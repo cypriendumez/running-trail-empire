@@ -458,9 +458,6 @@ export type AthleteContext = {
 
 /** Profondeur, en jours, de l'historique long des séances : la capacité démontrée et la reprise après un arrêt. */
 const HISTORIQUE_LONG_JOURS = 190;
-/** Profondeur de la CHARGE (la requête `histRes`) : un an, comme l'écran. Sur 190 jours, les séances d'avant un long arrêt
- *  sortaient de la lecture, et une reprise trop rapide passait pour une charge stable (relecture du 22/12/2026). */
-const HISTORIQUE_CHARGE_JOURS = 365;
 
 // Rassemble et ANALYSE toutes les données de l'athlète → briefing pour l'IA coach.
 /**
@@ -614,7 +611,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // n'est pas passée : supabase-js renvoie alors `{ error }` sans lever d'exception,
     // donc `Promise.all` tient et le reste du contexte coach est intact.
     objectifSeul ? nonLu() : sb.from("weight_logs").select("date, weight_kg").eq("user_id", userId).order("date", { ascending: false }).limit(60),
-    // HISTORIQUE LONG, volontairement séparé et minimal (peu de colonnes, un an).
+    // HISTORIQUE LONG, volontairement séparé et minimal (peu de colonnes).
     // `fetchWorkouts` s'arrête à 60 séances, soit ~10 à 13 semaines : la capacité déjà
     // démontrée par l'athlète quatre à six mois plus tôt lui était donc INVISIBLE. Un
     // coureur habitué à 80 km/semaine était traité comme un débutant à 31 km après une
@@ -622,9 +619,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // ⚠️ LA CHARGE (CTL/ATL/TSB) SE CALCULE ICI AUSSI (22/12/2026) : à deux activités par jour, 60 séances ne
     // couvrent que 30 jours, et le reste de la fenêtre comptait pour du repos. Une charge parfaitement stable
     // donnait −27 de fraîcheur, donc une séance dure retirée pour rien. Palier gratuit : sans la charge mesurée.
-    // 1 000 lignes, le plafond de PostgREST : à cinq activités par jour, encore 200 jours.
+    // ⚠️ PAS DE BORNE DE DATE : 1 000 lignes, le plafond de PostgREST. Bornée à 190 jours puis à un an, la lecture
+    // perdait les séances d'avant un long arrêt, et une reprise trop rapide passait pour une charge stable.
     sb.from("workouts").select(objectifSeul ? COLONNES_CHARGE_ESTIMEE : COLONNES_CHARGE).eq("user_id", userId)
-      .gte("date", new Date(now - HISTORIQUE_CHARGE_JOURS * 86400000).toISOString().slice(0, 10))
       .order("date", { ascending: false }).limit(1000),
     objectifSeul ? nonLu() : sb.from("sleep_data").select("date").eq("user_id", userId)
       .gte("date", new Date(now - 190 * 86400000).toISOString().slice(0, 10))
@@ -744,8 +741,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
 
   // `todayStr` (le jour du coureur) et `now` (l'instant de référence des fenêtres) sont déclarés en
   // tête de la fonction, avant les requêtes : voir là-haut.
-  /** Borne basse de l'historique long — la MÊME que celle des requêtes ci-dessus. */
-  const iso190 = () => new Date(now - 190 * 86400000).toISOString().slice(0, 10);
+  /** Borne basse de l'historique long — celle du sommeil et de la VFC ci-dessus, et de `histRuns`. */
+  const iso190 = () => new Date(now - HISTORIQUE_LONG_JOURS * 86400000).toISOString().slice(0, 10);
   // Semaine ISO du jour du coureur : ancre STABLE d'un jour à l'autre. Sert à faire varier le
   // stimulus des séances de qualité d'une semaine sur l'autre ET à placer la semaine allégée (1 sur 4).
   // ⚠️ Prise à l'heure du serveur, la nuit du dimanche au lundi, elle restait celle de la semaine
@@ -791,8 +788,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     await journaliserEchecUneFois(null, { source: "coach-historique", userId, message: `Historique long illisible, charge calculée sur les 60 dernières séances : ${e.code ?? "?"} ${e.message}` });
   }
   const historique = histRes.error ? workouts : ((histRes.data ?? []) as unknown as Wk[]);
-  const debutHistorique = new Date(now - HISTORIQUE_LONG_JOURS * 86400000).toISOString().slice(0, 10);
-  const histRuns = historique.filter(w => isRun(w.sport) && String(w.date).slice(0, 10) >= debutHistorique);
+  // La reprise et la capacité démontrée, elles, gardent leurs 190 jours.
+  const histRuns = historique.filter(w => isRun(w.sport) && String(w.date).slice(0, 10) >= iso190());
   const demonstratedKm = demonstratedWeeklyKm(histRuns.length ? histRuns : runs, now, 26);
   const longestRecentKm = Math.max(0, ...runs
     .filter(w => now - new Date(w.date).getTime() <= 42 * 86400000)
@@ -801,10 +798,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // de bassin ne s'additionnent pas, et une heure de home-trainer ou de renfo (aucune
   // distance) valait zéro donc restait invisible. Voir lib/coach/crossTraining.
   const cross = summarizeCross(workouts, now, 7);
-  // Avec les séances de plus d'un an déjà lues : elles disent que ce coureur reprend, et n'est pas un nouvel inscrit.
-  const debutCharge = new Date(now - HISTORIQUE_CHARGE_JOURS * 86400000).toISOString().slice(0, 10);
-  const seancesCharge = histRes.error ? workouts : [...historique, ...workouts.filter(w => String(w.date).slice(0, 10) < debutCharge)];
-  const load = computeLoad(seancesCharge, now);
+  const load = computeLoad(historique, now);
   // Jours sans COURIR : randonner tous les jours ne maintient pas la spécificité.
   // Compter la rando ici masquait une coupure de course sous une fausse régularité.
   const daysSinceLast = (() => { const r = workouts.find(w => isRun(w.sport)); return r?.date ? Math.floor((now - new Date(r.date).getTime()) / 86400000) : null; })();
