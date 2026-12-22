@@ -20,7 +20,6 @@ export type EtapeReponses = "profile" | "training" | "health";
 export type Reponses = {
   age: string; height_cm: string; weight_kg: string;
   gender: "" | "male" | "female" | "other";
-  is_female_cycle_sync: boolean;
   running_years: number | null;
   peut_courir_30min: "" | "oui" | "non";
   main_terrains: string[];
@@ -31,13 +30,13 @@ export type Reponses = {
 
 /** Lues une par une : jamais `*`, qui ramènerait la clé de la montre dans le navigateur.
  *  `peut_courir_30min`, ajoutée à la main, se lit et s'écrit à part (page de l'inscription). */
-export const COLONNES_REPRISE = "onboarding_completed,age,height_cm,weight_kg,gender,is_female_cycle_sync,running_years,main_terrains,elevation_pref,health_conditions,injury_zones,health_notes,health_declared,days_per_week,available_days";
+export const COLONNES_REPRISE = "onboarding_completed,age,height_cm,weight_kg,gender,running_years,main_terrains,elevation_pref,health_conditions,injury_zones,health_notes,health_declared,days_per_week,available_days";
 
 /** Ce que « Continuer » enregistre, étape par étape. */
 export function brouillon(etape: EtapeReponses, r: Reponses): Record<string, unknown> {
   if (etape === "profile") return {
     age: ageEntier(r.age), height_cm: parseInt(r.height_cm), weight_kg: parseFloat(r.weight_kg),
-    gender: r.gender || null, is_female_cycle_sync: r.is_female_cycle_sync,
+    gender: r.gender || null,
   };
   if (etape === "training") return {
     running_years: r.running_years, days_per_week: r.days_per_week, available_days: r.available_days,
@@ -67,7 +66,6 @@ export function reprendre(ligne: Record<string, unknown> | null | undefined): { 
   const reponses: Reponses = {
     age: texte(ligne.age), height_cm: texte(ligne.height_cm), weight_kg: texte(ligne.weight_kg),
     gender: parmi(ligne.gender, ["male", "female", "other"] as const),
-    is_female_cycle_sync: ligne.is_female_cycle_sync === true,
     running_years: nombre(ligne.running_years),
     peut_courir_30min: ligne.peut_courir_30min === true ? "oui" : ligne.peut_courir_30min === false ? "non" : "",
     main_terrains: liste(ligne.main_terrains),

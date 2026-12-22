@@ -41,7 +41,7 @@ export function GestesMontre({ tr, m, onPartir, onFait }: {
         </li>
       </ol>
       {!m.recoit && (
-        <p className="max-w-prose rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">{tr("mPolar")}</p>
+        <p className="max-w-prose rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-sm leading-relaxed text-zinc-800">{tr("mPolar")}</p>
       )}
       <div className="flex flex-wrap gap-2">
         <a href="https://intervals.icu/settings/connections" target="_blank" rel="noopener noreferrer" onClick={onPartir} className={`btn-brand ${lien}`}>

@@ -227,7 +227,7 @@ export default function SignupPage() {
         {/* Les mêmes boutons que sur la connexion : s'inscrire avec Google = un clic. */}
         <BoutonsOAuth lang={lang} avant={accordDonne} separateur />
         {accordManquant && !accord && (
-          <p role="alert" className="-mt-3 mb-5 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{A.consentement}</p>
+          <p role="alert" className="-mt-3 mb-5 text-sm leading-relaxed text-zinc-800 bg-zinc-50 border border-zinc-300 rounded-xl px-4 py-3">{A.consentement}</p>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -240,14 +240,14 @@ export default function SignupPage() {
             <input id={`${cid}-email`} type="email" value={form.email} onChange={(e) => update("email", e.target.value)} placeholder={t("auth.emailPh")} autoComplete="email" required aria-invalid={domaineMort || aide ? true : undefined} aria-describedby={domaineMort ? `${cid}-email-erreur` : aide ? `${cid}-email-compte` : undefined} className={inputCls} />
             {aide && <AideCompte id={`${cid}-email-compte`} situation={aide} email={form.email} lang={lang} />}
             {domaineMort && (
-              <p id={`${cid}-email-erreur`} role="alert" className="mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              <p id={`${cid}-email-erreur`} role="alert" className="mt-2 text-sm leading-relaxed text-zinc-800 bg-zinc-50 border border-zinc-300 rounded-xl px-4 py-3">
                 {(domaineMort.douteux ? L.domainDoubt : L.domainDead).replace("{domain}", domaineMort.domaine)}
                 {domaineMort.suggestion && (
                   <>
                     {" "}
                     <button
                       type="button"
-                      className="font-semibold underline underline-offset-2 hover:text-amber-950"
+                      className="font-semibold underline underline-offset-2 hover:text-emerald-800"
                       onClick={() => {
                         const local = form.email.split("@")[0];
                         setForm((p) => ({ ...p, email: `${local}@${domaineMort.suggestion}` }));
@@ -261,7 +261,7 @@ export default function SignupPage() {
                 {domaineMort.douteux && (
                   <>
                     {" · "}
-                    <button type="button" className="underline underline-offset-2 hover:text-amber-950" disabled={loading}
+                    <button type="button" className="underline underline-offset-2 hover:text-emerald-800" disabled={loading}
                       onClick={(e) => { setDomaineMort(null); void handleSubmit(e as unknown as React.FormEvent, true); }}>
                       {L.keepEmail.replace("{email}", form.email)}
                     </button>
