@@ -54,9 +54,10 @@ async function main() {
   await test("Polar ne promet aucune séance au poignet ; les autres montres, si", () => {
     assert.equal(marqueDe("polar")?.recoit, false);
     for (const id of ["garmin", "apple", "coros", "suunto", "autre"] as const) assert.equal(marqueDe(id)?.recoit, true, id);
-    const src = code("src/app/onboarding/EtapeMontre.tsx");
+    const src = code("src/components/intervals/GestesMontre.tsx");
     assert.ok(/\.\.\.\(m\.recoit \? \[tr\("w1Perm4"\)\] : \[\]\)/.test(src), "la case « envoyer les entraînements » s'affiche aussi pour Polar");
     assert.ok(/\{!m\.recoit && \([\s\S]{0,200}tr\("mPolar"\)/.test(src), "Polar ne dit plus que la montre ne reçoit pas les séances");
+    assert.ok(/\{!m\.recoit && \([\s\S]{0,200}tr\("mPolar"\)[\s\S]*onClick=\{onOAuth\}/.test(code("src/app/onboarding/EtapeMontre.tsx")), "Polar n'est plus prévenue AVANT d'autoriser");
   });
 
   console.log("\nL'ÉCRAN — un seul code, un QR code pour l'iPhone");
@@ -69,10 +70,18 @@ async function main() {
   });
 
   await test("l'Apple Watch a un bouton App Store ET un QR code (ordinateur seulement)", () => {
-    const src = code("src/app/onboarding/EtapeMontre.tsx");
+    const src = code("src/components/intervals/GestesMontre.tsx");
     assert.ok(/<QrSvg texte=\{APP_STORE_COMPANION\}/.test(src), "le QR code ne mène plus à l'app");
     assert.ok(/hidden items-center gap-3 sm:flex">\s*<QrSvg/.test(src), "le QR code s'affiche aussi sur téléphone, où il ne sert à rien");
     for (const k of ["mApple1", "mApple2", "mApple3", "mApple4"]) assert.ok(src.includes(`tr("${k}")`), `réglage Companion absent : ${k}`);
+  });
+
+  await test("un seul geste avant de partir : autoriser, sans étape « crée ton compte » ni « relie ta montre » (22/12/2026)", () => {
+    const src = code("src/app/onboarding/EtapeMontre.tsx");
+    assert.ok(!/intervals\.icu\/(signup|settings)|setSous/.test(src), "l'étape Montre renvoie de nouveau vers intervals.icu avant l'autorisation");
+    assert.equal((src.match(/onClick=/g) ?? []).length, 1, "un autre bouton s'est ajouté à « Autoriser Pacevo »");
+    assert.ok(/tr\("mPasDeCompte"\)/.test(src), "la personne sans compte intervals.icu n'est plus guidée");
+    assert.ok(/oauth\/start\?retour=inscription\$\{marque \? `&marque=\$\{marque\}` : ""\}/.test(code("src/app/onboarding/page.tsx")), "la marque choisie ne part plus avec l'autorisation");
   });
 
   await test("la page délègue l'étape à EtapeMontre et propose « Terminer » sans montre", () => {
@@ -88,13 +97,13 @@ async function main() {
     // Cyprien, 12/10/2026 : « est-ce que tu lui expliques bien ça ? » — la séance ne part que
     // quand l'app Companion tourne, iPhone déverrouillé. Une phrase grise en fin de parcours
     // ne suffisait pas.
-    const src = code("src/app/onboarding/EtapeMontre.tsx");
-    const i2b = src.indexOf('m.chemin === "companion" && (');
+    const src = code("src/components/intervals/GestesMontre.tsx");
+    const i2b = src.indexOf('m.chemin === "companion") return (');
     const iBouton = src.indexOf('tr("w1Done")', i2b);
     const iEncadre = src.indexOf('tr("mAppleEnvoiTitre")', i2b);
     assert.ok(i2b > 0 && iEncadre > i2b && iEncadre < iBouton, "l'encadré « c'est l'app qui envoie tes séances » n'est plus dans l'étape Apple, avant « C'est fait »");
     for (const k of ["mAppleEnvoiTxt", "mAuto1", "mAuto2", "mAuto3", "mAuto4"]) assert.ok(src.includes(`tr("${k}")`), `${k} n'est plus affiché`);
-    assert.ok(/m\.chemin === "companion" && \(\s*<p[^>]*>\{tr\("mAppleApres"\)\}/.test(src), "le rappel après la connexion a disparu");
+    assert.ok(/m\?\.chemin === "companion" && \(\s*<p[^>]*>\{tr\("mAppleApres"\)\}/.test(code("src/components/intervals/CarteRelierMontre.tsx")), "le rappel après la connexion a disparu");
   });
 
   await test("le déclencheur porte le nom EXACT qu'Apple lui donne, dans chaque langue", () => {
@@ -136,7 +145,8 @@ async function main() {
   console.log("\nLES TEXTES — cinq langues, aucune clé orpheline");
 
   await test("chaque texte de l'étape existe dans les cinq langues, variables comprises", () => {
-    const src = code("src/app/onboarding/EtapeMontre.tsx");
+    // L'étape du questionnaire, et la carte du retour qui porte les gestes de la marque (22/12/2026).
+    const src = ["src/app/onboarding/EtapeMontre.tsx", "src/components/intervals/GestesMontre.tsx", "src/components/intervals/CarteRelierMontre.tsx", "src/components/intervals/GrilleMarques.tsx"].map(code).join("\n");
     const cles = [...new Set([...src.matchAll(/tr\(\s*"([A-Za-z0-9]+)"/g)].map((m) => m[1]))];
     // Les clés choisies à la volée : tr(x.id === "autre" ? "mAutre" : "mAucune").
     for (const k of ["mAutre", "mAucune"]) if (!cles.includes(k)) cles.push(k);

@@ -23,6 +23,7 @@ import { causeSansValeur } from "@/lib/journal/causeSansValeur";
 import { ecrireLangueInscription } from "@/lib/i18n/langueInscription";
 import { SupprimerInscription } from "@/components/auth/SupprimerInscription";
 import { AUTH } from "@/components/auth/authI18n";
+import { COLONNES_REPRISE, brouillon, reprendre, type EtapeReponses } from "@/lib/onboarding/reprise";
 
 /**
  * LE QUESTIONNAIRE D'INSCRIPTION — refondu le 11/10/2026.
@@ -143,6 +144,14 @@ function Mesure({ id, label, unite, valeur, onChange, placeholder, min, max }: {
   );
 }
 
+/** Au journal de /admin › Bugs, sans bloquer : la console du navigateur n'est lue par personne. */
+function journaliser(quoi: string, cause: string) {
+  fetch("/api/log-error", {
+    method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+    body: JSON.stringify({ source: "onboarding", message: `${quoi}: ${cause}`, url: location.href }),
+  }).catch(() => {});
+}
+
 /** « Taille (cm) » → « Taille » : l'unité est désormais affichée dans le champ. */
 const sansUnite = (s: string) => s.replace(/\s*\([^)]*\)\s*$/, "");
 
@@ -178,9 +187,6 @@ export default function OnboardingPage() {
     // coaching d'une athlète qui n'aurait pas touché au champ. On l'oblige à choisir.
     gender: "" as "" | "male" | "female" | "other",
     is_female_cycle_sync: false,
-    warmup_min: 15,
-    cooldown_min: 10,
-    long_run_mode: "run" as "run" | "bike",
     // Contexte d'entraînement : aucun défaut, ces réponses changent radicalement la prescription.
     running_years: null as number | null,
     // « Peux-tu courir 30 min sans t'arrêter ? » — posée seulement à moins d'un an de pratique.
@@ -197,9 +203,6 @@ export default function OnboardingPage() {
     days_per_week: null as number | null,
     available_days: [0, 1, 2, 3, 4, 5, 6] as number[],
   });
-  // Volume visé : `null` tant que le curseur n'a pas été touché — la valeur affichée par
-  // défaut n'est pas une réponse (voir lib/coach/volumeCible).
-  const [volume, setVolume] = useState<number | null>(null);
   // « Rien à signaler » coché explicitement — on distingue « pas de problème de santé »
   // de « l'utilisateur a survolé la question sans répondre ».
   const [healthNone, setHealthNone] = useState(false);
@@ -218,12 +221,69 @@ export default function OnboardingPage() {
   const [aptAucune, setAptAucune] = useState(false);
   const aptRepondu = aptAucune || aptOui.length > 0;
 
-  // FC déclarées — FACULTATIVES. Vides, le coach s'en passe très bien (migration 029).
-  const [fc, setFc] = useState({ max_hr: "", resting_hr: "" });
-
   // Étape Montre (le détail vit dans EtapeMontre.tsx) : la page ne garde que ce dont sa
   // barre d'actions a besoin — la marque choisie et « la clé est enregistrée ».
   const [marque, setMarque] = useState<MarqueId | null>(null);
+
+  // ── LE QUESTIONNAIRE SE REPREND (22/12/2026, lib/onboarding/reprise) ──
+  // On relit d'abord ce qui est déjà enregistré ; le formulaire s'affiche ensuite. Sans réponse
+  // du serveur au bout de 4 s, il s'affiche vide, et une réponse tardive n'écrase plus la saisie.
+  const [pret, setPret] = useState(false);
+  const [repris, setRepris] = useState(false);
+  // Vrai seulement quand le serveur a répondu « pas encore terminé ». Questionnaire déjà fini et page
+  // rouverte, ou lecture en échec : le profil ne change qu'à « Terminer », pas en route.
+  const brouillonPermis = useRef(false);
+  useEffect(() => {
+    let fini = false;
+    const ouvrir = () => { if (!fini) { fini = true; setPret(true); } };
+    const delai = setTimeout(ouvrir, 4000);
+    void (async () => {
+      try {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        const lire = (colonnes: string) => supabase.from("profiles").select(colonnes).eq("id", user.id).maybeSingle();
+        const [{ data: principal, error }, { data: d30, error: e30 }] = await Promise.all([lire(COLONNES_REPRISE), lire("peut_courir_30min")]);
+        if (e30) journaliser("reprise marche-course", causeSansValeur(e30));
+        const data = principal && { ...(principal as unknown as Record<string, unknown>), ...(d30 as unknown as Record<string, unknown> | null) };
+        if (error) { journaliser("reprise du questionnaire", causeSansValeur(error)); return; }
+        const r = reprendre(data);
+        // Réseau lent : le formulaire s'est ouvert vide. S'il y avait des réponses à reprendre, un brouillon
+        // les remplacerait par du vide (une note de santé, par exemple) : seul « Terminer » écrira.
+        const termine = (data as { onboarding_completed?: boolean | null } | null)?.onboarding_completed === true;
+        brouillonPermis.current = !termine && (!r || !fini);
+        if (!r || fini) return;
+        setProfile(r.reponses);
+        setHealthNone(r.rienASignaler);
+        setStep(r.etape);
+        setRepris(true);
+      } catch { /* hors ligne : le questionnaire s'ouvre vide, comme avant */ }
+      finally { ouvrir(); }
+    })();
+    return () => { fini = true; clearTimeout(delai); };
+  }, []);
+
+  // Une écriture à la fois : « Terminer » attend le brouillon en cours, qui ne peut donc pas
+  // arriver après lui et remettre une ancienne réponse.
+  const brouillonEnCours = useRef<Promise<void>>(Promise.resolve());
+  /** Enregistre les réponses de l'étape. Jamais bloquant : « Terminer » réécrit tout et, lui, signale ses échecs. */
+  function enregistrerEtape(etape: EtapeReponses) {
+    if (!brouillonPermis.current) return;
+    // `peut_courir_30min` à part : colonne ajoutée à la main, une absence ne doit pas emporter le reste.
+    const { peut_courir_30min, ...champs } = brouillon(etape, profile);
+    brouillonEnCours.current = brouillonEnCours.current.then(async () => {
+      try {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        const { error } = await supabase.from("profiles").update(champs as never).eq("id", user.id);
+        if (error) journaliser(`brouillon ${etape}`, causeSansValeur(error));
+        if (peut_courir_30min === undefined) return;
+        const { error: e30 } = await supabase.from("profiles").update({ peut_courir_30min } as never).eq("id", user.id);
+        if (e30) journaliser("brouillon marche-course", causeSansValeur(e30));
+      } catch { /* hors ligne : les réponses restent à l'écran, « Terminer » les enverra */ }
+    });
+  }
 
   const stepIdx = STEPS.indexOf(step);
 
@@ -231,7 +291,7 @@ export default function OnboardingPage() {
   useEffect(() => {
     window.scrollTo({ top: 0 });
     titreRef.current?.focus({ preventScroll: true });
-  }, [step]);
+  }, [step, pret]);
 
   // ── Ce qui manque, étape par étape (l'identifiant sert à y amener la personne) ──
   const sansEmoji = (s: string) => s.replace(/^[^\p{L}\p{N}]+/u, "");
@@ -275,6 +335,8 @@ export default function OnboardingPage() {
       return;
     }
     setTente(null);
+    if (step === "profile" || step === "training" || step === "health") enregistrerEtape(step);
+    setRepris(false);
     next();
   }
 
@@ -289,6 +351,7 @@ export default function OnboardingPage() {
     setLoading(true);
     // La montre n'est plus bloquante : le plan d'entraînement fonctionne sans elle, la
     // synchro peut être branchée plus tard depuis l'onglet Sync Montre.
+    await brouillonEnCours.current;
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { router.push("/login"); return; }
@@ -308,9 +371,6 @@ export default function OnboardingPage() {
     // Elle porte l'ancienneté, le dénivelé et la santé — trois réponses qui changent la
     // prescription. Un échec doit se voir, comme pour les disponibilités plus bas.
     const { error: eContexte } = await supabase.from("profiles").update({
-      warmup_min: profile.warmup_min,
-      cooldown_min: profile.cooldown_min,
-      long_run_mode: profile.long_run_mode,
       // `|| null` : les contraintes CHECK en base refusent la chaîne vide.
       running_years: profile.running_years,
       elevation_pref: profile.elevation_pref || null,
@@ -368,53 +428,25 @@ export default function OnboardingPage() {
     // tableau de bord (/api/vma, client de service). L'inscription n'a donc plus rien à
     // dire sur `performance_baselines` — elle ne l'écrit plus depuis le navigateur.
 
-    /**
-     * FC DÉCLARÉES ET VOLUME VISÉ (facultatifs) — ÉCRITURES ISOLÉES, NON BLOQUANTES.
-     *
-     * Les FC vivent sur `profiles` (migration 029), le volume visé aussi (migration 035,
-     * à lancer à la main). ⚠️ Tant qu'une colonne manque, PostgREST répond « column does not
-     * exist ». Faire échouer « Terminer » pour ça reproduirait EXACTEMENT le défaut du
-     * 14/09/2026 — 100 % des inscrits bloqués — et cette fois pour une donnée FACULTATIVE.
-     * L'échec va donc au journal (jamais muet) mais n'entre pas dans `echecs`.
-     */
-    const journaliserFacultatif = (quoi: string, message: string) => {
-      fetch("/api/log-error", {
-        method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
-        body: JSON.stringify({ source: "onboarding", message: `${quoi}: ${message}`, url: location.href }),
-      }).catch(() => {});
-    };
-    if (fc.max_hr || fc.resting_hr) {
-      const { error: eFc } = await supabase.from("profiles").update({
-        max_hr: parseInt(fc.max_hr) || null,
-        resting_hr: parseInt(fc.resting_hr) || null,
-      }).eq("id", user.id);
-      if (eFc) {
-        console.error("[inscription] FC déclarées non enregistrées :", causeSansValeur(eFc));
-        // Facultatives, donc non bloquantes — mais plus jamais muettes : la console du
-        // navigateur n'est lue par personne, le journal /admin › Bugs l'est.
-        fetch("/api/log-error", {
-          method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
-          body: JSON.stringify({ source: "onboarding", message: `fc: ${causeSansValeur(eFc)}`, url: location.href }),
-        }).catch(() => {});
-      }
-    }
-    if (volume != null) {
-      const { error: eVol } = await supabase.from("profiles").update({ target_weekly_km: volume }).eq("id", user.id);
-      if (eVol) journaliserFacultatif("volume visé", causeSansValeur(eVol));
-    }
-    // Marche-course : écriture ISOLÉE et non bloquante, comme le volume visé — la colonne
+    // Échauffement, retour au calme, sortie longue à vélo, volume visé et FC déclarées ne sont plus
+    // demandés ici (22/12/2026) : ils se règlent dans le profil (components/profile/ProfileSettings).
+    // Marche-course : écriture ISOLÉE et non bloquante, la colonne
     // `peut_courir_30min` vient d'un SQL lancé à la main. Plus d'un an de pratique : la
-    // question n'est pas posée et rien n'est écrit (null = court déjà 30 minutes).
+    // question n'est pas posée et la colonne se vide (null = court déjà 30 minutes).
     if (profile.running_years === 0 && profile.peut_courir_30min) {
       const { error: e30 } = await supabase.from("profiles")
         .update({ peut_courir_30min: profile.peut_courir_30min === "oui" }).eq("id", user.id);
-      if (e30) journaliserFacultatif("marche-course", causeSansValeur(e30));
+      if (e30) journaliser("marche-course", causeSansValeur(e30));
+    } else if (profile.running_years) {
+      // Un ancien « pas encore », gardé par un brouillon, ne doit pas prescrire la marche-course à quelqu'un d'expérimenté.
+      const { error: e30 } = await supabase.from("profiles").update({ peut_courir_30min: null }).eq("id", user.id);
+      if (e30) journaliser("marche-course", causeSansValeur(e30));
     }
     // LA LANGUE DU COMPTE (17/12/2026) : celle dans laquelle le questionnaire vient d'être rempli.
     // Sans elle, la colonne gardait son défaut « fr » et le tableau de bord s'ouvrait en français.
     // Écriture séparée, qui n'écrase pas une langue déjà choisie ; non bloquante, jamais muette.
     const { error: eLangue } = await ecrireLangueInscription(supabase as unknown as Parameters<typeof ecrireLangueInscription>[0], user.id, lang);
-    if (eLangue) journaliserFacultatif("langue du compte", causeSansValeur(eLangue));
+    if (eLangue) journaliser("langue du compte", causeSansValeur(eLangue));
 
     if (profileError || echecs.length) {
       if (profileError) echecs.unshift(`profil: ${causeSansValeur(profileError)}`);
@@ -449,7 +481,7 @@ export default function OnboardingPage() {
 
     if (ensuite === "oauth") {
       // `loading` reste vrai : le bouton garde son indicateur jusqu'au changement de page.
-      window.location.assign("/api/intervals/oauth/start?retour=inscription");
+      window.location.assign(`/api/intervals/oauth/start?retour=inscription${marque ? `&marque=${marque}` : ""}`);
       return;
     }
     setStep("done");
@@ -463,7 +495,6 @@ export default function OnboardingPage() {
     health: [tr("t3"), tr("d3")],
     watch: [tr("t4"), tr("d4")],
   };
-  const minutes = [5, 10, 15, 20, 25, 30].map(m => ({ v: m, l: `${m}` }));
   // Les jours, du lundi au dimanche ; les valeurs restent au format JS (0 = dimanche).
   // Le nom complet du jour, dans la langue de la personne, pour les lecteurs d'écran.
   const jourLong = (d: number) => new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 7 + d)));
@@ -500,7 +531,15 @@ export default function OnboardingPage() {
             {(AUTH[lang as Lang] ?? AUTH.fr).signup.confirmeAppli}
           </p>
         )}
-        {step !== "done" && (
+        {!pret && (
+          <p role="status" className="mt-16 flex items-center justify-center gap-2 text-sm text-zinc-500">
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />{tr("chargement")}
+          </p>
+        )}
+        {pret && repris && (
+          <p role="status" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{tr("reprise")}</p>
+        )}
+        {pret && step !== "done" && (
           <>
             <h1 ref={titreRef} tabIndex={-1} className="text-[26px] font-semibold leading-tight tracking-tight text-zinc-900 outline-none sm:text-3xl">
               {titres[step][0]}
@@ -510,7 +549,7 @@ export default function OnboardingPage() {
         )}
 
         {/* ── 1. PROFIL ── */}
-        {step === "profile" && (
+        {pret && step === "profile" && (
           <div className="mt-8 divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
             <div className="grid grid-cols-3 gap-3 px-5 py-6 sm:gap-4 sm:px-7">
               <Mesure id={`${cid}-age`} label={tr("age")} unite={tr("uAns")} valeur={profile.age}
@@ -581,41 +620,7 @@ export default function OnboardingPage() {
                 valeur={profile.elevation_pref} onChange={(v) => setProfile(p => ({ ...p, elevation_pref: v }))}
                 options={([["evite", "elevEvite"], ["modere", "elevModere"], ["aime", "elevAime"], ["specialiste", "elevSpec"]] as const).map(([v, k]) => ({ v, l: tr(k) }))} />
             </Question>
-            <Question id={`${cid}-longue`} titre={tr("longTitle")} aide={tr("longHint2")}>
-              <Choix id={`${cid}-longue`} variante="segment" grille="grid-cols-2" aide
-                valeur={profile.long_run_mode} onChange={(v) => setProfile(p => ({ ...p, long_run_mode: v }))}
-                options={[{ v: "run" as const, l: tr("longRun") }, { v: "bike" as const, l: tr("longBike") }]} />
-            </Question>
-            <Question id={`${cid}-wc`} titre={tr("wcGroup")} aide={tr("wcHint2")}>
-              <div className="space-y-4">
-                {([["warmup_min", "warmup", "echauffement"], ["cooldown_min", "cooldown", "retour"]] as const).map(([cle, k, suffixe]) => (
-                  <div key={cle}>
-                    <p id={`${cid}-${suffixe}-t`} className="text-sm font-medium text-zinc-700">{tr(k)} <span className="font-normal text-zinc-500">({tr("uMin")})</span></p>
-                    <div className="mt-2">
-                      <Choix id={`${cid}-${suffixe}`} variante="segment" grille="grid-cols-6"
-                        valeur={profile[cle]} onChange={(v) => setProfile(p => ({ ...p, [cle]: v }))} options={minutes} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Question>
-            <Question id={`${cid}-volume`} titre={tr("volTitle")} aide={tr("volHint")} marque={{ texte: tr("facultatif"), ton: "neutre" }}>
-              <input id={`${cid}-vol`} type="range" min={5} max={200} step={5} value={volume ?? 40}
-                aria-labelledby={`${cid}-volume-t`} aria-describedby={`${cid}-volume-a`}
-                aria-valuetext={volume == null ? tr("volUnset") : tr("volValue", { v: volume })}
-                onChange={(e) => setVolume(Number(e.target.value))}
-                className={`w-full accent-emerald-600 ${volume == null ? "opacity-50" : ""}`} />
-              <div className="mt-2 flex items-center justify-between gap-3 text-sm">
-                <span aria-live="polite" className={volume == null ? "text-zinc-500" : "font-semibold tabular-nums text-zinc-900"}>
-                  {volume == null ? tr("volUnset") : tr("volValue", { v: volume })}
-                </span>
-                {volume != null && (
-                  <button type="button" onClick={() => setVolume(null)} className="text-zinc-500 underline-offset-2 hover:text-zinc-900 hover:underline">
-                    {tr("volClear")}
-                  </button>
-                )}
-              </div>
-            </Question>
+            <p className="px-5 py-4 text-sm leading-relaxed text-zinc-500 sm:px-7">{tr("reglagesApres")}</p>
           </div>
         )}
 
@@ -672,14 +677,6 @@ export default function OnboardingPage() {
                 placeholder={tr("notesPh")} rows={3} maxLength={500}
                 className="mt-3 w-full resize-none rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 sm:text-[15px]" />
             </div>
-            <Question id={`${cid}-fc`} titre={tr("fcGroup")} aide={tr("fcHint2")} marque={{ texte: tr("facultatif"), ton: "neutre" }}>
-              <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                <Mesure id={`${cid}-fcmax`} label={sansUnite(tr("maxHr"))} unite={tr("uBpm")} valeur={fc.max_hr}
-                  onChange={(v) => setFc(p => ({ ...p, max_hr: v }))} placeholder="190" min={140} max={230} />
-                <Mesure id={`${cid}-fcrepos`} label={sansUnite(tr("restHr"))} unite={tr("uBpm")} valeur={fc.resting_hr}
-                  onChange={(v) => setFc(p => ({ ...p, resting_hr: v }))} placeholder="55" min={30} max={100} />
-              </div>
-            </Question>
             <p className="px-5 py-4 text-sm leading-relaxed text-zinc-500 sm:px-7">{tr("healthDisc")}</p>
           </div>
         )}
@@ -706,7 +703,7 @@ export default function OnboardingPage() {
       </main>
 
       {/* Barre d'actions FIXE : « Retour » à chaque étape après la première, l'action principale à droite. */}
-      {step !== "done" && (
+      {pret && step !== "done" && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
           <div className="mx-auto max-w-2xl px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)] sm:px-6">
             {manqueIci.length > 0 && (

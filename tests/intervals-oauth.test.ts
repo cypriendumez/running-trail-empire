@@ -119,7 +119,10 @@ test("le cookie ne se lit que s'il a exactement la forme posée au départ", () 
   const e = nouvelEtat();
   assert.deepEqual(lireCookie(valeurCookie(e, "sync")), { etat: e, retour: "sync" });
   assert.deepEqual(lireCookie(valeurCookie(e, "inscription")), { etat: e, retour: "inscription" });
-  for (const forge of [undefined, "", "abc.sync", `${e}.ailleurs`, `${e}.https://evil.example`, `${e}`]) {
+  // La marque choisie au questionnaire voyage avec (22/12/2026), mais une marque connue seulement.
+  assert.deepEqual(lireCookie(valeurCookie(e, "inscription", "coros")), { etat: e, retour: "inscription", marque: "coros" });
+  assert.deepEqual(lireCookie(valeurCookie(e, "sync", null)), { etat: e, retour: "sync" });
+  for (const forge of [`${e}.inscription.aucune`, `${e}.inscription.rolex`, `${e}.inscription.`, `${e}.inscription.coros.x`, undefined, "", "abc.sync", `${e}.ailleurs`, `${e}.https://evil.example`, `${e}`]) {
     assert.equal(lireCookie(forge), null, `cookie forgé accepté : ${String(forge)}`);
   }
 });
@@ -153,6 +156,12 @@ test("le cookie est effacé à chaque sortie, et la sortie ne va que vers une pa
   const lus = [...code.matchAll(/searchParams\.get\(\s*"([^"]+)"\s*\)/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(lus)].sort(), ["code", "error", "state"], `paramètre inattendu lu dans l'URL : ${lus}`);
   assert.ok(/new URL\(\s*PAGE_RETOUR/.test(code), "la sortie doit viser PAGE_RETOUR");
+});
+
+test("la marque ne vient jamais telle quelle de l'adresse", () => {
+  assert.ok(/marqueConnue\(url\.searchParams\.get\("marque"\)\)/.test(codeSeul(START)), "le départ range une marque non contrôlée");
+  assert.ok(/if \(lu\?\.marque\) page\.searchParams\.set\("marque", lu\.marque\)/.test(codeSeul(CALLBACK)), "le retour ne rend plus la marque du cookie");
+  assert.ok(/marqueConnue\(p\.get\("marque"\)\)/.test(codeSeul("src/app/dashboard/sync/page.tsx")), "la page Sync affiche une marque non contrôlée");
 });
 
 test("le jeton est rangé préfixé, avec la session de l'athlète", () => {

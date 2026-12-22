@@ -99,6 +99,12 @@ export function demanderPremierImport(stockage: Pick<Storage, "setItem"> | null 
   try { stockage?.setItem(CLE_PREMIER_IMPORT, JSON.stringify(MARQUE_DEMANDEE)); } catch { /* stockage refusé */ }
 }
 
+/** Onglet du navigateur : la marque choisie au questionnaire et pas encore reliée à intervals.icu. */
+export const CLE_MARQUE_A_RELIER = "pacevo_marque_a_relier";
+
+/** La personne dit que sa montre est reliée : AutoSync regarde tout de suite, sans attendre son tour. */
+export const EVENEMENT_IMPORT_DEMANDE = "pacevo:import-demande";
+
 /** Tant qu'on n'a rien trouvé, on regarde de nouveau à chaque passage d'AutoSync (2 min)… */
 export const ESSAIS_RAPPROCHES = 5;
 const PAUSE_COURTE_MS = 100_000;

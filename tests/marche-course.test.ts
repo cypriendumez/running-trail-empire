@@ -225,7 +225,7 @@ async function main() {
     assert.match(src, /\{profile\.running_years === 0 && \(\s*<Question id=\{`\$\{cid\}-trente`\}/, "la question n'est pas posée (ou l'est à tout le monde)");
     assert.match(src, /\[profile\.running_years === 0 && !profile\.peut_courir_30min, `\$\{cid\}-trente`/, "la réponse n'est pas exigée");
     // Écriture isolée et non bloquante : la colonne vient d'un SQL lancé à la main.
-    assert.match(src, /\.update\(\{ peut_courir_30min: profile\.peut_courir_30min === "oui" \}\)\.eq\("id", user\.id\);\s*if \(e30\) journaliserFacultatif\(/,
+    assert.match(src, /\.update\(\{ peut_courir_30min: profile\.peut_courir_30min === "oui" \}\)\.eq\("id", user\.id\);\s*if \(e30\) journaliser\(/,
       "l'écriture de la réponse n'est pas isolée, ou son échec bloque l'inscription");
     const reglages = codeNu("src/components/profile/ProfileSettings.tsx");
     assert.match(reglages, /if \(form\.peut_courir_30min !== avant30\) \{/, "les réglages écrivent la colonne même sans changement");
