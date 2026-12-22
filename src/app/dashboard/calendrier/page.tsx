@@ -10,6 +10,8 @@ import { rappelAffichable, TYPE_RAPPEL_PREMIUM } from "@/lib/coach/rappelPremium
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import { absencesDe } from "@/lib/coach/absences";
+import { isRun } from "@/lib/intervals/sport";
+import { decaleJour } from "@/lib/streak/compute";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
@@ -20,12 +22,12 @@ export default async function CalendrierPage() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
 
-  const [seancesRes, { data: settingsRow }, { data: profileRow }, { data: objRow }, { data: stateRow }, { data: rappelRow }, bloquesRes] = await Promise.all([
+  const [seancesRes, { data: settingsRow }, { data: profileRow }, { data: objRow }, { data: stateRow }, { data: rappelRow }, bloquesRes, courusRes] = await Promise.all([
     sb.from("notifications").select("id, type, title, data, created_at")
       .eq("user_id", user.id).in("type", ["coach_session", "client_note", "planned_race"])
       .order("created_at", { ascending: false }).limit(200),
     sb.from("notifications").select("data").eq("user_id", user.id).eq("type", "user_settings").maybeSingle(),
-    sb.from("profiles").select(`warmup_min, cooldown_min, ${COLONNES_ACCES}`).eq("id", user.id).maybeSingle(),
+    sb.from("profiles").select(`warmup_min, cooldown_min, available_days, ${COLONNES_ACCES}`).eq("id", user.id).maybeSingle(),
     // L'OBJECTIF DE COURSE. Il n'était pas lu ici : le calendrier n'affichait que les
     // `planned_race`, si bien qu'un athlète ayant fixé « un marathon le 25 octobre »
     // lisait « Aucune course » sur son propre calendrier, et ne voyait nulle part la date
@@ -40,6 +42,9 @@ export default async function CalendrierPage() {
     // À part : les 200 lignes ci-dessus sont les plus récentes, un jour bloqué des mois à l'avance en sortirait.
     sb.from("notifications").select("id, data").eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE)
       .order("data->>date", { ascending: false }).limit(800),
+    // Les jours courus : l'effet d'une absence se compte depuis la dernière sortie, comme chez le coach (sans borne basse : un arrêt de cinq mois compte).
+    sb.from("workouts").select("date, sport").eq("user_id", user.id)
+      .order("date", { ascending: false }).limit(1000),
   ]);
 
   /**
@@ -57,6 +62,9 @@ export default async function CalendrierPage() {
   const data = seancesRes.data;
   const lectureEnPanne = estUnePanne(seancesRes) || estUnePanne(bloquesRes);
   if (lectureEnPanne) console.error("[calendrier] séances ou jours bloqués illisibles :", seancesRes.error?.message ?? bloquesRes.error?.message);
+  // En panne, l'aperçu d'une absence compte ses seuls jours déclarés ; le plan, lui, relit tout.
+  if (courusRes.error) console.error("[calendrier] jours courus illisibles :", courusRes.error.message);
+  const joursCourus = courusRes.error ? null : [...new Set(((courusRes.data ?? []) as { date: string; sport: string | null }[]).filter((w) => isRun(w.sport)).map((w) => String(w.date).slice(0, 10)))];
   const us = (settingsRow?.data ?? {}) as Record<string, unknown>;
   // Téléphone → vue Agenda d'abord. L'agent utilisateur suffit pour un DÉFAUT d'onglet :
   // se tromper coûte un clic, pas une fonctionnalité.
@@ -119,7 +127,7 @@ export default async function CalendrierPage() {
   // Le hero (présentation + détail réactif de la séance sélectionnée) vit désormais dans CalendarView.
   return (
     <>
-      <CalendarView enPanne={lectureEnPanne} sessions={sessions} bloques={bloques} absencesOuvertes={profilPeut(profileRow as ProfilAcces | null, "plan")} notes={notes} races={races} coachState={coachState} rappelPremium={rappelPremium} weekStart={weekStart} units={units} warmupMin={warmupMin} cooldownMin={cooldownMin} realismeMasque={typeof us.realismeMasque === "string" ? us.realismeMasque : null} vueParDefaut={surTelephone ? "agenda" : "month"} />
+      <CalendarView enPanne={lectureEnPanne} sessions={sessions} bloques={bloques} joursCourus={joursCourus} joursDispo={Array.isArray((profileRow as { available_days?: unknown } | null)?.available_days) ? (profileRow as unknown as { available_days: number[] }).available_days.map(Number) : null} absencesOuvertes={profilPeut(profileRow as ProfilAcces | null, "plan")} notes={notes} races={races} coachState={coachState} rappelPremium={rappelPremium} weekStart={weekStart} units={units} warmupMin={warmupMin} cooldownMin={cooldownMin} realismeMasque={typeof us.realismeMasque === "string" ? us.realismeMasque : null} vueParDefaut={surTelephone ? "agenda" : "month"} />
     </>
   );
 }

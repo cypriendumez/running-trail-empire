@@ -92,13 +92,14 @@ export type TextesMotifs = {
   marcheCourse: (etape: string, total: string) => string;
   /** Sans objectif, le coureur a choisi « footings seulement » (`lib/coach/joursBloques`). */
   sansObjectifFootings: string;
-  /** Absence déclarée (`lib/coach/absences`) qui commence dans les sept jours ; dates déjà mises en forme. */
-  absenceProche: (du: string, au: string) => string;
+  /** Absence déclarée (`lib/coach/absences`) qui commence dans les sept jours ; dates déjà mises en forme, `au` nul : un seul jour. */
+  absenceProche: (du: string, au: string | null) => string;
   /** Course le jour même du retour. `jours` : jours sans courir ce jour-là, `null` si l'absence est courte. */
   absenceCourse: (au: string, course: string, jours: string | null) => string;
   /** Absence en cours (`au` et `retour` fournis) ou tout juste finie (`null`). `jours` : jours sans courir au retour,
-   *  `null` quand l'absence est trop courte pour demander une reprise. */
-  absenceRetour: (au: string | null, retour: string | null, jours: string | null, volumePct: string | null, garde: "facile" | "moitie" | "quinzaine") => string;
+   *  `null` quand l'absence est trop courte pour demander une reprise (`garde` "facile" : jours perdus en plusieurs fois).
+   *  ⚠️ Le jour du retour n'est PAS annoncé comme un jour de séance : le plan peut y mettre un repos. */
+  absenceRetour: (au: string | null, retour: string | null, jours: string | null, volumePct: string | null, garde: "facile" | "moitie" | "quinzaine" | null) => string;
   /** Course B ou C dans les sept jours du plan (`lib/coach/saison`) ; date déjà mise en forme. */
   courseSecondaire: (nom: string, date: string, b: boolean) => string;
 };
@@ -139,9 +140,13 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     sortieReprise: (j, f) => `fin de la reprise après ${j} jours sans courir : ${f ? "footings seulement cette semaine, elle est trop petite pour porter une séance dure et un footing" : "deux séances de qualité au plus cette semaine, sans VMA ni côtes"}`,
     sansObjectifFootings: "tu n'as pas d'objectif et tu as choisi « footings seulement » (à changer dans ton profil)",
     marcheCourse: (e, t) => `programme marche-course, étape ${e}/${t} : ni séance de qualité ni test VMA tant que tu ne cours pas 30 minutes d'affilée — la course s'allonge à chaque étape`,
-    absenceProche: (du, au) => `absence du ${du} au ${au} : aucune séance ces jours-là, ta semaine est construite sur les autres jours`,
+    absenceProche: (du, au) => `absence ${au ? `du ${du} au ${au} : aucune séance ces jours-là` : `le ${du} : aucune séance ce jour-là`}, ta semaine est construite sur les autres jours`,
     absenceCourse: (au, c, j) => `absence jusqu'au ${au} : ta course du ${c} tombe le jour de ton retour${j ? `, après ${j} jours sans courir` : ""}`,
-    absenceRetour: (au, r, j, v, g) => `${au ? `absence jusqu'au ${au}` : "retour d'absence"} : ${j == null ? `les séances reprennent le ${r}` : `${au ? `on reprendra le ${r} après ${j} jours sans courir` : `on reprend après ${j} jours sans courir`}, par des footings${v ? ` et à ${v} % de ton volume habituel` : ""}, ${g === "facile" ? "sans séance dure tant que tu n'as pas refait une sortie facile" : g === "moitie" ? "sans séance dure avant la seconde moitié de la reprise" : "sans séance dure pendant les deux premières semaines"}`}`,
+    absenceRetour: (au, r, j, v, g) => {
+      const garde = g === "facile" ? "sans séance dure tant que tu n'as pas refait une sortie facile" : g === "moitie" ? "sans séance dure avant la seconde moitié de la reprise" : "sans séance dure pendant les deux premières semaines";
+      if (j == null) return `${au ? `absence jusqu'au ${au} : tu es de retour le ${r}` : "retour d'absence"}${g ? `${au ? ", " : " : "}${garde}` : ""}`;
+      return `${au ? `absence jusqu'au ${au} : de retour le ${r} après ${j} jours sans courir, tu reprendras` : `retour d'absence : on reprend après ${j} jours sans courir,`} par des footings${v ? ` et à ${v} % de ton volume habituel` : ""}, ${garde}`;
+    },
     courseSecondaire: (n, d, b) => b ? `course B cette semaine : ${n} (${d}) — deux jours calmes avant et une semaine allégée de 15 %, puis la récupération` : `course C cette semaine : ${n} (${d}) — elle remplace une séance de qualité, sans affûtage`,
   },
   en: {
@@ -179,9 +184,13 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     sortieReprise: (j, f) => `end of your comeback after ${j} days without running: ${f ? "easy runs only this week, it is too small to hold a hard session and an easy run" : "two quality sessions at most this week, with no VO2max or hill sessions"}`,
     sansObjectifFootings: "you have no goal and you chose “easy runs only” (you can change it in your profile)",
     marcheCourse: (e, t) => `walk/run programme, stage ${e}/${t}: no hard sessions and no VO2max test until you can run 30 minutes non-stop — the running gets longer at every stage`,
-    absenceProche: (du, au) => `away from ${du} to ${au}: no session on those days, your week is built around the other days`,
+    absenceProche: (du, au) => `away ${au ? `from ${du} to ${au}: no session on those days` : `on ${du}: no session that day`}, your week is built around the other days`,
     absenceCourse: (au, c, j) => `away until ${au}: your race on ${c} falls on the day you return${j ? `, after ${j} days without running` : ""}`,
-    absenceRetour: (au, r, j, v, g) => `${au ? `away until ${au}` : "back from your time away"}: ${j == null ? `sessions resume on ${r}` : `${au ? `we will restart on ${r} after ${j} days without running` : `we restart after ${j} days without running`}, with easy runs${v ? ` and ${v}% of your usual volume` : ""}, ${g === "facile" ? "with no hard session until you have done one easy run again" : g === "moitie" ? "with no hard session before the second half of the comeback" : "with no hard session during the first two weeks"}`}`,
+    absenceRetour: (au, r, j, v, g) => {
+      const garde = g === "facile" ? "with no hard session until you have done one easy run again" : g === "moitie" ? "with no hard session before the second half of the comeback" : "with no hard session during the first two weeks";
+      if (j == null) return `${au ? `away until ${au}: you are back on ${r}` : "back from your time away"}${g ? `${au ? ", " : ": "}${garde}` : ""}`;
+      return `${au ? `away until ${au}: back on ${r} after ${j} days without running, you will restart` : `back from your time away: we restart after ${j} days without running,`} with easy runs${v ? ` and ${v}% of your usual volume` : ""}, ${garde}`;
+    },
     courseSecondaire: (n, d, b) => b ? `B race this week: ${n} (${d}) — two easy days before and a week 15% lighter, then recovery` : `C race this week: ${n} (${d}) — it replaces a quality session, no taper`,
   },
   de: {
@@ -219,9 +228,13 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     sortieReprise: (j, f) => `Ende des Wiedereinstiegs nach ${j} Tagen ohne Laufen: ${f ? "diese Woche nur lockere Läufe, sie ist zu klein für eine harte Einheit und einen lockeren Lauf" : "diese Woche höchstens zwei Qualitätseinheiten, ohne VMA- und Bergeinheiten"}`,
     sansObjectifFootings: "du hast kein Ziel und „nur lockere Läufe“ gewählt (in deinem Profil änderbar)",
     marcheCourse: (e, t) => `Geh-Lauf-Programm, Stufe ${e}/${t}: keine intensiven Einheiten und kein VMA-Test, bis du 30 Minuten am Stück laufen kannst — das Laufen wird mit jeder Stufe länger`,
-    absenceProche: (du, au) => `Abwesenheit vom ${du} bis ${au}: keine Einheit an diesen Tagen, deine Woche ist auf den anderen Tagen aufgebaut`,
+    absenceProche: (du, au) => `Abwesenheit ${au ? `vom ${du} bis ${au}: keine Einheit an diesen Tagen` : `am ${du}: keine Einheit an diesem Tag`}, deine Woche ist auf den anderen Tagen aufgebaut`,
     absenceCourse: (au, c, j) => `Abwesenheit bis ${au}: dein Wettkampf am ${c} fällt auf den Tag deiner Rückkehr${j ? `, nach ${j} Tagen ohne Laufen` : ""}`,
-    absenceRetour: (au, r, j, v, g) => `${au ? `Abwesenheit bis ${au}` : "zurück nach deiner Abwesenheit"}: ${j == null ? `ab dem ${r} geht das Training weiter` : `${au ? `Wiedereinstieg am ${r} nach ${j} Tagen ohne Laufen` : `Wiedereinstieg nach ${j} Tagen ohne Laufen`}, mit lockeren Läufen${v ? ` und ${v} % deines üblichen Umfangs` : ""}, ${g === "facile" ? "ohne harte Einheit, bevor du wieder einen lockeren Lauf gemacht hast" : g === "moitie" ? "ohne harte Einheit vor der zweiten Hälfte des Wiedereinstiegs" : "ohne harte Einheit in den ersten zwei Wochen"}`}`,
+    absenceRetour: (au, r, j, v, g) => {
+      const garde = g === "facile" ? "ohne harte Einheit, bevor du wieder einen lockeren Lauf gemacht hast" : g === "moitie" ? "ohne harte Einheit vor der zweiten Hälfte des Wiedereinstiegs" : "ohne harte Einheit in den ersten zwei Wochen";
+      if (j == null) return `${au ? `Abwesenheit bis ${au}: du bist am ${r} zurück` : "zurück nach deiner Abwesenheit"}${g ? `${au ? ", " : ": "}${garde}` : ""}`;
+      return `${au ? `Abwesenheit bis ${au}: zurück am ${r} nach ${j} Tagen ohne Laufen, Wiedereinstieg` : `zurück nach deiner Abwesenheit: Wiedereinstieg nach ${j} Tagen ohne Laufen,`} mit lockeren Läufen${v ? ` und ${v} % deines üblichen Umfangs` : ""}, ${garde}`;
+    },
     courseSecondaire: (n, d, b) => b ? `B-Rennen diese Woche: ${n} (${d}) — zwei ruhige Tage davor und eine um 15 % leichtere Woche, danach Erholung` : `C-Rennen diese Woche: ${n} (${d}) — es ersetzt eine Qualitätseinheit, ohne Tapering`,
   },
   es: {
@@ -259,9 +272,13 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     sortieReprise: (j, f) => `fin de la vuelta tras ${j} días sin correr: ${f ? "solo rodajes suaves esta semana, es demasiado corta para una sesión dura y un rodaje" : "como máximo dos sesiones de calidad esta semana, sin VMA ni cuestas"}`,
     sansObjectifFootings: "no tienes objetivo y elegiste «solo rodajes suaves» (puedes cambiarlo en tu perfil)",
     marcheCourse: (e, t) => `programa de caminar y correr, etapa ${e}/${t}: ni sesiones de calidad ni test de VMA hasta que corras 30 minutos seguidos; la carrera se alarga en cada etapa`,
-    absenceProche: (du, au) => `ausencia del ${du} al ${au}: ninguna sesión esos días, tu semana se construye con los demás días`,
+    absenceProche: (du, au) => `ausencia ${au ? `del ${du} al ${au}: ninguna sesión esos días` : `el ${du}: ninguna sesión ese día`}, tu semana se construye con los demás días`,
     absenceCourse: (au, c, j) => `ausencia hasta el ${au}: tu carrera del ${c} cae el día de tu vuelta${j ? `, tras ${j} días sin correr` : ""}`,
-    absenceRetour: (au, r, j, v, g) => `${au ? `ausencia hasta el ${au}` : "vuelta de tu ausencia"}: ${j == null ? `las sesiones vuelven el ${r}` : `${au ? `retomaremos el ${r} tras ${j} días sin correr` : `retomamos tras ${j} días sin correr`}, con rodajes suaves${v ? ` y al ${v} % de tu volumen habitual` : ""}, ${g === "facile" ? "sin sesión dura hasta que hayas hecho de nuevo una salida suave" : g === "moitie" ? "sin sesión dura antes de la segunda mitad de la vuelta" : "sin sesión dura durante las dos primeras semanas"}`}`,
+    absenceRetour: (au, r, j, v, g) => {
+      const garde = g === "facile" ? "sin sesión dura hasta que hayas hecho de nuevo una salida suave" : g === "moitie" ? "sin sesión dura antes de la segunda mitad de la vuelta" : "sin sesión dura durante las dos primeras semanas";
+      if (j == null) return `${au ? `ausencia hasta el ${au}: estás de vuelta el ${r}` : "vuelta de tu ausencia"}${g ? `${au ? ", " : ": "}${garde}` : ""}`;
+      return `${au ? `ausencia hasta el ${au}: de vuelta el ${r} tras ${j} días sin correr, retomarás` : `vuelta de tu ausencia: retomamos tras ${j} días sin correr,`} con rodajes suaves${v ? ` y al ${v} % de tu volumen habitual` : ""}, ${garde}`;
+    },
     courseSecondaire: (n, d, b) => b ? `carrera B esta semana: ${n} (${d}); dos días tranquilos antes y una semana un 15 % más suave, luego la recuperación` : `carrera C esta semana: ${n} (${d}); sustituye una sesión de calidad, sin puesta a punto`,
   },
   pt: {
@@ -299,9 +316,13 @@ export const MOTIF_T: Record<Lang, TextesMotifs> = {
     sortieReprise: (j, f) => `fim da retoma após ${j} dias sem correr: ${f ? "só corridas fáceis esta semana, é demasiado pequena para uma sessão dura e uma corrida fácil" : "no máximo duas sessões de qualidade esta semana, sem VMA nem subidas"}`,
     sansObjectifFootings: "não tens objetivo e escolheste «só corridas fáceis» (podes mudar no teu perfil)",
     marcheCourse: (e, t) => `programa de caminhada e corrida, etapa ${e}/${t}: nem sessões de qualidade nem teste de VMA até conseguires correr 30 minutos seguidos; a corrida aumenta a cada etapa`,
-    absenceProche: (du, au) => `ausência de ${du} a ${au}: nenhuma sessão nesses dias, a tua semana é construída com os outros dias`,
+    absenceProche: (du, au) => `ausência ${au ? `de ${du} a ${au}: nenhuma sessão nesses dias` : `a ${du}: nenhuma sessão nesse dia`}, a tua semana é construída com os outros dias`,
     absenceCourse: (au, c, j) => `ausência até ${au}: a tua corrida de ${c} calha no dia do teu regresso${j ? `, após ${j} dias sem correr` : ""}`,
-    absenceRetour: (au, r, j, v, g) => `${au ? `ausência até ${au}` : "regresso da tua ausência"}: ${j == null ? `as sessões voltam a ${r}` : `${au ? `retomamos a ${r} após ${j} dias sem correr` : `retomamos após ${j} dias sem correr`}, com corridas leves${v ? ` e a ${v} % do teu volume habitual` : ""}, ${g === "facile" ? "sem sessão dura até teres feito de novo uma corrida leve" : g === "moitie" ? "sem sessão dura antes da segunda metade do regresso" : "sem sessão dura durante as duas primeiras semanas"}`}`,
+    absenceRetour: (au, r, j, v, g) => {
+      const garde = g === "facile" ? "sem sessão dura até teres feito de novo uma corrida leve" : g === "moitie" ? "sem sessão dura antes da segunda metade do regresso" : "sem sessão dura durante as duas primeiras semanas";
+      if (j == null) return `${au ? `ausência até ${au}: estás de volta a ${r}` : "regresso da tua ausência"}${g ? `${au ? ", " : ": "}${garde}` : ""}`;
+      return `${au ? `ausência até ${au}: de volta a ${r} após ${j} dias sem correr, retomas` : `regresso da tua ausência: retomamos após ${j} dias sem correr,`} com corridas leves${v ? ` e a ${v} % do teu volume habitual` : ""}, ${garde}`;
+    },
     courseSecondaire: (n, d, b) => b ? `prova B esta semana: ${n} (${d}); dois dias calmos antes e uma semana 15 % mais leve, depois a recuperação` : `prova C esta semana: ${n} (${d}); substitui uma sessão de qualidade, sem afinamento`,
   },
 };

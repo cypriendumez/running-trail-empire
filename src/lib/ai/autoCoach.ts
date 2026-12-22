@@ -171,6 +171,17 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
     return { processed: false, reason: error.message };
   }
 
+  // ⚠️ LE TEST EST POSÉ : L'ÉTAT NE DIT PLUS « À ÉVITER » (22/12/2026). Ce chemin ne réécrit pas `auto_coach_state` : le
+  // drapeau d'un passage précédent (absence, reprise, douleur, course) y restait, les écrans cachaient la saisie du test
+  // pourtant au calendrier, et sans VMA enregistrée, plus aucun passage ne venait l'effacer.
+  const { data: etat, error: eEtat } = await admin.from("notifications").select("id, data").eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle();
+  const donnees = (etat as { data?: Record<string, unknown> } | null)?.data;
+  if (!eEtat && donnees && (donnees.testApresAbsence || donnees.repriseArret || donnees.douleurActive || donnees.courseProche)) {
+    const { error: eEfface } = await admin.from("notifications").update({ data: { ...donnees, testApresAbsence: false, repriseArret: null, douleurActive: false, courseProche: false } }).eq("id", (etat as { id: string }).id).eq("user_id", userId);
+    if (eEfface) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, mais l'état du coach le cache encore : ${eEfface.code ?? "?"} ${causeStable(eEfface.message)}` });
+  }
+  if (eEtat) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, état du coach illisible : ${eEtat.code ?? "?"} ${causeStable(eEtat.message)}` });
+
   let pushed = 0;
   // Montre : seulement pour un accès complet. Un compte gratuit voit le test dans l'app et
   // le fait au téléphone (« Enregistrer ») — même règle que son plan bâti sur l'objectif,
@@ -178,10 +189,12 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
   const ids = opts.pushToWatch ? identifiantsDePaire(opts.athleteId, opts.apiKey) : null;
   if (ids?.athleteId && ids.apiKey) {
     try {
-      // Le test avait pu partir sur un jour bloqué depuis : l'envoi ne nettoie que SA date.
-      if (jourTest !== depuis) {
-        const v = await retirerSeancesCoachDesJours({ athleteId: ids.athleteId, apiKey: ids.apiKey, userId, oldest: depuis, newest: decaleJour(jourTest, -1) });
-        if (!v.ok && !echecMontrePassager(v)) await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Jour bloqué non libéré sur la montre : ${String(v.error ?? "?").slice(0, 160)}` });
+      // L'envoi ne nettoie que SA date : le test avait pu partir sur un jour bloqué depuis, et le plan qu'il remplace
+      // (celui d'une reprise, au retour d'une absence) restait sur la montre alors que le calendrier l'avait effacé.
+      for (const [oldest, newest] of [[depuis, decaleJour(jourTest, -1)], [decaleJour(jourTest, 1), decaleJour(jourTest, 7)]]) {
+        if (oldest > newest) continue;
+        const v = await retirerSeancesCoachDesJours({ athleteId: ids.athleteId, apiKey: ids.apiKey, userId, oldest, newest });
+        if (!v.ok && !echecMontrePassager(v)) await journaliserEchecUneFois(admin, { source: "montre-envoi", userId, message: `Séances remplacées par le test VMA non retirées de la montre : ${String(v.error ?? "?").slice(0, 160)}` });
       }
       const r = await pushIntervalsWorkout({
         athleteId: ids.athleteId, apiKey: ids.apiKey, userId, name: T.title, date: jourTest,
@@ -332,9 +345,10 @@ export async function autoCoachForUser(
   // ⚠️ NI DANS LES 10 JOURS QUI PRÉCÈDENT UNE COURSE, NI PENDANT SA RÉCUPÉRATION (17/12/2026) : le test tombait
   // deux jours avant une course. Lu au jour du coureur ET au lendemain, où le test se pose si une séance est
   // déjà enregistrée aujourd'hui (`prescrireTestVma`).
+  // ⚠️ NI PENDANT UNE ABSENCE OU À SON RETOUR (22/12/2026) : voir `testVmaAttendLAbsence`.
   const jourCoureur = ctx.jour0 ?? aujourdhui(FUSEAU_DEFAUT);
   const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
-  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !courseProche) {
+  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !ctx.testVmaApresAbsence && !courseProche) {
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur, joursBloques: ctx.joursBloques });
   }
 
@@ -794,6 +808,8 @@ export async function autoCoachForUser(
     douleurActive: testVmaAttendLaDouleur(ctx),
     // Et près d'une course, ou pendant la récupération qui la suit (`testVmaAttendLaCourse`).
     courseProche,
+    // Et pendant une absence, tant que le retour demande une reprise (`testVmaAttendLAbsence`).
+    ...(ctx.testVmaApresAbsence ? { testApresAbsence: true } : {}),
     advice: ctx.readiness.advice.slice(0, 400),
     qBudget: ctx.weekPlan.qBudget,
     // La dernière qualité n'a survécu que grâce au plancher « préparation en cours » :

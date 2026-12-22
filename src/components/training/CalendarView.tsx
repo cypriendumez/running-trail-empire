@@ -124,7 +124,10 @@ function sessionDetail(type: string, detail: string): SessionDetail | null {
   return { mode: "wrapped", body: extractBody(raw) };
 }
 
-export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bloques: bloquesProp = [], absencesOuvertes = false, races: racesProp = [], coachState = null, rappelPremium = null, weekStart = "mon", units = "metric", warmupMin = 15, cooldownMin = 10, enPanne = false, realismeMasque = null, vueParDefaut = "month" }: { sessions: Planned[]; notes?: CalNote[]; bloques?: CalBloque[]; /** Déclarer une absence : formules payantes et essai (la route le vérifie aussi). */ absencesOuvertes?: boolean; races?: CalRace[]; coachState?: CoachState | null; /** Ce que Premium aurait changé à ce plan (Starter seulement, décidé par la page). */ rappelPremium?: RappelAffiche | null; weekStart?: "mon" | "sun"; units?: UnitSystem; warmupMin?: number; cooldownMin?: number; /** La lecture des séances a ÉCHOUÉ : le mois est vide par accident, pas parce qu'il n'y a rien. */ enPanne?: boolean; /** Clé de l'avertissement de réalisme que l'athlète a choisi de ne plus voir (réglages). */ realismeMasque?: string | null; /** Vue ouverte à l'arrivée : « agenda » sur téléphone (décidé côté serveur, donc sans clignotement). */ vueParDefaut?: "month" | "agenda" }) {
+/** Une seule référence : un `[]` par défaut, neuf à chaque rendu, relancerait la resynchronisation sans fin. */
+const AUCUN_BLOQUE: CalBloque[] = [];
+
+export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bloques: bloquesProp = AUCUN_BLOQUE, joursCourus = null, joursDispo = null, absencesOuvertes = false, races: racesProp = [], coachState = null, rappelPremium = null, weekStart = "mon", units = "metric", warmupMin = 15, cooldownMin = 10, enPanne = false, realismeMasque = null, vueParDefaut = "month" }: { sessions: Planned[]; notes?: CalNote[]; bloques?: CalBloque[]; /** Jours courus (AAAA-MM-JJ), pour l'effet d'une absence. */ joursCourus?: string[] | null; joursDispo?: number[] | null; /** Déclarer une absence : formules payantes et essai (la route le vérifie aussi). */ absencesOuvertes?: boolean; races?: CalRace[]; coachState?: CoachState | null; /** Ce que Premium aurait changé à ce plan (Starter seulement, décidé par la page). */ rappelPremium?: RappelAffiche | null; weekStart?: "mon" | "sun"; units?: UnitSystem; warmupMin?: number; cooldownMin?: number; /** La lecture des séances a ÉCHOUÉ : le mois est vide par accident, pas parce qu'il n'y a rien. */ enPanne?: boolean; /** Clé de l'avertissement de réalisme que l'athlète a choisi de ne plus voir (réglages). */ realismeMasque?: string | null; /** Vue ouverte à l'arrivée : « agenda » sur téléphone (décidé côté serveur, donc sans clignotement). */ vueParDefaut?: "month" | "agenda" }) {
   const { t, lang } = useT();
   // LA SÉANCE EST AFFICHÉE DANS LA LANGUE DE L'ATHLÈTE, résolue ICI et pas au serveur :
   // le sélecteur de langue est instantané et ne recharge pas la page. `type` n'est jamais
@@ -140,6 +143,10 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
   const [notes, setNotes] = useState<CalNote[]>(notesProp);
   const [races, setRaces] = useState<CalRace[]>(racesProp);
   const [bloques, setBloques] = useState<CalBloque[]>(bloquesProp);
+  // Le serveur a relu le calendrier (`router.refresh`) : sa réponse remplace l'état local. Sans cela, une absence posée
+  // sur un autre appareil restait invisible ici, même après le refus « tu as déjà une absence sur ces dates ».
+  const [bloquesLus, setBloquesLus] = useState(bloquesProp);
+  if (bloquesLus !== bloquesProp) { setBloquesLus(bloquesProp); setBloques(bloquesProp); }
   const router = useRouter();
   /** Le premier jour proposé dans le formulaire d'absence ; `null` = fermé. */
   const [absenceDu, setAbsenceDu] = useState<string | null>(null);
@@ -163,6 +170,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heroRef = useRef<HTMLDivElement | null>(null);
   const absenceRef = useRef<HTMLDivElement | null>(null);
+  const boutonAbsenceRef = useRef<HTMLButtonElement | null>(null);
 
   const onRaceName = (v: string) => {
     setRace((r) => ({ ...r, name: v }));
@@ -255,9 +263,11 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
   const bloqueDu = (key: string) => bloques.find((b) => b.date === key && b.absence) ?? bloques.find((b) => b.date === key) ?? null;
   const badgeBloque = (b: CalBloque | null) => (b?.absence ? ABSENCE_T[lang].motifs[b.absence.motif] : t("cal.bloque.badge"));
   const selBloque = sel ? bloqueDu(sel) : null;
-  // Les absences pas encore finies, et la course préparée (priorité A) qui les suit.
-  const absences = absencesDe(bloques.filter((b) => b.absence).map((b) => ({ data: { ...b.absence, absence: b.absence!.id } }))).filter((a) => a.au >= todayKey);
-  const coursesA = races.filter((r) => r.date >= todayKey && (r.isObjective || r.priorite === "A")).sort((a, b) => a.date.localeCompare(b.date)).map((r) => ({ nom: r.name, date: r.date }));
+  // Le calcul lit TOUTES les absences (une absence finie hier compte encore pour les jambes) ; l'écran ne montre que celles à venir.
+  const toutesAbsences = absencesDe(bloques.filter((b) => b.absence).map((b) => ({ data: { ...b.absence, absence: b.absence!.id } })));
+  const absences = toutesAbsences.filter((a) => a.au >= todayKey);
+  const vuParLeCoach = { aujourdhui: todayKey, toutes: toutesAbsences, joursSeuls: bloques.filter((b) => !b.absence).map((b) => b.date), courus: joursCourus, dispo: joursDispo };
+  const coursesAVenir = races.filter((r) => r.date >= todayKey).sort((a, b) => a.date.localeCompare(b.date)).map((r) => ({ nom: r.name, date: r.date, preparee: !!r.isObjective || r.priorite === "A" }));
 
   // Détail de la séance sélectionnée, présenté en temps (échauffement/corps/retour au calme reconstruits au besoin).
   const detail = coach ? sessionDetail(coach.type, coach.detail) : null;
@@ -332,11 +342,12 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
       if (j.replanifie === false) toast.success(t("cal.toast.bloquePlusTard"));
       else toast.success(t(selBloque ? "cal.toast.debloque" : "cal.toast.bloque"));
       router.refresh();
-    } catch { toast.error(t("cal.toast.failed")); }
+    } catch { toast.error(t("cal.toast.failed")); router.refresh(); }
     finally { setBusy(false); }
   };
   const annulerAbsence = async (id: string) => {
     if (busy) return;
+    const commencee = absences.some((a) => a.id === id && a.du < todayKey);
     setBusy(true);
     try {
       const r = await fetch(`/api/calendar-entry?absence=${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -345,16 +356,16 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
       // Les jours déjà passés restent (la route les garde aussi) : l'absence s'arrête hier.
       const hier = decaleJour(todayKey, -1);
       setBloques((bs) => bs.filter((b) => b.absence?.id !== id || b.date < todayKey).map((b) => (b.absence?.id === id ? { ...b, absence: { ...b.absence, au: hier } } : b)));
-      toast.success(j.replanifie === false ? t("cal.toast.bloquePlusTard") : ABSENCE_T[lang].annulee);
+      toast.success(j.replanifie === false ? t("cal.toast.bloquePlusTard") : commencee ? ABSENCE_T[lang].revenu : ABSENCE_T[lang].annulee);
       router.refresh();
-    } catch { toast.error(t("cal.toast.failed")); }
+    } catch { toast.error(t("cal.toast.failed")); router.refresh(); }
     finally { setBusy(false); }
   };
   const absenceAjoutee = (a: Absence, replanifie: boolean) => {
     const jours: CalBloque[] = [];
     for (let d = a.du; d <= a.au; d = decaleJour(d, 1)) jours.push({ id: `${a.id}:${d}`, date: d, absence: a });
     setBloques((bs) => [...bs, ...jours]);
-    setAbsenceDu(null);
+    setAbsenceDu(null); boutonAbsenceRef.current?.focus({ preventScroll: true });
     toast.success(replanifie ? ABSENCE_T[lang].enregistree : t("cal.toast.bloquePlusTard"));
     router.refresh();
   };
@@ -523,8 +534,8 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
           <button onClick={() => setOffset((o) => o + 4)} aria-label={t("cal.nextPeriod")} className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-500 transition-colors hover:bg-zinc-50 hover:text-zinc-800"><ChevronRight className="h-4 w-4" /></button>
           <span className="ml-2 hidden text-sm font-semibold text-zinc-500 first-letter:uppercase sm:inline">{rangeLabel}</span>
         </div>
-        <button type="button" onClick={() => setAbsenceDu(absenceDu ? null : todayKey)} aria-expanded={absenceDu != null}
-          className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 sm:ml-auto">
+        <button ref={boutonAbsenceRef} type="button" onClick={() => setAbsenceDu(absenceDu ? null : todayKey)} aria-expanded={absenceDu != null}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 sm:ml-auto">
           <CalendarOff className="h-4 w-4 text-zinc-400" /> {ABSENCE_T[lang].bouton}
         </button>
         <div className="flex items-center gap-1 rounded-xl bg-zinc-100 p-1 text-sm font-semibold">
@@ -536,8 +547,8 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
         </div>
       </div>
 
-      {absenceDu && <FormAbsence key={absenceDu} ouvert={absencesOuvertes} du={absenceDu} aujourdhui={todayKey} courses={coursesA} absences={absences} onFermer={() => setAbsenceDu(null)} onAjoutee={absenceAjoutee} />}
-      <BandeauAbsences aujourdhui={todayKey} absences={absences} courses={coursesA} busy={busy} onAnnuler={annulerAbsence} />
+      {absenceDu && <FormAbsence key={absenceDu} ouvert={absencesOuvertes} du={absenceDu} aujourdhui={todayKey} courses={coursesAVenir} absences={absences} vu={vuParLeCoach} onFermer={() => { setAbsenceDu(null); boutonAbsenceRef.current?.focus({ preventScroll: true }); }} onAjoutee={absenceAjoutee} onConflit={() => router.refresh()} />}
+      <BandeauAbsences aujourdhui={todayKey} absences={absences} vu={vuParLeCoach} courses={coursesAVenir} busy={busy} onAnnuler={annulerAbsence} />
 
       {/* Légende des types de séance */}
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl border border-zinc-100 bg-zinc-50/60 px-4 py-2.5">
@@ -714,21 +725,21 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
             {selBloque && (
               <div className="flex items-center justify-between gap-2 rounded-2xl bg-zinc-100 px-4 py-3">
                 <div className="flex items-start gap-2.5"><Ban className="mt-0.5 h-4 w-4 flex-shrink-0 text-zinc-500" /><p className="text-sm text-zinc-700">{selBloque.absence ? ABSENCE_T[lang].jour(ABSENCE_T[lang].motifs[selBloque.absence.motif]) : t("cal.bloque.texte")}</p></div>
-                {(selBloque.absence?.au ?? sel) >= todayKey && <button data-reseau onClick={() => (selBloque.absence ? annulerAbsence(selBloque.absence.id) : basculerBlocage())} disabled={busy} className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{selBloque.absence ? (selBloque.absence.du < todayKey ? ABSENCE_T[lang].rentre : ABSENCE_T[lang].annuler) : t("cal.bloque.retirer")}</button>}
+                {(selBloque.absence?.au ?? sel) >= todayKey && <button data-reseau onClick={() => (selBloque.absence ? annulerAbsence(selBloque.absence.id) : basculerBlocage())} disabled={busy} className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-xl border border-zinc-300 min-h-11 bg-white px-3 py-1.5 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{selBloque.absence ? (selBloque.absence.du < todayKey ? ABSENCE_T[lang].rentre : ABSENCE_T[lang].annuler) : t("cal.bloque.retirer")}</button>}
               </div>
             )}
 
             {/* Ajout */}
             {adding === null ? (
               <div className="flex flex-wrap gap-2">
-                <button onClick={() => setAdding("note")} className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50"><StickyNote className="h-4 w-4 text-zinc-400" /> {t("cal.addNote")}</button>
-                <button onClick={() => { setAdding("race"); setSuggest([]); }} className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-700 transition-colors hover:bg-amber-100"><Flag className="h-4 w-4" /> {t("cal.planRace")}</button>
+                <button onClick={() => setAdding("note")} className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 min-h-11 px-3.5 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50"><StickyNote className="h-4 w-4 text-zinc-400" /> {t("cal.addNote")}</button>
+                <button onClick={() => { setAdding("race"); setSuggest([]); }} className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 min-h-11 px-3.5 py-2 text-sm font-semibold text-amber-700 transition-colors hover:bg-amber-100"><Flag className="h-4 w-4" /> {t("cal.planRace")}</button>
                 {/* Pas un jour de course : elle resterait au plan, « bloqué » dirait le contraire. */}
                 {!selBloque && !selRaces.length && sel >= todayKey && (
-                  <button data-reseau onClick={basculerBlocage} disabled={busy} className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4 text-zinc-400" />} {t("cal.bloquer")}</button>
+                  <button data-reseau onClick={basculerBlocage} disabled={busy} className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 min-h-11 px-3.5 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4 text-zinc-400" />} {t("cal.bloquer")}</button>
                 )}
                 {!selBloque && sel >= todayKey && (
-                  <button type="button" onClick={() => { setAbsenceDu(sel); absenceRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }} className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 px-3.5 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50"><CalendarOff className="h-4 w-4 text-zinc-400" /> {ABSENCE_T[lang].bouton}</button>
+                  <button type="button" onClick={() => { setAbsenceDu(sel); absenceRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }} className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 min-h-11 px-3.5 py-2 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50"><CalendarOff className="h-4 w-4 text-zinc-400" /> {ABSENCE_T[lang].bouton}</button>
                 )}
               </div>
             ) : adding === "note" ? (

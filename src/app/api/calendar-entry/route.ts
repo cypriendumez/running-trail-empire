@@ -14,6 +14,14 @@ import { objectifEnCours } from "@/lib/coach/prochaineCourse";
 import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
 import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 
+/** Le jour du COUREUR (cookie du navigateur). Un cookie mal encodé (« % ») faisait répondre 500 : fuseau par défaut. */
+async function jourDuCoureur(): Promise<string> {
+  const brut = (await cookies()).get("pacevo_tz")?.value ?? "";
+  let tz = brut;
+  try { tz = decodeURIComponent(brut); } catch { /* illisible : `fuseauOuDefaut` tranche */ }
+  return aujourdhui(fuseauOuDefaut(tz));
+}
+
 // POST /api/calendar-entry — le client ajoute une note ou une course planifiée à un jour.
 //   {date, kind:"note", text}  OU  {date, kind:"race", name, location?, distanceKm?}
 //   {date, kind:"bloque"} : aucune séance ce jour-là (lib/coach/joursBloques), et le plan est rebâti.
@@ -25,14 +33,14 @@ export async function POST(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const b = await req.json() as { date?: string; kind?: string; text?: string; name?: string; location?: string; distanceKm?: number | string; priorite?: string; au?: string; motif?: string };
+  const b = (await req.json().catch(() => null) ?? {}) as { date?: string; kind?: string; text?: string; name?: string; location?: string; distanceKm?: number | string; priorite?: string; au?: string; motif?: string };
   if (!b.date || !b.kind) return NextResponse.json({ error: "date et kind requis" }, { status: 400 });
   const date = String(b.date).slice(0, 10);
   const admin = createAdminClient();
 
   if (b.kind === "bloque") {
     // Le jour du COUREUR (cookie du navigateur) : « aujourd'hui » reste bloquable loin de Paris.
-    const auj = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+    const auj = await jourDuCoureur();
     const jour = jourBlocable(b.date, auj);
     if ("code" in jour) return NextResponse.json({ error: "Ce jour ne peut pas être bloqué.", code: jour.code }, { status: 400 });
     const echec = async (quoi: string, e: Parameters<typeof causeStable>[0]) => {
@@ -59,7 +67,7 @@ export async function POST(req: Request) {
     // Le plan qui s'adapte est celui des formules payantes et de l'essai (capacité « plan »). Le gratuit bloque un jour.
     const refus = await exigeAcces(admin, user.id, "plan");
     if (refus) return refus.reponse;
-    const auj = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+    const auj = await jourDuCoureur();
     const a = lireAbsence({ du: b.date, au: b.au, motif: b.motif }, auj);
     if ("code" in a) return NextResponse.json({ error: "Ces dates ne conviennent pas.", code: a.code }, { status: 400 });
     const echec = async (quoi: string, e: Parameters<typeof causeStable>[0]) => {
@@ -82,7 +90,7 @@ export async function POST(req: Request) {
 
   let row;
   if (b.kind === "race") {
-    if (!b.name?.trim()) return NextResponse.json({ error: "Nom de course requis", code: "nom_requis" }, { status: 400 });
+    if (typeof b.name !== "string" || !b.name.trim()) return NextResponse.json({ error: "Nom de course requis", code: "nom_requis" }, { status: 400 });
     const distanceKm = b.distanceKm != null && b.distanceKm !== "" ? Number(b.distanceKm) : null;
     row = {
       user_id: user.id, type: "planned_race", title: b.name.slice(0, 80),
@@ -92,7 +100,7 @@ export async function POST(req: Request) {
       data: { date, name: String(b.name).slice(0, 80), location: String(b.location ?? "").slice(0, 80), priorite: prioriteDe(b.priorite), distanceKm: distanceKm != null && isFinite(distanceKm) ? distanceKm : null, ts: new Date().toISOString() },
     };
   } else {
-    if (!b.text?.trim()) return NextResponse.json({ error: "Note vide", code: "note_vide" }, { status: 400 });
+    if (typeof b.text !== "string" || !b.text.trim()) return NextResponse.json({ error: "Note vide", code: "note_vide" }, { status: 400 });
     row = {
       user_id: user.id, type: "client_note", title: "Note",
       body: b.text.slice(0, 200),
@@ -157,7 +165,7 @@ export async function PATCH(req: Request) {
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const b = await req.json().catch(() => ({})) as { id?: string; priorite?: string };
+  const b = (await req.json().catch(() => null) ?? {}) as { id?: string; priorite?: string };
   if (!b.id || !["A", "B", "C"].includes(String(b.priorite))) return NextResponse.json({ error: "id et priorité requis" }, { status: 400 });
   const admin = createAdminClient();
   // L'identifiant de l'athlète vient de la SESSION : on ne touche qu'à SES courses.
@@ -191,7 +199,7 @@ export async function DELETE(req: Request) {
   // dans des jours sans séance. Un jour bloqué à part, aux mêmes dates, le reste.
   const absence = new URL(req.url).searchParams.get("absence");
   if (absence) {
-    const auj = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+    const auj = await jourDuCoureur();
     const { data: lignes, error: eAnnule } = await admin.from("notifications").delete()
       .eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).eq("data->>absence", absence).gte("data->>date", auj).select("id");
     if (eAnnule) {
@@ -206,6 +214,8 @@ export async function DELETE(req: Request) {
   // Débloquer un jour (par sa DATE : un double clic a pu créer deux lignes) et rebâtir le plan.
   const { data: bloque, error: eLigne } = await admin.from("notifications").select("data").eq("id", id).eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).maybeSingle();
   const jourLibere = String((bloque as { data?: { date?: unknown } } | null)?.data?.date ?? "");
+  // Un jour d'une absence ne se retire pas seul : l'absence s'annule entière (`?absence=`). Répondre « ok » mentirait.
+  if (jourLibere && (bloque as { data?: { absence?: unknown } }).data?.absence) return NextResponse.json({ error: "Ce jour fait partie d'une absence." }, { status: 400 });
   const { error: eDebloque } = eLigne || !jourLibere ? { error: eLigne }
     : await admin.from("notifications").delete().eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).eq("data->>date", jourLibere).is("data->>absence", null);
   if (eDebloque) {

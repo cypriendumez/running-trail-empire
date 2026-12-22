@@ -17,6 +17,9 @@ import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { modeRemesure, type ModeRemesure } from "@/lib/coach/remesureVma";
 import { ecartJours } from "@/lib/coach/recuperation";
+import { arretHorsEchelle, repriseApresArret } from "@/lib/coach/repriseArret";
+import { decaleJour } from "@/lib/streak/compute";
+import { perdusSansSortieDepuis } from "@/lib/coach/absences";
 
 type Lecteur = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Lecture = { data?: unknown; error?: unknown };
@@ -53,6 +56,7 @@ export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?:
   // ⚠️ NI DANS LES JOURS QUI PRÉCÈDENT UNE COURSE, NI PENDANT LA RÉCUPÉRATION QUI LA SUIT (17/12/2026) :
   // écrit par le coach dans son état (`testVmaAttendLaCourse`), relu ici pour tous les écrans.
   return typeof etat?.marcheCourse?.etape === "number" || typeof etat?.repriseArret === "string" || etat?.douleurActive === true
+    || (etat as { testApresAbsence?: unknown } | undefined)?.testApresAbsence === true
     || (course && (etat as { courseProche?: unknown } | undefined)?.courseProche === true);
 }
 
@@ -70,7 +74,8 @@ export function modeRemesureDe(aptitude: Lecture, etatCoach: Lecture, profil?: L
     douleurActive: !!douleur?.active || etat?.douleurActive === true,
     marcheCourse: typeof etat?.marcheCourse?.etape === "number",
     // La reprise après un arrêt, écrite par le coach dans son état (`repriseArret`, même lecture que la règle du test).
-    reprise: typeof etat?.repriseArret === "string",
+    // Ou une absence déclarée dont le retour demande une reprise (`testApresAbsence`).
+    reprise: typeof etat?.repriseArret === "string" || (etat as { testApresAbsence?: unknown } | undefined)?.testApresAbsence === true,
     // Près d'une course ou pendant sa récupération (`courseProche`, écrit par le coach) : aucun effort décrit.
     course: (etat as { courseProche?: unknown } | undefined)?.courseProche === true,
     testPropose: !testVmaAEviterDe(aptitude, etatCoach, profil, douleur),
@@ -98,6 +103,24 @@ export function testVmaAttendLaReprise(semaine: { repriseArret?: string | null; 
  */
 export function testVmaAttendLaDouleur(ctx: { douleursActives?: readonly string[] | null } | null | undefined): boolean {
   return (ctx?.douleursActives?.length ?? 0) > 0;
+}
+
+/**
+ * LE TEST VMA ATTEND-IL LE RETOUR D'UNE ABSENCE ? (22/12/2026) — le test se pose au premier jour non bloqué. Un coureur
+ * sans VMA mesurée, absent huit jours, recevait « 6 min À FOND » EN PLEINE ABSENCE (la liste des jours bloqués s'arrêtait
+ * aux sept jours du plan), ou le jour même du retour. Le test attend donc quand ce premier jour libre sort des sept
+ * jours du plan, ou quand l'arrêt LU CE JOUR-LÀ demande une reprise. Lu pour aujourd'hui ET pour demain, où le test se
+ * pose si une séance est déjà enregistrée (`prescrireTestVma`). Sans jour bloqué à sauter : toujours `false`.
+ * Ou quand six jours d'absence ont été perdus en PLUSIEURS fois sans sortie depuis (`absents`) : même règle que les séances
+ * dures et la sortie longue du retour. `bloques` : TOUTES les dates bloquées, pas seulement celles du plan.
+ */
+export function testVmaAttendLAbsence(bloques: readonly string[], joursCourus: readonly string[], aujourdhui: string, absents: readonly string[] = []): boolean {
+  return [aujourdhui, decaleJour(aujourdhui, 1)].some((depuis) => {
+    let jour = depuis;
+    while (bloques.includes(jour)) jour = decaleJour(jour, 1);
+    if (jour === depuis) return false;
+    return jour > decaleJour(aujourdhui, 6) || perdusSansSortieDepuis(absents, joursCourus, jour) || (repriseApresArret(joursCourus, jour) ?? arretHorsEchelle(joursCourus, jour)) != null;
+  });
 }
 
 /** Pas de test VMA (6 min à fond) dans les jours qui précèdent une course : la course compte plus que la mesure. */
