@@ -224,8 +224,10 @@ async function main() {
   const SEMAINE = [16, 0, 10, 12, 0, 10, 8]; // du dimanche au samedi : 56 km en cinq sorties
   const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
   /** Kilomètres posés par le plan, semaine après semaine ; une séance dure sans distance compte 11 km, une récupération 5. */
+  /** Ce que chaque semaine de la dernière boucle VISAIT : les kilomètres posés, eux, portent les arrondis des séances. */
+  let vises: number[] = [];
   const enBoucle = async (debut: string, semaines: number, joursDouleur: number, profil: Ligne = {}, suivi = 1, arret = 0) => {
-    const faites: Ligne[] = [], km: number[] = [], reel = T0;
+    const faites: Ligne[] = [], km: number[] = [], reel = T0; vises = [];
     for (let i = 200; i > arret; i--) { const d = plusJ(debut, -i), n = SEMAINE[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, n)); }
     try {
       for (let s = 0; s < semaines; s++) {
@@ -233,6 +235,7 @@ async function main() {
         T0 = VraieDate.parse(`${d}T05:00:00Z`);
         const mal = 7 * s < joursDouleur ? [{ ...douleur[0], created_at: `${plusJ(debut, -1)}T10:00:00Z`, data: { ...douleur[0].data, date: plusJ(debut, -1) } }] : [];
         const { ctx } = await coach(faites, {}, false, mal, { target_weekly_km: null, days_per_week: 5, ...profil });
+        vises.push(ctx.volume.targetKm);
         let total = 0;
         for (const p of buildWeekPlan(ctx, instantDuJour(d))) {
           if (/Repos|Renfo|Vélo/i.test(p.type)) continue;
@@ -271,7 +274,7 @@ async function main() {
       const km = await enBoucle(plusJ(JOUR, s), 5, 0, profil, 1, 10);
       if (process.env.VOIR) console.log("arrêt", km.join());
       assert.ok(km[0] <= 35, `prémisse : la reprise n'est pas réduite (${km})`);
-      for (let i = 2; i < 5; i++) assert.ok(km[i] <= 1.35 * Math.max(km[i - 1], km[i - 2]), `départ +${s} j, semaine ${i + 1} : ${km}`);
+      for (let i = 2; i < 5; i++) assert.ok(vises[i] <= 1.25 * Math.max(km[i - 1], km[i - 2]) + 1 && km[i] <= 1.4 * Math.max(km[i - 1], km[i - 2]), `départ +${s} j, semaine ${i + 1} : ${km}, visés ${vises}`);
       assert.ok(Math.max(...km) >= 48, `le volume ne revient pas (${km})`);
     }
   });
