@@ -135,7 +135,7 @@ function forme(d: DonneesFiche): Fiche {
     if (c.cle === "regularite") conseils.push(t.conseilRegularite);
   }
   if (!conseils.length) conseils.push(t.conseilEquilibre);
-  const nRuns = d.seances.filter((w) => isRun(w.sport) && dansFenetre(w.date, 42)).length;
+  const nRuns = d.seances.filter((w) => isRun(w.sport) && dansFenetre(w.date, 42, d.aujourdhui)).length;
   return {
     ...base,
     valeur: String(f.total), unite: "/100",
@@ -505,7 +505,7 @@ function zones(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.zones, L = d.lang;
   const base: Fiche = { cle: "zones", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi,
     sources: ["Seiler S. — What is best practice for training intensity and duration distribution in endurance athletes? IJSPP, 2010.", "Stöggl T. & Sperlich B. — Polarized training has greater impact on key endurance variables, Frontiers in Physiology, 2014."] };
-  const z = computeHrZones(d.seances);
+  const z = computeHrZones(d.seances, d.aujourdhui);
   if (!(z.total > 0)) return { ...base, vide: T.commun.vide };
   const part = (s: number) => (s / z.total) * 100;
   const facile = Math.round(part(z.secs[0] + z.secs[1]));

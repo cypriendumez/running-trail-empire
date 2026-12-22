@@ -160,6 +160,16 @@ test("la fiche volume lit l'historique long : la même médiane avec ou sans vé
   assert.match(readFileSync("src/lib/indicateurs/donnees.ts", "utf8"), /select\("date, sport, distance_km"\)[^\n]*decale\(aujourdhui, -190\)/, "l'historique ne couvre plus les six mois du volume démontré");
 });
 
+test("les fiches Forme et Zones comptent au jour de la page, pas de l'horloge", () => {
+  // Les mêmes séances reculées de cent jours, avec le jour de la page : mêmes nombres.
+  const recule = (w: Workout) => ({ ...w, date: decaleJour(w.date, -100) }), d = donnees(), ref = decaleJour(AUJ, -100);
+  const autre = donnees({ aujourdhui: ref, seances: d.seances.map(recule), historique: d.historique.map(recule), objectif: null });
+  const zones = ficheIndicateur("zones", autre);
+  assert.ok(!zones.vide, "les zones comptent depuis l'horloge : aucune séance dans la fenêtre");
+  assert.equal(zones.valeur, ficheIndicateur("zones", d).valeur);
+  assert.equal(ficheIndicateur("forme", autre).base, TEXTES.fr.commun.seances(16, 42), "le nombre de séances compte depuis l'horloge");
+});
+
 console.log("\nROBUSTESSE — jamais de NaN, jamais de zéro trompeur");
 test("les neuf fiches, dans les cinq langues, ne contiennent ni NaN, ni undefined, ni Infinity", () => {
   for (const lang of LANGUES) for (const cle of INDICATEURS) {
