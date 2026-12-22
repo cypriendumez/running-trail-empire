@@ -398,6 +398,20 @@ console.log(`  ✓ e-mail : ${rendus} rendus (${LANGS.length} langues × ${LIENS
     }
   }
   ex++;
+  // e bis) Une seule consigne à la fois, et elle cite le VRAI bouton de l'e-mail (22/12/2026 : l'encadré
+  // disait « clique sur le lien reçu » ET « c'est renvoyé », en orange, sur la même boîte).
+  if (!/corps = renvoiFait \? <p>\{A\.renvoye\}<\/p> : \(/.test(pAide)) fail("après le renvoi, l'encadré garde l'ancienne consigne", "deux consignes qui se contredisent");
+  if (/amber-/.test(pAide) || /amber-/.test(pSignup)) fail("un encadré de compte est redevenu orange", "une étape normale n'est pas une alerte");
+  for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
+    const bouton = /« ?([^»]+?) ?»|“([^”]+)”|„([^“]+)“|«([^»]+)»/;
+    const texteMail = emailInscription(lg, "https://pacevo.fr", "https://x.fr/c").html;
+    for (const cle of ["aConfirmer", "renvoye"] as const) {
+      const m = AUTH[lg].aide[cle].replace(/\u00a0/g, " ").match(bouton);
+      const nom = m?.slice(1).find(Boolean)?.trim();
+      if (!nom || !texteMail.includes(nom)) fail(`${lg} : aide.${cle} cite un bouton absent de l'e-mail`, String(nom));
+    }
+  }
+  ex += 3;
   // f) Le premier mot de passe d'un compte Google : un e-mail qui ne parle pas de « réinitialiser ».
   for (const lg of ["fr", "en", "de", "es", "pt", "xx"]) {
     const e = emailReinitialisation(lg, "https://pacevo.fr", 'https://x.fr/c?t=<a"&b', "google");

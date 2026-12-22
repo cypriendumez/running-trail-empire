@@ -174,6 +174,8 @@ export default function OnboardingPage() {
 
   const [step, setStep] = useState<Step>("profile");
   const [loading, setLoading] = useState(false);
+  /** Le plan n'a pas pu être calculé à la fin du questionnaire : l'écran de fin le dit. */
+  const [planEnAttente, setPlanEnAttente] = useState(false);
   // L'étape où l'on a tenté de continuer avec des réponses manquantes : on ne signale
   // un manque qu'APRÈS cette tentative, pas en rouge dès l'arrivée sur la page.
   const [tente, setTente] = useState<Step | null>(null);
@@ -186,7 +188,6 @@ export default function OnboardingPage() {
     // Pas de valeur par défaut sur le sexe : un défaut « male » silencieux fausserait tout le
     // coaching d'une athlète qui n'aurait pas touché au champ. On l'oblige à choisir.
     gender: "" as "" | "male" | "female" | "other",
-    is_female_cycle_sync: false,
     // Contexte d'entraînement : aucun défaut, ces réponses changent radicalement la prescription.
     running_years: null as number | null,
     // « Peux-tu courir 30 min sans t'arrêter ? » — posée seulement à moins d'un an de pratique.
@@ -361,7 +362,6 @@ export default function OnboardingPage() {
       height_cm: parseInt(profile.height_cm),
       weight_kg: parseFloat(profile.weight_kg),
       gender: profile.gender,
-      is_female_cycle_sync: profile.is_female_cycle_sync,
       // Pas de VMA à l'inscription → mode par défaut prudent ; le coach l'affine ensuite.
       mode: "ludique",
       onboarding_completed: true,
@@ -474,10 +474,13 @@ export default function OnboardingPage() {
     // 20 requêtes par jour. Quelques inscriptions le même après-midi épuisaient tout.
     //
     // `await` volontaire : la génération est déterministe et rapide, et on veut que le
-    // calendrier soit prêt AVANT que l'athlète n'y arrive. `catch` silencieux : le profil
-    // est déjà enregistré, et le cron de la nuit rattrapera de toute façon — un échec ici
-    // ne doit pas retenir l'écran de fin.
-    await fetch("/api/coach/generate", { method: "POST" }).catch(() => { /* le cron rattrapera */ });
+    // calendrier soit prêt AVANT que l'athlète n'y arrive. Un échec ne retient pas l'écran de
+    // fin : le profil est déjà enregistré, et le cron de la nuit rattrapera. Mais il se DIT
+    // (23/12/2026) : l'écran annonçait « ton premier plan t'attend » devant un calendrier vide.
+    const planPret = await fetch("/api/coach/generate", { method: "POST" })
+      .then(async (r) => r.ok && ((await r.json()) as { ok?: boolean }).ok === true)
+      .catch(() => false);
+    setPlanEnAttente(!planPret);
 
     if (ensuite === "oauth") {
       // `loading` reste vrai : le bouton garde son indicateur jusqu'au changement de page.
@@ -553,28 +556,17 @@ export default function OnboardingPage() {
           <div className="mt-8 divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
             <div className="grid grid-cols-3 gap-3 px-5 py-6 sm:gap-4 sm:px-7">
               <Mesure id={`${cid}-age`} label={tr("age")} unite={tr("uAns")} valeur={profile.age}
-                onChange={(v) => setProfile(p => ({ ...p, age: v }))} placeholder="30" min={AGE_MINIMUM} max={99} />
+                onChange={(v) => setProfile(p => ({ ...p, age: v }))} placeholder="" min={AGE_MINIMUM} max={99} />
               <Mesure id={`${cid}-taille`} label={sansUnite(tr("height"))} unite={tr("uCm")} valeur={profile.height_cm}
-                onChange={(v) => setProfile(p => ({ ...p, height_cm: v }))} placeholder="175" min={140} max={220} />
+                onChange={(v) => setProfile(p => ({ ...p, height_cm: v }))} placeholder="" min={140} max={220} />
               <Mesure id={`${cid}-poids`} label={sansUnite(tr("weight"))} unite={tr("uKg")} valeur={profile.weight_kg}
-                onChange={(v) => setProfile(p => ({ ...p, weight_kg: v }))} placeholder="70" min={40} max={150} />
+                onChange={(v) => setProfile(p => ({ ...p, weight_kg: v }))} placeholder="" min={40} max={150} />
             </div>
             <Question id={`${cid}-genre`} titre={tr("gender")} marque={marqueManque(`${cid}-genre`)}>
               <Choix id={`${cid}-genre`} variante="segment" grille="grid-cols-3" valeur={profile.gender}
                 onChange={(v) => setProfile(p => ({ ...p, gender: v }))}
                 options={[{ v: "male" as const, l: tr("male") }, { v: "female" as const, l: tr("female") }, { v: "other" as const, l: tr("other") }]} />
             </Question>
-            {profile.gender === "female" && (
-              <Question id={`${cid}-cycle`} titre={tr("cycle")} aide={tr("cycleSub")}>
-                <label htmlFor={`${cid}-cycle-c`} className="relative inline-flex cursor-pointer items-center">
-                  <input id={`${cid}-cycle-c`} type="checkbox" role="switch" aria-labelledby={`${cid}-cycle-t`}
-                    checked={profile.is_female_cycle_sync}
-                    onChange={() => setProfile(p => ({ ...p, is_female_cycle_sync: !p.is_female_cycle_sync }))}
-                    className="peer sr-only" />
-                  <span aria-hidden="true" className={`relative h-6 w-11 rounded-full bg-zinc-300 transition-colors peer-checked:bg-emerald-600 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5 ${FOCUS}`} />
-                </label>
-              </Question>
-            )}
           </div>
         )}
 
@@ -602,7 +594,7 @@ export default function OnboardingPage() {
                 options={[2, 3, 4, 5, 6, 7].map(n => ({ v: n, l: String(n) }))} />
             </Question>
             <Question id={`${cid}-jours`} titre={tr("daysShortTitle")} aide={tr("daysHint")}>
-              <Cases id={`${cid}-jours`} disposition="grid grid-cols-7 gap-1.5 sm:gap-2" aide
+              <Cases id={`${cid}-jours`} disposition="grid grid-cols-4 gap-2 sm:grid-cols-7" aide
                 valeurs={profile.available_days.map(String)}
                 onToggle={(v) => { const d = Number(v); setProfile(p => ({ ...p, available_days: p.available_days.includes(d) ? p.available_days.filter(x => x !== d) : [...p.available_days, d] })); }}
                 options={[1, 2, 3, 4, 5, 6, 0].map(d => ({ v: String(d), l: tr("dayShort").split(",")[d], sr: jourLong(d) }))} />
@@ -691,8 +683,8 @@ export default function OnboardingPage() {
         {step === "done" && (
           <div className="mx-auto mt-6 max-w-md text-center sm:mt-16">
             <CheckCircle2 aria-hidden="true" className="mx-auto h-12 w-12 text-emerald-600" />
-            <h1 className="mt-5 text-[26px] font-semibold tracking-tight text-zinc-900 sm:text-3xl">{tr("doneTitle2")}</h1>
-            <p className="mt-2 text-[15px] text-zinc-600">{tr("doneSub2")}</p>
+            <h1 className="mt-5 text-[26px] font-semibold tracking-tight text-zinc-900 sm:text-3xl">{tr(planEnAttente ? "planAttenteTitre" : "doneTitle2")}</h1>
+            <p className="mt-2 text-[15px] text-zinc-600">{tr(planEnAttente ? "planAttente" : "doneSub2")}</p>
             <button type="button" onClick={() => router.push("/dashboard")} className="btn-brand mt-8 w-full justify-center py-3 text-base">
               {tr("doneCta2")}
             </button>

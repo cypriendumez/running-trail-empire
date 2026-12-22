@@ -82,7 +82,7 @@ export function EtapeMontre({ tr, cid, marque, onMarque, onOAuth, oauthEnCours }
           <h2 id={`${cid}-autoriser-t`} className="text-[15px] font-semibold text-zinc-900">{tr("mEtape3OAuth")}</h2>
           {/* Dit AVANT d'autoriser : une Polar ne recevra jamais les séances. */}
           {!m.recoit && (
-            <p className="max-w-prose rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">{tr("mPolar")}</p>
+            <p className="max-w-prose rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-sm leading-relaxed text-zinc-800">{tr("mPolar")}</p>
           )}
           {oauth && (
             <>
