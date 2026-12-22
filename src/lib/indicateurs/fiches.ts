@@ -14,11 +14,11 @@ import { TEXTES } from "./textes";
 import type { CleIndicateur, Composante, Fiche, Point, Ton } from "./types";
 import { computeDiscipline, etatPhysiologique, statsVfc, isQualityWorkout } from "@/lib/dashboard/discipline";
 import { NOM_METRIQUE, ZONE_NORMALE_VFC, type MetriqueVfc } from "@/lib/health/vfc";
-import { computeForme, socleDesSeances } from "@/lib/dashboard/forme";
+import { computeForme, socleDesSeances, type VolumeLu } from "@/lib/dashboard/forme";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
 import { decaleJour } from "@/lib/streak/compute";
 import { computeHrZones } from "@/lib/dashboard/zones";
-import { computeWeeklyTrend, volumeDemontre } from "@/lib/dashboard/semaines";
+import { computeWeeklyTrend, volumeDemontre, volumePourLaCarte } from "@/lib/dashboard/semaines";
 import { ageJours, dansFenetre } from "@/lib/dashboard/fenetre";
 import { loadRisk, chargesQuotidiennes, predictRaceSec, raceProjection, fmtTime, fmtPaceSec } from "@/lib/running/fitness";
 import { vdotDeVma, preparationLongue, facteurSocle } from "@/lib/running/vdot";
@@ -77,6 +77,9 @@ export const ecartTemps = (sec: number) => {
 const tonScore = (n: number): Ton => (n >= 80 ? "excellent" : n >= 60 ? "bon" : n >= 40 ? "moyen" : "alerte");
 const dansPlage = (v: number, de: number, a: number) => v >= de && v <= a;
 
+/** Le volume que reçoit la carte de l'accueil : les mêmes séances (dix semaines) et le même volume démontré. */
+const volumeLuDe = (d: DonneesFiche): VolumeLu => ({ seances: volumePourLaCarte(d.historique, d.aujourdhui), demontreKm: volumeDemontre(d.historique, d.aujourdhui) });
+
 /** Ce que la carte calcule, rassemblé une fois : sommeil frais, discipline, forme, VFC. */
 function contexte(d: DonneesFiche) {
   const maintenant = d.maintenant ?? Date.now();
@@ -93,7 +96,7 @@ function contexte(d: DonneesFiche) {
   // La série (ce que le coach a prescrit) : l'assiduité la lit, comme sur la carte.
   const disc = computeDiscipline(d.seances, d.vfc.slice(0, 14) as HRVData[], sommeilFrais, etat, { aujourdhui: d.aujourdhui, serie: d.serie ?? null });
   const forme = computeForme(d.seances, d.vma.vma, disc.recovery, disc.consistency,
-    d.objectif ? { distanceKm: d.objectif.distanceKm ?? null, targetSeconds: d.objectif.targetSeconds ?? null } : null, d.aujourdhui);
+    d.objectif ? { distanceKm: d.objectif.distanceKm ?? null, targetSeconds: d.objectif.targetSeconds ?? null } : null, d.aujourdhui, volumeLuDe(d));
   const vfc = statsVfc(d.vfc, maintenant, d.aujourdhui);
   return { maintenant, sommeilFrais, disc, forme, vfc };
 }
@@ -135,7 +138,8 @@ function forme(d: DonneesFiche): Fiche {
     if (c.cle === "regularite") conseils.push(t.conseilRegularite);
   }
   if (!conseils.length) conseils.push(t.conseilEquilibre);
-  const nRuns = d.seances.filter((w) => isRun(w.sport) && dansFenetre(w.date, 42, d.aujourdhui)).length;
+  const lues = volumeLuDe(d).seances;
+  const nRuns = (lues.length ? lues : d.seances).filter((w) => isRun(w.sport) && dansFenetre(w.date, 42, d.aujourdhui)).length;
   return {
     ...base,
     valeur: String(f.total), unite: "/100",
@@ -234,7 +238,7 @@ function vitesse(d: DonneesFiche): Fiche {
     : src?.type === "avantReprise" && src.date ? t.srcAvantReprise(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
     : src?.type === "courbe" ? t.srcCourbe : src?.type === "vo2max" ? t.srcVo2 : t.srcAucune;
   const vdot = vdotDeVma(vma) ?? 0;
-  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos);
+  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos, volumeLuDe(d));
   const pret = Math.round(preparationLongue(socle) * 100);
   const penalite = (facteurSocle(42.195, socle) - 1) * 100;
   const lignesPred = DISTANCES.map(({ l, km }) => {
@@ -333,7 +337,7 @@ function objectif(d: DonneesFiche): Fiche {
   const jours = o ? joursEntre(d.aujourdhui, o.raceDate) : null;
   if (!o || jours == null || jours < 0) return { ...base, vide: t.vide, liens: [{ libelle: T.commun.definirObjectif, href: "/dashboard" }] };
   const vma = d.vma.vma;
-  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos);
+  const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos, volumeLuDe(d));
   const p = vma > 0 ? raceProjection(vma, o.distanceKm, o.targetSeconds, jours / 7, null, socle) : null;
   const statut = p ? { acquis: { libelle: t.acquis, ton: "excellent" as Ton }, atteignable: { libelle: t.atteignable, ton: "bon" as Ton }, ambitieux: { libelle: t.ambitieux, ton: "moyen" as Ton }, irrealiste: { libelle: t.irrealiste, ton: "alerte" as Ton } }[p.verdict] : undefined;
   const phase = jours <= 21 ? t.phaseAffutage : jours <= 56 ? t.phaseSpecifique : t.phaseFoncier;
@@ -469,7 +473,7 @@ function volume(d: DonneesFiche): Fiche {
   const longues = d.historique.filter((w) => isRun(w.sport));
   const courses = longues.length ? longues : runs;
   if (!courses.length) return { ...base, vide: T.commun.vide };
-  // Mêmes définitions que la carte, au jour de l'athlète : semaine de calendrier, médiane 8 semaines, volume démontré.
+  // Mêmes définitions que la carte, au jour de l'athlète : 7 jours glissants, médiane 8 semaines, volume démontré.
   const midi = Date.parse(`${d.aujourdhui}T12:00:00Z`);
   const semaine = courses.filter((w) => dansFenetre(w.date, 7, d.aujourdhui));
   const km = semaine.reduce((s, w) => s + (w.distance_km ?? 0), 0);

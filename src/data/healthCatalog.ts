@@ -79,7 +79,7 @@ export const INJURY_ZONES: HealthItem[] = [
   { slug: "genou", label: { fr: "Genou / syndrome de l'essuie-glace", en: "Knee / IT band", de: "Knie / Tractus iliotibialis", es: "Rodilla / cintilla iliotibial", pt: "Joelho / banda iliotibial" },
     coach: "GENOU/ITB (antécédent) : limite les longues descentes et les dévers, pas d'augmentation brutale de la sortie longue." },
   { slug: "tibia", label: { fr: "Tibia / périostite", en: "Shin / shin splints", de: "Schienbein / Shin Splints", es: "Tibia / periostitis", pt: "Tíbia / periostite" },
-    coach: "TIBIA (antécédent de périostite) : progression plafonnée à +5 %/semaine, alterne les surfaces (sentier, piste), vérifie l'usure des chaussures, et bascule sur du croisé (vélo, aqua-jogging) au moindre signal plutôt que d'attendre." },
+    coach: "TIBIA (antécédent de périostite) : progression plafonnée à +5 %/semaine (prudence de Pacevo ; hors retour au volume d'avant un arrêt ou une douleur, qui a sa propre règle), alterne les surfaces (sentier, piste), vérifie l'usure des chaussures, et bascule sur du croisé (vélo, aqua-jogging) au moindre signal plutôt que d'attendre." },
   { slug: "ischio", label: { fr: "Ischio-jambiers", en: "Hamstrings", de: "Oberschenkelrückseite", es: "Isquiotibiales", pt: "Isquiotibiais" },
     coach: "ISCHIOS (antécédent) : jamais de sprint ni d'allure spécifique sur un échauffement écourté, lignes droites progressives avant toute séance rapide, prudence sur le fractionné en fin de séance quand la fatigue dégrade la foulée.",
     coachCadre: "ISCHIOS (antécédent) : échauffement complet avant chaque sortie, et prudence quand la fatigue dégrade la foulée." },
@@ -91,7 +91,7 @@ export const INJURY_ZONES: HealthItem[] = [
   { slug: "dos", label: { fr: "Dos / lombaires", en: "Back / lower back", de: "Rücken / Lendenwirbel", es: "Espalda / lumbares", pt: "Costas / lombares" },
     coach: "DOS/LOMBAIRES (antécédent) : prudence sur les sorties longues avec sac et sur les descentes prolongées, pas de charge lourde en flexion du dos." },
   { slug: "fracture_fatigue", label: { fr: "Antécédent de fracture de fatigue", en: "Past stress fracture", de: "Frühere Ermüdungsfraktur", es: "Fractura de estrés previa", pt: "Fratura de stress anterior" },
-    coach: "⚠️ ANTÉCÉDENT DE FRACTURE DE FATIGUE : c'est l'antécédent le plus lourd de conséquence. Progression STRICTEMENT ≤ +5 %/semaine, jamais deux semaines de hausse consécutives sans semaine allégée. Toute douleur osseuse localisée → arrêt de la course et avis médical, pas d'attentisme." },
+    coach: "⚠️ ANTÉCÉDENT DE FRACTURE DE FATIGUE : c'est l'antécédent le plus lourd de conséquence. Progression ≤ +5 %/semaine (hors retour au volume d'avant un arrêt ou une douleur, qui a sa propre règle), avec les semaines allégées du plan. Toute douleur osseuse localisée → arrêt de la course et avis médical, pas d'attentisme." },
 ];
 
 /** Libellé traduit d'une entrée (repli sur le français si la langue manque). */

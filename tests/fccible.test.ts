@@ -423,7 +423,7 @@ test("les seuils sont ceux annoncés", () => {
 
 test("le nombre observé vient bien du contexte", () => {
   const src = codeOf("src/lib/ai/coachContext.ts");
-  assert.match(src, /seancesRecentes: runs\.filter/, "le budget ne reçoit plus le nombre de séances vues");
+  assert.match(src, /seancesRecentes: courses\.filter/, "le budget ne reçoit plus le nombre de séances vues");
   assert.match(src, /28 \* 86400000/, "la fenêtre d'observation a changé sans être annoncée");
 });
 

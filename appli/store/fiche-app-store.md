@@ -68,7 +68,8 @@ ceux du code : garder la forme des titres « #### Nom (≤ 30) » suivis de leur
 5. **Le prix annuel de Starter.** Le site le vend 99,90 € ; la grille d'Apple n'a pas forcément
    ce montant exact. À regarder au moment de créer l'abonnement (section 6).
 6. **Le moment.** L'appli ne peut être soumise qu'une fois la vente ouverte
-   (`src/lib/billing/vente.ts` : SIREN publié, médiateur nommé, début d'activité atteint). Tant
+   (`src/lib/billing/vente.ts` : SIREN publié, médiateur nommé, début d'activité atteint, et
+   jour d'ouverture choisi par Cyprien, `OUVERTURE_VENTE` ; non choisi au 22/12/2026). Tant
    qu'elle est fermée, la page des formules affiche « pas encore ouverts » à la place des
    boutons : l'examinateur ne pourrait pas essayer l'achat, et Apple n'approuve pas un
    abonnement qu'il n'a pas pu acheter. Les abonnements partent d'ailleurs avec la version 1.0,
@@ -913,7 +914,8 @@ clé secrète ou une écriture en production.
    used … to train AI » dans les notes d'examen.
 3. **Ouverture de la vente** (`src/lib/billing/vente.ts`) : SIREN publié, médiateur de la
    consommation nommé (convention à signer début janvier, avant le 14/01/2027), début d'activité
-   le 01/01/2027 (`DEBUT_ACTIVITE`). Sans elle, pas de bouton d'achat, donc pas de soumission.
+   le 01/01/2027 (`DEBUT_ACTIVITE`), et jour d'ouverture choisi par Cyprien (`OUVERTURE_VENTE`,
+   non choisi au 22/12/2026). Sans elle, pas de bouton d'achat, donc pas de soumission.
 4. **Les quatre abonnements chez Apple**, la clé d'achat intégré, le compte **RevenueCat**
    (section 6), puis `NEXT_PUBLIC_REVENUECAT_IOS` et `REVENUECAT_WEBHOOK_SECRET` sur Vercel.
 5. **Notifications** : la clé APNs (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_P8` sur Vercel) et,

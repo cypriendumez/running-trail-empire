@@ -106,8 +106,6 @@ function categoryOf(t: string): Cat {
   return "endurance";
 }
 const typeColor = (t: string) => CAT_COLOR[categoryOf(t)];
-/** Un jour de repos n'est pas une séance : les compteurs ne le comptent pas. */
-const estRepos = (s: { type: string }) => categoryOf(s.type) === "rest";
 const isRenfo = (t: string) => categoryOf(t) === "renfo";
 const fmtKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -236,8 +234,11 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
   //    `setDate` raisonne en jours de calendrier et ne connaît pas ce problème.
   const eow = new Date(sow); eow.setDate(sow.getDate() + 7);
   const eowKey = fmtKey(eow);
-  const weekCount = sessions.filter((s) => s.date >= sowKey && s.date < eowKey && !estRepos(s)).length;
-  const upcomingCount = sessions.filter((s) => s.date >= todayKey && !estRepos(s)).length;
+  // ⚠️ UN JOUR DE REPOS N'EST PAS UNE SÉANCE (22/12/2026) : « 8 cette semaine » s'affichait pour cinq
+  //    séances et trois repos, dont deux jours de ski.
+  const aFaire = sessions.filter((s) => categoryOf(s.type) !== "rest");
+  const weekCount = aFaire.filter((s) => s.date >= sowKey && s.date < eowKey).length;
+  const upcomingCount = aFaire.filter((s) => s.date >= todayKey).length;
   const dernierJourPose = sessions.reduce<string | null>((m, s) => (s.date >= todayKey && (!m || s.date > m) ? s.date : m), null);
   const nextRace = races.filter((r) => r.date >= todayKey).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
   const nextRaceLabel = nextRace
@@ -577,7 +578,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
               <div className="space-y-4">
                 {weeks.map((week, wi) => {
                   const cats = week.flatMap((d) => coachByDate[fmtKey(d)] ?? []).map((s) => categoryOf(s.type));
-                  const count = cats.filter((c) => c !== "rest").length;
+                  const count = cats.filter((c) => c !== "rest").length; // un repos n'est pas une séance
                   // Au-delà des sept jours, le plan n'est pas encore écrit : ce n'est pas une semaine libre.
                   const pasEncore = semainePasEcrite(count, fmtKey(week[6]), dernierJourPose);
                   const uniqueCats = [...new Set(cats)];

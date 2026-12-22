@@ -11,7 +11,8 @@ import { buildWeekPlan } from "../src/lib/ai/autoPlan";
 import { kmPrevu } from "../src/lib/coach/prevuRealise";
 import { buildAthleteContext, type LectureContexte } from "../src/lib/ai/coachContext";
 import { chargePourLaCarte, computeLoad } from "../src/lib/dashboard/charge";
-import { computeWeeklyTrend, volumePourLaCarte } from "../src/lib/dashboard/semaines";
+import { computeForme, socleDesSeances } from "../src/lib/dashboard/forme";
+import { computeWeeklyTrend, volumeDemontre, volumePourLaCarte } from "../src/lib/dashboard/semaines";
 import { robustWeeklyKm } from "../src/lib/running/volume";
 import { aujourdhui, FUSEAU_DEFAUT, instantDuJour } from "../src/lib/time/fuseau";
 
@@ -23,7 +24,8 @@ async function test(nom: string, f: () => Promise<void> | void) {
 // L'horloge est figée : sans cela, minuit qui passe pendant le test décale les séances d'un jour (relecture du 22/12/2026).
 // Seule la simulation en boucle l'avance, puis la remet.
 const VraieDate = Date;
-let T0 = Date.now();
+// Jour FIGÉ : les semaines allégées tombent autrement selon la date, et la feuille de route rougissait seule au 16/02/2027.
+let T0 = VraieDate.parse("2026-12-22T10:00:00Z");
 globalThis.Date = class extends VraieDate {
   constructor(...a: unknown[]) { super(...((a.length ? a : [T0]) as [number])); }
   static now() { return T0; }
@@ -94,6 +96,15 @@ async function main() {
     const r = await coach(activites(() => 2, (a) => (a < 7 ? 120 : 60)));
     assert.ok(r.tsb < -25, `fraîcheur ${r.tsb} après une semaine doublée`);
     assert.equal(r.ctx.weekPlan.qBudget, (await coach(stable)).ctx.weekPlan.qBudget - 1, "le frein de charge ne joue plus");
+  });
+
+  await test("montre reliée depuis trois semaines : la charge n'est pas « rouge » ; une panne de lecture, elle, ne l'adoucit pas", async () => {
+    const lourde = (a: number) => (a < 7 ? 200 : 40);
+    const recent = await coach(activites((a) => (a < 20 ? 3 : 0), lourde)), ancien = await coach(activites(() => 3, lourde));
+    assert.equal(ancien.ctx.readiness.level, "rouge", "prémisse : la charge n'est pas rouge avec un long historique");
+    assert.equal(recent.ctx.readiness.level, "orange");
+    // Trois activités par jour : les 60 séances du repli ne couvrent que vingt jours, sans que l'historique soit court.
+    assert.equal((await coach(activites(() => 3, lourde), {}, true)).ctx.readiness.level, "rouge", "la panne passe pour un historique court");
   });
 
   await test("à une séance par jour ou moins et à charge stable, rien ne bouge", async () => {
@@ -223,8 +234,10 @@ async function main() {
   const SEMAINE = [16, 0, 10, 12, 0, 10, 8]; // du dimanche au samedi : 56 km en cinq sorties
   const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
   /** Kilomètres posés par le plan, semaine après semaine ; une séance dure sans distance compte 11 km, une récupération 5. */
+  /** Ce que chaque semaine de la dernière boucle VISAIT : les kilomètres posés, eux, portent les arrondis des séances. */
+  let vises: number[] = [];
   const enBoucle = async (debut: string, semaines: number, joursDouleur: number, profil: Ligne = {}, suivi = 1, arret = 0) => {
-    const faites: Ligne[] = [], km: number[] = [], reel = T0;
+    const faites: Ligne[] = [], km: number[] = [], reel = T0; vises = [];
     for (let i = 200; i > arret; i--) { const d = plusJ(debut, -i), n = SEMAINE[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, n)); }
     try {
       for (let s = 0; s < semaines; s++) {
@@ -232,6 +245,7 @@ async function main() {
         T0 = VraieDate.parse(`${d}T05:00:00Z`);
         const mal = 7 * s < joursDouleur ? [{ ...douleur[0], created_at: `${plusJ(debut, -1)}T10:00:00Z`, data: { ...douleur[0].data, date: plusJ(debut, -1) } }] : [];
         const { ctx } = await coach(faites, {}, false, mal, { target_weekly_km: null, days_per_week: 5, ...profil });
+        vises.push(ctx.volume.targetKm);
         let total = 0;
         for (const p of buildWeekPlan(ctx, instantDuJour(d))) {
           if (/Repos|Renfo|Vélo/i.test(p.type)) continue;
@@ -270,7 +284,7 @@ async function main() {
       const km = await enBoucle(plusJ(JOUR, s), 5, 0, profil, 1, 10);
       if (process.env.VOIR) console.log("arrêt", km.join());
       assert.ok(km[0] <= 35, `prémisse : la reprise n'est pas réduite (${km})`);
-      for (let i = 2; i < 5; i++) assert.ok(km[i] <= 1.35 * Math.max(km[i - 1], km[i - 2]), `départ +${s} j, semaine ${i + 1} : ${km}`);
+      for (let i = 2; i < 5; i++) assert.ok(vises[i] <= 1.25 * Math.max(km[i - 1], km[i - 2]) + 1 && km[i] <= 1.4 * Math.max(km[i - 1], km[i - 2]) && km[i] <= 1.15 * vises[i] + 1, `départ +${s} j, semaine ${i + 1} : ${km}, visés ${vises}`);
       assert.ok(Math.max(...km) >= 48, `le volume ne revient pas (${km})`);
     }
   });
@@ -301,6 +315,73 @@ async function main() {
   await test("palier gratuit : la même fenêtre longue, sans jamais lire la charge mesurée", async () => {
     const r = await coach(activites(() => 2, (a) => (a < 7 ? 400 : 60)), { objectifSeul: true });
     assert.ok(Math.abs(r.tsb) <= 2 && Math.abs(r.ratio - 1) < 0.05, `fraîcheur ${r.tsb}, ratio ${r.ratio} : la durée n'est plus lue, la charge mesurée est lue, ou la fenêtre est restée courte`);
+  });
+
+  // ── CE QUI LISAIT ENCORE LES 60 OU 40 DERNIÈRES ACTIVITÉS (22/12/2026) ──
+  const contexte = (workouts: Ligne[], plus: { profil?: Ligne; shoes?: Ligne[]; panne?: boolean; notifications?: Ligne[] } = {}) => buildAthleteContext(fauxClient({
+    profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, days_per_week: 5, available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true, ...plus.profil }],
+    performance_baselines: [{ vma_kmh: 16, max_hr: 190, tested_at: ilYa(20) }],
+    notifications: plus.notifications ?? [], hrv_data: [], sleep_data: [], shoes: plus.shoes ?? [], weight_logs: [], workouts,
+  }, plus.panne), "u");
+  const paire = (achat: number, plus: Ligne = {}): Ligne => ({ user_id: "u", is_active: true, brand: "Marque", model: "Modèle", current_km: 0, km_at_purchase: 0, max_km: 900, purchase_date: ilYa(achat), terrain: "road", ...plus });
+  const usure = (texte: string) => texte.match(/Marque Modèle : (au moins |~)(\d+) km/)?.slice(1).join("") ?? "absente";
+
+  await test("usure des chaussures : toutes les courses depuis l'achat, avec du vélo chaque jour", async () => {
+    // 80 jours à 10 km : 800 km. Lus sur 60 activités (30 jours), 300 seulement.
+    assert.equal(usure((await contexte(activites(() => 2), { shoes: [paire(79)] })).text), "~800");
+    assert.equal(usure((await contexte(activites(() => 2), { shoes: [paire(79, { km_at_purchase: 50 })] })).text), "~850");
+  });
+  await test("usure des chaussures : une lecture qui s'arrête avant l'achat donne un minimum, et le dit", async () => {
+    assert.equal(usure((await contexte(activites(() => 2), { shoes: [paire(700)] })).text), "au moins 5000");
+    assert.equal(usure((await contexte(activites(() => 2), { shoes: [paire(79)], panne: true })).text), "au moins 300");
+    // Deux paires pour le même terrain : le compteur déclaré, jamais un calcul.
+    const deux = (await contexte(activites(() => 2), { shoes: [paire(79, { current_km: 120 }), paire(79, { model: "Autre" })] })).text;
+    assert.match(deux, /Marque Modèle : ~120 km .*\[compteur déclaré\]/);
+  });
+  await test("marche-course : un débutant qui enregistre aussi ses marches finit le programme", async () => {
+    // Trois courses par semaine depuis onze semaines et demie, et deux marches par jour.
+    const debutant = (semaines: number, marches: number) => Array.from({ length: semaines * 7 }, (_, a) => a).flatMap((a) => [
+      ...([1, 3, 5].includes(a % 7) ? [{ id: `c${a}`, date: ilYa(a), type: "easy", sport: "run", distance_km: 4, duration_seconds: 1800, avg_hr: 140 }] : []),
+      ...Array.from({ length: marches }, (_, k) => ({ id: `m${a}-${k}`, date: ilYa(a), type: "easy", sport: "walk", distance_km: 3, duration_seconds: 2400 })),
+    ]);
+    const etape = async (w: Ligne[]) => (await contexte(w, { profil: { peut_courir_30min: false } })).marcheCourse?.etape ?? null;
+    for (const semaines of [4, 6, 9, 12]) assert.equal(await etape(debutant(semaines, 2)), await etape(debutant(semaines, 0)), `${semaines} semaines : les marches changent l'étape`);
+    assert.equal(await etape(debutant(12, 2)), null, "le programme ne finit jamais");
+    assert.ok((await etape(debutant(4, 2)))! >= 4, "prémisse : le programme est en cours à quatre semaines");
+  });
+  await test("un cycliste qui court encore n'est pas un compte vide", async () => {
+    const velo = Array.from({ length: 80 }, (_, a) => ({ id: `v${a}`, date: ilYa(Math.floor(a / 4)), type: "easy", sport: "ride", distance_km: 20, duration_seconds: 3600 }));
+    const courses = Array.from({ length: 12 }, (_, a) => ({ id: `c${a}`, date: ilYa(21 + 3 * a), type: "easy", sport: "run", distance_km: 8, duration_seconds: 2600 }));
+    assert.equal((await contexte([...velo, ...courses])).noHistory, false);
+    assert.equal((await contexte(velo)).noHistory, true, "sans aucune course, le compte reste à observer");
+  });
+  await test("feuille de route : la hausse affichée suit la limite du coureur", async () => {
+    const course = { user_id: "u", type: "race_objective", created_at: `${ilYa(1)}T12:00:00Z`, data: { race: "Course", raceDate: ilYa(-100), distanceKm: 21.1, targetSeconds: 6300, targetTime: "" } };
+    const pente = async (profil: Ligne) => { const r = (await contexte(activites((a) => (a % 7 < 5 ? 1 : 0)), { profil, notifications: [course] })).macroPlan.map((s) => s.volumeKm); return Math.max(...r.slice(0, 7)) / r[0]; };
+    const libre = await pente({}), limite = await pente({ injury_zones: ["fracture_fatigue"] });
+    assert.ok(limite < libre, `limité à 5 % : ×${limite.toFixed(2)}, sans limite : ×${libre.toFixed(2)}`);
+    const route = (await contexte(activites((a) => (a % 7 < 5 ? 1 : 0)), { profil: { injury_zones: ["fracture_fatigue"] }, notifications: [course] })).macroPlan.map((s) => s.volumeKm);
+    route.slice(0, 7).forEach((v, i) => assert.ok(v <= Math.round(route[0] * (1 + 0.05 * i)) + 1, `semaine ${i + 1} : ${route.join()}`));
+    if (process.env.VOIR) console.log(route.join());
+    assert.match((await contexte(activites(() => 1), { profil: { injury_zones: ["fracture_fatigue"] } })).text, /\+5 % de charge\/volume maximum par semaine/);
+    assert.match((await contexte(activites(() => 1))).text, /\+10 % de charge\/volume maximum par semaine/);
+  });
+  await test("carte Forme et prédictions : le vélo quotidien ne fait pas baisser l'endurance", () => {
+    const toutes = (velos: number) => activites((a) => (a < 200 ? 1 + velos : 0)) as unknown as Parameters<typeof computeForme>[0];
+    const lu = (t: typeof toutes extends (n: number) => infer R ? R : never) => ({ seances: volumePourLaCarte(t, JOUR), demontreKm: volumeDemontre(t, JOUR) });
+    const carte = (velos: number) => { const t = toutes(velos), q = t.slice(0, 40); return { e: computeForme(q, 16, null, null, null, JOUR, lu(t)).endurance, s: socleDesSeances(q, JOUR, [], lu(t)) }; };
+    assert.deepEqual(carte(3), carte(0));
+    assert.ok(computeForme(toutes(3).slice(0, 40), 16, null, null, null, JOUR).endurance < carte(3).e, "prémisse : quarante activités suffisaient");
+    // La fiche passe par la même lecture que la carte.
+    const page = readFileSync("src/components/dashboard/BentoDashboard.tsx", "utf8"), fiches = readFileSync("src/lib/indicateurs/fiches.ts", "utf8");
+    assert.equal((page.match(/, volumeLu\)/g) ?? []).length, 2); assert.equal((fiches.match(/, volumeLuDe\(d\)\)/g) ?? []).length, 3);
+  });
+  await test("montre reliée depuis moins de quatre semaines : une charge inconnue n'est pas un feu rouge", async () => {
+    const jours = (n: number) => activites((a) => (a < n ? 1 : 0), () => 90);
+    const nouveau = await contexte(jours(14)), ancien = await contexte([...jours(7), ...activites((a) => (a > 90 && a < 200 ? 1 : 0))]);
+    const charge = computeLoad(jours(14) as never, JOUR as never); assert.ok(charge.ratio.valeur > 1.8 || charge.tsb < -30, `prémisse : ratio ${charge.ratio.valeur}, fraîcheur ${charge.tsb}`);
+    assert.notEqual(nouveau.readiness.level, "rouge");
+    assert.equal(ancien.readiness.level, "rouge", "la vraie hausse après une coupure n'est plus rouge");
   });
 }
 main().then(() => { console.log(`\n${ok} passé(s), ${ko} échec(s)`); if (ko) process.exit(1); });

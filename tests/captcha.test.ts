@@ -168,7 +168,7 @@ void (async () => {
     assert.match(widget, /if \(!CLE_TURNSTILE\) return null;/, "sans clé, le widget s'affiche quand même");
     assert.match(widget, /if \(!CLE_TURNSTILE \|\| !boite\.current\) return;/, "sans clé, le script de Cloudflare est chargé quand même");
     // Relecture du 08/11 : widget bloqué (bloqueur de pub) = « patiente » sans fin, sans cause.
-    assert.match(widget, /\}, \(\) => \{ a\.bloquer\(\); rappel\.current\(null\); \}\);/, "un script Cloudflare bloqué n'est signalé à personne");
+    assert.match(widget, /\}, \(\) => \{\s*a\.bloquer\(\);\s*rappel\.current\(null\);/, "un script Cloudflare bloqué n'est signalé à personne");
     // Relecture du 29/11 : seul le CHARGEMENT vaut « bloqué » — une exception du rendu n'est pas un bloqueur.
     assert.equal((widget.match(/a\.bloquer\(\)/g) ?? []).length, 1, "« bloqué » posé ailleurs que sur l'échec du chargement du script");
     assert.doesNotMatch(widget, /\.catch\([^)]*\)\s*=>\s*\{[^}]*bloquer/, "un .catch() englobe le rendu : une exception du widget dirait « bloqueur de publicité »");

@@ -2039,7 +2039,8 @@ async function main() {
     assert.match(plan, /const QUALITY_KM = coutQualiteKm\(ctx\.allureCalcul \?\? ctx\.easyPace, warm, cool\);/);
     assert.match(plan, /const kmMinFooting = footingMinKm\(ctx\.allureCalcul \?\? ctx\.easyPace\);/);
     assert.doesNotMatch(plan, /warm \+ cool \+ 25|\(25 \* 60\)/, "le plan recalcule le coût d'une séance ou le plus petit footing de son côté");
-    assert.match(ctxSrc, /qualitesTenablesAvecFooting\(\{\s*targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool\.warm, coolMin: warmCool\.cool \}\)/);
+    assert.match(ctxSrc, /const semaineChiffree = \{\s*targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool\.warm, coolMin: warmCool\.cool \}/);
+    assert.match(ctxSrc, /enRepriseArret \? qualitesTenablesAvecFooting\(semaineChiffree\)/);
     assert.match(ctxSrc, /\n    allureCalcul,\n/, "l'allure que le plan lit n'est plus celle du critère");
     assert.match(ctxSrc, /\n    warmCool,\n/, "les minutes d'échauffement que le plan lit ne sont plus celles du critère");
   });

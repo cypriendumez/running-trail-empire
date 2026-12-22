@@ -34,6 +34,7 @@ import { RATIO_ALLEGE, TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
 import type { CauseIntensite } from "@/lib/coach/causeIntensite";
 import { tr, nLoc, type I18nText } from "@/lib/i18n/multi";
 import { MOTIF_T } from "@/lib/coach/reasonsI18n";
+import { zoneSansTenue } from "@/lib/coach/retourVolume";
 
 export type QBLevel = "debutant" | "intermediaire" | "confirme" | "elite";
 export type QBGoal = "5k" | "10k" | "semi" | "marathon" | "trail" | "ultra" | "general";
@@ -350,6 +351,10 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
   if (i.pains.length) {
     const sansDouleur = computeQualityBudget({ ...i, pains: [] }).qBudget;
     qBudget = Math.min(qBudget, Math.max(0, sansDouleur - 1));
+    // L'OS PEUT ÊTRE EN CAUSE : AUCUNE SÉANCE DURE (22/12/2026). « Tibia » coché après une séance ne coûtait qu'une séance :
+    // à trois sorties il restait un seuil, à cinq une VMA et un seuil. On court d'abord sans douleur, la vitesse
+    // vient en dernier (George 2024). Mêmes zones que pour le volume.
+    if (i.pains.some(zoneSansTenue)) qBudget = 0;
   }
 
   return {

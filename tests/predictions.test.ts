@@ -149,7 +149,7 @@ test("le socle se lit dans les séances : plus longue course de 6 semaines, vél
 console.log("\nBRANCHEMENTS — le même socle partout où un marathon est prédit");
 test("tableau de bord, score de forme et nutrition du coach lisent le socle réel", () => {
   // Le socle se lit sur le jour civil de l'athlète (`jour`, fourni par le serveur) depuis le 30/10/2026.
-  assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /racePredictions\(currentVma, socleDesSeances\(workouts, jour, seancesChronos\)\)/);
+  assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /racePredictions\(currentVma, socleDesSeances\(workouts, jour, seancesChronos, volumeLu\)\)/);
   assert.match(code("src/lib/dashboard/forme.ts"), /raceProjection\(currentVma, raceKm, objectif\.targetSeconds, null, null, \{ sortieLongueKm: longest \|\| null, volumeHebdoKm: cibleVolumeKm \}\)/);
   const f = code("src/lib/running/fitness.ts");
   assert.doesNotMatch(f, /function pctVmaBrut|return 0\.83;|return 0\.79;/, "le barème en escalier est revenu");
@@ -203,9 +203,9 @@ test("une prédiction n'est jamais plus lente qu'un chrono déjà couru sur la d
   assert.equal(socleDesSeances(quarante, "2026-12-07").realises?.some((r) => r.km > 42) ?? false, false, "prémisse : le marathon hors des 40 séances");
   assert.ok(socleDesSeances(quarante, "2026-12-07", seances).realises?.some((r) => r.km > 42), "les séances de la VMA ne servent pas de chronos");
   // Les deux écrans de la carte passent ces séances (la lecture des 40 dernières n'y suffit pas).
-  assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /racePredictions\(currentVma, socleDesSeances\(workouts, jour, seancesChronos\)\)/);
+  assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /racePredictions\(currentVma, socleDesSeances\(workouts, jour, seancesChronos, volumeLu\)\)/);
   assert.match(code("src/app/dashboard/page.tsx"), /seancesChronos=\{seancesVmaRes\.error \? null : \(seancesVmaRes\.data/);
-  assert.equal((code("src/lib/indicateurs/fiches.ts").match(/socleDesSeances\(d\.seances, d\.aujourdhui, d\.seancesChronos\)/g) ?? []).length, 2);
+  assert.equal((code("src/lib/indicateurs/fiches.ts").match(/socleDesSeances\(d\.seances, d\.aujourdhui, d\.seancesChronos, volumeLuDe\(d\)\)/g) ?? []).length, 2);
   assert.match(code("src/lib/indicateurs/donnees.ts"), /seancesChronos: seancesVma\.error \? null : \(seancesVma\.data/);
   // Hors de la fenêtre de la VMA (120 jours), le chrono ne borne plus rien.
   assert.equal(socleDesSeances(seances, "2027-02-25").realises?.some((r) => r.km > 9) ?? false, false, "un marathon vieux de quatre mois borne encore la prédiction");

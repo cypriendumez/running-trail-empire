@@ -494,7 +494,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
           h: "How much: what the consensus says",
           p: [
             "Asker Jeukendrup's synthesis published in Sports Med in 2014 proposes a scale according to the duration of effort rather than a single figure. Around 30 to 60 grams of carbohydrate per hour for an effort of one to two and a half hours; up to about 90 grams per hour beyond that, but under one precise condition, developed just below.",
-            "The American College of Sports Medicine joint position statement on nutrition and athletic performance, published the same year, points the same way and situates these intakes within the athlete's overall diet.",
+            "The American College of Sports Medicine joint position statement on nutrition and athletic performance, published in 2016, points the same way and situates these intakes within the athlete's overall diet.",
             "These ranges are deliberately wide. Weight, pace, heat and individual tolerance move the cursor, and the gap between two runners of the same level is considerable.",
           ],
         },
@@ -1067,7 +1067,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
           h: "Wie viel: was der Konsens sagt",
           p: [
             "Asker Jeukendrups 2014 in Sports Med veröffentlichte Übersicht schlägt eine Skala nach Belastungsdauer vor statt einer einzigen Zahl. Etwa 30 bis 60 Gramm Kohlenhydrate pro Stunde bei ein bis zweieinhalb Stunden; bis zu rund 90 Gramm pro Stunde darüber hinaus, aber unter einer genauen Bedingung, die gleich folgt.",
-            "Das gemeinsame Positionspapier des American College of Sports Medicine zu Ernährung und Leistung aus demselben Jahr weist in dieselbe Richtung und ordnet diese Mengen in die Gesamternährung ein.",
+            "Das gemeinsame Positionspapier des American College of Sports Medicine zu Ernährung und Leistung aus dem Jahr 2016 weist in dieselbe Richtung und ordnet diese Mengen in die Gesamternährung ein.",
             "Diese Spannen sind bewusst weit. Gewicht, Tempo, Hitze und individuelle Verträglichkeit verschieben den Regler, und der Abstand zwischen zwei gleich starken Läufern ist beträchtlich.",
           ],
         },
@@ -1676,7 +1676,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
           h: "Cuánto: lo que dice el consenso",
           p: [
             "La síntesis de Asker Jeukendrup publicada en Sports Med en 2014 propone una escala según la duración del esfuerzo más que una cifra única. En torno a 30 a 60 gramos de hidratos por hora para un esfuerzo de una a dos horas y media; hasta unos 90 gramos por hora más allá, pero con una condición precisa, desarrollada justo debajo.",
-            "El posicionamiento conjunto del American College of Sports Medicine sobre nutrición y rendimiento, publicado el mismo año, va en el mismo sentido y sitúa esos aportes en la alimentación general del atleta.",
+            "El posicionamiento conjunto del American College of Sports Medicine sobre nutrición y rendimiento, publicado en 2016, va en el mismo sentido y sitúa esos aportes en la alimentación general del atleta.",
             "Estos rangos son amplios a propósito. El peso, el ritmo, el calor y la tolerancia individual mueven el cursor, y la diferencia entre dos corredores del mismo nivel es considerable.",
           ],
         },
@@ -2285,7 +2285,7 @@ export const ARTICLES_I18N: Partial<Record<Lang, Record<string, TraductionArticl
           h: "Quanto: o que diz o consenso",
           p: [
             "A síntese de Asker Jeukendrup publicada na Sports Med em 2014 propõe uma escala consoante a duração do esforço, em vez de um número único. Cerca de 30 a 60 gramas de hidratos por hora para um esforço de uma a duas horas e meia; até cerca de 90 gramas por hora acima disso, mas com uma condição precisa, desenvolvida logo abaixo.",
-            "A tomada de posição conjunta do American College of Sports Medicine sobre nutrição e desempenho, publicada no mesmo ano, vai no mesmo sentido e situa estes aportes na alimentação geral do atleta.",
+            "A tomada de posição conjunta do American College of Sports Medicine sobre nutrição e desempenho, publicada em 2016, vai no mesmo sentido e situa estes aportes na alimentação geral do atleta.",
             "Estes intervalos são amplos de propósito. O peso, o ritmo, o calor e a tolerância individual deslocam o cursor, e a diferença entre dois corredores do mesmo nível é considerável.",
           ],
         },
