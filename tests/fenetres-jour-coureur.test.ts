@@ -158,7 +158,7 @@ async function main() {
     assert.match(c, /const todayStr = aujourdhui\(fuseau\);\s*const now = finDuJourCoureur\(todayStr, fuseau\);/, "`now` n'est plus la fin du jour du coureur");
     assert.ok(c.indexOf("const now = finDuJourCoureur(todayStr, fuseau);") > 0 && c.indexOf("const now = finDuJourCoureur(todayStr, fuseau);") < c.indexOf("const [profileRes"), "`now` est déclaré après les requêtes bornées par date");
     assert.doesNotMatch(c, /\.gte\("date", new Date\(Date\.now\(\)/, "une requête bornée par DATE lit encore l'heure du serveur");
-    assert.match(c, /const load = computeLoad\(historique, now\);/, "la charge CTL/ATL n'est pas comptée depuis la référence");
+    assert.match(c, /const load = computeLoad\(seancesCharge, now\);/, "la charge CTL/ATL n'est pas comptée depuis la référence");
     assert.doesNotMatch(c.slice(c.indexOf("function computeLoad"), c.indexOf("function computeLoad") + 1500), /Date\.now\(\)/, "computeLoad lit encore l'heure du serveur");
     assert.match(c, /lireSeancesVma\(sb, userId, now\)/, "les séances de la VMA du coach sont lues depuis l'heure du serveur");
     // Un HORODATAGE reste à l'instant réel : `now` est jusqu'à 24 h dans le futur.

@@ -15,9 +15,19 @@ async function test(nom: string, f: () => Promise<void> | void) {
   try { await f(); ok++; console.log(`  ✓ ${nom}`); } catch (e) { ko++; console.error(`  ✗ ${nom}\n    ${(e as Error).message}`); }
 }
 
+// L'horloge est figée : sans cela, minuit qui passe pendant le test décale les séances d'un jour (relecture du 22/12/2026).
+const VraieDate = Date, T0 = Date.now();
+globalThis.Date = class extends VraieDate {
+  constructor(...a: unknown[]) { super(...((a.length ? a : [T0]) as [number])); }
+  static now() { return T0; }
+} as unknown as DateConstructor;
+
 const JOUR = aujourdhui(FUSEAU_DEFAUT);
 const ilYa = (n: number) => { const d = new Date(`${JOUR}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
 type Ligne = Record<string, unknown>;
+
+/** Une colonne absente de la table fait échouer TOUTE la requête, comme PostgREST. */
+const COLONNES_WORKOUTS = new Set("id,date,type,sport,distance_km,duration_seconds,elevation_gain_m,avg_hr,max_hr,training_effect,tss,weather_temp_c,gap_min_km,hr_zone_seconds,intensity_pct,avg_cadence_spm,avg_power_watts,vertical_oscillation_cm,ground_contact_ms,stride_length_m,vertical_ratio_pct,cardiac_decoupling,hrr_bpm".split(","));
 
 /** `panne` : la requête datée (l'historique long) échoue ; celle des 60 séances répond. */
 function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
@@ -35,7 +45,8 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
     q.single = () => { const l = rendre(); return Promise.resolve({ data: l[0] ?? null, error: l[0] ? null : { code: "PGRST116" } }); };
     q.maybeSingle = () => Promise.resolve({ data: rendre()[0] ?? null, error: null });
     q.then = (oui: (v: unknown) => unknown, non: (e: unknown) => unknown) =>
-      Promise.resolve(panne && table === "workouts" && datee && cols?.includes("duration_seconds") && cols.includes("type") && !cols.includes("avg_hr")
+      Promise.resolve(table === "workouts" && cols?.some((c) => !COLONNES_WORKOUTS.has(c))
+        ? { data: null, error: { code: "42703", message: `colonne inconnue : ${cols}` } } : panne && table === "workouts" && datee && cols?.includes("duration_seconds") && cols.includes("type") && !cols.includes("avg_hr")
         ? { data: null, error: { code: "57014", message: "délai dépassé" } } : { data: rendre(), error: null }).then(oui, non);
     return q;
   };
@@ -44,7 +55,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
 
 /** `parJour(âge)` activités le jour J−âge, la première à pied ; `charge` = TSS mesuré. */
 const activites = (parJour: (age: number) => number, charge: (age: number) => number = () => 60) =>
-  Array.from({ length: 365 }, (_, a) => a).flatMap((a) => Array.from({ length: parJour(a) }, (_, k) => ({
+  Array.from({ length: 900 }, (_, a) => a).flatMap((a) => Array.from({ length: parJour(a) }, (_, k) => ({
     id: `s${a}-${k}`, date: ilYa(a), type: "easy", sport: k === 0 ? "run" : "ride", distance_km: k === 0 ? 10 : 25,
     duration_seconds: 3600, elevation_gain_m: 20, avg_hr: 135, max_hr: 160, tss: charge(a),
   })));
@@ -86,13 +97,13 @@ async function main() {
     }
   });
 
-  // Quand la charge a changé il y a deux mois, 60 séances se trompaient même à une par jour. La référence se déroule sur un an.
-  const reference = (parJour: number, charge: (age: number) => number) => {
+  // Quand la charge a changé il y a deux mois, 60 séances se trompaient même à une par jour. La référence se déroule sur 900 jours.
+  const reference = (parJour: (age: number) => number, charge: (age: number) => number) => {
     let ctl = 0, atl = 0;
-    for (let a = 364; a >= 0; a--) { ctl += (parJour * charge(a) - ctl) / 42; atl += (parJour * charge(a) - atl) / 7; }
+    for (let a = 899; a >= 0; a--) { ctl += (parJour(a) * charge(a) - ctl) / 42; atl += (parJour(a) * charge(a) - atl) / 7; }
     return { tsb: ctl - atl, ratio: atl / ctl };
   };
-  await test("une charge qui a varié : la fraîcheur et le ratio sont ceux d'un an d'historique", async () => {
+  await test("une charge qui a varié : la fraîcheur et le ratio sont ceux de tout l'historique", async () => {
     const cas: [string, number, (a: number) => number][] = [
       ["charge doublée il y a deux mois", 1, (a) => (a < 60 ? 70 : 30)],
       ["charge réduite il y a deux mois", 1, (a) => (a < 60 ? 60 : 100)],
@@ -100,20 +111,43 @@ async function main() {
       ["cinq activités par jour : le plafond de lignes ne coupe pas la fenêtre", 5, (a) => (a < 90 ? 12 : 40)],
     ];
     for (const [nom, n, charge] of cas) {
-      const [r, vrai] = [await coach(activites(() => n, charge)), reference(n, charge)];
+      const [r, vrai] = [await coach(activites(() => n, charge)), reference(() => n, charge)];
       assert.ok(Math.abs(r.tsb - vrai.tsb) <= 1.5 && Math.abs(r.ratio - vrai.ratio) <= 0.1, `${nom} : ${r.tsb} / ${r.ratio}, attendu ${vrai.tsb.toFixed(1)} / ${vrai.ratio.toFixed(2)}`);
     }
   });
 
+  /** `reprise` jours à `n` activités par jour, un jour sur deux si `alterne`, après `arret` jours sans rien. */
+  const apresArret = (arret: number, reprise: number, n: number, alterne: boolean) =>
+    (a: number) => (a < reprise ? (alterne && a % 2 ? 0 : n) : a < reprise + arret ? 0 : 1);
+  await test("après un long arrêt, la reprise n'est pas prise pour une charge stable", async () => {
+    for (const [arret, reprise, n, alterne] of [[150, 42, 1, true], [170, 28, 1, true], [200, 35, 1, true], [250, 56, 1, true], [150, 42, 2, false], [400, 49, 1, true]] as const) {
+      const parJour = apresArret(arret, reprise, n, alterne), [r, vrai] = [await coach(activites(parJour)), reference(parJour, () => 60)];
+      assert.ok(Math.abs(r.tsb - vrai.tsb) <= 1.5 && Math.abs(r.ratio - vrai.ratio) <= 0.1, `${arret} j d'arrêt, ${reprise} j de reprise : ${r.tsb} / ${r.ratio}, attendu ${vrai.tsb.toFixed(1)} / ${vrai.ratio.toFixed(2)}`);
+    }
+  });
+
+  await test("200 jours d'arrêt, sept semaines de reprise puis une vraie hausse : la séance dure est retirée", async () => {
+    const parJour = (a: number) => (a < 49 ? (a % 7 === 6 ? 0 : 1) : a < 249 ? 0 : 1);
+    const hausse = await coach(activites(parJour, (a) => (a < 14 ? 110 : 60)));
+    assert.equal(hausse.ctx.weekPlan.qBudget, 0, `une séance dure malgré une fraîcheur de ${hausse.tsb} et un ratio de ${hausse.ratio}`);
+    assert.ok((await coach(activites(parJour))).ctx.weekPlan.qBudget > 0, "prémisse : sans hausse, cette reprise n'a déjà plus de séance dure");
+  });
+
+  await test("panne pendant une reprise : l'arrêt et le volume visé sont ceux de la lecture normale", async () => {
+    const seances = activites((a) => (a < 12 ? 0 : 1));
+    const [normal, panne] = [(await coach(seances)).ctx, (await coach(seances, {}, true)).ctx];
+    assert.ok(normal.weekPlan.repriseArret, "prémisse : onze jours sans courir ne font pas une reprise");
+    assert.deepEqual([panne.weekPlan.repriseArret, panne.volume.targetKm], [normal.weekPlan.repriseArret, normal.volume.targetKm]);
+  });
+
   await test("200 jours d'arrêt puis quatre semaines : aucune séance dure, volume loin de l'ancien", async () => {
-    // Les séances d'avant l'arrêt sortent des 190 jours : la charge ne freine plus, la règle de reprise si.
     const { ctx } = await coach(activites((a) => (a < 28 ? (a % 2 ? 0 : 1) : a < 228 ? 0 : 1)));
     assert.equal(ctx.weekPlan.qBudget, 0, "une séance dure après 200 jours d'arrêt");
     assert.ok(ctx.volume.targetKm <= 40, `${ctx.volume.targetKm} km visés, contre 70 avant l'arrêt`);
   });
 
   await test("la panne de l'historique long va au journal, au site d'appel", () => {
-    const src = readFileSync("src/lib/ai/coachContext.ts", "utf8").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const src = readFileSync("src/lib/ai/coachContext.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
     assert.match(src, /if \(histRes\.error\) \{[\s\S]{0,400}?await journaliserEchecUneFois\(null, \{ source: "coach-historique", userId/);
   });
 

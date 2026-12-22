@@ -105,13 +105,16 @@ export type RatioCoach = { valeur: number; tsb: number; eleve: boolean; fiable: 
  *
  * Ne pas diviser les ATL et CTL ci-dessus : partis de zéro, ils donnent plus de 1,5 pendant six semaines à un
  * nouvel inscrit parfaitement régulier, à qui le coach ne retire rien (relecture du 22/12/2026).
- * Même formule, mais pas toujours les mêmes séances : le coach lit 190 jours (et estime leur charge en
- * formule gratuite), l'écran un an de charges mesurées. D'où « le coach PEUT », jamais « le coach va ».
+ * Même formule, mais pas toujours les mêmes séances : le coach estime leur charge en formule
+ * gratuite, et garde quelques séances de plus d'un an. D'où « le coach PEUT », jamais « le coach va ».
  */
 function ratioDuCoach(tssMap: Record<string, number>, aujourdhui: string, plusAncien: number): RatioCoach {
   const span = Math.min(180, Math.max(42, plusAncien));
   let total = 0;
-  for (const [jour, tss] of Object.entries(tssMap)) if (ecartJours(jour, aujourdhui) >= 0) total += tss;
+  for (const [jour, tss] of Object.entries(tssMap)) {
+    const age = ecartJours(jour, aujourdhui);
+    if (age >= 0 && age <= span) total += tss;
+  }
   let ctl = total / span, atl = ctl, actifs = 0;
   for (let i = span; i >= 0; i--) {
     const tss = tssMap[decaleJour(aujourdhui, -i)] ?? 0;
