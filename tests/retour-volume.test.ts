@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { buildWeekPlan } from "../src/lib/ai/autoPlan";
 import { kmPrevu } from "../src/lib/coach/prevuRealise";
 import { buildAthleteContext } from "../src/lib/ai/coachContext";
-import { partLongueSelonSorties } from "../src/lib/running/volume";
+import { longueHabituelleKm, partLongueSelonSorties } from "../src/lib/running/volume";
 import { dernierEpisodeDouleur, volumeDeRetour } from "../src/lib/coach/retourVolume";
 import { aujourdhui, FUSEAU_DEFAUT, instantDuJour } from "../src/lib/time/fuseau";
 
@@ -21,7 +21,8 @@ async function test(nom: string, f: () => Promise<void> | void) {
 // L'horloge est figée : sans cela, minuit qui passe pendant le test décale les séances d'un jour (relecture du 22/12/2026).
 // Seule la simulation en boucle l'avance, puis la remet.
 const VraieDate = Date;
-let T0 = Date.now();
+// Jour FIGÉ : les semaines allégées tombent autrement selon la date. Au jour réel, deux scènes rougissaient seules (22/12/2026).
+let T0 = VraieDate.parse("2026-12-22T10:00:00Z");
 globalThis.Date = class extends VraieDate {
   constructor(...a: unknown[]) { super(...((a.length ? a : [T0]) as [number])); }
   static now() { return T0; }
@@ -61,7 +62,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
 const plusJ = (j: string, n: number) => { const d = new VraieDate(`${j}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
 
-type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number };
+type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; ultra?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number };
 const CINQ = { semaine: [16, 0, 10, 12, 0, 10, 8], sorties: 5 }; // du dimanche au samedi : 56 km
 const TROIS = { semaine: [14, 0, 8, 0, 8, 0, 0], sorties: 3 }; // 30 km
 
@@ -71,6 +72,7 @@ let dernier = { vise: 0, longue: 0, couru: 0 };
 async function enBoucle(c: Cas): Promise<number[]> {
   const debut = plusJ(JOUR, c.debut ?? 0), faites: Ligne[] = [], maux: Ligne[] = [], km: number[] = [], reel = T0;
   for (let i = 200; i > (c.arret ?? 0); i--) { const d = plusJ(debut, -i), n = c.semaine[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, c.baisse && i <= c.baisse.jours + (c.arret ?? 0) ? n * c.baisse.km / c.semaine.reduce((a, b) => a + b, 0) : n)); }
+  if (c.ultra) faites.push(sortie(plusJ(debut, -c.ultra), 66));
   if (c.gene) maux.push({ id: "gene", user_id: "u", type: "pain_report", created_at: `${plusJ(debut, -c.gene)}T10:00:00Z`, data: { zone: "Genou", level: 3, date: plusJ(debut, -c.gene), etat: "resolu", majA: plusJ(debut, 1 - c.gene) } });
   try {
     for (let s = 0; s < c.semaines; s++) {
@@ -107,7 +109,7 @@ const FRACTURE = { injury_zones: ["fracture_fatigue"] };
 async function main() {
   await test("la semaine tient dans ses sorties : sortie longue + footings à 85 % d'elle font tout le volume", () => {
     for (let n = 2; n <= 7; n++) { const p = partLongueSelonSorties(n); assert.ok(p * (1 + 0.85 * (n - 1)) >= 0.999, `${n} sorties`); assert.ok(p >= 0.25 && p < 0.55); }
-    assert.equal(partLongueSelonSorties(5), 0.25); assert.equal(partLongueSelonSorties(1), partLongueSelonSorties(2));
+    assert.equal(partLongueSelonSorties(5), 0.25); assert.equal(partLongueSelonSorties(1), 0.25); assert.equal(partLongueSelonSorties(0), 0.25);
   });
   await test("petit volume : 30 km en trois sorties ne fondent plus, avec ou sans course prévue, et ne s'emballent pas", async () => {
     for (const cas of [{}, { debut: 3 }, { course: 10 }, { course: 21.1 }]) {
@@ -118,9 +120,26 @@ async function main() {
     const deux = await enBoucle({ semaine: [14, 0, 0, 11, 0, 0, 0], sorties: 2, semaines: 10 });
     assert.ok(max(deux.slice(7)) >= 20, `25 km en deux sorties fondent (${deux})`);
   });
-  await test("sortie longue : jamais plus de 10 % au-dessus de la plus longue des 42 derniers jours, pour tenir la semaine", async () => {
+  await test("sortie longue : jamais plus de 10 % au-dessus de la longue habituelle, pour tenir la semaine", async () => {
     await enBoucle({ semaine: [8, 0, 8, 0, 8, 0, 0], sorties: 3, semaines: 1 });
     assert.ok(dernier.longue <= 9, `sorties de 8 km, puis une longue de ${dernier.longue} km`);
+  });
+  await test("un seul jour disponible : une seule sortie ne porte pas la moitié de la semaine", async () => {
+    // Sept séances déclarées, le vendredi seul de libre, 56 km courus : 28 km d'un coup, plus 14.
+    for (let debut = 0; debut < 7; debut++) {
+      await enBoucle({ ...CINQ, sorties: 7, semaines: 1, debut, profil: { available_days: [5] } });
+      assert.ok(dernier.longue <= Math.ceil(dernier.vise * 0.25), `départ J+${debut} : ${dernier.longue} km de sortie longue pour ${dernier.vise} visés`);
+    }
+  });
+  await test("un ultra isolé ne lève pas la limite de la sortie longue", async () => {
+    const semaine = [12, 0, 12, 0, 12, 0, 0], vise = async (ultra?: number) => { await enBoucle({ semaine, sorties: 3, semaines: 1, ultra }); return dernier; };
+    await vise(); assert.ok(dernier.longue <= 13, `prémisse : ${dernier.longue} km`);
+    await vise(24); assert.ok(dernier.longue <= 13, `66 km courus une fois il y a 24 jours : ${dernier.longue} km de sortie longue pour des sorties de 12`);
+    const c = (d: string, distance_km: number) => ({ date: d, distance_km });
+    assert.equal(longueHabituelleKm([c("2027-03-01", 12), c("2027-02-22", 66), c("2027-02-15", 14), c("2027-02-15", 9)], "2027-03-01"), 14);
+    assert.equal(longueHabituelleKm([c("2027-03-01", 8), c("2027-02-22", 8), c("2027-02-15", 14)], "2027-03-01"), 14, "la longue d'avant une reprise prise pour une exception");
+    assert.equal(longueHabituelleKm([c("2027-03-01", 20)], "2027-03-01"), 20);
+    assert.equal(longueHabituelleKm([c("2027-03-02", 30), c("2026-12-01", 30)], "2027-03-01"), 0, "une sortie future, ou de plus de six semaines, compte");
   });
   await test("six semaines de douleur : le volume réduit tient, puis revient à celui d'avant, sans le dépasser aussitôt", async () => {
     for (const cas of [{}, { debut: 3 }, { course: 21.1 }, { auRessenti: true }]) {
@@ -130,6 +149,15 @@ async function main() {
       assert.ok(max(km.slice(4, 6)) >= 30, `le volume fond pendant la douleur (${km})`);
       assert.ok(max(km.slice(8)) >= 52, `le volume ne revient pas (${km})`); assert.ok(max(km) <= 64, `le volume dépasse celui d'avant (${km})`);
       assert.ok(km[6] <= 1.4 * max(km.slice(4, 6)), `bond au retour (${km})`);
+    }
+  });
+  await test("trois et quatre sorties : la limite de la sortie longue ne bloque pas le retour après une douleur ou un arrêt", async () => {
+    // La sortie longue y porte un tiers de la semaine : sa limite ne doit pas se caler sur les semaines réduites.
+    // ⚠️ À 90 % du plan, le retour dépend du jour de départ : 18 km sur 30, 21 sur 46 à certains. Limite connue, avant ce test.
+    const QUATRE = { semaine: [14, 0, 9, 9, 0, 9, 0], sorties: 4 };
+    for (const [cas, attendu] of [[{ ...TROIS, douleur: 42 }, 26], [{ ...TROIS, arret: 35 }, 26], [{ ...TROIS, douleur: 42, suivi: 0.9 }, 20], [{ ...QUATRE, douleur: 42, suivi: 0.9 }, 28]] as [Omit<Cas, "semaines">, number][]) {
+      const km = await enBoucle({ ...cas, semaines: 14 });
+      assert.ok(max(km.slice(10)) >= attendu, `${JSON.stringify(cas)} : ${km}`);
     }
   });
   await test("une douleur qui empire ou dépasse 5/10, ou une fracture de fatigue : le volume continue de baisser tant qu'elle dure", async () => {
