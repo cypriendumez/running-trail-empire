@@ -9,10 +9,12 @@ pas ce qui est prévu : un agent écrit dans la constitution mais sans routine p
 
 ## Calendrier
 
-- **Lancement payant : avril 2027.** Début d'activité de la micro-entreprise le 1er avril 2027
-  (dépôt au guichet à partir du 1er mars 2027), pour une ACRE de 12 mois pleins. Rappels
-  administratifs planifiés sur le Mac de Cyprien (22/02, 01/03, 22/03, 15/04/2027, URSSAF trimestriel).
-- Le SIREN (exigé par Garmin et Suunto) arrivera donc en mars 2027.
+- **Entreprise immatriculée au RNE le 10/12/2026, SIREN obtenu ; début d'activité le 1er janvier 2027.** (L'ancien
+  calendrier, dépôt en mars et début au 1er avril 2027, est abandonné depuis le 26/11/2026.)
+- Échéances, barèmes et sources : `ops/greffier/REGLES-MICRO.md`. Aucune date n'est
+  recopiée ici. Rappels planifiés sur le Mac de Cyprien : 01/01,
+  15/01/2027, puis chaque trimestre.
+- Garmin et Suunto ne sont plus bloqués par l'absence de SIREN.
 
 ## Ce qui tourne réellement
 
@@ -132,7 +134,7 @@ Organigramme dans le dépôt : `ops/direction/README.md`. En PDF (hors dépôt) 
 `organigramme-agents-pacevo.py` dans le même dossier.
 
 Définies dans `ops/CONSTITUTION.md`, aucune routine. La Vague 2 sera ajoutée aux routines
-existantes avant le lancement (avril 2027), pas en routines séparées, pour ménager la limite
+existantes, pas en routines séparées, pour ménager la limite
 d'usage. Les 6 fonctions « APP » sont à auditer : certaines existent déjà en partie.
 
 ## À RATTRAPER
