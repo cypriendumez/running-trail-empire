@@ -75,7 +75,7 @@ import { cadreDeSante, lignesCadre, CADRE_FR, type CadreSante } from "@/lib/coac
 import { recupAllongee, verdictExecution } from "@/lib/coach/arretsQualite";
 import { arretsMemorises, memoriserArrets } from "@/lib/activities/cacheArrets";
 import { estUnePanne } from "@/lib/dashboard/lectures";
-import { absencesDe, jourDeRetour, joursDeLAbsence, routeAvecAbsences, sansJoursAbsents, plusGrosseSemaine, ABSENCE_RELUE_JOURS, type Absence } from "@/lib/coach/absences";
+import { absencesDe, jourDeRetour, joursDeLAbsence, routeAvecAbsences, sansJoursAbsents, ABSENCE_RELUE_JOURS, type Absence } from "@/lib/coach/absences";
 import { choixSansObjectif, datesBloquees, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import type { PausesSeance } from "@/lib/activities/pauses";
 import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
@@ -2263,19 +2263,21 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
    * Progression ≤ 10 %, nulle si le ratio est déjà trop haut, et jamais un bond
    * brutal par rapport à ce qui vient d'être couru.
    */
-  // ⚠️ UNE ABSENCE N'EST PAS UNE BAISSE DE NIVEAU (22/12/2026). Quatre jours de déplacement vidaient la semaine
+  // ⚠️ UNE ABSENCE COURTE N'EST PAS UNE BAISSE DE NIVEAU (22/12/2026). Quatre jours de déplacement vidaient la semaine
   // écoulée, « 1,4 fois ce qui vient d'être couru » devenait le toit, et TOUTE la préparation repartait de la moitié
   // (rejoué : 28 km visés au lieu de 55, jusqu'à la course). On relit donc les mêmes courses SANS les jours d'absence,
-  // avec le même toit. ⚠️ JAMAIS l'habitude seule : elle triplait la semaine d'un coureur en petite
-  // forme qui déclarait un jour (19 → 61 km). Rien non plus avec une douleur : la semaine basse a une autre cause.
-  // Une vraie reprise garde sa règle : les plafonds de Daniels s'appliquent par-dessus.
-  const joursAbsents = absences.flatMap((a) => joursDeLAbsence(a)).filter((d) => d < todayStr && !joursArret.includes(d));
-  const coursesRelues = !pains.length && joursAbsents.some((d) => d >= decaleJour(todayStr, -7)) ? sansJoursAbsents(histRuns.length ? histRuns : runs, joursAbsents) : null;
+  // avec le même toit.
+  // ⚠️ DES ABSENCES RAPPROCHÉES SE CUMULENT (moins de 14 jours entre deux) : à partir de 6 jours perdus ensemble, rien
+  // n'est relevé. Rejoué : cinq jours, une sortie, cinq jours redonnaient 55 km et une VMA (25 km après onze jours d'un bloc), et un
+  // déplacement chaque semaine ramenait le volume d'avant les déplacements.
+  // Une absence plus ancienne, suivie de deux semaines normales, ne compte plus (sinon 25 km au lieu de 54).
+  // Rien non plus avec une douleur : la semaine basse a une autre cause ; ni
+  // pendant la récupération d'une course, que la relecture compterait dans la semaine (57 km visés après un marathon). Et jamais l'habitude seule (19 → 61 km rejoués).
+  const joursAbsents = [...new Set(absences.flatMap(joursDeLAbsence))].filter((d) => d < todayStr && !joursArret.includes(d)).sort().reverse()
+    .reduce<string[]>((suite, d) => (!suite.length || d >= decaleJour(suite[suite.length - 1], -14) ? [...suite, d] : suite), []);
+  const coursesRelues = !pains.length && !recup && joursAbsents.length < ARRET_MIN_JOURS && joursAbsents.some((d) => d >= decaleJour(todayStr, -7)) ? sansJoursAbsents(histRuns.length ? histRuns : runs, joursAbsents) : null;
   const semaineRelueKm = coursesRelues ? coursesRelues.filter((w) => now - new Date(w.date).getTime() <= 7 * 86400000).reduce((t, w) => t + (w.distance_km ?? 0), 0) : 0;
-  // ⚠️ ET JAMAIS PLUS QUE SA PLUS GROSSE SEMAINE RÉELLE : retirer les jours d'absence RAPPROCHE les courses. Un coureur
-  // en déplacement quatre jours par semaine voyait 70 km visés pour 30 km jamais dépassés (rejoué).
-  const plusGrosseSemaineKm = coursesRelues ? plusGrosseSemaine(histRuns.length ? histRuns : runs, decaleJour(todayStr, -56)) : 0;
-  const toitSansAbsence = coursesRelues ? Math.min(plusGrosseSemaineKm, robustWeeklyKm(coursesRelues, now, 8)?.km ?? 0, semaineRelueKm * 1.4) : 0;
+  const toitSansAbsence = coursesRelues ? Math.min(robustWeeklyKm(coursesRelues, now, 8)?.km ?? 0, semaineRelueKm * 1.4) : 0;
   const targetFrom = (floorKm: number) => {
     // Référence chronique : médiane des semaines RÉELLEMENT courues plutôt que moyenne
     // sur 28 jours. Une coupure de trois semaines faisait tomber la référence à 23 km

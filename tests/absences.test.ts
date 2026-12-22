@@ -124,17 +124,44 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
     }
     assert.deepEqual(sansJoursAbsents([{ date: "2026-12-10" }, { date: "2026-12-20" }], ["2026-12-15", "2026-12-16"]).map((c) => c.date), ["2026-12-12", "2026-12-20"]);
   });
-  await test("moteur : absent chaque semaine, jamais plus que sa plus grosse semaine RÉELLE", async () => {
-    let releves = 0;
-    for (const absents of [2, 3, 4]) for (const semaines of [4, 5, 8, 16]) for (const km of [7, 10]) {
-      // Semaine type : trois sorties, puis `absents` jours de déplacement déclarés (les cinq dernières semaines), finis hier.
-      const courses = Array.from({ length: semaines }, (_, w) => [1, 2, 3].map((i) => ({ ...seances[0], id: `h${w}-${i}`, date: J(-(7 * w + absents + i)), distance_km: km, duration_seconds: km * 300 }))).flat();
-      const notif = Array.from({ length: Math.min(5, semaines) }, (_, w) => absence(-(7 * w + absents), -(7 * w + 1), "deplacement")).flat();
-      const avec = await contexte([objectif(60), ...notif], { days_per_week: 4 }, -400, courses), sans = await contexte([objectif(60)], { days_per_week: 4 }, -400, courses);
-      const reel = 3 * km; if (avec.volume.targetKm > sans.volume.targetKm) releves++;
-      assert.ok(avec.volume.targetKm <= Math.max(reel, sans.volume.targetKm), `${absents} j/semaine, ${semaines} semaines de ${km} km : ${avec.volume.targetKm} km visés, ${reel} courus au plus, ${sans.volume.targetKm} sans absence`);
+  await test("moteur : des absences courtes qui s'enchaînent ne relèvent rien (témoin : le même coureur, sans déclaration)", async () => {
+    // `couru(jour)` : kilomètres de J-jour. Chaque cas : [nom, courses, absences déclarées].
+    const base = (n: number) => (n % 3 ? 10 : 0), sem = (n: number) => Math.floor((n - 1) / 7), jour = (n: number) => (n - 1) % 7;   // jour 0 = hier
+    const cas: [string, (n: number) => number, [number, number][]][] = [
+      ["5 jours, une sortie de 7 km, 5 jours", (n) => (n === 6 ? 7 : n <= 11 ? 0 : base(n)), [[-5, -1], [-11, -7]]],
+      ["5 + 1 + 5 + 1 + 5", (n) => (n === 6 || n === 12 ? 7 : n <= 17 ? 0 : base(n)), [[-5, -1], [-11, -7], [-17, -13]]],
+      ...[3, 5].map((w) => [`absent cinq jours sur sept, ${w} semaines`, (n: number) => (sem(n) < w ? (jour(n) >= 5 ? 7 : 0) : base(n)), Array.from({ length: w }, (_, i) => [-(7 * i + 5), -(7 * i + 1)])] as [string, (n: number) => number, [number, number][]]),
+      ...[2, 3, 4].map((a) => [`absent ${a} jours par semaine`, (n: number) => (jour(n) >= a && jour(n) < a + 3 ? 10 : 0), Array.from({ length: 5 }, (_, i) => [-(7 * i + a), -(7 * i + 1)])] as [string, (n: number) => number, [number, number][]]),
+      ["pic isolé à 70 km il y a six semaines, absent trois jours par semaine", (n) => (sem(n) === 6 ? 10 : jour(n) >= 3 ? 7 : 0), Array.from({ length: 5 }, (_, i) => [-(7 * i + 3), -(7 * i + 1)])],
+    ];
+    for (const [nom, couru, abs] of cas) for (const obj of [[], [objectif(70)]]) {
+      const courses = Array.from({ length: 84 }, (_, i) => i + 1).filter((n) => couru(n)).map((n) => ({ ...seances[0], id: `r${n}`, date: J(-n), distance_km: couru(n), duration_seconds: couru(n) * 300 }));
+      const avec = await contexte([...obj, ...abs.flatMap(([a, b]) => absence(a, b, "deplacement"))], {}, -400, courses), sans = await contexte(obj, {}, -400, courses);
+      assert.ok(avec.volume.targetKm <= sans.volume.targetKm, `${nom} : ${avec.volume.targetKm} km contre ${sans.volume.targetKm} sans déclaration`);
+      assert.ok(dures(plan(avec)).length <= dures(plan(sans)).length, `${nom} : une séance dure de plus`);
+      avec.macroPlan.forEach((s, i) => assert.ok(s.volumeKm <= sans.macroPlan[i].volumeKm, `${nom}, semaine ${i} : ${s.volumeKm} km contre ${sans.macroPlan[i].volumeKm}`));
     }
-    console.log(`      (${releves} cas relevés)`);
+  });
+  await test("moteur : cinq jours perdus relèvent encore, six non ; un jour d'absence couru n'est pas perdu", async () => {
+    const courses = (vides: number[]) => Array.from({ length: 60 }, (_, i) => i + 1).filter((n) => n % 3 && !vides.includes(n)).map((n) => ({ ...seances[0], id: `q${n}`, date: J(-n) }));
+    const km = async (abs: [number, number][], vides: number[]) => (await contexte(abs.flatMap(([a, b]) => absence(a, b)), {}, -400, courses(vides))).volume.targetKm;
+    const cinq: [number, number][] = [[-3, -1], [-14, -13]], six: [number, number][] = [[-3, -1], [-15, -13]], vides = [1, 2, 3, 13, 14, 15];
+    assert.ok(await km(cinq, vides) > await km([], vides), "cinq jours ne relèvent plus"); assert.equal(await km(six, vides), await km([], vides), "six jours relèvent");
+    assert.equal(await km(six, [1, 2, 3, 13, 15]), await km(cinq, [1, 2, 3, 13, 15]) , "un jour couru compte comme perdu");
+    // Quatorze jours normaux entre deux absences : la plus ancienne ne compte plus. Treize : elles se cumulent.
+    for (const [debut, compte] of [[-28, false], [-19, false], [-18, true]] as const) {
+      const v = [1, 2, 3, 4, -debut, 1 - debut], abs: [number, number][] = [[-4, -1], [debut - 1, debut]];
+      assert.equal(await km(abs, v) > await km([], v), !compte, `absence finie à J${debut}`);
+    }
+  });
+  await test("moteur : rien n'est relevé pendant la récupération d'une course (la course gonflait la semaine relue)", async () => {
+    const courses = Array.from({ length: 60 }, (_, i) => i + 1).filter((n) => n === 5 || n === 7 || (n >= 8 && (n % 3 || n === 8))).map((n) => ({ ...seances[0], id: `m${n}`, date: J(-n), distance_km: n === 8 ? 42.2 : n < 8 ? 5 : 10, duration_seconds: n === 8 ? 12600 : n < 8 ? 1500 : 3000 }));
+    const marathon = { ...objectif(-8), data: { ...objectif(-8).data, race: "Marathon", distanceKm: 42.195 } };
+    const avec = await contexte([marathon, ...absence(-4, -1)], {}, -400, courses), sans = await contexte([marathon], {}, -400, courses), sansCourse = await contexte(absence(-4, -1), {}, -400, courses);
+    assert.ok(sansCourse.volume.targetKm > avec.volume.targetKm, "la fixture ne relève rien : elle ne prouve rien"); assert.ok(avec.volume.targetKm <= sans.volume.targetKm, `${avec.volume.targetKm} contre ${sans.volume.targetKm}`);
+  });
+  await test("feuille de route : pas de saut le lendemain d'une longue absence", async () => {
+    for (const n of [14, 30]) { const r = (await contexte([objectif(100), ...absence(-n, -1)], {}, -n - 1)).macroPlan.map((s) => s.volumeKm), sans = (await contexte([objectif(100)], {}, -n - 1)).macroPlan.map((s) => s.volumeKm); assert.deepEqual(r, sans, `${n} jours`); }
   });
   await test("feuille de route au milieu de douze semaines d'absence : le retour reste borné", async () => {
     for (const k of [0, -20, -42, -60, -76]) {

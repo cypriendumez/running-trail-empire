@@ -63,12 +63,6 @@ export function sansJoursAbsents<T extends { date: string }>(courses: readonly T
   return courses.map((c) => { const d = String(c.date).slice(0, 10); return { ...c, date: decaleJour(d, jours.filter((x) => x > d).length) }; });
 }
 
-/** Le plus de kilomètres RÉELLEMENT courus sur sept jours de suite depuis `depuis`. */
-export function plusGrosseSemaine(courses: readonly { date: string; distance_km?: number | null }[], depuis: string): number {
-  const c = courses.map((w) => ({ jour: String(w.date).slice(0, 10), km: Math.max(0, w.distance_km ?? 0) })).filter((w) => w.jour >= depuis);
-  return Math.max(0, ...c.map((a) => { const fin = decaleJour(a.jour, 6); return c.reduce((t, b) => t + (b.jour >= a.jour && b.jour <= fin ? b.km : 0), 0); }));
-}
-
 /** Le premier jour où l'on peut recourir, quand AUJOURD'HUI est bloqué ; sinon `null`. */
 export function jourDeRetour(bloques: readonly string[], aujourdhui: string): string | null {
   const b = new Set(bloques);
