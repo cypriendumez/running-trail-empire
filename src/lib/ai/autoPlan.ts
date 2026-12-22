@@ -757,7 +757,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
             const spec = Math.max(2, Math.round(kmEpice * 0.25));
             return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longSpecTitre,
               detail: (l: Lang) => PLAN_T[l].longSpecDetail(decoupe(longRunKm - spec, longIdx).e, kmAndTime(decoupe(longRunKm - spec, longIdx).corps, p, l), easyTag, nRaw(spec, l), goalPace, decoupe(longRunKm - spec, longIdx).k, `${gapNote(l)}${cycleNote(l)}`),
-              why: (l: Lang) => PLAN_T[l].longSpecWhy + noteRamenee(l) + (longueGardeFooting ? PLAN_T[l].longGardeFooting : ""),
+              why: (l: Lang) => PLAN_T[l].longSpecWhy + noteRamenee(l) + (longueGardeFooting ? PLAN_T[l].longGardeFooting : ctx.volume.longueBorneeSaut ? PLAN_T[l].longPasDeSaut : ""),
               tags: tagLong("Spécifique") };
           }
           if (canSpice) {
@@ -768,7 +768,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
             const third = Math.max(2, Math.round(decoupe(kmEpice, longIdx).corps / 3));
             return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longProgTitre,
               detail: (l: Lang) => PLAN_T[l].longProgDetail(decoupe(longRunKm, longIdx).e, kmAndTime(decoupe(longRunKm, longIdx).corps, p, l), easyTag, nRaw(third, l), fast, decoupe(longRunKm, longIdx).k, `${gapNote(l)}${cycleNote(l)}`),
-              why: (l: Lang) => PLAN_T[l].longProgWhy + (longueGardeFooting ? PLAN_T[l].longGardeFooting : ""),
+              why: (l: Lang) => PLAN_T[l].longProgWhy + (longueGardeFooting ? PLAN_T[l].longGardeFooting : ctx.volume.longueBorneeSaut ? PLAN_T[l].longPasDeSaut : ""),
               tags: tagLong("Progressif") };
           }
           return { type: "Sortie longue", title: (l: Lang) => PLAN_T[l].longTitre,
@@ -778,6 +778,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
               // l'athlète voit un chiffre plus petit que la semaine d'avant et n'en sait rien.
               ? PLAN_T[l].longWhyRaccourcie(nRaw(longRunKm, l), nRaw(ctx.volume.longRunPlanned, l), (loin ? loin.motifs[0]?.[l] ?? loin.motifs[0]?.fr : ctx.volume.motifsCoupe?.length ? ctx.volume.motifsCoupe[0]?.[l] ?? ctx.volume.motifsCoupe[0]?.fr : motifs(l, 1)) || PLAN_T[l].motifDefaut)
               : PLAN_T[l].longWhy(nRaw(longRunKm, l)) + (longueGardeFooting ? PLAN_T[l].longGardeFooting
+                : ctx.volume.longueBorneeSaut ? PLAN_T[l].longPasDeSaut
                 : ctx.volume.longueAuPlafondSemaine && !loin ? PLAN_T[l].longPartSemaine : "")),
             tags: tagLong("Z2") };
         })());
@@ -1053,7 +1054,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // porte le volume, et deux séances de même durée n'en font qu'une répétée. Constaté sur
   // 3 sorties par semaine — 16 km de « footing » contre 13 km de sortie longue.
   // Sur la sortie longue d'AVANT son allongement (lib/coach/sortieLongueCourte) : l'allongement ne fait grossir aucun footing.
-  const easyCapSansBorne = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE) : 18,
+  const easyCapSansBorne = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE, ctx.volume.footingSansSautKm ?? 0) : 18,
     // La durée maximale du kinésithérapeute vaut pour CHAQUE sortie, footing compris.
     ctx.consignes?.kmMax ?? Infinity);
   const easyCap = Math.min(easyCapSansBorne, footingMax ?? Infinity);

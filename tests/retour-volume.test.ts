@@ -12,6 +12,7 @@ import { kmPrevu } from "../src/lib/coach/prevuRealise";
 import { buildAthleteContext } from "../src/lib/ai/coachContext";
 import { longueHabituelleKm, partLongueSelonSorties } from "../src/lib/running/volume";
 import { kmPoses } from "../src/lib/coach/consignesPlan";
+import { plafondSautKm, plusLongueSortieKm } from "../src/lib/coach/sautSortie";
 import { dernierEpisodeDouleur, volumeDeRetour, zoneSansTenue } from "../src/lib/coach/retourVolume";
 import { aujourdhui, FUSEAU_DEFAUT, instantDuJour } from "../src/lib/time/fuseau";
 
@@ -64,7 +65,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
 const plusJ = (j: string, n: number) => { const d = new VraieDate(`${j}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
 
-type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; ultra?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number; guerie?: boolean; maux?: Ligne[]; trou?: { fin: number; jours: number }; trou2?: { fin: number; jours: number }; voir?: (ctx: Awaited<ReturnType<typeof buildAthleteContext>>, plan: ReturnType<typeof buildWeekPlan>) => void };
+type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; longueLe?: number; ultra?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number; guerie?: boolean; maux?: Ligne[]; trou?: { fin: number; jours: number }; trou2?: { fin: number; jours: number }; voir?: (ctx: Awaited<ReturnType<typeof buildAthleteContext>>, plan: ReturnType<typeof buildWeekPlan>) => void };
 const CINQ = { semaine: [16, 0, 10, 12, 0, 10, 8], sorties: 5 }; // du dimanche au samedi : 56 km
 const TROIS = { semaine: [14, 0, 8, 0, 8, 0, 0], sorties: 3 }; // 30 km
 
@@ -79,6 +80,7 @@ async function enBoucle(c: Cas): Promise<number[]> {
     for (const k of [42, 35, 28, 21]) maux.push({ id: `z${k}`, user_id: "u", type: "pain_report", created_at: `${plusJ(debut, -k)}T10:00:00Z`, data: { zone: "Genou", level: 4, date: plusJ(debut, -k), etat: "resolu", majA: plusJ(debut, -20) } });
   }
   if (c.ultra) faites.push(sortie(plusJ(debut, -c.ultra), 66));
+  if (c.longueLe) faites.push(sortie(plusJ(debut, -c.longueLe), 26));
   if (c.gene) maux.push({ id: "gene", user_id: "u", type: "pain_report", created_at: `${plusJ(debut, -c.gene)}T10:00:00Z`, data: { zone: "Genou", level: 3, date: plusJ(debut, -c.gene), etat: "resolu", majA: plusJ(debut, 1 - c.gene) } });
   try {
     for (let s = 0; s < c.semaines; s++) {
@@ -391,6 +393,38 @@ async function main() {
       const km = await enBoucle({ semaine: [7, 0, 6, 0, 6, 0, 0], sorties: 3, semaines: 8, debut, suivi, guerie: true });
       assert.ok(km.filter((k) => k >= (suivi === 1 ? 17 : 16)).length >= 4, `${suivi} J${debut} : ${km.join()}`);
     }
+  });
+  await test("saut de sortie : 10 % au-dessus de la plus longue des 30 derniers jours, 1,5 km au moins", () => {
+    assert.deepEqual([3, 8, 9.2, 15, 20, 30].map(plafondSautKm), [5, 10, 11, 17, 22, 33]);
+    assert.equal(plafondSautKm(0), Infinity, "aucune sortie récente : rien à comparer");
+    const c = (date: string, distance_km: number | null) => ({ date, distance_km });
+    assert.equal(plusLongueSortieKm([c("2027-01-30", 30), c("2027-01-31T08:00:00Z", 20), c("2027-03-02", 12), c("2027-03-03", 40), c("2027-02-10", null)], "2027-01-31", "2027-03-02"), 20);
+  });
+  // Six sorties égales, 80 km par semaine : le plan posait 20 à 22 km d'un coup, contre 13 courus.
+  const EGALES = { semaine: [13.4, 0, 13.3, 13.3, 13.3, 13.3, 13.4], sorties: 6 };
+  await test("sorties égales : la sortie longue s'allonge peu à peu, sur le plan comme sur la feuille de route", async () => {
+    for (const course of [0, 10, 42.2]) for (const debut of departs) await enBoucle({ ...EGALES, semaines: 1, course, debut, voir: (ctx, plan) => {
+      assert.equal(ctx.volume.longRunKm, 15, `course ${course} J${debut}`);
+      const longue = plan.find((p: { type: string }) => /longue/i.test(p.type));
+      assert.ok(longue, `course ${course} J${debut} : plus de sortie longue`); assert.ok((kmPrevu(longue as never) ?? 99) <= 15);
+      let atteinte = 13.4;
+      for (const w of ctx.macroPlan) { assert.ok(w.longRunKm <= plafondSautKm(atteinte), `course ${course}, semaine ${w.week} : ${w.longRunKm} km après ${atteinte}`); atteinte = Math.max(atteinte, w.longRunKm); }
+      if (course === 42.2) assert.ok(atteinte > 15, "la feuille de route n'avance plus");
+    } });
+  });
+  await test("sorties égales : ni le volume ne fond, ni une séance dure ne s'ajoute, même suivi à 90 %", async () => {
+    for (const course of [0, 42.2]) {
+      const km = await enBoucle({ ...EGALES, semaines: 8, suivi: 0.9, course });
+      assert.ok(km.filter((k) => k >= 74).length >= 6, `course ${course} : ${km}`); // sans les footings gardés : 73 au mieux
+    }
+    await enBoucle({ ...EGALES, semaines: 1, voir: (ctx) => assert.equal(ctx.volume.longRunReserveKm, 7) });
+  });
+  await test("une sortie de 26 km il y a 40 jours n'autorise plus 26 km aujourd'hui, et le plan dit pourquoi", async () => {
+    await enBoucle({ ...EGALES, semaines: 1, course: 42.2, longueLe: 40, voir: (ctx, plan) => {
+      assert.equal(ctx.volume.longRunKm, 15);
+      assert.match(plan.map((p: { why?: string }) => p.why ?? "").join(" "), /ne dépasse que de peu ta plus longue sortie des 30 derniers jours/);
+    } });
+    await enBoucle({ ...EGALES, semaines: 1, course: 42.2, longueLe: 20, voir: (ctx) => { assert.ok(ctx.volume.longRunKm > 15, "26 km il y a 20 jours comptent"); assert.equal(ctx.volume.longueBorneeSaut, undefined); } });
   });
   console.log(`\n${ok} passé(s), ${ko} échec(s)`);
   if (ko) process.exit(1);

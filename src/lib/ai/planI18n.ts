@@ -126,6 +126,7 @@ export type TextesPlan = {
   longWhy: (km: string) => string;
   /** Sortie longue d'un objectif court ramenée sous la plus longue sortie récente (lib/coach/sortieLongueCourte). */
   longPartSemaine: string;
+  longPasDeSaut: string;
   /** Sortie longue arrêtée pour laisser un footing facile dans la semaine (autoPlan, garde du footing). */
   longGardeFooting: string;
 
@@ -321,6 +322,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Sortie longue RACCOURCIE à ${km} km (${prev} km prévus) : ${m}. Ce n'est pas un recul — c'est ce qui permet d'enchaîner la suite du bloc. On remonte dès que ce signal disparaît.`,
     longWhy: (km) => `C'est la séance qui construit ton endurance de fond — ${km} km, calés sur ton volume actuel. Elle doit rester facile : si tu finis cassé, elle était trop rapide.`,
     longPartSemaine: " Elle fait environ un tiers de ta semaine : elle s'allongera avec ton volume.",
+    longPasDeSaut: " Elle ne dépasse que de peu ta plus longue sortie des 30 derniers jours : elle s'allongera semaine après semaine.",
     longGardeFooting: " Elle s'arrête là pour garder un footing facile dans ta semaine.",
 
     qualiteTitreVMA: "Séance VMA",
@@ -473,6 +475,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Long run SHORTENED to ${km} km (${prev} km planned): ${m}. This is not a step back — it is what lets you string the rest of the block together. We go back up as soon as this signal is gone.`,
     longWhy: (km) => `This is the session that builds your aerobic base — ${km} km, sized on your current volume. It has to stay easy: if you finish wrecked, it was too fast.`,
     longPartSemaine: " It is about a third of your week: it will grow with your volume.",
+    longPasDeSaut: " It goes only slightly beyond your longest run of the last 30 days: it will grow week after week.",
     longGardeFooting: " It stops there to keep an easy run in your week.",
 
     qualiteTitreVMA: "VO2max session",
@@ -625,6 +628,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Langer Lauf VERKÜRZT auf ${km} km (${prev} km geplant): ${m}. Das ist kein Rückschritt — es ist das, was den Rest des Blocks möglich macht. Wir gehen wieder hoch, sobald dieses Signal verschwindet.`,
     longWhy: (km) => `Das ist die Einheit, die deine Grundlagenausdauer baut — ${km} km, auf deinen aktuellen Umfang abgestimmt. Sie muss locker bleiben: Wenn du zerstört ankommst, war sie zu schnell.`,
     longPartSemaine: " Er macht etwa ein Drittel deiner Woche aus: Er wird mit deinem Umfang länger.",
+    longPasDeSaut: " Er geht nur wenig über deinen längsten Lauf der letzten 30 Tage hinaus: Er wird Woche für Woche länger.",
     longGardeFooting: " Er endet hier, damit ein lockerer Lauf in deiner Woche bleibt.",
 
     qualiteTitreVMA: "VO2max-Einheit",
@@ -777,6 +781,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Tirada larga ACORTADA a ${km} km (${prev} km previstos): ${m}. No es un retroceso — es lo que permite encadenar el resto del bloque. Volvemos a subir en cuanto desaparezca esta señal.`,
     longWhy: (km) => `Es la sesión que construye tu resistencia de fondo — ${km} km, ajustados a tu volumen actual. Debe seguir siendo fácil: si acabas roto, iba demasiado rápida.`,
     longPartSemaine: " Supone cerca de un tercio de tu semana: se alargará con tu volumen.",
+    longPasDeSaut: " Supera solo por poco tu salida más larga de los últimos 30 días: se alargará semana tras semana.",
     longGardeFooting: " Se queda ahí para conservar un rodaje suave en tu semana.",
 
     qualiteTitreVMA: "Sesión de VAM",
@@ -929,6 +934,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Longo ENCURTADO para ${km} km (${prev} km previstos): ${m}. Não é um recuo — é o que permite encadear o resto do bloco. Voltamos a subir assim que este sinal desaparecer.`,
     longWhy: (km) => `É a sessão que constrói a tua resistência de fundo — ${km} km, ajustados ao teu volume atual. Tem de continuar fácil: se acabares destruído, foi demasiado rápida.`,
     longPartSemaine: " Representa cerca de um terço da tua semana: vai aumentar com o teu volume.",
+    longPasDeSaut: " Ultrapassa só por pouco a tua corrida mais longa dos últimos 30 dias: vai aumentar semana após semana.",
     longGardeFooting: " Fica por aqui para manter uma corrida fácil na tua semana.",
 
     qualiteTitreVMA: "Sessão de VAM",
