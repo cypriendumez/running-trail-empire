@@ -24,7 +24,7 @@ se relit à la source le jour de la soumission : Google les change souvent.
      avant de le demander), et le profil marchand
      demande le nom légal de l'entreprise. La vente ne s'ouvre que quand `src/lib/billing/vente.ts`
      le dit (SIREN publié, médiateur nommé, début d'activité `DEBUT_ACTIVITE` de
-     `src/lib/brand/editeur.ts` atteint). Un compte personnel ouvert avant ce jour poserait la
+     `src/lib/brand/editeur.ts` atteint, jour choisi par Cyprien dans `OUVERTURE_VENTE`). Un compte personnel ouvert avant ce jour poserait la
      question de la déclaration de commerçant ; et le passage d'un compte personnel à un compte
      d'organisation n'est **pas vérifié** chez Google (la voie « particulier, puis conversion »
      d'Apple ne se transpose pas d'office). Poser la question au support de la Play Console
