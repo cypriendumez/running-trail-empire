@@ -263,6 +263,12 @@ async function main() {
       assert.ok(Math.max(...km) >= 36, `${arret} j, ${JSON.stringify(profil)} J${debut} : ${km.join()}`);
     }
   });
+  await test("volume revenu : il ne retombe pas quand la période de retour se ferme", async () => {
+    for (const debut of departs) {
+      const km = await enBoucle({ ...QUATRE, semaines: 17, arret: 6, profil: TIBIA, suivi: 0.9, debut }), fin = km.slice(9);
+      assert.ok(fin.filter((k) => k >= 36).length >= fin.length - 3 && Math.min(...fin) >= 28, `J${debut} : ${km.join()}`);
+    }
+  });
   await test("quatre ou cinq jours sans courir : la semaine creuse ne devient pas le nouveau plafond", async () => {
     // 56 km devenaient 15, puis 15 encore huit semaines plus tard. Un jour sous chaque seuil, sur les sept départs.
     for (const [base, but] of [[CINQ, 52], [TROIS, 28]] as const) for (const arret of [4, 5]) for (const profil of [{}, TIBIA]) for (const debut of departs) {
