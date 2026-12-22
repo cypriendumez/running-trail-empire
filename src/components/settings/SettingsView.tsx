@@ -23,7 +23,7 @@ import { estAppliNative } from "@/lib/natif/appli";
 import { PWA_I18N } from "@/components/pwa/pwaI18n";
 import { AUTH } from "@/components/auth/authI18n";
 import { ReglesMotDePasse, messageRefusMotDePasse } from "@/components/auth/ReglesMotDePasse";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, exigerCaptchaAppli, type TurnstileRef } from "@/components/auth/Turnstile";
 import { DeuxFacteurs } from "./DeuxFacteurs";
 import { AccordIA } from "@/components/auth/AccordIA";
 import { ACCORD_IA } from "@/components/auth/accordIAI18n";
@@ -288,6 +288,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
     widgetMdp.current?.reinitialiser(); // un jeton ne sert qu'une fois
     if (!rep?.ok || !j?.ok) {
       if (j?.error === "actuel_requis") setAUnMdp(true);
+      if (j?.error === "captcha_refuse") exigerCaptchaAppli();
       if (j?.error === "captcha_refuse") return toast.error(messageCaptcha(AUTH_L.captcha, "refuse"), { duration: 8000 });
       return toast.error(messageRefusMotDePasse(j?.error, M) ?? M.echec, { duration: 8000 });
     }

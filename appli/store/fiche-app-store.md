@@ -767,9 +767,11 @@ Les deux :
 - identifiants valides pendant tout l'examen, sans expiration ni code à usage unique ;
 - les données de personne d'autre.
 
-Pas fait. La façon la plus simple reste à choisir : un compte relié à une vraie montre, ou des
-séances d'exemple posées en base (une écriture en production : avec l'accord explicite de
-Cyprien). Ceux de A se saisissent dans App Store Connect (« Sign-in required »), ceux de B dans
+**Compte A : créé le 22/12/2026** par `scripts/compte-demo.ts` (accord de Cyprien) : coureur inventé,
+compte privé, 32 séances, course objectif, plan construit par le vrai coach. À relancer juste avant
+l'envoi à Apple : les dates suivent le jour du lancement. Restent à faire sur A : choisir le mot de
+passe (Cyprien, par un lien), attendre la fin de l'essai, accepter les textes rédigés par IA et
+allumer les conseils du coach. **Compte B : pas fait.** Ceux de A se saisissent dans App Store Connect (« Sign-in required »), ceux de B dans
 les notes, **jamais dans ce fichier public**. Les captures, elles, se prennent sur un autre compte, Premium et relié
 à une montre (section 5).
 

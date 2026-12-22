@@ -230,9 +230,10 @@ Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyan
    de pacevo.fr restent dans l'appli (la barre finale de `server.url` n'a été vérifiée que dans
    le code de Capacitor).
 10. Tirer pour actualiser, clavier sur les formulaires, zones sûres en haut et en bas.
-11. Connexion, inscription et « mot de passe oublié » : le contrôle anti-robot (Cloudflare
-    Turnstile) s'affiche et laisse passer dans la fenêtre de l'appli. Sans lui, personne ne se
-    connecte, l'examinateur d'Apple non plus.
+11. Connexion, inscription, « mot de passe oublié » et changement de mot de passe : aucune case
+    Cloudflare ne s'affiche (22/12/2026 ; le site la garde) et la connexion aboutit. La case ne
+    revient qu'après un afflux de demandes (plafonds de `src/lib/auth/antiRobotAppli.ts`) : la
+    cocher doit alors laisser passer.
 12. Page des formules : le prix renvoyé par Apple est le plus gros chiffre de l'écran ;
     « Restaurer mes achats » et les liens vers les conditions et la confidentialité sont là ; un
     achat en bac à sable ouvre l'accès du compte connecté, et d'aucun autre. « Restaurer mes
