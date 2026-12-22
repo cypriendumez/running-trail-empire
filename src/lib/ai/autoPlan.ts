@@ -1489,9 +1489,13 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     const borne = ctx.readiness.level !== "rouge" && (longIdx >= 0 && borneDecide
       || rawEasy > easyCapSansBorne && easyCapSansBorne < Math.min(easyCapAvantSaut, footingMax ?? Infinity));
     const allegee = longueRaccourcie || ctx.weekPlan.eased || ctx.cycle.taper || ctx.readiness.level !== "vert";
+    // Les jours où il court, pas ses jours libres : « avec 7 jours disponibles, ajoute un jour » ne voulait rien dire.
+    const joursCourus = new Set(jours.filter((d) => !/Repos|Renfo|Vélo/i.test(d.type)).map((d) => d.date)).size;
     const note = (l: Lang) => (borne ? PLAN_T[l].manqueVolumeBorne(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l)) : allegee
       ? PLAN_T[l].manqueVolumeAllege(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l))
-      : PLAN_T[l].manqueVolume(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l), nRaw(ctx.availability.days.length, l)));
+      // Au retour d'un arrêt, « ajoute un jour » contredit la reprise, même avec sept jours libres (relectures du 22/12/2026).
+      : ctx.weekPlan.enRetour ? PLAN_T[l].manqueVolumeRetour(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l))
+      : PLAN_T[l].manqueVolume(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l), nRaw(joursCourus, l)));
     const i18n = { ...(jour.i18n ?? {}) } as Partial<Record<Lang, PlanDayText>>;
     for (const l of AUTRES_LANGUES) {
       const t = i18n[l];

@@ -565,7 +565,7 @@ async function main() {
       assert.ok(dites > 0, "prémisse : la borne ne raccourcit jamais assez la semaine");
     });
     await test("semaine courte : la borne est citée si elle a retiré des kilomètres, et seulement là", async () => {
-      const borne = /Une limite de distance y contribue/, autre = /Ajoute un jour|la fatigue du moment/;
+      const borne = /Une limite de distance y contribue/, autre = /Ajoute un jour|la fatigue du moment|en phase de retour/;
       // Relectures du 22/12/2026 : reprises à qui l'on disait « ajoute un jour » (ou « fatigue ») quand la borne avait agi.
       for (const o of [
         { jour: "2027-01-17", km: 6, parSemaine: 6, course: 21.1, dans: 40, jours: [0, 2, 4, 6], arret: 33, repris: 26, part: 0.6 },
@@ -582,6 +582,20 @@ async function main() {
         { jour: "2027-01-13", km: 8, parSemaine: 5, course: 21.1, jours: [0, 2, 4], arret: 12, repris: 14, part: 0.6 },
         { jour: "2027-01-12", km: 6, parSemaine: 3, part: 0.8, dans: 9, jours: [2], mal: 3 },
       ]) { const r = await poser(o), nom = JSON.stringify(o); assert.doesNotMatch(r.texte, borne, nom); assert.match(r.texte, autre, nom); }
+    });
+    await test("au retour d'un arrêt, jamais « ajoute un jour » ; hors retour, le conseil reste et compte les vrais jours de course", async () => {
+      // Sept jours libres, reprise après 33 jours d'arrêt : l'ancien texte disait « avec 7 jour(s) disponibles… Ajoute un jour ».
+      const retours = [
+        { jour: "2027-01-11", km: 13, parSemaine: 5, jours: [0, 1, 2, 3, 4, 5, 6], arret: 33, repris: 26, part: 0.6, longue: 1.8, dans: 100, course: 42.2 },
+        { jour: "2027-01-16", km: 10, parSemaine: 5, jours: [0, 2, 4], arret: 33, repris: 26, part: 0.6, longue: 1.8, dans: 9, course: 10 },
+        { jour: "2027-01-14", km: 10, parSemaine: 5, jours: [0, 6], arret: 10, repris: 35, part: 0.3, longue: 1.3, dans: 40 },
+        { jour: "2027-01-11", km: 16, parSemaine: 6, jours: [0, 6], arret: 6, repris: 26, part: 0.5, longue: 1.8, dans: 40, course: 10 },
+      ];
+      let dits = 0;
+      for (const o of retours) { const r = await poser(o), nom = JSON.stringify(o); assert.ok(r.ctx.weekPlan.enRetour, `prémisse, ${nom} : pas en retour`); assert.doesNotMatch(r.texte, /Ajoute un jour/, nom); if (/N’ajoute ni jour ni kilomètres/.test(r.texte)) dits++; }
+      assert.equal(dits, retours.length, "la phrase du retour n'est pas dite");
+      const libre = await poser({ jour: "2027-01-11", km: 13, parSemaine: 3, part: 0.6, course: 5, dans: 16 });
+      assert.ok(!libre.ctx.weekPlan.enRetour); assert.match(libre.texte, /avec 3 jour\(s\) de course cette semaine.*Ajoute un jour/);
     });
     await test("mauvaise nuit : la borne ne relève pas le plafond des footings", async () => {
       // La nuit ramène la sortie longue de 22 km à 18, pile sur la borne : les footings passaient de 15,5 à 17 km.

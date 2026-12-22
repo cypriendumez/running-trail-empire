@@ -277,6 +277,8 @@ export type AthleteContext = {
     /** Reprise après un arrêt (règle d'intensité, marche de sortie ou reprise de volume d'un long arrêt), hors
      *  consignes du kinésithérapeute : le plan ne pose une séance dure que s'il reste un JOUR pour un footing. */
     footingExige?: true;
+    /** Retour après un arrêt ou une longue douleur, tant que le volume d'avant n'est pas retrouvé : aucun jour à ajouter. */
+    enRetour?: true;
     /** Semaine de reprise trop petite, la règle d'intensité finie : un footing peut porter des lignes droites. */
     lignesPermises?: true;
     /** Sans objectif, le coureur a choisi « footings seulement » : sortie longue facile, footings simples. */
@@ -4016,6 +4018,7 @@ ${catalog}`;
       ...(qualiteReprise || footingsSeuls ? { repriseArret: !qualiteReprise || qualiteReprise.max === 0 || footingsSeuls ? "sans-qualite" as const : "une-qualite" as const } : {}),
       ...(marcheSortie ? { sortieReprise: true as const } : {}),
       ...(enRepriseArret && !consignes ? { footingExige: true as const } : {}),
+      ...(enRepriseArret || petitRetour ? { enRetour: true as const } : {}),
       ...(lignesPermises ? { lignesPermises: true as const } : {}),
       ...(sansObjectif === "footings" ? { footingsChoisis: true as const } : {}),
       ...(espacer ? { espacer } : {}),
