@@ -366,6 +366,8 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     assert.ok(readFileSync(`src/data/cours/${lang}.ts`, "utf8").includes(`−${al} = ${regle}`), `${lang} : la page Charge et le cours ne disent plus la même règle`);
     const d = T[lang] as Record<string, string>;
     assert.ok(d["tap.status.heavy"] && d["tap.status.veryHigh"] && d["tap.status.recentHigh"], `états de la carte manquants en ${lang}`);
+    // 22/12/2026 : la carte disait « Forme en hausse » (la forme baissait, seule la fraîcheur était positive).
+    assert.equal(d["tap.status.rising"], t.montee, `${lang} : la carte et la page nomment la fraîcheur positive autrement`);
     assert.equal(d["tap.status.heavy"], t.pleine, `${lang} : la carte et la page nomment la pleine charge autrement`);
     assert.equal(d["tap.status.recentHigh"], t.recente);
     assert.equal(d["tap.status.veryHigh"], t.haute);
