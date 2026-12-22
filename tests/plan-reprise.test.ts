@@ -1440,7 +1440,9 @@ async function main() {
       plafonne.macroPlan.forEach((w, k) => {
         const ref = libre.macroPlan[k];
         assert.ok(w.quality.length <= ref.quality.length, `${nom}, semaine ${k + 1} (${w.phase}, ${w.volumeKm} km, sortie longue ${w.longRunKm} km) : ${w.quality.length} séance(s) de qualité, ${ref.quality.length} sans le plafond (sortie longue ${ref.longRunKm} km)`);
-        assert.ok(w.volumeKm <= ref.volumeKm && w.longRunKm <= ref.longRunKm, `${nom}, semaine ${k + 1} : volume ou sortie longue plus hauts que sans le plafond`);
+        // Le jumeau a un volume d'avant INCONNU : lui ne revient pas vers ce volume (`retourVolume`, 22/12/2026). Le coureur
+        // connu peut donc viser jusqu'à 10 % de plus que ses dernières semaines, sans une séance dure de plus (ci-dessus).
+        assert.ok(w.volumeKm <= Math.ceil(ref.volumeKm * 1.1) && w.longRunKm <= Math.ceil(ref.longRunKm * 1.1), `${nom}, semaine ${k + 1} : ${w.volumeKm}/${w.longRunKm} km pour ${ref.volumeKm}/${ref.longRunKm} sans le plafond`);
         // Le cas qui mordait : affûtage de même volume, sortie longue plus courte, et une place de plus à compter dessus.
         if (/Aff/.test(w.phase) && w.volumeKm === ref.volumeKm && Math.floor((w.volumeKm - w.longRunKm) / 11) > Math.max(1, Math.floor((ref.volumeKm - ref.longRunKm) / 11)) && ref.quality.length === 1) affutagesEprouves++;
       });
@@ -1886,7 +1888,9 @@ async function main() {
     const footings = (ctx: AthleteContext) => planDe(ctx).filter((d) => /^(Endurance|R[ée]cup)$/i.test(d.type));
     const FIN = { fr: /; footings seulement cette semaine$/, en: /; easy runs only this week$/, de: /; diese Woche nur lockere Läufe$/, es: /; solo rodajes suaves esta semana$/, pt: /; só corridas fáceis esta semana$/ } as const;
     for (const [nom, km, cible, texte] of [
-      ["20 km par semaine", 20 / 6, [12, 12], /^reprise après 20 jours sans courir : deux footings courts cette semaine, le minimum d'une semaine de reprise — /],
+      // 15 km, plus 20 (22/12/2026) : après 20 jours d'arrêt, 75 % se comptent sur l'habitude d'AVANT l'arrêt, soit 15 km visés pour
+      // une coureuse à 20 km, au-dessus du plancher de deux footings.
+      ["15 km par semaine", 15 / 6, [12, 12], /^reprise après 20 jours sans courir : deux footings courts cette semaine, le minimum d'une semaine de reprise — /],
       ["11 km par semaine", 11 / 6, [9, 11], /^reprise après 20 jours sans courir : ton volume habituel est déjà petit, il n'est pas réduit cette semaine — /],
     ] as const) {
       const seances = scene(km);

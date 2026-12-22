@@ -1,0 +1,88 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  REVENIR À SON VOLUME D'AVANT, après une douleur de plusieurs semaines ou un long arrêt.
+//
+//  ⚠️ CONSTAT (simulations du 22/12/2026, coureur à 56 km par semaine, plan suivi à la lettre) :
+//   · six semaines de douleur : le plan pose déjà MOINS que ce qu'il vise, et la semaine suivante se calait
+//     sur cette semaine réduite. 41, 34, 30, 30, 24, 24 km, puis 34 km pendant deux mois une fois guéri ;
+//   · 35 jours d'arrêt : l'échelle de Daniels permet 50 puis 75 % du volume d'avant, mais le coach visait 10 %
+//     de plus que la médiane des petites semaines de reprise. 20 km encore, quatorze semaines plus tard.
+//
+//  LA RÈGLE : le repère redevient le volume d'AVANT l'épisode, tant que les huit semaines qui servent
+//  d'habitude contiennent encore des semaines réduites. Il n'est jamais dépassé, et la montée reste bornée par
+//  ce qui vient d'être couru : 1,25 fois la plus grosse des deux dernières semaines. Ce 1,25 est un choix de
+//  prudence de Pacevo, pas une valeur publiée.
+//  ⚠️ APRÈS PLUS DE HUIT SEMAINES D'ARRÊT, 1,1 SEULEMENT : les parts de Daniels sont des plafonds, pas des cibles. Un
+//  coureur qui reprend doucement (24 km quand 30 sont permis) ne doit pas y être poussé d'une semaine à l'autre.
+// ─────────────────────────────────────────────────────────────────────────────
+import { decaleJour } from "@/lib/streak/compute";
+import { etatDe, PEREMPTION_JOURS, type Douleur } from "@/lib/health/douleurs";
+import { AUCUNE_DOULEUR, douleursDeclarees } from "@/lib/coach/painZonesI18n";
+import type { RessentiDouleur } from "@/lib/health/douleursSeance";
+
+/** Hausse au plus, d'une semaine à l'autre, pendant le retour. */
+export const HAUSSE_RETOUR = 1.25;
+/** La même, après plus de 56 jours d'arrêt. */
+export const HAUSSE_RETOUR_TRES_LONG = 1.1;
+/** Les semaines réduites restent huit semaines dans la médiane : le retour dure autant après l'épisode. */
+export const RETOUR_JOURS = 56;
+/** Avec une douleur, le plan pose au moins 60 % de ce qu'il vise : une semaine courue vaut donc cette part de sa cible. */
+export const PART_POSEE_DOULEUR = 0.6;
+/** Avant une semaine de douleur, le plan n'a encore rien réduit : il n'y a rien à tenir. */
+export const DOULEUR_TENUE_APRES_JOURS = 7;
+/** Deux déclarations séparées d'une semaine au plus au-delà de leur durée font un seul épisode. */
+const ECART_EPISODE_JOURS = 7;
+
+const DATE = /^\d{4}-\d{2}-\d{2}/;
+const jourDe = (v: unknown) => (DATE.test(String(v ?? "")) ? String(v).slice(0, 10) : null);
+
+export type EpisodeDouleur = { debut: string; fin: string };
+
+/**
+ * Le dernier épisode de douleur : du premier jour déclaré au jour où la dernière cesse de compter (« c'est passé »,
+ * « Aucune douleur », ou quatorze jours), ou `null`. Des déclarations qui se suivent ne font qu'un épisode.
+ */
+export function dernierEpisodeDouleur(declarees: readonly Douleur[], ressentis: readonly RessentiDouleur[], aujourdhui: string): EpisodeDouleur | null {
+  const sansDouleur = ressentis.filter((r) => Array.isArray(r?.pain) && r.pain.includes(AUCUNE_DOULEUR)).map((r) => jourDe(r.date)).filter((d): d is string => d != null).sort();
+  const periodes: EpisodeDouleur[] = [];
+  const ajouter = (debut: string | null, fin: string | null) => { if (debut && debut <= aujourdhui) periodes.push({ debut, fin: fin && fin > debut ? fin : debut }); };
+  for (const d of declarees) {
+    const debut = jourDe(d?.date);
+    if (!debut) continue;
+    const expire = decaleJour(debut, PEREMPTION_JOURS), passee = etatDe(d) === "resolu" ? jourDe(d.majA) ?? debut : null;
+    ajouter(debut, passee && passee < expire ? passee : expire);
+  }
+  for (const r of ressentis) {
+    const debut = jourDe(r?.date);
+    if (!debut) continue;
+    const passees = Array.isArray(r.painPasse) ? r.painPasse.map(String) : [];
+    if (!douleursDeclarees(r.pain).some((z) => !passees.includes(z))) { if (douleursDeclarees(r.pain).length) ajouter(debut, debut); continue; }
+    const expire = decaleJour(debut, PEREMPTION_JOURS), levee = sansDouleur.find((d) => d > debut);
+    ajouter(debut, levee && levee < expire ? levee : expire);
+  }
+  periodes.sort((a, b) => b.fin.localeCompare(a.fin));
+  if (!periodes.length) return null;
+  const episode = { ...periodes[0] };
+  // Jusqu'à ce que plus rien ne s'y rattache : une période longue peut commencer avant une plus récente.
+  for (let change = true; change;) {
+    change = false;
+    for (const q of periodes) if (q.debut < episode.debut && q.fin >= decaleJour(episode.debut, -ECART_EPISODE_JOURS)) { episode.debut = q.debut; change = true; }
+  }
+  return episode;
+}
+
+/**
+ * Le volume visé au titre du retour, en km, ou 0 quand rien n'est à relever. Il ne dépasse JAMAIS le volume d'avant.
+ * @param avantKm       volume habituel d'avant l'épisode (0 = inconnu : rien n'est relevé)
+ * @param part          part permise du volume d'avant (échelle de Daniels après un arrêt, 1 sinon)
+ * @param semaineKm     les sept derniers jours pleins
+ * @param semaineAvantKm les sept jours d'avant
+ * @param hausse        hausse permise d'une semaine à l'autre (`HAUSSE_RETOUR` par défaut)
+ * @param douleurActive avec une douleur encore active, on TIENT le volume, on ne remonte pas
+ */
+export function volumeDeRetour(e: { avantKm: number; part?: number; semaineKm: number; semaineAvantKm: number; douleurActive?: boolean; hausse?: number }): number {
+  if (!(e.avantKm > 0)) return 0;
+  const permis = e.avantKm * (e.part ?? 1);
+  return e.douleurActive
+    ? Math.min(permis, e.semaineKm / PART_POSEE_DOULEUR)
+    : Math.min(permis, Math.max(e.semaineKm, e.semaineAvantKm) * (e.hausse ?? HAUSSE_RETOUR));
+}
