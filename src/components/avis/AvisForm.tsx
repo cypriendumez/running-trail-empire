@@ -139,7 +139,7 @@ export function AvisForm() {
           c'est ce micro-texte pâle en majuscules qui donnait l'air « gabarit ». */}
       <fieldset className="mt-7">
         <legend className="text-sm font-medium text-zinc-700">{t.note}</legend>
-        <div className="mt-2.5 flex items-center gap-4">
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <div className="flex items-center gap-1" onMouseLeave={() => setSurvol(null)}>
             {[1, 2, 3, 4, 5].map((n) => (
               <button

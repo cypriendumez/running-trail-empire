@@ -1999,7 +1999,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                       <div key={c.l} className="min-w-0 text-center">
                         {/* Jamais de retour à la ligne dans un chiffre : un « 1:00:00 » au centre
                             descend d'un cran plutôt que de chevaucher ses voisins. */}
-                        <div className={`whitespace-nowrap font-bold leading-none tabular-nums text-zinc-900 ${central ? (c.v.length > 5 ? "text-[28px]" : "text-[34px]") : "text-[22px]"}`}>
+                        <div className={`whitespace-nowrap font-bold leading-none tabular-nums text-zinc-900 ${central ? (c.v.length > 5 ? "text-[28px]" : "text-[34px]") : c.v.length > 6 ? "text-[18px] max-[374px]:text-[15px] md:text-[22px]" : "text-[22px]"}`}>
                           {c.v}{c.u && <span className="ml-0.5 text-[11px] font-semibold text-zinc-400">{c.u}</span>}
                         </div>
                         <div className="mt-1 truncate text-[11px] font-semibold text-zinc-500 first-letter:uppercase">{c.l}</div>
