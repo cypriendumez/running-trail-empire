@@ -191,6 +191,7 @@ const ECART_SORTIE_A_PART = 2;
  * longue des autres semaines). Un ultra de 66 km, couru une fois, levait la limite de 10 % pendant six semaines.
  * ⚠️ PAS LA MÉDIANE (relecture du 22/12/2026) : les semaines réduites d'une reprise la dominaient, et 30 km en trois sorties
  * restaient à 19 km dix semaines après une douleur.
+ * Limite connue : deux sorties très longues de taille proche ne s'écartent pas l'une l'autre.
  */
 export function longueHabituelleKm(courses: readonly { date: string; distance_km?: number | null }[], jour: string, semaines = 6): number {
   const t0 = Date.parse(`${jour}T12:00:00Z`), max = new Array<number>(semaines).fill(0);
