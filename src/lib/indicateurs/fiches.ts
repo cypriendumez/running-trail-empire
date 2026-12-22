@@ -6,6 +6,7 @@
  * annoncer un autre chiffre que la carte qui y mène. L'historique long (`historique`,
  * `vfc`) ne sert qu'aux graphiques. Aucun texte n'est inventé : tout découle des chiffres.
  */
+import { niveauFraicheur, TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
 import type { Lang } from "@/lib/i18n/translations";
 import { compteARebours } from "@/lib/i18n/compteARebours";
 import type { HRVData, Workout } from "@/types";
@@ -375,19 +376,35 @@ function charge(d: DonneesFiche): Fiche {
   const base: Fiche = { cle: "charge", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi,
     sources: ["Banister E. W. et al. — A systems model of training for athletic performance, Aust J Sports Med, 1975.", "Allen H. & Coggan A. — Training and Racing with a Power Meter (CTL / ATL / TSB)."] };
   if (!d.charge.length) return { ...base, vide: T.commun.vide };
-  const { ctl, atl, tsb, history, estimees } = computeLoad(d.charge, d.aujourdhui);
-  // Mêmes seuils que la carte (TaperingWidget).
-  const statut = tsb >= 10 ? { libelle: t.optimal, ton: "excellent" as Ton } : tsb >= 0 ? { libelle: t.montee, ton: "bon" as Ton }
-    : tsb >= -10 ? { libelle: t.equilibre, ton: "moyen" as Ton } : { libelle: t.surcharge, ton: "alerte" as Ton };
+  const { ctl, atl, tsb, history, estimees, ratio } = computeLoad(d.charge, d.aujourdhui);
+  // Mêmes seuils que la carte (TaperingWidget) et que le coach : `seuilsCharge.ts`.
+  const niveau = niveauFraicheur(tsb);
+  // Le coach peut alléger sur le ratio bien avant −25 : ni « équilibrée » ni « normal en préparation » dans ce cas.
+  const recente = ratio.eleve && ratio.fiable;
+  const statut = recente && niveau !== "haute" ? { libelle: t.recente, ton: "moyen" as Ton } : ({
+    frais: { libelle: t.optimal, ton: "excellent" }, montee: { libelle: t.montee, ton: "bon" }, equilibre: { libelle: t.equilibre, ton: "moyen" },
+    pleine: { libelle: t.pleine, ton: "moyen" }, haute: { libelle: t.haute, ton: "alerte" },
+  } satisfies Record<typeof niveau, { libelle: string; ton: Ton }>)[niveau];
   const course = d.objectif?.raceDate ?? d.plan?.race_date ?? null;
   const jours = course ? joursEntre(d.aujourdhui, course) : null;
   const dates = history.map((_, i) => dateMini(L, decale(d.aujourdhui, -(history.length - 1 - i))));
-  const conseils: string[] = [tsb < -10 ? t.conseilSurcharge : tsb < 0 ? t.conseilConstruction : t.conseilFrais];
-  if (jours != null && jours > 0 && jours <= 21) conseils.push(t.conseilCourse);
+  const affutage = jours != null && jours > 0 && jours <= 21;
+  const conseils: string[] = [];
+  // `qualiteExclue` = ne pas SUGGÉRER de séance dure (cadre de santé, course à moins de dix jours…). Le plan peut
+  // en contenir : on ne dit jamais qu'il n'y en a pas, seulement de le suivre. Même prudence sans assez de recul.
+  // « Le coach peut retirer une séance » se décide sur SES chiffres : la fraîcheur affichée, partie de zéro, passe
+  // sous −25 pendant six semaines chez un nouvel inscrit régulier à qui il ne retire rien.
+  const coachAllege = ratio.eleve || ratio.tsb < TSB_ALLEGE;
+  if (coachAllege && (ratio.fiable || niveau === "haute")) conseils.push(d.qualiteExclue ? t.conseilHauteSansQualite : t.conseilHaute);
+  else if (d.qualiteExclue || coachAllege || niveau === "haute") conseils.push(t.conseilSuisPlan);
+  else if (tsb >= 0) conseils.push(t.conseilFrais);
+  // À trois semaines d'une course, une fraîcheur basse n'est plus « normale en préparation » : on allège.
+  else if (!affutage) conseils.push(t.conseilConstruction);
+  if (affutage) conseils.push(t.conseilCourse);
   return {
     ...base,
     valeur: signe(L, Math.round(tsb)), statut,
-    verdict: t.verdict(signe(L, Math.round(tsb)), statut.libelle) + (jours != null && jours > 0 && jours <= 21 ? t.verdictCourse(jours, "+10 / +25") : ""),
+    verdict: t.verdict(signe(L, Math.round(tsb)), statut.libelle) + (affutage ? t.verdictCourse(jours, "+10 / +25") : ""),
     composantes: [
       { libelle: t.ctl, valeur: nb(L, Math.round(ctl)), ton: "neutre", detail: t.dCtl },
       { libelle: t.atl, valeur: nb(L, Math.round(atl)), ton: "neutre", detail: t.dAtl },
@@ -400,8 +417,8 @@ function charge(d: DonneesFiche): Fiche {
         { libelle: t.atl, couleur: "#ea580c", points: history.map((h, i) => ({ date: dates[i], valeur: Math.round(h.atl * 10) / 10 })) },
       ],
     },
-    calcul: [t.cEwma, t.cTsb(nb(L, Math.round(ctl)), nb(L, Math.round(atl)), signe(L, Math.round(tsb))), ...(estimees ? [t.cEstimees(estimees)] : [])],
-    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["excellent", "bon", "moyen", "alerte"], tsb >= 10 ? 0 : tsb >= 0 ? 1 : tsb >= -10 ? 2 : 3) },
+    calcul: [t.cEwma, t.cTsb(nb(L, Math.round(ctl)), nb(L, Math.round(atl)), signe(L, Math.round(tsb))), ...(recente ? [t.cRatio(nb(L, ratio.valeur, 2))] : []), ...(estimees ? [t.cEstimees(estimees)] : [])],
+    reperes: { titre: T.commun.reperes, lignes: reperesActifs(t.reperes, ["excellent", "bon", "moyen", "moyen", "alerte"], ["frais", "montee", "equilibre", "pleine", "haute"].indexOf(niveau)) },
     conseils,
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }],
   };

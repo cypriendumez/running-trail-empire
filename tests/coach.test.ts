@@ -10,6 +10,7 @@
  *
  *   npx tsx tests/coach.test.ts
  */
+import { TSB_ALLEGE } from "../src/lib/coach/seuilsCharge";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 import { isRun, sportOf, impactOf, roleOf } from "../src/lib/intervals/sport";
@@ -1356,8 +1357,8 @@ test("invites de l'IA et page d'accueil : le ratio aigu:chronique n'est jamais l
 
 test("cours : la fiche TSB donne le vrai seuil du coach, la fiche repos ne menace plus d'une blessure (22/12/2026)", () => {
   // La fiche disait « entre −10 et −30, normal » alors que le budget de qualité retire une séance dure dès −25.
-  const seuil = (readFileSync("src/lib/coach/qualityBudget.ts", "utf8").match(/^\s*const acrHigh = .*tsbLow = i\.tsb < -(\d+);/m) ?? [])[1];
-  assert.ok(seuil, "prémisse : le seuil de TSB du budget de qualité n'est plus lisible");
+  assert.match(readFileSync("src/lib/coach/qualityBudget.ts", "utf8"), /^\s*const acrHigh = .*tsbLow = i\.tsb < TSB_ALLEGE;/m, "le budget de qualité ne lit plus le seuil partagé");
+  const seuil = String(-TSB_ALLEGE);
   // Textes figés au mot près, exprès : la fiche et le quiz décrivent `tsbLow` et `bodySaysFresh`, toute retouche se compare au code.
   const TSB: Record<string, [string, string, string]> = {
     fr: [`entre −10 et −${seuil} =`, `sous −${seuil} = ta charge récente dépasse nettement ta charge de fond : le coach peut retirer une séance dure, sauf si ta VFC est nettement au-dessus de ta base, que tu dors bien et que tu ne signales aucune douleur.`, `Entre −10 et −${seuil}, c'est une charge normale en préparation ; plus bas, le coach peut retirer une séance dure.`],
