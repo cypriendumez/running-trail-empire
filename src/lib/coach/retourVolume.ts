@@ -41,6 +41,16 @@ export const DOULEUR_TENUE_APRES_JOURS = 7;
 /** Deux déclarations séparées d'une semaine au plus au-delà de leur durée font un seul épisode. */
 const ECART_EPISODE_JOURS = 7;
 
+/**
+ * LES ZONES OÙ L'OS PEUT ÊTRE EN CAUSE : tibia, pied, talon, cheville, hanche (22/12/2026, avis du directeur scientifique).
+ * On n'y TIENT jamais le volume malgré la douleur, avec ou sans niveau : après une lésion osseuse, les reprises publiées
+ * demandent de courir sans douleur (George 2024), et l'essai sur la périostite n'avance pas à partir de 4 sur 10
+ * (PMC3352296). Pour la cheville et la hanche, c'est un choix de prudence de Pacevo. Lu sur le LIBELLÉ, dans les cinq
+ * langues : la clé enregistrée ne suffit pas, `dos:shinL` est le MOLLET et `dos:ankleL` le tendon d'Achille.
+ */
+const ZONE_OSSEUSE = /(^|[^\p{L}])(tibia|périoste|shin|schienbein|espinilla|canela|pied|foot|fuß|pie|pé|talon|heel|ferse|talón|calcanhar|cheville|ankle|knöchel|tobillo|tornozelo|hanche|hip|hüfte|cadera|anca)(?=$|[^\p{L}])/iu;
+export const zoneSansTenue = (douleur: string) => ZONE_OSSEUSE.test(douleur);
+
 const DATE = /^\d{4}-\d{2}-\d{2}/;
 const jourDe = (v: unknown) => (DATE.test(String(v ?? "")) ? String(v).slice(0, 10) : null);
 

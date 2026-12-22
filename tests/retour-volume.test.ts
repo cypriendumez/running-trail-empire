@@ -6,11 +6,13 @@
  * semaine. Le vrai coach tourne donc EN BOUCLE : le plan se bâtit le matin, le coureur simulé le suit sept jours.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildWeekPlan } from "../src/lib/ai/autoPlan";
 import { kmPrevu } from "../src/lib/coach/prevuRealise";
 import { buildAthleteContext } from "../src/lib/ai/coachContext";
 import { longueHabituelleKm, partLongueSelonSorties } from "../src/lib/running/volume";
-import { dernierEpisodeDouleur, volumeDeRetour } from "../src/lib/coach/retourVolume";
+import { kmPoses } from "../src/lib/coach/consignesPlan";
+import { dernierEpisodeDouleur, volumeDeRetour, zoneSansTenue } from "../src/lib/coach/retourVolume";
 import { aujourdhui, FUSEAU_DEFAUT, instantDuJour } from "../src/lib/time/fuseau";
 
 let ok = 0, ko = 0;
@@ -62,7 +64,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
 const plusJ = (j: string, n: number) => { const d = new VraieDate(`${j}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
 
-type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; ultra?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number };
+type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; ultra?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number; voir?: (ctx: Awaited<ReturnType<typeof buildAthleteContext>>, plan: ReturnType<typeof buildWeekPlan>) => void };
 const CINQ = { semaine: [16, 0, 10, 12, 0, 10, 8], sorties: 5 }; // du dimanche au samedi : 56 km
 const TROIS = { semaine: [14, 0, 8, 0, 8, 0, 0], sorties: 3 }; // 30 km
 
@@ -91,6 +93,7 @@ async function enBoucle(c: Cas): Promise<number[]> {
         notifications: [...maux, ...course], hrv_data: [], sleep_data: [], shoes: [], weight_logs: [], workouts: faites,
       }), "u");
       dernier = { vise: ctx.volume.targetKm, longue: ctx.volume.longRunKm, couru: faites.filter((w) => String(w.date) >= plusJ(d, -7)).reduce((t, w) => t + Number(w.distance_km), 0) };
+      c.voir?.(ctx, buildWeekPlan(ctx, instantDuJour(d)));
       let total = 0;
       for (const p of buildWeekPlan(ctx, instantDuJour(d))) {
         if (/Repos|Renfo|Vélo/i.test(p.type)) continue;
@@ -231,6 +234,55 @@ async function main() {
     assert.equal(volumeDeRetour({ avantKm: 50, semaineKm: 48, semaineAvantKm: 40 }), 50);
     assert.equal(volumeDeRetour({ avantKm: 50, semaineKm: 20, semaineAvantKm: 24 }), 30);
     assert.equal(volumeDeRetour({ avantKm: 50, semaineKm: 0, semaineAvantKm: 40, douleurActive: true }), 0, "un coureur qui s'est arrêté est poussé à courir avec sa douleur");
+  });
+  // ── TIBIA, ZONES OSSEUSES ET RETOUR À 90 % DU PLAN (22/12/2026) ──
+  const TIBIA = { injury_zones: ["tibia"] };
+  const QUATRE = { semaine: [14, 0, 8, 0, 10, 0, 8], sorties: 4 };
+  const departs = [0, 1, 2, 3, 4, 5, 6];
+  await test("antécédent au tibia : +5 % par semaine au plus, contre +10 % sans antécédent", async () => {
+    for (const debut of departs) {
+      const vise = async (profil: Ligne) => { await enBoucle({ ...CINQ, semaines: 1, profil, debut }); return dernier.vise; };
+      const tibia = await vise(TIBIA), libre = await vise({});
+      assert.ok(tibia <= 59 && libre >= 61, `J${debut} : tibia ${tibia} km, libre ${libre} km pour 56 courus`);
+    }
+  });
+  await test("tibia ou fracture de fatigue : dix jours d'arrêt à trois sorties ne bloquent plus à 19 km sur 30", async () => {
+    for (const profil of [TIBIA, FRACTURE]) for (const suivi of [1, 0.9]) for (const debut of [0, 3, 6]) {
+      const km = await enBoucle({ ...TROIS, semaines: 10, arret: 10, profil, suivi, debut });
+      assert.ok(Math.max(...km) >= 28, `${JSON.stringify(profil)} ${suivi} J${debut} : ${km.join()}`);
+    }
+  });
+  await test("un antécédent au tibia ne fait pas fondre le volume pour une douleur au mollet ; la fracture, si", async () => {
+    const libre = await enBoucle({ ...TROIS, semaines: 4, douleur: 28 }), tibia = await enBoucle({ ...TROIS, semaines: 4, douleur: 28, profil: TIBIA });
+    assert.ok(tibia[3] >= libre[3] - 1, `tibia ${tibia.join()}, libre ${libre.join()}`);
+    const fracture = await enBoucle({ ...TROIS, semaines: 4, douleur: 28, profil: FRACTURE });
+    assert.ok(fracture[3] < libre[3], `la fracture de fatigue tient le volume : ${fracture.join()}`);
+  });
+  await test("zones où l'os peut être en cause : reconnues dans les cinq langues, le mollet et l'Achille à part", () => {
+    for (const z of ["Tibia (périoste)", "Tibia gauche (3/10)", "Pied / cheville", "Hanche", "Cheville droite", "Talon gauche", "Left shin", "Right ankle", "Left hip / groin", "Left heel", "Linkes Schienbein", "Linker Knöchel", "Linker Fuß", "Linke Hüfte / Leiste", "Linke Ferse", "Espinilla izquierda", "Tobillo izquierdo", "Pie izquierdo", "Cadera / ingle izquierda", "Talón izquierdo", "Canela esquerda", "Tornozelo esquerdo", "Pé esquerdo", "Anca / virilha esquerda", "Calcanhar esquerdo"]) assert.equal(zoneSansTenue(z), true, z);
+    for (const z of ["Mollet gauche (5/10)", "Genou", "Tendon d'Achille", "Cuisse", "Ischio-jambier", "Dos / bas du dos", "Musculaire", "Articulaire", "Fessier gauche", "Left calf", "Left Achilles tendon", "Linke Wade", "Gemelo izquierdo", "Glúteo esquerdo", "Tendão de Aquiles esquerdo"]) assert.equal(zoneSansTenue(z), false, z);
+  });
+  await test("douleur au tibia : le volume baisse encore ; au mollet, il tient", async () => {
+    const tibia = await enBoucle({ ...TROIS, semaines: 4, douleur: 28, auRessenti: true }), mollet = await enBoucle({ ...TROIS, semaines: 4, douleur: 28 });
+    assert.ok(tibia[3] < mollet[3], `tibia ${tibia.join()}, mollet ${mollet.join()}`);
+  });
+  await test("quatre semaines de douleur, puis 90 % du plan : le volume revient, de deux à cinq sorties", async () => {
+    for (const [nom, base, but] of [["2 sorties", { semaine: [14, 0, 0, 10, 0, 0, 0], sorties: 2 }, 20], ["3 sorties", TROIS, 27], ["4 sorties", QUATRE, 34], ["5 sorties", CINQ, 48]] as const)
+      for (const debut of departs) {
+        const km = await enBoucle({ ...base, semaine: [...base.semaine], semaines: 12, douleur: 28, suivi: 0.9, debut });
+        assert.ok(Math.max(...km) >= but, `${nom} J${debut} : ${km.join()}`);
+      }
+  });
+  await test("petite semaine du retour : footings seulement, et le motif le dit", async () => {
+    const vus: { dure: boolean; motif: string }[] = [];
+    await enBoucle({ ...QUATRE, semaines: 6, douleur: 28, suivi: 0.9, debut: 1, voir: (ctx, plan) => vus.push({ dure: plan.some((p) => /VMA|Seuil|Spé|Côtes/.test(p.type)), motif: JSON.stringify(ctx) }) });
+    assert.equal(vus[4].dure, false); assert.match(vus[4].motif, /retour vers ton volume d'avant : footings seulement/);
+  });
+  await test("cible affichée avec une douleur : ce que le plan pose", () => {
+    const jour = (type: string, plus: object) => ({ date: "2027-03-01", type, tags: [], detail: "", ...plus }) as never;
+    assert.equal(kmPoses([jour("Endurance", { tags: ["6 km"] }), jour("Récup", { detail: "Corps : 30 min" }), jour("Repos", {})], "6'00"), 11);
+    assert.equal(kmPoses([jour("Endurance", { tags: ["6 km"] }), jour("Seuil", {})], "6'00"), null, "une séance sans mesure vaut zéro");
+    assert.match(readFileSync("src/lib/ai/autoCoach.ts", "utf8"), /targetKm: ctx\.effetsDouleur \? Math\.min\(ctx\.volume\.targetKm, kmPoses\(week,/);
   });
   console.log(`\n${ok} passé(s), ${ko} échec(s)`);
   if (ko) process.exit(1);

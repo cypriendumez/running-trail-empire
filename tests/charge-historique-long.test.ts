@@ -347,6 +347,9 @@ async function main() {
     const pente = async (profil: Ligne) => { const r = (await contexte(activites((a) => (a % 7 < 5 ? 1 : 0)), { profil, notifications: [course] })).macroPlan.map((s) => s.volumeKm); return Math.max(...r.slice(0, 7)) / r[0]; };
     const libre = await pente({}), limite = await pente({ injury_zones: ["fracture_fatigue"] });
     assert.ok(limite < libre, `limité à 5 % : ×${limite.toFixed(2)}, sans limite : ×${libre.toFixed(2)}`);
+    const route = (await contexte(activites((a) => (a % 7 < 5 ? 1 : 0)), { profil: { injury_zones: ["fracture_fatigue"] }, notifications: [course] })).macroPlan.map((s) => s.volumeKm);
+    route.slice(0, 7).forEach((v, i) => assert.ok(v <= Math.round(route[0] * (1 + 0.05 * i)) + 1, `semaine ${i + 1} : ${route.join()}`));
+    if (process.env.VOIR) console.log(route.join());
     assert.match((await contexte(activites(() => 1), { profil: { injury_zones: ["fracture_fatigue"] } })).text, /\+5 % de charge\/volume maximum par semaine/);
     assert.match((await contexte(activites(() => 1))).text, /\+10 % de charge\/volume maximum par semaine/);
   });
@@ -359,6 +362,13 @@ async function main() {
     // La fiche passe par la même lecture que la carte.
     const page = readFileSync("src/components/dashboard/BentoDashboard.tsx", "utf8"), fiches = readFileSync("src/lib/indicateurs/fiches.ts", "utf8");
     assert.equal((page.match(/, volumeLu\)/g) ?? []).length, 2); assert.equal((fiches.match(/, volumeLuDe\(d\)\)/g) ?? []).length, 3);
+  });
+  await test("montre reliée depuis moins de quatre semaines : une charge inconnue n'est pas un feu rouge", async () => {
+    const jours = (n: number) => activites((a) => (a < n ? 1 : 0), () => 90);
+    const nouveau = await contexte(jours(14)), ancien = await contexte([...jours(7), ...activites((a) => (a > 90 && a < 200 ? 1 : 0))]);
+    const charge = computeLoad(jours(14) as never, JOUR as never); assert.ok(charge.ratio.valeur > 1.8 || charge.tsb < -30, `prémisse : ratio ${charge.ratio.valeur}, fraîcheur ${charge.tsb}`);
+    assert.notEqual(nouveau.readiness.level, "rouge");
+    assert.equal(ancien.readiness.level, "rouge", "la vraie hausse après une coupure n'est plus rouge");
   });
 }
 main().then(() => { console.log(`\n${ok} passé(s), ${ko} échec(s)`); if (ko) process.exit(1); });

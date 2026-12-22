@@ -73,7 +73,7 @@ export const METHODE: Record<Lang, PageMethode> = {
       { id: "semaine", titre: "Comment ta semaine est construite", paras: ["Le moteur pose d'abord ta course s'il y en a une, puis la sortie longue, les jours de repos, les séances de qualité, les footings et le renforcement. Ses règles :"],
         points: [
           "ton volume de référence est la médiane de tes semaines réellement courues (fenêtres de 7 jours sur 8 semaines, dès 3 semaines courues), pas une moyenne qu'une coupure écraserait ;",
-          "le volume monte de 10 % par semaine au plus (5 % la première année de course ou après une fracture de fatigue), moins si ta charge monte déjà vite ;",
+          "le volume monte de 10 % par semaine au plus (5 % la première année de course, après une fracture de fatigue ou avec un antécédent au tibia ; c'est un choix de prudence), moins si ta charge monte déjà vite ;",
           "une semaine sur quatre est allégée de 20 %, et l'affûtage avant une course dépend de sa distance ;",
           "avec un objectif de course, la sortie longue se déduit de la distance visée et monte de 2 km par semaine au plus depuis ta plus longue sortie réelle ; elle ne dépasse pas la moitié de ton volume, sauf si tu cours déjà plus long ;",
           "jusqu'à 1, 2 ou 3 séances de qualité selon le nombre de sorties par semaine (moins si la fatigue, le volume ou l'affûtage l'imposent), séparées de 48 à 96 heures selon ton âge, y compris par rapport à ta dernière séance dure déjà courue.",
@@ -138,7 +138,7 @@ export const METHODE: Record<Lang, PageMethode> = {
       { id: "semaine", titre: "How your week is built", paras: ["The engine first places your race if there is one, then the long run, rest days, quality sessions, easy runs and strength work. Its rules:"],
         points: [
           "your reference volume is the median of the weeks you actually ran (7-day windows over 8 weeks, from 3 weeks run), not an average that a break would crush;",
-          "volume rises by 10% a week at most (5% in your first year of running or after a stress fracture), less if your load is already rising fast;",
+          "volume rises by 10% a week at most (5% in your first year of running, after a stress fracture or with past shin problems; a cautious choice), less if your load is already rising fast;",
           "one week in four is lightened by 20%, and the taper before a race depends on its distance;",
           "with a race goal, the long run is derived from the target distance and grows by 2 km a week at most from your longest real run; it does not exceed half your volume, unless you already run longer;",
           "up to 1, 2 or 3 quality sessions depending on how many runs you do a week (fewer if fatigue, volume or the taper require it), 48 to 96 hours apart depending on your age, including from your last hard session already run.",
@@ -203,7 +203,7 @@ export const METHODE: Record<Lang, PageMethode> = {
       { id: "semaine", titre: "So wird deine Woche aufgebaut", paras: ["Die Engine setzt zuerst deinen Wettkampf, falls es einen gibt, dann den langen Lauf, Ruhetage, Qualitätseinheiten, lockere Läufe und Krafttraining. Ihre Regeln:"],
         points: [
           "dein Referenzumfang ist der Median deiner tatsächlich gelaufenen Wochen (7-Tage-Fenster über 8 Wochen, ab 3 gelaufenen Wochen), kein Durchschnitt, den eine Pause zerdrückt;",
-          "der Umfang steigt höchstens um 10 % pro Woche (5 % im ersten Laufjahr oder nach einer Ermüdungsfraktur), weniger, wenn deine Belastung schon schnell steigt;",
+          "der Umfang steigt höchstens um 10 % pro Woche (5 % im ersten Laufjahr, nach einer Ermüdungsfraktur oder bei früheren Schienbeinproblemen; eine vorsichtige Wahl), weniger, wenn deine Belastung schon schnell steigt;",
           "jede vierte Woche wird um 20 % erleichtert, und das Tapering vor einem Wettkampf hängt von dessen Distanz ab;",
           "mit einem Wettkampfziel leitet sich der lange Lauf aus der Zieldistanz ab und wächst höchstens um 2 km pro Woche ab deinem längsten echten Lauf; er übersteigt nicht die Hälfte deines Umfangs, außer du läufst schon länger;",
           "bis zu 1, 2 oder 3 Qualitätseinheiten je nach Anzahl deiner Läufe pro Woche (weniger, wenn Ermüdung, Umfang oder Tapering es verlangen), je nach Alter 48 bis 96 Stunden auseinander, auch zur letzten bereits gelaufenen harten Einheit.",
@@ -268,7 +268,7 @@ export const METHODE: Record<Lang, PageMethode> = {
       { id: "semaine", titre: "Cómo se construye tu semana", paras: ["El motor coloca primero tu carrera si la hay, luego la tirada larga, los días de descanso, las sesiones de calidad, los rodajes y la fuerza. Sus reglas:"],
         points: [
           "tu volumen de referencia es la mediana de las semanas que realmente corriste (ventanas de 7 días en 8 semanas, desde 3 semanas corridas), no una media que un parón aplastaría;",
-          "el volumen sube un 10 % por semana como máximo (5 % el primer año de carrera o tras una fractura por estrés), menos si tu carga ya sube rápido;",
+          "el volumen sube un 10 % por semana como máximo (5 % el primer año de carrera, tras una fractura por estrés o con antecedentes en la tibia; es una elección prudente), menos si tu carga ya sube rápido;",
           "una semana de cada cuatro se aligera un 20 %, y la puesta a punto antes de una carrera depende de su distancia;",
           "con un objetivo de carrera, la tirada larga se deduce de la distancia objetivo y sube 2 km por semana como máximo desde tu tirada real más larga; no supera la mitad de tu volumen, salvo si ya corres más largo;",
           "hasta 1, 2 o 3 sesiones de calidad según tus salidas por semana (menos si la fatiga, el volumen o la puesta a punto lo imponen), separadas de 48 a 96 horas según tu edad, también respecto a tu última sesión dura ya corrida.",
@@ -333,7 +333,7 @@ export const METHODE: Record<Lang, PageMethode> = {
       { id: "semaine", titre: "Como a tua semana é construída", paras: ["O motor coloca primeiro a tua prova, se houver, depois o treino longo, os dias de descanso, os treinos de qualidade, as corridas fáceis e o reforço. As suas regras:"],
         points: [
           "o teu volume de referência é a mediana das semanas que realmente correste (janelas de 7 dias em 8 semanas, a partir de 3 semanas corridas), não uma média que uma paragem esmagaria;",
-          "o volume sobe no máximo 10 % por semana (5 % no primeiro ano de corrida ou após uma fratura de stress), menos se a tua carga já estiver a subir depressa;",
+          "o volume sobe no máximo 10 % por semana (5 % no primeiro ano de corrida, após uma fratura de stress ou com antecedentes na tíbia; é uma escolha de prudência), menos se a tua carga já estiver a subir depressa;",
           "uma semana em cada quatro é aliviada em 20 %, e o afinamento antes de uma prova depende da distância;",
           "com um objetivo de prova, o treino longo deduz-se da distância visada e sobe no máximo 2 km por semana a partir do teu treino real mais longo; não passa de metade do teu volume, a não ser que já corras mais longo;",
           "até 1, 2 ou 3 treinos de qualidade conforme as corridas por semana (menos se o cansaço, o volume ou o afinamento o impuserem), separados de 48 a 96 horas conforme a idade, também em relação ao teu último treino duro já corrido.",
