@@ -476,3 +476,9 @@ export const CH_T: Record<string, Record<string, [string, string]>> = {
     m_days20: ["Regularidade de ferro", "Corre em 20 dias diferentes este mês"],
   },
 };
+
+/** Le palier dans la langue de l'athlète : « silver » s'affichait « Silver » en français (22/12/2026). */
+export const nomLigue = (l: string | null | undefined, lang: string): string | null => {
+  if (!l) return null;
+  return (LX[lang] ?? LX.fr)[`tier.${l.toLowerCase()}`] ?? l.charAt(0).toUpperCase() + l.slice(1);
+};

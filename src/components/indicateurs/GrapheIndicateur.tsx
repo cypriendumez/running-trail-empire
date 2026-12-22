@@ -28,7 +28,7 @@ function graduations(min: number, max: number, n = 4): number[] {
   const p = 10 ** Math.floor(Math.log10(brut));
   const pas = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= brut) ?? brut;
   const out: number[] = [];
-  for (let v = Math.ceil(min / pas) * pas; v <= max + 1e-9; v += pas) out.push(Math.round(v * 100) / 100);
+  for (let v = Math.ceil(min / pas) * pas; v <= max + 1e-9; v += pas) out.push(Math.round(v * 100) / 100 || 0); // `|| 0` : jamais « -0 » sur l'axe
   return out;
 }
 
@@ -85,7 +85,6 @@ export function GrapheIndicateur({ g, lang }: { g: Graphe; lang: string }) {
         {g.repere && (
           <g>
             <line x1={M.gauche} x2={L - M.droite} y1={echY(g.repere.valeur)} y2={echY(g.repere.valeur)} stroke="#a1a1aa" strokeDasharray="4 4" strokeWidth={1.2} />
-            <text x={L - M.droite} y={echY(g.repere.valeur) - 6} textAnchor="end" paintOrder="stroke" stroke="#fff" strokeWidth={4} strokeLinejoin="round" className="fill-zinc-500 text-[10px] font-semibold">{g.repere.libelle} · {fmt(g.repere.valeur)}</text>
           </g>
         )}
         {g.lignes.map((ligne, li) => {
@@ -106,6 +105,10 @@ export function GrapheIndicateur({ g, lang }: { g: Graphe; lang: string }) {
             </g>
           );
         })}
+        {/* L'étiquette APRÈS les barres : dessinée avant, elle disparaissait dessous (22/12/2026). */}
+        {g.repere && (
+          <text x={L - M.droite} y={echY(g.repere.valeur) - 6} textAnchor="end" paintOrder="stroke" stroke="#fff" strokeWidth={4} strokeLinejoin="round" className="fill-zinc-500 text-[10px] font-semibold">{g.repere.libelle} · {fmt(g.repere.valeur)}</text>
+        )}
         {dates.map((dt, i) => (i % pasEtiquettes === 0 || i === n - 1) && (
           <text key={i} x={xs[i]} y={H - 8} textAnchor="middle" className="fill-zinc-400 text-[10px] tabular-nums">{dt}</text>
         ))}

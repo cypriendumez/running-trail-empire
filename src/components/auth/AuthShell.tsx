@@ -7,6 +7,9 @@ import { Wordmark } from "@/components/brand/Wordmark";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { AUTH } from "@/components/auth/authI18n";
 import { CHIFFRES_AUTH, chiffreAffiche } from "@/lib/brand/stats";
+import { useCoursesAVenir } from "@/components/auth/CoursesAVenir";
+import { fmtNombre } from "@/lib/i18n/nombres";
+import { CHROME } from "@/components/layout/chromeI18n";
 
 /**
  * COURBES DE NIVEAU — le motif du panneau de gauche.
@@ -38,6 +41,13 @@ const COURBES = Array.from({ length: 17 }, (_, i) => {
 export function AuthShell({ children }: { children: ReactNode }) {
   const { lang } = useT();
   const s = (AUTH[lang] ?? AUTH.fr).shell;
+  const f = (CHROME[lang] ?? CHROME.fr).footer;
+  // Compté en base (cache d'un jour) : absent si la lecture a échoué, jamais une valeur de repli.
+  const courses = useCoursesAVenir();
+  const chiffres = [
+    ...(courses != null ? [{ valeur: fmtNombre(courses, lang, 0), nom: s.courses }] : []),
+    ...CHIFFRES_AUTH.map((valeur, i) => ({ valeur: chiffreAffiche(valeur, lang), nom: s.stats[i] })),
+  ];
   return (
     <div className="min-h-screen bg-white lg:grid lg:grid-cols-2">
       {/* ── Panneau de marque ────────────────────────────────────────────── */}
@@ -79,10 +89,10 @@ export function AuthShell({ children }: { children: ReactNode }) {
               viennent désormais de `lib/brand/stats`, partagé avec l'accueil, et chacune
               se recompte. */}
           <div className="mt-10 flex gap-10 border-t border-white/10 pt-7">
-            {CHIFFRES_AUTH.map((valeur, i) => (
-              <div key={s.stats[i]}>
-                <div className="text-2xl font-semibold tabular-nums text-white">{chiffreAffiche(valeur, lang)}</div>
-                <div className="mt-1 text-xs leading-tight text-white/45">{s.stats[i]}</div>
+            {chiffres.map((c) => (
+              <div key={c.nom}>
+                <div className="text-2xl font-semibold tabular-nums text-white">{c.valeur}</div>
+                <div className="mt-1 text-xs leading-tight text-white/60">{c.nom}</div>
               </div>
             ))}
           </div>
@@ -93,7 +103,15 @@ export function AuthShell({ children }: { children: ReactNode }) {
 
       {/* ── Formulaire ───────────────────────────────────────────────────── */}
       <div className="flex min-h-screen items-center justify-center px-6 py-12 lg:min-h-0">
-        <div className="w-full max-w-md">{children}</div>
+        <div className="w-full max-w-md">
+          {children}
+          {/* Les trois liens légaux, sur chaque page de compte (22/12/2026) : la connexion n'en portait aucun. */}
+          <nav className="mt-10 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-zinc-500">
+            <Link href="/mentions-legales" className="hover:text-zinc-900">{f.legal}</Link>
+            <Link href="/confidentialite" className="hover:text-zinc-900">{f.privacy}</Link>
+            <Link href="/terms" className="hover:text-zinc-900">{f.cgu}</Link>
+          </nav>
+        </div>
       </div>
     </div>
   );

@@ -29,6 +29,7 @@ import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { FeuilleInvitation } from "./FeuilleInvitation";
 import { BoutonSuivre } from "./BoutonSuivre";
 import { PROFIL_I18N, type ProfilDict } from "./profilI18n";
+import { nomLigue } from "@/components/gamification/leaguesI18n";
 
 export type Athlete = { id: string; full_name?: string | null; avatar_url?: string | null; league?: string | null; discipline_score?: number | null; following: boolean; etat?: EtatSuivi };
 
@@ -37,7 +38,6 @@ export type Athlete = { id: string; full_name?: string | null; avatar_url?: stri
 export type Moi = { id: string; nom: string | null; avatar?: string | null; abonnes?: number | null; abonnements?: number | null; prive?: boolean; jeton?: string | null };
 
 const etatDe = (a: Athlete): EtatSuivi => a.etat ?? (a.following ? "suivi" : "aucun");
-const ligue = (l?: string | null) => (l ? l.charAt(0).toUpperCase() + l.slice(1) : null);
 
 const T: Record<string, Record<string, string>> = {
   fr: {
@@ -361,7 +361,7 @@ export function AjouterAmis({ moi }: { moi: Moi }) {
 
 /** Une carte d'athlète : sa photo et son nom ouvrent son profil ; le bouton suit. */
 function CarteAthlete({ a, p }: { a: Athlete; p: ProfilDict }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   return (
     <div className="flex flex-col items-center rounded-2xl border border-zinc-200/80 bg-white p-4 text-center transition-colors hover:border-zinc-300 sm:p-5">
       <Link href={cheminProfil(a.id)} className="group flex w-full flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
@@ -370,7 +370,7 @@ function CarteAthlete({ a, p }: { a: Athlete; p: ProfilDict }) {
         {/* La ligue et le score SEULEMENT s'ils existent : un « Ligue —, score 0 » ferait
             passer un compte neuf pour un compte à l'abandon. */}
         <span className="mt-1 min-h-[1rem] text-xs text-zinc-500">
-          {[ligue(a.league), (a.discipline_score ?? 0) > 0 ? t("club.discipline", { n: a.discipline_score ?? 0 }) : null].filter(Boolean).join(" · ")}
+          {[nomLigue(a.league, lang), (a.discipline_score ?? 0) > 0 ? t("club.discipline", { n: a.discipline_score ?? 0 }) : null].filter(Boolean).join(" · ")}
         </span>
       </Link>
       <div className="mt-3 w-full"><BoutonSuivre id={a.id} etat={etatDe(a)} /></div>

@@ -138,12 +138,15 @@ const FC_MIN = 80;
 const FC_MAX = 220;
 
 // Zones de fréquence cardiaque (% de la FC max) — noms traduits au rendu (clés hz.*).
+// ⚠️ LES MÊMES BORNES QUE LES COURS (22/12/2026). Elles valaient 50/60/70/80/90 % : l'écran
+//    annonçait « Z2 127–148 » pendant que les Cours disaient 148–170 et que la voix guidait
+//    vers 156–166. Trois réponses pour une seule question. `tests/crash-22-12.test.ts` compare.
 const HR_ZONES = [
-  { z: 1, lo: 0.50, hi: 0.60 },
-  { z: 2, lo: 0.60, hi: 0.70 },
-  { z: 3, lo: 0.70, hi: 0.80 },
-  { z: 4, lo: 0.80, hi: 0.90 },
-  { z: 5, lo: 0.90, hi: 1.00 },
+  { z: 1, lo: 0.60, hi: 0.70 },
+  { z: 2, lo: 0.70, hi: 0.80 },
+  { z: 3, lo: 0.80, hi: 0.87 },
+  { z: 4, lo: 0.87, hi: 0.92 },
+  { z: 5, lo: 0.92, hi: 1.00 },
 ];
 
 /**
@@ -969,6 +972,14 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   }
 
   // ── Séance FC guidée EN DIRECT (durée + zone cible) — annonces vocales, capteur optionnel ──
+  /** La fenêtre cardiaque RÉELLEMENT guidée pour une zone : l'écran et la voix lisent la même. */
+  const cibleDeZone = (zone: number) => {
+    const intensite = (["recup", "endurance", "tempo", "seuil", "vma"] as const)[Math.min(4, Math.max(0, zone - 1))];
+    // L'endurance suit ce que l'athlète fait VRAIMENT quand il court plus facile que
+    // la théorie — jamais l'inverse, sinon on validerait des footings trop rapides.
+    return intensite === "endurance" ? cibleEndurance(refsFc, fcFootings) : plageFc(intensite, refsFc);
+  };
+
   function startHrSession() {
     if (intervalRef.current !== null) return;
     // Sans FC max, une zone n'a pas de battements : on bascule en libre au lieu d'inventer.
@@ -984,10 +995,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     setElapsed(0); setCurrentKm(0); setCurrentPace(0); setPredictedFinish(0); setPaused(false);
     // Une zone de 10 points de % FC max fait ~21 bpm de large : « reste entre 114 et
     // 133 » ne cible rien. On donne une fenêtre de 10 bpm, ancrée sur ses mesures.
-    const intensite = (["recup", "endurance", "tempo", "seuil", "vma"] as const)[Math.min(4, Math.max(0, hrZone - 1))];
-    // L'endurance suit ce que l'athlète fait VRAIMENT quand il court plus facile que
-    // la théorie — jamais l'inverse, sinon on validerait des footings trop rapides.
-    const cible = intensite === "endurance" ? cibleEndurance(refsFc, fcFootings) : plageFc(intensite, refsFc);
+    const cible = cibleDeZone(hrZone);
     const z = HR_ZONES[hrZone - 1];
     // ⚠️ EN LIBRE, C'EST L'ATHLÈTE QUI DONNE LA FOURCHETTE : ni zone, ni théorie.
     const fcMax = refsFc.max ?? 0; // non nul ici : sans FC max, on est passé en libre plus haut
@@ -1409,6 +1417,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // déclarée, ni seuil, ni âge), les zones n'ont PAS de chiffre, et la séance cardiaque
   // passe en mode libre : c'est l'athlète qui donne sa fourchette.
   const maxHr: number | null = refsFc.max;
+  // La cible AFFICHÉE est celle que la voix fait tenir, pas la largeur de la zone (22/12/2026).
+  const cibleFc = cibleDeZone(hrZone);
+  const cibleTexte = cibleFc ? `${cibleFc.lo}–${cibleFc.hi}` : "—";
   const bpmZone = (z: { lo: number; hi: number }) => (maxHr != null ? `${Math.round(maxHr * z.lo)}–${Math.round(maxHr * z.hi)}` : "—");
   // Zones d'allure = bandes de %VMA → fourchette d'allure (rapide → lent) + icône/teinte.
   const zoneBands = [
@@ -1461,7 +1472,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             // ⚠️ « Z2 Endurance » EN 34 px DÉBORDAIT sur la cible (29/11/2026) : le chiffre
             // central n'a qu'un tiers de largeur. Le chiffre dit la zone, le libellé son nom.
             { l: zoneNom(hrZone), v: `Z${hrZone}` },
-            { l: d["sm.target"], v: bpmZone(HR_ZONES[hrZone - 1]), u: maxHr != null ? "bpm" : "" },
+            { l: d["sm.target"], v: cibleTexte, u: cibleFc ? "bpm" : "" },
           ]
         : [
             { l: d["lb.time"], v: formatTime(targetTime) },
@@ -2463,7 +2474,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                 <div className="flex items-center gap-6 sm:gap-8">
                   <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.dur"]}</div><div className="text-2xl font-semibold">{durationMin} min</div></div>
                   <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.hrZone"]}</div><div className="text-2xl font-semibold">{zn(hrZone)}</div></div>
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.target"]}</div><div className="text-2xl font-semibold tabular-nums">{bpmZone(HR_ZONES[hrZone - 1])}</div></div>
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.target"]}</div><div className="text-2xl font-semibold tabular-nums">{cibleTexte}</div></div>
                 </div>
               )}
               <div className="flex items-center gap-3">

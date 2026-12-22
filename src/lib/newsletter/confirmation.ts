@@ -15,7 +15,8 @@ import { libellesSections, type Lang, estLang } from "./email";
  * elle, tient toujours — les titres restent des liens vers l'éditeur.
  *
  * ⚠️ La promesse « rien d'autre » est tenue par le code, pas par la formule : cette
- * adresse ne sert qu'à la lettre du lundi (voir `api/newsletter/weekly`), et le lien de
+ * adresse ne sert qu'à la lettre du lundi (voir `api/newsletter/weekly`) et à l'annonce de
+ * l'ouverture des abonnements promise par la liste d'attente (22/12/2026), et le lien de
  * désinscription est donné AVANT le premier envoi — on peut partir sans avoir rien reçu.
  */
 type Bloc = {
@@ -34,7 +35,7 @@ const T: Record<string, Bloc> = {
     p1: "Merci. Voilà ce qui t'attend, et rien de plus.",
     sommaire: "Chaque lundi matin, cinq rubriques :",
     quand: "Plus les courses qui approchent, tirées du calendrier de Pacevo.",
-    p2: "C'est notre seul envoi récurrent. Cette adresse ne sert à rien d'autre, et chaque titre renvoie chez son éditeur.",
+    p2: "C'est notre seul envoi récurrent ; tu recevras aussi un message à l'ouverture des abonnements. Cette adresse ne sert à rien d'autre, et chaque titre renvoie chez son éditeur.",
     voirLeSite: "Découvrir Pacevo",
     desinscrire: "Se désinscrire",
     pourquoi: "Tu reçois ce message parce que tu viens de t'inscrire à la lettre Pacevo.",
@@ -45,7 +46,7 @@ const T: Record<string, Bloc> = {
     p1: "Thank you. Here is what's coming, and nothing more.",
     sommaire: "Every Monday morning, five sections:",
     quand: "Plus the races coming up, taken from the Pacevo calendar.",
-    p2: "It's our only recurring email. This address is used for nothing else, and every headline links to its publisher.",
+    p2: "It's our only recurring email; you'll also get one message when subscriptions open. This address is used for nothing else, and every headline links to its publisher.",
     voirLeSite: "Explore Pacevo",
     desinscrire: "Unsubscribe",
     pourquoi: "You're getting this because you just subscribed to the Pacevo digest.",
@@ -56,7 +57,7 @@ const T: Record<string, Bloc> = {
     p1: "Danke. Das erwartet dich — und nichts weiter.",
     sommaire: "Jeden Montagmorgen, fünf Rubriken:",
     quand: "Dazu die anstehenden Rennen aus dem Pacevo-Kalender.",
-    p2: "Das ist unsere einzige wiederkehrende E-Mail. Diese Adresse wird für nichts anderes verwendet, und jede Überschrift führt zum Verlag.",
+    p2: "Das ist unsere einzige wiederkehrende E-Mail; dazu kommt eine Nachricht zum Start der Abos. Diese Adresse wird für nichts anderes verwendet, und jede Überschrift führt zum Verlag.",
     voirLeSite: "Pacevo entdecken",
     desinscrire: "Abmelden",
     pourquoi: "Du erhältst diese Nachricht, weil du dich gerade für den Pacevo-Rückblick angemeldet hast.",
@@ -67,7 +68,7 @@ const T: Record<string, Bloc> = {
     p1: "Gracias. Esto es lo que te espera, y nada más.",
     sommaire: "Cada lunes por la mañana, cinco secciones:",
     quand: "Además de las carreras que se acercan, del calendario de Pacevo.",
-    p2: "Es nuestro único envío recurrente. Esta dirección no se usa para nada más, y cada titular lleva a su medio.",
+    p2: "Es nuestro único envío recurrente; también recibirás un mensaje cuando abran las suscripciones. Esta dirección no se usa para nada más, y cada titular lleva a su medio.",
     voirLeSite: "Descubrir Pacevo",
     desinscrire: "Darse de baja",
     pourquoi: "Recibes este mensaje porque acabas de suscribirte al resumen de Pacevo.",
@@ -78,7 +79,7 @@ const T: Record<string, Bloc> = {
     p1: "Obrigado. É isto que te espera, e nada mais.",
     sommaire: "Todas as segundas de manhã, cinco rubricas:",
     quand: "Mais as provas que se aproximam, do calendário da Pacevo.",
-    p2: "É o nosso único envio recorrente. Este endereço não serve para mais nada, e cada título remete para o seu editor.",
+    p2: "É o nosso único envio recorrente; receberás também uma mensagem na abertura das subscrições. Este endereço não serve para mais nada, e cada título remete para o seu editor.",
     voirLeSite: "Descobrir a Pacevo",
     desinscrire: "Cancelar a subscrição",
     pourquoi: "Recebes esta mensagem porque acabaste de te inscrever no resumo da Pacevo.",

@@ -220,7 +220,7 @@ export const ARTICLES: Article[] = [
         h: "Combien : ce que dit le consensus",
         p: [
           "La synthèse d'Asker Jeukendrup publiée dans Sports Med en 2014 propose une échelle selon la durée de l'effort plutôt qu'un chiffre unique. Autour de 30 à 60 grammes de glucides par heure pour un effort d'une à deux heures et demie ; jusqu'à environ 90 grammes par heure au-delà, mais à une condition précise, développée juste en dessous.",
-          "La prise de position conjointe de l'American College of Sports Medicine sur la nutrition et la performance, publiée la même année, va dans le même sens et resitue ces apports dans l'alimentation générale de l'athlète.",
+          "La prise de position conjointe de l'American College of Sports Medicine sur la nutrition et la performance, publiée en 2016, va dans le même sens et resitue ces apports dans l'alimentation générale de l'athlète.",
           "Ces fourchettes sont larges à dessein. Le poids, l'allure, la chaleur et la tolérance individuelle déplacent le curseur, et l'écart entre deux coureurs de même niveau est considérable.",
         ],
       },
