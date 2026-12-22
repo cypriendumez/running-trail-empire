@@ -636,6 +636,8 @@ async function main() {
     assert.equal((src.match(/id="resilier"/g) ?? []).length, 2, "[A175] un des deux blocs de résiliation a perdu son ancre");
     assert.match(src, /if \(o === "resilier"\) \{\s*setTab\("subscription"\);\s*vaResilier\.current = true;/, "[A176] `?onglet=resilier` n'ouvre plus l'onglet Abonnement");
     assert.match(src, /\{peutResilier && \(\s*<button[\s\S]{0,120}onClick=\{allerAResilier\}/, "[A177] la carte de l'abonnement n'a plus le raccourci « Résilier »");
+    // 22/12/2026 : le texte seul faisait 16 px de haut, difficile à toucher au doigt.
+    assert.match(src, /onClick=\{allerAResilier\}\s*className="[^"]*\bmin-h-11\b[^"]*"/, "[A191] le raccourci « Résilier » a perdu sa zone à toucher de 44 px");
     assert.match(src, /if \(resilWeb\) setResil\("recap"\);/, "[A178] le raccourci n'ouvre plus le récapitulatif d'un abonnement web");
     assert.match(src, /const resilWeb = retr !== "fait" && /, "[A179] le raccourci ouvre une résiliation après une rétractation");
     // Le bloc de résiliation passe AVANT la rétractation et la gestion : plus de défilement.
