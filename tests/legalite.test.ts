@@ -174,7 +174,8 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     // Puis 06/12/2026 : l'envoi à Gemini sort de l'accord santé (accord à part, facultatif) et la politique dit tout ce qu'il reçoit.
     // Puis 16/12/2026 : la dernière position gardée sur l'appareil pour ouvrir la Carte plus vite
     // (arrondie ≈ 1 km, 30 jours, jamais envoyée, effacée à la déconnexion), dans les cinq langues.
-    assert.match(lire("src/app/confidentialite/page.tsx"), /date="16\/12\/2026"/);
+    // Puis 22/12/2026 : la mesure d'audience ne concerne plus que le site, pas l'appli mobile (§11).
+    assert.match(lire("src/app/confidentialite/page.tsx"), /date="22\/12\/2026"/);
     {
       const leg = lire("src/app/legalI18n.ts");
       for (const re of [/Dernière position sur ton appareil[^"]*30 jours[^"]*jamais envoyée[^"]*déconnexion/,
@@ -188,7 +189,8 @@ const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
     // (achat dans l'appli iPhone : Apple encaisse et rembourse) : leur date suit.
     // Puis le 06/12/2026 : l'IA ne rédige que si le coureur l'a accepté. Puis le 18/12/2026 :
     // garantie légale de conformité détaillée et tribunal compétent (avant le premier client).
-    assert.match(lire("src/app/terms/page.tsx"), /date="18\/12\/2026"/);
+    // Puis le 22/12/2026 : article 12, contenus publiés et conduite (règle 1.2 d'Apple).
+    assert.match(lire("src/app/terms/page.tsx"), /date="22\/12\/2026"/);
     for (const l of ["fr", "en", "de", "es", "pt"] as const) {
       const sec = (n: number) => { const s = LEGAL[l].privacy.sections.find((x) => x.title.startsWith(`${n}. `)); return [...(s?.paras ?? []), ...(s?.list ?? [])].join("\n"); };
       assert.match(sec(5), /RevenueCat \(/, `${l} §5 : RevenueCat, qui gère les achats de l'appli, n'est pas nommé`);

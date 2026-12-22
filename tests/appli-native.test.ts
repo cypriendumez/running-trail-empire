@@ -1244,10 +1244,13 @@ async function main() {
     // Ce que demande la section 7 de appli/store/fiche-app-store.md (santé et forme, position
     // précise, photos, identifiant, achats, contenu, diagnostic, et le reste de son tableau).
     for (const t of ["Health", "Fitness", "PreciseLocation", "CoarseLocation", "PhotosorVideos", "UserID", "PurchaseHistory",
-      "OtherUserContent", "CustomerSupport", "OtherDiagnosticData", "Name", "EmailAddress", "SensitiveInfo", "Contacts",
-      "ProductInteraction", "OtherDataTypes"]) {
+      "OtherUserContent", "EmailsOrTextMessages", "CustomerSupport", "OtherDiagnosticData", "Name", "EmailAddress", "SensitiveInfo", "Contacts",
+      "OtherDataTypes"]) {
       assert.ok(types.includes("NSPrivacyCollectedDataType" + t), `${t} manque au manifeste, alors que la section 7 de la fiche le déclare`);
     }
+    // 22/12/2026 : l'appli n'est plus mesurée (components/Visite), donc ni pages vues ni finalité « Statistiques » pour le lieu.
+    assert.ok(!types.includes("NSPrivacyCollectedDataTypeProductInteraction"), "le manifeste déclare une mesure d'audience que l'appli ne fait plus");
+    assert.doesNotMatch(donnees[types.indexOf("NSPrivacyCollectedDataTypeCoarseLocation")], /PurposeAnalytics/);
     assert.equal(new Set(types).size, types.length, "un type de donnée est déclaré deux fois");
     const fiche = readFileSync("appli/store/fiche-app-store.md", "utf8");
     assert.match(fiche, /\*\*Suivi publicitaire \(« tracking »\) : non\.\*\*/, "la fiche ne dit plus « pas de suivi » : relire le manifeste");
@@ -1258,8 +1261,10 @@ async function main() {
       const finalites = [.../<key>NSPrivacyCollectedDataTypePurposes<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(d)?.[1].matchAll(/<string>([^<]+)<\/string>/g) ?? []].map((m) => m[1]);
       assert.ok(finalites.length > 0, `${types[i]} : aucune finalité`);
       for (const f of finalites) assert.ok(FINALITES_APPLE.includes(f), `${types[i]} : finalité inconnue d'Apple (${f})`);
-      assert.ok(!finalites.some((f) => /Advertising/.test(f)), `${types[i]} : finalité publicitaire, que Pacevo n'a pas`);
-      const attendue = types[i] === "NSPrivacyCollectedDataTypeProductInteraction" ? "Analytics" : "AppFunctionality";
+      // L'adresse sert AUSSI à la lettre et aux annonces de l'éditeur (Apple : « sending marketing communications »).
+      const pub = finalites.filter((f) => /Advertising/.test(f));
+      assert.deepEqual(pub, types[i] === "NSPrivacyCollectedDataTypeEmailAddress" ? ["NSPrivacyCollectedDataTypePurposeDeveloperAdvertising"] : [], `${types[i]} : finalité publicitaire inattendue ou manquante`);
+      const attendue = "AppFunctionality";
       assert.ok(finalites.includes("NSPrivacyCollectedDataTypePurpose" + attendue), `${types[i]} : la finalité « ${attendue} » de la fiche manque`);
     }
   });
@@ -1429,13 +1434,31 @@ async function main() {
           writeFileSync(join(d, "Info.plist"), info(cadre, `fr.essai.${cadre}`, "FMWK"));
         }
         cpSync(join(banc, "App"), join(app, "App"));
-        writeFileSync(join(app, "Info.plist"), info("App", "fr.essai.app", "APPL"));
+        const avec = (x: string, ajout: string) => x.replace("</dict></plist>", `<key>CFBundleShortVersionString</key><string>1.0.0</string><key>CFBundleVersion</key><string>7.1</string>${ajout}</dict></plist>`);
+        writeFileSync(join(app, "Info.plist"), avec(info("App", "fr.essai.app", "APPL"), "<key>NSSupportsLiveActivities</key><true/>"));
         cpSync(MANIFESTE, join(app, "PrivacyInfo.xcprivacy"));
+        // La course sur l'écran verrouillé (22/12/2026) : une extension, elle aussi à signer avant l'appli.
+        const ext = join(app, "PlugIns", "CourseEcran.appex");
+        mkdirSync(ext, { recursive: true });
+        cpSync(join(banc, "App"), join(ext, "CourseEcran"));
+        writeFileSync(join(ext, "Info.plist"), avec(info("CourseEcran", "fr.essai.app.course", "XPC!"), ""));
         return app;
       };
       const lancer = (script: string, app: string) => spawnSync("bash", [script, app, `${IOS}/App/App.entitlements`], { encoding: "utf8", env: { ...process.env, RUNNER_TEMP: banc } });
       const bon = lancer(SIGNER, fabriquer("bon"));
       assert.equal(bon.status, 0, `le script échoue sur une appli correcte : ${bon.stdout}${bon.stderr}`);
+      // L'extension de la course en direct : absente, ou d'une autre version que l'appli, elle arrête tout.
+      const sansExt = fabriquer("sans-extension");
+      rmSync(join(sansExt, "PlugIns"), { recursive: true });
+      const rExt = lancer(SIGNER, sansExt);
+      assert.equal(rExt.status, 1, "une appli sans l'extension de course passe le script");
+      assert.match(rExt.stdout, /CourseEcran\.appex n'est pas dans l'appli/);
+      const decalee = fabriquer("decalee");
+      const plistExt = join(decalee, "PlugIns", "CourseEcran.appex", "Info.plist");
+      writeFileSync(plistExt, readFileSync(plistExt, "utf8").replace("7.1", "7.0"));
+      const rDec = lancer(SIGNER, decalee);
+      assert.equal(rDec.status, 1, "une extension d'une autre version passe le script");
+      assert.match(rDec.stdout, /CFBundleVersion diffère/);
       // L'ancienne méthode : l'appli signée seule, sans ses cadres.
       const ancien = join(banc, "ancien.sh");
       const texte = readFileSync(SIGNER, "utf8");

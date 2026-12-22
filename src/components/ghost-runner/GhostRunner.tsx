@@ -41,7 +41,8 @@ import { createPortal } from "react-dom";
 import { EcranPoche } from "./EcranPoche";
 import { ALLURE_INITIALE, allureDuKm, allureMinKm, suivreAllure, vitesseDirecte, FENETRE_VITESSE_MS } from "@/lib/enregistrer/allure";
 import { PAUSE_AUTO_INITIALE, pauseAutoRemise, pauseAutoVoulue, suivrePauseAuto, CLE_PAUSE_AUTO, type EvenementPause } from "@/lib/enregistrer/pause-auto";
-import { startRunTracking, gpsNatifDisponible, type GeoPoint } from "@/lib/native/geo";
+import { startRunTracking, gpsNatifDisponible, localisateur, type GeoPoint } from "@/lib/native/geo";
+import { afficherCourse, terminerCourse, vibrer } from "@/lib/natif/courseDirecte";
 import { avancerGps, haversineM, signalPerdu, ETAT_INITIAL, type EtatGps, type ErreurGps } from "@/lib/enregistrer/gps";
 import { erreurServeur } from "@/lib/i18n/erreurServeur";
 
@@ -1294,7 +1295,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
     if (typeof navigator !== "undefined") setGeoAppareil(appareilDe(navigator.userAgent, navigator.maxTouchPoints ?? 0));
     setGeo("cherche");
     demanderLocalisation(
-      typeof navigator !== "undefined" ? navigator.geolocation : undefined,
+      localisateur(),
       (lat, lon) => { setPositionCarte([lat, lon]); setGeo("ok"); setGeoFeuille(false); },
       (e) => { setGeo(e); if (parGeste) setGeoFeuille(true); },
     );
@@ -1326,10 +1327,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
    * Le GPS est aussi déjà chaud quand on appuie sur « Démarrer ».
    * « Introuvable » se suit aussi : un départ à froid sans 4G finit par répondre.
    */
+  const geoAppli = geoAppareil === "appli-ios" || geoAppareil === "appli-android";
   const suiviAvantDepart = ordinateur === false && phase !== "running" && (geo === "ok" || geo === "introuvable");
   useEffect(() => {
-    if (!suiviAvantDepart || typeof navigator === "undefined") return;
-    return suivreLocalisation(navigator.geolocation, document,
+    const geoloc = suiviAvantDepart ? localisateur() : undefined;
+    if (!geoloc) return;
+    return suivreLocalisation(geoloc, document,
       (lat, lon) => {
         // Moins de 2 m : le même endroit, on n'en redessine pas tout l'écran.
         setPositionCarte((p) => (p && haversineM(p[0], p[1], lat, lon) < 2 ? p : [lat, lon]));
@@ -1342,6 +1345,15 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   useEffect(() => (ordinateur === false ? surveillerPermission(typeof navigator !== "undefined" ? (navigator as never) : undefined, () => demanderPosition()) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ordinateur]);
+  // Dans l'appli, l'accord se redonne dans les réglages du téléphone, que le navigateur ne voit pas :
+  // on redemande au retour sur l'écran (iOS ne repose jamais sa question).
+  useEffect(() => {
+    if (geo !== "bloquee" || !gpsNatifDisponible()) return;
+    const retour = () => { if (document.visibilityState === "visible") demanderPosition(); };
+    document.addEventListener("visibilitychange", retour);
+    return () => document.removeEventListener("visibilitychange", retour);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geo]);
 
   useEffect(() => {
     const c = lireEnCours(typeof localStorage !== "undefined" ? localStorage : null);
@@ -1467,6 +1479,50 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             { l: d["lb.dist"], v: fmtNombre(currentKm, lang, 2), u: "km" },
             { l: libActuelle, v: vitesseLue(currentPace), u: uniteVitesse },
           ];
+
+  // ── LA COURSE SUR L'ÉCRAN VERROUILLÉ DE L'IPHONE (appli seulement) ──────────────
+  // `phase` quitte « running » par quatre chemins (arrêt, arrivée, fin de durée, remise à zéro) :
+  // suivre l'état les couvre tous, une course finie ne reste jamais affichée.
+  const [battement, setBattement] = useState(0);
+  const enPauseDirect = paused || arretAuto;
+  useEffect(() => {
+    if (phase !== "running") return;
+    const mesure = modeRef.current === "live";
+    // Écran verrouillé, iOS retient les minuteries alors que le GPS arrive toujours : `elapsed` est en
+    // retard, et chaque point ferait RECULER le chrono. L'heure du téléphone, elle, est juste.
+    const retard = enPauseDirect ? 0 : Math.max(0, Math.floor((Date.now() - horlogeRef.current) / 1000));
+    afficherCourse({
+      secondes: elapsedRef.current + retard, enPause: enPauseDirect,
+      distance: mesure ? fmtNombre(currentKm, lang, 2) : "—",
+      allure: mesure && !gpsPerdu && !enPauseDirect ? vitesseLue(currentPace) : "—",
+      uniteAllure: uniteVitesse,
+      statut: enPauseDirect ? d["lv.enPause"] : gpsPerdu ? d["dir.perdu"] : "",
+      libelleTemps: d["lv.time"], libelleDistance: d["lb.dist"], libelleAllure: libActuelle, texteSansNouvelles: d["dir.ouvre"],
+    });
+  }, [phase, elapsed, currentKm, currentPace, enPauseDirect, gpsPerdu, battement]);
+  // En pause, plus rien ne change : sans ce rappel, l'écran verrouillé dirait au bout de 2 minutes
+  // que l'appli ne répond plus, alors qu'elle attend.
+  useEffect(() => {
+    if (phase !== "running" || !enPauseDirect) return;
+    const i = setInterval(() => setBattement((n) => n + 1), 30_000);
+    return () => clearInterval(i);
+  }, [phase, enPauseDirect]);
+  useEffect(() => {
+    if (phase !== "running") return;
+    vibrer("etat");
+    return terminerCourse;
+  }, [phase]);
+  // Page rechargée par iOS sans relancer l'appli : la course affichée n'a plus personne pour la mettre
+  // à jour, on l'enlève. Une course en cours recrée la sienne au départ.
+  useEffect(() => { terminerCourse(); }, []);
+  const kmEntier = Math.floor(currentKm);
+  useEffect(() => { if (phase === "running" && kmEntier > 0) vibrer("kilometre"); }, [phase, kmEntier]);
+  const pausePrecedente = useRef(false);
+  useEffect(() => {
+    if (phase === "running" && pausePrecedente.current !== enPauseDirect) vibrer("etat");
+    pausePrecedente.current = enPauseDirect;
+  }, [phase, enPauseDirect]);
+
   const titreCarte = seanceChargee
     ?? (phase === "setup"
       // « Objectif », pas « Allure » : le bouton du dessous dit déjà le mode (revue du 29/11/2026).
@@ -1586,7 +1642,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             <ShieldCheck className={`mt-0.5 h-3.5 w-3.5 flex-shrink-0 ${veilleActive ? "text-emerald-600" : "text-zinc-300"}`} aria-hidden />
             <p>
               <b className="font-semibold text-zinc-700">{veilleActive ? d["veille.active"] : d["veille.titre"]} — </b>
-              {capteursIndispo ? d["veille.indispo"] : d["veille.limite"]}
+              {capteursIndispo ? d["veille.indispo"] : gpsNatifDisponible() ? d["veille.limiteAppli"] : d["veille.limite"]}
             </p>
           </div>
         </div>
@@ -1885,7 +1941,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                       <p className="mt-2 text-center text-sm leading-relaxed text-zinc-500">{d["map.geoAideIntrouvable"]}</p>
                     ) : (
                       <>
-                        <p className="mt-2 text-center text-sm leading-relaxed text-zinc-500">{d["map.geoIntro"]}</p>
+                        <p className="mt-2 text-center text-sm leading-relaxed text-zinc-500">{d[geoAppli ? "map.geoIntroAppli" : "map.geoIntro"]}</p>
                         <ol className="mt-5 space-y-3">
                           {etapes(d[cleEtapes(geoAppareil)]).map((e, i) => (
                             <li key={i} className="flex items-start gap-3 text-[14px] leading-snug text-zinc-800">
@@ -1900,9 +1956,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                     )}
                     {/* ⚠️ RECHARGER, PAS « RÉESSAYER » : Safari garde le refus dans la page ouverte. */}
                     <button type="button"
-                      onClick={() => (geo === "introuvable" ? (setGeoFeuille(false), demanderPosition(true)) : window.location.reload())}
+                      onClick={() => (geo === "introuvable" ? (setGeoFeuille(false), demanderPosition(true)) : geoAppli ? (setGeoFeuille(false), demanderPosition(true)) : window.location.reload())}
                       className="mt-5 w-full rounded-2xl bg-emerald-600 py-3.5 text-[15px] font-bold text-white transition hover:bg-emerald-700">
-                      {geo === "introuvable" ? d["map.geoReessayer"] : d["map.geoRecharger"]}
+                      {geo === "introuvable" ? d["map.geoReessayer"] : d[geoAppli ? "map.geoRechargerAppli" : "map.geoRecharger"]}
                     </button>
                     <button type="button" onClick={() => setGeoFeuille(false)} className="mt-2 w-full rounded-2xl py-3 text-sm font-semibold text-zinc-500 hover:bg-zinc-50">
                       {d["map.geoPlusTard"]}

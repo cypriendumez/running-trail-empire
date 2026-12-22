@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Cloud, MapPin } from "lucide-react";
+import { estAppliNative } from "@/lib/natif/appli";
+import type { Lang } from "@/lib/i18n/translations";
 import { arrondiPosition } from "@/lib/geo/arrondi";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { etatPermission } from "@/lib/courses/localisation";
@@ -44,6 +46,7 @@ const CLE_PLUS_TARD = "pacevo_meteo_plus_tard";
  * accepté : on le note (localStorage, un simple choix, aucune position), et on lit la météo
  * directement aux visites suivantes. Un refus du système efface la note. */
 const CLE_ACCORDE = "pacevo_meteo_accorde";
+const CONTINUER: Record<Lang, string> = { fr: "Continuer", en: "Continue", de: "Weiter", es: "Continuar", pt: "Continuar" };
 type Etat = "attente" | "demander" | "refuse" | "pret";
 
 export function WeatherChip() {
@@ -118,7 +121,7 @@ export function WeatherChip() {
           <MapPin className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />{d.puce}
         </button>
         {explication && createPortal(
-          <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={() => setExplication(false)}>
+          <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={() => { if (!estAppliNative()) setExplication(false); }}>
             <div role="dialog" aria-modal="true" aria-labelledby="meteo-position-titre" onClick={(e) => e.stopPropagation()}
               className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
               <h2 id="meteo-position-titre" className="flex items-center gap-2 text-base font-semibold text-zinc-900">
@@ -127,8 +130,10 @@ export function WeatherChip() {
               <p className="mt-3 text-sm leading-relaxed text-zinc-700">{d.pourquoi}</p>
               <p className="mt-2 text-xs leading-relaxed text-zinc-500">{d.garde}</p>
               <div className="mt-5 flex gap-2">
-                <button type="button" onClick={plusTard} className="flex-1 rounded-full border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-50">{d.plusTard}</button>
-                <button type="button" onClick={autoriser} className="flex-1 rounded-full bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">{d.autoriser}</button>
+                {/* Dans l'appli, un seul bouton qui mène à la demande d'iOS (règle 5.1.1(iv), 22/12/2026) :
+                    c'est la fenêtre du système qui permet de refuser. */}
+                <button data-hors-appli type="button" onClick={plusTard} className="flex-1 rounded-full border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-50">{d.plusTard}</button>
+                <button type="button" onClick={autoriser} className="flex-1 rounded-full bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"><span data-hors-appli>{d.autoriser}</span><span data-seul-appli>{CONTINUER[lang as Lang] ?? CONTINUER.fr}</span></button>
               </div>
             </div>
           </div>, document.body)}

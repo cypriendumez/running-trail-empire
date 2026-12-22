@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { estAppliNative } from "@/lib/natif/appli";
 
 /**
  * LA BALISE DE MESURE D'AUDIENCE — une page vue = un envoi, rien d'autre.
@@ -24,6 +25,9 @@ export function Visite() {
     const premiere = dernier.current === null;
     dernier.current = chemin;
     try {
+      // ⚠️ RIEN DANS L'APPLI DES STORES (22/12/2026, règle 5.1.1(ii)) : le refus annoncé (Do Not Track,
+      // GPC) est un réglage de navigateur, que l'appli n'a pas. Sans refus possible, pas de mesure.
+      if (estAppliNative()) return;
       if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
       const corps = JSON.stringify({
         chemin,

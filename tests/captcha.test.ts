@@ -291,7 +291,7 @@ void (async () => {
     // Le widget relancé se MONTRE (case, « Succès », message de Cloudflare), et il est bien recréé.
     const src = code("src/components/auth/Turnstile.tsx");
     assert.match(src, /appearance: relances > 0 \? "always" : "interaction-only"/, "le widget relancé reste invisible : la personne ne voit toujours rien");
-    assert.match(src, /\}, \[langue, publier, a, relances\]\);/, "relancer ne recrée pas le widget");
+    assert.match(src, /\}, \[langue, publier, a, relances, exigee\]\);/, "relancer ne recrée pas le widget");
     assert.match(src, /noterErreur\("pas de jeton après 6 s, widget relancé \(visible\)"\)/, "un widget muet ne laisse aucune trace au journal");
     assert.match(src, /"unsupported-callback": \(\) => noterErreur\(/, "un navigateur refusé par Cloudflare ne laisse aucune trace");
     assert.match(src, /"timeout-callback": \(\) => noterErreur\(/, "une case non cochée à temps ne laisse aucune trace");

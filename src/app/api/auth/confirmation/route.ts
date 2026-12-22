@@ -11,6 +11,7 @@ import { randomBytes } from "node:crypto";
 import { verifierRegles } from "@/lib/auth/reglesMotDePasse";
 import { controlerNouveauMotDePasse } from "@/lib/auth/motDePasseFuite";
 import { controlerCaptcha } from "@/lib/auth/turnstile";
+import { dispenseAppli } from "@/lib/auth/antiRobotAppli";
 import { sansAdresse } from "@/lib/journal/sansAdresse";
 import { verdictGrossierete } from "@/lib/social/moderation";
 
@@ -101,6 +102,8 @@ export async function POST(req: Request) {
   // CAPTCHA les appels faits avec la clé d'administration (`generateLink`) : activer la protection
   // chez Supabase ne protège PAS cette inscription. Avant le DNS et Have I Been Pwned : un robot
   // s'arrête avant tout appel réseau coûteux.
+  // L'appli des stores n'affiche pas la case : comptée à part, puis ramenée au contrôle normal.
+  if (!(await dispenseAppli(req, captcha, limiteurAdmin, "confirmation")))
   if ((await controlerCaptcha(captcha, ipDe(req), "/api/auth/confirmation")) === "refuse") {
     return NextResponse.json({ ok: false, error: "captcha_refuse" }, { status: 400 });
   }

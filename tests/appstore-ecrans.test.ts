@@ -37,7 +37,7 @@ import { ACHAT_NATIF } from "../src/lib/natif/achatI18n";
 import { carteGratuite, chargerPrixStore } from "../src/lib/natif/ecranFormules";
 import { restaurerAchats, prixDansLAppli, aUnDroitActif } from "../src/lib/natif/achat";
 import { AUTH } from "../src/components/auth/authI18n";
-import { jetonPourEnvoi, messageCaptcha, type TurnstileRef } from "../src/components/auth/Turnstile";
+import { jetonPourEnvoi, messageCaptcha, exigerCaptchaAppli, type TurnstileRef } from "../src/components/auth/Turnstile";
 import { motSuppression } from "../src/lib/i18n/motSuppression";
 import { EDITEUR } from "../src/lib/brand/editeur";
 import { ecrireLangueInscription } from "../src/lib/i18n/langueInscription";
@@ -305,6 +305,8 @@ async function main() {
     let echecs = 0;
     try {
       assert.equal(messageCaptcha(AUTH.en.captcha, "refuse"), AUTH.en.captcha.appli.refuse);
+      // Depuis le 22/12/2026, la case ne revient dans l'appli que si le serveur la redemande.
+      exigerCaptchaAppli();
       const w = { current: { reinitialiser: () => {}, attendreJeton: async () => ({ jeton: null, bloque: true }), relancer: () => {}, estVisible: () => false,
         jetonFrais: () => null, caseAffichee: () => false, montrer: () => {}, signalerEchec: () => { echecs++; } } as TurnstileRef };
       assert.equal(await jetonPourEnvoi(w, null, AUTH.en.captcha), null);

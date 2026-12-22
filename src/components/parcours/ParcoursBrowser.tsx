@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { localisateur } from "@/lib/native/geo";
 import { remettreFichier } from "@/lib/natif/telecharger";
 import { tracePartiel } from "@/lib/parcours/trace";
 import {
@@ -82,9 +83,10 @@ export function ParcoursBrowser({ initialSearch = "", exportGpx = false }: { ini
   // « Près de moi » : géolocalise (position jamais stockée) puis trie par proximité.
   const locateMe = useCallback(() => {
     if (sort === "proche") { setSort("recommande"); setNear(null); return; } // re-clic → désactive
-    if (!navigator.geolocation) { toast.error(L["t.geoNo"]); return; }
+    const geoloc = localisateur();
+    if (!geoloc) { toast.error(L["t.geoNo"]); return; }
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
+    geoloc.getCurrentPosition(
       (pos) => {
         setNear({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         setSort("proche");

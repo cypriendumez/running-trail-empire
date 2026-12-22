@@ -18,12 +18,12 @@ import { motSuppression, suppressionConfirmee } from "@/lib/i18n/motSuppression"
 import type { Lang } from "@/lib/i18n/translations";
 import { activerPush } from "@/lib/push/client";
 import { activerPushNatif, etatPushNatif, pushNatifDisponible } from "@/lib/push/natif";
-import { PUSH_NATIF_BLOQUE, PUSH_NATIF_CONDITION } from "@/lib/push/natifI18n";
+import { PUSH_NATIF_BLOQUE, PUSH_NATIF_TEXTES, PUSH_NATIF_CONDITION } from "@/lib/push/natifI18n";
 import { estAppliNative } from "@/lib/natif/appli";
 import { PWA_I18N } from "@/components/pwa/pwaI18n";
 import { AUTH } from "@/components/auth/authI18n";
 import { ReglesMotDePasse, messageRefusMotDePasse } from "@/components/auth/ReglesMotDePasse";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, exigerCaptchaAppli, type TurnstileRef } from "@/components/auth/Turnstile";
 import { DeuxFacteurs } from "./DeuxFacteurs";
 import { AccordIA } from "@/components/auth/AccordIA";
 import { ACCORD_IA } from "@/components/auth/accordIAI18n";
@@ -76,70 +76,36 @@ const inputCls = "w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-
 // ── i18n local (5 langues) — nouveaux réglages (préférences notif + confidentialité). ──
 const SX: Record<string, Record<string, string>> = {
   fr: {
-    "np.title": "Préférences de notification", "np.desc": "Choisis ce que tu veux recevoir.",
-    "np.session": "Rappels de séance", "np.sessionD": "Avant chaque séance planifiée.",
-    "np.digest": "Résumé hebdomadaire", "np.digestD": "Ton bilan de la semaine par e-mail, chaque lundi.",
-    "np.recovery": "Alertes de récupération", "np.recoveryD": "Si ta VFC chute ou en cas de surcharge détectée.",
     "pv.title": "Confidentialité", "pv.desc": "Contrôle ta visibilité auprès des autres coureurs.",
     "pv.league": "Profil visible dans les Ligues", "pv.leagueD": "Apparais dans les classements hebdomadaires.",
     "pv.activites": "Qui voit mes activités", "pv.act.tous": "Tout le monde", "pv.act.abonnes": "Mes abonnés", "pv.act.moi": "Moi seul", "pv.prive": "Compte privé", "pv.priveD": "Tu choisis qui te suit : chaque nouvel abonné t'envoie une demande. Sans ton accord, il ne voit que ton nom et ta photo. Tes abonnés actuels le restent.", "pv.community": "Apparaître dans la Communauté", "pv.communityD": "Ton nom et tes parcours partagés restent visibles.",
     "saved": "Préférence enregistrée", "echec": "Échec, réessaie", "donneesEffacees": "Tes données sont effacées. Seule la fermeture de ton identifiant de connexion a échoué : elle sera terminée à la main, tu n'as rien à refaire. Tu peux aussi nous écrire.", "emailExiste": "Cette adresse est déjà utilisée par un autre compte.", "gererAbo": "Gérer mon abonnement", "contact": "Contact", "contactD": "Une question, un souci, une demande sur tes données : écris-nous à",
   },
   en: {
-    "np.title": "Notification preferences", "np.desc": "Choose what you want to receive.",
-    "np.session": "Session reminders", "np.sessionD": "Before each planned session.",
-    "np.digest": "Weekly digest", "np.digestD": "Your weekly recap by email, every Monday.",
-    "np.recovery": "Recovery alerts", "np.recoveryD": "If your HRV drops or overload is detected.",
     "pv.title": "Privacy", "pv.desc": "Control your visibility to other runners.",
     "pv.league": "Profile visible in Leagues", "pv.leagueD": "Appear in the weekly rankings.",
     "pv.activites": "Who sees my activities", "pv.act.tous": "Everyone", "pv.act.abonnes": "My followers", "pv.act.moi": "Only me", "pv.prive": "Private account", "pv.priveD": "You choose who follows you: every new follower sends you a request. Until you accept, they only see your name and photo. Your current followers stay.", "pv.community": "Appear in the Community", "pv.communityD": "Your name and shared routes stay visible.",
     "saved": "Preference saved", "echec": "Failed, try again", "donneesEffacees": "Your data has been erased. Only closing your sign-in failed: it will be finished by hand, there is nothing for you to redo. You can also write to us.", "emailExiste": "This address is already used by another account.", "gererAbo": "Manage my subscription", "contact": "Contact", "contactD": "A question, a problem, a request about your data: write to us at",
   },
   de: {
-    "np.title": "Benachrichtigungen", "np.desc": "Wähle, was du erhalten möchtest.",
-    "np.session": "Trainingserinnerungen", "np.sessionD": "Vor jeder geplanten Einheit.",
-    "np.digest": "Wochenrückblick", "np.digestD": "Deine Wochenbilanz per E-Mail, jeden Montag.",
-    "np.recovery": "Erholungswarnungen", "np.recoveryD": "Wenn deine HRV sinkt oder Überlastung erkannt wird.",
     "pv.title": "Privatsphäre", "pv.desc": "Steuere deine Sichtbarkeit für andere Läufer.",
     "pv.league": "Profil in Ligen sichtbar", "pv.leagueD": "Erscheine in den Wochenranglisten.",
     "pv.activites": "Wer sieht meine Aktivitäten", "pv.act.tous": "Alle", "pv.act.abonnes": "Meine Follower", "pv.act.moi": "Nur ich", "pv.prive": "Privates Konto", "pv.priveD": "Du entscheidest, wer dir folgt: Jeder neue Follower schickt dir eine Anfrage. Ohne deine Zustimmung sieht er nur Name und Foto. Deine bisherigen Follower bleiben.", "pv.community": "In der Community erscheinen", "pv.communityD": "Dein Name und geteilte Strecken bleiben sichtbar.",
     "saved": "Einstellung gespeichert", "echec": "Fehlgeschlagen, versuch es erneut", "donneesEffacees": "Deine Daten sind gelöscht. Nur das Schließen deines Logins ist fehlgeschlagen: Es wird von Hand abgeschlossen, du musst nichts erneut tun. Du kannst uns auch schreiben.", "emailExiste": "Diese Adresse wird schon von einem anderen Konto verwendet.", "gererAbo": "Abo verwalten", "contact": "Kontakt", "contactD": "Eine Frage, ein Problem, ein Anliegen zu deinen Daten: Schreib uns an",
   },
   es: {
-    "np.title": "Preferencias de notificación", "np.desc": "Elige qué quieres recibir.",
-    "np.session": "Recordatorios de sesión", "np.sessionD": "Antes de cada sesión planificada.",
-    "np.digest": "Resumen semanal", "np.digestD": "Tu balance semanal por correo, cada lunes.",
-    "np.recovery": "Alertas de recuperación", "np.recoveryD": "Si tu VFC baja o se detecta sobrecarga.",
     "pv.title": "Privacidad", "pv.desc": "Controla tu visibilidad ante otros corredores.",
     "pv.league": "Perfil visible en las Ligas", "pv.leagueD": "Aparece en las clasificaciones semanales.",
     "pv.activites": "Quién ve mis actividades", "pv.act.tous": "Todos", "pv.act.abonnes": "Mis seguidores", "pv.act.moi": "Solo yo", "pv.prive": "Cuenta privada", "pv.priveD": "Tú eliges quién te sigue: cada nuevo seguidor te envía una solicitud. Sin tu permiso, solo ve tu nombre y tu foto. Tus seguidores actuales se mantienen.", "pv.community": "Aparecer en la Comunidad", "pv.communityD": "Tu nombre y rutas compartidas siguen visibles.",
     "saved": "Preferencia guardada", "echec": "Error, inténtalo de nuevo", "donneesEffacees": "Tus datos se han borrado. Solo falló el cierre de tu acceso: se completará a mano, no tienes que repetir nada. También puedes escribirnos.", "emailExiste": "Esta dirección ya la usa otra cuenta.", "gererAbo": "Gestionar mi suscripción", "contact": "Contacto", "contactD": "Una pregunta, un problema, una solicitud sobre tus datos: escríbenos a",
   },
   pt: {
-    "np.title": "Preferências de notificação", "np.desc": "Escolhe o que queres receber.",
-    "np.session": "Lembretes de sessão", "np.sessionD": "Antes de cada sessão planeada.",
-    "np.digest": "Resumo semanal", "np.digestD": "O teu balanço da semana por e-mail, todas as segundas.",
-    "np.recovery": "Alertas de recuperação", "np.recoveryD": "Se a tua VFC descer ou em caso de sobrecarga.",
     "pv.title": "Privacidade", "pv.desc": "Controla a tua visibilidade para outros corredores.",
     "pv.league": "Perfil visível nas Ligas", "pv.leagueD": "Aparece nas classificações semanais.",
     "pv.activites": "Quem vê as minhas atividades", "pv.act.tous": "Todos", "pv.act.abonnes": "Os meus seguidores", "pv.act.moi": "Só eu", "pv.prive": "Conta privada", "pv.priveD": "Escolhes quem te segue: cada novo seguidor envia-te um pedido. Sem o teu acordo, só vê o teu nome e a tua foto. Os teus seguidores atuais mantêm-se.", "pv.community": "Aparecer na Comunidade", "pv.communityD": "O teu nome e percursos partilhados ficam visíveis.",
     "saved": "Preferência guardada", "echec": "Falhou, tenta de novo", "donneesEffacees": "Os teus dados foram apagados. Só falhou o fecho do teu acesso: será concluído à mão, não tens de repetir nada. Também nos podes escrever.", "emailExiste": "Este endereço já é usado por outra conta.", "gererAbo": "Gerir a minha subscrição", "contact": "Contacto", "contactD": "Uma pergunta, um problema, um pedido sobre os teus dados: escreve-nos para",
   },
 };
-
-function ToggleRow({ label, desc, on, onToggle }: { label: string; desc?: string; on: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} onClick={onToggle} className="flex w-full items-center justify-between gap-4 py-3 text-left first:pt-0 last:pb-0">
-      <span className="min-w-0">
-        <span className="block text-sm font-medium text-zinc-900">{label}</span>
-        {desc && <span className="mt-0.5 block text-[13px] text-zinc-500">{desc}</span>}
-      </span>
-      <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${on ? "bg-emerald-500" : "bg-zinc-300"}`}>
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${on ? "left-[22px]" : "left-0.5"}`} />
-      </span>
-    </button>
-  );
-}
 
 export function SettingsView({ profile, email, userId, settings, montreReliee, etatIA }: { profile: Profile; email: string; userId: string; settings: Record<string, unknown>; montreReliee: boolean; etatIA: EtatAccordIA }) {
   const router = useRouter();
@@ -204,24 +170,12 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
   };
   const ac = colorOf(color);
   const lt = (k: string) => SX[lang]?.[k] ?? SX.fr[k] ?? k;
+  const npa = PUSH_NATIF_TEXTES[lang as Lang] ?? PUSH_NATIF_TEXTES.fr;
 
-  // ── Préférences de notification + confidentialité (persistées via /api/settings) ──
-  const boolPref = (k: string, def: boolean) => (typeof settings[k] === "boolean" ? (settings[k] as boolean) : def);
-  const [sessionReminders, setSessionReminders] = useState(boolPref("sessionReminders", true));
-  const [weeklyDigest, setWeeklyDigest] = useState(boolPref("weeklyDigest", true));
-  const [recoveryAlerts, setRecoveryAlerts] = useState(boolPref("recoveryAlerts", true));
   // « Conseils du coach » (coachTips) retiré de l'écran le 17/12/2026 : la préférence
   // n'était lue nulle part, l'interrupteur ne commandait rien. L'API l'accepte encore.
   // Ligues, communauté, compte privé, activités : tout est dans l'onglet « Confidentialité »
   // (ControlesConfidentialite, 29/11/2026).
-  // ⚠️ L'interrupteur REVIENT EN ARRIÈRE si le serveur refuse (relecture du 29/11/2026) :
-  // un « Compte privé » affiché allumé sur un compte resté public mentirait sur une
-  // confidentialité.
-  const togglePref = (k: string, val: boolean, setter: (v: boolean) => void) => {
-    setter(val);
-    void saveSettings({ [k]: val }, lt("saved")).then((ok) => { if (!ok) setter(!val); });
-  };
-
   // ── Profil ──
   const [avatar, setAvatar] = useState(s(profile.avatar_url));
   const [fullName, setFullName] = useState(s(profile.full_name));
@@ -334,6 +288,7 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
     widgetMdp.current?.reinitialiser(); // un jeton ne sert qu'une fois
     if (!rep?.ok || !j?.ok) {
       if (j?.error === "actuel_requis") setAUnMdp(true);
+      if (j?.error === "captcha_refuse") exigerCaptchaAppli();
       if (j?.error === "captcha_refuse") return toast.error(messageCaptcha(AUTH_L.captcha, "refuse"), { duration: 8000 });
       return toast.error(messageRefusMotDePasse(j?.error, M) ?? M.echec, { duration: 8000 });
     }
@@ -530,13 +485,13 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
 
           {tab === "notifications" && (
             <PanneauReglages>
-              <Card title={t("set.notif.title")} desc={t("set.notif.desc")}>
+              <Card title={natif ? npa.titre : t("set.notif.title")} desc={natif ? npa.desc : t("set.notif.desc")}>
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50 p-4">
                   <div className="flex items-center gap-3">
                     <span className={`flex h-10 w-10 items-center justify-center rounded-full ${perm === "granted" ? "bg-emerald-100 text-emerald-600" : "bg-zinc-200 text-zinc-500"}`}><BellRing className="h-5 w-5" /></span>
                     <div>
                       <div className="text-sm font-semibold text-zinc-800">{perm === "granted" ? t("set.notif.on") : perm === "denied" ? t("set.notif.blocked") : perm === "unsupported" ? (iosAInstaller ? t("set.notif.off") : t("set.notif.unsupported")) : t("set.notif.off")}</div>
-                      <div className="text-xs text-zinc-400">{perm === "denied" ? (natif ? (PUSH_NATIF_BLOQUE[lang as Lang] ?? PUSH_NATIF_BLOQUE.fr) : t("set.notif.hintBlocked")) : perm === "granted" ? t("set.notif.hintOn") : (perm === "unsupported" && iosAInstaller) ? (PWA_I18N[lang]?.pushInstallFirst ?? PWA_I18N.fr.pushInstallFirst) : t("set.notif.hintEnable")}</div>
+                      <div className="text-xs text-zinc-400">{perm === "denied" ? (natif ? (PUSH_NATIF_BLOQUE[lang as Lang] ?? PUSH_NATIF_BLOQUE.fr) : t("set.notif.hintBlocked")) : perm === "granted" ? (natif ? npa.actives : t("set.notif.hintOn")) : (perm === "unsupported" && iosAInstaller) ? (PWA_I18N[lang]?.pushInstallFirst ?? PWA_I18N.fr.pushInstallFirst) : t("set.notif.hintEnable")}</div>
                     </div>
                   </div>
                   {perm !== "granted" && perm !== "unsupported" && perm !== "denied" && <button onClick={askPermission} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">{t("set.notif.enable")}</button>}
@@ -552,14 +507,8 @@ export function SettingsView({ profile, email, userId, settings, montreReliee, e
                 })()}
               </Card>
 
-              <Card title={lt("np.title")} desc={lt("np.desc")}>
-                <div className="divide-y divide-zinc-100">
-                  <ToggleRow label={lt("np.session")} desc={lt("np.sessionD")} on={sessionReminders} onToggle={() => togglePref("sessionReminders", !sessionReminders, setSessionReminders)} />
-                  <ToggleRow label={lt("np.digest")} desc={lt("np.digestD")} on={weeklyDigest} onToggle={() => togglePref("weeklyDigest", !weeklyDigest, setWeeklyDigest)} />
-                  <ToggleRow label={lt("np.recovery")} desc={lt("np.recoveryD")} on={recoveryAlerts} onToggle={() => togglePref("recoveryAlerts", !recoveryAlerts, setRecoveryAlerts)} />
-                </div>
-              </Card>
-
+              {/* ⚠️ « RAPPELS DE SÉANCE », « RÉSUMÉ HEBDOMADAIRE », « ALERTES DE RÉCUPÉRATION » RETIRÉS
+                  (22/12/2026, audit App Store, règles 2.1 et 2.3.1) : enregistrés, jamais lus par un envoi. */}
               <Card title={t("set.sound.title")} desc={t("set.sound.desc")}>
                 <button type="button" role="switch" aria-checked={sound} onClick={toggleSound} className="flex w-full items-center justify-between gap-4 text-left">
                   <span className="flex items-center gap-2.5">

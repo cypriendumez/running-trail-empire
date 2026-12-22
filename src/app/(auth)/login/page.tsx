@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState , useId} from "react";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, exigerCaptchaAppli, type TurnstileRef } from "@/components/auth/Turnstile";
+import { JETON_APPLI } from "@/lib/auth/jetonAppli";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -112,6 +113,11 @@ export default function LoginPage() {
       // de la connexion vient d'être consommé par GoTrue. Sans jeton : le message générique, rien de plus.
       const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, null, C) : null;
       if (CLE_TURNSTILE && !jeton) return { cas: "message", texte: messageErreurConnexion(message, L) };
+      // L'appli n'a pas de vrai jeton, et `/api/auth/statut` en exige un : message générique. (Sous
+      // dispense, l'inscription et « mot de passe oublié » disent encore si une adresse a un compte,
+      // dans la limite de `E_MAILS_JOUR` réponses par jour.)
+      // L'appli n'affiche pas de bouton Google : son message ne le conseille pas.
+      if (jeton === JETON_APPLI) return { cas: "message", texte: L.errBadCredentialsAppli };
       const r = await fetch("/api/auth/statut", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, ...(jeton ? { captcha: jeton } : {}) }),
@@ -128,6 +134,17 @@ export default function LoginPage() {
     return { cas: "message", texte: messageErreurConnexion(message, L) };
   }
 
+  /** Dans l'appli, sans case Cloudflare : la connexion passe par notre serveur, qui compte les essais. */
+  async function connexionAppli(adresse: string, motDePasse: string): Promise<{ error: { message: string; code?: string } | null }> {
+    const r = await fetch("/api/auth/connexion-appli", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: adresse, password: motDePasse, captcha: JETON_APPLI }),
+    }).catch(() => null);
+    const j = (r ? await r.json().catch(() => null) : null) as { ok?: boolean; error?: string; message?: string } | null;
+    if (r?.ok && j?.ok) return { error: null };
+    return { error: { message: j?.message || (r ? "" : "Failed to fetch"), code: j?.error === "captcha_refuse" ? "captcha_failed" : j?.error } };
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     // CAPTCHA (en sommeil sans clé, voir `components/auth/Turnstile`) : GoTrue vérifie lui-même le
@@ -138,10 +155,11 @@ export default function LoginPage() {
     const jeton = CLE_TURNSTILE ? await jetonPourEnvoi(widget, captcha, C) : null;
     if (CLE_TURNSTILE && !jeton) { setLoading(false); return; }
     const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password, ...(CLE_TURNSTILE ? { options: { captchaToken: jeton ?? undefined } } : {}) });
+    const { error } = jeton === JETON_APPLI ? await connexionAppli(email, password) : await supabase.auth.signInWithPassword({ email, password, ...(CLE_TURNSTILE ? { options: { captchaToken: jeton ?? undefined } } : {}) });
     // Un jeton ne sert qu'une fois : on en redemande un pour l'essai suivant, réussi ou non.
     widget.current?.reinitialiser();
     if (error && (error as { code?: string }).code === "captcha_failed") {
+      exigerCaptchaAppli();
       setAide({ cas: "message", texte: messageCaptcha(C, "refuse") });
       setLoading(false);
       return;

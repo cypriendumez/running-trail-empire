@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { controlerCaptcha } from "@/lib/auth/turnstile";
+import { dispenseAppli } from "@/lib/auth/antiRobotAppli";
 import { autoriserPartage, ipDe, cleParAdresse } from "@/lib/auth/limiteur";
 import { idEditeur } from "@/lib/compta/enregistrer";
 import { emailEditeur } from "@/lib/admin/acces";
@@ -38,6 +39,8 @@ export async function POST(req: Request) {
   if (!(await autoriserPartage(admin, `helloasso:${ipDe(req)}`, 5, 60 * 60_000))) {
     return NextResponse.json({ ok: false, error: "trop_de_demandes" }, { status: 429 });
   }
+  // L'appli des stores n'affiche pas la case : comptée à part, puis ramenée au contrôle normal.
+  if (!(await dispenseAppli(req, corps.captcha, admin, "helloasso")))
   if ((await controlerCaptcha(corps.captcha, ipDe(req), "/api/courses/helloasso")) === "refuse") {
     return NextResponse.json({ ok: false, error: "captcha_refuse" }, { status: 400 });
   }

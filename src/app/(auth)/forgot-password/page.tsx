@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState , useId } from "react";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, exigerCaptchaAppli, type TurnstileRef } from "@/components/auth/Turnstile";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Loader2, ArrowLeft, MailCheck } from "lucide-react";
@@ -57,6 +57,7 @@ export default function ForgotPasswordPage() {
     if (j?.error === "aucun_compte") { setAide({ cas: "aucun_compte" }); return; }
     // `trop_de_liens` : plusieurs liens viennent de partir vers CETTE adresse — le dernier est sans
     // doute déjà dans la boîte ; on le dit, plutôt qu'un « trop de tentatives » qui accuse le réseau.
+    if (j?.error === "captcha_refuse") exigerCaptchaAppli();
     if (!r?.ok || !j?.ok) { toast.error(j?.error === "captcha_refuse" ? messageCaptcha(D.captcha, "refuse") : j?.error === "trop_de_liens" ? D.aide.tropDeLiens : r?.status === 429 ? D.login.errRate : D.aide.envoiImpossible, { duration: 8000 }); return; }
     setSent(true);
   }
