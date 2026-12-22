@@ -10,8 +10,9 @@
  *     cliquables ;
  *   - les séances sont classées facile / qualité d'après les zones MESURÉES par la montre.
  */
+import { qualiteAEviterDe } from "../src/lib/health/testVmaAEviter";
 import { T } from "../src/lib/i18n/translations";
-import { TSB_ALLEGE, TSB_EQUILIBRE, niveauFraicheur, ratioEleve } from "../src/lib/coach/seuilsCharge";
+import { RATIO_ALLEGE, TSB_ALLEGE, TSB_EQUILIBRE, niveauFraicheur } from "../src/lib/coach/seuilsCharge";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { INDICATEURS, estIndicateur, type CleIndicateur, type Fiche } from "../src/lib/indicateurs/types";
@@ -323,18 +324,36 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     // Le coach allège aussi sur le ratio ATL ÷ CTL, avant −25 chez qui a peu de fond : jamais « équilibrée » ni « normal ».
     for (const [fond, semaine, min, max, rang] of [[20, 50, -25, -10, 3], [8, 20, -10, 0, 2]] as const) {
       const charge = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i < 7 ? semaine : fond, type: "easy", duration_seconds: 3000 }));
-      const { ctl, atl, tsb } = computeLoad(charge, AUJ);
-      assert.ok(tsb > min && tsb < max && atl / ctl > 1.5, `prémisse : fraîcheur ${tsb}, ratio ${atl / ctl}`);
+      const { tsb, ratio } = computeLoad(charge, AUJ);
+      assert.ok(tsb > min && tsb < max && ratio.valeur > 1.5, `prémisse : fraîcheur ${tsb}, ratio ${ratio.valeur}`);
       const f = ficheIndicateur("charge", donnees({ lang, charge }));
       assert.deepEqual([f.statut?.libelle, f.statut?.ton, f.conseils[0], f.reperes?.lignes.findIndex((l) => l.actif)], [t.recente, "moyen", t.conseilHaute, rang], `${lang} : ratio élevé à ${Math.round(tsb)}`);
+      assert.ok(f.calcul.includes(t.cRatio(ratio.valeur.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))), `${lang} : la page ne montre pas le ratio qui explique son état : ${f.calcul}`);
       assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge, qualiteExclue: true })).conseils, [t.conseilHauteSansQualite]);
     }
     // Sans séance dure au plan : ni « construction », ni « bon moment pour une séance clé ».
-    for (const tss of [0, 92, 201]) assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(tss), qualiteExclue: true })).conseils, [t.conseilSansQualite], `${lang} : charge du jour ${tss}`);
+    for (const tss of [0, 92, 201]) assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(tss), qualiteExclue: true })).conseils, [t.conseilSuisPlan], `${lang} : charge du jour ${tss}`);
     // À dix jours d'une course, une fraîcheur basse n'est plus « normale en préparation ».
     const objectif = { ...donnees().objectif!, raceDate: jour(-10) };
     assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(201), objectif })).conseils, [t.conseilCourse]);
     assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(302), objectif })).conseils, [t.conseilHaute, t.conseilCourse]);
+    // Du fond, et la fraîcheur seule passe le seuil : le ratio ne doit pas être nécessaire.
+    const entraine = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i < 7 ? 135 : 80, type: "easy", duration_seconds: 3000 }));
+    const e = computeLoad(entraine, AUJ);
+    assert.ok(e.tsb < -25 && e.ratio.valeur < 1.5, `prémisse : fraîcheur ${e.tsb}, ratio ${e.ratio.valeur}`);
+    const fe = ficheIndicateur("charge", donnees({ lang, charge: entraine }));
+    assert.deepEqual([fe.statut?.libelle, fe.statut?.ton, fe.conseils], [t.haute, "alerte", [t.conseilHaute]]);
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: entraine, qualiteExclue: true })).conseils, [t.conseilHauteSansQualite]);
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: avec(0) })).conseils, [t.conseilFrais]);
+    // Nouvel inscrit régulier, cinq semaines d'historique : ATL ÷ CTL partis de zéro dépasse 1,5, pas le ratio du coach.
+    const neuf = Array.from({ length: 35 }, (_, i) => i).filter((i) => [0, 2, 4].includes(i % 7)).map((i) => ({ date: jour(i), tss: 55, type: "easy", duration_seconds: 3000 }));
+    const n = computeLoad(neuf, AUJ);
+    assert.ok(n.atl / n.ctl > 1.5 && n.ratio.valeur < 1.4 && n.ratio.fiable, `prémisse : ${n.atl / n.ctl} contre ${n.ratio.valeur}`);
+    const fn = ficheIndicateur("charge", donnees({ lang, charge: neuf }));
+    assert.deepEqual([fn.statut?.libelle, fn.conseils], [t[niveauFraicheur(n.tsb) as "equilibre" | "pleine"], [t.conseilConstruction]], `${lang} : fausse alerte chez un nouvel inscrit régulier`);
+    // Toute première séance : le ratio ne veut rien dire, on n'alerte pas, et on ne dit pas non plus « normal ».
+    const premiere = ficheIndicateur("charge", donnees({ lang, charge: neuf.slice(0, 1) }));
+    assert.deepEqual([premiere.statut?.libelle, premiere.conseils], [t.equilibre, [t.conseilSuisPlan]]);
     // Les plages écrites suivent les seuils du code, et la page dit la même règle que la fiche TSB du cours.
     const [eq, al] = [-TSB_EQUILIBRE, -TSB_ALLEGE];
     assert.ok(t.reperes[2][1].startsWith(`−${eq} `) && t.reperes[3][1].startsWith(`−${al} `) && t.reperes[3][1].endsWith(` −${eq}`) && t.reperes[4][1] === `< −${al}`, `${lang} : repères ${JSON.stringify(t.reperes)}`);
@@ -344,23 +363,41 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     assert.ok(d["tap.status.heavy"] && d["tap.status.veryHigh"] && d["tap.status.recentHigh"], `états de la carte manquants en ${lang}`);
     assert.equal(d["tap.status.heavy"], t.pleine, `${lang} : la carte et la page nomment la pleine charge autrement`);
     assert.equal(d["tap.status.recentHigh"], t.recente);
-    for (const x of [t.pleine, t.haute, t.recente, t.conseilSansQualite, t.conseilHaute, t.conseilHauteSansQualite, d["tap.status.heavy"], d["tap.status.veryHigh"]])
+    assert.equal(d["tap.status.veryHigh"], t.haute);
+    for (const x of [t.pleine, t.haute, t.recente, t.conseilSuisPlan, t.conseilHaute, t.conseilHauteSansQualite, d["tap.status.heavy"], d["tap.status.veryHigh"]])
       assert.doesNotMatch(x, /surcharge|overload|überlast|sobrecarga|bless|injur|verletz|lesi[oó]n|les(?:ão|ões)/i, `${lang} : « ${x} »`);
   }
   assert.deepEqual([10, 9.9, 0, -0.1, -10, -10.1, -25, -25.1].map(niveauFraicheur), ["frais", "montee", "montee", "equilibre", "equilibre", "pleine", "pleine", "haute"]);
   const w = code("src/components/dashboard/TaperingWidget.tsx");
   assert.match(w, /const niveau = niveauFraicheur\(tsb\);/, "la carte ne lit plus les seuils partagés");
-  // Chaque état de la carte, ligne entière : la condition, le libellé et la couleur.
-  for (const ligne of [
-    ': niveau !== "haute" && ratioEleve(ctl, atl) ? { labelK: "tap.status.recentHigh", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }',
-    ': niveau === "equilibre" ? { labelK: "tap.status.balanced", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }',
-    ': niveau === "pleine" ? { labelK: "tap.status.heavy", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }',
-    ': { labelK: "tap.status.veryHigh", color: "text-rose-700", bar: "bg-rose-500", dot: "bg-rose-500" };',
+  // Les états de la carte, d'un seul bloc : l'ordre des branches fait la logique.
+  const ambre = 'color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }';
+  for (const bloc of [
+    `: niveau !== "haute" && ratio.eleve && ratio.fiable ? { labelK: "tap.status.recentHigh", ${ambre}
+    : niveau === "equilibre" ? { labelK: "tap.status.balanced", ${ambre}
+    : niveau === "pleine" ? { labelK: "tap.status.heavy", ${ambre}
+    : { labelK: "tap.status.veryHigh", color: "text-rose-700", bar: "bg-rose-500", dot: "bg-rose-500" };`,
     'color={tsb >= 0 ? "text-emerald-600" : niveau === "haute" ? "text-rose-600" : "text-amber-700"}',
     'm.tsb >= 0 ? "bg-emerald-300" : m.tsb >= TSB_ALLEGE ? "bg-amber-300" : "bg-rose-300"',
-  ]) assert.ok(w.includes(ligne), `la carte a perdu : ${ligne}`);
-  assert.deepEqual([[20, 30], [20, 30.1], [0, 10]].map(([c, a]) => ratioEleve(c, a)), [false, true, false], "le ratio du coach a bougé");
+  ]) assert.ok(w.includes(bloc), `la carte a perdu : ${bloc}`);
+  assert.equal(RATIO_ALLEGE, 1.5);
+  // `ratioDuCoach` recopie le calcul du coach : si celui-ci change d'amorce ou de constantes, la copie doit suivre.
+  const coach = code("src/lib/ai/coachContext.ts");
+  for (const l of ["const span = Math.min(180, Math.max(42, oldest));", "const seed = span > 0 ? total / span : 0;", "let ctl = seed, atl = seed;", "ctl += (tss - ctl) / 42; atl += (tss - atl) / 7;", "acr: ctl > 0 ? atl / ctl : 0"])
+    assert.ok(coach.includes(l), `le calcul de charge du coach a changé (${l}) : reporter dans ratioDuCoach`);
   assert.match(code("src/lib/coach/qualityBudget.ts"), /const acrHigh = i\.acr > RATIO_ALLEGE, tsbLow = i\.tsb < TSB_ALLEGE;/, "le budget de qualité ne lit plus les seuils partagés");
+});
+
+test("charge : à l'approche d'une course, la page n'affirme pas que le plan est sans séance dure (22/12/2026)", () => {
+  // Le drapeau veut dire « ne pas suggérer », pas « aucune au plan » : l'affûtage garde une séance courte et vive.
+  const lu = (etat: object) => qualiteAEviterDe({ data: [], error: null } as never, { data: { data: etat }, error: null } as never);
+  assert.deepEqual([lu({ qBudget: 2, courseProche: true }), lu({ qBudget: 2 })], [true, false], "prémisse : le drapeau est vrai avec deux séances dures au budget");
+  const objectif = { ...donnees().objectif!, raceDate: jour(-5) };
+  for (const lang of LANGUES) for (const tss of [0, 92, 201, 302]) {
+    const charge = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i === 0 ? tss : 50, type: "easy", duration_seconds: 3000 }));
+    const f = ficheIndicateur("charge", donnees({ lang, charge, objectif, qualiteExclue: lu({ qBudget: 2, courseProche: true }) }));
+    assert.doesNotMatch(f.conseils.join(" "), /séance|session|einheit|sesi[oó]n|sess(?:ão|ões)|facile|easy|locker|suave|leve/i, `${lang} : ${f.conseils}`);
+  }
 });
 
 console.log(`\n${ok} test(s) des indicateurs passé(s), ${ko} échec(s)`);

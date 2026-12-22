@@ -8,7 +8,7 @@ import type { Workout } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
 import { ecartJours } from "@/lib/streak/compute";
-import { niveauFraicheur, ratioEleve, TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
+import { niveauFraicheur, TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
 
 interface TaperingWidgetProps {
   /** Historique de charge sur un an, chargé par une requête dédiée. La liste
@@ -23,7 +23,7 @@ interface TaperingWidgetProps {
 
 export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidgetProps) {
   const { t, lang } = useT();
-  const { ctl, atl, tsb, history, estimees } = useMemo(() => computeLoad(workouts, aujourdhui), [workouts, aujourdhui]);
+  const { ctl, atl, tsb, history, estimees, ratio } = useMemo(() => computeLoad(workouts, aujourdhui), [workouts, aujourdhui]);
 
   const daysToRace = raceDate && aujourdhui
     ? ecartJours(aujourdhui, String(raceDate).slice(0, 10))
@@ -48,7 +48,7 @@ export function TaperingWidget({ workouts, raceDate, aujourdhui }: TaperingWidge
     tsb > 25 && !isTaperingWindow ? { labelK: "tap.status.detraining", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : tsb >= 10 ? { labelK: isTaperingWindow ? "tap.status.optimal" : "tap.status.fresh", color: "text-emerald-700", bar: "bg-emerald-500", dot: "bg-emerald-500" }
     : tsb >= 0 ? { labelK: "tap.status.rising", color: "text-emerald-700", bar: "bg-emerald-400", dot: "bg-emerald-400" }
-    : niveau !== "haute" && ratioEleve(ctl, atl) ? { labelK: "tap.status.recentHigh", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
+    : niveau !== "haute" && ratio.eleve && ratio.fiable ? { labelK: "tap.status.recentHigh", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : niveau === "equilibre" ? { labelK: "tap.status.balanced", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : niveau === "pleine" ? { labelK: "tap.status.heavy", color: "text-amber-700", bar: "bg-amber-400", dot: "bg-amber-400" }
     : { labelK: "tap.status.veryHigh", color: "text-rose-700", bar: "bg-rose-500", dot: "bg-rose-500" };

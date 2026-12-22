@@ -7,7 +7,8 @@
  * écrite en dur. Un modèle qui décide d'un verdict d'entraînement doit être attaquable
  * par des tests, pas enfermé dans un composant client.
  */
-import { jourLocal, decaleJour, ecartJours } from "@/lib/streak/compute";
+import { jourLocal, decaleJour, ecartJours, MIN_JOURS_CHARGE } from "@/lib/streak/compute";
+import { RATIO_ALLEGE } from "@/lib/coach/seuilsCharge";
 
 export type SeanceCharge = {
   date: string;
@@ -45,7 +46,7 @@ export function computeLoad(
    *  construisait ses dates. Un test qui rougit selon l'heure qu'il est n'apprend rien :
    *  on finit par le relancer jusqu'à ce qu'il passe. */
   aujourdhuiRef?: string,
-): { ctl: number; atl: number; tsb: number; history: LoadMetrics[]; estimees: number } {
+): { ctl: number; atl: number; tsb: number; history: LoadMetrics[]; estimees: number; ratio: RatioCoach } {
   const K_CTL = 42; // jours
   const K_ATL = 7;  // jours
 
@@ -93,7 +94,30 @@ export function computeLoad(
     if (i <= 41) history.push({ ctl, atl, tsb: ctl - atl });
   }
 
-  return { ctl, atl, tsb: ctl - atl, history, estimees };
+  return { ctl, atl, tsb: ctl - atl, history, estimees, ratio: ratioDuCoach(tssMap, aujourdhui, plusAncien) };
+}
+
+/** `eleve` : le coach peut alléger. `fiable` : assez de journées actives pour l'annoncer comme un constat. */
+export type RatioCoach = { valeur: number; eleve: boolean; fiable: boolean };
+
+/**
+ * LE RATIO ATL ÷ CTL DU COACH, avec SON amorce (`computeLoad` de `coachContext.ts` : charge moyenne, 42 à 180 jours).
+ *
+ * Ne pas diviser les ATL et CTL ci-dessus : partis de zéro, ils donnent plus de 1,5 pendant six semaines à un
+ * nouvel inscrit parfaitement régulier, à qui le coach ne retire rien (relecture du 22/12/2026).
+ */
+function ratioDuCoach(tssMap: Record<string, number>, aujourdhui: string, plusAncien: number): RatioCoach {
+  const span = Math.min(180, Math.max(42, plusAncien));
+  let total = 0;
+  for (const [jour, tss] of Object.entries(tssMap)) if (ecartJours(jour, aujourdhui) >= 0) total += tss;
+  let ctl = total / span, atl = ctl, actifs = 0;
+  for (let i = span; i >= 0; i--) {
+    const tss = tssMap[decaleJour(aujourdhui, -i)] ?? 0;
+    ctl += (tss - ctl) / 42; atl += (tss - atl) / 7;
+    if (i < 28 && tss > 0) actifs++;
+  }
+  const valeur = ctl > 0 ? atl / ctl : 0;
+  return { valeur, eleve: valeur > RATIO_ALLEGE, fiable: actifs >= MIN_JOURS_CHARGE };
 }
 
 /** Repli quand la montre n'a pas fourni de charge. Son usage est COMPTÉ par

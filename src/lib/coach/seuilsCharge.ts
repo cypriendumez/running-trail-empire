@@ -12,7 +12,6 @@
 export const TSB_ALLEGE = -25;
 /** Au-dessus de ce ratio ATL ÷ CTL, même effet. */
 export const RATIO_ALLEGE = 1.5;
-export const ratioEleve = (ctl: number, atl: number) => ctl > 0 && atl / ctl > RATIO_ALLEGE;
 /** Entre ce seuil et 0 : charge équilibrée. Dessous, jusqu'à `TSB_ALLEGE` : pleine charge, normale en préparation. */
 export const TSB_EQUILIBRE = -10;
 
