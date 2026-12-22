@@ -2185,7 +2185,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // NI SUR UN HISTORIQUE DE MOINS DE QUATRE SEMAINES (22/12/2026) : le ratio y compare la semaine à des semaines vides, et un
   // coureur régulier qui vient de relier sa montre était « rouge » pour une charge que l'appli ne connaît pas encore.
   const premiereSeance = historique.reduce<string | null>((min, w) => { const d = String(w.date).slice(0, 10); return min == null || d < min ? d : min; }, null);
-  const historiqueCourt = premiereSeance != null && premiereSeance > decaleJour(todayStr, -28);
+  const historiqueCourt = !histRes.error && premiereSeance != null && premiereSeance > decaleJour(todayStr, -28);
   const loadRedOnly = qb.bodySaysFresh || historiqueCourt;
   const loadFlag = (msg: I18nText) => { if (loadRedOnly) orangeFlags.push(msg); else redFlags.push(msg); };
   if (load.acr > 1.8) loadFlag(tr((l) => MOTIF_T[l].ratioRisque(nLoc(load.acr, l, 1), crossBlame(l))));
@@ -2421,9 +2421,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const retourKm = (() => {
     if (consignes || recup || repriseArret) return 0;
     const semaines = { semaineKm: semainePleineKm, semaineAvantKm };
-    // Un coureur limité à 5-7 % ne revient pas seul d'un arrêt de 6 à 14 jours : son plafond se cale sur les semaines
-    // réduites (19 km au lieu de 30, dix semaines plus tard). Son retour commence donc dès le plus court des arrêts.
-    const longArret = repriseVolumeLongArret(joursArret, jourArret, RETOUR_JOURS, progressionMax < 1.1 ? ARRET_MIN_JOURS - 1 : ARRET_LONG_JOURS);
+    // ⚠️ DÈS QUATRE JOURS SANS COURIR (22/12/2026, trouvé par le directeur scientifique) : Daniels ne retire rien jusqu'à cinq
+    // jours, mais la semaine creuse servait de plafond : 56 km devenaient 15, puis 15 encore huit semaines plus tard.
+    // À trois sorties par semaine ou moins, quatre ou cinq jours vides sont ordinaires : là, à partir de six.
+    const arretIgnore = availDaysPerWeek >= 4 ? 3 : ARRET_MIN_JOURS - 1;
+    const longArret = repriseVolumeLongArret(joursArret, jourArret, RETOUR_JOURS, arretIgnore);
     const apresArret = longArret && !pains.length ? volumeDeRetour({ ...semaines, avantKm: volumeDeRetourApresArret(longArret), hausse: longArret.arretJours > ARRET_TRES_LONG_JOURS ? HAUSSE_RETOUR_TRES_LONG : HAUSSE_RETOUR }) : 0;
     const tenir = pains.length > 0;
     const episode = dernierEpisodeDouleur(((painRes.data ?? []) as { data: Douleur | null }[]).map((n) => n.data ?? {}),
@@ -2476,7 +2478,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ LA SORTIE LONGUE DOIT LAISSER TENIR LA SEMAINE (22/12/2026, `partLongueSelonSorties`) : à trois sorties, 25 % ne
   // laissaient placer que 68 % des kilomètres visés, et le volume fondait de lui-même. Jamais plus de 10 % au-dessus de la
   // sortie longue habituelle des six dernières semaines, une sortie à part exclue (`longueHabituelleKm`), sauf si 25 % de la semaine la dépassent déjà (la règle d'avant).
-  // ⚠️ PENDANT UN RETOUR (`retourKm`), 1,5 KM DE PLUS AU MOINS (22/12/2026) : à 7 km, +10 % s'arrondit à rien, et un coureur qui
+  // ⚠️ PENDANT UN RETOUR (`retourKm`), 1,5 KM DE PLUS AU MOINS (22/12/2026, choix de Pacevo, jamais hors retour) : à 7 km, +10 % s'arrondit à rien, et un coureur qui
   // fait 90 % du plan restait à 19 km sur 30, les footings étant bornés par la sortie longue. Au-delà de 15 km, 10 % l'emportent.
   const longueHabituelle = longueHabituelleKm(courses, todayStr);
   const longueMaxKm = Math.max(longueHabituelle * 1.1, retourKm > 0 && !pains.length && longueHabituelle > 0 ? longueHabituelle + 1.5 : 0);

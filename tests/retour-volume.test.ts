@@ -252,6 +252,13 @@ async function main() {
       assert.ok(Math.max(...km) >= 28, `${JSON.stringify(profil)} ${suivi} J${debut} : ${km.join()}`);
     }
   });
+  await test("quatre ou cinq jours sans courir : la semaine creuse ne devient pas le nouveau plafond", async () => {
+    // 56 km devenaient 15, puis 15 encore huit semaines plus tard. Un jour sous chaque seuil, sur les sept départs.
+    for (const [base, but] of [[CINQ, 52], [TROIS, 28]] as const) for (const arret of [4, 5]) for (const profil of [{}, TIBIA]) for (const debut of departs) {
+      const km = await enBoucle({ ...base, semaines: 8, arret, profil, suivi: 0.9, debut });
+      assert.ok(Math.max(...km) >= but, `${base.sorties} sorties, ${arret} j, ${JSON.stringify(profil)} J${debut} : ${km.join()}`);
+    }
+  });
   await test("un antécédent au tibia ne fait pas fondre le volume pour une douleur au mollet ; la fracture, si", async () => {
     const libre = await enBoucle({ ...TROIS, semaines: 4, douleur: 28 }), tibia = await enBoucle({ ...TROIS, semaines: 4, douleur: 28, profil: TIBIA });
     assert.ok(tibia[3] >= libre[3] - 1, `tibia ${tibia.join()}, libre ${libre.join()}`);
