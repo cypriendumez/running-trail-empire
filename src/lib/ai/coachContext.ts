@@ -1704,7 +1704,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // CHUTE AIGUË : la tendance 7 j vs 7 j ne bouge presque pas pour une seule mauvaise
   // matinée. Le 17/06, VFC à 76 pour une base à 103, et la tendance était EN HAUSSE.
   const vfcAigue = chuteVfc(hrv, todayStr);
-  const noHistory = runs.length === 0;
+  // Sur l'historique long : un cycliste dont 60 activités récentes chassent ses courses n'est pas un compte vide.
+  const noHistory = courses.length === 0;
   const fade = qe?.fadeSec ?? null;
   const faded = fade != null && fade >= 10;
   // ── PROGRAMME MARCHE-COURSE (lib/coach/marcheCourse) ────────────────────────
@@ -1712,7 +1713,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // séances, ni qualité ni test VMA tant qu'elles durent. L'étape se déduit des sorties.
   const marcheCourse = programmeMarcheCourse({
     peutCourir30: (p as Record<string, unknown> | null)?.peut_courir_30min as boolean | null | undefined,
-    joursCourus: runs.map((w) => String(w.date).slice(0, 10)),
+    // ⚠️ L'HISTORIQUE LONG (22/12/2026) : un débutant qui enregistre aussi ses marches n'avait plus que la moitié de ses
+    // courses dans les 60 dernières activités, et restait bloqué entre l'étape 7 et l'étape 9 sans jamais finir.
+    joursCourus: courses.map((w) => String(w.date).slice(0, 10)),
     aujourdhui: todayStr,
   });
   // ── LE CADRE DE SANTÉ (lib/coach/cadreSante, refonte du 20/11/2026) ─────────────────────────────────
@@ -2051,7 +2054,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     level: libLevel, goal: libGoal, phase, noHistory, pains,
     // Ce qu'on a VU, pas ce qui a été déclaré : le budget de qualité ne peut pas
     // dépasser ce que l'historique observé justifie.
-    seancesRecentes: runs.filter(w => now - new Date(String(w.date) + "T12:00:00Z").getTime() <= 28 * 86400000).length,
+    seancesRecentes: courses.filter(w => now - new Date(String(w.date) + "T12:00:00Z").getTime() <= 28 * 86400000).length,
     hrvDown: tendance.sens === "baisse",
     // Une VFC qui chute ce matin interdit d'effacer l'alerte de charge, même si la semaine monte.
     hrvUp: tendance.sens === "hausse" && !vfcAigue,
@@ -2836,7 +2839,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
         // écran ne le dise. Le RYTHME de progression (+6 %/semaine) ne bouge pas : seul
         // le toit se lève, et le ratio aigu:chronique continue de piloter le présent.
         const ceilFactor = demonstratedKm && baseKm > 0 ? Math.max(1.4, demonstratedKm / baseKm) : 1.4;
-        factor = Math.min(ceilFactor, 1 + Math.max(0, i - semainesRecup) * 0.06);
+        // Un coureur limité à 5 % par semaine ne lit pas +6 % sur sa feuille de route (22/12/2026).
+        factor = Math.min(ceilFactor, 1 + Math.max(0, i - semainesRecup) * Math.min(0.06, progressionMax - 1));
         // UNE SEMAINE ALLÉGÉE SUR QUATRE, SUR UNE SEULE HORLOGE : la semaine 4 du bloc ISO, celle
         // où la dose des qualités baisse déjà (`blockWeek === 3`). L'ancien `(i + 1) % 4` partait
         // d'aujourd'hui : la feuille de route reportait l'allègement à dans trois semaines, chaque
@@ -3465,9 +3469,14 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const shoes = (shoeRes.data ?? []) as { brand: string; model: string; current_km: number | null; km_at_purchase: number | null; max_km: number | null; purchase_date: string; terrain: string | null }[];
   const shoeLines = shoes.map(sh => {
     const soleOfTerrain = shoes.filter(o => (o.terrain ?? "road") === (sh.terrain ?? "road")).length === 1;
-    const sincePurchase = runs
-      .filter(w => String(w.date).slice(0, 10) >= String(sh.purchase_date).slice(0, 10))
+    // ⚠️ TOUTES LES COURSES DEPUIS L'ACHAT (22/12/2026) : lues sur 60 activités, 800 km en affichaient 480, et une paire
+    // finie passait pour « usure normale ». Si la lecture s'arrête avant l'achat, le chiffre est un minimum, et on le dit.
+    const achat = String(sh.purchase_date).slice(0, 10);
+    const sincePurchase = historique
+      .filter(w => isRun(w.sport) && String(w.date).slice(0, 10) >= achat)
       .reduce((a, w) => a + (w.distance_km ?? 0), 0);
+    const lectureCoupee = soleOfTerrain && historique.length >= (histRes.error ? 60 : 1000)
+      && String(historique[historique.length - 1].date).slice(0, 10) >= achat;
     const km = soleOfTerrain
       ? Math.round(Number(sh.km_at_purchase ?? 0) + sincePurchase)
       : Math.round(Number(sh.current_km ?? 0));
@@ -3476,7 +3485,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     const verdict = pct >= 100 ? "⛔ À REMPLACER — l'amorti est mort, chaque sortie supplémentaire augmente le risque"
       : pct >= 85 ? "⚠️ en fin de vie : prévois la paire suivante MAINTENANT et fais la transition progressivement"
       : pct >= 60 ? "usure normale, surveille" : "✅ fraîches";
-    return `${sh.brand} ${sh.model} : ~${km} km / ${max} (${pct} %)${soleOfTerrain ? "" : " [compteur déclaré]"} → ${verdict}`;
+    return `${sh.brand} ${sh.model} : ${lectureCoupee ? "au moins " : "~"}${km} km / ${max} (${pct} %)${soleOfTerrain ? "" : " [compteur déclaré]"} → ${verdict}`;
   });
 
   const nutrition = (() => {
@@ -3706,7 +3715,7 @@ ${weightLoss ? weightCoachBlock(weightLoss.plan) : ""}
 - Espacement MINIMUM entre deux séances dures pour CET athlète : ${hardGapH} h.
 
 PASSIF, TERRAIN & DÉNIVELÉ (leviers d'individualisation — à respecter dans la prescription)
-- ${expRule ?? "Ancienneté inconnue : demande-la, et en attendant reste sur une progression prudente (+10 %/sem max)."}
+- ${expRule ?? `Ancienneté inconnue : demande-la, et en attendant reste sur une progression prudente (+${Math.round((progressionMax - 1) * 100)} %/sem max).`}
 ${terr.rules.length ? terr.rules.map((r) => `- ${r}`).join("\n") : "- Terrain habituel inconnu : privilégie des consignes en durée + FC tant que tu ne sais pas sur quelle surface il court."}
 ${terr.rules.length > 1 ? `- ⚖️ Il alterne PLUSIEURS terrains (${terr.labels.join(", ")}) : c'est un atout anti-blessure, exploite-le. Attribue chaque séance à la surface qui lui convient — les séances CHIFFRÉES à l'allure sur surface dure (route/piste), l'endurance et le long sur terrain souple.` : ""}${terr.paceMeaningless ? `- ⚠️ Au moins un de ses terrains rend l'allure /km NON PERTINENTE (sable, montagne ou neige). Sur ces surfaces : consignes en DURÉE + FRÉQUENCE CARDIAQUE uniquement, jamais d'allure cible. Précise explicitement dans chaque séance sur quelle surface elle doit se faire.` : ""}
 ${elev ? `- ${elev.rule}` : ""}
@@ -3786,7 +3795,7 @@ STRUCTURE CIBLE DE LA SEMAINE (squelette à RESPECTER — calculé pour CE coure
 ${structureSemaine(chosenDuPlan, footingsSeuls && longueRetiree)}
 
 GARDE-FOUS ANTI-BLESSURE (à respecter ABSOLUMENT — la santé prime sur la performance)
-- Progressivité : +10 % de charge/volume maximum par semaine.${load.acr > 1.4 ? " ⚠️ Ratio aigu:chronique élevé → prévoir une semaine ALLÉGÉE." : ""}${monotony > 2 ? " ⚠️ Monotonie élevée → varier l'intensité, garantir un vrai jour facile/repos." : ""}
+- Progressivité : +${Math.round((progressionMax - 1) * 100)} % de charge/volume maximum par semaine pour CE coureur.${load.acr > 1.4 ? " ⚠️ Ratio aigu:chronique élevé → prévoir une semaine ALLÉGÉE." : ""}${monotony > 2 ? " ⚠️ Monotonie élevée → varier l'intensité, garantir un vrai jour facile/repos." : ""}
 - Jamais 2 séances de qualité d'affilée ; **≥ ${hardGapH} h entre deux séances dures pour CET athlète** (valeur calculée sur son âge) ; ≥ 1 jour de repos/semaine.
 - ${pains.length ? `⚠️ DOULEUR SIGNALÉE (${pains.join(", ")}) → ADAPTE la/les prochaine(s) séance(s) à CETTE zone, ne JAMAIS forcer sur une douleur : tendon d'Achille/mollet → supprime vitesse, côtes et pliométrie, footing plat très court ; genou/ITB → évite descentes, longues sorties et fractionné, réduis le volume ; tibia/périoste → coupe le volume et les surfaces dures, privilégie le croisé ; ischio/cuisse → pas de sprint ni d'allure spécifique, allure douce ; hanche/psoas → pas de fractionné court ; pied/cheville → repos ou croisé SANS impact (vélo/natation/aqua-jogging). Si la douleur est vive/persistante (≥ plusieurs jours) → REPOS de course + conseille une consultation (kiné/médecin). La santé prime sur le plan.` : "Au moindre signal de douleur → adapter immédiatement, pas de stoïcisme."}
 - ${daysSinceLast != null && daysSinceLast >= 4 ? "Reprise après coupure → repartir un cran en dessous, remonter progressivement." : "Si VFC sous la base ou sommeil dégradé → alléger la séance du jour."}

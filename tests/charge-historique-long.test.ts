@@ -11,7 +11,8 @@ import { buildWeekPlan } from "../src/lib/ai/autoPlan";
 import { kmPrevu } from "../src/lib/coach/prevuRealise";
 import { buildAthleteContext, type LectureContexte } from "../src/lib/ai/coachContext";
 import { chargePourLaCarte, computeLoad } from "../src/lib/dashboard/charge";
-import { computeWeeklyTrend, volumePourLaCarte } from "../src/lib/dashboard/semaines";
+import { computeForme, socleDesSeances } from "../src/lib/dashboard/forme";
+import { computeWeeklyTrend, volumeDemontre, volumePourLaCarte } from "../src/lib/dashboard/semaines";
 import { robustWeeklyKm } from "../src/lib/running/volume";
 import { aujourdhui, FUSEAU_DEFAUT, instantDuJour } from "../src/lib/time/fuseau";
 
@@ -301,6 +302,63 @@ async function main() {
   await test("palier gratuit : la même fenêtre longue, sans jamais lire la charge mesurée", async () => {
     const r = await coach(activites(() => 2, (a) => (a < 7 ? 400 : 60)), { objectifSeul: true });
     assert.ok(Math.abs(r.tsb) <= 2 && Math.abs(r.ratio - 1) < 0.05, `fraîcheur ${r.tsb}, ratio ${r.ratio} : la durée n'est plus lue, la charge mesurée est lue, ou la fenêtre est restée courte`);
+  });
+
+  // ── CE QUI LISAIT ENCORE LES 60 OU 40 DERNIÈRES ACTIVITÉS (22/12/2026) ──
+  const contexte = (workouts: Ligne[], plus: { profil?: Ligne; shoes?: Ligne[]; panne?: boolean; notifications?: Ligne[] } = {}) => buildAthleteContext(fauxClient({
+    profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, days_per_week: 5, available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true, ...plus.profil }],
+    performance_baselines: [{ vma_kmh: 16, max_hr: 190, tested_at: ilYa(20) }],
+    notifications: plus.notifications ?? [], hrv_data: [], sleep_data: [], shoes: plus.shoes ?? [], weight_logs: [], workouts,
+  }, plus.panne), "u");
+  const paire = (achat: number, plus: Ligne = {}): Ligne => ({ user_id: "u", is_active: true, brand: "Marque", model: "Modèle", current_km: 0, km_at_purchase: 0, max_km: 900, purchase_date: ilYa(achat), terrain: "road", ...plus });
+  const usure = (texte: string) => texte.match(/Marque Modèle : (au moins |~)(\d+) km/)?.slice(1).join("") ?? "absente";
+
+  await test("usure des chaussures : toutes les courses depuis l'achat, avec du vélo chaque jour", async () => {
+    // 80 jours à 10 km : 800 km. Lus sur 60 activités (30 jours), 300 seulement.
+    assert.equal(usure((await contexte(activites(() => 2), { shoes: [paire(79)] })).text), "~800");
+    assert.equal(usure((await contexte(activites(() => 2), { shoes: [paire(79, { km_at_purchase: 50 })] })).text), "~850");
+  });
+  await test("usure des chaussures : une lecture qui s'arrête avant l'achat donne un minimum, et le dit", async () => {
+    assert.equal(usure((await contexte(activites(() => 2), { shoes: [paire(700)] })).text), "au moins 5000");
+    assert.equal(usure((await contexte(activites(() => 2), { shoes: [paire(79)], panne: true })).text), "au moins 300");
+    // Deux paires pour le même terrain : le compteur déclaré, jamais un calcul.
+    const deux = (await contexte(activites(() => 2), { shoes: [paire(79, { current_km: 120 }), paire(79, { model: "Autre" })] })).text;
+    assert.match(deux, /Marque Modèle : ~120 km .*\[compteur déclaré\]/);
+  });
+  await test("marche-course : un débutant qui enregistre aussi ses marches finit le programme", async () => {
+    // Trois courses par semaine depuis onze semaines et demie, et deux marches par jour.
+    const debutant = (semaines: number, marches: number) => Array.from({ length: semaines * 7 }, (_, a) => a).flatMap((a) => [
+      ...([1, 3, 5].includes(a % 7) ? [{ id: `c${a}`, date: ilYa(a), type: "easy", sport: "run", distance_km: 4, duration_seconds: 1800, avg_hr: 140 }] : []),
+      ...Array.from({ length: marches }, (_, k) => ({ id: `m${a}-${k}`, date: ilYa(a), type: "easy", sport: "walk", distance_km: 3, duration_seconds: 2400 })),
+    ]);
+    const etape = async (w: Ligne[]) => (await contexte(w, { profil: { peut_courir_30min: false } })).marcheCourse?.etape ?? null;
+    for (const semaines of [4, 6, 9, 12]) assert.equal(await etape(debutant(semaines, 2)), await etape(debutant(semaines, 0)), `${semaines} semaines : les marches changent l'étape`);
+    assert.equal(await etape(debutant(12, 2)), null, "le programme ne finit jamais");
+    assert.ok((await etape(debutant(4, 2)))! >= 4, "prémisse : le programme est en cours à quatre semaines");
+  });
+  await test("un cycliste qui court encore n'est pas un compte vide", async () => {
+    const velo = Array.from({ length: 80 }, (_, a) => ({ id: `v${a}`, date: ilYa(Math.floor(a / 4)), type: "easy", sport: "ride", distance_km: 20, duration_seconds: 3600 }));
+    const courses = Array.from({ length: 12 }, (_, a) => ({ id: `c${a}`, date: ilYa(21 + 3 * a), type: "easy", sport: "run", distance_km: 8, duration_seconds: 2600 }));
+    assert.equal((await contexte([...velo, ...courses])).noHistory, false);
+    assert.equal((await contexte(velo)).noHistory, true, "sans aucune course, le compte reste à observer");
+  });
+  await test("feuille de route : la hausse affichée suit la limite du coureur", async () => {
+    const course = { user_id: "u", type: "race_objective", created_at: `${ilYa(1)}T12:00:00Z`, data: { race: "Course", raceDate: ilYa(-100), distanceKm: 21.1, targetSeconds: 6300, targetTime: "" } };
+    const pente = async (profil: Ligne) => { const r = (await contexte(activites((a) => (a % 7 < 5 ? 1 : 0)), { profil, notifications: [course] })).macroPlan.map((s) => s.volumeKm); return Math.max(...r.slice(0, 7)) / r[0]; };
+    const libre = await pente({}), limite = await pente({ injury_zones: ["fracture_fatigue"] });
+    assert.ok(limite < libre, `limité à 5 % : ×${limite.toFixed(2)}, sans limite : ×${libre.toFixed(2)}`);
+    assert.match((await contexte(activites(() => 1), { profil: { injury_zones: ["fracture_fatigue"] } })).text, /\+5 % de charge\/volume maximum par semaine/);
+    assert.match((await contexte(activites(() => 1))).text, /\+10 % de charge\/volume maximum par semaine/);
+  });
+  await test("carte Forme et prédictions : le vélo quotidien ne fait pas baisser l'endurance", () => {
+    const toutes = (velos: number) => activites((a) => (a < 200 ? 1 + velos : 0)) as unknown as Parameters<typeof computeForme>[0];
+    const lu = (t: typeof toutes extends (n: number) => infer R ? R : never) => ({ seances: volumePourLaCarte(t, JOUR), demontreKm: volumeDemontre(t, JOUR) });
+    const carte = (velos: number) => { const t = toutes(velos), q = t.slice(0, 40); return { e: computeForme(q, 16, null, null, null, JOUR, lu(t)).endurance, s: socleDesSeances(q, JOUR, [], lu(t)) }; };
+    assert.deepEqual(carte(3), carte(0));
+    assert.ok(computeForme(toutes(3).slice(0, 40), 16, null, null, null, JOUR).endurance < carte(3).e, "prémisse : quarante activités suffisaient");
+    // La fiche passe par la même lecture que la carte.
+    const page = readFileSync("src/components/dashboard/BentoDashboard.tsx", "utf8"), fiches = readFileSync("src/lib/indicateurs/fiches.ts", "utf8");
+    assert.equal((page.match(/, volumeLu\)/g) ?? []).length, 2); assert.equal((fiches.match(/, volumeLuDe\(d\)\)/g) ?? []).length, 3);
   });
 }
 main().then(() => { console.log(`\n${ok} passé(s), ${ko} échec(s)`); if (ko) process.exit(1); });
