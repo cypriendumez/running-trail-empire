@@ -1,7 +1,7 @@
 import type { Lang } from "@/lib/i18n/translations";
 import { statutEditeurPourLangue } from "@/lib/brand/statutEditeur";
 import { EDITEUR, PAYS_EDITEUR, HEBERGEUR_APP, HEBERGEUR_BDD, PAYS_APP, PAYS_SIEGE_APP } from "@/lib/brand/editeur";
-import { mediateurConso, type Mediateur } from "@/lib/brand/mediateur";
+import { designationMediateur, mediateurConso, type Mediateur } from "@/lib/brand/mediateur";
 
 /**
  * La phrase qui désigne le médiateur de la consommation, dans chaque langue.
@@ -14,11 +14,11 @@ import { mediateurConso, type Mediateur } from "@/lib/brand/mediateur";
  */
 export function phraseMediateur(lang: Lang, m: Mediateur | null = mediateurConso()): string {
   const avec: Record<Lang, (m: Mediateur) => string> = {
-    fr: (x) => `Si aucune solution amiable n'est trouvée, tu peux recourir gratuitement au médiateur de la consommation dont nous relevons : ${x.nom} — ${x.site}.`,
-    en: (x) => `If no amicable solution is found, you may refer the matter free of charge to the consumer mediator we are registered with: ${x.nom} — ${x.site}.`,
-    de: (x) => `Wird keine gütliche Lösung gefunden, kannst du kostenlos die für uns zuständige Verbraucherschlichtungsstelle anrufen: ${x.nom} — ${x.site}.`,
-    es: (x) => `Si no se encuentra una solución amistosa, puedes recurrir gratuitamente al mediador de consumo del que dependemos: ${x.nom} — ${x.site}.`,
-    pt: (x) => `Se não for encontrada uma solução amigável, podes recorrer gratuitamente ao mediador de consumo de que dependemos: ${x.nom} — ${x.site}.`,
+    fr: (x) => `Si aucune solution amiable n'est trouvée, tu peux recourir gratuitement au médiateur de la consommation dont nous relevons : ${designationMediateur(x)}.`,
+    en: (x) => `If no amicable solution is found, you may refer the matter free of charge to the consumer mediator we are registered with: ${designationMediateur(x)}.`,
+    de: (x) => `Wird keine gütliche Lösung gefunden, kannst du kostenlos die für uns zuständige Verbraucherschlichtungsstelle anrufen: ${designationMediateur(x)}.`,
+    es: (x) => `Si no se encuentra una solución amistosa, puedes recurrir gratuitamente al mediador de consumo del que dependemos: ${designationMediateur(x)}.`,
+    pt: (x) => `Se não for encontrada uma solução amigável, podes recorrer gratuitamente ao mediador de consumo de que dependemos: ${designationMediateur(x)}.`,
   };
   const sans: Record<Lang, string> = {
     fr: "Si aucune solution amiable n'est trouvée, tu pourras recourir gratuitement à un médiateur de la consommation : son nom et son site seront indiqués ici avant l'ouverture des abonnements payants.",
