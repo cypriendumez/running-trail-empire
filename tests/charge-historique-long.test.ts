@@ -222,8 +222,8 @@ async function main() {
   await test("une douleur déclarée ne fait pas monter le volume deux fois, et ne le cale pas sur la semaine que le plan a réduite", async () => {
     for (const objectif of [[], course10]) for (const [km, attendu] of [[() => 8, 62], [(a: number) => (a < 28 ? 6 : 10), 59]] as const)
     {
-      const { volume } = await vise(km, [...objectif, ...douleur]);
-      assert.match(JSON.stringify(volume), /ollet/, "prémisse : la douleur n'est pas lue");
+      const vu = await vise(km, [...objectif, ...douleur]), { volume } = vu;
+      assert.match(JSON.stringify(vu.readiness), /ollet/, "prémisse : la douleur n'est pas lue");
       assert.equal(volume.targetKm, Math.round(attendu * part));
     }
   });
@@ -289,14 +289,15 @@ async function main() {
     }
   });
 
-  await test("la plus longue sortie des 42 jours reste vue avec du vélo chaque jour", async () => {
-    const km = (a: number) => (a === 38 ? 24 : 7);
+  await test("la plus longue sortie récente reste vue avec deux séances de vélo chaque jour", async () => {
+    // À 25 jours : au-delà de 30, elle n'autorise plus rien (`sautSortie`, 22/12/2026).
+    const km = (a: number) => (a === 25 ? 24 : 7);
     const semi = [{ user_id: "u", type: "race_objective", created_at: ilYa(1), data: { race: "Semi", raceDate: ilYa(-70), distanceKm: 21.1, targetSeconds: 6000, targetTime: "1:40:00" } }];
     const longue = async (autres: number, panne = false) => (await coach(courant(km, autres), {}, panne, semi)).ctx.macroPlan[0]?.longRunKm;
     const jumeau = await longue(0);
     assert.ok(jumeau > 0, "prémisse : aucune feuille de route, le test comparerait deux vides");
-    assert.equal(await longue(1), jumeau);
-    assert.notEqual(await longue(1, true), jumeau, "prémisse : 60 séances suffisaient");
+    assert.equal(await longue(2), jumeau);
+    assert.notEqual(await longue(2, true), jumeau, "prémisse : 60 séances suffisaient");
   });
 
   await test("la carte Volume de l'accueil : la médiane et les barres de tout l'historique, en dix semaines", () => {
