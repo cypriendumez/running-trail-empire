@@ -85,7 +85,7 @@ export function SiteFooter({ newsletter = true }: { newsletter?: boolean }) {
   ];
 
   return (
-    <footer className="border-t border-zinc-200 bg-white">
+    <footer data-hors-appli className="border-t border-zinc-200 bg-white">
       <Container className="py-16">
         {newsletter && (
           <div className="mx-auto mb-14 flex max-w-xl flex-col items-center gap-4 border-b border-zinc-200 pb-14 text-center">

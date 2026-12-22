@@ -199,6 +199,9 @@ export type TextesPlan = {
   // ── Renforcement ────────────────────────────────────────────────────────────
   renfoTitre: string;
   renfoAffutage: string;
+  /** Même séance légère, HORS affûtage : aucune course n'approche. Ne nomme pas la séance du jour :
+   *  elle peut devenir du vélo ou de la marche-course après coup (`menagerArticulations`). */
+  renfoLeger: string;
   renfoBase: (series: number) => string;
   /** Renforcement pendant la récupération d'après-course, avant la reprise de l'intensité. */
   renfoRecup: string;
@@ -364,6 +367,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
 
     renfoTitre: "Renforcement musculaire",
     renfoAffutage: `20 à 25 min, ENTRETIEN seulement : gainage 3×45 s, montées de mollets 2×15, proprioception 2×30 s par jambe, quelques bondissements courts. AUCUNE charge lourde ni série longue à l'approche de la course — on préserve la fraîcheur, la force est déjà acquise.`,
+    renfoLeger: `20 à 25 min, version LÉGÈRE : gainage 3×45 s, montées de mollets 2×15, proprioception 2×30 s par jambe, quelques bondissements courts. Pas de charge lourde ni de série longue : c'est de l'entretien, pas une séance dure de plus.`,
     renfoBase: (s) => `35 à 45 min, FONDATIONS : gainage complet (planche, latéral, dos) ${s}×45 s, squats ${s}×12, fentes ${s}×10 par jambe, montées de mollets ${s}×15, ischios nordic curls ${s}×6, proprioception sur une jambe ${s}×30 s. Amplitude et contrôle avant tout — c'est la phase où l'on construit le tendon.`,
     renfoRecup: `20 min, RÉCUPÉRATION : mobilité des hanches et des chevilles, gainage 3×30 s (planche, latéral), pont fessier 2×12, montées de mollets lentes 2×12, proprioception 2×30 s par jambe. Aucun saut ni travail excentrique (nordic curls, descentes) : les fibres abîmées par la course se réparent encore.`,
     renfoSpecifique: (s) => `30 à 35 min, FORCE UTILE À LA COURSE : squats bulgares ${s}×8 par jambe, fentes sautées ${s}×8, montées de mollets sur une jambe ${s}×12, nordic curls ${s}×6, gainage dynamique ${s}×40 s, bondissements ${s}×10. Explosif et court : on transfère la force vers la foulée, on ne cherche plus le volume.`,
@@ -515,6 +519,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
 
     renfoTitre: "Strength work",
     renfoAffutage: `20 to 25 min, MAINTENANCE only: core 3×45 s, calf raises 2×15, proprioception 2×30 s per leg, a few short bounds. NO heavy load and no long sets close to the race — we protect freshness, the strength is already banked.`,
+    renfoLeger: `20 to 25 min, LIGHT version: core 3×45 s, calf raises 2×15, proprioception 2×30 s per leg, a few short bounds. No heavy load and no long sets: this is maintenance, not one more hard session.`,
     renfoBase: (s) => `35 to 45 min, FOUNDATIONS: full core (plank, side, back) ${s}×45 s, squats ${s}×12, lunges ${s}×10 per leg, calf raises ${s}×15, nordic hamstring curls ${s}×6, single-leg proprioception ${s}×30 s. Range and control above all — this is the phase where the tendon is built.`,
     renfoRecup: `20 min, RECOVERY: hip and ankle mobility, core 3×30 s (plank, side plank), glute bridges 2×12, slow calf raises 2×12, single-leg balance 2×30 s per leg. No jumps and no eccentric work (Nordic curls, downhill running): the fibres damaged by the race are still repairing.`,
     renfoSpecifique: (s) => `30 to 35 min, STRENGTH THAT TRANSFERS TO RUNNING: Bulgarian split squats ${s}×8 per leg, jump lunges ${s}×8, single-leg calf raises ${s}×12, nordic curls ${s}×6, dynamic core ${s}×40 s, bounds ${s}×10. Explosive and short: we transfer strength into the stride, we no longer chase volume.`,
@@ -666,6 +671,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
 
     renfoTitre: "Kräftigung",
     renfoAffutage: `20 bis 25 min, nur ERHALTUNG: Rumpf 3×45 s, Wadenheben 2×15, Propriozeption 2×30 s pro Bein, ein paar kurze Sprünge. KEINE schweren Lasten und keine langen Sätze kurz vor dem Wettkampf — wir schützen die Frische, die Kraft ist längst da.`,
+    renfoLeger: `20 bis 25 min, LEICHTE Version: Rumpf 3×45 s, Wadenheben 2×15, Propriozeption 2×30 s pro Bein, ein paar kurze Sprünge. Keine schweren Lasten und keine langen Sätze: Das ist Erhaltung, keine weitere harte Einheit.`,
     renfoBase: (s) => `35 bis 45 min, FUNDAMENT: kompletter Rumpf (Unterarmstütz, seitlich, Rücken) ${s}×45 s, Kniebeugen ${s}×12, Ausfallschritte ${s}×10 pro Bein, Wadenheben ${s}×15, Nordic Curls ${s}×6, Propriozeption auf einem Bein ${s}×30 s. Bewegungsumfang und Kontrolle vor allem — das ist die Phase, in der die Sehne gebaut wird.`,
     renfoRecup: `20 min, ERHOLUNG: Mobilität für Hüfte und Sprunggelenke, Rumpfstabilität 3×30 s (Unterarmstütz, Seitstütz), Glute Bridge 2×12, langsames Wadenheben 2×12, Einbeinstand 2×30 s pro Bein. Keine Sprünge und keine exzentrische Arbeit (Nordic Curls, Bergabläufe): Die im Wettkampf geschädigten Muskelfasern reparieren sich noch.`,
     renfoSpecifique: (s) => `30 bis 35 min, LAUFSPEZIFISCHE KRAFT: bulgarische Kniebeugen ${s}×8 pro Bein, Sprungausfallschritte ${s}×8, einbeiniges Wadenheben ${s}×12, Nordic Curls ${s}×6, dynamischer Rumpf ${s}×40 s, Sprünge ${s}×10. Explosiv und kurz: Wir übertragen die Kraft in den Laufschritt, Umfang ist nicht mehr das Ziel.`,
@@ -817,6 +823,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
 
     renfoTitre: "Trabajo de fuerza",
     renfoAffutage: `20 a 25 min, solo MANTENIMIENTO: core 3×45 s, elevaciones de gemelos 2×15, propiocepción 2×30 s por pierna, algunos saltos cortos. NINGUNA carga pesada ni serie larga cerca de la carrera — preservamos la frescura, la fuerza ya está adquirida.`,
+    renfoLeger: `20 a 25 min, versión LIGERA: core 3×45 s, elevaciones de gemelos 2×15, propiocepción 2×30 s por pierna, algunos saltos cortos. Sin cargas pesadas ni series largas: es mantenimiento, no una sesión dura más.`,
     renfoBase: (s) => `35 a 45 min, CIMIENTOS: core completo (plancha, lateral, espalda) ${s}×45 s, sentadillas ${s}×12, zancadas ${s}×10 por pierna, elevaciones de gemelos ${s}×15, nordic curls de isquios ${s}×6, propiocepción a una pierna ${s}×30 s. Amplitud y control ante todo — es la fase en la que se construye el tendón.`,
     renfoRecup: `20 min, RECUPERACIÓN: movilidad de caderas y tobillos, core 3×30 s (plancha, lateral), puente de glúteos 2×12, elevaciones lentas de gemelos 2×12, propiocepción 2×30 s por pierna. Nada de saltos ni de trabajo excéntrico (nordic curls, bajadas): las fibras dañadas por la carrera aún se están reparando.`,
     renfoSpecifique: (s) => `30 a 35 min, FUERZA ÚTIL PARA CORRER: sentadillas búlgaras ${s}×8 por pierna, zancadas saltadas ${s}×8, elevaciones de gemelos a una pierna ${s}×12, nordic curls ${s}×6, core dinámico ${s}×40 s, saltos ${s}×10. Explosivo y corto: transferimos la fuerza a la zancada, ya no buscamos volumen.`,
@@ -968,6 +975,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
 
     renfoTitre: "Reforço muscular",
     renfoAffutage: `20 a 25 min, só MANUTENÇÃO: core 3×45 s, elevações de gémeos 2×15, propriocepção 2×30 s por perna, alguns saltos curtos. NENHUMA carga pesada nem série longa perto da prova — preservamos a frescura, a força já está adquirida.`,
+    renfoLeger: `20 a 25 min, versão LEVE: core 3×45 s, elevações de gémeos 2×15, propriocepção 2×30 s por perna, alguns saltos curtos. Sem cargas pesadas nem séries longas: é manutenção, não mais uma sessão dura.`,
     renfoBase: (s) => `35 a 45 min, FUNDAÇÕES: core completo (prancha, lateral, costas) ${s}×45 s, agachamentos ${s}×12, afundos ${s}×10 por perna, elevações de gémeos ${s}×15, nordic curls de isquiotibiais ${s}×6, propriocepção a uma perna ${s}×30 s. Amplitude e controlo acima de tudo — é a fase em que se constrói o tendão.`,
     renfoRecup: `20 min, RECUPERAÇÃO: mobilidade de ancas e tornozelos, core 3×30 s (prancha, lateral), ponte de glúteos 2×12, elevações lentas de gémeos 2×12, propriocepção 2×30 s por perna. Nada de saltos nem de trabalho excêntrico (nordic curls, descidas): as fibras danificadas pela prova ainda estão a recuperar.`,
     renfoSpecifique: (s) => `30 a 35 min, FORÇA ÚTIL À CORRIDA: agachamentos búlgaros ${s}×8 por perna, afundos saltados ${s}×8, elevações de gémeos a uma perna ${s}×12, nordic curls ${s}×6, core dinâmico ${s}×40 s, saltos ${s}×10. Explosivo e curto: transferimos a força para a passada, já não procuramos volume.`,

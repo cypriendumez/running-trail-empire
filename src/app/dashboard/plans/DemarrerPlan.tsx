@@ -22,12 +22,13 @@ import type { PlansDict } from "./plansI18n";
 function LigneFormule({ formule, t, lang }: { formule: FormulePlan | null; t: PlansDict; lang: Lang }) {
   if (!formule) return null;
   const { lit, ajout } = textesFormule(formule, t, lang);
+  const ajoutAppli = textesFormule(formule, t, lang, false).ajout;
   return (
     <div className="mt-3 rounded-xl bg-zinc-50 px-3 py-2.5 text-[13px] leading-relaxed text-zinc-700 ring-1 ring-inset ring-zinc-200">
       <p>{lit}</p>
       {ajout && (
         <p className="mt-1.5 text-zinc-600">
-          {ajout}{" "}
+          <span data-hors-appli>{ajout}</span><span data-seul-appli>{ajoutAppli}</span>{" "}
           <Link href="/pricing" className="font-medium text-[#047857] underline underline-offset-2">{t.voirFormules}</Link>
         </p>
       )}

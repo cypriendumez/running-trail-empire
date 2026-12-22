@@ -6,6 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { autoriserPartage } from "@/lib/auth/limiteur";
 import { controlerNouveauMotDePasse } from "@/lib/auth/motDePasseFuite";
 import { changerMotDePasse } from "@/lib/auth/changerMotDePasse";
+import { dispenseAppli } from "@/lib/auth/antiRobotAppli";
+import { JETON_APPLI } from "@/lib/auth/jetonAppli";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
 /**
@@ -30,7 +32,12 @@ export async function POST(req: Request) {
     utilisateur: async () => (await supabase.auth.getUser()).data.user,
     jetonAcces: async () => (await supabase.auth.getSession()).data.session?.access_token,
     autoriser: (cle) => autoriserPartage(admin, cle, 8, 15 * 60_000),
-    verifierActuel: (email, motActuel, captcha) => verifierMotDePasseActuel(email, motActuel, captcha),
+    // Dans l'appli, pas de case Cloudflare : la dispense est comptée, sinon la case revient.
+    verifierActuel: async (email, motActuel, captcha) => {
+      if (captcha !== JETON_APPLI) return verifierMotDePasseActuel(email, motActuel, captcha);
+      if (!(await dispenseAppli(req, captcha, admin, "mot-de-passe"))) return "captcha";
+      return verifierMotDePasseActuel(email, motActuel, null, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+    },
     controler: (mdp, email) => controlerNouveauMotDePasse(mdp, email, "/api/auth/mot-de-passe"),
     ecrire: async (mdp, motActuel) => {
       const { error } = await supabase.auth.updateUser({ password: mdp, ...(motActuel ? { current_password: motActuel } : {}) });
@@ -46,8 +53,8 @@ export async function POST(req: Request) {
  * stocké, aucun cookie posé), puis sa session est révoquée aussitôt : la personne garde la
  * sienne, et aucune session fantôme ne traîne.
  */
-async function verifierMotDePasseActuel(email: string, motActuel: string, captcha: string | null): Promise<"ok" | "faux" | "captcha" | "indisponible"> {
-  const jetable = clientSupabase(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+async function verifierMotDePasseActuel(email: string, motActuel: string, captcha: string | null, cle = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!): Promise<"ok" | "faux" | "captcha" | "indisponible"> {
+  const jetable = clientSupabase(process.env.NEXT_PUBLIC_SUPABASE_URL!, cle, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
   // ⚠️ AVEC LE JETON CAPTCHA DU NAVIGATEUR : une fois la protection CAPTCHA activée chez Supabase,

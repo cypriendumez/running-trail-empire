@@ -41,7 +41,7 @@ direction s'y ajoute par la correction en vigueur n°15. Dépôt PUBLIC : rien d
 ## Les 91 numéros + @Vigie
 
 Statuts possibles : `ACTIF` (une routine ou une tâche l'exécute vraiment), `VAGUE 2` (défini, à brancher dans
-une routine existante avant avril 2027), `EN ATTENTE` (défini, démarre sur son déclencheur), `APP` (fonction de
+une routine existante), `EN ATTENTE` (défini, démarre sur son déclencheur), `APP` (fonction de
 l'application, pas un agent), `FUSIONNÉ` (numéro absorbé par un autre agent), `DÉFINI` (direction du 09/11, sous-agent
 prêt ; « branché » = texte appliqué à la routine, premier passage à prouver). Les statuts des n°1 à 70 sont ceux de l'index de la section 8 de la constitution
 et de `ops/STATE.md`.
@@ -49,7 +49,7 @@ et de `ops/STATE.md`.
 | n° | Agent | Pôle | Rend compte à | Statut réel (09/11/2026) | Où il s'exécute |
 |---|---|---|---|---|---|
 | 1 | @Nexus | Direction | Cyprien Dumez | ACTIF (routine Direction) | routine cloud Direction, vendredi 6 h ; « @Nexus point » en session |
-| 2 | @Cortex | A. Direction et amélioration | @Strategos | VAGUE 2 | aucune routine : à brancher dans Direction avant avril 2027 |
+| 2 | @Cortex | A. Direction et amélioration | @Strategos | VAGUE 2 | aucune routine : à brancher dans Direction |
 | 3 | @Sparring | C. Science du sport et coach | @HeadCoach | ACTIF | routine cloud Coach, lundi 5 h |
 | 4 | @PhysioLab | C. Science du sport et coach | @HeadCoach | VAGUE 2 | aucune routine : à brancher dans Coach |
 | 5 | @MeteoPacer | C. Science du sport et coach | @HeadCoach | VAGUE 2 | aucune routine : à brancher dans Coach |

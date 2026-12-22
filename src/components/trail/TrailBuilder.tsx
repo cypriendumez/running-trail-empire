@@ -11,6 +11,7 @@ import { PX } from "@/components/parcours/parcoursI18n";
 import { creditTrace, creditExporte, creditCcByNd, traceModifie, mentionCourte, LICENCE_CC_BY_ND, LIEN_CC_BY_ND } from "@/components/parcours/creditTrace";
 import Link from "next/link";
 import { IconeSport } from "@/components/parcours/IconeSport";
+import { localisateur, positionSansDemander } from "@/lib/native/geo";
 import { chargerProfil, type Profil } from "@/lib/trail/altitude";
 import { calculerTroncon, raccorder, accroche, estEchec, cleTroncon, assemblerTrace, estDoubleTap, loinDuChemin } from "@/lib/trail/itineraire";
 import { profilOsrm } from "@/lib/trail/altitude";
@@ -882,8 +883,9 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
 
   /** « Ma position » : une seule lecture, la carte y va, le point bleu s'y pose. */
   const allerAMaPosition = useCallback(() => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) { toast.error(d["t.geoUnavailable"]); return; }
-    navigator.geolocation.getCurrentPosition(
+    const geoloc = localisateur();
+    if (!geoloc) { toast.error(d["t.geoUnavailable"]); return; }
+    geoloc.getCurrentPosition(
       (pos) => {
         const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setMaPosition(p);
@@ -904,28 +906,22 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
    * commencé ou un parcours chargé entre-temps. Sans autorisation : l'historique, comme avant.
    */
   useEffect(() => {
-    if (typeof navigator === "undefined" || !navigator.geolocation || !navigator.permissions?.query) return;
     let annule = false;
-    navigator.permissions.query({ name: "geolocation" as PermissionName }).then((etat) => {
-      if (annule || etat.state !== "granted") return;
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          if (annule || reperesRef.current.length > 0) return;
-          const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
-          vueAutoFaite.current = true; // le recentrage sur le dernier parcours ne passe plus derrière
-          setMaPosition(p);
-          noterPositionCarte(p.lat, p.lng);
-          // La carte s'est ouverte sur la dernière position connue : si l'athlète est toujours
-          // dans le même coin (< 1,5 km), on ne la fait pas voler pour si peu — le point bleu
-          // se pose, la vue (peut-être déjà déplacée par l'athlète) reste.
-          if (centre && distanceKm({ lat: centre.lat, lng: centre.lon }, p) < 1.5) return;
-          allerA({ centre: [p.lat, p.lng], zoom: 13 });
-        },
-        () => { /* position indisponible : la carte garde l'historique, sans message */ },
-        { enableHighAccuracy: false, maximumAge: 10 * 60_000, timeout: 8000 },
-      );
-    }).catch(() => { /* navigateur sans l'API des autorisations : on ne demande rien */ });
+    void positionSansDemander(8000, 10 * 60_000).then((pos) => {
+      // Refusée, jamais accordée ou introuvable : la carte garde l'historique, sans message.
+      if (!pos.ok) return;
+      if (annule || reperesRef.current.length > 0) return;
+      const p = { lat: pos.lat, lng: pos.lng };
+      if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
+      vueAutoFaite.current = true; // le recentrage sur le dernier parcours ne passe plus derrière
+      setMaPosition(p);
+      noterPositionCarte(p.lat, p.lng);
+      // La carte s'est ouverte sur la dernière position connue : si l'athlète est toujours
+      // dans le même coin (< 1,5 km), on ne la fait pas voler pour si peu — le point bleu
+      // se pose, la vue (peut-être déjà déplacée par l'athlète) reste.
+      if (centre && distanceKm({ lat: centre.lat, lng: centre.lon }, p) < 1.5) return;
+      allerA({ centre: [p.lat, p.lng], zoom: 13 });
+    });
     return () => { annule = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -947,21 +943,22 @@ export function TrailBuilder({ centre: centrePage, onTrace, exportGpx = false }:
   // Démarre / arrête le suivi GPS du navigateur (watchPosition).
   useEffect(() => {
     if (!navMode) {
-      if (watchIdRef.current != null && typeof navigator !== "undefined") navigator.geolocation.clearWatch(watchIdRef.current);
+      if (watchIdRef.current != null) localisateur()?.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
       setUserPos(null); setNavAccuracy(null);
       return;
     }
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
+    const geoloc = localisateur();
+    if (!geoloc) {
       toast.error(d["t.geoUnavailable"]); setNavMode(false); return;
     }
-    const id = navigator.geolocation.watchPosition(
+    const id = geoloc.watchPosition(
       (pos) => { setUserPos({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setNavAccuracy(pos.coords.accuracy); },
       () => { toast.error(d["t.gpsDenied"]); setNavMode(false); },
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 },
     );
     watchIdRef.current = id;
-    return () => { if (watchIdRef.current != null) navigator.geolocation.clearWatch(watchIdRef.current); watchIdRef.current = null; };
+    return () => { if (watchIdRef.current != null) geoloc.clearWatch(watchIdRef.current); watchIdRef.current = null; };
   }, [navMode]);
 
   // ── Partage live : diffuse la position via Supabase Realtime ───────────────────

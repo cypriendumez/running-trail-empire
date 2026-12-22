@@ -287,8 +287,9 @@ function serie(debutISO: string, temp: (h: number) => number): ReponseMet {
     const une = geo.slice(geo.indexOf("export function positionUneFois"));
     assert.ok(une.length > 100, "positionUneFois a disparu");
     assert.match(une, /if \(isNativeApp\(\) && BG\) \{/, "l'appli repasse par la fenêtre web, qui redemande la position à chaque lancement");
-    assert.match(une, /BG\.addWatcher\(\{ requestPermissions: true, stale: true \}/, "la météo lance un suivi en arrière-plan (backgroundMessage) ou sans demander l'accord");
+    assert.match(une, /BG\.addWatcher\(\{ requestPermissions: demander, stale: true \}/, "la météo lance un suivi en arrière-plan (backgroundMessage) ou sans demander l'accord");
     assert.match(une, /if \(id\) BG\.removeWatcher\(\{ id \}\)/, "le suivi natif n'est pas arrêté après la première position");
+    assert.match(une, /demander = true/, "la météo ne demande plus l'accord");
     assert.match(une, /refus: err\.code === "NOT_AUTHORIZED"/);
     assert.match(une, /refus: e\?\.code === 1/);
     assert.match(chip, /void etatPermission\(navigator as never\)\.then\(\(statut\) => \{/);

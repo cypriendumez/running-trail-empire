@@ -1498,12 +1498,18 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
 
     // Après la course de la semaine : le renfo de récupération, sans sauts (voir plus haut).
     const apresLaCourse = raceIdx >= 0 && hote.date > iso(dates[raceIdx]);
+    // Et pendant toute la récupération d'une course courue, phase « reprise » comprise : la séance légère
+    // contient des bondissements, absents alors du renforcement principal (`@HeadCoach`, 22/12/2026).
+    const recuperation = apresLaCourse || ctx.recuperation != null;
+    // « À l'approche de la course » ne se dit que si une course approche (22/12/2026 : le texte
+    // d'affûtage sortait à J−75, le reste de l'année aussi).
+    const courseProche = raceIdx >= 0 || ctx.cycle.taper;
     const rendu = (l: Lang): PlanDayText => ({
       title: PLAN_T[l].renfoTitre,
       // ⚠️ La version ALLÉGÉE, volontairement. Ce renforcement-là s'ajoute à un footing
       // le même jour : y mettre de la force lourde ferait deux séances dures en une
       // journée, ce que le plan passe son temps à éviter ailleurs.
-      detail: (apresLaCourse ? PLAN_T[l].renfoRecup : PLAN_T[l].renfoAffutage) + gardeDouleur(l),
+      detail: (recuperation ? PLAN_T[l].renfoRecup : courseProche ? PLAN_T[l].renfoAffutage : PLAN_T[l].renfoLeger) + gardeDouleur(l),
       why: PLAN_T[l].renfoWhy,
       tags: [PLAN_T[l].tags["Renfo"], PLAN_T[l].tags["Prévention"]],
     });

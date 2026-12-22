@@ -21,6 +21,7 @@ import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import type { Lang } from "@/lib/i18n/translations";
 import { causeSansValeur } from "@/lib/journal/causeSansValeur";
 import { ecrireLangueInscription } from "@/lib/i18n/langueInscription";
+import { SupprimerInscription } from "@/components/auth/SupprimerInscription";
 import { AUTH } from "@/components/auth/authI18n";
 
 /**
@@ -700,6 +701,8 @@ export default function OnboardingPage() {
             </button>
           </div>
         )}
+        {/* Partir, ou tout supprimer, sans finir le questionnaire (22/12/2026, règle 5.1.1(v) d'Apple). */}
+        {step !== "done" && <SupprimerInscription lang={lang as Lang} avecDeconnexion />}
       </main>
 
       {/* Barre d'actions FIXE : « Retour » à chaque étape après la première, l'action principale à droite. */}

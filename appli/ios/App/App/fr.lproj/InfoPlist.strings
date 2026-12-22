@@ -1,4 +1,4 @@
 /* Demandes d'autorisation, en français. Mêmes clés et mêmes phrases que Info.plist. */
-"NSCameraUsageDescription" = "Pacevo ouvre l’appareil photo quand tu choisis de prendre une photo (profil, publication, message) ou de scanner le code d’un ami.";
-"NSLocationWhenInUseUsageDescription" = "Pacevo utilise ta position pour enregistrer le tracé de ta sortie, y compris écran verrouillé jusqu’à ce que tu l’arrêtes, centrer la carte et te montrer les parcours et les courses autour de toi.";
+"NSCameraUsageDescription" = "Pacevo ouvre l’appareil photo quand tu choisis de prendre une photo (profil, séance, publication, message).";
+"NSLocationWhenInUseUsageDescription" = "Pacevo utilise ta position pour enregistrer le tracé de ta sortie, y compris écran verrouillé jusqu’à ce que tu l’arrêtes, centrer la carte, te montrer les parcours et les courses autour de toi, afficher la météo du lieu (position arrondie à 1 km, envoyée à un service météo) et, si tu l’actives, partager ta position en direct.";
 "NSPhotoLibraryAddUsageDescription" = "Pacevo ajoute à tes photos l’image que tu choisis d’enregistrer.";

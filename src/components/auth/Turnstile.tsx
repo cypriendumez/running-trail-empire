@@ -4,6 +4,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { toast } from "sonner";
 import { creerAttenteJeton, type ResultatJeton } from "@/lib/auth/attenteJeton";
 import { estAppliNative } from "@/lib/natif/appli";
+import { JETON_APPLI } from "@/lib/auth/jetonAppli";
 import { AUTH } from "@/components/auth/authI18n";
 import type { Lang } from "@/lib/i18n/translations";
 import { useAppliNative } from "@/lib/natif/useAppli";
@@ -45,6 +46,23 @@ function chargerScript(): Promise<ApiTurnstile> {
     document.head.appendChild(s);
   });
   return chargement;
+}
+
+/**
+ * DANS L'APPLI DES STORES, PAS DE CASE (22/12/2026, choix de Cyprien ; le site la garde). Ni script de
+ * Cloudflare, ni widget : l'envoi part avec `JETON_APPLI`, que le serveur accepte dans la limite de
+ * plafonds (`lib/auth/antiRobotAppli`). Plafond atteint → le serveur répond `captcha_refuse`, la page
+ * appelle `exigerCaptchaAppli`, et la case revient jusqu'à la fermeture de l'appli.
+ */
+let caseExigee = false;
+const abonnesCase = new Set<() => void>();
+export function captchaDispense(): boolean {
+  return estAppliNative() && !caseExigee;
+}
+export function exigerCaptchaAppli(): void {
+  if (caseExigee || !estAppliNative()) return;
+  caseExigee = true;
+  abonnesCase.forEach((f) => f());
 }
 
 /**
@@ -119,6 +137,7 @@ export async function jetonPourEnvoi(
   actuel: string | null,
   messages: MessagesCaptcha,
 ): Promise<string | null> {
+  if (captchaDispense()) return JETON_APPLI;
   // Widget absent (ne devrait pas arriver avec la clé posée) : on le dit, jamais d'abandon muet.
   if (!widget.current && actuel) return actuel;
   if (!widget.current) { toast.error(messageCaptcha(messages, "delai"), { id: TOAST_CAPTCHA, duration: 10000 }); return null; }
@@ -226,6 +245,13 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
     // Dans l'appli : une attente a échoué → « Réessayer » sous le widget (jamais « recharge la page »).
     const appli = useAppliNative();
     const [echec, setEchec] = useState(false);
+    // Le serveur vient de redemander la case dans l'appli : le widget se crée alors.
+    const [exigee, setExigee] = useState(caseExigee);
+    useEffect(() => {
+      const f = () => setExigee(true);
+      abonnesCase.add(f);
+      return () => { abonnesCase.delete(f); };
+    }, []);
     const attente = useRef<ReturnType<typeof creerAttenteJeton> | null>(null);
     attente.current ??= creerAttenteJeton();
     const a = attente.current;
@@ -262,6 +288,7 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
 
     useEffect(() => {
       if (!CLE_TURNSTILE || !boite.current) return;
+      if (captchaDispense()) return;
       let annule = false;
       a.repartir();
       rappel.current(null);
@@ -297,7 +324,7 @@ export const Turnstile = forwardRef<TurnstileRef, { onJeton: (jeton: string | nu
         if (id.current && window.turnstile) window.turnstile.remove(id.current);
         id.current = null;
       };
-    }, [langue, publier, a, relances]);
+    }, [langue, publier, a, relances, exigee]);
 
     /**
      * « RÉESSAYER » (appli des stores, 17/12/2026) : recrée le widget, visible, et repart de zéro —

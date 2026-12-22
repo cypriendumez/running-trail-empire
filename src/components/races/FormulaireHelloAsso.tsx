@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageProvider";
-import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, type TurnstileRef } from "@/components/auth/Turnstile";
+import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, exigerCaptchaAppli, type TurnstileRef } from "@/components/auth/Turnstile";
 import { AUTH } from "@/components/auth/authI18n";
 import { HELLOASSO_TEXTES, type LangHelloAsso } from "./helloassoI18n";
 import { LogoHelloAsso } from "./InscriptionHelloAsso";
@@ -46,6 +46,7 @@ export function FormulaireHelloAsso() {
       setF((x) => ({ ...x, clientSecret: "" }));
       const j = (await rep?.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (rep?.ok && j?.ok) { setReussi(true); setF(VIDE); setAutorisation(false); return; }
+      if (j?.error === "captcha_refuse") exigerCaptchaAppli();
       toast.error(t.erreurs[j?.error ?? ""] ?? t.erreurs.defaut, { duration: 9000 });
     } finally {
       setEnvoi(false);
