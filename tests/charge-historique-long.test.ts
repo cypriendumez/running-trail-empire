@@ -7,11 +7,13 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { buildWeekPlan } from "../src/lib/ai/autoPlan";
+import { kmPrevu } from "../src/lib/coach/prevuRealise";
 import { buildAthleteContext, type LectureContexte } from "../src/lib/ai/coachContext";
 import { chargePourLaCarte, computeLoad } from "../src/lib/dashboard/charge";
 import { computeWeeklyTrend, volumePourLaCarte } from "../src/lib/dashboard/semaines";
 import { robustWeeklyKm } from "../src/lib/running/volume";
-import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
+import { aujourdhui, FUSEAU_DEFAUT, instantDuJour } from "../src/lib/time/fuseau";
 
 let ok = 0, ko = 0;
 async function test(nom: string, f: () => Promise<void> | void) {
@@ -19,7 +21,9 @@ async function test(nom: string, f: () => Promise<void> | void) {
 }
 
 // L'horloge est figée : sans cela, minuit qui passe pendant le test décale les séances d'un jour (relecture du 22/12/2026).
-const VraieDate = Date, T0 = Date.now();
+// Seule la simulation en boucle l'avance, puis la remet.
+const VraieDate = Date;
+let T0 = Date.now();
 globalThis.Date = class extends VraieDate {
   constructor(...a: unknown[]) { super(...((a.length ? a : [T0]) as [number])); }
   static now() { return T0; }
@@ -206,7 +210,58 @@ async function main() {
   });
   await test("une douleur déclarée ne fait pas monter le volume deux fois, et ne le cale pas sur la semaine que le plan a réduite", async () => {
     for (const objectif of [[], course10]) for (const [km, attendu] of [[() => 8, 62], [(a: number) => (a < 28 ? 6 : 10), 59]] as const)
-      assert.equal((await vise(km, [...objectif, ...douleur])).volume.targetKm, Math.round(attendu * part));
+    {
+      const { volume } = await vise(km, [...objectif, ...douleur]);
+      assert.match(JSON.stringify(volume), /ollet/, "prémisse : la douleur n'est pas lue");
+      assert.equal(volume.targetKm, Math.round(attendu * part));
+    }
+  });
+
+  // EN BOUCLE (visa du directeur scientifique, 22/12/2026) : le plan se bâtit le MATIN, sans la séance du jour, et le coureur
+  // le suit sept jours. Un seul instant, avec la séance du jour déjà faite, ne montrait ni l'emballement ni le blocage.
+  const plusJ = (j: string, n: number) => { const d = new VraieDate(`${j}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const SEMAINE = [16, 0, 10, 12, 0, 10, 8]; // du dimanche au samedi : 56 km en cinq sorties
+  const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
+  /** Kilomètres posés par le plan, semaine après semaine ; une séance dure sans distance compte 11 km, une récupération 5. */
+  const enBoucle = async (debut: string, semaines: number, joursDouleur: number, profil: Ligne = {}, suivi = 1) => {
+    const faites: Ligne[] = [], km: number[] = [], reel = T0;
+    for (let i = 200; i >= 1; i--) { const d = plusJ(debut, -i), n = SEMAINE[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, n)); }
+    try {
+      for (let s = 0; s < semaines; s++) {
+        const d = plusJ(debut, 7 * s);
+        T0 = VraieDate.parse(`${d}T05:00:00Z`);
+        const mal = 7 * s < joursDouleur ? [{ ...douleur[0], created_at: `${plusJ(debut, -1)}T10:00:00Z`, data: { ...douleur[0].data, date: plusJ(debut, -1) } }] : [];
+        const { ctx } = await coach(faites, {}, false, mal, { target_weekly_km: null, days_per_week: 5, ...profil });
+        let total = 0;
+        for (const p of buildWeekPlan(ctx, instantDuJour(d))) {
+          if (/Repos|Renfo|Vélo/i.test(p.type)) continue;
+          const n = kmPrevu(p as never) ?? (/Récup/.test(p.type) ? 5 : 11);
+          if (n > 0) { total += n; faites.push(sortie(p.date, n * suivi, /VMA|Seuil|Sp/.test(p.type))); }
+        }
+        km.push(Math.round(total));
+      }
+    } finally { T0 = reel; }
+    return km;
+  };
+  await test("plan suivi huit semaines, depuis chaque jour de la semaine : ni emballement, ni blocage après une douleur", async () => {
+    for (let s = 0; s < 7; s++) {
+      const debut = plusJ(JOUR, s), sain = await enBoucle(debut, 8, 0), blesse = await enBoucle(debut, 8, 14);
+      const nom = `départ le ${debut}`;
+      // Avant : 56 km stables montaient à 87 en huit semaines (progression double).
+      assert.ok(Math.max(...sain) <= 80, `${nom} : le volume s'emballe (${sain})`);
+      assert.ok(Math.min(...sain) >= 45, `${nom} : le volume fond sans raison (${sain})`);
+      // Deux semaines de douleur réduisent le volume, puis il revient (30 km sans retour, un départ sur sept).
+      assert.ok(blesse[1] < 50, `${nom}, prémisse : la douleur ne réduit rien (${blesse})`);
+      assert.ok(Math.max(...blesse.slice(5)) >= 55, `${nom} : le volume ne revient pas après la douleur (${blesse})`);
+      assert.ok(Math.max(...blesse) <= 75, `${nom} : le volume dépasse l'habitude au retour (${blesse})`);
+      if (process.env.VOIR) console.log(debut, sain.join(), "|", blesse.join());
+    }
+  });
+
+  await test("limite de 5 % : un coureur qui fait un peu moins que le plan garde son volume pendant quatre mois", async () => {
+    const km = await enBoucle(plusJ(JOUR, 1), 16, 0, { injury_zones: ["fracture_fatigue"] }, 0.86);
+    assert.ok(Math.max(...km.slice(12)) >= 54, `le volume fond (${km})`);
+    if (process.env.VOIR) console.log("86 %", km.join());
   });
 
   await test("la plus longue sortie des 42 jours reste vue avec du vélo chaque jour", async () => {
