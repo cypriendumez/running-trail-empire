@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { QUERIES, estCat, type Cat } from "@/lib/news/rubriques";
-import { filActualites, actualitesDeLaTranche, sansTexte } from "@/lib/news/actualites";
+import { filActualites, filAppliDate, FRAIS_ACTUALISATION_MS, actualitesDeLaTranche, sansTexte } from "@/lib/news/actualites";
 import { estLangueFil } from "@/lib/news/langues";
 
 export const runtime = "nodejs";
@@ -34,7 +34,13 @@ export async function GET(req: Request) {
     // le français, ce que recevaient tous les appelants avant.
     const demandeLangue = new URL(req.url).searchParams.get("lang");
     const lang = estLangueFil(demandeLangue) ? demandeLangue : "fr";
-    return NextResponse.json({ items: sansTexte(await filActualites(cat, lang)), cat, lang }, {
+    // L'appli des stores (`appli=1`) reçoit un fil sans Google Actualités. Le paramètre est dans
+    // l'URL, pas lu dans l'agent utilisateur : le CDN range les réponses par URL.
+    const appli = new URL(req.url).searchParams.get("appli") === "1";
+    const items = appli
+      ? sansTexte((await filAppliDate(cat, lang, Date.now(), undefined, undefined, FRAIS_ACTUALISATION_MS)).items)
+      : sansTexte(await filActualites(cat, lang));
+    return NextResponse.json({ items, cat, lang }, {
       // Le même fil pour tous ceux d'une langue (l'URL porte `lang`) : le CDN le garde 10 min, et ne le ressert périmé que 10 min
       // de plus pendant qu'il se rafraîchit. ⚠️ Il le resservait jusqu'à 24 h
       // (`stale-while-revalidate=86400`) : le dimanche du marathon de Valence, le premier

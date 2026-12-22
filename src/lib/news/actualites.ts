@@ -349,6 +349,33 @@ export function sourcesDuFil(cat: Cat, lang: Lang): { requetes: string[]; feeds:
   return { requetes, feeds: duSujet.filter((f) => f.langue === lang) };
 }
 
+/**
+ * LE FIL DE L'APPLI DES STORES, SANS GOOGLE ACTUALITÉS (22/12/2026, décision de Cyprien).
+ *
+ * ⚠️ Le flux de Google Actualités est réservé à un usage « personal, non-commercial ».
+ * L'appli iPhone et Android ne lit donc que les flux des médias ; le site garde les deux.
+ * Aucun de ces médias n'écrit en allemand, en espagnol ni en portugais : dans ces langues,
+ * l'appli montre la presse anglophone plutôt qu'une page vide.
+ */
+export const langueFilAppli = (lang: Lang): "fr" | "en" => (lang === "fr" ? "fr" : "en");
+
+/**
+ * ⚠️ Sans Google pour remplir le fil, les flux des médias qui publient peu y laissaient des
+ * articles de novembre 2024, affichés « 25 nov. » comme s'ils étaient du mois. Trente jours au plus.
+ */
+export const AGE_MAX_ARTICLE_APPLI_MS = 30 * 24 * 3600 * 1000;
+
+export async function collecterFilAppli(cat: Cat, lang: Lang = "fr", maintenant = Date.now()): Promise<Item[]> {
+  const langue = langueFilAppli(lang);
+  const { feeds } = sourcesDuFil(cat, langue);
+  const { items: tout, repondus } = await fusionnerCompte([], feeds, DELAI_TOTAL_MS, langue);
+  if (!repondus) throw new Error(AUCUN_FLUX);
+  // Une date illisible sort aussi : on ne peut pas dire que l'article est récent.
+  const items = tout.filter((it) => maintenant - new Date(it.date).getTime() <= AGE_MAX_ARTICLE_APPLI_MS);
+  const filtre = FILTRES[cat];
+  return equilibrerFil(filtre ? items.filter((it) => filtre.test(it.title)) : items, 48, langue);
+}
+
 /** Le fil du site ne sert jamais une collecte plus vieille que quinze minutes, sauf panne. */
 export const GARDE_FIL_MS = 15 * 60 * 1000;
 
@@ -391,6 +418,18 @@ const filPartage = unstable_cache(async (cat: Cat, lang: Lang): Promise<FilDate>
   if (!items.length) throw new Error(AUCUN_FLUX);
   return { items, at: Date.now() };
 }, ["fil-partage-v1"], { revalidate: 600 });
+
+/** Les mêmes gardes pour le fil de l'appli, sous LEURS clés : jamais le fil du site, qui contient Google. */
+const filAppliParTranche = unstable_cache(async (cat: Cat, lang: Lang, _tranche: number) => {
+  const items = await collecterFilAppli(cat, lang);
+  if (!items.length) throw new Error(AUCUN_FLUX);
+  return items;
+}, ["fil-appli-tranche-v1"], { revalidate: 900 });
+const filAppliPartage = unstable_cache(async (cat: Cat, lang: Lang): Promise<FilDate> => {
+  const items = await collecterFilAppli(cat, lang);
+  if (!items.length) throw new Error(AUCUN_FLUX);
+  return { items, at: Date.now() };
+}, ["fil-appli-partage-v1"], { revalidate: 600 });
 
 /** Un fil et l'instant de sa collecte. */
 export type FilDate = { items: Item[]; at: number };
@@ -445,6 +484,26 @@ export async function filActualitesDate(
 ): Promise<FilDate> {
   // Chaque langue a son fil, sa collecte et son secours : jamais le fil d'une autre langue.
   const cle = `${lang}:${cat}`;
+  return servirFil(cle, cat, lang, maintenant, collecte, partage, fraisMax);
+}
+
+/** Le fil de l'appli, avec la même règle de fraîcheur et sa propre mémoire (`appli:`). */
+export async function filAppliDate(
+  cat: Cat, lang: Lang = "fr", maintenant = Date.now(),
+  collecte = filAppliParTranche,
+  partage: (cat: Cat, lang: Lang) => Promise<FilDate> = filAppliPartage,
+  fraisMax = FRAIS_IMMEDIAT_MS,
+): Promise<FilDate> {
+  const langue = langueFilAppli(lang);
+  return servirFil(`appli:${langue}:${cat}`, cat, langue, maintenant, collecte, partage, fraisMax);
+}
+
+async function servirFil(
+  cle: string, cat: Cat, lang: Lang, maintenant: number,
+  collecte: (cat: Cat, lang: Lang, tranche: number) => Promise<Item[]>,
+  partage: (cat: Cat, lang: Lang) => Promise<FilDate>,
+  fraisMax: number,
+): Promise<FilDate> {
   const local = derniereCollecte.get(cle);
   if (local && maintenant - local.at < GARDE_FIL_MS) return local;
   try {
