@@ -459,10 +459,16 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // ── LES JOURS BLOQUÉS PAR LE COUREUR (lib/coach/joursBloques) : repos, renforcement compris. `availability.days`
   // les écarte déjà de toute sortie ; ici, le repos est posé et DIT. Une course inscrite ce jour-là reste sa course.
   const poserJoursBloques = () => {
-    for (let i = 0; i <= 6; i++) if (ctx.joursBloques?.includes(iso(dates[i]))) put(i, {
-      type: "Repos", title: (l) => PLAN_T[l].reposTitre, tags: tags("Repos"),
-      detail: (l) => PLAN_T[l].reposBloqueDetail, why: (l) => PLAN_T[l].reposBloqueWhy,
-    });
+    for (let i = 0; i <= 6; i++) {
+      const jour = iso(dates[i]);
+      if (!ctx.joursBloques?.includes(jour)) continue;
+      const absence = ctx.absences?.find((a) => a.du <= jour && jour <= a.au);
+      put(i, {
+        type: "Repos", title: (l) => PLAN_T[l].reposTitre, tags: tags("Repos"),
+        detail: (l) => absence ? PLAN_T[l].reposAbsenceDetail(absence.motif) : PLAN_T[l].reposBloqueDetail,
+        why: (l) => absence ? PLAN_T[l].reposAbsenceWhy : PLAN_T[l].reposBloqueWhy,
+      });
+    }
   };
   const mc = ctx.marcheCourse;
   if (mc) {

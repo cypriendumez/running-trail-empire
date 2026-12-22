@@ -55,7 +55,7 @@ import { QUALITE_T } from "@/lib/ai/qualityI18n";
 import { aujourdhui, formatDateCivile, finDuJourCoureur } from "@/lib/time/fuseau";
 import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
 import { apresCourse, facteurVolumeApresCourse, type PhaseApresCourse } from "@/lib/coach/apresCourse";
-import { repriseApresArret, partApresArret, qualitePendantReprise, sortieHabituelleKm, sortieLongueTient, distancesAvantArret, arretLong, arretHorsEchelle, joursCourusPourArret, sortiesPourArret, repriseVolumeLongArret, partPlafondLongArret, plafondPetitVolumeKm, partApresLongArret, joursDepuisLAvantArret, PLAFOND_MIN_REPRISE_LONGUE_KM, finRegleIntensite, sortieDeRegle, MARCHE_SORTIE_JOURS, ARRET_MAX_JOURS, REPRISE_HORS_ECHELLE_JOURS } from "@/lib/coach/repriseArret";
+import { repriseApresArret, partApresArret, qualitePendantReprise, sortieHabituelleKm, sortieLongueTient, distancesAvantArret, arretLong, arretHorsEchelle, joursCourusPourArret, sortiesPourArret, repriseVolumeLongArret, partPlafondLongArret, plafondPetitVolumeKm, partApresLongArret, joursDepuisLAvantArret, PLAFOND_MIN_REPRISE_LONGUE_KM, finRegleIntensite, sortieDeRegle, MARCHE_SORTIE_JOURS, ARRET_MIN_JOURS, ARRET_MAX_JOURS, REPRISE_HORS_ECHELLE_JOURS } from "@/lib/coach/repriseArret";
 import { programmeMarcheCourse, dureesMarcheCourse, type SeanceMarcheCourse } from "@/lib/coach/marcheCourse";
 import { testEnVigueur, allureFacileMaxSec, fmtAllure, TYPE_TEST_LACTATE, type TestLactate } from "@/lib/coach/lactate";
 import { courseCEcarteeDe, type CourseCEcartee } from "@/lib/coach/courseCEcartee";
@@ -75,6 +75,7 @@ import { cadreDeSante, lignesCadre, CADRE_FR, type CadreSante } from "@/lib/coac
 import { recupAllongee, verdictExecution } from "@/lib/coach/arretsQualite";
 import { arretsMemorises, memoriserArrets } from "@/lib/activities/cacheArrets";
 import { estUnePanne } from "@/lib/dashboard/lectures";
+import { absencesDe, jourDeRetour, joursDeLAbsence, routeAvecAbsences, sansJoursAbsents, ABSENCE_RELUE_JOURS, type Absence } from "@/lib/coach/absences";
 import { choixSansObjectif, datesBloquees, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import type { PausesSeance } from "@/lib/activities/pauses";
 import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
@@ -392,6 +393,8 @@ export type AthleteContext = {
   availability: { daysPerWeek: number; days: number[] };
   /** Dates bloquées par le coureur (lib/coach/joursBloques), déjà retirées de `availability.days` pour les sept jours. */
   joursBloques?: string[];
+  /** Absences déclarées (lib/coach/absences) qui touchent les sept jours : le repos de ces jours les nomme. */
+  absences?: Absence[];
   /** Prévisions RÉELLES à 7 jours (MET Norway) — vide si la position est inconnue. */
   forecast: DayWeather[];
   /** Altitude du lieu d'entraînement (m) et perte aérobie associée (%). */
@@ -998,9 +1001,14 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ── LES CHOIX DU COUREUR (lib/coach/joursBloques) : jours bloqués, et ce qu'il veut sans objectif. Une panne
   //    n'est pas « aucun choix » : une séance tomberait le jour qu'il a bloqué. Le plan en place reste.
   const { data: lignesBloquees, error: eBloques } = await sb.from("notifications").select("data")
-    .eq("user_id", userId).eq("type", TYPE_JOUR_BLOQUE).gte("data->>date", todayStr).order("data->>date", { ascending: true }).limit(400);
+    .eq("user_id", userId).eq("type", TYPE_JOUR_BLOQUE).gte("data->>date", decaleJour(todayStr, -ABSENCE_RELUE_JOURS)).order("data->>date", { ascending: true }).limit(800);
   if (estUnePanne({ error: eBloques })) throw new Error(`Jours bloqués illisibles : ${eBloques?.code ?? "?"} ${eBloques?.message ?? ""}`);
   const joursBloques = datesBloquees(lignesBloquees as { data?: unknown }[] | null).filter((d) => d >= todayStr);
+  // LES ABSENCES (lib/coach/absences, 22/12/2026) : des jours bloqués qui portent une période. Celle qui vient de finir
+  // est relue aussi : au retour, l'arrêt a une cause connue, et le motif n'accuse pas la montre.
+  const absences = absencesDe(lignesBloquees as { data?: unknown }[] | null);
+  const absenceEnCours = absences.find((a) => a.du <= todayStr && a.au >= todayStr && joursBloques.includes(todayStr)) ?? null;
+  const retourAbsence = absenceEnCours ? jourDeRetour(joursBloques, todayStr) : null;
   const { data: lignesReglages, error: eReglages } = await sb.from("notifications").select("data")
     .eq("user_id", userId).eq("type", "user_settings").order("created_at", { ascending: false }).limit(1);
   if (estUnePanne({ error: eReglages })) throw new Error(`Réglages illisibles : ${eReglages?.code ?? "?"} ${eReglages?.message ?? ""}`);
@@ -1705,19 +1713,25 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // scientifique, 17/11/2026) : `runs` vient des 60 dernières séances tous sports confondus, où
   // soixante sorties à vélo effacent l'arrêt. Voir `joursCourusPourArret`.
   const joursArret = joursCourusPourArret(histRuns, runs);
-  const repriseArret = repriseApresArret(joursArret, todayStr);
+  // ⚠️ L'ABSENCE DÉCLARÉE EST CONNUE D'AVANCE (22/12/2026). Lu au jour d'aujourd'hui, l'arrêt d'un coureur au 3ᵉ jour de
+  // huit jours de ski valait 2 jours : aucune reprise, et une séance dure posée (et envoyée à la montre) le jour du
+  // retour. L'arrêt se lit donc au jour du RETOUR quand ce jour tombe dans les sept jours du plan et que la reprise y
+  // commence. Les jours d'avant sont tous bloqués : cette lecture ne concerne que des jours d'après le retour.
+  const arretAuRetour = retourAbsence ? repriseApresArret(joursArret, retourAbsence) ?? arretHorsEchelle(joursArret, retourAbsence) : null;
+  const jourArret = retourAbsence && arretAuRetour?.enCours && retourAbsence <= decaleJour(todayStr, 6) ? retourAbsence : todayStr;
+  const repriseArret = repriseApresArret(joursArret, jourArret);
   // ⚠️ ET L'INTENSITÉ (16/11/2026) : la reprise ne bornait que le volume ; le plan posait un
   // seuil le jour même du retour. `null` hors reprise. Voir `qualitePendantReprise`.
   // ⚠️ AU-DELÀ DE 28 JOURS AUSSI (visa du directeur scientifique, 17/11/2026) : la règle d'intensité
   // n'a pas de borne haute. `repriseIntensite` est la reprise en cours, quelle que soit la longueur de
   // l'arrêt ; `repriseArret` reste la règle de VOLUME des arrêts de 6 à 28 jours (au-delà : voir plus
   // bas `repriseVolumeLongue` et `plafondLongArretKm`).
-  const repriseIntensite = repriseArret ?? arretHorsEchelle(joursArret, todayStr);
+  const repriseIntensite = repriseArret ?? arretHorsEchelle(joursArret, jourArret);
   const qualiteReprise = qualitePendantReprise(repriseIntensite);
   // LA MARCHE DE SORTIE (avis du directeur scientifique, 23/11/2026) : les sept jours qui suivent la fin de la règle
   // d'intensité d'un arrêt de plus de 28 jours. Le plan normal ne revient pas d'un coup : deux séances de qualité
   // au plus, sans VMA ni côtes (seuil ou allure de course), pas de double seuil, pas de test VMA.
-  const marcheSortie = repriseIntensite ? null : sortieDeRegle(joursArret, todayStr);
+  const marcheSortie = repriseIntensite ? null : sortieDeRegle(joursArret, jourArret);
   /** Minutes d'échauffement et de retour au calme du coureur : le plan et la règle des petites semaines les lisent. */
   const warmCool = warmCoolMin(num(p?.warmup_min), num(p?.cooldown_min));
   const habitudeKm = robustWeekly?.km ?? (avg4wkKm > 0 ? avg4wkKm : weekKm);
@@ -1740,7 +1754,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // maillon de `habitudeKm` (la semaine écoulée) n'est pas repris : il vaut toujours 0 quand les
   // 28 jours valent 0.
   /** L'arrêt de plus de 28 jours dont la reprise de VOLUME court encore, ou `null` (voir `plafondLongArretKm`). */
-  const repriseVolumeLongue = repriseVolumeLongArret(joursArret, todayStr);
+  const repriseVolumeLongue = repriseVolumeLongArret(joursArret, jourArret);
   const km28Hist = histRuns.filter((w) => now - new Date(w.date).getTime() <= 28 * 86400000).reduce((t, w) => t + (w.distance_km ?? 0), 0);
   const habitudeHistKm = robustWeeklyKm(histRuns, now, 8)?.km ?? km28Hist / 4;
   const habitudeArretKm = histRuns.length ? habitudeHistKm : habitudeKm;
@@ -1801,7 +1815,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // en dessous, le volume d'avant l'arrêt est inconnu, et on le dit en n'annonçant rien.
   const volumeAvantLongArretKm = (() => {
     if (!repriseVolumeLongue) return 0;
-    const dernierJour = decaleJour(todayStr, -joursDepuisLAvantArret(repriseVolumeLongue));
+    const dernierJour = decaleJour(jourArret, -joursDepuisLAvantArret(repriseVolumeLongue));
     const avant = sortiesPourArret(histRuns, runs).filter((w) => String(w.date ?? "").slice(0, 10) <= dernierJour);
     return robustWeeklyKm(avant, finDuJourCoureur(dernierJour, fuseau), 8)?.km ?? 0;
   })();
@@ -1921,16 +1935,48 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     return fin === REPRISE_HORS_ECHELLE_JOURS ? null : nRaw(fin, l);
   };
   const longArretPlusBas = repriseArret != null && repriseVolumeLongue != null && plafondLongArretKm() < plafondArretKm();
-  const arretMotif = longArretPlusBas
+  // L'ABSENCE SE DIT, À LA PLACE DE L'ARRÊT INEXPLIQUÉ : « aucune course enregistrée, vérifie ta montre » serait faux
+  // pour qui a prévenu. Trois jours après le retour sans une sortie, l'ancien motif reprend (la montre redevient suspecte).
+  const jourDit = (d: string, l: Lang) => formatDateCivile(d, l, { day: "numeric", month: "long" });
+  const absenceFinie = absenceEnCours ? null : absences.find((a) => a.au < todayStr && a.au >= decaleJour(todayStr, -3)) ?? null;
+  const absenceProche = absences.find((a) => a.du > todayStr && a.du <= decaleJour(todayStr, 6)) ?? null;
+  /** L'arrêt vient-il de l'absence ? Oui si, sans ses jours, il n'en resterait pas un (moins de 6 jours). Un jour
+   *  d'absence n'explique pas trois semaines de silence : là, la montre reste suspecte. */
+  const absenceExplique = (a: { arretJours: number }, fin: string) => {
+    const debut = decaleJour(fin, -a.arretJours);
+    return a.arretJours - new Set(absences.flatMap(joursDeLAbsence).filter((d) => d >= debut && d < fin)).size < ARRET_MIN_JOURS;
+  };
+  const objectifDeclareOuCourse = objective?.raceDate ? String(objective.raceDate).slice(0, 10) : undefined;
+  const motifAbsence = (() => {
+    const arret = absenceEnCours ? arretAuRetour : repriseIntensite;
+    const reprise = arret?.enCours && absenceExplique(arret, absenceEnCours ? retourAbsence! : todayStr) ? arret : null;
+    // La course le jour même du retour : « on reprend par des footings » serait faux.
+    if (retourAbsence && [objectifDeclareOuCourse, secondaireActive?.course.date].includes(retourAbsence)) {
+      return tr((l) => MOTIF_T[l].absenceCourse(jourDit(decaleJour(retourAbsence, -1), l), jourDit(retourAbsence, l), reprise ? nRaw(reprise.arretJours, l) : null));
+    }
+    if (absenceEnCours || (absenceFinie && reprise)) {
+      const retour = absenceEnCours ? retourAbsence! : null;
+      const court = reprise != null && reprise.arretJours <= ARRET_MAX_JOURS;
+      const pct = court && repriseArret?.enCours && !habitudeArretInconnue && !pauseAuPlancher() && !(repriseVolumeLongue && plafondLongArretKm() < plafondArretKm()) ? Math.round(repriseArret.part * 100) : null;
+      return tr((l) => MOTIF_T[l].absenceRetour(retour ? jourDit(decaleJour(retour, -1), l) : null, retour ? jourDit(retour, l) : null,
+        reprise ? nRaw(reprise.arretJours, l) : null, pct == null ? null : nRaw(pct, l), !court ? "quinzaine" : arretLong(reprise!) ? "moitie" : "facile"));
+    }
+    return absenceProche ? tr((l) => MOTIF_T[l].absenceProche(jourDit(absenceProche.du, l), jourDit(absenceProche.au, l))) : null;
+  })();
+  /** L'absence déclarée explique l'arrêt en cours : son motif remplace celui de l'arrêt. */
+  const arretExplique = motifAbsence != null && (absenceEnCours != null || absenceFinie != null) && repriseIntensite?.enCours === true && absenceExplique(repriseIntensite, jourArret);
+  /** Le chiffre DIT au coureur se compte jusqu'à aujourd'hui : l'arrêt lu au jour du retour contient des jours à venir. */
+  const joursSansCourir = (r: { depuisJours?: number | null; arretJours: number }) => (r.depuisJours ?? r.arretJours) - (ecartJours(jourArret, todayStr) ?? 0);
+  const arretMotif = arretExplique ? null : longArretPlusBas
     // Pause encore EN COURS : le motif garde « si tu as couru, ta montre ne synchronise plus » (une panne de
     // synchronisation est l'autre explication du silence), compté depuis la dernière sortie.
-    ? tr((l) => MOTIF_T[l].repriseLongArret(nRaw(repriseArret.enCours ? repriseArret.depuisJours ?? repriseArret.arretJours : repriseVolumeLongue.arretJours, l), repriseArret.enCours, null, partLongArretDite(l), false, palierRemonte, null, plancherLongArretDit(l)))
+    ? tr((l) => MOTIF_T[l].repriseLongArret(nRaw(repriseArret.enCours ? joursSansCourir(repriseArret) : repriseVolumeLongue.arretJours, l), repriseArret.enCours, null, partLongArretDite(l), false, palierRemonte, null, plancherLongArretDit(l)))
     : repriseArret
-    ? tr((l) => MOTIF_T[l].repriseArret(nRaw(repriseArret.depuisJours ?? repriseArret.arretJours, l), habitudeArretInconnue || pauseAuPlancher() ? null : nRaw(Math.round(repriseArret.part * 100), l), repriseArret.enCours, qualiteReprise?.max ?? 1, arretLong(repriseArret), pauseAuPlancher()))
+    ? tr((l) => MOTIF_T[l].repriseArret(nRaw(joursSansCourir(repriseArret), l), habitudeArretInconnue || pauseAuPlancher() ? null : nRaw(Math.round(repriseArret.part * 100), l), repriseArret.enCours, qualiteReprise?.max ?? 1, arretLong(repriseArret), pauseAuPlancher()))
     // Au-delà de 28 jours : l'intensité se dit, et le plafond de volume aussi quand le volume d'avant
     // l'arrêt est connu (« X % au plus » : c'est un maximum, le plan peut viser moins).
     : repriseIntensite
-      ? tr((l) => MOTIF_T[l].repriseLongArret(nRaw(repriseIntensite.depuisJours ?? repriseIntensite.arretJours, l), repriseIntensite.enCours, qualiteReprise?.max ?? 1, partLongArretDite(l), volumeAvantInconnu, palierRemonte, finRegleDite(l), plancherLongArretDit(l)))
+      ? tr((l) => MOTIF_T[l].repriseLongArret(nRaw(joursSansCourir(repriseIntensite), l), repriseIntensite.enCours, qualiteReprise?.max ?? 1, partLongArretDite(l), volumeAvantInconnu, palierRemonte, finRegleDite(l), plancherLongArretDit(l)))
       // La reprise d'intensité est finie (quatre semaines), le plafond de volume court encore.
       : repriseVolumeLongue && plafondLongArretKm() < Infinity
         ? tr((l) => MOTIF_T[l].repriseLongArret(nRaw(repriseVolumeLongue.arretJours, l), false, null, partLongArretDite(l), false, palierRemonte, null, plancherLongArretDit(l)))
@@ -2007,6 +2053,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   if (recupMotif) orangeFlags.push(recupMotif);
   // L'arrêt n'est pas une fatigue : il borne déjà le volume (Daniels), il ne doit pas en
   // plus faire passer le feu à l'orange et raccourcir la sortie longue une seconde fois.
+  if (motifAbsence) infoFlags.push(motifAbsence);
   if (arretMotif) infoFlags.push(arretMotif);
   const marcheMotif = marcheSortie ? tr((l) => MOTIF_T[l].sortieReprise(nRaw(marcheSortie.arretJours, l))) : null;
   if (marcheMotif) infoFlags.push(marcheMotif);
@@ -2232,6 +2279,21 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
    * Progression ≤ 10 %, nulle si le ratio est déjà trop haut, et jamais un bond
    * brutal par rapport à ce qui vient d'être couru.
    */
+  // ⚠️ UNE ABSENCE COURTE N'EST PAS UNE BAISSE DE NIVEAU (22/12/2026). Quatre jours de déplacement vidaient la semaine
+  // écoulée, « 1,4 fois ce qui vient d'être couru » devenait le toit, et TOUTE la préparation repartait de la moitié
+  // (rejoué : 28 km visés au lieu de 55, jusqu'à la course). On relit donc les mêmes courses SANS les jours d'absence,
+  // avec le même toit.
+  // ⚠️ DES ABSENCES RAPPROCHÉES SE CUMULENT (moins de 14 jours entre deux) : à partir de 6 jours perdus ensemble, rien
+  // n'est relevé. Rejoué : cinq jours, une sortie, cinq jours redonnaient 55 km et une VMA (25 km après onze jours d'un bloc), et un
+  // déplacement chaque semaine ramenait le volume d'avant les déplacements.
+  // Une absence plus ancienne, suivie de deux semaines normales, ne compte plus (sinon 25 km au lieu de 54).
+  // Rien non plus avec une douleur : la semaine basse a une autre cause ; ni
+  // pendant la récupération d'une course, que la relecture compterait dans la semaine (57 km visés après un marathon). Et jamais l'habitude seule (19 → 61 km rejoués).
+  const joursAbsents = [...new Set(absences.flatMap(joursDeLAbsence))].filter((d) => d < todayStr && !joursArret.includes(d)).sort().reverse()
+    .reduce<string[]>((suite, d) => (!suite.length || d >= decaleJour(suite[suite.length - 1], -14) ? [...suite, d] : suite), []);
+  const coursesRelues = !pains.length && !recup && joursAbsents.length < ARRET_MIN_JOURS && joursAbsents.some((d) => d >= decaleJour(todayStr, -7)) ? sansJoursAbsents(histRuns.length ? histRuns : runs, joursAbsents) : null;
+  const semaineRelueKm = coursesRelues ? coursesRelues.filter((w) => now - new Date(w.date).getTime() <= 7 * 86400000).reduce((t, w) => t + (w.distance_km ?? 0), 0) : 0;
+  const toitSansAbsence = coursesRelues ? Math.min(robustWeeklyKm(coursesRelues, now, 8)?.km ?? 0, semaineRelueKm * 1.4) : 0;
   const targetFrom = (floorKm: number) => {
     // Référence chronique : médiane des semaines RÉELLEMENT courues plutôt que moyenne
     // sur 28 jours. Une coupure de trois semaines faisait tomber la référence à 23 km
@@ -2255,7 +2317,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // Pendant une reprise après arrêt, la semaine vide ne plafonne plus rien : c'est la
     // part de Daniels qui borne chaque semaine (`plafondArretKm`).
     const capped = repriseArret ? blended * growth : Math.min(blended * growth, Math.max(weekKm * 1.4, floorKm));
-    return Math.max(floorKm, Math.round(capped));
+    return Math.max(floorKm, Math.round(Math.max(capped, toitSansAbsence)));
   };
 
   // Repli quand rien n'est renseigné : on déduit du niveau, sans jamais dépasser
@@ -2277,7 +2339,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   /** Jamais plus de sorties que de jours libres : une séance dure de trop prendrait la place d'un footing. */
   const sortiesDuPlan = joursDuPlan.length < availDays.length ? Math.min(availDaysPerWeek, joursDuPlan.length) : availDaysPerWeek;
   const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
-  const bloquesPourIA = bloquesDuPlan.length ? `\n- 🚫 JOURS BLOQUÉS par l'athlète, aucune séance ces jours-là : ${bloquesDuPlan.join(", ")}.` : "";
+  const absencesPourIA = absences.length ? `\n- 🧳 ABSENCES déclarées, sans aucune course : ${absences.map((a) => `du ${a.du} au ${a.au} (${a.motif})`).join(" ; ")}. Le plan en tient déjà compte : n'y propose rien, et ne propose pas de rattraper ces séances avant ou après.` : "";
+  const bloquesPourIA = absencesPourIA + (bloquesDuPlan.length ? `\n- 🚫 JOURS BLOQUÉS par l'athlète, aucune séance ces jours-là : ${bloquesDuPlan.join(", ")}.` : "");
 
   // ── MENU DE QUALITÉ — le stimulus PROGRESSE d'une semaine à l'autre ──────────
   // Prescrire « 6×1000 m » chaque semaine indéfiniment ennuie l'athlète et le fait
@@ -3071,7 +3134,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // séance dure (`maxByVolume`, autoPlan). Tant que l'intensité est bornée, rien n'en sort ; une
   // fois cette borne passée, retirer la sortie longue ajoutait une séance dure (95 plans sur 2 800
   // tirés au hasard).
-  const habituelleKm = repriseIntensite ? sortieHabituelleKm(distancesAvantArret(sortiesPourArret(histRuns, runs), repriseIntensite, todayStr)) : null;
+  const habituelleKm = repriseIntensite ? sortieHabituelleKm(distancesAvantArret(sortiesPourArret(histRuns, runs), repriseIntensite, jourArret)) : null;
   // ⚠️ AU PLANCHER DE DEUX FOOTINGS, LA SEMAINE NE PORTE QUE DES FOOTINGS (avis du directeur scientifique,
   // 23/11/2026). Le motif promet « deux footings courts » ou « un volume déjà petit, non réduit », et le plan
   // posait quand même la séance au seuil que la seconde moitié de la reprise permet (`maxByVolume` vaut
@@ -3133,7 +3196,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // INFÉRIEUR : le plan arrondit ses footings au demi-kilomètre, et 3,3 km y devenaient 3,5 km, au-dessus de la borne.
   const arretEnCours = repriseIntensite ?? marcheSortie ?? repriseVolumeLongue;
   const habituelleRepriseKm = enRepriseArret && !consignes && arretEnCours
-    ? sortieHabituelleKm(distancesAvantArret(sortiesPourArret(histRuns, runs), arretEnCours, todayStr)) : null;
+    ? sortieHabituelleKm(distancesAvantArret(sortiesPourArret(histRuns, runs), arretEnCours, jourArret)) : null;
   // UN JOUR SANS COURSE ENTRE DEUX SORTIES (avis du directeur scientifique, 26/11/2026) : pendant la règle d'intensité
   // d'un arrêt de PLUS de 28 jours. Le plan gardait les premiers créneaux de la semaine : quatre jours de course d'affilée
   // au 9ᵉ jour d'une reprise après 150 jours d'arrêt. Le souffle revient plus vite que la tolérance des os et des tendons à
@@ -3163,7 +3226,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // seule sa fin change.
   const arretMotifDuPlan = arretMotif && footingsSeuls && qualiteReprise?.max === 1
     ? repriseArret && !longArretPlusBas
-      ? tr((l) => MOTIF_T[l].repriseArret(nRaw(repriseArret.depuisJours ?? repriseArret.arretJours, l), habitudeArretInconnue || pauseAuPlancher() ? null : nRaw(Math.round(repriseArret.part * 100), l), false, raisonFootings, arretLong(repriseArret), pauseAuPlancher()))
+      ? tr((l) => MOTIF_T[l].repriseArret(nRaw(joursSansCourir(repriseArret), l), habitudeArretInconnue || pauseAuPlancher() ? null : nRaw(Math.round(repriseArret.part * 100), l), false, raisonFootings, arretLong(repriseArret), pauseAuPlancher()))
       : repriseVolumeLongue
         ? tr((l) => MOTIF_T[l].repriseLongArret(nRaw(repriseVolumeLongue.arretJours, l), false, raisonFootings, partLongArretDite(l), volumeAvantInconnu, palierRemonte, null, plancherLongArretDit(l)))
         : arretMotif
@@ -3177,7 +3240,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // ⚠️ UNE SEMAINE DE FOOTINGS SEULEMENT NE RESTE JAMAIS SANS MOTIF (relecture du 23/11/2026). La règle d'intensité
   // et la marche de sortie finies, la reprise de volume court encore par les dates ; si le volume d'avant l'arrêt
   // est INCONNU, il n'y a ni plafond ni motif de plafond, et la semaine perdait sa séance sans un mot.
-  const motifFootingsAjoute = footingsSeuls && !arretMotif && !marcheMotif && repriseVolumeLongue
+  const motifFootingsAjoute = footingsSeuls && !arretMotif && !arretExplique && !marcheMotif && repriseVolumeLongue
     ? tr((l) => MOTIF_T[l].repriseLongArret(nRaw(repriseVolumeLongue.arretJours, l), false, "petite", null, volumeAvantInconnu, false, null, null)) : null;
   const motifsInfo = [
     ...infoFlags.map((f) => (f === arretMotif && arretMotifDuPlan ? arretMotifDuPlan : f === marcheMotif && marcheMotifDuPlan ? marcheMotifDuPlan : f)),
@@ -3198,7 +3261,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // Seule la semaine en cours est alignée : on ne prédit pas si la sortie longue tiendra les semaines suivantes.
   const semaineSansQualite = footingsSeuls || (qualiteReprise != null && qualiteReprise.max === 0);
   // La sortie longue allongée, bornée à la semaine réelle (jours bloqués, volume déclaré) : la feuille de route dit la même.
-  const macroPlanDuPlan = macroPlan.length && (partBloquee < 1 || semaineSansQualite || longueRetiree || qualitesTenables < macroPlan[0].quality.length || longRunPrevu < longRunPrevuFeuille)
+  const macroPlanSemaine = macroPlan.length && (partBloquee < 1 || semaineSansQualite || longueRetiree || qualitesTenables < macroPlan[0].quality.length || longRunPrevu < longRunPrevuFeuille)
     ? [{ ...macroPlan[0],
         volumeKm: partBloquee < 1 ? targetKmDuPlan : macroPlan[0].volumeKm,
         quality: semaineSansQualite ? [] : macroPlan[0].quality.slice(0, Math.max(1, qBudgetDuPlan)),
@@ -3206,6 +3269,13 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
         focus: semaineSansQualite ? macroPlan[0].focus.replace(FOCUS_REPRISE_ARRET, FOCUS_FOOTINGS_SEULS).replace(FOCUS_MARCHE_SORTIE, FOCUS_FOOTINGS_SEULS) : macroPlan[0].focus,
       }, ...macroPlan.slice(1)]
     : macroPlan;
+  // Et les semaines SUIVANTES portent les absences déclarées : ni séance dure ni sortie longue annoncées au ski.
+  // L'habitude se lit AU DÉPART : au milieu de douze semaines d'absence, les huit dernières sont vides et rien ne bornait plus.
+  const habitudeRoute = (absenceEnCours ? robustWeeklyKm(histRuns.filter((w) => String(w.date).slice(0, 10) < absenceEnCours.du), Date.parse(`${decaleJour(absenceEnCours.du, -1)}T12:00:00Z`), 8)?.km : null) ?? habitudeArretKm;
+  const macroPlanDuPlan = absences.some((a) => a.au >= todayStr) ? routeAvecAbsences(macroPlanSemaine, {
+    // L'absence ENTIÈRE, jours passés compris (sauf ceux où il a couru) : sinon l'arrêt raccourcit chaque jour.
+    bloques: [...new Set([...joursBloques, ...absences.flatMap(joursDeLAbsence).filter((d) => d >= todayStr || !joursArret.includes(d))])], aujourdhui: todayStr, joursDispo: availDays, sortiesParSemaine: availDaysPerWeek, habitudeKm: habitudeRoute,
+  }) : macroPlanSemaine;
   const longRunEased = !longueRetiree && longRunKm < longRunPlanned;
   // ── CE QUI A VRAIMENT RACCOURCI LA SORTIE LONGUE (21/12/2026) : « signaux de fatigue » s'affichait sous un verdict
   // vert, faute de motif. Feu rouge ou orange : ses signaux. Sinon : les motifs de fatigue du budget, par nature.
@@ -3354,7 +3424,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     // antécédent, le programme marche-course qui « s'allonge », la course C qui « remplace une séance de qualité »).
     const reprise = repriseArret ?? repriseIntensite;
     const infoCadre = [
-      ...(!sansSeance && reprise ? [`reprise après ${reprise.depuisJours ?? reprise.arretJours} jours sans courir : son plan réduit le volume pour l'instant`] : []),
+      ...(!sansSeance && reprise ? [`reprise après ${joursSansCourir(reprise)} jours sans courir : son plan réduit le volume pour l'instant`] : []),
       ...(!sansSeance && recup ? [`récupération après ${recup.nom} (J+${recup.joursDepuis}) : son plan réduit le volume pour l'instant`] : []),
       ...(bilan && effetDuBilan.allege ? [BILAN_T.fr.motif(bilan.fatigue, bilan.jambes)] : []),
       ...(bilan && effetDuBilan.stressHaut ? [BILAN_T.fr.stress(bilan.stress)] : []),
@@ -3566,7 +3636,7 @@ FORME & RÉCUPÉRATION (aujourd'hui)
 
 CHARGE D'ENTRAÎNEMENT
 ${demonstratedKm ? `- 📈 CAPACITÉ DÉJÀ DÉMONTRÉE : ${demonstratedKm} km/semaine tenus sur ses meilleures semaines des 6 derniers mois. Son système musculo-tendineux CONNAÎT ce volume — il y reviendra bien plus vite qu'il n'y est monté la première fois. Ne le traite pas comme un débutant sous prétexte que ses dernières semaines sont basses ; mais ne t'en sers pas non plus pour justifier une charge élevée AUJOURD'HUI : c'est la fraîcheur du moment qui en décide.\n` : ""}- Volume : ${Math.round(weekKm)} km COURUS cette semaine${cross.label ? ` (+ ${fmtMinutes(cross.minutes)} d'AUTRES SPORTS, ${cross.tss} TSS = ${cross.sharePct} % de sa charge : ${cross.label}${cross.impactMinutes > 0 ? ` — dont ${fmtMinutes(cross.impactMinutes)} avec impact sur les jambes, qui s'ajoutent à l'usure de la course` : " — sans impact sur les jambes : ça fatigue le cardio, pas les tendons"}. Ça compte dans la charge, mais ce N'EST PAS du volume de course : ne dimensionne AUCUNE séance dessus)` : ""} · ~${Math.round(avg4wkKm)} km/sem (moy. 4 sem.)
-${lacune ? `- ⚠️ TROU DE DONNÉES : ${lacune.jours} jours SANS AUCUNE trace (ni séance, ni nuit, ni VFC) du ${lacune.debut} au ${lacune.fin}. Une coupure, une blessure et une montre non portée produisent exactement ce silence — et appellent des plans OPPOSÉS. Les moyennes qui traversent cette période sont donc peu fiables : DIS-LUI que tu l'as remarqué et DEMANDE-LUI ce qui s'est passé, ne suppose pas.\n` : ""}${cEcartee && secondaire ? `- 🏁 COURSE C ÉCARTÉE : ${secondaire.course.nom} le ${secondaire.course.date} — ${cEcartee.motif === "apres" ? `pendant la récupération de ${cEcartee.courseA ? `« ${cEcartee.courseA} »` : "la course A"}` : "trop près de la course A"}. Elle n'est pas au plan : ne la propose pas.\n` : ""}${secondaireActive ? `- 🏁 COURSE ${secondaireActive.course.priorite} CETTE SEMAINE : ${secondaireActive.course.nom} le ${secondaireActive.course.date}${secondaireActive.course.distanceKm ? ` (${secondaireActive.course.distanceKm} km)` : ""} — ${secondaireActive.course.priorite === "B" ? "course de préparation : deux jours calmes avant, semaine allégée, récupération après" : "course d'entraînement : elle remplace une séance de qualité, sans affûtage"}.\n` : ""}${marcheCourse ? `- 🚶 PROGRAMME MARCHE-COURSE, étape ${marcheCourse.etape}/${marcheCourse.total} : ${"continuMin" in marcheCourse.seance ? `${marcheCourse.seance.continuMin} min de course continue` : `${marcheCourse.seance.reps} × (${marcheCourse.seance.courseMin} min de course / ${marcheCourse.seance.marcheMin} min de marche)`}, trois fois par semaine, ${dureesMarcheCourse(marcheCourse.seance).totalMin} min marche comprise. Il ne court pas encore 30 minutes d'affilée : AUCUNE allure, AUCUN volume en kilomètres, AUCUNE séance de qualité ni test VMA. Encourage la régularité ; la marche fait partie de la séance.` : `- 🎯 VOLUME CIBLE de la semaine à venir : ~${targetKmDuPlan} km, ${longRunKm > 0 ? `dont une sortie longue de ~${longRunKm} km` : "SANS sortie longue cette semaine (reprise après un arrêt : des footings seulement)"}. Dimensionne les séances sur CES chiffres, pas sur des durées passe-partout.`}
+${lacune && !absences.some((a) => a.du <= lacune.fin && a.au >= lacune.debut) ? `- ⚠️ TROU DE DONNÉES : ${lacune.jours} jours SANS AUCUNE trace (ni séance, ni nuit, ni VFC) du ${lacune.debut} au ${lacune.fin}. Une coupure, une blessure et une montre non portée produisent exactement ce silence — et appellent des plans OPPOSÉS. Les moyennes qui traversent cette période sont donc peu fiables : DIS-LUI que tu l'as remarqué et DEMANDE-LUI ce qui s'est passé, ne suppose pas.\n` : ""}${cEcartee && secondaire ? `- 🏁 COURSE C ÉCARTÉE : ${secondaire.course.nom} le ${secondaire.course.date} — ${cEcartee.motif === "apres" ? `pendant la récupération de ${cEcartee.courseA ? `« ${cEcartee.courseA} »` : "la course A"}` : "trop près de la course A"}. Elle n'est pas au plan : ne la propose pas.\n` : ""}${secondaireActive ? `- 🏁 COURSE ${secondaireActive.course.priorite} CETTE SEMAINE : ${secondaireActive.course.nom} le ${secondaireActive.course.date}${secondaireActive.course.distanceKm ? ` (${secondaireActive.course.distanceKm} km)` : ""} — ${secondaireActive.course.priorite === "B" ? "course de préparation : deux jours calmes avant, semaine allégée, récupération après" : "course d'entraînement : elle remplace une séance de qualité, sans affûtage"}.\n` : ""}${marcheCourse ? `- 🚶 PROGRAMME MARCHE-COURSE, étape ${marcheCourse.etape}/${marcheCourse.total} : ${"continuMin" in marcheCourse.seance ? `${marcheCourse.seance.continuMin} min de course continue` : `${marcheCourse.seance.reps} × (${marcheCourse.seance.courseMin} min de course / ${marcheCourse.seance.marcheMin} min de marche)`}, trois fois par semaine, ${dureesMarcheCourse(marcheCourse.seance).totalMin} min marche comprise. Il ne court pas encore 30 minutes d'affilée : AUCUNE allure, AUCUN volume en kilomètres, AUCUNE séance de qualité ni test VMA. Encourage la régularité ; la marche fait partie de la séance.` : `- 🎯 VOLUME CIBLE de la semaine à venir : ~${targetKmDuPlan} km, ${longRunKm > 0 ? `dont une sortie longue de ~${longRunKm} km` : "SANS sortie longue cette semaine (reprise après un arrêt : des footings seulement)"}. Dimensionne les séances sur CES chiffres, pas sur des durées passe-partout.`}
 - 🔄 PHASE DU CYCLE : ${cycleLabel}.
 - 📆 DISPONIBILITÉS : ${availDaysPerWeek} séance(s) de course par semaine${availDays.length < 7 ? `, uniquement les ${availDays.map(d => ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"][d]).join(", ")}` : ""}${declaredDpw ? " (déclaré par l'athlète)" : " (déduit de son niveau et de sa pratique actuelle — demande-lui de le préciser)"}. NE DÉPASSE PAS ce nombre : un plan qu'il ne peut pas suivre ne vaut rien.${bloquesPourIA}
 - ⏱️ Dernière séance DURE réellement effectuée : ${lastHardDaysAgo == null ? "aucune trace récente" : lastHardDaysAgo === 0 ? "AUJOURD'HUI ⚠️ → pas de deuxième séance dure aujourd'hui ni demain" : `il y a ${lastHardDaysAgo} j`}${lastHardDaysAgo != null && lastHardDaysAgo * 24 < hardGapH ? ` ⚠️ moins de ${hardGapH} h se sont écoulées : la prochaine qualité doit attendre.` : ""}${qualiteRecente.manquees.length ? `\n- ⏭️ QUALITÉ PRESCRITE ET NON FAITE (7 derniers jours) : ${qualiteRecente.manquees.join(", ")} — elle compte dans la semaine et NE SE RATTRAPE PAS : ne la re-propose pas le lendemain.` : ""}${skippedWeekdays.length ? `\n- 🚫 JOURS SYSTÉMATIQUEMENT RATÉS : ${skippedWeekdays.map(d => ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"][d]).join(", ")} — prescrits plusieurs fois, jamais courus. Ne t'obstine pas : place-y du repos ou rien, et redistribue ailleurs.` : ""}
@@ -3769,6 +3839,7 @@ ${catalog}`;
     // Un nombre maximal de sorties fixé par le kinésithérapeute borne celles de la semaine.
     availability: { daysPerWeek: consignes?.seancesMaxSemaine != null ? Math.min(sortiesDuPlan, consignes.seancesMaxSemaine) : sortiesDuPlan, days: joursDuPlan },
     joursBloques: bloquesDuPlan,
+    absences: absences.filter((a) => a.au >= todayStr && a.du <= decaleJour(todayStr, 6)),
     forecast,
     altitude: { elevationM, lossPct: altLoss },
     warmCool,
