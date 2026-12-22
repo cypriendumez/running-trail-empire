@@ -2458,7 +2458,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const partBloquee = partDesJoursLibres(availDaysPerWeek, availDays.length, joursDuPlan.length);
   // ⚠️ LA SORTIE LONGUE DOIT LAISSER TENIR LA SEMAINE (22/12/2026, `partLongueSelonSorties`) : à trois sorties, 25 % ne
   // laissaient placer que 68 % des kilomètres visés, et le volume fondait de lui-même. Jamais plus de 10 % au-dessus de la
-  // sortie longue habituelle des six dernières semaines (`longueHabituelleKm`), sauf si 25 % de la semaine la dépassent déjà (la règle d'avant).
+  // sortie longue habituelle des six dernières semaines, une sortie à part exclue (`longueHabituelleKm`), sauf si 25 % de la semaine la dépassent déjà (la règle d'avant).
   const longuePourTenir = (semaineKm: number) => Math.round(Math.max(semaineKm * 0.25,
     Math.min(semaineKm * partLongueSelonSorties(Math.min(availDaysPerWeek, joursDuPlan.length)), longueHabituelleKm(courses, todayStr) * 1.1)));
   /** Jamais plus de sorties que de jours libres : une séance dure de trop prendrait la place d'un footing. */

@@ -183,9 +183,14 @@ export function partLongueSelonSorties(sorties: number): number {
   return n >= 2 ? Math.max(0.25, 1 / (1 + PART_FOOTING_DE_LA_LONGUE * (n - 1))) : 0.25;
 }
 
+/** Choix de prudence de Pacevo, pas une valeur publiée. À 1,5, la dernière longue d'avant une douleur passait pour une exception. */
+const ECART_SORTIE_A_PART = 2;
+
 /**
- * LA SORTIE LONGUE HABITUELLE : la médiane des plus longues sorties de chaque semaine courue, sur `semaines` semaines.
- * Pas la plus longue tout court : un ultra de 66 km, couru une fois, levait la limite de 10 % pendant six semaines.
+ * LA SORTIE LONGUE HABITUELLE : la plus longue de `semaines` semaines, sauf une sortie à part (plus du double de la plus
+ * longue des autres semaines). Un ultra de 66 km, couru une fois, levait la limite de 10 % pendant six semaines.
+ * ⚠️ PAS LA MÉDIANE (relecture du 22/12/2026) : les semaines réduites d'une reprise la dominaient, et 30 km en trois sorties
+ * restaient à 19 km dix semaines après une douleur.
  */
 export function longueHabituelleKm(courses: readonly { date: string; distance_km?: number | null }[], jour: string, semaines = 6): number {
   const t0 = Date.parse(`${jour}T12:00:00Z`), max = new Array<number>(semaines).fill(0);
@@ -194,7 +199,8 @@ export function longueHabituelleKm(courses: readonly { date: string; distance_km
     if (i >= 0 && i < semaines) max[i] = Math.max(max[i], c.distance_km ?? 0);
   }
   const courues = max.filter((km) => km > 0).sort((a, b) => b - a);
-  return courues[Math.floor(courues.length / 2)] ?? 0;
+  while (courues.length > 1 && courues[0] > ECART_SORTIE_A_PART * courues[1]) courues.shift();
+  return courues[0] ?? 0;
 }
 
 /**

@@ -136,6 +136,8 @@ async function main() {
     await vise(24); assert.ok(dernier.longue <= 13, `66 km courus une fois il y a 24 jours : ${dernier.longue} km de sortie longue pour des sorties de 12`);
     const c = (d: string, distance_km: number) => ({ date: d, distance_km });
     assert.equal(longueHabituelleKm([c("2027-03-01", 12), c("2027-02-22", 66), c("2027-02-15", 14), c("2027-02-15", 9)], "2027-03-01"), 14);
+    assert.equal(longueHabituelleKm([c("2027-03-01", 8), c("2027-02-22", 8), c("2027-02-15", 14)], "2027-03-01"), 14, "la longue d'avant une reprise prise pour une exception");
+    assert.equal(longueHabituelleKm([c("2027-03-01", 20)], "2027-03-01"), 20);
     assert.equal(longueHabituelleKm([c("2027-03-02", 30), c("2026-12-01", 30)], "2027-03-01"), 0, "une sortie future, ou de plus de six semaines, compte");
   });
   await test("six semaines de douleur : le volume réduit tient, puis revient à celui d'avant, sans le dépasser aussitôt", async () => {
@@ -146,6 +148,14 @@ async function main() {
       assert.ok(max(km.slice(4, 6)) >= 30, `le volume fond pendant la douleur (${km})`);
       assert.ok(max(km.slice(8)) >= 52, `le volume ne revient pas (${km})`); assert.ok(max(km) <= 64, `le volume dépasse celui d'avant (${km})`);
       assert.ok(km[6] <= 1.4 * max(km.slice(4, 6)), `bond au retour (${km})`);
+    }
+  });
+  await test("trois et quatre sorties : le volume revient aussi après une longue douleur, même à 90 % du plan", async () => {
+    // La sortie longue y porte un tiers de la semaine : sa limite ne doit pas se caler sur les semaines réduites.
+    const QUATRE = { semaine: [14, 0, 9, 9, 0, 9, 0], sorties: 4 };
+    for (const [cas, attendu] of [[{ ...TROIS, douleur: 42 }, 26], [{ ...TROIS, arret: 35 }, 26], [{ ...TROIS, douleur: 42, suivi: 0.9 }, 20], [{ ...QUATRE, douleur: 42, suivi: 0.9 }, 28]] as [Omit<Cas, "semaines">, number][]) {
+      const km = await enBoucle({ ...cas, semaines: 14 });
+      assert.ok(max(km.slice(10)) >= attendu, `${JSON.stringify(cas)} : ${km}`);
     }
   });
   await test("une douleur qui empire ou dépasse 5/10, ou une fracture de fatigue : le volume continue de baisser tant qu'elle dure", async () => {
