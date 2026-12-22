@@ -5,10 +5,11 @@ import { createClient } from "@/lib/supabase/server";
 import { CalendarView, type Planned, type PlannedText, type CalNote, type CalRace, type CoachState } from "@/components/training/CalendarView";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { estUnePanne } from "@/lib/dashboard/lectures";
-import { COLONNES_ACCES, rappelPremiumPour, type ProfilAcces } from "@/lib/billing/access";
+import { COLONNES_ACCES, profilPeut, rappelPremiumPour, type ProfilAcces } from "@/lib/billing/access";
 import { rappelAffichable, TYPE_RAPPEL_PREMIUM } from "@/lib/coach/rappelPremium";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
+import { absencesDe } from "@/lib/coach/absences";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ export default async function CalendrierPage() {
       .order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // À part : les 200 lignes ci-dessus sont les plus récentes, un jour bloqué des mois à l'avance en sortirait.
     sb.from("notifications").select("id, data").eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE)
-      .order("data->>date", { ascending: false }).limit(400),
+      .order("data->>date", { ascending: false }).limit(800),
   ]);
 
   /**
@@ -87,8 +88,9 @@ export default async function CalendrierPage() {
     const d = (r.data ?? {}) as { date?: string; text?: string };
     return { id: String(r.id), date: String(d.date ?? "").slice(0, 10), text: d.text || "" };
   }).filter((n) => n.date);
+  const absencesParId = new Map(absencesDe(bloquesRes.data as { data?: unknown }[] | null).map((a) => [a.id, a]));
   const bloques = ((bloquesRes.data ?? []) as { id: string; data?: { date?: string } | null }[])
-    .map((r) => ({ id: String(r.id), date: String(r.data?.date ?? "").slice(0, 10) })).filter((b) => b.date);
+    .map((r) => ({ id: String(r.id), date: String(r.data?.date ?? "").slice(0, 10), absence: absencesParId.get(String((r.data as { absence?: unknown } | null)?.absence ?? "")) ?? null })).filter((b) => b.date);
   const racesPlanned: CalRace[] = rows.filter((r) => r.type === "planned_race").map((r) => {
     const d = (r.data ?? {}) as { date?: string; name?: string; location?: string; distanceKm?: number | null; priorite?: unknown };
     return { id: String(r.id), date: String(d.date ?? "").slice(0, 10), name: d.name || r.title || "Course", location: d.location || "", distanceKm: d.distanceKm ?? null, priorite: prioriteDe(d.priorite) };
@@ -117,7 +119,7 @@ export default async function CalendrierPage() {
   // Le hero (présentation + détail réactif de la séance sélectionnée) vit désormais dans CalendarView.
   return (
     <>
-      <CalendarView enPanne={lectureEnPanne} sessions={sessions} bloques={bloques} notes={notes} races={races} coachState={coachState} rappelPremium={rappelPremium} weekStart={weekStart} units={units} warmupMin={warmupMin} cooldownMin={cooldownMin} realismeMasque={typeof us.realismeMasque === "string" ? us.realismeMasque : null} vueParDefaut={surTelephone ? "agenda" : "month"} />
+      <CalendarView enPanne={lectureEnPanne} sessions={sessions} bloques={bloques} absencesOuvertes={profilPeut(profileRow as ProfilAcces | null, "plan")} notes={notes} races={races} coachState={coachState} rappelPremium={rappelPremium} weekStart={weekStart} units={units} warmupMin={warmupMin} cooldownMin={cooldownMin} realismeMasque={typeof us.realismeMasque === "string" ? us.realismeMasque : null} vueParDefaut={surTelephone ? "agenda" : "month"} />
     </>
   );
 }

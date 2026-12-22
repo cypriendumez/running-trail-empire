@@ -7,6 +7,8 @@ import { setRaceObjective, predictTargetSeconds } from "@/lib/coach/objective";
 import { cookies } from "next/headers";
 import { aujourdhui, FUSEAU_DEFAUT, fuseauOuDefaut } from "@/lib/time/fuseau";
 import { jourBlocable, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
+import { absencesDe, lireAbsence } from "@/lib/coach/absences";
+import { exigeAcces } from "@/lib/billing/guard";
 import { prioriteDe } from "@/lib/coach/saison";
 import { objectifEnCours } from "@/lib/coach/prochaineCourse";
 import { replanifierApresAction } from "@/lib/coach/replanifierApresAction";
@@ -15,6 +17,7 @@ import { journaliserEchec, causeStable } from "@/lib/journal/echecServeur";
 // POST /api/calendar-entry — le client ajoute une note ou une course planifiée à un jour.
 //   {date, kind:"note", text}  OU  {date, kind:"race", name, location?, distanceKm?}
 //   {date, kind:"bloque"} : aucune séance ce jour-là (lib/coach/joursBloques), et le plan est rebâti.
+//   {date, kind:"absence", au, motif} : une période sans course (lib/coach/absences), formules payantes et essai.
 //   « M'entraîner pour cette course » (kind:"race" + distance + date réelle) définit AUSSI
 //   l'objectif de course (temps cible prédit depuis la VMA) → séances cohérentes.
 export async function POST(req: Request) {
@@ -22,7 +25,7 @@ export async function POST(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const b = await req.json() as { date?: string; kind?: string; text?: string; name?: string; location?: string; distanceKm?: number | string; priorite?: string };
+  const b = await req.json() as { date?: string; kind?: string; text?: string; name?: string; location?: string; distanceKm?: number | string; priorite?: string; au?: string; motif?: string };
   if (!b.date || !b.kind) return NextResponse.json({ error: "date et kind requis" }, { status: 400 });
   const date = String(b.date).slice(0, 10);
   const admin = createAdminClient();
@@ -38,7 +41,7 @@ export async function POST(req: Request) {
     };
     // Déjà bloqué (double clic, second appareil) : la même ligne, pas un doublon qui survivrait au déblocage.
     const { data: deja, error: eDeja } = await admin.from("notifications").select("id")
-      .eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).eq("data->>date", jour.date).limit(1);
+      .eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).eq("data->>date", jour.date).is("data->>absence", null).limit(1);
     if (eDeja) return echec("Jours bloqués illisibles", eDeja);
     let id = (deja as { id: string }[] | null)?.[0]?.id;
     if (!id) {
@@ -50,6 +53,31 @@ export async function POST(req: Request) {
     }
     const plan = await replanifierApresAction(admin, { userId: user.id, source: "calendrier", url: "/api/calendar-entry", apres: "un jour bloqué", notify: false });
     return NextResponse.json({ ok: true, id, replanifie: plan.processed });
+  }
+
+  if (b.kind === "absence") {
+    // Le plan qui s'adapte est celui des formules payantes et de l'essai (capacité « plan »). Le gratuit bloque un jour.
+    const refus = await exigeAcces(admin, user.id, "plan");
+    if (refus) return refus.reponse;
+    const auj = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+    const a = lireAbsence({ du: b.date, au: b.au, motif: b.motif }, auj);
+    if ("code" in a) return NextResponse.json({ error: "Ces dates ne conviennent pas.", code: a.code }, { status: 400 });
+    const echec = async (quoi: string, e: Parameters<typeof causeStable>[0]) => {
+      await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `${quoi} : ${causeStable(e)}` });
+      return NextResponse.json({ error: "Ajout impossible. Réessaie dans un instant.", code: "enregistrement" }, { status: 500 });
+    };
+    const { data: deja, error: eDeja } = await admin.from("notifications").select("data")
+      .eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).gte("data->>date", a.du).lte("data->>date", a.au).limit(800);
+    if (eDeja) return echec("Absences illisibles", eDeja);
+    if (absencesDe(deja as { data?: unknown }[] | null).length) return NextResponse.json({ error: "Tu as déjà une absence sur ces dates.", code: "absence_chevauche" }, { status: 409 });
+    // Une ligne par jour, en UN SEUL insert : l'absence entière, ou rien.
+    const absence = crypto.randomUUID();
+    const { error: eAbsence } = await admin.from("notifications").insert(a.dates.map((date) => ({
+      user_id: user.id, type: TYPE_JOUR_BLOQUE, title: "absence", body: "", read: true, data: { date, absence, du: a.du, au: a.au, motif: a.motif },
+    })));
+    if (eAbsence) return echec("Absence non enregistrée", eAbsence);
+    const plan = await replanifierApresAction(admin, { userId: user.id, source: "calendrier", url: "/api/calendar-entry", apres: "une absence déclarée", notify: false });
+    return NextResponse.json({ ok: true, absence: { id: absence, du: a.du, au: a.au, motif: a.motif }, replanifie: plan.processed });
   }
 
   let row;
@@ -156,13 +184,30 @@ export async function DELETE(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id");
-  if (!id) return NextResponse.json({ error: "id requis" }, { status: 400 });
+  if (!id && !new URL(req.url).searchParams.get("absence")) return NextResponse.json({ error: "id requis" }, { status: 400 });
   const admin = createAdminClient();
+  // Annuler une absence, ou rentrer plus tôt : les jours à venir (aujourd'hui compris) disparaissent d'un coup. Les jours
+  // PASSÉS restent : ils expliquent l'arrêt, sans eux le coach accuserait la montre et couperait le volume. Ouvert à toutes les formules : on n'enferme pas un ancien abonné
+  // dans des jours sans séance. Un jour bloqué à part, aux mêmes dates, le reste.
+  const absence = new URL(req.url).searchParams.get("absence");
+  if (absence) {
+    const auj = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+    const { data: lignes, error: eAnnule } = await admin.from("notifications").delete()
+      .eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).eq("data->>absence", absence).gte("data->>date", auj).select("id");
+    if (eAnnule) {
+      await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `Absence non annulée : ${causeStable(eAnnule)}` });
+      return NextResponse.json({ error: "Suppression impossible. Réessaie dans un instant.", code: "suppression" }, { status: 500 });
+    }
+    // Déjà annulée (double clic, second appareil) : le résultat voulu est là, rien à rebâtir.
+    if (!(lignes as unknown[] | null)?.length) return NextResponse.json({ ok: true });
+    const plan = await replanifierApresAction(admin, { userId: user.id, source: "calendrier", url: "/api/calendar-entry", apres: "une absence annulée", notify: false });
+    return NextResponse.json({ ok: true, replanifie: plan.processed });
+  }
   // Débloquer un jour (par sa DATE : un double clic a pu créer deux lignes) et rebâtir le plan.
   const { data: bloque, error: eLigne } = await admin.from("notifications").select("data").eq("id", id).eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).maybeSingle();
   const jourLibere = String((bloque as { data?: { date?: unknown } } | null)?.data?.date ?? "");
   const { error: eDebloque } = eLigne || !jourLibere ? { error: eLigne }
-    : await admin.from("notifications").delete().eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).eq("data->>date", jourLibere);
+    : await admin.from("notifications").delete().eq("user_id", user.id).eq("type", TYPE_JOUR_BLOQUE).eq("data->>date", jourLibere).is("data->>absence", null);
   if (eDebloque) {
     await journaliserEchec(admin, { source: "calendrier", userId: user.id, url: "/api/calendar-entry", message: `Jour non débloqué : ${causeStable(eDebloque)}` });
     return NextResponse.json({ error: "Suppression impossible. Réessaie dans un instant.", code: "suppression" }, { status: 500 });
