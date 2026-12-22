@@ -146,7 +146,14 @@ test("la fiche volume lit l'historique long : la même médiane avec ou sans vé
   assert.deepEqual(f(melees), f(courses));
   assert.equal(f(courses)[1], "42,0", "la médiane des huit semaines d'avant la semaine en cours");
   // Sans historique (panne), la fiche garde les séances récentes et reste remplie.
-  assert.equal(ficheIndicateur("volume", donnees({ seances: courses.slice(0, 40), historique: [] })).valeur, "70,0");
+  const enPanne = ficheIndicateur("volume", donnees({ seances: courses.slice(0, 40), historique: [] }));
+  assert.equal(enPanne.valeur, "70,0");
+  assert.ok(enPanne.composantes!.some((c) => c.libelle === TEXTES.fr.volume.mediane), "en panne, la médiane des séances récentes a disparu");
+  // Quarante sorties à vélo d'affilée ne vident pas la fiche : les courses sont dans l'historique.
+  assert.equal(ficheIndicateur("volume", donnees({ seances: velo.slice(0, 40), historique: courses })).valeur, "70,0");
+  // Le jour de la page, pas l'horloge : mêmes séances décalées de cent jours, même fiche (le test rougissait à minuit).
+  const ref = decaleJour(AUJ, -100), decalees = courses.map((s) => ({ ...s, date: decaleJour(s.date, -100) }));
+  assert.deepEqual(ficheIndicateur("volume", donnees({ aujourdhui: ref, seances: decalees.slice(0, 40), historique: decalees })).composantes!.map((c) => c.valeur), f(courses));
   assert.match(readFileSync("src/lib/indicateurs/donnees.ts", "utf8"), /select\("date, sport, distance_km"\)[^\n]*decale\(aujourdhui, -190\)/, "l'historique ne couvre plus les six mois du volume démontré");
 });
 

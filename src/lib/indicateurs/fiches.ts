@@ -465,17 +465,17 @@ function volume(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.volume, L = d.lang;
   const base: Fiche = { cle: "volume", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi };
   const runs = d.seances.filter((w) => isRun(w.sport));
-  if (!runs.length) return { ...base, vide: T.commun.vide };
-  const maintenant = d.maintenant ?? Date.now();
-  // Mêmes définitions que la carte : semaine de calendrier, médiane 8 semaines, volume démontré.
-  const semaine = runs.filter((w) => dansFenetre(w.date, 7));
-  const km = semaine.reduce((s, w) => s + (w.distance_km ?? 0), 0);
-  // Médiane et volume démontré sur l'historique long, comme le coach : 40 séances ne couvrent ni 8 semaines ni 6 mois.
+  // L'historique long, comme le coach : 40 séances ne couvrent ni 8 semaines ni 6 mois. En panne, les séances récentes.
   const longues = d.historique.filter((w) => isRun(w.sport));
   const courses = longues.length ? longues : runs;
-  const ref = robustWeeklyKm(courses, maintenant - 7 * 86400000, 8);
-  const demontre = demonstratedWeeklyKm(courses.map((w) => ({ date: w.date, distance_km: w.distance_km ?? 0 })));
-  const tendance = computeWeeklyTrend(d.historique.length ? d.historique : d.seances, 12);
+  if (!courses.length) return { ...base, vide: T.commun.vide };
+  // Mêmes définitions que la carte, au jour de l'athlète : semaine de calendrier, médiane 8 semaines, volume démontré.
+  const midi = Date.parse(`${d.aujourdhui}T12:00:00Z`);
+  const semaine = courses.filter((w) => dansFenetre(w.date, 7, d.aujourdhui));
+  const km = semaine.reduce((s, w) => s + (w.distance_km ?? 0), 0);
+  const ref = robustWeeklyKm(courses, midi - 7 * 86400000, 8);
+  const demontre = demonstratedWeeklyKm(courses.map((w) => ({ date: w.date, distance_km: w.distance_km ?? 0 })), midi);
+  const tendance = computeWeeklyTrend(courses, 12, d.aujourdhui);
   const diff = ref ? km - ref.km : null;
   const conseils = [t.conseilRampe, ...(ref && km > ref.km * 1.2 ? [t.conseilHausse] : [])];
   return {

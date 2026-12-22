@@ -6711,10 +6711,12 @@ test("le volume se compare à une médiane, et l'étiquette dit laquelle", () =>
   // et une moyenne est écrasée par une coupure : une semaine à 5 km faisait tomber la
   // référence de 70,7 à 58 km. `robustWeeklyKm` écarte les semaines non courues.
   // 06/11/2026 : ancrée sur le jour de l'athlète (plus l'horloge), toujours hors semaine en cours.
-  assert.match(src, /const volRef = robustWeeklyKm\(seancesVolume\.filter\(\(w\) => isRun\(w\.sport\)\), Date\.parse\(`\$\{jour\}T12:00:00Z`\) - 7 \* 86400000, 8\)/,
+  assert.match(src, /const volRef = robustWeeklyKm\(coursesVolume, Date\.parse\(`\$\{jour\}T12:00:00Z`\) - 7 \* 86400000, 8\)/,
     "la référence de volume n'est plus la médiane robuste, hors semaine en cours");
   // 22/12/2026 : sur dix semaines de séances, plus sur les 40 dernières ; en panne, ces 40-là.
   assert.match(src, /const seancesVolume = volumeHistory\.length \? volumeHistory : workouts;/);
+  assert.match(src, /const coursesVolume = seancesVolume\.filter\(\(w\) => isRun\(w\.sport\)\);/);
+  assert.match(codeOf("src/app/dashboard/page.tsx"), /signalerLectures\("dashboard", user!\.id, \[[^;]*\["seances", streakWkRes\]/, "la panne de la lecture du volume est muette");
   assert.match(src, /computeWeeklyTrend\(seancesVolume, 6, jour\)/, "les barres de la carte repassent par les 40 dernières séances");
   assert.match(codeOf("src/app/dashboard/page.tsx"), /volumeHistory=\{volumePourLaCarte\(\(streakWkRes\.data \?\? \[\]\) as SeanceKm\[\], streakToday\)\}/);
   // L'étiquette doit SUIVRE le calcul, sinon elle ment à nouveau.
@@ -6859,7 +6861,7 @@ test("aucun calcul du tableau de bord ne découpe le temps en millisecondes", ()
   // depuis le 30/10/2026, sur le jour civil de l'athlète fourni par le serveur (`jour`),
   // le même au rendu et à l'hydratation (tests/hydratation.test.ts).
   const bento = codeOf("src/components/dashboard/BentoDashboard.tsx");
-  assert.match(bento, /const weeklyKm = runs\s*\n\s*\.filter\(w => dansFenetre\(w\.date, 7, jour\)\)/,
+  assert.match(bento, /const weeklyKm = coursesVolume\s*\n\s*\.filter\(w => dansFenetre\(w\.date, 7, jour\)\)/,
     "le volume de la semaine n'est plus compté en jours de calendrier");
 });
 

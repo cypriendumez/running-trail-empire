@@ -272,6 +272,8 @@ export default async function DashboardPage() {
   // panne part dans error_logs (signalerLectures), plus seulement dans les journaux du serveur.
   const donneesIncompletes = await signalerLectures("dashboard", user!.id, [
     ["profil", profileRes], ["seances", workoutsRes],
+    // La série et la carte Volume : en panne, la carte retombe sur 40 séances, et il faut le dire.
+    ["seances", streakWkRes],
     ["charge", chargeRes], ["records", prRes],
     ["vma", seancesVmaRes], ["repere", baseRes],
     // Les ressentis déjà donnés : en panne, le questionnaire se tait (voir `seancesRessenti`).

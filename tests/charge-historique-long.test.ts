@@ -169,10 +169,12 @@ async function main() {
   ]);
   const lu = (r: Awaited<ReturnType<typeof coach>>) => ({ semaine: r.ctx.volume.weekKm, vise: r.ctx.volume.targetKm });
   await test("volume habituel : avec du vélo chaque jour, le coach vise les mêmes kilomètres que sans", async () => {
+    assert.equal(lu(await coach(courant((a) => (a < 28 ? 6 : 10), 1))).semaine, 42, "la semaine courue, en valeur absolue");
     for (const [nom, km] of [["volume baissé", (a: number) => (a < 28 ? 6 : 10)], ["volume monté", (a: number) => (a < 28 ? 10 : 6)], ["trois semaines allégées", (a: number) => (a < 21 ? 5 : 11)]] as const) {
       const jumeau = lu(await coach(courant(km, 0)));
       for (const autres of [1, 2]) assert.deepEqual(lu(await coach(courant(km, autres))), jumeau, `${nom}, ${autres} sortie(s) à vélo par jour`);
       // Contre-épreuve : sur les 60 dernières séances, le volume visé n'était pas celui-là.
+      // (Volume monté : le plafond déclaré de 70 km tient déjà le volume visé, seule la médiane différait.)
       if (nom !== "volume monté") assert.notEqual(lu(await coach(courant(km, 1), {}, true)).vise, jumeau.vise, `prémisse : ${nom}`);
     }
   });

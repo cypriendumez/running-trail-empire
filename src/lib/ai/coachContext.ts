@@ -783,7 +783,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   if (histRes.error) {
     const e = histRes.error as { code?: string; message: string };
     console.error("[coach] historique long illisible, repli sur les 60 dernières séances :", e.message);
-    await journaliserEchecUneFois(null, { source: "coach-historique", userId, message: `Historique long illisible, charge calculée sur les 60 dernières séances : ${e.code ?? "?"} ${e.message}` });
+    await journaliserEchecUneFois(null, { source: "coach-historique", userId, message: `Historique long illisible, charge et volume calculés sur les 60 dernières séances : ${e.code ?? "?"} ${e.message}` });
   }
   const historique = histRes.error ? workouts : ((histRes.data ?? []) as unknown as Wk[]);
   // La reprise et la capacité démontrée, elles, gardent leurs 190 jours.
