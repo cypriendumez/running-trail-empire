@@ -27,7 +27,7 @@ export const HAUSSE_RETOUR_TRES_LONG = 1.1;
 export const RETOUR_JOURS = 56;
 /**
  * Avec une douleur, le plan pose moins que ce qu'il vise : il faut viser plus que la semaine courue pour la TENIR. Mesuré
- * le 22/12/2026 en rejouant le plan de 2 à 7 sorties : jusqu'à cinq sorties, il pose environ 62 % de sa cible ; à partir de
+ * le 22/12/2026 en rejouant le plan de 2 à 7 sorties : jusqu'à cinq sorties, il pose de 53 à 70 % de sa cible ; à partir de
  * six, 80 %. On part de la plus PETITE des deux dernières semaines, sinon le volume remonte cran par cran. (Une marge
  * unique de 1,67 sur la dernière semaine proposait 41 km à un coureur descendu de lui-même à 30 parce qu'il a mal.)
  */
@@ -49,8 +49,9 @@ export type EpisodeDouleur = { debut: string; fin: string };
 /**
  * Le dernier épisode de douleur : du premier jour déclaré au jour où la dernière cesse de compter (« c'est passé »,
  * « Aucune douleur », ou quatorze jours), ou `null`. Des déclarations qui se suivent ne font qu'un épisode.
+ * @param dureeMinJours ignore les épisodes plus courts : une gêne d'un jour ne doit pas masquer la longue douleur d'avant elle
  */
-export function dernierEpisodeDouleur(declarees: readonly Douleur[], ressentis: readonly RessentiDouleur[], aujourdhui: string): EpisodeDouleur | null {
+export function dernierEpisodeDouleur(declarees: readonly Douleur[], ressentis: readonly RessentiDouleur[], aujourdhui: string, dureeMinJours = 0): EpisodeDouleur | null {
   const sansDouleur = ressentis.filter((r) => Array.isArray(r?.pain) && r.pain.includes(AUCUNE_DOULEUR)).map((r) => jourDe(r.date)).filter((d): d is string => d != null).sort();
   const periodes: EpisodeDouleur[] = [];
   const ajouter = (debut: string | null, fin: string | null) => { if (debut && debut <= aujourdhui) periodes.push({ debut, fin: fin && fin > debut ? fin : debut }); };
@@ -69,14 +70,16 @@ export function dernierEpisodeDouleur(declarees: readonly Douleur[], ressentis: 
     ajouter(debut, levee && levee < expire ? levee : expire);
   }
   periodes.sort((a, b) => b.fin.localeCompare(a.fin));
-  if (!periodes.length) return null;
-  const episode = { ...periodes[0] };
-  // Jusqu'à ce que plus rien ne s'y rattache : une période longue peut commencer avant une plus récente.
-  for (let change = true; change;) {
-    change = false;
-    for (const q of periodes) if (q.debut < episode.debut && q.fin >= decaleJour(episode.debut, -ECART_EPISODE_JOURS)) { episode.debut = q.debut; change = true; }
+  for (const derniere of periodes) {
+    const episode = { ...derniere };
+    // Jusqu'à ce que plus rien ne s'y rattache : une période longue peut commencer avant une plus récente.
+    for (let change = true; change;) {
+      change = false;
+      for (const q of periodes) if (q.debut < episode.debut && q.fin >= decaleJour(episode.debut, -ECART_EPISODE_JOURS)) { episode.debut = q.debut; change = true; }
+    }
+    if (episode.fin >= decaleJour(episode.debut, dureeMinJours)) return episode;
   }
-  return episode;
+  return null;
 }
 
 /**

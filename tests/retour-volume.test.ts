@@ -61,7 +61,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
 const plusJ = (j: string, n: number) => { const d = new VraieDate(`${j}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
 
-type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; gene?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number };
+type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number };
 const CINQ = { semaine: [16, 0, 10, 12, 0, 10, 8], sorties: 5 }; // du dimanche au samedi : 56 km
 const TROIS = { semaine: [14, 0, 8, 0, 8, 0, 0], sorties: 3 }; // 30 km
 
@@ -81,6 +81,7 @@ async function enBoucle(c: Cas): Promise<number[]> {
         : { id: `d${s}`, user_id: "u", type: "pain_report", created_at: `${hier}T10:00:00Z`, data: { zone: "Mollet gauche", level: c.niveau ?? 5, date: hier, ...(c.pire ? { etat: "pire" } : {}) } });
       else if (c.auRessenti && 7 * s < (c.douleur ?? 0) + 7) maux.unshift({ id: "fin", user_id: "u", type: "session_feedback", created_at: `${hier}T19:00:00Z`, data: { rpe: 4, date: hier, ts: `${hier}T19:00:00Z`, pain: ["Aucune douleur"] } });
       else for (const m of maux) if (m.type === "pain_report" && (m.data as Ligne).etat !== "resolu") m.data = { ...(m.data as Ligne), etat: "resolu", majA: hier };
+      if (c.geneA && 7 * s >= c.geneA + 7 && !maux.some((m) => m.id === "gene")) maux.push({ id: "gene", user_id: "u", type: "pain_report", created_at: `${plusJ(debut, c.geneA)}T10:00:00Z`, data: { zone: "Genou", level: 4, date: plusJ(debut, c.geneA), etat: "resolu", majA: plusJ(debut, c.geneA + 1) } });
       const course = c.course ? [{ user_id: "u", type: "race_objective", created_at: `${plusJ(debut, -1)}T12:00:00Z`, data: { race: "Course", raceDate: plusJ(debut, 7 * c.semaines + 30), distanceKm: c.course, targetSeconds: c.course * 300, targetTime: "" } }] : [];
       const ctx = await buildAthleteContext(fauxClient({
         profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true, target_weekly_km: null, days_per_week: c.sorties, ...c.profil }],
@@ -150,6 +151,16 @@ async function main() {
   await test("une gêne levée le lendemain n'ouvre pas huit semaines de retour", async () => {
     const vise = async (gene?: number) => { await enBoucle({ ...CINQ, semaines: 1, gene, baisse: { km: 30, jours: 42 } }); return dernier.vise; };
     assert.equal(await vise(49), await vise(), "une gêne d'un jour, il y a sept semaines, relève le volume");
+  });
+  await test("une gêne d'un jour, après une longue douleur guérie, n'annule pas le retour", () => {
+    const j = (n: number) => plusJ("2027-03-01", n), longue = Array.from({ length: 5 }, (_, k) => ({ zone: "Genou", date: j(7 * k), etat: "resolu" as const, majA: j(7 * k + 7) }));
+    const gene = { zone: "Mollet", date: j(60), etat: "resolu" as const, majA: j(61) };
+    assert.deepEqual(dernierEpisodeDouleur([gene, ...longue], [], j(70), 7), { debut: j(0), fin: j(35) });
+    assert.deepEqual(dernierEpisodeDouleur([gene, ...longue], [], j(70)), { debut: j(60), fin: j(61) });
+  });
+  await test("le retour après six semaines de douleur survit à une gêne d'un jour", async () => {
+    const km = await enBoucle({ ...CINQ, semaines: 10, douleur: 42, geneA: 49 });
+    assert.ok(max(km.slice(8)) >= 48, `la gêne a bloqué le retour (${km})`);
   });
   await test("une douleur déclarée hier ne relève rien : la semaine basse a une autre cause que le plan", async () => {
     for (let debut = 0; debut < 7; debut++) {

@@ -2377,12 +2377,12 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     const semaines = { semaineKm: semainePleineKm, semaineAvantKm };
     const longArret = repriseVolumeLongArret(joursArret, jourArret, RETOUR_JOURS, ARRET_LONG_JOURS);
     const apresArret = longArret && !pains.length ? volumeDeRetour({ ...semaines, avantKm: volumeDeRetourApresArret(longArret), hausse: longArret.arretJours > ARRET_TRES_LONG_JOURS ? HAUSSE_RETOUR_TRES_LONG : HAUSSE_RETOUR }) : 0;
-    const episode = dernierEpisodeDouleur(((painRes.data ?? []) as { data: Douleur | null }[]).map((n) => n.data ?? {}),
-      ((ressentisLongsRes.data ?? []) as { data: RessentiDouleur | null }[]).map((n) => n.data ?? {}), todayStr);
     const tenir = pains.length > 0;
+    const episode = dernierEpisodeDouleur(((painRes.data ?? []) as { data: Douleur | null }[]).map((n) => n.data ?? {}),
+      ((ressentisLongsRes.data ?? []) as { data: RessentiDouleur | null }[]).map((n) => n.data ?? {}), todayStr, tenir ? 0 : EPISODE_MIN_JOURS);
     // Une douleur à 8/10 tenait le même volume qu'une douleur à 5/10 (visa RENVOYÉ, 22/12/2026).
     const douleurForte = actives(((painRes.data ?? []) as { data: Douleur | null }[]).map((n) => n.data ?? {}), todayStr).some((d) => Number(d.level ?? 0) > DOULEUR_TENUE_MAX);
-    const compte = episode && (tenir ? !douleurPire && !douleurForte && progressionMax >= 1.1 && episode.debut <= decaleJour(todayStr, -DOULEUR_TENUE_APRES_JOURS) : episode.fin >= decaleJour(todayStr, -RETOUR_JOURS) && episode.fin >= decaleJour(episode.debut, EPISODE_MIN_JOURS));
+    const compte = episode && (tenir ? !douleurPire && !douleurForte && progressionMax >= 1.1 && episode.debut <= decaleJour(todayStr, -DOULEUR_TENUE_APRES_JOURS) : episode.fin >= decaleJour(todayStr, -RETOUR_JOURS));
     // Pas de repli : sous trois semaines courues avant l'épisode, le volume d'avant est inconnu et rien n'est relevé.
     // Ni plus que ce qu'il courait juste avant : un coureur passé de 70 à 42 km avant d'avoir mal revient à 42.
     const avantDouleurKm = compte ? Math.min(robustWeeklyKm(courses.filter((w) => jourDe(w) < episode.debut), finDuJourCoureur(decaleJour(episode.debut, -1), fuseau), 8)?.km ?? 0,
