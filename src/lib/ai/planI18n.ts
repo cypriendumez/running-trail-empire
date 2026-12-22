@@ -127,6 +127,8 @@ export type TextesPlan = {
   longWhy: (km: string) => string;
   /** Sortie longue d'un objectif court ramenée sous la plus longue sortie récente (lib/coach/sortieLongueCourte). */
   longPartSemaine: string;
+  longPasDeSaut: string;
+  longPourAllonger: string;
   /** Sortie longue arrêtée pour laisser un footing facile dans la semaine (autoPlan, garde du footing). */
   longGardeFooting: string;
 
@@ -178,6 +180,7 @@ export type TextesPlan = {
   manqueVolume: (prescrit: string, cible: string, jours: string) => string;
   /** Même constat, mais quand la semaine est allégée VOLONTAIREMENT. */
   manqueVolumeAllege: (prescrit: string, cible: string) => string;
+  manqueVolumeBorne: (prescrit: string, cible: string) => string;
   footingProgressif: string;
   /** Phrase ajoutée à ce footing-là. */
   lignesDroites: string;
@@ -322,6 +325,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Sortie longue RACCOURCIE à ${km} km (${prev} km prévus) : ${m}. Ce n'est pas un recul — c'est ce qui permet d'enchaîner la suite du bloc. On remonte dès que ce signal disparaît.`,
     longWhy: (km) => `C'est la séance qui construit ton endurance de fond — ${km} km, calés sur ton volume actuel. Elle doit rester facile : si tu finis cassé, elle était trop rapide.`,
     longPartSemaine: " Elle fait environ un tiers de ta semaine : elle s'allongera avec ton volume.",
+    longPasDeSaut: " Sa longueur part de ta plus longue sortie des 30 derniers jours, pour ne pas l'allonger d'un coup.",
+    longPourAllonger: " Si tu te sens bien, cours-la en entier : c'est ce qui permet à la suivante de s'allonger.",
     longGardeFooting: " Elle s'arrête là pour garder un footing facile dans ta semaine.",
 
     qualiteTitreVMA: "Séance VMA",
@@ -355,6 +360,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
   enduranceTitreProg: "Footing progressif",
   manqueVolume: (p, c, j) => ` ⚠️ Cette semaine ne totalise que ${p} km sur les ${c} visés : avec ${j} jour(s) de course disponibles, le reste ne rentre pas sans allonger dangereusement les sorties. Ajoute un jour, ou revois la cible à la baisse — mais ne crois pas faire ${c} km.`,
   manqueVolumeAllege: (p, c) => ` ⚠️ Cette semaine ne totalise que ${p} km sur les ${c} habituels, et c\u2019est VOULU : la fatigue du moment a fait réduire la sortie longue, et les footings suivent (ils ne dépassent jamais 85 % d\u2019une sortie longue). Ce n\u2019est pas un retard à rattraper — reprendre le volume dès que la fraîcheur revient serait la vraie erreur.`,
+    manqueVolumeBorne: (p, c) => ` ⚠️ Cette semaine fait ${p} km sur les ${c} visés. Une limite de distance y contribue : aucune sortie ne dépasse d’un coup ta plus longue des 30 derniers jours. N’essaie pas de rattraper ces kilomètres.`,
   footingProgressif: " Cours le dernier tiers un peu plus vite que le début — sans jamais forcer, juste en laissant l’allure venir. Apprendre à finir fort se travaille.",
   lignesDroites: " Termine par 5 lignes droites de 100 m en accélération progressive, récupération complète en marchant : ça entretient la vitesse sans fatiguer.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Échauffement ${e} min progressif FC Z1→Z2 → Corps : ${c} en Z2${a}, tu dois pouvoir tenir une conversation → Retour au calme ${k} min FC Z1.${g}${s ? " 💡 À ton volume, scinde en DEUX sorties dans la journée (matin + soir) plutôt qu'un seul footing interminable." : ""}${cy}`,
@@ -474,6 +480,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Long run SHORTENED to ${km} km (${prev} km planned): ${m}. This is not a step back — it is what lets you string the rest of the block together. We go back up as soon as this signal is gone.`,
     longWhy: (km) => `This is the session that builds your aerobic base — ${km} km, sized on your current volume. It has to stay easy: if you finish wrecked, it was too fast.`,
     longPartSemaine: " It is about a third of your week: it will grow with your volume.",
+    longPasDeSaut: " Its length starts from your longest run of the last 30 days, so it does not jump all at once.",
+    longPourAllonger: " If you feel good, run all of it: that is what lets the next one grow.",
     longGardeFooting: " It stops there to keep an easy run in your week.",
 
     qualiteTitreVMA: "VO2max session",
@@ -507,6 +515,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
   enduranceTitreProg: "Progression run",
   manqueVolume: (p, c, j) => ` ⚠️ This week only adds up to ${p} km out of the ${c} planned: with ${j} available running day(s), the rest does not fit without making the sessions dangerously long. Add a day, or lower the target — but do not believe you are running ${c} km.`,
   manqueVolumeAllege: (p, c) => ` ⚠️ This week only adds up to ${p} km instead of your usual ${c}, and that is INTENTIONAL: current fatigue shortened the long run, and the easy runs follow (they never exceed 85 % of a long run). This is not a backlog to catch up — going straight back to full volume would be the real mistake.`,
+    manqueVolumeBorne: (p, c) => ` ⚠️ This week adds up to ${p} km out of the ${c} planned. A distance limit is part of the reason: no run jumps far beyond your longest of the last 30 days. Do not try to make up these kilometres.`,
   footingProgressif: " Run the last third slightly faster than the start — never forcing, just letting the pace come. Finishing strong is a skill you train.",
   lignesDroites: " Finish with 5 × 100 m strides, building the pace, walking back to full recovery: it keeps your speed without adding fatigue.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Warm-up ${e} min building HR Z1→Z2 → Main set: ${c} at Z2${a}, you must be able to hold a conversation → Cool-down ${k} min HR Z1.${g}${s ? " 💡 At your volume, split it into TWO runs in the day (morning + evening) rather than one endless jog." : ""}${cy}`,
@@ -626,6 +635,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Langer Lauf VERKÜRZT auf ${km} km (${prev} km geplant): ${m}. Das ist kein Rückschritt — es ist das, was den Rest des Blocks möglich macht. Wir gehen wieder hoch, sobald dieses Signal verschwindet.`,
     longWhy: (km) => `Das ist die Einheit, die deine Grundlagenausdauer baut — ${km} km, auf deinen aktuellen Umfang abgestimmt. Sie muss locker bleiben: Wenn du zerstört ankommst, war sie zu schnell.`,
     longPartSemaine: " Er macht etwa ein Drittel deiner Woche aus: Er wird mit deinem Umfang länger.",
+    longPasDeSaut: " Seine Länge geht von deinem längsten Lauf der letzten 30 Tage aus, damit er nicht auf einmal zu lang wird.",
+    longPourAllonger: " Wenn du dich gut fühlst, lauf ihn ganz: So kann der nächste länger werden.",
     longGardeFooting: " Er endet hier, damit ein lockerer Lauf in deiner Woche bleibt.",
 
     qualiteTitreVMA: "VO2max-Einheit",
@@ -659,6 +670,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
   enduranceTitreProg: "Progressiver Dauerlauf",
   manqueVolume: (p, c, j) => ` ⚠️ Diese Woche ergibt nur ${p} km statt der geplanten ${c}: mit ${j} verfügbaren Lauftagen passt der Rest nicht, ohne die Einheiten gefährlich zu verlängern. Füge einen Tag hinzu oder senke das Ziel — aber glaube nicht, ${c} km zu laufen.`,
   manqueVolumeAllege: (p, c) => ` ⚠️ Diese Woche ergibt nur ${p} km statt der üblichen ${c} — und das ist SO GEWOLLT: die aktuelle Müdigkeit hat den langen Lauf verkürzt, und die Dauerläufe folgen (sie überschreiten nie 85 % eines langen Laufs). Das ist kein Rückstand zum Aufholen.`,
+    manqueVolumeBorne: (p, c) => ` ⚠️ Diese Woche ergibt ${p} von ${c} geplanten km. Eine Distanzgrenze trägt dazu bei: Kein Lauf geht auf einmal weit über deinen längsten der letzten 30 Tage hinaus. Versuche nicht, diese Kilometer nachzuholen.`,
   footingProgressif: " Laufe das letzte Drittel etwas schneller als den Anfang — ohne zu drücken, das Tempo einfach kommen lassen. Stark zu Ende laufen will geübt sein.",
   lignesDroites: " Zum Abschluss 5 × 100 m Steigerungen mit vollständiger Gehpause: das erhält die Schnelligkeit, ohne zu ermüden.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Aufwärmen ${e} min ansteigend HF Z1→Z2 → Hauptteil: ${c} in Z2${a}, du musst dich unterhalten können → Auslaufen ${k} min HF Z1.${g}${s ? " 💡 Bei deinem Umfang teile ihn auf ZWEI Läufe am Tag auf (morgens + abends) statt eines endlosen Dauerlaufs." : ""}${cy}`,
@@ -778,6 +790,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Tirada larga ACORTADA a ${km} km (${prev} km previstos): ${m}. No es un retroceso — es lo que permite encadenar el resto del bloque. Volvemos a subir en cuanto desaparezca esta señal.`,
     longWhy: (km) => `Es la sesión que construye tu resistencia de fondo — ${km} km, ajustados a tu volumen actual. Debe seguir siendo fácil: si acabas roto, iba demasiado rápida.`,
     longPartSemaine: " Supone cerca de un tercio de tu semana: se alargará con tu volumen.",
+    longPasDeSaut: " Su longitud parte de tu salida más larga de los últimos 30 días, para no alargarla de golpe.",
+    longPourAllonger: " Si te sientes bien, córrela entera: eso permite que la siguiente se alargue.",
     longGardeFooting: " Se queda ahí para conservar un rodaje suave en tu semana.",
 
     qualiteTitreVMA: "Sesión de VAM",
@@ -811,6 +825,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceTitreProg: "Rodaje progresivo",
     manqueVolume: (p, c, j) => ` ⚠️ Esta semana solo suma ${p} km de los ${c} previstos: con ${j} día(s) disponibles para correr, el resto no cabe sin alargar peligrosamente las salidas. Añade un día o baja el objetivo, pero no creas que haces ${c} km.`,
     manqueVolumeAllege: (p, c) => ` ⚠️ Esta semana solo suma ${p} km en vez de los ${c} habituales, y es INTENCIONADO: la fatiga actual ha acortado la salida larga, y los rodajes la siguen (nunca superan el 85 % de una salida larga). No es un retraso que recuperar.`,
+    manqueVolumeBorne: (p, c) => ` ⚠️ Esta semana suma ${p} km de los ${c} previstos. Un límite de distancia contribuye a ello: ninguna salida supera de golpe tu más larga de los últimos 30 días. No intentes recuperar estos kilómetros.`,
     footingProgressif: " Corre el último tercio algo más rápido que el inicio — sin forzar, dejando que el ritmo venga. Terminar fuerte se entrena.",
     lignesDroites: " Termina con 5 rectas de 100 m en progresión, recuperando andando por completo: mantiene la velocidad sin cansarte.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Calentamiento ${e} min progresivo FC Z1→Z2 → Parte principal: ${c} en Z2${a}, tienes que poder mantener una conversación → Vuelta a la calma ${k} min FC Z1.${g}${s ? " 💡 Con tu volumen, divídelo en DOS salidas en el día (mañana + tarde) en vez de un rodaje interminable." : ""}${cy}`,
@@ -930,6 +945,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhyRaccourcie: (km, prev, m) => `Longo ENCURTADO para ${km} km (${prev} km previstos): ${m}. Não é um recuo — é o que permite encadear o resto do bloco. Voltamos a subir assim que este sinal desaparecer.`,
     longWhy: (km) => `É a sessão que constrói a tua resistência de fundo — ${km} km, ajustados ao teu volume atual. Tem de continuar fácil: se acabares destruído, foi demasiado rápida.`,
     longPartSemaine: " Representa cerca de um terço da tua semana: vai aumentar com o teu volume.",
+    longPasDeSaut: " A sua distância parte da tua corrida mais longa dos últimos 30 dias, para não a alongar de repente.",
+    longPourAllonger: " Se te sentires bem, corre-a até ao fim: é isso que permite que a seguinte se alongue.",
     longGardeFooting: " Fica por aqui para manter uma corrida fácil na tua semana.",
 
     qualiteTitreVMA: "Sessão de VAM",
@@ -963,6 +980,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceTitreProg: "Corrida progressiva",
     manqueVolume: (p, c, j) => ` ⚠️ Esta semana só soma ${p} km dos ${c} previstos: com ${j} dia(s) disponíveis para correr, o resto não cabe sem alongar perigosamente os treinos. Acrescenta um dia ou baixa o objetivo, mas não penses que fazes ${c} km.`,
     manqueVolumeAllege: (p, c) => ` ⚠️ Esta semana só soma ${p} km em vez dos ${c} habituais, e é INTENCIONAL: o cansaço atual encurtou o treino longo, e as corridas leves acompanham (nunca passam de 85 % de um treino longo). Não é um atraso a recuperar.`,
+    manqueVolumeBorne: (p, c) => ` ⚠️ Esta semana soma ${p} km dos ${c} previstos. Um limite de distância contribui para isso: nenhuma corrida ultrapassa de repente a tua mais longa dos últimos 30 dias. Não tentes recuperar estes quilómetros.`,
     footingProgressif: " Corre o último terço um pouco mais rápido do que o início — sem forçar, deixando o ritmo vir. Acabar forte treina-se.",
     lignesDroites: " Termina com 5 acelerações de 100 m, recuperando a andar por completo: mantém a velocidade sem cansar.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Aquecimento ${e} min progressivo FC Z1→Z2 → Parte principal: ${c} em Z2${a}, tens de conseguir manter uma conversa → Retorno à calma ${k} min FC Z1.${g}${s ? " 💡 Com o teu volume, divide em DUAS saídas no dia (manhã + tarde) em vez de uma corrida interminável." : ""}${cy}`,

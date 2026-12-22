@@ -182,9 +182,9 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
   return (
     <header className="h-16 border-b border-zinc-100 bg-white md:bg-white/80 md:backdrop-blur-sm flex items-center px-6 gap-4 sticky top-0 z-30">
       {/* Recherche globale — courses + parcours, résultats en direct */}
-      <div ref={searchRef} className="relative flex-1 max-w-md">
+      <div ref={searchRef} className="relative min-w-0 flex-1 max-w-md">
         <div className="flex h-9 items-center gap-2 px-3 bg-zinc-50 rounded-lg border border-zinc-200/80 focus-within:bg-white focus-within:border-zinc-300 focus-within:ring-2 focus-within:ring-zinc-900/5 transition-colors">
-          {searching ? <Loader2 className="w-4 h-4 text-zinc-400 animate-spin" /> : <Search className="w-4 h-4 text-zinc-400" />}
+          {searching ? <Loader2 className="w-4 h-4 shrink-0 text-zinc-400 animate-spin" /> : <Search className="w-4 h-4 shrink-0 text-zinc-400" />}
           <input
             name="recherche"
             autoComplete="off"
@@ -196,7 +196,7 @@ export function TopBar({ profile, avatarColor, notifsMasquees: masqueesInitiales
               if (e.key === "Escape") { setOpenSearch(false); setQ(""); }
             }}
             placeholder={t("topbar.search")}
-            className="bg-transparent text-sm text-zinc-700 placeholder:text-zinc-400 outline-none flex-1"
+            className="bg-transparent text-sm text-zinc-700 placeholder:text-zinc-400 outline-none min-w-0 flex-1"
           />
         </div>
 

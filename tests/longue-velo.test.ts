@@ -5,13 +5,17 @@
  * compté nulle part : 60 km par semaine tombaient à 22 en seize semaines, plan suivi à la lettre. Invisible sur un seul
  * plan, ce défaut ne se voit qu'EN BOUCLE : le vrai coach bâtit la semaine, le coureur simulé la suit.
  *
+ * ⚠️ Une première correction comptait TOUT le vélo : un coureur qui roulait déjà, un blessé ou un coureur en reprise
+ * recevait plus de course (60 km + 2 h de vélo : 65 km courus au lieu de 48). D'où les cas « il roulait déjà ».
+ *
  *   npx tsx tests/longue-velo.test.ts
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildAthleteContext } from "../src/lib/ai/coachContext";
 import { buildWeekPlan } from "../src/lib/ai/autoPlan";
 import { PLAN_T } from "../src/lib/ai/planI18n";
-import { longuesAVelo } from "../src/lib/coach/longueVelo";
+import { longuesAVelo, lireLonguePrescrite } from "../src/lib/coach/longueVelo";
 import { kmPrevu } from "../src/lib/coach/prevuRealise";
 import { buildWorkoutDescription } from "../src/lib/watch/intervals";
 import { instantDuJour } from "../src/lib/time/fuseau";
@@ -37,7 +41,7 @@ function fauxClient(tables: Record<string, Ligne[]>) {
     let lignes = [...(tables[table] ?? [])], max = 1000;
     const q: Record<string, unknown> = {};
     for (const m of ["select", "lte", "lt", "gt", "in", "or", "neq", "is", "ilike"]) q[m] = () => q;
-    q.not = (c: string) => { lignes = lignes.filter((l) => l[c] != null); return q; };
+    q.not = (c: string) => { lignes = lignes.filter((l) => (c === "data->veloLong" ? (l.data as Ligne)?.veloLong : l[c]) != null); return q; };
     q.eq = (c: string, v: unknown) => { lignes = lignes.filter((l) => !(c in l) || l[c] === v); return q; };
     q.gte = (c: string, v: string) => { if (c === "date") lignes = lignes.filter((l) => String(l.date) >= v); return q; };
     q.order = (c: string, o?: { ascending?: boolean }) => { const s = o?.ascending ? 1 : -1; lignes.sort((a, b) => s * String(a[c] ?? "").localeCompare(String(b[c] ?? ""))); return q; };
@@ -52,27 +56,34 @@ const course = (d: string, km: number, dure = false): Ligne => ({ id: `r${d}`, d
 const velo = (d: string, min: number): Ligne => ({ id: `v${d}`, date: d, type: "easy", sport: "bike", distance_km: Math.round(min * 0.45), duration_seconds: min * 60, avg_hr: 125, max_hr: 145, tss: Math.round(min * 0.7) });
 
 /** Du dimanche au samedi. */
-const SEMAINES: Record<number, number[]> = { 60: [17, 0, 11, 12, 0, 12, 8], 40: [12, 0, 9, 10, 0, 9, 0], 95: [24, 0, 16, 15, 14, 14, 12], 0: [0, 0, 0, 0, 0, 0, 0] };
+const SEMAINES: Record<number, number[]> = { 60: [17, 0, 11, 12, 0, 12, 8], 40: [12, 0, 9, 10, 0, 9, 0], 95: [24, 0, 16, 15, 14, 14, 12], 45: [0, 0, 11, 14, 0, 12, 8], 0: [0, 0, 0, 0, 0, 0, 0] };
 type Seance = ReturnType<typeof buildWeekPlan>[number];
 const corpsVelo = (s: Seance) => { const m = s.detail.match(/→ (?:(\d+)h(\d{2})|(\d+) min) en FC Z2/); assert.ok(m, `durée du vélo illisible : ${s.detail}`); return m[3] ? Number(m[3]) : Number(m[1]) * 60 + Number(m[2]); };
 
-type Cas = { km: number; mode: "run" | "bike"; semaines: number; sorties: number; roule?: boolean; veloAvant?: number; profil?: Ligne };
+type Cas = { km: number; mode: "run" | "bike"; semaines: number; sorties: number; roule?: boolean; profil?: Ligne;
+  /** Minutes de vélo faites de lui-même, avant le réglage : le samedi, ou chaque jour. */ veloAvant?: number; chaqueJour?: boolean;
+  /** Jours sans courir avant le début. */ arret?: number; /** Douleur (sur 10) déclarée la semaine `s`. */ mal?: (s: number) => number | null };
 /** Kilomètres COURUS, semaine après semaine. `roule: false` : il saute la sortie à vélo. */
 async function enBoucle(c: Cas) {
-  const faites: Ligne[] = [], km: number[] = [], plans: Seance[][] = [], reel = T0;
+  const faites: Ligne[] = [], km: number[] = [], plans: Seance[][] = [], notes: Ligne[] = [], reel = T0;
   for (let i = 120; i > 0; i--) {
-    const d = plusJ(DEBUT, -i), n = SEMAINES[c.km][new VraieDate(`${d}T12:00:00Z`).getUTCDay()];
-    if (n) faites.push(course(d, n));
-    if (c.veloAvant) faites.push(velo(d, c.veloAvant));
+    const d = plusJ(DEBUT, -i), j = new VraieDate(`${d}T12:00:00Z`).getUTCDay(), n = SEMAINES[c.km][j];
+    if (n && i > (c.arret ?? 0)) faites.push(course(d, n));
+    if (c.veloAvant && (c.chaqueJour || j === 6)) faites.push(velo(d, c.veloAvant));
   }
   try {
     for (let s = 0; s < c.semaines; s++) {
       const d = plusJ(DEBUT, 7 * s); T0 = VraieDate.parse(`${d}T05:00:00Z`);
+      const niveau = c.mal?.(s) ?? null, hier = plusJ(d, -1);
+      if (niveau) notes.push({ id: `d${s}`, user_id: "u", type: "pain_report", created_at: `${hier}T10:00:00Z`, data: { zone: "Mollet gauche", level: niveau, date: hier } });
+      else for (const m of notes) if (m.type === "pain_report") m.data = { ...(m.data as Ligne), etat: "resolu", majA: hier };
       const ctx = await buildAthleteContext(fauxClient({
         profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true, days_per_week: c.sorties, long_run_mode: c.mode, target_weekly_km: null, ...c.profil }],
-        performance_baselines: [{ vma_kmh: 16, max_hr: 190, tested_at: plusJ(DEBUT, -20) }], workouts: faites,
+        performance_baselines: [{ vma_kmh: 16, max_hr: 190, tested_at: plusJ(DEBUT, -20) }], workouts: faites, notifications: notes,
       }), "u");
       const plan = buildWeekPlan(ctx, instantDuJour(d)); plans.push(plan);
+      // Ce que l'enregistrement du plan garde de chaque séance (lib/ai/autoCoach).
+      for (const p of plan) notes.push({ id: `s${p.date}${p.title}`, user_id: "u", type: "coach_session", created_at: `${d}T05:00:00Z`, data: { date: p.date, sessionType: p.type, tags: p.tags, ...(p.veloLong ? { veloLong: p.veloLong } : {}) } });
       let total = 0;
       for (const p of plan) {
         if (/^Vélo/.test(p.type)) { if (c.roule !== false && /longue/i.test(p.title)) faites.push(velo(p.date, corpsVelo(p) + 25)); continue; }
@@ -89,7 +100,7 @@ async function enBoucle(c: Cas) {
 const moyenne = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
 
 async function main() {
-  await test("en boucle, 16 semaines : le volume couru à côté du vélo ne fond plus, et ne dépasse jamais celui d'avant", async () => {
+  await test("en boucle, 16 semaines : le volume couru à côté du vélo ne fond plus, et reste sous celui du même coureur qui court sa sortie longue", async () => {
     for (const [km, sorties] of [[40, 4], [60, 5], [95, 6]] as const) {
       const v = await enBoucle({ km, mode: "bike", semaines: 16, sorties });
       const debut = moyenne(v.km.slice(0, 4)), fin = moyenne(v.km.slice(12));
@@ -102,27 +113,54 @@ async function main() {
     const fait = await enBoucle({ km: 60, mode: "bike", semaines: 8, sorties: 5 }), saute = await enBoucle({ km: 60, mode: "bike", semaines: 8, sorties: 5, roule: false });
     assert.ok(moyenne(saute.km.slice(5)) < moyenne(fait.km.slice(5)), `${saute.km} contre ${fait.km}`);
   });
-  await test("un cycliste qui ne court pas ne reçoit pas un kilomètre de plus", async () => {
-    const sans = await enBoucle({ km: 0, mode: "bike", semaines: 1, sorties: 5 }), avec = await enBoucle({ km: 0, mode: "bike", semaines: 1, sorties: 5, veloAvant: 150 });
-    assert.ok(avec.km[0] <= sans.km[0], `${avec.km} contre ${sans.km}`);
+  await test("il roulait déjà : pas un kilomètre de course de plus (sain, fracture, première année, reprise, douleur, cycliste)", async () => {
+    const fracture = { injury_zones: ["fracture_fatigue"] }, debutant = { running_years: 0.5 };
+    const cas: (Omit<Cas, "mode" | "semaines"> & { semaines?: number })[] = [
+      { km: 60, sorties: 5, veloAvant: 120 }, { km: 60, sorties: 5, veloAvant: 120, profil: fracture }, { km: 60, sorties: 5, veloAvant: 180, chaqueJour: true },
+      { km: 40, sorties: 4, veloAvant: 150, profil: debutant }, { km: 45, sorties: 5, veloAvant: 120 }, { km: 45, sorties: 5, veloAvant: 120, profil: fracture },
+      { km: 60, sorties: 5, veloAvant: 120, arret: 10 }, { km: 60, sorties: 5, veloAvant: 120, arret: 21 }, { km: 60, sorties: 5, veloAvant: 120, arret: 10, profil: fracture },
+      { km: 0, sorties: 5, veloAvant: 150 }, { km: 60, sorties: 5, veloAvant: 120, semaines: 7, mal: (s) => (s >= 1 && s < 5 ? 5 : null) },
+    ];
+    for (const c of cas) {
+      const b = { semaines: 4, ...c, mode: "bike" as const };
+      const avec = await enBoucle(b), sans = await enBoucle({ ...b, veloAvant: 0 });
+      avec.km.forEach((k, s) => assert.ok(k <= sans.km[s] + 1, `${JSON.stringify(c)} : ${avec.km} contre ${sans.km} sans vélo d'avant`));
+    }
   });
-  await test("réglage « En course » : le vélo d'un coureur ne change pas son volume d'un kilomètre", async () => {
-    assert.deepEqual(longuesAVelo([{ date: "2027-01-10", sport: "bike", duration_seconds: 7200 }], 25), []);
-    const c = { km: 60, mode: "run" as const, semaines: 1, sorties: 5 };
-    const [a, b] = [await enBoucle(c), await enBoucle({ ...c, veloAvant: 40 })];
-    assert.ok(b.km[0] <= a.km[0], `${b.km} contre ${a.km}`);
+  await test("reprise et douleur, plan suivi : jamais plus de course que le même coureur en réglage « En course »", async () => {
+    for (const c of [{ arret: 10, semaines: 6 }, { arret: 21, semaines: 6 }, { semaines: 9, mal: (s: number) => (s >= 3 && s < 8 ? 5 : null) }]) {
+      const v = await enBoucle({ km: 60, sorties: 5, mode: "bike", ...c }), r = await enBoucle({ km: 60, sorties: 5, mode: "run", ...c });
+      v.km.forEach((k, s) => assert.ok(k <= r.km[s] + 1, `${JSON.stringify(c)} : ${v.km} contre ${r.km}`));
+    }
   });
-  await test("les bornes : une seule par semaine, la moitié de la course au plus, durée et allure connues", () => {
-    const run = (date: string, km: number, sec: number | null = km * 360) => ({ date, sport: "run", distance_km: km, duration_seconds: sec });
+  await test("ce qui compte : la sortie demandée ET faite, sa distance prévue au plus, une seule fois", () => {
+    const run = (date: string, km: number) => ({ date, sport: "run", distance_km: km, duration_seconds: km * 360 });
     const bike = (date: string, min: number | null) => ({ date, sport: "bike", distance_km: 40, duration_seconds: min == null ? null : min * 60 });
-    const quatre = [run("2027-01-04", 10), run("2027-01-06", 10), run("2027-01-08", 10), run("2027-01-09", 10)];
-    // 85 min − 25 = 60 min à 6'00/km : 10 km.
-    assert.deepEqual(longuesAVelo([...quatre, bike("2027-01-10", 85)], 25), [{ date: "2027-01-10", distance_km: 10 }]);
-    assert.deepEqual(longuesAVelo([...quatre, bike("2027-01-10", 300)], 25), [{ date: "2027-01-10", distance_km: 20 }]);
-    assert.equal(longuesAVelo([...quatre, bike("2027-01-10", 85), bike("2027-01-08", 80), bike("2027-01-06", 80)], 25).length, 1);
-    assert.deepEqual(longuesAVelo([...quatre, bike("2027-01-10", 20)], 25), []);
-    assert.deepEqual(longuesAVelo([...quatre, bike("2027-01-10", null)], 25), []);
-    assert.deepEqual(longuesAVelo([run("2027-01-08", 10, null), bike("2027-01-10", 85)], 25), []);
+    const p = (date: string, km = 15, min = 90) => ({ date, km, min }), un = [{ date: "2027-01-10", distance_km: 15 }];
+    assert.deepEqual(longuesAVelo([p("2027-01-10")], [run("2027-01-08", 10), bike("2027-01-10", 300)]), un);
+    assert.deepEqual(longuesAVelo([p("2027-01-10")], [bike("2027-01-09", 115)]), un, "faite la veille");
+    assert.deepEqual(longuesAVelo([p("2027-01-10")], [bike("2027-01-10", 45)]), [{ date: "2027-01-10", distance_km: 7.5 }], "moitié faite");
+    assert.deepEqual(longuesAVelo([p("2027-01-10"), p("2027-01-08")], [bike("2027-01-10", 115), bike("2027-01-08", 115)]), un, "déplacée par une replanification");
+    assert.equal(longuesAVelo([p("2027-01-10"), p("2027-01-03")], [bike("2027-01-10", 115), bike("2027-01-03", 115)]).length, 2);
+    assert.deepEqual(longuesAVelo([p("2027-01-10")], [bike("2027-01-10", 115), run("2027-01-08", 16)]), [], "il a couru sa sortie longue quand même");
+    assert.deepEqual(longuesAVelo([p("2027-01-10")], [bike("2027-01-07", 115), bike("2027-01-10", null)]), []);
+    assert.deepEqual(longuesAVelo([], [bike("2027-01-10", 300)]), [], "du vélo fait de lui-même");
+    assert.deepEqual(lireLonguePrescrite({ date: "2027-01-10", veloLong: { km: 15, min: 90 } }), p("2027-01-10"));
+    for (const d of [null, {}, { date: "2027-01-10" }, { date: "2027-01-10", veloLong: { km: "x", min: 90 } }, { date: "2027-01-10", veloLong: { km: 900, min: 90 } }, { veloLong: { km: 15, min: 90 } }]) assert.equal(lireLonguePrescrite(d), null);
+  });
+  await test("le jour du vélo reste au plan quand il roule, et s'en va s'il ne roule jamais", async () => {
+    const c = { km: 95, mode: "bike" as const, semaines: 5, sorties: 6 }, rates = (p: Seance[][]) => p.flat().filter((x) => /Tu n'as pas couru ce jour-là/.test(x.why)).length;
+    assert.equal(rates((await enBoucle(c)).plans), 0);
+    assert.ok(rates((await enBoucle({ ...c, roule: false })).plans) > 0);
+  });
+  await test("la note est écrite avec la séance, et seulement sur la sortie longue à vélo", async () => {
+    const [v, r] = [await enBoucle({ km: 60, mode: "bike", semaines: 1, sorties: 5 }), await enBoucle({ km: 60, mode: "run", semaines: 1, sorties: 5 })];
+    const s = v.plans[0].filter((p) => p.veloLong);
+    assert.equal(s.length, 1);
+    assert.ok(/longue/i.test(s[0].title) && s[0].veloLong!.min === corpsVelo(s[0]) && s[0].veloLong!.km > 0, JSON.stringify(s[0].veloLong));
+    assert.ok(r.plans[0].every((p) => !p.veloLong));
+    const source = readFileSync("src/lib/ai/autoCoach.ts", "utf8").replace(/^\s*\/\/.*$/gm, "");
+    assert.match(source, /\.\.\.\(d\.veloLong \? \{ veloLong: d\.veloLong \} : \{\}\)/);
   });
   await test("UNE durée, le retour au calme réglé, et la montre reçoit exactement le texte", async () => {
     for (const [km, sorties] of [[0, 5], [40, 4], [95, 6]] as const) {

@@ -263,7 +263,7 @@ export function LeaguesHub({
       </div>
 
       {/* ── Tabs ── */}
-      <div className="flex w-fit gap-1 rounded-2xl bg-zinc-100/80 p-1 ring-1 ring-zinc-200/60">
+      <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl bg-zinc-100/80 p-1 ring-1 ring-zinc-200/60">
         {[
           { v: "league", l: d["tab.league"], I: Trophy },
           { v: "badges", l: `${d["tab.badges"]} ${unlocked.length}/${computedBadges.length}`, I: Award },
@@ -272,9 +272,9 @@ export function LeaguesHub({
           const active = tab === t.v;
           return (
             <button key={t.v} onClick={() => setTab(t.v as typeof tab)}
-              className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition-colors sm:px-4 ${active ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-700"}`}>
+              className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-sm font-semibold transition-colors min-[414px]:px-3 sm:px-4 ${active ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-700"}`}>
               {active && <motion.span layoutId="leagues-tab-pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} className="absolute inset-0 rounded-xl bg-white shadow-sm" />}
-              <t.I className="relative h-4 w-4" strokeWidth={2} />
+              <t.I className="relative hidden h-4 w-4 shrink-0 min-[414px]:block" strokeWidth={2} />
               <span className="relative">{t.l}</span>
             </button>
           );
@@ -428,7 +428,7 @@ export function LeaguesHub({
                 <h3 className="font-semibold text-zinc-900 flex items-center gap-2"><Star className="w-4 h-4 text-zinc-400" /> {d["act.title"]}</h3>
                 {palier && <span className="text-xs tabular-nums text-zinc-500">{fillT(d["act.semaine"], { n: dec(palier.actions.total), m: plafondActions })}</span>}
               </div>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {ACTIONS.map(({ cle, I, href }) => {
                   const b = bareme[cle];
                   if (!b) return null;
