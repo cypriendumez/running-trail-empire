@@ -6,7 +6,7 @@
  * annoncer un autre chiffre que la carte qui y mène. L'historique long (`historique`,
  * `vfc`) ne sert qu'aux graphiques. Aucun texte n'est inventé : tout découle des chiffres.
  */
-import { niveauFraicheur } from "@/lib/coach/seuilsCharge";
+import { niveauFraicheur, TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
 import type { Lang } from "@/lib/i18n/translations";
 import { compteARebours } from "@/lib/i18n/compteARebours";
 import type { HRVData, Workout } from "@/types";
@@ -392,8 +392,11 @@ function charge(d: DonneesFiche): Fiche {
   const conseils: string[] = [];
   // `qualiteExclue` = ne pas SUGGÉRER de séance dure (cadre de santé, course à moins de dix jours…). Le plan peut
   // en contenir : on ne dit jamais qu'il n'y en a pas, seulement de le suivre. Même prudence sans assez de recul.
-  if (recente || niveau === "haute") conseils.push(d.qualiteExclue ? t.conseilHauteSansQualite : t.conseilHaute);
-  else if (d.qualiteExclue || ratio.eleve) conseils.push(t.conseilSuisPlan);
+  // « Le coach peut retirer une séance » se décide sur SES chiffres : la fraîcheur affichée, partie de zéro, passe
+  // sous −25 pendant six semaines chez un nouvel inscrit régulier à qui il ne retire rien.
+  const coachAllege = ratio.eleve || ratio.tsb < TSB_ALLEGE;
+  if (coachAllege && (ratio.fiable || niveau === "haute")) conseils.push(d.qualiteExclue ? t.conseilHauteSansQualite : t.conseilHaute);
+  else if (d.qualiteExclue || coachAllege || niveau === "haute") conseils.push(t.conseilSuisPlan);
   else if (tsb >= 0) conseils.push(t.conseilFrais);
   // À trois semaines d'une course, une fraîcheur basse n'est plus « normale en préparation » : on allège.
   else if (!affutage) conseils.push(t.conseilConstruction);

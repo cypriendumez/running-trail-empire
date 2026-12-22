@@ -340,7 +340,7 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     // Du fond, et la fraîcheur seule passe le seuil : le ratio ne doit pas être nécessaire.
     const entraine = Array.from({ length: 300 }, (_, i) => ({ date: jour(i), tss: i < 7 ? 135 : 80, type: "easy", duration_seconds: 3000 }));
     const e = computeLoad(entraine, AUJ);
-    assert.ok(e.tsb < -25 && e.ratio.valeur < 1.5, `prémisse : fraîcheur ${e.tsb}, ratio ${e.ratio.valeur}`);
+    assert.ok(e.tsb < -25 && e.ratio.tsb < -25 && e.ratio.valeur < 1.5, `prémisse : fraîcheur ${e.tsb}, ratio ${e.ratio.valeur}`);
     const fe = ficheIndicateur("charge", donnees({ lang, charge: entraine }));
     assert.deepEqual([fe.statut?.libelle, fe.statut?.ton, fe.conseils], [t.haute, "alerte", [t.conseilHaute]]);
     assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: entraine, qualiteExclue: true })).conseils, [t.conseilHauteSansQualite]);
@@ -351,6 +351,11 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
     assert.ok(n.atl / n.ctl > 1.5 && n.ratio.valeur < 1.4 && n.ratio.fiable, `prémisse : ${n.atl / n.ctl} contre ${n.ratio.valeur}`);
     const fn = ficheIndicateur("charge", donnees({ lang, charge: neuf }));
     assert.deepEqual([fn.statut?.libelle, fn.conseils], [t[niveauFraicheur(n.tsb) as "equilibre" | "pleine"], [t.conseilConstruction]], `${lang} : fausse alerte chez un nouvel inscrit régulier`);
+    // Le même à gros volume (six fois 90 par semaine) : la fraîcheur affichée passe sous −25, pas celle du coach.
+    const gros = Array.from({ length: 42 }, (_, i) => i).filter((i) => i % 7 !== 6).map((i) => ({ date: jour(i), tss: 90, type: "easy", duration_seconds: 5400 }));
+    const g = computeLoad(gros, AUJ);
+    assert.ok(g.tsb < -25 && g.ratio.tsb > -15 && !g.ratio.eleve, `prémisse : ${g.tsb} affiché, ${g.ratio.tsb} pour le coach`);
+    assert.deepEqual(ficheIndicateur("charge", donnees({ lang, charge: gros })).conseils, [t.conseilSuisPlan], `${lang} : la page prête au coach un allègement qu'il ne voit pas`);
     // Toute première séance : le ratio ne veut rien dire, on n'alerte pas, et on ne dit pas non plus « normal ».
     const premiere = ficheIndicateur("charge", donnees({ lang, charge: neuf.slice(0, 1) }));
     assert.deepEqual([premiere.statut?.libelle, premiere.conseils], [t.equilibre, [t.conseilSuisPlan]]);

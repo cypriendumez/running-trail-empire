@@ -629,7 +629,7 @@ const DE: Textes = {
   charge: {
     titre: "Belastung & Tapering",
     mesure: "Deine Grundform (CTL), deine aktuelle Ermüdung (ATL) und ihre Differenz, deine Frische (TSB) — das Banister-Modell aus dem Ausdauersport.",
-    optimal: "Formspitze", montee: "Frische steigt", equilibre: "Ausgewogene Belastung", pleine: "Hohe Belastung", recente: "Hohe jüngste Belastung", haute: "Sehr hohe Belastung",
+    optimal: "Formspitze", montee: "Frische steigt", equilibre: "Ausgewogene Belastung", pleine: "Hohe Belastung", recente: "Zuletzt hohe Belastung", haute: "Sehr hohe Belastung",
     verdict: (tsb, statut) => `Frische von ${tsb}: ${statut.toLowerCase()}.`,
     verdictCourse: (j, cible) => ` Dein Wettkampf ist in ${j} Tagen: Ziel ist eine Frische von ${cible} am Wettkampftag.`,
     ctl: "Form (CTL)", atl: "Ermüdung (ATL)", tsb: "Frische (TSB)",
