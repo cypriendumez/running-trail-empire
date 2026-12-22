@@ -18,7 +18,7 @@ import { efficaciteParBloc, tendanceEfficacite, ameliorationAttendue } from "@/l
 import { relireExecution, corrigerAllure } from "@/lib/coach/relecture";
 import { exigenceTerrain, denivelePartSemaine } from "@/lib/coach/terrain";
 import { planNutritionCourse } from "@/lib/coach/nutritionCourse";
-import { robustWeeklyKm, demonstratedWeeklyKm, longRunForWeek, longRunPeakKm, longRunShare, longRunGap, partLongueSelonSorties, type RaceGoal } from "@/lib/running/volume";
+import { robustWeeklyKm, demonstratedWeeklyKm, longRunForWeek, longRunPeakKm, longRunShare, longRunGap, partLongueSelonSorties, longueHabituelleKm, type RaceGoal } from "@/lib/running/volume";
 import { buildWeightPlan, weightModeEligibility, type WeightPlan } from "@/lib/weight/energy";
 import { weightCoachBlock, weightTrainingRules, type WeightTrainingRules } from "@/lib/weight/coaching";
 import { terrainCoachBlock } from "@/data/terrainCatalog";
@@ -2458,9 +2458,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const partBloquee = partDesJoursLibres(availDaysPerWeek, availDays.length, joursDuPlan.length);
   // ⚠️ LA SORTIE LONGUE DOIT LAISSER TENIR LA SEMAINE (22/12/2026, `partLongueSelonSorties`) : à trois sorties, 25 % ne
   // laissaient placer que 68 % des kilomètres visés, et le volume fondait de lui-même. Jamais plus de 10 % au-dessus de la
-  // plus longue sortie des 42 derniers jours, sauf si 25 % de la semaine la dépassent déjà (la règle d'avant).
+  // sortie longue habituelle des six dernières semaines, une sortie à part exclue (`longueHabituelleKm`), sauf si 25 % de la semaine la dépassent déjà (la règle d'avant).
   const longuePourTenir = (semaineKm: number) => Math.round(Math.max(semaineKm * 0.25,
-    Math.min(semaineKm * partLongueSelonSorties(Math.min(availDaysPerWeek, joursDuPlan.length)), longestRecentKm * 1.1)));
+    Math.min(semaineKm * partLongueSelonSorties(Math.min(availDaysPerWeek, joursDuPlan.length)), longueHabituelleKm(courses, todayStr) * 1.1)));
   /** Jamais plus de sorties que de jours libres : une séance dure de trop prendrait la place d'un footing. */
   const sortiesDuPlan = joursDuPlan.length < availDays.length ? Math.min(availDaysPerWeek, joursDuPlan.length) : availDaysPerWeek;
   const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
