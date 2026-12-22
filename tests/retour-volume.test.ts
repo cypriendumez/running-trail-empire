@@ -64,7 +64,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
 const plusJ = (j: string, n: number) => { const d = new VraieDate(`${j}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
 
-type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; ultra?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number; guerie?: boolean; trou?: { fin: number; jours: number }; trou2?: { fin: number; jours: number }; voir?: (ctx: Awaited<ReturnType<typeof buildAthleteContext>>, plan: ReturnType<typeof buildWeekPlan>) => void };
+type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; ultra?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number; guerie?: boolean; maux?: Ligne[]; trou?: { fin: number; jours: number }; trou2?: { fin: number; jours: number }; voir?: (ctx: Awaited<ReturnType<typeof buildAthleteContext>>, plan: ReturnType<typeof buildWeekPlan>) => void };
 const CINQ = { semaine: [16, 0, 10, 12, 0, 10, 8], sorties: 5 }; // du dimanche au samedi : 56 km
 const TROIS = { semaine: [14, 0, 8, 0, 8, 0, 0], sorties: 3 }; // 30 km
 
@@ -72,7 +72,7 @@ const TROIS = { semaine: [14, 0, 8, 0, 8, 0, 0], sorties: 3 }; // 30 km
 let dernier = { vise: 0, longue: 0, couru: 0 };
 /** Kilomètres posés par le plan, semaine après semaine (une séance dure sans distance compte 11 km, une récupération 5). */
 async function enBoucle(c: Cas): Promise<number[]> {
-  const debut = plusJ(JOUR, c.debut ?? 0), faites: Ligne[] = [], maux: Ligne[] = [], km: number[] = [], reel = T0;
+  const debut = plusJ(JOUR, c.debut ?? 0), faites: Ligne[] = [], maux: Ligne[] = [...(c.maux ?? [])], km: number[] = [], reel = T0;
   for (let i = 200; i > (c.arret ?? 0); i--) { const d = plusJ(debut, -i), n = c.semaine[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n && ![c.trou, c.trou2].some((t) => t && i > t.fin && i <= t.fin + t.jours)) faites.push(sortie(d, c.baisse && i <= c.baisse.jours + (c.arret ?? 0) ? n * c.baisse.km / c.semaine.reduce((a, b) => a + b, 0) : n)); }
   if (c.guerie) {
     for (const w of faites) { const age = Math.round((VraieDate.parse(debut) - VraieDate.parse(String(w.date))) / 864e5), part = age <= 21 ? 10 / 19 : age <= 49 ? 12 / 19 : 1; Object.assign(w, { distance_km: Number(w.distance_km) * part, duration_seconds: Number(w.duration_seconds) * part }); }
@@ -270,14 +270,24 @@ async function main() {
       assert.ok(fin.filter((k) => k >= 36).length >= fin.length - 3 && Math.min(...fin) >= 28, `J${debut} : ${km.join()}`);
     }
   });
-  await test("sous 80 % du volume d'avant, le retour ne pose aucune séance dure", async () => {
+  await test("pendant le retour, une séance dure ne coûte jamais une sortie", async () => {
     let vues = 0;
     for (const debut of departs) await enBoucle({ ...QUATRE, semaines: 8, arret: 6, profil: TIBIA, suivi: 0.9, debut, voir: (ctx, plan) => {
-      if (ctx.volume.targetKm >= 40 * 0.8 - 1) return;
-      vues++;
-      assert.ok(!plan.some((p) => /VMA|Seuil|Sp[ée]|Côtes/.test(p.type)), `J${debut}, ${ctx.volume.targetKm} km : ${plan.map((p) => p.type).join()}`);
+      if (ctx.volume.targetKm >= 40) return;
+      const courses = plan.filter((p) => !/Repos|Renfo|Vélo/.test(p.type)).length;
+      if (courses) vues++;
+      assert.ok(courses === 4 || !plan.some((p) => /VMA|Seuil|Sp[ée]|Côtes/.test(p.type)), `J${debut}, ${ctx.volume.targetKm} km : ${plan.map((p) => p.type).join()}`);
     } });
     assert.ok(vues >= 20, `prémisse : ${vues} semaines réduites seulement`);
+  });
+  await test("gros volume après une douleur : les séances dures reviennent, et le volume aussi", async () => {
+    // 70 km en quatre sorties : interdites sous 80 % du volume d'avant, elles ne revenaient jamais (0 en 16 semaines, 40 km).
+    // (Départs J0 et J6 : le placement n'en pose aucune, déjà avant ce changement.)
+    for (const debut of [1, 2, 3, 4, 5]) {
+      let dures = 0;
+      const km = await enBoucle({ semaine: [25, 0, 14, 0, 17, 0, 14], sorties: 4, semaines: 14, douleur: 28, suivi: 0.9, debut, voir: (_, plan) => { dures += plan.filter((p) => /VMA|Seuil|Sp[ée]/.test(p.type)).length; } });
+      assert.ok(dures >= 6 && Math.max(...km.slice(8)) >= 42, `J${debut} : ${dures} séances dures, ${km.join()}`);
+    }
   });
   await test("baisse voulue de 56 à 30 km : un trou de quatre, cinq ou dix jours, plus d'un mois avant, ne fait pas remonter de force", async () => {
     for (const profil of [{}, TIBIA, { injury_zones: ["fracture_fatigue"] }]) for (const jours of [4, 5, 10]) for (const debut of departs) {
@@ -293,6 +303,19 @@ async function main() {
       await enBoucle({ ...CINQ, semaines: 1, debut, baisse: { km: 25, jours: 33 }, trou: { fin: 33, jours: 25 }, voir: (c) => { vus.push(c.volume.targetKm); } });
       await enBoucle({ ...CINQ, semaines: 1, debut, baisse: { km: 25, jours: 33 }, trou: { fin: 33, jours: 25 }, trou2: { fin: 10, jours: 4 }, voir: (c) => { vus.push(c.volume.targetKm); } });
       assert.ok(vus[1] >= vus[0] - 8, `J${debut} : ${vus.join()}`);
+    }
+  });
+  await test("revenu à son volume, puis baisse choisie : ni l'arrêt ni la douleur d'avant ne font remonter", async () => {
+    for (const profil of [{}, TIBIA]) for (const debut of departs) {
+      const scene = { ...CINQ, semaines: 4, profil, debut, baisse: { km: 30, jours: 42 } }, sans = Math.max(...await enBoucle(scene));
+      // Trois semaines normales entre le trou et la baisse.
+      for (const jours of [4, 10]) {
+        const km = await enBoucle({ ...scene, trou: { fin: 63, jours } });
+        assert.ok(Math.max(...km) <= sans + 3, `trou de ${jours} j, ${JSON.stringify(profil)} J${debut} : ${km.join()} pour ${sans} sans trou`);
+      }
+      // Douleur de deux semaines, guérie, puis huit semaines à 30 km.
+      const km = await enBoucle({ ...scene, baisse: { km: 30, jours: 56 }, maux: [70, 63].map((k) => ({ id: `v${k}`, user_id: "u", type: "pain_report", created_at: `${plusJ(plusJ(JOUR, debut), -k)}T10:00:00Z`, data: { zone: "Genou", level: 4, date: plusJ(plusJ(JOUR, debut), -k), etat: "resolu", majA: plusJ(plusJ(JOUR, debut), -57) } })) });
+      assert.ok(Math.max(...km) <= sans + 3, `douleur, ${JSON.stringify(profil)} J${debut} : ${km.join()} pour ${sans}`);
     }
   });
   await test("deux longs arrêts rapprochés : on revient au volume d'entre les deux, pas à celui d'avant le premier", async () => {

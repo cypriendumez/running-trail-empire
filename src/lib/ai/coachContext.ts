@@ -34,7 +34,7 @@ import { avertissementsAge } from "@/lib/coach/ageDistance";
 import { etatDouble, seanceDoubleSeuil, doseDoubleSeuil, type EtatDouble } from "@/lib/coach/doubleSessions";
 import { DOUBLE_T } from "@/lib/coach/doubleSessionsI18n";
 import { warmCoolMin } from "@/lib/watch/intervals";
-import { footingMinKm, qualitesTenablesAvecFooting } from "@/lib/coach/coutSeance";
+import { footingMinKm, qualitesSansPerdreDeSortie, qualitesTenablesAvecFooting } from "@/lib/coach/coutSeance";
 import { tr, nLoc, nRaw, type I18nText } from "@/lib/i18n/multi";
 import { allureDepartSec, allureRameneeSec, partVmaTenable, porteeObjectif, repsAllureCourse } from "@/lib/coach/allureTenable";
 import { causeIntensite, intensiteDueALaSerie, qualitesHonorees, zone4Dure, type CauseIntensite, type NatureSortie } from "@/lib/coach/causeIntensite";
@@ -2433,19 +2433,26 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // moins, si ses premières semaines restent sous 80 % du volume d'avant SANS monter, ce volume est le sien. Quatre semaines
     // suffisent après un trou de cinq jours au plus (le plan n'y réduit rien) ; six au-delà, car une remontée à 5 % avec une
     // semaine allégée paraît plate sur quatre. Lu sur ces semaines-là, une fois pour toutes, pas sur les dernières.
-    const voulu = (a: ArretVu) => {
+    // REVENU PUIS REDESCENDU, NON PLUS (visa du 22/12/2026) : un trou de quatre jours, trois semaines normales, puis 30 km par
+    // semaine depuis six semaines : remonté à 58. Un volume retrouvé (90 %), puis trois semaines de suite sous 80 %, clôt le retour.
+    const redescendu = (joursRepris: number, avantKm: number) => {
+      const km = Array.from({ length: Math.floor(joursRepris / 7) }, (_, n) => kmEntre(decaleJour(jourArret, -7 * (n + 1)), decaleJour(jourArret, -7 * n)));
+      return km.length >= 4 && Math.max(...km.slice(0, 3)) < avantKm * 0.8 && Math.max(...km.slice(3)) >= avantKm * 0.9;
+    };
+    const voulu = (a: ArretVu, avantKm: number) => {
+      if (redescendu(a.joursRepris, avantKm)) return true;
       const vues = a.arretJours < ARRET_MIN_JOURS ? 4 : 6;
       if (a.arretJours > ARRET_LONG_JOURS || a.joursRepris < 7 * vues) return false;
       const reprise = decaleJour(jourArret, -a.joursRepris);
       const km = Array.from({ length: vues }, (_, n) => kmEntre(decaleJour(reprise, 7 * n), decaleJour(reprise, 7 * n + 7)));
-      return Math.max(...km.slice(-2)) <= Math.min(km[0], km[1]) * 1.15 && Math.max(...km) < volumeDeRetourApresArret(a) * 0.8;
+      return Math.max(...km.slice(-2)) <= Math.min(km[0], km[1]) * 1.15 && Math.max(...km) < avantKm * 0.8;
     };
     // PAS SEULEMENT LE DERNIER ARRÊT : un trou de quatre jours survenu depuis masquait le précédent, et le volume « d'avant »
     // devenait celui des semaines de reprise. On remonte jusqu'au premier arrêt de plus de quatorze jours, compris, jamais
     // au-delà : après seize jours d'arrêt, le volume d'avant un AUTRE long arrêt (70 km) n'est plus celui où il revient.
     const enRetour = arretsEnRetour(joursArret, jourArret, RETOUR_JOURS, arretIgnore);
     const dernierLong = enRetour.findIndex((a) => a.arretJours > ARRET_LONG_JOURS);
-    const arrets = (dernierLong < 0 ? enRetour : enRetour.slice(0, dernierLong + 1)).filter((a) => !voulu(a));
+    const arrets = (dernierLong < 0 ? enRetour : enRetour.slice(0, dernierLong + 1)).filter((a) => !voulu(a, volumeDeRetourApresArret(a)));
     // Après plus de 56 jours d'arrêt, la hausse reste de 1,1 même si un petit trou l'a suivi.
     const hausse = arrets.some((a) => a.arretJours > ARRET_TRES_LONG_JOURS) ? HAUSSE_RETOUR_TRES_LONG : HAUSSE_RETOUR;
     const avantArretKm = Math.max(0, ...arrets.map(volumeDeRetourApresArret));
@@ -2458,8 +2465,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     const compte = episode && (tenir ? !douleurPire && !douleurForte && !jamaisTenir && !pains.some(zoneSansTenue) && episode.debut <= decaleJour(todayStr, -DOULEUR_TENUE_APRES_JOURS) : episode.fin >= decaleJour(todayStr, -RETOUR_JOURS));
     // Pas de repli : sous trois semaines courues avant l'épisode, le volume d'avant est inconnu et rien n'est relevé.
     // Ni plus que ce qu'il courait juste avant : un coureur passé de 70 à 42 km avant d'avoir mal revient à 42.
-    const avantDouleurKm = compte ? Math.min(robustWeeklyKm(courses.filter((w) => jourDe(w) < episode.debut), finDuJourCoureur(decaleJour(episode.debut, -1), fuseau), 8)?.km ?? 0,
+    const avantEpisodeKm = compte ? Math.min(robustWeeklyKm(courses.filter((w) => jourDe(w) < episode.debut), finDuJourCoureur(decaleJour(episode.debut, -1), fuseau), 8)?.km ?? 0,
       deuxSemainesAvant(episode.debut)) : 0;
+    // Une douleur guérie suit les mêmes règles qu'un arrêt de six jours : un volume bas choisi depuis n'est pas relevé.
+    const joursGueri = episode && !tenir ? Math.round((Date.parse(jourArret) - Date.parse(episode.fin)) / 86400000) : 0;
+    const avantDouleurKm = joursGueri > 0 && voulu({ arretJours: ARRET_MIN_JOURS, enCours: false, joursRepris: joursGueri }, avantEpisodeKm) ? 0 : avantEpisodeKm;
     if (!tenir) retourVersKm = Math.max(avantDouleurKm, avantArretKm);
     return Math.max(apresArret, volumeDeRetour({ ...semaines, avantKm: avantDouleurKm, douleurActive: tenir, sorties: availDaysPerWeek }));
   })();
@@ -3361,13 +3371,14 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // est borné à ce qu'elle tient : jamais de séance dure sans footing à côté pendant une reprise.
   // ⚠️ APRÈS UNE LONGUE DOULEUR, OU UN ARRÊT DONT LA REPRISE EST FINIE, AUSSI (22/12/2026) : à 4 sorties, 19 km visés donnaient une VMA et une sortie longue de 5 km,
   // deux sorties sur quatre, 14 km : le volume ne remontait plus (15 km sur 40, deux mois après la douleur). La distance
-  // revient avant la vitesse (George 2024). Sous 80 % du volume d'avant, AUCUNE séance dure : une VMA et un footing « tenaient »
-  // à 22 km, mais prenaient la place de deux footings, et le retour traînait (visa du 22/12/2026 ;
-  // le chiffre de 80 % est un choix de Pacevo). De 80 % au volume d'avant : pas plus de séances dures que la semaine n'en tient.
+  // revient avant la vitesse (George 2024) : jusqu'au volume d'avant, une séance dure n'est posée que si TOUTES les autres
+  // sorties gardent leur place (`qualitesSansPerdreDeSortie`).
   const petitRetour = !enRepriseArret && !enAffutage && retourVersKm > 0 && targetKmDuPlan < Math.round(retourVersKm);
-  const qualitesTenables = (enRepriseArret || petitRetour) && !consignes ? qualitesTenablesAvecFooting({
-    targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool.warm, coolMin: warmCool.cool }) : Infinity;
-  const semaineTropPetite = qualitesTenables < 1 || (petitRetour && !consignes && targetKmDuPlan < retourVersKm * 0.8);
+  const semaineChiffree = {
+    targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool.warm, coolMin: warmCool.cool };
+  const qualitesTenables = consignes ? Infinity : enRepriseArret ? qualitesTenablesAvecFooting(semaineChiffree)
+    : petitRetour ? qualitesSansPerdreDeSortie({ ...semaineChiffree, sorties: Math.min(availDaysPerWeek, joursDuPlan.length) }) : Infinity;
+  const semaineTropPetite = qualitesTenables < 1;
   // LES LIGNES DROITES D'UNE SEMAINE TROP PETITE (avis du directeur scientifique, 26/11/2026) : la règle d'intensité
   // finie (marche de sortie, ou reprise de volume d'un long arrêt encore en cours), une semaine « footings seulement »
   // parce qu'elle est trop petite garde UN footing à lignes droites. Jamais pendant la règle d'intensité (ni donc au
