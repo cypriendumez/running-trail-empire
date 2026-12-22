@@ -73,7 +73,7 @@ interface Props {
   recordsDeclares?: RecordDeclare[];
   /** Date de la PLUS ANCIENNE séance connue — la profondeur réelle de l'historique. */
   premiereSeance?: string | null;
-  /** Un an de charge (date + TSS), chargé à part. Le modèle CTL/ATL a une constante de
+  /** Un an de charge et la séance d'avant (date + TSS), chargé à part. Le modèle CTL/ATL a une constante de
    *  42 jours : nourri de 40 activités il ne converge pas, et l'amorce reste visible
    *  dans le chiffre affiché. Voir `computeLoad` dans TaperingWidget. */
   chargeHistory: { date: string; tss: number | null; type: string | null; duration_seconds: number | null }[];

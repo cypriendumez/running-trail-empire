@@ -23,6 +23,7 @@ import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { validerRecordDeclare, type RecordDeclare } from "@/lib/dashboard/records";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { seancesSansRessenti } from "@/lib/dashboard/ressenti";
+import { chargePourLaCarte } from "@/lib/dashboard/charge";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
 import { accesDe, peut } from "@/lib/billing/access";
 import { estAdmin } from "@/lib/admin/acces";
@@ -91,7 +92,7 @@ export default async function DashboardPage() {
       .eq("user_id", user!.id).eq("sport", "run").gt("duration_seconds", 0)
       .or("and(distance_km.gte.4.7,distance_km.lte.5.4),and(distance_km.gte.9.4,distance_km.lte.10.6),and(distance_km.gte.20,distance_km.lte.22),and(distance_km.gte.40.5,distance_km.lte.43.5)")
       .order("duration_seconds", { ascending: true }).limit(400),
-    // ── CHARGE (CTL/ATL/TSB) — requête DÉDIÉE, une année de mise en route ─────────
+    // ── CHARGE (CTL/ATL/TSB) — requête DÉDIÉE, au moins une année de mise en route
     // Le modèle est une moyenne mobile exponentielle de constante 42 jours. Alimentée
     // sur 42 jours seulement et amorcée à une valeur arbitraire, elle N'A PAS CONVERGÉ :
     // l'amorce pèse encore (1−1/42)^42 ≈ 36 % du résultat. Mesuré sur ce compte, les
@@ -99,10 +100,10 @@ export default async function DashboardPage() {
     // et la « Fraîcheur » sortait à −3,6 au lieu de −10,8 — assez pour faire basculer
     // le verdict de « charge lourde » à « charge équilibrée ».
     // Une année d'historique rend l'amorce négligeable : (1−1/42)^365 ≈ 0,015 %.
+    // Sans borne de date, comme le coach : les séances d'avant un long arrêt disent que ce coureur reprend (22/12/2026).
     // Tous sports confondus, volontairement : un tour de vélo fatigue aussi.
     supabase.from("workouts").select("date,tss,type,duration_seconds")
-      .eq("user_id", user!.id).gte("date", decaleJour(streakToday, -365))
-      .order("date", { ascending: false }).limit(1000),
+      .eq("user_id", user!.id).order("date", { ascending: false }).limit(1000),
     supabase.from("workouts").select("date,sport,type,duration_seconds,distance_km,tss,training_effect")
       .eq("user_id", user!.id).gte("date", streakFrom).order("date", { ascending: false }).limit(500),
     // Trié par created_at DÉCROISSANT : `oneSessionPerSlot` garde la première vue de
@@ -211,7 +212,7 @@ export default async function DashboardPage() {
     profil: profileRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
     fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu, blessureNonGuerieAu: seancesVmaRes.blessureNonGuerieAu,
   });
-  // Sur l'historique de charge d'UN AN (pas les 40 dernières séances) et au jour de
+  // Sur l'historique de charge des 1 000 dernières séances (pas les 40 dernières séances) et au jour de
   // l'athlète (pas celui de Paris) : la même série que la carte Charge & affûtage.
   const risk = loadRisk((chargeRes.data ?? []) as { date: string; type?: string | null; duration_seconds?: number | null; tss?: number | null }[], streakToday);
 
@@ -344,7 +345,7 @@ export default async function DashboardPage() {
       prWorkouts={prRes.data ?? []}
       premiereSeance={(premiereRes.data as { date?: string } | null)?.date ?? null}
       recordsDeclares={recordsDeclares}
-      chargeHistory={chargeRes.data ?? []}
+      chargeHistory={chargePourLaCarte(chargeRes.data ?? [], streakToday)}
       sleep={sleepRes.data ?? null}
       coachSession={coachSession}
       ressenti={ressenti}

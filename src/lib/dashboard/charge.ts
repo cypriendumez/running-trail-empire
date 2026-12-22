@@ -71,10 +71,10 @@ export function computeLoad(
     //    le compteur d'estimations, pas à la lecture.
     const brut = w.tss == null ? Number.NaN : Number(w.tss);
     const mesure = Number.isFinite(brut) && brut >= 0 ? brut : null;
-    if (mesure == null) estimees++;
     tssMap[jour] = (tssMap[jour] ?? 0) + (mesure ?? estimateTSS(w));
     const age = ecartJours(jour, aujourdhui);
     if (Number.isFinite(age) && age >= 0) plusAncien = Math.max(plusAncien, age);
+    if (mesure == null && !(age > 365)) estimees++; // au-delà d'un an, la séance ne pèse plus sur la courbe
   }
 
   // Aucune forme supposée au départ : ce que la courbe montre doit venir des séances.
@@ -97,6 +97,17 @@ export function computeLoad(
   return { ctl, atl, tsb: ctl - atl, history, estimees, ratio: ratioDuCoach(tssMap, aujourdhui, plusAncien) };
 }
 
+/**
+ * Ce que la carte de l'accueil reçoit : un an de séances, plus LA dernière d'avant, qui suffit à dire l'arrêt (la
+ * courbe s'arrête à un an, l'amorce à 180 jours). Les 1 000 lignes partaient sinon au navigateur à chaque visite.
+ * Attend les séances de la plus récente à la plus ancienne.
+ */
+export function chargePourLaCarte<S extends { date: string }>(seances: S[], aujourdhui: string): S[] {
+  const debut = decaleJour(aujourdhui, -365);
+  const i = seances.findIndex((s) => String(s.date).slice(0, 10) < debut);
+  return i < 0 ? seances : seances.slice(0, i + 1);
+}
+
 /** `tsb` : la fraîcheur vue par le coach. `eleve` : ratio au-dessus de son seuil. `fiable` : assez de journées actives pour l'annoncer comme un constat. */
 export type RatioCoach = { valeur: number; tsb: number; eleve: boolean; fiable: boolean };
 
@@ -105,13 +116,16 @@ export type RatioCoach = { valeur: number; tsb: number; eleve: boolean; fiable: 
  *
  * Ne pas diviser les ATL et CTL ci-dessus : partis de zéro, ils donnent plus de 1,5 pendant six semaines à un
  * nouvel inscrit parfaitement régulier, à qui le coach ne retire rien (relecture du 22/12/2026).
- * Même formule, mais pas toujours les mêmes séances : le coach lit les 60 dernières (et estime leur charge en
- * formule gratuite), l'écran un an de charges mesurées. D'où « le coach PEUT », jamais « le coach va ».
+ * Même formule et mêmes séances (les 1 000 dernières), mais le coach estime leur charge en
+ * formule gratuite. D'où « le coach PEUT », jamais « le coach va ».
  */
 function ratioDuCoach(tssMap: Record<string, number>, aujourdhui: string, plusAncien: number): RatioCoach {
   const span = Math.min(180, Math.max(42, plusAncien));
   let total = 0;
-  for (const [jour, tss] of Object.entries(tssMap)) if (ecartJours(jour, aujourdhui) >= 0) total += tss;
+  for (const [jour, tss] of Object.entries(tssMap)) {
+    const age = ecartJours(jour, aujourdhui);
+    if (age >= 0 && age <= span) total += tss;
+  }
   let ctl = total / span, atl = ctl, actifs = 0;
   for (let i = span; i >= 0; i--) {
     const tss = tssMap[decaleJour(aujourdhui, -i)] ?? 0;
