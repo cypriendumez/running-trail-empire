@@ -3341,11 +3341,13 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // est borné à ce qu'elle tient : jamais de séance dure sans footing à côté pendant une reprise.
   // ⚠️ APRÈS UNE LONGUE DOULEUR, OU UN ARRÊT DONT LA REPRISE EST FINIE, AUSSI (22/12/2026) : à 4 sorties, 19 km visés donnaient une VMA et une sortie longue de 5 km,
   // deux sorties sur quatre, 14 km : le volume ne remontait plus (15 km sur 40, deux mois après la douleur). La distance
-  // revient avant la vitesse (George 2024). Seulement tant que la semaine visée reste sous celle d'avant.
+  // revient avant la vitesse (George 2024). Sous 80 % du volume d'avant, AUCUNE séance dure : une VMA et un footing « tenaient »
+  // à 22 km, mais prenaient la place de deux footings, et 40 km en quatre sorties restaient à 22 (visa du 22/12/2026 ;
+  // le chiffre de 80 % est un choix de Pacevo). De 80 % au volume d'avant : pas plus de séances dures que la semaine n'en tient.
   const petitRetour = !enRepriseArret && !enAffutage && retourVersKm > 0 && targetKmDuPlan < Math.round(retourVersKm);
   const qualitesTenables = (enRepriseArret || petitRetour) && !consignes ? qualitesTenablesAvecFooting({
     targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool.warm, coolMin: warmCool.cool }) : Infinity;
-  const semaineTropPetite = qualitesTenables < 1;
+  const semaineTropPetite = qualitesTenables < 1 || (petitRetour && !consignes && targetKmDuPlan < retourVersKm * 0.8);
   // LES LIGNES DROITES D'UNE SEMAINE TROP PETITE (avis du directeur scientifique, 26/11/2026) : la règle d'intensité
   // finie (marche de sortie, ou reprise de volume d'un long arrêt encore en cours), une semaine « footings seulement »
   // parce qu'elle est trop petite garde UN footing à lignes droites. Jamais pendant la règle d'intensité (ni donc au

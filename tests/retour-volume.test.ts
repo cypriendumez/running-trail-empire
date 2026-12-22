@@ -256,6 +256,13 @@ async function main() {
       assert.ok(Math.max(...km) >= 28, `${JSON.stringify(profil)} ${suivi} J${debut} : ${km.join()}`);
     }
   });
+  await test("quatre sorties, six ou sept jours d'arrêt : la séance dure ne prend pas la place des footings", async () => {
+    // Reprise un samedi, antécédent au tibia : 20, 22, 24, 24, 15, 22, 22… sur 40 km, avec une séance dure presque chaque semaine.
+    for (const arret of [6, 7]) for (const profil of [TIBIA, { injury_zones: ["fracture_fatigue"] }]) for (const debut of departs) {
+      const km = await enBoucle({ ...QUATRE, semaines: 11, arret, profil, suivi: 0.9, debut });
+      assert.ok(Math.max(...km) >= 36, `${arret} j, ${JSON.stringify(profil)} J${debut} : ${km.join()}`);
+    }
+  });
   await test("quatre ou cinq jours sans courir : la semaine creuse ne devient pas le nouveau plafond", async () => {
     // 56 km devenaient 15, puis 15 encore huit semaines plus tard. Un jour sous chaque seuil, sur les sept départs.
     for (const [base, but] of [[CINQ, 52], [TROIS, 28]] as const) for (const arret of [4, 5]) for (const profil of [{}, TIBIA]) for (const debut of departs) {

@@ -97,6 +97,15 @@ async function main() {
     assert.equal(r.ctx.weekPlan.qBudget, (await coach(stable)).ctx.weekPlan.qBudget - 1, "le frein de charge ne joue plus");
   });
 
+  await test("montre reliée depuis trois semaines : la charge n'est pas « rouge » ; une panne de lecture, elle, ne l'adoucit pas", async () => {
+    const lourde = (a: number) => (a < 7 ? 200 : 40);
+    const recent = await coach(activites((a) => (a < 20 ? 3 : 0), lourde)), ancien = await coach(activites(() => 3, lourde));
+    assert.equal(ancien.ctx.readiness.level, "rouge", "prémisse : la charge n'est pas rouge avec un long historique");
+    assert.equal(recent.ctx.readiness.level, "orange");
+    // Trois activités par jour : les 60 séances du repli ne couvrent que vingt jours, sans que l'historique soit court.
+    assert.equal((await coach(activites(() => 3, lourde), {}, true)).ctx.readiness.level, "rouge", "la panne passe pour un historique court");
+  });
+
   await test("à une séance par jour ou moins et à charge stable, rien ne bouge", async () => {
     for (const parJour of [() => 1, (a: number) => (a % 7 === 3 || a % 7 === 6 ? 0 : 1), (a: number) => ([0, 2, 4].includes(a % 7) ? 1 : 0)]) {
       const [apres, avant] = [await coach(activites(parJour)), await coach(activites(parJour), {}, true)];
@@ -274,7 +283,7 @@ async function main() {
       const km = await enBoucle(plusJ(JOUR, s), 5, 0, profil, 1, 10);
       if (process.env.VOIR) console.log("arrêt", km.join());
       assert.ok(km[0] <= 35, `prémisse : la reprise n'est pas réduite (${km})`);
-      for (let i = 2; i < 5; i++) assert.ok(vises[i] <= 1.25 * Math.max(km[i - 1], km[i - 2]) + 1 && km[i] <= 1.4 * Math.max(km[i - 1], km[i - 2]), `départ +${s} j, semaine ${i + 1} : ${km}, visés ${vises}`);
+      for (let i = 2; i < 5; i++) assert.ok(vises[i] <= 1.25 * Math.max(km[i - 1], km[i - 2]) + 1 && km[i] <= 1.4 * Math.max(km[i - 1], km[i - 2]) && km[i] <= 1.15 * vises[i] + 1, `départ +${s} j, semaine ${i + 1} : ${km}, visés ${vises}`);
       assert.ok(Math.max(...km) >= 48, `le volume ne revient pas (${km})`);
     }
   });
