@@ -1056,7 +1056,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // porte le volume, et deux séances de même durée n'en font qu'une répétée. Constaté sur
   // 3 sorties par semaine — 16 km de « footing » contre 13 km de sortie longue.
   // Sur la sortie longue d'AVANT son allongement (lib/coach/sortieLongueCourte) : l'allongement ne fait grossir aucun footing.
-  const easyCapSansBorne = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE, retireSaut > 0 ? Math.min(longRunKm, (longRunKm + retireSaut) * PART_FOOTING_DE_LA_LONGUE) : 0) : 18,
+  const easyCapSansBorne = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE, retireSaut > 0 ? Math.min(longRunKm - 1, (longRunKm + retireSaut) * PART_FOOTING_DE_LA_LONGUE) : 0) : 18,
     // La durée maximale du kinésithérapeute vaut pour CHAQUE sortie, footing compris.
     ctx.consignes?.kmMax ?? Infinity);
   const easyCap = Math.min(easyCapSansBorne, footingMax ?? Infinity);
@@ -1067,9 +1067,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // et « scinde en DEUX sorties » à J+5 d'un marathon disait l'inverse du bandeau.
   // Ni pendant une reprise après un arrêt (`footingExige`) : la borne de la sortie habituelle ferait dire « scinde en
   // deux sorties » à un coureur à qui la reprise demande justement de courir moins.
-  // Et la borne de `sautSortie` ne fait pas naître ce conseil : on compare au plafond qu'aurait donné la sortie longue d'avant elle.
-  const plafondDoubles = retireSaut > 0 ? Math.max(easyCap, Math.min(18, (longRunKm + retireSaut) * PART_FOOTING_DE_LA_LONGUE)) : easyCap;
-  const doubles = rawEasy > plafondDoubles && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
+  const doubles = rawEasy > easyCap && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
   // ⚠️ TOUS les créneaux recevaient EXACTEMENT la même séance : même titre, même
   // distance, même texte. Trois footings de suite étaient donc trois fois le même
   // footing — l'athlète l'a signalé, et il avait raison. On fait varier la distance

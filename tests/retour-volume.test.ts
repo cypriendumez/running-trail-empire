@@ -412,6 +412,8 @@ async function main() {
       assert.equal(ctx.volume.longRunKm, 15, `course ${course} J${debut}`);
       const longue = plan.find((p: { type: string }) => /longue/i.test(p.type));
       assert.ok(longue, `course ${course} J${debut} : plus de sortie longue`); assert.ok((kmPrevu(longue as never) ?? 99) <= 15);
+      for (const p of plan) if (p.type === "Endurance") assert.ok((kmPrevu(p as never) ?? 0) <= 14, `course ${course} J${debut} : un footing aussi long que la sortie longue`);
+      assert.doesNotMatch(JSON.stringify(plan), /DEUX sorties/, `course ${course} J${debut} : conseil de doublage né de la borne`);
       let atteinte = 13.4;
       for (const w of ctx.macroPlan) { assert.ok(w.longRunKm <= plafondSautKm(atteinte), `course ${course}, semaine ${w.week} : ${w.longRunKm} km après ${atteinte}`); atteinte = Math.max(atteinte, w.longRunKm); }
       if (course === 42.2) assert.ok(atteinte > 15, "la feuille de route n'avance plus");
