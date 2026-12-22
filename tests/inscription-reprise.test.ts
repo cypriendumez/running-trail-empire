@@ -20,10 +20,10 @@ const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g,
   .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
 
 /** Un profil neuf, avec les défauts réels de la base (lus le 22/12/2026). */
-const NEUF = { onboarding_completed: false, age: null, height_cm: null, weight_kg: null, gender: null, is_female_cycle_sync: false,
+const NEUF = { onboarding_completed: false, age: null, height_cm: null, weight_kg: null, gender: null,
   running_years: null, peut_courir_30min: null, main_terrains: [], elevation_pref: null, health_conditions: [], injury_zones: [],
   health_notes: null, health_declared: false, days_per_week: null, available_days: [] };
-const R: Reponses = { age: "34", height_cm: "175", weight_kg: "68.5", gender: "female", is_female_cycle_sync: true,
+const R: Reponses = { age: "34", height_cm: "175", weight_kg: "68.5", gender: "female",
   running_years: 0, peut_courir_30min: "non", main_terrains: ["trail", "route"], elevation_pref: "aime",
   health_conditions: ["asthme"], injury_zones: [], health_notes: "  genou  ", days_per_week: 3, available_days: [1, 3, 0] };
 
@@ -39,7 +39,7 @@ test("chaque étape enregistrée se retrouve à l'identique, et on reprend à la
   const apres1 = { ...NEUF, ...brouillon("profile", R) };
   const r1 = reprendre(apres1)!;
   assert.equal(r1.etape, "training");
-  assert.deepEqual([r1.reponses.age, r1.reponses.height_cm, r1.reponses.weight_kg, r1.reponses.gender, r1.reponses.is_female_cycle_sync], ["34", "175", "68.5", "female", true]);
+  assert.deepEqual([r1.reponses.age, r1.reponses.height_cm, r1.reponses.weight_kg, r1.reponses.gender], ["34", "175", "68.5", "female"]);
   assert.deepEqual(r1.reponses.available_days, [0, 1, 2, 3, 4, 5, 6], "le défaut vide de la base décocherait tous les jours");
   const apres2 = { ...apres1, ...brouillon("training", R) };
   const r2 = reprendre(apres2)!;
@@ -97,6 +97,22 @@ test("la page enregistre à chaque étape ; « Terminer » attend le brouillon e
   const iAttente = fin.indexOf("await brouillonEnCours.current;"), iEcriture = fin.indexOf(".update(");
   assert.ok(iAttente > 0 && iAttente < iEcriture, "un brouillon en retard pourrait écraser les réponses finales");
   assert.ok(/if \(!r \|\| fini\) return;\s*setProfile\(r\.reponses\)/.test(src), "une lecture tardive écraserait la saisie");
+});
+
+test("l'écran de fin n'annonce un plan que s'il a été calculé (23/12/2026)", () => {
+  const src = code("src/app/onboarding/page.tsx");
+  assert.ok(/const planPret = await fetch\("\/api\/coach\/generate", \{ method: "POST" \}\)\s*\.then\(async \(r\) => r\.ok && \(\(await r\.json\(\)\) as \{ ok\?: boolean \}\)\.ok === true\)\s*\.catch\(\(\) => false\);\s*setPlanEnAttente\(!planPret\);/.test(src), "un échec du calcul repasse en silence");
+  assert.ok(/<h1[^>]*>\{tr\(planEnAttente \? "planAttenteTitre" : "doneTitle2"\)\}/.test(src) && /<p[^>]*>\{tr\(planEnAttente \? "planAttente" : "doneSub2"\)\}/.test(src), "l'écran promet un plan absent");
+});
+
+test("aucune promesse fausse : sommeil lu pour tous, volume jamais réduit, vélo « même volume » (23/12/2026)", () => {
+  const i18n = code("src/app/onboarding/onboardingI18n.ts"), profil = code("src/components/profile/ProfileSettings.tsx");
+  const d4 = [...i18n.matchAll(/ d4: "([^"]*)"/g)].map((m) => m[1]);
+  const vol = [...profil.matchAll(/"f\.volHint": "([^"]*)"/g)].map((m) => m[1]), velo = [...profil.matchAll(/"f\.longHint": "([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual([d4.length, vol.length, velo.length], [5, 5, 5]);
+  for (const x of d4) assert.ok(!/sommeil|sleep|schlaf|sueño|sono/i.test(x), `le plan gratuit ne lit pas le sommeil : ${x}`);
+  for (const x of vol) assert.ok(!/jamais|never|nie |nunca/i.test(x), `une semaine allégée fait courir moins : ${x}`);
+  for (const x of velo) assert.ok(!/même volume|same aerobic|gleiches aerobes|mismo volumen|mesmo volume/i.test(x), x);
 });
 
 console.log("\nLE COMPTE : UN SEUL MOT DE PASSE, QU'ON PEUT RELIRE");
