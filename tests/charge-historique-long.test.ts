@@ -204,12 +204,9 @@ async function main() {
     const poids = { weight_mode_enabled: true, weight_kg: 90, height_cm: 180, weight_goal_kg: 82, gender: "male" };
     for (const objectif of [[], course10]) assert.equal((await vise(() => 8, objectif, poids)).volume.targetKm, Math.round(60 * part));
   });
-  await test("une douleur déclarée : jamais plus que la semaine courue, avec ou sans objectif", async () => {
-    for (const objectif of [[], course10]) for (const [km, semaine] of [[() => 8, 56], [(a: number) => (a < 28 ? 6 : 10), 42], [(a: number) => (a < 7 ? 5 : 10), 35]] as const) {
-      const ctx = await vise(km, [...objectif, ...douleur]);
-      assert.equal(ctx.volume.weekKm, semaine);
-      assert.equal(ctx.volume.targetKm, Math.round(semaine * part), `${semaine} km courus, ${objectif.length} objectif`);
-    }
+  await test("une douleur déclarée ne fait pas monter le volume deux fois, et ne le cale pas sur la semaine que le plan a réduite", async () => {
+    for (const objectif of [[], course10]) for (const [km, attendu] of [[() => 8, 62], [(a: number) => (a < 28 ? 6 : 10), 59]] as const)
+      assert.equal((await vise(km, [...objectif, ...douleur])).volume.targetKm, Math.round(attendu * part));
   });
 
   await test("la plus longue sortie des 42 jours reste vue avec du vélo chaque jour", async () => {

@@ -2307,8 +2307,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ UNE SEULE PROGRESSION, ET LE PLAFOND EN DERNIER (22/12/2026). Sans objectif, cette progression était multipliée
   // une seconde fois après `targetFrom`, donc après son plafond de 1,4 fois la semaine courue : 56 km stables donnaient
   // 68 km visés (+21 %), 42 km courus en donnaient 65. Elle se décide ici, une fois, pour les deux chemins.
-  // ⚠️ AVEC UNE DOULEUR DÉCLARÉE, AUCUNE HAUSSE au-dessus de la semaine courue (avis du directeur scientifique) : la
-  // douleur retirait les séances dures et raccourcissait la sortie longue, jamais le volume, que des footings comblaient.
+  // ⚠️ NE PAS PLAFONNER ICI À LA SEMAINE COURUE EN CAS DE DOULEUR : essayé et retiré le même jour. Avec une douleur, le
+  // plan pose déjà moins que sa cible ; plafonner la semaine suivante sur celle-ci faisait fondre 56 km à 14 en sept
+  // semaines, sans retour. Une telle borne doit se lire sur le volume d'AVANT la douleur, et se rejouer en boucle.
   const targetFrom = (floorKm: number) => {
     // Référence chronique : médiane des semaines RÉELLEMENT courues plutôt que moyenne
     // sur 28 jours. Une coupure de trois semaines faisait tomber la référence à 23 km
@@ -2331,7 +2332,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // (reprise après coupure : la moyenne des 4 semaines est alors trop optimiste).
     // Pendant une reprise après arrêt, la semaine vide ne plafonne plus rien : c'est la
     // part de Daniels qui borne chaque semaine (`plafondArretKm`).
-    const capped = repriseArret ? blended * growth : Math.min(blended * growth, Math.max(weekKm * (pains.length ? 1 : 1.4), floorKm));
+    const capped = repriseArret ? blended * growth : Math.min(blended * growth, Math.max(weekKm * 1.4, floorKm));
     return Math.max(floorKm, Math.round(Math.max(capped, toitSansAbsence)));
   };
 
