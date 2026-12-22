@@ -34,7 +34,7 @@ import { avertissementsAge } from "@/lib/coach/ageDistance";
 import { etatDouble, seanceDoubleSeuil, doseDoubleSeuil, type EtatDouble } from "@/lib/coach/doubleSessions";
 import { DOUBLE_T } from "@/lib/coach/doubleSessionsI18n";
 import { warmCoolMin } from "@/lib/watch/intervals";
-import { longuesAVelo, lireLonguePrescrite, type LonguePrescrite } from "@/lib/coach/longueVelo";
+import { longuesAVelo, type SeancePrescrite } from "@/lib/coach/longueVelo";
 import { footingMinKm, qualitesSansPerdreDeSortie, qualitesTenablesAvecFooting } from "@/lib/coach/coutSeance";
 import { tr, nLoc, nRaw, type I18nText } from "@/lib/i18n/multi";
 import { allureDepartSec, allureRameneeSec, partVmaTenable, porteeObjectif, repsAllureCourse } from "@/lib/coach/allureTenable";
@@ -828,15 +828,15 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const bikeLong = String((p as Record<string, unknown> | null)?.long_run_mode ?? "run") === "bike";
   /** Minutes d'échauffement et de retour au calme du coureur : le plan et la règle des petites semaines les lisent. */
   const warmCool = warmCoolMin(num(p?.warmup_min), num(p?.cooldown_min));
-  let longuesPrescrites: LonguePrescrite[] = [];
+  let planPasse: SeancePrescrite[] = [];
   if (bikeLong) {
     // Six mois, comme le reste du volume. Illisibles : on garde le plan en place, plutôt qu'une semaine calculée trop bas.
-    const { data, error } = await sb.from("notifications").select("data").eq("user_id", userId).eq("type", "coach_session")
-      .not("data->veloLong", "is", null).lte("data->>date", todayStr).order("created_at", { ascending: false }).limit(40);
+    const { data, error } = await sb.from("notifications").select("date:data->>date, sessionType:data->>sessionType, tags:data->tags, veloLong:data->veloLong")
+      .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", iso190()).lte("data->>date", todayStr).order("created_at", { ascending: false }).limit(600);
     if (estUnePanne({ error })) throw new Error(`Sorties longues à vélo illisibles : ${error?.code ?? "?"} ${error?.message ?? ""}`);
-    longuesPrescrites = (data ?? []).map((l) => lireLonguePrescrite((l as { data?: unknown }).data)).filter((l): l is LonguePrescrite => !!l && l.date <= todayStr);
+    planPasse = ((data ?? []) as SeancePrescrite[]).filter((p) => String(p.date ?? "") <= todayStr);
   }
-  const longuesVelo = longuesAVelo(longuesPrescrites, historique);
+  const longuesVelo = longuesAVelo(planPasse, historique);
   const volumeLu: { date: string; distance_km?: number | null }[] = longuesVelo.length ? [...courses, ...longuesVelo] : courses;
   const kmLusIn = (days: number) => volumeLu.filter(w => now - new Date(w.date).getTime() <= days * 86400000).reduce((s, w) => s + (w.distance_km ?? 0), 0);
   const semaineLueKm = kmLusIn(7), moyenneLueKm = kmLusIn(28) / 4;
@@ -1844,8 +1844,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const volumeAvantArret = (arret: Pick<ArretVu, "arretJours" | "joursRepris"> | null) => {
     if (!arret) return 0;
     const dernierJour = decaleJour(jourArret, -joursDepuisLAvantArret(arret));
-    const avant = [...sortiesPourArret(histRuns, runs), ...longuesVelo].filter((w) => String(w.date ?? "").slice(0, 10) <= dernierJour);
-    return robustWeeklyKm(avant, finDuJourCoureur(dernierJour, fuseau), 8)?.km ?? 0;
+    const avant = sortiesPourArret(histRuns, runs).filter((w) => String(w.date ?? "").slice(0, 10) <= dernierJour);
+    return robustWeeklyKm([...avant, ...longuesVelo.filter((w) => w.date <= dernierJour)], finDuJourCoureur(dernierJour, fuseau), 8)?.km ?? 0;
   };
   // ⚠️ APRÈS 15 À 28 JOURS D'ARRÊT, L'HABITUDE EST CELLE D'AVANT L'ARRÊT (22/12/2026). La médiane des huit dernières semaines
   // se remplit des semaines de reprise, que ce plafond réduit lui-même : après 25 jours, « 75 % de l'habitude » donnait 18 km

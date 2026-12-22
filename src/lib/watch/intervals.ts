@@ -670,8 +670,8 @@ export function stepsForType(type: string, durationMin: number, vmaKmh?: number 
   if (/vélo|velo|bike|cycl|home ?trainer|\bride\b/.test(s)) {
     // Vélo (cross-training) : tout piloté à la FRÉQUENCE CARDIAQUE (pas d'allure course à vélo).
     // ⚠️ SORTIE LONGUE À VÉLO : LA DURÉE ÉCRITE EST CELLE DU CORPS (23/12/2026). Prise pour toute la séance, « 1h31 » donnait
-    // 61 min à la montre, et « 43 min » en donnait 15 (la première durée du texte est celle de l'échauffement).
-    const corpsVelo = (rawDetail ?? "").match(/→ (?:(\d{1,2})h(\d{2})|(\d{1,3}) min) en FC Z2/);
+    // 61 min à la montre, et « 43 min » en donnait 15 (la première durée du texte est celle de l'échauffement). « à la sensation » : le même texte, grossesse (`lib/coach/sensation`).
+    const corpsVelo = (rawDetail ?? "").match(/→ (?:(\d{1,2})h(\d{2})|(\d{1,3}) min) (?:en FC Z2|à la sensation)/);
     const main = corpsVelo ? (corpsVelo[3] ? Number(corpsVelo[3]) : Number(corpsVelo[1]) * 60 + Number(corpsVelo[2])) : Math.max(15, d - warm - cool);
     return [zoneStep(warm, 1, v, "Échauffement", null, true), zoneStep(main, 2, v, "Vélo endurance", null, true), zoneStep(cool, 1, v, "Retour au calme", null, true)].join("\n");
   }
