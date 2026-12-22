@@ -60,6 +60,19 @@ t("les CGV nomment le médiateur dans les cinq langues, ou disent qu'il le sera 
   }
 });
 
+t("l'adresse postale du médiateur s'affiche dans les cinq langues quand elle est posée, et son absence ne retire rien", () => {
+  const base = { MEDIATEUR_NOM: "CM2C", MEDIATEUR_SITE: "https://www.cm2c.net" };
+  const sans = { nom: "CM2C", site: "https://www.cm2c.net" };
+  assert.deepEqual(mediateurConso({ ...base, MEDIATEUR_ADRESSE: " 5 rue de l'Exemple 12000 Rodez " }), { ...sans, adresse: "5 rue de l'Exemple 12000 Rodez" });
+  assert.deepEqual(mediateurConso({ ...base, MEDIATEUR_ADRESSE: "5 rue" }), sans, "une adresse trop courte est affichée");
+  assert.deepEqual(mediateurConso({ ...base, MEDIATEUR_ADRESSE: "à compléter plus tard" }), sans, "un texte d'attente est affiché comme une adresse");
+  for (const lg of LANGUES) {
+    assert.ok(phraseMediateur(lg, { ...sans, adresse: "5 rue de l'Exemple 12000 Rodez" }).includes("CM2C, 5 rue de l'Exemple 12000 Rodez — https://www.cm2c.net"), `${lg} : l'adresse du médiateur manque`);
+    const p = phraseMediateur(lg, sans);
+    assert.ok(p.includes(": CM2C — https://www.cm2c.net.") && !p.includes("undefined"), `${lg} : la phrase sans adresse est abîmée`);
+  }
+});
+
 t("la plateforme européenne de règlement des litiges (fermée le 20/07/2025) n'est plus citée", () => {
   const fermee = /plateforme européenne|online dispute resolution|Online-Streitbeilegung|resolución de litigios en línea|resolução de litígios em linha/i;
   for (const lg of LANGUES) assert.doesNotMatch(section(lg, "11"), fermee, `${lg} : la section 11 renvoie encore à une plateforme fermée`);

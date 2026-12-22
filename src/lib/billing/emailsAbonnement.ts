@@ -12,6 +12,7 @@
  * le message ici et l'envoient par `lib/email/envoyer`, la seule porte de sortie.
  */
 import { EDITEUR } from "@/lib/brand/editeur";
+import { designationMediateur, type Mediateur } from "@/lib/brand/mediateur";
 import { normLang, type Lang } from "@/lib/i18n/translations";
 import { coquille, bouton } from "@/lib/notify/gabarit";
 import { SITE_URL } from "@/lib/brand/entite";
@@ -549,7 +550,7 @@ export type ConfirmationAbonnement = {
   prochaineEcheance: string | null;
   /** Statut légal de l'éditeur dans la langue de l'abonné (SIREN compris). */
   statut: string;
-  mediateur: { nom: string; site: string } | null;
+  mediateur: Mediateur | null;
   /** Lien direct vers Profil → Abonnement. */
   lien: string;
   /** Lien vers les conditions générales en vigueur (formulaire de rétractation compris). */
@@ -569,7 +570,7 @@ type TexteConfirmation = {
   retractation: string;
   garantie: string;
   conditions: (lien: string) => string;
-  mediation: (m: { nom: string; site: string } | null) => string;
+  mediation: (m: Mediateur | null) => string;
   editeur: (statut: string, adresse: string, tel: string) => string;
   garde: string;
   loi: string;
@@ -590,7 +591,7 @@ const CONFIRMATION: Record<Lang, TexteConfirmation> = {
     retractation: "Droit de rétractation : tu peux renoncer au contrat pendant 14 jours à compter d'aujourd'hui, sans justification, avec le bouton « Renoncer au contrat ici » de Profil → Abonnement ou par une déclaration claire à notre adresse. Tu as demandé que l'accès démarre immédiatement : si tu renonces, tu paies seulement la part du service déjà fournie, et nous te remboursons le reste sous 14 jours.",
     garantie: "Tu bénéficies de la garantie légale de conformité des services numériques pendant toute la durée de ton abonnement : si le service ne fonctionne pas comme annoncé, écris-nous, nous le remettons en conformité sans frais.",
     conditions: (l) => `Les conditions générales que tu as acceptées, avec le formulaire de rétractation : ${l}`,
-    mediation: (m) => m ? `En cas de litige non résolu avec nous, tu peux recourir gratuitement au médiateur de la consommation : ${m.nom} — ${m.site}.` : "En cas de litige non résolu avec nous, tu peux recourir gratuitement à un médiateur de la consommation.",
+    mediation: (m) => m ? `En cas de litige non résolu avec nous, tu peux recourir gratuitement au médiateur de la consommation : ${designationMediateur(m)}.` : "En cas de litige non résolu avec nous, tu peux recourir gratuitement à un médiateur de la consommation.",
     editeur: (s, a, t) => `Vendeur : ${s}, ${a}, France — ${t}.`,
     garde: "Garde cet e-mail : il récapitule ton contrat.",
     loi: "Ce message t'est envoyé en application de l'article L221-13 du code de la consommation.",
@@ -608,7 +609,7 @@ const CONFIRMATION: Record<Lang, TexteConfirmation> = {
     retractation: "Right of withdrawal: you can withdraw from the contract within 14 days from today, without giving a reason, with the “Withdraw from contract here” button in Profile → Subscription or by a clear statement sent to our address. You asked for access to start immediately: if you withdraw, you only pay for the part of the service already provided, and we refund the rest within 14 days.",
     garantie: "You benefit from the legal guarantee of conformity for digital services throughout your subscription: if the service does not work as described, write to us and we will bring it back into conformity free of charge.",
     conditions: (l) => `The terms you accepted, with the withdrawal form: ${l}`,
-    mediation: (m) => m ? `If a dispute with us remains unresolved, you can turn free of charge to the consumer mediator: ${m.nom} — ${m.site}.` : "If a dispute with us remains unresolved, you can turn free of charge to a consumer mediator.",
+    mediation: (m) => m ? `If a dispute with us remains unresolved, you can turn free of charge to the consumer mediator: ${designationMediateur(m)}.` : "If a dispute with us remains unresolved, you can turn free of charge to a consumer mediator.",
     editeur: (s, a, t) => `Seller: ${s}, ${a}, France — ${t}.`,
     garde: "Keep this email: it summarises your contract.",
     loi: "This message is sent under article L221-13 of the French Consumer Code.",
@@ -626,7 +627,7 @@ const CONFIRMATION: Record<Lang, TexteConfirmation> = {
     retractation: "Widerrufsrecht: Du kannst den Vertrag innerhalb von 14 Tagen ab heute ohne Angabe von Gründen widerrufen, mit der Schaltfläche „Vertrag hier widerrufen“ unter Profil → Abo oder mit einer eindeutigen Erklärung an unsere Adresse. Du hast verlangt, dass der Zugang sofort beginnt: Bei einem Widerruf zahlst du nur den bereits erbrachten Teil des Dienstes, den Rest erstatten wir innerhalb von 14 Tagen.",
     garantie: "Während deines gesamten Abos gilt die gesetzliche Gewährleistung für digitale Dienste: Funktioniert der Dienst nicht wie beschrieben, schreib uns, wir stellen ihn kostenlos wieder her.",
     conditions: (l) => `Die akzeptierten Bedingungen, mit dem Widerrufsformular: ${l}`,
-    mediation: (m) => m ? `Bei einem ungelösten Streit kannst du dich kostenlos an die Verbraucherschlichtungsstelle wenden: ${m.nom} — ${m.site}.` : "Bei einem ungelösten Streit kannst du dich kostenlos an eine Verbraucherschlichtungsstelle wenden.",
+    mediation: (m) => m ? `Bei einem ungelösten Streit kannst du dich kostenlos an die Verbraucherschlichtungsstelle wenden: ${designationMediateur(m)}.` : "Bei einem ungelösten Streit kannst du dich kostenlos an eine Verbraucherschlichtungsstelle wenden.",
     editeur: (s, a, t) => `Verkäufer: ${s}, ${a}, Frankreich — ${t}.`,
     garde: "Bewahre diese E-Mail auf: Sie fasst deinen Vertrag zusammen.",
     loi: "Diese Nachricht wird gemäß Artikel L221-13 des französischen Verbrauchergesetzbuchs versendet.",
@@ -644,7 +645,7 @@ const CONFIRMATION: Record<Lang, TexteConfirmation> = {
     retractation: "Derecho de desistimiento: puedes desistir del contrato durante 14 días a partir de hoy, sin justificación, con el botón «Desistir del contrato aquí» de Perfil → Suscripción o con una declaración clara enviada a nuestra dirección. Pediste que el acceso empezara de inmediato: si desistes, solo pagas la parte del servicio ya prestada y te devolvemos el resto en 14 días.",
     garantie: "Durante toda tu suscripción te beneficias de la garantía legal de conformidad de los servicios digitales: si el servicio no funciona como se describe, escríbenos y lo pondremos en conformidad sin coste.",
     conditions: (l) => `Las condiciones que aceptaste, con el formulario de desistimiento: ${l}`,
-    mediation: (m) => m ? `Si un litigio con nosotros no se resuelve, puedes acudir gratuitamente al mediador de consumo: ${m.nom} — ${m.site}.` : "Si un litigio con nosotros no se resuelve, puedes acudir gratuitamente a un mediador de consumo.",
+    mediation: (m) => m ? `Si un litigio con nosotros no se resuelve, puedes acudir gratuitamente al mediador de consumo: ${designationMediateur(m)}.` : "Si un litigio con nosotros no se resuelve, puedes acudir gratuitamente a un mediador de consumo.",
     editeur: (s, a, t) => `Vendedor: ${s}, ${a}, Francia — ${t}.`,
     garde: "Conserva este correo: resume tu contrato.",
     loi: "Este mensaje se envía en aplicación del artículo L221-13 del Código de Consumo francés.",
@@ -662,7 +663,7 @@ const CONFIRMATION: Record<Lang, TexteConfirmation> = {
     retractation: "Direito de livre resolução: podes desistir do contrato durante 14 dias a contar de hoje, sem justificação, com o botão «Retratar-me do contrato aqui» em Perfil → Subscrição ou com uma declaração clara enviada para o nosso endereço. Pediste que o acesso começasse de imediato: se desistires, pagas apenas a parte do serviço já prestada e reembolsamos o resto em 14 dias.",
     garantie: "Durante toda a subscrição beneficias da garantia legal de conformidade dos serviços digitais: se o serviço não funcionar como descrito, escreve-nos e repomos a conformidade sem custos.",
     conditions: (l) => `As condições que aceitaste, com o formulário de livre resolução: ${l}`,
-    mediation: (m) => m ? `Se um litígio connosco não for resolvido, podes recorrer gratuitamente ao mediador de consumo: ${m.nom} — ${m.site}.` : "Se um litígio connosco não for resolvido, podes recorrer gratuitamente a um mediador de consumo.",
+    mediation: (m) => m ? `Se um litígio connosco não for resolvido, podes recorrer gratuitamente ao mediador de consumo: ${designationMediateur(m)}.` : "Se um litígio connosco não for resolvido, podes recorrer gratuitamente a um mediador de consumo.",
     editeur: (s, a, t) => `Vendedor: ${s}, ${a}, França — ${t}.`,
     garde: "Guarda este e-mail: resume o teu contrato.",
     loi: "Esta mensagem é enviada nos termos do artigo L221-13 do Código do Consumo francês.",

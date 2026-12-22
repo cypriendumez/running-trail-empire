@@ -566,6 +566,8 @@ async function main() {
     for (const lang of LANGUES) {
       const m = emailConfirmationAbonnement({ ...BASE_CONF, lang });
       assert.match(m.texte, /293 B/, `[A151] ${lang} : la mention de TVA manque`);
+      const avecAdresse = emailConfirmationAbonnement({ ...BASE_CONF, lang, mediateur: { ...BASE_CONF.mediateur, adresse: "5 rue de l'Exemple 12000 Rodez" } });
+      assert.ok(avecAdresse.texte.includes("Médiateur Exemple, 5 rue de l'Exemple 12000 Rodez — https://mediateur.example.fr"), `[A151b] ${lang} : l'adresse du médiateur manque`);
       assert.match(m.texte, /L221-13/, `[A152] ${lang} : l'article de loi manque`);
       if (lang !== "fr") assert.notEqual(m.objet, fr.objet, `[A153] ${lang} : l'e-mail n'est pas traduit`);
     }

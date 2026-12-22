@@ -12,6 +12,10 @@
  * le médiateur est signée. Un repreneur doit pouvoir y mettre le sien sans dépôt ni
  * développeur.
  *
+ * L'ADRESSE POSTALE (`MEDIATEUR_ADRESSE`) s'affiche avec le nom et le site : le médiateur la
+ * demande dans son courrier d'affiliation (22/12/2026). Elle reste FACULTATIVE : absente, la
+ * phrase garde le nom et le site, et la vente ne se ferme pas pour autant.
+ *
  * ⚠️ MODULE SERVEUR, POUR LA MÊME RAISON QUE `statutEditeur.ts` : le navigateur ne reçoit
  * pas les variables non publiques. Lu dans un composant client, le médiateur disparaîtrait
  * à l'hydratation. `tests/bundle.test.ts` refuse qu'un composant client l'atteigne.
@@ -21,7 +25,7 @@
  * n'ouvre pas coûte une journée, un abonné sans recours coûte bien plus.
  */
 
-export type Mediateur = { nom: string; site: string };
+export type Mediateur = { nom: string; site: string; adresse?: string };
 
 /**
  * Le médiateur désigné, ou `null` tant qu'il ne l'est pas.
@@ -40,5 +44,12 @@ export function mediateurConso(env: Record<string, string | undefined> = process
   } catch {
     return null;
   }
-  return { nom, site };
+  // Une rue ou un code postal porte toujours un chiffre : « oui » ou « à compléter » est écarté.
+  const adresse = (env.MEDIATEUR_ADRESSE ?? "").trim();
+  return adresse.length >= 10 && /\d/.test(adresse) ? { nom, site, adresse } : { nom, site };
+}
+
+/** « Nom, adresse — site » : la seule écriture du médiateur, pour les CGV et l'e-mail d'abonnement. */
+export function designationMediateur(m: Mediateur): string {
+  return `${m.adresse ? `${m.nom}, ${m.adresse}` : m.nom} — ${m.site}`;
 }
