@@ -390,9 +390,24 @@ test("fraîcheur : la page et la carte ne crient plus à la surcharge avant le s
   assert.equal(RATIO_ALLEGE, 1.5);
   // `ratioDuCoach` recopie le calcul du coach : si celui-ci change d'amorce ou de constantes, la copie doit suivre.
   const coach = code("src/lib/ai/coachContext.ts");
-  for (const l of ["const span = Math.min(180, Math.max(42, oldest));", "const seed = span > 0 ? total / span : 0;", "let ctl = seed, atl = seed;", "ctl += (tss - ctl) / 42; atl += (tss - atl) / 7;", "acr: ctl > 0 ? atl / ctl : 0"])
+  for (const l of ["const span = Math.min(180, Math.max(42, oldest));", "const seed = span > 0 ? total / span : 0;", "(d >= debut ? a + tss : a), 0);", "let ctl = seed, atl = seed;", "ctl += (tss - ctl) / 42; atl += (tss - atl) / 7;", "acr: ctl > 0 ? atl / ctl : 0"])
     assert.ok(coach.includes(l), `le calcul de charge du coach a changé (${l}) : reporter dans ratioDuCoach`);
   assert.match(code("src/lib/coach/qualityBudget.ts"), /const acrHigh = i\.acr > RATIO_ALLEGE, tsbLow = i\.tsb < TSB_ALLEGE;/, "le budget de qualité ne lit plus les seuils partagés");
+});
+
+test("charge : l'amorce du ratio ne compte que sa fenêtre de 180 jours (22/12/2026)", () => {
+  // 100 par jour jusqu'à J-61, 60 ensuite : la vraie fraîcheur est de 9,4. Un an de charge divisé par 180 jours en donnait 11.
+  const charge = Array.from({ length: 366 }, (_, i) => ({ date: jour(i), tss: i < 60 ? 60 : 100, type: "easy", duration_seconds: 3600 }));
+  const { ratio } = computeLoad(charge as never, jour(0));
+  assert.ok(Math.abs(ratio.tsb - 9.4) < 0.5, `fraîcheur ${ratio.tsb}`);
+});
+
+test("charge : les séances de plus d'un an disent l'arrêt, rien d'autre (22/12/2026)", () => {
+  const seances = (n: number, depuis: number) => Array.from({ length: n }, (_, i) => ({ date: jour(depuis + i), tss: null, type: "easy", duration_seconds: 3600 }));
+  assert.ok(ficheIndicateur("charge", donnees({ charge: seances(30, 366) as never })).vide, "des zéros affichés à qui n'a rien fait depuis un an");
+  assert.ok(!ficheIndicateur("charge", donnees({ charge: seances(30, 365) as never })).vide, "une séance d'il y a 365 jours ne compte plus");
+  assert.match(code("src/lib/indicateurs/donnees.ts"), /select\("date, tss, type, duration_seconds"\)\.eq\("user_id", userId\)\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/, "la page ne lit plus les mêmes séances que le coach");
+  assert.equal(computeLoad([...seances(10, 0), ...seances(30, 400)] as never, jour(0)).estimees, 10, "les estimations de plus d'un an sont annoncées");
 });
 
 test("charge : à l'approche d'une course, la page n'affirme pas que le plan est sans séance dure (22/12/2026)", () => {

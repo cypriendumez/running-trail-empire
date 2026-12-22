@@ -184,7 +184,9 @@ function computeLoad(workouts: Wk[], now: number) {
   const span = Math.min(180, Math.max(42, oldest));
   // Amorce = charge quotidienne moyenne de l'athlète sur la période. Nulle s'il n'a
   // rien fait, élevée s'il s'entraîne beaucoup : elle se calibre toute seule.
-  const total = Object.values(tssMap).reduce((a, b) => a + b, 0);
+  // Les seuls jours de la fenêtre : un an de charge divisé par 180 jours doublait l'amorce.
+  const debut = new Date(now - span * 86400000).toISOString().slice(0, 10);
+  const total = Object.entries(tssMap).reduce((a, [d, tss]) => (d >= debut ? a + tss : a), 0);
   const seed = span > 0 ? total / span : 0;
   let ctl = seed, atl = seed;
   for (let i = span; i >= 0; i--) {
@@ -457,7 +459,7 @@ export type AthleteContext = {
   weightLoss: { plan: WeightPlan; rules: WeightTrainingRules } | null;
 };
 
-/** Profondeur, en jours, de l'historique long des séances (la requête `histRes` de `buildAthleteContext`). */
+/** Profondeur, en jours, de l'historique long des séances : la capacité démontrée et la reprise après un arrêt. */
 const HISTORIQUE_LONG_JOURS = 190;
 
 // Rassemble et ANALYSE toutes les données de l'athlète → briefing pour l'IA coach.
@@ -538,6 +540,9 @@ export type LectureContexte = {
 
 /** Les seules colonnes de séance lues pour le palier gratuit : le volume, rien du corps. */
 const COLONNES_VOLUME = "date,type,distance_km,duration_seconds,elevation_gain_m";
+/** L'historique long : la capacité démontrée et la charge. Gratuit : sans `tss`, la charge s'estime par la durée. */
+const COLONNES_CHARGE_ESTIMEE = "date, sport, distance_km, type, duration_seconds";
+const COLONNES_CHARGE = "date, sport, distance_km, type, duration_seconds, tss";
 /** Starter : le volume, la fréquence cardiaque et la charge — ce qu'il faut pour adapter. */
 const COLONNES_ESSENTIELLES = "id,date,type,distance_km,duration_seconds,elevation_gain_m,avg_hr,max_hr,training_effect,tss,weather_temp_c,gap_min_km,hr_zone_seconds,intensity_pct";
 /** Premium en plus : la foulée, la dérive cardiaque et la FC de récupération. */
@@ -609,14 +614,18 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // n'est pas passée : supabase-js renvoie alors `{ error }` sans lever d'exception,
     // donc `Promise.all` tient et le reste du contexte coach est intact.
     objectifSeul ? nonLu() : sb.from("weight_logs").select("date, weight_kg").eq("user_id", userId).order("date", { ascending: false }).limit(60),
-    // HISTORIQUE LONG, volontairement séparé et minimal (3 colonnes, 180 jours).
+    // HISTORIQUE LONG, volontairement séparé et minimal (peu de colonnes).
     // `fetchWorkouts` s'arrête à 60 séances, soit ~10 à 13 semaines : la capacité déjà
     // démontrée par l'athlète quatre à six mois plus tôt lui était donc INVISIBLE. Un
     // coureur habitué à 80 km/semaine était traité comme un débutant à 31 km après une
-    // coupure. Trois colonnes sur 180 jours coûtent moins qu'un plan sous-dimensionné.
-    sb.from("workouts").select("date, sport, distance_km").eq("user_id", userId)
-      .gte("date", new Date(now - HISTORIQUE_LONG_JOURS * 86400000).toISOString().slice(0, 10))
-      .order("date", { ascending: false }).limit(400),
+    // coupure. Quelques colonnes coûtent moins qu'un plan sous-dimensionné.
+    // ⚠️ LA CHARGE (CTL/ATL/TSB) SE CALCULE ICI AUSSI (22/12/2026) : à deux activités par jour, 60 séances ne
+    // couvrent que 30 jours, et le reste de la fenêtre comptait pour du repos. Une charge parfaitement stable
+    // donnait −27 de fraîcheur, donc une séance dure retirée pour rien. Palier gratuit : sans la charge mesurée.
+    // ⚠️ PAS DE BORNE DE DATE : 1 000 lignes, le plafond de PostgREST. Bornée à 190 jours puis à un an, la lecture
+    // perdait les séances d'avant un long arrêt, et une reprise trop rapide passait pour une charge stable.
+    sb.from("workouts").select(objectifSeul ? COLONNES_CHARGE_ESTIMEE : COLONNES_CHARGE).eq("user_id", userId)
+      .order("date", { ascending: false }).limit(1000),
     objectifSeul ? nonLu() : sb.from("sleep_data").select("date").eq("user_id", userId)
       .gte("date", new Date(now - 190 * 86400000).toISOString().slice(0, 10))
       .order("date", { ascending: false }).limit(200),
@@ -735,8 +744,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
 
   // `todayStr` (le jour du coureur) et `now` (l'instant de référence des fenêtres) sont déclarés en
   // tête de la fonction, avant les requêtes : voir là-haut.
-  /** Borne basse de l'historique long — la MÊME que celle des requêtes ci-dessus. */
-  const iso190 = () => new Date(now - 190 * 86400000).toISOString().slice(0, 10);
+  /** Borne basse de l'historique long — celle du sommeil et de la VFC ci-dessus, et de `histRuns`. */
+  const iso190 = () => new Date(now - HISTORIQUE_LONG_JOURS * 86400000).toISOString().slice(0, 10);
   // Semaine ISO du jour du coureur : ancre STABLE d'un jour à l'autre. Sert à faire varier le
   // stimulus des séances de qualité d'une semaine sur l'autre ET à placer la semaine allégée (1 sur 4).
   // ⚠️ Prise à l'heure du serveur, la nuit du dimanche au lundi, elle restait celle de la semaine
@@ -775,8 +784,15 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const robustWeekly = robustWeeklyKm(runs, now, 8);
   // Capacité déjà tenue, sur 26 semaines. Relève le PLAFOND de la montée en charge —
   // jamais la cible immédiate, qui reste pilotée par le ratio aigu:chronique et la VFC.
-  const histRuns = ((histRes.data ?? []) as { date: string; sport?: string | null; distance_km?: number | null }[])
-    .filter(w => isRun(w.sport));
+  // En panne : les 60 séances déjà lues, comme avant le 22/12/2026, et la panne se voit au journal.
+  if (histRes.error) {
+    const e = histRes.error as { code?: string; message: string };
+    console.error("[coach] historique long illisible, repli sur les 60 dernières séances :", e.message);
+    await journaliserEchecUneFois(null, { source: "coach-historique", userId, message: `Historique long illisible, charge calculée sur les 60 dernières séances : ${e.code ?? "?"} ${e.message}` });
+  }
+  const historique = histRes.error ? workouts : ((histRes.data ?? []) as unknown as Wk[]);
+  // La reprise et la capacité démontrée, elles, gardent leurs 190 jours.
+  const histRuns = historique.filter(w => isRun(w.sport) && String(w.date).slice(0, 10) >= iso190());
   const demonstratedKm = demonstratedWeeklyKm(histRuns.length ? histRuns : runs, now, 26);
   const longestRecentKm = Math.max(0, ...runs
     .filter(w => now - new Date(w.date).getTime() <= 42 * 86400000)
@@ -785,7 +801,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // de bassin ne s'additionnent pas, et une heure de home-trainer ou de renfo (aucune
   // distance) valait zéro donc restait invisible. Voir lib/coach/crossTraining.
   const cross = summarizeCross(workouts, now, 7);
-  const load = computeLoad(workouts, now);
+  const load = computeLoad(historique, now);
   // Jours sans COURIR : randonner tous les jours ne maintient pas la spécificité.
   // Compter la rando ici masquait une coupure de course sous une fausse régularité.
   const daysSinceLast = (() => { const r = workouts.find(w => isRun(w.sport)); return r?.date ? Math.floor((now - new Date(r.date).getTime()) / 86400000) : null; })();
@@ -1724,8 +1740,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // en a chassé les courses d'avant l'arrêt, elle vaut 0 ou quelques kilomètres : « 50 % de
   // l'habitude » donnait alors 0 à 7 km visés et une semaine entière de repos pour un coureur à
   // 60 km (rejoué). L'habitude de la reprise se lit donc sur l'HISTORIQUE LONG dès qu'il existe,
-  // et sur les séances récentes seulement s'il est vide (requête en échec) : c'est alors l'ancien
-  // comportement. Les deux lectures sont égales tant que les 60 dernières séances couvrent les
+  // et sur les séances récentes seulement s'il est vide (en panne, il vaut déjà ces séances récentes,
+  // voir `historique`) : c'est alors l'ancien comportement. Les deux lectures sont égales tant que les 60 dernières séances couvrent les
   // huit semaines.
   // ⚠️ PAS « LA PLUS HAUTE DES DEUX » (quatrième relecture, 19/11/2026) : quand le vélo réduit les
   // 60 séances à quatre semaines, leur médiane ne porte plus que sur les semaines les plus récentes

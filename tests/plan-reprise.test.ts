@@ -74,8 +74,8 @@ function fauxClient(tables: Record<string, Ligne[]>) {
 }
 
 /**
- * Le même faux client, mais dont la requête d'HISTORIQUE LONG (`select("date, sport, distance_km")` sur
- * `workouts`) ne rend rien : la requête a échoué. Les 60 dernières séances, elles, répondent.
+ * Le même faux client, mais dont la requête d'HISTORIQUE LONG (les colonnes `COLONNES_CHARGE` du
+ * coach, sur `workouts`) ne rend rien. Les 60 dernières séances, elles, répondent.
  */
 function fauxClientSansHistorique(tables: Record<string, Ligne[]>) {
   type Chaine = Record<string, (...a: unknown[]) => unknown>;
@@ -84,7 +84,7 @@ function fauxClientSansHistorique(tables: Record<string, Ligne[]>) {
   return { from: (t: string) => {
     const q = plein.from(t);
     if (t !== "workouts") return q;
-    return { ...q, select: (cols: unknown) => (cols === "date, sport, distance_km" ? vide.from(t).select() : q) };
+    return { ...q, select: (cols: unknown) => (/^date, sport, distance_km, type, duration_seconds(, tss)?$/.test(String(cols)) ? vide.from(t).select() : q) };
   } } as never;
 }
 
@@ -859,7 +859,7 @@ async function main() {
     assert.equal(sansVieilles.weekPlan.repriseArret, "sans-qualite", "précondition : douze jours sans courir ne font pas une reprise");
     assert.ok(sansVieilles.volume.targetKm >= 20, `précondition : ce coureur ne vise que ${sansVieilles.volume.targetKm} km`);
     assert.equal(avecVieilles.volume.targetKm, sansVieilles.volume.targetKm, "des semaines vieilles de plus de huit semaines changent l'habitude de la reprise");
-    // L'HISTORIQUE LONG EN ÉCHEC (requête vide) : les séances récentes font foi, comme avant ce changement.
+    // L'HISTORIQUE LONG VIDE (la panne, elle, est jouée dans charge-historique-long) : les séances récentes font foi, comme avant ce changement.
     // Précondition : le faux client vide VRAIMENT l'historique long. Un arrêt que seul l'historique porte (40
     // jours masqués par le vélo, voir plus haut) n'est plus vu à travers lui, alors que le client ordinaire le voit.
     const masque40 = { profiles: [PROFIL], performance_baselines: BASE, notifications: [],
@@ -2433,9 +2433,10 @@ async function main() {
     assert.match(ctxSrc, /partVolumeRecup \* partCourseB\(0\), plafondArretKm\(0\), plafondLongArretKm\(0\)\)\);/);
     // Le volume d'avant l'arrêt se lit sur la réunion des deux sources, ancré avant l'arrêt.
     assert.match(ctxSrc, /const avant = sortiesPourArret\(histRuns, runs\)\.filter\(\(w\) => String\(w\.date \?\? ""\)\.slice\(0, 10\) <= dernierJour\);/);
-    // Et la profondeur de l'historique long est une constante nommée, lue par la requête.
+    // Et les deux profondeurs sont nommées : les 1 000 dernières séances pour la charge, 190 jours gardés pour la reprise et la capacité.
     assert.match(ctxSrc, /const HISTORIQUE_LONG_JOURS = 190;/);
-    assert.match(ctxSrc, /select\("date, sport, distance_km"\)\.eq\("user_id", userId\)\s*\.gte\("date", new Date\(now - HISTORIQUE_LONG_JOURS \* 86400000\)/);
+    assert.match(ctxSrc, /select\(objectifSeul \? COLONNES_CHARGE_ESTIMEE : COLONNES_CHARGE\)\.eq\("user_id", userId\)\s*\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/);
+    assert.match(ctxSrc, /const iso190 = \(\) => new Date\(now - HISTORIQUE_LONG_JOURS \* 86400000\)[\s\S]*?const histRuns = historique\.filter\(w => isRun\(w\.sport\) && String\(w\.date\)\.slice\(0, 10\) >= iso190\(\)\);/);
   });
 
   console.log("\nAPRÈS LA RÈGLE D'INTENSITÉ, UNE SEMAINE TROP PETITE GARDE DES LIGNES DROITES ; EN REPRISE, AUCUN FOOTING PLUS LONG QUE LA SORTIE HABITUELLE (26/11/2026)");
