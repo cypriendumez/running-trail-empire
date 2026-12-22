@@ -2234,12 +2234,14 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                   </span>
                   {/* RÉSILIER EN UN CLIC DEPUIS LA CARTE (21/12/2026) : le bloc de résiliation
                       venait après le tableau des fonctions, hors de l'écran ; on le cherchait.
-                      Le lien n'apparaît que si ce bloc existe (`peutResilier`). */}
+                      Le lien n'apparaît que si ce bloc existe (`peutResilier`).
+                      Zone à toucher de 44 px (22/12/2026) : le texte seul en faisait 16, trop peu
+                      pour un doigt. Les marges négatives gardent la même place à l'écran. */}
                   {peutResilier && (
                     <button
                       type="button"
                       onClick={allerAResilier}
-                      className="text-xs font-semibold text-red-700 underline underline-offset-2 hover:text-red-800"
+                      className="-my-3.5 -mr-3 inline-flex min-h-11 items-center px-3 text-xs font-semibold text-red-700 underline underline-offset-2 hover:text-red-800"
                     >
                       {tr("resil.raccourci")}
                     </button>
