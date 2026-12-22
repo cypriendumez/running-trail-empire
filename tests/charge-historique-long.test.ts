@@ -1,0 +1,93 @@
+/**
+ * LA CHARGE DU COACH SE CALCULE SUR L'HISTORIQUE LONG, PAS SUR LES 60 DERNIÈRES SÉANCES (22/12/2026).
+ *
+ * À deux activités par jour, 60 séances ne couvrent que 30 jours : le reste de la fenêtre comptait pour du
+ * repos, et une charge parfaitement stable donnait −27 de fraîcheur, donc une séance dure retirée pour rien.
+ * Le vrai coach tourne ici sur une base simulée qui respecte `limit`, `gte`, `order` et les colonnes demandées.
+ */
+import assert from "node:assert/strict";
+import { buildAthleteContext, type LectureContexte } from "../src/lib/ai/coachContext";
+import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
+
+let ok = 0, ko = 0;
+async function test(nom: string, f: () => Promise<void> | void) {
+  try { await f(); ok++; console.log(`  ✓ ${nom}`); } catch (e) { ko++; console.error(`  ✗ ${nom}\n    ${(e as Error).message}`); }
+}
+
+const JOUR = aujourdhui(FUSEAU_DEFAUT);
+const ilYa = (n: number) => { const d = new Date(`${JOUR}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+type Ligne = Record<string, unknown>;
+
+/** `panne` : la requête datée (l'historique long) échoue ; celle des 60 séances répond. */
+function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
+  const from = (table: string) => {
+    let lignes = [...(tables[table] ?? [])], cols: string[] | null = null, max = 1000, datee = false;
+    const rendre = () => lignes.slice(0, max).map((l) => (cols ? Object.fromEntries(cols.filter((c) => c in l).map((c) => [c, l[c]])) : l));
+    const q: Record<string, unknown> = {};
+    for (const m of ["lte", "lt", "gt", "in", "or", "neq", "is", "insert", "upsert"]) q[m] = () => q;
+    q.not = (c: string) => { lignes = lignes.filter((l) => l[c] != null); return q; };
+    q.eq = (c: string, v: unknown) => { lignes = lignes.filter((l) => !(c in l) || l[c] === v); return q; };
+    q.gte = (c: string, v: string) => { if (c === "date") { datee = true; lignes = lignes.filter((l) => String(l.date) >= v); } return q; };
+    q.order = (c: string, o?: { ascending?: boolean }) => { const s = o?.ascending ? 1 : -1; lignes.sort((a, b) => s * String(a[c] ?? "").localeCompare(String(b[c] ?? ""))); return q; };
+    q.limit = (n: number) => { max = Math.min(1000, n); return q; };
+    q.select = (c = "*") => { cols = String(c).trim() === "*" ? null : String(c).split(",").map((x) => x.trim()); return q; };
+    q.single = () => { const l = rendre(); return Promise.resolve({ data: l[0] ?? null, error: l[0] ? null : { code: "PGRST116" } }); };
+    q.maybeSingle = () => Promise.resolve({ data: rendre()[0] ?? null, error: null });
+    q.then = (oui: (v: unknown) => unknown, non: (e: unknown) => unknown) =>
+      Promise.resolve(panne && table === "workouts" && datee && cols?.includes("duration_seconds") && cols.includes("type") && !cols.includes("avg_hr")
+        ? { data: null, error: { code: "57014", message: "délai dépassé" } } : { data: rendre(), error: null }).then(oui, non);
+    return q;
+  };
+  return { from } as never;
+}
+
+/** `parJour(âge)` activités le jour J−âge, la première à pied ; `charge` = TSS mesuré. */
+const activites = (parJour: (age: number) => number, charge: (age: number) => number = () => 60) =>
+  Array.from({ length: 365 }, (_, a) => a).flatMap((a) => Array.from({ length: parJour(a) }, (_, k) => ({
+    id: `s${a}-${k}`, date: ilYa(a), type: "easy", sport: k === 0 ? "run" : "ride", distance_km: k === 0 ? 10 : 25,
+    duration_seconds: 3600, elevation_gain_m: 20, avg_hr: 135, max_hr: 160, tss: charge(a),
+  })));
+
+/** Budget de séances dures et motifs de charge, tels que le coach les calcule. */
+async function coach(workouts: Ligne[], lecture: LectureContexte = {}, panne = false) {
+  const ctx = await buildAthleteContext(fauxClient({
+    profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, days_per_week: 7, available_days: [0, 1, 2, 3, 4, 5, 6], target_weekly_km: 70, health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true }],
+    performance_baselines: [{ vma_kmh: 16, max_hr: 190, tested_at: ilYa(20) }],
+    notifications: [], hrv_data: [], sleep_data: [], shoes: [], weight_logs: [], workouts,
+  }, panne), "u", lecture);
+  const m = /TSB (-?\d+) \(fraîcheur\) · ratio aigu:chronique ([\d.,]+)/.exec(JSON.stringify(ctx));
+  assert.ok(m, "la ligne de charge du dossier a disparu : le test ne lit plus rien");
+  return { tsb: Number(m[1]), ratio: Number(m[2].replace(",", ".")), ctx };
+}
+
+async function main() {
+  const stable = activites(() => 2);
+  await test("deux activités par jour, charge stable : fraîcheur autour de zéro, aucune séance dure retirée", async () => {
+    const r = await coach(stable);
+    assert.ok(Math.abs(r.tsb) <= 2 && Math.abs(r.ratio - 1) < 0.05, `fraîcheur ${r.tsb}, ratio ${r.ratio}`);
+    // Contre-épreuve : les 60 dernières séances seules (30 jours) donnaient une fausse surcharge, et coûtaient une séance.
+    const avant = await coach(stable, {}, true);
+    assert.ok(avant.tsb < -25, `prémisse : ${avant.tsb} sur 60 séances`);
+    assert.equal(r.ctx.weekPlan.qBudget, avant.ctx.weekPlan.qBudget + 1, "la séance dure n'est pas rendue");
+  });
+
+  await test("une vraie hausse de charge retire toujours une séance dure", async () => {
+    const r = await coach(activites(() => 2, (a) => (a < 7 ? 120 : 60)));
+    assert.ok(r.tsb < -25, `fraîcheur ${r.tsb} après une semaine doublée`);
+    assert.equal(r.ctx.weekPlan.qBudget, (await coach(stable)).ctx.weekPlan.qBudget - 1, "le frein de charge ne joue plus");
+  });
+
+  await test("à une séance par jour ou moins, rien ne bouge", async () => {
+    for (const parJour of [() => 1, (a: number) => (a % 7 === 3 || a % 7 === 6 ? 0 : 1), (a: number) => ([0, 2, 4].includes(a % 7) ? 1 : 0)]) {
+      const [apres, avant] = [await coach(activites(parJour)), await coach(activites(parJour), {}, true)];
+      assert.ok(Math.abs(apres.tsb - avant.tsb) <= 1 && Math.abs(apres.ratio - avant.ratio) <= 0.1, `${avant.tsb} → ${apres.tsb}, ${avant.ratio} → ${apres.ratio}`);
+      assert.equal(apres.ctx.weekPlan.qBudget, avant.ctx.weekPlan.qBudget);
+    }
+  });
+
+  await test("palier gratuit : la même fenêtre longue, sans jamais lire la charge mesurée", async () => {
+    const r = await coach(activites(() => 2, (a) => (a < 7 ? 400 : 60)), { objectifSeul: true });
+    assert.ok(Math.abs(r.tsb) <= 2 && Math.abs(r.ratio - 1) < 0.05, `fraîcheur ${r.tsb}, ratio ${r.ratio} : la durée n'est plus lue, la charge mesurée est lue, ou la fenêtre est restée courte`);
+  });
+}
+main().then(() => { console.log(`\n${ok} passé(s), ${ko} échec(s)`); if (ko) process.exit(1); });

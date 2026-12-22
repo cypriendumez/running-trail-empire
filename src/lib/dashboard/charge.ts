@@ -105,7 +105,7 @@ export type RatioCoach = { valeur: number; tsb: number; eleve: boolean; fiable: 
  *
  * Ne pas diviser les ATL et CTL ci-dessus : partis de zéro, ils donnent plus de 1,5 pendant six semaines à un
  * nouvel inscrit parfaitement régulier, à qui le coach ne retire rien (relecture du 22/12/2026).
- * Même formule, mais pas toujours les mêmes séances : le coach lit les 60 dernières (et estime leur charge en
+ * Même formule, mais pas toujours les mêmes séances : le coach lit 190 jours (et estime leur charge en
  * formule gratuite), l'écran un an de charges mesurées. D'où « le coach PEUT », jamais « le coach va ».
  */
 function ratioDuCoach(tssMap: Record<string, number>, aujourdhui: string, plusAncien: number): RatioCoach {
