@@ -26,6 +26,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
 import type { Lang } from "@/lib/i18n/translations";
+import { fonctionsVisibles } from "@/lib/shop/fonctionsFormule";
 import { PRIX_AFFICHES, euros, moisOfferts } from "@/lib/billing/prix";
 import { EDITEUR } from "@/lib/brand/editeur";
 import { accesDe } from "@/lib/billing/access";
@@ -1549,9 +1550,9 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
               <h3 className="font-semibold text-zinc-900 flex items-center gap-2 mb-3">
                 <Bell className="w-4 h-4" /> {tr("notif.title")}
               </h3>
-              <Toggle enabled={form.notif_workout} onToggle={() => setForm(f => ({...f, notif_workout: !f.notif_workout}))} label={tr("notif.workout")} />
-              <Toggle enabled={form.notif_goal} onToggle={() => setForm(f => ({...f, notif_goal: !f.notif_goal}))} label={tr("notif.goal")} />
-              <Toggle enabled={form.notif_league} onToggle={() => setForm(f => ({...f, notif_league: !f.notif_league}))} label={tr("notif.league")} />
+              {/* ⚠️ TROIS INTERRUPTEURS RETIRÉS (22/12/2026, audit App Store) : « Rappels de séance »,
+                  « Objectifs atteints », « Classement ligue ». Rien n'envoyait ces notifications : les
+                  allumer ne faisait rien. Un interrupteur ne revient qu'avec l'envoi qu'il commande. */}
               <Toggle enabled={form.notif_coach} onToggle={() => setForm(f => ({...f, notif_coach: !f.notif_coach}))} label={tr("notif.coach")} />
               {/* RÉSUMÉ HEBDOMADAIRE — séparé des notifications de l'app parce que ce
                   n'est PAS la même chose : les bascules ci-dessus se sauvegardent avec
@@ -2251,7 +2252,7 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
 
               <p className="text-sm font-semibold text-zinc-900">{tr("sub.inclus")}</p>
               <ul className="mt-2 space-y-2">
-                {formuleAffichee.features.map((f) => (
+                {fonctionsVisibles(formuleAffichee.features, (LANDING[lang as Lang] ?? LANDING.fr).features.items).map((f) => (
                   <li key={f} className="flex items-start gap-2 text-sm text-zinc-700">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
                     <span>{f}</span>

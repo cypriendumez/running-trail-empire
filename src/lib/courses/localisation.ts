@@ -9,6 +9,7 @@
  * n'obtient pas de position « haute précision » en 8 s, et un appareil dont le service
  * de localisation est coupé. Chacun a désormais son message et SA marche à suivre.
  */
+import { estAppliNativeUA } from "@/lib/natif/appli";
 
 /** Ce que la carte sait de la position : en cours, bloquée par l'utilisateur, introuvable. */
 export type EtatLocalisation = "cherche" | "ok" | "bloquee" | "introuvable";
@@ -29,9 +30,12 @@ export function etatDeErreur(code: number | undefined): EtatLocalisation {
  * note grise en bas), avec le chemin exact de chaque système : Mac (Safari, ou Chrome et
  * les autres), iPhone/iPad (Safari, ou Chrome et les autres), Android, Windows.
  */
-export type Appareil = "ios" | "ios-autre" | "mac-safari" | "mac-autre" | "android" | "windows" | "autre";
+export type Appareil = "appli-ios" | "appli-android" | "ios" | "ios-autre" | "mac-safari" | "mac-autre" | "android" | "windows" | "autre";
 
 export function appareilDe(ua: string, pointsTactiles = 0): Appareil {
+  // L'appli des stores n'a ni barre d'adresse ni « aA » : un seul verrou, le réglage du téléphone
+  // (22/12/2026, audit App Store : elle expliquait Safari à qui avait refusé la position).
+  if (estAppliNativeUA(ua)) return /Android/.test(ua) ? "appli-android" : "appli-ios";
   // iPadOS se présente comme un Mac : seul le tactile le trahit.
   // Chrome, Firefox, Edge sur iPhone : pas de « aA » ni de « Sites web Safari » chez eux.
   if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && pointsTactiles > 1)) return /CriOS|FxiOS|EdgiOS/.test(ua) ? "ios-autre" : "ios";
@@ -53,6 +57,8 @@ export function appareilDe(ua: string, pointsTactiles = 0): Appareil {
  * « C'est fait, recharger la page », jamais par un « Réessayer » qui ne pouvait rien.
  */
 export const CLES_ETAPES: Record<Appareil, string> = {
+  "appli-ios": "map.geoEtapesAppliIos",
+  "appli-android": "map.geoEtapesAppliAndroid",
   "ios": "map.geoEtapesIos",
   "ios-autre": "map.geoEtapesIosAutre",
   "mac-safari": "map.geoEtapesMac",

@@ -699,7 +699,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   const lendemainProtege = jourZeroFait && (!!ctx.weekPlan.espacer || !!ctx.weekPlan.etaler?.hier);
   // Jamais le lendemain d'une course C : la course était la séance dure de la veille. Ni le lendemain d'une sortie déjà
   // faite quand `lendemainProtege` le protège.
-  const lendemainInterdit = (i: number) => (courseCIdx >= 0 && i === courseCIdx + 1) || (lendemainProtege && i === 1);
+  // Ni à partir du retour d'une absence à venir, après six jours perdus en plusieurs fois (`qualiteAvant`, 22/12/2026).
+  const lendemainInterdit = (i: number) => i >= (wp.qualiteAvant ?? 7) || (courseCIdx >= 0 && i === courseCIdx + 1) || (lendemainProtege && i === 1);
   const weekend = dates.map((d, i) => ({ i, day: d.getDay() }))
     .filter((x) => (x.day === 0 || x.day === 6) && canRun(x.i) && !(dayZeroDropped && x.i === 0) && !lendemainInterdit(x.i));
   // Une « sortie longue » de moins de 4 km n'est pas une sortie longue. Cas rencontré
@@ -892,6 +893,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // elle glissait au jour 1 : troisième jour d'affilée sous `etaler` (tirage du 27/11/2026 : 3 plans sur 1 518 où la sortie
   // du jour était faite, et un renforcement perdu), deuxième sous `espacer`.
   const qualiteAuSurlendemain = lendemainProtege;
+  const finQualite = wp.qualiteAvant ?? 7;
   const debutQualite = Math.max(qualiteAuSurlendemain ? 2 : dayZeroDropped ? 1 : 0, Math.min(7, Math.max(0, Math.trunc(wp.qualiteDes ?? 0))));
   // La reprise après une course : séance déjà écrite courte (coachContext), et annoncée.
   // Elle l'emporte sur le « sauvée par le plancher », dont le texte parle de charge et
@@ -905,13 +907,13 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // météo de départager. Sans cette liste, une séance de VMA pouvait tomber sur le
     // jour à 25 s/km de pénalité alors qu'un jour à 0 attendait 48 h plus tard.
     const eligibles: number[] = [];
-    for (let i = debutQualite; i <= 6; i++) if (canRun(i) && okSpacing(i) && !coolerExists(i)) eligibles.push(i);
+    for (let i = debutQualite; i < finQualite; i++) if (canRun(i) && okSpacing(i) && !coolerExists(i)) eligibles.push(i);
     let idx = choisirJourQualite(eligibles, penaliteMeteo, quality.length - 1 - qi);
     // Le repli ignorait `dayZeroDropped` : il replaçait la qualité sur le jour même,
     // que l'étape 7 convertissait ensuite en récupération. La séance disparaissait donc
     // de la semaine — le défaut que le premier correctif était censé supprimer, intact
     // dans le chemin de secours.
-    if (idx < 0) for (let i = debutQualite; i <= 6; i++) if (canRun(i) && okSpacing(i)) { idx = i; break; }
+    if (idx < 0) for (let i = debutQualite; i < finQualite; i++) if (canRun(i) && okSpacing(i)) { idx = i; break; }
     if (idx < 0) break; // impossible sans violer la récupération ou le budget → on n'insiste pas
     // ── PENDANT UNE REPRISE, UNE SÉANCE DURE N'EST POSÉE QUE S'IL RESTE UN JOUR POUR UN FOOTING ──────
     // Le contexte borne le NOMBRE de séances à ce que le VOLUME tient avec un footing à côté
@@ -1021,7 +1023,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // jamais une séance dure.
   const footingMax = ctx.weekPlan.footingMaxKm;
   const plancherFooting = footingMax != null ? Math.min(kmMinFooting, footingMax) : kmMinFooting;
-  const affordable = Math.max(0, Math.floor(remaining / plancherFooting));
+  // LE RETOUR D'UNE ABSENCE GARDE UNE SORTIE (22/12/2026) : un seul jour libre, 4 km visés, un plancher à 5 : la semaine
+  // n'en posait aucune, sous un motif qui promettait des footings. Un footing court, sans dépasser le volume visé.
+  const seuleSortie = !!ctx.joursBloques?.length && !!ctx.weekPlan.repriseArret && longIdx < 0 && raceIdx < 0 && !qualityKept.length && remaining >= 3 && remaining < plancherFooting;
+  const affordable = seuleSortie ? 1 : Math.max(0, Math.floor(remaining / plancherFooting));
   // EN REPRISE (`etaler`, 26/11/2026), les footings que le budget finance ne prennent plus les premiers jours libres :
   // ils s'étalent (`joursEtales`), la sortie d'hier comptant pour le jour 0. Leur NOMBRE ne change pas : le même que
   // la boucle ci-dessous et la coupe de l'étape suivante auraient gardé (budget de sorties, puis kilomètres).
@@ -1066,7 +1071,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // autour de la moyenne SANS toucher au volume de la semaine, et un footing porte
   // des lignes droites (coût en fatigue quasi nul, entretien de la vitesse), ce qui
   // compte double une semaine sans aucune séance de qualité.
-  const distances = repartirFootings(easySlots.length, easyKm, rawEasy >= 3 ? plancherFooting : 3, easyCap);
+  const distances = seuleSortie ? easySlots.map(() => Math.round(remaining)) : repartirFootings(easySlots.length, easyKm, rawEasy >= 3 ? plancherFooting : 3, easyCap);
   // La borne a-t-elle raccourci CE footing ? On le compare, rang par rang et sur les mêmes créneaux, à la répartition que
   // la semaine lui aurait donnée sans elle (plancher de 25 minutes, plafond ordinaire). Son « pourquoi » ne le dit que
   // s'il est plus court : un footing que la sortie longue ou les 18 km plafonnaient déjà n'a rien perdu à la borne
@@ -1494,12 +1499,18 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
 
     // Après la course de la semaine : le renfo de récupération, sans sauts (voir plus haut).
     const apresLaCourse = raceIdx >= 0 && hote.date > iso(dates[raceIdx]);
+    // Et pendant toute la récupération d'une course courue, phase « reprise » comprise : la séance légère
+    // contient des bondissements, absents alors du renforcement principal (`@HeadCoach`, 22/12/2026).
+    const recuperation = apresLaCourse || ctx.recuperation != null;
+    // « À l'approche de la course » ne se dit que si une course approche (22/12/2026 : le texte
+    // d'affûtage sortait à J−75, le reste de l'année aussi).
+    const courseProche = raceIdx >= 0 || ctx.cycle.taper;
     const rendu = (l: Lang): PlanDayText => ({
       title: PLAN_T[l].renfoTitre,
       // ⚠️ La version ALLÉGÉE, volontairement. Ce renforcement-là s'ajoute à un footing
       // le même jour : y mettre de la force lourde ferait deux séances dures en une
       // journée, ce que le plan passe son temps à éviter ailleurs.
-      detail: (apresLaCourse ? PLAN_T[l].renfoRecup : PLAN_T[l].renfoAffutage) + gardeDouleur(l),
+      detail: (recuperation ? PLAN_T[l].renfoRecup : courseProche ? PLAN_T[l].renfoAffutage : PLAN_T[l].renfoLeger) + gardeDouleur(l),
       why: PLAN_T[l].renfoWhy,
       tags: [PLAN_T[l].tags["Renfo"], PLAN_T[l].tags["Prévention"]],
     });

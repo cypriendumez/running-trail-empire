@@ -230,9 +230,10 @@ Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyan
    de pacevo.fr restent dans l'appli (la barre finale de `server.url` n'a été vérifiée que dans
    le code de Capacitor).
 10. Tirer pour actualiser, clavier sur les formulaires, zones sûres en haut et en bas.
-11. Connexion, inscription et « mot de passe oublié » : le contrôle anti-robot (Cloudflare
-    Turnstile) s'affiche et laisse passer dans la fenêtre de l'appli. Sans lui, personne ne se
-    connecte, l'examinateur d'Apple non plus.
+11. Connexion, inscription, « mot de passe oublié » et changement de mot de passe : aucune case
+    Cloudflare ne s'affiche (22/12/2026 ; le site la garde) et la connexion aboutit. La case ne
+    revient qu'après un afflux de demandes (plafonds de `src/lib/auth/antiRobotAppli.ts`) : la
+    cocher doit alors laisser passer.
 12. Page des formules : le prix renvoyé par Apple est le plus gros chiffre de l'écran ;
     « Restaurer mes achats » et les liens vers les conditions et la confidentialité sont là ; un
     achat en bac à sable ouvre l'accès du compte connecté, et d'aucun autre. « Restaurer mes
@@ -253,6 +254,13 @@ Tout ce qui suit a été réglé en lisant le code de Capacitor, pas en le voyan
     accord, `planReady.ts` n'envoie rien), puis revenir aux Réglages, où la phrase a disparu. Une notification « plan prêt » arrive
     (appli fermée, puis appli ouverte), et la toucher ouvre le tableau de bord. Se déconnecter :
     la ligne disparaît et plus rien n'arrive.
+17. Course en direct (22/12/2026) : Enregistrer → Démarrer, verrouiller. L'écran verrouillé montre la
+    durée, la distance et l'allure, qui avancent ; sur un iPhone à Dynamic Island, la course y
+    figure aussi. Écran allumé, appli ouverte : une vibration au départ, à la pause et à chaque kilomètre
+    (iOS ne la joue sans doute pas écran verrouillé : ne jamais la promettre). Balayer la course :
+    elle disparaît sans arrêter l'enregistrement. Terminer la sortie : elle s'en va. Fermer
+    l'appli de force pendant une sortie : au bout de 2 minutes, l'écran verrouillé
+    affiche « Ouvre Pacevo » et le chrono se fige ; elle disparaît au lancement suivant.
 
 ## Limites connues
 

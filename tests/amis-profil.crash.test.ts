@@ -166,7 +166,8 @@ test("pannes et réglage : jamais de faux « Suivre », de faux vide ni d'interr
   assert.match(codeNu("src/components/social/ProfilAthlete.tsx"), /\) : activites === null \? \(\s*<p[^>]*>\{d\.indispo\}/, "l'écran ne dit plus la panne des activités");
   assert.match(codeNu("src/components/social/AjouterAmis.tsx"), /if \(!r\.ok\) \{ setPanne\(true\); return; \}\s*const j = await r\.json\(\);\s*setDemandes/, "des demandes illisibles passent pour « aucune demande »");
   const reglages = codeNu("src/components/settings/SettingsView.tsx");
-  assert.match(reglages, /saveSettings\(\{ \[k\]: val \}, lt\("saved"\)\)\.then\(\(ok\) => \{ if \(!ok\) setter\(!val\); \}\)/, "l'interrupteur reste allumé quand le serveur refuse");
+  // Les interrupteurs de confidentialité ont quitté SettingsView ; le retour en arrière vit là où ils sont (22/12/2026).
+  assert.match(codeNu("src/components/settings/ControlesConfidentialite.tsx"), /if \(await enregistrer\(patch\)\) \{[^}]*\}\s*else \{ poser\(avant\);/, "l'interrupteur reste allumé quand le serveur refuse");
   // Profil n'écrit plus is_private du tout : un seul écrivain, l'onglet Confidentialité.
   const profil = codeNu("src/components/profile/ProfileSettings.tsx");
   assert.doesNotMatch(profil, /is_private: form\.is_private|comptePrive: form|update\(\{ is_private/, "Profil écrit de nouveau is_private (deux interrupteurs pour un réglage)");

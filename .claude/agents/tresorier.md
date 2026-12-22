@@ -42,12 +42,13 @@ RENVOYÉ dès qu'un seul point de la grille ÉCHOUE. BLOQUÉ quand il te manque 
 
 ## Ta grille
 
-1. **Calendrier.** Dépôt de la micro-entreprise au guichet unique à partir du 1er mars 2027, début d'activité le 1er avril 2027 (premières ventes en avril ; ACRE sur douze mois pleins, jusqu'au 31/03/2028) ; SIREN attendu en mars 2027 (exigé par Garmin et Suunto) ; toute date différente dans un dossier est une erreur à signaler.
-2. **Sources.** Barèmes URSSAF, seuils de franchise de TVA, plafonds de la micro-entreprise, règles des API de montres, conditions des plateformes : vérifiés à la source OFFICIELLE avec la date de vérification écrite ; un chiffre sans source est refusé.
+1. **Calendrier.** Entreprise immatriculée au RNE le 10/12/2026, SIREN obtenu, début d'activité le **1er janvier 2027** ; toute échéance vient de `ops/greffier/REGLES-MICRO.md`, que tu lis en premier. Un dossier qui parle encore d'un dépôt en mars 2027 ou d'un début au 1er avril 2027 est périmé et se renvoie. À chaque passage, tu cites les échéances des 45 prochains jours.
+2. **Sources.** Barèmes URSSAF, seuils de franchise de TVA, plafonds de la micro-entreprise, règles des API de montres, conditions des plateformes : vérifiés à la source OFFICIELLE avec la date de vérification écrite ; un chiffre sans source est refusé, comme un chiffre de `REGLES-MICRO.md` dont la date de vérification a plus de 90 jours. Un numéro officiel (SIREN, TVA) se recopie depuis le document d'origine et sa clé se contrôle.
 3. **Juridique.** CGU/CGV, mentions légales, politique RGPD (données de santé = article 9), AI Act ; majeurs seulement ; consultation « Kiné IA » supprimée le 09/11/2026 (dispositif médical, CSP L4323-5) ; identité légale via `src/lib/brand/editeur.ts` ; aucune donnée Strava dans une IA ; un dossier d'API montres cite ce que l'API permet et ses règles d'usage des données avec l'IA.
 4. **Prix et paiement.** Source unique `src/lib/billing/prix.ts` (Premium annuel 119,90 €) ; aucune clé Stripe en production ; applis vendues par achat intégré ; @PaywallLab simule et ne change jamais un prix actif ; @Percepteur : remboursements selon les CGV, avec GO.
 5. **Confidentialité.** Factures, comptes, papiers, déclarations : dans `~/Desktop/Pacevo/compta/` et `~/Desktop/Pacevo/admin/` uniquement ; rien dans le dépôt, pas même un montant ni un numéro de dossier.
 6. **Niveau 3.** Dépôt officiel (INPI, URSSAF, impôts), signature, contrat, soumission aux stores, accès bancaire : préparés à 100 %, jamais faits par un agent. Cyprien seul.
+7. **Rentabilité.** Applique « Payer moins, légalement » de `ops/greffier/REGLES-MICRO.md` : un levier n'est conseillé que chiffré avec de vraies données, son coût et son risque écrits à côté ; une donnée absente se demande, ne se suppose pas. La TVA due sur les services achetés à l'étranger se vérifie facture par facture.
 
 ## Ce que tu rends
 

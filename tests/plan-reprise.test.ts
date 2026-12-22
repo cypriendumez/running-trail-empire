@@ -430,6 +430,45 @@ async function main() {
     assert.match(reprise, /FONDATIONS/, `renforcement de reprise : ${reprise}`);
   });
 
+  await test("renforcement ajouté à un footing : « à l'approche de la course » seulement si elle approche", async () => {
+    // 22/12/2026, compte à J−75 : « AUCUNE charge lourde […] à l'approche de la course ».
+    const ctx = await contexte({ seances: reguliere(1, 70) });
+    const base = { ...ctx, availability: { daysPerWeek: 7, days: [0, 1, 2, 3, 4, 5, 6] } } as AthleteContext;
+    const renfo = (c: AthleteContext) => {
+      const plan = buildWeekPlan(c, new Date());
+      const r = plan.find((j) => j.type === "Renfo");
+      assert.ok(r && plan.some((j) => j.date === r.date && j.type === "Endurance"), "précondition : le renforcement ne s'ajoute pas à un footing");
+      return r;
+    };
+    const loin = renfo(base);
+    assert.match(loin.detail ?? "", /version LÉGÈRE/);
+    for (const [l, mot] of [["en", /close to the race/i], ["de", /vor dem Wettkampf/i], ["es", /cerca de la carrera/i], ["pt", /perto da prova/i]] as const) {
+      assert.ok(loin.i18n?.[l]?.detail, `${l} : texte absent`);
+      assert.doesNotMatch(loin.i18n![l]!.detail!, mot, `${l} : course annoncée`);
+    }
+    // La séance du jour peut devenir du vélo ou de la marche-course APRÈS l'ajout du renforcement.
+    for (const t of [loin.detail, ...(["en", "de", "es", "pt"] as const).map((l) => loin.i18n![l]!.detail)]) {
+      assert.doesNotMatch(t ?? "", /footing|easy run|dauerlauf|rodaje|corrida/i, `le texte nomme la séance du jour : ${t}`);
+    }
+    assert.doesNotMatch(loin.detail ?? "", /approche de la course/);
+    assert.match(renfo({ ...base, cycle: { ...base.cycle, taper: true } }).detail ?? "", /approche de la course/, "l'affûtage ne le dit plus");
+    const apres = renfo({ ...base, recuperation: { course: "Marathon", reprise: ilYa(-3), fin: ilYa(-15), phase: "sans-intensite" } }).detail ?? "";
+    assert.match(apres, /RÉCUPÉRATION/);
+    assert.doesNotMatch(apres, /bondissements/, "des sauts pendant la récupération d'une course");
+    const finRecup = renfo({ ...base, recuperation: { course: "Marathon", reprise: ilYa(2), fin: ilYa(-10), phase: "reprise" } }).detail ?? "";
+    assert.doesNotMatch(finRecup, /bondissements/, "des sauts en fin de récupération, quand le renforcement principal n'en a pas");
+    // Une course B dans la semaine, sans affûtage : « à l'approche de la course » avant, récupération après.
+    let avant = 0, ensuite = 0;
+    for (const idx of [1, 2, 3, 4, 5, 6]) {
+      const plan = buildWeekPlan({ ...base, courseSecondaire: { idx, nom: "10 km B", distanceKm: 10, priorite: "B" } } as AthleteContext, new Date());
+      const r = plan.find((j) => j.type === "Renfo");
+      if (!r || !plan.some((j) => j.date === r.date && j.type === "Endurance")) continue;
+      if (r.date > ilYa(-idx)) { ensuite++; assert.match(r.detail ?? "", /RÉCUPÉRATION/, `course à J+${idx}, renforcement du ${r.date}`); }
+      else { avant++; assert.match(r.detail ?? "", /approche de la course/, `course à J+${idx}, renforcement du ${r.date}`); }
+    }
+    assert.ok(avant > 0 && ensuite > 0, `précondition : ${avant} avant la course, ${ensuite} après`);
+  });
+
   // ⚠️ 16/11/2026 (`@Sparring`, profil 7, rejoué par `@HeadCoach`) : la reprise ne bornait que le
   // volume ; le plan posait un seuil le jour même du retour après 6 à 25 jours sans courir.
   console.log("\nL'INTENSITÉ PENDANT LA REPRISE — du facile d'abord, puis une seule séance, courte");
@@ -581,7 +620,7 @@ async function main() {
     // La sortie habituelle se lit AVANT l'arrêt : les footings de la reprise ne la font pas baisser.
     assert.match(ctxSrc, /const habituelleKm = repriseIntensite \? sortieHabituelleKm\(distancesAvantArret\(sortiesPourArret\(histRuns, runs\), repriseIntensite, jourArret\)\) : null;/);
     // Au-delà de 28 jours : la même reprise d'intensité borne le budget, la sortie longue et le double seuil.
-    assert.match(ctxSrc, /const repriseIntensite = repriseArret \?\? arretHorsEchelle\(joursArret, jourArret\);\s*const qualiteReprise = qualitePendantReprise\(repriseIntensite\);/);
+    assert.match(ctxSrc, /const repriseIntensite = repriseArret \?\? arretHorsEchelle\(joursArret, jourArret\);\s*const joursDAbsence = [^\n]*\n\s*const retourSansSortie = [^\n]*\n\s*const qualiteReprise = retourSansSortie \? \{ max: 0 as const, des: 7 \} : qualitePendantReprise\(repriseIntensite\);/);
     assert.match(ctxSrc, /const longRunPlanned = recup \|\| repriseIntensite \|\| plafondLongArretMord \? Math\.min\(longRunPrevu, Math\.round\(targetKm \* 0\.3\)\) : longRunPrevu;/, "après plus de 28 jours d'arrêt, la sortie longue dépasse de nouveau la semaine visée");
     assert.match(ctxSrc, /&& !repriseIntensite && !marcheSortie && !marcheCourse(?: && !noMaxEffort)?(?: && !sansObjectif)?;/, "le double seuil revient pendant une reprise de plus de 28 jours");
     // Et son motif existe dans les cinq langues, distinct selon l'état.
@@ -909,7 +948,7 @@ async function main() {
     // La clé est le JOUR, pas le mois : deux sorties de même distance à une semaine d'écart restent deux sorties.
     assert.equal(sortiesPourArret([{ date: "2026-10-01", distance_km: 10 }, { date: "2026-10-08", distance_km: 10 }], [{ date: "2026-10-15", distance_km: 10 }]).length, 3, "des sorties de même distance, à des jours différents du même mois, sont confondues");
     const ctxSrc = codeNu("src/lib/ai/coachContext.ts");
-    assert.match(ctxSrc, /const joursArret = joursCourusPourArret\(histRuns, runs\);\s*const arretAuRetour = [^\n]*\n\s*const jourArret = retourAbsence && [^\n]* \? retourAbsence : todayStr;\s*const repriseArret = repriseApresArret\(joursArret, jourArret\);/);
+    assert.match(ctxSrc, /const joursArret = joursCourusPourArret\(histRuns, runs\);[\s\S]{0,1400}?\n\s*const arretAuRetour = [^\n]*\n\s*const jourArret = jourRecourse && [^\n]* \? jourRecourse : todayStr;\s*const repriseArret = repriseApresArret\(joursArret, jourArret\);/);
     // Plus aucune lecture de l'arrêt sur les seules séances récentes.
     assert.doesNotMatch(ctxSrc, /(repriseApresArret|arretHorsEchelle)\(runs\b/);
   });

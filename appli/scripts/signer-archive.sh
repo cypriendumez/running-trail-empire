@@ -50,6 +50,23 @@ for cadre in Capacitor Cordova; do
     exit 1
   fi
 done
+# La course sur l'écran verrouillé (cible CourseEcran), et le droit iOS de l'afficher.
+EXTENSION="$APP/PlugIns/CourseEcran.appex"
+if [ ! -d "$EXTENSION" ]; then
+  echo "::error::CourseEcran.appex n'est pas dans l'appli : la course ne s'afficherait pas sur l'écran verrouillé."
+  exit 1
+fi
+if [ "$(plutil -extract NSSupportsLiveActivities raw "$APP/Info.plist")" != "true" ]; then
+  echo "::error::NSSupportsLiveActivities manque dans Info.plist : iOS refuserait la course en direct."
+  exit 1
+fi
+# App Store Connect refuse une extension dont la version diffère de celle de l'appli.
+for cle in CFBundleShortVersionString CFBundleVersion; do
+  if [ "$(plutil -extract "$cle" raw "$APP/Info.plist")" != "$(plutil -extract "$cle" raw "$EXTENSION/Info.plist")" ]; then
+    echo "::error::$cle diffère entre l'appli et CourseEcran.appex."
+    exit 1
+  fi
+done
 if [ ! -f "$APP/PrivacyInfo.xcprivacy" ]; then
   echo "::error::PrivacyInfo.xcprivacy n'est pas dans l'appli : il n'est plus dans la phase Resources du projet Xcode."
   exit 1
@@ -79,6 +96,8 @@ for code in "$APP"/Frameworks/*.framework "$APP"/Frameworks/*.dylib; do
   embarques=$((embarques + 1))
 done
 echo "Code embarqué signé : $embarques élément(s)"
+# L'extension « course en direct » : du code embarqué comme les cadres, signé avant l'appli.
+codesign --force --sign - --timestamp=none "$EXTENSION"
 codesign --force --sign - --timestamp=none --entitlements "$DROITS" "$APP"
 
 # ── Vérification ──
@@ -88,6 +107,10 @@ for code in "$APP"/Frameworks/*.framework "$APP"/Frameworks/*.dylib; do
     exit 1
   fi
 done
+if ! codesign --verify --strict "$EXTENSION"; then
+  echo "::error::CourseEcran.appex n'a pas de signature valable."
+  exit 1
+fi
 codesign --verify --deep --strict --verbose=2 "$APP"
 if ! codesign -d --entitlements - "$APP" 2>/dev/null | grep -q "aps-environment"; then
   echo "::error::L'archive n'a pas le droit aps-environment : les notifications ne marcheraient pas."

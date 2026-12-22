@@ -21,6 +21,7 @@ import { COMPARATEUR_ACTIF } from "@/lib/shop/comparateurActif";
 import { CHIFFRES_LANDING, chiffreAffiche } from "@/lib/brand/stats";
 // Les montants et le formatage viennent de `lib/billing/prix` — ils étaient
 // recopiés ici, dans /pricing, et une TROISIÈME fois (faux) dans les réglages.
+import { fonctionsVisibles, RANG_COMPARATEUR } from "@/lib/shop/fonctionsFormule";
 import { PRIX_AFFICHES as PRIX, euros, moisOfferts, MOIS_OFFERTS_MAX } from "@/lib/billing/prix";
 import { StoreBadges } from "@/components/layout/StoreBadges";
 import { OffreEtudiante } from "@/components/landing/OffreEtudiante";
@@ -74,7 +75,6 @@ const FEATURE_ICONS: LucideIcon[] = [Watch, Heart, Mountain, MapPin, ClipboardLi
 // pas ce qu'on a retiré ». La carte « Comparateur de chaussures » (rang 7, même rang dans
 // les 5 langues, et même libellé que la ligne du palier gratuit — tests/comparateur-masque)
 // promet le verdict « ce qui convient à ton kilométrage », qui vit dans la page éteinte.
-const RANG_COMPARATEUR = 7;
 
 // ── CHIFFRES DU BANDEAU — chacun est VÉRIFIABLE, aucun n'est décoratif ──────
 //  « 10k+ coureurs actifs », « 4,9 ★ de note moyenne » et « 98 % de satisfaction »
@@ -943,7 +943,7 @@ export default function LandingPage() {
                   </div>
                   <p className={`mt-4 text-sm ${vedette ? "text-white/70" : "text-zinc-500"}`}>{plan.pitch}</p>
                   <ul className="mt-6 flex-1 space-y-3">
-                    {plan.features.filter((f) => COMPARATEUR_ACTIF || f !== L.features.items[RANG_COMPARATEUR].title).map((f) => (
+                    {fonctionsVisibles(plan.features, L.features.items).map((f) => (
                       <li key={f} className={`flex items-start gap-2.5 text-sm ${vedette ? "text-white/75" : "text-zinc-600"}`}>
                         <Check className={`mt-0.5 h-4 w-4 flex-shrink-0 ${vedette ? "text-[#34d399]" : "text-[#059669]"}`} />
                         {f}

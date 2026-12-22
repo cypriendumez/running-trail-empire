@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Star, X } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { estAppliNative } from "@/lib/natif/appli";
 import { CLE_INVITE, doitAfficher, lireEtat, refuser, reporter } from "@/lib/avis/invite";
 
 /**
@@ -47,7 +48,9 @@ export function InviteAvis({ afficher }: { afficher: boolean }) {
   const [survol, setSurvol] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!afficher) return;
+    // ⚠️ JAMAIS DANS L'APPLI DES STORES (22/12/2026) : « we will disallow custom review prompts »
+    // (règle 5.6.1 d'Apple). Seule la fenêtre d'avis du système y est admise.
+    if (!afficher || estAppliNative()) return;
     let brut: string | null = null;
     try { brut = localStorage.getItem(CLE_INVITE); } catch { /* stockage refusé : on propose */ }
     if (!doitAfficher(lireEtat(brut))) return;

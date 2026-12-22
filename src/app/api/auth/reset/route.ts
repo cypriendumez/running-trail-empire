@@ -7,6 +7,7 @@ import { statutCompte } from "@/lib/auth/statutCompte";
 import { fournisseurDe, sansMotDePasse, statutDepuisUtilisateur } from "@/lib/auth/statut";
 import { autoriserPartage, cleParAdresse, ipDe } from "@/lib/auth/limiteur";
 import { controlerCaptcha } from "@/lib/auth/turnstile";
+import { dispenseAppli } from "@/lib/auth/antiRobotAppli";
 
 /**
  * L'E-MAIL DE RÉINITIALISATION, ENVOYÉ PAR NOUS.
@@ -43,6 +44,8 @@ export async function POST(req: Request) {
   // CAPTCHA l'appel `generateLink` fait avec la clé d'administration. Et AVANT le compteur par
   // adresse (relecture du 08/11/2026) : sinon un robot sans jeton épuisait le quota de l'adresse
   // d'un tiers avant d'être refusé, et privait la personne de son lien pendant 10 minutes.
+  // L'appli des stores n'affiche pas la case : comptée à part, puis ramenée au contrôle normal.
+  if (!(await dispenseAppli(req, captcha, limiteurAdmin, "reset")))
   if ((await controlerCaptcha(captcha, ipDe(req), "/api/auth/reset")) === "refuse") {
     return NextResponse.json({ ok: false, error: "captcha_refuse" }, { status: 400 });
   }

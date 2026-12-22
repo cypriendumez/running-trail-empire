@@ -328,10 +328,23 @@ export async function sendPlanReadyEmail(
   const prenomProfil = String(p.full_name ?? "").trim().split(/\s+/)[0];
   await envoyerPush(opts.userId, {
     title: mail.subject,
-    body: prenomProfil ? `${prenomProfil}, ta séance du jour t'attend.` : "Ta séance du jour t'attend.",
+    body: corpsPlanPret(lang, prenomProfil),
     url: `${appUrl}/dashboard`,
     tag: "plan-pret",
   }).catch((e: unknown) => journaliserEchecUneFois(admin, { source: "plan-pret", userId: opts.userId, url: "lib/notify/planReady", message: `Notification « plan prêt » non envoyée : ${causeStable(e)}` }));
 
   return r.ok ? { sent: true } : { sent: false, skipped: r.erreur };
+}
+
+/** Le corps de la notification, dans la langue du coureur (il partait en français à tous, 22/12/2026). */
+export function corpsPlanPret(lang: string, prenom: string): string {
+  const T: Record<string, [string, string]> = {
+    fr: ["Ta séance du jour t'attend.", "ta séance du jour t'attend."],
+    en: ["Today's session is waiting for you.", "today's session is waiting for you."],
+    de: ["Deine heutige Einheit wartet auf dich.", "deine heutige Einheit wartet auf dich."],
+    es: ["Tu sesión de hoy te espera.", "tu sesión de hoy te espera."],
+    pt: ["O teu treino de hoje espera por ti.", "o teu treino de hoje espera por ti."],
+  };
+  const [seul, suite] = T[lang] ?? T.fr;
+  return prenom ? `${prenom}, ${suite}` : seul;
 }

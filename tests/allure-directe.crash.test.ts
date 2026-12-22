@@ -141,7 +141,7 @@ test("la position est SUIVIE avant le départ, s'arrête page cachée, reprend, 
 
 test("l'écran Enregistrer : suivi branché, aucune distance simulée, allure moyennée, tracé horodaté envoyé", () => {
   const s = codeNu("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(s, /if \(!suiviAvantDepart \|\|[^\n]*\n\s*return suivreLocalisation\(navigator\.geolocation, document,/);
+  assert.match(s, /geoloc = suiviAvantDepart \? localisateur\(\) : undefined;\s*if \(!geoloc\) return;\s*return suivreLocalisation\(geoloc, document,/);
   assert.match(s, /suiviAvantDepart = ordinateur === false && phase !== "running" && \(geo === "ok" \|\| geo === "introuvable"\)/);
   assert.ok(!/"sim"/.test(s), "le mode démo est revenu : des kilomètres inventés");
   assert.equal([...s.matchAll(/processProgress\(/g)].length, 2, "la distance avance ailleurs que sur un point GPS");

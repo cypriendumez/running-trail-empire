@@ -435,7 +435,8 @@ export function LeaguesHub({
                   const fait = palier?.actions.lignes.find((l) => l.cle === cle)?.n ?? 0;
                   const plein = fait >= b.max;
                   return (
-                    <Link key={cle} href={href}
+                    // Des points contre un avis : pas dans l'appli des stores (règles 3.2.2 et 5.6.3, 22/12/2026).
+                    <Link key={cle} href={href} data-hors-appli={cle === "avisAppli" ? "" : undefined}
                       className={`group flex items-center gap-3 rounded-2xl border p-3 transition ${plein ? "border-emerald-200 bg-emerald-50/50" : "border-zinc-200 bg-white hover:border-zinc-300"}`}>
                       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${plein ? "bg-emerald-100 text-emerald-700" : "bg-zinc-100 text-zinc-600"}`}><I className="h-4 w-4" /></span>
                       <div className="min-w-0 flex-1">

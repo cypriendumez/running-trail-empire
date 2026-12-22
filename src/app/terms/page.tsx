@@ -6,5 +6,5 @@ export const generateMetadata = metaPublique("terms", "/terms");
 
 // Page PUBLIQUE (CGU + conditions d'abonnement). ⚠️ Adapte les montants/durées (dans legalI18n.ts) à ton offre réelle.
 export default function TermsPage() {
-  return <LegalContent page="terms" date="18/12/2026" />;
+  return <LegalContent page="terms" date="22/12/2026" />;
 }

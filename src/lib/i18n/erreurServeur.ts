@@ -27,7 +27,7 @@ export type CodeErreur =
 
 export const CODES_ERREUR: Record<Lang, Record<CodeErreur, string>> = {
   fr: {
-    absence_ordre: "La fin de l'absence doit tomber après son début.", absence_longue: "Une absence dure 90 jours au plus.", absence_chevauche: "Tu as déjà une absence sur ces dates : annule-la d'abord.",
+    absence_ordre: "La fin de l'absence doit tomber après son début.", absence_longue: "Une absence dure 90 jours au plus.", absence_chevauche: "Tu as déjà une absence sur ces dates : modifie tes dates, ou annule d'abord l'autre absence.",
     montre_requise: "Connecte ta montre (intervals.icu) pour voir le détail de cette séance.", introuvable: "Séance introuvable.",
     trop_lourd: "Fichier trop lourd (max {max} Mo).",
     rien_efface: "Suppression impossible pour l'instant : rien n'a été effacé, ton compte est intact. Réessaie dans un instant, ou écris-nous.", en_partie: "Suppression interrompue avant la fin : ton compte existe encore, mais ta photo, tes pièces jointes ou ton inscription à la lettre ont pu être déjà effacées. Réessaie pour terminer, ou écris-nous.", en_partie_resilie: "Suppression interrompue avant la fin : ton compte existe encore, mais ta photo, tes pièces jointes ou ton inscription à la lettre ont pu être déjà effacées. Réessaie pour terminer, ou écris-nous. Ton abonnement est déjà résilié : tu ne seras plus prélevé.", note_vide: "La note est vide.", format: "Format de fichier non accepté.",
@@ -38,7 +38,7 @@ export const CODES_ERREUR: Record<Lang, Record<CodeErreur, string>> = {
     date_passee: "Cette date est déjà passée.", date_lointaine: "Date trop lointaine.", temps_invalide: "Temps visé invalide (hh:mm:ss).",
   },
   en: {
-    absence_ordre: "The end of the absence must come after its start.", absence_longue: "An absence can last 90 days at most.", absence_chevauche: "You already have an absence on these dates: cancel it first.",
+    absence_ordre: "The end of the absence must come after its start.", absence_longue: "An absence can last 90 days at most.", absence_chevauche: "You already have an absence on these dates: change your dates, or cancel the other absence first.",
     montre_requise: "Connect your watch (intervals.icu) to see the details of this session.", introuvable: "Session not found.",
     trop_lourd: "File too large (max {max} MB).",
     rien_efface: "Deletion isn't possible right now: nothing has been erased, your account is intact. Try again in a moment, or write to us.", en_partie: "Deletion stopped before the end: your account still exists, but your photo, your attachments or your newsletter subscription may already have been erased. Try again to finish, or write to us.", en_partie_resilie: "Deletion stopped before the end: your account still exists, but your photo, your attachments or your newsletter subscription may already have been erased. Try again to finish, or write to us. Your subscription is already cancelled: you won't be charged again.", note_vide: "The note is empty.", format: "File format not accepted.",
@@ -49,7 +49,7 @@ export const CODES_ERREUR: Record<Lang, Record<CodeErreur, string>> = {
     date_passee: "This date has already passed.", date_lointaine: "Date too far ahead.", temps_invalide: "Invalid target time (hh:mm:ss).",
   },
   de: {
-    absence_ordre: "Das Ende der Abwesenheit muss nach ihrem Beginn liegen.", absence_longue: "Eine Abwesenheit dauert höchstens 90 Tage.", absence_chevauche: "Du hast an diesen Tagen schon eine Abwesenheit: Lösche sie zuerst.",
+    absence_ordre: "Das Ende der Abwesenheit muss nach ihrem Beginn liegen.", absence_longue: "Eine Abwesenheit dauert höchstens 90 Tage.", absence_chevauche: "Du hast an diesen Tagen schon eine Abwesenheit: Ändere deine Daten oder lösche zuerst die andere Abwesenheit.",
     montre_requise: "Verbinde deine Uhr (intervals.icu), um die Details dieser Einheit zu sehen.", introuvable: "Einheit nicht gefunden.",
     trop_lourd: "Datei zu groß (max. {max} MB).",
     rien_efface: "Löschen gerade nicht möglich: Nichts wurde gelöscht, dein Konto ist unverändert. Versuch es gleich noch einmal oder schreib uns.", en_partie: "Löschen vor dem Ende abgebrochen: Dein Konto besteht noch, aber dein Foto, deine Anhänge oder dein Newsletter-Abo können schon gelöscht sein. Versuch es erneut, um es abzuschließen, oder schreib uns.", en_partie_resilie: "Löschen vor dem Ende abgebrochen: Dein Konto besteht noch, aber dein Foto, deine Anhänge oder dein Newsletter-Abo können schon gelöscht sein. Versuch es erneut, um es abzuschließen, oder schreib uns. Dein Abo ist bereits gekündigt: Es wird nichts mehr abgebucht.", note_vide: "Die Notiz ist leer.", format: "Dateiformat nicht akzeptiert.",
@@ -60,7 +60,7 @@ export const CODES_ERREUR: Record<Lang, Record<CodeErreur, string>> = {
     date_passee: "Dieses Datum liegt schon in der Vergangenheit.", date_lointaine: "Datum zu weit in der Zukunft.", temps_invalide: "Ungültige Zielzeit (hh:mm:ss).",
   },
   es: {
-    absence_ordre: "El final de la ausencia debe ser posterior a su inicio.", absence_longue: "Una ausencia dura 90 días como máximo.", absence_chevauche: "Ya tienes una ausencia en esas fechas: anúlala primero.",
+    absence_ordre: "El final de la ausencia debe ser posterior a su inicio.", absence_longue: "Una ausencia dura 90 días como máximo.", absence_chevauche: "Ya tienes una ausencia en esas fechas: cambia tus fechas o anula antes la otra ausencia.",
     montre_requise: "Conecta tu reloj (intervals.icu) para ver el detalle de esta sesión.", introuvable: "Sesión no encontrada.",
     trop_lourd: "Archivo demasiado grande (máx. {max} MB).",
     rien_efface: "No se puede eliminar ahora: no se ha borrado nada, tu cuenta está intacta. Inténtalo de nuevo en un momento o escríbenos.", en_partie: "Eliminación interrumpida antes del final: tu cuenta sigue existiendo, pero tu foto, tus adjuntos o tu suscripción a la newsletter pueden haberse borrado ya. Inténtalo de nuevo para terminar o escríbenos.", en_partie_resilie: "Eliminación interrumpida antes del final: tu cuenta sigue existiendo, pero tu foto, tus adjuntos o tu suscripción a la newsletter pueden haberse borrado ya. Inténtalo de nuevo para terminar o escríbenos. Tu suscripción ya está cancelada: no se te cobrará más.", note_vide: "La nota está vacía.", format: "Formato de archivo no aceptado.",
@@ -71,7 +71,7 @@ export const CODES_ERREUR: Record<Lang, Record<CodeErreur, string>> = {
     date_passee: "Esta fecha ya ha pasado.", date_lointaine: "Fecha demasiado lejana.", temps_invalide: "Tiempo objetivo no válido (hh:mm:ss).",
   },
   pt: {
-    absence_ordre: "O fim da ausência tem de ser depois do início.", absence_longue: "Uma ausência dura 90 dias no máximo.", absence_chevauche: "Já tens uma ausência nessas datas: anula-a primeiro.",
+    absence_ordre: "O fim da ausência tem de ser depois do início.", absence_longue: "Uma ausência dura 90 dias no máximo.", absence_chevauche: "Já tens uma ausência nessas datas: muda as tuas datas ou anula primeiro a outra ausência.",
     montre_requise: "Liga o teu relógio (intervals.icu) para ver o detalhe desta sessão.", introuvable: "Sessão não encontrada.",
     trop_lourd: "Ficheiro demasiado grande (máx. {max} MB).",
     rien_efface: "Não é possível apagar agora: nada foi apagado, a tua conta está intacta. Tenta de novo daqui a pouco ou escreve-nos.", en_partie: "Eliminação interrompida antes do fim: a tua conta ainda existe, mas a tua foto, os teus anexos ou a tua subscrição da newsletter podem já ter sido apagados. Tenta de novo para terminar ou escreve-nos.", en_partie_resilie: "Eliminação interrompida antes do fim: a tua conta ainda existe, mas a tua foto, os teus anexos ou a tua subscrição da newsletter podem já ter sido apagados. Tenta de novo para terminar ou escreve-nos. A tua subscrição já está cancelada: não voltarás a ser cobrado.", note_vide: "A nota está vazia.", format: "Formato de ficheiro não aceite.",

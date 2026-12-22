@@ -182,7 +182,8 @@ test("le plan déterministe n'est plus présenté comme un « coach IA »", () =
 test("aucun interrupteur « Conseils du coach » : la préférence coachTips ne commandait rien", () => {
   // Défaut du 17/12/2026 : l'interrupteur s'enregistrait mais aucun code ne lisait coachTips.
   const reglages = codeNu("src/components/settings/SettingsView.tsx");
-  assert.ok(/<ToggleRow\b/.test(reglages), "plus aucun ToggleRow : le test ne vise plus le bon écran");
+  // Les derniers interrupteurs sans effet sont partis le 22/12/2026 : on ancre sur la carte Notifications.
+  assert.match(reglages, /t\("set\.notif\.title"\)/, "la carte Notifications a disparu : le test ne vise plus le bon écran");
   assert.doesNotMatch(reglages, /coachTips/, "l'écran des réglages manipule de nouveau coachTips");
   assert.doesNotMatch(reglages, /"np\.coachD?"/, "la clé np.coach / np.coachD est revenue dans les réglages");
 });

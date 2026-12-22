@@ -12,7 +12,7 @@ une condition du lancement. Les conditions d'intervals.icu autorisent l'usage co
 
 ## Ce qu'il faut avant toute demande (bloquant partout)
 
-- [ ] **Entreprise immatriculée** : SIREN, raison sociale. Tous les programmes sont « professionnels ». Le début d'activité est prévu le 1er avril 2027 (dépôt au guichet à partir du 1er mars 2027) : la plupart des dossiers ne partent qu'après.
+- [x] **Entreprise immatriculée** le 10/12/2026 (SIREN obtenu), début d'activité le 1er janvier 2027. Tous les programmes sont « professionnels » : les dossiers peuvent maintenant se préparer.
 - [x] Adresse pro `contact@pacevo.fr` qui reçoit vraiment : redirigée vers Outlook et vers la boîte de `@Concierge`, prouvé le 08/11/2026.
 - [ ] Politique de confidentialité à jour qui nomme chaque marque comme source de données (`/confidentialite`, 5 langues).
 - [ ] Une page « comment Pacevo utilise vos données de montre » et une adresse de redirection OAuth par marque (`https://pacevo.fr/api/<marque>/oauth/callback`).
@@ -30,6 +30,6 @@ une condition du lancement. Les conditions d'intervals.icu autorisent l'usage co
 
 ## Prochaines actions
 
-1. Cyprien : SIREN (dépôt le 1er mars 2027, début d'activité le 1er avril 2027) → débloque Garmin et Suunto.
+1. SIREN obtenu (10/12/2026) : Garmin et Suunto ne sont plus bloqués de ce côté. `@Greffier` prépare les deux dossiers, Cyprien les envoie et signe.
 2. `@Greffier` : préparer dans `~/Desktop/Pacevo/admin/` le dossier Polar AccessLink : résumé de l'accord de licence (https://www.polar.com/en/legal/polar-api-agreement), champs du formulaire, ce que l'API permet (lecture / envoi de séances). La création du client vaut acceptation de cet accord : Cyprien seul la fait (Niveau 3), après son GO.
 3. `@Greffier` : relire l'accord Strava en entier et écrire ce qui reste permis à Pacevo (afficher, partager) avant toute intégration.

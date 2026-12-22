@@ -111,7 +111,7 @@ const dures = (p: PlanDay[]) => p.filter((d) => /^(VMA|Seuil|Spécifique|Côtes)
     assert.match((await contexte(bloque(1, 2, 3, 4))).text, new RegExp(`VOLUME CIBLE de la semaine à venir : ~${(await contexte(bloque(1, 2, 3, 4))).volume.targetKm} km`));
     const src = code("src/lib/ai/autoCoach.ts");
     assert.match(src, /plannedQuality: [^\n]*ctx\.joursBloques\?\.length \? week\.filter/); assert.match(src, /longRunKm: ctx\.joursBloques\?\.length && !week\.some/);
-    assert.match(src, /if \(jourTest !== depuis\) \{\s*const v = await retirerSeancesCoachDesJours/);
+    assert.match(src, /of \[\[depuis, decaleJour\(jourTest, -1\)\], \[decaleJour\(jourTest, 1\), decaleJour\(jourTest, 7\)\]\]\) \{\s*if \(oldest > newest\) continue;\s*const v = await retirerSeancesCoachDesJours/);
   });
   await test("le test VMA ne tombe jamais un jour bloqué, même choisi", async () => {
     const c = await contexte(), p = plan(c);
