@@ -18,11 +18,11 @@ import { computeForme, socleDesSeances } from "@/lib/dashboard/forme";
 import { computeLoad, type SeanceCharge } from "@/lib/dashboard/charge";
 import { decaleJour } from "@/lib/streak/compute";
 import { computeHrZones } from "@/lib/dashboard/zones";
-import { computeWeeklyTrend } from "@/lib/dashboard/semaines";
+import { computeWeeklyTrend, volumeDemontre } from "@/lib/dashboard/semaines";
 import { ageJours, dansFenetre } from "@/lib/dashboard/fenetre";
 import { loadRisk, chargesQuotidiennes, predictRaceSec, raceProjection, fmtTime, fmtPaceSec } from "@/lib/running/fitness";
 import { vdotDeVma, preparationLongue, facteurSocle } from "@/lib/running/vdot";
-import { robustWeeklyKm, demonstratedWeeklyKm } from "@/lib/running/volume";
+import { robustWeeklyKm } from "@/lib/running/volume";
 import { isRun } from "@/lib/intervals/sport";
 import { cleanActivityName } from "@/lib/utils/activityName";
 import type { SourceVma } from "@/lib/dashboard/vmaAffichee";
@@ -135,7 +135,7 @@ function forme(d: DonneesFiche): Fiche {
     if (c.cle === "regularite") conseils.push(t.conseilRegularite);
   }
   if (!conseils.length) conseils.push(t.conseilEquilibre);
-  const nRuns = d.seances.filter((w) => isRun(w.sport) && dansFenetre(w.date, 42)).length;
+  const nRuns = d.seances.filter((w) => isRun(w.sport) && dansFenetre(w.date, 42, d.aujourdhui)).length;
   return {
     ...base,
     valeur: String(f.total), unite: "/100",
@@ -465,14 +465,17 @@ function volume(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.volume, L = d.lang;
   const base: Fiche = { cle: "volume", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi };
   const runs = d.seances.filter((w) => isRun(w.sport));
-  if (!runs.length) return { ...base, vide: T.commun.vide };
-  const maintenant = d.maintenant ?? Date.now();
-  // Mêmes définitions que la carte : semaine de calendrier, médiane 8 semaines, volume démontré.
-  const semaine = runs.filter((w) => dansFenetre(w.date, 7));
+  // L'historique long, comme le coach : 40 séances ne couvrent ni 8 semaines ni 6 mois. En panne, les séances récentes.
+  const longues = d.historique.filter((w) => isRun(w.sport));
+  const courses = longues.length ? longues : runs;
+  if (!courses.length) return { ...base, vide: T.commun.vide };
+  // Mêmes définitions que la carte, au jour de l'athlète : semaine de calendrier, médiane 8 semaines, volume démontré.
+  const midi = Date.parse(`${d.aujourdhui}T12:00:00Z`);
+  const semaine = courses.filter((w) => dansFenetre(w.date, 7, d.aujourdhui));
   const km = semaine.reduce((s, w) => s + (w.distance_km ?? 0), 0);
-  const ref = robustWeeklyKm(runs, maintenant - 7 * 86400000, 8);
-  const demontre = demonstratedWeeklyKm(runs.map((w) => ({ date: w.date, distance_km: w.distance_km ?? 0 })));
-  const tendance = computeWeeklyTrend(d.historique.length ? d.historique : d.seances, 12);
+  const ref = robustWeeklyKm(courses, midi - 7 * 86400000, 8);
+  const demontre = volumeDemontre(courses, d.aujourdhui);
+  const tendance = computeWeeklyTrend(courses, 12, d.aujourdhui);
   const diff = ref ? km - ref.km : null;
   const conseils = [t.conseilRampe, ...(ref && km > ref.km * 1.2 ? [t.conseilHausse] : [])];
   return {
@@ -502,7 +505,7 @@ function zones(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.zones, L = d.lang;
   const base: Fiche = { cle: "zones", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi,
     sources: ["Seiler S. — What is best practice for training intensity and duration distribution in endurance athletes? IJSPP, 2010.", "Stöggl T. & Sperlich B. — Polarized training has greater impact on key endurance variables, Frontiers in Physiology, 2014."] };
-  const z = computeHrZones(d.seances);
+  const z = computeHrZones(d.seances, d.aujourdhui);
   if (!(z.total > 0)) return { ...base, vide: T.commun.vide };
   const part = (s: number) => (s / z.total) * 100;
   const facile = Math.round(part(z.secs[0] + z.secs[1]));

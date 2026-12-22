@@ -6711,8 +6711,20 @@ test("le volume se compare à une médiane, et l'étiquette dit laquelle", () =>
   // et une moyenne est écrasée par une coupure : une semaine à 5 km faisait tomber la
   // référence de 70,7 à 58 km. `robustWeeklyKm` écarte les semaines non courues.
   // 06/11/2026 : ancrée sur le jour de l'athlète (plus l'horloge), toujours hors semaine en cours.
-  assert.match(src, /const volRef = robustWeeklyKm\(runs, Date\.parse\(`\$\{jour\}T12:00:00Z`\) - 7 \* 86400000, 8\)/,
+  assert.match(src, /const volRef = robustWeeklyKm\(coursesVolume, Date\.parse\(`\$\{jour\}T12:00:00Z`\) - 7 \* 86400000, 8\)/,
     "la référence de volume n'est plus la médiane robuste, hors semaine en cours");
+  // 22/12/2026 : sur dix semaines de séances, plus sur les 40 dernières ; en panne, ces 40-là.
+  assert.match(src, /const seancesVolume = volumeHistory\.length \? volumeHistory : workouts;/);
+  assert.match(src, /const coursesVolume = seancesVolume\.filter\(\(w\) => isRun\(w\.sport\)\);/);
+  // La carte et la fiche disent le même volume démontré, sur la même lecture, dont la panne est signalée.
+  assert.match(codeOf("src/app/dashboard/page.tsx"), /signalerLectures\("dashboard", user!\.id, \[[^;]*\["charge", chargeRes\]/, "la panne de la lecture du volume est muette");
+  assert.match(codeOf("src/app/dashboard/page.tsx"), /select\("date,tss,type,duration_seconds,sport,distance_km"\)/, "la lecture longue ne porte plus le sport ou la distance");
+  assert.match(codeOf("src/app/dashboard/page.tsx"), /volumeDemontreKm=\{volumeDemontre\(\(chargeRes\.data \?\? \[\]\) as SeanceKm\[\], streakToday\)\}/);
+  assert.match(codeOf("src/lib/indicateurs/fiches.ts"), /volumeDemontre\(courses, d\.aujourdhui\)/);
+  // La fiche compte au jour de l'athlète, comme l'accueil.
+  assert.match(codeOf("src/app/dashboard/indicateurs/[cle]/page.tsx"), /const jour = aujourdhui\(fuseauOuDefaut\(decodeURIComponent\(\(await cookies\(\)\)\.get\("pacevo_tz"\)\?\.value \?\? ""\)\)\);[\s\S]*chargerDonnees\(sb, user\.id, lang, jour\)/);
+  assert.match(src, /computeWeeklyTrend\(seancesVolume, 6, jour\)/, "les barres de la carte repassent par les 40 dernières séances");
+  assert.match(codeOf("src/app/dashboard/page.tsx"), /volumeHistory=\{volumePourLaCarte\(\(chargeRes\.data \?\? \[\]\) as SeanceKm\[\], streakToday\)\}/);
   // L'étiquette doit SUIVRE le calcul, sinon elle ment à nouveau.
   assert.match(src, /\{volumeDelta != null \? t\(volumeRefLabel\) :/,
     "l'étiquette du volume est redevenue fixe : elle ne décrit plus le calcul réellement fait");
@@ -6782,11 +6794,11 @@ test("la charge n'est plus amorcée à une forme supposée", () => {
   assert.match(src, /\n  let ctl = 0;\n  let atl = 0;/,
     "la charge repart d'une forme supposée : un tiers du chiffre affiché redevient inventé");
   // Et il lui faut de quoi converger : la requête longue est la moitié du correctif (un an, puis sans borne de date le 22/12/2026).
-  assert.match(page, /select\("date,tss,type,duration_seconds"\)\s*\.eq\("user_id", user!\.id\)\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/,
+  assert.match(page, /select\("date,tss,type,duration_seconds,sport,distance_km"\)\s*\.eq\("user_id", user!\.id\)\.order\("date", \{ ascending: false \}\)\.limit\(1000\)/,
     "la charge n'est plus alimentée sur les 1 000 dernières séances : le modèle n'a plus le temps de converger");
   assert.match(codeOf("src/components/dashboard/BentoDashboard.tsx"), /<TaperingWidget workouts=\{chargeHistory\}/,
     "la carte de charge relit la liste plafonnée à 40 activités");
-  assert.match(page, /chargeHistory=\{chargePourLaCarte\(chargeRes\.data \?\? \[\], streakToday\)\}/, "la carte ne reçoit plus la charge longue, ou la reçoit en entier");
+  assert.match(page, /chargeHistory=\{chargePourLaCarte\(chargeRes\.data \?\? \[\], streakToday\)\.map\(\(\{ date, tss, type, duration_seconds \}\) => \(\{ date, tss, type, duration_seconds \}\)\)\}/, "la carte ne reçoit plus la charge longue, ou la reçoit en entier");
 });
 
 test("une VFC périmée est datée, et ne décide plus de la forme du jour", () => {
@@ -6855,7 +6867,7 @@ test("aucun calcul du tableau de bord ne découpe le temps en millisecondes", ()
   // depuis le 30/10/2026, sur le jour civil de l'athlète fourni par le serveur (`jour`),
   // le même au rendu et à l'hydratation (tests/hydratation.test.ts).
   const bento = codeOf("src/components/dashboard/BentoDashboard.tsx");
-  assert.match(bento, /const weeklyKm = runs\s*\n\s*\.filter\(w => dansFenetre\(w\.date, 7, jour\)\)/,
+  assert.match(bento, /const weeklyKm = coursesVolume\s*\n\s*\.filter\(w => dansFenetre\(w\.date, 7, jour\)\)/,
     "le volume de la semaine n'est plus compté en jours de calendrier");
 });
 

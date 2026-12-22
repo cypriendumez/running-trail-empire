@@ -269,19 +269,22 @@ export function plafondReplieSurPlancher(r: Pick<RepriseArret, "arretJours" | "j
  * plus récent arrêt LONG dont la reprise court encore. Dix jours de pause au milieu d'une
  * reprise de douze semaines ne rendent pas son volume d'avant à un coureur. Le décompte de la
  * reprise part de la première sortie qui a suivi l'arrêt long, pause comprise.
+ *
+ * `margeJours` : le garder encore autant de jours APRÈS la fin de la reprise (`lib/coach/retourVolume`) ;
+ * `auDelaDe` : et compter aussi les arrêts plus courts, au-delà de ce nombre de jours.
  */
-export function repriseVolumeLongArret(joursCourus: readonly string[], aujourdhui: string): ArretVu | null {
+export function repriseVolumeLongArret(joursCourus: readonly string[], aujourdhui: string, margeJours = 0, auDelaDe = ARRET_MAX_JOURS): ArretVu | null {
   const jours = joursDistincts(joursCourus, aujourdhui);
   if (!jours.length) return null;
   const depuis = ecartJours(aujourdhui, jours[jours.length - 1]);
   if (depuis == null) return null;
   // Toujours à l'arrêt, depuis plus de 28 jours.
-  if (depuis - 1 > ARRET_MAX_JOURS) return { arretJours: depuis - 1, enCours: true, joursRepris: 0, depuisJours: depuis };
+  if (depuis - 1 > auDelaDe) return { arretJours: depuis - 1, enCours: true, joursRepris: 0, depuisJours: depuis };
   for (let i = jours.length - 1; i > 0; i--) {
     const ecart = ecartJours(jours[i], jours[i - 1]);
-    if (ecart == null || ecart - 1 <= ARRET_MAX_JOURS) continue;
+    if (ecart == null || ecart - 1 <= auDelaDe) continue;
     const joursRepris = ecartJours(aujourdhui, jours[i]) ?? Infinity;
-    if (joursRepris < dureeRepriseLongue(ecart - 1)) return { arretJours: ecart - 1, enCours: false, joursRepris };
+    if (joursRepris < dureeRepriseLongue(ecart - 1) + margeJours) return { arretJours: ecart - 1, enCours: false, joursRepris };
   }
   return null;
 }

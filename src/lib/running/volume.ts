@@ -166,6 +166,21 @@ export function longRunShare(goal: RaceGoal, raceKm: number | null): number {
   return 0.25;
 }
 
+/** Un footing ne dépasse pas cette part de la sortie longue : au-delà, ce serait une seconde sortie longue. */
+export const PART_FOOTING_DE_LA_LONGUE = 0.85;
+
+/**
+ * LA PART QU'IL FAUT À LA SORTIE LONGUE POUR QUE LA SEMAINE TIENNE dans `sorties` sorties.
+ *
+ * ⚠️ DÉFAUT RÉEL (22/12/2026). À 25 % de sortie longue et des footings bornés à 85 % d'elle, trois sorties ne portent que
+ * 68 % des kilomètres visés. La semaine suivante repartait de ce manque : un coureur à 30 km en trois sorties, sans
+ * douleur et plan suivi, tombait à 16 km en huit semaines. À cinq sorties et plus, 25 % suffisent.
+ */
+export function partLongueSelonSorties(sorties: number): number {
+  const n = Math.max(2, Math.floor(sorties));
+  return Math.max(0.25, 1 / (1 + PART_FOOTING_DE_LA_LONGUE * (n - 1)));
+}
+
 /**
  * Sortie longue de la semaine `i` d'un macro-plan : progression bornée des DEUX côtés.
  *

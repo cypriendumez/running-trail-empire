@@ -35,7 +35,7 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
   const [profil, seances, historique, vfc, sommeil, charge, base, obj, plan, serieSeances, seriePlan, serieRessentis, fcMaxVma, seancesVma] = await Promise.all([
     sb.from("profiles").select("resting_hr, garmin_vo2max, pace_curve").eq("id", userId).maybeSingle(),
     sb.from("workouts").select("*").eq("user_id", userId).order("date", { ascending: false }).limit(40),
-    sb.from("workouts").select("date, sport, distance_km").eq("user_id", userId).gte("date", decale(aujourdhui, -120)).order("date", { ascending: false }).limit(1000),
+    sb.from("workouts").select("date, sport, distance_km").eq("user_id", userId).gte("date", decale(aujourdhui, -190)).order("date", { ascending: false }).limit(1000),
     sb.from("hrv_data").select(COLONNES_VFC).eq("user_id", userId).order("date", { ascending: false }).limit(60),
     sb.from("sleep_data").select("date, sleep_score, total_sleep_min").eq("user_id", userId).order("date", { ascending: false }).limit(14),
     sb.from("workouts").select("date, tss, type, duration_seconds").eq("user_id", userId).order("date", { ascending: false }).limit(1000),

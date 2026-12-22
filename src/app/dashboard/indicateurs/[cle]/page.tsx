@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { langueDesTitres, TITRES_PAGES } from "@/lib/i18n/titresPages";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { normLang } from "@/lib/i18n/translations";
-import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
+import { aujourdhui, fuseauOuDefaut } from "@/lib/time/fuseau";
 import { estIndicateur } from "@/lib/indicateurs/types";
 import { ficheIndicateur, titresIndicateurs } from "@/lib/indicateurs/fiches";
 import { chargerDonnees } from "@/lib/indicateurs/donnees";
@@ -31,7 +32,9 @@ export default async function PageIndicateur({ params }: { params: Promise<{ cle
   if (!user) redirect("/login");
   const { data: profil } = await sb.from("profiles").select("preferred_language").eq("id", user.id).maybeSingle();
   const lang = normLang(String(profil?.preferred_language ?? "fr"));
-  const donnees = await chargerDonnees(sb, user.id, lang, aujourdhui(FUSEAU_DEFAUT));
+  // Le jour de l'ATHLÈTE, comme l'accueil : sinon la fiche et la carte comptent des semaines décalées d'un jour hors de France.
+  const jour = aujourdhui(fuseauOuDefaut(decodeURIComponent((await cookies()).get("pacevo_tz")?.value ?? "")));
+  const donnees = await chargerDonnees(sb, user.id, lang, jour);
   return (
     <FicheIndicateur fiche={ficheIndicateur(cle, donnees)} titres={titresIndicateurs(lang)} textes={TEXTES[lang].commun} lang={lang} pannes={donnees.pannes} />
   );

@@ -1479,7 +1479,9 @@ async function main() {
       plafonne.macroPlan.forEach((w, k) => {
         const ref = libre.macroPlan[k];
         assert.ok(w.quality.length <= ref.quality.length, `${nom}, semaine ${k + 1} (${w.phase}, ${w.volumeKm} km, sortie longue ${w.longRunKm} km) : ${w.quality.length} séance(s) de qualité, ${ref.quality.length} sans le plafond (sortie longue ${ref.longRunKm} km)`);
-        assert.ok(w.volumeKm <= ref.volumeKm && w.longRunKm <= ref.longRunKm, `${nom}, semaine ${k + 1} : volume ou sortie longue plus hauts que sans le plafond`);
+        // Le jumeau a un volume d'avant INCONNU : lui ne revient pas vers ce volume (`retourVolume`, 22/12/2026). Le coureur
+        // connu peut donc viser jusqu'à 10 % de plus que ses dernières semaines, sans une séance dure de plus (ci-dessus).
+        assert.ok(w.volumeKm <= Math.ceil(ref.volumeKm * 1.1) && w.longRunKm <= Math.ceil(ref.longRunKm * 1.1), `${nom}, semaine ${k + 1} : ${w.volumeKm}/${w.longRunKm} km pour ${ref.volumeKm}/${ref.longRunKm} sans le plafond`);
         // Le cas qui mordait : affûtage de même volume, sortie longue plus courte, et une place de plus à compter dessus.
         if (/Aff/.test(w.phase) && w.volumeKm === ref.volumeKm && Math.floor((w.volumeKm - w.longRunKm) / 11) > Math.max(1, Math.floor((ref.volumeKm - ref.longRunKm) / 11)) && ref.quality.length === 1) affutagesEprouves++;
       });
@@ -1925,7 +1927,9 @@ async function main() {
     const footings = (ctx: AthleteContext) => planDe(ctx).filter((d) => /^(Endurance|R[ée]cup)$/i.test(d.type));
     const FIN = { fr: /; footings seulement cette semaine$/, en: /; easy runs only this week$/, de: /; diese Woche nur lockere Läufe$/, es: /; solo rodajes suaves esta semana$/, pt: /; só corridas fáceis esta semana$/ } as const;
     for (const [nom, km, cible, texte] of [
-      ["20 km par semaine", 20 / 6, [12, 12], /^reprise après 20 jours sans courir : deux footings courts cette semaine, le minimum d'une semaine de reprise — /],
+      // 15 km, plus 20 (22/12/2026) : après 20 jours d'arrêt, 75 % se comptent sur l'habitude d'AVANT l'arrêt, soit 15 km visés pour
+      // une coureuse à 20 km, au-dessus du plancher de deux footings.
+      ["15 km par semaine", 15 / 6, [12, 12], /^reprise après 20 jours sans courir : deux footings courts cette semaine, le minimum d'une semaine de reprise — /],
       ["11 km par semaine", 11 / 6, [9, 11], /^reprise après 20 jours sans courir : ton volume habituel est déjà petit, il n'est pas réduit cette semaine — /],
     ] as const) {
       const seances = scene(km);
@@ -1968,6 +1972,10 @@ async function main() {
         }
       }
     }
+    // 20 KM PAR SEMAINE, juste au-dessus du plancher depuis le 22/12/2026 : une séance dure au plus, jamais sans footing.
+    const vingt = await contexte({ seances: scene(20 / 6) });
+    assert.equal(vingt.volume.targetKm, 15, "20 km par semaine : 75 % de l'habitude d'avant l'arrêt");
+    assert.ok(planDe(vingt).filter((d) => DUR.test(d.type)).length <= 1 && footings(vingt).length >= 1, `20 km par semaine : ${planDe(vingt).map((d) => d.type).join(", ")}`);
     // PAS ENCORE REPRIS, au plancher : pas de « sortie longue » non plus, deux footings.
     const pasRepris = await contexte({ seances: avantArret(10 + 1, 56, 14 / 6) });
     assert.equal(pasRepris.volume.targetKm, 12, "précondition : la scène « pas encore repris » n'est pas au plancher");
@@ -2301,14 +2309,23 @@ async function main() {
     assert.ok(await sousHorloge(7, async () => Date !== DateAvant && Date.now() - DateAvant.now() > 6 * 86400000), "l'horloge du test n'a pas été décalée");
     assert.equal(Date, DateAvant, "l'horloge du test n'a pas été rétablie après un décalage de sept jours");
     let comparees = 0, normales = 0;
-    for (const pendant of [63, 65, 67, 69]) {
-      const m = await semaineDe(pendant, decalage);
-      const a = await semaineDe(pendant + 7, decalage);
-      assert.equal(a.allegee, false, `${pendant + 7}ᵉ jour, horloge décalée de ${decalage} jours : la semaine de comparaison est allégée`);
-      normales++;
-      for (const q of m.seances) for (const r of a.seances) if (q.type === r.type && gabarit(q.desc) === gabarit(r.desc) && Number.isFinite(dose(q.desc)) && Number.isFinite(dose(r.desc))) {
-        comparees++;
-        assert.ok(dose(q.desc) < dose(r.desc), `${pendant}ᵉ jour contre ${pendant + 7}ᵉ (horloge décalée de ${decalage} jours) : la séance de la marche de sortie (${q.desc.slice(0, 70)}) n'est pas plus courte que la séance normale (${r.desc.slice(0, 70)})`);
+    // Certaines semaines du calendrier ne donnent que des séances déjà au minimum : on avance alors d'une semaine (jamais
+    // allégée), jusqu'à une vraie comparaison.
+    for (const h of [decalage, decalage + 7, decalage + 14, decalage + 21]) {
+      if (comparees >= 2 || await allegeeAu(h)) continue;
+      normales = 0;
+      for (const pendant of [63, 65, 67, 69]) {
+        const m = await semaineDe(pendant, h);
+        const a = await semaineDe(pendant + 7, h);
+        assert.equal(a.allegee, false, `${pendant + 7}ᵉ jour, horloge décalée de ${h} jours : la semaine de comparaison est allégée`);
+        normales++;
+        for (const q of m.seances) for (const r of a.seances) if (q.type === r.type && gabarit(q.desc) === gabarit(r.desc) && Number.isFinite(dose(q.desc)) && Number.isFinite(dose(r.desc))) {
+          // Deux répétitions sont le minimum d'une allure de course (`repsAllureCourse`) : sous une dose normale de 2, rien n'est
+          // plus court. Les deux séances sont alors égales, jamais l'inverse (rouge les 12 et 13/01/2027 sans cette ligne).
+          if (dose(r.desc) === 2 && /\d\s*×/.test(r.desc) && dose(q.desc) === 2) continue;
+          comparees++;
+          assert.ok(dose(q.desc) < dose(r.desc), `${pendant}ᵉ jour contre ${pendant + 7}ᵉ (horloge décalée de ${h} jours) : la séance de la marche de sortie (${q.desc.slice(0, 70)}) n'est pas plus courte que la séance normale (${r.desc.slice(0, 70)})`);
+        }
       }
     }
     assert.equal(normales, 4);

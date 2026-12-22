@@ -22,7 +22,7 @@ import { computeDiscipline, statsVfc, isQualityWorkout, etatDuJour } from "../sr
 import { computeForme } from "../src/lib/dashboard/forme";
 import { loadRisk, chargesQuotidiennes } from "../src/lib/running/fitness";
 import { computeLoad } from "../src/lib/dashboard/charge";
-import { computeWeeklyTrend } from "../src/lib/dashboard/semaines";
+import { computeWeeklyTrend, volumeDemontre } from "../src/lib/dashboard/semaines";
 import { decaleJour } from "../src/lib/streak/compute";
 import type { Workout } from "../src/types";
 
@@ -136,6 +136,38 @@ test("le volume par semaine est celui de la carte (12 semaines, la dernière en 
   assert.equal(t.length, 12);
   assert.equal(t[11].isCurrent, true);
   assert.ok(t.reduce((a, s) => a + s.km, 0) > 0);
+});
+
+test("la fiche volume lit l'historique long : la même médiane avec ou sans vélo quotidien", () => {
+  const courses = Array.from({ length: 190 }, (_, i) => ({ ...seance(0, i < 28 ? 10 : 6), id: `r${i}`, date: jour(i), sport: "run" as const }));
+  const velo = courses.map((s) => ({ ...s, id: `v${s.id}`, sport: "bike" as const, distance_km: 30 }));
+  const melees = courses.flatMap((s, i) => [s, velo[i]]);
+  const f = (h: Workout[]) => ficheIndicateur("volume", donnees({ seances: h.slice(0, 40), historique: h })).composantes!.map((c) => c.valeur);
+  assert.deepEqual(f(melees), f(courses));
+  assert.equal(f(courses)[1], "42,0", "la médiane des huit semaines d'avant la semaine en cours");
+  // Le volume démontré de la fiche est celui que reçoit la carte, vélo compris ou non.
+  assert.equal(f(melees)[2], String(volumeDemontre(melees, AUJ)));
+  assert.equal(volumeDemontre(melees, AUJ), 70);
+  // Sans historique (panne), la fiche garde les séances récentes et reste remplie.
+  const enPanne = ficheIndicateur("volume", donnees({ seances: courses.slice(0, 40), historique: [] }));
+  assert.equal(enPanne.valeur, "70,0");
+  assert.ok(enPanne.composantes!.some((c) => c.libelle === TEXTES.fr.volume.mediane), "en panne, la médiane des séances récentes a disparu");
+  // Quarante sorties à vélo d'affilée ne vident pas la fiche : les courses sont dans l'historique.
+  assert.equal(ficheIndicateur("volume", donnees({ seances: velo.slice(0, 40), historique: courses })).valeur, "70,0");
+  // Le jour de la page, pas l'horloge : mêmes séances décalées de cent jours, même fiche (le test rougissait à minuit).
+  const ref = decaleJour(AUJ, -100), decalees = courses.map((s) => ({ ...s, date: decaleJour(s.date, -100) }));
+  assert.deepEqual(ficheIndicateur("volume", donnees({ aujourdhui: ref, seances: decalees.slice(0, 40), historique: decalees })).composantes!.map((c) => c.valeur), f(courses));
+  assert.match(readFileSync("src/lib/indicateurs/donnees.ts", "utf8"), /select\("date, sport, distance_km"\)[^\n]*decale\(aujourdhui, -190\)/, "l'historique ne couvre plus les six mois du volume démontré");
+});
+
+test("les fiches Forme et Zones comptent au jour de la page, pas de l'horloge", () => {
+  // Les mêmes séances reculées de cent jours, avec le jour de la page : mêmes nombres.
+  const recule = (w: Workout) => ({ ...w, date: decaleJour(w.date, -100) }), d = donnees(), ref = decaleJour(AUJ, -100);
+  const autre = donnees({ aujourdhui: ref, seances: d.seances.map(recule), historique: d.historique.map(recule), objectif: null });
+  const zones = ficheIndicateur("zones", autre);
+  assert.ok(!zones.vide, "les zones comptent depuis l'horloge : aucune séance dans la fenêtre");
+  assert.equal(zones.valeur, ficheIndicateur("zones", d).valeur);
+  assert.equal(ficheIndicateur("forme", autre).base, TEXTES.fr.commun.seances(16, 42), "le nombre de séances compte depuis l'horloge");
 });
 
 console.log("\nROBUSTESSE — jamais de NaN, jamais de zéro trompeur");
