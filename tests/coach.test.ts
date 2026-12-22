@@ -6786,6 +6786,7 @@ test("la charge n'est plus amorcée à une forme supposée", () => {
     "la charge n'est plus alimentée sur les 1 000 dernières séances : le modèle n'a plus le temps de converger");
   assert.match(codeOf("src/components/dashboard/BentoDashboard.tsx"), /<TaperingWidget workouts=\{chargeHistory\}/,
     "la carte de charge relit la liste plafonnée à 40 activités");
+  assert.match(page, /chargeHistory=\{chargePourLaCarte\(chargeRes\.data \?\? \[\], streakToday\)\}/, "la carte ne reçoit plus la charge longue, ou la reçoit en entier");
 });
 
 test("une VFC périmée est datée, et ne décide plus de la forme du jour", () => {

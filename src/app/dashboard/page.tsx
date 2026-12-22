@@ -23,6 +23,7 @@ import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { validerRecordDeclare, type RecordDeclare } from "@/lib/dashboard/records";
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { seancesSansRessenti } from "@/lib/dashboard/ressenti";
+import { chargePourLaCarte } from "@/lib/dashboard/charge";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
 import { accesDe, peut } from "@/lib/billing/access";
 import { estAdmin } from "@/lib/admin/acces";
@@ -211,7 +212,7 @@ export default async function DashboardPage() {
     profil: profileRes.data as Parameters<typeof vmaAffichee>[0]["profil"],
     fcMax: fcMaxVma, blessureAu: seancesVmaRes.blessureAu, blessureNonGuerieAu: seancesVmaRes.blessureNonGuerieAu,
   });
-  // Sur l'historique de charge d'UN AN (pas les 40 dernières séances) et au jour de
+  // Sur l'historique de charge des 1 000 dernières séances (pas les 40 dernières séances) et au jour de
   // l'athlète (pas celui de Paris) : la même série que la carte Charge & affûtage.
   const risk = loadRisk((chargeRes.data ?? []) as { date: string; type?: string | null; duration_seconds?: number | null; tss?: number | null }[], streakToday);
 
@@ -344,7 +345,7 @@ export default async function DashboardPage() {
       prWorkouts={prRes.data ?? []}
       premiereSeance={(premiereRes.data as { date?: string } | null)?.date ?? null}
       recordsDeclares={recordsDeclares}
-      chargeHistory={chargeRes.data ?? []}
+      chargeHistory={chargePourLaCarte(chargeRes.data ?? [], streakToday)}
       sleep={sleepRes.data ?? null}
       coachSession={coachSession}
       ressenti={ressenti}

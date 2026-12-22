@@ -432,7 +432,7 @@ function acwr(d: DonneesFiche): Fiche {
   const T = TEXTES[d.lang], t = T.acwr, L = d.lang;
   const base: Fiche = { cle: "acwr", titre: t.titre, mesure: t.mesure, valeur: "—", verdict: "", calcul: [], conseils: [], pourquoi: t.pourquoi,
     sources: ["Gabbett T. J. — The training–injury prevention paradox, Br J Sports Med, 2016.", "Nakaoka G. et al. — The Association Between the Acute:Chronic Workload Ratio and Running-Related Injuries in Dutch Runners, Sports Med, 2021.", "Toresdahl B. G. et al. — Training patterns associated with injury in New York City Marathon runners, Br J Sports Med, 2023.", "Schuster Brandt Frandsen J. et al. — How much running is too much?, Br J Sports Med, 2025.", "Foster C. — Monitoring training in athletes with reference to overtraining syndrome, Med Sci Sports Exerc, 1998."] };
-  // La lecture d'un an, celle de la carte : les 40 dernières séances coupaient la fenêtre d'un
+  // La lecture longue, celle de la carte : les 40 dernières séances coupaient la fenêtre d'un
   // coureur à deux séances par jour, et les jours manquants auraient passé pour un arrêt.
   const r = loadRisk(d.charge, d.aujourdhui);
   // Sans base chronique, pas de ratio ; AVEC base mais sans course depuis 7 jours, 0,00 est une

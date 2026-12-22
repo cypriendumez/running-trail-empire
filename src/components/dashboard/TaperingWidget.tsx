@@ -11,7 +11,7 @@ import { ecartJours } from "@/lib/streak/compute";
 import { niveauFraicheur, TSB_ALLEGE } from "@/lib/coach/seuilsCharge";
 
 interface TaperingWidgetProps {
-  /** Historique de charge sur un an, chargé par une requête dédiée. La liste
+  /** Historique de charge sur un an, plus la séance d'avant, chargé par une requête dédiée. La liste
    *  principale du tableau de bord est plafonnée à 40 activités : s'en servir ne
    *  laissait pas au modèle le temps de converger (voir `computeLoad`). */
   workouts: SeanceCharge[];

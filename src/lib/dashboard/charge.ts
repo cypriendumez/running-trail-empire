@@ -71,7 +71,7 @@ export function computeLoad(
     //    le compteur d'estimations, pas à la lecture.
     const brut = w.tss == null ? Number.NaN : Number(w.tss);
     const mesure = Number.isFinite(brut) && brut >= 0 ? brut : null;
-        tssMap[jour] = (tssMap[jour] ?? 0) + (mesure ?? estimateTSS(w));
+    tssMap[jour] = (tssMap[jour] ?? 0) + (mesure ?? estimateTSS(w));
     const age = ecartJours(jour, aujourdhui);
     if (Number.isFinite(age) && age >= 0) plusAncien = Math.max(plusAncien, age);
     if (mesure == null && !(age > 365)) estimees++; // au-delà d'un an, la séance ne pèse plus sur la courbe
@@ -95,6 +95,17 @@ export function computeLoad(
   }
 
   return { ctl, atl, tsb: ctl - atl, history, estimees, ratio: ratioDuCoach(tssMap, aujourdhui, plusAncien) };
+}
+
+/**
+ * Ce que la carte de l'accueil reçoit : un an de séances, plus LA dernière d'avant, qui suffit à dire l'arrêt (la
+ * courbe s'arrête à un an, l'amorce à 180 jours). Les 1 000 lignes partaient sinon au navigateur à chaque visite.
+ * Attend les séances de la plus récente à la plus ancienne.
+ */
+export function chargePourLaCarte<S extends { date: string }>(seances: S[], aujourdhui: string): S[] {
+  const debut = decaleJour(aujourdhui, -365);
+  const i = seances.findIndex((s) => String(s.date).slice(0, 10) < debut);
+  return i < 0 ? seances : seances.slice(0, i + 1);
 }
 
 /** `tsb` : la fraîcheur vue par le coach. `eleve` : ratio au-dessus de son seuil. `fiable` : assez de journées actives pour l'annoncer comme un constat. */

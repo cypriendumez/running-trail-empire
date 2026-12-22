@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildAthleteContext, type LectureContexte } from "../src/lib/ai/coachContext";
-import { computeLoad } from "../src/lib/dashboard/charge";
+import { chargePourLaCarte, computeLoad } from "../src/lib/dashboard/charge";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 
 let ok = 0, ko = 0;
@@ -127,6 +127,10 @@ async function main() {
       // La page Charge lit les mêmes séances et dit la même chose.
       const page = computeLoad(activites(parJour) as never, JOUR).ratio;
       assert.ok(Math.abs(page.tsb - r.tsb) <= 0.51 && Math.abs(page.valeur - r.ratio) <= 0.051, `${arret} j d'arrêt : la page dit ${page.tsb} / ${page.valeur}, le coach ${r.tsb} / ${r.ratio}`);
+      // La carte de l'accueil reçoit moins de lignes, pour les mêmes chiffres.
+      const toutes = activites(parJour), recues = chargePourLaCarte(toutes, JOUR);
+      assert.deepEqual(computeLoad(recues as never, JOUR), computeLoad(toutes as never, JOUR));
+      assert.ok(recues.length < toutes.length && recues.filter((s) => s.date < ilYa(365)).length === 1, `${recues.length} lignes sur ${toutes.length}`);
     }
   });
 
