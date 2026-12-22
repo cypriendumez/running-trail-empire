@@ -6711,8 +6711,12 @@ test("le volume se compare à une médiane, et l'étiquette dit laquelle", () =>
   // et une moyenne est écrasée par une coupure : une semaine à 5 km faisait tomber la
   // référence de 70,7 à 58 km. `robustWeeklyKm` écarte les semaines non courues.
   // 06/11/2026 : ancrée sur le jour de l'athlète (plus l'horloge), toujours hors semaine en cours.
-  assert.match(src, /const volRef = robustWeeklyKm\(runs, Date\.parse\(`\$\{jour\}T12:00:00Z`\) - 7 \* 86400000, 8\)/,
+  assert.match(src, /const volRef = robustWeeklyKm\(seancesVolume\.filter\(\(w\) => isRun\(w\.sport\)\), Date\.parse\(`\$\{jour\}T12:00:00Z`\) - 7 \* 86400000, 8\)/,
     "la référence de volume n'est plus la médiane robuste, hors semaine en cours");
+  // 22/12/2026 : sur dix semaines de séances, plus sur les 40 dernières ; en panne, ces 40-là.
+  assert.match(src, /const seancesVolume = volumeHistory\.length \? volumeHistory : workouts;/);
+  assert.match(src, /computeWeeklyTrend\(seancesVolume, 6, jour\)/, "les barres de la carte repassent par les 40 dernières séances");
+  assert.match(codeOf("src/app/dashboard/page.tsx"), /volumeHistory=\{volumePourLaCarte\(\(streakWkRes\.data \?\? \[\]\) as SeanceKm\[\], streakToday\)\}/);
   // L'étiquette doit SUIVRE le calcul, sinon elle ment à nouveau.
   assert.match(src, /\{volumeDelta != null \? t\(volumeRefLabel\) :/,
     "l'étiquette du volume est redevenue fixe : elle ne décrit plus le calcul réellement fait");

@@ -777,11 +777,6 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // montagne, d'où une sortie longue de 33 km proposée pour un objectif 10 km).
   // La CHARGE, elle, continue de tout prendre en compte : une randonnée fatigue.
   const runs = workouts.filter(w => isRun(w.sport));
-  const kmIn = (days: number) => runs.filter(w => now - new Date(w.date).getTime() <= days * 86400000).reduce((s, w) => s + (w.distance_km ?? 0), 0);
-  const weekKm = kmIn(7), avg4wkKm = kmIn(28) / 4;
-  // Volume représentatif (médiane des semaines courues) + plus longue sortie récente :
-  // les deux points de départ honnêtes du dimensionnement. Voir lib/running/volume.ts.
-  const robustWeekly = robustWeeklyKm(runs, now, 8);
   // Capacité déjà tenue, sur 26 semaines. Relève le PLAFOND de la montée en charge —
   // jamais la cible immédiate, qui reste pilotée par le ratio aigu:chronique et la VFC.
   // En panne : les 60 séances déjà lues, comme avant le 22/12/2026, et la panne se voit au journal.
@@ -793,8 +788,17 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const historique = histRes.error ? workouts : ((histRes.data ?? []) as unknown as Wk[]);
   // La reprise et la capacité démontrée, elles, gardent leurs 190 jours.
   const histRuns = historique.filter(w => isRun(w.sport) && String(w.date).slice(0, 10) >= iso190());
-  const demonstratedKm = demonstratedWeeklyKm(histRuns.length ? histRuns : runs, now, 26);
-  const longestRecentKm = Math.max(0, ...runs
+  // ⚠️ TOUT LE VOLUME SE LIT SUR L'HISTORIQUE LONG (22/12/2026). À deux activités par jour, 60 séances ne couvrent que
+  // 30 jours : la « médiane de 8 semaines » n'en voyait que quatre (42 km au lieu de 56 après une baisse, 70 au lieu
+  // de 56 après une montée), et la plus longue sortie des 42 jours pouvait manquer.
+  const courses = histRuns.length ? histRuns : runs;
+  const kmIn = (days: number) => courses.filter(w => now - new Date(w.date).getTime() <= days * 86400000).reduce((s, w) => s + (w.distance_km ?? 0), 0);
+  const weekKm = kmIn(7), avg4wkKm = kmIn(28) / 4;
+  // Volume représentatif (médiane des semaines courues) + plus longue sortie récente :
+  // les deux points de départ honnêtes du dimensionnement. Voir lib/running/volume.ts.
+  const robustWeekly = robustWeeklyKm(courses, now, 8);
+  const demonstratedKm = demonstratedWeeklyKm(courses, now, 26);
+  const longestRecentKm = Math.max(0, ...courses
     .filter(w => now - new Date(w.date).getTime() <= 42 * 86400000)
     .map(w => w.distance_km ?? 0));
   // CROSS-TRAINING — en MINUTES et en TSS, jamais en kilomètres : 40 km de vélo et 2 km
@@ -1736,7 +1740,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const warmCool = warmCoolMin(num(p?.warmup_min), num(p?.cooldown_min));
   const habitudeKm = robustWeekly?.km ?? (avg4wkKm > 0 ? avg4wkKm : weekKm);
   // ⚠️ L'HABITUDE DE LA REPRISE SE LIT LÀ OÙ L'ARRÊT S'EST LU (19/11/2026). L'arrêt se lit désormais
-  // aussi sur l'historique long ; `habitudeKm`, elle, vient des 60 dernières séances. Quand le vélo
+  // aussi sur l'historique long ; `habitudeKm`, elle, venait des 60 dernières séances (jusqu'au 22/12/2026). Quand le vélo
   // en a chassé les courses d'avant l'arrêt, elle vaut 0 ou quelques kilomètres : « 50 % de
   // l'habitude » donnait alors 0 à 7 km visés et une semaine entière de repos pour un coureur à
   // 60 km (rejoué). L'habitude de la reprise se lit donc sur l'HISTORIQUE LONG dès qu'il existe,

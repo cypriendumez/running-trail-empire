@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildAthleteContext, type LectureContexte } from "../src/lib/ai/coachContext";
 import { chargePourLaCarte, computeLoad } from "../src/lib/dashboard/charge";
+import { computeWeeklyTrend, volumePourLaCarte } from "../src/lib/dashboard/semaines";
+import { robustWeeklyKm } from "../src/lib/running/volume";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 
 let ok = 0, ko = 0;
@@ -36,7 +38,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
     let lignes = [...(tables[table] ?? [])], cols: string[] | null = null, max = 1000;
     const rendre = () => lignes.slice(0, max).map((l) => (cols ? Object.fromEntries(cols.filter((c) => c in l).map((c) => [c, l[c]])) : l));
     const q: Record<string, unknown> = {};
-    for (const m of ["lte", "lt", "gt", "in", "or", "neq", "is", "insert", "upsert"]) q[m] = () => q;
+    for (const m of ["lte", "lt", "gt", "in", "or", "neq", "is", "ilike", "insert", "upsert"]) q[m] = () => q;
     q.not = (c: string) => { lignes = lignes.filter((l) => l[c] != null); return q; };
     q.eq = (c: string, v: unknown) => { lignes = lignes.filter((l) => !(c in l) || l[c] === v); return q; };
     q.gte = (c: string, v: string) => { if (c === "date") lignes = lignes.filter((l) => String(l.date) >= v); return q; };
@@ -62,11 +64,11 @@ const activites = (parJour: (age: number) => number, charge: (age: number) => nu
   })));
 
 /** Budget de séances dures et motifs de charge, tels que le coach les calcule. */
-async function coach(workouts: Ligne[], lecture: LectureContexte = {}, panne = false) {
+async function coach(workouts: Ligne[], lecture: LectureContexte = {}, panne = false, notifications: Ligne[] = []) {
   const ctx = await buildAthleteContext(fauxClient({
     profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, days_per_week: 7, available_days: [0, 1, 2, 3, 4, 5, 6], target_weekly_km: 70, health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true }],
     performance_baselines: [{ vma_kmh: 16, max_hr: 190, tested_at: ilYa(20) }],
-    notifications: [], hrv_data: [], sleep_data: [], shoes: [], weight_logs: [], workouts,
+    notifications, hrv_data: [], sleep_data: [], shoes: [], weight_logs: [], workouts,
   }, panne), "u", lecture);
   const m = /TSB (-?\d+) \(fraîcheur\) · ratio aigu:chronique ([\d.,]+)/.exec(JSON.stringify(ctx));
   assert.ok(m, "la ligne de charge du dossier a disparu : le test ne lit plus rien");
@@ -157,6 +159,45 @@ async function main() {
   await test("la panne de l'historique long va au journal, au site d'appel", () => {
     const src = readFileSync("src/lib/ai/coachContext.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
     assert.match(src, /if \(histRes\.error\) \{[\s\S]{0,400}?await journaliserEchecUneFois\(null, \{ source: "coach-historique", userId/);
+  });
+
+  // LE VOLUME HABITUEL (22/12/2026). Le jumeau qui ne fait que courir voit les mêmes courses : même volume lu.
+  /** `km(âge)` en course chaque jour, plus `autres` sorties à vélo sans charge, qui ne changent que le nombre de lignes. */
+  const courant = (km: (a: number) => number, autres: number) => Array.from({ length: 400 }, (_, a) => a).flatMap((a) => [
+    { id: `c${a}`, date: ilYa(a), type: "easy", sport: "run", distance_km: km(a), duration_seconds: km(a) * 330, avg_hr: 135, max_hr: 160, tss: 60 },
+    ...Array.from({ length: autres }, (_, k) => ({ id: `v${a}-${k}`, date: ilYa(a), type: "easy", sport: "ride", distance_km: 25, duration_seconds: 3600, avg_hr: 110, max_hr: 130, tss: 0 })),
+  ]);
+  const lu = (r: Awaited<ReturnType<typeof coach>>) => ({ semaine: r.ctx.volume.weekKm, vise: r.ctx.volume.targetKm });
+  await test("volume habituel : avec du vélo chaque jour, le coach vise les mêmes kilomètres que sans", async () => {
+    for (const [nom, km] of [["volume baissé", (a: number) => (a < 28 ? 6 : 10)], ["volume monté", (a: number) => (a < 28 ? 10 : 6)], ["trois semaines allégées", (a: number) => (a < 21 ? 5 : 11)]] as const) {
+      const jumeau = lu(await coach(courant(km, 0)));
+      for (const autres of [1, 2]) assert.deepEqual(lu(await coach(courant(km, autres))), jumeau, `${nom}, ${autres} sortie(s) à vélo par jour`);
+      // Contre-épreuve : sur les 60 dernières séances, le volume visé n'était pas celui-là.
+      if (nom !== "volume monté") assert.notEqual(lu(await coach(courant(km, 1), {}, true)).vise, jumeau.vise, `prémisse : ${nom}`);
+    }
+  });
+
+  await test("la plus longue sortie des 42 jours reste vue avec du vélo chaque jour", async () => {
+    const km = (a: number) => (a === 38 ? 24 : 7);
+    const semi = [{ user_id: "u", type: "race_objective", created_at: ilYa(1), data: { race: "Semi", raceDate: ilYa(-70), distanceKm: 21.1, targetSeconds: 6000, targetTime: "1:40:00" } }];
+    const longue = async (autres: number, panne = false) => (await coach(courant(km, autres), {}, panne, semi)).ctx.macroPlan[0]?.longRunKm;
+    const jumeau = await longue(0);
+    assert.ok(jumeau > 0, "prémisse : aucune feuille de route, le test comparerait deux vides");
+    assert.equal(await longue(1), jumeau);
+    assert.notEqual(await longue(1, true), jumeau, "prémisse : 60 séances suffisaient");
+  });
+
+  await test("la carte Volume de l'accueil : la médiane et les barres de tout l'historique, en dix semaines", () => {
+    const T7 = Date.parse(`${JOUR}T12:00:00Z`) - 7 * 86400000;
+    for (const autres of [0, 1, 2]) {
+      const toutes = courant((a) => (a < 28 ? 10 : 6), autres), recues = volumePourLaCarte(toutes, JOUR);
+      const courses = (l: readonly { date: string; sport?: string | null; distance_km?: number | null }[]) => l.filter((s) => s.sport === "run") as never;
+      assert.deepEqual(robustWeeklyKm(courses(recues), T7, 8), robustWeeklyKm(courses(toutes), T7, 8));
+      assert.deepEqual(computeWeeklyTrend(recues, 6, JOUR), computeWeeklyTrend(toutes, 6, JOUR));
+      assert.notDeepEqual(robustWeeklyKm(courses(toutes.slice(0, 40)), T7, 8), robustWeeklyKm(courses(toutes), T7, 8), "prémisse : 40 séances suffisaient");
+      assert.equal(recues.length, 70 * (1 + autres));
+    }
+    assert.deepEqual(volumePourLaCarte([{ date: ilYa(-1) }, { date: ilYa(0) }], JOUR).map((s) => s.date), [ilYa(0)], "une séance datée de demain est comptée");
   });
 
   await test("palier gratuit : la même fenêtre longue, sans jamais lire la charge mesurée", async () => {

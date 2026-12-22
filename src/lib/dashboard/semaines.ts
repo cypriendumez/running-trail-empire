@@ -5,7 +5,7 @@
 import { isRun } from "@/lib/intervals/sport";
 import { ageJours } from "./fenetre";
 
-type SeanceKm = { date: string; sport?: string | null; distance_km?: number | null };
+export type SeanceKm = { date: string; sport?: string | null; distance_km?: number | null };
 
 export function computeWeeklyTrend(workouts: readonly SeanceKm[], weeks = 6,
   /** Jour civil de l'athlète (AAAA-MM-JJ) : celui du serveur, pas l'horloge de la machine. */
@@ -24,4 +24,14 @@ export function computeWeeklyTrend(workouts: readonly SeanceKm[], weeks = 6,
       .reduce((s, w) => s + (Number.isFinite(w.distance_km) && (w.distance_km as number) > 0 ? (w.distance_km as number) : 0), 0);
     return { km, isCurrent: i === weeks - 1 };
   });
+}
+
+/**
+ * Ce que la carte « Volume » reçoit : dix semaines de séances, trois colonnes. Elle compare la semaine en cours à la
+ * médiane des huit précédentes (neuf semaines) ; les 40 dernières séances n'y suffisaient pas (22/12/2026).
+ */
+export function volumePourLaCarte(seances: readonly SeanceKm[], aujourdhui: string): { date: string; sport: string | null; distance_km: number | null }[] {
+  return seances
+    .filter((s) => { const age = ageJours(s.date, aujourdhui); return age != null && age >= 0 && age < 70; })
+    .map((s) => ({ date: s.date, sport: s.sport ?? null, distance_km: s.distance_km ?? null }));
 }

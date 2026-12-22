@@ -138,6 +138,18 @@ test("le volume par semaine est celui de la carte (12 semaines, la dernière en 
   assert.ok(t.reduce((a, s) => a + s.km, 0) > 0);
 });
 
+test("la fiche volume lit l'historique long : la même médiane avec ou sans vélo quotidien", () => {
+  const courses = Array.from({ length: 190 }, (_, i) => ({ ...seance(0, i < 28 ? 10 : 6), id: `r${i}`, date: jour(i), sport: "run" as const }));
+  const velo = courses.map((s) => ({ ...s, id: `v${s.id}`, sport: "bike" as const, distance_km: 30 }));
+  const melees = courses.flatMap((s, i) => [s, velo[i]]);
+  const f = (h: Workout[]) => ficheIndicateur("volume", donnees({ seances: h.slice(0, 40), historique: h })).composantes!.map((c) => c.valeur);
+  assert.deepEqual(f(melees), f(courses));
+  assert.equal(f(courses)[1], "42,0", "la médiane des huit semaines d'avant la semaine en cours");
+  // Sans historique (panne), la fiche garde les séances récentes et reste remplie.
+  assert.equal(ficheIndicateur("volume", donnees({ seances: courses.slice(0, 40), historique: [] })).valeur, "70,0");
+  assert.match(readFileSync("src/lib/indicateurs/donnees.ts", "utf8"), /select\("date, sport, distance_km"\)[^\n]*decale\(aujourdhui, -190\)/, "l'historique ne couvre plus les six mois du volume démontré");
+});
+
 console.log("\nROBUSTESSE — jamais de NaN, jamais de zéro trompeur");
 test("les neuf fiches, dans les cinq langues, ne contiennent ni NaN, ni undefined, ni Infinity", () => {
   for (const lang of LANGUES) for (const cle of INDICATEURS) {

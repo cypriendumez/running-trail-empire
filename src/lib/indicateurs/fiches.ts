@@ -470,8 +470,11 @@ function volume(d: DonneesFiche): Fiche {
   // Mêmes définitions que la carte : semaine de calendrier, médiane 8 semaines, volume démontré.
   const semaine = runs.filter((w) => dansFenetre(w.date, 7));
   const km = semaine.reduce((s, w) => s + (w.distance_km ?? 0), 0);
-  const ref = robustWeeklyKm(runs, maintenant - 7 * 86400000, 8);
-  const demontre = demonstratedWeeklyKm(runs.map((w) => ({ date: w.date, distance_km: w.distance_km ?? 0 })));
+  // Médiane et volume démontré sur l'historique long, comme le coach : 40 séances ne couvrent ni 8 semaines ni 6 mois.
+  const longues = d.historique.filter((w) => isRun(w.sport));
+  const courses = longues.length ? longues : runs;
+  const ref = robustWeeklyKm(courses, maintenant - 7 * 86400000, 8);
+  const demontre = demonstratedWeeklyKm(courses.map((w) => ({ date: w.date, distance_km: w.distance_km ?? 0 })));
   const tendance = computeWeeklyTrend(d.historique.length ? d.historique : d.seances, 12);
   const diff = ref ? km - ref.km : null;
   const conseils = [t.conseilRampe, ...(ref && km > ref.km * 1.2 ? [t.conseilHausse] : [])];

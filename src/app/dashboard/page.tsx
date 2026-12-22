@@ -24,6 +24,7 @@ import { validerRecordDeclare, type RecordDeclare } from "@/lib/dashboard/record
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { seancesSansRessenti } from "@/lib/dashboard/ressenti";
 import { chargePourLaCarte } from "@/lib/dashboard/charge";
+import { volumePourLaCarte, type SeanceKm } from "@/lib/dashboard/semaines";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
 import { accesDe, peut } from "@/lib/billing/access";
 import { estAdmin } from "@/lib/admin/acces";
@@ -345,6 +346,7 @@ export default async function DashboardPage() {
       prWorkouts={prRes.data ?? []}
       premiereSeance={(premiereRes.data as { date?: string } | null)?.date ?? null}
       recordsDeclares={recordsDeclares}
+      volumeHistory={volumePourLaCarte((streakWkRes.data ?? []) as SeanceKm[], streakToday)}
       chargeHistory={chargePourLaCarte(chargeRes.data ?? [], streakToday)}
       sleep={sleepRes.data ?? null}
       coachSession={coachSession}

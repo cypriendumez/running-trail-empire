@@ -76,6 +76,8 @@ interface Props {
   /** Un an de charge et la séance d'avant (date + TSS), chargé à part. Le modèle CTL/ATL a une constante de
    *  42 jours : nourri de 40 activités il ne converge pas, et l'amorce reste visible
    *  dans le chiffre affiché. Voir `computeLoad` dans TaperingWidget. */
+  /** Les séances des 9 dernières semaines (`volumePourLaCarte`) ; vide en panne : on relit `workouts`. */
+  volumeHistory?: { date: string; sport?: string | null; distance_km: number | null }[];
   chargeHistory: { date: string; tss: number | null; type: string | null; duration_seconds: number | null }[];
   sleep?: { total_sleep_min: number; sleep_score: number; body_battery_end: number; deep_sleep_min: number; rem_sleep_min: number; date: string } | null;
   /** `i18n` = le même jour dans les autres langues (cf. lib/ai/planI18n.ts). Le français
@@ -227,7 +229,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
+export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -369,7 +371,10 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   // ⚠️ LE SOCLE RÉEL (02/10/2026) : sans lui, le marathon était prédit pour un coureur
   // sans sortie longue ni volume — la prédiction prudente, servie à tout le monde.
   const predictions = currentVma && currentVma > 0 ? racePredictions(currentVma, socleDesSeances(workouts, jour, seancesChronos)) : null;
-  const volumeTrend = computeWeeklyTrend(workouts, 6, jour);
+  // ⚠️ LES SEMAINES SE LISENT SUR L'HISTORIQUE LONG, PAS SUR LES 40 DERNIÈRES SÉANCES (22/12/2026) : elles ne couvrent pas
+  // les 9 semaines comparées dès une séance par jour (médiane de 62 km au lieu de 42 après une montée).
+  const seancesVolume = volumeHistory.length ? volumeHistory : workouts;
+  const volumeTrend = computeWeeklyTrend(seancesVolume, 6, jour);
   const trendMax = Math.max(1, ...volumeTrend.map((v) => v.km));
   const prevWeeks = volumeTrend.slice(0, -1);
   const prevAvg = prevWeeks.length ? prevWeeks.reduce((s, v) => s + v.km, 0) / prevWeeks.length : 0;
@@ -382,7 +387,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   //    courues, les semaines à zéro écartées. Fenêtre arrêtée il y a 7 jours pour ne
   //    pas comparer la semaine en cours à une référence qui la contient déjà.
   // Ancré sur le jour de l'athlète, pas l'horloge : même référence au rendu et dans le navigateur.
-  const volRef = robustWeeklyKm(runs, Date.parse(`${jour}T12:00:00Z`) - 7 * 86400000, 8);
+  const volRef = robustWeeklyKm(seancesVolume.filter((w) => isRun(w.sport)), Date.parse(`${jour}T12:00:00Z`) - 7 * 86400000, 8);
   // Moins de 3 semaines courues : une médiane ne veut rien dire, on garde l'ancien
   // calcul plutôt que d'afficher une référence bâtie sur deux points.
   const volumeDelta = volRef ? weeklyKm - volRef.km : prevAvg > 0 ? weeklyKm - prevAvg : null;
