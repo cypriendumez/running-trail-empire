@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
     page.searchParams.set("intervals", statut);
     if (manque) page.searchParams.set("manque", manque);
     if (lu?.retour === "inscription") page.searchParams.set("depuis", "inscription");
+    if (lu?.marque) page.searchParams.set("marque", lu.marque);
     const res = NextResponse.redirect(page, 303);
     res.cookies.set(COOKIE_ETAT, "", { path: CHEMIN_COOKIE, maxAge: 0 });
     return res;

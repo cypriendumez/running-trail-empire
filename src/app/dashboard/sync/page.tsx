@@ -3,7 +3,10 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
 import { Watch, RefreshCw, CheckCircle2, Activity, Zap, Heart, Moon, Battery, AlertCircle, ChevronRight, Upload, Info, WifiOff, Clock, Trash2, ExternalLink, MousePointerClick, Settings2, Link2, Footprints, Mountain, Bike, Waves, XCircle, HeartPulse, Droplet, BarChart3, Trophy, type LucideIcon, Smartphone } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { marqueConnue, type MarqueId } from "@/app/onboarding/marquesMontre";
+import { CLE_MARQUE_A_RELIER } from "@/lib/intervals/premierImport";
 import { DonneesDemandees } from "@/components/intervals/DonneesDemandees";
 import { EVENEMENT_SYNCHRO, demanderPremierImport } from "@/lib/intervals/premierImport";
 import { SY, SY_NODES, SY_ETAT, fillY } from "./syncI18n";
@@ -86,6 +89,9 @@ function activityIcon(type?: string): LucideIcon {
  */
 const STATUTS_OAUTH = ["ok", "partiel", "refuse", "invalide", "erreur", "indisponible"] as const;
 const FAMILLES_OAUTH = ["activity", "wellness", "calendar", "settings"] as const;
+/** Chargée seulement tant qu'aucune séance n'est arrivée : ses textes n'alourdissent pas la page des autres. */
+const CarteRelierMontre = dynamic(() => import("@/components/intervals/CarteRelierMontre").then((m) => m.CarteRelierMontre), { ssr: false });
+
 type RetourOAuth = { statut: (typeof STATUTS_OAUTH)[number]; manque: string[]; inscription: boolean };
 
 export default function SyncPage() {
@@ -140,6 +146,9 @@ export default function SyncPage() {
   // Connexion en un clic (OAuth) : proposée seulement si l'application est configurée.
   const [oauth, setOauth] = useState(false);
   const [retourOAuth, setRetourOAuth] = useState<RetourOAuth | null>(null);
+  // La montre choisie au questionnaire, qu'il reste à relier à intervals.icu (22/12/2026). Gardée
+  // pour l'onglet : un rechargement ne doit pas faire disparaître le dernier geste.
+  const [marqueARelier, setMarqueARelier] = useState<MarqueId | null>(null);
 
   // ⚠️ UNE PANNE N'EST PAS « NON CONFIGURÉ » (08/11/2026). Une réponse ratée affichait
   // « Non configuré » à un athlète dont la montre est branchée : elle affiche maintenant
@@ -188,6 +197,12 @@ export default function SyncPage() {
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     const statut = p.get("intervals");
+    let marque = marqueConnue(p.get("marque"));
+    try {
+      if (marque) sessionStorage.setItem(CLE_MARQUE_A_RELIER, marque);
+      else marque = marqueConnue(sessionStorage.getItem(CLE_MARQUE_A_RELIER));
+    } catch { /* stockage refusé : la carte vit jusqu'au rechargement */ }
+    setMarqueARelier(marque);
     if (!statut || !(STATUTS_OAUTH as readonly string[]).includes(statut)) return;
     const manque = (p.get("manque") ?? "").split(",").filter((m) => (FAMILLES_OAUTH as readonly string[]).includes(m));
     setRetourOAuth({ statut: statut as RetourOAuth["statut"], manque, inscription: p.get("depuis") === "inscription" });
@@ -243,6 +258,22 @@ export default function SyncPage() {
     window.addEventListener(EVENEMENT_SYNCHRO, relire);
     return () => window.removeEventListener(EVENEMENT_SYNCHRO, relire);
   }, [loadData]);
+
+  // Une première séance arrivée change aussi le statut : la carte « Relie ta montre » s'efface.
+  useEffect(() => {
+    const surSynchro = () => { checkStatus(); };
+    window.addEventListener(EVENEMENT_SYNCHRO, surSynchro);
+    return () => window.removeEventListener(EVENEMENT_SYNCHRO, surSynchro);
+  }, []);
+
+  // Autorisé, mais rien reçu encore : « ta montre est reliée » serait faux, la carte prend la place.
+  const montreARelier = derniereSeance == null;
+  const choisirMarque = (m: MarqueId) => {
+    setMarqueARelier(m);
+    try { sessionStorage.setItem(CLE_MARQUE_A_RELIER, m); } catch { /* stockage refusé : redemandée au rechargement */ }
+  };
+  const accesActivites = !retourOAuth?.manque.includes("activity");
+  const carteMontre = derniereSeance === null && configured === true && accesActivites;
 
   async function handleSync() {
     if (syncEnCours.current) return;
@@ -372,10 +403,14 @@ export default function SyncPage() {
           </div>
         </div>
 
+        {/* Le dernier geste passe AVANT tout le reste, et à la place de « Fais une sortie, elle arrivera
+            toute seule » : faux tant que la montre n'est pas reliée (vu à l'écran le 22/12/2026). */}
+        {carteMontre && <CarteRelierMontre lang={lang} marque={marqueARelier} onMarque={choisirMarque} />}
+
         {/* ── Où en est la connexion, pour un débutant (16/12/2026) ──
             « Connecté » ne disait pas si ça marchait : on montre QUAND la dernière séance est
             arrivée, et la dernière vérification de ce navigateur. Sans montre, on dit quoi faire. */}
-        {configured === true && (
+        {configured === true && !carteMontre && (
           <div role="status" className="rounded-2xl border border-zinc-200/70 bg-white px-4 py-3 text-sm text-zinc-600">
             <p className="font-medium text-zinc-800">
               {derniereSeance === "illisible" ? e["st.lastSeanceIllisible"]
@@ -485,7 +520,7 @@ export default function SyncPage() {
         </div>
 
         {/* ── Retour de l'autorisation intervals.icu ── */}
-        {retourOAuth && (
+        {retourOAuth && !(retourOAuth.statut === "ok" && montreARelier) && (
           <div role="status" className={`flex items-start gap-3 rounded-2xl border px-4 py-3.5 text-sm ${
             retourOAuth.statut === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900" :
             retourOAuth.statut === "partiel" ? "border-amber-200 bg-amber-50 text-amber-900" :

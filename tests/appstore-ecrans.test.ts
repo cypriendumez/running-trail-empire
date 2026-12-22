@@ -345,7 +345,7 @@ async function main() {
     const ob = codeNu("src/app/onboarding/page.tsx");
     const debut = ob.indexOf("async function handleFinish("), fin = ob.indexOf("const jourLong = ", debut);
     const corps = ob.slice(debut, fin > 0 ? fin : undefined);
-    assert.match(corps, /const \{ error: eLangue \} = await ecrireLangueInscription\([^)]*, user\.id, lang\);\s*if \(eLangue\) journaliserFacultatif\("langue du compte", causeSansValeur\(eLangue\)\);/, "handleFinish n'écrit pas la langue, ou ne lit pas son erreur");
+    assert.match(corps, /const \{ error: eLangue \} = await ecrireLangueInscription\([^)]*, user\.id, lang\);\s*if \(eLangue\) journaliser\("langue du compte", causeSansValeur\(eLangue\)\);/, "handleFinish n'écrit pas la langue, ou ne lit pas son erreur");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

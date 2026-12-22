@@ -5,9 +5,10 @@ import {
   CHEMIN_COOKIE, COOKIE_ETAT, DUREE_COOKIE_S, PAGE_RETOUR, adresseRetour, configurationOAuth,
   nouvelEtat, urlAutorisation, valeurCookie, type Retour,
 } from "@/lib/intervals/oauth";
+import { marqueConnue } from "@/app/onboarding/marquesMontre";
 
 /**
- * GET /api/intervals/oauth/start?retour=sync|inscription
+ * GET /api/intervals/oauth/start?retour=sync|inscription[&marque=garmin|apple|coros|…]
  * Le bouton « Autoriser Pacevo sur intervals.icu » : on pose un `state` dans un cookie
  * httpOnly, puis on envoie l'athlète sur l'écran d'autorisation d'intervals.icu.
  *
@@ -23,6 +24,7 @@ import {
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const retour: Retour = url.searchParams.get("retour") === "inscription" ? "inscription" : "sync";
+  const marque = marqueConnue(url.searchParams.get("marque"));
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -40,7 +42,7 @@ export async function GET(req: Request) {
     urlAutorisation({ clientId: conf.clientId, redirectUri: adresseRetour(url.origin), etat }),
     303,
   );
-  res.cookies.set(COOKIE_ETAT, valeurCookie(etat, retour), {
+  res.cookies.set(COOKIE_ETAT, valeurCookie(etat, retour, marque), {
     httpOnly: true,
     secure: url.protocol === "https:",
     sameSite: "lax",

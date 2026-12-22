@@ -4,7 +4,7 @@ import { useEffect, useRef, useState , useId} from "react";
 import { Turnstile, CLE_TURNSTILE, jetonPourEnvoi, messageCaptcha, exigerCaptchaAppli, type TurnstileRef } from "@/components/auth/Turnstile";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Check } from "lucide-react";
+import { Loader2, Check, Eye, EyeOff } from "lucide-react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Logo } from "@/components/brand/Logo";
 import { Wordmark } from "@/components/brand/Wordmark";
@@ -46,7 +46,9 @@ export default function SignupPage() {
   const widget = useRef<TurnstileRef>(null);
   const [step, setStep] = useState<"account" | "verify">("account");
   const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({ fullName: "", email: "", password: "", confirmPassword: "" });
+  const [form, setForm] = useState({ fullName: "", email: "", password: "" });
+  // Un seul champ, qu'on peut relire : la confirmation à retaper à l'aveugle est retirée (22/12/2026).
+  const [mdpVisible, setMdpVisible] = useState(false);
   // Domaine sans serveur de courrier, renvoyé par la route : le message reste SOUS le
   // champ (un toast disparaît avant qu'on ait relu son adresse), avec la correction en
   // un clic quand la faute de frappe est évidente.
@@ -97,7 +99,6 @@ export default function SignupPage() {
 
   async function handleSubmit(e: React.FormEvent, domaineConfirme = false) {
     e.preventDefault();
-    if (form.password !== form.confirmPassword) { toast.error(L.pwMismatch); return; }
     if (verifierRegles(form.password, form.email).length) { toast.error(M.faible); return; }
     setLoading(true);
     // Le jeton n'est pas encore là : on l'ATTEND (voir `jetonPourEnvoi`).
@@ -271,12 +272,14 @@ export default function SignupPage() {
           </div>
           <div>
             <label htmlFor={`${cid}-mdp`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.password}</label>
-            <input id={`${cid}-mdp`} type="password" value={form.password} onChange={(e) => update("password", e.target.value)} placeholder={L.passwordPh} required minLength={MDP_MIN} autoComplete="new-password" aria-describedby={`${cid}-regles`} className={inputCls} />
+            <div className="relative">
+              <input id={`${cid}-mdp`} type={mdpVisible ? "text" : "password"} value={form.password} onChange={(e) => update("password", e.target.value)} placeholder={L.passwordPh} required minLength={MDP_MIN} autoComplete="new-password" aria-describedby={`${cid}-regles`} autoCapitalize="none" autoCorrect="off" spellCheck={false} className={`${inputCls} pr-12`} />
+              <button type="button" onClick={() => setMdpVisible((v) => !v)} aria-controls={`${cid}-mdp`} aria-label={mdpVisible ? L.hidePw : L.showPw} title={mdpVisible ? L.hidePw : L.showPw}
+                className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-zinc-500 hover:text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                {mdpVisible ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}
+              </button>
+            </div>
             <ReglesMotDePasse mdp={form.password} email={form.email} L={M} id={`${cid}-regles`} />
-          </div>
-          <div>
-            <label htmlFor={`${cid}-confirm`} className="text-sm font-medium text-zinc-700 block mb-1.5">{L.confirm}</label>
-            <input id={`${cid}-confirm`} type="password" value={form.confirmPassword} onChange={(e) => update("confirmPassword", e.target.value)} placeholder={L.confirmPh} autoComplete="new-password" required className={inputCls} />
           </div>
 
           <CasesAccord lang={lang} compact idCgu={`${cid}-accord-cgu`} idSante={`${cid}-accord-sante`}

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import {
-  CLE_PREMIER_IMPORT, EVENEMENT_SYNCHRO, decisionPremierImport, lireMarque,
+  CLE_PREMIER_IMPORT, EVENEMENT_IMPORT_DEMANDE, EVENEMENT_SYNCHRO, decisionPremierImport, demanderPremierImport, lireMarque,
   marqueApres, marqueAuLancement, tranchesPremierImport, type Marque,
 } from "@/lib/intervals/premierImport";
 
@@ -89,6 +89,8 @@ export function AutoSync() {
     // Propre à CE montage : en mode strict (dev), React monte, démonte, remonte. Un verrou
     // partagé entre les deux montages faisait perdre la synchronisation du chargement.
     const busy = { current: false };
+    /** Demande arrivée pendant un passage : celui-ci réécrit la marque en finissant, on la renote après lui. */
+    let demandeEnAttente = false;
     const minuteries: ReturnType<typeof setTimeout>[] = [];
     const plusTard = (f: () => void, ms: number) => { minuteries.push(setTimeout(() => { if (!stopped) f(); }, ms)); };
 
@@ -248,12 +250,18 @@ export function AutoSync() {
           analyserDOffice(data.aAnalyser);
         }
       } catch { /* échec silencieux, on retentera au prochain tick */ }
-      finally { busy.current = false; }
+      finally {
+        busy.current = false;
+        if (demandeEnAttente && !stopped && premier.current !== false) { demandeEnAttente = false; demanderPremierImport(localStorage); void trigger(); }
+      }
     };
 
     trigger();
     const onVisible = () => { if (document.visibilityState === "visible") trigger(); };
     document.addEventListener("visibilitychange", onVisible);
+    // « C'est fait » sur la carte « Relie ta montre » (CarteRelierMontre), qui a déjà noté l'import comme dû.
+    const surDemande = () => { if (busy.current) demandeEnAttente = true; else void trigger(); };
+    window.addEventListener(EVENEMENT_IMPORT_DEMANDE, surDemande);
     const id = setInterval(() => { if (document.visibilityState === "visible") trigger(); }, POLL_MS);
     // L'écoute « montre reliée sans rechargement » a disparu avec le collage de clé (02/12/2026) :
     // l'autorisation OAuth revient toujours par un chargement complet de la page.
@@ -261,6 +269,7 @@ export function AutoSync() {
     return () => {
       stopped = true;
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(EVENEMENT_IMPORT_DEMANDE, surDemande);
       clearInterval(id);
       minuteries.forEach(clearTimeout);
     };

@@ -1502,7 +1502,7 @@ async function main() {
       "src/app/blog/[slug]/VueArticle.tsx": ["s.url"], // sources scientifiques de l'article
       "src/app/courses/[slug]/page.tsx": ["sasdepart", "topchrono", "tickrace.lien", "chronometrage", "nextrun", "insc.url", "classement.url", "parcours", "e.url"], // partenaires, organisateurs
       "src/app/dashboard/pps/page.tsx": ["PPS_URL"], // pps.athle.fr
-      "src/app/onboarding/EtapeMontre.tsx": ["APP_STORE_COMPANION"], // App Store d'intervals.icu
+      "src/components/intervals/GestesMontre.tsx": ["APP_STORE_COMPANION"], // App Store d'intervals.icu
       "src/components/admin/AdminMessages.tsx": ["a.url"], // admin (ordinateur) : pièces jointes internes
       "src/components/admin/ConnexionsHelloAsso.tsx": ["e.url"],
       "src/components/admin/CoursesProposees.tsx": ["p.siteOfficiel", "p.inscriptionUrl"],
