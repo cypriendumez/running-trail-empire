@@ -100,8 +100,8 @@ export function StreakCard({ streak }: { streak: StreakResult | null }) {
               const Icone = s.icon;
               const dt = new Date(`${d.date}T12:00:00Z`);
               return (
-                <div key={d.date} className="flex flex-col items-center gap-1" title={`${d.date}${d.prescribed ? ` · ${d.prescribed}` : ""}`}>
-                  <span className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full ring-1 sm:h-7 sm:w-7 ${s.dot} ${s.ring}`}>
+                <div key={d.date} className="flex min-w-0 flex-1 flex-col items-center gap-1 sm:flex-none" title={`${d.date}${d.prescribed ? ` · ${d.prescribed}` : ""}`}>
+                  <span className={`flex aspect-square w-full max-w-5 items-center justify-center rounded-full ring-1 sm:h-7 sm:w-7 sm:max-w-none ${s.dot} ${s.ring}`}>
                     <Icone className="h-2.5 w-2.5 sm:h-3.5 sm:w-3.5" strokeWidth={2.5} />
                   </span>
                   <span className="text-[11px] leading-none text-zinc-400">

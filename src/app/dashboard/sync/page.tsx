@@ -620,19 +620,19 @@ export default function SyncPage() {
                 const avgHr = hrs.length ? Math.round(hrs.reduce((s, h) => s + h, 0) / hrs.length) : null;
                 return (
                   <div className="grid grid-cols-3 gap-3">
-                    <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 text-center">
+                    <div className="rounded-2xl border border-zinc-200/80 bg-white px-1.5 py-4 text-center sm:p-4">
                       <Activity className="mx-auto mb-1.5 h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} />
-                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{nombre(totalKm, lang)}</div>
+                      <div className="text-xl font-semibold tabular-nums text-zinc-900 sm:text-2xl">{nombre(totalKm, lang)}</div>
                       <div className="text-xs text-zinc-500">km</div>
                     </div>
-                    <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 text-center">
+                    <div className="rounded-2xl border border-zinc-200/80 bg-white px-1.5 py-4 text-center sm:p-4">
                       <Clock className="mx-auto mb-1.5 h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} />
-                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{fmtDuration(totalMin * 60)}</div>
+                      <div className="text-xl font-semibold tabular-nums text-zinc-900 sm:text-2xl">{fmtDuration(totalMin * 60)}</div>
                       <div className="text-xs text-zinc-500">{d["u.duration"]}</div>
                     </div>
-                    <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 text-center">
+                    <div className="rounded-2xl border border-zinc-200/80 bg-white px-1.5 py-4 text-center sm:p-4">
                       <Heart className="mx-auto mb-1.5 h-[18px] w-[18px] text-zinc-400" strokeWidth={1.5} />
-                      <div className="text-2xl font-semibold tabular-nums text-zinc-900">{avgHr ?? "—"}</div>
+                      <div className="text-xl font-semibold tabular-nums text-zinc-900 sm:text-2xl">{avgHr ?? "—"}</div>
                       <div className="text-xs text-zinc-500">{d["u.avgHr"]}</div>
                     </div>
                   </div>

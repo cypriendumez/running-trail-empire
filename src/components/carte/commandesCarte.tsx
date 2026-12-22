@@ -66,7 +66,7 @@ export function ActionCarte({ label, onClick, coche, disabled, danger, etroit, c
         {/* La coche dit « c'est ce qui est choisi », comme le sport chez Strava. */}
         {coche && <span className="absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-white"><Check className="h-3 w-3" strokeWidth={3} /></span>}
       </span>
-      <span className={`w-full truncate text-center text-[12px] font-semibold text-zinc-700 ${compact ? "md:text-[11px]" : ""}`}>{label}</span>
+      <span className={`w-full text-center font-semibold text-zinc-700 ${etroit ? "truncate text-[11px] md:text-[12px]" : "line-clamp-2 text-[12px] leading-tight md:leading-normal"} ${compact ? "md:!text-[11px]" : ""}`}>{label}</span>
     </button>
   );
 }
@@ -79,7 +79,7 @@ export function GrosBouton({ label, teinte, onClick, disabled, compact, children
       <span className={`flex h-[76px] w-[76px] items-center ${compact ? "md:h-12 md:w-12" : ""} justify-center rounded-full text-white transition-transform active:scale-95 ${vert ? "bg-emerald-600 shadow-[0_10px_24px_-10px_rgba(5,150,105,0.9)]" : "bg-red-600 shadow-[0_2px_8px_rgba(0,0,0,0.15)]"}`}>
         {children}
       </span>
-      <span className={`w-full truncate text-center text-[14px] font-bold ${compact ? "md:w-auto md:overflow-visible md:text-[12px]" : ""} ${vert ? "text-emerald-700" : "text-red-700"}`}>{label}</span>
+      <span className={`line-clamp-2 w-full text-center text-[14px] font-bold leading-tight md:whitespace-nowrap md:leading-normal ${compact ? "md:w-auto md:overflow-visible md:text-[12px]" : ""} ${vert ? "text-emerald-700" : "text-red-700"}`}>{label}</span>
     </button>
   );
 }

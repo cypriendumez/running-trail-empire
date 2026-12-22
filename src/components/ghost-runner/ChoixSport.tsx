@@ -13,7 +13,7 @@ export function ChoixSport({ sport, onChoix, d }: { sport: SportEnregistre; onCh
         const Icone = ICONES[s], choisi = s === sport;
         return (
           <button key={s} type="button" role="radio" aria-checked={choisi} onClick={() => onChoix(s)}
-            className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[12px] font-semibold transition ${choisi ? "bg-white text-emerald-700 shadow-sm" : "text-zinc-600"}`}>
+            className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[12px] font-semibold transition max-[374px]:text-[10.5px] ${choisi ? "bg-white text-emerald-700 shadow-sm" : "text-zinc-600"}`}>
             <Icone className="h-5 w-5" aria-hidden />
             <span className="max-w-full truncate">{d[`sport.${s}`]}</span>
           </button>

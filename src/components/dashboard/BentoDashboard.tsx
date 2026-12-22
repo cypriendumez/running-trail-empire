@@ -430,7 +430,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             { label: t("dash.sleep.light"), min: Math.max(0, freshSleep.total_sleep_min - freshSleep.deep_sleep_min - freshSleep.rem_sleep_min), color: "bg-zinc-300" },
           ].map((s) => (
             <div key={s.label} className="flex items-center gap-2 text-xs">
-              <span className="w-12 text-zinc-500">{s.label}</span>
+              <span className="w-14 text-zinc-500">{s.label}</span>
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-100">
                 <div className={`h-full ${s.color} rounded-full`} style={{ width: `${Math.min(100, (s.min / freshSleep.total_sleep_min) * 100)}%` }} />
               </div>
