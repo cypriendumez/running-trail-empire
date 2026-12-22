@@ -208,6 +208,8 @@ type SemaineRoute = { volumeKm: number; quality: string[]; longRunKm: number; fo
  */
 export function routeAvecAbsences<T extends SemaineRoute>(route: readonly T[], o: {
   bloques: readonly string[]; aujourdhui: string; joursDispo: readonly number[]; sortiesParSemaine: number; habitudeKm: number;
+  /** Hausse par semaine de CE coureur (0,05 pour un antécédent au tibia) ; 0,06 par défaut. */
+  hausse?: number;
 }): T[] {
   // Un retour déjà passé est l'affaire de `coachContext` (l'arrêt lu dans les courses).
   const arrets = arretsPrevus(o.bloques).filter((a) => a.retour > o.aujourdhui);
@@ -224,7 +226,7 @@ export function routeAvecAbsences<T extends SemaineRoute>(route: readonly T[], o
     const fini = arrets.filter((a) => decaleJour(a.retour, dureeReprise(a.jours)) <= debut).at(-1);
     if (!arret && fini && o.habitudeKm > 0) {
       const semaines = Math.floor((ecartJours(debut, decaleJour(fini.retour, dureeReprise(fini.jours))) ?? 0) / 7);
-      const toit = Math.round(o.habitudeKm * (1 + 0.06 * semaines));
+      const toit = Math.round(o.habitudeKm * (1 + (o.hausse ?? 0.06) * semaines));
       if (toit < s.volumeKm) s = { ...s, longRunKm: Math.round(s.longRunKm * toit / s.volumeKm), volumeKm: toit };
     }
     if (!nBloques && !arret) return s;

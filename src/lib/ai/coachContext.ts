@@ -1,4 +1,5 @@
 import { socleDesSeances } from "@/lib/dashboard/forme";
+import { volumeDemontre } from "@/lib/dashboard/semaines";
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
@@ -33,7 +34,7 @@ import { avertissementsAge } from "@/lib/coach/ageDistance";
 import { etatDouble, seanceDoubleSeuil, doseDoubleSeuil, type EtatDouble } from "@/lib/coach/doubleSessions";
 import { DOUBLE_T } from "@/lib/coach/doubleSessionsI18n";
 import { warmCoolMin } from "@/lib/watch/intervals";
-import { qualitesTenablesAvecFooting } from "@/lib/coach/coutSeance";
+import { footingMinKm, qualitesSansPerdreDeSortie, qualitesTenablesAvecFooting } from "@/lib/coach/coutSeance";
 import { tr, nLoc, nRaw, type I18nText } from "@/lib/i18n/multi";
 import { allureDepartSec, allureRameneeSec, partVmaTenable, porteeObjectif, repsAllureCourse } from "@/lib/coach/allureTenable";
 import { causeIntensite, intensiteDueALaSerie, qualitesHonorees, zone4Dure, type CauseIntensite, type NatureSortie } from "@/lib/coach/causeIntensite";
@@ -55,14 +56,14 @@ import { QUALITE_T } from "@/lib/ai/qualityI18n";
 import { aujourdhui, formatDateCivile, finDuJourCoureur } from "@/lib/time/fuseau";
 import { fuseauDuCoureur } from "@/lib/time/fuseauCoureur";
 import { apresCourse, facteurVolumeApresCourse, type PhaseApresCourse } from "@/lib/coach/apresCourse";
-import { repriseApresArret, ARRET_LONG_JOURS, ARRET_TRES_LONG_JOURS, type ArretVu, partApresArret, qualitePendantReprise, sortieHabituelleKm, sortieLongueTient, distancesAvantArret, arretLong, arretHorsEchelle, joursCourusPourArret, sortiesPourArret, repriseVolumeLongArret, partPlafondLongArret, plafondPetitVolumeKm, partApresLongArret, joursDepuisLAvantArret, PLAFOND_MIN_REPRISE_LONGUE_KM, finRegleIntensite, sortieDeRegle, MARCHE_SORTIE_JOURS, ARRET_MIN_JOURS, ARRET_MAX_JOURS, REPRISE_HORS_ECHELLE_JOURS } from "@/lib/coach/repriseArret";
+import { repriseApresArret, arretsEnRetour, ARRET_LONG_JOURS, ARRET_TRES_LONG_JOURS, type ArretVu, partApresArret, qualitePendantReprise, sortieHabituelleKm, sortieLongueTient, distancesAvantArret, arretLong, arretHorsEchelle, joursCourusPourArret, sortiesPourArret, repriseVolumeLongArret, partPlafondLongArret, plafondPetitVolumeKm, partApresLongArret, joursDepuisLAvantArret, PLAFOND_MIN_REPRISE_LONGUE_KM, finRegleIntensite, sortieDeRegle, MARCHE_SORTIE_JOURS, ARRET_MIN_JOURS, ARRET_MAX_JOURS, REPRISE_HORS_ECHELLE_JOURS } from "@/lib/coach/repriseArret";
 import { programmeMarcheCourse, dureesMarcheCourse, type SeanceMarcheCourse } from "@/lib/coach/marcheCourse";
 import { testEnVigueur, allureFacileMaxSec, fmtAllure, TYPE_TEST_LACTATE, type TestLactate } from "@/lib/coach/lactate";
 import { courseCEcarteeDe, type CourseCEcartee } from "@/lib/coach/courseCEcartee";
 import { coursesDeSaison, prochaineCourseA, courseSecondaireDeLaSemaine, coursesPassees, PART_VOLUME_COURSE_B, type Priorite } from "@/lib/coach/saison";
 import { objectifEnCours, estOfficielle, prochaineCourse as prochaineCourseDe } from "@/lib/coach/prochaineCourse";
 import { decaleJour } from "@/lib/streak/compute";
-import { dernierEpisodeDouleur, volumeDeRetour, RETOUR_JOURS, HAUSSE_RETOUR, HAUSSE_RETOUR_TRES_LONG, DOULEUR_TENUE_APRES_JOURS, DOULEUR_TENUE_MAX, EPISODE_MIN_JOURS } from "@/lib/coach/retourVolume";
+import { dernierEpisodeDouleur, volumeDeRetour, RETOUR_JOURS, HAUSSE_RETOUR, HAUSSE_RETOUR_TRES_LONG, DOULEUR_TENUE_APRES_JOURS, DOULEUR_TENUE_MAX, EPISODE_MIN_JOURS, zoneSansTenue } from "@/lib/coach/retourVolume";
 import { niveauDeVma } from "@/lib/running/niveau";
 import { actives, libellesActifs, PEREMPTION_JOURS, type Douleur } from "@/lib/health/douleurs";
 import { douleursDeSeance, type RessentiDouleur } from "@/lib/health/douleursSeance";
@@ -328,6 +329,8 @@ export type AthleteContext = {
   easyPace: string | null;
   /** L'allure facile des CALCULS (durées, coûts) : `easyPace`, ou à la sensation celle qu'on n'affiche pas. Jamais écrite. */
   allureCalcul?: string | null;
+  /** L'allure moyenne courue sur 28 jours, pour compter des kilomètres quand la VMA est à remesurer. Jamais écrite. */
+  allureVecue?: string | null;
   /** Jours écoulés depuis la dernière séance DURE réellement effectuée (0 = aujourd'hui). */
   lastHardDaysAgo: number | null;
   /** Les jours de qualité des sept derniers jours — courus, ou prescrits et MANQUÉS. Le plan
@@ -1704,7 +1707,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // CHUTE AIGUË : la tendance 7 j vs 7 j ne bouge presque pas pour une seule mauvaise
   // matinée. Le 17/06, VFC à 76 pour une base à 103, et la tendance était EN HAUSSE.
   const vfcAigue = chuteVfc(hrv, todayStr);
-  const noHistory = runs.length === 0;
+  // Sur l'historique long : un cycliste dont 60 activités récentes chassent ses courses n'est pas un compte vide.
+  const noHistory = courses.length === 0;
   const fade = qe?.fadeSec ?? null;
   const faded = fade != null && fade >= 10;
   // ── PROGRAMME MARCHE-COURSE (lib/coach/marcheCourse) ────────────────────────
@@ -1712,7 +1716,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // séances, ni qualité ni test VMA tant qu'elles durent. L'étape se déduit des sorties.
   const marcheCourse = programmeMarcheCourse({
     peutCourir30: (p as Record<string, unknown> | null)?.peut_courir_30min as boolean | null | undefined,
-    joursCourus: runs.map((w) => String(w.date).slice(0, 10)),
+    // ⚠️ L'HISTORIQUE LONG (22/12/2026) : un débutant qui enregistre aussi ses marches n'avait plus que la moitié de ses
+    // courses dans les 60 dernières activités, et restait bloqué entre l'étape 7 et l'étape 9 sans jamais finir.
+    joursCourus: courses.map((w) => String(w.date).slice(0, 10)),
     aujourdhui: todayStr,
   });
   // ── LE CADRE DE SANTÉ (lib/coach/cadreSante, refonte du 20/11/2026) ─────────────────────────────────
@@ -2051,7 +2057,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     level: libLevel, goal: libGoal, phase, noHistory, pains,
     // Ce qu'on a VU, pas ce qui a été déclaré : le budget de qualité ne peut pas
     // dépasser ce que l'historique observé justifie.
-    seancesRecentes: runs.filter(w => now - new Date(String(w.date) + "T12:00:00Z").getTime() <= 28 * 86400000).length,
+    seancesRecentes: courses.filter(w => now - new Date(String(w.date) + "T12:00:00Z").getTime() <= 28 * 86400000).length,
     hrvDown: tendance.sens === "baisse",
     // Une VFC qui chute ce matin interdit d'effacer l'alerte de charge, même si la semaine monte.
     hrvUp: tendance.sens === "hausse" && !vfcAigue,
@@ -2179,7 +2185,11 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // douleur) contredit l'arithmétique de charge, le verdict passe donc en ORANGE —
   // séance allégée, pas séance annulée — et la contradiction est ÉCRITE. Douleur, VFC en
   // baisse et double signal gardent, eux, le feu rouge.
-  const loadRedOnly = qb.bodySaysFresh;
+  // NI SUR UN HISTORIQUE DE MOINS DE QUATRE SEMAINES (22/12/2026) : le ratio y compare la semaine à des semaines vides, et un
+  // coureur régulier qui vient de relier sa montre était « rouge » pour une charge que l'appli ne connaît pas encore.
+  const premiereSeance = historique.reduce<string | null>((min, w) => { const d = String(w.date).slice(0, 10); return min == null || d < min ? d : min; }, null);
+  const historiqueCourt = !histRes.error && premiereSeance != null && premiereSeance > decaleJour(todayStr, -28);
+  const loadRedOnly = qb.bodySaysFresh || historiqueCourt;
   const loadFlag = (msg: I18nText) => { if (loadRedOnly) orangeFlags.push(msg); else redFlags.push(msg); };
   if (load.acr > 1.8) loadFlag(tr((l) => MOTIF_T[l].ratioRisque(nLoc(load.acr, l, 1), crossBlame(l))));
   if (load.tsb < -30) loadFlag(tr((l) => MOTIF_T[l].tsbProfond(nLoc(load.tsb, l), crossBlame(l))));
@@ -2355,11 +2365,16 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const coursesRelues = !pains.length && !recup && joursAbsents.length < ARRET_MIN_JOURS && joursAbsents.some((d) => d >= decaleJour(todayStr, -7)) ? sansJoursAbsents(courses, joursAbsents) : null;
   const semaineRelueKm = coursesRelues ? coursesRelues.filter((w) => now - new Date(w.date).getTime() <= 7 * 86400000).reduce((t, w) => t + (w.distance_km ?? 0), 0) : 0;
   const toitSansAbsence = coursesRelues ? Math.min(robustWeeklyKm(coursesRelues, now, 8)?.km ?? 0, semaineRelueKm * 1.4) : 0;
-  // Progression plafonnée à +10 %/semaine (+5 % si passif court ou antécédent de fracture).
+  // Progression plafonnée à +10 %/semaine (+5 % si passif court, antécédent de fracture de fatigue ou de périostite).
+  // ⚠️ LE TIBIA (22/12/2026) : la consigne promettait déjà +5 %, le moteur appliquait +10 %. Un antécédent de périostite
+  // multiplie le risque par 3,7 (Newman 2013) ; le chiffre de 5 %, lui, est une prudence de Pacevo, aucune étude ne le donne.
   // Le mode perte de poids resserre encore ce plafond : l'impact au sol vaut 2,5 à 3 fois
   // le poids du corps à chaque appui, si bien qu'à volume ÉGAL en kilomètres la contrainte
   // osseuse et tendineuse n'a rien de comparable entre 65 et 110 kg.
-  const growthBase = (runYears != null && runYears < 1) || (Array.isArray(p?.injury_zones) && (p.injury_zones as unknown[]).map(String).includes("fracture_fatigue")) ? 1.05 : 1.10;
+  const antecedents = Array.isArray(p?.injury_zones) ? (p.injury_zones as unknown[]).map(String) : [];
+  /** Fracture de fatigue ou première année : jamais de volume tenu malgré une douleur. L'antécédent au tibia, lui, n'empêche pas de tenir pour un genou. */
+  const jamaisTenir = (runYears != null && runYears < 1) || antecedents.includes("fracture_fatigue") || !!weightLoss && weightLoss.rules.maxWeeklyProgressPct < 10;
+  const growthBase = (runYears != null && runYears < 1) || antecedents.includes("fracture_fatigue") || antecedents.includes("tibia") ? 1.05 : 1.10;
   const progressionMax = weightLoss ? Math.min(growthBase, 1 + weightLoss.rules.maxWeeklyProgressPct / 100) : growthBase;
   // ⚠️ UNE SEULE PROGRESSION, ET LE PLAFOND EN DERNIER (22/12/2026). Sans objectif, cette progression était multipliée
   // une seconde fois après `targetFrom`, donc après son plafond de 1,4 fois la semaine courue : 56 km stables donnaient
@@ -2403,22 +2418,59 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // elle n'est plus une habitude. Le repère redevient le volume d'avant, sous l'échelle de Daniels (les plafonds plus bas
   // restent les derniers) et 1,25 fois la plus grosse des deux dernières semaines (1,1 après plus de 56 jours d'arrêt). Avec une douleur encore active, on tient, sans
   // remonter. Rien n'est relevé sous consignes du kinésithérapeute, pendant la récupération d'une course ou un arrêt
-  // de 6 à 28 jours (Daniels décide), ni tant que la douleur empire, dépasse 5/10 ou touche un coureur limité à 5 %.
+  // de 6 à 28 jours (Daniels décide), ni tant que la douleur empire, dépasse 5/10, touche l'os (`zoneSansTenue`) ou un coureur qui ne doit jamais tenir (`jamaisTenir`).
+  /** Volume d'avant l'arrêt ou la douleur dont il revient, ou 0 : ni retour en cours, ni douleur active. */
+  let retourVersKm = 0;
   const retourKm = (() => {
     if (consignes || recup || repriseArret) return 0;
     const semaines = { semaineKm: semainePleineKm, semaineAvantKm };
-    const longArret = repriseVolumeLongArret(joursArret, jourArret, RETOUR_JOURS, ARRET_LONG_JOURS);
-    const apresArret = longArret && !pains.length ? volumeDeRetour({ ...semaines, avantKm: volumeDeRetourApresArret(longArret), hausse: longArret.arretJours > ARRET_TRES_LONG_JOURS ? HAUSSE_RETOUR_TRES_LONG : HAUSSE_RETOUR }) : 0;
+    // ⚠️ DÈS QUATRE JOURS SANS COURIR (22/12/2026, trouvé par le directeur scientifique) : Daniels ne retire rien jusqu'à cinq
+    // jours, mais la semaine creuse servait de plafond : 56 km devenaient 15, puis 15 encore huit semaines plus tard.
+    // À trois sorties par semaine ou moins, quatre ou cinq jours vides sont ordinaires : là, à partir de six.
+    const arretIgnore = availDaysPerWeek >= 4 ? 3 : ARRET_MIN_JOURS - 1;
+    // ⚠️ UNE BAISSE VOLONTAIRE N'EST PAS UN RETOUR (relecture du 22/12/2026) : passé de 56 à 30 km par choix, un coureur était
+    // remonté à 56 en trois semaines parce qu'il avait sauté cinq jours un mois plus tôt. Après un arrêt de quatorze jours ou
+    // moins, si ses premières semaines restent sous 80 % du volume d'avant SANS monter, ce volume est le sien. Quatre semaines
+    // suffisent après un trou de cinq jours au plus (le plan n'y réduit rien) ; six au-delà, car une remontée à 5 % avec une
+    // semaine allégée paraît plate sur quatre. Lu sur ces semaines-là, une fois pour toutes, pas sur les dernières.
+    // REVENU PUIS REDESCENDU, NON PLUS (visa du 22/12/2026) : un trou de quatre jours, trois semaines normales, puis 30 km par
+    // semaine depuis six semaines : remonté à 58. Un volume retrouvé (90 %), puis trois semaines de suite sous 80 %, clôt le retour.
+    const redescendu = (joursRepris: number, avantKm: number) => {
+      const km = Array.from({ length: Math.floor(joursRepris / 7) }, (_, n) => kmEntre(decaleJour(jourArret, -7 * (n + 1)), decaleJour(jourArret, -7 * n)));
+      return km.length >= 4 && Math.max(...km.slice(0, 3)) < avantKm * 0.8 && Math.max(...km.slice(3)) >= avantKm * 0.9;
+    };
+    const voulu = (a: ArretVu, avantKm: number) => {
+      if (redescendu(a.joursRepris, avantKm)) return true;
+      const vues = a.arretJours < ARRET_MIN_JOURS ? 4 : 6;
+      if (a.arretJours > ARRET_LONG_JOURS || a.joursRepris < 7 * vues) return false;
+      const reprise = decaleJour(jourArret, -a.joursRepris);
+      const km = Array.from({ length: vues }, (_, n) => kmEntre(decaleJour(reprise, 7 * n), decaleJour(reprise, 7 * n + 7)));
+      return Math.max(...km.slice(-2)) <= Math.min(km[0], km[1]) * 1.15 && Math.max(...km) < avantKm * 0.8;
+    };
+    // PAS SEULEMENT LE DERNIER ARRÊT : un trou de quatre jours survenu depuis masquait le précédent, et le volume « d'avant »
+    // devenait celui des semaines de reprise. On remonte jusqu'au premier arrêt de plus de quatorze jours, compris, jamais
+    // au-delà : après seize jours d'arrêt, le volume d'avant un AUTRE long arrêt (70 km) n'est plus celui où il revient.
+    const enRetour = arretsEnRetour(joursArret, jourArret, RETOUR_JOURS, arretIgnore);
+    const dernierLong = enRetour.findIndex((a) => a.arretJours > ARRET_LONG_JOURS);
+    const arrets = (dernierLong < 0 ? enRetour : enRetour.slice(0, dernierLong + 1)).filter((a) => !voulu(a, volumeDeRetourApresArret(a)));
+    // Après plus de 56 jours d'arrêt, la hausse reste de 1,1 même si un petit trou l'a suivi.
+    const hausse = arrets.some((a) => a.arretJours > ARRET_TRES_LONG_JOURS) ? HAUSSE_RETOUR_TRES_LONG : HAUSSE_RETOUR;
+    const avantArretKm = Math.max(0, ...arrets.map(volumeDeRetourApresArret));
+    const apresArret = pains.length ? 0 : volumeDeRetour({ ...semaines, avantKm: avantArretKm, hausse });
     const tenir = pains.length > 0;
     const episode = dernierEpisodeDouleur(((painRes.data ?? []) as { data: Douleur | null }[]).map((n) => n.data ?? {}),
       ((ressentisLongsRes.data ?? []) as { data: RessentiDouleur | null }[]).map((n) => n.data ?? {}), todayStr, tenir ? 0 : EPISODE_MIN_JOURS);
     // Une douleur à 8/10 tenait le même volume qu'une douleur à 5/10 (visa RENVOYÉ, 22/12/2026).
     const douleurForte = actives(((painRes.data ?? []) as { data: Douleur | null }[]).map((n) => n.data ?? {}), todayStr).some((d) => Number(d.level ?? 0) > DOULEUR_TENUE_MAX);
-    const compte = episode && (tenir ? !douleurPire && !douleurForte && progressionMax >= 1.1 && episode.debut <= decaleJour(todayStr, -DOULEUR_TENUE_APRES_JOURS) : episode.fin >= decaleJour(todayStr, -RETOUR_JOURS));
+    const compte = episode && (tenir ? !douleurPire && !douleurForte && !jamaisTenir && !pains.some(zoneSansTenue) && episode.debut <= decaleJour(todayStr, -DOULEUR_TENUE_APRES_JOURS) : episode.fin >= decaleJour(todayStr, -RETOUR_JOURS));
     // Pas de repli : sous trois semaines courues avant l'épisode, le volume d'avant est inconnu et rien n'est relevé.
     // Ni plus que ce qu'il courait juste avant : un coureur passé de 70 à 42 km avant d'avoir mal revient à 42.
-    const avantDouleurKm = compte ? Math.min(robustWeeklyKm(courses.filter((w) => jourDe(w) < episode.debut), finDuJourCoureur(decaleJour(episode.debut, -1), fuseau), 8)?.km ?? 0,
+    const avantEpisodeKm = compte ? Math.min(robustWeeklyKm(courses.filter((w) => jourDe(w) < episode.debut), finDuJourCoureur(decaleJour(episode.debut, -1), fuseau), 8)?.km ?? 0,
       deuxSemainesAvant(episode.debut)) : 0;
+    // Une douleur guérie suit les mêmes règles qu'un arrêt de six jours : un volume bas choisi depuis n'est pas relevé.
+    const joursGueri = episode && !tenir ? Math.round((Date.parse(jourArret) - Date.parse(episode.fin)) / 86400000) : 0;
+    const avantDouleurKm = joursGueri > 0 && voulu({ arretJours: ARRET_MIN_JOURS, enCours: false, joursRepris: joursGueri }, avantEpisodeKm) ? 0 : avantEpisodeKm;
+    if (!tenir) retourVersKm = Math.max(avantDouleurKm, avantArretKm);
     return Math.max(apresArret, volumeDeRetour({ ...semaines, avantKm: avantDouleurKm, douleurActive: tenir, sorties: availDaysPerWeek }));
   })();
   // Pendant un arrêt de 6 à 28 jours, Daniels passe de 50 à 75 % d'un coup : pour un coureur limité à 5-7 % (fracture de
@@ -2459,8 +2511,25 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ LA SORTIE LONGUE DOIT LAISSER TENIR LA SEMAINE (22/12/2026, `partLongueSelonSorties`) : à trois sorties, 25 % ne
   // laissaient placer que 68 % des kilomètres visés, et le volume fondait de lui-même. Jamais plus de 10 % au-dessus de la
   // sortie longue habituelle des six dernières semaines, une sortie à part exclue (`longueHabituelleKm`), sauf si 25 % de la semaine la dépassent déjà (la règle d'avant).
-  const longuePourTenir = (semaineKm: number) => Math.round(Math.max(semaineKm * 0.25,
-    Math.min(semaineKm * partLongueSelonSorties(Math.min(availDaysPerWeek, joursDuPlan.length)), longueHabituelleKm(courses, todayStr) * 1.1)));
+  // ⚠️ PENDANT UN RETOUR (`retourKm`), 1,5 KM DE PLUS AU MOINS (22/12/2026, choix de Pacevo, jamais hors retour) : à 7 km, +10 % s'arrondit à rien, et un coureur qui
+  // fait 90 % du plan restait à 19 km sur 30, les footings étant bornés par la sortie longue. Au-delà de 15 km, 10 % l'emportent.
+  const longueHabituelle = longueHabituelleKm(courses, todayStr);
+  /** L'allure moyenne qu'il court vraiment (28 derniers jours) : sert à compter, jamais affichée. Elle existe même sans VMA. */
+  const allureVecue = (() => {
+    const s = courses.filter((w) => jourDe(w) > decaleJour(todayStr, -28) && (w.distance_km ?? 0) > 0 && (w.duration_seconds ?? 0) > 0);
+    const km = s.reduce((t, w) => t + (w.distance_km ?? 0), 0), sec = km > 0 ? Math.round(s.reduce((t, w) => t + (w.duration_seconds ?? 0), 0) / km) : 0;
+    return sec >= 150 && sec <= 900 ? `${Math.floor(sec / 60)}'${String(sec % 60).padStart(2, "0")}` : null;
+  })();
+  const longueMaxKm = Math.max(longueHabituelle * 1.1, retourKm > 0 && !pains.length && longueHabituelle > 0 ? longueHabituelle + 1.5 : 0);
+  const longuePourTenir = (semaineKm: number) => {
+    const n = Math.min(availDaysPerWeek, joursDuPlan.length);
+    const longue = Math.round(Math.max(semaineKm * 0.25, Math.min(semaineKm * partLongueSelonSorties(n), longueMaxKm)));
+    if (!(retourKm > 0) || n < 2) return longue;
+    // PENDANT UN RETOUR, jamais au prix d'une sortie : à 15 km en trois sorties, une longue de 6 km au lieu de 5 supprimait la
+    // troisième, et le volume restait à 11 km (relecture du 22/12/2026).
+    const place = Math.floor(semaineKm - (n - 1) * footingMinKm(easyPaceSansMasque ?? allureVecue));
+    return place >= semaineKm * 0.25 ? Math.min(longue, place) : longue;
+  };
   /** Jamais plus de sorties que de jours libres : une séance dure de trop prendrait la place d'un footing. */
   const sortiesDuPlan = joursDuPlan.length < availDays.length ? Math.min(availDaysPerWeek, joursDuPlan.length) : availDaysPerWeek;
   const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
@@ -2836,7 +2905,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
         // écran ne le dise. Le RYTHME de progression (+6 %/semaine) ne bouge pas : seul
         // le toit se lève, et le ratio aigu:chronique continue de piloter le présent.
         const ceilFactor = demonstratedKm && baseKm > 0 ? Math.max(1.4, demonstratedKm / baseKm) : 1.4;
-        factor = Math.min(ceilFactor, 1 + Math.max(0, i - semainesRecup) * 0.06);
+        // Un coureur limité à 5 % par semaine ne lit pas +6 % sur sa feuille de route (22/12/2026).
+        factor = Math.min(ceilFactor, 1 + Math.max(0, i - semainesRecup) * Math.min(0.06, progressionMax - 1));
         // UNE SEMAINE ALLÉGÉE SUR QUATRE, SUR UNE SEULE HORLOGE : la semaine 4 du bloc ISO, celle
         // où la dose des qualités baisse déjà (`blockWeek === 3`). L'ancien `(i + 1) % 4` partait
         // d'aujourd'hui : la feuille de route reportait l'allègement à dans trois semaines, chaque
@@ -3299,8 +3369,15 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const enRepriseArret = repriseIntensite != null || marcheSortie != null || repriseVolumeLongue != null;
   // Et quand la semaine tient UNE séance et un footing mais pas deux (marche de sortie, reprise de volume), le budget
   // est borné à ce qu'elle tient : jamais de séance dure sans footing à côté pendant une reprise.
-  const qualitesTenables = enRepriseArret && !consignes ? qualitesTenablesAvecFooting({
-    targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool.warm, coolMin: warmCool.cool }) : Infinity;
+  // ⚠️ APRÈS UNE LONGUE DOULEUR, OU UN ARRÊT DONT LA REPRISE EST FINIE, AUSSI (22/12/2026) : à 4 sorties, 19 km visés donnaient une VMA et une sortie longue de 5 km,
+  // deux sorties sur quatre, 14 km : le volume ne remontait plus (15 km sur 40, deux mois après la douleur). La distance
+  // revient avant la vitesse (George 2024) : jusqu'au volume d'avant, une séance dure n'est posée que si TOUTES les autres
+  // sorties gardent leur place (`qualitesSansPerdreDeSortie`).
+  const petitRetour = !enRepriseArret && !enAffutage && retourVersKm > 0 && targetKmDuPlan < Math.round(retourVersKm);
+  const semaineChiffree = {
+    targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool.warm, coolMin: warmCool.cool };
+  const qualitesTenables = consignes ? Infinity : enRepriseArret ? qualitesTenablesAvecFooting(semaineChiffree)
+    : petitRetour ? qualitesSansPerdreDeSortie({ ...semaineChiffree, sorties: Math.min(availDaysPerWeek, joursDuPlan.length) }) : Infinity;
   const semaineTropPetite = qualitesTenables < 1;
   // LES LIGNES DROITES D'UNE SEMAINE TROP PETITE (avis du directeur scientifique, 26/11/2026) : la règle d'intensité
   // finie (marche de sortie, ou reprise de volume d'un long arrêt encore en cours), une semaine « footings seulement »
@@ -3362,9 +3439,11 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // est INCONNU, il n'y a ni plafond ni motif de plafond, et la semaine perdait sa séance sans un mot.
   const motifFootingsAjoute = footingsSeuls && !arretMotif && !arretExplique && !marcheMotif && repriseVolumeLongue
     ? tr((l) => MOTIF_T[l].repriseLongArret(nRaw(repriseVolumeLongue.arretJours, l), false, "petite", null, volumeAvantInconnu, false, null, null)) : null;
+  const motifPetitRetour = footingsSeuls && petitRetour && qBudget > 0 ? tr((l) => MOTIF_T[l].petitRetour) : null;
   const motifsInfo = [
     ...infoFlags.map((f) => (f === arretMotif && arretMotifDuPlan ? arretMotifDuPlan : f === marcheMotif && marcheMotifDuPlan ? marcheMotifDuPlan : f)),
     ...(motifFootingsAjoute ? [motifFootingsAjoute] : []),
+    ...(motifPetitRetour ? [motifPetitRetour] : []),
   ];
   const readinessBlockArret = arretMotif && arretMotifDuPlan && arretMotifDuPlan !== arretMotif
     ? readinessBlock.split(arretMotif.fr).join(arretMotifDuPlan.fr) : readinessBlock;
@@ -3394,7 +3473,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const habitudeRoute = (absenceEnCours ? robustWeeklyKm(histRuns.filter((w) => String(w.date).slice(0, 10) < absenceEnCours.du), Date.parse(`${decaleJour(absenceEnCours.du, -1)}T12:00:00Z`), 8)?.km : null) ?? habitudeArretKm;
   const macroPlanDuPlan = absences.some((a) => a.au >= todayStr) ? routeAvecAbsences(macroPlanSemaine, {
     // L'absence ENTIÈRE, jours passés compris (sauf ceux où il a couru) : sinon l'arrêt raccourcit chaque jour.
-    bloques: [...new Set([...joursBloques, ...absences.flatMap(joursDeLAbsence).filter((d) => d >= todayStr || !joursArret.includes(d))])], aujourdhui: todayStr, joursDispo: availDays, sortiesParSemaine: availDaysPerWeek, habitudeKm: habitudeRoute,
+    bloques: [...new Set([...joursBloques, ...absences.flatMap(joursDeLAbsence).filter((d) => d >= todayStr || !joursArret.includes(d))])], aujourdhui: todayStr, joursDispo: availDays, sortiesParSemaine: availDaysPerWeek, habitudeKm: habitudeRoute, hausse: Math.min(0.06, progressionMax - 1),
   }) : macroPlanSemaine;
   const longRunEased = !longueRetiree && longRunKm < longRunPlanned;
   // ── CE QUI A VRAIMENT RACCOURCI LA SORTIE LONGUE (21/12/2026) : « signaux de fatigue » s'affichait sous un verdict
@@ -3465,9 +3544,14 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const shoes = (shoeRes.data ?? []) as { brand: string; model: string; current_km: number | null; km_at_purchase: number | null; max_km: number | null; purchase_date: string; terrain: string | null }[];
   const shoeLines = shoes.map(sh => {
     const soleOfTerrain = shoes.filter(o => (o.terrain ?? "road") === (sh.terrain ?? "road")).length === 1;
-    const sincePurchase = runs
-      .filter(w => String(w.date).slice(0, 10) >= String(sh.purchase_date).slice(0, 10))
+    // ⚠️ TOUTES LES COURSES DEPUIS L'ACHAT (22/12/2026) : lues sur 60 activités, 800 km en affichaient 480, et une paire
+    // finie passait pour « usure normale ». Si la lecture s'arrête avant l'achat, le chiffre est un minimum, et on le dit.
+    const achat = String(sh.purchase_date).slice(0, 10);
+    const sincePurchase = historique
+      .filter(w => isRun(w.sport) && String(w.date).slice(0, 10) >= achat)
       .reduce((a, w) => a + (w.distance_km ?? 0), 0);
+    const lectureCoupee = soleOfTerrain && historique.length >= (histRes.error ? 60 : 1000)
+      && String(historique[historique.length - 1].date).slice(0, 10) >= achat;
     const km = soleOfTerrain
       ? Math.round(Number(sh.km_at_purchase ?? 0) + sincePurchase)
       : Math.round(Number(sh.current_km ?? 0));
@@ -3476,7 +3560,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     const verdict = pct >= 100 ? "⛔ À REMPLACER — l'amorti est mort, chaque sortie supplémentaire augmente le risque"
       : pct >= 85 ? "⚠️ en fin de vie : prévois la paire suivante MAINTENANT et fais la transition progressivement"
       : pct >= 60 ? "usure normale, surveille" : "✅ fraîches";
-    return `${sh.brand} ${sh.model} : ~${km} km / ${max} (${pct} %)${soleOfTerrain ? "" : " [compteur déclaré]"} → ${verdict}`;
+    return `${sh.brand} ${sh.model} : ${lectureCoupee ? "au moins " : "~"}${km} km / ${max} (${pct} %)${soleOfTerrain ? "" : " [compteur déclaré]"} → ${verdict}`;
   });
 
   const nutrition = (() => {
@@ -3706,7 +3790,7 @@ ${weightLoss ? weightCoachBlock(weightLoss.plan) : ""}
 - Espacement MINIMUM entre deux séances dures pour CET athlète : ${hardGapH} h.
 
 PASSIF, TERRAIN & DÉNIVELÉ (leviers d'individualisation — à respecter dans la prescription)
-- ${expRule ?? "Ancienneté inconnue : demande-la, et en attendant reste sur une progression prudente (+10 %/sem max)."}
+- ${expRule ?? `Ancienneté inconnue : demande-la, et en attendant reste sur une progression prudente (+${Math.round((progressionMax - 1) * 100)} %/sem max).`}
 ${terr.rules.length ? terr.rules.map((r) => `- ${r}`).join("\n") : "- Terrain habituel inconnu : privilégie des consignes en durée + FC tant que tu ne sais pas sur quelle surface il court."}
 ${terr.rules.length > 1 ? `- ⚖️ Il alterne PLUSIEURS terrains (${terr.labels.join(", ")}) : c'est un atout anti-blessure, exploite-le. Attribue chaque séance à la surface qui lui convient — les séances CHIFFRÉES à l'allure sur surface dure (route/piste), l'endurance et le long sur terrain souple.` : ""}${terr.paceMeaningless ? `- ⚠️ Au moins un de ses terrains rend l'allure /km NON PERTINENTE (sable, montagne ou neige). Sur ces surfaces : consignes en DURÉE + FRÉQUENCE CARDIAQUE uniquement, jamais d'allure cible. Précise explicitement dans chaque séance sur quelle surface elle doit se faire.` : ""}
 ${elev ? `- ${elev.rule}` : ""}
@@ -3786,7 +3870,7 @@ STRUCTURE CIBLE DE LA SEMAINE (squelette à RESPECTER — calculé pour CE coure
 ${structureSemaine(chosenDuPlan, footingsSeuls && longueRetiree)}
 
 GARDE-FOUS ANTI-BLESSURE (à respecter ABSOLUMENT — la santé prime sur la performance)
-- Progressivité : +10 % de charge/volume maximum par semaine.${load.acr > 1.4 ? " ⚠️ Ratio aigu:chronique élevé → prévoir une semaine ALLÉGÉE." : ""}${monotony > 2 ? " ⚠️ Monotonie élevée → varier l'intensité, garantir un vrai jour facile/repos." : ""}
+- Progressivité : +${Math.round((progressionMax - 1) * 100)} % de charge/volume maximum par semaine pour CE coureur${retourVersKm > 0 ? " (plus vite seulement pour revenir au volume d'avant son arrêt ou sa douleur, qui a ses propres plafonds)" : ""}.${load.acr > 1.4 ? " ⚠️ Ratio aigu:chronique élevé → prévoir une semaine ALLÉGÉE." : ""}${monotony > 2 ? " ⚠️ Monotonie élevée → varier l'intensité, garantir un vrai jour facile/repos." : ""}
 - Jamais 2 séances de qualité d'affilée ; **≥ ${hardGapH} h entre deux séances dures pour CET athlète** (valeur calculée sur son âge) ; ≥ 1 jour de repos/semaine.
 - ${pains.length ? `⚠️ DOULEUR SIGNALÉE (${pains.join(", ")}) → ADAPTE la/les prochaine(s) séance(s) à CETTE zone, ne JAMAIS forcer sur une douleur : tendon d'Achille/mollet → supprime vitesse, côtes et pliométrie, footing plat très court ; genou/ITB → évite descentes, longues sorties et fractionné, réduis le volume ; tibia/périoste → coupe le volume et les surfaces dures, privilégie le croisé ; ischio/cuisse → pas de sprint ni d'allure spécifique, allure douce ; hanche/psoas → pas de fractionné court ; pied/cheville → repos ou croisé SANS impact (vélo/natation/aqua-jogging). Si la douleur est vive/persistante (≥ plusieurs jours) → REPOS de course + conseille une consultation (kiné/médecin). La santé prime sur le plan.` : "Au moindre signal de douleur → adapter immédiatement, pas de stoïcisme."}
 - ${daysSinceLast != null && daysSinceLast >= 4 ? "Reprise après coupure → repartir un cran en dessous, remonter progressivement." : "Si VFC sous la base ou sommeil dégradé → alléger la séance du jour."}
@@ -3872,7 +3956,8 @@ ${catalog}`;
     predictionObjectifSec: objective && vma && objective.distanceKm > 0
       // Le socle de la CARTE des prédictions (`socleDesSeances`, relecture du 21/12/2026) : avec les chronos
       // déjà courus (`realises`), plancher de la prédiction ; sans eux, la courbe s'écartait de la carte.
-      ? Math.round(predictRaceSec(vma, objective.distanceKm, socleDesSeances(workouts as Parameters<typeof socleDesSeances>[0], todayStr))) || null
+      ? Math.round(predictRaceSec(vma, objective.distanceKm, socleDesSeances(workouts as Parameters<typeof socleDesSeances>[0], todayStr, null,
+        { seances: historique as Parameters<typeof socleDesSeances>[0], demontreKm: volumeDemontre(historique, todayStr) }))) || null
       : null,
     // ⚠️ Allure CORRIGÉE par la relecture : c'est elle qui doit partir dans le plan,
     // sinon la boucle mesure sans jamais rien changer.
@@ -3917,6 +4002,7 @@ ${catalog}`;
     hardGapHours: hardGapH,
     easyPace: easyPaceCorrige,
     allureCalcul,
+    allureVecue,
     lastHardDaysAgo,
     qualiteRecente,
     volume: { weekKm: Math.round(weekKm), avg4wkKm: Math.round(avg4wkKm), targetKm: targetKmDuPlan, longRunKm, longRunPlanned, longRunEased,

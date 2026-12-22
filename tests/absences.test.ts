@@ -173,14 +173,15 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
   });
   await test("moteur : cinq jours perdus relèvent encore, six non ; un jour d'absence couru n'est pas perdu", async () => {
     const courses = (vides: number[]) => Array.from({ length: 60 }, (_, i) => i + 1).filter((n) => n % 3 && !vides.includes(n)).map((n) => ({ ...seances[0], id: `q${n}`, date: J(-n) }));
-    const km = async (abs: [number, number][], vides: number[]) => (await contexte(abs.flatMap(([a, b]) => absence(a, b)), {}, -400, courses(vides))).volume.targetKm;
+    const km = async (abs: [number, number][], vides: number[], plus: Ligne = {}) => (await contexte(abs.flatMap(([a, b]) => absence(a, b)), plus, -400, courses(vides))).volume.targetKm;
     const cinq: [number, number][] = [[-3, -1], [-14, -13]], six: [number, number][] = [[-3, -1], [-15, -13]], vides = [1, 2, 3, 13, 14, 15];
     assert.ok(await km(cinq, vides) > await km([], vides), "cinq jours ne relèvent plus"); assert.equal(await km(six, vides), await km([], vides), "six jours relèvent");
     assert.equal(await km(six, [1, 2, 3, 13, 15]), await km(cinq, [1, 2, 3, 13, 15]) , "un jour couru compte comme perdu");
     // Quatorze jours normaux entre deux absences : la plus ancienne ne compte plus. Treize : elles se cumulent.
     for (const [debut, compte] of [[-28, false], [-19, false], [-18, true]] as const) {
       const v = [1, 2, 3, 4, -debut, 1 - debut], abs: [number, number][] = [[-4, -1], [debut - 1, debut]];
-      assert.equal(await km(abs, v) > await km([], v), !compte, `absence finie à J${debut}`);
+      // À trois sorties, quatre jours vides sont ordinaires : sans absence déclarée, rien ne les relève (`retourKm`).
+      assert.equal(await km(abs, v, { days_per_week: 3 }) > await km([], v, { days_per_week: 3 }), !compte, `absence finie à J${debut}`);
     }
   });
   await test("moteur : rien n'est relevé pendant la récupération d'une course (la course gonflait la semaine relue)", async () => {

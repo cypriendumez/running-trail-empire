@@ -53,6 +53,13 @@ export type Forme = {
   };
 };
 
+/**
+ * LE VOLUME, LU ASSEZ LOIN (22/12/2026). Les cartes et les fiches ne lisent que les 40 dernières activités : à deux par
+ * jour, 20 jours, et la carte Forme divisait ces 20 jours par six semaines (endurance presque deux fois trop basse).
+ * `seances` couvre au moins 42 jours ; `demontreKm` est le volume démontré sur 26 semaines. Absent : `workouts` seul.
+ */
+export type VolumeLu = { seances: readonly Seance[]; demontreKm: number | null };
+
 type Seance = { date: string; sport?: string | null; distance_km?: number | null; duration_seconds?: number | null };
 
 /** Repères de repli, ceux d'avant. Conservés pour ne pas laisser un athlète SANS
@@ -94,13 +101,14 @@ export function socleDesSeances(workouts: Seance[], aujourdhui?: string,
    * les chronos sont pris dans `workouts`.
    */
   seancesChronos?: readonly Seance[] | null,
+  volume?: VolumeLu | null,
 ): Socle {
   const courses = workouts.filter((w) => isRun(w.sport));
-  const recentes = courses.filter((w) => dansFenetre(w.date, 42, aujourdhui));
+  const recentes = (volume?.seances.length ? volume.seances.filter((w) => isRun(w.sport)) : courses).filter((w) => dansFenetre(w.date, 42, aujourdhui));
   const plusLongue = Math.max(0, ...recentes.map(km));
   return {
     sortieLongueKm: plusLongue > 0 ? plusLongue : null,
-    volumeHebdoKm: demonstratedWeeklyKm(courses.map((w) => ({ date: w.date, distance_km: km(w) }))),
+    volumeHebdoKm: volume?.demontreKm ?? demonstratedWeeklyKm(courses.map((w) => ({ date: w.date, distance_km: km(w) }))),
     // Les chronos déjà courus : une prédiction ne descend pas sous eux (voir `predictRaceSec`,
     // un marathon couru prédit 2 min plus lent le 09/11/2026).
     // ⚠️ SUR LA FENÊTRE DE LA VMA ({@link JOURS_VMA} jours), PAS SUR LES 42 JOURS DU SOCLE (audit du
@@ -128,8 +136,9 @@ export function computeForme(
    * fil du calendrier, et le test rougissait seul le 15/10/2026 sans qu'une ligne ait changé.
    */
   aujourdhui?: string,
+  volume?: VolumeLu | null,
 ): Forme {
-  const recent = workouts.filter((w) => isRun(w.sport) && dansFenetre(w.date, 42, aujourdhui));
+  const recent = (volume?.seances.length ? volume.seances : workouts).filter((w) => isRun(w.sport) && dansFenetre(w.date, 42, aujourdhui));
   const hasData = workouts.length > 0;
   const longest = Math.max(0, ...recent.map(km));
   const weeklyKm = recent.reduce((s, w) => s + km(w), 0) / 6;
@@ -138,7 +147,7 @@ export function computeForme(
   const cibleLongueKm = longRunPeakKm(butDe(raceKm), raceKm);
   // La capacité DÉMONTRÉE, pas une cible tombée du ciel : c'est le volume que
   // l'athlète a réellement tenu. `null` tant qu'il n'a pas 4 semaines courues.
-  const cibleVolumeKm = demonstratedWeeklyKm(
+  const cibleVolumeKm = volume?.demontreKm ?? demonstratedWeeklyKm(
     workouts.filter((w) => isRun(w.sport)).map((w) => ({ date: w.date, distance_km: km(w) })),
     // Midi local : `demonstratedWeeklyKm` relit ce jour-là en jour LOCAL, sans glisser d'un cran.
     aujourdhui ? Date.parse(`${aujourdhui}T12:00:00`) : undefined,

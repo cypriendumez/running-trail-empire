@@ -141,6 +141,24 @@ export function dureeSeance(jour: PlanDay, allureFacile: string | null): number 
   return lu(/(\d+)(?:\s*(?:à|-)\s*\d+)?\s*min/);
 }
 
+/**
+ * Les kilomètres de course que la semaine pose VRAIMENT (une récupération en minutes compte à l'allure facile), ou `null`
+ * dès qu'une séance ne se mesure pas. Avec une douleur, le plan pose de 53 à 80 % de ce qu'il vise : le calendrier
+ * annonçait « volume cible ~30 km » au-dessus de 18 km de séances (22/12/2026).
+ */
+export function kmPoses(semaine: readonly PlanDay[], allureFacile: string | null): number | null {
+  const sec = secParKm(allureFacile);
+  let total = 0;
+  for (const j of semaine) {
+    if (/Repos|Renfo|Vélo/i.test(j.type)) continue;
+    // Une séance dure sans distance ne se mesure pas : sa durée lue peut n'être que l'échauffement.
+    const min = /VMA|Seuil|Spécifique|Côtes|Course|Test/.test(j.type) ? null : dureeSeance(j, allureFacile), km = kmDeTags(j.tags ?? []) ?? (min != null && sec ? (min * 60) / sec : null);
+    if (km == null) return null;
+    total += km;
+  }
+  return total > 0 ? Math.round(total) : null;
+}
+
 /** Durée totale retenue quand rien ne dit celle de la séance remplacée : courte, jamais 40 min de corps. */
 export const REPLI_TOTAL_MIN = 25;
 

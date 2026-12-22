@@ -271,6 +271,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   // semaines comparées dès une séance par jour (médiane de 62 km au lieu de 42 après une montée). La semaine en cours et
   // sa référence lisent la MÊME source : sinon, une lecture en panne afficherait « 0 km, −42 km ».
   const seancesVolume = volumeHistory.length ? volumeHistory : workouts;
+  const volumeLu = { seances: volumeHistory, demontreKm: volumeDemontreKm };
   const coursesVolume = seancesVolume.filter((w) => isRun(w.sport));
   const weeklyKm = coursesVolume
     .filter(w => dansFenetre(w.date, 7, jour))
@@ -377,7 +378,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   // ── Données dérivées (toutes calculées depuis le réel — rien d'inventé) ──────────
   // ⚠️ LE SOCLE RÉEL (02/10/2026) : sans lui, le marathon était prédit pour un coureur
   // sans sortie longue ni volume — la prédiction prudente, servie à tout le monde.
-  const predictions = currentVma && currentVma > 0 ? racePredictions(currentVma, socleDesSeances(workouts, jour, seancesChronos)) : null;
+  const predictions = currentVma && currentVma > 0 ? racePredictions(currentVma, socleDesSeances(workouts, jour, seancesChronos, volumeLu)) : null;
   const volumeTrend = computeWeeklyTrend(seancesVolume, 6, jour);
   const trendMax = Math.max(1, ...volumeTrend.map((v) => v.km));
   const prevWeeks = volumeTrend.slice(0, -1);
@@ -544,7 +545,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
 
   // Score de forme — 4 axes réels (endurance + vitesse dérivées des séances/VMA).
   const forme = computeForme(workouts, currentVma ?? 0, disc.recovery, disc.consistency,
-    objective ? { distanceKm: objective.distanceKm ?? null, targetSeconds: objective.targetSeconds ?? null } : null, jour);
+    objective ? { distanceKm: objective.distanceKm ?? null, targetSeconds: objective.targetSeconds ?? null } : null, jour, volumeLu);
   // La référence de la barre de volume (voir la carte) : cible du coach, sinon capacité démontrée.
   const refVolume: number | null = cibleVolumeKm != null && cibleVolumeKm > 0 ? cibleVolumeKm : volumeDemontreKm ?? forme.cibleVolumeKm;
   /**
