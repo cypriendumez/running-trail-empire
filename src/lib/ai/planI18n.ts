@@ -127,6 +127,7 @@ export type TextesPlan = {
   /** Sortie longue d'un objectif court ramenée sous la plus longue sortie récente (lib/coach/sortieLongueCourte). */
   longPartSemaine: string;
   longPasDeSaut: string;
+  longPourAllonger: string;
   /** Sortie longue arrêtée pour laisser un footing facile dans la semaine (autoPlan, garde du footing). */
   longGardeFooting: string;
 
@@ -323,6 +324,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhy: (km) => `C'est la séance qui construit ton endurance de fond — ${km} km, calés sur ton volume actuel. Elle doit rester facile : si tu finis cassé, elle était trop rapide.`,
     longPartSemaine: " Elle fait environ un tiers de ta semaine : elle s'allongera avec ton volume.",
     longPasDeSaut: " Sa longueur part de ta plus longue sortie des 30 derniers jours, pour ne pas l'allonger d'un coup.",
+    longPourAllonger: " Si tu te sens bien, cours-la en entier : c'est ce qui permet à la suivante de s'allonger.",
     longGardeFooting: " Elle s'arrête là pour garder un footing facile dans ta semaine.",
 
     qualiteTitreVMA: "Séance VMA",
@@ -476,6 +478,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhy: (km) => `This is the session that builds your aerobic base — ${km} km, sized on your current volume. It has to stay easy: if you finish wrecked, it was too fast.`,
     longPartSemaine: " It is about a third of your week: it will grow with your volume.",
     longPasDeSaut: " Its length starts from your longest run of the last 30 days, so it does not jump all at once.",
+    longPourAllonger: " If you feel good, run all of it: that is what lets the next one grow.",
     longGardeFooting: " It stops there to keep an easy run in your week.",
 
     qualiteTitreVMA: "VO2max session",
@@ -629,6 +632,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhy: (km) => `Das ist die Einheit, die deine Grundlagenausdauer baut — ${km} km, auf deinen aktuellen Umfang abgestimmt. Sie muss locker bleiben: Wenn du zerstört ankommst, war sie zu schnell.`,
     longPartSemaine: " Er macht etwa ein Drittel deiner Woche aus: Er wird mit deinem Umfang länger.",
     longPasDeSaut: " Seine Länge geht von deinem längsten Lauf der letzten 30 Tage aus, damit er nicht auf einmal zu lang wird.",
+    longPourAllonger: " Wenn du dich gut fühlst, lauf ihn ganz: Nur so kann der nächste länger werden.",
     longGardeFooting: " Er endet hier, damit ein lockerer Lauf in deiner Woche bleibt.",
 
     qualiteTitreVMA: "VO2max-Einheit",
@@ -782,6 +786,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhy: (km) => `Es la sesión que construye tu resistencia de fondo — ${km} km, ajustados a tu volumen actual. Debe seguir siendo fácil: si acabas roto, iba demasiado rápida.`,
     longPartSemaine: " Supone cerca de un tercio de tu semana: se alargará con tu volumen.",
     longPasDeSaut: " Su longitud parte de tu salida más larga de los últimos 30 días, para no alargarla de golpe.",
+    longPourAllonger: " Si te sientes bien, córrela entera: eso permite que la siguiente se alargue.",
     longGardeFooting: " Se queda ahí para conservar un rodaje suave en tu semana.",
 
     qualiteTitreVMA: "Sesión de VAM",
@@ -935,6 +940,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     longWhy: (km) => `É a sessão que constrói a tua resistência de fundo — ${km} km, ajustados ao teu volume atual. Tem de continuar fácil: se acabares destruído, foi demasiado rápida.`,
     longPartSemaine: " Representa cerca de um terço da tua semana: vai aumentar com o teu volume.",
     longPasDeSaut: " A sua distância parte da tua corrida mais longa dos últimos 30 dias, para não a alongar de repente.",
+    longPourAllonger: " Se te sentires bem, corre-a até ao fim: é isso que permite que a seguinte se alongue.",
     longGardeFooting: " Fica por aqui para manter uma corrida fácil na tua semana.",
 
     qualiteTitreVMA: "Sessão de VAM",

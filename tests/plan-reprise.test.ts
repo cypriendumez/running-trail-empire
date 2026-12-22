@@ -1987,8 +1987,11 @@ async function main() {
     assert.deepEqual(planDe(pasRepris).filter((d) => /longue/i.test(d.type) || DUR.test(d.type)).map((d) => d.type), [], "pas encore repris, au plancher : une sortie longue ou une séance dure");
     assert.ok(footings(pasRepris).length >= 2, `pas encore repris, au plancher : ${footings(pasRepris).length} footing(s)`);
     // CONTRE-POIDS : au-dessus du plancher, la séance au seuil de la seconde moitié reste (30 et 40 km par semaine).
+    // Avec une sortie récente de 12 km : sans elle, la borne de `sautSortie` efface la sortie longue, et la semaine ne porte
+    // que des footings (22/12/2026), un seuil de 8 à 11 km dépassant lui aussi ce que ce coureur vient de courir.
     for (const total of [30, 40]) {
-      const ctx = await contexte({ seances: scene(total / 6) }), dursPoses = planDe(ctx).filter((d) => DUR.test(d.type));
+      const seances = scene(total / 6), recente = [...seances].sort((a, b) => b.date.localeCompare(a.date))[0].date;
+      const ctx = await contexte({ seances: seances.map((w) => (w.date === recente ? { ...w, distance_km: 12 } : w)) }), dursPoses = planDe(ctx).filter((d) => DUR.test(d.type));
       assert.ok(ctx.volume.targetKm > 12, `précondition, ${total} km par semaine : ${ctx.volume.targetKm} km visés, la scène est au plancher`);
       assert.equal(ctx.weekPlan.repriseArret, "une-qualite", `${total} km par semaine : la séance permise est retirée hors plancher`);
       assert.deepEqual(dursPoses.map((d) => d.type), ["Seuil"], `${total} km par semaine : le plan ne porte plus sa séance au seuil (${planDe(ctx).map((d) => d.type).join(", ")})`);

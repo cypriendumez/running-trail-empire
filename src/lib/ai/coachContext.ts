@@ -347,7 +347,7 @@ export type AthleteContext = {
      *  absent sinon. Ils ne redeviennent pas de la place pour une séance de qualité (`maxByVolume`, autoPlan). */
     longRunReserveKm?: number;
     /** La sortie longue si elle tombe après J+2 : la même coupe, sans le sommeil ni la VFC du jour. */
-    longueLoin?: { km: number; motifs: I18nText[]; retireParSautKm: number };
+    longueLoin?: { km: number; motifs: I18nText[] };
     /** Ce qui a VRAIMENT raccourci la sortie longue proche, dans les 5 langues (absent sans coupe). */
     motifsCoupe?: I18nText[];
     /** Objectif court : la sortie longue de la semaine sans la sortie de référence (`lib/coach/sortieLongueCourte`),
@@ -359,6 +359,11 @@ export type AthleteContext = {
      *  la sortie longue, absent sinon. Perdus pour la semaine, jamais rendus aux footings : rendus, ils les allongeaient
      *  tous, et le volume couru relevait la cible d'après (90 km par semaine devenus 124 en un mois). */
     retireParSautKm?: number;
+    /** Le même retrait si la sortie longue tombe après J+2, sans le sommeil ni la VFC du jour : lu sur la coupe du jour, une
+     *  mauvaise nuit ajoutait 5 km à la semaine. */
+    retireParSautLoinKm?: number;
+    /** La plus longue sortie que le plan pose, footings compris (même borne) ; absente sans course récente. */
+    sortieMaxKm?: number;
   };
   /** Où l'on se situe dans le cycle : semaine allégée, affûtage, ou montée en charge. */
   cycle: { deload: boolean; taper: boolean; label: string; /** Semaine qui précède l'affûtage : pas d'allègement du bloc (09/11/2026). */ veilleAffutage?: boolean };
@@ -3333,7 +3338,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const longueAvantSautKm = Math.max(4, Math.round(longuePlanSansSaut * longRunEase));
   const longRunKmBrut = Math.min(longueAvantSautKm, plafondSaut);
   // Jamais plus longue que la semaine visée : deux jours libres sur sept donnaient 17 km de sortie longue pour 8 km visés.
-  const longRunKmBorne = Math.min(longRunKmBrut, kmConsigne ?? Infinity, partBloquee < 1 ? Math.max(4, targetKmDuPlan) : Infinity);
+  const autresBornes = Math.min(kmConsigne ?? Infinity, partBloquee < 1 ? Math.max(4, targetKmDuPlan) : Infinity);
+  const longRunKmBorne = Math.min(longRunKmBrut, autresBornes);
   // ⚠️ PENDANT UNE REPRISE, UNE « SORTIE LONGUE » PLUS COURTE QUE LA SORTIE HABITUELLE N'EN EST
   // PAS UNE (16/11/2026) : le plafond de 30 % du volume réduit annonçait une « sortie longue »
   // de 4 km à une coureuse qui court 9 km par sortie. Le plan ne la pose pas (0 km : il ne
@@ -3368,6 +3374,10 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // longue y laissait le seuil seul dans la semaine.)
   const longueRetiree = premiereSortieApresAbsence || (repriseIntensite != null ? (semaineAuPlancher || !sortieLongueTient(longRunKmBorne, habituelleKm)) : longArretAuPlancher && !consignes);
   const longRunKm = longueRetiree ? 0 : longRunKmBorne;
+  // ⚠️ RETIRÉE À CAUSE DE LA BORNE DE `sautSortie` SEULE, ses kilomètres sont perdus eux aussi : ils passaient dans des footings
+  // de 12 km, chez un coureur dont la plus longue sortie récente en faisait 6 (double relecture du 22/12/2026).
+  const effaceeParSaut = longueRetiree && !premiereSortieApresAbsence && !semaineAuPlancher && repriseIntensite != null
+    && sortieLongueTient(Math.min(longueAvantSautKm, autresBornes), habituelleKm);
   // ⚠️ PENDANT LA REPRISE D'UN ARRÊT DE PLUS DE 28 JOURS, UNE SEMAINE SANS SORTIE LONGUE NE PORTE QUE DES
   // FOOTINGS (double relecture, tirages et visas du directeur scientifique du 20/11/2026). La sortie longue
   // retirée libère son jour, et le plan y posait la séance au seuil que la règle d'intensité permet à partir
@@ -3437,7 +3447,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // d'HIER compte pour le jour 0, sinon le plan glissant reposerait une sortie chaque matin ; celle d'aujourd'hui aussi.
   const etaler = enRepriseArret && !espacer ? { hier: couruHier, aujourdhui: couruAujourdhui } : null;
   const footingMaxKm = habituelleRepriseKm != null ? Math.max(3, Math.floor(habituelleRepriseKm * 2) / 2) : null;
-  const sansLongueNiDure = repriseIntensite != null && (repriseVolumeLongue != null || semaineAuPlancher) && longueRetiree;
+  const sansLongueNiDure = repriseIntensite != null && (repriseVolumeLongue != null || semaineAuPlancher || effaceeParSaut) && longueRetiree;
   const footingsSeuls = sansLongueNiDure || semaineTropPetite;
   /** La raison que le motif donne : la sortie longue non posée (ou le plancher, dont le texte suffit) là où cette
    *  règle s'appliquait déjà ; sinon la semaine trop petite. */
@@ -4032,10 +4042,13 @@ ${catalog}`;
     lastHardDaysAgo,
     qualiteRecente,
     volume: { weekKm: Math.round(weekKm), avg4wkKm: Math.round(avg4wkKm), targetKm: targetKmDuPlan, longRunKm, longRunPlanned, longRunEased,
-      ...(longueLoinKm > longRunKm ? { longueLoin: { km: longueLoinKm, motifs: motifsCoupeLoin, retireParSautKm: longueLoinKm === loinBrut ? loinAvantSautKm - loinBrut : 0 } } : {}),
+      ...(longueLoinKm > longRunKm ? { longueLoin: { km: longueLoinKm, motifs: motifsCoupeLoin } } : {}),
       ...(longRunEased ? { motifsCoupe } : {}),
       // Seulement quand c'est CETTE borne qui décide (ni la durée du kiné, ni les jours libres).
-      ...(!longueRetiree && longRunKm === longRunKmBrut && longueAvantSautKm > longRunKmBrut ? { retireParSautKm: longueAvantSautKm - longRunKmBrut } : {}),
+      ...((effaceeParSaut || (!longueRetiree && longRunKm === longRunKmBrut)) && longueAvantSautKm > longRunKmBrut ? { retireParSautKm: longueAvantSautKm - longRunKmBrut } : {}),
+      ...(!longueRetiree && !enRepriseArret && longueLoinKm === loinBrut && loinAvantSautKm > loinBrut ? { retireParSautLoinKm: loinAvantSautKm - loinBrut }
+        : enRepriseArret && !longueRetiree && longRunKm === longRunKmBrut && longueAvantSautKm > longRunKmBrut ? { retireParSautLoinKm: longueAvantSautKm - longRunKmBrut } : {}),
+      ...(plafondSaut < Infinity ? { sortieMaxKm: plafondSaut } : {}),
       ...(allongee && longueAvantAllongement! < longRunKm ? { longRunAvantAllongementKm: longueAvantAllongement! } : {}),
       ...(allongee && !longRunEased && referenceLongueKm != null && referenceLongueKm >= longRunKm + 1
         && longRunPlanned === Math.floor(Math.round(targetKm * Math.min(1, partBloquee)) * PART_LONGUE_COURTE) ? { longueAuPlafondSemaine: true } : {}),

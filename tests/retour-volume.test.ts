@@ -384,7 +384,7 @@ async function main() {
     const jour = (type: string, plus: object) => ({ date: "2027-03-01", type, tags: [], detail: "", ...plus }) as never;
     assert.equal(kmPoses([jour("Endurance", { tags: ["6 km"] }), jour("Récup", { detail: "Corps : 30 min" }), jour("Repos", {})], "6'00"), 11);
     assert.equal(kmPoses([jour("Endurance", { tags: ["6 km"] }), jour("Seuil", {})], "6'00"), null, "une séance sans mesure vaut zéro");
-    assert.match(readFileSync("src/lib/ai/autoCoach.ts", "utf8"), /targetKm: ctx\.effetsDouleur \? Math\.min\(ctx\.volume\.targetKm, kmPoses\(week, ctx\.allureCalcul \?\? ctx\.easyPace \?\? ctx\.allureVecue \?\? null\) \?\? ctx\.volume\.targetKm\)/);
+    assert.match(readFileSync("src/lib/ai/autoCoach.ts", "utf8"), /targetKm: ctx\.effetsDouleur \|\| ctx\.volume\.retireParSautKm \? Math\.min\(ctx\.volume\.targetKm, kmPoses\(week, ctx\.allureCalcul \?\? ctx\.easyPace \?\? ctx\.allureVecue \?\? null\) \?\? ctx\.volume\.targetKm\)/);
   });
   await test("douleur déclarée dans Santé : la cible se compte même quand la VMA est à remesurer", async () => {
     for (const debut of departs) await enBoucle({ ...CINQ, semaines: 2, douleur: 14, niveau: 4, debut, voir: (ctx, plan) => {
@@ -470,6 +470,57 @@ async function main() {
       if (n === 13.3) assert.ok(longue.bike > longue.run, `vélo ${longue.bike} km, course ${longue.run} km`);
       route.run.forEach((w, k) => assert.ok(w.quality.length <= route.bike[k].quality.length, `${n} km, course ${course}, semaine ${k + 1} : ${w.quality.length} séances dures contre ${route.bike[k].quality.length}`));
     }
+  });
+  await test("reprise après 20 à 27 jours d'arrêt : AUCUNE sortie au-dessus de la borne, footings compris, ni séance ajoutée", async () => {
+    // Bornée à 7 km, la sortie longue disparaissait et ses kilomètres passaient dans des footings de 12 km.
+    let vus = 0;
+    for (const km of [9.3, 13.3]) for (const arret of [20, 24, 27]) for (const repris of [10, 13]) for (const debut of [0, 3, 5]) {
+      const jour = plusJ(JOUR, debut), faites: Ligne[] = [], reel = T0;
+      for (let i = 200; i > 0; i--) { if (new VraieDate(`${plusJ(jour, -i)}T12:00:00Z`).getUTCDay() === 1) continue; if (i > arret + repris) faites.push(sortie(plusJ(jour, -i), km)); else if (i <= repris) faites.push(sortie(plusJ(jour, -i), 5.5)); }
+      const poser = async (mode: string) => {
+        T0 = VraieDate.parse(`${jour}T05:00:00Z`);
+        const ctx = await buildAthleteContext(fauxClient({
+          profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true, target_weekly_km: null, days_per_week: 6, long_run_mode: mode }],
+          performance_baselines: [{ vma_kmh: 16, max_hr: 190, tested_at: ilYa(20) }],
+          notifications: [{ user_id: "u", type: "race_objective", created_at: `${plusJ(jour, -1)}T12:00:00Z`, data: { race: "Course", raceDate: plusJ(jour, 100), distanceKm: 42.2, targetSeconds: 12660, targetTime: "" } }],
+          hrv_data: [], sleep_data: [], shoes: [], weight_logs: [], workouts: faites,
+        }), "u");
+        const plan = buildWeekPlan(ctx, instantDuJour(jour));
+        return { ctx, courses: plan.filter((p) => !/Repos|Renfo/i.test(p.type)), dures: plan.filter((p) => /VMA|Seuil|Sp/.test(p.type)).length };
+      };
+      try {
+        const run = await poser("run"), libre = await poser("bike"), nom = `${km} km, ${arret} j d'arrêt, ${repris} j de reprise, J${debut}`;
+        for (const p of run.courses) if (!/VMA|Seuil|Sp/.test(p.type)) {
+          const n = kmPrevu(p as never) ?? 0, plafond = plafondSautKm(plusLongueSortieKm(faites as never, plusJ(jour, -30), jour));
+          assert.ok(n <= plafond, `${nom} : ${p.type} de ${n} km, borne ${plafond}`);
+        }
+        if (run.ctx.volume.longRunKm === 0 && run.ctx.volume.retireParSautKm) vus++;
+        assert.ok(run.courses.length <= libre.courses.length, `${nom} : ${run.courses.length} sorties au lieu de ${libre.courses.length}`);
+        assert.ok(run.dures <= libre.dures, `${nom} : ${run.dures} séances dures au lieu de ${libre.dures}`);
+      } finally { T0 = reel; }
+    }
+    assert.ok(vus > 0, "prémisse : la sortie longue ne disparaît jamais, le test ne prouve rien");
+  });
+  await test("une mauvaise nuit ne fait pas monter la semaine quand la sortie longue est bornée", async () => {
+    // La sortie longue tombe après J+2 : son retrait se lit sans la nuit du jour (80 km devenaient 85).
+    const total = async (nuit: boolean) => {
+      const jour = plusJ(JOUR, -1), faites: Ligne[] = [];
+      for (let i = 200; i > 0; i--) { const d = plusJ(jour, -i), n = EGALES.semaine[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, n)); }
+      const reel = T0; T0 = VraieDate.parse(`${jour}T05:00:00Z`);
+      try {
+        const ctx = await buildAthleteContext(fauxClient({
+          profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, available_days: [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true, target_weekly_km: null, days_per_week: 6 }],
+          performance_baselines: [{ vma_kmh: 16, max_hr: 190, tested_at: ilYa(20) }],
+          notifications: [{ user_id: "u", type: "race_objective", created_at: `${plusJ(jour, -1)}T12:00:00Z`, data: { race: "Course", raceDate: plusJ(jour, 120), distanceKm: 42.2, targetSeconds: 12660, targetTime: "" } }],
+          hrv_data: [], sleep_data: nuit ? [{ total_sleep_min: 300, sleep_score: 45, date: jour }] : [], shoes: [], weight_logs: [], workouts: faites,
+        }), "u");
+        const plan = buildWeekPlan(ctx, instantDuJour(jour));
+        return { niveau: ctx.readiness.level, km: plan.filter((p) => !/Repos|Renfo/i.test(p.type)).reduce((t, p) => t + (kmPrevu(p as never) ?? 11), 0) };
+      } finally { T0 = reel; }
+    };
+    const bonne = await total(false), mauvaise = await total(true);
+    assert.notEqual(mauvaise.niveau, bonne.niveau, "prémisse : la nuit n'est pas lue");
+    assert.ok(mauvaise.km <= bonne.km + 0.5, `${mauvaise.km} km après une mauvaise nuit, ${bonne.km} sinon`);
   });
   console.log(`\n${ok} passé(s), ${ko} échec(s)`);
   if (ko) process.exit(1);
