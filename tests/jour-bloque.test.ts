@@ -108,7 +108,9 @@ const dures = (p: PlanDay[]) => p.filter((d) => /^(VMA|Seuil|Spécifique|Côtes)
       if (l && jours.some((d) => J(d) === decaleJour(l.date, 1))) { longueLibre++; assert.ok(!p.some((x) => x.date === decaleJour(l.date, -1) && x.title === "Repos complet" && !/bloqué/.test(x.detail)), `${nom} : deux repos autour de la sortie longue`); }
     }
     assert.ok(mcReduits && deuxDures && longueLibre, "un des cas n'est jamais rencontré : le test ne prouve rien");
-    assert.match((await contexte(bloque(1, 2, 3, 4))).text, new RegExp(`VOLUME CIBLE de la semaine à venir : ~${(await contexte(bloque(1, 2, 3, 4))).volume.targetKm} km`));
+    // Moins ce que la borne de `sautSortie` retire : l'invite annonce le volume que le plan pose (22/12/2026).
+    const quatre = await contexte(bloque(1, 2, 3, 4));
+    assert.match(quatre.text, new RegExp(`VOLUME CIBLE de la semaine à venir : ~${quatre.volume.targetKm - (quatre.volume.retireParSautKm ?? 0)} km`));
     const src = code("src/lib/ai/autoCoach.ts");
     assert.match(src, /plannedQuality: [^\n]*ctx\.joursBloques\?\.length \? week\.filter/); assert.match(src, /longRunKm: ctx\.joursBloques\?\.length && !week\.some/);
     assert.match(src, /of \[\[depuis, decaleJour\(jourTest, -1\)\], \[decaleJour\(jourTest, 1\), decaleJour\(jourTest, 7\)\]\]\) \{\s*if \(oldest > newest\) continue;\s*const v = await retirerSeancesCoachDesJours/);
