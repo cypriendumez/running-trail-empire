@@ -234,8 +234,11 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
   //    `setDate` raisonne en jours de calendrier et ne connaît pas ce problème.
   const eow = new Date(sow); eow.setDate(sow.getDate() + 7);
   const eowKey = fmtKey(eow);
-  const weekCount = sessions.filter((s) => s.date >= sowKey && s.date < eowKey).length;
-  const upcomingCount = sessions.filter((s) => s.date >= todayKey).length;
+  // ⚠️ UN JOUR DE REPOS N'EST PAS UNE SÉANCE (22/12/2026) : « 8 cette semaine » s'affichait pour cinq
+  //    séances et trois repos, dont deux jours de ski.
+  const aFaire = sessions.filter((s) => categoryOf(s.type) !== "rest");
+  const weekCount = aFaire.filter((s) => s.date >= sowKey && s.date < eowKey).length;
+  const upcomingCount = aFaire.filter((s) => s.date >= todayKey).length;
   const nextRace = races.filter((r) => r.date >= todayKey).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
   const nextRaceLabel = nextRace
     ? `${nextRace.name} · ${formatDateCivile(nextRace.date, lang, { day: "numeric", month: "short" })}`
@@ -573,7 +576,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
               <div className="space-y-4">
                 {weeks.map((week, wi) => {
                   const cats = week.flatMap((d) => coachByDate[fmtKey(d)] ?? []).map((s) => categoryOf(s.type));
-                  const count = cats.length;
+                  const count = cats.filter((c) => c !== "rest").length; // un repos n'est pas une séance
                   const uniqueCats = [...new Set(cats)];
                   return (
                     <div key={wi}>

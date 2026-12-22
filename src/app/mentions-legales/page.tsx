@@ -6,5 +6,5 @@ export const generateMetadata = metaPublique("mentions", "/mentions-legales");
 
 // Page PUBLIQUE. ⚠️ Remplace les [À RENSEIGNER] (dans legalI18n.ts) par tes informations réelles avant publication.
 export default function MentionsLegalesPage() {
-  return <LegalContent page="mentions" date="18/12/2026" />;
+  return <LegalContent page="mentions" date="22/12/2026" />;
 }
