@@ -435,7 +435,9 @@ async function main() {
     const ctx = await contexte({ seances: reguliere(1, 70) });
     const base = { ...ctx, availability: { daysPerWeek: 7, days: [0, 1, 2, 3, 4, 5, 6] } } as AthleteContext;
     const renfo = (c: AthleteContext) => {
-      const plan = buildWeekPlan(c, new Date());
+      // Départ le prochain mardi : parti un mercredi, le renforcement ne tombe pas sur un footing (rouge le 23/12/2026, coach inchangé).
+      const mardi = new Date(); mardi.setDate(mardi.getDate() + (9 - mardi.getDay()) % 7);
+      const plan = buildWeekPlan(c, mardi);
       const r = plan.find((j) => j.type === "Renfo");
       assert.ok(r && plan.some((j) => j.date === r.date && j.type === "Endurance"), "précondition : le renforcement ne s'ajoute pas à un footing");
       return r;
