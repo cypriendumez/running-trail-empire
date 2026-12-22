@@ -1,4 +1,5 @@
 import { socleDesSeances } from "@/lib/dashboard/forme";
+import { volumeDemontre } from "@/lib/dashboard/semaines";
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
@@ -33,7 +34,7 @@ import { avertissementsAge } from "@/lib/coach/ageDistance";
 import { etatDouble, seanceDoubleSeuil, doseDoubleSeuil, type EtatDouble } from "@/lib/coach/doubleSessions";
 import { DOUBLE_T } from "@/lib/coach/doubleSessionsI18n";
 import { warmCoolMin } from "@/lib/watch/intervals";
-import { qualitesTenablesAvecFooting } from "@/lib/coach/coutSeance";
+import { footingMinKm, qualitesTenablesAvecFooting } from "@/lib/coach/coutSeance";
 import { tr, nLoc, nRaw, type I18nText } from "@/lib/i18n/multi";
 import { allureDepartSec, allureRameneeSec, partVmaTenable, porteeObjectif, repsAllureCourse } from "@/lib/coach/allureTenable";
 import { causeIntensite, intensiteDueALaSerie, qualitesHonorees, zone4Dure, type CauseIntensite, type NatureSortie } from "@/lib/coach/causeIntensite";
@@ -328,6 +329,8 @@ export type AthleteContext = {
   easyPace: string | null;
   /** L'allure facile des CALCULS (durées, coûts) : `easyPace`, ou à la sensation celle qu'on n'affiche pas. Jamais écrite. */
   allureCalcul?: string | null;
+  /** L'allure moyenne courue sur 28 jours, pour compter des kilomètres quand la VMA est à remesurer. Jamais écrite. */
+  allureVecue?: string | null;
   /** Jours écoulés depuis la dernière séance DURE réellement effectuée (0 = aujourd'hui). */
   lastHardDaysAgo: number | null;
   /** Les jours de qualité des sept derniers jours — courus, ou prescrits et MANQUÉS. Le plan
@@ -2481,9 +2484,22 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ PENDANT UN RETOUR (`retourKm`), 1,5 KM DE PLUS AU MOINS (22/12/2026, choix de Pacevo, jamais hors retour) : à 7 km, +10 % s'arrondit à rien, et un coureur qui
   // fait 90 % du plan restait à 19 km sur 30, les footings étant bornés par la sortie longue. Au-delà de 15 km, 10 % l'emportent.
   const longueHabituelle = longueHabituelleKm(courses, todayStr);
+  /** L'allure moyenne qu'il court vraiment (28 derniers jours) : sert à compter, jamais affichée. Elle existe même sans VMA. */
+  const allureVecue = (() => {
+    const s = courses.filter((w) => jourDe(w) > decaleJour(todayStr, -28) && (w.distance_km ?? 0) > 0 && (w.duration_seconds ?? 0) > 0);
+    const km = s.reduce((t, w) => t + (w.distance_km ?? 0), 0), sec = km > 0 ? Math.round(s.reduce((t, w) => t + (w.duration_seconds ?? 0), 0) / km) : 0;
+    return sec >= 150 && sec <= 900 ? `${Math.floor(sec / 60)}'${String(sec % 60).padStart(2, "0")}` : null;
+  })();
   const longueMaxKm = Math.max(longueHabituelle * 1.1, retourKm > 0 && !pains.length && longueHabituelle > 0 ? longueHabituelle + 1.5 : 0);
-  const longuePourTenir = (semaineKm: number) => Math.round(Math.max(semaineKm * 0.25,
-    Math.min(semaineKm * partLongueSelonSorties(Math.min(availDaysPerWeek, joursDuPlan.length)), longueMaxKm)));
+  const longuePourTenir = (semaineKm: number) => {
+    const n = Math.min(availDaysPerWeek, joursDuPlan.length);
+    const longue = Math.round(Math.max(semaineKm * 0.25, Math.min(semaineKm * partLongueSelonSorties(n), longueMaxKm)));
+    if (!(retourKm > 0) || n < 2) return longue;
+    // PENDANT UN RETOUR, jamais au prix d'une sortie : à 15 km en trois sorties, une longue de 6 km au lieu de 5 supprimait la
+    // troisième, et le volume restait à 11 km (relecture du 22/12/2026).
+    const place = Math.floor(semaineKm - (n - 1) * footingMinKm(easyPaceSansMasque ?? allureVecue));
+    return place >= semaineKm * 0.25 ? Math.min(longue, place) : longue;
+  };
   /** Jamais plus de sorties que de jours libres : une séance dure de trop prendrait la place d'un footing. */
   const sortiesDuPlan = joursDuPlan.length < availDays.length ? Math.min(availDaysPerWeek, joursDuPlan.length) : availDaysPerWeek;
   const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
@@ -3325,8 +3341,8 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // est borné à ce qu'elle tient : jamais de séance dure sans footing à côté pendant une reprise.
   // ⚠️ APRÈS UNE LONGUE DOULEUR, OU UN ARRÊT DONT LA REPRISE EST FINIE, AUSSI (22/12/2026) : à 4 sorties, 19 km visés donnaient une VMA et une sortie longue de 5 km,
   // deux sorties sur quatre, 14 km : le volume ne remontait plus (15 km sur 40, deux mois après la douleur). La distance
-  // revient avant la vitesse (George 2024). Seulement tant que la semaine visée reste sous 80 % de celle d'avant.
-  const petitRetour = !enRepriseArret && retourVersKm > 0 && targetKmDuPlan < retourVersKm * 0.8;
+  // revient avant la vitesse (George 2024). Seulement tant que la semaine visée reste sous celle d'avant.
+  const petitRetour = !enRepriseArret && !enAffutage && retourVersKm > 0 && targetKmDuPlan < Math.round(retourVersKm);
   const qualitesTenables = (enRepriseArret || petitRetour) && !consignes ? qualitesTenablesAvecFooting({
     targetKm: targetKmDuPlan, longRunKm, reserveKm: longRunReserveKm, easyPace: allureCalcul, warmMin: warmCool.warm, coolMin: warmCool.cool }) : Infinity;
   const semaineTropPetite = qualitesTenables < 1;
@@ -3907,7 +3923,8 @@ ${catalog}`;
     predictionObjectifSec: objective && vma && objective.distanceKm > 0
       // Le socle de la CARTE des prédictions (`socleDesSeances`, relecture du 21/12/2026) : avec les chronos
       // déjà courus (`realises`), plancher de la prédiction ; sans eux, la courbe s'écartait de la carte.
-      ? Math.round(predictRaceSec(vma, objective.distanceKm, socleDesSeances(workouts as Parameters<typeof socleDesSeances>[0], todayStr))) || null
+      ? Math.round(predictRaceSec(vma, objective.distanceKm, socleDesSeances(workouts as Parameters<typeof socleDesSeances>[0], todayStr, null,
+        { seances: historique as Parameters<typeof socleDesSeances>[0], demontreKm: volumeDemontre(historique, todayStr) }))) || null
       : null,
     // ⚠️ Allure CORRIGÉE par la relecture : c'est elle qui doit partir dans le plan,
     // sinon la boucle mesure sans jamais rien changer.
@@ -3952,6 +3969,7 @@ ${catalog}`;
     hardGapHours: hardGapH,
     easyPace: easyPaceCorrige,
     allureCalcul,
+    allureVecue,
     lastHardDaysAgo,
     qualiteRecente,
     volume: { weekKm: Math.round(weekKm), avg4wkKm: Math.round(avg4wkKm), targetKm: targetKmDuPlan, longRunKm, longRunPlanned, longRunEased,

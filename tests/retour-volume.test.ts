@@ -64,7 +64,7 @@ function fauxClient(tables: Record<string, Ligne[]>, panne = false) {
 const plusJ = (j: string, n: number) => { const d = new VraieDate(`${j}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const sortie = (d: string, km: number, dure = false): Ligne => ({ id: `b${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7.5 : 5.5)) });
 
-type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; ultra?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number; voir?: (ctx: Awaited<ReturnType<typeof buildAthleteContext>>, plan: ReturnType<typeof buildWeekPlan>) => void };
+type Cas = { semaine: number[]; sorties: number; semaines: number; debut?: number; douleur?: number; pire?: boolean; niveau?: number; auRessenti?: boolean; arret?: number; ultra?: number; gene?: number; geneA?: number; baisse?: { km: number; jours: number }; suivi?: number; profil?: Ligne; course?: number; guerie?: boolean; voir?: (ctx: Awaited<ReturnType<typeof buildAthleteContext>>, plan: ReturnType<typeof buildWeekPlan>) => void };
 const CINQ = { semaine: [16, 0, 10, 12, 0, 10, 8], sorties: 5 }; // du dimanche au samedi : 56 km
 const TROIS = { semaine: [14, 0, 8, 0, 8, 0, 0], sorties: 3 }; // 30 km
 
@@ -74,6 +74,10 @@ let dernier = { vise: 0, longue: 0, couru: 0 };
 async function enBoucle(c: Cas): Promise<number[]> {
   const debut = plusJ(JOUR, c.debut ?? 0), faites: Ligne[] = [], maux: Ligne[] = [], km: number[] = [], reel = T0;
   for (let i = 200; i > (c.arret ?? 0); i--) { const d = plusJ(debut, -i), n = c.semaine[new VraieDate(`${d}T12:00:00Z`).getUTCDay()]; if (n) faites.push(sortie(d, c.baisse && i <= c.baisse.jours + (c.arret ?? 0) ? n * c.baisse.km / c.semaine.reduce((a, b) => a + b, 0) : n)); }
+  if (c.guerie) {
+    for (const w of faites) { const age = Math.round((VraieDate.parse(debut) - VraieDate.parse(String(w.date))) / 864e5), part = age <= 21 ? 10 / 19 : age <= 49 ? 12 / 19 : 1; Object.assign(w, { distance_km: Number(w.distance_km) * part, duration_seconds: Number(w.duration_seconds) * part }); }
+    for (const k of [42, 35, 28, 21]) maux.push({ id: `z${k}`, user_id: "u", type: "pain_report", created_at: `${plusJ(debut, -k)}T10:00:00Z`, data: { zone: "Genou", level: 4, date: plusJ(debut, -k), etat: "resolu", majA: plusJ(debut, -20) } });
+  }
   if (c.ultra) faites.push(sortie(plusJ(debut, -c.ultra), 66));
   if (c.gene) maux.push({ id: "gene", user_id: "u", type: "pain_report", created_at: `${plusJ(debut, -c.gene)}T10:00:00Z`, data: { zone: "Genou", level: 3, date: plusJ(debut, -c.gene), etat: "resolu", majA: plusJ(debut, 1 - c.gene) } });
   try {
@@ -280,6 +284,12 @@ async function main() {
         assert.ok(Math.max(...km) >= but, `${nom} J${debut} : ${km.join()}`);
       }
   });
+  await test("deux sorties, 90 % du plan : pas de semaine à moitié vide une fois le volume presque revenu", async () => {
+    for (const debut of departs) {
+      const km = await enBoucle({ semaine: [14, 0, 0, 10, 0, 0, 0], sorties: 2, semaines: 12, douleur: 28, suivi: 0.9, debut });
+      assert.ok(Math.min(...km.slice(9)) >= 17, `J${debut} : ${km.join()}`);
+    }
+  });
   await test("petite semaine du retour : footings seulement, et le motif le dit", async () => {
     const vus: { dure: boolean; motif: string }[] = [];
     await enBoucle({ ...QUATRE, semaines: 6, douleur: 28, suivi: 0.9, debut: 1, voir: (ctx, plan) => vus.push({ dure: plan.some((p) => /VMA|Seuil|Spé|Côtes/.test(p.type)), motif: JSON.stringify(ctx) }) });
@@ -290,6 +300,19 @@ async function main() {
     assert.equal(kmPoses([jour("Endurance", { tags: ["6 km"] }), jour("Récup", { detail: "Corps : 30 min" }), jour("Repos", {})], "6'00"), 11);
     assert.equal(kmPoses([jour("Endurance", { tags: ["6 km"] }), jour("Seuil", {})], "6'00"), null, "une séance sans mesure vaut zéro");
     assert.match(readFileSync("src/lib/ai/autoCoach.ts", "utf8"), /targetKm: ctx\.effetsDouleur \? Math\.min\(ctx\.volume\.targetKm, kmPoses\(week,/);
+  });
+  await test("douleur déclarée dans Santé : la cible se compte même quand la VMA est à remesurer", async () => {
+    for (const debut of departs) await enBoucle({ ...CINQ, semaines: 2, douleur: 14, niveau: 4, debut, voir: (ctx, plan) => {
+      const km = kmPoses(plan, ctx.allureCalcul ?? ctx.easyPace ?? ctx.allureVecue ?? null);
+      assert.ok(km != null && km < ctx.volume.targetKm, `J${debut} : ${km} km posés, ${ctx.volume.targetKm} visés, allure ${ctx.allureVecue}`);
+    } });
+  });
+  await test("petit coureur guéri : la sortie longue ne grandit pas au prix de la troisième sortie", async () => {
+    // 12 puis 10 km par semaine après une douleur au genou guérie depuis vingt jours, 19 km avant elle.
+    for (const suivi of [1, 0.9]) for (const debut of departs) {
+      const km = await enBoucle({ semaine: [7, 0, 6, 0, 6, 0, 0], sorties: 3, semaines: 8, debut, suivi, guerie: true });
+      assert.ok(km[1] >= 16 && km[2] >= 17, `${suivi} J${debut} : ${km.join()}`);
+    }
   });
   console.log(`\n${ok} passé(s), ${ko} échec(s)`);
   if (ko) process.exit(1);

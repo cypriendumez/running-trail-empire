@@ -138,7 +138,8 @@ function forme(d: DonneesFiche): Fiche {
     if (c.cle === "regularite") conseils.push(t.conseilRegularite);
   }
   if (!conseils.length) conseils.push(t.conseilEquilibre);
-  const nRuns = d.seances.filter((w) => isRun(w.sport) && dansFenetre(w.date, 42, d.aujourdhui)).length;
+  const lues = volumeLuDe(d).seances;
+  const nRuns = (lues.length ? lues : d.seances).filter((w) => isRun(w.sport) && dansFenetre(w.date, 42, d.aujourdhui)).length;
   return {
     ...base,
     valeur: String(f.total), unite: "/100",

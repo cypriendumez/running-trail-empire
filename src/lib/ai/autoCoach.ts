@@ -867,7 +867,7 @@ export async function autoCoachForUser(
     plannedQuality: (ctx.macroPlan[0]?.quality ?? []).slice(0, ctx.joursBloques?.length ? week.filter((d) => /^(VMA|Seuil|Spécifique|Côtes)$/.test(d.type)).length : undefined),
     nextWeekQuality: ctx.macroPlan[1]?.quality ?? [],
     // Avec une douleur, la cible affichée est ce que le plan pose, jamais plus (`kmPoses`).
-    targetKm: ctx.effetsDouleur ? Math.min(ctx.volume.targetKm, kmPoses(week, ctx.allureCalcul ?? ctx.easyPace) ?? ctx.volume.targetKm) : ctx.volume.targetKm,
+    targetKm: ctx.effetsDouleur ? Math.min(ctx.volume.targetKm, kmPoses(week, ctx.allureCalcul ?? ctx.easyPace ?? ctx.allureVecue ?? null) ?? ctx.volume.targetKm) : ctx.volume.targetKm,
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
     // Et sa distance se lit sur la séance posée : le plan peut l'arrêter plus court que le contexte (garde du footing).
     longRunKm: ctx.joursBloques?.length && !week.some((d) => d.type === "Sortie longue") ? 0

@@ -151,7 +151,8 @@ export function kmPoses(semaine: readonly PlanDay[], allureFacile: string | null
   let total = 0;
   for (const j of semaine) {
     if (/Repos|Renfo|Vélo/i.test(j.type)) continue;
-    const min = dureeSeance(j, allureFacile), km = kmDeTags(j.tags ?? []) ?? (min != null && sec ? (min * 60) / sec : null);
+    // Une séance dure sans distance ne se mesure pas : sa durée lue peut n'être que l'échauffement.
+    const min = /VMA|Seuil|Spécifique|Côtes|Course|Test/.test(j.type) ? null : dureeSeance(j, allureFacile), km = kmDeTags(j.tags ?? []) ?? (min != null && sec ? (min * 60) / sec : null);
     if (km == null) return null;
     total += km;
   }
