@@ -64,9 +64,9 @@ const activites = (parJour: (age: number) => number, charge: (age: number) => nu
   })));
 
 /** Budget de séances dures et motifs de charge, tels que le coach les calcule. */
-async function coach(workouts: Ligne[], lecture: LectureContexte = {}, panne = false, notifications: Ligne[] = []) {
+async function coach(workouts: Ligne[], lecture: LectureContexte = {}, panne = false, notifications: Ligne[] = [], profil: Ligne = {}) {
   const ctx = await buildAthleteContext(fauxClient({
-    profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, days_per_week: 7, available_days: [0, 1, 2, 3, 4, 5, 6], target_weekly_km: 70, health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true }],
+    profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, days_per_week: 7, available_days: [0, 1, 2, 3, 4, 5, 6], target_weekly_km: 70, health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true, ...profil }],
     performance_baselines: [{ vma_kmh: 16, max_hr: 190, tested_at: ilYa(20) }],
     notifications, hrv_data: [], sleep_data: [], shoes: [], weight_logs: [], workouts,
   }, panne), "u", lecture);
@@ -176,6 +176,39 @@ async function main() {
       // Contre-épreuve : sur les 60 dernières séances, le volume visé n'était pas celui-là.
       // (Volume monté : le plafond déclaré de 70 km tient déjà le volume visé, seule la médiane différait.)
       if (nom !== "volume monté") assert.notEqual(lu(await coach(courant(km, 1), {}, true)).vise, jumeau.vise, `prémisse : ${nom}`);
+    }
+  });
+
+  // UNE SEULE PROGRESSION (22/12/2026) : sans objectif, +10 % étaient appliqués deux fois, la seconde après le plafond.
+  const vise = async (km: (a: number) => number, notifications: Ligne[] = [], profil: Ligne = {}) =>
+    (await coach(courant(km, 0), {}, false, notifications, { target_weekly_km: null, ...profil })).ctx;
+  const semaineIso = (() => { const d = new Date(`${JOUR}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7)); return Math.ceil(((d.getTime() - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7); })();
+  /** Une semaine sur quatre est allégée de 20 %, sauf reprise : le test tient toute l'année. */
+  const part = semaineIso % 4 === 3 ? 0.8 : 1;
+  const course10 = [{ user_id: "u", type: "race_objective", created_at: `${ilYa(0)}T12:00:00Z`, data: { race: "10 km", raceDate: ilYa(-70), distanceKm: 10, targetSeconds: 2700, targetTime: "45:00" } }];
+  const douleur = [{ id: "d1", user_id: "u", type: "pain_report", created_at: `${ilYa(1)}T10:00:00Z`, data: { zone: "Mollet gauche", level: 5, date: ilYa(1) } }];
+  await test("sans objectif, le volume ne monte qu'une fois, et jamais au-delà de 1,4 fois la semaine courue", async () => {
+    for (const [nom, km, attendu] of [["stable à 56 km", () => 8, 62], ["42 km après 70", (a: number) => (a < 28 ? 6 : 10), 59], ["35 km après 70", (a: number) => (a < 7 ? 5 : 10), 49]] as const) {
+      const sans = await vise(km), avec = await vise(km, course10);
+      assert.equal(sans.macroPlan.length, 0, "prémisse : une feuille de route sans objectif");
+      assert.ok(avec.macroPlan.length > 0, "prémisse : pas de feuille de route avec un objectif");
+      assert.equal(sans.volume.targetKm, Math.round(attendu * part), `${nom}, sans objectif`);
+      assert.equal(avec.volume.targetKm, sans.volume.targetKm, `${nom} : le plan sans objectif n'est pas celui du même coureur avec objectif`);
+    }
+  });
+  await test("moins d'un an de course, ou fracture de fatigue : 5 % au plus, avec ou sans objectif", async () => {
+    for (const profil of [{ running_years: 0.5 }, { injury_zones: ["fracture_fatigue"] }]) for (const objectif of [[], course10])
+      assert.equal((await vise(() => 8, objectif, profil)).volume.targetKm, Math.round(59 * part), `${JSON.stringify(profil)}, ${objectif.length} objectif`);
+  });
+  await test("mode perte de poids en surpoids : 7 % au plus", async () => {
+    const poids = { weight_mode_enabled: true, weight_kg: 90, height_cm: 180, weight_goal_kg: 82, gender: "male" };
+    for (const objectif of [[], course10]) assert.equal((await vise(() => 8, objectif, poids)).volume.targetKm, Math.round(60 * part));
+  });
+  await test("une douleur déclarée : jamais plus que la semaine courue, avec ou sans objectif", async () => {
+    for (const objectif of [[], course10]) for (const [km, semaine] of [[() => 8, 56], [(a: number) => (a < 28 ? 6 : 10), 42], [(a: number) => (a < 7 ? 5 : 10), 35]] as const) {
+      const ctx = await vise(km, [...objectif, ...douleur]);
+      assert.equal(ctx.volume.weekKm, semaine);
+      assert.equal(ctx.volume.targetKm, Math.round(semaine * part), `${semaine} km courus, ${objectif.length} objectif`);
     }
   });
 

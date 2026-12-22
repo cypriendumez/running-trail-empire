@@ -2298,6 +2298,17 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const coursesRelues = !pains.length && !recup && joursAbsents.length < ARRET_MIN_JOURS && joursAbsents.some((d) => d >= decaleJour(todayStr, -7)) ? sansJoursAbsents(courses, joursAbsents) : null;
   const semaineRelueKm = coursesRelues ? coursesRelues.filter((w) => now - new Date(w.date).getTime() <= 7 * 86400000).reduce((t, w) => t + (w.distance_km ?? 0), 0) : 0;
   const toitSansAbsence = coursesRelues ? Math.min(robustWeeklyKm(coursesRelues, now, 8)?.km ?? 0, semaineRelueKm * 1.4) : 0;
+  // Progression plafonnée à +10 %/semaine (+5 % si passif court ou antécédent de fracture).
+  // Le mode perte de poids resserre encore ce plafond : l'impact au sol vaut 2,5 à 3 fois
+  // le poids du corps à chaque appui, si bien qu'à volume ÉGAL en kilomètres la contrainte
+  // osseuse et tendineuse n'a rien de comparable entre 65 et 110 kg.
+  const growthBase = (runYears != null && runYears < 1) || (Array.isArray(p?.injury_zones) && (p.injury_zones as unknown[]).map(String).includes("fracture_fatigue")) ? 1.05 : 1.10;
+  const progressionMax = weightLoss ? Math.min(growthBase, 1 + weightLoss.rules.maxWeeklyProgressPct / 100) : growthBase;
+  // ⚠️ UNE SEULE PROGRESSION, ET LE PLAFOND EN DERNIER (22/12/2026). Sans objectif, cette progression était multipliée
+  // une seconde fois après `targetFrom`, donc après son plafond de 1,4 fois la semaine courue : 56 km stables donnaient
+  // 68 km visés (+21 %), 42 km courus en donnaient 65. Elle se décide ici, une fois, pour les deux chemins.
+  // ⚠️ AVEC UNE DOULEUR DÉCLARÉE, AUCUNE HAUSSE au-dessus de la semaine courue (avis du directeur scientifique) : la
+  // douleur retirait les séances dures et raccourcissait la sortie longue, jamais le volume, que des footings comblaient.
   const targetFrom = (floorKm: number) => {
     // Référence chronique : médiane des semaines RÉELLEMENT courues plutôt que moyenne
     // sur 28 jours. Une coupure de trois semaines faisait tomber la référence à 23 km
@@ -2315,12 +2326,12 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // 23 km à quelqu'un qui vient d'en courir 62 ne serait pas prudent, juste inutile.
     const keep = load.acr > 1.5 ? 0.3 : load.acr > 1.3 ? 0.6 : 1;
     const blended = chronic + Math.max(0, weekKm - chronic) * keep;
-    const growth = load.acr > 1.5 ? 1.0 : load.acr > 1.3 ? 1.05 : 1.1;
+    const growth = Math.min(progressionMax, load.acr > 1.5 ? 1.0 : load.acr > 1.3 ? 1.05 : 1.1);
     // Et jamais un bond brutal par rapport à ce qui vient d'être réellement couru
     // (reprise après coupure : la moyenne des 4 semaines est alors trop optimiste).
     // Pendant une reprise après arrêt, la semaine vide ne plafonne plus rien : c'est la
     // part de Daniels qui borne chaque semaine (`plafondArretKm`).
-    const capped = repriseArret ? blended * growth : Math.min(blended * growth, Math.max(weekKm * 1.4, floorKm));
+    const capped = repriseArret ? blended * growth : Math.min(blended * growth, Math.max(weekKm * (pains.length ? 1 : 1.4), floorKm));
     return Math.max(floorKm, Math.round(Math.max(capped, toitSansAbsence)));
   };
 
@@ -3033,12 +3044,6 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // jamais par-dessus une récupération ou une reprise, déjà réduites.
   const deload = !taper && semaineAllegeeDuBloc && !recup && !repriseArret;
   const baseKm = targetFrom(15);
-  // Progression plafonnée à +10 %/semaine (+5 % si passif court ou antécédent de fracture).
-  // Le mode perte de poids resserre encore ce plafond : l'impact au sol vaut 2,5 à 3 fois
-  // le poids du corps à chaque appui, si bien qu'à volume ÉGAL en kilomètres la contrainte
-  // osseuse et tendineuse n'a rien de comparable entre 65 et 110 kg.
-  const growthBase = (runYears != null && runYears < 1) || (Array.isArray(p?.injury_zones) && (p.injury_zones as unknown[]).map(String).includes("fracture_fatigue")) ? 1.05 : 1.10;
-  const growth = weightLoss ? Math.min(growthBase, 1 + weightLoss.rules.maxWeeklyProgressPct / 100) : growthBase;
   // VOLUME CIBLE déclaré à l'inscription (migration 035, voir lib/coach/volumeCible) : le
   // plan cesse de MONTER au-delà, sans jamais couper sous ce qui est déjà couru.
   // ⚠️ APRÈS UNE COURSE COURUE, LE VOLUME REPART DE LA MOITIÉ (lib/coach/apresCourse) : sans
@@ -3047,7 +3052,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // la réduction semaine par semaine ; sans macro-plan, on l'applique ici.
   /** Le volume de la semaine AVANT le volume cible déclaré par le coureur : c'est lui que les plafonds bornent. */
   const volumeAvantCibleDeclaree = macroPlan.length ? macroPlan[0].volumeKm
-    : Math.round(Math.min(baseKm * (taper ? 0.65 : deload ? 0.8 : growth) * partVolumeRecup * partCourseB(0), plafondArretKm(0), plafondLongArretKm(0)));
+    : Math.round(Math.min(baseKm * (taper ? 0.65 : deload ? 0.8 : 1) * partVolumeRecup * partCourseB(0), plafondArretKm(0), plafondLongArretKm(0)));
   const targetKm = volumeAvecCible(volumeAvantCibleDeclaree,
     volumeCible((p as Record<string, unknown> | null)?.target_weekly_km),
     habitudeKm);
