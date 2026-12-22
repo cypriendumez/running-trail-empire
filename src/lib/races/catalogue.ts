@@ -14,7 +14,9 @@
 import { sansCoursesExclues } from "@/lib/races/chronometrageLien";
 import { sansCoursesNextrunExclues } from "@/lib/races/nextrunLien";
 import { unstable_cache } from "next/cache";
+import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { jourFrance } from "@/lib/races/jourFrance";
 import { DATE_INCONNUE, type CoursePublique } from "@/lib/races/publique";
 import { regionCanonique, nomRegion, ECRITURES_REGION } from "@/lib/races/libelles";
@@ -53,6 +55,57 @@ export const regionsAvecCourses = unstable_cache(
   ["regions-avec-courses"],
   { revalidate: DUREE, tags: ["catalogue"] },
 );
+
+/** Sous ce nombre, on n'annonce rien : « 300 courses » sur la page de connexion ferait vide. */
+const COURSES_MIN_ANNONCEES = 1000;
+const DELAI_COMPTE_MS = 2000;
+/** « lib/… » : /admin › Bugs masque comme un scan toute adresse relative qui n'est ni /api/ ni lib/. */
+const SIGNATURE = "lib/races/catalogue";
+
+/** Arrondi à la centaine INFÉRIEURE : on n'annonce jamais plus de courses qu'il n'y en a. */
+export function arrondiAnnonce(n: number | null | undefined): number | null {
+  return n != null && Number.isFinite(n) && n >= COURSES_MIN_ANNONCEES ? Math.floor(n / 100) * 100 : null;
+}
+
+const compterCoursesAVenir = unstable_cache(
+  async (): Promise<number> => {
+    // Mêmes filtres que la liste publique `/courses` : date à venir et page d'inscription connue.
+    const { count, error, status } = await sansCoursesNextrunExclues(sansCoursesExclues(
+      createAdminClient().from("races").select("id", { count: "exact", head: true })))
+      .gte("date", jourFrance()).lt("date", DATE_INCONNUE).not("registration_url", "is", null);
+    // On LÈVE : une erreur rendue ici resterait en cache une journée entière.
+    // Journalisé ICI : une revalidation en arrière-plan ou un rejet après le délai n'atteint pas l'appelant.
+    if (error || count == null) {
+      const cause = error?.message || `compte des courses illisible (HTTP ${status})`;
+      await journaliserEchecUneFois(null, { source: "catalogue", url: SIGNATURE, message: `nombre de courses : ${causeStable(cause)}` });
+      throw new Error(cause);
+    }
+    return count;
+  },
+  ["nombre-courses-a-venir"],
+  { revalidate: 86400, tags: ["catalogue"] },
+);
+
+/**
+ * Le nombre de courses à venir à ANNONCER ; `null` quand la lecture échoue (la page s'affiche sans lui).
+ *
+ * Une base lente ou en panne ne doit pas retarder le formulaire de connexion : passé le délai, on se
+ * tait. `after()` laisse la lecture finir derrière la réponse (sinon la fonction gèle avant d'avoir
+ * rempli le cache, et chaque visite repaierait le délai) et journalise le dépassement hors du rendu.
+ */
+export async function nombreCoursesAVenir(): Promise<number | null> {
+  const compte = compterCoursesAVenir().catch(() => null); // déjà journalisé par la lecture
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  const delai = new Promise<"tard">((ok) => { minuteur = setTimeout(() => ok("tard"), DELAI_COMPTE_MS); });
+  const n = await Promise.race([compte, delai]);
+  clearTimeout(minuteur);
+  if (n !== "tard") return arrondiAnnonce(n);
+  after(async () => {
+    await journaliserEchecUneFois(null, { source: "catalogue", url: SIGNATURE, message: `nombre de courses : plus de ${DELAI_COMPTE_MS} ms` });
+    await compte;
+  });
+  return null;
+}
 
 /**
  * Les épreuves SANS date annoncée, par région.

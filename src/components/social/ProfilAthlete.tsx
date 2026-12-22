@@ -21,6 +21,7 @@ import { erreurServeur } from "@/lib/i18n/erreurServeur";
 import type { EtatSuivi } from "@/lib/social/confidentialite";
 import { lienAmi } from "@/lib/social/amisLiens";
 import { BoutonSuivre } from "./BoutonSuivre";
+import { nomLigue } from "@/components/gamification/leaguesI18n";
 import { BoutonSignaler } from "@/components/moderation/BoutonSignaler";
 import { PROFIL_I18N, avecPrenom, type ProfilDict } from "./profilI18n";
 import { SOCIAL_I18N, remplir } from "@/components/activity/socialI18n";
@@ -299,7 +300,7 @@ export function ProfilAthlete({ profil, activites, galerie }: { profil: ProfilVu
 
           <h1 className="mt-4 text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">{profil.nom || d.athlete}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold">
-            {profil.ligue && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">{profil.ligue.charAt(0).toUpperCase() + profil.ligue.slice(1)}</span>}
+            {profil.ligue && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">{nomLigue(profil.ligue, lang)}</span>}
             <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-700">
               {profil.prive ? <Lock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}{profil.prive ? d.prive : d.public}
             </span>

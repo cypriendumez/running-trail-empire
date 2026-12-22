@@ -469,7 +469,7 @@ function volume(d: DonneesFiche): Fiche {
   const longues = d.historique.filter((w) => isRun(w.sport));
   const courses = longues.length ? longues : runs;
   if (!courses.length) return { ...base, vide: T.commun.vide };
-  // Mêmes définitions que la carte, au jour de l'athlète : semaine de calendrier, médiane 8 semaines, volume démontré.
+  // Mêmes définitions que la carte, au jour de l'athlète : 7 jours glissants, médiane 8 semaines, volume démontré.
   const midi = Date.parse(`${d.aujourdhui}T12:00:00Z`);
   const semaine = courses.filter((w) => dansFenetre(w.date, 7, d.aujourdhui));
   const km = semaine.reduce((s, w) => s + (w.distance_km ?? 0), 0);

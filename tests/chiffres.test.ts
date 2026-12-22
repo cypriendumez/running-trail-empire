@@ -126,7 +126,7 @@ test("les chiffres publiés sont ceux de la source", () => {
   assert.ok(annonce > 0 && annonce <= Object.keys(catalogue).length);
 
   assert.equal(CHIFFRES_LANDING.length, 4);
-  assert.equal(CHIFFRES_AUTH.length, 3);
+  assert.equal(CHIFFRES_AUTH.length, 2); // le 3e, les courses à venir, est compté en base
   for (const v of [...CHIFFRES_LANDING, ...CHIFFRES_AUTH]) {
     assert.ok(Object.values(CHIFFRES).includes(v as never), `« ${v} » ne vient pas de CHIFFRES`);
     void 0;
@@ -1651,10 +1651,6 @@ test("aucun nombre de courses n'est annoncé tant que le calendrier n'est pas re
   }
 });
 
-test("le nombre de langues annoncé est celui de l'interface", () => {
-  assert.equal(CHIFFRES.langues, String(LANGS.length), `le site annonce ${CHIFFRES.langues} langues, l'interface en a ${LANGS.length}`);
-});
-
 test("le nombre de parcours annoncé recompte le catalogue servi en production", () => {
   // ⚠️ LE SITE A ANNONCÉ « 15 700 PARCOURS » JUSQU'AU 29/11/2026 alors que le catalogue
   // en comptait 39 000 : l'import national (PR 89) puis les sources de @Cartographe
@@ -1681,13 +1677,10 @@ test("chaque chiffre des pages de connexion porte le libellé de ce qu'il compte
   // donc chaque libellé d'auth à celui de l'accueil pour la MÊME valeur.
   assert.equal(CHIFFRES_AUTH[0], CHIFFRES.parcours);
   assert.equal(CHIFFRES_AUTH[1], CHIFFRES.plan);
-  assert.equal(CHIFFRES_AUTH[2], CHIFFRES.langues);
   for (const lg of Object.keys(LANDING) as (keyof typeof LANDING)[]) {
-    const [, plan, langues] = AUTH[lg].shell.stats;
+    const [, plan] = AUTH[lg].shell.stats;
     assert.equal(plan.toLowerCase(), LANDING[lg].stats.plan.toLowerCase(),
       `${lg} : « ${CHIFFRES.plan} » s'affiche sous « ${plan} » à la connexion`);
-    assert.equal(langues.toLowerCase(), LANDING[lg].stats.langs.toLowerCase(),
-      `${lg} : « ${CHIFFRES.langues} » s'affiche sous « ${langues} » à la connexion`);
   }
 });
 

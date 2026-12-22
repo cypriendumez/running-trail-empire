@@ -16,7 +16,7 @@ export async function LegalContent({ page, contenu, date }: { page?: "mentions" 
       <main className="mx-auto max-w-3xl px-6 py-12 sm:py-16">
         <h1 className="mt-4 text-3xl font-semibold tracking-tight text-zinc-900">{p.heading}</h1>
         <p className="mt-2 text-sm text-zinc-500">{L.updatedLabel} : {date}</p>
-        <div className="mt-8 space-y-7 text-[15px] leading-relaxed">
+        <div className="mt-8 space-y-7 break-words text-[15px] leading-relaxed [overflow-wrap:anywhere]">
           {p.intro?.map((t, i) => <p key={`intro-${i}`}>{t}</p>)}
           {p.sections.map((s, i) => (
             <section key={i}>
