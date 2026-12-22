@@ -80,7 +80,7 @@ export const METHODE: Record<Lang, PageMethode> = {
         ] },
       { id: "sante", titre: "Ta santé passe avant ton objectif", paras: ["Pacevo ne pose aucun diagnostic et ne propose aucun soin. Il ajuste ta charge d'entraînement à ce que tu déclares :"],
         points: [
-          "une douleur à 4 sur 10 ou plus retire une séance de qualité de ta semaine et rend facile la séance dure du jour, le temps qu'elle passe ; l'écran te dit de consulter si elle dure ou s'aggrave ;",
+          "une douleur à 4 sur 10 ou plus retire une séance de qualité de ta semaine et rend facile la séance dure du jour, le temps qu'elle passe ; au tibia, au pied, à la cheville ou à la hanche, elle les retire toutes, car l'os peut être en cause ; l'écran te dit de consulter si elle dure ou s'aggrave ;",
           "les consignes de ton kinésithérapeute (durée maximale, nombre de sorties, pas d'intensité) sont appliquées à chaque séance jusqu'à la date indiquée ;",
           "le questionnaire d'aptitude : si tu signales une situation à faire voir à un médecin, ton plan ne contient plus aucune sortie de course à pied jusqu'à ce que tu déclares son avis.",
         ] },
@@ -145,7 +145,7 @@ export const METHODE: Record<Lang, PageMethode> = {
         ] },
       { id: "sante", titre: "Your health comes before your goal", paras: ["Pacevo makes no diagnosis and offers no treatment. It adjusts your training load to what you report:"],
         points: [
-          "a pain at 4 out of 10 or more removes one quality session from your week and makes today's hard session easy, while it lasts; the screen tells you to see someone if it lasts or gets worse;",
+          "a pain at 4 out of 10 or more removes one quality session from your week and makes today's hard session easy, while it lasts; in the shin, foot, ankle or hip it removes them all, because bone may be involved; the screen tells you to see someone if it lasts or gets worse;",
           "your physiotherapist's instructions (maximum duration, number of runs, no intensity) are applied to every session until the date you set;",
           "the fitness questionnaire: if you report something a doctor should look at, your plan has no running at all until you declare their opinion.",
         ] },
@@ -210,7 +210,7 @@ export const METHODE: Record<Lang, PageMethode> = {
         ] },
       { id: "sante", titre: "Deine Gesundheit geht vor deinem Ziel", paras: ["Pacevo stellt keine Diagnose und bietet keine Behandlung an. Es passt deine Trainingsbelastung an deine Angaben an:"],
         points: [
-          "ein Schmerz ab 4 von 10 streicht eine Qualitätseinheit aus deiner Woche und macht die harte Einheit des Tages locker, solange er anhält; der Bildschirm rät dir zum Arzt, wenn er bleibt oder schlimmer wird;",
+          "ein Schmerz ab 4 von 10 streicht eine Qualitätseinheit aus deiner Woche und macht die harte Einheit des Tages locker, solange er anhält; an Schienbein, Fuß, Knöchel oder Hüfte streicht er alle, weil der Knochen betroffen sein kann; der Bildschirm rät dir zum Arzt, wenn er bleibt oder schlimmer wird;",
           "die Vorgaben deiner Physiotherapie (maximale Dauer, Anzahl der Läufe, keine Intensität) gelten für jede Einheit bis zum gewählten Datum;",
           "der Fitness-Fragebogen: Meldest du etwas, das ärztlich abgeklärt werden sollte, enthält dein Plan kein Laufen mehr, bis du die ärztliche Einschätzung angibst.",
         ] },
@@ -275,7 +275,7 @@ export const METHODE: Record<Lang, PageMethode> = {
         ] },
       { id: "sante", titre: "Tu salud va antes que tu objetivo", paras: ["Pacevo no hace ningún diagnóstico ni propone ningún tratamiento. Ajusta tu carga de entrenamiento a lo que declaras:"],
         points: [
-          "un dolor de 4 sobre 10 o más quita una sesión de calidad de tu semana y hace suave la sesión dura del día, mientras dure; la pantalla te dice que consultes si persiste o empeora;",
+          "un dolor de 4 sobre 10 o más quita una sesión de calidad de tu semana y hace suave la sesión dura del día, mientras dure; en la espinilla, el pie, el tobillo o la cadera las quita todas, porque el hueso puede estar afectado; la pantalla te dice que consultes si persiste o empeora;",
           "las indicaciones de tu fisioterapeuta (duración máxima, número de salidas, sin intensidad) se aplican a cada sesión hasta la fecha indicada;",
           "el cuestionario de aptitud: si señalas algo que debe ver un médico, tu plan ya no tiene ninguna salida de carrera hasta que declares su opinión.",
         ] },
@@ -340,7 +340,7 @@ export const METHODE: Record<Lang, PageMethode> = {
         ] },
       { id: "sante", titre: "A tua saúde vem antes do teu objetivo", paras: ["O Pacevo não faz nenhum diagnóstico nem propõe nenhum tratamento. Ajusta a tua carga de treino ao que declaras:"],
         points: [
-          "uma dor de 4 em 10 ou mais retira um treino de qualidade da tua semana e torna fácil o treino duro do dia, enquanto durar; o ecrã diz-te para consultares se persistir ou piorar;",
+          "uma dor de 4 em 10 ou mais retira um treino de qualidade da tua semana e torna fácil o treino duro do dia, enquanto durar; na canela, no pé, no tornozelo ou na anca retira-os todos, porque o osso pode estar em causa; o ecrã diz-te para consultares se persistir ou piorar;",
           "as indicações do teu fisioterapeuta (duração máxima, número de corridas, sem intensidade) aplicam-se a cada treino até à data indicada;",
           "o questionário de aptidão: se assinalares algo que um médico deve ver, o teu plano deixa de ter qualquer corrida até declarares a opinião dele.",
         ] },

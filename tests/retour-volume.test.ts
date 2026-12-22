@@ -153,7 +153,8 @@ async function main() {
       const km = await enBoucle({ ...CINQ, semaines: 12, douleur: 42, ...cas });
       assert.ok(max(km.slice(0, 6)) <= 48, `prémisse : la douleur ne réduit plus rien (${km})`);
       // Avant : 24 km la sixième semaine, puis 34 km pendant deux mois.
-      assert.ok(max(km.slice(4, 6)) >= 30, `le volume fond pendant la douleur (${km})`);
+      // Au tibia (cas « ressenti »), il baisse par choix : l'os peut être en cause, et il revient ensuite.
+      assert.ok(max(km.slice(4, 6)) >= ("auRessenti" in cas ? 24 : 30), `le volume fond pendant la douleur (${km})`);
       assert.ok(max(km.slice(8)) >= 52, `le volume ne revient pas (${km})`); assert.ok(max(km) <= 64, `le volume dépasse celui d'avant (${km})`);
       assert.ok(km[6] <= 1.4 * max(km.slice(4, 6)), `bond au retour (${km})`);
     }
@@ -344,6 +345,15 @@ async function main() {
   await test("douleur au tibia : le volume baisse encore ; au mollet, il tient", async () => {
     const tibia = await enBoucle({ ...TROIS, semaines: 4, douleur: 28, auRessenti: true }), mollet = await enBoucle({ ...TROIS, semaines: 4, douleur: 28 });
     assert.ok(tibia[3] < mollet[3], `tibia ${tibia.join()}, mollet ${mollet.join()}`);
+  });
+  await test("douleur au tibia cochée après une séance : aucune séance dure tant qu'elle est active, et le volume baisse", async () => {
+    for (const base of [TROIS, CINQ]) for (const debut of departs) {
+      const types: string[] = [];
+      const scene = { ...base, semaines: 4, douleur: 28, debut };
+      const tibia = await enBoucle({ ...scene, auRessenti: true, voir: (_, plan) => { types.push(...plan.map((p) => p.type)); } }), mollet = await enBoucle(scene);
+      assert.ok(!types.some((t) => /VMA|Seuil|Sp[ée]|Côtes/.test(t)), `${base.sorties} sorties J${debut} : ${types.join()}`);
+      assert.ok(tibia[3] < mollet[3], `${base.sorties} sorties J${debut} : tibia ${tibia.join()}, mollet ${mollet.join()}`);
+    }
   });
   await test("quatre semaines de douleur, puis 90 % du plan : le volume revient, de deux à cinq sorties", async () => {
     for (const [nom, base, but] of [["2 sorties", { semaine: [14, 0, 0, 10, 0, 0, 0], sorties: 2 }, 20], ["3 sorties", TROIS, 27], ["4 sorties", QUATRE, 34], ["5 sorties", CINQ, 48]] as const)
