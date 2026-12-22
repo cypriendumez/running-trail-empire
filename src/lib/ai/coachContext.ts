@@ -359,6 +359,8 @@ export type AthleteContext = {
      *  la sortie longue, absent sinon. Perdus pour la semaine, jamais rendus aux footings : rendus, ils les allongeaient
      *  tous, et le volume couru relevait la cible d'après (90 km par semaine devenus 124 en un mois). */
     retireParSautKm?: number;
+    /** La sortie longue proche sans cette borne, sommeil et VFC du jour compris ; présente avec `retireParSautKm`. */
+    longueAvantSautKm?: number;
     /** La plus longue sortie que le plan pose, footings compris (même borne) ; absente sans course récente. */
     sortieMaxKm?: number;
   };
@@ -4045,7 +4047,7 @@ ${catalog}`;
       ...(longueLoinKm > longRunKm ? { longueLoin: { km: longueLoinKm, motifs: motifsCoupeLoin } } : {}),
       ...(longRunEased ? { motifsCoupe } : {}),
       // Seulement quand c'est CETTE borne qui décide (ni la durée du kiné, ni les jours libres).
-      ...(retireParSautKm > 0 ? { retireParSautKm } : {}),
+      ...(retireParSautKm > 0 ? { retireParSautKm, longueAvantSautKm } : {}),
       ...(plafondSaut < Infinity ? { sortieMaxKm: plafondSaut } : {}),
       ...(allongee && longueAvantAllongement! < longRunKm ? { longRunAvantAllongementKm: longueAvantAllongement! } : {}),
       ...(allongee && !longRunEased && referenceLongueKm != null && referenceLongueKm >= longRunKm + 1

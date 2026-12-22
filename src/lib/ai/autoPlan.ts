@@ -717,9 +717,11 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   /** Ce que la borne de `sautSortie` retire à CETTE sortie longue. */
   let retireSaut = (longIdx >= 0 || ctx.volume.longRunKm === 0 ? ctx.volume.retireParSautKm : 0) ?? 0;
   /** La fatigue l'a raccourcie encore plus que la borne : le « pourquoi » ne parle plus de la borne. */
-  const borneDecide = retireSaut > 0 && longRunKm >= (ctx.volume.sortieMaxKm ?? Infinity);
-  /** En affûtage, la suivante sera plus courte ; et un coureur fatigué ou gêné n'est jamais poussé à la finir. */
-  const noteSaut = (l: Lang) => PLAN_T[l].longPasDeSaut + (ctx.cycle.taper || ctx.readiness.level !== "vert" || ctx.weekPlan.eased || ctx.effetsDouleur ? "" : PLAN_T[l].longPourAllonger);
+  const longueSansSaut = !(retireSaut > 0) ? longRunKm : longIdx > 2 ? longRunKm + retireSaut : Math.max(longRunKm, ctx.volume.longueAvantSautKm ?? 0);
+  const borneDecide = longueSansSaut > longRunKm && longRunKm >= (ctx.volume.sortieMaxKm ?? Infinity);
+  /** En affûtage, la suivante sera plus courte ; et un coureur fatigué, gêné ou suivi par un
+   *  kinésithérapeute (semaine allégée) n'est jamais poussé à la finir. */
+  const noteSaut = (l: Lang) => PLAN_T[l].longPasDeSaut + (ctx.cycle.taper || ctx.readiness.level !== "vert" || ctx.weekPlan.eased ? "" : PLAN_T[l].longPourAllonger);
   const longueRaccourcie = loin ? loin.km < ctx.volume.longRunPlanned : ctx.volume.longRunEased;
   const bike = ctx.longRunMode === "bike";
   // Gardée pour être rendue à nouveau si la garde du dernier footing la raccourcit (plus bas).
@@ -1065,7 +1067,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // porte le volume, et deux séances de même durée n'en font qu'une répétée. Constaté sur
   // 3 sorties par semaine — 16 km de « footing » contre 13 km de sortie longue.
   // Sur la sortie longue d'AVANT son allongement (lib/coach/sortieLongueCourte) : l'allongement ne fait grossir aucun footing.
-  const easyCapAvantSaut = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE, borneDecide ? Math.min(longRunKm - 1, (longRunKm + retireSaut) * PART_FOOTING_DE_LA_LONGUE) : 0) : 18,
+  const easyCapAvantSaut = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE, borneDecide ? Math.min(longRunKm - 1, longueSansSaut * PART_FOOTING_DE_LA_LONGUE) : 0) : 18,
     // La durée maximale du kinésithérapeute vaut pour CHAQUE sortie, footing compris.
     ctx.consignes?.kmMax ?? Infinity);
   // Aucun footing au-dessus de la borne de `sautSortie` non plus, dans une semaine sans sortie longue par exemple. Elle
@@ -1480,9 +1482,11 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // sortie longue RÉDUITE pour cause de fatigue, qui rabote aussi les footings
     // (plafonnés à 85 % d'elle). Deux causes, deux messages — et dans le second cas
     // l'écart n'est pas un problème à corriger, c'est la décision d'entraînement.
-    // Troisième cause : la borne de `sautSortie`, sur la sortie longue ou sur les footings. « Ajoute un jour » poussait à
-    // courir plus le coureur qu'elle venait de freiner (double relecture du 22/12/2026).
-    const borne = retireSaut > 0 || rawEasy > easyCapSansBorne && easyCapSansBorne < Math.min(easyCapAvantSaut, footingMax ?? Infinity);
+    // Troisième cause : la borne de `sautSortie`, SEULEMENT si le manque disparaît sans elle. Accusée dès qu'elle agissait, elle
+    // expliquait 1 km sur 20 et disait « sans jour à ajouter » à un coureur qui n'a que deux jours libres (relecture du 22/12/2026).
+    const footingSansSaut = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longueSansSaut, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE) : 18, ctx.consignes?.kmMax ?? Infinity, footingMax ?? Infinity);
+    const footings = distances.reduce((a, b) => a + b, 0);
+    const borne = manqueDeVolume(prescrits - footings + Math.max(footings, distances.length * Math.min(rawEasy, footingSansSaut)), targetKm - retireSaut) == null;
     const allegee = longueRaccourcie || ctx.weekPlan.eased || ctx.cycle.taper || ctx.readiness.level !== "vert";
     const note = (l: Lang) => (borne ? PLAN_T[l].manqueVolumeBorne(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l)) : allegee
       ? PLAN_T[l].manqueVolumeAllege(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l))

@@ -528,7 +528,7 @@ async function main() {
   });
   {
     // Un coureur fabriqué : `km` par sortie, un arrêt éventuel, une nuit de 4 h 30 éventuelle.
-    const poser = async (o: { jour: string; km: number; parSemaine: number; arret?: number; repris?: number; part?: number; course?: number; nuit?: boolean; jours?: number[]; longue?: number }) => {
+    const poser = async (o: { jour: string; km: number; parSemaine: number; arret?: number; repris?: number; part?: number; course?: number; nuit?: boolean; jours?: number[]; longue?: number; dans?: number; mal?: number; kine?: boolean }) => {
       const reel = T0, faites: Ligne[] = [], { arret = 0, repris = 0, part = 1 } = o, jours = [0, 3, 5, 2, 6, 4, 1].slice(0, o.parSemaine);
       for (let i = 200; i > 0; i--) { const d = plusJ(o.jour, -i), dow = new VraieDate(`${d}T12:00:00Z`).getUTCDay(); if (!jours.includes(dow) || (i > repris && i <= arret + repris)) continue;
         faites.push(sortie(d, Math.round(o.km * (dow === 0 ? o.longue ?? 1 : 1) * (arret && i <= repris ? part : 1) * 10) / 10)); }
@@ -537,7 +537,7 @@ async function main() {
         const ctx = await buildAthleteContext(fauxClient({
           profiles: [{ id: "u", preferred_language: "fr", age: 32, running_years: 8, available_days: o.jours ?? [0, 1, 2, 3, 4, 5, 6], health_conditions: [], injury_zones: [], health_declared: true, peut_courir_30min: true, target_weekly_km: null, days_per_week: o.parSemaine }],
           performance_baselines: [{ vma_kmh: 15, max_hr: 190, tested_at: plusJ(o.jour, -20) }],
-          notifications: o.course ? [{ user_id: "u", type: "race_objective", created_at: `${plusJ(o.jour, -1)}T12:00:00Z`, data: { race: "Course", raceDate: plusJ(o.jour, 110), distanceKm: o.course, targetSeconds: o.course * 330, targetTime: "" } }] : [],
+          notifications: [...(o.course ? [{ user_id: "u", type: "race_objective", created_at: `${plusJ(o.jour, -1)}T12:00:00Z`, data: { race: "Course", raceDate: plusJ(o.jour, o.dans ?? 110), distanceKm: o.course, targetSeconds: o.course * 330, targetTime: "" } }] : []), ...(o.kine ? [{ user_id: "u", type: "consignes_kine", created_at: `${plusJ(o.jour, -1)}T10:00:00Z`, data: { dureeMaxMin: null, sansIntensite: false, seancesMaxSemaine: 4, jusquAu: plusJ(o.jour, 14), majA: plusJ(o.jour, -1) } }] : []), ...(o.mal ? [{ id: "m", user_id: "u", type: "pain_report", created_at: `${plusJ(o.jour, -1)}T10:00:00Z`, data: { zone: "Mollet gauche", level: o.mal, date: plusJ(o.jour, -1) } }] : [])],
           hrv_data: [], sleep_data: o.nuit ? [{ total_sleep_min: 270, sleep_score: 35, date: o.jour }] : [], shoes: [], weight_logs: [], workouts: faites,
         }), "u");
         const plan = buildWeekPlan(ctx, instantDuJour(o.jour)), courses = plan.filter((p) => !/Repos|Renfo/i.test(p.type));
@@ -559,10 +559,26 @@ async function main() {
       let dites = 0;
       for (let k = 0; k < 7; k++) for (const arret of [31, 33, 36]) {
         const r = await poser({ jour: plusJ("2027-01-10", k), km: 13, parSemaine: 5, arret, repris: 26, part: 0.6 });
-        assert.doesNotMatch(r.texte, /Ajoute un jour/, `J${k}, ${arret} jours d'arrêt`);
+        assert.doesNotMatch(r.texte, /Ajoute un jour|la fatigue du moment/, `J${k}, ${arret} jours d'arrêt`);
         if (/aucune sortie ne dépasse d’un coup/.test(r.texte)) dites++;
       }
       assert.ok(dites > 0, "prémisse : la borne ne raccourcit jamais assez la semaine");
+    });
+    await test("un manque qui existerait SANS la borne garde sa vraie cause : les jours libres, ou la fatigue", async () => {
+      const borne = /aucune sortie ne dépasse d’un coup/;
+      // Deux jours libres : 5 km retirés sur 54 manquants. Puis une reprise : 27 km posés sur 59, déjà en manque sans la borne.
+      for (const o of [{ jour: "2027-01-14", km: 10, parSemaine: 6, jours: [0, 6], course: 21.1 }, { jour: "2027-01-10", km: 13, parSemaine: 6, arret: 33, repris: 26, part: 0.6, course: 10, dans: 100 }]) {
+        const r = await poser(o); assert.ok(r.ctx.volume.retireParSautKm, `prémisse, ${o.jour} : la borne n'agit pas`);
+        assert.match(r.texte, /Ajoute un jour/, o.jour); assert.doesNotMatch(r.texte, borne, o.jour);
+      }
+      const fatigue = await poser({ jour: "2027-01-15", km: 10, parSemaine: 5, jours: [0, 6], arret: 10, repris: 26, part: 0.6, course: 42.2, nuit: true });
+      assert.match(fatigue.texte, /la fatigue du moment/); assert.doesNotMatch(fatigue.texte, borne);
+    });
+    await test("mauvaise nuit : la borne ne relève pas le plafond des footings", async () => {
+      // La nuit ramène la sortie longue de 22 km à 18, pile sur la borne : les footings passaient de 15,5 à 17 km.
+      const r = await poser({ jour: "2027-01-17", km: 16, parSemaine: 6, course: 10, dans: 100, nuit: true }), l = r.ctx.volume.longRunKm;
+      assert.equal(l, r.ctx.volume.sortieMaxKm, "prémisse : la sortie longue n'est pas sur la borne"); assert.equal(r.ctx.volume.longueAvantSautKm, l, "prémisse : la borne retire encore des kilomètres ce jour-là");
+      for (const p of r.courses) if (p.type === "Endurance") assert.ok((kmPrevu(p as never) ?? 0) <= l * 0.85 + 0.25, `footing de ${kmPrevu(p as never)} km pour ${l} km de sortie longue`);
     });
     await test("petit volume : un footing ne dépasse pas la borne, même sous 25 minutes", async () => {
       let vus = 0;
@@ -572,12 +588,13 @@ async function main() {
       }
       assert.ok(vus > 0, "prémisse : aucun footing");
     });
-    await test("un coureur fatigué n'est jamais poussé à courir sa sortie longue en entier", async () => {
+    await test("un coureur fatigué, gêné ou suivi par un kinésithérapeute n'est jamais poussé à courir sa sortie longue en entier", async () => {
       let vert = 0;
-      for (let k = 0; k < 7; k++) for (const nuit of [false, true]) {
-        const r = await poser({ jour: plusJ("2027-01-10", k), km: 13, parSemaine: 5, course: 42.2, nuit }), dit = /cours-la en entier/.test(r.texte);
+      for (let k = 0; k < 7; k++) for (const [nuit, mal, kine] of [[false, 0, false], [true, 0, false], [false, 1, false], [false, 0, true]] as const) {
+        const r = await poser({ jour: plusJ("2027-01-10", k), km: 13, parSemaine: 6, course: 42.2, nuit, mal, kine }), dit = /cours-la en entier/.test(r.texte);
+        if (kine) assert.ok(r.ctx.consignes, "prémisse : la consigne du kinésithérapeute n'est pas lue");
         if (r.ctx.readiness.level === "vert" && dit) vert++;
-        if (r.ctx.readiness.level !== "vert") assert.ok(!dit, `J${k}, verdict ${r.ctx.readiness.level}`);
+        if (r.ctx.readiness.level !== "vert" || mal || kine) assert.ok(!dit, `J${k}, verdict ${r.ctx.readiness.level}`);
       }
       assert.ok(vert > 0, "prémisse : la phrase ne s'affiche jamais");
     });
