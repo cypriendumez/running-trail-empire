@@ -457,15 +457,18 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
         workouts: [{ ...seances[0], id: "velo", date: JOUR, type: "cycling", sport: "cycling", distance_km: 12, duration_seconds: 1800, avg_hr: 105, tss: 10 }, ...seances.filter((x) => x.date <= J(-1))] };
       const r = await autoCoachForUser(base(t), { userId: "u", notify: false } as never); assert.ok(r.processed, r.reason);
       const etat = t.notifications.find((x) => x.type === "auto_coach_state")!.data as { lastSession?: { effect?: string }; dayZeroFrozen?: boolean };
-      assert.equal(etat.dayZeroFrozen, true); poses = (etat as { plannedQuality?: string[] }).plannedQuality ?? null; return String(etat.lastSession?.effect);
+      assert.equal(etat.dayZeroFrozen, true); poses = (etat as { plannedQuality?: string[] }).plannedQuality ?? null; longue = (etat as { longRunKm?: number }).longRunKm ?? null; return String(etat.lastSession?.effect);
     };
-    let poses: string[] | null = null;
+    let poses: string[] | null = null, longue: number | null = null;
     assert.match(await joue("Endurance"), /→ pas de séance de qualité dans les 7 jours/, "témoin : aucune séance dure, ni aujourd'hui ni ensuite"); assert.deepEqual(poses, [], "la ligne « Qualité prévue » annonce une séance que la semaine ne porte pas");
     assert.doesNotMatch(await joue("VMA"), /pas de séance de qualité/); assert.deepEqual(poses, ["VMA"], "la séance dure du jour gelé manque à la ligne « Qualité prévue »");
     // Un test VMA posé aujourd'hui est un effort maximal : la phrase ne le nie pas, sans en faire une « séance de qualité ».
     assert.doesNotMatch(await joue("Test"), /pas de séance de qualité/); assert.deepEqual(poses, ["Test"]);
     // Avec les étiquettes que le vrai test porte (« Qualité ») : même lecture.
     assert.doesNotMatch(await joue("Test", [...TEST_VMA_REFAIT.fr.tags]), /pas de séance de qualité/); assert.deepEqual(poses, ["Test"]); assert.ok(TEST_VMA_REFAIT.fr.tags.includes("Qualité"));
+    // La sortie longue courue le jour gelé : annoncée, avec la distance écrite au calendrier. Sans elle, rien n'est annoncé.
+    await joue("Sortie longue", ["Sortie longue", "19 km"]); assert.equal(longue, 19, "la sortie longue du jour gelé n'est pas lue sur la séance écrite");
+    await joue("Endurance"); assert.equal(longue, 0, "une sortie longue est annoncée alors que le calendrier n'en porte pas");
   });
   await test("la ligne « Qualité prévue » dit ce que le calendrier porte, jamais la feuille de route", async () => {
     // Sans jour bloqué ni absence : avant, la feuille de route était recopiée telle quelle (23/12/2026).
@@ -502,7 +505,8 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
       for (const k of ["courseBDetail", "courseCDetail", "courseBDetailControle", "courseCDetailControle"]) assert.equal(corpsDitSonEchauffement(extractBody(String(T[k]))), true, `${l} ${k}`);
       assert.equal(corpsDitSonEchauffement(extractBody(PLAN_T[l].courseDetail("4'30"))), true, `${l} courseDetail`);
       // Les séances ordinaires gardent leurs trois blocs : leur corps ne parle pas d'échauffement.
-      assert.equal(corpsDitSonEchauffement(extractBody(PLAN_T[l].veloLongDetail(9, "1h30", ""))), false, `${l} vélo`);
+      assert.equal(corpsDitSonEchauffement(extractBody(PLAN_T[l].veloLongDetail(9, "1h30", 7, ""))), false, `${l} vélo`);
+      assert.equal(corpsDitSonEchauffement(extractBody(TEST_VMA_REFAIT[l].detail)), true, `${l} test VMA refait`);
     }
     assert.equal(corpsDitSonEchauffement(extractBody("Échauffement 8 min progressif FC Z1→Z2 → Corps : ~5 km (environ 24 min) en Z2 → Retour au calme 6 min FC Z1.")), false);
     assert.equal(corpsDitSonEchauffement("3×8 min à 4'10/km, récup 2 min"), false);

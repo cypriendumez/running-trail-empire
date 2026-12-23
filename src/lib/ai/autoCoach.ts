@@ -889,8 +889,9 @@ export async function autoCoachForUser(
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
     // Et sa distance se lit sur la séance posée : le plan peut l'arrêter plus court que le contexte (garde du footing).
     // Aucune sortie longue au calendrier (semaine de course, jours bloqués) : la ligne n'en annonce pas (relecture du 23/12/2026).
+    // Sa distance aussi : courue le jour gelé, elle se lit sur la séance écrite, pas sur un « aujourd'hui » recalculé.
     longRunKm: !(poseesLues ?? aVenirPosees).some((x) => x.sessionType === "Sortie longue") ? 0
-      : kmSortieLonguePosee(week) ?? (longueLoinPosee ? ctx.volume.longueLoin?.km ?? ctx.volume.longRunKm : ctx.volume.longRunKm),
+      : kmSortieLonguePosee((poseesLues ?? aVenirPosees).map((x) => ({ type: String(x.sessionType ?? ""), tags: (x.tags ?? []).map(String) })) as unknown as PlanDay[]) ?? (longueLoinPosee ? ctx.volume.longueLoin?.km ?? ctx.volume.longRunKm : ctx.volume.longRunKm),
     // Avertissements de réalisme : ils ne vivaient que dans le prompt de l'IA, donc
     // l'athlète ne les voyait jamais sur son calendrier.
     warnings: ctx.objectiveWarnings.slice(0, 3),
