@@ -114,7 +114,7 @@ export function CarteRelierMontre({ lang, marque, onMarque }: { lang: Lang; marq
       )}
       {grille
         ? <div className="mb-5"><GrilleMarques tr={tr} cid={cid} marque={marque} onMarque={onMarque} sansAucune /></div>
-        : <button type="button" onClick={() => setGrille(true)} className="-mt-2 mb-4 text-sm text-zinc-500 underline underline-offset-2 hover:text-zinc-900">{tr("mChanger")}</button>}
+        : <button type="button" onClick={() => setGrille(true)} className="-mt-2 mb-4 mr-5 text-sm text-zinc-500 underline underline-offset-2 hover:text-zinc-900">{tr("mChanger")}</button>}
       {m && etapes && <GestesMontre tr={tr} m={m} onPartir={() => { parti.current = true; }} onFait={() => { relancerImport(); setCherche(true); void verifier(marque); }} />}
       {m && !etapes && (
         <button type="button" onClick={() => setRevoir(true)} className="text-sm text-zinc-500 underline underline-offset-2 hover:text-zinc-900">{tr("mRevoir")}</button>
