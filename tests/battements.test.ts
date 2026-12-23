@@ -14,7 +14,7 @@ import { avecFcMaxMontre, etapeCardio, fenetreValide, plageEnPctMax, referencesA
 import { bornesZone, cibleGuidee, ecartCible, footingsComptes } from "../src/lib/coach/zonesFc";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 import { lireFcMaxMontre } from "../src/lib/watch/intervals";
-import { GX } from "../src/components/ghost-runner/ghostI18n";
+import { GX, fillG } from "../src/components/ghost-runner/ghostI18n";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -166,6 +166,13 @@ async function main() {
     assert.equal(avecSaison(referencesFc({}), { recent: 190, anDernier: 180 }, true).max, null, "la saison invente une FC max");
   });
 
+  await test("un pic de saison illisible rend `null` : la page n'envoie alors aucune cible", async () => {
+    globalThis.fetch = (async () => new Response("{}", { status: 503 })) as typeof fetch;
+    const q: unknown = new Proxy({}, { get: (_c, k) => k === "then" ? (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: "panne", code: "500" } }).then(ok) : () => q });
+    assert.equal((await lireSaison({ from: () => q } as never, "u", null, { url: "test" })).pics, null);
+    assert.deepEqual((await lireSaison(fauxClient({}) as never, "u", null, { url: "test" })).pics, { recent: null, anDernier: null }, "aucune séance n'est pas une panne");
+  });
+
   await test("« pas réglée » et « intervals.icu n'a pas répondu » ne se confondent pas", async () => {
     const o = { athleteId: "i1", apiKey: "k" }, rep = (corps: unknown, status = 200) => { globalThis.fetch = (async () => new Response(JSON.stringify(corps), { status })) as typeof fetch; };
     rep({ sportSettings: [{ types: ["Run"], max_hr: 201 }] }); assert.deepEqual(await lireFcMaxMontre(o), { max: 201, lue: true });
@@ -176,10 +183,15 @@ async function main() {
 
   await test("moins de 8 footings retenus : l'écran le dit, avec le vrai compte", () => {
     const r = referencesFc({ maxObservee: 190, repos: 55 });
-    assert.equal(footingsComptes(r, []), 0);
-    assert.equal(footingsComptes(r, [...Array(7).fill(130), ...Array(5).fill(175)]), 7, "un footing trop dur ne compte pas");
-    assert.equal(footingsComptes(r, Array(8).fill(130)), null);
+    // 190/55 : endurance théorique 139-149, un footing « dur » dès 154 de moyenne.
+    assert.deepEqual(footingsComptes(r, []), { n: 0, sous: 154 });
+    assert.deepEqual(footingsComptes(r, [...Array(7).fill(130), 153, 154, ...Array(5).fill(175)].filter((v) => v !== 153)), { n: 7, sous: 154 }, "154 pile ne compte pas");
+    assert.equal(footingsComptes(r, [...Array(7).fill(130), 153]), null, "sous 154, il compte");
     assert.equal(footingsComptes(referencesFc({}), []), null);
+    // Vingt footings trop rapides : « 0 », mais la phrase dit sous quelle FC, dans les 5 langues.
+    const vingt = footingsComptes(referencesFc({ maxObservee: 212, repos: 49 }), Array(20).fill(170))!;
+    assert.deepEqual(vingt, { n: 0, sous: 167 });
+    for (const l of ["fr", "en", "de", "es", "pt"] as const) assert.match(fillG(GX[l]["cible.theorie"], { n: vingt.n, p: vingt.sous }), /\b8\b.*\b60\b.*\b20 min\b.*\b167 bpm\b.*\b0\b/, l);
     // Le compte décrit vraiment le calcul : à 8, la cible suit ; à 7, non.
     assert.deepEqual(cibleGuidee(2, r, Array(7).fill(125)), cibleGuidee(2, r, []));
     assert.notDeepEqual(cibleGuidee(2, r, Array(8).fill(125)), cibleGuidee(2, r, []));
@@ -199,21 +211,21 @@ async function main() {
     const page = code("src/app/dashboard/ghost-runner/page.tsx");
     assert.match(page, /const refsFc = referencesAthlete\(profileRes\.data, baselineRes\.data, fcMaxObservee\);\s*const refsSaison = avecSaison\(refsFc, saison\.pics, saison\.froid\);/);
     assert.match(page, /lireSaison\(supabase, user!\.id, profileRes\.data, \{ url: "[^"]+", delaiMeteoMs: 3000 \}\),\s*\]\);/, "la saison redevient une attente de plus");
-    assert.match(page, /const cibleFiable = !\(ePic \|\| eRecentes \|\| profileRes\.error \|\| \(baselineRes\.error && baselineRes\.error\.code !== "PGRST116"\)\);/, "une lecture en panne redevient une cible");
+    assert.match(page, /const cibleFiable = !\(ePic \|\| eRecentes \|\| !saison\.pics \|\| profileRes\.error \|\| \(baselineRes\.error && baselineRes\.error\.code !== "PGRST116"\)\);/, "une lecture en panne redevient une cible");
     assert.match(page, /refsFc=\{refsFc\} refsSaison=\{refsSaison\} cibleFiable=\{cibleFiable\} fcFootings=\{eRecentes \? null : fcFootings\}/);
     const g = code("src/components/ghost-runner/GhostRunner.tsx");
     assert.match(g, /cibleGuidee\(zone, refsFc, fcFootings \?\? \[\], refsSaison\)/);
     assert.match(g, /const comptes = hrZone === 2 && cibleFiable && fcFootings \? footingsComptes\(refsSaison, fcFootings\) : null;/);
-    assert.match(g, /tg\(refsSaison\.repos != null \? "cible\.theorie" : "cible\.theorieSansRepos", \{ n: comptes \}\)/, "la phrase cite une FC de repos inconnue");
+    assert.match(g, /comptes \? tg\("cible\.theorie", \{ n: comptes\.n, p: comptes\.sous \}\) : null/, "le compte s'affiche sans son critère");
     assert.match(g, /hrZone, \.\.\.\(cibleFiable && cibleFc \? \{ fcLo: cibleFc\.lo, fcHi: cibleFc\.hi \} : \{\}\),/, "la montre ne reçoit plus la cible affichée, ou reçoit une cible en panne");
-    assert.match(g, /const ou = j\.cible !== "zone" \? lieu\s*: `\$\{lieu\} \$\{tg\(j\.raison === "reglage" \? "w\.zoneReglage" : j\.raison === "lecture" \? "w\.zoneLecture" : "w\.zoneSans", \{ z: hrZone \}\)\}`;/, "le repli sur la zone de la montre redevient muet");
+    assert.match(g, /const ou = j\.cible !== "zone" \? lieu\s*: `\$\{lieu\} \$\{tg\(j\.raison === "reglage" \? "w\.zoneReglage" : j\.raison === "lecture" \? "w\.zoneLecture" : !cibleFiable \? "w\.zonePanne" : "w\.zoneSans", \{ z: hrZone \}\)\}`;/, "le repli sur la zone de la montre redevient muet");
     const route = code("src/app/api/watch/push/route.ts");
     assert.match(route, /const reglage = fenetre \? await lireFcMaxMontre\(/);
     assert.match(route, /etapeCardio\(durationMin, hrZone, fenetre, reglage\?\.max \?\? null\)/);
     assert.match(route, /cible = enBattements \? "bpm" : "zone";\s*raison = enBattements \|\| !reglage \? null : reglage\.lue \? "reglage" : "lecture";/);
     assert.match(route, /^\s*etape,$/m); assert.match(route, /^\s*cible,$/m); assert.match(route, /^\s*raison,$/m);
     assert.doesNotMatch(route, /Z\$\{hrZone\} HR/, "la route réécrit la zone d'intervals.icu");
-    for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const [k, ...v] of [["ecart.saison", "{n}", "{m}"], ["cible.theorie", "{n}"], ["cible.theorieSansRepos", "{n}"], ["w.zoneReglage", "{z}"], ["w.zoneLecture", "{z}"], ["w.zoneSans", "{z}"]]) for (const x of v) assert.ok(GX[l][k]?.includes(x), `${k} ${x} (${l})`);
+    for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const [k, ...v] of [["ecart.saison", "{n}", "{m}"], ["cible.theorie", "{n}", "{p}"], ["w.zonePanne", "{z}"], ["w.zoneReglage", "{z}"], ["w.zoneLecture", "{z}"], ["w.zoneSans", "{z}"]]) for (const x of v) assert.ok(GX[l][k]?.includes(x), `${k} ${x} (${l})`);
   });
 
   globalThis.fetch = vraiFetch;

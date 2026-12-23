@@ -142,9 +142,9 @@ export default async function GhostRunnerPage() {
   // Les MÊMES références que la montre, l'échelle des zones sur la vraie FC max, la cible à la saison (23/12/2026).
   const refsFc = referencesAthlete(profileRes.data, baselineRes.data, fcMaxObservee);
   const refsSaison = avecSaison(refsFc, saison.pics, saison.froid);
-  // ⚠️ UNE LECTURE EN PANNE NE DEVIENT PAS UNE CIBLE SUR LA MONTRE : footings illisibles, elle montait de 29 bpm.
+  // ⚠️ UNE LECTURE EN PANNE NE DEVIENT PAS UNE CIBLE SUR LA MONTRE : footings illisibles, elle montait de 29 bpm ; pics de saison illisibles, de 9 en hiver.
   // Comme `ciblesFcPour`, qui rend `null`. « Aucun test » (PGRST116) n'est pas une panne.
-  const cibleFiable = !(ePic || eRecentes || profileRes.error || (baselineRes.error && baselineRes.error.code !== "PGRST116"));
+  const cibleFiable = !(ePic || eRecentes || !saison.pics || profileRes.error || (baselineRes.error && baselineRes.error.code !== "PGRST116"));
 
   /**
    * VMA INCONNUE : QUE MONTRER À LA PLACE DES ZONES ? (Cyprien, 29/11/2026)

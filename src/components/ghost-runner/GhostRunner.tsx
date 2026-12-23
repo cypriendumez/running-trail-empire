@@ -1168,7 +1168,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
         // La montre n'a pas reçu NOS battements : le dire, avec la vraie raison, dans le même message (un second
         // toast passerait derrière celui-ci).
         const ou = j.cible !== "zone" ? lieu
-          : `${lieu} ${tg(j.raison === "reglage" ? "w.zoneReglage" : j.raison === "lecture" ? "w.zoneLecture" : "w.zoneSans", { z: hrZone })}`;
+          : `${lieu} ${tg(j.raison === "reglage" ? "w.zoneReglage" : j.raison === "lecture" ? "w.zoneLecture" : !cibleFiable ? "w.zonePanne" : "w.zoneSans", { z: hrZone })}`;
         // Court et dit comme on le dirait (Cyprien, 27/11/2026 : « ça fait trop IA ») : la
         // marque dans le titre, UNE ligne pour savoir où la trouver — ni émoji, ni majuscules.
         toast.success(m ? tg("w.envoye", { m }) : d["w.envoyeSans"], { description: ou, duration: 8000 });
@@ -1405,7 +1405,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
   const ecartTexte = ecart ? tg(`ecart.${ecart}`, { n: Math.round((ecart === "seuil" ? refsFc.seuil : ecart === "saison" ? refsSaison.max : refsFc.repos) ?? 0), m: Math.round(refsFc.max ?? 0) }) : null;
   // Faute de footings récents, la cible vient de la théorie : on le dit (jamais sur une lecture en panne).
   const comptes = hrZone === 2 && cibleFiable && fcFootings ? footingsComptes(refsSaison, fcFootings) : null;
-  const theorieTexte = comptes != null ? tg(refsSaison.repos != null ? "cible.theorie" : "cible.theorieSansRepos", { n: comptes }) : null;
+  const theorieTexte = comptes ? tg("cible.theorie", { n: comptes.n, p: comptes.sous }) : null;
   const bpmZone = (z: { lo: number; hi: number }) => (maxHr != null ? `${Math.round(maxHr * z.lo)}–${Math.round(maxHr * z.hi)}` : "—");
   // Zones d'allure = bandes de %VMA → fourchette d'allure (rapide → lent) + icône/teinte.
   const zoneBands = [

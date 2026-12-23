@@ -36,12 +36,16 @@ export function cibleGuidee(zone: number, refs: ReferencesFc, footings: readonly
   return intensite === "endurance" || intensite === "recup" ? ciblesFcAthlete(refsSaison, footings)?.[intensite] ?? null : plageFc(intensite, refs);
 }
 
-/** Combien de footings comptent déjà, quand il en manque pour caler la cible sur eux. `null` = assez, ou pas de cible. */
-export function footingsComptes(refs: ReferencesFc, footings: readonly number[]): number | null {
-  const plafond = ciblesFcAthlete(refs, footings)?.plafondFooting;
-  if (plafond == null) return null;
-  const n = footings.filter((v) => v > 60 && v < plafond).length;
-  return n < FOOTINGS_MIN ? n : null;
+/**
+ * Quand il manque des footings pour caler la cible sur eux : combien comptent déjà (`n`), et sous quelle FC moyenne
+ * (`sous`). `null` = assez, ou pas de cible. ⚠️ Les deux vont ENSEMBLE à l'écran : « 0 footing » seul mentait à un
+ * coureur qui en a vingt, tous courus trop vite.
+ */
+export function footingsComptes(refs: ReferencesFc, footings: readonly number[]): { n: number; sous: number } | null {
+  const sous = ciblesFcAthlete(refs, footings)?.plafondFooting;
+  if (sous == null) return null;
+  const n = footings.filter((v) => v > 60 && v < sous).length;
+  return n < FOOTINGS_MIN ? { n, sous } : null;
 }
 
 /** Pourquoi la cible sort de sa zone : la VRAIE cause, jamais « tes footings » par défaut. */
