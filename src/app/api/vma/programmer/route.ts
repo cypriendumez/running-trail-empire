@@ -15,7 +15,7 @@ import { cookies } from "next/headers";
 //  POST : la demande est enregistrée (une ligne par compte), puis le plan est rebâti : le coach met le test à la
 //  place de la séance VMA de la semaine. Refusée (409) quand le test est à éviter, avec la MÊME règle que le bandeau du
 //  test et le Profil (`testVmaAEviterDe(…, { course: false })` : avis médical, antécédent, marche-course, reprise,
-//  douleur, lecture en panne). Une course proche ne refuse pas la demande : elle n'interdit que le jour du test. DELETE : la demande est retirée, et le plan rebâti sans le test.
+//  douleur, consignes du kiné, lecture en panne). Une course proche ne refuse pas la demande : elle n'interdit que le jour du test. DELETE : la demande est retirée, et le plan rebâti sans le test.
 //  L'identifiant vient de la SESSION ; chaque écriture lit son `error`.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
 
   // Dans le doute (lecture en panne), `testVmaAEviter` répond « à éviter » : pas d'effort maximal posé.
   // La course proche ne bloque pas la DEMANDE : le coach pose le test après sa fenêtre (`placerTestVma`).
-  const aEviter = await lecturesSante(admin, user.id).then((l) => testVmaAEviterDe(...l, { course: false })).catch(() => true);
+  const aEviter = await lecturesSante(admin, user.id).then((l) => testVmaAEviterDe(...l, { course: false, jour: demandeLe })).catch(() => true);
   if (aEviter) return NextResponse.json({ error: "test_a_eviter" }, { status: 409 });
 
   // Une seule demande par compte : l'ancienne est retirée avant d'écrire la nouvelle.

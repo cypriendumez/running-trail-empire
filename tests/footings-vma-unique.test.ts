@@ -190,7 +190,7 @@ async function main() {
     assert.match(dash, /const avisMedicalAttendu = avisMedicalEnAttenteDe\(\{ data: lignesApt, error: eApt \}\);/, "la carte « pas de course » ne lit plus le seul questionnaire");
     assert.match(dash, /sansCourse=\{avisMedicalAttendu\}/, "la carte « Avis médical attendu » suit la règle du test (marche-course, panne de l'état du coach)");
     // Le bandeau du tableau de bord applique LA règle, avec ses propres lectures.
-    assert.match(code("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes\);/,
+    assert.match(code("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes, consignesRes, \{ jour: streakToday \}\);/,
       "le bandeau du tableau de bord ne passe plus par la règle partagée");
   });
 
@@ -216,10 +216,10 @@ async function main() {
     }
     const profil = code("src/components/profile/ProfileSettings.tsx");
     assert.match(profil, /tr\(fitness\?\.testVmaExclu \|\| fitness\?\.douleurActive \? "perf\.vmaWarnSansTest" : "perf\.vmaWarn"\)/, "le profil invite au test un coureur exempté");
-    assert.match(code("src/app/dashboard/profile/page.tsx"), /const lectSante = await lecturesSante\(supabase, user!\.id\);\s*const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);/, "le profil ne lit plus la règle du test à éviter");
+    assert.match(code("src/app/dashboard/profile/page.tsx"), /const lectSante = await lecturesSante\(supabase, user!\.id\);\s*const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante, \{ jour \}\);/, "le profil ne lit plus la règle du test à éviter");
     const donneesFiche = code("src/lib/indicateurs/donnees.ts");
-    assert.match(donneesFiche, /const \[lectSante, consignes\] = await Promise\.all\(\[lecturesSante\(sb, userId\), lireConsignesKine\(sb, userId\)\]\);/, "la fiche ne fait plus les lectures partagées de la règle du test");
-    assert.match(donneesFiche, /const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);/, "la fiche ne lit plus la règle du test à éviter");
+    assert.match(donneesFiche, /const lectSante = await lecturesSante\(sb, userId\), consignes = lectSante\[4\];/, "la fiche ne fait plus les lectures partagées de la règle du test");
+    assert.match(donneesFiche, /const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante, \{ jour: aujourdhui \}\);/, "la fiche ne lit plus la règle du test à éviter");
   });
 
   await test("Profil : aucun texte montré à un coureur exempté n'invite au test VMA, dans les 5 langues", async () => {

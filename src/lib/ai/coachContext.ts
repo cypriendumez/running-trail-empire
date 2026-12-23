@@ -3,7 +3,7 @@ import { volumeDemontre } from "@/lib/dashboard/semaines";
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
-import { testVmaAttendLaCourseAutour, testVmaAttendLAbsence } from "@/lib/health/testVmaAEviter";
+import { testVmaAttendLaCourseAutour, testVmaAttendLAbsence, testVmaAttendLeKine } from "@/lib/health/testVmaAEviter";
 import { estLaSeanceDeLaSerie } from "@/lib/coach/serieDeLaSeance";
 import { modeRemesure, REMESURE_COACH_FR } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
@@ -2188,11 +2188,13 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ NI PRÈS D'UNE COURSE (10 jours avant, récupération, jours qui suivent ; 17/12/2026) : même règle que le
   // verrou du coach (`testVmaAttendLaCourseAutour` : jour du coureur et lendemain). Le motif disait « refais un test VMA » à J-2.
   const courseProcheTest = testVmaAttendLaCourseAutour({ prochaineCourse: prochaineCourseVue, derniereCoursePassee: derniereCoursePasseeVue, recuperation: recup }, todayStr);
-  const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente, douleurActive: pains.length > 0,
+  // ⚠️ NI CONTRE LES CONSIGNES DU KINÉ (23/12/2026) : ni proposé ni annoncé, leur date de fin est déjà dans le plan.
+  const kineSansEffort = testVmaAttendLeKine({ consignes });
+  const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente || kineSansEffort, douleurActive: pains.length > 0,
     enReprise: !!(repriseIntensite || marcheSortie || retourSansSortie || testVmaApresAbsence), courseProche: courseProcheTest });
   // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
   // test est déconseillé (antécédent, avis médical, douleur, marche-course, reprise après un arrêt ou marche de sortie).
-  const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
+  const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, kine: kineSansEffort, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
     reprise: !!(repriseIntensite || marcheSortie || retourSansSortie || testVmaApresAbsence), course: courseProcheTest, testPropose: testVma === "propose" });
   const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma, remesure });
   if (vmaMotif) infoFlags.push(vmaMotif);

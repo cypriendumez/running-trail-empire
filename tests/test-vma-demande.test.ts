@@ -95,13 +95,13 @@ test("une course proche ne bloque pas la DEMANDE (seulement le jour du test) ; l
   const ok = { data: null, error: null };
   const etat = (e: Record<string, unknown>) => ({ data: { data: e }, error: null });
   assert.equal(testVmaAEviterDe(ok, etat({ courseProche: true }), ok), true, "le test du départ attend toujours la course");
-  assert.equal(testVmaAEviterDe(ok, etat({ courseProche: true }), ok, undefined, { course: false }), false, "la demande, non");
+  assert.equal(testVmaAEviterDe(ok, etat({ courseProche: true }), ok, undefined, undefined, { course: false }), false, "la demande, non");
   for (const e of [{ repriseArret: "2026-12-01" }, { marcheCourse: { etape: 1 } }, { douleurActive: true }])
-    assert.equal(testVmaAEviterDe(ok, etat({ ...e, courseProche: true }), ok, undefined, { course: false }), true, `la santé bloque la demande : ${Object.keys(e)[0]}`);
-  assert.equal(testVmaAEviterDe(ok, { data: null, error: { message: "panne" } }, ok, undefined, { course: false }), true, "panne : bloquée");
+    assert.equal(testVmaAEviterDe(ok, etat({ ...e, courseProche: true }), ok, undefined, undefined, { course: false }), true, `la santé bloque la demande : ${Object.keys(e)[0]}`);
+  assert.equal(testVmaAEviterDe(ok, { data: null, error: { message: "panne" } }, ok, undefined, undefined, { course: false }), true, "panne : bloquée");
   const route = code("src/app/api/vma/programmer/route.ts");
-  assert.match(route, /lecturesSante\(admin, user\.id\)\.then\(\(l\) => testVmaAEviterDe\(\.\.\.l, \{ course: false \}\)\)\.catch\(\(\) => true\)/, "la route ne refuse plus une demande pour une course proche");
-  assert.match(code("src/app/dashboard/profile/page.tsx"), /const testDemandeExclu = testVmaAEviterDe\(\.\.\.lectSante, \{ course: false \}\);/);
+  assert.match(route, /lecturesSante\(admin, user\.id\)\.then\(\(l\) => testVmaAEviterDe\(\.\.\.l, \{ course: false, jour: demandeLe \}\)\)\.catch\(\(\) => true\)/, "la route ne refuse plus une demande pour une course proche");
+  assert.match(code("src/app/dashboard/profile/page.tsx"), /const testDemandeExclu = testVmaAEviterDe\(\.\.\.lectSante, \{ course: false, jour \}\);/);
   assert.match(code("src/components/profile/ProfileSettings.tsx"), /<TestVmaALaDemande exclu=\{!!\(\(fitness\?\.testDemandeExclu \?\? fitness\?\.testVmaExclu\) \|\| fitness\?\.douleurActive\)\}/, "le Profil cache le bouton pour une course proche");
 });
 
@@ -258,7 +258,7 @@ test("le coach relit chaque interdit du test du départ avant de poser le test d
 
 test("la route de demande refuse un test à éviter (409), lit chaque erreur, et la saisie retire la demande", () => {
   const r = code("src/app/api/vma/programmer/route.ts");
-  assert.match(r, /const aEviter = await lecturesSante\(admin, user\.id\)\.then\(\(l\) => testVmaAEviterDe\(\.\.\.l, \{ course: false \}\)\)\.catch\(\(\) => true\);\s*if \(aEviter\) return NextResponse\.json\(\{ error: "test_a_eviter" \}, \{ status: 409 \}\);/);
+  assert.match(r, /const aEviter = await lecturesSante\(admin, user\.id\)\.then\(\(l\) => testVmaAEviterDe\(\.\.\.l, \{ course: false, jour: demandeLe \}\)\)\.catch\(\(\) => true\);\s*if \(aEviter\) return NextResponse\.json\(\{ error: "test_a_eviter" \}, \{ status: 409 \}\);/);
   assert.equal((r.match(/if \((eRetrait|error)\) \{\s*await journaliserEchec/g) ?? []).length, 3, "chaque écriture lit son erreur");
   assert.match(r, /const user = await utilisateur\(\);\s*if \(!user\) return NextResponse\.json\(\{ error: "Non authentifié" \}, \{ status: 401 \}\);/);
   const v = code("src/app/api/vma/route.ts");

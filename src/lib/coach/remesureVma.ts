@@ -16,13 +16,14 @@ import { EFFORT_MIN_KM, EFFORT_PART_FC_MAX } from "@/lib/running/fitness";
 export type ModeRemesure = "effort-test" | "effort" | "douleur" | "medecin" | "marche" | "reprise" | "course" | "plus-tard";
 
 /**
- * L'ordre : effort maximal interdit ou avis médical attendu, puis douleur active, puis marche-course, puis
+ * L'ordre : effort maximal interdit ou avis médical attendu, puis consignes du kiné qui écartent l'effort dur (« plus-tard » :
+ * dès que le plan le permettra, 23/12/2026), puis douleur active, puis marche-course, puis
  * reprise après un arrêt, puis une COURSE proche ou sa récupération (`testVmaAttendLaCourse`, 17/12/2026 :
  * « 2 km à 85 % de la FC max » se lisait à J-2 et pendant la récupération) ; sinon l'effort soutenu, avec
  * le test s'il est proposé maintenant.
  */
-export function modeRemesure(i: { medecin: boolean; douleurActive: boolean; marcheCourse: boolean; reprise: boolean; course?: boolean; testPropose: boolean }): ModeRemesure {
-  return i.medecin ? "medecin" : i.douleurActive ? "douleur" : i.marcheCourse ? "marche" : i.reprise ? "reprise"
+export function modeRemesure(i: { medecin: boolean; kine?: boolean; douleurActive: boolean; marcheCourse: boolean; reprise: boolean; course?: boolean; testPropose: boolean }): ModeRemesure {
+  return i.medecin ? "medecin" : i.kine ? "plus-tard" : i.douleurActive ? "douleur" : i.marcheCourse ? "marche" : i.reprise ? "reprise"
     : i.course ? "course" : i.testPropose ? "effort-test" : "effort";
 }
 
@@ -35,7 +36,7 @@ export function modeRemesure(i: { medecin: boolean; douleurActive: boolean; marc
  */
 export const effortDurExcluDe = (mode: ModeRemesure): boolean => mode !== "effort" && mode !== "effort-test" && mode !== "course";
 
-/** Le mode à AFFICHER : les consignes du kiné ne sont pas dans `modeRemesure`. Si un cadre écarte l'effort dur, aucun effort
+/** Le mode à AFFICHER : une lecture des consignes du kiné en panne, par exemple. Si un cadre écarte l'effort dur, aucun effort
  *  n'est décrit (« refais un effort à fond », « 2 km à 85 % de la FC max »), même quand le mode seul le permettrait. */
 export const remesureSelonCadre = (mode: ModeRemesure, effortDurExclu: boolean): ModeRemesure =>
   effortDurExclu && (mode === "effort" || mode === "effort-test") ? "plus-tard" : mode;

@@ -316,7 +316,7 @@ async function main() {
     assert.equal(await lu([]), false, "précondition : coureur ordinaire");
     assert.equal(await lu(["grossesse"]), true, "Profil : le test est proposé pendant une grossesse");
     // Le tableau de bord passe SON profil (déjà lu, `select("*")`).
-    assert.match(codeNu("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes\);/,
+    assert.match(codeNu("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes, consignesRes, \{ jour: streakToday \}\);/,
       "le tableau de bord ne passe plus son profil à la règle du test");
   });
 
