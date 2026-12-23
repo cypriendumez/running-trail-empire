@@ -61,7 +61,7 @@ conclure(async () => {
     // Du samedi au mardi : la longue avance au vendredi, le mardi suivant passe au mercredi.
     assert.deepEqual(suit([12, 13, 14, 15].map((k) => lundi + k)), [[1, 3, 6], [1, 3, 4], [2, 3, 6]]);
     // Bloqué mais couru quand même : rien ne se rajoute le lendemain.
-    assert.deepEqual(tri(joursDeCourse({ dispo: TOUS, sorties: 3, courus: [...avant, J(lundi + 1)], bloques: [], aujourdhui: J(lundi + 2) }).courir), [0, 2, 4]);
+    assert.deepEqual(tri(joursDeCourse({ dispo: TOUS, sorties: 3, courus: [...avant, J(lundi + 1)], bloques: [J(lundi + 1)], aujourdhui: J(lundi + 2) }).courir), [0, 2, 4]);
     // Une semaine entière d'absence ne se rattrape ni avant ni après ; la première sortie du retour avance au premier jour libre.
     assert.deepEqual(suit([7, 8, 9, 10, 11, 12, 13].map((k) => lundi + k)), [[1, 3, 6], [], [0, 3, 6]]);
   });

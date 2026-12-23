@@ -74,7 +74,8 @@ export function joursDeCourse(o: { dispo: readonly number[]; rates?: readonly nu
  * au-dessus de sept jours vides.
  */
 function remplace(base: readonly number[], libres: readonly number[], longue: number, bloques: readonly string[], courus: readonly string[], aujourdhui: string): JoursDeCourse {
-  const non = new Set(bloques), faits = new Set(courus.map((d) => String(d).slice(0, 10))), pris = new Set<string>();
+  // Bloqué mais couru quand même : la sortie est faite, rien ne la remplace.
+  const faits = new Set(courus.map((d) => String(d).slice(0, 10))), non = new Set(bloques.filter((d) => !faits.has(d))), pris = new Set<string>();
   /** Ce jour suit-il une absence ? Les jours où il ne court jamais, entre les deux, ne comptent pas. */
   const absenceAvant = (d: string) => {
     let x = decaleJour(d, -1), n = 0;
