@@ -208,9 +208,9 @@ test("le coach et les envois vers la montre appliquent la saison, sauf au palier
   assert.match(c, /ciblesFcAthlete\(\s*avecSaison\(referencesFc\(/, "le coach ignore la saison");
   assert.match(c, /\}\), picsDeSaison, /, "le coach ne passe plus les pics de saison");
   const srv = code("src/lib/coach/ciblesFcServeur.ts");
-  assert.match(srv, /const \[pics, froid\] = await Promise\.all\(\[picsSaison\(sb, userId, maintenant\), meteo\(\)\]\);\s*return avecSaison\(refs0, pics, froid\);/);
-  assert.match(srv, /const refs = await referencesSaison\(sb, userId, refs0, profil\.data, /);
-  assert.match(srv, /if \(recent\.error \|\| anDernier\.error\) return null;/, "un pic à moitié lu fabriquerait une saison");
+  assert.match(srv, /Promise\.all\(\[picsSaison\(sb, userId, o\.maintenant \?\? repereDuJourCoureur\(\)\), meteo\(\)\]\)/);
+  assert.match(srv, /const refs = avecSaison\(refs0, saison\.pics, saison\.froid\);/);
+  assert.match(srv, /if \(recent\.error \|\| anDernier\.error\) \{\s*await journaliserEchecUneFois\([\s\S]{0,220}?return null;/, "un pic à moitié lu fabriquerait une saison");
 });
 
 console.log("\nSANS HIVER ENREGISTRÉ : −5 bpm QUAND L'AIR EST FROID");
@@ -244,9 +244,9 @@ test("le coach et les envois lisent la météo de sa position, avant les cibles 
   assert.ok(c.indexOf("const forecast = weather.days;") > 0 && c.indexOf("const forecast = weather.days;") < c.indexOf("const ciblesFc: CiblesFc"), "les prévisions doivent être lues avant les cibles");
   const srv = code("src/lib/coach/ciblesFcServeur.ts");
   // 28/11/2026 : la météo passe par `previsionsServeur` (MET Norway, pannes journalisées).
-  assert.match(srv, /previsionsServeur\(lat, lon, \{ userId, url: o\.url \}\)\.then\(\(w\) => airFroid\(w\.days\)\)/);
-  assert.match(srv, /const \[pics, froid\] = await Promise\.all\(\[picsSaison\(sb, userId, maintenant\), meteo\(\)\]\);\s*return avecSaison\(refs0, pics, froid\);/);
-  assert.match(srv, /const refs = await referencesSaison\(sb, userId, refs0, profil\.data, /);
+  assert.match(srv, /previsionsServeur\(ici\.lat, ici\.lon, \{ userId, url: o\.url \}\)\.then\(\(w\) => airFroid\(w\.days\)\)/);
+  assert.match(srv, /Promise\.all\(\[picsSaison\(sb, userId, o\.maintenant \?\? repereDuJourCoureur\(\)\), meteo\(\)\]\)/);
+  assert.match(srv, /const refs = avecSaison\(refs0, saison\.pics, saison\.froid\);/);
 });
 
 console.log("\nDÉFAUTS TROUVÉS PAR LE CRASH-TEST DU 07/11/2026");

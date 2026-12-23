@@ -65,7 +65,10 @@ export async function picsSaison(sb: Lecteur, userId: string, maintenant = reper
       pic(jour(maintenant - FENETRE_SAISON_JOURS * 86400000)),
       pic(jour(ilYaUnAn - DEMI_FENETRE_AN_DERNIER_JOURS * 86400000), jour(ilYaUnAn + DEMI_FENETRE_AN_DERNIER_JOURS * 86400000)),
     ]);
-    if (recent.error || anDernier.error) return null;
+    if (recent.error || anDernier.error) {
+      await journaliserEchecUneFois(null, { source: "cibles-fc", userId, message: `Pics de saison illisibles : ${causeStable(recent.error ?? anDernier.error)}` });
+      return null;
+    }
     return { recent: num((recent.data as { max_hr?: unknown } | null)?.max_hr), anDernier: num((anDernier.data as { max_hr?: unknown } | null)?.max_hr) };
   } catch {
     return null;
@@ -79,27 +82,32 @@ export function avecSaison(refs: ReferencesFc, pics: { recent: number | null; an
   return saison != null && saison !== refs.max ? { ...refs, max: saison } : refs;
 }
 
+/** La position enregistrée, ou `null`. ⚠️ Les longitudes de l'ouest sont NÉGATIVES : lues par `num` (> 0), Nantes ou Bordeaux perdaient l'hiver (23/12/2026). */
+export function positionDe(profil: unknown): { lat: number; lon: number } | null {
+  const p = (profil ?? null) as Record<string, unknown> | null;
+  const lire = (v: unknown, borne: number) => { const n = Number(v); return v != null && v !== "" && Number.isFinite(n) && Math.abs(n) <= borne ? n : null; };
+  const lat = lire(p?.last_lat, 90), lon = lire(p?.last_lon, 180);
+  return lat != null && lon != null ? { lat, lon } : null;
+}
+
 /**
- * Les références à la SAISON, pour la montre ET pour Enregistrer : ses pics de FC, sinon l'air froid chez lui
+ * Ce que `avecSaison` demande, pour la montre ET pour Enregistrer : les pics de FC, et l'air froid chez lui
  * (prévisions à sa dernière position). `delaiMeteoMs` : une page n'attend pas une météo en panne ; sans
  * réponse, pas de baisse, comme au coach sans prévisions.
  */
-export async function referencesSaison(sb: Lecteur, userId: string, refs0: ReferencesFc, profil: unknown,
-  o: { maintenant?: number; url: string; delaiMeteoMs?: number }): Promise<ReferencesFc> {
-  if (refs0.source !== "mesures") return refs0;
-  const maintenant = o.maintenant ?? repereDuJourCoureur();
-  const p = (profil ?? null) as Record<string, unknown> | null;
-  const lat = num(p?.last_lat), lon = num(p?.last_lon);
+export async function lireSaison(sb: Lecteur, userId: string, profil: unknown,
+  o: { maintenant?: number; url: string; delaiMeteoMs?: number }): Promise<{ pics: Awaited<ReturnType<typeof picsSaison>>; froid: boolean }> {
+  const ici = positionDe(profil);
   const meteo = async () => {
-    if (lat == null || lon == null) return false;
-    const lue = previsionsServeur(lat, lon, { userId, url: o.url }).then((w) => airFroid(w.days));
+    if (!ici) return false;
+    const lue = previsionsServeur(ici.lat, ici.lon, { userId, url: o.url }).then((w) => airFroid(w.days));
     if (!o.delaiMeteoMs) return lue;
     let minuteur: ReturnType<typeof setTimeout> | undefined;
     const trop = new Promise<boolean>((r) => { minuteur = setTimeout(() => r(false), o.delaiMeteoMs); });
     return Promise.race([lue.catch(() => false), trop]).finally(() => clearTimeout(minuteur));
   };
-  const [pics, froid] = await Promise.all([picsSaison(sb, userId, maintenant), meteo()]);
-  return avecSaison(refs0, pics, froid);
+  const [pics, froid] = await Promise.all([picsSaison(sb, userId, o.maintenant ?? repereDuJourCoureur()), meteo()]);
+  return { pics, froid };
 }
 
 export async function ciblesFcPour(sb: Lecteur, userId: string, maintenant = repereDuJourCoureur()): Promise<CiblesFc | null> {
@@ -124,7 +132,8 @@ export async function ciblesFcPour(sb: Lecteur, userId: string, maintenant = rep
     const fcs = fcDesFootings((footings.data ?? []) as Parameters<typeof fcDesFootings>[0], maintenant);
     // La FC max de la SAISON (lib/coach/fcCible, `fcMaxSaison`) : en hiver, des zones calées sur le pic de l'été sont trop hautes.
     const refs0 = referencesAthlete(profil.data, base.data, (fcMax.data as { max_hr?: unknown } | null)?.max_hr);
-    const refs = await referencesSaison(sb, userId, refs0, profil.data, { maintenant, url: "ciblesFc" });
+    const saison = await lireSaison(sb, userId, profil.data, { maintenant, url: "ciblesFc" });
+    const refs = avecSaison(refs0, saison.pics, saison.froid);
     return ciblesFcAthlete(refs, fcs);
   } catch (e) {
     await journaliserEchecUneFois(null, { source: "cibles-fc", userId, message: `Cibles de FC non calculées (exception) : ${causeStable(e)}` });

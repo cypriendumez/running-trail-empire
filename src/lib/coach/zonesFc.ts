@@ -28,10 +28,12 @@ const INTENSITES = ["recup", "endurance", "tempo", "seuil", "vma"] as const;
  * (`ciblesFcAthlete`) : l'endurance suit des footings plus faciles que la théorie et écarte ceux courus trop
  * fort ; la récupération reste dessous. En théorie pure, elle passait AU-DESSUS de l'endurance (212/49,
  * footings à 128 : récup 134-144, endurance 123-133).
+ * `refsSaison` ne sert qu'à ces deux-là. La FC max de saison est un pic ATTEINT : après deux hivers de footings
+ * (170 pour une vraie FC max de 205), elle guidait la « Z5 VO2max » à 159-169 (@HeadCoach, 23/12/2026).
  */
-export function cibleGuidee(zone: number, refs: ReferencesFc, footings: readonly number[]): PlageFc | null {
+export function cibleGuidee(zone: number, refs: ReferencesFc, footings: readonly number[], refsSaison: ReferencesFc = refs): PlageFc | null {
   const intensite = INTENSITES[Math.min(4, Math.max(0, zone - 1))];
-  return intensite === "endurance" || intensite === "recup" ? ciblesFcAthlete(refs, footings)?.[intensite] ?? null : plageFc(intensite, refs);
+  return intensite === "endurance" || intensite === "recup" ? ciblesFcAthlete(refsSaison, footings)?.[intensite] ?? null : plageFc(intensite, refs);
 }
 
 /** Combien de footings comptent déjà, quand il en manque pour caler la cible sur eux. `null` = assez, ou pas de cible. */
@@ -49,20 +51,20 @@ export type EcartCible = "footings" | "saison" | "seuil" | "repos" | "fenetre";
  * La cible guidée sort-elle de la zone affichée, et pourquoi ? `null` = elle tient dedans.
  * Elle suit la réserve cardiaque, le seuil mesuré ou les footings réels, pas la part de FC max : l'écart
  * est voulu (borner la cible ferait accélérer des footings faciles), mais il se dit (Cyprien, 23/12/2026).
- * `refs` : celles de l'échelle affichée (vraie FC max) ; `refsCible` : celles de la cible, à la saison. L'échelle,
+ * `refs` : celles de l'échelle affichée (vraie FC max) ; `refsSaison` : celles de la récup et de l'endurance. L'échelle,
  * elle, ne bouge pas avec la saison : Profil, Cours et Enregistrer montrent les mêmes zones.
  */
-export function ecartCible(zone: number, refs: ReferencesFc, cible: PlageFc | null, refsCible: ReferencesFc = refs): EcartCible | null {
+export function ecartCible(zone: number, refs: ReferencesFc, cible: PlageFc | null, refsSaison: ReferencesFc = refs): EcartCible | null {
   if (!cible || refs.max == null) return null;
   const b = bornesZone(zone, refs.max);
   const dedans = (p: PlageFc) => p.lo >= b.lo && p.hi <= b.hi;
   if (dedans(cible)) return null;
   // Les footings ne font que DESCENDRE la cible : au-dessus de la zone, ce n'est pas eux.
-  const sansFootings = cibleGuidee(zone, refsCible, []);
+  const sansFootings = cibleGuidee(zone, refs, [], refsSaison);
   if (sansFootings && cible.lo < sansFootings.lo && cible.lo < b.lo) return "footings";
-  // Avec la vraie FC max, elle tiendrait dans la zone : c'est la saison qui l'en sort.
-  const sansSaison = refsCible.max !== refs.max ? cibleGuidee(zone, refs, []) : null;
-  if (sansSaison && dedans(sansSaison)) return "saison";
+  // La saison aussi ne fait que descendre. Elle est LA cause quand elle pèse au moins autant que tout le reste.
+  const sansSaison = cibleGuidee(zone, refs, []);
+  if (sansSaison && cible.lo < b.lo && cible.lo < sansSaison.lo && sansSaison.lo - cible.lo >= b.lo - sansSaison.lo) return "saison";
   // Centrée dans la zone, et trop large pour elle même SANS repos ni seuil : c'est la fenêtre de 10 bpm
   // qui déborde, pas une mesure du coureur (190/50 en Z3 : la même cible avec ou sans repos).
   const centre = (cible.lo + cible.hi) / 2;

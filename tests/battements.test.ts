@@ -9,10 +9,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildAthleteContext } from "../src/lib/ai/coachContext";
-import { ciblesFcPour, fcDesFootings, lireFootingsFc, referencesSaison } from "../src/lib/coach/ciblesFcServeur";
+import { ciblesFcPour, fcDesFootings, lireFootingsFc, lireSaison, positionDe, avecSaison } from "../src/lib/coach/ciblesFcServeur";
 import { avecFcMaxMontre, etapeCardio, fenetreValide, plageEnPctMax, referencesAthlete, referencesFc } from "../src/lib/coach/fcCible";
 import { bornesZone, cibleGuidee, ecartCible, footingsComptes } from "../src/lib/coach/zonesFc";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
+import { lireFcMaxMontre } from "../src/lib/watch/intervals";
 import { GX } from "../src/components/ghost-runner/ghostI18n";
 
 let passed = 0; const fails: string[] = [];
@@ -77,6 +78,8 @@ const CAS: Cas[] = [
   { nom: "FC de repos du test ≠ celle du profil", profil: { resting_hr: 75 }, base: { max_hr: 190, resting_hr: 50 }, seances: footings(4, 140) },
   { nom: "pic d'hiver l'an dernier", profil: { max_hr: 212, resting_hr: 49 }, seances: [...footings(3, 150), seance(366, 170, { max_hr: 201 })] },
   { nom: "air froid, aucun hiver connu", profil: { max_hr: 205, resting_hr: 52, last_lat: 50.6, last_lon: 3 }, seances: footings(3, 150), air: 2 },
+  { nom: "air froid à l'ouest de Greenwich", profil: { max_hr: 205, resting_hr: 52, last_lat: 47.2, last_lon: -1.55 }, seances: footings(3, 150), air: 2 },
+  { nom: "air froid, hémisphère sud", profil: { max_hr: 205, resting_hr: 52, last_lat: -45.0, last_lon: 168.7 }, seances: footings(3, 150), air: 2 },
   { nom: "séances dures en « easy », vélo", profil: { max_hr: 212, resting_hr: 49 }, seances: [...footings(9, 142), ...Array.from({ length: 10 }, (_, k) => seance(1 + k * 3, 175)), ...Array.from({ length: 9 }, (_, k) => seance(3 + k * 3, 110, { sport: "ride" }))] },
   { nom: "montre seule", profil: { garmin_metrics: { maxHR: 196, restingHR: 47, lthr: 172 } }, seances: footings(2, 139) },
 ];
@@ -98,10 +101,11 @@ async function main() {
       const fcs = fcDesFootings(lus.data);
       const picObserve = Math.max(0, ...c.seances.filter((s) => String(s.date) >= ilYa(183)).map((s) => Number(s.max_hr))) || null;
       const refs = referencesAthlete(profil, base[0] ?? null, picObserve);
-      const cible = await referencesSaison(sb() as never, "u", refs, profil, { url: "test", delaiMeteoMs: 2000 });
+      const saison = await lireSaison(sb() as never, "u", profil, { url: "test", delaiMeteoMs: 2000 });
+      const cible = avecSaison(refs, saison.pics, saison.froid);
       if (cible.max !== refs.max) saisonVue++;
       for (const [z, k] of [[1, "recup"], [2, "endurance"]] as const) {
-        const ecran = cibleGuidee(z, cible, fcs)!;
+        const ecran = cibleGuidee(z, refs, fcs, cible)!;
         assert.deepEqual(ecran, coach[k], `${c.nom}, ${k} : écran ≠ coach`);
         assert.deepEqual(envoi[k], coach[k], `${c.nom}, ${k} : envoi ≠ coach`);
         // La montre : le même pourcentage que la séance du coach, et les mêmes battements une fois relus.
@@ -112,7 +116,7 @@ async function main() {
         assert.deepEqual({ lo, hi }, coach[k], `${c.nom} : la montre arrondit à d'autres battements`);
       }
     }
-    assert.equal(saisonVue, 2, "les deux cas de saison ne jouent plus");
+    assert.equal(saisonVue, 4, "les quatre cas de saison ne jouent plus");
   });
 
   await test("la récupération reste sous l'endurance, à l'écran aussi", () => {
@@ -122,29 +126,52 @@ async function main() {
     assert.equal(ecartCible(1, r, cibleGuidee(1, r, f)), "footings");
   });
 
-  await test("la saison déplace la cible, jamais l'échelle, et l'écran le dit", () => {
+  await test("la saison déplace récup et endurance, jamais l'échelle, et l'écran le dit", () => {
     const refs = referencesFc({ maxObservee: 212, repos: 40 }), hiver = { ...refs, max: 205 };
-    const c = cibleGuidee(2, hiver, []);
+    const c = cibleGuidee(2, refs, [], hiver);
     assert.ok(c!.lo < bornesZone(2, 212).lo, "le cas ne sort plus de la zone");
     assert.equal(ecartCible(2, refs, cibleGuidee(2, refs, []), refs), null);
     assert.equal(ecartCible(2, refs, c, hiver), "saison");
     // Des footings plus calmes encore : ce sont eux, pas la saison.
-    assert.equal(ecartCible(2, refs, cibleGuidee(2, hiver, Array(9).fill(128)), hiver), "footings");
-    // Sans la saison, elle sortait déjà : la saison n'est pas accusée.
-    const haut = referencesFc({ maxObservee: 190, repos: 75 });
-    assert.equal(ecartCible(2, haut, cibleGuidee(2, { ...haut, max: 187 }, []), { ...haut, max: 187 }), "repos");
+    assert.equal(ecartCible(2, refs, cibleGuidee(2, refs, Array(9).fill(128), hiver), hiver), "footings");
+    // Elle dépassait déjà par le haut, ou surtout par le bas : la saison n'est pas accusée.
+    const haut = referencesFc({ maxObservee: 190, repos: 75 }), bas = referencesFc({ maxObservee: 200, repos: 30 });
+    assert.equal(ecartCible(2, haut, cibleGuidee(2, haut, [], { ...haut, max: 187 }), { ...haut, max: 187 }), "repos");
+    assert.equal(ecartCible(2, bas, cibleGuidee(2, bas, [], { ...bas, max: 199 }), { ...bas, max: 199 }), "repos");
+  });
+
+  await test("les zones 3 à 5 restent sur la vraie FC max : deux hivers sans effort dur ne font pas une « Z5 » à 159-169", () => {
+    const refs = referencesFc({ maxDeclaree: 205, repos: 52 }), hiver = avecSaison(refs, { recent: 165, anDernier: 170 });
+    assert.equal(hiver.max, 170, "le cas ne joue plus");
+    for (const [z, lo, hi] of [[3, 169, 179], [4, 182, 192], [5, 192, 202]]) assert.deepEqual(cibleGuidee(z, refs, [], hiver), { lo, hi });
+    const seuil = referencesFc({ maxDeclaree: 212, repos: 49, seuil: 192 });
+    assert.deepEqual(cibleGuidee(5, seuil, [], { ...seuil, max: 198 }), cibleGuidee(5, seuil, []), "le plafond de saison coupe la zone 5");
+    for (let max = 160; max <= 212; max += 4) for (const repos of [null, 40, 55, 70]) for (const baisse of [3, 5, 8]) for (const z of [3, 4, 5]) {
+      const r = referencesFc({ maxDeclaree: max, repos }), s = { ...r, max: max - baisse }, c2 = cibleGuidee(z, r, [], s);
+      assert.notEqual(ecartCible(z, r, c2, s), "saison"); assert.equal(ecartCible(z, r, c2, s), ecartCible(z, r, c2));
+    }
+  });
+
+  await test("la position : négative, nulle ou absente", () => {
+    assert.deepEqual(positionDe({ last_lat: 47.2, last_lon: -1.55 }), { lat: 47.2, lon: -1.55 });
+    assert.deepEqual(positionDe({ last_lat: "-45.0", last_lon: 0 }), { lat: -45, lon: 0 });
+    for (const p of [null, {}, { last_lat: 47 }, { last_lat: "", last_lon: "" }, { last_lat: 91, last_lon: 0 }, { last_lat: 0, last_lon: 181 }, { last_lat: "x", last_lon: 1 }]) assert.equal(positionDe(p), null);
   });
 
   await test("météo muette : la page n'attend pas, et rien n'est baissé", async () => {
     globalThis.fetch = (() => new Promise(() => {})) as typeof fetch;
-    const refs = referencesFc({ maxDeclaree: 205, repos: 52 }), t0 = Date.now();
-    const r = await referencesSaison(fauxClient({}) as never, "u", refs, { last_lat: 50.6, last_lon: 3 }, { url: "test", delaiMeteoMs: 50 });
-    assert.equal(r.max, 205); assert.ok(Date.now() - t0 < 1500, "la page attend une météo en panne");
-    // Sans FC max mesurée, aucune lecture et aucune valeur.
-    let lectures = 0;
-    const vide = referencesFc({});
-    assert.equal(await referencesSaison({ from: () => { lectures++; throw new Error("lecture"); } } as never, "u", vide, null, { url: "test" }), vide);
-    assert.equal(lectures, 0, "deux lectures pour rien");
+    const t0 = Date.now();
+    const r = await lireSaison(fauxClient({}) as never, "u", { last_lat: 50.6, last_lon: 3 }, { url: "test", delaiMeteoMs: 50 });
+    assert.equal(r.froid, false); assert.ok(Date.now() - t0 < 1500, "la page attend une météo en panne");
+    assert.equal(avecSaison(referencesFc({}), { recent: 190, anDernier: 180 }, true).max, null, "la saison invente une FC max");
+  });
+
+  await test("« pas réglée » et « intervals.icu n'a pas répondu » ne se confondent pas", async () => {
+    const o = { athleteId: "i1", apiKey: "k" }, rep = (corps: unknown, status = 200) => { globalThis.fetch = (async () => new Response(JSON.stringify(corps), { status })) as typeof fetch; };
+    rep({ sportSettings: [{ types: ["Run"], max_hr: 201 }] }); assert.deepEqual(await lireFcMaxMontre(o), { max: 201, lue: true });
+    rep({ sportSettings: [{ types: ["Ride"], max_hr: 190 }] }); assert.deepEqual(await lireFcMaxMontre(o), { max: null, lue: true });
+    rep({}, 500); assert.deepEqual(await lireFcMaxMontre(o), { max: null, lue: false });
+    globalThis.fetch = (async () => { throw new TypeError("fetch failed"); }) as typeof fetch; assert.deepEqual(await lireFcMaxMontre(o), { max: null, lue: false });
   });
 
   await test("moins de 8 footings retenus : l'écran le dit, avec le vrai compte", () => {
@@ -170,19 +197,23 @@ async function main() {
 
   await test("branchements : la page, l'écran et la route se passent ces valeurs", () => {
     const page = code("src/app/dashboard/ghost-runner/page.tsx");
-    assert.match(page, /const refsFc = referencesAthlete\(profileRes\.data, baselineRes\.data, fcMaxObservee\);/);
-    assert.match(page, /const refsCible = await referencesSaison\(supabase, user!\.id, refsFc, profileRes\.data, \{ url: "[^"]+", delaiMeteoMs: 2000 \}\);/);
-    assert.match(page, /refsFc=\{refsFc\} refsCible=\{refsCible\} fcFootings=\{eRecentes \? null : fcFootings\}/, "une panne passerait pour « aucun footing »");
+    assert.match(page, /const refsFc = referencesAthlete\(profileRes\.data, baselineRes\.data, fcMaxObservee\);\s*const refsSaison = avecSaison\(refsFc, saison\.pics, saison\.froid\);/);
+    assert.match(page, /lireSaison\(supabase, user!\.id, profileRes\.data, \{ url: "[^"]+", delaiMeteoMs: 3000 \}\),\s*\]\);/, "la saison redevient une attente de plus");
+    assert.match(page, /const cibleFiable = !\(ePic \|\| eRecentes \|\| profileRes\.error \|\| \(baselineRes\.error && baselineRes\.error\.code !== "PGRST116"\)\);/, "une lecture en panne redevient une cible");
+    assert.match(page, /refsFc=\{refsFc\} refsSaison=\{refsSaison\} cibleFiable=\{cibleFiable\} fcFootings=\{eRecentes \? null : fcFootings\}/);
     const g = code("src/components/ghost-runner/GhostRunner.tsx");
-    assert.match(g, /cibleGuidee\(zone, refsCible, fcFootings \?\? \[\]\)/);
-    assert.match(g, /const comptes = hrZone === 2 && fcFootings \? footingsComptes\(refsCible, fcFootings\) : null;/);
-    assert.match(g, /hrZone, fcLo: cibleFc\?\.lo, fcHi: cibleFc\?\.hi,/, "la montre ne reçoit plus la cible affichée");
-    assert.match(g, /if \(j\.cible === "zone"\) toast\.info\(tg\("w\.zoneMontre", \{ z: hrZone \}\)/, "le repli sur la zone de la montre redevient muet");
+    assert.match(g, /cibleGuidee\(zone, refsFc, fcFootings \?\? \[\], refsSaison\)/);
+    assert.match(g, /const comptes = hrZone === 2 && cibleFiable && fcFootings \? footingsComptes\(refsSaison, fcFootings\) : null;/);
+    assert.match(g, /tg\(refsSaison\.repos != null \? "cible\.theorie" : "cible\.theorieSansRepos", \{ n: comptes \}\)/, "la phrase cite une FC de repos inconnue");
+    assert.match(g, /hrZone, \.\.\.\(cibleFiable && cibleFc \? \{ fcLo: cibleFc\.lo, fcHi: cibleFc\.hi \} : \{\}\),/, "la montre ne reçoit plus la cible affichée, ou reçoit une cible en panne");
+    assert.match(g, /const ou = j\.cible !== "zone" \? lieu\s*: `\$\{lieu\} \$\{tg\(j\.raison === "reglage" \? "w\.zoneReglage" : j\.raison === "lecture" \? "w\.zoneLecture" : "w\.zoneSans", \{ z: hrZone \}\)\}`;/, "le repli sur la zone de la montre redevient muet");
     const route = code("src/app/api/watch/push/route.ts");
-    assert.match(route, /etapeCardio\(durationMin, hrZone, fenetre, fenetre \? await fcMaxMontre\(/);
-    assert.match(route, /^\s*etape,$/m); assert.match(route, /^\s*cible,$/m);
+    assert.match(route, /const reglage = fenetre \? await lireFcMaxMontre\(/);
+    assert.match(route, /etapeCardio\(durationMin, hrZone, fenetre, reglage\?\.max \?\? null\)/);
+    assert.match(route, /cible = enBattements \? "bpm" : "zone";\s*raison = enBattements \|\| !reglage \? null : reglage\.lue \? "reglage" : "lecture";/);
+    assert.match(route, /^\s*etape,$/m); assert.match(route, /^\s*cible,$/m); assert.match(route, /^\s*raison,$/m);
     assert.doesNotMatch(route, /Z\$\{hrZone\} HR/, "la route réécrit la zone d'intervals.icu");
-    for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const [k, v] of [["ecart.saison", "{n}"], ["cible.theorie", "{n}"], ["w.zoneMontre", "{z}"]]) assert.ok(GX[l][k]?.includes(v), `${k} (${l})`);
+    for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const [k, ...v] of [["ecart.saison", "{n}", "{m}"], ["cible.theorie", "{n}"], ["cible.theorieSansRepos", "{n}"], ["w.zoneReglage", "{z}"], ["w.zoneLecture", "{z}"], ["w.zoneSans", "{z}"]]) for (const x of v) assert.ok(GX[l][k]?.includes(x), `${k} ${x} (${l})`);
   });
 
   globalThis.fetch = vraiFetch;

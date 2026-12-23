@@ -168,15 +168,20 @@ export function metriquesMixtesSupportees(montre: string | null): boolean {
  * `null` si illisible : les étapes repartent alors en zones, jamais sur une FC max supposée.
  */
 export async function fcMaxMontre(opts: { athleteId: string; apiKey: string }): Promise<number | null> {
+  return (await lireFcMaxMontre(opts)).max;
+}
+
+/** La même, en disant si elle a pu être LUE : « pas réglée » et « intervals.icu n'a pas répondu » ne s'expliquent pas pareil au coureur. */
+export async function lireFcMaxMontre(opts: { athleteId: string; apiKey: string }): Promise<{ max: number | null; lue: boolean }> {
   try {
     const res = await fetchIntervals(`${BASE}/athlete/${opts.athleteId}`, { headers: authHeader(opts.apiKey), cache: "no-store" });
-    if (!res.ok) return null;
+    if (!res.ok) return { max: null, lue: false };
     const a = (await res.json()) as { sportSettings?: { types?: string[]; max_hr?: number | null }[] };
     const course = (a.sportSettings ?? []).find((x) => (x.types ?? []).includes("Run"));
     const m = Number(course?.max_hr);
-    return Number.isFinite(m) && m > 100 && m < 240 ? m : null;
+    return { max: Number.isFinite(m) && m > 100 && m < 240 ? m : null, lue: true };
   } catch {
-    return null;
+    return { max: null, lue: false };
   }
 }
 

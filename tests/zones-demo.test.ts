@@ -115,9 +115,9 @@ async function main() {
 
   await test("Enregistrer affiche la cause sous les zones, dans les 5 langues", () => {
     const g = code("src/components/ghost-runner/GhostRunner.tsx");
-    assert.match(g, /const ecart = ecartCible\(hrZone, refsFc, cibleFc, refsCible\);/);
+    assert.match(g, /const ecart = ecartCible\(hrZone, refsFc, cibleFc, refsSaison\);/);
     assert.match(g, /\{\(ecartTexte \|\| theorieTexte\) && \(/);
-    assert.match(g, /\{ n: Math\.round\(\(ecart === "seuil" \? refsFc\.seuil : ecart === "saison" \? refsCible\.max : refsFc\.repos\) \?\? 0\) \}/, "la phrase ne cite plus la vraie mesure");
+    assert.match(g, /\{ n: Math\.round\(\(ecart === "seuil" \? refsFc\.seuil : ecart === "saison" \? refsSaison\.max : refsFc\.repos\) \?\? 0\), m: Math\.round\(refsFc\.max \?\? 0\) \}/, "la phrase ne cite plus la vraie mesure");
     for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const k of ["footings", "seuil", "repos", "fenetre"]) {
       const t = GX[l][`ecart.${k}`];
       assert.ok(t, `ecart.${k} manque en ${l}`);

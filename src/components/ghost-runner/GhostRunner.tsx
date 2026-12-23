@@ -78,8 +78,10 @@ interface GhostRunnerProps {
   profile: UserProfile | null;
   /** Ses références cardiaques MESURÉES (`referencesAthlete`) : elles font l'échelle des zones. */
   refsFc?: ReferencesFc;
-  /** Les mêmes, à la FC max de la SAISON : elles font la cible, comme au coach et à la montre. */
-  refsCible?: ReferencesFc;
+  /** Les mêmes, à la FC max de la SAISON : elles font la récup et l'endurance, comme au coach et à la montre. */
+  refsSaison?: ReferencesFc;
+  /** `false` : une lecture cardiaque est en panne. La cible affichée est dégradée, elle ne part pas à la montre. */
+  cibleFiable?: boolean;
   /** FC moyennes de ses footings réels : la cible d'endurance s'y ajuste vers le bas. `null` = lecture en panne. */
   fcFootings?: number[] | null;
   /** VMA effective, calculée comme celle du coach (courbe d'allure → efforts réels).
@@ -155,7 +157,7 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsCible = refsFc, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
+export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
@@ -967,7 +969,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
 
   // ── Séance FC guidée EN DIRECT (durée + zone cible) — annonces vocales, capteur optionnel ──
   /** La fenêtre cardiaque RÉELLEMENT guidée pour une zone : l'écran et la voix lisent la même. */
-  const cibleDeZone = (zone: number) => cibleGuidee(zone, refsCible, fcFootings ?? []);
+  const cibleDeZone = (zone: number) => cibleGuidee(zone, refsFc, fcFootings ?? [], refsSaison);
 
   function startHrSession() {
     if (intervalRef.current !== null) return;
@@ -1150,7 +1152,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
       // de la veille, donc affiché comme déjà passé.
       const today = jourCivil(new Date(), fuseau); // défi perso = pour aujourd'hui
       const payload = targetMode === "hr"
-        ? { targetType: "hr", durationMin, hrZone, fcLo: cibleFc?.lo, fcHi: cibleFc?.hi, date: today, name: tg("name.hr", { z: zn(hrZone), m: durationMin }) }
+        ? { targetType: "hr", durationMin, hrZone, ...(cibleFiable && cibleFc ? { fcLo: cibleFc.lo, fcHi: cibleFc.hi } : {}), date: today, name: tg("name.hr", { z: zn(hrZone), m: durationMin }) }
         : { targetType: "pace", distanceKm: distance, targetSeconds: targetTime, elevationM: elevation, date: today, name: tg("name.pace", { d: distance, t: formatTime(targetTime) }) };
       const res = await fetch("/api/watch/push", {
         method: "POST",
@@ -1162,9 +1164,11 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
       // montre, selon la marque réelle (`marque`, renvoyée par la route), dans sa langue.
       if (j.ok) {
         const m = typeof j.marque === "string" ? j.marque : null;
-        const ou = m === "Garmin" ? d["w.ou.garmin"] : m === "Coros" ? d["w.ou.coros"] : m ? tg("w.ou.autre", { m }) : d["w.ou.aucune"];
-        // La montre n'a pas pu recevoir NOS battements : ne pas laisser croire le contraire.
-        if (j.cible === "zone") toast.info(tg("w.zoneMontre", { z: hrZone }), { duration: 10000 });
+        const lieu = m === "Garmin" ? d["w.ou.garmin"] : m === "Coros" ? d["w.ou.coros"] : m ? tg("w.ou.autre", { m }) : d["w.ou.aucune"];
+        // La montre n'a pas reçu NOS battements : le dire, avec la vraie raison, dans le même message (un second
+        // toast passerait derrière celui-ci).
+        const ou = j.cible !== "zone" ? lieu
+          : `${lieu} ${tg(j.raison === "reglage" ? "w.zoneReglage" : j.raison === "lecture" ? "w.zoneLecture" : "w.zoneSans", { z: hrZone })}`;
         // Court et dit comme on le dirait (Cyprien, 27/11/2026 : « ça fait trop IA ») : la
         // marque dans le titre, UNE ligne pour savoir où la trouver — ni émoji, ni majuscules.
         toast.success(m ? tg("w.envoye", { m }) : d["w.envoyeSans"], { description: ou, duration: 8000 });
@@ -1397,11 +1401,11 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
   const cibleFc = cibleDeZone(hrZone);
   const cibleTexte = cibleFc ? `${cibleFc.lo}–${cibleFc.hi}` : "—";
   // Quand elle sort de la zone affichée au-dessus, l'écran dit pourquoi (23/12/2026).
-  const ecart = ecartCible(hrZone, refsFc, cibleFc, refsCible);
-  const ecartTexte = ecart ? tg(`ecart.${ecart}`, { n: Math.round((ecart === "seuil" ? refsFc.seuil : ecart === "saison" ? refsCible.max : refsFc.repos) ?? 0) }) : null;
+  const ecart = ecartCible(hrZone, refsFc, cibleFc, refsSaison);
+  const ecartTexte = ecart ? tg(`ecart.${ecart}`, { n: Math.round((ecart === "seuil" ? refsFc.seuil : ecart === "saison" ? refsSaison.max : refsFc.repos) ?? 0), m: Math.round(refsFc.max ?? 0) }) : null;
   // Faute de footings récents, la cible vient de la théorie : on le dit (jamais sur une lecture en panne).
-  const comptes = hrZone === 2 && fcFootings ? footingsComptes(refsCible, fcFootings) : null;
-  const theorieTexte = comptes != null ? tg("cible.theorie", { n: comptes }) : null;
+  const comptes = hrZone === 2 && cibleFiable && fcFootings ? footingsComptes(refsSaison, fcFootings) : null;
+  const theorieTexte = comptes != null ? tg(refsSaison.repos != null ? "cible.theorie" : "cible.theorieSansRepos", { n: comptes }) : null;
   const bpmZone = (z: { lo: number; hi: number }) => (maxHr != null ? `${Math.round(maxHr * z.lo)}–${Math.round(maxHr * z.hi)}` : "—");
   // Zones d'allure = bandes de %VMA → fourchette d'allure (rapide → lent) + icône/teinte.
   const zoneBands = [

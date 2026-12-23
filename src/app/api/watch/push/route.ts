@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
-import { fcMaxMontre, montreDe } from "@/lib/watch/intervals";
+import { lireFcMaxMontre, montreDe } from "@/lib/watch/intervals";
 import { etapeCardio, fenetreValide } from "@/lib/coach/fcCible";
 import { causeStable, journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
@@ -132,15 +132,19 @@ export async function POST(req: Request) {
   let description: string;
   let eventName: string;
   let summary: string;
+  // « zone » : la montre suivra SA zone. `raison` dit pourquoi, sans accuser le réglage du coureur à tort.
   let cible: "allure" | "bpm" | "zone" = "allure";
+  let raison: "reglage" | "lecture" | null = null;
 
   if (targetType === "hr") {
     const zl = HR_ZONE_LABEL[hrZone] ?? `Z${hrZone}`;
     eventName = `❤️ ${name}`.slice(0, 90);
     // LA fenêtre que l'écran affiche (elle suit le coach), en % de la FC max réglée dans intervals.icu ; sans elle, sa zone.
     const fenetre = fenetreValide(body.fcLo, body.fcHi);
-    const { etape, enBattements } = etapeCardio(durationMin, hrZone, fenetre, fenetre ? await fcMaxMontre({ athleteId: ATHLETE_ID, apiKey: API_KEY }) : null);
+    const reglage = fenetre ? await lireFcMaxMontre({ athleteId: ATHLETE_ID, apiKey: API_KEY }) : null;
+    const { etape, enBattements } = etapeCardio(durationMin, hrZone, fenetre, reglage?.max ?? null);
     cible = enBattements ? "bpm" : "zone";
+    raison = enBattements || !reglage ? null : reglage.lue ? "reglage" : "lecture";
     const battements = enBattements && fenetre ? `, ${fenetre.lo}-${fenetre.hi} bpm` : "";
     description = [
       `❤️ ${name} — ${durationMin} min en ${zl} (fréquence cardiaque${battements})`,
@@ -253,5 +257,6 @@ export async function POST(req: Request) {
     name,
     marque,
     cible,
+    raison,
   });
 }
