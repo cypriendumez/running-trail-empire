@@ -43,7 +43,8 @@ export function lireLonguePrescrite(p: SeancePrescrite | null | undefined): ({ d
  */
 function longueCourueEnPlus(w: SortieLue, longueKm: number, plan: readonly SeancePrescrite[]): boolean {
   const km = w.distance_km ?? 0;
-  if (!isRun(w.sport) || km < longueKm) return false;
+  // Un peu plus court que prévu reste une sortie longue : à 14,6 km pour 15, elle comptait en plus du vélo (44 → 65 km par semaine).
+  if (!isRun(w.sport) || km < 0.85 * longueKm) return false;
   const duJour = plan.filter((p) => String(p.date ?? "").slice(0, 10) === jour(w) && !/repos|rest|renfo|v[ée]lo/i.test(String(p.sessionType ?? "")));
   const prevus = duJour.map((p) => kmPrevu(p as never));
   // Une séance de qualité n'écrit pas toujours ses kilomètres : elle ne dit rien.
@@ -60,7 +61,7 @@ export function longuesAVelo(plan: readonly SeancePrescrite[], historique: reado
   for (const p of notes) {
     if (gardees.some((g) => Math.abs(ecartJours(g.date, p.date) ?? 99) < ECART_MIN_JOURS)) continue;
     // Le jour dit, ou le lendemain. ⚠️ Pas la veille : la séance du lendemain est réécrite chaque matin, ses kilomètres
-    // changeraient après coup, et le plan la redemande de toute façon. S'il roule toujours la veille, le plan suit ce jour.
+    // changeraient après coup, et le plan la redemande de toute façon. Celui qui roule TOUJOURS la veille n'est donc pas compté.
     const roule = Math.max(0, ...velos.filter((w) => { const e = ecartJours(jour(w), p.date); return e != null && Math.abs(e) <= 1 && jour(w) >= p.date; }).map((w) => (w.duration_seconds ?? 0) / 60));
     if (!(roule > 0)) continue;
     if (historique.some((w) => Math.abs(ecartJours(jour(w), p.date) ?? 99) <= 3 && longueCourueEnPlus(w, p.km, plan))) continue;

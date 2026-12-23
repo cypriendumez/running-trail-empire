@@ -1099,9 +1099,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // Ni pendant une reprise après un arrêt (`footingExige`) : la borne de la sortie habituelle ferait dire « scinde en
   // deux sorties » à un coureur à qui la reprise demande justement de courir moins.
   // Ni quand la borne de `sautSortie` retient la sortie longue : elle ne fait pas courir deux fois par jour.
-  const doubles = rawEasy > Math.min(easyCapAvantSaut, footingMax ?? Infinity) && !(retireSaut > 0) && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige
-    // Ni sous 8 km : deux moitiés de moins de 4 km ne sont pas deux séances (compte sans historique, 23/12/2026).
-    && easyKm >= 8;
+  // Ni sous 8 km : deux moitiés de moins de 4 km ne sont pas deux séances (compte sans historique, 23/12/2026).
+  const doubles = easyKm >= 8 && rawEasy > Math.min(easyCapAvantSaut, footingMax ?? Infinity) && !(retireSaut > 0) && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
   // ⚠️ TOUS les créneaux recevaient EXACTEMENT la même séance : même titre, même
   // distance, même texte. Trois footings de suite étaient donc trois fois le même
   // footing — l'athlète l'a signalé, et il avait raison. On fait varier la distance

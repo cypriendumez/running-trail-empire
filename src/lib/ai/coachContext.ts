@@ -1534,7 +1534,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ DU VÉLO DEMANDÉ SE FAIT À VÉLO (23/12/2026). On n'y cherchait qu'une course : la sortie longue à vélo du dimanche,
   // faite chaque semaine, passait pour ratée, et le plan retirait le dimanche (« tu n'as pas couru ce jour-là »).
   const joursAVelo = new Set(workouts.filter(w => asSport(w.sport) === "bike").map(w => String(w.date).slice(0, 10)));
-  const honoree = (c: { date?: string; sessionType?: string }) => (/v[ée]lo/i.test(c.sessionType ?? "") ? joursAVelo : doneDates).has(String(c.date).slice(0, 10));
+  // Courir ce jour-là l'honore aussi : le jour lui convient.
+  const honoree = (c: { date?: string; sessionType?: string }) => { const j = String(c.date).slice(0, 10); return doneDates.has(j) || (/v[ée]lo/i.test(c.sessionType ?? "") && joursAVelo.has(j)); };
   // ⚠️ UNE SÉANCE N'EST « RATÉE » QUE SI L'ATHLÈTE COURAIT CETTE SEMAINE-LÀ. Pendant un arrêt
   // — repos après une course, maladie, montre qui ne synchronise plus —, tous les jours
   // sont manqués, quel que soit le jour : à J+11 d'un marathon, le jeudi et le lundi

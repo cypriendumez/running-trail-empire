@@ -56,7 +56,7 @@ function fauxClient(tables: Record<string, Ligne[]>) {
   };
   return { from } as never;
 }
-const course = (d: string, km: number, dure = false): Ligne => ({ id: `r${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 135, max_hr: 165, tss: Math.round(km * (dure ? 7 : 5)) });
+const course = (d: string, km: number, dure = false): Ligne => ({ id: `r${d}`, date: d, type: dure ? "tempo" : "easy", sport: "run", distance_km: km, duration_seconds: Math.round(km * 330), avg_hr: dure ? 160 : 128, max_hr: 165, tss: Math.round(km * (dure ? 7 : 5)) });
 const velo = (d: string, min: number): Ligne => ({ id: `v${d}`, date: d, type: "easy", sport: "bike", distance_km: Math.round(min * 0.45), duration_seconds: min * 60, avg_hr: 125, max_hr: 145, tss: Math.round(min * 0.7) });
 
 /** Du dimanche au samedi. */
@@ -67,7 +67,7 @@ const corpsVelo = (s: Seance) => { const m = s.detail.match(/→ (?:(\d+)h(\d{2}
 type Cas = { km: number; mode: "run" | "bike"; semaines: number; sorties: number; roule?: boolean; profil?: Ligne;
   /** Minutes de vélo faites de lui-même, avant le réglage : le samedi, ou chaque jour. */ veloAvant?: number; chaqueJour?: boolean;
   /** Jours sans courir avant le début. */ arret?: number; /** Douleur (sur 10) déclarée la semaine `s`. */ mal?: (s: number) => number | null;
-  libres?: number[]; /** Le plan rebâti chaque matin, comme en production (chaque semaine sinon). */ quotidien?: boolean };
+  libres?: number[]; /** Il court AUSSI cette part de la sortie longue, tant de jours après. */ enPlus?: [number, number]; /** Il court ce jour-là au lieu de rouler. */ auLieu?: boolean; /** Le plan rebâti chaque matin, comme en production (chaque semaine sinon). */ quotidien?: boolean };
 /** Kilomètres COURUS, semaine après semaine. `roule: false` : il saute la sortie à vélo. */
 async function enBoucle(c: Cas) {
   const faites: Ligne[] = [], km: number[] = [], plans: Seance[][] = [], notes: Ligne[] = [], reel = T0;
@@ -95,6 +95,8 @@ async function enBoucle(c: Cas) {
       for (const p of plan) notes.push({ id: `s${p.date}${p.title}`, user_id: "u", type: "coach_session", created_at: `${d}T05:00:00Z`, data: { date: p.date, sessionType: p.type, tags: p.tags, ...(p.veloLong ? { veloLong: p.veloLong } : {}) } });
       let total = 0;
       for (const p of c.quotidien ? plan.filter((x) => x.date === d) : plan) {
+        if (p.veloLong && c.auLieu) { faites.push(course(p.date, p.veloLong.km)); total += p.veloLong.km; continue; }
+        if (p.veloLong && c.enPlus) { const n = Math.round(p.veloLong.km * c.enPlus[0] * 10) / 10; faites.push({ ...course(plusJ(p.date, c.enPlus[1]), n), id: `e${p.date}` }); total += n; }
         if (/^Vélo/.test(p.type)) { if (c.roule !== false && /longue/i.test(p.title)) faites.push(velo(p.date, corpsVelo(p) + 25)); continue; }
         if (/Repos|Renfo/i.test(p.type)) continue;
         const n = kmPrevu(p as never) ?? (/Récup/.test(p.type) ? 5 : 11);
@@ -153,7 +155,7 @@ async function main() {
     }
   });
   await test("reprise et douleur, plan suivi : jamais plus de course que le même coureur en réglage « En course »", async () => {
-    for (const c of [{ arret: 10, semaines: 6 }, { arret: 21, semaines: 6 }, { semaines: 9, mal: (s: number) => (s >= 3 && s < 8 ? 5 : null) }]) {
+    for (const c of [{ arret: 10, semaines: 6 }, { arret: 21, semaines: 6 }, { arret: 45, semaines: 8, quotidien: true, libres: [0, 2, 3, 5, 6] }, { semaines: 9, mal: (s: number) => (s >= 3 && s < 8 ? 5 : null) }]) {
       const v = await enBoucle({ km: 60, sorties: 5, mode: "bike", ...c }), r = await enBoucle({ km: 60, sorties: 5, mode: "run", ...c });
       v.km.forEach((k, s) => assert.ok(k <= r.km[s] + 1, `${JSON.stringify(c)} : ${v.km} contre ${r.km}`));
     }
@@ -185,6 +187,20 @@ async function main() {
     const c = { km: 95, mode: "bike" as const, semaines: 5, sorties: 6 }, rates = (p: Seance[][]) => p.flat().filter((x) => /Tu n'as pas couru ce jour-là/.test(x.why)).length;
     assert.equal(rates((await enBoucle(c)).plans), 0);
     assert.ok(rates((await enBoucle({ ...c, roule: false })).plans) > 0);
+  });
+  await test("il court ce jour-là au lieu de rouler : le jour reste au plan", async () => {
+    const { plans } = await enBoucle({ km: 60, mode: "bike", semaines: 5, sorties: 5, libres: [0, 2, 3, 5, 6], quotidien: true, auLieu: true });
+    assert.equal(plans.flat().filter((x) => /Tu n'as pas couru ce jour-là/.test(x.why)).length, 0);
+  });
+  await test("il court sa sortie longue EN PLUS du vélo, à 90, 97 ou 100 % : elle ne compte pas deux fois", async () => {
+    const base = { km: 40, sorties: 4, libres: [0, 2, 3, 5], semaines: 12, quotidien: true };
+    for (const c of [{}, { profil: { injury_zones: ["fracture_fatigue"] } }, { mal: (s: number) => (s >= 3 && s < 8 ? 5 : null) }, { arret: 21 }]) {
+      const r = moyenne((await enBoucle({ ...base, ...c, mode: "run" })).km.slice(8));
+      for (const enPlus of [[0.9, 1], [0.97, 1], [1, 1], [0.97, 0]] as [number, number][]) {
+        const { km } = await enBoucle({ ...base, ...c, mode: "bike", enPlus });
+        assert.ok(moyenne(km.slice(8)) <= r * 1.08, `${JSON.stringify({ ...c, enPlus })} : ${km} contre ${r} en course`);
+      }
+    }
   });
   await test("la note est écrite avec la séance, et seulement sur la sortie longue à vélo", async () => {
     const [v, r] = [await enBoucle({ km: 60, mode: "bike", semaines: 1, sorties: 5 }), await enBoucle({ km: 60, mode: "run", semaines: 1, sorties: 5 })];
