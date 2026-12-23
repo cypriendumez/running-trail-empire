@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { menuSelonDenivele, preferenceDenivele } from "../src/lib/coach/denivele";
 import { volumeAvecCible, volumeCible } from "../src/lib/coach/volumeCible";
-import { referencesFc } from "../src/lib/coach/fcCible";
+import { referencesAthlete, referencesFc } from "../src/lib/coach/fcCible";
 
 let passed = 0; const fails: string[] = [];
 function test(nom: string, fn: () => void) {
@@ -151,10 +151,12 @@ test("le chronotype a disparu du questionnaire et de la consigne de l'IA", () =>
 });
 
 test("Ghost Runner lit la FC max déclarée à l'inscription", () => {
-  const src = code("src/components/ghost-runner/GhostRunner.tsx");
-  // 12/11/2026 : enveloppée dans `maxDeReference` (la montre en repli), sans changer l'ordre test → profil.
-  assert.ok(/maxDeclaree: maxDeReference\(baseline\?\.max_hr \?\? \(profile as unknown as \{ max_hr\?: number \} \| null\)\?\.max_hr/.test(src),
-    "Ghost Runner ignore la FC max déclarée au profil");
+  // Le calcul, pas sa forme : test de référence, puis déclarée, puis montre (23/12/2026, `referencesAthlete`).
+  assert.equal(referencesAthlete({ max_hr: 201 }, null, null).max, 201, "Ghost Runner ignore la FC max déclarée au profil");
+  assert.equal(referencesAthlete({ max_hr: 201 }, { max_hr: 206 }, null).max, 206, "le test ne passe plus avant la déclarée");
+  assert.equal(referencesAthlete({ max_hr: 201, garmin_metrics: { maxHR: 190 } }, null, null).max, 201, "la montre passe avant la déclarée");
+  // Et c'est bien ce que la page calcule, puis donne à l'écran.
+  assert.match(code("src/app/dashboard/ghost-runner/page.tsx"), /const refsFc = referencesAthlete\(profileRes\.data, baselineRes\.data, fcMaxObservee\);[\s\S]*<GhostRunner[\s\S]*refsFc=\{refsFc\}/);
 });
 
 test("la migration 035 crée la colonne, bornée comme le curseur", () => {

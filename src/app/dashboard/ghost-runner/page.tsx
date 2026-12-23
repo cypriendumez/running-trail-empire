@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { createClient } from "@/lib/supabase/server";
-import { PIC_FC_JOURS } from "@/lib/coach/fcCible";
-import { fcDesFootings, lireFootingsFc } from "@/lib/coach/ciblesFcServeur";
+import { PIC_FC_JOURS, referencesAthlete } from "@/lib/coach/fcCible";
+import { avecSaison, fcDesFootings, lireFootingsFc, lireSaison } from "@/lib/coach/ciblesFcServeur";
 import { GhostRunner } from "@/components/ghost-runner/GhostRunner";
 import { stripProfileSecrets } from "@/lib/profile/safe";
 import { oneSessionPerSlot } from "@/lib/coach/sessions";
@@ -107,7 +107,7 @@ export default async function GhostRunnerPage() {
   // écarte les séances où le capteur a décroché plutôt que battu un record.
   // Les deux lectures ci-dessous ne dépendent que de l'identifiant : en UNE vague, pas
   // deux attentes de plus avant le premier octet (22/09/2026).
-  const [{ data: fcRows, error: ePic }, { data: recentes, error: eRecentes }, { data: seancesSocle, error: eSocle }] = await Promise.all([
+  const [{ data: fcRows, error: ePic }, { data: recentes, error: eRecentes }, { data: seancesSocle, error: eSocle }, saison] = await Promise.all([
     // ⚠️ LES SIX DERNIERS MOIS (`PIC_FC_JOURS`, 12/11/2026), comme le coach : le pic de TOUT
     // l'historique relevait les zones d'un pic d'été vieux d'un an — des cibles trop hautes.
     supabase.from("workouts")
@@ -124,6 +124,8 @@ export default async function GhostRunnerPage() {
       .select("date, sport, distance_km, duration_seconds")
       .eq("user_id", user!.id).gte("date", decaleJour(todayStr, -182))
       .order("date", { ascending: false }),
+    // La saison (pics de FC, air froid), dans la même vague : la page n'attend pas un tour de plus.
+    lireSaison(supabase, user!.id, profileRes.data, { url: "/dashboard/ghost-runner", delaiMeteoMs: 3000 }),
   ]);
   // ⚠️ Une panne n'est pas « aucun pic » (relecture du 12/11/2026) : elle est journalisée. Sans le
   // pic, la FC max retombe sur la déclarée (ou rien) — plus basse, donc prudente, mais plus muette.
@@ -136,6 +138,13 @@ export default async function GhostRunnerPage() {
   // FC de ses FOOTINGS réels : la cible d'endurance suit l'athlète quand il court plus
   // facile que la théorie (et seulement dans ce sens — voir `cibleEndurance`).
   const fcFootings = fcDesFootings((recentes ?? []) as Parameters<typeof fcDesFootings>[0]);
+
+  // Les MÊMES références que la montre, l'échelle des zones sur la vraie FC max, la cible à la saison (23/12/2026).
+  const refsFc = referencesAthlete(profileRes.data, baselineRes.data, fcMaxObservee);
+  const refsSaison = avecSaison(refsFc, saison.pics, saison.froid);
+  // ⚠️ UNE LECTURE EN PANNE NE DEVIENT PAS UNE CIBLE SUR LA MONTRE : footings illisibles, elle montait de 29 bpm ; pics de saison illisibles, de 9 en hiver.
+  // Comme `ciblesFcPour`, qui rend `null`. « Aucun test » (PGRST116) n'est pas une panne.
+  const cibleFiable = !(ePic || eRecentes || !saison.pics || profileRes.error || (baselineRes.error && baselineRes.error.code !== "PGRST116"));
 
   /**
    * VMA INCONNUE : QUE MONTRER À LA PLACE DES ZONES ? (Cyprien, 29/11/2026)
@@ -172,8 +181,8 @@ export default async function GhostRunnerPage() {
     <div className="max-w-4xl mx-auto">
       {/* Une panne est DITE au coureur (12/11/2026) : ses zones et allures en dépendent. */}
       <BandeauPanne lectures={pannes} lang={await langueEcran((profileRes.data as { preferred_language?: string } | null)?.preferred_language)} />
-      <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} baseline={baselineRes.data} effectiveVma={effectiveVma}
-        fcMaxObservee={fcMaxObservee} fcFootings={fcFootings}
+      <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} effectiveVma={effectiveVma}
+        refsFc={refsFc} refsSaison={refsSaison} cibleFiable={cibleFiable} fcFootings={eRecentes ? null : fcFootings}
         socle={eSocle ? null : socleDesSeances((seancesSocle ?? []) as Parameters<typeof socleDesSeances>[0], todayStr)} coachSessions={coachSessions} mesParcours={mesParcours}
         proposerTestVma={proposerTestVma} />
     </div>
