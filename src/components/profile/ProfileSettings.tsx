@@ -43,6 +43,7 @@ import {
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { ageEntier, estMajeur } from "@/lib/legal/age";
 import { ZONES_FC, bornesZone } from "@/lib/coach/zonesFc";
+import { NoteReperesSensation } from "@/components/sante/NoteReperesSensation";
 import { TestLactateCard } from "@/components/profile/TestLactateCard";
 import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
@@ -1864,6 +1865,10 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
         {/* ── PERFORMANCE tab ── */}
         {tab === "performance" && (
           <motion.div key="performance" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+            {/* Coureur guidé à la sensation : prédictions, allures et zones sont des repères, pas des cibles.
+                L'antécédent enregistré OU celui du formulaire en cours : la note ne disparaît pas avant l'enregistrement.
+                Sans VMA ni FC max, l'onglet n'affiche aucun chiffre : pas de note. */}
+            {(effVma > 0 || maxHr > 0) && <NoteReperesSensation conditions={[...(Array.isArray(profile?.health_conditions) ? profile.health_conditions : []), ...form.health_conditions]} lang={lang} />}
 
             {/* Key metrics */}
             <div className="bento-card space-y-4">

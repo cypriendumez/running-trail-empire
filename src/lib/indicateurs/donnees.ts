@@ -21,6 +21,7 @@ import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { lecturesSante, testVmaAEviterDe, qualiteAEviterDe } from "@/lib/health/testVmaAEviter";
+import { effortMaximalInterdit, pilotageSensation } from "@/lib/health/effortMaximal";
 
 const decale = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const PANNE: Record<Lang, string> = {
@@ -71,8 +72,12 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
   const lectSante = await lecturesSante(sb, userId);
   const testVmaExclu = testVmaAEviterDe(...lectSante);
   const qualiteExclue = qualiteAEviterDe(...lectSante);
+  // Les antécédents du profil, sur la MÊME lecture : illisible = prudence (aucune séance de VMA conseillée).
+  const antecedents = (lectSante[2].data as { health_conditions?: unknown } | null)?.health_conditions;
+  const effortMaxInterdit = !!lectSante[2].error || effortMaximalInterdit(antecedents);
+  const sensation = pilotageSensation(antecedents);
   return {
-    lang, aujourdhui, testVmaExclu, qualiteExclue,
+    lang, aujourdhui, testVmaExclu, qualiteExclue, effortMaxInterdit, sensation,
     seances: ws,
     seancesChronos: seancesVma.error ? null : (seancesVma.data ?? []) as NonNullable<DonneesFiche["seancesChronos"]>,
     historique: (historique.data ?? []) as Workout[],

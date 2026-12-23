@@ -29,6 +29,7 @@ import { ObjectiveCard, type Objective } from "@/components/dashboard/ObjectiveC
 import { cleanActivityName } from "@/lib/utils/activityName";
 import { isRun } from "@/lib/intervals/sport";
 import { computeHrZones, zonesDeSeance, CLASSE_ZONE } from "@/lib/dashboard/zones";
+import { NoteReperesSensation } from "@/components/sante/NoteReperesSensation";
 import { computeDiscipline, etatDuJour, etatPhysiologique, statsVfc, phraseDuJour, type PlanDuCoach } from "@/lib/dashboard/discipline";
 import type { MetriqueVfc } from "@/lib/health/vfc";
 import { computeWeeklyTrend } from "@/lib/dashboard/semaines";
@@ -1177,7 +1178,9 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     // Depuis le 16/12/2026, c'est le 2e meilleur effort (un effort isolé ne suffit plus) ; avec un seul, lui.
                     ? t((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2" : "dash.vma.jusqua", { d: formatDateCivile(sourceVma.jusquAu, lang, { day: "numeric", month: "long" }) })
                     : sourceVma.type === "test" && sourceVma.date ? t("dash.vma.figeTest")
-                    : sourceVma.type === "avantReprise" ? t("dash.vma.confirmer")
+                    // « Refais un effort à fond » ne se dit qu'à qui peut le faire (23/12/2026) : sinon, la phrase de
+                    // remesure de son cas (accord du médecin, douleur, marche-course…), comme la carte sans VMA.
+                    : sourceVma.type === "avantReprise" ? (remesureVma === "effort" || remesureVma === "effort-test" ? t("dash.vma.confirmer") : REMESURE_T[lang][remesureVma])
                     : t("dash.vma.maj")}
                 </div>
               )}
@@ -1195,6 +1198,8 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                   </div>
                 ))}
               </div>
+              {/* Coureur guidé à la sensation : ces temps et ces allures sont des repères, pas des cibles. */}
+              <NoteReperesSensation conditions={(profile as { health_conditions?: unknown } | null)?.health_conditions} lang={lang} className="mt-3" />
             </>
           ) : (
             <div className="flex flex-col items-center justify-center py-8 text-center">

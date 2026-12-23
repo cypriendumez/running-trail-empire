@@ -52,6 +52,10 @@ export type DonneesFiche = {
   /** Une séance de qualité n'est pas à suggérer (`qualiteAEviterDe` : test VMA à éviter, ou plan du coach
    *  sans qualité cette semaine) : la fiche VFC ne dit plus « bon jour pour la qualité » (audit santé, 30/11/2026). */
   qualiteExclue?: boolean;
+  /** Antécédent qui interdit l'effort maximal (`lib/health/effortMaximal`), ou profil illisible : aucune séance de VMA conseillée. */
+  effortMaxInterdit?: boolean;
+  /** Coureur guidé à la sensation (`pilotageSensation`) : ni allure ni cible cardiaque dans son plan. */
+  sensation?: boolean;
   objectif: { race: string; distanceKm: number; raceDate: string; targetSeconds: number; targetTime: string } | null;
   plan: { start_date?: string | null; created_at?: string | null; race_date?: string | null } | null;
   fcRepos: number | null;
@@ -235,7 +239,8 @@ function vitesse(d: DonneesFiche): Fiche {
   const libelleSource = src?.type === "seances" && src.date ? t.srcSeances(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
     : src?.type === "test" && src.date ? t.srcTest(dateCourte(L, src.date))
     : src?.type === "estimee" ? t.srcEstimee
-    : src?.type === "avantReprise" && src.date ? t.srcAvantReprise(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
+    // « À confirmer par un effort à fond » ne se dit qu'à qui le test peut être conseillé (23/12/2026).
+    : src?.type === "avantReprise" && src.date ? (d.testVmaExclu ? t.srcAvantRepriseSansEffort : t.srcAvantReprise)(dateCourte(L, src.date), nb(L, src.km ?? 0, 1))
     : src?.type === "courbe" ? t.srcCourbe : src?.type === "vo2max" ? t.srcVo2 : t.srcAucune;
   const vdot = vdotDeVma(vma) ?? 0;
   const socle = socleDesSeances(d.seances, d.aujourdhui, d.seancesChronos, volumeLuDe(d));
@@ -279,7 +284,10 @@ function vitesse(d: DonneesFiche): Fiche {
     // que les prédictions ne bougent plus ? ») : meilleur effort des 120 jours → jusqu'à quand ; test → le refaire.
     conseils: [
       ...(src?.type === "seances" && src.jusquAu ? [((src.efforts ?? 1) >= 2 ? t.conseilFige2 : t.conseilFige)(dateCourte(L, src.jusquAu))] : src?.type === "test" && src.date && !d.testVmaExclu ? [t.conseilRetest] : []),
-      ...(src?.type !== "test" && src?.type !== "estimee" && !d.testVmaExclu ? [t.conseilTest] : []), t.conseilProgres, ...(pret < 100 ? [t.conseilLong] : [])],
+      ...(src?.type !== "test" && src?.type !== "estimee" && !d.testVmaExclu ? [t.conseilTest] : []),
+      // Ni séance de VMA conseillée à qui l'effort maximal est interdit, ni sorties de 30 km à qui se guide à la
+      // sensation (visa de @HeadCoach, 23/12/2026) : sur l'ANTÉCÉDENT, pas sur `testVmaExclu` (course proche, marche-course).
+      ...(d.effortMaxInterdit ? [] : [t.conseilProgres]), ...(pret < 100 && !d.sensation ? [t.conseilLong] : [])],
     liens: [{ libelle: T.commun.voirPlan, href: "/dashboard/calendrier" }, { libelle: T.commun.voirCours, href: "/dashboard/cours" }],
   };
 }

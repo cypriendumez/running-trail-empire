@@ -43,6 +43,19 @@ export function pilotageSensation(healthConditions: unknown): boolean {
 }
 
 /**
+ * La note des écrans de REPÈRES (VMA et temps prédits, allures et zones cardiaques) pour un coureur guidé à la
+ * sensation (`components/sante/NoteReperesSensation`, 23/12/2026) : ces chiffres restent affichés, la note dit
+ * qu'ils ne sont pas des cibles. Aucun chiffre dans la phrase, et l'antécédent n'est pas nommé.
+ */
+export const REPERES_SENSATION_T: Record<Lang, string> = {
+  fr: "Ton plan se court à la sensation : ces chiffres sont des repères, pas des cibles à tenir. Pendant l'effort, tu dois pouvoir parler.",
+  en: "Your plan is run by feel: these figures are reference points, not targets to hold. You should be able to talk throughout.",
+  de: "Dein Plan wird nach Gefühl gelaufen: Diese Werte sind Anhaltspunkte, keine Ziele, die du halten musst. Unterwegs solltest du dich unterhalten können.",
+  es: "Tu plan se corre por sensaciones: estas cifras son referencias, no objetivos que mantener. Durante el esfuerzo debes poder hablar.",
+  pt: "O teu plano corre-se pela sensação: estes números são referências, não metas a cumprir. Durante o esforço, deves conseguir falar.",
+};
+
+/**
  * COVID LONG : « si l'athlète se sent plus mal 24-48 h APRÈS une séance, réduis immédiatement et oriente-le
  * vers son médecin » (catalogue santé). Signal : le bilan du matin à 4-5/5 (fatigue ou jambes) dans les deux
  * jours qui suivent une sortie — la séance du jour devient un repos (décision de Cyprien, 20/11/2026).

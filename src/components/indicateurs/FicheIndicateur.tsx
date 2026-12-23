@@ -31,8 +31,10 @@ function Section({ icone: Icone, titre, children, className = "", id }: { icone:
   );
 }
 
-export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = [] }: {
+export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = [], note = null }: {
   fiche: Fiche; titres: Record<CleIndicateur, string>; textes: Textes["commun"]; lang: string; pannes?: string[];
+  /** Une note propre au coureur, posée avant les chiffres de la fiche (ex. repères d'un coureur guidé à la sensation). */
+  note?: React.ReactNode;
 }) {
   const ton = TON[f.statut?.ton ?? "neutre"];
   return (
@@ -52,6 +54,8 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
           ))}
         </div>
       </nav>
+
+      {note}
 
       {pannes.length > 0 && (
         <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{pannes.join(" · ")}</p>
