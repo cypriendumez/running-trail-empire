@@ -38,6 +38,9 @@ export function jourDeLongue(dispo: readonly number[]): number | null {
   return tri.find((d) => !dispo.includes((d + 1) % 7)) ?? tri[0];
 }
 
+/** Reste-t-il un jour pour une séance dure : ni la veille ni le lendemain de la sortie longue. */
+const placePourDure = (jours: readonly number[], longue: number) => jours.some((d) => d !== longue && d !== (longue + 1) % 7 && d !== (longue + 6) % 7);
+
 /**
  * @param dispo   jours de la semaine déclarés libres
  * @param rates   jours qu'il rate toujours : pris seulement s'il n'en reste pas assez
@@ -49,21 +52,37 @@ export function joursDeCourse(o: { dispo: readonly number[]; rates?: readonly nu
   const tous = [...new Set(o.dispo)], tenus = tous.filter((d) => !o.rates?.includes(d));
   // Jamais sept jours sur sept.
   const n = Math.max(1, Math.min(6, Math.round(o.sorties))), libres = tenus.length >= Math.min(n, tous.length) ? tenus : tous;
-  const longue = jourDeLongue(libres);
-  if (longue == null) return { courir: [], longue: null };
-  // Le lendemain de la sortie longue reste un repos (`COUT_LENDEMAIN`), sauf s'il en a l'habitude ou s'il faut ce jour-là.
-  const candidats = libres.filter((d) => d !== longue);
+  const prevue = jourDeLongue(libres);
+  if (prevue == null) return { courir: [], longue: null };
   // Ses jours habituels, celui d'aujourd'hui exclu : la sortie de ce matin ne doit pas changer les jours de la semaine.
   const debut = decaleJour(o.aujourdhui, -7 * SEMAINES_LUES), vus = new Array<number>(7).fill(0);
   for (const d of new Set(o.courus.map((x) => String(x).slice(0, 10)))) if (d >= debut && d < o.aujourdhui) vus[jourSemaine(d)] += 1 / SEMAINES_LUES;
-  const note = (s: readonly number[]) => s.reduce((t, d) => t + vus[d] - (s.includes((d + 1) % 7) ? (d === longue ? COUT_LENDEMAIN : COUT_VOISINS) : 0), 0);
-  let courir: number[] = [longue], meilleure = -Infinity;
-  const essaie = (i: number, pris: number[]) => {
-    if (pris.length === Math.min(n, candidats.length + 1)) { const v = note(pris); if (v > meilleure + 1e-9) { meilleure = v; courir = pris; } return; }
-    for (let k = i; k < candidats.length; k++) essaie(k + 1, [...pris, candidats[k]]);
+  /** Les meilleurs jours autour de cette sortie longue ; avec `place`, seulement ceux qui gardent un jour pour une séance dure. */
+  const choisis = (longue: number, place: boolean): number[] | null => {
+    // Le lendemain de la sortie longue reste un repos (`COUT_LENDEMAIN`), sauf s'il en a l'habitude ou s'il faut ce jour-là.
+    const candidats = libres.filter((d) => d !== longue).sort((a, b) => rangLundi(a) - rangLundi(b));
+    const note = (s: readonly number[]) => s.reduce((t, d) => t + vus[d] - (s.includes((d + 1) % 7) ? (d === longue ? COUT_LENDEMAIN : COUT_VOISINS) : 0), 0);
+    let courir: number[] | null = null, meilleure = -Infinity;
+    const essaie = (i: number, pris: number[]) => {
+      if (pris.length === Math.min(n, candidats.length + 1)) {
+        const v = note(pris);
+        if (v > meilleure + 1e-9 && (!place || placePourDure(pris, longue))) { meilleure = v; courir = pris; }
+        return;
+      }
+      for (let k = i; k < candidats.length; k++) essaie(k + 1, [...pris, candidats[k]]);
+    };
+    essaie(0, [longue]);
+    return courir;
   };
-  candidats.sort((a, b) => rangLundi(a) - rangLundi(b));
-  essaie(0, [longue]);
+  let longue = prevue, courir = choisis(prevue, false) ?? [prevue];
+  // UN JOUR POUR LA SÉANCE DURE (relecture du 24/12/2026). Samedi, dimanche, lundi : la sortie longue du dimanche touchait ses
+  // deux autres jours, et la séance dure n'avait plus de place, douze semaines sur douze, à 35 comme à 60 km. À partir de trois
+  // sorties, on garde donc un jour qui n'est ni la veille ni le lendemain de la sortie longue : d'abord en changeant un jour de
+  // footing, sinon en changeant le jour de la sortie longue (samedi, dimanche, puis le plus tard dans la semaine).
+  if (courir.length >= 3 && !placePourDure(courir, longue)) {
+    const autres = [prevue, ...[6, 0, ...[...libres].sort((a, b) => rangLundi(b) - rangLundi(a))].filter((d) => d !== prevue && libres.includes(d))];
+    for (const l of autres) { const s = choisis(l, true); if (s) { longue = l; courir = s; break; } }
+  }
   return remplace(courir, libres, longue, o.bloques ?? [], o.courus, o.aujourdhui);
 }
 

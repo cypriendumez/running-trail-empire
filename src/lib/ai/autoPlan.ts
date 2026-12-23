@@ -986,7 +986,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // Et la PREMIÈRE aussi, dès trois sorties avec une sortie longue (visa du 24/12/2026) : 20 km en trois sorties donnaient une séance
     // dure et la sortie longue, sans footing, onze semaines sur douze, et le volume ne remontait plus après quatre jours bloqués.
     // Pas sous consignes du kinésithérapeute : il fixe le nombre de séances et permet l'intensité, la semaine le suit (`footingExige`).
-    if ((qi > 0 || (longIdx >= 0 && ctx.availability.daysPerWeek >= 3 && !ctx.consignes)) && (!jourPourUnFooting || targetKm - longuePourPlafond - (qi + 1) * QUALITY_KM < footingMinKm(ctx.allureCalcul ?? ctx.easyPace))) break;
+    // Trois sorties POSSIBLES, pas seulement réglées : avec deux jours libres, régler trois sorties retirait la séance dure que le
+    // même coureur gardait en en réglant deux (relecture du 24/12/2026).
+    if ((qi > 0 || (longIdx >= 0 && Math.min(ctx.availability.daysPerWeek, ctx.availability.days.length) >= 3 && !ctx.consignes)) && (!jourPourUnFooting || targetKm - longuePourPlafond - (qi + 1) * QUALITY_KM < footingMinKm(ctx.allureCalcul ?? ctx.easyPace))) break;
     const title = (l: Lang) => q.type === "VMA" ? PLAN_T[l].qualiteTitreVMA
       : q.type === "Seuil" ? PLAN_T[l].qualiteTitreSeuil
       : q.type === "Spécifique" ? PLAN_T[l].qualiteTitreSpecifique : q.type;

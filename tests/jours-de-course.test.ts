@@ -69,7 +69,8 @@ conclure(async () => {
   await test("peu de jours libres, dont le lendemain de la sortie longue : ce jour-là n'est jamais une séance dure", async () => {
     let longues = 0, dures = 0;
     // Troisième profil (relecture du 24/12/2026) : petit volume, la sortie longue (7 km) est plus courte que la séance dure (9 km).
-    for (const semaine of [[14, 9, 0, 9, 0, 0, 0], [14, 9, 0, 0, 0, 9, 8], [7, 6, 0, 6, 0, 6, 0]]) {
+    // Quatrième profil (relecture du 24/12/2026) : samedi, dimanche, lundi. La sortie longue y passe au samedi.
+    for (const semaine of [[14, 9, 0, 9, 0, 0, 0], [14, 9, 0, 0, 0, 9, 8], [7, 6, 0, 6, 0, 6, 0], [14, 10, 0, 0, 0, 0, 11]]) {
       const libres = [0, 1, 2, 3, 4, 5, 6].filter((d) => semaine[d]), prescrit: L[] = [];
       const debut = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 3)!, courus: L[] = [];
       for (let d = debut - 84; d < debut; d++) if (semaine[wd(d)]) courus.push(sortie(d, semaine[wd(d)]));
@@ -83,7 +84,35 @@ conclure(async () => {
         if (s) { courus.push(sortie(j, kmPrevu(s as never) ?? 9, dure)); prescrit.push({ id: `p${j}`, user_id: "u", type: "coach_session", created_at: `${J(j)}T05:00:00Z`, data: { date: s.date, sessionType: s.type, tags: s.tags, title: s.title } }); }
       }
     }
-    assert.ok(longues >= 8 && dures >= 8, `précondition : ${longues} longues, ${dures} séances dures`);
+    assert.ok(longues >= 11 && dures >= 10, `précondition : ${longues} longues, ${dures} séances dures`);
+  });
+
+  await test("à partir de trois sorties, un jour reste pour la séance dure : ni la veille ni le lendemain de la sortie longue", async () => {
+    // Relecture du 24/12/2026 : samedi, dimanche, lundi. La sortie longue du dimanche touchait les deux autres jours, et le coureur
+    // n'avait plus aucune séance dure, douze semaines sur douze, à 35 comme à 60 km (une par semaine avant ce changement).
+    const place = (r: { courir: number[]; longue: number | null }) => r.courir.some((d) => d !== r.longue && d !== (r.longue! + 1) % 7 && d !== (r.longue! + 6) % 7);
+    const seuls = joursDeCourse({ dispo: [6, 0, 1], sorties: 3, courus: [], aujourdhui: J(0) });
+    assert.deepEqual(tri(seuls.courir), [0, 1, 6]); assert.equal(seuls.longue, 6, "samedi, dimanche, lundi : la sortie longue passe au samedi"); assert.ok(place(seuls));
+    // Sept jours libres et cette habitude : la sortie longue reste le dimanche, un footing change de jour, les mêmes sept matins de suite.
+    const courus = Array.from({ length: 42 }, (_, k) => k + 1).filter((k) => [6, 0, 1].includes(wd(-k))).map((k) => J(-k));
+    const matins = Array.from({ length: 7 }, (_, j) => joursDeCourse({ dispo: TOUS, sorties: 3, courus, aujourdhui: J(j) }));
+    assert.equal(new Set(matins.map((m) => tri(m.courir).join())).size, 1, matins.map((m) => tri(m.courir).join()).join(" / "));
+    assert.ok(matins[0].courir.includes(0) && matins[0].courir.length === 3 && place({ courir: matins[0].courir, longue: 0 }), tri(matins[0].courir).join());
+    // Rien ne change quand la place existe déjà, ni à deux sorties (aucun jour n'est à deux jours de l'autre).
+    for (const dispo of [[5, 6, 0], [0, 1, 2], [0, 1, 3, 5], [1, 2, 3], [0, 1]]) {
+      const r = joursDeCourse({ dispo, sorties: dispo.length, courus: [], aujourdhui: J(0) });
+      assert.deepEqual(tri(r.courir), tri(dispo)); assert.equal(r.longue, jourDeLongue(dispo), dispo.join());
+    }
+    // Rejoué douze semaines : la séance dure revient chaque semaine. Et régler plus de sorties que de jours libres ne la retire pas
+    // (la règle « la première séance dure cède sa place au footing » compte les sorties POSSIBLES).
+    const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!;
+    for (const [nom, semaine, regle, jours, min] of [["samedi, dimanche, lundi à 35 km", [14, 10, 0, 0, 0, 0, 11], 3, [6, 0, 1], 10],
+      ["samedi, dimanche, lundi à 60 km", [24, 18, 0, 0, 0, 0, 18], 3, [6, 0, 1], 10], ["trois sorties réglées, dimanche et mercredi libres", [18, 0, 0, 15, 0, 0, 0], 3, [0, 3], 11],
+      ["quatre sorties réglées, dimanche et mardi libres", [22, 0, 18, 0, 0, 0, 0], 4, [0, 2], 9]] as const) {
+      const r = await rejoue(3, regle, 84, lundi, () => true, { semaine: [...semaine], jours: [...jours] });
+      assert.ok(r.dures.filter((n) => n >= 1).length >= min, `${nom} : séances dures par semaine ${r.dures.join("")} (${r.km.join(" ")})`);
+      assert.ok(r.longues.every((n) => n === 1), `${nom} : sorties longues ${r.longues.join("")}`);
+    }
   });
 
   await test("plan suivi à 85 ou 90 %, ou plus de sorties réglées que courues : jamais une semaine sans un footing", async () => {
