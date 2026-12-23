@@ -7,7 +7,7 @@ import { CalendarOff, Loader2, X } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { messageApi } from "@/lib/i18n/erreurServeur";
 import { decaleJour } from "@/lib/streak/compute";
-import { dateAbsence, effetAbsence, joursDeLAbsence, lireAbsence, MOTIFS_ABSENCE, type Absence, type MotifAbsence } from "@/lib/coach/absences";
+import { dateAbsence, effetAbsence, joursDeLAbsence, lireAbsence, type Absence } from "@/lib/coach/absences";
 import { ABSENCE_T } from "@/components/training/absencesI18n";
 
 /** `preparee` : l'objectif ou une course A, celle que le coach prépare. */
@@ -51,7 +51,7 @@ export function BandeauAbsences({ aujourdhui, absences, vu, courses, busy, onAnn
       {absences.map((a) => (
         <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
           <div className="min-w-0 flex-1 basis-64">
-            <p className="flex items-center gap-2 text-sm font-semibold text-zinc-900"><CalendarOff className="h-4 w-4 flex-shrink-0 text-zinc-500" aria-hidden />{t.motifs[a.motif]} {t.periode(jour(a.du), a.au === a.du ? null : jour(a.au))}</p>
+            <p className="flex items-center gap-2 text-sm font-semibold text-zinc-900"><CalendarOff className="h-4 w-4 flex-shrink-0 text-zinc-500" aria-hidden />{t.absence} {t.periode(jour(a.du), a.au === a.du ? null : jour(a.au))}</p>
             <Effet id={a.id} du={a.du} au={a.au} courses={courses} vu={vu} />
           </div>
           <button type="button" data-reseau disabled={busy} onClick={() => onAnnuler(a.id)} className="min-h-11 rounded-xl border border-zinc-200 px-3 py-1.5 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50">{a.du < aujourdhui ? t.rentre : t.annuler}</button>
@@ -61,7 +61,7 @@ export function BandeauAbsences({ aujourdhui, absences, vu, courses, busy, onAnn
   );
 }
 
-/** Déclarer une absence : deux dates, un motif, et l'effet affiché avant d'enregistrer. */
+/** Déclarer une absence : deux dates, jamais la raison, et l'effet affiché avant d'enregistrer. */
 export function FormAbsence({ ouvert, du: duInitial, aujourdhui, courses, absences, vu, onFermer, onAjoutee, onConflit }: {
   /** Formule payante ou essai ; sinon, le formulaire dit ce qui l'ouvre. */
   ouvert: boolean; du: string; aujourdhui: string; courses: Course[]; absences: Absence[]; vu: VuParLeCoach; onFermer: () => void; onAjoutee: (a: Absence, replanifie: boolean) => void;
@@ -72,9 +72,8 @@ export function FormAbsence({ ouvert, du: duInitial, aujourdhui, courses, absenc
   const t = ABSENCE_T[lang];
   const [du, setDu] = useState(duInitial);
   const [au, setAu] = useState(decaleJour(duInitial, 6));
-  const [motif, setMotif] = useState<MotifAbsence>("vacances");
   const [busy, setBusy] = useState(false);
-  const lue = lireAbsence({ du, au, motif }, aujourdhui);
+  const lue = lireAbsence({ du, au }, aujourdhui);
   // Le serveur refuserait : le dire avant le clic.
   const chevauche = !("code" in lue) && absences.some((a) => a.du <= lue.au && a.au >= lue.du);
   const code = "code" in lue ? lue : chevauche ? { code: "absence_chevauche" } : null;
@@ -87,7 +86,7 @@ export function FormAbsence({ ouvert, du: duInitial, aujourdhui, courses, absenc
     if (busy || !valide) return;
     setBusy(true);
     try {
-      const r = await fetch("/api/calendar-entry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: du, kind: "absence", au, motif }) });
+      const r = await fetch("/api/calendar-entry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: du, kind: "absence", au }) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 402) { toast.error(t.verrou); return; }
       if (!r.ok || !j.ok) { toast.error(messageApi(j, lang, tG("cal.toast.failed"))); if (r.status === 409) onConflit(); return; }
@@ -118,15 +117,6 @@ export function FormAbsence({ ouvert, du: duInitial, aujourdhui, courses, absenc
             <label className="text-sm font-medium text-zinc-700">{t.au}
               <input type="date" value={au} min={du || aujourdhui} onChange={(e) => setAu(e.target.value)} className={champ} />
             </label>
-          </div>
-          <div>
-            <div className="text-sm font-medium text-zinc-700">{t.pourquoi}</div>
-            <div role="group" aria-label={t.pourquoi} className="mt-1.5 flex flex-wrap gap-2">
-              {MOTIFS_ABSENCE.map((m) => (
-                <button key={m} type="button" aria-pressed={motif === m} onClick={() => setMotif(m)}
-                  className={`min-h-11 rounded-xl px-3.5 py-2 text-sm font-semibold ring-1 transition-colors ${motif === m ? "bg-zinc-900 text-white ring-zinc-900" : "bg-white text-zinc-700 ring-zinc-200 hover:bg-zinc-50"}`}>{m === "autre" ? t.autre : t.motifs[m]}</button>
-              ))}
-            </div>
           </div>
           <div aria-live="polite" className="rounded-xl bg-zinc-50 px-4 py-3">
             {!code ? <Effet du={du} au={au} courses={courses} vu={vu} /> : <p className="text-sm text-amber-800">{messageApi(code, lang, tG("cal.toast.failed"))}</p>}

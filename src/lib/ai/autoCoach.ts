@@ -16,7 +16,7 @@ import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { buildWeekPlan, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
-import { estQualitePrescrite } from "@/lib/coach/qualiteRecente";
+import { effetPose, estQualitePrescrite } from "@/lib/coach/qualiteRecente";
 import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
 import { alertesDuCoach, heureDe, marquesDe } from "@/lib/coach/alertesCoach";
 import { avecPointDeLaSemaine, TYPE_COURBE_OBJECTIF } from "@/lib/coach/courbeObjectif";
@@ -722,6 +722,16 @@ export async function autoCoachForUser(
   //
   // On lit l'état PRÉCÉDENT avant de l'écraser : c'est lui qui porte la date du dernier
   // e-mail, ce qui évite une colonne dédiée en base.
+  // Le budget est un plafond : ce que le coureur lit est ce que la semaine porte vraiment.
+  // Jour 0 gelé : la séance d'aujourd'hui est celle DÉJÀ ÉCRITE au calendrier, hors de `from`. L'oublier faisait dire « pas de
+  // séance de qualité » au-dessus d'une VMA du jour (relecture du 23/12/2026). Illisible : la phrase n'est pas réécrite.
+  let duresPosees = week.filter((d: PlanDay) => d.date >= from && estQualitePrescrite({ sessionType: d.type, tags: d.tags })).length;
+  if (dayZeroFrozen) {
+    const { data: duJour, error: eDuJour } = await admin.from("notifications").select("data")
+      .eq("user_id", userId).eq("type", "coach_session").eq("data->>date", today);
+    if (eDuJour) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séance du jour illisible, phrase du coach laissée telle quelle : ${eDuJour.code ?? "?"} ${causeStable(eDuJour.message)}` });
+    duresPosees = eDuJour ? Infinity : duresPosees + ((duJour ?? []) as { data?: Parameters<typeof estQualitePrescrite>[0] }[]).filter((l) => estQualitePrescrite(l.data)).length;
+  }
   const { data: prevState, error: ePrevState } = await admin.from("notifications").select("id, data")
     .eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle();
   if (ePrevState) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `État précédent illisible, alertes du coach remises : ${ePrevState.code ?? "?"} ${causeStable(ePrevState)}` });
@@ -737,7 +747,7 @@ export async function autoCoachForUser(
     const { sendPlanReadyEmail } = await import("@/lib/notify/planReady");
     const r = await sendPlanReadyEmail(admin, {
       userId,
-      lastSession: ctx.lastSession ? { ...ctx.lastSession, shows: ctx.lastSession.shows.slice(0, 4) } : null,
+      lastSession: ctx.lastSession ? { ...ctx.lastSession, effect: effetPose(ctx.lastSession.effect, duresPosees), shows: ctx.lastSession.shows.slice(0, 4) } : null,
       // Ce qui reste À VENIR : une séance déjà courue n'a rien à faire dans un e-mail
       // qui annonce la suite.
       // `type` et `detail` restent français (ils sont filtrés par mots-clés) ; `i18n`
@@ -826,7 +836,7 @@ export async function autoCoachForUser(
     // qui suit une séance, l'athlète voit son calendrier bouger : il doit lire pourquoi,
     // sans avoir à ouvrir une page d'analyse.
     lastSession: ctx.lastSession
-      ? { ...ctx.lastSession, shows: ctx.lastSession.shows.slice(0, 4) }
+      ? { ...ctx.lastSession, effect: effetPose(ctx.lastSession.effect, duresPosees), shows: ctx.lastSession.shows.slice(0, 4) }
       : null,
     // Le jour 0 a-t-il été gelé parce qu'une séance y était déjà enregistrée ?
     dayZeroFrozen,
