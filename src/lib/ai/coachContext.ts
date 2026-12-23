@@ -3480,11 +3480,11 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const couruHier = joursArret.some((j) => String(j).slice(0, 10) === veille);
   // LA SORTIE LONGUE D'HIER (23/12/2026) : le plan rebâti ce matin ne la voyait plus, et posait une séance dure au lendemain
   // chaque semaine chez un coureur qui court le lundi. Un kilomètre de plus que les autres sorties de ces sept jours, ou la sortie
-  // longue que le plan avait posée hier et qui a été courue (24/12/2026) : à petit volume, elle est plus courte que la séance dure.
+  // longue que le plan avait posée hier et qui a été courue (23/12/2026) : à petit volume, elle est plus courte que la séance dure.
   const kmLe = (d: string) => Math.max(0, ...courses.filter((w) => jourDe(w) === d).map((w) => w.distance_km ?? 0));
   const longuePoseeHier = coachSessions.some((c) => String(c.date).slice(0, 10) === veille && /^sortie longue$/i.test(String(c.sessionType ?? "")));
   const longueHier = kmLe(veille) >= 1 + Math.max(1, ...[2, 3, 4, 5, 6, 7].map((n) => kmLe(decaleJour(todayStr, -n)))) || (longuePoseeHier && kmLe(veille) > 0);
-  // LES KILOMÈTRES DÉJÀ COURUS DEPUIS LUNDI, aujourd'hui exclu (24/12/2026) : le plan rebâti en milieu de semaine les oubliait.
+  // LES KILOMÈTRES DÉJÀ COURUS DEPUIS LUNDI, aujourd'hui exclu (23/12/2026) : le plan rebâti en milieu de semaine les oubliait.
   const lundiCivil = decaleJour(todayStr, -((new Date(`${todayStr}T12:00:00Z`).getUTCDay() + 6) % 7));
   const cetteSemaine = courses.filter((w) => jourDe(w) >= lundiCivil && jourDe(w) < todayStr);
   const depuisLundi = { sorties: new Set(cetteSemaine.map(jourDe)).size, km: Math.round(cetteSemaine.reduce((t, w) => t + (w.distance_km ?? 0), 0) * 10) / 10 };
