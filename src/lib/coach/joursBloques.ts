@@ -55,6 +55,28 @@ export function partDesJoursLibres(sortiesParSemaine: number, joursDispo: number
   return libres >= joursDispo || habituelles <= 0 || libres >= habituelles ? 1 : libres / habituelles;
 }
 
+/** Jours bloqués d'affilée à partir desquels c'est un départ, le même seuil que `ABSENCE_MIN_JOURS` (lib/coach/joursDeCourse) : en
+ *  dessous, les séances se déplacent dans la semaine, le footing avant la séance dure. Choix de Pacevo. */
+export const DEPART_MIN_JOURS = 5;
+
+/**
+ * LE PROCHAIN DÉPART dans les deux semaines : la première suite d'au moins `DEPART_MIN_JOURS` jours bloqués qui commence après
+ * aujourd'hui. Les jours où il ne court jamais ne la coupent pas et ne comptent pas. `null` sans départ, ou s'il est déjà parti.
+ */
+export function departAVenir(bloques: readonly string[], aujourdhui: string, joursDispo: readonly number[]): { du: string; au: string } | null {
+  const rangs = new Set(bloques.map((d) => ecart(d, aujourdhui)));
+  const jamais = (n: number) => !joursDispo.includes(new Date(Date.parse(`${aujourdhui}T12:00:00Z`) + n * 86_400_000).getUTCDay());
+  const jour = (n: number) => new Date(Date.parse(`${aujourdhui}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  for (let n = 0; n <= 13; n++) {
+    if (!rangs.has(n)) continue;
+    let nb = 0, fin = n, k = n;
+    for (; rangs.has(k) || (joursDispo.length > 0 && jamais(k) && k < n + JOURS_BLOCABLES); k++) if (rangs.has(k)) { nb++; fin = k; }
+    if (n > 0 && nb >= DEPART_MIN_JOURS) return { du: jour(n), au: jour(fin) };
+    n = fin;
+  }
+  return null;
+}
+
 export const CHOIX_SANS_OBJECTIF = ["footings", "vitesse"] as const;
 export type ChoixSansObjectif = (typeof CHOIX_SANS_OBJECTIF)[number];
 

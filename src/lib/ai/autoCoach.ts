@@ -885,6 +885,7 @@ export async function autoCoachForUser(
     nextWeekQuality: ctx.macroPlan[1]?.quality ?? [],
     // Avec une douleur ou sous la borne de `sautSortie`, la cible affichée est ce que le plan pose, jamais plus.
     targetKm: cibleAffichee(week, { targetKm: ctx.volume.targetKm, douleur: !!ctx.effetsDouleur, retireParSautKm: ctx.volume.retireParSautKm, sortieMaxKm: ctx.volume.sortieMaxKm,
+      avantDepart: !!ctx.avantDepart && ctx.avantDepart.du <= decaleJour(from, 6),
       allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? ctx.allureVecue ?? null, kmDure: coutQualiteKm(ctx.allureCalcul ?? ctx.easyPace, ctx.warmCool.warm, ctx.warmCool.cool) }),
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
     // Et sa distance se lit sur la séance posée : le plan peut l'arrêter plus court que le contexte (garde du footing).

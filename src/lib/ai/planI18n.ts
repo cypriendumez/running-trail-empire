@@ -196,7 +196,8 @@ export type TextesPlan = {
   departRamene: (chrono: string) => string;
   /** ⚠️ La CIBLE de la semaine, pas ce qui est couru : « tu es sur ~32 km cette semaine »
    *  se lisait comme un bilan, constaté le 06/11/2026 chez un coureur à 0 km en 7 jours. */
-  enduranceWhy: (cible: string) => string;
+  /** `cible` : les kilomètres de la semaine, `null` si un départ la coupe (elle ne sera pas courue en entier). */
+  enduranceWhy: (cible: string | null) => string;
   /** Ajouté au « pourquoi » d'un footing que la borne de reprise a raccourci (sortie habituelle d'avant l'arrêt). */
   footingBorneReprise: (km: string) => string;
 
@@ -370,7 +371,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceWhyQualites: (p) => `Tu passes ${p} % de ton temps de course en zone 3 et plus, pour une cible de 20 %. Cela vient surtout de tes séances de qualité, prévues au plan : n'ajoute pas d'autre sortie rapide. C'est le volume facile qui rééquilibre, donc garde ce footing lent, au point de pouvoir tenir une conversation.`,
     allureRamenee: (c) => ` Ton chrono visé (${c}) est au-dessus de ta forme actuelle : tu ne tiendrais pas encore son allure à l'entraînement. Cette séance est donc à l'allure la plus rapide que ta forme permet aujourd'hui sur cette distance. Ton objectif reste enregistré, et l'allure montera avec ta forme.`,
     departRamene: (c) => ` Ton chrono visé (${c}) demande plus que ce que tu tiens aujourd'hui sur cette distance. Pars à cette allure, plus proche de ta forme du moment : plus vite, tu risques de ralentir avant la fin. Si tu te sens bien, accélère dans le dernier tiers.`,
-    enduranceWhy: (c) => `Le socle aérobie. Ta semaine vise ~${c} km au total, séances comprises — c'est le volume facile qui construit la forme de fond, pas les séances dures.`,
+    enduranceWhy: (c) => c == null ? "Le socle aérobie. C'est le volume facile qui construit la forme de fond, pas les séances dures." : `Le socle aérobie. Ta semaine vise ~${c} km au total, séances comprises — c'est le volume facile qui construit la forme de fond, pas les séances dures.`,
     footingBorneReprise: (km) => ` Pendant ta reprise, aucun footing ne dépasse ta sortie habituelle d'avant l'arrêt (${km} km).`,
 
     renfoTitre: "Renforcement musculaire",
@@ -526,7 +527,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceWhyQualites: (p) => `You spend ${p} % of your running time in zone 3 and above, for a target of 20 %. That comes mostly from your quality sessions, which are in the plan: do not add other fast runs. Easy volume restores the balance, so keep this run slow, easy enough to hold a conversation.`,
     allureRamenee: (c) => ` Your target time (${c}) is above your current fitness: you could not hold its pace in training yet. This session is therefore at the fastest pace your current fitness allows over that distance. Your goal stays saved, and the pace will rise with your fitness.`,
     departRamene: (c) => ` Your target time (${c}) asks for more than you can hold today over this distance. Start at this pace, closer to your current fitness: any faster and you risk slowing down before the end. If you feel good, speed up over the last third.`,
-    enduranceWhy: (c) => `The aerobic base. Your week aims for ~${c} km in total, all sessions included — it is the easy volume that builds deep fitness, not the hard sessions.`,
+    enduranceWhy: (c) => c == null ? "The aerobic base. It is the easy volume that builds deep fitness, not the hard sessions." : `The aerobic base. Your week aims for ~${c} km in total, all sessions included — it is the easy volume that builds deep fitness, not the hard sessions.`,
     footingBorneReprise: (km) => ` During your comeback, no easy run is longer than your usual run before the break (${km} km).`,
 
     renfoTitre: "Strength work",
@@ -682,7 +683,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceWhyQualites: (p) => `Du verbringst ${p} % deiner Laufzeit in Zone 3 und höher, Ziel sind 20 %. Das kommt vor allem von deinen geplanten Qualitätseinheiten: Füge keine weiteren schnellen Läufe hinzu. Lockeres Volumen stellt das Gleichgewicht her, also lauf hier langsam, so dass du dich unterhalten kannst.`,
     allureRamenee: (c) => ` Deine Zielzeit (${c}) liegt über deiner aktuellen Form, ihr Tempo könntest du im Training noch nicht halten. Diese Einheit läuft deshalb im schnellsten Tempo, das deine Form heute über diese Distanz zulässt. Dein Ziel bleibt gespeichert, und das Tempo steigt mit deiner Form.`,
     departRamene: (c) => ` Deine Zielzeit (${c}) verlangt mehr, als du heute über diese Distanz halten kannst. Lauf in diesem Tempo los, es liegt näher an deiner aktuellen Form: Schneller riskierst du, vor dem Ende langsamer zu werden. Wenn du dich gut fühlst, werde im letzten Drittel schneller.`,
-    enduranceWhy: (c) => `Die aerobe Basis. Deine Woche zielt auf insgesamt ~${c} km, alle Einheiten zusammen — es ist der lockere Umfang, der die Grundform baut, nicht die harten Einheiten.`,
+    enduranceWhy: (c) => c == null ? "Die aerobe Basis. Es ist der lockere Umfang, der die Grundform baut, nicht die harten Einheiten." : `Die aerobe Basis. Deine Woche zielt auf insgesamt ~${c} km, alle Einheiten zusammen — es ist der lockere Umfang, der die Grundform baut, nicht die harten Einheiten.`,
     footingBorneReprise: (km) => ` Während deines Wiedereinstiegs ist kein lockerer Lauf länger als dein üblicher Lauf vor der Pause (${km} km).`,
 
     renfoTitre: "Kräftigung",
@@ -838,7 +839,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceWhyQualites: (p) => `Pasas el ${p} % de tu tiempo de carrera en zona 3 o más, para un objetivo del 20 %. Viene sobre todo de tus sesiones de calidad, previstas en el plan: no añadas otras salidas rápidas. El volumen suave reequilibra, así que haz este rodaje lento, tan suave que puedas mantener una conversación.`,
     allureRamenee: (c) => ` Tu tiempo objetivo (${c}) está por encima de tu forma actual: todavía no aguantarías su ritmo en el entrenamiento. Por eso esta sesión va al ritmo más rápido que tu forma permite hoy en esa distancia. Tu objetivo sigue guardado, y el ritmo subirá con tu forma.`,
     departRamene: (c) => ` Tu tiempo objetivo (${c}) pide más de lo que aguantas hoy en esta distancia. Sal a este ritmo, más cercano a tu forma actual: más rápido, te arriesgas a frenar antes del final. Si te sientes bien, acelera en el último tercio.`,
-    enduranceWhy: (c) => `La base aeróbica. Tu semana apunta a ~${c} km en total, sesiones incluidas — es el volumen fácil el que construye la forma de fondo, no las sesiones duras.`,
+    enduranceWhy: (c) => c == null ? "La base aeróbica. Es el volumen fácil el que construye la forma de fondo, no las sesiones duras." : `La base aeróbica. Tu semana apunta a ~${c} km en total, sesiones incluidas — es el volumen fácil el que construye la forma de fondo, no las sesiones duras.`,
     footingBorneReprise: (km) => ` Durante tu vuelta, ningún rodaje es más largo que tu salida habitual de antes de la pausa (${km} km).`,
 
     renfoTitre: "Trabajo de fuerza",
@@ -994,7 +995,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceWhyQualites: (p) => `Passas ${p} % do teu tempo de corrida em zona 3 ou acima, para um alvo de 20 %. Vem sobretudo das tuas sessões de qualidade, previstas no plano: não acrescentes outras saídas rápidas. O volume fácil reequilibra, por isso faz esta corrida devagar, ao ponto de conseguires manter uma conversa.`,
     allureRamenee: (c) => ` O teu tempo pretendido (${c}) está acima da tua forma atual: ainda não aguentarias o seu ritmo no treino. Por isso, esta sessão é ao ritmo mais rápido que a tua forma permite hoje nessa distância. O teu objetivo continua guardado, e o ritmo vai subir com a tua forma.`,
     departRamene: (c) => ` O teu tempo pretendido (${c}) pede mais do que consegues manter hoje nesta distância. Parte a este ritmo, mais próximo da tua forma atual: mais depressa, arriscas-te a abrandar antes do fim. Se te sentires bem, acelera no último terço.`,
-    enduranceWhy: (c) => `A base aeróbia. A tua semana aponta para ~${c} km no total, sessões incluídas — é o volume fácil que constrói a forma de fundo, não as sessões duras.`,
+    enduranceWhy: (c) => c == null ? "A base aeróbia. É o volume fácil que constrói a forma de fundo, não as sessões duras." : `A base aeróbia. A tua semana aponta para ~${c} km no total, sessões incluídas — é o volume fácil que constrói a forma de fundo, não as sessões duras.`,
     footingBorneReprise: (km) => ` Durante a tua retoma, nenhuma corrida fácil é mais longa do que a tua corrida habitual de antes da pausa (${km} km).`,
 
     renfoTitre: "Reforço muscular",

@@ -164,7 +164,8 @@ export function kmPoses(semaine: readonly PlanDay[], allureFacile: string | null
  * La cible de la semaine que l'écran annonce. Avec une douleur, ou quand la borne de `sautSortie` retient la sortie longue ou un
  * footing : ce que le plan pose, jamais plus (70 km annoncés au-dessus de 57 posés, relecture du 22/12/2026).
  */
-export function cibleAffichee(semaine: readonly PlanDay[], o: { targetKm: number; douleur: boolean; retireParSautKm?: number; sortieMaxKm?: number; allureFacile: string | null; kmDure: number }): number {
+export function cibleAffichee(semaine: readonly PlanDay[], o: { targetKm: number; douleur: boolean; retireParSautKm?: number; sortieMaxKm?: number; allureFacile: string | null; kmDure: number; /** Un départ coupe la semaine : la cible est ce que ses jours d'avant portent. */ avantDepart?: boolean }): number {
+  if (o.avantDepart) return kmPoses(semaine, o.allureFacile, o.kmDure) ?? o.targetKm;
   const borne = !!o.retireParSautKm || semaine.some((j) => j.type === "Endurance" && (kmDeTags(j.tags ?? []) ?? 0) >= (o.sortieMaxKm ?? Infinity));
   if (!o.douleur && !borne) return o.targetKm;
   return Math.min(o.targetKm, kmPoses(semaine, o.allureFacile, borne ? o.kmDure : null) ?? o.targetKm);

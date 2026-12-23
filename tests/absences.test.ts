@@ -118,7 +118,8 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
       for (const d of p) if (d.date >= J(k) && d.date <= J(k + 7)) {
         assert.equal(d.type, "Repos", `${nom} : ${d.date}`); assert.equal(d.detail, "Repos : tu es absent ce jour-là."); assert.equal(d.i18n!.en!.detail, "Rest: you are away that day."); assert.doesNotMatch(JSON.stringify(d), /\bski/i); assert.doesNotMatch(d.why, /bloqué/);
       }
-      if (k > 0 && k < 7) { avant++; assert.ok(sorties(p).length > 0, `${nom} : plus rien avant le départ`); assert.ok(c.readiness.reasons.some((r) => /^absence du/.test(r)), nom); }
+      if (k > 0 && k < 7) { avant++; // Avant le départ, la semaine est EXACTEMENT celle qu'il aurait sans partir (23/12/2026) : deux jours de repos restent deux jours de repos.
+        const avantLui = (q: PlanDay[]) => q.filter((d) => d.date < J(k)).map((d) => [d.date, d.type, d.title, d.detail, d.tags]); assert.deepEqual(avantLui(p), avantLui(plan(await contexte(obj, profil)))); if (k > 2) assert.ok(sorties(p).length > 0, `${nom} : plus rien avant le départ`); assert.ok(c.readiness.reasons.some((r) => /^absence du/.test(r)), nom); }
       if (k <= 0) assert.ok(muet(c), `${nom} : accuse la montre\n${c.readiness.reasons.join("\n")}`);
       if (k <= 0 && k > -9) assert.ok(c.readiness.reasons.some((r) => /absence/.test(r)), `${nom} : l'absence n'est pas dite`);
       if (k <= -2) {   // le retour tombe dans les sept jours : que des footings, à volume réduit

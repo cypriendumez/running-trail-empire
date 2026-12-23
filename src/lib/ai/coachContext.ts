@@ -81,7 +81,7 @@ import { arretsMemorises, memoriserArrets } from "@/lib/activities/cacheArrets";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { absencesDe, dateAbsence, jourDeRecourse, jourDeRetour, joursDeLAbsence, perdusSansSortieDepuis, retourAMenager, routeAvecAbsences, sansJoursAbsents, ABSENCE_RELUE_JOURS, type Absence } from "@/lib/coach/absences";
 import { joursDeCourse as fixerJoursDeCourse } from "@/lib/coach/joursDeCourse";
-import { choixSansObjectif, datesBloquees, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
+import { choixSansObjectif, datesBloquees, departAVenir, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import type { PausesSeance } from "@/lib/activities/pauses";
 import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
 import { phaseDeSemaine, specifiqueEnTete, semainesAffutage, partAffutage, allegementDuBloc } from "@/lib/coach/phase";
@@ -418,6 +418,10 @@ export type AthleteContext = {
   availability: { daysPerWeek: number; days: number[]; courir?: number[]; longue?: number | null };
   /** Dates bloquées par le coureur (lib/coach/joursBloques), déjà retirées de `availability.days` pour les sept jours. */
   joursBloques?: string[];
+  /** Un départ approche (`departAVenir`) : jusqu'à la veille, le plan est celui de `ctx`, la même semaine sans le départ. */
+  avantDepart?: { du: string; ctx: AthleteContext };
+  /** Cette semaine s'arrêtera à la veille d'un départ : ni « ta semaine vise 53 km », ni « ajoute un jour ». */
+  coupeeParDepart?: true;
   /** Absences déclarées (lib/coach/absences) qui touchent les sept jours : le repos de ces jours les nomme. */
   absences?: Absence[];
   /** Le test VMA attend le retour d'une absence (`testVmaAttendLAbsence`) : lu sur TOUTES les dates bloquées. */
@@ -563,6 +567,8 @@ export type LectureContexte = {
    * chaleur, un écart que le rappel attribuerait à tort à ce que lit Premium.
    */
   meteo?: Pick<AthleteContext, "forecast" | "altitude" | "heatAcclim">;
+  /** Le départ à ignorer (`departAVenir`) : la semaine telle qu'elle serait s'il ne partait pas. Usage interne. */
+  sansDepart?: { du: string; au: string };
 };
 
 /** Les seules colonnes de séance lues pour le palier gratuit : le volume, rien du corps. */
@@ -1061,9 +1067,14 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const effetDuBilan = effetBilan(bilan);
   // ── LES CHOIX DU COUREUR (lib/coach/joursBloques) : jours bloqués, et ce qu'il veut sans objectif. Une panne
   //    n'est pas « aucun choix » : une séance tomberait le jour qu'il a bloqué. Le plan en place reste.
-  const { data: lignesBloquees, error: eBloques } = await sb.from("notifications").select("data")
+  const { data: lignesBloqueesLues, error: eBloques } = await sb.from("notifications").select("data")
     .eq("user_id", userId).eq("type", TYPE_JOUR_BLOQUE).gte("data->>date", decaleJour(todayStr, -ABSENCE_RELUE_JOURS)).order("data->>date", { ascending: true }).limit(800);
   if (estUnePanne({ error: eBloques })) throw new Error(`Jours bloqués illisibles : ${eBloques?.code ?? "?"} ${eBloques?.message ?? ""}`);
+  const ignore = lecture.sansDepart;
+  const lignesBloquees = !ignore ? lignesBloqueesLues : (lignesBloqueesLues as { data?: unknown }[] | null)?.filter((l) => {
+    const d = String((l.data as { date?: unknown } | null)?.date ?? "").slice(0, 10);
+    return d < ignore.du || d > ignore.au;
+  }) ?? null;
   const joursBloques = datesBloquees(lignesBloquees as { data?: unknown }[] | null).filter((d) => d >= todayStr);
   // LES ABSENCES (lib/coach/absences, 22/12/2026) : des jours bloqués qui portent une période. Celle qui vient de finir
   // est relue aussi : au retour, l'arrêt a une cause connue, et le motif n'accuse pas la montre.
@@ -4040,6 +4051,11 @@ ${catalog}`;
     };
   })();
 
+  // AVANT UN DÉPART, LA SEMAINE EST CELLE QU'IL AURAIT SANS PARTIR (23/12/2026). Reconstruit chaque matin sur les seuls jours
+  // restants, le plan y tassait les séances de l'absence : 29 km en devenaient 52, et la sortie longue avancée prenait le jour de la
+  // séance dure. La même lecture sans ces jours bloqués donne la semaine à suivre jusqu'à la veille ; rien ne s'ajoute, rien ne se perd.
+  const depart = ignore ? null : departAVenir(joursBloques, todayStr, availDays);
+  const sansDepart = depart && await buildAthleteContext(sb, userId, { ...lecture, meteo: { forecast, altitude: { elevationM, lossPct: altLoss }, heatAcclim }, sansDepart: depart });
   return {
     text, objective, daysToRace, weeksToRace, jour0: todayStr, fuseau, athleteName: String(p?.full_name ?? "Athlète"), vma,
     predictionObjectifSec: objective && vma && objective.distanceKm > 0
@@ -4141,6 +4157,8 @@ ${catalog}`;
     // Un nombre maximal de sorties fixé par le kinésithérapeute borne celles de la semaine.
     availability: { daysPerWeek: sortiesPosees, days: joursDuPlan, ...(espacer ? {} : fixerJoursDeCourse({ dispo: availDays, rates: skippedWeekdays, sorties: marcheCourse ? Math.max(2, Math.min(3, sortiesReglees)) : sortiesReglees, courus: joursArret.map(String), bloques: bloquesEtRecents, aujourdhui: todayStr })) },
     joursBloques: bloquesDuPlan,
+    ...(ignore && ignore.du <= decaleJour(todayStr, 6) ? { coupeeParDepart: true as const } : {}),
+    ...(depart && sansDepart ? { avantDepart: { du: depart.du, ctx: sansDepart } } : {}),
     testVmaApresAbsence,
     absences: absences.filter((a) => a.au >= todayStr && a.du <= decaleJour(todayStr, 6)),
     forecast,

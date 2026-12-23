@@ -173,6 +173,13 @@ function jourALaSensation(d: PlanDay): PlanDay {
 }
 
 function buildWeekPlanBrut(ctx: AthleteContext, today: Date): PlanDay[] {
+  // AVANT UN DÉPART : la semaine sans le départ jusqu'à la veille, puis celle des jours bloqués et du retour (`avantDepart`).
+  const depart = ctx.avantDepart;
+  if (depart) {
+    const avant = buildWeekPlanBrut(depart.ctx, today).filter((d) => d.date < depart.du), dure = avant.some((d) => QUALITES.has(d.type) || d.type === "Côtes");
+    // Parti demain pour cinq jours, il rentre dans les sept jours : après une séance dure la veille du départ, le retour est facile.
+    return [...avant, ...buildWeekPlanBrut({ ...ctx, avantDepart: undefined, weekPlan: { ...ctx.weekPlan, ...(dure ? { qBudget: 0 } : {}) } }, today).filter((d) => d.date >= depart.du)];
+  }
   // LES CONSIGNES DU KINÉSITHÉRAPEUTE : un contrôle unique sur le plan FINI, quel que soit le
   // chemin qui a produit chaque séance (lib/coach/consignesPlan).
   // Puis le message d'une course C écartée, posé EN DERNIER : le feu rouge, le bilan du matin ou les
@@ -1206,7 +1213,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
         return v === "lignes" ? PLAN_T[l].lignesDroites : v === "progressif" ? PLAN_T[l].footingProgressif : ""; })(),
     why: (l) => (ctx.tooMuchIntensity
       ? (ctx.causeIntensite === "sorties" ? PLAN_T[l].enduranceWhySortiesRapides : ctx.causeIntensite === "qualites" ? PLAN_T[l].enduranceWhyQualites : PLAN_T[l].enduranceWhyTropIntense)(nRaw(ctx.tooMuchIntensity, l))
-      : PLAN_T[l].enduranceWhy(nRaw(targetKm - retireSaut, l))) + (raccourciParBorne(rang) && footingMax != null ? PLAN_T[l].footingBorneReprise(nRaw(footingMax, l)) : ""),
+      : PLAN_T[l].enduranceWhy(ctx.coupeeParDepart ? null : nRaw(targetKm - retireSaut, l))) + (raccourciParBorne(rang) && footingMax != null ? PLAN_T[l].footingBorneReprise(nRaw(footingMax, l)) : ""),
     tags: (l) => [PLAN_T[l].tags["Endurance"], PLAN_T[l].tags["Z2"], PLAN_T[l].tagKm(nRaw(distances[rang] ?? easyKm, l))],
   }));
 
@@ -1561,7 +1568,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // Semaine de course : le volume n'est plus le sujet, l'affûtage le réduit exprès.
     // Et une somme nulle veut dire « je ne sais pas mesurer », pas « il n'a rien couru ».
     // Des jours bloqués : l'écart est voulu, et « ajoute un jour » dirait le contraire de ce qu'il a demandé.
-    const ecart = raceIdx >= 0 || ctx.joursBloques?.length || !(prescrits > 0) ? null : manqueDeVolume(prescrits, targetKm - retireSaut);
+    const ecart = raceIdx >= 0 || ctx.joursBloques?.length || ctx.coupeeParDepart || !(prescrits > 0) ? null : manqueDeVolume(prescrits, targetKm - retireSaut);
     if (!ecart) return jours;
     const i = jours.findIndex((d) => !/Repos|Renfo/i.test(d.type));
     if (i < 0) return jours;

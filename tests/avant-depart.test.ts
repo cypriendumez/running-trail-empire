@@ -1,0 +1,96 @@
+/**
+ * AVANT UN DÉPART (lib/coach/joursBloques, `departAVenir`, 23/12/2026). Rebâti chaque matin sur les seuls jours restants, le plan
+ * y tassait les séances de l'absence : sur 588 situations rejouées, 275 perdaient une séance dure, 291 recevaient des sorties en
+ * plus (29 km devenus 52). La semaine suivie jusqu'à la veille est désormais celle qu'il aurait sans partir.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test, conclure, rejoue, J, wd, contexte, horloge, sortie, COURSE, DURE, Vraie, type L } from "./aides/rejeu-coach";
+import { buildWeekPlan, type PlanDay } from "../src/lib/ai/autoPlan";
+import { departAVenir, DEPART_MIN_JOURS } from "../src/lib/coach/joursBloques";
+import { cibleAffichee, kmPoses } from "../src/lib/coach/consignesPlan";
+
+const TOUS = [0, 1, 2, 3, 4, 5, 6];
+/** Une absence de J+a à J+b, une ligne par jour, comme la route l'enregistre. */
+const absence = (a: number, b: number): L[] => Array.from({ length: b - a + 1 }, (_, k) => ({ id: `a${a + k}`, user_id: "u", type: "jour_bloque", created_at: `${J(-30)}T05:00:00Z`, data: { date: J(a + k), absence: `abs${a}`, du: J(a), au: J(b) } }));
+const bloques = (...n: number[]): L[] => n.map((k) => ({ id: `b${k}`, user_id: "u", type: "jour_bloque", created_at: `${J(-30)}T05:00:00Z`, data: { date: J(k) } }));
+/** Douze semaines d'habitude, du dimanche au samedi. */
+const habitude = (semaine: number[], j = 0) => { const l: L[] = []; for (let d = j - 84; d < j; d++) if (semaine[wd(d)]) l.push(sortie(d, semaine[wd(d)])); return l; };
+const CINQ = [14, 8, 9, 0, 9, 0, 10];
+const matin = async (notifications: L[], o: { regle?: number; semaine?: number[]; jours?: number[]; j?: number; profil?: L } = {}) => {
+  const j = o.j ?? 0; horloge(Vraie.parse(`${J(j)}T06:00:00Z`));
+  const c = (await contexte(habitude(o.semaine ?? CINQ, j), o.regle ?? 5, { j, jours: o.jours, notifications, profil: o.profil }))!;
+  return { c, p: buildWeekPlan(c, new Date(`${J(j)}T12:00:00Z`)) };
+};
+const courses = (p: PlanDay[]) => p.filter((d) => COURSE.test(d.type)), dures = (p: PlanDay[]) => p.filter((d) => DURE.test(d.type));
+
+conclure(async () => {
+  await test("le départ : cinq jours bloqués d'affilée au moins, à venir ; les jours où il ne court jamais ne coupent pas", () => {
+    const d = (n: number[], dispo = TOUS) => departAVenir(n.map(J), J(0), dispo), suite = (a: number, n: number) => Array.from({ length: n }, (_, k) => a + k);
+    assert.equal(DEPART_MIN_JOURS, 5); assert.deepEqual(d(suite(3, 5)), { du: J(3), au: J(7) }); assert.equal(d(suite(3, 4)), null, "quatre jours se déplacent dans la semaine");
+    assert.equal(d([]), null); assert.equal(d(suite(0, 8)), null, "déjà parti"); assert.deepEqual(d(suite(13, 5)), { du: J(13), au: J(17) }); assert.equal(d(suite(14, 5)), null, "trop loin");
+    assert.deepEqual(d([0, 2, ...suite(5, 6)]), { du: J(5), au: J(10) }, "un jour bloqué seul n'est pas le départ");
+    assert.deepEqual(d([...suite(0, 5), ...suite(7, 5)]), { du: J(7), au: J(11) }, "parti, puis un second départ");
+    // J+0 est un mardi : samedi et dimanche tombent à J+4 et J+5.
+    assert.deepEqual([wd(4), wd(5)], [6, 0]); assert.deepEqual(d([1, 2, 3, 6, 7], [1, 2, 3, 4, 5]), { du: J(1), au: J(7) }); assert.equal(d([1, 2, 3, 6, 7]), null, "libre le week-end : deux coupures");
+    assert.equal(d([1, 2, 3, 6], [1, 2, 3, 4, 5]), null, "le week-end sans course ne compte pas");
+  });
+
+  await test("suivi matin après matin, le coureur fait avant le départ exactement ce qu'il aurait fait sans partir", async () => {
+    let cas = 0, durs = 0, longues = 0;
+    for (const [regle, semaine, jours] of [[2, [13, 0, 0, 9, 0, 0, 0], TOUS], [3, [14, 0, 9, 0, 9, 0, 0], TOUS], [5, CINQ, TOUS], [4, [0, 9, 9, 0, 9, 13, 0], [1, 2, 3, 4, 5]]] as const)
+      for (const avance of [3, 8]) for (let debut = 0; debut < 7; debut++) {
+        const dep = debut + avance, o = { semaine: [...semaine], jours: [...jours], course: dep + 28, courseKm: debut % 2 ? 10 : 42.2 };
+        const fait = async (notifs: L[]) => (await rejoue(3, regle, avance, debut, () => true, { ...o, notifs })).faits.map((f) => `${J(f.j)} ${f.type} ${f.km}`);
+        const sans = await fait([]), avec = await fait(absence(dep, dep + 7));
+        assert.deepEqual(avec, sans, `${regle} sorties, départ ${J(dep)}, suivi depuis ${J(debut)}`);
+        cas++; durs += sans.filter((x) => DURE.test(x.split(" ")[1])).length; longues += sans.filter((x) => x.includes("Sortie longue")).length;
+      }
+    assert.ok(cas === 56 && durs > 30 && longues > 25, `précondition : ${cas} cas, ${durs} séances dures, ${longues} longues`);
+  });
+
+  await test("jours bloqués un par un, second départ, départ juste après la fenêtre : la même règle", async () => {
+    const nu = await matin([]), jusqua = (p: PlanDay[], n: number) => p.filter((d) => d.date < J(n)).map((d) => [d.date, d.type, d.title, d.detail, d.tags]);
+    for (const [nom, notifs, n] of [["un par un", bloques(4, 5, 6, 7, 8), 4], ["départ à J+8", absence(8, 15), 7], ["départ à J+7", absence(7, 14), 7]] as [string, L[], number][]) {
+      const { p, c } = await matin(notifs); assert.ok(c.avantDepart, nom); assert.deepEqual(jusqua(p, n), jusqua(nu.p, n), nom);
+      assert.ok(p.filter((d) => d.date >= J(n)).every((d) => d.type === "Repos"), nom);
+    }
+    assert.equal(nu.c.avantDepart, undefined); assert.equal((await matin(absence(3, 6))).c.avantDepart, undefined, "quatre jours : la règle de la semaine reste");
+    // Un jour bloqué à part, avant le départ, reste bloqué : seul le départ est ignoré.
+    let seances = 0;
+    for (let k = 1; k <= 4; k++) {
+      if (courses(nu.p).some((d) => d.date === J(k))) seances++;
+      const p = (await matin([...bloques(k), ...absence(6, 13)])).p; assert.ok(p.filter((d) => d.date === J(k)).every((d) => d.type === "Repos"), `J+${k} bloqué : ${p.map((d) => d.type).join(", ")}`);
+    }
+    assert.ok(seances > 0, "aucune séance sur ces jours : le test ne prouve rien");
+    // La lecture sans départ n'en cherche pas un autre à son tour.
+    assert.equal((await matin([...absence(3, 8), ...absence(11, 18)])).c.avantDepart!.ctx.avantDepart, undefined);
+  });
+
+  await test("parti demain pour cinq jours : la séance dure d'aujourd'hui compte encore au retour", async () => {
+    let vus = 0;
+    for (const regle of [3, 4, 5, 6]) for (let j = 0; j < 7; j++) {
+      const { p } = await matin([...absence(j + 1, j + 5)], { regle, j }), nom = `${regle} sorties, ${J(j)} : ${p.map((d) => d.type).join(", ")}`;
+      const jours = new Set(p.map((d) => d.date)); assert.equal(jours.size, 7, nom); assert.deepEqual(p.map((d) => d.date), [...p.map((d) => d.date)].sort(), nom);
+      assert.ok(p.filter((d) => d.date > J(j) && d.date <= J(j + 5)).every((d) => d.type === "Repos"), nom);
+      if (dures(p).some((d) => d.date === J(j))) { vus++; assert.ok(dures(p).length === 1 || regle >= 5, nom); assert.ok(courses(p).length < 2 || dures(p).length < courses(p).length, nom); }
+    }
+    assert.ok(vus > 0, "aucune séance dure la veille d'un départ : le test ne prouve rien");
+  });
+
+  await test("ce que l'écran annonce avant un départ : les kilomètres posés, sans « ajoute un jour »", async () => {
+    // Une sortie réglée, quatre courues : sans départ, le plan dit qu'il manque des kilomètres. La même sortie, veille d'un départ, non.
+    const note = /ajoute un jour/i, o1 = { regle: 1, semaine: [12, 0, 12, 0, 12, 0, 12] }, dit = (p: PlanDay[], r: RegExp) => p.some((d) => r.test(d.why));
+    assert.ok(dit((await matin([], o1)).p, note), "précondition"); const seul = (await matin(absence(6, 13), o1)).p; assert.ok(courses(seul).length && !dit(seul, note));
+    assert.ok(dit((await matin(absence(7, 14), o1)).p, note), "le départ ne coupe pas cette semaine : le constat reste");
+    const vise = /Ta semaine vise/, nu = await matin([]), avec = await matin(absence(5, 12)); assert.ok(dit(nu.p, vise), "précondition");
+    assert.ok(!dit(avec.p, vise)); assert.ok(dit(avec.p, /^Le socle aérobie\. C'est le volume facile/));
+    for (const d of avec.p.filter((x) => x.type === "Endurance")) for (const l of ["en", "de", "es", "pt"] as const) assert.doesNotMatch(d.i18n![l]!.why, /null|\d+ km/, l);
+    const c = avec.c, posés = kmPoses(avec.p, c.easyPace, 10)!;
+    assert.ok(posés > 0); assert.equal(cibleAffichee(avec.p, { targetKm: 999, douleur: false, allureFacile: c.easyPace, kmDure: 10, avantDepart: true }), posés);
+    assert.equal(cibleAffichee(avec.p, { targetKm: 1, douleur: false, allureFacile: c.easyPace, kmDure: 10, avantDepart: true }), posés, "la cible réduite n'abaisse pas ce qui est posé");
+    assert.equal(cibleAffichee(avec.p, { targetKm: 999, douleur: false, allureFacile: c.easyPace, kmDure: 10 }), 999);
+    const auto = readFileSync("src/lib/ai/autoCoach.ts", "utf8").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    assert.match(auto, /avantDepart: !!ctx\.avantDepart && ctx\.avantDepart\.du <= decaleJour\(from, 6\)/);
+  });
+});
