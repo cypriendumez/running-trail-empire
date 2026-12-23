@@ -164,8 +164,9 @@ async function main() {
       // Au tibia (cas « ressenti »), il baisse par choix : l'os peut être en cause, et il revient ensuite.
       assert.ok(max(km.slice(4, 6)) >= ("auRessenti" in cas ? 24 : 30), `le volume fond pendant la douleur (${km})`);
       assert.ok(max(km.slice(8)) >= 52, `le volume ne revient pas (${km})`); assert.ok(max(km) <= 64, `le volume dépasse celui d'avant (${km})`);
-      // Deux kilomètres de marge pour un cas (tibia, 25 km puis 37 au lieu de 35) : les jours fixés, la séance dure du budget ne trouve
-      // pas de place et ses kilomètres vont aux footings, arrondis au demi-kilomètre supérieur.
+      // Deux kilomètres de marge : la distance moyenne d'un footing s'arrondit au kilomètre (6,5 devient 7), et quatre footings posent
+      // alors jusqu'à 2 km de plus que la semaine visée. Mesuré au tibia : 35 km visés (1,4 fois 25), 36,5 posés. La semaine VISÉE, elle,
+      // tient la limite ; l'arrondi vaut pour tous les plans, il n'est pas propre à cette reprise.
       assert.ok(km[6] <= 1.4 * max(km.slice(4, 6)) + 2, `bond au retour (${km})`);
     }
   });
