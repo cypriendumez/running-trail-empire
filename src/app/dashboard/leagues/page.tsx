@@ -15,6 +15,7 @@ import { palierDesSeances, weekBounds, detailDeLaSemaine, cibleDeLaSemaine, scor
 import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { computeStreak, coursesDeLObjectif, jourLocal, decaleJour, type StreakWorkout, type StreakPrescription } from "@/lib/streak/compute";
 import { lecturesEnEchec } from "@/lib/dashboard/lectures";
+import { estCompteDemo } from "@/lib/brand/compteDemo";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
 export const generateMetadata = metadataTitre("ligues");
@@ -152,6 +153,7 @@ export default async function LeaguesPage() {
   // côté coureur). Les noms aussi : `profiles` n'est lisible que pour soi-même, et chaque
   // autre membre s'affichait « Coureur ».
   let leagueMembers: Record<string, unknown>[] = [];
+  const compteDemo = estCompteDemo(user.email);
   let totalMembres = 0;
   let classementEnPanne = Boolean(adhesionRes.error);
   // Le classement se recalcule EN DIRECT avec la formule de la carte (voir `scoresEnDirect`) ;
@@ -513,13 +515,14 @@ export default async function LeaguesPage() {
       palier={palier}
       userId={user.id}
       profile={profile as Record<string, unknown>}
-      myMembership={myMembership as Record<string, unknown> | null}
-      leagueMembers={leagueMembers}
+      myMembership={(compteDemo ? null : myMembership) as Record<string, unknown> | null}
+      leagueMembers={compteDemo ? [] : leagueMembers}
       computedBadges={computedBadges}
       seuils={SEUILS_PALIER}
       bareme={BAREME}
       plafondActions={PLAFOND_ACTIONS}
-      totalMembres={totalMembres}
+      totalMembres={compteDemo ? 0 : totalMembres}
+      compteDemo={compteDemo}
       classementEnPanne={classementEnPanne}
       classementEnDirect={classementEnDirect}
       autoChallenges={autoChallenges}

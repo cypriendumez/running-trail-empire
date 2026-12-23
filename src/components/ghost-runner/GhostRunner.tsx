@@ -13,15 +13,16 @@ import {
   AlertTriangle, X, ShieldCheck, Flag, Check, Lock,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { UserProfile, PerformanceBaseline } from "@/types";
+import type { UserProfile } from "@/types";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { fmtNombre } from "@/lib/i18n/nombres";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { predictRaceSec, type Socle } from "@/lib/running/fitness";
-import { referencesFc, plageFc, cibleEndurance, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
+import { ZONES_FC, cibleGuidee, ecartCible, footingsComptes } from "@/lib/coach/zonesFc";
+import type { ReferencesFc } from "@/lib/coach/fcCible";
 import { GX, GUIDE, GUIDE_TIP, SPEECH_LANG, fillG } from "./ghostI18n";
 import { messageLecture } from "@/lib/watch/intervals";
-import { useOrdinateur, CACHE_SUR_ORDINATEUR } from "@/lib/appareil/ordinateur";
+import { useOrdinateur, CACHE_SUR_ORDINATEUR, SEUL_SUR_ORDINATEUR } from "@/lib/appareil/ordinateur";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import dynamic from "next/dynamic";
@@ -75,12 +76,17 @@ export interface CoachSess {
 
 interface GhostRunnerProps {
   profile: UserProfile | null;
-  /** FC max réellement ENREGISTRÉE sur ses séances. Une mesure passe avant toute
-   *  formule — et avant la baseline, qui n'existe que si l'athlète a fait un test. */
-  fcMaxObservee?: number | null;
-  /** FC moyennes de ses footings réels : la cible d'endurance s'y ajuste vers le bas. */
-  fcFootings?: number[];
-  baseline: PerformanceBaseline | null;
+  /** Ses références cardiaques MESURÉES (`referencesAthlete`) : elles font l'échelle des zones. */
+  refsFc?: ReferencesFc;
+  /** Les mêmes, à la FC max de la SAISON : elles font la récup et l'endurance, comme au coach et à la montre. */
+  refsSaison?: ReferencesFc;
+  /** `false` : une lecture cardiaque est en panne. La cible affichée est dégradée, elle ne part pas à la montre. */
+  cibleFiable?: boolean;
+  /** Coureur que le plan guide À LA SENSATION (`pilotageSensation`) : ni allure, ni zone, ni envoi à la montre.
+   *  `"inconnu"` : son profil est illisible, on ne sait pas ; l'écran n'affiche alors aucune cible non plus. */
+  sensation?: boolean | "inconnu";
+  /** FC moyennes de ses footings réels : la cible d'endurance s'y ajuste vers le bas. `null` = lecture en panne. */
+  fcFootings?: number[] | null;
   /** VMA effective, calculée comme celle du coach (courbe d'allure → efforts réels).
    *  Prime sur la baseline, qui n'est renseignée que si l'athlète a fait un test. */
   effectiveVma?: number | null;
@@ -137,17 +143,10 @@ const PACE_LIBRE_MAX = 15;    // 15:00 /km
 const FC_MIN = 80;
 const FC_MAX = 220;
 
-// Zones de fréquence cardiaque (% de la FC max) — noms traduits au rendu (clés hz.*).
-// ⚠️ LES MÊMES BORNES QUE LES COURS (22/12/2026). Elles valaient 50/60/70/80/90 % : l'écran
-//    annonçait « Z2 127–148 » pendant que les Cours disaient 148–170 et que la voix guidait
-//    vers 156–166. Trois réponses pour une seule question. `tests/crash-22-12.test.ts` compare.
-const HR_ZONES = [
-  { z: 1, lo: 0.60, hi: 0.70 },
-  { z: 2, lo: 0.70, hi: 0.80 },
-  { z: 3, lo: 0.80, hi: 0.87 },
-  { z: 4, lo: 0.87, hi: 0.92 },
-  { z: 5, lo: 0.92, hi: 1.00 },
-];
+// Zones de fréquence cardiaque : l'échelle unique de `lib/coach/zonesFc` (noms traduits au rendu, clés hz.*).
+const HR_ZONES = ZONES_FC;
+/** Rien de mesuré : aucune zone chiffrée, jamais une FC max supposée. */
+const SANS_REFS: ReferencesFc = { max: null, repos: null, seuil: null, source: "aucune" };
 
 /**
  * Comment NOMMER la source quand aucune montre ne peut recevoir.
@@ -161,7 +160,7 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcMaxObservee = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
+export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, sensation = false, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
@@ -292,7 +291,10 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   const [sportVoulu, setSportVoulu] = useState<SportEnregistre>("course");
   useEffect(() => { try { setSportVoulu(sportEnregistre(localStorage.getItem(CLE_SPORT))); } catch { /* stockage refusé */ } }, []);
   const sport: SportEnregistre = ordinateur === true ? "course" : sportVoulu;
-  const profilSport = PROFILS_SPORT[sport];
+  // ⚠️ À LA SENSATION : comme un sport sans objectif (« on part, on mesure »). Ses allures viendraient d'une VMA
+  // d'avant, sa FC est faussée : le plan n'en donne pas, cet écran non plus (23/12/2026).
+  const profilBase = PROFILS_SPORT[sport];
+  const profilSport = sensation ? { ...profilBase, objectif: false } : profilBase;
   /** Figé au départ, comme `libreRef`. */
   const sportRef = useRef<SportEnregistre>("course");
   const choisirSport = (s: SportEnregistre) => {
@@ -434,6 +436,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // Charge une séance prescrite par le coach dans le pacer (allure OU fréquence cardiaque),
   // pour pouvoir la faire SANS montre, guidé à la voix.
   const applyCoachSession = (s: CoachSess) => {
+    if (sensation) return; // rien à charger : sa séance se court à la sensation
     if (!profilSport.objectif) choisirSport("course"); // une séance du plan se court
     const text = `${s.title} ${s.detail} ${(s.tags || []).join(" ")}`.toLowerCase();
     const vmaLoc = vmaEff;
@@ -973,12 +976,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
 
   // ── Séance FC guidée EN DIRECT (durée + zone cible) — annonces vocales, capteur optionnel ──
   /** La fenêtre cardiaque RÉELLEMENT guidée pour une zone : l'écran et la voix lisent la même. */
-  const cibleDeZone = (zone: number) => {
-    const intensite = (["recup", "endurance", "tempo", "seuil", "vma"] as const)[Math.min(4, Math.max(0, zone - 1))];
-    // L'endurance suit ce que l'athlète fait VRAIMENT quand il court plus facile que
-    // la théorie — jamais l'inverse, sinon on validerait des footings trop rapides.
-    return intensite === "endurance" ? cibleEndurance(refsFc, fcFootings) : plageFc(intensite, refsFc);
-  };
+  const cibleDeZone = (zone: number) => cibleGuidee(zone, refsFc, fcFootings ?? [], refsSaison);
 
   function startHrSession() {
     if (intervalRef.current !== null) return;
@@ -1161,7 +1159,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       // de la veille, donc affiché comme déjà passé.
       const today = jourCivil(new Date(), fuseau); // défi perso = pour aujourd'hui
       const payload = targetMode === "hr"
-        ? { targetType: "hr", durationMin, hrZone, date: today, name: tg("name.hr", { z: zn(hrZone), m: durationMin }) }
+        ? { targetType: "hr", durationMin, hrZone, ...(cibleFiable && cibleFc ? { fcLo: cibleFc.lo, fcHi: cibleFc.hi } : {}), date: today, name: tg("name.hr", { z: zn(hrZone), m: durationMin }) }
         : { targetType: "pace", distanceKm: distance, targetSeconds: targetTime, elevationM: elevation, date: today, name: tg("name.pace", { d: distance, t: formatTime(targetTime) }) };
       const res = await fetch("/api/watch/push", {
         method: "POST",
@@ -1173,11 +1171,16 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
       // montre, selon la marque réelle (`marque`, renvoyée par la route), dans sa langue.
       if (j.ok) {
         const m = typeof j.marque === "string" ? j.marque : null;
-        const ou = m === "Garmin" ? d["w.ou.garmin"] : m === "Coros" ? d["w.ou.coros"] : m ? tg("w.ou.autre", { m }) : d["w.ou.aucune"];
+        const lieu = m === "Garmin" ? d["w.ou.garmin"] : m === "Coros" ? d["w.ou.coros"] : m ? tg("w.ou.autre", { m }) : d["w.ou.aucune"];
+        // La montre n'a pas reçu NOS battements : le dire, avec la vraie raison, dans le même message (un second
+        // toast passerait derrière celui-ci).
+        const ou = j.cible !== "zone" ? lieu
+          : `${lieu} ${tg(j.raison === "reglage" ? "w.zoneReglage" : j.raison === "lecture" ? "w.zoneLecture" : !cibleFiable ? "w.zonePanne" : "w.zoneSans", { z: hrZone })}`;
         // Court et dit comme on le dirait (Cyprien, 27/11/2026 : « ça fait trop IA ») : la
         // marque dans le titre, UNE ligne pour savoir où la trouver — ni émoji, ni majuscules.
         toast.success(m ? tg("w.envoye", { m }) : d["w.envoyeSans"], { description: ou, duration: 8000 });
       }
+      else if (j.sensation) toast.info(d["sensation.montre"], { duration: 8000 });
       else if (j.needsSetup) toast.error(erreurServeur(j.message, lang, d["t.watchSetup"]), { duration: 5000 });
       else toast.error(erreurServeur(j.error, lang, d["t.watchErr"]));
     } catch {
@@ -1396,21 +1399,6 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   const tempsPreditIci = vma != null && distance > 0 ? predictRaceSec(vma, distance, socle) : 0;
   /** Le temps prédit, si l'objectif réglé est plus rapide que lui (1 % de marge) ; sinon 0. */
   const tropRapide = targetMode === "pace" && !libre && tempsPreditIci > 0 && targetTime < tempsPreditIci * 0.99 ? Math.round(tempsPreditIci) : 0;
-  // ⚠️ C'ÉTAIT `baseline?.max_hr ?? 190`. La table `performance_baselines` n'est
-  // renseignée que si l'athlète a passé un test : chez la plupart, elle est VIDE, et
-  // toutes les zones se calculaient donc sur un 190 générique. Sur un compte réel
-  // (FC max mesurée 212, repos 63, seuil 192), les cibles étaient décalées de ~20 bpm
-  // vers le bas — l'athlète courait trop facile en croyant suivre la consigne.
-  const gm = (profile as unknown as { garmin_metrics?: { lthr?: number; restingHR?: number; maxHR?: number } } | null)?.garmin_metrics;
-  const refsFc = referencesFc({
-    // LA MÊME FC MAX que le coach, Jour J et le bilan (`maxDeReference`, 12/11/2026) : le test,
-    // sinon celle déclarée à l'inscription, sinon celle de la montre — et plus jamais l'âge.
-    maxDeclaree: maxDeReference(baseline?.max_hr ?? (profile as unknown as { max_hr?: number } | null)?.max_hr, gm?.maxHR),
-    maxObservee: fcMaxObservee,
-    repos: (profile as unknown as { resting_hr?: number } | null)?.resting_hr ?? gm?.restingHR,
-    // 12/11/2026 : la MÊME source de seuil que le coach (test, puis montre).
-    seuil: seuilMesure((baseline as unknown as { lt_hr?: number } | null)?.lt_hr, gm?.lthr),
-  });
   // ⚠️ PLUS DE 190 INVENTÉ (07/11/2026). `refsFc.max ?? 190` affichait des zones en bpm
   // calculées sur une FC max que personne n'a mesurée — exactement la valeur par défaut
   // présentée comme une mesure que la règle du projet interdit. Sans FC max (ni mesurée, ni
@@ -1420,6 +1408,12 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // La cible AFFICHÉE est celle que la voix fait tenir, pas la largeur de la zone (22/12/2026).
   const cibleFc = cibleDeZone(hrZone);
   const cibleTexte = cibleFc ? `${cibleFc.lo}–${cibleFc.hi}` : "—";
+  // Quand elle sort de la zone affichée au-dessus, l'écran dit pourquoi (23/12/2026).
+  const ecart = ecartCible(hrZone, refsFc, cibleFc, refsSaison);
+  const ecartTexte = ecart ? tg(`ecart.${ecart}`, { n: Math.round((ecart === "seuil" ? refsFc.seuil : ecart === "saison" ? refsSaison.max : refsFc.repos) ?? 0), m: Math.round(refsFc.max ?? 0) }) : null;
+  // Faute de footings récents, la cible vient de la théorie : on le dit (jamais sur une lecture en panne).
+  const comptes = hrZone === 2 && cibleFiable && fcFootings ? footingsComptes(refsSaison, fcFootings) : null;
+  const theorieTexte = comptes ? tg("cible.theorie", { n: comptes.n, p: comptes.sous }) : null;
   const bpmZone = (z: { lo: number; hi: number }) => (maxHr != null ? `${Math.round(maxHr * z.lo)}–${Math.round(maxHr * z.hi)}` : "—");
   // Zones d'allure = bandes de %VMA → fourchette d'allure (rapide → lent) + icône/teinte.
   const zoneBands = [
@@ -2135,7 +2129,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                 chaîne du coach (lib/intervals/syncAndCoach) pousse DÉJÀ ces séances sur la
                 montre d'un athlète relié à intervals.icu (sans montre reliée, l'envoi d'ici
                 échouait de toute façon). Elles restent lisibles dans le Calendrier. */}
-            {ordinateur !== true && coachSessions.length > 0 && (
+            {ordinateur !== true && !sensation && coachSessions.length > 0 && (
               <div className={`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 ${CACHE_SUR_ORDINATEUR}`}>
                 <div className="flex items-center gap-2">
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600/10"><ClipboardList className="h-4 w-4 text-emerald-700" /></span>
@@ -2172,7 +2166,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             {/* Ce que fait l'écran, dit d'abord (06/12/2026) : on arrivait au milieu de chiffres. */}
             <div className="mb-4">
               <h1 className="text-xl font-semibold text-zinc-900">{d["pg.titre"]}</h1>
-              <p className="mt-0.5 text-sm text-zinc-500">{profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>
+              <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? <><span className={CACHE_SUR_ORDINATEUR}>{d["sensation.sans"]}</span><span className={SEUL_SUR_ORDINATEUR}>{d["sensation.ordi"]}</span></> : profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>
             </div>
 
             {/* Choix de la cible : allure ou fréquence cardiaque */}
@@ -2434,6 +2428,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                       </button>
                     ))}
                   </div>
+                  {(ecartTexte || theorieTexte) && (
+                    <p className="mt-3 text-xs leading-relaxed text-zinc-600">
+                      <span className="font-semibold tabular-nums text-zinc-900">{d["sm.target"]} {cibleTexte} bpm.</span> {ecartTexte} {theorieTexte}
+                    </p>
+                  )}
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : (ordinateur ? d["hr.maxInconnueOrdi"] : d["hr.maxInconnue"])}</p>
                     {ordinateur === true ? null : hrSensor === "on" ? (
@@ -2456,25 +2455,25 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             {/* Summary — bandeau émeraude (langage du dashboard) */}
             <div className="relative overflow-hidden rounded-2xl p-5 text-white shadow-[0_1px_2px_rgba(0,0,0,0.06)] flex flex-wrap items-center justify-between gap-4 mb-6" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
               {!profilSport.objectif ? (
-                <div className="text-2xl font-semibold">{d[`sport.${sport}`]}</div>
+                <div className="whitespace-nowrap text-2xl font-semibold">{d[`sport.${sport}`]}</div>
               ) : libre ? (
-                <div className="flex items-center gap-6 sm:gap-8">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:gap-x-8">
                   {targetMode === "pace"
-                    ? <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.pace"]}</div><div className="text-2xl font-semibold">{formatPace(paceLibre)} /km</div></div>
-                    : <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.target"]}</div><div className="text-2xl font-semibold tabular-nums">{Math.min(fcLo, fcHi)}–{Math.max(fcLo, fcHi)} bpm</div></div>}
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{targetMode === "pace" ? d["lb.dist"] : d["lb.dur"]}</div><div className="text-2xl font-semibold">{d["libre.valeur"]}</div></div>
+                    ? <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.pace"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{formatPace(paceLibre)} /km</div></div>
+                    : <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.target"]}</div><div className="whitespace-nowrap text-2xl font-semibold tabular-nums">{Math.min(fcLo, fcHi)}–{Math.max(fcLo, fcHi)} bpm</div></div>}
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{targetMode === "pace" ? d["lb.dist"] : d["lb.dur"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{d["libre.valeur"]}</div></div>
                 </div>
               ) : targetMode === "pace" ? (
-                <div className="flex items-center gap-6 sm:gap-8">
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.pace"]}</div><div className="text-2xl font-semibold">{formatPace(targetPace)} /km</div></div>
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.dist"]}</div><div className="text-2xl font-semibold">{distance} km</div></div>
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.goal"]}</div><div className="text-2xl font-semibold">{formatTime(targetTime)}</div></div>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:gap-x-8">
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.pace"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{formatPace(targetPace)} /km</div></div>
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.dist"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{distance} km</div></div>
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.goal"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{formatTime(targetTime)}</div></div>
                 </div>
               ) : (
-                <div className="flex items-center gap-6 sm:gap-8">
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.dur"]}</div><div className="text-2xl font-semibold">{durationMin} min</div></div>
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.hrZone"]}</div><div className="text-2xl font-semibold">{zn(hrZone)}</div></div>
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.target"]}</div><div className="text-2xl font-semibold tabular-nums">{cibleTexte}</div></div>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:gap-x-8">
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.dur"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{durationMin} min</div></div>
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.hrZone"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{zn(hrZone)}</div></div>
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.target"]}</div><div className="whitespace-nowrap text-2xl font-semibold tabular-nums">{cibleTexte}</div></div>
                 </div>
               )}
               <div className="flex items-center gap-3">
@@ -2514,8 +2513,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
               </div>
             </div>
 
-            {/* Montre : voyant d'état toujours visible, mode d'emploi replié (accordéon) */}
-            <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+            {/* Montre : voyant d'état toujours visible, mode d'emploi replié (accordéon).
+                Pas à la sensation : il dit de régler une allure et de l'envoyer, ce que cet écran ne propose plus. */}
+            {!sensation && <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
               <button
                 onClick={() => setShowGuide((v) => !v)}
                 className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-zinc-50"
@@ -2570,7 +2570,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                   </motion.div>
                 )}
               </AnimatePresence>
-            </div>
+            </div>}
           </motion.div>
         )}
 

@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { EMAIL_DEMO } from "@/lib/brand/compteDemo";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { bloqueEntre } from "./blocages";
 import type { EtatSuivi } from "./confidentialite";
 import type { ProfilVu } from "@/components/social/ProfilAthlete";
@@ -16,10 +18,17 @@ import type { ProfilVu } from "@/components/social/ProfilAthlete";
  * inscrit, une liste « complète » ressemble à une liste juste.
  */
 export async function athletesMasques(admin: SupabaseClient): Promise<Set<string>> {
-  const { data, error } = await admin.from("notifications").select("user_id, data").eq("type", "user_settings");
+  const [{ data, error }, demo] = await Promise.all([
+    admin.from("notifications").select("user_id, data").eq("type", "user_settings"),
+    // Le compte de démonstration (examinateur d'Apple) n'est pas un coureur : toujours masqué (23/12/2026).
+    // Lecture en échec : on n'en fait pas une panne de l'annuaire, aucune donnée réelle n'est exposée.
+    admin.from("profiles").select("id").eq("email", EMAIL_DEMO),
+  ]);
   // Une lecture en échec ne doit pas EXPOSER : on masque tout le monde plutôt que personne.
   if (error) return new Set(["*"]);
   const masques = new Set<string>();
+  if (demo.error) await journaliserEchecUneFois(admin, { source: "compte-demo", message: `compte démo non masqué, lecture en échec : ${causeStable(demo.error)}` });
+  else for (const p of (demo.data ?? []) as { id?: string }[]) if (p.id) masques.add(p.id);
   for (const row of data ?? []) {
     const settings = (row as { data?: Record<string, unknown> }).data ?? {};
     if (settings.communityVisible === false) masques.add(String((row as { user_id: string }).user_id));

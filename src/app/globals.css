@@ -56,6 +56,8 @@
     scrollbar-width: thin;
     scrollbar-color: theme("colors.zinc.400") transparent;
   }
+  /* Un texte d'aide trop long finit par « … », pas par une lettre coupée (téléphone, 23/12/2026). */
+  input:placeholder-shown { text-overflow: ellipsis; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { @apply bg-transparent; }
   /* La bordure transparente + `background-clip` amincissent le pouce sans réduire

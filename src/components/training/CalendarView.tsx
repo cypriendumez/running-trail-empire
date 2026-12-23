@@ -12,8 +12,9 @@ import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { jourLocal } from "@/lib/streak/compute";
 import { cleRealisme, realismeMasque as estMasque } from "@/lib/coach/realismeCle";
 import { afficherHeure } from "@/lib/races/heure";
-import { extractBody, minutesAutour, premierePhrase, semainePasEcrite } from "@/lib/calendar/texte";
+import { corpsDitSonEchauffement, extractBody, minutesAutour, premierePhrase, semainePasEcrite } from "@/lib/calendar/texte";
 import { libelleType } from "@/lib/ai/planI18n";
+import type { Lang } from "@/lib/i18n/translations";
 import { BandeauAbsences, FormAbsence } from "@/components/training/Absences";
 import { ABSENCE_T } from "@/components/training/absencesI18n";
 import { absencesDe, type Absence } from "@/lib/coach/absences";
@@ -121,7 +122,10 @@ function sessionDetail(type: string, detail: string): SessionDetail | null {
   if (!raw) return null;
   const cat = categoryOf(type);
   if (cat === "rest" || cat === "renfo") return { mode: "plain", text: raw };  // pas une course continue
-  return { mode: "wrapped", body: extractBody(raw) };
+  const body = extractBody(raw);
+  // Le texte dit lui-même comment s'échauffer (jour de course, test VMA) : il s'affiche seul, sans les minutes du profil.
+  if (corpsDitSonEchauffement(body)) return { mode: "plain", text: raw };
+  return { mode: "wrapped", body };
 }
 
 /** Une seule référence : un `[]` par défaut, neuf à chaque rendu, relancerait la resynchronisation sans fin. */
@@ -931,11 +935,11 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
         <div>
           {/* La ligne actionnable, visible repliée COMME dépliée : c'est la réponse à
               « qu'est-ce que je fais cette semaine ? ». */}
-          {quality.length > 0 && !noQuality && !easedQuality && (
+          {/* Sans séance de qualité posée, le volume et la sortie longue restent dits : ils ne dépendent pas d'elle. */}
+          {!noQuality && !easedQuality && (quality.length > 0 || Boolean(state.targetKm) || Boolean(state.longRunKm)) && (
             <span className={`mt-1.5 block text-sm ${tone.body}`}>
-              <span className="font-semibold">{t("cal.why.plannedQuality")} :</span> {quality.join(" + ")}
-              {state.targetKm ? ` · ${t("cal.why.volume")} ~${state.targetKm} km` : ""}
-              {state.longRunKm ? ` · ${t("cal.why.longRun")} ~${state.longRunKm} km` : ""}
+              {quality.length > 0 && <><span className="font-semibold">{t("cal.why.plannedQuality")} :</span> {quality.map((q) => libelleType(q, lang as Lang)).join(" + ")}</>}
+              {[state.targetKm ? `${t("cal.why.volume")} ~${state.targetKm} km` : "", state.longRunKm ? `${t("cal.why.longRun")} ~${state.longRunKm} km` : ""].filter(Boolean).map((x, i) => (quality.length > 0 || i > 0 ? ` · ${x}` : x)).join("")}
             </span>
           )}
           {(noQuality || easedQuality) && (
@@ -1033,7 +1037,7 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
       {warnings.length > 0 && !realismeCache && (
         <div className="mt-3 rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-3">
         <details className="group">
-          <summary className="cursor-pointer list-none">
+          <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <span className="flex items-center gap-1.5 text-xs font-medium text-red-700">
               <Flag className="h-3.5 w-3.5" /> {t("cal.why.realism")}
               <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />

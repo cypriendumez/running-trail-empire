@@ -188,8 +188,8 @@ test("le Ghost Runner n'utilise plus une FC max générique", () => {
   const src = codeOf("src/components/ghost-runner/GhostRunner.tsx");
   assert.doesNotMatch(src, /baseline\?\.max_hr \?\? 190/,
     "le 190 par défaut est revenu : les zones d'un athlète sans test seraient fausses");
-  assert.match(src, /referencesFc\(\{/, "les références mesurées ne sont plus lues");
-  assert.match(src, /plageFc\(intensite, refsFc\)/, "la cible n'est plus calculée");
+  assert.match(codeOf("src/app/dashboard/ghost-runner/page.tsx"), /referencesAthlete\(/, "les références mesurées ne sont plus lues");
+  assert.match(src, /cibleGuidee\(zone, refsFc, fcFootings \?\? \[\], refsSaison\)/, "la cible n'est plus calculée");
   // …et elle doit PILOTER les bornes : calculer la cible sans s'en servir ne change rien.
   // ⚠️ DEPUIS LA COURSE LIBRE (23/09/2026), la fourchette choisie par l'athlète passe
   // DEVANT la cible calculée — mais seulement en libre. Hors libre, c'est toujours la
@@ -285,14 +285,13 @@ test("les valeurs impossibles sont écartées avant tout calcul", () => {
 
 test("seule l'ENDURANCE s'ajuste — pas le seuil ni la VMA", () => {
   const src = codeOf("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(src, /intensite === "endurance" \? cibleEndurance\(refsFc, fcFootings\) : plageFc\(intensite, refsFc\)/,
-    "l'ajustement déborde sur des zones définies par une MESURE, pas par une habitude");
+  assert.match(src, /const cibleDeZone = \(zone: number\) => cibleGuidee\(zone, refsFc, fcFootings \?\? \[\], refsSaison\);/, "Enregistrer calcule de nouveau sa cible à sa façon");
+  assert.doesNotMatch(src, /\b(cibleEndurance|plageFc)\(/, "une deuxième formule de cible est revenue dans l'écran");
   const page = codeOf("src/app/dashboard/ghost-runner/page.tsx");
-  // Les imports intervals.icu étiquettent presque tout en « easy » : croire l'étiquette
-  // rendrait le tri inutile, il faut RECLASSER.
-  // 12/11/2026 : reclassées avec la FC max COMMUNE (déclarée, pic des 6 mois, seuil), pas le seul pic.
-  assert.match(page, /classifyRun\(w, fcMaxCommune\)/, "les séances ne sont plus reclassées avant le tri");
-  assert.match(page, /fcFootings=\{fcFootings\}/, "les footings réels ne sont plus transmis");
+  // 23/12/2026 : LA lecture du coach et de la montre (course, 60 jours), pas un tri à part qui comptait le vélo.
+  assert.match(page, /lireFootingsFc\(supabase, user!\.id\)/, "Enregistrer lit de nouveau ses footings à sa façon");
+  assert.match(page, /const fcFootings = fcDesFootings\(/, "Enregistrer trie de nouveau ses footings à sa façon");
+  assert.match(page, /fcFootings=\{eRecentes \? null : fcFootings\}/, "les footings réels ne sont plus transmis");
 });
 
 console.log("\nLE VOLUME DE RÉFÉRENCE — « robuste » doit vouloir dire STABLE");

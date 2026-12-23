@@ -86,6 +86,24 @@ export function referencesFc(e: {
 }
 
 /**
+ * Les références d'un athlète, lues dans SES lignes de base — pour la montre (`ciblesFcPour`) et Enregistrer.
+ * Le test d'abord, puis le profil, puis la montre. Enregistrer sautait la FC de repos du TEST : sa cible
+ * s'écartait de celle du coach (23/12/2026). Même ordre que `coachContext`.
+ */
+export function referencesAthlete(profil: unknown, test: unknown, picObserve: unknown): ReferencesFc {
+  const n = (v: unknown): number | null => { const x = Number(v); return v != null && v !== "" && Number.isFinite(x) && x > 0 ? x : null; };
+  const p = (profil ?? null) as Record<string, unknown> | null, b = (test ?? null) as Record<string, unknown> | null;
+  const garmin = (p?.garmin_metrics ?? null) as Record<string, unknown> | null;
+  return referencesFc({
+    maxDeclaree: maxDeReference(n(b?.max_hr) ?? n(p?.max_hr), garmin?.maxHR),
+    maxObservee: n(picObserve),
+    repos: n(b?.resting_hr) ?? n(p?.resting_hr) ?? n(garmin?.restingHR),
+    // 12/11/2026 : la MÊME source de seuil que le coach (test, puis montre).
+    seuil: seuilMesure(b?.lt_hr, garmin?.lthr),
+  });
+}
+
+/**
  * LA FC MAX CONNUE — UNE seule définition pour le coach (classement des séances, VMA estimée,
  * zones, discipline des footings), Jour J, le bilan de la semaine, le Ghost Runner et la montre.
  * Avant le 12/11/2026, quatre chaînes : déclarée/observée > 150/âge (coach), observée > 120
@@ -302,6 +320,22 @@ export function avecFcMaxMontre(cibles: CiblesFc | null, maxMontre: number | nul
   // alors ses zones plutôt qu'envoyer un pourcentage impossible.
   if (Math.max(cibles.endurance.hi, cibles.recup.hi) > maxMontre) return null;
   return { ...cibles, maxMontre };
+}
+
+/** Une fenêtre reçue d'un écran, si elle tient debout : entiers humains, 4 à 20 battements de large. Sinon `null`. */
+export function fenetreValide(lo: unknown, hi: unknown): PlageFc | null {
+  if (typeof lo !== "number" || typeof hi !== "number" || !Number.isInteger(lo) || !Number.isInteger(hi)) return null;
+  return lo >= 35 && hi <= 240 && hi - lo >= 4 && hi - lo <= 20 ? { lo, hi } : null;
+}
+
+/**
+ * L'étape d'une séance cardiaque d'Enregistrer : LA fenêtre affichée, en % de la FC max de la montre. « Z2 HR »
+ * envoyait la zone d'intervals.icu, large d'une vingtaine de battements et calée ailleurs (23/12/2026).
+ * `enBattements` faux : sans FC max réglée là-bas, ou plus basse que la cible, la montre garde SA zone (et l'écran le dit).
+ */
+export function etapeCardio(minutes: number, zone: number, fenetre: PlageFc | null, maxMontre: number | null): { etape: string; enBattements: boolean } {
+  const ok = fenetre != null && maxMontre != null && Number.isFinite(maxMontre) && maxMontre > 100 && fenetre.hi <= maxMontre;
+  return { etape: `- ${minutes}m ${ok ? plageEnPctMax(fenetre, maxMontre) : `Z${zone} HR`}`, enBattements: ok };
 }
 
 /** Une plage en battements, écrite en % de la FC max de la montre, au dixième (≈ 0,2 bpm). */
