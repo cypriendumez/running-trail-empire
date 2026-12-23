@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { formatDateCivile } from "@/lib/time/fuseau";
 import { ageEntier, estMajeur } from "@/lib/legal/age";
+import { ZONES_FC, bornesZone } from "@/lib/coach/zonesFc";
 import { TestLactateCard } from "@/components/profile/TestLactateCard";
 import { erreurServeur, messageApi } from "@/lib/i18n/erreurServeur";
 
@@ -355,13 +356,18 @@ interface Shoe {
 
 // ── HR Zone calculator ────────────────────────────────────────────────────────
 function calcZones(maxHr: number, tr: Tr) {
-  return [
-    { z: "Z1", name: tr("zone.z1"), min: Math.round(maxHr * 0.50), max: Math.round(maxHr * 0.60), color: "bg-blue-400", textColor: "text-blue-700", desc: tr("zone.z1d") },
-    { z: "Z2", name: tr("zone.z2"), min: Math.round(maxHr * 0.60), max: Math.round(maxHr * 0.70), color: "bg-green-400", textColor: "text-green-700", desc: tr("zone.z2d") },
-    { z: "Z3", name: tr("zone.z3"), min: Math.round(maxHr * 0.70), max: Math.round(maxHr * 0.80), color: "bg-yellow-400", textColor: "text-yellow-700", desc: tr("zone.z3d") },
-    { z: "Z4", name: tr("zone.z4"), min: Math.round(maxHr * 0.80), max: Math.round(maxHr * 0.90), color: "bg-orange-500", textColor: "text-orange-700", desc: tr("zone.z4d") },
-    { z: "Z5", name: tr("zone.z5"), min: Math.round(maxHr * 0.90), max: maxHr, color: "bg-red-500", textColor: "text-red-700", desc: tr("zone.z5d") },
+  const teintes = [
+    { color: "bg-blue-400", textColor: "text-blue-700" },
+    { color: "bg-green-400", textColor: "text-green-700" },
+    { color: "bg-yellow-400", textColor: "text-yellow-700" },
+    { color: "bg-orange-500", textColor: "text-orange-700" },
+    { color: "bg-red-500", textColor: "text-red-700" },
   ];
+  // La même échelle que les Cours et Enregistrer (`lib/coach/zonesFc`).
+  return ZONES_FC.map(({ z }, i) => {
+    const b = bornesZone(z, maxHr);
+    return { z: `Z${z}`, name: tr(`zone.z${z}`), min: b.lo, max: b.hi, ...teintes[i], desc: tr(`zone.z${z}d`) };
+  });
 }
 
 // Le nom de chaque onglet dans l'adresse (`?onglet=`) : « garage » et « abonnement » sont ceux

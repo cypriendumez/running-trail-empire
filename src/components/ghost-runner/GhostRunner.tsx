@@ -18,6 +18,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { fmtNombre } from "@/lib/i18n/nombres";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { predictRaceSec, type Socle } from "@/lib/running/fitness";
+import { ZONES_FC, ecartCible } from "@/lib/coach/zonesFc";
 import { referencesFc, plageFc, cibleEndurance, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
 import { GX, GUIDE, GUIDE_TIP, SPEECH_LANG, fillG } from "./ghostI18n";
 import { messageLecture } from "@/lib/watch/intervals";
@@ -137,17 +138,8 @@ const PACE_LIBRE_MAX = 15;    // 15:00 /km
 const FC_MIN = 80;
 const FC_MAX = 220;
 
-// Zones de fréquence cardiaque (% de la FC max) — noms traduits au rendu (clés hz.*).
-// ⚠️ LES MÊMES BORNES QUE LES COURS (22/12/2026). Elles valaient 50/60/70/80/90 % : l'écran
-//    annonçait « Z2 127–148 » pendant que les Cours disaient 148–170 et que la voix guidait
-//    vers 156–166. Trois réponses pour une seule question. `tests/crash-22-12.test.ts` compare.
-const HR_ZONES = [
-  { z: 1, lo: 0.60, hi: 0.70 },
-  { z: 2, lo: 0.70, hi: 0.80 },
-  { z: 3, lo: 0.80, hi: 0.87 },
-  { z: 4, lo: 0.87, hi: 0.92 },
-  { z: 5, lo: 0.92, hi: 1.00 },
-];
+// Zones de fréquence cardiaque : l'échelle unique de `lib/coach/zonesFc` (noms traduits au rendu, clés hz.*).
+const HR_ZONES = ZONES_FC;
 
 /**
  * Comment NOMMER la source quand aucune montre ne peut recevoir.
@@ -1420,6 +1412,9 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
   // La cible AFFICHÉE est celle que la voix fait tenir, pas la largeur de la zone (22/12/2026).
   const cibleFc = cibleDeZone(hrZone);
   const cibleTexte = cibleFc ? `${cibleFc.lo}–${cibleFc.hi}` : "—";
+  // Quand elle sort de la zone affichée au-dessus, l'écran dit pourquoi (23/12/2026).
+  const ecart = ecartCible(hrZone, refsFc, cibleFc);
+  const ecartTexte = ecart ? tg(`ecart.${ecart}`, { n: Math.round((ecart === "seuil" ? refsFc.seuil : refsFc.repos) ?? 0) }) : null;
   const bpmZone = (z: { lo: number; hi: number }) => (maxHr != null ? `${Math.round(maxHr * z.lo)}–${Math.round(maxHr * z.hi)}` : "—");
   // Zones d'allure = bandes de %VMA → fourchette d'allure (rapide → lent) + icône/teinte.
   const zoneBands = [
@@ -2434,6 +2429,11 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
                       </button>
                     ))}
                   </div>
+                  {ecartTexte && (
+                    <p className="mt-3 text-xs leading-relaxed text-zinc-600">
+                      <span className="font-semibold tabular-nums text-zinc-900">{d["sm.target"]} {cibleTexte} bpm.</span> {ecartTexte}
+                    </p>
+                  )}
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] text-zinc-400">{maxHr != null ? tg("hr.max", { n: Math.round(maxHr) }) : (ordinateur ? d["hr.maxInconnueOrdi"] : d["hr.maxInconnue"])}</p>
                     {ordinateur === true ? null : hrSensor === "on" ? (
@@ -2456,25 +2456,25 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
             {/* Summary — bandeau émeraude (langage du dashboard) */}
             <div className="relative overflow-hidden rounded-2xl p-5 text-white shadow-[0_1px_2px_rgba(0,0,0,0.06)] flex flex-wrap items-center justify-between gap-4 mb-6" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
               {!profilSport.objectif ? (
-                <div className="text-2xl font-semibold">{d[`sport.${sport}`]}</div>
+                <div className="whitespace-nowrap text-2xl font-semibold">{d[`sport.${sport}`]}</div>
               ) : libre ? (
-                <div className="flex items-center gap-6 sm:gap-8">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:gap-x-8">
                   {targetMode === "pace"
-                    ? <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.pace"]}</div><div className="text-2xl font-semibold">{formatPace(paceLibre)} /km</div></div>
-                    : <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.target"]}</div><div className="text-2xl font-semibold tabular-nums">{Math.min(fcLo, fcHi)}–{Math.max(fcLo, fcHi)} bpm</div></div>}
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{targetMode === "pace" ? d["lb.dist"] : d["lb.dur"]}</div><div className="text-2xl font-semibold">{d["libre.valeur"]}</div></div>
+                    ? <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.pace"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{formatPace(paceLibre)} /km</div></div>
+                    : <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.target"]}</div><div className="whitespace-nowrap text-2xl font-semibold tabular-nums">{Math.min(fcLo, fcHi)}–{Math.max(fcLo, fcHi)} bpm</div></div>}
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{targetMode === "pace" ? d["lb.dist"] : d["lb.dur"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{d["libre.valeur"]}</div></div>
                 </div>
               ) : targetMode === "pace" ? (
-                <div className="flex items-center gap-6 sm:gap-8">
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.pace"]}</div><div className="text-2xl font-semibold">{formatPace(targetPace)} /km</div></div>
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.dist"]}</div><div className="text-2xl font-semibold">{distance} km</div></div>
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.goal"]}</div><div className="text-2xl font-semibold">{formatTime(targetTime)}</div></div>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:gap-x-8">
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.pace"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{formatPace(targetPace)} /km</div></div>
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.dist"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{distance} km</div></div>
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.goal"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{formatTime(targetTime)}</div></div>
                 </div>
               ) : (
-                <div className="flex items-center gap-6 sm:gap-8">
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.dur"]}</div><div className="text-2xl font-semibold">{durationMin} min</div></div>
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.hrZone"]}</div><div className="text-2xl font-semibold">{zn(hrZone)}</div></div>
-                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.target"]}</div><div className="text-2xl font-semibold tabular-nums">{cibleTexte}</div></div>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:gap-x-8">
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["lb.dur"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{durationMin} min</div></div>
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.hrZone"]}</div><div className="whitespace-nowrap text-2xl font-semibold">{zn(hrZone)}</div></div>
+                  <div><div className="text-emerald-100/80 text-sm mb-1">{d["sm.target"]}</div><div className="whitespace-nowrap text-2xl font-semibold tabular-nums">{cibleTexte}</div></div>
                 </div>
               )}
               <div className="flex items-center gap-3">

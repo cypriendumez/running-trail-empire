@@ -195,6 +195,8 @@ void (async () => {
   await test("les messages existent dans les cinq langues, et la politique ne nomme Cloudflare qu'avec la clé", () => {
     for (const lg of ["fr", "en", "de", "es", "pt"] as const) {
       const c = AUTH[lg].captcha;
+      // Un refus prépare déjà une nouvelle vérification : réessayer D'ABORD, recharger efface le formulaire (23/12/2026).
+      assert.match(c.refuse, /^[^.]+\. (Réessaie|Try again|Versuche es|Vuelve a|Tenta de)/, `${lg} : le refus conseille de recharger avant de réessayer`);
       assert.ok(c?.attente && c?.cocher && c?.refuse && c?.indisponible && c?.delai && (lg === "fr" || (c.refuse !== AUTH.fr.captcha.refuse && c.indisponible !== AUTH.fr.captcha.indisponible && c.delai !== AUTH.fr.captcha.delai)), `${lg} : messages CAPTCHA absents ou non traduits`);
       assert.doesNotMatch(c.attente, /réessaie|try again|erneut|vuelve a intentarlo|tenta de novo/i, `${lg} : l'attente demande encore de recliquer, alors que l'envoi repart seul`);
     }

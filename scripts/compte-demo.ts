@@ -19,8 +19,8 @@ import { validerAptitude, TYPE_APTITUDE } from "../src/lib/health/aptitude";
 import { setRaceObjective } from "../src/lib/coach/objective";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 import { decaleJour } from "../src/lib/streak/compute";
+import { EMAIL_DEMO } from "../src/lib/brand/compteDemo";
 
-export const EMAIL_DEMO = "demo@pacevo.fr";
 const NOM = "Compte Démo";
 const VMA = 15;
 const FC_MAX = 188;
@@ -91,6 +91,15 @@ async function main() {
 
   verifier("séances", (await admin.from("workouts").insert(seances.map((s) => ({ ...s, user_id: id })))).error);
   verifier("VMA", (await admin.from("performance_baselines").insert({ user_id: id, vma_kmh: VMA, max_hr: FC_MAX, resting_hr: 52, tested_at: decaleJour(jour, -21) })).error);
+  // INVISIBLE DES AUTRES COUREURS (Cyprien, 23/12/2026) : ni suggestions, ni recherche, ni classement.
+  const regl = await admin.from("notifications").select("id, data").eq("user_id", id).eq("type", "user_settings").maybeSingle();
+  verifier("lecture des réglages", regl.error);
+  const reglages = { ...((regl.data?.data as object | undefined) ?? {}), communityVisible: false, leaguePublic: false };
+  verifier("réglages", (regl.data?.id
+    ? await admin.from("notifications").update({ data: reglages }).eq("id", regl.data.id)
+    : await admin.from("notifications").insert({ user_id: id, type: "user_settings", title: "Préférences", body: "", read: true, data: reglages })).error);
+  verifier("classements", (await admin.from("league_members").delete().eq("user_id", id)).error);
+
   const apt = validerAptitude({ oui: [] }, jour);
   if (!apt.ok) throw new Error("questionnaire d'aptitude refusé");
   verifier("aptitude", (await admin.from("notifications").insert({ user_id: id, type: TYPE_APTITUDE, title: "Questionnaire d'aptitude", body: "", read: true, data: apt.aptitude })).error);

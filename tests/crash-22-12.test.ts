@@ -24,20 +24,10 @@ const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g,
   .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
 const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
 
-test("les zones cardiaques d'Enregistrer ont les bornes des Cours", () => {
-  const bornes = (src: string, motif: RegExp) => [...src.matchAll(motif)].map((m) => [Number(m[1]), Number(m[2])]);
-  const ghost = code("src/components/ghost-runner/GhostRunner.tsx");
-  const debut = ghost.indexOf("const HR_ZONES = [");
-  const a = bornes(ghost.slice(debut, ghost.indexOf("];", debut)), /lo: ([\d.]+), hi: ([\d.]+)/g);
-  const b = bornes(code("src/app/dashboard/cours/page.tsx"), /z\(\d, ([\d.]+), ([\d.]+), "Z\d"\)/g);
-  assert.equal(b.length, 5, "les zones des Cours ne se lisent plus");
-  assert.deepEqual(a, b);
-});
-
 test("la cible affichée est celle que la voix fait tenir", () => {
   const src = code("src/components/ghost-runner/GhostRunner.tsx");
   assert.match(src, /const cible = cibleDeZone\(hrZone\);/, "le guidage ne lit plus la source commune");
-  assert.equal((src.match(/cibleTexte/g) ?? []).length, 3, "un des deux écrans « Cible » ne montre plus la fenêtre guidée");
+  assert.equal((src.match(/cibleTexte/g) ?? []).length, 4, "un des écrans (bloc, résumé, explication) « Cible » ne montre plus la fenêtre guidée");
   assert.doesNotMatch(src, /bpmZone\(HR_ZONES\[hrZone - 1\]\)/, "la largeur de zone est revenue sous « Cible »");
 });
 

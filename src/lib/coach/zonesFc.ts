@@ -1,0 +1,43 @@
+import { plageFc, type PlageFc, type ReferencesFc } from "@/lib/coach/fcCible";
+
+/**
+ * LES CINQ ZONES CARDIAQUES — une seule échelle, en part de la FC max (23/12/2026).
+ *
+ * Le Profil comptait 50/60/70/80/90 %, les Cours et Enregistrer 60/70/80/87/92 % : pour une FC max de
+ * 190, la « Z2 » valait 114–133 d'un côté et 133–152 de l'autre. Tout écran qui affiche les battements
+ * d'une zone passe par ici. La CIBLE d'une séance (`plageFc`, `cibleEndurance`) reste plus étroite.
+ */
+export const ZONES_FC = [
+  { z: 1, lo: 0.60, hi: 0.70 },
+  { z: 2, lo: 0.70, hi: 0.80 },
+  { z: 3, lo: 0.80, hi: 0.87 },
+  { z: 4, lo: 0.87, hi: 0.92 },
+  { z: 5, lo: 0.92, hi: 1.00 },
+] as const;
+
+/** Les battements d'une zone (1 à 5) pour cette FC max. */
+export function bornesZone(zone: number, fcMax: number): { lo: number; hi: number } {
+  const b = ZONES_FC[Math.min(4, Math.max(0, Math.round(zone) - 1))];
+  return { lo: Math.round(fcMax * b.lo), hi: Math.round(fcMax * b.hi) };
+}
+
+/** Pourquoi la cible sort de sa zone : la VRAIE cause, jamais « tes footings » par défaut. */
+export type EcartCible = "footings" | "seuil" | "repos" | "fenetre";
+
+/**
+ * La cible guidée sort-elle de la zone affichée, et pourquoi ? `null` = elle tient dedans.
+ * Elle suit la réserve cardiaque, le seuil mesuré ou les footings réels, pas la part de FC max : l'écart
+ * est voulu (borner la cible ferait accélérer des footings faciles), mais il se dit (Cyprien, 23/12/2026).
+ */
+export function ecartCible(zone: number, refs: ReferencesFc, cible: PlageFc | null): EcartCible | null {
+  if (!cible || refs.max == null) return null;
+  const b = bornesZone(zone, refs.max);
+  if (cible.lo >= b.lo && cible.hi <= b.hi) return null;
+  if (zone === 2) {
+    const theorique = plageFc("endurance", refs);
+    // Les footings ne font que DESCENDRE la cible (`cibleEndurance`) : au-dessus de la zone, ce n'est pas eux.
+    if (theorique && cible.lo < theorique.lo && cible.lo < b.lo) return "footings";
+  }
+  if (zone >= 3 && refs.seuil != null && refs.seuil > 120) return "seuil";
+  return refs.repos != null ? "repos" : "fenetre";
+}

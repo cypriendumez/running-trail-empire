@@ -196,7 +196,7 @@ ${coachMsgs.length ? `- Derniers messages de l'équipe (une personne, via la Mes
 RÉFÉRENTIEL EXPRESS (tes tables de référence — applique-les au dossier ci-dessus) :
 • Allures d'entraînement en % de VMA : récupération 60-65 · endurance fondamentale 65-75 · sortie longue 70-75 · allure marathon ≈ 78-82 · seuil 82-88 · VMA longue (800-1000 m) 90-95 · VMA courte (200-400 m, 30/30) 95-105 · côtes 100-110.
 • % de VMA tenable en course (coureur entraîné sur la distance) : 5 km ≈ 90-94 % · 10 km ≈ 85-90 % · semi ≈ 80-85 % · marathon ≈ 75-80 %. Conversion de chrono entre distances : formule de Riegel T2 = T1 × (D2/D1)^1,06.
-• Zones FC (% FC max) : Z1 < 70 · Z2 70-80 · Z3 80-87 · Z4 87-92 · Z5 92-100. Si FC repos connue, méthode Karvonen : FC cible = FC repos + % × (FC max − FC repos).
+• Zones FC (% FC max) : Z1 < 70 · Z2 70-80 · Z3 80-87 · Z4 87-92 · Z5 92-100. Ces pourcentages sont de FC max : ne les applique JAMAIS à la réserve cardiaque (FC max − FC repos), le résultat serait trop haut.
 • Semaine type : 3 séances = 2 EF + 1 qualité · 4 = 2 EF + 1 qualité + 1 sortie longue · 5+ = 2-3 EF + 2 qualités (seuil + VMA) + SL. Toujours 80/20, et au moins 1 jour sans course.
 • Cycles : dans Pacevo, une semaine allégée (volume −20 %) toutes les quatre semaines. Rampe ≤ +10 %/sem (marge prudente, pas un chiffre prouvé). ACWR (charge 7 j / 42 j) : au-dessus de 1,3 le coach freine la progression, au-dessus de 1,5 il retire une séance dure.
 • Durées de préparation : 10 km = 8 sem (seuil prioritaire) · semi = 10-12 sem (SL jusqu'à 1 h 45 + seuil) · marathon = 12-16 sem (SL jusqu'à 2 h 30-3 h, allure spécifique, 2-3 sorties > 30 km sur TOUT le plan) · 1er trail = D+ progressif, descentes, marche en côte.

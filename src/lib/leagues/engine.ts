@@ -10,6 +10,7 @@ import { isRun } from "@/lib/intervals/sport";
 import { journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { lireActions, pointsDesActions, type Action } from "@/lib/leagues/actions";
 import { jourLocal } from "@/lib/streak/compute";
+import { estCompteDemo } from "@/lib/brand/compteDemo";
 
 const TIER_NAMES: Record<string, string> = {
   bronze: "Ligue Bronze", silver: "Ligue Argent", gold: "Ligue Or", platinum: "Ligue Platine", diamond: "Ligue Diamant",
@@ -201,14 +202,15 @@ export async function runLeagueUpdate(admin: SupabaseClient, maintenant: Date = 
   //    athlètes au-delà ne seraient ni reclassés ni classés.
   const users: { id: string; league: string | null }[] = [];
   for (let page = 0; ; page++) {
-    const { data, error: pErr } = await admin.from("profiles").select("id, league")
+    const { data, error: pErr } = await admin.from("profiles").select("id, league, email")
       .order("id", { ascending: true }).range(page * 1000, page * 1000 + 999);
     if (pErr) {
       await journaliserEchecUneFois(admin, { source: "ligues", message: `profiles: ${causeStable(pErr)}`, url: "/api/cron/leagues" });
       return { ok: false, week: weekStart, tiers: 0, members: 0, error: pErr.message };
     }
-    const lignes = (data ?? []) as { id: string; league: string | null }[];
-    users.push(...lignes);
+    const lignes = (data ?? []) as { id: string; league: string | null; email?: string | null }[];
+    // Le compte de démonstration court des séances inventées : hors du classement (23/12/2026).
+    users.push(...lignes.filter((l) => !estCompteDemo(l.email)).map(({ id, league }) => ({ id, league })));
     if (lignes.length < 1000) break;
   }
   if (!users.length) return { ok: true, week: weekStart, tiers: 0, members: 0 };
