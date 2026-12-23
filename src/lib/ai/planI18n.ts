@@ -91,7 +91,8 @@ export type TextesPlan = {
 
   // ── Sortie longue ───────────────────────────────────────────────────────────
   veloLongTitre: string;
-  veloLongDetail: (echauff: number, duree: string, notes: string) => string;
+  /** `duree` : le corps seul, sans l'échauffement ni le retour au calme. La montre relit la version française. */
+  veloLongDetail: (echauff: number, duree: string, retour: number, notes: string) => string;
   veloLongWhy: string;
 
   // ── Ménager les articulations (mode perte de poids) ─────────────────────────
@@ -299,7 +300,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Ton plan tient compte du nombre de séances que tu peux réellement assurer.",
 
     veloLongTitre: "Sortie longue à vélo",
-    veloLongDetail: (e, d, n) => `Échauffement ${e} min très facile → ${d} à 2h en FC Z2, allure conversationnelle, cadence souple → 10 min de retour au calme. Pas d'allure cible : c'est du volume aérobie sans impact.${n}`,
+    veloLongDetail: (e, d, c, n) => `Échauffement ${e} min très facile → ${d} en FC Z2, allure conversationnelle, cadence souple → Retour au calme ${c} min. Pas d'allure cible : c'est du volume aérobie sans impact.${n}`,
     veloLongWhy: "Le volume aérobie de la semaine, sans les contraintes d'impact de la course.",
     marcheCourseTitre: "Marche/course",
     marcheCourseWhy: "Ton cœur encaisse déjà la course continue ; tes tendons et tes articulations, pas encore. L'alternance donne le même travail aérobie en divisant les chocs, et c'est ce qui limite le risque de périostite du deuxième mois.",
@@ -454,7 +455,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Your plan takes into account the number of sessions you can genuinely commit to.",
 
     veloLongTitre: "Long ride",
-    veloLongDetail: (e, d, n) => `Warm-up ${e} min very easy → ${d} to 2h at HR Z2, conversational, smooth cadence → 10 min of cool-down. No target pace: this is aerobic volume without impact.${n}`,
+    veloLongDetail: (e, d, c, n) => `Warm-up ${e} min very easy → ${d} at HR Z2, conversational, smooth cadence → ${c} min of cool-down. No target pace: this is aerobic volume without impact.${n}`,
     veloLongWhy: "The aerobic volume of the week, without the impact load of running.",
     marcheCourseTitre: "Walk/run",
     marcheCourseWhy: "Your heart already handles continuous running; your tendons and joints do not yet. Alternating gives the same aerobic work while dividing the impact — that is what limits the risk of second-month shin splints.",
@@ -609,7 +610,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Dein Plan berücksichtigt die Anzahl Einheiten, die du wirklich schaffen kannst.",
 
     veloLongTitre: "Lange Radausfahrt",
-    veloLongDetail: (e, d, n) => `Aufwärmen ${e} min sehr locker → ${d} bis 2h bei HF Z2, Unterhaltungstempo, runde Trittfrequenz → 10 min Auslaufen. Kein Zieltempo: Das ist aerober Umfang ohne Belastungsspitzen.${n}`,
+    veloLongDetail: (e, d, c, n) => `Aufwärmen ${e} min sehr locker → ${d} bei HF Z2, Unterhaltungstempo, runde Trittfrequenz → ${c} min locker ausrollen. Kein Zieltempo: Das ist aerober Umfang ohne Belastungsspitzen.${n}`,
     veloLongWhy: "Der aerobe Umfang der Woche, ohne die Aufprallbelastung des Laufens.",
     marcheCourseTitre: "Geh-/Lauf-Wechsel",
     marcheCourseWhy: "Dein Herz verkraftet Dauerlauf bereits, deine Sehnen und Gelenke noch nicht. Der Wechsel bringt denselben aeroben Reiz bei halber Stoßbelastung — genau das senkt das Risiko eines Schienbeinkantensyndroms im zweiten Monat.",
@@ -764,7 +765,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Tu plan tiene en cuenta el número de sesiones que puedes asumir de verdad.",
 
     veloLongTitre: "Salida larga en bici",
-    veloLongDetail: (e, d, n) => `Calentamiento ${e} min muy suave → ${d} a 2h en FC Z2, ritmo conversacional, cadencia ágil → 10 min de vuelta a la calma. Sin ritmo objetivo: es volumen aeróbico sin impacto.${n}`,
+    veloLongDetail: (e, d, c, n) => `Calentamiento ${e} min muy suave → ${d} en FC Z2, ritmo conversacional, cadencia ágil → ${c} min de vuelta a la calma. Sin ritmo objetivo: es volumen aeróbico sin impacto.${n}`,
     veloLongWhy: "El volumen aeróbico de la semana, sin las exigencias de impacto de la carrera.",
     marcheCourseTitre: "Caminar/correr",
     marcheCourseWhy: "Tu corazón ya aguanta la carrera continua; tus tendones y articulaciones todavía no. Alternar da el mismo trabajo aeróbico dividiendo los impactos, y es lo que limita el riesgo de periostitis del segundo mes.",
@@ -919,7 +920,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "O teu plano tem em conta o número de sessões que consegues mesmo assegurar.",
 
     veloLongTitre: "Saída longa de bicicleta",
-    veloLongDetail: (e, d, n) => `Aquecimento ${e} min muito fácil → ${d} a 2h em FC Z2, ritmo conversacional, cadência solta → 10 min de retorno à calma. Sem ritmo alvo: é volume aeróbio sem impacto.${n}`,
+    veloLongDetail: (e, d, c, n) => `Aquecimento ${e} min muito fácil → ${d} em FC Z2, ritmo conversacional, cadência solta → ${c} min de retorno à calma. Sem ritmo alvo: é volume aeróbio sem impacto.${n}`,
     veloLongWhy: "O volume aeróbio da semana, sem as exigências de impacto da corrida.",
     marcheCourseTitre: "Caminhar/correr",
     marcheCourseWhy: "O teu coração já aguenta a corrida contínua; os teus tendões e articulações ainda não. Alternar dá o mesmo trabalho aeróbio dividindo os impactos, e é isso que limita o risco de periostite do segundo mês.",

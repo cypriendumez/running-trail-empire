@@ -45,7 +45,7 @@ export function minutesAutour(raw: string): { warm: number | null; cool: number 
     const m = t.match(new RegExp(`(?:${mot})\\p{L}*\\s*:?\\s*(\\d{1,2})\\s*min`, "iu")) ?? t.match(new RegExp(`(\\d{1,2})\\s*min\\s+(?:d['’]|de |of )?(?:${mot})`, "iu"));
     return m ? Number(m[1]) : null;
   };
-  return { warm: lire("échauff|warm[- ]?up|aufwärm|calent|aquec"), cool: lire("retour au calme|cool[- ]?down|auslauf|vuelta a la calma|retorno à calma") };
+  return { warm: lire("échauff|warm[- ]?up|aufwärm|calent|aquec"), cool: lire("retour au calme|cool[- ]?down|auslauf|(?:locker )?ausroll|vuelta a la calma|retorno à calma") };
 }
 
 /**

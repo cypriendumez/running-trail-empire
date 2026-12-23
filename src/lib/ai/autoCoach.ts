@@ -561,6 +561,7 @@ export async function autoCoachForUser(
       feel: "",
       tags: d.tags.slice(0, 4),
       confirmed: d.confirmed,
+      ...(d.veloLong ? { veloLong: d.veloLong } : {}),
       // Le même jour dans les autres langues — mêmes troncatures que le français, sinon
       // une langue afficherait une phrase coupée là où une autre la termine.
       // Le français n'y est pas : il est déjà au-dessus (une seule vérité).

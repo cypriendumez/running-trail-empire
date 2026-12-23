@@ -440,7 +440,7 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
     // Relecture : la durée d'une récup ou d'un bloc n'est pas celle de l'échauffement.
     for (const t of ["Échauffement 2 km puis 8×400 m, récup 1 min 30, retour au calme 2 km", "Échauffement + 6×800 m à 3'40/km (récup 2 min) + retour au calme", "Échauffement 15 à 20 min → Course"]) assert.deepEqual(minutesAutour(t), { warm: null, cool: null }, t);
     assert.deepEqual(minutesAutour("20 min d'échauffement, puis 3×10 min au seuil, récup 2 min, 10 min de retour au calme"), { warm: 20, cool: 10 });
-    for (const l of ["fr", "en", "de", "es", "pt"] as const) assert.deepEqual(minutesAutour(PLAN_T[l].veloLongDetail(9, "1h30", "")), { warm: 9, cool: 10 }, l);
+    for (const l of ["fr", "en", "de", "es", "pt"] as const) assert.deepEqual(minutesAutour(PLAN_T[l].veloLongDetail(9, "1h30", 7, "")), { warm: 9, cool: 7 }, l); // le retour au calme du vélo suit le réglage (23/12/2026)
     assert.deepEqual(minutesAutour("Warm-up 9 min building HR Z1→Z2 → Main set: ~6 km → Cool-down 7 min HR Z1."), { warm: 9, cool: 7 });
     assert.deepEqual(minutesAutour("Aufwärmen 9 min → Hauptteil: 5 km → Auslaufen 7 min"), { warm: 9, cool: 7 }); assert.deepEqual(minutesAutour("Calentamiento 9 min → x → Vuelta a la calma 7 min"), { warm: 9, cool: 7 }); assert.deepEqual(minutesAutour("Aquecimento 9 min → x → Retorno à calma 7 min"), { warm: 9, cool: 7 });
     const v = code("src/components/training/CalendarView.tsx"); assert.match(v, /min: autour\?\.warm \?\? warmupMin/); assert.match(v, /min: autour\?\.cool \?\? cooldownMin/);
