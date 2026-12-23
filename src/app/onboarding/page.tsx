@@ -722,7 +722,7 @@ export default function OnboardingPage() {
                 // C'est l'écran qui coûte le plus d'inscriptions — il ne doit jamais être un mur.
                 <button type="button" onClick={handleFinish} disabled={loading} className="btn-secondary justify-center disabled:opacity-60">
                   {loading && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
-                  {loading ? tr("saving") : tr("wSkip2")}
+                  {loading ? tr("saving") : marque ? tr("wLater") : tr("wSkip2")}
                 </button>
               )}
             </div>
