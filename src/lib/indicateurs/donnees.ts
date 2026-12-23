@@ -72,10 +72,10 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
   const lectSante = await lecturesSante(sb, userId);
   const testVmaExclu = testVmaAEviterDe(...lectSante);
   const qualiteExclue = qualiteAEviterDe(...lectSante);
-  // Les antécédents du profil, sur la MÊME lecture : illisible = prudence (aucune séance de VMA conseillée).
+  // Les antécédents du profil, sur la MÊME lecture : illisible = prudence (ni séance de VMA ni sorties de 30 km conseillées).
   const antecedents = (lectSante[2].data as { health_conditions?: unknown } | null)?.health_conditions;
   const effortMaxInterdit = !!lectSante[2].error || effortMaximalInterdit(antecedents);
-  const sensation = pilotageSensation(antecedents);
+  const sensation = !!lectSante[2].error || pilotageSensation(antecedents);
   return {
     lang, aujourdhui, testVmaExclu, qualiteExclue, effortMaxInterdit, sensation,
     seances: ws,

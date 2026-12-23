@@ -283,7 +283,7 @@ function vitesse(d: DonneesFiche): Fiche {
     // Pourquoi le chiffre ne bouge pas, et comment le faire évoluer (Cyprien, 15/12/2026 : « c'est normal
     // que les prédictions ne bougent plus ? ») : meilleur effort des 120 jours → jusqu'à quand ; test → le refaire.
     conseils: [
-      ...(src?.type === "seances" && src.jusquAu ? [((src.efforts ?? 1) >= 2 ? t.conseilFige2 : t.conseilFige)(dateCourte(L, src.jusquAu))] : src?.type === "test" && src.date && !d.testVmaExclu ? [t.conseilRetest] : []),
+      ...(src?.type === "seances" && src.jusquAu ? [((src.efforts ?? 1) >= 2 ? (d.effortMaxInterdit ? t.conseilFige2SansEffort : t.conseilFige2) : (d.effortMaxInterdit ? t.conseilFigeSansEffort : t.conseilFige))(dateCourte(L, src.jusquAu))] : src?.type === "test" && src.date && !d.testVmaExclu ? [t.conseilRetest] : []),
       ...(src?.type !== "test" && src?.type !== "estimee" && !d.testVmaExclu ? [t.conseilTest] : []),
       // Ni séance de VMA conseillée à qui l'effort maximal est interdit, ni sorties de 30 km à qui se guide à la
       // sensation (visa de @HeadCoach, 23/12/2026) : sur l'ANTÉCÉDENT, pas sur `testVmaExclu` (course proche, marche-course).

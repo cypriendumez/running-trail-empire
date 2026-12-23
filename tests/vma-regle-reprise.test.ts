@@ -413,7 +413,7 @@ test("l'écran dit d'où vient l'estimation (5 langues) et la carte de l'accueil
   assert.match(tr, /"dash\.vma\.src\.avantReprise": "Estimée d'après ta séance du \{d\} \(\{km\} km\), d'avant ta reprise, moins 7 %"/);
   const bento = code("src/components/dashboard/BentoDashboard.tsx");
   assert.match(bento, /sourceVma\.type === "avantReprise" && sourceVma\.date \? t\("dash\.vma\.src\.avantReprise"/, "la carte VMA ne cite plus la séance d'avant la coupure");
-  assert.match(code("src/lib/indicateurs/fiches.ts"), /src\?\.type === "avantReprise" && src\.date \? t\.srcAvantReprise\(/, "la fiche « Vitesse » ne dit plus d'où vient l'estimation");
+  assert.match(code("src/lib/indicateurs/fiches.ts"), /src\?\.type === "avantReprise" && src\.date \? \(d\.testVmaExclu \? t\.srcAvantRepriseSansEffort : t\.srcAvantReprise\)\(/, "la fiche « Vitesse » ne dit plus d'où vient l'estimation");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

@@ -30,6 +30,7 @@ import { cleanActivityName } from "@/lib/utils/activityName";
 import { isRun } from "@/lib/intervals/sport";
 import { computeHrZones, zonesDeSeance, CLASSE_ZONE } from "@/lib/dashboard/zones";
 import { NoteReperesSensation } from "@/components/sante/NoteReperesSensation";
+import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { computeDiscipline, etatDuJour, etatPhysiologique, statsVfc, phraseDuJour, type PlanDuCoach } from "@/lib/dashboard/discipline";
 import type { MetriqueVfc } from "@/lib/health/vfc";
 import { computeWeeklyTrend } from "@/lib/dashboard/semaines";
@@ -1176,7 +1177,10 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                       bouge pas tant qu'on ne fait pas mieux. On dit jusqu'à quand, et comment la faire évoluer. */}
                   {" · "}{sourceVma.type === "seances" && sourceVma.date && (sourceVma.km ?? 0) > 0 && sourceVma.jusquAu
                     // Depuis le 16/12/2026, c'est le 2e meilleur effort (un effort isolé ne suffit plus) ; avec un seul, lui.
-                    ? t((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2" : "dash.vma.jusqua", { d: formatDateCivile(sourceVma.jusquAu, lang, { day: "numeric", month: "long" }) })
+                    // « Sauf si tu fais mieux d'ici là » ne se dit pas à qui l'effort maximal est interdit (23/12/2026).
+                    ? t(effortMaximalInterdit((profile as { health_conditions?: unknown } | null)?.health_conditions)
+                      ? ((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2SansEffort" : "dash.vma.jusquaSansEffort")
+                      : ((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2" : "dash.vma.jusqua"), { d: formatDateCivile(sourceVma.jusquAu, lang, { day: "numeric", month: "long" }) })
                     : sourceVma.type === "test" && sourceVma.date ? t("dash.vma.figeTest")
                     // « Refais un effort à fond » ne se dit qu'à qui peut le faire (23/12/2026) : sinon, la phrase de
                     // remesure de son cas (accord du médecin, douleur, marche-course…), comme la carte sans VMA.
