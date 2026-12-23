@@ -151,8 +151,10 @@ export function rangOrdinal(n: number, lang: string): string {
 export function LeaguesHub({
   userId, profile, myMembership, leagueMembers, computedBadges,
   autoChallenges, stats, records, enPanne = false, palier = null,
-  seuils, totalMembres = 0, classementEnPanne = false, classementEnDirect = false, bareme, plafondActions,
+  seuils, totalMembres = 0, compteDemo = false, classementEnPanne = false, classementEnDirect = false, bareme, plafondActions,
 }: {
+  /** Compte de démonstration : hors classement, et l'écran le dit au lieu de promettre une mise à jour. */
+  compteDemo?: boolean;
   /** Les scores du classement viennent d'être recalculés avec la formule de la carte (sinon : ceux de la nuit). */
   classementEnDirect?: boolean;
   /** Barème des points d'actions (points par action, maximum compté par semaine). */
@@ -360,12 +362,14 @@ export function LeaguesHub({
                   <h3 className="font-semibold text-zinc-900">{d["lb.title"]}</h3>
                   {/* En direct : les mêmes points que la carte « Ta semaine ». Sinon (lecture en
                       échec), les scores de la nuit, et on le dit. */}
-                  <p className="text-xs text-zinc-500">{classementEnDirect ? d["lb.live"] : d["lb.fresh"]}</p>
+                  {!compteDemo && <p className="text-xs text-zinc-500">{classementEnDirect ? d["lb.live"] : d["lb.fresh"]}</p>}
                 </div>
                 {nbMembres > 0 && <span className="text-xs text-zinc-500">{nbMembres} {nbMembres > 1 ? d["participants"] : d["participant"]}</span>}
               </div>
 
-              {classementEnPanne ? (
+              {compteDemo ? (
+                <p className="py-6 text-center text-sm text-zinc-500 md:py-14">{d["lb.demo"]}</p>
+              ) : classementEnPanne ? (
                 <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
                   <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-rose-500" />
                   <p>{d["lb.panne"]}</p>

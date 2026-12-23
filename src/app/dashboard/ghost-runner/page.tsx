@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { createClient } from "@/lib/supabase/server";
-import { classifyRun } from "@/lib/ai/coachContext";
-import { fcMaxConnue, seuilMesure, PIC_FC_JOURS } from "@/lib/coach/fcCible";
+import { PIC_FC_JOURS } from "@/lib/coach/fcCible";
+import { fcDesFootings, lireFootingsFc } from "@/lib/coach/ciblesFcServeur";
 import { GhostRunner } from "@/components/ghost-runner/GhostRunner";
 import { stripProfileSecrets } from "@/lib/profile/safe";
 import { oneSessionPerSlot } from "@/lib/coach/sessions";
@@ -114,10 +114,9 @@ export default async function GhostRunnerPage() {
       .select("max_hr").eq("user_id", user!.id).gt("max_hr", 150)
       .gte("date", new Date(repereDuJourCoureur() - PIC_FC_JOURS * 86400000).toISOString().slice(0, 10))
       .order("max_hr", { ascending: false }).limit(1),
-    supabase.from("workouts")
-      .select("distance_km, duration_seconds, avg_hr, type")
-      .eq("user_id", user!.id).not("avg_hr", "is", null)
-      .order("date", { ascending: false }).limit(60),
+    // LA lecture du coach et de la montre : course seulement, 60 jours. L'écran dit « tes footings récents » :
+    // les 60 dernières séances tous sports comptaient un vélo ou une sortie de l'an dernier (23/12/2026).
+    lireFootingsFc(supabase, user!.id),
     // ⚠️ LE SOCLE D'ENDURANCE (06/12/2026) : les objectifs du haut sont SES temps prédits, par la
     // même prédiction que la carte « Vitesse & prédictions » (`predictRaceSec` avec ce socle).
     // Ils étaient écrits en dur (« sub 20 », « sub 3h30 ») : les mêmes pour tout le monde.
@@ -133,22 +132,10 @@ export default async function GhostRunnerPage() {
   const pannes = await signalerLectures("ghost-runner", user!.id, [["pic", { error: ePic }], ["footings", { error: eRecentes }], ["seances", { error: eSocle }],
     ["profil", profileRes], ["repere", baselineRes], ["parcours", { error: parcoursRes.error ?? datesRes.error }]]);
   const fcMaxObservee = (fcRows?.[0] as { max_hr?: number } | undefined)?.max_hr ?? null;
-  const pGr = profileRes.data as { max_hr?: number | null; garmin_metrics?: { maxHR?: number; lthr?: number } | null } | null;
-  const bGr = baselineRes.data as { max_hr?: number | null; lt_hr?: number | null } | null;
-  const fcMaxCommune = fcMaxConnue({
-    declaree: Number(bGr?.max_hr) || Number(pGr?.max_hr) || null, montre: pGr?.garmin_metrics?.maxHR,
-    observee: fcMaxObservee, seuil: seuilMesure(bGr?.lt_hr, pGr?.garmin_metrics?.lthr),
-  }).max;
 
   // FC de ses FOOTINGS réels : la cible d'endurance suit l'athlète quand il court plus
   // facile que la théorie (et seulement dans ce sens — voir `cibleEndurance`).
-  // ⚠️ On reclasse les séances au lieu de croire leur étiquette : les imports
-  // intervals.icu marquent presque tout en « easy », ce qui rendrait le tri inutile.
-  const fcFootings = ((recentes ?? []) as { distance_km: number | null; duration_seconds: number | null; avg_hr: number | null; type: string | null }[])
-    // Classés avec la FC max COMMUNE (`fcMaxConnue`), pas le seul pic : la déclarée compte aussi.
-    .filter((w) => /Footing|Endurance/.test(classifyRun(w, fcMaxCommune)))
-    .map((w) => w.avg_hr)
-    .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const fcFootings = fcDesFootings((recentes ?? []) as Parameters<typeof fcDesFootings>[0]);
 
   /**
    * VMA INCONNUE : QUE MONTRER À LA PLACE DES ZONES ? (Cyprien, 29/11/2026)

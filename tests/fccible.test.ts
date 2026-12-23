@@ -288,10 +288,9 @@ test("seule l'ENDURANCE s'ajuste — pas le seuil ni la VMA", () => {
   assert.match(src, /intensite === "endurance" \? cibleEndurance\(refsFc, fcFootings\) : plageFc\(intensite, refsFc\)/,
     "l'ajustement déborde sur des zones définies par une MESURE, pas par une habitude");
   const page = codeOf("src/app/dashboard/ghost-runner/page.tsx");
-  // Les imports intervals.icu étiquettent presque tout en « easy » : croire l'étiquette
-  // rendrait le tri inutile, il faut RECLASSER.
-  // 12/11/2026 : reclassées avec la FC max COMMUNE (déclarée, pic des 6 mois, seuil), pas le seul pic.
-  assert.match(page, /classifyRun\(w, fcMaxCommune\)/, "les séances ne sont plus reclassées avant le tri");
+  // 23/12/2026 : LA lecture du coach et de la montre (course, 60 jours), pas un tri à part qui comptait le vélo.
+  assert.match(page, /lireFootingsFc\(supabase, user!\.id\)/, "Enregistrer lit de nouveau ses footings à sa façon");
+  assert.match(page, /const fcFootings = fcDesFootings\(/, "Enregistrer trie de nouveau ses footings à sa façon");
   assert.match(page, /fcFootings=\{fcFootings\}/, "les footings réels ne sont plus transmis");
 });
 

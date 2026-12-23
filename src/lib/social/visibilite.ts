@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { EMAIL_DEMO } from "@/lib/brand/compteDemo";
+import { causeStable, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { bloqueEntre } from "./blocages";
 import type { EtatSuivi } from "./confidentialite";
 import type { ProfilVu } from "@/components/social/ProfilAthlete";
@@ -26,7 +27,8 @@ export async function athletesMasques(admin: SupabaseClient): Promise<Set<string
   // Une lecture en échec ne doit pas EXPOSER : on masque tout le monde plutôt que personne.
   if (error) return new Set(["*"]);
   const masques = new Set<string>();
-  if (!demo.error) for (const p of (demo.data ?? []) as { id?: string }[]) if (p.id) masques.add(p.id);
+  if (demo.error) await journaliserEchecUneFois(admin, { source: "compte-demo", message: `compte démo non masqué, lecture en échec : ${causeStable(demo.error)}` });
+  else for (const p of (demo.data ?? []) as { id?: string }[]) if (p.id) masques.add(p.id);
   for (const row of data ?? []) {
     const settings = (row as { data?: Record<string, unknown> }).data ?? {};
     if (settings.communityVisible === false) masques.add(String((row as { user_id: string }).user_id));

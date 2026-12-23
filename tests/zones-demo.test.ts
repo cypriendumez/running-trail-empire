@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fcDesFootings } from "../src/lib/coach/ciblesFcServeur";
 import { ZONES_FC, bornesZone, ecartCible } from "../src/lib/coach/zonesFc";
 import { cibleEndurance, plageFc, type ReferencesFc } from "../src/lib/coach/fcCible";
 import { estCompteDemo } from "../src/lib/brand/compteDemo";
@@ -70,12 +71,34 @@ async function main() {
     const n = refs(190, null);
     assert.equal(ecartCible(3, n, plageFc("tempo", n)), "fenetre");
     assert.equal(ecartCible(2, refs(null, null), null), null);
+    // Fenêtre plus large que la zone : ni la FC de repos ni le seuil n'y sont pour quelque chose.
+    const f = refs(190, 50);
+    assert.deepEqual(plageFc("tempo", f), plageFc("tempo", refs(190, null)));
+    assert.equal(ecartCible(3, f, plageFc("tempo", f)), "fenetre");
+    assert.equal(ecartCible(4, f, plageFc("seuil", f)), "fenetre");
+    // Balayage : une mesure n'est accusée que si, sans elle, la cible déborderait moins du même côté.
+    const noms = ["recup", "endurance", "tempo", "seuil", "vma"] as const;
+    let accuses = 0;
+    for (let max = 165; max <= 212; max++) for (let rep = 35; rep <= 80; rep += 3) for (const seuil of [null, 150, 165, 180]) for (let z = 1; z <= 5; z++) {
+      const q = refs(max, rep, seuil), cib = plageFc(noms[z - 1], q)!, e = ecartCible(z, q, cib);
+      if (e !== "repos" && e !== "seuil") continue;
+      accuses++;
+      const b = bornesZone(z, max), sans = plageFc(noms[z - 1], refs(max, null))!;
+      assert.ok((cib.lo < b.lo && b.lo - cib.lo > Math.max(0, b.lo - sans.lo)) || (cib.hi > b.hi && cib.hi - b.hi > Math.max(0, sans.hi - b.hi)), `${max}/${rep}/${seuil} Z${z} : « ${e} » accusé à tort`);
+    }
+    assert.ok(accuses > 500, "le balayage ne prouve plus rien");
+  });
+
+  await test("« tes footings récents » : course seulement, 60 jours, 20 minutes", () => {
+    const m = Date.parse("2026-12-23T12:00:00Z"), s = (date: string, sport: string, avg_hr: number, duration_seconds = 2700) => ({ date, sport, type: "easy", avg_hr, duration_seconds });
+    assert.deepEqual(fcDesFootings([s("2026-12-20", "Run", 141), s("2026-12-19", "Ride", 118), s("2026-12-18", "Hike", 105), s("2025-12-20", "Run", 122), s("2026-12-17", "Run", 125, 600)], m), [141]);
   });
 
   await test("Enregistrer affiche la cause sous les zones, dans les 5 langues", () => {
     const g = code("src/components/ghost-runner/GhostRunner.tsx");
     assert.match(g, /const ecart = ecartCible\(hrZone, refsFc, cibleFc\);/);
     assert.match(g, /\{ecartTexte && \(/);
+    assert.match(g, /\{ n: Math\.round\(\(ecart === "seuil" \? refsFc\.seuil : refsFc\.repos\) \?\? 0\) \}/, "la phrase ne cite plus la vraie mesure");
     for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const k of ["footings", "seuil", "repos", "fenetre"]) {
       const t = GX[l][`ecart.${k}`];
       assert.ok(t, `ecart.${k} manque en ${l}`);
@@ -124,14 +147,21 @@ async function main() {
     assert.match(colonnes, /\bemail\b/, "l'adresse n'est plus lue : le compte démo repasserait");
     assert.deepEqual(ecrits.map((e) => e.user_id), ["a"]);
     // Recherche, suggestions, contacts, profils, nom en ligue : tout passe par `athletesMasques`.
-    const lit = (demoEnPanne: boolean) => ({ from: (t: string) => ({ select: () => ({ eq: async (c: string, v: string) =>
+    const journal: Record<string, unknown>[] = [];
+    const lit = (demoEnPanne: boolean) => ({ from: (t: string) => ({ insert: async (l: Record<string, unknown>) => { journal.push(l); return { error: null }; }, select: () => t === "error_logs" ? requete(t) : ({ eq: async (c: string, v: string) =>
       t !== "profiles" ? { data: [], error: null } : demoEnPanne ? { data: null, error: { message: "panne" } }
         : { data: c === "email" ? profils.filter((p) => p.email === v) : [], error: null } }) }) }) as unknown as SupabaseClient;
     assert.deepEqual([...await athletesMasques(lit(false))], ["d"]);
     assert.deepEqual([...await athletesMasques(lit(true))], [], "une panne sur le compte démo masquerait tout le monde");
     // Et à la prochaine préparation du compte, ni recherche ni suggestions.
     const s = code("scripts/compte-demo.ts");
-    assert.match(s, /communityVisible: false/);
+    assert.match(s, /communityVisible: false, leaguePublic: false/);
+    assert.match(s, /from\("league_members"\)\.delete\(\)\.eq\("user_id", id\)/);
+    assert.ok(journal.some((l) => /compte démo non masqué/.test(String(l.message))), "la panne n'est plus journalisée");
+    // Hors classement, son écran le dit : « mis à jour chaque nuit » serait faux pour l'examinateur.
+    assert.match(code("src/components/gamification/LeaguesHub.tsx"), /\{compteDemo \? \([\s\S]{0,120}d\["lb\.demo"\]/);
+    assert.match(code("src/app/dashboard/leagues/page.tsx"), /const compteDemo = estCompteDemo\(user\.email\);/);
+    assert.equal((readFileSync("src/components/gamification/leaguesI18n.ts", "utf8").match(/"lb\.demo": "/g) ?? []).length, 5);
   });
 
   console.log(`\n  ${passed} réussis, ${fails.length} échoués`);

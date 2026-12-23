@@ -285,7 +285,8 @@ test("UNE seule FC max : coach, zones, discipline, montre, Jour J, bilan, analys
     ["src/lib/ai/analyserSeance.ts", [/fcMaxConnue\(\{\s*declaree: Number\(baseFc\?\.max_hr\) \|\| Number\(profFc\?\.max_hr\) \|\| null, montre: profFc\?\.garmin_metrics\?\.maxHR,\s*observee: \(picRes\.data [^)]*\)\?\.max_hr, seuil: seuilMesure\(baseFc\?\.lt_hr, profFc\?\.garmin_metrics\?\.lthr\)/,
       /\.not\("max_hr", "is", null\)\s*\.gte\("date", new Date\(repereDuJourCoureur\(\) - PIC_FC_JOURS \* 86400000\)/]],
     ["src/app/dashboard/ghost-runner/page.tsx", [/\.gt\("max_hr", 150\)\s*\.gte\("date", new Date\(repereDuJourCoureur\(\) - PIC_FC_JOURS \* 86400000\)/,
-      /classifyRun\(w, fcMaxCommune\)/, /fcMaxConnue\(\{\s*declaree: Number\(bGr\?\.max_hr\) \|\| Number\(pGr\?\.max_hr\) \|\| null, montre: pGr\?\.garmin_metrics\?\.maxHR,\s*observee: fcMaxObservee, seuil: seuilMesure\(bGr\?\.lt_hr, pGr\?\.garmin_metrics\?\.lthr\)/]],
+      // 23/12/2026 : ses footings viennent de la lecture commune, la page n'a plus de FC max à elle.
+      /lireFootingsFc\(supabase, user!\.id\)/, /fcDesFootings\(/, /fcMaxObservee=\{fcMaxObservee\}/]],
     ["src/components/ghost-runner/GhostRunner.tsx", [/maxDeclaree: maxDeReference\([^\n]*, gm\?\.maxHR\),/, /seuil: seuilMesure\(\(baseline as unknown as \{ lt_hr\?: number \} \| null\)\?\.lt_hr, gm\?\.lthr\)/]],
     ["src/lib/coach/ciblesFcServeur.ts", [/seuil: seuilMesure\(b\?\.lt_hr, garmin\?\.lthr\)/, /\.gte\("date", new Date\(maintenant - PIC_FC_JOURS \* 86400000\)/]],
   ];

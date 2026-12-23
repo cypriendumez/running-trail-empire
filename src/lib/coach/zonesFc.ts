@@ -21,6 +21,8 @@ export function bornesZone(zone: number, fcMax: number): { lo: number; hi: numbe
   return { lo: Math.round(fcMax * b.lo), hi: Math.round(fcMax * b.hi) };
 }
 
+const INTENSITES = ["recup", "endurance", "tempo", "seuil", "vma"] as const;
+
 /** Pourquoi la cible sort de sa zone : la VRAIE cause, jamais « tes footings » par défaut. */
 export type EcartCible = "footings" | "seuil" | "repos" | "fenetre";
 
@@ -38,6 +40,11 @@ export function ecartCible(zone: number, refs: ReferencesFc, cible: PlageFc | nu
     // Les footings ne font que DESCENDRE la cible (`cibleEndurance`) : au-dessus de la zone, ce n'est pas eux.
     if (theorique && cible.lo < theorique.lo && cible.lo < b.lo) return "footings";
   }
+  // Centrée dans la zone, et trop large pour elle même SANS repos ni seuil : c'est la fenêtre de 10 bpm
+  // qui déborde, pas une mesure du coureur (190/50 en Z3 : la même cible avec ou sans repos).
+  const centre = (cible.lo + cible.hi) / 2;
+  const generale = plageFc(INTENSITES[Math.min(4, Math.max(0, zone - 1))], { ...refs, repos: null, seuil: null });
+  if (centre >= b.lo && centre <= b.hi && generale && (generale.lo < b.lo || generale.hi > b.hi)) return "fenetre";
   if (zone >= 3 && refs.seuil != null && refs.seuil > 120) return "seuil";
   return refs.repos != null ? "repos" : "fenetre";
 }
