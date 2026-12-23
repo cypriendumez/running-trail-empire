@@ -155,6 +155,22 @@ void (async () => {
     t.notifications = t.notifications.filter((x) => x.type !== "consignes_kine"); assert.equal(await testVmaAEviter(base(t), "u"), false, "consigne retirée : le test reste caché");
   });
 
+  await test("le test couru remplit le compte : pas de second test, mais la saisie de sa distance reste à l'écran", async () => {
+    const t = tables([kine({ seancesMaxSemaine: 5 })]); await passe(t); assert.deepEqual(tests(t), [JOUR], "précondition");
+    // Couru sans être saisi. Le même jour couru sans test posé, lui, ferme l'invitation (cas « couru aujourd'hui » plus haut).
+    t.workouts.push({ ...seances[0], id: "test", date: JOUR, distance_km: 5 }); await passe(t);
+    assert.deepEqual(tests(t).filter((d) => d > JOUR), [], "un second « 6 min à fond » est posé"); assert.equal(du(t, "auto_coach_state")[0].sortiesKineAtteintes ?? false, false);
+    assert.equal(await testVmaAEviter(base(t), "u"), false, "le coureur ne peut plus saisir le test qu'il vient de courir");
+    // Test posé mais PAS couru, compte plein par une autre sortie : l'invitation se ferme.
+    const p = tables([kine({ seancesMaxSemaine: 5 }), { id: "ts", user_id: "u", type: "coach_session", data: { sessionType: "Test", date: J(-3) } }]); p.workouts.push({ ...seances[0], id: "x", date: JOUR }); await passe(p);
+    assert.equal(await testVmaAEviter(base(p), "u"), true);
+  });
+
+  await test("nombre de sorties atteint : le cadre « aucun effort dur » des fiches et de la carte ne change pas", async () => {
+    const t = tables([kine({ seancesMaxSemaine: 2 })]); await passe(t); const l = await lecturesSante(base(t), "u"); assert.equal(du(t, "auto_coach_state")[0].sortiesKineAtteintes, true, "précondition");
+    assert.equal(effortDurExcluPour(l[0], l[1], l[3], l[4], JOUR, l[2]), false); assert.equal(effortDurExcluPour(l[0], l[1], l[3], { data: [] }, JOUR, l[2]), false, "consigne retirée");
+  });
+
   await test("le calendrier ne fait pas juger au coach IA une semaine sans budget (le test a remplacé le plan)", () => {
     const c = code("src/components/training/CalendarView.tsx");
     assert.match(c, /const avisPossible = semaine\.length > 0 && state\.qBudget != null;/); assert.equal((c.match(/<AvisCoach /g) ?? []).length, 2); assert.equal((c.match(/\{avisPossible && <AvisCoach /g) ?? []).length, 2);

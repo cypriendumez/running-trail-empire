@@ -275,8 +275,11 @@ export function effortDurExcluPour(aptitude: Lecture, etatCoach: Lecture, douleu
   // sans avis médical lisait « séance de VMA » dans ses fiches. Profil illisible : attendu, dans le doute.
   if (avisMedicalEnAttenteDe(aptitude, profil)) return true;
   if (kineSansEffortDur(consignes, aujourdhui)) return true;
-  const absent = !etatCoach.error && (etatCoach.data as { data?: unknown } | null)?.data == null;
-  return effortDurExcluDe(modeRemesureDe(aptitude, absent ? { data: { data: {} } } : etatCoach, undefined, douleur));
+  if (etatCoach.error) return true;
+  // ⚠️ LE NOMBRE DE SORTIES ATTEINT NON PLUS (relecture du 23/12/2026) : il retient le JOUR du test, comme une course proche.
+  // Compté ici, il retirait aux fiches leurs conseils de qualité alors que le plan garde les siens.
+  const etat = { ...((etatCoach.data as { data?: object | null } | null)?.data ?? {}), sortiesKineAtteintes: false };
+  return effortDurExcluDe(modeRemesureDe(aptitude, { data: { data: etat } }, undefined, douleur));
 }
 
 /** Les cinq lectures des deux règles : aptitude (dernière ligne), état du coach, antécédents, douleurs actives, consignes du kiné. */

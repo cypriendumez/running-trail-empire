@@ -367,6 +367,16 @@ export async function autoCoachForUser(
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur, joursBloques: ctx.joursBloques });
   }
 
+  // ⚠️ LE TEST QU'IL VIENT DE COURIR EST UNE SORTIE (relecture du 23/12/2026) : il remplissait le compte du kiné, et le bandeau
+  // où saisir sa distance disparaissait. Le coach n'en repose pas, mais l'écran reste ouvert à la saisie. Illisible : prudence.
+  let testASaisir = false;
+  if (testVmaDu && sortiesKineAtteintes) {
+    const { data: posesRecemment, error: ePoses } = await admin.from("notifications").select("data").eq("user_id", userId).eq("type", "coach_session")
+      .eq("data->>sessionType", "Test").gte("data->>date", decaleJour(jourCoureur, -6)).lte("data->>date", jourCoureur).limit(7);
+    if (ePoses) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA couru illisible, saisie laissée fermée : ${ePoses.code ?? "?"} ${causeStable(ePoses.message)}` });
+    testASaisir = ((posesRecemment ?? []) as { data?: { date?: string } }[]).some((l) => (ctx.sortiesRecentes ?? []).includes(String(l.data?.date ?? "").slice(0, 10)));
+  }
+
   // L'instant est retenu : le rappel Premium bâtit le plan complet pour le MÊME jour.
   const maintenant = new Date();
   // Le JOUR du plan est celui du coureur (son fuseau), pas celui du serveur : en UTC, entre minuit et
@@ -841,7 +851,7 @@ export async function autoCoachForUser(
     // Et près d'une course, ou pendant la récupération qui la suit (`testVmaAttendLaCourse`).
     courseProche,
     // Et tant que le nombre de sorties fixé par le kiné est atteint (`testVmaAttendUneSortieLibre`).
-    ...(sortiesKineAtteintes ? { sortiesKineAtteintes: true } : {}),
+    ...(sortiesKineAtteintes && !testASaisir ? { sortiesKineAtteintes: true } : {}),
     // Et pendant une absence, tant que le retour demande une reprise (`testVmaAttendLAbsence`).
     ...(ctx.testVmaApresAbsence ? { testApresAbsence: true } : {}),
     advice: ctx.readiness.advice.slice(0, 400),
