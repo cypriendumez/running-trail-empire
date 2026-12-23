@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { AnalyseMemorisee } from "@/lib/dashboard/derniereAnalyse";
 import { BentoDashboard } from "@/components/dashboard/BentoDashboard";
 import { TYPE_APTITUDE } from "@/lib/health/aptitude";
-import { testVmaAEviterDe, avisMedicalEnAttenteDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
+import { testVmaAEviterDe, avisMedicalEnAttenteDe, santeIllisibleDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { InviteAvis } from "@/components/dashboard/InviteAvis";
@@ -301,7 +301,7 @@ export default async function DashboardPage() {
   const remesureVma = modeRemesureDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes);
   // ⚠️ « PAS DE COURSE » N'EST PAS « PAS DE TEST » : la carte « Avis médical attendu » ne vaut que pour
   // l'avis d'un médecin (ou un questionnaire illisible). Un coureur en marche-course court, en alternance.
-  const avisMedicalAttendu = avisMedicalEnAttenteDe({ data: lignesApt, error: eApt });
+  const avisMedicalAttendu = avisMedicalEnAttenteDe({ data: lignesApt, error: eApt }, profileRes);
 
   /**
    * INVITER À DONNER SON AVIS — et seulement quand c'est mérité.
@@ -371,6 +371,7 @@ export default async function DashboardPage() {
       acces={acces}
       jourAujourdhui={streakToday}
       sansCourse={avisMedicalAttendu}
+      santeIllisible={santeIllisibleDe({ data: lignesApt, error: eApt }, profileRes)}
     />
     {/* L'accord « textes rédigés par IA », demandé UNE fois à qui n'a jamais répondu (06/12/2026) :
         sous la séance du jour, jamais avant. Sans réponse, aucun texte n'est rédigé par IA. Pas à un compte

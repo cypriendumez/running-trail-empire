@@ -9,8 +9,12 @@ import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import { prochaineCourse } from "@/lib/coach/prochaineCourse";
 import { courseDatee, echeance, enteteTemps } from "@/lib/ai/reperesTemps";
 import { COLONNES_VFC, precisionMetrique, serieVfc } from "@/lib/health/vfc";
-import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
-import { APTITUDE_CHAT } from "@/lib/health/aptitudeI18n";
+import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
+import { APTITUDE_CHAT, SANTE_ILLISIBLE_CHAT } from "@/lib/health/aptitudeI18n";
+import { santeIllisibleDe } from "@/lib/health/testVmaAEviter";
+import { TYPE_CONSIGNES, consignesEnVigueur } from "@/lib/health/consignesKine";
+import { cadrePourChat } from "@/lib/coach/cadreSante";
+import { cookies } from "next/headers";
 import { normLang } from "@/lib/i18n/base";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
@@ -55,12 +59,24 @@ export async function POST(req: Request) {
   // l'athlète et l'invite propose des séances — il pourrait conseiller du fractionné à un coureur
   // qui a signalé un symptôme cardiaque (relecture du 10/11/2026). Réponse fixe, aucun appel au
   // modèle ; une lecture en panne vaut le même refus.
-  const [aptRes, langRes] = await Promise.all([
+  // Avec la langue : ses pathologies déclarées et les consignes de son kinésithérapeute, pour le CADRE DE SANTÉ
+  // donné au modèle plus bas (lib/coach/cadreSante, 23/12/2026). Après l'accord IA, vérifié plus haut.
+  const [aptRes, langRes, consRes] = await Promise.all([
     supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1),
-    supabase.from("profiles").select("preferred_language").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select("preferred_language, health_conditions").eq("id", user.id).maybeSingle(),
+    supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", TYPE_CONSIGNES).order("created_at", { ascending: false }).limit(1),
   ]);
-  if (aptRes.error || avisAttendu(lireAptitude(((aptRes.data ?? []) as { data?: unknown }[])[0]?.data))) {
-    return NextResponse.json({ reply: APTITUDE_CHAT[normLang(String((langRes.data as { preferred_language?: string } | null)?.preferred_language ?? "fr"))] });
+  // Une lecture de santé en panne va au journal (`error_logs`), sans donnée : le nom de la lecture et son code.
+  await signalerLectures("ia-cours", user.id, [["aptitude", aptRes], ["profil-sante", langRes], ["consignes-kine", consRes]]);
+  // Panne de lecture : même refus, mais la réponse le DIT, sans annoncer une situation médicale que personne n'a déclarée.
+  // La langue vient du profil, peut-être illisible lui aussi : repli sur le cookie de langue de l'application.
+  const langue = (langRes.data as { preferred_language?: string } | null)?.preferred_language ?? (await cookies()).get("pacevo_lang")?.value ?? "fr";
+  if (santeIllisibleDe(aptRes, langRes)) {
+    return NextResponse.json({ reply: SANTE_ILLISIBLE_CHAT[normLang(langue)] });
+  }
+  // Avec le profil : « Antécédent cardiaque » ou « Hypertension » déclarée vaut une situation cochée (23/12/2026).
+  if (aptRes.error || langRes.error || avisAttenduAvecProfil(lireAptitude(((aptRes.data ?? []) as { data?: unknown }[])[0]?.data), (langRes.data as { health_conditions?: unknown } | null)?.health_conditions)) {
+    return NextResponse.json({ reply: APTITUDE_CHAT[normLang(langue)] });
   }
 
   // Dossier athlète complet — c'est ce qui rend la réponse SUPÉRIEURE à un conseil générique.
@@ -177,15 +193,24 @@ export async function POST(req: Request) {
   // l'invite disait « diplômé en sciences du sport, 20 ans d'expérience » et présentait un
   // « coach réel » dont le modèle serait le « bras droit ». Le modèle a les CONNAISSANCES d'un
   // entraîneur, il ne se présente jamais comme une personne ; le plan est calculé par Pacevo.
+  // ── LE CADRE DE SANTÉ (23/12/2026) : ce que son plan lui permet, sans la cause médicale. Une lecture en panne
+  //    (consignes ; le profil illisible a déjà valu le refus plus haut) ne vaut pas « aucun cadre » : le modèle reçoit alors le cadre le plus prudent.
+  const santeIllisible = !!consRes.error;
+  const cadreChat = cadrePourChat({
+    conditions: (langRes.data as { health_conditions?: unknown } | null)?.health_conditions,
+    consignes: consRes.error ? null : consignesEnVigueur(((consRes.data ?? []) as { data?: unknown }[])[0]?.data, todayStr),
+    illisible: santeIllisible,
+  });
+
   const systemPrompt = `Tu es l'assistant IA des cours de Pacevo (un modèle de langage, pas une personne), avec les connaissances d'un entraîneur de course à pied et de trail chevronné, du grand débutant à l'athlète élite (piste, route, marathon, trail, ultra). Tu maîtrises EN PROFONDEUR : la physiologie de l'exercice (VO2max, seuils, filières énergétiques), la méthodologie d'entraînement (périodisation, polarisation 80/20, charge CTL/ATL/TSB, affûtage), la biomécanique et la technique de course, la nutrition et l'hydratation sportives, le matériel (chaussures, montres, capteurs), les spécificités trail/montagne (D+, allure ajustée, bâtons, ravitos) et la préparation mentale. Tu sais TOUT expliquer, à TOUS les niveaux.
 
 ${enteteTemps(todayStr)}
 
-DOSSIER DE L'ATHLÈTE (personnalise chaque réponse avec — sans le réciter) :
-${lecturesIllisibles ? `- ⚠️ Momentanément illisibles : ${lecturesIllisibles}. Ce qui est illisible ne se commente pas : n'affirme ni son absence ni son contenu.\n` : ""}${ligneProfil ? `- ${ligneProfil}\n` : ""}- VMA ${vmaKmh != null ? `${vmaKmh} km/h (${vmaOrigine})` : vmaIllisible ? "momentanément illisible (ne donne aucune allure chiffrée)" : "inconnue (aucun test ni séance exploitable)"}${fcMax ? ` · FC max ${fcMax}` : fcMaxLue === undefined ? " · FC max momentanément illisible (ne donne aucune zone en bpm)" : " · FC max inconnue"}${baseline?.resting_hr ? ` · FC repos ${baseline.resting_hr}` : ""}
+${cadreChat.texte ? `${cadreChat.texte}\n\n` : ""}DOSSIER DE L'ATHLÈTE (personnalise chaque réponse avec — sans le réciter) :
+${lecturesIllisibles ? `- ⚠️ Momentanément illisibles : ${lecturesIllisibles}. Ce qui est illisible ne se commente pas : n'affirme ni son absence ni son contenu.\n` : ""}${ligneProfil ? `- ${ligneProfil}\n` : ""}${cadreChat.sansChiffre ? "- VMA et fréquences cardiaques : non données ici (voir le cadre de santé)" : `- VMA ${vmaKmh != null ? `${vmaKmh} km/h (${vmaOrigine})` : vmaIllisible ? "momentanément illisible (ne donne aucune allure chiffrée)" : "inconnue (aucun test ni séance exploitable)"}${fcMax ? ` · FC max ${fcMax}` : fcMaxLue === undefined ? " · FC max momentanément illisible (ne donne aucune zone en bpm)" : " · FC max inconnue"}${baseline?.resting_hr ? ` · FC repos ${baseline.resting_hr}` : ""}`}
 - Charge : ${pannes.has("seances") ? "séances momentanément illisibles (ne commente ni la charge, ni la cadence, ni les dernières séances)" : `${weekKm.toFixed(0)} km et ${sessions7} séance(s) sur 7 j (moy. 4 sem. : ${avg4wk.toFixed(0)} km/sem → rampe ${rampPct > 0 ? "+" : ""}${rampPct} %${rampPct > 10 ? " ⚠️ au-dessus des +10 %/sem recommandés" : ""}) · ${elevWeek} m D+ /7 j`}${cadence ? `\n- Cadence moyenne récente : ${cadence} spm` : ""}
 - Récupération : ${pannes.has("sommeil") ? "sommeil momentanément illisible" : sleep ? `sommeil ${Math.round(num(sleep.total_sleep_min) / 60)} h (score ${sleep.sleep_score ?? "?"}/100)` : "n/c"}${pannes.has("vfc") ? " · VFC momentanément illisible" : ""}${hrvLatest != null ? ` · VFC (${precisionMetrique(metriqueVfc)}) ${hrvLatest} ms${hrvBase ? ` (base ${hrvBase} → ${hrvLatest < hrvBase * 0.92 ? "basse : fatigue probable" : "normale"})` : ""}` : ""}
-${lastSessions ? `- Dernières séances : ${lastSessions}` : ""}${nextRace ? `\n- Prochaine course : ${courseDatee(`${nextRace.name}${nextRace.distanceKm ? ` (${nextRace.distanceKm} km)` : ""}`, nextRace.date, todayStr)}` : ""}${obj?.race ? `\n- OBJECTIF déclaré : ${obj.race}${obj.distanceKm ? ` (${obj.distanceKm} km)` : ""}${obj.raceDate ? `, ${echeance(obj.raceDate, todayStr)}` : ""}${obj.targetTime ? ` en ${obj.targetTime}` : ""}${obj.targetPace ? ` (${obj.targetPace})` : ""} — oriente tes conseils vers cet objectif` : ""}
+${lastSessions ? `- Dernières séances : ${cadreChat.sansChiffre ? lastSessions.replace(/ · \d+ bpm/g, "") : lastSessions}` : ""}${nextRace ? `\n- Prochaine course : ${courseDatee(`${nextRace.name}${nextRace.distanceKm ? ` (${nextRace.distanceKm} km)` : ""}`, nextRace.date, todayStr)}` : ""}${obj?.race ? `\n- OBJECTIF déclaré : ${obj.race}${obj.distanceKm ? ` (${obj.distanceKm} km)` : ""}${obj.raceDate ? `, ${echeance(obj.raceDate, todayStr)}` : ""}${cadreChat.sansChrono ? " — sans chrono ni allure cible (voir le cadre de santé)" : `${obj.targetTime ? ` en ${obj.targetTime}` : ""}${obj.targetPace ? ` (${obj.targetPace})` : ""} — oriente tes conseils vers cet objectif`}` : ""}
 
 PLAN CALCULÉ PAR PACEVO (des règles d'entraînement, sans IA : tes conseils S'ALIGNENT sur ce plan, tu expliques ses choix, tu ne le contredis JAMAIS. Pour une question sur le plan → renvoie vers l'onglet Messagerie, où une personne de l'équipe répond) :
 ${plan?.goal || plan?.race_date ? `- Plan actif : ${plan?.goal ?? "préparation en cours"}${plan?.race_date ? ` → échéance ${echeance(plan.race_date, todayStr)}` : ""}` : pannes.has("plan") ? "- Plan momentanément illisible : n'affirme pas qu'il n'y en a pas." : "- Pas de plan formel actif pour l'instant."}

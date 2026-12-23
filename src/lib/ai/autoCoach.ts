@@ -7,14 +7,14 @@
 //
 //  Déterministe (pas d'appel LLM) → fiable pour un cron qui tourne sans surveillance.
 // ─────────────────────────────────────────────────────────────────────────────
-import { cibleAffichee } from "@/lib/coach/consignesPlan";
+import { cibleAffichee, DETAIL_MAX } from "@/lib/coach/consignesPlan";
 import { coutQualiteKm } from "@/lib/coach/coutSeance";
 import { lignesRetireesParDouleur, lignesRetireesParReprise } from "@/lib/coach/footings";
 import { duretePrevue, ecartJours, porteeNuitTardive } from "@/lib/coach/recuperation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { buildWeekPlan, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
-import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
+import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { effetPose, estQualitePrescrite } from "@/lib/coach/qualiteRecente";
 import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
@@ -313,7 +313,8 @@ export async function autoCoachForUser(
     await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Questionnaire d'aptitude illisible, plan laissé en place : ${eApt.code ?? "?"} ${eApt.message}` });
     return { processed: false, reason: "aptitude illisible" };
   }
-  const avisMedicalAttendu = avisAttendu(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data));
+  const avisMedicalAttendu = avisAttenduAvecProfil(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data),
+    (profilAcces as { health_conditions?: unknown } | null)?.health_conditions);
   // ⚠️ NI POUR UN ANTÉCÉDENT QUI INTERDIT L'EFFORT MAXIMAL (cardiaque, covid long, grossesse ; 19/11/2026) :
   // le test est un effort maximal. Comme le fondateur, il reçoit son plan sans test : allures au ressenti
   // tant que la VMA manque, une qualité au plus (le seuil bas). Seul un avis médical lèverait l'interdit,
@@ -554,7 +555,7 @@ export async function autoCoachForUser(
       from: "coach-auto",
       date: d.date,
       sessionType: d.type,
-      subtitle: d.detail.slice(0, 500),
+      subtitle: d.detail.slice(0, DETAIL_MAX),
       // 700 (POURQUOI_MAX de lib/coach/consignesPlan) et non plus 400 : le motif du moteur (≤ 400) PLUS l'étiquette IA et le conseil
       // (≤ 240), composés par `composerPourquoi` qui garde le total sous cette borne.
       why: d.why.slice(0, 700),
@@ -567,7 +568,7 @@ export async function autoCoachForUser(
       // Le français n'y est pas : il est déjà au-dessus (une seule vérité).
       ...(d.i18n ? { i18n: Object.fromEntries(Object.entries(d.i18n).map(([lang, t]) => [lang, {
         title: t.title.slice(0, 80),
-        subtitle: t.detail.slice(0, 500),
+        subtitle: t.detail.slice(0, DETAIL_MAX),
         why: t.why.slice(0, 700),
         tags: t.tags.slice(0, 4),
       }])) } : {}),

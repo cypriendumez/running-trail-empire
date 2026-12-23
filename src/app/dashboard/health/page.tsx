@@ -18,7 +18,7 @@ import { normLang } from "@/lib/i18n/base";
 import { chargerDonnees } from "@/lib/indicateurs/donnees";
 import { TYPE_BILAN } from "@/lib/health/bilanMatin";
 import { donneesRecup, bilansRecents, type DonneesRecup } from "@/lib/health/recuperation";
-import { TYPE_APTITUDE, lireAptitude, avisAttendu, aRenouveler } from "@/lib/health/aptitude";
+import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil, aRenouveler, pathologieMaladieConnue, type QuestionAptitude } from "@/lib/health/aptitude";
 import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
@@ -58,6 +58,12 @@ export default async function HealthPage() {
   // Santé, lot 3 : le questionnaire d'aptitude (absent pour un inscrit d'avant, ou en attente d'avis).
   // Lecture en panne : rien n'est affiché (le coach, lui, refuse son contexte et le dit).
   let aptitude: "absent" | "attente" | "ok" | "panne" | "renouveler" = "ok";
+  // Pathologie du profil qui impose une situation du questionnaire (affichage seulement : la route l'impose de son côté).
+  let aptitudeLie = false;
+  let aptitudeReponses: QuestionAptitude[] | null = null;
+  // Les pathologies du profil : `undefined` tant qu'elles ne sont pas lues (profil illisible : on ne sait pas).
+  let conditionsProfil: unknown = undefined;
+  let profilIllisible = false;
   // Les lectures de la VMA en panne (12/11/2026) : DITES au coureur, la nutrition en dépend.
   let pannesVma: string[] = [];
   let langPage: Awaited<ReturnType<typeof langueEcran>> | null = null;
@@ -68,7 +74,7 @@ export default async function HealthPage() {
     const [objRes, planRes, profilRes, baseRes, seancesRes, fcMaxVma, seancesVmaRes] = await Promise.all([
       supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "race_objective").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("notifications").select("data").eq("user_id", user.id).eq("type", "planned_race").order("created_at", { ascending: false }).limit(50),
-      supabase.from("profiles").select("pace_curve,garmin_vo2max,weight_kg,preferred_language").eq("id", user.id).single(),
+      supabase.from("profiles").select("pace_curve,garmin_vo2max,weight_kg,preferred_language,health_conditions").eq("id", user.id).single(),
       supabase.from("performance_baselines").select("vma_kmh, tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("workouts").select("date,type,sport,distance_km,duration_seconds,avg_hr,max_hr,weather_temp_c").eq("user_id", user.id).order("date", { ascending: false }).limit(200),
       // La FC max COMMUNE trie les efforts de la VMA (12/11/2026), comme partout.
@@ -79,6 +85,9 @@ export default async function HealthPage() {
     // Journalisées dans error_logs (12/11/2026), le test de référence compris (`vma_kmh`, première source de la VMA).
     pannesVma = await signalerLectures("sante", user.id, [["objectif", objRes], ["courses", planRes], ["profil", profilRes], ["seances", seancesRes], ["seances", seancesVmaRes], ["repere", baseRes]]);
     langPage = await langueEcran((profilRes.data as { preferred_language?: string } | null)?.preferred_language);
+    profilIllisible = !!profilRes.error;
+    conditionsProfil = (profilRes.data as { health_conditions?: unknown } | null)?.health_conditions;
+    aptitudeLie = pathologieMaladieConnue(conditionsProfil);
     // LA VMA du coach (`vmaAffichee`, 16/12/2026) : avant, 200 séances TOUS sports sans aucun tri — un coureur
     // lisait ici 29,3 km/h (un vélo) quand le coach disait 19,1.
     const vma = vmaAffichee({
@@ -215,9 +224,14 @@ export default async function HealthPage() {
     if (eApt) {
       console.error("[santé] questionnaire d'aptitude illisible :", eApt.message);
       aptitude = "panne";
+    } else if (profilIllisible) {
+      // Le profil porte les pathologies qui valent une situation cochée : illisible (déjà journalisé plus haut), on ne conclut rien.
+      aptitude = "panne";
     } else {
       const apt = lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data);
-      aptitude = !apt ? "absent" : avisAttendu(apt) ? "attente" : aRenouveler(apt, jourJ) ? "renouveler" : "ok";
+      aptitudeReponses = apt?.oui ?? null;
+      // Jamais rempli : le questionnaire d'abord (les sept situations), même si le profil en impose une.
+      aptitude = !apt ? "absent" : avisAttenduAvecProfil(apt, conditionsProfil) ? "attente" : aRenouveler(apt, jourJ) ? "renouveler" : "ok";
     }
     recup = donnees
       ? donneesRecup(donnees, (bilanRes.data ?? []) as { data?: unknown }[], jourAthlete, bilanPanne)
@@ -228,7 +242,7 @@ export default async function HealthPage() {
     <>
       <BandeauPanne lectures={pannesVma} lang={langPage ?? await langueEcran(null)} />
       <HealthCenter suivi={suivi} douleurs={douleurs} perimees={perimees} effets={effets} consignes={consignes} charge={charge} rappel={rappel}
-        enPanne={enPanne} coursesNutrition={coursesNutrition} poidsKg={poidsKg} recup={recup} aptitude={aptitude} />
+        enPanne={enPanne} coursesNutrition={coursesNutrition} poidsKg={poidsKg} recup={recup} aptitude={aptitude} aptitudeLie={aptitudeLie} aptitudeReponses={aptitudeReponses} />
     </>
   );
 }

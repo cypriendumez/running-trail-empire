@@ -12,7 +12,7 @@
  * vers ces coureurs-là (@HeadCoach, 17/11/2026). Le tableau de bord recopiait la règle et ignorait la
  * panne de l'état du coach : il appelle désormais `testVmaAEviterDe` avec ses propres lectures.
  */
-import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
+import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { modeRemesure, type ModeRemesure } from "@/lib/coach/remesureVma";
@@ -33,9 +33,25 @@ export type LectureDouleur = { active: boolean; error?: unknown };
  * de l'état du coach : un coureur en marche-course DOIT courir (en alternance), il n'attend aucun
  * médecin. Les confondre affichait une fausse alerte de santé (@HeadCoach, @Maestro, 19/11/2026).
  */
-export function avisMedicalEnAttenteDe(aptitude: Lecture): boolean {
+export function avisMedicalEnAttenteDe(aptitude: Lecture, profil: Lecture): boolean {
+  // Le profil porte « Antécédent cardiaque » et « Hypertension », qui valent une situation cochée
+  // (`avisAttenduAvecProfil`, 23/12/2026) : illisible, on ne sait pas — dans le doute, l'avis est attendu.
+  if (aptitude.error || profil.error) return true;
+  return avisAttenduAvecProfil(lireAptitude(((aptitude.data ?? []) as { data?: unknown }[])[0]?.data),
+    (profil.data as { health_conditions?: unknown } | null)?.health_conditions);
+}
+
+/**
+ * LA SANTÉ EST-ELLE ILLISIBLE, ET NON « UN AVIS MÉDICAL ATTENDU » ? — la décision ne change pas (aucune séance proposée,
+ * `avisMedicalEnAttenteDe`), le TEXTE oui : sur une panne de lecture, un coureur sans aucune pathologie lisait « ton profil
+ * ou ton questionnaire signale une situation à faire voir à un médecin », une alerte fabriquée (relecture du 23/12/2026).
+ * Une lecture en panne dont l'AUTRE moitié, lisible, demande bien l'avis reste une vraie attente. L'inverse (pathologie
+ * lue, questionnaire en panne) ne se conclut pas : son avis a pu être donné, et c'est dans la ligne illisible.
+ */
+export function santeIllisibleDe(aptitude: Lecture, profil: Lecture): boolean {
   if (aptitude.error) return true;
-  return avisAttendu(lireAptitude(((aptitude.data ?? []) as { data?: unknown }[])[0]?.data));
+  if (!profil.error) return false;
+  return !avisAttenduAvecProfil(lireAptitude(((aptitude.data ?? []) as { data?: unknown }[])[0]?.data), undefined);
 }
 
 /**
@@ -47,7 +63,7 @@ export function avisMedicalEnAttenteDe(aptitude: Lecture): boolean {
  * cachait le bouton pendant les 3 jours d'après une course : le coureur cliquait, rien ne se passait.
  */
 export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture, douleur?: LectureDouleur, { course = true }: { course?: boolean } = {}): boolean {
-  if (avisMedicalEnAttenteDe(aptitude) || etatCoach.error || profil?.error) return true;
+  if (avisMedicalEnAttenteDe(aptitude, profil ?? {}) || etatCoach.error) return true;
   // ⚠️ JAMAIS UN TEST À FOND SUR UNE DOULEUR ACTIVE (relecture du 16/12/2026), posé ICI une seule fois pour
   // tous les écrans : la lecture des douleurs (`lireDouleurActive`, en panne = douleur), ou l'état du coach.
   if (douleur && (douleur.error || douleur.active)) return true;
@@ -70,7 +86,7 @@ export function modeRemesureDe(aptitude: Lecture, etatCoach: Lecture, profil?: L
   if (aptitude.error || etatCoach.error || profil?.error || douleur?.error) return "plus-tard";
   const etat = (etatCoach.data as { data?: { marcheCourse?: { etape?: unknown } | null; repriseArret?: unknown; douleurActive?: unknown } } | null)?.data;
   const mode = modeRemesure({
-    medecin: avisMedicalEnAttenteDe(aptitude) || effortMaximalInterdit((profil?.data as { health_conditions?: unknown } | null)?.health_conditions),
+    medecin: avisMedicalEnAttenteDe(aptitude, profil ?? {}) || effortMaximalInterdit((profil?.data as { health_conditions?: unknown } | null)?.health_conditions),
     douleurActive: !!douleur?.active || etat?.douleurActive === true,
     marcheCourse: typeof etat?.marcheCourse?.etape === "number",
     // La reprise après un arrêt, écrite par le coach dans son état (`repriseArret`, même lecture que la règle du test).

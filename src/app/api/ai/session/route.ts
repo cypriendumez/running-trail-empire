@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 import { inviteSeanceDuJour } from "@/lib/ai/missionSeance";
-import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
+import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { exigeAcces } from "@/lib/billing/guard";
@@ -48,9 +48,14 @@ export async function POST() {
   // ⚠️ AVIS MÉDICAL ATTENDU (questionnaire d'aptitude, Santé lot 3) : aucune séance proposée par le
   // modèle — il pourrait prescrire de l'intensité à un coureur qui a signalé un symptôme cardiaque.
   // Lecture en panne : même refus (dans le doute, rien).
-  const { data: lignesApt, error: eApt } = await supabase.from("notifications").select("data")
-    .eq("user_id", user.id).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1);
-  if (eApt || avisAttendu(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data))) {
+  // Avec le profil : « Antécédent cardiaque » ou « Hypertension » déclarée vaut une situation cochée (23/12/2026).
+  const [{ data: lignesApt, error: eApt }, { data: profilSante, error: eSante }] = await Promise.all([
+    supabase.from("notifications").select("data")
+      .eq("user_id", user.id).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1),
+    supabase.from("profiles").select("health_conditions").eq("id", user.id).maybeSingle(),
+  ]);
+  if (eApt || eSante) await journaliserEchecUneFois(null, { source: "seance-ia", userId: user.id, url: "/api/ai/session", message: `Santé illisible, aucune séance proposée : ${eApt ? "questionnaire" : "profil"} (${(eApt ?? eSante)?.code ?? "?"})` });
+  if (eApt || eSante || avisAttenduAvecProfil(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data), (profilSante as { health_conditions?: unknown } | null)?.health_conditions)) {
     return NextResponse.json({ session: null, motif: "aptitude" });
   }
 
