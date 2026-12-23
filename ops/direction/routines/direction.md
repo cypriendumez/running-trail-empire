@@ -1,6 +1,6 @@
 # Routine « Direction Pacevo » : ajouter `@Strategos`, `@Trésorier`, `@Atlas` et mettre `@Nexus` en sous-agent
 
-- **Routine** : Direction Pacevo (cloud, vendredi 6 h, `@Nexus` + `@PostMortem` + `@Greffier`, Sonnet 5.5) ; PR
+- **Routine** : Direction Pacevo (cloud, vendredi 6 h, `@Nexus` + `@PostMortem` + `@Greffier`, Sonnet 5.6 depuis le 23/12/2026) ; PR
   « Direction : … » qui ne touche que `ops/` ; s'arrête en BLOQUÉ si `ops/` n'est pas sur `main`.
 - **Où insérer** : après le travail de `@PostMortem` (leçons de la semaine) et de `@Greffier` (dossiers), à la place de
   la rédaction directe de `ops/STATE.md` par la routine. L'ordre des appels compte.
@@ -18,7 +18,7 @@
 > 4. `@Nexus` (n°1, directeur général délégué) : `subagent_type` `nexus`, avec `ops/ATLAS_SYNC.md` que tu viens d'écrire et le `ops/STATE.md` mis à jour à l'étape 1. Il rend le texte complet et final de `ops/STATE.md` et le point de 2 minutes : écris `ops/STATE.md` tel quel, et mets ce point en tête du corps de la PR et de ton résumé final.
 > Si un sous-agent rend BLOQUÉ (fichier manquant, outil indisponible) ou si l'outil Agent manque : écris-le dans `ops/ATLAS_SYNC.md` et dans ton compte-rendu (« Visa `@…` non obtenu : <raison> »), et continue avec ce que tu as : la routine ne s'arrête pas pour une question.
 >
-> - Un seul commit sur une branche `direction/AAAA-MM-JJ` (ou la branche de la PR encore ouverte), titre `Direction : point du JJ/MM`, dernière ligne `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Pousse, ouvre (ou complète) la PR vers `main`. Corps : le point de 2 minutes rendu par `@Nexus` (ou le résumé ci-dessous si le sous-agent n'a pas pu être appelé), puis « PR de documentation : à fusionner sur GO de Cyprien », et « 🤖 Generated with [Claude Code](https://claude.com/claude-code) ».
+> - Un seul commit sur une branche `direction/AAAA-MM-JJ` (ou la branche de la PR encore ouverte), titre `Direction : point du JJ/MM`, dernière ligne `Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>`. Pousse, ouvre (ou complète) la PR vers `main`. Corps : le point de 2 minutes rendu par `@Nexus` (ou le résumé ci-dessous si le sous-agent n'a pas pu être appelé), puis « PR de documentation : à fusionner sur GO de Cyprien », et « 🤖 Generated with [Claude Code](https://claude.com/claude-code) ».
 
 ## Après le branchement
 

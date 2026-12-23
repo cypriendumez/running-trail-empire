@@ -1,6 +1,6 @@
 # Routine « Blog Pacevo, sujets » : ajouter `@Mercator`
 
-- **Routine** : Blog Pacevo, sujets (cloud, lundi 3 h 30, `@Plume`, Sonnet 5) : une liste de sujets à valider par
+- **Routine** : Blog Pacevo, sujets (cloud, lundi 3 h 30, `@Plume`, Sonnet 5.6 depuis le 23/12/2026) : une liste de sujets à valider par
   Cyprien.
 - **Où insérer** : à la fin du passage, juste AVANT de remettre la liste (PR ou fichier, selon le texte actuel de la
   routine).
