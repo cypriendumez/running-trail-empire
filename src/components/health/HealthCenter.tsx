@@ -20,6 +20,7 @@ import type { ConsignesKine } from "@/lib/health/consignesKine";
 import Link from "next/link";
 import { Recuperation } from "@/components/health/Recuperation";
 import { CarteAptitude } from "@/components/health/CarteAptitude";
+import type { QuestionAptitude } from "@/lib/health/aptitude";
 import type { DonneesRecup } from "@/lib/health/recuperation";
 
 // ── i18n local (5 langues) — la page Santé naît traduite. ───────────────────────
@@ -178,7 +179,7 @@ const TON_TENDANCE: Record<Tendance, string> = {
 // le partage de position en direct reste sur la Carte.
 type Tab = "kine" | "recup" | "nutrition" | "poids";
 
-export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets = null, consignes = null, charge = null, rappel = null, enPanne = false, coursesNutrition = [], poidsKg = null, recup = null, aptitude = "ok" }: {
+export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets = null, consignes = null, charge = null, rappel = null, enPanne = false, coursesNutrition = [], poidsKg = null, recup = null, aptitude = "ok", aptitudeLie = false, aptitudeReponses = null }: {
   /** Santé, lot 1 : une seule liste des douleurs actives (déclarées + cochées après une séance). */
   douleurs?: (DouleurUnifiee & { libelle?: Partial<Record<string, string>>; zone?: string })[];
   /** Déclarées il y a plus de PEREMPTION_JOURS jours : le coach ne les compte plus, l'écran le DIT. */
@@ -202,6 +203,10 @@ export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets 
   recup?: DonneesRecup | null;
   /** Le questionnaire d'aptitude (lot 3) : à remplir, en attente d'avis médical, ou rien à afficher. */
   aptitude?: "absent" | "attente" | "ok" | "panne" | "renouveler";
+  /** Le profil déclare « Antécédent cardiaque » ou « Hypertension » : la situation correspondante du questionnaire est imposée. */
+  aptitudeLie?: boolean;
+  /** Ses réponses enregistrées au questionnaire d'aptitude (`null` : aucune) : le formulaire s'ouvre dessus. */
+  aptitudeReponses?: QuestionAptitude[] | null;
 }) {
   // Chaque libellé est relié à son champ : sans cela, un lecteur d'écran annonce
   // le placeholder — ou rien — à la place du texte affiché.
@@ -388,7 +393,7 @@ export function HealthCenter({ suivi = [], douleurs = [], perimees = [], effets 
       </div>
 
       {/* Le questionnaire d'aptitude, au-dessus des onglets : il conditionne l'intensité du plan. */}
-      <CarteAptitude etat={aptitude} />
+      <CarteAptitude key={`${aptitude}|${aptitudeLie}|${aptitudeReponses?.join() ?? "-"}`} etat={aptitude} lie={aptitudeLie} reponses={aptitudeReponses} />
 
       {/* Onglets — pastille active qui glisse en douceur */}
       {/* Défilement horizontal sur téléphone : cinq onglets à icône ne tiennent pas dans

@@ -18,6 +18,7 @@ import { modeRemesure, REMESURE_T, type ModeRemesure } from "../src/lib/coach/re
 import { motifVma, testVmaPermis } from "../src/lib/coach/vmaMotif";
 import { buildSessionCatalog } from "../src/data/workoutLibrary";
 import { buildAthleteContext } from "../src/lib/ai/coachContext";
+import { avecAvisMedecin } from "./fixtures/avisMedecin";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => Promise<void> | void) {
@@ -29,6 +30,7 @@ const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g,
 type Ligne = Record<string, unknown>;
 /** Faux client en lecture seule ; `panneType` : les lectures de `notifications` de ce type rendent `{ error }`. */
 function fauxClient(tables: Record<string, Ligne[]>, panneType?: string) {
+  tables = avecAvisMedecin(tables); // cardiaque, hypertension : après l'avis du médecin (tests/fixtures/avisMedecin)
   const requete = (toutes: Ligne[]) => {
     let lignes = [...toutes]; let tri: [string, boolean] | null = null; let lim: number | null = null; let enPanne = false;
     const q: Record<string, unknown> = {};

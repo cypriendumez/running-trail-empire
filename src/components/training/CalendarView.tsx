@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Target, X, Plus, StickyNote, Flag, Loader2, Trash2, ChevronLeft, ChevronRight, LayoutGrid, List, CalendarRange, CalendarDays, CalendarClock, CalendarOff, ListChecks, ArrowLeft, ChevronDown, AlertTriangle, Crown, Info, Ban } from "lucide-react";
 import Link from "next/link";
 import { RenfoGuide } from "@/components/training/RenfoGuide";
+import { guideRenfoAffiche } from "@/lib/coach/guideRenfo";
 import { fmtDistance, type UnitSystem } from "@/lib/units";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
@@ -36,6 +37,9 @@ export type Planned = { date: string; type: string; title: string; detail: strin
   ia?: boolean;
   /** Créneau, quand la journée est doublée. Absent = séance unique. */
   moment?: "matin" | "soir";
+  /** Le guide général d'exercices peut-il s'afficher sous ce renforcement ? Calculé ICI sur le texte canonique
+   *  français, avant sa traduction (lib/coach/guideRenfo) : `false` quand le plan exclut les sauts. */
+  guideRenfo?: boolean;
   /** Traductions du plan. `type` n'y figure pas : il reste français partout, parce que
    *  c'est lui qui décide de la catégorie, de la couleur et de la séance poussée sur la
    *  montre. Une langue absente retombe sur le français, jamais sur du vide. */
@@ -137,7 +141,8 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
   // LA SÉANCE EST AFFICHÉE DANS LA LANGUE DE L'ATHLÈTE, résolue ICI et pas au serveur :
   // le sélecteur de langue est instantané et ne recharge pas la page. `type` n'est jamais
   // traduit — il pilote la catégorie, la couleur et la séance poussée sur la montre.
-  const sessions = useMemo(() => sessionsProp.map((s) => {
+  const sessions = useMemo(() => sessionsProp.map((s0) => {
+    const s = { ...s0, guideRenfo: guideRenfoAffiche(s0.detail) };
     const tr = s.i18n?.[lang];
     if (!tr) return s;   // français, ou séance publiée avant la traduction du plan
     return { ...s,
@@ -697,7 +702,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
 
           <div className="space-y-4 p-5">
             {/* Le détail de la séance s'affiche dans le hero ↑. Ici, on garde le guide de renfo. */}
-            {coach && isRenfo(coach.type) && <RenfoGuide />}
+            {coach && isRenfo(coach.type) && coach.guideRenfo !== false && <RenfoGuide />}
 
             {/* Courses planifiées du jour */}
             {selRaces.map((r) => (

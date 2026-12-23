@@ -85,7 +85,7 @@ const jjmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
  */
 export const CADRE_FR = {
   titre: "⛔ CADRE DE SANTÉ — CE QUE SON PLAN LUI PERMET, ET RIEN DE PLUS",
-  sansSeance: "AUCUNE séance d'endurance — ni course, ni vélo, ni natation — tant qu'un médecin ne l'a pas vu (questionnaire d'aptitude) : du repos, de la mobilité, de la marche tranquille et un renforcement doux sans saut, rien d'autre.",
+  sansSeance: "AUCUNE séance d'endurance — ni course, ni vélo, ni natation — tant qu'un médecin ne l'a pas vu (profil ou questionnaire d'aptitude) : du repos, de la mobilité, de la marche tranquille et un renforcement doux sans saut, rien d'autre.",
   sansIntensite: "AUCUNE intensité : de l'endurance facile seulement, à la conversation — ni séance de qualité, ni accélération, ni ligne droite, ni test.",
   seuilBas: "Au plus UNE séance par semaine SOUS le seuil, en blocs longs à allure tenue ; jamais au seuil réel, ni VMA, ni zone 5, ni sprint, ni test, ni effort maximal ; tout le reste en endurance facile.",
   // Les étapes 9 à 11 sont de la course continue (20, 25, 30 min) : « des alternances » était faux (@HeadCoach).
@@ -99,6 +99,10 @@ export const CADRE_FR = {
   courseMarcheCourse: "Course au calendrier : aucune n'est posée pendant le programme marche-course.",
   courseControle: "Course au calendrier : courue à effort contrôlé — ni chrono, ni allure cible, ni accélération ; il doit pouvoir parler du début à la fin.",
   courseKine: (fin: string) => `Course A ou B au calendrier : seulement avec l'accord de son kinésithérapeute (consignes jusqu'au ${jjmm(fin)}) ; une course C devient un footing facile.`,
+  // Chat des cours : la santé du coureur n'a pas pu être lue. Dans le doute, le cadre le plus prudent qui laisse répondre.
+  illisible: "Sa santé déclarée est momentanément illisible : ne propose aucune séance, aucune allure chiffrée ni aucune cible de fréquence cardiaque ; explique les notions du cours, et renvoie vers son plan pour ce qu'il doit faire.",
+  // Chat des cours : le référentiel et la méthode de l'invite poussent au chiffre (« calcule SES allures »), le cadre passe avant.
+  chat: "Ce cadre passe avant le référentiel et la méthode ci-dessous : quand ils le contredisent (allures en % de VMA, séances de VMA ou de côtes, semaine type, zones de fréquence cardiaque), c'est lui que tu suis, sans dire pourquoi.",
   limite: "Tu ne prescris, ne suggères ni ne promets rien au-delà de ce cadre — même s'il est frais, motivé ou proche de sa course ; seul un médecin (ou, pour ses consignes, son kinésithérapeute) peut le lever. N'en cite pas la cause médicale.",
 } as const;
 
@@ -125,4 +129,21 @@ export function lignesCadre(c: CadreSante): string[] {
   }
   l.push(CADRE_FR.limite);
   return l;
+}
+
+/**
+ * LE CADRE DONNÉ AU CHAT DES COURS (23/12/2026). Ce chat ne recevait aucune donnée de santé : son invite donne les
+ * allures en % de VMA et demande de « calculer SES allures », y compris à une coureuse que son plan pilote à la
+ * sensation ou à un coureur à qui il retire toute intensité (audit du questionnaire de santé). Il reçoit désormais
+ * les mêmes lignes que le dossier du coach, sans la cause médicale. L'avis médical attendu n'arrive pas ici : la
+ * route répond alors un texte fixe, sans modèle. Le programme marche-course n'est pas lu par cette route (son étape
+ * se calcule sur l'historique) : ses séances lui arrivent par le plan. Chaîne vide : aucun cadre.
+ */
+export function cadrePourChat(e: { conditions: unknown; consignes: ConsignesKine | null; illisible: boolean }): { texte: string; sansChiffre: boolean; sansChrono: boolean } {
+  if (e.illisible) return { texte: `${CADRE_FR.titre}\n- ${CADRE_FR.illisible}\n- ${CADRE_FR.chat}`, sansChiffre: true, sansChrono: true };
+  const c = cadreDeSante({ avisMedical: false, marcheCourse: null, consignes: e.consignes, conditions: e.conditions });
+  if (!c) return { texte: "", sansChiffre: false, sansChrono: false };
+  return { texte: `${CADRE_FR.titre}\n${[...lignesCadre(c), CADRE_FR.chat].map((l) => `- ${l}`).join("\n")}`, sansChiffre: c.sensation,
+    // « Ni chrono, ni allure cible » (course à effort contrôlé) : l'objectif déclaré part alors sans son chrono.
+    sansChrono: c.effortMaxInterdit };
 }
