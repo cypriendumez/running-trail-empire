@@ -26,6 +26,7 @@ import { joursSansIntensite } from "@/lib/coach/apresCourse";
 import { axesRenforcement } from "@/lib/coach/renforcement";
 import { scinderFacile, seanceMatinFacile } from "@/lib/coach/doubleSessions";
 import { PLAN_T } from "@/lib/ai/planI18n";
+import type { VeloLong } from "@/lib/coach/longueVelo";
 import { courseCEcarteeDe, type CourseCEcartee } from "@/lib/coach/courseCEcartee";
 import { appliquerConsignes, appliquerAptitude, appliquerMalaise } from "@/lib/coach/consignesPlan";
 import { BILAN_T } from "@/lib/health/bilanMatin";
@@ -65,6 +66,8 @@ export type PlanDay = {
    * naturellement sur le français, jamais sur du vide.
    */
   i18n?: Partial<Record<Lang, PlanDayText>>;
+  /** Sortie longue à vélo : ce qu'elle remplace, relu les semaines suivantes (`lib/coach/longueVelo`). */
+  veloLong?: VeloLong;
   /** false = jour prévisionnel, susceptible d'être réajusté par le cron des jours suivants. */
   confirmed: boolean;
   /** Créneau dans la journée, quand l'athlète double. Absent = séance unique, et tout
@@ -93,14 +96,22 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
 /** Durée approximative d'une distance à une allure donnée (« 4'20 » → « 1h05 »). */
-function durationFor(km: number, paceMinKm: string | null): string | null {
-  if (!paceMinKm) return null;
+/** Minutes pour `km` à l'allure donnée, ou NaN si elle est illisible. */
+function minutesPour(km: number, paceMinKm: string): number {
   const m = paceMinKm.match(/(\d+)['’:](\d{1,2})/);
-  if (!m) return null;
-  const secPerKm = Number(m[1]) * 60 + Number(m[2]);
-  const total = Math.round((km * secPerKm) / 60); // minutes
-  return total >= 60 ? `${Math.floor(total / 60)}h${String(total % 60).padStart(2, "0")}` : `${total} min`;
+  return m ? Math.round((km * (Number(m[1]) * 60 + Number(m[2]))) / 60) : NaN;
 }
+function durationFor(km: number, paceMinKm: string | null): string | null {
+  const min = paceMinKm ? minutesPour(km, paceMinKm) : NaN;
+  return Number.isFinite(min) ? dureeLisible(min) : null;
+}
+const dureeLisible = (min: number) => min >= 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}` : `${min} min`;
+
+/**
+ * Allure inconnue : la durée de la sortie longue à vélo se compte à 7 min/km. Un choix de dosage, jamais affiché comme son
+ * allure. « 1h30 » en dur en remplaçait une de 4 km chez un compte neuf (23/12/2026).
+ */
+const ALLURE_PRUDENTE = "7'00";
 
 /** « ~12 km (environ 1h02) » — ou juste la distance si l'allure est inconnue. */
 function kmAndTime(km: number, pace: string | null, lang: Lang): string {
@@ -434,6 +445,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     detail: (l: Lang) => string;
     why: (l: Lang) => string;
     tags: (l: Lang) => string[];
+    /** Rendu à la pose, comme les textes : la sortie longue peut être raccourcie ensuite. */
+    veloLong?: () => VeloLong;
   };
 
   const slot: (PlanDay | null)[] = Array(7).fill(null);
@@ -444,6 +457,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     });
     slot[i] = {
       ...rendu("fr"), type: d.type, date: iso(dates[i]), confirmed: i < CONFIRMED_DAYS,
+      ...(d.veloLong ? { veloLong: d.veloLong() } : {}),
       i18n: Object.fromEntries(AUTRES_LANGUES.map((l) => [l, rendu(l)])) as Partial<Record<Lang, PlanDayText>>,
     };
     return true;
@@ -747,13 +761,15 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   const noteSaut = (l: Lang) => PLAN_T[l].longPasDeSaut + (ctx.cycle.taper || ctx.readiness.level !== "vert" || ctx.weekPlan.eased ? "" : PLAN_T[l].longPourAllonger);
   const longueRaccourcie = loin ? loin.km < ctx.volume.longRunPlanned : ctx.volume.longRunEased;
   const bike = ctx.longRunMode === "bike";
+  /** Durée du vélo, sans échauffement ni retour au calme : celle de la sortie longue qu'il remplace. */
+  const veloMin = () => minutesPour(longRunKm, paceCalcFor(longIdx) ?? ALLURE_PRUDENTE);
   // Gardée pour être rendue à nouveau si la garde du dernier footing la raccourcit (plus bas).
   let longuePosee: DaySpec | null = null;
   if (longIdx >= 0) {
     put(longIdx, longuePosee = bike
       ? { type: "Vélo", title: (l) => PLAN_T[l].veloLongTitre,
-          detail: (l) => PLAN_T[l].veloLongDetail(warm, durationFor(longRunKm, paceCalcFor(longIdx)) ?? "1h30", cycleNote(l)),
-          why: (l) => PLAN_T[l].veloLongWhy, tags: tags("Vélo", "Z2", "Long") }
+          detail: (l) => PLAN_T[l].veloLongDetail(warm, dureeLisible(veloMin()), cool, cycleNote(l)),
+          why: (l) => PLAN_T[l].veloLongWhy, veloLong: () => ({ km: longRunKm, min: veloMin() }), tags: tags("Vélo", "Z2", "Long") }
       : (() => {
           // ── SORTIE LONGUE : PLUS UN SIMPLE BLOC DE Z2 ────────────────────────
           // Elle était toujours identique — « X km en Z2, conversationnel » — quelle que
@@ -1109,7 +1125,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // Ni pendant une reprise après un arrêt (`footingExige`) : la borne de la sortie habituelle ferait dire « scinde en
   // deux sorties » à un coureur à qui la reprise demande justement de courir moins.
   // Ni quand la borne de `sautSortie` retient la sortie longue : elle ne fait pas courir deux fois par jour.
-  const doubles = rawEasy > Math.min(easyCapAvantSaut, footingMax ?? Infinity) && !(retireSaut > 0) && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
+  // Ni sous 8 km : deux moitiés de moins de 4 km ne sont pas deux séances (compte sans historique, 23/12/2026).
+  const doubles = easyKm >= 8 && rawEasy > Math.min(easyCapAvantSaut, footingMax ?? Infinity) && !(retireSaut > 0) && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
   // ⚠️ TOUS les créneaux recevaient EXACTEMENT la même séance : même titre, même
   // distance, même texte. Trois footings de suite étaient donc trois fois le même
   // footing — l'athlète l'a signalé, et il avait raison. On fait varier la distance
