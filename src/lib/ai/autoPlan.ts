@@ -485,11 +485,15 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       });
     }
   };
+  // LES JOURS DE COURSE SONT FIXÉS POUR LA SEMAINE (lib/coach/joursDeCourse) : pris dans l'ordre depuis aujourd'hui, ils
+  // posaient une sortie tous les matins. Le protocole d'une course, lui, garde tous les jours praticables.
+  const { courir } = ctx.availability;
+  const jourDeSortie = (i: number) => !courir || courir.includes(dates[i].getDay());
   const mc = ctx.marcheCourse;
   if (mc) {
     poserJoursBloques();
     const voulues = Math.max(2, Math.min(3, ctx.availability.daysPerWeek || 3));
-    const dispo = (i: number) => ctx.availability.days.includes(dates[i].getDay());
+    const dispo = (i: number) => ctx.availability.days.includes(dates[i].getDay()) && jourDeSortie(i);
     const poses: number[] = [];
     for (let i = 0; i <= 6 && poses.length < voulues; i++) if (dispo(i) && !poses.includes(i - 1)) poses.push(i);
     // Trop peu de jours espacés : les jours disponibles restants, plutôt qu'une séance de moins. PAS quand c'est un jour
@@ -628,6 +632,22 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     }
   }
 
+  // LA SEMAINE D'AVANT LA COURSE GARDE SES SORTIES (relecture du 23/12/2026) : la veille, l'avant-veille et la course vidaient le budget
+  // des jours qui les précèdent. À trois sorties, une course le jeudi laissait six jours vides avant elle. Les jours de course fixés,
+  // le budget se compte par semaine du lundi au dimanche : celle d'avant garde ses sorties, celle de la course paie la course et ses veilles.
+  const jourDeCourseA = raceIdx >= 0 ? raceIdx : courseApres;
+  if (courir && jourDeCourseA > 0) {
+    const lundiCourse = jourDeCourseA - (new Date(dates[0].getTime() + jourDeCourseA * 86400000).getDay() + 6) % 7;
+    if (lundiCourse > 0) {
+      const part = (de: number, a: number, pris: number) => {
+        const rangs = [0, 1, 2, 3, 4, 5, 6].filter((i) => i >= de && i < a);
+        const protocole = rangs.filter((i) => slot[i]?.type === "Récup").length, libres = rangs.filter((i) => !slot[i] && praticable(i) && jourDeSortie(i)).length;
+        return Math.min(libres, Math.max(0, ctx.availability.daysPerWeek - pris - protocole));
+      };
+      runBudget = Math.max(runBudget, part(0, lundiCourse, 0) + part(lundiCourse, 7, 1) - (longueEffacee ? 1 : 0));
+    }
+  }
+
   // Course C : la course, une veille calme ; elle compte comme une séance dure (étape 4).
   if (courseCIdx >= 0) {
     const poseeC = put(courseCIdx, {
@@ -646,6 +666,11 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       why: (l) => PLAN_T[l].veilleWhy, tags: tags("Récup", "Veille de course"),
     })) spend();
   }
+
+  // LE LENDEMAIN DE LA COURSE EST UN REPOS, dans le plan rebâti ce matin-là aussi (24/12/2026) : le protocole ci-dessus ne le pose que
+  // tant que la course est dans la fenêtre. Les jours de course fixés, le dimanche d'après un marathon du samedi portait une sortie.
+  if (ctx.recuperation?.lendemain && raceIdx < 0) put(0, { type: "Repos", title: (l) => PLAN_T[l].reposCourseTitre, detail: (l) => PLAN_T[l].reposCourseDetail,
+    why: (l) => PLAN_T[l].reposCourseWhy, tags: tags("Repos") });
 
   poserJoursBloques();
 
@@ -683,7 +708,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // Budget de séances de COURSE pour la semaine (la course elle-même en consomme une).
   // C'est ce plafond qui empêche de prescrire 6 sorties à quelqu'un qui peut en faire 3.
 
-  const canRun = (i: number) => isFree(i) && avail(i) && runBudget > 0;
+  const canRun = (i: number) => isFree(i) && avail(i) && jourDeSortie(i) && runBudget > 0;
 
   // ── 2. Sortie longue : dimanche de préférence, sinon samedi, sinon un jour praticable.
   // Semaine de course : PAS de sortie longue. La course est déjà l'effort long et dur
@@ -717,14 +742,22 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // faite quand `lendemainProtege` le protège.
   // Ni à partir du retour d'une absence à venir, après six jours perdus en plusieurs fois (`qualiteAvant`, 22/12/2026).
   const lendemainInterdit = (i: number) => i >= (wp.qualiteAvant ?? 7) || (courseCIdx >= 0 && i === courseCIdx + 1) || (lendemainProtege && i === 1);
+  // JAMAIS DEUX SORTIES LONGUES DEUX JOURS DE SUITE (visa du 24/12/2026). Samedi, dimanche, lundi, course un dimanche : le samedi
+  // suivant est la veille de la course, et le repli posait une sortie longue aujourd'hui, au lendemain de celle d'hier (14 + 14 km
+  // à J-8 et J-7, trois de suite avant une course du lundi). Aujourd'hui n'est donc pas un repli quand la sortie longue date d'hier.
+  const apresLongue = (i: number) => i === 0 && !!ctx.weekPlan.longueHier;
   const weekend = dates.map((d, i) => ({ i, day: d.getDay() }))
-    .filter((x) => (x.day === 0 || x.day === 6) && canRun(x.i) && !(dayZeroDropped && x.i === 0) && !lendemainInterdit(x.i));
+    .filter((x) => (x.day === 0 || x.day === 6) && canRun(x.i) && !(dayZeroDropped && x.i === 0) && !lendemainInterdit(x.i) && !apresLongue(x.i));
   // Une « sortie longue » de moins de 4 km n'est pas une sortie longue. Cas rencontré
   // sur un profil sans aucune donnée (volume cible nul) : le plan annonçait « Sortie
   // longue : ~0 km (environ 0 min) ». Mieux vaut ne rien poser.
-  const longIdx = longRunKm < 4 ? -1 : raceIdx >= 0 ? -1
-    : (weekend.find((x) => x.day === 0)?.i ?? weekend[0]?.i
-      ?? [6, 5, 4, 3, 2, 1, 0].find((i) => canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i)) ?? -1);
+  // Jours de course fixés et sortie longue déjà faite ou perdue cette semaine (`longue` nul) : aucune autre ne la remplace.
+  const longIdx = longRunKm < 4 || (courir && ctx.availability.longue == null) ? -1 : raceIdx >= 0 ? -1
+    : ((courir ? [0, 1, 2, 3, 4, 5, 6].find((i) => dates[i].getDay() === ctx.availability.longue && canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i)) : undefined)
+      ?? weekend.find((x) => x.day === 0)?.i ?? weekend[0]?.i
+      ?? [6, 5, 4, 3, 2, 1, 0].find((i) => canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i) && !apresLongue(i)) ?? -1);
+  /** La sortie longue serait tombée aujourd'hui, et seule celle d'hier l'en écarte : le footing qui la remplace reste sous elle. */
+  const longueEcartee = longIdx < 0 && raceIdx < 0 && longRunKm >= 4 && !(courir && ctx.availability.longue == null) && apresLongue(0) && canRun(0) && !dayZeroDropped && !lendemainInterdit(0);
   // Après J+2, le sommeil et la VFC d'aujourd'hui ne la raccourcissent pas (coachContext, `longueLoin`).
   const loin = longIdx > 2 ? ctx.volume.longueLoin : undefined;
   if (loin) longRunKm = loin.km;
@@ -813,7 +846,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   }
 
   // ── 3. Repos complet le lendemain de la sortie longue.
-  const restIdx = longIdx >= 0 ? [longIdx + 1, longIdx - 1].find((i) => isFree(i)) : undefined;
+  // ⚠️ LA VEILLE N'EST PLUS UN REPOS DE REMPLACEMENT (23/12/2026) : quand le lendemain est déjà sans course, ou hors des sept
+  // jours, elle retirait une vraie sortie, et 40 km en quatre sorties fondaient à 24.
+  const restIdx = longIdx < 0 ? undefined : courir ? [longIdx + 1].find((i) => isFree(i) && !jourDeSortie(i)) : [longIdx + 1, longIdx - 1].find((i) => isFree(i));
   // Un lendemain BLOQUÉ est déjà ce repos : la veille reste un jour de course.
   const lendemainBloque = longIdx >= 0 && longIdx < 6 && !!ctx.joursBloques?.includes(iso(dates[longIdx + 1]));
   if (restIdx != null && !lendemainBloque) put(restIdx, {
@@ -867,6 +902,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     ? Math.max(3, joursSansIntensite(distanceCourse) + 1) : 3;
   const okSpacing = (i: number) => placed.every((p) => Math.abs(p - i) >= gapDays)
     && (longIdx < 0 || Math.abs(i - longIdx) >= 2)
+    && !(i === 0 && ctx.weekPlan.longueHier)
     && (raceIdx < 0 || (i < raceIdx ? raceIdx - i >= 3 : i - raceIdx >= reposApresCourse))    // rien de dur dans les 48 h avant la course
     && fenetreRespectee(i, [...qualitePassee, ...qualitePosee], plafondQualite);
   // Le VOLUME plafonne aussi le nombre de qualités : une séance complète (20 min
@@ -935,13 +971,19 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // météo de départager. Sans cette liste, une séance de VMA pouvait tomber sur le
     // jour à 25 s/km de pénalité alors qu'un jour à 0 attendait 48 h plus tard.
     const eligibles: number[] = [];
-    for (let i = debutQualite; i < finQualite; i++) if (canRun(i) && okSpacing(i) && !coolerExists(i)) eligibles.push(i);
+    // LE FOOTING D'ABORD, ET LA SÉANCE DURE DÉJÀ COURUE COMPTE (visa du 24/12/2026). La règle ne regardait que les sept jours à venir :
+    // seuil couru le mardi, le plan du mercredi en posait un deuxième le vendredi (26 km en cinq sorties devenaient 39 km dès la
+    // première semaine). Un jour n'est donc bon que si, avec les séances dures des sept jours d'avant, il reste de quoi faire un footing.
+    const regleFooting = qi > 0 || (longIdx >= 0 && Math.min(ctx.availability.daysPerWeek, ctx.availability.days.length) >= 3 && !ctx.consignes);
+    const tient = (i: number) => !regleFooting
+      || targetKm - longuePourPlafond - (qi + 1 + qualitePassee.filter((p) => i - p < 7).length) * QUALITY_KM >= footingMinKm(ctx.allureCalcul ?? ctx.easyPace);
+    for (let i = debutQualite; i < finQualite; i++) if (canRun(i) && okSpacing(i) && !coolerExists(i) && tient(i)) eligibles.push(i);
     let idx = choisirJourQualite(eligibles, penaliteMeteo, quality.length - 1 - qi);
     // Le repli ignorait `dayZeroDropped` : il replaçait la qualité sur le jour même,
     // que l'étape 7 convertissait ensuite en récupération. La séance disparaissait donc
     // de la semaine — le défaut que le premier correctif était censé supprimer, intact
     // dans le chemin de secours.
-    if (idx < 0) for (let i = debutQualite; i < finQualite; i++) if (canRun(i) && okSpacing(i)) { idx = i; break; }
+    if (idx < 0) for (let i = debutQualite; i < finQualite; i++) if (canRun(i) && okSpacing(i) && tient(i)) { idx = i; break; }
     if (idx < 0) break; // impossible sans violer la récupération ou le budget → on n'insiste pas
     // ── PENDANT UNE REPRISE, UNE SÉANCE DURE N'EST POSÉE QUE S'IL RESTE UN JOUR POUR UN FOOTING ──────
     // Le contexte borne le NOMBRE de séances à ce que le VOLUME tient avec un footing à côté
@@ -949,10 +991,16 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // disponibles, deux séances dures, la sortie longue et le repos complet posé à côté d'elle
     // ne laissaient aucun jour au footing (26 plans sur 12 960, relecture du 23/11/2026).
     // Il faut donc un autre jour libre et disponible, et une sortie de plus au budget.
-    const jourPourUnFooting = runBudget >= 2 && [0, 1, 2, 3, 4, 5, 6].some((i) => i !== idx && isFree(i) && avail(i));
+    const jourPourUnFooting = runBudget >= 2 && [0, 1, 2, 3, 4, 5, 6].some((i) => i !== idx && isFree(i) && avail(i) && jourDeSortie(i));
     if (ctx.weekPlan.footingExige && !jourPourUnFooting) break;
-    // Des jours bloqués, et plus un seul footing possible : la DEUXIÈME séance dure cède sa place.
-    if (qi > 0 && ctx.joursBloques?.length && !jourPourUnFooting) break;
+    // PLUS UN FOOTING POSSIBLE, faute de jour ou de kilomètres : la DEUXIÈME séance dure cède sa place (visa du directeur scientifique,
+    // 23/12/2026). À 90 % du plan, quatre sorties devenaient VMA, seuil et sortie longue, rien de facile, quatre semaines de suite.
+    // Et la PREMIÈRE aussi, dès trois sorties avec une sortie longue (visa du 24/12/2026) : 20 km en trois sorties donnaient une séance
+    // dure et la sortie longue, sans footing, onze semaines sur douze, et le volume ne remontait plus après quatre jours bloqués.
+    // Pas sous consignes du kinésithérapeute : il fixe le nombre de séances et permet l'intensité, la semaine le suit (`footingExige`).
+    // Trois sorties POSSIBLES, pas seulement réglées : avec deux jours libres, régler trois sorties retirait la séance dure que le
+    // même coureur gardait en en réglant deux (relecture du 24/12/2026).
+    if (regleFooting && !jourPourUnFooting) break;
     const title = (l: Lang) => q.type === "VMA" ? PLAN_T[l].qualiteTitreVMA
       : q.type === "Seuil" ? PLAN_T[l].qualiteTitreSeuil
       : q.type === "Spécifique" ? PLAN_T[l].qualiteTitreSpecifique : q.type;
@@ -1063,7 +1111,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // la boucle ci-dessous et la coupe de l'étape suivante auraient gardé (budget de sorties, puis kilomètres).
   const etaler = !espacer ? ctx.weekPlan.etaler : undefined;
   if (etaler) {
-    const candidats = [0, 1, 2, 3, 4, 5, 6].filter((i) => isFree(i) && avail(i));
+    const candidats = [0, 1, 2, 3, 4, 5, 6].filter((i) => isFree(i) && avail(i) && jourDeSortie(i));
     const courus = new Set<number>([0, 1, 2, 3, 4, 5, 6].filter((j) => couruLe(j)));
     if (etaler.hier) courus.add(-1);
     const n = Math.min(Math.max(0, runBudget), candidats.length, affordable);
@@ -1072,7 +1120,26 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     for (let i = 0; i <= 6; i++) if (canRun(i) && (!espacer || (!couruLe(i - 1) && !couruLe(i + 1)))) { easySlots.push(i); spend(); }
   }
   if (easySlots.length > affordable) {
-    for (const i of easySlots.splice(affordable)) { slot[i] = null; runBudget += 1; }
+    // UNE SEMAINE DÉJÀ PLEINE NE REÇOIT PAS UNE SORTIE DE PLUS (visa du 24/12/2026). Les footings que le volume ne paie pas étaient
+    // retirés par la fin des sept jours : le samedi retiré dans le plan du lundi revenait dans celui du samedi, et 26 km en cinq
+    // sorties en faisaient 39 dès la première semaine. Jours de course fixés : la semaine en cours (du lundi au dimanche, sorties
+    // déjà courues comprises) ne porte pas plus de sorties que ce plan n'en paie pour sept jours. Le footing de trop part d'abord.
+    // Jamais un footing de plus n'est retiré : retirer toujours les mêmes jours enfermait une petite semaine (11 km après quatre
+    // jours bloqués). Et jamais tant que la semaine reste sous son habitude : au retour de jours bloqués, le volume visé tombe
+    // sous l'habitude en milieu de semaine, et c'est ce footing-là qui la fait remonter.
+    const aRetirer = easySlots.length - affordable, retires: number[] = [];
+    if (courir && !etaler && !espacer && raceIdx < 0) {
+      const dimanche = (7 - dates[0].getDay()) % 7, autres = (de: number, a: number) => (longIdx >= de && longIdx <= a ? 1 : 0) + qualityKept.filter((i) => i >= de && i <= a).length;
+      const payees = autres(0, 6) + affordable;
+      let sorties = (ctx.weekPlan.depuisLundi?.sorties ?? 0) + autres(0, dimanche);
+      let km = (ctx.weekPlan.depuisLundi?.km ?? 0) + (longIdx >= 0 && longIdx <= dimanche ? longRunKm : 0) + qualityKept.filter((i) => i <= dimanche).length * QUALITY_KM;
+      for (const i of easySlots) {
+        if (i > dimanche) break;
+        if (retires.length < aRetirer && sorties + 1 > payees && km + plancherFooting > (ctx.volume.avg4wkKm ?? 0)) retires.push(i); else { sorties++; km += plancherFooting; }
+      }
+    }
+    for (let k = easySlots.length - 1; retires.length < aRetirer && k >= 0; k--) if (!retires.includes(easySlots[k])) retires.push(easySlots[k]);
+    for (const i of retires) { easySlots.splice(easySlots.indexOf(i), 1); slot[i] = null; runBudget += 1; }
   }
   const rawEasy = easySlots.length > 0 ? remaining / easySlots.length : 0;
   // Bornes de réalisme : en dessous de 4 km ce n'est plus une séance, au-dessus de 18 km
@@ -1084,7 +1151,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // porte le volume, et deux séances de même durée n'en font qu'une répétée. Constaté sur
   // 3 sorties par semaine — 16 km de « footing » contre 13 km de sortie longue.
   // Sur la sortie longue d'AVANT son allongement (lib/coach/sortieLongueCourte) : l'allongement ne fait grossir aucun footing.
-  const easyCapAvantSaut = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE, borneDecide ? Math.min(longRunKm - 1, longueSansSaut * PART_FOOTING_DE_LA_LONGUE) : 0) : 18,
+  const easyCapAvantSaut = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE, borneDecide ? Math.min(longRunKm - 1, longueSansSaut * PART_FOOTING_DE_LA_LONGUE) : 0)
+    // Sortie longue écartée d'aujourd'hui parce qu'elle date d'hier : le footing reste sous elle aussi (15 km, puis 18 km de
+    // « footing »). Ce cas seulement : en semaine de course, `longRunKm` n'est pas une sortie longue et le plafond est déjà de 10 km.
+    : longueEcartee ? Math.max(4, longRunKm * PART_FOOTING_DE_LA_LONGUE) : 18,
     // La durée maximale du kinésithérapeute vaut pour CHAQUE sortie, footing compris.
     ctx.consignes?.kmMax ?? Infinity);
   // Aucun footing au-dessus de la borne de `sautSortie` non plus, dans une semaine sans sortie longue par exemple. Elle
@@ -1100,7 +1170,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // deux sorties » à un coureur à qui la reprise demande justement de courir moins.
   // Ni quand la borne de `sautSortie` retient la sortie longue : elle ne fait pas courir deux fois par jour.
   // Ni sous 8 km : deux moitiés de moins de 4 km ne sont pas deux séances (compte sans historique, 23/12/2026).
-  const doubles = easyKm >= 8 && rawEasy > Math.min(easyCapAvantSaut, footingMax ?? Infinity) && !(retireSaut > 0) && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
+  // Ni au lendemain de la sortie longue, quand ce plafond-là raccourcit le footing : on ne court pas deux fois ce jour-là.
+  const doubles = easyKm >= 8 && rawEasy > Math.min(easyCapAvantSaut, footingMax ?? Infinity) && !(retireSaut > 0) && raceIdx < 0 && !longueEcartee && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
   // ⚠️ TOUS les créneaux recevaient EXACTEMENT la même séance : même titre, même
   // distance, même texte. Trois footings de suite étaient donc trois fois le même
   // footing — l'athlète l'a signalé, et il avait raison. On fait varier la distance
@@ -1506,9 +1577,13 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     const borne = ctx.readiness.level !== "rouge" && (longIdx >= 0 && borneDecide
       || rawEasy > easyCapSansBorne && easyCapSansBorne < Math.min(easyCapAvantSaut, footingMax ?? Infinity));
     const allegee = longueRaccourcie || ctx.weekPlan.eased || ctx.cycle.taper || ctx.readiness.level !== "vert";
+    // Les jours où il court, pas ses jours libres : « avec 7 jours disponibles, ajoute un jour » ne voulait rien dire.
+    const joursCourus = new Set(jours.filter((d) => !/Repos|Renfo/i.test(d.type)).map((d) => d.date)).size;
     const note = (l: Lang) => (borne ? PLAN_T[l].manqueVolumeBorne(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l)) : allegee
       ? PLAN_T[l].manqueVolumeAllege(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l))
-      : PLAN_T[l].manqueVolume(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l), nRaw(ctx.availability.days.length, l)));
+      // Au retour d'un arrêt, « ajoute un jour » contredit la reprise, même avec sept jours libres (relectures du 22/12/2026).
+      : ctx.weekPlan.enRetour ? PLAN_T[l].manqueVolumeRetour(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l))
+      : PLAN_T[l].manqueVolume(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l), nRaw(joursCourus, l)));
     const i18n = { ...(jour.i18n ?? {}) } as Partial<Record<Lang, PlanDayText>>;
     for (const l of AUTRES_LANGUES) {
       const t = i18n[l];

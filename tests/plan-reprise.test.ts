@@ -816,7 +816,8 @@ async function main() {
     // Contre-poids : le même coureur sans arrêt a une séance dure au plan — sinon « aucune séance dure » ne prouve rien.
     const sansArret = await contexte({ seances: sansGps(1, 80) });
     assert.equal(sansArret.weekPlan.repriseArret, undefined, "précondition : une reprise est vue chez un coureur sans GPS qui n'a pas arrêté");
-    assert.ok(dures(sansArret).length >= 1, "précondition : le coureur sans GPS n'a aucune séance dure hors reprise, le test ne prouverait rien");
+    // Au BUDGET, plus au plan (24/12/2026) : à trois sorties et plus, une semaine de 17 km garde un footing plutôt que sa séance dure.
+    assert.ok(sansArret.weekPlan.qBudget >= 1, "précondition : le coureur sans GPS n'a aucune séance dure au budget hors reprise, le test ne prouverait rien");
     for (const [nom, ctx] of [["distance inconnue", inconnue], ["montre sans GPS", sansDistance]] as const) {
       assert.equal(ctx.weekPlan.repriseArret, "sans-qualite", `${nom} : précondition, l'arrêt n'est pas vu`);
       assert.ok(ctx.volume.targetKm > 0, `${nom} : une habitude inconnue donne une semaine visée à 0 km`);
@@ -2203,10 +2204,12 @@ async function main() {
     for (const jours of jeux(4)) {
       const ctx = await contexte({ profil: { ...PROFIL, days_per_week: 4, available_days: jours }, seances: avantReel(1, 10), notifications: dixKmProche });
       assert.equal(sansArretFlag(ctx), undefined, `jours disponibles ${jours.join(",")} : un coureur sans arrêt reçoit la garde de calendrier`);
-      sansGarde += planDe(ctx).filter((d) => DUR.test(d.type)).length;
+      const sien = planDe(ctx); sansGarde += sien.filter((d) => DUR.test(d.type)).length;
+      assert.ok(sien.some((d) => /^(Endurance|R[ée]cup)$/i.test(d.type)), `jours disponibles ${jours.join(",")} : hors reprise, quatre sorties sans un seul footing`);
       avecGarde += planDe({ ...ctx, weekPlan: { ...ctx.weekPlan, footingExige: true } }).filter((d) => DUR.test(d.type)).length;
     }
-    assert.ok(sansGarde > avecGarde, `hors reprise, le plan retient déjà les séances que la garde de calendrier retiendrait (${sansGarde} séances dures sans elle, ${avecGarde} avec)`);
+    // Depuis que les jours de course sont fixés (23/12/2026), le repos ne prend plus la place d'une sortie : le footing tient sans la garde.
+    assert.ok(sansGarde >= avecGarde && sansGarde >= 50, `hors reprise, des séances dures se perdent (${sansGarde} sans la garde, ${avecGarde} avec)`);
     // (e) LA MARCHE FINIE, LA REPRISE DE VOLUME COURT ENCORE (72ᵉ jour) : c'est le motif du plafond qui le dit.
     const volumePetit = await contexte({ seances: coureur(24, 90, 72) });
     assert.equal(volumePetit.weekPlan.sortieReprise, undefined, "précondition : 72ᵉ jour, la marche de sortie court encore");
@@ -2560,8 +2563,8 @@ async function main() {
     }
     assert.ok(gardesVues >= 3, `précondition : seulement ${gardesVues} garde(s) jouée(s) sur une semaine à deux footings ou plus`);
     // (d) UN SEUL FOOTING (deux jours disponibles : la sortie longue et lui) : il porte les lignes droites, SAUF le
-    // lendemain de la sortie longue. Le plan pose le repos complet ce jour-là (étape 3) : sur les sept paires de jours
-    // consécutifs, le footing unique n'y tombe jamais, et la garde se prouve sur `varianteFooting` (e).
+    // lendemain de la sortie longue. Sur deux jours libres qui se suivent, il y tombe (jours de course fixés, 23/12/2026) :
+    // les deux sorties réglées tiennent, et ce footing reste simple.
     let lendemain = 0, autre = 0;
     for (let d = 0; d < 7; d++) {
       const ctx = await contexte({ profil: profilJours([d, (d + 1) % 7]), seances: coureur(24, 90, 72) });
@@ -2571,7 +2574,7 @@ async function main() {
       if (estLendemain) { lendemain++; assert.doesNotMatch(f[0].title, LIGNES, `jours ${d} et ${(d + 1) % 7} : des lignes droites le lendemain de la sortie longue`); }
       else { autre++; assert.match(f[0].title, LIGNES, `jours ${d} et ${(d + 1) % 7} : le footing unique ne porte pas les lignes droites`); }
     }
-    assert.equal(lendemain, 0, "un footing unique tombe le lendemain de la sortie longue : le repos complet n'y est plus posé, revoir la garde");
+    assert.ok(lendemain >= 1, "précondition : aucun footing unique au lendemain de la sortie longue, la garde n'est pas jouée");
     assert.ok(autre >= 1, `précondition : aucun footing unique avec la sortie longue sur les sept paires de jours`);
     assert.equal(varianteFooting(0, 1, { lignesPermises: true, lendemainLongue: true }), "base", "footing unique le lendemain de la sortie longue : des lignes droites");
     assert.equal(varianteFooting(0, 1, { lignesPermises: true }), "lignes");

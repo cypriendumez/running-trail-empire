@@ -75,7 +75,8 @@ export function qualitesTenablesAvecFooting(o: SemaineChiffree): number {
  * restait douze semaines sans séance dure ni retour.
  */
 export function qualitesSansPerdreDeSortie(o: SemaineChiffree & { sorties: number }): number {
-  const footing = footingMinKm(o.easyPace), reste = o.targetKm - o.longRunKm - (o.reserveKm ?? 0) - (o.sorties - 1) * footing;
+  // Sans sortie longue, toutes les sorties sont des footings : en retirer une laissait passer un seuil qui en coûtait une (23/12/2026).
+  const footing = footingMinKm(o.easyPace), reste = o.targetKm - o.longRunKm - (o.reserveKm ?? 0) - (o.sorties - (o.longRunKm > 0 ? 1 : 0)) * footing;
   const enPlus = coutQualiteKm(o.easyPace, o.warmMin, o.coolMin) - footing;
   return Math.max(0, Math.min(qualitesTenablesAvecFooting(o), enPlus > 0 ? Math.floor(reste / enPlus) : Infinity));
 }
