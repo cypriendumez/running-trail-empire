@@ -24,6 +24,14 @@ export const ANTECEDENTS_SANS_INTENSITE = ["covid_long"] as const;
  */
 export const ANTECEDENTS_A_LA_SENSATION = ["grossesse"] as const;
 
+/**
+ * Les zones du profil pour lesquelles le renforcement se fait SANS SAUT (23/12/2026) : fracture de fatigue, tibia,
+ * tendon d'Achille. Avec les antécédents sans effort maximal (cardiaque, covid long, grossesse), le renforcement
+ * gardait fentes sautées, bondissements et corde à sauter (essais de @HeadCoach). Ce n'est pas un soin ni un
+ * exercice ciblé (lib/coach/renforcement, règle 3) : on retire les impacts, rien n'est ajouté.
+ */
+export const ZONES_SANS_SAUT = ["fracture_fatigue", "tibia", "achille"] as const;
+
 const parmi = (healthConditions: unknown, liste: readonly string[]): boolean =>
   Array.isArray(healthConditions) && healthConditions.some((s) => typeof s === "string" && liste.includes(s));
 
@@ -35,6 +43,11 @@ export function effortMaximalInterdit(healthConditions: unknown): boolean {
 /** L'un d'eux interdit-il toute intensité (aucune séance de qualité) ? */
 export function intensiteInterdite(healthConditions: unknown): boolean {
   return parmi(healthConditions, ANTECEDENTS_SANS_INTENSITE);
+}
+
+/** Le renforcement se fait-il sans saut : antécédent sans effort maximal, ou zone osseuse ou tendineuse déclarée ? */
+export function renfoSansSaut(healthConditions: unknown, zones: unknown): boolean {
+  return effortMaximalInterdit(healthConditions) || parmi(zones, ZONES_SANS_SAUT);
 }
 
 /** L'un d'eux se pilote-t-il à la sensation (aucune allure, aucune FC, rien sur la montre) ? */

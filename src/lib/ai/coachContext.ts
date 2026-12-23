@@ -73,8 +73,8 @@ import { pausesDeTrace, pointsStockes, vitesseEnMouvement, dureeCourte } from "@
 import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { TYPE_CONSIGNES, consignesEnVigueur, kmPourDuree, type ConsignesKine } from "@/lib/health/consignesKine";
 import { TYPE_BILAN, BILAN_T, bilanDuJour, effetBilan, type BilanMatin } from "@/lib/health/bilanMatin";
-import { TYPE_APTITUDE, APTITUDE_T, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
-import { effortMaximalInterdit, intensiteInterdite, pilotageSensation, EFFORT_MAX_T, MALAISE_T } from "@/lib/health/effortMaximal";
+import { TYPE_APTITUDE, APTITUDE_T, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
+import { effortMaximalInterdit, intensiteInterdite, pilotageSensation, EFFORT_MAX_T, MALAISE_T, renfoSansSaut } from "@/lib/health/effortMaximal";
 import { cadreDeSante, lignesCadre, CADRE_FR, type CadreSante } from "@/lib/coach/cadreSante";
 import { recupAllongee, verdictExecution } from "@/lib/coach/arretsQualite";
 import { arretsMemorises, memoriserArrets } from "@/lib/activities/cacheArrets";
@@ -382,6 +382,8 @@ export type AthleteContext = {
   forme: { ratioVertical: number | null; cadence: number | null } | null;
   /** Zones déclarées fragiles par l'athlète (profil santé). */
   zonesFragiles: string[];
+  /** Renforcement sans saut : antécédent sans effort maximal, fracture de fatigue, tibia ou tendon d'Achille déclarés (lib/health/effortMaximal). */
+  renfoSansSaut: boolean;
   /** Douleurs ACTIVES (déclarées dans Santé, ou signalées après une séance) : celles qui
    *  passent le jour au rouge. Le renforcement les lit (rien d'ajouté, zone épargnée).
    *  Optionnel : un contexte sérialisé avant le 09/11/2026 ne l'a pas. */
@@ -1081,7 +1083,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const { data: lignesApt, error: eApt } = await sb.from("notifications").select("data")
     .eq("user_id", userId).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1);
   if (estUnePanne({ error: eApt })) throw new Error(`Questionnaire d'aptitude illisible : ${eApt?.code ?? "?"} ${eApt?.message ?? ""}`);
-  const aptitudeAttente = avisAttendu(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data));
+  // Avec le profil : « Antécédent cardiaque » ou « Hypertension » déclarée vaut une situation cochée (23/12/2026).
+  const aptitudeAttente = avisAttenduAvecProfil(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data),
+    (profileRes.data as { health_conditions?: unknown } | null)?.health_conditions);
   const MOT_DOULEUR_PIRE = "en aggravation selon l'athlète";
   const declaredPains = libellesActifs(
     ((painRes.data ?? []) as { id?: string; data: Douleur | null }[]).map((n) => ({ ...(n.data ?? {}), id: n.id })),
@@ -3797,7 +3801,7 @@ ${readiness} — ${regle}${rougesCadre.length ? `\n  • Signaux rouges : ${roug
 
 SANTÉ & ANTÉCÉDENTS
 - Ces consignes règlent la CHARGE d'entraînement, rien d'autre : tu ne poses aucun diagnostic, tu ne prescris ni exercice de soin, ni traitement, ni examen. Toute question médicale → un médecin ou un masseur-kinésithérapeute.
-${cadre.avisMedical ? "- Questionnaire d'aptitude : une situation cochée demande l'avis d'un médecin avant toute reprise de l'effort.\n" : ""}${precautions.map((r) => `- ${r}\n`).join("")}${healthNotes ? `- 🗣️ Note santé écrite par l'athlète (LIS-LA et tiens-en compte) : « ${healthNotes} »\n` : ""}${weightLoss && !sansSeance ? `${weightCoachBlock(weightLoss.plan, true, !mc)}\n` : ""}
+${cadre.avisMedical ? "- Profil ou questionnaire d'aptitude : une situation déclarée demande l'avis d'un médecin avant toute reprise de l'effort.\n" : ""}${precautions.map((r) => `- ${r}\n`).join("")}${healthNotes ? `- 🗣️ Note santé écrite par l'athlète (LIS-LA et tiens-en compte) : « ${healthNotes} »\n` : ""}${weightLoss && !sansSeance ? `${weightCoachBlock(weightLoss.plan, true, !mc)}\n` : ""}
 FORME & RÉCUPÉRATION (aujourd'hui)
 - État physiologique (dernière VFC face à SA base, zone normale ± 6 %) : ${state}
 - VFC (${precisionMetrique(metriqueVfc)}) : ${hrvLatest ?? "?"} ms (base 14j ${hrvBase ?? "?"} ms → ${hrvTrend})
@@ -4122,6 +4126,7 @@ ${catalog}`;
       return r == null && c == null ? null : { ratioVertical: r, cadence: c };
     })(),
     zonesFragiles: Array.isArray(p?.injury_zones) ? (p.injury_zones as string[]).filter((z) => typeof z === "string") : [],
+    renfoSansSaut: renfoSansSaut(p?.health_conditions, p?.injury_zones),
     douleursActives: pains,
     effetsDouleur,
     consignes: consignes ? { ...consignes, kmMax: kmConsigne } : null,

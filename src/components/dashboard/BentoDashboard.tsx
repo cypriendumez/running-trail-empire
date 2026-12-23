@@ -119,6 +119,8 @@ interface Props {
   /** Questionnaire d'aptitude en attente d'avis médical (ou illisible) : aucune séance proposée
    *  hors du plan — ni par l'IA, ni par le repli calculé, qui peuvent proposer de l'intensité. */
   sansCourse?: boolean;
+  /** Même refus, autre cause : ses données de santé n'ont pas pu être lues. La carte le dit, sans parler de médecin. */
+  santeIllisible?: boolean;
   /** La décision du coach pour la semaine : la phrase du jour ne doit pas la contredire. */
   planCoach?: PlanDuCoach;
   /** Plan du matin (Premium) : la nuit est arrivée après le passage de nuit et a recalé la journée. */
@@ -231,7 +233,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, sansCourse = false }: Props) {
+export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, sansCourse = false, santeIllisible = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -351,7 +353,11 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
   }, [coachSession]);
   // ⚠️ SANS PLAN DU JOUR ET AVIS MÉDICAL ATTENDU : ni l'IA ni le repli calculé (qui proposent
   // VMA ou seuil) — la carte dit de ne pas courir (questionnaire d'aptitude, 10/11/2026).
-  const sessionAttente: KeySession = {
+  // Lecture en panne : rien n'est proposé non plus, mais la carte dit la panne, pas une situation médicale (23/12/2026).
+  const sessionAttente: KeySession = santeIllisible ? {
+    title: t("dash.key.illTitle"), accent: "#52525B", subtitle: t("dash.key.illSub"),
+    tags: [], why: t("dash.key.illWhy"),
+  } : {
     title: t("dash.key.aptTitle"), accent: "#B91C1C", subtitle: t("dash.key.aptSub"),
     tags: [{ l: t("dash.key.aptTag"), c: "bg-red-50 text-red-700" }], why: t("dash.key.aptWhy"),
   };

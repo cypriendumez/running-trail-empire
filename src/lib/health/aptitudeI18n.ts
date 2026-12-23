@@ -24,8 +24,18 @@ export const NUMEROS_URGENCE: Record<Lang, readonly string[]> = { fr: ["15", "11
 
 export const APTITUDE_UI: Record<Lang, {
   titre: string; aide: string; questions: Record<QuestionAptitude, string>; aucune: string;
+  /** Sortie du formulaire ouvert par « Modifier mes réponses ». */
+  annuler: string;
   envoyer: string; attenteTitre: string; attente: string; avisBouton: string; avisAide: string;
-  ok: string; okAttente: string; okAvis: string; recalcul: string; erreur: string; panne: string; modifier: string; urgence: string; renouveler: string;
+  ok: string; okAttente: string; okAvis: string;
+  /** Sous le questionnaire de l'inscription : la pathologie cochée plus haut demande déjà l'avis d'un médecin, quoi qu'on coche ici. */
+  lie: string;
+  /** La même explication dans Santé, où les pathologies ne sont pas à l'écran (elles sont dans le Profil). */
+  lieSante: string;
+  /** Carte « avis attendu » (aucune case à cocher) : c'est le PROFIL qui demande l'avis, et il se corrige s'il est faux. */
+  lieAttente: string;
+  /** Profil : la pathologie vient d'être ajoutée, le questionnaire la reçoit. */
+  okPathologie: string; recalcul: string; erreur: string; panne: string; modifier: string; urgence: string; renouveler: string;
   /** Santé › Douleurs, zone « Poitrine » : l'encadré affiché dès la zone choisie, à toute intensité. */
   poitrineTitre: string; poitrine: string; poitrineBouton: string; okPoitrine: string; appeler: string;
 }> = {
@@ -41,12 +51,17 @@ export const APTITUDE_UI: Record<Lang, {
       maladieConnue: "Tu as une maladie cardiaque, une hypertension connue, ou un traitement pour le cœur ou la tension",
     },
     aucune: "Aucune de ces situations",
+    annuler: "Annuler",
     envoyer: "Enregistrer mes réponses",
     attenteTitre: "Avis d'un médecin attendu",
-    attente: `Tu as signalé une situation à faire voir à un médecin. En attendant son avis, ne cours pas : ton plan est recalculé sans course (repos, une marche tranquille reste possible, renforcement doux sans saut). ${URGENCE.fr}`,
+    attente: `Ton profil ou ton questionnaire signale une situation à faire voir à un médecin. En attendant son avis, ne cours pas : ton plan est recalculé sans course (repos, une marche tranquille reste possible, renforcement doux sans saut). ${URGENCE.fr}`,
     avisBouton: "J'ai vu un médecin, il m'autorise à courir",
     avisAide: "C'est toi qui le déclares : Pacevo ne reçoit aucun document médical.",
     ok: "Réponses enregistrées.", okAttente: "Réponses enregistrées : pas de course en attendant l'avis d'un médecin.", okAvis: "C'est noté : la course revient dans ton plan.",
+    lie: "Tu as coché « Antécédent cardiaque » ou « Hypertension » plus haut : ton plan ne prévoit pas de course tant qu'un médecin ne t'a pas autorisé à courir, quoi que tu coches ici. Réponds quand même à ces questions. Si un médecin t'a déjà autorisé, indique-le dans Santé après ton inscription.",
+    lieSante: "Ton profil indique « Antécédent cardiaque » ou « Hypertension » : l'avis d'un médecin est demandé avant de courir, quoi que tu coches ici. Tu peux le changer dans ton profil.",
+    lieAttente: "Ton profil indique « Antécédent cardiaque » ou « Hypertension » : il demande à lui seul l'avis d'un médecin. Si c'est une erreur, corrige-le dans ton profil.",
+    okPathologie: "Ton profil indique « Antécédent cardiaque » ou « Hypertension » : ne cours pas avant l'accord d'un médecin. Quand tu l'as, indique-le dans Santé.",
     recalcul: "Ton plan en tiendra compte à son prochain recalcul.", erreur: "Réponses non enregistrées, réessaie dans un instant.",
     panne: "Ton questionnaire d'aptitude n'a pas pu être lu : réessaie dans un instant. En attendant, ton plan n'est pas recalculé.",
     modifier: "Modifier mes réponses au questionnaire d'aptitude",
@@ -70,12 +85,17 @@ export const APTITUDE_UI: Record<Lang, {
       maladieConnue: "You have a heart condition, known high blood pressure, or take medication for your heart or blood pressure",
     },
     aucune: "None of these",
+    annuler: "Cancel",
     envoyer: "Save my answers",
     attenteTitre: "Waiting for a doctor's opinion",
-    attente: `You reported something a doctor should look at. Until then, do not run: your plan is recalculated without running (rest, a gentle walk is still fine, gentle strength work without jumps). ${URGENCE.en}`,
+    attente: `Your profile or your questionnaire flags something a doctor should look at. Until then, do not run: your plan is recalculated without running (rest, a gentle walk is still fine, gentle strength work without jumps). ${URGENCE.en}`,
     avisBouton: "I have seen a doctor who allows me to run",
     avisAide: "You declare it yourself: Pacevo receives no medical document.",
     ok: "Answers saved.", okAttente: "Answers saved: no running until a doctor has given an opinion.", okAvis: "Noted: running is back in your plan.",
+    lie: "You ticked “Heart condition history” or “High blood pressure” above: your plan has no running until a doctor allows you to run, whatever you tick here. Please still answer these questions. If a doctor already has, say so in Health after signing up.",
+    lieSante: "Your profile lists “Heart condition history” or “High blood pressure”: a doctor's go-ahead is needed before running, whatever you tick here. You can change this in your profile.",
+    lieAttente: "Your profile lists “Heart condition history” or “High blood pressure”: that alone calls for a doctor's go-ahead. If it is a mistake, correct it in your profile.",
+    okPathologie: "Your profile lists “Heart condition history” or “High blood pressure”: do not run until a doctor allows it. Once you have their approval, say so in Health.",
     recalcul: "Your plan will take it into account at its next recalculation.", erreur: "Answers not saved, try again in a moment.",
     panne: "Your fitness questionnaire could not be read: try again in a moment. Until then, your plan is not recalculated.",
     modifier: "Change my fitness questionnaire answers",
@@ -99,12 +119,17 @@ export const APTITUDE_UI: Record<Lang, {
       maladieConnue: "Du hast eine Herzerkrankung, bekannten Bluthochdruck oder nimmst Medikamente für Herz oder Blutdruck",
     },
     aucune: "Nichts davon",
+    annuler: "Abbrechen",
     envoyer: "Antworten speichern",
     attenteTitre: "Ärztliche Einschätzung ausstehend",
-    attente: `Du hast etwas angegeben, das ärztlich abgeklärt werden sollte. Bis dahin: nicht laufen. Dein Plan wird ohne Laufen neu berechnet (Ruhe, ein ruhiger Spaziergang ist möglich, sanftes Krafttraining ohne Sprünge). ${URGENCE.de}`,
+    attente: `Dein Profil oder dein Fragebogen nennt etwas, das ärztlich abgeklärt werden sollte. Bis dahin: nicht laufen. Dein Plan wird ohne Laufen neu berechnet (Ruhe, ein ruhiger Spaziergang ist möglich, sanftes Krafttraining ohne Sprünge). ${URGENCE.de}`,
     avisBouton: "Ich war beim Arzt und darf laufen",
     avisAide: "Du erklärst es selbst: Pacevo erhält kein medizinisches Dokument.",
     ok: "Antworten gespeichert.", okAttente: "Antworten gespeichert: kein Laufen bis zur ärztlichen Einschätzung.", okAvis: "Notiert: Das Laufen kommt zurück in deinen Plan.",
+    lie: "Du hast oben „Herz-Vorgeschichte“ oder „Bluthochdruck“ angekreuzt: Dein Plan enthält kein Laufen, bis ein Arzt es dir erlaubt, egal was du hier ankreuzt. Beantworte diese Fragen bitte trotzdem. Hat ein Arzt es schon erlaubt, gib es nach der Anmeldung unter Gesundheit an.",
+    lieSante: "In deinem Profil steht „Herz-Vorgeschichte“ oder „Bluthochdruck“: Vor dem Laufen ist die Freigabe eines Arztes nötig, egal was du hier ankreuzt. Ändern kannst du das in deinem Profil.",
+    lieAttente: "In deinem Profil steht „Herz-Vorgeschichte“ oder „Bluthochdruck“: Das allein verlangt die Freigabe eines Arztes. Wenn das ein Irrtum ist, korrigiere es in deinem Profil.",
+    okPathologie: "In deinem Profil steht „Herz-Vorgeschichte“ oder „Bluthochdruck“: Lauf nicht, bevor ein Arzt es erlaubt. Sobald du die Erlaubnis hast, gib es unter Gesundheit an.",
     recalcul: "Dein Plan berücksichtigt das bei der nächsten Neuberechnung.", erreur: "Antworten nicht gespeichert, versuche es gleich noch einmal.",
     panne: "Dein Fitness-Fragebogen konnte nicht gelesen werden: Versuche es gleich noch einmal. Bis dahin wird dein Plan nicht neu berechnet.",
     modifier: "Meine Antworten zum Fitness-Fragebogen ändern",
@@ -128,12 +153,17 @@ export const APTITUDE_UI: Record<Lang, {
       maladieConnue: "Tienes una enfermedad cardíaca, hipertensión conocida, o un tratamiento para el corazón o la tensión",
     },
     aucune: "Ninguna de estas situaciones",
+    annuler: "Cancelar",
     envoyer: "Guardar mis respuestas",
     attenteTitre: "A la espera de la opinión de un médico",
-    attente: `Has señalado algo que debe ver un médico. Hasta entonces, no corras: tu plan se recalcula sin carrera (descanso, un paseo tranquilo sigue siendo posible, fuerza suave sin saltos). ${URGENCE.es}`,
+    attente: `Tu perfil o tu cuestionario señala algo que debe ver un médico. Hasta entonces, no corras: tu plan se recalcula sin carrera (descanso, un paseo tranquilo sigue siendo posible, fuerza suave sin saltos). ${URGENCE.es}`,
     avisBouton: "He visto a un médico y me autoriza a correr",
     avisAide: "Lo declaras tú: Pacevo no recibe ningún documento médico.",
     ok: "Respuestas guardadas.", okAttente: "Respuestas guardadas: sin correr hasta la opinión de un médico.", okAvis: "Anotado: la carrera vuelve a tu plan.",
+    lie: "Has marcado «Antecedente cardíaco» o «Hipertensión» más arriba: tu plan no te hará correr hasta que un médico te lo autorice, marques lo que marques aquí. Responde igualmente a estas preguntas. Si ya lo ha hecho, indícalo en Salud después de registrarte.",
+    lieSante: "Tu perfil indica «Antecedente cardíaco» o «Hipertensión»: hace falta el visto bueno de un médico antes de correr, marques lo que marques aquí. Puedes cambiarlo en tu perfil.",
+    lieAttente: "Tu perfil indica «Antecedente cardíaco» o «Hipertensión»: eso basta para pedir el visto bueno de un médico. Si es un error, corrígelo en tu perfil.",
+    okPathologie: "Tu perfil indica «Antecedente cardíaco» o «Hipertensión»: no corras hasta que un médico te lo autorice. Cuando lo haga, indícalo en Salud.",
     recalcul: "Tu plan lo tendrá en cuenta en su próximo recálculo.", erreur: "Respuestas no guardadas, inténtalo de nuevo en un momento.",
     panne: "No se ha podido leer tu cuestionario de aptitud: inténtalo de nuevo en un momento. Mientras tanto, tu plan no se recalcula.",
     modifier: "Modificar mis respuestas al cuestionario de aptitud",
@@ -157,12 +187,17 @@ export const APTITUDE_UI: Record<Lang, {
       maladieConnue: "Tens uma doença cardíaca, hipertensão conhecida, ou um tratamento para o coração ou a tensão",
     },
     aucune: "Nenhuma destas situações",
+    annuler: "Cancelar",
     envoyer: "Guardar as minhas respostas",
     attenteTitre: "À espera da opinião de um médico",
-    attente: `Assinalaste algo que um médico deve ver. Até lá, não corras: o teu plano é recalculado sem corrida (descanso, uma caminhada tranquila continua possível, reforço suave sem saltos). ${URGENCE.pt}`,
+    attente: `O teu perfil ou o teu questionário assinala algo que um médico deve ver. Até lá, não corras: o teu plano é recalculado sem corrida (descanso, uma caminhada tranquila continua possível, reforço suave sem saltos). ${URGENCE.pt}`,
     avisBouton: "Já vi um médico e ele autoriza-me a correr",
     avisAide: "És tu que o declaras: o Pacevo não recebe nenhum documento médico.",
     ok: "Respostas guardadas.", okAttente: "Respostas guardadas: sem corrida até à opinião de um médico.", okAvis: "Anotado: a corrida volta ao teu plano.",
+    lie: "Assinalaste «Antecedente cardíaco» ou «Hipertensão» mais acima: o teu plano não terá corrida até um médico te autorizar a correr, seja o que for que assinales aqui. Responde na mesma a estas perguntas. Se já o fez, indica-o em Saúde depois da inscrição.",
+    lieSante: "O teu perfil indica «Antecedente cardíaco» ou «Hipertensão»: é preciso o acordo de um médico antes de correr, seja o que for que assinales aqui. Podes alterá-lo no teu perfil.",
+    lieAttente: "O teu perfil indica «Antecedente cardíaco» ou «Hipertensão»: isso basta para pedir o acordo de um médico. Se for um erro, corrige-o no teu perfil.",
+    okPathologie: "O teu perfil indica «Antecedente cardíaco» ou «Hipertensão»: não corras até um médico te autorizar. Quando o fizer, indica-o em Saúde.",
     recalcul: "O teu plano vai ter isso em conta no próximo recálculo.", erreur: "Respostas não guardadas, tenta novamente daqui a pouco.",
     panne: "Não foi possível ler o teu questionário de aptidão: tenta novamente daqui a pouco. Entretanto, o teu plano não é recalculado.",
     modifier: "Alterar as minhas respostas ao questionário de aptidão",
@@ -178,9 +213,18 @@ export const APTITUDE_UI: Record<Lang, {
 
 /** La réponse du chat des cours pendant l'attente d'avis (aucun entraînement proposé). */
 export const APTITUDE_CHAT: Record<Lang, string> = {
-  fr: `Ton questionnaire d'aptitude signale une situation à faire voir à un médecin : en attendant son avis, je ne te propose aucun entraînement. Tu peux le déclarer dans Santé dès que tu l'as vu. ${URGENCE.fr}`,
-  en: `Your fitness questionnaire flags something a doctor should look at: until they have given their opinion, I won't suggest any training. You can declare it in Health once you have seen them. ${URGENCE.en}`,
-  de: `Dein Fitness-Fragebogen nennt etwas, das ärztlich abgeklärt werden sollte: Bis dahin schlage ich dir kein Training vor. Du kannst die Einschätzung unter Gesundheit angeben, sobald du beim Arzt warst. ${URGENCE.de}`,
-  es: `Tu cuestionario de aptitud señala algo que debe ver un médico: hasta su opinión, no te propongo ningún entrenamiento. Puedes declararla en Salud en cuanto lo hayas visto. ${URGENCE.es}`,
-  pt: `O teu questionário de aptidão assinala algo que um médico deve ver: até à opinião dele, não te proponho nenhum treino. Podes declará-la em Saúde assim que o vires. ${URGENCE.pt}`,
+  fr: `Ton profil ou ton questionnaire d'aptitude signale une situation à faire voir à un médecin : en attendant son avis, je ne te propose aucun entraînement. Tu peux le déclarer dans Santé dès que tu l'as vu. ${URGENCE.fr}`,
+  en: `Your profile or your fitness questionnaire flags something a doctor should look at: until they have given their opinion, I won't suggest any training. You can declare it in Health once you have seen them. ${URGENCE.en}`,
+  de: `Dein Profil oder dein Fitness-Fragebogen nennt etwas, das ärztlich abgeklärt werden sollte: Bis dahin schlage ich dir kein Training vor. Du kannst die Einschätzung unter Gesundheit angeben, sobald du beim Arzt warst. ${URGENCE.de}`,
+  es: `Tu perfil o tu cuestionario de aptitud señala algo que debe ver un médico: hasta su opinión, no te propongo ningún entrenamiento. Puedes declararla en Salud en cuanto lo hayas visto. ${URGENCE.es}`,
+  pt: `O teu perfil ou o teu questionário de aptidão assinala algo que um médico deve ver: até à opinião dele, não te proponho nenhum treino. Podes declará-la em Saúde assim que o vires. ${URGENCE.pt}`,
+};
+
+/** La réponse du chat quand ses données de santé n'ont pas pu être LUES : aucune séance non plus, mais aucune situation annoncée. */
+export const SANTE_ILLISIBLE_CHAT: Record<Lang, string> = {
+  fr: "Tes informations de santé n'ont pas pu être lues : sans elles, je ne te propose aucun entraînement. Réessaie dans un instant.",
+  en: "Your health information could not be read: without it, I won't suggest any training. Try again in a moment.",
+  de: "Deine Gesundheitsangaben konnten nicht gelesen werden: Ohne sie schlage ich dir kein Training vor. Versuche es gleich noch einmal.",
+  es: "No se han podido leer tus datos de salud: sin ellos, no te propongo ningún entrenamiento. Inténtalo de nuevo en un momento.",
+  pt: "Não foi possível ler as tuas informações de saúde: sem elas, não te proponho nenhum treino. Tenta novamente daqui a pouco.",
 };
