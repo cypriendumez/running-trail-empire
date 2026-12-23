@@ -14,6 +14,8 @@ import { decaleJour } from "@/lib/streak/compute";
 const SEMAINES_LUES = 6;
 /** Deux jours de course qui se suivent coûtent autant que la moitié d'une habitude. Choix de Pacevo. */
 const COUT_VOISINS = 0.5;
+/** Et courir le lendemain de la sortie longue, un peu plus. */
+const COUT_LENDEMAIN = 0.75;
 /** Jours bloqués d'affilée à partir desquels le premier jour libre reçoit une sortie. Choix de Pacevo. */
 const ABSENCE_MIN_JOURS = 5;
 const jourSemaine = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
@@ -23,7 +25,7 @@ const rangLundi = (d: number) => (d + 6) % 7;
 export type JoursDeCourse = {
   /** Jours de la semaine (0 = dimanche) où une sortie peut se poser, dans les sept jours qui partent d'aujourd'hui. */
   courir: number[];
-  /** Celui de la sortie longue. */
+  /** Celui de la sortie longue dans ces sept jours, déplacé si le sien est bloqué ; nul si elle n'y tombe pas. */
   longue: number | null;
 };
 
@@ -45,16 +47,16 @@ export function jourDeLongue(dispo: readonly number[]): number | null {
  */
 export function joursDeCourse(o: { dispo: readonly number[]; rates?: readonly number[]; sorties: number; courus: readonly string[]; bloques?: readonly string[]; aujourdhui: string }): JoursDeCourse {
   const tous = [...new Set(o.dispo)], tenus = tous.filter((d) => !o.rates?.includes(d));
-  const n = Math.max(1, Math.round(o.sorties)), libres = tenus.length >= Math.min(n, tous.length) ? tenus : tous;
+  // Jamais sept jours sur sept.
+  const n = Math.max(1, Math.min(6, Math.round(o.sorties))), libres = tenus.length >= Math.min(n, tous.length) ? tenus : tous;
   const longue = jourDeLongue(libres);
   if (longue == null) return { courir: [], longue: null };
-  // Le lendemain de la sortie longue reste un repos, sauf s'il faut ce jour-là pour tenir le nombre de sorties.
-  const autres = libres.filter((d) => d !== longue), sansLendemain = autres.filter((d) => d !== (longue + 1) % 7);
-  const candidats = sansLendemain.length >= Math.min(n, 6) - 1 ? sansLendemain : autres;
+  // Le lendemain de la sortie longue reste un repos (`COUT_LENDEMAIN`), sauf s'il en a l'habitude ou s'il faut ce jour-là.
+  const candidats = libres.filter((d) => d !== longue);
   // Ses jours habituels, celui d'aujourd'hui exclu : la sortie de ce matin ne doit pas changer les jours de la semaine.
   const debut = decaleJour(o.aujourdhui, -7 * SEMAINES_LUES), vus = new Array<number>(7).fill(0);
   for (const d of new Set(o.courus.map((x) => String(x).slice(0, 10)))) if (d >= debut && d < o.aujourdhui) vus[jourSemaine(d)] += 1 / SEMAINES_LUES;
-  const note = (s: readonly number[]) => s.reduce((t, d) => t + vus[d] - (s.includes((d + 1) % 7) ? COUT_VOISINS : 0), 0);
+  const note = (s: readonly number[]) => s.reduce((t, d) => t + vus[d] - (s.includes((d + 1) % 7) ? (d === longue ? COUT_LENDEMAIN : COUT_VOISINS) : 0), 0);
   let courir: number[] = [longue], meilleure = -Infinity;
   const essaie = (i: number, pris: number[]) => {
     if (pris.length === Math.min(n, candidats.length + 1)) { const v = note(pris); if (v > meilleure + 1e-9) { meilleure = v; courir = pris; } return; }
@@ -62,7 +64,7 @@ export function joursDeCourse(o: { dispo: readonly number[]; rates?: readonly nu
   };
   candidats.sort((a, b) => rangLundi(a) - rangLundi(b));
   essaie(0, [longue]);
-  return { courir: remplace(courir, libres, longue, o.bloques ?? [], o.courus, o.aujourdhui), longue };
+  return remplace(courir, libres, longue, o.bloques ?? [], o.courus, o.aujourdhui);
 }
 
 /**
@@ -71,7 +73,7 @@ export function joursDeCourse(o: { dispo: readonly number[]; rates?: readonly nu
  * Au retour d'une absence, la sortie suivante de la semaine avance au premier jour libre : sinon le motif promettait des footings
  * au-dessus de sept jours vides.
  */
-function remplace(base: readonly number[], libres: readonly number[], longue: number, bloques: readonly string[], courus: readonly string[], aujourdhui: string): number[] {
+function remplace(base: readonly number[], libres: readonly number[], longue: number, bloques: readonly string[], courus: readonly string[], aujourdhui: string): JoursDeCourse {
   const non = new Set(bloques), faits = new Set(courus.map((d) => String(d).slice(0, 10))), pris = new Set<string>();
   /** Ce jour suit-il une absence ? Les jours où il ne court jamais, entre les deux, ne comptent pas. */
   const absenceAvant = (d: string) => {
@@ -80,16 +82,19 @@ function remplace(base: readonly number[], libres: readonly number[], longue: nu
     for (; non.has(x) && n < ABSENCE_MIN_JOURS; x = decaleJour(x, -1)) n++;
     return n >= ABSENCE_MIN_JOURS;
   };
+  const longues: string[] = [];
   const lundi = decaleJour(aujourdhui, -rangLundi(jourSemaine(aujourdhui)));
   for (const semaine of [lundi, decaleJour(lundi, 7)]) {
     const jours = [0, 1, 2, 3, 4, 5, 6].map((k) => decaleJour(semaine, k)), prevus = jours.filter((d) => base.includes(jourSemaine(d)));
-    for (const d of prevus) if (!non.has(d)) pris.add(d);
+    for (const d of prevus) if (!non.has(d)) { pris.add(d); if (jourSemaine(d) === longue) longues.push(d); }
     for (const d of prevus) if (non.has(d)) {
-      const sens = jourSemaine(d) === longue ? -1 : 1;
+      const tardive = jourSemaine(d) === longue, sens = tardive ? -1 : 1;
       const vers = [1, 2, 3, 4, 5, 6].flatMap((k) => [decaleJour(d, sens * k), decaleJour(d, -sens * k)])
         // Un jour passé ne compte que s'il a couru : bloqué au dernier moment, le remplacement cherche plus loin.
-        .find((x) => jours.includes(x) && !non.has(x) && !pris.has(x) && libres.includes(jourSemaine(x)) && (x >= aujourdhui || faits.has(x)));
-      if (vers) pris.add(vers);
+        // La longue prend le jour le plus proche même s'il a déjà sa sortie, qui est alors perdue : cherchée plus loin, elle tombait
+        // le lundi, au lendemain de la précédente.
+        .find((x) => jours.includes(x) && !non.has(x) && (tardive || !pris.has(x)) && libres.includes(jourSemaine(x)) && (x >= aujourdhui || faits.has(x)));
+      if (vers) { pris.add(vers); if (tardive) longues.push(vers); }
     }
     const retour = jours.find((d) => !non.has(d) && libres.includes(jourSemaine(d)) && absenceAvant(d));
     if (retour && !pris.has(retour)) {
@@ -99,5 +104,6 @@ function remplace(base: readonly number[], libres: readonly number[], longue: nu
     }
   }
   const fin = decaleJour(aujourdhui, 6);
-  return [...pris].filter((d) => d >= aujourdhui && d <= fin).map(jourSemaine);
+  const dedans = (d: string) => d >= aujourdhui && d <= fin, sienne = longues.find(dedans);
+  return { courir: [...pris].filter(dedans).map(jourSemaine), longue: sienne ? jourSemaine(sienne) : null };
 }

@@ -164,7 +164,8 @@ async function main() {
       // Au tibia (cas « ressenti »), il baisse par choix : l'os peut être en cause, et il revient ensuite.
       assert.ok(max(km.slice(4, 6)) >= ("auRessenti" in cas ? 24 : 30), `le volume fond pendant la douleur (${km})`);
       assert.ok(max(km.slice(8)) >= 52, `le volume ne revient pas (${km})`); assert.ok(max(km) <= 64, `le volume dépasse celui d'avant (${km})`);
-      // Deux kilomètres d'arrondi : cinq sorties au demi-kilomètre près.
+      // Deux kilomètres de marge pour un cas (tibia, 25 km puis 37 au lieu de 35) : les jours fixés, la séance dure du budget ne trouve
+      // pas de place et ses kilomètres vont aux footings, arrondis au demi-kilomètre supérieur.
       assert.ok(km[6] <= 1.4 * max(km.slice(4, 6)) + 2, `bond au retour (${km})`);
     }
   });

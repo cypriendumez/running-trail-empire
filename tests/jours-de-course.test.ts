@@ -60,6 +60,8 @@ conclure(async () => {
     assert.deepEqual(suit([lundi + 13]), [[1, 3, 6], [1, 3, 5], [1, 3, 6]], "dimanche bloqué : samedi");
     // Du samedi au mardi : la longue avance au vendredi, le mardi suivant passe au mercredi.
     assert.deepEqual(suit([12, 13, 14, 15].map((k) => lundi + k)), [[1, 3, 6], [1, 3, 4], [2, 3, 6]]);
+    // Bloqué mais couru quand même : rien ne se rajoute le lendemain.
+    assert.deepEqual(tri(joursDeCourse({ dispo: TOUS, sorties: 3, courus: [...avant, J(lundi + 1)], bloques: [], aujourdhui: J(lundi + 2) }).courir), [0, 2, 4]);
     // Une semaine entière d'absence ne se rattrape ni avant ni après ; la première sortie du retour avance au premier jour libre.
     assert.deepEqual(suit([7, 8, 9, 10, 11, 12, 13].map((k) => lundi + k)), [[1, 3, 6], [], [0, 3, 6]]);
   });
@@ -81,6 +83,32 @@ conclure(async () => {
       }
     }
     assert.ok(longues >= 5 && dures >= 6, `précondition : ${longues} longues, ${dures} séances dures`);
+  });
+
+  await test("plan suivi à 85 ou 90 %, ou plus de sorties réglées que courues : jamais une semaine sans un footing", async () => {
+    // Visa du 23/12/2026 : VMA mardi, seuil jeudi, sortie longue dimanche, et rien d'autre, quatre semaines de suite.
+    const QUATRE = [14, 0, 9, 0, 9, 0, 9], CINQ = [14, 0, 9, 9, 0, 9, 9], TROIS = [14, 0, 9, 0, 9, 0, 0];
+    for (const [semaine, regle, part] of [[QUATRE, 4, 0.9], [CINQ, 5, 0.85], [TROIS, 5, 1]] as const) {
+      const r = await rejoue(4, regle, 84, 0, () => true, { semaine: [...semaine], fait: (_, __, km) => km * part });
+      r.sorties.forEach((n, k) => assert.ok(n > r.dures[k] + r.longues[k], `${regle} sorties à ${part * 100} %, semaine ${k + 1} : ${n} sorties, ${r.dures[k]} dures, ${r.longues[k]} longue (${r.km.join(" ")})`));
+    }
+  });
+
+  await test("la semaine d'avant une course garde ses sorties, à trois comme à quatre", async () => {
+    // Relecture du 23/12/2026 : course le jeudi, trois sorties réglées : six jours vides de suite avant l'avant-veille.
+    const course = [21, 22, 23, 24, 25, 26, 27].find((j) => wd(j) === 4)!;
+    for (const n of [3, 4]) {
+      const r = await rejoue(n, n, 28, 0, () => true, { course, courseKm: 10 }), avant = r.faits.filter((f) => f.j >= course - 10 && f.j < course - 3);
+      assert.equal(new Set(avant.map((f) => f.j)).size, n, `${n} sorties : ${r.faits.map((f) => `J${f.j - course} ${f.type}`).join(", ")}`);
+    }
+  });
+
+  await test("samedi et dimanche bloqués : la sortie longue est courue le vendredi", async () => {
+    const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!, notifs = [12, 13].map((k) => ({ user_id: "u", type: "jour_bloque", data: { date: J(lundi + k) } }));
+    for (const [semaine, regle] of [[[14, 0, 9, 0, 9, 0, 0], 3], [[14, 0, 9, 9, 0, 9, 9], 5]] as const) {
+      const r = await rejoue(4, regle, 28, lundi, () => true, { semaine: [...semaine], notifs });
+      assert.deepEqual(r.faits.filter((f) => f.type === "Sortie longue").map((f) => f.j - lundi).slice(0, 3), [6, 11, 20], `${regle} sorties`);
+    }
   });
 
   await test("seize semaines de plan suivi : le nombre de sorties réglé, et un volume qui ne s'emballe ni ne fond", async () => {

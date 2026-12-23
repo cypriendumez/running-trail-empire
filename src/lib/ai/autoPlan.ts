@@ -618,6 +618,14 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     }
   }
 
+  // LA SEMAINE D'AVANT LA COURSE GARDE SES SORTIES (relecture du 23/12/2026) : la veille, l'avant-veille et la course vidaient le budget
+  // des jours qui les précèdent. À trois sorties, une course le jeudi laissait six jours vides avant elle.
+  const jourDeCourseA = raceIdx >= 0 ? raceIdx : courseApres;
+  if (courir && jourDeCourseA > 0) {
+    const lundiCourse = jourDeCourseA - (new Date(dates[0].getTime() + jourDeCourseA * 86400000).getDay() + 6) % 7;
+    for (let i = 0; i < Math.min(7, lundiCourse); i++) if (!slot[i] && praticable(i) && jourDeSortie(i)) runBudget += 1;
+  }
+
   // Course C : la course, une veille calme ; elle compte comme une séance dure (étape 4).
   if (courseCIdx >= 0) {
     const poseeC = put(courseCIdx, {
@@ -712,9 +720,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // Une « sortie longue » de moins de 4 km n'est pas une sortie longue. Cas rencontré
   // sur un profil sans aucune donnée (volume cible nul) : le plan annonçait « Sortie
   // longue : ~0 km (environ 0 min) ». Mieux vaut ne rien poser.
-  const longIdx = longRunKm < 4 ? -1 : raceIdx >= 0 ? -1
-    : (weekend.find((x) => x.day === (ctx.availability.longue ?? 0))?.i ?? weekend[0]?.i
-      ?? [0, 1, 2, 3, 4, 5, 6].find((i) => dates[i].getDay() === ctx.availability.longue && canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i))
+  // Jours de course fixés et sortie longue déjà faite ou perdue cette semaine (`longue` nul) : aucune autre ne la remplace.
+  const longIdx = longRunKm < 4 || (courir && ctx.availability.longue == null) ? -1 : raceIdx >= 0 ? -1
+    : ((courir ? [0, 1, 2, 3, 4, 5, 6].find((i) => dates[i].getDay() === ctx.availability.longue && canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i)) : undefined)
+      ?? weekend.find((x) => x.day === 0)?.i ?? weekend[0]?.i
       ?? [6, 5, 4, 3, 2, 1, 0].find((i) => canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i)) ?? -1);
   // Après J+2, le sommeil et la VFC d'aujourd'hui ne la raccourcissent pas (coachContext, `longueLoin`).
   const loin = longIdx > 2 ? ctx.volume.longueLoin : undefined;
@@ -943,8 +952,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // Il faut donc un autre jour libre et disponible, et une sortie de plus au budget.
     const jourPourUnFooting = runBudget >= 2 && [0, 1, 2, 3, 4, 5, 6].some((i) => i !== idx && isFree(i) && avail(i) && jourDeSortie(i));
     if (ctx.weekPlan.footingExige && !jourPourUnFooting) break;
-    // Des jours bloqués, et plus un seul footing possible : la DEUXIÈME séance dure cède sa place.
-    if (qi > 0 && ctx.joursBloques?.length && !jourPourUnFooting) break;
+    // PLUS UN FOOTING POSSIBLE, faute de jour ou de kilomètres : la DEUXIÈME séance dure cède sa place (visa du directeur scientifique,
+    // 23/12/2026). À 90 % du plan, quatre sorties devenaient VMA, seuil et sortie longue, rien de facile, quatre semaines de suite.
+    if (qi > 0 && (!jourPourUnFooting || targetKm - longuePourPlafond - (qi + 1) * QUALITY_KM < footingMinKm(ctx.allureCalcul ?? ctx.easyPace))) break;
     const title = (l: Lang) => q.type === "VMA" ? PLAN_T[l].qualiteTitreVMA
       : q.type === "Seuil" ? PLAN_T[l].qualiteTitreSeuil
       : q.type === "Spécifique" ? PLAN_T[l].qualiteTitreSpecifique : q.type;
@@ -1498,7 +1508,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       || rawEasy > easyCapSansBorne && easyCapSansBorne < Math.min(easyCapAvantSaut, footingMax ?? Infinity));
     const allegee = longueRaccourcie || ctx.weekPlan.eased || ctx.cycle.taper || ctx.readiness.level !== "vert";
     // Les jours où il court, pas ses jours libres : « avec 7 jours disponibles, ajoute un jour » ne voulait rien dire.
-    const joursCourus = new Set(jours.filter((d) => !/Repos|Renfo|Vélo/i.test(d.type)).map((d) => d.date)).size;
+    const joursCourus = new Set(jours.filter((d) => !/Repos|Renfo/i.test(d.type)).map((d) => d.date)).size;
     const note = (l: Lang) => (borne ? PLAN_T[l].manqueVolumeBorne(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l)) : allegee
       ? PLAN_T[l].manqueVolumeAllege(nRaw(ecart.prescritKm, l), nRaw(ecart.cibleKm, l))
       // Au retour d'un arrêt, « ajoute un jour » contredit la reprise, même avec sept jours libres (relectures du 22/12/2026).
