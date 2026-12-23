@@ -82,8 +82,9 @@ interface GhostRunnerProps {
   refsSaison?: ReferencesFc;
   /** `false` : une lecture cardiaque est en panne. La cible affichée est dégradée, elle ne part pas à la montre. */
   cibleFiable?: boolean;
-  /** Coureur que le plan guide À LA SENSATION (`pilotageSensation`) : ni allure, ni zone, ni envoi à la montre. */
-  sensation?: boolean;
+  /** Coureur que le plan guide À LA SENSATION (`pilotageSensation`) : ni allure, ni zone, ni envoi à la montre.
+   *  `"inconnu"` : son profil est illisible, on ne sait pas ; l'écran n'affiche alors aucune cible non plus. */
+  sensation?: boolean | "inconnu";
   /** FC moyennes de ses footings réels : la cible d'endurance s'y ajuste vers le bas. `null` = lecture en panne. */
   fcFootings?: number[] | null;
   /** VMA effective, calculée comme celle du coach (courbe d'allure → efforts réels).
@@ -2164,7 +2165,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
             {/* Ce que fait l'écran, dit d'abord (06/12/2026) : on arrivait au milieu de chiffres. */}
             <div className="mb-4">
               <h1 className="text-xl font-semibold text-zinc-900">{d["pg.titre"]}</h1>
-              <p className="mt-0.5 text-sm text-zinc-500">{sensation ? d["sensation.sans"] : profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>
+              <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? d[ordinateur === true ? "sensation.ordi" : "sensation.sans"] : profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>
             </div>
 
             {/* Choix de la cible : allure ou fréquence cardiaque */}
@@ -2511,8 +2512,9 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
               </div>
             </div>
 
-            {/* Montre : voyant d'état toujours visible, mode d'emploi replié (accordéon) */}
-            <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+            {/* Montre : voyant d'état toujours visible, mode d'emploi replié (accordéon).
+                Pas à la sensation : il dit de régler une allure et de l'envoyer, ce que cet écran ne propose plus. */}
+            {!sensation && <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
               <button
                 onClick={() => setShowGuide((v) => !v)}
                 className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-zinc-50"
@@ -2567,7 +2569,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
                   </motion.div>
                 )}
               </AnimatePresence>
-            </div>
+            </div>}
           </motion.div>
         )}
 

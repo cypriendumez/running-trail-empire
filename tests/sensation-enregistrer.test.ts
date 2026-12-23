@@ -42,7 +42,8 @@ test("la route refuse AVANT de lire la montre ou d'écrire dans intervals.icu, q
 
 test("la page lit la règle sur le profil et la donne à l'écran", () => {
   const p = code("src/app/dashboard/ghost-runner/page.tsx");
-  assert.match(p, /const sensation = pilotageSensation\(\(profileRes\.data as \{ health_conditions\?: unknown \} \| null\)\?\.health_conditions\);/);
+  // Profil illisible : « inconnu », pas « non » — l'écran ne montre alors aucune cible.
+  assert.match(p, /const sensation = profileRes\.error \? "inconnu" as const : pilotageSensation\(\(profileRes\.data as \{ health_conditions\?: unknown \} \| null\)\?\.health_conditions\);/);
   assert.match(p, /<GhostRunner[\s\S]*? sensation=\{sensation\} /);
 });
 
@@ -60,17 +61,25 @@ test("l'écran : un coureur à la sensation part comme un sport sans objectif", 
   // Les séances du plan ne se chargent pas (elles régleraient une zone), et la phrase dit pourquoi.
   assert.match(g, /const applyCoachSession = \(s: CoachSess\) => \{\s*if \(sensation\) return;/);
   assert.match(g, /\{ordinateur !== true && !sensation && coachSessions\.length > 0 && \(/);
-  assert.match(g, /\{sensation \? d\["sensation\.sans"\] : profilSport\.objectif \? d\["pg\.sous"\] : d\["sport\.sans"\]\}/);
+  // Trois phrases : profil illisible, ordinateur (aucun bouton « Démarrer » n'y existe), téléphone.
+  assert.match(g, /\{sensation === "inconnu" \? d\["sensation\.inconnu"\] : sensation \? d\[ordinateur === true \? "sensation\.ordi" : "sensation\.sans"\] : profilSport\.objectif \? d\["pg\.sous"\] : d\["sport\.sans"\]\}/);
+  // Le mode d'emploi de la montre dit de régler une allure et de l'envoyer : pas pour ce coureur.
+  const guide = g.indexOf('{d["acc.title"]}'), porteGuide = g.lastIndexOf("{!sensation && <div", guide);
+  assert.ok(guide > 0 && porteGuide > 0 && guide - porteGuide < 700, "le mode d'emploi de la montre est revenu pour un coureur à la sensation");
+  assert.equal(g.split("(GUIDE[lang] ?? GUIDE.fr)").length, 2, "le mode d'emploi s'affiche à un second endroit : le garder aussi");
   assert.match(g, /else if \(j\.sensation\) toast\.info\(d\["sensation\.montre"\]/, "le refus du serveur n'est plus dit dans la langue du coureur");
 });
 
 test("les phrases existent dans les cinq langues, citent le vrai bouton et ne nomment pas l'antécédent", () => {
   for (const l of ["fr", "en", "de", "es", "pt"]) {
-    for (const k of ["sensation.sans", "sensation.montre"]) {
+    for (const k of ["sensation.sans", "sensation.ordi", "sensation.inconnu", "sensation.montre"]) {
       assert.ok(GX[l][k]?.length > 20, `${l} ${k}`);
       assert.doesNotMatch(GX[l][k], /grossesse|enceinte|pregnan|schwanger|embaraz|gr[áa]vid|\{\w+\}/i, `${l} ${k}`);
     }
     assert.ok(GX[l]["sensation.sans"].includes(GX[l].start), `${l} : le texte cite un bouton qui n'existe pas`);
+    // Sur ordinateur, aucun bouton « Démarrer » : la phrase ne le cite pas. Profil illisible : elle n'affirme rien du plan.
+    assert.ok(!GX[l]["sensation.ordi"].includes(`« ${GX[l].start}`) && !/[«“„"]\s?(Démarrer|Start|Empezar|Começar)/.test(GX[l]["sensation.ordi"]), `${l} : la phrase d'ordinateur cite un bouton absent`);
+    assert.doesNotMatch(GX[l]["sensation.inconnu"], /sensation|by feel|Gefühl|sensaciones|sensação/i, `${l} : profil illisible, la phrase affirme une règle`);
     if (l !== "fr") assert.notEqual(GX[l]["sensation.sans"], GX.fr["sensation.sans"], `${l} : phrase restée en français`);
   }
 });

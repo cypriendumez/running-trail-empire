@@ -147,7 +147,8 @@ export default async function GhostRunnerPage() {
   // Comme `ciblesFcPour`, qui rend `null`. « Aucun test » (PGRST116) n'est pas une panne.
   // À LA SENSATION (20/11/2026) : le plan ne donne ni allure ni FC et n'envoie rien à la montre ; Enregistrer
   // affichait pourtant une cible cardiaque et l'envoyait (23/12/2026). L'écran part alors sans rien à tenir.
-  const sensation = pilotageSensation((profileRes.data as { health_conditions?: unknown } | null)?.health_conditions);
+  // Profil illisible : on ne sait pas. L'écran ne montre alors aucune cible (la route, elle, répond 503).
+  const sensation = profileRes.error ? "inconnu" as const : pilotageSensation((profileRes.data as { health_conditions?: unknown } | null)?.health_conditions);
   const cibleFiable = !(ePic || eRecentes || !saison.pics || profileRes.error || (baselineRes.error && baselineRes.error.code !== "PGRST116"));
 
   /**
