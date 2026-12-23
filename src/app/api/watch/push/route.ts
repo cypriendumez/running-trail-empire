@@ -7,6 +7,7 @@ import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 import { lireFcMaxMontre, montreDe } from "@/lib/watch/intervals";
 import { etapeCardio, fenetreValide } from "@/lib/coach/fcCible";
+import { pilotageSensation } from "@/lib/health/effortMaximal";
 import { causeStable, journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
@@ -69,12 +70,19 @@ export async function POST(req: Request) {
   // profil absent reste « non relié », pas une panne.
   const { data: profile, error: eProfil } = await supabase
     .from("profiles")
-    .select("intervals_athlete_id, intervals_api_key")
+    .select("intervals_athlete_id, intervals_api_key, health_conditions")
     .eq("id", user.id)
     .maybeSingle();
   if (eProfil) {
     await journaliserEchecUneFois(null, { source: "montre-envoi", userId: user.id, url: "/api/watch/push", message: `Identifiants de montre illisibles : ${eProfil.code ?? "?"} ${causeStable(eProfil)}` });
     return NextResponse.json({ ok: false, inconnu: true, error: "Profil illisible pour le moment. Réessaie dans une minute." }, { status: 503, headers: { "Retry-After": "60" } });
+  }
+  // ⚠️ À LA SENSATION : NI ALLURE, NI FC, RIEN SUR LA MONTRE (décision de Cyprien, 20/11/2026). Le coach et les
+  // envois de l'éditeur tenaient la règle ; cette route envoyait quand même une zone, puis une fenêtre de
+  // 10 bpm tirée d'une FC que le catalogue santé dit faussée (23/12/2026). L'écran n'a plus le bouton : ce
+  // refus couvre une page restée ouverte ou une appli pas encore mise à jour. L'antécédent n'est pas nommé.
+  if (pilotageSensation((profile as { health_conditions?: unknown } | null)?.health_conditions)) {
+    return NextResponse.json({ ok: false, sensation: true, error: "Ton plan se court à la sensation : aucune cible n'est envoyée à ta montre." }, { status: 200 });
   }
   // ⚠️ AUCUN REPLI SUR LES VARIABLES D'ENVIRONNEMENT — voir `lib/intervals/identifiants`.
   // Le `|| process.env.INTERVALS_ICU_*` qui était ici donnait le compte de l'ÉDITEUR à

@@ -13,6 +13,7 @@ import { langueEcran } from "@/lib/i18n/serverLang";
 import { parcoursDates, MAX_PARCOURS } from "@/lib/courses/mesParcours";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { testVmaAEviter } from "@/lib/health/testVmaAEviter";
+import { pilotageSensation } from "@/lib/health/effortMaximal";
 import { socleDesSeances } from "@/lib/dashboard/forme";
 import { decaleJour } from "@/lib/streak/compute";
 import { metadataTitre } from "@/lib/i18n/titresPages";
@@ -144,6 +145,9 @@ export default async function GhostRunnerPage() {
   const refsSaison = avecSaison(refsFc, saison.pics, saison.froid);
   // ⚠️ UNE LECTURE EN PANNE NE DEVIENT PAS UNE CIBLE SUR LA MONTRE : footings illisibles, elle montait de 29 bpm ; pics de saison illisibles, de 9 en hiver.
   // Comme `ciblesFcPour`, qui rend `null`. « Aucun test » (PGRST116) n'est pas une panne.
+  // À LA SENSATION (20/11/2026) : le plan ne donne ni allure ni FC et n'envoie rien à la montre ; Enregistrer
+  // affichait pourtant une cible cardiaque et l'envoyait (23/12/2026). L'écran part alors sans rien à tenir.
+  const sensation = pilotageSensation((profileRes.data as { health_conditions?: unknown } | null)?.health_conditions);
   const cibleFiable = !(ePic || eRecentes || !saison.pics || profileRes.error || (baselineRes.error && baselineRes.error.code !== "PGRST116"));
 
   /**
@@ -184,7 +188,7 @@ export default async function GhostRunnerPage() {
       <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} effectiveVma={effectiveVma}
         refsFc={refsFc} refsSaison={refsSaison} cibleFiable={cibleFiable} fcFootings={eRecentes ? null : fcFootings}
         socle={eSocle ? null : socleDesSeances((seancesSocle ?? []) as Parameters<typeof socleDesSeances>[0], todayStr)} coachSessions={coachSessions} mesParcours={mesParcours}
-        proposerTestVma={proposerTestVma} />
+        proposerTestVma={proposerTestVma} sensation={sensation} />
     </div>
   );
 }
