@@ -118,15 +118,19 @@ export type QualityBudgetInput = {
  * (`coupeSortieLongue`) : trop de vitesse retire de la vitesse, pas de l'endurance (avis du directeur scientifique,
  * 21/12/2026). Raccourcir la sortie facile pour un excès de vitesse augmentait encore la part d'intensité.
  */
-export type NatureAllegement = "historique" | "douleur" | "vfc" | "charge" | "ressenti" | "intensite" | "decrochage"
+export type NatureAllegement = "historique" | "regularite" | "douleur" | "vfc" | "charge" | "ressenti" | "intensite" | "decrochage"
   | "plateau" | "sommeil" | "course" | "kine";
 
 /** Les motifs de vitesse : ils retirent une séance de qualité, jamais des kilomètres faciles. */
 export const MOTIFS_VITESSE: ReadonlySet<NatureAllegement> = new Set(["intensite", "decrochage"]);
 
-/** Les natures qui raccourcissent la sortie longue. */
+/**
+ * Les natures qui raccourcissent la sortie longue.
+ * ⚠️ PAS « regularite » (24/12/2026) : 4 à 7 séances vues en quatre semaines limitent les séances dures à une, ce n'est pas une
+ * fatigue. Un coureur à deux sorties par semaine y est en permanence : sa sortie longue perdait 15 % chaque semaine (13 km, 11, 9).
+ */
 export function coupeSortieLongue(natures: readonly NatureAllegement[]): NatureAllegement[] {
-  return natures.filter((n) => !MOTIFS_VITESSE.has(n));
+  return natures.filter((n) => !MOTIFS_VITESSE.has(n) && n !== "regularite");
 }
 
 export type QualityBudget = {
@@ -216,7 +220,7 @@ export function computeQualityBudget(i: QualityBudgetInput): QualityBudget {
     const plafond = vues < SEANCES_AVANT_QUALITE ? 0 : 1;
     if (qBudget > plafond) {
       qBudget = plafond;
-      allege("historique", plafond === 0
+      allege(plafond === 0 ? "historique" : "regularite", plafond === 0
         ? `seulement ${vues} séance(s) observée(s) en 4 semaines : on regarde avant d'ajouter de l'intensité`
         : `${vues} séances observées en 4 semaines : une seule séance de qualité tant que la régularité n'est pas établie`);
     }

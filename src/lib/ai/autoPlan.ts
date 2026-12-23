@@ -667,6 +667,11 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     })) spend();
   }
 
+  // LE LENDEMAIN DE LA COURSE EST UN REPOS, dans le plan rebâti ce matin-là aussi (24/12/2026) : le protocole ci-dessus ne le pose que
+  // tant que la course est dans la fenêtre. Les jours de course fixés, le dimanche d'après un marathon du samedi portait une sortie.
+  if (ctx.recuperation?.lendemain && raceIdx < 0) put(0, { type: "Repos", title: (l) => PLAN_T[l].reposCourseTitre, detail: (l) => PLAN_T[l].reposCourseDetail,
+    why: (l) => PLAN_T[l].reposCourseWhy, tags: tags("Repos") });
+
   poserJoursBloques();
 
   // ── 1. Jours systématiquement ratés → repos assumé.
@@ -978,7 +983,10 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     if (ctx.weekPlan.footingExige && !jourPourUnFooting) break;
     // PLUS UN FOOTING POSSIBLE, faute de jour ou de kilomètres : la DEUXIÈME séance dure cède sa place (visa du directeur scientifique,
     // 23/12/2026). À 90 % du plan, quatre sorties devenaient VMA, seuil et sortie longue, rien de facile, quatre semaines de suite.
-    if (qi > 0 && (!jourPourUnFooting || targetKm - longuePourPlafond - (qi + 1) * QUALITY_KM < footingMinKm(ctx.allureCalcul ?? ctx.easyPace))) break;
+    // Et la PREMIÈRE aussi, dès trois sorties avec une sortie longue (visa du 24/12/2026) : 20 km en trois sorties donnaient une séance
+    // dure et la sortie longue, sans footing, onze semaines sur douze, et le volume ne remontait plus après quatre jours bloqués.
+    // Pas sous consignes du kinésithérapeute : il fixe le nombre de séances et permet l'intensité, la semaine le suit (`footingExige`).
+    if ((qi > 0 || (longIdx >= 0 && ctx.availability.daysPerWeek >= 3 && !ctx.consignes)) && (!jourPourUnFooting || targetKm - longuePourPlafond - (qi + 1) * QUALITY_KM < footingMinKm(ctx.allureCalcul ?? ctx.easyPace))) break;
     const title = (l: Lang) => q.type === "VMA" ? PLAN_T[l].qualiteTitreVMA
       : q.type === "Seuil" ? PLAN_T[l].qualiteTitreSeuil
       : q.type === "Spécifique" ? PLAN_T[l].qualiteTitreSpecifique : q.type;

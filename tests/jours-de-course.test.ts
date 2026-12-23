@@ -68,7 +68,8 @@ conclure(async () => {
 
   await test("peu de jours libres, dont le lendemain de la sortie longue : ce jour-là n'est jamais une séance dure", async () => {
     let longues = 0, dures = 0;
-    for (const semaine of [[14, 9, 0, 9, 0, 0, 0], [14, 9, 0, 0, 0, 9, 8]]) {
+    // Troisième profil (relecture du 24/12/2026) : petit volume, la sortie longue (7 km) est plus courte que la séance dure (9 km).
+    for (const semaine of [[14, 9, 0, 9, 0, 0, 0], [14, 9, 0, 0, 0, 9, 8], [7, 6, 0, 6, 0, 6, 0]]) {
       const libres = [0, 1, 2, 3, 4, 5, 6].filter((d) => semaine[d]), prescrit: L[] = [];
       const debut = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 3)!, courus: L[] = [];
       for (let d = debut - 84; d < debut; d++) if (semaine[wd(d)]) courus.push(sortie(d, semaine[wd(d)]));
@@ -82,7 +83,7 @@ conclure(async () => {
         if (s) { courus.push(sortie(j, kmPrevu(s as never) ?? 9, dure)); prescrit.push({ id: `p${j}`, user_id: "u", type: "coach_session", created_at: `${J(j)}T05:00:00Z`, data: { date: s.date, sessionType: s.type, tags: s.tags, title: s.title } }); }
       }
     }
-    assert.ok(longues >= 5 && dures >= 6, `précondition : ${longues} longues, ${dures} séances dures`);
+    assert.ok(longues >= 8 && dures >= 8, `précondition : ${longues} longues, ${dures} séances dures`);
   });
 
   await test("plan suivi à 85 ou 90 %, ou plus de sorties réglées que courues : jamais une semaine sans un footing", async () => {
@@ -94,12 +95,36 @@ conclure(async () => {
     }
   });
 
+  await test("trois sorties et un petit volume : la première séance dure cède aussi sa place au footing", async () => {
+    // Visa du 24/12/2026 : 20 km en trois sorties, plan suivi à 100 %, donnaient une séance dure et la sortie longue onze semaines sur
+    // douze. Et après quatre jours bloqués une seule fois, un coureur à 32 km restait à 13-15 km.
+    const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!;
+    const bloques = [10, 11, 12, 13].map((d) => ({ user_id: "u", type: "jour_bloque", data: { date: J(lundi + d) } }));
+    for (const [nom, semaine, part, notifs] of [["20 km", [9, 0, 6, 0, 5, 0, 0], 1, []], ["24 km", [10, 0, 7, 0, 7, 0, 0], 1, []], ["deux courues, trois réglées", [12, 0, 0, 8, 0, 0, 0], 1, []],
+      ["32 km à 85 %", [14, 0, 9, 0, 9, 0, 0], 0.85, []], ["32 km, jeudi à dimanche bloqués", [14, 0, 9, 0, 9, 0, 0], 1, bloques]] as const) {
+      const r = await rejoue(3, 3, 84, lundi, () => true, { semaine: [...semaine], fait: (_, __, km) => km * part, notifs: [...notifs] });
+      r.sorties.forEach((n, k) => assert.ok(n === 0 || n > r.dures[k] + r.longues[k], `${nom}, semaine ${k + 1} : ${n} sorties, ${r.dures[k]} dure(s), ${r.longues[k]} longue (${r.km.join(" ")})`));
+      // Le volume revient : les quatre dernières semaines valent au moins les trois quarts de l'habitude.
+      if (part === 1) assert.ok(fin(r) >= 0.75 * r.avantKm, `${nom} : ${Math.round(r.avantKm)} km deviennent ${r.km.join(" ")}`);
+      if (notifs.length) assert.ok(r.sorties[1] <= 3 && r.km[1] > 0, `${nom} : semaine bloquée ${r.sorties[1]} sorties, ${r.km[1]} km`);
+    }
+  });
+
   await test("la semaine d'avant une course garde ses sorties, à trois comme à quatre", async () => {
     // Relecture du 23/12/2026 : course le jeudi, trois sorties réglées : six jours vides de suite avant l'avant-veille.
     const course = [21, 22, 23, 24, 25, 26, 27].find((j) => wd(j) === 4)!;
     for (const n of [3, 4]) {
       const r = await rejoue(n, n, 28, 0, () => true, { course, courseKm: 10 }), avant = r.faits.filter((f) => f.j >= course - 10 && f.j < course - 3);
       assert.equal(new Set(avant.map((f) => f.j)).size, n, `${n} sorties : ${r.faits.map((f) => `J${f.j - course} ${f.type}`).join(", ")}`);
+    }
+    // Marathon le samedi, trois sorties (visa du 24/12/2026) : une seule sortie la semaine d'avant, puis huit jours sans courir. Et le
+    // lendemain de la course est un repos : le dimanche, jour de course habituel, portait une sortie dans le plan rebâti ce matin-là.
+    const samedi = [21, 22, 23, 24, 25, 26, 27].find((j) => wd(j) === 6)!;
+    for (const n of [3, 4]) {
+      const r = await rejoue(n, n, 35, 0, () => true, { course: samedi, courseKm: 42 }), dit = r.faits.map((f) => `J${f.j - samedi} ${f.type}`).join(", ");
+      const semaineAvant = new Set(r.faits.filter((f) => f.j >= samedi - 12 && f.j <= samedi - 6).map((f) => f.j)).size;
+      assert.ok(semaineAvant >= 3, `${n} sorties, marathon : ${semaineAvant} sortie(s) la semaine d'avant (${dit})`);
+      assert.deepEqual(r.faits.filter((f) => f.j === samedi + 1).map((f) => f.type), [], `${n} sorties : une sortie le lendemain du marathon (${dit})`);
     }
   });
 

@@ -141,6 +141,10 @@ async function main() {
       assert.deepEqual(n({ ...base, ...v }), [], `${JSON.stringify(v)} coupe la sortie longue`);
     assert.deepEqual(n({ ...base, hardTimePct: 40, rpeHigh: true, rpeAvg: 8 }), ["ressenti"]);
     assert.deepEqual(n({ ...base, fadeSec: 11, pains: ["mollet"] }), ["douleur"]);
+    // Peu de séances vues (4 à 7 en quatre semaines) : une seule séance dure, la sortie longue entière. Un coureur à deux sorties par
+    // semaine y est en permanence (24/12/2026). Presque aucune séance vue : la prudence d'avant.
+    assert.deepEqual(n({ ...base, seancesRecentes: 7 }), []); assert.equal(computeQualityBudget({ ...base, seancesRecentes: 7 }).qBudget, 1);
+    assert.deepEqual(n({ ...base, seancesRecentes: 2 }), ["historique"]);
     // Le budget ne change pas : les deux motifs retirent toujours leur séance.
     const q = computeQualityBudget({ ...base, fadeSec: 11 });
     assert.equal(q.easeReasons.length, q.naturesAllegement.length, "un motif sans nature");

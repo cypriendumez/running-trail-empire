@@ -454,7 +454,7 @@ export type AthleteContext = {
    *  qu'ils ne quittaient pas le prompt. */
   objectiveWarnings: string[];
   /** Récupération d'après-course en cours (`lib/coach/apresCourse`), pour les écrans qui la rappellent. */
-  recuperation: { course: string; reprise: string; fin?: string; phase?: PhaseApresCourse } | null;
+  recuperation: { course: string; reprise: string; fin?: string; phase?: PhaseApresCourse; /** La course était hier. */ lendemain?: true } | null;
   /** Programme marche-course en cours (`lib/coach/marcheCourse`). Optionnel : un contexte
    *  sérialisé avant cette version ne l'a pas. */
   marcheCourse?: { etape: number; total: number; seance: SeanceMarcheCourse } | null;
@@ -3477,9 +3477,11 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // affichait « Repos » au jour 0 et posait une sortie demain, trois jours de course d'affilée.
   const couruHier = joursArret.some((j) => String(j).slice(0, 10) === veille);
   // LA SORTIE LONGUE D'HIER (23/12/2026) : le plan rebâti ce matin ne la voyait plus, et posait une séance dure au lendemain
-  // chaque semaine chez un coureur qui court le lundi. Un kilomètre de plus que les autres sorties de ces sept jours.
+  // chaque semaine chez un coureur qui court le lundi. Un kilomètre de plus que les autres sorties de ces sept jours, ou la sortie
+  // longue que le plan avait posée hier et qui a été courue (24/12/2026) : à petit volume, elle est plus courte que la séance dure.
   const kmLe = (d: string) => Math.max(0, ...courses.filter((w) => jourDe(w) === d).map((w) => w.distance_km ?? 0));
-  const longueHier = kmLe(veille) >= 1 + Math.max(1, ...[2, 3, 4, 5, 6, 7].map((n) => kmLe(decaleJour(todayStr, -n))));
+  const longuePoseeHier = coachSessions.some((c) => String(c.date).slice(0, 10) === veille && /^sortie longue$/i.test(String(c.sessionType ?? "")));
+  const longueHier = kmLe(veille) >= 1 + Math.max(1, ...[2, 3, 4, 5, 6, 7].map((n) => kmLe(decaleJour(todayStr, -n)))) || (longuePoseeHier && kmLe(veille) > 0);
   const couruAujourdhui = joursArret.some((j) => String(j).slice(0, 10) === todayStr);
   const espacer = repriseIntensite != null && repriseIntensite.arretJours > ARRET_MAX_JOURS
     ? { hier: couruHier, aujourdhui: couruAujourdhui } : null;
@@ -3567,7 +3569,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     : n === "charge" ? (load.acr > 1.5 ? tr((l) => MOTIF_T[l].chargeAigue(nLoc(load.acr, l, 1))) : tr((l) => MOTIF_T[l].tsbProfond(nLoc(load.tsb, l), "")))
     : n === "ressenti" ? (rpeAvg != null ? tr((l) => MOTIF_T[l].rpeDuree(nRaw(rpeAvg, l))) : null)
     : n === "plateau" ? tr((l) => MOTIF_T[l].plateau)
-    : n === "historique" ? tr((l) => MOTIF_T[l].historiqueCourt)
+    : n === "historique" || n === "regularite" ? tr((l) => MOTIF_T[l].historiqueCourt)
     : n === "kine" ? tr((l) => MOTIF_T[l].cadreKine)
     : null;
   const textesNatures = (ns: readonly NatureAllegement[]) => ns.map(texteNature).filter((t): t is I18nText => t != null);
@@ -4147,7 +4149,7 @@ ${catalog}`;
     thresholdPace,
     macroPlan: macroPlanDuPlan,
     objectiveWarnings,
-    recuperation: recup ? { course: recup.nom, reprise: recup.reprise, fin: recup.fin, phase: recup.phase } : null,
+    recuperation: recup ? { course: recup.nom, reprise: recup.reprise, fin: recup.fin, phase: recup.phase, ...(recup.joursDepuis === 1 ? { lendemain: true as const } : {}) } : null,
     marcheCourse: marcheCourse ? { etape: marcheCourse.etape, total: marcheCourse.total, seance: marcheCourse.seance } : null,
     courseCEcartee: cEcartee,
     derniereCoursePassee: derniereCoursePasseeVue,
