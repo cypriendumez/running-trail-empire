@@ -32,13 +32,13 @@ les premières à tomber quand les sessions de la semaine ont consommé la limit
 
 | Routine | Agents | Quand (heure de Paris) | Modèle |
 |---|---|---|---|
-| Bugs Pacevo | `@Sweeper` (+ visa `@Architect` depuis le 09/11, à prouver) | tous les jours, 6 h et 23 h | Sonnet 5.5 |
+| Bugs Pacevo | `@Sweeper` (+ visa `@Architect` depuis le 09/11, à prouver) | tous les jours, 6 h et 23 h | Sonnet 5.6 (depuis le 23/12/2026 ; avant : Sonnet 5.5) |
 | Blog Pacevo, un article sourcé | `@Plume` (+ visa `@Mercator` depuis le 09/11, à prouver) | le 1er et le 15, 3 h | Opus 5 |
-| Blog Pacevo, sujets | `@Plume` (+ visa `@Mercator` depuis le 09/11, à prouver) | lundi 3 h 30 | Sonnet 5 |
+| Blog Pacevo, sujets | `@Plume` (+ visa `@Mercator` depuis le 09/11, à prouver) | lundi 3 h 30 | Sonnet 5.6 (depuis le 23/12/2026 ; avant : Sonnet 5) |
 | Coach Pacevo | `@Sparring`, `@SafeRun` (+ visa `@HeadCoach` depuis le 09/11, à prouver) | lundi 5 h | Opus 5.5 |
-| Direction Pacevo | `@Nexus`, `@PostMortem`, `@Greffier` (+ `@Atlas`, `@Strategos`, `@Trésorier`, appelés le 13/11) | vendredi 6 h | Sonnet 5.5 |
+| Direction Pacevo | `@Nexus`, `@PostMortem`, `@Greffier` (+ `@Atlas`, `@Strategos`, `@Trésorier`, appelés le 13/11) | vendredi 6 h | Sonnet 5.6 (depuis le 23/12/2026 ; avant : Sonnet 5.5) |
 | Gazette Pacevo, édition de la lettre (demandée le 10/11, 1er passage le 15/11 à prouver) | `@Gazette` (+ visa `@Maestro`) : une PR, Cyprien fusionne | dimanche 22 h 30 | Opus 5.5 |
-| Sécurité et veille Pacevo | `@Bunker`, `@Vault`, `@Radar` (+ contrôle de la sauvegarde publique ; + visas `@Architect` et `@Mercator` depuis le 09/11, à prouver) | le 5 du mois, 4 h | Sonnet 5.5 |
+| Sécurité et veille Pacevo | `@Bunker`, `@Vault`, `@Radar` (+ contrôle de la sauvegarde publique ; + visas `@Architect` et `@Mercator` depuis le 09/11, à prouver) | le 5 du mois, 4 h | Sonnet 5.6 (depuis le 23/12/2026 ; avant : Sonnet 5.5) |
 | Cartographe Pacevo (créée le 28/11/2026, 1er passage le 02/12 à prouver) | `@Cartographe` n°82 (+ visas `@Trésorier` et `@Oracle`) : parcours de sources à licence ouverte en PR, Cyprien fusionne | mercredi 2 h | Fable 5.2 |
 | Dossard Pacevo (créée le 29/11/2026, 1er passage le 03/12 à prouver) | `@Dossard` n°83 (+ visas `@Trésorier` et `@Oracle`) : relit les constats de l'audit hebdomadaire du calendrier des courses (tâche GitHub du mardi), propose ses corrections et ses sources légales en PR, Cyprien fusionne | jeudi 2 h | Opus 5.5 |
 
