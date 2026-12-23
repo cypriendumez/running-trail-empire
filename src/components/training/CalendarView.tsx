@@ -886,6 +886,9 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
     .filter((d) => d.date >= aujourdhui)
     .slice(0, 7)
     .map((d) => ({ date: d.date, type: d.type, title: d.title }));
+  // Le test VMA a remplacé le plan : le coach n'a plus de budget de qualité, donc pas de semaine à faire juger. L'avis
+  // recevait 0, soit « aucune qualité », au-dessus d'un test à fond (relecture du 23/12/2026).
+  const avisPossible = semaine.length > 0 && state.qBudget != null;
 
   // Rien d'anormal, pas d'objectif à rappeler ET rien à dire d'une séance récente → on
   // ne déploie PAS le bandeau. Un bandeau permanent redevient un décor qu'on ne lit plus.
@@ -895,14 +898,14 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
   // défaut du premier jet : la fonction était livrée et invisible pour presque tout le
   // monde.
   if (!noQuality && !easedQuality && !hasObjective && !warnings.length && !state.lastSession?.label && !(state.qualiteManquee ?? []).length) {
-    return semaine.length || rappel
+    return avisPossible || rappel
       ? (
         <div className="mb-3">
           {bouton}
           {ouvert && (
             <div className="mt-1">
               {rappel && <RappelPremium rappel={rappel} lang={lang} t={t} />}
-              {semaine.length > 0 && <AvisCoach week={semaine} qBudget={state.qBudget ?? 0} raisons={reasons} />}
+              {avisPossible && <AvisCoach week={semaine} qBudget={state.qBudget ?? 0} raisons={reasons} />}
             </div>
           )}
         </div>
@@ -1024,7 +1027,7 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
       </div>
 
       {rappel && <RappelPremium rappel={rappel} lang={lang} t={t} />}
-      <AvisCoach week={semaine} qBudget={state.qBudget ?? 0} raisons={reasons} />
+      {avisPossible && <AvisCoach week={semaine} qBudget={state.qBudget ?? 0} raisons={reasons} />}
     </div>
       )}
 

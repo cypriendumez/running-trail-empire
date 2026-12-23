@@ -362,7 +362,7 @@ export async function autoCoachForUser(
   // ⚠️ NI PENDANT UNE ABSENCE OU À SON RETOUR (22/12/2026) : voir `testVmaAttendLAbsence`.
   const jourCoureur = ctx.jour0 ?? aujourdhui(FUSEAU_DEFAUT);
   const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
-  const sortiesKineAtteintes = testVmaDu && testVmaAttendUneSortieLibre(ctx, jourCoureur);
+  const sortiesKineAtteintes = testVmaAttendUneSortieLibre(ctx, jourCoureur);
   if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !testVmaAttendLeKine(ctx) && !sortiesKineAtteintes && !ctx.testVmaApresAbsence && !courseProche) {
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur, joursBloques: ctx.joursBloques });
   }
@@ -474,7 +474,9 @@ export async function autoCoachForUser(
       && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)
       // ⚠️ NI UNE SEMAINE SANS INTENSITÉ VOULUE (relecture du 20/12/2026) : consignes du kiné, ou budget de qualité à
       // zéro (sans historique, fatigue, VFC, ressenti…). La règle de `qualiteAEviterDe` : on ne pousse pas l'intensité.
-      && !ctx.consignes && (ctx.weekPlan.qBudget ?? 0) > 0 && !ctx.cycle.taper) {
+      // Un nombre de sorties SEUL ne l'interdit pas (23/12/2026) : le Profil acceptait la demande et rien ne venait jamais. Le
+      // test prend alors la place de la séance VMA elle-même, sans échange de jours (`sansEchange`) : le compte ne bouge pas.
+      && !testVmaAttendLeKine(ctx) && (ctx.weekPlan.qBudget ?? 0) > 0 && !ctx.cycle.taper) {
       // Le jour où le test est déjà posé, gardé s'il convient encore (sinon il reculerait chaque jour). Illisible :
       // on cherche un jour comme la première fois.
       // ⚠️ UN JOUR DE TEST DÉJÀ PASSÉ DEPUIS LA DEMANDE (relecture du 20/12/2026) : le coureur a couru son test sans
@@ -490,7 +492,7 @@ export async function autoCoachForUser(
         const jours = ((testsPoses ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10));
         if (!jours.some((d) => d < from)) {
           // Le jour choisi par le coureur, s'il en a donné un (Profil, 21/12/2026).
-          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques });
+          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques, sansEchange: ctx.consignes?.seancesMaxSemaine != null });
           semaineAvecTest = place.semaine;
           testPose = place.date;
         }

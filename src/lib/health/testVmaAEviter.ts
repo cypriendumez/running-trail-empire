@@ -91,7 +91,16 @@ export function testVmaAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?:
     || (etat as { testApresAbsence?: unknown } | undefined)?.testApresAbsence === true
     || (course && (etat as { courseProche?: unknown } | undefined)?.courseProche === true)
     // Le nombre de sorties du kiné est atteint (`testVmaAttendUneSortieLibre`) : comme la course, seul le JOUR est en cause.
-    || (course && (etat as { sortiesKineAtteintes?: unknown } | undefined)?.sortiesKineAtteintes === true);
+    || (course && sortiesKineAtteintesDe(etat, consignes, jour));
+}
+
+/**
+ * Le nombre de sorties du kiné, noté atteint par le coach dans son état. Une consigne expirée ou retirée depuis son dernier
+ * passage ne compte plus : sinon le test restait caché jusqu'au suivant (relecture du 23/12/2026).
+ */
+function sortiesKineAtteintesDe(etat: unknown, consignes: Lecture | undefined, jour: string): boolean {
+  if ((etat as { sortiesKineAtteintes?: unknown } | null | undefined)?.sortiesKineAtteintes !== true) return false;
+  return !consignes || !!consignes.error || consignesEnVigueur(((consignes.data ?? []) as { data?: unknown }[])[0]?.data, jour)?.seancesMaxSemaine != null;
 }
 
 /**
@@ -106,7 +115,8 @@ export function modeRemesureDe(aptitude: Lecture, etatCoach: Lecture, profil?: L
   const etat = (etatCoach.data as { data?: { marcheCourse?: { etape?: unknown } | null; repriseArret?: unknown; douleurActive?: unknown } } | null)?.data;
   const mode = modeRemesure({
     medecin: avisMedicalEnAttenteDe(aptitude, profil ?? {}) || effortMaximalInterdit((profil?.data as { health_conditions?: unknown } | null)?.health_conditions),
-    kine: kineSansEffortDur(consignes, jour),
+    // Ou le nombre de sorties qu'il a fixé est atteint : ni test ni effort soutenu en plus aujourd'hui.
+    kine: kineSansEffortDur(consignes, jour) || sortiesKineAtteintesDe(etat, consignes, jour),
     douleurActive: !!douleur?.active || etat?.douleurActive === true,
     marcheCourse: typeof etat?.marcheCourse?.etape === "number",
     // La reprise après un arrêt, écrite par le coach dans son état (`repriseArret`, même lecture que la règle du test).

@@ -238,12 +238,12 @@ test("le coach relit chaque interdit du test du départ avant de poser le test d
   const c = code("src/lib/ai/autoCoach.ts");
   const bloc = c.slice(c.indexOf("TYPE_TEST_VMA_DEMANDE).order"), c.indexOf("const week = semaineAvecTest"));
   assert.ok(bloc.length > 100, "bloc du test demandé introuvable");
-  for (const garde of ["!ctx.consignes", "(ctx.weekPlan.qBudget ?? 0) > 0", "!ctx.cycle.taper", "!avisMedicalAttendu", "!effortMaxInterdit", "!ctx.pilotageSensation", "!ctx.marcheCourse", "!testVmaAttendLaReprise(ctx.weekPlan)", "!testVmaAttendLaDouleur(ctx)"]) {
+  for (const garde of ["!testVmaAttendLeKine(ctx)", "(ctx.weekPlan.qBudget ?? 0) > 0", "!ctx.cycle.taper", "!avisMedicalAttendu", "!effortMaxInterdit", "!ctx.pilotageSensation", "!ctx.marcheCourse", "!testVmaAttendLaReprise(ctx.weekPlan)", "!testVmaAttendLaDouleur(ctx)"]) {
     assert.ok(bloc.includes(garde), `interdit oublié : ${garde}`);
   }
   assert.match(bloc, /if \(eDemande\) \{\s*await journaliserEchecUneFois/, "une demande illisible doit se journaliser, sans test");
   assert.match(bloc, /if \(!demandeEnCours\(demandeLe, dernierTestLe, today\)\) \{\s*const \{ error: eRetrait \}/, "une demande servie ou trop ancienne doit être retirée");
-  assert.match(bloc, /placerTestVma\(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours\.find\(\(d\) => d >= from\) \?\? null, \{ jourVoulu: jourVouluDe\(ligneDemande\), joursBloques: ctx\.joursBloques \}\)/, "le jour déjà posé et le jour choisi doivent être transmis");
+  assert.match(bloc, /placerTestVma\(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours\.find\(\(d\) => d >= from\) \?\? null, \{ jourVoulu: jourVouluDe\(ligneDemande\), joursBloques: ctx\.joursBloques, sansEchange: ctx\.consignes\?\.seancesMaxSemaine != null \}\)/, "le jour déjà posé et le jour choisi doivent être transmis");
   // Un jour de test déjà PASSÉ depuis la demande (couru sans saisie, ou sauté) : aucun second test, ni le
   // lendemain ni la semaine suivante (relecture du 20/12/2026).
   assert.match(bloc, /\.gte\("data->>date", demandeLe!\)/, "les tests posés se relisent depuis la demande, passés compris");

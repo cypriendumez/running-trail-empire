@@ -109,6 +109,9 @@ void (async () => {
       assert.equal(await testVmaAEviter(base(t), "u"), true, "l'écran invite au test que le coach retient"); assert.equal(testVmaAEviterDe(...await lecturesSante(base(t), "u"), { course: false }), false, "demander un test pour plus tard reste possible"); }
     const libre = avec(5); await passe(libre); assert.deepEqual(tests(libre), [JOUR], "une place reste : le test est posé");
     const plein = avec(5, [], [0]); await passe(plein); assert.deepEqual(tests(plein), [], "couru aujourd'hui : demain, cinq sorties sont déjà faites");
+    // Une place se libère, consigne toujours en vigueur : le test est posé ET l'écran ne le cache plus.
+    const l = avec(4); await passe(l); assert.equal(await testVmaAEviter(base(l), "u"), true, "précondition"); l.workouts = l.workouts.filter((w) => w.date !== J(-5)); await passe(l);
+    assert.deepEqual(tests(l), [JOUR]); assert.equal(await testVmaAEviter(base(l), "u"), false, "le test est posé, l'écran le cache encore");
     // La consigne est retirée : le test revient et l'écran ne le cache plus.
     const t = avec(2); await passe(t); t.notifications = t.notifications.filter((x) => x.type !== "consignes_kine"); await passe(t);
     assert.deepEqual(tests(t), [JOUR]); assert.equal(await testVmaAEviter(base(t), "u"), false);
@@ -118,6 +121,44 @@ void (async () => {
     assert.equal(testVmaAttendUneSortieLibre({ consignes: { seancesMaxSemaine: 1, jusquAu: J(10) }, sortiesRecentes: [J(-6)] }, JOUR), true, "J-6 compte"); assert.equal(testVmaAttendUneSortieLibre({ consignes: { seancesMaxSemaine: 1, jusquAu: J(10) }, sortiesRecentes: [J(-7)] }, JOUR), false, "J-7 ne compte plus");
     assert.equal(testVmaAttendUneSortieLibre(c(4, { joursBloques: [J(0)] }), JOUR), true, "demain : quatre sorties de J-5 à J-1"); assert.equal(testVmaAttendUneSortieLibre(c(4, { joursBloques: [J(0), J(1)] }), JOUR), false, "après-demain, J-5 est sorti de la fenêtre");
     assert.equal(testVmaAttendUneSortieLibre({ consignes: { seancesMaxSemaine: 1, jusquAu: J(0) }, sortiesRecentes: [JOUR] }, JOUR), false, "le test se poserait demain, après la fin de la consigne");
+  });
+
+  await test("test DEMANDÉ au Profil : sous un simple nombre de sorties il prend la place de la séance VMA, sans dépasser le compte ni échanger de jours", async () => {
+    const demande = async (cons: Ligne[], jourVoulu?: string) => { const t = tables([...cons, { id: "d", user_id: "u", type: "test_vma_demande", created_at: `${JOUR}T06:00:00Z`, data: { demandeLe: JOUR, ...(jourVoulu ? { jourVoulu } : {}) } }]);
+      t.performance_baselines = [{ user_id: "u", vma_kmh: 16, tested_at: J(-60) }]; await passe(t); return t; };
+    const vma = async (max: number) => { const t = tables([kine({ seancesMaxSemaine: max })]); t.performance_baselines = [{ user_id: "u", vma_kmh: 16, tested_at: J(-60) }]; await passe(t); return du(t, "coach_session").filter((d) => d.sessionType === "VMA").map((d) => String(d.date)); };
+    assert.equal(tests(await demande([])).length, 1, "témoin : sans consigne, le test demandé est posé");
+    for (const [nom, c] of BRIDENT) if (c.jusquAu == null) assert.deepEqual(tests(await demande([kine(c)])), [], nom);
+    let poses = 0;
+    for (const max of [3, 4, 5, 6]) { const prevues = await vma(max);
+      for (const voulu of [undefined, J(1), J(2), J(3), J(4), J(5)]) { const t = await demande([kine({ seancesMaxSemaine: max })], voulu), le = tests(t);
+        if (!voulu) assert.equal(le.length, prevues.length ? 1 : 0, `${max} : demande acceptée, jamais servie`);
+        for (const d of le) { poses++; assert.ok(prevues.includes(d), `${max} au plus, jour voulu ${voulu} : le test sort de la séance VMA (${d})`); assert.ok(!voulu || d >= voulu, "avant le jour choisi"); }
+        const sorties = [...seances.map((s) => s.date), ...du(t, "coach_session").filter((d) => !["Repos", "Renfo"].includes(String(d.sessionType))).map((d) => String(d.date))];
+        for (let n = 0; n < 7; n++) { const nb = new Set(sorties.filter((d) => d > J(n - 7) && d <= J(n))).size; const deja = new Set(seances.map((s) => s.date).filter((d) => d > J(n - 7) && d <= J(n))).size; assert.ok(nb <= Math.max(max, deja), `${max} au plus, jour ${n} : ${nb} sorties`); } } }
+    assert.ok(poses > 0, "aucun test posé : le cas n'est pas exercé");
+  });
+
+  await test("nombre de sorties atteint : ni motif, ni dossier IA, ni tuile n'invitent à un test que le coach retient (VMA mesurée comprise)", async () => {
+    const avec = (l: Ligne[], b: Ligne[] = []) => { const t = tables(l); t.performance_baselines = b; return t; }, vieux = [{ user_id: "u", vma_kmh: 16, tested_at: J(-200) }];
+    for (const [max, plein] of [[2, true], [6, false]] as const) {
+      const t = avec([kine({ seancesMaxSemaine: max })], vieux); await passe(t); const etat = du(t, "auto_coach_state")[0], l = await lecturesSante(base(t), "u");
+      assert.equal(/refais un test VMA/.test((etat.reasons as string[]).join("\n")), !plein, `${max} : ${etat.reasons}`); assert.match((etat.reasons as string[]).join("\n"), /test VMA/);
+      assert.equal(modeRemesureDe(...l), plein ? "plus-tard" : "effort-test", `${max} : la tuile`); assert.equal(testVmaAEviterDe(...l), plein);
+    }
+    const course = { ...seances[0], id: "c", date: J(-4), type: "race", duration_seconds: 2520, avg_hr: 174, max_hr: 188 };
+    const texte = async (max: number) => (await buildAthleteContext(base({ ...tables([kine({ seancesMaxSemaine: max })]), workouts: [...seances.filter((x) => x.date !== J(-4)), course] }), "u", {})).text;
+    assert.doesNotMatch(await texte(2), /recommande-lui un test VMA/); assert.match(await texte(6), /recommande-lui un test VMA/);
+    // Consigne expirée ou retirée depuis le dernier passage du coach : son état ne cache plus rien.
+    const t = avec([kine({ seancesMaxSemaine: 2 })]); await passe(t); assert.equal(await testVmaAEviter(base(t), "u"), true, "précondition");
+    t.notifications.find((x) => x.type === "consignes_kine")!.data = { ...CONSIGNE, seancesMaxSemaine: 2, jusquAu: J(-1) }; assert.equal(await testVmaAEviter(base(t), "u"), false, "consigne expirée : le test reste caché");
+    t.notifications = t.notifications.filter((x) => x.type !== "consignes_kine"); assert.equal(await testVmaAEviter(base(t), "u"), false, "consigne retirée : le test reste caché");
+  });
+
+  await test("le calendrier ne fait pas juger au coach IA une semaine sans budget (le test a remplacé le plan)", () => {
+    const c = code("src/components/training/CalendarView.tsx");
+    assert.match(c, /const avisPossible = semaine\.length > 0 && state\.qBudget != null;/); assert.equal((c.match(/<AvisCoach /g) ?? []).length, 2); assert.equal((c.match(/\{avisPossible && <AvisCoach /g) ?? []).length, 2);
+    assert.match(c, /return avisPossible \|\| rappel\s/);
   });
 
   await test("consignes illisibles : le coach ne pose pas de test et laisse le plan en place", async () => {

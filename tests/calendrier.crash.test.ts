@@ -212,7 +212,7 @@ test("l'avertissement de réalisme n'est PAS enfermé dans ce repli", () => {
     .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
   const i = src.indexOf("function CoachWhy(");
   const corps = src.slice(i, src.indexOf("\nfunction RappelPremium", i));
-  const finEncadre = corps.indexOf("<AvisCoach week={semaine} qBudget={state.qBudget ?? 0} raisons={reasons} />\n    </div>\n      )}");
+  const finEncadre = corps.indexOf("{avisPossible && <AvisCoach week={semaine} qBudget={state.qBudget ?? 0} raisons={reasons} />}\n    </div>\n      )}");
   const avertissement = corps.indexOf("warnings.length > 0 && !realismeCache");
   assert.ok(finEncadre > 0 && avertissement > 0, "structure introuvable");
   assert.ok(avertissement > finEncadre,
