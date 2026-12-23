@@ -176,9 +176,20 @@ function buildWeekPlanBrut(ctx: AthleteContext, today: Date): PlanDay[] {
   // AVANT UN DÉPART : la semaine sans le départ jusqu'à la veille, puis celle des jours bloqués et du retour (`avantDepart`).
   const depart = ctx.avantDepart;
   if (depart) {
-    const avant = buildWeekPlanBrut(depart.ctx, today).filter((d) => d.date < depart.du), dure = avant.some((d) => QUALITES.has(d.type) || d.type === "Côtes");
-    // Parti demain pour cinq jours, il rentre dans les sept jours : après une séance dure la veille du départ, le retour est facile.
-    return [...avant, ...buildWeekPlanBrut({ ...ctx, avantDepart: undefined, weekPlan: { ...ctx.weekPlan, ...(dure ? { qBudget: 0 } : {}) } }, today).filter((d) => d.date >= depart.du)];
+    const avant = buildWeekPlanBrut(depart.avant, today).filter((d) => d.date < depart.du);
+    const dure = avant.some((d) => QUALITES.has(d.type)), { apres } = depart, { days, longue } = apres.availability;
+    // Parti demain pour cinq jours, il rentre dans les sept jours. Le retour se bâtit sur SES jours : posées aussi avant le départ, ses
+    // séances y étaient jetées et il ne restait aucune course au retour. Après une séance dure la veille du départ, il est facile.
+    const debut = new Date(today); debut.setHours(0, 0, 0, 0);
+    const rentre = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(debut, i)).filter((d) => iso(d) >= depart.du).map((d) => d.getDay());
+    const libres = days.filter((d) => rentre.includes(d));
+    const retour = buildWeekPlanBrut({ ...apres,
+      availability: { ...apres.availability, days: libres, daysPerWeek: Math.min(apres.availability.daysPerWeek, Math.max(1, libres.length)),
+        // Sa sortie longue tombait un jour d'avant le départ : elle est perdue, pas reportée au jour du retour.
+        longue: longue != null && rentre.includes(longue) ? longue : null },
+      volume: { ...apres.volume, targetKm: Math.round(apres.volume.targetKm * (days.length ? libres.length / days.length : 0)) },
+      weekPlan: { ...apres.weekPlan, ...(dure ? { qBudget: 0 } : {}) } }, today).filter((d) => d.date >= depart.du);
+    return [...avant, ...retour];
   }
   // LES CONSIGNES DU KINÉSITHÉRAPEUTE : un contrôle unique sur le plan FINI, quel que soit le
   // chemin qui a produit chaque séance (lib/coach/consignesPlan).

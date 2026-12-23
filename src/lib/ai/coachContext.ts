@@ -418,8 +418,8 @@ export type AthleteContext = {
   availability: { daysPerWeek: number; days: number[]; courir?: number[]; longue?: number | null };
   /** Dates bloquées par le coureur (lib/coach/joursBloques), déjà retirées de `availability.days` pour les sept jours. */
   joursBloques?: string[];
-  /** Un départ approche (`departAVenir`) : jusqu'à la veille, le plan est celui de `ctx`, la même semaine sans le départ. */
-  avantDepart?: { du: string; ctx: AthleteContext };
+  /** Un départ approche (`departAVenir`) : jusqu'à la veille, le plan est celui d'`avant`, la même semaine sans le départ ; ensuite celui d'`apres`. */
+  avantDepart?: { du: string; avant: AthleteContext; apres: AthleteContext };
   /** Cette semaine s'arrêtera à la veille d'un départ : ni « ta semaine vise 53 km », ni « ajoute un jour ». */
   coupeeParDepart?: true;
   /** Absences déclarées (lib/coach/absences) qui touchent les sept jours : le repos de ces jours les nomme. */
@@ -1826,7 +1826,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   /** Aucune sortie depuis une absence : la première du retour est un footing, jamais la sortie longue. */
   const premiereSortieApresAbsence = retourSansSortie || (repriseIntensite?.enCours === true
     && absences.some((a) => a.du <= todayStr && !joursArret.some((d) => d >= a.au)));
-  const testVmaApresAbsence = testVmaAttendLAbsence(joursBloques, joursArret, todayStr, joursDAbsence);
+  // La veille d'un départ, le test attend aussi : lu sur toutes les dates, départ compris, même dans la semaine sans départ.
+  const testVmaApresAbsence = testVmaAttendLAbsence(datesBloquees(lignesBloqueesLues as { data?: unknown }[] | null).filter((d) => d >= todayStr), joursArret, todayStr, joursDAbsence);
   // LA MARCHE DE SORTIE (avis du directeur scientifique, 23/11/2026) : les sept jours qui suivent la fin de la règle
   // d'intensité d'un arrêt de plus de 28 jours. Le plan normal ne revient pas d'un coup : deux séances de qualité
   // au plus, sans VMA ni côtes (seuil ou allure de course), pas de double seuil, pas de test VMA.
@@ -4051,12 +4052,7 @@ ${catalog}`;
     };
   })();
 
-  // AVANT UN DÉPART, LA SEMAINE EST CELLE QU'IL AURAIT SANS PARTIR (23/12/2026). Reconstruit chaque matin sur les seuls jours
-  // restants, le plan y tassait les séances de l'absence : 29 km en devenaient 52, et la sortie longue avancée prenait le jour de la
-  // séance dure. La même lecture sans ces jours bloqués donne la semaine à suivre jusqu'à la veille ; rien ne s'ajoute, rien ne se perd.
-  const depart = ignore ? null : departAVenir(joursBloques, todayStr, availDays);
-  const sansDepart = depart && await buildAthleteContext(sb, userId, { ...lecture, meteo: { forecast, altitude: { elevationM, lossPct: altLoss }, heatAcclim }, sansDepart: depart });
-  return {
+  const ctx: AthleteContext = {
     text, objective, daysToRace, weeksToRace, jour0: todayStr, fuseau, athleteName: String(p?.full_name ?? "Athlète"), vma,
     predictionObjectifSec: objective && vma && objective.distanceKm > 0
       // Le socle de la CARTE des prédictions (`socleDesSeances`, relecture du 21/12/2026) : avec les chronos
@@ -4158,7 +4154,6 @@ ${catalog}`;
     availability: { daysPerWeek: sortiesPosees, days: joursDuPlan, ...(espacer ? {} : fixerJoursDeCourse({ dispo: availDays, rates: skippedWeekdays, sorties: marcheCourse ? Math.max(2, Math.min(3, sortiesReglees)) : sortiesReglees, courus: joursArret.map(String), bloques: bloquesEtRecents, aujourdhui: todayStr })) },
     joursBloques: bloquesDuPlan,
     ...(ignore && ignore.du <= decaleJour(todayStr, 6) ? { coupeeParDepart: true as const } : {}),
-    ...(depart && sansDepart ? { avantDepart: { du: depart.du, ctx: sansDepart } } : {}),
     testVmaApresAbsence,
     absences: absences.filter((a) => a.au >= todayStr && a.du <= decaleJour(todayStr, 6)),
     forecast,
@@ -4187,6 +4182,26 @@ ${catalog}`;
     lastSession: objectifSeul ? null : lastSession,
     objectifSeul,
     essentielle,
+  };
+  // AVANT UN DÉPART, LA SEMAINE EST CELLE QU'IL AURAIT SANS PARTIR (23/12/2026). Reconstruit chaque matin sur les seuls jours
+  // restants, le plan y tassait les séances de l'absence : 29 km en devenaient 52, et la sortie longue avancée prenait le jour de la
+  // séance dure. La même lecture sans ces jours bloqués donne la semaine à suivre jusqu'à la veille ; rien ne s'ajoute, rien ne se perd.
+  // ⚠️ C'EST ELLE QUI EST PUBLIÉE : budget de séances dures, volume, motifs, texte pour l'IA. Publiés depuis la semaine raccourcie,
+  // ils contredisaient le plan (« footings seulement cette semaine » au-dessus d'un seuil). `ctx` ne sert plus qu'au retour.
+  const depart = ignore ? null : departAVenir(joursBloques, todayStr, availDays);
+  if (!depart) return ctx;
+  const semaine = await buildAthleteContext(sb, userId, { ...lecture, meteo: { forecast, altitude: { elevationM, lossPct: altLoss }, heatAcclim }, sansDepart: depart });
+  const absenceDuDepart = absences.find((a) => a.du <= decaleJour(todayStr, 6) && a.au >= depart.du && a.du <= depart.au);
+  const motif = absenceDuDepart ? [tr((l) => MOTIF_T[l].absenceDepart(jourDit(absenceDuDepart.du, l), jourDit(absenceDuDepart.au, l)))] : [];
+  const suite = macroPlanDuPlan.slice(1), kmSuite = suite.map((m) => `~${m.volumeKm} km`).join(", ");
+  return {
+    ...semaine,
+    text: `${semaine.text}\n\n# DÉPART LE ${depart.du}${bloquesPourIA}\n- Jusqu'à la veille du départ, la semaine est celle décrite plus haut : le volume cible est celui de la semaine entière, seules les séances d'avant le départ seront courues.${suite.length ? ` Semaines suivantes, absence comprise (ces chiffres remplacent la feuille de route) : ${kmSuite}.` : ""}`,
+    macroPlan: [...semaine.macroPlan.slice(0, 1), ...suite],
+    readiness: { ...semaine.readiness, reasons: [...semaine.readiness.reasons, ...motif.map((m) => m.fr)], reasonsAll: [...semaine.readiness.reasonsAll, ...motif] },
+    availability: { ...semaine.availability, days: joursDuPlan },
+    joursBloques: bloquesDuPlan, absences: ctx.absences,
+    avantDepart: { du: depart.du, avant: semaine, apres: ctx },
   };
 }
 
