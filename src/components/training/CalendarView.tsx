@@ -12,7 +12,7 @@ import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { jourLocal } from "@/lib/streak/compute";
 import { cleRealisme, realismeMasque as estMasque } from "@/lib/coach/realismeCle";
 import { afficherHeure } from "@/lib/races/heure";
-import { corpsDitSonEchauffement, extractBody, minutesAutour, premierePhrase, semainePasEcrite } from "@/lib/calendar/texte";
+import { corpsDitSonEchauffement, dureeEntiere, extractBody, minutesAutour, premierePhrase, semainePasEcrite } from "@/lib/calendar/texte";
 import { libelleType } from "@/lib/ai/planI18n";
 import type { Lang } from "@/lib/i18n/translations";
 import { BandeauAbsences, FormAbsence } from "@/components/training/Absences";
@@ -123,8 +123,9 @@ function sessionDetail(type: string, detail: string): SessionDetail | null {
   const cat = categoryOf(type);
   if (cat === "rest" || cat === "renfo") return { mode: "plain", text: raw };  // pas une course continue
   const body = extractBody(raw);
-  // Le texte dit lui-même comment s'échauffer (jour de course, test VMA) : il s'affiche seul, sans les minutes du profil.
-  if (corpsDitSonEchauffement(body)) return { mode: "plain", text: raw };
+  // Le texte dit lui-même comment s'échauffer (jour de course, test VMA), ou il donne la durée entière de la séance
+  // (veille de course, récupération, marche-course) : il s'affiche seul, sans les minutes du profil.
+  if (corpsDitSonEchauffement(body) || dureeEntiere(type, raw)) return { mode: "plain", text: raw };
   return { mode: "wrapped", body };
 }
 
@@ -498,7 +499,7 @@ export function CalendarView({ sessions: sessionsProp, notes: notesProp = [], bl
                   ))}
                 </div>
               ) : plainSingle ? (
-                <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-white/90">{plainSingle}</p>
+                <p className="mt-2 max-w-2xl whitespace-pre-line text-[15px] leading-relaxed text-white/90">{plainSingle}</p>
               ) : null}
               {coach.tags.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">

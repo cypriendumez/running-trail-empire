@@ -34,6 +34,15 @@ export function extractBody(raw: string): string {
 }
 
 /**
+ * Les lignes de météo ajoutées sous la séance (« -3 °C : échauffement de 20 min minimum… », `weatherFor` dans
+ * `autoPlan.ts`) ne sont pas la séance. Lues comme telles, elles changeaient l'affichage avec le thermomètre : sous 5 °C,
+ * la veille de course passait en texte seul, et l'écran annonçait « ≈ 20 min » d'échauffement en anglais, pas en français.
+ */
+export function sansNoteMeteo(texte: string): string {
+  return (texte || "").split("\n").filter((l) => !/^\s*[-−]?\d{1,2}\s?°C/.test(l)).join("\n").trimEnd();
+}
+
+/**
  * Les minutes d'échauffement et de retour au calme ÉCRITES dans la séance (`null` si elle ne les dit pas). L'écran
  * affichait le réglage du profil : « ≈ 15 min » là où la séance et la montre en demandent 8 (22/12/2026).
  */
@@ -41,7 +50,7 @@ export function minutesAutour(raw: string): { warm: number | null; cool: number 
   // Durée COLLÉE au mot, comme la montre la lit : « Échauffement + 6×800 m (récup 2 min) » ne dit pas deux minutes d'échauffement.
   // « mot N min » d'abord, dans tout le texte : dans « récup 2 min retour au calme 10 min », les 2 min sont à la récup.
   const lire = (mot: string) => {
-    const t = raw || "";
+    const t = sansNoteMeteo(raw);
     const m = t.match(new RegExp(`(?:${mot})\\p{L}*\\s*:?\\s*(\\d{1,2})\\s*min`, "iu")) ?? t.match(new RegExp(`(\\d{1,2})\\s*min\\s+(?:d['’]|de |of )?(?:${mot})`, "iu"));
     return m ? Number(m[1]) : null;
   };
@@ -54,7 +63,22 @@ export function minutesAutour(raw: string): { warm: number | null; cool: number 
  * en demande 10 (relecture du 23/12/2026). Le texte s'affiche alors seul, tel qu'il est écrit.
  */
 export function corpsDitSonEchauffement(corps: string): boolean {
-  return /échauff|warm(?:[- ]?up|\s+up)|aufw[äa]rm|einlauf|calent|calient|aquec|aquece/i.test(corps || "");
+  return /échauff|warm(?:[- ]?up|\s+up)|aufw[äa]rm|einlauf|calent|calient|aquec|aquece/i.test(sansNoteMeteo(corps));
+}
+
+/**
+ * La séance donne-t-elle sa durée ENTIÈRE, sans échauffement ni retour au calme à ajouter autour ? La veille de course
+ * (« 20 min de footing très facile… Rien de plus »), l'avant-veille, la récupération d'après-course, la séance sans impact
+ * et la marche-course s'écrivent d'un bloc : la durée écrite est celle de toute la séance. L'écran les encadrait pourtant
+ * des minutes du profil : 15 + 20 + 10 min la veille d'une course (23/12/2026). La montre suit pour la veille, l'avant-veille
+ * et la marche-course ; elle dépasse encore la durée écrite pour la récupération d'après-course (35 min pour « 20 à 30 »)
+ * et pour une séance sans impact de moins de 40 min : écart connu, côté montre, non traité ici.
+ * Une récupération ou une sortie à vélo écrite « échauffement → corps → retour au calme » garde son encadrement.
+ */
+export function dureeEntiere(type: string, detail: string): boolean {
+  const t = (type || "").toLowerCase();
+  if (/marche\/course/.test(t)) return true;
+  return /récup|recup|vélo|velo/.test(t) && !sansNoteMeteo(detail).includes("→");
 }
 
 /**
