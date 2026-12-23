@@ -135,9 +135,12 @@ async function main() {
     // Des footings plus calmes encore : ce sont eux, pas la saison.
     assert.equal(ecartCible(2, refs, cibleGuidee(2, refs, Array(9).fill(128), hiver), hiver), "footings");
     // Elle dépassait déjà par le haut, ou surtout par le bas : la saison n'est pas accusée.
-    const haut = referencesFc({ maxObservee: 190, repos: 75 }), bas = referencesFc({ maxObservee: 200, repos: 30 });
+    const haut = referencesFc({ maxObservee: 190, repos: 75 }), bas = referencesFc({ maxObservee: 168, repos: 30 });
     assert.equal(ecartCible(2, haut, cibleGuidee(2, haut, [], { ...haut, max: 187 }), { ...haut, max: 187 }), "repos");
-    assert.equal(ecartCible(2, bas, cibleGuidee(2, bas, [], { ...bas, max: 199 }), { ...bas, max: 199 }), "repos");
+    // 168/30 : déjà 2 bpm sous la zone à cause du repos, la saison n'en ajoute qu'un.
+    const hiverBas = { ...bas, max: 166 }, cBas = cibleGuidee(2, bas, [], hiverBas)!, sansBas = cibleGuidee(2, bas, [])!, zBas = bornesZone(2, 168);
+    assert.ok(cBas.lo < sansBas.lo && sansBas.lo - cBas.lo < zBas.lo - sansBas.lo, "le cas ne distingue plus rien");
+    assert.equal(ecartCible(2, bas, cBas, hiverBas), "repos");
   });
 
   await test("les zones 3 à 5 restent sur la vraie FC max : deux hivers sans effort dur ne font pas une « Z5 » à 159-169", () => {
