@@ -1,4 +1,4 @@
-import { plageFc, type PlageFc, type ReferencesFc } from "@/lib/coach/fcCible";
+import { ciblesFcAthlete, plageFc, type PlageFc, type ReferencesFc } from "@/lib/coach/fcCible";
 
 /**
  * LES CINQ ZONES CARDIAQUES — une seule échelle, en part de la FC max (23/12/2026).
@@ -22,6 +22,16 @@ export function bornesZone(zone: number, fcMax: number): { lo: number; hi: numbe
 }
 
 const INTENSITES = ["recup", "endurance", "tempo", "seuil", "vma"] as const;
+
+/**
+ * La fenêtre guidée pour une zone (1 à 5). L'endurance est CELLE du coach et de la montre
+ * (`ciblesFcAthlete`) : elle suit des footings plus faciles que la théorie, et écarte ceux courus trop
+ * fort. Sans ce tri, dix séances dures importées en « easy » montaient la cible de 15 battements.
+ */
+export function cibleGuidee(zone: number, refs: ReferencesFc, footings: readonly number[]): PlageFc | null {
+  const intensite = INTENSITES[Math.min(4, Math.max(0, zone - 1))];
+  return intensite === "endurance" ? ciblesFcAthlete(refs, footings)?.endurance ?? null : plageFc(intensite, refs);
+}
 
 /** Pourquoi la cible sort de sa zone : la VRAIE cause, jamais « tes footings » par défaut. */
 export type EcartCible = "footings" | "seuil" | "repos" | "fenetre";

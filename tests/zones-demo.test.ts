@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fcDesFootings } from "../src/lib/coach/ciblesFcServeur";
-import { ZONES_FC, bornesZone, ecartCible } from "../src/lib/coach/zonesFc";
-import { cibleEndurance, plageFc, type ReferencesFc } from "../src/lib/coach/fcCible";
+import { ZONES_FC, bornesZone, cibleGuidee, ecartCible } from "../src/lib/coach/zonesFc";
+import { cibleEndurance, ciblesFcAthlete, plageFc, type ReferencesFc } from "../src/lib/coach/fcCible";
 import { estCompteDemo } from "../src/lib/brand/compteDemo";
 import { runLeagueUpdate } from "../src/lib/leagues/engine";
 import { athletesMasques } from "../src/lib/social/visibilite";
@@ -21,7 +21,7 @@ async function test(nom: string, fn: () => void | Promise<void>) {
 }
 const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
   .split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
-const refs = (max: number | null, repos: number | null, seuil: number | null = null) => ({ max, repos, seuil }) as ReferencesFc;
+const refs = (max: number | null, repos: number | null, seuil: number | null = null) => ({ max, repos, seuil, source: max == null ? "aucune" : "mesures" }) as ReferencesFc;
 
 async function main() {
   await test("l'échelle : 60/70/80/87/92/100 % de FC max, sans trou", () => {
@@ -87,6 +87,25 @@ async function main() {
       assert.ok((cib.lo < b.lo && b.lo - cib.lo > Math.max(0, b.lo - sans.lo)) || (cib.hi > b.hi && cib.hi - b.hi > Math.max(0, sans.hi - b.hi)), `${max}/${rep}/${seuil} Z${z} : « ${e} » accusé à tort`);
     }
     assert.ok(accuses > 500, "le balayage ne prouve plus rien");
+  });
+
+  await test("la cible d'endurance est celle du coach : une séance dure importée en « easy » ne la monte pas", () => {
+    const j = (avg_hr: number) => ({ date: "2026-12-20", sport: "Run", type: "easy", duration_seconds: 3000, avg_hr });
+    const cas: [ReferencesFc, number[], { lo: number; hi: number }][] = [
+      [refs(212, 49), [...Array(9).fill(142), ...Array(10).fill(175)], { lo: 137, hi: 147 }],
+      [refs(212, 49), [...Array(8).fill(142), ...Array(4).fill(150), ...Array(5).fill(170)], { lo: 137, hi: 147 }],
+      [refs(190, 50), [...Array(8).fill(128), ...Array(9).fill(165)], { lo: 123, hi: 133 }],
+    ];
+    for (const [r, fcs, attendu] of cas) {
+      const lus = fcDesFootings(fcs.map(j), Date.parse("2026-12-23T12:00:00Z"));
+      assert.equal(lus.length, fcs.length);
+      assert.deepEqual(cibleGuidee(2, r, lus), attendu);
+      assert.deepEqual(cibleGuidee(2, r, lus), ciblesFcAthlete(r, lus)!.endurance);
+      assert.equal(ecartCible(2, r, cibleGuidee(2, r, lus)), "footings");
+    }
+    // Les autres zones restent définies par la mesure, pas par une habitude.
+    for (const [z, n] of [[1, "recup"], [3, "tempo"], [4, "seuil"], [5, "vma"]] as const) assert.deepEqual(cibleGuidee(z, refs(190, 50), Array(12).fill(128)), plageFc(n, refs(190, 50)));
+    assert.equal(cibleGuidee(2, refs(null, null), []), null);
   });
 
   await test("« tes footings récents » : course seulement, 60 jours, 20 minutes", () => {
@@ -160,6 +179,7 @@ async function main() {
     assert.ok(journal.some((l) => /compte démo non masqué/.test(String(l.message))), "la panne n'est plus journalisée");
     // Hors classement, son écran le dit : « mis à jour chaque nuit » serait faux pour l'examinateur.
     assert.match(code("src/components/gamification/LeaguesHub.tsx"), /\{compteDemo \? \([\s\S]{0,120}d\["lb\.demo"\]/);
+    assert.equal((code("src/components/gamification/LeaguesHub.tsx").match(/!compteDemo && palier\.cible\./g) ?? []).length, 2, "« vise N points » à un compte hors classement");
     assert.match(code("src/app/dashboard/leagues/page.tsx"), /const compteDemo = estCompteDemo\(user\.email\);/);
     assert.equal((readFileSync("src/components/gamification/leaguesI18n.ts", "utf8").match(/"lb\.demo": "/g) ?? []).length, 5);
   });

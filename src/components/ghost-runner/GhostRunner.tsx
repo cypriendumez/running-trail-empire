@@ -18,8 +18,8 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { fmtNombre } from "@/lib/i18n/nombres";
 import { mentionPlanIa } from "@/lib/ai/mentionIa";
 import { predictRaceSec, type Socle } from "@/lib/running/fitness";
-import { ZONES_FC, ecartCible } from "@/lib/coach/zonesFc";
-import { referencesFc, plageFc, cibleEndurance, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
+import { ZONES_FC, cibleGuidee, ecartCible } from "@/lib/coach/zonesFc";
+import { referencesFc, maxDeReference, seuilMesure } from "@/lib/coach/fcCible";
 import { GX, GUIDE, GUIDE_TIP, SPEECH_LANG, fillG } from "./ghostI18n";
 import { messageLecture } from "@/lib/watch/intervals";
 import { useOrdinateur, CACHE_SUR_ORDINATEUR } from "@/lib/appareil/ordinateur";
@@ -965,12 +965,7 @@ export function GhostRunner({ profile, baseline, effectiveVma, socle = null, fcM
 
   // ── Séance FC guidée EN DIRECT (durée + zone cible) — annonces vocales, capteur optionnel ──
   /** La fenêtre cardiaque RÉELLEMENT guidée pour une zone : l'écran et la voix lisent la même. */
-  const cibleDeZone = (zone: number) => {
-    const intensite = (["recup", "endurance", "tempo", "seuil", "vma"] as const)[Math.min(4, Math.max(0, zone - 1))];
-    // L'endurance suit ce que l'athlète fait VRAIMENT quand il court plus facile que
-    // la théorie — jamais l'inverse, sinon on validerait des footings trop rapides.
-    return intensite === "endurance" ? cibleEndurance(refsFc, fcFootings) : plageFc(intensite, refsFc);
-  };
+  const cibleDeZone = (zone: number) => cibleGuidee(zone, refsFc, fcFootings);
 
   function startHrSession() {
     if (intervalRef.current !== null) return;

@@ -313,7 +313,7 @@ export function LeaguesHub({
                     {tier.next && palier.seuilSuivant != null ? fillT(d["nextAt"], { t: nom(tier.next), s: palier.seuilSuivant }) : d["topTier"]}
                   </div>
                   <div className="mt-3 space-y-1 text-sm">
-                    {tier.next && palier.cible.monter != null && (
+                    {tier.next && !compteDemo && palier.cible.monter != null && (
                       <p className="flex items-start gap-2 text-zinc-800">
                         <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                         {palier.cible.monter > 0
@@ -321,7 +321,7 @@ export function LeaguesHub({
                           : fillT(d["goalUpDone"], { t: nom(tier.next) })}
                       </p>
                     )}
-                    {palier.cible.rester != null && palier.cible.rester > 0 && (
+                    {!compteDemo && palier.cible.rester != null && palier.cible.rester > 0 && (
                       <p className="flex items-start gap-2 text-zinc-600">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
                         {fillT(d["goalStay"], { n: palier.cible.rester, t: nom(tierKey) })}
