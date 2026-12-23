@@ -9,6 +9,7 @@ import { autoCoachForUser } from "../src/lib/ai/autoCoach";
 import { modeRemesureDe, testVmaAEviterDe, testVmaAttendLAbsence } from "../src/lib/health/testVmaAEviter";
 import { PLAN_T } from "../src/lib/ai/planI18n";
 import { effetPose, qualitesPosees } from "../src/lib/coach/qualiteRecente";
+import { TEST_VMA_REFAIT } from "../src/lib/coach/testVmaDemande";
 import { corpsDitSonEchauffement, extractBody, minutesAutour, semainePasEcrite } from "../src/lib/calendar/texte";
 import { ABSENCE_T } from "../src/components/training/absencesI18n";
 import { decaleJour } from "../src/lib/streak/compute";
@@ -450,9 +451,9 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
 
   await test("journée gelée : la séance dure affichée aujourd'hui n'est pas niée par la phrase du coach", async () => {
     // Relecture du 23/12/2026 : du vélo ce matin gèle le jour, la VMA d'aujourd'hui reste au calendrier, départ demain.
-    const joue = async (type: string) => {
+    const joue = async (type: string, tags: string[] = []) => {
       const t: Record<string, Ligne[]> = { profiles: [{ ...PROFIL, created_at: `${J(-3)}T08:00:00Z` }], sleep_data: nuits, hrv_data: [], performance_baselines: [{ user_id: "u", vma_kmh: 17, tested_at: J(-20) }],
-        notifications: [objectif(40), ...absence(1, 8), { user_id: "u", type: "coach_session", title: type, body: "x", read: true, data: { date: JOUR, sessionType: type, tags: [] } }],
+        notifications: [objectif(40), ...absence(1, 8), { user_id: "u", type: "coach_session", title: type, body: "x", read: true, data: { date: JOUR, sessionType: type, tags } }],
         workouts: [{ ...seances[0], id: "velo", date: JOUR, type: "cycling", sport: "cycling", distance_km: 12, duration_seconds: 1800, avg_hr: 105, tss: 10 }, ...seances.filter((x) => x.date <= J(-1))] };
       const r = await autoCoachForUser(base(t), { userId: "u", notify: false } as never); assert.ok(r.processed, r.reason);
       const etat = t.notifications.find((x) => x.type === "auto_coach_state")!.data as { lastSession?: { effect?: string }; dayZeroFrozen?: boolean };
@@ -462,11 +463,13 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
     assert.match(await joue("Endurance"), /→ pas de séance de qualité dans les 7 jours/, "témoin : aucune séance dure, ni aujourd'hui ni ensuite"); assert.deepEqual(poses, [], "la ligne « Qualité prévue » annonce une séance que la semaine ne porte pas");
     assert.doesNotMatch(await joue("VMA"), /pas de séance de qualité/); assert.deepEqual(poses, ["VMA"], "la séance dure du jour gelé manque à la ligne « Qualité prévue »");
     // Un test VMA posé aujourd'hui est un effort maximal : la phrase ne le nie pas, sans en faire une « séance de qualité ».
-    assert.doesNotMatch(await joue("Test"), /pas de séance de qualité/); assert.deepEqual(poses, []);
+    assert.doesNotMatch(await joue("Test"), /pas de séance de qualité/); assert.deepEqual(poses, ["Test"]);
+    // Avec les étiquettes que le vrai test porte (« Qualité ») : même lecture.
+    assert.doesNotMatch(await joue("Test", [...TEST_VMA_REFAIT.fr.tags]), /pas de séance de qualité/); assert.deepEqual(poses, ["Test"]); assert.ok(TEST_VMA_REFAIT.fr.tags.includes("Qualité"));
   });
   await test("la ligne « Qualité prévue » dit ce que le calendrier porte, jamais la feuille de route", async () => {
     // Sans jour bloqué ni absence : avant, la feuille de route était recopiée telle quelle (23/12/2026).
-    let vus = 0, avecDure = 0;
+    let vus = 0, avecDure = 0, avecLongue = 0, sansLongue = 0;
     for (const depuis of [-1, -2, -4]) for (const n of [3, 4, 5]) {
       const t: Record<string, Ligne[]> = { profiles: [{ ...PROFIL, days_per_week: n, created_at: `${J(-3)}T08:00:00Z` }], sleep_data: nuits, hrv_data: [], performance_baselines: [{ user_id: "u", vma_kmh: 17, tested_at: J(-20) }],
         notifications: [objectif(40)], workouts: seances.filter((x) => x.date <= J(depuis)) };
@@ -474,10 +477,23 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
       const etat = t.notifications.find((x) => x.type === "auto_coach_state")!.data as { plannedQuality?: string[] };
       const ecrites = t.notifications.filter((x) => x.type === "coach_session").map((x) => x.data as { date: string; sessionType: string }).filter((d) => d.date >= JOUR && /^(VMA|Seuil|Spécifique|Côtes)$/.test(d.sessionType)).sort((a, b) => a.date.localeCompare(b.date));
       assert.deepEqual(etat.plannedQuality, [...new Map(ecrites.map((d) => [d.date, d.sessionType])).values()], `${n} sorties, dernière séance à J${depuis}`); vus++; if (ecrites.length) avecDure++;
+      const longue = t.notifications.some((x) => x.type === "coach_session" && (x.data as { date: string; sessionType: string }).date >= JOUR && (x.data as { sessionType: string }).sessionType === "Sortie longue");
+      assert.equal(Boolean((etat as { longRunKm?: number }).longRunKm), longue, `${n} sorties, J${depuis} : sortie longue annoncée ${longue ? "absente" : "sans sortie longue au calendrier"}`); if (longue) avecLongue++; else sansLongue++;
     }
-    assert.ok(vus === 9 && avecDure > 0, "aucun plan avec une séance dure : le test ne prouve rien");
+    assert.ok(vus === 9 && avecDure > 0 && avecLongue > 0, `le test ne prouve rien : ${avecDure} plan(s) avec séance dure, ${avecLongue} avec sortie longue`);
+    // Semaine de course : aucune sortie longue au calendrier, donc aucune annoncée (avant : « sortie longue ~4 km »).
+    for (const dans of [2, 3, 5]) {
+      const t: Record<string, Ligne[]> = { profiles: [{ ...PROFIL, days_per_week: 3, created_at: `${J(-3)}T08:00:00Z` }], sleep_data: nuits, hrv_data: [], performance_baselines: [{ user_id: "u", vma_kmh: 17, tested_at: J(-20) }],
+        notifications: [objectif(dans)], workouts: seances.filter((x) => x.date <= J(-1)) };
+      const r = await autoCoachForUser(base(t), { userId: "u", notify: false } as never); assert.ok(r.processed, r.reason);
+      const etat = t.notifications.find((x) => x.type === "auto_coach_state")!.data as { longRunKm?: number };
+      const longue = t.notifications.some((x) => x.type === "coach_session" && (x.data as { date: string }).date >= JOUR && (x.data as { sessionType: string }).sessionType === "Sortie longue");
+      assert.equal(Boolean(etat.longRunKm), longue, `course dans ${dans} j`); if (!longue) sansLongue++;
+    }
+    assert.ok(sansLongue > 0, "aucune semaine sans sortie longue : le test ne prouve rien");
     assert.deepEqual(qualitesPosees([{ date: "2027-03-18", sessionType: "Seuil" }, { date: "2027-03-16", sessionType: "VMA" }, { date: "2027-03-18", sessionType: "Seuil" }, { date: "2027-03-17", sessionType: "Endurance" }, { date: "2027-03-19", sessionType: "Sortie longue", tags: ["Spécifique"] }]), ["VMA", "Seuil"], "dans l'ordre, un double seuil une fois, jamais la sortie longue");
     const v = code("src/components/training/CalendarView.tsx");
+    assert.match(v, /quality\.map\(\(q\) => libelleType\(q, lang as Lang\)\)\.join\(" \+ "\)/, "les types de séance s'affichent en français dans les autres langues");
     assert.match(v, /!noQuality && !easedQuality && \(quality\.length > 0 \|\| Boolean\(state\.targetKm\) \|\| Boolean\(state\.longRunKm\)\)/, "sans séance dure, le volume et la sortie longue ne sont plus dits");
   });
   await test("jour de course, test VMA : le texte dit son échauffement, l'écran n'y ajoute pas celui du profil", () => {

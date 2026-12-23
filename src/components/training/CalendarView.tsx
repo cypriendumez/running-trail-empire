@@ -14,6 +14,7 @@ import { cleRealisme, realismeMasque as estMasque } from "@/lib/coach/realismeCl
 import { afficherHeure } from "@/lib/races/heure";
 import { corpsDitSonEchauffement, extractBody, minutesAutour, premierePhrase, semainePasEcrite } from "@/lib/calendar/texte";
 import { libelleType } from "@/lib/ai/planI18n";
+import type { Lang } from "@/lib/i18n/translations";
 import { BandeauAbsences, FormAbsence } from "@/components/training/Absences";
 import { ABSENCE_T } from "@/components/training/absencesI18n";
 import { absencesDe, type Absence } from "@/lib/coach/absences";
@@ -937,7 +938,7 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
           {/* Sans séance de qualité posée, le volume et la sortie longue restent dits : ils ne dépendent pas d'elle. */}
           {!noQuality && !easedQuality && (quality.length > 0 || Boolean(state.targetKm) || Boolean(state.longRunKm)) && (
             <span className={`mt-1.5 block text-sm ${tone.body}`}>
-              {quality.length > 0 && <><span className="font-semibold">{t("cal.why.plannedQuality")} :</span> {quality.join(" + ")}</>}
+              {quality.length > 0 && <><span className="font-semibold">{t("cal.why.plannedQuality")} :</span> {quality.map((q) => libelleType(q, lang as Lang)).join(" + ")}</>}
               {[state.targetKm ? `${t("cal.why.volume")} ~${state.targetKm} km` : "", state.longRunKm ? `${t("cal.why.longRun")} ~${state.longRunKm} km` : ""].filter(Boolean).map((x, i) => (quality.length > 0 || i > 0 ? ` · ${x}` : x)).join("")}
             </span>
           )}

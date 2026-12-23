@@ -75,12 +75,12 @@ const jourDe = (date: string, lang: Lang) => new Date(`${date}T12:00:00Z`).toLoc
 const SEMAINE = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"];
 
 /** « Sous 4'50/km » : plus vite, ou plus lentement ? Écrit sous une sortie facile, il faisait accélérer (22/12/2026).
- *  Une ALLURE seulement : « 4'50 » (2 à 9 minutes), ou un nombre suivi de « /km », « min/km », « au kilo », « per km ».
- *  « Sous les 1'30 de récup » et « sous les 42'30 au 10 km » n'en sont pas : ces conseils-là étaient écartés à tort, et
- *  « sous 5 min/km » passait (relecture du 23/12/2026). */
-const SOUS_UNE_ALLURE = /(?:^|[^\p{L}])(?:sous|(?:en|au)[- ]dessous d[eu]s?|under|below|unter|por debajo de|bajo|abaixo d[eo]s?)\s+(?:les |the |los |os |de )?~?(?:[2-9]['’:]\d{2}(?!\d)(?!\s*(?:de |d['’]|of |di )?(?:r[ée]cup|repos|pause|rest|recover|pausa|descanso|erholung|trab))|\d{1,2}(?:['’:]\d{2})?\s*(?:min(?:utes?|uten|utos)?\s*)?(?:\/\s*(?:km|k\b|mi)|(?:au|par|per|pro|por|a[ls]?)\s+(?:km|kilo|quil|mile)))/iu;
-/** « variabilité d'allure » n'est pas la VFC. */
-const VFC_CITEE = /(?:^|[^\p{L}])(?:vfc|hrv|hfv|vrc|herz\p{L}*variabilit\p{L}*|variabili[td]\p{L}*(?!\s+(?:d['’]|de (?:ton |ta |tes |l['’]|la |tu )?|des? |of (?:your )?|in (?:your )?|del? |da |do |deines |im )?(?:allure|pace|ritmo|rythme|tempo|cadence|cadencia|cadência)))(?![\p{L}])/iu;
+ *  Une ALLURE seulement : « 4'50 » avec apostrophe (2 à 9 minutes), ou un nombre suivi de « /km », « min/km », « au kilo »,
+ *  « per km », « pace ». « Sous les 1'30 de récup », « sous les 42'30 au 10 km », « sous 3:30 au marathon » et « under 2:00
+ *  between reps » n'en sont pas : un bon conseil écarté disparaît sans bruit (relecture du 23/12/2026). */
+const SOUS_UNE_ALLURE = /(?:^|[^\p{L}])(?:sous|(?:en|au)[- ]dessous d[eu]s?|under|below|unter|por debajo de|bajo|abaixo d[eo]s?)\s+(?:les |the |los |os |de |an? )?~?(?:[2-9]['’]\d{2}(?!\d)(?!\s*(?:de |d['’]|of |di )?(?:r[ée]cup|repos|pause|rest|recover|pausa|descanso|erholung|trab))|\d{1,2}(?:['’:]\d{2})?\s*(?:min(?:utes?|uten|utos)?\s*)?(?:\/\s*(?:km|k\b|mi)|(?:au|par|per|pro|por|a[ls]?)\s+(?:km|kil[oó]|quil[oó]|mile)|pace\b))/iu;
+/** « variabilité d'allure » n'est pas la VFC ; « variabilidad del ritmo cardiaco » l'est. */
+const VFC_CITEE = /(?:^|[^\p{L}])(?:vfc|hrv|hfv|vrc|herz\p{L}*variabilit\p{L}*|variabili[td]\p{L}*(?!\s+(?:d['’]|de (?:ton |ta |tes |l['’]|la |tu )?|des? |of (?:your )?|in (?:your )?|del? |da |do |deines |im )?(?:allure|pace|ritmo|rythme|tempo|cadence|cadencia|cadência)(?!\s+card)))(?![\p{L}])/iu;
 /** En portugais, « na quinta » vaut « na quinta-feira » ; « na segunda repetição », non. */
 const JOUR_COURT_PT = (jour: string) => (/-feira$/.test(jour) ? `${jour.replace(/-feira$/, "")}(?:-feira)?(?!\\s+(?:repeti|s[ée]rie|volta|parte|metade|vez|subida|rampa|acelera|bloco|interval|km|quil|min))` : jour);
 

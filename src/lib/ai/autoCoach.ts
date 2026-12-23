@@ -16,7 +16,7 @@ import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { buildWeekPlan, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
-import { effetPose, estQualitePrescrite, qualitesPosees } from "@/lib/coach/qualiteRecente";
+import { effetPose, estDurePosee, estQualitePrescrite, qualitesPosees } from "@/lib/coach/qualiteRecente";
 import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
 import { alertesDuCoach, heureDe, marquesDe } from "@/lib/coach/alertesCoach";
 import { avecPointDeLaSemaine, TYPE_COURBE_OBJECTIF } from "@/lib/coach/courbeObjectif";
@@ -734,7 +734,7 @@ export async function autoCoachForUser(
     poseesLues = eDuJour ? null : [...((duJour ?? []) as { data?: { sessionType?: string | null; tags?: readonly unknown[] | null } }[]).map((l) => ({ date: today, sessionType: l.data?.sessionType, tags: l.data?.tags })), ...aVenirPosees];
   }
   // Un test VMA est un effort maximal : la phrase ne dit pas « pas de séance de qualité » au-dessus de lui.
-  const duresPosees = poseesLues ? poseesLues.filter((x) => estQualitePrescrite(x) || x.sessionType === "Test").length : Infinity;
+  const duresPosees = poseesLues ? poseesLues.filter(estDurePosee).length : Infinity;
   const { data: prevState, error: ePrevState } = await admin.from("notifications").select("id, data")
     .eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle();
   if (ePrevState) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `État précédent illisible, alertes du coach remises : ${ePrevState.code ?? "?"} ${causeStable(ePrevState)}` });
@@ -879,15 +879,16 @@ export async function autoCoachForUser(
     ...(relecture ? { relecture } : {}),
     prochaineQualite: week.find((d: PlanDay) => d.date >= from && estQualitePrescrite({ sessionType: d.type, tags: d.tags }))?.date ?? null,
     // Ce que la semaine porte VRAIMENT, pas la feuille de route : elle annonçait « VMA » le lendemain d'une VMA déjà courue,
-    // sous une phrase qui disait « pas de séance de qualité » (23/12/2026). Séance du jour illisible : la feuille de route reste.
-    plannedQuality: poseesLues ? qualitesPosees(poseesLues) : ctx.macroPlan[0]?.quality ?? [],
+    // sous une phrase qui disait « pas de séance de qualité » (23/12/2026). Séance du jour illisible : les jours à venir seuls.
+    plannedQuality: qualitesPosees(poseesLues ?? aVenirPosees),
     nextWeekQuality: ctx.macroPlan[1]?.quality ?? [],
     // Avec une douleur ou sous la borne de `sautSortie`, la cible affichée est ce que le plan pose, jamais plus.
     targetKm: cibleAffichee(week, { targetKm: ctx.volume.targetKm, douleur: !!ctx.effetsDouleur, retireParSautKm: ctx.volume.retireParSautKm, sortieMaxKm: ctx.volume.sortieMaxKm,
       allureFacile: ctx.allureCalcul ?? ctx.easyPace ?? ctx.allureVecue ?? null, kmDure: coutQualiteKm(ctx.allureCalcul ?? ctx.easyPace, ctx.warmCool.warm, ctx.warmCool.cool) }),
     // Celle que le plan a posée : loin d'aujourd'hui, le sommeil et la VFC ne la raccourcissent pas.
     // Et sa distance se lit sur la séance posée : le plan peut l'arrêter plus court que le contexte (garde du footing).
-    longRunKm: ctx.joursBloques?.length && !week.some((d) => d.type === "Sortie longue") ? 0
+    // Aucune sortie longue au calendrier (semaine de course, jours bloqués) : la ligne n'en annonce pas (relecture du 23/12/2026).
+    longRunKm: !(poseesLues ?? aVenirPosees).some((x) => x.sessionType === "Sortie longue") ? 0
       : kmSortieLonguePosee(week) ?? (longueLoinPosee ? ctx.volume.longueLoin?.km ?? ctx.volume.longRunKm : ctx.volume.longRunKm),
     // Avertissements de réalisme : ils ne vivaient que dans le prompt de l'IA, donc
     // l'athlète ne les voyait jamais sur son calendrier.

@@ -213,10 +213,13 @@ test("23/12/2026 : le filtre ne laisse plus passer une allure sans apostrophe, n
   const lisible = "- Tendance VFC (7 j contre les 21 j d'avant) : stable", muette = "- Tendance VFC (7 j contre les 21 j d'avant) : non lisible (3 mesure(s))";
   const c = (t: string, lang: "fr" | "en" | "de" | "es" | "pt" = "fr", source = lisible) => conseilContredit(t, "2026-12-25", lang, source);
   // Passaient à tort.
-  for (const [t, l] of [["reste sous 5 min/km", "fr"], ["reste sous les 4:50 min/km", "fr"], ["stay under 4:50 min/km", "en"], ["stay below 4:50 per km", "en"], ["bleib unter 4:50 min/km", "de"], ["reste sous 4'50", "fr"], ["reste sous 4'50 au kilo", "fr"]] as const) assert.match(c(t, l) ?? "", /allure/, t);
+  for (const [t, l] of [["reste sous 5 min/km", "fr"], ["reste sous les 4:50 min/km", "fr"], ["stay under 4:50 min/km", "en"], ["stay below 4:50 per km", "en"], ["bleib unter 4:50 min/km", "de"], ["reste sous 4'50", "fr"], ["reste sous 4'50 au kilo", "fr"], ["por debajo de los 5 min por kilómetro", "es"], ["stay under a 4:50 pace", "en"]] as const) assert.match(c(t, l) ?? "", /allure/, t);
   // Écartés à tort.
-  for (const t of ["garde tes récups sous les 1'30 de récup", "reste sous 3'00 de récupération entre les blocs", "tu peux passer sous les 42'30 au 10 km", "pour finir sous les 40:00", "reste sous 150 bpm"]) assert.equal(c(t), null, t);
+  for (const t of ["garde tes récups sous les 1'30 de récup", "reste sous 3'00 de récupération entre les blocs", "tu peux passer sous les 42'30 au 10 km", "pour finir sous les 40:00", "reste sous 150 bpm", "tu peux passer sous les 3:30 au marathon", "récupérations sous 2:00 min"]) assert.equal(c(t), null, t);
+  for (const t of ["under 4:00 in the marathon", "keep the rest under 2:00 between reps", "finish under 3:30:00"]) assert.equal(c(t, "en"), null, t); assert.equal(c("Pausen unter 2:00 halten", "de"), null);
+  for (const t of [] as string[]) assert.equal(c(t), null, t);
   assert.match(c("deine Herzratenvariabilität ist hoch", "de", muette) ?? "", /VFC/); assert.match(c("ta variabilité de fréquence cardiaque est haute", "fr", muette) ?? "", /VFC/);
+  for (const [t, l] of [["La variabilidad del ritmo cardiaco es baja", "es"], ["Tu variabilidad de ritmo cardíaco es alta", "es"], ["A variabilidade do ritmo cardíaco está alta", "pt"], ["Ta variabilité de rythme cardiaque est basse", "fr"]] as const) assert.match(c(t, l, muette) ?? "", /VFC/, t);
   for (const [t, l] of [["limite la variabilité d'allure entre les blocs", "fr"], ["keep the variability of your pace low", "en"], ["reduz a variabilidade do ritmo", "pt"]] as const) assert.equal(c(t, l, muette), null, t);
   // Portugais : « na quinta » est un jeudi, « na quinta repetição » non ; la séance est un vendredi (sexta-feira).
   assert.match(c("Na quinta, calma.", "pt") ?? "", /quinta/); assert.match(c("Depois de terça, descansa.", "pt") ?? "", /terça/);
