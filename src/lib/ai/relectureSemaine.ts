@@ -74,14 +74,20 @@ const NOM_LANGUE: Record<Lang, string> = {
 const jourDe = (date: string, lang: Lang) => new Date(`${date}T12:00:00Z`).toLocaleDateString(lang, { weekday: "long", timeZone: "UTC" }).toLowerCase();
 const SEMAINE = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"];
 
-/** « Sous 4'50/km » : plus vite, ou plus lentement ? Écrit sous une sortie facile, il faisait accélérer (22/12/2026). */
-const SOUS_UNE_ALLURE = /(?:^|[^\p{L}])(?:sous|(?:en|au)[- ]dessous d[eu]s?|under|below|unter|por debajo de|bajo|abaixo d[eo]s?)\s+(?:les |the |los |os |de )?~?\d{1,2}(?:['’]\d{2}|:\d{2}\s*\/)/iu;
-const VFC_CITEE = /(?:^|[^\p{L}])(?:vfc|hrv|hfv|vrc|variabili[td]\p{L}*|herzfrequenzvariabilit\p{L}*)(?![\p{L}])/iu;
+/** « Sous 4'50/km » : plus vite, ou plus lentement ? Écrit sous une sortie facile, il faisait accélérer (22/12/2026).
+ *  Une ALLURE seulement : « 4'50 » (2 à 9 minutes), ou un nombre suivi de « /km », « min/km », « au kilo », « per km ».
+ *  « Sous les 1'30 de récup » et « sous les 42'30 au 10 km » n'en sont pas : ces conseils-là étaient écartés à tort, et
+ *  « sous 5 min/km » passait (relecture du 23/12/2026). */
+const SOUS_UNE_ALLURE = /(?:^|[^\p{L}])(?:sous|(?:en|au)[- ]dessous d[eu]s?|under|below|unter|por debajo de|bajo|abaixo d[eo]s?)\s+(?:les |the |los |os |de )?~?(?:[2-9]['’:]\d{2}(?!\d)(?!\s*(?:de |d['’]|of |di )?(?:r[ée]cup|repos|pause|rest|recover|pausa|descanso|erholung|trab))|\d{1,2}(?:['’:]\d{2})?\s*(?:min(?:utes?|uten|utos)?\s*)?(?:\/\s*(?:km|k\b|mi)|(?:au|par|per|pro|por|a[ls]?)\s+(?:km|kilo|quil|mile)))/iu;
+/** « variabilité d'allure » n'est pas la VFC. */
+const VFC_CITEE = /(?:^|[^\p{L}])(?:vfc|hrv|hfv|vrc|herz\p{L}*variabilit\p{L}*|variabili[td]\p{L}*(?!\s+(?:d['’]|de (?:ton |ta |tes |l['’]|la |tu )?|des? |of (?:your )?|in (?:your )?|del? |da |do |deines |im )?(?:allure|pace|ritmo|rythme|tempo|cadence|cadencia|cadência)))(?![\p{L}])/iu;
+/** En portugais, « na quinta » vaut « na quinta-feira » ; « na segunda repetição », non. */
+const JOUR_COURT_PT = (jour: string) => (/-feira$/.test(jour) ? `${jour.replace(/-feira$/, "")}(?:-feira)?(?!\\s+(?:repeti|s[ée]rie|volta|parte|metade|vez|subida|rampa|acelera|bloco|interval|km|quil|min))` : jour);
 
 /** Pourquoi écarter un conseil qui contredit le calendrier ou le coach ; `null` s'il passe. */
 export function conseilContredit(texte: string, date: string, lang: Lang, source: string): string | null {
   const sien = jourDe(date, lang);
-  const autre = SEMAINE.map((d) => jourDe(d, lang)).find((j) => j !== sien && new RegExp(`(?:^|[^\\p{L}])${j}(?![\\p{L}])`, "iu").test(texte));
+  const autre = SEMAINE.map((d) => jourDe(d, lang)).find((j) => j !== sien && new RegExp(`(?:^|[^\\p{L}])${JOUR_COURT_PT(j)}(?![\\p{L}])`, "iu").test(texte));
   if (autre) return `mauvais jour (${autre})`;
   if (SOUS_UNE_ALLURE.test(texte)) return "« sous » une allure";
   if (/Tendance VFC[^\n]*non lisible/.test(source) && VFC_CITEE.test(texte)) return "VFC sans tendance lisible";
@@ -212,6 +218,14 @@ export function composerPourquoi(base: string, conseil: string | null | undefine
 
 /** État mémorisé dans `auto_coach_state.data.relecture`. */
 export type EtatRelecture = { jour: string; empreinte: string; appels: number; conseils: Conseil[] };
+
+/**
+ * Les conseils MÉMORISÉS repassent le filtre à chaque réutilisation : sans cela, un conseil écrit avant qu'une règle
+ * n'existe restait affiché jusqu'au lendemain (relecture du 23/12/2026). Même règle qu'à l'écriture.
+ */
+export function conseilsEncoreValables(conseils: readonly Conseil[], source: string): Conseil[] {
+  return conseils.filter((c) => !ETIQUETTE_INTERNE.test(c.texte) && conseilContredit(c.texte, c.date, c.lang, source) == null);
+}
 
 /** Faut-il rappeler le modèle ? Non si les séances n'ont pas changé, ni au-delà du plafond du jour. */
 export function decisionRelecture(prec: EtatRelecture | null | undefined, jour: string, emp: string): "reutiliser" | "relire" | "plafond" {

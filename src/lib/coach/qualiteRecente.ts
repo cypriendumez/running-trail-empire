@@ -135,3 +135,14 @@ export function effetPose(effet: string, posees: number): string {
   if (!m || posees >= Number(m[1])) return effet;
   return `${effet.slice(0, m.index)}→ ${posees === 0 ? "pas de séance de qualité" : `${posees} séance${posees > 1 ? "s" : ""} de qualité`} dans les 7 jours qui viennent.`;
 }
+
+/** Les séances de qualité que le calendrier porte, dans l'ordre, une par jour (un double seuil compte une fois). */
+export function qualitesPosees(seances: readonly Prescription[]): string[] {
+  const vus = new Set<string>(), out: string[] = [];
+  for (const x of [...seances].sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")))) {
+    const jour = String(x.date ?? "").slice(0, 10);
+    if (!estQualitePrescrite(x) || vus.has(jour)) continue;
+    vus.add(jour); out.push(String(x.sessionType ?? ""));
+  }
+  return out.filter(Boolean);
+}

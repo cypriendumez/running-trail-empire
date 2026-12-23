@@ -1,4 +1,4 @@
-// ABSENCE SUR PLUSIEURS JOURS (22/12/2026). Défaut d'origine : aucun moyen de dire « je pars au ski huit jours », et le
+// ABSENCE SUR PLUSIEURS JOURS (22/12/2026). Défaut d'origine : aucun moyen de dire « je pars huit jours », et le
 // plan posait une séance dure le jour du retour.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -8,8 +8,8 @@ import { absencesDe, dateAbsence, jourDeRecourse, perdusSansSortieDepuis, retour
 import { autoCoachForUser } from "../src/lib/ai/autoCoach";
 import { modeRemesureDe, testVmaAEviterDe, testVmaAttendLAbsence } from "../src/lib/health/testVmaAEviter";
 import { PLAN_T } from "../src/lib/ai/planI18n";
-import { effetPose } from "../src/lib/coach/qualiteRecente";
-import { extractBody, minutesAutour, semainePasEcrite } from "../src/lib/calendar/texte";
+import { effetPose, qualitesPosees } from "../src/lib/coach/qualiteRecente";
+import { corpsDitSonEchauffement, extractBody, minutesAutour, semainePasEcrite } from "../src/lib/calendar/texte";
 import { ABSENCE_T } from "../src/components/training/absencesI18n";
 import { decaleJour } from "../src/lib/streak/compute";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
@@ -456,10 +456,43 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
         workouts: [{ ...seances[0], id: "velo", date: JOUR, type: "cycling", sport: "cycling", distance_km: 12, duration_seconds: 1800, avg_hr: 105, tss: 10 }, ...seances.filter((x) => x.date <= J(-1))] };
       const r = await autoCoachForUser(base(t), { userId: "u", notify: false } as never); assert.ok(r.processed, r.reason);
       const etat = t.notifications.find((x) => x.type === "auto_coach_state")!.data as { lastSession?: { effect?: string }; dayZeroFrozen?: boolean };
-      assert.equal(etat.dayZeroFrozen, true); return String(etat.lastSession?.effect);
+      assert.equal(etat.dayZeroFrozen, true); poses = (etat as { plannedQuality?: string[] }).plannedQuality ?? null; return String(etat.lastSession?.effect);
     };
-    assert.match(await joue("Endurance"), /→ pas de séance de qualité dans les 7 jours/, "témoin : aucune séance dure, ni aujourd'hui ni ensuite");
-    assert.doesNotMatch(await joue("VMA"), /pas de séance de qualité/);
+    let poses: string[] | null = null;
+    assert.match(await joue("Endurance"), /→ pas de séance de qualité dans les 7 jours/, "témoin : aucune séance dure, ni aujourd'hui ni ensuite"); assert.deepEqual(poses, [], "la ligne « Qualité prévue » annonce une séance que la semaine ne porte pas");
+    assert.doesNotMatch(await joue("VMA"), /pas de séance de qualité/); assert.deepEqual(poses, ["VMA"], "la séance dure du jour gelé manque à la ligne « Qualité prévue »");
+    // Un test VMA posé aujourd'hui est un effort maximal : la phrase ne le nie pas, sans en faire une « séance de qualité ».
+    assert.doesNotMatch(await joue("Test"), /pas de séance de qualité/); assert.deepEqual(poses, []);
+  });
+  await test("la ligne « Qualité prévue » dit ce que le calendrier porte, jamais la feuille de route", async () => {
+    // Sans jour bloqué ni absence : avant, la feuille de route était recopiée telle quelle (23/12/2026).
+    let vus = 0, avecDure = 0;
+    for (const depuis of [-1, -2, -4]) for (const n of [3, 4, 5]) {
+      const t: Record<string, Ligne[]> = { profiles: [{ ...PROFIL, days_per_week: n, created_at: `${J(-3)}T08:00:00Z` }], sleep_data: nuits, hrv_data: [], performance_baselines: [{ user_id: "u", vma_kmh: 17, tested_at: J(-20) }],
+        notifications: [objectif(40)], workouts: seances.filter((x) => x.date <= J(depuis)) };
+      const r = await autoCoachForUser(base(t), { userId: "u", notify: false } as never); assert.ok(r.processed, r.reason);
+      const etat = t.notifications.find((x) => x.type === "auto_coach_state")!.data as { plannedQuality?: string[] };
+      const ecrites = t.notifications.filter((x) => x.type === "coach_session").map((x) => x.data as { date: string; sessionType: string }).filter((d) => d.date >= JOUR && /^(VMA|Seuil|Spécifique|Côtes)$/.test(d.sessionType)).sort((a, b) => a.date.localeCompare(b.date));
+      assert.deepEqual(etat.plannedQuality, [...new Map(ecrites.map((d) => [d.date, d.sessionType])).values()], `${n} sorties, dernière séance à J${depuis}`); vus++; if (ecrites.length) avecDure++;
+    }
+    assert.ok(vus === 9 && avecDure > 0, "aucun plan avec une séance dure : le test ne prouve rien");
+    assert.deepEqual(qualitesPosees([{ date: "2027-03-18", sessionType: "Seuil" }, { date: "2027-03-16", sessionType: "VMA" }, { date: "2027-03-18", sessionType: "Seuil" }, { date: "2027-03-17", sessionType: "Endurance" }, { date: "2027-03-19", sessionType: "Sortie longue", tags: ["Spécifique"] }]), ["VMA", "Seuil"], "dans l'ordre, un double seuil une fois, jamais la sortie longue");
+    const v = code("src/components/training/CalendarView.tsx");
+    assert.match(v, /!noQuality && !easedQuality && \(quality\.length > 0 \|\| Boolean\(state\.targetKm\) \|\| Boolean\(state\.longRunKm\)\)/, "sans séance dure, le volume et la sortie longue ne sont plus dits");
+  });
+  await test("jour de course, test VMA : le texte dit son échauffement, l'écran n'y ajoute pas celui du profil", () => {
+    for (const l of ["fr", "en", "de", "es", "pt"] as const) {
+      const T = PLAN_T[l] as unknown as Record<string, unknown>;
+      for (const k of ["courseBDetail", "courseCDetail", "courseBDetailControle", "courseCDetailControle"]) assert.equal(corpsDitSonEchauffement(extractBody(String(T[k]))), true, `${l} ${k}`);
+      assert.equal(corpsDitSonEchauffement(extractBody(PLAN_T[l].courseDetail("4'30"))), true, `${l} courseDetail`);
+      // Les séances ordinaires gardent leurs trois blocs : leur corps ne parle pas d'échauffement.
+      assert.equal(corpsDitSonEchauffement(extractBody(PLAN_T[l].veloLongDetail(9, "1h30", ""))), false, `${l} vélo`);
+    }
+    assert.equal(corpsDitSonEchauffement(extractBody("Échauffement 8 min progressif FC Z1→Z2 → Corps : ~5 km (environ 24 min) en Z2 → Retour au calme 6 min FC Z1.")), false);
+    assert.equal(corpsDitSonEchauffement("3×8 min à 4'10/km, récup 2 min"), false);
+    assert.match(code("src/components/training/CalendarView.tsx"), /const body = extractBody\(raw\);\s*if \(corpsDitSonEchauffement\(body\)\) return \{ mode: "plain", text: raw \};\s*return \{ mode: "wrapped", body \};/);
+    // « mot N min » d'abord : les 2 min d'une récup ne deviennent pas le retour au calme.
+    assert.deepEqual(minutesAutour("3×8 min au seuil, récup 2 min retour au calme 10 min"), { warm: null, cool: 10 }); assert.deepEqual(minutesAutour("20 min d'échauffement, puis 3×10 min au seuil, récup 2 min, 10 min de retour au calme"), { warm: 20, cool: 10 });
   });
 
   console.log(`\nabsences : ${passed} réussis, ${fails.length} échoués`);
