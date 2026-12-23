@@ -79,6 +79,7 @@ import { recupAllongee, verdictExecution } from "@/lib/coach/arretsQualite";
 import { arretsMemorises, memoriserArrets } from "@/lib/activities/cacheArrets";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { absencesDe, dateAbsence, jourDeRecourse, jourDeRetour, joursDeLAbsence, perdusSansSortieDepuis, retourAMenager, routeAvecAbsences, sansJoursAbsents, ABSENCE_RELUE_JOURS, type Absence } from "@/lib/coach/absences";
+import { joursDeCourse as fixerJoursDeCourse } from "@/lib/coach/joursDeCourse";
 import { choixSansObjectif, datesBloquees, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import type { PausesSeance } from "@/lib/activities/pauses";
 import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
@@ -264,6 +265,8 @@ export type AthleteContext = {
     reprise?: boolean;
     /** Premier jour du plan (0 = aujourd'hui) où une qualité peut être posée. */
     qualiteDes?: number;
+    /** La plus longue sortie de ses sept derniers jours date d'hier : rien de dur aujourd'hui. */
+    longueHier?: true;
     /** Rang du retour d'une absence à venir après lequel aucune séance dure ne se pose (`perdusSansSortieDepuis`). */
     qualiteAvant?: number;
     /** Reprise après un arrêt en cours (`lib/coach/repriseArret`), absent hors reprise. Tant
@@ -407,7 +410,9 @@ export type AthleteContext = {
    *  un contexte bâti à la main (tests) sans ce champ n'a pas de cadre. */
   cadreSante?: CadreSante | null;
   /** Disponibilités déclarées : nb de séances de course/semaine et jours praticables (0 = dim). */
-  availability: { daysPerWeek: number; days: number[] };
+  /** `courir` : les jours de la semaine où une sortie se pose, les mêmes chaque matin (lib/coach/joursDeCourse) ; `longue` :
+   *  celui de la sortie longue. Absents : sous la garde `espacer`, ou dans un contexte d'avant le 23/12/2026. */
+  availability: { daysPerWeek: number; days: number[]; courir?: number[]; longue?: number | null };
   /** Dates bloquées par le coureur (lib/coach/joursBloques), déjà retirées de `availability.days` pour les sept jours. */
   joursBloques?: string[];
   /** Absences déclarées (lib/coach/absences) qui touchent les sept jours : le repos de ces jours les nomme. */
@@ -2412,7 +2417,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // retient rien. Après une fracture de fatigue et dix jours d'arrêt, le plan passait de 43 à 63 km en une semaine. DEUX
   // semaines, sinon la semaine allégée abaisserait la suivante. 1,25 est un choix de prudence, pas une valeur publiée.
   const semaineAvantKm = courses.filter((w) => jourDe(w) < decaleJour(todayStr, -7) && jourDe(w) >= decaleJour(todayStr, -14)).reduce((t, w) => t + (w.distance_km ?? 0), 0);
-  const toitSemaineKm = progressionMax >= 1.1 ? semainePleineKm * 1.4 : Math.min(semainePleineKm * 1.4, Math.max(semainePleineKm, semaineAvantKm) * 1.25);
+  // ⚠️ DOULEUR EN COURS QUI PEUT TOUCHER L'OS (tibia, pied, hanche…), LA MÊME PRUDENCE (23/12/2026) : le volume n'y baissait que
+  // parce que le plan perdait des sorties en route. Les jours de course fixés, 44 km y tenaient quatre semaines de suite.
+  const toitSemaineKm = pains.some(zoneSansTenue) ? semainePleineKm * 1.25 : progressionMax >= 1.1 ? semainePleineKm * 1.4 : Math.min(semainePleineKm * 1.4, Math.max(semainePleineKm, semaineAvantKm) * 1.25);
   // Repli quand rien n'est renseigné : on déduit du niveau, sans jamais dépasser
   // ce qu'il fait DÉJÀ + 1 séance (on ne double pas sa fréquence du jour au lendemain).
   const runsPerWeekNow = new Set(
@@ -2510,7 +2517,10 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // (reprise après coupure : la moyenne des 4 semaines est alors trop optimiste).
     // Pendant une reprise après arrêt, la semaine vide ne plafonne plus rien : c'est la
     // part de Daniels qui borne chaque semaine (`plafondArretKm`).
-    const capped = repriseArret ? Math.min(blended * growth, toitReprise) : Math.min(blended * growth, plafondPersonnelKm, Math.max(toitSemaineKm, floorKm));
+    // ⚠️ LA HAUSSE PART DE L'HABITUDE, JAMAIS DE LA SEMAINE QU'IL VIENT DE COURIR (23/12/2026) : +10 % sur la dernière semaine,
+    // elle-même déjà montée de 10 %, se cumulait chaque semaine (62, 69, 77, 86 km). La dernière semaine s'accepte, sans rien de plus.
+    const vise = Math.max(chronic * growth, blended);
+    const capped = repriseArret ? Math.min(vise, toitReprise) : Math.min(vise, plafondPersonnelKm, Math.max(toitSemaineKm, floorKm));
     return Math.max(floorKm, Math.round(Math.max(capped, toitSansAbsence, retourKm)));
   };
 
@@ -3443,6 +3453,10 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // La sortie déjà courue AUJOURD'HUI compte aussi (visa @HeadCoach, 27/11/2026) : couru hier et ce matin, le plan
   // affichait « Repos » au jour 0 et posait une sortie demain, trois jours de course d'affilée.
   const couruHier = joursArret.some((j) => String(j).slice(0, 10) === veille);
+  // LA SORTIE LONGUE D'HIER (23/12/2026) : le plan rebâti ce matin ne la voyait plus, et posait une séance dure au lendemain
+  // chaque semaine chez un coureur qui court le lundi. Un kilomètre de plus que les autres sorties de ces sept jours.
+  const kmLe = (d: string) => Math.max(0, ...courses.filter((w) => jourDe(w) === d).map((w) => w.distance_km ?? 0));
+  const longueHier = kmLe(veille) >= 1 + Math.max(1, ...[2, 3, 4, 5, 6, 7].map((n) => kmLe(decaleJour(todayStr, -n))));
   const couruAujourdhui = joursArret.some((j) => String(j).slice(0, 10) === todayStr);
   const espacer = repriseIntensite != null && repriseIntensite.arretJours > ARRET_MAX_JOURS
     ? { hier: couruHier, aujourdhui: couruAujourdhui } : null;
@@ -3451,6 +3465,10 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // l'ordre et coupait la fin de la liste. Pour toute reprise que la garde `espacer` ne couvre pas, le plan choisit des
   // jours non consécutifs quand la semaine en laisse (préférence, pas interdiction : aucune sortie retirée). La sortie
   // d'HIER compte pour le jour 0, sinon le plan glissant reposerait une sortie chaque matin ; celle d'aujourd'hui aussi.
+  const sortiesPosees = consignes?.seancesMaxSemaine != null ? Math.min(sortiesDuPlan, consignes.seancesMaxSemaine) : sortiesDuPlan;
+  // Les jours se fixent sur le nombre de sorties RÉGLÉ : réduit par une absence, il ne retrouvait plus ceux du retour.
+  const sortiesReglees = Math.min(availDaysPerWeek, consignes?.seancesMaxSemaine ?? 7);
+  const bloquesEtRecents = datesBloquees(lignesBloquees as { data?: unknown }[] | null).concat(absences.flatMap(joursDeLAbsence));
   const etaler = enRepriseArret && !espacer ? { hier: couruHier, aujourdhui: couruAujourdhui } : null;
   const footingMaxKm = habituelleRepriseKm != null ? Math.max(3, Math.floor(habituelleRepriseKm * 2) / 2) : null;
   const sansLongueNiDure = repriseIntensite != null && (repriseVolumeLongue != null || semaineAuPlancher || effaceeParSaut) && longueRetiree;
@@ -4010,6 +4028,7 @@ ${catalog}`;
       // Et jamais avant le jour que fixe la reprise après un arrêt (`qualitePendantReprise`).
       reprise: repriseCetteSemaine && qBudget > 0,
       ...(qualiteAvant != null ? { qualiteAvant } : {}),
+      ...(longueHier ? { longueHier: true as const } : {}),
       qualiteDes: footingsSeuls ? 7 : Math.max(repriseCetteSemaine ? joursAvantReprise : 0, qualiteReprise?.des ?? 0),
       // ⚠️ Le budget ne suffit pas (double relecture du 17/11/2026) : la sortie longue « épicée »
       // et les footings variés ne le lisent pas. Le plan reçoit donc l'état de la reprise.
@@ -4088,7 +4107,7 @@ ${catalog}`;
       return workouts.filter((w) => isRun(w.sport)).map((w) => String(w.date).slice(0, 10)).filter((x) => x >= depuis && x <= jour);
     })(),
     // Un nombre maximal de sorties fixé par le kinésithérapeute borne celles de la semaine.
-    availability: { daysPerWeek: consignes?.seancesMaxSemaine != null ? Math.min(sortiesDuPlan, consignes.seancesMaxSemaine) : sortiesDuPlan, days: joursDuPlan },
+    availability: { daysPerWeek: sortiesPosees, days: joursDuPlan, ...(espacer ? {} : fixerJoursDeCourse({ dispo: availDays, rates: skippedWeekdays, sorties: marcheCourse ? Math.max(2, Math.min(3, sortiesReglees)) : sortiesReglees, courus: joursArret.map(String), bloques: bloquesEtRecents, aujourdhui: todayStr })) },
     joursBloques: bloquesDuPlan,
     testVmaApresAbsence,
     absences: absences.filter((a) => a.au >= todayStr && a.du <= decaleJour(todayStr, 6)),

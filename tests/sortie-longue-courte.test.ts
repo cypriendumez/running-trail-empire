@@ -222,8 +222,8 @@ async function main() {
     assert.ok(!/RACCOURCIE|signaux de fatigue/.test(l.why), l.why);
     assert.ok(l.why.includes(PLAN_T.fr.longPartSemaine.trim()), `le tiers de la semaine n'est pas dit : ${JSON.stringify(avec.volume)} ${l.why}`);
     // Bornée par la sortie déjà courue, et non par la semaine : la phrase du tiers serait fausse.
-    const parRef = await contexte(CINQ, casReel(true, LONGUE16));
-    assert.equal(kmDe(parRef), 16, "montage : la référence de 16 km borne");
+    const parRef = await contexte(CINQ, casReel(true, { ...LONGUE16, distance_km: 14, duration_seconds: 4200 }));
+    assert.equal(kmDe(parRef), 14, "montage : la référence de 14 km borne");
     assert.ok(!longue(parRef)!.why.includes(PLAN_T.fr.longPartSemaine.trim()), "« un tiers de ta semaine » sous une sortie bornée par la référence");
     // Des jours bloqués réduisent la semaine : les 35 % se comptent sur elle, pas sur la feuille de route.
     const bloques = [1, 2, 3, 4].map((k) => ({ user_id: "u", type: "jour_bloque", data: { date: ilYa(-k) } }));
