@@ -125,3 +125,13 @@ export function fenetreRespectee(i: number, occupes: readonly number[], plafond:
   }
   return true;
 }
+
+/**
+ * « → 1 séance de qualité cette semaine » venait du BUDGET, pas du plan : la phrase promettait une séance que la semaine
+ * ne portait pas (relevé le 22/12/2026, avant une absence). Seule une promesse trop haute est corrigée.
+ */
+export function effetPose(effet: string, posees: number): string {
+  const m = effet.match(/→ (\d+) séances? de qualité/);
+  if (!m || posees >= Number(m[1])) return effet;
+  return `${effet.slice(0, m.index)}→ ${posees === 0 ? "pas de séance de qualité" : `${posees} séance${posees > 1 ? "s" : ""} de qualité`} dans les 7 jours qui viennent.`;
+}
