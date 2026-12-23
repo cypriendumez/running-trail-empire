@@ -88,15 +88,17 @@ function remplace(base: readonly number[], libres: readonly number[], longue: nu
   for (const semaine of [lundi, decaleJour(lundi, 7)]) {
     const jours = [0, 1, 2, 3, 4, 5, 6].map((k) => decaleJour(semaine, k)), prevus = jours.filter((d) => base.includes(jourSemaine(d)));
     for (const d of prevus) if (!non.has(d)) { pris.add(d); if (jourSemaine(d) === longue) longues.push(d); }
-    for (const d of prevus) if (non.has(d)) {
-      const tardive = jourSemaine(d) === longue, sens = tardive ? -1 : 1;
-      const vers = [1, 2, 3, 4, 5, 6].flatMap((k) => [decaleJour(d, sens * k), decaleJour(d, -sens * k)])
-        // Un jour passé ne compte que s'il a couru : bloqué au dernier moment, le remplacement cherche plus loin.
-        // La longue prend le jour le plus proche même s'il a déjà sa sortie, qui est alors perdue : cherchée plus loin, elle tombait
-        // le lundi, au lendemain de la précédente.
-        .find((x) => jours.includes(x) && !non.has(x) && (tardive || !pris.has(x)) && libres.includes(jourSemaine(x)) && (x >= aujourdhui || faits.has(x)));
-      if (vers) { pris.add(vers); if (tardive) longues.push(vers); }
+    const proche = (d: string, sens: number, dejaPris: boolean) => [1, 2, 3, 4, 5, 6].flatMap((k) => [decaleJour(d, sens * k), decaleJour(d, -sens * k)])
+      // Un jour passé ne compte que s'il a couru : bloqué au dernier moment, le remplacement cherche plus loin.
+      .find((x) => jours.includes(x) && !non.has(x) && (dejaPris || !pris.has(x)) && libres.includes(jourSemaine(x)) && (x >= aujourdhui || faits.has(x)));
+    // LA LONGUE D'ABORD : elle prend le jour le plus proche, même s'il porte déjà une sortie (cherchée plus loin, elle tombait le
+    // lundi, au lendemain de la précédente). La sortie ainsi délogée se replace ensuite comme les autres.
+    const aReplacer = prevus.filter((d) => non.has(d)), saLongue = aReplacer.find((d) => jourSemaine(d) === longue);
+    if (saLongue) {
+      const vers = proche(saLongue, -1, true);
+      if (vers) { longues.push(vers); if (!pris.has(vers)) { pris.add(vers); aReplacer.splice(aReplacer.indexOf(saLongue), 1); } }
     }
+    for (const d of aReplacer) { const vers = proche(d, jourSemaine(d) === longue ? -1 : 1, false); if (vers) pris.add(vers); }
     const retour = jours.find((d) => !non.has(d) && libres.includes(jourSemaine(d)) && absenceAvant(d));
     if (retour && !pris.has(retour)) {
       const suite = jours.filter((d) => d > retour && pris.has(d)), avancee = suite.find((d) => jourSemaine(d) !== longue);

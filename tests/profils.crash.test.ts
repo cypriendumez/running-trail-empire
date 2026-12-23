@@ -867,8 +867,14 @@ async function profilElite10() {
         // La course elle-même a sa date : elle peut tomber un jour « indisponible ». Pas ce qui l'entoure.
         const horsDispo = sorties.filter((d) => d.type !== "Course" && !jours.includes(new Date(`${d.date}T12:00:00Z`).getUTCDay()));
         assert.equal(horsDispo.length, 0, `${ctxt} : sortie un jour indisponible (${horsDispo.map((d) => `${d.type} le ${d.date}`).join(", ")})`);
-        const datesSorties = new Set(sorties.map((d) => d.date));
-        assert.ok(datesSorties.size <= jours.length, `${ctxt} : ${datesSorties.size} jours de course pour ${jours.length} déclarés`);
+        // Par semaine du lundi au dimanche (23/12/2026) : les jours de course sont fixés, et la semaine d'avant la course garde ses
+        // sorties. Sur sept jours glissants, la veille et la course de la semaine suivante s'y ajoutent sans rien dépasser.
+        const lundiDe = (d: string) => plusJours(d, -((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7));
+        for (const lundi of new Set(sorties.map((d) => lundiDe(d.date)))) {
+          const n = new Set(sorties.filter((d) => lundiDe(d.date) === lundi).map((d) => d.date)).size;
+          assert.ok(n <= jours.length, `${ctxt} : ${n} jours de course la semaine du ${lundi} pour ${jours.length} déclarés`);
+        }
+        assert.ok(new Set(sorties.map((d) => d.date)).size <= jours.length + 1, `${ctxt} : trop de jours de course sur sept jours`);
       }
     }
   });
@@ -932,7 +938,9 @@ async function profilChaotique() {
       const durs = (plan: PlanDay[]) => [...new Set(plan.filter((d) => DURS.test(d.type)).map((d) => d.date))].sort();
       const dAvec = durs(avec.plan), dSans = durs(sans.plan);
       assert.ok(dAvec.length <= dSans.length, `${ctxt} : ${dAvec.length} qualités après deux manquées (${dAvec.join(", ")}), ${dSans.length} sans (${dSans.join(", ")})`);
-      if (dAvec.length < dSans.length) retiree++;
+      // Retirée, ou repoussée : depuis le 23/12/2026 une petite semaine ne porte qu'une séance dure (la deuxième cède sa place au
+      // footing), et les deux manquées la font attendre au lieu de la supprimer.
+      if (dAvec.length < dSans.length || (dSans.length > 0 && dAvec.join() !== dSans.join())) retiree++;
       // Sur N'IMPORTE QUELS sept jours consécutifs qui contiennent une qualité POSÉE, manquées +
       // posées ≤ budget de la semaine. ⚠️ Une fenêtre faite des seules qualités manquées n'est pas
       // une décision du plan : depuis le 16/11/2026, la reprise après un arrêt ramène le budget à 0
@@ -950,7 +958,7 @@ async function profilChaotique() {
       vus++;
     }
     assert.equal(vus, 20, "précondition : tous les départs n'ont pas tourné");
-    assert.ok(retiree >= 1, "précondition : les qualités manquées ne retirent rien sur aucun départ, le rattrapage n'est pas éprouvé");
+    assert.ok(retiree >= 5, `précondition : les qualités manquées ne retirent ni ne repoussent rien (${retiree} départs), le rattrapage n'est pas éprouvé`);
   });
   await testA("après 6 jours ou plus sans courir, le volume manqué ne s'ajoute pas à la semaine suivante", async () => {
     // ⚠️ CE TEST NE FIGE PAS LA RÈGLE DE DANIELS (50 % puis 75 %, `plan-reprise.test.ts`) : sans elle, le

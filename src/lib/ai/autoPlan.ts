@@ -619,11 +619,19 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   }
 
   // LA SEMAINE D'AVANT LA COURSE GARDE SES SORTIES (relecture du 23/12/2026) : la veille, l'avant-veille et la course vidaient le budget
-  // des jours qui les précèdent. À trois sorties, une course le jeudi laissait six jours vides avant elle.
+  // des jours qui les précèdent. À trois sorties, une course le jeudi laissait six jours vides avant elle. Les jours de course fixés,
+  // le budget se compte par semaine du lundi au dimanche : celle d'avant garde ses sorties, celle de la course paie la course et ses veilles.
   const jourDeCourseA = raceIdx >= 0 ? raceIdx : courseApres;
   if (courir && jourDeCourseA > 0) {
     const lundiCourse = jourDeCourseA - (new Date(dates[0].getTime() + jourDeCourseA * 86400000).getDay() + 6) % 7;
-    for (let i = 0; i < Math.min(7, lundiCourse); i++) if (!slot[i] && praticable(i) && jourDeSortie(i)) runBudget += 1;
+    if (lundiCourse > 0) {
+      const part = (de: number, a: number, pris: number) => {
+        const rangs = [0, 1, 2, 3, 4, 5, 6].filter((i) => i >= de && i < a);
+        const protocole = rangs.filter((i) => slot[i]?.type === "Récup").length, libres = rangs.filter((i) => !slot[i] && praticable(i) && jourDeSortie(i)).length;
+        return Math.min(libres, Math.max(0, ctx.availability.daysPerWeek - pris - protocole));
+      };
+      runBudget = Math.max(runBudget, part(0, lundiCourse, 0) + part(lundiCourse, 7, 1) - (longueEffacee ? 1 : 0));
+    }
   }
 
   // Course C : la course, une veille calme ; elle compte comme une séance dure (étape 4).
