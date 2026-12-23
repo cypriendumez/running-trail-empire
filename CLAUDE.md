@@ -12,6 +12,8 @@ Pile : Next.js 16 (App Router, React 19, Turbopack), TypeScript, Tailwind 3 ; Su
 
 Cyprien pilote une équipe d'agents (routines cloud et sessions) décrite dans `ops/CONSTITUTION.md` : ses « corrections en vigueur » priment sur le texte, et ce fichier-ci prime sur les deux. Toute routine ou session d'agent lit d'abord `ops/STATE.md` (ce qui tourne vraiment, ce qui est bloqué) et `ops/memory/LESSONS_LEARNED.md`. « `@Nexus point` » = résumer `ops/STATE.md`. Le dépôt est public : mails, compta, papiers et briefings restent dans `~/Desktop/Pacevo/`, jamais dans git. Direction (09/11/2026) : `@Atlas` et dix directeurs de pôle relisent le travail de leurs agents dans les routines existantes ; organigramme et rattachements dans `ops/direction/README.md`, fiches dans `.claude/agents/`.
 
+Confier un travail à un sous-agent ou à une routine : donner le but, la façon dont le résultat sera jugé (test, chiffre, critère), ce qui ne doit pas changer et le temps accordé ; laisser la méthode ouverte, sauf quand une compétence ou une consigne impose un modèle (texte d'appel de `/double-relecture`, ordre des appels d'une routine). Une règle importante s'écrit ici, dans une compétence, dans la fiche ou la méthode de l'agent, ou dans les leçons, par une PR que Cyprien fusionne, jamais seulement dans un message relayé par un autre agent. L'objection d'un autre agent se vérifie dans le code ou la source avant d'être suivie ; celle d'un relecteur ou d'un directeur garde le poids que lui donnent `/double-relecture` et la consigne de la routine.
+
 ## Règles (chacune née d'un défaut réel)
 
 - **Rien n'est poussé ni déployé sans l'accord explicite de Cyprien.** `vercel deploy` téléverse le DISQUE, pas ce que git suit : jamais depuis un arbre modifié, jamais depuis le dépôt principal quand une autre session y travaille. Procédure : compétence `/deployer`.
@@ -42,6 +44,15 @@ npm run db:types                   # régénère src/types/supabase.ts
 - Beaucoup de tests lisent le **code source** pour imposer des invariants (garde sur chaque route admin, `stripProfileSecrets`, toute clé i18n appelée existe, aucun secret dans le bundle client…). Ils retirent les commentaires sans couper `://`, et visent le site d'appel, pas l'import.
 - **Un test à date figée passe son jour à la fonction fenêtrée** (`computeHrZones`, `computeForme`…) : sinon il rougit seul quand le calendrier avance.
 - Chaque test fige un défaut réellement constaté. Avant de « corriger » un test rouge, vérifier d'abord s'il a raison.
+
+## Doser les vérifications
+
+Sessions et routines partagent la même limite d'usage. Cette limite a coupé l'équipe du 17 au 19/11/2026.
+
+- Pendant le travail : le ou les fichiers de test concernés (`npx tsx tests/<nom>.test.ts`), plutôt que la suite entière après chaque retouche. `npm run verify` au vert avant tout commit : cette règle ne bouge pas, et tout changement fait après le dernier `verify` vert (correction de relecture, visa renvoyé, fusion de `main`) impose de le relancer.
+- Les relances, les mesures avant/après et les preuves qu'exigent une compétence, une consigne de routine ou une leçon de `ops/memory/LESSONS_LEARNED.md` restent dues. La preuve par mutation reste due pour toute assertion ajoutée ou modifiée. En cas de doute entre économiser et vérifier, vérifier.
+- Vérifier autant qu'il faut (double relecture, `/rejouer-plan`, rejeu sur plusieurs dates) ce qui atteint les coureurs (coach, plan, montre, santé, paiement, article public), la sécurité (accès, RLS, secrets), les données de coureur, un changement de schéma et un bug difficile à reproduire.
+- Faire ce qui est demandé. Un autre défaut repéré en route se note dans le compte-rendu ou le corps de la PR, sans être corrigé dans le même changement. Exception : une faille ou une fuite non corrigée ne s'écrit ni dans le dépôt public ni dans une PR. Son détail va dans le compte-rendu privé, et la PR dit seulement « 1 point de sécurité : détail dans le compte-rendu privé ».
 
 ## Architecture
 
