@@ -5,7 +5,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
-import { montreDe } from "@/lib/watch/intervals";
+import { fcMaxMontre, montreDe } from "@/lib/watch/intervals";
+import { etapeCardio, fenetreValide } from "@/lib/coach/fcCible";
 import { causeStable, journaliserEchec, journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 
@@ -31,6 +32,7 @@ const fmtClock = (sec: number): string => {
 /**
  * POST /api/watch/push
  * Body: { distanceKm, targetSeconds, name?, date? (YYYY-MM-DD), elevationM? }
+ *    ou { targetType: "hr", durationMin, hrZone, fcLo, fcHi } : la fenêtre AFFICHÉE, en battements
  * Construit une séance structurée à l'allure objectif et l'envoie dans le calendrier
  * intervals.icu de l'athlète → qui la pousse vers la montre (Garmin / Coros / Wahoo).
  */
@@ -130,15 +132,20 @@ export async function POST(req: Request) {
   let description: string;
   let eventName: string;
   let summary: string;
+  let cible: "allure" | "bpm" | "zone" = "allure";
 
   if (targetType === "hr") {
     const zl = HR_ZONE_LABEL[hrZone] ?? `Z${hrZone}`;
     eventName = `❤️ ${name}`.slice(0, 90);
-    // Syntaxe intervals.icu : « <durée>m Z<zone> HR » → cible de fréquence cardiaque envoyée à la montre.
+    // LA fenêtre que l'écran affiche (elle suit le coach), en % de la FC max réglée dans intervals.icu ; sans elle, sa zone.
+    const fenetre = fenetreValide(body.fcLo, body.fcHi);
+    const { etape, enBattements } = etapeCardio(durationMin, hrZone, fenetre, fenetre ? await fcMaxMontre({ athleteId: ATHLETE_ID, apiKey: API_KEY }) : null);
+    cible = enBattements ? "bpm" : "zone";
+    const battements = enBattements && fenetre ? `, ${fenetre.lo}-${fenetre.hi} bpm` : "";
     description = [
-      `❤️ ${name} — ${durationMin} min en ${zl} (fréquence cardiaque)`,
+      `❤️ ${name} — ${durationMin} min en ${zl} (fréquence cardiaque${battements})`,
       "",
-      `- ${durationMin}m Z${hrZone} HR`,
+      etape,
     ].join("\n");
     summary = `${durationMin} min en ${zl}`;
   } else {
@@ -245,5 +252,6 @@ export async function POST(req: Request) {
     summary,
     name,
     marque,
+    cible,
   });
 }

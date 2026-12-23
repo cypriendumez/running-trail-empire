@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { createClient } from "@/lib/supabase/server";
-import { PIC_FC_JOURS } from "@/lib/coach/fcCible";
-import { fcDesFootings, lireFootingsFc } from "@/lib/coach/ciblesFcServeur";
+import { PIC_FC_JOURS, referencesAthlete } from "@/lib/coach/fcCible";
+import { fcDesFootings, lireFootingsFc, referencesSaison } from "@/lib/coach/ciblesFcServeur";
 import { GhostRunner } from "@/components/ghost-runner/GhostRunner";
 import { stripProfileSecrets } from "@/lib/profile/safe";
 import { oneSessionPerSlot } from "@/lib/coach/sessions";
@@ -137,6 +137,10 @@ export default async function GhostRunnerPage() {
   // facile que la théorie (et seulement dans ce sens — voir `cibleEndurance`).
   const fcFootings = fcDesFootings((recentes ?? []) as Parameters<typeof fcDesFootings>[0]);
 
+  // Les MÊMES références que la montre, l'échelle des zones sur la vraie FC max, la cible à la saison (23/12/2026).
+  const refsFc = referencesAthlete(profileRes.data, baselineRes.data, fcMaxObservee);
+  const refsCible = await referencesSaison(supabase, user!.id, refsFc, profileRes.data, { url: "/dashboard/ghost-runner", delaiMeteoMs: 2000 });
+
   /**
    * VMA INCONNUE : QUE MONTRER À LA PLACE DES ZONES ? (Cyprien, 29/11/2026)
    * · montre reliée (identifiants intervals.icu À LUI, `identifiantsDe`) → le bloc du test VMA, pour
@@ -172,8 +176,8 @@ export default async function GhostRunnerPage() {
     <div className="max-w-4xl mx-auto">
       {/* Une panne est DITE au coureur (12/11/2026) : ses zones et allures en dépendent. */}
       <BandeauPanne lectures={pannes} lang={await langueEcran((profileRes.data as { preferred_language?: string } | null)?.preferred_language)} />
-      <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} baseline={baselineRes.data} effectiveVma={effectiveVma}
-        fcMaxObservee={fcMaxObservee} fcFootings={fcFootings}
+      <GhostRunner contact={contact} centreInitial={centreInitial} profile={stripProfileSecrets(profileRes.data)} effectiveVma={effectiveVma}
+        refsFc={refsFc} refsCible={refsCible} fcFootings={eRecentes ? null : fcFootings}
         socle={eSocle ? null : socleDesSeances((seancesSocle ?? []) as Parameters<typeof socleDesSeances>[0], todayStr)} coachSessions={coachSessions} mesParcours={mesParcours}
         proposerTestVma={proposerTestVma} />
     </div>

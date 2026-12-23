@@ -168,7 +168,7 @@ test("la synchro garde la FC max de la montre ; coach et envois lisent 6 mois et
   assert.match(c, /\.filter\(w => now - new Date\(String\(w\.date\)\.slice\(0, 10\) \+ "T12:00:00Z"\)\.getTime\(\) <= PIC_FC_JOURS \* 86400000\)/, "les 60 séances lues peuvent remonter au-delà de 6 mois");
   const srv = code("src/lib/coach/ciblesFcServeur.ts");
   assert.match(srv, /\.gte\("date", new Date\(maintenant - PIC_FC_JOURS \* 86400000\)/);
-  assert.match(srv, /maxDeclaree: maxDeReference\(num\(b\?\.max_hr\) \?\? num\(p\?\.max_hr\), garmin\?\.maxHR\)/);
+  assert.match(code("src/lib/coach/fcCible.ts"), /maxDeclaree: maxDeReference\(n\(b\?\.max_hr\) \?\? n\(p\?\.max_hr\), garmin\?\.maxHR\)/, "les références communes ignorent la FC max de la montre");
 });
 
 console.log("\nLA FC MAX DE SAISON — l'hiver, on atteint moins haut");
@@ -208,7 +208,8 @@ test("le coach et les envois vers la montre appliquent la saison, sauf au palier
   assert.match(c, /ciblesFcAthlete\(\s*avecSaison\(referencesFc\(/, "le coach ignore la saison");
   assert.match(c, /\}\), picsDeSaison, /, "le coach ne passe plus les pics de saison");
   const srv = code("src/lib/coach/ciblesFcServeur.ts");
-  assert.match(srv, /const refs = avecSaison\(refs0, await picsSaison\(sb, userId, maintenant\), froid\);/);
+  assert.match(srv, /const \[pics, froid\] = await Promise\.all\(\[picsSaison\(sb, userId, maintenant\), meteo\(\)\]\);\s*return avecSaison\(refs0, pics, froid\);/);
+  assert.match(srv, /const refs = await referencesSaison\(sb, userId, refs0, profil\.data, /);
   assert.match(srv, /if \(recent\.error \|\| anDernier\.error\) return null;/, "un pic à moitié lu fabriquerait une saison");
 });
 
@@ -243,8 +244,9 @@ test("le coach et les envois lisent la météo de sa position, avant les cibles 
   assert.ok(c.indexOf("const forecast = weather.days;") > 0 && c.indexOf("const forecast = weather.days;") < c.indexOf("const ciblesFc: CiblesFc"), "les prévisions doivent être lues avant les cibles");
   const srv = code("src/lib/coach/ciblesFcServeur.ts");
   // 28/11/2026 : la météo passe par `previsionsServeur` (MET Norway, pannes journalisées).
-  assert.match(srv, /const froid = lat != null && lon != null \? airFroid\(\(await previsionsServeur\(lat, lon, \{ userId, url: "ciblesFc" \}\)\)\.days\) : false;/);
-  assert.match(srv, /const refs = avecSaison\(refs0, await picsSaison\(sb, userId, maintenant\), froid\);/);
+  assert.match(srv, /previsionsServeur\(lat, lon, \{ userId, url: o\.url \}\)\.then\(\(w\) => airFroid\(w\.days\)\)/);
+  assert.match(srv, /const \[pics, froid\] = await Promise\.all\(\[picsSaison\(sb, userId, maintenant\), meteo\(\)\]\);\s*return avecSaison\(refs0, pics, froid\);/);
+  assert.match(srv, /const refs = await referencesSaison\(sb, userId, refs0, profil\.data, /);
 });
 
 console.log("\nDÉFAUTS TROUVÉS PAR LE CRASH-TEST DU 07/11/2026");
@@ -286,14 +288,16 @@ test("UNE seule FC max : coach, zones, discipline, montre, Jour J, bilan, analys
       /\.not\("max_hr", "is", null\)\s*\.gte\("date", new Date\(repereDuJourCoureur\(\) - PIC_FC_JOURS \* 86400000\)/]],
     ["src/app/dashboard/ghost-runner/page.tsx", [/\.gt\("max_hr", 150\)\s*\.gte\("date", new Date\(repereDuJourCoureur\(\) - PIC_FC_JOURS \* 86400000\)/,
       // 23/12/2026 : ses footings viennent de la lecture commune, la page n'a plus de FC max à elle.
-      /lireFootingsFc\(supabase, user!\.id\)/, /fcDesFootings\(/, /fcMaxObservee=\{fcMaxObservee\}/]],
-    ["src/components/ghost-runner/GhostRunner.tsx", [/maxDeclaree: maxDeReference\([^\n]*, gm\?\.maxHR\),/, /seuil: seuilMesure\(\(baseline as unknown as \{ lt_hr\?: number \} \| null\)\?\.lt_hr, gm\?\.lthr\)/]],
-    ["src/lib/coach/ciblesFcServeur.ts", [/seuil: seuilMesure\(b\?\.lt_hr, garmin\?\.lthr\)/, /\.gte\("date", new Date\(maintenant - PIC_FC_JOURS \* 86400000\)/]],
+      /lireFootingsFc\(supabase, user!\.id\)/, /fcDesFootings\(/, /referencesAthlete\(profileRes\.data, baselineRes\.data, fcMaxObservee\)/]],
+    // 23/12/2026 : l'écran ne calcule plus de référence, il reçoit celles de `referencesAthlete` (comme les envois).
+    ["src/lib/coach/fcCible.ts", [/maxDeclaree: maxDeReference\(n\(b\?\.max_hr\) \?\? n\(p\?\.max_hr\), garmin\?\.maxHR\),/, /repos: n\(b\?\.resting_hr\) \?\? n\(p\?\.resting_hr\) \?\? n\(garmin\?\.restingHR\),/, /seuil: seuilMesure\(b\?\.lt_hr, garmin\?\.lthr\)/]],
+    ["src/lib/coach/ciblesFcServeur.ts", [/referencesAthlete\(profil\.data, base\.data, /, /\.gte\("date", new Date\(maintenant - PIC_FC_JOURS \* 86400000\)/]],
   ];
   for (const [f, res] of sites) for (const re of res) assert.match(code(f), re, `${f} : la FC max ne reçoit plus les entrées communes (${re.source.slice(0, 60)}…)`);
   // Aucun site ne passe un seuil d'une autre source.
   for (const [f] of sites) {
-    const c = code(f);
+    // fcCible.ts porte aussi les DÉFINITIONS (types, `seuilMesure`) : on n'y juge que `referencesAthlete`.
+    const tout = code(f), c = f.endsWith("fcCible.ts") ? tout.slice(tout.indexOf("export function referencesAthlete("), tout.indexOf("export function fcMaxConnue(")) : tout;
     for (const m of c.matchAll(/\bseuil: ([^\n]+)/g)) assert.match(`seuil: ${m[1]}`, SEUIL, `${f} : seuil passé hors de seuilMesure (${m[1].slice(0, 60)})`);
   }
   // Les sélections lisent bien ce que la définition commune consomme.

@@ -104,7 +104,7 @@ async function main() {
       assert.equal(ecartCible(2, r, cibleGuidee(2, r, lus)), "footings");
     }
     // Les autres zones restent définies par la mesure, pas par une habitude.
-    for (const [z, n] of [[1, "recup"], [3, "tempo"], [4, "seuil"], [5, "vma"]] as const) assert.deepEqual(cibleGuidee(z, refs(190, 50), Array(12).fill(128)), plageFc(n, refs(190, 50)));
+    for (const [z, n] of [[3, "tempo"], [4, "seuil"], [5, "vma"]] as const) assert.deepEqual(cibleGuidee(z, refs(190, 50), Array(12).fill(128)), plageFc(n, refs(190, 50)));
     assert.equal(cibleGuidee(2, refs(null, null), []), null);
   });
 
@@ -115,9 +115,9 @@ async function main() {
 
   await test("Enregistrer affiche la cause sous les zones, dans les 5 langues", () => {
     const g = code("src/components/ghost-runner/GhostRunner.tsx");
-    assert.match(g, /const ecart = ecartCible\(hrZone, refsFc, cibleFc\);/);
-    assert.match(g, /\{ecartTexte && \(/);
-    assert.match(g, /\{ n: Math\.round\(\(ecart === "seuil" \? refsFc\.seuil : refsFc\.repos\) \?\? 0\) \}/, "la phrase ne cite plus la vraie mesure");
+    assert.match(g, /const ecart = ecartCible\(hrZone, refsFc, cibleFc, refsCible\);/);
+    assert.match(g, /\{\(ecartTexte \|\| theorieTexte\) && \(/);
+    assert.match(g, /\{ n: Math\.round\(\(ecart === "seuil" \? refsFc\.seuil : ecart === "saison" \? refsCible\.max : refsFc\.repos\) \?\? 0\) \}/, "la phrase ne cite plus la vraie mesure");
     for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const k of ["footings", "seuil", "repos", "fenetre"]) {
       const t = GX[l][`ecart.${k}`];
       assert.ok(t, `ecart.${k} manque en ${l}`);
