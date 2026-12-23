@@ -20,8 +20,8 @@ import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
-import { lecturesSante, testVmaAEviterDe, qualiteAEviterDe } from "@/lib/health/testVmaAEviter";
-import { effortMaximalInterdit, pilotageSensation } from "@/lib/health/effortMaximal";
+import { lecturesSante, testVmaAEviterDe, qualiteAEviterDe, effortDurExcluPour, lireConsignesKine } from "@/lib/health/testVmaAEviter";
+import { effortMaximalInterdit, intensiteInterdite, pilotageSensation } from "@/lib/health/effortMaximal";
 
 const decale = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const PANNE: Record<Lang, string> = {
@@ -69,15 +69,24 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
   const serie = serieVfc((vfc.data ?? []) as Pick<HRVData, "date" | "rmssd" | "sdnn">[]);
   // Le test VMA n'est conseillé qu'à qui peut le faire : la règle du bandeau du test. La séance de
   // qualité, pareil (fiche VFC) : sur les MÊMES lectures (aptitude, état du coach, antécédents).
-  const lectSante = await lecturesSante(sb, userId);
+  const [lectSante, consignes] = await Promise.all([lecturesSante(sb, userId), lireConsignesKine(sb, userId)]);
+  // Une panne de ces lectures rend les fiches prudentes : on le DIT (bandeau) et on le journalise, comme les autres (23/12/2026).
+  const sante = [["aptitude", lectSante[0]], ["etat-coach", lectSante[1]], ["antecedents", lectSante[2]], ["douleurs", lectSante[3]], ["consignes-kine", consignes]] as [string, { error: never }][];
+  enPanne.push(...sante.map(([, r]) => r).filter((r) => estUnePanne(r)) as never[]);
+  await signalerLectures("indicateurs", userId, sante);
   const testVmaExclu = testVmaAEviterDe(...lectSante);
   const qualiteExclue = qualiteAEviterDe(...lectSante);
   // Les antécédents du profil, sur la MÊME lecture : illisible = prudence (ni séance de VMA ni sorties de 30 km conseillées).
   const antecedents = (lectSante[2].data as { health_conditions?: unknown } | null)?.health_conditions;
   const effortMaxInterdit = !!lectSante[2].error || effortMaximalInterdit(antecedents);
   const sensation = !!lectSante[2].error || pilotageSensation(antecedents);
+  // L'antécédent qui interdit TOUTE intensité (`intensiteInterdite`) : ni séance dure, ni très longue sortie conseillées.
+  const sansIntensite = !!lectSante[2].error || intensiteInterdite(antecedents);
+  // Le cadre de santé DU MOMENT (avis médical, douleur, marche-course, reprise, consignes du kiné, lecture en panne) : la
+  // même décision que la carte VMA du tableau de bord. L'antécédent a ses propres drapeaux ci-dessus.
+  const effortDurExclu = effortDurExcluPour(lectSante[0], lectSante[1], lectSante[3], consignes, aujourdhui);
   return {
-    lang, aujourdhui, testVmaExclu, qualiteExclue, effortMaxInterdit, sensation,
+    lang, aujourdhui, testVmaExclu, qualiteExclue, effortMaxInterdit, sensation, sansIntensite, effortDurExclu, profilIllisible: !!lectSante[2].error,
     seances: ws,
     seancesChronos: seancesVma.error ? null : (seancesVma.data ?? []) as NonNullable<DonneesFiche["seancesChronos"]>,
     historique: (historique.data ?? []) as Workout[],

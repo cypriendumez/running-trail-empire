@@ -217,7 +217,9 @@ async function main() {
     const profil = code("src/components/profile/ProfileSettings.tsx");
     assert.match(profil, /tr\(fitness\?\.testVmaExclu \|\| fitness\?\.douleurActive \? "perf\.vmaWarnSansTest" : "perf\.vmaWarn"\)/, "le profil invite au test un coureur exempté");
     assert.match(code("src/app/dashboard/profile/page.tsx"), /const lectSante = await lecturesSante\(supabase, user!\.id\);\s*const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);/, "le profil ne lit plus la règle du test à éviter");
-    assert.match(code("src/lib/indicateurs/donnees.ts"), /const lectSante = await lecturesSante\(sb, userId\);\s*const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);/, "la fiche ne lit plus la règle du test à éviter");
+    const donneesFiche = code("src/lib/indicateurs/donnees.ts");
+    assert.match(donneesFiche, /const \[lectSante, consignes\] = await Promise\.all\(\[lecturesSante\(sb, userId\), lireConsignesKine\(sb, userId\)\]\);/, "la fiche ne fait plus les lectures partagées de la règle du test");
+    assert.match(donneesFiche, /const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);/, "la fiche ne lit plus la règle du test à éviter");
   });
 
   await test("Profil : aucun texte montré à un coureur exempté n'invite au test VMA, dans les 5 langues", async () => {

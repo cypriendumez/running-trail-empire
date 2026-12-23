@@ -117,7 +117,8 @@ test("tableau de bord : « refais un effort à fond » ne se dit qu'à qui un ef
 
 test("tableau de bord : « sauf si tu fais mieux d'ici là » ne se dit pas à qui l'effort maximal est interdit", () => {
   const c = code("src/components/dashboard/BentoDashboard.tsx");
-  assert.match(c, /\? t\(effortMaximalInterdit\(\(profile as \{ health_conditions\?: unknown \} \| null\)\?\.health_conditions\)\s*\? \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2SansEffort" : "dash\.vma\.jusquaSansEffort"\)\s*: \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2" : "dash\.vma\.jusqua"\), \{ d:/);
+  // 23/12/2026 : la règle s'étend au cadre de santé du moment (`effortDurExclu`, tests/fiches-sante).
+  assert.match(c, /\? t\(effortMaximalInterdit\(\(profile as \{ health_conditions\?: unknown \} \| null\)\?\.health_conditions\) \|\| effortDurExclu\s*\? \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2SansEffort" : "dash\.vma\.jusquaSansEffort"\)\s*: \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2" : "dash\.vma\.jusqua"\), \{ d:/);
   assert.equal(compte(c, '"dash.vma.jusqua"'), 1, "la phrase est appelée ailleurs, sans la règle");
   assert.equal(compte(c, '"dash.vma.jusqua2"'), 1, "la phrase est appelée ailleurs, sans la règle");
   const mieux = { fr: /fais mieux/, en: /do better/, de: /schneller/, es: /mejores/, pt: /faças melhor/ };
@@ -175,9 +176,9 @@ test("fiche « Vitesse » : ni séance de VMA ni sorties de 30 km conseillées �
     assert.ok(!sensation.conseils.includes(t.conseilProgres) && !sensation.conseils.includes(t.conseilLong), `${l} : un conseil d'effort reste pour un coureur à la sensation`);
     assert.deepEqual(sensation.tableaux, temoin.tableaux, `${l} : les chiffres de la fiche ont changé`);
     assert.equal(sensation.valeur, temoin.valeur);
-    // `testVmaExclu` seul (course proche, marche-course) ne retire PAS ces conseils à un coureur ordinaire.
+    // Course proche ou plan sans qualité : plus de séance de VMA suggérée (tests/fiches-sante) ; le socle, lui, reste conseillé.
     const courseProche = fiche({ testVmaExclu: true, qualiteExclue: true }, l);
-    assert.ok(courseProche.conseils.includes(t.conseilProgres) && courseProche.conseils.includes(t.conseilLong), `${l} : un coureur ordinaire perd ses conseils`);
+    assert.ok(!courseProche.conseils.includes(t.conseilProgres) && courseProche.conseils.includes(t.conseilLong), `${l} : course proche : mauvais conseils`);
   }
 });
 

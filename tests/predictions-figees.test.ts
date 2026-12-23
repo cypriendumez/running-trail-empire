@@ -70,11 +70,12 @@ test("le cas réel : 10 km en 49 min ne déplacent pas la VMA du marathon, et la
 test("la carte n'annonce plus « recalculée à chaque synchro » pour un chiffre figé", () => {
   const carte = codeNu("src/components/dashboard/BentoDashboard.tsx");
   // Depuis le 16/12/2026 : « 2e meilleur effort » quand il y en a deux ou plus (jusqua2), sinon le texte d'avant.
-  // Depuis le 23/12/2026 : la même phrase sans « sauf si tu fais mieux » pour qui l'effort maximal est interdit ; les autres gardent la leur.
-  assert.match(carte, /sourceVma\.jusquAu\s*\?\s*t\(effortMaximalInterdit\([^\n]*\)\s*\? \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2SansEffort" : "dash\.vma\.jusquaSansEffort"\)\s*: \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2" : "dash\.vma\.jusqua"\), \{ d: formatDateCivile\(sourceVma\.jusquAu/, "la carte doit dire jusqu'à quand tient la VMA « séances »");
+  // Depuis le 23/12/2026 : la même phrase sans « sauf si tu fais mieux » pour qui l'effort maximal est interdit, ou vit un cadre de
+  // santé qui écarte l'effort dur (`horsEffortDur`, tests/fiches-sante) ; les autres gardent la leur.
+  assert.match(carte, /sourceVma\.jusquAu\s*\?\s*t\(effortMaximalInterdit\([^\n]*\) \|\| effortDurExclu\s*\? \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2SansEffort" : "dash\.vma\.jusquaSansEffort"\)\s*: \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2" : "dash\.vma\.jusqua"\), \{ d: formatDateCivile\(sourceVma\.jusquAu/, "la carte doit dire jusqu'à quand tient la VMA « séances »");
   assert.match(carte, /sourceVma\.type === "test" && sourceVma\.date \? t\("dash\.vma\.figeTest"\)/, "la carte doit dire qu'une VMA de test ne bouge qu'au test suivant");
   const fiche = codeNu("src/lib/indicateurs/fiches.ts");
-  assert.match(fiche, /src\.jusquAu \? \[\(\(src\.efforts \?\? 1\) >= 2 \? \(d\.effortMaxInterdit \? t\.conseilFige2SansEffort : t\.conseilFige2\) : \(d\.effortMaxInterdit \? t\.conseilFigeSansEffort : t\.conseilFige\)\)\(dateCourte\(L, src\.jusquAu\)\)\]/, "la fiche « Vitesse & prédictions » doit l'expliquer aussi");
+  assert.match(fiche, /src\.jusquAu \? \[\(\(src\.efforts \?\? 1\) >= 2 \? \(horsEffortDur\(d\) \? t\.conseilFige2SansEffort : t\.conseilFige2\) : \(horsEffortDur\(d\) \? t\.conseilFigeSansEffort : t\.conseilFige\)\)\(dateCourte\(L, src\.jusquAu\)\)\]/, "la fiche « Vitesse & prédictions » doit l'expliquer aussi");
 });
 
 test("les cinq langues disent la fenêtre réelle et la date", () => {

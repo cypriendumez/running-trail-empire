@@ -15,7 +15,8 @@
 import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
-import { modeRemesure, type ModeRemesure } from "@/lib/coach/remesureVma";
+import { effortDurExcluDe, modeRemesure, type ModeRemesure } from "@/lib/coach/remesureVma";
+import { TYPE_CONSIGNES, consignesEnVigueur } from "@/lib/health/consignesKine";
 import { ecartJours } from "@/lib/coach/recuperation";
 import { arretHorsEchelle, repriseApresArret } from "@/lib/coach/repriseArret";
 import { decaleJour } from "@/lib/streak/compute";
@@ -182,6 +183,27 @@ export function testVmaAttendLaCourseAutour(ctx: Parameters<typeof testVmaAttend
 export function qualiteAEviterDe(aptitude: Lecture, etatCoach: Lecture, profil?: Lecture, douleur?: LectureDouleur): boolean {
   if (testVmaAEviterDe(aptitude, etatCoach, profil, douleur)) return true;
   return (etatCoach.data as { data?: { qBudget?: unknown } } | null)?.data?.qBudget === 0;
+}
+
+/** La dernière ligne des consignes du kinésithérapeute, telle que la lit le coach (`buildAthleteContext`). */
+export async function lireConsignesKine(sb: Lecteur, userId: string): Promise<Lecture> {
+  return sb.from("notifications").select("data").eq("user_id", userId).eq("type", TYPE_CONSIGNES).order("created_at", { ascending: false }).limit(1);
+}
+
+/**
+ * LE CADRE DE SANTÉ DU MOMENT ÉCARTE-T-IL TOUT EFFORT DUR ? — UNE règle pour la carte VMA du tableau de bord et les
+ * fiches d'indicateurs (23/12/2026) : avis médical attendu, douleur active, marche-course, reprise après un arrêt,
+ * consignes du kiné « sans intensité » ou à durée bornée (comme `cadreDeSante`), ou une lecture en panne.
+ * L'antécédent n'y est PAS : il a ses propres règles (l'effort maximal interdit seul garde la sortie longue).
+ * ⚠️ État du coach ABSENT sans erreur : ce n'est pas un cadre de santé. Un inscrit en bonne santé sans test VMA n'en a pas
+ * encore (`prescrireTestVma` ne crée pas l'état) : le compter lui retirait tous ses conseils (double relecture, 23/12/2026).
+ */
+export function effortDurExcluPour(aptitude: Lecture, etatCoach: Lecture, douleur: LectureDouleur, consignes: Lecture, aujourdhui: string): boolean {
+  if (consignes.error) return true;
+  const kine = consignesEnVigueur(((consignes.data ?? []) as { data?: unknown }[])[0]?.data, aujourdhui);
+  if (kine && (kine.sansIntensite || kine.dureeMaxMin != null)) return true;
+  const absent = !etatCoach.error && (etatCoach.data as { data?: unknown } | null)?.data == null;
+  return effortDurExcluDe(modeRemesureDe(aptitude, absent ? { data: { data: {} } } : etatCoach, undefined, douleur));
 }
 
 /** Les quatre lectures des deux règles : aptitude (dernière ligne), état du coach, antécédents, douleurs actives. */

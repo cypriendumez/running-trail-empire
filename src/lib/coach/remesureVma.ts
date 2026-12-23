@@ -26,6 +26,20 @@ export function modeRemesure(i: { medecin: boolean; douleurActive: boolean; marc
     : i.course ? "course" : i.testPropose ? "effort-test" : "effort";
 }
 
+/**
+ * LE CADRE DE SANTÉ ÉCARTE-T-IL TOUT EFFORT DUR ? — lu sur le mode de remesure, donc la MÊME décision pour la tuile VMA du
+ * tableau de bord et pour les fiches d'indicateurs (23/12/2026) : accord du médecin (antécédent ou avis attendu), douleur
+ * active, marche-course, reprise après un arrêt, ou lecture en panne (« plus-tard »). Une course proche (« course ») n'en
+ * fait pas partie : elle ne reporte que le test. Sert à ne plus écrire « fais mieux », « séance de VMA » ou « sorties de
+ * 30 km » à ces coureurs — les fiches ne conseillaient pas selon l'état de santé.
+ */
+export const effortDurExcluDe = (mode: ModeRemesure): boolean => mode !== "effort" && mode !== "effort-test" && mode !== "course";
+
+/** Le mode à AFFICHER : les consignes du kiné ne sont pas dans `modeRemesure`. Si un cadre écarte l'effort dur, aucun effort
+ *  n'est décrit (« refais un effort à fond », « 2 km à 85 % de la FC max »), même quand le mode seul le permettrait. */
+export const remesureSelonCadre = (mode: ModeRemesure, effortDurExclu: boolean): ModeRemesure =>
+  effortDurExclu && (mode === "effort" || mode === "effort-test") ? "plus-tard" : mode;
+
 const K = EFFORT_MIN_KM, P = Math.round(EFFORT_PART_FC_MAX * 100);
 
 /** Une phrase complète, à placer après « VMA à remesurer … ». */

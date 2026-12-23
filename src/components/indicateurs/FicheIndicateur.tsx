@@ -146,8 +146,9 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
             </Section>
           ))}
 
-          <div className="grid gap-5 lg:grid-cols-5">
-            <Section icone={Calculator} titre={c.calcul} className="lg:col-span-3">
+          {/* Une fiche sans calcul (objectif à effort contrôlé) n'affiche pas un titre « calcul » au-dessus de rien. */}
+          {(f.calcul.length > 0 || f.reperes) && <div className="grid gap-5 lg:grid-cols-5">
+            {f.calcul.length > 0 && <Section icone={Calculator} titre={c.calcul} className="lg:col-span-3">
               <ol className="space-y-3">
                 {f.calcul.map((ligne, i) => (
                   <li key={i} className="flex gap-3">
@@ -156,7 +157,7 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
                   </li>
                 ))}
               </ol>
-            </Section>
+            </Section>}
             {f.reperes && (
               <Section icone={Ruler} titre={f.reperes.titre} className="lg:col-span-2">
                 <ul className="space-y-2">
@@ -175,7 +176,7 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
                 </ul>
               </Section>
             )}
-          </div>
+          </div>}
 
           {f.conseils.length > 0 && (
             /* `id` : le bouton « Voir les recommandations » du tableau de bord y mène directement. */
