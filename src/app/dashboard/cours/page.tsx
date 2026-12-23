@@ -20,6 +20,7 @@ import { langueEcran } from "@/lib/i18n/serverLang";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
+import { ZONES_FC, bornesZone } from "@/lib/coach/zonesFc";
 import { isRun } from "@/lib/intervals/sport";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
@@ -91,7 +92,6 @@ export default async function CoursPage() {
 
   // ── Repères personnalisés : calculés depuis TES données, par (chapitre, index de notion) ──
   const pace = (pct: number) => (vma ? fmtPaceSec(3600 / (vma * pct)) : "");
-  const bpm = (pct: number) => (maxHr ? Math.round(maxHr * pct) : 0);
   const perso: Record<string, string> = {};
   if (vma) {
     perso["physio:1"] = fill(ui.perso.vma, { vma, pace: pace(1) });
@@ -100,10 +100,10 @@ export default async function CoursPage() {
     perso["seances:4"] = fill(ui.perso.zonePace, { lo: pace(0.88), hi: pace(0.82) });
   }
   if (maxHr) {
-    const z = (i: number, lo: number, hi: number, label: string) => {
-      perso[`zones:${i}`] = fill(ui.perso.zoneBpm, { zone: label, lo: bpm(lo), hi: bpm(hi) });
-    };
-    z(0, 0.6, 0.7, "Z1"); z(1, 0.7, 0.8, "Z2"); z(2, 0.8, 0.87, "Z3"); z(3, 0.87, 0.92, "Z4"); z(4, 0.92, 1.0, "Z5");
+    for (const { z } of ZONES_FC) {
+      const b = bornesZone(z, maxHr);
+      perso[`zones:${z - 1}`] = fill(ui.perso.zoneBpm, { zone: `Z${z}`, lo: b.lo, hi: b.hi });
+    }
     if (vma) {
       perso["zones:1"] += ` · ${fill(ui.perso.zonePace, { lo: pace(0.75), hi: pace(0.65) })}`;
       perso["zones:3"] += ` · ${fill(ui.perso.zonePace, { lo: pace(0.88), hi: pace(0.82) })}`;
@@ -121,7 +121,7 @@ export default async function CoursPage() {
       {/* Hero — resserré le 21/09/2026 (Cyprien : « trop grand, il prend trop de place ») :
           padding 40→20 px, titre 4xl→3xl, sous-titre plus petit et limité à 2 lignes sur
           téléphone. */}
-      <div className="relative overflow-hidden" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
+      <div className="relative overflow-hidden rounded-2xl" style={{ background: "linear-gradient(170deg,#065f46 0%,#064e3b 100%)" }}>
         <div className="relative z-10 mx-auto max-w-6xl px-5 py-5 sm:py-7 text-white">
           {/* Ni pastille ni puces en verre (06/12/2026, relecture @Maestro) : la pastille répétait le titre,
               et « Coach IA personnalisé » était promis à des comptes qui ne l'ont pas. Une ligne de faits. */}

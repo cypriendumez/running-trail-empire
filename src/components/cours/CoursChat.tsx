@@ -60,7 +60,8 @@ export function CoursChat() {
   const enAttente = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }); }, [messages, loading]);
+  // Pas à l'ouverture : sans message, défiler en bas coupait la consigne au-dessus des questions (23/12/2026).
+  useEffect(() => { if (messages.length) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }); }, [messages, loading]);
 
   // Les boutons « Approfondir avec le coach » (chapitres) envoient leur question ici.
   const sendRef = useRef<(t: string) => void>(() => {});
@@ -107,7 +108,7 @@ export function CoursChat() {
     <div id="cours-chat" className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm scroll-mt-24">
       {/* En-tête */}
       <div className="flex items-center gap-3 border-b border-zinc-100 px-5 py-4">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200/80 bg-white">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-white">
           <GraduationCap className="h-[18px] w-[18px] text-zinc-500" strokeWidth={1.5} />
         </span>
         <div>

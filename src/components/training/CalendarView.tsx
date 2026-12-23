@@ -1037,7 +1037,7 @@ function CoachWhy({ state, rappel = null, lang, t, sessions, realismeMasque = nu
       {warnings.length > 0 && !realismeCache && (
         <div className="mt-3 rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-3">
         <details className="group">
-          <summary className="cursor-pointer list-none">
+          <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <span className="flex items-center gap-1.5 text-xs font-medium text-red-700">
               <Flag className="h-3.5 w-3.5" /> {t("cal.why.realism")}
               <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />

@@ -42,10 +42,11 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
         <Link href="/dashboard" className="inline-flex w-fit flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3.5 py-2 text-sm font-semibold text-zinc-600 ring-1 ring-zinc-200 transition-colors hover:text-zinc-900 hover:ring-zinc-300">
           <ArrowLeft className="h-4 w-4" aria-hidden /> {c.retour}
         </Link>
-        <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 sm:mx-0 sm:px-0" aria-label={c.toutesLesFiches}>
+        {/* Barre de défilement cachée sur petit écran : Safari la comptait DANS la hauteur et rognait les pastilles (23/12/2026). */}
+        <div className="-mx-3 flex shrink-0 gap-1.5 overflow-x-auto px-3 py-1 max-sm:[scrollbar-width:none] sm:mx-0 sm:shrink sm:px-1 max-sm:[&::-webkit-scrollbar]:hidden" aria-label={c.toutesLesFiches}>
           {(Object.keys(titres) as CleIndicateur[]).map((k) => (
             <Link key={k} href={`/dashboard/indicateurs/${k}`} aria-current={k === f.cle ? "page" : undefined}
-              className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${k === f.cle ? "bg-zinc-900 text-white" : "bg-white text-zinc-500 ring-1 ring-zinc-200 hover:text-zinc-900"}`}>
+              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${k === f.cle ? "bg-zinc-900 text-white" : "bg-white text-zinc-500 ring-1 ring-zinc-200 hover:text-zinc-900"}`}>
               {titres[k]}
             </Link>
           ))}
