@@ -74,13 +74,10 @@ const NOM_LANGUE: Record<Lang, string> = {
 const jourDe = (date: string, lang: Lang) => new Date(`${date}T12:00:00Z`).toLocaleDateString(lang, { weekday: "long", timeZone: "UTC" }).toLowerCase();
 const SEMAINE = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"];
 
-/** « Sous 4'50/km » : plus vite, ou plus lentement ? Écrit sous une sortie facile, il faisait accélérer (22/12/2026).
- *  Une ALLURE seulement : « 4'50 » avec apostrophe (2 à 12 minutes), ou un nombre suivi de « /km », « min/km », « au kilo »,
- *  « per km », « pace ». « Sous les 1'30 de récup », « sous les 42'30 au 10 km », « sous 3:30 au marathon » et « under 2:00
- *  between reps » n'en sont pas : un bon conseil écarté disparaît sans bruit (relecture du 23/12/2026). */
-const SOUS_UNE_ALLURE = /(?:^|[^\p{L}])(?:sous|(?:en|au)[- ]dessous d[eu]s?|under|below|unter|por debajo de|bajo|abaixo d[eo]s?)\s+(?:les |the |los |os |de |an? )?~?(?:(?:[2-9]|1[0-2])['’]\d{2}(?!\d)(?!\s*(?:de |d['’]|of |di )?(?:r[ée]cup|repos|pause|rest|recover|pausa|descanso|erholung|trab))|\d{1,2}(?:['’:]\d{2})?\s*(?:min(?:utes?|uten|utos)?\s*)?(?:\/\s*(?:km|k\b|mi)|(?:au|par|per|pro|por|a[lso]?|el|je)\s+(?:km|kil[oó]|quil[oó]|mile)|pace\b))/iu;
-/** « variabilité d'allure » n'est pas la VFC ; « variabilidad del ritmo cardiaco » l'est. */
-const VFC_CITEE = /(?:^|[^\p{L}])(?:vfc|hrv|hfv|vrc|herz\p{L}*variabilit\p{L}*|variabili[td]\p{L}*(?!\s+(?:d['’]|de (?:ton |ta |tes |l['’]|la |tu )?|des? |of (?:your )?|in (?:your )?|del? |da |do |deines |im )?(?:allure|pace|ritmo|rythme|tempo|cadence|cadencia|cadência)(?!\s+card)))(?![\p{L}])/iu;
+/** « Sous 4'50/km » : plus vite, ou plus lentement ? Écrit sous une sortie facile, il faisait accélérer (22/12/2026). */
+const SOUS_UNE_ALLURE = /(?:^|[^\p{L}])(?:sous|(?:en|au)[- ]dessous d[eu]s?|under|below|unter|por debajo de|bajo|abaixo d[eo]s?)\s+(?:les |the |los |os |de )?~?\d{1,2}(?:['’]\d{2}|:\d{2}\s*\/)/iu;
+const VFC_CITEE = /(?:^|[^\p{L}])(?:vfc|hrv|hfv|vrc|variabili[td]\p{L}*|herzfrequenzvariabilit\p{L}*)(?![\p{L}])/iu;
+
 /** Pourquoi écarter un conseil qui contredit le calendrier ou le coach ; `null` s'il passe. */
 export function conseilContredit(texte: string, date: string, lang: Lang, source: string): string | null {
   const sien = jourDe(date, lang);
