@@ -435,7 +435,9 @@ async function main() {
     const ctx = await contexte({ seances: reguliere(1, 70) });
     const base = { ...ctx, availability: { daysPerWeek: 7, days: [0, 1, 2, 3, 4, 5, 6] } } as AthleteContext;
     const renfo = (c: AthleteContext) => {
-      const plan = buildWeekPlan(c, new Date());
+      // Départ le prochain mardi : parti un mercredi, le renforcement ne tombe pas sur un footing (rouge le 23/12/2026, coach inchangé).
+      const mardi = new Date(); mardi.setDate(mardi.getDate() + (9 - mardi.getDay()) % 7);
+      const plan = buildWeekPlan(c, mardi);
       const r = plan.find((j) => j.type === "Renfo");
       assert.ok(r && plan.some((j) => j.date === r.date && j.type === "Endurance"), "précondition : le renforcement ne s'ajoute pas à un footing");
       return r;
@@ -621,7 +623,7 @@ async function main() {
     assert.match(ctxSrc, /const habituelleKm = repriseIntensite \? sortieHabituelleKm\(distancesAvantArret\(sortiesPourArret\(histRuns, runs\), repriseIntensite, jourArret\)\) : null;/);
     // Au-delà de 28 jours : la même reprise d'intensité borne le budget, la sortie longue et le double seuil.
     assert.match(ctxSrc, /const repriseIntensite = repriseArret \?\? arretHorsEchelle\(joursArret, jourArret\);\s*const joursDAbsence = [^\n]*\n\s*const retourSansSortie = [^\n]*\n\s*const qualiteReprise = retourSansSortie \? \{ max: 0 as const, des: 7 \} : qualitePendantReprise\(repriseIntensite\);/);
-    assert.match(ctxSrc, /const longRunPlanned = recup \|\| repriseIntensite \|\| plafondLongArretMord \? Math\.min\(longRunPrevu, Math\.round\(targetKm \* 0\.3\)\) : longRunPrevu;/, "après plus de 28 jours d'arrêt, la sortie longue dépasse de nouveau la semaine visée");
+    assert.match(ctxSrc, /const longuePlanSansSaut = recup \|\| repriseIntensite \|\| plafondLongArretMord \? Math\.min\(longRunPrevu, Math\.round\(targetKm \* 0\.3\)\) : longRunPrevu;/, "après plus de 28 jours d'arrêt, la sortie longue dépasse de nouveau la semaine visée");
     assert.match(ctxSrc, /&& !repriseIntensite && !marcheSortie && !marcheCourse(?: && !noMaxEffort)?(?: && !sansObjectif)?;/, "le double seuil revient pendant une reprise de plus de 28 jours");
     // Et son motif existe dans les cinq langues, distinct selon l'état.
     for (const l of Object.keys(MOTIF_T) as (keyof typeof MOTIF_T)[]) {
@@ -980,6 +982,9 @@ async function main() {
     Array.from({ length: Math.max(0, repris - jusqua + 1) }, (_, k) => repris - k).filter((n) => (repris - n) % 7 !== 3).map((n) => sortie(n, km));
   /** Un coureur à 60 km par semaine, `arret` jours sans courir, qui reprend D'EMBLÉE à 60 km par semaine depuis `repris` jours. */
   const longArret = (arret: number, repris: number, km = 10) => [...avantArret(repris + arret + 1), ...depuisReprise(repris, km)];
+  /** Une sortie récente plus longue : sans elle, c'est la borne de `sautSortie` (22/12/2026), et non celle du long arrêt, qui
+   *  déciderait de la sortie longue de coureurs aux sorties toutes égales. */
+  const avecLongue = (seances: ReturnType<typeof longArret>, km: number) => seances.map((w) => (w.date === ilYa(10) ? { ...w, distance_km: km } : w));
   const ditArret = (ctx: AthleteContext) => ctx.readiness.reasons.filter((r) => /sans courir|aucune course enregistrée/.test(r)).join(" | ");
 
   await test("les parts de Daniels au-delà de 28 jours : par tiers jusqu'à 56 jours, par paliers de trois semaines ensuite", () => {
@@ -1085,7 +1090,7 @@ async function main() {
     // LA RÈGLE D'INTENSITÉ FINIE (63ᵉ jour après un arrêt de plus de 56 jours), elle ne borne plus la sortie longue :
     // le plafond de volume, si. 90 jours d'arrêt, 70 jours de reprise forte, un marathon dans douze semaines : la
     // feuille de route prévoit une sortie longue de marathonien, la semaine plafonnée à 48 km n'en porte que 30 %.
-    const marathon = await contexte({ seances: longArret(90, 70), notifications: [objectif({ race: "Marathon test", raceDate: ilYa(-84), distanceKm: 42.195, targetTime: "3h30'00", targetSeconds: 12600, targetPace: "4'59/km" })] });
+    const marathon = await contexte({ seances: avecLongue(longArret(90, 70), 14), notifications: [objectif({ race: "Marathon test", raceDate: ilYa(-84), distanceKm: 42.195, targetTime: "3h30'00", targetSeconds: 12600, targetPace: "4'59/km" })] });
     assert.equal(arretHorsEchelle(longArret(90, 70).map((w) => w.date), AUJOURDHUI), null, "précondition : au 70ᵉ jour, la règle d'intensité court encore");
     assert.equal(marathon.volume.targetKm, 48);
     assert.ok(marathon.volume.longRunPlanned <= 14, `sortie longue de ${marathon.volume.longRunPlanned} km prévue dans une semaine plafonnée à 48 km`);
@@ -1104,7 +1109,7 @@ async function main() {
     // 83ᵉ jour). Le volume ainsi retiré ne doit pas devenir une séance de qualité de plus que pour son jumeau sans
     // plafond (les mêmes sorties, sans distance avant l'arrêt).
     const marathon8 = [objectif({ race: "Marathon test", raceDate: ilYa(-56), distanceKm: 42.2, targetTime: "3h45'00", targetSeconds: 13500, targetPace: "5'20/km" })];
-    const seances = (km: number | null) => [...avantArret(70 + 60 + 1, 56, km), ...depuisReprise(70, 6)];
+    const seances = (km: number | null) => avecLongue([...avantArret(70 + 60 + 1, 56, km), ...depuisReprise(70, 6)], 14);
     assert.deepEqual(repriseVolumeLongArret(seances(6).map((w) => w.date), AUJOURDHUI), { arretJours: 60, enCours: false, joursRepris: 70 }, "précondition : la fixture n'est pas celle annoncée");
     const ctx = await contexte({ seances: seances(6), notifications: marathon8 }), libre = await contexte({ seances: seances(null), notifications: marathon8 });
     assert.equal(arretHorsEchelle(seances(6).map((w) => w.date), AUJOURDHUI), null, "précondition : au 70ᵉ jour, la règle d'intensité court encore");
@@ -1119,7 +1124,7 @@ async function main() {
     // longue raccourcie à 10 km là où son jumeau sans plafond en porte une plus longue. La place des séances de qualité
     // se compte sur la sortie longue PRÉVUE, pas sur la sortie raccourcie : la deuxième semaine porte une séance de
     // qualité, pas deux ((34 − 10) / 11 = 2 : deux séances dures et dix kilomètres de sortie longue dans 34 km).
-    const seances7 = (km: number | null) => [...avantArret(70 + 60 + 1, 56, km), ...depuisReprise(70, 7)];
+    const seances7 = (km: number | null) => avecLongue([...avantArret(70 + 60 + 1, 56, km), ...depuisReprise(70, 7)], 14);
     const ctx7 = await contexte({ seances: seances7(7), notifications: marathon8 }), libre7 = await contexte({ seances: seances7(null), notifications: marathon8 });
     assert.deepEqual(ctx7.macroPlan.slice(0, 2).map((w) => [w.volumeKm, w.longRunKm]), [[34, 10], [34, 10]], `précondition : le dernier palier (80 % de 42 km) ou la borne de 30 % ne mordent pas (${ctx7.macroPlan.slice(0, 3).map((w) => w.volumeKm + "/" + w.longRunKm).join(", ")})`);
     assert.ok(libre7.macroPlan[1].longRunKm >= 13, `précondition : sans plafond, la sortie longue de la deuxième semaine (${libre7.macroPlan[1].longRunKm} km) ne dépasse pas celle de la semaine plafonnée`);
@@ -1322,7 +1327,7 @@ async function main() {
     // Pendant les quatre semaines de la règle d'intensité, c'est elle qui borne les séances dures : pas de réserve,
     // même quand le plafond raccourcit la sortie longue (le même coureur avec un marathon dans onze semaines, dont
     // la sortie longue prévue dépasse 30 % de la semaine plafonnée).
-    const longueTientMarathon = await contexte({ seances: longArret(30, 22), notifications: marathon });
+    const longueTientMarathon = await contexte({ seances: avecLongue(longArret(30, 22), 14), notifications: marathon });
     assert.equal(longueTientMarathon.volume.targetKm, 45, "précondition : avec un marathon, le 22ᵉ jour n'est pas au palier de 75 %");
     assert.equal(longueTientMarathon.volume.longRunPlanned, 14, `précondition : la sortie longue du marathonien (${longueTientMarathon.volume.longRunPlanned} km) n'est pas bornée à 30 % de 45 km`);
     assert.equal(longueTientMarathon.weekPlan.repriseArret, "une-qualite", "précondition : le marathonien n'est pas dans la règle d'intensité");
@@ -1472,7 +1477,9 @@ async function main() {
     for (const [kmAvant, kmReprise, semaines] of [[9, 7, 5], [10, 7, 5], [9, 9, 5], [10, 9, 6]] as const) {
       const course = [objectif({ race: "Course", raceDate: ilYa(-7 * semaines), distanceKm: 50, targetTime: "5h", targetSeconds: 18000, targetPace: "6'00/km" })];
       const seances = (km: number | null) => [...avantArret(45 + 112 + 1, 28, km), ...depuisReprise(45, kmReprise)];
-      const plafonne = await contexte({ seances: seances(kmAvant), notifications: course }), libre = await contexte({ seances: seances(null), notifications: course });
+      // Sortie longue à vélo : la borne de `sautSortie` ne joue pas, seul le plafond du long arrêt est à l'épreuve.
+      const profil = { ...PROFIL, long_run_mode: "bike" };
+      const plafonne = await contexte({ seances: seances(kmAvant), notifications: course, profil }), libre = await contexte({ seances: seances(null), notifications: course, profil });
       const nom = `${kmAvant * 6} km par semaine avant l'arrêt, reprise à ${kmReprise * 6} km, course dans ${semaines} semaines`;
       assert.equal(plafonne.macroPlan.length, libre.macroPlan.length, `${nom} : les deux feuilles de route n'ont pas la même longueur`);
       assert.ok(plafonne.macroPlan.some((w, k) => w.volumeKm < libre.macroPlan[k].volumeKm), `${nom} : précondition, aucune semaine de la feuille de route n'est plafonnée`);
@@ -1982,8 +1989,11 @@ async function main() {
     assert.deepEqual(planDe(pasRepris).filter((d) => /longue/i.test(d.type) || DUR.test(d.type)).map((d) => d.type), [], "pas encore repris, au plancher : une sortie longue ou une séance dure");
     assert.ok(footings(pasRepris).length >= 2, `pas encore repris, au plancher : ${footings(pasRepris).length} footing(s)`);
     // CONTRE-POIDS : au-dessus du plancher, la séance au seuil de la seconde moitié reste (30 et 40 km par semaine).
+    // Avec une sortie récente de 12 km : sans elle, la borne de `sautSortie` efface la sortie longue, et la semaine ne porte
+    // que des footings (22/12/2026), un seuil de 8 à 11 km dépassant lui aussi ce que ce coureur vient de courir.
     for (const total of [30, 40]) {
-      const ctx = await contexte({ seances: scene(total / 6) }), dursPoses = planDe(ctx).filter((d) => DUR.test(d.type));
+      const seances = scene(total / 6), recente = [...seances].sort((a, b) => b.date.localeCompare(a.date))[0].date;
+      const ctx = await contexte({ seances: seances.map((w) => (w.date === recente ? { ...w, distance_km: 12 } : w)) }), dursPoses = planDe(ctx).filter((d) => DUR.test(d.type));
       assert.ok(ctx.volume.targetKm > 12, `précondition, ${total} km par semaine : ${ctx.volume.targetKm} km visés, la scène est au plancher`);
       assert.equal(ctx.weekPlan.repriseArret, "une-qualite", `${total} km par semaine : la séance permise est retirée hors plancher`);
       assert.deepEqual(dursPoses.map((d) => d.type), ["Seuil"], `${total} km par semaine : le plan ne porte plus sa séance au seuil (${planDe(ctx).map((d) => d.type).join(", ")})`);

@@ -144,19 +144,30 @@ export function dureeSeance(jour: PlanDay, allureFacile: string | null): number 
 /**
  * Les kilomètres de course que la semaine pose VRAIMENT (une récupération en minutes compte à l'allure facile), ou `null`
  * dès qu'une séance ne se mesure pas. Avec une douleur, le plan pose de 53 à 80 % de ce qu'il vise : le calendrier
- * annonçait « volume cible ~30 km » au-dessus de 18 km de séances (22/12/2026).
+ * annonçait « volume cible ~30 km » au-dessus de 18 km de séances (22/12/2026). `kmDure` : ce que le plan compte pour une
+ * séance dure (`coutQualiteKm`), qui n'affiche pas de distance.
  */
-export function kmPoses(semaine: readonly PlanDay[], allureFacile: string | null): number | null {
+export function kmPoses(semaine: readonly PlanDay[], allureFacile: string | null, kmDure: number | null = null): number | null {
   const sec = secParKm(allureFacile);
   let total = 0;
   for (const j of semaine) {
     if (/Repos|Renfo|Vélo/i.test(j.type)) continue;
     // Une séance dure sans distance ne se mesure pas : sa durée lue peut n'être que l'échauffement.
-    const min = /VMA|Seuil|Spécifique|Côtes|Course|Test/.test(j.type) ? null : dureeSeance(j, allureFacile), km = kmDeTags(j.tags ?? []) ?? (min != null && sec ? (min * 60) / sec : null);
+    const min = /VMA|Seuil|Spécifique|Côtes|Course|Test/.test(j.type) ? null : dureeSeance(j, allureFacile), km = kmDeTags(j.tags ?? []) ?? (min != null && sec ? (min * 60) / sec : /VMA|Seuil|Spécifique|Côtes/.test(j.type) ? kmDure : null);
     if (km == null) return null;
     total += km;
   }
   return total > 0 ? Math.round(total) : null;
+}
+
+/**
+ * La cible de la semaine que l'écran annonce. Avec une douleur, ou quand la borne de `sautSortie` retient la sortie longue ou un
+ * footing : ce que le plan pose, jamais plus (70 km annoncés au-dessus de 57 posés, relecture du 22/12/2026).
+ */
+export function cibleAffichee(semaine: readonly PlanDay[], o: { targetKm: number; douleur: boolean; retireParSautKm?: number; sortieMaxKm?: number; allureFacile: string | null; kmDure: number }): number {
+  const borne = !!o.retireParSautKm || semaine.some((j) => j.type === "Endurance" && (kmDeTags(j.tags ?? []) ?? 0) >= (o.sortieMaxKm ?? Infinity));
+  if (!o.douleur && !borne) return o.targetKm;
+  return Math.min(o.targetKm, kmPoses(semaine, o.allureFacile, borne ? o.kmDure : null) ?? o.targetKm);
 }
 
 /** Durée totale retenue quand rien ne dit celle de la séance remplacée : courte, jamais 40 min de corps. */
