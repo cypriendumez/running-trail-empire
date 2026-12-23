@@ -260,7 +260,7 @@ async function main() {
     }
     assert.equal(semaines, 112);
     // Le vélo « en FC Z2 » d'un seul tenant (relecteur G) : ni « en à la sensation », ni FC, dans les cinq langues.
-    for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const brut of [PLAN_T[l].sansImpactDetail("45 min"), PLAN_T[l].veloLongDetail(10, "1h30", "")]) {
+    for (const l of ["fr", "en", "de", "es", "pt"] as const) for (const brut of [PLAN_T[l].sansImpactDetail("45 min"), PLAN_T[l].veloLongDetail(10, "1h30", 10, "")]) {
       assert.match(brut, /\b(?:FC|HR|HF) Z\d/, `précondition (${l}) : le vélo n'est plus en zone de FC`);
       const t = aLaSensation(brut, l);
       assert.doesNotMatch(t, /\b(?:en|in|em|at|a)\s+(?:à la sensation|by feel|nach Gefühl|por sensaciones|pela sensação)/, `${l} : « ${t.slice(0, 120)} »`);
