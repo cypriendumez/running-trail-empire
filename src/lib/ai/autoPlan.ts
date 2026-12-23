@@ -742,8 +742,12 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // faite quand `lendemainProtege` le protège.
   // Ni à partir du retour d'une absence à venir, après six jours perdus en plusieurs fois (`qualiteAvant`, 22/12/2026).
   const lendemainInterdit = (i: number) => i >= (wp.qualiteAvant ?? 7) || (courseCIdx >= 0 && i === courseCIdx + 1) || (lendemainProtege && i === 1);
+  // JAMAIS DEUX SORTIES LONGUES DEUX JOURS DE SUITE (visa du 24/12/2026). Samedi, dimanche, lundi, course un dimanche : le samedi
+  // suivant est la veille de la course, et le repli posait une sortie longue aujourd'hui, au lendemain de celle d'hier (14 + 14 km
+  // à J-8 et J-7, trois de suite avant une course du lundi). Aujourd'hui n'est donc pas un repli quand la sortie longue date d'hier.
+  const apresLongue = (i: number) => i === 0 && !!ctx.weekPlan.longueHier;
   const weekend = dates.map((d, i) => ({ i, day: d.getDay() }))
-    .filter((x) => (x.day === 0 || x.day === 6) && canRun(x.i) && !(dayZeroDropped && x.i === 0) && !lendemainInterdit(x.i));
+    .filter((x) => (x.day === 0 || x.day === 6) && canRun(x.i) && !(dayZeroDropped && x.i === 0) && !lendemainInterdit(x.i) && !apresLongue(x.i));
   // Une « sortie longue » de moins de 4 km n'est pas une sortie longue. Cas rencontré
   // sur un profil sans aucune donnée (volume cible nul) : le plan annonçait « Sortie
   // longue : ~0 km (environ 0 min) ». Mieux vaut ne rien poser.
@@ -751,7 +755,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   const longIdx = longRunKm < 4 || (courir && ctx.availability.longue == null) ? -1 : raceIdx >= 0 ? -1
     : ((courir ? [0, 1, 2, 3, 4, 5, 6].find((i) => dates[i].getDay() === ctx.availability.longue && canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i)) : undefined)
       ?? weekend.find((x) => x.day === 0)?.i ?? weekend[0]?.i
-      ?? [6, 5, 4, 3, 2, 1, 0].find((i) => canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i)) ?? -1);
+      ?? [6, 5, 4, 3, 2, 1, 0].find((i) => canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i) && !apresLongue(i)) ?? -1);
   // Après J+2, le sommeil et la VFC d'aujourd'hui ne la raccourcissent pas (coachContext, `longueLoin`).
   const loin = longIdx > 2 ? ctx.volume.longueLoin : undefined;
   if (loin) longRunKm = loin.km;

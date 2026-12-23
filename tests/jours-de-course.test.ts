@@ -98,7 +98,7 @@ conclure(async () => {
     const matins = Array.from({ length: 7 }, (_, j) => joursDeCourse({ dispo: TOUS, sorties: 3, courus, aujourdhui: J(j) }));
     assert.equal(new Set(matins.map((m) => tri(m.courir).join())).size, 1, matins.map((m) => tri(m.courir).join()).join(" / "));
     assert.ok(matins[0].courir.includes(0) && matins[0].courir.length === 3 && place({ courir: matins[0].courir, longue: 0 }), tri(matins[0].courir).join());
-    // Rien ne change quand la place existe déjà, ni à deux sorties (aucun jour n'est à deux jours de l'autre).
+    // Rien ne change quand la place existe déjà, ni à deux sorties (la règle ne joue qu'à partir de trois).
     for (const dispo of [[5, 6, 0], [0, 1, 2], [0, 1, 3, 5], [1, 2, 3], [0, 1]]) {
       const r = joursDeCourse({ dispo, sorties: dispo.length, courus: [], aujourdhui: J(0) });
       assert.deepEqual(tri(r.courir), tri(dispo)); assert.equal(r.longue, jourDeLongue(dispo), dispo.join());
@@ -172,6 +172,19 @@ conclure(async () => {
       const semaineAvant = new Set(r.faits.filter((f) => f.j >= samedi - 12 && f.j <= samedi - 6).map((f) => f.j)).size;
       assert.ok(semaineAvant >= 3, `${n} sorties, marathon : ${semaineAvant} sortie(s) la semaine d'avant (${dit})`);
       assert.deepEqual(r.faits.filter((f) => f.j === samedi + 1).map((f) => f.type), [], `${n} sorties : une sortie le lendemain du marathon (${dit})`);
+    }
+  });
+
+  await test("samedi, dimanche, lundi et une course : jamais deux sorties longues deux jours de suite", async () => {
+    // Visa du 24/12/2026 : la sortie longue de ce coureur est le samedi. Le samedi d'avant la course n'en porte pas (veille ou
+    // avant-veille), et le plan du dimanche en reposait une au lendemain de celle du samedi : 14 + 14 km à J-8 et J-7.
+    const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!;
+    for (const [nom, semaine, jour, km] of [["10 km un dimanche", [14, 10, 0, 0, 0, 0, 11], 27, 10], ["semi un dimanche, 60 km par semaine", [24, 18, 0, 0, 0, 0, 18], 27, 21],
+      ["10 km un lundi", [14, 10, 0, 0, 0, 0, 11], 28, 10]] as const) {
+      const r = await rejoue(3, 3, 35, lundi, () => true, { semaine: [...semaine], jours: [6, 0, 1], course: lundi + jour, courseKm: km });
+      const longues = r.faits.filter((f) => f.type === "Sortie longue").map((f) => f.j - lundi), suite = r.faits.map((f) => `J${f.j - lundi} ${f.type}`).join(", ");
+      assert.ok(longues.filter((j) => j < jour).length >= 3, `précondition, ${nom} : ${longues.length} sorties longues (${suite})`);
+      assert.ok(!longues.some((j) => longues.includes(j + 1)), `${nom} : deux sorties longues de suite (${suite})`);
     }
   });
 
