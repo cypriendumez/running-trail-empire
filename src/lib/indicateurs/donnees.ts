@@ -20,7 +20,7 @@ import { oneSessionPerSlot, slotKey } from "@/lib/coach/sessions";
 import { signalerLectures } from "@/lib/dashboard/lecturesServeur";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
-import { lecturesSante, testVmaAEviterDe, qualiteAEviterDe } from "@/lib/health/testVmaAEviter";
+import { lecturesSante, testVmaAEviterDe, qualiteAEviterDe, avisMedicalEnAttenteDe, santeIllisibleDe } from "@/lib/health/testVmaAEviter";
 
 const decale = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const PANNE: Record<Lang, string> = {
@@ -71,8 +71,12 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
   const lectSante = await lecturesSante(sb, userId);
   const testVmaExclu = testVmaAEviterDe(...lectSante);
   const qualiteExclue = qualiteAEviterDe(...lectSante);
+  // La fiche Objectif se tait tant que l'avis d'un médecin est attendu ; une lecture en panne est journalisée (23/12/2026).
+  await signalerLectures("indicateurs", userId, [["aptitude", lectSante[0] as { error: never }], ["antecedents", lectSante[2] as { error: never }]]);
+  const sansChrono = !avisMedicalEnAttenteDe(lectSante[0], lectSante[2]) ? null : santeIllisibleDe(lectSante[0], lectSante[2]) ? "illisible" as const : "attente" as const;
   return {
     lang, aujourdhui, testVmaExclu, qualiteExclue,
+    sansChrono,
     seances: ws,
     seancesChronos: seancesVma.error ? null : (seancesVma.data ?? []) as NonNullable<DonneesFiche["seancesChronos"]>,
     historique: (historique.data ?? []) as Workout[],
