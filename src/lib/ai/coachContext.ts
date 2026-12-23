@@ -1758,7 +1758,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const jourRecourse = (retourBloque || absenceSansSortie
     ? jourDeRecourse(retourBloque ?? todayStr, tousBloques, joursArret, sesJours) : null) ?? retourAbsence;
   // ⚠️ L'ABSENCE DÉCLARÉE EST CONNUE D'AVANCE (22/12/2026). Lu au jour d'aujourd'hui, l'arrêt d'un coureur au 3ᵉ jour de
-  // huit jours de ski valait 2 jours : aucune reprise, et une séance dure posée (et envoyée à la montre) le jour du
+  // huit jours d'absence valait 2 jours : aucune reprise, et une séance dure posée (et envoyée à la montre) le jour du
   // retour. L'arrêt se lit donc au jour du RETOUR quand ce jour tombe dans les sept jours du plan et que la reprise y
   // commence. Les jours d'avant sont tous bloqués : cette lecture ne concerne que des jours d'après le retour.
   const arretAuRetour = jourRecourse ? repriseApresArret(joursArret, jourRecourse) ?? arretHorsEchelle(joursArret, jourRecourse) : null;
@@ -2547,7 +2547,7 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   /** Jamais plus de sorties que de jours libres : une séance dure de trop prendrait la place d'un footing. */
   const sortiesDuPlan = joursDuPlan.length < availDays.length ? Math.min(availDaysPerWeek, joursDuPlan.length) : availDaysPerWeek;
   const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
-  const absencesPourIA = absences.length ? `\n- 🧳 ABSENCES déclarées, sans aucune course : ${absences.map((a) => `du ${a.du} au ${a.au} (${a.motif})`).join(" ; ")}. Le plan en tient déjà compte : n'y propose rien, et ne propose pas de rattraper ces séances avant ou après.` : "";
+  const absencesPourIA = absences.length ? `\n- 🧳 ABSENCES déclarées, sans aucune course : ${absences.map((a) => `du ${a.du} au ${a.au}`).join(" ; ")}. Le plan en tient déjà compte : n'y propose rien, et ne propose pas de rattraper ces séances avant ou après.` : "";
   const bloquesPourIA = absencesPourIA + (bloquesDuPlan.length ? `\n- 🚫 JOURS BLOQUÉS par l'athlète, aucune séance ces jours-là : ${bloquesDuPlan.join(", ")}.` : "");
 
   // ── MENU DE QUALITÉ — le stimulus PROGRESSE d'une semaine à l'autre ──────────

@@ -70,9 +70,27 @@ const NOM_LANGUE: Record<Lang, string> = {
   fr: "français (tutoiement)", en: "anglais", de: "allemand (« du »)", es: "espagnol (« tú »)", pt: "portugais européen (« tu »)",
 };
 
+/** Le jour de la semaine d'une date, dans la langue du conseil. */
+const jourDe = (date: string, lang: Lang) => new Date(`${date}T12:00:00Z`).toLocaleDateString(lang, { weekday: "long", timeZone: "UTC" }).toLowerCase();
+const SEMAINE = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"];
+
+/** « Sous 4'50/km » : plus vite, ou plus lentement ? Écrit sous une sortie facile, il faisait accélérer (22/12/2026). */
+const SOUS_UNE_ALLURE = /(?:^|[^\p{L}])(?:sous|(?:en|au)[- ]dessous d[eu]s?|under|below|unter|por debajo de|bajo|abaixo d[eo]s?)\s+(?:les |the |los |os |de )?~?\d{1,2}(?:['’]\d{2}|:\d{2}\s*\/)/iu;
+const VFC_CITEE = /(?:^|[^\p{L}])(?:vfc|hrv|hfv|vrc|variabili[td]\p{L}*|herzfrequenzvariabilit\p{L}*)(?![\p{L}])/iu;
+
+/** Pourquoi écarter un conseil qui contredit le calendrier ou le coach ; `null` s'il passe. */
+export function conseilContredit(texte: string, date: string, lang: Lang, source: string): string | null {
+  const sien = jourDe(date, lang);
+  const autre = SEMAINE.map((d) => jourDe(d, lang)).find((j) => j !== sien && new RegExp(`(?:^|[^\\p{L}])${j}(?![\\p{L}])`, "iu").test(texte));
+  if (autre) return `mauvais jour (${autre})`;
+  if (SOUS_UNE_ALLURE.test(texte)) return "« sous » une allure";
+  if (/Tendance VFC[^\n]*non lisible/.test(source) && VFC_CITEE.test(texte)) return "VFC sans tendance lisible";
+  return null;
+}
+
 /** L'invite. Le contexte est en français ; les conseils, dans la langue de l'athlète. */
 export function inviteRelecture(e: { systeme: string; contexte: string; jours: readonly JourPlan[]; lang: Lang; aujourdhui?: string }): string {
-  const seances = e.jours.map((d) => `- ${d.date} — ${d.title} : ${d.detail.slice(0, 300)} (pourquoi : ${d.why.slice(0, 200)})`).join("\n");
+  const seances = e.jours.map((d) => `- ${d.date} (${jourDe(d.date, e.lang)}) — ${d.title} : ${d.detail.slice(0, 300)} (pourquoi : ${d.why.slice(0, 200)})`).join("\n");
   return `${e.systeme}
 
 TOUT CE QUE TU SAIS DE L'ATHLÈTE :
@@ -85,10 +103,11 @@ MISSION : pour chaque séance ci-dessus, écris UN conseil d'exécution personna
 - Il dit COMMENT réussir CETTE séance avec CES données : ce que la dernière séance ou la dernière séance de qualité a montré, la dérive cardiaque, le sommeil et la VFC, la chaleur prévue ce jour-là, une douleur en cours, une séance manquée, l'objectif proche.
 - Tu ne modifies JAMAIS la séance : ni distance, ni allure, ni structure, ni intensité en plus. Tu peux dire de lever le pied, jamais d'en faire plus.
 - Chiffres : UNIQUEMENT ceux qui figurent ci-dessus. Aucun autre.
-- ALLURES : si tu en cites une, c'est EXACTEMENT celle écrite dans CETTE séance (elle est déjà corrigée de la chaleur). Jamais une autre allure du contexte.
+- ALLURES : si tu en cites une, c'est EXACTEMENT celle écrite dans CETTE séance (elle est déjà corrigée de la chaleur). Jamais une autre allure du contexte. N'écris jamais « sous » ou « en dessous de » une allure : on ne sait pas si c'est plus vite ou plus lentement.
+- VFC : si le contexte dit sa tendance « non lisible », n'en parle pas.
 - Le « pourquoi » de chaque séance est DÉJÀ affiché juste au-dessus de ton conseil : ne le répète pas, complète-le.
 - Les étiquettes du contexte (🟢🟡🟠🔴, « vert », « jaune », « feu orange », « verdict », « badge ») sont des repères INTERNES : ne les cite JAMAIS. Dis la raison en mots simples (« tu sors d'un marathon », « ta nuit a été courte »).
-- Temps : ${e.aujourdhui ? `aujourd'hui, c'est le ${e.aujourdhui}. N'écris « aujourd'hui » que pour cette date ; pour les autres, « jeudi », « dimanche »… ou rien.` : "n'écris pas « aujourd'hui » : tu ne sais pas quel jour l'athlète lira."}
+- Temps : ${e.aujourdhui ? `aujourd'hui, c'est le ${e.aujourdhui}. N'écris « aujourd'hui » que pour cette date ; pour les autres, le jour écrit entre parenthèses à côté de SA date, ou rien. Ne nomme jamais un autre jour de la semaine.` : "n'écris pas « aujourd'hui » : tu ne sais pas quel jour l'athlète lira."}
 - 2 phrases COURTES au maximum, ${LONGUEUR_MAX} caractères AU TOTAL au maximum — la plus importante d'abord, car au-delà la fin est coupée. En ${NOM_LANGUE[e.lang]}, directement à l'athlète, sans salutation.
 - S'il n'y a rien de PERSONNEL à dire pour une séance, mets "" : un conseil générique ne vaut rien.
 
@@ -169,6 +188,8 @@ export function validerConseils(brut: string, jours: readonly JourPlan[], lang: 
     const jour = jours.find((d) => d.date === date);
     const seance = jour ? `${jour.title} ${jour.detail} ${jour.why}` : "";
     if (ETIQUETTE_INTERNE.test(texte)) { motifs?.push("étiquette interne"); continue; }
+    const contredit = conseilContredit(texte, date, lang, source);
+    if (contredit) { motifs?.push(contredit); continue; }
     const inconnus = chiffresInconnus(texte, source, seance);
     if (inconnus.length) { motifs?.push(`chiffres inventés ${inconnus.join(",")}`); continue; }
     vus.add(date);

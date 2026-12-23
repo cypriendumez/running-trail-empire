@@ -466,7 +466,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       const absence = ctx.absences?.find((a) => a.du <= jour && jour <= a.au);
       put(i, {
         type: "Repos", title: (l) => PLAN_T[l].reposTitre, tags: tags("Repos"),
-        detail: (l) => absence ? PLAN_T[l].reposAbsenceDetail(absence.motif) : PLAN_T[l].reposBloqueDetail,
+        detail: (l) => absence ? PLAN_T[l].reposAbsenceDetail : PLAN_T[l].reposBloqueDetail,
         why: (l) => absence ? PLAN_T[l].reposAbsenceWhy : PLAN_T[l].reposBloqueWhy,
       });
     }
