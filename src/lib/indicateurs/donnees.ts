@@ -84,7 +84,7 @@ export async function chargerDonnees(sb: SupabaseClient, userId: string, lang: L
   const sansIntensite = !!lectSante[2].error || intensiteInterdite(antecedents);
   // Le cadre de santé DU MOMENT (avis médical, douleur, marche-course, reprise, consignes du kiné, lecture en panne) : la
   // même décision que la carte VMA du tableau de bord. L'antécédent a ses propres drapeaux ci-dessus.
-  const effortDurExclu = effortDurExcluPour(lectSante[0], lectSante[1], lectSante[3], consignes, aujourdhui);
+  const effortDurExclu = effortDurExcluPour(lectSante[0], lectSante[1], lectSante[3], consignes, aujourdhui, lectSante[2]);
   return {
     lang, aujourdhui, testVmaExclu, qualiteExclue, effortMaxInterdit, sensation, sansIntensite, effortDurExclu, profilIllisible: !!lectSante[2].error,
     seances: ws,

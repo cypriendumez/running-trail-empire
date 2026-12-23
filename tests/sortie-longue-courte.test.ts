@@ -16,6 +16,7 @@ import { computeQualityBudget, coupeSortieLongue } from "../src/lib/coach/qualit
 import { picSortieLongueCourte, referenceFacileKm } from "../src/lib/coach/sortieLongueCourte";
 import { PLAN_T } from "../src/lib/ai/planI18n";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
+import { avecAvisMedecin } from "./fixtures/avisMedecin";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -25,6 +26,7 @@ async function test(nom: string, fn: () => void | Promise<void>) {
 type Ligne = Record<string, unknown>;
 /** Faux client PostgREST : eq, gte, lte, gt, lt, in, order, limit, single, maybeSingle. Aucune écriture. */
 function fauxClient(tables: Record<string, Ligne[]>) {
+  tables = avecAvisMedecin(tables); // cardiaque, hypertension : après l'avis du médecin (tests/fixtures/avisMedecin)
   const requete = (toutes: Ligne[]) => {
     let lignes = [...toutes]; let tri: [string, boolean] | null = null; let lim: number | null = null;
     const q: Record<string, unknown> = {};
@@ -142,7 +144,7 @@ async function main() {
     assert.deepEqual(n({ ...base, hardTimePct: 40, rpeHigh: true, rpeAvg: 8 }), ["ressenti"]);
     assert.deepEqual(n({ ...base, fadeSec: 11, pains: ["mollet"] }), ["douleur"]);
     // Peu de séances vues (4 à 7 en quatre semaines) : une seule séance dure, la sortie longue entière. Un coureur à deux sorties par
-    // semaine y est en permanence (24/12/2026). Presque aucune séance vue : la prudence d'avant.
+    // semaine y est en permanence (23/12/2026). Presque aucune séance vue : la prudence d'avant.
     assert.deepEqual(n({ ...base, seancesRecentes: 7 }), []); assert.equal(computeQualityBudget({ ...base, seancesRecentes: 7 }).qBudget, 1);
     assert.deepEqual(n({ ...base, seancesRecentes: 2 }), ["historique"]);
     // Le budget ne change pas : les deux motifs retirent toujours leur séance.

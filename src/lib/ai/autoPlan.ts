@@ -516,7 +516,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     const renfo = libres.find((i) => !poses.includes(i + 1)) ?? libres[0];
     if (renfo != null) put(renfo, {
       type: "Renfo", title: (l) => PLAN_T[l].renfoTitre,
-      detail: (l) => PLAN_T[l].renfoDebutant + gardeDouleur(l), why: (l) => PLAN_T[l].renfoDebutantWhy,
+      // Sauts exclus (antécédent, fracture de fatigue, tibia, Achille) : ce renforcement n'en contient aucun, mais il doit le
+      // DIRE, sinon le guide général du calendrier (squat jump, box jumps) s'affiche dessous (relecture @HeadCoach, 23/12/2026).
+      detail: (l) => PLAN_T[l].renfoDebutant + (ctx.renfoSansSaut ? ` ${PLAN_T[l].aucunSaut}` : "") + gardeDouleur(l), why: (l) => PLAN_T[l].renfoDebutantWhy,
       tags: tags("Renfo", "Prévention"),
     });
     for (let i = 0; i <= 6; i++) put(i, {
@@ -667,7 +669,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     })) spend();
   }
 
-  // LE LENDEMAIN DE LA COURSE EST UN REPOS, dans le plan rebâti ce matin-là aussi (24/12/2026) : le protocole ci-dessus ne le pose que
+  // LE LENDEMAIN DE LA COURSE EST UN REPOS, dans le plan rebâti ce matin-là aussi (23/12/2026) : le protocole ci-dessus ne le pose que
   // tant que la course est dans la fenêtre. Les jours de course fixés, le dimanche d'après un marathon du samedi portait une sortie.
   if (ctx.recuperation?.lendemain && raceIdx < 0) put(0, { type: "Repos", title: (l) => PLAN_T[l].reposCourseTitre, detail: (l) => PLAN_T[l].reposCourseDetail,
     why: (l) => PLAN_T[l].reposCourseWhy, tags: tags("Repos") });
@@ -742,7 +744,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // faite quand `lendemainProtege` le protège.
   // Ni à partir du retour d'une absence à venir, après six jours perdus en plusieurs fois (`qualiteAvant`, 22/12/2026).
   const lendemainInterdit = (i: number) => i >= (wp.qualiteAvant ?? 7) || (courseCIdx >= 0 && i === courseCIdx + 1) || (lendemainProtege && i === 1);
-  // JAMAIS DEUX SORTIES LONGUES DEUX JOURS DE SUITE (visa du 24/12/2026). Samedi, dimanche, lundi, course un dimanche : le samedi
+  // JAMAIS DEUX SORTIES LONGUES DEUX JOURS DE SUITE (visa du 23/12/2026). Samedi, dimanche, lundi, course un dimanche : le samedi
   // suivant est la veille de la course, et le repli posait une sortie longue aujourd'hui, au lendemain de celle d'hier (14 + 14 km
   // à J-8 et J-7, trois de suite avant une course du lundi). Aujourd'hui n'est donc pas un repli quand la sortie longue date d'hier.
   const apresLongue = (i: number) => i === 0 && !!ctx.weekPlan.longueHier;
@@ -971,7 +973,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     // météo de départager. Sans cette liste, une séance de VMA pouvait tomber sur le
     // jour à 25 s/km de pénalité alors qu'un jour à 0 attendait 48 h plus tard.
     const eligibles: number[] = [];
-    // LE FOOTING D'ABORD, ET LA SÉANCE DURE DÉJÀ COURUE COMPTE (visa du 24/12/2026). La règle ne regardait que les sept jours à venir :
+    // LE FOOTING D'ABORD, ET LA SÉANCE DURE DÉJÀ COURUE COMPTE (visa du 23/12/2026). La règle ne regardait que les sept jours à venir :
     // seuil couru le mardi, le plan du mercredi en posait un deuxième le vendredi (26 km en cinq sorties devenaient 39 km dès la
     // première semaine). Un jour n'est donc bon que si, avec les séances dures des sept jours d'avant, il reste de quoi faire un footing.
     const regleFooting = qi > 0 || (longIdx >= 0 && Math.min(ctx.availability.daysPerWeek, ctx.availability.days.length) >= 3 && !ctx.consignes);
@@ -995,11 +997,11 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     if (ctx.weekPlan.footingExige && !jourPourUnFooting) break;
     // PLUS UN FOOTING POSSIBLE, faute de jour ou de kilomètres : la DEUXIÈME séance dure cède sa place (visa du directeur scientifique,
     // 23/12/2026). À 90 % du plan, quatre sorties devenaient VMA, seuil et sortie longue, rien de facile, quatre semaines de suite.
-    // Et la PREMIÈRE aussi, dès trois sorties avec une sortie longue (visa du 24/12/2026) : 20 km en trois sorties donnaient une séance
+    // Et la PREMIÈRE aussi, dès trois sorties avec une sortie longue (visa du 23/12/2026) : 20 km en trois sorties donnaient une séance
     // dure et la sortie longue, sans footing, onze semaines sur douze, et le volume ne remontait plus après quatre jours bloqués.
     // Pas sous consignes du kinésithérapeute : il fixe le nombre de séances et permet l'intensité, la semaine le suit (`footingExige`).
     // Trois sorties POSSIBLES, pas seulement réglées : avec deux jours libres, régler trois sorties retirait la séance dure que le
-    // même coureur gardait en en réglant deux (relecture du 24/12/2026).
+    // même coureur gardait en en réglant deux (relecture du 23/12/2026).
     if (regleFooting && !jourPourUnFooting) break;
     const title = (l: Lang) => q.type === "VMA" ? PLAN_T[l].qualiteTitreVMA
       : q.type === "Seuil" ? PLAN_T[l].qualiteTitreSeuil
@@ -1120,7 +1122,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     for (let i = 0; i <= 6; i++) if (canRun(i) && (!espacer || (!couruLe(i - 1) && !couruLe(i + 1)))) { easySlots.push(i); spend(); }
   }
   if (easySlots.length > affordable) {
-    // UNE SEMAINE DÉJÀ PLEINE NE REÇOIT PAS UNE SORTIE DE PLUS (visa du 24/12/2026). Les footings que le volume ne paie pas étaient
+    // UNE SEMAINE DÉJÀ PLEINE NE REÇOIT PAS UNE SORTIE DE PLUS (visa du 23/12/2026). Les footings que le volume ne paie pas étaient
     // retirés par la fin des sept jours : le samedi retiré dans le plan du lundi revenait dans celui du samedi, et 26 km en cinq
     // sorties en faisaient 39 dès la première semaine. Jours de course fixés : la semaine en cours (du lundi au dimanche, sorties
     // déjà courues comprises) ne porte pas plus de sorties que ce plan n'en paie pour sept jours. Le footing de trop part d'abord.
@@ -1253,6 +1255,11 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       // reprise, les fondations ; le renforcement spécifique attend la fin de la récupération.
       const recup = ctx.recuperation;
       if (recup && recup.phase !== "reprise") return PLAN_T[l].renfoRecup + garde;
+      // SANS SAUT (23/12/2026) : antécédent sans effort maximal, fracture de fatigue, tibia ou tendon d'Achille déclarés.
+      // Ni fentes sautées ni bondissements, et aucun axe « corde à sauter » ajouté, quelle que soit la phase. Après
+      // la course de la semaine, le texte de récupération (plus léger encore, sans saut) — décidé ICI, avant la
+      // branche « reprise » : entre deux courses proches, elle rendait corde à sauter et bondissements (@HeadCoach).
+      if (ctx.renfoSansSaut) return (raceIdx >= 0 && renfoIdx > raceIdx ? PLAN_T[l].renfoRecup : PLAN_T[l].renfoSansSaut) + garde;
       if (recup) return PLAN_T[l].renfoBase(sets) + enPlus + garde;
       // APRÈS LA COURSE DE LA SEMAINE, avant même qu'elle soit synchronisée : le même renfo de
       // récupération que le plan reconstruit ensuite (sans sauts ni excentrique). Le plan bâti à
@@ -1626,7 +1633,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       // ⚠️ La version ALLÉGÉE, volontairement. Ce renforcement-là s'ajoute à un footing
       // le même jour : y mettre de la force lourde ferait deux séances dures en une
       // journée, ce que le plan passe son temps à éviter ailleurs.
-      detail: (recuperation ? PLAN_T[l].renfoRecup : courseProche ? PLAN_T[l].renfoAffutage : PLAN_T[l].renfoLeger) + gardeDouleur(l),
+      detail: (recuperation ? PLAN_T[l].renfoRecup : ctx.renfoSansSaut ? PLAN_T[l].renfoSansSaut : courseProche ? PLAN_T[l].renfoAffutage : PLAN_T[l].renfoLeger) + gardeDouleur(l),
       why: PLAN_T[l].renfoWhy,
       tags: [PLAN_T[l].tags["Renfo"], PLAN_T[l].tags["Prévention"]],
     });

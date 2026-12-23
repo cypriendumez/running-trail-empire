@@ -146,7 +146,7 @@ async function main() {
   await test("un nouvel inscrit SANS VMA et en attente d'avis : aucun test VMA (6 min à fond), aucune course", async () => {
     // Le verrou « test VMA d'abord » d'autoCoach ne s'applique pas tant que l'avis est attendu.
     const ac = codeOf("src/lib/ai/autoCoach.ts");
-    const iAvis = ac.indexOf("const avisMedicalAttendu = avisAttendu(");
+    const iAvis = ac.indexOf("const avisMedicalAttendu = avisAttenduAvecProfil(");
     const iVerrou = ac.search(/if \(!vmaMesuree && !estFondateur && !avisMedicalAttendu(?: && !effortMaxInterdit)?\) \{/);
     assert.ok(iAvis > 0 && iVerrou > iAvis, "le test VMA est de nouveau prescrit sans regarder le questionnaire");
     assert.match(ac, /if \(eApt\) \{\s*await journaliserEchecUneFois[\s\S]{0,200}return \{ processed: false, reason: "aptitude illisible" \};/, "une panne de lecture passerait pour « rien à signaler »");
@@ -168,12 +168,12 @@ async function main() {
     assert.match(bento, /const displaySession = coachKey \?\? \(sansCourse \? sessionAttente : aiSession \?\? keySession\);/, "le repli peut de nouveau proposer une séance");
     assert.match(bento, /if \(sansCourse\) return;/, "l'IA est de nouveau appelée pendant l'attente");
     const dashAttente = codeOf("src/app/dashboard/page.tsx");
-    assert.match(dashAttente, /const avisMedicalAttendu = avisMedicalEnAttenteDe\(\{ data: lignesApt, error: eApt \}\);/, "l'attente ne lit plus le questionnaire (ou une panne passe pour « rien à signaler »)");
+    assert.match(dashAttente, /const avisMedicalAttendu = avisMedicalEnAttenteDe\(\{ data: lignesApt, error: eApt \}, profileRes\);/, "l'attente ne lit plus le questionnaire (ou une panne passe pour « rien à signaler »)");
     assert.match(dashAttente, /sansCourse=\{avisMedicalAttendu\}/, "le tableau de bord ne transmet plus l'attente");
     // La route elle-même refuse (l'écran n'est pas la seule porte) ; une panne vaut refus.
-    assert.match(codeOf("src/app/api/ai/session/route.ts"), /if \(eApt \|\| avisAttendu\(lireAptitude\(/, "la route propose une séance malgré l'avis attendu");
+    assert.match(codeOf("src/app/api/ai/session/route.ts"), /if \(eApt \|\| eSante \|\| avisAttenduAvecProfil\(lireAptitude\(/, "la route propose une séance malgré l'avis attendu");
     // La troisième voie : le chat des cours reçoit le dossier et propose des séances (relecture).
-    assert.match(codeOf("src/app/api/ai/cours/route.ts"), /if \(aptRes\.error \|\| avisAttendu\(lireAptitude\([\s\S]{0,120}\)\) \{\s*return NextResponse\.json\(\{ reply: APTITUDE_CHAT\[/, "le chat des cours répond malgré l'avis attendu");
+    assert.match(codeOf("src/app/api/ai/cours/route.ts"), /if \(aptRes\.error \|\| langRes\.error \|\| avisAttenduAvecProfil\(lireAptitude\([\s\S]{0,260}\)\) \{\s*return NextResponse\.json\(\{ reply: APTITUDE_CHAT\[/, "le chat des cours répond malgré l'avis attendu");
   });
 
   await test("une lecture du questionnaire en panne refuse le contexte (pas « rien à signaler »)", () => {
@@ -201,8 +201,8 @@ async function main() {
 
   await test("Santé : la carte au-dessus des onglets ; à remplir pour un inscrit d'avant, l'attente sinon ; 5 langues", () => {
     const page = codeOf("src/app/dashboard/health/page.tsx");
-    assert.match(page, /aptitude = !apt \? "absent" : avisAttendu\(apt\) \? "attente" : aRenouveler\(apt, jourJ\) \? "renouveler" : "ok";/, "le questionnaire n'est plus reposé chaque année");
-    assert.match(codeOf("src/components/health/HealthCenter.tsx"), /<CarteAptitude etat=\{aptitude\} \/>/);
+    assert.match(page, /aptitude = !apt \? "absent" : avisAttenduAvecProfil\(apt, conditionsProfil\) \? "attente" : aRenouveler\(apt, jourJ\) \? "renouveler" : "ok";/, "le questionnaire n'est plus reposé chaque année");
+    assert.match(codeOf("src/components/health/HealthCenter.tsx"), /<CarteAptitude key=\{`[^`]*`\} etat=\{aptitude\} lie=\{aptitudeLie\} reponses=\{aptitudeReponses\} \/>/);
     // Lecture en panne : l'écran le dit (le coach, lui, refuse son contexte) — relecture du 10/11/2026.
     assert.match(page, /if \(eApt\) \{\s*console\.error\([^)]*\);\s*aptitude = "panne";/, "une panne de lecture se tait de nouveau");
     const carte = codeOf("src/components/health/CarteAptitude.tsx");

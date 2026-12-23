@@ -32,6 +32,7 @@ import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
 import { testVmaAEviterDe, testVmaAttendLaReprise } from "../src/lib/health/testVmaAEviter";
 import { buildWorkoutDescription } from "../src/lib/watch/intervals";
 import { coutQualiteKm, footingMinKm, semaineTropPetitePourQualite, qualitesTenablesAvecFooting } from "../src/lib/coach/coutSeance";
+import { avecAvisMedecin } from "./fixtures/avisMedecin";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -45,6 +46,7 @@ const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//
 type Ligne = Record<string, unknown>;
 /** Faux client PostgREST : eq, gte, lte, gt, lt, in, order, limit, single, maybeSingle. Aucune écriture. */
 function fauxClient(tables: Record<string, Ligne[]>) {
+  tables = avecAvisMedecin(tables); // cardiaque, hypertension : après l'avis du médecin (tests/fixtures/avisMedecin)
   const requete = (toutes: Ligne[]) => {
     let lignes = [...toutes]; let tri: [string, boolean] | null = null; let lim: number | null = null;
     const q: Record<string, unknown> = {};
@@ -78,6 +80,7 @@ function fauxClient(tables: Record<string, Ligne[]>) {
  * coach, sur `workouts`) ne rend rien. Les 60 dernières séances, elles, répondent.
  */
 function fauxClientSansHistorique(tables: Record<string, Ligne[]>) {
+  tables = avecAvisMedecin(tables); // cardiaque, hypertension : après l'avis du médecin (tests/fixtures/avisMedecin)
   type Chaine = Record<string, (...a: unknown[]) => unknown>;
   const plein = fauxClient(tables) as unknown as { from: (t: string) => Chaine };
   const vide = fauxClient({}) as unknown as { from: (t: string) => Chaine };
@@ -816,7 +819,7 @@ async function main() {
     // Contre-poids : le même coureur sans arrêt a une séance dure au plan — sinon « aucune séance dure » ne prouve rien.
     const sansArret = await contexte({ seances: sansGps(1, 80) });
     assert.equal(sansArret.weekPlan.repriseArret, undefined, "précondition : une reprise est vue chez un coureur sans GPS qui n'a pas arrêté");
-    // Au BUDGET, plus au plan (24/12/2026) : à trois sorties et plus, une semaine de 17 km garde un footing plutôt que sa séance dure.
+    // Au BUDGET, plus au plan (23/12/2026) : à trois sorties et plus, une semaine de 17 km garde un footing plutôt que sa séance dure.
     assert.ok(sansArret.weekPlan.qBudget >= 1, "précondition : le coureur sans GPS n'a aucune séance dure au budget hors reprise, le test ne prouverait rien");
     for (const [nom, ctx] of [["distance inconnue", inconnue], ["montre sans GPS", sansDistance]] as const) {
       assert.equal(ctx.weekPlan.repriseArret, "sans-qualite", `${nom} : précondition, l'arrêt n'est pas vu`);

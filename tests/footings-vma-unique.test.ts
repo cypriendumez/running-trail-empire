@@ -183,11 +183,15 @@ async function main() {
     const marche = { data: { data: { marcheCourse: { etape: 3 } } }, error: null };
     const attente = { data: [{ data: { oui: ["poitrine"], date: "2026-11-01", avisMedecin: null } }], error: null };
     assert.equal(testVmaAEviterDe(ok, marche), true, "précondition : la marche-course écarte le test");
-    assert.equal(avisMedicalEnAttenteDe(ok), false, "marche-course sans avis médical : carte « Avis médical attendu » affichée à tort");
-    assert.equal(avisMedicalEnAttenteDe(attente), true, "avis médical attendu : la course est proposée quand même");
-    assert.equal(avisMedicalEnAttenteDe(panne), true, "questionnaire illisible : la course est proposée quand même");
+    // Le profil se lit avec le questionnaire (23/12/2026) : « Antécédent cardiaque » ou « Hypertension » y vaut une situation cochée.
+    const sansRien = { data: { health_conditions: [] }, error: null };
+    assert.equal(avisMedicalEnAttenteDe(ok, sansRien), false, "marche-course sans avis médical : carte « Avis médical attendu » affichée à tort");
+    assert.equal(avisMedicalEnAttenteDe(attente, sansRien), true, "avis médical attendu : la course est proposée quand même");
+    assert.equal(avisMedicalEnAttenteDe(panne, sansRien), true, "questionnaire illisible : la course est proposée quand même");
+    assert.equal(avisMedicalEnAttenteDe(ok, panne), true, "profil illisible : la course est proposée quand même");
+    assert.equal(avisMedicalEnAttenteDe(ok, { data: { health_conditions: ["hypertension"] }, error: null }), true, "hypertension au profil : la course est proposée quand même");
     const dash = code("src/app/dashboard/page.tsx");
-    assert.match(dash, /const avisMedicalAttendu = avisMedicalEnAttenteDe\(\{ data: lignesApt, error: eApt \}\);/, "la carte « pas de course » ne lit plus le seul questionnaire");
+    assert.match(dash, /const avisMedicalAttendu = avisMedicalEnAttenteDe\(\{ data: lignesApt, error: eApt \}, profileRes\);/, "la carte « pas de course » ne lit plus le questionnaire et le profil, eux seuls");
     assert.match(dash, /sansCourse=\{avisMedicalAttendu\}/, "la carte « Avis médical attendu » suit la règle du test (marche-course, panne de l'état du coach)");
     // Le bandeau du tableau de bord applique LA règle, avec ses propres lectures.
     assert.match(code("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes, consignesRes, \{ jour: streakToday \}\);/,

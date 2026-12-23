@@ -143,7 +143,7 @@ void (async () => {
     for (const [jour, attendu] of [["2026-12-23", true], ["2026-12-24", false]] as const) {
       assert.equal(testVmaAEviterDe(...l, { jour }), attendu, jour); assert.equal(qualiteAEviterDe(l[0], plan, l[2], l[3], l[4], { jour }), attendu, jour);
       assert.equal(modeRemesureDe(l[0], plan, l[2], l[3], l[4], { jour }), attendu ? "plus-tard" : "effort-test", jour);
-      assert.equal(effortDurExcluPour(l[0], plan, l[3], l[4], jour), attendu, jour);
+      assert.equal(effortDurExcluPour(l[0], plan, l[3], l[4], jour, l[2]), attendu, jour);
     }
   });
 

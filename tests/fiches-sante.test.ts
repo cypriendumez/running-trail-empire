@@ -26,7 +26,7 @@ import { FicheIndicateur } from "../src/components/indicateurs/FicheIndicateur";
 import { JOURJ_T } from "../src/lib/coach/jourJI18n";
 import { packJourJ } from "../src/lib/coach/jourJ";
 import { effortDurExcluDe, remesureSelonCadre, REMESURE_T, type ModeRemesure } from "../src/lib/coach/remesureVma";
-import { effortDurExcluPour, modeRemesureDe } from "../src/lib/health/testVmaAEviter";
+import { testVmaAEviterDe, effortDurExcluPour, modeRemesureDe } from "../src/lib/health/testVmaAEviter";
 import { ANTECEDENTS_SANS_EFFORT_MAXIMAL, ANTECEDENTS_SANS_INTENSITE, effortMaximalInterdit, intensiteInterdite } from "../src/lib/health/effortMaximal";
 import type { Workout } from "../src/types";
 
@@ -91,22 +91,31 @@ test("la règle commune à la carte et aux fiches : le kiné y compte, l'état d
   const apt = { data: [], error: null }, sain = { active: false }, rien = { data: [], error: null };
   const etat = (x: object) => ({ data: { data: x }, error: null });
   const kine = (x: object) => ({ data: [{ data: { dureeMaxMin: null, sansIntensite: false, seancesMaxSemaine: null, jusquAu: jour(-5), majA: jour(5), ...x } }], error: null });
+  const profil = (...h: string[]) => ({ data: { health_conditions: h }, error: null }), sansAntecedent = profil();
+  const avisDonne = { data: [{ data: { oui: [], date: jour(5), avisMedecin: jour(5), couvre: ["hypertension"] } }], error: null };
   const panne = { data: null, error: { message: "panne" } };
   const cas: [string, boolean, boolean][] = [
-    ["état du coach présent", effortDurExcluPour(apt, etat({ qBudget: 1 }), sain, rien, AUJ), false],
-    ["inscrit sans test VMA : aucun état du coach", effortDurExcluPour(apt, { data: null, error: null }, sain, rien, AUJ), false],
-    ["course proche", effortDurExcluPour(apt, etat({ courseProche: true }), sain, rien, AUJ), false],
-    ["sans état, douleur active", effortDurExcluPour(apt, { data: null, error: null }, { active: true }, rien, AUJ), true],
-    ["marche-course", effortDurExcluPour(apt, etat({ marcheCourse: { etape: 2 } }), sain, rien, AUJ), true],
-    ["kiné : sans intensité", effortDurExcluPour(apt, etat({}), sain, kine({ sansIntensite: true }), AUJ), true],
-    ["kiné : durée bornée", effortDurExcluPour(apt, etat({}), sain, kine({ dureeMaxMin: 40 }), AUJ), true],
-    ["kiné : nombre de sorties seulement", effortDurExcluPour(apt, etat({}), sain, kine({ seancesMaxSemaine: 3 }), AUJ), false],
-    ["kiné : consigne expirée", effortDurExcluPour(apt, etat({}), sain, kine({ sansIntensite: true, jusquAu: jour(1) }), AUJ), false],
-    ["consignes illisibles", effortDurExcluPour(apt, etat({}), sain, panne, AUJ), true],
-    ["état du coach illisible", effortDurExcluPour(apt, panne, sain, rien, AUJ), true],
-    ["aptitude illisible", effortDurExcluPour(panne, etat({}), sain, rien, AUJ), true],
+    // Le profil vaut une case cochée au questionnaire (PR 296) : sans avis médical, aucun effort dur conseillé.
+    ["hypertension au profil, sans avis médical", effortDurExcluPour(apt, etat({}), sain, rien, AUJ, profil("hypertension")), true],
+    ["hypertension au profil, avis médical donné", effortDurExcluPour(avisDonne, etat({}), sain, rien, AUJ, profil("hypertension")), false],
+    ["asthme au profil", effortDurExcluPour(apt, etat({}), sain, rien, AUJ, profil("asthme")), false],
+    ["profil illisible", effortDurExcluPour(apt, etat({}), sain, rien, AUJ, panne), true],
+    ["état du coach présent", effortDurExcluPour(apt, etat({ qBudget: 1 }), sain, rien, AUJ, sansAntecedent), false],
+    ["inscrit sans test VMA : aucun état du coach", effortDurExcluPour(apt, { data: null, error: null }, sain, rien, AUJ, sansAntecedent), false],
+    ["course proche", effortDurExcluPour(apt, etat({ courseProche: true }), sain, rien, AUJ, sansAntecedent), false],
+    ["sans état, douleur active", effortDurExcluPour(apt, { data: null, error: null }, { active: true }, rien, AUJ, sansAntecedent), true],
+    ["marche-course", effortDurExcluPour(apt, etat({ marcheCourse: { etape: 2 } }), sain, rien, AUJ, sansAntecedent), true],
+    ["kiné : sans intensité", effortDurExcluPour(apt, etat({}), sain, kine({ sansIntensite: true }), AUJ, sansAntecedent), true],
+    ["kiné : durée bornée", effortDurExcluPour(apt, etat({}), sain, kine({ dureeMaxMin: 40 }), AUJ, sansAntecedent), true],
+    ["kiné : nombre de sorties seulement", effortDurExcluPour(apt, etat({}), sain, kine({ seancesMaxSemaine: 3 }), AUJ, sansAntecedent), false],
+    ["kiné : consigne expirée", effortDurExcluPour(apt, etat({}), sain, kine({ sansIntensite: true, jusquAu: jour(1) }), AUJ, sansAntecedent), false],
+    ["consignes illisibles", effortDurExcluPour(apt, etat({}), sain, panne, AUJ, sansAntecedent), true],
+    ["état du coach illisible", effortDurExcluPour(apt, panne, sain, rien, AUJ, sansAntecedent), true],
+    ["aptitude illisible", effortDurExcluPour(panne, etat({}), sain, rien, AUJ, sansAntecedent), true],
   ];
   for (const [nom, lu, attendu] of cas) assert.equal(lu, attendu, nom);
+  // Le test à fond suit la même attente : hypertension au profil, sans avis médical.
+  assert.equal(testVmaAEviterDe(apt, etat({}), profil("hypertension"), sain, rien, { jour: AUJ }), true); assert.equal(testVmaAEviterDe(avisDonne, etat({}), sansAntecedent, sain, rien, { jour: AUJ }), false);
 });
 
 test("carte VMA : pendant une consigne du kiné, aucun effort à fond ni à 85 % n'est décrit", () => {
@@ -122,13 +131,13 @@ test("carte VMA : pendant une consigne du kiné, aucun effort à fond ni à 85 %
 test("les drapeaux des fiches viennent des lectures de santé : antécédent d'un côté, cadre du moment de l'autre ; la carte décide pareil", () => {
   const d = code("src/lib/indicateurs/donnees.ts");
   assert.match(d, /const sansIntensite = !!lectSante\[2\]\.error \|\| intensiteInterdite\(antecedents\);/);
-  assert.match(d, /const effortDurExclu = effortDurExcluPour\(lectSante\[0\], lectSante\[1\], lectSante\[3\], consignes, aujourdhui\);/);
+  assert.match(d, /const effortDurExclu = effortDurExcluPour\(lectSante\[0\], lectSante\[1\], lectSante\[3\], consignes, aujourdhui, lectSante\[2\]\);/);
   assert.match(d, /lang, aujourdhui, testVmaExclu, qualiteExclue, effortMaxInterdit, sensation, sansIntensite, effortDurExclu, profilIllisible: !!lectSante\[2\]\.error,/);
   // La carte VMA : même fonction, sur les lectures du tableau de bord.
   const c = code("src/components/dashboard/BentoDashboard.tsx");
   assert.match(c, /\? t\(effortMaximalInterdit\(\(profile as \{ health_conditions\?: unknown \} \| null\)\?\.health_conditions\) \|\| effortDurExclu\s*\? \(\(sourceVma\.efforts \?\? 1\) >= 2 \? "dash\.vma\.jusqua2SansEffort" : "dash\.vma\.jusquaSansEffort"\)/);
   const page = code("src/app/dashboard/page.tsx");
-  assert.match(page, /const effortDurExclu = !!profileRes\.error \|\| effortDurExcluPour\(\{ data: lignesApt, error: eApt \}, etatCoachRes, douleurRes, consignesRes, streakToday\);/);
+  assert.match(page, /const effortDurExclu = !!profileRes\.error \|\| effortDurExcluPour\(\{ data: lignesApt, error: eApt \}, etatCoachRes, douleurRes, consignesRes, streakToday, profileRes\);/);
   assert.match(page, /effortDurExclu=\{effortDurExclu\}/);
   // La liste « sans intensité » est dans la liste « sans effort maximal » : le drapeau de la fiche ne peut pas la manquer.
   for (const a of ANTECEDENTS_SANS_INTENSITE) assert.ok(effortMaximalInterdit([a]) && intensiteInterdite([a]), a);
@@ -381,13 +390,17 @@ void (async () => {
 const ordinaire = await charge(() => undefined);
 const kine = await charge((_, type) => (type === "consignes_kine" ? { data: [{ data: { sansIntensite: true, jusquAu: jour(-5) } }], error: null } : undefined));
 const cardiaque = await charge((table, _, c) => (table === "profiles" && c === "health_conditions" ? { data: { health_conditions: ["cardiaque"] }, error: null } : undefined));
+// Son avis médical est donné, et couvre la pathologie : l'antécédent ne joue plus que par ses propres règles.
+const cardiaqueSuivi = await charge((table, type, c) => (table === "profiles" && c === "health_conditions" ? { data: { health_conditions: ["cardiaque"] }, error: null }
+  : type === "aptitude" ? { data: [{ data: { oui: [], date: jour(5), avisMedecin: jour(5), couvre: ["cardiaque"] } }], error: null } : undefined));
 const illisible = await silence(() => charge((table, _, c) => (table === "profiles" && c === "health_conditions" ? { data: null, error: { message: "panne", code: "XX000" } } : undefined)));
 test("le CHARGEUR, exécuté : inscrit sans état du coach, consigne du kiné, antécédent, antécédents illisibles (et le bandeau de panne)", () => {
   const drapeaux = (d: Awaited<ReturnType<typeof charge>>) => [d.effortMaxInterdit, d.sansIntensite, d.sensation, d.effortDurExclu, d.profilIllisible];
   assert.deepEqual(drapeaux(ordinaire), [false, false, false, false, false]); assert.deepEqual(ordinaire.pannes, []);
   assert.deepEqual(drapeaux(kine), [false, false, false, true, false]);
-  assert.deepEqual(drapeaux(cardiaque), [true, false, false, false, false]); assert.deepEqual(cardiaque.pannes, []);
-  assert.deepEqual(drapeaux(illisible), [true, true, true, false, true]); assert.equal(illisible.pannes.length, 1, "la panne des antécédents n'est pas dite");
+  assert.deepEqual(drapeaux(cardiaque), [true, false, false, true, false], "sans avis médical, aucun effort dur"); assert.deepEqual(cardiaque.pannes, []);
+  assert.deepEqual(drapeaux(cardiaqueSuivi), [true, false, false, false, false], "avis donné");
+  assert.deepEqual(drapeaux(illisible), [true, true, true, true, true]); assert.equal(illisible.pannes.length, 1, "la panne des antécédents n'est pas dite");
   assert.match(code("src/lib/indicateurs/donnees.ts"), /await signalerLectures\("indicateurs", userId, sante\);/);
 });
 

@@ -27,6 +27,8 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
 import type { Lang } from "@/lib/i18n/translations";
+import { pathologieMaladieConnue, pathologiesLiees } from "@/lib/health/aptitude";
+import { APTITUDE_UI } from "@/lib/health/aptitudeI18n";
 import { fonctionsVisibles } from "@/lib/shop/fonctionsFormule";
 import { PRIX_AFFICHES, euros, moisOfferts } from "@/lib/billing/prix";
 import { EDITEUR } from "@/lib/brand/editeur";
@@ -68,7 +70,7 @@ const P: Record<string, Record<string, string>> = {
     "f.q30": "Peux-tu courir 30 minutes sans t'arrêter ?", "f.q30Oui": "Oui", "f.q30Non": "Pas encore", "f.q30Hint": "« Pas encore » : ton plan suit le programme marche-course, sans test VMA, jusqu'à 30 minutes de course d'affilée.",
     "f.sansObj": "Quand tu n'as pas d'objectif", "f.sansObjCoach": "Le coach décide", "f.sansObjFootings": "Footings seulement", "f.sansObjVitesse": "Un peu de vitesse", "f.sansObjHint": "Compte seulement sans course à préparer. Un peu de vitesse : une séance rapide par semaine au plus. Avec un objectif, le coach reprend la préparation. « Footings seulement » : pas de nouveau test VMA non plus ; seul le tout premier, s'il n'est pas fait, reste demandé.",
     "f.dpw": "Séances de course par semaine", "f.dpwHint": "Un plan qu'on ne peut pas suivre ne sert à rien : le coach ne dépassera jamais ce nombre.", "f.days": "Jours disponibles", "f.daysHint": "Décoche les jours où courir est impossible.", "f.dayShort": "D,L,M,M,J,V,S",
-    "h.title": "Santé & antécédents", "h.sub": "Privé. Sert à ton coach IA pour ne jamais te prescrire une séance qui te mettrait en danger.", "h.cond": "Pathologies", "h.inj": "Zones de blessure récurrentes", "h.notes": "Autre chose à signaler ?", "h.notesPh": "Traitement en cours, opération, contre-indication du médecin…", "h.disc": "Pacevo ne remplace pas un avis médical. En cas de doute, consulte un professionnel de santé.",
+    "h.title": "Santé & antécédents", "h.sub": "Privé. Certaines réponses changent ton plan : moins d'intensité, une progression plus lente, un renforcement sans saut, ou aucune course en attendant l'accord d'un médecin. Les autres ne le changent pas.", "h.cond": "Ton état de santé", "h.inj": "Zones de blessure récurrentes", "h.notes": "Autre chose à signaler ?", "h.notesPh": "Ancienne opération, semelles…", "h.notesAide": "Cette note ne modifie pas ton plan. Si un médecin t'a dit d'éviter ou de limiter l'effort, indique-le dans Santé, au questionnaire d'aptitude. Un traitement pour le cœur ou la tension se coche aussi dans Santé.", "h.disc": "Pacevo ne remplace pas un avis médical. En cas de doute, consulte un professionnel de santé.",
     "h.none": "Rien à signaler, je suis en bonne santé",
     "f.terrMulti": "plusieurs choix possibles",
     "notif.title": "Notifications", "notif.workout": "Rappels de séance", "notif.goal": "Objectifs atteints", "notif.league": "Classement ligue", "notif.coach": "Conseils du coach IA", "notif.save": "Sauvegarder les préférences", "notif.news": "Résumé du lundi matin", "notif.newsHint": "L'actualité running et trail de la semaine, une fois par semaine, et un message à l'ouverture des abonnements.", "notif.newsOff": "Tu ne reçois plus le résumé hebdomadaire.",
@@ -120,7 +122,7 @@ const P: Record<string, Record<string, string>> = {
     "f.q30": "Can you run for 30 minutes without stopping?", "f.q30Oui": "Yes", "f.q30Non": "Not yet", "f.q30Hint": "“Not yet”: your plan follows the walk/run programme, with no VO2max test, until you run 30 minutes non-stop.",
     "f.sansObj": "When you have no goal", "f.sansObjCoach": "Coach decides", "f.sansObjFootings": "Easy runs only", "f.sansObjVitesse": "A little speed", "f.sansObjHint": "Only applies when you have no race to prepare for. A little speed: one fast session a week at most. With a goal, your coach goes back to race preparation. “Easy runs only”: no new VO2max test either; only the very first one, if not done yet, is still requested.",
     "f.dpw": "Runs per week", "f.dpwHint": "A plan you can't follow is worthless: your coach will never exceed this number.", "f.days": "Available days", "f.daysHint": "Untick the days when running is impossible.", "f.dayShort": "S,M,T,W,T,F,S",
-    "h.title": "Health & history", "h.sub": "Private. Used by your AI coach to never prescribe a session that could put you at risk.", "h.cond": "Conditions", "h.inj": "Recurring injury areas", "h.notes": "Anything else we should know?", "h.notesPh": "Current medication, surgery, doctor's restriction…", "h.disc": "Pacevo is not a substitute for medical advice. When in doubt, consult a healthcare professional.",
+    "h.title": "Health & history", "h.sub": "Private. Some answers change your plan: less intensity, slower progression, strength work without jumps, or no running until a doctor allows it. The others do not change it.", "h.cond": "Your health conditions", "h.inj": "Recurring injury areas", "h.notes": "Anything else we should know?", "h.notesPh": "Past surgery, insoles…", "h.notesAide": "This note does not change your plan. If a doctor has told you to avoid or limit exercise, say so in Health, in the fitness questionnaire. Medication for your heart or blood pressure is also ticked in Health.", "h.disc": "Pacevo is not a substitute for medical advice. When in doubt, consult a healthcare professional.",
     "h.none": "Nothing to report, I'm in good health",
     "f.terrMulti": "select all that apply",
     "notif.title": "Notifications", "notif.workout": "Workout reminders", "notif.goal": "Goals achieved", "notif.league": "League ranking", "notif.coach": "AI coach tips", "notif.save": "Save preferences", "notif.news": "Monday morning digest", "notif.newsHint": "The week in running and trail, once a week, and one message when subscriptions open.", "notif.newsOff": "You no longer receive the weekly digest.",
@@ -172,7 +174,7 @@ const P: Record<string, Record<string, string>> = {
     "f.q30": "Kannst du 30 Minuten am Stück laufen?", "f.q30Oui": "Ja", "f.q30Non": "Noch nicht", "f.q30Hint": "„Noch nicht“: Dein Plan folgt dem Geh-Lauf-Programm, ohne VMA-Test, bis du 30 Minuten am Stück läufst.",
     "f.sansObj": "Wenn du kein Ziel hast", "f.sansObjCoach": "Coach entscheidet", "f.sansObjFootings": "Nur lockere Läufe", "f.sansObjVitesse": "Etwas Tempo", "f.sansObjHint": "Gilt nur, wenn kein Wettkampf ansteht. Etwas Tempo: höchstens eine schnelle Einheit pro Woche. Mit einem Ziel nimmt der Coach die Vorbereitung wieder auf. „Nur lockere Läufe“: auch kein neuer VMA-Test; nur der allererste wird noch verlangt, falls er fehlt.",
     "f.dpw": "Läufe pro Woche", "f.dpwHint": "Ein Plan, dem du nicht folgen kannst, ist wertlos: Dein Coach überschreitet diese Zahl nie.", "f.days": "Verfügbare Tage", "f.daysHint": "Hake die Tage ab, an denen Laufen unmöglich ist.", "f.dayShort": "S,M,D,M,D,F,S",
-    "h.title": "Gesundheit & Vorgeschichte", "h.sub": "Privat. Dein KI-Coach nutzt dies, um dir nie eine riskante Einheit zu verordnen.", "h.cond": "Erkrankungen", "h.inj": "Wiederkehrende Verletzungsbereiche", "h.notes": "Sonst noch etwas?", "h.notesPh": "Laufende Medikation, Operation, ärztliche Einschränkung…", "h.disc": "Pacevo ersetzt keine ärztliche Beratung. Im Zweifel wende dich an medizinisches Fachpersonal.",
+    "h.title": "Gesundheit & Vorgeschichte", "h.sub": "Privat. Manche Antworten ändern deinen Plan: weniger Intensität, ein langsamerer Aufbau, Krafttraining ohne Sprünge oder kein Laufen, bis ein Arzt es erlaubt. Die anderen ändern ihn nicht.", "h.cond": "Dein Gesundheitszustand", "h.inj": "Wiederkehrende Verletzungsbereiche", "h.notes": "Sonst noch etwas?", "h.notesPh": "Frühere Operation, Einlagen…", "h.notesAide": "Diese Notiz ändert deinen Plan nicht. Hat dir ein Arzt geraten, Belastung zu meiden oder einzuschränken, gib es unter Gesundheit im Fragebogen an. Medikamente für Herz oder Blutdruck kreuzt du ebenfalls unter Gesundheit an.", "h.disc": "Pacevo ersetzt keine ärztliche Beratung. Im Zweifel wende dich an medizinisches Fachpersonal.",
     "h.none": "Nichts zu melden, ich bin gesund",
     "f.terrMulti": "Mehrfachauswahl möglich",
     "notif.title": "Benachrichtigungen", "notif.workout": "Trainings-Erinnerungen", "notif.goal": "Erreichte Ziele", "notif.league": "Liga-Ranking", "notif.coach": "Tipps des KI-Coachs", "notif.save": "Einstellungen speichern", "notif.news": "Montagmorgen-Überblick", "notif.newsHint": "Die Laufwoche, einmal pro Woche, und eine Nachricht zum Start der Abos.", "notif.newsOff": "Du erhältst den wöchentlichen Überblick nicht mehr.",
@@ -224,7 +226,7 @@ const P: Record<string, Record<string, string>> = {
     "f.q30": "¿Puedes correr 30 minutos sin parar?", "f.q30Oui": "Sí", "f.q30Non": "Todavía no", "f.q30Hint": "«Todavía no»: tu plan sigue el programa de caminar y correr, sin test de VMA, hasta que corras 30 minutos seguidos.",
     "f.sansObj": "Cuando no tienes objetivo", "f.sansObjCoach": "Decide el entrenador", "f.sansObjFootings": "Solo rodajes suaves", "f.sansObjVitesse": "Un poco de velocidad", "f.sansObjHint": "Solo cuenta si no preparas ninguna carrera. Un poco de velocidad: una sesión rápida por semana como máximo. Con un objetivo, el entrenador retoma la preparación. «Solo rodajes suaves»: tampoco un nuevo test de VMA; solo se pide el primero, si aún no está hecho.",
     "f.dpw": "Carreras por semana", "f.dpwHint": "Un plan que no puedes seguir no sirve: tu entrenador nunca superará este número.", "f.days": "Días disponibles", "f.daysHint": "Desmarca los días en que correr es imposible.", "f.dayShort": "D,L,M,X,J,V,S",
-    "h.title": "Salud y antecedentes", "h.sub": "Privado. Tu entrenador IA lo usa para no prescribirte nunca una sesión que te ponga en riesgo.", "h.cond": "Patologías", "h.inj": "Zonas de lesión recurrentes", "h.notes": "¿Algo más que debamos saber?", "h.notesPh": "Tratamiento en curso, operación, contraindicación médica…", "h.disc": "Pacevo no sustituye el consejo médico. Ante la duda, consulta a un profesional sanitario.",
+    "h.title": "Salud y antecedentes", "h.sub": "Privado. Algunas respuestas cambian tu plan: menos intensidad, una progresión más lenta, fuerza sin saltos o nada de carrera a pie hasta que un médico lo autorice. Las demás no lo cambian.", "h.cond": "Tu estado de salud", "h.inj": "Zonas de lesión recurrentes", "h.notes": "¿Algo más que debamos saber?", "h.notesPh": "Una operación de hace años, plantillas…", "h.notesAide": "Esta nota no cambia tu plan. Si un médico te ha dicho que evites o limites el esfuerzo, indícalo en Salud, en el cuestionario de aptitud. Un tratamiento para el corazón o la tensión también se marca en Salud.", "h.disc": "Pacevo no sustituye el consejo médico. Ante la duda, consulta a un profesional sanitario.",
     "h.none": "Nada que señalar, estoy bien de salud",
     "f.terrMulti": "varias opciones posibles",
     "notif.title": "Notificaciones", "notif.workout": "Recordatorios de sesión", "notif.goal": "Objetivos logrados", "notif.league": "Clasificación de liga", "notif.coach": "Consejos del entrenador IA", "notif.save": "Guardar preferencias", "notif.news": "Resumen del lunes por la mañana", "notif.newsHint": "La semana del running y el trail, una vez por semana, y un mensaje cuando abran las suscripciones.", "notif.newsOff": "Ya no recibes el resumen semanal.",
@@ -276,7 +278,7 @@ const P: Record<string, Record<string, string>> = {
     "f.q30": "Consegues correr 30 minutos sem parar?", "f.q30Oui": "Sim", "f.q30Non": "Ainda não", "f.q30Hint": "«Ainda não»: o teu plano segue o programa de caminhada e corrida, sem teste de VMA, até correres 30 minutos seguidos.",
     "f.sansObj": "Quando não tens objetivo", "f.sansObjCoach": "O treinador decide", "f.sansObjFootings": "Só corridas fáceis", "f.sansObjVitesse": "Um pouco de velocidade", "f.sansObjHint": "Só conta quando não preparas nenhuma prova. Um pouco de velocidade: no máximo uma sessão rápida por semana. Com um objetivo, o treinador retoma a preparação. «Só corridas fáceis»: também nenhum novo teste de VMA; só o primeiro, se ainda não foi feito, continua a ser pedido.",
     "f.dpw": "Corridas por semana", "f.dpwHint": "Um plano que não consegues seguir não serve: o treinador nunca ultrapassa este número.", "f.days": "Dias disponíveis", "f.daysHint": "Desmarca os dias em que correr é impossível.", "f.dayShort": "D,S,T,Q,Q,S,S",
-    "h.title": "Saúde e antecedentes", "h.sub": "Privado. O teu treinador IA usa isto para nunca te prescrever uma sessão que te ponha em risco.", "h.cond": "Patologias", "h.inj": "Zonas de lesão recorrentes", "h.notes": "Mais alguma coisa a assinalar?", "h.notesPh": "Medicação em curso, operação, contraindicação médica…", "h.disc": "A Pacevo não substitui aconselhamento médico. Na dúvida, consulta um profissional de saúde.",
+    "h.title": "Saúde e antecedentes", "h.sub": "Privado. Algumas respostas alteram o teu plano: menos intensidade, uma progressão mais lenta, reforço sem saltos ou nenhuma corrida até um médico autorizar. As outras não o alteram.", "h.cond": "O teu estado de saúde", "h.inj": "Zonas de lesão recorrentes", "h.notes": "Mais alguma coisa a assinalar?", "h.notesPh": "Uma operação de há anos, palmilhas…", "h.notesAide": "Esta nota não altera o teu plano. Se um médico te disse para evitares ou limitares o esforço, indica-o em Saúde, no questionário de aptidão. Um tratamento para o coração ou a tensão também se assinala em Saúde.", "h.disc": "A Pacevo não substitui aconselhamento médico. Na dúvida, consulta um profissional de saúde.",
     "h.none": "Nada a assinalar, estou de boa saúde",
     "f.terrMulti": "várias opções possíveis",
     "notif.title": "Notificações", "notif.workout": "Lembretes de sessão", "notif.goal": "Objetivos alcançados", "notif.league": "Classificação da liga", "notif.coach": "Conselhos do treinador IA", "notif.save": "Guardar preferências", "notif.news": "Resumo de segunda de manhã", "notif.newsHint": "A semana da corrida e do trail, uma vez por semana, e uma mensagem na abertura das subscrições.", "notif.newsOff": "Já não recebes o resumo semanal.",
@@ -761,6 +763,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
   });
   // Ce qui est EN BASE pour ces trois champs : on n'écrit que ce qui a changé.
   const facultatifsEnBase = useRef({ target_weekly_km: form.target_weekly_km, max_hr: form.max_hr, resting_hr: form.resting_hr });
+  // Les pathologies telles qu'enregistrées : le questionnaire d'aptitude ne recalcule le plan que si elles changent.
+  const pathologiesEnBase = useRef<string[]>(form.health_conditions);
 
   const [newGoal, setNewGoal] = useState({ type: "race", label: "", target_value: "", target_date: "" });
   const [newShoe, setNewShoe] = useState({ brand: "", model: "", max_km: "800", purchase_date: "" });
@@ -901,6 +905,25 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
       if (!e) setChoixLibreEnregistre(choixLibre);
     }
 
+    // LE QUESTIONNAIRE D'APTITUDE RELIT LE PROFIL, APRÈS son enregistrement (23/12/2026) : « Antécédent cardiaque » ou
+    // « Hypertension » y vaut une situation cochée, et le plan se recalcule si ces pathologies ont changé. Appelé à
+    // CHAQUE enregistrement, avec un libellé neutre : un échec journalisé ne dit rien de la santé de la personne.
+    let messagePathologie = "";
+    if (!eOpt) {
+      const e = await fetch("/api/health/aptitude", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pathologie: true, avant: pathologiesLiees(pathologiesEnBase.current) }) })
+        .then(async (rep) => {
+          if (!rep.ok) return { message: `HTTP ${rep.status}` };
+          const j = (await rep.json().catch(() => null)) as { ok?: boolean; change?: boolean; attente?: boolean; replanifie?: boolean } | null;
+          if (!j?.ok) return { message: "ko" };
+          pathologiesEnBase.current = form.health_conditions;
+          const ta = APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"];
+          // « Pas de course » ne se dit que si le plan a été recalculé ; sinon, il le sera (comme dans Santé).
+          if (j.change === true && j.attente === true && pathologieMaladieConnue(form.health_conditions)) messagePathologie = j.replanifie === true ? ta.okPathologie : `${ta.okPathologie} ${ta.recalcul}`;
+          return null;
+        }, () => ({ message: "network" }));
+      noter(e, "questionnaire d'aptitude");
+    }
+
     setSaving(false);
     if (error || echecs.length) {
       noter(error, "profil");
@@ -914,7 +937,8 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
         }).catch(() => {});
       } catch { /* le journal ne doit pas ajouter une erreur à l'erreur */ }
       toast.error(tr("t.saveErr"));
-    } else toast.success(tr("t.saveOk"));
+    } else if (messagePathologie) toast.success(`${tr("t.saveOk")}. ${messagePathologie}`, { duration: 10000 });
+    else toast.success(tr("t.saveOk"));
   }
 
   async function uploadAvatar(file: File) {
@@ -1593,7 +1617,9 @@ export function ProfileSettings({ profile, baseline, shoes, goals: initialGoals,
                     <label htmlFor={`${cid}-c4`} className="text-xs font-medium text-zinc-500 block mb-1.5">{tr("h.notes")}</label>
                     <textarea id={`${cid}-c4`} value={form.health_notes} onChange={e => setForm(f => ({ ...f, health_notes: e.target.value }))}
                       placeholder={tr("h.notesPh")} rows={2} maxLength={500}
+                      aria-describedby={`${cid}-c4-aide`}
                       className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none" />
+                    <p id={`${cid}-c4-aide`} className="mt-1.5 text-[11px] leading-relaxed text-zinc-500">{tr("h.notesAide")}</p>
                   </div>
                   <p className="text-[11px] text-zinc-500 leading-relaxed">{tr("h.disc")}</p>
                 </div>

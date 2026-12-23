@@ -9,7 +9,7 @@ import type { AnalyseMemorisee } from "@/lib/dashboard/derniereAnalyse";
 import { BentoDashboard } from "@/components/dashboard/BentoDashboard";
 import { TYPE_APTITUDE } from "@/lib/health/aptitude";
 import { remesureSelonCadre } from "@/lib/coach/remesureVma";
-import { testVmaAEviterDe, avisMedicalEnAttenteDe, modeRemesureDe, effortDurExcluPour, lireConsignesKine } from "@/lib/health/testVmaAEviter";
+import { testVmaAEviterDe, avisMedicalEnAttenteDe, santeIllisibleDe, modeRemesureDe, effortDurExcluPour, lireConsignesKine } from "@/lib/health/testVmaAEviter";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { InviteAvis } from "@/components/dashboard/InviteAvis";
@@ -304,11 +304,11 @@ export default async function DashboardPage() {
   // Ce que la tuile VMA dit de la remesure suit la même décision (lib/coach/remesureVma, 16/12/2026).
   // « Sauf si tu fais mieux » ne se dit pas à qui un cadre de santé écarte l'effort dur : la règle des fiches (23/12/2026).
   // Profil illisible : les antécédents aussi, donc la même prudence que les fiches.
-  const effortDurExclu = !!profileRes.error || effortDurExcluPour({ data: lignesApt, error: eApt }, etatCoachRes, douleurRes, consignesRes, streakToday);
+  const effortDurExclu = !!profileRes.error || effortDurExcluPour({ data: lignesApt, error: eApt }, etatCoachRes, douleurRes, consignesRes, streakToday, profileRes);
   const remesureVma = remesureSelonCadre(modeRemesureDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes, consignesRes, { jour: streakToday }), effortDurExclu);
   // ⚠️ « PAS DE COURSE » N'EST PAS « PAS DE TEST » : la carte « Avis médical attendu » ne vaut que pour
   // l'avis d'un médecin (ou un questionnaire illisible). Un coureur en marche-course court, en alternance.
-  const avisMedicalAttendu = avisMedicalEnAttenteDe({ data: lignesApt, error: eApt });
+  const avisMedicalAttendu = avisMedicalEnAttenteDe({ data: lignesApt, error: eApt }, profileRes);
 
   /**
    * INVITER À DONNER SON AVIS — et seulement quand c'est mérité.
@@ -379,6 +379,7 @@ export default async function DashboardPage() {
       acces={acces}
       jourAujourdhui={streakToday}
       sansCourse={avisMedicalAttendu}
+      santeIllisible={santeIllisibleDe({ data: lignesApt, error: eApt }, profileRes)}
     />
     {/* L'accord « textes rédigés par IA », demandé UNE fois à qui n'a jamais répondu (06/12/2026) :
         sous la séance du jour, jamais avant. Sans réponse, aucun texte n'est rédigé par IA. Pas à un compte

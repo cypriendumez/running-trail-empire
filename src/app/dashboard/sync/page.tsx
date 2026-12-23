@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { marqueConnue, type MarqueId } from "@/app/onboarding/marquesMontre";
 import { CLE_MARQUE_A_RELIER } from "@/lib/intervals/premierImport";
 import { DonneesDemandees } from "@/components/intervals/DonneesDemandees";
+import { PAGE_CONNEXIONS } from "@/lib/watch/liaison";
 import { EVENEMENT_SYNCHRO, demanderPremierImport } from "@/lib/intervals/premierImport";
 import { SY, SY_NODES, SY_ETAT, fillY } from "./syncI18n";
 import { actionPour, codeDeReponse, type CodeEchecSynchro } from "@/lib/intervals/echecSynchro";
@@ -859,42 +860,34 @@ export default function SyncPage() {
 
               {/* Steps timeline */}
               <div className="p-6 space-y-0">
-                {/* STEP 1 */}
-                <div className="relative pl-14 pb-8">
-                  <div className="absolute left-0 top-0 w-9 h-9 bg-zinc-900 text-white rounded-full flex items-center justify-center font-semibold text-sm">1</div>
-                  <div className="absolute left-[17px] top-9 bottom-0 w-0.5 bg-zinc-100" />
-                  <h3 className="font-semibold text-zinc-900 text-sm">{d["s1.title"]}</h3>
-                  <p className="text-sm text-zinc-500 mt-1">
-                    {d["s1.desc"]}
-                  </p>
-                  {/* La landing affiche désormais le logo Apple Watch. Sans cette ligne,
-                      l'athlète venu pour ça arrivait sur un guide qui ne nomme que Garmin,
-                      COROS, Polar et Suunto — et repartait. */}
-                  <div className="mt-2 rounded-lg bg-zinc-50 px-3 py-2 text-xs leading-relaxed text-zinc-500">
-                    <p>
-                      {d["s1.apple"]}{" "}
-                      <a href="https://apps.apple.com/app/id6739638454" target="_blank" rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 underline-offset-2 hover:underline">
-                        {d["s1.appleLien"]} <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                      </a>
-                    </p>
-                    {/* L'app ne lit Santé que sur un iPhone déverrouillé : la séance part quand elle
-                        tourne. La recette d'automatisation est la même que dans le questionnaire. */}
-                    <p className="mt-1.5 font-medium text-zinc-700">{d["s1.appleEnvoi"]}</p>
-                    {/* Par défaut, l'app envoie la SDNN (moyenne des relevés de la journée) : l'option
-                        « Sleeping HRV (rMSSD) » donne la VFC de nuit, que Pacevo préfère (lib/health/vfc). */}
-                    <p className="mt-1.5">{d["s1.appleVfc"]}</p>
+                {/* ÉTAPE 1 : L'AUTORISATION (23/12/2026). Le guide gardait l'ordre abandonné à l'inscription le
+                    22/12 : « crée un compte », « connecte ta montre », PUIS « autorise Pacevo ». Or l'écran
+                    d'autorisation d'intervals.icu connecte la personne ou lui crée son compte : l'étape
+                    « crée un compte » n'avait plus de raison d'être, et celui qui a remis sa montre à plus
+                    tard arrive ici. */}
+                {/* Clé API collée refusée depuis le 31/12/2026 : la montre n'est plus reliée, on dit pourquoi. */}
+                {existingCreds?.mode === "cle" && existingCreds.coupee && (
+                  <p role="status" className="relative mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{d["cle.coupee"]}</p>
+                )}
+                {oauth && (
+                  <div className="relative pl-14 pb-8">
+                    <div className="absolute left-0 top-0 w-9 h-9 bg-emerald-600 text-white rounded-full flex items-center justify-center font-semibold text-sm">1</div>
+                    <div className="absolute left-[17px] top-9 bottom-0 w-0.5 bg-zinc-100" />
+                    <h3 className="font-semibold text-zinc-900 text-sm">{d["oa.title"]}</h3>
+                    <p className="text-sm text-zinc-500 mt-1">{d["oa.desc"]}</p>
+                    <DonneesDemandees />
+                    <a href="/api/intervals/oauth/start?retour=sync"
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 mt-3">
+                      <Link2 aria-hidden="true" className="h-4 w-4" /> {existingCreds?.mode === "oauth" ? d["oa.again"] : d["oa.button"]}
+                    </a>
                   </div>
-                  <a href="https://intervals.icu" target="_blank" rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-700 px-3 py-2 rounded-lg mt-3 transition-colors">
-                    {d["s1.cta"]} <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                </div>
-
-                {/* STEP 2 */}
-                <div className="relative pl-14 pb-8">
+                )}
+                {configured !== null && !oauth && (
+                  <p className="relative mb-6 pl-14 text-sm text-zinc-500">{d["oa.indispo"]}</p>
+                )}
+                {/* ÉTAPE 2 : relier la montre chez intervals.icu (après l'autorisation, comme à l'inscription). */}
+                <div className="relative pl-14 pb-2">
                   <div className="absolute left-0 top-0 w-9 h-9 bg-zinc-900 text-white rounded-full flex items-center justify-center font-semibold text-sm">2</div>
-                  <div className="absolute left-[17px] top-9 bottom-0 w-0.5 bg-zinc-100" />
                   <h3 className="font-semibold text-zinc-900 text-sm">{d["s2.title"]}</h3>
                   <p className="text-sm text-zinc-500 mt-1">
                     {nodes.s2desc}
@@ -915,34 +908,30 @@ export default function SyncPage() {
                       ))}
                     </div>
                   </div>
-                  <a href="https://intervals.icu/settings#connections" target="_blank" rel="noopener noreferrer"
+                  <a href={PAGE_CONNEXIONS} target="_blank" rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline mt-2.5">
                     <Link2 className="w-3.5 h-3.5" /> {d["s2.cta"]}
                   </a>
+                  {/* La landing affiche désormais le logo Apple Watch. Sans cette ligne,
+                      l'athlète venu pour ça arrivait sur un guide qui ne nomme que Garmin,
+                      COROS, Polar et Suunto — et repartait. */}
+                  <div className="mt-2 rounded-lg bg-zinc-50 px-3 py-2 text-xs leading-relaxed text-zinc-500">
+                    <p>
+                      {d["s1.apple"]}{" "}
+                      <a href="https://apps.apple.com/app/id6739638454" target="_blank" rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 underline-offset-2 hover:underline">
+                        {d["s1.appleLien"]} <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                      </a>
+                    </p>
+                    {/* L'app ne lit Santé que sur un iPhone déverrouillé : la séance part quand elle
+                        tourne. La recette d'automatisation est la même que dans le questionnaire. */}
+                    <p className="mt-1.5 font-medium text-zinc-700">{d["s1.appleEnvoi"]}</p>
+                    {/* Par défaut, l'app envoie la SDNN (moyenne des relevés de la journée) : l'option
+                        « Sleeping HRV (rMSSD) » donne la VFC de nuit, que Pacevo préfère (lib/health/vfc). */}
+                    <p className="mt-1.5">{d["s1.appleVfc"]}</p>
+                  </div>
                 </div>
 
-                {/* AUTORISATION EN UN CLIC (OAuth) — remplace les étapes 3 et 4 quand elle est proposée. */}
-                {/* Clé API collée refusée depuis le 31/12/2026 : la montre n'est plus reliée, on dit pourquoi. */}
-                {existingCreds?.mode === "cle" && existingCreds.coupee && (
-                  <p role="status" className="relative mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{d["cle.coupee"]}</p>
-                )}
-                {oauth && (
-                  <div className="relative pl-14 pb-8">
-                    <div className="absolute left-0 top-0 w-9 h-9 bg-emerald-600 text-white rounded-full flex items-center justify-center">
-                      <Link2 aria-hidden="true" className="w-4 h-4" />
-                    </div>
-                    <h3 className="font-semibold text-zinc-900 text-sm">{d["oa.title"]}</h3>
-                    <p className="text-sm text-zinc-500 mt-1">{d["oa.desc"]}</p>
-                    <DonneesDemandees />
-                    <a href="/api/intervals/oauth/start?retour=sync"
-                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 mt-3">
-                      <Link2 aria-hidden="true" className="h-4 w-4" /> {existingCreds?.mode === "oauth" ? d["oa.again"] : d["oa.button"]}
-                    </a>
-                  </div>
-                )}
-                {configured !== null && !oauth && (
-                  <p className="relative pl-14 text-sm text-zinc-500">{d["oa.indispo"]}</p>
-                )}
               </div>
             </div>
 
