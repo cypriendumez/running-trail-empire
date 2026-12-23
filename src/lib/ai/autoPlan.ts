@@ -1149,7 +1149,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // porte le volume, et deux séances de même durée n'en font qu'une répétée. Constaté sur
   // 3 sorties par semaine — 16 km de « footing » contre 13 km de sortie longue.
   // Sur la sortie longue d'AVANT son allongement (lib/coach/sortieLongueCourte) : l'allongement ne fait grossir aucun footing.
-  const easyCapAvantSaut = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE, borneDecide ? Math.min(longRunKm - 1, longueSansSaut * PART_FOOTING_DE_LA_LONGUE) : 0) : 18,
+  const easyCapAvantSaut = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE, borneDecide ? Math.min(longRunKm - 1, longueSansSaut * PART_FOOTING_DE_LA_LONGUE) : 0)
+    // Sortie longue courue hier et aucune autre dans ces sept jours : le footing reste sous elle aussi (15 km puis 18 km de « footing »).
+    : ctx.weekPlan.longueHier && longRunKm >= 4 ? Math.max(4, longRunKm * PART_FOOTING_DE_LA_LONGUE) : 18,
     // La durée maximale du kinésithérapeute vaut pour CHAQUE sortie, footing compris.
     ctx.consignes?.kmMax ?? Infinity);
   // Aucun footing au-dessus de la borne de `sautSortie` non plus, dans une semaine sans sortie longue par exemple. Elle

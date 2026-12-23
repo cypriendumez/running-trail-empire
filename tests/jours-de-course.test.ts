@@ -186,6 +186,15 @@ conclure(async () => {
       assert.ok(longues.filter((j) => j < jour).length >= 3, `précondition, ${nom} : ${longues.length} sorties longues (${suite})`);
       assert.ok(!longues.some((j) => longues.includes(j + 1)), `${nom} : deux sorties longues de suite (${suite})`);
     }
+    // Lundi bloqué en plus : aujourd'hui est alors le SEUL jour qui reste au repli. La sortie longue n'y revient pas, et le footing
+    // qui la remplace reste sous celle de la veille (15 km le samedi, puis 18 km de « footing » le dimanche).
+    for (const semaine of [[24, 18, 0, 0, 0, 0, 18], [14, 10, 0, 0, 0, 0, 11]]) {
+      const r = await rejoue(3, 3, 35, lundi, () => true, { semaine, jours: [6, 0, 1], course: lundi + 27, courseKm: 10, notifs: [{ user_id: "u", type: "jour_bloque", data: { date: J(lundi + 21) } }] });
+      const le = (j: number) => r.faits.find((f) => f.j - lundi === j), suite = r.faits.map((f) => `J${f.j - lundi} ${f.type} ${f.km}`).join(", ");
+      assert.ok(le(19)?.type === "Sortie longue" && le(20), `précondition, lundi bloqué : samedi et dimanche courus (${suite})`);
+      assert.notEqual(le(20)!.type, "Sortie longue", `lundi bloqué : deux sorties longues de suite (${suite})`);
+      assert.ok(le(20)!.km < le(19)!.km, `lundi bloqué : ${le(20)!.km} km de footing au lendemain d'une sortie longue de ${le(19)!.km} km (${suite})`);
+    }
   });
 
   await test("samedi et dimanche bloqués : la sortie longue est courue le vendredi", async () => {
