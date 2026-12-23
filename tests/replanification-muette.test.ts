@@ -158,7 +158,8 @@ for (const [f, source] of [
   test(`${f} : profil illisible → 503 « inconnu », journalisé, avant tout « non relié »`, () => {
     let c = codeNu(f);
     if (f.endsWith("credentials/route.ts")) c = c.slice(c.indexOf("export async function GET"), c.indexOf("export async function POST"));
-    const lecture = c.indexOf('.select("intervals_athlete_id, intervals_api_key")');
+    // L'envoi lit aussi les antécédents, pour refuser un coureur guidé à la sensation (23/12/2026).
+    const lecture = c.indexOf(f.endsWith("watch/push/route.ts") ? '.select("intervals_athlete_id, intervals_api_key, health_conditions")' : '.select("intervals_athlete_id, intervals_api_key")');
     assert.ok(lecture > 0, "la lecture des identifiants a changé de forme");
     assert.match(c.slice(lecture - 120, lecture), /const \{ data: profile, error: eProfil \} = await supabase/, "l'erreur de lecture du profil n'est plus lue");
     assert.match(c.slice(lecture, lecture + 120), /\.maybeSingle\(\)/, "`.single()` ferait d'un profil absent une panne");

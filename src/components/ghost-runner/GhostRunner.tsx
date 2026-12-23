@@ -22,7 +22,7 @@ import { ZONES_FC, cibleGuidee, ecartCible, footingsComptes } from "@/lib/coach/
 import type { ReferencesFc } from "@/lib/coach/fcCible";
 import { GX, GUIDE, GUIDE_TIP, SPEECH_LANG, fillG } from "./ghostI18n";
 import { messageLecture } from "@/lib/watch/intervals";
-import { useOrdinateur, CACHE_SUR_ORDINATEUR } from "@/lib/appareil/ordinateur";
+import { useOrdinateur, CACHE_SUR_ORDINATEUR, SEUL_SUR_ORDINATEUR } from "@/lib/appareil/ordinateur";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import dynamic from "next/dynamic";
@@ -82,6 +82,9 @@ interface GhostRunnerProps {
   refsSaison?: ReferencesFc;
   /** `false` : une lecture cardiaque est en panne. La cible affichée est dégradée, elle ne part pas à la montre. */
   cibleFiable?: boolean;
+  /** Coureur que le plan guide À LA SENSATION (`pilotageSensation`) : ni allure, ni zone, ni envoi à la montre.
+   *  `"inconnu"` : son profil est illisible, on ne sait pas ; l'écran n'affiche alors aucune cible non plus. */
+  sensation?: boolean | "inconnu";
   /** FC moyennes de ses footings réels : la cible d'endurance s'y ajuste vers le bas. `null` = lecture en panne. */
   fcFootings?: number[] | null;
   /** VMA effective, calculée comme celle du coach (courbe d'allure → efforts réels).
@@ -157,7 +160,7 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
+export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, sensation = false, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
@@ -288,7 +291,10 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
   const [sportVoulu, setSportVoulu] = useState<SportEnregistre>("course");
   useEffect(() => { try { setSportVoulu(sportEnregistre(localStorage.getItem(CLE_SPORT))); } catch { /* stockage refusé */ } }, []);
   const sport: SportEnregistre = ordinateur === true ? "course" : sportVoulu;
-  const profilSport = PROFILS_SPORT[sport];
+  // ⚠️ À LA SENSATION : comme un sport sans objectif (« on part, on mesure »). Ses allures viendraient d'une VMA
+  // d'avant, sa FC est faussée : le plan n'en donne pas, cet écran non plus (23/12/2026).
+  const profilBase = PROFILS_SPORT[sport];
+  const profilSport = sensation ? { ...profilBase, objectif: false } : profilBase;
   /** Figé au départ, comme `libreRef`. */
   const sportRef = useRef<SportEnregistre>("course");
   const choisirSport = (s: SportEnregistre) => {
@@ -430,6 +436,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
   // Charge une séance prescrite par le coach dans le pacer (allure OU fréquence cardiaque),
   // pour pouvoir la faire SANS montre, guidé à la voix.
   const applyCoachSession = (s: CoachSess) => {
+    if (sensation) return; // rien à charger : sa séance se court à la sensation
     if (!profilSport.objectif) choisirSport("course"); // une séance du plan se court
     const text = `${s.title} ${s.detail} ${(s.tags || []).join(" ")}`.toLowerCase();
     const vmaLoc = vmaEff;
@@ -1173,6 +1180,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
         // marque dans le titre, UNE ligne pour savoir où la trouver — ni émoji, ni majuscules.
         toast.success(m ? tg("w.envoye", { m }) : d["w.envoyeSans"], { description: ou, duration: 8000 });
       }
+      else if (j.sensation) toast.info(d["sensation.montre"], { duration: 8000 });
       else if (j.needsSetup) toast.error(erreurServeur(j.message, lang, d["t.watchSetup"]), { duration: 5000 });
       else toast.error(erreurServeur(j.error, lang, d["t.watchErr"]));
     } catch {
@@ -2121,7 +2129,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
                 chaîne du coach (lib/intervals/syncAndCoach) pousse DÉJÀ ces séances sur la
                 montre d'un athlète relié à intervals.icu (sans montre reliée, l'envoi d'ici
                 échouait de toute façon). Elles restent lisibles dans le Calendrier. */}
-            {ordinateur !== true && coachSessions.length > 0 && (
+            {ordinateur !== true && !sensation && coachSessions.length > 0 && (
               <div className={`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 ${CACHE_SUR_ORDINATEUR}`}>
                 <div className="flex items-center gap-2">
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600/10"><ClipboardList className="h-4 w-4 text-emerald-700" /></span>
@@ -2158,7 +2166,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
             {/* Ce que fait l'écran, dit d'abord (06/12/2026) : on arrivait au milieu de chiffres. */}
             <div className="mb-4">
               <h1 className="text-xl font-semibold text-zinc-900">{d["pg.titre"]}</h1>
-              <p className="mt-0.5 text-sm text-zinc-500">{profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>
+              <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? <><span className={CACHE_SUR_ORDINATEUR}>{d["sensation.sans"]}</span><span className={SEUL_SUR_ORDINATEUR}>{d["sensation.ordi"]}</span></> : profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>
             </div>
 
             {/* Choix de la cible : allure ou fréquence cardiaque */}
@@ -2505,8 +2513,9 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
               </div>
             </div>
 
-            {/* Montre : voyant d'état toujours visible, mode d'emploi replié (accordéon) */}
-            <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+            {/* Montre : voyant d'état toujours visible, mode d'emploi replié (accordéon).
+                Pas à la sensation : il dit de régler une allure et de l'envoyer, ce que cet écran ne propose plus. */}
+            {!sensation && <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
               <button
                 onClick={() => setShowGuide((v) => !v)}
                 className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-zinc-50"
@@ -2561,7 +2570,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
                   </motion.div>
                 )}
               </AnimatePresence>
-            </div>
+            </div>}
           </motion.div>
         )}
 

@@ -22,6 +22,9 @@ export const REQUETE_ORDINATEUR = "(hover: hover) and (pointer: fine)";
 /** Classe Tailwind qui masque un élément sur ordinateur (écrite en entier : Tailwind lit le source). */
 export const CACHE_SUR_ORDINATEUR = "[@media(hover:hover)_and_(pointer:fine)]:hidden";
 
+/** L'inverse : un texte qui n'existe QUE sur ordinateur, dès le rendu serveur (écrite en entier, elle aussi). */
+export const SEUL_SUR_ORDINATEUR = "hidden [@media(hover:hover)_and_(pointer:fine)]:inline";
+
 type FenetreMedia = { matchMedia?: (q: string) => { matches: boolean } } | undefined;
 
 /** Vrai sur ordinateur, faux sinon, `null` tant qu'on ne peut pas le savoir (rendu serveur). */
