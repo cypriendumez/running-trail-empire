@@ -2009,7 +2009,9 @@ test("le calendrier n'affiche AUCUN type brut", () => {
   // coach. Chercher « libelleType( » n'importe où laissait passer la régression de l'un
   // des deux — et c'était exactement le défaut d'origine, un seul des deux affichages
   // restant en français dans les cinq langues.
-  assert.equal((src.match(/libelleType\(/g) ?? []).length, 2, "les DEUX types affichés doivent être traduits");
+  // Depuis le 23/12/2026, un troisième : la ligne « Qualité prévue » liste les types des séances posées.
+  assert.equal((src.match(/libelleType\(/g) ?? []).length, 3, "les TROIS types affichés doivent être traduits");
+  assert.ok(/quality\.map\(\(q\) => libelleType\(q, /.test(src), "les types de la ligne « Qualité prévue » ne sont plus traduits");
   assert.ok(/libelleType\(s\.type/.test(src), "le type de la séance n'est plus traduit");
   assert.ok(/libelleType\(coach\.type/.test(src), "le type prescrit par le coach n'est plus traduit");
 });

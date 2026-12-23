@@ -213,6 +213,14 @@ export function composerPourquoi(base: string, conseil: string | null | undefine
 /** État mémorisé dans `auto_coach_state.data.relecture`. */
 export type EtatRelecture = { jour: string; empreinte: string; appels: number; conseils: Conseil[] };
 
+/**
+ * Les conseils MÉMORISÉS repassent le filtre à chaque réutilisation : sans cela, un conseil écrit avant qu'une règle
+ * n'existe restait affiché jusqu'au lendemain (relecture du 23/12/2026). Même règle qu'à l'écriture.
+ */
+export function conseilsEncoreValables(conseils: readonly Conseil[], source: string): Conseil[] {
+  return conseils.filter((c) => !ETIQUETTE_INTERNE.test(c.texte) && conseilContredit(c.texte, c.date, c.lang, source) == null);
+}
+
 /** Faut-il rappeler le modèle ? Non si les séances n'ont pas changé, ni au-delà du plafond du jour. */
 export function decisionRelecture(prec: EtatRelecture | null | undefined, jour: string, emp: string): "reutiliser" | "relire" | "plafond" {
   if (prec && prec.empreinte === emp && prec.jour === jour) return "reutiliser";
