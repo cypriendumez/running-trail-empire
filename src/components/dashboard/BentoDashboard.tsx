@@ -29,6 +29,8 @@ import { ObjectiveCard, type Objective } from "@/components/dashboard/ObjectiveC
 import { cleanActivityName } from "@/lib/utils/activityName";
 import { isRun } from "@/lib/intervals/sport";
 import { computeHrZones, zonesDeSeance, CLASSE_ZONE } from "@/lib/dashboard/zones";
+import { NoteReperesSensation } from "@/components/sante/NoteReperesSensation";
+import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { computeDiscipline, etatDuJour, etatPhysiologique, statsVfc, phraseDuJour, type PlanDuCoach } from "@/lib/dashboard/discipline";
 import type { MetriqueVfc } from "@/lib/health/vfc";
 import { computeWeeklyTrend } from "@/lib/dashboard/semaines";
@@ -101,6 +103,8 @@ interface Props {
   testVmaPerime?: { date: string | null; raison: string } | null;
   /** Ce qui remesurera une VMA « à remesurer », décidé côté serveur avec la règle du test (`modeRemesureDe`). */
   remesureVma?: ModeRemesure;
+  /** Le cadre de santé du moment écarte tout effort dur (`effortDurExcluPour`, la règle des fiches). */
+  effortDurExclu?: boolean;
   loadRisk?: { acwr: number; monotony: number; deload: boolean; level: string; reason: string; cause?: "charge" | "monotonie" | "hausse" | null; hausse?: number; base?: boolean; peuLisible?: boolean };
   /** Série calculée à la lecture (lib/streak) — jamais stockée, donc réparable. */
   streak?: StreakResult | null;
@@ -233,7 +237,7 @@ import type { CleIndicateur } from "@/lib/indicateurs/types";
 /** Une distance, un dénivelé : une valeur absente, négative ou illisible compte pour 0. */
 const positif = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
-export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, sansCourse = false, santeIllisible = false }: Props) {
+export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, seancesChronos = null, plan, prWorkouts, recordsDeclares = [], premiereSeance = null, volumeHistory = [], volumeDemontreKm = null, chargeHistory, sleep, coachSession, ressenti, objective, derniereCourse = null, currentVma, sourceVma = null, testVmaPerime = null, remesureVma = "plus-tard", effortDurExclu = true, loadRisk, streak, acces, donneesIncompletes, jourAujourdhui, planCoach = null, nuitRecalee = null, courbeObjectif = null, montreReliee = false, mesureArretee = null, analyses = [], cibleVolumeKm = null, sansCourse = false, santeIllisible = false }: Props) {
   const { t, lang } = useT();
   // ⚠️ LES NOMBRES À LA LANGUE (06/11/2026). `toFixed` écrivait « 11.4 km/h » et « 15.0 km »
   // en allemand, espagnol, portugais et français, où la décimale est une virgule. Et
@@ -787,7 +791,13 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
       </div>
 
       {/* ── Contenu principal + rail de droite (3 colonnes avec la sidebar) ── */}
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+      {/* ⚠️ LE RAIL NE SE MET À DROITE QU'À PARTIR DE `xl` (1280 px), PAS DE `lg` (23/12/2026). À 1024 px, le menu latéral
+          (≈ 230 px) et le rail (320 px) ne laissaient que ≈ 400 px à la colonne principale : ses cartes en tiers tombaient
+          à 123 px, chiffres et libellés se chevauchaient (mesuré sur une tablette en paysage). Entre 1024 et 1279 px, le
+          rail passe donc SOUS la colonne, comme sur tablette ; ses classes collantes suivent le même seuil.
+          LES TROIS CARTES du haut se mettent côte à côte à partir de `lg` (à 768 px, menu compris, elles faisaient 152 px),
+          et leur contenu PASSE À LA LIGNE quand la carte est étroite (208 px à 1280, rail compris) au lieu de déborder. */}
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6">
       {/* ⚠️ LA SÉANCE VIENT EN DEUXIÈME, juste sous « Bonjour », SUR TÉLÉPHONE (21/09/2026 :
           « c'est ce qui est très important sur mon application ») ET DÉSORMAIS SUR ORDINATEUR
           (07/11/2026 : « avoir la séance juste en dessous de l'onglet Bonjour Cyprien »). La
@@ -955,7 +965,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
 
         {/* Discipline Score — large card */}
         <motion.div
-          className="group relative col-span-12 md:col-span-4 bento-card"
+          className="group relative col-span-12 lg:col-span-4 bento-card"
         >
           <div className="flex items-center justify-between mb-4">
             <div className="metric-label">{fl.title}</div>
@@ -963,7 +973,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           </div>
           {forme.hasData ? (
             <>
-            <div className="flex items-center gap-5">
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-4">
               {/* Le verdict (« Bonne forme ») vit SOUS l'anneau (09/11/2026) : en troisième
                   ligne dedans, il tombait là où le cercle se resserre et touchait le trait
                   (capture de Cyprien). Dedans : le chiffre et « / 100 », rien d'autre. */}
@@ -983,7 +993,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 </div>
                 <span className="text-[11px] font-medium leading-none text-zinc-500">{fl.rate(forme.total)}</span>
               </div>
-              <div className="flex-1 space-y-2.5">
+              <div className="min-w-[7rem] flex-1 space-y-2.5">
                 {[
                   { label: fl.endurance, val: forme.endurance, c: "#3f3f46" },
                   { label: fl.speed, val: forme.speed, c: "#3f3f46" },
@@ -1029,17 +1039,17 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                 est homogène ferait sauter la carte d'une visite à l'autre. Quand l'écart
                 est négligeable, on le DIT (« profil équilibré ») au lieu de désigner un
                 point faible qui n'en est pas un. */}
-            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-zinc-100 pt-3.5">
+            <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(5.75rem,1fr))] gap-3 border-t border-zinc-100 pt-3.5">
               <div>
                 <div className="text-[11px] font-medium text-zinc-500">{fl.fort}</div>
-                <div className="mt-0.5 flex items-baseline gap-1.5">
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
                   <span className="text-sm font-semibold text-zinc-900">{formeExtremes.fort.label}</span>
                   <span className="text-xs tabular-nums text-zinc-500">{pourcent(formeExtremes.fort.val, lang)}</span>
                 </div>
               </div>
               <div>
                 <div className="text-[11px] font-medium text-zinc-500">{formeExtremes.plat ? "\u00a0" : fl.faible}</div>
-                <div className="mt-0.5 flex items-baseline gap-1.5">
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
                   {formeExtremes.plat ? (
                     <span className="text-sm font-semibold text-zinc-500">{fl.equilibre}</span>
                   ) : (
@@ -1071,7 +1081,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             n'est pas lisible — c'est pourtant le seul contenu de cette carte. En
             `flex-col`, le graphique prend la place que la rangée lui donne. */}
         <motion.div
-          className="group relative col-span-12 md:col-span-4 bento-card flex flex-col"
+          className="group relative col-span-12 lg:col-span-4 bento-card flex flex-col"
         >
           <div className="flex items-start justify-between mb-3">
             <div>
@@ -1120,7 +1130,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
             </div>
           )}
           {(restingHr > 0 || freshSleep) && (
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(7.25rem,1fr))] gap-2.5">
               {restingHr > 0 && (
                 <div className="flex items-center gap-2.5 rounded-xl bg-zinc-50 px-3 py-2.5">
                   <Heart className="h-4 w-4 flex-shrink-0 text-zinc-400" strokeWidth={1.5} />
@@ -1145,7 +1155,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
 
         {/* VMA & prédictions de course — depuis la VMA estimée (modèle % VMA) */}
         <motion.div
-          className="group relative col-span-12 md:col-span-4 bento-card"
+          className="group relative col-span-12 lg:col-span-4 bento-card"
         >
           <div className="mb-3 flex items-center justify-between">
             <div className="metric-label">{t("dash.vma.title")}</div>
@@ -1181,9 +1191,15 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                       bouge pas tant qu'on ne fait pas mieux. On dit jusqu'à quand, et comment la faire évoluer. */}
                   {" · "}{sourceVma.type === "seances" && sourceVma.date && (sourceVma.km ?? 0) > 0 && sourceVma.jusquAu
                     // Depuis le 16/12/2026, c'est le 2e meilleur effort (un effort isolé ne suffit plus) ; avec un seul, lui.
-                    ? t((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2" : "dash.vma.jusqua", { d: formatDateCivile(sourceVma.jusquAu, lang, { day: "numeric", month: "long" }) })
+                    // « Sauf si tu fais mieux d'ici là » ne se dit ni à qui l'effort maximal est interdit, ni pendant un avis
+                    // médical attendu, une douleur active, la marche-course ou une reprise (`effortDurExcluDe`, 23/12/2026).
+                    ? t(effortMaximalInterdit((profile as { health_conditions?: unknown } | null)?.health_conditions) || effortDurExclu
+                      ? ((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2SansEffort" : "dash.vma.jusquaSansEffort")
+                      : ((sourceVma.efforts ?? 1) >= 2 ? "dash.vma.jusqua2" : "dash.vma.jusqua"), { d: formatDateCivile(sourceVma.jusquAu, lang, { day: "numeric", month: "long" }) })
                     : sourceVma.type === "test" && sourceVma.date ? t("dash.vma.figeTest")
-                    : sourceVma.type === "avantReprise" ? t("dash.vma.confirmer")
+                    // « Refais un effort à fond » ne se dit qu'à qui peut le faire (23/12/2026) : sinon, la phrase de
+                    // remesure de son cas (accord du médecin, douleur, marche-course…), comme la carte sans VMA.
+                    : sourceVma.type === "avantReprise" ? (remesureVma === "effort" || remesureVma === "effort-test" ? t("dash.vma.confirmer") : REMESURE_T[lang][remesureVma])
                     : t("dash.vma.maj")}
                 </div>
               )}
@@ -1194,13 +1210,15 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
               )}
               <div className="mt-4 grid grid-cols-2 gap-2.5">
                 {predictions.map((p) => (
-                  <div key={p.label} className="rounded-xl bg-zinc-50 px-3 py-2.5">
-                    <div className="text-[12px] text-zinc-500">{nomDistance(p.cle, lang)}</div>
+                  <div key={p.label} className="rounded-xl bg-zinc-50 px-3 py-2.5 lg:px-2.5">
+                    <div className="hyphens-auto text-[12px] leading-tight text-zinc-500 [overflow-wrap:anywhere]">{nomDistance(p.cle, lang)}</div>
                     <div className="mt-0.5 text-lg font-semibold tabular-nums text-zinc-900">{p.time}</div>
                     <div className="text-[11px] tabular-nums text-zinc-500">{p.pace}</div>
                   </div>
                 ))}
               </div>
+              {/* Coureur guidé à la sensation : ces temps et ces allures sont des repères, pas des cibles. */}
+              <NoteReperesSensation conditions={(profile as { health_conditions?: unknown } | null)?.health_conditions} lang={lang} className="mt-3" />
             </>
           ) : (
             <div className="flex flex-col items-center justify-center py-8 text-center">
@@ -1564,7 +1582,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
       </div>
 
       {/* ── Rail de droite ── */}
-      {/* ⚠️ `lg:sticky` — SANS LUI, LE RAIL LAISSAIT UN TROU BLANC. Il mesure 1371 px
+      {/* ⚠️ `xl:sticky` — SANS LUI, LE RAIL LAISSAIT UN TROU BLANC. Il mesure 1371 px
           quand la colonne principale en fait 2619 : une fois ses cartes passées, la
           moitié droite de l'écran restait vide sur 1248 px de défilement. Rendu
           collant, il accompagne la lecture au lieu de s'arrêter. La hauteur est
@@ -1575,7 +1593,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
           fois le bas du rail atteint, sinon la molette se bloque dans le rail.
           `top-[5.5rem]` : depuis que la PAGE défile (27/11/2026), l'entête collant (4 rem)
           couvre le haut de la fenêtre ; le rail se colle sous lui, pas derrière. */}
-      <aside className="mt-4 space-y-4 lg:sticky lg:top-[5.5rem] lg:mt-0 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pr-1">
+      <aside className="mt-4 space-y-4 xl:sticky xl:top-[5.5rem] xl:mt-0 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto xl:pr-1">
         {/* ORDRE DU RAIL, du plus utile au moins utile (07/11/2026, Cyprien : « du plus important
             au moins ») : ce que le coach dit de la dernière séance, le bilan chiffré de la
             semaine, la discipline, les records, puis le bilan Premium, les badges et la

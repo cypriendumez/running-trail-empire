@@ -215,19 +215,19 @@ test("douleur active : le motif du plan n'invite pas au test (5 langues) ; coach
   assert.match(motifVma({ testPerime: null, aRemesurer: true, test: "propose" })?.fr ?? "", /effort soutenu et continu d'au moins 2 km avec la fréquence cardiaque \(moyenne d'au moins 85 % de ta FC max\), ou un test VMA/);
   // Le coach lit les douleurs actives ; sa consigne le dit.
   const c = code("src/lib/ai/coachContext.ts");
-  assert.match(c, /testVmaPermis\(\{ interdit: noMaxEffort \|\| !!marcheCourse \|\| aptitudeAttente, douleurActive: pains\.length > 0,/, "le coach ne lit plus les douleurs pour le test");
+  assert.match(c, /testVmaPermis\(\{ interdit: noMaxEffort \|\| !!marcheCourse \|\| aptitudeAttente \|\| kineSansEffort, douleurActive: pains\.length > 0,/, "le coach ne lit plus les douleurs pour le test");
   assert.match(c, /testVma === "apres-douleur" \? "DOULEUR ACTIVE : ne propose AUCUN test à fond/);
   // Le Profil : l'état des douleurs (panne comprise) écarte « Refais un test ».
   const page = code("src/app/dashboard/profile/page.tsx");
-  assert.match(page, /const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante\);\s*const douleur = lectSante\[3\];/, "le Profil ne lit plus la règle commune (douleur comprise)");
+  assert.match(page, /const testVmaExclu = testVmaAEviterDe\(\.\.\.lectSante, \{ jour \}\);\s*const douleur = lectSante\[3\];/, "le Profil ne lit plus la règle commune (douleur comprise)");
   assert.match(page, /const douleurActive = douleur\.active \|\| douleur\.error != null;/, "le Profil ne lit plus les douleurs");
   assert.match(page, /testPerime, aRemesurer, douleurActive,/, "le Profil ne passe plus l'état des douleurs");
   assert.match(code("src/components/profile/ProfileSettings.tsx"), /tr\(fitness\?\.douleurActive \? "perf\.testApresDouleur" : "perf\.refaisTest"\)/, "le Profil invite au test sur une douleur");
   // « À remesurer » : le Profil et la tuile prennent le mode décidé côté serveur avec la règle du test.
   assert.match(code("src/components/profile/ProfileSettings.tsx"), /\$\{tr\("perf\.aRemesurer"\)\} \$\{REMESURE_T\[lang\]\[fitness\?\.remesure \?\? "plus-tard"\]\}/, "« à remesurer » du Profil ne suit plus la décision du test");
-  assert.match(page, /remesure: modeRemesureDe\(\.\.\.lectSante\)/, "le Profil ne passe plus le mode de remesure");
+  assert.match(page, /remesure: modeRemesureDe\(\.\.\.lectSante, \{ jour \}\)/, "le Profil ne passe plus le mode de remesure");
   const dash = code("src/app/dashboard/page.tsx");
-  assert.match(dash, /const remesureVma = modeRemesureDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes\);/, "la tuile ne lit plus la décision du test");
+  assert.match(dash, /const remesureVma = remesureSelonCadre\(modeRemesureDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes, consignesRes, \{ jour: streakToday \}\), effortDurExclu\);/, "la tuile ne lit plus la décision du test");
   assert.match(dash, /remesureVma=\{remesureVma\}/);
   assert.match(code("src/components/dashboard/BentoDashboard.tsx"), /\$\{t\("dash\.vma\.aRemesurer"\)\} \$\{REMESURE_T\[lang\]\[remesureVma\]\}/, "la tuile ne suit plus la décision du test");
 });
@@ -413,7 +413,7 @@ test("l'écran dit d'où vient l'estimation (5 langues) et la carte de l'accueil
   assert.match(tr, /"dash\.vma\.src\.avantReprise": "Estimée d'après ta séance du \{d\} \(\{km\} km\), d'avant ta reprise, moins 7 %"/);
   const bento = code("src/components/dashboard/BentoDashboard.tsx");
   assert.match(bento, /sourceVma\.type === "avantReprise" && sourceVma\.date \? t\("dash\.vma\.src\.avantReprise"/, "la carte VMA ne cite plus la séance d'avant la coupure");
-  assert.match(code("src/lib/indicateurs/fiches.ts"), /src\?\.type === "avantReprise" && src\.date \? t\.srcAvantReprise\(/, "la fiche « Vitesse » ne dit plus d'où vient l'estimation");
+  assert.match(code("src/lib/indicateurs/fiches.ts"), /src\?\.type === "avantReprise" && src\.date \? \(d\.testVmaExclu \|\| horsEffortDur\(d\) \? t\.srcAvantRepriseSansEffort : t\.srcAvantReprise\)\(/, "la fiche « Vitesse » ne dit plus d'où vient l'estimation");
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

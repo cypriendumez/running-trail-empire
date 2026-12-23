@@ -8,7 +8,8 @@ import { createClient } from "@/lib/supabase/server";
 import type { AnalyseMemorisee } from "@/lib/dashboard/derniereAnalyse";
 import { BentoDashboard } from "@/components/dashboard/BentoDashboard";
 import { TYPE_APTITUDE } from "@/lib/health/aptitude";
-import { testVmaAEviterDe, avisMedicalEnAttenteDe, santeIllisibleDe, modeRemesureDe } from "@/lib/health/testVmaAEviter";
+import { remesureSelonCadre } from "@/lib/coach/remesureVma";
+import { testVmaAEviterDe, avisMedicalEnAttenteDe, santeIllisibleDe, modeRemesureDe, effortDurExcluPour, lireConsignesKine } from "@/lib/health/testVmaAEviter";
 import { lireDouleurActive } from "@/lib/health/douleurActive";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { InviteAvis } from "@/components/dashboard/InviteAvis";
@@ -296,9 +297,15 @@ export default async function DashboardPage() {
   // Une douleur ACTIVE l'écarte aussi (16/12/2026), lue avec les règles du coach ; en panne, pas d'invitation.
   const douleurRes = await lireDouleurActive(supabase, user!.id).catch((e: unknown) => ({ active: true, error: e }));
   if (douleurRes.error) await signalerLectures("dashboard", user!.id, [["donnees", { error: douleurRes.error as never }]]);
-  const sansTestVma = testVmaAEviterDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes);
+  // Les consignes du kiné (« sans intensité », durée maximale) aussi (23/12/2026), au jour du coureur.
+  const consignesRes = await lireConsignesKine(supabase, user!.id);
+  if (consignesRes.error) await signalerLectures("dashboard", user!.id, [["consignes-kine", consignesRes as { error: never }]]);
+  const sansTestVma = testVmaAEviterDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes, consignesRes, { jour: streakToday });
   // Ce que la tuile VMA dit de la remesure suit la même décision (lib/coach/remesureVma, 16/12/2026).
-  const remesureVma = modeRemesureDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes);
+  // « Sauf si tu fais mieux » ne se dit pas à qui un cadre de santé écarte l'effort dur : la règle des fiches (23/12/2026).
+  // Profil illisible : les antécédents aussi, donc la même prudence que les fiches.
+  const effortDurExclu = !!profileRes.error || effortDurExcluPour({ data: lignesApt, error: eApt }, etatCoachRes, douleurRes, consignesRes, streakToday, profileRes);
+  const remesureVma = remesureSelonCadre(modeRemesureDe({ data: lignesApt, error: eApt }, etatCoachRes, profileRes, douleurRes, consignesRes, { jour: streakToday }), effortDurExclu);
   // ⚠️ « PAS DE COURSE » N'EST PAS « PAS DE TEST » : la carte « Avis médical attendu » ne vaut que pour
   // l'avis d'un médecin (ou un questionnaire illisible). Un coureur en marche-course court, en alternance.
   const avisMedicalAttendu = avisMedicalEnAttenteDe({ data: lignesApt, error: eApt }, profileRes);
@@ -366,6 +373,7 @@ export default async function DashboardPage() {
       sourceVma={sourceVma}
       testVmaPerime={testVmaPerime ? { date: testVmaPerime.date, raison: testVmaPerime.raison } : null}
       remesureVma={remesureVma}
+      effortDurExclu={effortDurExclu}
       loadRisk={risk}
       streak={streak}
       acces={acces}

@@ -92,11 +92,12 @@ export default async function ProfilePage() {
   // ne sert qu'à dire POURQUOI (« un nouveau test te sera proposé quand la douleur sera passée »). Lecture en
   // panne : journalisée, et aucune invitation (on ne suppose pas « pas de douleur »).
   const lectSante = await lecturesSante(supabase, user!.id);
-  const testVmaExclu = testVmaAEviterDe(...lectSante);
+  const testVmaExclu = testVmaAEviterDe(...lectSante, { jour });
   const douleur = lectSante[3];
   // Demander un test : la course proche n'interdit que le jour du test, pas la demande (21/12/2026).
-  const testDemandeExclu = testVmaAEviterDe(...lectSante, { course: false });
+  const testDemandeExclu = testVmaAEviterDe(...lectSante, { course: false, jour });
   if (douleur.error) await signalerLectures("profil", user!.id, [["donnees", { error: douleur.error as never }]]);
+  if (lectSante[4].error) await signalerLectures("profil", user!.id, [["consignes-kine", { error: lectSante[4].error as never }]]);
   const douleurActive = douleur.active || douleur.error != null;
   // LA VMA du coach et de chaque écran (`vmaAffichee`, 16/12/2026 : reprise, effort confirmé), HORS test : le
   // composant lit le test lui-même (il peut être saisi ici sans recharger), mais ne le retient que s'il n'est
@@ -147,7 +148,7 @@ export default async function ProfilePage() {
       shoes={shoes ?? []}
       goals={objectifs}
       stats={stats}
-      fitness={{ estimatedVma, vmaSource, testVmaExclu, testDemandeExclu, testDemande, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
+      fitness={{ estimatedVma, vmaSource, testVmaExclu, testDemandeExclu, testDemande, testPerime, aRemesurer, douleurActive, remesure: modeRemesureDe(...lectSante, { jour }), fcMax: fcMaxZones, fcMaxPanne, garminVo2max: Number((profile as { garmin_vo2max?: number | null } | null)?.garmin_vo2max) || null, garmin: ((profile as { garmin_metrics?: Record<string, number | null> | null } | null)?.garmin_metrics) ?? null }}
       userId={user!.id}
       sansObjectif={reglagesRes.error ? "illisible" : choixSansObjectif(reglagesRes.data?.data)}
       catalogue={indexLeger()}
