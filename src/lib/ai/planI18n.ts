@@ -31,7 +31,6 @@
 //  réapparaître l'échauffement au milieu du corps de séance affiché.
 // ─────────────────────────────────────────────────────────────────────────────
 import type { Lang } from "@/lib/i18n/translations";
-import type { MotifAbsence } from "@/lib/coach/absences";
 
 export type TextesPlan = {
   // ── Fragments réutilisés ────────────────────────────────────────────────────
@@ -77,7 +76,7 @@ export type TextesPlan = {
   reposBloqueDetail: string;
   reposBloqueWhy: string;
   /** Jour d'une absence déclarée (`lib/coach/absences`). ⚠️ « Repos » en tête du français : la montre ne pousse rien. */
-  reposAbsenceDetail: (motif: MotifAbsence) => string;
+  reposAbsenceDetail: string;
   reposAbsenceWhy: string;
   /** Jour 0 laissé sans course pendant la règle d'intensité d'un long arrêt : le coureur a couru hier. */
   reposEspaceDetail: string;
@@ -92,7 +91,8 @@ export type TextesPlan = {
 
   // ── Sortie longue ───────────────────────────────────────────────────────────
   veloLongTitre: string;
-  veloLongDetail: (echauff: number, duree: string, notes: string) => string;
+  /** `duree` : le corps seul, sans l'échauffement ni le retour au calme. La montre relit la version française. */
+  veloLongDetail: (echauff: number, duree: string, retour: number, notes: string) => string;
   veloLongWhy: string;
 
   // ── Ménager les articulations (mode perte de poids) ─────────────────────────
@@ -288,7 +288,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposIndispoWhy: "Ton plan est calé sur tes vraies disponibilités : c'est ce qui le rend tenable dans la durée.",
     reposBloqueDetail: "Repos — tu as bloqué ce jour.",
     reposBloqueWhy: "Pas de séance ce jour-là, comme tu l'as demandé : ta semaine est construite avec les autres jours. Tu peux le débloquer dans le calendrier.",
-    reposAbsenceDetail: (m) => ({ ski: "Repos : tu es au ski.", vacances: "Repos : tu es en vacances.", deplacement: "Repos : tu es en déplacement.", autre: "Repos : tu es absent ce jour-là." })[m],
+    reposAbsenceDetail: "Repos : tu es absent ce jour-là.",
     reposAbsenceWhy: "Aucune séance pendant ton absence, et rien à rattraper : ton coach a prévu le retour. Tu peux l'annuler dans le calendrier.",
     reposEspaceDetail: "Repos — tu as couru hier.",
     reposEspaceWhy: "Pendant la reprise d'un long arrêt, un jour sans course entre deux sorties : le souffle revient plus vite que la tolérance des os et des tendons à la charge.",
@@ -300,7 +300,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Ton plan tient compte du nombre de séances que tu peux réellement assurer.",
 
     veloLongTitre: "Sortie longue à vélo",
-    veloLongDetail: (e, d, n) => `Échauffement ${e} min très facile → ${d} à 2h en FC Z2, allure conversationnelle, cadence souple → 10 min de retour au calme. Pas d'allure cible : c'est du volume aérobie sans impact.${n}`,
+    veloLongDetail: (e, d, c, n) => `Échauffement ${e} min très facile → ${d} en FC Z2, allure conversationnelle, cadence souple → Retour au calme ${c} min. Pas d'allure cible : c'est du volume aérobie sans impact.${n}`,
     veloLongWhy: "Le volume aérobie de la semaine, sans les contraintes d'impact de la course.",
     marcheCourseTitre: "Marche/course",
     marcheCourseWhy: "Ton cœur encaisse déjà la course continue ; tes tendons et tes articulations, pas encore. L'alternance donne le même travail aérobie en divisant les chocs, et c'est ce qui limite le risque de périostite du deuxième mois.",
@@ -443,7 +443,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposIndispoWhy: "Your plan is built on your real availability: that is what makes it sustainable.",
     reposBloqueDetail: "Rest — you blocked this day.",
     reposBloqueWhy: "No session that day, as you asked: your week is built around the other days. You can unblock it in the calendar.",
-    reposAbsenceDetail: (m) => ({ ski: "Rest: you are skiing.", vacances: "Rest: you are on holiday.", deplacement: "Rest: you are travelling.", autre: "Rest: you are away that day." })[m],
+    reposAbsenceDetail: "Rest: you are away that day.",
     reposAbsenceWhy: "No session while you are away, and nothing to make up for: your coach has planned your return. You can cancel it in the calendar.",
     reposEspaceDetail: "Rest — you ran yesterday.",
     reposEspaceWhy: "While coming back from a long break, a day without running between two runs: your breathing comes back faster than your bones' and tendons' tolerance to load.",
@@ -455,7 +455,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Your plan takes into account the number of sessions you can genuinely commit to.",
 
     veloLongTitre: "Long ride",
-    veloLongDetail: (e, d, n) => `Warm-up ${e} min very easy → ${d} to 2h at HR Z2, conversational, smooth cadence → 10 min of cool-down. No target pace: this is aerobic volume without impact.${n}`,
+    veloLongDetail: (e, d, c, n) => `Warm-up ${e} min very easy → ${d} at HR Z2, conversational, smooth cadence → ${c} min of cool-down. No target pace: this is aerobic volume without impact.${n}`,
     veloLongWhy: "The aerobic volume of the week, without the impact load of running.",
     marcheCourseTitre: "Walk/run",
     marcheCourseWhy: "Your heart already handles continuous running; your tendons and joints do not yet. Alternating gives the same aerobic work while dividing the impact — that is what limits the risk of second-month shin splints.",
@@ -598,7 +598,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposIndispoWhy: "Dein Plan richtet sich nach deiner echten Verfügbarkeit: Genau das macht ihn auf Dauer durchhaltbar.",
     reposBloqueDetail: "Ruhe — du hast diesen Tag gesperrt.",
     reposBloqueWhy: "Keine Einheit an diesem Tag, wie gewünscht: Deine Woche ist mit den anderen Tagen aufgebaut. Du kannst ihn im Kalender wieder freigeben.",
-    reposAbsenceDetail: (m) => ({ ski: "Ruhe: Du bist im Skiurlaub.", vacances: "Ruhe: Du bist im Urlaub.", deplacement: "Ruhe: Du bist unterwegs.", autre: "Ruhe: Du bist an diesem Tag abwesend." })[m],
+    reposAbsenceDetail: "Ruhe: Du bist an diesem Tag abwesend.",
     reposAbsenceWhy: "Keine Einheit während deiner Abwesenheit und nichts nachzuholen: Dein Coach hat die Rückkehr geplant. Du kannst sie im Kalender löschen.",
     reposEspaceDetail: "Ruhe — du bist gestern gelaufen.",
     reposEspaceWhy: "Beim Wiedereinstieg nach einer langen Pause liegt zwischen zwei Läufen ein Tag ohne Laufen: Die Ausdauer kommt schneller zurück als die Belastbarkeit von Knochen und Sehnen.",
@@ -610,7 +610,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Dein Plan berücksichtigt die Anzahl Einheiten, die du wirklich schaffen kannst.",
 
     veloLongTitre: "Lange Radausfahrt",
-    veloLongDetail: (e, d, n) => `Aufwärmen ${e} min sehr locker → ${d} bis 2h bei HF Z2, Unterhaltungstempo, runde Trittfrequenz → 10 min Auslaufen. Kein Zieltempo: Das ist aerober Umfang ohne Belastungsspitzen.${n}`,
+    veloLongDetail: (e, d, c, n) => `Aufwärmen ${e} min sehr locker → ${d} bei HF Z2, Unterhaltungstempo, runde Trittfrequenz → ${c} min locker ausrollen. Kein Zieltempo: Das ist aerober Umfang ohne Belastungsspitzen.${n}`,
     veloLongWhy: "Der aerobe Umfang der Woche, ohne die Aufprallbelastung des Laufens.",
     marcheCourseTitre: "Geh-/Lauf-Wechsel",
     marcheCourseWhy: "Dein Herz verkraftet Dauerlauf bereits, deine Sehnen und Gelenke noch nicht. Der Wechsel bringt denselben aeroben Reiz bei halber Stoßbelastung — genau das senkt das Risiko eines Schienbeinkantensyndroms im zweiten Monat.",
@@ -753,7 +753,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposIndispoWhy: "Tu plan está ajustado a tu disponibilidad real: eso es lo que lo hace sostenible.",
     reposBloqueDetail: "Descanso — bloqueaste este día.",
     reposBloqueWhy: "Sin sesión ese día, como pediste: tu semana se construye con los demás días. Puedes desbloquearlo en el calendario.",
-    reposAbsenceDetail: (m) => ({ ski: "Descanso: estás esquiando.", vacances: "Descanso: estás de vacaciones.", deplacement: "Descanso: estás de viaje.", autre: "Descanso: estás fuera ese día." })[m],
+    reposAbsenceDetail: "Descanso: estás fuera ese día.",
     reposAbsenceWhy: "Ninguna sesión durante tu ausencia, y nada que recuperar: tu entrenador ha previsto la vuelta. Puedes anularla en el calendario.",
     reposEspaceDetail: "Descanso — corriste ayer.",
     reposEspaceWhy: "Durante la vuelta tras una pausa larga, un día sin correr entre dos salidas: el aliento vuelve más rápido que la tolerancia de huesos y tendones a la carga.",
@@ -765,7 +765,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "Tu plan tiene en cuenta el número de sesiones que puedes asumir de verdad.",
 
     veloLongTitre: "Salida larga en bici",
-    veloLongDetail: (e, d, n) => `Calentamiento ${e} min muy suave → ${d} a 2h en FC Z2, ritmo conversacional, cadencia ágil → 10 min de vuelta a la calma. Sin ritmo objetivo: es volumen aeróbico sin impacto.${n}`,
+    veloLongDetail: (e, d, c, n) => `Calentamiento ${e} min muy suave → ${d} en FC Z2, ritmo conversacional, cadencia ágil → ${c} min de vuelta a la calma. Sin ritmo objetivo: es volumen aeróbico sin impacto.${n}`,
     veloLongWhy: "El volumen aeróbico de la semana, sin las exigencias de impacto de la carrera.",
     marcheCourseTitre: "Caminar/correr",
     marcheCourseWhy: "Tu corazón ya aguanta la carrera continua; tus tendones y articulaciones todavía no. Alternar da el mismo trabajo aeróbico dividiendo los impactos, y es lo que limita el riesgo de periostitis del segundo mes.",
@@ -908,7 +908,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposIndispoWhy: "O teu plano está calibrado pela tua disponibilidade real: é isso que o torna sustentável.",
     reposBloqueDetail: "Descanso — bloqueaste este dia.",
     reposBloqueWhy: "Sem sessão nesse dia, como pediste: a tua semana é construída com os outros dias. Podes desbloqueá-lo no calendário.",
-    reposAbsenceDetail: (m) => ({ ski: "Descanso: estás a esquiar.", vacances: "Descanso: estás de férias.", deplacement: "Descanso: estás em viagem.", autre: "Descanso: estás ausente nesse dia." })[m],
+    reposAbsenceDetail: "Descanso: estás ausente nesse dia.",
     reposAbsenceWhy: "Nenhuma sessão durante a tua ausência, e nada a recuperar: o teu treinador preparou o regresso. Podes anulá-la no calendário.",
     reposEspaceDetail: "Descanso — correste ontem.",
     reposEspaceWhy: "Durante a retoma após uma pausa longa, um dia sem correr entre duas saídas: o fôlego volta mais depressa do que a tolerância dos ossos e tendões à carga.",
@@ -920,7 +920,7 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     reposFinalWhy: "O teu plano tem em conta o número de sessões que consegues mesmo assegurar.",
 
     veloLongTitre: "Saída longa de bicicleta",
-    veloLongDetail: (e, d, n) => `Aquecimento ${e} min muito fácil → ${d} a 2h em FC Z2, ritmo conversacional, cadência solta → 10 min de retorno à calma. Sem ritmo alvo: é volume aeróbio sem impacto.${n}`,
+    veloLongDetail: (e, d, c, n) => `Aquecimento ${e} min muito fácil → ${d} em FC Z2, ritmo conversacional, cadência solta → ${c} min de retorno à calma. Sem ritmo alvo: é volume aeróbio sem impacto.${n}`,
     veloLongWhy: "O volume aeróbio da semana, sem as exigências de impacto da corrida.",
     marcheCourseTitre: "Caminhar/correr",
     marcheCourseWhy: "O teu coração já aguenta a corrida contínua; os teus tendões e articulações ainda não. Alternar dá o mesmo trabalho aeróbio dividindo os impactos, e é isso que limita o risco de periostite do segundo mês.",

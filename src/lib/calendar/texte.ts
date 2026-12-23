@@ -33,6 +33,27 @@ export function extractBody(raw: string): string {
   return stripBodyLabel((mid.length ? mid : segs).join(" → "));
 }
 
+/**
+ * Les minutes d'échauffement et de retour au calme ÉCRITES dans la séance (`null` si elle ne les dit pas). L'écran
+ * affichait le réglage du profil : « ≈ 15 min » là où la séance et la montre en demandent 8 (22/12/2026).
+ */
+export function minutesAutour(raw: string): { warm: number | null; cool: number | null } {
+  // Durée COLLÉE au mot, comme la montre la lit : « Échauffement + 6×800 m (récup 2 min) » ne dit pas deux minutes d'échauffement.
+  const lire = (mot: string) => {
+    const m = (raw || "").match(new RegExp(`(?:${mot})\\p{L}*\\s*:?\\s*(\\d{1,2})\\s*min|(\\d{1,2})\\s*min\\s+(?:d['’]|de |of )?(?:${mot})`, "iu"));
+    return m ? Number(m[1] ?? m[2]) : null;
+  };
+  return { warm: lire("échauff|warm[- ]?up|aufwärm|calent|aquec"), cool: lire("retour au calme|cool[- ]?down|auslauf|(?:locker )?ausroll|vuelta a la calma|retorno à calma") };
+}
+
+/**
+ * Une semaine sans séance dont le plan n'est pas encore écrit jusqu'au dimanche : elle n'est pas « libre ». `seances` ne
+ * compte pas les repos ; `dernierJour` : dernier jour posé à partir d'aujourd'hui (`null` sans plan).
+ */
+export function semainePasEcrite(seances: number, dimanche: string, dernierJour: string | null): boolean {
+  return seances === 0 && dernierJour != null && dimanche > dernierJour;
+}
+
 /** Première phrase d'un avertissement — ce qui doit rester lisible sans déplier.
  *  On coupe au premier point SUIVI D'UNE MAJUSCULE : couper au premier point tout court
  *  casserait sur « catégorie Espoir / U23. » ou sur une abréviation. Si aucune coupure
