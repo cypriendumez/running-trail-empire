@@ -199,7 +199,8 @@ async function main() {
   await test("le calendrier annonce la sortie longue posée, pas celle du contexte d'avant la garde", async () => {
     const src = readFileSync("src/lib/ai/autoCoach.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
     const ligne = src.match(/^\s*longRunKm:[^\n]*(?:\n\s*:[^\n]*)*/m)?.[0] ?? "";
-    assert.match(ligne, /kmSortieLonguePosee\(week\)/, `le calendrier ne lit pas la séance posée : ${ligne}`);
+    // Depuis le 23/12/2026, la liste lue est celle des séances POSÉES, jour gelé compris (plus `week`, dont l'« aujourd'hui » est recalculé).
+    assert.match(ligne, /kmSortieLonguePosee\(\(poseesLues \?\? aVenirPosees\)\.map\(/, `le calendrier ne lit pas la séance posée : ${ligne}`);
     // Le scénario du directeur scientifique : 4 km × 7 jours, une sortie facile de 24 km avant-hier, un 5 km dans 40 jours.
     const c = await contexte({ ...CINQ, dans: 40 }, semaines(4, 7, { 2: { ...LONGUE16, distance_km: 24, duration_seconds: 7200 } }));
     const l = longue(c)!;

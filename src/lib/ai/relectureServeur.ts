@@ -4,7 +4,7 @@ import { systemeCoach } from "@/lib/ai/coachContext";
 import { generateContent, budget } from "@/lib/ai/gemini";
 import type { Lang } from "@/lib/i18n/base";
 import {
-  joursARelire, empreinte, inviteRelecture, validerConseils, decisionRelecture,
+  joursARelire, empreinte, inviteRelecture, validerConseils, decisionRelecture, conseilsEncoreValables,
   type EtatRelecture, type JourPlan,
 } from "@/lib/ai/relectureSemaine";
 
@@ -34,7 +34,8 @@ export async function relireSemaine(
     const appelsDuJour = prec && prec.jour === o.from ? prec.appels : 0;
 
     const decision = decisionRelecture(prec, o.from, emp);
-    if (decision === "reutiliser") return prec;
+    const source = `${o.ctx.text}\n${jours.map((d) => `${d.title} ${d.detail} ${d.why}`).join("\n")}`;
+    if (decision === "reutiliser") return prec ? { ...prec, conseils: conseilsEncoreValables(prec.conseils, source) } : prec;
     if (decision === "plafond") return { jour: o.from, empreinte: emp, appels: appelsDuJour, conseils: [] };
 
     const appel = generateContent(
@@ -50,7 +51,6 @@ export async function relireSemaine(
       return { jour: o.from, empreinte: "", appels: appelsDuJour + 1, conseils: [] };
     }
     if (r.usage) console.info("[coach avancé] jetons", JSON.stringify(r.usage));
-    const source = `${o.ctx.text}\n${jours.map((d) => `${d.title} ${d.detail} ${d.why}`).join("\n")}`;
     const motifs: string[] = [];
     const conseils = validerConseils(r.text, jours, o.lang, source, motifs);
     // Un conseil écarté l'est EN SILENCE pour l'athlète — pas pour nous : sans ce journal,

@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import {
-  conseilContredit, inviteRelecture,
+  conseilContredit, conseilsEncoreValables, inviteRelecture,
   joursARelire, empreinte, chiffresInconnus, raccourcir, validerConseils, composerPourquoi,
   appliquerConseils, decisionRelecture, JOURS_MAX, APPELS_MAX_JOUR, LONGUEUR_MAX, ETIQUETTE_IA, type JourPlan,
 } from "../src/lib/ai/relectureSemaine";
@@ -207,6 +207,15 @@ test("22/12/2026 : ni mauvais jour, ni « sous » une allure, ni VFC sans tendan
   assert.equal(validerConseils(brut("Pour cette sortie longue de jeudi, garde ton souffle du début à la fin."), jours, "fr", SOURCE, motifs).length, 0); assert.match(motifs.join(), /mauvais jour/);
   assert.equal(validerConseils(brut("Pour cette sortie longue de vendredi, garde ton souffle du début à la fin."), jours, "fr", SOURCE).length, 1);
   assert.match(inviteRelecture({ systeme: "", contexte: "", jours, lang: "fr" }), /2026-12-25 \(vendredi\)/);
+});
+
+test("23/12/2026 : les conseils mémorisés repassent le filtre à chaque réutilisation", () => {
+  const lisible = "- Tendance VFC (7 j contre les 21 j d'avant) : stable", muette = "- Tendance VFC (7 j contre les 21 j d'avant) : non lisible (3 mesure(s))";
+  // Mémoire : un conseil écrit avant la règle ne se réaffiche pas ; un bon conseil reste.
+  const bon = { date: "2026-12-25", lang: "fr" as const, texte: "Garde ton souffle du début à la fin." };
+  const vieux = [bon, { ...bon, texte: "Comme jeudi, pars doucement." }, { ...bon, texte: "Reste sous 4'50/km." }, { ...bon, texte: "Ta VFC est haute." }, { ...bon, texte: "Ton feu vert le permet." }];
+  assert.deepEqual(conseilsEncoreValables(vieux, muette), [bon]); assert.deepEqual(conseilsEncoreValables(vieux, lisible).map((x) => x.texte), [bon.texte, "Ta VFC est haute."]);
+  assert.match(codeNu("src/lib/ai/relectureServeur.ts"), /if \(decision === "reutiliser"\) return prec \? \{ \.\.\.prec, conseils: conseilsEncoreValables\(prec\.conseils, source\) \} : prec;/);
 });
 
 console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);
