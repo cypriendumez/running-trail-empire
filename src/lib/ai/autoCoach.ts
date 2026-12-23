@@ -722,7 +722,15 @@ export async function autoCoachForUser(
   // On lit l'état PRÉCÉDENT avant de l'écraser : c'est lui qui porte la date du dernier
   // e-mail, ce qui évite une colonne dédiée en base.
   // Le budget est un plafond : ce que le coureur lit est ce que la semaine porte vraiment.
-  const duresPosees = week.filter((d: PlanDay) => d.date >= from && estQualitePrescrite({ sessionType: d.type, tags: d.tags })).length;
+  // Jour 0 gelé : la séance d'aujourd'hui est celle DÉJÀ ÉCRITE au calendrier, hors de `from`. L'oublier faisait dire « pas de
+  // séance de qualité » au-dessus d'une VMA du jour (relecture du 23/12/2026). Illisible : la phrase n'est pas réécrite.
+  let duresPosees = week.filter((d: PlanDay) => d.date >= from && estQualitePrescrite({ sessionType: d.type, tags: d.tags })).length;
+  if (dayZeroFrozen) {
+    const { data: duJour, error: eDuJour } = await admin.from("notifications").select("data")
+      .eq("user_id", userId).eq("type", "coach_session").eq("data->>date", today);
+    if (eDuJour) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séance du jour illisible, phrase du coach laissée telle quelle : ${eDuJour.code ?? "?"} ${causeStable(eDuJour.message)}` });
+    duresPosees = eDuJour ? Infinity : duresPosees + ((duJour ?? []) as { data?: Parameters<typeof estQualitePrescrite>[0] }[]).filter((l) => estQualitePrescrite(l.data)).length;
+  }
   const { data: prevState, error: ePrevState } = await admin.from("notifications").select("id, data")
     .eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle();
   if (ePrevState) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `État précédent illisible, alertes du coach remises : ${ePrevState.code ?? "?"} ${causeStable(ePrevState)}` });

@@ -448,6 +448,20 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
     assert.equal(semainePasEcrite(2, "2027-04-04", "2027-03-29"), false); assert.equal(semainePasEcrite(0, "2027-04-04", null), false);
   });
 
+  await test("journée gelée : la séance dure affichée aujourd'hui n'est pas niée par la phrase du coach", async () => {
+    // Relecture du 23/12/2026 : du vélo ce matin gèle le jour, la VMA d'aujourd'hui reste au calendrier, départ demain.
+    const joue = async (type: string) => {
+      const t: Record<string, Ligne[]> = { profiles: [{ ...PROFIL, created_at: `${J(-3)}T08:00:00Z` }], sleep_data: nuits, hrv_data: [], performance_baselines: [{ user_id: "u", vma_kmh: 17, tested_at: J(-20) }],
+        notifications: [objectif(40), ...absence(1, 8), { user_id: "u", type: "coach_session", title: type, body: "x", read: true, data: { date: JOUR, sessionType: type, tags: [] } }],
+        workouts: [{ ...seances[0], id: "velo", date: JOUR, type: "cycling", sport: "cycling", distance_km: 12, duration_seconds: 1800, avg_hr: 105, tss: 10 }, ...seances.filter((x) => x.date <= J(-1))] };
+      const r = await autoCoachForUser(base(t), { userId: "u", notify: false } as never); assert.ok(r.processed, r.reason);
+      const etat = t.notifications.find((x) => x.type === "auto_coach_state")!.data as { lastSession?: { effect?: string }; dayZeroFrozen?: boolean };
+      assert.equal(etat.dayZeroFrozen, true); return String(etat.lastSession?.effect);
+    };
+    assert.match(await joue("Endurance"), /→ pas de séance de qualité dans les 7 jours/, "témoin : aucune séance dure, ni aujourd'hui ni ensuite");
+    assert.doesNotMatch(await joue("VMA"), /pas de séance de qualité/);
+  });
+
   console.log(`\nabsences : ${passed} réussis, ${fails.length} échoués`);
   if (fails.length) process.exit(1);
 })();
