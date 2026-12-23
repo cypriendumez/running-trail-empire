@@ -126,7 +126,7 @@ export const MOTIFS_VITESSE: ReadonlySet<NatureAllegement> = new Set(["intensite
 
 /**
  * Les natures qui raccourcissent la sortie longue.
- * ⚠️ PAS « regularite » (24/12/2026) : 4 à 7 séances vues en quatre semaines limitent les séances dures à une, ce n'est pas une
+ * ⚠️ PAS « regularite » (23/12/2026) : 4 à 7 séances vues en quatre semaines limitent les séances dures à une, ce n'est pas une
  * fatigue. Un coureur à deux sorties par semaine y est en permanence : sa sortie longue perdait 15 % chaque semaine (13 km, 11, 9).
  */
 export function coupeSortieLongue(natures: readonly NatureAllegement[]): NatureAllegement[] {

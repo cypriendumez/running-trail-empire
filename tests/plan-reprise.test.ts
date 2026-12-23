@@ -816,7 +816,7 @@ async function main() {
     // Contre-poids : le même coureur sans arrêt a une séance dure au plan — sinon « aucune séance dure » ne prouve rien.
     const sansArret = await contexte({ seances: sansGps(1, 80) });
     assert.equal(sansArret.weekPlan.repriseArret, undefined, "précondition : une reprise est vue chez un coureur sans GPS qui n'a pas arrêté");
-    // Au BUDGET, plus au plan (24/12/2026) : à trois sorties et plus, une semaine de 17 km garde un footing plutôt que sa séance dure.
+    // Au BUDGET, plus au plan (23/12/2026) : à trois sorties et plus, une semaine de 17 km garde un footing plutôt que sa séance dure.
     assert.ok(sansArret.weekPlan.qBudget >= 1, "précondition : le coureur sans GPS n'a aucune séance dure au budget hors reprise, le test ne prouverait rien");
     for (const [nom, ctx] of [["distance inconnue", inconnue], ["montre sans GPS", sansDistance]] as const) {
       assert.equal(ctx.weekPlan.repriseArret, "sans-qualite", `${nom} : précondition, l'arrêt n'est pas vu`);

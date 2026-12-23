@@ -928,7 +928,7 @@ async function profilChaotique() {
     // Un seuil manqué avant-hier, une VMA il y a 5 jours (variante : un trou de 5 jours sans courir).
     // Précondition : sur au moins un départ, le plan SANS ces prescriptions pose une qualité que le
     // plan AVEC elles doit retirer — sinon le test passerait sur un plan qui n'en pose jamais.
-    // Troisième variante (24/12/2026) : des sorties de 14 km, une semaine assez grosse pour DEUX séances dures. Là, une séance est
+    // Troisième variante (23/12/2026) : des sorties de 14 km, une semaine assez grosse pour DEUX séances dures. Là, une séance est
     // vraiment retirée, pas seulement repoussée.
     let retiree = 0, vus = 0, enMoins = 0;
     for (const jour of HORLOGES) for (const [trou, km] of [[0, 9], [5, 9], [0, 14]]) {

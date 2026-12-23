@@ -75,7 +75,7 @@ export function joursDeCourse(o: { dispo: readonly number[]; rates?: readonly nu
     return courir;
   };
   let longue = prevue, courir = choisis(prevue, false) ?? [prevue];
-  // UN JOUR POUR LA SÉANCE DURE (relecture du 24/12/2026). Samedi, dimanche, lundi : la sortie longue du dimanche touchait ses
+  // UN JOUR POUR LA SÉANCE DURE (relecture du 23/12/2026). Samedi, dimanche, lundi : la sortie longue du dimanche touchait ses
   // deux autres jours, et la séance dure n'avait plus de place, douze semaines sur douze, à 35 comme à 60 km. À partir de trois
   // sorties, on garde donc un jour qui n'est ni la veille ni le lendemain de la sortie longue : d'abord en changeant un jour de
   // footing, sinon en changeant le jour de la sortie longue (samedi, dimanche, puis le plus tard dans la semaine).

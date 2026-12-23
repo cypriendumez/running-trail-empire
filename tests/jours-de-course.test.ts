@@ -68,8 +68,8 @@ conclure(async () => {
 
   await test("peu de jours libres, dont le lendemain de la sortie longue : ce jour-là n'est jamais une séance dure", async () => {
     let longues = 0, dures = 0;
-    // Troisième profil (relecture du 24/12/2026) : petit volume, la sortie longue (7 km) est plus courte que la séance dure (9 km).
-    // Quatrième profil (relecture du 24/12/2026) : samedi, dimanche, lundi. La sortie longue y passe au samedi.
+    // Troisième profil (relecture du 23/12/2026) : petit volume, la sortie longue (7 km) est plus courte que la séance dure (9 km).
+    // Quatrième profil (relecture du 23/12/2026) : samedi, dimanche, lundi. La sortie longue y passe au samedi.
     for (const semaine of [[14, 9, 0, 9, 0, 0, 0], [14, 9, 0, 0, 0, 9, 8], [7, 6, 0, 6, 0, 6, 0], [14, 10, 0, 0, 0, 0, 11]]) {
       const libres = [0, 1, 2, 3, 4, 5, 6].filter((d) => semaine[d]), prescrit: L[] = [];
       const debut = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 3)!, courus: L[] = [];
@@ -88,7 +88,7 @@ conclure(async () => {
   });
 
   await test("à partir de trois sorties, un jour reste pour la séance dure : ni la veille ni le lendemain de la sortie longue", async () => {
-    // Relecture du 24/12/2026 : samedi, dimanche, lundi. La sortie longue du dimanche touchait les deux autres jours, et le coureur
+    // Relecture du 23/12/2026 : samedi, dimanche, lundi. La sortie longue du dimanche touchait les deux autres jours, et le coureur
     // n'avait plus aucune séance dure, douze semaines sur douze, à 35 comme à 60 km (une par semaine avant ce changement).
     const place = (r: { courir: number[]; longue: number | null }) => r.courir.some((d) => d !== r.longue && d !== (r.longue! + 1) % 7 && d !== (r.longue! + 6) % 7);
     const seuls = joursDeCourse({ dispo: [6, 0, 1], sorties: 3, courus: [], aujourdhui: J(0) });
@@ -116,7 +116,7 @@ conclure(async () => {
   });
 
   await test("petit volume, quatre à six sorties : la semaine courue ne dépasse pas l'habitude de plus d'un quart", async () => {
-    // Visa du 24/12/2026 : 26 km en cinq sorties (8, 5, 5, 4, 4) donnaient 39 km dès la première semaine, 27 km en six sorties en
+    // Visa du 23/12/2026 : 26 km en cinq sorties (8, 5, 5, 4, 4) donnaient 39 km dès la première semaine, 27 km en six sorties en
     // donnaient 50. Seuil couru le mardi, le plan du mercredi en posait un deuxième le vendredi, et le footing retiré le lundi
     // revenait le samedi. La séance dure compte ici pour son vrai coût, 10 km (20 min, 18 min au seuil, 10 min), pas 9.
     const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!;
@@ -143,7 +143,7 @@ conclure(async () => {
   });
 
   await test("trois sorties et un petit volume : la première séance dure cède aussi sa place au footing", async () => {
-    // Visa du 24/12/2026 : 20 km en trois sorties, plan suivi à 100 %, donnaient une séance dure et la sortie longue onze semaines sur
+    // Visa du 23/12/2026 : 20 km en trois sorties, plan suivi à 100 %, donnaient une séance dure et la sortie longue onze semaines sur
     // douze. Et après quatre jours bloqués une seule fois, un coureur à 32 km restait à 13-15 km.
     const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!;
     const bloques = [10, 11, 12, 13].map((d) => ({ user_id: "u", type: "jour_bloque", data: { date: J(lundi + d) } }));
@@ -164,7 +164,7 @@ conclure(async () => {
       const r = await rejoue(n, n, 28, 0, () => true, { course, courseKm: 10 }), avant = r.faits.filter((f) => f.j >= course - 10 && f.j < course - 3);
       assert.equal(new Set(avant.map((f) => f.j)).size, n, `${n} sorties : ${r.faits.map((f) => `J${f.j - course} ${f.type}`).join(", ")}`);
     }
-    // Marathon le samedi, trois sorties (visa du 24/12/2026) : une seule sortie la semaine d'avant, puis huit jours sans courir. Et le
+    // Marathon le samedi, trois sorties (visa du 23/12/2026) : une seule sortie la semaine d'avant, puis huit jours sans courir. Et le
     // lendemain de la course est un repos : le dimanche, jour de course habituel, portait une sortie dans le plan rebâti ce matin-là.
     const samedi = [21, 22, 23, 24, 25, 26, 27].find((j) => wd(j) === 6)!;
     for (const n of [3, 4]) {
@@ -176,7 +176,7 @@ conclure(async () => {
   });
 
   await test("samedi, dimanche, lundi et une course : jamais deux sorties longues deux jours de suite", async () => {
-    // Visa du 24/12/2026 : la sortie longue de ce coureur est le samedi. Le samedi d'avant la course n'en porte pas (veille ou
+    // Visa du 23/12/2026 : la sortie longue de ce coureur est le samedi. Le samedi d'avant la course n'en porte pas (veille ou
     // avant-veille), et le plan du dimanche en reposait une au lendemain de celle du samedi : 14 + 14 km à J-8 et J-7.
     const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!;
     for (const [nom, semaine, jour, km] of [["10 km un dimanche", [14, 10, 0, 0, 0, 0, 11], 27, 10], ["semi un dimanche, 60 km par semaine", [24, 18, 0, 0, 0, 0, 18], 27, 21],
@@ -198,7 +198,7 @@ conclure(async () => {
   });
 
   await test("le footing raccourci au lendemain de la sortie longue : ni deux sorties dans la journée, ni en semaine de course", async () => {
-    // Relecture du 24/12/2026. Le plafond posé pour le cas ci-dessus jouait partout où la semaine n'a pas de sortie longue : en
+    // Relecture du 23/12/2026. Le plafond posé pour le cas ci-dessus jouait partout où la semaine n'a pas de sortie longue : en
     // semaine de course, le footing du lundi passait de 10 à 5 km ; et le footing raccourci recevait « scinde en DEUX sorties ».
     const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!, course = (j: number): L => ({ user_id: "u", type: "race_objective", created_at: `${J(-1)}T05:00:00Z`, data: { race: "Course", raceDate: J(j), distanceKm: 10 } });
     const matin = async (semaine: number[], j: number, regle: number, jours: number[] | undefined, notifications: L[]) => {
