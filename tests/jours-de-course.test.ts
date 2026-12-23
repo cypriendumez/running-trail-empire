@@ -197,6 +197,28 @@ conclure(async () => {
     }
   });
 
+  await test("le footing raccourci au lendemain de la sortie longue : ni deux sorties dans la journée, ni en semaine de course", async () => {
+    // Relecture du 24/12/2026. Le plafond posé pour le cas ci-dessus jouait partout où la semaine n'a pas de sortie longue : en
+    // semaine de course, le footing du lundi passait de 10 à 5 km ; et le footing raccourci recevait « scinde en DEUX sorties ».
+    const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!, course = (j: number): L => ({ user_id: "u", type: "race_objective", created_at: `${J(-1)}T05:00:00Z`, data: { race: "Course", raceDate: J(j), distanceKm: 10 } });
+    const matin = async (semaine: number[], j: number, regle: number, jours: number[] | undefined, notifications: L[]) => {
+      const courses: L[] = []; for (let d = -84; d < j; d++) if (semaine[wd(d)]) courses.push(sortie(d, semaine[wd(d)]));
+      horloge(Vraie.parse(`${J(j)}T06:00:00Z`));
+      const ctx = await contexte(courses, regle, { j, jours, notifications });
+      return { ctx: ctx!, s: buildWeekPlan(ctx!, new Date(`${J(j)}T12:00:00Z`)).find((d) => d.date === J(j) && COURSE.test(d.type)) };
+    };
+    const km = (s: { tags?: string[] } | undefined) => Number((s?.tags ?? []).find((t) => / km$/.test(t))?.replace(",", ".").replace(" km", ""));
+    // Samedi, dimanche, lundi, 25 km : dimanche matin, 11 km courus la veille, lundi bloqué, course le dimanche suivant.
+    const a = await matin([8, 6, 0, 0, 0, 0, 11], lundi + 20, 3, [6, 0, 1], [{ user_id: "u", type: "jour_bloque", data: { date: J(lundi + 21) } }, course(lundi + 27)]);
+    assert.ok(a.ctx.weekPlan.longueHier && a.s?.type === "Endurance", `précondition : un footing au lendemain de la sortie longue (${a.s?.type})`);
+    assert.ok(km(a.s) < 11, `${km(a.s)} km de footing au lendemain d'une sortie longue de 11 km`);
+    assert.ok(!/DEUX sorties/.test(JSON.stringify(a.s)), `le footing du lendemain de la sortie longue demande deux sorties : ${JSON.stringify(a.s).slice(0, 300)}`);
+    // Six sorties, 49 km : lundi de la semaine de course, 18 km courus la veille. Le footing garde ses 10 km.
+    const b = await matin([18, 6, 6, 6, 0, 6, 7], lundi + 21, 6, undefined, [course(lundi + 27)]);
+    assert.ok(b.ctx.weekPlan.longueHier && b.s?.type === "Endurance", `précondition : un footing le lundi de la semaine de course (${b.s?.type}, ${b.ctx.weekPlan.longueHier})`);
+    assert.ok(km(b.s) >= 8, `semaine de course : ${km(b.s)} km de footing le lundi, pour 49 km par semaine`);
+  });
+
   await test("samedi et dimanche bloqués : la sortie longue est courue le vendredi", async () => {
     const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!, notifs = [12, 13].map((k) => ({ user_id: "u", type: "jour_bloque", data: { date: J(lundi + k) } }));
     for (const [semaine, regle] of [[[14, 0, 9, 0, 9, 0, 0], 3], [[14, 0, 9, 9, 0, 9, 9], 5]] as const) {

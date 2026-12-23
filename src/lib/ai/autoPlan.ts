@@ -756,6 +756,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     : ((courir ? [0, 1, 2, 3, 4, 5, 6].find((i) => dates[i].getDay() === ctx.availability.longue && canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i)) : undefined)
       ?? weekend.find((x) => x.day === 0)?.i ?? weekend[0]?.i
       ?? [6, 5, 4, 3, 2, 1, 0].find((i) => canRun(i) && !(dayZeroDropped && i === 0) && !lendemainInterdit(i) && !apresLongue(i)) ?? -1);
+  /** La sortie longue serait tombée aujourd'hui, et seule celle d'hier l'en écarte : le footing qui la remplace reste sous elle. */
+  const longueEcartee = longIdx < 0 && raceIdx < 0 && longRunKm >= 4 && !(courir && ctx.availability.longue == null) && apresLongue(0) && canRun(0) && !dayZeroDropped && !lendemainInterdit(0);
   // Après J+2, le sommeil et la VFC d'aujourd'hui ne la raccourcissent pas (coachContext, `longueLoin`).
   const loin = longIdx > 2 ? ctx.volume.longueLoin : undefined;
   if (loin) longRunKm = loin.km;
@@ -1150,8 +1152,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // 3 sorties par semaine — 16 km de « footing » contre 13 km de sortie longue.
   // Sur la sortie longue d'AVANT son allongement (lib/coach/sortieLongueCourte) : l'allongement ne fait grossir aucun footing.
   const easyCapAvantSaut = Math.min(raceIdx >= 0 ? 10 : 18, longIdx >= 0 ? Math.max(4, Math.min(longRunKm, avantAllongement ?? Infinity) * PART_FOOTING_DE_LA_LONGUE, borneDecide ? Math.min(longRunKm - 1, longueSansSaut * PART_FOOTING_DE_LA_LONGUE) : 0)
-    // Sortie longue courue hier et aucune autre dans ces sept jours : le footing reste sous elle aussi (15 km puis 18 km de « footing »).
-    : ctx.weekPlan.longueHier && longRunKm >= 4 ? Math.max(4, longRunKm * PART_FOOTING_DE_LA_LONGUE) : 18,
+    // Sortie longue écartée d'aujourd'hui parce qu'elle date d'hier : le footing reste sous elle aussi (15 km, puis 18 km de
+    // « footing »). Ce cas seulement : en semaine de course, `longRunKm` n'est pas une sortie longue et le plafond est déjà de 10 km.
+    : longueEcartee ? Math.max(4, longRunKm * PART_FOOTING_DE_LA_LONGUE) : 18,
     // La durée maximale du kinésithérapeute vaut pour CHAQUE sortie, footing compris.
     ctx.consignes?.kmMax ?? Infinity);
   // Aucun footing au-dessus de la borne de `sautSortie` non plus, dans une semaine sans sortie longue par exemple. Elle
@@ -1167,7 +1170,8 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
   // deux sorties » à un coureur à qui la reprise demande justement de courir moins.
   // Ni quand la borne de `sautSortie` retient la sortie longue : elle ne fait pas courir deux fois par jour.
   // Ni sous 8 km : deux moitiés de moins de 4 km ne sont pas deux séances (compte sans historique, 23/12/2026).
-  const doubles = easyKm >= 8 && rawEasy > Math.min(easyCapAvantSaut, footingMax ?? Infinity) && !(retireSaut > 0) && raceIdx < 0 && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
+  // Ni au lendemain de la sortie longue, quand ce plafond-là raccourcit le footing : on ne court pas deux fois ce jour-là.
+  const doubles = easyKm >= 8 && rawEasy > Math.min(easyCapAvantSaut, footingMax ?? Infinity) && !(retireSaut > 0) && raceIdx < 0 && !longueEcartee && !ctx.recuperation && !ctx.consignes && !ctx.aptitude?.attente && !ctx.weekPlan.footingExige;
   // ⚠️ TOUS les créneaux recevaient EXACTEMENT la même séance : même titre, même
   // distance, même texte. Trois footings de suite étaient donc trois fois le même
   // footing — l'athlète l'a signalé, et il avait raison. On fait varier la distance
