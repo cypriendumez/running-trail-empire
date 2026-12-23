@@ -268,6 +268,8 @@ export type AthleteContext = {
     qualiteDes?: number;
     /** La plus longue sortie de ses sept derniers jours date d'hier : rien de dur aujourd'hui. */
     longueHier?: true;
+    /** Ce qu'il a déjà couru depuis lundi, aujourd'hui exclu : une semaine pleine ne reçoit pas une sortie de plus. Absent sans sortie. */
+    depuisLundi?: { sorties: number; km: number };
     /** Rang du retour d'une absence à venir après lequel aucune séance dure ne se pose (`perdusSansSortieDepuis`). */
     qualiteAvant?: number;
     /** Reprise après un arrêt en cours (`lib/coach/repriseArret`), absent hors reprise. Tant
@@ -3482,6 +3484,10 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   const kmLe = (d: string) => Math.max(0, ...courses.filter((w) => jourDe(w) === d).map((w) => w.distance_km ?? 0));
   const longuePoseeHier = coachSessions.some((c) => String(c.date).slice(0, 10) === veille && /^sortie longue$/i.test(String(c.sessionType ?? "")));
   const longueHier = kmLe(veille) >= 1 + Math.max(1, ...[2, 3, 4, 5, 6, 7].map((n) => kmLe(decaleJour(todayStr, -n)))) || (longuePoseeHier && kmLe(veille) > 0);
+  // LES KILOMÈTRES DÉJÀ COURUS DEPUIS LUNDI, aujourd'hui exclu (24/12/2026) : le plan rebâti en milieu de semaine les oubliait.
+  const lundiCivil = decaleJour(todayStr, -((new Date(`${todayStr}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const cetteSemaine = courses.filter((w) => jourDe(w) >= lundiCivil && jourDe(w) < todayStr);
+  const depuisLundi = { sorties: new Set(cetteSemaine.map(jourDe)).size, km: Math.round(cetteSemaine.reduce((t, w) => t + (w.distance_km ?? 0), 0) * 10) / 10 };
   const couruAujourdhui = joursArret.some((j) => String(j).slice(0, 10) === todayStr);
   const espacer = repriseIntensite != null && repriseIntensite.arretJours > ARRET_MAX_JOURS
     ? { hier: couruHier, aujourdhui: couruAujourdhui } : null;
@@ -4054,6 +4060,7 @@ ${catalog}`;
       reprise: repriseCetteSemaine && qBudget > 0,
       ...(qualiteAvant != null ? { qualiteAvant } : {}),
       ...(longueHier ? { longueHier: true as const } : {}),
+      ...(depuisLundi.sorties > 0 ? { depuisLundi } : {}),
       qualiteDes: footingsSeuls ? 7 : Math.max(repriseCetteSemaine ? joursAvantReprise : 0, qualiteReprise?.des ?? 0),
       // ⚠️ Le budget ne suffit pas (double relecture du 17/11/2026) : la sortie longue « épicée »
       // et les footings variés ne le lisent pas. Le plan reçoit donc l'état de la reprise.

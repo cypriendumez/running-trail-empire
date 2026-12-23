@@ -115,6 +115,24 @@ conclure(async () => {
     }
   });
 
+  await test("petit volume, quatre à six sorties : la semaine courue ne dépasse pas l'habitude de plus d'un quart", async () => {
+    // Visa du 24/12/2026 : 26 km en cinq sorties (8, 5, 5, 4, 4) donnaient 39 km dès la première semaine, 27 km en six sorties en
+    // donnaient 50. Seuil couru le mardi, le plan du mercredi en posait un deuxième le vendredi, et le footing retiré le lundi
+    // revenait le samedi. La séance dure compte ici pour son vrai coût, 10 km (20 min, 18 min au seuil, 10 min), pas 9.
+    const lundi = [0, 1, 2, 3, 4, 5, 6].find((j) => wd(j) === 1)!;
+    for (const [regle, semaine] of [[4, [6, 0, 5, 0, 4, 0, 5]], [5, [6, 0, 4, 4, 0, 4, 4]], [5, [8, 0, 5, 5, 0, 4, 4]], [6, [7, 0, 4, 4, 4, 4, 4]]] as const) {
+      const r = await rejoue(3, regle, 84, lundi, () => true, { semaine: [...semaine], fait: (_, type, km) => (DURE.test(type) ? 10 : km) });
+      const nom = `${regle} sorties, ${Math.round(r.avantKm)} km`, suite = `(${r.km.join(" ")} ; sorties ${r.sorties.join("")} ; dures ${r.dures.join("")})`;
+      assert.ok(r.km[0] <= 1.25 * r.avantKm, `${nom} : première semaine à ${r.km[0]} km ${suite}`);
+      assert.ok(r.dures[0] <= 1, `${nom} : ${r.dures[0]} séances dures la première semaine ${suite}`);
+      r.km.forEach((km, k) => assert.ok(km <= 1.4 * r.avantKm, `${nom}, semaine ${k + 1} : ${km} km ${suite}`));
+      assert.ok(fin(r) <= 1.3 * r.avantKm && fin(r) >= 0.75 * r.avantKm, `${nom} : les quatre dernières semaines à ${Math.round(fin(r))} km ${suite}`);
+      assert.ok(r.sorties.every((n) => n <= regle), `${nom} : plus de sorties que réglé ${suite}`);
+      // Sans séance dure dans la semaine, la borne ne prouverait rien.
+      assert.ok(r.dures.filter((n) => n >= 1).length >= 8, `précondition, ${nom} : trop peu de séances dures ${suite}`);
+    }
+  });
+
   await test("plan suivi à 85 ou 90 %, ou plus de sorties réglées que courues : jamais une semaine sans un footing", async () => {
     // Visa du 23/12/2026 : VMA mardi, seuil jeudi, sortie longue dimanche, et rien d'autre, quatre semaines de suite.
     const QUATRE = [14, 0, 9, 0, 9, 0, 9], CINQ = [14, 0, 9, 9, 0, 9, 9], TROIS = [14, 0, 9, 0, 9, 0, 0];
