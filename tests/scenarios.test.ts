@@ -128,7 +128,12 @@ for (const { name, ctx } of scenarios) {
   const qCount = new Set(p.filter((d) => HARD.test(d.type)).map((d) => d.date)).size;
   if (qCount > ctx.weekPlan.qBudget) fail("plus de qualité que le budget", `${name} → ${qCount} > ${ctx.weekPlan.qBudget}`);
   // Une qualité disponible ne doit pas s'évaporer sans raison.
-  if (ctx.weekPlan.qBudget > 0 && qCount === 0 && ctx.availability.daysPerWeek >= 4 && (ctx.daysToRace == null || ctx.daysToRace > 3)) {
+  // SAUF UNE PETITE SEMAINE QUI GARDE SES FOOTINGS (24/12/2026) : à 18 km visés, la séance dure et la sortie longue ne laissaient aucun
+  // footing, quel que soit le nombre de jours libres. Le footing passe d'abord : la séance dure peut manquer si au moins deux footings
+  // la remplacent, et seulement sous 30 km visés. Au-dessus, la règle d'origine tient entière.
+  const footings = new Set(p.filter((d) => /Endurance|Récup/.test(d.type)).map((d) => d.date)).size;
+  const petiteSemaine = ctx.volume.targetKm < 30 && footings >= 2;
+  if (ctx.weekPlan.qBudget > 0 && qCount === 0 && !petiteSemaine && ctx.availability.daysPerWeek >= 4 && (ctx.daysToRace == null || ctx.daysToRace > 3)) {
     fail("qualité perdue alors que le budget l'autorisait", name);
   }
   // Jour de course : rien de dur à moins de 2 jours.
