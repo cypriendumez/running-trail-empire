@@ -444,7 +444,7 @@ test("sur ORDINATEUR (souris), Enregistrer prépare la séance : ni carte, ni «
   assert.match(gr, /onClick=\{sendToWatch\}[\s\S]{0,400}className=\{ordinateur\s*\? "[^"]*bg-white[^"]*text-emerald-700/, "sur ordinateur, l'envoi à la montre n'est pas le bouton principal");
   // Cyprien, 29/11 : « Tes séances du coach » ne sert qu'au téléphone (les lancer sans montre). Sur
   // ordinateur, la chaîne du coach les pousse déjà sur la montre : le bloc disparaît (rendu + CSS).
-  assert.match(gr, /\{ordinateur !== true && coachSessions\.length > 0 && \(\s*<div className=\{`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 \$\{CACHE_SUR_ORDINATEUR\}`\}>/, "« Tes séances du coach » reste affiché sur ordinateur");
+  assert.match(gr, /\{ordinateur !== true && !sensation && coachSessions\.length > 0 && \(\s*<div className=\{`mb-5 rounded-2xl border border-emerald-200 bg-white p-5 \$\{CACHE_SUR_ORDINATEUR\}`\}>/, "« Tes séances du coach » reste affiché sur ordinateur");
   // Cyprien, 29/11 : « Libre » n'a plus d'action sur ordinateur (rien à envoyer, pas de Démarrer) → masqué,
   // dès le rendu serveur (classe) ; et une souris branchée en plein réglage libre ramène à l'objectif.
   assert.match(gr, /\{ordinateur !== true && profilSport\.objectif && \(\s*<div className=\{`mb-4 flex flex-wrap items-center gap-3 \$\{CACHE_SUR_ORDINATEUR\}`\}>\s*<div className="flex gap-1 rounded-2xl bg-zinc-100 p-1">\s*\{\(\[\[false, d\["md\.objectif"\]\], \[true, d\["md\.libre"\]\]\]/, "le choix « Libre » reste proposé sur ordinateur");

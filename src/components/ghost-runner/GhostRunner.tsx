@@ -22,7 +22,7 @@ import { ZONES_FC, cibleGuidee, ecartCible, footingsComptes } from "@/lib/coach/
 import type { ReferencesFc } from "@/lib/coach/fcCible";
 import { GX, GUIDE, GUIDE_TIP, SPEECH_LANG, fillG } from "./ghostI18n";
 import { messageLecture } from "@/lib/watch/intervals";
-import { useOrdinateur, CACHE_SUR_ORDINATEUR } from "@/lib/appareil/ordinateur";
+import { useOrdinateur, CACHE_SUR_ORDINATEUR, SEUL_SUR_ORDINATEUR } from "@/lib/appareil/ordinateur";
 import { jourCivil } from "@/lib/time/fuseau";
 import { useFuseau } from "@/lib/time/FuseauProvider";
 import dynamic from "next/dynamic";
@@ -293,7 +293,8 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
   const sport: SportEnregistre = ordinateur === true ? "course" : sportVoulu;
   // ⚠️ À LA SENSATION : comme un sport sans objectif (« on part, on mesure »). Ses allures viendraient d'une VMA
   // d'avant, sa FC est faussée : le plan n'en donne pas, cet écran non plus (23/12/2026).
-  const profilSport = sensation ? { ...PROFILS_SPORT[sport], objectif: false } : PROFILS_SPORT[sport];
+  const profilBase = PROFILS_SPORT[sport];
+  const profilSport = sensation ? { ...profilBase, objectif: false } : profilBase;
   /** Figé au départ, comme `libreRef`. */
   const sportRef = useRef<SportEnregistre>("course");
   const choisirSport = (s: SportEnregistre) => {
@@ -2165,7 +2166,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
             {/* Ce que fait l'écran, dit d'abord (06/12/2026) : on arrivait au milieu de chiffres. */}
             <div className="mb-4">
               <h1 className="text-xl font-semibold text-zinc-900">{d["pg.titre"]}</h1>
-              <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? d[ordinateur === true ? "sensation.ordi" : "sensation.sans"] : profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>
+              <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? <><span className={CACHE_SUR_ORDINATEUR}>{d["sensation.sans"]}</span><span className={SEUL_SUR_ORDINATEUR}>{d["sensation.ordi"]}</span></> : profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>
             </div>
 
             {/* Choix de la cible : allure ou fréquence cardiaque */}

@@ -49,7 +49,13 @@ test("la page lit la règle sur le profil et la donne à l'écran", () => {
 
 test("l'écran : un coureur à la sensation part comme un sport sans objectif", () => {
   const g = code("src/components/ghost-runner/GhostRunner.tsx");
-  assert.match(g, /const profilSport = sensation \? \{ \.\.\.PROFILS_SPORT\[sport\], objectif: false \} : PROFILS_SPORT\[sport\];/, "l'écran redonne un objectif à un coureur à la sensation");
+  assert.match(g, /const profilBase = PROFILS_SPORT\[sport\];\s*const profilSport = sensation \? \{ \.\.\.profilBase, objectif: false \} : profilBase;/, "l'écran redonne un objectif à un coureur à la sensation");
+  // Avant le départ : le bandeau ne montre que le nom du sport, les chiffres de la carte aucune cible, le bouton rond
+  // aucun choix allure / FC, la voix aucune consigne. Sans ces portes, 6:00/km et un temps réapparaissent.
+  assert.match(g, /\{!profilSport\.objectif \? \(\s*<div className="whitespace-nowrap text-2xl font-semibold">\{d\[`sport\.\$\{sport\}`\]\}<\/div>\s*\) : libre \? \(/, "le bandeau vert remontre une cible");
+  assert.match(g, /const chiffresCarte: [^=]+=\s*phase === "setup" && !profilSport\.objectif\s*\? \[/, "les chiffres de la carte remontrent une cible avant le départ");
+  assert.match(g, /\{!profilSport\.objectif \? <span className="w-24" aria-hidden \/> : <ActionCarte label=\{targetMode === "hr"/, "le choix allure / FC est revenu sur la carte");
+  assert.match(g, /speak\(!profilSport\.objectif \? d\["sp\.startSport"\] : libre \?/, "la voix du départ annonce une cible");
   // Tout ce qui porte une allure, une zone ou l'envoi dépend de `profilSport.objectif` : ces portes tiennent la règle.
   assert.match(g, /const targetMode = profilSport\.objectif \? cibleVoulue : "pace";/);
   assert.match(g, /const libre = libreVoulu \|\| !profilSport\.objectif;/);
@@ -62,7 +68,9 @@ test("l'écran : un coureur à la sensation part comme un sport sans objectif", 
   assert.match(g, /const applyCoachSession = \(s: CoachSess\) => \{\s*if \(sensation\) return;/);
   assert.match(g, /\{ordinateur !== true && !sensation && coachSessions\.length > 0 && \(/);
   // Trois phrases : profil illisible, ordinateur (aucun bouton « Démarrer » n'y existe), téléphone.
-  assert.match(g, /\{sensation === "inconnu" \? d\["sensation\.inconnu"\] : sensation \? d\[ordinateur === true \? "sensation\.ordi" : "sensation\.sans"\] : profilSport\.objectif \? d\["pg\.sous"\] : d\["sport\.sans"\]\}/);
+  // Téléphone et ordinateur par le CSS, dès le rendu serveur : la phrase du téléphone ne s'affiche pas un instant sur ordinateur.
+  assert.match(g, /\{sensation === "inconnu" \? d\["sensation\.inconnu"\] : sensation \? <><span className=\{CACHE_SUR_ORDINATEUR\}>\{d\["sensation\.sans"\]\}<\/span><span className=\{SEUL_SUR_ORDINATEUR\}>\{d\["sensation\.ordi"\]\}<\/span><\/> : profilSport\.objectif \? d\["pg\.sous"\] : d\["sport\.sans"\]\}/);
+  assert.match(code("src/lib/appareil/ordinateur.ts"), /export const SEUL_SUR_ORDINATEUR = "hidden \[@media\(hover:hover\)_and_\(pointer:fine\)\]:inline";/);
   // Le mode d'emploi de la montre dit de régler une allure et de l'envoyer : pas pour ce coureur.
   const guide = g.indexOf('{d["acc.title"]}'), porteGuide = g.lastIndexOf("{!sensation && <div", guide);
   assert.ok(guide > 0 && porteGuide > 0 && guide - porteGuide < 700, "le mode d'emploi de la montre est revenu pour un coureur à la sensation");
