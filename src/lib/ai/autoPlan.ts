@@ -177,13 +177,13 @@ function buildWeekPlanBrut(ctx: AthleteContext, today: Date): PlanDay[] {
   const depart = ctx.avantDepart;
   if (depart) {
     const avant = buildWeekPlanBrut(depart.avant, today).filter((d) => d.date < depart.du);
-    const dure = avant.some((d) => QUALITES.has(d.type)), { apres } = depart, { days, longue } = apres.availability;
+    const dure = avant.some((d) => QUALITES.has(d.type) || d.type === "Course"), { apres } = depart, { days, longue } = apres.availability;
     // Parti demain pour cinq jours, il rentre dans les sept jours. Le retour se bâtit sur SES jours : posées aussi avant le départ, ses
-    // séances y étaient jetées et il ne restait aucune course au retour. Après une séance dure la veille du départ, il est facile.
+    // séances y étaient jetées et il ne restait aucune course au retour. Après une séance dure ou une course avant le départ, il est facile.
     const debut = new Date(today); debut.setHours(0, 0, 0, 0);
     const rentre = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(debut, i)).filter((d) => iso(d) >= depart.du).map((d) => d.getDay());
     const libres = days.filter((d) => rentre.includes(d));
-    const retour = buildWeekPlanBrut({ ...apres,
+    const retour = buildWeekPlanBrut({ ...apres, coupeeParDepart: true,
       availability: { ...apres.availability, days: libres, daysPerWeek: Math.min(apres.availability.daysPerWeek, Math.max(1, libres.length)),
         // Sa sortie longue tombait un jour d'avant le départ : elle est perdue, pas reportée au jour du retour.
         longue: longue != null && rentre.includes(longue) ? longue : null },

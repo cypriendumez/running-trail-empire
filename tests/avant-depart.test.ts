@@ -89,6 +89,11 @@ conclure(async () => {
       // Rentré le dimanche, son jour habituel, il fait sa sortie longue ; un autre jour, elle n'est pas reportée.
       if (apres.some((d) => d.type === "Sortie longue")) assert.equal(wd(j + 6), 0, nom); else if (!dures(apres).length) assert.ok(km <= Math.ceil(vise / 2), `${nom} : ${km} km au retour, ${vise} visés sur deux jours`);
     }
+    // Une course avant le départ compte comme une séance dure.
+    for (const j of [0, 1, 2]) {
+      const course: L[] = [{ user_id: "u", type: "race_objective", created_at: `${J(-1)}T05:00:00Z`, data: { race: "10 km", raceDate: J(j), distanceKm: 10, targetSeconds: 2400, targetTime: "40:00", targetPace: "4'00/km" } }];
+      const { p } = await matin([...course, ...absence(j + 1, j + 5)], { j }); assert.ok(p.some((d) => d.type === "Course" && d.date === J(j)), "précondition"); assert.ok(!dures(p).some((d) => d.date > J(j)), p.map((d) => d.type).join(", "));
+    }
     assert.ok(vus > 15 && plus > 0, `précondition : ${vus} retours avec une course, ${plus}`);
   });
 
@@ -111,6 +116,9 @@ conclure(async () => {
     const { c } = await matin([...course, ...absence(3, 10)]), sans = (await matin(course)).c;
     assert.ok(sans.macroPlan.length > 2 && sans.macroPlan[1].volumeKm > c.macroPlan[1].volumeKm, "précondition : la semaine d'absence doit être réduite");
     assert.ok(c.text.startsWith(sans.text), "le texte pour l'IA ne décrit plus la semaine posée"); assert.match(c.text, new RegExp(`DÉPART LE ${J(3)}`)); assert.match(c.text, new RegExp(`du ${J(3)} au ${J(10)}`));
+    const seules = /seules les séances d'avant le départ seront courues/; assert.match(c.text, seules);
+    const rentre = (await matin(absence(1, 5))).c.text; assert.doesNotMatch(rentre, seules, "une course est posée au retour"); assert.match(rentre, new RegExp(`Il rentre le ${J(6)}`));
+    assert.ok(!(await matin(absence(8, 15))).c.readiness.reasons.some((r) => /absence/.test(r)), "un départ hors des sept jours ne s'annonce pas encore"); assert.equal(c.absences?.length, 1);
     assert.deepEqual(c.joursBloques, [3, 4, 5, 6].map(J)); assert.ok(![3, 4, 5, 6].some((k) => c.availability.days.includes(wd(k))), "une séance se déplacerait en pleine absence");
     assert.equal(c.macroPlan[0]?.volumeKm, sans.macroPlan[0]?.volumeKm); assert.deepEqual(c.macroPlan.slice(1), c.avantDepart!.apres.macroPlan.slice(1));
   });
@@ -122,11 +130,17 @@ conclure(async () => {
     assert.ok(dit((await matin(absence(7, 14), o1)).p, note), "le départ ne coupe pas cette semaine : le constat reste");
     const vise = /Ta semaine vise/, nu = await matin([]), avec = await matin(absence(5, 12)); assert.ok(dit(nu.p, vise), "précondition");
     assert.ok(!dit(avec.p, vise)); assert.ok(dit(avec.p, /^Le socle aérobie\. C'est le volume facile/));
-    for (const d of avec.p.filter((x) => x.type === "Endurance")) for (const l of ["en", "de", "es", "pt"] as const) assert.doesNotMatch(d.i18n![l]!.why, /null|\d+ km/, l);
+    // Le footing du RETOUR non plus n'annonce pas ses seuls kilomètres comme ceux de la semaine (visa du coach, 23/12/2026).
+    const rentre = (await matin(absence(1, 5))).p, foot = rentre.filter((d) => d.date === J(6) && d.type === "Endurance"); assert.equal(foot.length, 1, "précondition"); assert.ok(!dit(foot, vise), foot[0].why);
+    for (const d of [...avec.p, ...foot].filter((x) => x.type === "Endurance")) for (const l of ["en", "de", "es", "pt"] as const) assert.doesNotMatch(d.i18n![l]!.why, /null|\d+ km/, l);
     const c = avec.c, posés = kmPoses(avec.p, c.easyPace, 10)!;
     assert.ok(posés > 0); assert.equal(cibleAffichee(avec.p, { targetKm: 999, douleur: false, allureFacile: c.easyPace, kmDure: 10, avantDepart: true }), posés);
     assert.equal(cibleAffichee(avec.p, { targetKm: 1, douleur: false, allureFacile: c.easyPace, kmDure: 10, avantDepart: true }), posés, "la cible réduite n'abaisse pas ce qui est posé");
     assert.equal(cibleAffichee(avec.p, { targetKm: 999, douleur: false, allureFacile: c.easyPace, kmDure: 10 }), 999);
+    // Aucune course dans les sept jours : pas de volume annoncé, surtout pas celui de la semaine entière.
+    const vide = await matin(absence(2, 9), { j: 1 }), rien = (await matin(absence(1, 8), { j: 1 })).p;
+    assert.ok(vide.c.volume.targetKm > 20 && !courses(rien).length, `précondition : ${rien.map((d) => d.type).join(", ")}`);
+    assert.equal(cibleAffichee(rien, { targetKm: vide.c.volume.targetKm, douleur: false, allureFacile: vide.c.easyPace, kmDure: 10, avantDepart: true }), 0);
     const auto = readFileSync("src/lib/ai/autoCoach.ts", "utf8").replace(/(^|[^:])\/\/.*$/gm, "$1");
     assert.match(auto, /avantDepart: !!ctx\.avantDepart && ctx\.avantDepart\.du <= decaleJour\(from, 6\)/);
   });

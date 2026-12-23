@@ -165,7 +165,9 @@ export function kmPoses(semaine: readonly PlanDay[], allureFacile: string | null
  * footing : ce que le plan pose, jamais plus (70 km annoncés au-dessus de 57 posés, relecture du 22/12/2026).
  */
 export function cibleAffichee(semaine: readonly PlanDay[], o: { targetKm: number; douleur: boolean; retireParSautKm?: number; sortieMaxKm?: number; allureFacile: string | null; kmDure: number; /** Un départ coupe la semaine : la cible est ce que ses jours d'avant portent. */ avantDepart?: boolean }): number {
-  if (o.avantDepart) return kmPoses(semaine, o.allureFacile, o.kmDure) ?? o.targetKm;
+  // Rien de posé, ou une séance qui ne se mesure pas : 0, et la ligne disparaît. Se replier sur `targetKm` annonçait 44 km au-dessus
+  // de sept jours de repos (c'est la cible de la semaine ENTIÈRE, sans le départ).
+  if (o.avantDepart) return kmPoses(semaine, o.allureFacile, o.kmDure) ?? 0;
   const borne = !!o.retireParSautKm || semaine.some((j) => j.type === "Endurance" && (kmDeTags(j.tags ?? []) ?? 0) >= (o.sortieMaxKm ?? Infinity));
   if (!o.douleur && !borne) return o.targetKm;
   return Math.min(o.targetKm, kmPoses(semaine, o.allureFacile, borne ? o.kmDure : null) ?? o.targetKm);

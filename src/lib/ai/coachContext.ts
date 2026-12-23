@@ -4196,7 +4196,7 @@ ${catalog}`;
   const suite = macroPlanDuPlan.slice(1), kmSuite = suite.map((m) => `~${m.volumeKm} km`).join(", ");
   return {
     ...semaine,
-    text: `${semaine.text}\n\n# DÉPART LE ${depart.du}${bloquesPourIA}\n- Jusqu'à la veille du départ, la semaine est celle décrite plus haut : le volume cible est celui de la semaine entière, seules les séances d'avant le départ seront courues.${suite.length ? ` Semaines suivantes, absence comprise (ces chiffres remplacent la feuille de route) : ${kmSuite}.` : ""}`,
+    text: `${semaine.text}\n\n# DÉPART LE ${depart.du}${bloquesPourIA}\n- Jusqu'à la veille du départ, la semaine est celle décrite plus haut : le volume cible est celui de la semaine entière, qui ne sera pas courue en entier. ${depart.au < decaleJour(todayStr, 6) ? `Il rentre le ${decaleJour(depart.au, 1)} : les séances posées à partir de ce jour-là sont celles du retour, sur un volume réduit.` : "Dans les sept jours du plan, seules les séances d'avant le départ seront courues."}${suite.length ? ` Semaines suivantes, absence comprise (ces chiffres remplacent la feuille de route) : ${kmSuite}.` : ""}`,
     macroPlan: [...semaine.macroPlan.slice(0, 1), ...suite],
     readiness: { ...semaine.readiness, reasons: [...semaine.readiness.reasons, ...motif.map((m) => m.fr)], reasonsAll: [...semaine.readiness.reasonsAll, ...motif] },
     availability: { ...semaine.availability, days: joursDuPlan },
