@@ -19,6 +19,11 @@ type Tr = (k: string, v?: Record<string, string | number>) => string;
  *
  * Le choix « Je n'ai pas de montre » n'ouvre rien : le plan fonctionne sans.
  *
+ * 23/12/2026 (Cyprien : « il faut vraiment rendre ça très très simple ») : une seule phrase avant
+ * l'encadré, qui dit ce qu'est intervals.icu et quoi faire sur sa page. L'encadré « ce que Pacevo
+ * demande » reste ENTIER et visible avant le bouton : les conditions d'API d'intervals.icu
+ * (clause 5.2) l'exigent, on ne le replie pas.
+ *
  * ⚠️ OAuth est la SEULE voie depuis le 02/12/2026 (conditions d'API d'intervals.icu du
  * 31/12/2026 : aucune clé recueillie). `onOAuth` enregistre d'abord TOUT le questionnaire, comme
  * « Terminer », puis seulement quitte la page. Sans application configurée, l'écran le dit et
@@ -87,7 +92,6 @@ export function EtapeMontre({ tr, cid, marque, onMarque, onOAuth, oauthEnCours }
           {oauth && (
             <>
               <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{tr("mOAuthIntro")}</p>
-              <p className="max-w-prose text-sm leading-relaxed text-zinc-600">{tr("mPasDeCompte")}</p>
               <DonneesDemandees className="mt-0" />
               <button type="button" onClick={onOAuth} disabled={oauthEnCours} className="btn-brand disabled:opacity-60">
                 {oauthEnCours && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
@@ -96,6 +100,9 @@ export function EtapeMontre({ tr, cid, marque, onMarque, onOAuth, oauthEnCours }
               <p className="max-w-prose text-sm leading-relaxed text-zinc-500">
                 {m.chemin === "companion" ? tr("mEnsuiteApple") : m.nom ? tr("mEnsuite", { m: m.nom }) : tr("mEnsuiteAutre")}
               </p>
+              {/* Le secours de celui qu'intervals.icu ne ramène pas après un compte neuf : lu APRÈS le
+                  bouton, il ne retarde plus celui qui a déjà un compte (23/12/2026). */}
+              <p className="max-w-prose text-sm leading-relaxed text-zinc-500">{tr("mPasDeCompte")}</p>
             </>
           )}
           {oauth === null && (
