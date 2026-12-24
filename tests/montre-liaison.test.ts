@@ -24,6 +24,7 @@ import { DESTINATIONS_MONTRE } from "../src/lib/watch/intervals";
 import { MARQUES } from "../src/app/onboarding/marquesMontre";
 import { OB } from "../src/app/onboarding/onboardingI18n";
 import { TEXTES_DONNEES_DEMANDEES } from "../src/lib/intervals/donneesDemandeesI18n";
+import { T } from "../src/lib/i18n/translations";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -228,7 +229,7 @@ async function main() {
   });
 
   await test("les textes ne promettent que le vrai : « si » la montre n'est pas reliée, aucun bouton d'intervals.icu cité, aucun mot de partenariat", () => {
-    const si = { fr: /^Tes réponses sont enregistrées avant le départ\. Si ta /, en: /\. If your /, de: /\. Falls deine /, es: /\. Si tu /, pt: /\. Se o teu / };
+    const si = { fr: /^Pacevo enregistre tes réponses avant d'ouvrir intervals\.icu\. Si ta /, en: /\. If your /, de: /\. Falls deine /, es: /\. Si tu /, pt: /\. Se o teu / };
     for (const l of LANGUES) {
       for (const k of ["mEnsuite", "mEnsuiteAutre"]) assert.match(OB[l][k], si[l], `${l}.${k} annonce un geste restant à celui dont la montre est déjà reliée`);
       // Le libellé du bouton de création de compte chez intervals.icu n'a pas été vu connecté, dans aucune langue.
@@ -291,6 +292,92 @@ async function main() {
     assert.doesNotMatch(dict, /"s1\.(title|desc|cta)":/);
     assert.equal((dict.match(/"wiz\.sub": "[^"]*\b2\b[^"]*"/g) ?? []).length, 5, "le sous-titre du guide n'annonce plus deux étapes dans les cinq langues");
     assert.doesNotMatch(dict, /"wiz\.sub": "[^"]*4/);
+  });
+
+  console.log("\nÉTAPE 4 REPRISE AVEC CYPRIEN (24/12/2026)");
+
+  await test("barre du bas : la sortie « plus tard » n'est plus un bouton à la place de « Continuer », sauf si le bouton vert manque", () => {
+    const p = code("src/app/onboarding/page.tsx");
+    assert.match(p, /onClick=\{handleFinish\} disabled=\{loading\}\s+className=\{marque && boutonMontre \? LIEN_SORTIE : "btn-secondary justify-center disabled:opacity-60"\}/, "la sortie « plus tard » est un bouton là où les autres étapes mettent « Continuer », ou un simple lien alors qu'aucun bouton vert n'existe");
+    // La page ne suppose pas que le bouton vert existe : c'est l'étape qui le lui dit, liaison indisponible comprise.
+    assert.match(p, /const \[boutonMontre, setBoutonMontre\] = useState\(false\)/, "la page suppose le bouton vert présent avant de le savoir");
+    assert.match(p, /onBoutonPret=\{setBoutonMontre\}/);
+    const etape = code("src/app/onboarding/EtapeMontre.tsx");
+    assert.match(etape, /setOauth\(s\?\.oauth === true\); onBoutonPret\(s\?\.oauth === true\);/, "l'étape ne dit plus à la page si « Autoriser Pacevo » existe");
+    assert.match(etape, /\.catch\(\(\) => \{ if \(actif\) \{ setOauth\(false\); onBoutonPret\(false\); \} \}\)/, "réseau coupé : la page croit encore le bouton vert présent");
+    const lien = /const LIEN_SORTIE = "([^"]*)"/.exec(p)?.[1] ?? "";
+    assert.ok(/\bunderline\b/.test(lien) && !/\bbtn-|\bborder\b|\bbg-/.test(lien), `la sortie ressemble encore à un bouton : ${lien}`);
+    assert.match(lien, /\bmin-h-11\b/, "la sortie fait moins de 44 px de haut sous le doigt");
+    assert.match(code("src/app/onboarding/EtapeMontre.tsx"), /onClick=\{onOAuth\} disabled=\{oauthEnCours\} className="btn-brand [^"]*"/, "« Autoriser Pacevo » n'est plus le bouton vert de l'étape");
+    const vert = /onClick=\{onOAuth\} disabled=\{oauthEnCours\} className="([^"]*)"/.exec(code("src/app/onboarding/EtapeMontre.tsx"))?.[1] ?? "";
+    assert.ok(/\bw-full\b/.test(vert) && /\bsm:w-auto\b/.test(vert), `« Autoriser Pacevo » : toute la largeur sur téléphone, sa largeur propre sur ordinateur (${vert})`);
+  });
+
+  await test("le navigateur déjà connecté est prévenu AVANT le bouton, après l'encadré ; la suite et le secours viennent après", () => {
+    const e = code("src/app/onboarding/EtapeMontre.tsx");
+    const ordre = ["<DonneesDemandees", '{tr("mDejaConnecte")}</p>', "onClick={onOAuth}", 'tr("mEnsuite"', 'tr("mPasDeCompte")'].map((x) => e.indexOf(x));
+    assert.ok(ordre.every((i) => i > 0) && ordre.every((i, n) => n === 0 || i > ordre[n - 1]), `ordre autour du bouton : ${ordre.join(", ")}`);
+    const classes = /<p className="([^"]*)">\{tr\("mDejaConnecte"\)\}<\/p>/.exec(e)?.[1];
+    assert.ok(classes !== undefined && !/hidden|sr-only|line-clamp|invisible/.test(classes), `l'avertissement n'est plus un paragraphe visible : ${classes}`);
+    // Clause 5.2, au SITE D'APPEL : l'encadré suit la phrase sans condition ni repli, pour toutes les marques
+    // (un `{m.recoit && <DonneesDemandees…}` l'ôterait à Polar, un `<details>` le replierait, sans rien rougir ailleurs).
+    assert.match(e, /\{tr\("mOAuthIntro"\)\}<\/p>\s*<DonneesDemandees sansCadre \/>/, "l'encadré n'est plus rendu tel quel, juste après la phrase, pour toutes les marques");
+    assert.equal((e.match(/tr\("mDejaConnecte"\)/g) ?? []).length, 1, "l'avertissement est affiché deux fois");
+    const consigne = { fr: /Déconnecte-toi d'abord d'intervals\.icu/, en: /Log out of intervals\.icu first/, de: /Melde dich dort zuerst ab/, es: /Cierra primero la sesión en intervals\.icu/, pt: /Termina primeiro a sessão no intervals\.icu/ };
+    for (const l of LANGUES) assert.match(OB[l].mDejaConnecte, consigne[l], `${l} : le coureur ne sait plus quoi faire si ce n'est pas son compte`);
+    for (const l of LANGUES) {
+      assert.match(OB[l].mDejaConnecte, /intervals\.icu/, `${l} : l'avertissement ne nomme pas intervals.icu`);
+      assert.doesNotMatch(OB[l].mDejaConnecte, /Intervals\.icu/, `${l} : « Intervals.icu » avec une majuscule`);
+      assert.ok(mots(OB[l].mDejaConnecte) <= 30, `${l} : l'avertissement fait ${mots(OB[l].mDejaConnecte)} mots`);
+    }
+    assert.match(OB.fr.mDejaConnecte, /déjà connecté à intervals\.icu, c'est ce compte-là qui sera relié/, "l'avertissement ne dit plus quel compte sera relié");
+  });
+
+  await test("le titre parle de la montre, la phrase présente intervals.icu, le secours cite le vrai onglet", () => {
+    for (const l of LANGUES) {
+      assert.doesNotMatch(OB[l].mEtape3OAuth, /intervals/i, `${l} : le titre commence par un service que le coureur ne connaît pas`);
+      assert.match(OB[l].mEtape3OAuth, /Pacevo/, `${l} : le titre ne dit plus à quoi la montre est reliée`);
+      assert.match(OB[l].mOAuthIntro, /intervals\.icu/, `${l} : plus rien ne présente intervals.icu avant l'encadré`);
+      // Le libellé RÉEL de l'onglet, lu dans le menu : un onglet mal nommé ne se trouve pas.
+      assert.ok(OB[l].mPasDeCompte.includes(T[l]["nav.sync"]), `${l} : le secours ne cite pas l'onglet « ${T[l]["nav.sync"]} »`);
+      // « Ici » était faux deux fois : on n'est pas encore parti, et le retour se fait sur Sync Montre.
+      assert.doesNotMatch(OB[l].mPasDeCompte, /\b(ici|here|hierher|aquí|aqui)\b/i, `${l} : le secours dit encore « ici »`);
+      assert.match(OB[l].d4, /la plupart|most|meisten|mayoría|maioria/, `${l} : le sous-titre promet l'envoi des séances à toutes les montres (faux pour Polar)`);
+      // Avec une Apple Watch, il faut ouvrir l'app Companion après la séance : rien n'arrive « tout seul ».
+      assert.doesNotMatch(OB[l].d4, /toutes seules|on their own|von selbst|solas|sozinh/, `${l} : le sous-titre promet des sorties qui arrivent toutes seules`);
+      // Le titre dit « relie ta montre » : la phrase d'avant le bouton annonce donc le second geste, au retour.
+      assert.match(OB[l].mOAuthIntro, { fr: /Au retour, .*ajouter ta montre, si besoin/, en: /Back in Pacevo, .*add your watch there, if needed/, de: /Danach .*bei Bedarf, wie du deine Uhr dort hinzufügst/, es: /A la vuelta, .*añadir allí tu reloj, si hace falta/, pt: /Depois, .*adicionar lá o relógio, se for preciso/ }[l], `${l} : autoriser semble suffire à relier la montre`);
+      for (const k of ["mEnsuite", "mEnsuiteAutre", "mEnsuiteApple"] as const) assert.match(OB[l][k].split(". ")[0], /intervals\.icu/, `${l}.${k} : « avant de partir » ne dit pas d'où`);
+      assert.match(OB[l].mPasDeCompte, { fr: /autoriser Pacevo/, en: /authorise Pacevo/, de: /Pacevo erlauben/, es: /autorizar a Pacevo/, pt: /autorizar o Pacevo/ }[l], `${l} : le secours ne dit plus quoi faire dans l'onglet`);
+    }
+    for (const k of ["mEnsuite", "mEnsuiteAutre", "mEnsuiteApple"] as const) assert.doesNotMatch(OB.fr[k], /départ/, `${k} : « départ » se lit comme un départ de course`);
+  });
+
+  await test("au questionnaire, la grille ne promet plus « les étapes de ta marque » ; l'encadré n'est plus une boîte dans la boîte", () => {
+    assert.match(code("src/app/onboarding/EtapeMontre.tsx"), /<GrilleMarques [^>]*\bsansAide \/>/, "l'aide fausse est revenue au questionnaire");
+    const g = code("src/components/intervals/GrilleMarques.tsx");
+    assert.match(g, /\{!sansAide && <p id=\{`\$\{cid\}-marque-a`\}/, "l'aide s'affiche même quand on la retire");
+    assert.match(g, /aria-describedby=\{sansAide \? undefined : `\$\{cid\}-marque-a`\}/, "le groupe renvoie à une aide qui n'existe plus");
+    // La carte « Relie ta montre », elle, garde l'aide : ses gestes dépendent bien de la marque.
+    assert.doesNotMatch(code("src/components/intervals/CarteRelierMontre.tsx"), /sansAide/, "la carte « Relie ta montre » a perdu son aide");
+    assert.match(code("src/app/onboarding/EtapeMontre.tsx"), /<DonneesDemandees sansCadre \/>/, "l'encadré a retrouvé son cadre dans la carte de l'étape");
+    const d = code("src/components/intervals/DonneesDemandees.tsx");
+    const sans = /sansCadre \? "([^"]*)" : "([^"]*)"\} leading-relaxed/.exec(d);
+    assert.ok(sans, "les deux habillages de l'encadré sont introuvables");
+    assert.ok(/text-\[13px\]/.test(sans![1]) && !/max-w-prose|rounded|bg-|\bp-3\b/.test(sans![1]), `sans cadre : ${sans![1]}`);
+    assert.ok(/text-xs/.test(sans![2]) && /max-w-prose/.test(sans![2]) && /rounded-xl border/.test(sans![2]), "la page Synchro a perdu l'habillage qu'elle avait");
+    // Clause 5.2 : `sansCadre` ne change QUE l'habillage. Signature, type, et les deux ternaires de classes : aucune ligne
+    // de l'encadré ne peut dépendre de lui (un `{!sansCadre && <li>…}` retirerait une portée de l'inscription sans rien rougir).
+    assert.equal((d.match(/sansCadre/g) ?? []).length, 4, "`sansCadre` sert ailleurs que dans l'habillage de l'encadré");
+    assert.equal((d.match(/sansCadre \? "/g) ?? []).length, 2);
+    // Français : pas de « : » ni de « ; » seul en début de ligne sur un téléphone.
+    for (const [k, v] of Object.entries(TEXTES_DONNEES_DEMANDEES.fr)) assert.doesNotMatch(v, / [:;]/, `fr.${k} : espace sécable devant une ponctuation double`);
+  });
+
+  await test("« Précédent » depuis intervals.icu : la page ressortie par le navigateur redevient utilisable", () => {
+    const p = code("src/app/onboarding/page.tsx");
+    assert.match(p, /if \(e\.persisted\) setLoading\(false\);[\s\S]{0,120}window\.addEventListener\("pageshow", rouvrir\)/, "une page restaurée en plein enregistrement garde ses boutons éteints");
+    assert.match(p, /window\.removeEventListener\("pageshow", rouvrir\)/, "l'écouteur n'est jamais retiré");
   });
 
   console.log(`\n${passed} test(s) passé(s), ${fails.length} échec(s)`);

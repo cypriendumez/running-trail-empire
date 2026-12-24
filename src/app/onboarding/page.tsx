@@ -51,6 +51,8 @@ import { COLONNES_REPRISE, BORNES_MESURE, brouillon, defautJours, mesureValide, 
 type Step = "profile" | "training" | "health" | "watch" | "done";
 const STEPS: Step[] = ["profile", "training", "health", "watch", "done"];
 const ETAPES = 4;
+/** « Relier ma montre plus tard » : une sortie discrète, jamais à la place du bouton principal. */
+const LIEN_SORTIE = "inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-zinc-600 underline underline-offset-2 hover:text-zinc-900 disabled:opacity-50";
 
 /** Une question de la feuille : intitulé, aide d'une phrase, contrôle. */
 function Question({ id, titre, aide, marque, children }: {
@@ -271,6 +273,15 @@ export default function OnboardingPage() {
   // Étape Montre (le détail vit dans EtapeMontre.tsx) : la page ne garde que ce dont sa
   // barre d'actions a besoin — la marque choisie et « la clé est enregistrée ».
   const [marque, setMarque] = useState<MarqueId | null>(null);
+  // « Autoriser Pacevo » existe-t-il dans la page ? Faux tant qu'on ne sait pas, et si la liaison est indisponible.
+  const [boutonMontre, setBoutonMontre] = useState(false);
+  // « Précédent » depuis la page d'intervals.icu : le navigateur peut ressortir cette page telle qu'il l'a
+  // quittée, en plein enregistrement. Sans ceci, « Autoriser Pacevo » et toute la barre resteraient éteints.
+  useEffect(() => {
+    const rouvrir = (e: PageTransitionEvent) => { if (e.persisted) setLoading(false); };
+    window.addEventListener("pageshow", rouvrir);
+    return () => window.removeEventListener("pageshow", rouvrir);
+  }, []);
 
   // ── LE QUESTIONNAIRE SE REPREND (22/12/2026, lib/onboarding/reprise) ──
   // On relit d'abord ce qui est déjà enregistré ; le formulaire s'affiche ensuite. Sans réponse
@@ -784,7 +795,7 @@ export default function OnboardingPage() {
         {/* ── 4. MONTRE ── on choisit sa marque, puis on ne lit que ses gestes (12/10/2026). */}
         {step === "watch" && (
           <EtapeMontre tr={tr} cid={cid} marque={marque} onMarque={setMarque}
-            onOAuth={() => handleFinish("oauth")} oauthEnCours={loading} />
+            onOAuth={() => handleFinish("oauth")} oauthEnCours={loading} onBoutonPret={setBoutonMontre} />
         )}
 
         {/* ── FIN ── */}
@@ -828,7 +839,12 @@ export default function OnboardingPage() {
               ) : (
                 // Sortie facultative : on termine sans montre et on synchronisera plus tard.
                 // C'est l'écran qui coûte le plus d'inscriptions — il ne doit jamais être un mur.
-                <button type="button" onClick={handleFinish} disabled={loading} className="btn-secondary justify-center disabled:opacity-60">
+                // Marque choisie ET bouton vert « Autoriser Pacevo » présent dans la page, sous l'explication
+                // (clause 5.2 d'intervals.icu) : ici, à la place où les étapes 1 à 3 mettent « Continuer », un
+                // bouton à contour faisait sauter l'étape par habitude ; la sortie devient un simple lien
+                // (24/12/2026). Liaison indisponible : aucun bouton vert, la sortie reste un vrai bouton.
+                <button type="button" onClick={handleFinish} disabled={loading}
+                  className={marque && boutonMontre ? LIEN_SORTIE : "btn-secondary justify-center disabled:opacity-60"}>
                   {loading && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
                   {loading ? tr("saving") : marque ? tr("wLater") : tr("wSkip2")}
                 </button>

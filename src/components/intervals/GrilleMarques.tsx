@@ -7,19 +7,21 @@ import { MARQUES, type MarqueId } from "@/app/onboarding/marquesMontre";
 type Tr = (k: string, v?: Record<string, string | number>) => string;
 
 /** « Quelle montre portes-tu ? » : au questionnaire, et sur la carte « Relie ta montre » quand la marque n'est pas connue. */
-export function GrilleMarques({ tr, cid, marque, onMarque, sansAucune = false }: {
+export function GrilleMarques({ tr, cid, marque, onMarque, sansAucune = false, sansAide = false }: {
   tr: Tr;
   cid: string;
   marque: MarqueId | null;
   onMarque: (m: MarqueId) => void;
   /** Pacevo est déjà autorisé : « Je n'ai pas de montre » ne mènerait à rien. */
   sansAucune?: boolean;
+  /** Au questionnaire, le geste est le même pour toutes les marques : « tu ne verras que les étapes de ta marque » y serait faux. */
+  sansAide?: boolean;
 }) {
   return (
     <>
       <h2 id={`${cid}-marque-t`} className="text-[15px] font-semibold text-zinc-900">{tr("mQ")}</h2>
-      <p id={`${cid}-marque-a`} className="mt-1 text-sm leading-relaxed text-zinc-500">{tr("mQAide")}</p>
-      <div role="radiogroup" aria-labelledby={`${cid}-marque-t`} aria-describedby={`${cid}-marque-a`}
+      {!sansAide && <p id={`${cid}-marque-a`} className="mt-1 text-sm leading-relaxed text-zinc-500">{tr("mQAide")}</p>}
+      <div role="radiogroup" aria-labelledby={`${cid}-marque-t`} aria-describedby={sansAide ? undefined : `${cid}-marque-a`}
         className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
         {MARQUES.filter((x) => !sansAucune || x.id !== "aucune").map((x) => {
           const oid = `${cid}-marque-${x.id}`;
