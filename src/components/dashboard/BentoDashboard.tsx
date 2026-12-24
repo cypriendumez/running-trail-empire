@@ -1199,7 +1199,7 @@ export function BentoDashboard({ profile, hrv, metriqueVfc = null, workouts, sea
                     : sourceVma.type === "test" && sourceVma.date ? t("dash.vma.figeTest")
                     // « Refais un effort à fond » ne se dit qu'à qui peut le faire (23/12/2026) : sinon, la phrase de
                     // remesure de son cas (accord du médecin, douleur, marche-course…), comme la carte sans VMA.
-                    : sourceVma.type === "avantReprise" ? (remesureVma === "effort" || remesureVma === "effort-test" ? t("dash.vma.confirmer") : REMESURE_T[lang][remesureVma])
+                    : sourceVma.type === "avantReprise" ? (remesureVma === "effort-test" ? t("dash.vma.confirmer") : REMESURE_T[lang][remesureVma])
                     : t("dash.vma.maj")}
                 </div>
               )}

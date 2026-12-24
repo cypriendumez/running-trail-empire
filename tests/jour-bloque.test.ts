@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildAthleteContext } from "../src/lib/ai/coachContext";
+import { joursDeCourse } from "../src/lib/coach/joursDeCourse";
 import { buildWeekPlan, type PlanDay } from "../src/lib/ai/autoPlan";
 import { choixSansObjectif, datesBloquees, jourBlocable, joursLibres, partDesJoursLibres } from "../src/lib/coach/joursBloques";
 import { computeQualityBudget } from "../src/lib/coach/qualityBudget";
@@ -69,7 +70,13 @@ const dures = (p: PlanDay[]) => p.filter((d) => /^(VMA|Seuil|Spécifique|Côtes)
     for (let d = 0; d < 7; d++) {
       const p = plan(await contexte(bloque(d))), jour = p.filter((x) => x.date === J(d));
       assert.deepEqual(jour.map((x) => x.type), ["Repos"], `J+${d}`); assert.match(jour[0].detail, /bloqué/); assert.match(jour[0].i18n!.de!.detail, /gesperrt/);
-      assert.equal(sorties(p).length, sorties(libre).length, `J+${d} : une sortie perdue alors qu'il reste de la place`);
+      // ⚠️ REPORTÉE HORS DES SEPT JOURS AFFICHÉS N'EST PAS PERDUE (rouge du jeudi au dimanche, vu le 24/12/2026) : le mercredi
+      // J+6 bloqué, sa sortie passe au vendredi J+8. Admis seulement si la semaine de ce jour, lue en entier depuis son lundi, garde le même
+      // nombre de sorties. Un dimanche bloqué le jour même : la semaine est finie, rien ne se rattrape (`remplace`).
+      const rang = (new Date(`${J(d)}T12:00:00Z`).getUTCDay() + 6) % 7, enEntier = (bloques: string[]) => joursDeCourse({ dispo: PROFIL.available_days, sorties: PROFIL.days_per_week,
+        courus: seances.map((s) => s.date), bloques, aujourdhui: J(d - rang) }).courir.length;
+      const reportee = sorties(p).length === sorties(libre).length - 1 && (d - rang > 0 ? enEntier([J(d)]) === enEntier([]) : d === 0 && rang === 6);
+      assert.ok(reportee || sorties(p).length === sorties(libre).length, `J+${d} : une sortie perdue alors qu'il reste de la place`);
       assert.equal(dures(p).length, dures(libre).length, `J+${d} : une séance dure perdue`);
     }
   });
@@ -124,7 +131,7 @@ const dures = (p: PlanDay[]) => p.filter((d) => /^(VMA|Seuil|Spécifique|Côtes)
     }
     const src = code("src/lib/ai/autoCoach.ts");
     assert.match(src, /placerTestVma\([^;]*joursBloques: ctx\.joursBloques/); assert.match(src, /return prescrireTestVma\([^;]*joursBloques: ctx\.joursBloques/);
-    assert.match(src, /while \(opts\.joursBloques\?\.includes\(jourTest\)\) jourTest = decaleJour\(jourTest, 1\)/);
+    assert.match(src, /while \(ctx\.joursBloques\?\.includes\(jourTest\) \|\| dures\.has\(decaleJour\(jourTest, -1\)\)\) jourTest = decaleJour\(jourTest, 1\)/);
   });
   await test("sans objectif : « footings » enlève toute vitesse et le dit, « vitesse » en garde une au plus", async () => {
     const rien = await contexte(), f = await contexte([veut("footings")]), v = await contexte([veut("vitesse")]);
