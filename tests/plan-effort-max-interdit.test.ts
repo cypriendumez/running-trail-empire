@@ -23,6 +23,7 @@ import { sansAllureInconnue } from "../src/lib/coach/allureInconnue";
 import { buildWorkoutDescription } from "../src/lib/watch/intervals";
 import { testVmaAEviter, testVmaAEviterDe } from "../src/lib/health/testVmaAEviter";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
+import { avecAvisMedecin } from "./fixtures/avisMedecin";
 
 let passed = 0; const fails: string[] = [];
 async function test(nom: string, fn: () => void | Promise<void>) {
@@ -36,6 +37,7 @@ const codeNu = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//
 type Ligne = Record<string, unknown>;
 /** Faux client PostgREST : eq, gte, lte, gt, lt, in, order, limit, single, maybeSingle. Aucune écriture. */
 function fauxClient(tables: Record<string, Ligne[]>) {
+  tables = avecAvisMedecin(tables); // cardiaque, hypertension : après l'avis du médecin (tests/fixtures/avisMedecin)
   const requete = (toutes: Ligne[]) => {
     let lignes = [...toutes]; let tri: [string, boolean] | null = null; let lim: number | null = null;
     const q: Record<string, unknown> = {};
@@ -316,7 +318,7 @@ async function main() {
     assert.equal(await lu([]), false, "précondition : coureur ordinaire");
     assert.equal(await lu(["grossesse"]), true, "Profil : le test est proposé pendant une grossesse");
     // Le tableau de bord passe SON profil (déjà lu, `select("*")`).
-    assert.match(codeNu("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes\);/,
+    assert.match(codeNu("src/app/dashboard/page.tsx"), /const sansTestVma = testVmaAEviterDe\(\{ data: lignesApt, error: eApt \}, etatCoachRes, profileRes, douleurRes, consignesRes, \{ jour: streakToday \}\);/,
       "le tableau de bord ne passe plus son profil à la règle du test");
   });
 

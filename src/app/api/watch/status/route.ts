@@ -5,6 +5,8 @@ import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { montreDe, lectureDe, type Lecture } from "@/lib/watch/intervals";
+import { liaisonDe, type Liaison } from "@/lib/watch/liaison";
+import { marqueConnue } from "@/app/onboarding/marquesMontre";
 import { identifiantsDe } from "@/lib/intervals/identifiants";
 import { enteteIntervals } from "@/lib/intervals/auth";
 
@@ -18,6 +20,9 @@ const auth = (k: string) => ({ Authorization: enteteIntervals(k) });
  *  - pushReady : « envoyer les entraînements planifiés » est activé pour au moins une montre
  *  - device    : la montre prête
  *  - lecture   : ce qui ARRIVE quand rien ne peut recevoir (appareil, canal, date)
+ *  - liaison   : seulement avec `?marque=coros` (carte « Relie ta montre » de Sync Montre) : ce que
+ *                l'API dit de la carte de cette marque, voir `lib/watch/liaison`. Un appel de plus
+ *                (`/connections`), fait à la demande de la personne, jamais en boucle.
  *
  * ⚠️ `lecture` existe parce qu'une seule réponse couvrait DEUX situations opposées. Un
  * porteur d'Apple Watch ayant payé et installé HealthFit voyait « pastille orange,
@@ -43,7 +48,7 @@ const auth = (k: string) => ({ Authorization: enteteIntervals(k) });
  *    l'API. Leur absence ne provoquait aucune erreur : la pastille restait orange et la
  *    séance partait au format Garmin, que ces montres ne savent pas lire.
  */
-export async function GET() {
+export async function GET(req: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ connected: false, pushReady: false, device: null });
@@ -101,8 +106,24 @@ export async function GET() {
       } catch { /* l'état de base reste juste sans ce détail */ }
     }
 
+    // La marque à relier, si la carte la demande. Sans `/connections` (refusé, en panne ou mal formé),
+    // AUCUN verdict : les cases de l'athlète seules ne prouvent rien (`lib/watch/liaison`).
+    const marque = marqueConnue(new URL(req.url).searchParams.get("marque"));
+    let liaison: Liaison | null = null;
+    if (marque) {
+      let connexions: Record<string, unknown> | null = null;
+      try {
+        const rc = await fetchIntervals(`${BASE}/athlete/${ATHLETE_ID}/connections`, { headers: auth(API_KEY), cache: "no-store" });
+        if (rc.ok) { const c = await rc.json(); if (c && typeof c === "object") connexions = c as Record<string, unknown>; }
+        // Un REFUS (401, 403, 404) n'est pas un incident passager : la carte ne répondrait plus jamais, sans que personne le voie.
+        else if (rc.status < 500 && !estErreurTransitoire(null, rc.status)) await journaliserEchecUneFois(null, { source: "montre-liaison", userId: user.id, url: "/api/watch/status", message: `Lecture des connexions intervals.icu refusée : HTTP ${rc.status}` });
+      } catch { /* sans cette lecture, aucun verdict : la carte garde son texte d'attente */ }
+      liaison = liaisonDe(marque, a, connexions);
+    }
+
     return NextResponse.json({
       connected: true,
+      ...(liaison ? { liaison } : {}),
       pushReady: !!ready,
       device: ready?.nom ?? null,
       lastUpload: ready?.dernier ?? null,

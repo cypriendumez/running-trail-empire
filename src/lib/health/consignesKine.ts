@@ -75,6 +75,15 @@ export function consignesEnVigueur(brut: unknown, aujourdhui: string): Consignes
 }
 
 /**
+ * CES CONSIGNES ÉCARTENT-ELLES TOUT EFFORT DUR ? (23/12/2026) — « sans intensité » ou une durée maximale, comme le budget de
+ * qualité du coach (`sansQualite`) et `cadreDeSante`. Un simple nombre de sorties laisse l'intensité permise. À appeler sur
+ * des consignes EN VIGUEUR (`consignesEnVigueur`).
+ */
+export function consignesSansEffortDur(c: Pick<ConsignesKine, "sansIntensite" | "dureeMaxMin"> | null | undefined): boolean {
+  return !!c && (c.sansIntensite || c.dureeMaxMin != null);
+}
+
+/**
  * La distance que tient une durée maximale à l'allure facile (« 4'53 » ou « 4:53 » par km).
  * `null` si l'allure est inconnue : on ne devine pas une distance.
  */

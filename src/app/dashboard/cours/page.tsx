@@ -21,6 +21,7 @@ import { lireSeancesVma } from "@/lib/dashboard/seancesVma";
 import { vmaAffichee } from "@/lib/dashboard/vmaAffichee";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
 import { ZONES_FC, bornesZone } from "@/lib/coach/zonesFc";
+import { NoteReperesSensation } from "@/components/sante/NoteReperesSensation";
 import { isRun } from "@/lib/intervals/sport";
 import { metadataTitre } from "@/lib/i18n/titresPages";
 
@@ -57,12 +58,14 @@ export default async function CoursPage() {
   let lang = "fr";
   let vma: number | null = null, maxHr: number | null = null, cadence: number | null = null;
   let pannes: string[] = [];
+  // Antécédents du profil : un coureur guidé à la sensation lit ses allures et ses zones comme des repères.
+  let conditions: unknown = null;
   let langBandeau: Awaited<ReturnType<typeof langueEcran>> | null = null;
   if (user) {
     // VMA et FC max : les MÊMES que le coach et le tableau de bord (06/12/2026). La page lisait le
     // dernier test seul : sans test, aucun repère, alors que le plan, lui, roulait sur une VMA estimée.
     const [profileRes, baselineRes, seancesRes, workoutsRes, fcMaxLue] = await Promise.all([
-      supabase.from("profiles").select("preferred_language, garmin_vo2max, pace_curve").eq("id", user.id).single(),
+      supabase.from("profiles").select("preferred_language, garmin_vo2max, pace_curve, health_conditions").eq("id", user.id).single(),
       supabase.from("performance_baselines").select("vma_kmh,tested_at").eq("user_id", user.id).order("tested_at", { ascending: false }).limit(1).maybeSingle(),
       lireSeancesVma(supabase, user.id),
       // Cadence : COURSE À PIED seulement. Le vélo et la marche ont leur propre cadence (tours de
@@ -75,6 +78,7 @@ export default async function CoursPage() {
     // FC max illisible (`undefined`, déjà journalisée) : ce n'est pas « FC max inconnue », on le dit.
     if (fcMaxLue === undefined) pannes.push("fc-profil");
     lang = normLang(profileRes.data?.preferred_language ?? "fr");
+    conditions = (profileRes.data as { health_conditions?: unknown } | null)?.health_conditions ?? null;
     langBandeau = await langueEcran(profileRes.data?.preferred_language);
     maxHr = fcMaxLue ?? null;
     const v = vmaAffichee({
@@ -110,6 +114,9 @@ export default async function CoursPage() {
       perso["zones:4"] += ` · ${fill(ui.perso.zonePace, { lo: pace(1.05), hi: pace(0.95) })}`;
     }
   }
+  // Les chapitres qui portent une allure ou une zone cardiaque personnalisée (posées ci-dessus, AVANT la cadence) :
+  // un coureur guidé à la sensation y lit une note, à côté des chiffres qu'elle qualifie.
+  const chapitresAvecReperes = new Set(Object.keys(perso).map((k) => k.split(":")[0]));
   if (cadence) perso["techni:0"] = fill(ui.perso.cadence, { spm: cadence });
 
   const totalNotions = chapters.reduce((s, c) => s + c.concepts.length, 0);
@@ -185,6 +192,7 @@ export default async function CoursPage() {
                       <p className="text-zinc-800"><b className={m.accent}>{ui.objectifLabel}</b> {ch.objectif}</p>
                     </div>
                   )}
+                  {chapitresAvecReperes.has(ch.id) && <NoteReperesSensation conditions={conditions} lang={normLang(lang)} className="mb-3" />}
                   <div className="grid gap-3 sm:grid-cols-2">
                     {ch.concepts.map((c, i) => (
                       /* La pastille vit DANS le titre (06/12/2026) : posée à côté, dans une rangée qui passe à la

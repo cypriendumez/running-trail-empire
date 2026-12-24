@@ -536,7 +536,9 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
     const renfo = libres.find((i) => !poses.includes(i + 1)) ?? libres[0];
     if (renfo != null) put(renfo, {
       type: "Renfo", title: (l) => PLAN_T[l].renfoTitre,
-      detail: (l) => PLAN_T[l].renfoDebutant + gardeDouleur(l), why: (l) => PLAN_T[l].renfoDebutantWhy,
+      // Sauts exclus (antécédent, fracture de fatigue, tibia, Achille) : ce renforcement n'en contient aucun, mais il doit le
+      // DIRE, sinon le guide général du calendrier (squat jump, box jumps) s'affiche dessous (relecture @HeadCoach, 23/12/2026).
+      detail: (l) => PLAN_T[l].renfoDebutant + (ctx.renfoSansSaut ? ` ${PLAN_T[l].aucunSaut}` : "") + gardeDouleur(l), why: (l) => PLAN_T[l].renfoDebutantWhy,
       tags: tags("Renfo", "Prévention"),
     });
     for (let i = 0; i <= 6; i++) put(i, {
@@ -1273,6 +1275,11 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       // reprise, les fondations ; le renforcement spécifique attend la fin de la récupération.
       const recup = ctx.recuperation;
       if (recup && recup.phase !== "reprise") return PLAN_T[l].renfoRecup + garde;
+      // SANS SAUT (23/12/2026) : antécédent sans effort maximal, fracture de fatigue, tibia ou tendon d'Achille déclarés.
+      // Ni fentes sautées ni bondissements, et aucun axe « corde à sauter » ajouté, quelle que soit la phase. Après
+      // la course de la semaine, le texte de récupération (plus léger encore, sans saut) — décidé ICI, avant la
+      // branche « reprise » : entre deux courses proches, elle rendait corde à sauter et bondissements (@HeadCoach).
+      if (ctx.renfoSansSaut) return (raceIdx >= 0 && renfoIdx > raceIdx ? PLAN_T[l].renfoRecup : PLAN_T[l].renfoSansSaut) + garde;
       if (recup) return PLAN_T[l].renfoBase(sets) + enPlus + garde;
       // APRÈS LA COURSE DE LA SEMAINE, avant même qu'elle soit synchronisée : le même renfo de
       // récupération que le plan reconstruit ensuite (sans sauts ni excentrique). Le plan bâti à
@@ -1646,7 +1653,7 @@ function construireSemaine(ctx: AthleteContext, today: Date): PlanDay[] {
       // ⚠️ La version ALLÉGÉE, volontairement. Ce renforcement-là s'ajoute à un footing
       // le même jour : y mettre de la force lourde ferait deux séances dures en une
       // journée, ce que le plan passe son temps à éviter ailleurs.
-      detail: (recuperation ? PLAN_T[l].renfoRecup : courseProche ? PLAN_T[l].renfoAffutage : PLAN_T[l].renfoLeger) + gardeDouleur(l),
+      detail: (recuperation ? PLAN_T[l].renfoRecup : ctx.renfoSansSaut ? PLAN_T[l].renfoSansSaut : courseProche ? PLAN_T[l].renfoAffutage : PLAN_T[l].renfoLeger) + gardeDouleur(l),
       why: PLAN_T[l].renfoWhy,
       tags: [PLAN_T[l].tags["Renfo"], PLAN_T[l].tags["Prévention"]],
     });

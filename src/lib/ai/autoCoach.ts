@@ -7,14 +7,14 @@
 //
 //  Déterministe (pas d'appel LLM) → fiable pour un cron qui tourne sans surveillance.
 // ─────────────────────────────────────────────────────────────────────────────
-import { cibleAffichee } from "@/lib/coach/consignesPlan";
+import { cibleAffichee, DETAIL_MAX } from "@/lib/coach/consignesPlan";
 import { coutQualiteKm } from "@/lib/coach/coutSeance";
 import { lignesRetireesParDouleur, lignesRetireesParReprise } from "@/lib/coach/footings";
 import { duretePrevue, ecartJours, porteeNuitTardive } from "@/lib/coach/recuperation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildAthleteContext } from "@/lib/ai/coachContext";
 import { buildWeekPlan, kmSortieLonguePosee, consignesSurPlan, avecCourseCEcartee, planALaSensation, CONFIRMED_DAYS, type PlanDay } from "@/lib/ai/autoPlan";
-import { TYPE_APTITUDE, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
+import { TYPE_APTITUDE, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
 import { effortMaximalInterdit } from "@/lib/health/effortMaximal";
 import { effetPose, estDurePosee, estQualitePrescrite, qualitesPosees } from "@/lib/coach/qualiteRecente";
 import { recalageDeLaNuit } from "@/lib/coach/planDuMatin";
@@ -40,7 +40,7 @@ import { reecritureLue, type SeanceEcrite } from "@/lib/coach/planNotifie";
 import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/journal/echecServeur";
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { estCoupureReseau } from "@/lib/intervals/limite";
-import { testVmaAttendLaReprise, testVmaAttendLaDouleur, testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
+import { testVmaAttendLaReprise, testVmaAttendLaDouleur, testVmaAttendLeKine, testVmaAttendUneSortieLibre, testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
 import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, jourVouluDe, demandeEnCours, placerTestVma, TEST_VMA_REFAIT, TEST_VMA_MONTRE } from "@/lib/coach/testVmaDemande";
 
 type Admin = SupabaseClient;
@@ -97,6 +97,10 @@ async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMa
     .filter((w) => isRun(w.sport)).map((w) => String(w.date).slice(0, 10));
   return programmeMarcheCourse({ peutCourir30: false, joursCourus, aujourdhui: jour });
 }
+
+/** Ce que l'état du coach dit d'UN plan (affiché au calendrier, au tableau de bord et dans Santé) : faux dès que le test l'a remplacé. */
+const DU_PLAN_EFFACE = ["readiness", "reasons", "advice", "qBudget", "qualityFloored", "plannedQuality", "nextWeekQuality", "prochaineQualite", "qualiteManquee",
+  "targetKm", "longRunKm", "recuperation", "marcheCourse", "douleurEffets", "consignes", "cross", "lastSession", "nuitRecalee"] as const;
 
 /**
  * Prescrit UNIQUEMENT le test VMA : purge le plan à venir, pose la séance test du jour (demain si
@@ -178,8 +182,13 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
   // pourtant au calendrier, et sans VMA enregistrée, plus aucun passage ne venait l'effacer.
   const { data: etat, error: eEtat } = await admin.from("notifications").select("id, data").eq("user_id", userId).eq("type", "auto_coach_state").maybeSingle();
   const donnees = (etat as { data?: Record<string, unknown> } | null)?.data;
-  if (!eEtat && donnees && (donnees.testApresAbsence || donnees.repriseArret || donnees.douleurActive || donnees.courseProche)) {
-    const { error: eEfface } = await admin.from("notifications").update({ data: { ...donnees, testApresAbsence: false, repriseArret: null, douleurActive: false, courseProche: false } }).eq("id", (etat as { id: string }).id).eq("user_id", userId);
+  // ⚠️ NI CE QUI DÉCRIVAIT LE PLAN QU'IL VIENT D'EFFACER (relecture du 23/12/2026) : consignes du kiné levées, le calendrier
+  // disait encore « aucune séance de qualité cette semaine » au-dessus du test, et jusqu'à ce que le test soit saisi.
+  // Le reste (dates d'envoi, marques des alertes, montre à nettoyer) est la mémoire du coach : gardé.
+  const perimes = donnees ? DU_PLAN_EFFACE.filter((c) => donnees[c] != null) : [];
+  if (!eEtat && donnees && (perimes.length || donnees.testApresAbsence || donnees.repriseArret || donnees.douleurActive || donnees.courseProche || donnees.sortiesKineAtteintes)) {
+    const gardees = Object.fromEntries(Object.entries(donnees).filter(([c]) => !(DU_PLAN_EFFACE as readonly string[]).includes(c)));
+    const { error: eEfface } = await admin.from("notifications").update({ data: { ...gardees, testApresAbsence: false, repriseArret: null, douleurActive: false, courseProche: false, sortiesKineAtteintes: false } }).eq("id", (etat as { id: string }).id).eq("user_id", userId);
     if (eEfface) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, mais l'état du coach le cache encore : ${eEfface.code ?? "?"} ${causeStable(eEfface.message)}` });
   }
   if (eEtat) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA posé, état du coach illisible : ${eEtat.code ?? "?"} ${causeStable(eEtat.message)}` });
@@ -313,7 +322,8 @@ export async function autoCoachForUser(
     await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Questionnaire d'aptitude illisible, plan laissé en place : ${eApt.code ?? "?"} ${eApt.message}` });
     return { processed: false, reason: "aptitude illisible" };
   }
-  const avisMedicalAttendu = avisAttendu(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data));
+  const avisMedicalAttendu = avisAttenduAvecProfil(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data),
+    (profilAcces as { health_conditions?: unknown } | null)?.health_conditions);
   // ⚠️ NI POUR UN ANTÉCÉDENT QUI INTERDIT L'EFFORT MAXIMAL (cardiaque, covid long, grossesse ; 19/11/2026) :
   // le test est un effort maximal. Comme le fondateur, il reçoit son plan sans test : allures au ressenti
   // tant que la VMA manque, une qualité au plus (le seuil bas). Seul un avis médical lèverait l'interdit,
@@ -347,11 +357,24 @@ export async function autoCoachForUser(
   // ⚠️ NI DANS LES 10 JOURS QUI PRÉCÈDENT UNE COURSE, NI PENDANT SA RÉCUPÉRATION (17/12/2026) : le test tombait
   // deux jours avant une course. Lu au jour du coureur ET au lendemain, où le test se pose si une séance est
   // déjà enregistrée aujourd'hui (`prescrireTestVma`).
+  // ⚠️ NI CONTRE LES CONSIGNES DE SON KINÉ (23/12/2026) : « sans intensité » ou une durée maximale (`testVmaAttendLeKine`),
+  // ni au-delà du nombre de sorties qu'il a fixé (`testVmaAttendUneSortieLibre`).
   // ⚠️ NI PENDANT UNE ABSENCE OU À SON RETOUR (22/12/2026) : voir `testVmaAttendLAbsence`.
   const jourCoureur = ctx.jour0 ?? aujourdhui(FUSEAU_DEFAUT);
   const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
-  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !ctx.testVmaApresAbsence && !courseProche) {
+  const sortiesKineAtteintes = testVmaAttendUneSortieLibre(ctx, jourCoureur);
+  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !testVmaAttendLeKine(ctx) && !sortiesKineAtteintes && !ctx.testVmaApresAbsence && !courseProche) {
     return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur, joursBloques: ctx.joursBloques });
+  }
+
+  // ⚠️ LE TEST QU'IL VIENT DE COURIR EST UNE SORTIE (relecture du 23/12/2026) : il remplissait le compte du kiné, et le bandeau
+  // où saisir sa distance disparaissait. Le coach n'en repose pas, mais l'écran reste ouvert à la saisie. Illisible : prudence.
+  let testASaisir = false;
+  if (testVmaDu && sortiesKineAtteintes) {
+    const { data: posesRecemment, error: ePoses } = await admin.from("notifications").select("data").eq("user_id", userId).eq("type", "coach_session")
+      .eq("data->>sessionType", "Test").gte("data->>date", decaleJour(jourCoureur, -6)).lte("data->>date", jourCoureur).limit(7);
+    if (ePoses) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA couru illisible, saisie laissée fermée : ${ePoses.code ?? "?"} ${causeStable(ePoses.message)}` });
+    testASaisir = ((posesRecemment ?? []) as { data?: { date?: string } }[]).some((l) => (ctx.sortiesRecentes ?? []).includes(String(l.data?.date ?? "").slice(0, 10)));
   }
 
   // L'instant est retenu : le rappel Premium bâtit le plan complet pour le MÊME jour.
@@ -461,7 +484,9 @@ export async function autoCoachForUser(
       && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx)
       // ⚠️ NI UNE SEMAINE SANS INTENSITÉ VOULUE (relecture du 20/12/2026) : consignes du kiné, ou budget de qualité à
       // zéro (sans historique, fatigue, VFC, ressenti…). La règle de `qualiteAEviterDe` : on ne pousse pas l'intensité.
-      && !ctx.consignes && (ctx.weekPlan.qBudget ?? 0) > 0 && !ctx.cycle.taper) {
+      // Un nombre de sorties SEUL ne l'interdit pas (23/12/2026) : le Profil acceptait la demande et rien ne venait jamais. Le
+      // test prend alors la place de la séance VMA elle-même, sans échange de jours (`sansEchange`) : le compte ne bouge pas.
+      && !testVmaAttendLeKine(ctx) && (ctx.weekPlan.qBudget ?? 0) > 0 && !ctx.cycle.taper) {
       // Le jour où le test est déjà posé, gardé s'il convient encore (sinon il reculerait chaque jour). Illisible :
       // on cherche un jour comme la première fois.
       // ⚠️ UN JOUR DE TEST DÉJÀ PASSÉ DEPUIS LA DEMANDE (relecture du 20/12/2026) : le coureur a couru son test sans
@@ -477,7 +502,7 @@ export async function autoCoachForUser(
         const jours = ((testsPoses ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10));
         if (!jours.some((d) => d < from)) {
           // Le jour choisi par le coureur, s'il en a donné un (Profil, 21/12/2026).
-          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques });
+          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques, sansEchange: ctx.consignes?.seancesMaxSemaine != null });
           semaineAvecTest = place.semaine;
           testPose = place.date;
         }
@@ -554,7 +579,7 @@ export async function autoCoachForUser(
       from: "coach-auto",
       date: d.date,
       sessionType: d.type,
-      subtitle: d.detail.slice(0, 500),
+      subtitle: d.detail.slice(0, DETAIL_MAX),
       // 700 (POURQUOI_MAX de lib/coach/consignesPlan) et non plus 400 : le motif du moteur (≤ 400) PLUS l'étiquette IA et le conseil
       // (≤ 240), composés par `composerPourquoi` qui garde le total sous cette borne.
       why: d.why.slice(0, 700),
@@ -567,7 +592,7 @@ export async function autoCoachForUser(
       // Le français n'y est pas : il est déjà au-dessus (une seule vérité).
       ...(d.i18n ? { i18n: Object.fromEntries(Object.entries(d.i18n).map(([lang, t]) => [lang, {
         title: t.title.slice(0, 80),
-        subtitle: t.detail.slice(0, 500),
+        subtitle: t.detail.slice(0, DETAIL_MAX),
         why: t.why.slice(0, 700),
         tags: t.tags.slice(0, 4),
       }])) } : {}),
@@ -825,6 +850,8 @@ export async function autoCoachForUser(
     douleurActive: testVmaAttendLaDouleur(ctx),
     // Et près d'une course, ou pendant la récupération qui la suit (`testVmaAttendLaCourse`).
     courseProche,
+    // Et tant que le nombre de sorties fixé par le kiné est atteint (`testVmaAttendUneSortieLibre`).
+    ...(sortiesKineAtteintes && !testASaisir ? { sortiesKineAtteintes: true } : {}),
     // Et pendant une absence, tant que le retour demande une reprise (`testVmaAttendLAbsence`).
     ...(ctx.testVmaApresAbsence ? { testApresAbsence: true } : {}),
     advice: ctx.readiness.advice.slice(0, 400),

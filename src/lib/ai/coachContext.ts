@@ -3,7 +3,7 @@ import { volumeDemontre } from "@/lib/dashboard/semaines";
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
-import { testVmaAttendLaCourseAutour, testVmaAttendLAbsence } from "@/lib/health/testVmaAEviter";
+import { testVmaAttendLaCourseAutour, testVmaAttendLAbsence, testVmaAttendLeKine, testVmaAttendUneSortieLibre } from "@/lib/health/testVmaAEviter";
 import { estLaSeanceDeLaSerie } from "@/lib/coach/serieDeLaSeance";
 import { modeRemesure, REMESURE_COACH_FR } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
@@ -73,8 +73,8 @@ import { pausesDeTrace, pointsStockes, vitesseEnMouvement, dureeCourte } from "@
 import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
 import { TYPE_CONSIGNES, consignesEnVigueur, kmPourDuree, type ConsignesKine } from "@/lib/health/consignesKine";
 import { TYPE_BILAN, BILAN_T, bilanDuJour, effetBilan, type BilanMatin } from "@/lib/health/bilanMatin";
-import { TYPE_APTITUDE, APTITUDE_T, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
-import { effortMaximalInterdit, intensiteInterdite, pilotageSensation, EFFORT_MAX_T, MALAISE_T } from "@/lib/health/effortMaximal";
+import { TYPE_APTITUDE, APTITUDE_T, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
+import { effortMaximalInterdit, intensiteInterdite, pilotageSensation, EFFORT_MAX_T, MALAISE_T, renfoSansSaut } from "@/lib/health/effortMaximal";
 import { cadreDeSante, lignesCadre, CADRE_FR, type CadreSante } from "@/lib/coach/cadreSante";
 import { recupAllongee, verdictExecution } from "@/lib/coach/arretsQualite";
 import { arretsMemorises, memoriserArrets } from "@/lib/activities/cacheArrets";
@@ -382,6 +382,8 @@ export type AthleteContext = {
   forme: { ratioVertical: number | null; cadence: number | null } | null;
   /** Zones déclarées fragiles par l'athlète (profil santé). */
   zonesFragiles: string[];
+  /** Renforcement sans saut : antécédent sans effort maximal, fracture de fatigue, tibia ou tendon d'Achille déclarés (lib/health/effortMaximal). */
+  renfoSansSaut: boolean;
   /** Douleurs ACTIVES (déclarées dans Santé, ou signalées après une séance) : celles qui
    *  passent le jour au rouge. Le renforcement les lit (rien d'ajouté, zone épargnée).
    *  Optionnel : un contexte sérialisé avant le 09/11/2026 ne l'a pas. */
@@ -1092,7 +1094,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const { data: lignesApt, error: eApt } = await sb.from("notifications").select("data")
     .eq("user_id", userId).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1);
   if (estUnePanne({ error: eApt })) throw new Error(`Questionnaire d'aptitude illisible : ${eApt?.code ?? "?"} ${eApt?.message ?? ""}`);
-  const aptitudeAttente = avisAttendu(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data));
+  // Avec le profil : « Antécédent cardiaque » ou « Hypertension » déclarée vaut une situation cochée (23/12/2026).
+  const aptitudeAttente = avisAttenduAvecProfil(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data),
+    (profileRes.data as { health_conditions?: unknown } | null)?.health_conditions);
   const MOT_DOULEUR_PIRE = "en aggravation selon l'athlète";
   const declaredPains = libellesActifs(
     ((painRes.data ?? []) as { id?: string; data: Douleur | null }[]).map((n) => ({ ...(n.data ?? {}), id: n.id })),
@@ -2200,11 +2204,17 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ NI PRÈS D'UNE COURSE (10 jours avant, récupération, jours qui suivent ; 17/12/2026) : même règle que le
   // verrou du coach (`testVmaAttendLaCourseAutour` : jour du coureur et lendemain). Le motif disait « refais un test VMA » à J-2.
   const courseProcheTest = testVmaAttendLaCourseAutour({ prochaineCourse: prochaineCourseVue, derniereCoursePassee: derniereCoursePasseeVue, recuperation: recup }, todayStr);
-  const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente, douleurActive: pains.length > 0,
+  // ⚠️ NI CONTRE LES CONSIGNES DU KINÉ (23/12/2026) : ni proposé ni annoncé, leur date de fin est déjà dans le plan.
+  // Ni quand le nombre de sorties qu'il a fixé est déjà atteint : le coach ne pose pas le test, il ne dit pas « refais-en un ».
+  // Sorties COURUES des sept derniers jours, aujourd'hui compris (relues par le plan : `appliquerConsignes`).
+  const sortiesRecentes = runs.map((w) => String(w.date).slice(0, 10)).filter((x) => x >= decaleJour(todayStr, -7) && x <= todayStr);
+  const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
+  const kineSansEffort = testVmaAttendLeKine({ consignes }) || testVmaAttendUneSortieLibre({ consignes, sortiesRecentes, joursBloques: bloquesDuPlan }, todayStr);
+  const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente || kineSansEffort, douleurActive: pains.length > 0,
     enReprise: !!(repriseIntensite || marcheSortie || retourSansSortie || testVmaApresAbsence), courseProche: courseProcheTest });
   // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
   // test est déconseillé (antécédent, avis médical, douleur, marche-course, reprise après un arrêt ou marche de sortie).
-  const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
+  const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, kine: kineSansEffort, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
     reprise: !!(repriseIntensite || marcheSortie || retourSansSortie || testVmaApresAbsence), course: courseProcheTest, testPropose: testVma === "propose" });
   const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma, remesure });
   if (vmaMotif) infoFlags.push(vmaMotif);
@@ -2595,7 +2605,6 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   };
   /** Jamais plus de sorties que de jours libres : une séance dure de trop prendrait la place d'un footing. */
   const sortiesDuPlan = joursDuPlan.length < availDays.length ? Math.min(availDaysPerWeek, joursDuPlan.length) : availDaysPerWeek;
-  const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
   const absencesPourIA = absences.length ? `\n- 🧳 ABSENCES déclarées, sans aucune course : ${absences.map((a) => `du ${a.du} au ${a.au}`).join(" ; ")}. Le plan en tient déjà compte : n'y propose rien, et ne propose pas de rattraper ces séances avant ou après.` : "";
   const bloquesPourIA = absencesPourIA + (bloquesDuPlan.length ? `\n- 🚫 JOURS BLOQUÉS par l'athlète, aucune séance ces jours-là : ${bloquesDuPlan.join(", ")}.` : "");
 
@@ -3809,7 +3818,7 @@ ${readiness} — ${regle}${rougesCadre.length ? `\n  • Signaux rouges : ${roug
 
 SANTÉ & ANTÉCÉDENTS
 - Ces consignes règlent la CHARGE d'entraînement, rien d'autre : tu ne poses aucun diagnostic, tu ne prescris ni exercice de soin, ni traitement, ni examen. Toute question médicale → un médecin ou un masseur-kinésithérapeute.
-${cadre.avisMedical ? "- Questionnaire d'aptitude : une situation cochée demande l'avis d'un médecin avant toute reprise de l'effort.\n" : ""}${precautions.map((r) => `- ${r}\n`).join("")}${healthNotes ? `- 🗣️ Note santé écrite par l'athlète (LIS-LA et tiens-en compte) : « ${healthNotes} »\n` : ""}${weightLoss && !sansSeance ? `${weightCoachBlock(weightLoss.plan, true, !mc)}\n` : ""}
+${cadre.avisMedical ? "- Profil ou questionnaire d'aptitude : une situation déclarée demande l'avis d'un médecin avant toute reprise de l'effort.\n" : ""}${precautions.map((r) => `- ${r}\n`).join("")}${healthNotes ? `- 🗣️ Note santé écrite par l'athlète (LIS-LA et tiens-en compte) : « ${healthNotes} »\n` : ""}${weightLoss && !sansSeance ? `${weightCoachBlock(weightLoss.plan, true, !mc)}\n` : ""}
 FORME & RÉCUPÉRATION (aujourd'hui)
 - État physiologique (dernière VFC face à SA base, zone normale ± 6 %) : ${state}
 - VFC (${precisionMetrique(metriqueVfc)}) : ${hrvLatest ?? "?"} ms (base 14j ${hrvBase ?? "?"} ms → ${hrvTrend})
@@ -4134,6 +4143,7 @@ ${catalog}`;
       return r == null && c == null ? null : { ratioVertical: r, cadence: c };
     })(),
     zonesFragiles: Array.isArray(p?.injury_zones) ? (p.injury_zones as string[]).filter((z) => typeof z === "string") : [],
+    renfoSansSaut: renfoSansSaut(p?.health_conditions, p?.injury_zones),
     douleursActives: pains,
     effetsDouleur,
     consignes: consignes ? { ...consignes, kmMax: kmConsigne } : null,
@@ -4144,12 +4154,7 @@ ${catalog}`;
     pilotageSensation: sensation,
     malaiseApresEffort,
     cadreSante: cadre,
-    sortiesRecentes: (() => {
-      const jour = todayStr;
-      const d = new Date(`${jour}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 7);
-      const depuis = d.toISOString().slice(0, 10);
-      return workouts.filter((w) => isRun(w.sport)).map((w) => String(w.date).slice(0, 10)).filter((x) => x >= depuis && x <= jour);
-    })(),
+    sortiesRecentes,
     // Un nombre maximal de sorties fixé par le kinésithérapeute borne celles de la semaine.
     availability: { daysPerWeek: sortiesPosees, days: joursDuPlan, ...(espacer ? {} : fixerJoursDeCourse({ dispo: availDays, rates: skippedWeekdays, sorties: marcheCourse ? Math.max(2, Math.min(3, sortiesReglees)) : sortiesReglees, courus: joursArret.map(String), bloques: bloquesEtRecents, aujourdhui: todayStr })) },
     joursBloques: bloquesDuPlan,

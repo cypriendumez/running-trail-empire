@@ -66,7 +66,7 @@ test("Enregistrer en plein écran fige la page derrière (pas d'actualisation en
 
 test("les éléments collants du tableau de bord se calent sous l'entête (4 rem)", () => {
   const cas: [string, RegExp][] = [
-    ["src/components/dashboard/BentoDashboard.tsx", /lg:sticky lg:top-\[5\.5rem\]/],
+    ["src/components/dashboard/BentoDashboard.tsx", /xl:sticky xl:top-\[5\.5rem\]/], // 23/12/2026 : rail à droite dès xl seulement
     ["src/components/shop/GearHub.tsx", /lg:sticky lg:top-20/],
     ["src/components/cours/CoursSommaire.tsx", /sticky top-\[5\.5rem\]/],
   ];

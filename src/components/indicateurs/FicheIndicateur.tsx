@@ -31,8 +31,10 @@ function Section({ icone: Icone, titre, children, className = "", id }: { icone:
   );
 }
 
-export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = [] }: {
+export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = [], note = null }: {
   fiche: Fiche; titres: Record<CleIndicateur, string>; textes: Textes["commun"]; lang: string; pannes?: string[];
+  /** Une note propre au coureur, posée avant les chiffres de la fiche (ex. repères d'un coureur guidé à la sensation). */
+  note?: React.ReactNode;
 }) {
   const ton = TON[f.statut?.ton ?? "neutre"];
   return (
@@ -52,6 +54,8 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
           ))}
         </div>
       </nav>
+
+      {note}
 
       {pannes.length > 0 && (
         <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{pannes.join(" · ")}</p>
@@ -142,8 +146,9 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
             </Section>
           ))}
 
-          <div className="grid gap-5 lg:grid-cols-5">
-            <Section icone={Calculator} titre={c.calcul} className="lg:col-span-3">
+          {/* Une fiche sans calcul (objectif à effort contrôlé) n'affiche pas un titre « calcul » au-dessus de rien. */}
+          {(f.calcul.length > 0 || f.reperes) && <div className="grid gap-5 lg:grid-cols-5">
+            {f.calcul.length > 0 && <Section icone={Calculator} titre={c.calcul} className="lg:col-span-3">
               <ol className="space-y-3">
                 {f.calcul.map((ligne, i) => (
                   <li key={i} className="flex gap-3">
@@ -152,7 +157,7 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
                   </li>
                 ))}
               </ol>
-            </Section>
+            </Section>}
             {f.reperes && (
               <Section icone={Ruler} titre={f.reperes.titre} className="lg:col-span-2">
                 <ul className="space-y-2">
@@ -171,7 +176,7 @@ export function FicheIndicateur({ fiche: f, titres, textes: c, lang, pannes = []
                 </ul>
               </Section>
             )}
-          </div>
+          </div>}
 
           {f.conseils.length > 0 && (
             /* `id` : le bouton « Voir les recommandations » du tableau de bord y mène directement. */
