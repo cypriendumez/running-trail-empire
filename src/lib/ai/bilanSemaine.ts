@@ -36,6 +36,8 @@ export type EntreeBilan = {
   vfc: readonly { date: string; hrv_ms?: number | null }[];
   fcMax: number | null;
   objectif: { nom: string; date: string; distanceKm: number; viseSec: number; predictionSec: number | null } | null;
+  /** Avis d'un médecin attendu ou santé illisible : ni temps visé, ni prédiction (24/12/2026). */
+  sansChrono?: boolean;
   /** Récupération après une course courue (lib/coach/apresCourse) : la course, et la reprise de l'intensité. */
   recuperation: { course: string; reprise: string } | null;
   /** Les courses connues (objectif, course précédente) : celle COURUE cette semaine est nommée. */
@@ -56,7 +58,8 @@ export type FaitsBilan = {
   efficaciteParSemaine: number | null;
   sommeil: { semaine: number | null; avant: number | null };
   vfc: { semaine: number | null; avant: number | null };
-  objectif: (NonNullable<EntreeBilan["objectif"]> & { joursRestants: number }) | null;
+  objectif: (Omit<NonNullable<EntreeBilan["objectif"]>, "viseSec"> & { viseSec: number | null; joursRestants: number }) | null;
+  sansChrono?: boolean;
   recuperation: { course: string; reprise: string } | null;
   /** La course courue cette semaine (une sortie d'au moins la moitié de sa distance ce jour-là). */
   course: { nom: string; date: string; distanceKm: number; couruKm: number } | null;
@@ -135,9 +138,10 @@ export function faitsDuBilan(e: EntreeBilan): FaitsBilan {
   }).find((c) => c.distanceKm > 0 && c.couruKm >= c.distanceKm * 0.5) ?? null;
 
   const joursRestants = e.objectif ? ecartJours(e.aujourdhui, e.objectif.date) : null;
-  const objectif = e.objectif && joursRestants != null && joursRestants >= 0 ? { ...e.objectif, joursRestants } : null;
+  const objectif = e.objectif && joursRestants != null && joursRestants >= 0
+    ? { ...e.objectif, joursRestants, ...(e.sansChrono ? { viseSec: null, predictionSec: null } : {}) } : null;
   if (!objectif) inconnus.push("un objectif à venir");
-  else if (objectif.predictionSec == null) inconnus.push("une prédiction de chrono (VMA inconnue)");
+  else if (objectif.predictionSec == null && !e.sansChrono) inconnus.push("une prédiction de chrono (VMA inconnue)");
 
   // PRÉVU CONTRE RÉALISÉ (lib/coach/prevuRealise) : les sept mêmes jours que le reste du bilan.
   const joursSemaine = [6, 5, 4, 3, 2, 1, 0].map((n) => decaleJour(e.aujourdhui, -n));
@@ -159,6 +163,7 @@ export function faitsDuBilan(e: EntreeBilan): FaitsBilan {
     sommeil: { semaine: arrondi(sommeilSemaine), avant: arrondi(sommeilAvant) },
     vfc: { semaine: arrondi(vfcSemaine), avant: arrondi(vfcAvant) },
     objectif,
+    ...(e.sansChrono ? { sansChrono: true } : {}),
     recuperation: e.recuperation && e.recuperation.reprise > e.aujourdhui ? e.recuperation : null,
     course,
     prevu,
@@ -194,8 +199,8 @@ export function lignesDuBilan(f: FaitsBilan): string {
   if (f.vfc.semaine != null) l.push(`VFC moyenne : ${f.vfc.semaine} ms cette semaine${f.vfc.avant != null ? `, ${f.vfc.avant} ms les 4 semaines précédentes` : ""}.`);
   if (f.objectif) {
     const o = f.objectif;
-    l.push(`Objectif : ${o.nom}, ${nf(o.distanceKm)} km le ${jourLisible(o.date)}, dans ${o.joursRestants} jours, visé en ${chrono(o.viseSec)}.`);
-    if (o.predictionSec != null) {
+    l.push(`Objectif : ${o.nom}, ${nf(o.distanceKm)} km le ${jourLisible(o.date)}, dans ${o.joursRestants} jours${o.viseSec != null ? `, visé en ${chrono(o.viseSec)}` : ""}.`);
+    if (o.predictionSec != null && o.viseSec != null) {
       const ecart = Math.round(o.predictionSec - o.viseSec);
       l.push(`Prédiction actuelle d'après sa VMA et son volume : ${chrono(o.predictionSec)}, soit ${ecart === 0 ? "exactement l'objectif" : `${Math.abs(ecart)} s ${ecart > 0 ? "plus lent" : "plus rapide"} que l'objectif`}.`);
     }
@@ -208,6 +213,8 @@ export function lignesDuBilan(f: FaitsBilan): string {
     if (p.plusLongues.length) l.push(`Sorties nettement plus longues que prévu : ${p.plusLongues.map((x) => `${nf(x.faitKm)} km pour ${nf(x.prevuKm)} km prévus le ${jourLisible(x.date)}`).join(", ")}.`);
   }
   if (f.recuperation) l.push(`Récupération après ${f.recuperation.course} en cours : footings seulement, pas d'intensité avant le ${jourLisible(f.recuperation.reprise)}.`);
+  // La raison (santé) n'est pas dite au modèle ; la ligne change aussi l'empreinte : un ancien bilan qui cite un chrono n'est pas resservi.
+  if (f.sansChrono) l.push("CONSIGNE : ne parle ni de temps visé, ni d'allure, ni d'intensité à venir ; comme priorité, invite seulement à ouvrir la page Santé.");
   if (f.inconnus.length) l.push(`CE QU'ON NE SAIT PAS : ${f.inconnus.join(" ; ")}.`);
   return l.join("\n");
 }

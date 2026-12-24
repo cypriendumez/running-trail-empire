@@ -1,5 +1,6 @@
 "use client";
 
+import type { SansChrono } from "@/lib/health/testVmaAEviter";
 import { TestVmaBanner } from "@/components/dashboard/TestVmaBanner";
 import { usePleinEcran } from "@/lib/ui/pleinEcran";
 import { useGarderPage } from "@/lib/ui/garderPage";
@@ -85,6 +86,8 @@ interface GhostRunnerProps {
   /** Coureur que le plan guide À LA SENSATION (`pilotageSensation`) : ni allure, ni zone, ni envoi à la montre.
    *  `"inconnu"` : son profil est illisible, on ne sait pas ; l'écran n'affiche alors aucune cible non plus. */
   sensation?: boolean | "inconnu";
+  /** Avis d'un médecin attendu, ou santé illisible : comme « à la sensation », avec sa propre phrase (24/12/2026). */
+  sansChrono?: SansChrono;
   /** FC moyennes de ses footings réels : la cible d'endurance s'y ajuste vers le bas. `null` = lecture en panne. */
   fcFootings?: number[] | null;
   /** VMA effective, calculée comme celle du coach (courbe d'allure → efforts réels).
@@ -160,7 +163,7 @@ export function nomLecture(l: { appareil: string | null; source: string | null }
   return l?.appareil?.trim() || l?.source?.trim() || "intervals.icu";
 }
 
-export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, sensation = false, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
+export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS_REFS, refsSaison = refsFc, cibleFiable = true, sensation: sensationPlan = false, sansChrono = null, fcFootings = [], coachSessions = [], contact = { nom: "", tel: "" }, centreInitial = null, mesParcours = [], proposerTestVma = false }: GhostRunnerProps) {
   // Les curseurs sont reliés à leur intitulé : sans cela un lecteur d'écran annonce
   // « curseur, 12 » sans dire de QUOI, et le libellé n'est pas cliquable.
   const cid = useId();
@@ -173,6 +176,8 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
   // coupure ni douleur depuis), et « à remesurer » y est `null`. Relire `baseline.vma_kmh` ici ressuscitait
   // un test périmé.
   const vmaEff: number | null = effectiveVma ?? null;
+  // Une seule porte dans tout l'écran : ni allure, ni zone, ni séance du plan, ni envoi à la montre.
+  const sensation = sensationPlan || sansChrono != null;
   const { lang } = useT();
   const d = GX[lang] ?? GX.fr;
   const tg = (k: string, p?: Record<string, string | number>) => fillG(d[k] ?? k, p);
@@ -1180,6 +1185,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
         // marque dans le titre, UNE ligne pour savoir où la trouver — ni émoji, ni majuscules.
         toast.success(m ? tg("w.envoye", { m }) : d["w.envoyeSans"], { description: ou, duration: 8000 });
       }
+      else if (j.sansChrono) toast.info(d[`sansChrono.${j.sansChrono === "attente" ? "attente" : "illisible"}`], { duration: 8000 });
       else if (j.sensation) toast.info(d["sensation.montre"], { duration: 8000 });
       else if (j.needsSetup) toast.error(erreurServeur(j.message, lang, d["t.watchSetup"]), { duration: 5000 });
       else toast.error(erreurServeur(j.error, lang, d["t.watchErr"]));
@@ -2166,7 +2172,7 @@ export function GhostRunner({ profile, effectiveVma, socle = null, refsFc = SANS
             {/* Ce que fait l'écran, dit d'abord (06/12/2026) : on arrivait au milieu de chiffres. */}
             <div className="mb-4">
               <h1 className="text-xl font-semibold text-zinc-900">{d["pg.titre"]}</h1>
-              <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? <><span className={CACHE_SUR_ORDINATEUR}>{d["sensation.sans"]}</span><span className={SEUL_SUR_ORDINATEUR}>{d["sensation.ordi"]}</span></> : profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>
+              {sansChrono ? <p className="mt-0.5 text-sm text-zinc-600">{d[`sansChrono.${sansChrono}`]}</p> : <p className="mt-0.5 text-sm text-zinc-500">{sensation === "inconnu" ? d["sensation.inconnu"] : sensation ? <><span className={CACHE_SUR_ORDINATEUR}>{d["sensation.sans"]}</span><span className={SEUL_SUR_ORDINATEUR}>{d["sensation.ordi"]}</span></> : profilSport.objectif ? d["pg.sous"] : d["sport.sans"]}</p>}
             </div>
 
             {/* Choix de la cible : allure ou fréquence cardiaque */}
