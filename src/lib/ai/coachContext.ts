@@ -3,8 +3,9 @@ import { volumeDemontre } from "@/lib/dashboard/semaines";
 import type { createClient } from "@/lib/supabase/server";
 import { sansAllureInconnue } from "@/lib/coach/allureInconnue";
 import { motifVma, testVmaPermis } from "@/lib/coach/vmaMotif";
-import { testVmaAttendLaCourseAutour, testVmaAttendLAbsence } from "@/lib/health/testVmaAEviter";
+import { testVmaAttendLaCourseAutour, testVmaAttendLAbsence, testVmaAttendLeKine, testVmaAttendUneSortieLibre } from "@/lib/health/testVmaAEviter";
 import { estLaSeanceDeLaSerie } from "@/lib/coach/serieDeLaSeance";
+import { sortiesLonguesCourues } from "@/lib/coach/testVmaDemande";
 import { modeRemesure, REMESURE_COACH_FR } from "@/lib/coach/remesureVma";
 import { picsSaison, avecSaison, lireFootingsFc, fcDesFootings } from "@/lib/coach/ciblesFcServeur";
 import { fcMaxDeLAthlete } from "@/lib/coach/fcMaxServeur";
@@ -71,15 +72,16 @@ import { actives, libellesActifs, PEREMPTION_JOURS, type Douleur } from "@/lib/h
 import { douleursDeSeance, type RessentiDouleur } from "@/lib/health/douleursSeance";
 import { pausesDeTrace, pointsStockes, vitesseEnMouvement, dureeCourte } from "@/lib/activities/pauses";
 import { journaliserEchecUneFois } from "@/lib/journal/echecServeur";
-import { TYPE_CONSIGNES, consignesEnVigueur, kmPourDuree, type ConsignesKine } from "@/lib/health/consignesKine";
+import { TYPE_CONSIGNES, consignesEnVigueur, kmPourDuree, testPermisApresKine, type ConsignesKine } from "@/lib/health/consignesKine";
 import { TYPE_BILAN, BILAN_T, bilanDuJour, effetBilan, type BilanMatin } from "@/lib/health/bilanMatin";
-import { TYPE_APTITUDE, APTITUDE_T, lireAptitude, avisAttendu } from "@/lib/health/aptitude";
-import { effortMaximalInterdit, intensiteInterdite, pilotageSensation, EFFORT_MAX_T, MALAISE_T } from "@/lib/health/effortMaximal";
+import { TYPE_APTITUDE, APTITUDE_T, lireAptitude, avisAttenduAvecProfil } from "@/lib/health/aptitude";
+import { effortMaximalInterdit, intensiteInterdite, pilotageSensation, EFFORT_MAX_T, MALAISE_T, renfoSansSaut } from "@/lib/health/effortMaximal";
 import { cadreDeSante, lignesCadre, CADRE_FR, type CadreSante } from "@/lib/coach/cadreSante";
 import { recupAllongee, verdictExecution } from "@/lib/coach/arretsQualite";
 import { arretsMemorises, memoriserArrets } from "@/lib/activities/cacheArrets";
 import { estUnePanne } from "@/lib/dashboard/lectures";
 import { absencesDe, dateAbsence, jourDeRecourse, jourDeRetour, joursDeLAbsence, perdusSansSortieDepuis, retourAMenager, routeAvecAbsences, sansJoursAbsents, ABSENCE_RELUE_JOURS, type Absence } from "@/lib/coach/absences";
+import { joursDeCourse as fixerJoursDeCourse } from "@/lib/coach/joursDeCourse";
 import { choixSansObjectif, datesBloquees, joursLibres, partDesJoursLibres, TYPE_JOUR_BLOQUE } from "@/lib/coach/joursBloques";
 import type { PausesSeance } from "@/lib/activities/pauses";
 import { DECALAGE_TOLERE_JOURS, estQualitePrescrite, qualiteRecente as qualiteDesSeptJours, type QualiteRecente, type Prescription } from "@/lib/coach/qualiteRecente";
@@ -265,6 +267,10 @@ export type AthleteContext = {
     reprise?: boolean;
     /** Premier jour du plan (0 = aujourd'hui) où une qualité peut être posée. */
     qualiteDes?: number;
+    /** La plus longue sortie de ses sept derniers jours date d'hier : rien de dur aujourd'hui. */
+    longueHier?: true;
+    /** Ce qu'il a déjà couru depuis lundi, aujourd'hui exclu : une semaine pleine ne reçoit pas une sortie de plus. Absent sans sortie. */
+    depuisLundi?: { sorties: number; km: number };
     /** Rang du retour d'une absence à venir après lequel aucune séance dure ne se pose (`perdusSansSortieDepuis`). */
     qualiteAvant?: number;
     /** Reprise après un arrêt en cours (`lib/coach/repriseArret`), absent hors reprise. Tant
@@ -278,6 +284,8 @@ export type AthleteContext = {
     /** Reprise après un arrêt (règle d'intensité, marche de sortie ou reprise de volume d'un long arrêt), hors
      *  consignes du kinésithérapeute : le plan ne pose une séance dure que s'il reste un JOUR pour un footing. */
     footingExige?: true;
+    /** Retour après un arrêt ou une longue douleur, tant que le volume d'avant n'est pas retrouvé : aucun jour à ajouter. */
+    enRetour?: true;
     /** Semaine de reprise trop petite, la règle d'intensité finie : un footing peut porter des lignes droites. */
     lignesPermises?: true;
     /** Sans objectif, le coureur a choisi « footings seulement » : sortie longue facile, footings simples. */
@@ -375,6 +383,8 @@ export type AthleteContext = {
   forme: { ratioVertical: number | null; cadence: number | null } | null;
   /** Zones déclarées fragiles par l'athlète (profil santé). */
   zonesFragiles: string[];
+  /** Renforcement sans saut : antécédent sans effort maximal, fracture de fatigue, tibia ou tendon d'Achille déclarés (lib/health/effortMaximal). */
+  renfoSansSaut: boolean;
   /** Douleurs ACTIVES (déclarées dans Santé, ou signalées après une séance) : celles qui
    *  passent le jour au rouge. Le renforcement les lit (rien d'ajouté, zone épargnée).
    *  Optionnel : un contexte sérialisé avant le 09/11/2026 ne l'a pas. */
@@ -388,6 +398,8 @@ export type AthleteContext = {
   /** Dates (AAAA-MM-JJ) des sorties de course des 7 derniers jours, une par sortie : le nombre
    *  de sorties fixé par le kinésithérapeute se compte sur 7 jours GLISSANTS. */
   sortiesRecentes?: string[];
+  /** Sorties longues faites hier ou aujourd'hui, avec ou sans plan (`sortiesLonguesCourues`). */
+  longuesCourues?: string[];
   /** Le bilan du matin de CE jour (lib/health/bilanMatin) et ce qu'il fait au plan ; `null` sans bilan. */
   bilanMatin?: (BilanMatin & { allege: boolean; stressHaut: boolean }) | null;
   /** Le questionnaire d'aptitude (lib/health/aptitude) : `attente` = situation cochée, avis médical pas encore donné. */
@@ -406,13 +418,17 @@ export type AthleteContext = {
    *  un contexte bâti à la main (tests) sans ce champ n'a pas de cadre. */
   cadreSante?: CadreSante | null;
   /** Disponibilités déclarées : nb de séances de course/semaine et jours praticables (0 = dim). */
-  availability: { daysPerWeek: number; days: number[] };
+  /** `courir` : les jours de la semaine où une sortie se pose, les mêmes chaque matin (lib/coach/joursDeCourse) ; `longue` :
+   *  celui de la sortie longue. Absents : sous la garde `espacer`, ou dans un contexte d'avant le 23/12/2026. */
+  availability: { daysPerWeek: number; days: number[]; courir?: number[]; longue?: number | null };
   /** Dates bloquées par le coureur (lib/coach/joursBloques), déjà retirées de `availability.days` pour les sept jours. */
   joursBloques?: string[];
   /** Absences déclarées (lib/coach/absences) qui touchent les sept jours : le repos de ces jours les nomme. */
   absences?: Absence[];
   /** Le test VMA attend le retour d'une absence (`testVmaAttendLAbsence`) : lu sur TOUTES les dates bloquées. */
   testVmaApresAbsence?: boolean;
+  /** Des consignes du kiné viennent de finir : pas de test VMA avant ce jour (`testPermisApresKine`). `null` : rien ne le retient. */
+  testVmaDesLe?: string | null;
   /** Prévisions RÉELLES à 7 jours (MET Norway) — vide si la position est inconnue. */
   forecast: DayWeather[];
   /** Altitude du lieu d'entraînement (m) et perte aérobie associée (%). */
@@ -447,7 +463,7 @@ export type AthleteContext = {
    *  qu'ils ne quittaient pas le prompt. */
   objectiveWarnings: string[];
   /** Récupération d'après-course en cours (`lib/coach/apresCourse`), pour les écrans qui la rappellent. */
-  recuperation: { course: string; reprise: string; fin?: string; phase?: PhaseApresCourse } | null;
+  recuperation: { course: string; reprise: string; fin?: string; phase?: PhaseApresCourse; /** La course était hier. */ lendemain?: true } | null;
   /** Programme marche-course en cours (`lib/coach/marcheCourse`). Optionnel : un contexte
    *  sérialisé avant cette version ne l'a pas. */
   marcheCourse?: { etape: number; total: number; seance: SeanceMarcheCourse } | null;
@@ -1038,6 +1054,8 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     .eq("user_id", userId).eq("type", TYPE_CONSIGNES).order("created_at", { ascending: false }).limit(1);
   if (estUnePanne({ error: eConsignes })) throw new Error(`Consignes du kiné illisibles : ${eConsignes?.code ?? "?"} ${eConsignes?.message ?? ""}`);
   const consignes = consignesEnVigueur(((lignesConsignes ?? []) as { data?: unknown }[])[0]?.data, todayStr);
+  // Finies depuis peu : le premier jour où le test VMA est de nouveau permis (24/12/2026). Le reste du plan n'en dépend pas.
+  const testVmaDesLe = testPermisApresKine(((lignesConsignes ?? []) as { data?: unknown }[])[0]?.data, todayStr);
   // ── LE BILAN DU MATIN (Santé, lot 2) : celui de CE jour seulement. Une lecture en panne n'est
   //    pas « aucun bilan » : on refuse de bâtir le contexte, comme pour les consignes.
   //    Le jour du COUREUR, comme la route qui l'écrit (cookie `pacevo_tz`).
@@ -1072,7 +1090,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   const { data: lignesApt, error: eApt } = await sb.from("notifications").select("data")
     .eq("user_id", userId).eq("type", TYPE_APTITUDE).order("created_at", { ascending: false }).limit(1);
   if (estUnePanne({ error: eApt })) throw new Error(`Questionnaire d'aptitude illisible : ${eApt?.code ?? "?"} ${eApt?.message ?? ""}`);
-  const aptitudeAttente = avisAttendu(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data));
+  // Avec le profil : « Antécédent cardiaque » ou « Hypertension » déclarée vaut une situation cochée (23/12/2026).
+  const aptitudeAttente = avisAttenduAvecProfil(lireAptitude(((lignesApt ?? []) as { data?: unknown }[])[0]?.data),
+    (profileRes.data as { health_conditions?: unknown } | null)?.health_conditions);
   const MOT_DOULEUR_PIRE = "en aggravation selon l'athlète";
   const declaredPains = libellesActifs(
     ((painRes.data ?? []) as { id?: string; data: Douleur | null }[]).map((n) => ({ ...(n.data ?? {}), id: n.id })),
@@ -2179,11 +2199,19 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // ⚠️ NI PRÈS D'UNE COURSE (10 jours avant, récupération, jours qui suivent ; 17/12/2026) : même règle que le
   // verrou du coach (`testVmaAttendLaCourseAutour` : jour du coureur et lendemain). Le motif disait « refais un test VMA » à J-2.
   const courseProcheTest = testVmaAttendLaCourseAutour({ prochaineCourse: prochaineCourseVue, derniereCoursePassee: derniereCoursePasseeVue, recuperation: recup }, todayStr);
-  const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente, douleurActive: pains.length > 0,
+  // ⚠️ NI CONTRE LES CONSIGNES DU KINÉ (23/12/2026) : ni proposé ni annoncé, leur date de fin est déjà dans le plan.
+  // Ni quand le nombre de sorties qu'il a fixé est déjà atteint : le coach ne pose pas le test, il ne dit pas « refais-en un ».
+  // Sorties COURUES des sept derniers jours, aujourd'hui compris (relues par le plan : `appliquerConsignes`).
+  const sortiesRecentes = runs.map((w) => String(w.date).slice(0, 10)).filter((x) => x >= decaleJour(todayStr, -7) && x <= todayStr);
+  // Hier et aujourd'hui : le test VMA du départ ne se pose pas au lendemain d'une sortie longue, même faite sans plan.
+  const longuesCourues = sortiesLonguesCourues(runs, decaleJour(todayStr, -1));
+  const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
+  const kineSansEffort = testVmaAttendLeKine({ consignes }) || testVmaAttendUneSortieLibre({ consignes, sortiesRecentes, joursBloques: bloquesDuPlan }, todayStr);
+  const testVma = testVmaPermis({ interdit: noMaxEffort || !!marcheCourse || aptitudeAttente || kineSansEffort || testVmaDesLe != null, douleurActive: pains.length > 0,
     enReprise: !!(repriseIntensite || marcheSortie || retourSansSortie || testVmaApresAbsence), courseProche: courseProcheTest });
   // Ce qui remesurera la VMA suit la même décision (lib/coach/remesureVma) : aucun effort intense décrit à qui le
   // test est déconseillé (antécédent, avis médical, douleur, marche-course, reprise après un arrêt ou marche de sortie).
-  const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
+  const remesure = modeRemesure({ medecin: noMaxEffort || aptitudeAttente, kine: kineSansEffort, douleurActive: pains.length > 0, marcheCourse: !!marcheCourse,
     reprise: !!(repriseIntensite || marcheSortie || retourSansSortie || testVmaApresAbsence), course: courseProcheTest, testPropose: testVma === "propose" });
   const vmaMotif = motifVma({ testPerime, aRemesurer: vmaARemesurer, test: testVma, remesure });
   if (vmaMotif) infoFlags.push(vmaMotif);
@@ -2434,7 +2462,9 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   // retient rien. Après une fracture de fatigue et dix jours d'arrêt, le plan passait de 43 à 63 km en une semaine. DEUX
   // semaines, sinon la semaine allégée abaisserait la suivante. 1,25 est un choix de prudence, pas une valeur publiée.
   const semaineAvantKm = volumeLu.filter((w) => jourDe(w) < decaleJour(todayStr, -7) && jourDe(w) >= decaleJour(todayStr, -14)).reduce((t, w) => t + (w.distance_km ?? 0), 0);
-  const toitSemaineKm = progressionMax >= 1.1 ? semainePleineKm * 1.4 : Math.min(semainePleineKm * 1.4, Math.max(semainePleineKm, semaineAvantKm) * 1.25);
+  // ⚠️ DOULEUR EN COURS QUI PEUT TOUCHER L'OS (tibia, pied, hanche…), LA MÊME PRUDENCE (23/12/2026) : le volume n'y baissait que
+  // parce que le plan perdait des sorties en route. Les jours de course fixés, 44 km y tenaient quatre semaines de suite.
+  const toitSemaineKm = pains.some(zoneSansTenue) ? semainePleineKm * 1.25 : progressionMax >= 1.1 ? semainePleineKm * 1.4 : Math.min(semainePleineKm * 1.4, Math.max(semainePleineKm, semaineAvantKm) * 1.25);
   // Repli quand rien n'est renseigné : on déduit du niveau, sans jamais dépasser
   // ce qu'il fait DÉJÀ + 1 séance (on ne double pas sa fréquence du jour au lendemain).
   const runsPerWeekNow = new Set(
@@ -2532,7 +2562,10 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
     // (reprise après coupure : la moyenne des 4 semaines est alors trop optimiste).
     // Pendant une reprise après arrêt, la semaine vide ne plafonne plus rien : c'est la
     // part de Daniels qui borne chaque semaine (`plafondArretKm`).
-    const capped = repriseArret ? Math.min(blended * growth, toitReprise) : Math.min(blended * growth, plafondPersonnelKm, Math.max(toitSemaineKm, floorKm));
+    // ⚠️ LA HAUSSE PART DE L'HABITUDE, JAMAIS DE LA SEMAINE QU'IL VIENT DE COURIR (23/12/2026) : +10 % sur la dernière semaine,
+    // elle-même déjà montée de 10 %, se cumulait chaque semaine (62, 69, 77, 86 km). La dernière semaine s'accepte, sans rien de plus.
+    const vise = Math.max(chronic * growth, blended);
+    const capped = repriseArret ? Math.min(vise, toitReprise) : Math.min(vise, plafondPersonnelKm, Math.max(toitSemaineKm, floorKm));
     return Math.max(floorKm, Math.round(Math.max(capped, toitSansAbsence, retourKm)));
   };
 
@@ -2569,7 +2602,6 @@ export async function buildAthleteContext(sb: SB, userId: string, lecture: Lectu
   };
   /** Jamais plus de sorties que de jours libres : une séance dure de trop prendrait la place d'un footing. */
   const sortiesDuPlan = joursDuPlan.length < availDays.length ? Math.min(availDaysPerWeek, joursDuPlan.length) : availDaysPerWeek;
-  const bloquesDuPlan = joursBloques.filter((d) => d <= decaleJour(todayStr, 6));
   const absencesPourIA = absences.length ? `\n- 🧳 ABSENCES déclarées, sans aucune course : ${absences.map((a) => `du ${a.du} au ${a.au}`).join(" ; ")}. Le plan en tient déjà compte : n'y propose rien, et ne propose pas de rattraper ces séances avant ou après.` : "";
   const bloquesPourIA = absencesPourIA + (bloquesDuPlan.length ? `\n- 🚫 JOURS BLOQUÉS par l'athlète, aucune séance ces jours-là : ${bloquesDuPlan.join(", ")}.` : "");
 
@@ -3464,6 +3496,16 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // La sortie déjà courue AUJOURD'HUI compte aussi (visa @HeadCoach, 27/11/2026) : couru hier et ce matin, le plan
   // affichait « Repos » au jour 0 et posait une sortie demain, trois jours de course d'affilée.
   const couruHier = joursArret.some((j) => String(j).slice(0, 10) === veille);
+  // LA SORTIE LONGUE D'HIER (23/12/2026) : le plan rebâti ce matin ne la voyait plus, et posait une séance dure au lendemain
+  // chaque semaine chez un coureur qui court le lundi. Un kilomètre de plus que les autres sorties de ces sept jours, ou la sortie
+  // longue que le plan avait posée hier et qui a été courue (23/12/2026) : à petit volume, elle est plus courte que la séance dure.
+  const kmLe = (d: string) => Math.max(0, ...courses.filter((w) => jourDe(w) === d).map((w) => w.distance_km ?? 0));
+  const longuePoseeHier = coachSessions.some((c) => String(c.date).slice(0, 10) === veille && /^sortie longue$/i.test(String(c.sessionType ?? "")));
+  const longueHier = kmLe(veille) >= 1 + Math.max(1, ...[2, 3, 4, 5, 6, 7].map((n) => kmLe(decaleJour(todayStr, -n)))) || (longuePoseeHier && kmLe(veille) > 0);
+  // LES KILOMÈTRES DÉJÀ COURUS DEPUIS LUNDI, aujourd'hui exclu (23/12/2026) : le plan rebâti en milieu de semaine les oubliait.
+  const lundiCivil = decaleJour(todayStr, -((new Date(`${todayStr}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const cetteSemaine = courses.filter((w) => jourDe(w) >= lundiCivil && jourDe(w) < todayStr);
+  const depuisLundi = { sorties: new Set(cetteSemaine.map(jourDe)).size, km: Math.round(cetteSemaine.reduce((t, w) => t + (w.distance_km ?? 0), 0) * 10) / 10 };
   const couruAujourdhui = joursArret.some((j) => String(j).slice(0, 10) === todayStr);
   const espacer = repriseIntensite != null && repriseIntensite.arretJours > ARRET_MAX_JOURS
     ? { hier: couruHier, aujourdhui: couruAujourdhui } : null;
@@ -3472,6 +3514,10 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
   // l'ordre et coupait la fin de la liste. Pour toute reprise que la garde `espacer` ne couvre pas, le plan choisit des
   // jours non consécutifs quand la semaine en laisse (préférence, pas interdiction : aucune sortie retirée). La sortie
   // d'HIER compte pour le jour 0, sinon le plan glissant reposerait une sortie chaque matin ; celle d'aujourd'hui aussi.
+  const sortiesPosees = consignes?.seancesMaxSemaine != null ? Math.min(sortiesDuPlan, consignes.seancesMaxSemaine) : sortiesDuPlan;
+  // Les jours se fixent sur le nombre de sorties RÉGLÉ : réduit par une absence, il ne retrouvait plus ceux du retour.
+  const sortiesReglees = Math.min(availDaysPerWeek, consignes?.seancesMaxSemaine ?? 7);
+  const bloquesEtRecents = datesBloquees(lignesBloquees as { data?: unknown }[] | null).concat(absences.flatMap(joursDeLAbsence));
   const etaler = enRepriseArret && !espacer ? { hier: couruHier, aujourdhui: couruAujourdhui } : null;
   const footingMaxKm = habituelleRepriseKm != null ? Math.max(3, Math.floor(habituelleRepriseKm * 2) / 2) : null;
   const sansLongueNiDure = repriseIntensite != null && (repriseVolumeLongue != null || semaineAuPlancher || effaceeParSaut) && longueRetiree;
@@ -3547,7 +3593,7 @@ RÈGLE 80/20 — À COMPRENDRE : c'est une répartition du VOLUME (temps total),
     : n === "charge" ? (load.acr > 1.5 ? tr((l) => MOTIF_T[l].chargeAigue(nLoc(load.acr, l, 1))) : tr((l) => MOTIF_T[l].tsbProfond(nLoc(load.tsb, l), "")))
     : n === "ressenti" ? (rpeAvg != null ? tr((l) => MOTIF_T[l].rpeDuree(nRaw(rpeAvg, l))) : null)
     : n === "plateau" ? tr((l) => MOTIF_T[l].plateau)
-    : n === "historique" ? tr((l) => MOTIF_T[l].historiqueCourt)
+    : n === "historique" || n === "regularite" ? tr((l) => MOTIF_T[l].historiqueCourt)
     : n === "kine" ? tr((l) => MOTIF_T[l].cadreKine)
     : null;
   const textesNatures = (ns: readonly NatureAllegement[]) => ns.map(texteNature).filter((t): t is I18nText => t != null);
@@ -3769,7 +3815,7 @@ ${readiness} — ${regle}${rougesCadre.length ? `\n  • Signaux rouges : ${roug
 
 SANTÉ & ANTÉCÉDENTS
 - Ces consignes règlent la CHARGE d'entraînement, rien d'autre : tu ne poses aucun diagnostic, tu ne prescris ni exercice de soin, ni traitement, ni examen. Toute question médicale → un médecin ou un masseur-kinésithérapeute.
-${cadre.avisMedical ? "- Questionnaire d'aptitude : une situation cochée demande l'avis d'un médecin avant toute reprise de l'effort.\n" : ""}${precautions.map((r) => `- ${r}\n`).join("")}${healthNotes ? `- 🗣️ Note santé écrite par l'athlète (LIS-LA et tiens-en compte) : « ${healthNotes} »\n` : ""}${weightLoss && !sansSeance ? `${weightCoachBlock(weightLoss.plan, true, !mc)}\n` : ""}
+${cadre.avisMedical ? "- Profil ou questionnaire d'aptitude : une situation déclarée demande l'avis d'un médecin avant toute reprise de l'effort.\n" : ""}${precautions.map((r) => `- ${r}\n`).join("")}${healthNotes ? `- 🗣️ Note santé écrite par l'athlète (LIS-LA et tiens-en compte) : « ${healthNotes} »\n` : ""}${weightLoss && !sansSeance ? `${weightCoachBlock(weightLoss.plan, true, !mc)}\n` : ""}
 FORME & RÉCUPÉRATION (aujourd'hui)
 - État physiologique (dernière VFC face à SA base, zone normale ± 6 %) : ${state}
 - VFC (${precisionMetrique(metriqueVfc)}) : ${hrvLatest ?? "?"} ms (base 14j ${hrvBase ?? "?"} ms → ${hrvTrend})
@@ -4031,6 +4077,8 @@ ${catalog}`;
       // Et jamais avant le jour que fixe la reprise après un arrêt (`qualitePendantReprise`).
       reprise: repriseCetteSemaine && qBudget > 0,
       ...(qualiteAvant != null ? { qualiteAvant } : {}),
+      ...(longueHier ? { longueHier: true as const } : {}),
+      ...(depuisLundi.sorties > 0 ? { depuisLundi } : {}),
       qualiteDes: footingsSeuls ? 7 : Math.max(repriseCetteSemaine ? joursAvantReprise : 0, qualiteReprise?.des ?? 0),
       // ⚠️ Le budget ne suffit pas (double relecture du 17/11/2026) : la sortie longue « épicée »
       // et les footings variés ne le lisent pas. Le plan reçoit donc l'état de la reprise.
@@ -4039,6 +4087,7 @@ ${catalog}`;
       ...(qualiteReprise || footingsSeuls ? { repriseArret: !qualiteReprise || qualiteReprise.max === 0 || footingsSeuls ? "sans-qualite" as const : "une-qualite" as const } : {}),
       ...(marcheSortie ? { sortieReprise: true as const } : {}),
       ...(enRepriseArret && !consignes ? { footingExige: true as const } : {}),
+      ...(enRepriseArret || petitRetour ? { enRetour: true as const } : {}),
       ...(lignesPermises ? { lignesPermises: true as const } : {}),
       ...(sansObjectif === "footings" ? { footingsChoisis: true as const } : {}),
       ...(espacer ? { espacer } : {}),
@@ -4091,6 +4140,7 @@ ${catalog}`;
       return r == null && c == null ? null : { ratioVertical: r, cadence: c };
     })(),
     zonesFragiles: Array.isArray(p?.injury_zones) ? (p.injury_zones as string[]).filter((z) => typeof z === "string") : [],
+    renfoSansSaut: renfoSansSaut(p?.health_conditions, p?.injury_zones),
     douleursActives: pains,
     effetsDouleur,
     consignes: consignes ? { ...consignes, kmMax: kmConsigne } : null,
@@ -4101,16 +4151,13 @@ ${catalog}`;
     pilotageSensation: sensation,
     malaiseApresEffort,
     cadreSante: cadre,
-    sortiesRecentes: (() => {
-      const jour = todayStr;
-      const d = new Date(`${jour}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 7);
-      const depuis = d.toISOString().slice(0, 10);
-      return workouts.filter((w) => isRun(w.sport)).map((w) => String(w.date).slice(0, 10)).filter((x) => x >= depuis && x <= jour);
-    })(),
+    sortiesRecentes,
+    longuesCourues,
     // Un nombre maximal de sorties fixé par le kinésithérapeute borne celles de la semaine.
-    availability: { daysPerWeek: consignes?.seancesMaxSemaine != null ? Math.min(sortiesDuPlan, consignes.seancesMaxSemaine) : sortiesDuPlan, days: joursDuPlan },
+    availability: { daysPerWeek: sortiesPosees, days: joursDuPlan, ...(espacer ? {} : fixerJoursDeCourse({ dispo: availDays, rates: skippedWeekdays, sorties: marcheCourse ? Math.max(2, Math.min(3, sortiesReglees)) : sortiesReglees, courus: joursArret.map(String), bloques: bloquesEtRecents, aujourdhui: todayStr })) },
     joursBloques: bloquesDuPlan,
     testVmaApresAbsence,
+    testVmaDesLe,
     absences: absences.filter((a) => a.au >= todayStr && a.du <= decaleJour(todayStr, 6)),
     forecast,
     altitude: { elevationM, lossPct: altLoss },
@@ -4125,7 +4172,7 @@ ${catalog}`;
     thresholdPace,
     macroPlan: macroPlanDuPlan,
     objectiveWarnings,
-    recuperation: recup ? { course: recup.nom, reprise: recup.reprise, fin: recup.fin, phase: recup.phase } : null,
+    recuperation: recup ? { course: recup.nom, reprise: recup.reprise, fin: recup.fin, phase: recup.phase, ...(recup.joursDepuis === 1 ? { lendemain: true as const } : {}) } : null,
     marcheCourse: marcheCourse ? { etape: marcheCourse.etape, total: marcheCourse.total, seance: marcheCourse.seance } : null,
     courseCEcartee: cEcartee,
     derniereCoursePassee: derniereCoursePasseeVue,

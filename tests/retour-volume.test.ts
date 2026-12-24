@@ -5,6 +5,7 @@
  * Trois défauts invisibles sur un seul jour : chaque plan paraissait raisonnable, et le volume fondait de semaine en
  * semaine. Le vrai coach tourne donc EN BOUCLE : le plan se bâtit le matin, le coureur simulé le suit sept jours.
  */
+import { qualitesSansPerdreDeSortie } from "../src/lib/coach/coutSeance";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildWeekPlan } from "../src/lib/ai/autoPlan";
@@ -163,7 +164,10 @@ async function main() {
       // Au tibia (cas « ressenti »), il baisse par choix : l'os peut être en cause, et il revient ensuite.
       assert.ok(max(km.slice(4, 6)) >= ("auRessenti" in cas ? 24 : 30), `le volume fond pendant la douleur (${km})`);
       assert.ok(max(km.slice(8)) >= 52, `le volume ne revient pas (${km})`); assert.ok(max(km) <= 64, `le volume dépasse celui d'avant (${km})`);
-      assert.ok(km[6] <= 1.4 * max(km.slice(4, 6)), `bond au retour (${km})`);
+      // Deux kilomètres de marge : la distance moyenne d'un footing s'arrondit au kilomètre (6,5 devient 7), et quatre footings posent
+      // alors jusqu'à 2 km de plus que la semaine visée. Mesuré au tibia : 35 km visés (1,4 fois 25), 36,5 posés. La semaine VISÉE, elle,
+      // tient la limite ; l'arrondi vaut pour tous les plans, il n'est pas propre à cette reprise.
+      assert.ok(km[6] <= 1.4 * max(km.slice(4, 6)) + 2, `bond au retour (${km})`);
     }
   });
   await test("trois et quatre sorties : la limite de la sortie longue ne bloque pas le retour après une douleur ou un arrêt", async () => {
@@ -279,10 +283,15 @@ async function main() {
     }
   });
   await test("pendant le retour, une séance dure ne coûte jamais une sortie", async () => {
+    // Sans sortie longue, quatre sorties sont quatre footings : 23 km n'en laissent pas trois à côté d'un seuil, 28 km si.
+    const semaine = { longRunKm: 0, easyPace: "5'21", warmMin: 15, coolMin: 10, sorties: 4 };
+    assert.equal(qualitesSansPerdreDeSortie({ ...semaine, targetKm: 23 }), 0); assert.ok(qualitesSansPerdreDeSortie({ ...semaine, targetKm: 28 }) >= 1);
     let vues = 0;
     for (const debut of departs) await enBoucle({ ...QUATRE, semaines: 8, arret: 6, profil: TIBIA, suivi: 0.9, debut, voir: (ctx, plan) => {
       if (ctx.volume.targetKm >= 40) return;
       const courses = plan.filter((p) => !/Repos|Renfo|Vélo/.test(p.type)).length;
+      // Les premiers jours de la reprise suivent leur propre règle : une séance dure, s'il reste des footings (`plan-reprise`).
+      if (ctx.weekPlan.repriseArret) { assert.ok(plan.some((p) => p.type === "Endurance"), `J${debut} : aucun footing`); return; }
       if (courses) vues++;
       assert.ok(courses === 4 || !plan.some((p) => /VMA|Seuil|Sp[ée]|Côtes/.test(p.type)), `J${debut}, ${ctx.volume.targetKm} km : ${plan.map((p) => p.type).join()}`);
     } });
@@ -359,7 +368,8 @@ async function main() {
       const scene = { ...base, semaines: 4, douleur: 28, debut };
       const tibia = await enBoucle({ ...scene, auRessenti: true, voir: (_, plan) => { types.push(...plan.map((p) => p.type)); } }), mollet = await enBoucle(scene);
       assert.ok(!types.some((t) => /VMA|Seuil|Sp[ée]|Côtes/.test(t)), `${base.sorties} sorties J${debut} : ${types.join()}`);
-      assert.ok(tibia[3] < mollet[3], `${base.sorties} sorties J${debut} : tibia ${tibia.join()}, mollet ${mollet.join()}`);
+      // La quatrième semaine, allégée, peut être au plus petit footing dans les deux cas (trois sorties) : elle ne dépasse jamais.
+      assert.ok(tibia[2] < mollet[2] && tibia[3] <= mollet[3], `${base.sorties} sorties J${debut} : tibia ${tibia.join()}, mollet ${mollet.join()}`);
     }
   });
   await test("quatre semaines de douleur, puis 90 % du plan : le volume revient, de deux à cinq sorties", async () => {
@@ -565,23 +575,38 @@ async function main() {
       assert.ok(dites > 0, "prémisse : la borne ne raccourcit jamais assez la semaine");
     });
     await test("semaine courte : la borne est citée si elle a retiré des kilomètres, et seulement là", async () => {
-      const borne = /Une limite de distance y contribue/, autre = /Ajoute un jour|la fatigue du moment/;
+      const borne = /Une limite de distance y contribue/, autre = /Ajoute un jour|la fatigue du moment|en phase de retour/;
       // Relectures du 22/12/2026 : reprises à qui l'on disait « ajoute un jour » (ou « fatigue ») quand la borne avait agi.
       for (const o of [
         { jour: "2027-01-17", km: 6, parSemaine: 6, course: 21.1, dans: 40, jours: [0, 2, 4, 6], arret: 33, repris: 26, part: 0.6 },
         { jour: "2027-01-10", km: 10, parSemaine: 5, longue: 1.8, course: 42.2, dans: 110, jours: [0, 2, 4], arret: 20, repris: 12, part: 0.5 },
         { jour: "2027-01-14", km: 16, parSemaine: 6, arret: 10, repris: 26, part: 0.3, course: 42.2, dans: 16, jours: [0, 3] },
-        { jour: "2027-01-16", km: 4, parSemaine: 7, arret: 6, repris: 26, course: 5, dans: 9, jours: [0, 2, 4, 6] },
         { jour: "2027-01-12", km: 7, parSemaine: 5, arret: 33, repris: 35, part: 0.4, dans: 16 },
         { jour: "2027-01-10", km: 13, parSemaine: 6, arret: 33, repris: 26, part: 0.6, course: 10, dans: 100 },
         { jour: "2027-01-14", km: 10, parSemaine: 6, jours: [0, 6], course: 21.1 },
       ]) { const r = await poser(o), nom = JSON.stringify(o); assert.match(r.texte, borne, nom); assert.doesNotMatch(r.texte, autre, nom); }
+      // Quatre jours libres, quatre sorties (23/12/2026) : la semaine tient, elle n'annonce plus aucun manque.
+      { const r = await poser({ jour: "2027-01-16", km: 4, parSemaine: 7, arret: 6, repris: 26, course: 5, dans: 9, jours: [0, 2, 4, 6] }); assert.doesNotMatch(r.texte, borne); assert.doesNotMatch(r.texte, autre); }
       // Plans que la borne ne touche pas : la vraie cause reste dite.
       for (const o of [
         { jour: "2027-01-11", km: 13, parSemaine: 3, part: 0.6, course: 5, dans: 16 },
         { jour: "2027-01-13", km: 8, parSemaine: 5, course: 21.1, jours: [0, 2, 4], arret: 12, repris: 14, part: 0.6 },
         { jour: "2027-01-12", km: 6, parSemaine: 3, part: 0.8, dans: 9, jours: [2], mal: 3 },
       ]) { const r = await poser(o), nom = JSON.stringify(o); assert.doesNotMatch(r.texte, borne, nom); assert.match(r.texte, autre, nom); }
+    });
+    await test("au retour d'un arrêt, jamais « ajoute un jour » ; hors retour, le conseil reste et compte les vrais jours de course", async () => {
+      // Sept jours libres, reprise après 33 jours d'arrêt : l'ancien texte disait « avec 7 jour(s) disponibles… Ajoute un jour ».
+      const retours = [
+        { jour: "2027-01-11", km: 13, parSemaine: 5, jours: [0, 1, 2, 3, 4, 5, 6], arret: 33, repris: 26, part: 0.6, longue: 1.8, dans: 100, course: 42.2 },
+        { jour: "2027-01-16", km: 10, parSemaine: 5, jours: [0, 2, 4], arret: 33, repris: 26, part: 0.6, longue: 1.8, dans: 9, course: 10 },
+        { jour: "2027-01-14", km: 10, parSemaine: 5, jours: [0, 6], arret: 10, repris: 35, part: 0.3, longue: 1.3, dans: 40 },
+        { jour: "2027-01-11", km: 16, parSemaine: 6, jours: [0, 6], arret: 6, repris: 26, part: 0.5, longue: 1.8, dans: 40, course: 10 },
+      ];
+      let dits = 0;
+      for (const o of retours) { const r = await poser(o), nom = JSON.stringify(o); assert.ok(r.ctx.weekPlan.enRetour, `prémisse, ${nom} : pas en retour`); assert.doesNotMatch(r.texte, /Ajoute un jour/, nom); if (/N’ajoute ni jour ni kilomètres/.test(r.texte)) dits++; }
+      assert.equal(dits, retours.length, "la phrase du retour n'est pas dite");
+      const libre = await poser({ jour: "2027-01-11", km: 13, parSemaine: 3, part: 0.6, course: 5, dans: 16 });
+      assert.ok(!libre.ctx.weekPlan.enRetour); assert.match(libre.texte, /avec 3 jour\(s\) de course cette semaine.*Ajoute un jour/);
     });
     await test("mauvaise nuit : la borne ne relève pas le plafond des footings", async () => {
       // La nuit ramène la sortie longue de 22 km à 18, pile sur la borne : les footings passaient de 15,5 à 17 km.

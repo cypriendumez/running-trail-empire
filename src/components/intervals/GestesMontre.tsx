@@ -3,6 +3,7 @@
 import { Check, ExternalLink } from "lucide-react";
 import { QrSvg } from "@/components/ui/QrSvg";
 import { APP_STORE_COMPANION, type Marque } from "@/app/onboarding/marquesMontre";
+import { adresseConnexions } from "@/lib/watch/liaison";
 
 type Tr = (k: string, v?: Record<string, string | number>) => string;
 
@@ -44,7 +45,7 @@ export function GestesMontre({ tr, m, onPartir, onFait }: {
         <p className="max-w-prose rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-sm leading-relaxed text-zinc-800">{tr("mPolar")}</p>
       )}
       <div className="flex flex-wrap gap-2">
-        <a href="https://intervals.icu/settings/connections" target="_blank" rel="noopener noreferrer" onClick={onPartir} className={`btn-brand ${lien}`}>
+        <a href={adresseConnexions(m.id)} target="_blank" rel="noopener noreferrer" onClick={onPartir} className={`btn-brand ${lien}`}>
           {tr("w1Open")} <ExternalLink aria-hidden="true" className="h-4 w-4" />
         </a>
         <button type="button" onClick={onFait} className="btn-secondary">{tr("w1Done")}</button>

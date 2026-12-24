@@ -10,7 +10,9 @@ import { modeRemesureDe, testVmaAEviterDe, testVmaAttendLAbsence } from "../src/
 import { PLAN_T } from "../src/lib/ai/planI18n";
 import { effetPose, qualitesPosees } from "../src/lib/coach/qualiteRecente";
 import { TEST_VMA_REFAIT } from "../src/lib/coach/testVmaDemande";
-import { corpsDitSonEchauffement, extractBody, minutesAutour, semainePasEcrite } from "../src/lib/calendar/texte";
+import { corpsDitSonEchauffement, dureeEntiere, extractBody, minutesAutour, sansNoteMeteo, semainePasEcrite } from "../src/lib/calendar/texte";
+import { heatAdvice, windAdvice } from "../src/lib/weather/meteo";
+import { stepsForType } from "../src/lib/watch/intervals";
 import { ABSENCE_T } from "../src/components/training/absencesI18n";
 import { decaleJour } from "../src/lib/streak/compute";
 import { aujourdhui, FUSEAU_DEFAUT } from "../src/lib/time/fuseau";
@@ -320,8 +322,8 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
     assert.ok(!t.notifications.some((x) => (x.data as Ligne | undefined)?.sessionType === "Test"), "test posé au retour");
     assert.equal(testVmaAttendLAbsence([1, 2, 3].map(J), [J(0)], JOUR, [-7, -6, -5, -4, -3, 1, 2, 3].map(J)), true); assert.equal(testVmaAttendLAbsence([1, 2, 3].map(J), [J(0)], JOUR, [1, 2, 3].map(J)), false);
     const a = await contexte([objectif(40), ...absence(-9, -5), ...absence(1, 4)], {}, -10, [s(-4), s(-3), s(-1), s(0)]); assert.equal(a.weekPlan.qualiteAvant, 5);
-    const force = (qualiteAvant?: number) => buildWeekPlan({ ...a, volume: { ...a.volume, longRunKm: 12, longueLoin: undefined }, weekPlan: { ...a.weekPlan, qualiteAvant } }, new Date(`${JOUR}T12:00:00Z`)).filter((d) => d.type === "Sortie longue" && d.date >= J(5)).length;
-    assert.equal(force(5), 0); if (![0, 6].includes(new Date(`${JOUR}T12:00:00Z`).getUTCDay())) assert.equal(force(), 1, "témoin : sans la borne, la sortie longue tombe au retour (le week-end, elle est posée le jour même)"); assert.ok(!plan(a).some((d) => d.type === "Sortie longue" && d.date >= J(5)));
+    const force = (qualiteAvant?: number) => buildWeekPlan({ ...a, availability: { ...a.availability, courir: [new Date(`${J(5)}T12:00:00Z`).getUTCDay()], longue: new Date(`${J(5)}T12:00:00Z`).getUTCDay() }, volume: { ...a.volume, longRunKm: 12, longueLoin: undefined }, weekPlan: { ...a.weekPlan, qualiteAvant } }, new Date(`${JOUR}T12:00:00Z`)).filter((d) => d.type === "Sortie longue" && d.date >= J(5)).length;
+    assert.equal(force(5), 0); assert.equal(force(), 1, "témoin : sans la borne, la sortie longue tombe au retour"); assert.ok(!plan(a).some((d) => d.type === "Sortie longue" && d.date >= J(5)));
     for (const days_per_week of [3, 4, 5]) { const c = await contexte([objectif(60), ...absence(-9, -5), ...absence(-3, -1)], { days_per_week }, -10, [s(-4)]); assert.equal(c.volume.longRunKm, 0); assert.ok(!plan(c).some((d) => d.type === "Sortie longue"), `${days_per_week} sorties`); }
     // La règle vue d'avance compte les jours SANS COURIR, comme celle du jour même (visa du 22/12/2026).
     const wd = (n: number) => new Date(`${J(n)}T12:00:00Z`).getUTCDay(), sansAuj = { available_days: [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== wd(0)) };
@@ -499,6 +501,44 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
     assert.match(v, /quality\.map\(\(q\) => libelleType\(q, lang as Lang\)\)\.join\(" \+ "\)/, "les types de séance s'affichent en français dans les autres langues");
     assert.match(v, /!noQuality && !easedQuality && \(quality\.length > 0 \|\| Boolean\(state\.targetKm\) \|\| Boolean\(state\.longRunKm\)\)/, "sans séance dure, le volume et la sortie longue ne sont plus dits");
   });
+  await test("veille de course, récupération, marche-course : la durée écrite est celle de toute la séance, par tous les temps", () => {
+    const LANGUES = ["fr", "en", "de", "es", "pt"] as const;
+    // Ce que l'écran décide pour une séance : `true` = le texte seul, `false` = encadré d'un échauffement et d'un retour au calme.
+    const seul = (type: string, d: string) => corpsDitSonEchauffement(extractBody(d)) || dureeEntiere(type, d);
+    for (const l of LANGUES) {
+      const P = PLAN_T[l], T = P as unknown as Record<string, unknown>;
+      const blocs: [string, string][] = [
+        ...["veilleDetail", "veilleDetailSansLignes", "avantVeilleDetail", "avantVeilleDetailSansAllure", "recupCourseDetail"].map((k): [string, string] => ["Récup", String(T[k])]),
+        ["Marche/course", P.mcAlternance(8, 1, 2)], ["Marche/course", P.mcContinu(20)], ["Vélo", P.sansImpactDetail("45 min")],
+      ];
+      const encadrees: [string, string][] = [
+        ["Récup", P.recupDetail(8, 6)], ["Vélo", P.veloLongDetail(9, "1h30", 7, "")],
+        ["Endurance", "30 min de footing facile"], ["Seuil", "3×8 min à 4'10/km, récup 2 min"],
+      ];
+      for (const [type, d] of blocs) { assert.ok(d.length > 20 && !/undefined/.test(d), `${l} ${type} : gabarit absent`); assert.equal(seul(type, d), true, `${l} ${type} : ${d.slice(0, 40)}`); }
+      for (const [type, d] of encadrees) assert.equal(seul(type, d), false, `${l} ${type} : ${d.slice(0, 40)}`);
+      // Le thermomètre et le vent ne changent ni le mode d'affichage ni les minutes lues : ce sont des notes SOUS la séance.
+      for (const temp of [-8, -3, 0, 3, 4, 22, 27, 33]) for (const vent of [0, 45]) {
+        const note = `\n\n${[heatAdvice(temp, 80, l).note, vent ? windAdvice(vent, l).note : ""].filter(Boolean).join("\n")}`;
+        assert.match(note, /°C/);
+        for (const [type, d] of [...blocs, ...encadrees]) {
+          assert.equal(seul(type, d + note), seul(type, d), `${l} ${temp} °C ${type} : ${d.slice(0, 40)}`);
+          assert.deepEqual(minutesAutour(d + note), minutesAutour(d), `${l} ${temp} °C minutes : ${d.slice(0, 40)}`);
+          assert.equal(sansNoteMeteo(d + note).includes("°C"), false, `${l} ${temp} °C : la note de température reste`);
+        }
+      }
+    }
+    assert.equal(sansNoteMeteo("~5 km en Z2\n\n⚠️ Version ALLÉGÉE aujourd'hui."), "~5 km en Z2\n\n⚠️ Version ALLÉGÉE aujourd'hui.", "seule la météo est retirée");
+    // Le texte seul garde ses retours à la ligne : la note de météo reste sous la séance, pas collée à sa dernière phrase.
+    assert.match(code("src/components/training/CalendarView.tsx"), /<p className="[^"]*whitespace-pre-line[^"]*">\{plainSingle\}<\/p>/);
+    // La montre, elle, n'ajoute rien autour : la veille tient dans ses 20 min, la marche-course commence par sa marche.
+    const F = PLAN_T.fr, montre = (type: string, d: string, min: number) => String(stepsForType(type, min, 15, null, 15, 10, null, d));
+    const minutes = (e: string) => [...e.matchAll(/^- (\d+)m /gm)].reduce((n, m) => n + Number(m[1]), 0);
+    assert.doesNotMatch(montre("Récup", F.veilleDetail, 20), /Échauffement|Retour au calme/); assert.ok(minutes(montre("Récup", F.veilleDetail, 20)) <= 20);
+    assert.doesNotMatch(montre("Récup", F.avantVeilleDetail, 30), /Échauffement|Retour au calme/); assert.equal(minutes(montre("Récup", F.avantVeilleDetail, 30)), 30);
+    assert.doesNotMatch(montre("Marche/course", F.mcAlternance(8, 1, 2), 34), /Échauffement|Retour au calme/); assert.match(montre("Marche/course", F.mcAlternance(8, 1, 2), 34), /^- 5m Z1 HR Marche active/);
+    assert.equal(minutes(montre("Vélo", F.sansImpactDetail("45 min"), 45)), 45, "la séance sans impact : 45 min en tout, pas 45 + 25");
+  });
   await test("jour de course, test VMA : le texte dit son échauffement, l'écran n'y ajoute pas celui du profil", () => {
     for (const l of ["fr", "en", "de", "es", "pt"] as const) {
       const T = PLAN_T[l] as unknown as Record<string, unknown>;
@@ -510,7 +550,7 @@ const FACILE = /^(Endurance|Récup|Repos|Renfo|Marche\/course|Sortie longue)$/;
     }
     assert.equal(corpsDitSonEchauffement(extractBody("Échauffement 8 min progressif FC Z1→Z2 → Corps : ~5 km (environ 24 min) en Z2 → Retour au calme 6 min FC Z1.")), false);
     assert.equal(corpsDitSonEchauffement("3×8 min à 4'10/km, récup 2 min"), false);
-    assert.match(code("src/components/training/CalendarView.tsx"), /const body = extractBody\(raw\);\s*if \(corpsDitSonEchauffement\(body\)\) return \{ mode: "plain", text: raw \};\s*return \{ mode: "wrapped", body \};/);
+    assert.match(code("src/components/training/CalendarView.tsx"), /const body = extractBody\(raw\);\s*if \(corpsDitSonEchauffement\(body\) \|\| dureeEntiere\(type, raw\)\) return \{ mode: "plain", text: raw \};\s*return \{ mode: "wrapped", body \};/);
     // « mot N min » d'abord : les 2 min d'une récup ne deviennent pas le retour au calme.
     assert.deepEqual(minutesAutour("3×8 min au seuil, récup 2 min retour au calme 10 min"), { warm: null, cool: 10 }); assert.deepEqual(minutesAutour("20 min d'échauffement, puis 3×10 min au seuil, récup 2 min, 10 min de retour au calme"), { warm: 20, cool: 10 });
   });

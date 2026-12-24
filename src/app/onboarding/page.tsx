@@ -15,7 +15,7 @@ import type { MarqueId } from "./marquesMontre";
 import { HEALTH_CONDITIONS, INJURY_ZONES, healthLabel } from "@/data/healthCatalog";
 import { TERRAINS, terrainLabel } from "@/data/terrainCatalog";
 import { ageEntier, estMajeur } from "@/lib/legal/age";
-import { QUESTIONS_APTITUDE, TYPE_APTITUDE, validerAptitude, type QuestionAptitude } from "@/lib/health/aptitude";
+import { QUESTIONS_APTITUDE, TYPE_APTITUDE, validerAptitude, pathologieMaladieConnue, clicAptitude, reponduAptitude, type CasesAptitude, type QuestionAptitude } from "@/lib/health/aptitude";
 import { APTITUDE_UI } from "@/lib/health/aptitudeI18n";
 import { aujourdhui, FUSEAU_DEFAUT } from "@/lib/time/fuseau";
 import type { Lang } from "@/lib/i18n/translations";
@@ -245,9 +245,14 @@ export default function OnboardingPage() {
   // LE QUESTIONNAIRE D'APTITUDE (Santé, lot 3) : réponse OBLIGATOIRE — au moins une situation
   // cochée, ou « aucune » explicitement. Une situation cochée → plus aucune course jusqu'à l'avis
   // d'un médecin (lib/health/aptitude).
-  const [aptOui, setAptOui] = useState<QuestionAptitude[]>([]);
-  const [aptAucune, setAptAucune] = useState(false);
-  const aptRepondu = aptAucune || aptOui.length > 0;
+  const [aptCases, setAptCases] = useState<CasesAptitude>({ coche: [], aucune: false });
+  // « Antécédent cardiaque » ou « Hypertension » cochée plus haut demande DÉJÀ l'avis d'un médecin (lib/health/aptitude,
+  // 23/12/2026) : une phrase le dit sous le questionnaire. Aucune case n'est cochée ni verrouillée d'office : la
+  // personne répond elle-même aux sept situations (`reponduAptitude`), et seul ce qu'elle coche est enregistré.
+  const aptLie = pathologieMaladieConnue(profile.health_conditions);
+  const aptOui = aptCases.coche;
+  const aptAucune = aptCases.aucune;
+  const aptRepondu = reponduAptitude(aptCases);
 
   // Étape Montre (le détail vit dans EtapeMontre.tsx) : la page ne garde que ce dont sa
   // barre d'actions a besoin — la marque choisie et « la clé est enregistrée ».
@@ -460,7 +465,8 @@ export default function OnboardingPage() {
 
     // Le questionnaire d'aptitude, écrit AVANT que le plan ne soit bâti (plus bas) : sinon le
     // premier plan d'un coureur qui a coché une situation contiendrait des séances dures.
-    const apt = validerAptitude({ oui: aptOui }, aujourdhui(FUSEAU_DEFAUT));
+    // Ce que la personne a coché : la situation imposée par ses pathologies se lit sur le profil (`avisAttenduAvecProfil`).
+    const apt = validerAptitude({ oui: aptCases.coche }, aujourdhui(FUSEAU_DEFAUT));
     if (apt.ok) {
       const { error: eApt } = await supabase.from("notifications").insert({
         user_id: user.id, type: TYPE_APTITUDE, title: "Questionnaire d'aptitude", body: "", data: apt.aptitude,
@@ -721,14 +727,18 @@ export default function OnboardingPage() {
               <Question id={`${cid}-apt`} titre={APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].titre}
                 aide={APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].aide} marque={marqueManque(`${cid}-aptitude`)}>
                 <Cases id={`${cid}-apt`} disposition="flex flex-col gap-2" valeurs={aptOui}
-                  onToggle={(v) => { setAptAucune(false); setAptOui((o) => (o.includes(v as QuestionAptitude) ? o.filter((x) => x !== v) : [...o, v as QuestionAptitude])); }}
+                  onToggle={(v) => setAptCases((e) => clicAptitude(e, v as QuestionAptitude))}
                   options={QUESTIONS_APTITUDE.map((q) => ({ v: q, l: APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].questions[q] }))} />
+                {/* Conteneur toujours présent : la phrase est annoncée quand elle apparaît, loin sous la pathologie cochée. */}
+                <div role="status">
+                  {aptLie && <p className="mt-3 text-[13px] font-medium leading-relaxed text-zinc-800">{APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].lie}</p>}
+                </div>
                 <p className={`mt-3 text-[13px] ${aptOui.length > 0 ? "font-medium text-red-800" : "text-zinc-500"}`}>{APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].urgence}</p>
               </Question>
               <div className="px-5 pb-6 sm:px-7">
                 <label htmlFor={`${cid}-apt-aucune`} className="relative block cursor-pointer">
                   <input id={`${cid}-apt-aucune`} type="checkbox" checked={aptAucune}
-                    onChange={() => { setAptOui([]); setAptAucune((v) => !v); }} className="peer sr-only" />
+                    onChange={() => setAptCases((e) => clicAptitude(e, "aucune"))} className="peer sr-only" />
                   <span className={`${TUILE} w-full`}>
                     {aptAucune && <Check aria-hidden="true" className="h-4 w-4 shrink-0" />}
                     {APTITUDE_UI[(lang as Lang) in APTITUDE_UI ? (lang as Lang) : "fr"].aucune}
@@ -740,10 +750,11 @@ export default function OnboardingPage() {
               <label htmlFor={`${cid}-notes`} className="text-[15px] font-semibold text-zinc-900">{tr("notesTitle")}</label>
               <textarea id={`${cid}-notes`} value={profile.health_notes}
                 onChange={e => setProfile(p => ({ ...p, health_notes: e.target.value }))}
-                placeholder={tr("notesPh")} rows={3} maxLength={500}
+                placeholder={tr("notesPh")} rows={3} maxLength={500} aria-describedby={`${cid}-notes-aide`}
                 className="mt-3 w-full resize-none rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 sm:text-[15px]" />
+              <p id={`${cid}-notes-aide`} className="mt-2 text-[13px] leading-relaxed text-zinc-500">{tr("notesAide")}</p>
             </div>
-            <p className="px-5 py-4 text-sm leading-relaxed text-zinc-500 sm:px-7">{tr("healthDisc")}</p>
+            <p className="px-5 py-4 text-sm leading-relaxed text-zinc-500 sm:px-7">{tr("healthDisc")} {tr("healthIa")}</p>
           </div>
         )}
 
@@ -796,7 +807,7 @@ export default function OnboardingPage() {
                 // C'est l'écran qui coûte le plus d'inscriptions — il ne doit jamais être un mur.
                 <button type="button" onClick={handleFinish} disabled={loading} className="btn-secondary justify-center disabled:opacity-60">
                   {loading && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
-                  {loading ? tr("saving") : tr("wSkip2")}
+                  {loading ? tr("saving") : marque ? tr("wLater") : tr("wSkip2")}
                 </button>
               )}
             </div>

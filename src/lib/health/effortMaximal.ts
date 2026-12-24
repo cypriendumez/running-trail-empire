@@ -24,6 +24,14 @@ export const ANTECEDENTS_SANS_INTENSITE = ["covid_long"] as const;
  */
 export const ANTECEDENTS_A_LA_SENSATION = ["grossesse"] as const;
 
+/**
+ * Les zones du profil pour lesquelles le renforcement se fait SANS SAUT (23/12/2026) : fracture de fatigue, tibia,
+ * tendon d'Achille. Avec les antécédents sans effort maximal (cardiaque, covid long, grossesse), le renforcement
+ * gardait fentes sautées, bondissements et corde à sauter (essais de @HeadCoach). Ce n'est pas un soin ni un
+ * exercice ciblé (lib/coach/renforcement, règle 3) : on retire les impacts, rien n'est ajouté.
+ */
+export const ZONES_SANS_SAUT = ["fracture_fatigue", "tibia", "achille"] as const;
+
 const parmi = (healthConditions: unknown, liste: readonly string[]): boolean =>
   Array.isArray(healthConditions) && healthConditions.some((s) => typeof s === "string" && liste.includes(s));
 
@@ -37,10 +45,28 @@ export function intensiteInterdite(healthConditions: unknown): boolean {
   return parmi(healthConditions, ANTECEDENTS_SANS_INTENSITE);
 }
 
+/** Le renforcement se fait-il sans saut : antécédent sans effort maximal, ou zone osseuse ou tendineuse déclarée ? */
+export function renfoSansSaut(healthConditions: unknown, zones: unknown): boolean {
+  return effortMaximalInterdit(healthConditions) || parmi(zones, ZONES_SANS_SAUT);
+}
+
 /** L'un d'eux se pilote-t-il à la sensation (aucune allure, aucune FC, rien sur la montre) ? */
 export function pilotageSensation(healthConditions: unknown): boolean {
   return parmi(healthConditions, ANTECEDENTS_A_LA_SENSATION);
 }
+
+/**
+ * La note des écrans de REPÈRES (VMA et temps prédits, allures et zones cardiaques) pour un coureur guidé à la
+ * sensation (`components/sante/NoteReperesSensation`, 23/12/2026) : ces chiffres restent affichés, la note dit
+ * qu'ils ne sont pas des cibles. Aucun chiffre dans la phrase, et l'antécédent n'est pas nommé.
+ */
+export const REPERES_SENSATION_T: Record<Lang, string> = {
+  fr: "Ton plan se court à la sensation : ces chiffres sont des repères, pas des cibles à tenir. Pendant l'effort, tu dois pouvoir parler.",
+  en: "Your plan is run by feel: these figures are reference points, not targets to hold. You should be able to talk throughout.",
+  de: "Dein Plan wird nach Gefühl gelaufen: Diese Werte sind Anhaltspunkte, keine Ziele, die du halten musst. Unterwegs solltest du dich unterhalten können.",
+  es: "Tu plan se corre por sensaciones: estas cifras son referencias, no objetivos que mantener. Durante el esfuerzo debes poder hablar.",
+  pt: "O teu plano corre-se pela sensação: estes números são referências, não metas a cumprir. Durante o esforço, deves conseguir falar.",
+};
 
 /**
  * COVID LONG : « si l'athlète se sent plus mal 24-48 h APRÈS une séance, réduis immédiatement et oriente-le

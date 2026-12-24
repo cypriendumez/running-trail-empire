@@ -180,6 +180,7 @@ export type TextesPlan = {
   /** Même constat, mais quand la semaine est allégée VOLONTAIREMENT. */
   manqueVolumeAllege: (prescrit: string, cible: string) => string;
   manqueVolumeBorne: (prescrit: string, cible: string) => string;
+  manqueVolumeRetour: (prescrit: string, cible: string) => string;
   footingProgressif: string;
   /** Phrase ajoutée à ce footing-là. */
   lignesDroites: string;
@@ -208,6 +209,10 @@ export type TextesPlan = {
   renfoBase: (series: number) => string;
   /** Renforcement pendant la récupération d'après-course, avant la reprise de l'intensité. */
   renfoRecup: string;
+  /** Renforcement sans saut (antécédent sans effort maximal, fracture de fatigue, tibia, Achille : lib/health/effortMaximal). */
+  renfoSansSaut: string;
+  /** Ajoutée au renforcement des débutants (marche-course) quand les sauts sont exclus : le guide d'exercices du calendrier se tait sur cette marque (lib/coach/guideRenfo). */
+  aucunSaut: string;
   renfoSpecifique: (series: number) => string;
   renfoDeveloppement: (series: number, enPlus: boolean) => string;
   renfoWhy: string;
@@ -357,9 +362,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceTitre: "Footing en endurance",
   enduranceTitreLignes: "Footing + lignes droites",
   enduranceTitreProg: "Footing progressif",
-  manqueVolume: (p, c, j) => ` ⚠️ Cette semaine ne totalise que ${p} km sur les ${c} visés : avec ${j} jour(s) de course disponibles, le reste ne rentre pas sans allonger dangereusement les sorties. Ajoute un jour, ou revois la cible à la baisse — mais ne crois pas faire ${c} km.`,
+  manqueVolume: (p, c, j) => ` ⚠️ Cette semaine ne totalise que ${p} km sur les ${c} visés : avec ${j} jour(s) de course cette semaine, le reste ne rentre pas sans allonger dangereusement les sorties. Ajoute un jour, ou revois la cible à la baisse — mais ne crois pas faire ${c} km.`,
   manqueVolumeAllege: (p, c) => ` ⚠️ Cette semaine ne totalise que ${p} km sur les ${c} habituels, et c\u2019est VOULU : la fatigue du moment a fait réduire la sortie longue, et les footings suivent (ils ne dépassent jamais 85 % d\u2019une sortie longue). Ce n\u2019est pas un retard à rattraper — reprendre le volume dès que la fraîcheur revient serait la vraie erreur.`,
     manqueVolumeBorne: (p, c) => ` ⚠️ Cette semaine fait ${p} km sur les ${c} visés. Une limite de distance y contribue : aucune sortie ne dépasse d’un coup ta plus longue des 30 derniers jours. N’essaie pas de rattraper ces kilomètres.`,
+    manqueVolumeRetour: (p, c) => ` ⚠️ Cette semaine fait ${p} km sur les ${c} visés. Tu es en phase de retour : les sorties s’allongent et se multiplient par étapes. N’ajoute ni jour ni kilomètres.`,
   footingProgressif: " Cours le dernier tiers un peu plus vite que le début — sans jamais forcer, juste en laissant l’allure venir. Apprendre à finir fort se travaille.",
   lignesDroites: " Termine par 5 lignes droites de 100 m en accélération progressive, récupération complète en marchant : ça entretient la vitesse sans fatiguer.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Échauffement ${e} min progressif FC Z1→Z2 → Corps : ${c} en Z2${a}, tu dois pouvoir tenir une conversation → Retour au calme ${k} min FC Z1.${g}${s ? " 💡 À ton volume, scinde en DEUX sorties dans la journée (matin + soir) plutôt qu'un seul footing interminable." : ""}${cy}`,
@@ -375,6 +381,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     renfoAffutage: `20 à 25 min, ENTRETIEN seulement : gainage 3×45 s, montées de mollets 2×15, proprioception 2×30 s par jambe, quelques bondissements courts. AUCUNE charge lourde ni série longue à l'approche de la course — on préserve la fraîcheur, la force est déjà acquise.`,
     renfoLeger: `20 à 25 min, version LÉGÈRE : gainage 3×45 s, montées de mollets 2×15, proprioception 2×30 s par jambe, quelques bondissements courts. Pas de charge lourde ni de série longue : c'est de l'entretien, pas une séance dure de plus.`,
     renfoBase: (s) => `35 à 45 min, FONDATIONS : gainage complet (planche, latéral, dos) ${s}×45 s, squats ${s}×12, fentes ${s}×10 par jambe, montées de mollets ${s}×15, ischios nordic curls ${s}×6, proprioception sur une jambe ${s}×30 s. Amplitude et contrôle avant tout — c'est la phase où l'on construit le tendon.`,
+    renfoSansSaut: `25 min, SANS SAUT : mobilité des hanches et des chevilles, gainage 3×30 s (planche, latéral), pont fessier 2×12, squats 2×12, montées de mollets lentes 2×12, équilibre sur une jambe 2×30 s par jambe. Aucun saut dans cette séance. Si un exercice te gêne, laisse-le de côté.`,
+    aucunSaut: `Aucun saut dans cette séance.`,
     renfoRecup: `20 min, RÉCUPÉRATION : mobilité des hanches et des chevilles, gainage 3×30 s (planche, latéral), pont fessier 2×12, montées de mollets lentes 2×12, proprioception 2×30 s par jambe. Aucun saut ni travail excentrique (nordic curls, descentes) : les fibres abîmées par la course se réparent encore.`,
     renfoSpecifique: (s) => `30 à 35 min, FORCE UTILE À LA COURSE : squats bulgares ${s}×8 par jambe, fentes sautées ${s}×8, montées de mollets sur une jambe ${s}×12, nordic curls ${s}×6, gainage dynamique ${s}×40 s, bondissements ${s}×10. Explosif et court : on transfère la force vers la foulée, on ne cherche plus le volume.`,
     renfoDeveloppement: (s, plus) => `30 à 40 min, DÉVELOPPEMENT : gainage (planche, latéral) ${s}×45 s, squats ${s}×12, fentes ${s}×10 par jambe, montées de mollets ${s}×15, ischios nordic curls ${s}×6, proprioception sur une jambe ${s}×30 s. ${plus ? "Série supplémentaire par rapport à la semaine dernière — la surcharge vaut aussi pour le renfo." : "Charge maintenue cette semaine (assimilation)."}`,
@@ -512,9 +520,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceTitre: "Easy run",
   enduranceTitreLignes: "Easy run + strides",
   enduranceTitreProg: "Progression run",
-  manqueVolume: (p, c, j) => ` ⚠️ This week only adds up to ${p} km out of the ${c} planned: with ${j} available running day(s), the rest does not fit without making the sessions dangerously long. Add a day, or lower the target — but do not believe you are running ${c} km.`,
+  manqueVolume: (p, c, j) => ` ⚠️ This week only adds up to ${p} km out of the ${c} planned: with ${j} running day(s) this week, the rest does not fit without making the sessions dangerously long. Add a day, or lower the target — but do not believe you are running ${c} km.`,
   manqueVolumeAllege: (p, c) => ` ⚠️ This week only adds up to ${p} km instead of your usual ${c}, and that is INTENTIONAL: current fatigue shortened the long run, and the easy runs follow (they never exceed 85 % of a long run). This is not a backlog to catch up — going straight back to full volume would be the real mistake.`,
     manqueVolumeBorne: (p, c) => ` ⚠️ This week adds up to ${p} km out of the ${c} planned. A distance limit is part of the reason: no run jumps far beyond your longest of the last 30 days. Do not try to make up these kilometres.`,
+    manqueVolumeRetour: (p, c) => ` ⚠️ This week adds up to ${p} km out of the ${c} planned. You are building back up: runs get longer and more frequent step by step. Do not add days or kilometres.`,
   footingProgressif: " Run the last third slightly faster than the start — never forcing, just letting the pace come. Finishing strong is a skill you train.",
   lignesDroites: " Finish with 5 × 100 m strides, building the pace, walking back to full recovery: it keeps your speed without adding fatigue.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Warm-up ${e} min building HR Z1→Z2 → Main set: ${c} at Z2${a}, you must be able to hold a conversation → Cool-down ${k} min HR Z1.${g}${s ? " 💡 At your volume, split it into TWO runs in the day (morning + evening) rather than one endless jog." : ""}${cy}`,
@@ -530,6 +539,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     renfoAffutage: `20 to 25 min, MAINTENANCE only: core 3×45 s, calf raises 2×15, proprioception 2×30 s per leg, a few short bounds. NO heavy load and no long sets close to the race — we protect freshness, the strength is already banked.`,
     renfoLeger: `20 to 25 min, LIGHT version: core 3×45 s, calf raises 2×15, proprioception 2×30 s per leg, a few short bounds. No heavy load and no long sets: this is maintenance, not one more hard session.`,
     renfoBase: (s) => `35 to 45 min, FOUNDATIONS: full core (plank, side, back) ${s}×45 s, squats ${s}×12, lunges ${s}×10 per leg, calf raises ${s}×15, nordic hamstring curls ${s}×6, single-leg proprioception ${s}×30 s. Range and control above all — this is the phase where the tendon is built.`,
+    renfoSansSaut: `25 min, NO JUMPS: hip and ankle mobility, core 3×30 s (plank, side plank), glute bridges 2×12, squats 2×12, slow calf raises 2×12, single-leg balance 2×30 s per leg. No jumping in this session. If an exercise bothers you, leave it out.`,
+    aucunSaut: `No jumping in this session.`,
     renfoRecup: `20 min, RECOVERY: hip and ankle mobility, core 3×30 s (plank, side plank), glute bridges 2×12, slow calf raises 2×12, single-leg balance 2×30 s per leg. No jumps and no eccentric work (Nordic curls, downhill running): the fibres damaged by the race are still repairing.`,
     renfoSpecifique: (s) => `30 to 35 min, STRENGTH THAT TRANSFERS TO RUNNING: Bulgarian split squats ${s}×8 per leg, jump lunges ${s}×8, single-leg calf raises ${s}×12, nordic curls ${s}×6, dynamic core ${s}×40 s, bounds ${s}×10. Explosive and short: we transfer strength into the stride, we no longer chase volume.`,
     renfoDeveloppement: (s, plus) => `30 to 40 min, DEVELOPMENT: core (plank, side) ${s}×45 s, squats ${s}×12, lunges ${s}×10 per leg, calf raises ${s}×15, nordic hamstring curls ${s}×6, single-leg proprioception ${s}×30 s. ${plus ? "One set more than last week — progressive overload applies to strength work too." : "Load held this week (assimilation)."}`,
@@ -667,9 +678,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceTitre: "Lockerer Dauerlauf",
   enduranceTitreLignes: "Dauerlauf + Steigerungen",
   enduranceTitreProg: "Progressiver Dauerlauf",
-  manqueVolume: (p, c, j) => ` ⚠️ Diese Woche ergibt nur ${p} km statt der geplanten ${c}: mit ${j} verfügbaren Lauftagen passt der Rest nicht, ohne die Einheiten gefährlich zu verlängern. Füge einen Tag hinzu oder senke das Ziel — aber glaube nicht, ${c} km zu laufen.`,
+  manqueVolume: (p, c, j) => ` ⚠️ Diese Woche ergibt nur ${p} km statt der geplanten ${c}: mit ${j} Lauftag(en) in dieser Woche passt der Rest nicht, ohne die Einheiten gefährlich zu verlängern. Füge einen Tag hinzu oder senke das Ziel — aber glaube nicht, ${c} km zu laufen.`,
   manqueVolumeAllege: (p, c) => ` ⚠️ Diese Woche ergibt nur ${p} km statt der üblichen ${c} — und das ist SO GEWOLLT: die aktuelle Müdigkeit hat den langen Lauf verkürzt, und die Dauerläufe folgen (sie überschreiten nie 85 % eines langen Laufs). Das ist kein Rückstand zum Aufholen.`,
     manqueVolumeBorne: (p, c) => ` ⚠️ Diese Woche ergibt ${p} von ${c} geplanten km. Eine Distanzgrenze trägt dazu bei: Kein Lauf geht auf einmal weit über deinen längsten der letzten 30 Tage hinaus. Versuche nicht, diese Kilometer nachzuholen.`,
+    manqueVolumeRetour: (p, c) => ` ⚠️ Diese Woche ergibt ${p} von ${c} geplanten km. Du bist in der Aufbauphase nach einer Pause: Die Läufe werden Schritt für Schritt länger und häufiger. Füge weder Tage noch Kilometer hinzu.`,
   footingProgressif: " Laufe das letzte Drittel etwas schneller als den Anfang — ohne zu drücken, das Tempo einfach kommen lassen. Stark zu Ende laufen will geübt sein.",
   lignesDroites: " Zum Abschluss 5 × 100 m Steigerungen mit vollständiger Gehpause: das erhält die Schnelligkeit, ohne zu ermüden.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Aufwärmen ${e} min ansteigend HF Z1→Z2 → Hauptteil: ${c} in Z2${a}, du musst dich unterhalten können → Auslaufen ${k} min HF Z1.${g}${s ? " 💡 Bei deinem Umfang teile ihn auf ZWEI Läufe am Tag auf (morgens + abends) statt eines endlosen Dauerlaufs." : ""}${cy}`,
@@ -685,6 +697,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     renfoAffutage: `20 bis 25 min, nur ERHALTUNG: Rumpf 3×45 s, Wadenheben 2×15, Propriozeption 2×30 s pro Bein, ein paar kurze Sprünge. KEINE schweren Lasten und keine langen Sätze kurz vor dem Wettkampf — wir schützen die Frische, die Kraft ist längst da.`,
     renfoLeger: `20 bis 25 min, LEICHTE Version: Rumpf 3×45 s, Wadenheben 2×15, Propriozeption 2×30 s pro Bein, ein paar kurze Sprünge. Keine schweren Lasten und keine langen Sätze: Das ist Erhaltung, keine weitere harte Einheit.`,
     renfoBase: (s) => `35 bis 45 min, FUNDAMENT: kompletter Rumpf (Unterarmstütz, seitlich, Rücken) ${s}×45 s, Kniebeugen ${s}×12, Ausfallschritte ${s}×10 pro Bein, Wadenheben ${s}×15, Nordic Curls ${s}×6, Propriozeption auf einem Bein ${s}×30 s. Bewegungsumfang und Kontrolle vor allem — das ist die Phase, in der die Sehne gebaut wird.`,
+    renfoSansSaut: `25 min, OHNE SPRÜNGE: Mobilität für Hüfte und Sprunggelenke, Rumpf 3×30 s (Unterarmstütz, Seitstütz), Beckenheben 2×12, Kniebeugen 2×12, langsames Wadenheben 2×12, Einbeinstand 2×30 s pro Bein. Keine Sprünge in dieser Einheit. Wenn dir eine Übung unangenehm ist, lass sie weg.`,
+    aucunSaut: `Keine Sprünge in dieser Einheit.`,
     renfoRecup: `20 min, ERHOLUNG: Mobilität für Hüfte und Sprunggelenke, Rumpfstabilität 3×30 s (Unterarmstütz, Seitstütz), Glute Bridge 2×12, langsames Wadenheben 2×12, Einbeinstand 2×30 s pro Bein. Keine Sprünge und keine exzentrische Arbeit (Nordic Curls, Bergabläufe): Die im Wettkampf geschädigten Muskelfasern reparieren sich noch.`,
     renfoSpecifique: (s) => `30 bis 35 min, LAUFSPEZIFISCHE KRAFT: bulgarische Kniebeugen ${s}×8 pro Bein, Sprungausfallschritte ${s}×8, einbeiniges Wadenheben ${s}×12, Nordic Curls ${s}×6, dynamischer Rumpf ${s}×40 s, Sprünge ${s}×10. Explosiv und kurz: Wir übertragen die Kraft in den Laufschritt, Umfang ist nicht mehr das Ziel.`,
     renfoDeveloppement: (s, plus) => `30 bis 40 min, ENTWICKLUNG: Rumpf (Unterarmstütz, seitlich) ${s}×45 s, Kniebeugen ${s}×12, Ausfallschritte ${s}×10 pro Bein, Wadenheben ${s}×15, Nordic Curls ${s}×6, Propriozeption auf einem Bein ${s}×30 s. ${plus ? "Ein Satz mehr als letzte Woche — progressive Überlastung gilt auch für die Kräftigung." : "Belastung diese Woche gehalten (Verarbeitung)."}`,
@@ -822,9 +836,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceTitre: "Rodaje en resistencia",
     enduranceTitreLignes: "Rodaje + progresivos",
     enduranceTitreProg: "Rodaje progresivo",
-    manqueVolume: (p, c, j) => ` ⚠️ Esta semana solo suma ${p} km de los ${c} previstos: con ${j} día(s) disponibles para correr, el resto no cabe sin alargar peligrosamente las salidas. Añade un día o baja el objetivo, pero no creas que haces ${c} km.`,
+    manqueVolume: (p, c, j) => ` ⚠️ Esta semana solo suma ${p} km de los ${c} previstos: con ${j} día(s) de carrera esta semana, el resto no cabe sin alargar peligrosamente las salidas. Añade un día o baja el objetivo, pero no creas que haces ${c} km.`,
     manqueVolumeAllege: (p, c) => ` ⚠️ Esta semana solo suma ${p} km en vez de los ${c} habituales, y es INTENCIONADO: la fatiga actual ha acortado la salida larga, y los rodajes la siguen (nunca superan el 85 % de una salida larga). No es un retraso que recuperar.`,
     manqueVolumeBorne: (p, c) => ` ⚠️ Esta semana suma ${p} km de los ${c} previstos. Un límite de distancia contribuye a ello: ninguna salida supera de golpe tu más larga de los últimos 30 días. No intentes recuperar estos kilómetros.`,
+    manqueVolumeRetour: (p, c) => ` ⚠️ Esta semana suma ${p} km de los ${c} previstos. Estás en fase de vuelta: las salidas se alargan y se multiplican por etapas. No añadas ni días ni kilómetros.`,
     footingProgressif: " Corre el último tercio algo más rápido que el inicio — sin forzar, dejando que el ritmo venga. Terminar fuerte se entrena.",
     lignesDroites: " Termina con 5 rectas de 100 m en progresión, recuperando andando por completo: mantiene la velocidad sin cansarte.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Calentamiento ${e} min progresivo FC Z1→Z2 → Parte principal: ${c} en Z2${a}, tienes que poder mantener una conversación → Vuelta a la calma ${k} min FC Z1.${g}${s ? " 💡 Con tu volumen, divídelo en DOS salidas en el día (mañana + tarde) en vez de un rodaje interminable." : ""}${cy}`,
@@ -840,6 +855,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     renfoAffutage: `20 a 25 min, solo MANTENIMIENTO: core 3×45 s, elevaciones de gemelos 2×15, propiocepción 2×30 s por pierna, algunos saltos cortos. NINGUNA carga pesada ni serie larga cerca de la carrera — preservamos la frescura, la fuerza ya está adquirida.`,
     renfoLeger: `20 a 25 min, versión LIGERA: core 3×45 s, elevaciones de gemelos 2×15, propiocepción 2×30 s por pierna, algunos saltos cortos. Sin cargas pesadas ni series largas: es mantenimiento, no una sesión dura más.`,
     renfoBase: (s) => `35 a 45 min, CIMIENTOS: core completo (plancha, lateral, espalda) ${s}×45 s, sentadillas ${s}×12, zancadas ${s}×10 por pierna, elevaciones de gemelos ${s}×15, nordic curls de isquios ${s}×6, propiocepción a una pierna ${s}×30 s. Amplitud y control ante todo — es la fase en la que se construye el tendón.`,
+    renfoSansSaut: `25 min, SIN SALTOS: movilidad de caderas y tobillos, core 3×30 s (plancha, lateral), puente de glúteos 2×12, sentadillas 2×12, elevaciones de gemelos lentas 2×12, equilibrio a una pierna 2×30 s por pierna. Sin saltos en esta sesión. Si un ejercicio te molesta, no lo hagas.`,
+    aucunSaut: `Sin saltos en esta sesión.`,
     renfoRecup: `20 min, RECUPERACIÓN: movilidad de caderas y tobillos, core 3×30 s (plancha, lateral), puente de glúteos 2×12, elevaciones lentas de gemelos 2×12, propiocepción 2×30 s por pierna. Nada de saltos ni de trabajo excéntrico (nordic curls, bajadas): las fibras dañadas por la carrera aún se están reparando.`,
     renfoSpecifique: (s) => `30 a 35 min, FUERZA ÚTIL PARA CORRER: sentadillas búlgaras ${s}×8 por pierna, zancadas saltadas ${s}×8, elevaciones de gemelos a una pierna ${s}×12, nordic curls ${s}×6, core dinámico ${s}×40 s, saltos ${s}×10. Explosivo y corto: transferimos la fuerza a la zancada, ya no buscamos volumen.`,
     renfoDeveloppement: (s, plus) => `30 a 40 min, DESARROLLO: core (plancha, lateral) ${s}×45 s, sentadillas ${s}×12, zancadas ${s}×10 por pierna, elevaciones de gemelos ${s}×15, nordic curls de isquios ${s}×6, propiocepción a una pierna ${s}×30 s. ${plus ? "Una serie más que la semana pasada — la sobrecarga progresiva vale también para la fuerza." : "Carga mantenida esta semana (asimilación)."}`,
@@ -977,9 +994,10 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     enduranceTitre: "Corrida em resistência",
     enduranceTitreLignes: "Corrida + acelerações",
     enduranceTitreProg: "Corrida progressiva",
-    manqueVolume: (p, c, j) => ` ⚠️ Esta semana só soma ${p} km dos ${c} previstos: com ${j} dia(s) disponíveis para correr, o resto não cabe sem alongar perigosamente os treinos. Acrescenta um dia ou baixa o objetivo, mas não penses que fazes ${c} km.`,
+    manqueVolume: (p, c, j) => ` ⚠️ Esta semana só soma ${p} km dos ${c} previstos: com ${j} dia(s) de corrida esta semana, o resto não cabe sem alongar perigosamente os treinos. Acrescenta um dia ou baixa o objetivo, mas não penses que fazes ${c} km.`,
     manqueVolumeAllege: (p, c) => ` ⚠️ Esta semana só soma ${p} km em vez dos ${c} habituais, e é INTENCIONAL: o cansaço atual encurtou o treino longo, e as corridas leves acompanham (nunca passam de 85 % de um treino longo). Não é um atraso a recuperar.`,
     manqueVolumeBorne: (p, c) => ` ⚠️ Esta semana soma ${p} km dos ${c} previstos. Um limite de distância contribui para isso: nenhuma corrida ultrapassa de repente a tua mais longa dos últimos 30 dias. Não tentes recuperar estes quilómetros.`,
+    manqueVolumeRetour: (p, c) => ` ⚠️ Esta semana soma ${p} km dos ${c} previstos. Estás em fase de regresso: as corridas ficam mais longas e mais frequentes por etapas. Não acrescentes nem dias nem quilómetros.`,
     footingProgressif: " Corre o último terço um pouco mais rápido do que o início — sem forçar, deixando o ritmo vir. Acabar forte treina-se.",
     lignesDroites: " Termina com 5 acelerações de 100 m, recuperando a andar por completo: mantém a velocidade sem cansar.",
     enduranceDetail: (e, c, a, k, g, s, cy) => `Aquecimento ${e} min progressivo FC Z1→Z2 → Parte principal: ${c} em Z2${a}, tens de conseguir manter uma conversa → Retorno à calma ${k} min FC Z1.${g}${s ? " 💡 Com o teu volume, divide em DUAS saídas no dia (manhã + tarde) em vez de uma corrida interminável." : ""}${cy}`,
@@ -995,6 +1013,8 @@ export const PLAN_T: Record<Lang, TextesPlan> = {
     renfoAffutage: `20 a 25 min, só MANUTENÇÃO: core 3×45 s, elevações de gémeos 2×15, propriocepção 2×30 s por perna, alguns saltos curtos. NENHUMA carga pesada nem série longa perto da prova — preservamos a frescura, a força já está adquirida.`,
     renfoLeger: `20 a 25 min, versão LEVE: core 3×45 s, elevações de gémeos 2×15, propriocepção 2×30 s por perna, alguns saltos curtos. Sem cargas pesadas nem séries longas: é manutenção, não mais uma sessão dura.`,
     renfoBase: (s) => `35 a 45 min, FUNDAÇÕES: core completo (prancha, lateral, costas) ${s}×45 s, agachamentos ${s}×12, afundos ${s}×10 por perna, elevações de gémeos ${s}×15, nordic curls de isquiotibiais ${s}×6, propriocepção a uma perna ${s}×30 s. Amplitude e controlo acima de tudo — é a fase em que se constrói o tendão.`,
+    renfoSansSaut: `25 min, SEM SALTOS: mobilidade das ancas e dos tornozelos, core 3×30 s (prancha, lateral), ponte de glúteos 2×12, agachamentos 2×12, elevações de gémeos lentas 2×12, equilíbrio numa perna 2×30 s por perna. Sem saltos nesta sessão. Se um exercício te incomodar, não o faças.`,
+    aucunSaut: `Sem saltos nesta sessão.`,
     renfoRecup: `20 min, RECUPERAÇÃO: mobilidade de ancas e tornozelos, core 3×30 s (prancha, lateral), ponte de glúteos 2×12, elevações lentas de gémeos 2×12, propriocepção 2×30 s por perna. Nada de saltos nem de trabalho excêntrico (nordic curls, descidas): as fibras danificadas pela prova ainda estão a recuperar.`,
     renfoSpecifique: (s) => `30 a 35 min, FORÇA ÚTIL À CORRIDA: agachamentos búlgaros ${s}×8 por perna, afundos saltados ${s}×8, elevações de gémeos a uma perna ${s}×12, nordic curls ${s}×6, core dinâmico ${s}×40 s, saltos ${s}×10. Explosivo e curto: transferimos a força para a passada, já não procuramos volume.`,
     renfoDeveloppement: (s, plus) => `30 a 40 min, DESENVOLVIMENTO: core (prancha, lateral) ${s}×45 s, agachamentos ${s}×12, afundos ${s}×10 por perna, elevações de gémeos ${s}×15, nordic curls de isquiotibiais ${s}×6, propriocepção a uma perna ${s}×30 s. ${plus ? "Uma série a mais do que na semana passada — a sobrecarga progressiva vale também para o reforço." : "Carga mantida esta semana (assimilação)."}`,
