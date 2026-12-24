@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { secretOAuth } from "@/lib/intervals/auth";
 import { sansAdresse } from "@/lib/journal/sansAdresse";
+import { TYPE_MONTRE_DELIEE, faireDeLaPlace } from "@/lib/intervals/liaisonUnique";
+import { retirerSeancesCoachDesJours } from "@/lib/watch/intervals";
 import {
   CHEMIN_COOKIE, COOKIE_ETAT, PAGE_RETOUR, codeManquantes, configurationOAuth, echangerCode,
   etatsEgaux, lireCookie,
@@ -21,16 +23,21 @@ import {
  *     sorties d'un inconnu entreraient dans son plan, et rien ne le signalerait ;
  *  2. le cookie est effacé à CHAQUE sortie : un `state` ne sert qu'une fois ;
  *  3. on revient toujours sur une page FIXE (`PAGE_RETOUR`), jamais sur une adresse lue
- *     dans l'URL (pas de redirection ouverte).
+ *     dans l'URL (pas de redirection ouverte) ;
+ *  4. UN COMPTE INTERVALS.ICU NE SERT QU'UN COMPTE PACEVO (24/12/2026, `lib/intervals/liaisonUnique`) :
+ *     une fois le lien écrit, les AUTRES comptes Pacevo reliés au même compte intervals.icu sont
+ *     détachés et prévenus, et leurs séances quittent le calendrier. Le retour le dit (`deplace=1`).
  */
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const lu = lireCookie(req.cookies.get(COOKIE_ETAT)?.value);
 
-  const sortie = (statut: string, manque?: string) => {
+  const sortie = (statut: string, manque?: string, deplace = false) => {
     const page = new URL(PAGE_RETOUR, url.origin);
     page.searchParams.set("intervals", statut);
     if (manque) page.searchParams.set("manque", manque);
+    // Un drapeau, jamais un nom ni un identifiant : l'adresse reste dans l'historique du navigateur.
+    if (deplace) page.searchParams.set("deplace", "1");
     if (lu?.retour === "inscription") page.searchParams.set("depuis", "inscription");
     if (lu?.marque) page.searchParams.set("marque", lu.marque);
     const res = NextResponse.redirect(page, 303);
@@ -69,7 +76,17 @@ export async function GET(req: NextRequest) {
     return sortie("erreur");
   }
 
-  return r.manquantes.length ? sortie("partiel", codeManquantes(r.manquantes)) : sortie("ok");
+  // Ce compte Pacevo est relié : la trace d'un ancien détachement n'a plus rien à lui dire.
+  const { error: eTrace } = await supabase.from("notifications").delete().eq("user_id", user.id).eq("type", TYPE_MONTRE_DELIEE);
+  if (eTrace) await journaliser(user.id, "trace de détachement non effacée après une nouvelle liaison", { db: eTrace.code ?? null });
+
+  // APRÈS l'écriture réussie, jamais avant : sinon un échec ci-dessus laisserait l'ancien compte
+  // sans montre et celui-ci sans lien. Le client de service est obligatoire (profil d'un AUTRE compte).
+  // Les autres comptes Pacevo sont détachés, et leurs séances quittent le calendrier intervals.icu.
+  const place = await faireDeLaPlace(createAdminClient(), { athleteId: r.athleteId, userId: user.id, apiKey: secretOAuth(r.jeton) }, retirerSeancesCoachDesJours);
+  for (const l of place.journal) await journaliser(user.id, l.message, l.meta);
+
+  return r.manquantes.length ? sortie("partiel", codeManquantes(r.manquantes), place.deplace) : sortie("ok", undefined, place.deplace);
 }
 
 /** Au journal de /admin › Bugs. Jamais le code, le secret ni le jeton : seulement la cause. */

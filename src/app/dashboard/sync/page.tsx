@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { marqueConnue, type MarqueId } from "@/app/onboarding/marquesMontre";
 import { CLE_MARQUE_A_RELIER } from "@/lib/intervals/premierImport";
 import { DonneesDemandees } from "@/components/intervals/DonneesDemandees";
+import { CompteRelie } from "@/components/intervals/CompteRelie";
 import { PAGE_CONNEXIONS } from "@/lib/watch/liaison";
 import { EVENEMENT_SYNCHRO, demanderPremierImport } from "@/lib/intervals/premierImport";
 import { SY, SY_NODES, SY_ETAT, fillY } from "./syncI18n";
@@ -93,7 +94,7 @@ const FAMILLES_OAUTH = ["activity", "wellness", "calendar", "settings"] as const
 /** Chargée seulement tant qu'aucune séance n'est arrivée : ses textes n'alourdissent pas la page des autres. */
 const CarteRelierMontre = dynamic(() => import("@/components/intervals/CarteRelierMontre").then((m) => m.CarteRelierMontre), { ssr: false });
 
-type RetourOAuth = { statut: (typeof STATUTS_OAUTH)[number]; manque: string[]; inscription: boolean };
+type RetourOAuth = { statut: (typeof STATUTS_OAUTH)[number]; manque: string[]; inscription: boolean; deplace: boolean };
 
 export default function SyncPage() {
   const { lang } = useT();
@@ -101,6 +102,9 @@ export default function SyncPage() {
   const ty = (k: string, p?: Record<string, string | number>) => fillY(d[k] ?? k, p);
   const nodes = SY_NODES[lang] ?? SY_NODES.fr;
   const e = SY_ETAT[lang as keyof typeof SY_ETAT] ?? SY_ETAT.fr;
+  // L'aide cite l'onglet et le bouton par LEUR libellé affiché, jamais par un nom traduit à part
+  // (« Configuration tab » alors que l'onglet anglais s'appelle « Setup », relecture du 24/12/2026).
+  const textesCompte = { relie: d["cpt.relie"], pasMoi: d["cpt.pasMoi"], pasMoiAide: fillY(d["cpt.pasMoiAide"], { onglet: d["tab.setup"], bouton: d["disconnect"] }) };
   /** « il y a 3 min », « hier »… dans la langue du coureur. Rendu dans le navigateur seulement
    *  (valeurs lues après le chargement) : pas d'écart serveur/navigateur (#418). */
   const quand = (iso: string): string => {
@@ -143,7 +147,7 @@ export default function SyncPage() {
 
   // ⚠️ Plus de formulaire de clé API depuis le 02/12/2026 : les conditions d'API d'intervals.icu
   // (31/12/2026) imposent OAuth à une application utilisée par plusieurs athlètes.
-  const [existingCreds, setExistingCreds] = useState<{ athleteId: string | null; apiKeyMasked: string | null; mode?: "oauth" | "cle" | null; coupee?: boolean } | null>(null);
+  const [existingCreds, setExistingCreds] = useState<{ athleteId: string | null; apiKeyMasked: string | null; mode?: "oauth" | "cle" | null; coupee?: boolean; compte?: string | null; detacheeLe?: string | null } | null>(null);
   // Connexion en un clic (OAuth) : proposée seulement si l'application est configurée.
   const [oauth, setOauth] = useState(false);
   const [retourOAuth, setRetourOAuth] = useState<RetourOAuth | null>(null);
@@ -188,7 +192,12 @@ export default function SyncPage() {
       .then(async r => {
         if (!r.ok) throw new Error(String(r.status));
         const d = await r.json();
-        setExistingCreds({ athleteId: d.athleteId, apiKeyMasked: d.apiKeyMasked, mode: d.mode ?? null, coupee: d.coupee === true });
+        setExistingCreds({
+          athleteId: d.athleteId, apiKeyMasked: d.apiKeyMasked, mode: d.mode ?? null, coupee: d.coupee === true,
+          // Le nom du compte relié et la date d'un détachement : des chaînes ou rien, jamais une valeur supposée.
+          compte: typeof d.compte === "string" && d.compte ? d.compte : null,
+          detacheeLe: typeof d.detacheeLe === "string" && !Number.isNaN(Date.parse(d.detacheeLe)) ? d.detacheeLe : null,
+        });
       })
       .catch(() => setCredsIllisibles(true));
   }, []);
@@ -206,7 +215,7 @@ export default function SyncPage() {
     setMarqueARelier(marque);
     if (!statut || !(STATUTS_OAUTH as readonly string[]).includes(statut)) return;
     const manque = (p.get("manque") ?? "").split(",").filter((m) => (FAMILLES_OAUTH as readonly string[]).includes(m));
-    setRetourOAuth({ statut: statut as RetourOAuth["statut"], manque, inscription: p.get("depuis") === "inscription" });
+    setRetourOAuth({ statut: statut as RetourOAuth["statut"], manque, inscription: p.get("depuis") === "inscription", deplace: p.get("deplace") === "1" });
     if (statut !== "ok") setActiveTab("setup");
     // La montre vient d'être reliée : l'historique complet est dû, même si des séances
     // sont déjà en base (un GPX importé avant). AutoSync s'en charge, sans bouton. Pas si
@@ -223,6 +232,8 @@ export default function SyncPage() {
     const ok = await fetch("/api/intervals/credentials", { method: "DELETE" }).then(r => r.ok).catch(() => false);
     if (!ok) { setDisconnectEchec(true); return; }
     setExistingCreds(null);
+    // Le bandeau « ta montre est autorisée » d'un retour récent ne doit pas survivre à la déconnexion.
+    setRetourOAuth(null);
     checkStatus();
   }
 
@@ -406,6 +417,14 @@ export default function SyncPage() {
 
         {/* Le dernier geste passe AVANT tout le reste, et à la place de « Fais une sortie, elle arrivera
             toute seule » : faux tant que la montre n'est pas reliée (vu à l'écran le 22/12/2026). */}
+        {/* Le bandeau de retour est caché quand la carte ci-dessous le remplace : le compte relié se dit quand même,
+            et AVANT la carte : elle envoie relier la montre chez intervals.icu, autant savoir sur quel compte. */}
+        {retourOAuth?.statut === "ok" && montreARelier && existingCreds?.athleteId && (
+          <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            <CompteRelie nom={existingCreds.compte ?? null} id={existingCreds.athleteId} textes={textesCompte} />
+            {retourOAuth.deplace && <p className="mt-1.5 max-w-prose">{d["ret.deplace"]}</p>}
+          </div>
+        )}
         {carteMontre && <CarteRelierMontre lang={lang} marque={marqueARelier} onMarque={choisirMarque} />}
 
         {/* ── Où en est la connexion, pour un débutant (16/12/2026) ──
@@ -422,10 +441,13 @@ export default function SyncPage() {
             <p className="mt-1 text-xs text-zinc-500">{e["st.auto"]}</p>
           </div>
         )}
+        {/* Montre détachée parce que le compte intervals.icu a été relié à un AUTRE compte Pacevo : on dit
+            pourquoi, À LA PLACE de « pas encore reliée » (les deux ensemble se contredisaient). */}
         {configured === false && (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <p className="font-semibold">{e["nc.title"]}</p>
-            <p className="mt-1">{e["nc.desc"]}</p>
+            {!existingCreds?.detacheeLe
+              ? <><p className="font-semibold">{e["nc.title"]}</p><p className="mt-1">{e["nc.desc"]}</p></>
+              : <p role="status">{fillY(d["det.autre"], { date: new Date(existingCreds.detacheeLe).toLocaleDateString(lang, { day: "numeric", month: "long" }) })}</p>}
             <button type="button" onClick={() => setActiveTab("setup")}
               className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700">
               <Watch aria-hidden="true" className="h-4 w-4" /> {e["nc.cta"]}
@@ -530,7 +552,7 @@ export default function SyncPage() {
             {retourOAuth.statut === "ok"
               ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600" />
               : <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0" />}
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <p className="font-semibold">{d[`ret.${retourOAuth.statut}`]}</p>
               {retourOAuth.statut === "ok" && (
                 <p className="mt-0.5">{retourOAuth.inscription ? d["ret.okBienvenue"] : d["ret.okSub"]}</p>
@@ -551,6 +573,12 @@ export default function SyncPage() {
               )}
               {retourOAuth.statut !== "ok" && retourOAuth.statut !== "partiel" && (
                 <p className="mt-0.5">{d["ret.retry"]}</p>
+              )}
+              {(retourOAuth.statut === "ok" || retourOAuth.statut === "partiel") && existingCreds?.athleteId && (
+                <CompteRelie className="mt-1.5" nom={existingCreds.compte ?? null} id={existingCreds.athleteId} textes={textesCompte} />
+              )}
+              {(retourOAuth.statut === "ok" || retourOAuth.statut === "partiel") && retourOAuth.deplace && (
+                <p className="mt-1.5 max-w-prose">{d["ret.deplace"]}</p>
               )}
             </div>
             <button type="button" onClick={() => setRetourOAuth(null)} aria-label={d["ret.close"]}
@@ -809,17 +837,17 @@ export default function SyncPage() {
             )}
             {/* ── Already connected banner ── */}
             {configured && existingCreds?.athleteId && (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex items-center gap-4">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex items-start gap-4">
                 <div className="w-11 h-11 bg-emerald-500 rounded-2xl flex items-center justify-center flex-shrink-0">
                   <CheckCircle2 className="w-6 h-6 text-white" />
                 </div>
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <p className="font-semibold text-emerald-800 text-sm">{d["connected.title"]}</p>
-                  <p className="text-xs text-emerald-700 mt-0.5">
-                    {d["acc.word"]} <span className="font-mono font-semibold">{existingCreds.athleteId}</span> · {existingCreds.mode === "oauth"
-                      ? d["oa.mode"]
-                      : <>{d["key.word"]} <span className="font-mono">{existingCreds.apiKeyMasked}</span></>}
-                  </p>
+                  <CompteRelie className="mt-0.5 text-xs text-emerald-800" nom={existingCreds.compte ?? null} id={existingCreds.athleteId} textes={textesCompte} />
+                  {/* Une clé héritée se signale encore ; une autorisation n'a rien de plus à dire que la ligne du compte. */}
+                  {existingCreds.mode !== "oauth" && (
+                    <p className="text-xs text-emerald-700 mt-0.5 first-letter:uppercase">{d["key.word"]} <span className="font-mono">{existingCreds.apiKeyMasked}</span></p>
+                  )}
                   <p className="text-xs text-emerald-600 mt-1">
                     {nodes.connectedHint}
                   </p>
