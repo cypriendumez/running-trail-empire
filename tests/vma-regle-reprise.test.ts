@@ -215,7 +215,7 @@ test("douleur active : le motif du plan n'invite pas au test (5 langues) ; coach
   assert.match(motifVma({ testPerime: null, aRemesurer: true, test: "propose" })?.fr ?? "", /effort soutenu et continu d'au moins 2 km avec la fréquence cardiaque \(moyenne d'au moins 85 % de ta FC max\), ou un test VMA/);
   // Le coach lit les douleurs actives ; sa consigne le dit.
   const c = code("src/lib/ai/coachContext.ts");
-  assert.match(c, /testVmaPermis\(\{ interdit: noMaxEffort \|\| !!marcheCourse \|\| aptitudeAttente \|\| kineSansEffort, douleurActive: pains\.length > 0,/, "le coach ne lit plus les douleurs pour le test");
+  assert.match(c, /testVmaPermis\(\{ interdit: noMaxEffort \|\| !!marcheCourse \|\| aptitudeAttente \|\| kineSansEffort \|\| testVmaDesLe != null, douleurActive: pains\.length > 0,/, "le coach ne lit plus les douleurs pour le test");
   assert.match(c, /testVma === "apres-douleur" \? "DOULEUR ACTIVE : ne propose AUCUN test à fond/);
   // Le Profil : l'état des douleurs (panne comprise) écarte « Refais un test ».
   const page = code("src/app/dashboard/profile/page.tsx");

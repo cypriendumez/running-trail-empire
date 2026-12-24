@@ -85,7 +85,7 @@ export function placerTestVma(
   textes: { fr: TexteTest } & Partial<Record<"en" | "de" | "es" | "pt", TexteTest>>,
   /** Le jour où le test est DÉJÀ posé (plan publié) : gardé s'il convient encore. */
   dejaPoseLe: string | null = null,
-  { jourVoulu = null, joursBloques = [], sansEchange = false }: { /** Le kiné a fixé un nombre de sorties : échanger deux jours pourrait le dépasser sur sept jours glissants. */ sansEchange?: boolean; jourVoulu?: string | null; /** Jours bloqués par le coureur : jamais de test. */ joursBloques?: readonly string[] } = {},
+  { jourVoulu = null, joursBloques = [], pasAvant = null, sansEchange = false }: { /** Consignes du kiné finies depuis peu (`testPermisApresKine`) : jamais de test avant ce jour. */ pasAvant?: string | null; /** Le kiné a fixé un nombre de sorties : échanger deux jours pourrait le dépasser sur sept jours glissants. */ sansEchange?: boolean; jourVoulu?: string | null; /** Jours bloqués par le coureur : jamais de test. */ joursBloques?: readonly string[] } = {},
 ): { semaine: PlanDay[]; date: string | null } {
   const du = (date: string) => semaine.filter((d) => d.date === date);
   const decale = (date: string, n: number) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -139,9 +139,10 @@ export function placerTestVma(
     return vma ? { date, vma } : null;
   };
   // Jamais avant le jour choisi (au-delà de la semaine : aucun jour, pas de test cette semaine).
-  const plancher = jourVoulu && jourVoulu > from ? jourVoulu : from;
+  const permis = pasAvant && pasAvant > from ? pasAvant : from;
+  const plancher = jourVoulu && jourVoulu > permis ? jourVoulu : permis;
   // Le jour choisi d'abord (le coureur peut l'avoir changé), puis le jour déjà posé, puis la séance VMA.
-  const choix = (jourVoulu && jourVoulu >= from ? essai(jourVoulu) : null)
+  const choix = (jourVoulu && jourVoulu >= permis ? essai(jourVoulu) : null)
     ?? essai(dejaPoseLe && dejaPoseLe >= plancher ? dejaPoseLe : null)
     ?? (() => { const d = dates.find((x) => x >= plancher && surLaVma(x)); return d ? { date: d, vma: null } : null; })();
   if (!choix) return { semaine: [...semaine], date: null };
@@ -158,8 +159,23 @@ export function placerTestVma(
   };
 }
 
+/** Une sortie longue faite SANS plan : au moins 90 min de course dans la journée, et 1,3 fois sa sortie habituelle (médiane des
+ *  autres jours courus). Choix de Pacevo (24/12/2026), pas un chiffre d'étude. Le second seuil : qui court 1 h 30 tous les jours
+ *  attendrait son test sans fin. Un nouveau venu qui n'a que cette sortie : la durée seule. Dès 2 h 30, toujours longue (@HeadCoach). */
+export const LONGUE_SANS_PLAN = { minutes: 90, foisHabitude: 1.3, toujoursMin: 150 };
+export function sortiesLonguesCourues(courses: readonly { date: unknown; duration_seconds?: number | null }[], depuis: string): string[] {
+  const parJour = new Map<string, number>();
+  for (const c of courses) { const d = String(c.date).slice(0, 10); parJour.set(d, (parJour.get(d) ?? 0) + (Number(c.duration_seconds) || 0) / 60); }
+  return [...parJour].filter(([d, min]) => {
+    if (d < depuis || min < LONGUE_SANS_PLAN.minutes) return false;
+    const autres = [...parJour].filter(([x, m]) => x !== d && m > 0).map(([, m]) => m).sort((a, b) => a - b);
+    return min >= LONGUE_SANS_PLAN.toujoursMin || !autres.length || min >= LONGUE_SANS_PLAN.foisHabitude * autres[Math.floor(autres.length / 2)];
+  }).map(([d]) => d);
+}
+
 /** Les séances dures : jamais la veille ni le lendemain d'un test posé au jour choisi. */
-const DURES = new Set(["VMA", "Seuil", "Spécifique", "Sortie longue", "Course", "Test"]);
+/** Aussi lue pour le test du départ (`prescrireTestVma`) : jamais de test au lendemain de l'une d'elles. */
+export const DURES = new Set(["VMA", "Seuil", "Spécifique", "Sortie longue", "Course", "Test"]);
 
 /**
  * Le test refait, dans les cinq langues (le français est canonique : la montre et l'analyse le lisent). Le tag

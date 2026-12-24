@@ -41,7 +41,7 @@ import { journaliserEchec, journaliserEchecUneFois, causeStable } from "@/lib/jo
 import { estErreurTransitoire } from "@/lib/cron/transitoire";
 import { estCoupureReseau } from "@/lib/intervals/limite";
 import { testVmaAttendLaReprise, testVmaAttendLaDouleur, testVmaAttendLeKine, testVmaAttendUneSortieLibre, testVmaAttendLaCourseAutour } from "@/lib/health/testVmaAEviter";
-import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, jourVouluDe, demandeEnCours, placerTestVma, TEST_VMA_REFAIT, TEST_VMA_MONTRE } from "@/lib/coach/testVmaDemande";
+import { TYPE_TEST_VMA_DEMANDE, jourDeLaDemande, jourVouluDe, demandeEnCours, placerTestVma, DURES, TEST_VMA_REFAIT, TEST_VMA_MONTRE } from "@/lib/coach/testVmaDemande";
 
 type Admin = SupabaseClient;
 
@@ -102,12 +102,49 @@ async function marcheCourseDe(admin: Admin, userId: string): Promise<ProgrammeMa
 const DU_PLAN_EFFACE = ["readiness", "reasons", "advice", "qBudget", "qualityFloored", "plannedQuality", "nextWeekQuality", "prochaineQualite", "qualiteManquee",
   "targetKm", "longRunKm", "recuperation", "marcheCourse", "douleurEffets", "consignes", "cross", "lastSession", "nuitRecalee"] as const;
 
+/** Une séance prévue dure. Un « Test » ne compte pas : il s'affiche chaque jour, et un footing couru à sa place n'est pas une séance dure. */
+const prevueDure = (l: { data?: unknown }) => { const t = String((l.data as { sessionType?: string } | null)?.sessionType ?? ""); return t !== "Test" && DURES.has(t); };
+
+/**
+ * ⚠️ JAMAIS DE TEST LE LENDEMAIN D'UNE SÉANCE DURE (@HeadCoach, 24/12/2026). Le test du départ ne regardait pas la veille : quand un
+ * vrai plan le précède (consignes du kiné finies, douleur ou reprise passée), « 6 min À FOND » tombait au lendemain d'une VMA ou
+ * d'une sortie longue. Les jours durs COURUS, hier et aujourd'hui : reconnus à la fréquence cardiaque, prévus comme tels par le
+ * plan, ou sortie longue faite sans plan (`sortiesLonguesCourues`). Plan illisible : dans le doute, une sortie courue est dure.
+ */
+async function joursDurs(admin: Admin, userId: string, jour: string, ctx: { lastHardDaysAgo?: number | null; sortiesRecentes?: readonly string[]; longuesCourues?: readonly string[] }): Promise<Set<string>> {
+  const { data, error } = await admin.from("notifications").select("data")
+    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", decaleJour(jour, -1)).lte("data->>date", jour);
+  if (error) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances d'hier illisibles avant le test VMA : ${error.code ?? "?"} ${causeStable(error.message)}` });
+  const prevus = error ? [decaleJour(jour, -1), jour] : ((data ?? []) as { data?: { date?: string } }[]).filter(prevueDure).map((l) => String(l.data?.date ?? "").slice(0, 10));
+  const dures = new Set([...prevus.filter((d) => ctx.sortiesRecentes?.includes(d)), ...(ctx.longuesCourues ?? [])]);
+  if (ctx.lastHardDaysAgo === 0 || ctx.lastHardDaysAgo === 1) dures.add(decaleJour(jour, -ctx.lastHardDaysAgo));
+  return dures;
+}
+
+type PlaceDuTest = { libreDes: string; lendemainDur: boolean; jourTest: string };
+/** LE JOUR OÙ LE TEST DU DÉPART SE POSERAIT, calculé une seule fois : les verrous (course, absence) se lisent sur CE jour. */
+async function placeDuTest(admin: Admin, userId: string, jour: string, ctx: Parameters<typeof joursDurs>[3] & { joursBloques?: readonly string[] }): Promise<PlaceDuTest> {
+  const dures = await joursDurs(admin, userId, jour, ctx);
+  // ⚠️ LE JOUR 0 GELÉ VAUT AUSSI POUR LE TEST (relecture du headcoach, 16/12/2026). Le test effaçait et
+  // réécrivait AUJOURD'HUI même quand une séance y était déjà enregistrée : la prescription courue
+  // disparaissait, et un « 6 min À FOND » tombait le soir d'une sortie. Séance enregistrée aujourd'hui,
+  // ou lecture en panne (dans le doute) : on ne touche qu'à partir de DEMAIN, et le test s'y pose.
+  const { data: doneToday, error: eDone } = await admin.from("workouts")
+    .select("id").eq("user_id", userId).eq("date", jour).limit(1);
+  if (eDone) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances du jour illisibles, test VMA reporté à demain : ${eDone.code ?? "?"} ${causeStable(eDone.message)}` });
+  // Le test attend le premier jour que le coureur n'a pas bloqué, et qui ne suit pas une séance dure.
+  const libreDes = eDone != null || (doneToday?.length ?? 0) > 0 ? decaleJour(jour, 1) : jour;
+  let jourTest = libreDes;
+  while (ctx.joursBloques?.includes(jourTest) || dures.has(decaleJour(jourTest, -1))) jourTest = decaleJour(jourTest, 1);
+  return { libreDes, lendemainDur: dures.has(decaleJour(libreDes, -1)), jourTest };
+}
+
 /**
  * Prescrit UNIQUEMENT le test VMA : purge le plan à venir, pose la séance test du jour (demain si
- * une séance est déjà enregistrée aujourd'hui),
+ * une séance est déjà enregistrée aujourd'hui ; jamais le lendemain d'une séance dure),
  * la pousse sur la montre (séance libre, sans allure cible — c'est un effort maximal).
  */
-async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?: string | null; apiKey?: string | null; pushToWatch?: boolean; jour: string; joursBloques?: readonly string[] }): Promise<AutoResult> {
+async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?: string | null; apiKey?: string | null; pushToWatch?: boolean; jour: string; joursBloques?: readonly string[]; place: PlaceDuTest }): Promise<AutoResult> {
   const { userId } = opts;
   const today = opts.jour;
   const T = TEST_VMA.fr;
@@ -122,25 +159,22 @@ async function prescrireTestVma(admin: Admin, opts: { userId: string; athleteId?
     .eq("user_id", userId).eq("type", "coach_session").order("created_at", { ascending: false }).limit(1).maybeSingle();
   const lue = !eAvant && derniere != null && (derniere.data as { testVma?: boolean } | null)?.testVma === true
     && derniere.read === true && derniere.title === T.title.slice(0, 80) && derniere.body === T.subtitle.slice(0, 200);
-  // ⚠️ LE JOUR 0 GELÉ VAUT AUSSI POUR LE TEST (relecture du headcoach, 16/12/2026). Le test effaçait et
-  // réécrivait AUJOURD'HUI même quand une séance y était déjà enregistrée : la prescription courue
-  // disparaissait, et un « 6 min À FOND » tombait le soir d'une sortie. Séance enregistrée aujourd'hui,
-  // ou lecture en panne (dans le doute) : on ne touche qu'à partir de DEMAIN, et le test s'y pose.
-  const { data: doneToday, error: eDone } = await admin.from("workouts")
-    .select("id").eq("user_id", userId).eq("date", today).limit(1);
-  if (eDone) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Séances du jour illisibles, test VMA reporté à demain : ${eDone.code ?? "?"} ${causeStable(eDone.message)}` });
-  // On efface à partir de `depuis` ; le test, lui, attend le premier jour que le coureur n'a pas bloqué.
-  const depuis = eDone != null || (doneToday?.length ?? 0) > 0 ? decaleJour(today, 1) : today;
-  let jourTest = depuis;
-  while (opts.joursBloques?.includes(jourTest)) jourTest = decaleJour(jourTest, 1);
+  // Le jour du test et le premier jour qu'il peut toucher : décidés une seule fois, avant d'entrer ici (`placeDuTest`).
+  const { libreDes, lendemainDur, jourTest } = opts.place;
   // AVANT la purge : le plan qu'elle va effacer, pour le remettre si le test est refusé (même règle
   // que le plan normal). Illisible : on ne purge pas — un calendrier vide serait pire que l'ancien plan.
-  const { data: lignesAvant, error: eLecture } = await admin.from("notifications").select("title, body, read, data")
-    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", depuis);
+  const { data: lignesLues, error: eLecture } = await admin.from("notifications").select("title, body, read, data")
+    .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", libreDes);
   if (eLecture) {
     await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA non posé, plan à venir illisible : ${eLecture.code ?? "?"} ${causeStable(eLecture.message)}` });
     return { processed: false, reason: `lecture test vma: ${eLecture.message}` };
   }
+  // Le lendemain de la séance dure garde la séance que le plan y avait mise, sauf un test, une autre séance dure, ou si le coureur a bloqué ce jour.
+  const dateDe = (l: { data: unknown }) => String((l.data as { date?: string } | null)?.date ?? "").slice(0, 10);
+  const garde = lendemainDur && !opts.joursBloques?.includes(libreDes)
+    && !(lignesLues ?? []).some((l) => dateDe(l) === libreDes && (prevueDure(l) || (l.data as { sessionType?: string } | null)?.sessionType === "Test"));
+  const depuis = garde ? decaleJour(libreDes, 1) : libreDes;
+  const lignesAvant = (lignesLues ?? []).filter((l) => dateDe(l) >= depuis);
   const { error: ePurge } = await admin.from("notifications").delete()
     .eq("user_id", userId).eq("type", "coach_session").gte("data->>date", depuis);
   // ⚠️ Ces deux échecs ne se voyaient qu'au passage du cron de nuit (relecture du 09/11/2026) :
@@ -359,18 +393,25 @@ export async function autoCoachForUser(
   // déjà enregistrée aujourd'hui (`prescrireTestVma`).
   // ⚠️ NI CONTRE LES CONSIGNES DE SON KINÉ (23/12/2026) : « sans intensité » ou une durée maximale (`testVmaAttendLeKine`),
   // ni au-delà du nombre de sorties qu'il a fixé (`testVmaAttendUneSortieLibre`).
+  // Ni dans les jours qui suivent la fin de ces consignes (`testVmaDesLe`, 24/12/2026) : la première séance dure n'est pas un test.
   // ⚠️ NI PENDANT UNE ABSENCE OU À SON RETOUR (22/12/2026) : voir `testVmaAttendLAbsence`.
   const jourCoureur = ctx.jour0 ?? aujourdhui(FUSEAU_DEFAUT);
   const courseProche = testVmaAttendLaCourseAutour(ctx, jourCoureur);
+  // Séance dure hier ou aujourd'hui, jours bloqués : le test peut se poser plus loin que demain. Ce jour-là aussi se vérifie : trop
+  // près d'une course, ou au-delà des sept jours connus du plan (absence), il attend, et le coureur reçoit son plan (24/12/2026).
+  const place = testVmaDu ? await placeDuTest(admin, userId, jourCoureur, ctx) : null;
+  const courseAuTest = !courseProche && testVmaAttendLaCourseAutour(ctx, jourCoureur, place?.jourTest);
+  const absenceAuTest = place != null && place.jourTest > decaleJour(jourCoureur, 6);
   const sortiesKineAtteintes = testVmaAttendUneSortieLibre(ctx, jourCoureur);
-  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !testVmaAttendLeKine(ctx) && !sortiesKineAtteintes && !ctx.testVmaApresAbsence && !courseProche) {
-    return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur, joursBloques: ctx.joursBloques });
+  if (testVmaDu && !testVmaAttendLaReprise(ctx.weekPlan) && !testVmaAttendLaDouleur(ctx) && !testVmaAttendLeKine(ctx) && !ctx.testVmaDesLe && !sortiesKineAtteintes && !ctx.testVmaApresAbsence && place && !absenceAuTest && !courseAuTest && !courseProche) {
+    return prescrireTestVma(admin, { userId, athleteId: opts.athleteId, apiKey: opts.apiKey, pushToWatch: planComplet, jour: jourCoureur, joursBloques: ctx.joursBloques, place });
   }
 
   // ⚠️ LE TEST QU'IL VIENT DE COURIR EST UNE SORTIE (relecture du 23/12/2026) : il remplissait le compte du kiné, et le bandeau
   // où saisir sa distance disparaissait. Le coach n'en repose pas, mais l'écran reste ouvert à la saisie. Illisible : prudence.
+  // Même chose quand le test couru aujourd'hui, séance dure, renvoie le suivant après une absence ou trop près d'une course (@HeadCoach, 24/12/2026).
   let testASaisir = false;
-  if (testVmaDu && sortiesKineAtteintes) {
+  if (testVmaDu && (sortiesKineAtteintes || absenceAuTest || courseAuTest)) {
     const { data: posesRecemment, error: ePoses } = await admin.from("notifications").select("data").eq("user_id", userId).eq("type", "coach_session")
       .eq("data->>sessionType", "Test").gte("data->>date", decaleJour(jourCoureur, -6)).lte("data->>date", jourCoureur).limit(7);
     if (ePoses) await journaliserEchecUneFois(admin, { source: "coach-auto", userId, message: `Test VMA couru illisible, saisie laissée fermée : ${ePoses.code ?? "?"} ${causeStable(ePoses.message)}` });
@@ -502,7 +543,7 @@ export async function autoCoachForUser(
         const jours = ((testsPoses ?? []) as { data?: { date?: string } }[]).map((l) => String(l.data?.date ?? "").slice(0, 10));
         if (!jours.some((d) => d < from)) {
           // Le jour choisi par le coureur, s'il en a donné un (Profil, 21/12/2026).
-          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques, sansEchange: ctx.consignes?.seancesMaxSemaine != null });
+          const place = placerTestVma(semaineBatie, from, ctx, TEST_VMA_REFAIT, jours.find((d) => d >= from) ?? null, { jourVoulu: jourVouluDe(ligneDemande), joursBloques: ctx.joursBloques, pasAvant: ctx.testVmaDesLe ?? null, sansEchange: ctx.consignes?.seancesMaxSemaine != null });
           semaineAvecTest = place.semaine;
           testPose = place.date;
         }
@@ -849,11 +890,11 @@ export async function autoCoachForUser(
     // Relu par la règle commune (`testVmaAEviterDe`) : pas d'invitation au test tant qu'une douleur est active.
     douleurActive: testVmaAttendLaDouleur(ctx),
     // Et près d'une course, ou pendant la récupération qui la suit (`testVmaAttendLaCourse`).
-    courseProche,
+    courseProche: courseProche || (courseAuTest && !testASaisir),
     // Et tant que le nombre de sorties fixé par le kiné est atteint (`testVmaAttendUneSortieLibre`).
     ...(sortiesKineAtteintes && !testASaisir ? { sortiesKineAtteintes: true } : {}),
     // Et pendant une absence, tant que le retour demande une reprise (`testVmaAttendLAbsence`).
-    ...(ctx.testVmaApresAbsence ? { testApresAbsence: true } : {}),
+    ...(ctx.testVmaApresAbsence || (absenceAuTest && !testASaisir) ? { testApresAbsence: true } : {}),
     advice: ctx.readiness.advice.slice(0, 400),
     qBudget: ctx.weekPlan.qBudget,
     // La dernière qualité n'a survécu que grâce au plancher « préparation en cours » :

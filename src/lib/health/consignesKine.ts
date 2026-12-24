@@ -83,6 +83,25 @@ export function consignesSansEffortDur(c: Pick<ConsignesKine, "sansIntensite" | 
   return !!c && (c.sansIntensite || c.dureeMaxMin != null);
 }
 
+/** Jours pleins sans test VMA après la fin de ces consignes (avis @HeadCoach, 24/12/2026) : un choix d'entraîneur prudent, pas
+ *  un chiffre d'étude. Même durée que la marche de sortie d'un long arrêt (`MARCHE_SORTIE_JOURS`). */
+export const JOURS_SANS_TEST_APRES_KINE = 7;
+
+/**
+ * LE PREMIER JOUR OÙ LE TEST VMA (6 min à fond) REDEVIENT PERMIS après des consignes « sans intensité » ou à durée bornée qui
+ * viennent d'EXPIRER ; `null` si rien ne le retient. Le test revenait dès le lendemain du dernier jour : un effort maximal en
+ * guise de première séance dure. Seul le test attend, les séances du plan non : le kiné a fixé la fin de son interdit, Pacevo
+ * ne la prolonge pas. `brut` : la ligne telle qu'elle est en base, qui y reste après son dernier jour. Consignes encore en
+ * vigueur : `null` (`consignesSansEffortDur` s'en charge). Retirées ou remplacées : aucune trace gardée, donc `null`.
+ */
+export function testPermisApresKine(brut: unknown, aujourdhui: string): string | null {
+  const fin = (brut as Partial<ConsignesKine> | null)?.jusquAu;
+  if (typeof fin !== "string" || !consignesSansEffortDur(consignesEnVigueur(brut, fin))) return null;
+  const depuis = ecartJours(fin, aujourdhui);
+  if (!(depuis >= 1 && depuis <= JOURS_SANS_TEST_APRES_KINE)) return null;
+  return new Date(Date.parse(`${fin}T12:00:00Z`) + (JOURS_SANS_TEST_APRES_KINE + 1) * 86400000).toISOString().slice(0, 10);
+}
+
 /**
  * La distance que tient une durée maximale à l'allure facile (« 4'53 » ou « 4:53 » par km).
  * `null` si l'allure est inconnue : on ne devine pas une distance.
